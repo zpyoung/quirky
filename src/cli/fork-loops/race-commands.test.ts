@@ -92,6 +92,7 @@ function raceView(overrides: Partial<LoopRaceView> = {}): LoopRaceView {
     selected: null,
     selectionReason: null,
     alternatives: [4, 5],
+    saved: [4, 5],
     gain: null,
     modes: null,
     createdAt: 1,
@@ -368,8 +369,9 @@ describe('quirky loop races', () => {
     const nothingSaved = { ...interrupted, workers: [worker(1, { state: 'failed' })] }
     expect(formatLoopRaces([nothingSaved], adaptive)).not.toContain('--check-saved')
 
-    const ended = formatLoopRaces([raceView({ state: 'kept' })], adaptive)
+    const ended = formatLoopRaces([raceView({ state: 'kept', alternatives: [] })], adaptive)
     expect(ended).not.toContain('race-answer')
+    expect(ended).toContain('Saved results: checkpoint 4, checkpoint 5')
     expect(ended).toContain('quirky loop restore loop-1 <checkpoint> --export')
   })
 

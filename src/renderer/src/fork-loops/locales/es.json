@@ -1321,6 +1321,9 @@
             "keptByPerson": "Conservaste tus archivos.",
             "nothingBetter": "Ningún resultado fue mejor que el punto de partida.",
             "nothingChecked": "Ningún participante dejó un resultado que se pudiera comprobar.",
+            "betterNotWritable": "Un resultado fue mejor que el punto de partida, pero Quirky no puede escribir sus archivos en tu espacio de trabajo. Expórtalo en su lugar.",
+            "someUnchecked": "Ningún resultado comprobado fue mejor que el punto de partida, y algunos no se pudieron comprobar.",
+            "outOfTime": "A la carrera se le acabó el tiempo antes de comprobar todos los resultados.",
             "noneStarted": "Ningún participante pudo empezar.",
             "pausedFirst": "El bucle se pausó antes de aplicar el resultado.",
             "uncompared": "Quirky se detuvo antes de saber si tus archivos coinciden con los comprobados.",
@@ -1384,10 +1387,13 @@
             "noTimeToStart": "Se agotó su tiempo antes de que pudiera empezar.",
             "agentEnded": "Su agente terminó por sí solo.",
             "agentEndedEarly": "Su agente terminó mientras se iniciaba.",
+            "waitsForAnswer": "Su agente espera tu respuesta. Abre su espacio de trabajo para dársela.",
+            "loopPaused": "El bucle se pausó antes de que recibiera su prompt.",
             "raceStopped": "Se detuvo la carrera.",
             "raceEnded": "La carrera terminó antes.",
             "raceMovedOn": "La carrera ya había seguido adelante.",
             "raceOutOfTime": "A la carrera se le acabó el tiempo.",
+            "endedLater": "Su agente se detuvo más tarde, así que no se usaron sus archivos.",
             "quirkyStopped": "Quirky se cerró mientras trabajaba."
           }
         }

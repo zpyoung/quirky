@@ -4,7 +4,12 @@ import { operationCost } from './loop-budget-accounting'
 import { gainOf, raceModesOf } from './loop-race-judgement'
 import type { StoredRace, StoredRaceWorker, StoredRaceWorkspace } from './loop-race-records'
 
-type RaceRows = { workers: readonly StoredRaceWorker[]; workspaces: readonly StoredRaceWorkspace[] }
+type RaceRows = {
+  workers: readonly StoredRaceWorker[]
+  workspaces: readonly StoredRaceWorkspace[]
+  /** Checkpoints of results whose files are kept. */
+  saved: number[]
+}
 
 /** What the race's workers cost together; null as soon as nobody knows all of it for one of them. */
 function spentUsd(budget: BudgetState, workers: readonly StoredRaceWorker[]): number | null {
@@ -64,6 +69,7 @@ export function raceView(
     selected,
     selectionReason: report?.reason ?? null,
     alternatives: (report?.offered ?? []).filter((seq) => seq !== selected),
+    saved: rows.saved,
     gain: gainOf(race, rows.workers, selected, {
       usd: spent,
       elapsedMs: (race.endedAt ?? now) - race.createdAt

@@ -31,7 +31,7 @@ export type RaceTerminalRuntime = LoopDriverRuntime &
       worktreeSelector: string,
       limit: number,
       options: { requireFreshPtyLiveness: true }
-    ): Promise<{ terminals: { ptyId: string | null }[] }>
+    ): Promise<{ terminals: { handle: string; ptyId: string | null }[] }>
   }
 
 type RaceTerminalDeps = Pick<
@@ -44,24 +44,39 @@ type RaceTerminalDeps = Pick<
   now(): number
 }
 
+/** `person` uses the terminal, while a `question` is one the agent asked them. */
+type WaitCause = 'question' | 'person' | 'host'
+
 /** The time in which an agent could do nothing: a person had to answer, or its host was away. */
 class WaitedTime {
-  private readonly causes = new Set<'person' | 'host'>()
+  private readonly causes = new Set<WaitCause>()
   private since = 0
   private total = 0
 
-  constructor(private readonly now: () => number) {}
+  constructor(
+    private readonly now: () => number,
+    private readonly onAsking: (isAsking: boolean) => void
+  ) {}
 
-  start(cause: 'person' | 'host'): void {
+  start(cause: WaitCause): void {
     if (this.causes.size === 0) {
       this.since = this.now()
+    }
+    if (cause === 'question' && !this.causes.has(cause)) {
+      this.onAsking(true)
     }
     this.causes.add(cause)
   }
 
-  end(cause: 'person' | 'host'): void {
-    if (this.causes.delete(cause) && this.causes.size === 0) {
+  end(cause: WaitCause): void {
+    if (!this.causes.delete(cause)) {
+      return
+    }
+    if (this.causes.size === 0) {
       this.total += this.now() - this.since
+    }
+    if (cause === 'question') {
+      this.onAsking(false)
     }
   }
 
@@ -72,10 +87,10 @@ class WaitedTime {
   /** The listeners that everything which follows a terminal takes. */
   watch() {
     return {
-      onBlocked: () => this.start('person'),
-      onUnblocked: () => this.end('person'),
-      onNeedsYou: () => this.start('person'),
-      onResumed: () => this.end('person'),
+      onBlocked: () => this.start('question'),
+      onUnblocked: () => this.end('question'),
+      onNeedsYou: () => this.start('question'),
+      onResumed: () => this.end('question'),
       onHoldStart: () => this.start('host'),
       onHoldEnd: () => this.end('host'),
       onPhase: () => undefined
@@ -110,10 +125,9 @@ class RaceTerminal implements RaceSession {
             this.sentAt = at
             return await sendAgentPrompt(runtime, inputAttribution, this.pane, prompt, now, at)
           } catch (error) {
-            const isPersonFirst =
-              error instanceof LoopUserInputDuringSendError ||
-              error instanceof LoopAgentAwaitingUserError
-            if (!isPersonFirst) {
+            if (error instanceof LoopAgentAwaitingUserError) {
+              this.waited.start('question')
+            } else if (!(error instanceof LoopUserInputDuringSendError)) {
               throw error
             }
           }
@@ -125,6 +139,7 @@ class RaceTerminal implements RaceSession {
       }
       throw new Error('it was stopped before it got its prompt')
     } finally {
+      this.waited.end('question')
       this.waited.end('person')
     }
   }
@@ -144,7 +159,7 @@ class RaceTerminal implements RaceSession {
         ...(pollMs === undefined ? {} : { pollMs })
       })
     } finally {
-      this.waited.end('person')
+      this.waited.end('question')
       this.waited.end('host')
     }
   }
@@ -212,7 +227,7 @@ export function createRaceTerminals(deps: RaceTerminalDeps): RaceSessions {
 
   return {
     refusal: async (loop, approach) => (await memberFor(loop, approach)).refusal,
-    open: async ({ loop, approach, worktreeId, title, env, signal }) => {
+    open: async ({ loop, approach, worktreeId, title, env, signal, onAsking }) => {
       const { agent, model, effort } = approach
       const { refusal, launchOverrides } = await memberFor(loop, approach)
       if (refusal !== null) {
@@ -226,7 +241,7 @@ export function createRaceTerminals(deps: RaceTerminalDeps): RaceSessions {
         },
         { worktreeId, agent, title, launchOverrides }
       )
-      const waited = new WaitedTime(now)
+      const waited = new WaitedTime(now, onAsking)
       const pane = { handle, ptyId }
       const readiness = await awaitLaunchedAgent({
         ...waited.watch(),
@@ -269,6 +284,22 @@ export function createRaceTerminals(deps: RaceTerminalDeps): RaceSessions {
       })
       const verdict = ran?.ptyId ? runtime.getPtyLivenessVerdict?.(ran.ptyId)?.status : undefined
       return terminals.length === 0 && verdict !== 'live' && verdict !== 'unverifiable'
+    },
+    endLeftBehind: async ({ worktreeId, ptyId }) => {
+      if (!ptyId) {
+        return false
+      }
+      const { terminals } = await runtime.listTerminals(
+        `id:${worktreeId}`,
+        Number.MAX_SAFE_INTEGER,
+        { requireFreshPtyLiveness: true }
+      )
+      const left = terminals.find((terminal) => terminal.ptyId === ptyId)
+      if (left) {
+        return stopAgentProcess(runtime, { handle: left.handle, ptyId }, sleep)
+      }
+      const verdict = runtime.getPtyLivenessVerdict?.(ptyId)?.status
+      return verdict !== 'live' && verdict !== 'unverifiable'
     }
   }
 }

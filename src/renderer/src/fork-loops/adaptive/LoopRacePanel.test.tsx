@@ -488,6 +488,14 @@ describe('after a race', () => {
     expect(api.exportCheckpoint).toHaveBeenCalledWith('loop-1', 3)
   })
 
+  it('exports a better result that could not be applied, and says why it was not', async () => {
+    await openWith(ended({ reason: RACE_REASONS['better-not-writable'], saved: [2] }))
+    expect(screen.getByText(/can't write its files into your workspace/)).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Preview and apply' })).not.toBeInTheDocument()
+    expect(within(worker(2)).queryByRole('button')).not.toBeInTheDocument()
+    expect(within(worker(1)).getByRole('button', { name: 'Export' })).toBeEnabled()
+  })
+
   it('repeats a race one at a time, once', async () => {
     api.startRace.mockResolvedValue(raceView({ state: 'requested', purpose: 'compare' }))
     await openWith(applied)

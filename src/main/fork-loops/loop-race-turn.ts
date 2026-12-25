@@ -13,7 +13,7 @@ import type { StoredLoop } from './loop-database'
 import type { StoredRace } from './loop-race-records'
 import type { RaceControl } from './loop-race-runner'
 import type { RaceSource } from './loop-race-start'
-import type { LoopRaces } from './loop-races'
+import type { LoopRaces, RacePausedFor } from './loop-races'
 
 type LoopRaceDecision = { loop: StoredLoop; input: DecideNextInput; action: LoopAction }
 
@@ -36,6 +36,16 @@ export type LoopRaceTurnEnd =
 
 const PROCEED = { kind: 'proceed' } as const
 const WAITS_FOR_ANSWER = { kind: 'pause', reason: 'ask-before-next' } as const
+
+function pauseOf(paused: RacePausedFor | null): RacePause | null {
+  return paused?.pauseReason
+    ? {
+        kind: 'pause',
+        reason: paused.pauseReason,
+        ...(paused.pauseDetail === null ? {} : { detail: paused.pauseDetail })
+      }
+    : null
+}
 
 /** Whether the loop would work now, wait to work, or only stop because working got it nowhere. */
 function leavesRoomForRace(action: LoopAction): boolean {
@@ -64,6 +74,7 @@ export class LoopRaceTurns {
         | 'openRace'
         | 'nextToRun'
         | 'pausedFor'
+        | 'takenBackFrom'
         | 'raceOnStall'
         | 'mayRaceOnStall'
         | 'run'
@@ -77,7 +88,10 @@ export class LoopRaceTurns {
 
   /** Whether races can have a say in what this loop does next. */
   concerns({ id, config }: StoredLoop): boolean {
-    return config.race !== undefined || this.deps.races.openRace(id) !== null
+    const { races } = this.deps
+    return (
+      config.race !== undefined || races.openRace(id) !== null || races.takenBackFrom(id) !== null
+    )
   }
 
   /**
@@ -91,6 +105,14 @@ export class LoopRaceTurns {
       (stallOf(action) !== null && races.mayRaceOnStall(loop.id) && this.isMeasuredStall(loop))
     const wait = mayStart && leavesRoomForRace(action) ? holdWait(input.hold) : null
     return wait?.kind === 'wait' ? wait : null
+  }
+
+  /**
+   * The pause a loop goes back to when a person takes back a race that hadn't started yet. The loop
+   * only ran for that race, so nothing else may follow, least of all a paid iteration.
+   */
+  pauseAfterTakingBack(loopId: string): RacePause | null {
+    return pauseOf(this.deps.races.takenBackFrom(loopId))
   }
 
   /** Puts down a race that the loop could not take up before it paused. */
@@ -117,14 +139,7 @@ export class LoopRaceTurns {
     }
     const prompt = resolveNextPrompt(input)
     if (leavesRoomForRace(action) && !('exhausted' in prompt)) {
-      const paused = races.pausedFor(race.id)
-      const before: RacePause | null = paused?.pauseReason
-        ? {
-            kind: 'pause',
-            reason: paused.pauseReason,
-            ...(paused.pauseDetail === null ? {} : { detail: paused.pauseDetail })
-          }
-        : null
+      const before = pauseOf(races.pausedFor(race.id))
       return {
         kind: 'race',
         race,

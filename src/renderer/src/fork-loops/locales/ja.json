@@ -1321,6 +1321,9 @@
             "keptByPerson": "自分のファイルを残しました。",
             "nothingBetter": "開始時より優れた結果はありませんでした。",
             "nothingChecked": "確認できる結果を残したワーカーはありませんでした。",
+            "betterNotWritable": "開始時より優れた結果がありましたが、Quirky はそのファイルをワークスペースに書き込めません。代わりに書き出してください。",
+            "someUnchecked": "確認できた結果に開始時より優れたものはなく、確認できなかった結果もあります。",
+            "outOfTime": "すべての結果を確認する前にレースの制限時間に達しました。",
             "noneStarted": "開始できたワーカーはありませんでした。",
             "pausedFirst": "結果を適用する前にループが一時停止しました。",
             "uncompared": "ファイルが確認済みのものと一致するかを判断する前に、Quirky が停止しました。",
@@ -1384,10 +1387,13 @@
             "noTimeToStart": "開始する前に割り当て時間を使い切りました。",
             "agentEnded": "Agent が自ら終了しました。",
             "agentEndedEarly": "Agent が起動中に終了しました。",
+            "waitsForAnswer": "Agent が回答を待っています。そのワークスペースを開いて答えてください。",
+            "loopPaused": "プロンプトを受け取る前にループが一時停止されました。",
             "raceStopped": "レースが停止されました。",
             "raceEnded": "先にレースが終了しました。",
             "raceMovedOn": "レースはすでに次に進んでいました。",
             "raceOutOfTime": "レースの制限時間に達しました。",
+            "endedLater": "Agent は後になって終了したため、そのファイルは使われませんでした。",
             "quirkyStopped": "作業中に Quirky が停止しました。"
           }
         }

@@ -26,7 +26,7 @@ function world(
       : { config: { caps: { maxCostUsd: options.maxCostUsd } } })
   })
   /** What the host's own list of processes names in the worker's worktree. */
-  const running: { ptyId: string }[] = []
+  const running: { handle: string; ptyId: string }[] = []
   const runtime = {
     ...h.runtime,
     waitForTerminal: async (handle: string): Promise<RuntimeTerminalWait> => ({
@@ -41,7 +41,7 @@ function world(
       stopped: 1,
       retiredSurfaces: true as const
     })),
-    listTerminals: vi.fn(async (): Promise<{ terminals: { ptyId: string }[] }> => ({
+    listTerminals: vi.fn(async (): Promise<{ terminals: typeof running }> => ({
       terminals: running
     }))
   } satisfies RaceTerminalRuntime
@@ -58,6 +58,7 @@ function world(
     now: () => h.state.clock
   })
   const { signal } = new AbortController()
+  const asked: boolean[] = []
   const open = (approach = claude, by = signal) =>
     sessions.open({
       loop: h.row(),
@@ -65,9 +66,10 @@ function world(
       worktreeId: 'repo::/w1',
       title: 'Fix tests: worker 1',
       env: { NO_PUSH: 'yes' },
-      signal: by
+      signal: by,
+      onAsking: (isAsking) => asked.push(isAsking)
     })
-  return { h, runtime, running, sessions, open, signal }
+  return { h, runtime, running, sessions, open, signal, asked }
 }
 
 describe('the agent of a race worker', () => {
@@ -141,7 +143,7 @@ describe('the agent of a race worker', () => {
   })
 
   it("doesn't count the time in which it waited for a person", async () => {
-    const { h, open, signal } = world()
+    const { h, open, signal, asked } = world()
     const session = await open()
     h.observeIteration.mockImplementationOnce(async ({ onNeedsYou, onResumed }) => {
       h.state.clock += MINUTE
@@ -155,15 +157,18 @@ describe('the agent of a race worker', () => {
     await session.send('work', signal)
     expect(await session.observe(signal)).toMatchObject({ kind: 'settled' })
     expect(session.waitedMs()).toBe(5 * MINUTE)
+    expect(asked).toEqual([true, false])
   })
 
   it('sends its prompt once a person has stopped typing, and not after the race ended', async () => {
-    const { h, open, signal } = world()
+    const { h, open, signal, asked } = world()
     const session = await open()
     h.typing.busy = 3
     await session.send('work', signal)
     expect(h.prompts).toEqual([{ handle: 'term-1', prompt: 'work' }])
     expect(session.waitedMs()).toBeGreaterThan(0)
+    // whoever types there needs no notice about it
+    expect(asked).toEqual([])
 
     const ending = new AbortController()
     h.typing.busy = 3
@@ -229,8 +234,25 @@ describe('what an earlier process left in a worktree', () => {
       requireFreshPtyLiveness: true
     })
 
-    running.push({ ptyId: 'pty-9' })
+    running.push({ handle: 'term-9', ptyId: 'pty-9' })
     expect(await sessions.closeIn('repo::/w1', ran)).toBe(false)
+  })
+
+  it('is ended later without touching what else runs there by then', async () => {
+    const { runtime, running, sessions } = world()
+    running.push(
+      { handle: 'term-8', ptyId: 'pty-of-a-person' },
+      { handle: 'term-9', ptyId: 'pty-9' }
+    )
+    expect(await sessions.endLeftBehind(ran)).toBe(true)
+    expect(runtime.closeTerminalTab.mock.calls).toEqual([['term-9']])
+    expect(runtime.closeTerminalsForWorktree).not.toHaveBeenCalled()
+
+    running.pop()
+    runtime.getPtyLivenessVerdict.mockReturnValue({ status: 'exited' })
+    expect(await sessions.endLeftBehind(ran)).toBe(true)
+    runtime.getPtyLivenessVerdict.mockReturnValue({ status: 'unverifiable', reason: 'x' })
+    expect(await sessions.endLeftBehind(ran)).toBe(false)
   })
 
   it.each(['live', 'unverifiable'] as const)(

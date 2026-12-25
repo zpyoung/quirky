@@ -21,11 +21,9 @@ import { claimQueueItem } from './loop-queue-claim'
 import { raceScope, type RaceStart, type StoredRace } from './loop-race-records'
 import type { RaceSessions } from './loop-race-sessions'
 import type { LoopRaceStore } from './loop-race-store'
-import { raceContents, treeWithoutLoopFiles } from './loop-race-tree'
+import { raceContents, repositoriesIn, treeWithoutLoopFiles } from './loop-race-tree'
 import type { LoopStore } from './loop-store'
 import { workspaceInput } from './loop-workspace-input'
-
-const SUBMODULE_MODE = '160000 '
 
 /** Filed when branches moved during a race, which is no change the loop is known to have made. */
 export const RACE_BRANCH_EFFECT = 'Branches changed while the race ran: '
@@ -60,7 +58,11 @@ export class RaceRefusedError extends LoopStoreError {
   }
 }
 
-async function workspaceFacts({ kind, runGit, workspacePath }: LoopWorkspaceTarget) {
+async function workspaceFacts(
+  workspace: LoopWorkspaceTarget,
+  tools: Pick<LoopEvidenceTools, 'snapshotTree'>
+) {
+  const { kind, runGit, workspacePath } = workspace
   if (kind === 'folder' || !runGit) {
     return { workspace: 'folder' as const, hasCommit: false, submodules: [] }
   }
@@ -69,14 +71,12 @@ async function workspaceFacts({ kind, runGit, workspacePath }: LoopWorkspaceTarg
     () => true,
     () => false
   )
-  const { stdout } = await runGit(['ls-files', '--stage', '-z'])
+  // also one that git doesn't track yet, which only a snapshot shows
+  const snapshot = isRoot && hasCommit ? await tools.snapshotTree(workspace) : null
   return {
     workspace: isRoot ? ('git-root' as const) : ('git-subfolder' as const),
     hasCommit,
-    submodules: stdout
-      .split('\0')
-      .filter((entry) => entry.startsWith(SUBMODULE_MODE))
-      .map((entry) => entry.slice(entry.indexOf('\t') + 1))
+    submodules: snapshot ? await repositoriesIn(workspacePath, snapshot.treeId) : []
   }
 }
 
@@ -102,7 +102,7 @@ export async function raceRefusalFor(
   request: RaceRequest
 ): Promise<RaceRefusal | null> {
   const { workspace, check } = await deps.targets(loop.worktreeId)
-  const facts = await workspaceFacts(workspace)
+  const facts = await workspaceFacts(workspace, deps.tools)
   const first = request.compareWith === null ? null : deps.store.get(request.compareWith)
   const firstStart = first?.loopId === loop.id && first.report ? first.start : null
   return raceStartRefusal({
@@ -168,6 +168,10 @@ export async function freezeRaceStart(
   const head = snapshot?.headSha
   if (!snapshot || !head) {
     throw new RaceRefusedError({ code: 'start-not-saved', detail: 'git could not read them' })
+  }
+  const repositories = await repositoriesIn(root, snapshot.treeId)
+  if (repositories.length > 0) {
+    throw new RaceRefusedError({ code: 'submodules', detail: repositories.join(', ') })
   }
   const saved = await deps.checkpoints.recordRaceFiles(loop, {
     scope: raceScope(race.id),

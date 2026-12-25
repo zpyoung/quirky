@@ -103,6 +103,7 @@ export function raceView(overrides: Partial<LoopRaceView> = {}): LoopRaceView {
     selected: null,
     selectionReason: 'choice_not_authorized',
     alternatives: [2, 3],
+    saved: [2, 3],
     gain: null,
     modes: null,
     createdAt: at,

@@ -92,6 +92,9 @@ type BetweenIterationsHost = {
   endHold(): void
   enterNeedsYou(reason: NeedsYouReason): void
   leaveNeedsYou(phase: IterationPhase): void
+  /** Changes only the state; whoever is needed was named in a notification of its own. */
+  showNeedsYou(isNeeded: boolean): void
+  notifyNeedsYou(detail: string): void
   /** Reads the usage limit in the driver's own evidence again, for the agent that works now. */
   rereadUsageLimit(): void
   /** Drops the driver's own evidence, which is about files that are gone. */
@@ -188,10 +191,26 @@ export class LoopBetweenIterations {
       .take(step, {
         signal: host.renewAbort(),
         isPausing: () => host.isHalting() && !host.disposed(),
+        onAsking: ({ asks, isHeldUp }) => {
+          if (host.disposed()) {
+            return
+          }
+          if (isHeldUp !== this.showsNeedsYou) {
+            this.showsNeedsYou = isHeldUp
+            host.showNeedsYou(isHeldUp)
+          }
+          if (asks !== null) {
+            host.notifyNeedsYou(`worker ${asks} of its race is waiting for your answer`)
+          }
+        },
         isOver: () => host.stopsNow() && !host.disposed()
       })
       // its workers and checks pay for their own time
       .finally(() => host.accrue())
+    if (this.showsNeedsYou && !host.disposed()) {
+      this.showsNeedsYou = false
+      host.showNeedsYou(false)
+    }
     host.payment.raceEnded()
     if (end.kind === 'pause') {
       host.payment.decided(end)

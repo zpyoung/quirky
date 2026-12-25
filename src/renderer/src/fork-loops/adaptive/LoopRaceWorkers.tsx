@@ -182,7 +182,11 @@ function WorkerItem({
   const { asked, candidate, lane, measured, parent, ran } = worker
   const { busy, onApply, applyBlocked, onExport } = actions
   const isPicked = candidate !== null && candidate === race.selected
-  const isOffered = candidate !== null && offeredResults(race).includes(candidate)
+  const canApply = onApply !== null && offeredResults(race).some((offered) => offered === candidate)
+  const canExport =
+    onExport !== null &&
+    race.saved.some((saved) => saved === candidate) &&
+    !(isPicked && race.state === 'applied')
   const notes = workerNotes(worker, adaptive, isCurrentGoal)
   const start = race.start?.measured
   const used = usedText(worker)
@@ -231,26 +235,26 @@ function WorkerItem({
           ))}
         </ul>
       )}
-      {candidate !== null && isOffered && (onApply || onExport) ? (
+      {candidate !== null && (canApply || canExport) ? (
         <div className="flex flex-wrap items-center gap-2">
-          {onApply ? (
+          {canApply ? (
             <Button
               type="button"
               variant="outline"
               size="xs"
               disabled={busy || applyBlocked !== null}
-              onClick={() => onApply(worker, candidate)}
+              onClick={() => onApply?.(worker, candidate)}
             >
               {translate('fork.loops.adaptive.races.applyResult', 'Preview and apply')}
             </Button>
           ) : null}
-          {onExport && !(isPicked && race.state === 'applied') ? (
+          {canExport ? (
             <Button
               type="button"
               variant="ghost"
               size="xs"
               disabled={busy}
-              onClick={() => onExport(candidate)}
+              onClick={() => onExport?.(candidate)}
             >
               {translate('fork.loops.adaptive.races.export', 'Export')}
             </Button>

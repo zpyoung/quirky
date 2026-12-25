@@ -39,6 +39,8 @@ export type WorkerHands = {
   write(path: string, content: string): void
   git(...args: string[]): string
   signal: AbortSignal
+  /** Has its agent ask a person something, or go on after an answer. */
+  ask(isAsking: boolean): void
 }
 /** What it does in its turn. Answering `hangs` leaves it at work until someone stops it. */
 export type WorkerScript = (hands: WorkerHands) => void | 'hangs' | Promise<void | 'hangs'>
@@ -376,7 +378,7 @@ export function connect(
   }
   const sessions: RaceSessions = {
     refusal: async () => null,
-    open: async ({ approach, worktreeId, title, env }): Promise<RaceSession> => {
+    open: async ({ approach, worktreeId, title, env, onAsking }): Promise<RaceSession> => {
       database.assertAlive()
       const lane = Number(/worker (\d+)$/.exec(title)?.[1])
       if (world.brokenLanes.has(lane)) {
@@ -413,7 +415,14 @@ export function connect(
         },
         observe: async (signal): Promise<IterationSettlement> => {
           const script = world.scripts[lane - 1]
-          const answer = await script?.({ lane, root, prompt, signal, ...filesIn(root, env) })
+          const answer = await script?.({
+            lane,
+            root,
+            prompt,
+            signal,
+            ask: onAsking,
+            ...filesIn(root, env)
+          })
           if (answer === 'hangs') {
             await new Promise<void>((resolve) => {
               signal.addEventListener('abort', () => resolve(), { once: true })
@@ -439,7 +448,9 @@ export function connect(
     closeIn: async (worktreeId) =>
       world.agents
         .filter(({ binding, isAlive }) => isAlive && binding.worktreeId === worktreeId)
-        .every(stopAgent)
+        .every(stopAgent),
+    endLeftBehind: async ({ ptyId }) =>
+      world.agents.filter(({ binding }) => binding.ptyId === ptyId).every(stopAgent)
   }
   const { meterFor } = base.deps
   const races = new LoopRaces({

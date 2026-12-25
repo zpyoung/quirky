@@ -80,7 +80,12 @@ export function heldBack() {
       seen.hasBegun = true
       await Promise.race([
         finished,
-        new Promise<void>((resolve) => signal.addEventListener('abort', () => resolve()))
+        new Promise<void>((resolve) => {
+          signal.addEventListener('abort', () => resolve())
+          if (signal.aborted) {
+            resolve()
+          }
+        })
       ])
     }
   }

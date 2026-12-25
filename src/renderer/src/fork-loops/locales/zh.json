@@ -1321,6 +1321,9 @@
             "keptByPerson": "您保留了自己的文件。",
             "nothingBetter": "没有结果比起点更好。",
             "nothingChecked": "没有参与者留下可检查的结果。",
+            "betterNotWritable": "有一个结果比起点更好，但 Quirky 无法将其文件写入您的工作区。请改为导出。",
+            "someUnchecked": "已检查的结果都不比起点更好，另有一些结果无法检查。",
+            "outOfTime": "在检查完所有结果之前，竞赛时间已用完。",
             "noneStarted": "没有参与者能够启动。",
             "pausedFirst": "在应用结果之前循环已暂停。",
             "uncompared": "Quirky 在判断您的文件是否与检查过的文件一致之前就已停止。",
@@ -1384,10 +1387,13 @@
             "noTimeToStart": "在能够开始之前，其时间已用完。",
             "agentEnded": "其智能体自行结束了。",
             "agentEndedEarly": "其智能体在启动期间结束了。",
+            "waitsForAnswer": "它的智能体正在等待您的回答。请打开它的工作区作答。",
+            "loopPaused": "循环在它收到提示词之前已暂停。",
             "raceStopped": "竞赛已停止。",
             "raceEnded": "竞赛先结束了。",
             "raceMovedOn": "竞赛已进入下一阶段。",
             "raceOutOfTime": "竞赛时间已用完。",
+            "endedLater": "它的智能体后来才结束，因此未使用它的文件。",
             "quirkyStopped": "工作期间 Quirky 停止了。"
           }
         }

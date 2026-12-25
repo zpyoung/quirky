@@ -151,6 +151,9 @@ const setList = (pairs: readonly [string, Database.BindValue][]): string =>
 const valuesOf = (pairs: readonly [string, Database.BindValue][]): Database.BindValue[] =>
   pairs.map(([, value]) => value)
 
+/** What such a worker saved is no copy of the start or of another result. */
+const KEEPS_FILES: ReadonlySet<RaceWorkerState> = new Set(['submitted', 'checked', 'unverified'])
+
 /** Races, their workers and the worktrees made for them. Each step is stored before it happens. */
 export class LoopRaceStore {
   constructor(
@@ -235,6 +238,13 @@ export class LoopRaceStore {
         throw new LoopRaceMovedOnError(race.id)
       }
       return this.require(race.id)
+    })
+  }
+
+  /** Tells clients to read the race again when only one of its workers changed. */
+  touch(raceId: string): void {
+    writeLoopRecords(this.database, (db) => {
+      db.prepare('UPDATE loop_races SET revision = revision + 1 WHERE id = ?').run(raceId)
     })
   }
 
@@ -330,7 +340,19 @@ export class LoopRaceStore {
   /** Checkpoints of the last race whose files a person can still compare, apply or copy out. */
   wantedCheckpoints(loopId: string): number[] {
     const last = this.list(loopId).at(-1)
-    return [last?.start?.checkpoint, ...(last?.report?.offered ?? [])].flatMap((seq) => seq ?? [])
+    return last ? [last.start?.checkpoint ?? [], this.savedResults(last)].flat() : []
+  }
+
+  /**
+   * The different results whose files are kept, also those that can't be applied or that nobody could
+   * check: they were paid for, and their worktrees are gone.
+   */
+  savedResults(race: Pick<StoredRace, 'id' | 'loopId'>): number[] {
+    return this.list(race.loopId).at(-1)?.id === race.id
+      ? this.workers(race.id).flatMap(({ state, candidateSeq }) =>
+          candidateSeq !== null && KEEPS_FILES.has(state) ? [candidateSeq] : []
+        )
+      : []
   }
 
   /** The checkpoint a race's results are counted from; null for a checkpoint no race filed. */

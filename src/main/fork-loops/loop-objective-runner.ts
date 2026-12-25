@@ -42,10 +42,12 @@ import { claimQueueItem } from './loop-queue-claim'
 import { readOutputs } from './loop-output-files'
 import { LoopReferee } from './loop-referee'
 import { observeSignals } from './loop-signal-observer'
-import { parseWorkspaceInput, workspaceInput } from './loop-workspace-input'
-
-const WORKSPACE_UNREADABLE = 'the workspace state could not be read'
-const CHANGED_FILES_SHOWN = 3
+import {
+  parseWorkspaceInput,
+  spoiledObservation,
+  workspaceInput,
+  type InputIdentity
+} from './loop-workspace-input'
 
 export type Attempt = Pick<StoredIteration, 'n' | 'attempt'>
 export type ObjectiveStatus = {
@@ -54,8 +56,6 @@ export type ObjectiveStatus = {
   restored: string[]
   input: string | null
 }
-
-type InputIdentity = { id: string | null; changedFiles: string[] }
 
 /**
  * The adaptive half of a loop's driver: measures signals on this host, files the observations and
@@ -163,7 +163,9 @@ export class LoopObjectiveRunner {
     }
     const raceTurns = this.deps.raceTurns?.concerns(loop) ? this.deps.raceTurns : undefined
     const decided = decideAdaptive(input, adaptive)
-    const hold = raceTurns?.holdBefore({ loop, input, action: decided.action })
+    const isHalted = base.hold.userPaused || base.hold.stopRequested !== null
+    const back = isHalted ? null : (raceTurns?.pauseAfterTakingBack(loop.id) ?? null)
+    const hold = back ?? raceTurns?.holdBefore({ loop, input, action: decided.action })
     const action = hold ?? decided.action
     const explanation = hold ? { ...decided.explanation, ...outcomeOf(hold) } : decided.explanation
     const file = (filed: ObjectiveExplanation): void => {
@@ -178,6 +180,9 @@ export class LoopObjectiveRunner {
       }
     }
     file(explanation)
+    if (back) {
+      return back
+    }
     const recorder = base.loop.checkpoints ? this.recorder : null
     const referee = base.loop.referee ? this.referee : null
     // asked also when the plan is gone, because its last agent may still hold the work
@@ -191,7 +196,9 @@ export class LoopObjectiveRunner {
       return action
     }
     const stands = (): boolean =>
-      structuralValuesEqual(readInput().hold, base.hold) && this.row().updatedAt === loop.updatedAt
+      structuralValuesEqual(readInput().hold, base.hold) &&
+      this.row().updatedAt === loop.updatedAt &&
+      !raceTurns?.pauseAfterTakingBack(loop.id)
     // a stall that may be raced is raced before the plan's steps
     const instead = async (
       due: LoopAction,
@@ -379,7 +386,7 @@ export class LoopObjectiveRunner {
     this.record(
       after.id !== null && after.id === before.id
         ? observations
-        : observations.map((observation) => spoiled(observation, after)),
+        : observations.map((observation) => spoiledObservation(observation, after)),
       loop.restoreEpoch
     )
   }
@@ -539,22 +546,5 @@ export class LoopObjectiveRunner {
       workspace
     )
     return diff && diff.files.filter((file) => !isLoopFile(file))
-  }
-}
-
-/** The files moved under the measurement, so it describes neither the old state nor the new one. */
-function spoiled(observation: NewLoopObservation, after: InputIdentity): NewLoopObservation {
-  const files = after.changedFiles.slice(0, CHANGED_FILES_SHOWN).join(', ')
-  return {
-    ...observation,
-    input: after.id,
-    value: {
-      kind: 'unknown',
-      reason:
-        after.id === null
-          ? WORKSPACE_UNREADABLE
-          : `the workspace changed while it was being checked${files ? `: ${files}` : ''}`
-    },
-    reliability: 'unavailable'
   }
 }

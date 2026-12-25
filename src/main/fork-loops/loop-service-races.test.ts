@@ -49,7 +49,8 @@ async function racing(options: Parameters<typeof serve>[1] = {}) {
   const h = serve(world, options)
   await h.workOnce()
   await h.ask()
-  await h.until(() => work.seen.hasBegun)
+  // a pause keeps a worker without its prompt from starting
+  await h.until(() => work.seen.hasBegun && world.prompts.length === 2)
   return { world, work, h }
 }
 
@@ -124,6 +125,38 @@ describe('a race someone asks for', () => {
     expect(spent).toBeLessThan(11 * MINUTES)
   })
 
+  it.each(['cancel', 'keep-current'] as const)(
+    'leaves the loop as it was when it is taken back before it starts (%s)',
+    async (kind) => {
+      const world = aimingWorld([triesSomething, reachesGoal], { askBeforeNext: false })
+      const h = serve(world)
+      const pausing = () => {
+        void h.service.pause(LOOP, 'after-iteration')
+        return { kind: 'settled' as const, settledAt: h.evidence.now() }
+      }
+      h.steps.push(pausing)
+      await h.service.resume(LOOP, {}, PERSON)
+      await h.until(() => h.row().state === 'paused')
+      h.typing.busy = Number.POSITIVE_INFINITY
+      const { id: raceId } = await h.ask()
+      await h.until(
+        () => h.store.listDecisions(LOOP, 1).at(-1)?.explanation.reason === 'user-typing'
+      )
+      const revision = h.raceStore.require(raceId).revision
+      await h.operations.answerRace({ loopId: LOOP, raceId, revision, answer: { kind } }, PERSON)
+      h.typing.busy = 0
+      await h.until(() => h.row().state === 'paused')
+      expect(h.row().pauseReason).toBe('user')
+      expect(h.prompts).toHaveLength(1)
+
+      // that was about this race only, so the loop can be resumed as ever
+      h.steps.push(pausing)
+      await h.service.resume(LOOP, {}, PERSON)
+      await h.until(() => h.row().state === 'paused')
+      expect(h.prompts).toHaveLength(2)
+    }
+  )
+
   it('does not override a pause that came first', async () => {
     const h = serve(
       aimingWorld([triesSomething, reachesGoal], {
@@ -146,6 +179,35 @@ describe('a race someone asks for', () => {
 })
 
 describe('a race that is paused, stopped or closed half-way', () => {
+  it.each(['pause', 'stop'] as const)(
+    'sends no prompt after a %s that came while its copies were made',
+    async (how) => {
+      const world = aimingWorld([triesSomething, reachesGoal])
+      const h = serve(world)
+      await h.workOnce()
+      const { createManagedWorktree } = h.worktreeRuntime
+      let copies = 0
+      h.worktreeRuntime.createManagedWorktree = async (request) => {
+        const created = await createManagedWorktree(request)
+        copies += 1
+        // the first copy measures the start
+        if (copies === 2) {
+          await h.service[how](LOOP, 'after-iteration')
+        }
+        return created
+      }
+      await h.ask()
+      await h.until(() => h.row().state === (how === 'pause' ? 'paused' : 'stopped'))
+      expect(world.prompts).toEqual([])
+      expect(h.latestRace()).toMatchObject({ state: 'cancelled' })
+      await h.until(() => world.worktrees.size === 0)
+      expect(isAnyoneAtWork(world)).toBe(false)
+      const { operations } = h.ledger.read(h.row()).state
+      const held = Object.values(operations).filter(({ state }) => state === 'reserved')
+      expect(held).toEqual([])
+    }
+  )
+
   it('leaves the loop paused as it was when a person cancels it, and says why', async () => {
     const { h, world } = await racing()
     const race = h.latestRace()

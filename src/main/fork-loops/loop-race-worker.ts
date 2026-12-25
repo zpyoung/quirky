@@ -19,7 +19,12 @@ import {
 } from './loop-race-records'
 import type { RaceSession, RaceSessions } from './loop-race-sessions'
 import type { LoopRaceStore } from './loop-race-store'
-import { changesSinceStart, raceContents, treeWithoutLoopFiles } from './loop-race-tree'
+import {
+  changesSinceStart,
+  raceContents,
+  repositoriesIn,
+  treeWithoutLoopFiles
+} from './loop-race-tree'
 import { endingAfter, type OpenedRaceWorkspace, type RaceWorkspaces } from './loop-race-workspaces'
 import { observeWithinLimit } from './loop-turn-limit'
 import { workspaceInput } from './loop-workspace-input'
@@ -51,6 +56,10 @@ type WorkerContext = {
   origin: Pick<StoredCheckpoint, 'outputs'>
   parent: RaceParent
   signal: AbortSignal
+  /** Told when this worker's agent waits for a person's answer, and when that is over. */
+  onAsking(isAsking: boolean): void
+  /** The loop pauses: whoever has its prompt may finish, and nobody else begins. */
+  isPausing(): boolean
 }
 
 /**
@@ -90,6 +99,9 @@ export class RaceWorkerRun {
   private async work(): Promise<void> {
     const { loop, race, parent, start, signal } = this.ctx
     const { workspaces } = this.deps
+    if (this.ctx.isPausing()) {
+      return this.standDown()
+    }
     this.move('creating', { startedAt: this.startedAt, parentSeq: parent.seq })
     const opened = await workspaces.open({
       raceId: race.id,
@@ -110,6 +122,10 @@ export class RaceWorkerRun {
       return workspaces.closeMarked(loop, race.id, opened.marker)
     }
     const { workspace } = opened
+    if (this.ctx.isPausing()) {
+      this.standDown()
+      return workspaces.closeMarked(loop, race.id, workspace.marker)
+    }
     // after an abort its files wait, because only whoever aborted knows whether they still count
     if ((await this.takeTurn(workspace)) && !signal.aborted) {
       await this.submit(workspace)
@@ -129,7 +145,8 @@ export class RaceWorkerRun {
         worktreeId: workspace.worktreeId,
         title: `${loop.name}: worker ${this.worker.lane}`,
         env: withoutPush(),
-        signal: endingAfter(this.timeLeftMs(), signal)
+        signal: endingAfter(this.timeLeftMs(), signal),
+        onAsking: (isAsking) => this.asks(isAsking)
       })
     } catch (error) {
       const isOverdue = this.timeLeftMs() <= 0
@@ -149,26 +166,28 @@ export class RaceWorkerRun {
     }
     const { session } = this
     const isOverdue = this.timeLeftMs() <= 0
-    const refused =
-      signal.aborted || isOverdue
-        ? { reason: null }
-        : ledger.atomically(() => {
-            const pause = ledger.dispatch(loop.id, this.worker.opId)
-            if (!pause) {
-              this.bind(session.binding)
-              this.move('sent', { ran: session.binding })
-            }
-            return pause && { reason: pause.reason }
-          })
-    if (refused) {
+    const isHalted = signal.aborted || isOverdue || this.ctx.isPausing()
+    const refused = isHalted
+      ? null
+      : ledger.atomically(() => {
+          const pause = ledger.dispatch(loop.id, this.worker.opId)
+          if (!pause) {
+            this.bind(session.binding)
+            this.move('sent', { ran: session.binding })
+          }
+          return pause
+        })
+    if (isHalted || refused) {
       const isStopped = await session.stop()
-      if (signal.aborted || isOverdue) {
-        this.giveUp(isOverdue ? RACE_WORKER_REASONS['no-time-to-start'] : null)
-      } else {
+      if (refused) {
         this.move('cancelled', {
           reason: `the budget refused it: ${refused.reason}`,
           endedAt: this.deps.now()
         })
+      } else if (isOverdue || signal.aborted) {
+        this.giveUp(isOverdue ? RACE_WORKER_REASONS['no-time-to-start'] : null)
+      } else {
+        this.standDown()
       }
       if (isStopped) {
         await close()
@@ -209,6 +228,14 @@ export class RaceWorkerRun {
           ? RACE_WORKER_REASONS['agent-ended']
           : null
     return this.end(session, workspace, reason, overrun === 'stopped')
+  }
+
+  /** Shows the question with the worker, whose agent no window has to show. */
+  private asks(isAsking: boolean): void {
+    this.move(this.worker.state, {
+      reason: isAsking ? RACE_WORKER_REASONS['waits-for-answer'] : null
+    })
+    this.ctx.onAsking(isAsking)
   }
 
   /** The prompt provably never arrived, so what was held for it goes back. */
@@ -311,6 +338,12 @@ export class RaceWorkerRun {
     if (!snapshot) {
       throw new Error('git could not read them')
     }
+    const repositories = await repositoriesIn(root, snapshot.treeId)
+    if (repositories.length > 0) {
+      throw new Error(
+        `git can't save a repository inside the workspace: ${repositories.join(', ')}`
+      )
+    }
     const roots = loop.config.checkpoints?.outputs ?? []
     const outputs = roots.length > 0 ? await readOutputs(root, roots) : null
     const tree = await treeWithoutLoopFiles(root, snapshot.treeId)
@@ -354,11 +387,23 @@ export class RaceWorkerRun {
 
   /** Nothing was sent. A null reason means that the race was stopped. */
   private giveUp(reason: string | null): void {
+    this.endUnsent(
+      reason === null ? 'cancelled' : 'failed',
+      reason ?? RACE_WORKER_REASONS['race-stopped']
+    )
+  }
+
+  /** The loop paused before this worker got its prompt, so what was held for it goes back. */
+  private standDown(): void {
+    this.endUnsent('cancelled', RACE_WORKER_REASONS['loop-paused'])
+  }
+
+  private endUnsent(state: 'cancelled' | 'failed', reason: string): void {
     const { ledger, now } = this.deps
     ledger.atomically(() => {
       ledger.release(this.ctx.loop.id, this.worker.opId, this.elapsedMs())
-      this.move(reason === null ? 'cancelled' : 'failed', {
-        reason: reason ?? RACE_WORKER_REASONS['race-stopped'],
+      this.move(state, {
+        reason,
         endedAt: now(),
         activeMs: this.elapsedMs()
       })

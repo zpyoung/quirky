@@ -246,10 +246,11 @@ describe('answering a race', () => {
     await expect(
       host.races.apply(race.id, host.raceStore.require(race.id).revision, choice)
     ).rejects.toThrow('changed')
-    // the other result it offered can still be copied out; the one it never offered is let go
+    // the other results can still be copied out, also the one it never offered
     const other = await host.restores.export(host.row(), first?.candidateSeq ?? 0)
     expect(readFileSync(join(other.path, 'b.txt'), 'utf8')).toBe('yes\n')
-    await expect(host.restores.export(host.row(), third?.candidateSeq ?? 0)).rejects.toThrow()
+    const unoffered = await host.restores.export(host.row(), third?.candidateSeq ?? 0)
+    expect(readFileSync(join(unoffered.path, 'a.txt'), 'utf8')).toBe('no\n')
   })
 
   it('still offers its first pick after another result could not be applied', async () => {

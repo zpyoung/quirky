@@ -8,7 +8,7 @@ import {
   CHECKPOINT_IDENTITY_ENV,
   runCheckpointGit
 } from '../native-chat/checkpoints/git-checkpoint-env'
-import { readTreeFile } from './loop-checkpoint-tree'
+import { readTreeFile, type TreeFile } from './loop-checkpoint-tree'
 import type { LoopEvidenceTools } from './loop-driver-types'
 import { isLoopFile, LOOP_FILES_DIRECTORY } from './loop-iteration-evidence'
 import type { LoopWorkspaceTarget } from './loop-notes-file'
@@ -16,10 +16,18 @@ import { manifestDigest, readOutputs, type OutputManifest } from './loop-output-
 import type { RaceContents } from './loop-race-records'
 
 const GIT_TIMEOUT_MS = 30_000
+const MAX_LISTING_BYTES = 64 * 1024 * 1024
+const REPOSITORY_MODE = '160000 '
 
-async function git(cwd: string, args: string[], env: NodeJS.ProcessEnv = {}): Promise<string> {
+async function git(
+  cwd: string,
+  args: string[],
+  env: NodeJS.ProcessEnv = {},
+  maxBuffer?: number
+): Promise<string> {
   const { stdout } = await runCheckpointGit({ cwd, timeoutMs: GIT_TIMEOUT_MS }, args, {
-    env: buildCheckpointEnv(env)
+    env: buildCheckpointEnv(env),
+    ...(maxBuffer ? { maxBuffer } : {})
   })
   return stdout.trim()
 }
@@ -39,6 +47,23 @@ export async function treeWithoutLoopFiles(root: string, tree: string): Promise<
   } finally {
     await rm(index, { force: true })
   }
+}
+
+/**
+ * Folders of `tree` that are git repositories of their own. The tree holds only a link to the commit
+ * of each, so nothing in them is ever saved or copied.
+ */
+export async function repositoriesIn(root: string, tree: string): Promise<string[]> {
+  const listed = await git(
+    root,
+    ['ls-tree', '-r', '-z', '--full-tree', tree],
+    {},
+    MAX_LISTING_BYTES
+  )
+  return listed
+    .split('\0')
+    .filter((entry) => entry.startsWith(REPOSITORY_MODE))
+    .map((entry) => entry.slice(entry.indexOf('\t') + 1))
 }
 
 /** Commits `tree` on top of `parent` without moving any branch, for a worktree to start from. */
@@ -103,6 +128,8 @@ function changedOutputPaths(from: OutputManifest | null, to: OutputManifest | nu
   )
 }
 
+const isFolder = (file: TreeFile): boolean => file.kind === 'other' && file.isFolder
+
 /**
  * What a worker changed since the race's start, and why the restore could not write some of it: a
  * result that can't be applied must not win. Null when git couldn't say what changed.
@@ -126,7 +153,9 @@ export async function changesSinceStart(
   for (const path of inTree) {
     const before = await readTreeFile(workspace.workspacePath, from.tree, path)
     const after = await readTreeFile(workspace.workspacePath, to.tree, path)
-    if (before.kind === 'other' || after.kind === 'other') {
+    if (isFolder(before) || isFolder(after)) {
+      unwritable.push(`${path}: a folder and a file took each other's place`)
+    } else if (before.kind === 'other' || after.kind === 'other') {
       unwritable.push(`${path}: a link, a submodule or a file over 5 MB`)
     } else if (
       before.kind === 'file' &&

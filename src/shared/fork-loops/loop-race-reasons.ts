@@ -9,6 +9,10 @@ export const RACE_REASONS = {
   'kept-by-person': 'The files were kept as they are.',
   'nothing-better': 'Nothing beat the start.',
   'nothing-checked': 'No worker left a result that could be checked.',
+  'better-not-writable':
+    "A result beat the start, but Quirky can't write its files into the workspace. Export it instead.",
+  'some-unchecked': 'No checked result beat the start, and not every result could be checked.',
+  'out-of-time': 'The race ran out of time before every result was checked.',
   'none-started': 'No worker could start.',
   'needs-person': 'The results need a person to choose between them.',
   'paused-first': 'The loop was paused before the result was applied.',
@@ -27,11 +31,14 @@ export const RACE_WORKER_REASONS = {
   'no-time-to-start': 'its time was used up before it could start',
   'agent-ended': 'its agent ended by itself',
   'agent-ended-early': 'its agent ended while starting',
+  'waits-for-answer': 'its agent is waiting for your answer',
   'race-stopped': 'the race was stopped',
+  'loop-paused': 'the loop was paused before it got its prompt',
   'race-ended': 'the race ended first',
   'race-moved-on': 'the race had moved on',
   'race-out-of-time': 'the race ran out of time',
   'quirky-stopped': 'Quirky stopped while it worked',
+  'ended-later': 'its agent was only ended later, so its files were not used',
   unseen: RACE_WORKER_UNSEEN
 } as const
 

@@ -56,6 +56,29 @@ export class RaceRecovery {
     }
   }
 
+  /** Whether an agent of the race may still run because nobody saw it stop. */
+  hasLeftBehind(raceId: string): boolean {
+    return this.deps.store.workers(raceId).some(({ state }) => state === 'unknown-end')
+  }
+
+  /**
+   * Tries once more to end the agents that nobody saw stop, which could go on spending. Their files
+   * stay unused and their worktrees stay where they are.
+   */
+  async endLeftBehind(raceId: string): Promise<void> {
+    const { store, sessions } = this.deps
+    for (const worker of store.workers(raceId)) {
+      const { ran, state } = worker
+      if (
+        state === 'unknown-end' &&
+        ran &&
+        (await sessions.endLeftBehind(ran).catch(() => false))
+      ) {
+        store.moveWorker(worker, 'failed', { reason: RACE_WORKER_REASONS['ended-later'] })
+      }
+    }
+  }
+
   private async settleWorker(
     loop: StoredLoop,
     worker: StoredRaceWorker,
@@ -137,7 +160,9 @@ export class RaceRecovery {
         origin,
         // only a worktree is made from the parent's files, and this one has its own already
         parent: { seq: worker.parentSeq, outputs: null, contents: start.contents },
-        signal: new AbortController().signal
+        signal: new AbortController().signal,
+        onAsking: () => undefined,
+        isPausing: () => false
       },
       worker
     ).submit({ marker: row.marker, targets })

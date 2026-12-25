@@ -189,7 +189,7 @@ export class RaceWorkspaces {
       const reason =
         listed.length > 1
           ? 'two worktrees claim to be it'
-          : ((await this.whyForeign(row, found)) ??
+          : ((await this.whyForeign(row, found, saved !== null)) ??
             (saved && (await this.whyUnsaved(loop, row, found, saved))))
       if (reason) {
         store.updateWorkspace(row.marker, { worktreeId: found.worktreeId, path: found.path })
@@ -245,9 +245,12 @@ export class RaceWorkspaces {
 
   private async whyForeign(
     row: StoredRaceWorkspace,
-    found: { worktreeId: string; path: string; marker: string }
+    found: { worktreeId: string; path: string; marker: string },
+    hasSavedFiles: boolean
   ): Promise<string | null> {
-    if (found.marker !== row.marker) {
+    // agents are told to note their progress in the comment, and saved files show whose work it holds
+    const isKnownByFiles = hasSavedFiles && row.worktreeId === found.worktreeId
+    if (found.marker !== row.marker && !isKnownByFiles) {
       return 'its comment no longer names this race'
     }
     const real = (path: string): string => resolveRealPathSync(path) ?? path

@@ -47,6 +47,8 @@ export class LoopRaces {
   /** Ends the run of a driven race and resolves once its agents and worktrees are settled. */
   private readonly cancels = new Map<string, () => Promise<void>>()
   private readonly paused = new Map<string, RacePausedFor>()
+  /** By loop: what it goes back to, because its race was taken back before it could start. */
+  private readonly goesBackTo = new Map<string, RacePausedFor>()
   private readonly recovering = new Map<string, Promise<void>>()
   private readonly applier: RaceResultApplier
   private readonly recovery: RaceRecovery
@@ -95,7 +97,7 @@ export class LoopRaces {
         compareWith: asked.compareWith
       })
     })
-    this.awaitDriver(raceId, paused)
+    this.awaitDriver(race, paused)
     this.deps.changed(loopId)
     return race
   }
@@ -205,12 +207,14 @@ export class LoopRaces {
       const isTidy = store
         .workspaces(id)
         .every(({ state }) => state === 'removed' || state === 'kept')
-      if (this.driven.has(id) || isReady || (isTidy && !isRaceOpen(race))) {
+      const isAtRest = isTidy && !isRaceOpen(race) && !this.recovery.hasLeftBehind(id)
+      if (this.driven.has(id) || isReady || isAtRest) {
         continue
       }
       const recovery = this.exclusively(id, async () => {
         const loop = this.loop(loopId)
         const isOver = isEnded(loop.state)
+        await this.recovery.endLeftBehind(id)
         await this.recovery.settle(loop, id, {
           end: isOver ? 'cancelled' : null,
           reason: isOver ? RACE_REASONS['loop-ended'] : RACE_REASONS.restarted
@@ -247,6 +251,13 @@ export class LoopRaces {
     const race = this.unchanged(raceId, revision, (now) => this.isIdle(now))
     return this.answer(race, async () => {
       this.deps.store.move(race, how, { reason })
+      // the loop only ran again for this race, so it must not go on without it
+      const before = this.paused.get(raceId)
+      if (before) {
+        this.goesBackTo.set(race.loopId, before)
+      }
+      this.ready.delete(raceId)
+      this.paused.delete(raceId)
     })
   }
 
@@ -261,7 +272,7 @@ export class LoopRaces {
       reason: null,
       deadlineAt: now() + race.config.wallMinutes * MINUTE_MS
     })
-    this.awaitDriver(raceId, paused)
+    this.awaitDriver(checking, paused)
     return checking
   }
 
@@ -270,6 +281,7 @@ export class LoopRaces {
    * with saved results can be checked later.
    */
   putDown(loopId: string, reason: string): void {
+    this.goesBackTo.delete(loopId)
     const race = this.openRace(loopId)
     if (!race || isRaceWaiting(race) || !this.isIdle(race)) {
       return
@@ -289,6 +301,11 @@ export class LoopRaces {
   /** What the loop was paused for when a person asked for the race; null when it ran. */
   pausedFor(raceId: string): RacePausedFor | null {
     return this.paused.get(raceId) ?? null
+  }
+
+  /** The pause a loop returns to because its race was taken back, until it pauses or races again. */
+  takenBackFrom(loopId: string): RacePausedFor | null {
+    return this.goesBackTo.get(loopId) ?? null
   }
 
   /**
@@ -383,7 +400,11 @@ export class LoopRaces {
         const first = race.compareWith === null ? null : store.get(race.compareWith)
         return raceView(
           race,
-          { workers: store.workers(race.id), workspaces: store.workspaces(race.id) },
+          {
+            workers: store.workers(race.id),
+            workspaces: store.workspaces(race.id),
+            saved: store.savedResults(race)
+          },
           first && { race: first, workers: store.workers(first.id) },
           state,
           now()
@@ -421,10 +442,15 @@ export class LoopRaces {
     }
   }
 
-  private awaitDriver(raceId: string, paused: RacePausedFor | undefined): void {
-    this.ready.add(raceId)
-    if (paused) {
-      this.paused.set(raceId, paused)
+  private awaitDriver(
+    { id, loopId }: Pick<StoredRace, 'id' | 'loopId'>,
+    paused: RacePausedFor | undefined
+  ): void {
+    const before = paused ?? this.goesBackTo.get(loopId)
+    this.goesBackTo.delete(loopId)
+    this.ready.add(id)
+    if (before) {
+      this.paused.set(id, before)
     }
   }
 

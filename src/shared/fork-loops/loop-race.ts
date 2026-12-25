@@ -175,8 +175,10 @@ export type LoopRaceView = {
   selected: number | null
   /** The comparison's own code. */
   selectionReason: string | null
-  /** Its other good results. While it waits a person may apply one; afterwards they are exported. */
+  /** Its other good results, one of which a person may apply while it waits. */
   alternatives: number[]
+  /** Every result whose files are still kept, so it can be exported once the race has ended. */
+  saved: number[]
   /** What its best result bought, whether or not anyone applied it. */
   gain: RaceGain | null
   /** For a race that repeats another one: which of the two orders of work did better. */

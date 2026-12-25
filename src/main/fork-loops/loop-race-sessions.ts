@@ -40,7 +40,11 @@ export type RaceSessions = {
     /** Must reach the agent's own environment, so that it can't push by accident. */
     env: Record<string, string>
     signal: AbortSignal
+    /** Told when the agent asks something that only a person can answer, and when that is over. */
+    onAsking(isAsking: boolean): void
   }): Promise<RaceSession>
   /** Ends whatever still runs in a worktree of an earlier process. True only with proof. */
   closeIn(worktreeId: string, ran: RaceBinding | null): Promise<boolean>
+  /** Ends one agent and nothing else in its worktree, which a person may use by now. */
+  endLeftBehind(ran: RaceBinding): Promise<boolean>
 }

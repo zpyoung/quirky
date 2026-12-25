@@ -95,6 +95,8 @@ export class LoopDriver {
       endHold: () => this.endHold(),
       enterNeedsYou: (reason) => this.enterNeedsYou(reason),
       leaveNeedsYou: (phase) => this.leaveNeedsYou(phase),
+      showNeedsYou: (isNeeded) => void this.commit({ state: isNeeded ? 'needs-you' : 'running' }),
+      notifyNeedsYou: (detail) => this.deps.notify(this.row(), 'needs-you', detail),
       rereadUsageLimit: () => {
         const { agent } = workingLoop(this.row(), this.deps.agents)
         this.latest &&= { ...this.latest, usageLimit: this.deps.tools.readUsageLimit(agent) }

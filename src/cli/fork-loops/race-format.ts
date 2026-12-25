@@ -250,7 +250,8 @@ function formatAnswers(race: LoopRaceView): string[] {
 
 function formatRace(race: LoopRaceView, goal: AdaptiveLoopConfig | undefined): string[] {
   const { id, state, reason, purpose, trigger, compareWith, config, start, workers } = race
-  const { modes, retained, alternatives } = race
+  const { modes, retained, saved } = race
+  const others = state === 'applied' ? saved.filter((result) => result !== race.selected) : saved
   return [
     [
       id,
@@ -266,9 +267,9 @@ function formatRace(race: LoopRaceView, goal: AdaptiveLoopConfig | undefined): s
     ...workers.flatMap((worker) => formatWorker(worker, goal)),
     ...formatGain(race, goal),
     ...(modes ? [`  ${formatModes(modes)}`] : []),
-    ...(!isRaceOpen(race) && alternatives.length > 0
+    ...(!isRaceOpen(race) && others.length > 0
       ? [
-          `  Other good results: ${alternatives.map((checkpoint) => `checkpoint ${checkpoint}`).join(', ')}. Copy one out with: quirky loop restore ${race.loopId} <checkpoint> --export`
+          `  Saved results: ${others.map((checkpoint) => `checkpoint ${checkpoint}`).join(', ')}. Copy one out with: quirky loop restore ${race.loopId} <checkpoint> --export`
         ]
       : []),
     ...retained.map((kept) => `  Quirky kept the copy at ${kept.path}: ${kept.reason}`),

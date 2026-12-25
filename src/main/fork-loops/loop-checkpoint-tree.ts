@@ -13,6 +13,7 @@ import type { HeldTree } from './loop-checkpoint-store'
 
 const LOOP_CHECKPOINT_REFS_PREFIX = 'refs/quirky/loop-checkpoints'
 const GIT_TIMEOUT_MS = 30_000
+const FOLDER_MODE = '040000 '
 const MAX_DIFF_BYTES = 8 * 1024 * 1024
 
 function refPrefixOf(loopId: string): string {
@@ -82,8 +83,8 @@ export async function releaseTrees(
 export type TreeFile =
   | { kind: 'missing' }
   | { kind: 'file'; bytes: Buffer; executable: boolean }
-  /** A link, a submodule or a file over the size limit. */
-  | { kind: 'other' }
+  /** A folder, a link, a submodule or a file over the size limit. */
+  | { kind: 'other'; isFolder: boolean }
 
 /** What a checkout of `tree` would write at `path`. */
 export async function readTreeFile(root: string, tree: string, path: string): Promise<TreeFile> {
@@ -94,7 +95,9 @@ export async function readTreeFile(root: string, tree: string, path: string): Pr
   const { stdout } = await git(root, ['ls-tree', '-z', '--full-tree', tree, '--', path], {
     GIT_LITERAL_PATHSPECS: '1'
   })
-  return { kind: stdout === '' ? 'missing' : 'other' }
+  return stdout === ''
+    ? { kind: 'missing' }
+    : { kind: 'other', isFolder: stdout.startsWith(FOLDER_MODE) }
 }
 
 /** The patch from `before` to `after` for `paths`, read from the trees alone. */

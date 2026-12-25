@@ -2,7 +2,8 @@ import type { ComparisonCandidate } from '../../packages/plugin-sdk/objective-co
 import { raceMetrics } from '../../shared/fork-loops/adaptive-objective'
 import { unmetConstraints } from '../../shared/fork-loops/adaptive-assessment'
 import { checkpointMeasures } from '../../shared/fork-loops/loop-checkpoint-measures'
-import type { RaceMeasurement } from '../../shared/fork-loops/loop-race'
+import type { RaceMeasurement, RaceWorkerState } from '../../shared/fork-loops/loop-race'
+import { RACE_REASONS } from '../../shared/fork-loops/loop-race-reasons'
 import {
   compareRaceModes,
   raceDelta,
@@ -190,6 +191,25 @@ export function judgeRace(
       })
     )
   }
+}
+
+const COMPARED: ReadonlySet<RaceWorkerState> = new Set(['checked', 'unchanged'])
+
+/** Why no result was taken. A better one that can't be written is not the same as none. */
+export function keptReason(
+  start: RaceStart,
+  measured: RaceMeasurement,
+  workers: readonly StoredRaceWorker[]
+): string {
+  if (judgeRace(start, measured, workers, () => 'kept').kind !== 'kept') {
+    return RACE_REASONS['better-not-writable']
+  }
+  if (!workers.some(({ state }) => COMPARED.has(state))) {
+    return RACE_REASONS['nothing-checked']
+  }
+  return workers.some(({ state }) => state === 'unverified')
+    ? RACE_REASONS['some-unchecked']
+    : RACE_REASONS['nothing-better']
 }
 
 /** What an ended race bought, worked out from what it stored. */

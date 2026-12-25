@@ -6,7 +6,7 @@ import {
 import { raceBudgetProblem, raceRefusalText } from '../../shared/fork-loops/loop-race-eligibility'
 import { RACE_REASONS, RACE_WORKER_REASONS } from '../../shared/fork-loops/loop-race-reasons'
 import { protectedPathHits } from '../../shared/fork-loops/loop-progress'
-import type { RaceMeasurement, RaceWorkerState } from '../../shared/fork-loops/loop-race'
+import type { RaceMeasurement } from '../../shared/fork-loops/loop-race'
 import type { ResultCheckpoint } from '../../shared/fork-loops/loop-result-comparison'
 import type { LoopArtifactStore } from './loop-artifact-store'
 import type { LoopBudgetLedger } from './loop-budget-ledger'
@@ -16,7 +16,7 @@ import type { LoopCheckpointStore, StoredCheckpoint } from './loop-checkpoint-st
 import { LoopStoreError, type StoredLoop } from './loop-database'
 import type { LoopEvidenceTools } from './loop-driver-types'
 import { measureRaceContents } from './loop-race-check'
-import { judgeRace, unknownsOf } from './loop-race-judgement'
+import { judgeRace, keptReason, unknownsOf } from './loop-race-judgement'
 import type { RaceStart, StoredRace, StoredRaceWorker } from './loop-race-records'
 import type { RaceResultApplier } from './loop-race-application'
 import {
@@ -40,6 +40,11 @@ export type RaceControl = {
   signal: AbortSignal
   /** Work that runs may end and be checked, but nothing new starts and nothing is applied. */
   isPausing(): boolean
+  /**
+   * A worker's agent asks a person something, or no longer does. `asks` names a new question's
+   * worker; `isHeldUp` says that every worker still at it waits for an answer.
+   */
+  onAsking?(questions: { asks: number | null; isHeldUp: boolean }): void
   /** Whether the abort ends the race for good, instead of leaving it for the next start. */
   isOver(): boolean
 }
@@ -55,14 +60,6 @@ export type RaceRunnerDeps = Omit<RaceStartDeps, 'ledger' | 'tools' | 'checkpoin
     meterFor?(round: LoopCallRound): LoopCallMeter
     changed(loopId: string): void
   }
-
-const COMPARED: ReadonlySet<RaceWorkerState> = new Set(['checked', 'unchanged'])
-
-function keptReason(workers: readonly StoredRaceWorker[]): string {
-  return workers.some(({ state }) => COMPARED.has(state))
-    ? RACE_REASONS['nothing-better']
-    : RACE_REASONS['nothing-checked']
-}
 
 /** One run of a race, from whatever its row says to an answer, or to where a person is needed. */
 export class RaceRun {
@@ -179,6 +176,14 @@ export class RaceRun {
       .filter(({ wave, state }) => wave === race.wave && state === 'reserved')
     // all of them first, so nothing that fails here leaves another one already running
     const origin = this.checkpoint(start.checkpoint)
+    const working = new Set(workers.map(({ lane }) => lane))
+    const asking = new Set<number>()
+    const tellOfQuestions = (asks: number | null): void => {
+      const isHeldUp = asking.size > 0 && asking.size === working.size
+      store.touch(race.id)
+      this.control.onAsking?.({ asks, isHeldUp })
+      this.deps.changed(race.loopId)
+    }
     const runs = workers.map(
       (worker) =>
         new RaceWorkerRun(
@@ -189,18 +194,32 @@ export class RaceRun {
             start,
             origin,
             parent: this.parentOf(race, worker.parentSeq ?? start.checkpoint),
-            signal: this.signal
+            signal: this.signal,
+            isPausing: () => this.control.isPausing(),
+            onAsking: (isAsking) => {
+              asking[isAsking ? 'add' : 'delete'](worker.lane)
+              tellOfQuestions(isAsking ? worker.lane : null)
+            }
           },
           worker
         )
     )
     const ended = await Promise.allSettled(
-      runs.map((run) =>
-        run.run().catch((error: unknown) => {
-          // the host itself failed, so the others can't be trusted to be stored either
-          this.failing.abort()
-          throw error
-        })
+      runs.map((run, index) =>
+        run
+          .run()
+          .catch((error: unknown) => {
+            // the host itself failed, so the others can't be trusted to be stored either
+            this.failing.abort()
+            throw error
+          })
+          .finally(() => {
+            const lane = workers[index]?.lane ?? 0
+            working.delete(lane)
+            if (asking.delete(lane) || asking.size > 0) {
+              tellOfQuestions(null)
+            }
+          })
       )
     )
     const failure = ended.find((result) => result.status === 'rejected')
@@ -248,12 +267,11 @@ export class RaceRun {
     }
     const start = this.startOf(race)
     const workers = store.workers(race.id)
-    const report = race.startMeasured
-      ? judgeRace(start, race.startMeasured, workers, await this.filesOf(workers))
-      : null
-    if (!report) {
+    const { startMeasured } = race
+    if (!startMeasured) {
       throw new Error(`race ${race.id} never measured its start`)
     }
+    const report = judgeRace(start, startMeasured, workers, await this.filesOf(workers))
     const next = workers.filter(({ wave, state }) => wave === race.wave + 1 && state === 'reserved')
     if (next.length > 0 && !this.control.isPausing() && now() < (race.deadlineAt ?? 0)) {
       const current = workers.find(({ wave }) => wave === race.wave)?.parentSeq ?? start.checkpoint
@@ -281,12 +299,27 @@ export class RaceRun {
     this.deps.ledger.atomically(() => {
       this.cancelUnsent(race, RACE_WORKER_REASONS['race-ended'])
       const selected = report.picked
-      if (store.workers(race.id).every(({ ran }) => ran === null)) {
-        store.move(race, 'failed', { reason: RACE_REASONS['none-started'], report })
+      const unchecked = workers.filter(({ state }) => state === 'submitted')
+      const mayBeCheckedLater = report.kind === 'kept' && unchecked.length > 0
+      if (!mayBeCheckedLater) {
+        for (const worker of unchecked) {
+          store.moveWorker(worker, 'unverified', {
+            reason: RACE_WORKER_REASONS['race-out-of-time']
+          })
+        }
+      }
+      if (workers.every(({ ran }) => ran === null)) {
+        const isPaused = workers.some(({ reason }) => reason === RACE_WORKER_REASONS['loop-paused'])
+        store.move(race, isPaused ? 'cancelled' : 'failed', {
+          reason: RACE_REASONS[isPaused ? 'loop-paused' : 'none-started'],
+          report
+        })
+      } else if (mayBeCheckedLater) {
+        store.move(race, 'interrupted', { reason: RACE_REASONS['out-of-time'] })
       } else if (race.purpose === 'compare') {
         store.move(race, 'compared', { report, selected })
       } else if (report.kind === 'kept') {
-        store.move(race, 'kept', { reason: keptReason(workers), report })
+        store.move(race, 'kept', { reason: keptReason(start, startMeasured, workers), report })
       } else if (report.kind === 'choose') {
         store.move(race, 'needs-choice', {
           reason: RACE_REASONS['needs-person'],
@@ -358,7 +391,9 @@ export class RaceRun {
         })
       }
     })
-    if (outcome !== 'measured' && outcome !== 'aborted') {
+    const isOutOfTime =
+      typeof outcome === 'object' && outcome.failed === RACE_WORKER_REASONS['race-out-of-time']
+    if (typeof outcome === 'object' && !isOutOfTime) {
       store.moveWorker(worker, 'unverified', { reason: outcome.failed })
     }
   }

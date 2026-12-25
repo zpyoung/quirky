@@ -1321,6 +1321,9 @@
             "keptByPerson": "You kept your files.",
             "nothingBetter": "No result was better than the start.",
             "nothingChecked": "No worker left a result that could be checked.",
+            "betterNotWritable": "A result was better than the start, but Quirky can't write its files into your workspace. Export it instead.",
+            "someUnchecked": "No checked result was better than the start, and some results couldn't be checked.",
+            "outOfTime": "The race ran out of time before every result was checked.",
             "noneStarted": "No worker could start.",
             "pausedFirst": "The loop was paused before the result was applied.",
             "uncompared": "Quirky stopped before it could tell whether your files match the checked ones.",
@@ -1384,10 +1387,13 @@
             "noTimeToStart": "Its time was used up before it could start.",
             "agentEnded": "Its agent ended by itself.",
             "agentEndedEarly": "Its agent ended while starting.",
+            "waitsForAnswer": "Its agent is waiting for your answer. Open its workspace to give it.",
+            "loopPaused": "The loop was paused before it got its prompt.",
             "raceStopped": "The race was stopped.",
             "raceEnded": "The race ended first.",
             "raceMovedOn": "The race had moved on.",
             "raceOutOfTime": "The race ran out of time.",
+            "endedLater": "Its agent was only ended later, so its files weren't used.",
             "quirkyStopped": "Quirky stopped while it worked."
           }
         }

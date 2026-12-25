@@ -156,6 +156,21 @@ export function raceReasonText({ reason }: Pick<LoopRaceView, 'reason'>): string
         'fork.loops.adaptive.races.reason.nothingChecked',
         'No worker left a result that could be checked.'
       )
+    case 'better-not-writable':
+      return translate(
+        'fork.loops.adaptive.races.reason.betterNotWritable',
+        "A result was better than the start, but Quirky can't write its files into your workspace. Export it instead."
+      )
+    case 'some-unchecked':
+      return translate(
+        'fork.loops.adaptive.races.reason.someUnchecked',
+        "No checked result was better than the start, and some results couldn't be checked."
+      )
+    case 'out-of-time':
+      return translate(
+        'fork.loops.adaptive.races.reason.outOfTime',
+        'The race ran out of time before every result was checked.'
+      )
     case 'none-started':
       return translate('fork.loops.adaptive.races.reason.noneStarted', 'No worker could start.')
     case 'paused-first':
@@ -258,6 +273,16 @@ export function workerReasonText(reason: string): string {
         'fork.loops.adaptive.races.workerReason.agentEndedEarly',
         'Its agent ended while starting.'
       )
+    case 'waits-for-answer':
+      return translate(
+        'fork.loops.adaptive.races.workerReason.waitsForAnswer',
+        'Its agent is waiting for your answer. Open its workspace to give it.'
+      )
+    case 'loop-paused':
+      return translate(
+        'fork.loops.adaptive.races.workerReason.loopPaused',
+        'The loop was paused before it got its prompt.'
+      )
     case 'race-stopped':
       return translate(
         'fork.loops.adaptive.races.workerReason.raceStopped',
@@ -279,6 +304,11 @@ export function workerReasonText(reason: string): string {
       return translate(
         'fork.loops.adaptive.races.workerReason.quirkyStopped',
         'Quirky stopped while it worked.'
+      )
+    case 'ended-later':
+      return translate(
+        'fork.loops.adaptive.races.workerReason.endedLater',
+        "Its agent was only ended later, so its files weren't used."
       )
     case 'unseen':
       return workerStateText({ state: 'unknown-end', duplicateOf: null })

@@ -203,6 +203,25 @@ describe('what every client sees of the latest race', () => {
     expect(host.workers(race.id).map(({ state }) => state)).toContain('unknown-end')
     expect(host.races.summary(LOOP)?.workers).toEqual({ total: 2, working: 1 })
   })
+
+  it('ends such an agent later, once the host can, and keeps its worktree', async () => {
+    const world = worldOf()
+    world.unseenLanes.add(1)
+    const race = await connect(world).race()
+    expect(race.state).toBe('kept')
+    expect(world.agents[0]?.isAlive).toBe(true)
+
+    const host = connect(world)
+    await host.races.recover(LOOP)
+    expect(host.workers(race.id)[0]?.state).toBe('unknown-end')
+    world.unseenLanes.clear()
+    await host.races.recover(LOOP)
+    expect(world.agents.some(({ isAlive }) => isAlive)).toBe(false)
+    expect(host.races.summary(LOOP)?.workers.working).toBe(0)
+    expect(host.races.worker(host.workers(race.id)[0]?.opId ?? '')?.isOver).toBe(true)
+    expect(host.races.views(LOOP, 1)[0]?.retained).toHaveLength(1)
+    expect(host.raceStore.require(race.id).state).toBe('kept')
+  })
 })
 
 describe('cancelling a race at work', () => {

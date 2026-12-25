@@ -201,7 +201,7 @@ export function LoopRaceCard({
       <LoopRaceWorkers race={race} adaptive={adaptive} revision={revision} actions={actions} />
       <RaceGainSummary race={race} adaptive={adaptive} revision={revision} />
       <KeptWorktrees retained={retained} />
-      {actions.onExport && race.alternatives.length > 0 ? (
+      {actions.onExport && race.saved.some((saved) => saved !== race.selected) ? (
         <p className="text-xs text-muted-foreground">
           {translate(
             'fork.loops.adaptive.races.exportOnly',
