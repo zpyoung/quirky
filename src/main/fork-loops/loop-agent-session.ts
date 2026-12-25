@@ -9,14 +9,14 @@ import {
   type AgentRelaunchRuntime,
   type RelaunchedAgentTab
 } from './agent-session-relaunch'
-import { LOOP_USER_IDLE_MS, type InputAttribution } from './input-attribution'
+import type { InputAttribution } from './input-attribution'
 import type { IterationObserver, IterationSettlement } from './iteration-observer'
 import type { StoredLoop } from './loop-database'
 import type { LoopStore } from './loop-store'
 import type { LoopDriverDeps, LoopDriverRuntime, PaneRef } from './loop-driver-types'
 
 const AGENT_READY_TIMEOUT_MS = 120_000
-const DEFAULT_POLL_MS = 1000
+export const DEFAULT_POLL_MS = 1000
 const GONE_HANDLE_ERRORS: ReadonlySet<string> = new Set([
   'terminal_handle_stale',
   'terminal_not_found',
@@ -121,37 +121,6 @@ export function loopConnection(
   } catch {
     return 'live'
   }
-}
-
-/** Whether the user typed into the loop's pane within the idle window. */
-export function isUserTyping(
-  deps: Pick<LoopDriverDeps, 'runtime' | 'inputAttribution'>,
-  paneKey: string | null
-): boolean {
-  const pane = resolvePane(deps.runtime, paneKey)
-  return pane !== null && !deps.inputAttribution.userIdleFor(pane.ptyId, LOOP_USER_IDLE_MS)
-}
-
-/** Whether the agent in the loop's pane is mid-turn. */
-export function isAgentBusy(runtime: LoopDriverRuntime, paneKey: string | null): boolean {
-  const read = runtime.getAgentStatusRowsForPane
-  return paneKey !== null && typeof read === 'function'
-    ? read.call(runtime, paneKey).some((row) => row.state === 'working')
-    : false
-}
-
-/** Polls until neither the user nor the agent is active; false when the signal or `stopped` aborts. */
-export async function waitForInputIdle(
-  deps: Pick<LoopDriverDeps, 'runtime' | 'inputAttribution' | 'sleep' | 'pollMs'>,
-  paneKey: string | null,
-  signal: AbortSignal,
-  stopped: () => boolean
-): Promise<boolean> {
-  const active = (): boolean => isUserTyping(deps, paneKey) || isAgentBusy(deps.runtime, paneKey)
-  while (active() && !signal.aborted && !stopped()) {
-    await (deps.sleep ?? abortableSleep)(deps.pollMs ?? DEFAULT_POLL_MS, signal)
-  }
-  return !signal.aborted && !stopped()
 }
 
 /** Launches through `createTerminal` with no `rendererBacked`, which the runtime builds as a background terminal. */
@@ -333,6 +302,14 @@ export class LoopUserInputDuringSendError extends Error {
   }
 }
 
+/** The agent is live but shows a dialog only the user can answer, so the prompt was not written. */
+export class LoopAgentAwaitingUserError extends Error {
+  constructor() {
+    super('the agent is waiting for the user to answer a prompt')
+    this.name = 'LoopAgentAwaitingUserError'
+  }
+}
+
 /** The send failed once the prompt may have reached the agent, so repeating it could run it twice. */
 export class LoopPromptOutcomeUnknownError extends Error {
   constructor(message: string) {
@@ -349,8 +326,9 @@ const REFUSED_SEND_ERRORS: ReadonlySet<string> = new Set([
 
 /**
  * Delivers one iteration prompt, recording the write window so the user's typing stays distinct.
- * Throws `LoopUserInputDuringSendError`, before any byte is written, when the user typed at or
- * after `userIdleAt`, and `LoopPromptOutcomeUnknownError` when the agent may have the prompt.
+ * Before any byte is written, throws `LoopUserInputDuringSendError` when the user typed at or
+ * after `userIdleAt`, and `LoopAgentAwaitingUserError` when the runtime reports an open dialog.
+ * Throws `LoopPromptOutcomeUnknownError` when the agent may have the prompt.
  */
 export async function sendAgentPrompt(
   runtime: LoopDriverRuntime,
@@ -397,6 +375,9 @@ export async function sendAgentPrompt(
       return
     }
     const message = errorMessage(error)
+    if (!writeBegan && message === 'agent_prompt_blocked') {
+      throw new LoopAgentAwaitingUserError()
+    }
     if (!writeBegan || (!writeAccepted && REFUSED_SEND_ERRORS.has(message))) {
       throw error
     }
@@ -428,8 +409,7 @@ export async function interruptAgentTurn(
 
 /** Best-effort stop-now interrupt; a failure comes back as text for the iteration record. */
 export async function interruptForStop(
-  runtime: LoopDriverRuntime,
-  inputAttribution: Pick<InputAttribution, 'noteLoopWrite'>,
+  { runtime, inputAttribution }: Pick<LoopDriverDeps, 'runtime' | 'inputAttribution'>,
   handle: string,
   now: () => number
 ): Promise<string | null> {

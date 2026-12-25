@@ -138,3 +138,9 @@ export function safeRemoveOverlay(overlayDir: string, overlayRoot: string): void
   }
   safeRemoveTree(resolvedTarget)
 }
+
+export function mirrorInto(sourcePath: string, targetDir: string, name: string): void {
+  // The agent may have created a same-named entry in the overlay since the last launch.
+  safeRemoveOverlay(join(targetDir, name), targetDir)
+  mirrorEntry(sourcePath, join(targetDir, name))
+}

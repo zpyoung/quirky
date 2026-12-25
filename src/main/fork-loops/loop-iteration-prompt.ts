@@ -1,19 +1,22 @@
 import { composeIterationPrompt } from '../../shared/fork-loops/loop-prompt'
 import type { IterationPhase, IterationRecord } from '../../shared/fork-loops/loop-types'
 import {
+  abortableSleep,
   errorMessage,
-  isAgentBusy,
-  isUserTyping,
+  LoopAgentAwaitingUserError,
   LoopPromptOutcomeUnknownError,
   LoopUserInputDuringSendError,
-  sendAgentPrompt,
-  waitForInputIdle
+  sendAgentPrompt
 } from './loop-agent-session'
 import type { IterationSettlement } from './iteration-observer'
 import type { QueueItem, StoredLoop } from './loop-database'
 import type { IterationContext, LoopDriverDeps, PaneRef } from './loop-driver-types'
 import { uncheckedSince } from './loop-iteration-evidence'
 import { loopNotesPath } from './loop-notes-file'
+import { isUserTyping, readAgentActivity, waitForInputIdle } from './loop-pane-activity'
+
+// each retry snapshots the working tree again, so an open dialog is not polled every second
+const OPEN_DIALOG_RETRY_MS = 5_000
 
 /** The prompt for one iteration: the queue item or repeated body plus the carried-over evidence. */
 export function composeLoopPrompt(args: {
@@ -61,9 +64,10 @@ export function unsentOutcome(
 }
 
 /**
- * Waits for the user and agent to go idle, then writes the iteration prompt. A write the runtime
- * vetoed because the user typed after the idle check returns its steer notes and waits again;
- * any other send failure also returns them so the next send carries them.
+ * Waits for the user and agent to go idle, then writes the iteration prompt. A write refused before
+ * any byte, because the user typed after the idle check or the agent shows a dialog, returns its
+ * steer notes and waits again; any other send failure also returns them so the next send carries them.
+ * The loop needs the user for as long as such a dialog holds the prompt back.
  */
 export async function deliverIterationPrompt(args: {
   deps: LoopDriverDeps
@@ -75,17 +79,31 @@ export async function deliverIterationPrompt(args: {
   signal: AbortSignal
   stopped(): boolean
   onPhase(phase: IterationPhase): void
+  onNeedsYou(): void
+  onResumed(): void
 }): Promise<PromptDelivery> {
   const { deps, ctx, item, pane, signal } = args
   const { loop } = ctx
   const now = (): number => deps.now?.() ?? Date.now()
+  let needsYou = false
+  const setNeedsYou = (next: boolean): void => {
+    if (next !== needsYou) {
+      needsYou = next
+      if (next) {
+        args.onNeedsYou()
+      } else {
+        args.onResumed()
+      }
+    }
+  }
   for (;;) {
+    let dialogOpen = false
     ctx.before = ctx.targets ? await deps.tools.snapshotTree(ctx.targets.workspace) : null
     ctx.usageBefore = loop.paneKey
       ? await deps.tools.readUsage(loop.paneKey, loop.worktreeId, loop.agent)
       : null
     const idleAt = now()
-    if (!isUserTyping(deps, loop.paneKey) && !isAgentBusy(deps.runtime, loop.paneKey)) {
+    if (!isUserTyping(deps, loop.paneKey) && readAgentActivity(deps, loop.paneKey) === 'idle') {
       const notes = deps.store.takePendingSteerNotes(loop.id, ctx.n).map((note) => note.body)
       const prompt = composeLoopPrompt({
         loop,
@@ -106,15 +124,18 @@ export async function deliverIterationPrompt(args: {
       }
       try {
         await sendAgentPrompt(deps.runtime, deps.inputAttribution, pane, prompt, now, idleAt)
+        setNeedsYou(false)
         return { kind: 'sent', sentAt }
       } catch (error) {
         for (const body of notes) {
           deps.store.addSteerNote(loop.id, body)
         }
-        if (error instanceof LoopPromptOutcomeUnknownError) {
-          return { kind: 'unconfirmed', message: error.message }
-        }
-        if (!(error instanceof LoopUserInputDuringSendError)) {
+        dialogOpen = error instanceof LoopAgentAwaitingUserError
+        if (!dialogOpen && !(error instanceof LoopUserInputDuringSendError)) {
+          setNeedsYou(false)
+          if (error instanceof LoopPromptOutcomeUnknownError) {
+            return { kind: 'unconfirmed', message: error.message }
+          }
           return { kind: 'failed', message: errorMessage(error) }
         }
         deps.store.updateIteration(loop.id, ctx.n, ctx.attempt, { promptSent: '' })
@@ -123,10 +144,23 @@ export async function deliverIterationPrompt(args: {
         return { kind: 'aborted' }
       }
     }
-    args.onPhase('waiting')
-    if (!(await waitForInputIdle(deps, loop.paneKey, signal, args.stopped))) {
+    if (dialogOpen) {
+      setNeedsYou(true)
+      await (deps.sleep ?? abortableSleep)(OPEN_DIALOG_RETRY_MS, signal)
+    } else if (!needsYou) {
+      args.onPhase('waiting')
+    }
+    const idle = await waitForInputIdle(deps, loop.paneKey, signal, args.stopped, (activity) => {
+      // an idle reading does not clear a refused write; only the next write tells
+      if (activity !== 'idle') {
+        setNeedsYou(activity === 'awaiting-user')
+      }
+    })
+    if (!idle) {
       return { kind: 'aborted' }
     }
-    args.onPhase('sending')
+    if (!needsYou) {
+      args.onPhase('sending')
+    }
   }
 }

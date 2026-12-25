@@ -140,7 +140,8 @@ it('saves a section edit with the BOM of the file, without editing the model aga
       content: '\uFEFFname,city\nAda,London\n',
       diskPrecondition: {
         expectedSignature: getDiskBaselineSignature(ON_DISK),
-        allowMissing: false
+        allowMissing: false,
+        requireLosslessUtf8: true
       }
     })
   )
