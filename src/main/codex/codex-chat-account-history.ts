@@ -2,11 +2,11 @@ import { link, lstat, mkdir, realpath } from 'node:fs/promises'
 import { dirname, join, relative, sep } from 'node:path'
 import { resolveSessionFilePath } from '../native-chat/session-file-resolver'
 import { AgentSessionPreSpawnError } from '../native-chat/agent-session-wire/structured-agent-session-adapter'
-import { codexInheritedRolloutSegments } from './codex-rollout-history-base'
-
-const LIVE_DIRS = ['sessions']
-const INHERITED_DIRS = ['sessions', 'archived_sessions']
-const ROLLOUT_LAYOUT = /^(?:sessions\/\d{4}\/\d{2}\/\d{2}|archived_sessions)\/rollout-[^/]+\.jsonl$/
+import {
+  CODEX_ROLLOUT_LAYOUT,
+  codexInheritedRolloutDirs,
+  codexInheritedRolloutsToMove
+} from './codex-rollout-history-base'
 
 /** Link a proved thread, and any it was forked from, between host-owned homes without creating a
  *  second writable history. */
@@ -23,16 +23,25 @@ export async function linkCodexChatAccountHistory(
     if (from === to) {
       return
     }
-    const source = await findCanonicalRollout(threadId, from, LIVE_DIRS)
+    const source = await findCanonicalRollout(threadId, [join(from, 'sessions')])
     if (!source) {
       throw new Error('No canonical rollout in the chat’s previous account.')
     }
-    const existing = await findCanonicalRollout(threadId, to, LIVE_DIRS)
+    const existing = await findCanonicalRollout(threadId, [join(to, 'sessions')])
     if (existing && relative(to, existing) !== relative(from, source)) {
       throw new Error('Another rollout for this thread already occupies the selected home.')
     }
+    const inherited = await codexInheritedRolloutsToMove(
+      source,
+      { from, to },
+      {
+        findRollout: (parentId, home) =>
+          findCanonicalRollout(parentId, codexInheritedRolloutDirs(home)),
+        assertSameRollout
+      }
+    )
     // Oldest first, so a failure never leaves the thread resumable without what it inherits.
-    for (const rollout of [...(await inheritedRolloutsToLink(source, from, to)), source]) {
+    for (const rollout of [...inherited, source]) {
       await linkRollout(rollout, from, to)
     }
   } catch (cause) {
@@ -40,34 +49,9 @@ export async function linkCodexChatAccountHistory(
   }
 }
 
-/** The rollouts `source` inherits from that the selected home lacks, oldest first. */
-async function inheritedRolloutsToLink(
-  source: string,
-  from: string,
-  to: string
-): Promise<string[]> {
-  const missing: string[] = []
-  await codexInheritedRolloutSegments(source, async (parentId) => {
-    const held = await findCanonicalRollout(parentId, from, INHERITED_DIRS)
-    const present = await findCanonicalRollout(parentId, to, INHERITED_DIRS)
-    if (held && present && !(await isSameRegularFile(held, present))) {
-      throw new Error('The selected home holds a different copy of an inherited Codex rollout.')
-    }
-    if (held && !present) {
-      missing.unshift(held)
-    }
-    return present ?? held
-  })
-  return missing
-}
-
-async function findCanonicalRollout(
-  threadId: string,
-  home: string,
-  dirs: readonly string[]
-): Promise<string | null> {
+async function findCanonicalRollout(threadId: string, dirs: string[]): Promise<string | null> {
   const found = await resolveSessionFilePath('codex', threadId, {
-    codexSessionsDirs: dirs.map((dir) => join(home, dir)),
+    codexSessionsDirs: dirs,
     strictErrors: true
   })
   if (found && (await realpath(found)) !== found) {
@@ -78,7 +62,7 @@ async function findCanonicalRollout(
 
 async function linkRollout(source: string, from: string, to: string): Promise<void> {
   const path = relative(from, source)
-  if (!ROLLOUT_LAYOUT.test(path)) {
+  if (!CODEX_ROLLOUT_LAYOUT.test(path)) {
     throw new Error('Unexpected Codex rollout layout.')
   }
   let dir = to
@@ -91,9 +75,7 @@ async function linkRollout(source: string, from: string, to: string): Promise<vo
   }
   const target = join(to, path)
   await link(source, target).catch(ignoreExisting)
-  if (!(await isSameRegularFile(source, target))) {
-    throw new Error('The selected home holds a different copy of this Codex rollout.')
-  }
+  await assertSameRollout(source, target)
 }
 
 function ignoreExisting(error: unknown): void {
@@ -102,7 +84,9 @@ function ignoreExisting(error: unknown): void {
   }
 }
 
-async function isSameRegularFile(left: string, right: string): Promise<boolean> {
-  const [a, b] = await Promise.all([lstat(left), lstat(right)])
-  return a.isFile() && b.isFile() && a.ino === b.ino && a.dev === b.dev
+async function assertSameRollout(source: string, target: string): Promise<void> {
+  const [a, b] = await Promise.all([lstat(source), lstat(target)])
+  if (!a.isFile() || !b.isFile() || a.ino !== b.ino || a.dev !== b.dev) {
+    throw new Error('The selected home holds a different copy of this Codex rollout.')
+  }
 }
