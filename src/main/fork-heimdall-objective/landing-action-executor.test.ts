@@ -26,7 +26,12 @@ import {
   executeOpenHostedReview,
   executePushRef
 } from './landing-action-executor'
-import { createLandingRepositoryFixture, git, gitText } from './objective-git-test-fixtures'
+import {
+  commitAll,
+  createLandingRepositoryFixture,
+  git,
+  gitText
+} from './objective-git-test-fixtures'
 import { cleanupTemporaryDirectories } from './objective-temp-workspace-test-fixtures'
 import type { ObjectiveForgeAccess } from './objective-forge-access'
 import { objectiveRemoteRefState } from './landing-git-state'
@@ -363,6 +368,35 @@ describe('landing action executor Git effects', () => {
       branch: 'main'
     })
     expect(await readFile(join(fixture.root, 'outside.txt'), 'utf8')).toBe('outside staged\n')
+  })
+
+  it('records the existing HEAD when an in-place implementer already committed its work', async () => {
+    const fixture = await repositoryFixture()
+    await writeFile(join(fixture.root, 'src', 'result.txt'), 'committed by the agent\n')
+    const agentCommit = await commitAll(fixture.root, 'agent commit')
+    const contentIdentity = await computeWorkspaceContentIdentity(fixture.target)
+
+    await expect(
+      executeCommitLocalBranch({
+        action: await commitAction(fixture, contentIdentity),
+        binding: binding(fixture, 'committed-local-branch'),
+        context: context(fixture, contentIdentity, 'committed-local-branch'),
+        objectiveStore: fixture.store,
+        forge: noForge
+      })
+    ).resolves.toMatchObject({
+      effect: 'landed',
+      result: { kind: 'commit-recorded', commitSha: agentCommit, contentIdentity }
+    })
+    expect(await gitText(fixture.root, ['rev-parse', 'HEAD'])).toBe(agentCommit)
+    expect(
+      fixture.store.landingRow(WATCHER_ID, 'committed-local-branch', contentIdentity)
+    ).toMatchObject({
+      revisionId: fixture.revisionId,
+      commitSha: agentCommit,
+      treeOid: await gitText(fixture.root, ['rev-parse', 'HEAD^{tree}']),
+      branch: 'main'
+    })
   })
 
   it('reports nothing to commit when only an outside-territory path is dirty', async () => {

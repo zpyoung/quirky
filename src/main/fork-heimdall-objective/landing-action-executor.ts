@@ -144,8 +144,7 @@ export async function executeCommitLocalBranch(
   const status = await runGit(['status', '--porcelain=v2', '-z', '--untracked-files=all', '--'])
   const paths = objectiveDirtyPathsByTerritory(status.stdout, args.binding)
   if (paths.inside.length === 0) {
-    const parallelRun = (args.context.snapshot.world.parallel?.dispatches.length ?? 0) > 0
-    if (!parallelRun || paths.outside.length > 0) {
+    if (paths.outside.length > 0) {
       return invalid('nothing-to-commit', { outsideTerritoryPaths: paths.outside.slice(0, 256) })
     }
     const treeOid = (await runGit(['rev-parse', 'HEAD^{tree}'])).stdout.trim()
