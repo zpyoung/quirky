@@ -284,8 +284,20 @@ export function buildTerminalQuickCommandInput(command: TerminalCommandQuickComm
 }
 
 const LINE_BREAK_RE = /\r\n|\r|\n/
+// Why: a `#` line inside quotes is text, and an apostrophe inside a comment opens no quote.
+const SHELL_TOKEN_RE = new RegExp(
+  [
+    /(?<commentLead>^|[\r\n])[ \t]*#[^\r\n]*/,
+    /(?<literal>[ \t;&|]#[^\r\n]*|\$'(?:\\[\s\S]|[^'\\])*'?|'[^']*'?)/,
+    /"(?:\\[\s\S]|[^"\\])*"?/,
+    /\\(?:(?:\r\n?|\n)(?:#[^\r\n]*)?|.#?)/
+  ]
+    .map((token) => token.source)
+    .join('|'),
+  'g'
+)
 // Why: consuming escapes as pairs keeps `\\` before a break from reading as a continuation.
-const COMMENT_LINE_OR_ESCAPE_RE = /(^|[\r\n])[ \t]*#[^\r\n]*|\\(?:\r\n|[\s\S])/g
+const ESCAPED_CHARACTER_OR_CONTINUATION_RE = /(\\[^\r\n])|\\(?:\r\n?|\n)/g
 // Why: trimming an escaped trailing space would leave a backslash that escapes the joining `;`.
 const LINE_END_PADDING_RE = /(\\\s)?\s*$/
 
@@ -298,8 +310,10 @@ export function flattenTerminalQuickCommand(
     return command
   }
   const flattened = command.command
-    .replace(COMMENT_LINE_OR_ESCAPE_RE, (match: string, commentLead: string | undefined) =>
-      commentLead === undefined ? match.replace(/^\\[\r\n]+$/, '') : commentLead
+    .replace(
+      SHELL_TOKEN_RE,
+      (token: string, commentLead: string | undefined, literal: string | undefined) =>
+        commentLead ?? literal ?? token.replace(ESCAPED_CHARACTER_OR_CONTINUATION_RE, '$1')
     )
     .split(LINE_BREAK_RE)
     .map((line) => line.trimStart().replace(LINE_END_PADDING_RE, '$1'))
