@@ -53,23 +53,26 @@ function shownLinks(links: readonly EvaluatedLink[]): ShownLinks {
   }
 }
 
+/** One row with every link of it, of which the row lists only some. */
+export type LinkedRow = { row: RequirementRow; links: EvaluatedLink[] }
+
 /**
  * Every obligation of one objective with the links that name it, then the links whose scenario is no
  * longer approved. Null links mean that their file can't be read.
  */
-export async function requirementRows(
+export async function linkedRows(
   scope: ApprovedScope,
   stored: readonly StoredMapping[] | null,
   code: IndexedCode | null
-): Promise<RequirementRow[]> {
+): Promise<LinkedRow[]> {
   const obligations = new ApprovedObligations(scope)
   const approved = { obligations, sourceDigest: scope.sourceDigest }
   const links = await evaluateLinks(stored ?? [], approved, code)
   const state = { indexed: code !== null, mappings: stored !== null }
 
-  const rows = obligations.list.map(({ digest: _digest, ...obligation }): RequirementRow => {
+  const rows = obligations.list.map(({ digest: _digest, ...obligation }): LinkedRow => {
     const own = links.filter(({ mapping }) => obligations.isFor(mapping, obligation))
-    return {
+    const row: RequirementRow = {
       is: 'obligation',
       ...obligation,
       requirementId: obligation.requirement.id,
@@ -77,16 +80,17 @@ export async function requirementRows(
       ...obligationStatus(own, state),
       ...shownLinks(own)
     }
+    return { row, links: own }
   })
   const left = Map.groupBy(
     links.filter(({ mapping }) => obligations.find(mapping) === null),
     ({ mapping }) =>
       digestOf([mapping.scenarioId === null, mapping.scenarioId ?? mapping.requirementId])
   )
-  const orphans = [...left.values()].map((own): RequirementRow => {
+  const orphans = [...left.values()].map((own): LinkedRow => {
     const { requirementId, scenarioId } = own.at(-1)!.mapping
     const standing = obligations.standingOf(own.at(-1)!.mapping)
-    return {
+    const row: RequirementRow = {
       is: 'orphan',
       id: digestOf(['orphan', requirementId, scenarioId]),
       requirementId,
@@ -96,6 +100,13 @@ export async function requirementRows(
         : { status: 'unresolved' as const, reason: 'limit_reached' as const }),
       ...shownLinks(own)
     }
+    return { row, links: own }
   })
   return [...rows, ...orphans]
+}
+
+export async function requirementRows(
+  ...asked: Parameters<typeof linkedRows>
+): Promise<RequirementRow[]> {
+  return (await linkedRows(...asked)).map(({ row }) => row)
 }

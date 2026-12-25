@@ -589,6 +589,32 @@ it('limits the answer to the files the caller names, and names no file it cannot
   })
 })
 
+it('keeps a change when only a function it may have become is in the named file', async () => {
+  const { compare } = await comparedCommits(
+    {
+      'src/a.ts': `${NET}export function save(user) {
+  lock(user)
+  send(user)
+  store(user)
+  store.flush()
+}`,
+      'src/b.ts': 'export {}\n'
+    },
+    {
+      'src/a.ts': 'export {}\n',
+      'src/b.ts': `${NET}export function saveRemote(user) {
+  lock(user)
+  send(user)
+}
+export function saveLocal(user) {
+  store(user)
+  store.flush()
+}`
+    }
+  )
+  expect(kinds(await compare({ paths: ['src/b.ts'] }))).toEqual(['match_ambiguous src/a.ts#save'])
+})
+
 it('pages through changes and counts the ones it leaves out', async () => {
   const text = (call: string) =>
     `${NET}${Array.from({ length: 60 }, (_, at) => `export function step${at}(user) {\n  ${call}(user)\n}`).join('\n')}`

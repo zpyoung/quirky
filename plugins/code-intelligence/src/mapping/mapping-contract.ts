@@ -84,6 +84,13 @@ export const proposalInput = z.strictObject({
   replaces: digestSchema.optional()
 })
 
+/** Everything approved for one objective, or one requirement or scenario of it. */
+export const obligationQuestion = z.strictObject({
+  objectiveId,
+  requirementId: requirementId.optional(),
+  scenarioId: scenarioId.optional()
+})
+
 export const traceInput = z.strictObject({
   workspaceId: indexView.workspaceId,
   /** Another index of this workspace than the one of its saved files. */
@@ -91,13 +98,22 @@ export const traceInput = z.strictObject({
   /** Leave it out to list the objectives. */
   of: z
     .union([
-      z.strictObject({
-        objectiveId,
-        requirementId: requirementId.optional(),
-        scenarioId: scenarioId.optional()
-      }),
+      obligationQuestion,
       z.strictObject({ linkId: digestSchema }),
-      z.strictObject({ path: relativePath, symbol: symbol.optional() }),
+      z.strictObject({
+        path: relativePath,
+        symbol: symbol.optional(),
+        /**
+         * Asks about a change instead of a place, so a function around it counts too. These are the
+         * other places it can stand for, such as the one a function had before.
+         */
+        was: z
+          .array(z.strictObject({ path: relativePath, symbol: symbol.optional() }))
+          .max(8)
+          .optional(),
+        /** The function itself came, went or moved, with everything written inside it. */
+        whole: z.boolean().optional()
+      }),
       z.strictObject({ start: flowInput.shape.start, stepId: digestSchema })
     ])
     .optional(),
@@ -179,6 +195,7 @@ export const storedTargets = z.strictObject({
 
 export type TargetInput = z.output<typeof targetInput>
 export type ProposalInput = z.output<typeof proposalInput>
+export type ObligationQuestion = z.output<typeof obligationQuestion>
 export type TraceInput = z.output<typeof traceInput>
 export type DecisionInput = z.output<typeof decisionInput>
 export type MappingKind = z.infer<typeof mappingKind>

@@ -34,7 +34,7 @@ const SIDES = ['before', 'after'] as const satisfies readonly SideName[]
 
 type BehaviorIndex = AnswerSource & { context: IndexContext }
 type Records = Record<SideName, GenerationRecord>
-type Answer = Omit<BehaviorResult, 'cursor' | 'before' | 'after'>
+type Comparison = Omit<BehaviorResult, 'cursor' | 'before' | 'after'>
 
 const NOTHING = {
   comparer: COMPARER,
@@ -84,7 +84,7 @@ function coverageGaps(side: SideName, { coverage }: GenerationRecord): Gap[] {
 }
 
 /** Why two indexes can't be compared at all. Neither is ever replaced by one that could be. */
-function mismatch({ before, after }: Records): { reason: string; gaps: Gap[] } | null {
+export function mismatch({ before, after }: Records): { reason: string; gaps: Gap[] } | null {
   const outdatedSides = SIDES.filter((side) => !isOfThisAnalyzer({ before, after }[side]))
   if (outdatedSides.length > 0) {
     return {
@@ -97,19 +97,26 @@ function mismatch({ before, after }: Records): { reason: string; gaps: Gap[] } |
     : { reason: 'scope_differs', gaps: [{ reason: 'scope_differs' }] }
 }
 
-function touches(paths: ReadonlySet<string>, { found: { before, after } }: RankedChange): boolean {
-  return [before, after].some(
-    (side) =>
-      side &&
-      (paths.has(side.node.module.path) || side.cites.some(({ module }) => paths.has(module.path)))
+function touches(
+  paths: ReadonlySet<string>,
+  { found: { before, after, candidates = [] } }: RankedChange
+): boolean {
+  return (
+    [before, after].some(
+      (side) =>
+        side &&
+        (paths.has(side.node.module.path) ||
+          side.cites.some(({ module }) => paths.has(module.path)))
+    ) || candidates.some(({ node }) => paths.has(node.module.path))
   )
 }
 
-async function answer(
-  { paths, depth, changes: limit }: BehaviorInput,
+/** Every change between two pinned indexes that `mismatch` has nothing against. Without a depth, no caller is followed. */
+export async function compareIndexes(
+  { paths, depth, changes: limit }: Pick<BehaviorInput, 'paths' | 'changes'> & { depth?: number },
   indexes: Record<SideName, PinnedIndex>,
-  { store, budget: options }: BehaviorIndex
-): Promise<Answer> {
+  { store, budget: options }: Pick<BehaviorIndex, 'store' | 'budget'>
+): Promise<Comparison> {
   const budget = new FlowBudget(options)
   const side = (index: PinnedIndex) => ({
     index,
@@ -125,16 +132,18 @@ async function answer(
   const { changes, gaps, functions } = await behaviorChanges(files.pairs, sides, values, budget)
   const chosen = paths && new Set(paths)
   const ranked = rankedChanges(changes).filter((change) => !chosen || touches(chosen, change))
-  const callers = {
-    before: new CallerPaths(sides.before.modules, budget, indexes.before.record.id, depth),
-    after: new CallerPaths(sides.after.modules, budget, indexes.after.record.id, depth)
-  }
+  const callers = depth
+    ? {
+        before: new CallerPaths(sides.before.modules, budget, indexes.before.record.id, depth),
+        after: new CallerPaths(sides.after.modules, budget, indexes.after.record.id, depth)
+      }
+    : null
   const records: BehaviorChange[] = []
   let notFollowed = 0
   for (const change of ranked.slice(0, limit)) {
     const { before, after } = change.found
     const follow = async (name: SideName, node: FlowNode | undefined): Promise<Callers | null> =>
-      node ? callers[name].of(node) : null
+      node && callers ? callers[name].of(node) : null
     const near = {
       before: await follow('before', before?.node),
       after: await follow('after', after?.node)
@@ -220,9 +229,9 @@ export async function readBehavior(
   if (old) {
     return without(old.status, old.reason)
   }
-  let whole: Answer
+  let whole: Comparison
   try {
-    whole = await answer(input, { before, after }, index)
+    whole = await compareIndexes(input, { before, after }, index)
   } catch (error) {
     if (error instanceof GenerationGone) {
       return without('unavailable', 'generation_unavailable')
