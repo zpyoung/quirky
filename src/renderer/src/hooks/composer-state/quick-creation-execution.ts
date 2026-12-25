@@ -29,6 +29,7 @@ type QuickCreationExecutionInput = Pick<
   | 'settings'
   | 'sparseEnabled'
   | 'taskSourceContext'
+  | 'workspaceTags'
 > & { selectedBranchIntent?: WorktreeCreationRequest['branchIntent'] }
 
 import { useCallback } from 'react'
@@ -76,7 +77,8 @@ export function useQuickCreationExecution(input: QuickCreationExecutionInput) {
     selectedWorkspaceTarget,
     settings,
     sparseEnabled,
-    taskSourceContext
+    taskSourceContext,
+    workspaceTags
   } = input
 
   const executeQuickCreation = useCallback(
@@ -231,6 +233,7 @@ export function useQuickCreationExecution(input: QuickCreationExecutionInput) {
             ? selectedBranchIntent
             : undefined,
         parentWorktreeId,
+        tags: workspaceTags,
         // A lane's host-only column applies only when creating on that host.
         workspaceStatus:
           resolvedInitialWorkspaceStatus &&
@@ -317,7 +320,8 @@ export function useQuickCreationExecution(input: QuickCreationExecutionInput) {
       selectedWorkspaceTarget,
       settings,
       sparseEnabled,
-      taskSourceContext
+      taskSourceContext,
+      workspaceTags
     ]
   )
 

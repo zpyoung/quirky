@@ -14,6 +14,7 @@ import {
 } from '../../../../shared/execution-host'
 import { resolveWorktreeLaunchHost } from '../../worktree-launch-host-repo'
 import type { TuiAgent } from '../../../../shared/tui-agent'
+import type { Worktree } from '../../../../shared/worktree/types'
 import type { AgentLaunchOverrides } from '../../../../shared/fork-automation-launch-settings/agent-launch-overrides'
 
 export abstract class QuirkyRuntimeWithTerminalCreateDeduplication extends QuirkyRuntimeWithCreateAgentSession {
@@ -192,16 +193,15 @@ export abstract class QuirkyRuntimeWithTerminalCreateDeduplication extends Quirk
     return terminal
   }
 
-  // Why: dedupes a worktree.create whose response was lost when a mobile
-  // connection migration (relay/direct hand-off on shoddy cellular) rejected the
-  // in-flight request. A retry with the same clientMutationId returns the
-  // in-flight or just-finished create instead of a duplicate worktree; failures
-  // drop immediately so a genuine retry starts fresh, and successes linger
-  // briefly so a retry whose response was lost in the cutover still reconciles.
+  // Why: dedupes a worktree.create whose response was lost. A retry with the same
+  // clientMutationId returns the in-flight or finished create instead of a duplicate
+  // worktree; failures drop immediately so a genuine retry starts fresh, and so does a
+  // success whose worktree (named by `createdWorktree`) has since been deleted.
   dedupeWorktreeCreate<T>(
     target: string | { repo: string; repoHostId?: ExecutionHostId },
     clientMutationId: string | undefined,
-    run: () => Promise<T>
+    run: () => Promise<T>,
+    createdWorktree?: (result: T) => Pick<Worktree, 'id' | 'hostId'>
   ): Promise<T> {
     if (!clientMutationId) {
       return run()
@@ -217,7 +217,19 @@ export abstract class QuirkyRuntimeWithTerminalCreateDeduplication extends Quirk
     const inflight = this.worktreeCreateByMutationId.get(key)
     if (inflight) {
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Callers must use one operation/result type per repo and mutation key.
-      return inflight as Promise<T>
+      const prior = inflight as Promise<T>
+      if (!createdWorktree) {
+        return prior
+      }
+      return prior.then((result) => {
+        if (this.hasWorktreeMetadata(createdWorktree(result))) {
+          return result
+        }
+        if (this.worktreeCreateByMutationId.get(key) === prior) {
+          this.worktreeCreateByMutationId.delete(key)
+        }
+        return this.dedupeWorktreeCreate(target, clientMutationId, run, createdWorktree)
+      })
     }
     const created = run()
     this.worktreeCreateByMutationId.set(key, created)
@@ -230,5 +242,14 @@ export abstract class QuirkyRuntimeWithTerminalCreateDeduplication extends Quirk
       setTimeout(drop, WORKTREE_CREATE_RESULT_TTL_MS).unref?.()
     }, drop)
     return created
+  }
+
+  private hasWorktreeMetadata({ id, hostId }: Pick<Worktree, 'id' | 'hostId'>): boolean {
+    // Why the host first: a same-id twin elsewhere must not stand in for a deleted worktree.
+    return Boolean(
+      hostId && this.store?.getWorktreeMetaForHost
+        ? this.store.getWorktreeMetaForHost(id, hostId)
+        : this.store?.getWorktreeMeta(id)
+    )
   }
 }

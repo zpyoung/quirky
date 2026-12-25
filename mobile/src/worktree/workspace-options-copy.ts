@@ -22,8 +22,8 @@ export function workspaceOptionsAccessibilityLabel(activeFilterCount: number): s
 // Why: the host may be headless, so the note can't promise a desktop sidebar.
 export const WORKSPACE_VIEW_SHARED_NOTE = 'Synced across your devices'
 
-/** Shown with the tag filter: the phone reads tags and filters by them, nothing more. */
-export const WORKSPACE_TAGS_DESKTOP_NOTE = 'Create and edit tags on desktop'
+/** Shown with the tag filter: the phone tags a workspace only as it creates one. */
+export const WORKSPACE_TAGS_DESKTOP_NOTE = 'Edit tags on desktop'
 
 export const NEEDS_YOU_REASON_LABELS: Record<NeedsYouReason, string> = {
   waiting: 'Waiting on you',

@@ -105,17 +105,29 @@ Set the repo base ref before creating lots of worktrees so new tasks branch from
 
 ```bash
 quirky worktree list --repo id:<repoId> --json
+quirky view list --json
+quirky view show "In review" --json
+quirky worktree list --view "In review" --json
 quirky worktree ps --json
 quirky worktree current --json
 quirky worktree show --worktree active --json
 quirky worktree create --repo id:<repoId> --name fix-login --json
 quirky worktree create --name child-task --agent codex --prompt "Investigate the flaky login test" --json
+quirky worktree create --name release-notes --tag docs --tag "needs review" --json
 quirky worktree set --worktree active --comment "reproduced failure; testing token refresh fix" --json
 quirky worktree set --worktree active --workspace-status in-review --unread --json
 quirky worktree rm --worktree id:<worktreeId> --force --json
 ```
 
+`view list` prints the workspace views saved on a host, plus the built-in All (`all`) and Needs you (`needs-you`). Name a view by its id or its name. If several views share a name, the command fails with `view_ambiguous` and lists their ids.
+
+`worktree list --view` returns the git worktrees and folder workspaces the view matches, in the view's order. It uses the view as saved, so unsaved filter changes in an open window don't apply. It only reads: no window changes its view. A workspace stays in the result when the host hasn't loaded its pull or merge request, even if the view hides completed or passing ones. Each host answers with its own saved views, so pass `--environment <name>` to use the ones saved on a paired server.
+
+The result's `view` field names tags the filter could not use: `deletedTags` are ignored, and `unresolvedTags` may still exist on a paired server.
+
 When `worktree create` runs from inside an Quirky-managed worktree, Quirky records the new worktree as a child when it can infer the relationship. Pass `--parent-worktree active` to be explicit, or `--no-parent` when the new work is independent.
+
+Repeat `worktree create --tag` to assign several tags. The execution host matches names case-insensitively and creates unknown ones. If the command reports that tags were not assigned, the worktree exists: add them with the `worktree set --tag` command from the error instead of creating it again.
 
 `worktree set --unread` puts the unread dot on the workspace in the sidebar, the same one Quirky shows when an agent finishes; `--read` clears it.
 

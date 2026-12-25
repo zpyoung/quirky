@@ -138,6 +138,8 @@ export type CreateWorktreeArgs = {
   linkedGitLabMR?: number
   linkedWorkItem?: WorkspaceLinkedItem | null
   linkedItems?: WorkspaceAttachment[]
+  /** Tag names the owning host resolves and assigns with the workspace's first metadata write. */
+  tags?: string[]
   linkedTaskSourceContext?: TaskSourceContext | null
   pushTarget?: GitPushTarget
   workspaceStatus?: WorkspaceStatus

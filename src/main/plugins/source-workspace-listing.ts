@@ -1,0 +1,123 @@
+import { readdir } from 'node:fs/promises'
+import { posix } from 'node:path'
+import {
+  SOURCE_SNAPSHOT_LIMITS,
+  sourceRelativePath,
+  type SourceOmission
+} from '../../shared/plugins/source-snapshots'
+import { plainFolderExclusion, sourcePathExclusion } from './source-path-exclusion'
+import { listGitTree, listGitWorkingPaths, type GitTreeEntry } from './source-git-objects'
+
+const MAX_WALKED = SOURCE_SNAPSHOT_LIMITS.files * 5
+
+/** One candidate; `omitted` says why it stays out. Paths here never leave the host unless captured. */
+export type ListedSource = {
+  relativePath: string
+  omitted?: SourceOmission
+  blob?: { oid: string; bytes: number }
+}
+
+function byPath(left: ListedSource, right: ListedSource): number {
+  return left.relativePath < right.relativePath ? -1 : 1
+}
+
+function listedFile(relativePath: string, omitted: SourceOmission | null): ListedSource {
+  // A name Git could not decode comes back with U+FFFD and would point at some other file.
+  if (!sourceRelativePath.safeParse(relativePath).success || relativePath.includes('\uFFFD')) {
+    return { relativePath, omitted: 'unsupported' }
+  }
+  return omitted ? { relativePath, omitted } : { relativePath }
+}
+
+async function gitWorkingSources(
+  root: string,
+  folder: string,
+  signal: AbortSignal
+): Promise<ListedSource[]> {
+  const paths = await listGitWorkingPaths(posix.join(root, folder), signal)
+  return paths.map((path) => {
+    const relativePath = posix.join(folder, path)
+    return listedFile(relativePath, sourcePathExclusion(relativePath))
+  })
+}
+
+async function folderSources(root: string, signal: AbortSignal): Promise<ListedSource[]> {
+  const listed: ListedSource[] = []
+  const folders = ['']
+  while (folders.length > 0) {
+    signal.throwIfAborted()
+    const folder = folders.pop()!
+    if (listed.length >= MAX_WALKED) {
+      listed.push({ relativePath: '', omitted: 'limit' })
+      break
+    }
+    try {
+      const entries = await readdir(posix.join(root, folder), { withFileTypes: true })
+      // A folder workspace often holds several repositories, each with its own ignore rules.
+      if (entries.some((entry) => entry.name === '.git')) {
+        for (const source of await gitWorkingSources(root, folder, signal)) {
+          listed.push(source)
+        }
+        continue
+      }
+      for (const entry of entries) {
+        const relativePath = posix.join(folder, entry.name)
+        if (entry.isSymbolicLink()) {
+          listed.push({ relativePath, omitted: 'link' })
+        } else if (entry.isDirectory()) {
+          const omitted = plainFolderExclusion(relativePath, true)
+          if (omitted) {
+            listed.push({ relativePath, omitted })
+          } else {
+            folders.push(relativePath)
+          }
+        } else if (entry.isFile()) {
+          listed.push(listedFile(relativePath, plainFolderExclusion(relativePath, false)))
+        } else {
+          listed.push({ relativePath, omitted: 'unsupported' })
+        }
+      }
+    } catch {
+      signal.throwIfAborted()
+      listed.push({ relativePath: folder, omitted: 'unreadable' })
+    }
+  }
+  return listed
+}
+
+export async function listWorkingSources(
+  kind: 'git' | 'folder',
+  root: string,
+  signal: AbortSignal
+): Promise<ListedSource[]> {
+  const listed = await (kind === 'git'
+    ? gitWorkingSources(root, '', signal)
+    : folderSources(root, signal))
+  return listed.sort(byPath)
+}
+
+function treeEntryOmission({ mode, type, bytes, path }: GitTreeEntry): SourceOmission | null {
+  if (mode === '120000') {
+    return 'link'
+  }
+  if (type !== 'blob') {
+    return 'unsupported'
+  }
+  return (
+    sourcePathExclusion(path) ?? (bytes > SOURCE_SNAPSHOT_LIMITS.fileBytes ? 'oversized' : null)
+  )
+}
+
+export async function listCommittedSources(
+  root: string,
+  commit: string,
+  signal: AbortSignal
+): Promise<ListedSource[]> {
+  const entries = await listGitTree(root, commit, signal)
+  return entries
+    .map((entry) => ({
+      ...listedFile(entry.path, treeEntryOmission(entry)),
+      blob: { oid: entry.oid, bytes: entry.bytes }
+    }))
+    .sort(byPath)
+}

@@ -5,7 +5,7 @@ import { JiraIcon } from '@/components/icons/JiraIcon'
 import { getWorkspaceAttachmentKey } from '../../../../shared/workspace-attachment-normalization'
 import type { WorkspaceAttachment } from '../../../../shared/worktree/types'
 import { ReviewIcon } from './worktree-review-helpers'
-import { getCardReviewChecksStatus } from './worktree-card-pr-display'
+import { getCardReviewChecksStatus } from '../../../../shared/sidebar-list/worktree-card-pr-display'
 import { workspaceAttachmentLabel } from './worktree-attachment-editing'
 import {
   workspaceReferenceReview,

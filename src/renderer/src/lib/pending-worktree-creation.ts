@@ -102,6 +102,8 @@ export type WorktreeCreationRequest = {
   branchIntent?: 'reuse' | 'create-new'
   /** Parent picked in the composer's Advanced drawer. Sidebar nesting only, no git effect. */
   parentWorktreeId?: string
+  /** Tag names picked in the composer; the owning host resolves them as it creates. */
+  tags?: string[]
   workspaceStatus?: WorkspaceStatus
   linkedGitLabMR?: number
   linkedGitLabIssue?: number
