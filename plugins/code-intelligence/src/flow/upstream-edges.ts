@@ -14,7 +14,13 @@ import {
   symbolStatus,
   type FlowEdge
 } from './flow-edge'
-import { handoffOf, siteOf, type Endpoint, type HandoffRoutes } from './handoff-routes'
+import {
+  handoffOf,
+  siteOf,
+  type Candidate,
+  type Endpoint,
+  type HandoffRoutes
+} from './handoff-routes'
 import { nodeKey, type FlowNode, type IndexedModule, type IndexedModules } from './indexed-modules'
 import { citeDeclaration, isPluginRequest, type Declared, type PluginRoutes } from './plugin-routes'
 
@@ -28,6 +34,14 @@ function names(target: LinkTarget, { module, symbol }: FlowNode): 'yes' | 'maybe
     target.candidates.some((one) => one.path === module.path && one.symbol === name)
     ? 'maybe'
     : null
+}
+
+/** The other targets a name may have, so an unproven caller says what else it may call. */
+function alternatives(target: LinkTarget | undefined, { module, symbol }: FlowNode): Candidate[] {
+  const name = symbol === null ? null : module.facts.symbols[symbol]!.name
+  return target?.to === 'ambiguous'
+    ? target.candidates.filter((one) => one.path !== module.path || one.symbol !== name)
+    : []
 }
 
 /** What can lead to a function: its callers, and whoever sends what it handles. */
@@ -226,6 +240,7 @@ export class UpstreamEdges {
       if (called) {
         yield {
           ...edge,
+          candidates: alternatives(callee, node),
           ...(callee.to === 'symbol'
             ? symbolStatus(callee)
             : { kind: 'may_dispatch', status: 'ambiguous', reason: 'several_targets' })
@@ -240,6 +255,7 @@ export class UpstreamEdges {
           passed?.to === 'symbol' ? symbolStatus(passed) : { status: 'resolved' as const }
         yield {
           ...edge,
+          candidates: alternatives(passed, node),
           kind: handedOver(callee),
           status: passed?.to === 'ambiguous' ? 'ambiguous' : status,
           reason: passed?.to === 'ambiguous' ? 'several_targets' : reason
@@ -308,17 +324,17 @@ export class UpstreamEdges {
   /** A file that only imports a declaration still depends on its contract. */
   private *imports(user: IndexedModule, node: FlowNode): Generator<FlowEdge> {
     for (const [at, targets] of user.links.names.entries()) {
-      const used = targets.map((target) => names(user.target(target), node)).find(Boolean)
-      if (used) {
+      const found = targets.map((one) => user.target(one)).find((target) => names(target, node))
+      if (found) {
         yield {
           kind: 'reference',
-          status: used === 'yes' ? 'resolved' : 'ambiguous',
+          status: found.to === 'ambiguous' ? 'ambiguous' : 'resolved',
           resolver: RESOLVERS.symbols,
           from: user.site(null),
           to: siteAt(node),
           declaration: declarationOf(node),
           citations: [user.cite('site', user.facts.imports[at]!.range)],
-          candidates: [],
+          candidates: alternatives(found, node),
           next: null
         }
         return

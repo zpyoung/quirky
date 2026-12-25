@@ -14,8 +14,12 @@ import type {
   TraceCostReport,
   TraceRequest
 } from '../../../../../shared/trace-cost'
-import { AGENT_SESSION_CONTEXT_RUNTIME_CAPABILITY } from '../../../../../shared/agent-session-runtime-capabilities'
+import {
+  AGENT_SESSION_CONTEXT_RUNTIME_CAPABILITY,
+  AGENT_SESSION_KNOWLEDGE_RUNTIME_CAPABILITY
+} from '../../../../../shared/agent-session-runtime-capabilities'
 import { STRUCTURED_AGENT_SESSION_REGISTERED_AGENTS_RUNTIME_CAPABILITY } from '../../../../../shared/protocol-version'
+import type { KnowledgeEntryView } from '../../../../../shared/project-knowledge/project-knowledge'
 import type { RuntimeClientTarget } from '../../../../../shared/runtime-client-target'
 import {
   loadHostStructuredAgents,
@@ -27,6 +31,7 @@ const mocks = vi.hoisted(() => ({
   call: vi.fn(),
   draft: false,
   support: 'supported',
+  knowledge: 'unknown',
   store: {
     runtimeStatusByEnvironmentId: new Map([['env-1', { status: { runtimeId: 'rt-1' } }]])
   }
@@ -40,7 +45,11 @@ vi.mock('@/store', () => ({
 vi.mock('@/runtime/runtime-rpc-client', () => ({ callRuntimeRpc: mocks.call }))
 vi.mock('@/runtime/structured-agent-session-host-capability', () => ({
   useStructuredAgentSessionHostCapabilityState: (_target: unknown, capability: string) =>
-    capability === AGENT_SESSION_CONTEXT_RUNTIME_CAPABILITY ? mocks.support : 'unknown'
+    capability === AGENT_SESSION_CONTEXT_RUNTIME_CAPABILITY
+      ? mocks.support
+      : capability === AGENT_SESSION_KNOWLEDGE_RUNTIME_CAPABILITY
+        ? mocks.knowledge
+        : 'unknown'
 }))
 
 vi.mock('@/lib/structured-agent-session-launch-registry', () => ({
@@ -129,6 +138,7 @@ beforeEach(() => {
   mocks.call.mockReset()
   mocks.support = 'supported'
   mocks.draft = false
+  mocks.knowledge = 'unknown'
 })
 afterEach(() => {
   cleanup()
@@ -267,6 +277,65 @@ it('pins, agrees to a suggestion, and unpins the revision on screen', async () =
     { kind: 'unpin', id: 'mine', revision: '3' },
     { kind: 'revise', id: 'idea', revision: '1', text: 'text of idea', required: true }
   ])
+})
+
+it('reads both parts of the next request again once either of them changed', async () => {
+  mocks.knowledge = 'supported'
+  const lesson: KnowledgeEntryView = {
+    id: 'kn_lesson-1',
+    revision: 1,
+    kind: 'guidance',
+    text: 'Retries need a limit.',
+    scope: { paths: [], symbols: [] },
+    confidence: 'high',
+    status: 'provisional',
+    basis: null,
+    origin: { by: 'agent', at: 1, sessionId: 'chat-1', sameWorkspace: true },
+    conditions: [],
+    holds: [],
+    use: 'waiting',
+    matched: [],
+    sent: null
+  }
+  // Both answers come from the same host, which plans one request from pins and entries.
+  const planned = { tokens: 0, entry: lesson }
+  const context = () =>
+    inspection({ budget: { ...inspection().budget, usedTokens: planned.tokens } })
+  const knowledge = () => ({
+    project: { kind: 'project', name: 'Importer' },
+    standing: { state: 'on' },
+    pinnedContext: { state: 'on' },
+    entries: [planned.entry]
+  })
+  host(inspection())
+  const others = mocks.call.getMockImplementation()
+  mocks.call.mockImplementation(async (target: unknown, method: string, params: unknown) => {
+    switch (method) {
+      case 'agentSession.context':
+        return context()
+      case 'agentSession.knowledge':
+        return knowledge()
+      case 'agentSession.knowledgeChange':
+        planned.tokens = 321
+        planned.entry = { ...lesson, revision: 2, status: 'active', use: 'sent-next' }
+        return { ok: true, knowledge: knowledge() }
+      case 'agentSession.contextChange':
+        planned.tokens = 3_999
+        planned.entry = { ...planned.entry, use: 'over-budget' }
+        return { ok: true, context: context() }
+      default:
+        return others?.(target, method, params)
+    }
+  })
+  const sheet = await open()
+  await waitFor(() => expect(sheet).toHaveTextContent('about 0 of 4,000 tokens'))
+  fireEvent.click(await within(sheet).findByRole('button', { name: 'Approve' }))
+  await waitFor(() => expect(sheet).toHaveTextContent('about 321 of 4,000 tokens'))
+  expect(sheet).toHaveTextContent('In the next request')
+  fireEvent.change(within(sheet).getByLabelText('New pin'), { target: { value: 'a long pin' } })
+  fireEvent.click(within(sheet).getByRole('button', { name: 'Pin' }))
+  await waitFor(() => expect(sheet).toHaveTextContent('about 3,999 of 4,000 tokens'))
+  await waitFor(() => expect(sheet).not.toHaveTextContent('In the next request'))
 })
 
 it('offers no change to a goal that was replaced', async () => {
@@ -450,6 +519,7 @@ it('tells charges, estimates and unknowns apart, and calls no change the cause o
   const { answer } = host(inspection())
   answer.cost = async () => ({ status: 'report', report: costReport() })
   const cost = await costShown(await open(), 'report')
+  expect(cost).toHaveAccessibleName('Cost and prompt reuse')
   expect(cost).toHaveTextContent('Charged by the provider0.0008 USD')
   expect(cost).toHaveTextContent('Estimate from quirky-claude-list f96dedc47af90.0044 USD')
   expect(cost).toHaveTextContent('Requests without a price1, tokens unknown')

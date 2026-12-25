@@ -26,6 +26,9 @@ export const MOBILE_AGENT_SESSION_RPC_METHODS = [
   'agentSession.commands',
   'agentSession.readSkillFile',
   'agentSession.history',
+  // What the chat's project has learned, and a person's say in it.
+  'agentSession.knowledge',
+  'agentSession.knowledgeChange',
   'agentSession.fork',
   'agentSession.currentRequests',
   'agentSession.subscribe',

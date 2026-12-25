@@ -36,6 +36,25 @@ it('holds back Quirky’s own code tools by task and keeps a pinned one', () => 
   expect(hold('edit')).toEqual([])
 })
 
+it('keeps what a change affects for every task, and the tracing of calls for all but checking', () => {
+  const impact = ['quirky_change_impact', 'quirky_trace_flow']
+  const hold = (task: 'explore' | 'verify' | 'edit' | 'review') =>
+    toolsToHoldBack({ task, pins: [] }, tools(['read', 'grep', ...impact], 'extension'), 'folder')
+  expect([...hold('explore'), ...hold('edit'), ...hold('review')]).toEqual([])
+  expect(hold('verify')).toEqual(['quirky_trace_flow'])
+})
+
+it('holds back the report tool by task only where the extension calls it optional', () => {
+  const hold = (optional: string[], pins: string[] = []) =>
+    toolsToHoldBack(
+      { task: 'explore', pins },
+      tools(['read', 'grep', ...optional], 'extension'),
+      'folder'
+    )
+  expect(hold(['present'])).toEqual(['present'])
+  expect(hold(['present'], ['present'])).toEqual([])
+})
+
 it('keeps the shell where it is the only way to search', () => {
   const active = tools(['read', 'bash', 'edit', 'write'])
   expect(toolsToHoldBack({ task: 'explore', pins: [] }, active, 'folder')).toEqual([
@@ -72,12 +91,14 @@ function ask(name: 'plan' | 'find', params: unknown, list: HarnessCapabilitySour
     signal: new AbortController().signal,
     turnOf: async () => null,
     checks: null,
+    knowledge: null,
     capabilities: new ChatCapabilities({ ...chat, workspaceKind: 'folder' }, { plugins }, () => {}),
     reported: () => [],
     remember: () => {},
     command: () => {},
     note: () => {},
     views: null,
+    cards: 'on-request',
     toolStarted: async () => {}
   })
 }
@@ -108,6 +129,13 @@ it('finds a code tool that is held back', async () => {
       async () => ({ capabilities: [], complete: true })
     )
   ).resolves.toMatchObject({ restore: ['quirky_references'], others: [{ name: 'edit' }] })
+  await expect(
+    ask(
+      'find',
+      { query: 'follow this ipc channel', task: 'verify', heldBack: ['quirky_trace_flow', 'edit'] },
+      async () => ({ capabilities: [], complete: true })
+    )
+  ).resolves.toMatchObject({ restore: ['quirky_trace_flow'], others: [{ name: 'edit' }] })
 })
 
 it('names everything there is when no word fits', async () => {

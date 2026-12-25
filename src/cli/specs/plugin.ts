@@ -61,7 +61,7 @@ export const PLUGIN_COMMAND_SPECS = [
   {
     ...command('approve', 'Approve a plugin’s agents, their extensions and chat views', 'key'),
     usage:
-      'quirky plugin approve <plugin key> [--agent <id> | --view <id> | --extension <agent id> (--module <id> ... [--allow-untested] | --off)]',
+      'quirky plugin approve <plugin key> [--agent <id> | --view <id> | --extension <agent id> (--module <id> ... [--allow-untested] [--cards <when>] | --cards <when> | --off)]',
     allowedFlags: [
       ...GLOBAL_FLAGS,
       'key',
@@ -70,6 +70,7 @@ export const PLUGIN_COMMAND_SPECS = [
       'extension',
       'module',
       'allow-untested',
+      'cards',
       'off'
     ],
     repeatableFlags: ['module'],
@@ -79,7 +80,8 @@ export const PLUGIN_COMMAND_SPECS = [
       'On quirkyd, or quirky serve with no window, shows each part and asks you to type yes, which needs an interactive terminal. No flag skips the question.',
       'These are guards, not a barrier: an agent running as you on such a host could still call the runtime or edit your settings.',
       'Chat views are approved only on the desktop that shows them.',
-      'An agent’s extension runs inside the agent with its full access. Its modules stay off until you name them, and --off turns them all off.'
+      'An agent’s extension runs inside the agent with its full access. Its modules stay off until you name them, and --off turns them all off.',
+      '--cards text, on-request or automatic says when the agent may show reports; alone, it changes nothing else and open chats follow at once.'
     ]
   },
   {

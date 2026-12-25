@@ -57,6 +57,11 @@ export const flowInput = z.strictObject({
     .optional()
 })
 
+export const impactInput = flowInput.extend({
+  /** Adds `relatedTests` to the answer. Without it the answer is the one from before 1.1.0. */
+  relatedTests: z.literal(true).optional()
+})
+
 export const flowSite = z.strictObject({
   path: z.string(),
   /** Null for code that runs when the module loads. */
@@ -167,11 +172,27 @@ export const flowResult = z.strictObject({
     callers: z.enum(['production', 'unproven', 'tests_only', 'none'])
   }),
   surfaces: z.array(z.strictObject({ surface: z.string(), production: count, tests: count })),
+  /** Tests of files that only import what was asked about. The steps name every other test. */
+  relatedTests: z
+    .strictObject({
+      items: z.array(
+        z.strictObject({
+          from: flowSite,
+          /** The dependent file it tests. */
+          uses: z.string(),
+          status: z.literal('candidate'),
+          reason: z.literal('tests_dependent_file'),
+          citations: z.array(citation)
+        })
+      ),
+      omitted: count
+    })
+    .optional(),
   /** No service records who owns code yet, so no step has an owner ID. */
   ownership: z.literal('unavailable')
 })
 
-export type FlowInput = z.output<typeof flowInput>
+export type FlowInput = z.output<typeof impactInput>
 export type FlowStart = FlowInput['start']
 export type FlowStep = z.infer<typeof flowStep>
 export type FlowResult = z.infer<typeof flowResult>

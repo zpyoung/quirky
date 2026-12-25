@@ -2,86 +2,37 @@
 // project or folder. Listing and reading both go through the checks every plugin action goes through.
 
 import { z } from 'zod'
-import type { InvokeAnswer } from '../../shared/harness-bridge/tool-selection-contract'
 import { toolResult } from '../../shared/plugins/plugin-tools'
-import { folderWorkspaceKey } from '../../shared/workspace-scope'
 import { answerFromToolResult } from '../pi/harness-bridge/capability-answer'
 import type {
   HarnessCapabilitySource,
-  HarnessCapabilitySources,
-  HarnessChat
+  HarnessCapabilitySources
 } from '../pi/harness-bridge/chat-capabilities'
-import { listAvatarActions, runAvatarAction, type PluginActionHost } from './plugin-avatar-actions'
-import { approvedCatalog } from './plugin-project-scopes'
+import { listAvatarActions, runAvatarAction } from './plugin-avatar-actions'
+import { readableScopes, refusedReason, type HarnessPluginHost } from './plugin-harness-chat-scopes'
+import { pluginImpactProvider } from './plugin-impact-provider'
 import type { PluginServiceOptions } from './plugin-service-options'
-
-type Host = Omit<PluginActionHost, 'options'> & {
-  options: Pick<PluginServiceOptions, 'projectId' | 'projectCatalog'>
-}
 
 /** Names an action and the version of the plugin that listed it. The project isn't in it. */
 const capabilityId = z.tuple([z.string(), z.string(), z.string()])
 
-/** The granted project or folder the chat's workspace belongs to now, for each plugin that reads. */
-async function readableScopes(
-  host: Host,
-  { workspace, workspaceKind }: HarnessChat
-): Promise<Map<string, string>> {
-  await host.whenReady('invocation')
-  const scopes = new Map<string, string>()
-  const identities = await host.options.projectCatalog?.()
-  if (!identities) {
-    return scopes
-  }
-  for (const plugin of host.getDiscovered()) {
-    if (
-      'error' in plugin ||
-      !plugin.manifest.contributes.avatarReadActions?.length ||
-      host.activationState(plugin) !== 'approved'
-    ) {
-      continue
-    }
-    const scope = plugin.projectScopes?.find((key) => {
-      const { folders, worktrees } = approvedCatalog(identities, [key])
-      return workspaceKind === 'folder'
-        ? folders.some(({ id }) => folderWorkspaceKey(id) === workspace)
-        : worktrees.some(({ id }) => id === workspace)
-    })
-    if (scope) {
-      scopes.set(plugin.pluginKey, scope)
-    }
-  }
-  return scopes
-}
-
-function refusal(error: unknown): InvokeAnswer {
-  const reason = error instanceof Error ? error.message : ''
-  if (/^stale_generation\b|generation is no longer available/.test(reason)) {
-    return { kind: 'refused', reason: 'changed' }
-  }
-  if (/^scope_denied\b|is not enabled$/.test(reason)) {
-    return { kind: 'refused', reason: 'not-granted' }
-  }
-  console.warn('[plugin-harness-capabilities] a plugin could not answer a chat', error)
-  return { kind: 'refused', reason: 'failed' }
-}
-
 /** What a Pi chat gets from this host: the plugins' reads, the language servers that plugins
  *  lease too, which are there whether or not a plugin is on, and whether its activity is collected. */
 export function pluginHarnessSources(
-  host: Host & {
+  host: HarnessPluginHost & {
     options: Pick<PluginServiceOptions, 'languageServers' | 'sourceSnapshots' | 'chatTraces'>
   }
 ): HarnessCapabilitySources {
   const { languageServers: servers, sourceSnapshots: workspaces, chatTraces: traces } = host.options
   return {
     plugins: pluginHarnessCapabilities(host),
+    impact: pluginImpactProvider(host),
     ...(servers && workspaces ? { languages: { servers, workspaces } } : {}),
     ...(traces ? { traces } : {})
   }
 }
 
-export function pluginHarnessCapabilities(host: Host): HarnessCapabilitySource {
+export function pluginHarnessCapabilities(host: HarnessPluginHost): HarnessCapabilitySource {
   return {
     findable: async (chat) => (await readableScopes(host, chat)).size > 0,
     list: async (chat) => {
@@ -129,7 +80,7 @@ export function pluginHarnessCapabilities(host: Host): HarnessCapabilitySource {
         })
         return answerFromToolResult(toolResult.parse(answer))
       } catch (error) {
-        return refusal(error)
+        return { kind: 'refused', reason: refusedReason(error) }
       }
     }
   }

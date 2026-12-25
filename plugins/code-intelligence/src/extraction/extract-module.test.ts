@@ -216,6 +216,55 @@ it('changes a contract with what importers can see and with nothing else', () =>
   expect(contract('export function run(id: string) {}')).not.toEqual(base)
 })
 
+/** Names whose signature another version of the same file changed. */
+function changedSignatures(before: string, after: string): string[] {
+  const [old, now] = [before, after].map(
+    (text) => new Map(extractModule(text, 'ts').symbols.map((one) => [one.name, one.signature]))
+  )
+  return [...now!].filter(([name, signature]) => old!.get(name) !== signature).map(([name]) => name)
+}
+
+it.each([
+  ['a comment', "interface A { a: 'x' }", "interface A {\n  // it's\n  a: 'x' /* one */\n}", []],
+  ['line breaks', 'type A = Map<string, { a: B }>', 'type A = Map<\n  string,\n  { a: B }\n>', []],
+  ['blanks in a literal', "type A = 'a b'", "type A = 'ab'", ['A']],
+  ['what looks like a comment', "type A = '// a'", "type A = '// b'", ['A']],
+  [
+    'a comment between parameters',
+    'function a(b: B, c: C) {}',
+    'function a(b: B, /* d */ c: C) {}',
+    []
+  ]
+])('tells a changed signature from %s', (_what, before, after, changed) => {
+  expect(changedSignatures(before, after)).toEqual(changed)
+})
+
+it.each([
+  ['an abstract member', 'abstract load(): string', ['A', 'A.load']],
+  ['a member that a stand-in needs', 'load() {}', ['A', 'A.load']],
+  ['an optional member', 'load?(): void', ['A.load']],
+  ['a static member', 'static load() {}', ['A.load']],
+  ['the first private member', 'private load() {}', ['A', 'A.load']],
+  ['a constructor with parameters', 'constructor(size: number) {}', ['A', 'A.constructor']]
+])('counts %s for the class only if other code has to follow', (_what, member, changed) => {
+  const open = (more: string) => `abstract class A { save() {} ${more} }`
+  expect(changedSignatures(open(''), open(member))).toEqual(changed)
+})
+
+it('asks no stand-in for a member of a class that only a subclass can stand in for', () => {
+  const closed = (more: string) => `abstract class A { #size = 1; ${more} }`
+  expect(changedSignatures(closed(''), closed('load() {}'))).toEqual(['A.load'])
+  expect(changedSignatures(closed(''), closed('abstract load(): void'))).toEqual(['A', 'A.load'])
+})
+
+it('sees that a member became optional, read-only or protected', () => {
+  const field = (modified: string) => `class A { #own = 1; ${modified}: string }`
+  for (const modified of ['size?', 'readonly size', 'protected size']) {
+    expect(changedSignatures(field('size'), field(modified))).toEqual(['A.size'])
+  }
+  expect(changedSignatures(field('size'), field('public size'))).toEqual([])
+})
+
 it('keeps what decides how a failed call ends', () => {
   const facts = extractModule(
     `export async function run(ids, operationId) {

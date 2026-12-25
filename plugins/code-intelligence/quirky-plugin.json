@@ -4,13 +4,15 @@
   "publisher": "quirky",
   "id": "code-intelligence",
   "name": "Code Intelligence",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "Experimental. Indexes the TypeScript and JavaScript of a workspace so agents, plugins and the System Explorer panel can follow declarations, imports, calls and effects without reading every file. Imports the recorded spans of a test run only after you approve that run.",
   "engines": { "quirky": ">=__FIRST_V2_HOST__" },
   "main": "worker.mjs",
   "requires": {
     "commands": 1,
     "tools": 1,
+    "avatarActions": 1,
+    "avatarReadActions": 1,
     "invocation": 1,
     "projects": 1,
     "profile": 1,
@@ -42,6 +44,22 @@
   ],
   "contributes": {
     "tools": "index.tools",
+    "avatarActions": [
+      "refresh_index",
+      "index_status",
+      "cancel_refresh",
+      "list_modules",
+      "read_module",
+      "trace_flow",
+      "change_impact"
+    ],
+    "avatarReadActions": [
+      "index_status",
+      "list_modules",
+      "read_module",
+      "trace_flow",
+      "change_impact"
+    ],
     "provides": [
       {
         "name": "trace_flow",
