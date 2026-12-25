@@ -4,6 +4,7 @@ import { digestOf } from './content-digest'
 import { runningRequests } from './explorer/running-requests'
 import { answerFlow, grantedIndex, projectOf, questionOf, type OpenIndex } from './flow-provider'
 import type { FlowResult } from './flow/flow-contract'
+import { cursorDigest } from './flow/pinned-answer'
 import { lookUp, outdated } from './flow/pinned-index'
 import type { IndexContext } from './refresh/index-context'
 import type { IndexStore } from './store/index-store'
@@ -66,7 +67,7 @@ async function firstPage(
   { ask, query }: ToolQuery,
   context: IndexContext,
   open: OpenIndex
-): Promise<{ answer: Answered; generations: string[]; asked: unknown[]; page: SummaryPage }> {
+): Promise<{ answer: Answered; generations: string[]; asked: string[]; page: SummaryPage }> {
   // Whether the index is current was checked for this caller already.
   if (ask === 'compare_behavior') {
     const answer = await answerBehavior(context, open, { ...query, requireCurrent: false })
@@ -90,8 +91,8 @@ async function summaryOf(
   if (status === 'stale' || status === 'unavailable') {
     return without(ask, { status, reason: reason ?? 'unknown' }, generations)
   }
-  // Built like the cursors of the tools, so that they go on where this text stops.
-  const cursorOf = digestOf([...asked, ...generations, query])
+  // The tool's own digest, so that it goes on where this text stops.
+  const cursorOf = cursorDigest([...asked, ...generations], query)
   return {
     ask,
     status,

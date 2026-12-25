@@ -1,7 +1,6 @@
-import { digestOf } from '../content-digest'
 import { FlowBudget, FlowCancelled } from '../flow/flow-budget'
 import { GenerationGone, IndexedModules, type FlowNode } from '../flow/indexed-modules'
-import { pageOf, type AnswerSource } from '../flow/pinned-answer'
+import { cursorDigest, pageOf, type AnswerSource } from '../flow/pinned-answer'
 import {
   described,
   isOfThisAnalyzer,
@@ -182,7 +181,6 @@ export async function readBehavior(
   input: BehaviorInput,
   index: BehaviorIndex
 ): Promise<BehaviorResult> {
-  const { cursor, ...query } = input
   const { store } = index
   const before = lookUp(store, projectKey, input.before)
   const after = lookUp(store, projectKey, input.after)
@@ -206,8 +204,11 @@ export async function readBehavior(
     return without('unavailable', before ? 'after_unavailable' : 'baseline_unavailable', gaps)
   }
   const records: Records = { before: before.record, after: after.record }
-  const page = digestOf(['compare_behavior', COMPARER, before.record.id, after.record.id, query])
-  const [asked = page, last] = cursor?.split('.') ?? []
+  const page = cursorDigest(
+    ['compare_behavior', COMPARER, before.record.id, after.record.id],
+    input
+  )
+  const [asked = page, last] = input.cursor?.split('.') ?? []
   if (asked !== page) {
     return without('stale', 'cursor_of_another_question')
   }

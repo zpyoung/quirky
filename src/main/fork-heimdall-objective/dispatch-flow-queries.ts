@@ -1,12 +1,12 @@
 import type { ObjectiveAction } from '../../shared/fork-heimdall-objective/objective-actions'
 import type { ObjectiveDispatchRecord } from '../../shared/fork-heimdall-objective/parallel-types'
 import type { ObjectivePlan } from '../../shared/fork-heimdall-objective/plan-schema'
-import { composeWorktreeId } from '../../shared/worktree/id'
 import { isWorkerStartTaskSpecTooLarge } from '../../shared/orchestration-worker-start-prompt-budget'
 import type { AnalyzerPluginHost } from '../behavior-review/analyzed-workspace'
 import { limitation, readCitedAnswer, type FlowQuestion } from '../flow-queries/cited-answer'
 import { codePathAccess } from '../flow-queries/code-path-access'
 import { codePathSection, SUMMARY_BYTES } from '../flow-queries/code-path-section'
+import { workspaceRuntimeId } from '../fork-heimdall/orchestration/worker-dispatch-routing'
 import type { ObjectiveSnapshotBinding } from './execution-context'
 
 type DispatchAction = Extract<ObjectiveAction, { kind: `dispatch-${string}` }>
@@ -54,11 +54,11 @@ function revisionBaseline(store: PlanStore, watcherId: string, revisionId: strin
 async function evidenceFor(
   action: DispatchAction,
   workspaceKind: Contract['workspaceKind'],
-  { watcherId, repoId, worktreeId, workspacePath }: Enrollment,
+  enrollment: Enrollment,
   store: PlanStore,
   plugins: AnalyzerPluginHost | null
 ): Promise<string | null> {
-  const workspace = { workspaceId: worktreeId ?? composeWorktreeId(repoId, workspacePath) }
+  const workspace = { workspaceId: workspaceRuntimeId(enrollment) }
   const ask = (question: FlowQuestion, maxBytes: number) =>
     readCitedAnswer({ workspace, question, maxBytes }, plugins, READER)
   switch (action.kind) {
@@ -77,7 +77,9 @@ async function evidenceFor(
     case 'dispatch-reviewer':
     case 'dispatch-integrator': {
       const folder = workspaceKind === 'folder'
-      const commit = folder ? null : revisionBaseline(store, watcherId, action.revisionId)
+      const commit = folder
+        ? null
+        : revisionBaseline(store, enrollment.watcherId, action.revisionId)
       if (!folder && commit === null) {
         return codePathSection(`What changed ${NOTE}`, [limitation('no_baseline')])
       }

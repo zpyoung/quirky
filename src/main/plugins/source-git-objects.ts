@@ -1,3 +1,4 @@
+import { posix } from 'node:path'
 import { SOURCE_SNAPSHOT_LIMITS } from '../../shared/plugins/source-snapshots'
 import { filesystemErrorCode } from '../fork-heimdall/filesystem-error-code'
 // Not '../git/runner': the CLI type-checks this file, and that module also brings in the gh runner.
@@ -106,12 +107,12 @@ export async function listAddedGitPaths(
   return lists.flatMap((listed) => listed.split('\0').filter(Boolean))
 }
 
-export async function listGitTree(
+async function treeEntries(
   cwd: string,
-  commit: string,
+  args: string[],
   signal: AbortSignal
 ): Promise<GitTreeEntry[]> {
-  const listed = await gitText(cwd, ['ls-tree', '-r', '-z', '-l', commit], signal)
+  const listed = await gitText(cwd, ['ls-tree', '-z', '-l', ...args], signal)
   return listed
     .split('\0')
     .filter(Boolean)
@@ -130,6 +131,34 @@ export async function listGitTree(
         path: path!
       }
     })
+}
+
+export function listGitTree(
+  cwd: string,
+  commit: string,
+  signal: AbortSignal
+): Promise<GitTreeEntry[]> {
+  return treeEntries(cwd, ['-r', commit], signal)
+}
+
+/** What a tree holds at a path from `cwd`, with its mode, or null when it has nothing there. */
+export async function findGitTreeEntry(
+  cwd: string,
+  tree: string,
+  path: string,
+  signal: AbortSignal
+): Promise<Omit<GitTreeEntry, 'path'> | null> {
+  const { dir, base } = posix.parse(path)
+  if (dir.includes('\n')) {
+    // Git reads one name a line, so this would find another folder.
+    return null
+  }
+  const [folder] = await findGitObjects(cwd, [`${tree}:./${dir}`], signal)
+  if (folder?.type !== 'tree') {
+    return null
+  }
+  const entries = await treeEntries(cwd, ['--full-tree', folder.oid], signal)
+  return entries.find((entry) => entry.path === base) ?? null
 }
 
 /** Files that differ between two trees, a renamed one by both of its names. */

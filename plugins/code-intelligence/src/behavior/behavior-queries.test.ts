@@ -325,6 +325,89 @@ export function poll() {
   expect(change?.unknowns.map(({ reason }) => reason)).not.toContain('limit_source_unproven')
 })
 
+const watcher = (tries: number, retry: string, others = '') => ({
+  'src/lock.ts': 'export async function withLock(work) { await work() }',
+  'src/a.ts': `import { api, queue } from 'remote'
+import { withLock } from './lock'
+export class Watcher {
+  tries = 0
+  async poll() {
+    try { await api.read() } catch {
+      if (this.tries >= ${tries}) return
+      this.tries += 1
+      setTimeout(() => ${retry}, 1000)
+    }
+  }
+}
+${others}`
+})
+
+it('follows a retry through a function that is handed over, as a trace does', async () => {
+  const retry = 'withLock(() => this.poll())'
+  const { workspace, ids, result } = await comparedCommits(watcher(3, retry), watcher(5, retry))
+  expect(kinds(result)).toEqual(['retry_limit_changed src/a.ts#Watcher.poll'])
+  expect(result).toMatchObject({
+    status: 'ok',
+    changes: [
+      {
+        before: { limit: { value: 3 } },
+        after: { limit: { value: 5 }, delay: { kind: 'fixed', ms: 1000 } },
+        unknowns: []
+      }
+    ]
+  })
+  const start = { path: 'src/a.ts', symbol: 'Watcher.poll' }
+  const index = { generationId: ids.after }
+  expect(await workspace.call('trace_flow', { index, start })).toMatchObject({
+    value: {
+      steps: expect.arrayContaining([
+        expect.objectContaining({ stop: 'cycle', to: expect.objectContaining(start) })
+      ])
+    }
+  })
+})
+
+it('says when nobody knows whether the function on the way back runs', async () => {
+  const retry = 'queue.lanes[0].add(() => this.poll())'
+  const { result } = await comparedCommits(watcher(3, retry), watcher(5, retry))
+  expect(kinds(result)).toEqual(['retry_limit_changed src/a.ts#Watcher.poll'])
+  expect(result.changes[0]?.unknowns).toMatchObject([
+    { side: 'before', reason: 'callback_may_not_run', path: 'src/a.ts' },
+    { side: 'after', reason: 'callback_may_not_run', path: 'src/a.ts' }
+  ])
+})
+
+it('finds a timer that makes the object again whose constructor set it', async () => {
+  const session = (tries: number) => `${NET}export class Session {
+  constructor(attempt) {
+    if (attempt >= ${tries}) return
+    setTimeout(() => new Session(attempt + 1), 1000)
+  }
+}`
+  const result = await compareFile(session(3), session(5))
+  expect(kinds(result)).toEqual(['retry_limit_changed src/a.ts#Session.constructor'])
+})
+
+it.each([
+  [
+    'depth',
+    'step0(this)',
+    Array.from({ length: 9 }, (_, at) => `function step${at}(own) { step${at + 1}(own) }`),
+    'function step9(own) { own.poll() }'
+  ],
+  [
+    'nodes',
+    'fan()',
+    Array.from({ length: 90 }, (_, at) => `function leaf${at}() {}`),
+    `function fan() { ${Array.from({ length: 90 }, (_, at) => `leaf${at}()`).join('; ')} }`
+  ]
+])('names the limit on %s that ends the search for a retry', async (limit, retry, many, last) => {
+  const others = [...many, last].join('\n')
+  const { result } = await comparedCommits(watcher(3, retry, others), watcher(5, retry, others))
+  expect(kinds(result)).toEqual(['limit_changed src/a.ts#Watcher.poll'])
+  expect(result).toMatchObject({ status: 'partial', limits: [limit] })
+})
+
 it('reports a statement on local values that moves to another branch beside other edits', async () => {
   const result = await compareFile(
     `${NET}export function save(user) {
