@@ -73,13 +73,10 @@ async function consumeKimiWireTranscript(
 ): Promise<void> {
   let pendingAssistantText: string[] = []
   const flushAssistant = (): void => {
-    // Why: previews use the 220-char limit (normalizePreviewText), not the
-    // 96-char title limit — assistant replies are shown in full preview width
-    // like every other agent's. Join raw chunks first so inter-chunk spacing
-    // survives; normalizePreviewText then collapses whitespace and caps length.
-    const text = normalizePreviewText(pendingAssistantText.join(''))
+    // Join raw chunks so inter-chunk spacing survives; addPreviewMessage caps the preview itself.
+    const text = pendingAssistantText.join('')
     pendingAssistantText = []
-    if (text) {
+    if (normalizePreviewText(text)) {
       accumulator.messageCount++
       addPreviewMessage(accumulator, { role: 'assistant', text })
     }
