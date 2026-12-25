@@ -29,7 +29,7 @@ export const plannedAttemptSchema = z.strictObject({
   stretchTarget: z.number().nullable()
 })
 
-export const searchAttemptSchema = plannedAttemptSchema.extend({
+const searchAttemptSchema = plannedAttemptSchema.extend({
   /** `cancelled` never reached a worker. `discarded` did, so its cost stays. */
   state: z.enum([
     'reserved',

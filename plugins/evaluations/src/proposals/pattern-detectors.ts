@@ -2,9 +2,9 @@ import type { VisitOutcome } from '../verification/verification-visits'
 import type { PatternRef, PatternSignal } from './run-observation'
 
 export const REPEATED_FAILURE: PatternRef = { id: 'repeated-failure', version: 1 }
-export const RESTARTED_WORK: PatternRef = { id: 'restarted-work', version: 1 }
-export const NO_INDEPENDENT_REVIEW: PatternRef = { id: 'no-independent-review', version: 1 }
-export const PERSON_STEPPED_IN: PatternRef = { id: 'person-stepped-in', version: 1 }
+const RESTARTED_WORK: PatternRef = { id: 'restarted-work', version: 1 }
+const NO_INDEPENDENT_REVIEW: PatternRef = { id: 'no-independent-review', version: 1 }
+const PERSON_STEPPED_IN: PatternRef = { id: 'person-stepped-in', version: 1 }
 
 /** A rule that changes gets a new version, so old and new findings are never compared as one. */
 export const PATTERNS = [

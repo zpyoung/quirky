@@ -32,7 +32,6 @@ export const artifactChangeSchema = z.strictObject({
   after: sha256Schema.nullable()
 })
 
-export type ChangeKind = z.infer<typeof changeKindSchema>
 export type AllowedChange = z.infer<typeof allowedChangeSchema>
 export type ArtifactChange = z.infer<typeof artifactChangeSchema>
 

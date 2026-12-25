@@ -21,7 +21,7 @@ export const patternRefSchema = z.strictObject({
 })
 
 /** A pattern without a signal of the same version is unknown, not absent. */
-export const patternSignalSchema = z.strictObject({
+const patternSignalSchema = z.strictObject({
   pattern: patternRefSchema,
   presence: z.enum(['present', 'absent', 'unknown']),
   /** When someone could first have acted on it. */
@@ -32,7 +32,7 @@ export const patternSignalSchema = z.strictObject({
 })
 
 /** One attempt at one task. Attempts are numbered from 1 within the task. */
-export const runObservationSchema = z.strictObject({
+const runObservationSchema = z.strictObject({
   observationId: tokenSchema,
   runId: tokenSchema,
   taskId: tokenSchema,

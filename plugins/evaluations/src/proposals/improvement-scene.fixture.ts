@@ -20,12 +20,12 @@ export const AGENT = {
 const { definition } = PARENT.configuration
 
 /** Runs whose issues have a recorded family, so a pattern in them can be confirmed. */
-export function repeatedFailures(): AnalysisSnapshot {
+export function repeatedFailures(projectKey = PROJECT): AnalysisSnapshot {
   return snapshotOf(
     harmfulRuns().map((run) => ({
       ...run,
       // The same group as the cases that a search can use.
-      cohort: { projectKey: PROJECT, taskClass: 'review', risk: 'low' },
+      cohort: { projectKey, taskClass: 'review', risk: 'low' },
       signals: run.signals.map((signal) => ({ ...signal, pattern: REPEATED_FAILURE }))
     }))
   )

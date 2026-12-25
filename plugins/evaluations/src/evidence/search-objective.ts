@@ -5,7 +5,6 @@ import {
   actorSchema,
   candidateRefSchema,
   cohortKey,
-  configurationDigest,
   decisionReason,
   epochMsSchema,
   metricDefinitionSchema,
@@ -71,12 +70,6 @@ export function searchObjectiveDigest(objective: SearchObjective): string {
 
 export function shortlistFreezeDigest(shortlist: ShortlistFreeze): string {
   return canonicalDigest('shortlist-freeze', shortlist)
-}
-
-export function isShortlisted(shortlist: ShortlistFreeze, candidateDigest: string): boolean {
-  return shortlist.candidates.some(
-    ({ configuration }) => configurationDigest(configuration) === candidateDigest
-  )
 }
 
 /** What the schema can't see: contradictions, and goals no result could settle. */

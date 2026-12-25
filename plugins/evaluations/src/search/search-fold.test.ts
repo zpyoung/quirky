@@ -2,7 +2,6 @@ import { summarizeBudget } from '@quirky/plugin-sdk/budget-reservations'
 import { expect, it } from 'vitest'
 import type { JsonValue } from '../evidence/canonical-digest'
 import { configurationDigest } from '../evidence/evidence-records'
-import { isShortlisted } from '../evidence/search-objective'
 import { planDispatch } from './parallel-dispatch'
 import { openSearch } from './search-fold'
 import { searchStateSchema, type SearchState } from './search-state'
@@ -27,8 +26,9 @@ const spend = (state: SearchState) => {
   return [summary?.spentMicros, summary?.heldMicros]
 }
 const shortlisted = (state: SearchState, prompt: string): boolean =>
-  state.shortlist !== null &&
-  isShortlisted(state.shortlist, configurationDigest(candidateFor(artifact(prompt)).configuration))
+  (state.shortlist?.candidates ?? [])
+    .map(({ configuration }) => configurationDigest(configuration))
+    .includes(configurationDigest(candidateFor(artifact(prompt)).configuration))
 
 it('lets only the better candidate through to independent comparison', () => {
   const search = startSearch()
