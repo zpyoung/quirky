@@ -223,7 +223,8 @@ menu opens it through `project-home-menu`.
   chosen one, [`usualShelf`](./src/project-home.ts) goes by what the resource is.
 - the handoff note: a last outcome and a next step of up to 2,000 characters each. Only the note's form
   changes it. No agent and no run writes one.
-- the layout: compact or not, and which parts are collapsed.
+- the layout: compact or not, which parts are collapsed, and `updates: "off"` when the pins shouldn't update
+  by themselves.
 
 The order and the note each have their own revision, so moving a pin never refuses someone's note.
 
@@ -240,14 +241,39 @@ The panel then reads each part that isn't collapsed with `home.section`, two at 
 Each answer has up to 10 `items`, the `total`, `checkedAt` and a `state`. `partial` means that something
 couldn't be told. `unavailable` means that the owner is off, has no access to the project, failed or took more
 than 8 seconds, and never that there is nothing. An answer isn't stored, and a failed one replaces the one
-before it. Changing the project drops what is still waiting and ignores late replies. Nothing is watched, so
-the panel says when it asked and has a Refresh button.
+before it. Changing the project drops what is still waiting and ignores late replies. These parts aren't watched,
+so the panel says when it asked and has a Refresh button.
 
 A run that finished only says that it ended. "Verified" comes from Pipelines, and the panel stops showing it
 as current when `validUntil` has passed.
 
 `home.open` asks the owner again and shows the item there. The home never answers a decision, starts work or
 changes a task.
+
+### Pins that stay current
+
+A pinned pipeline run and a pinned view from Run History show their state in the home.
+[`live-binding.ts`](./src/live-binding.ts) works out from the saved reference what to read, so nothing about it
+is stored: no field of the run, no subscription and no definition of a view. Any other pin stays as it was saved,
+and a live resource of a type or version that this plugin can't read says so.
+
+| Pin  | Reads                                              | Follows                                                |
+| ---- | -------------------------------------------------- | ------------------------------------------------------ |
+| Run  | Pipelines' `run-delivery`, version 1               | The same resource                                      |
+| View | `resourceViews.open`, by the saved resource's `id` | The view's sources, only to know when to open it again |
+
+The panel follows a pin through [`@quirky/plugin-sdk/resource-follower`](../../docs/readme/plugin-sdk.md#moving-an-existing-panel)
+while the pin is on screen, and releases it when the pin is scrolled away, collapsed or removed, the panel is
+hidden, or the project changes. Two homes with the same run share one read of its plugin. A paired device has its own.
+
+- When a pin can't be followed, or someone turned "Keep pins updated" off, the panel reads it once with
+  `live.read` or `live.view`, says so and offers Refresh. What was read is dropped after 5 minutes.
+- While the connection is down, the last state stays with "Reconnecting" until it expires. Lost access clears it at once.
+- Each pin says when it was checked, the revision of each source, and what was withheld or missing. As shipped,
+  Pipelines doesn't share costs with this plugin. A state this version doesn't know reads "Can't tell how this
+  run is going", never as running or finished.
+
+The pin, its name, its notes and its place stay when its plugin is off or its view was removed.
 
 ## Search and links
 
@@ -326,6 +352,10 @@ Every write also needs an `operationId`, and a change to an existing record need
 | `home.layout`          | `layout`                                                           | `{status, layout}`                                                 |
 | `home.arrange`         | `id`, `shelf?`, `after?`, the order's `expectedRevision`           | `{status, order}`                                                  |
 | `home.open`            | `item`, as `{kind, id}`                                            | `{opened, state}`                                                  |
+| `live.follow`          | `resource`, `subscription?`, `since?`                              | `{status, subscription?, at?, frame?, reason?}`                    |
+| `live.release`         | `subscription`                                                     | `{status}`                                                         |
+| `live.read`            | `resource`                                                         | `{status, at, frame?, reason?}`                                    |
+| `live.view`            | `id`                                                               | what `resourceViews.open` answers, `at` and `expiresAt`            |
 
 Results are `{ok: true, value}` or `{ok: false, code, message}`. A stale `expectedRevision` returns
 `revision_conflict` with the `current` record and writes nothing. Repeating an `operationId` applies

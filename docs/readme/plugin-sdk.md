@@ -44,7 +44,8 @@ the selected host. Only the local desktop can delete project data. Providers own
 - `@quirky/plugin-sdk/panel` exports `invoke(id, input)` for bundled browser code.
   Inline HTML can call `window.quirky.commands.invoke` and subscribe with
   `window.quirky.on('publish', handler)`. Refresh authoritative data on load and
-  on the desktop's `quirky.resync` notification. `onPanelShown(handler)` runs when the
+  on the desktop's `quirky.resync` notification, which `onPanelResync(handler)` receives.
+  `onPanelShown(handler)` runs when the
   panel's tab is shown again after being hidden (the `quirky.shown` topic), so a tab left open
   can catch up; older hosts never send it. `onPanelHidden(handler)` (the `quirky.hidden` topic) runs
   when the tab is hidden, so the panel can stop following what nobody sees. Older hosts don't
@@ -1318,15 +1319,18 @@ views to such a consumer.
 #### Moving an existing panel
 
 The [Run History example](../../examples/plugins/run-history/README.md) follows the run on screen and
-keeps its older reads. Copy these parts:
+keeps its older reads. `@quirky/plugin-sdk/resource-follower` has both halves of this:
 
-- **Worker.** [`run-following.ts`](../../examples/plugins/run-history/src/run-following.ts) answers one
-  turn for each call and keeps nothing between calls, so any number of panels can use it. It asks for
-  `waitMs: 12_000`, because a paired desktop gives up on a panel command after 15 seconds.
-- **Panel.** [`resource-follower.ts`](../../examples/plugins/run-history/src/ui/resource-follower.ts)
-  holds the view of any one resource, resumes from its cursor and reports one phase to show: loading, live, stale, reconnecting,
-  fallback or unavailable. Start it again on `quirky.resync`, because the host drops the answer to a
-  running call when it gives the panel a new session.
+- **Worker.** `followResource(ctx, input)` answers one turn for each call and keeps nothing between calls, so
+  any number of panels can use it. It waits 12 seconds, because a paired desktop gives up on a panel command
+  after 15. Validate `input` in your command first, as
+  [`run-following.ts`](../../examples/plugins/run-history/src/run-following.ts) does. A second command calls
+  `ctx.liveResources.release`.
+- **Panel.** `new ResourceFollower({ projectKey, resource, schemas }, { follow, unfollow }, onState)` calls those
+  two commands. It holds the view of one resource, resumes from its cursor and reports one phase to show:
+  loading, live, stale, reconnecting, fallback or unavailable. Call `start()` when the view is on screen,
+  `pause()` when it isn't and `close()` when it is gone. Start it again in `onPanelResync`, because the host
+  drops the answer to a running call when it gives the panel a new session.
 - **Agents.** [`run-delivery-tool.ts`](../../examples/plugins/run-history/src/run-delivery-tool.ts)
   opens the resource that the panel follows, so both show the same facts, coverage and revisions.
   [`agent-tools.ts`](../../examples/plugins/run-history/src/agent-tools.ts) adds the

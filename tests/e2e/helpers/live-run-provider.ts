@@ -2,6 +2,7 @@ import { cp, mkdir, readFile, realpath, symlink, writeFile } from 'node:fs/promi
 import { dirname, join, resolve } from 'node:path'
 import { z } from 'zod'
 import { buildPlugin, createPlugin } from '../../../src/cli/plugin-build'
+import { folder, project } from './project-resources-profile'
 import { pilotVersion } from './run-history-pilot'
 
 const CONSUMER = 'lab.run-history'
@@ -27,7 +28,9 @@ const SAVED_TYPES = ${JSON.stringify(SAVED_TYPES)}
 const runs = new Map([
   ['folder:alpha-history', 'alpha', '1200000'],
   ['folder:beta-history', 'beta', '7300000'],
-  ['project:repo:demo-project', 'demo', '2300000']
+  ['project:repo:demo-project', 'demo', '2300000'],
+  ['${project}', 'release', '3300000'],
+  ['${folder}', 'desk', '4300000']
 ].map(([key, name, micros]) => [key, {runId: 'run_' + name, finished: false, micros, revision: 1}]))
 const STARTED = '2026-12-14T09:00:00.000Z'
 const FINISHED = '2026-12-14T10:00:00.000Z'

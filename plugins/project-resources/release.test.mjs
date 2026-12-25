@@ -237,6 +237,42 @@ test('the packed plugin keeps entries and collections per scope across a restart
   const dropped = await call('resources.unlink', scopes[1], { id: chat.id, expectedRevision: 1 })
   assert.equal(dropped.ok, true)
 
+  const locator = { provider: 'quirky.pipelines', type: 'run-delivery', key: 'run_release' }
+  const address = { version: 1, hostId: 'local', keyspace: 1, schema: 1, ...locator }
+  const run = { ...address, projectKey: scopes[1] }
+  const { value: savedRun } = await call('resources.save', scopes[1], {
+    target: { kind: 'live', address: run }
+  })
+  assert.deepEqual(savedRun.entry.source.address, run)
+  const turns = []
+  const withRuns = {
+    ...context(scopes[1]),
+    liveResources: {
+      subscribe: async (wanted) => {
+        turns.push(wanted)
+        return { status: 'subscribed', subscription: 'release-subscription' }
+      },
+      next: async () => ({ status: 'waiting' }),
+      release: async (held) => {
+        turns.push(held)
+        return null
+      }
+    }
+  }
+  const following = { projectKey: scopes[1], subscription: 'release-subscription' }
+  const wanted = { projectKey: scopes[1], resource: locator }
+  const turn = await invoke('live.follow', withRuns, wanted)
+  assert.deepEqual(
+    [turn.value.status, turn.value.subscription],
+    ['waiting', following.subscription]
+  )
+  assert.equal((await invoke('live.release', withRuns, following)).ok, true)
+  assert.deepEqual(turns, [wanted, following])
+  const refusedType = { ...wanted, resource: { ...locator, type: 'run-cost' } }
+  assert.equal((await invoke('live.follow', withRuns, refusedType)).code, 'invalid_argument')
+  const runGone = { id: savedRun.entry.id, expectedRevision: 1 }
+  assert.equal((await call('resources.unlink', scopes[1], runGone)).ok, true)
+
   const { items, placements } = (await call('resources.list', scopes[0])).value
   const [entry] = items
   const change = { id: entry.id, expectedRevision: entry.revision }

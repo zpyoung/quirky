@@ -109,6 +109,8 @@ async function arrangeWithKeyboard(page: Page, frame: FrameLocator) {
   await control('Compact').press('Enter')
   await expect(frame.locator('#home')).toHaveClass(/compact/)
   await control('Compact').press('Tab')
+  await expectKeyboardOn(control('Keep pins updated'))
+  await control('Keep pins updated').press('Tab')
   await expectKeyboardOn(control('Arrange pins'))
   await control('Arrange pins').press('Enter')
 

@@ -15,9 +15,8 @@ type Target = { slotId: string; projectKey: string; resourceId?: string }
 
 const host = vi.hoisted(() => ({
   slot: (_target: Target) => {},
-  hide: () => {},
-  show: () => {},
-  resync: () => {},
+  /** The SDK tells every handler. */
+  handlers: { hidden: new Set<() => void>(), shown: new Set<() => void>() },
   invoke: vi.fn<(command: string, input: Input) => Promise<unknown>>()
 }))
 vi.mock('@quirky/plugin-sdk/panel', () => ({
@@ -25,15 +24,9 @@ vi.mock('@quirky/plugin-sdk/panel', () => ({
   invoke: host.invoke,
   onCaptureReview: () => {},
   onPanelCommand: () => {},
-  onPanelResync: (handler: () => void) => {
-    host.resync = handler
-  },
-  onPanelHidden: (handler: () => void) => {
-    host.hide = handler
-  },
-  onPanelShown: (handler: () => void) => {
-    host.show = handler
-  },
+  onPanelResync: () => {},
+  onPanelHidden: (handler: () => void) => host.handlers.hidden.add(handler),
+  onPanelShown: (handler: () => void) => host.handlers.shown.add(handler),
   onPanelSlot: (handler: typeof host.slot) => {
     host.slot = handler
   },
@@ -148,6 +141,7 @@ class Screen {
     this.tell([...this.nodes].map((target) => ({ target, isIntersecting })))
   }
 }
+const tellPanel = (topic: 'hidden' | 'shown') => host.handlers[topic].forEach((tell) => tell())
 const scroll = (isSeen: boolean) => Screen.open.at(-1)!.scroll(isSeen)
 
 const find = <T extends HTMLElement>(selector: string) => document.querySelector<T>(selector)!
@@ -210,7 +204,9 @@ beforeEach(() => {
 })
 afterEach(() => {
   // Ends what the panel still follows.
-  host.hide()
+  tellPanel('hidden')
+  host.handlers.hidden.clear()
+  host.handlers.shown.clear()
   vi.useRealTimers()
   vi.unstubAllGlobals()
 })
@@ -234,7 +230,7 @@ it('follows a run only while its pin is on screen, and lets go of it in every ot
   const released = () => sent('live.release').length
   for (const [leave, back] of [
     [() => scroll(false), () => scroll(true)],
-    [() => host.hide(), () => host.show()]
+    [() => tellPanel('hidden'), () => tellPanel('shown')]
   ]) {
     const before = released()
     const asked = turns.length
