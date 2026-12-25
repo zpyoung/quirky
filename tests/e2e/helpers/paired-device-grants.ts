@@ -17,9 +17,9 @@ async function deviceIds(userDataDir: string): Promise<string[]> {
 // The isolated runtime owns its device registry. Grant only the already-paired
 // subjects in this disposable profile. No device credentials enter assertions.
 async function pairedDevices(host: PairedHost, count: number) {
-  const ids = await deviceIds(host.userDataDir)
-  expect(ids.length).toBe(count)
-  return ids
+  // A browser adds its own key right after it signed in with the pairing code.
+  await expect.poll(async () => (await deviceIds(host.userDataDir)).length).toBe(count)
+  return deviceIds(host.userDataDir)
 }
 
 /** Gives every device paired to this desktop the same projects of one plugin, or none. */

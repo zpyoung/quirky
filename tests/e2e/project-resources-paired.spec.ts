@@ -207,7 +207,8 @@ async function readOnClient(kind: 'desktop' | 'browser', base: string, repositor
     const client = desktop ?? (await launchPairedWebClient(host.app, host.offer))
     try {
       const { page } = client
-      await setDeviceProjects(host, resources, [project, folder])
+      // A browser is on the list twice: the pairing code, and the key it signs in with.
+      await setDeviceProjects(host, resources, [project, folder], desktop ? 1 : 2)
       const frame = await openOnHostTab(
         page,
         worktrees[0]?.id ?? '',
@@ -248,7 +249,8 @@ async function readOnClient(kind: 'desktop' | 'browser', base: string, repositor
           await expect(shownRows(frame)).toHaveCount(saved.length, { timeout: 5_000 })
         }).toPass({ timeout: 60_000 })
       }
-      await setDeviceProjects(host, resources, [folder])
+      // The desktop's restarted host offers a new pairing code, so its list has two as well.
+      await setDeviceProjects(host, resources, [folder], 2)
       await press(frame, 'Refresh')
       await expect(frame.locator('#scope option')).toHaveCount(1)
       await expect(frame.locator('main')).not.toContainText('Release app')
