@@ -5,6 +5,8 @@ import {
 } from '../../../src/shared/git-write-rpc-timeout'
 import type { ConnectionState, RpcSuccess } from '../transport/types'
 import type { RpcClient } from '../transport/rpc-client'
+import { isRpcDeliveryUnknown, markRpcDeliveryUnknown } from '../transport/rpc-delivery-ambiguity'
+import { GIT_COMMIT_UNCONFIRMED } from './mobile-git-mutation-operations'
 import {
   isMobileGitUnavailable,
   type MobileGitStatusResult,
@@ -44,7 +46,13 @@ export function useMobileGitRequests({ client, connState, worktreeId }: Params) 
 
   const sendCommitRequest = useCallback(
     async (message: string): Promise<GitCommitResult> => {
-      const result = await sendGitRequest<GitCommitResult>('git.commit', { message })
+      const result = await sendGitRequest<GitCommitResult>('git.commit', { message }).catch(
+        (err: unknown) => {
+          throw isRpcDeliveryUnknown(err)
+            ? markRpcDeliveryUnknown(new Error(GIT_COMMIT_UNCONFIRMED, { cause: err }))
+            : err
+        }
+      )
       if (!result || result.success !== true) {
         throw new Error(result?.error || 'Commit failed')
       }

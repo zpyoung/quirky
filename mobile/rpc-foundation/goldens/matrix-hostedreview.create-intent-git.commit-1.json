@@ -140,61 +140,6 @@
         }
       }
     },
-    "1d83527e29e1": {
-      "status": "fulfilled",
-      "startedAt": 0,
-      "settledAt": 0,
-      "value": {
-        "commitMessage": "feat: recorded",
-        "committed": false,
-        "error": "",
-        "ok": false,
-        "status": {
-          "branch": "feature",
-          "conflictOperation": "unknown",
-          "entries": [
-            {
-              "added": {
-                "$rpc": "undefined"
-              },
-              "area": "staged",
-              "conflictKind": {
-                "$rpc": "undefined"
-              },
-              "conflictStatus": {
-                "$rpc": "undefined"
-              },
-              "conflictStatusSource": {
-                "$rpc": "undefined"
-              },
-              "oldPath": {
-                "$rpc": "undefined"
-              },
-              "path": "src/app.ts",
-              "removed": {
-                "$rpc": "undefined"
-              },
-              "status": "modified"
-            }
-          ],
-          "head": "abc1234",
-          "upstreamStatus": {
-            "ahead": 1,
-            "behind": 0,
-            "behindCommitsArePatchEquivalent": {
-              "$rpc": "undefined"
-            },
-            "hasConfiguredPushTarget": {
-              "$rpc": "undefined"
-            },
-            "hasUpstream": true,
-            "upstreamName": {
-              "$rpc": "undefined"
-            }
-          }
-        }
-      }
-    },
     "1dcf573f4df7": {
       "status": "fulfilled",
       "startedAt": 0,
@@ -324,6 +269,63 @@
           "result": {
             "message": "feat: recorded",
             "success": true
+          }
+        }
+      }
+    },
+    "2532668b9e98": {
+      "status": "fulfilled",
+      "startedAt": 0,
+      "settledAt": 0,
+      "value": {
+        "commitMessage": "feat: recorded",
+        "committed": {
+          "$rpc": "undefined"
+        },
+        "error": "The host did not confirm the commit, so it may still be running. Refresh to check before committing again.",
+        "ok": false,
+        "status": {
+          "branch": "feature",
+          "conflictOperation": "unknown",
+          "entries": [
+            {
+              "added": {
+                "$rpc": "undefined"
+              },
+              "area": "staged",
+              "conflictKind": {
+                "$rpc": "undefined"
+              },
+              "conflictStatus": {
+                "$rpc": "undefined"
+              },
+              "conflictStatusSource": {
+                "$rpc": "undefined"
+              },
+              "oldPath": {
+                "$rpc": "undefined"
+              },
+              "path": "src/app.ts",
+              "removed": {
+                "$rpc": "undefined"
+              },
+              "status": "modified"
+            }
+          ],
+          "head": "abc1234",
+          "upstreamStatus": {
+            "ahead": 1,
+            "behind": 0,
+            "behindCommitsArePatchEquivalent": {
+              "$rpc": "undefined"
+            },
+            "hasConfiguredPushTarget": {
+              "$rpc": "undefined"
+            },
+            "hasUpstream": true,
+            "upstreamName": {
+              "$rpc": "undefined"
+            }
           }
         }
       }
@@ -637,6 +639,60 @@
       "ordinal": 10,
       "json": "{\"id\":\"frame-4\",\"deviceToken\":\"recording-device\",\"method\":\"git.generateCommitMessage\",\"params\":{\"worktree\":\"id:repo42::/p\"}}"
     },
+    "4e41eb07f074": {
+      "outcome": {
+        "commitMessage": "feat: recorded",
+        "committed": {
+          "$rpc": "undefined"
+        },
+        "error": "The host did not confirm the commit, so it may still be running. Refresh to check before committing again.",
+        "ok": false,
+        "status": {
+          "branch": "feature",
+          "conflictOperation": "unknown",
+          "entries": [
+            {
+              "added": {
+                "$rpc": "undefined"
+              },
+              "area": "staged",
+              "conflictKind": {
+                "$rpc": "undefined"
+              },
+              "conflictStatus": {
+                "$rpc": "undefined"
+              },
+              "conflictStatusSource": {
+                "$rpc": "undefined"
+              },
+              "oldPath": {
+                "$rpc": "undefined"
+              },
+              "path": "src/app.ts",
+              "removed": {
+                "$rpc": "undefined"
+              },
+              "status": "modified"
+            }
+          ],
+          "head": "abc1234",
+          "upstreamStatus": {
+            "ahead": 1,
+            "behind": 0,
+            "behindCommitsArePatchEquivalent": {
+              "$rpc": "undefined"
+            },
+            "hasConfiguredPushTarget": {
+              "$rpc": "undefined"
+            },
+            "hasUpstream": true,
+            "upstreamName": {
+              "$rpc": "undefined"
+            }
+          }
+        }
+      }
+    },
     "4e72cd693c7e": {
       "name": "progress",
       "ordinal": 25,
@@ -781,58 +837,6 @@
         "startedAt": 0
       }
     },
-    "6ba30d61e50b": {
-      "outcome": {
-        "commitMessage": "feat: recorded",
-        "committed": false,
-        "error": "",
-        "ok": false,
-        "status": {
-          "branch": "feature",
-          "conflictOperation": "unknown",
-          "entries": [
-            {
-              "added": {
-                "$rpc": "undefined"
-              },
-              "area": "staged",
-              "conflictKind": {
-                "$rpc": "undefined"
-              },
-              "conflictStatus": {
-                "$rpc": "undefined"
-              },
-              "conflictStatusSource": {
-                "$rpc": "undefined"
-              },
-              "oldPath": {
-                "$rpc": "undefined"
-              },
-              "path": "src/app.ts",
-              "removed": {
-                "$rpc": "undefined"
-              },
-              "status": "modified"
-            }
-          ],
-          "head": "abc1234",
-          "upstreamStatus": {
-            "ahead": 1,
-            "behind": 0,
-            "behindCommitsArePatchEquivalent": {
-              "$rpc": "undefined"
-            },
-            "hasConfiguredPushTarget": {
-              "$rpc": "undefined"
-            },
-            "hasUpstream": true,
-            "upstreamName": {
-              "$rpc": "undefined"
-            }
-          }
-        }
-      }
-    },
     "6e12eca3f727": {
       "outcome": {
         "commitMessage": "feat: recorded",
@@ -889,61 +893,6 @@
       "name": "git.status#4",
       "ordinal": 22,
       "json": "{\"id\":\"frame-9\",\"deviceToken\":\"recording-device\",\"method\":\"git.status\",\"params\":{\"worktree\":\"id:repo42::/p\"}}"
-    },
-    "71d1010eb04f": {
-      "status": "fulfilled",
-      "startedAt": 0,
-      "settledAt": 0,
-      "value": {
-        "commitMessage": "feat: recorded",
-        "committed": false,
-        "error": "transport failure",
-        "ok": false,
-        "status": {
-          "branch": "feature",
-          "conflictOperation": "unknown",
-          "entries": [
-            {
-              "added": {
-                "$rpc": "undefined"
-              },
-              "area": "staged",
-              "conflictKind": {
-                "$rpc": "undefined"
-              },
-              "conflictStatus": {
-                "$rpc": "undefined"
-              },
-              "conflictStatusSource": {
-                "$rpc": "undefined"
-              },
-              "oldPath": {
-                "$rpc": "undefined"
-              },
-              "path": "src/app.ts",
-              "removed": {
-                "$rpc": "undefined"
-              },
-              "status": "modified"
-            }
-          ],
-          "head": "abc1234",
-          "upstreamStatus": {
-            "ahead": 1,
-            "behind": 0,
-            "behindCommitsArePatchEquivalent": {
-              "$rpc": "undefined"
-            },
-            "hasConfiguredPushTarget": {
-              "$rpc": "undefined"
-            },
-            "hasUpstream": true,
-            "upstreamName": {
-              "$rpc": "undefined"
-            }
-          }
-        }
-      }
     },
     "72b388fd3302": {
       "outcome": "unrun"
@@ -1909,58 +1858,6 @@
       "name": "progress",
       "ordinal": 3,
       "value": "staging"
-    },
-    "f16335c11521": {
-      "outcome": {
-        "commitMessage": "feat: recorded",
-        "committed": false,
-        "error": "transport failure",
-        "ok": false,
-        "status": {
-          "branch": "feature",
-          "conflictOperation": "unknown",
-          "entries": [
-            {
-              "added": {
-                "$rpc": "undefined"
-              },
-              "area": "staged",
-              "conflictKind": {
-                "$rpc": "undefined"
-              },
-              "conflictStatus": {
-                "$rpc": "undefined"
-              },
-              "conflictStatusSource": {
-                "$rpc": "undefined"
-              },
-              "oldPath": {
-                "$rpc": "undefined"
-              },
-              "path": "src/app.ts",
-              "removed": {
-                "$rpc": "undefined"
-              },
-              "status": "modified"
-            }
-          ],
-          "head": "abc1234",
-          "upstreamStatus": {
-            "ahead": 1,
-            "behind": 0,
-            "behindCommitsArePatchEquivalent": {
-              "$rpc": "undefined"
-            },
-            "hasConfiguredPushTarget": {
-              "$rpc": "undefined"
-            },
-            "hasUpstream": true,
-            "upstreamName": {
-              "$rpc": "undefined"
-            }
-          }
-        }
-      }
     },
     "f192f1898bef": {
       "name": "git.commit#1",
@@ -3003,9 +2900,9 @@
             "f192f1898bef"
           ],
           "settlements": {
-            "run": "71d1010eb04f"
+            "run": "2532668b9e98"
           },
-          "state": "f16335c11521",
+          "state": "4e41eb07f074",
           "effects": ["e83dca631c9c", "b2ae4b8e30b7", "682fbd1f6b74"]
         }
       },
@@ -3027,9 +2924,9 @@
             "f192f1898bef"
           ],
           "settlements": {
-            "run": "71d1010eb04f"
+            "run": "2532668b9e98"
           },
-          "state": "f16335c11521",
+          "state": "4e41eb07f074",
           "effects": ["e83dca631c9c", "b2ae4b8e30b7", "682fbd1f6b74"]
         }
       },
@@ -3051,9 +2948,9 @@
             "f192f1898bef"
           ],
           "settlements": {
-            "run": "71d1010eb04f"
+            "run": "2532668b9e98"
           },
-          "state": "f16335c11521",
+          "state": "4e41eb07f074",
           "effects": ["e83dca631c9c", "b2ae4b8e30b7", "682fbd1f6b74"]
         }
       },
@@ -3075,9 +2972,9 @@
             "f192f1898bef"
           ],
           "settlements": {
-            "run": "71d1010eb04f"
+            "run": "2532668b9e98"
           },
-          "state": "f16335c11521",
+          "state": "4e41eb07f074",
           "effects": ["e83dca631c9c", "b2ae4b8e30b7", "682fbd1f6b74"]
         }
       },
@@ -3099,9 +2996,9 @@
             "f192f1898bef"
           ],
           "settlements": {
-            "run": "1d83527e29e1"
+            "run": "2532668b9e98"
           },
-          "state": "6ba30d61e50b",
+          "state": "4e41eb07f074",
           "effects": ["e83dca631c9c", "b2ae4b8e30b7", "682fbd1f6b74"]
         }
       },
@@ -3123,9 +3020,9 @@
             "f192f1898bef"
           ],
           "settlements": {
-            "run": "1d83527e29e1"
+            "run": "2532668b9e98"
           },
-          "state": "6ba30d61e50b",
+          "state": "4e41eb07f074",
           "effects": ["e83dca631c9c", "b2ae4b8e30b7", "682fbd1f6b74"]
         }
       },
@@ -3147,9 +3044,9 @@
             "f192f1898bef"
           ],
           "settlements": {
-            "run": "1d83527e29e1"
+            "run": "2532668b9e98"
           },
-          "state": "6ba30d61e50b",
+          "state": "4e41eb07f074",
           "effects": ["e83dca631c9c", "b2ae4b8e30b7", "682fbd1f6b74"]
         }
       },
@@ -3171,9 +3068,9 @@
             "f192f1898bef"
           ],
           "settlements": {
-            "run": "1d83527e29e1"
+            "run": "2532668b9e98"
           },
-          "state": "6ba30d61e50b",
+          "state": "4e41eb07f074",
           "effects": ["e83dca631c9c", "b2ae4b8e30b7", "682fbd1f6b74"]
         }
       }
