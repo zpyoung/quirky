@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { buildPiRpcLaunch } from '../../main/pi/rpc-launch'
+import { HARNESS_MODULE_CONTRACTS } from '../harness-bridge/harness-module-contracts'
 import { parsePluginManifest } from './plugin-manifest'
 
 const HARNESS = {
@@ -44,10 +45,15 @@ function acceptsView(view: Record<string, unknown>): boolean {
   ).ok
 }
 
+/** The Pi-Bolt manifest with a host version filled in, as packing the plugin does. */
+function shippedPiBolt(): ReturnType<typeof parsePluginManifest> {
+  const text = readFileSync('plugins/pi-bolt/quirky-plugin.json', 'utf8')
+  return parsePluginManifest(JSON.parse(text.replace('__FIRST_V2_HOST__', '2.0.0')))
+}
+
 describe('the Pi-Bolt plugin', () => {
   it('ships a manifest this parser accepts', () => {
-    const shipped: unknown = JSON.parse(readFileSync('plugins/pi-bolt/quirky-plugin.json', 'utf8'))
-    expect(parsePluginManifest(shipped)).toMatchObject({
+    expect(shippedPiBolt()).toMatchObject({
       ok: true,
       manifest: {
         requires: { agentHarness: 1, chatView: 1 },
@@ -58,6 +64,13 @@ describe('the Pi-Bolt plugin', () => {
       }
     })
   })
+})
+
+it('ships a module in Pi-Bolt’s extension for every one Quirky has a contract for', () => {
+  const shipped = shippedPiBolt()
+  expect(
+    shipped.ok && shipped.manifest.contributes.agentHarnesses?.[0]?.extension?.modules
+  ).toEqual(HARNESS_MODULE_CONTRACTS.map(({ id }) => id))
 })
 
 describe('plugin agent manifest', () => {
@@ -229,6 +242,18 @@ describe('plugin agent manifest', () => {
     }
     expect(acceptsView({ style: 'style.scss' })).toBe(false)
     expect(acceptsView({ style: '../style.css' })).toBe(false)
+  })
+
+  it('takes an extension only for a pi-rpc agent, from one .mjs file with named modules', () => {
+    const extension = { entry: 'extension/index.mjs', modules: ['run-summary'] }
+    expect(accepts({ extension })).toBe(true)
+    expect(accepts({ extension, driver: 'acp' })).toBe(false)
+    for (const entry of ['extension/index.js', '../index.mjs', '/index.mjs', '-e.ts']) {
+      expect(accepts({ extension: { ...extension, entry } })).toBe(false)
+    }
+    for (const modules of [[], ['run-summary', 'run-summary'], ['Run Summary'], undefined]) {
+      expect(accepts({ extension: { ...extension, modules } })).toBe(false)
+    }
   })
 
   it('takes default agents only from the same plugin, once each', () => {

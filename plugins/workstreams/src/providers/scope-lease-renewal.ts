@@ -45,16 +45,17 @@ export async function renewLeaseForHost(
   if (!check.ok) {
     return refuse(check.code, check.reason)
   }
-  if (executionLeases && check.ws.members.length > 0) {
-    const host = await renewHostLease(db, executionLeases, check.ws, check.lease)
-    if (!host.ok) {
-      return refuse('scope_denied', host.reason)
-    }
-  }
+  const host =
+    executionLeases && check.ws.members.length > 0
+      ? await renewHostLease(db, executionLeases, check.ws, check.lease)
+      : null
   // the run can be stopped, or the scope changed, while the host answers.
   const ws = db.getWorkstream(projectKey, params.scopeId)
   if (!ws || db.getLease(params.leaseId)?.releasedAt !== null) {
     return refuse('scope_inactive', 'Scope lease has been released.')
+  }
+  if (host?.ok === false) {
+    return refuse('scope_denied', host.reason)
   }
   return scopeRenewResult.parse({
     status: 'renewed',

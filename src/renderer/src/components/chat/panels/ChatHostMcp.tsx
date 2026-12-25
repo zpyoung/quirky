@@ -60,7 +60,7 @@ export function ChatHostMcp(props: Props): React.JSX.Element | null {
   const driver = useHostStructuredAgent(props.target, props.agent)?.driver
   const [open, setOpen] = useState(false)
   // Neither Pi nor a plugin agent on its protocol takes MCP servers.
-  if (!supported || props.agent === 'pi' || driver === 'pi-rpc') {
+  if (!supported || props.agent === 'pi' || driver === 'pi-rpc' || driver === 'pi-durable') {
     return null
   }
   const title = translate('components.settings.mcpServers.title', 'MCP Servers')

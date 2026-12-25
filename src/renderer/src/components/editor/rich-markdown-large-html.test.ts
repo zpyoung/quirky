@@ -81,16 +81,30 @@ it.each([200, 50_000, 50_001])(
   }
 )
 
-it.each([
-  '    <span>indented</span>',
-  '[link](https://example.com "<span>title</span>")',
-  '[link](<span>)'
-])('blocks markup that the parser keeps as transport text: %s', (markup) => {
-  for (const length of [200, 50_000, 50_001, 120_000]) {
-    const source = `${'a'.repeat(length)}\n\n${markup}\n`
-    expect(getMarkdownRichModeUnsupportedReason(source)).toBe('html-or-jsx')
+it.each(['[link](https://example.com "<span>title</span>")', '[link](<span>)'])(
+  'blocks markup that the parser keeps as transport text: %s',
+  (markup) => {
+    for (const length of [200, 50_000, 50_001, 120_000]) {
+      const source = `${'a'.repeat(length)}\n\n${markup}\n`
+      expect(getMarkdownRichModeUnsupportedReason(source)).toBe('html-or-jsx')
+    }
   }
-})
+)
+
+it.each([200, 50_000, 50_001, 120_000])(
+  'keeps markup in indented code as written at %i characters',
+  (length) => {
+    const code = '<span>indented</span> <sup><a href="https://example.com">1</a></sup> [[Guide]]'
+    const source = `${'a'.repeat(length)}\n\n    ${code}\n`
+    expect(getMarkdownRichModeUnsupportedReason(source)).toBeNull()
+    const editor = createEditor(source)
+    try {
+      expect(editor.getMarkdown()).toBe(`${'a'.repeat(length)}\n\n\`\`\`\n${code}\n\`\`\``)
+    } finally {
+      editor.destroy()
+    }
+  }
+)
 
 it('preserves markup in the edited paragraph through successive saves and reopening', () => {
   const markup = '<span title="keep">text</span> <sup><a href="https://example.com">1</a></sup>'

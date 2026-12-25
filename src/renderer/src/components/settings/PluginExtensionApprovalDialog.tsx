@@ -1,0 +1,181 @@
+import { useState } from 'react'
+import type { PluginHostListEntry } from '../../../../preload/api-types'
+import type { PluginApprovalRow } from '../../../../shared/plugins/plugin-approval'
+import { visiblePluginText } from '../../../../shared/plugins/plugin-command-text'
+import { translate } from '@/i18n/i18n'
+import { Checkbox } from '../ui/checkbox'
+import { Label } from '../ui/label'
+import {
+  usePluginApprovalDecision,
+  type PluginApprovalDialogProps
+} from './plugin-approval-decision'
+import {
+  PluginApprovalDialogFrame,
+  PluginApprovalProblemNotice,
+  PluginApprovalSectionLabel,
+  PluginApprovalWarning
+} from './plugin-approval-dialog-frame'
+
+type ExtensionModule = NonNullable<PluginApprovalRow['extension']>['modules'][number]
+
+function moduleDetail({ id, access }: ExtensionModule): string {
+  const does =
+    id === 'run-summary'
+      ? translate(
+          'auto.components.settings.PluginApproval.moduleRunSummary',
+          'Counts each run’s tool calls and shows the chat’s totals.'
+        )
+      : null
+  const reach =
+    access === 'read'
+      ? translate('auto.components.settings.PluginApproval.moduleReads', 'It only reads.')
+      : translate(
+          'auto.components.settings.PluginApproval.moduleWrites',
+          'It can make changes, so it never runs on a version Quirky hasn’t tested.'
+        )
+  return does ? `${does} ${reach}` : reach
+}
+
+function CheckRow({
+  checked,
+  label,
+  detail,
+  onChange
+}: {
+  checked: boolean
+  label: string
+  detail: string
+  onChange: (checked: boolean) => void
+}): React.JSX.Element {
+  return (
+    <Label className="items-start">
+      <Checkbox checked={checked} onCheckedChange={(next) => onChange(next === true)} />
+      <span className="min-w-0 space-y-0.5 leading-5">
+        <span className="block break-words">{label}</span>
+        <span className="block text-xs font-normal text-muted-foreground">{detail}</span>
+      </span>
+    </Label>
+  )
+}
+
+function testedSentence(versions: readonly string[]): string {
+  return versions.length > 0
+    ? translate(
+        'auto.components.settings.PluginApproval.extensionTested',
+        'Quirky tested its modules on this kind of computer with Pi-Bolt {{value0}}. On any other version they stay off.',
+        { value0: versions.join(', ') }
+      )
+    : translate(
+        'auto.components.settings.PluginApproval.extensionUntested',
+        'Quirky hasn’t tested its modules on this kind of computer, so they stay off unless you allow untested versions.'
+      )
+}
+
+/** Approves the code an agent loads into Pi, and picks which of its modules are on. */
+export function PluginExtensionApprovalDialog({
+  plugin,
+  ...props
+}: PluginApprovalDialogProps & { plugin?: PluginHostListEntry }): React.JSX.Element {
+  const approval = usePluginApprovalDecision(props)
+  const { row } = approval
+  const { modules = [], allowUntested = false, testedVersions = [] } = row.extension ?? {}
+  const wasOn = modules.filter(({ on }) => on).map(({ id }) => id)
+  const [chosen, setChosen] = useState<readonly string[]>(wasOn)
+  const [untested, setUntested] = useState(allowUntested)
+  // Only what this row still offers: the plugin may have changed while the dialog was open.
+  const on = modules.filter(({ id }) => chosen.includes(id)).map(({ id }) => id)
+  const allowed = row.state === 'approved'
+  const unchanged = allowed && on.join() === wasOn.join() && untested === allowUntested
+  const agent = visiblePluginText(row.title)
+  return (
+    <PluginApprovalDialogFrame
+      title={translate(
+        'auto.components.settings.PluginApproval.extensionTitle',
+        'Turn on modules inside {{value0}}?',
+        { value0: agent }
+      )}
+      approval={approval}
+      plugin={plugin}
+      declineLabel={
+        allowed
+          ? translate('auto.components.settings.PluginApproval.extensionTurnOff', 'Turn all off')
+          : translate('auto.components.settings.PluginApproval.extensionKeepOff', 'Keep off')
+      }
+      approveLabel={
+        allowed
+          ? translate('auto.components.settings.PluginApproval.extensionSave', 'Save')
+          : translate('auto.components.settings.PluginApproval.extensionAllow', 'Allow modules')
+      }
+      approveBlocked={Boolean(row.problem) || on.length === 0}
+      changesAllowed={allowed && !unchanged}
+      choice={{ modules: on, allowUntested: untested }}
+      onClose={props.onClose}
+    >
+      <PluginApprovalWarning>
+        <b>
+          {translate(
+            'auto.components.settings.PluginApproval.extensionCode',
+            'This plugin’s code runs inside {{value0}}.',
+            { value0: agent }
+          )}
+        </b>{' '}
+        {translate(
+          'auto.components.settings.PluginApproval.extensionCodeDetail',
+          'It has the agent’s full access: it can read, change and run anything you can on this Mac. Only allow it if you trust the author.'
+        )}
+      </PluginApprovalWarning>
+      <div className="space-y-3">
+        <PluginApprovalSectionLabel>
+          {translate('auto.components.settings.PluginApproval.extensionModules', 'Modules')}
+        </PluginApprovalSectionLabel>
+        {modules.map((module) => (
+          <CheckRow
+            key={module.id}
+            checked={on.includes(module.id)}
+            label={visiblePluginText(module.name)}
+            detail={moduleDetail(module)}
+            onChange={(next) =>
+              setChosen(next ? [...on, module.id] : on.filter((id) => id !== module.id))
+            }
+          />
+        ))}
+      </div>
+      <div className="space-y-3">
+        <PluginApprovalSectionLabel>
+          {translate(
+            'auto.components.settings.PluginApproval.extensionVersions',
+            'Tested versions'
+          )}
+        </PluginApprovalSectionLabel>
+        <p className="text-sm leading-6 text-muted-foreground">{testedSentence(testedVersions)}</p>
+        <CheckRow
+          checked={untested}
+          label={translate(
+            'auto.components.settings.PluginApproval.allowUntested',
+            'Allow untested versions'
+          )}
+          detail={translate(
+            'auto.components.settings.PluginApproval.allowUntestedDetail',
+            'Only for modules that just read. A chat says so when it uses one.'
+          )}
+          onChange={setUntested}
+        />
+      </div>
+      <p className="text-sm leading-6 text-muted-foreground">
+        {translate(
+          'auto.components.settings.PluginApproval.extensionScope',
+          'Chats use this from their next start. Your own Pi installation and extensions aren’t changed. Quirky asks again if this code changes.'
+        )}
+      </p>
+      {row.problem ? (
+        <PluginApprovalProblemNotice>
+          {translate(
+            'auto.components.settings.PluginApproval.extensionFilesMissing',
+            'The extension’s file is missing or unreadable. {{value0}} works without it until the plugin is fixed.',
+            { value0: agent }
+          )}
+        </PluginApprovalProblemNotice>
+      ) : null}
+    </PluginApprovalDialogFrame>
+  )
+}

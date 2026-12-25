@@ -91,6 +91,8 @@ export type MemberGateCheckResult = {
   at: string
 }
 
+export type DeclaredTest = { memberKey: string; command: string; testFilePath: string }
+
 export type LockedTest = {
   memberKey: string
   hostId: string
@@ -124,6 +126,10 @@ export type StageDecisionRecord = {
   round: number | null
   optionId: string | null
   degradedReasons?: string[]
+  /** What was written with the answer; absent when nothing was, and on older records. */
+  reply?: string
+  /** How many sessions the stage had when this was answered; absent on older records. */
+  sessionsWhenSettled?: number
 }
 
 export type CastOverride = {
@@ -150,7 +156,7 @@ export type StageRunState = {
   gateResults: MemberGateCheckResult[]
   /** Per-member commands chosen for the latest check; absent when the gate names its own. */
   testCommands?: Record<string, MemberTestCommand>
-  declaredTest: { memberKey: string; command: string; testFilePath: string } | null
+  declaredTest: DeclaredTest | null
   lockedTest: LockedTest | null
   reproTestModifiedByFix: boolean
   outputs: Record<string, string>

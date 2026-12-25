@@ -209,6 +209,24 @@ export function slugifyWorkstreamName(name: string): string {
   return base || 'workstream'
 }
 
+export function uniqueWorkstreamSlug(
+  name: string,
+  taken: ReadonlySet<string>,
+  nowMs: () => number
+): string {
+  const base = slugifyWorkstreamName(name)
+  if (!taken.has(base)) {
+    return base
+  }
+  for (let i = 2; i < 1000; i += 1) {
+    const candidate = `${base}-${i}`
+    if (!taken.has(candidate)) {
+      return candidate
+    }
+  }
+  return `${base}-${nowMs()}`
+}
+
 export function allocateMemberBranch(
   branchPrefix: string,
   slug: string,
@@ -256,6 +274,10 @@ export function buildOrchestratorPreamble(ws: WorkstreamRecord): string {
   const memberLines = ws.members
     .map((m) => `- ${m.memberKey} (${m.kind}, host=${m.hostId}, branch=${m.branch ?? 'none'})`)
     .join('\n')
+  const refusedRepoLines = ws.activity
+    .filter((entry) => entry.payload?.refusedRepoId)
+    .map((entry) => `- ${entry.summary}`)
+    .join('\n')
   return [
     `You are the Orchestrator for Workstream "${ws.name}" (${ws.id}, epoch ${ws.lifecycleEpoch}).`,
     `Goal: ${ws.goal || '(none)'}`,
@@ -266,6 +288,11 @@ export function buildOrchestratorPreamble(ws: WorkstreamRecord): string {
       : []),
     `Worker cap: ${ws.workerCap}. Liaison: ${ws.liaisonEnabled ? 'enabled' : 'disabled'}.`,
     `Members:\n${memberLines || '- (home only)'}`,
+    ...(refusedRepoLines
+      ? [
+          `Repos requested at creation that could not be added:\n${refusedRepoLines}\nUnless one is listed under Members now, it has no workspace here. Do not assume its part of the goal is covered.`
+        ]
+      : []),
     `Coordinate workers within approved member workspaces, keep todos updated, and route decisions through workstream decision tools.`,
     `Before starting work, record its tasks with workstreams_todo_add, including review and merge steps required by the goal. When the goal is achieved, mark those tasks done with workstreams_todo_update and report the final outcome with workstreams_summary_set. Register every work workspace below. Completed tasks and merged member reviews let Workstreams move finished work to Archive automatically without deleting files or stopping agents. Idle or ended agents alone do not prove completion.`,
     `After each CLI worktree creation or agent launch, register it with workstreams_member_attach so the owner can see its agents and PR/MR. Discover the tool schema with quirky plugin tools quirky.workstreams --project ${JSON.stringify(ws.projectKey)} --json. Call it with quirky plugin call quirky.workstreams workstreams_member_attach --project ${JSON.stringify(ws.projectKey)} --input '<JSON>' --json. Use id=${ws.id}, expectedRevision from workstreams_show, workspaceId from the create result, hostId, label, isFolder, repoId and branch. Open agents on that workspace are registered automatically by the attachment tool. You can also include workers with sessionId and agent for ended or remote agents; use quirky agent list --json to find a terminal agent's session id, not its terminal handle. Register reviewers and later agents by calling the attachment tool again on the same member. On stale_revision, reread and retry the attachment, never relaunch the agent. CLI creation and launch alone do not populate Workstreams progress.`

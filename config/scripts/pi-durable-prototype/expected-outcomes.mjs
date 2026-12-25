@@ -57,6 +57,24 @@ const EXPECTED = {
     sends: [send('request-1', { afterCrash: 'pending', lookup: 'absent' })]
   },
   'steer-before-acknowledgement': { ...CI_PASSED, sends: [FIRST, lost('request-2', 'found')] },
+  'receipts-read-while-no-worker-runs': {
+    ...CI_PASSED,
+    providerCalls: 4,
+    sends: [
+      FIRST,
+      lost('request-2', 'found'),
+      send('request-3', { afterCrash: 'pending', lookup: 'absent' })
+    ],
+    receipts: ['request-1: placed', 'request-2: queued']
+  },
+  'edit-settled-by-a-person': {
+    edits: 2,
+    providerCalls: 6,
+    sends: [FIRST, send('request-2'), send('request-3')],
+    toolResults: ['apply_edit: interrupted', 'apply_edit: blocked', 'apply_edit: ok'],
+    settledEdits: 1,
+    settled: [{ operation: 'x', outcome: 'applied' }]
+  },
   'equal-messages-with-their-own-ids': {
     providerCalls: 2,
     sends: [FIRST, lost('request-2', 'found')]
@@ -65,7 +83,7 @@ const EXPECTED = {
     ...EDITED,
     library: { sends: [FIRST, FIRST] },
     guarded: {
-      sends: [FIRST, send('request-1', { delivery: 'refused', refusal: 'RequestConflictError' })]
+      sends: [FIRST, send('request-1', { delivery: 'refused', refusal: 'conflict' })]
     }
   },
 
