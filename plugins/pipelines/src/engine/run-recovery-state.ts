@@ -23,6 +23,7 @@ import type { PipelineRunRecord, StageRunState } from './run-state'
 import type { PipelineRunStore } from './run-store'
 import { isStageAgentUnproven, isStageCheckRunning } from './stage-advance'
 import {
+  lastRefusedLaunch,
   mayHaveUnheardAgent,
   STAGE_LAUNCH,
   startHoldingNextAgent,
@@ -335,13 +336,7 @@ function launchItem({ runs, run, stage, state, sources }: CurrentStage): Recover
       evidence: [{ kind: 'launch-receipt', id: operationId, state: 'available' }]
     })
   }
-  const last = runs.findStageEffect(
-    run.projectKey,
-    STAGE_LAUNCH,
-    { runId: run.runId, stageId: stage.id },
-    ['failed', 'succeeded']
-  )
-  const refused = last?.status === 'failed' ? last : null
+  const refused = lastRefusedLaunch(runs, run, stage.id)
   return item(run, caller, {
     ...facts,
     cause: refused ? 'launch_refused' : 'launch_pending',

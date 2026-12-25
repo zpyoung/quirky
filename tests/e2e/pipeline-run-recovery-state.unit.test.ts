@@ -342,6 +342,36 @@ it('counts nothing when one answer is read twice at the same moment', async () =
   expect((await recoveryOf(f)).counters.duplicateSignals).toEqual({ state: 'counted', value: 0 })
 })
 
+it('drops an old refusal in the launch and the recovery alike once a later agent started', async () => {
+  const f = new OneOffPipelineRun()
+  await f.start(
+    {
+      gate: { kind: 'reviewer' },
+      rounds: { mode: 'check-then-fix', max: 3, check: { prompt: 'Review it.' }, fix: {} }
+    },
+    undefined,
+    [{ id: 'plan', name: 'Plan', prompt: 'Plan it.', gate: approval }]
+  )
+  await f.engine.advanceStage(projectKey, { runId: f.runId, stageId: 'plan' })
+  const { startWorker } = f.scope
+  f.scope.startWorker = async (_project, { operationId }) => ({
+    status: 'refused',
+    operationId,
+    code: 'peer_unreachable',
+    reason: 'The reviewer was refused.'
+  })
+  await f.answer('approve')
+  expect(oneOffLaunchState(f.runs, f.run)?.state).toBe('refused')
+  expect((await recoveryOf(f)).items[0]?.cause).toBe('launch_refused')
+
+  f.scope.startWorker = startWorker
+  await f.reject(null, 'Not good enough.')
+  await f.tick()
+  await f.engine.advanceStage(projectKey, { runId: f.runId, stageId: 'build' })
+  expect((await recoveryOf(f)).items[0]?.cause).toBe('launch_pending')
+  expect(oneOffLaunchState(f.runs, f.run)?.state).toBe('pending')
+})
+
 it('never carries what a prompt, a note, a refusal or a question says, or the lease', async () => {
   const lost = await lostStart()
   const asked = await askedOwner()
