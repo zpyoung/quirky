@@ -6,6 +6,7 @@ import type {
   StructuredPromptItem,
   useStructuredAgentSession
 } from '../../native-chat/use-structured-agent-session'
+import { useViewReplySurface } from '../panels/view-reply/use-view-reply-surface'
 import type { ChatTurnEnv } from './chat-turn-env'
 import { hostSentItemIds } from './AvatarHostNoteRow'
 
@@ -23,6 +24,7 @@ type Supplied = Omit<
   | 'hostServesV1ChatMethods'
   | 'harnessCapabilities'
   | 'hostSentItemIds'
+  | 'viewReplies'
 >
 
 /** What a transcript's rows act through, built from the chat's session and what its mount adds. */
@@ -37,6 +39,8 @@ export function useChatViewTurnEnv(
     | 'rewind'
     | 'subagentRoster'
     | 'submissions'
+    | 'publishedQueuedMessages'
+    | 'fence'
   >,
   supplied: Supplied
 ): ChatTurnEnv {
@@ -68,6 +72,13 @@ export function useChatViewTurnEnv(
       harnesses.find((harness) => harness.agent === harnessAgent)?.capabilities ?? null,
     [harnesses]
   )
+  const viewReplies = useViewReplySurface({
+    target,
+    sessionId,
+    fence: controller.fence,
+    submissions,
+    queuedCards: controller.publishedQueuedMessages
+  })
   const answerableAskIds = useMemo(() => new Set(prompts.map((prompt) => prompt.itemId)), [prompts])
   const hostSent = useMemo(() => hostSentItemIds(submissions), [submissions])
   return useMemo<ChatTurnEnv>(
@@ -92,6 +103,7 @@ export function useChatViewTurnEnv(
       workspaceRoot,
       worktreeId,
       readWorkspaceImage,
+      viewReplies,
       hostServesV1ChatMethods,
       watchAgentsCard,
       fork,
@@ -126,6 +138,7 @@ export function useChatViewTurnEnv(
       subagentRoster,
       target,
       turnId,
+      viewReplies,
       workspaceRoot,
       worktreeId
     ]

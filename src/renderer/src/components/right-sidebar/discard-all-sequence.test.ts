@@ -79,6 +79,16 @@ describe('getDiscardAllPaths', () => {
     expect(getDiscardAllPaths(entries, 'unstaged')).toEqual(['clean.ts'])
   })
 
+  it('skips nested repos and worktrees, which status reports as one untracked row', () => {
+    const entries: GitStatusEntry[] = [
+      entry({ path: 'edited.ts' }),
+      entry({ path: '.claude/worktrees/foo/', area: 'untracked', status: 'untracked' }),
+      entry({ path: 'new.ts', area: 'untracked', status: 'untracked' })
+    ]
+    expect(getDiscardAllPaths(entries, 'unstaged')).toEqual(['edited.ts', 'new.ts'])
+    expect(getDiscardAllPaths(entries, 'untracked')).toEqual(['new.ts'])
+  })
+
   it('returns an empty array when nothing matches', () => {
     expect(getDiscardAllPaths([], 'staged')).toEqual([])
     expect(getDiscardAllPaths([entry({ path: 'a.ts', area: 'staged' })], 'unstaged')).toEqual([])

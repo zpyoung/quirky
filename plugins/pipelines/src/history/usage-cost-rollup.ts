@@ -1,5 +1,5 @@
 import type { RunCost } from '../contracts/pipelines-exports-v1'
-import { sha256Hex } from '../store/pipelines-db'
+import { sha256Hex } from '../store/sha256-hex'
 
 const SECRET_NAME = String.raw`(?:password|passwd|secret|token|api[_-]?key|access[_-]?key|private[_-]?key)`
 

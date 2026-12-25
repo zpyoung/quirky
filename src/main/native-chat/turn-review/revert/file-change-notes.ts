@@ -114,16 +114,18 @@ export class FileChangeNotes {
       return null
     }
     // only what this send carries: a note added while it is on its way stays owed
-    const carried = rows.map((row) => String(row.note_id))
+    const carried = rows.map((row) => ({ noteId: String(row.note_id), paths: pathsOf(row.paths) }))
     return {
       body: withNote(body, noteText(names)),
       markSent: async () => {
         const remove = this.db()?.prepare(
           'DELETE FROM journal_file_change_notes WHERE session_id=? AND note_id=?'
         )
-        for (const noteId of carried) {
+        for (const { noteId } of carried) {
           remove?.run(sessionId, noteId)
         }
+        return async () =>
+          carried.forEach(({ noteId, paths }) => this.add(sessionId, noteId, paths))
       }
     }
   }

@@ -37,6 +37,9 @@ export type BotChatLauncher = {
     clientMessageId: string | null,
     receiver: 'claude' | 'mercury'
   ): Promise<BotReceiptLookup>
+  /** Whether a Mercury chat holds a turn whose outcome was lost: it refuses every send until your
+   *  next message there settles it, so the chat must stay the bot's current one. */
+  holdsLostTurn?(sessionId: string): Promise<boolean>
   close(sessionId: string): Promise<void>
   /** Commits retirement only while the native chat cannot have a live or queued turn. */
   retireIdle(sessionId: string, retire: () => boolean): Promise<void>

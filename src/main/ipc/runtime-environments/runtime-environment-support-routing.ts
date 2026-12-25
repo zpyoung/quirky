@@ -74,6 +74,7 @@ export function shouldRouteSubscriptionBySupport(method: string): boolean {
     method === 'session.tabs.subscribeAll' ||
     method === 'accounts.subscribe' ||
     method === 'plugins.panelPushSubscribe' ||
+    method === 'plugins.liveResources.subscribe' ||
     method === 'notifications.subscribe' ||
     method === 'heimdall:subscribe' ||
     method === 'files.watch'

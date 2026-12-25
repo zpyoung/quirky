@@ -19,13 +19,15 @@ import {
   type AgentSessionQueuedMessage
 } from '../../../src/shared/agent-session-wire'
 import { readAgentMessageSource } from '../../../src/shared/agent-session-message-source'
+import { parseScreenContextEnvelope } from '../../../src/shared/avatar/avatar-envelopes'
 import { readNativeChatPingTurn } from '../../../src/shared/native-chat-ping-turn'
 import { mobileHarnessLabel } from './mobile-native-chat-harness-switch'
 import { agentMessageAttribution, agentMessageLead } from './mobile-agent-message-attribution'
 
 export type MobileQueuedMessageCard = {
   messageId: string
-  /** The draft's text blocks joined for display and for Edit's composer copy; a ping's own words. */
+  /** The draft's words for display and for Edit's composer copy, without the avatar's screen
+   *  context; a ping's own words. */
   text: string
   state: 'waiting' | 'returned'
   paused: boolean
@@ -41,6 +43,8 @@ export type MobileQueuedMessageCard = {
   command?: true
   /** Another agent's ping: it takes no edit, since its text shows without the wrapper it sends with. */
   ping?: true
+  /** The person's accepted answer to a decision: it takes no edit. */
+  answersView?: true
   /** A command card while the agent works: it offers no send until the agent is idle. */
   waitsForAgent?: true
 }
@@ -147,7 +151,7 @@ export function mobileQueuedMessageCards(
     const ping = readNativeChatPingTurn({ from: source, text })
     cards.push({
       messageId: draft.messageId,
-      text: ping?.text ?? text,
+      text: ping?.text ?? parseScreenContextEnvelope(text).rest,
       state: draft.state,
       paused,
       needsAttention:
@@ -169,6 +173,7 @@ export function mobileQueuedMessageCards(
         ? { switchesAgent: true as const }
         : {}),
       ...(ping ? { ping: true as const } : {}),
+      ...(draft.body.answersView ? { answersView: true as const } : {}),
       ...(draft.body.command !== undefined
         ? {
             command: true as const,

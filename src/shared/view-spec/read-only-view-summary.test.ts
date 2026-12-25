@@ -140,6 +140,30 @@ describe('readOnlyViewSummary', () => {
     })
   })
 
+  it('still names the choices of a card with a kind of content this build does not know', () => {
+    const newer = ({ title, root }: ViewSpec) => ({
+      title,
+      root: { type: 'stack', children: [{ type: 'hologram', children: [root] }] }
+    })
+    const { action } = INTERACTIVE_VIEW_EXAMPLES
+    const choice = readOnlyViewSummary({
+      content: newer(action),
+      interaction: stored(action).interaction
+    })
+    expect(choice.root.children).toEqual([
+      callout(action.interaction?.text ?? ''),
+      { type: 'kv', props: { items: [{ key: 'Options', value: 'Lazy-load zxcvbn / Keep it' }] } },
+      callout('Answer in a message. This card cannot take an answer here.')
+    ])
+
+    const form = readOnlyViewSummary({
+      content: newer(EVERY_FIELD_VIEW),
+      interaction: stored(EVERY_FIELD_VIEW).interaction
+    })
+    expect(JSON.stringify(form)).toContain('Beta channel / Stable channel')
+    expect(validateViewSpec(form).ok).toBe(true)
+  })
+
   it('keeps the content of a view as deep as a spec may be', () => {
     const { interaction } = stored(INTERACTIVE_VIEW_EXAMPLES.action)
     const button: ViewNode = { type: 'button', props: { label: 'Go', action: 'go' } }

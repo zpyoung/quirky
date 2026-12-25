@@ -160,8 +160,8 @@ describe('codex question items', () => {
     ).toEqual([])
   })
 
-  it('preserves a free-text path for null options and Other', () => {
-    const [withoutOptions, withOther] = codexQuestionItems({
+  it('offers a typed answer only when Codex sends no options or marks the question isOther', () => {
+    const [withoutOptions, withOther, optionsOnly] = codexQuestionItems({
       threadId: THREAD_ID,
       promptKey: CODEX_ITEM_ID,
       params: {
@@ -170,7 +170,16 @@ describe('codex question items', () => {
           {
             id: 'q2',
             question: 'Pick or type',
-            options: [{ label: 'Known' }, { label: 'Other', isOther: true }]
+            isOther: true,
+            isSecret: false,
+            options: [{ label: 'Known', description: 'The usual choice' }]
+          },
+          {
+            id: 'q3',
+            question: 'Pick one',
+            isOther: false,
+            isSecret: false,
+            options: [{ label: 'Known', description: 'The usual choice' }]
           }
         ]
       }
@@ -181,6 +190,8 @@ describe('codex question items', () => {
       options: [{ id: 'q2:Known', label: 'Known' }],
       freeTextQuestionId: 'q2'
     })
+    expect(optionsOnly?.body.options).toEqual([{ id: 'q3:Known', label: 'Known' }])
+    expect(optionsOnly?.body.freeTextQuestionId).toBeUndefined()
   })
 
   it('bounds question text, options, labels, and prompt identity components', () => {

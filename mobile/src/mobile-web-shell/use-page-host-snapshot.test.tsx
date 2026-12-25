@@ -148,6 +148,15 @@ it.each([10, 100])('releases payloads from %i historical workspace snapshots', a
   expect(stored(reopened)[keys[0]!]).toBe(doubles.store.get(keys[0]!))
 })
 
+it('hands a later key over beside the storage an older page would refuse it in', async () => {
+  doubles.store.set('quirky:autoCardLayout', 'true')
+  doubles.store.set(PINS, '["wt-1"]')
+  const mounted = await mount()
+  const { storage, laterStorage } = mounted.view().readStorage()
+  expect(storage).toEqual({ [PINS]: '["wt-1"]' })
+  expect(laterStorage).toEqual({ 'quirky:autoCardLayout': 'true' })
+})
+
 it('retains shared snapshot keys until their last mounted owner leaves', async () => {
   doubles.store.set(CHAT_TABS, '{"tab":"chat"}')
   const first = await mount()

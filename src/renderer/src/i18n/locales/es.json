@@ -170,6 +170,9 @@
     "unsupportedHost": "Este host no admite esta acción. Usa Git en la terminal del espacio de trabajo."
   },
   "app": {
+    "reload": {
+      "unsavedCombinedDiff": "Recarga cancelada: primero guarda o descarta las ediciones sin guardar en Ver todos los cambios."
+    },
     "saving": {
       "delayedTitle": "El almacenamiento del perfil está tardando más de lo habitual",
       "delayedDescription": "Los siguientes guardados pueden retrasarse hasta que termine esta operación."
@@ -17814,6 +17817,7 @@
         "attachmentUnreadable": "No se pudo leer un archivo adjunto de este mensaje, así que el mensaje no se envió.",
         "emptyMessage": "Este mensaje está vacío, así que no se envió.",
         "commandUnavailable": "Este comando no está disponible en los chats de {{agent}}, así que no se envió.",
+        "commandRunsAlone": "Los chats de {{agent}} no pueden ejecutar este comando como mensaje, así que no se envió. Ejecuta /{{command}} por sí solo.",
         "queueFull": "Había demasiados mensajes esperando al agente, así que este no se envió.",
         "writeFailed": "Quirky no pudo entregar este mensaje al agente, así que no se envió.",
         "cancelled": "Este mensaje se retiró antes de que el agente empezara a procesarlo.",
@@ -18550,6 +18554,13 @@
         }
       }
     },
+    "editor": {
+      "unsavedCombinedDiff": {
+        "closeTitle": "¿Cerrar sin guardar?",
+        "closeDescription": "Estos archivos tienen ediciones sin guardar en Ver todos los cambios. Al cerrar la ventana se descartarán.",
+        "discardEdits": "Descartar ediciones"
+      }
+    },
     "workspace": {
       "cleanup": {
         "confirm": {
@@ -19192,6 +19203,9 @@
         "inlineVisualsTitle": "Elementos visuales inline",
         "inlineVisualsCopy": "Permite que el agente muestre gráficos, diagramas y maquetas dentro de sus respuestas. Se aplica a los chats nuevos.",
         "inlineVisualsToggleLabel": "Alternar elementos visuales inline",
+        "cardAnswersTitle": "Respuestas desde tarjetas",
+        "cardAnswersCopy": "Responde a la pregunta de un agente con los botones y formularios de su tarjeta. Si está desactivado, las tarjetas son de solo lectura y respondes con un mensaje.",
+        "cardAnswersToggleLabel": "Alternar respuestas desde tarjetas",
         "behaviorTitle": "Comportamiento",
         "resumeSearchUpdate": "actualizar",
         "resumeSearchRelaunch": "relanzar",
@@ -20742,6 +20756,9 @@
     }
   },
   "sourceControl": {
+    "commit": {
+      "unconfirmed": "El host no ha confirmado este commit. Revisa el historial de la rama antes de volver a hacer commit."
+    },
     "discard": {
       "restoreStagedVersionDescription": "Esto restaurará la última versión preparada y descartará la eliminación. No se puede deshacer.",
       "unstagedChangesDescription": "Esto revertirá los cambios no preparados de este archivo. No se puede deshacer.",

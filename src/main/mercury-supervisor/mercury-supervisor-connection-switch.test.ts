@@ -19,17 +19,22 @@ import { createStructuredAgentSessionOperationId } from '../../shared/structured
 import { structuredAgentSessionTabId } from '../../shared/structured-agent-session-projection'
 import { structuredAgentSessionMessageSendMutation } from '../../shared/structured-agent-session-send-mutation'
 import { AvatarDatabase } from '../avatar/avatar-database'
+import { mintAvatarOperationId, sendAvatarHostTurn } from '../avatar/avatar-host-turns'
 import { sendMercuryAvatarSeedTo } from '../avatar/avatar-mercury-seed'
 import { AvatarRuntime } from '../avatar/avatar-runtime'
 import { createAvatarSessionStateFile } from '../avatar/avatar-session-state-file'
 import { createAvatarStores } from '../avatar/avatar-stores'
+import type { FakeLease } from '../mercury/__fixtures__/fake-mercury-lease'
+import { FakeMercuryNativeGateway } from '../mercury/__fixtures__/fake-mercury-native-gateway'
 import type { MercuryChatViewer } from '../mercury/mercury-chat-contract'
 import { mercuryDispatchOrigins } from '../mercury/mercury-dispatch-origins'
 import { MercurySupervisorBusyError } from '../mercury/mercury-migration-coordinator'
 import type { MercuryProfileRecord, MercuryProfileSlot } from '../mercury/mercury-profile-registry'
 import { MercuryProfileRefusedError } from '../mercury/mercury-profile-service'
 import { turnRow } from '../mercury/mercury-chat-rows'
-import type { MercuryStoredAdmission } from '../mercury/mercury-session-store'
+import { MercuryNativeConnection } from '../mercury/mercury-native-connection'
+import { MercurySessionClient } from '../mercury/mercury-session-client'
+import { MercurySessionStore, type MercuryStoredAdmission } from '../mercury/mercury-session-store'
 import { MercurySpendLedger } from '../mercury/mercury-spend-ledger'
 import type { MercurySubmissionSpend } from '../mercury/mercury-spend-turn'
 import {
@@ -177,6 +182,7 @@ function makeChat(gatewaySessionId: string): MercurySupervisorChat {
   const admissions: MercuryStoredAdmission[] = []
   return {
     sessionId: gatewaySessionId,
+    isFenced: false,
     subscribe: vi.fn((listener: MercuryChatViewer) => {
       subscribedListeners.push(listener)
       return () => {
@@ -233,6 +239,7 @@ function makeChat(gatewaySessionId: string): MercurySupervisorChat {
         admission.outcome = 'cancelled'
       }
     }),
+    resolveUnknown: vi.fn(async () => {}),
     flush: vi.fn(async () => {}),
     respondToApproval: vi.fn(async () => {}),
     answerClarification: vi.fn(async () => {})
@@ -449,14 +456,7 @@ async function cancelActiveTurn(sessionId: string): Promise<void> {
   })
 }
 
-async function queueOwnerMessage(
-  sessionId: string,
-  text: string,
-  operationId = opId()
-): Promise<string> {
-  await vi.waitFor(async () => {
-    expect(await host.isWorking(sessionId), diagnostics({ sessionId })).toBe(true)
-  })
+async function sendOwnerMessage(sessionId: string, text: string, operationId = opId()) {
   const body = {
     kind: 'message' as const,
     role: 'user' as const,
@@ -470,7 +470,18 @@ async function queueOwnerMessage(
     body,
     delivery: 'queue-if-active'
   })
-  const result = await host.send(CALLER, { ...mutation, userSend: true })
+  return host.send(CALLER, { ...mutation, userSend: true })
+}
+
+async function queueOwnerMessage(
+  sessionId: string,
+  text: string,
+  operationId = opId()
+): Promise<string> {
+  await vi.waitFor(async () => {
+    expect(await host.isWorking(sessionId), diagnostics({ sessionId })).toBe(true)
+  })
+  const result = await sendOwnerMessage(sessionId, text, operationId)
   expect(result, diagnostics({ sessionId, operationId, result })).toMatchObject({
     ok: true,
     value: { queued: { messageId: operationId, state: 'waiting' } }
@@ -654,5 +665,72 @@ describe('switchAvatarMercuryConnection', () => {
       sessionId: 'gateway-session-fresh',
       model: 'gpt-5'
     })
+  })
+})
+
+describe('a Mercury owner that dies mid-turn', () => {
+  it("ends the turn, and takes new work once your next message resolves it, never an unattended one's", async () => {
+    const fake = await new FakeMercuryNativeGateway().listen()
+    const leases: FakeLease[] = []
+    const sessions = new MercurySessionStore(join(root, 'mercury-sessions'))
+    const client = new MercurySessionClient({
+      ref: { executionHostId: 'host-scope', ...AVATAR_SLOT },
+      store: sessions,
+      acquire: async () => {
+        const lease = fake.lease()
+        leases.push(lease)
+        return lease
+      },
+      connect: (lease) => MercuryNativeConnection.open(lease, { requestTimeoutMs: 400 }),
+      reconnectDelaysMs: [10, 20, 40, 80, 160, 320, 640]
+    })
+    try {
+      const mercury = await client.chat('avatar', { title: 'Avatar', cwd: null })
+      chat = mercury
+      await runtime.reconcile(true)
+      const sessionId = requireCurrentSessionId()
+      const queuedId = await queueOwnerMessage(sessionId, 'Then tell me the result')
+
+      await vi.waitFor(() =>
+        expect(mercury.rows().map(({ body }) => body)).toContainEqual(
+          expect.objectContaining({ kind: 'turn', state: 'running' })
+        )
+      )
+      fake.restart()
+      for (const lease of leases) {
+        lease.retire({ reason: 'crashed' })
+      }
+      await waitIdle(sessionId)
+      // the queued message was written before anyone could check the lost turn, so it waits
+      expect(await queuedCards(sessionId)).toMatchObject([
+        { messageId: queuedId, state: 'waiting' }
+      ])
+
+      profilesHostState.unattended = true
+      expect(
+        await sendAvatarHostTurn(
+          host,
+          sessionId,
+          'A scheduled wake',
+          mintAvatarOperationId(Date.now())
+        )
+      ).toMatchObject({ ok: false })
+      expect(fake.methods('prompt.submit')).toHaveLength(2)
+      expect(fake.methods('prompt.resolve_unknown')).toHaveLength(0)
+      expect(mercury.admissions()[0]).toMatchObject({ state: 'unknown' })
+
+      expect(await sendOwnerMessage(sessionId, 'I checked, carry on')).toMatchObject({ ok: true })
+      await vi.waitFor(() =>
+        expect(
+          fake.onlySession().admissions.map(({ text }) => text),
+          diagnostics({ sessionId })
+        ).toEqual([expect.any(String), 'I checked, carry on'])
+      )
+      expect(mercury.admissions()[0]).toMatchObject({ state: 'terminal', outcome: 'interrupted' })
+    } finally {
+      await client.shutdown()
+      await fake.close()
+      await sessions.settled()
+    }
   })
 })

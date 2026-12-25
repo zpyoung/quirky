@@ -13,7 +13,8 @@ import {
   normalizeHiddenBuiltinViews,
   normalizePendingTagCatalogOps,
   normalizeSavedWorkspaceViews,
-  normalizeWorkspaceTagFilter
+  normalizeWorkspaceTagFilter,
+  normalizeWorkspaceViewSections
 } from '../../../shared/workspace-view/workspace-view-ui'
 import {
   normalizeRightSidebarExplorerView,
@@ -263,6 +264,7 @@ export function normalizeLoadedUiState(
     savedWorkspaceViews: normalizeSavedWorkspaceViews(parsed.ui?.savedWorkspaceViews),
     workspaceTagFilter: normalizeWorkspaceTagFilter(parsed.ui?.workspaceTagFilter),
     hiddenBuiltinViews: normalizeHiddenBuiltinViews(parsed.ui?.hiddenBuiltinViews),
+    workspaceViewSections: normalizeWorkspaceViewSections(parsed.ui?.workspaceViewSections),
     pendingTagCatalogOps: normalizePendingTagCatalogOps(parsed.ui?.pendingTagCatalogOps)
   }
 }

@@ -1,6 +1,7 @@
 import type { StoredViewInteraction, ViewReplyField } from './view-interaction-types'
-import { viewControls, type ViewControls } from './view-reply-validation'
-import type { ViewFieldQuestion, ViewNode, ViewSpec } from './view-spec-types'
+import { asFieldQuestion, viewControls, type ViewControls } from './view-reply-validation'
+import { isPlainObject } from './view-spec-check-state'
+import { MAX_NODES, type ViewFieldQuestion, type ViewNode, type ViewSpec } from './view-spec-types'
 import { checkViewSpec } from './view-spec-validation'
 
 const ANSWER_IN_CHAT = 'Answer in a message. This card cannot take an answer here.'
@@ -8,7 +9,7 @@ const CLOSED = 'This question is closed.'
 const NO_TITLE = 'Decision'
 
 export type InteractiveViewSummaryInput = {
-  /** The stored spec payload, parsed; anything unreadable leaves only the text. */
+  /** The stored spec payload, parsed; of one this build cannot check, only its choices are read. */
   content: unknown
   interaction: StoredViewInteraction
   title?: string
@@ -75,6 +76,32 @@ function rowsNode(items: KeyValue[]): ViewNode {
   return { type: 'kv', props: { items } }
 }
 
+/** The choices named in content this build cannot check, such as a card with a newer kind of node. */
+function legibleControls(content: unknown): ViewControls {
+  const found: ViewControls = { actions: [], questions: [] }
+  const pending: unknown[] = isPlainObject(content) ? [content.root] : []
+  // nothing has checked how large it is
+  for (let seen = 0; pending.length > 0 && seen < MAX_NODES; seen += 1) {
+    const node = pending.shift()
+    if (!isPlainObject(node)) {
+      continue
+    }
+    const props = isPlainObject(node.props) ? node.props : {}
+    const question = node.type === 'field' ? asFieldQuestion(props.question) : undefined
+    if (question) {
+      found.questions.push(question)
+    } else if (
+      node.type === 'button' &&
+      typeof props.label === 'string' &&
+      typeof props.action === 'string'
+    ) {
+      found.actions.push({ id: props.action, label: props.label })
+    }
+    pending.unshift(...(Array.isArray(node.children) ? node.children.slice(0, MAX_NODES) : []))
+  }
+  return found
+}
+
 /** An interactive view as a passive spec that any reader of views can draw: the decision as text,
  *  its choices or its answer, then the content without the controls. */
 export function readOnlyViewSummary(input: InteractiveViewSummaryInput): ViewSpec {
@@ -90,10 +117,9 @@ export function readOnlyViewSummary(input: InteractiveViewSummaryInput): ViewSpe
       children: [callout(interaction.text), reply ? rowsNode(answerRows(reply)) : standing]
     }
   }
-  if (!checked.ok) {
-    return textOnly
-  }
-  const rest = withoutControls(checked.spec.root)
+  const controls = checked.ok ? viewControls(checked.spec.root) : legibleControls(input.content)
+  const choices = choiceRows(interaction, controls).filter(({ value }) => value !== '')
+  const rest = checked.ok ? withoutControls(checked.spec.root) : undefined
   const summary = checkViewSpec({
     title,
     root: {
@@ -102,7 +128,7 @@ export function readOnlyViewSummary(input: InteractiveViewSummaryInput): ViewSpe
         callout(interaction.text),
         ...(reply
           ? [rowsNode(answerRows(reply))]
-          : [rowsNode(choiceRows(interaction, viewControls(checked.spec.root))), standing]),
+          : [...(choices.length > 0 ? [rowsNode(choices)] : []), standing]),
         // a stack's children move up a level, so the summary is no deeper than the view was
         ...(rest?.type === 'stack' ? (rest.children ?? []) : rest ? [rest] : [])
       ]

@@ -35,6 +35,14 @@ export const hostScreenSecondaryStyles = themedStyleSheet(() => ({
     color: colors.textMuted,
     marginLeft: spacing.xs
   },
+  // The row title's size, laid out to be measured and never seen.
+  titleLineProbe: {
+    position: 'absolute',
+    opacity: 0,
+    pointerEvents: 'none',
+    fontSize: 14,
+    fontWeight: '600'
+  },
   separator: {
     height: 1,
     backgroundColor: colors.borderSubtle,
@@ -116,6 +124,12 @@ export const hostScreenSecondaryStyles = themedStyleSheet(() => ({
   },
   optionRowDisabled: {
     opacity: 0.5
+  },
+  optionError: {
+    fontSize: 13,
+    color: colors.statusRed,
+    paddingHorizontal: spacing.xs,
+    marginBottom: spacing.md
   },
   optionSearch: {
     padding: spacing.sm

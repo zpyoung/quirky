@@ -17,12 +17,14 @@ import {
 } from '../../../src/shared/workspace-view/workspace-view-options'
 import { getHostContextLabel } from '../../../src/shared/worktree/host-context-labels'
 import {
+  SAVE_VIEW_TITLE,
   WORKSPACE_OPTIONS_TITLE,
   WORKSPACE_VIEW_SHARED_NOTE
 } from '../worktree/workspace-options-copy'
 import { resolveWorktreeHostId } from '../worktree/worktree-host-context-labels'
 import { hostScreenStyles as styles } from './host-screen-styles'
 import type { HostScreenController } from './use-host-screen-controller'
+import { WorkspaceViewSavePage } from './workspace-view-save-page'
 import { WorkspaceViewsSection } from './workspace-views-section'
 import { DrillRow, OptionRowList } from './workspace-option-rows'
 import { OptionPager, useOptionPager, type OptionPagerControls } from './workspace-options-pager'
@@ -31,6 +33,9 @@ import {
   type WorkspaceOptionHost,
   type WorkspaceOptionProps
 } from './workspace-option-controls'
+
+const SAVE_VIEW_PAGE = 'save-view'
+type OptionPageKey = WorkspaceViewOptionKey | typeof SAVE_VIEW_PAGE
 
 /** Every host the list can show, this computer first; labelled as the rows label them. */
 function useWorkspaceOptionHosts(controller: HostScreenController): WorkspaceOptionHost[] {
@@ -52,7 +57,7 @@ function useWorkspaceOptionHosts(controller: HostScreenController): WorkspaceOpt
 /** The desktop sidebar's Workspace options, rendered from the shared option list. */
 export function WorkspaceOptionsSheet({ controller }: { controller: HostScreenController }) {
   const { state } = controller
-  const pager = useOptionPager<WorkspaceViewOptionKey>()
+  const pager = useOptionPager<OptionPageKey>()
   return (
     <BottomDrawer
       visible={state.showWorkspaceOptions}
@@ -90,7 +95,7 @@ function WorkspaceOptionsContent({
   pager
 }: {
   controller: HostScreenController
-  pager: OptionPagerControls<WorkspaceViewOptionKey>
+  pager: OptionPagerControls<OptionPageKey>
 }) {
   useMobileColorScheme()
   const { settings, state } = controller
@@ -110,9 +115,11 @@ function WorkspaceOptionsContent({
     .flatMap(({ options }) => options)
     .find((option) => option.key === pager.page)
   const pageControl = pageOption ? WORKSPACE_OPTION_CONTROLS[pageOption.key] : null
+  const savingView = pager.page === SAVE_VIEW_PAGE
+  const pageTitle = savingView ? SAVE_VIEW_TITLE : pageOption?.label
   // Back from a page returns to the main sheet; the drawer's own claim closes it from there.
   useBackClaim(
-    pageOption
+    pageTitle
       ? () => {
           pager.close()
           return true
@@ -120,7 +127,7 @@ function WorkspaceOptionsContent({
       : null
   )
   const page =
-    pageOption && pageControl?.kind === 'page' ? (
+    savingView || (pageOption && pageControl?.kind === 'page') ? (
       <>
         <Pressable
           style={styles.optionBack}
@@ -131,8 +138,12 @@ function WorkspaceOptionsContent({
           <ChevronLeft size={16} color={colors.textSecondary} />
           <Text style={styles.optionBackText}>{WORKSPACE_OPTIONS_TITLE}</Text>
         </Pressable>
-        <Text style={[styles.filterModalTitle, styles.optionPageTitle]}>{pageOption.label}</Text>
-        <pageControl.Page controller={controller} hosts={hosts} label={pageOption.label} />
+        <Text style={[styles.filterModalTitle, styles.optionPageTitle]}>{pageTitle}</Text>
+        {pageOption && pageControl?.kind === 'page' ? (
+          <pageControl.Page controller={controller} hosts={hosts} label={pageOption.label} />
+        ) : (
+          <WorkspaceViewSavePage settings={settings} onSaved={pager.close} />
+        )}
       </>
     ) : null
 
@@ -151,7 +162,10 @@ function WorkspaceOptionsContent({
         )}
       </View>
 
-      <WorkspaceViewsSection controller={controller} />
+      <WorkspaceViewsSection
+        controller={controller}
+        onSaveAsNew={() => pager.open(SAVE_VIEW_PAGE)}
+      />
 
       {sections.map(({ section, options }) => {
         const sectionLabel = WORKSPACE_VIEW_SECTION_LABELS[section]

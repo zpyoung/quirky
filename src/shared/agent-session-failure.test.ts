@@ -88,6 +88,19 @@ describe('reading a failure fact', () => {
     }
   })
 
+  it('keeps the command to run instead through schema admission', () => {
+    const fact = { kind: 'commandUnavailable', insteadCommand: 'clear' }
+    expect(readWholeAgentSessionFailureFact(AgentSessionFailureFactSchema.parse(fact))).toEqual(
+      fact
+    )
+    // A newer host's command: the host's own sentence is shown instead.
+    expect(
+      readWholeAgentSessionFailureFact(
+        AgentSessionFailureFactSchema.parse({ ...fact, insteadCommand: 'future' })
+      )
+    ).toBeUndefined()
+  })
+
   it('keeps a timed-out request through schema admission and drops one it cannot show', () => {
     const fact = {
       kind: 'startFailed',

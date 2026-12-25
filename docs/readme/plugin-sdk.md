@@ -117,6 +117,30 @@ pipeline runs until the provider lists it. Both plugins need a grant for the pro
 not from that `null`. Late usage changes a run's cost without an event or a new revision, so list
 the runs again to see it. The [Evaluations plugin](../../plugins/evaluations/README.md) does both.
 
+To follow one run instead of polling, declare a `liveResourceReads` entry for
+`quirky.pipelines`. This is opt-in. The three routes above stay as they are, and starting or
+stopping work still goes through `runs.start`, `operations.get` and the other request routes.
+
+| Type         | Key                 | Holds                                        | Consumer                   |
+| ------------ | ------------------- | -------------------------------------------- | -------------------------- |
+| `run`        | the run ID          | The run and a summary of each stage, costs   | `lab.run-history`          |
+| `run-status` | the run ID          | The same without costs                       | `quirky.project-resources` |
+| `run-stage`  | `<runId>.<ordinal>` | One stage's gates, checks, sessions and cost | `lab.run-history`          |
+
+- `run` and `run-status` have one record named `run` and one `stage.<ordinal>` per stage. A
+  change carries only the records that changed. `totals` counts everything a stage has.
+- `run-stage` lists 50 checks, sessions and decisions and 100 gates a page, oldest first. Add
+  `.1` to the key for the second page, `.2` for the third and so on. A page past the end is `missing`.
+- `lastEventId` on the `run` record is a `runs.changes` cursor, so a reader can go back to polling
+  without missing an event.
+- A late cost moves `run` and `run-stage` even when the run ended long ago, and so does a later run
+  that resumes one of its agent sessions. Neither moves `run-status`, and nothing in that type says
+  that costs exist.
+- While costs are incomplete, `coverage.missing` names `cost.micros`. When usage hasn't been read
+  for five minutes, `health` is `degraded` with the reason `usage_late`.
+- Paired devices can read `run` and `run-status`. They can't read `run-stage`, because check
+  output can name files on the host.
+
 A service may opt into `prepareSafe: true` only on an automatic port. The old and
 new process can overlap. Avoid shared writers during preparation. For a fixed port,
 the host stops the old process before starting its replacement and attempts restoration
@@ -487,8 +511,8 @@ The [type declarations](../../src/packages/plugin-sdk/chat-view.d.ts) describe e
 - **Pieces** draw what the built-in view draws: `ChatHeader`, `ChatTimeline`,
   `ChatTimelineItem`, `ChatComposer`, `ChatRequestCard` and `ChatSubagentList`.
 
-The timeline answers approvals where they happened but only records a question, so draw a
-`ChatRequestCard` for each pending question, as the starter does.
+The timeline answers approvals and decision cards where they happened but only records a question,
+so draw a `ChatRequestCard` for each pending question, as the starter does.
 
 The kit doesn't say whether a chat is still loading its history, so an empty `items` list
 doesn't mean the chat is new. Don't draw an empty-chat message from it.
@@ -534,7 +558,7 @@ the view follows light and dark. Quirky's utility classes aren't part of the kit
 shared with the built-in view. A view that draws its own loses them when the chat switches
 views, including after a crash.
 
-- **Your own timeline** also loses turn folding, turn footers and the approval cards.
+- **Your own timeline** also loses turn folding, turn footers, and the approval and decision cards.
 - **Your own composer** has only `useChatSend`, which sends text. Attachments, commands and
   the model picker are part of `ChatComposer`.
 
@@ -981,7 +1005,8 @@ resource every two and a half minutes to renew the reader's access.
 - A `change` holds whole changed records and removed IDs since `base`. The revision may skip numbers,
   because several changes to one record can be sent as one. With nothing changed, it only
   refreshes the condition below.
-- `closed` ends a view. Only `next` returns it.
+- `closed` ends a view. It comes from `next`, or to a paired device, which also gets `released` when
+  the host lets go of its stream. It can then subscribe again.
 
 Send state this way, not events that must each be seen. Keep ordered history and command receipts in
 the provider's own requests.
@@ -1005,6 +1030,48 @@ the same handler. Dropping a version refuses those readers with `unsupported_ver
 `steps.name` covers each step. The host refuses the whole frame if a record has any other field, so a
 new field can't reach a reader of an older version. A new field needs a new schema version.
 
+#### Paired phones and desktops
+
+A paired device can follow the same resource over its existing connection to the host. No plugin
+code, asset or worker access goes with it. Mark each version that may leave the host:
+
+```json
+"versions": [
+  { "schema": 1, "fields": ["title", "status"], "paired": true },
+  { "schema": 2, "fields": ["title", "status", "cost.micros"] }
+]
+```
+
+The device also says which schema versions it can show, and gets the newest one that it, the reader
+and the provider share. Without a `paired` version it gets `no_paired_version` and no data, and with
+none it can show, `unsupported_version`. Put no local paths or
+secrets in one. The host replaces those it recognizes with `[redacted-path]` or `[redacted-secret]`,
+and lines over 4,096 characters with `[redacted-long-line]`, but it can't recognize all of them.
+
+The device names the reader plugin whose `liveResourceReads` it uses. Before each frame the host
+checks both plugins' access, that the device is still paired with the same credential, and that the
+owner gave it the project for that reader in `QUIRKY_PLUGIN_DEVICE_SCOPES`. A client can name a
+worktree or folder workspace instead of the project, and the host finds its project.
+
+Hosts that support this advertise `plugins.live-resources.v1`:
+
+| Method                              | Purpose                                                          |
+| ----------------------------------- | ---------------------------------------------------------------- |
+| `plugins.liveResources.subscribe`   | Opens or resumes a stream, and replaces one with the same handle |
+| `plugins.liveResources.acknowledge` | Asks for the next frame and renews the 45-second lease           |
+| `plugins.liveResources.release`     | Ends a stream                                                    |
+
+The host sends one frame at a time, so a slow link gets fewer frames and never a queue. A device can
+hold eight streams and a host 24, and a frame can have 768 KiB. After a disconnect the host keeps the
+view until the lease ends. A device then continues from its cursor only if its last frame's `grant`
+still matches, which covers the device, its credential, both plugins and their grants, the resource,
+version and fields. Otherwise it drops its view and gets a new snapshot. A cursor or `grant` never
+gives access.
+
+`PairedResourceFollower` in `src/shared/plugins/paired-resource-follower.ts` is the client side. It
+reports `unsupported_host` for an older host and the reason when there is no stream, so the client can
+use the read path it had before.
+
 #### Saving a reference
 
 Save `frame.address`, never the view or its cursor. It holds the host, provider, project, type,
@@ -1020,7 +1087,9 @@ keyspace, key and schema version. It grants nothing, and opening it checks today
 
 Keys must be opaque IDs that you never reuse within a keyspace, and never titles or paths. Two
 addresses name the same resource when `resourceIdentity` is equal, which ignores the schema version.
-Collections, labels and notes belong to the plugin that saved the reference.
+Collections, labels and notes belong to the plugin that saved the reference. To show a resource as a
+card in chat, and what to show when it can't be read, see
+[cards about a resource](chat-views.md#cards-about-a-resource-and-what-may-be-saved).
 
 A host without the contract refuses the manifest with `unsupported_contract: liveResources@1` before
 your worker starts. `@quirky/plugin-sdk/live-resources-fixtures` exports a saved address and data-only
@@ -1139,6 +1208,44 @@ An API 2 worker can also declare the following project-scoped contracts alongsid
   from before a restart reads from the start, and only the newest 500 resolutions per
   plugin are kept.
 
+## Shared attempt history
+
+`@quirky/plugin-sdk/attempt-history` is a compact, portable record of what was tried and what came
+of it, so a repetition matcher can read any producer's history. Like check results, it's bundled
+into your plugin and needs no contract, grant or minimum host. It stores and matches nothing. See
+the [types](../../src/packages/plugin-sdk/attempt-history.d.ts).
+
+An `AttemptHistory` has events in order, oldest first, up to 500 with unique IDs, and says what it
+can't show:
+
+| Field      | Meaning                                                                                |
+| ---------- | -------------------------------------------------------------------------------------- |
+| `coverage` | `all-actions`, or `checks-only` when the producer can't see the commands a worker ran  |
+| `ending`   | `running`, `complete`, or `incomplete` when recording stopped before the work did      |
+| `events`   | `action` events, and a `gap` event wherever some are missing, with the count or `null` |
+
+An action has its attempt, an opaque `scope`, `actor`, `input`, `command`, `outcome`,
+`errorSignature`, `change`, `checkDelta` and `otherActivity`. `null` and `unknown` mean unknown,
+never zero or unchanged.
+
+- `scope` is equal only for the same objective revision and queue item.
+- `input` is what the command ran against, such as a dataset. Leave out the worker's own edits.
+  Otherwise no command ever repeats.
+- `command` is the SHA-256 of `normalizeAttemptCommand(command)`, and `errorSignature` covers
+  `normalizeFailureOutput(output)`. Never put the text in the value. Extra fields make the whole
+  history unreadable.
+
+`readAttemptHistory(value)` validates wire data and returns `{ history, problem }`.
+`attemptActionKey(event)` is equal for one command on one input in one scope, and `null` when the
+input is unknown. Equal keys show a repeat, not a failure: also compare `outcome`,
+`errorSignature`, `change` and `otherActivity`. Don't claim a repeat across a gap.
+
+`@quirky/plugin-sdk/attempt-history-fixtures` exports `ATTEMPT_HISTORY_FIXTURES`, data-only cases
+with the events that share a key. Run them in each producer and matcher.
+
+`toAttemptHistory` in `src/shared/fork-loops/loop-attempt.ts` maps loop attempts to a
+`checks-only` history. Loops doesn't store or send attempts yet.
+
 ## Shared check results
 
 `@quirky/plugin-sdk/check-results` is a portable value for "this check had this result on
@@ -1234,6 +1341,114 @@ writes to that target. A relative link to an ignored file dangles in the snapsho
 aren't copied. The host can compare up to 10,000 such files and 256 MiB. Above that, or when
 one can't be read, a check doesn't start (`git_unreadable`), and one that grew past the limit
 while running reports `sourceChanged: true`.
+
+## Shared objective comparison
+
+`@quirky/plugin-sdk/objective-comparison` compares results measured the same way and says which
+ones nothing beats, which are excluded and why. Like the check results, it is pure, calls no host
+API and needs no contract, grant or minimum host. It stores and approves nothing. See the
+[types](../../src/packages/plugin-sdk/objective-comparison.d.ts).
+
+Fix an `ObjectiveComparison` before you score anything. It holds the `basis` every candidate must
+match exactly (such as dataset, partition or environment), the mandatory constraint IDs, and up to
+16 metrics. Each metric has a unit, a direction, a `tolerance` that still counts as a tie, and an
+optional `limit`. `compareCandidates(comparison, candidates)` takes up to 200 candidates and returns
+one row for each, in the same order. The first standing that fits applies:
+
+| Standing         | When                                                                                         |
+| ---------------- | -------------------------------------------------------------------------------------------- |
+| `unreadable`     | The candidate is malformed, has another version or shares its ID                             |
+| `withdrawn`      | It was revoked or superseded                                                                 |
+| `not-comparable` | A basis value differs or is unrecorded (`null`)                                              |
+| `infeasible`     | A mandatory constraint or a limit failed                                                     |
+| `inconclusive`   | A constraint, limit or metric is unknown. `selectable` says whether a user may still pick it |
+| `dominated`      | Another candidate is no worse on every metric and better on at least one                     |
+| `frontier`       | Nothing beats it                                                                             |
+
+- IDs, units, basis values and reasons are tokens: letters, digits, `:`, `.`, `_` and `-`, up to 128
+  characters. A unit such as `%` or `ms/op` makes the comparison unreadable.
+- A `value` of `null` is unknown, never zero. Record a partial cost as
+  `{ low: cost, high: null }`: it can lose on cost and can't win on it.
+- Without `uncertainty`, a value is compared as an exact point. If you repeated a measurement and
+  don't know its spread, record `{ low: null, high: null }`. Otherwise noise can exclude a candidate.
+- A difference counts only when it holds at both ends of the recorded ranges and is larger than the
+  tolerance. A tolerance never softens a limit.
+- `samples` is recorded, not judged. If you need a minimum, add a constraint for it.
+- With three or more metrics, tolerances can make candidates beat each other in a circle. The whole
+  circle stays on the frontier with the reason `tolerance_cycle`.
+- When the list or the comparison is unreadable, `status` is `unreadable` and there are no rows. If
+  you have more than 200 candidates, choose which to send and show how many you left out.
+
+`selectCandidate(comparison, candidates, policy)` picks one only when something authorizes it: the
+user's own choice that is still valid, a sole or equivalent survivor, or, with `mode: 'order'`, the
+metric order. The next metric counts only when the remaining candidates tie on this one. Everything
+else returns `ask` with the open options. That includes a choice that would rest on an unmeasured
+value, and a user's choice that no longer qualifies. It doesn't wait for a candidate whose constraint
+or limit is still unknown. If yours may still finish its checks, hold the selection. Being on the frontier or selected is not an
+approval.
+
+`comparisonBasisKey(basis)` groups candidates that may be compared. It is `null` when a basis value is
+unrecorded. `@quirky/plugin-sdk/objective-comparison-fixtures` exports data-only comparison and
+selection cases. Run them in each consumer.
+
+## Shared budget reservations
+
+`@quirky/plugin-sdk/budget-reservations` holds the rules for spending against a cap: reserve first,
+send, then charge what was measured. Like the check results, it is pure, calls no host API and needs
+no contract, grant or minimum host. Each owner stores its own state. See the
+[types](../../src/packages/plugin-sdk/budget-reservations.d.ts).
+
+`foldBudget(state, event)` returns `{ state, outcome }`. Start from `emptyBudget()`, which is plain
+JSON. Load the state, fold one event and store the result in one write transaction, such as
+`BEGIN IMMEDIATE`. Only that keeps two requests from both winning the last allowance.
+
+| Step                                            | Event                                                         |
+| ----------------------------------------------- | ------------------------------------------------------------- |
+| Create an allowance, optionally inside another  | `open`. Opening it again never resets it.                     |
+| Ask before starting work                        | `reserve`, with a stable `opId` and an upper bound            |
+| Just before sending                             | `dispatch`. Send only when the answer is `ok`.                |
+| As soon as the usage source is known            | `bind`, with the source's total before this work, or `null`   |
+| Usage was read                                  | `observe`, with the source's running total                    |
+| Work ended, was stopped or was lost             | `finish`, with `null` active time when nobody measured it     |
+| Work never started                              | `release`. After `dispatch`, it needs `proof: 'not-sent'`.    |
+| The owner restarted                             | `recover`, then `observe` and `finish` what was still running |
+| A limit changed, or a user accepted a lost cost | `grant`, with who did it in `via`                             |
+| No more work                                    | `close`. Late usage is still charged.                         |
+
+Amounts are whole millionths of a dollar and milliseconds. Every event can be delivered twice, but a
+repeated `dispatch` answers `not-reserved`, so nothing is sent twice.
+
+- **Unknown is never zero.** Sent work counts for its bound until its cost and time are both known.
+  Without a bound, nothing else is admitted under that cap (`usage-unmeasured`). An estimate of 0
+  counts as no bound. `spentMicros` is `null` when nothing was measured or entered, and
+  `remainingIsUpperBound` is true while any cost is unknown or partial.
+- **Only the rise is charged.** Usage is a running total for each source, so repeats and reordered
+  readings add nothing. Pass `opId` to `observe` when a source serves several operations. Without
+  it, a reading can't show that work was free or end work that is still running. `bind` also takes
+  a source found after the work ended.
+- **Final checks have a reserve.** Only `pool: 'final'` can use `finalReserve`. `round` names the
+  sent work it checks. If work overshoots a soft cap, its final checks still run, and together they
+  go past the cap by at most the reserve. Parallel workers share that one reserve, so size it for
+  all of them.
+- **A dimension in `strict` is a hard cap.** Each request needs an `enforced` bound, and nothing may
+  go past it. A `final` reading of complete quality frees the rest of the bound, so send one only
+  when the source can't grow. A cap that isn't `strict` is soft: it stops new work, but running work
+  can overshoot.
+- **`dispatch` checks everything again.** The deadline, the caps and known spending may have changed
+  since the hold. When it's refused, release the hold.
+- **Every level must agree.** An operation is counted once in its allowance and once in each
+  ancestor. Don't also reserve one for the nested allowance itself.
+- **Limits change only by grant,** up or down. `from` must be the current value, otherwise the
+  answer is `grant-conflict`. `null` is no limit.
+- **Accepted usage** (`accept-unmeasured`) stands in for a missing measurement until a complete one
+  replaces it. A hard cap needs an amount at least as large as the bound.
+
+`summarizeBudget(state, allowanceId)` returns what was spent, held and left. The state carries
+`version: 1`; any other version is refused as `unsupported-version` and has no summary.
+`@quirky/plugin-sdk/budget-reservations-fixtures` exports `BUDGET_FIXTURES`, data-only event
+sequences with their expected outcomes. Run them in each owner, through its own storage. Loops has
+the rules that decide whether an attempt is worth funding in
+`src/shared/fork-loops/loop-budget-allocation.ts`, but doesn't store or enforce a budget yet.
 
 ## Agent trajectories
 

@@ -1,3 +1,4 @@
+import { existsSync } from 'node:fs'
 import { GitCommandTimeoutError } from '../../shared/git-command-timeout'
 import { resolveWorktreeAddBaseRef } from '../../shared/worktree/base-ref'
 import type {
@@ -6,6 +7,7 @@ import type {
 } from '../../shared/worktree/base-ref-drift-types'
 import { withRepoRefMaintenancePaused } from './local-repo-ref-maintenance'
 import { checkoutWorkersGitArgs } from './checkout-workers-git-args'
+import { rollBackFailedWorktreeAdd } from './failed-worktree-add-rollback'
 import { gitExecFileAsync } from './runner'
 import { runWithGitReadCacheInvalidation } from './status'
 import {
@@ -274,6 +276,7 @@ async function performAddWorktree(
     options.onCheckoutProgress && !noCheckout
       ? createWorktreeCheckoutProgressReader(options.onCheckoutProgress)
       : null
+  const pathExistedBeforeAdd = existsSync(worktreePath)
   try {
     await runWorktreeAddWithMissingRegistrationRecovery({
       repoPath,
@@ -294,6 +297,9 @@ async function performAddWorktree(
         error.timeoutMs >= WORKTREE_ADD_TIMEOUT_MAX_MS
           ? stopped
           : `${stopped} To allow more time, set QUIRKY_WORKTREE_ADD_TIMEOUT_MS (milliseconds, up to ${WORKTREE_ADD_TIMEOUT_MAX_MS}) in the environment that starts Quirky on the host running Git, then restart Quirky there.`
+    }
+    if (!pathExistedBeforeAdd && existsSync(worktreePath)) {
+      await rollBackFailedWorktreeAdd(repoPath, worktreePath, branch, options, error)
     }
     throw error
   } finally {

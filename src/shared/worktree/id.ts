@@ -1,8 +1,7 @@
 import { normalizeRuntimePathForComparison } from '../cross-platform-path'
-import { WORKTREE_ID_SEPARATOR } from '../pty-session-id-format'
 import type { Repo } from '../repo-types'
 
-export { WORKTREE_ID_SEPARATOR } from '../pty-session-id-format'
+export const WORKTREE_ID_SEPARATOR = '::'
 
 export type ParsedWorktreeId = {
   repoId: string

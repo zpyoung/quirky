@@ -60,7 +60,7 @@ function withMirrorDistro(settings: RetirementPathSettings): RetirementPathSetti
   return settings
 }
 
-/** A sparse create error carries this marker only when its rollback also failed, leaving the path
+/** A create error carries this marker only when its rollback also failed, leaving the path
  *  occupied even though creation rejected. */
 export function failedWorktreeCreationNeedsRetirement(error: unknown): boolean {
   return (

@@ -2,6 +2,7 @@ import { join } from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
 import { QuirkyRuntimeService } from './quirky-runtime'
 import type { RuntimeStore } from './runtime-store-contract'
+import { viewInteractionSupport } from '../../shared/agent-session-view-reply-capabilities'
 import { SESSION_TABS_AUTHORITATIVE_INVENTORY_RUNTIME_CAPABILITY } from '../../shared/protocol-version'
 
 vi.mock('electron', () => ({
@@ -48,6 +49,16 @@ describe('runtime extraction regressions', () => {
     } finally {
       vi.unstubAllEnvs()
     }
+  })
+
+  it('offers view replies until the host is told to stop taking them', () => {
+    const settings: { nativeChatViewReplies?: boolean } = {}
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: this test exercises status with only the store surface the runtime reads during construction.
+    const runtime = new QuirkyRuntimeService({ getSettings: () => settings } as RuntimeStore)
+    const support = () => viewInteractionSupport(runtime.getStatus().capabilities)
+    expect(support()).toBe('reply')
+    settings.nativeChatViewReplies = false
+    expect(support()).toBe('publish')
   })
 
   it('reads a machine rename the same way status publishes it', () => {

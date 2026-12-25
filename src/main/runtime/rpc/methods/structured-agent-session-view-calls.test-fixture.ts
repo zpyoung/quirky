@@ -85,28 +85,36 @@ export const PHONE_OWNER: OwnerContext = {
   clientCapabilities: [STRUCTURED_AGENT_SESSION_RUNTIME_CAPABILITY]
 }
 
+const REPLY_METHOD = 'agentSession.view.reply'
+
+/** What a client sends for `fields`, for a test that crosses a transport of its own. */
+export function viewReplyParams(
+  fields: ViewReply,
+  { operationId = viewOperationId(), sessionId = HOST_TEST_SESSION } = {}
+) {
+  return {
+    envelope: {
+      sessionId,
+      clientOperationId: operationId,
+      expectedRuntimeFence: 1,
+      payloadFingerprint: structuredAgentSessionPayloadFingerprint({
+        method: REPLY_METHOD,
+        sessionId,
+        fields: { ...fields }
+      })
+    },
+    ...fields
+  }
+}
+
 /** Answers a view as its owner does, from a client of the chat rather than from `quirky view`. */
 export async function replyToView(
   fields: ViewReply,
   options: { operationId?: string; sessionId?: string; as?: OwnerContext; ctx?: RpcContext } = {}
 ): Promise<ViewReplyResult> {
-  const method = 'agentSession.view.reply'
-  const sessionId = options.sessionId ?? HOST_TEST_SESSION
   const answered = await callViewMethod(
-    method,
-    {
-      envelope: {
-        sessionId,
-        clientOperationId: options.operationId ?? viewOperationId(),
-        expectedRuntimeFence: 1,
-        payloadFingerprint: structuredAgentSessionPayloadFingerprint({
-          method,
-          sessionId,
-          fields: { ...fields }
-        })
-      },
-      ...fields
-    },
+    REPLY_METHOD,
+    viewReplyParams(fields, options),
     options.ctx ?? { ...viewCallContext(null), ...(options.as ?? DESKTOP_OWNER) }
   )
   return ViewReplyResultSchema.parse(answered)

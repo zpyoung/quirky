@@ -88,6 +88,8 @@ export type StructuredAgentSessionProviderChild = StructuredAgentSessionProvider
   readonly permissionMode?: AgentChatPermissionMode
   /** The adapter's `heldSends` for this conversation, read at each decision. */
   readonly heldSends?: () => ReadonlySet<string> | undefined
+  /** The adapter's `providerChildSuperseded` for this conversation, read at each decision. */
+  readonly superseded?: () => boolean
   readonly exitObservation?: DeferredStructuredAgentSessionEventSink['exitObservation']
   close?: StructuredAgentSessionChildClose
 }
@@ -199,6 +201,8 @@ export type StructuredAgentSessionHostDeps = {
   modelCatalog?: AgentModelCatalogService
   /** The chat-naming job: its last failure per chat, and the user's request to run it again. */
   conversationNaming?: StructuredAgentSessionConversationNaming
+  /** Whether this host takes answers from views, read at each one; absent, it does. */
+  takesViewAnswers?: () => boolean
   /** What the unified skill catalog reads from the runtime; absent, only chats the launch side
    *  registered show shared skills. */
   sharedSkills?: StructuredAgentSessionSharedSkillsDeps

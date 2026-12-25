@@ -170,6 +170,9 @@
     "unsupportedHost": "このホストはこの操作に対応していません。ワークスペースのターミナルで Git を使用してください。"
   },
   "app": {
+    "reload": {
+      "unsavedCombinedDiff": "再読み込みがキャンセルされました: 先に「すべての変更を表示」の未保存の編集内容を保存または破棄してください。"
+    },
     "saving": {
       "delayedTitle": "プロファイルのストレージ処理に通常より時間がかかっています",
       "delayedDescription": "この処理が完了するまで、その後の保存が遅れる場合があります。"
@@ -17853,6 +17856,7 @@
         "attachmentUnreadable": "このメッセージの添付ファイルを読み取れなかったため、メッセージは送信されませんでした。",
         "emptyMessage": "このメッセージは空のため、送信されませんでした。",
         "commandUnavailable": "このコマンドは {{agent}} のチャットでは使用できないため、送信されませんでした。",
+        "commandRunsAlone": "{{agent}} のチャットではこのコマンドをメッセージとして実行できないため、送信されませんでした。代わりに /{{command}} を単独で実行してください。",
         "queueFull": "Agent を待っているメッセージが多すぎたため、このメッセージは送信されませんでした。",
         "writeFailed": "Quirky はこのメッセージを Agent に渡せなかったため、送信されませんでした。",
         "cancelled": "このメッセージは Agent が処理を始める前に取り消されました。",
@@ -18589,6 +18593,13 @@
         }
       }
     },
+    "editor": {
+      "unsavedCombinedDiff": {
+        "closeTitle": "保存せずに閉じますか？",
+        "closeDescription": "次のファイルには「すべての変更を表示」で編集した未保存の内容があります。ウィンドウを閉じると破棄されます。",
+        "discardEdits": "編集内容を破棄"
+      }
+    },
     "workspace": {
       "cleanup": {
         "confirm": {
@@ -19277,6 +19288,9 @@
         "inlineVisualsTitle": "インライン表示",
         "inlineVisualsCopy": "Agent が返信内でグラフ、図、モックアップを表示できるようにします。新しく開始したチャットに適用されます。",
         "inlineVisualsToggleLabel": "インライン表示を切り替え",
+        "cardAnswersTitle": "カードからの回答",
+        "cardAnswersCopy": "Agent の質問に、カードのボタンやフォームで回答します。オフにするとカードは読み取り専用になり、メッセージで返信します。",
+        "cardAnswersToggleLabel": "カードからの回答を切り替え",
         "behaviorTitle": "動作",
         "resumeSearchUpdate": "更新",
         "resumeSearchRelaunch": "再起動",
@@ -20342,6 +20356,9 @@
     }
   },
   "sourceControl": {
+    "commit": {
+      "unconfirmed": "ホストはこのコミットを確認していません。もう一度コミットする前に、ブランチの履歴を確認してください。"
+    },
     "unlinkedPr": {
       "status": "PR #{{number}} のリンクが解除されました"
     },

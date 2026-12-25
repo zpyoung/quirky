@@ -141,7 +141,7 @@ const BODIES = {
   edit: record({
     ...ENVELOPE,
     file: known(token),
-    change: oneOf(['created', 'modified', 'deleted', 'renamed']),
+    change: known(oneOf(['created', 'modified', 'deleted', 'renamed'])),
     addedLines: count,
     removedLines: count
   }),

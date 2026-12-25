@@ -21,7 +21,7 @@ import {
   writeOpenCodeOverlayManifest,
   type OpenCodeOverlayManifest
 } from '../opencode/opencode-overlay-manifest'
-import { isSafeDescendCandidate, mirrorEntry, safeRemoveOverlay } from '../pty/overlay-mirror'
+import { isSafeDescendCandidate, mirrorInto } from '../pty/overlay-mirror'
 
 const QUIRKY_MIMOCODE_PLUGIN_FILE = 'quirky-mimocode-status.js'
 const MIMOCODE_HOOKS_DIR = 'mimocode-hooks'
@@ -35,12 +35,6 @@ function isDirectoryFollowingLinks(path: string): boolean {
   } catch {
     return false
   }
-}
-
-function mirrorInto(sourcePath: string, targetDir: string, name: string): void {
-  // MiMo may have created a same-named file in the overlay since the last launch.
-  safeRemoveOverlay(join(targetDir, name), targetDir)
-  mirrorEntry(sourcePath, join(targetDir, name))
 }
 
 // Keep MiMo-written overlay files (installed plugin deps); replace only what was mirrored last time.

@@ -26,6 +26,7 @@ import {
   normalizeWorktreeLinkedItemMetadata
 } from '../tracking-repos/worktree-metadata-normalization'
 import { backfillLegacyAutomationContexts } from '../scheduling-automations/automation-context-migration'
+import { realignZonedNextRuns } from '../scheduling-automations/automation-schedule-operations'
 import { migrateAutomationOwners } from '../../automations/automation-owner-migration'
 import {
   ENCRYPTED_SSH_PTY_OWNER_LEASE_MAX_LENGTH,
@@ -238,8 +239,13 @@ export class LoadedStateParsingOperations {
       automationRuns: automationContextMigration.state.automationRuns
     }
 
+    const zonedNextRuns = realignZonedNextRuns(result.automations)
+    if (zonedNextRuns.changed) {
+      this.runtime.loadNeedsSave = true
+    }
+
     const automationOwnerMigration = migrateAutomationOwners({
-      automations: result.automations,
+      automations: zonedNextRuns.automations,
       sshTargets: result.sshTargets,
       repos,
       folderWorkspaces: result.folderWorkspaces,

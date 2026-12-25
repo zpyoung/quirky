@@ -29,6 +29,7 @@ import {
 import { AGENT_SESSION_SHARED_SKILLS_HOST_CAPABILITY } from '../../../src/shared/native-chat-shared-skills'
 import { AGENT_SESSION_CONSULT_RUNTIME_CAPABILITY } from '../../../src/shared/consult/consult-capability'
 import { PLUGIN_AGENTS_RUNTIME_CAPABILITY } from '../../../src/shared/structured-agent-session-surface-capabilities'
+import { viewInteractionSupport } from '../../../src/shared/agent-session-view-reply-capabilities'
 import { NEEDS_YOU_CHAT_PROMPTS_CAPABILITY } from '../../../src/shared/avatar/avatar-capability'
 
 /** Structured-session features the connected host advertised; null until the status probe answers. */
@@ -78,6 +79,8 @@ export type StructuredAgentSessionHostSupport = {
   pluginAgents?: true
   /** The host says how a turn's changes behave. */
   turnBehavior?: true
+  /** The host takes the answer to a decision card; without it a decision is only shown. */
+  viewReplies?: true
 }
 
 export function structuredAgentSessionHostSupport(
@@ -119,8 +122,32 @@ export function structuredAgentSessionHostSupport(
     ...(capabilities.includes(AGENT_SESSION_TURN_BEHAVIOR_RUNTIME_CAPABILITY)
       ? { turnBehavior: true }
       : {}),
+    ...(viewInteractionSupport(capabilities) === 'reply' ? { viewReplies: true } : {}),
     sendSkills: capabilities.includes(AGENT_SESSION_SEND_SKILLS_RUNTIME_CAPABILITY),
     sharedSkills: capabilities.includes(AGENT_SESSION_SHARED_SKILLS_HOST_CAPABILITY),
     consult: capabilities.includes(AGENT_SESSION_CONSULT_RUNTIME_CAPABILITY)
+  }
+}
+
+/** A relaying desktop refuses a phone any call its own build does not know. */
+export function relayedAgentSessionHostSupport(
+  {
+    phoneConversationControl,
+    turnBehavior,
+    viewReplies,
+    ...support
+  }: StructuredAgentSessionHostSupport,
+  desktopCapabilities: readonly string[] = []
+): StructuredAgentSessionHostSupport {
+  const desktop = structuredAgentSessionHostSupport(desktopCapabilities)
+  // Every build with views relays an answer; `view-replies` is only whether its own chats take one.
+  const relaysAnswers = viewInteractionSupport(desktopCapabilities) !== 'none'
+  return {
+    ...support,
+    ...(phoneConversationControl && desktop.phoneConversationControl
+      ? { phoneConversationControl }
+      : {}),
+    ...(turnBehavior && desktop.turnBehavior ? { turnBehavior } : {}),
+    ...(viewReplies && relaysAnswers ? { viewReplies } : {})
   }
 }

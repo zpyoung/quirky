@@ -2,19 +2,14 @@
 // epoch until the rewind completes, so admission and recovery derive the same cut, and the saved
 // rewind record names the target instead of copying the history it keeps.
 
-import { isQueuedAgentJournalSubmission } from '../../../shared/agent-session-queued-submission'
 import { isAgentSessionRewindTarget } from '../../../shared/agent-session-rewind'
 import { readAgentJournalTurn } from '../../../shared/agent-session-turn-record'
-import { agentJournalLinkageFields } from '../../../shared/agent-session-journal-producer'
+import { parseAgentJournalItemKey } from '../../../shared/agent-session-journal-item-key'
+import type { AgentJournalRenderItem } from '../../../shared/agent-session-journal-types'
 import {
-  agentJournalSubmissionKey,
-  parseAgentJournalItemKey
-} from '../../../shared/agent-session-journal-item-key'
-import type {
-  AgentJournalItemBody,
-  AgentJournalRenderItem,
-  AgentJournalSubmission
-} from '../../../shared/agent-session-journal-types'
+  carriedJournalItem,
+  carriedSubmissionKeys
+} from '../agent-session-journal/journal-carried-items'
 import type { AgentSessionJournal } from '../agent-session-journal/journal-store'
 import type { JournalReplacementItem } from '../agent-session-journal/journal-epoch-replacement'
 
@@ -44,7 +39,7 @@ export function structuredRewindCut(
   const items = floor
     ? snapshot.items.filter((item) => item.sequence > floor.sequence)
     : snapshot.items
-  const { providerKey, omitted } = submissionKeys(snapshot.submissions)
+  const { providerKey, omitted } = carriedSubmissionKeys(snapshot.submissions)
   const selected = items.find((item) => item.itemId === target.itemId)
   const key = selected ? parseAgentJournalItemKey(providerKey(selected.itemId)) : null
   if (key?.provider === 'claude' && target.provider === 'claude') {
@@ -139,27 +134,7 @@ function lastListedTurn(
 
 /** The provider's key for a journal row; an accepted message keeps Quirky's own until then. */
 export function providerItemIdOf(journal: AgentSessionJournal, itemId: string): string {
-  return submissionKeys(journal.snapshot().submissions).providerKey(itemId)
-}
-
-// Accepted messages keep Quirky's key in the journal; the rebuilt epoch has no submission to tie them
-// to, so they take the provider's.
-function submissionKeys(submissions: readonly AgentJournalSubmission[]): {
-  providerKey: (itemId: string) => string
-  /** Messages a rewind never keeps: queued ones survive it on their own, rejected ones never ran. */
-  omitted: ReadonlySet<string>
-} {
-  const providerKeys = new Map<string, string>()
-  const omitted = new Set<string>()
-  for (const submission of submissions) {
-    const key = agentJournalSubmissionKey(submission.clientMessageId)
-    if (isQueuedAgentJournalSubmission(submission) || submission.dispatchState === 'rejected') {
-      omitted.add(key)
-    } else if (submission.dispatchState === 'accepted' && submission.providerItemId) {
-      providerKeys.set(key, submission.providerItemId)
-    }
-  }
-  return { providerKey: (itemId) => providerKeys.get(itemId) ?? itemId, omitted }
+  return carriedSubmissionKeys(journal.snapshot().submissions).providerKey(itemId)
 }
 
 /** The main conversation turn a row belongs to: its own Codex key on the main thread, else the turn
@@ -192,37 +167,14 @@ function turnMembership(
 
 function keptRow(
   journal: AgentSessionJournal,
-  { itemId, observedAt, turnScope, ...linkage }: AgentJournalRenderItem,
+  item: AgentJournalRenderItem,
   providerKey: (itemId: string) => string
 ): JournalReplacementItem {
-  const body = journal.itemBody(itemId)
-  const identity = parseAgentJournalItemKey(providerKey(itemId))
-  if (!body || !identity) {
+  const body = journal.itemBody(item.itemId)
+  const kept =
+    body && carriedJournalItem({ ...item, body }, journal.itemProvenance(item.itemId), providerKey)
+  if (!kept) {
     throw new Error('agent_session_rewind:missing-retained-item')
   }
-  const { ownerFence, executionOwner } = journal.itemProvenance(itemId)
-  return {
-    identity,
-    body: renameRewindTurnOpener(body, providerKey),
-    observedAt,
-    ...(turnScope ? { turnScope } : {}),
-    // The old fold's provenance, so a rewind never makes a dead generation's work current.
-    ownerFence: ownerFence ?? 0,
-    ...(executionOwner === undefined ? {} : { executionOwner }),
-    ...agentJournalLinkageFields(linkage)
-  }
-}
-
-/** A turn record names the message that opened it; it follows that message to its provider key. */
-function renameRewindTurnOpener(
-  body: AgentJournalItemBody,
-  rename: (itemId: string) => string
-): AgentJournalItemBody {
-  if (body.kind === 'turn' && body.userItemId !== undefined) {
-    return { ...body, userItemId: rename(body.userItemId) }
-  }
-  const lifecycle = body.kind === 'status' ? body.turnLifecycle : undefined
-  return body.kind === 'status' && lifecycle?.userItemId !== undefined
-    ? { ...body, turnLifecycle: { ...lifecycle, userItemId: rename(lifecycle.userItemId) } }
-    : body
+  return kept
 }

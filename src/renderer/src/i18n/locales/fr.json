@@ -170,6 +170,9 @@
     "unsupportedHost": "Cet hôte ne prend pas en charge cette action. Utilisez Git dans le terminal de l’espace de travail."
   },
   "app": {
+    "reload": {
+      "unsavedCombinedDiff": "Rechargement annulé : enregistrez ou abandonnez d'abord les modifications non enregistrées dans Afficher toutes les modifications."
+    },
     "saving": {
       "delayedTitle": "Le stockage du profil prend plus de temps que d’habitude",
       "delayedDescription": "Les prochains enregistrements peuvent être retardés jusqu’à la fin de cette opération."
@@ -17940,6 +17943,7 @@
         "attachmentUnreadable": "Une pièce jointe de ce message n'a pas pu être lue, le message n'a donc pas été envoyé.",
         "emptyMessage": "Ce message est vide, il n'a donc pas été envoyé.",
         "commandUnavailable": "Cette commande n'est pas disponible dans les chats {{agent}}, elle n'a donc pas été envoyée.",
+        "commandRunsAlone": "Les chats {{agent}} ne peuvent pas exécuter cette commande sous forme de message, elle n'a donc pas été envoyée. Exécutez plutôt /{{command}} seule.",
         "queueFull": "Trop de messages attendaient l'agent, celui-ci n'a donc pas été envoyé.",
         "writeFailed": "Quirky n'a pas pu transmettre ce message à l'agent, il n'a donc pas été envoyé.",
         "cancelled": "Ce message a été retiré avant que l'agent ne commence à le traiter.",
@@ -18674,6 +18678,13 @@
           "description": "Les onglets sélectionnés seront fermés. Les onglets épinglés resteront ouverts.",
           "confirm": "Fermer les onglets"
         }
+      }
+    },
+    "editor": {
+      "unsavedCombinedDiff": {
+        "closeTitle": "Fermer sans enregistrer ?",
+        "closeDescription": "Ces fichiers contiennent des modifications non enregistrées dans Afficher toutes les modifications. Fermer la fenêtre les supprimera.",
+        "discardEdits": "Abandonner les modifications"
       }
     },
     "workspace": {
@@ -19411,6 +19422,9 @@
         "inlineVisualsTitle": "Visuels intégrés",
         "inlineVisualsCopy": "Laissez l'agent afficher des graphiques, des diagrammes et des maquettes dans ses réponses. S'applique aux nouveaux chats.",
         "inlineVisualsToggleLabel": "Activer/désactiver les visuels intégrés",
+        "cardAnswersTitle": "Réponses depuis les cartes",
+        "cardAnswersCopy": "Répondez à la question d'un agent avec les boutons et les formulaires de sa carte. Si cette option est désactivée, les cartes sont en lecture seule et vous répondez par message.",
+        "cardAnswersToggleLabel": "Activer/désactiver les réponses depuis les cartes",
         "behaviorTitle": "Comportement",
         "resumeSearchUpdate": "mise à jour",
         "resumeSearchRelaunch": "relancer",
@@ -20340,6 +20354,9 @@
     }
   },
   "sourceControl": {
+    "commit": {
+      "unconfirmed": "L’hôte n’a pas confirmé ce commit. Consultez l’historique de la branche avant de recommencer."
+    },
     "unlinkedPr": {
       "status": "PR #{{number}} non lié"
     },

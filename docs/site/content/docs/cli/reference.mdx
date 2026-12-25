@@ -212,6 +212,33 @@ If the send reply is lost, repeat the exact command with `--retry-request <reque
 same host. It recovers that request without starting a fresh send. If the host predates `agent send` or
 `agent wait`, update Quirky on that host; the CLI never falls back to typing into a terminal.
 
+## Show a view in chat
+
+An agent running as a Quirky chat can show a comparison, a choice or a form in that chat. Start from an
+example:
+
+```bash
+quirky view guide --example choice > view.json
+quirky view open --spec @view.json --json
+```
+
+`quirky view guide` prints the format, every component and what the host supports. Other examples are
+`comparison`, `form`, `resource` and `resource-unavailable`. Change a view with the `viewId` and
+`version` you got, so an older change can't replace a newer one:
+
+```bash
+quirky view patch --id <viewId> --expected-version 1 --patch @patch.json --json
+quirky view get --id <viewId> --json
+quirky view close --id <viewId> --expected-version 2 --json
+```
+
+An answer arrives in the chat as an ordinary user message that starts with `My answer to`. It never
+approves a tool, a command or a permission. To stop a host from taking answers from cards, turn off
+**Settings > Chat > Answers from cards** or run `quirky settings set nativeChatViewReplies false`.
+
+`view list` and `view show` are different commands, for the [workspace views](#worktrees) saved on a
+host.
+
 ## Terminals
 
 ```bash

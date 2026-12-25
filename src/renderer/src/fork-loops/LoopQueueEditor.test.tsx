@@ -5,6 +5,7 @@ import { act, cleanup, fireEvent, render, screen, within } from '@testing-librar
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { useAppStore } from '@/store'
 import type { LoopSnapshot } from '../../../shared/fork-loops/loop-types'
+import { LOCAL_LOOP_HOST } from './loop-host'
 import { LoopQueueEditor } from './LoopQueueEditor'
 
 const initialState = useAppStore.getInitialState()
@@ -78,6 +79,7 @@ describe('LoopQueueEditor', () => {
           preset: 'until-done',
           config: { ...makeLoop().config, promptSource: { kind: 'repeat', body: 'go' } }
         })}
+        host={LOCAL_LOOP_HOST}
       />
     )
 
@@ -87,7 +89,9 @@ describe('LoopQueueEditor', () => {
   it('lists items in position order and marks the in-flight one', () => {
     installQueueApi()
     const loop = makeLoop()
-    render(<LoopQueueEditor loop={{ ...loop, queue: loop.queue?.toReversed() }} />)
+    render(
+      <LoopQueueEditor loop={{ ...loop, queue: loop.queue?.toReversed() }} host={LOCAL_LOOP_HOST} />
+    )
 
     const bodies = screen.getAllByRole('listitem').map((row) => row.textContent)
     expect(bodies[0]).toContain('Write the parser')
@@ -97,7 +101,7 @@ describe('LoopQueueEditor', () => {
 
   it('offers no edit, move, or remove on the in-flight item', () => {
     installQueueApi()
-    render(<LoopQueueEditor loop={makeLoop()} />)
+    render(<LoopQueueEditor loop={makeLoop()} host={LOCAL_LOOP_HOST} />)
 
     expect(within(itemRow('Write the parser')).queryAllByRole('button')).toHaveLength(0)
     expect(within(itemRow('Add the tests')).getAllByRole('button').length).toBeGreaterThan(0)
@@ -105,7 +109,7 @@ describe('LoopQueueEditor', () => {
 
   it('adds an item with the typed body and applies the returned snapshot', async () => {
     const queue = installQueueApi()
-    render(<LoopQueueEditor loop={makeLoop()} />)
+    render(<LoopQueueEditor loop={makeLoop()} host={LOCAL_LOOP_HOST} />)
 
     fireEvent.change(screen.getByLabelText('New queue item'), {
       target: { value: '  Ship it  ' }
@@ -120,7 +124,7 @@ describe('LoopQueueEditor', () => {
 
   it('does not add an empty item', () => {
     const queue = installQueueApi()
-    render(<LoopQueueEditor loop={makeLoop()} />)
+    render(<LoopQueueEditor loop={makeLoop()} host={LOCAL_LOOP_HOST} />)
 
     expect(screen.getByRole('button', { name: 'Add' })).toBeDisabled()
     expect(queue).not.toHaveBeenCalled()
@@ -128,7 +132,7 @@ describe('LoopQueueEditor', () => {
 
   it('moves a pending item up and down to its neighbour position', async () => {
     const queue = installQueueApi()
-    render(<LoopQueueEditor loop={makeLoop()} />)
+    render(<LoopQueueEditor loop={makeLoop()} host={LOCAL_LOOP_HOST} />)
 
     await act(async () => {
       fireEvent.click(within(itemRow('Add the tests')).getByRole('button', { name: 'Move down' }))
@@ -143,7 +147,7 @@ describe('LoopQueueEditor', () => {
 
   it('cannot move the first pending item above the in-flight item or the last one down', () => {
     installQueueApi()
-    render(<LoopQueueEditor loop={makeLoop()} />)
+    render(<LoopQueueEditor loop={makeLoop()} host={LOCAL_LOOP_HOST} />)
 
     expect(within(itemRow('Add the tests')).getByRole('button', { name: 'Move up' })).toBeDisabled()
     expect(
@@ -161,7 +165,7 @@ describe('LoopQueueEditor', () => {
         { id: 'q-3', position: 3, body: 'Update the docs', state: 'done' }
       ]
     })
-    render(<LoopQueueEditor loop={loop} />)
+    render(<LoopQueueEditor loop={loop} host={LOCAL_LOOP_HOST} />)
 
     const done = itemRow('Shipped already')
     expect(within(done).getByRole('button', { name: 'Edit' })).toBeEnabled()
@@ -184,7 +188,7 @@ describe('LoopQueueEditor', () => {
 
   it('removes an item', async () => {
     const queue = installQueueApi()
-    render(<LoopQueueEditor loop={makeLoop()} />)
+    render(<LoopQueueEditor loop={makeLoop()} host={LOCAL_LOOP_HOST} />)
 
     await act(async () => {
       fireEvent.click(within(itemRow('Update the docs')).getByRole('button', { name: 'Remove' }))
@@ -195,7 +199,7 @@ describe('LoopQueueEditor', () => {
 
   it('edits an item body', async () => {
     const queue = installQueueApi()
-    render(<LoopQueueEditor loop={makeLoop()} />)
+    render(<LoopQueueEditor loop={makeLoop()} host={LOCAL_LOOP_HOST} />)
 
     fireEvent.click(within(itemRow('Add the tests')).getByRole('button', { name: 'Edit' }))
     fireEvent.change(screen.getByLabelText('Edit queue item'), {
@@ -211,7 +215,7 @@ describe('LoopQueueEditor', () => {
   it('shows the error and keeps the editor usable when a queue call fails', async () => {
     const queue = installQueueApi()
     queue.mockRejectedValueOnce(new Error('loop_invalid_transition'))
-    render(<LoopQueueEditor loop={makeLoop()} />)
+    render(<LoopQueueEditor loop={makeLoop()} host={LOCAL_LOOP_HOST} />)
 
     await act(async () => {
       fireEvent.click(within(itemRow('Update the docs')).getByRole('button', { name: 'Remove' }))
@@ -222,7 +226,7 @@ describe('LoopQueueEditor', () => {
 
   it('shows an empty state when the queue has no items', () => {
     installQueueApi()
-    render(<LoopQueueEditor loop={makeLoop({ queue: [] })} />)
+    render(<LoopQueueEditor loop={makeLoop({ queue: [] })} host={LOCAL_LOOP_HOST} />)
 
     expect(screen.getByText('The queue is empty')).toBeInTheDocument()
   })

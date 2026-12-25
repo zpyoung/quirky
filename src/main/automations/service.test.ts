@@ -64,8 +64,8 @@ describe('AutomationService', () => {
       agentId: 'claude',
       projectId: 'r1',
       workspaceMode: 'existing',
-      workspaceId: 'wt1',
-      timezone: 'UTC',
+      workspaceId: 'r1::/repo',
+      timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
       rrule: 'FREQ=DAILY;BYHOUR=9;BYMINUTE=0',
       dtstart: new Date('2026-05-12T00:00:00').getTime()
     })
@@ -104,7 +104,7 @@ describe('AutomationService', () => {
       agentId: 'claude',
       projectId: 'r1',
       workspaceMode: 'existing',
-      workspaceId: 'wt1',
+      workspaceId: 'r1::/repo',
       timezone: 'UTC',
       rrule: 'FREQ=DAILY;BYHOUR=9;BYMINUTE=0',
       dtstart: new Date('2026-05-14T00:00:00Z').getTime()
@@ -652,8 +652,8 @@ describe('AutomationService', () => {
       agentId: 'claude',
       projectId: 'r1',
       workspaceMode: 'existing',
-      workspaceId: 'wt1',
-      timezone: 'UTC',
+      workspaceId: 'r1::/repo',
+      timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
       rrule: 'FREQ=DAILY;BYHOUR=9;BYMINUTE=0',
       dtstart: new Date('2026-05-12T00:00:00').getTime()
     })
@@ -663,8 +663,8 @@ describe('AutomationService', () => {
       agentId: 'claude',
       projectId: 'r1',
       workspaceMode: 'existing',
-      workspaceId: 'wt1',
-      timezone: 'UTC',
+      workspaceId: 'r1::/repo',
+      timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
       rrule: 'FREQ=DAILY;BYHOUR=9;BYMINUTE=0',
       dtstart: new Date('2026-05-12T00:00:00').getTime()
     })
@@ -710,7 +710,7 @@ describe('AutomationService', () => {
       projectId: 'r1',
       workspaceMode: 'existing',
       workspaceId: 'wt1',
-      timezone: 'UTC',
+      timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
       rrule: 'FREQ=DAILY;BYHOUR=9;BYMINUTE=0',
       dtstart: new Date('2026-05-12T00:00:00').getTime(),
       enabled: false
@@ -739,8 +739,8 @@ describe('AutomationService', () => {
       agentId: 'claude',
       projectId: 'r1',
       workspaceMode: 'existing',
-      workspaceId: 'wt1',
-      timezone: 'UTC',
+      workspaceId: 'r1::/repo',
+      timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
       rrule: '0 9 * * *',
       dtstart: new Date('2026-05-12T00:00:00').getTime()
     })
@@ -750,8 +750,8 @@ describe('AutomationService', () => {
       agentId: 'claude',
       projectId: 'r1',
       workspaceMode: 'existing',
-      workspaceId: 'wt1',
-      timezone: 'UTC',
+      workspaceId: 'r1::/repo',
+      timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
       rrule: '0 9 * * *',
       dtstart: new Date('2026-05-12T00:00:00').getTime()
     })
@@ -796,8 +796,8 @@ describe('AutomationService', () => {
       agentId: 'claude',
       projectId: 'r1',
       workspaceMode: 'existing',
-      workspaceId: 'wt1',
-      timezone: 'UTC',
+      workspaceId: 'r1::/repo',
+      timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
       rrule: '0 9 * * *',
       dtstart: new Date('2026-05-12T00:00:00').getTime()
     })

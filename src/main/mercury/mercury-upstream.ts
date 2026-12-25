@@ -15,6 +15,7 @@ export {
   assertTrustedHttpsOrigin,
   extractProviderErrorMessage,
   fetchBoundedText,
+  MercuryTransportError,
   redactSecrets,
   type MercuryFetch
 } from './mercury-upstream-http'

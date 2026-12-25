@@ -40,7 +40,8 @@ test('packed pipelines plugin runs independently for library, revisions, and his
 
   const commands = [
     ...manifest.contributes.commands.map((c) => c.id),
-    ...manifest.contributes.provides.map((p) => p.handler)
+    ...manifest.contributes.provides.map((p) => p.handler),
+    ...manifest.contributes.liveResources.map((r) => r.handler)
   ]
   const { default: plugin } = await import(pathToFileURL(join(path, manifest.main)).href)
   const invoke = await preparePlugin(plugin, commands)

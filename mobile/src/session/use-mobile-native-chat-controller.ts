@@ -3,7 +3,10 @@ import type { AgentSessionSlashCommand } from '../../../src/shared/agent-session
 import type { RpcClient } from '../transport/rpc-client'
 import type { ConnectionState } from '../transport/types'
 import type { MobileNativeChatTab } from './mobile-native-chat-eligibility'
-import type { StructuredAgentSessionHostSupport } from './mobile-structured-agent-session-host-support'
+import {
+  relayedAgentSessionHostSupport,
+  type StructuredAgentSessionHostSupport
+} from './mobile-structured-agent-session-host-support'
 import { useMobileNativeChatAskDismiss } from './use-mobile-native-chat-ask-dismiss'
 import { useMobileNativeChatDrafts } from './use-mobile-native-chat-drafts'
 import { useMobileNativeChatFileSearch } from './use-mobile-native-chat-file-search'
@@ -32,7 +35,6 @@ import { useMobileChatOutbox } from './use-mobile-chat-outbox'
 import { useMobileChatTranscriptSnapshot } from './use-mobile-chat-transcript-snapshot'
 import { useHostDescriptor } from '../transport/host-descriptor-store'
 import { WorkspaceServerContext } from '../transport/workspace-server-context'
-import { AGENT_SESSION_PHONE_CONVERSATION_CONTROL_CAPABILITY } from '../../../src/shared/agent-session-runtime-capabilities'
 
 export type { MobileNativeChatController } from './mobile-native-chat-controller-contract'
 
@@ -78,12 +80,15 @@ export function useMobileNativeChatController(args: {
     avatarThread = false
   } = args
   const relay = useContext(WorkspaceServerContext)
-  const agentSessionHostSupport =
-    relay &&
-    executionHostSupport?.phoneConversationControl &&
-    !relay.desktopCapabilities?.includes(AGENT_SESSION_PHONE_CONVERSATION_CONTROL_CAPABILITY)
-      ? { ...executionHostSupport, phoneConversationControl: false }
-      : executionHostSupport
+  const relayed = relay !== undefined
+  const desktopCapabilities = relay?.desktopCapabilities
+  const agentSessionHostSupport = useMemo(
+    () =>
+      relayed && executionHostSupport
+        ? relayedAgentSessionHostSupport(executionHostSupport, desktopCapabilities)
+        : executionHostSupport,
+    [desktopCapabilities, executionHostSupport, relayed]
+  )
   const {
     activeChatAgent,
     activeChatAgentRef,
@@ -447,6 +452,7 @@ export function useMobileNativeChatController(args: {
         }
       : {}),
     nativeChatConsult: activeChatStructured ? structuredConsult : null,
+    nativeChatDecisions: activeChatStructured ? structuredNativeChat.decisions : null,
     nativeChatAgentWorking,
     ...(usageLimitContinuation
       ? {
