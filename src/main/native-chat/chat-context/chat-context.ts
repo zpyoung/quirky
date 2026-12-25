@@ -11,8 +11,7 @@ import {
   type ContextRequestReport,
   type ContextResource
 } from '../../../shared/chat-context/chat-context'
-import { looksSecret } from '../../../shared/bots/bot-memory-lines'
-import { holdsSecretPattern } from '../../../shared/crash-report-redaction'
+import { looksLikeCredential } from '../../../shared/credential-like-text'
 import type { JournalHostDatabase } from '../agent-session-journal/journal-host-database'
 import {
   ChatContextRecords,
@@ -25,9 +24,6 @@ import { effectiveContext, sentBytes, type EffectiveContext } from './effective-
 export type ChatContextResources = (keys: ChatContextScopeKeys) => readonly ContextResource[]
 
 type Room = { windowTokens: number | null; conversationTokens: number | null }
-
-const looksLikeCredential = (text: string): boolean =>
-  holdsSecretPattern(text) || text.split('\n').some(looksSecret)
 
 /** A link needs no user name, and a token often stands there. */
 function namesAnAccount(link: string): boolean {
