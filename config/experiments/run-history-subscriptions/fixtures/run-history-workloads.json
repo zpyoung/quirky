@@ -1,0 +1,29 @@
+{
+  "seed": 129,
+  "workloads": [
+    {
+      "runs": 10,
+      "sha256": "720404a1e9c2d3b1939e6d1656a167f4a5dac61f98b5232bd0f9b2ba025eaa5b",
+      "seededRuns": 12,
+      "stageCommits": 59,
+      "costCorrections": 37,
+      "completedRuns": 0
+    },
+    {
+      "runs": 100,
+      "sha256": "32e8e6c70edfec1421511d90a538aa1a57b79c7fe26dcf89d6fd4c3c56bc74b0",
+      "seededRuns": 110,
+      "stageCommits": 190,
+      "costCorrections": 130,
+      "completedRuns": 2
+    },
+    {
+      "runs": 1000,
+      "sha256": "4b68f6ad0281beab789424c5e8d8ce047ab6c01e1de1bb6cf76ec3fdefe4fddb",
+      "seededRuns": 1100,
+      "stageCommits": 353,
+      "costCorrections": 287,
+      "completedRuns": 1
+    }
+  ]
+}

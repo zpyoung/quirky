@@ -30,6 +30,9 @@ const gitCommitOutcomeSchema = z
   .nullish()
   .transform((value) => ({ success: value?.success, error: value?.error }))
 
+export const GIT_COMMIT_UNCONFIRMED =
+  'The host did not confirm the commit, so it may still be running. Refresh to check before committing again.'
+
 export const gitCommitRun = rpcResultOrThrowMessage({
   name: 'git.commit-staged',
   method: 'git.commit',

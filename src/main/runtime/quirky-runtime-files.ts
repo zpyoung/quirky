@@ -178,14 +178,16 @@ export class RuntimeFileCommands {
     grantId: string,
     absolutePath: string,
     content: string,
-    clientId?: string
+    clientId?: string,
+    requireLosslessUtf8?: boolean
   ) {
     return this.artifacts.writeTerminalArtifactFile(
       worktreeSelector,
       grantId,
       absolutePath,
       content,
-      clientId
+      clientId,
+      requireLosslessUtf8
     )
   }
 

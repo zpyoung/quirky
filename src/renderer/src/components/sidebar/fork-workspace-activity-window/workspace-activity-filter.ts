@@ -1,7 +1,10 @@
 import type { Repo } from '../../../../../shared/repo-types'
 import type { Worktree } from '../../../../../shared/worktree/types'
 import type { ExecutionHostId } from '../../../../../shared/execution-host'
-import { getWorktreeVisitTimestamp } from '@/lib/worktree-visit-recency'
+import {
+  workspaceActivityCutoff,
+  workspaceActivityTime
+} from '../../../../../shared/fork-workspace-activity-window/workspace-activity-recency'
 import type { WorkspaceActivityWindow } from '../../../../../shared/fork-workspace-activity-window/workspace-activity-window'
 
 export type WorkspaceActivityFilterContext = {
@@ -12,38 +15,6 @@ export type WorkspaceActivityFilterContext = {
   selectedWorkspaceId: string | null
   selectedHostId: ExecutionHostId | null
   now: number
-}
-
-export function workspaceActivityWindowDays(
-  window: WorkspaceActivityWindow,
-  customDays: number
-): number | null {
-  if (window === 'today') {
-    return 1
-  }
-  if (window === 'week') {
-    return 7
-  }
-  if (window === 'month') {
-    return 30
-  }
-  if (window === 'custom') {
-    return customDays
-  }
-  return null
-}
-
-function activityTime(
-  worktree: Worktree,
-  context: WorkspaceActivityFilterContext,
-  repoMap: Map<string, Repo>
-): number {
-  const visited = getWorktreeVisitTimestamp(context.lastVisitedAtByWorktreeId, worktree) ?? 0
-  const exited = getWorktreeVisitTimestamp(context.workspaceActivityExitStamps, worktree) ?? 0
-  return (
-    Math.max(worktree.lastActivityAt || 0, visited, exited) ||
-    (worktree.createdAt ?? repoMap.get(worktree.repoId)?.addedAt ?? 0)
-  )
 }
 
 export function isSelectedActivityWorkspace(
@@ -70,24 +41,21 @@ export function createActivityFilterPredicate(
   context: WorkspaceActivityFilterContext | undefined,
   repoMap: Map<string, Repo>
 ): ((worktree: Worktree) => boolean) | null {
-  if (
-    !context ||
-    context.workspaceActivityWindow === 'all' ||
-    context.workspaceActivityWindow === 'live-only'
-  ) {
+  if (!context) {
     return null
   }
-  const days = workspaceActivityWindowDays(
+  const cutoff = workspaceActivityCutoff(
     context.workspaceActivityWindow,
-    context.workspaceActivityCustomDays
+    context.workspaceActivityCustomDays,
+    context.now
   )
-  if (days === null) {
+  if (cutoff === null) {
     return null
   }
-  const cutoff = context.now - days * 86400000
+  const stamps = [context.lastVisitedAtByWorktreeId, context.workspaceActivityExitStamps]
   return (worktree) =>
     isSelectedActivityWorkspace(worktree, context) ||
-    activityTime(worktree, context, repoMap) >= cutoff
+    workspaceActivityTime(worktree, stamps, repoMap.get(worktree.repoId)?.addedAt) >= cutoff
 }
 
 export function filterWorktreesByActivity(

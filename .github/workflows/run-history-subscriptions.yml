@@ -1,0 +1,49 @@
+name: Run History subscription experiment
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review, converted_to_draft]
+    paths:
+      - '.github/workflows/run-history-subscriptions.yml'
+      - 'config/experiments/run-history-subscriptions/**'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: run-history-subscriptions-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  benchmark:
+    if: github.event_name != 'pull_request' || github.event.pull_request.draft != true
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      EXPERIMENT: config/experiments/run-history-subscriptions
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+      - uses: ./.github/actions/install-node-dependencies
+      # Installed apart from the app, so Chord never enters its lockfile.
+      - name: Install the experiment's pinned dependencies
+        working-directory: config/experiments/run-history-subscriptions
+        run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: Typecheck the experiment
+        env:
+          TSRS_FAST: '0'
+        run: >-
+          node config/scripts/run-oxlint.mjs --threads=2 --no-ignore --type-check-only --
+          "$EXPERIMENT/src"
+      - name: Check the gates, then measure
+        working-directory: config/experiments/run-history-subscriptions
+        run: npm run experiment -- --out "$RUNNER_TEMP/run-history-subscriptions"
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: run-history-subscriptions
+          path: ${{ runner.temp }}/run-history-subscriptions
+          if-no-files-found: error

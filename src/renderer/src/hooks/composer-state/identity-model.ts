@@ -22,6 +22,8 @@ export type ComposerIdentityModel = {
   setBranchNameOverride: React.Dispatch<React.SetStateAction<string | undefined>>
   parentWorktreeId: string | null
   setParentWorktreeId: React.Dispatch<React.SetStateAction<string | null>>
+  workspaceTags: string[]
+  setWorkspaceTags: React.Dispatch<React.SetStateAction<string[]>>
   branchNameOverridePreservesNameEdits: boolean
   setBranchNameOverridePreservesNameEdits: React.Dispatch<React.SetStateAction<boolean>>
   smartNameMode: SmartNameMode

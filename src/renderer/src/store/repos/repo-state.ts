@@ -242,6 +242,7 @@ export type RepoSlice = {
       linkedTaskSourceContext?: FolderWorkspace['linkedTaskSourceContext']
       createdWithAgent?: FolderWorkspace['createdWithAgent']
       pendingFirstAgentMessageRename?: boolean
+      tags?: string[]
     },
     options: FolderWorkspacePathStatusRouteOptions
   ) => Promise<FolderWorkspace | null>

@@ -1,5 +1,8 @@
 import { createHash } from 'node:crypto'
-import { nextAutomationOccurrenceAfter } from '../../shared/automation-schedule-occurrences'
+import {
+  isNextRunOutsideZoneSchedule,
+  nextAutomationOccurrenceAfter
+} from '../../shared/automation-schedule-occurrences'
 import {
   BOT_CHECK_BACK_MS,
   BOT_SEED_JOURNAL_LINES,
@@ -305,6 +308,17 @@ export class BotScheduler {
         this.saveNextRun(bot.id, now)
         continue
       }
+      // earlier builds computed the next run on the host's clock
+      if (
+        isNextRunOutsideZoneSchedule(
+          { ...schedule, dtstart: schedule.confirmedAt },
+          schedule.nextRunAt
+        )
+      ) {
+        const after = Math.min(now, schedule.nextRunAt)
+        this.saveNextRun(bot.id, after, schedule.confirmedAt, schedule.nextRunAt)
+        continue
+      }
       if (schedule.nextRunAt > now) {
         continue
       }
@@ -343,7 +357,7 @@ export class BotScheduler {
    * Writes only the schedule's next run onto the bot as it is now, so a pause or edit isn't undone.
    * With `confirmedAt` and `due`, only while the schedule is still the one that fell due.
    */
-  private saveNextRun(botId: string, now: number, confirmedAt?: number, due?: number): boolean {
+  private saveNextRun(botId: string, after: number, confirmedAt?: number, due?: number): boolean {
     const bot = this.deps.runtime.store.getBot(botId)
     if (bot === null || bot.schedule === null || bot.schedule.confirmedAt === null) {
       return false
@@ -356,7 +370,12 @@ export class BotScheduler {
     }
     let nextRunAt: number | null
     try {
-      nextRunAt = nextAutomationOccurrenceAfter(bot.schedule.rrule, bot.schedule.confirmedAt, now)
+      nextRunAt = nextAutomationOccurrenceAfter(
+        bot.schedule.rrule,
+        bot.schedule.confirmedAt,
+        after,
+        bot.schedule.timezone
+      )
     } catch {
       nextRunAt = null
     }

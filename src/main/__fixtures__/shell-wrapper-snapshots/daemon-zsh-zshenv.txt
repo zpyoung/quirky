@@ -293,7 +293,8 @@ __quirky_deferred_init() {
   fi
   unset __quirky_claude_binary
   if [[ -n "${_quirky_histfile:-}" ]]; then
-    HISTFILE="$_quirky_histfile"
+    HISTFILE=
+    builtin fc -p "$_quirky_histfile"
   fi
   if __quirky_has_feature ready; then
     # Why: capture the prior zle-line-init so the marker chains to it. On a

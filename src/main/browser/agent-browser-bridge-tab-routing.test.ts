@@ -441,8 +441,9 @@ describe('AgentBrowserBridge', () => {
 
   describe('while an agent drives a tab', () => {
     const agentPages = new Set<string>()
+    let tabs = new Map<string, number>()
     const agentOnTabA = (): AgentBrowserBridge => {
-      const tabs = new Map([
+      tabs = new Map([
         ['tab-a', 1],
         ['tab-b', 2],
         ['tab-c', 3]
@@ -452,16 +453,18 @@ describe('AgentBrowserBridge', () => {
         ['tab-b', 'wt-1'],
         ['tab-c', 'wt-1']
       ])
-      const guests = new Map(
-        [...tabs].map(([tabId, id]) => [id, mockWebContents(id, `https://${tabId}.com`, tabId)])
+      webContentsFromIdMock.mockImplementation((id: number) =>
+        [...tabs.values()].includes(id) ? mockWebContents(id) : null
       )
-      webContentsFromIdMock.mockImplementation((id: number) => guests.get(id) ?? null)
       const b = new AgentBrowserBridge(
         mockBrowserManager(tabs, worktrees, {
           isAgentUsingPage: (id: string) => agentPages.has(id),
           beginAgentCommand: (id: string) => {
             agentPages.add(id)
             return { agent: false, run: (execute) => execute(), end: () => {} }
+          },
+          resumeAgentActivity: (id: string) => {
+            agentPages.add(id)
           }
         })
       )
@@ -470,6 +473,57 @@ describe('AgentBrowserBridge', () => {
       agentPages.add('tab-a')
       return b
     }
+    const dropGuest = (b: AgentBrowserBridge, tabId: string): void => {
+      void b.onTabClosed(tabs.get(tabId)!)
+      tabs.delete(tabId)
+      agentPages.delete(tabId)
+    }
+    const rebuildGuest = (b: AgentBrowserBridge, tabId: string, webContentsId: number): void => {
+      tabs.set(tabId, webContentsId)
+      b.onGuestRebuilt(tabId, webContentsId)
+    }
+
+    it('returns to that tab after its guest is rebuilt, with the pick the user made still waiting', () => {
+      const b = agentOnTabA()
+
+      b.onTabChanged(3, 'wt-1')
+      dropGuest(b, 'tab-a')
+      expect(b.getActivePageId('wt-1')).toBe('tab-c')
+      rebuildGuest(b, 'tab-a', 4)
+      expect(b.getActivePageId('wt-1')).toBe('tab-a')
+
+      agentPages.clear()
+      expect(b.getActivePageId('wt-1')).toBe('tab-c')
+    })
+
+    it.each([
+      ['first', ['tab-a', 'tab-b']],
+      ['last', ['tab-b', 'tab-a']]
+    ])(
+      'returns to that tab when its fallback is rebuilt too and it comes back %s',
+      (_order, rebuilt) => {
+        const b = agentOnTabA()
+
+        dropGuest(b, 'tab-a')
+        dropGuest(b, 'tab-b')
+        expect(b.getActivePageId('wt-1')).toBe('tab-c')
+        rebuilt.forEach((tabId, index) => rebuildGuest(b, tabId, 4 + index))
+
+        expect(b.getActivePageId('wt-1')).toBe('tab-a')
+      }
+    )
+
+    it('keeps a waiting pick whose own guest is rebuilt', () => {
+      const b = agentOnTabA()
+
+      b.onTabChanged(3, 'wt-1')
+      dropGuest(b, 'tab-c')
+      rebuildGuest(b, 'tab-c', 4)
+      expect(b.getActivePageId('wt-1')).toBe('tab-a')
+
+      agentPages.clear()
+      expect(b.getActivePageId('wt-1')).toBe('tab-c')
+    })
 
     it('keeps unpinned commands on that tab until it goes idle when the user picks another', () => {
       const b = agentOnTabA()

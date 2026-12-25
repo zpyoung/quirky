@@ -190,7 +190,7 @@ export function createAutomation(
     rrule: input.rrule,
     dtstart: input.dtstart,
     enabled: input.enabled ?? true,
-    nextRunAt: nextAutomationOccurrenceAfter(input.rrule, input.dtstart, now),
+    nextRunAt: nextAutomationOccurrenceAfter(input.rrule, input.dtstart, now, input.timezone),
     missedRunPolicy: 'run_once_within_grace',
     missedRunGraceMinutes: input.missedRunGraceMinutes ?? 720,
     createdAt: now,
@@ -211,12 +211,17 @@ export function createAutomation(
 }
 
 /** Runs missed during a deliberate pause stay skipped; missed-run grace covers downtime only. */
-function nextRunAtOnResume(current: Automation): number {
+function nextRunAtFromNow(automation: Automation): number {
   try {
-    return nextAutomationOccurrenceAfter(current.rrule, current.dtstart, Date.now())
+    return nextAutomationOccurrenceAfter(
+      automation.rrule,
+      automation.dtstart,
+      Date.now(),
+      automation.timezone
+    )
   } catch {
-    // An unreadable stored schedule must not block resuming; the scheduler reports it when due.
-    return current.nextRunAt
+    // An unreadable stored schedule must not block the edit; the scheduler reports it when due.
+    return automation.nextRunAt
   }
 }
 
@@ -260,6 +265,7 @@ export function updateAutomation(
   const contexts = getAutomationContextsForRepo(repo, operations.state.projectHostSetups ?? [])
   const rrule = updates.rrule ?? current.rrule
   const dtstart = updates.dtstart ?? current.dtstart
+  const timezone = updates.timezone ?? current.timezone
   const scheduleChanged = updates.rrule !== undefined || updates.dtstart !== undefined
   const resumed = !current.enabled && definedUpdates.enabled === true
   const workspaceMode = updates.workspaceMode ?? current.workspaceMode
@@ -333,9 +339,9 @@ export function updateAutomation(
     rrule,
     dtstart,
     nextRunAt: scheduleChanged
-      ? nextAutomationOccurrenceAfter(rrule, dtstart, Date.now())
-      : resumed
-        ? nextRunAtOnResume(current)
+      ? nextAutomationOccurrenceAfter(rrule, dtstart, Date.now(), timezone)
+      : resumed || timezone !== current.timezone
+        ? nextRunAtFromNow({ ...current, timezone })
         : current.nextRunAt,
     updatedAt: Date.now()
   }

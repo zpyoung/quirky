@@ -1,8 +1,14 @@
 import { describe, expect, it, vi } from 'vitest'
-import { mkdtemp, realpath, symlink, writeFile } from 'node:fs/promises'
+import { mkdtemp, readFile, realpath, symlink, writeFile } from 'node:fs/promises'
+import type * as FsPromises from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { enoent, resolveAuthorizedPathMock, statMock } from './quirky-runtime-files-mock-registry'
+import {
+  enoent,
+  renameMock,
+  resolveAuthorizedPathMock,
+  statMock
+} from './quirky-runtime-files-mock-registry'
 import {
   createRuntimeFileCommands,
   useRuntimeFileCommandsLifecycle
@@ -12,6 +18,9 @@ import {
   resolveTerminalArtifactPath,
   useTerminalArtifactTempFiles
 } from './quirky-runtime-files-terminal-artifact-fixtures'
+import type { QuirkyRuntimeService } from './quirky-runtime'
+import { eraseRpcMethods } from './rpc/core'
+import { FILE_TERMINAL_ARTIFACT_METHODS } from './rpc/methods/files-terminal-artifact-methods'
 
 vi.mock('fs', async () => (await import('./quirky-runtime-files-mock-registry')).fsModuleMock())
 vi.mock('fs/promises', async () =>
@@ -106,6 +115,33 @@ describe('RuntimeFileCommands', () => {
           'client-a'
         )
       ).resolves.toEqual({ ok: true })
+    })
+
+    it('refuses a phone save over non-UTF-8 text but lets a desktop convert it', async () => {
+      const latin1 = Buffer.from('caf\xe9,1\n', 'latin1')
+      const artifactPath = await tempFile('menu.csv', '')
+      await writeFile(artifactPath, latin1)
+      const { rename } = await vi.importActual<typeof FsPromises>('fs/promises')
+      renameMock.mockImplementation(rename)
+      resolveAuthorizedPathMock.mockImplementation(async (p: string) => p)
+      const { commands } = createRuntimeFileCommands({ path: '/repo' })
+      const target = absoluteFileTarget(await resolveTerminalArtifactPath(commands, artifactPath))
+      const write = eraseRpcMethods(FILE_TERMINAL_ARTIFACT_METHODS).find(
+        ({ name }) => name === 'files.writeTerminalArtifact'
+      )
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: this handler calls only the runtime's file commands.
+      const runtime = commands as unknown as QuirkyRuntimeService
+      const saveFrom = async (clientKind: 'mobile' | 'runtime', content: string) =>
+        write?.handler(
+          { worktree: 'id:wt-1', ...target, content },
+          { runtime, clientId: 'client-a', clientKind }
+        )
+
+      await expect(saveFrom('mobile', 'caf\uFFFD,2\n')).rejects.toThrow('binary_file')
+      await expect(readFile(artifactPath)).resolves.toEqual(latin1)
+
+      await expect(saveFrom('runtime', 'café,2\n')).resolves.toEqual({ ok: true })
+      await expect(readFile(artifactPath, 'utf8')).resolves.toBe('café,2\n')
     })
 
     it('reports a missing file outside every workspace as absent', async () => {
