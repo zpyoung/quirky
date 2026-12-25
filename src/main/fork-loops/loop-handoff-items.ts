@@ -11,6 +11,10 @@ import {
   iterationHeader,
   loopPreamble
 } from '../../shared/fork-loops/loop-prompt'
+import {
+  withoutKnownCredentials,
+  withoutNamedCredentials
+} from '../../shared/fork-loops/loop-credential-redaction'
 import type { LoopHandoffConfig } from '../../shared/fork-loops/loop-handoff'
 import type { CheckOutcome } from '../../shared/fork-loops/loop-types'
 import { sha256Of } from './loop-artifact-store'
@@ -49,6 +53,12 @@ function textItem(
     held: { digest, text, reference: null, problem: null },
     ...evidence
   }
+}
+
+/** Redacted before it is cut, so a token can't lose the part that gives it away. */
+function notesItem(notes: string): HandoffItem {
+  const redacted = withoutNamedCredentials(withoutKnownCredentials(notes))
+  return textItem('notes', 'summary', 'Notes', boundHandoffSummary(redacted))
 }
 
 async function artifactItem(
@@ -165,7 +175,7 @@ export async function gatherLoopHandoffItems(args: {
         )
       )
     )),
-    ...(notes ? [textItem('notes', 'summary', 'Notes', boundHandoffSummary(notes))] : [])
+    ...(notes ? [notesItem(notes)] : [])
   ]
 }
 
