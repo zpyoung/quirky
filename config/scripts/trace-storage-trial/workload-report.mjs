@@ -18,6 +18,10 @@ const DISTRIBUTION_ROWS = [
   ['Calls that failed', (d) => share(d.failedCalls)],
   ['Calls linked to an earlier one as its retry', (d) => share(d.linkedRetries)],
   ['Calls that carry a fingerprint of their arguments', (d) => share(d.callsWithArguments)],
+  [
+    'Events that carry fingerprints of what stood in the context',
+    (d) => share(d.eventsWithContext)
+  ],
   ['Values given as unknown', (d) => share(d.unknownValues)],
   ['Events with incomplete coverage', (d) => share(d.incompleteCoverage)],
   [

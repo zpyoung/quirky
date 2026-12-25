@@ -6,7 +6,7 @@ import {
   observedAnswers,
   plantedCounts
 } from './observed-answers.mjs'
-import { traceShape } from './observed-trace-shape.mjs'
+import { pinsOf } from './observed-part-pins.mjs'
 import { readObservedPart } from './observed-corpus.mjs'
 
 const readPinned = (name) => JSON.parse(readFileSync(new URL(name, import.meta.url), 'utf8'))
@@ -18,7 +18,10 @@ describe.each(['tuning', 'heldOut'])('the %s part', (part) => {
 
   it('gives the pinned match IDs and has the pinned shape', () => {
     expect(expectedMatches(part)).toEqual(pinnedMatches[part])
-    expect(readObservedPart(part).projects.map(traceShape)).toEqual(pinnedShapes[part].projects)
+    const { projects: held } = readObservedPart(part)
+    expect(held.map((project) => pinsOf(project, project.heldBytes))).toEqual(
+      pinnedShapes[part].projects
+    )
   })
 
   it('holds what the chat scripts made happen, counted without the reference', () => {

@@ -61,7 +61,14 @@ function recordingObserve(service, project, agent, batches) {
     for (let more = true; more;) {
       const page = await service.readAsPerson(project, agent, { collection, cursor, limit: PAGE })
       assert.equal(page.status, 'page')
-      events.push(...page.events)
+      // Observe keeps what stood in a request apart from its event. A store beside it would hold both.
+      events.push(
+        ...page.events.map((event) =>
+          Object.hasOwn(page.contexts, event.id)
+            ? { ...event, context: page.contexts[event.id] }
+            : event
+        )
+      )
       cursor = page.cursor
       more = page.more
     }

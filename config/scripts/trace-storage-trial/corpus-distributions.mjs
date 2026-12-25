@@ -50,6 +50,10 @@ export function describeCorpus(events, batchSizes) {
       calls.filter(({ recovery }) => typeof recovery?.operation === 'string'),
       calls
     ),
+    eventsWithContext: share(
+      events.filter(({ context }) => context),
+      events
+    ),
     unknownValues: share(values.filter(isTrajectoryUnknown), values),
     incompleteCoverage: share(
       events.filter(({ coverage }) => coverage.status !== 'complete'),

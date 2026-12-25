@@ -19,7 +19,7 @@
               "tool ended edit success": 1,
               "tool ended read success": 2,
               "tool started bash": 1,
-              "tool started bash retry=unknown:other": 1,
+              "tool started bash unproven retry": 1,
               "tool started edit": 1,
               "tool started read": 2,
               "usage": 5
@@ -38,7 +38,7 @@
               "tool ended edit success": 1,
               "tool ended read success": 5,
               "tool started bash": 1,
-              "tool started bash retry=unknown:other": 1,
+              "tool started bash unproven retry": 1,
               "tool started edit": 1,
               "tool started read": 5,
               "usage": 5
@@ -60,7 +60,7 @@
               "tool ended read success": 72,
               "tool ended write success": 13,
               "tool started bash": 37,
-              "tool started bash retry=set": 11,
+              "tool started bash retry": 11,
               "tool started edit": 19,
               "tool started read": 72,
               "tool started write": 13,
@@ -88,10 +88,36 @@
               "tool started private": 1,
               "tool started read": 1,
               "usage": 8,
-              "usage retry=set": 1
+              "usage retry": 1
             }
           }
-        ]
+        ],
+        "answers": {
+          "failedCall": 20,
+          "absentCall": 0,
+          "retriedToSuccess": 6,
+          "repeatedFailure": 5,
+          "bashSuccessNext": 9,
+          "recoveredEdit": 23,
+          "forks": 1,
+          "same": 68,
+          "onlyFirst": 125,
+          "onlySecond": 124,
+          "outcomeChanged": 14,
+          "costRows": 6,
+          "requests": 127,
+          "inputTokens": 3546201,
+          "outputTokens": 26110,
+          "cacheReadTokens": 3455364,
+          "cacheWriteTokens": 20495,
+          "costMicros": 1716141,
+          "withoutTokens": 2,
+          "withoutCost": 2
+        },
+        "bytes": {
+          "events": 638672,
+          "held": 1167353
+        }
       },
       {
         "workspaceKind": "git-worktree",
@@ -109,7 +135,7 @@
               "tool ended edit success": 1,
               "tool ended read success": 2,
               "tool started bash": 1,
-              "tool started bash retry=unknown:other": 1,
+              "tool started bash unproven retry": 1,
               "tool started edit": 1,
               "tool started read": 2,
               "usage": 5
@@ -126,12 +152,38 @@
               "tool ended bash success": 5,
               "tool ended read success": 13,
               "tool started bash": 6,
-              "tool started bash retry=set": 2,
+              "tool started bash retry": 2,
               "tool started read": 13,
               "usage": 14
             }
           }
-        ]
+        ],
+        "answers": {
+          "failedCall": 4,
+          "absentCall": 0,
+          "retriedToSuccess": 2,
+          "repeatedFailure": 0,
+          "bashSuccessNext": 3,
+          "recoveredEdit": 0,
+          "forks": 0,
+          "same": 4,
+          "onlyFirst": 2,
+          "onlySecond": 17,
+          "outcomeChanged": 0,
+          "costRows": 2,
+          "requests": 19,
+          "inputTokens": 103773,
+          "outputTokens": 4194,
+          "cacheReadTokens": 89728,
+          "cacheWriteTokens": 2882,
+          "costMicros": 134126,
+          "withoutTokens": 0,
+          "withoutCost": 0
+        },
+        "bytes": {
+          "events": 96039,
+          "held": 175458
+        }
       }
     ]
   },
@@ -155,7 +207,7 @@
               "tool ended edit success": 3,
               "tool ended read success": 6,
               "tool started bash": 1,
-              "tool started bash retry=unknown:other": 1,
+              "tool started bash unproven retry": 1,
               "tool started edit": 3,
               "tool started read": 6,
               "usage": 5
@@ -174,7 +226,7 @@
               "tool ended read success": 6,
               "tool ended write success": 1,
               "tool started bash": 1,
-              "tool started bash retry=unknown:other": 1,
+              "tool started bash unproven retry": 1,
               "tool started read": 6,
               "tool started write": 1,
               "usage": 5
@@ -210,7 +262,7 @@
               "tool ended read success": 151,
               "tool ended write success": 44,
               "tool started bash": 185,
-              "tool started bash retry=set": 31,
+              "tool started bash retry": 31,
               "tool started edit": 59,
               "tool started read": 151,
               "tool started write": 44,
@@ -228,7 +280,7 @@
               "tool ended bash success": 12,
               "tool ended read success": 9,
               "tool started bash": 14,
-              "tool started bash retry=set": 4,
+              "tool started bash retry": 4,
               "tool started read": 9,
               "usage": 23
             }
@@ -254,10 +306,36 @@
               "tool started private": 1,
               "tool started read": 1,
               "usage": 8,
-              "usage retry=set": 1
+              "usage retry": 1
             }
           }
-        ]
+        ],
+        "answers": {
+          "failedCall": 66,
+          "absentCall": 0,
+          "retriedToSuccess": 14,
+          "repeatedFailure": 21,
+          "bashSuccessNext": 31,
+          "recoveredEdit": 125,
+          "forks": 1,
+          "same": 264,
+          "onlyFirst": 349,
+          "onlySecond": 340,
+          "outcomeChanged": 56,
+          "costRows": 8,
+          "requests": 383,
+          "inputTokens": 17700473,
+          "outputTokens": 83441,
+          "cacheReadTokens": 17405187,
+          "cacheWriteTokens": 70624,
+          "costMicros": 7412014,
+          "withoutTokens": 2,
+          "withoutCost": 2
+        },
+        "bytes": {
+          "events": 1925081,
+          "held": 3528143
+        }
       },
       {
         "workspaceKind": "git-worktree",
@@ -275,7 +353,7 @@
               "tool ended edit success": 3,
               "tool ended read success": 6,
               "tool started bash": 1,
-              "tool started bash retry=unknown:other": 1,
+              "tool started bash unproven retry": 1,
               "tool started edit": 3,
               "tool started read": 6,
               "usage": 5
@@ -311,14 +389,40 @@
               "tool ended read success": 45,
               "tool ended write success": 7,
               "tool started bash": 40,
-              "tool started bash retry=set": 7,
+              "tool started bash retry": 7,
               "tool started edit": 9,
               "tool started read": 45,
               "tool started write": 7,
               "usage": 78
             }
           }
-        ]
+        ],
+        "answers": {
+          "failedCall": 17,
+          "absentCall": 0,
+          "retriedToSuccess": 4,
+          "repeatedFailure": 3,
+          "bashSuccessNext": 11,
+          "recoveredEdit": 3,
+          "forks": 1,
+          "same": 39,
+          "onlyFirst": 46,
+          "onlySecond": 87,
+          "outcomeChanged": 6,
+          "costRows": 3,
+          "requests": 87,
+          "inputTokens": 1963696,
+          "outputTokens": 19498,
+          "cacheReadTokens": 1896637,
+          "cacheWriteTokens": 16455,
+          "costMicros": 1074985,
+          "withoutTokens": 0,
+          "withoutCost": 0
+        },
+        "bytes": {
+          "events": 446066,
+          "held": 816897
+        }
       }
     ]
   }

@@ -4,18 +4,17 @@ import { observedPatterns } from './observed-patterns.mjs'
 import { readObservedPart, scopeOf } from './observed-corpus.mjs'
 import { storedEvents } from './observed-trace-shape.mjs'
 
-/** The reference's answers for each project of one part, from the events alone. */
-export function observedAnswers(part) {
-  const { projects } = readObservedPart(part)
-  return projects.map(({ workspaceKind, chats, batches }) => {
-    const events = storedEvents(batches)
-    const [{ matches }] = answersFor([events], [], {
-      scopes: [scopeOf(batches)],
-      patterns: observedPatterns
-    })
-    return { workspaceKind, chats, events, matches, costs: costAnswer(events) }
+/** The reference's answers for one project's chats, from the events alone. */
+export function projectAnswers({ workspaceKind, chats, batches }) {
+  const events = storedEvents(batches)
+  const [{ matches }] = answersFor([events], [], {
+    scopes: [scopeOf(batches)],
+    patterns: observedPatterns
   })
+  return { workspaceKind, chats, events, matches, costs: costAnswer(events) }
 }
+
+export const observedAnswers = (part) => readObservedPart(part).projects.map(projectAnswers)
 
 /** What the chat scripts made happen, counted again from the reference's answers. */
 export function countAnswers({ events, matches, costs }) {

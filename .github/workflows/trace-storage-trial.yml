@@ -89,12 +89,15 @@ jobs:
           for version in 1.6.0 1.7.2; do
             node "$PROBE/download-pi-bolt-release.mjs" "$version" linux-x64 "$RUNNER_TEMP/pi-bolt-$version"
           done
-      - name: Capture both observed parts again and compare their shape
+      # Fails for lost events, changed outcomes, retries or attempts, or a large change in size.
+      - name: Capture both observed parts again and check that the pinned ones still stand for them
         run: |
+          status=0
           node "$TRIAL/observed-traces/capture-observed-traces.mjs" --part tuning --check \
-            --cache "$RUNNER_TEMP/task-source.git" --pi-bolt "$RUNNER_TEMP/pi-bolt-1.6.0/pi-bolt-linux-x64/pi"
+            --cache "$RUNNER_TEMP/task-source.git" --pi-bolt "$RUNNER_TEMP/pi-bolt-1.6.0/pi-bolt-linux-x64/pi" || status=1
           node "$TRIAL/observed-traces/capture-observed-traces.mjs" --part heldOut --check \
-            --cache "$RUNNER_TEMP/task-source.git" --pi-bolt "$RUNNER_TEMP/pi-bolt-1.7.2/pi-bolt-linux-x64/pi"
+            --cache "$RUNNER_TEMP/task-source.git" --pi-bolt "$RUNNER_TEMP/pi-bolt-1.7.2/pi-bolt-linux-x64/pi" || status=1
+          exit "$status"
       - name: Measure a chat with tracing disabled, local-only and exporting
         run: >-
           node "$TRIAL/measure-observe-cost.mjs" --candidates "$RUNNER_TEMP/candidates"
