@@ -1,4 +1,6 @@
 import type { FileReference } from '@quirky/plugin-sdk'
+import { readdirSync, readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import type { DatabaseSync } from 'node:sqlite'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import {
@@ -623,6 +625,27 @@ it('tells a paired device that work was started and where, and lets it start not
     expect(await call(command, input, PAIRED), command).toMatchObject({ code: 'read_only' })
   }
   expect(sends()).toBe(1)
+})
+
+it('leaves nothing of the instructions on disk once a start is settled', async () => {
+  const guide = await shared()
+  const secret = 'The merger is on 4 May. '
+  const goal = `Fix the login page\n${secret.repeat(200)}`
+  const isOnDisk = () =>
+    readdirSync(host.directory).some((file) =>
+      readFileSync(join(host.directory, file)).includes(secret)
+    )
+  const started = startOf(await plan([guide], { goal }))
+  expect(isOnDisk()).toBe(true)
+  host.sessions.launch.mockResolvedValue(LAUNCHED)
+  host.sessions.receipt.mockResolvedValue(RECEIPT)
+  expect(startOf(await confirm(started))).toMatchObject({ state: 'applied' })
+  expect(isOnDisk()).toBe(false)
+
+  const canceled = startOf(await plan([guide], { goal }))
+  expect(isOnDisk()).toBe(true)
+  await cancel(canceled)
+  expect(isOnDisk()).toBe(false)
 })
 
 it('keeps what was started and forgets what was not after a month', async () => {
