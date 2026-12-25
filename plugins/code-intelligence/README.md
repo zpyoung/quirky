@@ -673,9 +673,14 @@ another import, a new index or a review. `none_seen` is no pass, and a run never
 - **Give each piece of work an operation ID of its own**, and keep it when the work is tried again. Two test cases
   that share one look like a duplicate, and without an ID nothing can be counted.
 - A run is compared only when an index of its exact build is there, of the commit or of the file manifest. Runs of
-  the asked index and of `before` count. Those of other versions are only listed.
+  the asked index and of `before` are read. Those of other versions are only listed. A run of `before` says nothing
+  about the asked version, so each place that uses one says so.
 - Nothing is flagged from time, order alone or span names. A missing parent, sampling, a span without an outcome or
   a place that several functions fit leaves it open.
+- What runs in a callback of the linked function stays open as `place_ambiguous`, since one call can run it more
+  than once. Link the callback itself to have it judged.
+- One call can record several steps of a function. Completions that name different steps don't count as two, and
+  the reason is then `several_steps`.
 - When the approved words changed since the rule was confirmed, the reason is `rule_outdated` until a person
   confirms it again. After a change of the code the rule still counts, and `confirmedForEarlierCode` says so.
 - Without `before`, `changes` compares with the latest `base` index of the workspace. `baseline_unavailable` in
@@ -863,7 +868,8 @@ none is chosen for you. **Reject** takes an optional reason. A rejected link sta
   says it used and each attempt. **Show source** opens the function as that run had it, and **Show recorded path**
   draws the [path](#a-recorded-path) from the index of that commit, also when another one is open.
 - **Tried again** has attempts that failed before one completed, and **Not known** says what leaves the question open.
-- **Nothing seen** counts runs without a disagreement, and says that they don't verify the requirement.
+- **Nothing seen** counts runs without a disagreement, and says that they don't verify the requirement. Runs of
+  the version before have a line of their own.
 - **To reproduce it** names the linked tests, the commit and the environment. Nothing is run or written.
 
 A line above the list counts the scenarios that a run disagrees with, and leads to each of them. The list never

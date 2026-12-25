@@ -22,6 +22,7 @@ type AttemptDoubt =
   | 'nesting_unknown'
   | 'outcome_unknown'
   | 'nested_attempts'
+  | 'several_steps'
   | 'attempt_order_unknown'
   | 'failed_after_completion'
   | 'retried'
@@ -81,6 +82,10 @@ export type OnceJudgement = {
 type Attempt = {
   id: string
   trace: string
+  /** The step that the program names. */
+  step: string | null
+  /** Where the program says that it was started. */
+  position: string | null
   outcome: SpanOutcome
   outermost: ReturnType<SpanNesting['outermost']>
 }
@@ -93,16 +98,23 @@ type ProvenOrder = {
 
 type Location = 'here' | 'ambiguous' | 'elsewhere' | 'unplaced' | 'unread'
 
+function positionOf({ source }: ReadSpan): string | null {
+  const { file, position } = source ?? {}
+  return position ? `${file} ${position.line}:${position.column}` : null
+}
+
 function locationOf(places: SpanPlaces, here: string): Location {
   const { places: found, reason } = places
+  // What runs in a callback of the function can be its work, and can be a part of one call.
+  const isAround = (one: Place) => placeKey(one) === here || placeKey(one).startsWith(`${here}>`)
   if (reason === 'limit_reached') {
     return 'unread'
   }
   const only = onlyPlace(places)
   if (only) {
-    return placeKey(only) === here ? 'here' : 'elsewhere'
+    return placeKey(only) === here ? 'here' : isAround(only) ? 'ambiguous' : 'elsewhere'
   }
-  if (found.some((one) => placeKey(one) === here)) {
+  if (found.some(isAround)) {
     return 'ambiguous'
   }
   // The linked function is in the index, so a place that isn't there can't be this one. A manifest
@@ -152,14 +164,29 @@ function areSeparate(a: Attempt, b: Attempt): boolean {
   )
 }
 
-/** Completions that are all separate from each other, or none when no two of them are. */
+/** One call can record several steps of a function, each with a span of its own. */
+function areOfTwoSteps(a: Attempt, b: Attempt): boolean {
+  const name = a.step !== null && b.step !== null ? 'step' : 'position'
+  return a[name] !== null && b[name] !== null && a[name] !== b[name]
+}
+
+/** Completions that no single call can have made, or none when that isn't sure of any two. */
 function separateCompletions(attempts: readonly Attempt[]): Attempt[] {
+  const steps = [...new Set(attempts.map(({ step }) => step))]
+  const [most = []] = steps
+    .map((name) => separateAmong(attempts.filter(({ step }) => step === name || step === null)))
+    .toSorted((a, b) => b.length - a.length)
+  return most
+}
+
+function separateAmong(attempts: readonly Attempt[]): Attempt[] {
+  const areTwoCalls = (a: Attempt, b: Attempt) => areSeparate(a, b) && !areOfTwoSteps(a, b)
   const first = attempts.find((one) =>
-    attempts.some((other) => other !== one && areSeparate(one, other))
+    attempts.some((other) => other !== one && areTwoCalls(one, other))
   )
   const chosen = first ? [first] : []
   for (const one of first ? attempts : []) {
-    if (one !== first && chosen.every((other) => areSeparate(one, other))) {
+    if (one !== first && chosen.every((other) => areTwoCalls(one, other))) {
       chosen.push(one)
     }
   }
@@ -174,7 +201,10 @@ function doubtAbout(
   order: ProvenOrder
 ): OnceDoubt | null {
   if (innermost.length > 1) {
-    return { reason: 'nesting_unknown' }
+    const canBeNested = innermost.some((one, at) =>
+      innermost.slice(at + 1).some((other) => !areSeparate(one, other))
+    )
+    return { reason: canBeNested ? 'nesting_unknown' : 'several_steps' }
   }
   const unended = attempts.filter(({ outcome }) => outcome === 'unknown').length
   if (unended > 0) {
@@ -197,6 +227,9 @@ function doubtAbout(
   }
   if (failed.length === 0) {
     return null
+  }
+  if (failed.some((one) => areOfTwoSteps(one, completed))) {
+    return { reason: 'several_steps' }
   }
   const before = reachedFrom(completed.id, order.earlier)
   const after = reachedFrom(completed.id, order.later)
@@ -304,6 +337,8 @@ export function judgeOnce(placed: PlacedRun, here: Place): OnceJudgement {
       .map((span): Attempt => ({
         id: span.id,
         trace: span.trace,
+        step: span.step,
+        position: positionOf(span),
         outcome: outcomeOf(span),
         outermost: nesting.outermost(span.id)
       }))

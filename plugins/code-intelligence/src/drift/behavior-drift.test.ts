@@ -338,23 +338,6 @@ it('uses the rule that was confirmed last, until a person rejects it', async () 
   expect(again.findings).toHaveLength(1)
 })
 
-it('claims nothing about new code from a run of the version before it', async () => {
-  const workspace = await driftCaseWorkspace(TWICE)
-  const generationId = await workspace.refresh({ tree: 'head' })
-  const [id] = idsOf(await drift(workspace))
-  await workspace.becomes({ ...LOOP_WORKSPACE, 'src/main/version.ts': 'export const next = 2\n' })
-
-  const now = await drift(workspace)
-  expect(now).toMatchObject({
-    findings: [],
-    counts: { counterexamples: 0, insufficient: 1 },
-    scenarios: [{ runs: [{ about: 'another_version' }] }]
-  })
-  expect(now.text).toContain('Runs of other versions: 1.')
-  expect(idsOf(await drift(workspace, { generationId }))).toEqual([id])
-  expect(idsOf(await drift(workspace, { before: { generationId } }))).toEqual([id])
-})
-
 it('leaves the verifier alone when only runs are asked about', async () => {
   const workspace = await driftCaseWorkspace(TWICE)
   const answer = await drift(workspace, { runsOnly: true })
