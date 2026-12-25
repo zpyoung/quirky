@@ -141,7 +141,10 @@ export async function evaluateDraftPrMember(
         )
       }
     }
-    const host = review.identity.provider === 'github' ? 'github.com' : 'gitlab.com'
+    const root =
+      review.identity.provider === 'github'
+        ? `https://github.com/${review.identity.repo}/pull`
+        : `https://gitlab.com/${review.identity.repo}/-/merge_requests`
     return {
       result: {
         ...record(
@@ -152,7 +155,7 @@ export async function evaluateDraftPrMember(
         ),
         review: review.identity
       },
-      prUrl: `https://${host}/${review.identity.repo}/pull/${review.identity.number}`
+      prUrl: `${root}/${review.identity.number}`
     }
   }
   if (review.state === 'unknown') {

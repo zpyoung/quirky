@@ -135,6 +135,7 @@ type GateSetup = {
   unavailable?: 'peer_unsupported' | 'scope_denied'
   failing?: string
   review?: 'open' | 'closed'
+  provider?: 'github' | 'gitlab'
 }
 
 /** Runs the real gate and records its results the way the engine does. */
@@ -166,7 +167,7 @@ async function runGate(setup: GateSetup = {}) {
     inspectRepository: async () => ({
       state: setup.review ?? 'open',
       headSha: HEAD,
-      identity: { provider: 'github', repo: 'o/r', number: 1 }
+      identity: { provider: setup.provider ?? 'github', repo: 'o/r', number: 1 }
     }),
     nowIso: () => AT
   }
@@ -377,6 +378,15 @@ describe('a Pipeline gate result as a shared check result', () => {
         'review_state_unbound'
       ]
     })
+  })
+
+  it('links an open review the way its provider writes it', async () => {
+    const stage = stageWith({ gate: { kind: 'evidence', check: 'draft-pr-open' } })
+
+    expect((await runGate({ stage })).summary.prUrl).toBe('https://github.com/o/r/pull/1')
+    expect((await runGate({ stage, provider: 'gitlab' })).summary.prUrl).toBe(
+      'https://gitlab.com/o/r/-/merge_requests/1'
+    )
   })
 
   it('binds a review to its definition and round', async () => {
