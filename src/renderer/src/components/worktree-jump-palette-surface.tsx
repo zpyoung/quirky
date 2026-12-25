@@ -1,6 +1,6 @@
 import { ShortcutKeyCombo } from './ShortcutKeyCombo'
 import { isCommandInputCaretKey } from '@/lib/command-input-caret-keys'
-import { WorktreeJumpPaletteTaskSearchStatus } from './worktree-jump-palette-task-search-status'
+import { WorktreeJumpPaletteSearchStatus } from './worktree-jump-palette-search-status'
 import type React from 'react'
 import { CommandDialog, CommandEmpty, CommandInput, CommandList } from '@/components/ui/command'
 import { TooltipProvider } from '@/components/ui/tooltip'
@@ -150,10 +150,25 @@ export function WorktreeJumpPaletteSurface({
             ))}
           </>
         )}
-        <WorktreeJumpPaletteTaskSearchStatus
+        <WorktreeJumpPaletteSearchStatus
           loading={controller.taskSearchLoading}
+          loadingLabel={translate('worktreeJumpPalette.taskSearchLoading', 'Searching tasks…')}
           failures={controller.taskSearchFailures}
+          failedLabel={translate(
+            'worktreeJumpPalette.taskSearchFailed',
+            'Some task sources could not be searched'
+          )}
           onRetry={controller.retryTaskSearch}
+        />
+        <WorktreeJumpPaletteSearchStatus
+          loading={controller.pluginSearchLoading}
+          loadingLabel={translate('worktreeJumpPalette.pluginSearchLoading', 'Searching plugins…')}
+          failures={controller.pluginSearchFailures}
+          failedLabel={translate(
+            'worktreeJumpPalette.pluginSearchFailed',
+            'Some hosts could not be searched'
+          )}
+          onRetry={controller.retryPluginSearch}
         />
       </CommandList>
       <div className="flex items-center justify-end border-t border-border/60 px-3.5 py-2.5 text-[11px] text-muted-foreground/82">

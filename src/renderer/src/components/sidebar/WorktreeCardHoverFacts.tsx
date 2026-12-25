@@ -10,12 +10,17 @@ import {
   WorktreeCardDetailSectionContent
 } from './WorktreeCardDetailSection'
 import { DetailHeader } from './WorktreeCardMetadataControls'
+import { inheritedSourceLabel } from './worktree-tags/inherited-source-label'
+import { useInheritedTagIndex } from './worktree-tags/use-inherited-tag-index'
 import { TagChip } from './worktree-tags/TagChip'
 import { useTagChipValues } from './worktree-tags/WorktreeCardTagChips'
 import { useWorktreeActivityStatus } from './use-worktree-activity-status'
 import { useWorktreeAgentRows } from './useWorktreeAgentRows'
 
-type HoverFactsWorktree = Pick<Worktree, 'id' | 'tags' | 'portBlock' | 'lastActivityAt'>
+type HoverFactsWorktree = Pick<
+  Worktree,
+  'id' | 'repoId' | 'hostId' | 'projectGroupId' | 'tags' | 'portBlock' | 'lastActivityAt'
+>
 
 /** What the hover details add to a card: project, host, tags, agent state in words, last activity, port block. */
 export function hasWorktreeHoverFacts(
@@ -55,6 +60,7 @@ export function WorktreeCardHoverFacts({
   const [openedAt] = useState(() => Date.now())
   const portBlock = worktree.portBlock
   const tagNames = worktree.tags ?? []
+  const inheritedTags = useInheritedTagIndex().inheritedByWorktree(worktree)
   return (
     <>
       {projectLabel || hostLabel ? (
@@ -82,14 +88,22 @@ export function WorktreeCardHoverFacts({
           </WorktreeCardDetailSectionContent>
         </WorktreeCardDetailSection>
       ) : null}
-      {showTags && tagNames.length > 0 ? (
+      {showTags && tagNames.length + inheritedTags.length > 0 ? (
         <WorktreeCardDetailSection>
           <DetailHeader
             icon={<Tag className="size-3 text-muted-foreground" />}
             label={translate('auto.components.sidebar.WorktreeCardHoverFacts.tags', 'Tags')}
           />
-          <WorktreeCardDetailSectionContent>
-            <HoverTagList names={tagNames} />
+          <WorktreeCardDetailSectionContent className="space-y-1">
+            {tagNames.length > 0 ? <HoverTagList names={tagNames} /> : null}
+            {inheritedTags.map(({ name, source }) => (
+              <div key={name} className="flex min-w-0 items-center gap-1.5 text-[11px]">
+                <HoverTagList names={[name]} />
+                <span className="min-w-0 truncate text-muted-foreground">
+                  {inheritedSourceLabel([source])}
+                </span>
+              </div>
+            ))}
           </WorktreeCardDetailSectionContent>
         </WorktreeCardDetailSection>
       ) : null}

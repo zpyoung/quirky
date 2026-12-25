@@ -1,4 +1,3 @@
-import { isQualifiedPluginKey } from './plugin-tab-key'
 import { workflowKey } from './plugin-workflows'
 import { z } from 'zod'
 import { isSafePluginRelativePath } from './plugin-path-safety'
@@ -86,7 +85,7 @@ export const commandContributionSchema = z.object({
   openPanel: pluginIdSchema.optional(),
   /** Opens the panel over the current view instead of in a tab. */
   presentation: z.literal('dialog').optional(),
-  selection: z.enum(['project', 'editor']).optional(),
+  selection: z.enum(['project', 'editor', 'editorRange']).optional(),
   /** Built-in action aliases remain declarative and do not activate a worker. */
   internal: z.literal(true).optional(),
   action: pluginCommandIdSchema.optional()
@@ -110,79 +109,10 @@ export const nativeSlot = z.strictObject({
   translations: z.partialRecord(z.enum(['en', 'es', 'fr', 'ko', 'ja', 'zh']), slotTitle).optional(),
   command: pluginCommandIdSchema,
   panel: pluginIdSchema.optional(),
-  sidebar: z.strictObject({ command: pluginCommandIdSchema }).optional()
+  sidebar: z.strictObject({ command: pluginCommandIdSchema }).optional(),
+  /** Answers searches in the command palette. A result opens in the slot's panel. */
+  search: z.strictObject({ command: pluginCommandIdSchema }).optional()
 })
-
-const remoteCommand = z.strictObject({
-  pluginKey: workflowKey,
-  name: workflowKey,
-  version: z.number().int().positive()
-})
-export const requestContributions = {
-  provides: z
-    .array(
-      z.strictObject({
-        name: workflowKey,
-        version: z.number().int().positive(),
-        handler: pluginCommandIdSchema,
-        consumers: z.array(workflowKey).min(1).max(32)
-      })
-    )
-    .min(1)
-    .max(64)
-    .optional(),
-  requests: z
-    .array(
-      remoteCommand.extend({
-        dependencies: z.array(remoteCommand).min(1).max(8).optional()
-      })
-    )
-    .min(1)
-    .max(64)
-    .optional(),
-  exports: z
-    .array(
-      z.strictObject({
-        name: workflowKey,
-        version: z.number().int().positive(),
-        command: pluginCommandIdSchema,
-        consumers: z.array(workflowKey).min(1).max(16),
-        input: z.enum(['empty', 'id']),
-        output: z.enum(['status-list', 'text', 'number'])
-      })
-    )
-    .max(32)
-    .optional(),
-  calls: z.array(remoteCommand).max(32).optional()
-}
-
-type RequestTarget = z.infer<typeof remoteCommand>
-function uniqueTargets(targets: RequestTarget[]) {
-  return (
-    new Set(targets.map((r) => JSON.stringify([r.pluginKey, r.name, r.version]))).size ===
-    targets.length
-  )
-}
-
-export function validRequestTargets(
-  requests: NonNullable<z.infer<typeof requestContributions.requests>>,
-  owner: string
-) {
-  return (
-    uniqueTargets(requests) &&
-    requests.every(
-      ({ pluginKey, dependencies = [] }) =>
-        isQualifiedPluginKey(pluginKey) &&
-        uniqueTargets(dependencies) &&
-        dependencies.every(
-          (target) =>
-            isQualifiedPluginKey(target.pluginKey) &&
-            target.pluginKey !== pluginKey &&
-            target.pluginKey !== owner
-        )
-    )
-  )
-}
 
 export const PLUGIN_V2_CONTRACTS = new Map([
   ['commands', 1],
@@ -196,8 +126,12 @@ export const PLUGIN_V2_CONTRACTS = new Map([
   ['projectAlerts', 1],
   ['toolSource', 1],
   ['editorLocation', 1],
+  ['editorLocation.range', 1],
   ['executionSnapshots', 1],
   ['sourceSnapshots', 1],
+  ['liveResources', 1],
+  ['fileReferences', 1],
+  ['languageNavigation', 1],
   ['agentUsage', 1],
   ['workspaces', 1],
   ['sessions', 1],
@@ -219,6 +153,7 @@ export const PLUGIN_V2_CONTRACTS = new Map([
   ['chat.workflows', 1],
   ['ui.slots', 1],
   ['sidebar', 1],
+  ['search', 1],
   ['consultExports', 1],
   ['storage', 1],
   ['services', 1],

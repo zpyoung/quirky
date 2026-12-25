@@ -98,6 +98,16 @@ export const pluginsApi = {
       ipcRenderer.removeListener('plugins:openPanel', listener)
     }
   },
+  onRevealFolder: (callback): (() => void) => {
+    const listener = (
+      _event: Electron.IpcRendererEvent,
+      event: { worktreeId: string; path: string }
+    ): void => callback(event)
+    ipcRenderer.on('plugins:revealFolder', listener)
+    return () => {
+      ipcRenderer.removeListener('plugins:revealFolder', listener)
+    }
+  },
   onServicesChanged: (callback): (() => void) => {
     const listener = (
       _event: Electron.IpcRendererEvent,

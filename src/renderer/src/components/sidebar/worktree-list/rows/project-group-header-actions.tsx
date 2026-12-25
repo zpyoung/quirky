@@ -12,6 +12,7 @@ import {
 import { cn } from '@/lib/utils'
 import { translate } from '@/i18n/i18n'
 import { RootProjectGroupPlacementMenu } from './RootProjectGroupPlacementMenu'
+import { useHeaderTagsPopover } from '../../worktree-tags/use-header-tags-popover'
 import { ProjectGroupScriptsDialog } from './ProjectGroupScriptsDialog'
 import { getFolderWorkspacePathStatusDescription } from '@/lib/folder-workspace-path-status'
 import type { ProjectGroup } from '../../../../../../shared/project-group-types'
@@ -32,7 +33,7 @@ export function ProjectGroupHeaderMenu({
   onDelete,
   onRefresh,
   orderableGroup,
-  scriptGroup
+  projectGroup
 }: {
   groupId: string
   /** Owner host of the group row, so rename/delete route to the host that holds it. */
@@ -42,14 +43,18 @@ export function ProjectGroupHeaderMenu({
   onDelete: (groupId: string, groupName: string, hostId?: ExecutionHostId) => void
   onRefresh?: () => void
   orderableGroup?: ProjectGroup
-  scriptGroup?: ProjectGroup
+  projectGroup?: ProjectGroup
 }): React.JSX.Element {
   const [editingScripts, setEditingScripts] = useState(false)
+  const tags = useHeaderTagsPopover(
+    projectGroup ? { kind: 'project-group', group: projectGroup } : null
+  )
   return (
     <>
       <DropdownMenu modal={false}>
         <DropdownMenuTrigger asChild>
           <Button
+            ref={tags.triggerRef}
             type="button"
             variant="ghost"
             size="icon-xs"
@@ -78,8 +83,9 @@ export function ProjectGroupHeaderMenu({
           onMouseUp={stopRepoHeaderMenuEvent}
           onClick={stopRepoHeaderMenuEvent}
           onKeyDown={stopRepoHeaderMenuEvent}
+          onCloseAutoFocus={tags.onCloseAutoFocus}
         >
-          {scriptGroup && (!hostId || hostId === 'local') ? (
+          {projectGroup && (!hostId || hostId === 'local') ? (
             <GroupPluginSlots groupId={groupId} />
           ) : null}
           {onRefresh ? (
@@ -92,11 +98,12 @@ export function ProjectGroupHeaderMenu({
             </DropdownMenuItem>
           ) : null}
           {orderableGroup ? <RootProjectGroupPlacementMenu group={orderableGroup} /> : null}
-          {scriptGroup && (hostId === 'local' || hostId?.startsWith('runtime:')) ? (
+          {projectGroup && (hostId === 'local' || hostId?.startsWith('runtime:')) ? (
             <DropdownMenuItem onSelect={() => setEditingScripts(true)}>
               {translate('sidebar.groupScripts.title', 'Folder workspace scripts')}
             </DropdownMenuItem>
           ) : null}
+          {tags.menuItem}
           <DropdownMenuItem onSelect={() => onRename(groupId, label, hostId)}>
             {translate('auto.components.sidebar.WorktreeList.4d7b73658c', 'Rename group')}
           </DropdownMenuItem>
@@ -105,9 +112,10 @@ export function ProjectGroupHeaderMenu({
           </DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>
-      {editingScripts && scriptGroup ? (
+      {tags.popover}
+      {editingScripts && projectGroup ? (
         <ProjectGroupScriptsDialog
-          group={scriptGroup}
+          group={projectGroup}
           hostId={hostId}
           onClose={() => setEditingScripts(false)}
         />

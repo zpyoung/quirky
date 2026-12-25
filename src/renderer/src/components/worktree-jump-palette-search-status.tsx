@@ -2,13 +2,17 @@ import { Loader2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { translate } from '@/i18n/i18n'
 
-export function WorktreeJumpPaletteTaskSearchStatus({
+export function WorktreeJumpPaletteSearchStatus({
   loading,
+  loadingLabel,
   failures,
+  failedLabel,
   onRetry
 }: {
   loading: boolean
+  loadingLabel: string
   failures: readonly string[]
+  failedLabel: string
   onRetry: () => void
 }) {
   if (!loading && !failures.length) {
@@ -22,16 +26,12 @@ export function WorktreeJumpPaletteTaskSearchStatus({
             className="size-3.5 animate-spin motion-reduce:animate-none"
             aria-hidden="true"
           />
-          <span>{translate('worktreeJumpPalette.taskSearchLoading', 'Searching tasks…')}</span>
+          <span>{loadingLabel}</span>
         </>
       ) : (
         <>
           <span className="min-w-0 flex-1 truncate">
-            {translate(
-              'worktreeJumpPalette.taskSearchFailed',
-              'Some task sources could not be searched'
-            )}
-            : {failures.join(', ')}
+            {failedLabel}: {failures.join(', ')}
           </span>
           <Button variant="ghost" size="sm" onClick={onRetry}>
             {translate('worktreeJumpPalette.taskSearchRetry', 'Retry')}

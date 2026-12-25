@@ -23,6 +23,7 @@ import configureElectronVite, { electronViteConfig } from '../../electron.vite.c
 import { BOOTSTRAP_FATAL_EXIT_GUARD_KEY } from '../../src/main/startup/bootstrap-fatal-exit-guard'
 import { FOREIGN_SQLITE_READER_ENTRY_FILENAME } from '../../src/main/foreign-sqlite-readers/foreign-sqlite-reader-entry-path'
 import { QUIRKYD_CHILD_ENTRY_POINTS } from './quirkyd-entry-build.mjs'
+import { QUIRKYD_LANGUAGE_SERVER_ENTRY } from '../../src/shared/quirkyd-artifacts'
 import { USAGE_SERVICE_ENTRY_FILENAME } from '../../src/main/usage/usage-service-protocol'
 
 type BootstrapProcessMock = EventEmitter & {
@@ -181,7 +182,8 @@ describe('Electron Vite output contract', () => {
     )
     for (const [filename, source] of [
       [FOREIGN_SQLITE_READER_ENTRY_FILENAME, QUIRKYD_CHILD_ENTRY_POINTS.foreignSqliteReader],
-      [USAGE_SERVICE_ENTRY_FILENAME, 'src/main/usage/usage-service-entry.ts']
+      [USAGE_SERVICE_ENTRY_FILENAME, 'src/main/usage/usage-service-entry.ts'],
+      [QUIRKYD_LANGUAGE_SERVER_ENTRY, QUIRKYD_CHILD_ENTRY_POINTS.languageServer]
     ]) {
       const entryName = nodePath.parse(filename).name
       expect(input[entryName]).toBe(nodePath.resolve(source))

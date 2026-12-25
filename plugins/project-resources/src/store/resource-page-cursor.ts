@@ -1,7 +1,11 @@
 import { z } from 'zod'
 import { ReferenceRefusal } from '../reference-refusal'
 
-const positionSchema = z.tuple([z.int().nonnegative(), z.string().min(1).max(100)])
+const positionSchema = z.tuple([
+  z.int().nonnegative(),
+  z.int().nonnegative(),
+  z.string().min(1).max(100)
+])
 export type PagePosition = z.infer<typeof positionSchema>
 
 export function writePageCursor(position: PagePosition): string {

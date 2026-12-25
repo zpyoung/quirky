@@ -2,20 +2,37 @@ import { randomUUID } from 'node:crypto'
 import { readFile } from 'node:fs/promises'
 import { basename, extname, resolve } from 'node:path'
 import { readInjectedAgentSessionId } from '../../shared/agent-session-caller-env'
+import { parseAgentSessionOperationTimestamp } from '../../shared/agent-session-host-authority'
 import { AGENT_SESSION_V1_CHAT_METHODS_RUNTIME_CAPABILITY } from '../../shared/agent-session-runtime-capabilities'
+import {
+  viewInteractionSupport,
+  type ViewInteractionSupport
+} from '../../shared/agent-session-view-reply-capabilities'
+import type { AgentSessionViewReport } from '../../shared/rpc-contract/agent-session-view-results'
 import {
   createStructuredAgentSessionOperationId,
   structuredAgentSessionPayloadFingerprint
 } from '../../shared/structured-agent-session-mutation'
-import { MAX_TITLE_LENGTH } from '../../shared/view-spec/view-spec-types'
+import { readOnlyViewSummary } from '../../shared/view-spec/read-only-view-summary'
+import { splitViewSpec } from '../../shared/view-spec/stored-view-spec'
+import { listViewErrors } from '../../shared/view-spec/view-error-listing'
+import { MAX_TITLE_LENGTH, type ViewSpec } from '../../shared/view-spec/view-spec-types'
 import { parseViewPatch, validateViewSpec } from '../../shared/view-spec/view-spec-validation'
 import type { CommandHandler, HandlerContext } from '../dispatch'
 import { printResult } from '../format'
-import { getOptionalJsonFlag, getOptionalStringFlag, getRequiredStringFlag } from '../flags'
-import { RuntimeClientError } from '../runtime-client'
+import {
+  getOptionalJsonFlag,
+  getOptionalPositiveIntegerFlag,
+  getOptionalStringFlag,
+  getRequiredStringFlag
+} from '../flags'
+import { isRequestUnsent } from '../runtime/client-error-recovery'
+import { RuntimeClientError, RuntimeRpcFailureError } from '../runtime-client'
 
 const NOT_IN_CHAT = 'quirky view runs inside a Quirky chat'
 const HOST_TOO_OLD = "This Quirky host doesn't support quirky view yet."
+const ANSWER_IN_CHAT =
+  'This host cannot take an answer from the card, so also ask in your message to the user.'
 const PLACEMENTS = ['inline', 'pane'] as const
 
 function requireChatSessionId(): string {
@@ -89,15 +106,21 @@ async function readSpecInput(ctx: HandlerContext): Promise<unknown> {
   return readJsonFlag(ctx, 'spec')
 }
 
-async function readCheckedSpec(ctx: HandlerContext): Promise<unknown> {
-  const checked = validateViewSpec(await readSpecInput(ctx))
+async function readCheckedSpec(ctx: HandlerContext): Promise<ViewSpec> {
+  const checked = validateViewSpec(await readSpecInput(ctx), { interaction: true })
   if (!checked.ok) {
     throw new RuntimeClientError(
       'invalid_spec',
-      `The view spec is invalid:\n${checked.errors.map((error) => `  ${error}`).join('\n')}`
+      `The view spec is invalid:\n${indentedErrors(checked.errors)}`
     )
   }
   return checked.spec
+}
+
+function indentedErrors(errors: readonly string[]): string {
+  return listViewErrors(errors)
+    .map((error) => `  ${error}`)
+    .join('\n')
 }
 
 async function readCheckedPatch(ctx: HandlerContext): Promise<unknown> {
@@ -106,7 +129,7 @@ async function readCheckedPatch(ctx: HandlerContext): Promise<unknown> {
   if (!parsed.ok) {
     throw new RuntimeClientError(
       'invalid_patch',
-      `The view patch is invalid:\n${parsed.errors.map((error) => `  ${error}`).join('\n')}`
+      `The view patch is invalid:\n${indentedErrors(parsed.errors)}`
     )
   }
   return parsed.patch
@@ -124,20 +147,39 @@ function readPlacement(ctx: HandlerContext): 'inline' | 'pane' | undefined {
   return known
 }
 
-async function requireHostSupport(ctx: HandlerContext): Promise<void> {
-  const status = await ctx.client.call<{ capabilities?: string[] }>('status.get')
-  if (!status.result.capabilities?.includes(AGENT_SESSION_V1_CHAT_METHODS_RUNTIME_CAPABILITY)) {
+async function readHostSupport(ctx: HandlerContext): Promise<ViewInteractionSupport> {
+  const { capabilities } = (await ctx.client.call<{ capabilities?: string[] }>('status.get')).result
+  if (!capabilities?.includes(AGENT_SESSION_V1_CHAT_METHODS_RUNTIME_CAPABILITY)) {
     throw new RuntimeClientError('incompatible_runtime', HOST_TOO_OLD)
+  }
+  return viewInteractionSupport(capabilities)
+}
+
+/** Flags an older host would refuse as unknown fields, or silently not honor. */
+type RevisionFlags = { operationId?: string; expectedVersion?: number }
+
+function readRevisionFlags(ctx: HandlerContext): RevisionFlags {
+  const operationId = getOptionalStringFlag(ctx.flags, 'operation-id')
+  if (operationId !== undefined && parseAgentSessionOperationTimestamp(operationId) === null) {
+    throw new RuntimeClientError(
+      'invalid_argument',
+      '--operation-id must be the operationId an earlier quirky view command printed'
+    )
+  }
+  const expectedVersion = getOptionalPositiveIntegerFlag(ctx.flags, 'expected-version')
+  return {
+    ...(operationId === undefined ? {} : { operationId }),
+    ...(expectedVersion === undefined ? {} : { expectedVersion })
   }
 }
 
-function mutationEnvelope(sessionId: string, method: string, fields: Record<string, unknown>) {
-  return {
-    sessionId,
-    clientOperationId: createStructuredAgentSessionOperationId(randomUUID),
-    // the host admits view writes by caller session, not by fence, so no real fence is read
-    expectedRuntimeFence: 1,
-    payloadFingerprint: structuredAgentSessionPayloadFingerprint({ method, sessionId, fields })
+function requireInteractiveViews(support: ViewInteractionSupport, what: string): void {
+  if (support === 'none') {
+    throw new RuntimeClientError(
+      'incompatible_runtime',
+      `This Quirky host doesn't support ${what} yet. Nothing was sent.`,
+      { reason: 'interactive_views_unsupported', effectsApplied: false }
+    )
   }
 }
 
@@ -146,7 +188,6 @@ async function callView<TResult>(
   method: string,
   params: Record<string, unknown>
 ) {
-  await requireHostSupport(ctx)
   try {
     return await ctx.client.call<TResult>(method, params)
   } catch (error) {
@@ -157,56 +198,160 @@ async function callView<TResult>(
   }
 }
 
-function mutate<TResult>(
+/** True when the host answered with a refusal, or the request never left this process. */
+function provesNothingWasWritten(error: unknown): boolean {
+  if (error instanceof RuntimeRpcFailureError) {
+    return error.code !== 'runtime_error'
+  }
+  return (
+    (error instanceof RuntimeClientError && error.code === 'incompatible_runtime') ||
+    isRequestUnsent(error)
+  )
+}
+
+/** One view write. What it prints adds the operation id, which is how a retry finds this run. */
+async function mutate<TResult extends object>(
   ctx: HandlerContext,
+  support: ViewInteractionSupport,
   method: string,
-  sessionId: string,
-  fields: Record<string, unknown>
+  fields: Record<string, unknown>,
+  { operationId: given, expectedVersion }: RevisionFlags
 ) {
-  return callView<TResult>(ctx, method, {
-    envelope: mutationEnvelope(sessionId, method, fields),
-    ...fields
-  })
+  const sessionId = requireChatSessionId()
+  if (given !== undefined) {
+    requireInteractiveViews(support, 'retrying with --operation-id')
+  }
+  if (expectedVersion !== undefined) {
+    requireInteractiveViews(support, '--expected-version')
+  }
+  const operationId = given ?? createStructuredAgentSessionOperationId(randomUUID)
+  const sent = { ...fields, ...(expectedVersion === undefined ? {} : { expectedVersion }) }
+  try {
+    const response = await callView<TResult>(ctx, method, {
+      envelope: {
+        sessionId,
+        clientOperationId: operationId,
+        // the host admits view writes by caller session, not by fence, so no real fence is read
+        expectedRuntimeFence: 1,
+        payloadFingerprint: structuredAgentSessionPayloadFingerprint({
+          method,
+          sessionId,
+          fields: sent
+        })
+      },
+      ...sent
+    })
+    // an older host keeps no receipt, so it is not offered a retry it would run twice
+    return support === 'none'
+      ? response
+      : { ...response, result: { ...response.result, operationId } }
+  } catch (error) {
+    if (support === 'none' || provesNothingWasWritten(error)) {
+      throw error
+    }
+    throw new RuntimeClientError(
+      'agent_session_operation_unknown',
+      'Quirky did not confirm the change to the view, so it may or may not have been made.',
+      {
+        operationId,
+        retrySafe: true,
+        nextSteps: [
+          `Run the same command again with --operation-id ${operationId}. If the change was made, that prints its first result instead of making it twice.`
+        ],
+        cause: error instanceof Error ? error.message : String(error)
+      }
+    )
+  }
+}
+
+/** What to send for a spec that asks for a decision, on a host that may only show views. */
+function specForHost(
+  spec: ViewSpec,
+  support: ViewInteractionSupport
+): { spec: ViewSpec; nextSteps?: string[]; readOnlySummary?: true } {
+  if (!spec.interaction || support === 'reply') {
+    return { spec }
+  }
+  if (support === 'publish') {
+    return { spec, nextSteps: [ANSWER_IN_CHAT] }
+  }
+  const { content, interaction } = splitViewSpec(spec)
+  return interaction
+    ? {
+        spec: readOnlyViewSummary({ content, interaction }),
+        nextSteps: [ANSWER_IN_CHAT],
+        readOnlySummary: true
+      }
+    : { spec }
+}
+
+type ViewStanding = Partial<AgentSessionViewReport> & { version: number }
+
+function standingWords({ version, closed, interaction }: ViewStanding): string {
+  const status = interaction && !closed ? `, ${interaction.status}` : ''
+  return `v${version}${closed ? ', closed' : ''}${status}`
 }
 
 export const VIEW_HANDLERS: Record<string, CommandHandler> = {
   'view open': async (ctx) => {
-    const sessionId = requireChatSessionId()
-    const spec = await readCheckedSpec(ctx)
+    requireChatSessionId()
+    const checked = await readCheckedSpec(ctx)
     const placement = readPlacement(ctx)
     const title = getOptionalStringFlag(ctx.flags, 'title')
-    const response = await mutate<{ viewId: string; version: number }>(
+    const flags = readRevisionFlags(ctx)
+    const support = await readHostSupport(ctx)
+    const { spec, ...published } = specForHost(checked, support)
+    const response = await mutate<ViewStanding & { viewId: string }>(
       ctx,
+      support,
       'agentSession.view.open',
-      sessionId,
-      { spec, ...(title ? { title } : {}), ...(placement ? { placement } : {}) }
+      { spec, ...(title ? { title } : {}), ...(placement ? { placement } : {}) },
+      flags
     )
-    printResult(response, ctx.json, (r) => `Opened view ${r.viewId} (v${r.version})`)
+    printResult(
+      { ...response, result: { ...response.result, ...published } },
+      ctx.json,
+      (r) =>
+        `Opened view ${r.viewId} (${standingWords(r)})${r.nextSteps ? `\n${r.nextSteps.join('\n')}` : ''}`
+    )
   },
   'view update': async (ctx) => {
-    const sessionId = requireChatSessionId()
+    requireChatSessionId()
     const viewId = getRequiredStringFlag(ctx.flags, 'id')
     const spec = await readCheckedSpec(ctx)
-    const response = await mutate<{ version: number }>(ctx, 'agentSession.view.update', sessionId, {
-      viewId,
-      spec
-    })
-    printResult(response, ctx.json, (r) => `Updated view ${viewId} (v${r.version})`)
+    const flags = readRevisionFlags(ctx)
+    const support = await readHostSupport(ctx)
+    if (spec.interaction) {
+      requireInteractiveViews(support, 'views that ask for a decision')
+    }
+    const response = await mutate<ViewStanding>(
+      ctx,
+      support,
+      'agentSession.view.update',
+      { viewId, spec },
+      flags
+    )
+    printResult(response, ctx.json, (r) => `Updated view ${viewId} (${standingWords(r)})`)
   },
   'view patch': async (ctx) => {
-    const sessionId = requireChatSessionId()
+    requireChatSessionId()
     const viewId = getRequiredStringFlag(ctx.flags, 'id')
     const patch = await readCheckedPatch(ctx)
-    const response = await mutate<{ version: number }>(ctx, 'agentSession.view.patch', sessionId, {
-      viewId,
-      patch
-    })
-    printResult(response, ctx.json, (r) => `Patched view ${viewId} (v${r.version})`)
+    const flags = readRevisionFlags(ctx)
+    const response = await mutate<ViewStanding>(
+      ctx,
+      await readHostSupport(ctx),
+      'agentSession.view.patch',
+      { viewId, patch },
+      flags
+    )
+    printResult(response, ctx.json, (r) => `Patched view ${viewId} (${standingWords(r)})`)
   },
   'view get': async (ctx) => {
     const sessionId = requireChatSessionId()
     const viewId = getRequiredStringFlag(ctx.flags, 'id')
-    const response = await callView<{ spec: unknown; version: number; closed: boolean }>(
+    await readHostSupport(ctx)
+    const response = await callView<ViewStanding & { spec: unknown }>(
       ctx,
       'agentSession.view.get',
       { sessionId, viewId }
@@ -214,16 +359,20 @@ export const VIEW_HANDLERS: Record<string, CommandHandler> = {
     printResult(
       response,
       ctx.json,
-      (r) =>
-        `View ${viewId} (v${r.version}${r.closed ? ', closed' : ''})\n${JSON.stringify(r.spec, null, 2)}`
+      (r) => `View ${viewId} (${standingWords(r)})\n${JSON.stringify(r.spec, null, 2)}`
     )
   },
   'view close': async (ctx) => {
-    const sessionId = requireChatSessionId()
+    requireChatSessionId()
     const viewId = getRequiredStringFlag(ctx.flags, 'id')
-    const response = await mutate<{ ok: true }>(ctx, 'agentSession.view.close', sessionId, {
-      viewId
-    })
+    const flags = readRevisionFlags(ctx)
+    const response = await mutate<{ ok: true }>(
+      ctx,
+      await readHostSupport(ctx),
+      'agentSession.view.close',
+      { viewId },
+      flags
+    )
     printResult(response, ctx.json, () => `Closed view ${viewId}`)
   }
 }
