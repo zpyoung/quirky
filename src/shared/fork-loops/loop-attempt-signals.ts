@@ -381,7 +381,7 @@ export function findLoopAttemptSignals(history: {
   attempts: readonly LoopAttempt[]
   droppedAttempts: number
 }): LoopAttemptFinding[] {
-  const ordered = history.attempts.toSorted(byRow)
+  const ordered = [...history.attempts].sort(byRow)
   const run = trailingRun(ordered.slice(-LOOP_ATTEMPT_SIGNAL_WINDOW), scopeKey)
   const latest = run.at(-1)
   if (!latest) {

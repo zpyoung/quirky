@@ -196,10 +196,8 @@ function optionalIdentifier(value: string | null): string | null {
 export function createLoopAttempt(draft: LoopAttemptDraft): LoopAttempt {
   const { scope, input, claimed, verified, cost } = draft
   // Failures first, so the limit can't hide one.
-  const observations = verified.observations
-    .toSorted(
-      (left, right) => Number(right.outcome === 'failed') - Number(left.outcome === 'failed')
-    )
+  const observations = [...verified.observations]
+    .sort((left, right) => Number(right.outcome === 'failed') - Number(left.outcome === 'failed'))
     .slice(0, LOOP_ATTEMPT_OBSERVATION_LIMIT)
   const evidence = draft.evidence
     .filter(({ ref }) => isPlainIdentifier(ref))
