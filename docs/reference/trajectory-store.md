@@ -52,6 +52,8 @@ Quirky never stops a server it did not start.
 | `degraded`     | A capability failed, or the last request failed. The next good request clears that. |
 | `unavailable`  | No program, a used port, a refused key, a stopped server or another owner.          |
 
+A request that gets 429 or 503 didn't fail in this sense. The store works and asks for time.
+
 A host that is too old to have a store shows as `unavailable` with `host_too_old`.
 
 Quirky lists a capability only after a synthetic trace proved it on the connected instance:

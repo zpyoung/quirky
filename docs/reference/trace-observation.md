@@ -116,22 +116,29 @@ WHERE attributes->'service.name' = 'quirky-observe' AND tool_name = 'bash' AND s
 | TrajectDB is off, or Quirky restarts | Events wait in the history and go out later                                                        |
 | The history is full                  | The oldest events go first and count as `never sent` if TrajectDB lacked them                      |
 | 429 or 503                           | Quirky waits as long as `Retry-After` says, from 1 second to 1 hour                                |
+| TrajectDB was away and is back       | Quirky sends at once. A reconnect ends no other wait                                               |
 | Another failure                      | It tries again after 30 seconds, then twice as long each time, up to an hour                       |
 | The same batch fails 8 times         | It counts as `never sent` and the rest goes on. This doesn't apply while TrajectDB is away or busy |
+| You erase during a wait              | The deletion goes out at once. New events still wait                                               |
 | No answer, but TrajectDB kept it     | Before each write Quirky asks which spans TrajectDB has, and sends only what is missing or older   |
 | It took part of a batch              | Quirky asks which spans are missing and counts them as refused. It sends none of the batch again   |
 | It calls a batch malformed           | Quirky halves the batch until the bad span is alone, and counts that one as refused                |
 | It holds 20,000 spans from Observe   | New spans count as refused. Those it holds are still completed                                     |
+
+The event that says how an attempt began outlives the size limit for as long as anything else of the
+attempt is held. A later write of the agent span would otherwise lose its start and its fork link. The
+age limit removes it like any other.
 
 TrajectDB 1.13.2 never answers 429 or a partial success by itself. A proxy does it in the checks.
 
 `trajectdb-trace-export.ts` depends on what we measured on that version: of two writes of one span, the
 one with the higher `_version` stays, in either order. A `DELETE` by collection takes effect at once. A
 write that Quirky gave up on can still be committed after it, and a deleted span can be written again.
-So an erase deletes, checks that nothing is left, and shows as pending until a write that was cut off
-can't land anymore, up to 15 seconds. Then it deletes once more. Every 5 minutes at most, Quirky also
-deletes spans that are past their age or belong to no collection it knows. TrajectDB can't do that by
-itself for the role Quirky uses.
+So an erase deletes, checks that nothing is left, and shows as pending until no write that went without
+an answer can land anymore. That is 15 seconds after the last such write, or after Quirky started,
+because the process before it may have sent one. Then it deletes once more. Every 5 minutes at most,
+Quirky also deletes spans that are past their age or belong to no collection it knows. TrajectDB can't
+do that by itself for the role Quirky uses.
 
 **A confirmed erase doesn't clear the disk.** No query returns the spans anymore, but TrajectDB's write
 log keeps their bytes, redacted as they were. Delete its data folder to remove those too. An erase reaches the

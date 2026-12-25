@@ -17,6 +17,10 @@ const CHAT_FOLDER = 'quirky-bridge-'
 const EXPORTED = "attributes->'service.name' = 'quirky-observe'"
 const MINUTE = 60_000
 const DAY = 24 * 60 * MINUTE
+/** Longer than Quirky takes to ask again for a TrajectDB that it lost. */
+const ASKED_WAIT_S = 8
+/** Until then an erase also waits for what the host process before this one may have sent. */
+const NEW_HOST_MS = 15_000
 /** Fails the first time and works the second, so the same call is a failure and its retry. */
 const FLAKY = bash(`echo ${MARKER}; test -e ran-once || { touch ran-once; exit 3; }`)
 const PRICED = { cost: { input: 3, output: 15, cacheRead: 0.3, cacheWrite: 3.75 } }
@@ -71,6 +75,7 @@ async function openCase({ host, command, program, folder }, { replies, maxSpans,
     await service.settled()
     await owner.close()
   }
+  const startedAt = Date.now()
   await startHost()
   await owner.configure({
     engine: 'trajectdb',
@@ -97,6 +102,7 @@ async function openCase({ host, command, program, folder }, { replies, maxSpans,
     chat,
     person,
     database,
+    startedAt,
     collection: granted.collections[0].id,
     exported,
     rows,
@@ -299,19 +305,60 @@ const cases = [
     title: 'waits as long as an overloaded store asks, and the chat doesn’t',
     replies: twoCalls(),
     async run(opened, { note }) {
-      const { chat, database, delivered, exported } = opened
-      database.faults.push(({ answer }) => answer(429, {}, { 'retry-after': '2' }))
+      const { chat, database, delivered, exported, owner } = opened
+      database.faults.push(({ answer }) => answer(429, {}, { 'retry-after': `${ASKED_WAIT_S}` }))
       const from = Date.now()
       await chat.send('work')
       const took = Date.now() - from
       assert.ok(took < 2000, 'the turn ended before the store took anything')
       await eventually('the refusal', async () => (await exported()).lastFailure === 'busy')
       assert.ok((await exported()).waiting > 0)
+      assert.equal((await owner().status()).state, 'ready', 'a busy store is not a broken one')
       await delivered()
       const [refused, second] = database.exports
-      assert.ok(second.at - refused.at >= 1900, `asked again after ${second.at - refused.at} ms`)
+      const gap = second.at - refused.at
+      assert.ok(gap >= ASKED_WAIT_S * 1000 - 100, `asked again after ${gap} ms`)
       await assertOneResultPerCall(opened)
-      note(`the turn took ${took} ms, the store ${second.at - refused.at} ms longer`)
+      note(`the turn took ${took} ms, the store was left alone for ${gap} ms`)
+    }
+  },
+  {
+    title: 'keeps its own waits while the store fails on every export but still answers a probe',
+    replies: twoCalls(),
+    async run(opened, { note }) {
+      const { chat, database, delivered, exported, advance, owner } = opened
+      let isBroken = true
+      const breakExports = async ({ forward, answer }) => {
+        database.faults.push(breakExports)
+        const reply = isBroken ? { status: 500, body: {} } : await forward()
+        answer(reply.status, reply.body)
+      }
+      database.faults.push(breakExports)
+      await chat.send('work')
+      await chat.stop()
+      await eventually('the failure', async () => (await exported()).lastFailure === 'failed')
+      const seen = []
+      await eventually('a reconnect', async () => {
+        const { state } = await owner().status()
+        if (state !== seen.at(-1)) {
+          seen.push(state)
+        }
+        return seen.includes('degraded') && seen.at(-1) === 'ready'
+      })
+      await delay(1000)
+      const { unsent, retryAt, waiting } = await exported()
+      assert.equal(database.exports.length, 1, 'a reconnect is no reason to ask again')
+      assert.ok(Date.parse(retryAt) > Date.now())
+      assert.equal(unsent, 0)
+      assert.ok(waiting >= 6)
+      isBroken = false
+      advance(MINUTE)
+      await chat.start()
+      await chat.send('go on')
+      await delivered()
+      assert.equal((await exported()).unsent, 0)
+      await assertOneResultPerCall(opened)
+      note(`${waiting} events waited through a reconnect, and none was given up`)
     }
   },
   {
@@ -440,6 +487,8 @@ const cases = [
       const connected = await timed()
       await delivered()
       const before = await exported()
+      const [begun] = byKind(await rows(), 'AGENT')
+      assert.equal(attribute(begun, 'quirky.origin'), 'new')
       await database.down()
       const offline = []
       while (offline.length < FULL_TURNS - 1) {
@@ -459,9 +508,12 @@ const cases = [
       const [queue] = full.exports
       assert.ok(full.stored.bytes <= 1024 * 1024)
       assert.ok(queue.unsent > 0)
-      // Those the store had before it went away left the history too, and are no loss to it.
-      assert.equal(queue.unsent, full.lost.removed - before.delivered)
-      assert.equal(queue.waiting, full.stored.events)
+      // The attempt's launch stays while anything of the attempt does. The rest of what the store had
+      // before it went away left the history too, and is no loss to it.
+      const kept = await person.events()
+      assert.equal(kept.filter(({ type }) => type === 'launch').length, 1)
+      assert.equal(queue.unsent, full.lost.removed - (before.delivered - 1))
+      assert.equal(queue.waiting, full.stored.events - 1)
       await database.up()
       await owner().check()
       await delivered()
@@ -470,7 +522,17 @@ const cases = [
         [after.delivered, after.unsent],
         [before.delivered + queue.waiting, queue.unsent]
       )
-      const tools = byKind(await rows(), 'TOOL')
+      const all = await rows()
+      const [root, ...others] = byKind(all, 'AGENT')
+      assert.deepEqual(others, [])
+      assert.ok(attribute(root, '_version') > attribute(begun, '_version'), 'it was sent again')
+      assert.deepEqual(
+        [root.start_ns, attribute(root, 'quirky.origin')],
+        [begun.start_ns, 'new'],
+        'an attempt keeps how it began'
+      )
+      assert.equal(all[0].span_id, root.span_id, 'nothing in the attempt starts before it')
+      const tools = byKind(all, 'TOOL')
       const calls = tools.map((row) => attribute(row, 'gen_ai.tool.call.id'))
       assert.equal(new Set(calls).size, tools.length)
       assert.ok(tools.length < FULL_TURNS * CALLS_IN_TURN)
@@ -542,6 +604,45 @@ const cases = [
       const files = database.filesWith(project)
       assert.ok(files.length > 0, 'the deleted bytes are still in its files')
       note(`its files still hold deleted bytes: ${files.join(', ')}`)
+    }
+  },
+  {
+    title:
+      'doesn’t confirm an erase while an earlier write can land, even if its retry was answered',
+    replies: twoCalls(),
+    async run({ chat, database, delivered, exported, person, rows, advance, startedAt }, { note }) {
+      const held = Promise.withResolvers()
+      const landed = Promise.withResolvers()
+      database.faults.push(async ({ forward }) => {
+        await held.promise
+        await forward()
+        landed.resolve()
+      })
+      // The write times out after 5 seconds, so this erase comes when only the write explains a wait.
+      await delay(startedAt + NEW_HOST_MS - 4500 - Date.now())
+      await chat.send('work')
+      await chat.stop()
+      await eventually('the timeout', async () => (await exported()).lastFailure === 'timeout')
+      advance(MINUTE)
+      await chat.start()
+      await chat.send('go on')
+      await delivered()
+      assert.ok((await rows()).length > 0)
+      await person.stop()
+      assert.ok(Date.now() > startedAt + NEW_HOST_MS)
+      const erased = await person.erase(2000)
+      assert.equal((await rows()).length, 0)
+      assert.equal(erased.deletions[0].status, 'pending')
+      held.resolve()
+      await landed.promise
+      const late = (await rows()).length
+      assert.ok(late > 0, 'the first write landed after the delete')
+      await eventually('the confirmation', async () => {
+        const [deletion] = (await person.status()).deletions
+        return deletion.status === 'complete'
+      })
+      assert.equal((await rows()).length, 0)
+      note(`${late} spans landed late and are gone`)
     }
   },
   {
