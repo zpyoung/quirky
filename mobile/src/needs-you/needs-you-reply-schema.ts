@@ -1,10 +1,16 @@
 import { z } from 'zod'
-import { inboxItemSchema } from '../../../src/shared/avatar/avatar-schema'
+import { inboxItemShape } from '../../../src/shared/avatar/avatar-schema'
 import { needsYouItemView, type NeedsYouItem } from '../../../src/shared/needs-you/needs-you-types'
+import { needsYouAnswerDeliverySchema } from '../../../src/shared/needs-you/needs-you-schema'
+
+const hostItemSchema = z.looseObject({
+  ...inboxItemShape,
+  answerDelivery: needsYouAnswerDeliverySchema
+})
 
 const frameSchema = z.union([
   z.looseObject({ type: z.literal('ready'), cursor: z.string() }),
-  z.looseObject({ type: z.literal('item'), item: inboxItemSchema, cursor: z.string() }),
+  z.looseObject({ type: z.literal('item'), item: hostItemSchema, cursor: z.string() }),
   z.looseObject({ type: z.literal('gap') }),
   z.looseObject({ type: z.literal('end') }),
   z.looseObject({ type: z.literal('error'), message: z.string().optional() })
@@ -43,11 +49,11 @@ export function readNeedsYouFrame(data: unknown): NeedsYouFrameRead | null {
 }
 
 export const needsYouSnapshotResultSchema = z.looseObject({
-  items: z.array(inboxItemSchema),
+  items: z.array(hostItemSchema),
   hostLabel: z.string().optional()
 })
 
-export const needsYouItemResultSchema = z.looseObject({ item: inboxItemSchema })
+export const needsYouItemResultSchema = z.looseObject({ item: hostItemSchema })
 
 export const needsYouClearResultSchema = z.looseObject({ cleared: z.number() })
 
@@ -56,6 +62,6 @@ export function readResolvedItemFromError(data: unknown): NeedsYouItem | null {
   if (typeof data !== 'object' || data === null || !('item' in data)) {
     return null
   }
-  const parsed = inboxItemSchema.safeParse(data.item)
+  const parsed = hostItemSchema.safeParse(data.item)
   return parsed.success ? needsYouItemView(parsed.data) : null
 }

@@ -60,6 +60,11 @@ function publishedIds(): string[] {
   return host?.mode === 'ledger' ? host.items.map((item) => item.id) : []
 }
 
+function endedRevision(): number {
+  const host = useAppStore.getState().needsYouHosts.local
+  return host?.mode === 'ledger' ? host.endedRevision : -1
+}
+
 async function flush(): Promise<void> {
   await vi.advanceTimersByTimeAsync(0)
 }
@@ -106,5 +111,29 @@ describe('needs-you ledger sync', () => {
     await vi.advanceTimersByTimeAsync(1_000)
 
     expect(mocks.streams[1].params).toEqual({ after: 'run:1' })
+  })
+
+  it('raises the ended revision for an ended item, a resumed replay and a gap', async () => {
+    await flush()
+    const first = mocks.streams[0]
+    first.handlers.onEvent({ type: 'ready', cursor: 'run:1' })
+    const afterReady = endedRevision()
+
+    // already dropped here, so only the revision can tell Recent the pickup arrived
+    const ended: NeedsYouItem = { ...ledgerItem('a'), state: 'resolved' }
+    first.handlers.onEvent({ type: 'item', item: ended, cursor: 'run:2' })
+    const afterEnded = endedRevision()
+    expect(afterEnded).toBeGreaterThan(afterReady)
+
+    first.handlers.onClose()
+    await vi.advanceTimersByTimeAsync(1_000)
+    mocks.streams[1].handlers.onEvent({ type: 'ready', cursor: 'run:3' })
+    const afterResume = endedRevision()
+    expect(afterResume).toBeGreaterThan(afterEnded)
+
+    mocks.streams[1].handlers.onEvent({ type: 'gap' })
+    await flush()
+    mocks.streams[2].handlers.onEvent({ type: 'ready', cursor: 'run:4' })
+    expect(endedRevision()).toBeGreaterThan(afterResume)
   })
 })

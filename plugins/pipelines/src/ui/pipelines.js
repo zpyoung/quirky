@@ -766,7 +766,9 @@ function renderHistory() {
           : null,
         state.historyError ? el('p', { role: 'alert', text: state.historyError }) : null,
         launchNotice(state.selectedRunDetail.launch),
-        ...state.selectedRunDetail.stages.map((stage) => renderRunStage({ el, t }, stage))
+        ...state.selectedRunDetail.stages.map((stage) =>
+          renderRunStage({ el, t }, stage, state.selectedRunDetail.wait)
+        )
       ])
     : el('div', { className: 'card' }, [
         el('p', { text: 'Select a run to inspect stages and costs.' })
