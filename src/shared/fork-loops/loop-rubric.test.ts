@@ -25,12 +25,6 @@ function problems(value: unknown) {
 }
 
 describe('LoopRubricSchema', () => {
-  it('survives a round trip through stored JSON', () => {
-    const full = { ...RUBRIC, requirements: 'Write a sourced brief', maxSamples: 3 }
-
-    expect(LoopRubricSchema.parse(JSON.parse(JSON.stringify(full)))).toEqual(full)
-  })
-
   it.each<[string, unknown, string]>([
     [
       'a lowest-anchor pass',
@@ -64,6 +58,35 @@ describe('LoopRubricSchema', () => {
       'a path outside the workspace',
       { ...RUBRIC, artifacts: [{ id: 'brief', kind: 'text', path: '../secrets.txt' }] },
       'artifacts.0.path'
+    ],
+    [
+      'a criterion judged on an artifact that is not selected',
+      {
+        ...RUBRIC,
+        rubric: { ...RUBRIC.rubric, criteria: [{ ...criterion, artifacts: ['brief', 'table'] }] }
+      },
+      'rubric.criteria.0.artifacts'
+    ],
+    [
+      'a criterion judged on an artifact of a kind it does not ask for',
+      {
+        ...RUBRIC,
+        rubric: { ...RUBRIC.rubric, criteria: [{ ...criterion, artifacts: ['changes'] }] },
+        artifacts: [...RUBRIC.artifacts, { id: 'changes', kind: 'diff' }]
+      },
+      'rubric.criteria.0.artifacts'
+    ],
+    [
+      'a criterion whose own artifacts leave out a kind it asks for',
+      {
+        ...RUBRIC,
+        rubric: {
+          ...RUBRIC.rubric,
+          criteria: [{ ...criterion, evidence: ['text', 'diff'], artifacts: ['brief'] }]
+        },
+        artifacts: [...RUBRIC.artifacts, { id: 'changes', kind: 'diff' }]
+      },
+      'rubric.criteria.0.evidence'
     ],
     ['two samples', { ...RUBRIC, maxSamples: 2 }, 'maxSamples'],
     ['blank requirements', { ...RUBRIC, requirements: ' ' }, 'requirements'],

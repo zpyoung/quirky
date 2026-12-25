@@ -1449,7 +1449,9 @@ input is unknown. Equal keys show a repeat, not a failure: also compare `outcome
 with the events that share a key. Run them in each producer and matcher.
 
 `toAttemptHistory` in `src/shared/fork-loops/loop-attempt.ts` maps loop attempts to a
-`checks-only` history. Loops doesn't store or send attempts yet.
+`checks-only` history. An adaptive loop stores its attempts on the host
+([recovery guarantees](../reference/recovery-guarantees.md)). Loops sends no attempt history to plugins
+yet.
 
 ## Shared check results
 
@@ -1663,6 +1665,8 @@ repeated `dispatch` answers `not-reserved`, so nothing is sent twice.
   Without a bound, nothing else is admitted under that cap (`usage-unmeasured`). An estimate of 0
   counts as no bound. `spentMicros` is `null` when nothing was measured or entered, and
   `remainingIsUpperBound` is true while any cost is unknown or partial.
+- **A release isn't final.** If a session turns up afterwards, `bind` it: the work holds its bound again
+  until its cost is known.
 - **Only the rise is charged.** Usage is a running total for each source, so repeats and reordered
   readings add nothing. Pass `opId` to `observe` when a source serves several operations. Without
   it, a reading can't show that work was free or end work that is still running. `bind` also takes
@@ -1687,9 +1691,10 @@ repeated `dispatch` answers `not-reserved`, so nothing is sent twice.
 `summarizeBudget(state, allowanceId)` returns what was spent, held and left. The state carries
 `version: 1`; any other version is refused as `unsupported-version` and has no summary.
 `@quirky/plugin-sdk/budget-reservations-fixtures` exports `BUDGET_FIXTURES`, data-only event
-sequences with their expected outcomes. Run them in each owner, through its own storage. Loops has
-the rules that decide whether an attempt is worth funding in
-`src/shared/fork-loops/loop-budget-allocation.ts`, but doesn't store or enforce a budget yet.
+sequences with their expected outcomes. Run them in each owner, through its own storage. An
+adaptive loop stores its budget in a ledger on the host and enforces it before each attempt
+([recovery guarantees](../reference/recovery-guarantees.md)). The rules that say whether an attempt is
+worth funding are in `src/shared/fork-loops/loop-budget-allocation.ts`. A Standard loop has no ledger.
 
 Mercury keeps its own reservations and ledger, in `src/main/mercury/mercury-spend-reservation.ts` and
 `mercury-spend-ledger.ts`. They stay the only record of spend on Mercury profiles. An owner that uses

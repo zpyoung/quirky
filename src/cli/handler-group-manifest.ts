@@ -118,7 +118,13 @@ export const HANDLER_GROUPS: readonly HandlerGroup[] = [
       'loop resume',
       'loop stop',
       'loop steer',
-      'loop edit'
+      'loop edit',
+      'loop budget',
+      'loop accept-usage',
+      'loop attempts',
+      'loop decide',
+      'loop iterations',
+      'loop draft'
     ],
     load: async () => (await import('./fork-loops/handlers.js')).LOOP_HANDLERS
   },

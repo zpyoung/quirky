@@ -17,7 +17,7 @@ import { selectLoopForPaneKey } from './loops-slice'
 import { pairedLoopsStore, type PairedLoopRead } from './paired-loops-store'
 
 /** The loop a terminal pane shows, with the host its actions go to. */
-export type PaneLoop = {
+type PaneLoop = {
   /** Unique across hosts, unlike `loop.id`. */
   key: string
   paneKey: string

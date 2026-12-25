@@ -13,6 +13,8 @@ import { diffSnapshots, snapshotWorkingTree } from './loop-diff'
 import type { LoopEvidenceTools, LoopTargets } from './loop-driver-types'
 import { createHarness, PASS } from './loop-driver.test-support'
 import { createLocalLoopFilesystem } from './loop-notes-file'
+import { createLoopOwnerDecisions, proposeLoopDecision } from './loop-owner-decisions'
+import { restoreExecutor } from './loop-restore-decision'
 import { LoopService } from './loop-service'
 import { createLoopWorkspaceWriters } from './loop-workspace-writers'
 
@@ -85,6 +87,9 @@ export function createCheckpointHarness(options: {
   work?: (() => void)[]
   measure?: (command: string) => string | void
   database?: LoopDatabase
+  paid?: boolean
+  /** Asks the owner about a restore, as the host does. Otherwise the loop only pauses. */
+  asksOwner?: boolean
   profile?: string
   /** Folders of other workspaces, by id. */
   roots?: Record<string, string>
@@ -97,6 +102,7 @@ export function createCheckpointHarness(options: {
   const base = createHarness({
     ...(options.database ? { database: options.database } : {}),
     workspace: workspace.kind,
+    paid: options.paid,
     config: {
       done: {},
       caps: { maxIterations: options.work?.length ?? 1 },
@@ -164,12 +170,35 @@ export function createCheckpointHarness(options: {
     },
     now: () => base.state.clock
   })
-  const service = new LoopService({
+  const now = (): number => base.state.clock
+  const ownerDecisions = createLoopOwnerDecisions({
+    database: base.database,
+    executors: { restore: restoreExecutor(() => service.checkpoints()) },
+    now
+  })
+  const service: LoopService = new LoopService({
     store: base.store,
     runtime: base.runtime,
-    driverDeps: { ...base.deps, tools, targets, checkpoints: recording },
+    driverDeps: {
+      ...base.deps,
+      tools,
+      targets,
+      checkpoints: recording,
+      ...(options.asksOwner
+        ? {
+            propose: (loopId, proposal) => {
+              proposeLoopDecision(
+                { database: base.database, store: base.store, now },
+                loopId,
+                proposal
+              )
+            }
+          }
+        : {})
+    },
+    ownerDecisions,
     notify: () => undefined,
-    now: () => base.state.clock
+    now
   })
   const settled = (): Promise<void> =>
     vi.waitFor(
@@ -187,6 +216,7 @@ export function createCheckpointHarness(options: {
     agents,
     evidence: tools,
     recording,
+    ownerDecisions,
     service,
     checkpoints: service.checkpoints(),
     settled,

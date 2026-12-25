@@ -1,3 +1,4 @@
+import type { AdaptiveLoopOperations } from '../../../../fork-loops/adaptive-loop-operations'
 import type { LoopService } from '../../../../fork-loops/loop-service'
 import { LoopStoreError } from '../../../../fork-loops/loop-database'
 import type { RuntimeConstructionServices } from '../../../construction/runtime-construction-services'
@@ -15,4 +16,27 @@ export function requireLoopService(runtime: RuntimeConstructionServices): LoopSe
     throw new LoopStoreError('loop_runtime_unavailable', 'Loops are unavailable on this runtime')
   }
   return service
+}
+
+const adaptiveLoopOperations = new WeakMap<
+  RuntimeConstructionServices,
+  Partial<AdaptiveLoopOperations>
+>()
+
+export function bindAdaptiveLoopOperations(
+  runtime: RuntimeConstructionServices,
+  operations: Partial<AdaptiveLoopOperations>
+): void {
+  adaptiveLoopOperations.set(runtime, operations)
+}
+
+export function requireAdaptiveLoopOperation<K extends keyof AdaptiveLoopOperations>(
+  runtime: RuntimeConstructionServices,
+  name: K
+): AdaptiveLoopOperations[K] {
+  const operation = adaptiveLoopOperations.get(runtime)?.[name]
+  if (!operation) {
+    throw new LoopStoreError('loop_runtime_unavailable', `This host can't answer loops:${name} yet`)
+  }
+  return operation
 }

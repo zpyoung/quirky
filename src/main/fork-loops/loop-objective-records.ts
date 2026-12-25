@@ -5,8 +5,8 @@ import {
   type LoopDecisionRecord
 } from '../../shared/fork-loops/adaptive-decision-record'
 import {
-  reviseObjective,
-  type AdaptiveLoopConfig
+  AdaptiveLoopConfigSchema,
+  reviseObjective
 } from '../../shared/fork-loops/adaptive-objective'
 import {
   LoopObservationSchema,
@@ -15,8 +15,12 @@ import {
   type NewLoopObservation,
   type ObjectiveExplanation
 } from '../../shared/fork-loops/adaptive-observation'
+import { LoopBudgetGateSchema } from '../../shared/fork-loops/loop-budget-gate'
+import type { LoopConfig } from '../../shared/fork-loops/loop-types'
+import { structuralValuesEqualIgnoringUndefined } from '../../shared/structural-value-equality'
 import type Database from '../sqlite/sync-database'
 import { CHECK_OUTPUT_TAIL_LIMIT, parseJson, tail, type StoredLoop } from './loop-database'
+import { withoutRubrics } from './loop-objective-schema'
 
 /** A watch never ends, so only its newest rounds are kept; any drift still open is among them. */
 export const OBSERVATION_ROUNDS_KEPT = 500
@@ -43,7 +47,9 @@ const DecisionRowSchema = z.object({
   seq: z.number(),
   at: z.number(),
   explanation_json: z.string(),
-  basis_json: z.string()
+  basis_json: z.string(),
+  budget_gate_json: z.string().nullable(),
+  full_adaptive_json: z.string().nullable()
 })
 
 const LastRowSchema = z.object({ last: z.number().nullable() })
@@ -72,11 +78,25 @@ function toObservation(raw: unknown): LoopObservation {
 
 function toDecision(raw: unknown): LoopDecisionRecord {
   const row = DecisionRowSchema.parse(raw)
+  const basis = parseJson(LoopDecisionBasisSchema, row.basis_json)
   return {
     seq: row.seq,
     at: row.at,
     explanation: parseJson(ObjectiveExplanationSchema, row.explanation_json),
-    basis: parseJson(LoopDecisionBasisSchema, row.basis_json)
+    basis: {
+      ...basis,
+      ...(row.full_adaptive_json === null
+        ? {}
+        : {
+            loop: {
+              ...basis.loop,
+              adaptive: parseJson(AdaptiveLoopConfigSchema, row.full_adaptive_json)
+            }
+          }),
+      ...(row.budget_gate_json === null
+        ? {}
+        : { budget: parseJson(LoopBudgetGateSchema, row.budget_gate_json) })
+    }
   }
 }
 
@@ -84,12 +104,12 @@ function lastOf(db: Database.Database, sql: string, loopId: string): number {
   return LastRowSchema.parse(db.prepare(sql).get(loopId)).last ?? 0
 }
 
-/** Files `adaptive` as the loop's objective, numbering a new revision only when it changed. */
+/** Files the config's objective, numbering a new revision only when it or a judged prompt changed. */
 export function writeObjective(
   db: Database.Database,
   loopId: string,
   current: Pick<StoredLoop, 'config' | 'objective'> | null,
-  adaptive: AdaptiveLoopConfig | undefined,
+  { adaptive, promptSource }: Pick<LoopConfig, 'adaptive' | 'promptSource'>,
   at: number
 ): void {
   const point = db.prepare('UPDATE loops SET objective_revision = ? WHERE id = ?')
@@ -102,15 +122,26 @@ export function writeObjective(
       ? { adaptive: current.config.adaptive, objective: current.objective }
       : null,
     adaptive,
-    lastOf(db, 'SELECT MAX(revision) AS last FROM objective_revisions WHERE loop_id = ?', loopId)
+    lastOf(db, 'SELECT MAX(revision) AS last FROM objective_revisions WHERE loop_id = ?', loopId),
+    current !== null &&
+      !structuralValuesEqualIgnoringUndefined(current.config.promptSource, promptSource)
   )
   if (next.revision === current?.objective?.revision) {
     return
   }
+  const readable = withoutRubrics(adaptive)
   db.prepare(
-    `INSERT INTO objective_revisions (loop_id, revision, adaptive_json, since_json, created_at)
-     VALUES (?, ?, ?, ?, ?)`
-  ).run(loopId, next.revision, JSON.stringify(adaptive), JSON.stringify(next.since), at)
+    `INSERT INTO objective_revisions (loop_id, revision, adaptive_json, since_json, created_at,
+       full_adaptive_json)
+     VALUES (?, ?, ?, ?, ?, ?)`
+  ).run(
+    loopId,
+    next.revision,
+    JSON.stringify(readable),
+    JSON.stringify(next.since),
+    at,
+    readable === adaptive ? null : JSON.stringify(adaptive)
+  )
   point.run(next.revision, loopId)
 }
 
@@ -182,17 +213,21 @@ export function appendDecision(
   loopId: string,
   decision: { at: number; explanation: ObjectiveExplanation; basis: LoopDecisionBasis }
 ): void {
+  const { budget, ...basis } = decision.basis
+  const { adaptive } = basis.loop
+  const loop = adaptive ? { ...basis.loop, adaptive: withoutRubrics(adaptive) } : basis.loop
   const seq =
     lastOf(db, 'SELECT MAX(seq) AS last FROM objective_decisions WHERE loop_id = ?', loopId) + 1
   db.prepare(
-    `INSERT INTO objective_decisions (loop_id, seq, at, explanation_json, basis_json)
-     VALUES (?, ?, ?, ?, ?)`
+    `INSERT INTO objective_decisions (loop_id, seq, at, explanation_json, basis_json, budget_gate_json)
+     VALUES (?, ?, ?, ?, ?, ?)`
   ).run(
     loopId,
     seq,
     decision.at,
     JSON.stringify(decision.explanation),
-    JSON.stringify(decision.basis)
+    JSON.stringify({ ...basis, loop }),
+    budget ? JSON.stringify(budget) : null
   )
   db.prepare('DELETE FROM objective_decisions WHERE loop_id = ? AND seq <= ?').run(
     loopId,
@@ -208,7 +243,9 @@ export function readDecisions(
 ): LoopDecisionRecord[] {
   return db
     .prepare(
-      `SELECT * FROM (SELECT * FROM objective_decisions WHERE loop_id = ? ORDER BY seq DESC LIMIT ?)
+      `SELECT d.*, (SELECT full_adaptive_json FROM objective_revisions AS r WHERE r.loop_id = d.loop_id
+           AND r.revision = json_extract(d.basis_json, '$.objective.revision')) AS full_adaptive_json
+       FROM (SELECT * FROM objective_decisions WHERE loop_id = ? ORDER BY seq DESC LIMIT ?) AS d
        ORDER BY seq ASC`
     )
     .all(loopId, limit)

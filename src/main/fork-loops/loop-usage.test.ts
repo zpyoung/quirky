@@ -1,6 +1,13 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { ProviderRateLimits, RateLimitState } from '../../shared/rate-limit-types'
-import { readUsageLimit, readUsageTotals, usageDelta, type LoopUsageDeps } from './loop-usage'
+import type { AutomationSessionUsage } from '../usage/provider-session-cost'
+import {
+  createLoopSessionTotalsReader,
+  readUsageLimit,
+  readUsageTotals,
+  usageDelta,
+  type LoopUsageDeps
+} from './loop-usage'
 
 function usageDeps(overrides: Partial<LoopUsageDeps> = {}): LoopUsageDeps {
   return {
@@ -77,6 +84,39 @@ describe('readUsageTotals', () => {
         })
       )
     ).toBeNull()
+  })
+})
+
+describe('createLoopSessionTotalsReader', () => {
+  it('keeps the worktree cost of a Standard loop beside what the whole session cost', async () => {
+    const usage: AutomationSessionUsage = {
+      status: 'known',
+      provider: 'codex',
+      model: 'gpt-5',
+      inputTokens: 1,
+      outputTokens: 1,
+      cacheReadTokens: 0,
+      cacheWriteTokens: null,
+      reasoningOutputTokens: 0,
+      totalTokens: 2,
+      estimatedCostUsd: 1,
+      estimatedCostSource: 'api_equivalent',
+      providerSessionId: 'sess-a',
+      attribution: 'provider_session_time_window',
+      collectedAt: 1,
+      unavailableReason: null,
+      unavailableMessage: null,
+      wholeSession: { costUsd: 3, isPartial: true }
+    }
+    const read = createLoopSessionTotalsReader({
+      claudeUsage: null,
+      codexUsage: { getAutomationRunUsage: async () => usage }
+    })
+    expect(await read({ provider: 'codex', sessionId: 'sess-a', worktreeId: 'wt-1' })).toEqual({
+      costUsd: 1,
+      totalTokens: 2,
+      wholeSession: { costUsd: 3, isPartial: true }
+    })
   })
 })
 

@@ -8,6 +8,7 @@ import { buildResultSummary } from '../../shared/fork-ask-question-tool/ask-answ
 import { validateAskSpec } from '../../shared/fork-ask-question-tool/ask-question-schema'
 import { ApprovalScopeSchema } from '../../shared/fork-heimdall/ledger-types'
 import { answerWaitingEscalation } from './avatar-escalation-answer'
+import { assertMayResumeLoop } from './avatar-loop-resume-check'
 import { WATCHER_DISMISS_OPTION } from './avatar-offer-inputs'
 import {
   AvatarItemActionError,
@@ -62,8 +63,11 @@ const WATCHER_DETAIL = z.looseObject({
     )
   })
 })
+/** Cap pauses that a higher cap doesn't end. */
+const NOT_FIXED_BY_RAISING = new Set(['usage-unavailable', 'deadline-passed'])
 const LOOP_SNAPSHOT = z.looseObject({
   pauseReason: z.string().optional(),
+  pauseDetail: z.string().optional(),
   config: z.looseObject({
     caps: z.looseObject({
       maxIterations: z.number().optional(),
@@ -378,6 +382,9 @@ async function extendLoop(
   if (capField === null) {
     fail('cap-unknown', `Loop ${loopId} isn't stopped at a cap.`)
   }
+  if (NOT_FIXED_BY_RAISING.has(loop.data.pauseDetail ?? '')) {
+    fail('cap-not-reached', `Raising a cap won't continue loop ${loopId}. Check it in the app.`)
+  }
   const capSize = caps[capField]
   const amount = positiveNumber(answer.text)
   if (mode === 'settle') {
@@ -425,6 +432,7 @@ async function loopAction(
   if (item.kind === 'loop-cap') {
     return extendLoop(run, item, key.loopId, answer, mode)
   }
+  await assertMayResumeLoop(run, item.hostId, key.loopId, mode)
   await run(item.hostId, 'loops:resume', { loopId: key.loopId })
   return ['loops:resume']
 }
