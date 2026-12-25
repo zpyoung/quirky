@@ -155,7 +155,7 @@ describe('the optional resource catalog', () => {
 
   it.each([
     ['a grant', { grant: 'project:one' }],
-    ['a method', { method: 'issues.update' }],
+    ['a method', { method: 'example.update' }],
     ['a consent', { approved: true }],
     ['write access', { access: 'write' }]
   ])('drops a hit that brings %s along', async (_what, claim) => {
