@@ -290,18 +290,42 @@ export type HarnessModuleMessages = {
   present: {
     requests: {
       publish: {
-        params: PresentCall
+        /** `ask` puts the choice the rows offer to the person. */
+        params: { callId: string; report: unknown; ask?: boolean }
         result:
-          | { status: 'shown'; receipt: ViewReceipt; decision?: DecisionDescriptor }
+          /** With `asks` the report holds the question, and its answer is the person's next message.
+           *  Without it nobody was asked, whatever `ask` said. */
+          | { status: 'shown'; receipt: ViewReceipt; decision?: DecisionDescriptor; asks?: true }
           | { status: 'refused'; errors: { path: string; message: string }[] }
           | { status: 'unavailable' }
       }
-      receipt: { params: PresentCall; result: { receipt: ViewReceipt | null } }
+      receipt: { params: PresentCall; result: { receipt: ViewReceipt | null; asks?: true } }
+      /** What Quirky holds about the answers in a message of the person: what was chosen, what was
+       *  not, and what changed since. Null when it holds none. `text` is at most 16,000 characters,
+       *  and `at` is the message's own time. With `workedSince` the agent has gone on from the
+       *  message, so Quirky repeats what it said before that. */
+      answer: {
+        params: { text: string; at: number | null; workedSince: boolean }
+        result: { text: string | null }
+      }
     }
     events: Record<never, never>
     commands: Record<never, never>
   }
   'language-tools': LanguageToolsMessages
+  /** Quirky reads the file itself while Pi waits on each side of an edit. No contents are sent. */
+  'edit-versions': {
+    requests: {
+      before: {
+        params: { callId: string; tool: 'edit' | 'write'; path: string }
+        result: { saved: boolean }
+      }
+      /** `held` says whether Pi still waited when `before` was answered. */
+      after: { params: { callId: string; held: boolean }; result: { saved: boolean } }
+    }
+    events: Record<never, never>
+    commands: Record<never, never>
+  }
 }
 
 /** The Pi events a module may listen to, with the fields it may rely on. */
@@ -311,6 +335,8 @@ export type PiHookEvents = {
   agent_settled: { aborted?: boolean }
   /** Before a tool runs. Pi waits up to three seconds for a promise the listener returns. */
   tool_call: PiToolCall & { input?: unknown }
+  /** After a tool ran. Pi waits as for `tool_call`; a call it refused or stopped has none. */
+  tool_result: PiToolCall & { isError?: boolean }
   tool_execution_start: PiToolCall & { args?: unknown }
   tool_execution_update: PiToolCall
   tool_execution_end: PiToolCall & { isError: boolean; result?: unknown; durationMs?: number }

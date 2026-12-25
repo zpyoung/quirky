@@ -5,7 +5,13 @@ import { hardenSqliteDatabaseFiles } from '../sqlite/harden-database-files'
 import Database from '../sqlite/sync-database'
 
 /** Never rebuilds a file it can't read: that would report erased data that may still be there. */
-export function openTraceDatabase(path: string, version: number, schema: string): Database {
+export function openTraceDatabase(
+  path: string,
+  version: number,
+  schema: string,
+  /** Run on each open. It must leave a database that older builds of this version can use. */
+  additions = ''
+): Database {
   mkdirSync(dirname(path), { recursive: true, mode: 0o700 })
   const db = new Database(path, { timeout: 5_000 })
   try {
@@ -17,6 +23,9 @@ export function openTraceDatabase(path: string, version: number, schema: string)
       withImmediateTransaction(db, () => db.exec(`${schema}; PRAGMA user_version = ${version};`))
     } else if (found !== version) {
       throw new Error('trace_database_version_unsupported')
+    }
+    if (additions) {
+      withImmediateTransaction(db, () => db.exec(additions))
     }
     hardenSqliteDatabaseFiles(path)
     return db

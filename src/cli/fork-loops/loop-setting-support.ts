@@ -2,6 +2,7 @@ import {
   LOOPS_ADAPTIVE_RUNTIME_CAPABILITY,
   LOOPS_BUDGET_RUNTIME_CAPABILITY,
   LOOPS_CHECKPOINTS_RUNTIME_CAPABILITY,
+  LOOPS_FLOW_QUERIES_RUNTIME_CAPABILITY,
   LOOPS_HANDOFF_RUNTIME_CAPABILITY,
   LOOPS_REFEREE_RUNTIME_CAPABILITY,
   LOOPS_RUBRIC_RUNTIME_CAPABILITY,
@@ -28,7 +29,9 @@ const MISSING_SETTING_TEXT: Record<LoopSettingCapability, string> = {
   [LOOPS_HANDOFF_RUNTIME_CAPABILITY]:
     "The running Quirky runtime doesn't support loop handoff policies. Update Quirky on the host, or retry without the --handoff flags.",
   [LOOPS_REFEREE_RUNTIME_CAPABILITY]:
-    "The running Quirky runtime doesn't support progress advice for loops. Update Quirky on the host, or retry without --referee."
+    "The running Quirky runtime doesn't support progress advice for loops. Update Quirky on the host, or retry without --referee.",
+  [LOOPS_FLOW_QUERIES_RUNTIME_CAPABILITY]:
+    "The running Quirky runtime doesn't support --flow-queries. Update Quirky on the host, or leave it out."
 }
 
 /** Refuses settings that the host would reject or drop. */

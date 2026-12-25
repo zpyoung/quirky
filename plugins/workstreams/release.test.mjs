@@ -136,6 +136,39 @@ test('packed quirky.workstreams bundle prepares cleanly and serves scoped CRUD a
     }
   )
 
+  await t.test(
+    'names its open workstreams for Project Resources and works without it',
+    async () => {
+      const id = created.workstream.id
+      const caller = (name) => ({
+        ...ctx,
+        invocation: {
+          kind: 'plugin',
+          subject: 'quirky.project-resources',
+          authority: 'authority:resources',
+          projectKeys: [projectKey]
+        },
+        requests: { verify: async (query) => query.name === name }
+      })
+      const { items } = await invoke('provide.workstreams.list', caller('workstreams.list'), {})
+      assert.deepEqual(
+        items.map((item) => [item.id, item.name]),
+        [[id, 'Release Smoke']]
+      )
+      const record = { type: 'workstream', id }
+      const resolved = await invoke('provide.captures.resolve', caller('captures.resolve'), record)
+      assert.deepEqual([resolved.state, resolved.title], ['found', 'Release Smoke'])
+      const standalone = {
+        ...ctx,
+        requests: { send: async () => ({ available: false, reason: 'not_enabled' }) }
+      }
+      assert.deepEqual(
+        await invoke('panel.read', standalone, { projectKey, view: 'resources', workstreamId: id }),
+        { ok: false, code: 'unavailable' }
+      )
+    }
+  )
+
   // Unapproved project must be denied.
   await assert.rejects(
     invoke('panel.read', ctx, { projectKey: 'project:denied', view: 'overview' }),

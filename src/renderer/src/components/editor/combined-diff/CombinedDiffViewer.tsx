@@ -26,6 +26,9 @@ import { useCombinedDiffScrollPersistence } from './scroll-viewport/use-combined
 import { useCombinedDiffScrollbar } from './scroll-viewport/use-combined-diff-scrollbar'
 import { useCombinedDiffVirtualizer } from './scroll-viewport/use-combined-diff-virtualizer'
 import { CombinedDiffSectionList } from './scroll-viewport/combined-diff-section-list'
+import { ReviewBehaviorColumn } from '@/components/behavior-review/ReviewBehaviorColumn'
+import { ReviewBehaviorToggle } from '@/components/behavior-review/ReviewBehaviorToggle'
+import { useCombinedDiffBehavior } from './compare-behavior/use-combined-diff-behavior'
 import { CombinedDiffFileTree } from './browse-files/combined-diff-file-tree'
 import { useCombinedDiffTreeNavigation } from './browse-files/use-combined-diff-tree-navigation'
 import { CombinedDiffCommitHeader } from './review-controls/combined-diff-commit-header'
@@ -201,6 +204,12 @@ export default function CombinedDiffViewer({
     toggleSection,
     treeMode: entrySet.treeMode
   })
+  const { behavior, cited, column, toggle } = useCombinedDiffBehavior({
+    branchSummary,
+    entrySet,
+    file,
+    onNavigate: treeNavigation.handleTreeNavigate
+  })
   const combinedGitStatusSignature = useCombinedDiffSectionRevalidation({
     file,
     gitStatusEntries,
@@ -333,6 +342,7 @@ export default function CombinedDiffViewer({
       <div className="flex flex-col flex-1 min-h-0">
         <CombinedDiffToolbar
           activeGroupId={activeGroupId}
+          behaviorToggle={behavior && <ReviewBehaviorToggle {...toggle} />}
           allSectionsCollapsed={allSectionsCollapsed}
           branchCompare={entrySet.branchCompare}
           commitCompare={entrySet.commitCompare}
@@ -373,9 +383,11 @@ export default function CombinedDiffViewer({
             onCollapsedChange={preferences.setFileTreeCollapsed}
             onNavigate={treeNavigation.handleTreeNavigate}
           />
+          {behavior?.open && <ReviewBehaviorColumn behavior={behavior} {...column} />}
           <CombinedDiffSectionList
             activeGroupId={activeGroupId}
             canOpenWorkspaceFileBrowserForPath={canOpenWorkspaceFileBrowserForPath}
+            cited={cited}
             diffCommentsForWorktree={diffCommentsForWorktree}
             file={file}
             handleSectionSaveRef={handleSectionSaveRef}

@@ -58,8 +58,7 @@ summary and keeps the results in the `standalone-plugin-kit` artifact.
 | [Packed plugins](../tests/e2e/packed-contracts/packed-contracts.unit.test.ts) together | In CI only. It packs each plugin alone, then runs them on one real host |
 
 To prove another path from its command to its last request, add an entry to
-[`caller-workflows.ts`](../tests/e2e/packed-contracts/caller-workflows.ts). The reviewed issue workflow
-(FAB-172) isn't there yet.
+[`caller-workflows.ts`](../tests/e2e/packed-contracts/caller-workflows.ts).
 
 These checks see imports, names and versions, and the answers those paths use. They don't notice a second
 implementation of the same behavior. A reviewer still has to.

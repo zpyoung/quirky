@@ -2,7 +2,8 @@
 // client reads the question and never a control it cannot submit; a released host is told nothing
 // it would refuse. Old passive rows look the same on both sides.
 
-import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import { resourceViewDescription } from '../../../src/main/native-chat/agent-session-wire/resource-view-chat-card'
 import {
   AGENT_SESSION_INTERACTIVE_VIEWS_RUNTIME_CAPABILITY,
   AGENT_SESSION_VIEW_CONTROLS_CLIENT_CAPABILITY,
@@ -15,14 +16,20 @@ import {
   AGENT_SESSION_V1_CHAT_ITEMS_CAPABILITY,
   STRUCTURED_AGENT_SESSION_RUNTIME_CAPABILITY
 } from '../../../src/shared/protocol-version'
+import { PLUGIN_RESOURCE_VIEWS_CAPABILITY } from '../../../src/shared/host-runtime-capabilities'
 import { ELECTRON_REMOTE_RUNTIME_CLIENT_CAPABILITIES } from '../../../src/shared/electron-remote-runtime-client-capabilities'
 import { remoteRuntimeClientCapabilities } from '../../../src/shared/remote-runtime-client-capabilities'
+import { listResourceViews } from '../../../src/shared/plugins/resource-view-client'
+import { resourceViewDefinition } from '../../../src/shared/plugins/resource-view-definition'
 import { utf8Length } from '../../../src/shared/view-spec/view-spec-check-state'
 import {
   HISTORICAL_PASSIVE_SPEC_TEXT,
   storedVisual
 } from '../../../src/shared/view-spec/view-interaction.test-fixture'
-import { VIEW_PRODUCER_EXAMPLES } from '../../../src/shared/view-spec/view-producer-examples'
+import {
+  VIEW_DEFINITION_EXAMPLE,
+  VIEW_PRODUCER_EXAMPLES
+} from '../../../src/shared/view-spec/view-producer-examples'
 import { resolveBaselineReleaseRef } from './release-checkout'
 import { installableHost, structuredHostStub } from './structured-agent-session-host-fixture'
 import { callBuild } from './structured-agent-session-surface-execution'
@@ -43,6 +50,11 @@ import {
 const SUITE_TIMEOUT_MS = 180_000
 const THIS_CLIENT = remoteRuntimeClientCapabilities(ELECTRON_REMOTE_RUNTIME_CLIENT_CAPABILITIES)
 const FORM = VIEW_PRODUCER_EXAMPLES.form.spec
+const PROPOSAL = VIEW_DEFINITION_EXAMPLE.definition
+/** What the owner's apps ask of the host that keeps the project's views. */
+const SAVED_VIEW_METHODS = ['change', 'decide', 'list', 'open'].map(
+  (name) => `plugins.resourceViews.${name}`
+)
 const QUESTION = 'Which channel, how many days to bake, and should we notify support?'
 
 const row = (body: AgentJournalVisualItem) => ({
@@ -71,6 +83,11 @@ const ANSWERED = row({
       ]
     }
   }
+})
+const PROPOSED = row({
+  ...storedVisual(resourceViewDescription(resourceViewDefinition.parse(PROPOSAL))),
+  title: PROPOSAL.title,
+  resourceView: { projectKey: 'project:service', viewId: 'view_1b9d6bcd' }
 })
 const { interaction: _none, ...passiveBody } = OPEN.body
 const PASSIVE = row({
@@ -170,6 +187,18 @@ describe('views read by a released client from the current host', () => {
     }
   })
 
+  it('describes a view that waits for review, in a row that a released client reads', async () => {
+    const { AgentJournalRenderItemSchema: released } = await baseline.clientProjection()
+    for (const read of await readsOf(
+      PROPOSED,
+      releasedClient(AGENT_SESSION_V1_CHAT_ITEMS_CAPABILITY)
+    )) {
+      expect(released.parse(read)).toMatchObject({
+        body: { kind: 'visual', spec: { head: expect.stringContaining(PROPOSAL.description) } }
+      })
+    }
+  })
+
   it('leaves an old passive row as it was, for a released client and for this one', async () => {
     for (const capabilities of [
       releasedClient(AGENT_SESSION_V1_CHAT_ITEMS_CAPABILITY),
@@ -226,6 +255,32 @@ describe('views published and answered against each host', () => {
           clientCapabilities: current.capabilities
         })
         expect(replies).toMatchObject([{ ok: false, error: { code: 'method_not_found' } }])
+      }
+    }
+  })
+
+  it('asks for saved views only a host that has every method for them', async () => {
+    expect(current.capabilities).toContain(PLUGIN_RESOURCE_VIEWS_CAPABILITY)
+    for (const build of [current, baseline]) {
+      const offered = build.capabilities.includes(PLUGIN_RESOURCE_VIEWS_CAPABILITY)
+      expect(
+        build.methodNames.filter((name) => name.startsWith('plugins.resourceViews.')),
+        build.label
+      ).toEqual(offered ? SAVED_VIEW_METHODS : [])
+      if (!offered) {
+        const ask = vi.fn()
+        const port = {
+          capabilities: async () => build.capabilities,
+          list: ask,
+          open: ask,
+          decide: ask,
+          change: ask
+        }
+        expect(await listResourceViews(port, { projectKey: 'project:service' })).toEqual({
+          status: 'trouble',
+          reason: 'unsupported_host'
+        })
+        expect(ask).not.toHaveBeenCalled()
       }
     }
   })

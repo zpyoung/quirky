@@ -108,12 +108,15 @@ export const MOBILE_WEB_PAGE_ROUTES = [
   // census sees them as call sites naming `source-control`, never as targets of their own.
   {
     pathname: '/h/[hostId]/source-control/[worktreeId]',
-    grants: ['navigate', 'storage', 'externalLink', 'haptics', 'native.clipboard.write']
+    grants: ['navigate', 'storage', 'externalLink', 'haptics', 'native.clipboard.write'],
+    // Only review uses it. The hub names it too, so that the hop between them stays in the document.
+    optionalGrants: ['native.host.tool']
   },
   // Diff review. The same five, and the same reasons read off a different screen: `navigate` for
   // `router.back()` and for the replace into the native session screen; `storage` for the layout;
   // `externalLink` for the same PR sidebar, reached here through `MobileDiffReviewScreenView`;
-  // `native.clipboard.write` for the send sheet's copy-notes action.
+  // `native.clipboard.write` for the send sheet's copy-notes action. `native.host.tool` opens the
+  // System Explorer over the review; without it the summary shows no link.
   //
   // Equal to the hub's on purpose rather than by coincidence. The two push into each other, and a
   // target declaring no more than its opener is a hop the handoff keeps inside the document — which
@@ -121,7 +124,8 @@ export const MOBILE_WEB_PAGE_ROUTES = [
   // list would show it the moment either grew a grant the other lacks.
   {
     pathname: '/h/[hostId]/review/[worktreeId]',
-    grants: ['navigate', 'storage', 'externalLink', 'haptics', 'native.clipboard.write']
+    grants: ['navigate', 'storage', 'externalLink', 'haptics', 'native.clipboard.write'],
+    optionalGrants: ['native.host.tool']
   },
   // The session screen: terminal and chat. Thirteen grants, every one of them read off a call site
   // in this route's own closure rather than carried from the design, and it is the only route that

@@ -127,6 +127,17 @@ describe('desktop dock', () => {
     expect(openInWorkspace(layout, { ...GIT, ssh: true })['bottom-right']).toBe('ports')
   })
 
+  it('keeps Source control within reach of a folder project that has review notes', () => {
+    const layout = updateDockLayout(DEFAULT_DOCK_LAYOUT, { type: 'open', id: 'source-control' })
+    expect(openInWorkspace(layout, { ...FOLDER, notes: true })['right-bottom']).toBe(
+      'source-control'
+    )
+    // A folder workspace lists them in a tool of its own.
+    const aggregate = { ...FOLDER, aggregate: true, notes: true }
+    expect(toolApplies('source-control', aggregate)).toBe(false)
+    expect(toolApplies('folder-source-control', aggregate)).toBe(true)
+  })
+
   it('shares a moved tool and reset between windows without replaying either window’s stale layout', () => {
     const { connect } = windowLayouts()
     const a = connect()

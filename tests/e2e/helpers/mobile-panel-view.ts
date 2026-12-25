@@ -1,11 +1,15 @@
 import { randomUUID } from 'node:crypto'
-import type { ElectronApplication } from '@stablyai/playwright-test'
+import { expect, type ElectronApplication } from '@stablyai/playwright-test'
 import { z } from 'zod'
 import {
   buildMobilePluginPanelDocument,
   MOBILE_PLUGIN_PANEL_DELIVER
 } from '../../../mobile/src/mobile-web-shell/mobile-plugin-panel-document'
 import { MOBILE_NATIVE_CHAT_VISUAL_THEME } from '../../../mobile/src/session/mobile-native-chat-visual-theme'
+import {
+  SYSTEM_EXPLORER,
+  type SystemExplorerPlace
+} from '../../../src/shared/behavior-review/system-explorer'
 import { mobilePluginPanelChunkSchema } from '../../../src/shared/plugins/mobile-plugin-panel-wire'
 import {
   mobilePluginActions,
@@ -17,6 +21,20 @@ import {
   PANEL_SHELL_COLOR_SCHEME_PLACEHOLDER,
   PANEL_SHELL_TOKENS_PLACEHOLDER
 } from '../../../src/shared/plugins/plugin-panel-shell'
+import type { PairedMobileSocket } from './paired-mobile-client'
+
+/** Calls over one phone socket; the host closes a panel when the socket that opened it ends. */
+export function panelRequests(socket: PairedMobileSocket) {
+  return async (method: string, params: unknown) => {
+    const id = randomUUID()
+    socket.send(id, method, params)
+    const frame = () => socket.frames.find((f) => f.id === id)
+    await expect
+      .poll(frame, { timeout: 15000, intervals: [10, 30, 100] })
+      .toMatchObject({ ok: true })
+    return frame()?.result
+  }
+}
 
 const actionMessage = z.object({
   nonce: z.string(),
@@ -37,7 +55,8 @@ export async function openMobilePanelView(
   request: (method: string, params: unknown) => Promise<unknown>,
   handle: string,
   ready: { length: number; sessionToken: string },
-  title: string
+  title: string,
+  place?: SystemExplorerPlace
 ) {
   let html = ''
   while (html.length < ready.length) {
@@ -59,7 +78,8 @@ export async function openMobilePanelView(
         PANEL_DESIGN_TOKEN_ALLOWLIST.map((key) => `${key}:${tokens[key]};`).join('')
       ),
     nonce,
-    title
+    title,
+    place && { ...place, slotId: SYSTEM_EXPLORER.slotId }
   )
   const [page] = await Promise.all([
     app.waitForEvent('window'),

@@ -18,6 +18,10 @@ import { app, BrowserWindow, shell } from 'electron'
 import { performance } from 'node:perf_hooks'
 import type { FileReferencesPort } from '../plugins/plugin-file-references'
 import { showSingleFlightOpenDialog } from '../ipc/single-flight-open-dialog'
+import { PluginCaptures } from '../plugins/plugin-captures'
+import { capturesOwner } from '../plugins/plugin-captures-owner'
+import { PluginProjectActivity } from '../plugins/plugin-project-activity'
+import { projectActivityOwner } from '../plugins/plugin-project-activity-owner'
 import { PluginService } from '../plugins/plugin-service'
 import { PluginMarketplaceService } from '../plugins/plugin-marketplace-service'
 import { PluginMarketplaceInstaller } from '../plugins/plugin-marketplace-installer'
@@ -81,8 +85,37 @@ function fileReferenceDesktop(
         path
       })
     },
+    openDiff: (diff) => {
+      const target = pluginWindow()
+      if (!target) {
+        throw new Error('window_unavailable')
+      }
+      target.webContents.send('plugins:openCitedDiff', diff)
+    },
     showExternal: (path) => shell.showItemInFolder(path)
   }
+}
+
+function pluginCaptures(
+  runtime: QuirkyRuntimeService,
+  profileDirectory: string,
+  { projectCatalog, projectGrants }: ReturnType<typeof pluginOwnerOptions>
+): PluginCaptures {
+  return new PluginCaptures({
+    catalog: projectCatalog,
+    projectGrants,
+    port: capturesOwner(runtime, profileDirectory, {
+      showInWindow: (target) => sendToPluginWindow('plugins:openCaptureSource', target),
+      showInFinder: (path) => shell.showItemInFolder(path)
+    })
+  })
+}
+
+/** False when there is no window, so a plugin never claims to have shown something. */
+function sendToPluginWindow(channel: string, target: unknown): boolean {
+  const window = pluginWindow()
+  window?.webContents.send(channel, target)
+  return window !== null
 }
 
 export async function initializeMainProcessPlugins(runtime: QuirkyRuntimeService): Promise<void> {
@@ -118,6 +151,14 @@ export async function initializeMainProcessPlugins(runtime: QuirkyRuntimeService
     ),
     agentUsage: agentUsageOwner(runtime),
     ownerApprovals,
+    captures: pluginCaptures(runtime, profileDirectory, ownerOptions),
+    projectActivity: new PluginProjectActivity({
+      catalog: ownerOptions.projectCatalog,
+      projectGrants: ownerOptions.projectGrants,
+      port: projectActivityOwner(runtime, store, (target) =>
+        sendToPluginWindow('plugins:openProjectActivity', target)
+      )
+    }),
     ownerApprovalsPort: pluginApprovalAttention(runtime, ownerApprovals),
     workflows: pluginWorkflowPorts(runtime),
     subscribeToPullRequests: (observe) =>

@@ -31,6 +31,23 @@ function* chained(...parts: Iterable<FlowEdge>[]): Generator<FlowEdge> {
   }
 }
 
+export function entryAt(node: FlowNode, upstream: UpstreamEdges): Entry {
+  return {
+    edge: {
+      kind: 'entry',
+      status: 'resolved',
+      resolver: RESOLVERS.symbols,
+      from: null,
+      to: siteAt(node),
+      declaration: declarationOf(node),
+      citations: node.module.citeSymbol(node.symbol),
+      candidates: [],
+      next: node
+    },
+    upstream: () => upstream.to(node)
+  }
+}
+
 function symbolEntries(
   { path, symbol }: Extract<FlowStart, { path: string }>,
   { modules, upstream }: StartParts
@@ -49,20 +66,7 @@ function symbolEntries(
       : own === null
         ? []
         : [{ module, symbol: own }]
-  return starts.map((node) => ({
-    edge: {
-      kind: 'entry',
-      status: 'resolved',
-      resolver: RESOLVERS.symbols,
-      from: null,
-      to: siteAt(node),
-      declaration: declarationOf(node),
-      citations: node.module.citeSymbol(node.symbol),
-      candidates: [],
-      next: node
-    },
-    upstream: () => upstream.to(node)
-  }))
+  return starts.map((node) => entryAt(node, upstream))
 }
 
 function routesOf(start: ContractStart, { handoffs, plugins }: StartParts): Route[] {

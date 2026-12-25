@@ -1,9 +1,11 @@
-import { useCallback } from 'react'
+import { useCallback, useEffect, useMemo } from 'react'
 import { Button } from '@/components/ui/button'
 import { translate } from '@/i18n/i18n'
 import type { TurnChangesFile } from '../../../../../shared/agent-session-journal-v1-items'
 import type { TurnRevertTarget } from '../../../../../shared/turn-changes-review'
 import { Delta } from '../cards/Card'
+import type { CitedPassages } from '../cards/cited-patch-lines'
+import { useCitedLine } from '../cards/use-cited-line'
 import type { TurnChangesTabSource } from './open-turn-changes-tab'
 import { TurnChangesHunk, TurnChangesLines } from './TurnChangesHunk'
 import { isWholeFileReverted, wholeFileTarget, type TurnFilePatch } from './turn-changes-files'
@@ -90,6 +92,7 @@ function PatchBody({
   hunksSelectable,
   view,
   reverted,
+  cited,
   onToggle,
   onRetry
 }: {
@@ -98,9 +101,17 @@ function PatchBody({
   hunksSelectable: boolean
   view: TurnChangesTabView
   reverted: ReadonlySet<string>
+  cited: CitedPassages | null
   onToggle: (hunkId: string, on: boolean) => void
   onRetry: () => void
 }): React.JSX.Element {
+  const settled = patch !== undefined && patch.state !== 'loading'
+  const lines = useMemo(
+    () =>
+      settled ? (patch.state === 'ready' ? patch.hunks.flatMap((hunk) => hunk.lines) : []) : null,
+    [patch, settled]
+  )
+  const target = useCitedLine(cited, lines)
   if (!patch || patch.state === 'loading') {
     // Why the height: rows that have not read their patch must still push later ones off screen.
     return (
@@ -141,6 +152,8 @@ function PatchBody({
           selectable={hunksSelectable}
           selected={view.selected.get(path)?.includes(hunk.id) === true}
           reverted={reverted.has(hunk.id)}
+          cited={cited}
+          target={target}
           onToggle={onToggle}
         />
       ))}
@@ -167,6 +180,7 @@ export function TurnChangesFileSection({
   view,
   reverted,
   canRevert,
+  cited,
   onRevert
 }: {
   tabId: string
@@ -175,6 +189,8 @@ export function TurnChangesFileSection({
   view: TurnChangesTabView
   reverted: ReadonlySet<string>
   canRevert: boolean
+  /** Lines of this file to bring on screen. */
+  cited: CitedPassages | null
   onRevert: (targets: TurnRevertTarget[]) => void
 }): React.JSX.Element {
   const { path, status } = file
@@ -188,6 +204,11 @@ export function TurnChangesFileSection({
     }
   }, [load, path, tabId])
   const ref = useNearViewport(loadOnce)
+  useEffect(() => {
+    if (cited) {
+      loadOnce()
+    }
+  }, [cited, loadOnce])
   const toggle = useCallback(
     (hunkId: string, on: boolean) => toggleTurnHunk(tabId, path, hunkId, on),
     [path, tabId]
@@ -252,6 +273,7 @@ export function TurnChangesFileSection({
         hunksSelectable={canRevert && status === 'modified'}
         view={view}
         reverted={reverted}
+        cited={cited}
         onToggle={toggle}
         onRetry={load}
       />

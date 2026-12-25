@@ -1,4 +1,5 @@
 import { definePlugin, type Context } from '@quirky/plugin-sdk'
+import { forPairedDevice } from '@quirky/plugin-sdk/paired-text'
 import { z } from 'zod'
 import {
   buildOverview,
@@ -255,6 +256,14 @@ async function queueNextTick(context: Context, rawInput: unknown): Promise<void>
   })
 }
 
+/** Check output, member keys and workspace IDs can name a path on the host. */
+function forCaller(read: (context: Context, input: unknown) => Promise<unknown>) {
+  return async (context: Context, input: unknown) => {
+    const answer = await read(context, input)
+    return context.invocation?.kind === 'paired-device' ? forPairedDevice(answer) : answer
+  }
+}
+
 export default definePlugin({
   prepare(registry) {
     disposed = false
@@ -263,7 +272,7 @@ export default definePlugin({
     BACKGROUND_STEPS.forEach((step) => step.reset())
     registry.command('open', () => ({ panelId: 'overview' }))
     registry.command('panel.projects', listProjects)
-    registry.command('panel.read', readPanel)
+    registry.command('panel.read', forCaller(readPanel))
     registry.command('panel.sync', async (context, rawInput) => {
       const { projectKey, full } = syncInput.parse(rawInput)
       return withProject(context, projectKey, (observations, db) => {
@@ -290,8 +299,9 @@ export default definePlugin({
         return { observing: action === 'resume' }
       })
     })
-    registry.command('datasets.read', (context, input) =>
-      readDatasets(context, input, projectDb(context))
+    registry.command(
+      'datasets.read',
+      forCaller(async (context, input) => readDatasets(context, input, projectDb(context)))
     )
     registry.command('datasets.upload', (context, input) =>
       uploadCasePart(context, input, projectDb(context))
@@ -299,14 +309,16 @@ export default definePlugin({
     registry.command('datasets.act', (context, input) =>
       changeDatasets(context, input, projectDb(context))
     )
-    registry.command('reviews.read', (context, input) =>
-      readReviews(context, input, projectDb(context))
+    registry.command(
+      'reviews.read',
+      forCaller(async (context, input) => readReviews(context, input, projectDb(context)))
     )
     registry.command('reviews.act', (context, input) =>
       changeReviews(context, input, projectDb(context))
     )
-    registry.command('outcomes.read', (context, input) =>
-      readOutcomes(context, input, projectDb(context))
+    registry.command(
+      'outcomes.read',
+      forCaller(async (context, input) => readOutcomes(context, input, projectDb(context)))
     )
     registry.command('outcomes.act', (context, input) =>
       changeOutcomes(context, input, projectDb(context))
@@ -331,7 +343,10 @@ export default definePlugin({
       return { ok: true }
     })
     for (const [id, command] of SECTION_COMMANDS) {
-      registry.command(id, (context, input) => command(context, input, projectDb(context)))
+      registry.command(
+        id,
+        forCaller((context, input) => command(context, input, projectDb(context)))
+      )
     }
     if (BACKGROUND_STEPS.length > 0) {
       // A job of its own, so a long experiment can't hold up `job.tick`.

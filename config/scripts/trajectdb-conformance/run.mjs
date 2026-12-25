@@ -588,15 +588,20 @@ await scenario('at the event limit: new events are dropped, memory is measured',
   }
 })
 
-await scenario('only the trajectoryStore methods and the quit paths import the store', async () => {
-  const importers = await findStoreImporters()
-  assert.deepEqual(importers, [
-    'src/main/quirkyd/quirkyd-entry.ts -> trajectory-store-shutdown.ts',
-    'src/main/runtime/rpc/methods/trajectory-store.ts -> trajectory-store-host.ts',
-    'src/main/startup/main-process-quit.ts -> trajectory-store-shutdown.ts'
-  ])
-  return importers
-})
+await scenario(
+  'only the trajectoryStore methods, Observe and the quit paths import the store',
+  async () => {
+    const importers = await findStoreImporters()
+    assert.deepEqual(importers, [
+      'src/main/quirkyd/quirkyd-entry.ts -> trajectory-store-shutdown.ts',
+      'src/main/runtime/rpc/methods/trajectory-store.ts -> trajectory-store-host.ts',
+      'src/main/startup/main-process-quit.ts -> trajectory-store-shutdown.ts',
+      'src/main/trace-observation/trace-observation-startup.ts -> trajectdb-trace-export.ts',
+      'src/main/trace-observation/trace-observation-startup.ts -> trajectory-store-host.ts'
+    ])
+    return importers
+  }
+)
 
 const failed = results.filter(({ passed }) => !passed).length
 const { version, sourceCommit } = TRAJECTDB_RELEASE

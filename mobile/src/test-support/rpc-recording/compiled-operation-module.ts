@@ -18,6 +18,8 @@ export function compiledOperationModule(file: string, source: string, exposure: 
     return cached.evaluate
   }
   const output = ts.transpileModule(source, {
+    // Without a name every file is read as TSX, where `<T>(value) =>` opens an element.
+    fileName: file,
     compilerOptions: {
       module: ts.ModuleKind.CommonJS,
       target: ts.ScriptTarget.ES2022,

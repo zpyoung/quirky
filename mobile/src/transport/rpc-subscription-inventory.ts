@@ -47,6 +47,14 @@ export const RPC_SUBSCRIPTION_SITES: readonly RpcSubscriptionSite[] = [
     release: 'params',
     coverage: { kind: 'unwritten-scenario' }
   },
+  // The follower ends the host stream with plugins.liveResources.release and its own handle, which
+  // stays the same when the view subscribes again.
+  {
+    file: 'src/live-runs/mobile-paired-resource-port.ts',
+    method: 'plugins.liveResources.subscribe',
+    release: 'params',
+    coverage: { kind: 'unwritten-scenario' }
+  },
   // The account snapshot, opened twice. The home screen wires one per connected host; the host
   // screen opens its own. Both decode the same snapshot, and neither is the wall — the loader
   // reaches `decodeAccountsSnapshot` and it throws its own domain error on a bad one.

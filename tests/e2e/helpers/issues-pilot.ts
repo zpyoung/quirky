@@ -1,4 +1,4 @@
-import type { Page, CDPSession } from '@stablyai/playwright-test'
+import type { Page, CDPSession, Locator } from '@stablyai/playwright-test'
 import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
 import { runProcess } from '@quirky/process-host'
@@ -321,4 +321,26 @@ export async function captureIssuePanel(
   const dir = test.info().outputPath('appearance-screenshots')
   await mkdir(dir, { recursive: true })
   await writeFile(join(dir, `${name}.png`), Buffer.from(data, 'base64'))
+}
+
+/** Captures `<name>-light` and `<name>-dark`; a theme change rebuilds the panel, so `reopen` brings `shown` back. */
+export async function captureIssuePanelThemes(
+  page: Page,
+  cdp: CDPSession,
+  name: string,
+  { shown, reopen }: { shown: Locator; reopen: () => Promise<void> }
+) {
+  const root = page.frameLocator('iframe[title="Issues"]').locator('html')
+  for (const theme of ['light', 'dark'] as const) {
+    await page.evaluate((theme) => window.__store?.getState().updateSettings({ theme }), theme)
+    await expect(page.locator('html')).toHaveClass(theme === 'dark' ? /dark/ : /^(?!.*dark)/)
+    await expect(root).toHaveClass(theme)
+    await expect(async () => {
+      if (!(await shown.isVisible())) {
+        await reopen()
+      }
+      await expect(shown).toBeVisible({ timeout: 3000 })
+    }).toPass({ timeout: 60000 })
+    await captureIssuePanel(page, cdp, `${name}-${theme}`)
+  }
 }

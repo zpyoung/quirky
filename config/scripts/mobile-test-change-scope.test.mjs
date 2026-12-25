@@ -61,6 +61,7 @@ it('runs Mobile Checks for shared modules, process-host tooling and the root loc
   for (const paths of [workflow.on.pull_request.paths, workflow.on.push.paths]) {
     for (const file of [
       'src/shared/any/module.ts',
+      'src/packages/plugin-sdk/live-resources.js',
       'src/packages/process-host/src/run-process.ts',
       'src/packages/process-host/package.json',
       'src/main/runtime/structured-attention-original-delivery.test-fixture.ts',

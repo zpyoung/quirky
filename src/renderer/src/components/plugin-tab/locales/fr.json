@@ -6,6 +6,146 @@
         "updateBody": "Il a été mis à jour depuis votre dernière approbation. Vérifiez la mise à jour pour afficher cet onglet.",
         "firstBody": "Vérifiez ce qu'il demande pour l'activer et afficher cet onglet.",
         "action": "Vérifier"
+      },
+      "liveRun": {
+        "delivery": {
+          "running": "En cours",
+          "stopped": "Arrêté avant la livraison",
+          "verified": "Terminé, et toutes les vérifications requises ont réussi",
+          "unverified": "Terminé, mais certaines vérifications requises n’ont pas réussi sur le travail final",
+          "unknown": "Impossible de savoir pour l’instant si c’est livré"
+        },
+        "status": {
+          "completed": "Terminé",
+          "stopped": "Arrêté",
+          "unknown": "État inconnu"
+        },
+        "pending": {
+          "stageApproval": "Approuver le travail de cette étape",
+          "handoffApproval": "Approuver le passage à la suite",
+          "roundCap": "Tous les tours de revue sont utilisés",
+          "attemptsExhausted": "Toutes les tentatives sont utilisées",
+          "checkErrors": "Une vérification n’a pas pu s’exécuter",
+          "relaunchesExhausted": "L’agent s’arrête sans cesse",
+          "stageSkip": "Décider s’il faut sauter cette étape",
+          "castFallback": "Choisir un agent de remplacement",
+          "other": "En attente d’une décision"
+        },
+        "stagesDone": "{{done}} étapes sur {{total}} terminées",
+        "gap": {
+          "stale": "Peut ne plus être à jour",
+          "withheld": "Non partagé avec cet appareil",
+          "missing": "Non enregistré",
+          "unavailable": "Lecture impossible"
+        },
+        "cost": {
+          "unavailable": "Aucun total unique disponible",
+          "estimated": "{{amount}}, estimation",
+          "partial": "{{amount}}, certains coûts manquent"
+        },
+        "unknown": "Inconnu",
+        "row": {
+          "delivery": "Livraison",
+          "pending": "En attente de votre réponse",
+          "stage": "Étape",
+          "progress": "Progression",
+          "checks": "Vérifications requises",
+          "verified": "Dernier commit vérifié",
+          "cost": "Coût"
+        },
+        "attempt": "Tentative {{attempt}}",
+        "checksPassed": "{{verified}} sur {{required}} réussies",
+        "noChecks": "Aucune requise",
+        "noneVerified": "Aucun pour l’instant",
+        "state": {
+          "loading": "En attente de l’ordinateur…",
+          "reconnecting": "Reconnexion. Ces informations peuvent ne plus être à jour.",
+          "stale": "Ces informations peuvent ne plus être à jour.",
+          "unsupportedHost": "Mettez à jour Quirky sur l’ordinateur pour suivre ses exécutions ici.",
+          "unsupportedClient": "Mettez à jour Quirky sur cet appareil pour suivre des exécutions ici.",
+          "unsupportedVersion": "La version de Pipelines sur l’ordinateur ne peut pas partager ceci avec votre appareil.",
+          "missing": "Ceci n’est plus sur l’ordinateur.",
+          "notShared": "L’ordinateur ne partage pas les exécutions de ce projet avec votre appareil. Activez-y Pipelines et Run History, puis autorisez cet appareil à utiliser Run History.",
+          "unavailable": "Lecture impossible depuis l’ordinateur pour l’instant."
+        },
+        "readAt": "Lu à {{time}}",
+        "revision": "Mise à jour {{revision}}, lue à {{time}}",
+        "title": "Exécutions de pipelines",
+        "empty": "Aucune exécution dans ce projet pour l’instant.",
+        "openNeedsYou": "Ouvrir Vous attendent",
+        "back": "Toutes les exécutions",
+        "description": "En direct de l’ordinateur, en lecture seule."
+      },
+      "resourceView": {
+        "value": {
+          "missing": "Non disponible",
+          "sample": "Exemple",
+          "yes": "Oui",
+          "no": "Non",
+          "hiddenRows": "Lignes non affichées : {{count}}"
+        },
+        "trouble": {
+          "unsupportedHost": "Mettez à jour Quirky sur l’ordinateur pour utiliser les vues enregistrées.",
+          "unsupportedClient": "Mettez à jour Quirky sur cet appareil pour afficher cette vue.",
+          "unreachable": "Vérification impossible auprès de l’ordinateur pour l’instant, donc rien n’est affiché."
+        },
+        "unavailable": {
+          "missing": "Cette vue n’est plus disponible. Elle a été supprimée, refusée ou jamais enregistrée.",
+          "storage": "L’ordinateur ne peut ni lire ni enregistrer ses vues pour l’instant."
+        },
+        "source": {
+          "notPermitted": "Non autorisé, donc rien n’en est affiché.",
+          "notEnabled": "Un plugin nécessaire est désactivé, donc rien n’en est affiché.",
+          "missing": "Cela n’existe plus.",
+          "changed": "Le plugin qui le fournit a changé et cette vue ne lui correspond plus.",
+          "failed": "Lecture impossible pour l’instant, donc rien n’en est affiché.",
+          "withheld": "Plus autorisé : {{fields}}",
+          "stale": "Ces informations peuvent ne plus être à jour.",
+          "fields": "Lit {{fields}}"
+        },
+        "status": {
+          "saved": "Vue enregistrée, version {{revision}}, proposée via {{plugin}}",
+          "waiting": "Aperçu proposé via {{plugin}}. Rien n’est encore enregistré.",
+          "waitingChange": "Aperçu proposé via {{plugin}}. Il remplacerait la version {{revision}}."
+        },
+        "entry": {
+          "waiting": "En attente de votre validation",
+          "version": "Version {{revision}}"
+        },
+        "done": {
+          "saved": "Enregistrée pour ce projet.",
+          "declined": "Refusée. Rien n’a été enregistré.",
+          "removed": "Supprimée. Ses exécutions, son chat et ses plugins restent inchangés.",
+          "restored": "La version antérieure est rétablie."
+        },
+        "failed": {
+          "unreachable": "L’ordinateur n’a pas répondu. Vérifiez la vue avant de réessayer.",
+          "gone": "Elle n’existe plus.",
+          "changed": "Elle a changé depuis que vous l’avez ouverte. Relisez-la, puis décidez.",
+          "notPermitted": "Un élément qu’elle utilise n’est pas autorisé, elle ne peut donc pas être enregistrée.",
+          "tooMany": "Ce projet contient déjà le maximum de vues. Supprimez-en une d’abord."
+        },
+        "title": "Vues enregistrées",
+        "description": "Vues en lecture seule composées par des agents pour ce projet. Vous seul pouvez les enregistrer, les modifier ou les supprimer.",
+        "back": "Toutes les vues",
+        "loadingList": "Chargement des vues…",
+        "empty": "Aucune vue pour l’instant. Un agent doté d’un plugin qui en propose peut en suggérer une dans son chat.",
+        "earlier": "Versions antérieures",
+        "earlierVersion": "Version {{revision}} : {{title}}, enregistrée le {{time}}",
+        "restoreVersion": "Rétablir la version {{revision}}",
+        "restore": "Rétablir",
+        "removeExplain": "Supprimer cette vue et ses versions antérieures ? Ses exécutions, son chat et ses plugins restent tels quels.",
+        "remove": "Supprimer la vue",
+        "keep": "La conserver",
+        "loading": "Ouverture de la vue…",
+        "sample": "Exemple, pas de données réelles",
+        "sources": "Ce qu’elle lit",
+        "review": {
+          "explain": "L’enregistrement conserve pour le projet cette mise en page et les noms de ce qu’elle lit. Il ne conserve aucune donnée et ne donne aucun nouvel accès.",
+          "cannotSave": "Elle ne peut pas être enregistrée tant qu’un élément qu’elle lit n’est pas autorisé.",
+          "save": "Enregistrer la vue",
+          "decline": "Refuser"
+        }
       }
     }
   }

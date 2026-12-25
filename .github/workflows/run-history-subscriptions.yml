@@ -6,6 +6,24 @@ on:
     paths:
       - '.github/workflows/run-history-subscriptions.yml'
       - 'config/experiments/run-history-subscriptions/**'
+      # The live-run arm runs this shipped code.
+      - 'examples/plugins/run-history/quirky-plugin.json'
+      - 'examples/plugins/run-history/src/run-following.ts'
+      - 'examples/plugins/run-history/src/ui/resource-follower.ts'
+      - 'examples/plugins/run-history/src/ui/run-follower.ts'
+      - 'plugins/pipelines/quirky-plugin.json'
+      - 'plugins/pipelines/src/history/**'
+      - 'plugins/pipelines/src/store/run-live-positions.ts'
+      - 'plugins/pipelines/src/worker-live-runs.ts'
+      - 'src/main/plugins/derived-live-*.ts'
+      - 'src/main/plugins/live-resource-changes.ts'
+      - 'src/main/plugins/live-resource-grants.ts'
+      - 'src/main/plugins/live-resource-provider-call.ts'
+      - 'src/main/plugins/plugin-live-*.ts'
+      - 'src/main/plugins/shared-live-resource.ts'
+      - 'src/packages/plugin-sdk/live-resources.js'
+      - 'src/packages/plugin-sdk/resource-follower.js'
+      - 'src/shared/plugins/live-resources.ts'
   workflow_dispatch:
 
 permissions:
@@ -19,7 +37,7 @@ jobs:
   benchmark:
     if: github.event_name != 'pull_request' || github.event.pull_request.draft != true
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 30
     env:
       EXPERIMENT: config/experiments/run-history-subscriptions
     steps:

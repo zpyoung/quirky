@@ -8,6 +8,7 @@ import { checkEvidenceSchema, verificationChecklistSchema } from '../verificatio
 import type { PI_BOLT_HARNESS_MODULES } from '../pi-bolt-harness-compatibility'
 import { REPORT_TEMPLATE_IDS } from './present-report'
 import type { DecisionDescriptor } from './report-templates/coding-template'
+import { EDIT_VERSIONS_CONTRACT } from './edit-versions-contract'
 import { LANGUAGE_TOOLS_CONTRACT } from './language-tools-contract'
 import { SHORTER_OUTPUT_CONTRACT } from './shorter-output-contract'
 import { TOOL_SELECTION_CONTRACT } from './tool-selection-contract'
@@ -146,6 +147,9 @@ export const PINNED_CONTEXT_CONTRACT = {
   commands: {}
 } as const satisfies HarnessModuleContract
 
+/** How much of a message can be looked up, which leaves a bridge frame room for escapes. */
+export const PRESENT_ANSWER_LENGTH = 16_000
+
 /** Proof that a report is in this chat: one view of one session, at one revision. */
 const viewReceipt = z.object({
   v: z.literal(1),
@@ -156,7 +160,7 @@ const viewReceipt = z.object({
 })
 
 /** The question the rows of a report answer, for a module that can take a reply. */
-const decisionDescriptor = z.object({
+export const decisionDescriptor = z.object({
   v: z.literal(1),
   choose: z.enum(['one', 'many']),
   question: z.string(),
@@ -168,6 +172,9 @@ const decisionDescriptor = z.object({
 
 /** The same call and report always name the same view, however often they are sent. */
 const presentCall = z.object({ callId: z.string().min(1).max(1024), report: z.unknown() })
+/** The report holds a form that asks its question, whose answer is the person's next message. A
+ *  Quirky that can't take one leaves this out. */
+const asks = z.literal(true).optional()
 
 export const PRESENT_CONTRACT = {
   id: 'present',
@@ -178,12 +185,14 @@ export const PRESENT_CONTRACT = {
   needs: ['extension-tools', 'turn-context'],
   requests: {
     publish: {
-      params: presentCall,
+      /** `ask` wants an answer to the choice the rows offer; an older Quirky only shows them. */
+      params: presentCall.extend({ ask: z.boolean().optional() }),
       result: z.discriminatedUnion('status', [
         z.object({
           status: z.literal('shown'),
           receipt: viewReceipt,
-          decision: decisionDescriptor.optional()
+          decision: decisionDescriptor.optional(),
+          asks
         }),
         z.object({
           status: z.literal('refused'),
@@ -194,7 +203,19 @@ export const PRESENT_CONTRACT = {
       ])
     },
     /** What became of an earlier `publish`, answered after every write that was ahead of it. */
-    receipt: { params: presentCall, result: z.object({ receipt: viewReceipt.nullable() }) }
+    receipt: { params: presentCall, result: z.object({ receipt: viewReceipt.nullable(), asks }) },
+    /** What Quirky holds about the answers in a message that is about to reach the model; null when
+     *  it is no answer to a report of this chat. `text` only finds them and proves nothing. */
+    answer: {
+      params: z.object({
+        text: z.string().max(PRESENT_ANSWER_LENGTH),
+        /** When the message was written, which tells two with the same words apart. */
+        at: z.number().nullable(),
+        /** The agent has already gone on from it: Quirky repeats what it said then. */
+        workedSince: z.boolean()
+      }),
+      result: z.object({ text: z.string().nullable() })
+    }
   },
   events: {},
   commands: {}
@@ -209,7 +230,8 @@ export const HARNESS_MODULE_CONTRACTS: readonly HarnessModuleContract[] = [
   PINNED_CONTEXT_CONTRACT,
   TOOL_SELECTION_CONTRACT,
   PRESENT_CONTRACT,
-  LANGUAGE_TOOLS_CONTRACT
+  LANGUAGE_TOOLS_CONTRACT,
+  EDIT_VERSIONS_CONTRACT
 ]
 
 export function harnessModuleContract(id: string): HarnessModuleContract | undefined {

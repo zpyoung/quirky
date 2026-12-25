@@ -133,16 +133,19 @@ function heldStartMessage(scope: IssueWriteScope, reservationId: string): string
   const intent = hasTable(scope, 'work_intents')
     ? scope.db
         .prepare(
-          "SELECT expires_at FROM work_intents WHERE reservation = ? AND status = 'uncertain'"
+          "SELECT expires_at, json_extract(payload, '$.selection.provider') AS provider FROM work_intents WHERE reservation = ? AND status = 'uncertain'"
         )
         .get(reservationId)
     : undefined
   if (intent) {
     const minutes = Math.ceil((Number(intent.expires_at) - scope.now) / 60_000)
+    // a Pipeline run that already exists is not settled by its approval expiring.
     const later =
-      minutes > 0
-        ? ` If it still can't tell, press it again in ${minutes === 1 ? 'a minute' : `${minutes} minutes`}, once the start approval runs out.`
-        : ''
+      intent.provider === 'quirky.pipelines'
+        ? " If it still can't tell, check Agent sessions or stop the run in Pipelines."
+        : minutes > 0
+          ? ` If it still can't tell, press it again in ${minutes === 1 ? 'a minute' : `${minutes} minutes`}, once the start approval runs out.`
+          : ''
     return `The last start of this issue isn't confirmed yet. Press Check outcome in Reviews.${later}`
   }
   return 'Someone else is starting work on this issue'

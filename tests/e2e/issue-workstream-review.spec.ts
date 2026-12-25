@@ -1,15 +1,15 @@
 import { existsSync } from 'node:fs'
 import { mkdir, readFile, rm, writeFile } from 'node:fs/promises'
-import { dirname, join, resolve } from 'node:path'
+import { join, resolve } from 'node:path'
 import { runProcess } from '@quirky/process-host'
 import { z } from 'zod'
 import { test } from './helpers/structured-claude-stub'
 import { expect } from './helpers/quirky-app'
-import { buildFakeAgentCommandOverride } from './helpers/fake-agent-command-override'
 import { buildIssuePilot } from './helpers/issue-plugin-build'
 import { prepareLegacyTracker } from './helpers/legacy-tracker-profile'
 import { captureIssuePanel } from './helpers/issues-pilot'
 import { createSeededTestRepo } from './helpers/seeded-test-repo'
+import { installTerminalClaudeStub } from './helpers/terminal-claude-stub'
 
 const tracker = 'quirky.issues'
 const workstreams = 'quirky.workstreams'
@@ -80,32 +80,7 @@ test('reviews readable instructions and starts two issue coordinators in the sam
 }) => {
   test.setTimeout(240000)
   registerPostElectronShutdownCleanup(() => rm(repository, { recursive: true, force: true }))
-  const script = join(dirname(claudeStub.launchLog), 'workstream-agent.cjs')
-  await writeFile(
-    script,
-    `
-    const { appendFileSync } = require('node:fs')
-    const args = process.argv.slice(2)
-    appendFileSync(${JSON.stringify(claudeStub.launchLog)}, JSON.stringify({ args }) + '\\n')
-    if (args.includes('--version')) {
-      console.log('2.1.310 (Claude Code)')
-      process.exit(0)
-    }
-    process.title = 'claude'
-    process.stdin.setRawMode?.(true)
-    process.stdin.on('data', (data) => {
-      appendFileSync(${JSON.stringify(`${claudeStub.launchLog}.input`)}, data)
-      process.stdout.write('\\x1b[?25h')
-    })
-    process.stdin.resume()
-    process.stdout.write('\\x1b]0;Claude Code ready\\x07\\x1b[?2004h\\x1b[?2031h\\x1b[2J\\x1b[HClaude Code\\r\\n❯\\u00a0\\x1b[?25h')
-  `
-  )
-  const quote = (value: string) => `'${value.replaceAll("'", "'\\''")}'`
-  await writeFile(
-    claudeStub.command,
-    `#!/bin/sh\nexec ${quote(process.execPath)} ${quote(script)} "$@"\n`
-  )
+  const agent = await installTerminalClaudeStub(claudeStub)
   await page.evaluate(
     async ({ command, keys }) => {
       await window.__store!.getState().updateSettings({
@@ -125,7 +100,7 @@ test('reviews readable instructions and starts two issue coordinators in the sam
       }
     },
     {
-      command: buildFakeAgentCommandOverride(claudeStub.command),
+      command: agent.command,
       keys: [tracker, workstreams, pipelines]
     }
   )
@@ -172,8 +147,7 @@ test('reviews readable instructions and starts two issue coordinators in the sam
   await expect(dialog.getByLabel('Prompt', { exact: true })).toHaveValue(
     new RegExp('If I already have this, tell me and stop.')
   )
-  await expect(dialog.getByLabel('Start with')).toHaveCount(0)
-  await expect(dialog.getByText('Pipelines are not offered here yet.')).toBeVisible()
+  await expect(dialog.getByLabel('Start with')).toHaveValue(workstreams)
   const workspace = dialog.getByLabel('Workspace', { exact: true })
   await expect(workspace.locator('option')).toHaveCount(12)
   expect(await workspace.locator('option').allTextContents()).toContain('workspace-10')
@@ -224,17 +198,7 @@ test('reviews readable instructions and starts two issue coordinators in the sam
   expect(started[0].goal).toContain('/workspace-10')
   expect(started[0].members).toHaveLength(1)
   expect(started[0].members[0].workspaceId).not.toContain('/workspace-10')
-  const received = async () => {
-    const launches = await readFile(claudeStub.launchLog, 'utf8').catch(() => '')
-    const args = launches
-      .trim()
-      .split('\n')
-      .filter(Boolean)
-      .flatMap((line) => z.object({ args: z.array(z.string()) }).parse(JSON.parse(line)).args)
-    const input = await readFile(`${claudeStub.launchLog}.input`, 'utf8').catch(() => '')
-    return `${args.join('\n')}\n${input}`.replaceAll('\r\n', '\n').replaceAll('\r', '\n')
-  }
-  await expect.poll(received, { timeout: 30000 }).toContain(started[0].goal)
+  await expect.poll(agent.received, { timeout: 30000 }).toContain(started[0].goal)
   expect(await command(tracker, 'show', { id: 'ARC-41' })).toMatchObject({
     ok: true,
     value: { issue: { status: 'in_progress' } }
@@ -275,7 +239,7 @@ test('reviews readable instructions and starts two issue coordinators in the sam
   expect(next).toBeDefined()
   expect(next?.goal).toContain(waitingDescription)
   expect(next?.goal).toContain('/workspace-10')
-  await expect.poll(received, { timeout: 30000 }).toContain(next!.goal)
+  await expect.poll(agent.received, { timeout: 30000 }).toContain(next!.goal)
   const merged = {
     kind: 'pr',
     provider: 'github',

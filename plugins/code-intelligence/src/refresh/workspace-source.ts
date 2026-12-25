@@ -55,7 +55,7 @@ export class WorkspaceSource {
 
   static async open(
     { sourceSnapshots }: IndexContext,
-    { projectKey, workspaceId, tree, base, within, overlays }: IndexRequest,
+    { projectKey, workspaceId, tree, base, pin, within, overlays }: IndexRequest,
     operationId: string,
     select: SourceSnapshotOpenRequest['select'] = { kind: 'tree', ...(within ? { within } : {}) }
   ): Promise<WorkspaceSource> {
@@ -65,6 +65,7 @@ export class WorkspaceSource {
       workspaceId,
       tree,
       ...(base ? { base } : {}),
+      ...(pin ? { pin } : {}),
       select,
       ...(overlays.length > 0 && select.kind === 'tree' ? { overlays } : {}),
       ttlSeconds: SNAPSHOT_SECONDS

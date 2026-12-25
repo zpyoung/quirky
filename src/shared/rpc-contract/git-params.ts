@@ -1,6 +1,7 @@
 import { GIT_CHECK_IGNORED_MAX_PATHS } from '../git-check-ignored-limit'
 import { z } from 'zod'
 import { OptionalGitAdmissionTier } from './git-admission-tier-params'
+import { FullGitObjectId } from './git-object-id-params'
 import { OptionalTuiAgent } from './worktree-params'
 
 export const WorktreeSelector = z.object({
@@ -103,10 +104,6 @@ export const GitBranchCompare = WorktreeSelector.extend({
         .refine((value) => !value.startsWith('-'), 'Base ref must not start with -')
     )
 })
-
-export const FullGitObjectId = z
-  .string()
-  .regex(/^(?:[0-9a-fA-F]{40}|[0-9a-fA-F]{64})$/, 'Expected a full git object id')
 
 export const GitCommitCompare = WorktreeSelector.extend({
   commitId: z

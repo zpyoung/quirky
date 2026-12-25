@@ -1,9 +1,10 @@
 import { z } from 'zod'
 import type { PipelineStage } from '../domain/pipeline-schema'
 import { stageUsesHandoffs } from '../domain/stage-sides'
+import type { EffectSettlement } from './effect-receipt-rows'
 import { reportKey, sentReportId } from './reviewer-report-id'
 import type { PipelineRunRecord, StageSessionBinding } from './run-state'
-import type { EffectSettlement, PipelineRunStore } from './run-store'
+import type { PipelineRunStore } from './run-store'
 import { launchRound, STAGE_LAUNCH, type StageLaunchIntent } from './stage-launch-intent'
 import { dropEarlierTest, settleStart, startOf } from './unconfirmed-start'
 
