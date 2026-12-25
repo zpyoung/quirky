@@ -159,6 +159,12 @@ describe("the phone's tag edits", () => {
       'phone'
     ],
     ['a host ignores the tags', assign('Backend'), rpcOk({ worktree: { id: 'wt' } }), 'take'],
+    [
+      "a host ignores a folder workspace's tags",
+      assign('Backend', true, { target: { folderWorkspaceId: 'f1' } }),
+      rpcOk({ folderWorkspace: { id: 'f1' } }),
+      'take'
+    ],
     ['the workspace is gone', assign('Backend'), rpcFail('x', 'selector_not_found'), 'no longer'],
     [
       'the folder workspace is gone',
@@ -172,6 +178,18 @@ describe("the phone's tag edits", () => {
     queue.add(edit)
     await settle()
     expect(queue.getStatus()).toEqual({ pending: [], failure: expect.stringContaining(message) })
+  })
+
+  it("removes a folder workspace's last tag, which its host answers without a tag list", async () => {
+    const queue = new WorkspaceTagEditQueue()
+    const settled = vi.fn()
+    queue.onSettled(settled)
+    queue.attach(rpcTestClient([rpcOk({ folderWorkspace: { id: 'f1' } })]))
+    const removal = assign('Backend', false, { target: { folderWorkspaceId: 'f1' } })
+    queue.add(removal)
+    await settle()
+    expect(settled).toHaveBeenCalledWith(removal, { kind: 'settled', tags: [] })
+    expect(queue.getStatus()).toEqual({ pending: [], failure: null })
   })
 
   it('assigns a tag another device created first, and drops a recolor of a deleted tag', async () => {

@@ -144,6 +144,9 @@ test('tags the phone creates, colors, assigns and removes reach the desktop, off
     queue.add(assign('worktree', 'Backend', true, 'blue'))
     queue.add(assign('folder', 'Backend', true))
     await expect
+      .poll(() => queue.getStatus(), { timeout: 30_000 })
+      .toEqual({ pending: [], failure: null })
+    await expect
       .poll(() => desktopTags(page, worktreeId, folderId), { timeout: 30_000 })
       .toEqual({ worktree: ['Backend'], folder: ['Backend'], colors: { Backend: 'blue' } })
     const chips = page
@@ -157,7 +160,8 @@ test('tags the phone creates, colors, assigns and removes reach the desktop, off
     wire.disconnect()
     queue.add({ kind: 'recolor', host: undefined, name: 'Backend', color: 'red' })
     queue.add(assign('folder', 'Backend', false))
-    queue.add(assign('worktree', 'Offline', true, 'green'))
+    // Short, so both chips fit on the row and neither folds into +N.
+    queue.add(assign('worktree', 'Docs', true, 'green'))
     expect(queue.getStatus().pending).toHaveLength(3)
     expect(await desktopTags(page, worktreeId, folderId)).toEqual({
       worktree: ['Backend'],
@@ -170,12 +174,12 @@ test('tags the phone creates, colors, assigns and removes reach the desktop, off
     await expect
       .poll(() => desktopTags(page, worktreeId, folderId), { timeout: 30_000 })
       .toEqual({
-        worktree: ['Backend', 'Offline'],
+        worktree: ['Backend', 'Docs'],
         folder: [],
-        colors: { Backend: 'red', Offline: 'green' }
+        colors: { Backend: 'red', Docs: 'green' }
       })
     await expect.poll(() => queue.getStatus()).toEqual({ pending: [], failure: null })
-    await expect(chips.filter({ hasText: 'Offline' }).first()).toBeVisible()
+    await expect(chips.filter({ hasText: 'Docs' }).first()).toBeVisible()
     await capture(page, testInfo, 'phone-tags-after-reconnect')
 
     // Only the desktop can tell every server about a delete, so the phone may not.
