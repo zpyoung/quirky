@@ -157,6 +157,8 @@ export async function observeCommittedLocalBranch(
       '--'
     ]).then((result) => result.stdout)
   ])
+  // Git config can hide submodules from the plain status that the commit's path list comes from.
+  const committablePaths = new Set(paths.inside)
   return {
     effect: 'landed',
     branch,
@@ -164,7 +166,10 @@ export async function observeCommittedLocalBranch(
     treeOid,
     contentIdentity,
     worktreeContentDigest,
-    uncommittedTerritoryPaths: objectiveDirtyPathsByTerritory(uncommittedStatus, binding).inside,
+    uncommittedTerritoryPaths: objectiveDirtyPathsByTerritory(
+      uncommittedStatus,
+      binding
+    ).inside.filter((path) => committablePaths.has(path)),
     insideTerritoryPaths: paths.inside,
     outsideTerritoryPaths: paths.outside
   }

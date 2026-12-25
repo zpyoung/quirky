@@ -597,6 +597,42 @@ describe('landing action executor Git effects', () => {
     expect(fixture.store.project(WATCHER_ID).landing).toEqual([])
   })
 
+  it('records a landing beside a drifted submodule that git config hides', async () => {
+    const fixture = await repositoryFixture()
+    await writeFile(join(fixture.root, 'outside.txt'), 'second commit\n')
+    await commitAll(fixture.root, 'second commit')
+    await git(fixture.root, [
+      '-c',
+      'protocol.file.allow=always',
+      'submodule',
+      'add',
+      '--name',
+      'vendor',
+      fixture.root,
+      'src/vendor'
+    ])
+    await git(fixture.root, ['config', '-f', '.gitmodules', 'submodule.vendor.ignore', 'all'])
+    await git(fixture.root, ['add', '--', '.gitmodules'])
+    await git(fixture.root, ['commit', '-m', 'add submodule'])
+    await git(join(fixture.root, 'src', 'vendor'), ['checkout', '--detach', 'HEAD~1'])
+    await writeFile(join(fixture.root, 'src', 'result.txt'), 'landed\n')
+    const contentIdentity = await computeWorkspaceContentIdentity(fixture.target)
+
+    const outcome = await executeCommitLocalBranch({
+      action: await commitAction(fixture, contentIdentity),
+      binding: binding(fixture, 'committed-local-branch'),
+      context: context(fixture, contentIdentity, 'committed-local-branch'),
+      objectiveStore: fixture.store,
+      forge: noForge
+    })
+
+    expect(await gitText(fixture.root, ['diff', '--name-only', '--ignore-submodules=dirty'])).toBe(
+      'src/vendor'
+    )
+    expect(outcome).toMatchObject({ effect: 'landed', result: { kind: 'commit-recorded' } })
+    expect(fixture.store.project(WATCHER_ID).landing).toHaveLength(1)
+  })
+
   it('does not turn an unattributed commit into same-tick terminal proof', async () => {
     const fixture = await repositoryFixture()
     fixture.store.activatePlan({
