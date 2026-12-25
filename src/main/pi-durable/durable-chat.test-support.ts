@@ -84,11 +84,19 @@ export async function openDurableChatHost() {
     methods: [...STRUCTURED_AGENT_SESSION_METHODS, ...PLUGIN_METHODS]
   })
   let stopPlugins: (() => Promise<void>) | undefined
+  const sentToClients: string[] = []
 
   const call = async (method: string, params: unknown, as: CallerName = 'local') => {
     const replies: RpcResponse[] = []
     const request = { id: nextOperationId(), authToken: 'token', method, params }
-    await dispatcher.dispatchStreaming(request, (raw) => replies.push(JSON.parse(raw)), CALLERS[as])
+    await dispatcher.dispatchStreaming(
+      request,
+      (raw) => {
+        sentToClients.push(raw)
+        replies.push(JSON.parse(raw))
+      },
+      CALLERS[as]
+    )
     const [reply] = replies
     if (!reply) {
       throw new Error(`no reply for ${method}`)
@@ -163,6 +171,8 @@ export async function openDurableChatHost() {
     plugin,
     call,
     mutate,
+    /** Every reply a caller got, as it went over the wire. */
+    sentToClients,
     chatHost,
     journal,
     startPlugins() {
@@ -217,7 +227,7 @@ export async function openDurableChatHost() {
     createChat: (
       sessionId: string,
       worktree: string,
-      options: { as?: CallerName; text?: string } = {}
+      options: { as?: CallerName; text?: string; choice?: Record<string, string> } = {}
     ) =>
       mutate(
         'agentSession.create',
@@ -225,6 +235,7 @@ export async function openDurableChatHost() {
         {
           worktree,
           agent: PI_DURABLE_AGENT,
+          ...(options.choice ? { options: options.choice } : {}),
           ...(options.text
             ? {
                 firstMessage: {

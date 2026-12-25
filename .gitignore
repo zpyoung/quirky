@@ -132,6 +132,8 @@ docs/**
 !docs/reference/plugin-platform-qualification.md
 !docs/reference/recovery-guarantees.md
 !docs/reference/test-antipatterns.md
+!docs/reference/trace-storage-trial.md
+!docs/reference/trajectory-store.md
 !docs/audits/
 !docs/audits/crashpad-read-limit/
 !docs/audits/crashpad-read-limit/source-hashes.json
