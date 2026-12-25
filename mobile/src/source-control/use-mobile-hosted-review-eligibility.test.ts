@@ -2,7 +2,7 @@ import { act } from 'react'
 import { describe, expect, it } from 'vitest'
 import { deferredPromise } from '../test-support/deferred-promise'
 import { mountHookAsync } from '../test-support/mounted-react'
-import { rpcOk, rpcTestClient } from '../test-support/rpc-test-client'
+import { rpcFail, rpcOk, rpcTestClient } from '../test-support/rpc-test-client'
 import type { RpcResponse } from '../transport/types'
 import type { MobileCreatePrEligibilityState } from './mobile-create-pr-action'
 import { reviewEligibility } from './mobile-hosted-review.test-fixture'
@@ -90,7 +90,10 @@ describe('eligibility request ordering', () => {
 
   function deferredClient() {
     const requests: ReturnType<typeof deferredPromise<RpcResponse>>[] = []
-    const client = rpcTestClient(() => {
+    const client = rpcTestClient((method) => {
+      if (method !== 'hostedReview.getCreationEligibility') {
+        return rpcFail('no workspace base')
+      }
       const request = deferredPromise<RpcResponse>()
       requests.push(request)
       return request.promise

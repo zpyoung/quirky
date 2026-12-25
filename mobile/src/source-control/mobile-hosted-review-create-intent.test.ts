@@ -3,8 +3,10 @@ import { rpcFail, rpcOk, rpcTestClient } from '../test-support/rpc-test-client'
 import type { RpcResponse } from '../transport/types'
 import { prepareMobileHostedReviewCreateIntent } from './mobile-hosted-review-create-intent'
 import {
+  ELIGIBILITY_METHODS,
   gitEntry,
   gitStatusReply,
+  noConfiguredBase,
   reviewEligibility,
   sentMethods
 } from './mobile-hosted-review.test-fixture'
@@ -44,9 +46,11 @@ describe('prepareMobileHostedReviewCreateIntent', () => {
       rpcOk({ success: true, message: 'Ship mobile PR create' }),
       done(),
       rpcOk(gitStatusReply([], { hasUpstream: true, ahead: 1, behind: 0 })),
+      ...noConfiguredBase(),
       eligibility({ canCreate: false, blockedReason: 'needs_push', nextAction: 'push' }),
       done(),
       statusOf(),
+      ...noConfiguredBase(),
       eligibility({})
     ])
 
@@ -67,16 +71,16 @@ describe('prepareMobileHostedReviewCreateIntent', () => {
       'git.generateCommitMessage',
       'git.commit',
       'git.status',
-      'hostedReview.getCreationEligibility',
+      ...ELIGIBILITY_METHODS,
       'git.push',
       'git.status',
-      'hostedReview.getCreationEligibility'
+      ...ELIGIBILITY_METHODS
     ])
   })
 
   it('uses a provided commit message instead of generating one', async () => {
     const { client, result } = prepare(
-      [statusOf(gitEntry('staged')), done(), statusOf(), eligibility({})],
+      [statusOf(gitEntry('staged')), done(), statusOf(), ...noConfiguredBase(), eligibility({})],
       'Use my draft'
     )
 
@@ -85,7 +89,7 @@ describe('prepareMobileHostedReviewCreateIntent', () => {
       'git.status',
       'git.commit',
       'git.status',
-      'hostedReview.getCreationEligibility'
+      ...ELIGIBILITY_METHODS
     ])
     expect(client.sendRequest.mock.calls[1][1]).toEqual({
       worktree: 'id:repo-1::/tmp/wt',

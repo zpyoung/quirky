@@ -80,6 +80,7 @@ export async function runMobileHostedReviewCreateIntent(
   const created = await createMobilePr(client, worktreeId, {
     provider: prepared.prefill.provider,
     base: prepared.prefill.base,
+    baseRef: prepared.prefill.baseRef,
     head: input.branch,
     title: prepared.prefill.title,
     body: input.draftImageUrls?.length

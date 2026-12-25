@@ -9,6 +9,7 @@ import {
 } from './mobile-hosted-review-operations'
 import { pushMobileHostedReviewBranch } from './mobile-hosted-review-git-preparation'
 import { linkMobileHostedReview } from './mobile-pr-link'
+import { readMobileConfiguredBaseRef } from './mobile-branch-base-ref'
 import type { RpcOperationSender } from '../transport/rpc-operation-sender'
 import {
   encodeHostedReviewBaseBranch,
@@ -39,7 +40,6 @@ export function mobileRepoSelectorFromWorktreeId(worktreeId: string): string {
 
 export type MobileHostedReviewEligibilityInput = {
   branch: string
-  base?: string | null
   hasUncommittedChanges?: boolean
   hasUpstream?: boolean
   ahead?: number
@@ -53,11 +53,13 @@ export async function fetchMobileHostedReviewEligibility(
   worktreeId: string,
   input: MobileHostedReviewEligibilityInput
 ): Promise<MobileHostedReviewEligibilityReply | null> {
+  // The host answers a null base with the repo default; it never reads the workspace's own base.
+  const base = await readMobileConfiguredBaseRef(client, worktreeId)
   const reply = await hostedReviewEligibilityRead.request(client, {
     repo: mobileRepoSelectorFromWorktreeId(worktreeId),
     worktree: `id:${worktreeId}`,
     branch: input.branch,
-    base: input.base ?? null,
+    base,
     ...(input.hasUncommittedChanges !== undefined
       ? { hasUncommittedChanges: input.hasUncommittedChanges }
       : {}),
@@ -76,6 +78,8 @@ export type MobileHostedReviewPrefill = {
   // hosted-review-reply-schema.ts.
   provider: string
   base: string
+  // `base` before its remote was stripped: what the workspace keeps as its compare base.
+  baseRef?: string
   title: string
   body: string
   canCreate?: boolean
@@ -135,6 +139,7 @@ export async function resolveMobileHostedReviewPrefill(
     return {
       provider: eligibility.provider,
       base: normalizeHostedReviewBaseRef(eligibility.defaultBaseRef ?? '') || 'main',
+      ...(eligibility.defaultBaseRef ? { baseRef: eligibility.defaultBaseRef } : {}),
       title: eligibility.title || args.title,
       body: eligibility.body || '',
       canCreate: eligibility.canCreate,
@@ -161,6 +166,7 @@ export function shouldPushBeforeMobileHostedReviewCreate(
 export type MobileHostedReviewCreateInput = {
   provider: string
   base: string
+  baseRef?: string
   head?: string
   title: string
   body: string
@@ -230,10 +236,11 @@ async function finishMobileHostedReviewCreateSuccess(
   result: { number: number; url: string },
   existing?: boolean
 ): Promise<MobileHostedReviewCreateOutcome> {
-  const baseRef = encodeHostedReviewBaseBranch(input.base)
+  const baseRef = input.baseRef ?? encodeHostedReviewBaseBranch(input.base)
   const linked = await linkMobileHostedReview(client, worktreeId, input.provider, result.number, {
     // Why: mobile branch compare cannot infer the new hosted review's target
-    // base from renderer cache; persist the submitted base for the refresh.
+    // base from renderer cache; persist the submitted base for the refresh. Prefer the
+    // remote-qualified ref: a bare name only resolves where a local branch exists.
     baseRef
   })
   return {

@@ -9,15 +9,12 @@ function getRepoIdFromMobileWorktreeId(id: string): string {
   return separatorIdx === -1 ? id : id.slice(0, separatorIdx)
 }
 
-export async function resolveMobileBranchCompareBaseRef(
+/** The workspace's pinned base, else its repo's worktree base. Null leaves the default to the host. */
+export async function readMobileConfiguredBaseRef(
   client: RpcOperationSender,
   worktreeId: string
 ): Promise<string | null> {
   const repoId = getRepoIdFromMobileWorktreeId(worktreeId)
-  if (!repoId) {
-    return null
-  }
-
   const [worktreeReply, repoReply] = await Promise.all([
     worktreeSummaryRead.request(client, { worktree: `id:${worktreeId}` }).catch(() => null),
     repoBaseRefListRead.request(client).catch(() => null)
@@ -33,10 +30,23 @@ export async function resolveMobileBranchCompareBaseRef(
   const repos = repoReply && repoBaseRefListRead.interpret(repoReply)
   if (repos?.accepted) {
     const repo = repos.value.find((candidate) => candidate.id === repoId)
-    const repoBaseRef = repo?.worktreeBaseRef?.trim() || null
-    if (repoBaseRef) {
-      return repoBaseRef
-    }
+    return repo?.worktreeBaseRef?.trim() || null
+  }
+  return null
+}
+
+export async function resolveMobileBranchCompareBaseRef(
+  client: RpcOperationSender,
+  worktreeId: string
+): Promise<string | null> {
+  const repoId = getRepoIdFromMobileWorktreeId(worktreeId)
+  if (!repoId) {
+    return null
+  }
+
+  const configuredBaseRef = await readMobileConfiguredBaseRef(client, worktreeId)
+  if (configuredBaseRef) {
+    return configuredBaseRef
   }
 
   const defaultReply = await repoDefaultBaseRefRead.request(client, { repo: `id:${repoId}` })

@@ -7,7 +7,11 @@ import { shouldOpenChecksPanelCreateComposer } from '../../../src/renderer/src/c
 import { GITHUB_DRAFT_IMAGES_RUNTIME_CAPABILITY } from '../../../src/shared/github/draft-images'
 import { rpcFail, rpcOk, rpcTestClient } from '../test-support/rpc-test-client'
 import type { RpcResponse } from '../transport/types'
-import { reviewEligibility, sentMethods } from './mobile-hosted-review.test-fixture'
+import {
+  noConfiguredBase,
+  reviewEligibility,
+  sentMethods
+} from './mobile-hosted-review.test-fixture'
 import {
   buildMobilePrCreateParams,
   createMobilePr,
@@ -163,11 +167,12 @@ describe('resolveMobilePrPrefill', () => {
   const needsPush = { canCreate: false, blockedReason: 'needs_push', nextAction: 'push' } as const
   const dirty = { canCreate: false, blockedReason: 'dirty', nextAction: 'commit' } as const
   const resolve = (responses: RpcResponse[]) =>
-    resolveMobilePrPrefill(rpcTestClient(responses), WORKTREE, baseArgs)
+    resolveMobilePrPrefill(rpcTestClient([...noConfiguredBase(), ...responses]), WORKTREE, baseArgs)
 
   it('sends back a provider token this build does not list, unchanged', async () => {
     // An enum fallback here once sent 'unsupported' and the 'codeberg' host refused its own provider.
     const client = rpcTestClient([
+      ...noConfiguredBase(),
       rpcOk({
         ...reviewEligibility({ title: 'Add feature', reviewLookupOutcome: 'not_found' }),
         provider: 'codeberg'
@@ -194,6 +199,7 @@ describe('resolveMobilePrPrefill', () => {
     await expect(resolve([reply])).resolves.toEqual({
       provider: 'gitlab',
       base: 'develop',
+      baseRef: 'develop',
       title: 'Add feature',
       body: 'Body',
       canCreate: true,
