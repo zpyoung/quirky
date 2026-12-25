@@ -9,7 +9,7 @@ import type { PluginConsentSnapshot } from '../../shared/global-settings-types'
 import type { PluginManifest } from '../../shared/plugins/plugin-manifest'
 import { verifyInstructionalPluginContent } from './plugin-instructional-content-integrity'
 import { serializePluginMutation } from './plugin-mutation-queue'
-import { normalizeProjectGrants } from './plugin-project-scopes'
+import { normalizeProjectGrants, projectGrantUpdate } from './plugin-project-scopes'
 import { projectGrants } from '../../shared/plugins/project-catalog'
 
 /**
@@ -225,10 +225,10 @@ async function replaceProjectGrants(input: ProjectGrantsInput): Promise<void> {
       ? current
       : null
 
-  store.updateSettings(
-    { pluginProjectGrants: { ...grants, [pluginKey]: keys } },
-    { notifyListeners: true, originWebContentsId }
-  )
+  store.updateSettings(projectGrantUpdate(store.getSettings(), pluginKey, keys), {
+    notifyListeners: true,
+    originWebContentsId
+  })
   await pluginService.refresh()
   await pluginService.whenReady()
 

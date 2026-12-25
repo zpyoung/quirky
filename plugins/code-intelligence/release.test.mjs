@@ -7,6 +7,7 @@ import { test } from 'node:test'
 import { pathToFileURL } from 'node:url'
 import { inflateRawSync } from 'node:zlib'
 import { preparePlugin } from '@quirky/plugin-sdk/test'
+import { approvedUndoTurn, UNDO_OBJECTIVE } from './src/fixtures/approved-undo-turn.ts'
 import { TWIN_WORKSPACE } from './src/fixtures/explorer-workspace.ts'
 import { LOOP_RUNS, LOOP_STEPS, loopBinding } from './src/fixtures/interrupted-loop.ts'
 import { LOOP_START, LOOP_WORKSPACE } from './src/fixtures/interrupted-loop-workspace.ts'
@@ -14,6 +15,7 @@ import { ownerInbox } from './src/fixtures/owner-inbox.ts'
 import { exportOf, RECORDED_RUN, recordedBy, recordedSpan } from './src/fixtures/recorded-spans.ts'
 import { SAMPLE_WORKSPACE } from './src/fixtures/sample-workspace.ts'
 import { sourceHost } from './src/fixtures/source-host.ts'
+import { UNDO_WORKSPACE } from './src/fixtures/undo-turn-workspace.ts'
 
 const { path } = JSON.parse(readFileSync('release.json', 'utf8'))
 const manifest = JSON.parse(readFileSync(join(path, 'quirky-plugin.json'), 'utf8'))
@@ -264,6 +266,82 @@ test('the packed plugin imports an approved run and forgets it with the grant', 
   const db = new DatabaseSync(join(directory, 'code-observations.db'), { readOnly: true })
   t.after(() => db.close())
   for (const table of ['approvals', 'imports', 'streams', 'observations', 'refusals']) {
+    assert.equal(db.prepare(`SELECT COUNT(*) AS total FROM ${table}`).get().total, 0)
+  }
+})
+
+test('the packed plugin keeps a confirmed link across a restart and a detach, not past the grant', async (t) => {
+  const directory = mkdtempSync(join(tmpdir(), 'code-intelligence-links-'))
+  t.after(() => rmSync(directory, { recursive: true, force: true }))
+  const { default: plugin } = await import(pathToFileURL(join(path, manifest.main)).href)
+  t.after(() => plugin.dispose())
+  const { approvedRequirements } = approvedUndoTurn()
+  const host = sourceHost(UNDO_WORKSPACE, { approvedRequirements })
+  const { projectKey, workspaceId } = host
+  let invoke = await preparePlugin(plugin, commands)
+  const tool = async (name, input) => {
+    const call = { method: 'call', projectKey, name, input }
+    return (await invoke('index.tools', host.context(directory), call)).value
+  }
+  const refresh = (operationId) => tool('refresh_index', { operationId, workspaceId })
+  const scenario = async () => {
+    const of = { objectiveId: UNDO_OBJECTIVE, scenarioId: 'SC-2' }
+    return (await tool('trace_requirements', { workspaceId, of })).obligations[0].status
+  }
+
+  const { generation } = await refresh('release-links-1')
+  const { link } = await tool('propose_mapping', {
+    workspaceId,
+    generationId: generation.id,
+    objectiveId: UNDO_OBJECTIVE,
+    requirementId: 'R3',
+    scenarioId: 'SC-2',
+    approvalRevision: 1,
+    targets: [{ kind: 'range', path: 'src/main/undo/undo-turn.ts', lines: { start: 5, end: 8 } }],
+    rationale: 'It writes the earlier contents of one file back.',
+    confidence: 'high'
+  })
+  const { mappingId, revision } = link
+  const confirm = (panel) =>
+    invoke('explorer.mapping', host.context(directory, 'desktop', panel), {
+      projectKey,
+      change: { action: 'confirm', mappingId, revision, generationId: generation.id }
+    })
+  await assert.rejects(confirm(false), /scope_denied/)
+  assert.equal((await confirm(true)).status, 'ok')
+
+  await plugin.dispose()
+  invoke = await preparePlugin(plugin, commands)
+  assert.equal(await scenario(), 'confirmed')
+  const { counts, obligations } = await invoke(
+    'explorer.requirements',
+    host.context(directory, 'desktop', true),
+    {
+      projectKey,
+      workspaceId,
+      generationId: generation.id,
+      of: { objectiveId: UNDO_OBJECTIVE },
+      show: 'attention'
+    }
+  )
+  assert.deepEqual([counts.confirmed, counts.unmapped, obligations.length], [1, 5, 5])
+
+  const sweep = () =>
+    invoke('index.sweep', host.context(directory, 'job'), {
+      job: { jobId: 'sweep', checkpoint: null },
+      lease: { jobId: 'sweep', token: 'lease' }
+    })
+  host.state.detached = true
+  await sweep()
+  host.state.detached = false
+  await refresh('release-links-2')
+  assert.equal(await scenario(), 'confirmed')
+
+  host.state.granted = false
+  await sweep()
+  const db = new DatabaseSync(join(directory, 'code-mappings.db'), { readOnly: true })
+  t.after(() => db.close())
+  for (const table of ['mappings', 'places', 'events']) {
     assert.equal(db.prepare(`SELECT COUNT(*) AS total FROM ${table}`).get().total, 0)
   }
 })

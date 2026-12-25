@@ -6,6 +6,7 @@
         "presetQueue": "File d'attente",
         "presetUntilDone": "Jusqu'à la fin",
         "errorWholeNumber": "Saisissez un nombre entier supérieur ou égal à 1.",
+        "alreadyOpen": "Terminez ou fermez d'abord la boucle ouverte.",
         "createFailed": "Impossible de démarrer la boucle.",
         "runningLoopWarning": "Cet espace de travail a déjà une boucle en cours. Une deuxième boucle modifie les mêmes fichiers en même temps.",
         "name": "Nom",

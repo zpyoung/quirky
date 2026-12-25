@@ -34,6 +34,9 @@ it('lists what answers and says why the rest does not', async () => {
       readChat: unused,
       continueChat: unused,
       accessSupport: unused,
+      receipt: unused,
+      draftLoop: unused,
+      loopStart: unused,
       list: unused,
       send: unused,
       agents: async () => ({ agents: [{ id: 'claude', label: 'Claude', isDefault: true }] })

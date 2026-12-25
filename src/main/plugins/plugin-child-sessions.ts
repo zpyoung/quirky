@@ -3,9 +3,15 @@ import type { DelegatedWork } from '../../packages/plugin-sdk/child-tasks'
 import type { ChildSessionEvidence, ChildSessionsPort } from './plugin-child-task-owner'
 import { operationKey } from './plugin-operation-file'
 import type { PluginSessionEvidence } from './plugin-session-evidence'
-import { launchedTerminal, readTerminalAgent, readTerminals } from './plugin-session-inventory'
+import {
+  isAsleep,
+  launchedTerminal,
+  readTerminalAgent,
+  readTerminals
+} from './plugin-session-inventory'
 import { isLaunchedChatLive, type LaunchRow, type StartedSession } from './plugin-session-launches'
 import type { PluginSessionRuntime } from './plugin-session-runtime'
+import { stopTerminal } from './plugin-session-terminal-stop'
 
 type Observed = Pick<Extract<ChildSessionEvidence, { status: 'launched' }>, 'state' | 'delegated'>
 
@@ -58,14 +64,19 @@ export function childSessions(
     }
   }
 
-  const observeTerminal = async (session: StartedSession, read = listings()): Promise<Observed> => {
+  const observeTerminal = async (
+    session: StartedSession,
+    workspaceId: string,
+    read = listings()
+  ): Promise<Observed> => {
     const match = launchedTerminal(host, session, await read.terminals())
     if (
       match
         ? match.exitCause || match.verdict === 'exited'
         : evidence.terminalExited(session.handle)
     ) {
-      return EXITED
+      // Opening its pane resumes a sleeping agent, so it may still write to its workspace.
+      return isAsleep(host, session, workspaceId) ? UNVERIFIABLE : EXITED
     }
     if (!match || match.verdict === 'unverifiable') {
       return UNVERIFIABLE
@@ -104,7 +115,7 @@ export function childSessions(
         const observed = await (
           session.surface === 'chat'
             ? observeChat(launch, session.sessionId, read)
-            : observeTerminal(session, read)
+            : observeTerminal(session, launch.workspaceId, read)
         ).catch(() => UNVERIFIABLE)
         seen.push({
           status: 'launched',
@@ -136,8 +147,12 @@ export function childSessions(
         if (response.ok && closed.parse(response.result).close.ptyKilled) {
           return true
         }
+      } else if (isAsleep(host, session, launch.workspaceId)) {
+        // After a restart a sleeping pane is listed under a new handle.
+        await stopTerminal(host, session, launch.workspaceId)
+        return true
       }
-      return (await observeTerminal(session)).state === 'exited'
+      return (await observeTerminal(session, launch.workspaceId)).state === 'exited'
     }
   }
 }

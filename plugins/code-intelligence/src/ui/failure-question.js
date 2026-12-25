@@ -1,4 +1,5 @@
 import { textOf } from './item-wording.js'
+import { codeItemOf } from './selected-code.js'
 
 const MIN_DEPTH = 4
 const MAX_DEPTH = 12
@@ -14,10 +15,8 @@ function callOf({ citations }) {
  * for the place the path starts at. On the way up it is the caller that sees the failure.
  */
 export function failureQuestion(path, t) {
-  const at = path.findLastIndex(({ kind }) => ['handler', 'place', 'step'].includes(kind))
-  // A contract fails where it is answered, and only one answer leaves nothing to choose.
-  const answers = (path.at(-1)?.children ?? []).filter(({ kind }) => kind === 'handler')
-  const item = at === -1 && answers.length === 1 ? answers[0] : path[at]
+  // A contract fails where it is answered.
+  const item = codeItemOf(path)
   if (!item) {
     return null
   }
@@ -28,6 +27,7 @@ export function failureQuestion(path, t) {
       ? { name, start: item.start, target: item.start, depth: MIN_DEPTH }
       : null
   }
+  const at = path.indexOf(item)
   const steps = path.slice(0, at + 1).filter(({ kind }) => kind === 'step')
   const { site } = item.step
   const place = site?.symbol ? { path: site.path, symbol: site.symbol } : null

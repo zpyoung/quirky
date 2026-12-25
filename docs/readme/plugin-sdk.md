@@ -67,6 +67,13 @@ the selected host. Only the local desktop can delete project data. Providers own
   recognizes from an error your command throws.
   `panelMessages(catalogs, tag)` returns the panel's `language` and a `t(key, values)` that fills
   `{name}` slots and falls back to English. Key the catalogs by message ID or by the English text.
+- `@quirky/plugin-sdk/scenario-text` exports `scenariosIn(text)`, the parser Heimdall uses for Given/When/Then
+  scenarios. A scenario starts at a list entry, heading or line that begins with an ID such as `SC-2` or with
+  `Scenario:`, and a `---` always ends it. Each has an `id`, `title`, `given`, `when`, `outcome` (the Then
+  step), `mustNot`, `complete` and line `range`. Its ID is the written one, or a digest: of the title when
+  there is no ID, and of the wording when two scenarios share an ID or title. No ID follows a scenario's
+  position. `mustNot` can miss a prohibition, so show `outcome` too. Use `scenariosAcross(texts)` for texts
+  that belong together.
 - `@quirky/plugin-sdk/test` exports `preparePlugin(plugin, commands, events)`.
   The returned function invokes a registered handler with a test context.
   Use `.emit(event, context, payload)` for events. Run a real host test for permission,
@@ -115,6 +122,9 @@ These contracts also have major 1. The
 - `captures` needs `captures:review` and `contributes.captureReview`. See [Captures](#captures).
 - `projectActivity` needs `projects@1`, `invocation@1`, `projectActivity:read` and `projects:read`. See
   [Project activity](#project-activity).
+- `panels.session` adds `panel: true` to `ctx.invocation` when a `project`, `projects` or `search` panel
+  command came through a panel the host opened, on the desktop or a paired device. A command invoked any other
+  way, such as `plugins.invokeCommand`, never has it. It needs `invocation@1`.
 - `panels.badges` needs an internal `project` panel command. `panels.dock` needs a main panel.
 - `projects.relatedReads` needs `projects@1`, `invocation@1` and `projects:read`.
 - `profile.setup` needs a `profileSetup` entry and `profile:own`.
@@ -524,6 +534,10 @@ Retrying with the same `operationId` never starts a second agent, also after a r
 call that rejects instead of returning `refused` has an unknown outcome: show it to the user
 and do not retry under a new id.
 
+`ctx.sessions.inspect` adds `asleep: true` to `ended` when the agent's process has stopped but
+opening its terminal resumes it. Starting a new agent then leaves the user with two. `stop` closes
+that terminal. It rejects if the host can't find or close the terminal, and says that the user has to close it.
+
 With `sessions.directory@1`:
 
 - `ctx.sessions.agents({ projectKey, workspaceId? })` lists detected, enabled agents and
@@ -675,6 +689,63 @@ sends one more message in a chat that your plugin started in that project with `
 
 This is tested with a scripted agent only. No test on a Mac where Claude or Codex is signed in has
 shown yet that an agent which was ended and continued still knows the chat's earlier messages.
+
+With `sessions.reviewedStart@1`, a plugin can show a person how an agent will start, then start it
+that way or not at all:
+
+- `agents` adds `starts` to each agent. Each entry has the `surface` (`chat` or `terminal`) and the
+  `permissionMode`: `plan`, `ask`, `accept-edits`, `auto`, `full-access`, or `own-settings` when the
+  agent's own setup decides and the host can't tell.
+- `launch` takes one of those entries as `reviewed`. If the agent would now start with other
+  permissions, it answers `refused` with `agent_unavailable` and starts nothing. A chat that can't
+  open is refused, not started in a terminal. Any plugin with `sessions@1` may send `reviewed`.
+- `ctx.projects.catalog()` adds `withdrawals`, how often the owner took each approved project back from
+  your plugin. Keep the number with what a person reviewed. If it changed since, ask them again.
+- `ctx.sessions.receipt({ projectKey, operationId })` says what became of a launch whose reply you
+  lost, and never starts one.
+
+  | `state`   | Meaning                                                                         |
+  | --------- | ------------------------------------------------------------------------------- |
+  | `missing` | Nothing started. You can launch again with the same `operationId`.              |
+  | `pending` | The launch is still in progress.                                                |
+  | `started` | An agent started. `prompt` is `sent`, `missed` or `unconfirmed`.                |
+  | `stopped` | An agent started, then the host stopped it because your plugin lost access.     |
+  | `unknown` | The host can't tell. An agent may be running, so ask the person before a retry. |
+
+  `agent` is `null` when the host stopped before it recorded the reply and the session has closed.
+
+  For a chat from `startChat`, `prompt` is always `unconfirmed`, and `unknown` means that no reply was
+  recorded. Repeat the same `startChat` instead: it never starts a second chat.
+
+  Once it answers `started`, `inspect`, `stop` and `setTitle` accept its `sessionId` like any other.
+
+- `ctx.sessions.draftLoop({ operationId, projectKey, workspaceId, name, prompt })` fills in New loop
+  in the app. `opened` means it was sent to a window, not that anyone saw it or started a loop. Only
+  a desktop command can call it, and the command must still be running.
+- `ctx.sessions.loopStart({ operationId, projectKey })` says what became of the draft: `draft`,
+  `pending`, `started` with the `loopId` and `name`, `missing` or `unknown`. Add `withdraw: true` to
+  end a draft that nobody started. A draft lasts 30 minutes and ends when the app quits.
+
+`draftLoop` needs a provider that lists `quirky.host` as a consumer. The host asks it again when the
+person presses Start loop, because what the draft was made from can change while New loop is open:
+
+```json
+{
+  "contributes": {
+    "provides": [
+      {
+        "name": "loops.verifyDraft",
+        "version": 1,
+        "handler": "loop-draft.verify",
+        "consumers": ["quirky.host"]
+      }
+    ]
+  }
+}
+```
+
+It gets `{ operationId }` and answers `{ ready: true }`, or `{ ready: false }` to end the draft. If
+it fails, nothing starts and the person can try again.
 
 `workspaces.createWorktree` uses `branch` as the exact branch name, and the same
 `operationId` returns the same worktree.
@@ -2082,6 +2153,78 @@ The phone has no review for a folder, so there the note waits for the desktop. D
 
 One plugin can keep up to 100 notes in a workspace. Adding a note starts no agent, check or command.
 
+### Approved requirements
+
+`approvedRequirements@1` lets an API 2 worker read the requirements the owner approved for Heimdall
+objectives. Declare `approvedRequirements@1`, `projects@1` and `invocation@1` with
+`approvedRequirements:read` and `projects:read`. The two calls only read, so a read-only command can make
+them. Nothing here approves, changes or starts anything.
+
+- `ctx.approvedRequirements.list({ projectKey, cursor })` returns up to 100 objectives, newest first, each
+  with its `workspaceId`, `status`, approved `revision` and `sourceDigest`. `workspaceId` is null when the
+  worktree was removed. `status` is `approved`, `awaiting-approval`, `not-tracked`, `unsupported` or
+  `unreadable`; only `approved` has requirements to read.
+- `ctx.approvedRequirements.read({ projectKey, objectiveId, revision, cursor })` returns the requirements of
+  the approved revision, or of an earlier one. An answer is at most 48 KiB. A longer text goes on in the next
+  page: `offset` says where a part starts, and `more` that another follows.
+
+A `cursor` belongs to one revision. If the owner approves a newer one between pages, the rest of the old one
+still arrives, with `current: false`. Start again without the cursor. A requirement ID that is no longer in
+the list is retired.
+
+`changePending` says that a newer proposal waits for the owner, never what it says. `sourceChanged` says that
+the brief or plan the objective was enrolled with differs from the approved one. A `sourceId` that is free
+text or a path arrives as null.
+
+`{ state: 'unavailable' }` means that Heimdall isn't running on this host, not that there are no objectives.
+An unknown objective and one outside the grant fail alike, with `scope_denied`. In a repository that several
+projects use, only objectives that haven't ended and whose workspace still exists are listed. Each host
+answers for its own objectives.
+
+### Workspace tabs
+
+`workspaceTabs@1` lets an API 2 worker find and open files and web pages, and start an empty terminal, in a
+worktree or a folder of an approved project. Declare `workspaceTabs@1`, `projects@1` and `invocation@1` with
+`workspaceTabs:open` and `projects:read`. Nothing here closes a tab, runs a command, brings Quirky to the
+front, or changes which tab or workspace is shown.
+
+- `ctx.workspaceTabs.find({ projectKey, workspaceId, items })` looks for up to 20 items and opens nothing. A
+  read-only command and a paired device can call it, but not an agent or another plugin. An item is `{ kind: 'file', reference }` with a
+  [file reference](#file-references), `{ kind: 'page', url }`, or `{ kind: 'terminal' }`.
+- `ctx.workspaceTabs.open({ projectKey, workspaceId, operationId, item })` opens a file or a page unless the
+  workspace already shows it, in any split and any browser profile. A match answers `reused`.
+- `ctx.workspaceTabs.startTerminal({ projectKey, workspaceId, operationId, title })` starts a shell in the
+  workspace, without a command. It never takes over a terminal the user opened.
+
+Only the desktop app can call `open` and `startTerminal`. An `operationId` is your own name for one tab, 8 to
+100 letters, digits, `_`, `:` or `-`. Store it before you call. If you lose the answer, ask again with the same
+one: it always means the same tab, also after a restart, so you never get a second one. Give it to `find` to
+look for that tab too. `elsewhere` says that the tab shows something else now. `find` adds the reason
+`no_window` to an item that isn't open on a host without a window to open it in.
+
+| `find` state | Meaning                                                                                      |
+| ------------ | -------------------------------------------------------------------------------------------- |
+| `open`       | The workspace has the item, or the tab of the operation.                                     |
+| `closed`     | Only for a terminal. It was closed, or the host has too many recent closes to rule that out. |
+| `absent`     | Neither. A file or a page that was closed is also `absent`.                                  |
+| `unknown`    | The same operation still runs, the host has no window, or its window didn't answer.          |
+
+| `unavailable` reason | Meaning                                                                            |
+| -------------------- | ---------------------------------------------------------------------------------- |
+| `remote`             | The workspace is on another computer over SSH.                                     |
+| `offline`            | Its disk isn't connected, or didn't answer.                                        |
+| `missing`            | The file isn't in this workspace.                                                  |
+| `ambiguous`          | More than one place matches the reference.                                         |
+| `replaced`           | Something else took the file's place.                                              |
+| `outside`            | The reference leads out of the workspace.                                          |
+| `no_window`          | Quirky has no window on this host.                                                 |
+| `no_answer`          | The window didn't answer in time. The page may still open: ask again.              |
+| `never_opened`       | The user never opened this workspace. A first tab would make it skip its own tabs. |
+| `not_owned`          | Another Quirky keeps the tabs of this workspace.                                   |
+
+You never get a tab's ID, an absolute path or the address a page shows now. If your access ends while a tab
+opens, the call fails with `scope_denied` and the tab stays.
+
 ### Captures
 
 `captures@1` lets an API 2 plugin review and save what the owner picked somewhere else in Quirky: a
@@ -2192,6 +2335,8 @@ An API 2 worker can also declare the following project-scoped contracts alongsid
   [Agent sessions](#agent-sessions).
 - `sessions.continue@1` (`sessions:manage`, needs `sessions.chats@1`): send one more message in
   such a chat, within the limits it has. See [Agent sessions](#agent-sessions).
+- `sessions.reviewedStart@1` (`sessions:manage`, needs `sessions@1`): see how each agent would
+  start, find out what became of a launch, and fill in New loop for a person to start.
 - `sessions.children@1` (`sessions:manage`, needs `sessions@1`): save which sessions a run
   is waiting for, stop them in order, and share one budget between them. See
   [Child work](#child-work).

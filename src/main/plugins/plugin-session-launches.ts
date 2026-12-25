@@ -53,3 +53,5 @@ export function chatLaunchMessageId(row: LaunchRow): string {
 export function isLaunchedChatLive(row: LaunchRow, chat: { open: boolean; running: boolean }) {
   return chat.open || (isChatLaunch(row) && chat.running)
 }
+/** What it takes to find a session again. A lost launch reply leaves the rest unknown. */
+export type SessionAddress = Omit<StartedSession, 'agent' | 'model'>

@@ -8,6 +8,7 @@ import {
   sessionChildrenReadResult,
   type SessionChildEvent
 } from '../../shared/plugins/session-children'
+import { parsePaneKey } from '../../shared/stable-pane-id'
 import SqliteDatabase from '../sqlite/sync-database'
 import type { ValidDiscoveredPlugin } from './plugin-discovery'
 import { PluginExecutionLeaseRegistry } from './plugin-execution-leases'
@@ -28,6 +29,7 @@ const OTHER_PROJECT = 'project:b'
 const WORKTREE = 'repo-a::/work/a'
 const OTHER_WORKTREE = 'repo-a::/work/b'
 const RUN = 'run-1'
+const PANE = 'tab-1:11111111-1111-4111-8111-111111111111'
 
 function plugin(id: string, keepsChildren = true): ValidDiscoveredPlugin {
   const pluginKey = `lab.${id}`
@@ -103,7 +105,9 @@ class Agents implements PluginSessionRuntime, PluginSessionEvidence {
   readonly stopped: string[] = []
   readonly refusesToStop = new Set<string>()
   readonly unprovenExits = new Set<string>()
+  readonly exitedTerminals = new Set<string>()
   losesReply = false
+  asleep = false
   private readonly ledger = new Map<string, string>()
 
   call: PluginSessionRuntime['call'] = async (method, params) => {
@@ -112,6 +116,9 @@ class Agents implements PluginSessionRuntime, PluginSessionEvidence {
     }
     if (method === 'terminal.agentStatus') {
       return { ok: true, result: { agentStatus: { isRunningAgent: true, status: 'working' } } }
+    }
+    if (method === 'terminal.close') {
+      return this.closePane(String(Object(params).terminal))
     }
     if (method !== 'agent.launchReplay') {
       return { ok: false, code: 'unexpected', message: method }
@@ -147,7 +154,7 @@ class Agents implements PluginSessionRuntime, PluginSessionEvidence {
     }
     const outcome =
       surface === 'terminal'
-        ? { kind: 'terminal', handle: sessionId }
+        ? { kind: 'terminal', handle: sessionId, paneKey: PANE }
         : { kind: 'structured', sessionId, handle: sessionId }
     return {
       ok: true,
@@ -163,9 +170,22 @@ class Agents implements PluginSessionRuntime, PluginSessionEvidence {
       }
     }
   }
+  /** The process of a sleeping agent is gone already, so closing its pane kills nothing. */
+  private closePane(handle: string): Awaited<ReturnType<PluginSessionRuntime['call']>> {
+    if (this.refusesToStop.has(handle)) {
+      return { ok: false, code: 'terminal_tab_pinned', message: 'Its tab is pinned.' }
+    }
+    const ptyKilled = !this.asleep
+    this.terminals.delete(handle)
+    this.exitedTerminals.add(handle)
+    this.asleep = false
+    return { ok: true, result: { close: { ptyKilled } } }
+  }
   chats = async () => [...this.chatsById.values()]
   unservedReason = async () => null
   paneHandle = () => null
+  isAsleep = () => this.asleep
+  launchOutcome = async () => ({ status: 'unknown' as const })
   renameChat = async () => {}
   stopChat = async (sessionId: string) => {
     this.stopped.push(sessionId)
@@ -185,7 +205,7 @@ class Agents implements PluginSessionRuntime, PluginSessionEvidence {
   chatExited = (sessionId: string) =>
     !this.chat(sessionId).open && !this.unprovenExits.has(sessionId)
   chatDelegated = (sessionId: string) => this.chat(sessionId).delegated
-  terminalExited = () => false
+  terminalExited = (handle: string) => this.exitedTerminals.has(handle)
   terminalDelegated = () => []
 }
 
@@ -522,6 +542,55 @@ describe('sessions.children@1', () => {
     expect(exited.heldWorkspaces).toEqual([])
     await run.record({ type: 'end', childId: 'writer', attempt: 1, outcome: 'failed' })
     expect((await run.read()).completion).toMatchObject({ status: 'complete', result: 'failed' })
+  })
+
+  it('keeps the workspace of an agent that sleeps until a cancel has closed its pane', async () => {
+    const run = startHost()()
+    await run.record(open)
+    await run.start('writer', { writes: true }, { interactive: true })
+    const slept = { ...agents.terminals.get('agent-1'), exitCause: { kind: 'unknown' } }
+    agents.terminals.set('agent-1', slept)
+    agents.asleep = true
+    const heldWorkspaces = [{ workspaceId: `worktree:${WORKTREE}`, childId: 'writer' }]
+    expect(await run.read()).toMatchObject({
+      completion: { blockers: [blocker('writer', 'unverifiable')] },
+      heldWorkspaces
+    })
+
+    const stillPending = { pendingStops: [blocker('writer', 'not-stopped')], heldWorkspaces }
+    agents.refusesToStop.add('agent-1')
+    expect((await run.record(cancel)).children).toMatchObject(stillPending)
+    agents.terminals.delete('agent-1')
+    agents.exitedTerminals.add('agent-1')
+    expect((await run.record(cancel)).children).toMatchObject(stillPending)
+
+    agents.terminals.set('agent-1', slept)
+    agents.refusesToStop.clear()
+    expect((await run.record(cancel)).children).toMatchObject({
+      completion: { status: 'complete', result: 'cancelled' },
+      heldWorkspaces: []
+    })
+  })
+
+  it('cancels an agent that slept through a restart by closing the pane under its new handle', async () => {
+    const run = startHost()()
+    await run.record(open)
+    await run.start('writer', { writes: true }, { interactive: true })
+    const reopened = {
+      ...agents.terminals.get('agent-1'),
+      handle: 'agent-1-reopened',
+      tabId: 'tab-1',
+      leafId: parsePaneKey(PANE)?.leafId,
+      ptyId: null
+    }
+    agents.terminals.clear()
+    agents.terminals.set('agent-1-reopened', reopened)
+    agents.asleep = true
+    expect((await startHost()().record(cancel)).children).toMatchObject({
+      completion: { status: 'complete', result: 'cancelled' },
+      heldWorkspaces: []
+    })
+    expect(agents.terminals.size).toBe(0)
   })
 
   it('refuses a saved run whose budget has another version, and leaves it as it was', async () => {

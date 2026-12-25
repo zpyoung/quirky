@@ -7,17 +7,23 @@ import { sessionLaunchParams } from './session-operations'
 
 const handle = z.string().min(1).max(256)
 
-export const sessionStartChatParams = sessionLaunchParams
-  .omit({ interactive: true, continueSessionId: true })
-  .extend({
-    prompt: z.string().min(1).max(65_536),
-    /** Needs sessions.limits@1. */
-    limits: sessionLimitsSchema.optional(),
-    /** Needs sessions.isolated@1. */
-    isolation: sessionIsolationSchema.optional(),
-    /** Needs sessions.readOnly@1. Runs isolated also without `isolation`. */
-    access: sessionAccessSchema.optional()
-  })
+const {
+  interactive: _interactive,
+  continueSessionId: _continueSessionId,
+  reviewed: _reviewed,
+  ...launchParams
+} = sessionLaunchParams.shape
+
+export const sessionStartChatParams = z.strictObject({
+  ...launchParams,
+  prompt: z.string().min(1).max(65_536),
+  /** Needs sessions.limits@1. */
+  limits: sessionLimitsSchema.optional(),
+  /** Needs sessions.isolated@1. */
+  isolation: sessionIsolationSchema.optional(),
+  /** Needs sessions.readOnly@1. Runs isolated also without `isolation`. */
+  access: sessionAccessSchema.optional()
+})
 
 export const sessionStartChatResult = z.discriminatedUnion('status', [
   z.strictObject({

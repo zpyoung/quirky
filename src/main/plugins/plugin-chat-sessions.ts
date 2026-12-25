@@ -19,6 +19,7 @@ import type { QuirkyRuntimeService } from '../runtime/quirky-runtime'
 import { createStructuredAgentSessionForWorktree } from '../runtime/rpc/methods/structured-agent-session-create'
 import { chatAccessProblem } from './plugin-chat-isolation'
 import type { operationFile } from './plugin-operation-file'
+import type { SessionLaunchRequest } from './plugin-session-launch-request'
 import {
   chatLaunchMessageId,
   isChatLaunch,
@@ -32,21 +33,6 @@ import type { SessionChatBounds } from './plugin-sessions'
 type Refusal = Extract<SessionStartChatResult, { status: 'refused' }>
 
 const OTHER_SETTINGS = 'This operation already started a session with different settings.'
-
-/** What a checked launch of either kind runs, as `agent.launch` takes it. */
-export type SessionLaunchRequest = {
-  status: 'ready'
-  wire: {
-    agent: string
-    target: { kind: 'existing'; worktree: string }
-    presentation: 'background'
-    prompt?: { text: string; delivery: 'submit' }
-    sessionOptions?: Record<string, string>
-    surface?: 'terminal'
-    /** The plugin's own folder. */
-    cwd?: string
-  }
-}
 
 export type ChatLaunch = {
   key: string
@@ -155,7 +141,8 @@ export function chatSessionLauncher(
   prepare: (
     pluginKey: string,
     params: SessionLaunchParams
-  ) => Promise<SessionLaunchRequest | Refusal>
+  ) => Promise<SessionLaunchRequest | Refusal>,
+  recordLaunch: (key: string, row: LaunchRow) => Promise<void>
 ) {
   const starting = new Map<string, Promise<SessionStartChatResult>>()
 
@@ -271,7 +258,7 @@ export function chatSessionLauncher(
       launchId: mintChatLaunchId(key)
     }
     if (!recorded) {
-      await launches.set(key, row)
+      await recordLaunch(key, row)
     }
     const sessionId = chatSessionId(agent, row)
     const created = await createStructuredAgentSessionForWorktree({

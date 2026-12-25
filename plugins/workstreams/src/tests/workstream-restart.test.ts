@@ -67,6 +67,9 @@ async function fixture() {
     readChat: vi.fn(),
     continueChat: vi.fn(),
     accessSupport: vi.fn(),
+    receipt: vi.fn(),
+    draftLoop: vi.fn(),
+    loopStart: vi.fn(),
     agents: vi.fn(),
     send: vi.fn()
   }
@@ -355,6 +358,43 @@ it.each(['active', 'idle', 'waiting', 'unavailable'] as const)(
     expect(f.sessions.stop).not.toHaveBeenCalled()
     expect(f.sessions.launch).not.toHaveBeenCalled()
     expect(f.db.getWorkstream(f.ws.projectKey, f.ws.id)).toEqual(f.ws)
+  }
+)
+
+it.each(['active', 'stopped'] as const)(
+  'replaces the sleeping coordinator of %s WRK2-9 only once its terminal is closed',
+  async (status) => {
+    const f = await fixture()
+    f.ws.status = status
+    f.db.updateWorkstreamCas(f.ws, f.ws.revision)
+    if (status === 'stopped') {
+      vi.mocked(f.sessions.stop).mockRejectedValueOnce(
+        new Error(
+          'The agent is asleep in a terminal, which Quirky could not close. Close that terminal, then try again.'
+        )
+      )
+    }
+    vi.mocked(f.sessions.inspect).mockResolvedValueOnce({
+      found: true,
+      state: 'ended',
+      workspaceId: f.ws.homeWorkspaceId,
+      hostId: 'local',
+      waitingReason: null,
+      asleep: true
+    })
+    expect(await f.coordination.restartOrchestrator(f.input)).toMatchObject({
+      ok: false,
+      reason: expect.stringContaining(
+        `"${f.ws.name} · Orchestrator", resumes it. To replace it instead, close that terminal and restart again.`
+      )
+    })
+    expect(f.sessions.launch).not.toHaveBeenCalled()
+
+    const { revision, status: kept } = f.db.getWorkstream(f.ws.projectKey, f.ws.id)!
+    expect(kept).toBe(status)
+    expect(
+      await f.coordination.restartOrchestrator({ ...f.input, expectedRevision: revision })
+    ).toMatchObject({ ok: true, sessionId: 'replacement' })
   }
 )
 

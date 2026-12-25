@@ -1,5 +1,4 @@
 import type { ChildTasksView, SessionChildEvent, SessionChildOutcome } from './child-tasks.js'
-import type { SessionChatsContext } from './session-chats.js'
 
 export type ExecutionLeaseSnapshot = {
   leaseId: string
@@ -319,72 +318,6 @@ export type LanguageNavigationContext = {
     closed: boolean
     usage: { answers: number; staleAnswers: number; cancelledQueries: number } | null
   }>
-}
-
-export type SessionsContext = SessionChatsContext & {
-  launch(input: {
-    operationId: string
-    projectKey: string
-    workspaceId: string
-    hostId?: string
-    agent: string
-    model?: string | null
-    effort?: string | null
-    title?: string
-    systemPrompt?: string
-    prompt?: string
-    continueSessionId?: string | null
-    interactive?: boolean
-    leaseId?: string
-  }): Promise<
-    | {
-        status: 'started'
-        sessionId: string
-        surface: 'chat' | 'terminal'
-        agent: string
-        model: string | null
-        startedAt: string
-        /** Set when the agent runs but never received its prompt. */
-        promptDelivered?: false
-      }
-    | { status: 'refused'; code: string; reason: string }
-  >
-  stop(input: {
-    operationId: string
-    projectKey: string
-    sessionId: string
-  }): Promise<{ status: 'stopped' | 'not_found' }>
-  inspect(input: { projectKey: string; sessionId: string }): Promise<{
-    found: boolean
-    state: 'active' | 'idle' | 'waiting' | 'ended' | 'missing'
-    workspaceId: string | null
-    hostId: string | null
-    waitingReason: string | null
-  }>
-  setTitle(input: { projectKey: string; sessionId: string; title: string }): Promise<{ ok: true }>
-  /** Agents this host can start in the project. Requires sessions.directory@1. */
-  agents(input: { projectKey: string; workspaceId?: string }): Promise<{
-    agents: { id: string; label: string; isDefault: boolean }[]
-  }>
-  /** Every open agent session in the project, whoever started it. Requires sessions.directory@1. */
-  list(input: { projectKey: string }): Promise<{
-    sessions: {
-      sessionId: string
-      workspaceId: string
-      workspaceName: string
-      agent: string | null
-      title: string
-      state: 'active' | 'idle' | 'waiting'
-      unavailable: string | null
-    }[]
-  }>
-  /** Sends one prompt to an open session. Requires sessions.directory@1. */
-  send(input: {
-    operationId: string
-    projectKey: string
-    sessionId: string
-    prompt: string
-  }): Promise<{ status: 'sent' } | { status: 'refused'; code: string; reason: string }>
 }
 
 /** Requires sessions.children@1. */

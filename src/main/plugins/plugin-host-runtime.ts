@@ -194,6 +194,15 @@ export function createPluginWorkerRuntime(
             add: method('reviewNotes.add'),
             status: method('reviewNotes.status')
           },
+          approvedRequirements: {
+            list: method('approvedRequirements.list'),
+            read: method('approvedRequirements.read')
+          },
+          workspaceTabs: {
+            find: method('workspaceTabs.find'),
+            open: method('workspaceTabs.open'),
+            startTerminal: method('workspaceTabs.startTerminal')
+          },
           agentUsage: {
             changes: method('agentUsage.changes'),
             session: method('agentUsage.session')
@@ -222,7 +231,10 @@ export function createPluginWorkerRuntime(
             startChat: method('sessions.startChat'),
             continueChat: method('sessions.continueChat'),
             readChat: method('sessions.readChat'),
-            accessSupport: method('sessions.accessSupport')
+            accessSupport: method('sessions.accessSupport'),
+            receipt: method('sessions.receipt'),
+            draftLoop: method('sessions.draftLoop'),
+            loopStart: method('sessions.loopStart')
           },
           sessionChildren: {
             record: method('sessions.recordChild'),

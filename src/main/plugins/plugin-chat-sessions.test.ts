@@ -156,7 +156,7 @@ const CHAT = {
   prompt: 'Fix it'
 }
 
-function dispatch(method: SessionOperationMethod, input: object, who = plugin()) {
+function dispatch(method: SessionOperationMethod, input: object, who = plugin(), check = () => {}) {
   return dispatchScopedSessionOperation(
     who,
     method,
@@ -164,7 +164,7 @@ function dispatch(method: SessionOperationMethod, input: object, who = plugin())
     catalog,
     owner,
     new PluginExecutionLeaseRegistry(),
-    () => {}
+    check
   )
 }
 
@@ -283,6 +283,38 @@ describe('sessions.startChat', () => {
     const { sessionId } = await started({ model: 'gpt-asked' })
 
     expect(await read(sessionId)).toMatchObject({ permissionMode: 'ask', model: 'gpt-asked' })
+  })
+
+  it('takes no reviewed start, which would name a permission mode or a terminal', async () => {
+    const reviewed = { surface: 'terminal', permissionMode: 'full-access' }
+    await expect(start({ reviewed })).rejects.toThrow('reviewed')
+    expect(rig.store.listRecords()).toEqual([])
+  })
+
+  it('has a receipt: pending, stopped once access was lost, and started again after that', async () => {
+    const operation = {
+      pluginKey: 'lab.evaluations',
+      projectKey: 'project:a',
+      operationId: 'trial-1'
+    }
+    const receipt = () => owner.receipts?.read(operation)
+    const losesAccess = dispatch('sessions.startChat', CHAT, plugin(), () => {
+      if (rig.store.listRecords().length > 0) {
+        throw new Error('scope_denied')
+      }
+    })
+    expect(await receipt()).toEqual({ state: 'pending' })
+    await expect(losesAccess).rejects.toThrow('scope_denied')
+    await restart()
+    expect(await receipt()).toEqual({ state: 'stopped' })
+
+    const { sessionId } = await started()
+    expect(await receipt()).toMatchObject({
+      state: 'started',
+      sessionId,
+      surface: 'chat',
+      prompt: 'unconfirmed'
+    })
   })
 
   it('works in a folder the plugin owns', async () => {

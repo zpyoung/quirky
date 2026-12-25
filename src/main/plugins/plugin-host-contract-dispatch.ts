@@ -1,3 +1,8 @@
+import {
+  PluginApprovedRequirements,
+  type ApprovedRequirementsMethod,
+  type ApprovedRequirementsPort
+} from './plugin-approved-requirements'
 import type { PluginAuditLog } from './plugin-audit-log'
 import { type CaptureMethod, PluginCaptures } from './plugin-captures'
 import { PluginChildTasks } from './plugin-child-task-owner'
@@ -25,13 +30,22 @@ import {
   type LanguageNavigationMethod
 } from './plugin-language-navigation'
 import { type ProjectActivityMethod, PluginProjectActivity } from './plugin-project-activity'
-import type { ProjectGrantsSource, ProjectIdentities } from './plugin-project-scopes'
+import type {
+  ProjectGrantsSource,
+  ProjectIdentities,
+  ProjectWithdrawals
+} from './plugin-project-scopes'
 import type { PublishResourceViewCard } from './plugin-resource-views'
 import {
   PluginReviewNotes,
   type ReviewNoteMethod,
   type ReviewNotesPort
 } from './plugin-review-notes'
+import {
+  dispatchReviewedStart,
+  type LoopStartsPort,
+  type ReviewedStartMethod
+} from './plugin-reviewed-starts'
 import {
   dispatchScopedSessionOperation,
   type SessionOperationMethod,
@@ -47,6 +61,11 @@ import {
   type WorkspaceOperationMethod,
   type WorkspacesPort
 } from './plugin-workspaces'
+import {
+  PluginWorkspaceTabs,
+  type WorkspaceTabsMethod,
+  type WorkspaceTabsPort
+} from './plugin-workspace-tabs'
 
 function asWorkspaceMethod(method: string): WorkspaceOperationMethod | null {
   switch (method) {
@@ -80,6 +99,17 @@ function asSessionMethod(method: string): SessionOperationMethod | null {
     case 'sessions.continueChat':
     case 'sessions.readChat':
     case 'sessions.accessSupport':
+      return method
+    default:
+      return null
+  }
+}
+
+function asReviewedStartMethod(method: string): ReviewedStartMethod | null {
+  switch (method) {
+    case 'sessions.receipt':
+    case 'sessions.draftLoop':
+    case 'sessions.loopStart':
       return method
     default:
       return null
@@ -186,9 +216,31 @@ function asReviewNoteMethod(method: string): ReviewNoteMethod | null {
   }
 }
 
+function asApprovedRequirementsMethod(method: string): ApprovedRequirementsMethod | null {
+  switch (method) {
+    case 'approvedRequirements.list':
+    case 'approvedRequirements.read':
+      return method
+    default:
+      return null
+  }
+}
+
+function asWorkspaceTabsMethod(method: string): WorkspaceTabsMethod | null {
+  switch (method) {
+    case 'workspaceTabs.find':
+    case 'workspaceTabs.open':
+    case 'workspaceTabs.startTerminal':
+      return method
+    default:
+      return null
+  }
+}
+
 export type GenericHostPorts = {
   workspaces?: WorkspacesPort
   sessions?: SessionsPort
+  loopStarts?: LoopStartsPort
   executionLeases?: PluginExecutionLeaseRegistry
   ownerApprovals?: PluginOwnerApprovalBroker
   ownerApprovalsPort?: OwnerApprovalsPort
@@ -198,7 +250,10 @@ export type GenericHostPorts = {
   captures?: PluginCaptures
   projectActivity?: PluginProjectActivity
   reviewNotes?: ReviewNotesPort
+  approvedRequirements?: ApprovedRequirementsPort
+  workspaceTabs?: WorkspaceTabsPort
   projectGrants?: ProjectGrantsSource
+  projectWithdrawals?: () => ProjectWithdrawals
   audit?: Pick<PluginAuditLog, 'record'>
   publishResourceViewCard?: PublishResourceViewCard
 }
@@ -207,6 +262,8 @@ export type GenericHostContractDeps = {
   catalog?: () => Promise<ProjectIdentities>
   workspaces?: WorkspacesPort
   sessions?: SessionsPort
+  loopStarts?: LoopStartsPort
+  projectGrants?: ProjectGrantsSource
   leases: PluginExecutionLeaseRegistry
   approvals: PluginOwnerApprovalBroker
   ownerApprovalsPort?: OwnerApprovalsPort
@@ -223,6 +280,8 @@ export type WorkspaceSourceOwners = {
   captures: PluginCaptures
   activity: PluginProjectActivity
   notes: PluginReviewNotes
+  requirements: PluginApprovedRequirements
+  tabs: PluginWorkspaceTabs
 }
 
 export const workspaceSourceOwners = (
@@ -234,7 +293,9 @@ export const workspaceSourceOwners = (
   languages: new PluginLanguageNavigation(catalog, ports),
   captures: ports?.captures ?? new PluginCaptures(),
   activity: ports?.projectActivity ?? new PluginProjectActivity(),
-  notes: new PluginReviewNotes(catalog, ports)
+  notes: new PluginReviewNotes(catalog, ports),
+  requirements: new PluginApprovedRequirements(catalog, ports),
+  tabs: new PluginWorkspaceTabs(catalog, ports)
 })
 
 /** These act on this Mac's screen, so only the person at it may ask for them. */
@@ -245,16 +306,23 @@ export const DESKTOP_HOST_METHODS: ReadonlySet<string> = new Set([
   'captures.read',
   'captures.confirm',
   'captures.open',
-  'projectActivity.open'
+  'projectActivity.open',
+  'sessions.draftLoop',
+  'workspaceTabs.open',
+  'workspaceTabs.startTerminal'
 ])
 
-/** Only someone who asked for it in the app gets a new note, never a job or another plugin. */
-export const PERSON_HOST_METHODS: ReadonlySet<string> = new Set(['reviewNotes.add'])
+/** Only for someone who asked in the app, there or on a paired device, never for a job or another plugin. */
+export const PERSON_HOST_METHODS: ReadonlySet<string> = new Set([
+  'reviewNotes.add',
+  'workspaceTabs.find'
+])
 
 export function isGenericHostContractMethod(method: string): boolean {
   return (
     asWorkspaceMethod(method) !== null ||
     asSessionMethod(method) !== null ||
+    asReviewedStartMethod(method) !== null ||
     asChildTaskMethod(method) !== null ||
     asLeaseMethod(method) !== null ||
     asApprovalMethod(method) !== null ||
@@ -263,7 +331,9 @@ export function isGenericHostContractMethod(method: string): boolean {
     asCaptureMethod(method) !== null ||
     asProjectActivityMethod(method) !== null ||
     asLanguageMethod(method) !== null ||
-    asReviewNoteMethod(method) !== null
+    asReviewNoteMethod(method) !== null ||
+    asApprovedRequirementsMethod(method) !== null ||
+    asWorkspaceTabsMethod(method) !== null
   )
 }
 
@@ -291,6 +361,7 @@ export function dispatchGenericHostContractMethod(
     sessions: deps.sessions?.children,
     leases: deps.leases,
     catalog: deps.catalog,
+    grants: deps.projectGrants,
     check
   })
   const childMethod = asChildTaskMethod(method)
@@ -310,8 +381,13 @@ export function dispatchGenericHostContractMethod(
       deps.leases,
       check,
       deps.authorizeSessionLaunch,
+      deps.projectGrants,
       childTasks
     )
+  }
+  const startMethod = asReviewedStartMethod(method)
+  if (startMethod) {
+    return dispatchReviewedStart(plugin, startMethod, input, deps, check)
   }
   const leaseMethod = asLeaseMethod(method)
   if (leaseMethod) {
@@ -354,6 +430,14 @@ export function dispatchGenericHostContractMethod(
   const noteMethod = asReviewNoteMethod(method)
   if (noteMethod) {
     return deps.notes.dispatch(plugin, noteMethod, input, check)
+  }
+  const requirementsMethod = asApprovedRequirementsMethod(method)
+  if (requirementsMethod) {
+    return deps.requirements.dispatch(plugin, requirementsMethod, input, check)
+  }
+  const tabsMethod = asWorkspaceTabsMethod(method)
+  if (tabsMethod) {
+    return deps.tabs.dispatch(plugin, tabsMethod, input, check)
   }
   throw new Error('unsupported_contract')
 }

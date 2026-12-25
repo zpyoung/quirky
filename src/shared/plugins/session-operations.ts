@@ -4,21 +4,35 @@ import { projectScope } from './project-catalog'
 const token = z.string().regex(/^[A-Za-z0-9][A-Za-z0-9:._-]{0,127}$/)
 const handle = z.string().min(1).max(256)
 
-export const sessionLaunchParams = z.strictObject({
-  operationId: token,
-  projectKey: projectScope,
-  workspaceId: handle,
-  hostId: handle.optional(),
-  agent: z.string().min(1).max(64),
-  model: z.string().min(1).max(128).nullable().optional(),
-  effort: z.string().min(1).max(64).nullable().optional(),
-  title: z.string().min(1).max(200).optional(),
-  systemPrompt: z.string().max(65_536).optional(),
-  prompt: z.string().max(65_536).optional(),
-  continueSessionId: handle.nullable().optional(),
-  interactive: z.boolean().optional(),
-  leaseId: token.optional()
+/** How an agent starts: where it runs, and what it may do before it asks. */
+const sessionStart = z.strictObject({
+  surface: z.enum(['chat', 'terminal']),
+  /** `own-settings` when the host can't tell which of the others its setup amounts to. */
+  permissionMode: z.enum(['plan', 'ask', 'accept-edits', 'auto', 'full-access', 'own-settings'])
 })
+
+export const sessionLaunchParams = z
+  .strictObject({
+    operationId: token,
+    projectKey: projectScope,
+    workspaceId: handle,
+    hostId: handle.optional(),
+    agent: z.string().min(1).max(64),
+    model: z.string().min(1).max(128).nullable().optional(),
+    effort: z.string().min(1).max(64).nullable().optional(),
+    title: z.string().min(1).max(200).optional(),
+    systemPrompt: z.string().max(65_536).optional(),
+    prompt: z.string().max(65_536).optional(),
+    continueSessionId: handle.nullable().optional(),
+    interactive: z.boolean().optional(),
+    leaseId: token.optional(),
+    /** What a person approved. A new launch is refused when the agent would now start otherwise. */
+    reviewed: sessionStart.optional()
+  })
+  .refine(({ interactive, reviewed }) => !interactive || reviewed?.surface !== 'chat', {
+    message: 'An interactive session runs in a terminal',
+    path: ['reviewed', 'surface']
+  })
 
 export const sessionLaunchResult = z.discriminatedUnion('status', [
   z.strictObject({
@@ -66,7 +80,8 @@ export const sessionInspectResult = z.strictObject({
   state: z.enum(['active', 'idle', 'waiting', 'ended', 'missing']),
   workspaceId: handle.nullable(),
   hostId: handle.nullable(),
-  waitingReason: z.string().max(500).nullable()
+  waitingReason: z.string().max(500).nullable(),
+  asleep: z.literal(true).optional()
 })
 
 export const sessionSetTitleParams = z.strictObject({
@@ -88,7 +103,9 @@ export const sessionAgentsResult = z.strictObject({
       z.strictObject({
         id: z.string().min(1).max(64),
         label: z.string().min(1).max(200),
-        isDefault: z.boolean()
+        isDefault: z.boolean(),
+        /** Only for plugins that require sessions.reviewedStart. */
+        starts: z.array(sessionStart).max(3).optional()
       })
     )
     .max(100)
@@ -129,6 +146,50 @@ export const sessionSendResult = z.discriminatedUnion('status', [
   })
 ])
 
+export const sessionReceiptParams = z.strictObject({ projectKey: projectScope, operationId: token })
+
+export const sessionReceiptResult = z.discriminatedUnion('state', [
+  z.strictObject({ state: z.literal('missing') }),
+  z.strictObject({ state: z.literal('pending') }),
+  z.strictObject({ state: z.literal('unknown') }),
+  /** The host closed the agent again because the plugin lost access while it started. */
+  z.strictObject({ state: z.literal('stopped') }),
+  z.strictObject({
+    state: z.literal('started'),
+    sessionId: handle,
+    surface: z.enum(['chat', 'terminal']),
+    /** Null when the host stopped before it recorded which agent it was. */
+    agent: z.string().min(1).max(64).nullable(),
+    startedAt: z.string().min(1),
+    prompt: z.enum(['sent', 'missed', 'unconfirmed'])
+  })
+])
+
+export const sessionDraftLoopParams = z.strictObject({
+  operationId: token,
+  projectKey: projectScope,
+  workspaceId: handle,
+  name: z.string().trim().min(1).max(200),
+  prompt: z.string().trim().min(1).max(32_768)
+})
+
+export const sessionDraftLoopResult = z.strictObject({ result: z.enum(['opened', 'unavailable']) })
+
+export const sessionLoopStartParams = z.strictObject({
+  operationId: token,
+  projectKey: projectScope,
+  withdraw: z.literal(true).optional()
+})
+
+export const sessionLoopStartResult = z.discriminatedUnion('state', [
+  z.strictObject({ state: z.literal('missing') }),
+  z.strictObject({ state: z.literal('draft') }),
+  z.strictObject({ state: z.literal('pending') }),
+  z.strictObject({ state: z.literal('unknown') }),
+  z.strictObject({ state: z.literal('started'), loopId: handle, name: z.string().min(1) })
+])
+
+export type SessionStart = z.infer<typeof sessionStart>
 export type SessionLaunchParams = z.infer<typeof sessionLaunchParams>
 export type SessionLaunchResult = z.infer<typeof sessionLaunchResult>
 export type SessionStopParams = z.infer<typeof sessionStopParams>
@@ -143,3 +204,7 @@ export type SessionListParams = z.infer<typeof sessionListParams>
 export type SessionListResult = z.infer<typeof sessionListResult>
 export type SessionSendParams = z.infer<typeof sessionSendParams>
 export type SessionSendResult = z.infer<typeof sessionSendResult>
+export type SessionReceiptResult = z.infer<typeof sessionReceiptResult>
+export type SessionDraftLoopParams = z.infer<typeof sessionDraftLoopParams>
+export type SessionDraftLoopResult = z.infer<typeof sessionDraftLoopResult>
+export type SessionLoopStartResult = z.infer<typeof sessionLoopStartResult>

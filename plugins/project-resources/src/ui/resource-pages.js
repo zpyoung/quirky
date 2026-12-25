@@ -11,7 +11,7 @@ function requestPage(projectKey, collectionId, { cursor, only, attention }) {
 }
 
 /** One resource with its place in the shown collection, if any, and everything that uses it. */
-function rowsOf({ items, placements, associations, inherited, health }) {
+function rowsOf({ items, placements, associations, inherited, starts, health }) {
   return items.map((item) => {
     const { entry, membership } = item.entry ? item : { entry: item, membership: null }
     return {
@@ -21,6 +21,8 @@ function rowsOf({ items, placements, associations, inherited, health }) {
       associations: associations.filter(({ subject }) => subject.id === entry.id),
       /** Links of the collections that it is in. */
       inherited: inherited.filter(({ resourceId }) => resourceId === entry.id),
+      /** The newest work that was started from it. */
+      starts: starts.filter(({ resourceId }) => resourceId === entry.id),
       /** What the last check found, whoever asked for it. */
       health: health.find(({ id }) => id === entry.id) ?? null
     }

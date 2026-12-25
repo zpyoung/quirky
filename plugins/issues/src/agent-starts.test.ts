@@ -52,6 +52,9 @@ function fakeHost() {
     readChat: unused,
     continueChat: unused,
     accessSupport: unused,
+    receipt: unused,
+    draftLoop: unused,
+    loopStart: unused,
     agents: async () => ({ agents: [{ id: 'claude', label: 'Claude', isDefault: true }] }),
     list
   }
@@ -408,7 +411,7 @@ describe('agent starts', () => {
     store.close()
   })
 
-  it('clears the marker when the session ends, and not when the host fails to answer', async () => {
+  it('clears the marker when the session ends, and not when it sleeps or the host fails to answer', async () => {
     const host = fakeHost()
     const { store, catalog, service, id, request } = await setup()
     await startAgent(store, host.context, catalog, { ...request, mode: 'worktree' })
@@ -420,13 +423,18 @@ describe('agent starts', () => {
     expect(await refreshSessions(store, host.context, QUIRKY_KEY)).toBe(1)
     expect(await marker()).toEqual({ kind: 'agent', agent: 'claude', state: 'unknown' })
 
-    host.inspect.mockResolvedValueOnce({
+    const ended = {
       found: true,
-      state: 'ended',
+      state: 'ended' as const,
       workspaceId: null,
       hostId: null,
       waitingReason: null
-    })
+    }
+    host.inspect.mockResolvedValueOnce({ ...ended, asleep: true })
+    await refreshSessions(store, host.context, QUIRKY_KEY)
+    expect(await marker()).toEqual({ kind: 'agent', agent: 'claude', state: 'unknown' })
+
+    host.inspect.mockResolvedValueOnce(ended)
     await refreshSessions(store, host.context, QUIRKY_KEY)
     expect(await marker()).toBeNull()
   })

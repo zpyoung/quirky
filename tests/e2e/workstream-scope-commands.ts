@@ -47,7 +47,10 @@ export function workstreamScopeCommands(
         accessSupport: vi.fn(),
         agents: vi.fn(),
         list: vi.fn(),
-        send: vi.fn()
+        send: vi.fn(),
+        receipt: vi.fn(),
+        draftLoop: vi.fn(),
+        loopStart: vi.fn()
       },
       executionLeases: {
         acquire: async (params) =>
