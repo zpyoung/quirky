@@ -139,7 +139,7 @@ function historySection(data, { t, values }) {
         values.time(event.at),
         String(event.revision),
         t(`event.${event.action}`),
-        event.by,
+        values.person(event.by),
         el('span', { class: 'prose' }, event.note ?? '')
       ])
     )
