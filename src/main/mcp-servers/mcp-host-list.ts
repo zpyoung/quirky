@@ -17,7 +17,11 @@ import {
 } from '../../shared/mcp-servers/mcp-servers'
 import { mcpServerInputOf, type McpServerConfig } from '../../shared/mcp-servers/mcp-server-config'
 import { McpServersError } from '../../shared/mcp-servers/mcp-servers-error'
-import { redactMcpArgs, redactMcpUrl } from '../../shared/mcp-servers/mcp-server-redaction'
+import {
+  MCP_REDACTED_VALUE,
+  redactMcpArgs,
+  redactMcpUrl
+} from '../../shared/mcp-servers/mcp-server-redaction'
 import {
   changeMcpHostList,
   mcpHostListFolder,
@@ -27,6 +31,7 @@ import {
 } from './mcp-host-list-file'
 import { canSaveMcpSecrets, openTarget, seal, unseal, versionOf } from './mcp-server-secret-values'
 import { oauthAccessForLaunch } from './mcp-host-oauth-store'
+import { restoreRedactedMcpArgs, restoreRedactedMcpUrl } from './mcp-redacted-target-restore'
 
 const gone = (): McpServersError =>
   new McpServersError('mcp_server_gone', 'This server is no longer on this host.')
@@ -111,7 +116,7 @@ function storedFrom(
       }
 }
 
-/** `input` with a URL or arguments the editor showed redacted (and left alone) put back to the real ones. */
+/** `input` with the keys the editor showed redacted (and left alone) put back; refuses when it can't tell which. */
 function withRealTarget(input: McpServerInput, previous: StoredMcpServer): McpServerInput {
   if (!previous.sealedTarget) {
     return input
@@ -122,7 +127,8 @@ function withRealTarget(input: McpServerInput, previous: StoredMcpServer): McpSe
       : 'command' in input &&
         'command' in previous &&
         JSON.stringify(input.args) === JSON.stringify(previous.args)
-  if (!shownUnchanged) {
+  const target = 'url' in input ? [input.url] : input.args
+  if (!shownUnchanged && !target.some((part) => part.includes(MCP_REDACTED_VALUE))) {
     return input
   }
   const real = openTarget(previous)
@@ -132,10 +138,23 @@ function withRealTarget(input: McpServerInput, previous: StoredMcpServer): McpSe
       'The saved URL or arguments of this server don’t open on this host. Enter them again.'
     )
   }
-  if ('url' in input && 'url' in real) {
-    return { ...input, url: real.url }
+  if ('url' in input && 'url' in previous && 'url' in real) {
+    const url = shownUnchanged ? real.url : restoreRedactedMcpUrl(input.url, previous.url, real.url)
+    if (url !== null) {
+      return { ...input, url }
+    }
+  } else if ('command' in input && 'command' in previous && 'args' in real) {
+    const args = shownUnchanged
+      ? real.args
+      : restoreRedactedMcpArgs(input.args, previous.args, real.args)
+    if (args !== null) {
+      return { ...input, args }
+    }
   }
-  return 'command' in input && 'args' in real ? { ...input, args: real.args } : input
+  throw new McpServersError(
+    'mcp_server_invalid',
+    'Some asterisks in the URL or arguments no longer match a saved key. Enter the key again in their place.'
+  )
 }
 
 /**

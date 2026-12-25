@@ -199,7 +199,7 @@
           {
             "path": "plugins/workstreams/src/domain/workstream-decisions.ts",
             "declares": ["settleDecision"],
-            "digest": "b28133d48c5dee67c58f411044db2b0bb2449bd4dae768eab60a455692cb3522"
+            "digest": "de5681a5e1fbd6911a6602fa5d3324739838a43f74ebb59a0690ff2b52d95762"
           },
           {
             "path": "plugins/workstreams/src/domain/workstream-decision-withdrawal.ts",
@@ -266,11 +266,16 @@
     {
       "id": "pipelines.stage-advance",
       "domain": "pipelines",
-      "revision": 2,
+      "revision": 3,
       "behavior": "Close a stage and open the next one",
       "aliases": ["stage-advance"],
       "authority": {
         "modules": [
+          {
+            "path": "plugins/pipelines/src/engine/stage-advance.ts",
+            "declares": ["advanceCurrentStage"],
+            "digest": "27860823b6621e4a0caff68c79ca889b75afe8aa993553a949194fe97c490a44"
+          },
           {
             "path": "plugins/pipelines/src/engine/stage-transitions.ts",
             "declares": [

@@ -14,6 +14,7 @@ import {
   type RuntimeGitTarget
 } from '../runtime/runtime-git-command-target'
 import { requireLocalRuntimeFileRoute } from '../runtime/files/file-target'
+import { isMissingFilesystemError } from '../fork-heimdall/filesystem-error-code'
 
 const HASH_CONCURRENCY = 8
 
@@ -209,6 +210,21 @@ async function readWorkingTreeStat(
           ? 'file'
           : 'other',
     mode: stat.mode
+  }
+}
+
+export async function objectiveWorkspacePathExists(
+  target: ObjectiveWorkspaceTarget,
+  path: string
+): Promise<boolean> {
+  try {
+    await readWorkingTreeStat(target, '', path)
+    return true
+  } catch (error) {
+    if (isMissingFilesystemError(error)) {
+      return false
+    }
+    throw error
   }
 }
 
