@@ -22,7 +22,7 @@ vi.mock('electron', () => ({ app: { getPath: () => testState.dir } }))
 
 const SESSION = 'session-approved'
 const WAIT = { timeout: 20_000, interval: 25 }
-const MODEL = 'custom/fable-test'
+const MODEL = 'custom/stand-in-model'
 const KEY = 'canary-key-0123456789abcdef'
 const RATES = { input: 2, output: 10, cacheRead: 2, cacheWrite: 2 }
 const CHOICE = { model: MODEL, effort: 'high' }
@@ -57,7 +57,7 @@ async function openHost(answer: Provider['answer']): Promise<void> {
 const approval = (more: Record<string, unknown> = {}) => ({
   pluginKey: PI_DURABLE_PLUGIN,
   provider: 'custom',
-  model: 'fable-test',
+  model: 'stand-in-model',
   endpoint: provider.url,
   protocol: 'messages',
   rates: RATES,
@@ -108,7 +108,7 @@ describe('a model approved for the practice agent', () => {
     expect(JSON.stringify(await catalog('paired'))).toContain(MODEL)
     expect(await host.conversation(SESSION)).toContainEqual([
       'status',
-      expect.stringContaining('answered with fable-test')
+      expect.stringContaining('answered with stand-in-model')
     ])
 
     const id = nextOperationId()

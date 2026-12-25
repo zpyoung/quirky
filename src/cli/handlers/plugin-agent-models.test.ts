@@ -12,7 +12,7 @@ const saved: PluginAgentModelOutcome = {
 }
 const FLAGS: [string, string | boolean][] = [
   ['key', 'quirky.pi-durable'],
-  ['model', 'custom/vendor/fable-test'],
+  ['model', 'custom/vendor/stand-in-model'],
   ['endpoint', 'https://models.example'],
   ['context-window', '100000'],
   ['rates', '2,10'],
@@ -74,7 +74,7 @@ it('says what a model costs, then sends the typed key and never prints it', asyn
       params: {
         pluginKey: 'quirky.pi-durable',
         provider: 'custom',
-        model: 'vendor/fable-test',
+        model: 'vendor/stand-in-model',
         endpoint: 'https://models.example',
         rates: { input: 2, output: 10, cacheRead: 2, cacheWrite: 2 },
         efforts: [],
@@ -129,7 +129,7 @@ it('repeats why the host refused a subscription, without asking for a key', asyn
   await expect(
     cli.run([
       ['key', 'quirky.pi-durable'],
-      ['model', 'openai-codex/fable-test'],
+      ['model', 'openai-codex/stand-in-model'],
       ['context-window', '100000']
     ])
   ).rejects.toThrow(message)

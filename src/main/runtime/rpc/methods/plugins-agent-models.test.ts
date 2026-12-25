@@ -13,7 +13,7 @@ const agentRow = (id: string, driver = 'pi-durable') => ({
 const approval = {
   pluginKey: PLUGIN,
   provider: 'custom',
-  model: 'fable-test',
+  model: 'stand-in-model',
   endpoint: 'http://127.0.0.1:9',
   efforts: [],
   contextWindow: 100_000,
@@ -22,7 +22,7 @@ const approval = {
 const requests = {
   'plugins.agentModels': { pluginKey: PLUGIN },
   'plugins.approveAgentModel': approval,
-  'plugins.removeAgentModel': { pluginKey: PLUGIN, model: 'custom/fable-test' }
+  'plugins.removeAgentModel': { pluginKey: PLUGIN, model: 'custom/stand-in-model' }
 }
 
 function call(name: string, params: unknown, extra: Partial<RpcContext> = {}): Promise<unknown> {

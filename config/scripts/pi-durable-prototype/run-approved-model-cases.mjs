@@ -17,7 +17,7 @@ import { openStandInProvider } from './stand-in-provider.mjs'
 const { values: options } = parseArgs({ options: { out: { type: 'string' } } })
 const RATES = { input: 2, output: 10, cacheRead: 2, cacheWrite: 2 }
 const ANSWER_MICROS = 1_000 * RATES.input + 200 * RATES.output
-const MODEL = { model: 'custom/fable-test', effort: 'high' }
+const MODEL = { model: 'custom/stand-in-model', effort: 'high' }
 const LONG = 'A long note. '.repeat(8_000)
 
 /** Planted where a key really goes, and searched for everywhere it must not be. */
@@ -71,7 +71,7 @@ const openProvider = async (answer) => {
 }
 const custom = (provider, name, more = {}) => ({
   provider: 'custom',
-  model: 'fable-test',
+  model: 'stand-in-model',
   protocol: 'messages',
   endpoint: provider.url,
   rates: RATES,
@@ -101,12 +101,12 @@ const SHAPES = {
 }
 for (const [shape, { approval: shaped, effortSent, noEffort = null }] of Object.entries(SHAPES)) {
   cases[`answered request, ${shape}`] = async (check) => {
-    const provider = await openProvider(() => ({ text: 'Done.', model: 'fable-test-20260101' }))
+    const provider = await openProvider(() => ({ text: 'Done.', model: 'stand-in-model-20260101' }))
     const host = await openHost()
     host.standIn('openrouter', provider.url)
     const approval = custom(provider, `answered-${shape}`, shaped(provider))
     host.approve(approval)
-    const choice = { model: `${approval.provider}/fable-test`, effort: 'high' }
+    const choice = { model: `${approval.provider}/stand-in-model`, effort: 'high' }
     const turn = await host.ask('hello', { ...choice, id: 'first' })
     check('the turn completed', turn.outcome, 'success')
     check('one request reached the provider', provider.requests.length, 1)
@@ -120,13 +120,13 @@ for (const [shape, { approval: shaped, effortSent, noEffort = null }] of Object.
     const [asked, end] = await host.requests()
     check('the selected model is recorded', asked.selected, {
       provider: approval.provider,
-      model: 'fable-test',
+      model: 'stand-in-model',
       effort: 'high'
     })
     check('the limits are recorded', asked.limits.maxOutputTokens, 4_096)
     check('the actual model is recorded', end.actual, {
       destination: provider.url,
-      model: 'fable-test-20260101',
+      model: 'stand-in-model-20260101',
       effort: 'high',
       maxOutputTokens: 4_096
     })
@@ -173,7 +173,7 @@ cases['headers used again'] = async (check) => {
       type: 'model-request',
       call: 'one',
       provider,
-      model: 'fable-test',
+      model: 'stand-in-model',
       effort,
       kind: 'turn',
       requests: ['first']
@@ -181,7 +181,7 @@ cases['headers used again'] = async (check) => {
     return allowed
   }
   const post = async ({ url, headers }, fields = {}, changed = {}) => {
-    const body = { model: 'fable-test', max_tokens: 100, stream: true, ...fields }
+    const body = { model: 'stand-in-model', max_tokens: 100, stream: true, ...fields }
     const response = await fetch(url, {
       method: 'POST',
       headers: { ...headers, ...changed, 'content-type': 'application/json' },
@@ -322,9 +322,9 @@ cases['provider switch'] = async (check) => {
     'every request records its own provider',
     (await ended(host)).map(({ actual }) => [actual.destination, actual.model, actual.effort]),
     [
-      [first.url, 'fable-test', 'high'],
+      [first.url, 'stand-in-model', 'high'],
       [second.url, 'other-test', 'low'],
-      [first.url, 'fable-test', 'high']
+      [first.url, 'stand-in-model', 'high']
     ]
   )
 }
@@ -388,7 +388,7 @@ cases['separate refusals'] = async (check) => {
   approve({})
   const messages = []
   for (const choice of [
-    { model: 'openai-codex/fable-test' },
+    { model: 'openai-codex/stand-in-model' },
     { model: 'custom/another' },
     { model: MODEL.model, effort: 'max' }
   ]) {

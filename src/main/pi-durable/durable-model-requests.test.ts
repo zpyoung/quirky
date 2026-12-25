@@ -49,7 +49,7 @@ const approve = (more: { dailyLimitMicros?: number } = {}) =>
   access.approve(AGENT, 'Pi Durable', {
     pluginKey: 'quirky.pi-durable',
     provider: 'custom',
-    model: 'fable-test',
+    model: 'stand-in-model',
     protocol: 'messages',
     endpoint: provider.url,
     rates: { input: 2, output: 10, cacheRead: 2, cacheWrite: 2 },
@@ -64,7 +64,7 @@ async function ask() {
     type: 'model-request',
     call: 'call',
     provider: 'custom',
-    model: 'fable-test',
+    model: 'stand-in-model',
     effort: 'low',
     kind: 'turn',
     requests: ['first']
@@ -84,7 +84,7 @@ async function post(
     method: 'POST',
     headers: { ...headers, ...changed, 'content-type': 'application/json' },
     body: JSON.stringify({
-      model: 'fable-test',
+      model: 'stand-in-model',
       max_tokens: 100,
       stream: true,
       output_config: { effort },
