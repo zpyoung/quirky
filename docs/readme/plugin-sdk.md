@@ -680,7 +680,8 @@ and on phones. A report can't hold HTML, links, task boxes, fields, buttons or a
 nothing is written to the workspace.
 
 - **Asked twice, shown once.** The view's id comes from the chat, the tool call and the report, in
-  the model's own form or as Pi changed it to fit the tool's schema. A `publish` that got no answer
+  the model's own form or as Pi changed it to fit the tool's schema. A report that is kept current is
+  named after the request instead of the call. A `publish` that got no answer
   can be sent again, and `receipt` says whether it arrived.
 - **A receipt** names the chat, the view, its revision and its template. It holds in that chat only.
 - **Templates** such as `report.v1` keep their meaning. A new look gets a new id.
@@ -690,6 +691,13 @@ nothing is written to the workspace.
   `__init__.py` or `[x]`, goes in backticks. Each row keeps the id the model gave it. Unknown values,
   partial or stale evidence and rows left out are said in words, and a comparison with a zero
   baseline or different units gets no percentage.
+- **Kept current.** `progress.v1` takes only a title. Quirky fills it in from its own records of the
+  request: the checks, the work handed to other agents and how the agent's run stands. `benchmark.v1`
+  keeps the agent's numbers, and Quirky keeps the checks it names current. Each request has one card
+  of progress and one for each benchmark title, so showing it again changes it in place. Quirky
+  redraws a card at most twice a second, without a message to the agent, and goes on after a restart.
+  Your next message ends it, and so does turning the module off. An ended card stays as it is, also
+  after a restart. A card you closed stays closed, and only the text above it says how the work ended.
 - **Checks** in a report read as passed only when Quirky recorded that pass for the files as they
   are now, and the agent isn't still correcting that check. Anything else is shown as what the agent
   says.

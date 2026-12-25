@@ -16,6 +16,7 @@ import {
 import { checkCorrectionCases } from './check-correction-cases.mjs'
 import { checkPlanCases } from './check-plan-cases.mjs'
 import { readExpectedResults } from './expected-results.mjs'
+import { evidenceCardCases } from './evidence-card-cases.mjs'
 import { languageToolsCases, untestedLanguageToolsCase } from './language-tools-cases.mjs'
 import { pinnedContextCases } from './pinned-context-checks.mjs'
 import { codingReportCases } from './coding-report-checks.mjs'
@@ -482,6 +483,7 @@ async function runHarnessBridgeChecks(command, releasedSource, only, print = con
         ? [
             ...presentReportCases,
             ...codingReportCases,
+            ...evidenceCardCases,
             ...checkCorrectionCases,
             ...languageToolsCases
           ]

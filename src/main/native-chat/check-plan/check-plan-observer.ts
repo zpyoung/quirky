@@ -131,6 +131,12 @@ export class CheckPlanObserver {
     }
   }
 
+  /** Settles once the chat's row says what holds now. */
+  async refreshed(sessionId: string): Promise<void> {
+    this.recheck(sessionId)
+    await this.states.get(sessionId)?.work
+  }
+
   /** One journal commit, or a journal that was just opened. */
   observe(sessionId: string, journal: CheckPlanJournal): void {
     try {

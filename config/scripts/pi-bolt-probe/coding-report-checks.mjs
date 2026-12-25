@@ -55,7 +55,7 @@ const rowsOf = (view) =>
   )
 
 /** Calls the tools a message names one after another, each once the one before it has ended. */
-function inTurn(script) {
+export function inTurn(script) {
   return ({ body }) => {
     const at = body.messages.findLastIndex(
       ({ role, content }) =>

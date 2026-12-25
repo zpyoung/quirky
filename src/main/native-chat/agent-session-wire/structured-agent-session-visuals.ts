@@ -299,7 +299,7 @@ function checkShownSpec(
 }
 
 /** Why `current` takes no revision from this caller, whatever the revision says. */
-function revisionRefusal(
+export function revisionRefusal(
   current: VisualBody,
   { expectedVersion }: Pick<VisualViewInput, 'expectedVersion'>
 ): VisualRefusal | null {

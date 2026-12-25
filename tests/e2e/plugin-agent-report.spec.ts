@@ -198,3 +198,52 @@ test('coding reports read whole at any width and leave review notes alone', asyn
     standIn.dispose()
   }
 })
+
+// oxlint-disable-next-line no-empty-pattern -- This computer has no Claude stand-in fixture.
+test('a progress card changes in place and ends with its request', async ({}, testInfo) => {
+  test.setTimeout(240_000)
+  const standIn = createPiBoltStandIn({ platform: 'linux-x64', chatView: true })
+  let quirky: Quirky | undefined
+  try {
+    await packPlugin(standIn)
+    quirky = await startQuirky(testInfo, standIn)
+    let { page } = quirky
+    await linkPlugin(page, standIn.pluginDir)
+    await allowAgent(page, standIn)
+    await turnReportsOn(page)
+    await closeSettings(page)
+
+    let chat = await openNewChat(page)
+    const card = () => chat.locator('[data-chat-row="visual"]', { hasText: 'Fixing the retry' })
+    const expectCard = async (...texts: string[]) => {
+      await expect(card()).toHaveCount(1, { timeout: 30_000 })
+      for (const text of texts) {
+        await expect(card()).toContainText(text)
+        // The text above the card, which is all a phone shows, says the same.
+        await expect(chat.locator('.qmd', { hasText: text })).toHaveCount(1)
+      }
+    }
+    await send(page, chat, 'show the progress')
+    await expectReply(chat, 'The progress is above.')
+    // The agent said nothing after it opened the card, so only Quirky can have changed it.
+    await expectCard('The agent finished its run', 'kept current until your next message')
+    await capture(page, testInfo, 'progress-current')
+
+    await send(page, chat, 'hello there')
+    await expectReply(chat, 'Stand-in reply to: hello there')
+    await expectCard('ended when you sent another message')
+    expect(standIn.prompts()).toHaveLength(2)
+    await card().scrollIntoViewIfNeeded()
+    await capture(page, testInfo, 'progress-ended')
+
+    const { worktreeId } = quirky
+    page = await quirky.restart()
+    const restored = await readChatTab(page, worktreeId)
+    await page.locator(`[data-testid="sortable-tab"][data-tab-id="${restored?.id}"]`).click()
+    chat = visibleChat(page)
+    await expectCard('The agent finished its run', 'ended when you sent another message')
+  } finally {
+    await quirky?.dispose()
+    standIn.dispose()
+  }
+})

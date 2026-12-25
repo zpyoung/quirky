@@ -139,8 +139,10 @@ async function openHost(modules = ['run-summary']) {
     enabled: () => on,
     modules: [runSummary, present],
     records,
-    views: () =>
-      createReportViews({ fence: () => 1, canWrite: () => true, journal: async () => journal }),
+    views: () => ({
+      ...createReportViews({ fence: () => 1, canWrite: () => true, journal: async () => journal }),
+      cards: { show: async () => null, find: async () => null, accessChanged: () => {} }
+    }),
     verifyExtension: () => true,
     onRefused: () => {},
     onAbsent: () => {},
