@@ -19,6 +19,12 @@ type PriceTable = {
   estimateUsd(model: string, counts: Counts): number | null
 }
 
+/** What Pi-Bolt says of a running total. A killed process never replaces it with the final one. */
+const IN_PROGRESS = 'request_in_progress'
+
+export const hasFinalUsage = ({ coverage }: UsageEvent): boolean =>
+  !coverage.missing.includes(IN_PROGRESS)
+
 const MICROS_PER_DOLLAR = 1_000_000
 
 /** Changes with any price in the table, so an estimate says which prices it was made with. */
@@ -76,7 +82,11 @@ function reportedCounts({ input, output, cacheRead, cacheWrite }: UsageEvent['to
 }
 
 /** The provider's charge, else an estimate that names its price table, else unknown. */
-export function priceOf({ cost, model, tokens, provenance }: UsageEvent): Known<TracePrice> {
+export function priceOf(event: UsageEvent): Known<TracePrice> {
+  if (!hasFinalUsage(event)) {
+    return { unknown: IN_PROGRESS }
+  }
+  const { cost, model, tokens, provenance } = event
   const said = isTrajectoryUnknown(cost) ? null : cost
   if (said?.quality === 'reported') {
     return { currency: said.currency, micros: Number(said.micros), basis: { kind: 'charge' } }

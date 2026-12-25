@@ -71,7 +71,7 @@ function gapWords({ total, childrenNotReported, coverage }: TraceCostReport): st
       ? [
           translate(
             'components.chat.context.cost.requestsSilent',
-            'Requests that didn’t report their tokens: {{number}}',
+            'Requests that didn’t report all their tokens: {{number}}',
             { number: silent }
           )
         ]

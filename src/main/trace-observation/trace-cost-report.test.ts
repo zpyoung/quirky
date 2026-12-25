@@ -8,6 +8,7 @@ import { traceCostReport } from './trace-cost-report'
 import {
   CHAT,
   costEvent,
+  IN_PROGRESS,
   LISTED_MODEL,
   NO_USAGE,
   requestContext,
@@ -49,14 +50,19 @@ describe('the ledger', () => {
   it('counts a parent, its child and a model switch once, however often their totals came', async () => {
     const childTotal = costEvent(
       4,
-      usageBody(4, [900, 90, 0, 0], {
-        cost: { currency: 'USD', micros: '888', quality: 'reported' }
+      usageBody(4, [500, 50, 100, 0], {
+        cost: { currency: 'USD', micros: '777', quality: 'reported' }
       }),
       {},
       { parentSpan: 'child-span' }
     )
     const streamed = (revision: number, output: number) =>
-      costEvent(2, usageBody(2, [100, output, 0, 1000]), {}, { revision })
+      costEvent(
+        2,
+        usageBody(2, [100, output, 0, 1000]),
+        {},
+        { revision, ...(revision < 3 ? IN_PROGRESS : {}) }
+      )
     const other = { model: { provider: 'standin', id: 'other' } } as const
     const report = await reported([
       costEvent(1, {
@@ -153,6 +159,88 @@ describe('the ledger', () => {
     expect(report.childrenNotReported).toBe(1)
   })
 
+  it.each([
+    [
+      'reported no usage itself',
+      { mine: [0, 0, 0, 0], more: { tokens: NO_USAGE } },
+      { input: { tokens: 1000, unknownRequests: 1 }, output: { tokens: 95, unknownRequests: 1 } },
+      [375, 888]
+    ],
+    [
+      'is held in part, with a charge for that part',
+      {
+        mine: [500, 40, 0, 0],
+        more: { cost: { currency: 'USD', micros: '600', quality: 'reported' } }
+      },
+      { input: known(1000), output: known(95) },
+      [375, 600 + 288]
+    ],
+    [
+      'is held in part, with an estimate that the charge replaces',
+      { mine: [500, 40, 0, 0], more: {} },
+      { input: known(1000), output: known(95) },
+      [375, 888]
+    ]
+  ] satisfies [
+    string,
+    { mine: Parameters<typeof usageBody>[1]; more: Parameters<typeof usageBody>[2] },
+    unknown,
+    number[]
+  ][])(
+    'adds what a parent’s total says beyond a child that %s',
+    async (_name, { mine, more }, tokens, micros) => {
+      const { total, byActor, requests, childTotalsLeftOut } = await reported([
+        // The list price: 100 * 3 + 5 * 15 = 375.
+        costEvent(1, usageBody(1, [100, 5, 0, 0])),
+        costEvent(3, { type: 'child', phase: 'started', child: CHILD }, {}, { span: 'child-span' }),
+        costEvent(4, usageBody(4, mine, more), childPlace),
+        costEvent(
+          5,
+          usageBody(5, [900, 90, 0, 0], {
+            cost: { currency: 'USD', micros: '888', quality: 'reported' }
+          }),
+          {},
+          { parentSpan: 'child-span' }
+        )
+      ])
+      expect(total.tokens).toMatchObject(tokens)
+      expect(total.prices.map((price) => price.micros)).toEqual(micros)
+      expect(total.unpriced.requests).toBe(0)
+      expect(byActor.map(({ spend }) => spend.tokens.input.tokens)).toEqual([100, 900])
+      expect(requests[0]?.purpose).toBe('child-rest')
+      expect(childTotalsLeftOut).toBe(0)
+    }
+  )
+
+  it('counts a grandchild inside the total of its parent once', async () => {
+    const under = (session: string) => ({ session, attempt: `${session}-attempt`, turn: null })
+    const attempt = (name: string) => ({
+      host: CHAT.host,
+      session: name,
+      run: name,
+      attempt: `${name}-attempt`
+    })
+    const { total } = await reported([
+      costEvent(
+        1,
+        { type: 'child', phase: 'started', child: attempt('child') },
+        {},
+        { span: 'child-span' }
+      ),
+      costEvent(
+        2,
+        { type: 'child', phase: 'started', child: attempt('grandchild') },
+        under('child'),
+        { span: 'grandchild-span' }
+      ),
+      costEvent(3, usageBody(3, [10, 0, 0, 0]), under('child')),
+      costEvent(4, usageBody(4, [200, 0, 0, 0]), under('grandchild')),
+      costEvent(5, usageBody(5, [1000, 0, 0, 0]), {}, { parentSpan: 'child-span' }),
+      costEvent(6, usageBody(6, [300, 0, 0, 0]), under('child'), { parentSpan: 'grandchild-span' })
+    ])
+    expect(total.tokens.input).toEqual(known(1000))
+  })
+
   it('reports one chat with its children, and no other chat', async () => {
     const spent = (sequence: number, session: string) =>
       costEvent(sequence, usageBody(sequence, [10 ** sequence, 0, 0, 0]), {
@@ -216,6 +304,40 @@ describe('what is unknown', () => {
       inputGrowth: { unknown: 'usage_not_reported' },
       cache: { state: 'unknown', reason: 'usage_not_reported' }
     })
+  })
+
+  it('takes a running total that never ended as the least it was, without a price', async () => {
+    const running = costEvent(2, usageBody(2, [1000, 1, 0, 0]), {}, IN_PROGRESS)
+    const { total, requests } = await reported([
+      costEvent(1, usageBody(1, [10, 5, 0, 990])),
+      running,
+      costEvent(3, usageBody(3, [10, 5, 990, 0]))
+    ])
+    expect(total.tokens).toMatchObject({
+      input: { tokens: 3000, unknownRequests: 1 },
+      output: { tokens: 11, unknownRequests: 1 }
+    })
+    expect(total.unpriced).toEqual({ requests: 1, tokens: 1001 })
+    expect(total.cacheReadRatio).toBe(990 / 2000)
+    expect(requests).toMatchObject([
+      { isFinished: true, cache: { state: 'kept', held: 990 } },
+      {
+        isFinished: false,
+        price: { unknown: 'request_in_progress' },
+        inputGrowth: { unknown: 'request_in_progress' },
+        cache: { state: 'unknown', reason: 'request_in_progress' }
+      },
+      { isFinished: true }
+    ])
+  })
+
+  it('doesn’t call the input zero when only the cache reads are missing', async () => {
+    const { tokens, ...usage } = usageBody(1, [500, 50, 0, 0])
+    const { total } = await reported([
+      costEvent(1, { ...usage, tokens: { ...tokens, cacheRead: { unknown: 'not_reported' } } })
+    ])
+    expect(total.tokens.input).toEqual(known(500))
+    expect(total.cacheReadRatio).toEqual({ unknown: 'usage_not_reported' })
   })
 
   it.each([
@@ -344,6 +466,24 @@ describe('a cache read that was lost', () => {
       retry: true,
       cache: { state: 'lost', held: 900, lost: 800, explanation: { unknown: 'same_start' } }
     })
+  })
+
+  it('estimates the same start from the request before when nobody reports usage', async () => {
+    const prompts = [1, 3, 5, 7].map((count) => ({
+      said: Array.from({ length: count }, (_, at) => `message-${at}`)
+    }))
+    const { requests } = await reported(
+      prompts.map((prompt, at) =>
+        costEvent(
+          at + 1,
+          usageBody(at + 1, [0, 0, 0, 0], { tokens: NO_USAGE }),
+          {},
+          requestContext(prompt, prompts[at - 1])
+        )
+      )
+    )
+    // 6000 characters of tools and instructions and 100 for each message before, by four.
+    expect(requests.map(({ sameStartTokens }) => sameStartTokens)).toEqual([1625, 1575, 1525, null])
   })
 
   it('says what ran since the request before, and where input grew most', async () => {

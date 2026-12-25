@@ -113,7 +113,7 @@
         "tokens": "about {{number}} tokens",
         "cost": {
           "alsoChanged": "Also: {{changes}}",
-          "requestsSilent": "Requests that didn’t report their tokens: {{number}}",
+          "requestsSilent": "Requests that didn’t report all their tokens: {{number}}",
           "childrenSilent": "Child agents that reported no usage: {{number}}",
           "eventsMissing": "Observe is missing events of this project.",
           "requests": "Model requests",

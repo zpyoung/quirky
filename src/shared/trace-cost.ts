@@ -19,7 +19,7 @@ type TraceRequestTokens = Record<TraceTokenKind, Known<number>>
 export type TraceTokenSum = {
   /** Null when no request reported it, which is not zero. */
   tokens: number | null
-  /** Requests that didn't report it, so the sum is too low by an unknown amount. */
+  /** Requests that didn't report all of it, so the sum can be too low by an unknown amount. */
   unknownRequests: number
 }
 
@@ -38,7 +38,8 @@ export type TraceSpend = {
   prices: TracePriceSum[]
   /** `tokens` is their known input and output, null when none is known. */
   unpriced: { requests: number; tokens: number | null }
-  /** Input read from the provider's cache, from 0 to 1. Only over requests that reported both. */
+  /** Input read from the provider's cache, from 0 to 1. Only over requests that reported both.
+   *  Unknown is `no_input` when all of them did, and `usage_not_reported` otherwise. */
   cacheReadRatio: Known<number>
 }
 
@@ -90,17 +91,22 @@ export type TraceRequest = {
   /** Turns count from 1 in the order they first appear. Null is outside any turn. */
   turn: Known<number | null>
   actor: TraceActor
-  /** `child-total` is one number for all a child did, whose own requests aren't here. */
-  purpose: 'answer' | 'compaction' | 'child-total'
+  /** `child-total` is one number for all a child did, whose own requests aren't here. `child-rest` is
+   *  what such a number has beyond the requests that are. */
+  purpose: 'answer' | 'compaction' | 'child-total' | 'child-rest'
   retry: boolean
   model: Known<TrajectoryModel>
+  /** False while only a running total is here. Its tokens are the least it used, without a price. */
+  isFinished: boolean
   tokens: TraceRequestTokens
+  /** Unknown as `TRACE_PRICED_WITH_CHILD` when a price for the whole child pays for it. */
   price: Known<TracePrice>
   /** Input compared with the request before. Null for the first. */
   inputGrowth: Known<number> | null
   after: TraceOperation[]
   cache: TraceCacheReading
-  /** An estimate from the text that stayed the same at the start. It isn't a cache hit. */
+  /** An estimate from the text at the start that is the same as in the request that `cache` compares
+   *  with, or in the one before when it compares none. It isn't a cache hit. */
   sameStartTokens: Known<number> | null
 }
 
@@ -151,13 +157,16 @@ export type TraceCostReport = {
   repeatedReads: TraceRepeatedReads
   /** Children whose usage nobody reported, so no sum includes them. */
   childrenNotReported: number
-  /** Totals of children left out because the children's own requests are counted. */
+  /** Totals of children that say no more than the children's own requests do. */
   childTotalsLeftOut: number
   /** Recorded answers handed back. Nothing was billed for them. */
   replays: number
   /** What the history lacks, so the sums can be too low. */
   coverage: { refused: number; removed: number; missing: number }
 }
+
+/** Such a request isn't unpriced, because the sums have its price. */
+export const TRACE_PRICED_WITH_CHILD = 'priced_with_child'
 
 export const TRACE_COST_LISTED = 100
 /** How many requests `largestIncreases` and `recentLosses` name. */

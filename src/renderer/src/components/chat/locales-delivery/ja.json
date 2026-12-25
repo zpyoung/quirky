@@ -111,7 +111,7 @@
         "tokens": "約 {{number}} トークン",
         "cost": {
           "alsoChanged": "ほかの変更: {{changes}}",
-          "requestsSilent": "トークン数が報告されなかったリクエスト: {{number}}",
+          "requestsSilent": "トークン数がすべては報告されなかったリクエスト: {{number}}",
           "childrenSilent": "使用量を報告しなかった子 Agent: {{number}}",
           "eventsMissing": "Observe にはこのプロジェクトのイベントの一部がありません。",
           "requests": "モデルリクエスト",

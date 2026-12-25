@@ -32,7 +32,7 @@ const tokens = (count: number | null): string =>
 function tokenSum({ tokens: known, unknownRequests }: TraceTokenSum): string {
   const lacking =
     known !== null && unknownRequests > 0
-      ? `, and ${counted(unknownRequests, 'request')} didn’t say`
+      ? `, and ${counted(unknownRequests, 'request')} didn’t report all of it`
       : ''
   return `${tokens(known)}${lacking}`
 }
@@ -69,8 +69,11 @@ const modelName = (model: Known<TrajectoryModel>): string =>
 const actorName = (actor: TraceActor): string =>
   actor.kind === 'main' ? 'the chats' : `child ${actor.number}`
 
+const leastTokens = ({ tokens: known, unknownRequests }: TraceTokenSum): string =>
+  `${known !== null && unknownRequests > 0 ? 'at least ' : ''}${tokens(known)}`
+
 const group = (name: string, spend: TraceSpend): string =>
-  `  ${name}: ${counted(spend.requests, 'request')}, input ${tokens(spend.tokens.input.tokens)}, output ${tokens(spend.tokens.output.tokens)}; ${pricesOf(spend).join('; ')}`
+  `  ${name}: ${counted(spend.requests, 'request')}, input ${leastTokens(spend.tokens.input)}, output ${leastTokens(spend.tokens.output)}; ${pricesOf(spend).join('; ')}`
 
 const reads = ({ reads: count, tokens: size, unknownSize }: TraceReadSum): string =>
   `${count.toLocaleString('en-US')}, about ${tokens(size)}${unknownSize > 0 ? ` (${unknownSize} of unknown size)` : ''}`

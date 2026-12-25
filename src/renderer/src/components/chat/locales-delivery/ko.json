@@ -111,7 +111,7 @@
         "tokens": "약 {{number}}토큰",
         "cost": {
           "alsoChanged": "그 밖의 변경: {{changes}}",
-          "requestsSilent": "토큰 수를 보고하지 않은 요청: {{number}}",
+          "requestsSilent": "토큰 수를 모두 보고하지 않은 요청: {{number}}",
           "childrenSilent": "사용량을 보고하지 않은 하위 에이전트: {{number}}",
           "eventsMissing": "Observe에 이 프로젝트의 일부 이벤트가 없습니다.",
           "requests": "모델 요청",

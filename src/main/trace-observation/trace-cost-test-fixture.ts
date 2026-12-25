@@ -19,7 +19,9 @@ export function costEvent(
   sequence: number,
   body: TrajectoryBody,
   { attempt = 'attempt', turn = 'turn-1', branch = null, session = CHAT.session }: Place = {},
-  fields: Partial<Pick<TrajectoryEvent, 'id' | 'revision' | 'parentSpan' | 'span' | 'context'>> = {}
+  fields: Partial<
+    Pick<TrajectoryEvent, 'id' | 'revision' | 'parentSpan' | 'span' | 'context' | 'coverage'>
+  > = {}
 ): TrajectoryEvent {
   return {
     version: 1,
@@ -60,6 +62,11 @@ export const usageBody = (
   cost: unknown('not_reported'),
   ...more
 })
+
+/** What marks a running total that a final one replaces. */
+export const IN_PROGRESS = {
+  coverage: { status: 'partial', missing: ['request_in_progress'] }
+} satisfies Partial<TrajectoryEvent>
 
 export const NO_USAGE: Usage['tokens'] = {
   input: unknown('not_reported'),

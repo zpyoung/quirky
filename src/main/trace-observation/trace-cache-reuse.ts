@@ -115,8 +115,8 @@ function elapsed(before: UsageEvent, now: UsageEvent): Known<number> {
     : { unknown: 'not_reported' }
 }
 
-const holdings = ({ tokens }: UsageEvent): number | null =>
-  typeof tokens.cacheRead === 'number' && typeof tokens.cacheWrite === 'number'
+const holdings = ({ event: { tokens }, isFinished }: LedgerRequest): number | null =>
+  isFinished && typeof tokens.cacheRead === 'number' && typeof tokens.cacheWrite === 'number'
     ? tokens.cacheRead + tokens.cacheWrite
     : null
 
@@ -127,7 +127,7 @@ type CacheReuse = { cache: TraceCacheReading; sameStartTokens: Known<number> | n
  * is what happened since a given place in the history.
  */
 export function cacheReuse(
-  { event }: LedgerRequest,
+  { event, isFinished }: LedgerRequest,
   earlier: readonly LedgerRequest[],
   between: (since: number) => readonly TrajectoryEvent[]
 ): CacheReuse {
@@ -137,8 +137,9 @@ export function cacheReuse(
     return { cache: { state: 'first' }, sameStartTokens: null }
   }
   // A request that failed reports nothing, but the cache still has what the one before it wrote.
-  const measuredAt = earlier.findLastIndex((one) => holdings(one.event) !== null)
-  const from = Math.max(measuredAt, 0)
+  const isMeasured = isFinished && typeof read === 'number'
+  const measuredAt = isMeasured ? earlier.findLastIndex((one) => holdings(one) !== null) : -1
+  const from = measuredAt === -1 ? earlier.length - 1 : measuredAt
   const base = earlier[from] ?? previous
   const [first, last] = [contextOf(base.event), contextOf(event)]
   const recorded = [...earlier.slice(from), { event }].flatMap((one) => contextOf(one.event) ?? [])
@@ -150,9 +151,10 @@ export function cacheReuse(
         : comparison.sameStart
       : { unknown: comparison ? 'conversation_not_compared' : 'context_not_recorded' }
 
-  const held = holdings(base.event)
-  if (typeof read !== 'number') {
-    return { cache: { state: 'unknown', reason: 'usage_not_reported' }, sameStartTokens }
+  const held = holdings(base)
+  if (!isFinished || typeof read !== 'number') {
+    const reason = isFinished ? 'usage_not_reported' : 'request_in_progress'
+    return { cache: { state: 'unknown', reason }, sameStartTokens }
   }
   if (held === null) {
     return { cache: { state: 'unknown', reason: 'earlier_usage_not_reported' }, sameStartTokens }

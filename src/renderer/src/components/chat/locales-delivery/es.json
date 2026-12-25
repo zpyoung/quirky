@@ -111,7 +111,7 @@
         "tokens": "unos {{number}} tokens",
         "cost": {
           "alsoChanged": "También: {{changes}}",
-          "requestsSilent": "Solicitudes que no informaron de sus tokens: {{number}}",
+          "requestsSilent": "Solicitudes que no informaron de todos sus tokens: {{number}}",
           "childrenSilent": "Agentes secundarios que no informaron de su uso: {{number}}",
           "eventsMissing": "A Observe le faltan eventos de este proyecto.",
           "requests": "Solicitudes al modelo",

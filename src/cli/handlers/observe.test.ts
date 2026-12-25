@@ -138,7 +138,7 @@ const REPORT = {
     unpriced: { requests: 1, tokens: null }
   }),
   byModel: [],
-  byActor: [],
+  byActor: [{ actor: { kind: 'child', number: 1 }, spend: spend() }],
   largestIncreases: [],
   recentLosses: [],
   cache: {
@@ -178,8 +178,9 @@ it('tells charges, estimates and unknowns apart, and calls no coincidence a caus
   })
   const printed = output.mock.calls.join('\n')
   for (const line of [
-    'input        1,200 tokens, and 1 request didn’t say',
+    'input        1,200 tokens, and 1 request didn’t report all of it',
     'cache read   unknown, unknown share of input',
+    'child 1: 2 requests, input at least 1,200 tokens, output unknown',
     'cost         0.0008 USD charged by the provider, 1 request',
     'cost         0.0044 USD estimated from quirky-claude-list f96dedc47af9, 1 request',
     'cost         no price for 1 request, tokens unknown',

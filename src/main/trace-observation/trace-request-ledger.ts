@@ -1,6 +1,6 @@
 // Every model request of a history, once: whose it was, what for, and in what order. A streamed
-// total is a revision, a replay was not billed, and a child's total stands in only for requests of
-// the child that aren't here.
+// total is a revision, a replay was not billed, and a child's total adds only what its own requests
+// lack.
 
 import {
   isTrajectoryUnknown,
@@ -9,17 +9,12 @@ import {
   type TrajectoryAttempt,
   type TrajectoryEvent
 } from '../../packages/plugin-sdk/trajectory'
-import type { TraceActor, TraceRequest } from '../../shared/trace-cost'
-import type { UsageEvent } from './trace-request-prices'
+import type { TraceActor } from '../../shared/trace-cost'
+import { withChildTotals, type SpendingEntry } from './trace-child-totals'
+import { hasFinalUsage, priceOf, type UsageEvent } from './trace-request-prices'
 
-export type LedgerRequest = {
-  event: UsageEvent
-  /** Its place in the history. */
-  at: number
-  /** Its attempt, which is one continuous conversation. */
-  attempt: string
+export type LedgerRequest = Omit<SpendingEntry, 'child'> & {
   actor: TraceActor
-  purpose: TraceRequest['purpose']
   turn: Known<number | null>
 }
 
@@ -103,8 +98,8 @@ export function requestLedger(
   const work: RequestLedger['work'] = new Map(attempts.map((one) => [attemptKey(one), []]))
   events.forEach((event, at) => work.get(attemptKey(event.scope))?.push({ event, at }))
 
-  const found: (Omit<LedgerRequest, 'actor' | 'turn'> & { child: string | null })[] = []
-  let childTotalsLeftOut = 0
+  const requests: SpendingEntry[] = []
+  const childTotals: SpendingEntry[] = []
   let childrenNotReported = 0
   let replays = 0
   for (const one of attempts) {
@@ -133,33 +128,35 @@ export function requestLedger(
       }
       const event = newest(own, places)
       const parent = typeof event.parentSpan === 'string' ? event.parentSpan : ''
-      const child = children.get(parent)
-      if (child !== undefined) {
-        reported.add(parent)
-        if (child !== null && spending.has(child)) {
-          childTotalsLeftOut += 1
-          continue
-        }
-      }
-      found.push({
+      const spent = {
         event,
         at: places.get(event.id) ?? 0,
         attempt,
-        purpose:
-          child !== undefined ? 'child-total' : compactions.has(parent) ? 'compaction' : 'answer',
-        child:
-          child !== undefined
-            ? (child ?? `${attempt}${parent}`)
-            : parents.has(attempt)
-              ? attempt
-              : null
-      })
+        isFinished: hasFinalUsage(event),
+        price: priceOf(event)
+      }
+      const child = children.get(parent)
+      if (child !== undefined) {
+        reported.add(parent)
+        childTotals.push({
+          ...spent,
+          purpose: 'child-total',
+          child: child ?? `${attempt}${parent}`
+        })
+      } else {
+        requests.push({
+          ...spent,
+          purpose: compactions.has(parent) ? 'compaction' : 'answer',
+          child: parents.has(attempt) ? attempt : null
+        })
+      }
     }
     childrenNotReported += [...children].filter(
       ([span, child]) => !reported.has(span) && !(child !== null && spending.has(child))
     ).length
   }
-  found.sort((left, right) => left.at - right.at)
+  const { entries, childTotalsLeftOut } = withChildTotals(requests, childTotals, parents)
+  entries.sort((left, right) => left.at - right.at)
 
   const turns = new Map<string, number>()
   const childNumbers = new Map<string, number>()
@@ -168,16 +165,21 @@ export function requestLedger(
     names.set(name, number)
     return number
   }
-  const requests = found.map(({ child, ...request }): LedgerRequest => {
-    const { session: chat, turn } = request.event.scope
-    return {
-      ...request,
-      actor:
-        child === null
-          ? { kind: 'main' }
-          : { kind: 'child', number: numbered(childNumbers, child) },
-      turn: typeof turn === 'string' ? numbered(turns, `${chat} ${turn}`) : turn
-    }
-  })
-  return { requests, work, childrenNotReported, childTotalsLeftOut, replays }
+  return {
+    requests: entries.map(({ child, ...request }): LedgerRequest => {
+      const { session: chat, turn } = request.event.scope
+      return {
+        ...request,
+        actor:
+          child === null
+            ? { kind: 'main' }
+            : { kind: 'child', number: numbered(childNumbers, child) },
+        turn: typeof turn === 'string' ? numbered(turns, `${chat} ${turn}`) : turn
+      }
+    }),
+    work,
+    childrenNotReported,
+    childTotalsLeftOut,
+    replays
+  }
 }

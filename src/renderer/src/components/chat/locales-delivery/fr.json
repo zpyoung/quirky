@@ -111,7 +111,7 @@
         "tokens": "environ {{number}} jetons",
         "cost": {
           "alsoChanged": "Aussi : {{changes}}",
-          "requestsSilent": "Requêtes qui n’ont pas indiqué leurs jetons : {{number}}",
+          "requestsSilent": "Requêtes qui n’ont pas indiqué tous leurs jetons : {{number}}",
           "childrenSilent": "Agents enfants qui n’ont pas indiqué leur consommation : {{number}}",
           "eventsMissing": "Il manque à Observe des événements de ce projet.",
           "requests": "Requêtes au modèle",

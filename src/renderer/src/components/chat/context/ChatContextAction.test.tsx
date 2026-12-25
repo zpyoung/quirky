@@ -346,6 +346,7 @@ const lost = (
     purpose: 'answer',
     retry: false,
     model: unknown,
+    isFinished: true,
     tokens: {
       input: unknown,
       output: unknown,
@@ -447,6 +448,7 @@ it('tells charges, estimates and unknowns apart, and calls no change the cause o
   expect(cost).toHaveTextContent('OutputUnknown')
   expect(cost).toHaveTextContent('500 tokens, 25% of input')
   expect(cost).toHaveTextContent('These sums can be too low.')
+  expect(cost).toHaveTextContent('Requests that didn’t report all their tokens: 3')
   expect(cost).toHaveTextContent('doesn’t prove it was the cause')
   expect(
     within(cost)

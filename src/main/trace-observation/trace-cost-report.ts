@@ -6,6 +6,7 @@ import {
 import {
   TRACE_COST_LISTED,
   TRACE_COST_NAMED,
+  TRACE_PRICED_WITH_CHILD,
   type TraceCacheChange,
   type TraceCostReport,
   type TraceOperation,
@@ -17,30 +18,49 @@ import {
 } from '../../shared/trace-cost'
 import { cacheReuse } from './trace-cache-reuse'
 import { requestLedger, type LedgerRequest } from './trace-request-ledger'
-import { priceOf } from './trace-request-prices'
 import { repeatedReads } from './trace-repeated-reads'
 
 const NOT_PUBLIC = 'fp:'
 
-function sumOf(values: readonly Known<number>[]): TraceTokenSum {
+function sumOf(values: readonly Known<number>[]): number | null {
   const known = values.filter((value) => typeof value === 'number')
-  return {
-    tokens: known.length > 0 ? known.reduce((sum, value) => sum + value, 0) : null,
-    unknownRequests: values.length - known.length
+  return known.length > 0 ? known.reduce((sum, value) => sum + value, 0) : null
+}
+
+/** The share of input that `requests` read from the cache, over those that reported all of both. */
+function cacheReadRatio(requests: readonly TraceRequest[]): Known<number> {
+  let [input, read, counted] = [0, 0, 0]
+  for (const { tokens, isFinished, purpose } of requests) {
+    // What a total adds to a child's requests can hold the cache reads of one and the input of another.
+    const isWhole = isFinished && purpose !== 'child-rest'
+    if (isWhole && typeof tokens.input === 'number' && typeof tokens.cacheRead === 'number') {
+      input += tokens.input
+      read += tokens.cacheRead
+      counted += 1
+    }
   }
+  return input > 0
+    ? read / input
+    : { unknown: counted === requests.length ? 'no_input' : 'usage_not_reported' }
 }
 
 const basisKey = ({ currency, basis }: TracePrice): string => JSON.stringify([currency, basis])
 
 function spendOf(requests: readonly TraceRequest[]): TraceSpend {
-  const tokens = (kind: TraceTokenKind): TraceTokenSum =>
-    sumOf(requests.map((request) => request.tokens[kind]))
+  const tokens = (kind: TraceTokenKind): TraceTokenSum => ({
+    tokens: sumOf(requests.map((request) => request.tokens[kind])),
+    unknownRequests: requests.filter(
+      (request) => !request.isFinished || typeof request.tokens[kind] !== 'number'
+    ).length
+  })
   const prices = new Map<string, TraceSpend['prices'][number]>()
   const unpriced: TraceRequest[] = []
   for (const request of requests) {
     const { price } = request
     if (isTrajectoryUnknown(price)) {
-      unpriced.push(request)
+      if (price.unknown !== TRACE_PRICED_WITH_CHILD) {
+        unpriced.push(request)
+      }
       continue
     }
     const held = prices.get(basisKey(price))
@@ -49,14 +69,6 @@ function spendOf(requests: readonly TraceRequest[]): TraceSpend {
       micros: price.micros + (held?.micros ?? 0),
       requests: 1 + (held?.requests ?? 0)
     })
-  }
-  let input = 0
-  let read = 0
-  for (const request of requests) {
-    if (typeof request.tokens.input === 'number' && typeof request.tokens.cacheRead === 'number') {
-      input += request.tokens.input
-      read += request.tokens.cacheRead
-    }
   }
   return {
     requests: requests.length,
@@ -71,9 +83,8 @@ function spendOf(requests: readonly TraceRequest[]): TraceSpend {
     unpriced: {
       requests: unpriced.length,
       tokens: sumOf(unpriced.flatMap((request) => [request.tokens.input, request.tokens.output]))
-        .tokens
     },
-    cacheReadRatio: input > 0 ? read / input : { unknown: 'no_input' }
+    cacheReadRatio: cacheReadRatio(requests)
   }
 }
 
@@ -135,11 +146,15 @@ function workBetween(
   return work.slice(firstAfter(since), firstAfter(until - 1)).map(({ event }) => event)
 }
 
-const growthSince = (previous: LedgerRequest | undefined, input: Known<number>) => {
+const growthSince = (previous: LedgerRequest | undefined, request: LedgerRequest) => {
   if (!previous) {
     return null
   }
+  if (!previous.isFinished || !request.isFinished) {
+    return { unknown: 'request_in_progress' }
+  }
   const before = previous.event.tokens.input
+  const { input } = request.event.tokens
   return typeof before === 'number' && typeof input === 'number'
     ? input - before
     : { unknown: 'usage_not_reported' }
@@ -181,7 +196,7 @@ export function traceCostReport(
   const ledger = requestLedger(events, session)
   const conversations = new Map<string, LedgerRequest[]>()
   const requests = ledger.requests.map((request): TraceRequest => {
-    const { event, attempt, at, actor, purpose, turn } = request
+    const { event, attempt, at, actor, purpose, turn, isFinished, price } = request
     // A summary or a child's total is no part of the conversation that a cache holds.
     const isAnswer = purpose === 'answer'
     const earlier = isAnswer ? (conversations.get(attempt) ?? []) : []
@@ -203,9 +218,10 @@ export function traceCostReport(
       purpose,
       retry: typeof event.retryOf === 'string',
       model: event.model,
+      isFinished,
       tokens: event.tokens,
-      price: priceOf(event),
-      inputGrowth: isAnswer ? growthSince(previous, event.tokens.input) : null,
+      price,
+      inputGrowth: isAnswer ? growthSince(previous, request) : null,
       after,
       cache,
       sameStartTokens
