@@ -1,0 +1,39 @@
+[
+  {
+    "expect": [
+      "Pipeline runs",
+      "Nightly checks",
+      "In progress · Review · Approve this stage’s work · 2 of 4 stages done",
+      "Release notes",
+      "Completed · 3 of 3 stages done"
+    ],
+    "capture": "live-runs-phone-list"
+  },
+  {
+    "tap": "Nightly checks",
+    "expect": [
+      "Delivery, In progress",
+      "Waiting for you, Approve this stage’s work",
+      "Stage, Review, Attempt 2",
+      "Progress, 2 of 4 stages done",
+      "Required checks, 1 of 2 passed",
+      "Last verified commit, 9f2c41d07ab3",
+      "Cost, Not shared with this device",
+      "Open Needs you"
+    ],
+    "absent": ["Release notes"],
+    "expectScrolls": 2,
+    "capture": "live-runs-phone-details"
+  },
+  {
+    "tap": "Back",
+    "expect": ["Pipeline runs", "Release notes"],
+    "absent": ["Open Needs you"]
+  },
+  {
+    "tap": "Back",
+    "expect": ["Update Quirky on the computer to follow its runs here."],
+    "absent": ["Nightly checks"],
+    "capture": "live-runs-phone-older-computer"
+  }
+]

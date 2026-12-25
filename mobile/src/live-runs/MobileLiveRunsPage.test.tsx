@@ -53,7 +53,7 @@ function pairedHost(capabilities = [PLUGIN_LIVE_RESOURCES_CAPABILITY]) {
   const requested: string[] = []
   /** The newest stream of each resource type. */
   const streams = new Map<
-    string,
+    unknown,
     {
       request: PluginLiveResourceSubscribeRequest
       emit: (result: unknown) => void
