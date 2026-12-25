@@ -16,13 +16,14 @@ on:
       - 'config/scripts/pi-bolt-probe/*.mjs'
       - 'config/scripts/pi-bolt-probe/pinned-releases.json'
       - 'config/scripts/trajectdb-release.mjs'
-      - 'plugins/pi-bolt/src/extension/pi-*.ts'
-      - 'plugins/pi-bolt/src/extension/trace-outbox.ts'
-      - 'plugins/pi-bolt/src/extension/trajectory.ts'
+      # The capture packs the whole extension, so a list of its files would miss the next new one.
+      - 'plugins/pi-bolt/src/extension/*.ts'
       - 'src/main/trace-observation/**'
       - 'src/main/trajectory-store/**'
       - 'src/packages/plugin-sdk/canonical-json.js'
       - 'src/packages/plugin-sdk/check-results.js'
+      - 'src/packages/plugin-sdk/effect-receipts.js'
+      - 'src/packages/plugin-sdk/harness-bridge.js'
       - 'src/packages/plugin-sdk/trajectory*.js'
       - 'src/packages/plugin-sdk/wire-values.js'
       - 'src/shared/pi-bolt-harness-compatibility.ts'
@@ -89,7 +90,7 @@ jobs:
           for version in 1.6.0 1.7.2; do
             node "$PROBE/download-pi-bolt-release.mjs" "$version" linux-x64 "$RUNNER_TEMP/pi-bolt-$version"
           done
-      # Fails for lost events, changed outcomes, retries or attempts, or a large change in size.
+      # Fails for lost events or fingerprints, changed outcomes, retries or attempts, or a large change in size.
       - name: Capture both observed parts again and check that the pinned ones still stand for them
         run: |
           status=0
