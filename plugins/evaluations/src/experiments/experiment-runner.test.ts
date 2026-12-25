@@ -45,8 +45,21 @@ function limits(experiment: number, perArm: number): ExperimentPlan['limits'] {
   }
 }
 
+let operations = 0
+
+const open = (
+  change: Partial<ExperimentPlan> = {},
+  { operationId = `open-${(operations += 1)}`, projectKey = PROJECT, enforcesLimits = true } = {}
+) =>
+  openExperiment(
+    records,
+    { enforcesLimits },
+    { projectKey, operationId, draft: fixturePlan(change) },
+    1
+  )
+
 function start(change: Partial<ExperimentPlan> = {}) {
-  const opened = openExperiment(records, PROJECT, fixturePlan(change), 1)
+  const opened = open(change)
   const loaded = opened.ok ? openRun(records, opened.key) : null
   if (!opened.ok || loaded === null) {
     throw new Error('experiment_not_opened')
@@ -734,8 +747,48 @@ describe('opening', () => {
     expect(new Set([...first.trials.starts, ...second.trials.starts]).size).toBe(12)
   })
 
+  it('opens one experiment for each operation ID and project', () => {
+    const request = { operationId: 'open-again' }
+    const first = open({}, request)
+    expect(first).toMatchObject({ ok: true })
+    expect(open({}, request)).toEqual(first)
+    expect(open({ seed: 'seed-2' }, request)).toEqual({
+      ok: false,
+      reasons: [decisionReason('operation_conflict', 'open-again')]
+    })
+    expect(records.openStates(PROJECT, 'experiment')).toHaveLength(1)
+    const elsewhere = open({}, { ...request, projectKey: 'folder:/other' })
+    expect(elsewhere).toMatchObject({ ok: true, key: { projectKey: 'folder:/other' } })
+    expect(elsewhere).not.toMatchObject({ digest: first.ok ? first.digest : null })
+  })
+
+  it('opens a plan with enforced bounds only for a launcher that enforces them', () => {
+    const careless = { enforcesLimits: false }
+    expect(open({}, careless)).toEqual({
+      ok: false,
+      reasons: [decisionReason('bounds_not_enforced', 'enforced')]
+    })
+    const estimated = { ...fixturePlan().limits, strict: [], bounds: 'estimate' as const }
+    expect(open({ limits: estimated }, careless)).toMatchObject({ ok: true })
+  })
+
+  it('sends every trial with the limits it has to keep', async () => {
+    const experiment = start()
+    await experiment.finish()
+    const sent = experiment.sends().map(({ request }) => trialSendSchema.parse(request).limits)
+    expect(sent).toEqual(
+      Array.from({ length: 6 }, () => ({
+        currency: 'USD',
+        costMicros: 1_000,
+        activeMs: 10_000,
+        trialTimeoutMs: 10_000,
+        maximumRepairs: 3
+      }))
+    )
+  })
+
   it('refuses a measured plan, because only simulated trials can run', () => {
-    expect(openExperiment(records, PROJECT, fixturePlan({ nature: 'measured' }), 1)).toEqual({
+    expect(open({ nature: 'measured' })).toEqual({
       ok: false,
       reasons: [decisionReason('measured_launch_unavailable', 'measured')]
     })

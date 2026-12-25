@@ -102,6 +102,8 @@ tests do, with a scripted launcher.
 - A plan is frozen under a digest, and any change makes another experiment. Its `nature` stays on
   every verdict, so simulated results can't pass for measured ones. `openExperiment` refuses
   `measured` plans until there is a real launcher.
+- `openExperiment` takes an operation ID. A repeat of the same request gets the same experiment, and a
+  new ID always opens another one.
 - `advanceExperiment` takes one step: it asks about sent trials, starts what may start, and stores
   one verdict per candidate at the end. Call it again after a crash. The request is stored before it
   is sent, and a lost answer is looked up under the same operation ID.
@@ -109,3 +111,5 @@ tests do, with a scripted launcher.
   relies on three promises: one operation ID starts at most one run, a refusal is saved under its
   ID, and an expired request never starts. Return null for a cost or score you don't know, never 0.
 - The runner stops a trial that passes its limits when it next looks, so running work can go over.
+  Every request carries the limits of its trial. A plan with `enforced` bounds opens only with a
+  launcher that sets `enforcesLimits`, which promises that no trial can pass them between two looks.

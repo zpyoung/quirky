@@ -113,7 +113,7 @@ const experimentPlanSchema = z.strictObject({
     perTrial: z.strictObject({ costMicros: wholeAmount, activeMs: wholeAmount }),
     strict: z.array(z.enum(BUDGET_AMOUNTS)).max(2),
     finalReserve: z.strictObject({ costMicros: amountOrZero, activeMs: amountOrZero }),
-    /** `enforced` only when the runner really stops a trial at its bound. */
+    /** `enforced` needs a launcher that declares it: the runner only looks now and then. */
     bounds: z.enum(['enforced', 'estimate']),
     deadlineAt: epochMsSchema.nullable()
   }),
@@ -151,7 +151,7 @@ export function isLedgerCost({ category, unit }: EvaluationMetric): boolean {
 }
 
 /**
- * What one trial can measure. Money and run time are capped only by the limit the runner enforces,
+ * What one trial can measure. Money and run time are capped only by a limit the launcher enforces,
  * whatever range the metric states. A run-time metric must use the clock that limit stops.
  */
 export function trialBounds(
