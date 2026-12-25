@@ -308,7 +308,7 @@ async function inspectSessions(
         const session: Session =
           !answer?.found || answer.state === 'missing'
             ? null
-            : answer.state === 'ended'
+            : answer.state === 'ended' && !answer.asleep
               ? 'ended'
               : 'open'
         return [id, session] as const

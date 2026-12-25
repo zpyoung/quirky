@@ -337,10 +337,13 @@ describe('an agent', () => {
     ['active', ['reuse', null]],
     ['idle', ['reuse', null]],
     ['waiting', ['reuse', null]],
-    ['ended', ['permission', null]]
+    ['ended', ['permission', null]],
+    ['asleep', ['reuse', null]]
   ] as const)('that started and is %s', async (state, outcome) => {
     await held(started)
-    host.sessions.inspect.mockResolvedValue(session(state))
+    host.sessions.inspect.mockResolvedValue(
+      state === 'asleep' ? { ...session('ended'), asleep: true } : session(state)
+    )
     expect(await outcomes(agent(1))).toEqual([outcome])
     expect(host.sessions.inspect).toHaveBeenCalledExactlyOnceWith({
       projectKey: PROJECT,

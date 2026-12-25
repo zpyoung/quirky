@@ -473,6 +473,9 @@ Retrying with the same `operationId` never starts a second agent, also after a r
 call that rejects instead of returning `refused` has an unknown outcome: show it to the user
 and do not retry under a new id.
 
+`ctx.sessions.inspect` adds `asleep: true` to `ended` when the agent's process has stopped but
+opening its terminal resumes it. Starting a new agent then leaves the user with two.
+
 With `sessions.directory@1`:
 
 - `ctx.sessions.agents({ projectKey, workspaceId? })` lists detected, enabled agents and

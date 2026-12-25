@@ -130,6 +130,7 @@ export function fakeSessionHost() {
     ],
     unservedReason: async () => null,
     paneHandle: () => null,
+    isAsleep: () => false,
     renameChat: async () => {},
     stopChat: async () => {}
   }
