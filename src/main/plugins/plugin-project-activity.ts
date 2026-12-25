@@ -108,6 +108,9 @@ export class PluginProjectActivity {
     }
   }
 
+  /** Every call checks the grant itself, so there is nothing to end. */
+  revokePlugin(_pluginKey: string): void {}
+
   private async sessionsIn(
     plugin: ValidDiscoveredPlugin,
     port: ProjectActivityPort,
