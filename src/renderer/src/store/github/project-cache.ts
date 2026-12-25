@@ -101,23 +101,38 @@ export function applyRowPatch(
   })
 }
 
-export function rollbackRowIfPresent(
+function undoListEdit<T>(current: T[], before: T[], edited: T[], id: (item: T) => string): T[] {
+  const has = (list: T[], item: T): boolean => list.some((other) => id(other) === id(item))
+  return [
+    ...before.filter((item) => has(current, item) || !has(edited, item)),
+    ...current.filter((item) => !has(before, item) && !has(edited, item))
+  ]
+}
+
+/** Undoes one content edit (`before` → `edited`), keeping what changed on the row while it was in flight. */
+export function rollbackRowContentEdit(
   set: (fn: (s: AppState) => Partial<AppState>) => void,
   get: () => AppState,
   cacheKey: string,
-  rowId: string,
-  previousRow: GitHubProjectRow
+  { id: rowId, content: before }: GitHubProjectRow,
+  { content: edited }: GitHubProjectRow
 ): void {
-  // Why: skip rollback when the entry moved (rapid project switch) or the row is gone, else stale data would surface in the newly selected project.
-  const entry = get().projectViewCache[cacheKey]
-  if (!entry?.data) {
+  const row = get().projectViewCache[cacheKey]?.data?.rows.find((r) => r.id === rowId)
+  if (!row) {
     return
   }
-  const stillPresent = entry.data.rows.some((r) => r.id === rowId)
-  if (!stillPresent) {
-    return
-  }
-  applyRowPatch(set, cacheKey, rowId, previousRow)
+  const current = row.content
+  applyRowPatch(set, cacheKey, rowId, {
+    ...row,
+    content: {
+      ...current,
+      title: current.title === edited.title ? before.title : current.title,
+      body: current.body === edited.body ? before.body : current.body,
+      issueType: current.issueType === edited.issueType ? before.issueType : current.issueType,
+      labels: undoListEdit(current.labels, before.labels, edited.labels, (l) => l.name),
+      assignees: undoListEdit(current.assignees, before.assignees, edited.assignees, (u) => u.login)
+    }
+  })
 }
 
 export function parseSlugAndNumber(

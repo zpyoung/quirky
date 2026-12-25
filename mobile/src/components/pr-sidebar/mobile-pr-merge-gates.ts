@@ -1,9 +1,15 @@
 import type { PRInfo } from '../../../../src/shared/github/pull-request-types'
+import { reviewToMergeFirst } from '../../../../src/shared/review-merge-dependency'
+import { waitingForParentLabel } from '../../session/review-merge-dependency-copy'
 
 export function mobilePrMergeBlockers(pr: PRInfo): string[] {
   const rows: string[] = []
   if (pr.state === 'draft') {
     rows.push('Mark ready for review')
+  }
+  const mergeFirst = reviewToMergeFirst(pr)
+  if (mergeFirst) {
+    rows.push(waitingForParentLabel(mergeFirst))
   }
   if (pr.mergeable === 'CONFLICTING' || pr.mergeStateStatus === 'DIRTY') {
     rows.push('Resolve merge conflicts')

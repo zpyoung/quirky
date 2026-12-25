@@ -1,7 +1,13 @@
 import { test, expect } from './helpers/quirky-app'
 import { emitCodexHookStatus, readHookEndpoint } from './helpers/agent-hook-endpoint'
 import { ensureTerminalVisible, waitForActiveWorktree, waitForSessionReady } from './helpers/store'
-import { waitForActivePaneHookDescriptor, waitForActiveTerminalManager } from './helpers/terminal'
+import {
+  sendToTerminal,
+  waitForActivePaneHookDescriptor,
+  waitForActivePanePtyId,
+  waitForActiveTerminalManager,
+  waitForTerminalOutput
+} from './helpers/terminal'
 
 // the Codex turn from round 14 that ended on a go-ahead question Needs you could only link to
 const GO_AHEAD =
@@ -15,6 +21,10 @@ test('Needs you offers a Reply box for a Codex question that ended its turn', as
   await waitForActiveWorktree(page)
   await ensureTerminalVisible(page)
   await waitForActiveTerminalManager(page, 30_000)
+  // no agent can report from a pane before its shell runs, and a status posted that early is lost
+  const ptyId = await waitForActivePanePtyId(page)
+  await sendToTerminal(page, ptyId, "printf '__TERMINAL_REPLY_READY_%s__\\n' ok\r")
+  await waitForTerminalOutput(page, '__TERMINAL_REPLY_READY_ok__')
   const descriptor = await waitForActivePaneHookDescriptor(page)
   const endpoint = await readHookEndpoint(electronApp)
   await emitCodexHookStatus(endpoint, {

@@ -5,6 +5,8 @@ import {
   resolveSupportedHostedReviewCopyProvider
 } from '@/i18n/hosted-review-localized-copy'
 import { translate } from '@/i18n/i18n'
+import { clearSessionPullRequestDraft } from '@/lib/pull-request-draft-session'
+import { getPullRequestGenerationRecordKey } from '@/store/slices/pull-request-generation'
 import { resolveCreatedHostedReviewLink } from '../../source-control-created-review-link'
 import type { SourceControlStoreActions } from '../listing/use-store-actions'
 import type { SourceControlWorktreeContext } from '../listing/use-worktree-context'
@@ -56,6 +58,9 @@ export function useSourceControlHostedReviewCreated({
       if (!repoPath || !repoId || !branch) {
         return
       }
+      clearSessionPullRequestDraft(
+        getPullRequestGenerationRecordKey({ worktreeId, worktreePath: null, repoId, branch })
+      )
       const copy = localizedHostedReviewCopy(
         resolveSupportedHostedReviewCopyProvider(result.provider)
       )

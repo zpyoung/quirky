@@ -25,7 +25,11 @@ export function startReview(project, request) {
     ),
     note(t('Workspace: {workspace}', { workspace })),
     pipeline &&
-      note(t("Claude starts on the first stage. Later stages don't start by themselves yet.")),
+      note(
+        t(
+          'Claude starts on the first stage. Each later stage starts by itself once the one before it passes.'
+        )
+      ),
     heading(t('Instructions')),
     element('div', { class: 'prose' }, request.prompt ?? request.brief),
     details(t('Technical details'), code(request))

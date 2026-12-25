@@ -1,5 +1,6 @@
 import type { GitHubAttachmentImageUrls } from '../../../src/shared/github/attachment-images'
 import type { ExecutionHostId } from '../../../src/shared/execution-host'
+import type { ReviewMergeDependency } from '../../../src/shared/review-merge-dependency'
 import type {
   ProviderCheckSummary,
   GitHubOwnerRepo,
@@ -37,6 +38,7 @@ export type GitHubWorkItem = {
   author: string | null
   branchName?: string
   baseRefName?: string
+  mergeDependency?: ReviewMergeDependency
   isCrossRepository?: boolean
   additions?: number
   deletions?: number
@@ -244,6 +246,8 @@ export type DetailPayload =
       comments: DetailComment[]
       labels: string[]
       assignees: string[]
+      baseRefName?: string
+      mergeDependency?: ReviewMergeDependency
       reviewDecision?: string | null
       reviewRequests: GitHubAssignableUser[]
       latestReviews: GitHubPRReviewSummary[]

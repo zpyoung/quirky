@@ -21,14 +21,14 @@ import {
 import type { QueueItem, StoredLoop, LoopPatch } from './loop-database'
 import { readDecisionInput, readHistory } from './loop-decision-input'
 import type { IterationContext, LoopDriverDeps } from './loop-driver-types'
-import { recordIterationEnd } from './loop-iteration-end'
+import { loopTotalsAfter, recordIterationEnd } from './loop-iteration-end'
 import {
   gatherIterationEvidence,
   logIteration,
   skippedWallClockTicks
 } from './loop-iteration-evidence'
 import { deliverIterationPrompt } from './loop-iteration-prompt'
-import { LoopObjectiveRunner } from './loop-objective-runner'
+import { LoopObjectiveRunner, type Attempt } from './loop-objective-runner'
 import { LoopPromptHold } from './loop-prompt-hold'
 import { claimQueueItem } from './loop-queue-claim'
 
@@ -84,8 +84,11 @@ export class LoopDriver {
     return this.unverifiableSinceMs
   }
 
-  /** Starts the decide-act loop. With `paneJustLaunched`, the first prompt waits for the composer. */
-  start(options: { paneJustLaunched?: boolean } = {}): void {
+  /**
+   * Starts the decide-act loop if it is not already running. With `paneJustLaunched`, the first
+   * prompt waits for the composer. `reviewed` is the attempt a person just approved by resuming.
+   */
+  start(options: { paneJustLaunched?: boolean; reviewed?: Attempt | null } = {}): void {
     if (this.running || this.disposed) {
       return
     }
@@ -94,7 +97,7 @@ export class LoopDriver {
     }
     this.running = true
     this.runningSince = this.now()
-    this.objective.begin()
+    this.objective.begin(options.reviewed ?? null)
     this.finished = this.run()
       .catch((error: unknown) => this.crashLoop(error))
       .finally(() => {
@@ -103,12 +106,12 @@ export class LoopDriver {
   }
 
   /** Clears holds and forgets the last evidence so a resumed loop is judged afresh. */
-  resume(): void {
+  resume(reviewed: Attempt | null = null): void {
     this.userPaused = false
     this.stopRequested = null
     this.latest = null
     this.latestDone = null
-    this.start()
+    this.start({ reviewed })
   }
 
   requestPause(): void {
@@ -523,6 +526,7 @@ export class LoopDriver {
       errors: [failure ?? gathered?.error ?? ctx.error, interruptError]
     })
     this.objective.iterationEnded(
+      { n: ctx.n, attempt: ctx.attempt },
       settlement.kind === 'settled' ? settlement.lastAssistantMessage : undefined
     )
     const usageLimit = stopped ? null : tools.readUsageLimit(ctx.loop.agent)
@@ -541,12 +545,7 @@ export class LoopDriver {
     const skippedTicks = skippedWallClockTicks(row, ctx.startedAt, endedAt)
     this.accrue()
     this.commit(
-      {
-        iterationsCompleted: endReason === 'settled' ? ctx.n : row.iterationsCompleted,
-        costUsd: evidence.costUsd === null ? row.costUsd : (row.costUsd ?? 0) + evidence.costUsd,
-        skippedTicks: row.skippedTicks + skippedTicks,
-        nextIterationAt: null
-      },
+      loopTotalsAfter(row, { n: ctx.n, endReason, costUsd: evidence.costUsd, skippedTicks }),
       null
     )
     await logIteration(ctx, evidence, endReason, skippedTicks)
