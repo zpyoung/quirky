@@ -16,7 +16,8 @@
     "profile": 1,
     "jobs": 1,
     "schedules": 1,
-    "sourceSnapshots": 1
+    "sourceSnapshots": 1,
+    "requests": 1
   },
   "capabilities": [
     { "kind": "projects:read" },
@@ -26,6 +27,20 @@
   ],
   "contributes": {
     "tools": "index.tools",
+    "provides": [
+      {
+        "name": "trace_flow",
+        "version": 1,
+        "handler": "flow.trace",
+        "consumers": ["quirky.host"]
+      },
+      {
+        "name": "change_impact",
+        "version": 1,
+        "handler": "flow.impact",
+        "consumers": ["quirky.host"]
+      }
+    ],
     "jobs": [{ "id": "index-sweep", "version": 1, "command": "index.sweep", "onActivation": true }],
     "commands": [
       { "id": "index.tools", "title": "Code Intelligence tools", "internal": true },

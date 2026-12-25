@@ -54,19 +54,36 @@ const linkTarget = z.discriminatedUnion('to', [
   })
 ])
 
+/** What a handoff names once other files are known. */
+const linkedHandoff = z.strictObject({
+  /** Every name it can be found under: its text, and `path#symbol` for a constant that holds it. */
+  names: z.array(z.string()),
+  /** The same for the plugin a request goes to. */
+  providers: z.array(z.string()).optional(),
+  /** What an event travels over. Null when only running the code can tell. */
+  scope: z.string().nullable().optional(),
+  handler: index.optional(),
+  /** The functions an object given to another world holds, by the path that calls them. */
+  exposes: z.array(z.strictObject({ name: z.string(), target: index })).optional()
+})
+
 /** What the names in one module stand for. The lists run parallel to those in its facts. */
 export const moduleLinksSchema = z.strictObject({
   /** Each target once. Everything else is a position in this list. */
   targets: z.array(linkTarget),
   imports: z.array(index),
+  /** What each name in an import stands for. */
+  names: z.array(z.array(index)),
   /** A star export points at the module it repeats. */
   exports: z.array(index),
   calls: z.array(z.strictObject({ target: index, passes: z.array(index) })),
   effects: z.array(index.nullable()),
+  handoffs: z.array(linkedHandoff),
   symbols: z.array(
     z.strictObject({ symbol: index, alias: index.optional(), base: index.optional() })
   )
 })
 
 export type LinkTarget = z.infer<typeof linkTarget>
+export type LinkedHandoff = z.infer<typeof linkedHandoff>
 export type ModuleLinks = z.infer<typeof moduleLinksSchema>

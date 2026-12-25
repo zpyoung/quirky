@@ -1,4 +1,5 @@
 import type { ModuleContract, ModuleFacts, Reference } from '../extraction/module-facts'
+import { linkedHandoff } from './handoff-linking'
 import type { LinkTarget, ModuleLinks } from './module-links'
 import type { ModuleResolution } from './module-resolver'
 
@@ -9,7 +10,7 @@ type LinkedModules = {
   resolve: (importer: string, specifier: string) => ModuleResolution
 }
 
-type View = Pick<ModuleContract, 'symbols' | 'imports' | 'exports' | 'commonJs'> & {
+export type View = Pick<ModuleContract, 'symbols' | 'imports' | 'exports' | 'commonJs'> & {
   path: string
   /** Symbols by the one they are a member of. */
   members: ReadonlyMap<number | null, readonly number[]>
@@ -327,8 +328,20 @@ export function linkModule(
         return found
     }
   }
+  const linking = {
+    read,
+    view,
+    intern,
+    symbol: (at: View, symbol: number) =>
+      new ReferenceWalk(modules, view).declarations(at, [symbol], [])
+  }
   const links = {
     imports: facts.imports.map((_, index) => intern(imported(index))),
+    names: facts.imports.map(({ names }, index) =>
+      names.map(({ imported: name }) =>
+        intern(read({ to: 'import', import: index, members: name === '*' ? [] : [name] }))
+      )
+    ),
     exports: facts.exports.map((entry) => {
       switch (entry.kind) {
         case 'star':
@@ -351,6 +364,7 @@ export function linkModule(
         passes: passes.map((one) => intern(read(one)))
       }
     }),
+    handoffs: facts.handoffs.map((handoff) => linkedHandoff(handoff, linking)),
     effects: facts.effects.map(({ target }) => (target ? intern(read(target)) : null)),
     symbols: facts.symbols.flatMap(({ alias, base }, symbol) =>
       alias || base

@@ -111,3 +111,10 @@ export function keyName(node: t.Node, computed: boolean): string | null {
   // Other string keys stay out: they can hold any text, and this index stores no source.
   return node.type === 'StringLiteral' && /^[\w$-]{1,128}$/.test(node.value) ? node.value : null
 }
+
+/** The name an object gives a function, by which code that holds the object calls it. */
+export function objectMember(node: FunctionNode | t.ObjectProperty): string | undefined {
+  return node.type === 'ObjectMethod' || node.type === 'ObjectProperty'
+    ? (keyName(node.key, node.computed) ?? undefined)
+    : undefined
+}

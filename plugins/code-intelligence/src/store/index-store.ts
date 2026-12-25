@@ -6,6 +6,7 @@ import {
   type GenerationRecord,
   type PartitionKey
 } from './index-generation'
+import { LINK_KEY_BYTES, LinkKeyIndex } from './link-key-index'
 import { pack, shardDigest, unpack, type ShardParts } from './shard-body'
 
 type ShardKind = 'facts' | 'links'
@@ -56,6 +57,7 @@ const ticketRow = z.object({ id: number, next_ticket: number })
 const idRow = z.object({ id: number })
 const scopeRow = z.object({ id: number, project_key: text, workspace_id: text })
 const totalRow = z.object({ total: number })
+const bytesRow = z.object({ bytes: number })
 const moduleRow = z.object({
   path: text,
   content_digest: text,
@@ -79,12 +81,15 @@ export class IndexStore {
   private readonly builds = new Set<Build>()
   /** Null after a delete, when the next question has to count again. */
   private used: number | null = null
+  private readonly linkKeys: LinkKeyIndex
 
   constructor(
     private readonly db: DatabaseSync,
     private readonly quotaBytes = INDEX_QUOTA_BYTES,
     private readonly now: () => number = Date.now
-  ) {}
+  ) {
+    this.linkKeys = new LinkKeyIndex(db)
+  }
 
   begin(key: PartitionKey): Build {
     const row = ticketRow.parse(
@@ -142,7 +147,14 @@ export class IndexStore {
   save(
     build: Build,
     kind: ShardKind,
-    shard: { key: string; recipe?: string; outline: unknown; body: unknown; contract?: unknown }
+    shard: {
+      key: string
+      recipe?: string
+      outline: unknown
+      body: unknown
+      contract?: unknown
+      keys?: readonly string[]
+    }
   ): number {
     const { hostId, projectKey } = build.key
     const parts: ShardParts = {
@@ -152,11 +164,15 @@ export class IndexStore {
       body: pack(shard.body),
       contract: shard.contract === undefined ? null : pack(shard.contract)
     }
+    const keys = shard.keys ?? []
     const size =
-      parts.body.byteLength + (parts.contract?.byteLength ?? 0) + Buffer.byteLength(parts.outline)
+      parts.body.byteLength +
+      (parts.contract?.byteLength ?? 0) +
+      Buffer.byteLength(parts.outline) +
+      keys.length * LINK_KEY_BYTES
     this.makeRoom(build, size)
-    const { id } = idRow.parse(
-      this.db
+    const id = inTransaction(this.db, () => {
+      const row = this.db
         .prepare(
           `INSERT INTO shards
              (host_id, project_key, kind, key, recipe, outline, body, contract, digest, bytes, created_at)
@@ -179,7 +195,10 @@ export class IndexStore {
           size,
           this.now()
         )
-    )
+      const saved = idRow.parse(row).id
+      this.linkKeys.replace(saved, keys)
+      return saved
+    })
     this.used = this.used === null ? null : this.used + size
     build.pins.add(id)
     return id
@@ -288,6 +307,17 @@ export class IndexStore {
     }
     const { content_digest: contentDigest, ...rest } = moduleRow.parse(next)
     return { ...rest, contentDigest }
+  }
+
+  /** The modules of a partition whose links carry a key, in the order of their paths. */
+  modulesWith(partition: number, key: string, limit: number): string[] {
+    return this.linkKeys.modules(partition, key, limit)
+  }
+
+  /** What reading a shard costs, or null when it is gone. */
+  bytes(id: number): number | null {
+    const row = this.db.prepare('SELECT bytes FROM shards WHERE id = ?').get(id)
+    return row ? bytesRow.parse(row).bytes : null
   }
 
   body(id: number): unknown {

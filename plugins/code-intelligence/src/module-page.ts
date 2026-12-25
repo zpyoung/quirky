@@ -11,7 +11,9 @@ export const MODULE_SECTIONS = [
   'regions',
   'exits',
   'effects',
-  'tests'
+  'tests',
+  'handoffs',
+  'declarations'
 ] as const
 
 export type ModuleSection = (typeof MODULE_SECTIONS)[number]
@@ -73,6 +75,27 @@ function sectionRows(
       })
     case 'tests':
       return facts.tests.map((row, index) => ({ ...owned(row, index), body: nameOf(row.body) }))
+    case 'handoffs':
+      return facts.handoffs.map(({ call, transport, role, certain, forwarded }, index) => {
+        const { handler, exposes, ...known } = links.handoffs[index]!
+        const { owner, range } = facts.calls[call]!
+        return {
+          index,
+          call,
+          owner: nameOf(owner),
+          range,
+          transport,
+          role,
+          certain,
+          ...(forwarded ? { forwarded } : {}),
+          ...known,
+          ...(handler === undefined ? {} : { handler: target(handler) }),
+          // A preload script can hand out a thousand functions. trace_flow finds each by its name.
+          ...(exposes ? { exposed: exposes.length } : {})
+        }
+      })
+    case 'declarations':
+      return (facts.plugin?.declarations ?? []).map((row, index) => ({ ...row, index }))
     case 'guards':
     case 'regions':
     case 'exits':

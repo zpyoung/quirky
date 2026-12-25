@@ -2,7 +2,7 @@ import { z } from 'zod'
 import { digestSchema } from '../content-digest'
 
 /** Raise this when the same source would give other facts or links. Old shards are then rebuilt. */
-export const EXTRACTOR_VERSION = 1
+export const EXTRACTOR_VERSION = 2
 
 /** Names of properties that follow a reference, such as `list` in `api.list`. */
 const MAX_MEMBER_DEPTH = 8
@@ -150,6 +150,74 @@ const testFact = z.strictObject({
   range
 })
 
+/** Where code hands work to code it doesn't call: another process, a listener or a plugin. */
+export const handoffTransport = z.enum([
+  /** Renderer to main. */
+  'electron-ipc',
+  /** Main to renderer. */
+  'electron-push',
+  'preload-bridge',
+  'runtime-rpc',
+  'event',
+  'plugin-command',
+  'plugin-request',
+  'plugin-export',
+  'plugin-job'
+])
+
+const contractName = z.discriminatedUnion('to', [
+  /** The only strings the index keeps, and only when they have the shape of a contract name. */
+  z.strictObject({ to: z.literal('name'), name: z.string(), constant: reference.optional() }),
+  /** A template: the fixed text around each computed part. */
+  z.strictObject({ to: z.literal('pattern'), parts: z.array(z.string()) }),
+  /** A constant, told apart by its declaration, since its value isn't read. */
+  z.strictObject({ to: z.literal('constant'), constant: reference }),
+  z.strictObject({ to: z.literal('dynamic'), reason: z.enum(['computed', 'parameter']) })
+])
+
+const handoffFact = z.strictObject({
+  /** The call that sends or registers. */
+  call: index,
+  transport: handoffTransport,
+  role: z.enum(['send', 'handle']),
+  /** False when only the shape of the call suggests this transport. */
+  certain: z.boolean(),
+  name: contractName,
+  /** What an event is emitted or listened for on. */
+  scope: reference.optional(),
+  /** The plugin a request names, and the version it asks for. */
+  provider: contractName.optional(),
+  version: index.nullable().optional(),
+  handler: reference.optional(),
+  /** Set when a local function sends for its caller, which named the contract in this call. */
+  forwarded: flag
+})
+
+export const declarationKind = z.enum([
+  'command',
+  'tool',
+  'panel',
+  'workflow',
+  'job',
+  'provides',
+  'export',
+  'request',
+  'call'
+])
+
+/** One contribution in a `quirky-plugin.json`. Declaring something registers nothing yet. */
+const pluginDeclaration = z.strictObject({
+  kind: declarationKind,
+  name: z.string(),
+  version: index.nullable(),
+  /** The command that answers. */
+  handler: z.string().nullable(),
+  /** The plugin a request or a call goes to. */
+  provider: z.string().nullable(),
+  consumers: z.array(z.string()),
+  range
+})
+
 /** Everything a syntax pass learns from one file. It names no path and holds no source text. */
 export const moduleFactsSchema = z.strictObject({
   /** `partial` facts come from a file with syntax errors, `failed` ones hold nothing. */
@@ -163,7 +231,10 @@ export const moduleFactsSchema = z.strictObject({
   regions: z.array(regionFact),
   exits: z.array(exitFact),
   effects: z.array(effectFact),
-  tests: z.array(testFact)
+  tests: z.array(testFact),
+  handoffs: z.array(handoffFact),
+  /** Only for a plugin manifest, which has no code. */
+  plugin: z.strictObject({ key: z.string(), declarations: z.array(pluginDeclaration) }).optional()
 })
 
 /** The part of a module other modules can depend on. It has no positions, so moving code keeps it. */
@@ -189,6 +260,10 @@ export type ModuleContract = z.infer<typeof moduleContractSchema>
 
 export type CallFact = z.infer<typeof callFact>
 export type EffectFact = z.infer<typeof effectFact>
+export type ContractName = z.infer<typeof contractName>
+export type HandoffFact = z.infer<typeof handoffFact>
+export type HandoffTransport = z.infer<typeof handoffTransport>
+export type PluginDeclaration = z.infer<typeof pluginDeclaration>
 
 export function withMembers(target: Reference, added: readonly string[]): Reference {
   if (added.length === 0) {

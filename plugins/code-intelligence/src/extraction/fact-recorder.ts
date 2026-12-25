@@ -42,7 +42,8 @@ export function emptyFacts(state: FactState): ModuleFacts {
     regions: [],
     exits: [],
     effects: [],
-    tests: []
+    tests: [],
+    handoffs: []
   }
 }
 

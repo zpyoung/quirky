@@ -3,6 +3,7 @@ import { digestOf, digestSchema } from '../content-digest'
 import { moduleContract } from '../extraction/module-contract'
 import { EXTRACTOR_VERSION, type ModuleFacts } from '../extraction/module-facts'
 import type { SourceLanguage } from '../extraction/source-language'
+import { linkKeysOf } from '../resolution/link-keys'
 import type { ModuleLinks } from '../resolution/module-links'
 import type { CallCounts } from './index-generation'
 
@@ -81,12 +82,14 @@ function callCounts({ calls, targets }: ModuleLinks): CallCounts {
 export function linksShard(
   recipe: string,
   dependencies: LinksOutline['dependencies'],
-  links: ModuleLinks
+  links: ModuleLinks,
+  module: { path: string; facts: ModuleFacts }
 ) {
   const outline: LinksOutline = {
     digest: digestOf(links),
     dependencies,
     calls: callCounts(links)
   }
-  return { key: digestOf([recipe, dependencies]), recipe, outline, body: links }
+  const keys = linkKeysOf(module.path, module.facts, links)
+  return { key: digestOf([recipe, dependencies]), recipe, outline, body: links, keys }
 }

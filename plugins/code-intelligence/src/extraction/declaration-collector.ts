@@ -102,7 +102,7 @@ export class DeclarationCollector {
   }
 
   /** A function written inline, such as an argument or a returned closure. */
-  callback(node: FunctionNode, frame: Frame, label: string): number {
+  callback(node: FunctionNode, frame: Frame, label: string, member?: string): number {
     const known = this.reader.symbols.get(node)
     if (known !== undefined) {
       return known
@@ -111,6 +111,7 @@ export class DeclarationCollector {
     const symbol = this.recorder.symbol({
       name: this.nested(label, frame),
       kind: 'callback',
+      member,
       node,
       async: node.async || undefined,
       signature: signatureDigest(functionSignature(source, node))

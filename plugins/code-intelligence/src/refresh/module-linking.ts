@@ -60,12 +60,13 @@ export class ModuleLinking {
     if (body === null) {
       throw new MissingShard()
     }
-    const { links, consulted } = linkModule(path, moduleFactsSchema.parse(body), {
+    const facts = moduleFactsSchema.parse(body)
+    const { links, consulted } = linkModule(path, facts, {
       contract: (at) => this.contract(at),
       resolve: (importer, specifier) => this.resolverFor(importer)(specifier)
     })
     const dependencies = consulted.map((at): [string, string] => [at, this.interfaceDigest(at)])
-    const shard = linksShard(recipe, dependencies, links)
+    const shard = linksShard(recipe, dependencies, links, { path, facts })
     return {
       links: this.store.save(this.build, 'links', shard),
       outline: shard.outline,

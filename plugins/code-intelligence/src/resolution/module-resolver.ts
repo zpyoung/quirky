@@ -1,5 +1,5 @@
 import { posix } from 'node:path'
-import { sourceLanguage } from '../extraction/source-language'
+import { isCodePath } from '../extraction/source-language'
 import type { ConfigurationFile } from './configuration-file'
 import type { Json } from './json-value'
 import { linkedProjectPaths, typeScriptProject, type TypeScriptProject } from './typescript-project'
@@ -192,7 +192,7 @@ export class ModuleResolver {
       return null
     }
     // Bundlers give `./icon.svg?raw` a value of their own, not the module's exports.
-    return { to: query === undefined && sourceLanguage(found) ? 'module' : 'file', path: found }
+    return { to: query === undefined && isCodePath(found) ? 'module' : 'file', path: found }
   }
 
   private fileAt(path: string): string | null {

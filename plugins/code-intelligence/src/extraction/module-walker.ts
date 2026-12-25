@@ -3,6 +3,7 @@ import { calleeLabel, inlineFunctions, passedNames } from './call-arguments'
 import type { DeclarationCollector } from './declaration-collector'
 import type { ExpressionReader } from './expression-reference'
 import type { FactRecorder, Frame } from './fact-recorder'
+import type { HandoffRecorder } from './handoff-recorder'
 import { LexicalScope } from './lexical-scope'
 import type { CallFact } from './module-facts'
 import { assignedValue, type ModuleLinkage } from './module-linkage'
@@ -10,6 +11,7 @@ import {
   childNodes,
   hoistedNames,
   isFunctionNode,
+  objectMember,
   patternNames,
   withoutAssertions,
   type FunctionNode
@@ -29,7 +31,8 @@ export class ModuleWalker {
     private readonly values: ValueDeclarations,
     private readonly declarations: DeclarationCollector,
     private readonly linkage: ModuleLinkage,
-    private readonly effects: WriteEffects
+    private readonly effects: WriteEffects,
+    private readonly handoffs: HandoffRecorder
   ) {}
 
   program({ body }: t.Program): void {
@@ -40,6 +43,7 @@ export class ModuleWalker {
     this.declarations.declare(body, frame, { parent: null, lasting: true })
     this.linkage.exports(body, frame)
     this.each(body, frame)
+    this.handoffs.finish()
   }
 
   private each(nodes: readonly (t.Node | null | undefined)[], frame: Frame): void {
@@ -58,7 +62,7 @@ export class ModuleWalker {
 
   private visit(node: t.Node, frame: Frame): void {
     if (isFunctionNode(node)) {
-      this.function(node, frame, '@function')
+      this.function(node, frame, '@function', objectMember(node))
       return
     }
     switch (node.type) {
@@ -83,7 +87,20 @@ export class ModuleWalker {
       case 'VariableDeclarator':
         this.pattern(node.id, frame)
         this.each([node.init], frame)
+        this.handoffs.constant(node, frame)
         return
+      case 'ObjectProperty': {
+        if (node.computed) {
+          this.visit(node.key, frame)
+        }
+        const value = withoutAssertions(node.value)
+        if (isFunctionNode(value)) {
+          this.function(value, frame, '@function', objectMember(node))
+        } else {
+          this.visit(node.value, frame)
+        }
+        return
+      }
       case 'IfStatement':
       case 'ConditionalExpression':
         this.recorder.keepIfUsed(() => {
@@ -268,14 +285,15 @@ export class ModuleWalker {
     }
   }
 
-  private function(node: FunctionNode, frame: Frame, label: string): void {
-    const owner = this.declarations.callback(node, frame, label)
+  private function(node: FunctionNode, frame: Frame, label: string, member?: string): void {
+    const owner = this.declarations.callback(node, frame, member ? `@${member}` : label, member)
     const { parent, static: isStatic } = this.recorder.facts.symbols[owner]!
     const scope = new LexicalScope(frame.scope, this.runs++)
     if (node.type === 'FunctionExpression' && node.id) {
       scope.bind(node.id.name, this.reader.symbol(owner))
     }
     scope.bindLocals(node.params.flatMap(patternNames))
+    this.handoffs.parameters(owner, node, scope)
     const self =
       node.type === 'ArrowFunctionExpression'
         ? frame.self
@@ -374,6 +392,7 @@ export class ModuleWalker {
     const passes = passedNames(node.arguments, (value) => this.reader.read(value, frame))
     this.recordCall({ kind, node, callee: node.callee, functions: callbacks, passes }, frame)
     recordTest(node, frame, this.recorder, this.reader)
+    this.handoffs.record(node, frame)
   }
 
   private recordCall(

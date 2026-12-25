@@ -3,7 +3,7 @@ import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 
 /** Raise this when stored rows change shape. An index can be rebuilt, so old ones are dropped. */
-export const INDEX_SCHEMA_VERSION = 1
+export const INDEX_SCHEMA_VERSION = 2
 
 /** IDs are never used twice, so a refresh can't publish into rows that replaced the ones it knew. */
 const SCHEMA_SQL = `
@@ -49,6 +49,13 @@ CREATE TABLE modules (
 ) STRICT, WITHOUT ROWID;
 CREATE INDEX modules_facts ON modules(facts);
 CREATE INDEX modules_links ON modules(links);
+
+CREATE TABLE link_keys (
+  shard INTEGER NOT NULL REFERENCES shards(id) ON DELETE CASCADE,
+  key INTEGER NOT NULL,
+  PRIMARY KEY (shard, key)
+) STRICT, WITHOUT ROWID;
+CREATE INDEX link_keys_key ON link_keys(key);
 `
 
 export class UnsupportedIndexVersion extends Error {
@@ -105,9 +112,9 @@ function openFile(file: string): DatabaseSync {
       db.exec('PRAGMA journal_mode = WAL')
       db.exec('PRAGMA foreign_keys = OFF')
       inTransaction(db, () => {
-        db.exec(
-          'DROP TABLE IF EXISTS modules; DROP TABLE IF EXISTS shards; DROP TABLE IF EXISTS partitions'
-        )
+        for (const table of ['link_keys', 'modules', 'shards', 'partitions']) {
+          db.exec(`DROP TABLE IF EXISTS ${table}`)
+        }
         db.exec(SCHEMA_SQL)
         db.exec(`PRAGMA user_version = ${INDEX_SCHEMA_VERSION}`)
       })
