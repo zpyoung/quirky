@@ -13,6 +13,7 @@ import { assignmentBlockers, completionBlockers } from './bot-assignment-readine
 import { assertIndependentReviewer, refuseAssignment } from './bot-assignment-rules'
 import { stableHash, type BotAssignmentRow } from './bot-assignment-store'
 import type { BotAssignmentCaller } from './bot-assignments'
+import { isSameCommit } from './bot-commit-identity'
 
 export type BotAssignmentResultInput = {
   assignmentId: string
@@ -143,12 +144,14 @@ export class BotAssignments extends BotAssignmentLifecycle implements MercuryAss
           refuseAssignment('not-ready', 'Evidence names the commit it judged, once one exists.')
         }
         // only Quirky's own PR refresh moves the head, never a commit a judge names
-        if (commitSha !== subject.headSha) {
+        if (!isSameCommit(commitSha, subject.headSha)) {
           refuseAssignment(
             'stale-commit',
             `The head is ${subject.headSha} now; judge that commit instead of ${commitSha}.`
           )
         }
+        // readiness and staling match evidence to the head by its exact spelling
+        commitSha = subject.headSha
       } else {
         commitSha = null
       }
@@ -215,7 +218,7 @@ export class BotAssignments extends BotAssignmentLifecycle implements MercuryAss
 
   /** A new head commit: earlier evidence stops counting, and whoever relies on it hears so. */
   private moveHead(row: BotAssignmentRow, headSha: string): void {
-    if (row.headSha === headSha) {
+    if (row.headSha !== null && isSameCommit(row.headSha, headSha)) {
       return
     }
     const at = this.now()
@@ -257,7 +260,8 @@ export class BotAssignments extends BotAssignmentLifecycle implements MercuryAss
     this.rows.write(() => {
       for (const row of this.rows.withPullRequest(prUrl)) {
         const root = this.rows.get(row.rootAssignmentId)
-        if (row.kind === 'implement' && root?.state === 'open' && row.headSha !== headSha) {
+        const known = row.headSha !== null && isSameCommit(row.headSha, headSha)
+        if (row.kind === 'implement' && root?.state === 'open' && !known) {
           this.moveHead(row, headSha)
           moved += 1
         }

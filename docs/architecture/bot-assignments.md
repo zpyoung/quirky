@@ -34,9 +34,9 @@ are the ones the desktop, workstream and phone show:
 A new head commit, seen by Quirky's PR refresh or carried by the implementation's own result,
 stales every piece of evidence judged at another commit and wakes whoever judged it. A judge never
 moves the head: evidence naming any other commit, a monitor's included, is refused as
-`stale-commit`. A root's completion is a ready
-result for you. Nothing here merges, releases or deploys; that stays with your rules and
-`bot_pr_merge`.
+`stale-commit`. An abbreviated or uppercase id of the head is the same commit, not a new one. A
+root's completion is a ready result for you. Nothing here merges, releases or deploys; that stays
+with your rules and `bot_pr_merge`.
 
 A reviewer is never the implementer: the same bot, or a worker session that also carried the
 implementation, is refused as `self-review`.
