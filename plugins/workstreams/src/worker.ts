@@ -319,7 +319,7 @@ export default definePlugin({
       )
     })
 
-    // 7 frozen scope.* v1 providers for quirky.pipelines (#1058) and generic consumers
+    // scope.* v1 providers for quirky.pipelines (#1058) and generic consumers
     const scopeHandlers: [
       string,
       (
@@ -332,6 +332,7 @@ export default definePlugin({
       ['scope.get', (p, pk, _c, input) => p.get(pk, input)],
       ['scope.changes', (p, pk, _c, input) => p.changes(pk, input)],
       ['scope.acquire', (p, pk, c, input) => p.acquire(pk, c, input)],
+      ['scope.renew', (p, pk, c, input) => p.renew(pk, c, input)],
       ['scope.release', (p, pk, _c, input) => p.release(pk, input)],
       ['scope.startWorker', (p, pk, _c, input) => p.startWorker(pk, input)],
       [
