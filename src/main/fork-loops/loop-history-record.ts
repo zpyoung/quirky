@@ -1,6 +1,8 @@
 import { isPlainIdentifier, type LoopAttempt } from '../../shared/fork-loops/loop-attempt'
 import type { LoopDecisionRecord } from '../../shared/fork-loops/adaptive-decision-record'
+import { isGoalVerified, type GoalEvidence } from '../../shared/fork-loops/adaptive-loop-view'
 import { toMicros } from '../../shared/fork-loops/loop-budget-terms'
+import { hasDoneSignal } from '../../shared/fork-loops/loop-decision'
 import {
   checkpointStanding,
   decisionReason,
@@ -22,6 +24,9 @@ import { evaluatorCliForAgent } from './loop-evaluator'
 export type LoopFacts = {
   attempts: { count: number; iterations: number; interrupted: number }
   iterations: { unpriced: number; evaluated: number; interrupted: number; first: number }
+  recentIterations: GoalEvidence['recentIterations']
+  /** The states its queue items are in, each once. */
+  queue: NonNullable<GoalEvidence['queue']>
   checkpoints: {
     seq: number
     at: number
@@ -140,14 +145,24 @@ function policyOf({ config, preset, revisions }: StoredLoop): LoopRecord['policy
   }
 }
 
-function outcomeOf({ loop, decisions }: LoopHistorySource): LoopRecord['outcome'] {
+function outcomeOf({ loop, facts, decisions }: LoopHistorySource): LoopRecord['outcome'] {
   if (loop.state !== 'completed') {
     return loop.state === 'stopped' ? 'stopped' : null
   }
-  const { adaptive, done } = loop.config
-  const isVerified = adaptive
-    ? decisions.at(-1)?.explanation.outcome === 'succeeded'
-    : done.check !== undefined || done.evaluator !== undefined
+  const { config, objective } = loop
+  const decision = decisions.at(-1)
+  const { recentIterations, queue } = facts
+  const isVerified = config.adaptive
+    ? isGoalVerified(
+        {
+          config,
+          ...(objective ? { objective: { revision: objective.revision, decision } } : {}),
+          recentIterations,
+          queue
+        },
+        config.adaptive
+      )
+    : hasDoneSignal(config.done)
   return isVerified ? 'verified' : 'finished-unverified'
 }
 

@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { z } from 'zod'
+import { adaptiveLoopStatus } from '../../shared/fork-loops/adaptive-loop-view'
 import type { LoopConfig } from '../../shared/fork-loops/loop-types'
 import type { LoopRecord } from '../../shared/plugins/loop-history'
 import { adaptiveLoop, budgetOf, scriptTurns, TESTS_PASS } from './loop-budget.test-support'
@@ -476,6 +477,28 @@ describe('what a loop could not measure', () => {
       outcome: 'finished-unverified',
       objective: { signals: { command: 0, evaluator: 0, rubric: 0 } }
     })
+  })
+})
+
+describe('a goal that was met', () => {
+  it('is verified only when the Loops page says so too', async () => {
+    const h = createHarness({
+      paid: true,
+      workspace: 'folder',
+      loop: { worktreeId: 'folder:notes' },
+      config: adaptiveLoop({ protectedPaths: ['.env'] })
+    })
+    await h.run()
+    const service = serviceOf(h)
+    service.start()
+    expect(recordOf(h)).toMatchObject({ pauseReason: 'protected-path', outcome: null })
+    await resume(h, service)
+
+    // the check passed, but nobody could see whether the folder's protected file changed
+    const loop = service.get(LOOP)
+    expect(loop?.state).toBe('completed')
+    expect(loop && adaptiveLoopStatus(loop, h.state.clock)).toBe('result-unknown')
+    expect(recordOf(h)).toMatchObject({ state: 'ended', outcome: 'finished-unverified' })
   })
 })
 

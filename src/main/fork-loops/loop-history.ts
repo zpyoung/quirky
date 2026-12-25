@@ -12,6 +12,10 @@ import {
   type LoopRecord
 } from '../../shared/plugins/loop-history'
 import { LOCAL_EXECUTION_HOST_ID } from '../../shared/execution-host'
+import {
+  IterationEndReasonSchema,
+  LOOP_RECENT_ITERATIONS_LIMIT
+} from '../../shared/fork-loops/loop-types'
 import { pageAfter } from '../plugins/plugin-cursor-page'
 import { operationDigest } from '../plugins/plugin-workflow-store'
 import type Database from '../sqlite/sync-database'
@@ -49,6 +53,14 @@ const ITERATION_FACTS = `SELECT
   COALESCE(SUM(end_reason = 'interrupted'), 0) AS interrupted,
   COALESCE(SUM(n = 1 AND attempt = 0), 0) AS first
   FROM iterations WHERE loop_id = ?1`
+
+/** The iterations a loop's snapshot shows, newest first. */
+const RECENT_FACTS = `SELECT end_reason AS endReason,
+  CASE WHEN json_valid(diff_json) THEN json_extract(diff_json, '$.added') END AS added
+  FROM iterations WHERE loop_id = ?1
+  ORDER BY n DESC, attempt DESC LIMIT ${LOOP_RECENT_ITERATIONS_LIMIT}`
+
+const QUEUE_FACTS = `SELECT DISTINCT state FROM queue_items WHERE loop_id = ?1 ORDER BY state`
 
 const CHECKPOINT_FACTS = `SELECT seq, at, objective_revision AS objectiveRevision,
   json_extract(iteration_json, '$.n') AS n, json_extract(iteration_json, '$.attempt') AS attempt,
@@ -94,6 +106,10 @@ const TOTAL_FACTS = `SELECT
 const FactsSchema = z.object({
   attempts: z.object({ count, iterations: count, interrupted: count }),
   iterations: z.object({ unpriced: count, evaluated: count, interrupted: count, first: count }),
+  recentIterations: z.array(
+    z.object({ endReason: IterationEndReasonSchema.nullable(), added: count.nullable() })
+  ),
+  queue: z.array(z.object({ state: z.enum(['pending', 'in-flight', 'done']) })),
   checkpoints: z.array(
     z.object({
       seq: count,
@@ -141,6 +157,8 @@ function readFacts(db: Database.Database, loopId: string) {
     ledger: one(LEDGER_FACTS),
     attempts: one(ATTEMPT_FACTS),
     iterations: one(ITERATION_FACTS),
+    recentIterations: all(RECENT_FACTS),
+    queue: all(QUEUE_FACTS),
     checkpoints: all(CHECKPOINT_FACTS),
     restores: all(RESTORE_FACTS),
     questions: all(QUESTION_FACTS),
