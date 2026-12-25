@@ -2,7 +2,7 @@
   "version": 1,
   "id": "quirky-core-plugins",
   "revision": 5,
-  "sourceRevision": "69efbf058d0598719275dae328827513a545b4f6",
+  "sourceRevision": "e13c63e930089d3347e4582f1b7fcb555fd71f39",
   "scope": {
     "project": "zpyoung/quirky",
     "member": {
@@ -195,7 +195,7 @@
           {
             "path": "plugins/workstreams/src/domain/workstream-decisions.ts",
             "declares": ["settleDecision"],
-            "digest": "b28133d48c5dee67c58f411044db2b0bb2449bd4dae768eab60a455692cb3522"
+            "digest": "de5681a5e1fbd6911a6602fa5d3324739838a43f74ebb59a0690ff2b52d95762"
           },
           {
             "path": "plugins/workstreams/src/domain/workstream-decision-withdrawal.ts",
@@ -270,7 +270,7 @@
           {
             "path": "plugins/pipelines/src/engine/stage-advance.ts",
             "declares": ["advanceCurrentStage"],
-            "digest": "bc9f01be8e555ff695a0391014ff97e5c968c9475bd10d47e07a02ef6d0d4469"
+            "digest": "27860823b6621e4a0caff68c79ca889b75afe8aa993553a949194fe97c490a44"
           },
           {
             "path": "plugins/pipelines/src/engine/stage-transitions.ts",
