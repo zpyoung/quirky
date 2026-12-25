@@ -1,5 +1,6 @@
 import { join } from 'node:path'
 import { PipelineRunStore } from '../../../plugins/pipelines/src/engine/run-store'
+import { withStageCompletions } from '../../../plugins/pipelines/src/history/stage-completion'
 import { PipelinesDb } from '../../../plugins/pipelines/src/store/pipelines-db'
 import { WorkstreamsDb } from '../../../plugins/workstreams/src/store/workstreams-db'
 import type { PluginRecoveryHost } from './plugin-recovery-host'
@@ -110,6 +111,64 @@ export function countWork(host: PluginRecoveryHost, projectKey: string): WorkCou
     launchRequests: host.agents.launchRequests,
     sessionsStarted: host.agents.sessions.size,
     promptsDelivered: host.agents.sends.length
+  }
+}
+
+export type QualificationCounters = {
+  /** Stage cards whose answer was applied to the run. */
+  answersApplied: number
+  /** Stages a run ended up passing. A repeat shows in the run's revision, not here. */
+  stagesPassed: number
+  /** Passed stages whose current verdict is a check or review Quirky could verify. */
+  verified: number
+  /** Passed stages a person or a liaison approved, with nothing verified. */
+  approved: number
+  /** Passed reviews where Quirky did not check that the reviewer was another agent. */
+  reviewUnchecked: number
+  /** Check commands whose result a stage kept. */
+  checksRun: number
+  /** Pull requests a run or the issue records, plus the issue being marked done. */
+  deliveriesClaimed: number
+}
+
+export type CountedIssue = { status: string; linkedWork: { kind: string }[] }
+
+export function countQualification(
+  host: PluginRecoveryHost,
+  projectKey: string,
+  issue?: CountedIssue
+): QualificationCounters {
+  const db = new PipelinesDb(host.dataDirectory('pipelines'))
+  let details
+  try {
+    const { history } = new PipelineRunStore(db)
+    details = readRuns(host, projectKey).map((run) => ({
+      run,
+      detail: withStageCompletions(history.getRunDetail(projectKey, run.runId), run)!
+    }))
+  } finally {
+    db.db.close()
+  }
+  const stages = details.flatMap(({ run }) => Object.values(run.stages))
+  const kinds = details
+    .flatMap(({ detail }) => detail.stages)
+    .map((stage) => stage.completion?.kind ?? '')
+  const ofKind = (...wanted: string[]) => kinds.filter((kind) => wanted.includes(kind)).length
+  return {
+    answersApplied: stages
+      .flatMap((stage) => stage.decisions)
+      .filter((decision) => decision.state === 'settled' && !decision.notApplied).length,
+    stagesPassed: stages.filter((stage) => stage.status === 'passed').length,
+    verified: ofKind('verified'),
+    approved: ofKind('approved', 'liaison-approved', 'accepted'),
+    reviewUnchecked: ofKind('review-unchecked'),
+    checksRun: stages
+      .flatMap((stage) => stage.gateResults)
+      .filter((result) => result.command !== null && result.outcome !== 'unavailable').length,
+    deliveriesClaimed:
+      details.filter(({ run }) => run.oneOff?.prUrl).length +
+      (issue?.linkedWork.filter((link) => link.kind === 'pr').length ?? 0) +
+      (issue?.status === 'done' ? 1 : 0)
   }
 }
 

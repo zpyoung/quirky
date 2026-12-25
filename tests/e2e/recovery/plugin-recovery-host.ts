@@ -87,16 +87,22 @@ type Processes = {
  * `worker` loss kills the child that made the call. `host` loss kills every child and discards all
  * host memory; `restart()` then rebuilds the host from the same files.
  */
+const requestedRoute = z.object({ pluginKey: z.string(), name: z.string(), version: z.number() })
+
 export class PluginRecoveryHost {
   readonly boundaries = new ExitBoundaries((loss, worker) =>
     loss === 'host' ? this.exitHost() : this.killWorker(worker)
   )
   readonly agents: CountedAgentRuntime
   readonly logs: string[] = []
+  /** Every alert sent towards a paired phone, across restarts. */
+  readonly alerts: unknown[] = []
   /** The commit the Git workspace is at; a test moves it. */
   headOid = 'a'.repeat(40)
   /** Answers a host call in place of the real host, keyed `<plugin key> <method or request>`. */
   readonly intercepts = new Map<string, () => unknown>()
+  /** Every route one plugin called on another, as `<caller> <provider> <name>@<version>`. */
+  readonly requested: string[] = []
   private live: Processes | null = null
 
   private constructor(
@@ -195,7 +201,9 @@ export class PluginRecoveryHost {
     const ledger = new NeedsYouLedger({ hold, persistence: held, hostId: 'local' })
     setNeedsYouLedger(ledger)
     const needsYouRuntime = {
-      dispatchMobileNotification: () => {},
+      dispatchMobileNotification: (alert: unknown) => {
+        this.alerts.push(alert)
+      },
       listProjects: () => [],
       listFolderWorkspaces: () => folders
     }
@@ -355,6 +363,11 @@ export class PluginRecoveryHost {
         ? `${method} ${params.name}`
         : method
     const boundary = `${plugin.pluginKey} ${route}`
+    const called = requestedRoute.safeParse(params)
+    if (method === 'requests.send' && called.success) {
+      const { pluginKey, name, version } = called.data
+      this.requested.push(`${plugin.pluginKey} ${pluginKey} ${name}@${version}`)
+    }
     await this.untilExited(live)
     await this.boundaries.cross(`${boundary} requested`, plugin.pluginKey)
     const intercept = this.intercepts.get(boundary)
@@ -425,6 +438,14 @@ export class PluginRecoveryHost {
     return result
   }
 
+  /** What the host tells one plugin about another's route. */
+  available(
+    from: PluginName,
+    query: { pluginKey: string; name: string; version: number; projectKey: string }
+  ): Promise<unknown> {
+    return this.hostCall(this.running(), this.plugin(from), 'availability.check', query)
+  }
+
   /** Runs the plugin's background job once if it is due, as `PluginWorkflows.advance` does. */
   async runJob(name: PluginName): Promise<boolean> {
     const { jobs } = this.running()
@@ -477,13 +498,23 @@ export class PluginRecoveryHost {
     return itemId
   }
 
-  /** Answers a card through `needsYou.answer`, as the desktop does. */
-  async answer(itemId: string, optionId: string): Promise<unknown> {
+  /** Answers a card through `needsYou.answer`, as the desktop or the paired phone does. */
+  async answer(
+    itemId: string,
+    optionId: string,
+    from: 'desktop' | 'phone' = 'desktop',
+    text?: string
+  ): Promise<unknown> {
     const method = NEEDS_YOU_METHODS.find(({ name }) => name === 'needsYou.answer')
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the handler reads only the caller and the runtime members given above.
-    const context = { runtime: this.running().runtime, caller: DESKTOP_RPC_CALLER } as never
+    const context = {
+      runtime: this.running().runtime,
+      ...(from === 'phone'
+        ? { caller: { kind: 'paired-device', deviceId: PAIRED_DEVICE }, clientKind: 'mobile' }
+        : { caller: DESKTOP_RPC_CALLER })
+    } as never
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the params match `needsYou.answer`, which a direct call does not parse.
-    const params = { itemId, optionId, surface: 'desktop' } as never
+    const params = { itemId, optionId, surface: from, ...(text ? { text } : {}) } as never
     return method?.handler(params, context, () => {})
   }
 

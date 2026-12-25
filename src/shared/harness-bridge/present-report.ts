@@ -3,19 +3,20 @@
 // action. The templates for coding work take plain data instead, and write the summary themselves.
 
 import { z } from 'zod'
-import { proseProblems } from './report-plain-text'
+import { proseProblems, recordClaimProblems } from './report-plain-text'
 import { benchmarkV1 } from './report-templates/benchmark-template'
 import type {
   CodingTemplate,
   DecisionDescriptor,
   DrawnTemplate
 } from './report-templates/coding-template'
+import { decisionForms } from './report-templates/decision-form'
 import { decisionV1 } from './report-templates/decision-template'
 import { planV1 } from './report-templates/plan-template'
 import type { RecordedChecks } from './report-templates/recorded-checks'
 import { progressV1, type RequestStanding } from './report-templates/request-progress'
 import { behaviorReviewV1, reviewV1 } from './report-templates/review-templates'
-import { line } from './report-templates/template-fields'
+import { line, reportedByAgent } from './report-templates/template-fields'
 import { isPlainObject, utf8Length } from '../view-spec/view-spec-check-state'
 import {
   MAX_COLUMNS,
@@ -59,6 +60,15 @@ export function reportTemplate(report: unknown): ReportTemplateId {
   return asked.data?.template ?? 'report.v1'
 }
 
+/** The report in a `present` call as the chat stored it. `ask` stands beside the report there. */
+export function reportOfCall(input: unknown): unknown {
+  if (!isPlainObject(input)) {
+    return input
+  }
+  const { ask: _ask, ...report } = input
+  return report
+}
+
 type AdaptedReport =
   | {
       ok: true
@@ -66,6 +76,8 @@ type AdaptedReport =
       summary: string
       spec: ViewSpec
       decision: DecisionDescriptor | null
+      /** The view holds a form that asks for `decision`. */
+      asks: boolean
       /** It names checks, so it has to be read again with what Quirky recorded about them. */
       asksForChecks: boolean
     }
@@ -124,6 +136,23 @@ function fromMetrics(content: unknown, path: string): SectionNode {
   return { node: { type: 'stack', children: rows } }
 }
 
+/** Where the agent's own words read like a record of Quirky's. The fields of one row count as one
+ *  text too, since a view draws them side by side. */
+function recordClaims(content: unknown, path: string): ViewValidationError[] {
+  if (typeof content === 'string') {
+    return recordClaimProblems(content).map((message) => ({ path, message }))
+  }
+  if (typeof content !== 'object' || content === null) {
+    return []
+  }
+  const fields = Object.entries(content)
+  const inFields = fields.flatMap(([key, value]) =>
+    recordClaims(value, Array.isArray(content) ? `${path}[${key}]` : `${path}.${key}`)
+  )
+  const sideBySide = fields.flatMap(([, value]) => (typeof value === 'string' ? [value] : []))
+  return inFields.length > 0 ? inFields : recordClaims(sideBySide.join(' '), path)
+}
+
 const SECTION_CONTENT = {
   metrics: fromMetrics,
   table: fromFields('table'),
@@ -162,7 +191,15 @@ function sectionNode(section: Record<string, unknown>, path: string): SectionNod
     return { errors: [{ path, message: `needs exactly one of ${allowed}` }] }
   }
   const content = SECTION_CONTENT[kind](section[kind], `${path}.${kind}`)
-  if (title === undefined || 'errors' in content) {
+  if ('errors' in content) {
+    return content
+  }
+  // Code is quoted as it is, whatever it says.
+  const claims = recordClaims(kind === 'code' ? { title } : section, path)
+  if (claims.length > 0) {
+    return { errors: claims }
+  }
+  if (title === undefined) {
     return content
   }
   return checkedNode(
@@ -179,6 +216,9 @@ function reportV1({ title, sections }: ReportEnvelope): SectionNode | { spec: Vi
     return { errors }
   }
   const children = nodes.flatMap((node) => ('node' in node ? [node.node] : []))
+  if (sections.some((section) => section.status !== undefined)) {
+    children.push({ type: 'kv', props: { items: [reportedByAgent()] } })
+  }
   return { spec: { title, root: { type: 'stack', children } } }
 }
 
@@ -236,17 +276,53 @@ function adaptCoding(
   raw: Record<string, unknown>,
   template: keyof typeof CODING_TEMPLATES,
   recorded: RecordedChecks,
-  standing: RequestStanding | null
+  standing: RequestStanding | null,
+  asks: boolean
 ): AdaptedReport {
   const envelope = codingEnvelopeSchema.safeParse(raw)
   if (!envelope.success) {
     return refused(named(envelope.error.issues))
   }
   const { title, data } = envelope.data
-  return adaptDrawn(template, title, CODING_TEMPLATES[template](data, recorded, standing))
+  const draw = (asked: boolean) => CODING_TEMPLATES[template](data, recorded, standing, asked)
+  const asking = asks ? adaptAsking(template, title, draw) : null
+  return asking ?? adaptDrawn(template, title, draw(false))
 }
 
-const NOTHING_KNOWN_YET: RequestStanding = { agent: 'working', delegated: [], ended: null }
+/** The report with its question as a form, or null when a view can't put it. */
+function adaptAsking(
+  template: ReportTemplateId,
+  title: string,
+  draw: (asked: boolean) => DrawnTemplate
+): AdaptedReport | null {
+  const first = draw(true)
+  const forms = first.ok && first.decision ? decisionForms(first.decision) : []
+  for (const { interaction, nodes: form, saysQuestion } of forms) {
+    // A form that can't say the question leaves it to the report above it.
+    const drawn = saysQuestion ? first : draw(false)
+    if (!drawn.ok || proseProblems(drawn.summary).length > 0) {
+      return null
+    }
+    const { summary, nodes, decision, asksForChecks } = drawn
+    const root = { type: 'stack', children: [...nodes, ...form] }
+    const checked = checkViewSpec({ title, interaction, root }, { interaction: true })
+    if (checked.ok) {
+      return {
+        ok: true,
+        template,
+        summary,
+        spec: checked.spec,
+        decision,
+        asks: true,
+        asksForChecks
+      }
+    }
+  }
+  return null
+}
+
+/** A run the agent opened in a chat that has no message to answer. */
+const NO_REQUEST: RequestStanding = { agent: 'working', delegated: [], ended: 'no-request' }
 
 function adaptProgress(
   raw: Record<string, unknown>,
@@ -255,11 +331,7 @@ function adaptProgress(
 ): AdaptedReport {
   const envelope = progressEnvelopeSchema.safeParse(raw)
   return envelope.success
-    ? adaptDrawn(
-        'progress.v1',
-        envelope.data.title,
-        progressV1(recorded, standing ?? NOTHING_KNOWN_YET)
-      )
+    ? adaptDrawn('progress.v1', envelope.data.title, progressV1(recorded, standing ?? NO_REQUEST))
     : refused(named(envelope.error.issues))
 }
 
@@ -275,7 +347,7 @@ function adaptDrawn(
   const problems = proseProblems(summary)
   const checked = checkViewSpec({ title, root: { type: 'stack', children: nodes } })
   return checked.ok && problems.length === 0
-    ? { ok: true, template, summary, spec: checked.spec, decision, asksForChecks }
+    ? { ok: true, template, summary, spec: checked.spec, decision, asks: false, asksForChecks }
     : refused(
         [...problems, ...(checked.ok ? [] : checked.errors.map(({ message }) => message))].map(
           (message) => ({ path: 'data', message })
@@ -285,11 +357,13 @@ function adaptDrawn(
 
 /** The view and summary of a report an agent wrote, or what is wrong with each of its fields.
  *  `recorded` is what Quirky knows of the chat's checks, for the templates that name some, and
- *  `standing` of the request a card is kept current for. */
+ *  `standing` of the request a card is kept current for. With `asks` the view also asks for the choice
+ *  its rows offer, where a view can. */
 export function adaptReport(
   raw: unknown,
   recorded: RecordedChecks = null,
-  standing: RequestStanding | null = null
+  standing: RequestStanding | null = null,
+  asks = false
 ): AdaptedReport {
   if (!isPlainObject(raw)) {
     return refused([{ path: 'report', message: 'must be an object' }])
@@ -304,14 +378,18 @@ export function adaptReport(
     return adaptProgress(raw, recorded, standing)
   }
   if (template !== 'report.v1') {
-    return adaptCoding(raw, template, recorded, standing)
+    return adaptCoding(raw, template, recorded, standing, asks)
   }
   const envelope = envelopeSchema.safeParse(raw)
   if (!envelope.success) {
     return refused(named(envelope.error.issues))
   }
-  const { summary } = envelope.data
-  const problems = proseProblems(summary).map((message) => ({ path: 'summary', message }))
+  const { title, summary } = envelope.data
+  const problems = [
+    ...recordClaims(title, 'title'),
+    ...recordClaims(summary, 'summary'),
+    ...proseProblems(summary).map((message) => ({ path: 'summary', message }))
+  ]
   const drawn = reportV1(envelope.data)
   if (problems.length > 0 || !('spec' in drawn)) {
     return refused([...problems, ...('errors' in drawn ? drawn.errors : [])])
@@ -324,6 +402,7 @@ export function adaptReport(
         summary,
         spec: checked.spec,
         decision: null,
+        asks: false,
         asksForChecks: false
       }
     : refused(checked.errors.map(({ message }) => ({ path: 'report', message })))

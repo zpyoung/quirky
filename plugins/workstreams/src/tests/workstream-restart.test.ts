@@ -810,6 +810,13 @@ async function liaisonFixture() {
     running.delete(sessionId)
     return { status: 'stopped' }
   })
+  vi.mocked(f.sessions.inspect).mockImplementation(async ({ sessionId }) => ({
+    found: true,
+    state: running.has(sessionId) ? 'idle' : 'ended',
+    workspaceId: f.ws.homeWorkspaceId,
+    hostId: 'local',
+    waitingReason: null
+  }))
   const toggle = (enabled: boolean, operationId: string) =>
     f.coordination.setLiaisonEnabled({ ...f.input, operationId, enabled })
   const saved = () => {

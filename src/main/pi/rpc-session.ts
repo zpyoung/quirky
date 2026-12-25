@@ -185,14 +185,18 @@ export class PiRpcSession {
         } else if (frame.type === 'subagent_entries' || frame.type === 'subagent_events') {
           this.transcripts.receive(frame)
         } else {
+          const turnBefore = this.lane.openTurnId
           this.turns.receive(frame)
+          const turn = this.lane.openTurnId
           if (frame.type === 'agent_start') {
-            this.harness?.runStarted(this.lane.openTurnId)
+            this.harness?.runStarted(turn)
+          } else if (turnBefore !== null && turn !== null && turn !== turnBefore) {
+            this.harness?.runContinuesIn(turn)
           } else if (frame.type === 'tool_execution_start' || frame.type === 'tool_execution_end') {
             const { data: tool } = piRpcToolEventSchema.safeParse(frame)
             if (tool) {
               const phase = frame.type === 'tool_execution_start' ? 'start' : 'end'
-              this.harness?.toolReported({ ...tool, phase }, this.lane.openTurnId)
+              this.harness?.toolReported({ ...tool, phase }, turn)
             }
           }
         }

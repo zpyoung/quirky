@@ -72,19 +72,13 @@ const correction = CHECK_CORRECTION_CONTRACT
 const checkCorrection = defineHostModule(correction, {
   requests: {
     decide: hostRequest(correction.requests.decide, async ({ calls }, call) => {
-      const { checks, runBoundary, turnId, signal } = call
-      if (!checks || !runBoundary || turnId === null) {
+      const { checks, runBoundary, signal } = call
+      const boundary = checks && (await runBoundary?.())
+      if (!checks || !boundary || boundary.turnId === null) {
         const [remaining, operationId] = [0, null]
         return { action: 'finish' as const, reason: 'unavailable', remaining, operationId }
       }
-      const boundary = await runBoundary()
-      return checks.decideCorrection({
-        source: 'run-end',
-        turnId,
-        calls,
-        signal,
-        ...boundary
-      })
+      return checks.decideCorrection({ source: 'run-end', calls, signal, ...boundary })
     })
   },
   events: {

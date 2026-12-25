@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto'
 import { sha256Hex, type WorkstreamsDb } from '../store/workstreams-db'
 import type { DecisionPorts } from './workstream-decision-delivery'
 import { askOwner, type AskOwnerOutcome } from './workstream-decision-dispatch'
@@ -11,12 +12,26 @@ import {
 
 type LiaisonQuestion = { projectKey: string; workstreamId: string; decisionId: string }
 
-export function activeLiaisonSession(ws: WorkstreamRecord): string | null {
-  return ws.liaisonEnabled ? ws.liaisonSessionId : null
+/** When the question passes to the owner, or null when only the owner can answer it. */
+export function liaisonAnswersBy(
+  ws: Pick<WorkstreamRecord, 'liaisonEnabled' | 'liaisonSessionId'>,
+  decision: Pick<WorkstreamDecision, 'floor' | 'requestedAt'>
+): number | null {
+  const ownerOnly =
+    !ws.liaisonEnabled ||
+    !ws.liaisonSessionId ||
+    (decision.floor !== null &&
+      LIAISON_ROUTING_POLICY.requireOwnerForFloors.includes(decision.floor))
+  return ownerOnly ? null : decision.requestedAt + LIAISON_ROUTING_POLICY.batchWindowMs
 }
 
-function isWithdrawnByClose(ws: WorkstreamRecord, decision: WorkstreamDecision): boolean {
-  return decision.withdrawnByCloseAt !== undefined && decision.lifecycleEpoch === ws.lifecycleEpoch
+/** A close stamp outlives a reopen; only a partly failed close still holds its questions back. */
+export function isWithdrawnByClose(ws: WorkstreamRecord, decision: WorkstreamDecision): boolean {
+  return (
+    ws.status === 'closing' ||
+    ws.status === 'archived' ||
+    (decision.withdrawnByCloseAt !== undefined && ws.status !== 'active')
+  )
 }
 
 function liaisonPrompt(ws: WorkstreamRecord, decision: WorkstreamDecision): string {
@@ -37,19 +52,17 @@ function liaisonPrompt(ws: WorkstreamRecord, decision: WorkstreamDecision): stri
   ].join('\n\n')
 }
 
-/** Tells the running liaison about a question once; `unavailable` means the owner has to be asked. */
+/** Tells the running liaison about a question once; `unavailable` or `timed_out` asks the owner. */
 async function signalLiaison(
   db: WorkstreamsDb,
   sessions: DecisionPorts['sessions'],
   { projectKey, workstreamId, decisionId }: LiaisonQuestion,
   nowMs: () => number
-): Promise<'waiting' | 'not_open' | 'unavailable'> {
+): Promise<'waiting' | 'not_open' | 'unavailable' | 'timed_out'> {
   const ws = db.getWorkstream(projectKey, workstreamId)
   const decision = ws?.decisions.find((entry) => entry.id === decisionId)
   if (
     !ws ||
-    ws.status === 'closing' ||
-    ws.status === 'archived' ||
     decision?.state !== 'awaiting-liaison' ||
     // its domain owner answers it, and Ownership escalates it when nobody does
     decision.consultation ||
@@ -57,15 +70,15 @@ async function signalLiaison(
   ) {
     return 'not_open'
   }
-  const sessionId = activeLiaisonSession(ws)
-  if (
-    !sessionId ||
-    !sessions ||
-    nowMs() - decision.requestedAt >= LIAISON_ROUTING_POLICY.batchWindowMs
-  ) {
+  const sessionId = ws.liaisonSessionId
+  const answersBy = liaisonAnswersBy(ws, decision)
+  if (!sessionId || !sessions || answersBy === null) {
     return 'unavailable'
   }
   const signalId = `decision:${decisionId}:${decision.reopenCount}:liaison:${sha256Hex(sessionId).slice(0, 16)}`
+  if (answersBy <= nowMs()) {
+    return db.getReceipt(projectKey, signalId) ? 'timed_out' : 'unavailable'
+  }
   if (db.getReceipt(projectKey, signalId)) {
     return 'waiting'
   }
@@ -98,6 +111,7 @@ export function moveToOwner(
     operationId: string
     question?: string
     options?: WorkstreamDecisionOption[]
+    notice?: string
   },
   submitOperationId: string | undefined
 ) {
@@ -112,7 +126,9 @@ export function moveToOwner(
     if (target.withdrawnByCloseAt !== undefined && !isWithdrawnByClose(latest, target)) {
       // close recorded the old generation as withdrawn, so its card could never be withdrawn again
       target.reopenCount += 1
+      target.approvalId = null
       delete target.withdrawnByCloseAt
+      delete target.unsentReason
     }
     target.state = 'waiting-on-you'
     target.question = input.question ?? target.question
@@ -120,6 +136,16 @@ export function moveToOwner(
     target.lifecycleEpoch = latest.lifecycleEpoch
     if (submitOperationId) {
       target.submitOperationId = submitOperationId
+    }
+    if (input.notice) {
+      latest.activity.push({
+        id: `act_${randomUUID().slice(0, 8)}`,
+        kind: 'decision',
+        actor: 'system',
+        summary: `${input.notice} ${target.question}`,
+        payload: { decisionId: target.id, floor: target.floor, state: target.state },
+        createdAt: now
+      })
     }
     latest.revision += 1
     latest.updatedAt = now
@@ -138,10 +164,13 @@ export async function askLiaison(
   nowMs: () => number
 ): Promise<AskOwnerOutcome> {
   const question = { projectKey, workstreamId, decisionId }
-  if ((await signalLiaison(db, ports.sessions, question, nowMs)) !== 'unavailable') {
+  const signal = await signalLiaison(db, ports.sessions, question, nowMs)
+  if (signal !== 'unavailable' && signal !== 'timed_out') {
     return { status: 'not_open' }
   }
   const operationId = `decision:${decisionId}:liaison-fallback`
-  moveToOwner(db, nowMs, { ...question, operationId }, ports.ownerApprovals && operationId)
+  const { fallbackToOwnerNotice, timedOutNotice } = LIAISON_ROUTING_POLICY
+  const notice = signal === 'timed_out' ? timedOutNotice : fallbackToOwnerNotice
+  moveToOwner(db, nowMs, { ...question, operationId, notice }, ports.ownerApprovals && operationId)
   return askOwner(db, ports.ownerApprovals, question, nowMs)
 }

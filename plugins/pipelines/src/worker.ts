@@ -3,6 +3,8 @@ import { z } from 'zod'
 import { pipelineDefinitionSchema } from './domain/pipeline-schema'
 import { PipelineRunStore } from './engine/run-store'
 import { withStageCompletions } from './history/stage-completion'
+import { createRequestScopePort } from './engine/scope-port'
+import { readStageWait } from './engine/stage-wait-status'
 import { recheckProjectUsage } from './history/usage-recheck'
 import { syncProjectUsage } from './history/usage-sync'
 import { DefinitionLibrary, LibraryError } from './library/definition-library'
@@ -177,7 +179,13 @@ async function handlePanelRead(context: Context, rawInput: unknown) {
       await syncProjectUsage(context, history, projectKey)
       const run = runs.getRun(projectKey, input.runId)
       const detail = withStageCompletions(history.getRunDetail(projectKey, input.runId), run)
-      return detail && { ...detail, launch: oneOffLaunchState(runs, run) }
+      return (
+        detail && {
+          ...detail,
+          launch: oneOffLaunchState(runs, run),
+          wait: await readStageWait(createRequestScopePort(context), run)
+        }
+      )
     }
     return { tierOverrides: library.getTierOverrides(projectKey) }
   } finally {
@@ -424,7 +432,7 @@ export default definePlugin({
               library: new DefinitionLibrary(db),
               approved: new Set(catalog.approved)
             }
-            const { engine, scope, gates } = buildRuntimeCoordinators(syncContext, opened)
+            const { engine, scope, gates, oneOff } = buildRuntimeCoordinators(syncContext, opened)
             runs.replay.artifacts.purgeExpired()
             for (let index = 0; index < catalog.approved.length; index += 2) {
               if (Date.now() >= deadline) {
@@ -442,6 +450,7 @@ export default definePlugin({
                   } catch (error) {
                     console.error('Could not resume waiting pipeline stages', projectKey, error)
                   }
+                  await oneOff.refuseExpiredStarts(projectKey, deadline)
                 })
               )
             }

@@ -9,7 +9,7 @@ const REMEMBERED_ANSWERS = 256
 
 type Work = { digest: string; answer: Promise<unknown>; abort: AbortController }
 
-/** What a call asks for, to tell a repeat of it from another call under its id. */
+/** What a call asks, whatever its id: a repeat has the same. */
 export function callDigest(frame: HarnessCall): string {
   const { type, run, module, name } = frame
   const body = frame.type === 'request' ? frame.params : frame.payload

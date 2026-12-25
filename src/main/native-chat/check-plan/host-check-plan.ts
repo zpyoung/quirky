@@ -19,7 +19,9 @@ import {
   type CheckEvidence,
   type CheckPlanServiceDeps
 } from './check-plan-service'
-import { readGitHubChecks } from './ci-check-evidence'
+import { readWorkspaceCheckInput } from './workspace-check-input'
+import { digestOf } from './check-policy'
+import { readProviderChecks } from './ci-check-evidence'
 
 // Within the time a module gives its request.
 const TURN_END_LIMIT_MS = 5_000
@@ -31,6 +33,8 @@ export type ChatCheckPlan = {
   /** As of now, for a reader in the middle of a turn. What is being corrected reads as pending. */
   current(): Promise<VerificationChecklist | null>
   evidence(checkId: string): Promise<CheckEvidence | null>
+  /** Names the exact files of the chat's workspace now; null when they can't be read. */
+  files(): Promise<string | null>
   /** Asks for the permitted check that covers each file. It never says one ran. */
   linkTests(source: string, paths: readonly string[]): Promise<void>
   /** Whether one correction may start now. An answer that allows it has already used it up. */
@@ -78,6 +82,11 @@ function chatCheckPlan(
       return judged && corrections.whileRunning(sessionId, judged.checklist)
     },
     evidence: (checkId) => service.evidence(sessionId, checkId),
+    files: async () => {
+      const root = await directory(sessionId)
+      const read = root === null ? null : await readWorkspaceCheckInput(root)
+      return read && read.input.kind !== 'unavailable' ? digestOf(read.input) : null
+    },
     decideCorrection: (run) => corrections.decide(sessionId, run),
     settleCorrection: (operationId, state) => {
       if (corrections.settle(sessionId, operationId, state)) {
@@ -128,7 +137,7 @@ export function createHostCheckPlan(deps: () => HostDeps) {
           }
         : null
     },
-    readCi: readGitHubChecks,
+    readCi: readProviderChecks,
     get logger() {
       return deps().logger
     }

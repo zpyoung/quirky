@@ -25,6 +25,11 @@ import {
   type ScopeTestMetadataRequest,
   type ScopeTestMetadataResult
 } from '../contracts/workstreams-test-metadata-v1'
+import {
+  scopeDecisionStatusResult,
+  type ScopeDecisionStatusRequest,
+  type ScopeDecisionStatusResult
+} from '../contracts/workstreams-decision-status-v1'
 import type { FakeWorkstreamsProvider } from '../contracts/fake-workstreams-provider'
 
 export type WorkstreamsScopePort = {
@@ -42,6 +47,10 @@ export type WorkstreamsScopePort = {
     req: ScopeRequestDecisionRequest
   ): Promise<ScopeRequestDecisionResult>
   testMetadata(projectKey: string, req: ScopeTestMetadataRequest): Promise<ScopeTestMetadataResult>
+  decisionStatus(
+    projectKey: string,
+    req: ScopeDecisionStatusRequest
+  ): Promise<ScopeDecisionStatusResult>
 }
 
 export class ProviderUnavailableError extends Error {
@@ -91,6 +100,9 @@ export function createRequestScopePort(context: Pick<Context, 'requests'>): Work
     },
     async testMetadata(projectKey, req) {
       return scopeTestMetadataResult.parse(await send(projectKey, 'scope.testMetadata', req))
+    },
+    async decisionStatus(projectKey, req) {
+      return scopeDecisionStatusResult.parse(await send(projectKey, 'scope.decisionStatus', req))
     }
   }
 }
@@ -123,6 +135,11 @@ export function createFakeScopePort(provider: FakeWorkstreamsProvider): Workstre
     },
     async testMetadata(projectKey, req) {
       return scopeTestMetadataResult.parse(provider.handle(projectKey, 'scope.testMetadata', req))
+    },
+    async decisionStatus(projectKey, req) {
+      return scopeDecisionStatusResult.parse(
+        provider.handle(projectKey, 'scope.decisionStatus', req)
+      )
     }
   }
 }

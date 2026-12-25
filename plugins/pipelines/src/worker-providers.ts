@@ -9,13 +9,14 @@ import {
   workflowsFindParams,
   workflowsStatusParams
 } from './contracts/pipelines-exports-v1'
-import { operationOutcomeResultV2, runsStartParamsV2 } from './contracts/pipelines-exports-v2'
+import { runsStartParamsV2 } from './contracts/pipelines-exports-v2'
 import { PipelineEngine } from './engine/pipeline-engine'
 import type { PipelineRunStore } from './engine/run-store'
 import { createRequestScopePort, ProviderUnavailableError } from './engine/scope-port'
 import type { GateExecutionPorts } from './gates/gate-evaluator'
 import { exportRunDetailV1, type RunHistoryStore } from './history/run-history'
 import type { DefinitionLibrary } from './library/definition-library'
+import { startOutcome, withLaunch } from './one-off/one-off-start-outcome'
 import {
   isOneOffStartPending,
   OneOffCoordinator,
@@ -25,47 +26,9 @@ import {
 import { oneOffLaunchState, UNCONFIRMED_LAUNCH } from './one-off/one-off-launch-state'
 import { checkPipelineScopeProject } from './pipeline-project-boundary'
 import { registerDefinitionProviders } from './pipeline-definition-providers'
-import type { RunLaunchContext } from './replay/run-evidence'
-import { sha256Hex, type PipelinesDb } from './store/pipelines-db'
+import type { PipelinesDb } from './store/pipelines-db'
 import { registerLiveRunCommands } from './worker-live-runs'
 import { registerReplayProviders } from './worker-replay-providers'
-
-function startOutcome(runs: PipelineRunStore, projectKey: string, operationId: string) {
-  const receipt = runs.getReceipt<Record<string, unknown>>(projectKey, operationId, 'oneoff.start')
-  const refusedReason = receipt?.result?.status === 'refused' ? receipt.result.reason : null
-  if (typeof refusedReason === 'string') {
-    // a run whose stage agent was refused is saved and stopped; the refusal is the outcome.
-    return { status: 'refused' as const, operationId, reason: refusedReason }
-  }
-  const applied = runs.getAppliedRun(projectKey, `apply_${sha256Hex(operationId).slice(0, 20)}`)
-  if (applied) {
-    return {
-      status: 'committed' as const,
-      operationId,
-      reference: { kind: 'pipeline-run' as const, runId: applied.runId, scopeId: applied.scopeId }
-    }
-  }
-  if (!receipt?.result) {
-    return { status: 'missing' as const, operationId }
-  }
-  if (receipt.result.status === 'started' && typeof receipt.result.runId === 'string') {
-    const run = runs.getRun(projectKey, receipt.result.runId)
-    return {
-      status: 'committed' as const,
-      operationId,
-      reference: {
-        kind: 'pipeline-run' as const,
-        runId: receipt.result.runId,
-        ...(run ? { scopeId: run.scopeId } : {})
-      }
-    }
-  }
-  return {
-    status: 'refused' as const,
-    operationId,
-    reason: typeof receipt.result.reason === 'string' ? receipt.result.reason : undefined
-  }
-}
 
 export type OpenedPluginContext = {
   db: PipelinesDb
@@ -187,7 +150,10 @@ export function registerProviderCommands(
     }
   })
 
-  const pendingStarts = new Map<string, { digest: string; completion: Promise<unknown> }>()
+  const pendingStarts = new Map<
+    string,
+    { digest: string; completion: Promise<ReturnType<typeof startOutcome>> }
+  >()
 
   const readOperation = async (context: Context, rawInput: unknown, version: 1 | 2) => {
     const { operationId } = operationsGetParams.parse(rawInput)
@@ -201,14 +167,7 @@ export function registerProviderCommands(
         return { status: 'pending', operationId }
       }
       const outcome = startOutcome(opened.runs, projectKey, operationId)
-      if (version === 1 || outcome.status !== 'committed') {
-        return outcome
-      }
-      const run = opened.runs.getRun(projectKey, outcome.reference.runId)
-      return operationOutcomeResultV2.parse({
-        ...outcome,
-        launch: oneOffLaunchState(opened.runs, run) ?? { state: 'saved' }
-      })
+      return version === 1 ? outcome : withLaunch(opened.runs, projectKey, outcome)
     } finally {
       opened.db.close()
     }
@@ -218,11 +177,22 @@ export function registerProviderCommands(
     readOperation(context, input, 2)
   )
 
-  const startRun = async (
-    context: Context,
-    req: z.infer<typeof runsStartParams>,
-    launchContext?: RunLaunchContext
-  ) => {
+  const startRun = async (context: Context, rawInput: unknown, version: 1 | 2) => {
+    const second = version === 2 ? runsStartParamsV2.parse(rawInput) : null
+    const req = second ?? runsStartParams.parse(rawInput)
+    const launchContext = second
+      ? {
+          acceptanceCriteria: second.acceptanceCriteria,
+          lineage: second.lineage,
+          requirements: second.requirements,
+          mechanism: second.mechanism
+        }
+      : undefined
+    // reviewed instructions can be long and private, so a version 2 refusal keeps only what names it.
+    const refusedRequest = second
+      ? { operationId: req.operationId, workspace: req.workspace, tracker: req.tracker }
+      : req
+    const goal = second?.prompt ?? req.brief
     const opened = await deps.openContextDb(context)
     try {
       const projectKey = singleProject(context, opened.approved)
@@ -231,7 +201,7 @@ export function registerProviderCommands(
       const input = {
         workspaceId: req.workspace,
         pipelineId,
-        goal: req.brief,
+        goal,
         trackerRef: req.tracker,
         launchContext
       }
@@ -241,9 +211,14 @@ export function registerProviderCommands(
         reason: 'operation_input_changed'
       }
       const digest = startRequestDigest(input)
+      // the shared start answers as version 1 does; launch is read when each caller is answered.
+      const reply = async (completion: Promise<ReturnType<typeof startOutcome>>) => {
+        const outcome = await completion
+        return version === 1 ? outcome : withLaunch(opened.runs, projectKey, outcome)
+      }
       const pending = pendingStarts.get(key)
       if (pending) {
-        return pending.digest === digest ? await pending.completion : changed
+        return pending.digest === digest ? await reply(pending.completion) : changed
       }
       const start = async () => {
         if (startInputChanged(opened.runs, projectKey, req.operationId, input, 'requestDigest')) {
@@ -253,13 +228,27 @@ export function registerProviderCommands(
         if (prior.status !== 'missing') {
           return prior
         }
-        const refuse = (reason: string) => {
+        const { oneOff } = buildRuntimeCoordinators(context, opened)
+        const startInput = {
+          operationId: req.operationId,
+          workspaceId: req.workspace,
+          workspaceLabel: req.workspace,
+          pipelineId,
+          goal,
+          startedBy: 'plugin' as const,
+          trackerRef: req.tracker,
+          launchContext,
+          expiresAt: req.approval.expiresAt
+        }
+        const refuse = async (reason: string) => {
+          // an earlier attempt may hold the workspace; this throws while that can't be undone.
+          await oneOff.abandon(projectKey, startInput)
           opened.runs.saveReceipt(
             projectKey,
             req.operationId,
             'oneoff.start',
             'refused',
-            req,
+            refusedRequest,
             { status: 'refused', code: reason, reason },
             Date.now()
           )
@@ -275,32 +264,26 @@ export function registerProviderCommands(
           }
         }
         try {
-          const { oneOff } = buildRuntimeCoordinators(context, opened)
-          const started = await oneOff.start(projectKey, {
-            operationId: req.operationId,
-            workspaceId: req.workspace,
-            workspaceLabel: req.workspace,
-            pipelineId,
-            goal: req.brief,
-            startedBy: 'plugin',
-            trackerRef: req.tracker,
-            launchContext
-          })
+          const started = await oneOff.start(projectKey, startInput)
           if (started.status !== 'started') {
-            return { status: 'refused', operationId: req.operationId, reason: started.reason }
+            return {
+              status: 'refused' as const,
+              operationId: req.operationId,
+              reason: started.reason
+            }
           }
           return {
-            status: 'committed',
+            status: 'committed' as const,
             operationId: req.operationId,
             reference: {
-              kind: 'pipeline-run',
+              kind: 'pipeline-run' as const,
               runId: started.run.runId,
               scopeId: started.run.scopeId
             }
           }
         } catch (error) {
           if (error instanceof ProviderUnavailableError) {
-            return refuse(error.reason)
+            return await refuse(error.reason)
           }
           throw error
         }
@@ -308,7 +291,7 @@ export function registerProviderCommands(
       const completion = start()
       pendingStarts.set(key, { digest, completion })
       try {
-        return await completion
+        return await reply(completion)
       } finally {
         pendingStarts.delete(key)
       }
@@ -322,15 +305,8 @@ export function registerProviderCommands(
       opened.db.close()
     }
   }
-
-  registry.command('provide.runs.start', (context, rawInput) =>
-    startRun(context, runsStartParams.parse(rawInput))
-  )
-  registry.command('provide.v2.runs.start', (context, rawInput) => {
-    const { acceptanceCriteria, lineage, requirements, mechanism, ...req } =
-      runsStartParamsV2.parse(rawInput)
-    return startRun(context, req, { acceptanceCriteria, lineage, requirements, mechanism })
-  })
+  registry.command('provide.runs.start', (context, input) => startRun(context, input, 1))
+  registry.command('provide.v2.runs.start', (context, input) => startRun(context, input, 2))
 
   registry.command('provide.runs.preflight', async (context, rawInput) => {
     const { workspaceId, hostId } = z

@@ -119,6 +119,11 @@ export class HarnessBridge {
     this.turns.started(turnId)
   }
 
+  /** The agent run goes on under another turn. */
+  runContinuesIn(turnId: string): void {
+    this.turns.continuesIn(turnId)
+  }
+
   /** Pi reported a tool call, whose row is on its way to the chat. */
   toolStarted(toolCallId: string): void {
     this.tools.start(toolCallId)
@@ -386,9 +391,11 @@ export class HarnessBridge {
     frame: HarnessCall,
     signal: AbortSignal
   ): Promise<unknown> {
-    const module = this.usableModule(modules, frame.module)
+    this.usableModule(modules, frame.module)
     const turnId = await this.turns.turnOf(frame.run, signal)
     signal.throwIfAborted()
+    // Asked again: turned off meanwhile, it would take back what `stopped` let go of.
+    const module = this.usableModule(modules, frame.module)
     const call = this.moduleCall(module, turnId, frame.run, signal)
     if (frame.type === 'request') {
       const request = Object.hasOwn(module.requests, frame.name)
@@ -453,6 +460,7 @@ export class HarnessBridge {
       toolStarted: (toolCallId) => this.tools.whenStarted(toolCallId),
       reported: (name, schema) =>
         records.eventPayloads(scope.session, contract.id, name).map((value) => schema.parse(value)),
+      remember: (name, id, value) => records.remember(scope.session, contract.id, name, id, value),
       command: (name, command, params) =>
         this.command(
           { id: randomUUID(), module: contract.id, name, params: command.params.parse(params) },

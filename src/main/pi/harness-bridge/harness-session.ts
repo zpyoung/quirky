@@ -220,6 +220,10 @@ export class HarnessSession {
     this.bridge.runStarted(turnId)
   }
 
+  runContinuesIn(turnId: string): void {
+    this.bridge.runContinuesIn(turnId)
+  }
+
   /** Pi said that a tool call started or ended. */
   toolReported(report: PiToolReport, turnId: string | null): void {
     this.safely(() => this.bridge.toolReported(report, turnId))

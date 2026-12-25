@@ -52,7 +52,7 @@ until you turn them on, and the agent works the same without them:
 | `shorter-output`   | [Sends long build logs and outdated file reads shorter](#shorter-output).                                                                                                                    | Makes changes |
 | `pinned-context`   | Adds what you pin to each request, and checks what was sent.                                                                                                                                 | Makes changes |
 | `tool-selection`   | [Shows the model only the tools a task needs](#choose-tools-for-a-task).                                                                                                                     | Makes changes |
-| `present`          | Gives the agent a `present` tool that shows a short report with tables and numbers, or a decision, review, plan, benchmark or live progress card.                                            | Makes changes |
+| `present`          | Gives the agent a `present` tool that shows a short report with tables and numbers, or a decision, review, plan, benchmark or live progress card, and can ask you to choose from its items.  | Makes changes |
 | `language-tools`   | Gives the agent [definitions, uses, types and new compiler errors](#ask-about-code) in TypeScript and JavaScript.                                                                            | Makes changes |
 | `edit-versions`    | [Saves what a file held](#versions-of-edited-files) before and after each edit by the agent.                                                                                                 | Reads         |
 
@@ -84,7 +84,7 @@ run on a Mac yet: a module that changes something never runs on an untested vers
 
 - A pin applies to this chat, to every chat in the workspace, or until the goal changes. A new goal
   replaces the old one, along with the pins that belonged to it. A fork starts with copies,
-  and changing one copy leaves the other alone.
+  and changing one copy leaves the other alone. Removing a workspace removes its pins.
 - Pins come after Pi-Bolt's own instructions and your project's `AGENTS.md`. Required ones are sent even
   when they're over the limit; optional ones wait for room, and the sheet says which.
 - What an agent pins, with `quirky rpc agentSession.contextChange`, is a suggestion until you choose
@@ -161,9 +161,10 @@ every module that does, this one runs only on tested versions:
   answer says that it is partial, and nothing is checked by itself. A project that is too much for the server's 3
   GB of memory gets no answer. After a question that failed or took too long, checks wait until one works. In a
   folder without git, a file past the first 100,000 may not be found, and the tool says so.
-- Chats and plugins such as Code Intelligence share one server for each workspace and project file, and none
-  sees another's unsaved or earlier text. The tools work with Code Intelligence turned off. A server stops
-  after five minutes without a question.
+- Chats share one server for each workspace and project file with each other and with plugins that ask through
+  `languageNavigation`, and none sees another's unsaved or earlier text. Code Intelligence keeps its own index
+  and uses no server, so the tools work with it turned off. A server stops after five minutes without a
+  question.
 - When there is no answer, the tool says why and tells the agent to use `grep`, `find` and `read`. That is so for
   another language, for a server that stopped, and for a workspace on another computer.
 - The tools are there from the next message on once the workspace has such a file.

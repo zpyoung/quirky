@@ -73,7 +73,7 @@ function chatIn(workspaceId: string, workspaceKind: 'folder' | 'git-worktree', g
   recorder.opened({
     attempt: 'pi-session',
     origin: { kind: 'new' },
-    toolCalls: () => [{ callId: 'call', state: 'failed', endedAs: 'interrupted' }],
+    toolCalls: () => [{ callId: 'call', name: 'read', state: 'failed', endedAs: 'interrupted' }],
     turns: () => [{ turnId: 'turn-1', state: 'interrupted' }]
   })
   return recorder

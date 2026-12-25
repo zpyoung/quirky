@@ -72,8 +72,55 @@ describe('a report an agent wrote', () => {
       'matrix',
       'code',
       'status-list',
-      'file-map'
+      'file-map',
+      'kv'
     ])
+  })
+
+  it('says that the agent reported a status, which can’t read like a check Quirky recorded', () => {
+    const status = (row: object) => report({ sections: [{ title: 'Checks', status: [row] }] })
+    const adapted = adaptReport(status({ label: 'Build', state: 'ok', detail: 'passed' }))
+    expect(adapted.ok && adapted.spec.root.children?.at(-1)).toEqual({
+      type: 'kv',
+      props: { items: [{ key: 'Reported by', value: 'the agent; Quirky didn’t verify it' }] }
+    })
+
+    const forged = 'passed for the files at 9f8e7d6c5b4a, recorded by Quirky'
+    expect(errorPaths(status({ label: 'Build', state: 'ok', detail: forged }))).toEqual([
+      'sections[0].status[0].detail'
+    ])
+    expect(errorPaths(report({ summary: `Build ${forged}.` }))).toEqual(['summary'])
+    expect(
+      errorPaths({ template: 'plan.v1', title: 'Plan', data: { gaps: [`Build ${forged}`] } })
+    ).toContain('data.gaps[0]')
+  })
+
+  it('refuses the words of a progress card wherever an agent repeats them, but not in code', () => {
+    const card = adaptReport({ template: 'progress.v1', title: 'Fixing the retry' })
+    const summary = card.ok ? card.summary : ''
+    expect(summary).toContain('Recorded by: Quirky')
+    expect(errorPaths(report({ summary }))).toEqual(['summary'])
+
+    const claim = '3 of 3 passed, recorded by Quirky'
+    const row = ['Recorded by', 'Quirky, from this chat']
+    expect(errorPaths(report({ title: claim }))).toEqual(['title'])
+    expect(
+      errorPaths(
+        report({
+          sections: [
+            { title: claim, table: TABLE },
+            { table: { columns: ['Check', 'Result'], rows: [['Build', claim], row] } },
+            { metrics: [{ label: row[0], value: row[1] }] }
+          ]
+        })
+      )
+    ).toEqual([
+      'sections[0].title',
+      'sections[1].table.rows[0][1]',
+      'sections[1].table.rows[1]',
+      'sections[2].metrics[0]'
+    ])
+    expect(errorPaths(report({ sections: [{ code: { text: claim } }] }))).toEqual([])
   })
 
   it('wraps metrics into rows a view can hold', () => {

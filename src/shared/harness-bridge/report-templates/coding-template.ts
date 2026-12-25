@@ -7,7 +7,7 @@ import type { ViewNode } from '../../view-spec/view-spec-types'
 import { plainTextMarkdown } from '../report-plain-text'
 import { anyOutOfDate, checkRows, type RecordedChecks } from './recorded-checks'
 import { updatesRow, type RequestStanding } from './request-progress'
-import { calloutNodes, listNode, type TemplateEvidence } from './template-fields'
+import { calloutNodes, listNode, reportedByAgent, type TemplateEvidence } from './template-fields'
 
 /** One question the shown rows answer, for a surface that can take a reply. */
 export type DecisionDescriptor = {
@@ -43,11 +43,13 @@ export type DrawnTemplate =
     }
   | { ok: false; issues: { path: PropertyKey[]; message: string }[] }
 
-/** `standing` is there for a card that Quirky keeps current, and null for a report that stays. */
+/** `standing` is there for a card that Quirky keeps current, and null for a report that stays.
+ *  `asks` says that a form below the rows puts the question, so nothing else repeats it. */
 export type CodingTemplate = (
   data: unknown,
   recorded: RecordedChecks,
-  standing: RequestStanding | null
+  standing: RequestStanding | null,
+  asks: boolean
 ) => DrawnTemplate
 
 const CAUTIONS = {
@@ -65,10 +67,8 @@ const titledBullets = (title: string, texts: readonly string[]): string[] =>
   bullets(texts).map((list) => `${title}:\n\n${list}`)
 
 function sourceRows({ revision, baseRevision, coverage, checks }: TemplateEvidence) {
-  const verified =
-    checks.length > 0 ? 'only recorded checks come from Quirky' : 'Quirky didn’t verify it'
   return [
-    { key: 'Reported by', value: `the agent; ${verified}` },
+    reportedByAgent(checks.length > 0 ? 'only recorded checks come from Quirky' : undefined),
     { key: 'Revision', value: revision ?? 'not given' },
     ...(baseRevision ? [{ key: 'Compared with', value: baseRevision }] : []),
     { key: 'Evidence', value: coverage ?? 'completeness not stated' }
@@ -91,15 +91,15 @@ function withoutNulls(value: unknown): unknown {
 
 export function codingTemplate<T extends TemplateEvidence>(
   schema: z.ZodType<T>,
-  drawRows: (data: T) => TemplateRows
+  drawRows: (data: T, asks: boolean) => TemplateRows
 ): CodingTemplate {
-  return (raw, recorded, standing) => {
+  return (raw, recorded, standing, asks) => {
     const read = schema.safeParse(withoutNulls(raw))
     if (!read.success) {
       return { ok: false, issues: read.error.issues }
     }
     const { coverage, risks, gaps, checks, revision } = read.data
-    const rows = drawRows(read.data)
+    const rows = drawRows(read.data, asks)
     const caution =
       coverage && coverage !== 'complete'
         ? [CAUTIONS[coverage]]

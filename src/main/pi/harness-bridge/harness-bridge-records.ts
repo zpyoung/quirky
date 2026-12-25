@@ -31,6 +31,9 @@ CREATE TABLE IF NOT EXISTS journal_harness_commands (
 /** Far above any real chat; past it an event is refused aloud rather than an old one dropped. */
 export const HARNESS_EVENTS_PER_CHAT = 5_000
 
+/** Enough for every question of a chat that a person may still answer. */
+const REMEMBERED_PER_NAME = 50
+
 export type HarnessEventRecord = {
   id: string
   module: string
@@ -118,6 +121,12 @@ export class HarnessBridgeRecords {
       ).run(sessionId, event.module, event.name, sessionId, event.module, event.name, keepLatest)
     }
     return 'stored'
+  }
+
+  /** Keeps a host module's own value, read back as its event of that name. The first one stays. */
+  remember(sessionId: string, module: string, name: string, id: string, payload: unknown): void {
+    const event = { id: `${module}:${name}:${id}`, module, name, turnId: null, payload }
+    this.addEvent(sessionId, event, REMEMBERED_PER_NAME)
   }
 
   /** Every payload a chat's module reported under `name`, oldest first. */

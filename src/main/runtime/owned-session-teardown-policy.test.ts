@@ -1,10 +1,12 @@
 import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { spawnWorktreeTarget } from '../../shared/worktree/host-qualified-identity'
 import type { RuntimeClientEvent } from '../../shared/runtime-client-events'
 import type { RuntimeNotifier } from './runtime-notifier-contract'
 import type { AgentBrowserBridge } from '../browser/agent-browser-bridge'
+import type { StructuredAgentSessionHost } from '../native-chat/agent-session-wire/structured-agent-session-host'
+import { setStructuredAgentSessionHost } from '../native-chat/agent-session-wire/structured-agent-session-registry'
 import {
   OWNED_SESSION_KINDS,
   OWNED_SESSION_TEARDOWN,
@@ -46,6 +48,8 @@ function makeRuntime() {
 }
 
 describe('owned-session teardown policy', () => {
+  afterEach(() => setStructuredAgentSessionHost(null))
+
   it('pins the decided policy for every kind and entry point', () => {
     const removal = {
       pty: 'stop',
@@ -153,6 +157,27 @@ describe('owned-session teardown policy', () => {
       await runtime.stopTerminalsForProject(repos[0], { closeStructuredSessions: true })
 
       expect(release.mock.calls.map(([worktreeId]) => worktreeId)).toEqual(released)
+    }
+  )
+
+  it.each([undefined, new Error('the disk is full')])(
+    'a removed workspace’s pins go with it, and can’t hold it back: %s',
+    (failure) => {
+      const { runtime } = makeRuntime()
+      const forgetWorkspace = vi.fn(() => {
+        if (failure) {
+          throw failure
+        }
+      })
+      setStructuredAgentSessionHost(
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a removal reads only these.
+        { chatContext: { forgetWorkspace } } as unknown as StructuredAgentSessionHost
+      )
+      vi.spyOn(console, 'warn').mockImplementation(() => {})
+
+      runtime.releaseRemovedWorktreeHostSessions(TEST_WORKTREE_ID, 'worktree-removal')
+
+      expect(forgetWorkspace).toHaveBeenCalledWith(TEST_WORKTREE_ID)
     }
   )
 

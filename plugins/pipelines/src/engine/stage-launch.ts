@@ -49,6 +49,13 @@ export type StageLaunchResult =
   | { status: 'superseded'; sessionId: string }
   | { status: 'decision-filed'; decisionId: string }
 
+// the host refuses request input over 65,536 bytes of JSON; the other start fields need the rest.
+const MAX_STAGE_BRIEF_BYTES = 60_000
+export const stageBriefSchema = scopeStartWorkerParams.shape.prompt.refine(
+  (brief) => Buffer.byteLength(JSON.stringify(brief)) <= MAX_STAGE_BRIEF_BYTES,
+  `Too big: expected at most ${MAX_STAGE_BRIEF_BYTES} bytes of JSON`
+)
+
 type Started = Extract<
   Awaited<ReturnType<WorkstreamsScopePort['startWorker']>>,
   { status: 'started' }
@@ -256,7 +263,10 @@ async function prepareStageLaunch(
       (entry) => entry.round === stageState.round
     )
   // checked before it is saved, so a request the boundary would reject is never held as unanswered.
-  const parsed = scopeStartWorkerParams.omit({ leaseId: true, token: true }).safeParse({
+  const sendable = scopeStartWorkerParams
+    .omit({ leaseId: true, token: true })
+    .extend({ prompt: stageBriefSchema })
+  const parsed = sendable.safeParse({
     operationId: input.operationId,
     scopeId: run.scopeId,
     expectedEpoch: run.scopeEpoch,

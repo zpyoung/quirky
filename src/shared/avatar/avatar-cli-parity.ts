@@ -163,6 +163,7 @@ export const AVATAR_CLI_PARITY: Readonly<Record<string, AvatarCliParityEntry>> =
   'orchestration worker-show': { verb: 'orchestration.read' },
   'orchestration worker-start': { verb: 'orchestration.run' },
   'orchestration worker-stop': { verb: 'orchestration.run' },
+  'needs-you *': { excluded: 'user-only' },
   // Mints a credential for this machine; only its own user may hand one out.
   pair: { excluded: 'user-only' },
   pdf: { excluded: 'gui' },

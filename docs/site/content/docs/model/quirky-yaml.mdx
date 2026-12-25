@@ -144,7 +144,7 @@ checks:
 | `id`, `title`, `kind` | Required. `kind` is `diagnostics`, `tests`, `ui`, `mobile`, `migration` or `performance`.                                                        |
 | `paths`               | Required. Globs of the files whose changes need this check.                                                                                      |
 | `run`                 | One plain command the agent may run in the workspace. `{files}` stands for the changed files. Pipes, redirects and a second command are refused. |
-| `ci`                  | Names of the GitHub checks that run it instead. `*` matches any text.                                                                            |
+| `ci`                  | Names of the GitHub checks or GitLab jobs that run it instead, as the Checks panel shows them (`test: unit` for GitLab). `*` matches any text.   |
 | `skip`                | Why the repository doesn't run it. Use only one of `run`, `ci` and `skip`.                                                                       |
 | `config`              | Globs of the files that define the check. If the chat changes one, its result doesn't count.                                                     |
 | `busyExit`            | The exit code `run` ends with when another check holds its lock. It shows as unavailable instead of failed.                                      |
@@ -153,7 +153,7 @@ A run on only some of the changed files doesn't pass the check, but a failure on
 
 The list a chat starts with stays in force. If the chat changes `checks`, the checklist says so and earlier passes go out of date. An entry Quirky can't read is left out, and the checklist says the list is incomplete. A changed file that no entry covers shows as open.
 
-Quirky compares a Git workspace by its tree, untracked files included, and a plain folder by the contents of its files. A folder with more than 5,000 files or 128 MB, not counting `.git` and `node_modules`, is too large to compare, so its checks stay open.
+Quirky compares a Git workspace by its tree, untracked files included, and a plain folder by the contents of its files, leaving out `.git`, `.quirky` and `node_modules`. A folder with more than 5,000 files or 128 MB is too large to compare, so its checks stay open.
 
 ## Sharing versus copying ignored paths
 

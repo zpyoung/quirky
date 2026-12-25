@@ -31,6 +31,8 @@ import {
 const unknownSchema = z.strictObject({ unknown: pipelineToken })
 
 export const runsStartParamsV2 = runsStartParams.extend({
+  /** The full instructions the owner reviewed, given to each agent in place of `brief`. */
+  prompt: z.string().min(1).max(24_000).optional(),
   /** Recorded with the run, not added to any agent's instructions. */
   acceptanceCriteria: z.string().min(1).max(16_000).optional(),
   lineage: z
@@ -137,7 +139,7 @@ export const artifactsGetResult = z.discriminatedUnion('state', [
 
 /** What is known about the current stage's agent. Only `confirmed` says one is bound. */
 export const launchStateSchema = z.discriminatedUnion('state', [
-  z.strictObject({ state: z.literal('saved') }),
+  z.strictObject({ state: z.literal('saved'), reason: z.string().max(512).optional() }),
   z.strictObject({
     state: z.literal('pending'),
     stageId: pipelineStageId,

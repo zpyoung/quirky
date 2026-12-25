@@ -64,6 +64,12 @@ function recorder(
   return recording
 }
 
+const stored = (callId: string, end: Omit<JournaledToolCall, 'callId' | 'name'>) => ({
+  callId,
+  name: 'bash',
+  ...end
+})
+const OUTPUT = { head: 'exit 1', byteLength: 6, digest: '0'.repeat(64), truncated: false }
 const callOf = (id: string) => `request-1.${trajectoryCallDigest(KEY, id)}`
 
 let sequence = 0
@@ -235,7 +241,7 @@ describe('a delivery', () => {
 
   it('is refused under a replaced key, and the next one starts a trace of its own', async () => {
     const { gate, events, state } = granting()
-    const recording = recorder(gate, { calls: [{ callId: 'call-1', state: 'completed' }] })
+    const recording = recorder(gate, { calls: [stored('call-1', { state: 'completed' })] })
     await recording.capture(batch(started('call-1')), turnOf)
     const kept = await events()
     const fingerprintKey = `replaced-${KEY}`
@@ -343,8 +349,8 @@ describe('an ending the harness never delivered', () => {
   it('comes from the chat’s stored result, which the harness’s own later replaces', async () => {
     const { gate, events } = granting()
     const calls: JournaledToolCall[] = [
-      { callId: 'call-1', state: 'completed' },
-      { callId: 'call-2', state: 'running' }
+      stored('call-1', { state: 'completed' }),
+      stored('call-2', { state: 'running' })
     ]
     const recording = recorder(gate, { calls })
     await recording.capture(batch(started('call-1'), started('call-2'), settled()), turnOf)
@@ -358,11 +364,18 @@ describe('an ending the harness never delivered', () => {
     expect(outcomes(await events())).not.toContain('success')
   })
 
+  it('is no failure when the turn only completed around the call', async () => {
+    const { gate, events } = granting()
+    const recording = recorder(gate, { calls: [stored('call-1', { state: 'failed' })] })
+    await recording.capture(batch(started('call-1'), settled()), turnOf)
+    expect(outcomes(await events())).toEqual([{ unknown: 'failure_unproven' }])
+  })
+
   it('is an interruption once the process is gone', async () => {
     const { gate, events } = granting()
     const calls: JournaledToolCall[] = [
-      { callId: 'call-1', state: 'failed', endedAs: 'interrupted' },
-      { callId: 'call-2', state: 'failed' }
+      stored('call-1', { state: 'failed', endedAs: 'interrupted' }),
+      stored('call-2', { state: 'failed', output: OUTPUT })
     ]
     const recording = recorder(gate, { calls })
     await recording.capture(

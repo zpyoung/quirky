@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto'
-import type { ElectronApplication } from '@stablyai/playwright-test'
+import { expect, type ElectronApplication } from '@stablyai/playwright-test'
 import { z } from 'zod'
 import {
   buildMobilePluginPanelDocument,
@@ -17,6 +17,20 @@ import {
   PANEL_SHELL_COLOR_SCHEME_PLACEHOLDER,
   PANEL_SHELL_TOKENS_PLACEHOLDER
 } from '../../../src/shared/plugins/plugin-panel-shell'
+import type { PairedMobileSocket } from './paired-mobile-client'
+
+/** Calls over one phone socket; the host closes a panel when the socket that opened it ends. */
+export function panelRequests(socket: PairedMobileSocket) {
+  return async (method: string, params: unknown) => {
+    const id = randomUUID()
+    socket.send(id, method, params)
+    const frame = () => socket.frames.find((f) => f.id === id)
+    await expect
+      .poll(frame, { timeout: 15000, intervals: [10, 30, 100] })
+      .toMatchObject({ ok: true })
+    return frame()?.result
+  }
+}
 
 const actionMessage = z.object({
   nonce: z.string(),

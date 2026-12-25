@@ -48,11 +48,17 @@ jobs:
     timeout-minutes: 20
     env:
       QUIRKY_RECOVERY_REPORT: ${{ github.workspace }}/recovery-report/observations.jsonl
+      # the checkout is the merge commit, so the published result also names the head
+      QUIRKY_PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
     steps:
       - uses: actions/checkout@v6
         with:
           persist-credentials: false
       - uses: ./.github/actions/install-node-dependencies
+        with:
+          cache-electron-package: 'true'
+      # test files that load Electron at once would each download it into the same folder
+      - run: node config/scripts/install-electron-package-binary.mjs
       - name: Interrupt each recorded request at every exit point
         run: |
           mkdir recovery-report

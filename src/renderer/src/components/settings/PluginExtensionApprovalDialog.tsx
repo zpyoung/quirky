@@ -58,7 +58,7 @@ function modulePurpose(id: string): string | null {
     case 'present':
       return translate(
         'auto.components.settings.PluginApproval.modulePresent',
-        'Lets the agent show a short report with tables and numbers in the chat.'
+        'Lets the agent show a short report with tables and numbers in the chat, and ask you to choose from it.'
       )
     case 'language-tools':
       return translate(

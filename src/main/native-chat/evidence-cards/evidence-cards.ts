@@ -6,6 +6,7 @@ import { agentJournalItemKey } from '../../../shared/agent-session-journal-item-
 import {
   adaptReport,
   isKeptCurrent,
+  reportOfCall,
   reportTemplate
 } from '../../../shared/harness-bridge/present-report'
 import {
@@ -35,7 +36,7 @@ import {
 /** Two writes a second for one card at most. */
 const WRITE_GAP_MS = 500
 // Judging a large repository takes a while, and the tool waits four seconds for its answer.
-const CHECKS_LIMIT_MS = 2000
+export const CHECKS_LIMIT_MS = 2000
 const MAX_FOLLOWED_CHATS = 64
 
 type CardJournal = Pick<TurnObserverJournal, 'visitItemsWithLinkage'> &
@@ -218,10 +219,12 @@ export class EvidenceCards {
         body.kind === 'tool-call' &&
         body.name === 'present' &&
         turnScope?.kind === 'turn' &&
-        isKeptCurrent(reportTemplate(body.input)) &&
-        adaptReport(body.input).ok
+        isKeptCurrent(reportTemplate(body.input))
       ) {
-        calls.push({ report: body.input, turnItemId: turnScope.turnItemId })
+        const report = reportOfCall(body.input)
+        if (adaptReport(report).ok) {
+          calls.push({ report, turnItemId: turnScope.turnItemId })
+        }
       }
     })
     if (calls.length === 0) {

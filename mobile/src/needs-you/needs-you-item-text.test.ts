@@ -4,7 +4,7 @@ import {
   type InboxItemInput,
   type InboxItemOrigin
 } from '../../../src/shared/avatar/avatar-types'
-import { originParts } from './needs-you-item-text'
+import { deliveryNote, originParts } from './needs-you-item-text'
 
 const NO_NAMES: InboxItemOrigin = {
   projectLabel: null,
@@ -87,5 +87,21 @@ describe('phone origin names', () => {
     expect(
       originParts({ ...CLEANUP, origin: { ...NO_NAMES, loopLabel: 'Review digest' } })
     ).toEqual(['Review digest'])
+  })
+})
+
+describe('answer delivery note', () => {
+  const answered = {
+    resolution: { by: 'you' as const, at: 1 },
+    origin: { ...NO_NAMES, workspaceLabel: 'Issues' }
+  }
+
+  it('speaks only while the answer is waiting, never for unconfirmed or an older host', () => {
+    expect(deliveryNote({ ...answered, answerDelivery: 'pending' })).toBe(
+      'Sent. Waiting for Issues to pick it up.'
+    )
+    for (const answerDelivery of ['acknowledged', 'unconfirmed', undefined] as const) {
+      expect(deliveryNote({ ...answered, answerDelivery })).toBeNull()
+    }
   })
 })

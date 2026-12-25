@@ -21,6 +21,7 @@ import {
   launchedTerminal,
   openSessions,
   readTerminalAgent,
+  readFreshTerminals,
   readTerminals
 } from './plugin-session-inventory'
 import { launchRow, type LaunchRow, type StartedSession } from './plugin-session-launches'
@@ -347,12 +348,7 @@ export function sessionsOwner(
         return { status: 'stopped' }
       }
       // absent only counts from a fresh process listing; this throws without one.
-      const running = async () =>
-        launchedTerminal(
-          host,
-          session,
-          await readTerminals(host, { requireFreshPtyLiveness: true })
-        )
+      const running = async () => launchedTerminal(host, session, await readFreshTerminals(host))
       const match = launchedTerminal(host, session, await readTerminals(host)) ?? (await running())
       if (match) {
         const response = await host.call('terminal.close', { terminal: match.handle })

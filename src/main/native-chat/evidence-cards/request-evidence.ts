@@ -6,6 +6,8 @@ import type {
   AgentJournalItemBody,
   AgentJournalTurnLifecycle
 } from '../../../shared/agent-session-journal-types'
+import { readAgentJournalTurnOutcome } from '../../../shared/agent-session-turn-record'
+import { agentTurnVerdict } from '../../../shared/agent-turn-outcome'
 import type {
   DelegatedTask,
   RequestEnding,
@@ -77,14 +79,23 @@ function delegatedIn(blocks: readonly NativeChatBlock[]): DelegatedTask[] {
   return [...agents, ...background]
 }
 
-function agentStanding({ state, outcome }: AgentJournalTurnLifecycle): RequestStanding['agent'] {
-  switch (state) {
-    case 'running':
-      return 'working'
-    case 'interrupted':
+/** The chat reads how a turn ended by the same rule, and draws one without a verdict as done. */
+function agentStanding(turn: AgentJournalTurnLifecycle): RequestStanding['agent'] {
+  const { state } = turn
+  if (state === 'running') {
+    return 'working'
+  }
+  switch (agentTurnVerdict({ state, outcome: readAgentJournalTurnOutcome(turn) })) {
+    case 'success':
+    case null:
+      return 'finished'
+    case 'failure':
+      return 'failed'
+    case 'cancellation':
+    case 'superseded':
       return 'stopped'
-    case 'completed':
-      return outcome === 'failure' ? 'failed' : outcome === 'cancellation' ? 'stopped' : 'finished'
+    case 'interruption':
+      return 'interrupted'
     default:
       return 'lost'
   }

@@ -227,7 +227,7 @@ export class TraceRecorder {
         fingerprintKey,
         epoch: `${this.input.generation}.${this.traces}`,
         sequence: 0,
-        calls: new TraceOpenCalls(),
+        calls: new TraceOpenCalls(this.input.scope.agent),
         turns: new TraceOpenTurns(),
         launch: null
       }

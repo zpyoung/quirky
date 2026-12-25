@@ -67,6 +67,18 @@ export { projectChatTurns } from './src/renderer/src/components/chat/chat-turns'
 export { projectStructuredItemsToNativeChat } from './src/shared/structured-agent-session-projection'
 export { structuredAgentSessionCommandTurn } from './src/shared/structured-agent-session-command-turn-identity'
 export { agentJournalSubmissionKey } from './src/shared/agent-session-journal-item-key'
+export { AgentSessionRecoveryCapsule } from './src/main/runtime/agent-session-recovery-capsule'
+export { StructuredAgentRegistry } from './src/main/native-chat/agent-session-wire/structured-agent-registry'
+export { StructuredAgentSessionAdapterRouter } from './src/main/native-chat/agent-session-wire/structured-agent-session-adapter-router'
+export { StructuredAgentSessionHost } from './src/main/native-chat/agent-session-wire/structured-agent-session-host'
+export { claudeAndCodexAgents } from './src/main/native-chat/agent-session-wire/structured-agent-session-adapter-router-test-support'
+export { codexProviderHandle } from './src/shared/agent-session-provider-handle-encoding'
+export { createStructuredAgentSessionLifecycleDelivery } from './src/main/runtime/structured-agent-session-lifecycle-delivery'
+export { createStructuredAgentSessionOwnerProbe } from './src/main/runtime/structured-agent-session-owner-probe'
+export { createStructuredAgentSessionRosterHost } from './src/main/runtime/structured-agent-session-roster-host'
+export { hostTestAttachParams } from './src/main/native-chat/agent-session-wire/structured-agent-session-host-test-data'
+export { readAgentJournalTurn } from './src/shared/agent-session-turn-record'
+export { createStructuredAgentSessionOperationId, structuredAgentSessionPayloadFingerprint } from './src/shared/structured-agent-session-mutation'
 `
 
 // What an older Quirky does with a plugin folder, and how its clients read a chat.
@@ -255,6 +267,7 @@ export async function branchBack(chat, reply = 0) {
  * `anyFormat` lets a chat that starts in the default format go on in another with `speak`.
  * `model` adds to what Pi knows of the stand-in.
  * `contextResources` stands in for Project Resources: it answers a chat's resource entries.
+ * `openWith` opens the chat instead, over the same program, plugin, store and records.
  */
 export async function openHost(
   host,
@@ -278,7 +291,8 @@ export async function openHost(
     api = 'anthropic-messages',
     anyFormat = api !== 'anthropic-messages',
     contextWindow = 200_000,
-    model: modelTraits
+    model: modelTraits,
+    openWith
   }
 ) {
   const root = realpathSync(mkdtempSync(path.join(tmpdir(), 'quirky-bridge-')))
@@ -690,5 +704,28 @@ export async function openHost(
       }
     }
   }
-  return openChat(firstChat)
+  return openWith
+    ? openWith({
+        host,
+        roster,
+        agent,
+        agentDir,
+        environment,
+        project,
+        workspace: { workspaceId: WORKSPACE_IDS[workspaceKind], workspaceKind },
+        stateDirectory,
+        store,
+        journalDatabase,
+        logger,
+        log,
+        decide,
+        requests: () => standin.requests.map(({ body }) => body),
+        async release() {
+          installed.dispose()
+          await standin.stop()
+          host.closeTestJournalHostDatabases()
+          rmSync(root, { recursive: true, force: true, maxRetries: 3 })
+        }
+      })
+    : openChat(firstChat)
 }

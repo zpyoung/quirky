@@ -3,12 +3,14 @@ name: Mobile native render check
 # Paints real parts of the phone app natively on an Android emulator and keeps the screenshots.
 # Each APK is built in its job only, with the app's entry pointed at render-check/<scene>.entry.tsx,
 # so no store build carries it. It uses the debug keystore, no secrets, and is never distributed.
-# A pull request paints mercury-learning, plus mercury-migration once both of its scene files exist.
+# A pull request paints mercury-learning, plus mercury-migration and needs-you-delivery once both of
+# their scene files exist.
 on:
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review, converted_to_draft]
     paths:
       - 'mobile/src/bots/**'
+      - 'mobile/src/needs-you/**'
       - 'mobile/render-check/**'
       - 'mobile/scripts/native-render-check.mjs'
       - 'mobile/scripts/maven-central-mirror.gradle'
@@ -51,6 +53,7 @@ jobs:
           else
             scenes=(mercury-learning)
             if has mercury-migration; then scenes+=(mercury-migration); fi
+            if has needs-you-delivery; then scenes+=(needs-you-delivery); fi
           fi
           for scene in "${scenes[@]}"; do
             [[ "$scene" =~ ^[a-z0-9][a-z0-9-]*$ ]] || { echo "::error::scene names are lowercase words and dashes"; exit 1; }

@@ -42,6 +42,13 @@ export function restartContinuationMessage(
     : AGENT_SESSION_RESTART_CONTINUATION_MESSAGE
 }
 
+/** Whether a message is a continuation Quirky sent, which asks for nothing new. */
+export const isRestartContinuationText = (text: string): boolean =>
+  [
+    AGENT_SESSION_RESTART_CONTINUATION_MESSAGE,
+    AGENT_SESSION_RESTART_WORK_CONTINUATION_MESSAGE
+  ].some((message) => text.startsWith(message))
+
 /**
  * Host-authored journal note marking the send as Quirky's rather than the user's.
  *

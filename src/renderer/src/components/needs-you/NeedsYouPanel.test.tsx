@@ -192,7 +192,8 @@ function update(id: string, title: string, minutesAgo: number): NeedsYouItem {
 }
 
 function ledger(host: NeedsYouHostRef, items: readonly NeedsYouItem[]): NeedsYouHostState {
-  return { ...host, mode: 'ledger', items, waitingWorktreeIds: worktreeKeysWaiting(items) }
+  const waitingWorktreeIds = worktreeKeysWaiting(items)
+  return { ...host, mode: 'ledger', items, waitingWorktreeIds, endedRevision: 0 }
 }
 
 function seed(...hosts: NeedsYouHostState[]): void {
@@ -480,7 +481,7 @@ describe('NeedsYouPanel', () => {
           '1. Add a Rename action directly in the saved formations list, with Save and Cancel controls.\n2. Update only the name and test that it persists after reload with every other detail unchanged.\n\n**Do I have your go-ahead to build WRK-23?**'
       })
     )
-    mocks.answer.mockResolvedValue(undefined)
+    mocks.answer.mockResolvedValue(item)
     const host = ledger(LOCAL, [item])
     seed(host)
     renderPanel()
@@ -573,7 +574,6 @@ describe('NeedsYouPanel', () => {
         needsYouItemView(
           inboxItem({
             kind: 'approval',
-            source: { kind: 'ask', id: 'ask_1' },
             context: change,
             review: { pluginKey: 'quirky.pipelines', projectKey: 'project:shop', recordId: 'fix' }
           })

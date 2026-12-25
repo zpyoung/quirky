@@ -766,7 +766,9 @@ function renderHistory() {
           : null,
         state.historyError ? el('p', { role: 'alert', text: state.historyError }) : null,
         launchNotice(state.selectedRunDetail.launch),
-        ...state.selectedRunDetail.stages.map((stage) => renderRunStage({ el, t }, stage))
+        ...state.selectedRunDetail.stages.map((stage) =>
+          renderRunStage({ el, t }, stage, state.selectedRunDetail.wait)
+        )
       ])
     : el('div', { className: 'card' }, [
         el('p', { text: 'Select a run to inspect stages and costs.' })
@@ -783,7 +785,9 @@ function launchNotice(launch) {
         ? t.launchPending
         : launch?.state === 'refused'
           ? `${t.launchRefused} ${launch.reason}`
-          : null
+          : launch?.state === 'saved' && launch.reason
+            ? t.launchStoppedUnconfirmed
+            : null
   return text ? el('p', { role: 'status', text }) : null
 }
 

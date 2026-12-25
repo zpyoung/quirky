@@ -782,9 +782,10 @@ and its code in the plugin's `src/extension/`.
 The `present` module lets the model show one short report in its own chat. Its tool asks Quirky to
 `publish` a title, a plain summary and typed sections: `metrics`, `table`, `comparison`, `code`,
 `status` or `files`. Quirky checks every field, writes the summary as an ordinary reply and draws
-the sections with the same nodes as `quirky view`, in the built-in view, plugin views
-and on phones. A report can't hold HTML, links, task boxes, fields, buttons or anything that runs, and
-nothing is written to the workspace.
+the sections with the same nodes as `quirky view`, in the built-in view and plugin views. A phone
+shows the summary and says to open the view on desktop, unless the report asks for a choice: that one
+it shows as a card. A report can't hold HTML, links, task boxes, fields, buttons of its own or
+anything that runs, and nothing is written to the workspace.
 
 - **Asked twice, shown once.** The view's id comes from the chat, the tool call and the report, in
   the model's own form or as Pi changed it to fit the tool's schema. A report that is kept current is
@@ -804,14 +805,32 @@ nothing is written to the workspace.
   of progress and one for each benchmark title, so showing it again changes it in place. Quirky
   redraws a card at most twice a second, without a message to the agent, and goes on after a restart.
   Your next message ends it, and so does turning the module off. `/compact` doesn't, nor does a
-  command that an extension answers without starting the agent, such as `/quirky-tools`. An ended
-  card stays as it is, also after a restart. A card you closed stays closed, and only the text above
-  it says how the work ended.
+  command that an extension answers without starting the agent, such as `/quirky-tools`, nor
+  Quirky's own request to continue after a restart. An ended card stays as it is, also after a
+  restart. A card you closed stays closed, and only the text above it says how the work ended. A fork
+  of the chat gets a copy that says it ended. Only Quirky writes in a card: `quirky view update` and
+  `patch` refuse one, and `close` works.
 - **Checks** in a report read as passed only when Quirky recorded that pass for the files as they
   are now, and the agent isn't still correcting that check. Anything else is shown as what the agent
-  says.
+  says, which includes a `status` section. Agent text that says "recorded by Quirky" is refused
+  anywhere but in quoted code.
 - **Choices.** For rows a person could choose from, `publish` also returns a `decision`: the
-  question and the ids of the rows shown. The report itself never shows a control for it.
+  question and the ids of the rows shown. With `ask: true` beside the report, Quirky adds one form
+  under it: a single choice, or as many rows as wanted, with a box for changes or another answer.
+  Nothing is chosen at first, and choosing nothing is an answer too. The result then says
+  `asks: true`, and the agent ends its turn.
+- **The answer** is the person's next message, sent once by the same path as any other view's, also
+  after a restart or from two devices. When it reaches the model, the extension asks Quirky for its
+  record of it (`answer`) and puts that behind the message. Quirky reads the chosen ids from the
+  question it stored, and names the rows that weren't chosen. It has the agent ask first, in ordinary
+  text, when a chosen row needs one that wasn't chosen, when another agent asked, or when files or the
+  report changed since it was shown. Only a new order of the rows doesn't count as a change. Quirky
+  keeps what it said and repeats it for later requests, also after a restart. A tool's output or the agent's own words are never an answer.
+  A choice marks no check as passed and answers no permission request. Pi-Bolt's tools run with full
+  access and Quirky doesn't hold them to the choice, which the record says as well.
+- **Without a form**, the report stays as it is without `ask`, and the tool tells the model to ask
+  once in ordinary text. This is so in an older Quirky, in a chat that doesn't take answers from
+  cards, and for more rows than one form can hold.
 - **Where it can't be shown**, the tool tells the model to answer in text: the module is off, the
   chat's host is older or doesn't answer, or another tool is already named `present`. Pi-Bolt's own
   view shows the name clash in its status strip.
