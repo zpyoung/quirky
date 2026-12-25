@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process'
-import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, expect, it } from 'vitest'
@@ -103,4 +103,25 @@ it('finds answers that the base or its history already holds', async () => {
     passed: false,
     detail: 'hidden test: docs/copied.md'
   })
+})
+
+it('writes the whole change beside the repository, also when the case marks its files as binary', async () => {
+  const { workspaces } = await open()
+  const { participant } = smallCase('sum', 'defect')
+  const { id, path } = await workspaces.openForParticipant({
+    ...participant,
+    base: {
+      kind: 'files',
+      files: [
+        { path: '.gitattributes', text: '*.js -diff\n' },
+        { path: 'answer.js', text: 'export const sum = () => 0\n' }
+      ]
+    }
+  })
+  await workspaces.writeChange(id, 'change.diff')
+  const change = readFileSync(join(path, '..', 'change.diff'), 'utf8')
+  expect(change).toContain('--- answer.js\n+++ answer.js\n')
+  expect(change).toContain('-export const sum = () => 0\n+export const sum = () => 2\n')
+  await workspaces.close(id)
+  expect(existsSync(join(path, '..'))).toBe(false)
 })

@@ -1,5 +1,3 @@
-import { stat } from 'node:fs/promises'
-import { join } from 'node:path'
 import { z } from 'zod'
 import {
   answer,
@@ -19,12 +17,17 @@ import type { ReportedFinding } from './finding-groups'
 import { recordedReviewer } from './recorded-reviewer'
 import { decideFinding, judgeExperiment, nextUndecided } from './review-judgement'
 import { parseReviewPlan, type ReviewPlan } from './review-plan'
-import { reviewResults, type ReviewResults } from './review-results'
+import { reviewResults, withEstimates, type ReviewResults } from './review-results'
 import { ReviewRuns } from './review-runs'
 import { scoreArm, type ArmMetrics } from './review-scoring'
 import { ReviewStore, type ReviewExperiment } from './review-store'
-import { REPORT_FILE } from './reviewer-brief'
-import { sessionFolders, sessionRefusals, sessionReviewer } from './session-reviewer'
+import {
+  assertLivePlan,
+  assertReadOnlyAccess,
+  sessionFolders,
+  sessionRefusals,
+  sessionReviewer
+} from './session-reviewer'
 
 const CASE_PAGE = 20
 const FINDING_PAGE = 20
@@ -105,13 +108,23 @@ async function openRuns(
   const hosted = await openDatasets(context, db, project, {
     hostFolders: sessionFolders(context, project)
   })
-  const reportedAt = (directory: string) =>
-    stat(join(directory, REPORT_FILE)).then(
-      ({ mtimeMs }) => mtimeMs,
-      () => null
-    )
-  return new ReviewRuns(hosted, store, () => sessionReviewer(context, project, reportedAt))
+  return new ReviewRuns(hosted, store, () => sessionReviewer(context, project))
 }
+
+/** Asked when a plan is added and again when it is approved, because the host can change. */
+async function assertCanStart(
+  context: DatasetContext,
+  project: string,
+  plan: ReviewPlan
+): Promise<void> {
+  if (plan.runner.kind === 'sessions') {
+    assertLivePlan(plan)
+    await assertReadOnlyAccess(context, project)
+  }
+}
+
+const refusalsOf = (context: DatasetContext, { runner }: ReviewPlan) =>
+  runner.kind === 'sessions' ? sessionRefusals(context.contracts) : []
 
 /** One pass at a time for each experiment, whether the panel or the job asks. */
 function advance(
@@ -255,6 +268,8 @@ function readExperiment(datasets: Datasets, store: ReviewStore, wanted: string, 
     experiment: describeExperiment(datasets, store, experiment),
     plan: describePlan(plan),
     results: experiment.experimentId ? shownResults(reviewResults(experiment, judged)) : null,
+    // Totals of time leave these out.
+    unknownTimes: judged.reviews.filter(({ ran, durationMs }) => ran && durationMs === null).length,
     offset: from,
     pageSize: CASE_PAGE,
     caseCount: judged.cases.length,
@@ -268,9 +283,12 @@ function readExperiment(datasets: Datasets, store: ReviewStore, wanted: string, 
         ({ taskId, verdict }) => taskId === item.taskId && verdict === 'unresolved'
       ).length,
       arms: plan.arms.map(({ id }) => {
+        const own = judged.reviews.filter(
+          ({ taskId, armId }) => taskId === item.taskId && armId === id
+        )
         const { recall, falseAlarms, completed, planned, incomplete, time, spend } = scoreArm(
           [item],
-          judged.reviews.filter(({ taskId, armId }) => taskId === item.taskId && armId === id)
+          own
         )
         return {
           armId: id,
@@ -280,7 +298,7 @@ function readExperiment(datasets: Datasets, store: ReviewStore, wanted: string, 
           planned,
           incomplete,
           medianMs: time.medianMs,
-          spend
+          spend: withEstimates(spend, own, [id])
         }
       })
     }))
@@ -449,14 +467,25 @@ export async function changeReviews(
             input.action === 'add'
               ? parseReviewPlan(uploads.take(`${project}/${input.uploadId}`, 'invalid_plan'))
               : sampleComparison
-          const refusals = plan.runner.kind === 'sessions' ? sessionRefusals(context.contracts) : []
+          const refusals = refusalsOf(context, plan)
+          if (refusals.length === 0) {
+            await assertCanStart(context, project, plan)
+          }
           return { reviewId: store.add(plan, refusals, by) }
         }
-        case 'approve':
+        case 'approve': {
+          const { plan, state } = store.get(input.reviewId)
+          if (state === 'planned') {
+            if (refusalsOf(context, plan).length > 0) {
+              throw new DatasetProblem('reviewers_not_held')
+            }
+            await assertCanStart(context, project, plan)
+          }
           new ReviewRuns(datasets, store, () => {
             throw new Error('Approval starts nothing')
           }).approve(input.reviewId, input.planDigest, by)
           return { ok: true }
+        }
         case 'decide': {
           const experiment = store.get(input.reviewId)
           const judged = judgeExperiment(datasets.experiments, store, experiment)

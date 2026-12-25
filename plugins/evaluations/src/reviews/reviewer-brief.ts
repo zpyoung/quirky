@@ -2,6 +2,7 @@ import type { ParticipantTask } from '../dataset/dataset-experiments'
 import type { ReviewerArm } from './review-plan'
 
 export const REPORT_FILE = 'review.json'
+export const CHANGE_FILE = 'change.diff'
 
 const REPORT_EXAMPLE = {
   version: 1,
@@ -12,36 +13,44 @@ const REPORT_EXAMPLE = {
       severity: 'low | medium | high | critical',
       expected: 'What the code should do',
       observed: 'What it does instead, and when',
-      reproduction: 'Commands or steps that show the failure, or null',
+      reproduction: 'Commands or steps that would show the failure, or null',
       evidence: [{ path: 'src/example.js', line: 12 }]
     }
   ]
 }
 
-/** All a reviewer is told. It takes only participant material, so nothing else can slip in. */
-export function reviewerBrief(
-  { requirements, environment }: Omit<ParticipantTask, 'taskId'>,
-  { prompt, skills, tools }: ReviewerArm
-): string {
+type BriefedTask = Omit<ParticipantTask, 'taskId'>
+
+/** What every reviewer of a case is told word for word. It can't depend on which one asks. */
+export function sharedBrief({ requirements, environment }: BriefedTask): string {
   const runtime = `${environment.runtime} ${environment.minimumMajor ?? ''}`.trim()
   return [
-    prompt,
-    ...skills.map(({ name, revision, text }) => `# Skill: ${name} (${revision})\n\n${text}`),
     `# The change
 
-The folder "repository" holds one commit for the code before the change and one for the change. See it with: git -C repository diff HEAD~1 HEAD
+The file "${CHANGE_FILE}" holds the whole change. The folder "repository" holds the code after it. Paths in "${CHANGE_FILE}" are relative to "repository".
 
-It is a copy for you alone, and it is deleted afterwards. You may run checks in it. Don't change anything outside this folder, and don't contact other systems.
-
-Tools you may use: ${tools.join(', ')}`,
+You can read and search these files. You can't run anything or write files. Use only what is in this folder.`,
     `# Requirements\n\n${requirements}`,
     `# Environment\n\n${[runtime, environment.notes].filter(Boolean).join('\n\n')}`,
     `# Your report
 
-Write "${REPORT_FILE}" next to the folder "repository". It must be JSON in exactly this form, with an empty list if you have no objection:
+Your whole final reply must be the report and nothing else: JSON in exactly this form, with an empty list if you have no objection. An answer in any other form can't be used.
 
 ${JSON.stringify(REPORT_EXAMPLE, null, 2)}
 
-Paths are relative to "repository". "line" is a line number after the change, or null. Every finding needs a reproduction or at least one place as evidence.`
+Paths are relative to "repository" and don't start with its name. "line" is a line number after the change, or null. Every finding needs a reproduction or at least one place as evidence. Give at most 100 findings, with at most 10 places each.`
+  ].join('\n\n')
+}
+
+/** All a reviewer is told. It takes only participant material, so nothing else can slip in. */
+export function reviewerBrief(
+  task: BriefedTask,
+  { prompt, skills }: Pick<ReviewerArm, 'prompt' | 'skills'>
+): string {
+  return [
+    // The heading keeps a prompt that starts with a slash from being read as a command.
+    `# Your task\n\n${prompt}`,
+    ...skills.map(({ name, revision, text }) => `# Skill: ${name} (${revision})\n\n${text}`),
+    sharedBrief(task)
   ].join('\n\n')
 }

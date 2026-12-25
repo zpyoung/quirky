@@ -104,7 +104,6 @@ export type DatasetContext = Pick<
   | 'contracts'
   | 'sessions'
   | 'workspaces'
-  | 'agentUsage'
 >
 /** Opens the database for one project, after checking that the caller may use it. */
 export type WithProjectDb = <T>(

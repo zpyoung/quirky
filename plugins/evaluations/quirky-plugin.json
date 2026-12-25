@@ -4,7 +4,7 @@
   "publisher": "quirky",
   "id": "evaluations",
   "name": "Evaluations",
-  "version": "1.2.0",
+  "version": "1.4.0",
   "description": "Overview of pipeline runs and what became of the issues they worked on, reviewed evaluation cases with separate participant and evaluator material, and comparisons of reviewers on them.",
   "engines": {
     "quirky": ">=__FIRST_V2_HOST__"
@@ -23,7 +23,9 @@
     "executionSnapshots": 1,
     "secrets": 1,
     "pullRequests": 1,
-    "repositoryReviews": 1
+    "repositoryReviews": 1,
+    "sessions": 1,
+    "workspaces": 1
   },
   "capabilities": [
     {
@@ -52,6 +54,12 @@
     },
     {
       "kind": "pullRequests:read"
+    },
+    {
+      "kind": "sessions:manage"
+    },
+    {
+      "kind": "workspaces:manage"
     }
   ],
   "contributes": {

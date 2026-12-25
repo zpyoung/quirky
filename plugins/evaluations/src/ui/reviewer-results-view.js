@@ -165,7 +165,8 @@ function progressSection({ experiment, results }, context) {
         'ul',
         {},
         refusals.map((reason) => el('li', {}, reasonText(context, 'refusal', reason)))
-      )
+      ),
+      el('p', { class: 'muted' }, t('refusedLater'))
     )
   }
   if (state === 'planned') {
@@ -174,6 +175,13 @@ function progressSection({ experiment, results }, context) {
       name,
       heading,
       el('p', {}, t('approveNote', { count: planned })),
+      experiment.runner === 'sessions'
+        ? el(
+            'ul',
+            {},
+            ['live.account', 'live.limits', 'live.reach'].map((key) => el('li', {}, t(key)))
+          )
+        : null,
       el('div', { class: 'actions' }, button('approve', t('approve'), approve))
     )
   }
@@ -183,7 +191,8 @@ function progressSection({ experiment, results }, context) {
     heading,
     el('p', {}, t('progressText', { done, count: planned })),
     stopReason ? el('p', {}, reasonText(context, 'stopped', stopReason)) : null,
-    state === 'approved'
+    state === 'approved' && stopReason ? el('p', {}, t('stoppingNote')) : null,
+    state === 'approved' && !stopReason
       ? el('div', { class: 'actions' }, button('stop', t('stopReviews'), stop, 'destructive'))
       : null,
     results.ended && results.undecided > 0
@@ -238,7 +247,7 @@ function panelSection({ smaller, larger, added, counts, doubts }, addedName, con
   )
 }
 
-function resultsSection({ experiment, plan, results }, context) {
+function resultsSection({ experiment, plan, results, unknownTimes }, context) {
   const { t, values } = context
   const { arms, combinations, panels, counts, exploratory } = results
   const nameOf = (armId) => arms.find((arm) => arm.armId === armId)?.name ?? armId
@@ -250,6 +259,7 @@ function resultsSection({ experiment, plan, results }, context) {
       ? el('p', {}, el('strong', {}, t('exploratory')), ` ${t('exploratoryNote', counts)}`)
       : null,
     experiment.runner === 'recorded' ? el('p', {}, t('recordedNote')) : null,
+    unknownTimes > 0 ? el('p', {}, t('unknownTimes', { count: unknownTimes })) : null,
     el('p', { class: 'muted' }, t('resultsNote')),
     metricsTable(t('allCases'), arms, ({ all }) => all, context),
     plan.eligible
@@ -342,6 +352,16 @@ export function comparisonResults(data, context) {
   ].filter(Boolean)
 }
 
+function reviewCost({ spend }, { t, values }) {
+  if (!spend) {
+    return t('unavailable')
+  }
+  const totals = [spend]
+  return spend.quality
+    ? values.totalWithQuality({ totals, quality: spend.quality })
+    : values.total({ totals })
+}
+
 export function reviewedCaseResults(data, context) {
   const { t, values, openCase, back } = context
   const { inputs, armNames, defects, reviews, findings, findingCount, offset, pageSize } = data
@@ -385,7 +405,7 @@ export function reviewedCaseResults(data, context) {
           : reasonText(context, 'ending', review.reason ?? 'not_run'),
         review.findings === null ? t('hiddenUntilDecided') : String(review.findings),
         values.duration(review.durationMs),
-        review.spend ? values.total({ totals: [review.spend] }) : t('unavailable')
+        reviewCost(review, context)
       ]),
       t('reviews')
     ),

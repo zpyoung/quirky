@@ -1,6 +1,8 @@
 import { z } from 'zod'
 import { severitySchema } from '../dataset/evaluation-case'
 
+export const MAX_REPORT_BYTES = 256 * 1024
+
 const place = { path: z.string().min(1).max(300), line: z.number().int().positive().nullable() }
 const statement = z.string().trim().min(1).max(4000)
 

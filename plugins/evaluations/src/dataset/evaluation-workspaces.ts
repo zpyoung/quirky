@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import { existsSync } from 'node:fs'
-import { lstat, mkdir, readFile, realpath, rm } from 'node:fs/promises'
+import { lstat, mkdir, readFile, realpath, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { z } from 'zod'
@@ -15,6 +15,8 @@ import {
 
 const MAX_SUBMISSION = 256 * 1024
 const CREATE_GRACE_MS = 60_000
+/** How long a review keeps its workspace after its time, while nobody can tell that it ended. */
+export const RELEASE_GRACE_MS = 5 * 60_000
 const workspaceRow = z.object({
   project_key: z.string(),
   workspace_id: z.string(),
@@ -60,6 +62,27 @@ export class EvaluationWorkspaces {
       await this.close(id)
       throw error
     }
+  }
+
+  /** Puts the change beside the repository, for a participant without Git. Null if it is empty. */
+  async writeChange(id: string, name: string): Promise<string | null> {
+    const directory = this.directory(id)
+    if (!directory) {
+      throw new DatasetProblem('workspace_closed')
+    }
+    const plain = ['--no-color', '--no-ext-diff', '--no-textconv', '--no-renames', '--no-prefix']
+    const diff = (...options: string[]) =>
+      isolatedGit(['diff', ...plain, ...options, 'HEAD~1', 'HEAD'], {
+        cwd: join(directory, 'repository')
+      })
+    // The case's own attributes could hide a text file as binary.
+    const asText = await diff('--text')
+    const change = asText.includes('\0') ? await diff() : asText
+    if (!change) {
+      return null
+    }
+    await writeFile(join(directory, name), change, { flag: 'wx' })
+    return change
   }
 
   /** Reads what the participant changed and deletes its workspace. Null means no change. */
@@ -149,7 +172,7 @@ export class EvaluationWorkspaces {
 
   /**
    * Deletes what a crash left behind. Call it only when this process has nothing open. A review that
-   * may still be running keeps its workspace until its time is up.
+   * may still be running keeps its workspace until its time and the grace are up.
    */
   async removeAbandoned(): Promise<void> {
     const inUse = this.store.db.prepare(
@@ -157,7 +180,7 @@ export class EvaluationWorkspaces {
          WHERE workspace_id = ? AND state = 'running' AND deadline_at > ?`
     )
     for (const { workspace_id: id } of this.open()) {
-      if (!inUse.get(id, Date.now())) {
+      if (!inUse.get(id, Date.now() - RELEASE_GRACE_MS)) {
         await this.close(id)
       }
     }
