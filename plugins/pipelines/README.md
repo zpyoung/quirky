@@ -170,6 +170,12 @@ agent's reports before its start is confirmed, and stops asking after five unans
 
 In Run History, a running stage's open question shows who answers it next and its decision ID, plus the time it passes to you while the liaison has it, as of when the run was loaded. `runs_get` returns the same as `wait`. It comes from the Workstreams `scope.decisionStatus` request and changes nothing; if that can't be read, the line is left out. Upgrading to this release asks you to approve the plugin again.
 
+## Why a Run Waits
+
+When a running run waits on a launch, a check, a question or a workspace release, Run History says why, when Quirky looks again and what is safe to do. `runs_get` returns the same as `recovery`, and `runs_recover` checks one item again. Who may do what is in [recovery guarantees](../../docs/reference/recovery-guarantees.md#what-an-operator-can-do).
+
+Task progress, saved commits and the conversation are listed apart, because recovering one says nothing about the others. A panel on a host with an older Pipelines says it can't explain the wait.
+
 ## Independent Build & Verification
 
 ```sh

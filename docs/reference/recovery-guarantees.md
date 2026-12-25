@@ -467,6 +467,33 @@ Demonstrated for [Claude](../../src/main/claude/claude-relay-connection.test.ts)
 [ACP agents](../../src/main/acp/acp-kept-prompt.test.ts) except Antigravity. Unavailable for Pi and for the
 headless server. Structured chats run only on the host that owns them, so SSH is unavailable.
 
+## What an operator can do
+
+An open run that is waiting says why in Pipelines, under Run History, on the desktop, a paired desktop, a
+browser and a phone. `runs_get` returns the same state as `recovery`
+([contract](../../src/packages/plugin-sdk/recovery-state.d.ts)). It names the item, its receipt or decision,
+when Quirky looks again, and what can be done:
+
+| Action                                    | What it does                                                                              | Desktop | Paired device | Command line    |
+| ----------------------------------------- | ----------------------------------------------------------------------------------------- | ------- | ------------- | --------------- |
+| Check again (`runs_recover`, `reconcile`) | Repeats the same saved operation, or reads its answer. It never starts a second operation | Yes     | Yes           | Yes             |
+| Run the check again                       | Repeats a stage check that the host cut off. Offered only when no agent could be at work  | Yes     | Yes           | No              |
+| Stop pipeline                             | Ends the run and releases its workspace                                                   | Yes     | No            | Use `runs_stop` |
+
+- **An action only works on what its reader saw.** It carries the item's version. If recovery or another device
+  got there first, nothing happens and the reader gets the current state. **Fixture**:
+  [run-recovery-actions.unit.test.ts](../../tests/e2e/recovery/run-recovery-actions.unit.test.ts).
+- **Two devices acting at once act once.** The others are told it is in progress or has changed. **Fixture**: the
+  same file.
+- **A waiting run adds no alert.** A question keeps its one Needs You item, and checking it again files no second
+  one. **Fixture**: the same file.
+- **Unknown stays unknown.** Evidence that can't be read is shown as out of reach, and a count nobody keeps as
+  not tracked. **Test**:
+  [pipeline-run-recovery-state.unit.test.ts](../../tests/e2e/pipeline-run-recovery-state.unit.test.ts).
+- **A panel that can't reach its host keeps what it last read, says how old it is and offers nothing.** A device
+  that loses access to the project stops showing the run. **Test**:
+  [pipeline-run-recovery-panel.unit.test.ts](../../tests/e2e/pipeline-run-recovery-panel.unit.test.ts).
+
 ## Exit-point matrix
 
 The fixtures run the packaged Issues, Pipelines and Workstreams workers as separate processes against the
