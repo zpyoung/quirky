@@ -30,6 +30,7 @@ export const PLUGIN_CAPABILITY_KINDS = [
   'fileReferences:use',
   'languageNavigation:read',
   'agentUsage:read',
+  'loopHistory:read',
   'workspaces:manage',
   'sessions:manage',
   'executionLeases:own',
@@ -84,6 +85,8 @@ export const workflowCapabilities = {
   'languageNavigation:read':
     'Look up definitions, references, implementations and type errors in approved projects, without changing or running their code',
   'agentUsage:read': 'Read session usage and cost metrics for approved projects',
+  'loopHistory:read':
+    'Read what loops did, how they ended, which agent and model they used and what they cost in approved projects, including loops that ran earlier',
   'workspaces:manage':
     'Create, inspect, read/write scoped files, and remove owned workspaces in approved projects',
   'sessions:manage':

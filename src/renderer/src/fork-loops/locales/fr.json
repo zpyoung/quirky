@@ -59,7 +59,10 @@
         "runEveryIteration": "Après chaque itération",
         "runOnClaim": "Quand l'agent dit avoir terminé",
         "maxActiveMinutes": "Minutes actives maximales",
-        "errorPrompt": "Saisissez un prompt pour démarrer la boucle."
+        "errorPrompt": "Saisissez un prompt pour démarrer la boucle.",
+        "editName": "Modifier le nom",
+        "sessionFreshShort": "Nouvelle",
+        "sessionContinueShort": "Continuer"
       },
       "rail": {
         "action": {
@@ -322,6 +325,528 @@
           "none": "Itération suivante : aucun gain",
           "worse": "Itération suivante : moins bien",
           "unknown": "Itération suivante : non mesurée"
+        }
+      },
+      "host": {
+        "lost": "Quirky ne peut pas joindre cet hôte. Les actions reviennent quand il se reconnecte.",
+        "unconfirmed": "En attente que cet hôte confirme l’état actuel de la boucle. Les actions reviennent quand il répond.",
+        "tooOld": "La version de Quirky de cet hôte ne prend pas en charge cette action. Mettez Quirky à jour sur l’hôte.",
+        "ambiguous": "Plusieurs hôtes ont cet espace de travail, donc Quirky ne sait pas lequel exécute la boucle. Ouvrez l’espace de travail depuis l’hôte voulu.",
+        "sshUnsupported": "Les boucles ne peuvent pas s’exécuter dans cet espace de travail, car Quirky ne tourne pas sur son hôte SSH.",
+        "changed": "Cet hôte a changé avant que Quirky ait pu envoyer ceci. Vérifiez la boucle, puis réessayez.",
+        "noAnswer": "Quirky a perdu le contact avant la réponse de l’hôte. Il ne renverra pas ceci.",
+        "lastUpdated": "Dernière mise à jour : {{time}}. Ces informations ne sont peut-être plus à jour.",
+        "outOfDate": "Pas à jour"
+      },
+      "adaptive": {
+        "status": {
+          "resultUnknown": "Résultat inconnu",
+          "working": "En cours",
+          "checking": "Vérification du résultat",
+          "waiting": "En attente",
+          "healthy": "Normal, en attente",
+          "decision": "Décision requise",
+          "blocked": "Bloqué",
+          "paused": "En pause",
+          "verified": "Achèvement vérifié",
+          "stopped": "Arrêté"
+        },
+        "pauseDetail": {
+          "usageUnmeasured": "Une partie de l’utilisation n’a pas été mesurée. Indiquez ce qu’il faut compter, puis reprenez.",
+          "boundUnavailable": "Quirky ne peut pas savoir combien la prochaine étape pourrait consommer.",
+          "finalCheckReserve": "Ce qui reste est réservé à la vérification finale.",
+          "lowValueRetries": "Les derniers nouveaux essais ont consommé le budget sans améliorer le résultat.",
+          "title": "Raison de la pause",
+          "turnStoppedAtLimit": "L’agent a ignoré l’interruption, donc Quirky a fermé son terminal à la limite de temps.",
+          "turnDidNotStop": "L’agent travaillait encore à la limite de temps et Quirky n’a pas pu confirmer son arrêt. Vérifiez son terminal avant de reprendre."
+        },
+        "edit": {
+          "unreadable": "L’objectif de cette boucle utilise des réglages que cette version de Quirky ne peut pas afficher. Modifiez-le dans une version plus récente de Quirky. Enregistrer ici le laisse tel quel.",
+          "applies": "S’applique à partir de la prochaine itération.",
+          "goalChanged": "Les résultats précédents restent dans l’historique. Quirky a besoin de nouvelles preuves pour le nouvel objectif.",
+          "replacesDecision": "L’enregistrement remplace la décision en attente.",
+          "changedSince": "Un réglage que vous avez modifié ici vient d'être modifié ailleurs. Vérifiez la boucle, puis enregistrez à nouveau.",
+          "replacesNewer": "Un réglage que vous avez modifié ici l’a aussi été ailleurs. L’enregistrement remplace cette modification."
+        },
+        "goal": {
+          "title": "Objectif",
+          "scope": "L’objectif porte sur",
+          "scopeItem": "Chaque élément de la file",
+          "scopeLoop": "Toute la boucle",
+          "constraints": "Contraintes",
+          "constraintsHint": "Doivent aussi être respectées : une commande par ligne. Un résultat qui en enfreint une ne compte jamais.",
+          "checksUnused": "Les vérifications obligatoires concernent un objectif Terminer, donc cet objectif ne les utilise pas.",
+          "complete": "Terminer",
+          "completeHint": "S’arrête quand toutes les vérifications obligatoires réussissent.",
+          "improve": "Améliorer",
+          "improveHint": "Fait évoluer un nombre dans une direction.",
+          "maintain": "Maintenir",
+          "maintainHint": "Vérifie à intervalle régulier et ne travaille qu’en cas de dérive."
+        },
+        "panel": {
+          "decision": "Décision requise : {{title}}"
+        },
+        "error": {
+          "goal": "Ces réglages se contredisent. Vérifiez que la cible et ses vérifications sont compatibles.",
+          "checks": "Ajoutez une vérification obligatoire, une condition ou une grille d’évaluation.",
+          "number": "Saisissez un nombre.",
+          "command": "Saisissez une commande.",
+          "unit": "Saisissez une unité de 40 caractères au maximum.",
+          "aboveZero": "Saisissez un nombre supérieur à 0.",
+          "healthy": "Saisissez une limite basse, une limite haute ou les deux.",
+          "confirmReadings": "Saisissez un nombre entier de 1 à 10.",
+          "recoverySamples": "Saisissez un nombre entier de 1 à 100."
+        },
+        "mode": {
+          "label": "Mode",
+          "standard": "Standard",
+          "adaptive": "Adaptatif",
+          "adaptiveHint": "Suit un objectif et mesure chaque itération par rapport à lui.",
+          "standardHint": "Répète votre prompt jusqu’à ce que la vérification de fin réussisse ou qu’une limite soit atteinte.",
+          "removesGoal": "Ceci retire l’objectif et ses contraintes. Les limites d’itérations, de temps et de coût restent.",
+          "hostTooOld": "La version de Quirky de cet hôte ne prend pas en charge les boucles adaptatives. Mettez Quirky à jour sur l’hôte ou utilisez Standard."
+        },
+        "budget": {
+          "limit": {
+            "iterations": "Itérations",
+            "time": "Temps",
+            "cost": "Coût",
+            "resets": "Redémarrages à neuf",
+            "concurrency": "Tâches simultanées"
+          },
+          "when": {
+            "before": "vérifié avant chaque démarrage",
+            "between": "vérifié entre les itérations, donc une itération peut dépasser",
+            "during": "arrête le travail en cours"
+          },
+          "kind": {
+            "worker": "Travail de l’agent",
+            "judge": "Évaluation du résultat",
+            "check": "Exécution d’une vérification",
+            "retry": "Nouvel essai",
+            "reset": "Redémarrage à neuf",
+            "other": "Autre travail"
+          },
+          "operation": "{{kind}}, itération {{n}}",
+          "leftUnknown": "reste inconnu",
+          "leftAtMost": "{{amount}} restants au maximum",
+          "left": "{{amount}} restants",
+          "held": "{{amount}} réservés au travail",
+          "assumedCost": "Coût à compter (USD)",
+          "costPlaceholder": "USD",
+          "assumedMinutes": "Minutes à compter",
+          "minutesPlaceholder": "minutes",
+          "accept": "Compter",
+          "quality": {
+            "unavailable": "Non mesuré",
+            "estimated": "Environ {{amount}}",
+            "partial": "Au moins {{amount}}"
+          },
+          "by": {
+            "cli": "ligne de commande",
+            "desktop": "cette app",
+            "paired": "appareil associé",
+            "avatar": "Avatar",
+            "host": "l’hôte",
+            "unknown": "inconnu"
+          },
+          "noOperations": "Rien n’a encore été dépensé.",
+          "omitted": "{{count}} entrées plus anciennes non affichées",
+          "changes": "Modifications des limites",
+          "refused": "Refusé : {{detail}} ({{by}})",
+          "granted": "{{detail}} ({{by}})",
+          "title": "Budget",
+          "waiting": "Attente, non comptée",
+          "assumed": "Saisi par vous, non mesuré",
+          "partialTime": "Une partie du temps d’exécution n’a pas été mesurée.",
+          "unmeasured": "Quirky n’a pas pu mesurer ce travail. Une boucle avec une limite attend que vous indiquiez ce qu’il faut compter.",
+          "history": "Historique des dépenses",
+          "unknownCost": "Inconnu. Une partie de l’utilisation n’a pas été mesurée.",
+          "atLeast": "Au moins {{amount}}. Une partie de l’utilisation n’a pas été mesurée.",
+          "problem": {
+            "codexEvaluatorCost": "Une boucle Codex avec un plafond de coût ne peut pas utiliser d’évaluateur, car son coût ne peut pas être limité",
+            "requiredCost": "Un plafond de coût ne peut pas être obligatoire, car rien ne peut arrêter le tour d’un agent à un montant donné. Utilisez seulement le plafond de coût, qui est vérifié entre les tours",
+            "requiredTimeNeedsLimit": "Une limite de temps obligatoire nécessite un maximum de minutes actives",
+            "costReserveTooLarge": "Le coût réservé aux vérifications finales doit être inférieur au plafond de coût, sinon aucun travail ne pourrait démarrer",
+            "timeReserveTooLarge": "Le temps réservé aux vérifications finales doit être inférieur au plafond de temps, sinon aucun travail ne pourrait démarrer",
+            "timeReserveBelowChecks": "Avec une limite de temps obligatoire, le temps réservé aux vérifications finales doit couvrir les délais de toutes les vérifications"
+          }
+        },
+        "measure": {
+          "confirmed": "Confirmé",
+          "notConfirmed": "Non confirmé",
+          "none": "Aucune mesure",
+          "target": "Cible : {{target}} {{unit}}",
+          "healthy": "Plage normale : {{bounds}}",
+          "higher": "Plus c’est élevé, mieux c’est",
+          "lower": "Plus c’est bas, mieux c’est",
+          "baseline": "Point de départ",
+          "now": "Actuel",
+          "best": "Meilleur"
+        },
+        "summary": {
+          "constraint": "contrainte",
+          "optional": "facultatif",
+          "queueItem": "Élément de la file : {{item}}",
+          "noEvidence": "Quirky n’a pas encore de preuve pour cet objectif.",
+          "progress": "Depuis le dernier résultat : {{change}}",
+          "next": "Suite"
+        },
+        "judgment": {
+          "pass": "Réussi",
+          "fail": "Échec",
+          "unknown": "Impossible à évaluer",
+          "calls_one": "1 appel au modèle",
+          "calls_other": "{{count}} appels au modèle",
+          "costUnknown": "coût non mesuré",
+          "costAtLeast": "au moins {{amount}}",
+          "preference": "préférence",
+          "disagreement": "Les appels répétés ne concordent pas.",
+          "title": "Évaluation selon la grille",
+          "by": "Évalué par {{assessor}}, version {{revision}} de la grille",
+          "reason": {
+            "mandatoryFailed": "{{name}} a échoué.",
+            "mandatoryUnknown": "{{name}} n’a pas pu être évalué.",
+            "constraintFailed": "La contrainte {{name}} n’est pas respectée.",
+            "constraintUnknown": "La contrainte {{name}} n’a pas été mesurée.",
+            "scoredBelowMinimum": "Trop peu des critères qui comptent ont réussi.",
+            "scoredMinimumUnknown": "Trop peu des critères qui comptent ont pu être évalués.",
+            "other": "La grille d’évaluation n’a pas pu être utilisée."
+          },
+          "artifact": {
+            "text": "Un fichier",
+            "diff": "Fichiers modifiés",
+            "testReport": "Sortie de la vérification",
+            "screenshot": "Une capture d’écran"
+          },
+          "score": "score {{score}}",
+          "read": "D’après : {{artifacts}}",
+          "missing": "Manquant : {{artifacts}}"
+        },
+        "trend": {
+          "first": "Première mesure",
+          "inBounds": "Normal",
+          "outOfBounds": "A dérivé",
+          "title": "Mesures"
+        },
+        "bounds": {
+          "atMost": "au plus {{max}} {{unit}}",
+          "atLeast": "au moins {{min}} {{unit}}",
+          "between": "de {{min}} à {{max}} {{unit}}"
+        },
+        "evidence": {
+          "notRecorded": "Non enregistré",
+          "action": {
+            "observing": "A mesuré de nouveau le résultat",
+            "iterating": "A démarré une autre itération",
+            "waiting": "A attendu",
+            "itemSucceeded": "A accepté l’élément de la file",
+            "succeeded": "A terminé la boucle",
+            "capped": "S’est mis en pause à une limite",
+            "bestEffort": "S’est mis en pause avec le meilleur résultat obtenu",
+            "paused": "S’est mis en pause",
+            "stopped": "S’est arrêté"
+          },
+          "title": "Preuves",
+          "measured": "Ce qui a été mesuré",
+          "recommended": "Ce qui a été recommandé",
+          "did": "Ce que Quirky a fait",
+          "why": "Pourquoi",
+          "earlierCheck": "Une vérification d’un objectif précédent"
+        },
+        "complete": {
+          "checks": "Vérifications obligatoires",
+          "checksHint": "Une commande par ligne. Chacune doit se terminer avec le code 0.",
+          "checksOnClaim": "Lancer les vérifications seulement quand l’agent dit avoir terminé",
+          "claimHint": "Quand l’agent dit avoir terminé, une vérification démarre. Cela ne termine pas la boucle.",
+          "condition": "Condition obligatoire (facultatif)",
+          "conditionHint": "Un second agent juge si elle est remplie après chaque itération."
+        },
+        "rubric": {
+          "title": "Grille d’évaluation",
+          "hostTooOld": "La version de Quirky de cet hôte ne peut pas appliquer de grille d’évaluation. Mettez Quirky à jour sur l’hôte.",
+          "problem": {
+            "assessorAgent": "Une boucle Codex ne peut pas encore utiliser de grille d’évaluation, car son évaluateur ne peut pas s’exécuter sans outils.",
+            "costCapUnmetered": "Cet hôte ne peut pas compter le coût propre d’une grille d’évaluation dans le plafond de coût de la boucle.",
+            "folderDiff": "Un espace de travail de type dossier n’a pas de diff à lire pour une grille d’évaluation.",
+            "folderProtectedPaths": "Une grille d’évaluation ne peut pas être utilisée avec des chemins protégés dans un espace de travail de type dossier, où ils ne peuvent pas être vérifiés.",
+            "pairwiseNeedsSnapshots": "Deux versions ne peuvent être comparées que pour un objectif Améliorer dans un espace de travail Git, qui conserve les précédentes.",
+            "screenshots": "L’évaluateur de cet hôte ne peut pas encore lire les captures d’écran."
+          },
+          "role": {
+            "mandatory": "Doit réussir",
+            "scored": "Compte dans le résultat",
+            "preference": "Préférence seulement"
+          },
+          "source": {
+            "diff": "Les modifications",
+            "text": "Un fichier",
+            "testReport": "Sortie des vérifications"
+          },
+          "criterion": "Critère {{n}}",
+          "remove": "Retirer le critère {{n}}",
+          "name": "Ce qui est évalué",
+          "passes": "À quoi ressemble une réussite",
+          "fails": "À quoi ressemble un échec",
+          "weight": "Poids",
+          "evidence": "Évalué d’après",
+          "path": "Chemin du fichier dans l’espace de travail",
+          "hint": "Un modèle distinct évalue le résultat selon ces critères. Il ne voit pas ce que l’agent a dit de son propre travail.",
+          "stored": "Cette grille a des réglages que ce formulaire ne peut pas afficher. Modifiez-la avec quirky loop edit --rubric-file.",
+          "removeStored": "Retirer la grille",
+          "add": "Ajouter un critère",
+          "incomplete": "Complétez chaque critère et faites en sorte qu’au moins un compte.",
+          "compareTitle": "Comparer les versions (facultatif)",
+          "compareHint": "Quand le nombre ne change pas assez, un modèle distinct compare le résultat à la meilleure version précédente selon ces critères. Il ne sait pas laquelle est la plus récente.",
+          "needsConstraint": "Pour évaluer la sortie des vérifications, ajoutez une contrainte.",
+          "needsCheck": "Pour évaluer la sortie des vérifications, ajoutez une vérification obligatoire ou une contrainte."
+        },
+        "progress": {
+          "progress": "Mieux",
+          "noMaterialChange": "Pas de réel changement",
+          "regression": "Moins bien",
+          "unknown": "Inconnu"
+        },
+        "attempts": {
+          "costUnknown": "coût non mesuré",
+          "finding": {
+            "stagnation": "Les dernières tentatives n’ont pas fait évoluer le résultat.",
+            "alternation": "Les tentatives alternent entre les mêmes états.",
+            "diminishingReturns": "Chaque gain est plus petit que le précédent.",
+            "regression": "Le résultat est moins bon qu’avant.",
+            "fixation": "L’agent réessaie toujours la même approche.",
+            "objectiveDrift": "Le travail récent sort de l’objectif."
+          },
+          "confidence": {
+            "high": "confiance élevée",
+            "medium": "confiance moyenne",
+            "low": "confiance faible"
+          },
+          "claimed": "L’agent a dit : {{approach}}",
+          "advice": "Conseil de Quirky. Il ne modifie pas la boucle.",
+          "empty": "Aucune tentative enregistrée pour l’instant",
+          "omitted": "{{count}} tentatives plus anciennes non affichées",
+          "title": "Tentatives",
+          "timeUnknown": "temps non mesuré",
+          "action": {
+            "none": "Rien pour l’instant",
+            "retried": "A réessayé après un plantage",
+            "paused": "S’est mis en pause. {{reason}}"
+          },
+          "evidence": {
+            "output": "sortie de l’agent",
+            "check": "résultats des vérifications",
+            "evaluator": "un jugement du modèle",
+            "tree": "les fichiers tels qu’ils étaient",
+            "checkpoint": "un commit de point de contrôle"
+          },
+          "verified": "Quirky a mesuré : {{result}}",
+          "then": "Ensuite : {{action}}",
+          "kept": "Conservé : {{evidence}}",
+          "openLabel": "Afficher les preuves de l’itération {{n}}",
+          "open": "Afficher les preuves"
+        },
+        "metric": {
+          "command": "Commande qui affiche le nombre",
+          "commandHint": "S’exécute dans l’espace de travail. Quirky lit le nombre sur sa dernière ligne.",
+          "unit": "Unité",
+          "unitPlaceholder": "ms"
+        },
+        "improve": {
+          "better": "Meilleur quand c’est",
+          "lower": "Plus bas",
+          "higher": "Plus élevé",
+          "minimumChange": "Plus petit changement qui compte",
+          "target": "Cible (facultatif)",
+          "noTarget": "Sans cible, la boucle s’exécute jusqu’à ce qu’une limite soit atteinte ou que vous l’arrêtiez."
+        },
+        "maintain": {
+          "healthyMin": "Normal à partir de",
+          "healthyMax": "Normal jusqu’à",
+          "sampleEvery": "Vérifier toutes les (minutes)"
+        },
+        "unavailable": {
+          "hostChecking": "Vérification de ce que cet hôte prend en charge.",
+          "hostLost": "Quirky ne peut pas joindre cet hôte. Les actions reviennent quand il se reconnecte.",
+          "loopEnded": "Cette boucle est terminée.",
+          "notPaused": "La boucle est déjà en cours.",
+          "alreadyPaused": "La boucle est déjà en pause.",
+          "decisionRunning": "Une modification approuvée est en cours d’application.",
+          "decisionRequired": "Répondez d’abord à la décision en attente.",
+          "hostTooOld": "La version de Quirky de cet hôte ne prend pas en charge cette action. Mettez Quirky à jour sur l’hôte.",
+          "snapshotMissing": "Les fichiers enregistrés pour ce point de contrôle ne sont plus disponibles.",
+          "folderNoRecovery": "Cet espace de travail de type dossier n’a pas d’historique de fichiers à restaurer.",
+          "recoveryUnsupported": "Cet hôte ne peut pas effectuer cette modification pour les boucles."
+        },
+        "bestEffort": {
+          "targetNotMet": "Meilleur résultat possible, cible non atteinte",
+          "resultUnknown": "Meilleur résultat possible, résultat inconnu",
+          "noTarget": "Meilleur résultat possible"
+        },
+        "check": {
+          "pass": "Réussi",
+          "fail": "Échec",
+          "unknown": "Non mesuré",
+          "unclaimed": "En attente que l’agent dise avoir terminé"
+        },
+        "next": {
+          "reconnectAgent": "La boucle continue quand l’hôte de son agent répond.",
+          "answerDecision": "Répondez à la décision en attente.",
+          "applyingDecision": "Quirky applique la modification que vous avez approuvée.",
+          "raiseLimit": "Augmentez la limite pour continuer, ou arrêtez la boucle.",
+          "answerAgent": "Répondez à la question de l’agent.",
+          "reviewPaths": "Examinez les fichiers protégés, puis reprenez.",
+          "fixAgent": "Vérifiez pourquoi l’agent ne peut pas s’exécuter, puis reprenez.",
+          "fixMeasurement": "Corrigez la vérification que Quirky n’a pas pu exécuter, puis reprenez.",
+          "keepFiles": "Reprenez pour garder les fichiers actuels.",
+          "resume": "Reprenez quand vous êtes prêt.",
+          "measure": "Quirky mesure le résultat.",
+          "finishIteration": "Quirky mesure le résultat quand l’agent a terminé.",
+          "sample": "Quirky prend la prochaine mesure.",
+          "nextIteration": "La prochaine itération démarre.",
+          "none": "Rien. Cette boucle est terminée.",
+          "checkChange": "Quirky ne peut pas confirmer que la modification approuvée est allée au bout. Vérifiez les fichiers avant de reprendre.",
+          "acceptUsage": "Indiquez ce qu’il faut compter pour l’utilisation non mesurée, puis reprenez."
+        },
+        "unknownGoal": "Cette boucle utilise des réglages que cette version de Quirky ne peut pas afficher. Mettez Quirky à jour.",
+        "preview": {
+          "runs": "Exécute {{command}}",
+          "judges": "Demande à un second agent si cette condition est remplie : {{condition}}",
+          "onClaim": "quand l’agent dit avoir terminé",
+          "everyIteration": "après chaque itération",
+          "required": "{{what}}, {{when}}. Doit réussir.",
+          "optional": "{{what}}, {{when}}. Facultatif.",
+          "healthy": "Plage normale : {{bounds}}. L’agent ne travaille qu’en cas de sortie de cette plage.",
+          "measures": "Exécute {{command}} après chaque itération.",
+          "higher": "Plus il y a de {{unit}}, mieux c’est.",
+          "lower": "Moins il y a de {{unit}}, mieux c’est.",
+          "minimumChange": "Un changement de moins de {{change}} {{unit}} ne compte pas.",
+          "target": "Se termine à {{target}} {{unit}}.",
+          "cost": "${{amount}} de coût déclaré",
+          "noLimit": "Aucune limite. La boucle s’exécute jusqu’à ce que l’objectif soit atteint ou que vous l’arrêtiez.",
+          "limits": "Se met en pause à : {{limits}}.",
+          "title": "Ce que Quirky mesurera",
+          "eachItem": "Chaque élément de la file doit prouver l’objectif avant que le suivant démarre.",
+          "constraint": "Doit aussi être respecté : {{command}}",
+          "boundedConstraint": "Doit aussi être respecté : {{command}} reste {{bounds}}",
+          "incomplete": "Complétez l’objectif pour voir ce qui est mesuré.",
+          "rubric_one": "Fait évaluer 1 critère de la grille par un modèle distinct",
+          "rubric_other": "Fait évaluer {{count}} critères de la grille par un modèle distinct",
+          "confirm_one": "Quirky retient un changement après 1 mesure.",
+          "confirm_other": "Quirky retient un changement après {{count}} mesures concordantes.",
+          "samples_one": "Exécute {{command}} toutes les minutes.",
+          "samples_other": "Exécute {{command}} toutes les {{minutes}} minutes.",
+          "compares": "Quand ce nombre ne change pas assez, fait comparer le résultat à la meilleure version précédente par un modèle distinct.",
+          "iterations_one": "1 itération",
+          "iterations_other": "{{count}} itérations",
+          "minutes_one": "1 minute d’exécution",
+          "minutes_other": "{{count}} minutes d’exécution"
+        },
+        "read": {
+          "failed": "Impossible de charger ceci depuis l’hôte.",
+          "loading": "Chargement…"
+        },
+        "decision": {
+          "restores_one": "Restaurera 1 fichier",
+          "restores_other": "Restaurera {{count}} fichiers",
+          "removes_one": "Supprimera 1 fichier",
+          "removes_other": "Supprimera {{count}} fichiers",
+          "moreFiles": "{{count}} autres non affichés",
+          "file": {
+            "restore": "Restaurer",
+            "remove": "Supprimer",
+            "keep": "Conserver"
+          },
+          "hideFiles": "Masquer les fichiers",
+          "showFiles": "Afficher les fichiers",
+          "keeps": "Conserve : {{items}}",
+          "cannotUndo": "Ne peut pas annuler : {{items}}",
+          "keepWork": "Conserver le travail actuel",
+          "keepSession": "Conserver cette session",
+          "restore": "Restaurer les fichiers",
+          "startFresh": "Repartir à neuf",
+          "afterKeepWork": "Si vous conservez le travail actuel, la boucle reste en pause jusqu’à ce que vous la repreniez.",
+          "afterKeepSession": "Si vous conservez cette session, la boucle reste en pause jusqu’à ce que vous la repreniez.",
+          "keptWork": "Travail actuel conservé. Reprenez quand vous êtes prêt.",
+          "keptSession": "Session conservée. Reprenez quand vous êtes prêt.",
+          "restored": "Fichiers restaurés.",
+          "startedFresh": "Nouvelle session démarrée.",
+          "failed": "La modification approuvée n’a pas abouti. Vérifiez les fichiers avant de reprendre.",
+          "superseded": "La boucle a changé, donc sa décision en attente a été retirée."
+        },
+        "advanced": {
+          "finalCheck": "Réserver pour la vérification finale",
+          "field": "Champ JSON (facultatif)",
+          "fieldHint": "Si la commande affiche du JSON, le chemin à points du nombre, par exemple latency.p95.",
+          "confirmReadings": "Mesures qui doivent concorder",
+          "confirmReadingsHint": "Avant que Quirky retienne un changement. Laissez vide pour 2.",
+          "recoverySamples": "Mesures normales avant la fin d’une réparation",
+          "finalCheckHint": "Pris sur les limites que vous fixez, pour que le dernier travail puisse encore être mesuré.",
+          "finalMinutes": "Minutes",
+          "finalCost": "Coût (USD)",
+          "budgetHostTooOld": "La version de Quirky de cet hôte ne peut pas réserver une partie d’une limite. Mettez Quirky à jour sur l’hôte.",
+          "exploration": "Niveau d’exploration",
+          "explorationReason": "Pas encore disponible. Chaque itération part du travail actuel, une approche à la fois.",
+          "agentPool": "Groupe d’agents",
+          "agentPoolReason": "Pas encore disponible. La boucle utilise toujours l’agent que vous avez choisi.",
+          "recovery": "Restaurer des fichiers ou recommencer",
+          "recoveryReason": "Pas encore disponible. Une boucle configurée ici ne revient pas à un résultat précédent."
+        },
+        "suggest": {
+          "setting": {
+            "goal": "objectif",
+            "constraints": "contraintes",
+            "iterations": "nombre maximal d’itérations",
+            "minutes": "minutes actives maximales",
+            "cost": "coût maximal",
+            "target": "cible"
+          },
+          "title": "Réglages suggérés",
+          "commandRuns": "Cette commande s’exécutera dans l’espace de travail.",
+          "missing": "Non suggéré : {{settings}}",
+          "use": "Utiliser ces réglages",
+          "dismiss": "Ignorer",
+          "ask": "Suggérer d’après le prompt",
+          "askHint": "Utilise un court appel au modèle. Rien n’est appliqué avant que vous le choisissiez.",
+          "failed": "Impossible de suggérer des réglages. Remplissez-les ci-dessous.",
+          "applied": "Les champs vides ont été remplis. Vérifiez-les avant de démarrer.",
+          "appliedKept": "Les champs vides ont été remplis. Ce que vous aviez saisi est conservé : {{settings}}."
+        },
+        "comparison": {
+          "newerFailed": "Cette version n’a pas satisfait la grille.",
+          "newerUnknown": "Cette version n’a pas pu être évaluée selon la grille.",
+          "earlierFailed": "La version précédente n’a pas satisfait la grille.",
+          "earlierUnknown": "La version précédente n’a pas pu être évaluée selon la grille.",
+          "prefersNewer": "Cette version",
+          "prefersEarlier": "La version précédente",
+          "prefersNeither": "Aucune différence",
+          "orderDecided": "La réponse a changé selon l’ordre",
+          "newerFirst": "Avec cette version en premier : {{reason}}",
+          "olderFirst": "Avec la version précédente en premier : {{reason}}",
+          "with": "Comparé à l’itération {{n}}",
+          "withStart": "Comparé au point de départ de la boucle",
+          "check": "Comparaison avec la meilleure version précédente",
+          "newer": "Meilleure que la version précédente",
+          "earlier": "La version précédente est meilleure",
+          "tie": "Aucune version n’est meilleure",
+          "mixed": "Chaque version est meilleure en partie",
+          "inconclusive": "Pas de préférence claire entre les versions"
+        },
+        "result": {
+          "met": "Objectif atteint",
+          "notYet": "Pas encore",
+          "unknown": "Résultat inconnu"
+        },
+        "recommendation": {
+          "noRoom": "Le budget ne permet pas une autre tentative.",
+          "finalChecksOnly": "Il ne reste que le montant réservé aux vérifications finales.",
+          "tooFew": "Il y a encore trop peu de tentatives pour juger.",
+          "progress": "La dernière tentative mesurée a apporté un progrès vérifié.",
+          "unmeasured": "La dernière tentative n’a pas été mesurée, donc rien n’indique qu’elle était peu utile.",
+          "lowValue": "Les dernières tentatives mesurées ont suivi une seule approche et n’ont rien apporté.",
+          "notLowValue": "Rien n’indique encore que ce travail est peu utile.",
+          "start": "Démarrez une autre tentative.",
+          "hold": "Ne démarrez pas d’autre tentative."
         }
       }
     }

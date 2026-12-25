@@ -59,6 +59,51 @@ describe('CodexUsageStore', () => {
 
     expect(refreshMock).toHaveBeenCalledWith(false)
   })
+
+  it('prices the whole session apart, and says when a model has no price', async () => {
+    const worktreeId = 'repo-1::/workspace/repo'
+    const session = createWorktreeUsageSession(worktreeId)
+    const [tokens] = session.modelBreakdown
+    const store = createStoreWithState({
+      scanState: {
+        enabled: true,
+        lastScanStartedAt: 1,
+        lastScanCompletedAt: 2,
+        lastScanError: null
+      },
+      sessions: [
+        {
+          ...session,
+          hasMixedModels: true,
+          // the second priced row was used outside the worktree
+          modelBreakdown: [
+            { ...tokens, inputTokens: 2000, cachedInputTokens: 800, outputTokens: 500 },
+            { ...tokens, modelKey: 'unheard-of', modelLabel: 'unheard-of' }
+          ]
+        }
+      ]
+    })
+    vi.spyOn(store, 'refresh').mockResolvedValue({
+      enabled: true,
+      isScanning: false,
+      lastScanStartedAt: 1,
+      lastScanCompletedAt: 2,
+      lastScanError: null,
+      hasAnyCodexData: true
+    })
+    const request = {
+      worktreeId,
+      terminalSessionId: 'session-1',
+      startedAt: Date.now(),
+      completedAt: Date.now()
+    }
+
+    const usage = await store.getAutomationRunUsage({ ...request, wholeSession: true })
+    expect(usage.estimatedCostUsd).toBeCloseTo(0.0033)
+    expect(usage.wholeSession).toEqual({ costUsd: expect.closeTo(0.0066), isPartial: true })
+    expect(await store.getAutomationRunUsage(request)).not.toHaveProperty('wholeSession')
+  })
+
   it('forces one scan per run and stops re-forcing after a failed attempt', async () => {
     const completedAt = new Date('2026-04-10T15:06:00.000Z').getTime()
     const scanError = 'EMFILE: too many open files'

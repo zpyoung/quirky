@@ -9,6 +9,8 @@ import type { LoopRestores } from './loop-restores'
 import type { StoredLoop } from './loop-database'
 import type { IterationContext, LoopDriverDeps } from './loop-driver-types'
 import { readOutputs } from './loop-output-files'
+import type { LoopDecisionProposal } from './loop-owner-decisions'
+import { restoreProposalOf } from './loop-restore-decision'
 import type { LoopWorkspaceWriters } from './loop-workspace-writers'
 
 /** What a loop's driver needs to keep checkpoints; absent on a host that has nowhere to put them. */
@@ -41,7 +43,8 @@ export type CheckpointDecision =
   | { kind: 'proceed' }
   | { kind: 'overtaken' }
   | { kind: 'restored' }
-  | { kind: 'pause'; detail: string }
+  /** With a proposal, the loop's owner is asked about it. */
+  | { kind: 'pause'; detail: string; proposal?: LoopDecisionProposal }
 
 function measureOf({ metrics }: StoredCheckpoint): string {
   if (metrics === null) {
@@ -50,6 +53,10 @@ function measureOf({ metrics }: StoredCheckpoint): string {
   return metrics.kind === 'reading'
     ? ` (${metrics.value} ${metrics.unit})`
     : ` (${metrics.passing} of ${metrics.required} required signals)`
+}
+
+function nameOf(checkpoint: StoredCheckpoint): string {
+  return `checkpoint ${checkpoint.seq}${measureOf(checkpoint)}`
 }
 
 /**
@@ -72,6 +79,7 @@ export class LoopCheckpointRecorder {
     if (!ctx.loop.config.checkpoints) {
       return
     }
+    this.promptNotSent(ctx)
     const before = { tree: ctx.before?.treeId ?? null, outputs: await this.outputsOf(ctx) }
     if (ctx.loop.paneKey) {
       this.panes.add(ctx.loop.paneKey)
@@ -85,8 +93,8 @@ export class LoopCheckpointRecorder {
     }
   }
 
-  /** The agent was sent nothing, so what changes from here on is not the loop's work. */
-  iterationRefused(ctx: IterationContext): void {
+  /** Nothing reached the agent, so the step opened for `ctx` describes no work. */
+  promptNotSent(ctx: IterationContext): void {
     const step = this.stepOf(ctx)
     if (step) {
       this.step = null
@@ -203,8 +211,8 @@ export class LoopCheckpointRecorder {
       return { kind: 'proceed' }
     }
     return this.goBackTo(loop, best, {
-      why: `${verdict.worseIterations} iteration(s) ended worse than checkpoint ${best.seq}${measureOf(best)}`,
-      ask: policy.recovery === 'ask',
+      why: `${verdict.worseIterations} iteration(s) ended worse than ${nameOf(best)}`,
+      ask: policy.recovery === 'ask' ? { iteration } : null,
       stands: args.stands
     })
   }
@@ -218,14 +226,18 @@ export class LoopCheckpointRecorder {
   ): Promise<CheckpointDecision> {
     const checkpoint = this.deps.checkpoints.store.get(this.loopId, seq)
     return checkpoint
-      ? this.goBackTo(loop, checkpoint, { why, ask: false, stands })
+      ? this.goBackTo(loop, checkpoint, { why, ask: null, stands })
       : { kind: 'proceed' }
   }
 
   private async goBackTo(
     loop: StoredLoop,
     best: StoredCheckpoint,
-    { why, ask, stands }: { why: string; ask: boolean; stands(): boolean }
+    {
+      why,
+      ask,
+      stands
+    }: { why: string; ask: { iteration: LoopAttempt | null } | null; stands(): boolean }
   ): Promise<CheckpointDecision> {
     const { checkpoints, restores } = this.deps.checkpoints
     const recovery = await checkpoints.recoveryOf(loop, best)
@@ -236,6 +248,23 @@ export class LoopCheckpointRecorder {
       }
     }
     if (ask) {
+      const preview =
+        this.deps.propose &&
+        (await restores.preview(loop, best.seq).catch((error: unknown) => {
+          console.warn('[loops] could not preview a restore to ask about:', error)
+        }))
+      const proposal =
+        preview &&
+        restoreProposalOf({
+          loop,
+          preview,
+          checkpoint: nameOf(best),
+          reason: why,
+          iteration: ask.iteration
+        })
+      if (proposal) {
+        return { kind: 'pause', detail: why, proposal }
+      }
       return { kind: 'pause', detail: `${why}; restore it, or resume to keep the current files` }
     }
     const restore = await restores.restore(this.loopId, {

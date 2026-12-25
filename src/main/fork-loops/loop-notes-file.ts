@@ -189,3 +189,12 @@ export async function appendLoopLogLine(
     return false
   }
 }
+
+export function slugFor(name: string, id: string): string {
+  const base = name
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 40)
+  return `${base || 'loop'}-${id.slice(0, 8)}`
+}

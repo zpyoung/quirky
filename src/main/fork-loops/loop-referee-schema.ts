@@ -1,5 +1,5 @@
-/** Version 5 keeps the referee's settings in a column of their own, as 2 to 4 did for theirs. */
-export const LOOP_SCHEMA_V5_SQL = `
+/** Keeps the referee's settings in a column of their own, for older builds. */
+export const LOOP_REFEREE_SCHEMA_SQL = `
 ALTER TABLE loops ADD COLUMN referee_json TEXT;
 
 CREATE TABLE referee_advice (

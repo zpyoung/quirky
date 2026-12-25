@@ -1371,6 +1371,34 @@ and in `session()`, `sessionId` is the lowercase hex SHA-256 of
 `JSON.stringify([projectKey, sessionId])`, where the inner `sessionId` is the one `sessions@1`
 returned. The derivation is part of `agentUsage@1`, so match your own sessions with it.
 
+### Loop history (experimental)
+
+Version 1 can still change or go. Declare `loopHistory@1`, `projects@1` and `invocation@1` with
+`loopHistory:read` and `projects:read`. The host reads its own loops when you ask; it keeps no feed,
+and no loop waits for your plugin.
+
+- `ctx.loopHistory.list({ projectKey, cursor?, limit? })` names the project's loops in the order they
+  were created, up to 50 a page, each with a `revision`. Pass the returned `cursor` until it is null.
+- `ctx.loopHistory.read({ projectKey, id })` returns one [`LoopRecord`](../../src/packages/plugin-sdk/loop-history.d.ts):
+  how the loop ended, its attempts, decisions, checkpoints, restores and questions to its owner, with
+  cost, time and policy. It holds codes, numbers, hashed IDs, the agent and a plain model name. It
+  never holds prompts, output, commands or paths.
+
+Keep one record per `id` and replace it when its `revision` differs. Late usage, a withdrawn
+checkpoint and a restored backup all show up that way, and reading twice counts nothing twice.
+
+- Run one sync at a time per project.
+- Delete a stored loop only when it is missing from a list you read from start to end.
+- Never treat a failed call as an empty list. `cursor_expired` means start the list again.
+- Keep the old record on `loop_unreadable`: the loop is there, but this host can't read it.
+- `project_unavailable`, `loop_history_unavailable` and `unsupported_contract` say nothing about
+  which loops exist.
+
+Null means unknown, never zero. `verified` means the loop's own checks passed, not that its work was
+delivered, and `stopped` is neither a success nor a failure. A loop isn't listed when its repository
+is in several projects, or while its worktree is assigned to another project. After a worktree is
+removed, its loops count for its repository's project.
+
 ### Generic workspaces, sessions, execution leases and owner approvals
 
 An API 2 worker can also declare the following project-scoped contracts alongside
@@ -1444,7 +1472,9 @@ input is unknown. Equal keys show a repeat, not a failure: also compare `outcome
 with the events that share a key. Run them in each producer and matcher.
 
 `toAttemptHistory` in `src/shared/fork-loops/loop-attempt.ts` maps loop attempts to a
-`checks-only` history. Loops doesn't store or send attempts yet.
+`checks-only` history. An adaptive loop stores its attempts on the host
+([recovery guarantees](../reference/recovery-guarantees.md)). Loops sends no attempt history to plugins
+yet.
 
 ## Shared check results
 
@@ -1878,6 +1908,8 @@ repeated `dispatch` answers `not-reserved`, so nothing is sent twice.
   Without a bound, nothing else is admitted under that cap (`usage-unmeasured`). An estimate of 0
   counts as no bound. `spentMicros` is `null` when nothing was measured or entered, and
   `remainingIsUpperBound` is true while any cost is unknown or partial.
+- **A release isn't final.** If a session turns up afterwards, `bind` it: the work holds its bound again
+  until its cost is known.
 - **Only the rise is charged.** Usage is a running total for each source, so repeats and reordered
   readings add nothing. Pass `opId` to `observe` when a source serves several operations. Without
   it, a reading can't show that work was free or end work that is still running. `bind` also takes
@@ -1902,9 +1934,10 @@ repeated `dispatch` answers `not-reserved`, so nothing is sent twice.
 `summarizeBudget(state, allowanceId)` returns what was spent, held and left. The state carries
 `version: 1`; any other version is refused as `unsupported-version` and has no summary.
 `@quirky/plugin-sdk/budget-reservations-fixtures` exports `BUDGET_FIXTURES`, data-only event
-sequences with their expected outcomes. Run them in each owner, through its own storage. Loops has
-the rules that decide whether an attempt is worth funding in
-`src/shared/fork-loops/loop-budget-allocation.ts`, but doesn't store or enforce a budget yet.
+sequences with their expected outcomes. Run them in each owner, through its own storage. An
+adaptive loop stores its budget in a ledger on the host and enforces it before each attempt
+([recovery guarantees](../reference/recovery-guarantees.md)). The rules that say whether an attempt is
+worth funding are in `src/shared/fork-loops/loop-budget-allocation.ts`. A Standard loop has no ledger.
 
 Mercury keeps its own reservations and ledger, in `src/main/mercury/mercury-spend-reservation.ts` and
 `mercury-spend-ledger.ts`. They stay the only record of spend on Mercury profiles. An owner that uses

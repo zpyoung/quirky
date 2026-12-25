@@ -72,11 +72,14 @@ export function LoopSetupPromptPane({
   update,
   namePlaceholder,
   warning,
+  goal,
   onDismiss
 }: SectionProps & {
   /** The name the loop gets if the title is left empty. */
   namePlaceholder: string
   warning: string | null
+  /** Shown below the prompt on an adaptive loop. */
+  goal?: React.ReactNode
   onDismiss: () => void
 }): React.JSX.Element {
   return (
@@ -122,6 +125,8 @@ export function LoopSetupPromptPane({
             ariaLabel={translate('fork.loops.setup.prompt', 'Prompt')}
             onChange={(prompt) => update({ prompt })}
             onDismiss={onDismiss}
+            // the goal and Start come after the prompt, and a keyboard has to reach them
+            tabMovesFocus={Boolean(goal)}
           />
           {errors.has('prompt') ? (
             <p className="mt-2 text-[11px] text-destructive">
@@ -130,6 +135,12 @@ export function LoopSetupPromptPane({
           ) : null}
         </>
       )}
+      {goal ? (
+        <div className="mt-4 flex max-h-[60%] min-h-0 shrink-0 flex-col border-t border-border/50 pt-4">
+          <SectionLabel>{translate('fork.loops.adaptive.goal.title', 'Goal')}</SectionLabel>
+          <div className="scrollbar-sleek min-h-0 flex-1 overflow-y-auto pr-2">{goal}</div>
+        </div>
+      ) : null}
     </div>
   )
 }

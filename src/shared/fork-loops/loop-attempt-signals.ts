@@ -13,8 +13,8 @@ import {
   type Progress
 } from './loop-attempt-progress'
 
-export const LOOP_ATTEMPT_FINDING_VERSION = 1
-export const LOOP_ATTEMPT_SIGNAL_WINDOW = 200
+const LOOP_ATTEMPT_FINDING_VERSION = 1
+const LOOP_ATTEMPT_SIGNAL_WINDOW = 200
 
 export type LoopAttemptSignal =
   | 'stagnation'
@@ -25,15 +25,15 @@ export type LoopAttemptSignal =
   | 'objective-drift'
 
 export type LoopSignalConfidence = 'high' | 'medium' | 'low'
-export type LoopSignalBasis =
+type LoopSignalBasis =
   | 'measurement'
   | 'check-outcome'
   | 'tree'
   | 'claimed-approach'
   | 'failure-signature'
   | 'objective-scope'
-export type LoopSignalGap = 'input-identity' | 'target' | 'claimed-approach' | 'changed-paths'
-export type LoopSignalReset =
+type LoopSignalGap = 'input-identity' | 'target' | 'claimed-approach' | 'changed-paths'
+type LoopSignalReset =
   | 'gain'
   | 'larger-gain'
   | 'recovery'
@@ -45,7 +45,7 @@ export type LoopSignalReset =
   | 'new-input'
   | 'healthy-sample'
 
-export type LoopAttemptRef = Pick<LoopAttempt, 'n' | 'attempt'>
+type LoopAttemptRef = Pick<LoopAttempt, 'n' | 'attempt'>
 
 /** Advice for a policy to weigh. It never pauses, resets or completes a loop by itself. */
 export type LoopAttemptFinding = {

@@ -6,6 +6,7 @@ import {
   type ExecutionLeaseMethod,
   type PluginExecutionLeaseRegistry
 } from './plugin-execution-leases'
+import type { LoopHistoryPort } from './plugin-loop-history'
 import {
   dispatchScopedOwnerApproval,
   type OwnerApprovalMethod,
@@ -141,6 +142,7 @@ export type GenericHostPorts = {
   executionLeases?: PluginExecutionLeaseRegistry
   ownerApprovals?: PluginOwnerApprovalBroker
   ownerApprovalsPort?: OwnerApprovalsPort
+  loopHistory?: LoopHistoryPort
   sourceSnapshots?: SourceSnapshotsPort
   fileReferences?: FileReferencesPort
   languageServers?: LanguageServersPort

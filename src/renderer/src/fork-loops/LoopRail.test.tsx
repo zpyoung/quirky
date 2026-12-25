@@ -4,6 +4,11 @@ import '@testing-library/jest-dom/vitest'
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { useAppStore } from '@/store'
+import {
+  completeObjective,
+  makeAdaptiveLoop,
+  makeExplanation
+} from '../../../shared/fork-loops/adaptive-loop.test-fixture'
 import type { IterationDetail, LoopsApi } from '../../../shared/fork-loops/api'
 import type { IterationSummary, LoopSnapshot } from '../../../shared/fork-loops/loop-types'
 import { getAgentLabel } from '@/lib/agent-catalog'
@@ -155,6 +160,74 @@ describe('LoopRail', () => {
     const { container } = render(<LoopRail paneKey="tab-9:leaf-9" />)
 
     expect(container).toBeEmptyDOMElement()
+  })
+
+  it('explains the pause of a loop with a goal without an old done check or raw evaluator text', () => {
+    installApi()
+    seed(
+      makeAdaptiveLoop(completeObjective, null, {
+        tab: { tabId: 'tab-1', paneKey: PANE_KEY },
+        state: 'paused',
+        pauseReason: 'measurement-unavailable',
+        pauseDetail: 'The judge saw GITHUB_TOKEN=abc123xyz',
+        recentIterations: [iteration({ n: 4, checkPass: true })]
+      })
+    )
+    render(<LoopRail paneKey={PANE_KEY} />)
+
+    expect(screen.getByText('Why it paused')).toBeInTheDocument()
+    expect(screen.getByText(/^The judge saw/)).toBeInTheDocument()
+    expect(screen.queryByText(/abc123xyz/)).not.toBeInTheDocument()
+    expect(screen.queryByText('Passed in iteration 4')).not.toBeInTheDocument()
+  })
+
+  it('drops what came of a decision once the loop has gone on past it', () => {
+    installApi()
+    const answered = makeAdaptiveLoop(completeObjective, null, {
+      tab: { tabId: 'tab-1', paneKey: PANE_KEY },
+      state: 'paused',
+      pauseReason: 'user',
+      recentIterations: [iteration({ n: 4, startedAt: 1_000 })],
+      ownerDecisions: { last: { id: 'd', kind: 'restore', state: 'declined', at: 2_000 } }
+    })
+    const kept = 'Kept the current work. Resume when you are ready.'
+    seed(answered)
+    render(<LoopRail paneKey={PANE_KEY} />)
+    expect(screen.getByText(kept)).toBeInTheDocument()
+
+    act(() => seed({ ...answered, recentIterations: [iteration({ n: 5, startedAt: 3_000 })] }))
+    expect(screen.queryByText(kept)).not.toBeInTheDocument()
+  })
+
+  it("shows each iteration's result for the goal and hides a secret in the agent's question", async () => {
+    const api = installApi()
+    const unmet = [{ kind: 'signal' as const, id: 'check-1', status: 'failed' as const }]
+    api.iterations.mockResolvedValue([
+      iterationDetail({
+        n: 4,
+        adaptive: {
+          observations: [],
+          decision: { at: 1, explanation: makeExplanation({ unmet }) }
+        }
+      })
+    ])
+    seed(
+      makeAdaptiveLoop(completeObjective, makeExplanation({ unmet }), {
+        tab: { tabId: 'tab-1', paneKey: PANE_KEY },
+        state: 'paused',
+        pauseReason: 'agent-decide',
+        pendingQuestion: { kind: 'decide', text: 'Use GITHUB_TOKEN=abc123xyz?' },
+        recentIterations: [iteration({ n: 3 }), iteration({ n: 4 })]
+      })
+    )
+    render(<LoopRail paneKey={PANE_KEY} />)
+
+    expect(await screen.findByRole('button', { name: 'Iteration 4 · Not yet' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Iteration 3 · Result unknown' })).toBeInTheDocument()
+    expect(screen.queryByText(/abc123xyz/)).not.toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Iteration 4 · Not yet' }))
+    expect(screen.getByRole('region', { name: 'Iteration 4' })).toHaveFocus()
   })
 
   it('shows the loop name, status, and iteration progress against the cap', () => {

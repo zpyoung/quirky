@@ -106,23 +106,31 @@ export function judgeCheckpoint(
   const judged = ((): { standing: CheckpointStanding; leads: boolean } => {
     switch (adaptive.objective.kind) {
       case 'improve': {
+        const { objective } = adaptive
         const { best, progress } = explanation
+        // a comparison can prefer a version whose metric only ties, and `best` ranks the metric alone
+        const preferred = objective.comparison !== undefined && progress === 'progress'
         const leads =
           eligible &&
+          (preferred ||
+            (best !== null &&
+              best.iteration === (state.iteration?.n ?? null) &&
+              best.input === state.input))
+        const ranksAnother = (reference: number): boolean =>
           best !== null &&
-          best.iteration === (state.iteration?.n ?? null) &&
-          best.input === state.input
+          (objective.comparison
+            ? compareReadings(objective, [best.value], reference) !== 'no-material-change'
+            : best.value !== reference)
         // the objective may still rank first a result that was withdrawn, or never qualified here
         if (
           !leads &&
           metrics?.kind === 'reading' &&
           incumbent?.kind === 'reading' &&
-          best !== null &&
-          best.value !== incumbent.value
+          ranksAnother(incumbent.value)
         ) {
           const readings =
-            metrics.readings < readingsNeeded(adaptive.objective.metric) ? [] : [metrics.value]
-          const verdict = compareReadings(adaptive.objective, readings, incumbent.value)
+            metrics.readings < readingsNeeded(objective.metric) ? [] : [metrics.value]
+          const verdict = compareReadings(objective, readings, incumbent.value)
           const gains = eligible && verdict === 'progress'
           return {
             standing: verdict === 'progress' && !gains ? 'unknown' : STANDING_OF[verdict],

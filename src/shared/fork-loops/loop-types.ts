@@ -3,7 +3,11 @@ import { isTuiAgent } from '../tui-agent-config'
 import type { RuntimeTerminalWait } from '../runtime-terminal-contracts'
 import type { TuiAgent } from '../tui-agent'
 import { AdaptiveLoopConfigSchema } from './adaptive-objective'
+import { AdaptiveLoopStatusSchema } from './adaptive-loop-status'
 import { ObjectiveExplanationSchema } from './adaptive-observation'
+import { BUDGET_NEEDS_ADAPTIVE, LoopBudgetConfigSchema } from './loop-budget-config'
+import { LoopBudgetSummarySchema } from './loop-budget-report'
+import { LoopOwnerDecisionsSchema, LoopRevisionsSchema } from './loop-owner-decision'
 import { CHECKPOINTS_NEED_OBJECTIVE, LoopCheckpointPolicySchema } from './loop-checkpoint-policy'
 import { LoopHandoffConfigSchema } from './loop-handoff'
 import { LoopRefereeConfigSchema, REFEREE_NEEDS_OBJECTIVE } from './loop-referee'
@@ -84,7 +88,9 @@ export const LoopConfigSchema = z
     /** Chooses what each new worker inherits; absent, `sessionPolicy` decides as before. */
     handoff: LoopHandoffConfigSchema.optional(),
     /** Asks after an iteration whether its approach still pays off. Only on an adaptive loop. */
-    referee: LoopRefereeConfigSchema.optional()
+    referee: LoopRefereeConfigSchema.optional(),
+    /** Adaptive loops only, and beside the objective so an edit of one can't drop the other. */
+    budget: LoopBudgetConfigSchema.optional()
   })
   .strict()
 export type LoopConfig = z.infer<typeof LoopConfigSchema>
@@ -209,7 +215,11 @@ export const LoopSnapshotSchema = z
           .optional()
       })
       .strict()
-      .optional()
+      .optional(),
+    /** What an adaptive loop has spent, holds and has left; absent on Standard loops. */
+    budget: LoopBudgetSummarySchema.optional(),
+    ownerDecisions: LoopOwnerDecisionsSchema.optional(),
+    revisions: LoopRevisionsSchema.optional()
   })
   .strict()
 export type LoopSnapshot = Omit<z.infer<typeof LoopSnapshotSchema>, 'agent'> & { agent: TuiAgent }
@@ -224,7 +234,9 @@ export const LoopWorktreeSummarySchema = z
         state: LoopStateSchema,
         pauseReason: PauseReasonSchema.optional(),
         iterationsCompleted: z.number().int().nonnegative(),
-        maxIterations: z.number().int().min(1).optional()
+        maxIterations: z.number().int().min(1).optional(),
+        /** Absent on Standard loops. */
+        goalStatus: AdaptiveLoopStatusSchema.optional()
       })
       .strict()
   })
@@ -266,6 +278,10 @@ export const LoopCreateInputSchema = z
     message: REFEREE_NEEDS_OBJECTIVE,
     path: ['config', 'referee']
   })
+  .refine(({ config }) => !config.budget || config.adaptive !== undefined, {
+    message: BUDGET_NEEDS_ADAPTIVE,
+    path: ['config', 'budget']
+  })
 export type LoopCreateInput = Omit<z.infer<typeof LoopCreateInputSchema>, 'agent'> & {
   agent: TuiAgent
 }
@@ -277,7 +293,14 @@ export const LoopErrorCodeSchema = z.enum([
   'loop_check_unsupported_host',
   'loop_evaluator_unavailable',
   'loop_checkpoint_unavailable',
-  'loop_store_read_only'
+  'loop_store_read_only',
+  /** The request was made against an older version of the loop. */
+  'loop_changed',
+  'loop_decision_required',
+  'loop_decision_stale',
+  'loop_config_unsupported',
+  /** A loop's own agent asked to change its limits or goal. */
+  'loop_limit_refused'
 ])
 export type LoopErrorCode = z.infer<typeof LoopErrorCodeSchema>
 
@@ -318,7 +341,12 @@ export const UsageTotalsSchema = z
   .object({
     providerSessionId: z.string(),
     costUsd: z.number().nullable(),
-    totalTokens: z.number().nonnegative()
+    totalTokens: z.number().nonnegative(),
+    /** Every place the session worked; `isPartial` when some of its tokens have no price. */
+    wholeSession: z
+      .object({ costUsd: z.number().nullable(), isPartial: z.boolean() })
+      .strict()
+      .optional()
   })
   .strict()
 export type UsageTotals = z.infer<typeof UsageTotalsSchema>
@@ -417,7 +445,9 @@ export const LoopEditPatchSchema = LoopConfigSchema.partial()
     /** Null returns the loop to `sessionPolicy`. */
     handoff: LoopHandoffConfigSchema.nullable().optional(),
     /** Null stops asking for advice. */
-    referee: LoopRefereeConfigSchema.nullable().optional()
+    referee: LoopRefereeConfigSchema.nullable().optional(),
+    /** Null removes the budget. */
+    budget: LoopBudgetConfigSchema.nullable().optional()
   })
   .strict()
 export type LoopEditPatch = z.infer<typeof LoopEditPatchSchema>

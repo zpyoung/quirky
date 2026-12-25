@@ -1,30 +1,31 @@
 import { randomUUID } from 'node:crypto'
+import type { AdaptiveIterationDetail } from '../../shared/fork-loops/adaptive-iteration-detail'
 import type { IterationDetail } from '../../shared/fork-loops/api'
-import {
-  COMPETING_DONE_SIGNALS,
-  hasCompetingDoneSignals,
-  LoopConfigSchema,
-  type LoopConfig,
-  type LoopCreateInput,
-  type LoopEditPatch,
-  type LoopErrorCode,
-  type LoopSnapshot,
-  type QueueOp
+import type {
+  LoopConfig,
+  LoopCreateInput,
+  LoopEditPatch,
+  LoopErrorCode,
+  LoopSnapshot,
+  QueueOp
 } from '../../shared/fork-loops/loop-types'
-import type { LoopAttempt } from '../../shared/fork-loops/loop-checkpoint'
 import type { RuntimeTerminalFocus } from '../../shared/runtime-terminal-contracts'
-import { CHECKPOINTS_NEED_OBJECTIVE } from '../../shared/fork-loops/loop-checkpoint-policy'
-import { REFEREE_NEEDS_OBJECTIVE } from '../../shared/fork-loops/loop-referee'
+import { withoutAssessorWords } from './adaptive-iteration-details'
 import { relaunchAgentInNewTab, requireLaunchedTabIdentity } from './agent-session-relaunch'
 import { LoopCheckpointControls } from './loop-checkpoint-controls'
 import { LoopStoreError, type LoopPatch, type StoredLoop } from './loop-database'
 import { resolvePane } from './loop-agent-session'
 import { LoopDriver, type LoopDriverDeps, type LoopDriverRuntime } from './loop-driver'
-import { isLoopEvaluatorAvailable } from './loop-evaluator'
-import type { LoopHandoffRecord } from './loop-handoff-records'
-import type { LoopRefereeAdvice } from './loop-referee-records'
-import { ensureLoopNotesFile } from './loop-notes-file'
-import { loopSnapshotOf } from './loop-snapshot'
+import { editedLoopConfig, withAddedIterations } from './loop-config-edit'
+import { assertLoopJudgeable, assertLoopSupported } from './loop-config-support'
+import { ensureLoopNotesFile, slugFor } from './loop-notes-file'
+import { loopBudgetSummary } from './loop-budget-accounting'
+import { isLoopsOwnAgent, type LoopCaller } from './loop-caller'
+import { assertMayEditLoop, assertMayResumeLoop, assertNotOwnAgent } from './loop-limit-guard'
+import { recordPauseRequest, resumePatch, reviewedAttempt } from './loop-pause-request'
+import type { LoopOwnerDecisions } from './loop-owner-decisions'
+import { recoverGoneWork } from './loop-paid-iteration'
+import { finishedIterationOf, handoffAndAdviceIn, loopSnapshotOf } from './loop-snapshot'
 import type { LoopStore } from './loop-store'
 
 export type LoopServiceRuntime = LoopDriverRuntime & {
@@ -39,6 +40,9 @@ export type LoopServiceDeps = {
   runtime: LoopServiceRuntime
   driverDeps: Omit<LoopDriverDeps, 'store' | 'runtime' | 'changed' | 'notify'>
   notify: LoopDriverDeps['notify']
+  ownerDecisions?: LoopOwnerDecisions
+  /** Adaptive details of a loop's iterations by `n.attempt`. */
+  iterationDetails?(loop: StoredLoop): ReadonlyMap<string, AdaptiveIterationDetail>
   closeDatabase?(): void
   isEvaluatorAvailable?(agent: LoopCreateInput['agent']): boolean
   now?(): number
@@ -55,29 +59,10 @@ function isEnded(loop: StoredLoop): boolean {
   return loop.state === 'completed' || loop.state === 'stopped'
 }
 
-function manifestOf(
-  handoffs: readonly LoopHandoffRecord[],
-  { n, attempt }: LoopAttempt
-): Pick<IterationDetail, 'handoff'> {
-  const record = handoffs.find((entry) => entry.n === n && entry.attempt === attempt)
-  return record ? { handoff: record.manifest } : {}
-}
-
-function adviceOf(
-  advice: readonly LoopRefereeAdvice[],
-  { n, attempt }: LoopAttempt
-): Pick<IterationDetail, 'referee'> {
-  const latest = advice.findLast((entry) => entry.n === n && entry.attempt === attempt)
-  return latest ? { referee: latest.record } : {}
-}
-
-function slugFor(name: string, id: string): string {
-  const base = name
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, '-')
-    .replace(/^-+|-+$/g, '')
-    .slice(0, 40)
-  return `${base || 'loop'}-${id.slice(0, 8)}`
+function assertExpectedRevision(current: number, expected: number | undefined): void {
+  if (expected !== undefined && expected !== current) {
+    fail('loop_changed', 'The loop changed since you looked at it. Check it, then try again.')
+  }
 }
 
 /**
@@ -99,10 +84,10 @@ export class LoopService {
       ? new LoopCheckpointControls({
           loops: store,
           recording: driverDeps.checkpoints,
+          runtime: deps.runtime,
+          decisions: deps.ownerDecisions,
           isDriving: (loopId) => this.drivers.get(loopId)?.isRunning() ?? false,
-          publish: (loopId) => {
-            this.publish(loopId)
-          }
+          publish: (loopId) => void this.publish(loopId)
         })
       : null
   }
@@ -121,17 +106,15 @@ export class LoopService {
       return
     }
     this.started = true
-    const { store } = this.deps
+    const { store, driverDeps } = this.deps
+    this.deps.ownerDecisions?.recover()
     this.pruneEndedIterations()
     const endedAt = this.now()
     for (const loop of store.listLoops()) {
-      if (loop.state !== 'running' && loop.state !== 'needs-you') {
+      const isActive = loop.state === 'running' || loop.state === 'needs-you'
+      recoverGoneWork({ ...driverDeps, store }, loop, { endedAt, closesIterations: isActive })
+      if (!isActive) {
         continue
-      }
-      for (const row of store.listIterations(loop.id)) {
-        if (row.endedAt === null) {
-          store.updateIteration(loop.id, row.n, row.attempt, { endedAt, endReason: 'interrupted' })
-        }
       }
       store.updateLoop(loop.id, {
         state: 'paused',
@@ -162,38 +145,22 @@ export class LoopService {
   }
 
   /** Finished iterations of one loop, oldest first, with the evidence tails the snapshot omits. */
-  listIterations(loopId: string, opts: { limit?: number } = {}): IterationDetail[] {
-    this.getOrThrow(loopId)
-    const details: IterationDetail[] = []
-    const { driverDeps } = this.deps
-    const handoffs = driverDeps.handoffs.records.list(loopId)
-    const advice = driverDeps.referee?.records.list(loopId) ?? []
-    for (const row of this.deps.store.listIterations(loopId, { ...opts, finishedOnly: true })) {
-      if (row.endedAt === null || row.endReason === null) {
-        continue
-      }
-      details.push({
-        n: row.n,
-        attempt: row.attempt,
-        startedAt: row.startedAt,
-        endedAt: row.endedAt,
-        endReason: row.endReason,
-        check: row.check,
-        evaluator: row.evaluator,
-        diff: row.diff,
-        treeBefore: row.treeBefore,
-        treeAfter: row.treeAfter,
-        costUsd: row.costUsd,
-        markers: row.markers,
-        protectedPathHits: row.protectedPathHits,
-        checkpointCommit: row.checkpointCommit,
-        ...(row.queueClaim === null ? {} : { queueClaim: row.queueClaim }),
-        outputTail: row.outputTail,
-        ...manifestOf(handoffs, row),
-        ...adviceOf(advice, row)
-      })
-    }
-    return details
+  listIterations(
+    loopId: string,
+    opts: { limit?: number } = {},
+    caller?: LoopCaller
+  ): IterationDetail[] {
+    const loop = this.getOrThrow(loopId)
+    const isOwnAgent = caller !== undefined && isLoopsOwnAgent(caller, loop, this.deps.runtime)
+    const adaptive = loop.objective ? this.deps.iterationDetails?.(loop) : undefined
+    const handoffAndAdviceOf = handoffAndAdviceIn(this.deps.driverDeps, loopId)
+    const rows = this.deps.store.listIterations(loopId, { ...opts, finishedOnly: true })
+    return rows.flatMap((row) => {
+      const goal = adaptive?.get(`${row.n}.${row.attempt}`)
+      const shown = goal && isOwnAgent ? withoutAssessorWords(goal) : goal
+      const finished = finishedIterationOf(row, shown, loop.config)
+      return finished ? { ...finished, ...handoffAndAdviceOf(row) } : []
+    })
   }
 
   async create(input: LoopCreateInput): Promise<LoopSnapshot> {
@@ -203,7 +170,9 @@ export class LoopService {
       fail('loop_runtime_unavailable', 'The runtime cannot launch an agent terminal')
     }
     const targets = await driverDeps.targets(input.worktreeId)
-    this.validateConfig(input.agent, input.config)
+    const { agent, config } = input
+    assertLoopSupported({ agent, config, workspaceKind: targets.workspace.kind }, this.deps)
+    assertLoopJudgeable({ agent, config }, this.deps.isEvaluatorAvailable)
     const warnings = store
       .listLoops({ worktreeId: input.worktreeId })
       .some((loop) => loop.state === 'running' || loop.state === 'needs-you')
@@ -271,10 +240,15 @@ export class LoopService {
       return this.snapshot(loop)
     }
     this.driverFor(loopId).requestPause()
+    recordPauseRequest(this.deps.store, loop)
     return this.publish(loopId)
   }
 
-  async resume(loopId: string, opts: { addIterations?: number } = {}): Promise<LoopSnapshot> {
+  async resume(
+    loopId: string,
+    opts: { addIterations?: number; expectedRevision?: number } = {},
+    caller?: LoopCaller
+  ): Promise<LoopSnapshot> {
     if (this.getOrThrow(loopId).state === 'paused' && this.checkpointControls?.mustSettle(loopId)) {
       await this.checkpointControls.readyToRun(loopId)
     }
@@ -282,25 +256,25 @@ export class LoopService {
     if (loop.state !== 'paused') {
       fail('loop_invalid_transition', `Loop ${loopId} is ${loop.state}, not paused`)
     }
-    const patch: LoopPatch = { state: 'running', pauseReason: null, pauseDetail: null }
-    const reviewed =
-      loop.pauseReason === 'protected-path'
-        ? (this.deps.store.listIterations(loopId, { limit: 1 }).at(-1) ?? null)
-        : null
-    if (reviewed) {
-      patch.reviewedHitsThrough = reviewed.n
-    }
+    assertExpectedRevision(loop.revisions.action, opts.expectedRevision)
+    this.deps.ownerDecisions?.assertMayResume(loopId)
+    assertMayResumeLoop({ loop, caller, runtime: this.deps.runtime })
+    const reviewed = reviewedAttempt(this.deps.store, loop)
+    const patch = resumePatch(reviewed)
     if (loop.pauseReason === 'checkpoint-recovery') {
       patch.exploredThrough = this.checkpointControls?.exploredThrough(loopId)
     }
     if (opts.addIterations) {
-      const base = Math.max(loop.config.caps.maxIterations ?? 0, loop.iterationsCompleted)
-      patch.config = {
-        ...loop.config,
-        caps: { ...loop.config.caps, maxIterations: base + opts.addIterations }
-      }
+      patch.config = withAddedIterations(loop, opts.addIterations)
+      this.assertMayEdit(loop, patch.config, caller, { addsIterations: true, isEdit: false })
     }
-    this.deps.store.updateLoop(loopId, patch)
+    // nothing drives a paused loop, so whatever it still holds was left by a failure
+    const { store, driverDeps } = this.deps
+    recoverGoneWork({ ...driverDeps, store }, loop, {
+      endedAt: this.now(),
+      closesIterations: loop.config.adaptive !== undefined
+    })
+    this.applyToLoop(loopId, patch, caller)
     this.driverFor(loopId).resume(reviewed)
     return this.publish(loopId)
   }
@@ -310,6 +284,7 @@ export class LoopService {
     if (isEnded(loop)) {
       fail('loop_invalid_transition', `Loop ${loopId} has already ended`)
     }
+    this.deps.ownerDecisions?.supersede(loopId)
     if (loop.state === 'paused') {
       this.deps.store.updateLoop(loopId, {
         state: 'stopped',
@@ -317,8 +292,10 @@ export class LoopService {
         pauseDetail: null,
         nextIterationAt: null
       })
+      this.deps.driverDeps.ledger?.close(loopId)
     } else {
       this.driverFor(loopId).requestStop(mode)
+      recordPauseRequest(this.deps.store, loop)
     }
     return this.publish(loopId)
   }
@@ -329,38 +306,33 @@ export class LoopService {
     return this.publish(loopId)
   }
 
-  async edit(loopId: string, patch: LoopEditPatch): Promise<LoopSnapshot> {
+  async edit(
+    loopId: string,
+    patch: LoopEditPatch,
+    opts: { expectedRevision?: number } = {},
+    caller?: LoopCaller
+  ): Promise<LoopSnapshot> {
     const loop = this.getOpenOrThrow(loopId)
-    const { name, ...configPatch } = patch
-    const {
-      adaptive = loop.config.adaptive,
-      checkpoints = loop.config.checkpoints,
-      handoff = loop.config.handoff,
-      referee = loop.config.referee
-    } = patch
-    if (patch.checkpoints && !adaptive) {
-      fail('loop_invalid_transition', CHECKPOINTS_NEED_OBJECTIVE)
+    assertExpectedRevision(loop.revisions.config, opts.expectedRevision)
+    const config = editedLoopConfig(loop.config, patch)
+    assertLoopSupported({ ...loop, config }, this.deps, loop.config)
+    if (patch.done || patch.adaptive) {
+      assertLoopJudgeable({ ...loop, config }, this.deps.isEvaluatorAvailable)
     }
-    if (patch.referee && !adaptive) {
-      fail('loop_invalid_transition', REFEREE_NEEDS_OBJECTIVE)
-    }
-    const config = LoopConfigSchema.parse({
-      ...loop.config,
-      ...configPatch,
-      adaptive: adaptive ?? undefined,
-      checkpoints: (adaptive && checkpoints) || undefined,
-      handoff: handoff ?? undefined,
-      referee: (adaptive && referee) || undefined
+    this.assertMayEdit(loop, config, caller, { isEdit: true })
+    this.applyToLoop(loopId, { config, name: patch.name || loop.name }, caller, ({ revisions }) => {
+      if (revisions.config !== loop.revisions.config) {
+        this.deps.ownerDecisions?.supersede(loopId)
+      }
     })
-    if (configPatch.done || patch.adaptive || patch.checkpoints) {
-      this.validateConfig(loop.agent, config)
-    }
-    this.deps.store.updateLoop(loopId, { config, ...(name ? { name } : {}) })
     return this.publish(loopId)
   }
 
-  async queue(loopId: string, op: QueueOp): Promise<LoopSnapshot> {
-    this.getOrThrow(loopId)
+  async queue(loopId: string, op: QueueOp, caller?: LoopCaller): Promise<LoopSnapshot> {
+    const loop = this.getOrThrow(loopId)
+    if (loop.config.adaptive) {
+      assertNotOwnAgent({ loop, caller, runtime: this.deps.runtime })
+    }
     this.deps.store.applyQueueOp(loopId, op)
     return this.publish(loopId)
   }
@@ -408,11 +380,29 @@ export class LoopService {
     return this.bindTab(loopId, { tabId: focused.tabId, paneKey: loop.paneKey })
   }
 
+  /** Publishes the loop again after something outside the service changed what its snapshot shows. */
+  refresh(loopId: string): LoopSnapshot {
+    return this.publish(loopId)
+  }
+
   /** Stops every driver without ending its loop, then closes the database. */
   async shutdown(): Promise<void> {
     await Promise.allSettled([...this.drivers.values()].map((driver) => driver.shutdown()))
     this.listeners.clear()
     this.deps.closeDatabase?.()
+  }
+
+  private budgetOf(loop: StoredLoop): LoopSnapshot['budget'] {
+    const { ledger } = this.deps.driverDeps
+    if (!ledger || !loop.config.adaptive) {
+      return undefined
+    }
+    try {
+      return loopBudgetSummary(loop, ledger.read(loop))
+    } catch (error) {
+      console.warn(`[loops] could not read the budget of loop ${loop.id}:`, error)
+      return undefined
+    }
   }
 
   private now(): number {
@@ -431,22 +421,46 @@ export class LoopService {
       : loop
   }
 
-  private validateConfig(agent: LoopCreateInput['agent'], config: LoopConfig): void {
-    if (hasCompetingDoneSignals(config)) {
-      fail('loop_invalid_transition', COMPETING_DONE_SIGNALS)
+  private assertMayEdit(
+    loop: StoredLoop,
+    after: LoopConfig,
+    caller: LoopCaller | undefined,
+    change: { isEdit: boolean; addsIterations?: boolean }
+  ): void {
+    assertMayEditLoop({
+      loop,
+      after,
+      caller,
+      ...change,
+      runtime: this.deps.runtime,
+      isIterationRunning: (this.drivers.get(loop.id)?.current() ?? null) !== null
+    })
+  }
+
+  /**
+   * Applies `patch` and, on an adaptive loop, records each limit it loosens with who asked. `follow`
+   * joins the same transaction when there is a ledger.
+   */
+  private applyToLoop(
+    loopId: string,
+    patch: LoopPatch,
+    caller: LoopCaller | undefined,
+    follow?: (updated: StoredLoop) => void
+  ): StoredLoop {
+    const { store, driverDeps } = this.deps
+    const apply = (): StoredLoop => {
+      const updated = store.updateLoop(loopId, patch)
+      follow?.(updated)
+      return updated
     }
-    if (config.checkpoints && !this.checkpointControls) {
-      fail('loop_checkpoint_unavailable', 'This host does not keep loop checkpoints')
-    }
-    const objective = config.adaptive?.objective
-    const evaluates =
-      config.done.evaluator !== undefined ||
-      (objective?.kind === 'complete' &&
-        objective.signals.some((signal) => signal.probe.kind === 'evaluator'))
-    const available = this.deps.isEvaluatorAvailable ?? isLoopEvaluatorAvailable
-    if (evaluates && !available(agent)) {
-      fail('loop_evaluator_unavailable', `No evaluator CLI is installed for ${agent}`)
-    }
+    return patch.config && driverDeps.ledger
+      ? driverDeps.ledger.changeLimits(
+          loopId,
+          caller?.kind ?? 'unknown',
+          () => this.getOrThrow(loopId),
+          apply
+        )
+      : apply()
   }
 
   private async reopenAgentTab(loop: StoredLoop): Promise<LoopSnapshot> {
@@ -526,11 +540,15 @@ export class LoopService {
   }
 
   private snapshot(loop: StoredLoop, warnings?: string[]): LoopSnapshot {
+    const ownerDecisions = this.deps.ownerDecisions?.view(loop.id)
+    const budget = this.budgetOf(loop)
     return loopSnapshotOf({
       loop,
       store: this.deps.store,
       driver: this.drivers.get(loop.id),
-      warnings
+      warnings,
+      ...(ownerDecisions ? { ownerDecisions } : {}),
+      ...(budget ? { budget } : {})
     })
   }
 }

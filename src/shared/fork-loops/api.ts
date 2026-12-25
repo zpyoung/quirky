@@ -1,5 +1,6 @@
 import type { HandoffManifest } from '../../packages/plugin-sdk/handoff'
 import type { RefereeRecord } from '../../packages/plugin-sdk/referee'
+import type { AdaptiveIterationDetail } from './adaptive-iteration-detail'
 import type {
   IterationRecord,
   LoopCreateInput,
@@ -33,6 +34,8 @@ export type IterationDetail = IterationRecord & {
   handoff?: HandoffManifest
   /** What was advised after it; absent without a referee and on older hosts. */
   referee?: RefereeRecord
+  /** Adaptive loops only. */
+  adaptive?: AdaptiveIterationDetail
 }
 
 export type LoopsApi = {
@@ -40,10 +43,17 @@ export type LoopsApi = {
   list: (filter?: { worktreeId?: string }) => Promise<LoopSnapshot[]>
   get: (loopId: string) => Promise<LoopSnapshot>
   pause: (loopId: string, mode: 'after-iteration') => Promise<LoopSnapshot>
-  resume: (loopId: string, opts?: { addIterations?: number }) => Promise<LoopSnapshot>
+  resume: (
+    loopId: string,
+    opts?: { addIterations?: number; expectedRevision?: number }
+  ) => Promise<LoopSnapshot>
   stop: (loopId: string, mode: 'after-iteration' | 'now') => Promise<LoopSnapshot>
   steer: (loopId: string, text: string) => Promise<LoopSnapshot>
-  edit: (loopId: string, patch: LoopEditPatch) => Promise<LoopSnapshot>
+  edit: (
+    loopId: string,
+    patch: LoopEditPatch,
+    opts?: { expectedRevision?: number }
+  ) => Promise<LoopSnapshot>
   queue: (loopId: string, op: QueueOp) => Promise<LoopSnapshot>
   bindTab: (loopId: string, tab: { tabId: string; paneKey: string }) => Promise<LoopSnapshot>
   detach: (loopId: string) => Promise<LoopSnapshot>
