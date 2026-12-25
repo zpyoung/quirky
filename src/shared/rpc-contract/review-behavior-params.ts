@@ -5,7 +5,7 @@
 import { z } from 'zod'
 import { BehaviorReviewStateSchema } from '../behavior-review/behavior-review'
 import { sourceRelativePath } from '../plugins/source-snapshots'
-import { FullGitObjectId } from './git-params'
+import { FullGitObjectId } from './git-object-id-params'
 
 export const GIT_REVIEW_BEHAVIOR_METHOD = 'git.reviewBehavior'
 export const GIT_REVIEW_SOURCE_METHOD = 'git.reviewSource'
