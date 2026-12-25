@@ -21,6 +21,7 @@ import {
   createMemoryNativeChatComposerDraftStorage,
   setNativeChatComposerDraftStorageForTests
 } from '@/components/native-chat/native-chat-composer-draft-storage'
+import { appendNativeChatDraftCache } from '@/components/native-chat/native-chat-draft-cache'
 import { Composer } from './Composer'
 import type { SessionOptionDescriptor } from '../../../../../shared/native-chat-session-options'
 import type { AgentSessionSlashCommand } from '../../../../../shared/agent-session-wire'
@@ -645,6 +646,75 @@ describe('Composer sending', () => {
     press(content, { key: 'Enter', keyCode: 13 })
     await settle()
     expect(onSubmit).toHaveBeenCalledWith('hello', [])
+  })
+})
+
+describe('Composer text returned during an IME composition', () => {
+  const composition = (content: HTMLElement, type: 'compositionstart' | 'compositionend') =>
+    act(() => {
+      content.dispatchEvent(new CompositionEvent(type, { bubbles: true }))
+    })
+
+  // changes the DOM as an input method does, so the editor counts the composition as live
+  async function compose(content: HTMLElement, text: string) {
+    const typed = content.querySelector('.cm-line')?.firstChild
+    if (!(typed instanceof Text)) {
+      throw new Error('the composed line has no text')
+    }
+    typed.data = text
+    await settle()
+  }
+
+  it('keeps the returned text through later composed edits and shows it once afterwards', async () => {
+    const { content } = setup({}, 'next')
+    const editor = editorView(content)
+    composition(content, 'compositionstart')
+    await compose(content, 'next に')
+    act(() => {
+      appendNativeChatDraftCache(SCOPE, 'returned')
+    })
+    expect(editor.state.doc.toString()).toBe('next に')
+    await compose(content, 'next にほ')
+    expect(readNativeChatComposerDraft(SCOPE).text).toBe('next にほ\n\nreturned')
+
+    composition(content, 'compositionend')
+    await settle()
+    expect(editor.state.doc.toString()).toBe('next にほ\n\nreturned')
+    replaceAsTyped(editor, 'next にほ\n\nreturned, edited')
+    expect(readNativeChatComposerDraft(SCOPE).text).toBe('next にほ\n\nreturned, edited')
+  })
+
+  it('holds queued attachments while another composition is live, then keeps both', async () => {
+    const { content } = setup({}, 'next')
+    const editor = editorView(content)
+    let queued = true
+    const { flushPendingAttachments } = mocks.attachments
+    onTestFinished(() => {
+      mocks.attachments.flushPendingAttachments = flushPendingAttachments
+    })
+    mocks.attachments.flushPendingAttachments = () => {
+      if (queued) {
+        queued = false
+        updateNativeChatComposerDraft(
+          SCOPE,
+          { text: `@/tmp/notes.pdf ${editor.state.doc.toString()}` },
+          'immediate'
+        )
+      }
+    }
+    composition(content, 'compositionstart')
+    await compose(content, 'next に')
+    act(() => {
+      appendNativeChatDraftCache(SCOPE, 'returned')
+    })
+    composition(content, 'compositionend')
+    composition(content, 'compositionstart')
+    await compose(content, 'next にほ')
+    await compose(content, 'next にほん')
+    composition(content, 'compositionend')
+    await settle()
+    expect(readNativeChatComposerDraft(SCOPE).text).toBe('@/tmp/notes.pdf next にほん\n\nreturned')
+    expect(editor.state.doc.toString()).toBe('@/tmp/notes.pdf next にほん\n\nreturned')
   })
 })
 

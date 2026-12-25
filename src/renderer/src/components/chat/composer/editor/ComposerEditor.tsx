@@ -134,11 +134,11 @@ export const ComposerEditor = forwardRef<ComposerEditorHandle, ComposerEditorPro
         const current = view.current
         // a live composition owns the document; the caller re-syncs once it settles
         if (!current || current.composing) {
-          return
+          return false
         }
         const before = current.state.doc.toString()
         if (before === value) {
-          return
+          return true
         }
         let from = 0
         while (from < before.length && from < value.length && before[from] === value[from]) {
@@ -155,6 +155,7 @@ export const ComposerEditor = forwardRef<ComposerEditorHandle, ComposerEditorPro
           effects: reparsePills(),
           annotations: [EXTERNAL.of(true), Transaction.addToHistory.of(false)]
         })
+        return true
       },
       getValue: () => view.current?.state.doc.toString() ?? '',
       leadingSkillPicked: () => (view.current ? leadingSkillPicked(view.current.state) : false),
