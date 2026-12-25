@@ -35,7 +35,8 @@ export const repositoryQuery = z.discriminatedUnion('kind', [
     known: identity.nullish()
   }),
   z.strictObject({ ...source, kind: z.literal('head'), branch }),
-  z.strictObject({ ...source, kind: z.literal('contains'), commit: hash, baseRef: branch })
+  z.strictObject({ ...source, kind: z.literal('contains'), commit: hash, baseRef: branch }),
+  z.strictObject({ ...source, kind: z.literal('default-base') })
 ])
 export const repositoryResult = z.discriminatedUnion('state', [
   z.strictObject({
@@ -44,6 +45,7 @@ export const repositoryResult = z.discriminatedUnion('state', [
     headSha: hash.nullable()
   }),
   z.strictObject({ state: z.literal('head'), head: hash }),
+  z.strictObject({ state: z.literal('base'), baseRef: branch }),
   z.strictObject({ state: z.enum(['missing', 'none', 'yes', 'no', 'unknown']) })
 ])
 export type RepositoryQuery = z.infer<typeof repositoryQuery>
