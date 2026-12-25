@@ -4,11 +4,8 @@
 import { traceToken } from '../trajectory-capture/trace-event-envelope'
 import { endsPartlyCollectedTurn } from './collected-trace-events'
 import type { ObservedChatSources } from './observed-chat-collection'
-import {
-  TraceObservationError,
-  type TraceObservationService,
-  type TraceSessionCaller
-} from './trace-observation-service'
+import type { TraceObservationService, TraceSessionCaller } from './trace-observation-service'
+import { TraceObservationError } from './trace-observation-error'
 
 type ChatTurnTrace = {
   state: 'recorded' | 'incomplete' | 'off' | 'unavailable'

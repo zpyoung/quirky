@@ -9,7 +9,6 @@ import {
 } from '../../packages/plugin-sdk/trajectory'
 import type { AgentSessionRecord } from '../../shared/agent-session-record'
 import type {
-  TraceObservationRefusal,
   TraceObservationScope,
   TraceObservationStatus,
   TraceReceipt
@@ -49,16 +48,10 @@ import type { TraceStoreAdapter } from './trace-store-adapter'
 import { TraceStoreDispatch } from './trace-store-dispatch'
 import { TraceHistoryPurge } from './trace-history-purge'
 import { forgetEmptyCollections, receivedSince, removePastLimits } from './trace-history-limits'
+import { TraceObservationError } from './trace-observation-error'
 import { describeTraceScope, isObserving } from './trace-observation-status'
 
 const SWEEP_INTERVAL_MS = 5 * 60_000
-
-export class TraceObservationError extends Error {
-  constructor(readonly refusal: TraceObservationRefusal) {
-    super(refusal)
-    this.name = 'TraceObservationError'
-  }
-}
 
 /** A session the dispatcher verified on this host. */
 export type TraceSessionCaller = {

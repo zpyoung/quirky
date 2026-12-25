@@ -22,12 +22,12 @@ import type {
 import type { CollectedTrace } from '../../../trace-observation/collected-trace-events'
 import { traceCostReport } from '../../../trace-observation/trace-cost-report'
 import type { TracePage } from '../../../trace-observation/trace-event-page'
-import {
-  TraceObservationError,
-  type TraceObservationService,
-  type TraceOpening,
-  type TraceSessionCaller
+import type {
+  TraceObservationService,
+  TraceOpening,
+  TraceSessionCaller
 } from '../../../trace-observation/trace-observation-service'
+import { TraceObservationError } from '../../../trace-observation/trace-observation-error'
 import { getTraceObservation } from '../../../trace-observation/runtime-trace-observation'
 import { readAgentSessionRecordStore } from '../../orchestration/structured-session-lineage'
 import { defineMethod, type RpcContext } from '../core'
