@@ -66,7 +66,8 @@ export const isWatched = ({ state, target, worker }) =>
 const isOpenable = ({ state, target, worker, reference }) =>
   state === 'applied' && target !== 'loop' && worker !== 'stopped' && Boolean(reference)
 
-function startButtons(start, { t, open, check, confirm, preview, cancel }) {
+/** Only what helps with the state that it is in. */
+export function startButtons(start, { t, open, check, confirm, preview, cancel }) {
   const { id, state, canSend, summary } = start
   const act = (label, control, run) =>
     button(t(label), `${control}-${id}`, () => run(start), {

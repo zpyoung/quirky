@@ -325,6 +325,23 @@ it('stops looking a loop up once its preview is too old to start', async () => {
   expect(sent('starts.check')).toHaveLength(looks)
 })
 
+it('keeps a draft for a preset tied to its entry when it is edited', async () => {
+  const preset = { runId: 'run_one', stepId: 'step_agent' }
+  answers['starts.list'] = () => ok({ items: [planned({ preset })], nextCursor: null })
+  await openStart()
+  press('Preview: Fix the login page')
+  await vi.waitFor(() => expect(control('confirm')).not.toBeNull())
+  control('edit').click()
+  await vi.waitFor(() => expect(control('preview').disabled).toBe(false))
+  expect(find('#start select')).toBeNull()
+  control('preview').click()
+  await vi.waitFor(() =>
+    expect(sent('starts.plan')).toMatchObject([
+      { preset, target: 'task', workspaceId: MAIN, agent: 'claude' }
+    ])
+  )
+})
+
 it('goes back to the choices when something changed after the preview', async () => {
   answers['starts.confirm'] = () => refused('start_changed')
   await previewWork()
