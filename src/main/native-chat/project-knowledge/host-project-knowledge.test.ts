@@ -5,6 +5,7 @@ import {
   openCheckPlanChat,
   removeCheckPlanChats
 } from '../check-plan/check-plan-chat-test-support'
+import { lastCheckEnd } from '../check-plan/check-verdicts'
 import type { ChatCheckPlan } from '../check-plan/host-check-plan'
 import {
   commitIn,
@@ -68,7 +69,9 @@ async function openFixedRegression(): Promise<Plan> {
 
 const checkedBy = (plan: Plan): ChatCheckPlan => ({
   ...NO_CHECKS,
-  checklist: () => plan.checklist()
+  checklist: () => plan.checklist(),
+  lastEnd: (checkId) =>
+    lastCheckEnd(checkId, plan.service.lastInput(CHAT), plan.records.results(CHAT))
 })
 
 describe('learning', () => {
@@ -123,7 +126,7 @@ describe('learning', () => {
     let failedAt = 0
     host.checks.set(CHAT, {
       ...checkedBy(plan),
-      lastEnd: () => ({ passed: false, at: failedAt })
+      lastEnd: () => ({ passed: false, at: failedAt, input: null })
     })
     await expect(chat.selected()).resolves.toEqual([lesson])
     failedAt = Date.now() + 60_000
@@ -144,6 +147,32 @@ describe('learning', () => {
     plan.write('src/retry.ts', 'retryImport fixed again\n')
     await plan.run('pnpm unit src/retry.ts')
     await expect(chat.review()).resolves.toEqual({ waiting: 0, verified: 1 })
+  })
+
+  it('holds back what a check showed while an undo has the files it failed on back', async () => {
+    const plan = await openFixedRegression()
+    const host = openKnowledgeHost()
+    const chat = host.chat(CHAT, { id: 'repo-1::/first', directory: plan.directory })
+    host.checks.set(CHAT, checkedBy(plan))
+    chat.worksOn({ files: ['src/retry.ts'] })
+    const id = kept(await chat.propose({ ...LESSON, checkId: 'unit' }))
+    await expect(chat.review()).resolves.toEqual({ waiting: 0, verified: 1 })
+    const holdsWith = async (content: string) => {
+      plan.write('src/retry.ts', content)
+      await plan.checklist()
+      return (await chat.entry(id)).holds
+    }
+    const failing = [{ reason: 'check-failing', checkId: 'unit' }]
+    await expect(holdsWith('retryImport fixed\n')).resolves.toEqual([])
+    // A yes to the fixed files is none to the broken ones.
+    await chat.decide('confirm', id)
+    await expect(holdsWith('retryImport broken\n')).resolves.toEqual(failing)
+    await expect(chat.selected()).resolves.toEqual([])
+    await expect(holdsWith('retryImport fixed\n')).resolves.toEqual([])
+    await expect(holdsWith('retryImport broken\n')).resolves.toEqual(failing)
+    await chat.decide('confirm', id)
+    await expect(holdsWith('retryImport broken\n')).resolves.toEqual([])
+    await expect(chat.selected()).resolves.toEqual([id])
   })
 
   it.each([

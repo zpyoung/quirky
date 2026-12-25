@@ -21,6 +21,7 @@ import {
 } from './check-plan-service'
 import { readWorkspaceCheckInput } from './workspace-check-input'
 import { digestOf } from './check-policy'
+import { lastCheckEnd, type LastCheckEnd } from './check-verdicts'
 import { readProviderChecks } from './ci-check-evidence'
 import { CompletionClaims } from './completion-claims'
 import { checksCovering } from './policy-in-force'
@@ -41,9 +42,10 @@ export type ChatCheckPlan = {
   files(): Promise<string | null>
   /** The listed checks whose paths cover any of these, and where each may run. None was run for it. */
   covering(paths: readonly string[]): Promise<CoveringCheck[]>
-  /** How the check last ended here, on whatever files; null when it never did. While it is being
-   *  corrected, a pass doesn't count yet. */
-  lastEnd(checkId: string): { passed: boolean; at: number } | null
+  /** How the check ended on the files as last read, which an Undo can take back to older ones, or
+   *  else its last end on any files; null when it never ended. While it is being corrected, a pass
+   *  doesn't count yet. */
+  lastEnd(checkId: string): LastCheckEnd | null
   /** Asks for the permitted check that covers each file. It never says one ran. */
   linkTests(source: string, paths: readonly string[]): Promise<void>
   /** Whether one correction may start now. An answer that allows it has already used it up. */
@@ -117,14 +119,12 @@ function chatCheckPlan(
     },
     lastEnd: (checkId) => {
       const isCorrected = corrections.underWay(sessionId)?.checks.includes(checkId)
-      const last = records
-        .results(sessionId)
-        .map(({ result }) => result)
-        .filter(({ checkId: id }) => id === checkId)
-        .filter(({ status }) => status === 'failed' || (status === 'passed' && !isCorrected))
-        .toSorted((one, other) => Date.parse(one.observedAt) - Date.parse(other.observedAt))
-        .at(-1)
-      return last ? { passed: last.status === 'passed', at: Date.parse(last.observedAt) } : null
+      return lastCheckEnd(
+        checkId,
+        service.lastInput(sessionId),
+        records.results(sessionId),
+        !isCorrected
+      )
     },
     linkTests: async (source, paths) => {
       try {
@@ -210,7 +210,7 @@ export function createHostCheckPlan(deps: () => HostDeps) {
         observer.observe(sessionId, journal)
       }
     },
-    forget: (sessionId: string) => records.forget(sessionId),
+    forget: (sessionId: string) => service.forget(sessionId),
     /** Settles once the checklist row in the chat says what holds now. */
     refresh: (sessionId: string) => observer.refreshed(sessionId),
     correctionIds: (sessionId: string) => records.correctionIds(sessionId),

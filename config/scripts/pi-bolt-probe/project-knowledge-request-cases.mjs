@@ -2,6 +2,7 @@
 // the rest while it waits for a person.
 
 import assert from 'node:assert/strict'
+import { currentRow, FILES } from './check-plan-cases.mjs'
 import { eventually } from './harness-bridge-host.mjs'
 import { agentRequests, received } from './pinned-context-checks.mjs'
 import {
@@ -19,6 +20,7 @@ import {
 import { reusableBytes } from './request-cache.mjs'
 import { takes } from './same-named-tool.mjs'
 import { blocks } from './told-tool-calls.mjs'
+import { openUndoHost } from './turn-undo-host.mjs'
 
 const UNRELATED = 'Rename a heading.'
 
@@ -39,7 +41,73 @@ const says = (chat, text) =>
 const shows = (chat, text) =>
   eventually(`the strip to show ${text}`, async () => (await line(chat)) === text)
 
+/** The check fails on what the agent wrote, or on what the chat began with, where an undo leaves the
+ *  checklist nothing to say. */
+const undoneFix = (isStart) => ({
+  title: `an undo that brings ${isStart ? 'the start' : 'an edit'} back holds what the fix’s check showed`,
+  chat: { files: { ...FILES, 'src/retry.js': 'retryImport() // start\n' } },
+  async run(chat, { host }) {
+    const does = (name, input) => chat.send(JSON.stringify({ name, input }))
+    const write = (content) => does('write', { path: 'src/retry.js', content })
+    const checks = () => does('bash', { command: 'sh check.sh src/retry.js' })
+    const learned = async () => (await chat.knowledge()).entries[0]
+    const isHeld = (held) =>
+      eventually(`the entry to be ${held ? 'held back' : 'free'}`, async () => {
+        return (await learned()).holds.length > 0 === held
+      })
+    const stillTrue = async () => {
+      const { id, revision } = await learned()
+      await changed(chat, { kind: 'confirm', id, revision })
+    }
+    await chat.decide('extension', {
+      modules: [...ON.modules, 'check-plan', 'edit-versions'],
+      allowUntested: true
+    })
+    await chat.start()
+    const undo = openUndoHost(host, chat)
+    const failing = `retryImport() // ${isStart ? 'start' : 'broken'}\n`
+    if (!isStart) {
+      await write(failing)
+    }
+    await checks()
+    await propose(chat, { check_id: 'retry-tests' })
+    const turnId = await undo.play(() => write('retryImport() // fixed\n'))
+    await checks()
+    await eventually('the check to show it', async () => (await learned()).basis === 'verified')
+    await chat.send(ASKS)
+    assert.deepEqual(await knowledgeSent(chat), ['verified'])
+
+    const { previewId } = await undo.preview(turnId)
+    assert.ok((await undo.press(turnId, previewId)).value.ok)
+    await eventually('the checklist to judge the older files', async () => {
+      const { items } = (await currentRow(chat)).checklist
+      const check = items.find(({ id }) => id === 'check:retry-tests')
+      return check?.status === (isStart ? undefined : 'failed')
+    })
+    const { holds, use } = await learned()
+    assert.deepEqual([holds, use], [[{ reason: 'check-failing', checkId: 'retry-tests' }], 'held'])
+    await chat.send(ASKS)
+    assert.deepEqual(await knowledgeSent(chat), [])
+
+    await write('retryImport() // fixed\n')
+    await isHeld(false)
+    await chat.send(ASKS)
+    assert.deepEqual(await knowledgeSent(chat), ['verified'])
+
+    // A yes counts for the files that were there, not for the ones the check failed on.
+    await stillTrue()
+    await write(failing)
+    await isHeld(true)
+    await stillTrue()
+    await isHeld(false)
+    await chat.send(ASKS)
+    assert.deepEqual(await knowledgeSent(chat), ['verified'])
+  }
+})
+
 export const projectKnowledgeRequestCases = [
+  undoneFix(false),
+  undoneFix(true),
   (() => {
     let during
     return {

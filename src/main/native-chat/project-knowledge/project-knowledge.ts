@@ -17,6 +17,7 @@ import {
 import type { VerificationChecklist } from '../../../shared/verification-checklist'
 import { looksLikeCredential } from '../../../shared/credential-like-text'
 import { namesAnAccount } from '../chat-context/chat-context'
+import type { ChatCheckPlan } from '../check-plan/host-check-plan'
 import type {
   KnowledgeRecords,
   KnowledgeProject,
@@ -45,8 +46,7 @@ export type KnowledgeChat = {
   pinned: readonly string[]
   /** The files its agent changed. */
   changedFiles: readonly string[]
-  /** How a check last ended in this chat. */
-  lastEnd(checkId: string): { passed: boolean; at: number } | null
+  lastEnd: ChatCheckPlan['lastEnd']
 }
 
 type Draft = Omit<KnowledgeProposal, 'checkId'>
@@ -258,12 +258,16 @@ export class ProjectKnowledge {
   async holds(chat: KnowledgeChat, entry: StoredKnowledge): Promise<KnowledgeHold[]> {
     const { conditions, source, evidence } = entry
     const confirmed = entry.confirmations.find((each) => each.workspaceId === chat.workspaceId)
-    const trustedSince = Math.max(evidence?.at ?? 0, confirmed?.at ?? 0)
     const conflicting = (await this.conflictsHere(chat, entry)).filter(({ here }) => here)
     const ended = evidence && chat.lastEnd(evidence.checkId)
+    // What passed or was confirmed on other files says nothing about a failure on these.
+    const isAnswered = [evidence, confirmed].some(
+      (each) =>
+        each && ended && each.at >= ended.at && (ended.input === null || ended.input === each.input)
+    )
     return [
       ...(await chat.files.broken(conditions, confirmed?.accepted)),
-      ...(evidence && ended && !ended.passed && ended.at > trustedSince
+      ...(evidence && ended && !ended.passed && !isAnswered
         ? [{ reason: 'check-failing' as const, checkId: evidence.checkId }]
         : []),
       ...conflicting.map(({ conflict }) => ({ reason: 'conflicts' as const, ...conflict })),
@@ -395,6 +399,7 @@ export class ProjectKnowledge {
     const { supersededBy: _replaced, ...current } = next
     const { kind, text, scope, confidence } = change.kind === 'correct' ? change.entry : known
     const conditions = await this.conditionsFor(chat, known, scope)
+    const input = known.evidence && chat.lastEnd(known.evidence.checkId)?.input
     const entry: StoredKnowledge = {
       ...current,
       kind,
@@ -407,7 +412,12 @@ export class ProjectKnowledge {
       // What a person agrees to, they agree to as it is in this workspace now, not in another.
       confirmations: [
         ...known.confirmations.filter(({ workspaceId }) => workspaceId !== chat.workspaceId),
-        { workspaceId: chat.workspaceId, at, accepted: await chat.files.acceptable(conditions) }
+        {
+          workspaceId: chat.workspaceId,
+          at,
+          accepted: await chat.files.acceptable(conditions),
+          ...(input ? { input } : {})
+        }
       ].slice(-CONFIRMATIONS),
       conflicts: (await this.conflictsHere(chat, known))
         .filter(({ here }) => !here)

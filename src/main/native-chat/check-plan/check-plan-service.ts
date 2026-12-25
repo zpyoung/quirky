@@ -97,6 +97,7 @@ export class CheckPlanService {
   private readonly live = new Map<string, LiveRun>()
   private readonly settling = new Map<string, Set<Promise<unknown>>>()
   private readonly beginning = new Map<string, Promise<void>>()
+  private readonly lastRead = new Map<string, WorkspaceCheckInput['input']>()
 
   constructor(private readonly deps: CheckPlanServiceDeps) {}
 
@@ -333,6 +334,16 @@ export class CheckPlanService {
     })
   }
 
+  /** The chat's files as this process last read them: for a judgement, or around a run. */
+  lastInput(sessionId: string): WorkspaceCheckInput['input'] | null {
+    return this.lastRead.get(sessionId) ?? null
+  }
+
+  forget(sessionId: string): void {
+    this.lastRead.delete(sessionId)
+    this.deps.records.forget(sessionId)
+  }
+
   /** One check's results and what they must match, for a consumer that judges them itself. */
   async evidence(sessionId: string, checkId: string): Promise<CheckEvidence | null> {
     const judged = await this.judge(sessionId)
@@ -420,6 +431,7 @@ export class CheckPlanService {
       return false
     }
     const after = await readWorkspaceCheckInput(run.directory)
+    this.lastRead.set(sessionId, after.input)
     const same = isSameCheckInput(run.before.input, after.input)
     const digest = /^[0-9a-f]{64}$/.test(call.output?.digest ?? '')
       ? (call.output?.digest ?? null)
@@ -466,6 +478,7 @@ export class CheckPlanService {
       return null
     }
     const workspace = await readWorkspaceCheckInput(directory)
+    this.lastRead.set(sessionId, workspace.input)
     const changed = await changedSince(directory, stored.baseline.workspace, workspace)
     const plan = planChecks({
       policy,

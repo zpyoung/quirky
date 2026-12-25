@@ -52,6 +52,8 @@ export type KnowledgeConfirmation = {
   workspaceId: string
   at: number
   accepted: Record<string, string>
+  /** The files that were there, when its check had ended on them. */
+  input?: string
 }
 
 /** The last thing a source said. `original` is the content the entry stands for, and `accepted` is
