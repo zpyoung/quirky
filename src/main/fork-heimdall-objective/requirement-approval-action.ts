@@ -4,7 +4,7 @@ import type { ExecuteContext } from '../../shared/fork-heimdall/kind-contract'
 import { getLatestApproval } from '../../shared/fork-heimdall/ledger-queries'
 import type { ObjectiveWorld } from '../../shared/fork-heimdall-objective/detail-types'
 import type { ApproveRequirementsAction } from '../../shared/fork-heimdall-objective/approve-requirements-action'
-import { objectiveActionNaturalKey } from '../../shared/fork-heimdall-objective/objective-actions'
+import { objectiveActionNaturalKey } from '../../shared/fork-heimdall-objective/objective-action-natural-key'
 import type { ObjectiveSnapshotBinding } from './execution-context'
 import type { ObjectiveStore } from './objective-store'
 

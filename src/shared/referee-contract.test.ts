@@ -1,0 +1,161 @@
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import {
+  assessProgress,
+  comparableFailure,
+  consultReferee,
+  decideReferee,
+  settleRefereeOutcome,
+  type RefereeProvider
+} from '../packages/plugin-sdk/referee'
+import {
+  REFEREE_DECISION_FIXTURES,
+  REFEREE_FIXTURES,
+  REFEREE_REFUSED_INPUTS
+} from '../packages/plugin-sdk/referee-fixtures'
+
+const BOUNDS = { timeMs: 1000, costUsd: 0.5 }
+const [firstDecision] = REFEREE_DECISION_FIXTURES
+if (!firstDecision) {
+  throw new Error('No decision fixtures')
+}
+const { input: stalled, recommendation: advice, policy, host } = firstDecision
+
+afterEach(() => {
+  vi.useRealTimers()
+})
+
+describe('progress assessment', () => {
+  it.each(REFEREE_FIXTURES)('$name', ({ input, expected }) => {
+    expect(assessProgress(input)).toMatchObject({
+      checkpoint: null,
+      wake: null,
+      ...expected,
+      evidence: expect.arrayContaining(expected.evidence)
+    })
+    expect(assessProgress(input)?.evidence).toHaveLength(expected.evidence.length)
+  })
+
+  it.each(REFEREE_REFUSED_INPUTS)('refuses $name', async ({ input }) => {
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: these fixtures stand for what an engine must never be able to pass.
+    const refused = input as typeof stalled
+    expect(assessProgress(refused)).toBeNull()
+    const provider = vi.fn<RefereeProvider>()
+    expect(await consultReferee({ input: refused, provider, bounds: BOUNDS })).toMatchObject({
+      recommendation: null,
+      problem: 'malformed_input'
+    })
+    expect(provider).not.toHaveBeenCalled()
+  })
+
+  it('compares two runs of one failure without their times, addresses and line numbers', () => {
+    const run = (time: string, line: number, ms: number) =>
+      `${time} parser.ts:${line}:4 at 0x7f${ms} expected 2 got 3\n  Done in ${ms} ms`
+    expect(comparableFailure(run('2026-01-02T03:04:05Z', 12, 130))).toBe(
+      comparableFailure(run('2026-01-02T03:09:41Z', 19, 95))
+    )
+    expect(comparableFailure('3 failed')).not.toBe(comparableFailure('2 failed'))
+    expect(comparableFailure('{"failed":3}')).not.toBe(comparableFailure('{"failed":2}'))
+  })
+})
+
+describe('referee decision', () => {
+  it.each(REFEREE_DECISION_FIXTURES)('$name', ({ expected, recommendation, ...request }) => {
+    const record = decideReferee({
+      ...request,
+      consultation: {
+        source: 'provider',
+        recommendation,
+        problem: null,
+        cost: { ms: 5, usd: 0.01 }
+      }
+    })
+    expect({ effective: record.effective, veto: record.veto?.reason ?? null }).toEqual(expected)
+    expect(record).toMatchObject({ recommendation, cost: { ms: 5, usd: 0.01 }, outcome: null })
+  })
+
+  it('keeps how the next attempt went apart from the advice, and settles it once', () => {
+    const consultation = {
+      source: 'rules',
+      recommendation: advice,
+      problem: null,
+      cost: { ms: 0, usd: 0 }
+    } as const
+    const record = decideReferee({ consultation, input: stalled, policy, host })
+    expect(settleRefereeOutcome(record, stalled)).toBe(record)
+    const [first] = stalled.attempts
+    const next = { ...stalled, attempts: [...stalled.attempts, { ...first!, attempt: '4' }] }
+    const settled = settleRefereeOutcome(record, next)
+    expect(settled).toEqual({ ...record, outcome: { attempt: '4', progress: 'none' } })
+    expect(settleRefereeOutcome(settled, stalled)).toBe(settled)
+  })
+})
+
+describe('referee provider', () => {
+  const consult = (provider: RefereeProvider, input = stalled) =>
+    consultReferee({ input, provider, bounds: BOUNDS })
+
+  it('passes on a valid answer with what it cost', async () => {
+    const provider = vi.fn<RefereeProvider>(async () => ({
+      recommendation: advice,
+      costUsd: 0.02
+    }))
+    expect(await consult(provider)).toMatchObject({
+      source: 'provider',
+      recommendation: advice,
+      problem: null,
+      cost: { usd: 0.02 }
+    })
+    expect(provider.mock.calls[0]?.[0].maxUsd).toBe(0.5)
+  })
+
+  it.each([
+    ['provider_unavailable', () => Promise.reject(new Error('offline'))],
+    ['malformed_recommendation', async () => ({ recommendation: 'reset it', costUsd: 0 })],
+    ['cost_unknown', async () => ({ recommendation: advice, costUsd: null })],
+    ['cost_over_limit', async () => ({ recommendation: advice, costUsd: 0.51 })]
+  ] satisfies [string, RefereeProvider][])(
+    'gives no advice and lets the engine decide on %s',
+    async (problem, provider) => {
+      const consultation = await consult(provider)
+      expect(consultation).toMatchObject({ recommendation: null, problem })
+      expect(decideReferee({ consultation, input: stalled, policy, host })).toMatchObject({
+        effective: null,
+        veto: { reason: problem }
+      })
+    }
+  )
+
+  it('stops a late provider and ignores what it says afterwards', async () => {
+    vi.useFakeTimers()
+    let stopped = false
+    const pending = consult(
+      ({ signal }) =>
+        new Promise((resolve) => {
+          signal.addEventListener('abort', () => {
+            stopped = true
+            resolve({ recommendation: advice, costUsd: 0 })
+          })
+        })
+    )
+    await vi.advanceTimersByTimeAsync(BOUNDS.timeMs)
+    expect(await pending).toMatchObject({
+      recommendation: null,
+      problem: 'provider_late',
+      cost: { ms: 1000, usd: null }
+    })
+    expect(stopped).toBe(true)
+  })
+
+  it('never asks once the allowance is spent, and never offers more than is left', async () => {
+    const provider = vi.fn<RefereeProvider>(async () => ({ recommendation: advice, costUsd: 0 }))
+    const withCost = (spent: number | null) => ({
+      ...stalled,
+      allowance: { ...stalled.allowance, costUsd: { limit: 5, spent } }
+    })
+    expect(await consult(provider, withCost(5))).toMatchObject({ problem: 'allowance_spent' })
+    expect(await consult(provider, withCost(null))).toMatchObject({ problem: 'allowance_spent' })
+    expect(provider).not.toHaveBeenCalled()
+    await consult(provider, withCost(4.75))
+    expect(provider.mock.calls[0]?.[0].maxUsd).toBeCloseTo(0.25)
+  })
+})

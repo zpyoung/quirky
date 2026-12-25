@@ -214,6 +214,63 @@ describe('what a watcher offers the avatar', () => {
         uncoveredRequirementIds: ['R4', 'R5']
       },
       'No task is planned for R4, R5.'
+    ],
+    [
+      'the findings of an ownership approval',
+      {
+        ...planAction,
+        kind: 'approve-ownership',
+        target: { kind: 'revision', id: 'revision-1' },
+        summary: 'export: writes the export file a second way',
+        writers: ['src/export.ts']
+      },
+      'Existing implementation: src/export.ts\nexport: writes the export file a second way'
+    ],
+    [
+      'the gaps of one more correction',
+      {
+        capability: 'plan',
+        visibility: 'local',
+        contentIdentity: 'content-1',
+        evidenceKey: 'plan-repair:revision-1:2',
+        approvalRequired: true,
+        kind: 'dispatch-planner',
+        revisionNumber: 1,
+        reason: 'replan-after-block',
+        plannerMode: 'repair',
+        repairOrdinal: 2,
+        repairRevisionId: 'revision-1',
+        unmetRequirementIds: ['R2'],
+        attemptedTaskKeys: ['one-id'],
+        summary: 'Already applied: one-id.'
+      },
+      'Still not met: R2.\nAlready applied: one-id.'
+    ],
+    [
+      'what approving a suspended task confirms',
+      {
+        capability: 'implement',
+        visibility: 'local',
+        recovery: 'replay-safe',
+        contentIdentity: 'content-1',
+        evidenceKey: 'wait-1:worker-not-stopped',
+        approvalRequired: true,
+        kind: 'resume-suspended-task',
+        revisionId: 'revision-1',
+        taskKey: 'client',
+        operationId: 'wait-1',
+        providerTaskKey: 'server',
+        problem: 'worker-not-stopped',
+        requiredPaths: ['src/server.ts'],
+        requestReason: 'The client calls it.'
+      },
+      [
+        'Task client waits for task server.',
+        'Its earlier worker may still be running, and the host could not confirm that it ended.',
+        "Close that worker's session first. Approving confirms that it has ended.",
+        'Files it needs: src/server.ts',
+        'Reason the worker gave: The client calls it.'
+      ].join('\n')
     ]
   ])('carries %s on the item, where the phone approves it', (_, action, context) => {
     const stores = installHold(true)

@@ -1,4 +1,7 @@
 import { dispatchScopedAgentUsage, type AgentUsagePort } from './plugin-agent-usage'
+import { unqueuedActivationJobs } from './plugin-activation-jobs'
+import { usesChildTasks } from './plugin-child-task-owner'
+import { CheckWaitReconciler, type CheckRunsPort } from './plugin-check-reconciler'
 import { PluginExecutionLeaseRegistry } from './plugin-execution-leases'
 import type { ExecutionSnapshotsPort } from './plugin-execution-snapshots'
 import {
@@ -15,7 +18,8 @@ import { sendProjectAlert, type DispatchProjectAlert } from './plugin-project-al
 import { inspectScopedRepository, type InspectRepository } from './plugin-repository-reviews'
 import { ScopedPullRequests, type SubscribeToPullRequests } from './plugin-pull-requests'
 import { canReadExport, readPluginExport } from './plugin-exports'
-import { checkAvailability, verifyPluginRequest, type RequestScope } from './plugin-requests'
+import { sendHostRequest, verifyConsumerRequest, type HostRequest } from './plugin-host-requests'
+import { checkAvailability, type RequestScope } from './plugin-requests'
 import {
   approvedCatalog,
   eventProject,
@@ -59,6 +63,7 @@ export class PluginWorkflows {
   private readonly leases: PluginExecutionLeaseRegistry
   private readonly approvals: PluginOwnerApprovalBroker
   private readonly workstreamReads: PluginWorkstreamReads
+  private readonly checks: CheckWaitReconciler
   private readonly sourceOwners: WorkspaceSourceOwners
   readonly liveResources: PluginLiveResourceHost
   constructor(
@@ -75,10 +80,16 @@ export class PluginWorkflows {
     private readonly botItems?: PluginServiceOptions['botItems'],
     executionSnapshots?: ExecutionSnapshotsPort,
     private readonly agentUsage?: AgentUsagePort,
-    private readonly genericHostPorts?: GenericHostPorts
+    private readonly genericHostPorts?: GenericHostPorts,
+    checkRuns?: CheckRunsPort
   ) {
     this.reviews = new ScopedPullRequests(subscribe, catalog, approved, ensure)
     this.db = new PluginWorkflowClient(directory)
+    this.checks = new CheckWaitReconciler(
+      (identity, method, input) => this.db.call(identity, method, input),
+      checkRuns,
+      catalog
+    )
     this.leases = genericHostPorts?.executionLeases ?? new PluginExecutionLeaseRegistry()
     this.approvals = genericHostPorts?.ownerApprovals ?? new PluginOwnerApprovalBroker()
     this.sourceOwners = workspaceSourceOwners(catalog, genericHostPorts)
@@ -214,8 +225,10 @@ export class PluginWorkflows {
     return current
   }
   private tick() {
-    for (const active of this.active.values()) {
-      if (active.running || !this.approved(active.plugin)) {
+    const approved = [...this.active.values()].filter((a) => this.approved(a.plugin))
+    void this.checks.pass(approved).catch(() => {})
+    for (const active of approved) {
+      if (active.running) {
         continue
       }
       active.running = true
@@ -256,18 +269,9 @@ export class PluginWorkflows {
     if (!identity.handlers.length) {
       return
     }
-    for (const job of plugin.manifest.contributes.jobs ?? []) {
-      const operationId = `activate:${operationDigest([job.id, job.version])}`
-      if (job.onActivation && !seen.has(operationId)) {
-        await this.db.call(identity, 'jobs.enqueue', {
-          operationId,
-          handler: job.id,
-          version: job.version,
-          checkpoint: null,
-          dueAt: 0
-        })
-        seen.add(operationId)
-      }
+    for (const job of unqueuedActivationJobs(plugin, seen)) {
+      await this.db.call(identity, 'jobs.enqueue', job)
+      seen.add(job.operationId)
     }
     const next = jobClaim.parse(await this.db.call(identity, 'claim', {}))
     if (!next) {
@@ -281,6 +285,9 @@ export class PluginWorkflows {
       return
     }
     await this.invoke(key, handler.command, next, { kind: 'job', subject: next.job.jobId })
+  }
+  requestForHost(sent: HostRequest) {
+    return sendHostRequest(sent, (key) => this.active.get(key)?.plugin, this.approved, this.ensure)
   }
   bind(plugin: ValidDiscoveredPlugin, scope?: RequestScope) {
     const { pluginKey, generation } = plugin
@@ -304,7 +311,9 @@ export class PluginWorkflows {
             leases: this.leases,
             approvals: this.approvals,
             ...this.sourceOwners,
-            authorizeSessionLaunch: scope?.authorizeSessionLaunch
+            authorizeSessionLaunch: scope?.authorizeSessionLaunch,
+            hasChildWork: () => [...this.active.values()].some((a) => usesChildTasks(a.plugin)),
+            callStore: call
           },
           check
         )
@@ -320,6 +329,8 @@ export class PluginWorkflows {
             throw new Error('unsupported_contract')
           }
           return this.botItems(active.plugin, method, input, this.catalog, call, check)
+        case 'checks.wait':
+          return this.checks.wait(active, input, check)
         case 'projectAlerts.send':
           return sendProjectAlert(active.plugin, input, call, check, this.dispatchProjectAlert)
         case 'executionSnapshots.readState':
@@ -372,7 +383,7 @@ export class PluginWorkflows {
             this.approved
           )
         case 'requests.verify':
-          return verifyPluginRequest(
+          return verifyConsumerRequest(
             active.plugin,
             args,
             (key) => this.active.get(key)?.plugin,

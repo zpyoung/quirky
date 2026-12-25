@@ -4,6 +4,7 @@ import type { ObjectiveConflictSchedulingMode } from './conflict-scheduling-type
 import type { ObjectiveConflictSchedule } from './conflict-scheduling'
 import { decideObjective } from './decision'
 import { attempt, ledger, node, projection, snapshot, task } from './decision-test-harness'
+import type { ObjectiveDependencyWait } from './dependency-wait-types'
 import type { ObjectiveNodeProjection } from './detail-types'
 import type { ObjectiveAction } from './objective-actions'
 import type { ObjectiveDispatchRecord } from './parallel-types'
@@ -74,6 +75,7 @@ function decide(args: {
   nodes?: ObjectiveNodeProjection[]
   dispatches?: ObjectiveDispatchRecord[]
   attempts?: AttemptEntry[]
+  dependencyWaits?: ObjectiveDependencyWait[]
   slots?: number
   mode?: ObjectiveConflictSchedulingMode
   ownerConfigured?: boolean
@@ -95,7 +97,8 @@ function decide(args: {
         territory
       })),
       records: []
-    }
+    },
+    dependencyWaits: args.dependencyWaits ?? []
   })
   const observed: ObjectiveConflictSchedule[] = []
   const decision = decideObjective(
@@ -381,6 +384,49 @@ describe('conflict-aware dispatch', () => {
       ownerConfigured: true
     })
     expect(stopped.decision.action).toMatchObject({ kind: 'dispatch-node', taskKey: 'b' })
+  })
+
+  it('holds for a resumed task whose wait the same tick still reads as open', () => {
+    const asked = attempt(dispatchAction('a'), {
+      dispatchId: 'dispatch-a',
+      state: 'settled',
+      effect: 'landed'
+    })
+    const suspended = {
+      tasks: [tasks[0], touches('b', SHARED), task('provider')],
+      nodes: [node('a', { state: 'dispatched' }), node('b'), succeeded('provider')],
+      dispatches: [dispatchRecord(tasks[0], 'discarded', [SHARED])],
+      dependencyWaits: [
+        {
+          operationId: 'revision-1:a:w1',
+          revisionId: 'revision-1',
+          taskKey: 'a',
+          ordinal: 1,
+          providerTaskKey: 'provider',
+          requiredPaths: ['src/provider.ts'],
+          requestReason: 'Needs the provider',
+          dispatchId: 'dispatch-a',
+          rootEvidenceKey: 'revision-1:a',
+          state: 'woken' as const,
+          reason: null,
+          isolated: true,
+          workerStoppedAtMs: 20,
+          createdAtMs: 15
+        }
+      ]
+    }
+    const resume = decide({ ...suspended, attempts: [asked] })
+    expect(resume.decision.action).toMatchObject({ taskKey: 'a', resumeOf: 'revision-1:a:w1' })
+    if (resume.decision.action === null) {
+      throw new Error('Expected the suspended task to resume')
+    }
+
+    const resumed = attempt(resume.decision.action, { dispatchId: 'resume-a' })
+    const second = decide({ ...suspended, attempts: [asked, resumed] })
+    expect(second.decision.action).toBeNull()
+    expect(second.constraints).toMatchObject([
+      { taskKey: 'b', writerAttemptFingerprint: 'fingerprint-resume-a', strength: 'hold' }
+    ])
   })
 
   it('names the writer a task waits for even when an amendment dropped that writer', () => {

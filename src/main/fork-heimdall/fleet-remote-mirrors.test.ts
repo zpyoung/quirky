@@ -203,6 +203,20 @@ describe('HeimdallRemoteFleetMirrors.enroll newWorktree capability gating', () =
     })
   })
 
+  it('refuses runtime dependencies on a host that would never accept a request', async () => {
+    const environment = environmentHarness([HEIMDALL_COMMANDS_RUNTIME_CAPABILITY])
+    const mirrors = new HeimdallRemoteFleetMirrors(environment, () => undefined)
+    const input = {
+      ...objectiveEnrollInput(),
+      kindPayload: { roleAgents: {}, runtimeDependencies: { version: 1 } }
+    }
+
+    await expect(mirrors.enroll(input, REMOTE_OWNER)).rejects.toThrow(
+      /does not support runtime dependencies/
+    )
+    expect(environment.mutate).not.toHaveBeenCalled()
+  })
+
   it('still enrolls without newWorktree when the host does not advertise support', async () => {
     const environment = environmentHarness([HEIMDALL_COMMANDS_RUNTIME_CAPABILITY])
     const mirrors = new HeimdallRemoteFleetMirrors(environment, () => undefined)

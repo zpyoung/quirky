@@ -1,6 +1,7 @@
 import { onTestFinished } from 'vitest'
 import { LoopDatabase } from '../../../src/main/fork-loops/loop-database'
 import { LoopDriver, type LoopDriverDeps } from '../../../src/main/fork-loops/loop-driver'
+import { LoopHandoffRecords } from '../../../src/main/fork-loops/loop-handoff-records'
 import { LoopStore } from '../../../src/main/fork-loops/loop-store'
 import { recordNothing, type RecordSpan } from './loop-span-recorder'
 
@@ -119,6 +120,7 @@ export async function runLoopWithFailedSend(
       readUsage: async () => null,
       readUsageLimit: () => null
     },
+    handoffs: { records: new LoopHandoffRecords(database) },
     targets: async () => ({
       executionHostId: 'local',
       check: { type: 'local', cwd: '/notes' },

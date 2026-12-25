@@ -21,6 +21,7 @@ import {
 import { validateObjectiveWorkspaceChanges } from './observed-workspace-changes'
 import type { ObjectiveStore } from './objective-store'
 import { readObjectiveRoleReport } from './report-ingestion'
+import { recordRequirementResults } from './requirement-results-report'
 
 type IngestVerdictAction = Extract<ObjectiveAction, { kind: 'ingest-verdict' }>
 
@@ -71,13 +72,15 @@ export async function ingestObjectiveVerdictReport(args: {
   }
   let report: ReviewerReport | IntegratorReport
   let reportDigest: string
+  let requirementResults: unknown
   try {
     if (args.action.role === 'reviewer') {
       const read = await readObjectiveRoleReport({
         target: args.binding.target,
         attemptFingerprint: origin.attempt.fingerprint,
         mailboxReportPath: args.action.reportPath,
-        role: 'reviewer'
+        role: 'reviewer',
+        ...(args.binding.contract.requirements ? { tracksRequirements: true } : {})
       })
       if (!read.ok) {
         return invalidObjectiveReport({
@@ -91,6 +94,7 @@ export async function ingestObjectiveVerdictReport(args: {
       }
       report = parseAndValidateReviewerReport(read.report, plan)
       reportDigest = read.reportDigest
+      requirementResults = read.requirementResults
     } else {
       const read = await readObjectiveRoleReport({
         target: args.binding.target,
@@ -147,6 +151,18 @@ export async function ingestObjectiveVerdictReport(args: {
         hostVerifiable
       })
     }
+  }
+  if (args.action.role === 'reviewer') {
+    // stored first: a restart between the two writes repeats this step, and the first answer stands
+    await recordRequirementResults({
+      objectiveStore: args.objectiveStore,
+      lease: args.context.lease,
+      attemptFingerprint: origin.attempt.fingerprint,
+      dispatchId: args.action.dispatchId,
+      target: args.binding.target,
+      results: requirementResults,
+      observedAtMs: evidence.atMs
+    })
   }
   await args.context.lease.assertHeld()
   args.objectiveStore.recordVerdict({

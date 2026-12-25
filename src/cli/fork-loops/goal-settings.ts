@@ -1,36 +1,10 @@
-import {
-  LOOPS_ADAPTIVE_RUNTIME_CAPABILITY,
-  LOOPS_BUDGET_RUNTIME_CAPABILITY,
-  LOOPS_CHECKPOINTS_RUNTIME_CAPABILITY,
-  LOOPS_FLOW_QUERIES_RUNTIME_CAPABILITY,
-  LOOPS_RUBRIC_RUNTIME_CAPABILITY,
-  LOOPS_TRADEOFFS_RUNTIME_CAPABILITY
-} from '../../shared/fork-loops/capability'
 import { BUDGET_NEEDS_ADAPTIVE } from '../../shared/fork-loops/loop-budget-config'
-import {
-  missingLoopSettingCapability,
-  type LoopSettingCapability
-} from '../../shared/fork-loops/loop-config-capabilities'
 import type { LoopConfig, LoopEditPatch } from '../../shared/fork-loops/loop-types'
 import { RuntimeClientError } from '../runtime/types'
 import { readAdaptiveOptions, type LoopGoalSource } from './adaptive-options'
 import { readBudgetOptions } from './budget-options'
+import { requireLoopSettingSupport } from './loop-setting-support'
 import { readCheckpointPolicy } from './tradeoff-options'
-
-const MISSING_SETTING_TEXT: Record<LoopSettingCapability, string> = {
-  [LOOPS_ADAPTIVE_RUNTIME_CAPABILITY]:
-    "The running Quirky runtime doesn't support Adaptive loops. Update Quirky on the host, or retry without --objective.",
-  [LOOPS_BUDGET_RUNTIME_CAPABILITY]:
-    "The running Quirky runtime doesn't support loop budgets. Update Quirky on the host, or retry without the budget flags.",
-  [LOOPS_RUBRIC_RUNTIME_CAPABILITY]:
-    "The running Quirky runtime can't judge a rubric. Update Quirky on the host, or retry without --rubric-file.",
-  [LOOPS_CHECKPOINTS_RUNTIME_CAPABILITY]:
-    "The running Quirky runtime doesn't keep loop checkpoints. Update Quirky on the host, or retry without --tradeoffs-file and --keep-output.",
-  [LOOPS_TRADEOFFS_RUNTIME_CAPABILITY]:
-    "The running Quirky runtime can't compare results on several numbers. Update Quirky on the host, or retry without --tradeoffs-file.",
-  [LOOPS_FLOW_QUERIES_RUNTIME_CAPABILITY]:
-    "The running Quirky runtime doesn't support --flow-queries. Update Quirky on the host, or leave it out."
-}
 
 export type GoalSettings = Pick<LoopEditPatch, 'adaptive' | 'budget' | 'checkpoints'>
 
@@ -61,12 +35,6 @@ export async function readGoalSettings(
     ...(budget === undefined ? {} : { budget }),
     ...(checkpoints === undefined ? {} : { checkpoints })
   }
-  const missing = missingLoopSettingCapability(
-    { ...settings, flowQueries: source.flowQueries },
-    capabilities
-  )
-  if (missing) {
-    throw new RuntimeClientError('incompatible_runtime', MISSING_SETTING_TEXT[missing])
-  }
+  requireLoopSettingSupport({ ...settings, flowQueries: source.flowQueries }, capabilities)
   return settings
 }

@@ -1,6 +1,13 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { WatcherDetail } from '../../../../../shared/fork-heimdall/fleet-types'
-import { HEIMDALL_OBJECTIVE_REQUIREMENTS_RUNTIME_CAPABILITY } from '../../../../../shared/fork-heimdall/capability'
+import {
+  HEIMDALL_OBJECTIVE_REQUIREMENTS_RUNTIME_CAPABILITY,
+  HEIMDALL_REQUIREMENT_VERIFICATION_RUNTIME_CAPABILITY
+} from '../../../../../shared/fork-heimdall/capability'
+import {
+  ObjectiveRequirementsResultSchema,
+  type ObjectiveRequirementsRequest
+} from '../../../../../shared/fork-heimdall-objective/requirement-api'
 import type { WatcherEnrollment } from '../../../../../shared/fork-heimdall/watcher-types'
 import { REQUIREMENT_FIXTURE_BRIEF } from '../../../../../shared/fork-heimdall-objective/requirement-contract-fixtures'
 import type { RequirementRequest } from '../../../../../shared/fork-heimdall-objective/requirement-contract'
@@ -13,6 +20,13 @@ import {
   contract,
   enrollment
 } from '../../../../fork-heimdall-objective/action-executor-test-fixtures'
+import {
+  launchContract,
+  launchWorkers,
+  writeWorkspaceFile
+} from '../../../../fork-heimdall-objective/launch-scenario-test-fixtures'
+import { cleanupTemporaryDirectories } from '../../../../fork-heimdall-objective/objective-temp-workspace-test-fixtures'
+import { createRequirementTrackingHost } from '../../../../fork-heimdall-objective/requirement-tracking-test-host'
 import { ObjectiveDatabase } from '../../../../fork-heimdall-objective/objective-database'
 import { ObjectiveStore } from '../../../../fork-heimdall-objective/objective-store'
 import { QuirkyRuntimeService } from '../../../quirky-runtime'
@@ -36,11 +50,14 @@ const PAYLOAD = {
 }
 const closing: { close?(): void; dispose?(): void }[] = []
 
-afterEach(() => {
+const temporaryDirectories: string[] = []
+
+afterEach(async () => {
   for (const item of closing.splice(0)) {
     item.dispose?.()
     item.close?.()
   }
+  await cleanupTemporaryDirectories(temporaryDirectories)
 })
 
 async function callMethod(
@@ -184,6 +201,29 @@ function approvePending(store: ObjectiveStore): void {
   })
 }
 
+/** An owner whose objective really ran: a reviewer checked the launch requirements and it landed. */
+async function verifiedOwner() {
+  const host = await createRequirementTrackingHost({
+    workspace: 'folder',
+    contract: launchContract('enforced'),
+    temporaryDirectories,
+    answer: launchWorkers({ workspacePath: () => host.target.workspacePath })
+  })
+  closing.push(host)
+  host.approve((await host.run()).action)
+  await host.run()
+  const bind = () => {
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: partial double of the kernel service; these methods only read the watcher's detail.
+    const kernel = {
+      detail: async () => detailOf(host.watcher())
+    } as unknown as HeimdallKernelService
+    bindHeimdallKernel(host.runtime, kernel)
+    bindHeimdallObjectiveStore(host.runtime, host.objectiveStore)
+  }
+  bind()
+  return { host, bind }
+}
+
 const REMOVE_R3: RequirementRequest = {
   kind: 'edit',
   version: 1,
@@ -272,6 +312,79 @@ describe('objective requirements across paired runtimes', () => {
       )
     ).rejects.toThrow('does not support requirement tracking')
     expect(client.environments.mutate).not.toHaveBeenCalled()
+  })
+
+  it('tells a current result from an expired one after a restart, and opens only its own', async () => {
+    const { host, bind } = await verifiedOwner()
+    const client = await pairedClient(host.runtime, RUNTIME_CAPABILITIES)
+    const read = async (filter: ObjectiveRequirementsRequest['filter'] = {}, evidenceId?: string) =>
+      ObjectiveRequirementsResultSchema.parse(
+        await client.call('heimdall:objectiveRequirements', {
+          target: REMOTE_TARGET,
+          filter,
+          include: ['verification'],
+          ...(evidenceId === undefined ? {} : { evidenceId })
+        })
+      ).verification
+
+    const before = await read()
+    const [r1, r2] = before?.entries ?? []
+    expect(r1).toMatchObject({
+      id: 'R1',
+      verdict: 'met',
+      applicability: 'applies',
+      tested: { member: { key: WATCHER_ID, host: 'local' }, environment: expect.any(String) }
+    })
+    // nothing about how it was proven travels until one record is asked for
+    expect(JSON.stringify(before)).not.toContain('verify R1')
+
+    await writeWorkspaceFile(host.target.workspacePath, 'src/client.mjs', 'export {}\n')
+    host.restart()
+    bind()
+    const after = await read()
+    expect(after?.entries.find(({ id }) => id === 'R1')).toEqual(r1)
+    expect(after?.entries.find(({ id }) => id === 'R2')).toEqual({
+      ...r2,
+      verdict: 'unverified',
+      recorded: 'met',
+      applicability: 'stale',
+      reasons: ['input_changed']
+    })
+
+    expect((await read({}, r1.evidenceId!))?.detail).toMatchObject({
+      requirementId: 'R1',
+      recorded: 'met',
+      evidence: [{ kind: 'command', ref: 'verify R1' }]
+    })
+    expect((await read({}, 'f'.repeat(64)))?.detail).toBeNull()
+    // a locator from outside the granted sources answers like one that never existed
+    expect(await read({ source: { sourceId: 'other' } }, r1.evidenceId!)).toMatchObject({
+      entries: [],
+      detail: null
+    })
+  })
+
+  it('claims no verification for an owner that cannot report any', async () => {
+    const { host } = await verifiedOwner()
+    const client = await pairedClient(
+      host.runtime,
+      RUNTIME_CAPABILITIES.filter(
+        (capability) => capability !== HEIMDALL_REQUIREMENT_VERIFICATION_RUNTIME_CAPABILITY
+      )
+    )
+    await expect(
+      client.call('heimdall:objectiveRequirements', {
+        target: REMOTE_TARGET,
+        filter: {},
+        include: ['intent', 'verification'],
+        evidenceId: 'f'.repeat(64)
+      })
+    ).resolves.toMatchObject({ status: 'approved', verification: null })
+    expect(client.environments.read).toHaveBeenLastCalledWith(
+      expect.anything(),
+      'heimdall:objectiveRequirements',
+      { target: expect.anything(), filter: {}, include: ['intent'] }
+    )
   })
 
   it('keeps an older reader on the payload it knows, without touching coverage', async () => {

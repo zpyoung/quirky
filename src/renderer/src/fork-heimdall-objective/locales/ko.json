@@ -13,7 +13,14 @@
         "optional": "선택 사항",
         "planned": "계획됨",
         "outdated": "다시 연결 필요",
-        "uncovered": "작업 없음"
+        "uncovered": "작업 없음",
+        "progress": "계획됨 {{planned}}/{{required}} · 검증됨 {{verified}}/{{required}}",
+        "progressUnverifiable": "계획됨 {{planned}}/{{required}} · 검증할 수 없음",
+        "verdictMet": "검증됨",
+        "verdictPartial": "일부만 충족",
+        "verdictMissing": "미충족",
+        "verdictUnverified": "미검증",
+        "reviewLapsed": "검토 결과는 “{{verdict}}”이었지만 현재 파일에는 더 이상 적용되지 않습니다."
       }
     }
   }

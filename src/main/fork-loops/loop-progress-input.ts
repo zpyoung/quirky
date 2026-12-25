@@ -1,0 +1,203 @@
+import {
+  comparableFailure,
+  REFEREE_ATTEMPT_LIMIT,
+  refereeInterventions,
+  type ProgressInput,
+  type RefereeAttempt,
+  type RefereeProgress
+} from '../../packages/plugin-sdk/referee'
+import { groupOutcomes } from '../../shared/fork-loops/adaptive-assessment'
+import {
+  collectScopeEvidence,
+  constraintEvidence,
+  latestIterationGroups,
+  signalEvidence,
+  type EvidenceGroup
+} from '../../shared/fork-loops/adaptive-evidence-groups'
+import type { AdaptiveLoopConfig } from '../../shared/fork-loops/adaptive-objective'
+import type {
+  LoopObservation,
+  ObjectiveExplanation,
+  ProgressVerdict
+} from '../../shared/fork-loops/adaptive-observation'
+import { attemptName } from '../../shared/fork-loops/loop-checkpoint'
+import { checkpointRoles } from '../../shared/fork-loops/loop-checkpoint-judgement'
+import type { DecideNextInput, LoopAction } from '../../shared/fork-loops/loop-decision-rules'
+import type { IterationRecord } from '../../shared/fork-loops/loop-types'
+import { loopAllowance } from './loop-allowance'
+import { approachHistory } from './loop-approach-history'
+import { sha256Of } from './loop-artifact-store'
+import type { ComparedProgress } from './loop-compared-results'
+import type { StoredCheckpoint } from './loop-checkpoint-store'
+import type { StoredLoop } from './loop-database'
+import type { LoopDriverDeps } from './loop-driver-types'
+import { isLoopFile } from './loop-iteration-evidence'
+import type { LoopRefereeAdvice } from './loop-referee-records'
+
+type Decided = {
+  loop: StoredLoop
+  input: DecideNextInput & Required<Pick<DecideNextInput, 'adaptive'>>
+  action: LoopAction
+  explanation: ObjectiveExplanation
+}
+
+const REFEREE_PROGRESS = {
+  progress: 'gain',
+  'no-material-change': 'none',
+  regression: 'worse',
+  unknown: 'unknown'
+} as const satisfies Record<ProgressVerdict, RefereeProgress>
+
+function failureText({ signalId, value, reliability, outputTail }: LoopObservation): string {
+  const detail = value.kind === 'fail' ? (value.detail ?? '') : ''
+  // a judge words the same verdict differently each time
+  return reliability === 'judged' ? signalId : `${signalId}\n${detail}\n${outputTail ?? ''}`
+}
+
+/** A digest of the checks this state still fails, so the same failure can be recognised later. */
+function failureOf(adaptive: AdaptiveLoopConfig, group: EvidenceGroup): string | null {
+  const { objective, constraints = [] } = adaptive
+  const signals =
+    objective.kind === 'complete' ? objective.signals.filter(({ required }) => required) : []
+  const failing = [...signals, ...constraints].flatMap(({ id }) => {
+    const last = group.observations.findLast(({ signalId }) => signalId === id)
+    return last?.value.kind === 'fail' ? [comparableFailure(failureText(last))] : []
+  })
+  return failing.length > 0 ? sha256Of(JSON.stringify(failing)) : null
+}
+
+function changeOf({ treeBefore, treeAfter, diff }: IterationRecord) {
+  if (treeBefore !== null && treeBefore === treeAfter) {
+    return { changed: false, approach: null }
+  }
+  if (!diff) {
+    return { changed: null, approach: null }
+  }
+  const files = diff.files.filter((file) => !isLoopFile(file)).sort()
+  return {
+    changed: files.length > 0,
+    approach: files.length > 0 ? sha256Of(JSON.stringify(files)) : null
+  }
+}
+
+/** A goal with every signal passing still isn't met while a constraint is broken. */
+function checksOf(
+  { objective, constraints = [] }: AdaptiveLoopConfig,
+  group: EvidenceGroup
+): RefereeAttempt['checks'] {
+  if (objective.kind !== 'complete') {
+    return null
+  }
+  const statuses = [
+    ...objective.signals
+      .filter(({ required }) => required)
+      .map(({ id }) => signalEvidence(group, id)),
+    ...constraints.map((constraint) => constraintEvidence(group, constraint))
+  ]
+  return {
+    passed: statuses.filter(({ status }) => status === 'passed').length,
+    total: statuses.length
+  }
+}
+
+function progressAttempts(
+  { input }: Decided,
+  adaptive: AdaptiveLoopConfig,
+  scope: string,
+  checkpoints: readonly StoredCheckpoint[],
+  compared: ComparedProgress | null
+): RefereeAttempt[] {
+  const evidence = collectScopeEvidence(input.adaptive, input.history, scope)
+  const outcomes = groupOutcomes(adaptive, evidence)
+  const groups = latestIterationGroups(evidence, REFEREE_ATTEMPT_LIMIT)
+  return evidence.settled.slice(-REFEREE_ATTEMPT_LIMIT).map((record, index) => {
+    const group = groups[index] ?? null
+    const outcome = group && outcomes.get(group)
+    const ranked = compared?.after(record)
+    const verdict = (group && (ranked ?? outcome?.known)) ?? 'unknown'
+    const isKnown = group !== null && verdict !== 'unknown'
+    const kept = checkpoints.findLast(
+      ({ iteration }) => iteration?.n === record.n && iteration.attempt === record.attempt
+    )
+    return {
+      attempt: attemptName(record),
+      input: group?.input ?? null,
+      ...changeOf(record),
+      progress:
+        verdict === 'no-material-change' && outcome?.nudged
+          ? 'small-gain'
+          : verdict === 'progress' && !ranked && !outcome?.advanced
+            ? 'none'
+            : REFEREE_PROGRESS[verdict],
+      failure: isKnown ? failureOf(adaptive, group) : null,
+      checks: isKnown ? checksOf(adaptive, group) : null,
+      checkpoint: kept ? String(kept.seq) : null
+    }
+  })
+}
+
+/** The best verified checkpoint, when going back to it is possible and undoes nothing a person chose. */
+async function restorableCheckpoint(
+  loop: StoredLoop,
+  peers: readonly StoredCheckpoint[],
+  recording: LoopDriverDeps['checkpoints'],
+  compared: ComparedProgress | null
+): Promise<string | null> {
+  const { best, latest } = checkpointRoles(peers)
+  if (
+    !recording ||
+    !loop.config.checkpoints ||
+    !best ||
+    best.seq === latest?.seq ||
+    recording.checkpoints.hasChoice(loop.id) ||
+    (compared && latest && !compared.isBeaten(latest.seq, best.seq))
+  ) {
+    return null
+  }
+  const { state } = await recording.checkpoints.recoveryOf(loop, best)
+  return state === 'none' ? null : String(best.seq)
+}
+
+/**
+ * What a loop has observed, in the form every referee reads. Null when there is no attempt to
+ * judge. It names files, output and checks by digest only.
+ */
+export async function loopProgressInput(
+  decided: Decided,
+  earlier: readonly LoopRefereeAdvice[],
+  { checkpoints: recording, attempts: recorder }: Pick<LoopDriverDeps, 'checkpoints' | 'attempts'>
+): Promise<ProgressInput | null> {
+  const { loop, input, action, explanation } = decided
+  const { adaptive } = loop.config
+  const { scope } = explanation
+  if (!adaptive || !loop.objective || scope === null) {
+    return null
+  }
+  const peers = recording ? recording.checkpoints.peers(loop, scope) : []
+  const compared = recording?.checkpoints.comparedProgress(loop) ?? null
+  const attempts = progressAttempts(decided, adaptive, scope, peers, compared)
+  if (attempts.length === 0) {
+    return null
+  }
+  return {
+    version: 1,
+    at: input.now,
+    subject: `loop:${loop.id}`,
+    objective: `objective:${loop.objective.revision}`,
+    attempts,
+    // with approaches on record the rules name courses this loop can't take, so acting goes without
+    approaches:
+      loop.config.referee?.mode === 'advise' && recorder
+        ? approachHistory(attempts, recorder.recent(loop.id))
+        : null,
+    interventions: refereeInterventions(earlier.map(({ record }) => record)),
+    restorable: await restorableCheckpoint(loop, peers, recording, compared),
+    waiting:
+      action.kind === 'wait' && action.reason === 'limit-reset'
+        ? { on: 'usage-limit', until: typeof action.until === 'number' ? action.until : null }
+        : null,
+    remaining: attempts.at(-1)?.checks ?? null,
+    elapsedMs: loop.activeMs,
+    allowance: loopAllowance(loop)
+  }
+}

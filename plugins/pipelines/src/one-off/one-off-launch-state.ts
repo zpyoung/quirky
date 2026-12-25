@@ -1,5 +1,7 @@
 import { z } from 'zod'
 import type { LaunchState } from '../contracts/pipelines-exports-v2'
+import { stageUsesHandoffs } from '../domain/stage-sides'
+import type { PipelineEngine } from '../engine/pipeline-engine'
 import type { PipelineRunRecord } from '../engine/run-state'
 import type { PipelineRunStore } from '../engine/run-store'
 import { STAGE_LAUNCH, unresolvedStageLaunch } from '../engine/stage-launch-intent'
@@ -72,7 +74,8 @@ export function presentOneOffStart<
 
 /**
  * Whether an agent's hand-over names the launch bound to the stage. It shows which launch the
- * caller claims, not who is calling. Runs saved without `launchFence` are not checked.
+ * caller claims, not who is calling. Runs saved without `launchFence` are not checked. A stage with a
+ * handoff takes only its newest launch.
  */
 export function checkStageLaunch(
   runs: PipelineRunStore,
@@ -84,12 +87,20 @@ export function checkStageLaunch(
     return 'accepted'
   }
   const unresolved = unresolvedStageLaunch(runs, run, stageId)
+  const stage = run.definition.stages.find((s) => s.id === stageId)
+  const sessions = run.stages[stageId]?.sessions ?? []
+  if (stage && stageUsesHandoffs(stage)) {
+    const waiting = unresolved && run.stages[stageId]?.startingHandoff?.launch
+    const newest = waiting ?? sessions.at(-1)?.launchOperationId
+    if (launch === undefined || launch !== newest) {
+      return 'stale'
+    }
+    return waiting ? 'unconfirmed' : 'accepted'
+  }
   if (launch && unresolved?.intent?.request.operationId === launch) {
     return 'unconfirmed'
   }
-  const state = run.stages[stageId]
-  const sessions = state?.sessions ?? []
-  const reviewed = run.definition.stages.find((s) => s.id === stageId)?.gate.kind === 'reviewer'
+  const reviewed = stage?.gate.kind === 'reviewer'
   // a review stage has two agents that hand it over: the author and then the reviewer.
   const author = sessions.findLastIndex((s) => s.role !== 'check')
   // a review from before the author's latest launch was about work that has since been replaced.
@@ -106,4 +117,28 @@ export function launchedSessionId(
 ): string | null {
   const sessions = (launch && run?.stages[stageId]?.sessions) || []
   return sessions.find((s) => s.launchOperationId === launch)?.sessionId ?? null
+}
+
+/**
+ * Whether an agent's report counts. On a stage with a handoff the report proves that its agent is at
+ * work, so an unconfirmed launch is asked for again before the agent is told to wait.
+ */
+export async function admitStageReport(
+  runs: PipelineRunStore,
+  engine: PipelineEngine,
+  projectKey: string,
+  { runId, stageId, launch }: { runId: string; stageId: string; launch: string | undefined }
+): Promise<'accepted' | 'stale'> {
+  const check = () => checkStageLaunch(runs, runs.getRun(projectKey, runId), stageId, launch)
+  let checked = check()
+  if (checked === 'unconfirmed') {
+    await engine.confirmReportedStart(projectKey, runId, stageId)
+    checked = check()
+  }
+  if (checked === 'unconfirmed') {
+    throw new Error(
+      'stage_worker_unconfirmed: Quirky has not confirmed this agent yet. Try again in a minute.'
+    )
+  }
+  return checked
 }

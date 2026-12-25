@@ -3,6 +3,8 @@ import { LOOP_GOAL_EDIT_SWITCHES, LOOP_GOAL_VALUE_FLAGS } from './adaptive-optio
 import { LOOP_BUDGET_COMMAND_SPECS } from './budget-commands'
 import { LOOP_BUDGET_FLAGS } from './budget-options'
 import { LOOP_DECISION_COMMAND_SPECS } from './decision-commands'
+import { LOOP_HANDOFF_EDIT_FLAGS, LOOP_HANDOFF_FLAGS } from './handoff-flags'
+import { LOOP_REFEREE_EDIT_FLAGS, LOOP_REFEREE_FLAGS } from './referee-flags'
 import { LOOP_RUBRIC_FLAGS } from './rubric-options'
 import { LOOP_TRADEOFF_FLAGS } from './tradeoff-options'
 
@@ -17,6 +19,8 @@ const CREATE_FLAGS = [
   'every',
   'anchor',
   'session',
+  ...LOOP_HANDOFF_FLAGS,
+  ...LOOP_REFEREE_FLAGS,
   'check',
   'check-timeout',
   'check-when',
@@ -54,7 +58,9 @@ const EDIT_CLEAR_FLAGS = [
 
 const EDIT_FLAGS = [
   ...CREATE_FLAGS.filter((flag) => !['worktree', 'agent', 'preset', 'queue-item'].includes(flag)),
-  ...EDIT_CLEAR_FLAGS
+  ...EDIT_CLEAR_FLAGS,
+  ...LOOP_HANDOFF_EDIT_FLAGS,
+  ...LOOP_REFEREE_EDIT_FLAGS
 ]
 
 export const LOOP_COMMAND_SPECS: CommandSpec[] = [
@@ -62,18 +68,27 @@ export const LOOP_COMMAND_SPECS: CommandSpec[] = [
     path: ['loop', 'create'],
     summary: 'Start an agent loop in a worktree',
     usage:
-      'quirky loop create --agent <agent> [--worktree <selector>] [--name <name>] [--preset until-done|interval|queue] (--prompt <text> | --queue-item <text>...) [--repeat-queue] [--every <minutes>] [--anchor from-end|wall-clock] [--session fresh|continue] [--check <command>] [--check-timeout <seconds>] [--check-when every-iteration|on-claim] [--evaluator <condition>] [--max-iterations <n>] [--max-minutes <n>] [--max-cost <usd>] [--no-progress] [--protected-path <glob>]... [--checkpoint-commits] [--ask-before-next] [--resume-at-reset] [--flow-queries] ' +
+      'quirky loop create --agent <agent> [--worktree <selector>] [--name <name>] [--preset until-done|interval|queue] (--prompt <text> | --queue-item <text>...) [--repeat-queue] [--every <minutes>] [--anchor from-end|wall-clock] [--session fresh|continue] [--handoff continue|handoff|evidence-only|clean|adaptive] [--handoff-file <path>]... [--referee advise|act] [--check <command>] [--check-timeout <seconds>] [--check-when every-iteration|on-claim] [--evaluator <condition>] [--max-iterations <n>] [--max-minutes <n>] [--max-cost <usd>] [--no-progress] [--protected-path <glob>]... [--checkpoint-commits] [--ask-before-next] [--resume-at-reset] [--flow-queries] ' +
       `${GOAL_USAGE} [--json]`,
     allowedFlags: [...GLOBAL_FLAGS, ...CREATE_FLAGS],
-    repeatableFlags: ['queue-item', 'protected-path', 'constraint', 'require-limit', 'keep-output'],
+    repeatableFlags: [
+      'queue-item',
+      'protected-path',
+      'constraint',
+      'require-limit',
+      'keep-output',
+      'handoff-file'
+    ],
     notes: [
       'Defaults to the current worktree. The loop runs in the Quirky app, so it keeps going after this command returns.',
       'until-done repeats --prompt whenever the agent goes idle; interval repeats it every --every minutes; queue sends each --queue-item once, in order.',
       'The check command, the evaluator condition, or both decide when the loop is done. The agent printing DONE only counts as a claim.',
+      '--handoff decides what each new session inherits, in place of --session, so pass only one of them. --handoff-file names a workspace file to point it to.',
       'Omit the --max-* flags and the loop has no cap on that measure.',
       '--flow-queries adds what Code Intelligence cites about the changes so far to each prompt. It decides nothing and never builds an index.',
       'Boolean flags default to off; pass --flag=false to be explicit.',
       'With --objective the loop measures a goal: complete needs --check, --evaluator or --rubric-file; improve needs --metric, --unit, --better and --min-change; maintain needs --metric, --unit and --healthy-min or --healthy-max.',
+      '--referee advise records after each iteration whether the approach still pays off; act also lets the loop follow that advice. It needs --objective or --objective-file.',
       '--constraint is a command that must also pass. A result that breaks one never counts.',
       '--rubric-file is a JSON rubric for a separate reviewer model. For complete, the result must pass it. For improve, it also compares each version with the best earlier one, without replacing the metric.',
       '--tradeoffs-file is JSON that names other numbers an improve goal measures. The loop then keeps every result that does best on some mix of them, and asks which one you prefer unless the file has an order.',
@@ -146,17 +161,26 @@ export const LOOP_COMMAND_SPECS: CommandSpec[] = [
     path: ['loop', 'edit'],
     summary: 'Change a loop prompt, done signal, caps, or options',
     usage:
-      'quirky loop edit <loopId> [--name <name>] [--prompt <text>] [--repeat-queue] [--every <minutes>] [--anchor from-end|wall-clock] [--session fresh|continue] [--check <command>] [--check-timeout <seconds>] [--check-when every-iteration|on-claim] [--evaluator <condition>] [--max-iterations <n>] [--max-minutes <n>] [--max-cost <usd>] [--no-progress] [--protected-path <glob>]... [--no-check] [--no-evaluator] [--no-max-iterations] [--no-max-minutes] [--no-max-cost] [--no-protected-paths] [--checkpoint-commits] [--ask-before-next] [--resume-at-reset] [--flow-queries] ' +
+      'quirky loop edit <loopId> [--name <name>] [--prompt <text>] [--repeat-queue] [--every <minutes>] [--anchor from-end|wall-clock] [--session fresh|continue] [--handoff continue|handoff|evidence-only|clean|adaptive] [--handoff-file <path>]... [--handoff-checkpoint <checkpoint>] [--no-handoff] [--referee advise|act] [--no-referee] [--check <command>] [--check-timeout <seconds>] [--check-when every-iteration|on-claim] [--evaluator <condition>] [--max-iterations <n>] [--max-minutes <n>] [--max-cost <usd>] [--no-progress] [--protected-path <glob>]... [--no-check] [--no-evaluator] [--no-max-iterations] [--no-max-minutes] [--no-max-cost] [--no-protected-paths] [--checkpoint-commits] [--ask-before-next] [--resume-at-reset] [--flow-queries] ' +
       `${GOAL_USAGE} [--standard] [--no-target] [--no-constraints] [--no-budget] [--no-rubric] [--no-tradeoffs] [--json]`,
     allowedFlags: [...GLOBAL_FLAGS, 'loop-id', ...EDIT_FLAGS],
-    booleanFlags: GOAL_SWITCHES,
+    booleanFlags: [...GOAL_SWITCHES, 'no-handoff', 'no-referee'],
     positionalArgs: ['loop-id'],
-    repeatableFlags: ['protected-path', 'constraint', 'require-limit', 'keep-output'],
+    repeatableFlags: [
+      'protected-path',
+      'constraint',
+      'require-limit',
+      'keep-output',
+      'handoff-file'
+    ],
     notes: [
       'Only the flags you pass change; everything else keeps its current value. Changes apply from the next iteration.',
       'Put the loop id before any boolean flag so the id is not read as the flag value.',
+      '--handoff-checkpoint names the verified result new sessions build on; the loop pauses once it is withdrawn. --no-handoff returns the loop to --session.',
+      '--handoff-file replaces the list of files. A file already on it keeps the digest approved for it.',
+      '--referee advise records after each iteration whether the approach still pays off; act also lets the loop follow that advice. It needs a loop with an objective.',
       'The --no-check, --no-evaluator, --no-max-*, and --no-protected-paths flags remove that setting; combining one with its setting flag is an error.',
-      'Goal flags change only what they name. --constraint replaces the command constraints and keeps those with bounds; use --no-constraints to remove them all. --objective-file replaces the goal, and --standard removes the goal, its budget and its checkpoint policy but keeps the --max-* limits.'
+      'Goal flags change only what they name. --constraint replaces the command constraints and keeps those with bounds; use --no-constraints to remove them all. --objective-file replaces the goal, and --standard removes the goal, its budget, its checkpoint policy and --referee but keeps the --max-* limits.'
     ],
     examples: [
       'quirky loop edit loop_01J000000000000000000000 --max-iterations 20 --check "pnpm test"'

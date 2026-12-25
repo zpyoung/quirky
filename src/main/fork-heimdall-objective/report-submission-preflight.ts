@@ -9,6 +9,7 @@ import {
   ObjectiveActionSchema,
   type ObjectiveAction
 } from '../../shared/fork-heimdall-objective/objective-actions'
+import { acceptsDependencyRequests } from '../../shared/fork-heimdall-objective/dependency-wait-types'
 import type { ObjectiveWorld } from '../../shared/fork-heimdall-objective/detail-types'
 import {
   parseAndValidateImplementerReport,
@@ -20,6 +21,7 @@ import {
   parseAndValidatePlannerRepairReport,
   repairedPlan
 } from '../../shared/fork-heimdall-objective/plan-repair-schema'
+import type { RequirementMapping } from '../../shared/fork-heimdall-objective/requirement-contract'
 import { parseAndValidatePlanReviewReport } from '../../shared/fork-heimdall-objective/plan-review-schema'
 import type {
   ObjectivePlanAssumption,
@@ -28,10 +30,12 @@ import type {
 import type { QuirkyRuntimeService } from '../runtime/quirky-runtime'
 import { requireObjectiveOriginalDispatchFingerprint } from '../../shared/fork-heimdall-objective/decision-context'
 import type { ObjectiveWorkspaceTarget } from './content-identity'
+import { assertDependencyRequest } from './dependency-request-report'
 import { objectiveContractFromEnrollment } from './definition'
 import { findObjectiveDispatchAttempt } from './execution-context'
 import { resolveObjectiveAttemptTarget } from './dispatch-worktree'
 import type { ObjectiveStore } from './objective-store'
+import { acceptsOwnershipDeclaration } from './ownership-declaration-report'
 import { resolvePlanReviewDelta } from './plan-review-delta'
 import { validateObjectiveWorkspaceChanges } from './observed-workspace-changes'
 import {
@@ -45,6 +49,8 @@ import {
   readDeclaredRequirementMappings,
   trackedRequirements
 } from './requirement-mapping-report'
+import { assertRequirementRepair } from './requirement-repair-request'
+import { assertRequirementResults } from './requirement-results-report'
 import { resolveObjectiveWorkspaceTarget } from './workspace-target'
 
 const ACCEPTED = { status: 'accepted' } as const
@@ -198,17 +204,28 @@ export function createObjectiveSubmissionAdapter(args: {
       let tracked: ReturnType<typeof trackedRequirements> = null
       try {
         tracked =
-          role === 'planner' ? trackedRequirements(args.objectiveStore, watcherId, contract) : null
+          role === 'planner' || role === 'reviewer'
+            ? trackedRequirements(args.objectiveStore, watcherId, contract)
+            : null
         read = await readObjectiveRoleReport({
           target,
           attemptFingerprint: origin.attempt.fingerprint,
           mailboxReportPath: reportPath,
           role,
-          ...(action.kind === 'dispatch-node' ? { taskKey: action.taskKey } : {}),
+          ...(action.kind === 'dispatch-node'
+            ? {
+                taskKey: action.taskKey,
+                acceptsDependencyRequest: acceptsDependencyRequests(contract)
+              }
+            : {}),
           ...(action.kind === 'dispatch-planner'
             ? { plannerMode: action.plannerMode ?? 'full' }
             : {}),
-          ...(tracked ? { tracksRequirements: true } : {})
+          ...(tracked ? { tracksRequirements: true } : {}),
+          ...(role === 'planner' &&
+          acceptsOwnershipDeclaration(args.objectiveStore, context.enrollment)
+            ? { tracksOwnership: true }
+            : {})
         })
       } catch {
         return ACCEPTED
@@ -220,16 +237,16 @@ export function createObjectiveSubmissionAdapter(args: {
       let evidenceFiles: readonly string[] = []
       if (action.kind === 'dispatch-planner') {
         const mapping = 'requirementMapping' in read ? read.requirementMapping : undefined
-        const checkMapping = (plan: readonly ObjectivePlanTask[]): void => {
+        const checkMapping = (plan: readonly ObjectivePlanTask[]): RequirementMapping[] => {
           if (!tracked) {
-            return
+            return []
           }
           if (mapping === undefined && contract.requirements?.mode === 'enforced') {
             throw new Error(
               `requirements: map every required ID of approved revision ${tracked.revision} to a task.`
             )
           }
-          readDeclaredRequirementMappings({
+          return readDeclaredRequirementMappings({
             objectiveStore: args.objectiveStore,
             watcherId,
             mapping,
@@ -248,7 +265,15 @@ export function createObjectiveSubmissionAdapter(args: {
               currentPlan,
               tracked !== null && declaresRequirementMapping(mapping)
             )
-            checkMapping(repairedPlan(currentPlan, report))
+            const mappings = checkMapping(repairedPlan(currentPlan, report))
+            if (tracked && action.repairRevisionId && action.repairOrdinal) {
+              assertRequirementRepair(
+                args.objectiveStore,
+                { planRevisionId: action.repairRevisionId, repairOrdinal: action.repairOrdinal },
+                report,
+                mappings
+              )
+            }
           } catch (error) {
             return rejected(
               role,
@@ -308,6 +333,13 @@ export function createObjectiveSubmissionAdapter(args: {
           let report
           try {
             report = parseAndValidateImplementerReport(read.report, task, contract.writeTerritory)
+            if ('dependencyRequest' in read) {
+              assertDependencyRequest(
+                args.objectiveStore,
+                { watcherId, revisionId: action.revisionId, taskKey: action.taskKey },
+                read.dependencyRequest
+              )
+            }
           } catch (error) {
             return rejected(
               role,
@@ -328,6 +360,13 @@ export function createObjectiveSubmissionAdapter(args: {
         } else if (action.kind === 'dispatch-reviewer') {
           try {
             parseAndValidateReviewerReport(read.report, plan)
+            if (tracked) {
+              assertRequirementResults(
+                args.objectiveStore,
+                origin.attempt.fingerprint,
+                'requirementResults' in read ? read.requirementResults : undefined
+              )
+            }
           } catch (error) {
             return rejected(
               role,

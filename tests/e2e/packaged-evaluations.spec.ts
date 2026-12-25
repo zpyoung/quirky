@@ -168,6 +168,149 @@ test('the packed Evaluations plugin shows real runs, and pipelines run the same 
     await expect(frame.getByRole('region', { name: 'Discovery', exact: true })).toBeVisible()
     await capture('evaluations-run')
 
+    const press = (name: string) =>
+      frame.getByRole('button', { name, exact: true }).dispatchEvent('click')
+    // the app rebuilds the panel for a new theme, and a rebuilt panel opens on its Overview.
+    const captureThemes = async (name: string, reopen: () => Promise<void>) => {
+      for (const theme of ['light', 'dark'] as const) {
+        await frame.locator('main').evaluate((main) => main.setAttribute('data-replaced', ''))
+        await page.evaluate((theme) => window.__store?.getState().updateSettings({ theme }), theme)
+        await expect(frame.locator('main[data-replaced]')).toHaveCount(0)
+        await expect(frame.getByText('Following Pipelines.')).toBeVisible({ timeout: 30000 })
+        await reopen()
+        await capture(`${name}-${theme}`)
+      }
+    }
+    await press('Outcomes')
+    await press('Start following outcomes')
+    await expect(frame.getByRole('region', { name: 'Success rule' })).toContainText(
+      'Outcomes are being followed.'
+    )
+    const unlinked = frame
+      .getByRole('region', { name: 'Runs without an issue' })
+      .locator('tbody tr')
+    await expect(unlinked).toHaveCount(2, { timeout: 30000 })
+    await frame.getByLabel('Why? Kept in the history').fill('The run was started for it by hand.')
+    await frame.getByLabel('Issue ID for a run').fill('SHOP-1')
+    await unlinked
+      .filter({ hasText: stopped })
+      .getByRole('button', { name: 'Link to the issue' })
+      .dispatchEvent('click')
+    const outcome = frame.getByRole('region', { name: 'Outcome', exact: true })
+    await expect(outcome).toContainText('Unknown: no delivery seen')
+    await frame.getByLabel('What did you see?').fill('Merged on GitHub.')
+    await frame.getByLabel('Pull request address').fill('https://github.com/shop/app/pull/1')
+    await frame.locator('#record-pr-state').selectOption('merged')
+    await press('Link the pull request')
+    await expect(outcome).toContainText('Pending: the window is still open')
+    await expect(outcome).toContainText('A merge doesn’t show that a change was deployed')
+    await capture('evaluations-issue-outcome')
+    await press('Back to outcomes')
+    const report = frame.getByRole('region', { name: 'Delivery outcomes' })
+    await expect(report).toContainText('No confirmed success yet')
+    await captureThemes('evaluations-outcomes', async () => {
+      await press('Outcomes')
+      await expect(report).toContainText('No confirmed success yet')
+    })
+    await press('Overview')
+    await expect(report).toContainText('Failed: 0 · Pending: 1 · Unknown: 0')
+
+    await press('Outcomes')
+    await press('SHOP-1')
+    await frame.getByLabel('What did you see?').fill('Orders are lost again.')
+    await frame.getByLabel('Event', { exact: true }).selectOption('regression')
+    await press('Record this')
+    await expect(outcome).toContainText('Failed: caused a regression')
+    await press('Back to outcomes')
+    await press('See what checks and reviews caught')
+    const caught = frame.getByRole('region', { name: 'What checks and reviews caught' })
+    await expect(caught).toContainText('Undefined: no defect caught')
+    await frame
+      .getByRole('region', { name: 'Findings' })
+      .getByRole('button', { name: 'Caused a regression', exact: true })
+      .dispatchEvent('click')
+    await frame.getByLabel('Why? Kept in the history').fill('Reproduced on the merged commit.')
+    await frame.getByLabel('Decision', { exact: true }).selectOption('new-defect')
+    await press('Save the decision')
+    await expect(frame.getByRole('region', { name: 'History' }).first()).toContainText(
+      'Reproduced on the merged commit.'
+    )
+    await capture('evaluations-checks-finding')
+    await press('Back to checks and reviews')
+    await expect(caught).toContainText('Caught by a check or reviewer: 0 · Only found later: 1')
+    await captureThemes('evaluations-checks', async () => {
+      await press('Outcomes')
+      await press('See what checks and reviews caught')
+      await expect(caught).toContainText('Caught by a check or reviewer: 0 · Only found later: 1')
+    })
+
+    await press('Datasets')
+    await press('Add the built-in cases')
+    const cases = frame.getByRole('region', { name: 'Cases' }).locator('tbody tr')
+    await expect(cases).toHaveCount(6)
+    const staleCompletion = cases.filter({ hasText: '#1012 stale completion' })
+    const status = frame.locator('#status-line')
+    for (const label of ['Faulty', 'Clean control']) {
+      await staleCompletion.filter({ hasText: label }).getByRole('button').dispatchEvent('click')
+      await expect(frame.getByRole('region', { name: 'Evaluators only' })).toBeVisible()
+      await frame.getByLabel('What did you check, or why?').fill('Read the whole case.')
+      await press('Run checks')
+      const checks = frame.getByRole('region', { name: 'Checks' }).locator('tbody tr')
+      await expect(status).toHaveText('Done.', { timeout: 60000 })
+      await expect(checks.filter({ hasText: 'Passed' })).toHaveCount(label === 'Faulty' ? 4 : 3)
+      if (label === 'Faulty') {
+        await press('Hidden tests')
+        await expect(frame.getByLabel('Hidden tests')).toContainText('replacement-untouched')
+        await capture('evaluations-dataset-case')
+      }
+      await press('Admit')
+      await expect(frame.getByRole('region', { name: 'History' })).toContainText('Admitted')
+      await press('Back to datasets')
+    }
+    await frame.getByLabel('issue-1012-stale-completion').selectOption('holdout')
+    await press('Freeze partitions')
+    await expect(frame.getByRole('region', { name: 'Partitions' })).toContainText(
+      'Exploratory only'
+    )
+    await expect(frame.getByRole('region', { name: 'Use for a release claim' })).toContainText(
+      'Answers to holdout cases are published.'
+    )
+    await captureThemes('evaluations-datasets', async () => {
+      await press('Datasets')
+      await expect(cases).toHaveCount(6)
+    })
+
+    await frame.getByLabel('issue-1012-stale-completion').selectOption('development')
+    await press('Freeze partitions')
+    await expect(frame.getByRole('region', { name: 'Partitions' })).toContainText('Freeze 2')
+    await press('Reviewers')
+    await press('Add the sample comparison')
+    await expect(frame.getByText('Approving starts 8 reviews')).toBeVisible()
+    await capture('evaluations-reviewers-plan')
+    await press('Approve and start')
+    await expect(frame.getByText('Reviews ended: 8/8')).toBeVisible({ timeout: 60000 })
+    await press('Decide about findings')
+    await expect(frame.getByText('Left to decide: 1')).toBeVisible()
+    await frame.getByLabel('Decision', { exact: true }).last().selectOption('false-alarm')
+    await frame.getByLabel('What did you check, or why?').fill('Nothing runs in between.')
+    await capture('evaluations-reviewers-decision')
+    await press('Save decision')
+    await expect(frame.getByText('Every finding is settled.')).toBeVisible()
+    await press('Back to the comparison')
+    const allCases = frame.getByRole('region', { name: 'All cases' }).locator('tbody tr')
+    await expect(allCases.filter({ hasText: 'Clean controls with a false alarm' })).toContainText(
+      '0/1 (0%)1/2 (50%)'
+    )
+    await expect(allCases.filter({ hasText: 'Completed reviews' })).toContainText('Out of time: 1')
+    await expect(frame.getByRole('region', { name: 'Results' })).toContainText('Exploratory only')
+    await captureThemes('evaluations-reviewers', async () => {
+      await press('Reviewers')
+      await frame.locator('[data-focus^="review:"]').dispatchEvent('click')
+      await expect(allCases.filter({ hasText: 'Completed reviews' })).toContainText(
+        'Out of time: 1'
+      )
+    })
+
     await page.evaluate(
       (pluginKey) => window.api.plugins.setEnabled({ pluginKey, enabled: false }),
       evaluations

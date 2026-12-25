@@ -186,7 +186,7 @@ describe("a loop's own agent", () => {
     expect(h.row().config.caps).toEqual(caps)
   })
 
-  it.each(['protected-path', 'user', 'no-progress', 'agent-blocked'] as const)(
+  it.each(['protected-path', 'user', 'no-progress', 'agent-blocked', 'handoff'] as const)(
     'can not resume an adaptive loop past a %s pause, and a person can',
     async (pauseReason) => {
       const { h, service } = createService({

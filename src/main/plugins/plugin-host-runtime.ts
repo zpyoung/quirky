@@ -217,6 +217,10 @@ export function createPluginWorkerRuntime(
             list: method('sessions.list'),
             send: method('sessions.send')
           },
+          sessionChildren: {
+            record: method('sessions.recordChild'),
+            read: method('sessions.readChildren')
+          },
           executionLeases: {
             acquire: method('executionLeases.acquire'),
             update: method('executionLeases.update'),
@@ -243,6 +247,11 @@ export function createPluginWorkerRuntime(
             cancel: method('jobs.cancel'),
             wait: method('jobs.wait'),
             signal: method('jobs.signal')
+          },
+          checks: {
+            wait: method('checks.wait'),
+            control: method('checks.control'),
+            status: method('checks.status')
           },
           agents: {
             completed: method('agents.completed'),
@@ -312,6 +321,12 @@ export function createPluginWorkerRuntime(
                     callHost('storage.set', { key, value }, invocationId),
                   get: (key: string) => callHost('storage.get', { key }, invocationId),
                   keys: () => callHost('storage.keys', {}, invocationId)
+                },
+                secrets: {
+                  set: (key: string, value: string) =>
+                    callHost('secrets.set', { key, value }, invocationId),
+                  get: (key: string) => callHost('secrets.get', { key }, invocationId),
+                  delete: (key: string) => callHost('secrets.delete', { key }, invocationId)
                 }
               },
               args

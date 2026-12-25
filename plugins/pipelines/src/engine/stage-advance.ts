@@ -1,3 +1,4 @@
+import type { RefereeProvider } from '@quirky/plugin-sdk/referee'
 import type { PipelineStage } from '../domain/pipeline-schema'
 import type { GateExecutionPorts } from '../gates/gate-evaluator'
 import { usesMemberTestCommands } from '../gates/gate-member-results'
@@ -24,6 +25,8 @@ export type StageAdvanceInput = {
   declaredTest?: DeclaredTest
   lockedTestContents?: string
   handoffNote?: string
+  /** The handoff the reporting session was started with. */
+  handoffId?: string
 }
 
 export type StageAdvanceResult = {
@@ -83,6 +86,7 @@ export async function advanceCurrentStage(
     gates: GateExecutionPorts
     testCommands: Pick<TestCommandOverrides, 'list'>
     nowIso: () => string
+    refereeProvider?: RefereeProvider
   },
   initial: PipelineRunRecord,
   stage: PipelineStage,
@@ -230,7 +234,8 @@ export async function advanceCurrentStage(
       ...accepted,
       outputs,
       expectedRevision: origin.runRevision,
-      nowIso: deps.nowIso()
+      nowIso: deps.nowIso(),
+      refereeProvider: deps.refereeProvider
     })
   } catch (error) {
     if (checking) {

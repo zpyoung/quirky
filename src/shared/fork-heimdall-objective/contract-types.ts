@@ -209,6 +209,13 @@ export const ObjectiveRequirementsOptInSchema = z
   .strict()
 export type ObjectiveRequirementsOptIn = z.infer<typeof ObjectiveRequirementsOptInSchema>
 
+export const OBJECTIVE_RUNTIME_DEPENDENCIES_VERSION = 1
+
+/** A version this host does not know still parses; its workers are then offered no requests. */
+export const ObjectiveRuntimeDependenciesOptInSchema = z
+  .object({ version: z.number().int().min(1) })
+  .strict()
+
 export const ObjectiveEnrollmentPayloadSchema = z
   .object({
     objectiveText: BoundedTextSchema(OBJECTIVE_TEXT_MAX_LENGTH),
@@ -237,7 +244,9 @@ export const ObjectiveEnrollmentPayloadSchema = z
       )
       .optional(),
     /** Absent means requirements are not tracked for this objective. */
-    requirements: ObjectiveRequirementsOptInSchema.optional()
+    requirements: ObjectiveRequirementsOptInSchema.optional(),
+    /** Absent means a worker cannot ask to wait for another task. */
+    runtimeDependencies: ObjectiveRuntimeDependenciesOptInSchema.optional()
   })
   .strict()
 export type ObjectiveEnrollmentPayload = z.infer<typeof ObjectiveEnrollmentPayloadSchema>

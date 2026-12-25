@@ -730,10 +730,75 @@
         "parent": "att_1",
         "resetReason": "checks-failed",
         "policy": {
-          "requested": "continue",
-          "effective": "fresh",
-          "reason": "continue_not_supported",
+          "requested": "evidence-only",
+          "effective": "evidence-only",
+          "reason": "requested",
           "revision": 1
+        },
+        "handoff": {
+          "version": 1,
+          "id": "att_2",
+          "start": "new-attempt",
+          "policy": {
+            "requested": "evidence-only",
+            "effective": "evidence-only",
+            "reason": "requested",
+            "revision": 1
+          },
+          "isolation": {
+            "session": "fresh",
+            "workspace": "shared",
+            "memory": "unverified",
+            "gaps": ["workspace_shared", "memory_not_verified"]
+          },
+          "input": "commit:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+          "checkpoint": null,
+          "parentAttempt": "att_1",
+          "inputs": [
+            {
+              "id": "goal",
+              "kind": "goal",
+              "group": "mandatory",
+              "digest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "source": null
+            },
+            {
+              "id": "check-1",
+              "kind": "verified-failure",
+              "group": "evidence",
+              "digest": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+              "source": null
+            }
+          ],
+          "authority": {
+            "permissions": [],
+            "approvals": [],
+            "authors": ["owner"]
+          },
+          "allowance": {
+            "attempts": {
+              "limit": 3,
+              "spent": 1
+            },
+            "activeMs": {
+              "limit": 3600000,
+              "spent": null
+            },
+            "costUsd": {
+              "limit": null,
+              "spent": null
+            }
+          },
+          "effects": [],
+          "audit": {
+            "previousAttempts": ["att_1"],
+            "withheld": [
+              {
+                "id": "note-1",
+                "reason": "not_in_policy"
+              }
+            ]
+          }
         },
         "checkpoint": {
           "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
