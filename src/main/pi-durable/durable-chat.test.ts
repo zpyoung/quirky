@@ -1,5 +1,6 @@
 // The practice agent's chat on the real host, from the plugin's files to its worker process.
 
+import { execFileSync } from 'node:child_process'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
   readReceipts,
@@ -18,6 +19,8 @@ vi.mock('electron', () => ({ app: { getPath: () => testState.dir } }))
 
 const SESSION = 'session-durable'
 const WAIT = { timeout: 20_000, interval: 25 }
+const EDITS = 30
+const MANY_EDITS = `plan: ${Array.from({ length: EDITS }, (_, index) => `edit:${index}`).join(' | ')}`
 const ACCEPTED = { ok: true, result: { ok: true } }
 
 let host: DurableChatHost
@@ -59,6 +62,11 @@ const card = async () => {
   return cards.at(-1)
 }
 
+const edits = async () =>
+  (await host.journal(SESSION)).items.flatMap(({ body }) =>
+    body.kind === 'tool-call' ? [body.state] : []
+  )
+
 describe('a Pi Durable chat', () => {
   it.each<[CallerName, 'folderWorkspace' | 'gitWorktree']>([
     ['local', 'folderWorkspace'],
@@ -84,15 +92,18 @@ describe('a Pi Durable chat', () => {
         result: { ok: false, refusal: { code: 'agent_session_operation_conflict' } }
       })
 
+      await host.send(SESSION, MANY_EDITS, { as })
+      await vi.waitFor(async () => expect(await edits()).toContain('completed'), WAIT)
+      await host.send(SESSION, 'steered in', { as })
+      await answered('Finished after 4 user messages')
+      expect(await edits()).toEqual(Array(EDITS).fill('completed'))
+      // A message that waited for the edits to end would have had a turn of its own.
+      expect((await host.turns(SESSION)).map(({ state }) => state)).toEqual(
+        Array(3).fill('completed')
+      )
+
       await host.send(SESSION, 'plan: stream', { as })
       await streaming()
-      await host.send(SESSION, 'steered in', { as })
-      await vi.waitFor(async () => {
-        const { submissions } = await host.journal(SESSION)
-        expect(submissions.map(({ dispatchState }) => dispatchState)).toEqual(
-          Array(4).fill('accepted')
-        )
-      }, WAIT)
       const running = (await host.turns(SESSION)).at(-1)
       await expect(
         host.mutate('agentSession.cancel', SESSION, { turnId: running?.turnId }, { as })
@@ -115,8 +126,9 @@ describe('a Pi Durable chat', () => {
       expect(after.filter(([who]) => who === 'user').map(([, text]) => text)).toEqual([
         'the same words',
         'the same words',
-        'plan: stream',
+        MANY_EDITS,
         'steered in',
+        'plan: stream',
         'plan:'
       ])
       await host.call('agentSession.close', { sessionId: SESSION }, as)
@@ -146,6 +158,26 @@ describe('a Pi Durable chat', () => {
     expect(
       (await host.conversation(SESSION)).filter(([, text]) => text === 'plan: stream')
     ).toHaveLength(1)
+  }, 90_000)
+
+  it('ends an answer that was stopped while its worker could not hear it', async () => {
+    await openApprovedHost()
+    await host.createChat(SESSION, host.folderWorkspace().worktree, { text: 'plan: stream' })
+    await streaming()
+    // The process that owns the chat only relays, and the worker is its one child.
+    const worker = execFileSync('pgrep', ['-P', String(workerPid())], { encoding: 'utf8' })
+    process.kill(Number(worker), 'SIGSTOP')
+    const [stopped] = await host.turns(SESSION)
+    await expect(
+      host.mutate('agentSession.cancel', SESSION, { turnId: stopped?.turnId })
+    ).resolves.toMatchObject({ result: { ok: true, value: { cancelled: true } } })
+
+    await host.send(SESSION, 'plan:')
+    await answered('Finished after 2 user messages')
+    expect((await host.turns(SESSION)).map(({ outcome }) => outcome)).toEqual([
+      'cancellation',
+      'success'
+    ])
   }, 90_000)
 
   it.each([
@@ -201,10 +233,6 @@ describe('a Pi Durable chat', () => {
     await worker.held('edit:after-effect')
     await worker.kill()
 
-    const edits = async () =>
-      (await host.journal(SESSION)).items.flatMap(({ body }) =>
-        body.kind === 'tool-call' ? [body.state] : []
-      )
     await host.send(SESSION, 'plan: edit:second')
     await vi.waitFor(async () => {
       expect((await card())?.body).toMatchObject({
