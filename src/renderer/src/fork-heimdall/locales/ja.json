@@ -158,14 +158,18 @@
         },
         "explanation": {
           "approveRequirements": "この目標の承認済みスコープを、これらの要件のとおりに設定します。",
-          "approveOwnership": "これらのタスク、ファイル、理由に限って指摘を承認し、目標を続行します。"
+          "approveOwnership": "これらのタスク、ファイル、理由に限って指摘を承認し、目標を続行します。",
+          "repairRequirements": "この実行だけでは要件の不足を解消できませんでした。修正をもう一度承認するか、要件を変更するか、ワークスペースを自分で修正するか、目標を停止してください。"
         },
         "detail": {
           "requirements": "要件",
           "reducedRequirements": "承認済みスコープの縮小",
           "uncoveredRequirements": "タスクが計画されていない要件",
           "ownershipFindings": "指摘",
-          "ownershipWriters": "既存の実装"
+          "ownershipWriters": "既存の実装",
+          "unmetRequirements": "まだ満たされていない要件",
+          "attemptedCorrections": "試した修正",
+          "repairFindings": "確認された内容"
         }
       }
     }

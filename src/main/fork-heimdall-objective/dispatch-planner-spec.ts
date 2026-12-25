@@ -17,6 +17,7 @@ import type { ObjectiveSnapshotBinding } from './execution-context'
 import type { ObjectiveStore } from './objective-store'
 import { plannerOwnershipPrompt } from './ownership-role-prompt'
 import { trackedRequirements } from './requirement-mapping-report'
+import type { RequirementRepairContext } from './requirement-repair-request'
 
 const PLAN_REVIEW_FINDINGS_MAX_CHARS = 8_000
 
@@ -64,6 +65,7 @@ export function buildObjectivePlannerDispatchSpec(args: {
   failureContext?: ObjectiveFailureContext
   planProgress?: readonly { taskKey: string; state: ObjectiveNodeState }[]
   repairContext?: RepairPlanContext
+  requirementRepair: RequirementRepairContext | null
 }): { role: 'planner'; taskKey: string; spec: string } {
   const { action, binding, context, objectiveStore } = args
   const findings = objectivePlannerReviewFindings(action, context, objectiveStore)
@@ -95,6 +97,7 @@ export function buildObjectivePlannerDispatchSpec(args: {
       ...(action.plannerMode === undefined ? {} : { plannerMode: action.plannerMode }),
       ...(args.repairContext === undefined ? {} : { repairContext: args.repairContext }),
       ...(findings === undefined ? {} : { planReviewFindings: findings }),
+      ...(args.requirementRepair ? { requirementRepair: args.requirementRepair } : {}),
       ...(approved && binding.contract.requirements
         ? {
             requirementPlanning: {

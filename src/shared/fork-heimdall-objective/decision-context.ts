@@ -27,6 +27,8 @@ export type ObjectiveNoActionReason =
   | 'requirements-approval-in-flight'
   | 'ownership-review-pending'
   | 'ownership-approval-in-flight'
+  | 'requirements-unverified'
+  | 'requirements-unmet'
   | 'projection-refresh-pending'
   | 'node-in-flight'
   | 'node-retry-exhausted'

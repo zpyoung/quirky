@@ -3,9 +3,9 @@ import { makeAttemptFingerprint } from '../../shared/fork-heimdall/attempt-finge
 import type { ExecuteContext } from '../../shared/fork-heimdall/kind-contract'
 import {
   objectiveActionNaturalKey,
-  type ObjectiveAction,
   type ObjectiveActionNaturalKey
-} from '../../shared/fork-heimdall-objective/objective-actions'
+} from '../../shared/fork-heimdall-objective/objective-action-natural-key'
+import type { ObjectiveAction } from '../../shared/fork-heimdall-objective/objective-actions'
 import type { ObjectiveWorld } from '../../shared/fork-heimdall-objective/detail-types'
 import type { QuirkyRuntimeService } from '../runtime/quirky-runtime'
 import { runCriterionCheck } from './check-runner'

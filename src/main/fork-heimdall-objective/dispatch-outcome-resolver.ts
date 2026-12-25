@@ -26,6 +26,7 @@ import {
   type ObjectiveWorkspaceChangesValidation
 } from './observed-workspace-changes'
 import type { ObjectiveStore } from './objective-store'
+import { acceptsOwnershipDeclaration } from './ownership-declaration-report'
 import {
   readObjectiveRoleReport,
   type ObjectiveReportRole,
@@ -204,7 +205,12 @@ export async function resolveObjectiveDispatchOutcome(args: {
       attemptFingerprint: args.attempt.fingerprint,
       mailboxReportPath: evidence.reportPath,
       role: reportRole,
-      ...(args.action.kind === 'dispatch-node' ? { taskKey: args.action.taskKey } : {})
+      ...(args.action.kind === 'dispatch-node' ? { taskKey: args.action.taskKey } : {}),
+      ...(args.binding.contract.requirements ? { tracksRequirements: true } : {}),
+      ...(reportRole === 'planner' &&
+      acceptsOwnershipDeclaration(args.objectiveStore, args.binding.enrollment)
+        ? { tracksOwnership: true }
+        : {})
     })
   } catch (error) {
     const errorCode = getErrorCode(error) ?? null

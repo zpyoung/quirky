@@ -28,6 +28,7 @@ import {
 import { objectiveGitCommandForTarget, type ObjectiveWorkspaceTarget } from './content-identity'
 import { separateOwnershipDeclaration } from './ownership-declaration-report'
 import { separateRequirementMapping } from './requirement-mapping-report'
+import { separateRequirementResults } from './requirement-results-report'
 
 export const MAX_OBJECTIVE_REPORT_BYTES = 256 * 1024
 const MAX_REPORT_SCHEMA_ISSUES = 5
@@ -90,6 +91,8 @@ type ObjectiveReportReadSuccess<R extends ObjectiveReportRole> = R extends Objec
       requirementMapping?: unknown
       /** The planner's undecoded declaration; only read when `tracksOwnership` was set. */
       ownershipDeclaration?: unknown
+      /** The reviewer's undecoded requirement verdicts; only read when `tracksRequirements` was set. */
+      requirementResults?: unknown
     }
   : never
 
@@ -108,7 +111,10 @@ export type ObjectiveRoleReportReadRequest<R extends ObjectiveReportRole = Objec
    * `dispatch-planner` action isn't known here — a 'planner' role then accepts either shape.
    */
   plannerMode?: 'full' | 'repair'
-  /** Accepts a `requirements` key beside a planner's plan; without it that key fails the schema. */
+  /**
+   * Accepts `requirements` beside a planner's plan and `requirementResults` beside a reviewer's
+   * verdict; without it those keys fail the schema.
+   */
   tracksRequirements?: boolean
   /** Likewise for an `ownership` key. */
   tracksOwnership?: boolean
@@ -347,6 +353,12 @@ export async function readObjectiveRoleReport<R extends ObjectiveReportRole>(
     input = separated.plan
     ownershipDeclaration = separated.declaration
   }
+  let requirementResults: unknown
+  if (request.role === 'reviewer' && request.tracksRequirements) {
+    const separated = separateRequirementResults(input)
+    input = separated.review
+    requirementResults = separated.results
+  }
   const parsed = parseReportForRole(request.role, input, request.plannerMode)
   if (!parsed.success) {
     const reason = matchesAnotherRole(input, request.role) ? 'role-mismatch' : 'malformed'
@@ -375,7 +387,8 @@ export async function readObjectiveRoleReport<R extends ObjectiveReportRole>(
     report: parsed.data,
     reportDigest: createHash('sha256').update(read.buffer).digest('hex'),
     ...(requirementMapping === undefined ? {} : { requirementMapping }),
-    ...(ownershipDeclaration === undefined ? {} : { ownershipDeclaration })
+    ...(ownershipDeclaration === undefined ? {} : { ownershipDeclaration }),
+    ...(requirementResults === undefined ? {} : { requirementResults })
   } as ObjectiveReportReadSuccess<R>
   return success
 }

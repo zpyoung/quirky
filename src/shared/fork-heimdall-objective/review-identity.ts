@@ -19,6 +19,15 @@ export function objectiveJudgmentReviewEvidenceKey(
   return `${effectivePlanIdentity(revision)}:${sourceEvidenceKey}:judgment-review:${sourceContentIdentity}`
 }
 
+export function objectiveRequirementReviewEvidenceKey(
+  revision: ObjectiveRevisionProjection,
+  approvedRevision: number,
+  contentIdentity: string,
+  ordinal: number
+): string {
+  return `${effectivePlanIdentity(revision)}:requirements:${approvedRevision}:${contentIdentity}#${ordinal}`
+}
+
 export function objectiveVerdictIngestionEvidenceKey(
   revision: ObjectiveRevisionProjection,
   role: ObjectiveReviewRole,

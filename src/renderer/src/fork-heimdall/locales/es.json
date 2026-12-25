@@ -158,14 +158,18 @@
         },
         "explanation": {
           "approveRequirements": "Fijar exactamente estos requisitos como el alcance aprobado de este objetivo.",
-          "approveOwnership": "Aceptar estos hallazgos solo para estas tareas, archivos y motivos, y dejar que el objetivo continúe."
+          "approveOwnership": "Aceptar estos hallazgos solo para estas tareas, archivos y motivos, y dejar que el objetivo continúe.",
+          "repairRequirements": "La ejecución no pudo cerrar estas carencias por sí sola. Aprueba una corrección más, cambia los requisitos, corrige tú el espacio de trabajo o detén el objetivo."
         },
         "detail": {
           "requirements": "Requisitos",
           "reducedRequirements": "Reduce el alcance aprobado",
           "uncoveredRequirements": "Sin tarea planificada para",
           "ownershipFindings": "Hallazgos",
-          "ownershipWriters": "Implementación existente"
+          "ownershipWriters": "Implementación existente",
+          "unmetRequirements": "Aún sin cumplir",
+          "attemptedCorrections": "Correcciones probadas",
+          "repairFindings": "Qué se encontró"
         }
       }
     }

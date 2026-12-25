@@ -7,20 +7,25 @@ import type {
   DispatchWorkerRequest,
   SubmissionPreflightResult
 } from '../../shared/fork-heimdall/kind-contract'
-import type { LedgerEntry } from '../../shared/fork-heimdall/ledger-types'
+import type { Intervention } from '../../shared/fork-heimdall/owner/intervention'
+import type { Deviation } from '../../shared/fork-heimdall/owner/deviation'
+import type { AttemptEntry, LedgerEntry } from '../../shared/fork-heimdall/ledger-types'
+import { requireLiveSnapshot } from '../../shared/fork-heimdall/snapshot'
 import type { WatcherEnrollment } from '../../shared/fork-heimdall/watcher-types'
 import type { ObjectiveEnrollmentPayload } from '../../shared/fork-heimdall-objective/contract-types'
 import type { ObjectiveAction } from '../../shared/fork-heimdall-objective/objective-actions'
-import {
-  ImplementerReportSchema,
-  type ObjectivePlanTask
-} from '../../shared/fork-heimdall-objective/plan-schema'
+import type { ObjectivePlanTask } from '../../shared/fork-heimdall-objective/plan-schema'
 import type { RequirementMappingReport } from '../../shared/fork-heimdall-objective/requirement-contract'
+import {
+  RequirementResultsReportSchema,
+  type RequirementResult
+} from '../../shared/fork-heimdall-objective/requirement-verification'
 import type { Store } from '../persistence'
 import type { QuirkyRuntimeService } from '../runtime/quirky-runtime'
 import { contract, enrollment, TEST_LEASE } from './action-executor-test-fixtures'
 import type { ObjectiveWorkspaceTarget } from './content-identity'
 import { createObjectiveKind } from './kind'
+import { objectiveActionForIntervention } from './owner-adapter-actions'
 import { ObjectiveDatabase } from './objective-database'
 import { git, createLandingRepositoryFixture } from './objective-git-test-fixtures'
 import { ObjectiveStore } from './objective-store'
@@ -31,6 +36,7 @@ const WATCHER_ID = 'watcher-1'
 const MAX_STEPS = 60
 
 type DispatchAction = Extract<ObjectiveAction, { kind: `dispatch-${string}` }>
+/** May change the workspace first, as a real worker would. */
 export type WorkerAnswer = (action: DispatchAction, prompt: string) => unknown
 
 export type RequirementTrackingHostOptions = {
@@ -41,6 +47,16 @@ export type RequirementTrackingHostOptions = {
   prepare?: (target: ObjectiveWorkspaceTarget, storage: string) => Promise<void>
   ownershipProvider?: OwnershipProvider
   temporaryDirectories: string[]
+  /** Runs between the gate and the executor, where the workspace can still move. */
+  beforeExecute?: (action: ObjectiveAction) => Promise<void>
+  capabilities?: WatcherEnrollment['capabilities']
+  owner?: WatcherEnrollment['owner']
+}
+
+function reportedFiles(report: unknown): unknown {
+  return typeof report === 'object' && report !== null && 'filesModified' in report
+    ? report.filesModified
+    : []
 }
 
 async function createWorkspace(
@@ -75,6 +91,9 @@ export async function createRequirementTrackingHost(options: RequirementTracking
   const submissions: SubmissionPreflightResult[] = []
   const dispatched: { action: DispatchAction; prompt: string }[] = []
   let clock = 1_000
+  let capabilities = options.capabilities
+  let enabled = true
+  let budget = { wallClockActiveMs: 600_000, turns: 100 }
   let payload: ObjectiveEnrollmentPayload = {
     ...contract,
     workspaceKind: target.kind,
@@ -115,7 +134,10 @@ export async function createRequirementTrackingHost(options: RequirementTracking
     repoId: 'repo',
     worktreeId,
     workspacePath: target.workspacePath,
-    budget: { wallClockActiveMs: 600_000, turns: 100 },
+    enabled,
+    budget,
+    capabilities: { ...enrollment.capabilities, ...capabilities },
+    ...(options.owner ? { owner: options.owner } : {}),
     kindPayload: payload
   })
   const stamp = () => {
@@ -129,16 +151,16 @@ export async function createRequirementTrackingHost(options: RequirementTracking
     }
   }
 
-  async function finishWorker(action: DispatchAction, dispatchId: string, prompt: string) {
-    const fingerprint = makeAttemptFingerprint(
-      action.contentIdentity,
-      action.kind,
-      action.evidenceKey
-    )
-    const reportPath = await issueObjectiveReportPath(target, fingerprint)
-    const report = options.answer(action, prompt)
+  async function finishWorker(
+    action: DispatchAction,
+    attempt: AttemptEntry,
+    dispatchId: string,
+    prompt: string
+  ) {
+    const reportPath = await issueObjectiveReportPath(target, attempt.fingerprint)
+    const report = await options.answer(action, prompt)
+    const filesModified = action.kind === 'dispatch-node' ? reportedFiles(report) : []
     await writeFile(reportPath, JSON.stringify(report))
-    const filesModified = ImplementerReportSchema.safeParse(report).data?.filesModified ?? []
     const submission = await host.kind.submission?.preflightWorkerReport(
       { dispatchId, payload: { reportPath, filesModified } },
       {
@@ -165,20 +187,36 @@ export async function createRequirementTrackingHost(options: RequirementTracking
         }
       }
     })
+    const snapshot = await host.kind.read(watcher(), { fresh: true })
+    const resolution = await host.kind.resolveOutcome(
+      attempt,
+      requireLiveSnapshot(snapshot),
+      { watcherId: WATCHER_ID, entries: [...entries] },
+      TEST_LEASE
+    )
+    if (resolution.effect !== 'landed') {
+      throw new Error(`${action.kind} was refused: ${JSON.stringify(resolution)}`)
+    }
   }
 
-  /** One tick: read, decide, gate, execute. Returns what stopped it, or the action it ran. */
-  async function tick(): Promise<{
+  /** One tick: read, decide, gate, execute. An owner's answer takes the place of the decision. */
+  async function tick(answer?: Intervention): Promise<{
     action: ObjectiveAction | null
     held?: string
+    deviation?: Deviation
     outcome?: { effect: string; reason?: string }
   }> {
     const ledger = { watcherId: WATCHER_ID, entries: [...entries] }
     const snapshot = await host.kind.read(watcher(), { fresh: true })
-    const decision = host.kind.decide(snapshot, ledger)
+    const decision = answer
+      ? { action: objectiveActionForIntervention(answer, requireLiveSnapshot(snapshot), ledger) }
+      : host.kind.decide(snapshot, ledger)
+    if ('deviation' in decision) {
+      return { action: null, held: 'deviation', deviation: decision.deviation }
+    }
     const action = decision.action
     if (!action) {
-      return { action: null, held: 'reason' in decision ? decision.reason : 'deviation' }
+      return { action: null, held: decision.reason }
     }
     const preflight = await host.kind.preflight?.(action, snapshot, ledger, {
       enrollment: watcher()
@@ -190,6 +228,7 @@ export async function createRequirementTrackingHost(options: RequirementTracking
     const attemptId = `attempt-${entries.length + 1}`
     const dispatchId = `dispatch-${entries.length + 1}`
     let request: DispatchWorkerRequest | null = null
+    await options.beforeExecute?.(action)
     const outcome = await host.kind.execute(action, {
       snapshot,
       ledger,
@@ -200,7 +239,7 @@ export async function createRequirementTrackingHost(options: RequirementTracking
       }
     })
     const spec = request ? JSON.stringify(request) : ''
-    entries.push({
+    const attempt: AttemptEntry = {
       ...stamp(),
       kind: 'attempt',
       attemptId,
@@ -211,17 +250,20 @@ export async function createRequirementTrackingHost(options: RequirementTracking
       ...('reason' in outcome && outcome.reason ? { reason: outcome.reason } : {}),
       ...(outcome.result === undefined ? {} : { result: outcome.result }),
       ...(request ? { dispatchId, dispatch: { spec: 'role prompt', dispatchKind: 'child' } } : {})
-    })
+    }
+    entries.push(attempt)
     if (request && 'evidenceKey' in action && action.kind.startsWith('dispatch-')) {
       const dispatch = action as DispatchAction
       dispatched.push({ action: dispatch, prompt: spec })
-      await finishWorker(dispatch, dispatchId, spec)
+      await finishWorker(dispatch, attempt, dispatchId, spec)
     }
     return { action, outcome }
   }
 
   return {
     target,
+    runtime,
+    watcher,
     entries,
     dispatched,
     /** What each worker was told when it handed its report in; the run continues either way. */
@@ -242,6 +284,7 @@ export async function createRequirementTrackingHost(options: RequirementTracking
     setContract(change: Partial<ObjectiveEnrollmentPayload>) {
       payload = { ...payload, ...change }
     },
+    read: () => host.kind.read(watcher(), { fresh: true }),
     tick,
     /** Ticks until the run is held, and returns the hold. */
     async run() {
@@ -256,8 +299,17 @@ export async function createRequirementTrackingHost(options: RequirementTracking
       }
       throw new Error('The objective did not settle')
     },
+    setCapabilities(change: WatcherEnrollment['capabilities']) {
+      capabilities = { ...capabilities, ...change }
+    },
+    setEnabled(value: boolean) {
+      enabled = value
+    },
+    setTurnBudget(turns: number) {
+      budget = { ...budget, turns }
+    },
     /** The user's `heimdall approve` for exactly the action that is waiting. */
-    approve(action: ObjectiveAction | null) {
+    approve(action: ObjectiveAction | null, decision: 'approved' | 'rejected' = 'approved') {
       if (!action) {
         throw new Error('Nothing is waiting for approval')
       }
@@ -269,7 +321,7 @@ export async function createRequirementTrackingHost(options: RequirementTracking
           contentIdentity: action.contentIdentity,
           evidenceKey: action.evidenceKey
         },
-        decision: 'approved',
+        decision,
         foldCount: 1
       })
     },
@@ -312,4 +364,38 @@ export function requirementMapping(
       requirementIds
     }))
   }
+}
+
+/** The requirement IDs a reviewer's prompt asks about, or null when it asks about none. */
+export function askedRequirements(prompt: string): { revision: number; ids: string[] } | null {
+  const asked = /REQUIREMENTS TO VERIFY JSON \(revision (\d+)\):\\n(\[.*?\])\\n/u.exec(prompt)
+  return asked
+    ? {
+        revision: Number(asked[1]),
+        ids: [...asked[2].matchAll(/\\"id\\":\\"(R\d+)\\"/gu)].map(([, id]) => id)
+      }
+    : null
+}
+
+/** Answers every requirement the prompt asks about; `judge` returns what differs from a plain pass. */
+export function requirementResults(
+  prompt: string,
+  judge: (id: string) => Partial<RequirementResult> = () => ({})
+): { requirementResults?: unknown } {
+  const asked = askedRequirements(prompt)
+  return asked
+    ? {
+        requirementResults: RequirementResultsReportSchema.parse({
+          version: 1,
+          approvedRevision: asked.revision,
+          results: asked.ids.map((id) => ({
+            id,
+            verdict: 'met',
+            reason: `Ran the scenario for ${id}.`,
+            evidence: [{ kind: 'command', ref: `verify ${id}` }],
+            ...judge(id)
+          }))
+        })
+      }
+    : {}
 }

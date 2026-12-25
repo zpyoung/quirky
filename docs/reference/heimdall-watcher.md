@@ -1056,12 +1056,14 @@ Layers 2–3 catch an honest agent. Layer 4 is what actually bounds the damage.
 
 ### Requirements
 
-An objective can track which parts of its brief the plan covers. It is opt-in:
+An objective can track which parts of its brief the plan covers and which an independent review has
+confirmed. It is opt-in:
 `--requirements advisory|enforced` on the CLI, or `kindPayload.requirements: { version: 1, mode }`.
 Without it nothing here applies, no scope is ever inferred, and existing objectives run as before.
 
-**What it proves.** Planning coverage only: a planned requirement has a task mapped to it. It is not
-evidence that the task met the requirement.
+**What it proves.** Two separate things. A _planned_ requirement has a task mapped to it, which is not
+evidence that the task met it. A _verified_ requirement has a current independent result; see
+Verifying requirements.
 
 **Approving scope.** Before any planning, the owning host splits the brief and any imported plan into
 requirements and opens an `approve-requirements` escalation. It always needs an explicit
@@ -1111,6 +1113,48 @@ Approving a plan that names uncovered IDs lets its tasks run with that gap. It d
 approved scope, so landing still holds until a repair or amendment covers them or a scope change is
 approved. A later scope approval sends any remaining gap back to the planner.
 
+**Verifying requirements.** The ordinary integrated review, which already runs after every task is
+applied and the objective gates pass, is also asked about each approved requirement that has no current
+answer. It reports `met`, `partial`, `missing` or `unverified` for each ID beside its v1 verdict, under
+`requirementResults`. The task verdict and the requirement verdicts are separate: green tasks do not
+make a requirement `met`, and what an implementer says about its own work is never used.
+
+- The report must name exactly the IDs it was asked about. An unknown or repeated ID, or a `met` without
+  evidence, is returned to the reviewer. An ID it leaves out is `unverified`.
+- A result is bound to the requirement's wording, the watcher and host, the files it depended on, the
+  mapped criteria, the objective's gates and the platform. It is compared with the workspace on every
+  read through `@quirky/plugin-sdk/check-results`. The files are the reviewer's declared inputs plus the
+  territory of the mapped tasks, or the whole workspace when either is unknown. A result other than
+  `met` always covers the whole workspace, so any edit has the gap checked again. A commit of unchanged
+  files keeps its proof; an edit, rebase or scope change expires only what it touched.
+- A result for a workspace that changed while the reviewer worked is kept as history and proves nothing.
+
+| Mode       | A required requirement has no current pass                                                                                                                                                      |
+| ---------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `advisory` | reported in the detail, CLI and review body; nothing is held and no extra review runs                                                                                                           |
+| `enforced` | every delivery step holds `requirements-unverified`. What the ordinary review left open gets up to two more review passes per unchanged workspace, then a further pass needs `heimdall approve` |
+
+The enforced check runs in the decision, in the gate and once more against the live workspace right
+before each delivery step. With `review` off, the run waits. Skipping a review or a check never confers
+proof; the way out is an approved scope change. After the hand-off to a hosted-review watcher, that
+watcher keeps its own rules: requirements are not verified again for commits it adds.
+
+**Repairing a confirmed gap.** On an enforced objective, a required requirement that a current review
+found `partial` or `missing` goes to the ordinary repair planner. All confirmed gaps go in one repair,
+which must map each of them to a task it adds or changes; the plan-review gate and budget still apply.
+Nothing else starts a repair: `unverified` is checked again, never corrected.
+
+- Each approved wording earns one applied correction without asking. The claim is stored before the
+  planner starts and spent in the transaction that applies the repair, so a restart or a replayed
+  report cannot spend it twice or apply it twice. An unrelated scope change does not renew it.
+- A result from before a correction reads as outdated, so only a new review can close the gap.
+- A gap still open after that, or after two repairs that were never applied, becomes one decision with
+  the findings and what was tried: `heimdall approve` for one more correction, or the configured owner.
+  You can also change the approved requirements, correct the workspace yourself, or stop the objective.
+  Declining delivers nothing. A refused repair is forgotten once a new review finds nothing left to
+  correct.
+- With `plan` off, the run holds `requirements-unmet`.
+
 **Unsupported.** A host that does not know the contract version, or opened the objective database
 read-only, reports `unsupported` and never reports coverage. An enforced run holds with
 `requirements-unsupported`; an advisory run continues. A client refuses to enrol requirement tracking
@@ -1122,6 +1166,12 @@ a source filter the caller was not granted answers like one that does not exist.
 returned: `references` is null until something is approved. The contract, the minimal
 `RequirementSnapshot`, the optional `RequirementReference` field and their fixtures are in
 `src/shared/fork-heimdall-objective/requirement-contract.ts` and `requirement-contract-fixtures.ts`.
+Adding `verification` returns, for the current revision only, each requirement's verdict, applicability
+and reasons, with the member, input, test, verifier and environment identity that was tested, and an
+opaque `evidenceId`. Sending that ID back opens the one record, after the owner has checked again that it
+belongs to this objective and to a requirement the caller may read. The view is compared with the
+workspace at read time, so an expired pass never reads as a current one. It is read-only: no mapped
+path, observed span or prediction can confer a pass, and nothing in it depends on a plugin.
 The include list shapes a response for callers under the same `workspace` permission; it is not access
 control between people.
 
@@ -1353,7 +1403,7 @@ with `show` (and `objective` for objective plan/task details) before taking an a
 quirky heimdall list [--kind objective|hosted-review] [--worktree <selector>] [--json]
 quirky heimdall show <watcherId> [--json]
 quirky heimdall objective <watcherId> [--json]
-quirky heimdall requirements <watcherId> [--revision <n>] [--source <sourceId>] [--json]
+quirky heimdall requirements <watcherId> [--revision <n>] [--source <sourceId>] [--evidence <evidenceId>] [--json]
 quirky heimdall propose-requirements <watcherId> --file <path> [--json]
 quirky heimdall create objective --objective <text> [--worktree <selector>] [--hours <n|none>] [--turns <n|none>] [--requirements <advisory|enforced>] [--spec <json|@file>] [--json]
 quirky heimdall create hosted-review [--worktree <selector>] [--hours <n|none>] [--turns <n|none>] [--spec <json|@file>] [--json]
@@ -1482,6 +1532,8 @@ Caveats worth knowing before you rely on paired reads:
 - Requirement tracking negotiates `heimdall.objective-requirements.v1`. An older host answers
   `unsupported` and is never sent an enrollment that opts in. A client that did not negotiate it gets
   payloads and details without the requirement fields; the owning host still enforces them.
+- Requirement verdicts negotiate `heimdall.requirement-verification.v1`. A host without it is asked only
+  for the approved scope, and its verification reads as not available.
 - Remote reads time out at 15s. A command sent as the connection drops is reported
   **indeterminate** — it may or may not have taken effect — rather than as a clean failure.
 - A dropped subscription marks the mirror unreachable and retries every second; until it recovers the
@@ -1496,10 +1548,20 @@ Caveats worth knowing before you rely on paired reads:
 | Conflict-aware dispatch mode (optional)                                       | `<profile>/fork-heimdall-objective/conflict-scheduling.json`                                                                                                     |
 | Workspace lease holder                                                        | Git: `<absolute-git-dir>/quirky-heimdall/lease/epoch-<n>/holder.json`; folder: `<workspace>/.quirky/heimdall/lease/epoch-<n>/holder.json`, on the execution host |
 
-The objective database is schema v7: `requirement_revision`, `requirement_proposal` and
-`requirement_mapping` (approved scope, open proposals and plan mappings) are additive over v6, which
-added `conflict_wait` (predicted waits from conflict-aware dispatch) over v5, which added `plan_patch` (repair patches), `plan_review` (plan-review verdicts)
-and `gate_attempt` (objective gate results). An older build opens a newer file read-only; there,
+The objective database is schema v9. Each version only adds tables to the one before:
+
+- v5: `plan_patch` (repair patches), `plan_review` (plan-review verdicts) and `gate_attempt` (objective
+  gate results).
+- v6: `conflict_wait` (predicted waits from conflict-aware dispatch).
+- v7: `requirement_revision`, `requirement_proposal` and `requirement_mapping` (approved scope, open
+  proposals and plan mappings).
+- v8: `ownership_base`, `ownership_declaration`, `ownership_assessment` and `ownership_decision` (what a
+  plan declared it owns, what the review found, and what the owner accepted).
+- v9: `requirement_verification_run`, `requirement_verdict`, `requirement_verification_state` (what a
+  reviewer was asked, what it answered, and the last comparison) and `requirement_repair` (corrections
+  claimed and applied for a gap).
+
+An older build opens a newer file read-only; there,
 conflict-aware dispatch still orders nodes but records no waits, and requirement tracking reports
 `unsupported`.
 
@@ -1588,7 +1650,9 @@ From the Phase 4 verification record (`tech-phase-4.md:41-52,1466-1483`):
 - **The SSH / push rung.** The relay lane is unproven; filed as a test-skip in the quirky ledger.
 - **The remote sandbox suite never ran** in this worktree — no Docker host configured (`test-gap-124`).
 - **Little UI end-to-end coverage.** Only requirement approval
-  (`tests/e2e/objective-requirements-approval.spec.ts`) and a cross-version wire unit test.
+  (`tests/e2e/objective-requirements-approval.spec.ts`), the second-miss decision
+  (`tests/e2e/objective-requirement-repair-decision.spec.ts`, from a synthetic action) and a
+  cross-version wire unit test.
 - **Shutdown is bounded, not transactional across arbitrary async effects.** It joins the quit
   barrier and drains for up to 1.5 seconds, but an operation still outstanding at the deadline may
   require normal write-ahead recovery on restart.

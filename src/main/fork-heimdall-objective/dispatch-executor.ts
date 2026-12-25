@@ -38,6 +38,12 @@ import { buildObjectivePlannerDispatchSpec } from './dispatch-planner-spec'
 import { planReviewRoutingScope, preparePlanReviewDispatchSpec } from './plan-review-input'
 import { issueObjectiveReportPath } from './report-ingestion'
 import type { RepairPlanContext } from './repair-plan-context'
+import {
+  prepareRequirementRepair,
+  type RequirementRepairContext
+} from './requirement-repair-request'
+import { prepareRequirementReview } from './requirement-results-report'
+import type { RequirementReviewContext } from './requirement-review-prompt'
 import type { ObjectiveStore } from './objective-store'
 import { implementerOwnershipPrompt, reviewerOwnershipPrompt } from './ownership-role-prompt'
 import { objectiveResultDigest, type ObjectiveSnapshotBinding } from './execution-context'
@@ -115,6 +121,8 @@ function buildDispatchSpec(args: {
   conflictContext?: ObjectiveConflictContext
   dispatchedNode?: ObjectivePlanTask
   repairContext?: RepairPlanContext
+  requirementReview: RequirementReviewContext | null
+  requirementRepair: RequirementRepairContext | null
 }): DispatchSpec {
   const {
     action,
@@ -142,7 +150,8 @@ function buildDispatchSpec(args: {
       lanesEnabled,
       ...(failureContext === undefined ? {} : { failureContext }),
       ...(planProgress === undefined ? {} : { planProgress }),
-      ...(repairContext === undefined ? {} : { repairContext })
+      ...(repairContext === undefined ? {} : { repairContext }),
+      requirementRepair: args.requirementRepair
     })
   }
   const plan = requirePlan(objectiveStore, action.revisionId)
@@ -194,7 +203,8 @@ function buildDispatchSpec(args: {
       budgetBucket,
       effectiveMaxConcurrency,
       lanesEnabled,
-      ...(ownership ? { ownership } : {})
+      ...(ownership ? { ownership } : {}),
+      ...(args.requirementReview === null ? {} : { requirementReview: args.requirementReview })
     })
   }
 }
@@ -372,6 +382,25 @@ export async function executeObjectiveDispatch(args: {
             args.action.repairRevisionId
           )
         : undefined
+    const requirementReview =
+      args.action.kind === 'dispatch-reviewer'
+        ? await prepareRequirementReview({
+            action: args.action,
+            attemptFingerprint: fingerprint,
+            binding: args.binding,
+            world: args.context.snapshot.world,
+            objectiveStore: args.objectiveStore
+          })
+        : null
+    const requirementRepair =
+      args.action.kind === 'dispatch-planner'
+        ? prepareRequirementRepair({
+            action: args.action,
+            watcherId: args.binding.enrollment.watcherId,
+            world: args.context.snapshot.world,
+            objectiveStore: args.objectiveStore
+          })
+        : null
     request =
       args.action.kind === 'dispatch-plan-review'
         ? await preparePlanReviewDispatchSpec({
@@ -390,6 +419,8 @@ export async function executeObjectiveDispatch(args: {
             failureContext,
             planProgress,
             repairContext,
+            requirementReview,
+            requirementRepair,
             dispatchedNode,
             conflictContext: dispatchConflictContext(args.objectiveStore, prepared)
           })

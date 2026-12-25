@@ -158,14 +158,18 @@
         },
         "explanation": {
           "approveRequirements": "Définir exactement ces exigences comme périmètre approuvé de cet objectif.",
-          "approveOwnership": "Accepter ces constats uniquement pour ces tâches, fichiers et raisons, et laisser l’objectif continuer."
+          "approveOwnership": "Accepter ces constats uniquement pour ces tâches, fichiers et raisons, et laisser l’objectif continuer.",
+          "repairRequirements": "L'exécution n'a pas pu combler ces écarts seule. Approuvez une correction de plus, modifiez les exigences, corrigez vous-même l'espace de travail ou arrêtez l'objectif."
         },
         "detail": {
           "requirements": "Exigences",
           "reducedRequirements": "Réduit le périmètre approuvé",
           "uncoveredRequirements": "Aucune tâche prévue pour",
           "ownershipFindings": "Constats",
-          "ownershipWriters": "Implémentation existante"
+          "ownershipWriters": "Implémentation existante",
+          "unmetRequirements": "Toujours non satisfaites",
+          "attemptedCorrections": "Corrections essayées",
+          "repairFindings": "Constat"
         }
       }
     }

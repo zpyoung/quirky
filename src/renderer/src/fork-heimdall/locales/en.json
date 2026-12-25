@@ -237,7 +237,8 @@
           "dispatchPlanReview": "Start the plan critic review of a draft revision or a pending patch.",
           "ingestPlanReview": "Read a plan review verdict into the objective state.",
           "approveRequirements": "Set exactly these requirements as the approved scope for this objective.",
-          "approveOwnership": "Accept these findings for exactly these tasks, files and reasons, and let the objective continue."
+          "approveOwnership": "Accept these findings for exactly these tasks, files and reasons, and let the objective continue.",
+          "repairRequirements": "The run could not close these requirement gaps by itself. Approve one more correction, change the requirements, correct the workspace yourself, or stop the objective."
         },
         "detail": {
           "task": "Task",
@@ -262,7 +263,10 @@
           "reducedRequirements": "Reduces approved scope",
           "uncoveredRequirements": "No task planned for",
           "ownershipFindings": "Findings",
-          "ownershipWriters": "Existing implementation"
+          "ownershipWriters": "Existing implementation",
+          "unmetRequirements": "Still not met",
+          "attemptedCorrections": "Corrections tried",
+          "repairFindings": "What was found"
         }
       },
       "phase": {

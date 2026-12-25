@@ -13,7 +13,14 @@
         "optional": "Opcional",
         "planned": "Planificado",
         "outdated": "Hay que reasignarlo",
-        "uncovered": "Sin tarea"
+        "uncovered": "Sin tarea",
+        "progress": "{{planned}} de {{required}} planificados · {{verified}} de {{required}} verificados",
+        "progressUnverifiable": "{{planned}} de {{required}} planificados · verificación no disponible",
+        "verdictMet": "Verificado",
+        "verdictPartial": "Cumplido en parte",
+        "verdictMissing": "No cumplido",
+        "verdictUnverified": "Sin verificar",
+        "reviewLapsed": "Una revisión indicó «{{verdict}}», pero ya no cubre los archivos actuales."
       }
     }
   }

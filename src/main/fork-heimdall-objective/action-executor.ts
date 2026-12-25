@@ -27,6 +27,7 @@ import {
 import { recoverObjectiveApplyNode } from './merge-train-action-executor'
 import { resolveLandingOutcome } from './landing-recovery'
 import type { ObjectiveStore } from './objective-store'
+import { requirementLandingHold } from './requirement-landing-guard'
 
 type ObjectiveExecutorDependencies = {
   store: Store
@@ -172,11 +173,21 @@ export function createObjectiveActionExecutor(
     forge: dependencies.forge
   }
   return {
-    execute(action, context): Promise<ActionOutcome> {
+    async execute(action, context): Promise<ActionOutcome> {
       const binding = requireObjectiveSnapshotBinding(
         dependencies.snapshotBindings,
         context.snapshot
       )
+      if ('rung' in action) {
+        const hold = await requirementLandingHold(
+          dependencies.objectiveStore,
+          binding,
+          action.revisionId
+        )
+        if (hold) {
+          return { effect: 'not-landed', reason: hold }
+        }
+      }
       if (isDispatchAction(action)) {
         return executeObjectiveDispatch({
           action,

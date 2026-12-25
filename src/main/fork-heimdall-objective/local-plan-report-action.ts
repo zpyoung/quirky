@@ -42,6 +42,7 @@ import {
   readDeclaredRequirementMappings,
   trackedRequirements
 } from './requirement-mapping-report'
+import { assertRequirementRepair } from './requirement-repair-request'
 
 type IngestPlanAction = Extract<ObjectiveAction, { kind: 'ingest-plan' }>
 
@@ -334,6 +335,12 @@ async function ingestObjectivePlanRepair(args: {
         mapping: args.requirementMapping,
         plan: nextPlan
       })
+      assertRequirementRepair(
+        args.objectiveStore,
+        { planRevisionId: targetRevisionId, repairOrdinal: args.repairOrdinal },
+        report,
+        declared
+      )
       resulting = args.objectiveStore.requirements.patchedMappings(
         targetRevisionId,
         nextPlan,

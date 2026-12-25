@@ -24,6 +24,19 @@ afterEach(() => {
   rmSync(root, { recursive: true, force: true })
 })
 
+const OWNERSHIP_TABLES = [
+  'ownership_base',
+  'ownership_declaration',
+  'ownership_assessment',
+  'ownership_decision'
+]
+const VERIFICATION_TABLES = [
+  'requirement_repair',
+  'requirement_verdict',
+  'requirement_verification_run',
+  'requirement_verification_state'
+]
+
 describe('Objective database initialization', () => {
   it('creates only the current objective tables with durable connection settings and POSIX hardening', () => {
     const disk = new ObjectiveDatabase(root)
@@ -55,7 +68,11 @@ describe('Objective database initialization', () => {
         'plan_revision',
         'requirement_mapping',
         'requirement_proposal',
+        'requirement_repair',
         'requirement_revision',
+        'requirement_verdict',
+        'requirement_verification_run',
+        'requirement_verification_state',
         'revision_amendment',
         'review_verdict'
       ].sort()
@@ -354,11 +371,21 @@ describe('Objective database initialization', () => {
   })
 
   it.each([
-    [6, ['requirement_revision', 'requirement_proposal', 'requirement_mapping']],
-    [7, []]
+    [
+      6,
+      [
+        ...VERIFICATION_TABLES,
+        ...OWNERSHIP_TABLES,
+        'requirement_revision',
+        'requirement_proposal',
+        'requirement_mapping'
+      ]
+    ],
+    [7, [...VERIFICATION_TABLES, ...OWNERSHIP_TABLES]],
+    [8, VERIFICATION_TABLES]
   ])(
     'keeps a schema %i objective exactly as it was and decides nothing for it',
-    (version, newer) => {
+    (version, newerTables) => {
       const current = new ObjectiveDatabase(root)
       const store = new ObjectiveStore(current)
       const plan = store.ingestPlan({
@@ -371,17 +398,10 @@ describe('Objective database initialization', () => {
       })
       store.activatePlan({ watcherId: WATCHER_ID, ...plan, approvedAtMs: 2 })
       const before = store.project(WATCHER_ID)
-      const tables = [
-        ...newer,
-        'ownership_base',
-        'ownership_declaration',
-        'ownership_assessment',
-        'ownership_decision'
-      ]
       current
         .connection()
         .exec(
-          `${tables.map((table) => `DROP TABLE ${table};`).join(' ')} PRAGMA user_version = ${version};`
+          `${newerTables.map((table) => `DROP TABLE ${table};`).join(' ')} PRAGMA user_version = ${version};`
         )
       current.close()
 

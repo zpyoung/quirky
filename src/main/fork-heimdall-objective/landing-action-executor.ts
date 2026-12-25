@@ -3,14 +3,15 @@ import type { ActionOutcome } from '../../shared/fork-heimdall/effect-certainty'
 import { makeAttemptFingerprint } from '../../shared/fork-heimdall/attempt-fingerprint'
 import type { ExecuteContext } from '../../shared/fork-heimdall/kind-contract'
 import { OBJECTIVE_GIT_EXEC_PATH_BATCH_SIZE } from '../../shared/fork-heimdall/objective-git-exec-shapes'
-import {
-  objectiveActionNaturalKey,
-  type CommitLocalBranchAction,
-  type OpenHostedReviewAction,
-  type PushRefAction
+import { objectiveActionNaturalKey } from '../../shared/fork-heimdall-objective/objective-action-natural-key'
+import type {
+  CommitLocalBranchAction,
+  OpenHostedReviewAction,
+  PushRefAction
 } from '../../shared/fork-heimdall-objective/objective-actions'
 import type { ObjectiveWorld } from '../../shared/fork-heimdall-objective/detail-types'
 import { renderReviewBody } from '../../shared/fork-heimdall-objective/objective-handoff-policy'
+import { renderRequirementDeliverySummary } from '../../shared/fork-heimdall-objective/requirement-delivery-summary'
 import { reachedRungs } from '../../shared/fork-heimdall-objective/landing-ladder'
 import { computeWorkspaceContentIdentity, objectiveGitCommandForTarget } from './content-identity'
 import type { ObjectiveSnapshotBinding } from './execution-context'
@@ -427,6 +428,12 @@ export async function executeOpenHostedReview(
     return invalid('landing-plan-missing')
   }
   await args.context.lease.assertHeld()
+  const requirementSummary = renderRequirementDeliverySummary(
+    args.objectiveStore.requirements.detail(
+      args.binding.enrollment.watcherId,
+      args.binding.contract
+    )
+  )
   let result: Awaited<ReturnType<typeof createReview>> | undefined
   let creationError: unknown
   try {
@@ -437,7 +444,9 @@ export async function executeOpenHostedReview(
         base: args.action.base,
         head: args.action.branch,
         title: revisionTitle(args.binding),
-        body: renderReviewBody(args.binding.contract, plan),
+        body: [renderReviewBody(args.binding.contract, plan), requirementSummary]
+          .filter((section) => section !== null)
+          .join('\n\n'),
         draft: false,
         worktreePath: context.repoPath,
         useTemplate: true

@@ -158,14 +158,18 @@
         },
         "explanation": {
           "approveRequirements": "이 목표의 승인된 범위를 정확히 이 요구 사항으로 설정합니다.",
-          "approveOwnership": "이 작업, 파일, 이유에 한해 검토 결과를 승인하고 목표를 계속 진행합니다."
+          "approveOwnership": "이 작업, 파일, 이유에 한해 검토 결과를 승인하고 목표를 계속 진행합니다.",
+          "repairRequirements": "이 실행만으로는 요구사항의 미비점을 해결하지 못했습니다. 수정을 한 번 더 승인하거나, 요구사항을 변경하거나, 작업 공간을 직접 고치거나, 목표를 중지하세요."
         },
         "detail": {
           "requirements": "요구 사항",
           "reducedRequirements": "승인된 범위 축소",
           "uncoveredRequirements": "작업이 계획되지 않은 항목",
           "ownershipFindings": "검토 결과",
-          "ownershipWriters": "기존 구현"
+          "ownershipWriters": "기존 구현",
+          "unmetRequirements": "아직 충족되지 않음",
+          "attemptedCorrections": "시도한 수정",
+          "repairFindings": "확인된 내용"
         }
       }
     }

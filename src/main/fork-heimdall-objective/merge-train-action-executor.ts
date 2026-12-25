@@ -1,10 +1,8 @@
 import type { ActionOutcome, EffectCertainty } from '../../shared/fork-heimdall/effect-certainty'
 import type { ExecuteContext, LeaseGuard } from '../../shared/fork-heimdall/kind-contract'
 import type { WatcherLedger } from '../../shared/fork-heimdall/ledger-types'
-import {
-  objectiveActionNaturalKey,
-  type ApplyNodeAction
-} from '../../shared/fork-heimdall-objective/objective-actions'
+import { objectiveActionNaturalKey } from '../../shared/fork-heimdall-objective/objective-action-natural-key'
+import type { ApplyNodeAction } from '../../shared/fork-heimdall-objective/objective-actions'
 import type { ObjectiveWorld } from '../../shared/fork-heimdall-objective/detail-types'
 import type { ObjectiveDispatchRecord } from '../../shared/fork-heimdall-objective/parallel-types'
 import {

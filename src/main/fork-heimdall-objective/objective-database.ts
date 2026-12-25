@@ -4,8 +4,9 @@ import {
   type ScopedDatabaseDirectoryProvider,
   type ScopedDatabaseDirectorySource
 } from '../fork-heimdall/scoped-sqlite-database'
+import { REQUIREMENT_VERIFICATION_SCHEMA_SQL } from './requirement-verification-schema'
 
-export const OBJECTIVE_DATABASE_SCHEMA_VERSION = 8
+export const OBJECTIVE_DATABASE_SCHEMA_VERSION = 9
 export const OBJECTIVE_DATABASE_BUSY_TIMEOUT_MS = 5_000
 
 export type ObjectiveProfileDirectoryProvider = ScopedDatabaseDirectoryProvider
@@ -330,7 +331,8 @@ const OBJECTIVE_MIGRATIONS = [
   OBJECTIVE_SCHEMA_V5_SQL,
   OBJECTIVE_SCHEMA_V6_SQL,
   OBJECTIVE_SCHEMA_V7_SQL,
-  OBJECTIVE_SCHEMA_V8_SQL
+  OBJECTIVE_SCHEMA_V8_SQL,
+  REQUIREMENT_VERIFICATION_SCHEMA_SQL
 ]
 
 /** Lazily owns the profile-scoped objective persistence database. */

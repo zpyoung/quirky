@@ -7,9 +7,9 @@ import { getLatestAttempts } from '../../shared/fork-heimdall/ledger-queries'
 import type { AttemptEntry, WatcherLedger } from '../../shared/fork-heimdall/ledger-types'
 import type { ExecuteContext } from '../../shared/fork-heimdall/kind-contract'
 import { objectiveInFlightTaskKeys } from '../../shared/fork-heimdall-objective/decision-context'
+import { objectiveActionNaturalKey } from '../../shared/fork-heimdall-objective/objective-action-natural-key'
 import {
   ObjectiveActionSchema,
-  objectiveActionNaturalKey,
   type AcceptReportAction,
   type AmendPlanAction,
   type ObjectiveAction,
