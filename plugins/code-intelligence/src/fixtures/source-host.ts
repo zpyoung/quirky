@@ -24,6 +24,8 @@ export type SourceHostOptions = {
   kind?: SourceIdentity['kind']
   /** The files of the one commit that `base` can name. */
   base?: Record<string, string>
+  /** The commit a Git workspace is at. */
+  headCommit?: string
   projectKey?: string
   workspaceId?: string
   /** Who answers questions to the owner. Without it, nothing may ask. */
@@ -64,6 +66,7 @@ export function sourceHost(files: Record<string, string>, options: SourceHostOpt
   const pinned = new Map<string, Pinned>()
   const state = {
     disk: new Map(Object.entries(files)),
+    headCommit: options.headCommit ?? 'a'.repeat(40),
     /** Null once the commit can't be reached any more. */
     base: options.base ? new Map(Object.entries(options.base)) : null,
     /** Files the host leaves out of a snapshot. It says how many, and never which. */
@@ -134,7 +137,7 @@ export function sourceHost(files: Record<string, string>, options: SourceHostOpt
         workspaceId,
         kind: workspaceKind,
         tree,
-        headCommit: workspaceKind === 'git' ? 'a'.repeat(40) : null,
+        headCommit: workspaceKind === 'git' ? state.headCommit : null,
         baseCommit: request.base ?? null,
         manifestDigest: digest(identity.join('\n'))
       }

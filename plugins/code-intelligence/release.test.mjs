@@ -7,6 +7,13 @@ import { test } from 'node:test'
 import { pathToFileURL } from 'node:url'
 import { inflateRawSync } from 'node:zlib'
 import { preparePlugin } from '@quirky/plugin-sdk/test'
+import {
+  LOOP_RUNS,
+  LOOP_START,
+  LOOP_STEPS,
+  LOOP_WORKSPACE,
+  loopBinding
+} from './src/fixtures/interrupted-loop.ts'
 import { ownerInbox } from './src/fixtures/owner-inbox.ts'
 import { exportOf, RECORDED_RUN, recordedBy, recordedSpan } from './src/fixtures/recorded-spans.ts'
 import { SAMPLE_WORKSPACE } from './src/fixtures/sample-workspace.ts'
@@ -185,4 +192,56 @@ test('the packed plugin imports an approved run and forgets it with the grant', 
   for (const table of ['approvals', 'imports', 'streams', 'observations', 'refusals']) {
     assert.equal(db.prepare(`SELECT COUNT(*) AS total FROM ${table}`).get().total, 0)
   }
+})
+
+test('the packed plugin replays an interrupted run after a restart and forgets an erased one', async (t) => {
+  const directory = mkdtempSync(join(tmpdir(), 'code-intelligence-replay-'))
+  t.after(() => rmSync(directory, { recursive: true, force: true }))
+  const { default: plugin } = await import(pathToFileURL(join(path, manifest.main)).href)
+  t.after(() => plugin.dispose())
+  const owner = ownerInbox()
+  const host = sourceHost(LOOP_WORKSPACE, { ownerApprovals: owner.ownerApprovals })
+  const { projectKey, workspaceId } = host
+  let invoke = await preparePlugin(plugin, commands)
+  const tool = async (name, input) => {
+    const call = { method: 'call', projectKey, name, input }
+    return (await invoke('index.tools', host.context(directory), call)).value
+  }
+
+  const { run, text } = LOOP_RUNS.failed
+  const binding = loopBinding(workspaceId, run)
+  const { approvalId } = await tool('request_observations', { binding })
+  owner.answer('approve')
+  await tool('import_observations', { approvalId, export: { text } })
+  const { generation } = await tool('refresh_index', {
+    operationId: 'release-replay',
+    workspaceId,
+    tree: 'head'
+  })
+  const question = {
+    approvalId,
+    index: { generationId: generation.id },
+    start: LOOP_START,
+    files: [{ text: LOOP_STEPS }]
+  }
+  const answer = await tool('match_observations', question)
+  assert.deepEqual(answer.coverage.steps, {
+    observed: 1,
+    ambiguous: 0,
+    unknown: 6,
+    instrumented: 2
+  })
+
+  await plugin.dispose()
+  invoke = await preparePlugin(plugin, commands)
+  assert.deepEqual(await tool('match_observations', question), answer)
+  const desktop = () => invoke('observation.match', host.context(directory, 'desktop'), question)
+  assert.deepEqual(await desktop(), answer)
+
+  await tool('erase_observations', { approvalId })
+  assert.deepEqual(await desktop(), {
+    matcher: 'span-steps@1',
+    status: 'unavailable',
+    reason: 'erased'
+  })
 })

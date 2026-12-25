@@ -10,7 +10,6 @@ import {
   spanId,
   TRACE_ID
 } from '../fixtures/recorded-spans'
-import type { IndexContext } from '../refresh/index-context'
 import { observedName } from './run-binding'
 
 const TEXT = exportOf(recordedBy([recordedSpan(1)]))
@@ -349,22 +348,10 @@ it.each([
 })
 
 it('answers another project as if the approval were not there', async () => {
-  const { directory, host, run, call, approve, binding } = observedWorkspace()
+  const { run, call, approve, binding, stranger } = observedWorkspace()
   const approvalId = await approve()
   await call('import_observations', { approvalId, export: { text: TEXT } })
-  const context = host.context(directory)
-  const catalog = await context.projects.catalog()
-  const other: IndexContext = {
-    ...context,
-    invocation: { kind: 'desktop', subject: 'test', projectKeys: ['project:p2'] },
-    projects: {
-      catalog: async () => ({
-        ...catalog,
-        approved: [...catalog.approved, 'project:p2'],
-        projects: [...catalog.projects, { id: 'p2', displayName: 'Other', sourceRepoIds: [] }]
-      })
-    }
-  }
+  const other = await stranger()
   const missing = { value: { status: 'unavailable', reason: 'approval_not_found' } }
   for (const id of [approvalId, 'e'.repeat(32)]) {
     expect(await run('read_observations', { approvalId: id }, other)).toMatchObject(missing)

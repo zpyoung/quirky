@@ -27,7 +27,8 @@ export function observedWorkspace({ files = {}, limits, ...options }: Options = 
   const {
     directory,
     host,
-    open: openIndex
+    open: openIndex,
+    refresh
   } = indexedWorkspace(files, undefined, {
     ...options,
     ownerApprovals: owner.ownerApprovals
@@ -63,6 +64,7 @@ export function observedWorkspace({ files = {}, limits, ...options }: Options = 
     open,
     run,
     call,
+    refresh,
     binding,
     /** Asks for a run and lets the owner answer. */
     async approve(input: Record<string, unknown> = {}) {
@@ -72,6 +74,22 @@ export function observedWorkspace({ files = {}, limits, ...options }: Options = 
       }).value
       owner.answer('approve')
       return approvalId
+    },
+    /** A caller that was granted another project of this host. */
+    async stranger(): Promise<IndexContext> {
+      const context = host.context(directory)
+      const catalog = await context.projects.catalog()
+      return {
+        ...context,
+        invocation: { kind: 'desktop', subject: 'test', projectKeys: ['project:p2'] },
+        projects: {
+          catalog: async () => ({
+            ...catalog,
+            approved: [...catalog.approved, 'project:p2'],
+            projects: [...catalog.projects, { id: 'p2', displayName: 'Other', sourceRepoIds: [] }]
+          })
+        }
+      }
     },
     /** What a new process of the plugin finds. */
     restart(whileStopped: () => void = () => {}) {

@@ -97,9 +97,11 @@ export function spanCoverage(
   const { held, refused, missingParents, streams, omittedStreams } = summary
   const declared = streams.flatMap(({ expected }) => (typeof expected === 'number' ? expected : []))
   const expected =
-    omittedStreams === 0 && declared.length === streams.length && streams.length > 0
-      ? declared.reduce((total, one) => total + one, 0)
-      : { unknown: 'not_declared' }
+    omittedStreams > 0
+      ? { unknown: 'omitted_streams' }
+      : declared.length < streams.length || streams.length === 0
+        ? { unknown: 'not_declared' }
+        : declared.reduce((total, one) => total + one, 0)
   return {
     matches: matchCounts(spans),
     spans: { held, expected },

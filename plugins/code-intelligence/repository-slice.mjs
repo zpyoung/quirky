@@ -26,6 +26,7 @@ export async function loadIndex(scratch) {
   await build({
     stdin: {
       contents: `
+        export { ownerInbox } from './src/fixtures/owner-inbox'
         export { sourceHost } from './src/fixtures/source-host'
         export { runTool } from './src/index-tools'
         export { openObservations } from './src/observation/observations'

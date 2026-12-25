@@ -9,7 +9,8 @@
     "build": "quirky plugin pack",
     "dev": "quirky plugin dev",
     "benchmark:index": "node index-benchmark.mjs",
-    "trace:repository": "node repository-trace.mjs"
+    "trace:repository": "node repository-trace.mjs",
+    "replay:recovery": "node recovery-replay.mjs"
   },
   "devDependencies": {
     "@babel/parser": "8.1.9",

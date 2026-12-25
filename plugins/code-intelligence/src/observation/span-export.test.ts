@@ -49,6 +49,25 @@ it.each([
   ['a path as symbol', { attributes: attributesOf({ 'quirky.source.symbol': '/etc/passwd' }) }],
   ['a symbol without a file', { attributes: attributesOf({ 'quirky.source.symbol': 'load' }) }],
   ['a path as file digest', { attributes: attributesOf({ 'quirky.source.digest': 'src/app.ts' }) }],
+  [
+    'a line without a file',
+    { attributes: attributesOf({ 'quirky.source.line': 1, 'quirky.source.column': 0 }) }
+  ],
+  [
+    'a line without a column',
+    {
+      attributes: attributesOf({ 'quirky.source.digest': 'c'.repeat(64), 'quirky.source.line': 1 })
+    }
+  ],
+  [
+    'a source map without a position',
+    {
+      attributes: attributesOf({
+        'quirky.source.digest': 'c'.repeat(64),
+        'quirky.source.map': 'd'.repeat(64)
+      })
+    }
+  ],
   ['a sequence of zero', { attributes: attributesOf({ 'quirky.sequence': 0 }) }],
   [
     'an attribute given twice',
