@@ -4,6 +4,7 @@ import type { LoopRubric } from '../../shared/fork-loops/loop-rubric'
 import { createAdaptiveIterationDetails } from './adaptive-iteration-details'
 import { closeHarnessDatabases, createHarness, FAIL, PASS } from './loop-driver.test-support'
 import type { LoopEvidenceTools } from './loop-driver'
+import type { LoopCaller } from './loop-caller'
 import type { LoopEvaluatorCli } from './loop-evaluator'
 import { budgetOf } from './loop-budget.test-support'
 import { createLoopRubricAssessor } from './loop-rubric-assessor'
@@ -226,6 +227,33 @@ describe('a rubric that judging cannot settle', () => {
       await resume(h)
     }
     expect(cli.run).not.toHaveBeenCalled()
+  })
+
+  it("lets a person resume it, but not the loop's own agent", async () => {
+    const cli = scriptedAssessor([])
+    const { h } = start(cli, {
+      config: { adaptive: adaptive('loop', rubricOf()), caps: { maxIterations: 9 } }
+    })
+    await h.run()
+    const service = new LoopService({
+      store: h.store,
+      runtime: h.runtime,
+      driverDeps: h.deps,
+      notify: () => undefined
+    })
+    const caller = (paneKey: string | null): LoopCaller => ({
+      kind: 'local-cli',
+      paneKey,
+      terminalHandle: null
+    })
+    await expect(service.resume('loop-1', {}, caller(h.row().paneKey))).rejects.toMatchObject({
+      code: 'loop_limit_refused'
+    })
+    expect(h.row()).toMatchObject({ state: 'paused', iterationsCompleted: 1 })
+    await expect(service.resume('loop-1', {}, caller('tab-9:leaf-9'))).resolves.toMatchObject({
+      state: 'running'
+    })
+    await service.shutdown()
   })
 
   it('works on while a check still fails', async () => {

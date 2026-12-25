@@ -1,3 +1,4 @@
+import { PERSON_NEEDED_PREFIX } from '../../shared/fork-loops/adaptive-observation'
 import { agentPlanRelaxations } from '../../shared/fork-loops/loop-agent-plan-changes'
 import { loopLimitRelaxations } from '../../shared/fork-loops/loop-budget-changes'
 import type { LoopConfig, PauseReason } from '../../shared/fork-loops/loop-types'
@@ -53,10 +54,24 @@ const WAITS_FOR_PERSON: ReadonlySet<PauseReason> = new Set([
 ])
 
 export function assertMayResumeLoop(args: LoopLimitGuardArgs): void {
-  const { config, pauseReason, pauseRequested } = args.loop
-  if (config.adaptive && (pauseRequested || (pauseReason && WAITS_FOR_PERSON.has(pauseReason)))) {
+  const { config, pauseReason, pauseDetail, pauseRequested } = args.loop
+  const needsPerson =
+    pauseReason === 'measurement-unavailable'
+      ? pauseDetail?.includes(PERSON_NEEDED_PREFIX)
+      : pauseReason && WAITS_FOR_PERSON.has(pauseReason)
+  if (config.adaptive && (pauseRequested || needsPerson)) {
     assertNotOwnAgent(args)
   }
+}
+
+/** Whether the host may now do on its own what it had to ask a person about. */
+function dropsApproval(before: LoopConfig, after: LoopConfig): boolean {
+  const restoresAlone = ({ checkpoints }: LoopConfig): boolean =>
+    checkpoints?.recovery === 'automatic'
+  return (
+    (before.resetApproval !== undefined && !after.resetApproval) ||
+    (restoresAlone(after) && !restoresAlone(before))
+  )
 }
 
 export function assertMayEditLoop(
@@ -76,7 +91,7 @@ export function assertMayEditLoop(
     addsIterations ||
     loopLimitRelaxations(loop.config, after).length > 0 ||
     agentPlanRelaxations(loop.config.agents, after.agents).length > 0 ||
-    (isAdaptive && loop.config.resetApproval !== undefined && !after.resetApproval)
+    (isAdaptive && dropsApproval(loop.config, after))
   if (loosens || (isAdaptive && args.isEdit)) {
     assertNotOwnAgent(args)
   }

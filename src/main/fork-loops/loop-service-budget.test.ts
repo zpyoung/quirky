@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { raceOf } from '../../shared/fork-loops/adaptive-loop.test-fixture'
 import type { AdaptiveLoopConfig } from '../../shared/fork-loops/adaptive-objective'
 import { adaptiveLoopView } from '../../shared/fork-loops/adaptive-loop-view'
-import type { LoopErrorCode, LoopSnapshot } from '../../shared/fork-loops/loop-types'
+import type { LoopEditPatch, LoopErrorCode, LoopSnapshot } from '../../shared/fork-loops/loop-types'
 import { sessionReaderOf } from './loop-attempt-spending'
 import { createLoopBudgetOperations } from './loop-budget-operations'
 import { adaptiveLoop, scriptTurns, TESTS_PASS } from './loop-budget.test-support'
@@ -289,8 +289,13 @@ describe("a loop's own agent", () => {
     ).resolves.toMatchObject({ queue: [{ body: 'more' }] })
   })
 
-  it('may be behind a CLI call that names no terminal while an iteration runs', async () => {
-    const { h, service } = createService({ config: adaptiveLoop({ caps }) })
+  it.each<[string, LoopEditPatch]>([
+    ['raise a limit', { caps: { maxIterations: 6 } }],
+    ['stop it asking before a fresh session', { resetApproval: null }]
+  ])('may be behind a nameless CLI call to %s while an iteration runs', async (_name, patch) => {
+    const { h, service } = createService({
+      config: adaptiveLoop({ caps, resetApproval: 'ask' })
+    })
     h.steps.push(
       ({ signal }) =>
         new Promise((resolve) => {
@@ -299,11 +304,13 @@ describe("a loop's own agent", () => {
     )
     await service.resume('loop-1', {}, DESKTOP)
     await vi.waitFor(() => expect(h.observeIteration).toHaveBeenCalled())
-    const raise = (caller: LoopCaller) =>
-      service.edit('loop-1', { caps: { maxIterations: 6 } }, {}, caller)
-
-    await expect(raise(NAMELESS_CLI)).rejects.toEqual(refusedWith('loop_limit_refused'))
-    await expect(raise(DESKTOP)).resolves.toMatchObject({ config: { caps: { maxIterations: 6 } } })
+    const before = h.row().config
+    await expect(service.edit('loop-1', patch, {}, NAMELESS_CLI)).rejects.toEqual(
+      refusedWith('loop_limit_refused')
+    )
+    expect(h.row().config).toEqual(before)
+    await service.edit('loop-1', patch, {}, DESKTOP)
+    expect(h.row().config).not.toEqual(before)
     await service.shutdown()
   })
 })

@@ -514,6 +514,28 @@ describe('loop checkpoints', () => {
     ])
   })
 
+  it('stops asking before a restore only for a caller who names itself while the agent works', async () => {
+    const checkpoints = { version: 1, explorationIterations: 0, recovery: 'automatic' } as const
+    const nameless = { kind: 'local-cli', paneKey: null, terminalHandle: null } as const
+    const edits: Promise<PromiseSettledResult<unknown>[]>[] = []
+    const h = createCheckpointHarness({
+      workspace: createWorkspace('git', { 'score.txt': '1\n', 'valid.txt': 'yes\n' }),
+      work: [
+        () => {
+          const editing = (['local-cli', 'desktop'] as const).map((kind) =>
+            h.service.edit('loop-1', { checkpoints }, {}, { ...nameless, kind })
+          )
+          edits.push(Promise.allSettled(editing))
+        }
+      ]
+    })
+    await h.run()
+    expect(await edits[0]).toMatchObject([
+      { status: 'rejected', reason: { code: 'loop_limit_refused' } },
+      { status: 'fulfilled' }
+    ])
+  })
+
   it("lets a person settle a paused loop's files, but not the agent that made them", async () => {
     const h = await regressed()
     const explored = h.row().exploredThrough
