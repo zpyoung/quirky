@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto'
 import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
@@ -14,6 +15,7 @@ import {
 import pipelines from '../../plugins/pipelines/src/worker'
 import { createExecutionSnapshotsHost } from '../../src/main/plugins/plugin-execution-snapshot-owner'
 import { pluginManifestSchema } from '../../src/shared/plugins/plugin-manifest'
+import { handoffIdIn, openPipelinesTools, recordStarts } from './helpers/pipelines-agent-tools'
 
 const HIDDEN = 'the order list must still name the saved order'
 const cleanups: (() => void)[] = []
@@ -300,6 +302,28 @@ const startReviewedBuild = (run: TwoRepositoryRun) =>
     { id: 'review', name: 'Review', prompt: 'Review it.', skill: null, gate: { kind: 'reviewer' } }
   ])
 
+async function followOutcomes(owner: Awaited<ReturnType<typeof setup>>['owner'], runId: string) {
+  await owner('panel.sync', {})
+  await owner('outcomes.act', {
+    action: 'rule',
+    rule: {
+      windowDays: 7,
+      requireChecks: false,
+      requireReview: false,
+      qualityBar: null,
+      laborRate: null,
+      allocateExperiments: false
+    },
+    after: 0
+  })
+  await owner('outcomes.act', {
+    action: 'link-run',
+    runId,
+    issue: 'SHOP-1',
+    note: 'Started for it.'
+  })
+}
+
 /** Drives a run to its end and gives back what decided its course. `look` runs in between. */
 async function decisionsOf(run: TwoRepositoryRun, look: () => Promise<void> = async () => {}) {
   const outcomes: string[] = []
@@ -359,25 +383,7 @@ it('judges what reviewers and checks caught in a real run, which goes the same w
   const expected = await decisionsOf(alone)
 
   const { run, owner } = await setup(startReviewedBuild)
-  await owner('panel.sync', {})
-  await owner('outcomes.act', {
-    action: 'rule',
-    rule: {
-      windowDays: 7,
-      requireChecks: false,
-      requireReview: false,
-      qualityBar: null,
-      laborRate: null,
-      allocateExperiments: false
-    },
-    after: 0
-  })
-  await owner('outcomes.act', {
-    action: 'link-run',
-    runId: run.runId,
-    issue: 'SHOP-1',
-    note: 'Started for it.'
-  })
+  await followOutcomes(owner, run.runId)
   const read = async () =>
     reportSchema.parse(await owner('outcomes.read', { view: 'verification' }))
   // Someone calls every finding a false alarm as soon as it is there. The gates must not care.
@@ -425,4 +431,172 @@ it('judges what reviewers and checks caught in a real run, which goes the same w
   expect(
     await owner('outcomes.read', { view: 'objection', recordKey: objections[0]?.key })
   ).toMatchObject({ text: { observed: 'The list is empty.' } })
+})
+
+const defectsSchema = z.object({
+  report: z.object({
+    defects: z.record(z.string(), z.unknown()),
+    cohorts: z.object({
+      groups: z.array(
+        z.object({
+          detectors: z.array(z.looseObject({ key: z.string(), agent: z.string().nullable() }))
+        })
+      )
+    })
+  }),
+  objections: z.array(z.object({ key: z.string(), name: z.string() }))
+})
+const looksSchema = z.object({
+  defect: z.object({
+    earlier: z.array(
+      z.object({
+        key: z.string(),
+        reason: z.string(),
+        detector: z.object({ key: z.string(), agent: z.string().nullable() })
+      })
+    )
+  })
+})
+
+it('credits each of two reviewers at work with what it reported through the tool, and CI with the defect both missed', async () => {
+  const { run, owner } = await setup((started) =>
+    started.start([
+      {
+        id: 'build',
+        name: 'Build',
+        prompt: 'Build the change.',
+        gate: { kind: 'evidence', check: 'shell', command: 'test -f built.txt' }
+      },
+      {
+        id: 'review',
+        name: 'Review',
+        prompt: 'Review it.',
+        skill: null,
+        gate: { kind: 'reviewer' }
+      },
+      {
+        id: 'ci',
+        name: 'CI',
+        prompt: 'Wait for CI.',
+        gate: { kind: 'evidence', check: 'shell', command: '! grep -q D3 built.txt' }
+      }
+    ])
+  )
+  const starts = recordStarts(run.workstreams)
+  const { tool } = await openPipelinesTools({
+    profile: join(run.directory, 'profile'),
+    projectKey: FIXTURE_PROJECT,
+    workstreams: run.workstreams,
+    gates: run.gates
+  })
+  const { runId } = run
+  const advance = (stageId: string) => tool('stage_advance', { runId, stageId })
+  const startReviewer = async (memberKey: 'service' | 'web', agent: string) => {
+    await run.engine.launchStageWorker(FIXTURE_PROJECT, {
+      runId,
+      stageId: 'review',
+      memberKey,
+      role: 'check',
+      operationId: `review-${starts.length}`,
+      enabledAgents: [{ agent, defaultModel: null, isStructuredNativeChat: true }]
+    })
+    const instructions = starts.at(-1)
+    if (!instructions) {
+      throw new Error('The reviewer did not start')
+    }
+    // The reviewer knows of itself only what its instructions say.
+    return (findings: string[]) =>
+      tool('stage_verdict', {
+        runId,
+        stageId: 'review',
+        memberKey,
+        handoffId: handoffIdIn(instructions),
+        status: findings.length > 0 ? 'fail' : 'pass',
+        summary: 'Read the change.',
+        findings: findings.map((id) => ({ id }))
+      })
+  }
+
+  await run.launch('build', 'service', 'work')
+  run.commit('service', 'built.txt', 'D1 D2 D3\n')
+  run.commit('web', 'built.txt', 'web change\n')
+  await advance('build')
+  const first = await startReviewer('service', 'claude')
+  const second = await startReviewer('service', 'codex')
+  const web = await startReviewer('web', 'claude')
+  await second(['D1', 'D2'])
+  await web([])
+  await first(['D1'])
+  await advance('review')
+  await run.launch('review', 'service', 'fix')
+  run.commit('service', 'built.txt', 'D3\n')
+  const again = await startReviewer('service', 'claude')
+  await again([])
+  await advance('review')
+  expect(await advance('ci')).toMatchObject({ value: { outcome: 'failed' } })
+
+  await followOutcomes(owner, runId)
+  await owner('panel.sync', {})
+  const read = async () =>
+    defectsSchema.parse(await owner('outcomes.read', { view: 'verification' }))
+  const act = (recordKey: string, input: Record<string, unknown>) =>
+    owner('outcomes.act', {
+      operationId: randomUUID(),
+      recordKey,
+      note: 'Reproduced on that commit.',
+      evidence: null,
+      ...input
+    })
+  const { objections } = await read()
+  expect(objections.map(({ name }) => name).sort()).toEqual(['D1', 'D1', 'D2', 'ci:shell'])
+  const [d1, d1Again] = objections.filter(({ name }) => name === 'D1')
+  const d2 = objections.find(({ name }) => name === 'D2')
+  const d3 = objections.find(({ name }) => name === 'ci:shell')
+  if (!d1 || !d1Again || !d2 || !d3) {
+    throw new Error('Expected three defects, the first one twice')
+  }
+  for (const { key } of [d1, d2, d3]) {
+    await act(key, { action: 'judge-objection', ruling: { verdict: 'new-defect' } })
+  }
+  await act(d1Again.key, {
+    action: 'judge-objection',
+    ruling: { verdict: 'same-defect', as: d1.key }
+  })
+  const looksAt = async (recordKey: string) =>
+    looksSchema.parse(await owner('outcomes.read', { view: 'objection', recordKey })).defect.earlier
+
+  // Someone says D3 was there from the start, and that only one of the two is meant to catch it.
+  for (const { key, detector } of await looksAt(d3.key)) {
+    await act(d3.key, { action: 'confirm-presence', visit: key, present: true })
+    await act(d3.key, {
+      action: 'decide-eligibility',
+      detector: detector.key,
+      eligible: detector.agent === 'codex'
+    })
+  }
+  expect((await looksAt(d3.key)).map(({ detector, reason }) => [detector.agent, reason])).toEqual([
+    // The build's own check.
+    [null, 'not-eligible'],
+    ['codex', 'missed'],
+    ['claude', 'not-eligible'],
+    ['claude', 'not-eligible']
+  ])
+  const { report } = await read()
+  expect(report.defects).toMatchObject({ distinct: 3, caught: 3, shared: 1, exclusive: 2 })
+  const detectors = report.cohorts.groups[0]?.detectors ?? []
+  expect(detectors.filter(({ kind }) => kind === 'review')).toHaveLength(2)
+  expect(detectors.find(({ agent }) => agent === 'codex')).toMatchObject({
+    caught: 2,
+    exclusive: 1,
+    shared: 1,
+    missed: 1,
+    visits: { total: 1, unmatched: 0 }
+  })
+  expect(detectors.find(({ agent }) => agent === 'claude')).toMatchObject({
+    caught: 1,
+    exclusive: 0,
+    shared: 1,
+    visits: { total: 3, unmatched: 0 }
+  })
+  expect(detectors.find(({ id }) => id === 'ci:shell')).toMatchObject({ caught: 1, exclusive: 1 })
 })

@@ -172,6 +172,14 @@ it('says a verdict is a session’s only when no other reviewer was at work, and
       reviews: [review(tool)]
     }
   )
+  fixture.commit(
+    'SHOP-3',
+    { runId: 'misnamed' },
+    {
+      stages: reviewed([session('only', 'check', 2, open)]),
+      reviews: [review({ sessionId: 'unresolved:handoff_id_unknown', outcome: 'passed' })]
+    }
+  )
   await fixture.sync()
   const visits = (runId: string) =>
     verify(fixture)
@@ -182,6 +190,11 @@ it('says a verdict is a session’s only when no other reviewer was at work, and
     ['claude', 'unmatched', ['chg_left']],
     ['claude', 'unmatched', ['chg_right']],
     [null, 'failed', []]
+  ])
+  // It named another launch, so it isn't this session's although no other was at work.
+  expect(visits('misnamed')).toEqual([
+    ['claude', 'unmatched', ['chg_only']],
+    [null, 'passed', []]
   ])
   // It rejected the work without a finding, which is still something to decide.
   expect(verify(fixture).attribution.objections).toMatchObject([

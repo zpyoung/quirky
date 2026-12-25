@@ -2,6 +2,7 @@ import type { PipelineStage } from '../domain/pipeline-schema'
 import { stageHandoff, stageUsesHandoffs } from '../domain/stage-sides'
 import type { EnabledAgentDescriptor } from '../engine/cast-resolver'
 import type { PipelineEngine } from '../engine/pipeline-engine'
+import { HIDDEN_REPORT_ID, startsReviewer } from '../engine/reviewer-report-id'
 import type { PipelineRunRecord, StageRunState, StageSessionRole } from '../engine/run-state'
 import type { PipelineRunStore } from '../engine/run-store'
 import type { WorkstreamsScopePort } from '../engine/scope-port'
@@ -39,6 +40,7 @@ function stageInstructions(stage: PipelineStage, role: StageSessionRole): string
 /**
  * Builds the brief a one-off stage agent starts with: the stage's task, the owner's request, and how
  * to hand the stage over. A handoff adds the request itself, and its ID marks what the agent reports.
+ * A reviewer is always given an ID, which takes the place of the handoff's.
  */
 export function oneOffStageBrief(
   run: PipelineRunRecord,
@@ -47,16 +49,17 @@ export function oneOffStageBrief(
   handoffId?: string
 ): string {
   const goal = handoffId ? null : run.oneOff?.goal.trim()
+  const isReviewer = startsReviewer(stage, role)
   const advanceInput = JSON.stringify({
     runId: run.runId,
     stageId: stage.id,
-    handoffId,
+    handoffId: handoffId && isReviewer ? HIDDEN_REPORT_ID : handoffId,
     handoffNote: 'What this stage produced, in a sentence or two.'
   })
   const verdictInput = JSON.stringify({
     runId: run.runId,
     stageId: stage.id,
-    handoffId,
+    handoffId: HIDDEN_REPORT_ID,
     status: 'pass or fail',
     summary: 'What you found, in a sentence or two.'
   })
@@ -65,7 +68,7 @@ export function oneOffStageBrief(
     stageInstructions(stage, role),
     goal ? `The owner wants:\n${goal}` : null,
     role === 'check' ? null : commitInstruction(stage),
-    stage.gate.kind === 'reviewer' && role === 'check'
+    isReviewer
       ? `You are the reviewer. Record your verdict before handing the stage over:\nquirky plugin call quirky.pipelines stage_verdict --project ${JSON.stringify(run.projectKey)} --input '${verdictInput}' --json`
       : null,
     `When this stage is done, hand it over so the pipeline can check it and move on:\nquirky plugin call quirky.pipelines stage_advance --project ${JSON.stringify(run.projectKey)} --input '${advanceInput}' --json`

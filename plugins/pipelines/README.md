@@ -65,7 +65,7 @@ A stage with rounds can set it for each side (`rounds.check.handoff`, `rounds.fi
 - **Not isolated:** agents share the workspace, and the host can't report an agent's own memory. Every manifest says so with `workspace_shared` and `memory_not_verified`. Uncommitted changes stay, and the new agent is told to keep them.
 - **Limits stay:** a new session doesn't reset attempts, relaunches, spending or approvals. A lost session uses one of `limits.relaunches`.
 - **When it pauses:** a required resource that is withdrawn, changed or can't be read asks the owner instead of starting. Nothing reads resources yet, so a required one always pauses.
-- **Late results:** the start is saved before the agent is launched, and from then on a hand-over or review with an older `handoffId` is refused.
+- **Late results:** the start is saved before the agent is launched, and from then on a hand-over or review with an older `handoffId` is refused. A reviewer's `handoffId` is described under [Which reviewer reported](#which-reviewer-reported).
 - **Workstreams:** a workstream's coordinator starts its own agents, so this applies to one-off runs.
 
 The policy rules and the manifest come from [`@quirky/plugin-sdk/handoff`](../../docs/readme/plugin-sdk.md#handoffs), which Loops uses too.
@@ -112,6 +112,16 @@ Every run keeps a launch snapshot and one record for each attempt, agent start, 
 - Check output is the same shortened text the run history shows, up to 1,000 characters.
 - Diffs are read only from this project's own workspaces. A workspace from another project reports `scope_denied`.
 - Only the desktop app can change these settings. A paired phone can't.
+
+### Which reviewer reported
+
+Every reviewer that Pipelines starts for a review gate is told a random `handoffId` of its own, to pass to `stage_verdict`. Its review record then has that session's ID, time and `chargeId`, also when several reviewers are at work, after a restart, and in folder workspaces.
+
+- It says which launch reported, as the agent itself declares. It doesn't prove that another agent did the review, so `independence` stays `unchecked` and no gate, approval or round reads it.
+- Without one, a verdict is recorded as before: `sessionId` is the tool's caller, and time and charge are `{ "unknown": "session_unknown" }`. That covers reviewers started by hand or by a workstream's coordinator, and agents that were already running.
+- An ID that isn't one of this stage's reviewers is never given to another one. On a stage with a handoff such a verdict is refused, as any late result is, unless it names the author that is at work. Otherwise it is recorded, and time and charge say why it belongs to nobody: `handoff_id_unknown`, `handoff_id_of_another_stage` or `handoff_id_of_an_author`.
+- A reviewer that reports again after a repair keeps its charge, and its time is unknown (`started_for_earlier_attempt`).
+- Saved instructions show a placeholder instead of the ID. The run keeps only its digest, and tool answers, history and exports never have it.
 
 ### Reading it from another plugin
 

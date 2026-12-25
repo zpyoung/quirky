@@ -263,7 +263,8 @@ function reviewRecords(context: StageContext): WrittenRecord[] {
     if (!isNew(key)) {
       return []
     }
-    const session = state.sessions.find(({ sessionId }) => sessionId === verdict.bySessionId)
+    const reviewer = reviewerOf(verdict)
+    const session = state.sessions.find(({ sessionId }) => sessionId === reviewer.sessionId)
     const earlier = state.verdicts.findLastIndex(
       (other, at) =>
         at < index && other.memberKey === verdict.memberKey && !overlaps(other, verdict)
@@ -287,7 +288,7 @@ function reviewRecords(context: StageContext): WrittenRecord[] {
         ...position,
         detector: { id: `${stage.id}:reviewer`, revision: reviewerRevision(stage) },
         criteria: coveredCriteria(context),
-        elapsedMs: session ? millisecondsBetween(session, verdict.at) : unknown('session_unknown'),
+        elapsedMs: session ? reviewTime(session, verdict) : unknown(reviewer.problem),
         retryOf: earlier === -1 ? null : reviewKey(run.runId, stage.id, earlier),
         repairs:
           earlier === -1
@@ -295,9 +296,9 @@ function reviewRecords(context: StageContext): WrittenRecord[] {
             : repairsBetween(state, verdict.memberKey, state.verdicts[earlier]!.at, verdict.at),
         chargeIds: session
           ? [chargeId(run.runId, stage.id, session.sessionId)]
-          : unknown('session_unknown'),
+          : unknown(reviewer.problem),
         outcome: verdict.status === 'pass' ? 'passed' : 'failed',
-        sessionId: verdict.bySessionId.slice(0, 256),
+        sessionId: reviewer.sessionId.slice(0, 256),
         relayed: verdict.relayed,
         independence: verdict.independenceUnchecked ? 'unchecked' : 'checked',
         findings: verdict.findings
@@ -328,10 +329,23 @@ function reviewRecords(context: StageContext): WrittenRecord[] {
   })
 }
 
+/** The session a verdict came from. One recorded through the tool only has the launch it named. */
+function reviewerOf({ bySessionId, reporter }: StageVerdict) {
+  if (reporter && 'unresolved' in reporter) {
+    return { sessionId: `unresolved:${reporter.unresolved}`, problem: reporter.unresolved }
+  }
+  return { sessionId: reporter?.sessionId ?? bySessionId, problem: 'session_unknown' }
+}
+
 /** Two sessions judging the same work are two reviewers, not one trying again. */
 function overlaps(other: StageVerdict, verdict: StageVerdict): boolean {
+  // Every agent looks the same to the tool, so the launches they named come first.
+  const [one, two] = [other, verdict].map(({ reporter }) =>
+    reporter && 'sessionId' in reporter ? reporter.sessionId : null
+  )
+  const areTwoReviewers = one && two ? one !== two : other.bySessionId !== verdict.bySessionId
   return (
-    other.bySessionId !== verdict.bySessionId &&
+    areTwoReviewers &&
     other.round === verdict.round &&
     other.attempt === verdict.attempt &&
     other.reviewedHeadOid === verdict.reviewedHeadOid
@@ -343,7 +357,11 @@ function verdictHost(state: StageRunState, verdict: StageVerdict): string {
   return named.find(({ memberKey }) => memberKey === verdict.memberKey)?.hostId ?? 'local'
 }
 
-function millisecondsBetween(session: StageSessionBinding, at: string) {
+function reviewTime(session: StageSessionBinding, { at, attempt }: StageVerdict) {
+  if (attempt !== undefined && attempt !== session.attempt) {
+    // It was also waiting for a repair since it started.
+    return unknown('started_for_earlier_attempt')
+  }
   const elapsed = Date.parse(at) - Date.parse(session.startedAt)
   return elapsed >= 0 ? elapsed : unknown('clock_moved')
 }
