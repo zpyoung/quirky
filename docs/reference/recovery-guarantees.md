@@ -127,7 +127,9 @@ kills one between a journal row and the replay position.
 A chat that a plugin starts with `sessions.chats@1` doesn't use the launch ledger. The session row is written
 first, and the chat's ID and its first message's ID come from it. The chat and that message are saved in one
 transaction, so a repeat after an exit finds the whole chat or starts it. An exit before the prompt was handed
-over leaves it as a card in the chat, and the repeat answers `promptDelivered: false`.
+over leaves it as a card in the chat, and the repeat answers `promptDelivered: false`. The row stays when the
+chat is stopped, also because the plugin lost access, so a later repeat still finds the first chat. The agent's
+reply and how its turn ended are read from the chat's journal, so they survive a stop and an exit.
 **Test**: [plugin-chat-sessions.test.ts](../../src/main/plugins/plugin-chat-sessions.test.ts).
 
 A chat started with `sessions.limits@1` keeps its limits, its deadline and why it ended on its record. The
@@ -154,7 +156,8 @@ nothing starts it again, also after a restart.
 A message that a plugin sends with `sessions.continue@1` gets its ID in `plugin-chat-continues.json` before it is
 sent, and the chat saves it before its agent starts. A repeat after an exit sends it under that ID or finds it
 there, so it is sent once. A lower cost limit is saved on the chat's record only after the agent that ran with the
-old one is proven gone, and before the message is sent.
+old one is proven gone, and before the message is sent. The limit asked for at the start stays beside it, so a
+repeat of the start is still known.
 **Test**: [plugin-chat-continues.test.ts](../../src/main/plugins/plugin-chat-continues.test.ts).
 
 `sessions.receipt` reads what became of a launch without repeating it. An agent the host stopped

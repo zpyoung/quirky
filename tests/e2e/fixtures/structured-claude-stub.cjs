@@ -14,8 +14,14 @@ if (pausedTurnDir) {
 fs.appendFileSync(launchLog, `${JSON.stringify({ pid: process.pid, args })}\n`)
 
 if (args.includes('--version') || args.includes('-v')) {
-  process.stdout.write('2.1.280 (Claude Code)\n')
+  process.stdout.write(`${besideLaunchLog('agent-version.json') ?? '2.1.280'} (Claude Code)\n`)
   process.exit(0)
+}
+
+/** What a spec saved for the stand-in under this name, or null. */
+function besideLaunchLog(name) {
+  const file = join(dirname(launchLog), name)
+  return fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, 'utf8')) : null
 }
 
 function argValue(name) {
@@ -71,10 +77,7 @@ let approvalRequestId = null
 let promptSuggestions = false
 
 /** A `turn-cost.json` beside the launch log gives each turn that usage and cost. */
-function turnCost() {
-  const file = join(dirname(launchLog), 'turn-cost.json')
-  return fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, 'utf8')) : null
-}
+const turnCost = () => besideLaunchLog('turn-cost.json')
 
 /** The conversation's running total, which a resumed process continues. */
 function conversationCost({ usd }) {
@@ -688,7 +691,7 @@ process.stdin.on('data', (chunk) => {
         uuid: randomUUID(),
         model: 'claude-fake',
         cwd: process.cwd(),
-        tools: [],
+        tools: besideLaunchLog('reported-tools.json') ?? [],
         mcp_servers: [],
         permissionMode: 'default',
         slash_commands: [],

@@ -64,6 +64,8 @@ describe('sessions.readReply', () => {
       cost: { micros: 400_000, isComplete: true },
       newestTurn: { outcome: 'completed', operationId: CHAT.operationId }
     })
+    saveConversation()
+    expect(await goOn(sessionId)).toMatchObject({ status: 'continued' })
   })
 
   it('answers all of a long reply up to its limit, and says when it cut one', async () => {
