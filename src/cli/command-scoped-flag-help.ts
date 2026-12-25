@@ -51,6 +51,13 @@ const COMMAND_SCOPED_FLAG_HELP: Record<string, Record<string, string>> = {
     'include-archived': '--include-archived     Include archived workspaces',
     limit: '--limit <n>            Maximum matching workspaces (default 50)'
   },
+  'view show': {
+    view: '--view <id|name>       Saved view from view list; same as the positional',
+    id: '--id <viewId>          Chat view to print instead, as view get does'
+  },
+  'worktree list': {
+    view: '--view <id|name>       Only workspaces this saved view matches; see view list'
+  },
   'worktree create': {
     branch: '--branch <name>        Git branch name to use instead of the prefixed default',
     reference:

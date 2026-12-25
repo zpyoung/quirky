@@ -260,7 +260,7 @@ describe('mercury-catalog public and authenticated discovery', () => {
         if (!parsed.searchParams.get('after_id')) {
           return new Response(
             JSON.stringify({
-              data: [{ id: 'claude-sonnet-5-5' }],
+              data: [{ id: 'claude-sonnet-5-5', type: 'model' }],
               has_more: true,
               last_id: 'cursor-1'
             }),
@@ -269,7 +269,7 @@ describe('mercury-catalog public and authenticated discovery', () => {
         }
         return new Response(
           JSON.stringify({
-            data: [{ id: 'claude-custom-unlisted' }],
+            data: [{ id: 'claude-custom-unlisted', type: 'model' }],
             has_more: false
           }),
           { status: 200 }

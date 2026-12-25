@@ -20,6 +20,7 @@ import {
   type ProjectIdentities
 } from './plugin-project-scopes'
 import type { PluginServiceOptions } from './plugin-service-options'
+import { PluginSourceSnapshots } from './plugin-source-snapshots'
 import type { PluginWorkerController } from './plugin-worker-controller'
 import { z } from 'zod'
 import { type Completion, workflowKey } from '../../shared/plugins/plugin-workflows'
@@ -56,6 +57,7 @@ export class PluginWorkflows {
   private readonly leases: PluginExecutionLeaseRegistry
   private readonly approvals: PluginOwnerApprovalBroker
   private readonly workstreamReads: PluginWorkstreamReads
+  private readonly sources: PluginSourceSnapshots
   constructor(
     private readonly directory: string,
     private ports: WorkflowPorts | undefined,
@@ -76,6 +78,7 @@ export class PluginWorkflows {
     this.db = new PluginWorkflowClient(directory)
     this.leases = genericHostPorts?.executionLeases ?? new PluginExecutionLeaseRegistry()
     this.approvals = genericHostPorts?.ownerApprovals ?? new PluginOwnerApprovalBroker()
+    this.sources = new PluginSourceSnapshots(catalog, genericHostPorts)
     this.workstreamReads = new PluginWorkstreamReads(this.leases, {
       catalog,
       executionSnapshots,
@@ -124,6 +127,7 @@ export class PluginWorkflows {
       this.active.delete(key)
       this.leases.revokePlugin(key)
       this.workstreamReads.revokePlugin(key)
+      this.sources.revokePlugin(key)
     }
   }
   reconcile(plugins: ValidDiscoveredPlugin[]) {
@@ -275,18 +279,16 @@ export class PluginWorkflows {
       const project = eventProject(active.plugin, method, args.projectKey)
       const call = (name: string, data: unknown) => this.db.call(active.identity, name, data)
       if (isGenericHostContractMethod(method)) {
-        const ports = this.genericHostPorts
         return dispatchGenericHostContractMethod(
           active.plugin,
           method,
           input,
           {
+            ...this.genericHostPorts,
             catalog: this.catalog,
-            workspaces: ports?.workspaces,
-            sessions: ports?.sessions,
             leases: this.leases,
             approvals: this.approvals,
-            ownerApprovalsPort: ports?.ownerApprovalsPort,
+            sources: this.sources,
             authorizeSessionLaunch: scope?.authorizeSessionLaunch
           },
           check

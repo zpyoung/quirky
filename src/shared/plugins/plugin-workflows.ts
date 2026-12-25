@@ -12,6 +12,16 @@ import {
   executionSnapshotStateResult
 } from './execution-snapshots'
 import {
+  sourceSnapshotCloseParams,
+  sourceSnapshotCloseResult,
+  sourceSnapshotListParams,
+  sourceSnapshotListResult,
+  sourceSnapshotOpenParams,
+  sourceSnapshotOpenResult,
+  sourceSnapshotReadParams,
+  sourceSnapshotReadResult
+} from './source-snapshots'
+import {
   executionLeaseAcquireParams,
   executionLeaseAcquireResult,
   executionLeaseReleaseParams,
@@ -220,6 +230,34 @@ export const workflowMethods = [
     true,
     executionSnapshotRunParams,
     executionSnapshotRunResult
+  ),
+  method(
+    'sourceSnapshots.open',
+    'sourceSnapshots:read',
+    false,
+    sourceSnapshotOpenParams,
+    sourceSnapshotOpenResult
+  ),
+  method(
+    'sourceSnapshots.list',
+    'sourceSnapshots:read',
+    false,
+    sourceSnapshotListParams,
+    sourceSnapshotListResult
+  ),
+  method(
+    'sourceSnapshots.read',
+    'sourceSnapshots:read',
+    false,
+    sourceSnapshotReadParams,
+    sourceSnapshotReadResult
+  ),
+  method(
+    'sourceSnapshots.close',
+    'sourceSnapshots:read',
+    false,
+    sourceSnapshotCloseParams,
+    sourceSnapshotCloseResult
   ),
   method(
     'agentUsage.changes',
@@ -455,39 +493,3 @@ export const workflowMethods = [
     z.json()
   )
 ]
-export const workflowCapabilities = {
-  'botItems:send':
-    'Send work to explicitly authorized bots, start bot chats and check the status of items created by this plugin',
-  'projectAlerts:send':
-    'Display project notifications on this desktop and paired devices with access to the project',
-  'editorLocation:read':
-    'Receive the active file’s relative path and line when you run an editor command in an approved local project',
-  'toolSource:read':
-    'Identify the agent, session, workspace, branch and commit that called a tool in an approved project',
-  'executionSnapshots:run':
-    'Inspect workspaces and run bounded commands in isolated temporary snapshots for approved projects',
-  'agentUsage:read': 'Read session usage and cost metrics for approved projects',
-  'workspaces:manage':
-    'Create, inspect, read/write scoped files, and remove owned workspaces in approved projects',
-  'sessions:manage':
-    'Launch, list, message, title, inspect, and stop agent sessions within approved project workspaces',
-  'executionLeases:own':
-    'Acquire host-enforced workspace boundary and worker-limit execution leases in approved projects',
-  'ownerApprovals:request':
-    'Submit owner approval and decision requests with desktop and paired phone delivery in approved projects',
-  'pullRequests:read': 'Read pull requests, branch heads and commit ancestry in approved projects',
-  'requests:verify': 'Verify the current grant of a plugin requesting an action',
-  'requests:send':
-    'Send declared requests, including changes, to approved plugins in shared projects',
-  'projects:read':
-    'Read identities and workspace membership for explicitly granted projects and folders',
-  'profile:own':
-    'Use persistent private data shared by approved installations and development links of this plugin',
-  'records:own': 'Read and write private project records',
-  'jobs:own': 'Schedule background work on this host',
-  'agents:read':
-    'Read completed sessions and inspect this plugin’s sessions in the approved project',
-  'agents:launch': 'Start agent reviews in the approved project. Provider charges may apply.',
-  'agents:message': 'Send instructions to agent sessions started by this plugin',
-  'plugins:call': 'Call approved read-only exports of other plugins'
-}

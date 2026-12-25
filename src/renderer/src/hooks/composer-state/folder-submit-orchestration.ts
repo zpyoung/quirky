@@ -23,6 +23,7 @@ type FolderSubmitOrchestrationInput = Pick<
   | 'setCreating'
   | 'settings'
   | 'taskSourceContext'
+  | 'workspaceTags'
 >
 
 import { useCallback } from 'react'
@@ -65,7 +66,8 @@ export function useFolderSubmitOrchestration(input: FolderSubmitOrchestrationInp
     setCreateError,
     setCreating,
     settings,
-    taskSourceContext
+    taskSourceContext,
+    workspaceTags
   } = input
   const { canResolveFolderSmartGitHubSubmit } = decisions
 
@@ -111,6 +113,7 @@ export function useFolderSubmitOrchestration(input: FolderSubmitOrchestrationInp
           linkedWorkItem: submitLinkedWorkItem,
           linkedTaskSourceContext: taskSourceContext,
           note,
+          tags: workspaceTags,
           quickAgent: agent,
           requestedSurface: options?.requestedSurface,
           launchOverrides: options?.launchOverrides,
@@ -186,7 +189,8 @@ export function useFolderSubmitOrchestration(input: FolderSubmitOrchestrationInp
       taskSourceContext,
       lastAutoNameRef,
       setCreateError,
-      setCreating
+      setCreating,
+      workspaceTags
     ]
   )
 

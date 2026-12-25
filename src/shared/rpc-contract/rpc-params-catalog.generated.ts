@@ -934,6 +934,7 @@ import {
   WorkspacePortScanParams
 } from './workspace-ports-params'
 import { SetCollapsedParams } from './workspace-view-collapse-params'
+import { WorkspaceViewShowParams, WorkspaceViewWorktreesParams } from './workspace-view-params'
 import { WorktreeCreate, WorktreePrefetchCreateBase } from './worktree-create-params'
 import {
   WorktreeActivate,
@@ -1990,6 +1991,9 @@ export const RPC_PARAMS_BY_METHOD = {
   'workspacePorts.probePage': WorkspacePortProbePageParams,
   'workspacePorts.scan': WorkspacePortScanParams,
   'workspacePorts.scanHost': WorkspacePortScanHostParams,
+  'workspaceView.list': null,
+  'workspaceView.show': WorkspaceViewShowParams,
+  'workspaceView.worktrees': WorkspaceViewWorktreesParams,
   'worktree.activate': WorktreeActivate,
   'worktree.adoptProvisionedRoot': WorktreeAdoptProvisionedRoot,
   'worktree.create': WorktreeCreate,

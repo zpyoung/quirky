@@ -16,6 +16,7 @@ import type {
   AgentSessionSubscribeEvent
 } from '../../../../shared/agent-session-wire'
 import { AGENT_SESSION_V1_CHAT_ITEMS_CAPABILITY } from '../../../../shared/protocol-version'
+import { readStoredViewInteraction } from '../../../../shared/view-spec/view-interaction-record'
 import type { RpcContext } from '../core'
 import {
   projectWorkflowItem,
@@ -33,10 +34,19 @@ function readsV1Items(ctx: V1ItemReader): boolean {
   )
 }
 
+const UPDATE_THE_APP = 'Update the app to see this.'
+
 function placeholder(item: AgentJournalRenderItem): AgentJournalRenderItem {
+  // A decision must stay readable on a client that can only answer it in an ordinary message.
+  const decision =
+    item.body.kind === 'visual' ? readStoredViewInteraction(item.body.interaction)?.text : undefined
   return {
     ...item,
-    body: { kind: 'status', text: 'Update the app to see this.', tone: 'muted' }
+    body: {
+      kind: 'status',
+      text: decision ? `${decision}\n${UPDATE_THE_APP}` : UPDATE_THE_APP,
+      tone: 'muted'
+    }
   }
 }
 

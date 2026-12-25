@@ -10,6 +10,7 @@ import { normalizeRuntimePathForComparison } from '../shared/cross-platform-path
 import { getProjectHostSetupWorktreeMeta } from '../shared/project-host-setup-lookup'
 import { isTuiAgent } from '../shared/tui-agent-config'
 import { getWorktreeCreationLayout } from './ipc/worktree-logic'
+import { workspaceCreateTagFields, type WorkspaceCreateTagStore } from './workspace-create-tags'
 import {
   resolveWorktreeCreateDisplayNameMeta,
   resolveWorktreeCreateDisplayNameRequest
@@ -34,6 +35,7 @@ export type ProvisionedRootRequest = Pick<
   | 'linkedGitLabMR'
   | 'linkedWorkItem'
   | 'linkedItems'
+  | 'tags'
   | 'linkedTaskSourceContext'
   | 'pushTarget'
   | 'workspaceStatus'
@@ -91,7 +93,7 @@ export function verifyProvisionedRootCheckout(args: {
 export type ProvisionedRootMetaStore = {
   getProjectHostSetups?: Store['getProjectHostSetups']
   getSettings(): Parameters<typeof getWorktreeCreationLayout>[1]
-}
+} & WorkspaceCreateTagStore
 
 export function buildProvisionedRootMeta(
   store: ProvisionedRootMetaStore,
@@ -158,6 +160,7 @@ export function buildProvisionedRootMeta(
     ...(args.linkedGitLabMR !== undefined ? { linkedGitLabMR: args.linkedGitLabMR } : {}),
     ...(args.linkedWorkItem !== undefined ? { linkedWorkItem: args.linkedWorkItem } : {}),
     ...(args.linkedItems !== undefined ? { linkedItems: args.linkedItems } : {}),
+    ...workspaceCreateTagFields(store, args.tags),
     ...(args.linkedTaskSourceContext !== undefined
       ? { linkedTaskSourceContext: args.linkedTaskSourceContext }
       : {})

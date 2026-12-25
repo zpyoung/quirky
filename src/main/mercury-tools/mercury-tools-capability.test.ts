@@ -23,6 +23,7 @@ describe('mercury-tools.v1', () => {
     expect(mercuryToolsCapabilities()).toEqual([])
     bindMercuryProposalHolds(
       async () => 'declined',
+      () => null,
       () => {}
     )
     expect(mercuryToolsCapabilities()).toEqual([])

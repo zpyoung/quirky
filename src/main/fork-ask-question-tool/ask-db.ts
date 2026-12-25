@@ -239,6 +239,12 @@ export class AskDb {
     return this.db.prepare('SELECT * FROM asks WHERE ask_id = ?').get(askId) as AskRow | undefined
   }
 
+  getAskByRequestId(requestId: string): AskRow | undefined {
+    const query = this.db.prepare('SELECT * FROM asks WHERE request_id = ?')
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the asks table columns are exactly AskRow's fields.
+    return query.get(requestId) as AskRow | undefined
+  }
+
   /**
    * Every ask still awaiting a terminal transition, in registration order (not `seq`, which
    * every draft update bumps). Filters on `isTerminalAskStatus`

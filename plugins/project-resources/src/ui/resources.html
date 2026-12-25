@@ -1,0 +1,30 @@
+<!-- quirky:inline resources.css -->
+<main class="quirky-panel" aria-label="Project Resources" aria-busy="true">
+  <header>
+    <h1>Project Resources</h1>
+    <select id="scope" aria-label="Project or folder"></select>
+    <button type="button" id="refresh">Refresh</button>
+  </header>
+  <div id="save-form" role="group" aria-label="Save a resource" hidden>
+    <label>
+      <span>Web address</span>
+      <input
+        id="address"
+        type="text"
+        inputmode="url"
+        autocomplete="off"
+        spellcheck="false"
+        placeholder="https://"
+      />
+    </label>
+    <label>
+      <span>Name (optional)</span>
+      <input id="name" type="text" maxlength="200" autocomplete="off" />
+    </label>
+    <button type="button" id="save" class="primary">Save</button>
+  </div>
+  <p id="feedback" role="status" aria-live="polite"></p>
+  <ul id="resources" aria-label="Saved resources"></ul>
+  <button type="button" id="more" hidden>Load more</button>
+</main>
+<!-- quirky:inline resources.js -->
