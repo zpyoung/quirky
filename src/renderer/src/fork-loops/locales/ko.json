@@ -105,7 +105,8 @@
           "outcome": "결과",
           "outputTail": "에이전트 출력",
           "removed": "{{value}} 삭제",
-          "title": "반복 {{n}}"
+          "title": "반복 {{n}}",
+          "olderThanHistory": "불러온 기록보다 오래되었습니다."
         },
         "edit": {
           "errorName": "이름을 입력하세요.",
@@ -644,7 +645,12 @@
           "action": {
             "none": "아직 없음",
             "retried": "충돌 후 재시도함",
-            "paused": "일시 중지함. {{reason}}"
+            "paused": "일시 중지함. {{reason}}",
+            "wentBack": "이전 결과로 돌아감",
+            "freshSession": "새 세션을 시작함",
+            "newApproach": "다른 접근 방식을 요청함",
+            "agentChanged": "에이전트를 바꿈",
+            "raced": "접근 방식 경쟁을 시도함"
           },
           "evidence": {
             "output": "에이전트 출력",

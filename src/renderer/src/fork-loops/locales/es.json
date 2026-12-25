@@ -105,7 +105,8 @@
           "outcome": "Resultado",
           "outputTail": "Salida del agente",
           "removed": "{{value}} eliminadas",
-          "title": "Iteración {{n}}"
+          "title": "Iteración {{n}}",
+          "olderThanHistory": "Es anterior al historial cargado."
         },
         "edit": {
           "errorName": "Introduce un nombre.",
@@ -644,7 +645,12 @@
           "action": {
             "none": "Nada todavía",
             "retried": "Reintentó tras un fallo del agente",
-            "paused": "Se pausó. {{reason}}"
+            "paused": "Se pausó. {{reason}}",
+            "wentBack": "Volvió a un resultado anterior",
+            "freshSession": "Empezó una sesión nueva",
+            "newApproach": "Pidió otro enfoque",
+            "agentChanged": "Cambió de agente",
+            "raced": "Probó enfoques en competencia"
           },
           "evidence": {
             "output": "salida del agente",

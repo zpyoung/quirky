@@ -105,7 +105,8 @@
           "outcome": "結果",
           "outputTail": "Agent の出力",
           "removed": "{{value}} 削除",
-          "title": "イテレーション {{n}}"
+          "title": "イテレーション {{n}}",
+          "olderThanHistory": "読み込んだ履歴より前のものです。"
         },
         "edit": {
           "errorName": "名前を入力してください。",
@@ -644,7 +645,12 @@
           "action": {
             "none": "まだありません",
             "retried": "クラッシュ後に再試行しました",
-            "paused": "一時停止しました。{{reason}}"
+            "paused": "一時停止しました。{{reason}}",
+            "wentBack": "以前の結果に戻りました",
+            "freshSession": "新しいセッションを始めました",
+            "newApproach": "別の方法を求めました",
+            "agentChanged": "Agent を変えました",
+            "raced": "複数の方法を競わせました"
           },
           "evidence": {
             "output": "Agent の出力",

@@ -1,4 +1,5 @@
 import { getAgentLabel } from '@/lib/agent-catalog'
+import { LOOPS_AGENTS_RUNTIME_CAPABILITY } from '../../../../shared/fork-loops/capability'
 import { MAIN_MEMBER_ID } from '../../../../shared/fork-loops/loop-agent-plan'
 import type {
   LoopAgentChangeView,
@@ -56,4 +57,12 @@ export function changeAgentNames(
     ),
     to: nameOf(to, of(to).find(({ startedAt }) => startedAt >= at) ?? of(to).at(-1))
   }
+}
+
+/** Whether more than one session could have done the work, and the host can say which one did. */
+export function loopNamesAgents(
+  { agents }: LoopSnapshot,
+  capabilities: readonly string[] | null
+): boolean {
+  return agents !== undefined && (capabilities?.includes(LOOPS_AGENTS_RUNTIME_CAPABILITY) ?? false)
 }

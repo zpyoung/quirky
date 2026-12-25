@@ -105,7 +105,8 @@
           "outcome": "Outcome",
           "outputTail": "Agent output",
           "removed": "{{value}} removed",
-          "title": "Iteration {{n}}"
+          "title": "Iteration {{n}}",
+          "olderThanHistory": "Older than the loaded history."
         },
         "edit": {
           "errorName": "Enter a name.",
@@ -644,7 +645,12 @@
           "action": {
             "none": "Nothing yet",
             "retried": "Retried after a crash",
-            "paused": "Paused. {{reason}}"
+            "paused": "Paused. {{reason}}",
+            "wentBack": "Went back to an earlier result",
+            "freshSession": "Started a fresh session",
+            "newApproach": "Asked for a new approach",
+            "agentChanged": "Changed the agent",
+            "raced": "Tried competing approaches"
           },
           "evidence": {
             "output": "agent output",

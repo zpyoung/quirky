@@ -9,6 +9,7 @@ import type {
   LoopAgentsReport
 } from '../../../../shared/fork-loops/loop-agent-report'
 import type { LoopAttempt } from '../../../../shared/fork-loops/loop-attempt'
+import { LOOP_ATTEMPT_ACTION } from '../../../../shared/fork-loops/loop-attempt-action'
 import type { LoopAttemptReport } from '../../../../shared/fork-loops/loop-attempt-report'
 import type { TuiAgent } from '../../../../shared/tui-agent'
 import { LOCAL_LOOP_HOST } from '../loop-host'
@@ -86,7 +87,6 @@ async function openTimeline(
       version="1"
       adaptive={{ version: 1, evidenceScope: 'loop', objective: unlabelledObjective }}
       revision={1}
-      iterations={[{ n: 2, attempt: 0 }]}
       namesAgents={namesAgents}
       onOpenIteration={onOpenIteration}
     />
@@ -148,8 +148,19 @@ describe('LoopAttemptTimeline', () => {
     expect(screen.getByText('Then: Paused. Cost cap reached')).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'Show the evidence of iteration 2' }))
     expect(onOpenIteration.mock.calls).toEqual([[{ n: 2, attempt: 0 }]])
-    // iteration 1 is too old for this window to show
-    expect(screen.getAllByRole('button', { name: /^Show the evidence/ })).toHaveLength(1)
+  })
+
+  it('words every step the loop can take next, and shows an unknown one as it is', async () => {
+    const steps = [...Object.values(LOOP_ATTEMPT_ACTION), 'did something new']
+    await openTimeline({
+      attempts: steps.map((actionTaken, index) => attempt({ n: index + 1, actionTaken }))
+    })
+    const recorded = screen
+      .getAllByText(/^Then: /)
+      .map(({ textContent }) => textContent?.slice('Then: '.length) ?? '')
+      .filter((text) => steps.includes(text))
+    // the last one is a pause without its reason
+    expect(recorded).toEqual(['did something new', LOOP_ATTEMPT_ACTION.pausedPrefix])
   })
 
   it('shows time and cost nobody measured as unmeasured', async () => {

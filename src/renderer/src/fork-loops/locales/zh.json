@@ -105,7 +105,8 @@
           "outcome": "结果",
           "outputTail": "智能体输出",
           "removed": "删除 {{value}}",
-          "title": "第 {{n}} 次迭代"
+          "title": "第 {{n}} 次迭代",
+          "olderThanHistory": "早于已加载的历史记录。"
         },
         "edit": {
           "errorName": "请输入名称。",
@@ -644,7 +645,12 @@
           "action": {
             "none": "暂无",
             "retried": "崩溃后重试",
-            "paused": "已暂停。{{reason}}"
+            "paused": "已暂停。{{reason}}",
+            "wentBack": "已回到之前的结果",
+            "freshSession": "已开始新会话",
+            "newApproach": "已要求换一种方法",
+            "agentChanged": "已更换智能体",
+            "raced": "已尝试多方法竞争"
           },
           "evidence": {
             "output": "智能体输出",

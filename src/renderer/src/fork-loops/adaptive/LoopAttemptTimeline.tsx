@@ -145,6 +145,25 @@ function actionText(action: string | null): string {
       return translate('fork.loops.adaptive.attempts.action.retried', 'Retried after a crash')
     case LOOP_ATTEMPT_ACTION.continued:
       return translate('fork.loops.adaptive.evidence.action.iterating', 'Started another iteration')
+    case LOOP_ATTEMPT_ACTION.wentBack:
+      return translate(
+        'fork.loops.adaptive.attempts.action.wentBack',
+        'Went back to an earlier result'
+      )
+    case LOOP_ATTEMPT_ACTION.freshSession:
+      return translate(
+        'fork.loops.adaptive.attempts.action.freshSession',
+        'Started a fresh session'
+      )
+    case LOOP_ATTEMPT_ACTION.newApproach:
+      return translate(
+        'fork.loops.adaptive.attempts.action.newApproach',
+        'Asked for a new approach'
+      )
+    case LOOP_ATTEMPT_ACTION.agentChanged:
+      return translate('fork.loops.adaptive.attempts.action.agentChanged', 'Changed the agent')
+    case LOOP_ATTEMPT_ACTION.raced:
+      return translate('fork.loops.adaptive.attempts.action.raced', 'Tried competing approaches')
   }
   const { pausedPrefix } = LOOP_ATTEMPT_ACTION
   const reason = action.startsWith(pausedPrefix)
@@ -205,14 +224,12 @@ type AttemptGoal = {
   revision: number
   /** Every session the loop had; null when it only ever had one agent or the host can't say. */
   sessions: readonly LoopAgentSessionView[] | null
-  /** The iterations this window can still show the evidence of. */
-  iterations: readonly Pick<IterationSummary, 'n' | 'attempt'>[]
   onOpenIteration: (iteration: Pick<IterationSummary, 'n' | 'attempt'>) => void
 }
 
 function Attempt({
   attempt,
-  goal: { adaptive, revision, sessions, iterations, onOpenIteration }
+  goal: { adaptive, revision, sessions, onOpenIteration }
 }: {
   attempt: LoopAttempt
   goal: AttemptGoal
@@ -222,9 +239,6 @@ function Attempt({
   const session = sessions && attemptSession(attempt, sessions)
   const measured = verifiedText(attempt, adaptive, revision)
   const kinds = [...new Set(evidence.map(({ kind }) => evidenceLabel(kind)))]
-  const canOpen = iterations.some(
-    (iteration) => iteration.n === n && iteration.attempt === attempt.attempt
-  )
   return (
     <li className="space-y-0.5 text-xs">
       <div className="flex items-baseline gap-2">
@@ -258,31 +272,27 @@ function Attempt({
           action: actionText(actionTaken)
         })}
       </p>
-      {kinds.length > 0 || canOpen ? (
-        <div className="flex items-center gap-2 pl-9 text-muted-foreground">
-          <span className="min-w-0 flex-1 break-words">
-            {kinds.length > 0
-              ? translate('fork.loops.adaptive.attempts.kept', 'Kept: {{evidence}}', {
-                  evidence: kinds.join(', ')
-                })
-              : null}
-          </span>
-          {canOpen ? (
-            <Button
-              variant="ghost"
-              size="xs"
-              aria-label={translate(
-                'fork.loops.adaptive.attempts.openLabel',
-                'Show the evidence of iteration {{n}}',
-                { n }
-              )}
-              onClick={() => onOpenIteration({ n, attempt: attempt.attempt })}
-            >
-              {translate('fork.loops.adaptive.attempts.open', 'Show evidence')}
-            </Button>
-          ) : null}
-        </div>
-      ) : null}
+      <div className="flex items-center gap-2 pl-9 text-muted-foreground">
+        <span className="min-w-0 flex-1 break-words">
+          {kinds.length > 0
+            ? translate('fork.loops.adaptive.attempts.kept', 'Kept: {{evidence}}', {
+                evidence: kinds.join(', ')
+              })
+            : null}
+        </span>
+        <Button
+          variant="ghost"
+          size="xs"
+          aria-label={translate(
+            'fork.loops.adaptive.attempts.openLabel',
+            'Show the evidence of iteration {{n}}',
+            { n }
+          )}
+          onClick={() => onOpenIteration({ n, attempt: attempt.attempt })}
+        >
+          {translate('fork.loops.adaptive.attempts.open', 'Show evidence')}
+        </Button>
+      </div>
     </li>
   )
 }
