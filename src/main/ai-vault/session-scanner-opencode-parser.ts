@@ -5,6 +5,7 @@ import type { AiVaultSession } from '../../shared/ai-vault-types'
 import type { FileWithMtime, SessionAccumulator } from './session-scanner-types'
 import type { TranscriptMessageSink } from './session-transcript-consumers'
 import {
+  addPreviewContent,
   addPreviewMessage,
   createAccumulator,
   finalizeSession,
@@ -113,15 +114,19 @@ export async function consumeOpenCodeMessages(
       seedFullFirstUserPrompt(accumulator, role, () =>
         extractFullFirstUserPromptText(message.content)
       )
-      addPreviewMessage(accumulator, {
-        role,
-        text:
-          extractPreviewContentText(message.content) ??
-          extractString(summary?.body) ??
-          extractString(summary?.title),
-        timestamp: timeObjectValue(message.time, 'created'),
-        seedFirstUserPrompt: false
-      })
+      const timestamp = timeObjectValue(message.time, 'created')
+      if (extractPreviewContentText(message.content)) {
+        addPreviewContent(accumulator, role, message.content, timestamp, {
+          seedFirstUserPrompt: false
+        })
+      } else {
+        addPreviewMessage(accumulator, {
+          role,
+          text: extractString(summary?.body) ?? extractString(summary?.title),
+          timestamp,
+          seedFirstUserPrompt: false
+        })
+      }
       accumulator.model =
         extractString(asRecord(message.model)?.modelID) ||
         extractString(message.modelID) ||

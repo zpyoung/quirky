@@ -10,6 +10,7 @@ import type {
 import type { TranscriptMessageSink } from './session-transcript-consumers'
 import {
   accumulatorFoldResumeState,
+  addPreviewContent,
   addPreviewMessage,
   createAccumulator,
   sessionIdFromFileName,
@@ -18,7 +19,6 @@ import {
 import {
   asRecord,
   extractMessageText,
-  extractPreviewContentText,
   extractString,
   normalizeTitleText,
   parseJsonObject
@@ -111,10 +111,10 @@ function consumeDroidMessage(
       normalizeTitleText(extractString(record.text) ?? '') ||
       extractMessageText(asRecord(record.message))
   }
-  addPreviewMessage(accumulator, {
-    role,
-    text:
-      extractString(record.text) ?? extractPreviewContentText(asRecord(record.message)?.content),
-    timestamp: record.timestamp
-  })
+  const text = extractString(record.text)
+  if (text) {
+    addPreviewMessage(accumulator, { role, text, timestamp: record.timestamp })
+  } else {
+    addPreviewContent(accumulator, role, asRecord(record.message)?.content, record.timestamp)
+  }
 }
