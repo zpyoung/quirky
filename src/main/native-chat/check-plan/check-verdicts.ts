@@ -165,6 +165,18 @@ function failedBefore(records: readonly RecordedCheck[], pass: RecordedCheck): b
   )
 }
 
+/** The newest run on each of `files`; the newest of all where runs name none. */
+function newestPerFile<Recorded extends RecordedCheck>(
+  files: readonly string[],
+  ended: readonly Recorded[]
+): Recorded[] {
+  const latest =
+    files.length === 0
+      ? [newest(ended)]
+      : files.map((file) => newest(ended.filter((run) => run.files.includes(file))))
+  return latest.flatMap((run) => run ?? [])
+}
+
 /** The failure on a needed file that no later pass covers, whichever files each run named. */
 function standingFailure<Recorded extends RecordedCheck>(
   { files }: PlannedCheck,
@@ -183,11 +195,7 @@ function standingFailure<Recorded extends RecordedCheck>(
       )
     )
   })
-  const latest =
-    files.length === 0
-      ? [newest(ended)]
-      : files.map((file) => newest(ended.filter((run) => run.files.includes(file))))
-  return newest(latest.flatMap((run) => (run?.result.status === 'failed' ? [run] : [])))
+  return newest(newestPerFile(files, ended).filter(({ result }) => result.status === 'failed'))
 }
 
 function judgeCheck<Recorded extends RecordedCheck>(
@@ -360,4 +368,40 @@ export function judgeChecks<Recorded extends RecordedCheck>({
     failures: judged.flatMap(({ failure }) => failure ?? []),
     expectations: judged.map(({ expected }) => expected)
   }
+}
+
+/** `input` names the files it ended on when they are the present ones, as a checklist names them. */
+export type LastCheckEnd = { passed: boolean; at: number; input: string | null }
+
+/** How a check ended on `present`, which an Undo can take back to older files, or else its last end
+ *  on any files. On one input, a failure on a file stands until a later run on that file passes. */
+export function lastCheckEnd(
+  checkId: string,
+  present: CheckInput | null,
+  records: readonly RecordedCheck[],
+  countsPasses = true
+): LastCheckEnd | null {
+  const ended = records.filter(
+    ({ result }) =>
+      result.checkId === checkId &&
+      (result.status === 'failed' || (result.status === 'passed' && countsPasses))
+  )
+  const input = present && inputId(present)
+  const here =
+    present && input !== null
+      ? ended.filter(({ result }) => isSameCheckInput(result.input, present))
+      : []
+  const latest = newestPerFile([...new Set(here.flatMap(({ files }) => files))], here)
+  const last =
+    newest(latest.filter(({ result }) => result.status === 'failed')) ??
+    newest(latest) ??
+    newest(ended)
+  return last
+    ? {
+        passed: last.result.status === 'passed',
+        // CI is read again and again, and saying the same isn't news.
+        at: Date.parse(last.since ?? last.result.observedAt),
+        input: here.length > 0 ? input : null
+      }
+    : null
 }

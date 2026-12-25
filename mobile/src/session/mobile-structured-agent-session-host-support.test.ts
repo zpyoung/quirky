@@ -14,6 +14,7 @@ import {
 } from '../../../src/shared/protocol-version'
 import {
   AGENT_SESSION_INTERACTION_MODE_RUNTIME_CAPABILITY,
+  AGENT_SESSION_KNOWLEDGE_RUNTIME_CAPABILITY,
   AGENT_SESSION_PHONE_CONVERSATION_CONTROL_CAPABILITY,
   AGENT_SESSION_QUEUE_SEND_ALL_RUNTIME_CAPABILITY,
   AGENT_SESSION_QUEUED_AGENT_RUNTIME_CAPABILITY,
@@ -98,6 +99,9 @@ describe('structuredAgentSessionHostSupport', () => {
       queuedAgent: true,
       rewindUndo: true
     })
+    expect(structuredAgentSessionHostSupport([AGENT_SESSION_KNOWLEDGE_RUNTIME_CAPABILITY])).toEqual(
+      { ...none, projectKnowledge: true }
+    )
     // A host with the store but from before phones could upload into it offers them nothing.
     expect(
       structuredAgentSessionHostSupport([AGENT_SESSION_ATTACHMENTS_RUNTIME_CAPABILITY])
@@ -122,6 +126,7 @@ describe('structuredAgentSessionHostSupport', () => {
     const server = structuredAgentSessionHostSupport([
       ...answers,
       AGENT_SESSION_PHONE_CONVERSATION_CONTROL_CAPABILITY,
+      AGENT_SESSION_KNOWLEDGE_RUNTIME_CAPABILITY,
       AGENT_SESSION_TURN_BEHAVIOR_RUNTIME_CAPABILITY,
       AGENT_SESSION_STATUS_FEED_RUNTIME_CAPABILITY
     ])
@@ -137,12 +142,14 @@ describe('structuredAgentSessionHostSupport', () => {
         ])
       )
     }
-    const comparing = [
-      AGENT_SESSION_TURN_BEHAVIOR_RUNTIME_CAPABILITY,
-      AGENT_SESSION_STATUS_FEED_RUNTIME_CAPABILITY
-    ]
-    expect(relayedAgentSessionHostSupport(server, comparing)).toEqual(
-      structuredAgentSessionHostSupport(comparing)
-    )
+    for (const known of [
+      AGENT_SESSION_KNOWLEDGE_RUNTIME_CAPABILITY,
+      AGENT_SESSION_TURN_BEHAVIOR_RUNTIME_CAPABILITY
+    ]) {
+      const desktop = [known, AGENT_SESSION_STATUS_FEED_RUNTIME_CAPABILITY]
+      expect(relayedAgentSessionHostSupport(server, desktop)).toEqual(
+        structuredAgentSessionHostSupport(desktop)
+      )
+    }
   })
 })

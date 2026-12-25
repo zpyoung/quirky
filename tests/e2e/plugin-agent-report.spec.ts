@@ -4,20 +4,23 @@
  * packed; the program that loads it is a stand-in.
  */
 
-import type { Locator, Page } from '@stablyai/playwright-test'
+import type { Locator, Page, TestInfo } from '@stablyai/playwright-test'
 import { answerRows } from './helpers/decision-card-chat'
 import {
   allowAgent,
   allowView,
   capture,
+  captureThemes,
   closeSettings,
   composerStop,
   expectReply,
   linkPlugin,
+  modulesRow,
   openNewChat,
   openPluginSettings,
   packPlugin,
   readChatTab,
+  reviewModules,
   send,
   startQuirky,
   turnModuleOn,
@@ -38,6 +41,27 @@ async function expectOneReport(chat: Locator): Promise<void> {
   await expect(report.getByRole('cell', { name: 'date-fns-tz' })).toBeVisible()
   await expect(report).not.toContainText(SUMMARY)
   await expect(chat.getByText(SUMMARY, { exact: true })).toHaveCount(1)
+}
+
+/** Goes through the choices of when the agent may show a report, with a picture of each, and saves
+ *  the last. */
+async function chooseTextOnly(page: Page, testInfo: TestInfo): Promise<void> {
+  await openPluginSettings(page)
+  const dialog = await reviewModules(page)
+  const modes = dialog.getByRole('radiogroup', { name: 'When to show reports' })
+  await expect(modes.getByRole('radio', { name: 'When you ask' })).toBeChecked()
+  for (const [mode, name] of [
+    ['Automatic', 'report-setting-automatic'],
+    ['When you ask', 'report-setting-on-request'],
+    ['Text only', 'report-setting']
+  ] as const) {
+    await modes.getByRole('radio', { name: mode }).click()
+    await captureThemes(page, testInfo, name, modes)
+  }
+  await dialog.getByRole('button', { name: 'Save' }).click()
+  await expect(dialog).toBeHidden()
+  await expect(modulesRow(page)).toContainText('Allowed')
+  await closeSettings(page)
 }
 
 /** What a person can read of each coding report without opening or choosing anything. */
@@ -120,6 +144,11 @@ test('a report shows once in the built-in view and in Pi-Bolt’s own', async ({
     await expectOneReport(chat)
     await chat.getByText(SUMMARY, { exact: true }).scrollIntoViewIfNeeded()
     await capture(page, testInfo, 'report-built-in-view')
+
+    await chooseTextOnly(page, testInfo)
+    await expectOneReport(chat)
+    await send(page, chat, 'hello there')
+    await expectReply(chat, 'Stand-in reply to: hello there')
 
     const { worktreeId } = quirky
     page = await quirky.restart()

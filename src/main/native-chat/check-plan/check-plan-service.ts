@@ -3,12 +3,10 @@
 // WHY IT NEVER STARTS A CHECK: a run costs the owner's machine and can change files, so only the
 // agent's own approved tool calls and CI run one. This reads what they did and decides what it means.
 
-import { readFile } from 'node:fs/promises'
 import type { CheckExpectation, CheckResult } from '../../../packages/plugin-sdk/check-results'
 import { isSameCheckInput } from '../../../packages/plugin-sdk/check-results'
 import type { AgentJournalToolCallItem } from '../../../shared/agent-session-journal-types'
 import type { ChatReviewLink } from '../../../shared/native-chat-review'
-import { resolveRepoConfigPathAsync } from '../../../shared/repo-config-paths'
 import type { StructuredAgentSessionLogger } from '../agent-session-wire/structured-agent-session-logger'
 import { coveredFiles, planChecks, type CheckPlan } from './check-plan'
 import {
@@ -38,6 +36,7 @@ import { ciOutcome, type ReadCiChecks } from './ci-check-evidence'
 import { permittedRun } from './command-words'
 import { evidenceId } from './evidence-id'
 import { endOf } from './finished-check-run'
+import { readPolicyText } from './policy-in-force'
 import {
   changedSince,
   commitCheckInput,
@@ -98,6 +97,7 @@ export class CheckPlanService {
   private readonly live = new Map<string, LiveRun>()
   private readonly settling = new Map<string, Set<Promise<unknown>>>()
   private readonly beginning = new Map<string, Promise<void>>()
+  private readonly lastRead = new Map<string, WorkspaceCheckInput['input']>()
 
   constructor(private readonly deps: CheckPlanServiceDeps) {}
 
@@ -123,7 +123,7 @@ export class CheckPlanService {
     if (directory === null) {
       return
     }
-    const policyText = await this.readPolicyText(directory)
+    const policyText = await readPolicyText(directory)
     const read =
       policyText !== null && readCheckPolicy(policyText)
         ? await readWorkspaceCheckInput(directory)
@@ -213,10 +213,7 @@ export class CheckPlanService {
     if (directory === null || !stored) {
       return { read: false, waiting: false }
     }
-    const { policy } = policyInForce(
-      stored.baseline.policyText,
-      await this.readPolicyText(directory)
-    )
+    const { policy } = policyInForce(stored.baseline.policyText, await readPolicyText(directory))
     const checks = (policy?.checks ?? []).filter(({ ci }) => ci)
     const commit = checks.length > 0 ? await workspaceCommit(directory) : null
     const statuses = () => {
@@ -337,6 +334,16 @@ export class CheckPlanService {
     })
   }
 
+  /** The chat's files as this process last read them: for a judgement, or around a run. */
+  lastInput(sessionId: string): WorkspaceCheckInput['input'] | null {
+    return this.lastRead.get(sessionId) ?? null
+  }
+
+  forget(sessionId: string): void {
+    this.lastRead.delete(sessionId)
+    this.deps.records.forget(sessionId)
+  }
+
   /** One check's results and what they must match, for a consumer that judges them itself. */
   async evidence(sessionId: string, checkId: string): Promise<CheckEvidence | null> {
     const judged = await this.judge(sessionId)
@@ -368,7 +375,7 @@ export class CheckPlanService {
     if (directory === null || !stored) {
       return null
     }
-    const text = await this.readPolicyText(directory)
+    const text = await readPolicyText(directory)
     const { policy } = policyInForce(stored.baseline.policyText, text)
     const matched = (policy?.checks ?? []).flatMap((check) => {
       const read = check.run && permittedRun(run.command, check.run, directory, run.cwd)
@@ -424,6 +431,7 @@ export class CheckPlanService {
       return false
     }
     const after = await readWorkspaceCheckInput(run.directory)
+    this.lastRead.set(sessionId, after.input)
     const same = isSameCheckInput(run.before.input, after.input)
     const digest = /^[0-9a-f]{64}$/.test(call.output?.digest ?? '')
       ? (call.output?.digest ?? null)
@@ -464,12 +472,13 @@ export class CheckPlanService {
       policy,
       current,
       changed: policyChanged
-    } = policyInForce(stored.baseline.policyText, await this.readPolicyText(directory))
+    } = policyInForce(stored.baseline.policyText, await readPolicyText(directory))
     const wanted = policy || requirements.coverage !== 'none' || stored.suggestions.length > 0
     if (!wanted) {
       return null
     }
     const workspace = await readWorkspaceCheckInput(directory)
+    this.lastRead.set(sessionId, workspace.input)
     const changed = await changedSince(directory, stored.baseline.workspace, workspace)
     const plan = planChecks({
       policy,
@@ -518,11 +527,6 @@ export class CheckPlanService {
       })
     }
     return { coverage: 'current', ...read.data }
-  }
-
-  private async readPolicyText(directory: string): Promise<string | null> {
-    const path = await resolveRepoConfigPathAsync(directory, 'yaml')
-    return path === null ? null : readFile(path, 'utf8')
   }
 
   private settle(sessionId: string, work: Promise<unknown>): void {

@@ -221,6 +221,10 @@ const ADDED_READ_PARAMS: Record<string, Record<string, unknown>> = {
     sessionId: SESSION,
     change: { kind: 'unpin', id: 'pin-1', revision: '1' }
   },
+  'agentSession.knowledgeChange': {
+    sessionId: SESSION,
+    change: { kind: 'delete', id: 'kn_entry-01' }
+  },
   'agentSession.readSkillFile': { sessionId: SESSION, path: 'skills/demo/SKILL.md' },
   'agentSession.subscribeSubagentTranscript': { sessionId: SESSION, runId: 'run-1' },
   'agentSession.turnBehavior': { sessionId: SESSION, turnId: 'turn-1', pair: null },

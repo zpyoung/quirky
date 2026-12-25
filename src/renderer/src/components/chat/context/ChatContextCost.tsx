@@ -260,11 +260,14 @@ export function ChatContextCost({
         )
     }
   }
+  const title = translate('components.chat.context.cost.title', 'Cost and prompt reuse')
   return (
-    <section className="space-y-2 text-xs" data-chat-context-cost={cost?.status ?? 'loading'}>
-      <h3 className="font-medium text-muted-foreground">
-        {translate('components.chat.context.cost.title', 'Cost and prompt reuse')}
-      </h3>
+    <section
+      aria-label={title}
+      className="space-y-2 border-t border-border pt-4 text-xs"
+      data-chat-context-cost={cost?.status ?? 'loading'}
+    >
+      <h3 className="text-sm font-medium">{title}</h3>
       {content()}
     </section>
   )

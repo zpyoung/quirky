@@ -117,7 +117,10 @@ export function changeWords(change: Known<TraceCacheChange>): string {
     case 'system':
       return translate('components.chat.context.cost.changeSystem', 'The instructions changed')
     case 'pins':
-      return translate('components.chat.context.cost.changePins', 'The pinned context changed')
+      return translate(
+        'components.chat.context.cost.changePins',
+        'The pinned context or project knowledge changed'
+      )
     case 'compaction':
       return translate('components.chat.context.cost.changeCompaction', 'The chat was compacted')
     case 'conversation':

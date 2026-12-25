@@ -19,7 +19,7 @@ export function extractModule(text: string, language: SourceLanguage): ModuleFac
     if (language === 'plugin') {
       return pluginManifestFacts(text)
     }
-    const { program, errors } = parse(text, {
+    const { program, comments, errors } = parse(text, {
       sourceType: 'unambiguous',
       plugins: parserPlugins(language),
       errorRecovery: true,
@@ -28,7 +28,7 @@ export function extractModule(text: string, language: SourceLanguage): ModuleFac
       allowReturnOutsideFunction: true,
       allowUndeclaredExports: true
     })
-    const recorder = new FactRecorder(new SourceText(text))
+    const recorder = new FactRecorder(new SourceText(text, comments ?? []))
     const reader = new ExpressionReader(recorder)
     const values = new ValueDeclarations(recorder, reader)
     const declarations = new DeclarationCollector(recorder, reader, values)

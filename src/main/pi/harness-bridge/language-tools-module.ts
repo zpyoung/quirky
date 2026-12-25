@@ -1,9 +1,5 @@
 import { LANGUAGE_TOOLS_CONTRACT } from '../../../shared/harness-bridge/language-tools-contract'
-import { worktreeWorkspaceKey } from '../../../shared/workspace-scope'
-import type { LanguageHost } from '../../language-navigation/language-lease'
-import type { HarnessChat } from './chat-capabilities'
-import { ChatLanguageTools } from './chat-language-tools'
-import type { EditedFileReads } from './edited-file-read'
+import type { ChatLanguageTools } from './chat-language-tools'
 import {
   defineHostModule,
   HarnessBridgeError,
@@ -15,13 +11,8 @@ const { requests } = LANGUAGE_TOOLS_CONTRACT
 const MISSING = { status: 'unavailable', reason: 'server_missing' } as const
 
 /** One chat's language tools. The workspace comes from the host, never from the extension. */
-export function languageToolsModule(
-  host: LanguageHost | null,
-  { workspace, workspaceKind }: Pick<HarnessChat, 'workspace' | 'workspaceKind'>,
-  reads: EditedFileReads
-): HostHarnessModule {
-  const workspaceId = workspaceKind === 'folder' ? workspace : worktreeWorkspaceKey(workspace)
-  const tools = host && new ChatLanguageTools(host, workspaceId, reads)
+export function languageToolsModule(tools: ChatLanguageTools | null): HostHarnessModule {
+  const share = tools?.share()
   const module = defineHostModule(LANGUAGE_TOOLS_CONTRACT, {
     requests: {
       useful: hostRequest(requests.useful, async (_params, { signal }) => ({
@@ -32,12 +23,13 @@ export function languageToolsModule(
       })),
       ask: hostRequest(
         requests.ask,
-        async (question, { signal }) => (await tools?.ask(question, signal)) ?? MISSING
+        async (question, { signal }) =>
+          (share && (await tools?.ask(question, share.until(signal)))) ?? MISSING
       ),
       check: hostRequest(
         requests.check,
         async (request, { signal }) =>
-          (await tools?.check(request, signal)) ?? {
+          (share && (await tools?.check(request, share.until(signal)))) ?? {
             files: request.paths.map((path) => ({ ...MISSING, path })),
             unchecked: 0
           }
@@ -45,5 +37,5 @@ export function languageToolsModule(
     },
     events: {}
   })
-  return { ...module, stopped: () => tools?.stop(new HarnessBridgeError('module-off')) }
+  return { ...module, stopped: () => share?.stop(new HarnessBridgeError('module-off')) }
 }
