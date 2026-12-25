@@ -1,9 +1,14 @@
 import { randomUUID } from 'node:crypto'
 import { appendFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { isDeepStrictEqual } from 'node:util'
 import type { MercurySpendRefusal } from '../../shared/mercury-spend'
 import type { MercuryProviderRoute, MercuryRouteCall } from '../mercury/mercury-messages-relay'
-import { MERCURY_SPEND_HEADERS } from '../mercury/mercury-spend-attribution'
+import { NO_REASONING } from '../mercury/mercury-provider-route'
+import {
+  MERCURY_SPEND_HEADERS,
+  type MercuryAttribution
+} from '../mercury/mercury-spend-attribution'
 import type { MercuryCallKind, MercurySpendTrigger } from '../mercury/mercury-spend-ledger'
 import {
   piDurableSpendKey,
@@ -26,17 +31,22 @@ type PiDurableModelAnswer =
   | { allowed: { url: string; headers: Record<string, string> } }
   | { refused: string }
 
+/** One attempt the worker was given and has not used yet. */
+type IssuedAttempt = { attribution: MercuryAttribution; effort: string | null }
+
 /** The spend of one message's requests to one model. */
 type Grant = { token: string; admission: string; lastTurnCall: string | null }
 
 /**
  * Answers one worker's requests to call a model. Each attempt is resolved, authorized and recorded
- * here before the worker has anywhere to send it, and what it is given is good for that attempt.
+ * here before the worker has anywhere to send it, and what it is given is good for that attempt
+ * alone: the route takes each one once, and only as it was asked for.
  */
 export class PiDurableModelRequests {
   private readonly personMessages = new Set<string>()
   private readonly routes = new Map<string, Promise<MercuryProviderRoute>>()
   private readonly grants = new Map<string, Grant>()
+  private readonly issued = new Map<string, IssuedAttempt>()
   private provider: PiDurableModelProvider | null = null
   private last: { attempt: string; outcome: PiDurableModelOutcome | null } | null = null
   private isClosed = false
@@ -102,7 +112,7 @@ export class PiDurableModelRequests {
       if ('refused' in grant) {
         return refuse(spendingRefused(grant.refused, id))
       }
-      const headers = this.headers(request.kind, attempt, grant, approved, route)
+      const attribution = this.attribute(request.kind, attempt, grant)
       this.last = { attempt, outcome: NOT_SENT }
       this.record({
         ...asked,
@@ -114,6 +124,8 @@ export class PiDurableModelRequests {
             .map(({ period, limitMicros }) => ({ period, limitMicros }))
         }
       })
+      this.issued.set(attempt, { attribution, effort: request.effort ?? null })
+      const headers = this.headers(attribution, approved, route)
       return { allowed: { url: route.baseUrl, headers } }
     } catch (error) {
       this.deps.onRecordFailed(error)
@@ -123,6 +135,7 @@ export class PiDurableModelRequests {
 
   async close(): Promise<void> {
     this.isClosed = true
+    this.issued.clear()
     const routes = await Promise.allSettled(this.routes.values())
     routes.forEach((route) => route.status === 'fulfilled' && route.value.revoke())
     this.routes.clear()
@@ -158,6 +171,7 @@ export class PiDurableModelRequests {
         holds()
           ? { model: connection.model }
           : { status: 403, message: 'The approval of this model changed.' },
+      claimAttempt: (used, effort) => this.claim(used, effort),
       authorizeUpstream: async () => access.approvals.authorize(approved),
       onCallEnded: (call) => this.ended(id, call)
     })
@@ -203,13 +217,24 @@ export class PiDurableModelRequests {
     return grant
   }
 
-  private headers(
+  private claim(used: MercuryAttribution, effort: string | null): MercurySpendRefusal | null {
+    const issued = this.issued.get(used.attemptId)
+    this.issued.delete(used.attemptId)
+    if (!issued) {
+      return 'attempt-reused'
+    }
+    // A provider that takes no effort is sent none, which is what `actual` then records.
+    const isEffortAsAsked = effort === null || effort === NO_REASONING || effort === issued.effort
+    return isEffortAsAsked && isDeepStrictEqual(used, issued.attribution)
+      ? null
+      : 'attribution-mismatch'
+  }
+
+  private attribute(
     kind: PiDurableModelRequest['kind'],
-    attempt: string,
-    grant: Grant,
-    { connection }: PiDurableApprovedModel,
-    route: MercuryProviderRoute
-  ): Record<string, string> {
+    attemptId: string,
+    grant: Grant
+  ): MercuryAttribution {
     const call = randomUUID()
     // A child that a new worker resumes has no parent call under this worker's grant.
     const parent = kind === 'delegate' ? grant.lastTurnCall : null
@@ -218,16 +243,39 @@ export class PiDurableModelRequests {
       grant.lastTurnCall = call
     }
     return {
+      grantToken: grant.token,
+      sessionId: this.deps.sessionId,
+      admissionId: grant.admission,
+      callId: call,
+      attemptId,
+      callKind: counted,
+      parentCallId: parent
+    }
+  }
+
+  private headers(
+    attribution: MercuryAttribution,
+    { connection }: PiDurableApprovedModel,
+    route: MercuryProviderRoute
+  ): Record<string, string> {
+    const { grantToken, sessionId, admissionId, callId, attemptId, callKind, parentCallId } =
+      attribution
+    const sent = {
+      [MERCURY_SPEND_HEADERS.grant]: grantToken,
+      [MERCURY_SPEND_HEADERS.session]: sessionId,
+      [MERCURY_SPEND_HEADERS.admission]: admissionId,
+      [MERCURY_SPEND_HEADERS.call]: callId,
+      [MERCURY_SPEND_HEADERS.attempt]: attemptId,
+      [MERCURY_SPEND_HEADERS.kind]: callKind,
+      [MERCURY_SPEND_HEADERS.parent]: parentCallId
+    }
+    return {
       ...(connection.protocol === 'messages'
         ? { 'x-api-key': route.token }
         : { authorization: `Bearer ${route.token}` }),
-      [MERCURY_SPEND_HEADERS.grant]: grant.token,
-      [MERCURY_SPEND_HEADERS.session]: this.deps.sessionId,
-      [MERCURY_SPEND_HEADERS.admission]: grant.admission,
-      [MERCURY_SPEND_HEADERS.call]: call,
-      [MERCURY_SPEND_HEADERS.attempt]: attempt,
-      [MERCURY_SPEND_HEADERS.kind]: counted,
-      ...(parent ? { [MERCURY_SPEND_HEADERS.parent]: parent } : {})
+      ...Object.fromEntries(
+        Object.entries(sent).flatMap(([name, value]) => (value === null ? [] : [[name, value]]))
+      )
     }
   }
 
@@ -238,7 +286,8 @@ export class PiDurableModelRequests {
     if (this.last?.attempt === attempt) {
       this.last.outcome = outcome
     }
-    const spent = this.provider?.ledger.attempt(attempt) ?? null
+    // A refused repeat has the id of the attempt that was charged, and spent nothing itself.
+    const spent = call.spendRefusal ? null : (this.provider?.ledger.attempt(attempt) ?? null)
     this.record({
       event: 'ended',
       attempt,

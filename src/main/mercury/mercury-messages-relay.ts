@@ -109,6 +109,7 @@ export class MercuryMessagesRelay {
       connection,
       authorizeUpstream: grant.authorizeUpstream,
       bounds: grant.bounds,
+      claimAttempt: grant.claimAttempt,
       onCallEnded: grant.onCallEnded
     }
     this.routes.set(id, route)
@@ -280,13 +281,16 @@ export class MercuryMessagesRelay {
       return
     }
     call.attemptId = attribution.attemptId
-    const decision = this.deps.spend.reserve({
-      ...attribution,
-      profileKey: route.profileKey,
-      launchId: route.id,
-      model: admitted.model,
-      shape: body.shape
-    })
+    const unclaimed = route.claimAttempt?.(attribution, call.effort) ?? null
+    const decision = unclaimed
+      ? { ok: false as const, reason: unclaimed }
+      : this.deps.spend.reserve({
+          ...attribution,
+          profileKey: route.profileKey,
+          launchId: route.id,
+          model: admitted.model,
+          shape: body.shape
+        })
     if (!decision.ok) {
       route.onCallEnded?.({ ...call, spendRefusal: decision.reason })
       refuseSpend(response, decision.reason, route.protocol)

@@ -1,8 +1,9 @@
 import { randomUUID } from 'node:crypto'
 import { expect, it } from 'vitest'
-import type { MercuryRouteCall } from './mercury-messages-relay'
+import type { MercuryRouteCall, MercuryRouteGrant } from './mercury-messages-relay'
 import {
   attributedTurn,
+  chatRequest,
   fakeUpstream,
   grant,
   KEYS,
@@ -14,7 +15,11 @@ import {
 
 const ask = { ...messages(), stream: false, output_config: { effort: 'high' } }
 
-async function openRoute(status: number, reply: unknown) {
+async function openRoute(
+  status: number,
+  reply: unknown,
+  connection?: MercuryRouteGrant['connection']
+) {
   const upstream = await fakeUpstream((_seen, response) => {
     response.writeHead(status, { 'content-type': 'application/json' })
     response.end(JSON.stringify(reply))
@@ -24,7 +29,10 @@ async function openRoute(status: number, reply: unknown) {
   const route = await relay.issue({
     ...grant('profile-a', REF_A),
     bounds: { efforts: ['high'], maxOutputTokens: 2_048 },
-    onCallEnded: (call) => calls.push({ ...call })
+    onCallEnded: (call) => calls.push({ ...call }),
+    ...(connection
+      ? { connection, authorizeUpstream: async () => ({ url: upstream.url, headers: {} }) }
+      : {})
   })
   const headers = attributedTurn(spend, route)
   return { upstream, route, calls, headers, spend }
@@ -72,6 +80,7 @@ it('tells it apart from a call the provider refused, and never quotes the key', 
 
 it.each([
   ['effort', { output_config: { effort: 'max' } }],
+  ['thinking', { thinking: { type: 'enabled', budget_tokens: 1_024 }, output_config: {} }],
   ['output', { max_tokens: 2_049 }]
 ])('sends nothing that asks for more %s than its route allows', async (_name, more) => {
   const { upstream, route, calls, headers } = await openRoute(200, answered)
@@ -79,4 +88,42 @@ it.each([
   expect(reply.status).toBe(400)
   expect(upstream.seen).toEqual([])
   expect(calls).toEqual([])
+})
+
+const OPENROUTER = {
+  provider: 'openrouter',
+  model: ask.model,
+  protocol: 'chat',
+  billing: { kind: 'token', rates: { input: 2, output: 10, cacheRead: 2, cacheWrite: 2 } }
+} as const
+const chat = { ...chatRequest(ask.model, false), max_tokens: 1_024 }
+
+it.each(['high', 'none'])('reads the effort "%s" as OpenRouter is sent it', async (effort) => {
+  const { upstream, route, calls, headers } = await openRoute(200, answered, OPENROUTER)
+  const reply = await post(
+    route.baseUrl,
+    route.token,
+    { ...chat, reasoning: { effort } },
+    { auth: 'bearer', headers: headers() }
+  )
+  expect(reply.status).toBe(200)
+  expect(JSON.parse(upstream.seen[0]?.body ?? '')).toMatchObject({ reasoning: { effort } })
+  expect(calls).toMatchObject([{ end: 'answered', effort }])
+})
+
+it.each([
+  { reasoning: { effort: 'max' } },
+  { reasoning_effort: 'high', reasoning: { effort: 'max' } },
+  { reasoning: { max_tokens: 1_000 } },
+  { reasoning: { enabled: true } }
+])('refuses reasoning nobody approved for OpenRouter: %j', async (reasoning) => {
+  const { upstream, route, headers } = await openRoute(200, answered, OPENROUTER)
+  const reply = await post(
+    route.baseUrl,
+    route.token,
+    { ...chat, ...reasoning },
+    { auth: 'bearer', headers: headers() }
+  )
+  expect(reply.status).toBe(400)
+  expect(upstream.seen).toEqual([])
 })
