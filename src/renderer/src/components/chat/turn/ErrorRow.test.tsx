@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { agentSessionFailureWords } from '../../../../../shared/agent-session-failure-words'
 import type { RenderItemOf } from '../chat-turns'
 import { ChatErrorActionsProvider } from './chat-error-actions'
 import { ErrorRow } from './ErrorRow'
@@ -46,10 +47,13 @@ describe('ErrorRow', () => {
     expect(screen.queryByRole('button', { name: 'Open in terminal' })).toBeNull()
   })
   it('offers no Restart for a chat that Quirky never starts again', () => {
-    const failure = { kind: 'chatLimitReached' } as const
+    const words = agentSessionFailureWords(
+      { kind: 'chatLimitReached' },
+      { agentName: 'Claude', surface: 'row' }
+    )
     render(
       <ChatErrorActionsProvider actions={{ onRestart: vi.fn(), onOpenInTerminal: vi.fn() }}>
-        <ErrorRow item={{ ...item, body: { kind: 'status', text: 'limit reached', failure } }} />
+        <ErrorRow item={{ ...item, body: { kind: 'status', ...words } }} />
       </ChatErrorActionsProvider>
     )
     expect(screen.queryByRole('button', { name: 'Restart' })).toBeNull()
