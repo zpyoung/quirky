@@ -1,16 +1,27 @@
+import {
+  isEditorFileShownInAnotherTab,
+  isEditorTabContentType
+} from '@/store/slices/editor/tabs/editor-tab-content-type'
 import type { AppState } from '../store/types'
-
-const EDITOR_SESSION_CONTENT_TYPES = new Set(['editor', 'diff', 'conflict-review', 'check-details'])
+import {
+  notifyHostOfMirroredEditorClose,
+  type MirroredEditorCloseState
+} from './close-mirrored-editor-tab'
 
 export function closeMobileSessionTabInStore(
-  store: Pick<AppState, 'unifiedTabsByWorktree' | 'openFiles' | 'closeFile' | 'closeUnifiedTab'>,
+  store: MirroredEditorCloseState & Pick<AppState, 'closeFile' | 'closeUnifiedTab'>,
   worktreeId: string,
   tabId: string
 ): boolean {
-  const unifiedTab = (store.unifiedTabsByWorktree[worktreeId] ?? []).find(
-    (tab) => tab.id === tabId || tab.entityId === tabId
-  )
-  if (unifiedTab && EDITOR_SESSION_CONTENT_TYPES.has(unifiedTab.contentType)) {
+  const tabs = store.unifiedTabsByWorktree[worktreeId] ?? []
+  const addressedTab = tabs.find((tab) => tab.id === tabId)
+  const unifiedTab = addressedTab ?? tabs.find((tab) => tab.entityId === tabId)
+  if (unifiedTab && isEditorTabContentType(unifiedTab.contentType)) {
+    // A file id names the whole file; a tab id names one view of it.
+    if (addressedTab && isEditorFileShownInAnotherTab(tabs, addressedTab.entityId, tabId)) {
+      notifyHostOfMirroredEditorClose(store, worktreeId, addressedTab.entityId, tabId)
+      return store.closeUnifiedTab(tabId) !== null
+    }
     store.closeFile(unifiedTab.entityId)
     return true
   }
