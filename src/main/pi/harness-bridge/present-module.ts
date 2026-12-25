@@ -11,12 +11,21 @@ import {
 import type { RecordedChecks } from '../../../shared/harness-bridge/report-templates/recorded-checks'
 import { withTimeout } from '../../../shared/promise-timeout-fallback'
 import { reportAsWritten, reportViewId } from '../../native-chat/evidence-cards/report-view-id'
+import {
+  answersIn,
+  followUpText,
+  proposalSchema,
+  type AnsweredProposal,
+  type Proposal
+} from './decision-follow-up'
 import { defineHostModule, hostRequest, type HostModuleCall } from './host-module'
 
 const { requests } = PRESENT_CONTRACT
 // Judging a large repository takes a while, and the tool waits four seconds for its answer.
 const CHECKS_LIMIT_MS = 2000
-type PresentCall = z.infer<typeof requests.publish.params>
+const PROPOSAL = 'asked'
+type PresentCall = z.infer<typeof requests.receipt.params>
+type PublishCall = z.infer<typeof requests.publish.params>
 type Published = z.infer<typeof requests.publish.result>
 type Receipt = Extract<Published, { status: 'shown' }>['receipt']
 
@@ -34,7 +43,18 @@ const receiptFor = (
 const recordedChecks = async ({ checks }: HostModuleCall): Promise<RecordedChecks> =>
   checks ? withTimeout<RecordedChecks>(checks.current(), CHECKS_LIMIT_MS, 'unreadable') : null
 
-async function publish(params: PresentCall, call: HostModuleCall): Promise<Published> {
+const workspaceFiles = async ({ checks }: HostModuleCall): Promise<string | null> =>
+  checks ? withTimeout<string | null>(checks.files(), CHECKS_LIMIT_MS, null) : null
+
+const proposals = (call: HostModuleCall): Proposal[] => call.reported(PROPOSAL, proposalSchema)
+
+/** Stores what is about to be asked. False when it wasn't stored, so it must not be asked. */
+function remembered(call: HostModuleCall, proposal: Proposal): boolean {
+  call.remember(PROPOSAL, proposal.viewId, proposal)
+  return proposals(call).some(({ viewId }) => viewId === proposal.viewId)
+}
+
+async function publish(params: PublishCall, call: HostModuleCall): Promise<Published> {
   const adapted = adaptReport(params.report)
   if (!adapted.ok) {
     return { status: 'refused', errors: adapted.errors }
@@ -56,20 +76,39 @@ async function publish(params: PresentCall, call: HostModuleCall): Promise<Publi
       : { status: 'unavailable' }
   }
   // Read after the call's row, so a check that ran just before it is already recorded.
-  const drawn = adapted.asksForChecks
-    ? adaptReport(params.report, await recordedChecks(call))
-    : adapted
+  const wantsAnswer = params.ask === true && adapted.decision !== null && call.views.takesAnswers()
+  const [recorded, files] = await Promise.all([
+    adapted.asksForChecks ? recordedChecks(call) : null,
+    wantsAnswer ? workspaceFiles(call) : null
+  ])
+  const asking = wantsAnswer ? adaptReport(params.report, recorded, null, true) : null
+  const drawn =
+    asking?.ok &&
+    asking.asks &&
+    asking.decision &&
+    remembered(call, {
+      viewId,
+      template: asking.template,
+      title: asking.spec.title,
+      decision: asking.decision,
+      files
+    })
+      ? asking
+      : adaptReport(params.report, recorded)
   if (!drawn.ok) {
     return { status: 'refused', errors: drawn.errors }
   }
   const { spec, summary, template, decision } = drawn
   const opened = await call.views.open({ viewId, spec, summary, signal: call.signal })
   call.signal.throwIfAborted()
+  // Read from the chat: a call that is asked again may find its question open or answered.
+  const asks = opened.ok && (await call.views.asks(viewId))
   return opened.ok
     ? {
         status: 'shown',
         receipt: receiptFor(call, viewId, opened.version, template),
-        ...(decision ? { decision } : {})
+        ...(decision ? { decision } : {}),
+        ...(asks ? { asks } : {})
       }
     : { status: 'unavailable' }
 }
@@ -88,13 +127,46 @@ async function receipt(
   }
   const viewId = callViewId(call.scope.session, params)
   const version = await call.views.version(viewId)
-  return { receipt: version === null ? null : receiptFor(call, viewId, version, template) }
+  return version === null
+    ? { receipt: null }
+    : {
+        receipt: receiptFor(call, viewId, version, template),
+        ...((await call.views.asks(viewId)) ? { asks: true } : {})
+      }
+}
+
+async function answer(
+  { text }: z.infer<typeof requests.answer.params>,
+  call: HostModuleCall
+): Promise<z.infer<typeof requests.answer.result>> {
+  const { views } = call
+  const asked = proposals(call).toReversed()
+  if (!views || asked.length === 0) {
+    return { text: null }
+  }
+  const answered: AnsweredProposal[] = []
+  for (const [index, proposal] of asked.entries()) {
+    const found = await views.answer(proposal.viewId)
+    if (found) {
+      const newerReport = asked
+        .slice(0, index)
+        .some(({ template, title }) => template === proposal.template && title === proposal.title)
+      answered.push({ proposal, answer: found, newerReport })
+    }
+  }
+  const carried = answersIn(text, answered)
+  if (carried.length === 0) {
+    return { text: null }
+  }
+  const files = await workspaceFiles(call)
+  return { text: carried.map((each) => followUpText(each, files)).join('\n\n') }
 }
 
 export const present = defineHostModule(PRESENT_CONTRACT, {
   requests: {
     publish: hostRequest(requests.publish, publish),
-    receipt: hostRequest(requests.receipt, receipt)
+    receipt: hostRequest(requests.receipt, receipt),
+    answer: hostRequest(requests.answer, answer)
   },
   events: {}
 })

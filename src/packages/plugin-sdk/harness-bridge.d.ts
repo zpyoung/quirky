@@ -290,13 +290,19 @@ export type HarnessModuleMessages = {
   present: {
     requests: {
       publish: {
-        params: PresentCall
+        /** `ask` puts the choice the rows offer to the person. */
+        params: { callId: string; report: unknown; ask?: boolean }
         result:
-          | { status: 'shown'; receipt: ViewReceipt; decision?: DecisionDescriptor }
+          /** With `asks` the report holds the question, and its answer is the person's next message.
+           *  Without it nobody was asked, whatever `ask` said. */
+          | { status: 'shown'; receipt: ViewReceipt; decision?: DecisionDescriptor; asks?: true }
           | { status: 'refused'; errors: { path: string; message: string }[] }
           | { status: 'unavailable' }
       }
-      receipt: { params: PresentCall; result: { receipt: ViewReceipt | null } }
+      receipt: { params: PresentCall; result: { receipt: ViewReceipt | null; asks?: true } }
+      /** What Quirky holds about the answers in a message of the person: what was chosen, what was
+       *  not, and what changed since. Null when it holds none. At most 16,000 characters. */
+      answer: { params: { text: string }; result: { text: string | null } }
     }
     events: Record<never, never>
     commands: Record<never, never>

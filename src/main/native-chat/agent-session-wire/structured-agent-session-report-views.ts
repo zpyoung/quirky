@@ -211,7 +211,7 @@ function summaryBody(text: string): AgentJournalItemBody {
   return { kind: 'message', role: 'assistant', blocks: [{ type: 'text', text }] }
 }
 
-function summaryIdentity(viewId: string): AgentJournalItemIdentity {
+export function summaryIdentity(viewId: string): AgentJournalItemIdentity {
   return { provider: 'quirky', clientMessageId: `visual-summary:${viewId}` }
 }
 

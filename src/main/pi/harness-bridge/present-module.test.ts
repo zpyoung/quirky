@@ -1,7 +1,9 @@
 import { afterEach, expect, it, vi } from 'vitest'
 import type { VerificationChecklist } from '../../../shared/verification-checklist'
+import type { ViewSpec } from '../../../shared/view-spec/view-spec-types'
 import type { ChatCards } from '../../native-chat/evidence-cards/evidence-cards'
 import type { HostModuleCall } from './host-module'
+import type { ReportAnswer } from '../../native-chat/agent-session-wire/structured-agent-session-report-answers'
 import { present } from './present-module'
 
 const REPORT = {
@@ -13,8 +15,13 @@ const REPORT = {
 /** One chat whose views are only remembered; the journal behind them has its own tests. */
 function openChat(
   checks: HostModuleCall['checks'] = null,
-  cards: ChatCards = { show: async () => null, find: async () => null, accessChanged: () => {} }
+  cards: ChatCards = { show: async () => null, find: async () => null, accessChanged: () => {} },
+  takesAnswers = false
 ) {
+  const opened: ViewSpec[] = []
+  const stored: unknown[] = []
+  const answers = new Map<string, ReportAnswer>()
+  let keeps = true
   const versions = new Map<string, number>()
   const summaries: string[] = []
   const call: HostModuleCall = {
@@ -26,7 +33,8 @@ function openChat(
     capabilities: null,
     signal: new AbortController().signal,
     views: {
-      open: async ({ viewId, summary }) => {
+      open: async ({ viewId, spec, summary }) => {
+        opened.push(spec)
         summaries.push(summary)
         versions.set(viewId, 1)
         return { ok: true, viewId, version: 1 }
@@ -34,16 +42,32 @@ function openChat(
       version: async (viewId) => versions.get(viewId) ?? null,
       revise: () => Promise.reject(new Error('only a card is revised')),
       summarize: () => Promise.reject(new Error('only a card is revised')),
-      cards
+      cards,
+      takesAnswers: () => takesAnswers,
+      asks: async () => opened.at(-1)?.interaction !== undefined,
+      answer: async (viewId) => answers.get(viewId) ?? null
     },
     toolStarted: async () => {},
-    reported: () => [],
+    reported: (_name, schema) => stored.map((payload) => schema.parse(payload)),
+    remember: (_name, _id, payload) => {
+      if (keeps) {
+        stored.push(payload)
+      }
+    },
     command: () => {},
     note: () => {}
   }
   return {
     summaries,
-    publish: (report: unknown) => present.requests.publish({ callId: 'call-1', report }, call),
+    opened,
+    stored,
+    answers,
+    keepNothing: () => {
+      keeps = false
+    },
+    publish: (report: unknown, ask?: boolean) =>
+      present.requests.publish({ callId: 'call-1', report, ...(ask ? { ask } : {}) }, call),
+    answer: (text: string) => present.requests.answer({ text }, call),
     receipt: (report: unknown) => present.requests.receipt({ callId: 'call-1', report }, call)
   }
 }
@@ -102,6 +126,7 @@ const recorded = (current: () => Promise<VerificationChecklist | null>) => ({
   current,
   checklist: () => Promise.reject(new Error('waits for the turn to end')),
   evidence: async () => null,
+  files: async () => null,
   linkTests: async () => {},
   decideCorrection: () => Promise.reject(new Error('not asked')),
   settleCorrection: () => {}
@@ -177,4 +202,71 @@ it('shows a card once as a plain report where no request can be followed', async
   const shown = await chat.publish(PROGRESS)
   expect(shown).toMatchObject({ status: 'shown', receipt: { version: 1 } })
   expect(await chat.receipt(PROGRESS)).toEqual({ receipt: Object(shown).receipt })
+})
+
+const NO_CARDS = { show: async () => null, find: async () => null, accessChanged: () => {} }
+
+it('asks beside the report where the chat takes answers, and only what it stored first', async () => {
+  const chat = openChat(null, NO_CARDS, true)
+  expect(await chat.publish(PLAN, true)).toMatchObject({ status: 'shown', asks: true })
+  expect(chat.opened[0]?.interaction).toBeDefined()
+  expect(chat.stored).toMatchObject([
+    { title: 'Plan', files: null, decision: { options: [{ id: 'test' }, { id: 'fix' }] } }
+  ])
+})
+
+it.each<[string, boolean, (chat: ReturnType<typeof openChat>) => void, unknown, boolean]>([
+  ['the chat takes no answers', false, () => {}, PLAN, true],
+  ['the question could not be stored', true, (chat) => chat.keepNothing(), PLAN, true],
+  ['the report has nothing to choose', true, () => {}, REPORT, true],
+  ['the agent did not ask', true, () => {}, PLAN, false]
+])(
+  'shows the same report without a question when %s',
+  async (_why, takes, prepare, report, ask) => {
+    const chat = openChat(null, NO_CARDS, takes)
+    prepare(chat)
+    const shown = await chat.publish(report, ask)
+    expect(shown).toMatchObject({ status: 'shown' })
+    expect(shown).not.toHaveProperty('asks')
+    expect(chat.stored).toEqual([])
+
+    const plain = openChat()
+    await plain.publish(report)
+    expect(chat.opened).toEqual(plain.opened)
+    expect(chat.summaries).toEqual(plain.summaries)
+  }
+)
+
+it('answers for a message only what the chat recorded about its own question', async () => {
+  const chat = openChat(null, NO_CARDS, true)
+  const text = 'My answer to "Plan": Send this choice\n\n- Which steps? test · Add a test'
+  expect(await chat.answer(text)).toEqual({ text: null })
+
+  const shown = await chat.publish(PLAN, true)
+  // The words alone, as a tool or an agent could write them, are no answer.
+  expect(await chat.answer(text)).toEqual({ text: null })
+
+  chat.answers.set(Object(shown).receipt.viewId, {
+    text,
+    superseded: false,
+    wroteSince: false,
+    reply: {
+      viewVersion: 1,
+      messageId: 'message-1',
+      actionId: 'submit',
+      actionLabel: 'Send this choice',
+      fields: [
+        {
+          id: 'choice',
+          question: 'Which steps?',
+          value: ['test'],
+          optionLabels: ['test · Add a test']
+        }
+      ]
+    }
+  })
+  expect(await chat.answer(text)).toEqual({
+    text: expect.stringContaining('- Chosen: test\n- Not chosen: fix')
+  })
+  expect(await chat.answer('Do all of it')).toEqual({ text: null })
 })

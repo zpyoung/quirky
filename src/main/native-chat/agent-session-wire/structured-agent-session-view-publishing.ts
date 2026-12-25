@@ -31,6 +31,10 @@ import {
 } from './structured-agent-session-mutation-context'
 import type { MutationPlan } from './structured-agent-session-mutation-plans'
 import { structuredAgentSessionConversationFence } from './structured-agent-session-provider-child'
+import {
+  createReportAnswers,
+  type SessionReportAnswers
+} from './structured-agent-session-report-answers'
 import { createReportViews, type SessionReportViews } from './structured-agent-session-report-views'
 import { isViewSuperseded } from './structured-agent-session-view-superseded'
 import {
@@ -51,7 +55,7 @@ type ViewMutation<TInput> = TInput & { envelope: AgentSessionMutationEnvelope }
 
 export type StructuredAgentSessionViews = ReturnType<typeof createHostViews>
 /** One chat's reports, and those Quirky keeps current. */
-export type ChatReports = SessionReportViews & { cards: ChatCards }
+export type ChatReports = SessionReportViews & SessionReportAnswers & { cards: ChatCards }
 
 /** Takes the context fresh per call, as the host's other mutations do. */
 export function createHostViews(
@@ -168,6 +172,11 @@ export function createHostViews(
     /** One chat's reports, for the host's own modules; no client can reach them. */
     reports: (sessionId: string): ChatReports => ({
       ...writer(sessionId),
+      ...createReportAnswers({
+        takesAnswers,
+        record: () => context().deps.store.getRecord(sessionId),
+        journal: () => journal(sessionId)
+      }),
       cards: cards.of(sessionId)
     }),
     /** One journal commit, or a journal that was just opened. */
