@@ -51,6 +51,15 @@ export function stageHandoffRule(
     : { policy: 'continue', reason: 'making_progress' }
 }
 
+function hasRejected(state: StageRunState, session: StageSessionBinding): boolean {
+  return (
+    session.role === 'check' &&
+    state.verdicts.some(
+      ({ status, attempt }) => status === 'fail' && (attempt ?? 0) >= session.attempt
+    )
+  )
+}
+
 function sideAfter(
   stage: PipelineStage,
   state: StageRunState,
@@ -63,9 +72,7 @@ function sideAfter(
   }
   const needsAuthor =
     stage.gate.kind !== 'reviewer' ||
-    state.verdicts.some(
-      ({ status, attempt }) => status === 'fail' && (attempt ?? 0) >= last.attempt
-    ) ||
+    hasRejected(state, last) ||
     state.gateResults.some(
       ({ reason, attempt }) => reason === 'workspace_dirty' && attempt === state.attempts
     )
@@ -74,7 +81,8 @@ function sideAfter(
 
 /**
  * The session a one-off stage that uses handoffs needs in place of its last one: after a failed check,
- * an answer that sent it back, or a session that was lost. Null while the last one is still at work.
+ * an answer that sent it back or allowed another round, or a session that was lost. Null while the
+ * last one is still at work.
  */
 export function nextStageSession(
   run: PipelineRunRecord,
@@ -91,11 +99,14 @@ export function nextStageSession(
     ({ optionId }) => optionId === 'send-back'
   )
   const lost = wasLost(state, last)
+  const rejected = hasRejected(state, last)
+  // The owner can allow another round before the reviewer has handed its rejection over.
+  const anotherRound = rejected && state.round > (last.round ?? state.round)
   const kept = state.keptSession?.attempts === state.attempts && last.endedAt === null
-  if (!lost && !sentBack && (!checked || kept)) {
+  if (!lost && !sentBack && !anotherRound && (!checked || kept)) {
     return null
   }
-  const side = checked ? sideAfter(stage, state, last) : sentBack ? author : last.role
+  const side = checked || rejected ? sideAfter(stage, state, last) : sentBack ? author : last.role
   return {
     side,
     relaunchOf: lost && !sentBack && side === last.role ? last.sessionId : null,

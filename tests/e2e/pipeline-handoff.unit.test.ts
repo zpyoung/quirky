@@ -379,6 +379,42 @@ describe('pipeline handoffs', () => {
     expect(f.starts.at(-1)?.prompt).toContain('Empty input still fails.')
   })
 
+  it.each(['answered', 'lost'] as const)(
+    'starts the fixer, not another review, once a reviewer that rejected the work is %s',
+    async (event) => {
+      const f = new OneOffPipelineRun()
+      await f.start({
+        handoff: { policy: 'handoff' },
+        gate: { kind: 'reviewer' },
+        rounds: {
+          mode: 'check-then-fix',
+          max: event === 'answered' ? 1 : 5,
+          check: { prompt: 'Review it.' },
+          fix: {}
+        }
+      })
+      await f.reject(0, 'Empty input still fails.')
+      if (event === 'answered') {
+        expect((await f.handOver(0)).outcome).toBe('needs-approval')
+        await f.answer('more-rounds', 'Try the lexer first')
+        expect(f.starts[1]?.prompt).toContain('Try the lexer first')
+      } else {
+        await f.tick()
+        expect(f.starts).toHaveLength(1)
+        f.loseSession()
+        await f.tick()
+      }
+      await f.tick()
+      expect(f.starts.map(({ role }) => role)).toEqual(['check', 'fix'])
+      expect(f.starts[1]?.prompt).toContain('Empty input still fails.')
+      expect(f.stage.relaunches).toBe(0)
+
+      await f.handOver(1)
+      await f.tick()
+      expect(f.starts.map(({ role }) => role)).toEqual(['check', 'fix', 'check'])
+    }
+  )
+
   it('chooses less context when an adaptive stage stops making progress', async () => {
     const f = new OneOffPipelineRun()
     await f.start({ handoff: { policy: 'adaptive' }, gate: { ...shellGate, attempts: 9 } })

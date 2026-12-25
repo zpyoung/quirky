@@ -63,7 +63,7 @@ A stage with rounds can set it for each side (`rounds.check.handoff`, `rounds.fi
 - **Never passed on:** transcripts, findings written for evaluators, or what a resource's provider marks as private.
 - **Verified** means a check this plugin ran on the current commit, or a review from the reviewer it started. A folder has no commit to compare, so its failures are left out as `input_unknown`.
 - **Not isolated:** agents share the workspace, and the host can't report an agent's own memory. Every manifest says so with `workspace_shared` and `memory_not_verified`. Uncommitted changes stay, and the new agent is told to keep them.
-- **Limits stay:** a new session doesn't reset attempts, relaunches, spending or approvals. A lost session uses one of `limits.relaunches`.
+- **Limits stay:** a new session doesn't reset attempts, relaunches, spending or approvals. A lost session uses one of `limits.relaunches`, unless it was a reviewer that had already rejected the work: then the fixer starts.
 - **When it pauses:** a required resource that is withdrawn, changed or can't be read asks the owner instead of starting. Nothing reads resources yet, so a required one always pauses.
 - **Late results:** the start is saved before the agent is launched, and from then on a hand-over or review with an older `handoffId` is refused. A reviewer's `handoffId` is described under [Which reviewer reported](#which-reviewer-reported).
 - **Workstreams:** a workstream's coordinator starts its own agents, so this applies to one-off runs.
