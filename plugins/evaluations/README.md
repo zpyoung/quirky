@@ -475,6 +475,9 @@ source or lose the system's key store, private cases can't be read again. Keep t
   a project's access, because the panel can't reach its data afterwards.
 - To remove everything, uninstall the plugin, then delete `plugin-data/quirky.evaluations/`.
 
+Experiments aren't stored yet. `src/records/records-schema.ts` has their tables, but it isn't in
+`MIGRATIONS`, so only tests create them.
+
 Pausing, disabling or uninstalling Evaluations doesn't affect Pipelines, which never calls it.
 
 ## Extending it
@@ -498,3 +501,23 @@ Pausing, disabling or uninstalling Evaluations doesn't affect Pipelines, which n
   records, map them to `DeliveryRecord` and pass them to `seed`.
 - Append to `MIGRATIONS` in `src/store/evaluations-db.ts` for new tables. Never edit a shipped entry.
 - Each panel view is a function in `src/ui/` that returns elements for the data it is given.
+
+### Experiments
+
+An experiment runs a baseline and up to eight candidates on the same cases and decides from the
+paired differences whether each candidate is good enough. No screen or job uses this code yet. Only
+tests do, with a scripted launcher.
+
+- `src/evidence/` holds the terms that every comparison shares: revisions, digests, intervals and
+  verdicts. `src/experiments/` holds the plan, the trial ledger, the runner and the decision.
+  `src/records/` stores them.
+- A plan is frozen under a digest, and any change makes another experiment. Its `nature` stays on
+  every verdict, so simulated results can't pass for measured ones. `openExperiment` refuses
+  `measured` plans until there is a real launcher.
+- `advanceExperiment` takes one step: it asks about sent trials, starts what may start, and stores
+  one verdict per candidate at the end. Call it again after a crash. The request is stored before it
+  is sent, and a lost answer is looked up under the same operation ID.
+- A real launcher or scorer implements the types in `src/experiments/trial-ports.ts`. The runner
+  relies on three promises: one operation ID starts at most one run, a refusal is saved under its
+  ID, and an expired request never starts. Return null for a cost or score you don't know, never 0.
+- The runner stops a trial that passes its limits when it next looks, so running work can go over.

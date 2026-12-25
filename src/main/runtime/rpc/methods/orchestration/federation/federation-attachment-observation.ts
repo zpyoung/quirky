@@ -88,7 +88,7 @@ export async function inspectRemoteAttachment(
   return { terminal, exact, status: 'live', agentWait }
 }
 
-/** The fleet and show verdict: the terminal's, upgraded to `exited` only on this host's proof. */
+/** The fleet, show and stop verdict: the terminal's, upgraded to `exited` only on this host's proof. */
 export async function observeRemoteAttachmentLiveness(
   runtime: WorkerTerminalReleaseRuntime,
   dispatchId: string

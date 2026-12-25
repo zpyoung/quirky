@@ -9,6 +9,9 @@ export type OwnedSessionTeardownEntryPoint =
   | 'sleep'
   | 'disconnect'
 
+/** Keeps a project removal's terminal stops inside the client's 15 s RPC timeout. */
+export const PROJECT_TERMINAL_STOP_BUDGET_MS = 10_000
+
 /** `stop-pending-28445`: decided, but the stop itself lands with #28445. */
 type OwnedSessionTeardownDecision = 'stop' | 'retain' | 'stop-pending-28445'
 
