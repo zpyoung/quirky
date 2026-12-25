@@ -370,6 +370,49 @@ describe('directory-shaped agents', () => {
     })
   })
 
+  it.each([
+    ['its own root', OMP_ROOT],
+    ["Pi's root, where an omp row can also sit", PI_ROOT]
+  ])("plans omp's artifact directory before a transcript under %s", (_label, root) => {
+    const stem = '2026-05-01T10-00-00-000Z_0199a000-0000-7000-8000-000000000002'
+    const filePath = join(root, '-repo-app', `${stem}.jsonl`)
+    const roots = [OMP_ROOT, PI_ROOT]
+    const result = validateAiVaultSessionDeleteTarget({
+      agent: 'omp',
+      filePath,
+      executionHostId: 'local',
+      rootOptions: { ompSessionsDir: OMP_ROOT, piSessionsDir: PI_ROOT }
+    })
+
+    expect(result).toEqual({
+      allowed: true,
+      agent: 'omp',
+      resolvedPath: filePath,
+      removals: [
+        { path: join(root, '-repo-app', stem), kind: 'directory', roots },
+        { path: filePath, kind: 'file', roots }
+      ]
+    })
+  })
+
+  // `..jsonl` has the stem '.', which would resolve to the workspace dir itself.
+  it.each(['session-1.jsonl', '..jsonl'])(
+    'plans only the transcript for an omp file without a stamped name (%s)',
+    (fileName) => {
+      const filePath = join(OMP_ROOT, '-repo-app', fileName)
+      const result = validateAiVaultSessionDeleteTarget({
+        agent: 'omp',
+        filePath,
+        executionHostId: 'local',
+        rootOptions: { ompSessionsDir: OMP_ROOT, piSessionsDir: PI_ROOT }
+      })
+
+      expect(result.allowed && result.removals).toEqual([
+        { path: filePath, kind: 'file', roots: [OMP_ROOT, PI_ROOT] }
+      ])
+    }
+  )
+
   it('rejects a Task subagent transcript, which is only ever removed with its parent', () => {
     const result = validateAiVaultSessionDeleteTarget({
       agent: 'claude',

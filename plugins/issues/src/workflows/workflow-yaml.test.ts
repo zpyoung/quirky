@@ -525,6 +525,15 @@ describe('what a step names must exist on the host', () => {
     ])
   })
 
+  it('rejects a pipeline on a new workstream, which cannot run one', () => {
+    const raw = workflowYaml(
+      '  a:\n    action: new_workstream\n    pipeline: bug-fix\n    done: end\n'
+    )
+    expect(validationProblems(raw)).toEqual([
+      expect.objectContaining({ code: 'pipeline_invalid', stepId: 'a', field: 'pipeline' })
+    ])
+  })
+
   it('needs a repo when the project has none or several, and checks the one named', () => {
     const none = context({ repoIds: [] })
     const several = context({ repoIds: ['quirky', 'mobile'] })

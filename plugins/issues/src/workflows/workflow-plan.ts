@@ -1,6 +1,10 @@
 import type { DatabaseSync } from 'node:sqlite'
 import { canonicalJson, planContent } from './plan-content.mjs'
-import { oneOffPipelineBlock, oneOffPipelineBlockReason } from './pipeline-selection'
+import {
+  NEW_WORKSTREAM_PIPELINE_REASON,
+  oneOffPipelineBlock,
+  oneOffPipelineBlockReason
+} from './pipeline-selection'
 import type { PipelineDefinition, PipelineLibraryEntry } from './pipeline-selection'
 import { IssuesError } from '../issues-error'
 import type { IssueRecord } from '../issue-types'
@@ -99,6 +103,11 @@ async function pickPipeline(
   issue: IssueRecord,
   deps: PlanDeps
 ): Promise<{ entry: PipelineLibraryEntry | null } | PlanFailure> {
+  if (step.action === 'new_workstream') {
+    return step.pipeline === undefined
+      ? { entry: null }
+      : failure('pipeline_invalid', NEW_WORKSTREAM_PIPELINE_REASON)
+  }
   const library = await deps.pipelines.list()
   if (step.pipeline !== undefined) {
     const named = library.find((entry) => entry.id === step.pipeline)
@@ -109,12 +118,9 @@ async function pickPipeline(
   const fallback = library.find(
     (entry) => entry.valid && entry.definition?.defaultFor.includes(issue.kind)
   )
-  if (fallback) {
-    return { entry: fallback }
-  }
-  return step.action === 'worktree_run'
-    ? failure('pipeline_not_found', `No pipeline is set for ${issue.kind} issues`)
-    : { entry: null }
+  return fallback
+    ? { entry: fallback }
+    : failure('pipeline_not_found', `No pipeline is set for ${issue.kind} issues`)
 }
 
 async function resolveRepoWork(
@@ -150,9 +156,13 @@ async function resolveRepoWork(
     return failure('repo_unavailable', `Repo ${repoId} isn't available on this host`)
   }
   const baseRef = step.base ?? (await deps.planning.baseRefFor({ repoId, worktreeId: null }))
-  return baseRef
-    ? { repoId, baseRef, workspaceKey: null, label: `${label}/${baseRef}` }
-    : failure('repo_unavailable', `No base branch could be found for ${label}`)
+  if (baseRef) {
+    return { repoId, baseRef, workspaceKey: null, label: `${label}/${baseRef}` }
+  }
+  // Pipelines needs a workspace this plan can't name yet, so a base alone would not make it run.
+  return step.action === 'worktree_run'
+    ? failure('repo_unavailable', "Worktree runs aren't supported for Git projects yet")
+    : { repoId, baseRef: null, workspaceKey: null, label: `${label} (default branch)` }
 }
 
 /**
@@ -202,10 +212,7 @@ export async function resolvePlan(
   }
   const { entry } = picked
   if (entry) {
-    const block = oneOffPipelineBlock(
-      entry,
-      deps.project.isFolder && step.action === 'worktree_run'
-    )
+    const block = oneOffPipelineBlock(entry, deps.project.isFolder)
     if (block !== null) {
       const reason = oneOffPipelineBlockReason(block, entry.definition)
       return { plan: failure('pipeline_invalid', `${entry.id}: ${reason}`), pipeline: null }

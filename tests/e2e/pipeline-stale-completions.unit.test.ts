@@ -594,47 +594,6 @@ describe('a decision request with a late or lost reply', () => {
   })
 })
 
-describe('a follow-up question after the scope lease expired', () => {
-  it('is refused once somebody else has leased the scope, even if they have finished', async () => {
-    const f = await setup()
-    const run = await f.apply('discovery')
-    await f.advance(run.runId, 'discovery')
-    await f.answer('approve')
-    const lease = f.readRun(run.runId).lease!
-    const { membershipRevision, lifecycleEpoch } = f.workstream()
-    const ask = (operationId: string) =>
-      f.provider.requestDecision(projectKey, {
-        operationId,
-        leaseId: lease.leaseId,
-        token: lease.token,
-        scopeId: f.scopeId,
-        expectedEpoch: lifecycleEpoch,
-        correlationId: operationId,
-        kind: 'stage-approval',
-        floor: 'advisory',
-        title: 'Again',
-        body: 'The commit changed.',
-        options: [{ id: 'approve', label: 'Approve' }]
-      })
-    vi.useFakeTimers({ toFake: ['Date'], now: Date.now() + 2 * 60 * 60_000 })
-    try {
-      await expect(ask('follow-up')).resolves.toMatchObject({ status: 'filed' })
-      const other = await f.provider.acquire(projectKey, 'quirky.other', {
-        mode: 'attach',
-        operationId: 'other',
-        scopeId: f.scopeId,
-        expectedEpoch: lifecycleEpoch,
-        expectedMembershipRevision: membershipRevision
-      })
-      expect(other.status).toBe('acquired')
-
-      await expect(ask('after-other')).resolves.toMatchObject({ code: 'scope_inactive' })
-    } finally {
-      vi.useRealTimers()
-    }
-  })
-})
-
 describe('repeated commands and late launches', () => {
   it('returns the replacement when a switch is delivered twice', async () => {
     const f = await setup()

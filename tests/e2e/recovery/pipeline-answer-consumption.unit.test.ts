@@ -315,11 +315,14 @@ it('reopens the stage when the refusal of a withdrawn card was lost', async () =
   await createPipeline(host, projectKey, 'feature')
   const scopeId = await emptyWorkstream(host, 'Direct')
   const runId = await applyFeature(host, scopeId, 'apply-1')
-  // the lease runs out while the card is being shown, so Workstreams withdraws it.
+  // the workstream stops while the card is being shown, so Workstreams withdraws it.
   const shown = host.boundaries.hold(SHOWN)
   const advanced = advanceStage(host, LOCAL_WORKTREE, runId, 'discovery').catch(() => null)
   await shown.reached
-  host.advance(61 * 60_000)
+  const db = new WorkstreamsDb(join(host.dataDirectory('workstreams'), 'workstreams.db'))
+  const saved = onlyWorkstream(host, projectKey)
+  db.updateWorkstreamCas({ ...saved, status: 'stopped' }, saved.revision)
+  db.close()
   const lost = host.boundaries.arm(FILED, 'reply')
   shown.release()
   await lost
@@ -523,7 +526,7 @@ it('applies an answer settled while Pipelines was removed', async () => {
   expectMovedOnce(host)
 })
 
-it('applies an answer given after the lease expired, and starts no agent for it', async () => {
+it('applies an answer given after the lease expired, and starts the next agent once', async () => {
   const host = await openHost()
   await gatedOneOff(host, LOCAL_WORKTREE, 'feature')
   host.advance(3 * 60 * 60_000)
@@ -532,7 +535,7 @@ it('applies an answer given after the lease expired, and starts no agent for it'
   await runDueJob(host)
 
   expectMovedOnce(host)
-  expect(countWork(host, projectKey)).toMatchObject({ sessionsStarted: 1 })
+  expect(countWork(host, projectKey)).toMatchObject({ sessionsStarted: 2 })
 })
 
 it('replaces an approval given after the lease expired on a commit that has moved', async () => {

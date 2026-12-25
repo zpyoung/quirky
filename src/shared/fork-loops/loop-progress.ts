@@ -109,6 +109,10 @@ export function globToRegExp(glob: string): RegExp {
   return new RegExp(`^${source}$`)
 }
 
+/** Recorded in place of the hits when the host could not measure what changed. Matched in stored rows. */
+export const PROTECTED_PATHS_UNVERIFIED =
+  'protected paths unverified: working tree snapshot unavailable'
+
 /**
  * Returns the changed files that match any protected glob. Paths and globs are repo-relative; `\`
  * is accepted as a separator in paths and a trailing `/` on a glob means everything beneath it.

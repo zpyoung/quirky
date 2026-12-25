@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from 'vitest'
 import type { HandlerContext } from '../dispatch'
 import { agentJournalSubmissionKey } from '../../shared/agent-session-journal-item-key'
 import { CHAT_HANDLERS } from './chat'
@@ -9,8 +9,11 @@ const SESSION_ROW = { sessionId: SESSION, workspaceId: 'wt-1', agent: 'claude', 
 
 type Frame = { type: string; [key: string]: unknown }
 
-function historyPage(items: unknown[]) {
-  return { ok: true, page: { epoch: 'e1', fence: 7, items, hasOlder: false, window: {} } }
+function historyPage(items: unknown[], submissions?: unknown[]) {
+  return {
+    ok: true,
+    page: { epoch: 'e1', fence: 7, items, submissions, hasOlder: false, window: {} }
+  }
 }
 
 function turnRow(turnId: string, userItemId: string) {
@@ -27,8 +30,10 @@ function finished(turnId: string, seq: number): Frame {
   } as Frame
 }
 
+type Journal = { before: unknown[]; after: unknown[]; submissions?: unknown[] }
+
 /** A host whose journal holds `before` until the send is accepted and `after` from then on. */
-function host(journal: { before: unknown[]; after: unknown[] }, events: Frame[] = []) {
+function host(journal: Journal, events: Frame[] = [], eventsAfterMs = 20) {
   let accepted = false
   const call = vi.fn(async (method: string) => {
     if (method === 'agentSession.send') {
@@ -43,7 +48,7 @@ function host(journal: { before: unknown[]; after: unknown[] }, events: Frame[] 
             cursor: { epoch: 'e1', sequence: 1 },
             value: { clientMessageId: 'op-1' }
           }
-        : historyPage(accepted ? journal.after : journal.before)
+        : historyPage(accepted ? journal.after : journal.before, journal.submissions)
     return { id: 'r', ok: true as const, result, _meta: { runtimeId: 'rt' } }
   })
   const stream = vi.fn(
@@ -55,7 +60,7 @@ function host(journal: { before: unknown[]; after: unknown[] }, events: Frame[] 
     ) => {
       if (method === 'events.subscribe') {
         onFrame({ type: 'ready', subscriptionId: 's', cursor: 1 })
-        await new Promise((resolve) => setTimeout(resolve, 20))
+        await new Promise((resolve) => setTimeout(resolve, eventsAfterMs))
         events.forEach(onFrame)
       } else {
         onFrame({ type: 'snapshot', sessions: [SESSION_ROW] })
@@ -83,7 +88,7 @@ function sendContext(client: ReturnType<typeof host>, flags: Record<string, stri
   } as unknown as HandlerContext
 }
 
-let output: ReturnType<typeof vi.spyOn>
+let output: MockInstance<typeof console.log>
 
 beforeEach(() => {
   output = vi.spyOn(console, 'log').mockImplementation(() => {})
@@ -191,5 +196,88 @@ describe('chat send turn id', () => {
       status: 'needs-input',
       requestId: 'req-1'
     })
+  })
+})
+
+describe('chat send to a busy chat', () => {
+  const EARLIER = turnRow('t-earlier', 'earlier')
+  const STEER = {
+    itemId: MESSAGE_KEY,
+    body: { kind: 'message', role: 'user' },
+    turnScope: { kind: 'turn', turnItemId: EARLIER.itemId }
+  }
+  const submission = (dispatchState: string, providerItemId: string | null = null) => [
+    { clientMessageId: 'op-1', dispatchState, providerItemId }
+  ]
+
+  /** The message row as the handover writes it: scoped to the running turn, not yet answered. */
+  function handedOver(): Journal {
+    return { before: [EARLIER], after: [EARLIER, STEER], submissions: submission('pending') }
+  }
+
+  function changeAfter(ms: number, journal: Journal, change: Partial<Journal>) {
+    setTimeout(() => Object.assign(journal, change), ms)
+  }
+
+  async function send(client: ReturnType<typeof host>, flags: Record<string, string | boolean>) {
+    await Promise.all([
+      CHAT_HANDLERS['chat send'](sendContext(client, flags)),
+      vi.advanceTimersByTimeAsync(10_000)
+    ])
+    return printedResult()
+  }
+
+  const WAIT = { wait: true, timeout: '10000' }
+
+  beforeEach(() => {
+    vi.useFakeTimers()
+  })
+
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+
+  it('names no turn while the agent has not answered the message', async () => {
+    expect(await send(host(handedOver()), {})).toMatchObject({
+      clientMessageId: 'op-1',
+      turnId: null
+    })
+  })
+
+  it('names the turn the agent opened under its own id for the message', async () => {
+    const client = host({
+      before: [EARLIER],
+      after: [EARLIER, STEER, turnRow('t-mine', 'claude:s:u-1')],
+      submissions: submission('accepted', 'claude:s:u-1')
+    })
+    expect(await send(client, {})).toMatchObject({ turnId: 't-mine' })
+  })
+
+  it('--wait settles on the turn the agent ran the message as', async () => {
+    const journal = handedOver()
+    const client = host(journal, [finished('t-mine', 3)], 1000)
+    changeAfter(500, journal, {
+      after: [EARLIER, STEER, turnRow('t-mine', MESSAGE_KEY)],
+      submissions: submission('accepted')
+    })
+    expect(await send(client, WAIT)).toMatchObject({ turnId: 't-mine', status: 'finished' })
+  })
+
+  it('--wait settles on the running turn when the agent folds the message in late', async () => {
+    const journal = handedOver()
+    const client = host(journal, [finished('t-earlier', 3)], 5000)
+    changeAfter(4000, journal, { submissions: submission('accepted') })
+
+    expect(await send(client, WAIT)).toMatchObject({ turnId: 't-earlier', status: 'finished' })
+  })
+
+  it('--wait passes over the earlier turn when the message opened its own late', async () => {
+    const journal = handedOver()
+    const client = host(journal, [finished('t-earlier', 3), finished('t-mine', 4)], 5000)
+    changeAfter(4000, journal, {
+      after: [EARLIER, STEER, turnRow('t-mine', MESSAGE_KEY)],
+      submissions: submission('accepted')
+    })
+    expect(await send(client, WAIT)).toMatchObject({ turnId: 't-mine', status: 'finished' })
   })
 })

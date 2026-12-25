@@ -31,7 +31,12 @@ import {
   PIPELINE_APPLIED_REPORT_KIND,
   queuePipelineHandoff
 } from '../domain/pipeline-handoff-delivery'
-import { acquireScopeLease, releaseScopeLease } from './scope-lease-ops'
+import {
+  acquireScopeLease,
+  releaseScopeLease,
+  renewHostLease,
+  renewScopeLease
+} from './scope-lease-ops'
 
 export type ScopeProviderPorts = {
   sessions?: Context['sessions']
@@ -57,8 +62,7 @@ export class WorkstreamsScopeProvider {
     token: string,
     scopeId: string,
     expectedEpoch?: number,
-    expectedMembershipRevision?: number,
-    followUp = false
+    expectedMembershipRevision?: number
   ):
     | { ok: true; lease: ScopeLeaseRecord; ws: WorkstreamRecord }
     | {
@@ -71,7 +75,6 @@ export class WorkstreamsScopeProvider {
           | 'scope_denied'
         reason: string
       } {
-    const now = this.nowMs()
     const lease = this.db.getLease(leaseId)
     if (
       !lease ||
@@ -80,16 +83,6 @@ export class WorkstreamsScopeProvider {
       lease.projectKey !== projectKey
     ) {
       return { ok: false, code: 'scope_denied', reason: 'Invalid or mismatched scope lease token.' }
-    }
-    if (
-      lease.releasedAt !== null ||
-      (lease.expiresAt <= now && !(followUp && this.mayFollowUp(lease)))
-    ) {
-      return {
-        ok: false,
-        code: 'scope_inactive',
-        reason: 'Scope lease has been released or expired.'
-      }
     }
     const ws = this.db.getWorkstream(projectKey, scopeId)
     if (!ws) {
@@ -110,25 +103,15 @@ export class WorkstreamsScopeProvider {
     ) {
       return { ok: false, code: 'membership_mismatch', reason: 'Stale membership revision.' }
     }
-    return { ok: true, lease, ws }
-  }
-
-  /**
-   * An expired lease no longer runs anything, but its holder may still ask again about a question
-   * the owner already answered, as long as nobody has leased the scope since.
-   */
-  private mayFollowUp({ projectKey, scopeId, leaseId }: ScopeLeaseRecord): boolean {
-    if (this.db.hasNewerLease(scopeId, leaseId)) {
-      return false
+    const renewed = renewScopeLease(this.db, leaseId, this.nowMs())
+    if (!renewed) {
+      return {
+        ok: false,
+        code: 'scope_inactive',
+        reason: 'Scope lease has been released or replaced.'
+      }
     }
-    return !!this.db
-      .getWorkstream(projectKey, scopeId)
-      ?.decisions.some(
-        (decision) =>
-          decision.state === 'settled' &&
-          decision.answeredBy !== 'system' &&
-          this.db.getReceipt(projectKey, `scope.decision-owner:${decision.id}`)?.result === leaseId
-      )
+    return { ok: true, lease: renewed, ws }
   }
 
   get(projectKey: string, rawInput: unknown): ScopeGetResult {
@@ -223,6 +206,18 @@ export class WorkstreamsScopeProvider {
         code: 'worker_limit_reached',
         reason: `Worker limit (${ws.workerCap}) reached for scope ${ws.id}.`
       })
+    }
+
+    if (this.ports.executionLeases) {
+      const host = await renewHostLease(this.db, this.ports.executionLeases, ws, check.lease)
+      if (!host.ok) {
+        return scopeStartWorkerResult.parse({
+          status: 'refused',
+          operationId: params.operationId,
+          code: 'scope_denied',
+          reason: host.reason
+        })
+      }
     }
 
     const now = this.nowMs()
@@ -417,12 +412,10 @@ export class WorkstreamsScopeProvider {
       params.leaseId,
       params.token,
       params.scopeId,
-      params.expectedEpoch,
-      undefined,
-      true
+      params.expectedEpoch
     )
     if (!check.ok) {
-      // a card saved before the lease ran out stays filed, or its answer would match nothing.
+      // a card saved before the lease was lost stays filed, or its answer would match nothing.
       const saved =
         check.code === 'scope_inactive'
           ? this.savedDecision(projectKey, params.scopeId, `scope-dec:${params.operationId}`)
@@ -469,9 +462,7 @@ export class WorkstreamsScopeProvider {
       params.leaseId,
       params.token,
       params.scopeId,
-      params.expectedEpoch,
-      undefined,
-      true
+      params.expectedEpoch
     )
     if (!current.ok) {
       await this.decisions.withdrawRequestedDecisions(projectKey, params.scopeId, check.lease)
