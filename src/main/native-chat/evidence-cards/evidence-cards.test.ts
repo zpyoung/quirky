@@ -6,7 +6,8 @@ import { agentJournalItemKey } from '../../../shared/agent-session-journal-item-
 import {
   AGENT_JOURNAL_THREAD_SCOPE,
   type AgentJournalItemBody,
-  type AgentJournalItemIdentity
+  type AgentJournalItemIdentity,
+  type AgentJournalTurnLifecycle
 } from '../../../shared/agent-session-journal-types'
 import { codexProviderHandle } from '../../../shared/agent-session-provider-handle-encoding'
 import { agentJournalTurnBody } from '../../../shared/agent-session-turn-record'
@@ -139,7 +140,10 @@ async function openChat(sessionId = 'chat') {
         ? { kind: 'turn', turnItemId: agentJournalItemKey(named(turn)) }
         : AGENT_JOURNAL_THREAD_SCOPE
     })
-  const turnIs = async (state: 'running' | 'completed') => {
+  const turnIs = async (
+    state: 'running' | 'completed',
+    more: Partial<AgentJournalTurnLifecycle> = {}
+  ) => {
     await append(
       turn,
       agentJournalTurnBody({
@@ -147,7 +151,8 @@ async function openChat(sessionId = 'chat') {
         state,
         userItemId: `quirky:message-${turn}`,
         startedAt: 1,
-        ...(state === 'running' ? {} : { completedAt: 2, outcome: 'success' })
+        ...(state === 'running' ? {} : { completedAt: 2, outcome: 'success' }),
+        ...more
       }),
       false
     )
@@ -164,6 +169,15 @@ async function openChat(sessionId = 'chat') {
       await turnIs('running')
     },
     finish: () => turnIs('completed'),
+    stop: () => turnIs('completed', { state: 'interrupted', outcome: 'cancellation' }),
+    /** The person types a command that an extension answers without an agent run. */
+    command: async (name: string) => {
+      const before = turn
+      turn = name
+      await turnIs('running', { commandOnly: true })
+      await turnIs('completed', { commandOnly: true })
+      turn = before
+    },
     show: async (report: object = PROGRESS, callId = `call-${turn}`) => {
       await append(callId, {
         kind: 'tool-call',
@@ -431,6 +445,26 @@ it('ends with the request: canceled work says so, and what still ran is unavaila
 
   await chat.show()
   expect(chat.views()).toHaveLength(2)
+})
+
+it('goes on past a command that started no agent run', async () => {
+  const chat = await openChat()
+  await chat.ask('fix')
+  await chat.helper('a', { state: 'working', startedAt: 10 })
+  await chat.show()
+  await chat.stop()
+  await elapse(600)
+  const stopped = chat.says()
+  expect(stopped.view).toContain('The agent was stopped')
+
+  await chat.command('/quirky-tools')
+  await elapse(600)
+  expect(chat.says()).toEqual(stopped)
+  await chat.restart()
+  await chat.helper('a', { state: 'completed', startedAt: 10, settledAt: 30 })
+  await elapse(600)
+  expect(chat.says().view).toContain('Delegated work: 1 of 1 finished')
+  expect(chat.views()).toHaveLength(1)
 })
 
 it('gets its last words from the next host when the first was gone as the request ended', async () => {

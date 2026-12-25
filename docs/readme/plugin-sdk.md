@@ -766,7 +766,8 @@ nothing is written to the workspace.
   keeps the agent's numbers, and Quirky keeps the checks it names current. Each request has one card
   of progress and one for each benchmark title, so showing it again changes it in place. Quirky
   redraws a card at most twice a second, without a message to the agent, and goes on after a restart.
-  Your next message ends it, and so does turning the module off. An ended card stays as it is, also
+  Your next message ends it, and so does turning the module off. A command that an extension answers
+  without starting the agent, such as `/quirky-tools`, doesn't. An ended card stays as it is, also
   after a restart. A card you closed stays closed, and only the text above it says how the work ended.
 - **Checks** in a report read as passed only when Quirky recorded that pass for the files as they
   are now, and the agent isn't still correcting that check. Anything else is shown as what the agent

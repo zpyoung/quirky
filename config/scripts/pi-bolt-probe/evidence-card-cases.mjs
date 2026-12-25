@@ -10,12 +10,19 @@ import { eventually } from './harness-bridge-host.mjs'
 import { answers, leftNothing, receiptIn, texts, told, views } from './present-report-checks.mjs'
 
 const ON = { modules: ['check-plan', 'present'], allowUntested: true }
-const PROGRESS = { template: 'progress.v1', title: 'Fixing the retry' }
+export const PROGRESS = { template: 'progress.v1', title: 'Fixing the retry' }
 const shows = (input, id) => ({ id, name: 'present', input })
 const writes = (content) => ({ name: 'write', input: { path: 'src/retry.js', content } })
 const bash = { name: 'bash', input: { command: 'sh check.sh src/retry.js' } }
 /** Longer than a card waits for its next revision. */
 const think = { name: 'bash', input: { command: 'sleep 1.5' } }
+
+/** One more extension of the user's, whose command asks the agent for something. */
+const STARTS_THE_AGENT = `
+export default (pi) => pi.registerCommand('start-over', {
+  description: '', handler: async () => pi.sendUserMessage('something else')
+})
+`
 
 const said = (view) => view.spec.head
 const cards = async (chat) => views(await chat.rows())
@@ -64,7 +71,7 @@ function assertPaced(seen) {
   })
 }
 
-const delegated = (id, state, more = {}) => ({
+export const delegated = (id, state, more = {}) => ({
   kind: 'message',
   role: 'assistant',
   blocks: [
@@ -267,6 +274,30 @@ export const evidenceCardCases = [
     }
   },
   {
+    title: 'a command leaves the card of the request alone unless it starts the agent',
+    chat: { ownExtension: STARTS_THE_AGENT },
+    reply: inTurn({ track: [shows(PROGRESS, 'card')] }),
+    async run(chat) {
+      await chat.decide('extension', ON)
+      await chat.start()
+      await answers(chat, 'track')
+      await chat.append('helper', delegated('helper', 'working'))
+      const running = await cardSays(chat, '1 running')
+      const { length: requests } = chat.requests()
+      await chat.send('/load-again')
+      await settle()
+      assert.deepEqual(await cards(chat), [running])
+      chat.restartChecks()
+      await chat.append('helper', delegated('helper', 'working', { tokens: 5 }))
+      await chat.append('other', delegated('other', 'completed', { settledAt: 2 }))
+      await cardSays(chat, 'Delegated work: 1 of 2 finished, 1 running')
+      assert.equal(chat.requests().length, requests)
+
+      await chat.send('/start-over', () => chat.requests().length > requests)
+      await cardSays(chat, '1 unavailable', 'ended when you sent another message')
+    }
+  },
+  {
     title: 'a card ends when the person turns reports off, and stays ended when they are back on',
     reply: inTurn({ track: [shows(PROGRESS, 'card')], again: [shows(PROGRESS, 'second')] }),
     async run(chat) {
@@ -346,7 +377,7 @@ export const evidenceCardCases = [
   }
 ]
 
-function benchmark(value) {
+export function benchmark(value) {
   return {
     template: 'benchmark.v1',
     title: 'Retry latency',
