@@ -18,6 +18,25 @@ const CORRECTED = {
   'check.sh': `sleep 0.5\ngrep -q fixed "$1" && exit 0\necho "$1:7: expected fixed, got $(cat "$1")"\nexit 1\n`
 }
 
+/** The same check through a real test runner, which prints a summary and a dump below the failure. */
+const RUNNER = {
+  ...FILES,
+  'check.sh': `sleep 0.5\nexec '${process.execPath}' --test --test-reporter=spec retry.test.mjs\n`,
+  'retry.test.mjs': `import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
+import { test } from 'node:test'
+
+test('retries twice', () => {
+  assert.equal(readFileSync('${EDITED}', 'utf8').trim(), 'fixed')
+})
+`
+}
+
+/** Dollars for each model call of the stand-in, which reads one token. */
+const priced = (dollars) => ({
+  model: { cost: { input: dollars * 1_000_000, output: 0, cacheRead: 0, cacheWrite: 0 } }
+})
+
 const blocksOf = ({ content }) =>
   typeof content === 'string' ? [{ type: 'text', text: content }] : content
 const textsOf = ({ messages }) =>
@@ -71,7 +90,7 @@ const lateReport = (chat) =>
   chat.checks().decideCorrection({
     source: 'late-ci',
     turnId: null,
-    costMicros: null,
+    calls: [],
     stop: new AbortController().signal,
     messageTakenAt: null,
     messageWaiting: () => false
@@ -111,6 +130,40 @@ const held = (chat) =>
       return false
     }
   })
+
+/** One more extension of the user's, which opens a run of its own once the first one is over, or
+ *  once the agent was started again. */
+const goesOn = (steps) => `
+import { existsSync, rmSync } from 'node:fs'
+const goOn = (pi) => {
+  const wanted = process.env.PI_CODING_AGENT_DIR + '/go-on'
+  if (existsSync(wanted)) {
+    rmSync(wanted)
+    const content = ${JSON.stringify(JSON.stringify(steps))}
+    pi.sendMessage({ customType: 'goes-on', content, display: true }, { triggerTurn: true })
+  }
+}
+export default (pi) => {
+  pi.on('agent_settled', () => goOn(pi))
+  pi.on('session_start', () => void setTimeout(() => goOn(pi), 500))
+}
+`
+/** One more extension of the user's, which wants no run to go on. */
+const DECLINES = `
+export default (pi) => pi.on('agent_before_settle', (event) =>
+  event.continue ? { entries: [], continue: false } : undefined)
+`
+/** Leaves the request no time to speak of. Some builds lock the clock, so the answer is changed. */
+const HARDLY_ANY_TIME = `
+import { Socket } from 'node:net'
+import extension from './pi-bolt'
+const { on } = Socket.prototype
+Socket.prototype.on = function (name, listener) {
+  return on.call(this, name, name !== 'data' ? listener : (chunk) =>
+    listener(String(chunk).replace(/"workMs":\\d+/, '"workMs":1')))
+}
+export default extension
+`
 
 /** Loses the link right as the answer arrives, so the module never hears that it may go on. */
 const LOSES_THE_ANSWER = `
@@ -205,6 +258,22 @@ export const checkCorrectionCases = [
       }
     }
   })(),
+  {
+    title: 'a real test runner’s failure reaches the agent with its test, reason and line',
+    chat: chatOf(REPAIR, { files: RUNNER }),
+    async run(chat) {
+      await start(chat)
+      await ask(chat, BREAK)
+      await ends(chat, 'passed')
+      const [sent, ...more] = asked(chat)
+      assert.deepEqual(more, [])
+      const message = textsOf(sent).at(-1)
+      assert.match(message, /✖ retries twice/)
+      assert.match(message, /AssertionError.*\n {2}> {3}'broken' !== 'fixed'/)
+      assert.match(message, /- Location: retry\.test\.mjs:5:1\n/)
+      assert.ok(message.length < 2000)
+    }
+  },
   {
     title: 'a failure that stays gets no second correction, in this request or by asking again',
     chat: chatOf([[CHECK]]),
@@ -320,15 +389,67 @@ export const checkCorrectionCases = [
   })),
   {
     title: 'a request past its cost limit gets no correction',
-    chat: chatOf(REPAIR, {
-      model: { cost: { input: 2_000_000, output: 0, cacheRead: 0, cacheWrite: 0 } }
-    }),
+    chat: chatOf(REPAIR, priced(2)),
     async run(chat) {
       await start(chat)
       await ask(chat, BREAK)
       await ends(chat, 'withheld', 'cost-limit')
       assert.deepEqual(asked(chat), [])
       assert.equal((await states(chat))['check:retry-tests'], 'failed')
+    }
+  },
+  ...[false, true].map((restarts) => ({
+    title: `a run the agent opens itself${restarts ? ' after a restart' : ''} keeps the request’s cost, a message starts a new one`,
+    chat: chatOf(REPAIR, { ...priced(1), ownExtension: goesOn(BREAK) }),
+    async run(chat) {
+      await start(chat)
+      if (!restarts) {
+        chat.writeAgentFile('go-on')
+      }
+      await ask(chat, [[bash('true')], [bash('true')]])
+      if (restarts) {
+        await chat.stop()
+        chat.writeAgentFile('go-on')
+        await chat.start()
+      }
+      await ends(chat, 'withheld', 'cost-limit')
+      assert.equal((await chat.turns()).at(-1).startedBy, 'agent')
+      assert.equal(chat.requests().length, 6)
+      assert.deepEqual(asked(chat), [])
+
+      await ask(chat, [[write('broken again')], [CHECK]])
+      await ends(chat, 'passed')
+      assert.equal(asked(chat).length, 1)
+    }
+  })),
+  ...[
+    { limit: 'cost', more: priced(1.5) },
+    { limit: 'time', more: { extension: () => buildExtension(HARDLY_ANY_TIME) } }
+  ].map(({ limit, more: { extension, ...more } }) => ({
+    title: `a correction that reaches the ${limit} limit ends before its next model call`,
+    extension,
+    chat: chatOf(REPAIR, more),
+    async run(chat) {
+      await start(chat)
+      await ask(chat, BREAK)
+      await ends(chat, 'stopped', `${limit}-limit`)
+      // The three calls of the request, then the one call that edits the file.
+      assert.equal(chat.requests().length, 4)
+      assert.equal((await states(chat))['check:retry-tests'], 'stale')
+      assert.match((await currentRow(chat)).text, new RegExp(`reached its ${limit} limit\\.$`))
+      await chat.send('What is left?')
+      assert.equal(chat.requests().length, 5)
+    }
+  })),
+  {
+    title: 'a correction that another extension keeps from running blames nobody’s message',
+    chat: chatOf(REPAIR, { ownExtension: DECLINES }),
+    async run(chat) {
+      await start(chat)
+      await ask(chat, BREAK)
+      await ends(chat, 'not-started', 'not-continued')
+      assert.match((await currentRow(chat)).text, /because the agent ended its run without it\.$/)
+      assert.deepEqual(asked(chat), [])
     }
   },
   {
