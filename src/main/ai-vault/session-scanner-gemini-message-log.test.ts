@@ -44,6 +44,7 @@ async function parse(records: object[]) {
     messages: { active: true, push: (message: TranscriptMessage) => indexed.push(message.text) }
   })
   return {
+    title: session?.title,
     messageCount: session?.messageCount,
     totalTokens: session?.totalTokens,
     preview: session?.previewMessages.map((message) => message.text),
@@ -68,6 +69,7 @@ it('counts a tool-calling reply once, in its latest form', async () => {
       updated
     ])
   ).toEqual({
+    title: 'Which files are here?',
     messageCount: 3,
     totalTokens: 150,
     preview: ['Which files are here?', 'I will list the files.', 'There are two.'],
@@ -143,4 +145,42 @@ it('keeps the cached session intact when an appended read is discarded', async (
 
   expect(await appended.finalize('darwin')).toMatchObject({ messageCount: 1, totalTokens: 0 })
   expect(await cached.finalize('darwin')).toMatchObject({ messageCount: 4, totalTokens: 30 })
+})
+
+const setupText = '<session_context>\nThis is the Gemini CLI.\n</session_context>'
+const hookText = '<hook_context>Branch: main</hook_context>'
+
+it('rewinds to a context-only turn without counting it or dropping earlier turns', async () => {
+  expect(
+    await parse([
+      metadata,
+      user('setup', setupText),
+      user('first', `${hookText}\n\nFirst question`),
+      reply('first-reply', 'First answer', 10),
+      user('hook', hookText),
+      user('second', 'Second question'),
+      reply('second-reply', 'Second answer', 20),
+      { $rewindTo: 'hook' },
+      user('next', 'Next question')
+    ])
+  ).toEqual({
+    title: 'First question',
+    messageCount: 3,
+    totalTokens: 10,
+    preview: ['First question', 'First answer', 'Next question'],
+    indexed: ['First question', 'First answer', 'Second question', 'Second answer', 'Next question']
+  })
+})
+
+it.each([
+  ['a repeated id', user('setup', `${hookText}\n\nTyped prompt`)],
+  ['a full message list', { $set: { messages: [user('setup', 'Typed prompt')] } }]
+])('indexes a prompt that replaces a context-only turn through %s', async (_name, update) => {
+  expect(await parse([metadata, user('setup', setupText), update, update])).toEqual({
+    title: 'Typed prompt',
+    messageCount: 1,
+    totalTokens: 0,
+    preview: ['Typed prompt'],
+    indexed: ['Typed prompt']
+  })
 })
