@@ -1,5 +1,11 @@
 import { ChatMarkdown } from '../../markdown'
-import { asItems, asString, asStrings, oneOf, type NodeProps } from './view-prop-readers'
+import {
+  asItems,
+  asString,
+  asStrings,
+  oneOf,
+  type NodeProps
+} from '../../../../../../shared/view-spec/view-prop-readers'
 import { useViewRuntime } from './view-runtime'
 import { positionKeyed } from '../../position-keyed'
 

@@ -3,6 +3,11 @@ import type { RunHistoryStore } from './run-history'
 
 const MAX_PAGES = 10
 
+/** The host no longer has the sample that the cursor names, so its feed has to be read again. */
+export function isUsageCursorExpired(error: unknown): boolean {
+  return String(error).includes('cursor_expired')
+}
+
 /**
  * Copies the host's new usage samples into history. The host sorts samples by time and moves one to
  * a later time when an unfinished turn's cost grows, which would leave a plain cursor past it. So the
@@ -25,7 +30,7 @@ export async function syncProjectUsage(
     try {
       page = await context.agentUsage.changes({ projectKey, cursor, limit: 100 })
     } catch (error) {
-      if (!String(error).includes('cursor_expired') || earlier.length === 0) {
+      if (!isUsageCursorExpired(error) || earlier.length === 0) {
         return
       }
       cursor = earlier.shift()

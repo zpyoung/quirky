@@ -11,6 +11,7 @@ import type {
   NewLoopObservation,
   ObjectiveExplanation
 } from '../../shared/fork-loops/adaptive-observation'
+import { tradeoffMetrics } from '../../shared/fork-loops/adaptive-objective'
 import type { LoopAttempt } from '../../shared/fork-loops/loop-checkpoint'
 import { describeObjectiveForWorker } from '../../shared/fork-loops/adaptive-worker-status'
 import {
@@ -22,6 +23,7 @@ import { LIMIT_RESET_GRACE_MS } from '../../shared/fork-loops/loop-decision-rule
 import type { IterationEvidence } from '../../shared/fork-loops/loop-types'
 import { structuralValuesEqual } from '../../shared/structural-value-equality'
 import type { StoredIteration, StoredLoop } from './loop-database'
+import { measurementEnvironment } from './loop-measurement-environment'
 import { LoopCheckpointRecorder } from './loop-checkpoint-recorder'
 import type { IterationContext, LoopDriverDeps, LoopTargets } from './loop-driver-types'
 import { isLoopFile } from './loop-iteration-evidence'
@@ -202,6 +204,9 @@ export class LoopObjectiveRunner {
         // an earlier check of this round may have written files, which would discard the verdict
         (await this.readInput(targets, before.id)).id === before.id,
       input: before.id,
+      ...(targets && tradeoffMetrics(adaptive.objective).length > 0
+        ? { environment: measurementEnvironment(targets.check) }
+        : {}),
       targets,
       tools,
       meter: this.deps.meterFor?.({ loopId: this.loopId, reason: action.reason }),

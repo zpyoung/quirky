@@ -13,7 +13,8 @@ import {
   Moon,
   Pencil,
   Pin,
-  PinOff
+  PinOff,
+  Tag
 } from 'lucide-react-native'
 import { workspaceRouteHref } from '../navigation/workspace-execution-host'
 import { MOBILE_WORKSPACE_LIFECYCLE_RUNTIME_CAPABILITY } from '../../../src/shared/worktree-runtime-capabilities'
@@ -27,6 +28,7 @@ import { isWorktreePinned } from '../worktree/workspace-list-sections'
 import { useMobileColorScheme } from '../theme/use-mobile-color-scheme'
 import { WorkspaceArchiveDelete } from './WorkspaceArchiveDelete'
 import { WorkspaceOptionsSheet } from './workspace-options-sheet'
+import { WorkspaceTagsSheet } from './workspace-tags-sheet'
 import { WorkspaceDetailsSheet } from './workspace-details-sheet'
 import { useWorkspaceNotificationMute } from './use-workspace-notification-mute'
 import type { HostScreenController } from './use-host-screen-controller'
@@ -55,7 +57,10 @@ export function HostScreenOverlays({ controller }: { controller: HostScreenContr
   })
   const targetCapabilities = server?.gates.hostCapabilities ?? hostCapabilities
   const [items, setItems] = useState<Worktree | null>(null)
-  const pendingItems = useRef<Worktree | null>(null)
+  const [tagging, setTagging] = useState<{ hostId: string | undefined; row: Worktree } | null>(null)
+  const tagsRow = tagging?.hostId === hostId ? (tagging?.row ?? null) : null
+  // Why after close: iOS can't present a second sheet while the long-press one is still up.
+  const openAfterClose = useRef<(() => void) | null>(null)
   const deleteRow = state.confirmDelete === actionTarget ? state.confirmDelete : null
   const deleteOwner = deleteRow ? targetOwner : null
   const deleteClient = controller.connState === 'connected' ? (deleteOwner?.client ?? null) : null
@@ -156,10 +161,8 @@ export function HostScreenOverlays({ controller }: { controller: HostScreenContr
         visible={actionTarget != null}
         onClose={closeWorktreeActions}
         onAfterClose={() => {
-          if (pendingItems.current) {
-            setItems(pendingItems.current)
-            pendingItems.current = null
-          }
+          openAfterClose.current?.()
+          openAfterClose.current = null
         }}
       >
         {deleteRow ? (
@@ -199,10 +202,30 @@ export function HostScreenOverlays({ controller }: { controller: HostScreenContr
                       label: 'Items',
                       icon: List,
                       onPress: () => {
-                        pendingItems.current = actionTarget
+                        openAfterClose.current = () => setItems(actionTarget)
                         closeWorktreeActions()
                       }
                     },
+                    // Absent tags mean the workspace's host predates them.
+                    ...(actionTarget.tags !== undefined && (!isFolder || canWriteFolder)
+                      ? [
+                          {
+                            label: 'Tags',
+                            icon: Tag,
+                            onPress: () => {
+                              openAfterClose.current = () =>
+                                setTagging({ hostId, row: actionTarget })
+                              closeWorktreeActions()
+                            },
+                            ...(targetOwner?.executionHost === null
+                              ? {
+                                  disabled: true,
+                                  hint: 'This phone can’t reach the workspace’s server.'
+                                }
+                              : {})
+                          }
+                        ]
+                      : []),
                     ...(hostId && (!isFolder || canWriteFolder)
                       ? [
                           {
@@ -297,6 +320,9 @@ export function HostScreenOverlays({ controller }: { controller: HostScreenContr
             ) : null}
           </ActionSheetContent>
         )}
+      </BottomDrawer>
+      <BottomDrawer visible={tagsRow !== null} onClose={() => setTagging(null)}>
+        {tagsRow ? <WorkspaceTagsSheet controller={controller} row={tagsRow} /> : null}
       </BottomDrawer>
       {items ? <MobileWorkspaceItemsPage row={items} onClose={() => setItems(null)} /> : null}
 

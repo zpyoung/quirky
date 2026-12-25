@@ -1226,8 +1226,8 @@
     },
     {
       "id": "project-and-group-tags",
-      "sourceSha": "62ae4b292537e2ee4a39de27feeef9e00e8959ad",
-      "runId": 51729980652,
+      "sourceSha": "8381c8481b822deed0745f37e89f5f5cd26fc327",
+      "runId": 51746040821,
       "specs": ["tests/e2e/project-group-tags.spec.ts"],
       "artifacts": ["appearance-screenshots"]
     },
@@ -1294,6 +1294,19 @@
       "sourceSha": "46d3e7af60841190485751ae5a23d35d94a5553f",
       "runId": 51759143055,
       "specs": ["tests/e2e/pipeline-launch.spec.ts"],
+      "artifacts": ["appearance-screenshots"]
+    },
+    {
+      "id": "adaptive-loop-results",
+      "sourceSha": "31e089adf1855c6ec9158bae15024408217d37d4",
+      "runId": 51770634931,
+      "specs": [
+        "tests/e2e/loop-result-comparison.spec.ts",
+        "tests/e2e/loop-owner-decision.spec.ts",
+        "tests/e2e/loop-adaptive-setup.spec.ts",
+        "tests/e2e/paired-loop-controls.spec.ts",
+        "tests/e2e/loop-older-paired-host.spec.ts"
+      ],
       "artifacts": ["appearance-screenshots"]
     }
   ]

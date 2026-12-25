@@ -4,12 +4,14 @@ import { act, renderHook, waitFor } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   WORKSPACE_VIEW_ACTIVITY_FILTERS_RUNTIME_CAPABILITY,
+  WORKSPACE_VIEW_SECTIONS_RUNTIME_CAPABILITY,
   WORKTREE_TAGS_RUNTIME_CAPABILITY
 } from '../../../../../shared/worktree-runtime-capabilities'
 import { normalizeSavedWorkspaceViews } from '../../../../../shared/workspace-view/workspace-view-ui'
 import {
   sendUiUpdateToActiveHost,
-  useHostSupportsViewActivityFilters
+  useHostSupportsViewActivityFilters,
+  useHostSupportsViewSections
 } from './ui-update-host-compat'
 
 const mocks = vi.hoisted(() => {
@@ -161,6 +163,22 @@ describe('sendUiUpdateToActiveHost', () => {
     expect(sentViews(send)[0]).toHaveProperty('activityFilters')
   })
 
+  it('leaves the section list out for a paired host that predates it, and sends it to one that has it', async () => {
+    mocks.pairedWeb = true
+    const update: UiUpdate = {
+      sidebarWidth: 280,
+      workspaceViewSections: [{ viewId: 'v1', name: 'Mine' }]
+    }
+    mocks.supported = new Set([WORKTREE_TAGS_RUNTIME_CAPABILITY])
+    const send = vi.fn().mockResolvedValue(undefined)
+
+    await sendUiUpdateToActiveHost(send, update)
+    mocks.supported.add(WORKSPACE_VIEW_SECTIONS_RUNTIME_CAPABILITY)
+    await sendUiUpdateToActiveHost(send, update)
+
+    expect(send.mock.calls).toEqual([[{ sidebarWidth: 280 }], [update]])
+  })
+
   it('sends nothing to a paired host that has neither capability and only saved views to write', async () => {
     mocks.pairedWeb = true
     const send = vi.fn().mockResolvedValue(undefined)
@@ -288,5 +306,16 @@ describe('useHostSupportsViewActivityFilters', () => {
     unmount()
 
     expect(mocks.statusListeners.size).toBe(0)
+  })
+})
+
+describe('useHostSupportsViewSections', () => {
+  it('answers for its own capability, not the activity filters one', async () => {
+    mocks.pairedWeb = true
+    mocks.supported = new Set([WORKSPACE_VIEW_ACTIVITY_FILTERS_RUNTIME_CAPABILITY])
+
+    const { result } = renderHook(() => useHostSupportsViewSections())
+
+    await waitFor(() => expect(result.current).toBe(false))
   })
 })

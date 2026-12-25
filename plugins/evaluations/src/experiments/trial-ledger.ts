@@ -19,7 +19,12 @@ import {
   trialUsage
 } from './trial-budget'
 import type { trialLedgerSchema } from './trial-ledger-schema'
-import { trialResultProblems, trialResultSchema, type TrialEvidence } from './trial-result'
+import {
+  resultWithinLimits,
+  trialResultProblems,
+  trialResultSchema,
+  type TrialEvidence
+} from './trial-result'
 import { buildTrialSchedule, plannedTrial, type PlannedTrial } from './trial-schedule'
 import {
   cancelUnsent,
@@ -47,6 +52,8 @@ export type TrialEvent = { now: number } & (
   | { type: 'dispatch'; operationId: string }
   /** `final` says the worker has ended, which frees its slot before the checks run. */
   | ({ type: 'usage'; operationId: string; final: boolean } & UsageReading)
+  /** While awaited, what it holds doesn't end the experiment before its deadline. */
+  | { type: 'await-usage'; operationId: string; isAwaited: boolean }
   | { type: 'record'; result: unknown }
   | { type: 'omit'; operationId: string; reason: DecisionReason }
   /** Reserves and dispatches an independent check. Run it only when the answer is `ok`. */
@@ -87,6 +94,7 @@ export function openTrialLedger(frozen: FrozenPlan): TrialLedger {
       ])
     ),
     stoppedArms: {},
+    awaitedUsage: [],
     budget: openExperimentBudget(frozen.plan)
   }
 }
@@ -143,7 +151,9 @@ function applyTrialEvent(
   trial: PlannedTrial,
   event: Extract<
     TrialEvent,
-    { type: 'reserve' | 'dispatch' | 'not-sent' | 'usage' | 'omit' | 'reserve-check' }
+    {
+      type: 'reserve' | 'dispatch' | 'not-sent' | 'usage' | 'await-usage' | 'omit' | 'reserve-check'
+    }
   >
 ): Step {
   const { operationId } = trial
@@ -192,6 +202,17 @@ function applyTrialEvent(
         budget
       }))
       return step.outcome.ok && step.ledger.budget === ledger.budget ? replay(ledger) : step
+    }
+    case 'await-usage': {
+      const { awaitedUsage } = ledger
+      return awaitedUsage.includes(operationId) === event.isAwaited
+        ? replay(ledger)
+        : accept({
+            ...ledger,
+            awaitedUsage: event.isAwaited
+              ? [...awaitedUsage, operationId]
+              : awaitedUsage.filter((id) => id !== operationId)
+          })
     }
     case 'omit':
       if (state === 'omitted') {
@@ -356,17 +377,14 @@ export function experimentUsage(ledger: TrialLedger): BudgetSummary | null {
 /** What the evaluator may conclude from, one entry per planned trial. */
 export function trialEvidence(frozen: FrozenPlan, ledger: TrialLedger): TrialEvidence[] {
   return buildTrialSchedule(frozen).map((trial) => {
-    const { state, attempt, result, reason } = ledger.trials[trial.operationId]
+    const { state, attempt, result: recorded, reason } = ledger.trials[trial.operationId]
+    const { experimentId } = frozen.plan
+    const usage = trialUsage(ledger.budget, experimentId, trial.operationId, attempt)
+    const result = recorded && resultWithinLimits(frozen.plan, recorded, usage)
     const reasons =
       result !== null
         ? trialResultProblems(frozen, trial, result)
         : [reason ?? decisionReason('trial_pending', state)]
-    const { experimentId } = frozen.plan
-    return {
-      trial,
-      result,
-      reasons,
-      usage: trialUsage(ledger.budget, experimentId, trial.operationId, attempt)
-    }
+    return { trial, result, reasons, usage }
   })
 }

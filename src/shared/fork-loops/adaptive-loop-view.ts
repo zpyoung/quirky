@@ -1,10 +1,12 @@
-import { isQueueItemScoped, LOOP_EVIDENCE_SCOPE } from './adaptive-evidence-groups'
+import { isQueueItemScoped, limitBounds, LOOP_EVIDENCE_SCOPE } from './adaptive-evidence-groups'
 import type { AdaptiveIterationDetail } from './adaptive-iteration-detail'
 import type { AdaptiveLoopStatus } from './adaptive-loop-status'
 import {
   ADAPTIVE_LOOP_VERSION,
   OBJECTIVE_METRIC_ID,
+  tradeoffMetrics,
   type AdaptiveLoopConfig,
+  type HardConstraint,
   type ImproveObjective,
   type LoopObjective,
   type MetricBounds
@@ -56,6 +58,7 @@ export type AdaptiveNextStepCode =
   | 'fix-agent'
   | 'fix-measurement'
   | 'keep-files'
+  | 'choose-result'
   | 'resume'
   | 'measure'
   | 'finish-iteration'
@@ -315,6 +318,10 @@ function checksOf(
     return judged && required ? 'pass' : 'unknown'
   }
   const signals = objective.kind === 'complete' ? objective.signals : []
+  const limits = tradeoffMetrics(objective).flatMap((metric): HardConstraint[] => {
+    const bounds = limitBounds(metric)
+    return bounds ? [{ ...metric, probe: { ...metric, kind: 'metric', bounds } }] : []
+  })
   return [
     ...signals.map<AdaptiveCheckView>((signal) => ({
       id: signal.id,
@@ -323,7 +330,7 @@ function checksOf(
       required: signal.required,
       result: resultOf(signal.id, signal.required)
     })),
-    ...constraints.map<AdaptiveCheckView>((constraint) => ({
+    ...[...constraints, ...limits].map<AdaptiveCheckView>((constraint) => ({
       id: constraint.id,
       label: signalName(constraint),
       kind: 'constraint',
@@ -384,7 +391,7 @@ function nextStepOf(
   explanation: ObjectiveExplanation | null
 ): AdaptiveLoopView['next'] {
   if (loop.state === 'stopped' || loop.state === 'completed') {
-    return { code: 'none' }
+    return { code: loop.resultQuestion?.options ? 'choose-result' : 'none' }
   }
   if (loop.unverifiableSince !== undefined) {
     return { code: 'reconnect-agent' }

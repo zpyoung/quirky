@@ -6,6 +6,7 @@ import {
 } from '../../../../shared/fork-loops/adaptive-loop-view'
 import {
   DEFAULT_CONFIRM_READINGS,
+  tradeoffMetrics,
   type AdaptiveLoopConfig
 } from '../../../../shared/fork-loops/adaptive-objective'
 import { LOOPS_ATTEMPTS_RUNTIME_CAPABILITY } from '../../../../shared/fork-loops/capability'
@@ -17,6 +18,7 @@ import { AdaptiveNextStep, AdaptiveSummary } from './AdaptiveSummary'
 import { AdaptiveTrend } from './AdaptiveTrend'
 import { LoopAttemptTimeline } from './LoopAttemptTimeline'
 import { LoopBudgetPanel } from './LoopBudgetPanel'
+import { LoopResults } from './LoopResults'
 
 export function AdaptiveGoalPanel({
   loop,
@@ -70,6 +72,9 @@ export function AdaptiveGoalPanel({
           busy={busy}
           onAccept={onAccept}
         />
+      ) : null}
+      {tradeoffMetrics(objective).length > 0 ? (
+        <LoopResults loop={loop} adaptive={adaptive} host={host} capabilities={capabilities} />
       ) : null}
       {capabilities?.includes(LOOPS_ATTEMPTS_RUNTIME_CAPABILITY) ? (
         <LoopAttemptTimeline

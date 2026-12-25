@@ -1,6 +1,6 @@
 import { translate } from '@/i18n/i18n'
 import { useEffect, useState } from 'react'
-import { asString, type NodeProps } from './view-prop-readers'
+import { asString, type NodeProps } from '../../../../../../shared/view-spec/view-prop-readers'
 import { useViewRuntime } from './view-runtime'
 import { resolveWorkspaceImagePath } from './workspace-image-path'
 

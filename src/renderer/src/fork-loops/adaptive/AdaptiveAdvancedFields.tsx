@@ -1,22 +1,28 @@
 import { translate } from '@/i18n/i18n'
 import { TextField } from '../LoopSetupAdvancedFields'
 import type { GoalFieldsProps } from './MetricGoalFields'
+import { TradeoffFields } from './TradeoffFields'
 import { UnavailableSettingRow } from './UnavailableSettingRow'
 
 export function AdaptiveAdvancedFields({
-  draft,
-  errors,
-  update,
-  idPrefix,
   hostHasBudget,
+  hostComparesResults,
+  isFolderWorkspace,
+  tradeoffProblem,
   showCost,
-  hasCheckpoints = false
+  hasCheckpoints = false,
+  ...fields
 }: GoalFieldsProps & {
   hostHasBudget: boolean
+  hostComparesResults: boolean
+  isFolderWorkspace: boolean
+  tradeoffProblem: string | null
   showCost: boolean
-  /** The loop already has a policy for restoring files, which this form can't show or change. */
+  /** The loop already has a policy for restoring files. */
   hasCheckpoints?: boolean
 }): React.JSX.Element {
+  const { draft, errors, update, idPrefix } = fields
+  const comparesResults = draft.goal === 'improve' && draft.tradeoffs.length > 0
   const measuresNumber = draft.goal !== 'complete'
   const aboveZero = translate('fork.loops.adaptive.error.aboveZero', 'Enter a number above 0.')
   const reserveLabel = translate(
@@ -60,6 +66,14 @@ export function AdaptiveAdvancedFields({
             onChange={(confirmReadings) => update({ confirmReadings })}
           />
         </>
+      ) : null}
+      {draft.goal === 'improve' ? (
+        <TradeoffFields
+          {...fields}
+          hostComparesResults={hostComparesResults}
+          isFolderWorkspace={isFolderWorkspace}
+          problem={tradeoffProblem}
+        />
       ) : null}
       {draft.goal === 'maintain' ? (
         <TextField
@@ -134,7 +148,7 @@ export function AdaptiveAdvancedFields({
           'Not available yet. The loop always uses the agent you chose.'
         )}
       />
-      {hasCheckpoints ? null : (
+      {comparesResults || hasCheckpoints ? null : (
         <UnavailableSettingRow
           label={translate('fork.loops.adaptive.advanced.recovery', 'Restore files or start over')}
           reason={translate(

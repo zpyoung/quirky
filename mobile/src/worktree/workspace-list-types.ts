@@ -112,7 +112,9 @@ export type SectionPendingCreation = { key: string; repoName: string | null }
 export type Section = {
   key: string
   title: string
-  icon?: 'pin'
+  icon?: 'pin' | 'saved-view'
+  /** Said after the title of a saved view's section that lists nothing. */
+  note?: string
   /** Under Project grouping, the repo whose colour and icon the header shows, as on the desktop. */
   repo?: SectionRepo
   /** The header's own count from a feed-built list, which a collapsed section still shows. */

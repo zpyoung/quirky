@@ -119,6 +119,40 @@ describe('a write the page makes', () => {
   })
 })
 
+describe('a key added since the first pages shipped', () => {
+  const AUTO = 'quirky:autoCardLayout'
+  const publishLater = (laterStorage: Record<string, string> | null) => {
+    writes.length = 0
+    publishPageStorage(
+      {},
+      (key, value) => {
+        writes.push({ key, value })
+        return true
+      },
+      HOST_ID,
+      SESSION_ROUTE,
+      [],
+      null,
+      laterStorage
+    )
+  }
+
+  it('reads and writes like any other in an app that keeps it', async () => {
+    publishLater({ [AUTO]: 'true' })
+    await expect(read(AUTO)).resolves.toBe('true')
+    await pageAsyncStorage.removeItem(AUTO)
+    expect(writes).toEqual([{ key: AUTO, value: null }])
+  })
+
+  it('refuses the write out loud in an older app, which would drop it unread', async () => {
+    publishLater(null)
+    const refusal = await refusalOf(pageAsyncStorage.setItem(AUTO, 'true'))
+    expect(refusal.refusal).toBe('app-too-old')
+    expect(writes).toEqual([])
+    await expect(read(AUTO)).resolves.toBeNull()
+  })
+})
+
 describe('what the page will not keep', () => {
   it("drops another host's pinned list, so a later read cannot answer with it", async () => {
     publish({ 'quirky:pins:host-1': '["mine"]' })

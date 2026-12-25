@@ -436,6 +436,7 @@ export abstract class QuirkyRuntimeWithGetWorktreePs extends QuirkyRuntimeWithWo
       nativeChatVisuals: {
         isEnabled: () => this.requireStore().getSettings().nativeChatInlineVisuals !== false
       },
+      takesViewAnswers: () => this.requireStore().getSettings().nativeChatViewReplies !== false,
       nativeChatSharedSkills: {
         unsharedSkillPaths: () => this.requireStore().getSettings().nativeChatUnsharedSkills ?? [],
         onUnsharedSkillPathsChange: (listener) =>

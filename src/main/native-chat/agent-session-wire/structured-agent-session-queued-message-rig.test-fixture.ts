@@ -64,6 +64,7 @@ export async function createQueuedMessageTestRig(
     /** How the host probes a recorded owner; absent answers indeterminate. */
     probeOwner?: StructuredAgentSessionHostDeps['probeOwner']
     queuedHarnessSwitch?: StructuredAgentSessionHostDeps['queuedHarnessSwitch']
+    takesViewAnswers?: StructuredAgentSessionHostDeps['takesViewAnswers']
   } = {}
 ) {
   const root = await mkdtemp(join(tmpdir(), 'quirky-queued-messages-'))
@@ -83,6 +84,7 @@ export async function createQueuedMessageTestRig(
       now: () => NOW,
       ...(options.probeOwner ? { probeOwner: options.probeOwner } : {}),
       ...(options.queuedHarnessSwitch ? { queuedHarnessSwitch: options.queuedHarnessSwitch } : {}),
+      ...(options.takesViewAnswers ? { takesViewAnswers: options.takesViewAnswers } : {}),
       ...(options.idleSweep ? { idleSweep: options.idleSweep } : {}),
       ...(options.recoveryCapsule ? { recoveryCapsule: new AgentSessionRecoveryCapsule(root) } : {})
     })

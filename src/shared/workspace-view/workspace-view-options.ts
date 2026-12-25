@@ -1,3 +1,4 @@
+import type { WorktreeCardLayout } from '../global-settings-types'
 import type { PersistedUIState } from '../persisted-ui-state-types'
 import type {
   AgentActivityDisplayMode,
@@ -47,17 +48,15 @@ export const WORKSPACE_PROJECT_ORDER_CHOICES = [
   { id: 'recent', label: 'Recent', description: 'Most recent workspace activity' }
 ] as const satisfies readonly WorkspaceViewChoice<ProjectOrderBy>[]
 
-/** Card layout is the `compactWorktreeCards` setting, not UI state. */
+/**
+ * A host setting, not UI state. Auto is each surface's own: the desktop keeps it in
+ * `worktreeCardLayout`, a phone in its own storage.
+ */
 export const WORKSPACE_CARD_LAYOUT_CHOICES = [
   { id: 'detailed', label: 'Detailed' },
-  { id: 'compact', label: 'Compact' }
-] as const satisfies readonly WorkspaceViewChoice<string>[]
-
-/** The desktop adds Auto; the phone keeps the shared list. */
-export const DESKTOP_WORKSPACE_CARD_LAYOUT_CHOICES = [
-  ...WORKSPACE_CARD_LAYOUT_CHOICES,
+  { id: 'compact', label: 'Compact' },
   { id: 'auto', label: 'Auto' }
-] as const satisfies readonly WorkspaceViewChoice<string>[]
+] as const satisfies readonly WorkspaceViewChoice<WorktreeCardLayout>[]
 
 export const WORKSPACE_AGENT_ACTIVITY_LAYOUT_CHOICES = [
   { id: 'compact', label: 'Compact' },

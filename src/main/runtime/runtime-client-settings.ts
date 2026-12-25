@@ -127,6 +127,7 @@ export class RuntimeClientSettingsController {
         ? { nativeChatPermissionMode: settings.nativeChatPermissionMode }
         : {}),
       nativeChatAutoName: settings.nativeChatAutoName !== false,
+      nativeChatViewReplies: settings.nativeChatViewReplies !== false,
       nativeChatQueueFollowUps: settings.nativeChatQueueFollowUps !== false,
       // Why projected: the Skills page of a paired client edits this host's share switches.
       ...(settings.nativeChatUnsharedSkills

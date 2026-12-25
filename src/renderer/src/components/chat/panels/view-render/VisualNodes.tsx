@@ -1,5 +1,12 @@
 import { translate } from '@/i18n/i18n'
-import { asItems, asNumber, asString, asStrings, oneOf, type NodeProps } from './view-prop-readers'
+import {
+  asItems,
+  asNumber,
+  asString,
+  asStrings,
+  oneOf,
+  type NodeProps
+} from '../../../../../../shared/view-spec/view-prop-readers'
 import { positionKeyed } from '../../position-keyed'
 
 const TONES = ['neutral', 'good', 'warn', 'bad'] as const

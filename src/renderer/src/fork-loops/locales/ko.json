@@ -628,7 +628,8 @@
           "nextIteration": "다음 반복이 시작됩니다.",
           "none": "없습니다. 이 루프는 끝났습니다.",
           "checkChange": "승인된 변경이 끝났는지 Quirky가 확인할 수 없습니다. 재개하기 전에 파일을 확인하세요.",
-          "acceptUsage": "측정되지 않은 사용량을 얼마로 계산할지 입력한 뒤 재개하세요."
+          "acceptUsage": "측정되지 않은 사용량을 얼마로 계산할지 입력한 뒤 재개하세요.",
+          "chooseResult": "선호하는 결과를 선택하세요."
         },
         "unknownGoal": "이 루프에는 이 버전의 Quirky가 표시할 수 없는 설정이 있습니다. Quirky를 업데이트하세요.",
         "preview": {
@@ -662,7 +663,11 @@
           "iterations_one": "반복 1회",
           "iterations_other": "반복 {{count}}회",
           "minutes_one": "실행 시간 1분",
-          "minutes_other": "실행 시간 {{count}}분"
+          "minutes_other": "실행 시간 {{count}}분",
+          "alsoMeasures_one": "{{name}}도 측정합니다: 반복이 끝날 때마다 {{command}}을(를) 1회 실행합니다. {{better}}",
+          "alsoMeasures_other": "{{name}}도 측정합니다: 반복이 끝날 때마다 {{command}}을(를) {{count}}회 실행합니다. {{better}}",
+          "picksResult": "이 순서로 가장 좋은 결과를 우선합니다: {{names}}. 그래도 정해지지 않으면 물어봅니다.",
+          "asksResult": "한 수치가 좋아지는 대신 다른 수치가 나빠지면 어떤 결과를 선호하는지 물어봅니다."
         },
         "read": {
           "failed": "호스트에서 불러올 수 없습니다.",
@@ -770,6 +775,122 @@
           "notLowValue": "이 작업의 가치가 낮다는 근거는 아직 없습니다.",
           "start": "다음 시도를 시작하세요.",
           "hold": "다음 시도를 시작하지 마세요."
+        },
+        "results": {
+          "tooOld": "이 호스트의 Quirky 버전은 결과를 비교할 수 없습니다. 호스트에서 Quirky를 업데이트하세요.",
+          "empty": "아직 측정된 결과가 없습니다.",
+          "askExpires": "선택하지 않은 결과의 파일은 루프가 끝난 후 30일 동안 보관됩니다.",
+          "excluded": "제외됨",
+          "pauseFirst": "먼저 루프를 일시 중지하세요.",
+          "title": "결과",
+          "checkpoint": "체크포인트 {{checkpoint}}",
+          "notMeasured": "측정되지 않음",
+          "tooFew": "{{value}} {{unit}}, 측정 {{taken}}/{{needed}}회",
+          "range": "{{value}} {{unit}}({{low}}~{{high}}), 측정 {{taken}}/{{needed}}회",
+          "spentUnknown": "지금까지의 루프 비용: 알 수 없음",
+          "spent": "지금까지의 루프 비용: {{amount}}",
+          "spentAtLeast": "지금까지의 루프 비용: 최소 {{amount}}",
+          "why": {
+            "user_choice": "직접 선택했습니다.",
+            "only_candidate": "남은 유일한 결과입니다.",
+            "configured_order": "지정한 순서에서 첫 번째입니다.",
+            "equivalent": "남은 결과는 서로 같습니다."
+          },
+          "none": "선택할 수 있는 결과가 없습니다. 이유는 아래에 있습니다.",
+          "askInvalidNone": "이전 선택이 더 이상 조건을 충족하지 않으며, 충족하는 다른 결과도 없습니다.",
+          "askInvalid": "이전 선택이 더 이상 조건을 충족하지 않습니다. 다시 선택하세요.",
+          "askOrder": "값이 겹치거나 측정되지 않아 지정한 순서로는 정할 수 없습니다.",
+          "ask_one": "결과가 1개 남았지만 일부가 측정되지 않았습니다. 선택하거나 질문을 그대로 두세요.",
+          "ask_other": "결과 {{count}}개가 각각 어떤 면에서 더 좋습니다. 선호하는 것을 선택하세요.",
+          "reason": {
+            "protected": "보호된 파일을 변경했습니다.",
+            "protectedUnknown": "보호된 파일을 확인하지 않았습니다.",
+            "workspace": "파일을 식별할 수 없었습니다.",
+            "unfinished": "마지막 시도가 끝나지 않았습니다.",
+            "objective": "현재 목표와 다른 방식으로 측정되었습니다.",
+            "environment": "다른 시스템에서 측정되었습니다.",
+            "environmentUnknown": "측정한 시스템이 기록되지 않았습니다.",
+            "result_withdrawn": "복원했지만 결과가 재현되지 않았습니다.",
+            "files_released": "파일이 더 이상 보관되지 않습니다.",
+            "files_missing": "저장된 파일이 없습니다.",
+            "files_incomplete": "일부 파일을 저장할 수 없었습니다.",
+            "tolerance_cycle": "다른 결과와 서로 앞서거니 뒤서거니 하므로 모두 유지합니다.",
+            "dominated_by": "{{checkpoint}}이(가) 모든 면에서 같거나 더 좋고, {{metrics}}에서는 더 좋습니다.",
+            "measured": "{{name}}의 측정 횟수가 부족합니다.",
+            "limit_failed": "{{name}}이(가) 한도를 충족하지 않습니다.",
+            "limit_unknown": "{{name}}이(가) 한도를 충족하지 않을 수 있습니다.",
+            "constraint_failed": "{{name}}이(가) 실패했습니다.",
+            "constraint_unknown": "이 결과에서는 {{name}}을(를) 확인하지 않았습니다.",
+            "metric_unknown": "{{name}}이(가) 측정되지 않았습니다.",
+            "other": "Quirky가 이 결과를 비교할 수 없었습니다."
+          },
+          "beforeStart": "첫 반복 전",
+          "afterIteration": "반복 {{n}} 이후",
+          "filesPartial": "이 결과와 함께 저장되지 않은 파일이 있습니다.",
+          "filesNone": "파일을 복원할 수 없습니다.",
+          "chosenNote": "파일이 보관됩니다. 작업 공간은 변경되지 않았습니다.",
+          "overlaps": "차이가 작아 {{checkpoints}}과(와) 구분할 수 없음",
+          "replaces": "다시 측정했습니다. {{checkpoints}}을(를) 대체합니다.",
+          "preferred": "선호",
+          "baseline": "기준",
+          "current": "현재",
+          "clear": "선택 해제",
+          "choose": "선택",
+          "preview": "복원 미리보기"
+        },
+        "restore": {
+          "change": {
+            "replace": "교체",
+            "create": "생성",
+            "remove": "삭제"
+          },
+          "owner": {
+            "loop": "루프가 변경함",
+            "other": "다른 사람이 변경함",
+            "mixed": "루프와 다른 사람이 변경함",
+            "unknown": "누가 변경했는지 알 수 없음"
+          },
+          "diff": "변경 내용",
+          "cannotUndo": "파일을 복원해도 되돌려지지 않는 항목",
+          "notSaved": "저장되지 않은 항목이 있습니다",
+          "diffTruncated": "나머지는 표시되지 않습니다.",
+          "applied_one": "파일 1개를 복원했습니다.",
+          "applied_other": "파일 {{count}}개를 복원했습니다.",
+          "rolledBack": "아무것도 복원하지 않고 모든 파일을 되돌려 놓았습니다.",
+          "conflict": "아무것도 복원하지 않았습니다.",
+          "unfinished": "복원이 끝나지 않았습니다.",
+          "differs": "현재 상태로 둠: {{files}}.",
+          "title": "체크포인트 {{checkpoint}} 복원",
+          "description": "복원하기 전까지는 아무것도 바뀌지 않습니다. 루프가 변경하지 않은 파일은 선택되어 있지 않습니다.",
+          "nothing": "파일이 이미 일치합니다.",
+          "close": "닫기",
+          "again": "다시 미리보기",
+          "apply_one": "파일 1개 복원",
+          "apply_other": "파일 {{count}}개 복원"
+        },
+        "tradeoffs": {
+          "problem": {
+            "needsCheckpoints": "여러 수치를 비교하려면 체크포인트가 필요하므로 루프가 이를 보관해야 합니다.",
+            "folderNeedsOutputs": "폴더 작업 공간에는 기록이 없으므로 각 결과에서 보관할 파일을 지정하세요.",
+            "folderProtectedPaths": "폴더 작업 공간에서는 보호된 경로를 확인할 수 없으므로 여러 수치 비교와 함께 사용할 수 없습니다."
+          },
+          "number": "수치 {{n}}",
+          "remove": "{{name}} 제거",
+          "name": "이름",
+          "limitHigher": "최소(선택 사항)",
+          "limitLower": "최대(선택 사항)",
+          "order": "중요한 순서",
+          "pick": "결과를 자동으로 선택",
+          "pickHint": "끄면 한 수치가 좋아지는 대신 다른 수치가 나빠질 때 Quirky가 물어봅니다.",
+          "moveUp": "{{name}} 위로 이동",
+          "title": "함께 비교",
+          "hint": "중요한 다른 수치입니다. Quirky는 이 수치들의 어떤 조합에서든 가장 좋은 결과를 모두 보관합니다.",
+          "incomplete": "수치마다 명령, 단위, 0보다 큰 최소 변화가 필요합니다.",
+          "add": "수치 추가",
+          "goalNumber": "목표 자체의 수치",
+          "outputs": "보관할 파일",
+          "outputsHint": "한 줄에 경로 하나. 폴더에는 기록이 없으므로 이 파일만 복원할 수 있습니다.",
+          "outputsError": "각 파일을 작업 공간 안의 경로로 지정하세요."
         }
       }
     }

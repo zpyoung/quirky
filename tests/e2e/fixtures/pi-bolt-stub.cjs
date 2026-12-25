@@ -60,6 +60,11 @@ const FILE_WORK = {
   'run a command here': {
     reply: 'Ran a command here.',
     calls: [writing('notes.md', 'Built.\n'), running("printf 'built\\n' > build.log")]
+  },
+  // The spec writes the script, which runs `quirky view` as an agent's shell would.
+  'publish a decision': {
+    reply: 'The decision card is ready.',
+    calls: [running('. "$PI_CODING_AGENT_DIR/publish-decision.sh"')]
   }
 }
 

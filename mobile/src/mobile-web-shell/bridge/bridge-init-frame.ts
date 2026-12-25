@@ -62,6 +62,8 @@ export function createBridgeInitFrame(args: {
    *  (ruling 33.6). The page refuses its own writes to these rather than replacing the device's.
    *  Absent and empty are the same answer: nothing of the app's was left out. */
   storageOversize?: readonly string[]
+  /** The keys older pages do not know, in a field they strip. */
+  laterStorage?: Readonly<Record<string, string>>
   /** The page draws the host sidebar: this session owns the whole host area on a wide layout. */
   ownsHostArea?: boolean
 }): Extract<BridgeHostMessage, { type: 'init' }> {
@@ -111,6 +113,8 @@ export function createBridgeInitFrame(args: {
     ...(args.storageOversize === undefined || args.storageOversize.length === 0
       ? {}
       : { storageOversize: [...args.storageOversize] }),
+    // Sent even when empty: its presence tells the page this shell keeps those keys.
+    ...(args.laterStorage === undefined ? {} : { laterStorage: { ...args.laterStorage } }),
     // Omitted when false, so every recorded golden stays byte-identical.
     ...(args.ownsHostArea === true ? { ownsHostArea: true } : {})
   }

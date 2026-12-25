@@ -1,4 +1,4 @@
-import { CircleX, FolderTree, List, Pin, Tag } from 'lucide-react'
+import { CircleX, FolderTree, List, ListFilter, Pin, Tag } from 'lucide-react'
 import type React from 'react'
 import { translate } from '@/i18n/i18n'
 import type { PRGroupKey } from '../../../../../../shared/workspace-view/workspace-pr-groups'
@@ -72,6 +72,8 @@ const ALL_GROUP_META = {
 
 const TAG_GROUP_META = { tone: 'text-foreground', icon: Tag } as const
 
+const SAVED_VIEW_GROUP_META = { tone: 'text-foreground', icon: ListFilter } as const
+
 const UNTAGGED_GROUP_META = {
   get label() {
     return translate('auto.components.sidebar.worktree.list.groups.untagged', 'Untagged')
@@ -103,6 +105,8 @@ export function getSidebarHeaderVisual(
       return PR_GROUP_META[icon.prGroup]
     case 'tag':
       return TAG_GROUP_META
+    case 'saved-view':
+      return SAVED_VIEW_GROUP_META
     case 'untagged':
       return UNTAGGED_GROUP_META
     case 'workspace-status': {

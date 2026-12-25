@@ -18,6 +18,7 @@ import {
   checkLiveResourceGrant,
   isScopeDenied,
   readLiveResource,
+  type LiveResourceAudience,
   type LiveResourceGrant,
   type LiveResourcePorts
 } from './plugin-live-resources'
@@ -32,6 +33,7 @@ export type LiveResourceViewer = {
   readerKey: string
   /** Who the view is for. Two principals never share a view, even through one plugin. */
   principal: string
+  audience: LiveResourceAudience
   /** False once the caller behind the view lost its own access. Checked before every frame. */
   isCurrent: () => boolean
 }
@@ -39,6 +41,12 @@ export type LiveResourceViewer = {
 export type LiveResourceSubscription = {
   /** Everything missed since the last frame, as one frame. Null while there is nothing to send. */
   take(): ResourceFrame | null
+  /** Like `take`, but only what ends the view, for a reader that can't accept more data yet. */
+  takeEnding(): ResourceClosed | null
+  /** The rights that the next frame is sent under. A reload changes them. */
+  grant(): LiveResourceGrant
+  /** Makes the next frame replace the whole view, whatever the reader already has. */
+  restart(): void
   release(): void
 }
 
@@ -58,8 +66,10 @@ type Subscriber = {
 }
 
 function sharingKey(viewer: LiveResourceViewer, { address, fields }: LiveResourceGrant): string {
-  const { readerKey, principal } = viewer
-  return JSON.stringify([readerKey, principal, resourceIdentity(address), address.schema, fields])
+  const { audience, readerKey, principal } = viewer
+  const identity = resourceIdentity(address)
+  const isHost = audience === 'host'
+  return JSON.stringify([isHost, readerKey, principal, identity, address.schema, fields])
 }
 
 function closed(address: ResourceAddress, reason: ResourceCloseReason): ResourceClosed {
@@ -73,23 +83,27 @@ export class PluginLiveSubscriptions {
 
   constructor(private readonly ports: LiveResourcePorts) {}
 
-  /** `onReady` says that `take` has something. A slow reader takes less often and misses nothing. */
+  /**
+   * `onReady` says that `take` has something. A slow reader takes less often and misses nothing.
+   * It attaches before it first waits, so a view that another reader still holds stays warm.
+   */
   async subscribe(
     viewer: LiveResourceViewer,
     { since, ...target }: LiveResourceOpenParams,
-    onReady: () => void
+    onReady: () => void,
+    signal?: AbortSignal
   ): Promise<SubscribeResult> {
     const reader = this.ports.find(viewer.readerKey)
-    if (!reader || !viewer.isCurrent()) {
+    if (!reader || !viewer.isCurrent() || signal?.aborted) {
       throw new Error('scope_denied')
     }
-    const access = authorizeLiveResource(reader, target, this.ports)
+    const access = authorizeLiveResource(reader, target, this.ports, viewer.audience)
     if (access.status !== 'granted') {
       return access
     }
     const { grant } = access
     const key = sharingKey(viewer, grant)
-    if (this.isFull(viewer.readerKey, key)) {
+    if (this.isFull(viewer, key)) {
       return { status: 'unavailable', reason: 'too_many_subscriptions' }
     }
     const subscriber: Subscriber = {
@@ -102,6 +116,7 @@ export class PluginLiveSubscriptions {
       ending: null
     }
     this.subscribers.add(subscriber)
+    signal?.addEventListener('abort', () => this.detach(subscriber), { once: true })
     try {
       const refusal = await this.opened(subscriber)
       if (refusal) {
@@ -116,6 +131,11 @@ export class PluginLiveSubscriptions {
       status: 'subscribed',
       subscription: {
         take: () => this.take(subscriber),
+        takeEnding: () => this.takeEnding(subscriber),
+        grant: () => subscriber.shared.grant,
+        restart: () => {
+          subscriber.position = brokenPosition(subscriber.position.cursor)
+        },
         release: () => {
           this.detach(subscriber)
           subscriber.ending = null
@@ -167,9 +187,13 @@ export class PluginLiveSubscriptions {
     this.subscribers.forEach((subscriber) => this.detach(subscriber))
   }
 
-  private isFull(readerKey: string, key: string): boolean {
+  private isFull({ readerKey, audience }: LiveResourceViewer, key: string): boolean {
     const { perReader, total, resources } = LIVE_SUBSCRIPTION_LIMITS
-    const own = [...this.subscribers].filter(({ viewer }) => viewer.readerKey === readerKey)
+    // Counted apart, so paired devices can't use up what the plugin's own worker needs.
+    const own = [...this.subscribers].filter(
+      ({ viewer }) =>
+        viewer.readerKey === readerKey && (viewer.audience === 'host') === (audience === 'host')
+    )
     return (
       own.length >= perReader ||
       this.subscribers.size >= total ||
@@ -208,22 +232,33 @@ export class PluginLiveSubscriptions {
     }
   }
 
-  private take(subscriber: Subscriber): ResourceFrame | null {
-    const { ending, viewer, shared, position } = subscriber
+  private takeEnding(subscriber: Subscriber): ResourceClosed | null {
+    const { ending, viewer, shared, address } = subscriber
     if (ending) {
       subscriber.ending = null
       return ending
     }
-    if (!this.subscribers.has(subscriber)) {
+    const isRevoked =
+      this.subscribers.has(subscriber) &&
+      !(viewer.isCurrent() && this.standing(shared.grant) !== 'revoked')
+    if (!isRevoked) {
       return null
     }
-    const standing = viewer.isCurrent() ? this.standing(shared.grant) : 'revoked'
-    if (standing === 'revoked') {
-      this.detach(subscriber)
-      return closed(subscriber.address, 'revoked')
+    this.detach(subscriber)
+    return closed(address, 'revoked')
+  }
+
+  private take(subscriber: Subscriber): ResourceFrame | null {
+    const ending = this.takeEnding(subscriber)
+    if (ending || !this.subscribers.has(subscriber)) {
+      return ending
     }
+    const { shared, position } = subscriber
+    // Nothing goes out while a plugin is changing. `reconcile` follows and decides.
     const next =
-      standing === 'changing' || shared.isRebinding ? null : shared.changes.after(position)
+      this.standing(shared.grant) === 'changing' || shared.isRebinding
+        ? null
+        : shared.changes.after(position)
     if (!next) {
       return null
     }
@@ -232,7 +267,6 @@ export class PluginLiveSubscriptions {
     return next.frame
   }
 
-  /** While a plugin is `changing` nothing goes out. `reconcile` follows and decides. */
   private standing(grant: LiveResourceGrant): 'granted' | 'changing' | 'revoked' {
     try {
       checkLiveResourceGrant(grant, this.ports)
@@ -252,7 +286,7 @@ export class PluginLiveSubscriptions {
     }
     try {
       const target = { projectKey: address.projectKey, resource: address }
-      const access = authorizeLiveResource(reader, target, this.ports)
+      const access = authorizeLiveResource(reader, target, this.ports, viewer.audience)
       if (access.status === 'granted') {
         return access
       }

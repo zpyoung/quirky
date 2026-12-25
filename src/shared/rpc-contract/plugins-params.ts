@@ -1,3 +1,4 @@
+import { liveResourceTarget, resourceCursor } from '../plugins/live-resources'
 import { requestSchema } from '../plugins/plugin-workflows'
 import { projectGrants, projectScope } from '../plugins/project-catalog'
 import { toolName, toolRequest } from '../plugins/plugin-tools'
@@ -28,6 +29,32 @@ export const MobilePluginPanelAction = MobilePluginPanelClose.extend({
   sessionToken: panelSessionTokenSchema,
   action: z.enum(mobilePluginActions),
   params: z.unknown().optional()
+})
+
+/** Loose, so a newer client can add to them. The host proves who is asking by itself. */
+export const PluginLiveResourceReleaseParams = z.object({
+  /** The client's own ID for one view. It stays the same when the view subscribes again. */
+  handle: z.uuid()
+})
+export const PluginLiveResourceSubscribeParams = PluginLiveResourceReleaseParams.extend({
+  /** The `liveResources` contract versions that this client can apply. */
+  contracts: z.array(z.number().int().positive()).min(1).max(8),
+  /** The schema versions that this client can show. The host picks the newest one it may send. */
+  schemas: z.array(z.number().int().positive()).min(1).max(64),
+  /** The plugin whose declared read and project grants the view relies on. */
+  reader: z.string().max(180).refine(isQualifiedPluginKey),
+  projectKey: projectScope.optional(),
+  /** A worktree or folder workspace, for a client that doesn't know its project. */
+  workspace: z.string().min(1).max(4096).optional(),
+  resource: liveResourceTarget,
+  /** Where the held view is, and the grant its last frame carried. */
+  resume: z.object({ cursor: resourceCursor, grant: z.string().min(1).max(128) }).optional()
+}).refine(({ projectKey, workspace }) => projectKey ?? workspace, 'needs a project or a workspace')
+export type PluginLiveResourceSubscribeRequest = z.infer<typeof PluginLiveResourceSubscribeParams>
+export const PluginLiveResourceAcknowledgeParams = z.object({
+  stream: z.uuid(),
+  /** The last frame applied, or 0 before the first. Repeating it keeps the stream alive. */
+  sequence: z.number().int().nonnegative()
 })
 
 export const PluginReadExportParams = z.strictObject({

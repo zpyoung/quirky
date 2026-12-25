@@ -267,8 +267,11 @@ export function installShellDouble({
   streams = [],
   windowCaps = null,
   safeAreaInsets = null,
+  laterStorage = /** @type {Record<string, string> | null} */ (null),
   ownsHostArea = false
 }) {
+  // Read on every request, so a check can change what the host answers under a live page.
+  globalThis.__quirkyRenderCheckReplies = replies
   // Where the page's own fault reports land. Read back after the render, so a route that threw
   // under the boundary names itself instead of timing out as a page that never mounted.
   globalThis.__quirkyRenderCheckFaults = []
@@ -325,6 +328,8 @@ export function installShellDouble({
     ...(route === null ? {} : { route }),
     ...(host === null ? {} : { host }),
     storage,
+    // Omitted for a shell too old to keep them.
+    ...(laterStorage === null ? {} : { laterStorage }),
     // Omitted when a check names none, which is every shell before the field.
     ...(safeAreaInsets === null ? {} : { safeAreaInsets }),
     // Only the wide host-area session sends it, so every other check runs without.

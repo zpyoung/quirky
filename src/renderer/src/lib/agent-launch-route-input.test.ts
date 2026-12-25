@@ -351,8 +351,7 @@ describe('buildAgentLaunchRouteInput', () => {
       )
     })
 
-    // The browser client's handshake never says it reads structured sessions, so the server
-    // would refuse its chat.
+    // The browser client reads chats, but its handshake never says it chooses launch modes.
     it('keeps the host terminal for a browser client', () => {
       mocks.isWebClientLocation.mockReturnValue(true)
       try {

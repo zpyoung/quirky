@@ -142,10 +142,18 @@ describe('host screen reply schemas', () => {
     expect(older.hiddenBuiltinViews).toBeUndefined()
   })
 
+  it('reads the views the desktop lists as sections', () => {
+    const workspaceViewSections = [{ viewId: 'v1', name: 'Release 2.4' }]
+    expect(hostViewSettingsSchema.parse({ ui: { workspaceViewSections } })).toEqual({
+      workspaceViewSections
+    })
+  })
+
   it('salvages unreadable view fields to absent', () => {
     const parsed = hostViewSettingsSchema.parse({
-      ui: { savedWorkspaceViews: 'none', hiddenBuiltinViews: [3] }
+      ui: { savedWorkspaceViews: 'none', hiddenBuiltinViews: [3], workspaceViewSections: 'none' }
     })
+    expect(parsed.workspaceViewSections).toBeUndefined()
     expect(parsed.savedWorkspaceViews).toBeUndefined()
     expect(parsed.hiddenBuiltinViews).toBeUndefined()
   })

@@ -628,7 +628,8 @@
           "nextIteration": "Empieza la siguiente iteración.",
           "none": "Nada. Este bucle ha terminado.",
           "checkChange": "Quirky no puede confirmar si el cambio aprobado se completó. Revisa los archivos antes de reanudar.",
-          "acceptUsage": "Indica cuánto contar por el uso que no se midió y luego reanuda."
+          "acceptUsage": "Indica cuánto contar por el uso que no se midió y luego reanuda.",
+          "chooseResult": "Elige el resultado que prefieras."
         },
         "unknownGoal": "Este bucle usa ajustes que esta versión de Quirky no puede mostrar. Actualiza Quirky.",
         "preview": {
@@ -662,7 +663,11 @@
           "iterations_one": "1 iteración",
           "iterations_other": "{{count}} iteraciones",
           "minutes_one": "1 minuto en ejecución",
-          "minutes_other": "{{count}} minutos en ejecución"
+          "minutes_other": "{{count}} minutos en ejecución",
+          "alsoMeasures_one": "También mide {{name}}: ejecuta {{command}} una vez después de cada iteración. {{better}}",
+          "alsoMeasures_other": "También mide {{name}}: ejecuta {{command}} {{count}} veces después de cada iteración. {{better}}",
+          "picksResult": "Prefiere el mejor resultado en este orden: {{names}}. Te pregunta cuando eso no decide nada.",
+          "asksResult": "Te pregunta qué resultado prefieres cuando mejorar un número empeora otro."
         },
         "read": {
           "failed": "No se pudo cargar esto desde el host.",
@@ -770,6 +775,122 @@
           "notLowValue": "Nada indica todavía que este trabajo tenga poco valor.",
           "start": "Empieza otro intento.",
           "hold": "No empieces otro intento."
+        },
+        "results": {
+          "tooOld": "La versión de Quirky de este host no puede comparar resultados. Actualiza Quirky en el host.",
+          "empty": "Todavía no se ha medido ningún resultado.",
+          "askExpires": "Los archivos de los resultados que no elijas se guardan 30 días después de que termine el bucle.",
+          "excluded": "Descartados",
+          "pauseFirst": "Primero pausa el bucle.",
+          "title": "Resultados",
+          "checkpoint": "Punto de control {{checkpoint}}",
+          "notMeasured": "No medido",
+          "tooFew": "{{value}} {{unit}}, {{taken}} de {{needed}} lecturas",
+          "range": "{{value}} {{unit}} (de {{low}} a {{high}}), {{taken}} de {{needed}} lecturas",
+          "spentUnknown": "Coste del bucle hasta ahora: desconocido",
+          "spent": "Coste del bucle hasta ahora: {{amount}}",
+          "spentAtLeast": "Coste del bucle hasta ahora: al menos {{amount}}",
+          "why": {
+            "user_choice": "Lo elegiste tú.",
+            "only_candidate": "Es el único resultado que queda.",
+            "configured_order": "Es el primero según tu orden.",
+            "equivalent": "Los resultados que quedan son iguales."
+          },
+          "none": "No se puede elegir ningún resultado. Los motivos están abajo.",
+          "askInvalidNone": "Tu elección anterior ya no cumple los requisitos, y ningún otro resultado los cumple.",
+          "askInvalid": "Tu elección anterior ya no cumple los requisitos. Elige de nuevo.",
+          "askOrder": "Tu orden no puede decidirlo, porque los valores se solapan o no se midieron.",
+          "ask_one": "Queda 1 resultado, pero una parte no se midió. Elígelo o deja la pregunta abierta.",
+          "ask_other": "{{count}} resultados son mejores en algo cada uno. Elige el que prefieras.",
+          "reason": {
+            "protected": "Modificó archivos protegidos.",
+            "protectedUnknown": "No se comprobaron los archivos protegidos.",
+            "workspace": "No se pudieron identificar sus archivos.",
+            "unfinished": "Su último intento no terminó.",
+            "objective": "Se midió de forma distinta a la meta que tienes ahora.",
+            "environment": "Se midió en otro sistema.",
+            "environmentUnknown": "No se registró en qué sistema se midió.",
+            "result_withdrawn": "Se restauró, pero su resultado no se reprodujo.",
+            "files_released": "Sus archivos ya no se guardan.",
+            "files_missing": "Faltan sus archivos guardados.",
+            "files_incomplete": "No se pudieron guardar todos sus archivos.",
+            "tolerance_cycle": "Este y otros se superan entre sí, así que se conservan todos.",
+            "dominated_by": "{{checkpoint}} es al menos igual de bueno en todo y mejor en {{metrics}}.",
+            "measured": "{{name}} no se midió suficientes veces.",
+            "limit_failed": "{{name}} no cumple su límite.",
+            "limit_unknown": "Es posible que {{name}} no cumpla su límite.",
+            "constraint_failed": "{{name}} falló.",
+            "constraint_unknown": "{{name}} no se comprobó para este resultado.",
+            "metric_unknown": "{{name}} no se midió.",
+            "other": "Quirky no pudo comparar este resultado."
+          },
+          "beforeStart": "Antes de la primera iteración",
+          "afterIteration": "Después de la iteración {{n}}",
+          "filesPartial": "No se guardaron todos los archivos con este resultado.",
+          "filesNone": "Sus archivos no se pueden restaurar.",
+          "chosenNote": "Sus archivos se conservan. No cambió nada en el espacio de trabajo.",
+          "overlaps": "Demasiado parecido para distinguirlo de {{checkpoints}}",
+          "replaces": "Medido de nuevo. Sustituye a {{checkpoints}}.",
+          "preferred": "Preferido",
+          "baseline": "Referencia",
+          "current": "Actual",
+          "clear": "Borrar elección",
+          "choose": "Elegir",
+          "preview": "Vista previa de la restauración"
+        },
+        "restore": {
+          "change": {
+            "replace": "Reemplazar",
+            "create": "Crear",
+            "remove": "Eliminar"
+          },
+          "owner": {
+            "loop": "Modificado por el bucle",
+            "other": "Modificado por otra persona",
+            "mixed": "Modificado por el bucle y otra persona",
+            "unknown": "No se sabe quién lo modificó"
+          },
+          "diff": "Qué cambia",
+          "cannotUndo": "Lo que no se deshace al restaurar archivos",
+          "notSaved": "No se guardó todo",
+          "diffTruncated": "El resto no se muestra.",
+          "applied_one": "Se restauró 1 archivo.",
+          "applied_other": "Se restauraron {{count}} archivos.",
+          "rolledBack": "No se restauró nada y todos los archivos volvieron a su estado.",
+          "conflict": "No se restauró nada.",
+          "unfinished": "La restauración no ha terminado.",
+          "differs": "Se dejaron como están ahora: {{files}}.",
+          "title": "Restaurar el punto de control {{checkpoint}}",
+          "description": "Nada cambia hasta que restaures. Los archivos que el bucle no modificó no están marcados.",
+          "nothing": "Estos archivos ya coinciden.",
+          "close": "Cerrar",
+          "again": "Volver a previsualizar",
+          "apply_one": "Restaurar 1 archivo",
+          "apply_other": "Restaurar {{count}} archivos"
+        },
+        "tradeoffs": {
+          "problem": {
+            "needsCheckpoints": "Para comparar varios números se usan los puntos de control, así que el bucle tiene que guardarlos.",
+            "folderNeedsOutputs": "Un espacio de trabajo de carpeta no tiene historial, así que indica los archivos que se guardarán de cada resultado.",
+            "folderProtectedPaths": "En un espacio de trabajo de carpeta no se pueden comparar varios números si hay rutas protegidas, porque allí no se pueden comprobar."
+          },
+          "number": "Número {{n}}",
+          "remove": "Quitar {{name}}",
+          "name": "Nombre",
+          "limitHigher": "Al menos (opcional)",
+          "limitLower": "Como máximo (opcional)",
+          "order": "Primero lo más importante",
+          "pick": "Elegir un resultado por mí",
+          "pickHint": "Si está desactivado, Quirky pregunta cuando mejorar un número empeora otro.",
+          "moveUp": "Subir {{name}}",
+          "title": "Comparar también",
+          "hint": "Otros números que importan. Quirky conserva cada resultado que sea el mejor en alguna combinación de ellos.",
+          "incomplete": "Cada número necesita un comando, una unidad y un cambio mínimo mayor que 0.",
+          "add": "Añadir un número",
+          "goalNumber": "El número de la propia meta",
+          "outputs": "Archivos que se guardan",
+          "outputsHint": "Una ruta por línea. Una carpeta no tiene historial, así que solo se pueden restaurar estos.",
+          "outputsError": "Indica cada archivo por su ruta dentro del espacio de trabajo."
         }
       }
     }

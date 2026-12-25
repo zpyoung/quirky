@@ -28,5 +28,7 @@ export const trialLedgerSchema = z.strictObject({
   startedAt: epochMsSchema.nullable(),
   trials: z.record(tokenSchema, trialEntrySchema),
   stoppedArms: z.record(tokenSchema, decisionReasonSchema),
+  /** Ended trials whose cost or time may still come. */
+  awaitedUsage: z.array(tokenSchema),
   budget: budgetStateSchema
 })

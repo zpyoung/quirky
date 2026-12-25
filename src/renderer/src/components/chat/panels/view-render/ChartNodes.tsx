@@ -1,5 +1,10 @@
 import { translate } from '@/i18n/i18n'
-import { asItems, asNumber, asString, type NodeProps } from './view-prop-readers'
+import {
+  asItems,
+  asNumber,
+  asString,
+  type NodeProps
+} from '../../../../../../shared/view-spec/view-prop-readers'
 import { positionKeyed } from '../../position-keyed'
 
 const BAR_HEIGHT = 6
