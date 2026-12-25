@@ -336,7 +336,8 @@ function LoopSetupForm({
           },
           workspaceKind: isFolderWorkspace ? 'folder' : 'git',
           agent,
-          callsAreMetered: support.budget
+          callsAreMetered: support.budget,
+          judgeReadsScreenshots: support.rubricScreenshots
         })
       : null
   const budgetProblem =

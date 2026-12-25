@@ -77,6 +77,48 @@ it('shows a criterion it could not judge apart from a passing one, and an unknow
   ).toBeInTheDocument()
 })
 
+it('names the version of the question the judge was asked, once the host knows it', () => {
+  renderJudgment({ costUsd: 0.01, unmeasured: 0 }, { promptVersion: 3 })
+  expect(
+    screen.getByText(
+      'Judged by claude, rubric version 2, judge prompt version 3 · 1 model call · $0.01'
+    )
+  ).toBeInTheDocument()
+})
+
+it('says why evidence that is there was of no use, and that an answer was dropped', () => {
+  const [, unjudged] = judgment.criteria
+  renderJudgment(
+    {},
+    {
+      criteria: [
+        { ...unjudged, missingEvidence: [{ kind: 'screenshot', code: 'too_large' }] },
+        {
+          ...unjudged,
+          id: 'criterion-3',
+          missingEvidence: [{ kind: 'text', code: 'not_found', artifactId: 'plan' }]
+        }
+      ],
+      artifacts: [
+        ...judgment.artifacts,
+        { id: 'wide', kind: 'screenshot', digest: null, unavailable: 'too_large', path: 'a.png' },
+        { id: 'cut', kind: 'screenshot', digest: null, unavailable: 'unreadable', path: 'b.png' },
+        { id: 'none', kind: 'screenshot', digest: null, unavailable: 'not_found', path: 'c.png' }
+      ],
+      missedPictures: true
+    }
+  )
+  const [first, second] = screen.getAllByRole('listitem')
+  expect(
+    within(first).getByText("Couldn't be used: a.png (too large), b.png (damaged or unreadable)")
+  ).toBeInTheDocument()
+  expect(within(first).getByText('Missing: c.png')).toBeInTheDocument()
+  expect(within(second).queryByText(/Couldn't be used/)).not.toBeInTheDocument()
+  expect(
+    screen.getByText("An answer was dropped, because the judge didn't get to see every picture.")
+  ).toBeInTheDocument()
+})
+
 it('does not show a cost under a cent as nothing', () => {
   renderJudgment({ costUsd: 0.0042, unmeasured: 0 })
   expect(screen.getByText(/· 1 model call · \$0\.0042$/)).toBeInTheDocument()

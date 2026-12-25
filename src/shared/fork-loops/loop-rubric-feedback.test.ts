@@ -88,10 +88,26 @@ describe('loopRubricFeedback', () => {
       constraints: []
     })
     const shown = loopRubricFeedback(rubric, assessment, [
-      { id: 'brief', path: 'docs/brief.md' },
-      { id: 'table', path: 'docs/table.md' }
+      { id: 'brief', kind: 'text', path: 'docs/brief.md' },
+      { id: 'table', kind: 'text', path: 'docs/table.md' }
     ])
     expect(shown).toContain('Missing evidence: text file docs/brief.md\n')
+  })
+
+  it('names a missing screenshot, and no text file in its place', () => {
+    const [, error] = RUBRIC.criteria
+    const rubric = { ...RUBRIC, criteria: [error!] }
+    const assessment = assessRubric({
+      rubric,
+      artifacts: [{ id: 'shot', kind: 'screenshot', text: null, unavailable: 'not_found' }],
+      samples: [],
+      constraints: []
+    })
+    const shown = loopRubricFeedback(rubric, assessment, [
+      { id: 'brief', kind: 'text', path: 'brief.md' },
+      { id: 'shot', kind: 'screenshot', path: 'shots/error.png' }
+    ])
+    expect(shown).toContain('Missing evidence: screenshot shots/error.png\n')
   })
 
   it('leaks nothing the assessor wrote and cannot be read as a loop marker', () => {

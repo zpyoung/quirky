@@ -10,9 +10,13 @@ import {
   LOOPS_RACES_RUNTIME_CAPABILITY,
   LOOPS_REFEREE_RUNTIME_CAPABILITY,
   LOOPS_RESET_APPROVAL_RUNTIME_CAPABILITY,
+  LOOPS_RUBRIC_RUNTIME_CAPABILITY,
+  LOOPS_RUBRIC_SCREENSHOTS_RUNTIME_CAPABILITY,
   LOOPS_TRADEOFFS_RUNTIME_CAPABILITY
 } from './capability'
+import type { AdaptiveLoopConfig } from './adaptive-objective'
 import type { LoopAgentPlan } from './loop-agent-plan'
+import type { LoopRubric } from './loop-rubric'
 import { missingLoopSettingCapability } from './loop-config-capabilities'
 import { TRADEOFF_CHECKPOINT_POLICY } from './loop-tradeoff-setup'
 
@@ -48,6 +52,46 @@ it('names what an older host lacks before it gets settings it would refuse', () 
   expect(missingLoopSettingCapability({ checkpoints: null }, [])).toBe(
     LOOPS_CHECKPOINTS_RUNTIME_CAPABILITY
   )
+})
+
+it('keeps a screenshot from a host whose judge would refuse it, and nothing else', () => {
+  const judgedOn = (artifact: LoopRubric['artifacts'][number]): AdaptiveLoopConfig => ({
+    ...adaptive,
+    objective: {
+      ...improveObjective,
+      comparison: {
+        rubric: {
+          version: 1,
+          id: 'page',
+          revision: 1,
+          criteria: [
+            {
+              id: 'legend',
+              name: 'The chart has a legend',
+              role: 'mandatory',
+              anchors: [
+                { score: 0, observable: 'No legend' },
+                { score: 1, observable: 'A legend' }
+              ],
+              passAt: 1,
+              evidence: [artifact.kind]
+            }
+          ],
+          minimumScored: 0
+        },
+        artifacts: [artifact],
+        maxSamples: 1,
+        pairwise: true
+      }
+    }
+  })
+  const known = [LOOPS_ADAPTIVE_RUNTIME_CAPABILITY, LOOPS_RUBRIC_RUNTIME_CAPABILITY]
+  const missing = (artifact: LoopRubric['artifacts'][number], capabilities: readonly string[]) =>
+    missingLoopSettingCapability({ adaptive: judgedOn(artifact) }, capabilities)
+  const screenshot = { id: 'page', kind: 'screenshot' as const, path: 'page.png' }
+  expect(missing({ id: 'page', kind: 'text', path: 'page.md' }, known)).toBeNull()
+  expect(missing(screenshot, known)).toBe(LOOPS_RUBRIC_SCREENSHOTS_RUNTIME_CAPABILITY)
+  expect(missing(screenshot, RUNTIME_CAPABILITIES)).toBeNull()
 })
 
 it('keeps an agent plan from a host that would drop it or refuse the hand-over', () => {

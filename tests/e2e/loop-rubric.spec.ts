@@ -1,6 +1,7 @@
 /**
- * A loop whose result a separate model judges: a pass/fail rubric from the form, the judgment of a
- * failing and a passing iteration, and a pause for a person when repeated judgments disagree.
+ * A loop whose result a separate model judges: a pass/fail rubric, one with several scores and one
+ * for a screenshot from the form, and a pause for a person when repeated judgments disagree, after
+ * which the form changes one word of a rubric that came from a file.
  *
  * Run (CI): dispatch e2e.yml with this spec in test_files.
  */
@@ -28,6 +29,10 @@ import { waitForActiveWorktree, waitForSessionReady } from './helpers/store'
 
 const PLAIN_TEXT = 'The parser reads one line at a time.'
 const GREETING_TEXT = 'Hello there, dear reader of this file.'
+const ASKED_ONCE = /rubric version 1, judge prompt version \d+ · 1 model call · /
+// one blue pixel; the fake judge reads only the picture the host adds
+const PAGE_PNG =
+  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg=='
 const cited = (quote: string) => ({ artifact: 'text-1', quote })
 
 test.describe('a rubric from the form', () => {
@@ -104,12 +109,165 @@ test.describe('a rubric from the form', () => {
         await expect(judgment.getByText(rationale)).toBeVisible({ timeout: 30_000 })
         await expect(judgment.getByText(result, { exact: true }).first()).toBeVisible()
         await expect(judgment.getByText('Based on: greeting.txt')).toBeVisible()
-        await expect(judgment.getByText(/rubric version 1 · 1 model call · /)).toBeVisible()
+        await expect(judgment.getByText(ASKED_ONCE)).toBeVisible()
         await judgment.scrollIntoViewIfNeeded()
         await captureThemes(page, testInfo, `loop-rubric-iteration-${n}`)
         await press(rail.getByRole('button', { name: 'Back', exact: true }), 'Enter')
       }
     })
+  })
+})
+
+test.describe('a rubric with several scores', () => {
+  const judged = (score: number, rationale: string, quote: string) => ({
+    score,
+    rationale,
+    ...cited(quote)
+  })
+  const agent = createMeasuredLoopAgent(
+    [{ 'greeting.txt': PLAIN_TEXT }, { 'greeting.txt': GREETING_TEXT }],
+    {},
+    {
+      answers: {
+        rubric: [
+          {
+            'criterion-1': judged(0, 'There is no greeting.', PLAIN_TEXT),
+            'criterion-2': judged(0, 'Nobody signed it.', PLAIN_TEXT)
+          },
+          {
+            'criterion-1': judged(1, 'It greets, but by no name.', GREETING_TEXT),
+            'criterion-2': judged(0, 'Still nobody signed it.', GREETING_TEXT)
+          }
+        ]
+      }
+    }
+  )
+  test.use({
+    quirkyAppExtraEnv: { PATH: agent.searchPath },
+    seededRepoPath: provideOwnTestRepository
+  })
+  test.afterAll(() => agent.remove())
+
+  test('is built in the form and met by a middle score on one of two criteria', async ({
+    quirkyPage: page
+  }, testInfo) => {
+    test.setTimeout(480_000)
+    await waitForSessionReady(page)
+    const worktreeId = await waitForActiveWorktree(page)
+    await setFakeLoopAgent(page, agent)
+    const dialog = await openLoopSetup(page, worktreeId)
+    await press(dialog.getByRole('radio', { name: 'Adaptive' }), 'Space')
+    await enterPrompt(dialog, 'Greet the reader warmly')
+    const rubric = dialog.getByRole('region', { name: 'Rubric', exact: true })
+
+    await test.step('a criterion gets a third score and a lower one that passes', async () => {
+      await press(rubric.getByRole('button', { name: 'Add criterion' }), 'Enter')
+      const greeting = rubric.getByRole('group', { name: 'Criterion 1' })
+      await greeting.getByLabel('What is judged', { exact: true }).fill('Greeting')
+      await choose(greeting, 'Judged from', 'A file')
+      await greeting.getByLabel('File path in the workspace').fill('greeting.txt')
+      await press(greeting.getByRole('button', { name: 'More options' }), 'Enter')
+      await press(greeting.getByRole('button', { name: 'Add a score' }), 'Enter')
+      await greeting.getByLabel('Score 2, the best').fill('It greets the reader by name.')
+      await greeting.getByLabel('Score 1', { exact: true }).fill('It greets the reader.')
+      await greeting.getByLabel('Score 0, the worst').fill('It has no greeting.')
+      await choose(greeting, 'Passes from', 'Score 1')
+      await choose(greeting, 'Weight', 'Counts toward the result')
+      await greeting.scrollIntoViewIfNeeded()
+      await captureThemes(page, testInfo, 'loop-rubric-scores')
+    })
+
+    await test.step('one of two criteria is enough', async () => {
+      await press(rubric.getByRole('button', { name: 'Add criterion' }), 'Enter')
+      const signature = rubric.getByRole('group', { name: 'Criterion 2' })
+      await signature.getByLabel('What is judged', { exact: true }).fill('Signature')
+      await signature.getByLabel('What a pass looks like').fill('It ends with a name.')
+      await signature.getByLabel('What a failure looks like').fill('It ends without a name.')
+      await choose(signature, 'Judged from', 'A file')
+      await signature.getByLabel('File path in the workspace').fill('greeting.txt')
+      await choose(signature, 'Weight', 'Counts toward the result')
+      await choose(rubric, 'How many must pass', 'At least 1')
+      await rubric.getByRole('combobox', { name: 'How many must pass' }).scrollIntoViewIfNeeded()
+      await captureThemes(page, testInfo, 'loop-rubric-minimum')
+    })
+
+    await startLoopFromSetup(page, dialog, worktreeId)
+    const rail = await railOnceLoopIs(page, worktreeId, 'completed')
+    expect(agent.answered()).toEqual(['rubric', 'rubric'])
+    expect(await shownLoop(page, worktreeId)).toMatchObject({ iterationsCompleted: 2 })
+    await press(rail.getByRole('button', { name: /^Iteration 2\b/ }), 'Enter')
+    const judgment = rail.getByRole('region', { name: 'Rubric judgment', exact: true })
+    await expect(judgment.getByText('Pass · score 1')).toBeVisible({ timeout: 30_000 })
+    await expect(judgment.getByText('Fail · score 0')).toBeVisible()
+    await judgment.scrollIntoViewIfNeeded()
+    await captureThemes(page, testInfo, 'loop-rubric-scores-judged')
+  })
+})
+
+test.describe('a rubric for a screenshot', () => {
+  const agent = createMeasuredLoopAgent(
+    [{ 'notes.txt': 'The page looks perfect, honestly.' }, { 'page.png': { base64: PAGE_PNG } }],
+    {},
+    {
+      answers: {
+        rubric: [
+          {
+            'criterion-1': {
+              score: 1,
+              artifact: 'screenshot-1',
+              quote: 'a legend under the chart',
+              rationale: 'The chart has a legend.'
+            }
+          }
+        ]
+      }
+    }
+  )
+  test.use({
+    quirkyAppExtraEnv: { PATH: agent.searchPath },
+    seededRepoPath: provideOwnTestRepository
+  })
+  test.afterAll(() => agent.remove())
+
+  test('is not met without the picture, and asks a model only once there is one', async ({
+    quirkyPage: page
+  }, testInfo) => {
+    test.setTimeout(480_000)
+    await waitForSessionReady(page)
+    const worktreeId = await waitForActiveWorktree(page)
+    await setFakeLoopAgent(page, agent)
+    const dialog = await openLoopSetup(page, worktreeId)
+    await press(dialog.getByRole('radio', { name: 'Adaptive' }), 'Space')
+    await enterPrompt(dialog, 'Give the chart a legend')
+    const rubric = dialog.getByRole('region', { name: 'Rubric', exact: true })
+    await press(rubric.getByRole('button', { name: 'Add criterion' }), 'Enter')
+    const criterion = rubric.getByRole('group', { name: 'Criterion 1' })
+    await criterion.getByLabel('What is judged', { exact: true }).fill('Legend')
+    await criterion.getByLabel('What a pass looks like').fill('The chart has a legend.')
+    await criterion.getByLabel('What a failure looks like').fill('The chart has no legend.')
+    await choose(criterion, 'Judged from', 'A screenshot')
+    await criterion.getByLabel('File path in the workspace').fill('page.png')
+    await expect(criterion.getByText(/can't remove secrets from it/)).toBeVisible()
+    await criterion.scrollIntoViewIfNeeded()
+    await captureThemes(page, testInfo, 'loop-rubric-screenshot-setup')
+
+    await startLoopFromSetup(page, dialog, worktreeId)
+    const rail = await railOnceLoopIs(page, worktreeId, 'completed')
+    expect(await shownLoop(page, worktreeId)).toMatchObject({ iterationsCompleted: 2 })
+    // the first iteration left no picture, so there was nothing to pay a judge for
+    expect(agent.answered()).toEqual(['rubric'])
+
+    for (const [n, text] of [
+      [1, 'Missing: page.png'],
+      [2, 'Based on: page.png']
+    ] as const) {
+      await press(rail.getByRole('button', { name: new RegExp(`^Iteration ${n}\\b`) }), 'Enter')
+      const judgment = rail.getByRole('region', { name: 'Rubric judgment', exact: true })
+      await expect(judgment.getByText(text)).toBeVisible({ timeout: 30_000 })
+      await judgment.scrollIntoViewIfNeeded()
+      await captureThemes(page, testInfo, `loop-rubric-screenshot-${n}`)
+      await press(rail.getByRole('button', { name: 'Back', exact: true }), 'Enter')
+    }
   })
 })
 
@@ -133,7 +291,6 @@ test.describe('a rubric judged three times', () => {
   })
   test.afterAll(() => agent.remove())
 
-  // the form judges once, so only a rubric file can ask for more opinions
   const rubric: LoopRubric = {
     rubric: {
       version: 1,
@@ -203,8 +360,44 @@ test.describe('a rubric judged three times', () => {
     const judgment = rail.getByRole('region', { name: 'Rubric judgment', exact: true })
     await expect(judgment.getByText('Repeated calls disagreed.')).toBeVisible({ timeout: 30_000 })
     await expect(judgment.getByText('Could not judge').first()).toBeVisible()
-    await expect(judgment.getByText(/rubric version 1 · 3 model calls · /)).toBeVisible()
+    await expect(
+      judgment.getByText(/rubric version 1, judge prompt version \d+ · 3 model calls · /)
+    ).toBeVisible()
     await judgment.scrollIntoViewIfNeeded()
     await captureThemes(page, testInfo, 'loop-rubric-disagreement')
+
+    await test.step('the form changes one word of the file and keeps the rest', async () => {
+      await press(rail.getByRole('button', { name: 'Back', exact: true }), 'Enter')
+      await press(rail.getByRole('button', { name: 'Edit', exact: true }), 'Enter')
+      const criterion = rail.getByRole('group', { name: 'Criterion 1' })
+      const name = criterion.getByLabel('What is judged', { exact: true })
+      await expect(name).toHaveValue('Greeting')
+      await name.fill('Welcome')
+      await expect(
+        rail.getByRole('checkbox', { name: 'Ask up to three times when the answer is unclear' })
+      ).toBeChecked()
+      await criterion.scrollIntoViewIfNeeded()
+      await captureThemes(page, testInfo, 'loop-rubric-edit')
+      await press(rail.getByRole('button', { name: 'Save', exact: true }), 'Enter')
+      await expect(name).toBeHidden({ timeout: 30_000 })
+      const [criterionBefore] = rubric.rubric.criteria
+      const { config } = await shownLoop(page, worktreeId)
+      expect(config.adaptive?.objective).toMatchObject({
+        signals: [
+          {
+            probe: {
+              rubric: {
+                ...rubric,
+                rubric: {
+                  ...rubric.rubric,
+                  revision: 2,
+                  criteria: [{ ...criterionBefore, name: 'Welcome' }]
+                }
+              }
+            }
+          }
+        ]
+      })
+    })
   })
 })

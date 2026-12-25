@@ -30,7 +30,7 @@ import {
   treeOfInput,
   type JudgedVersion
 } from './loop-rubric-subject'
-import { isTreeKept } from './loop-rubric-tree-text'
+import { isTreeKept } from './loop-rubric-tree-file'
 
 export type LoopRubricComparisonArgs = LoopRubricMeasurementArgs & { compare: VersionComparison }
 
@@ -120,7 +120,7 @@ export async function compareVersions(
     const artifacts = await collectRubricArtifacts(selection, {
       workspace,
       trees: { before: baseline, after: tree },
-      ...(tree === null ? {} : { textTree: tree }),
+      ...(tree === null ? {} : { fileTree: tree }),
       checks: selection.some(({ kind }) => kind === 'test-report')
         ? checkReports(args, judged, [], database)
         : []
@@ -217,6 +217,7 @@ export async function compareVersions(
     if (!call) {
       const asked = await askRecorded(context, pairKey, purpose, {
         buildPrompt: (nonce) => buildPairwisePrompt({ nonce, requirements, rubric, first, second }),
+        pictures: [...first, ...second].flatMap(({ picture }) => picture ?? []),
         readAnswers: (reply, nonce) => parsePairwiseReply(reply, nonce, rubric, { first, second })
       })
       if (!asked.ok) {

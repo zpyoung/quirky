@@ -10,7 +10,7 @@ import { projectGroupIdFromRepoId } from '../../shared/folder-workspace-worktree
 import { isFolderRepo } from '../../shared/repo-kind'
 import { getRepoIdFromWorktreeId } from '../../shared/worktree/id'
 import { agentHookServer } from '../agent-hooks/server'
-import { gitExecFileAsync } from '../git/command-runner/git-exec-file'
+import { gitExecFileAsync, gitExecFileAsyncBuffer } from '../git/command-runner/git-exec-file'
 import { inspectGitRepoAccessAsync } from '../git/repo-detection'
 import { createUnsavedTextGateway } from '../native-chat/turn-review/unsaved-text/unsaved-text-gateway'
 import { editorWorkspaceRootIn } from '../native-chat/turn-review/unsaved-text/editor-workspace-root'
@@ -140,7 +140,13 @@ export async function resolveLoopTargets(
                   cwd: path,
                   ...(options?.env ? { env: { ...process.env, ...options.env } } : {})
                 })
-            : null
+            : null,
+        ...(kind === 'git'
+          ? {
+              runGitBytes: async (args) =>
+                (await gitExecFileAsyncBuffer(args, { cwd: path })).stdout
+            }
+          : {})
       }
     }
   }

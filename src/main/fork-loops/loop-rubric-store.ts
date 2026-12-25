@@ -13,7 +13,11 @@ import { structuralValuesEqualIgnoringUndefined } from '../../shared/structural-
 import { writeLoopRecords, type LoopRecordsDatabase } from './loop-database-write'
 import type { CollectedRubricArtifact } from './loop-rubric-artifacts'
 import { RUBRIC_PROMPT_VERSION } from './loop-rubric-prompt'
-import { RUBRIC_ASSESSOR_MODEL, type RubricCallResult } from './loop-rubric-runner'
+import {
+  RUBRIC_ASSESSOR_MODEL,
+  RUBRIC_PICTURES_MISSED,
+  type RubricCallResult
+} from './loop-rubric-runner'
 
 export type RubricCallPurpose = 'absolute' | 'pairwise-forward' | 'pairwise-reversed'
 
@@ -59,12 +63,17 @@ export type StoredRubricCall = {
   answers: Record<string, unknown> | null
   failure: string | null
   model: string | null
+  /** Null when the row doesn't say. */
+  promptVersion: number | null
   costUsd: number | null
   /** The cost is known in full. */
   isMeasured: boolean
 }
 
-export type RubricJudgmentDraft = Omit<LoopRubricJudgmentView, 'id' | 'at' | 'calls'> & {
+export type RubricJudgmentDraft = Omit<
+  LoopRubricJudgmentView,
+  'id' | 'at' | 'calls' | 'missedPictures' | 'promptVersion'
+> & {
   callIds: string[]
 }
 
@@ -73,9 +82,11 @@ const CallRowSchema = z.object({
   n: z.number().nullable(),
   attempt: z.number().nullable(),
   state: z.enum(['started', 'settled']),
+  request_json: z.string(),
   answers_json: z.string().nullable(),
   usage_json: z.string().nullable()
 })
+const RequestSchema = z.object({ promptVersion: z.number() })
 const AnswersSchema = z.object({
   answers: z.record(z.string(), z.unknown()).nullable(),
   failure: z.string().nullable(),
@@ -175,6 +186,7 @@ function toCall(raw: unknown): StoredRubricCall {
     answers: result?.answers ?? null,
     failure: result?.failure ?? null,
     model: result?.model ?? null,
+    promptVersion: parsed(RequestSchema, row.request_json)?.promptVersion ?? null,
     costUsd: usage?.costUsd ?? null,
     isMeasured: usage !== null && usage.costUsd !== null && usage.quality !== 'partial'
   }
@@ -193,7 +205,16 @@ function costOf(
   }
 }
 
-const CALL_COLUMNS = 'id, n, attempt, state, answers_json, usage_json'
+/** The version every call was asked with; nothing when one doesn't say, or they differ. */
+function promptVersionOf(
+  callIds: readonly string[],
+  calls: ReadonlyMap<string, StoredRubricCall>
+): Pick<LoopRubricJudgmentView, 'promptVersion'> {
+  const [promptVersion, ...others] = new Set(callIds.map((id) => calls.get(id)?.promptVersion))
+  return promptVersion == null || others.length > 0 ? {} : { promptVersion }
+}
+
+const CALL_COLUMNS = 'id, n, attempt, state, request_json, answers_json, usage_json'
 
 export class LoopRubricStore {
   constructor(
@@ -328,7 +349,16 @@ export class LoopRubricStore {
       const { callIds, ...view } = judgment
       const at = `${row.n}.${row.attempt}`
       const list = views.get(at) ?? []
-      list.push({ id: row.id, at: row.created_at, ...view, calls: costOf(callIds, calls) })
+      list.push({
+        id: row.id,
+        at: row.created_at,
+        ...view,
+        ...promptVersionOf(callIds, calls),
+        ...(callIds.some((id) => calls.get(id)?.failure === RUBRIC_PICTURES_MISSED)
+          ? { missedPictures: true }
+          : {}),
+        calls: costOf(callIds, calls)
+      })
       views.set(at, list)
     }
     return views

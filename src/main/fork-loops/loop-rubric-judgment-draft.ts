@@ -16,7 +16,7 @@ export function judgmentDraft(
   const names = new Map(rubric.criteria.map(({ id, name }) => [id, name]))
   const pathOf = (artifactId: string): string | undefined => {
     const selected = args.rubric.artifacts.find((artifact) => artifact.id === artifactId)
-    return selected?.kind === 'text' ? selected.path : undefined
+    return selected && 'path' in selected ? selected.path : undefined
   }
   return {
     signalId: args.signalId,

@@ -53,6 +53,10 @@ export type LoopRubricJudgmentView = {
   })[]
   artifacts: LoopRubricArtifactView[]
   assessor: { binary: string; model: string | null }
+  /** Which version of the host's question was asked; absent when no call was made or it isn't known. */
+  promptVersion?: number
+  /** An answer was dropped because not every picture reached the assessor. */
+  missedPictures?: true
   /** Set on an Improve goal's comparison; the members above then judge the newer version. */
   comparison?: LoopVersionComparisonView
   /**
@@ -88,16 +92,38 @@ export function rubricReason(
   return { code, name }
 }
 
-/** The artifacts of a kind a criterion needed and the assessor never got. */
+type MissingArtifact = Pick<LoopRubricArtifactView, 'kind' | 'path' | 'unavailable'>
+export type UnusableReason = 'not-a-picture' | 'other' | 'too-large' | 'unreadable'
+
+const UNUSABLE_REASONS: Record<string, UnusableReason> = {
+  not_a_picture: 'not-a-picture',
+  too_large: 'too-large',
+  unreadable: 'unreadable',
+  not_a_regular_file: 'other',
+  not_text: 'other',
+  outside_workspace: 'other',
+  worker_notes: 'other'
+}
+
+/** What a criterion needed and the assessor never got: not there, or there but of no use. */
 export function missingArtifacts(
   { missingEvidence }: Pick<LoopRubricJudgmentView['criteria'][number], 'missingEvidence'>,
   artifacts: readonly LoopRubricArtifactView[]
-): Pick<LoopRubricArtifactView, 'kind' | 'path'>[] {
-  return missingEvidence.flatMap(({ kind, artifactId }) => {
+): { absent: MissingArtifact[]; unusable: (MissingArtifact & { reason: UnusableReason })[] } {
+  const missing = missingEvidence.flatMap(({ kind, artifactId, code }): MissingArtifact[] => {
     const selected = artifacts.filter(
       (artifact) =>
         artifact.kind === kind && (artifactId === undefined || artifact.id === artifactId)
     )
-    return selected.length > 0 ? selected : [{ kind }]
+    return selected.length > 0 ? selected : [{ kind, unavailable: code }]
   })
+  const reasonOf = ({ unavailable }: MissingArtifact): UnusableReason | undefined =>
+    UNUSABLE_REASONS[unavailable ?? '']
+  return {
+    absent: missing.filter((artifact) => reasonOf(artifact) === undefined),
+    unusable: missing.flatMap((artifact) => {
+      const reason = reasonOf(artifact)
+      return reason ? [{ ...artifact, reason }] : []
+    })
+  }
 }

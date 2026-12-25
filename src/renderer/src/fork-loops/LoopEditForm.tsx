@@ -10,7 +10,6 @@ import {
   type LoopEditPatch,
   type LoopSnapshot
 } from '../../../shared/fork-loops/loop-types'
-import type { LoopHandoffConfig } from '../../../shared/fork-loops/loop-handoff'
 import type { LoopRefereeConfig } from '../../../shared/fork-loops/loop-referee'
 import { loopBudgetSetupProblem } from '../../../shared/fork-loops/loop-budget-setup'
 import { hasRubric } from '../../../shared/fork-loops/loop-config-capabilities'
@@ -49,12 +48,11 @@ import {
   handoffDraft,
   handoffErrorField,
   handoffFromDraft,
-  pathLines,
-  type LoopHandoffDraft
+  mergeHandoff,
+  pathLines
 } from './LoopHandoffFields'
-import { mergeExactCopies } from './loop-exact-copies'
 import { LoopRefereeField, refereeFromChoice } from './LoopRefereeField'
-import { canonicalJson, mergeList, mergeUserChanges } from './user-change-merge'
+import { canonicalJson, mergeUserChanges } from './user-change-merge'
 import {
   IntervalFields,
   MaxIterationsField,
@@ -229,37 +227,6 @@ function configFromDraft(draft: EditDraft, source: LoopConfig): LoopConfig {
   }
 }
 
-/** Merges the fields the form shows; everything else in the handoff stays as the host has it. */
-function mergeHandoff(
-  draft: LoopHandoffDraft,
-  opened: LoopHandoffConfig | undefined,
-  live: LoopHandoffConfig | undefined
-): LoopHandoffConfig | undefined {
-  const before = handoffDraft(opened)
-  const current = handoffDraft(live)
-  return handoffFromDraft(
-    {
-      handoffPolicy:
-        draft.handoffPolicy === before.handoffPolicy ? current.handoffPolicy : draft.handoffPolicy,
-      // based on the user's list, so the order they chose survives
-      handoffFiles:
-        draft.handoffFiles === before.handoffFiles
-          ? current.handoffFiles
-          : mergeList(
-              pathLines(before.handoffFiles),
-              pathLines(current.handoffFiles),
-              pathLines(draft.handoffFiles)
-            ).join('\n'),
-      handoffCopies: mergeExactCopies(
-        before.handoffCopies,
-        draft.handoffCopies,
-        current.handoffCopies
-      )
-    },
-    live
-  )
-}
-
 /** What only a goal this form can read may change. */
 const GOAL_KEYS: ReadonlySet<EditedKey> = new Set(['adaptive', 'budget', 'done', 'race'])
 /** Merged field by field, so saving keeps what another client changed next to it. */
@@ -402,7 +369,8 @@ export function LoopEditForm({
           config: next,
           workspaceKind: isFolderWorkspace ? 'folder' : 'git',
           agent: loop.agent,
-          callsAreMetered: support.budget
+          callsAreMetered: support.budget,
+          judgeReadsScreenshots: support.rubricScreenshots
         })
       : null
   const budgetProblem =

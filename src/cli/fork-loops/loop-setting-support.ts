@@ -10,6 +10,7 @@ import {
   LOOPS_REFEREE_RUNTIME_CAPABILITY,
   LOOPS_RESET_APPROVAL_RUNTIME_CAPABILITY,
   LOOPS_RUBRIC_RUNTIME_CAPABILITY,
+  LOOPS_RUBRIC_SCREENSHOTS_RUNTIME_CAPABILITY,
   LOOPS_TRADEOFFS_RUNTIME_CAPABILITY
 } from '../../shared/fork-loops/capability'
 import {
@@ -26,6 +27,8 @@ const MISSING_SETTING_TEXT: Record<LoopSettingCapability, string> = {
     "The running Quirky runtime doesn't support loop budgets. Update Quirky on the host, or retry without the budget flags.",
   [LOOPS_RUBRIC_RUNTIME_CAPABILITY]:
     "The running Quirky runtime can't judge a rubric. Update Quirky on the host, or retry without --rubric-file.",
+  [LOOPS_RUBRIC_SCREENSHOTS_RUNTIME_CAPABILITY]:
+    "The running Quirky runtime can't judge screenshots. Update Quirky on the host, or remove the screenshot artifacts from the rubric.",
   [LOOPS_CHECKPOINTS_RUNTIME_CAPABILITY]:
     "The running Quirky runtime doesn't keep loop checkpoints. Update Quirky on the host, or retry without --recovery, --tradeoffs-file and --keep-output.",
   [LOOPS_TRADEOFFS_RUNTIME_CAPABILITY]:

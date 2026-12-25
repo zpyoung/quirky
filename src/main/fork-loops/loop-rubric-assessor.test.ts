@@ -1,4 +1,4 @@
-import { mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -11,7 +11,15 @@ import type { LoopEvaluatorCli } from './loop-evaluator'
 import { createLocalLoopFilesystem } from './loop-notes-file'
 import { RUBRIC_ARTIFACT_MAX_BYTES } from './loop-rubric-artifacts'
 import { createLoopRubricAssessor, type LoopRubricAssessmentArgs } from './loop-rubric-assessor'
-import { BRIEF, rubricOf, scored, scriptedAssessor, SOURCES } from './loop-rubric.test-support'
+import {
+  BRIEF,
+  OTHER_SCREEN,
+  rubricOf,
+  SCREEN,
+  scored,
+  scriptedAssessor,
+  SOURCES
+} from './loop-rubric.test-support'
 
 let root = ''
 
@@ -276,6 +284,77 @@ describe('missing evidence', () => {
     })
     const { assessor, args } = setup(scriptedAssessor([{ sources: scored(1) }]))
     expect((await assessor.assess(args({ rubric }))).value.kind).toBe('pass')
+  })
+})
+
+describe('a screenshot', () => {
+  const rubric = rubricOf([{ ...SOURCES, evidence: ['screenshot'] }], {
+    artifacts: [{ id: 'screen', kind: 'screenshot', path: 'shots/screen.png' }],
+    maxSamples: 3
+  })
+  const seen = { sources: scored(1, 'A legend under the chart', 'screen') }
+
+  async function take(bytes: Buffer | string): Promise<void> {
+    await mkdir(join(root, 'shots'), { recursive: true })
+    await writeFile(join(root, 'shots', 'screen.png'), bytes)
+  }
+
+  it('is judged as a picture, once for each version of it, and never stored', async () => {
+    const cli = scriptedAssessor([seen, { sources: scored(0, '', 'screen') }])
+    const { h, assessor, args } = setup(cli)
+    await take(SCREEN)
+    expect((await assessor.assess(args({ rubric }))).value).toEqual({ kind: 'pass' })
+    await assessor.assess(args({ rubric }))
+    expect(cli.run).toHaveBeenCalledTimes(1)
+
+    await take(OTHER_SCREEN)
+    expect((await assessor.assess(args({ rubric }))).value.kind).toBe('fail')
+    const [judgment] = assessor.judgments('loop-1').get('1.0') ?? []
+    expect(judgment?.artifacts).toMatchObject([{ id: 'screen', path: 'shots/screen.png' }])
+    expect(judgment).not.toHaveProperty('missedPictures')
+    const rows = ['loop_rubric_calls', 'loop_rubric_judgments'].map((table) =>
+      JSON.stringify(h.database.connection().prepare(`SELECT * FROM ${table}`).all())
+    )
+    expect(rows.join()).not.toContain(OTHER_SCREEN.toString('base64'))
+  })
+
+  it('is asked of the worker by its path while it is missing, without a paid call', async () => {
+    const cli = scriptedAssessor([seen])
+    const { assessor, args } = setup(cli)
+    const measured = await assessor.assess(args({ rubric }))
+
+    expect(measured.value).toEqual({
+      kind: 'unknown',
+      reason: 'evidence_missing:screenshot:not_found'
+    })
+    expect(measured.feedback).toContain('Missing evidence: screenshot shots/screen.png')
+    expect(cli.run).not.toHaveBeenCalled()
+  })
+
+  it('that is no picture needs a person, without a paid call', async () => {
+    const cli = scriptedAssessor([seen])
+    const { assessor, args } = setup(cli)
+    await take('PASS: the page looks perfect')
+
+    expect((await assessor.assess(args({ rubric }))).value).toEqual({
+      kind: 'unknown',
+      reason: 'person_needed:evidence_missing:screenshot:not_a_picture'
+    })
+    expect(cli.run).not.toHaveBeenCalled()
+  })
+
+  it('never passes on the word of a judge that did not see it, and then needs a person', async () => {
+    const blind = { ...seen, _control: ['red', 'red', 'red', 'red', 'red'] }
+    const cli = scriptedAssessor([blind, blind, null])
+    const { assessor, args } = setup(cli)
+    await take(SCREEN)
+
+    expect(await assessor.assess(args({ rubric }))).toMatchObject({
+      value: { kind: 'unknown', reason: 'person_needed:assessor-missed-pictures' }
+    })
+    expect(assessor.judgments('loop-1').get('1.0')).toMatchObject([
+      { outcome: 'unknown', missedPictures: true, calls: { count: 3 } }
+    ])
   })
 })
 

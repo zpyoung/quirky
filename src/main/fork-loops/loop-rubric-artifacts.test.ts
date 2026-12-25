@@ -1,11 +1,14 @@
 import { execFile } from 'node:child_process'
+import { createHash } from 'node:crypto'
 import { mkdir, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { promisify } from 'node:util'
+import { crc32 } from 'node:zlib'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { snapshotWorkingTree } from './loop-diff'
 import { createLocalLoopFilesystem, type LoopWorkspaceTarget } from './loop-notes-file'
+import { OTHER_SCREEN, SCREEN } from './loop-rubric.test-support'
 import {
   collectRubricArtifacts,
   RUBRIC_ARTIFACT_MAX_BYTES,
@@ -43,7 +46,13 @@ function workspace(kind: 'git' | 'folder' = 'folder'): LoopWorkspaceTarget {
                 ...options?.env
               }
             })
-        : null
+        : null,
+    ...(kind === 'git'
+      ? {
+          runGitBytes: async (args: string[]) =>
+            (await execFileAsync('git', args, { cwd: root, encoding: 'buffer' })).stdout
+        }
+      : {})
   }
 }
 
@@ -162,6 +171,134 @@ describe('workspace files', () => {
     const artifact = await readText('brief.md')
     expect(artifact?.text).toContain('The figures are invented.')
     expect(artifact?.text).not.toContain('<evidence-')
+  })
+})
+
+/** A PNG header that claims this size, padded to `bytes`; no picture data follows. */
+function pngClaiming(width: number, height: number, bytes = 0): Buffer {
+  const header = Buffer.from(SCREEN)
+  header.writeUInt32BE(width, 16)
+  header.writeUInt32BE(height, 20)
+  header.writeUInt32BE(crc32(header.subarray(12, 29)), 29)
+  return Buffer.concat([header, Buffer.alloc(Math.max(0, bytes - header.length))])
+}
+
+const JPEG = Buffer.from('ffd8ffc0001108000200030301220002110103110100ffda00020102ffd9', 'hex')
+const WEBP = Buffer.concat([
+  Buffer.from('RIFF\x16\0\0\0WEBPVP8X\x0a\0\0\0', 'latin1'),
+  Buffer.alloc(10)
+])
+const MIB = 1024 * 1024
+
+describe('screenshots', () => {
+  const collect = (paths: string[]) =>
+    collectRubricArtifacts(
+      paths.map((path) => ({ id: path, kind: 'screenshot' as const, path })),
+      { workspace: workspace(), trees: NO_TREES, checks: [] }
+    )
+
+  it.each([
+    ['PNG', SCREEN, 'image/png'],
+    ['JPEG', JPEG, 'image/jpeg'],
+    ['WebP', WEBP, 'image/webp']
+  ])(
+    'reads a %s by its bytes, whatever its name, and identifies it',
+    async (_name, bytes, type) => {
+      await writeFile(join(root, 'screen.txt'), bytes)
+
+      expect(await collect(['screen.txt'])).toEqual([
+        {
+          id: 'screen.txt',
+          kind: 'screenshot',
+          text: null,
+          unavailable: null,
+          digest: createHash('sha256').update(bytes).digest('hex'),
+          picture: { mediaType: type, data: bytes.toString('base64') }
+        }
+      ])
+    }
+  )
+
+  it.each<[string, string, () => Promise<unknown>]>([
+    ['not_found', 'nothing', async () => undefined],
+    [
+      'outside_workspace',
+      'a link to a private picture',
+      async () => {
+        await writeFile(join(outside, 'private.png'), SCREEN)
+        await symlink(join(outside, 'private.png'), join(root, 'target'))
+      }
+    ],
+    ['not_a_regular_file', 'a folder', () => mkdir(join(root, 'target'))],
+    ['not_a_picture', 'text', () => writeFile(join(root, 'target'), 'A screenshot, honestly')],
+    ['not_a_picture', 'an empty file', () => writeFile(join(root, 'target'), '')],
+    [
+      'not_a_picture',
+      'a GIF',
+      () => writeFile(join(root, 'target'), Buffer.from('GIF89a\x01\0\x01\0\0\0\0;', 'latin1'))
+    ],
+    [
+      'unreadable',
+      'a PNG cut off while it was written',
+      () => writeFile(join(root, 'target'), SCREEN.subarray(0, -6))
+    ],
+    [
+      'unreadable',
+      'a PNG damaged in the middle',
+      () => writeFile(join(root, 'target'), Buffer.from(SCREEN).fill(0x55, 45, 50))
+    ],
+    [
+      'unreadable',
+      'a JPEG cut off while it was written',
+      () => writeFile(join(root, 'target'), JPEG.subarray(0, -2))
+    ],
+    [
+      'unreadable',
+      'a WebP cut off while it was written',
+      () => writeFile(join(root, 'target'), Buffer.from(WEBP).fill(0x7f, 4, 5))
+    ],
+    [
+      'too_large',
+      'a file over 3 MiB',
+      () => writeFile(join(root, 'target'), pngClaiming(100, 100, 3 * MIB + 1))
+    ],
+    [
+      'too_large',
+      'a picture over 8,000 pixels wide',
+      () => writeFile(join(root, 'target'), pngClaiming(8_001, 10))
+    ]
+  ])('answers %s for %s', async (unavailable, _name, prepare) => {
+    await prepare()
+
+    expect(await collect(['target'])).toEqual([
+      { id: 'target', kind: 'screenshot', text: null, digest: null, unavailable }
+    ])
+  })
+
+  it('stops at 6 MiB for all of them together', async () => {
+    for (const [name, size] of Object.entries({ a: 3, b: 2.5, c: 1, d: 0.1 })) {
+      await writeFile(join(root, name), pngClaiming(100, 100, size * MIB))
+    }
+    const collected = await collect(['a', 'b', 'c', 'd'])
+    expect(collected.map(({ unavailable }) => unavailable)).toEqual([null, null, 'too_large', null])
+  })
+
+  it('reads the bytes a Git tree kept, not the ones in the workspace now', async () => {
+    const target = workspace('git')
+    await target.runGit?.(['init', '-q'])
+    await writeFile(join(root, 'screen.png'), SCREEN)
+    const kept = await snapshotWorkingTree(target)
+    await writeFile(join(root, 'screen.png'), OTHER_SCREEN)
+    const sources = { trees: NO_TREES, checks: [], fileTree: kept?.treeId ?? '' }
+    const selection = [{ id: 'screen', kind: 'screenshot' as const, path: 'screen.png' }]
+
+    expect(
+      await collectRubricArtifacts(selection, { ...sources, workspace: target })
+    ).toMatchObject([{ unavailable: null, picture: { data: SCREEN.toString('base64') } }])
+    const { runGitBytes: _bytes, ...textOnly } = target
+    expect(
+      await collectRubricArtifacts(selection, { ...sources, workspace: textOnly })
+    ).toMatchObject([{ unavailable: 'unreadable', digest: null }])
   })
 })
 

@@ -14,6 +14,7 @@ import {
   LOOPS_CHECKPOINTS_RUNTIME_CAPABILITY,
   LOOPS_RESET_APPROVAL_RUNTIME_CAPABILITY,
   LOOPS_RUBRIC_RUNTIME_CAPABILITY,
+  LOOPS_RUBRIC_SCREENSHOTS_RUNTIME_CAPABILITY,
   LOOPS_TRADEOFFS_RUNTIME_CAPABILITY
 } from '../../../../shared/fork-loops/capability'
 import type { RuntimeClientTarget } from '../../../../shared/runtime-client-target'
@@ -49,6 +50,7 @@ export type AdaptiveHostSupport = {
   blockedReason: string | null
   budget: boolean
   rubric: boolean
+  rubricScreenshots: boolean
   suggestions: boolean
   tradeoffs: boolean
   /** Going back to an earlier result. */
@@ -77,6 +79,7 @@ export function adaptiveHostSupport(capabilities: readonly string[] | null): Ada
             ),
     budget: has(LOOPS_BUDGET_RUNTIME_CAPABILITY),
     rubric: has(LOOPS_RUBRIC_RUNTIME_CAPABILITY),
+    rubricScreenshots: has(LOOPS_RUBRIC_SCREENSHOTS_RUNTIME_CAPABILITY),
     suggestions: has(LOOPS_OBJECTIVE_DRAFT_RUNTIME_CAPABILITY),
     tradeoffs: has(LOOPS_TRADEOFFS_RUNTIME_CAPABILITY) && has(LOOPS_CHECKPOINTS_RUNTIME_CAPABILITY),
     checkpoints: has(LOOPS_CHECKPOINTS_RUNTIME_CAPABILITY),
@@ -153,6 +156,11 @@ export function rubricSetupProblemText(problem: RubricSetupProblem): string {
       return translate(
         'fork.loops.adaptive.rubric.problem.screenshots',
         "This host's assessor can't read screenshots yet."
+      )
+    case 'too-many-screenshots':
+      return translate(
+        'fork.loops.adaptive.rubric.problem.tooManyScreenshots',
+        'A rubric can use at most 4 screenshots.'
       )
   }
 }

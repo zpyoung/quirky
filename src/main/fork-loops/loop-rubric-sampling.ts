@@ -16,7 +16,12 @@ import {
 } from './loop-evaluator'
 import type { CollectedRubricArtifact } from './loop-rubric-artifacts'
 import { buildRubricPrompt, parseRubricAnswers, storableRubricAnswers } from './loop-rubric-prompt'
-import { askRubricAssessor, reportNothingSent, RUBRIC_CALL_ABORTED } from './loop-rubric-runner'
+import {
+  askRubricAssessor,
+  reportNothingSent,
+  RUBRIC_CALL_ABORTED,
+  RUBRIC_PICTURES_MISSED
+} from './loop-rubric-runner'
 import type {
   LoopRubricStore,
   RubricCallPurpose,
@@ -44,7 +49,10 @@ export async function askRecorded(
   context: RubricCallContext,
   key: RubricMeasurementKey,
   purpose: RubricCallPurpose,
-  question: Pick<Parameters<typeof askRubricAssessor>[0], 'buildPrompt' | 'readAnswers'>
+  question: Pick<
+    Parameters<typeof askRubricAssessor>[0],
+    'buildPrompt' | 'readAnswers' | 'pictures'
+  >
 ): Promise<RubricCallOutcome> {
   const { store, cli, binary, judgmentId, meter, signal } = context
   const aborted: RubricCallOutcome = { ok: false, stopped: RUBRIC_CALL_ABORTED }
@@ -114,6 +122,14 @@ function shouldAsk(
   )
 }
 
+/** Without a person, a judge that can't see pictures would be paid for again in every round. */
+function missedPictures(calls: readonly StoredRubricCall[]): string | null {
+  return calls.every(({ answers }) => answers === null) &&
+    calls.some(({ failure }) => failure === RUBRIC_PICTURES_MISSED)
+    ? RUBRIC_PICTURES_MISSED
+    : null
+}
+
 type RubricSample = {
   assessment: RubricAssessment
   calls: StoredRubricCall[]
@@ -144,6 +160,7 @@ export async function sampleRubric(
   while (shouldAsk(subject.rubric, assessment, calls)) {
     const asked = await askRecorded(context, key, 'absolute', {
       buildPrompt: (nonce) => buildRubricPrompt({ nonce, requirements, rubric, artifacts }),
+      pictures: artifacts.flatMap(({ picture }) => picture ?? []),
       readAnswers: (reply, nonce) => {
         const answers = parseRubricAnswers(reply, nonce)
         return answers && storableRubricAnswers(answers, rubric, artifacts)
@@ -171,6 +188,6 @@ export async function sampleRubric(
     calls,
     stopped: null,
     isRefused: false,
-    needsPerson: personNeededFor(assessment, spent)
+    needsPerson: personNeededFor(assessment, spent) ?? missedPictures(calls)
   }
 }

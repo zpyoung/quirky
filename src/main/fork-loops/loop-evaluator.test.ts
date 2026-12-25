@@ -1,5 +1,9 @@
-import { describe, expect, it, vi } from 'vitest'
+import { chmod, mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { delimiter, join } from 'node:path'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
+  createLocalEvaluatorCli,
   evaluateIteration,
   evaluatorCliForAgent,
   isLoopEvaluatorAvailable,
@@ -214,5 +218,49 @@ describe('isLoopEvaluatorAvailable', () => {
     expect(isLoopEvaluatorAvailable('codex', resolve)).toBe(false)
     expect(resolve).toHaveBeenCalledWith('claude')
     expect(resolve).toHaveBeenCalledWith('codex')
+  })
+})
+
+describe('createLocalEvaluatorCli', () => {
+  let directory = ''
+
+  afterEach(async () => {
+    vi.unstubAllEnvs()
+    await rm(directory, { recursive: true, force: true })
+  })
+
+  it('keeps the result and the pictures shown of a call that repeats all of its input', async () => {
+    directory = await mkdtemp(join(tmpdir(), 'quirky-evaluator-'))
+    const frame = { type: 'result', subtype: 'success', is_error: false, total_cost_usd: 0.02 }
+    const length = 16 * 1024 * 1024
+    await writeFile(
+      join(directory, 'claude'),
+      `#!${process.execPath}
+const input = JSON.parse(require('node:fs').readFileSync(0, 'utf8'))
+const sent = input.message.content[0].data.length
+const frames = [{ ...input, isReplay: true }, { ...${JSON.stringify(frame)}, result: 'read ' + sent }]
+process.stdout.write(frames.map((entry) => JSON.stringify(entry) + '\\n').join(''))
+`
+    )
+    await chmod(join(directory, 'claude'), 0o755)
+    vi.stubEnv('PATH', `${directory}${delimiter}${process.env.PATH}`)
+
+    const reply = await createLocalEvaluatorCli().run({
+      binary: 'claude',
+      args: [],
+      input: JSON.stringify({
+        type: 'user',
+        message: { content: [{ type: 'image', data: 'x'.repeat(length) }] }
+      }),
+      timeoutMs: 30_000,
+      jsonResult: true,
+      sendsPictures: true
+    })
+    expect(reply).toEqual({
+      ok: true,
+      stdout: `read ${length}`,
+      usage: { costUsd: 0.02, quality: 'estimated' },
+      picturesShown: 1
+    })
   })
 })

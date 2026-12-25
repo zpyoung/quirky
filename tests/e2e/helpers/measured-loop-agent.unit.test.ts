@@ -24,6 +24,7 @@ import {
   buildRubricPrompt,
   parseRubricAnswers
 } from '../../../src/main/fork-loops/loop-rubric-prompt'
+import { askRubricAssessor } from '../../../src/main/fork-loops/loop-rubric-runner'
 import { createMeasuredLoopAgent, type MeasuredLoopAgent } from './measured-loop-agent'
 
 const cleanups: (() => void)[] = []
@@ -190,6 +191,30 @@ describe('the measured loop agent', () => {
     expect(agent.remove).not.toThrow()
   })
 
+  it('sees the pictures it is sent, which it proves by the one the host drew', async () => {
+    const answer = { score: 1, artifact: 'screen', quote: 'a legend', rationale: 'It has one.' }
+    const agent = createMeasuredLoopAgent([], {}, { answers: { rubric: [{ legend: answer }] } })
+    cleanups.push(agent.remove)
+    const judged = await askRubricAssessor({
+      cli: {
+        run: async ({ args, input }) => {
+          const result = parseClaudeResult((await ask(agent, input, args)).stdout)
+          return result?.reply == null
+            ? { ok: false, error: 'no result' }
+            : { ok: true, stdout: result.reply, picturesShown: result.picturesShown }
+        }
+      },
+      binary: 'claude',
+      buildPrompt: (nonce) =>
+        `You are judging a piece of work against a rubric.\nRESULT-${nonce}: {}`,
+      pictures: [{ mediaType: 'image/png', data: 'AAAA' }],
+      readAnswers: parseRubricAnswers,
+      grant: { maxCostUsd: 1, report: () => undefined },
+      signal: new AbortController().signal
+    })
+    expect(judged).toMatchObject({ failure: null, answers: { legend: { score: 1 } } })
+  }, 30_000)
+
   it('fails the test that asked something nobody scripted', async () => {
     const agent = createMeasuredLoopAgent([], {}, { answers: { draft: [{ goal: 'complete' }] } })
     const suggested = await ask(agent, 'You suggest how to measure the goal of a prompt that')
@@ -199,7 +224,11 @@ describe('the measured loop agent', () => {
   })
 
   it("does an iteration's work and leaves a transcript that costs what was asked for", async () => {
-    const agent = createMeasuredLoopAgent([{ 'score.txt': '7' }], {}, { costsUsd: [0.5] })
+    const agent = createMeasuredLoopAgent(
+      [{ 'score.txt': '7', 'screen.png': { base64: 'iVBORw==' } }],
+      {},
+      { costsUsd: [0.5] }
+    )
     cleanups.push(agent.remove)
     const home = scratch()
     const { port, hooks } = await hookServer()
@@ -207,6 +236,7 @@ describe('the measured loop agent', () => {
     await expect.poll(() => hooks.length, { timeout: 15_000 }).toBe(2)
 
     expect(readFileSync(path.join(home, 'score.txt'), 'utf8')).toBe('7')
+    expect(readFileSync(path.join(home, 'screen.png'), 'hex')).toBe('89504e47')
     const directory = path.join(home, '.claude', 'projects', 'e2e-loop')
     const [turn] = await parseClaudeUsageFile(path.join(directory, readdirSync(directory)[0]!))
     expect(turn?.sessionId).toBe(hooks[0]?.sessionId)
