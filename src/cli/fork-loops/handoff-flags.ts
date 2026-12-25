@@ -4,6 +4,7 @@ import {
   type LoopCheckpointResults
 } from '../../shared/fork-loops/loop-checkpoint-api'
 import {
+  handoffArtifacts,
   LOOP_HANDOFF_VERSION,
   LoopHandoffConfigSchema,
   LoopHandoffPolicySchema,
@@ -83,7 +84,7 @@ export async function readHandoffFlags(
     ...edited?.current,
     version: LOOP_HANDOFF_VERSION,
     ...(policy === undefined ? {} : { policy }),
-    ...(files.length === 0 ? {} : { artifacts: files.map((path) => ({ path })) }),
+    ...(files.length === 0 ? {} : { artifacts: handoffArtifacts(files, edited?.current) }),
     ...(checkpoint === undefined || !edited
       ? {}
       : { checkpoint: await namedCheckpoint(context, edited.loopId, checkpoint) })

@@ -131,6 +131,7 @@ export const LOOP_COMMAND_SPECS: CommandSpec[] = [
       'Only the flags you pass change; everything else keeps its current value. Changes apply from the next iteration.',
       'Put the loop id before any boolean flag so the id is not read as the flag value.',
       '--handoff-checkpoint names the verified result new sessions build on; the loop pauses once it is withdrawn. --no-handoff returns the loop to --session.',
+      '--handoff-file replaces the list of files. A file already on it keeps the digest approved for it.',
       'The --no-check, --no-evaluator, --no-max-*, and --no-protected-paths flags remove that setting; combining one with its setting flag is an error.'
     ],
     examples: [

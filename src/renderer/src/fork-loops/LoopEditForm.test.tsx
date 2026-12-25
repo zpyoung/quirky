@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 
 import '@testing-library/jest-dom/vitest'
-import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   LoopEditPatchSchema,
@@ -10,15 +10,21 @@ import {
 } from '../../../shared/fork-loops/loop-types'
 import { LoopEditForm } from './LoopEditForm'
 
-type MockRepo = { id: string; kind?: 'git' | 'folder' }
+type MockRepo = { id: string; kind?: 'git' | 'folder'; executionHostId?: string }
 
 const mocks = vi.hoisted(() => {
   const repos: MockRepo[] = []
-  return { state: { repos } }
+  return { state: { repos }, supportsCapability: vi.fn() }
 })
 
 vi.mock('@/store', () => ({
-  useAppStore: (selector: (state: typeof mocks.state) => unknown) => selector(mocks.state)
+  useAppStore: Object.assign(
+    (selector: (state: typeof mocks.state) => unknown) => selector(mocks.state),
+    { getState: () => mocks.state }
+  )
+}))
+vi.mock('@/runtime/runtime-rpc-client', () => ({
+  runtimeEnvironmentSupportsCapability: mocks.supportsCapability
 }))
 
 // Radix Select mounts its content in a portal only once opened; the native swap keeps every
@@ -210,6 +216,23 @@ describe('LoopEditForm', () => {
     save()
 
     expect(savedPatch(onSave)).toEqual({ handoff: null })
+  })
+
+  it('says a paired host is too old for the handoff policy instead of sending it', async () => {
+    mocks.state.repos = [{ id: 'wt-1', executionHostId: 'runtime:env-1' }]
+    mocks.supportsCapability.mockResolvedValueOnce(false).mockResolvedValueOnce(true)
+    const onSave = renderForm(makeLoop())
+    openAdvanced()
+    fireEvent.change(selectWithOption('evidence-only'), { target: { value: 'clean' } })
+    save()
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('This host is too old')
+    expect(mocks.supportsCapability).toHaveBeenCalledWith('env-1', 'loops.handoff.v1')
+    expect(onSave).not.toHaveBeenCalled()
+
+    save()
+    await waitFor(() => expect(onSave).toHaveBeenCalledTimes(1))
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
   })
 
   it('submits a rename on its own', () => {

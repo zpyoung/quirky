@@ -1,5 +1,6 @@
 import { translate } from '@/i18n/i18n'
 import {
+  handoffArtifacts,
   LOOP_HANDOFF_VERSION,
   LoopHandoffPolicySchema,
   type LoopHandoffConfig,
@@ -47,8 +48,8 @@ export function handoffFromDraft(
     .split('\n')
     .map((line) => line.trim())
     .filter((line) => line !== '')
-  const { artifacts: before, ...kept } = current ?? {}
-  const artifacts = paths.map((path) => before?.find((entry) => entry.path === path) ?? { path })
+  const { artifacts: _before, ...kept } = current ?? {}
+  const artifacts = handoffArtifacts(paths, current)
   return {
     ...kept,
     version: LOOP_HANDOFF_VERSION,

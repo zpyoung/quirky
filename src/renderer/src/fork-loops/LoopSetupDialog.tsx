@@ -9,8 +9,7 @@ import { useDetectedAgents, type AgentDetectionTarget } from '@/hooks/useDetecte
 import { translate } from '@/i18n/i18n'
 import { getAgentCatalog, type AgentCatalogEntry } from '@/lib/agent-catalog'
 import { getResolvedExecutionHostIdForWorktree } from '@/lib/resolved-worktree-execution-host'
-import { runtimeEnvironmentIdForWorkspaceOwner } from '@/lib/resolve-owner'
-import { callRuntimeRpc, runtimeEnvironmentSupportsCapability } from '@/runtime/runtime-rpc-client'
+import { callRuntimeRpc } from '@/runtime/runtime-rpc-client'
 import { useAppStore } from '@/store'
 import {
   defaultSessionPolicyForPreset,
@@ -19,10 +18,6 @@ import {
   type LoopCreateInput
 } from '../../../shared/fork-loops/loop-types'
 import { LOOPS_CHANNELS } from '../../../shared/fork-loops/api'
-import {
-  LOOPS_HANDOFF_RUNTIME_CAPABILITY,
-  LOOPS_RUNTIME_CAPABILITY
-} from '../../../shared/fork-loops/capability'
 import { parseExecutionHostId } from '../../../shared/execution-host'
 import type { TuiAgent } from '../../../shared/tui-agent'
 import {
@@ -32,6 +27,7 @@ import {
 import { useIsFolderWorkspace } from './loop-config-fields'
 import { selectLoopsForWorktree } from './loops-slice'
 import { handoffDraft, handoffFromDraft } from './LoopHandoffFields'
+import { loopHostEnvironmentId, requireHandoffHost, requireLoopsHost } from './loop-host-support'
 import type { FieldError, LoopSetupDraft } from './LoopSetupAdvancedFields'
 import { LoopSetupPromptPane } from './LoopSetupPromptPane'
 import { LoopSetupSettingsSidebar, presetLabel } from './LoopSetupSettingsSidebar'
@@ -241,41 +237,14 @@ function LoopSetupForm({
     }
     setSubmitting(true)
     try {
-      const owner = runtimeEnvironmentIdForWorkspaceOwner(useAppStore.getState(), {
-        workspaceId: worktreeId
-      })
-      if (owner.kind === 'ambiguous') {
-        throw new Error(
-          translate('appRail.loops.unsupportedHost', 'This host does not report loops.')
-        )
-      }
-      if (owner.environmentId) {
-        if (
-          !(await runtimeEnvironmentSupportsCapability(
-            owner.environmentId,
-            LOOPS_RUNTIME_CAPABILITY
-          ))
-        ) {
-          throw new Error(
-            translate('appRail.loops.unsupportedHost', 'This host does not report loops.')
-          )
-        }
-        if (
-          built.input.config.handoff &&
-          !(await runtimeEnvironmentSupportsCapability(
-            owner.environmentId,
-            LOOPS_HANDOFF_RUNTIME_CAPABILITY
-          ))
-        ) {
-          throw new Error(
-            translate(
-              'fork.loops.handoff.unsupportedHost',
-              'This host is too old to choose what new iterations inherit. Update Quirky there, or follow the session setting.'
-            )
-          )
+      const environmentId = loopHostEnvironmentId(worktreeId)
+      if (environmentId) {
+        await requireLoopsHost(environmentId)
+        if (built.input.config.handoff) {
+          await requireHandoffHost(environmentId)
         }
         await callRuntimeRpc(
-          { kind: 'environment', environmentId: owner.environmentId },
+          { kind: 'environment', environmentId },
           LOOPS_CHANNELS.create,
           built.input
         )

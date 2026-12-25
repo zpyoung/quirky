@@ -9,6 +9,7 @@ import {
   type LoopEditPatch,
   type LoopSnapshot
 } from '../../../shared/fork-loops/loop-types'
+import { errorMessage } from '../../../shared/error-message'
 import {
   LoopSetupAdvancedFields,
   type FieldError,
@@ -16,6 +17,7 @@ import {
 } from './LoopSetupAdvancedFields'
 import { CheckboxField, SelectField, TextField } from './LoopLabeledFields'
 import { handoffDraft, handoffFromDraft } from './LoopHandoffFields'
+import { loopHostEnvironmentId, requireHandoffHost } from './loop-host-support'
 import {
   IntervalFields,
   MaxIterationsField,
@@ -196,6 +198,8 @@ export function LoopEditForm({
 }): React.JSX.Element {
   const idPrefix = useId()
   const [draft, setDraft] = useState<EditDraft>(() => draftFromLoop(loop))
+  const [checking, setChecking] = useState(false)
+  const [refusal, setRefusal] = useState<string | null>(null)
   const isFolderWorkspace = useIsFolderWorkspace(loop.worktreeId)
   const update = (patch: Partial<EditDraft>): void => setDraft((d) => ({ ...d, ...patch }))
   const outcome = buildEditPatch(draft, loop)
@@ -205,13 +209,30 @@ export function LoopEditForm({
   const isQueue = loop.config.promptSource.kind === 'queue'
   const section = { draft, errors, update }
 
+  const save = async (patch: LoopEditPatch): Promise<void> => {
+    setRefusal(null)
+    try {
+      const environmentId =
+        patch.handoff === undefined ? null : loopHostEnvironmentId(loop.worktreeId)
+      if (environmentId) {
+        setChecking(true)
+        await requireHandoffHost(environmentId)
+      }
+      onSave(patch)
+    } catch (error) {
+      setRefusal(errorMessage(error))
+    } finally {
+      setChecking(false)
+    }
+  }
+
   return (
     <form
       className="space-y-4"
       onSubmit={(event) => {
         event.preventDefault()
-        if ('patch' in outcome && !unchanged) {
-          onSave(outcome.patch)
+        if ('patch' in outcome && !unchanged && !checking) {
+          void save(outcome.patch)
         }
       }}
     >
@@ -272,8 +293,13 @@ export function LoopEditForm({
           />
         </CollapsibleContent>
       </Collapsible>
+      {refusal ? (
+        <p role="alert" className="text-xs text-destructive">
+          {refusal}
+        </p>
+      ) : null}
       <div className="flex gap-2">
-        <Button type="submit" size="sm" disabled={busy || unchanged || errors.size > 0}>
+        <Button type="submit" size="sm" disabled={busy || checking || unchanged || errors.size > 0}>
           {translate('fork.loops.rail.edit.save', 'Save')}
         </Button>
         <Button type="button" variant="ghost" size="sm" onClick={onCancel}>

@@ -185,6 +185,41 @@ describe('loop handoff flags', () => {
   })
 })
 
+describe('loop edit --handoff-file', () => {
+  it('replaces the list but keeps the digest approved for a file already on it', async () => {
+    const digest = 'a'.repeat(64)
+    const current = snapshot()
+    current.config.handoff = {
+      version: 1,
+      policy: 'clean',
+      artifacts: [{ path: 'docs/plan.md', digest }, { path: 'docs/old.md' }]
+    }
+    primeCapabilities()
+    callMock.mockResolvedValueOnce(response(current))
+    primeCapabilities([LOOPS_HANDOFF_RUNTIME_CAPABILITY])
+    callMock.mockResolvedValueOnce(response(snapshot()))
+    vi.spyOn(console, 'log').mockImplementation(() => {})
+
+    await LOOP_HANDLERS['loop edit'](
+      context([
+        ['loop-id', 'loop-1'],
+        ['handoff-file', ['docs/plan.md', 'docs/new.md'].join('\u0000')]
+      ])
+    )
+
+    expect(rpcCalls().at(-1)?.[1]).toEqual({
+      loopId: 'loop-1',
+      patch: {
+        handoff: {
+          version: 1,
+          policy: 'clean',
+          artifacts: [{ path: 'docs/plan.md', digest }, { path: 'docs/new.md' }]
+        }
+      }
+    })
+  })
+})
+
 describe('quirky loop create', () => {
   it('maps every flag to a LoopCreateInput', async () => {
     primeCapabilities()

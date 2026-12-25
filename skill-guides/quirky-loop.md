@@ -81,6 +81,7 @@ notes, remaining limits and any `--handoff-file`; no policy passes earlier trans
 | `adaptive`      | chosen for each iteration from the loop's progress                 |
 
 A `--handoff-file` that is not text is left out, because its content can't be checked.
+In `loop edit` it replaces the list; a file already on it keeps its approved digest.
 The new session works in the same folder, so it can still read files that earlier ones left there.
 `edit --handoff-checkpoint <n>` names a verified result that must stay current, and `edit
 --no-handoff` returns the loop to `--session`. `paused: handoff` means a replacement could not start
