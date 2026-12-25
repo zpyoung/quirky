@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { trajectoryInputFingerprint } from '../../../src/packages/plugin-sdk/trajectory-fingerprint.js'
+import { allModulesTraceCases } from './all-modules-cases.mjs'
 import { buildExtension, eventually, loadHost } from './harness-bridge-host.mjs'
 import { startPiBoltRpc } from './pi-bolt-rpc.mjs'
 import { readVersions, STANDIN_MODEL_ID } from './probe-run.mjs'
@@ -116,6 +117,7 @@ const cases = [
       await assertSanitized(chat)
     }
   },
+  ...allModulesTraceCases,
   {
     title: 'keeps concurrent children apart and follows one that outlives its call',
     replies: [
@@ -705,7 +707,7 @@ async function runTrajectoryChecks(command, { write, only }, print = console.log
       checkClosedGate(shipped, command)
     )
     const host = await hostIn('answered', [openGate])
-    for (const { title, replies, run, compare, timed } of cases) {
+    for (const { title, replies, run, compare, timed, chat: options } of cases) {
       if (compare) {
         await check(title, () => checkUnchangedChat(host, command, replies))
         continue
@@ -713,7 +715,7 @@ async function runTrajectoryChecks(command, { write, only }, print = console.log
       if (only && !title.includes(only)) {
         continue
       }
-      const chat = await openTracedChat(host, { command, replies })
+      const chat = await openTracedChat(host, { command, replies, ...options?.() })
       try {
         const note = (text) => print(`  ${text}`)
         await check(
