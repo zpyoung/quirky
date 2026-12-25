@@ -21,6 +21,7 @@ import {
   type EvaluationMetric,
   type TaskCohort
 } from '../evidence/evidence-records'
+import { trialOriginSchema } from '../evidence/evaluation-verdict'
 import {
   smallestShownSaving,
   unitsToRuleOutLoss,
@@ -85,6 +86,7 @@ const experimentPlanSchema = z.strictObject({
   scope: z.enum(['reviewer', 'stage', 'pipeline']),
   stageId: tokenSchema.nullable(),
   nature: z.enum(['measured', 'simulated']),
+  origin: trialOriginSchema,
   author: actorSchema,
   intendedChange: z.string().min(1).max(4096),
   /** Model, effort, tools and everything else that every arm has in common. */
@@ -123,6 +125,7 @@ const experimentPlanSchema = z.strictObject({
 
 export type ExperimentPlan = z.infer<typeof experimentPlanSchema>
 export type ExperimentArm = z.infer<typeof experimentArmSchema>
+export type RepairStrategy = NonNullable<ExperimentArm['strategy']>
 export type PlannedCase = z.infer<typeof plannedCaseSchema>
 export type PlannedMetric = z.infer<typeof plannedMetricSchema>
 export type FrozenPlan = { plan: ExperimentPlan; digest: string; advisories: DecisionReason[] }

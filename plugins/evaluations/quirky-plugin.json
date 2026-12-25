@@ -4,8 +4,8 @@
   "publisher": "quirky",
   "id": "evaluations",
   "name": "Evaluations",
-  "version": "1.2.0",
-  "description": "Overview of pipeline runs and what became of the issues they worked on, reviewed evaluation cases with separate participant and evaluator material, and comparisons of reviewers on them.",
+  "version": "1.3.0",
+  "description": "Overview of pipeline runs and what became of the issues they worked on, reviewed evaluation cases with separate participant and evaluator material, comparisons of reviewers on them, and experiments that compare whole setups and show their trade-offs.",
   "engines": {
     "quirky": ">=__FIRST_V2_HOST__"
   },
@@ -132,8 +132,33 @@
         "internal": true
       },
       {
+        "id": "experiments.read",
+        "title": "Read experiments",
+        "internal": true
+      },
+      {
+        "id": "experiments.act",
+        "title": "Change experiments",
+        "internal": true
+      },
+      {
+        "id": "frontiers.read",
+        "title": "Read trade-offs between candidates",
+        "internal": true
+      },
+      {
+        "id": "frontiers.act",
+        "title": "Name or withdraw a candidate",
+        "internal": true
+      },
+      {
         "id": "job.tick",
         "title": "Follow pipeline runs",
+        "internal": true
+      },
+      {
+        "id": "work.tick",
+        "title": "Go on with experiments",
         "internal": true
       }
     ],
@@ -181,6 +206,22 @@
       {
         "id": "outcomes.act",
         "access": "project"
+      },
+      {
+        "id": "experiments.read",
+        "access": "project"
+      },
+      {
+        "id": "experiments.act",
+        "access": "project"
+      },
+      {
+        "id": "frontiers.read",
+        "access": "project"
+      },
+      {
+        "id": "frontiers.act",
+        "access": "project"
       }
     ],
     "slots": [
@@ -206,6 +247,12 @@
         "onActivation": true,
         "version": 1,
         "command": "job.tick"
+      },
+      {
+        "id": "evaluations.work",
+        "onActivation": true,
+        "version": 1,
+        "command": "work.tick"
       }
     ],
     "requests": [

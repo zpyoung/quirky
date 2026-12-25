@@ -4,6 +4,7 @@ import { join } from 'node:path'
 import type { Page } from '@stablyai/playwright-test'
 import { z } from 'zod'
 import { buildIssuePilot } from './helpers/issue-plugin-build'
+import { approvePlugin, listedPlugin } from './helpers/plugin-approval'
 import { expect, test } from './helpers/quirky-app'
 import { linkPilot } from './helpers/run-history-pilot'
 
@@ -43,25 +44,6 @@ async function installPacked(page: Page, path: string, hash: string) {
   )
 }
 
-const listed = (page: Page, pluginKey: string) =>
-  page.evaluate(
-    async (pluginKey) =>
-      (await window.api.plugins.list()).find((entry) => entry.pluginKey === pluginKey),
-    pluginKey
-  )
-
-async function approve(page: Page, pluginKey: string) {
-  const plugin = await listed(page, pluginKey)
-  if (!plugin?.consentFingerprint) {
-    throw new Error(`Missing plugin: ${pluginKey}`)
-  }
-  await page.evaluate(
-    ({ pluginKey, reviewedFingerprint }) =>
-      window.api.plugins.consent({ pluginKey, reviewedFingerprint, decision: 'approve' }),
-    { pluginKey, reviewedFingerprint: plugin.consentFingerprint }
-  )
-}
-
 test('the packed Evaluations plugin shows real runs, and pipelines run the same with it disabled', async ({
   quirkyPage: page,
   electronApp,
@@ -72,11 +54,11 @@ test('the packed Evaluations plugin shows real runs, and pipelines run the same 
   registerPostElectronShutdownCleanup(() => rm(base, { recursive: true, force: true }))
   for (const name of ['workstreams', 'pipelines'] as const) {
     await linkPilot(page, (await buildIssuePilot(base, name)).root)
-    await approve(page, `quirky.${name}`)
+    await approvePlugin(page, `quirky.${name}`)
   }
   const { root, build } = await buildIssuePilot(base, 'evaluations')
   await installPacked(page, root, build.hash)
-  await approve(page, evaluations)
+  await approvePlugin(page, evaluations)
 
   const call = (pluginKey: string, name: string, input: Record<string, unknown>) =>
     page.evaluate(
@@ -316,7 +298,7 @@ test('the packed Evaluations plugin shows real runs, and pipelines run the same 
       evaluations
     )
     await expect
-      .poll(async () => (await listed(page, evaluations))?.status, { timeout: 15000 })
+      .poll(async () => (await listedPlugin(page, evaluations))?.status, { timeout: 15000 })
       .toBe('disabled')
     expect(await runStatus(running)).toBe('running')
     await call(pipelines, 'runs_stop', { runId: running })

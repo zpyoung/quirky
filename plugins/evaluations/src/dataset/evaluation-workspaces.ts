@@ -1,9 +1,10 @@
 import { randomUUID } from 'node:crypto'
 import { existsSync } from 'node:fs'
-import { lstat, mkdir, readFile, realpath, rm } from 'node:fs/promises'
+import { chmod, lstat, mkdir, mkdtemp, readdir, readFile, realpath, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { z } from 'zod'
+import { ATTEMPT_FOLDER } from '../experiments/attempt-folder-record'
 import type { EvaluationsDb } from '../store/evaluations-db'
 import { DatasetProblem } from './case-store'
 import type { CaseChange, ParticipantInputs } from './evaluation-case'
@@ -28,6 +29,23 @@ type Audience = z.infer<typeof workspaceRow>['audience']
 export type HostFolders = {
   create(name: string): Promise<{ path: string; hostWorkspaceId: string }>
 }
+
+async function makeWritable(directory: string): Promise<void> {
+  await chmod(directory, 0o700)
+  for (const entry of await readdir(directory, { withFileTypes: true })) {
+    if (entry.isDirectory()) {
+      await makeWritable(join(directory, entry.name))
+    }
+  }
+}
+
+/** Some tools write folders that nobody may change, and one that stays would stop every hidden test. */
+async function removeFolder(path: string): Promise<void> {
+  // It may be gone already, or another call may be deleting it.
+  await makeWritable(path).catch(() => {})
+  await rm(path, { recursive: true, force: true })
+}
+
 export const newWorkspaceId = () => `workspace-${randomUUID()}`
 
 /**
@@ -55,37 +73,48 @@ export class EvaluationWorkspaces {
       const root = join(path, 'repository')
       await mkdir(root)
       await buildParticipantRepository(root, inputs, this.repositories)
+      // Its case may have been erased in the meantime.
+      if (!this.directory(id)) {
+        throw new DatasetProblem('workspace_closed')
+      }
       return { id, path: root, hostWorkspaceId }
     } catch (error) {
       await this.close(id)
+      await rm(path, { recursive: true, force: true })
       throw error
     }
   }
 
   /** Reads what the participant changed and deletes its workspace. Null means no change. */
   async submit(id: string, inputs: ParticipantInputs): Promise<CaseChange | null> {
+    try {
+      return await this.collect(id, inputs)
+    } finally {
+      await this.close(id)
+    }
+  }
+
+  /** Like `submit`, but keeps the workspace, so that a caller can save the change before closing it. */
+  async collect(id: string, inputs: ParticipantInputs): Promise<CaseChange | null> {
     const row = this.open('participant').find((item) => item.workspace_id === id)
     if (!row) {
       throw new DatasetProblem('workspace_closed')
     }
-    try {
-      const fresh = await this.rebuild(row.path, inputs)
+    const patch = await this.withFresh(row.path, inputs, async (fresh) => {
       const files = [
         `--git-dir=${join(fresh, '.git')}`,
         `--work-tree=${join(row.path, 'repository')}`
       ]
       await isolatedGit([...files, 'add', '--all'], { cwd: row.path })
-      const patch = await isolatedGit(
+      return isolatedGit(
         [...files, 'diff', '--cached', '--binary', '--no-ext-diff', '--no-textconv', 'HEAD'],
         { cwd: row.path }
       )
-      if (patch.length > MAX_SUBMISSION) {
-        throw new DatasetProblem('submission_too_large')
-      }
-      return patch ? { kind: 'patch', patch } : null
-    } finally {
-      await this.close(id)
+    })
+    if (patch.length > MAX_SUBMISSION) {
+      throw new DatasetProblem('submission_too_large')
     }
+    return patch ? { kind: 'patch', patch } : null
   }
 
   /** How many lines each path had when the participant got it, or null without such a file. */
@@ -98,17 +127,18 @@ export class EvaluationWorkspaces {
     if (paths.length === 0 || !directory) {
       return new Map()
     }
-    const fresh = await this.rebuild(directory, inputs)
-    const listed = await isolatedGit(['ls-tree', '-r', '-z', '--name-only', 'HEAD'], { cwd: fresh })
-    const given = new Set(listed.split('\0'))
-    const lines = new Map<string, number | null>()
-    for (const path of new Set(paths)) {
-      const text = given.has(path)
-        ? await isolatedGit(['cat-file', 'blob', `HEAD:${path}`], { cwd: fresh })
-        : null
-      lines.set(path, text === null ? null : text.replace(/\n$/, '').split('\n').length)
-    }
-    return lines
+    return this.withFresh(directory, inputs, async (cwd) => {
+      const listed = await isolatedGit(['ls-tree', '-r', '-z', '--name-only', 'HEAD'], { cwd })
+      const given = new Set(listed.split('\0'))
+      const lines = new Map<string, number | null>()
+      for (const path of new Set(paths)) {
+        const text = given.has(path)
+          ? await isolatedGit(['cat-file', 'blob', `HEAD:${path}`], { cwd })
+          : null
+        lines.set(path, text === null ? null : text.replace(/\n$/, '').split('\n').length)
+      }
+      return lines
+    })
   }
 
   /** A file a participant left beside its repository, or null. Links and large files are refused. */
@@ -128,7 +158,7 @@ export class EvaluationWorkspaces {
   async close(id: string): Promise<void> {
     const row = this.open().find((item) => item.workspace_id === id)
     if (row) {
-      await rm(row.path, { recursive: true, force: true })
+      await removeFolder(row.path)
       this.store.db
         .prepare(
           'UPDATE dataset_workspaces SET removed_at = ? WHERE project_key = ? AND workspace_id = ?'
@@ -149,7 +179,8 @@ export class EvaluationWorkspaces {
 
   /**
    * Deletes what a crash left behind. Call it only when this process has nothing open. A review that
-   * may still be running keeps its workspace until its time is up.
+   * may still be running keeps its workspace until its time is up, and a person's open attempt keeps
+   * its folder for good, because it may hold work.
    */
   async removeAbandoned(): Promise<void> {
     const inUse = this.store.db.prepare(
@@ -157,19 +188,45 @@ export class EvaluationWorkspaces {
          WHERE workspace_id = ? AND state = 'running' AND deadline_at > ?`
     )
     for (const { workspace_id: id } of this.open()) {
-      if (!inUse.get(id, Date.now())) {
+      if (!inUse.get(id, Date.now()) && !this.isAttempt(id, true)) {
         await this.close(id)
       }
     }
   }
 
-  /** The participant can edit its own Git data, so this makes a repository that it never had. */
-  private async rebuild(directory: string, inputs: ParticipantInputs): Promise<string> {
-    const fresh = join(directory, 'fresh')
-    await rm(fresh, { recursive: true, force: true })
-    await mkdir(fresh)
-    await buildParticipantRepository(fresh, inputs, this.repositories)
-    return fresh
+  /** Deletes the folders of attempts that were taken or whose case was erased. */
+  async closeEndedAttempts(): Promise<void> {
+    for (const { workspace_id: id } of this.open('participant')) {
+      if (this.isAttempt(id, false)) {
+        await this.close(id)
+      }
+    }
+  }
+
+  private isAttempt(id: string, isOpen: boolean): boolean {
+    return (
+      this.store.db
+        .prepare('SELECT 1 FROM evaluation_states WHERE kind = ? AND state_id = ? AND is_open = ?')
+        .get(ATTEMPT_FOLDER, id, isOpen ? 1 : 0) !== undefined
+    )
+  }
+
+  /**
+   * The participant can edit its own Git data, so this makes a repository that it never had. Each
+   * call gets another one, because two at once would spoil a shared one.
+   */
+  private async withFresh<T>(
+    directory: string,
+    inputs: ParticipantInputs,
+    work: (fresh: string) => Promise<T>
+  ): Promise<T> {
+    const fresh = await mkdtemp(join(directory, 'fresh-'))
+    try {
+      await buildParticipantRepository(fresh, inputs, this.repositories)
+      return await work(fresh)
+    } finally {
+      await rm(fresh, { recursive: true, force: true })
+    }
   }
 
   private open(audience?: Audience) {
