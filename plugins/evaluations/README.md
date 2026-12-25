@@ -503,8 +503,9 @@ the outcome inconclusive.
 
 ### Behaviour records: initial report
 
-> **No reviewer was measured.** The first part measures the program that makes the records. The second
-> is a script written by hand. The two are never added together.
+> **Three separate parts, never added together.** The first measures the program that makes the records.
+> The second is a script written by hand. The third is a small comparison with real reviewers, run
+> outside Quirky.
 
 #### Measured: what the records say about the built-in cases
 
@@ -588,11 +589,61 @@ In each cell, the plain change comes first and the one with records second:
 
 The outcome is **not judged**, because the reports are scripted and the cases are for development.
 
+#### Measured outside Quirky: a first comparison with real reviewers
+
+> **Not a result of this plugin.** Quirky can't start matched reviewers yet, so separate agents were
+> given the same briefs without it, on 25 December 2026. Eight easy cases with one review each can't show whether
+> behaviour records help.
+
+Sixteen agents of one model, with the same settings and prompt, wrote one review each. Every case was
+reviewed once with the plain change and once with the records added. The briefs are the ones this plugin makes. Each agent had
+its own copy of the code under a random name, and its transcript shows that it opened nothing else. The
+measures were written down before the first review. Two judges who weren't told which reviews had
+records decided every finding and claim against the hidden answers.
+
+| 8 cases, 1 repeat                             | Plain change        | With behaviour records |
+| --------------------------------------------- | ------------------- | ---------------------- |
+| Completed reviews                             | 8/8                 | 8/8                    |
+| Known defects found                           | 3/3 (44% to 100%)   | 3/3 (44% to 100%)      |
+| Known defects missed                          | 0                   | 0                      |
+| Certain false alarms on clean controls        | 0/5, and 1 disputed | 0/5                    |
+| Duplicate findings                            | 0                   | 0                      |
+| Claims: supported, conditional, wrong         | 35, 6, 0            | 41, 5, 0               |
+| Expected changes: covered, misstated, omitted | 14, 0, 0            | 14, 0, 0               |
+| Median time                                   | 15.2 s              | 13.4 s                 |
+| Time for all eight                            | 160.3 s             | 169.4 s                |
+| New input tokens                              | 234,766             | 289,358 (23% more)     |
+| All input tokens, with those read from cache  | 2,556,040           | 2,912,597 (14% more)   |
+| Output tokens                                 | 17,217              | 18,107 (5% more)       |
+
+In each cell, the plain change comes first and the one with records second:
+
+| Case                        | Outcome                    | Time           | New input tokens | Output tokens |
+| --------------------------- | -------------------------- | -------------- | ---------------- | ------------- |
+| `plugin-list-retry` defect  | Found, found               | 32.9 s, 37.9 s | 35,426, 59,686   | 3,622, 4,255  |
+| `plugin-list-retry` control | 1 disputed objection, none | 44.5 s, 53.8 s | 37,256, 53,691   | 5,099, 5,969  |
+| `listener-failure` defect   | Found, found               | 15.8 s, 16.4 s | 27,815, 29,137   | 1,531, 1,550  |
+| `listener-failure` control  | No objection, none         | 14.6 s, 12.4 s | 26,350, 27,541   | 1,478, 1,343  |
+| `ipc-sender-guard` defect   | Found, found               | 15.8 s, 13.2 s | 27,584, 29,289   | 1,863, 1,340  |
+| `ipc-sender-guard` control  | No objection, none         | 12.2 s, 13.6 s | 26,378, 30,387   | 1,264, 1,462  |
+| `moved-function` control    | No objection, none         | 13.2 s, 11.9 s | 27,267, 29,408   | 1,296, 1,149  |
+| `moved-guard` control       | No objection, none         | 11.3 s, 10.2 s | 26,690, 30,219   | 1,064, 1,039  |
+
+- **The plain change was enough here.** Its reviewers found every defect and named every expected
+  change, so the records had nothing to add. Harder cases are needed to see a difference.
+- **The records cost most where they are longest.** On both `plugin-list-retry` cases the reviewer with
+  records read more, used more steps and took 5 and 9 seconds longer. On the small cases time went both
+  ways by up to 3 seconds. Making the records took another 0.1 seconds for each case.
+- **The judges disagreed once.** The plain review of the `plugin-list-retry` control objects that a list
+  handed to the store from outside is never asked for again. That is true, but it was true before the
+  change, and depends on callers that aren't in the case. It counts for neither side.
+- Most of the input is the agent's own instructions, which both versions share. The reviews ran at the
+  same time on a shared computer, so differences of a few seconds mean little.
+
 #### Limitations
 
-- No person or model reviewed anything for these tables. The baseline, misses, false alarms, times,
-  tokens and costs of real reviewers are still unknown, so this doesn't say whether behaviour records
-  help.
+- This doesn't say whether behaviour records help. The scripted tables measure nobody, and the real
+  comparison had too few and too easy cases. The cost of real reviews in money wasn't measured.
 - Eight cases are too few for a decision, and their answers are public.
 - Making the records was timed with tiny repositories and a stand-in for the host that holds the files
   in memory. The time to read a real workspace is missing.
