@@ -173,7 +173,7 @@ resources remain separate. The sidebar refreshes on plugin changes and every
 To answer searches in the command palette, add `search: 1` to `requires` and request
 `search:contribute`. Add `"search": {"command": "notes.search"}` to a workspace slot that opens a main
 panel. The named command must be an internal panel command with `access: "search"`, and the plugin's own
-panel can call it too.
+panel can call it too. It runs with the read-only host methods.
 
 Quirky calls it with `query` (up to 200 characters), an optional `limit` (up to 50), and `projectKeys`
 when the user filtered the palette by project. The command can accept more fields, such as a `cursor`,
