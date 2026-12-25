@@ -336,10 +336,11 @@ export function sessionsOwner(
 
   return {
     receipts,
-    children: childSessions(host, evidence, async (key) => ({
-      starting: launching.has(key),
-      launch: await launches.get(key)
-    })),
+    children: childSessions(host, evidence, async (key) => {
+      const row = await launches.get(key)
+      const [launch] = row ? await receipts.found([row]) : []
+      return { starting: launching.has(key), launch }
+    }),
 
     async recordedLaunch(pluginKey, params, custodyProjectKey) {
       const row = await launches.get(operationKey(pluginKey, custodyProjectKey, params.operationId))
