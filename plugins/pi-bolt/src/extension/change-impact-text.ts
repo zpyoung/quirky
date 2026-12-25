@@ -28,7 +28,7 @@ const LIMITATION: Record<Refusal['reason'], string> = {
   'not-found':
     'The index has nothing at that start. Check the path and the exact name, such as Store.save for a member.',
   'no-edits':
-    'You haven’t edited code in this chat with the edit or write tool. Give a path and symbol, or a contract, to start from.',
+    'No code here still has an edit you made in this chat with the edit or write tool. Give a path and symbol, or a contract, to start from.',
   'cursor-expired':
     'That answer can’t be read on: the source, the index or a grant changed since. Ask the question again.',
   failed: `The plugin couldn’t answer. ${ORDINARY}`

@@ -131,6 +131,23 @@ it('tells what this chat’s edits brought in from what was there, in files it d
   expect(language.running).toHaveLength(1)
 })
 
+it('leaves out a file its agent created once an undo removed it, not one that was there', async () => {
+  await write(FILES)
+  const chat = chatIn()
+  const edited = async () => (await chat.tools.edits(never)).map(({ path }) => path)
+  await chat.edit('src/lib.ts', `${LIB}const mine: string = 1\n`)
+  await chat.edit('src/new.ts', 'export const added = 1\n')
+  await expect(edited()).resolves.toEqual(['src/new.ts', 'src/lib.ts'])
+  await rm(join(directory, 'src/new.ts'))
+  await expect(edited()).resolves.toEqual(['src/lib.ts'])
+  await expect(chat.check()).resolves.toMatchObject({
+    unchecked: 0,
+    files: [{ path: 'src/lib.ts' }]
+  })
+  await rm(join(directory, 'src/lib.ts'))
+  await expect(edited()).resolves.toEqual(['src/lib.ts'])
+})
+
 it('says when an original is missing instead of vouching for the difference', async () => {
   await write(FILES)
   const chat = chatIn()

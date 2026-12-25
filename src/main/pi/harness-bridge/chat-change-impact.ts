@@ -115,7 +115,7 @@ export class ChatChangeImpact {
       if (from === 'outside') {
         return unavailable('not-found')
       }
-      const edits = from ? null : this.tools.edits()
+      const edits = from ? null : await this.tools.edits(signal)
       if (edits?.length === 0) {
         return unavailable('no-edits')
       }

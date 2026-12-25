@@ -6,7 +6,8 @@ import {
   NESTED_TYPES,
   SHARED_INTERFACE
 } from './impact-fixture-projects.mjs'
-import { call } from './told-tool-calls.mjs'
+import { ask, call } from './told-tool-calls.mjs'
+import { openUndoHost } from './turn-undo-host.mjs'
 
 const GREETER = GREETING_FILES.greeter
 const CHANGED = call(IMPACT, {})
@@ -15,6 +16,34 @@ const testsOf = (answer) => answer.tests.map(({ path }) => path)
 
 /** Which kinds of edits count as a changed contract, and when an answer is the last one again. */
 export const contractChangeCases = [
+  {
+    title: 'a file the agent created is in no later answer once an undo removed it',
+    async run(rig) {
+      const chat = await open(rig, SHARED_INTERFACE, {
+        modules: ['language-tools', 'edit-versions', 'change-impact']
+      })
+      const undo = openUndoHost(rig.host, chat)
+      const undone = async (...calls) => {
+        const turnId = await undo.play(() => ask(chat, ...calls))
+        const { previewId } = await undo.preview(turnId)
+        assert.ok((await undo.press(turnId, previewId)).value.ok)
+      }
+      const created = call('write', {
+        path: 'src/shared/fresh.ts',
+        content: 'export const a = 1\n'
+      })
+      await undone(created)
+      const [nothing, unnamed] = await told(chat, CHANGED, call('quirky_diagnostics', {}))
+      assert.match(nothing, /No code here still has an edit you made in this chat/)
+      assert.match(unnamed, /No TypeScript or JavaScript file here still has an edit you made/)
+
+      await undone(edit(GREETER, 'name.trim()', 'name.trimEnd()'), created)
+      const [impact, checked] = await told(chat, CHANGED, call('quirky_diagnostics', {}))
+      assert.match(impact, /What changed: no name that other code could use/)
+      assert.match(checked, /greeter\.ts \(version \w+\): no problems\./)
+      assert.doesNotMatch(impact + checked, /fresh\.ts|change no declaration/)
+    }
+  },
   {
     title: 'a new member that subclasses have to add leads to one that lacks it, a private one not',
     async run(rig) {

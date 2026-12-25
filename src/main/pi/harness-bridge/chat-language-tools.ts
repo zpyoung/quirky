@@ -220,10 +220,29 @@ export class ChatLanguageTools {
     return true
   }
 
-  edits(): AgentEdits {
-    return [...this.edited.keys()]
-      .toReversed()
-      .map((path) => ({ path, before: this.before.get(path) ?? null }))
+  async edits(signal: AbortSignal): Promise<AgentEdits> {
+    const edited = await this.standingEdits(signal)
+    return edited.map(([path]) => ({ path, before: this.before.get(path) ?? null }))
+  }
+
+  /** The edited files, newest first, with the name the agent gave each. A file it created that is
+   *  gone again, as after an Undo, leaves nothing to compare. */
+  private async standingEdits(signal: AbortSignal): Promise<[path: string, given: string][]> {
+    const edited = [...this.edited].toReversed()
+    const workspace = await this.workspace()
+    if (typeof workspace === 'string') {
+      return edited
+    }
+    const { root } = workspace
+    const isGone = await Promise.all(
+      edited.map(
+        async ([path]) =>
+          this.before.get(path)?.content === '' &&
+          (await readContainedSource(root, path, sourceDirectoryCheck(root), signal)).kind ===
+            'absent'
+      )
+    )
+    return edited.filter((_edit, at) => !isGone[at])
   }
 
   /** Where the chat's files are, or why this host can't read them. */
@@ -270,10 +289,9 @@ export class ChatLanguageTools {
     { paths, missedEdits, automatic }: LanguageToolsCheckRequest,
     signal: AbortSignal
   ): Promise<LanguageToolsCheck> {
-    const edited = [...this.edited]
+    const edited = (await this.standingEdits(signal))
       .filter(([relativePath]) => isScriptFile(relativePath))
       .map(([, given]) => given)
-      .toReversed()
     const wanted = paths.length > 0 ? paths : edited.slice(0, LANGUAGE_TOOLS_LIMITS.files)
     if (automatic && (await this.isTooMuchToCheck(signal))) {
       return { files: [], unchecked: edited.length }
