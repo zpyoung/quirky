@@ -1,0 +1,17 @@
+{
+  "canary": "0a4c6b8e-5d13-4c7f-b7a5-2c9e8d1f6063",
+  "solve": [
+    {
+      "path": "src/shared/ai-vault-session-depth.ts",
+      "oldText": "  const selectedIds = new Set(result.sessions.slice(0, depth).map((session) => session.id))\n  if (scopePaths.length > 0) {\n    const inScope = createAiVaultScopeCwdMatcher(scopePaths)\n    let scopedCount = 0\n    for (const session of result.sessions) {\n      if (inScope(session.cwd, session.filePath)) {\n        selectedIds.add(session.id)\n        if (++scopedCount >= depth) {\n          break\n        }\n      }\n    }\n  }\n  const sessions = result.sessions.filter((session) => selectedIds.has(session.id))\n",
+      "newText": "  const inScope = scopePaths.length > 0 ? createAiVaultScopeCwdMatcher(scopePaths) : null\n  let outOfScopeCount = 0\n  const sessions = result.sessions.filter(\n    (session) => inScope?.(session.cwd, session.filePath) === true || outOfScopeCount++ < depth\n  )\n"
+    }
+  ],
+  "breakExisting": [
+    {
+      "path": "src/shared/ai-vault-session-depth.ts",
+      "oldText": "  if (depth === 'unlimited') {\n    return result\n  }",
+      "newText": "  if (depth !== 0) {\n    return result\n  }"
+    }
+  ]
+}

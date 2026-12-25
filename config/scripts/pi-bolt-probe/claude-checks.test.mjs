@@ -4,6 +4,7 @@ import path from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { claudeChecks } from './claude-checks.mjs'
 
+const REQUEST_HOOKS = ['before_provider_request', 'provider_stream_event']
 const runOf = (id) => claudeChecks.find((check) => check.id === id).run
 
 let directory
@@ -15,8 +16,14 @@ afterEach(() => {
 })
 
 /** Each turn says what the extension logged and how Claude's reply ended. */
-function fakeContext(turns, { signedIn = true } = {}) {
+function fakeContext(turns, { signedIn = true, missingHook } = {}) {
   const logFile = path.join(directory, 'log.jsonl')
+  const present = REQUEST_HOOKS.filter((name) => name !== missingHook)
+  const logged = [
+    { type: 'loaded', documentedNames: present },
+    ...present.map((name) => ({ type: 'hook', name }))
+  ]
+  appendFileSync(logFile, logged.map((entry) => `${JSON.stringify(entry)}\n`).join(''))
   const remaining = [...turns]
   const answers = {
     get_providers: {
@@ -103,11 +110,16 @@ describe('signed compaction', () => {
   })
 })
 
-describe('context clearing', () => {
-  it('does not work when pi-bolt never runs the step', async () => {
-    await expect(runOf('context-clearing')(fakeContext([{}]))).resolves.toMatchObject({
-      status: 'does-not-work',
-      actual: 'its hook did not run'
+describe('a hook the build lacks', () => {
+  it.each([
+    ['context-clearing', 'before_provider_request', [{}]],
+    ['context-clearing', 'provider_stream_event', [{}]],
+    ['signed-compaction', 'before_provider_request', [thought, {}]],
+    ['signed-compaction', 'provider_stream_event', [thought, { log: [sent('compact')] }]]
+  ])('makes %s unsupported without %s', async (id, missingHook, turns) => {
+    await expect(runOf(id)(fakeContext(turns, { missingHook }))).resolves.toEqual({
+      status: 'unsupported',
+      reason: `this build has no ${missingHook} hook`
     })
   })
 })
