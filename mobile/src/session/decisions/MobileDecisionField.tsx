@@ -1,5 +1,12 @@
 import type { ReactNode } from 'react'
-import { Pressable, Text, View } from 'react-native'
+import {
+  AccessibilityInfo,
+  Platform,
+  Pressable,
+  Text,
+  View,
+  type View as NativeView
+} from 'react-native'
 import type { ViewAnswering } from '../../../../src/shared/view-spec/view-answering'
 import type { ViewReplyValue } from '../../../../src/shared/view-spec/view-interaction-types'
 import type { ViewFieldQuestion } from '../../../../src/shared/view-spec/view-spec-types'
@@ -13,6 +20,16 @@ import { answerWords, confirmWords, fieldProblemWords } from './mobile-decision-
 
 /** What a card moves focus to when an answer stops the submit. */
 export type FocusableControl = { focus: () => void }
+
+/** A native choice row takes no keyboard focus, so there the screen reader is moved to it. */
+function focusableRow(row: NativeView | null): FocusableControl | null {
+  return (
+    row && {
+      focus: () =>
+        Platform.OS === 'web' ? row.focus() : AccessibilityInfo.sendAccessibilityEvent(row, 'focus')
+    }
+  )
+}
 
 type FieldProps = {
   question: ViewFieldQuestion
@@ -39,7 +56,7 @@ function OneOf({
       {options.map((option, index) => (
         <WorkflowChoiceRow
           key={String(option.value)}
-          {...(index === 0 ? { ref: controlRef } : {})}
+          {...(index === 0 ? { ref: (row) => controlRef(focusableRow(row)) } : {})}
           label={option.label}
           {...(option.description ? { description: option.description } : {})}
           selected={chosen === option.value}
@@ -76,7 +93,7 @@ function AnyOf({ question, answering, fontScale, controlRef }: FieldProps): Reac
       {options.map((option, index) => (
         <WorkflowChoiceRow
           key={option.value}
-          {...(index === 0 ? { ref: controlRef } : {})}
+          {...(index === 0 ? { ref: (row) => controlRef(focusableRow(row)) } : {})}
           multi
           label={option.label}
           {...(option.description ? { description: option.description } : {})}

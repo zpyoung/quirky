@@ -122,3 +122,18 @@ export function structuredAgentSessionHostSupport(
     consult: capabilities.includes(AGENT_SESSION_CONSULT_RUNTIME_CAPABILITY)
   }
 }
+
+/** A relaying desktop refuses a phone any call its own build does not know. */
+export function relayedAgentSessionHostSupport(
+  { phoneConversationControl, viewReplies, ...support }: StructuredAgentSessionHostSupport,
+  desktopCapabilities: readonly string[] = []
+): StructuredAgentSessionHostSupport {
+  const desktop = structuredAgentSessionHostSupport(desktopCapabilities)
+  return {
+    ...support,
+    ...(phoneConversationControl && desktop.phoneConversationControl
+      ? { phoneConversationControl }
+      : {}),
+    ...(viewReplies && desktop.viewReplies ? { viewReplies } : {})
+  }
+}

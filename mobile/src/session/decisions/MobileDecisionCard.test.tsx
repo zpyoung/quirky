@@ -305,7 +305,7 @@ describe('a decision this phone cannot answer', () => {
     expect(asks).toHaveLength(0)
     expect(card.button('Keep it').props.disabled).toBe(true)
     expect(card.words()).toContain(
-      "This chat's host can't take answers from a card. Update Quirky there, or reply in a message."
+      "This card needs a newer Quirky on your computer or this chat's host before it can take an answer. Reply in a message."
     )
   })
 })

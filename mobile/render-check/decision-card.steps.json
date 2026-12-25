@@ -29,6 +29,7 @@
   {
     "scrollUp": 3,
     "tap": "Beta",
+    "scrolls": 3,
     "expect": ["Beta"],
     "absent": ["Choose an answer."],
     "capture": "decision-card-phone-form-chosen"
