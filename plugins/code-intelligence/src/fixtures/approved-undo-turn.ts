@@ -1,20 +1,74 @@
 import { createHash } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import type { ApprovedRequirementsContext, ObjectiveRequirementsStatus } from '@quirky/plugin-sdk'
+import type {
+  ApprovedRequirementsContext,
+  ObjectiveRequirementsStatus,
+  RequirementObjective,
+  RequirementVerdict
+} from '@quirky/plugin-sdk'
 
 type Answer<Name extends keyof ApprovedRequirementsContext> = Extract<
   Awaited<ReturnType<ApprovedRequirementsContext[Name]>>,
   { state: 'ok' }
 >
 
+export type VerdictCase =
+  | 'missingRun'
+  | 'met'
+  | 'edited'
+  | 'restored'
+  | 'late'
+  | 'lateRestored'
+  | 'lateAfterPass'
+  | 'partial'
+  | 'missing'
+  | 'unsure'
+  | 'planChanged'
+  | 'configChanged'
+  | 'corrected'
+  | 'unreadable'
+
+const recorded = (name: string) =>
+  JSON.parse(readFileSync(join(import.meta.dirname, 'undo-turn', name), 'utf8'))
+
 /** Written by a host test from a real objective, in the order the owner approved the revisions. */
-const RECORDED: { list: Answer<'list'>; revisions: Answer<'read'>[] } = JSON.parse(
-  readFileSync(join(import.meta.dirname, 'undo-turn', 'approved-scope.json'), 'utf8')
-)
+const RECORDED: { list: Answer<'list'>; revisions: Answer<'read'>[] } =
+  recorded('approved-scope.json')
 export const UNDO_OBJECTIVE = RECORDED.list.objectives[0]!.objectiveId
 
+/** What Heimdall really answered in each case, about the third revision. */
+export const RECORDED_VERDICTS: {
+  cases: Record<VerdictCase, Answer<'verdicts'>>
+  earlierReviews: Answer<'verdicts'>
+} = recorded('verdicts.json')
+
 const digest = (value: unknown) => createHash('sha256').update(JSON.stringify(value)).digest('hex')
+
+/** The recorded verdict, or what is left of it after the owner approved other words. */
+function verdictOn(
+  { id, digest: wording, required }: Pick<RequirementVerdict, 'id' | 'digest' | 'required'>,
+  verdict: RequirementVerdict | undefined
+): RequirementVerdict {
+  if (verdict?.digest === wording) {
+    return verdict
+  }
+  const reviewed = verdict?.evidenceId ? verdict : undefined
+  return {
+    id,
+    digest: wording,
+    required,
+    planned: verdict?.planned === 'planned' ? 'outdated' : (verdict?.planned ?? 'uncovered'),
+    verdict: 'unverified',
+    recorded: reviewed?.recorded ?? null,
+    late: reviewed?.late ?? false,
+    applicability: reviewed ? 'stale' : 'unavailable',
+    reasons: [reviewed ? 'requirement_changed' : 'missing_result'],
+    inputDigest: reviewed?.inputDigest ?? null,
+    evidenceId: reviewed?.evidenceId ?? null,
+    tested: reviewed?.tested ?? null
+  }
+}
 
 /** Stands in for the host's approved requirements of one objective. */
 export function approvedUndoTurn() {
@@ -24,8 +78,18 @@ export function approvedUndoTurn() {
     status: 'approved' as ObjectiveRequirementsStatus['status'],
     revision: 1,
     revisions: structuredClone(RECORDED.revisions),
+    /** The workspace that the objective runs in. Null once its worktree was removed. */
+    workspaceId: null as string | null,
+    ended: false,
+    /** Other objectives of the project, which nobody can read here. */
+    others: [] as RequirementObjective[],
+    /** What the independent reviews left behind. */
+    reviews: 'missingRun' as VerdictCase,
     /** Runs before each read answers, so that a test can change something halfway. */
-    beforeRead: null as (() => void) | null
+    beforeRead: null as (() => void) | null,
+    /** Runs while the verifier reads the workspace. What it changes is part of the answer. */
+    whileVerifying: null as (() => void | Promise<void>) | null,
+    verified: 0
   }
   const approved = (revision = state.revision) =>
     state.revisions.find((one) => one.revision === revision)
@@ -49,7 +113,15 @@ export function approvedUndoTurn() {
         ? {
             state: 'ok',
             objectives: state.listed
-              ? [{ objectiveId: UNDO_OBJECTIVE, workspaceId: null, ended: false, ...status() }]
+              ? [
+                  {
+                    objectiveId: UNDO_OBJECTIVE,
+                    workspaceId: state.workspaceId,
+                    ended: state.ended,
+                    ...status()
+                  },
+                  ...state.others
+                ]
               : [],
             cursor: null
           }
@@ -73,39 +145,36 @@ export function approvedUndoTurn() {
       }
       return { ...found, sourceChanged: false, current: found.revision === state.revision }
     },
-    /** No independent review has looked at this objective yet. */
     async verdicts({ objectiveId, requirementId }) {
       if (!state.running) {
         return { state: 'unavailable' }
       }
+      state.verified += 1
+      await state.whileVerifying?.()
       if (!state.listed || objectiveId !== UNDO_OBJECTIVE) {
         throw new Error('scope_denied')
       }
-      const requirements = state.status === 'approved' ? approved()!.requirements : []
+      const { asOfMs, workspaceRead, requirements } = RECORDED_VERDICTS.cases[state.reviews]
+      const known = new Map(requirements.map((one) => [one.id, one]))
+      const wanted = state.status === 'approved' ? approved()!.requirements : []
       return {
         state: 'ok',
         objectiveId,
-        workspaceId: null,
+        workspaceId: state.workspaceId,
         ...status(),
-        asOfMs: 0,
-        workspaceRead: 'not_needed',
-        requirements: requirements
+        asOfMs,
+        workspaceRead,
+        requirements: wanted
           .filter(({ id }) => requirementId === undefined || id === requirementId)
-          .map(({ id, digest: wording, required }) => ({
-            id,
-            digest: wording,
-            required,
-            planned: null,
-            verdict: 'unverified',
-            recorded: null,
-            late: false,
-            applicability: 'unavailable',
-            reasons: ['missing_result'],
-            inputDigest: null,
-            evidenceId: null,
-            tested: null
-          })),
-        ...(requirementId === undefined ? {} : { history: { entries: [], earlierOmitted: 0 } })
+          .map((one) => verdictOn(one, known.get(one.id))),
+        ...(requirementId === undefined
+          ? {}
+          : {
+              history:
+                state.reviews === 'lateAfterPass' && requirementId === 'R4'
+                  ? RECORDED_VERDICTS.earlierReviews.history!
+                  : { entries: [], earlierOmitted: 0 }
+            })
       }
     }
   }

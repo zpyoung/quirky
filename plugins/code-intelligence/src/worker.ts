@@ -7,6 +7,7 @@ import { listProjects } from './explorer/explorer-indexes'
 import { openContext } from './explorer/review-context'
 import { provideFailure } from './failure-provider'
 import { provideFlow, purgeUngranted, type OpenIndex } from './flow-provider'
+import { provideGaps } from './gaps-provider'
 import { runTool } from './index-tools'
 import { provideMatch } from './match-provider'
 import { provideObservations } from './observation-provider'
@@ -76,6 +77,7 @@ export default definePlugin({
     answer('observation.match', provideMatch)
     answer('summary.read', provideSummary)
     answer('consumers.read', provideConsumers)
+    answer('verification.gaps', provideGaps)
     answer('index.pinned', providePinnedIndex)
     answer('index.saved', provideSavedIndexes)
     registry.command('slot.open', () => ({ panelId: 'explorer' }))

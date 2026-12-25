@@ -295,6 +295,7 @@ export async function runTool(
         toolInfo('list_scenarios'),
         toolInfo('trace_requirements'),
         toolInfo('propose_mapping'),
+        toolInfo('find_verification_gaps'),
         toolInfo('cited_summary')
       ]
     }

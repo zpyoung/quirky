@@ -21,7 +21,7 @@ const link = z.looseObject({
     })
   )
 })
-const row = z.looseObject({
+export const row = z.looseObject({
   id: z.string(),
   is: z.enum(['obligation', 'orphan']),
   requirementId: z.string(),
@@ -62,6 +62,7 @@ export function mappedWorkspace({
   const workspace = indexedWorkspace(files, undefined, { ...options, approvedRequirements })
   const { host, call, refresh } = workspace
   const { workspaceId } = host
+  approval.state.workspaceId = workspaceId
   let generationId = ''
   const tool = async (name: string, input: Record<string, unknown>) =>
     value.parse(await call(name, input)).value

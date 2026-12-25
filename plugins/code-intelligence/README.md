@@ -133,29 +133,30 @@ person decided can't. See [requirements and code](#requirements-and-code).
 
 The caller needs access to the project. Use `quirky plugin tools quirky.code-intelligence`.
 
-| Tool                   | Input                                                                                                |
-| ---------------------- | ---------------------------------------------------------------------------------------------------- |
-| `refresh_index`        | `operationId`, `workspaceId`, `tree?`, `base?`, `within?`, `overlays?`                               |
-| `index_status`         | the same without `operationId`                                                                       |
-| `cancel_refresh`       | `operationId`                                                                                        |
-| `list_modules`         | `generationId`, `cursor?`, `limit?`                                                                  |
-| `read_module`          | `generationId`, `path`, `section`, `cursor?`                                                         |
-| `trace_flow`           | `index`, `start`, `depth?`, `nodes?`, `requireCurrent?`, `cursor?`                                   |
-| `change_impact`        | the same                                                                                             |
-| `compare_behavior`     | `before`, `after`, `paths?`, `depth?`, `changes?`, `quotes?`, `requireCurrent?`, `cursor?`           |
-| `cited_summary`        | `question`, `maxBytes?`, `requestId?`, `cancel?`                                                     |
-| `analyze_failure`      | `index`, `start`, `target`, `fault`, `depth?`, `steps?`, `requireCurrent?`, `cursor?`                |
-| `suggest_checks`       | `index`, `start`, `target`, `fault`, `results?`, `depth?`, `requireCurrent?`                         |
-| `request_observations` | `binding`, `pipelineAttempt?`, `keepDays?`                                                           |
-| `import_observations`  | `approvalId`, `export`                                                                               |
-| `observation_status`   | `approvalId?`                                                                                        |
-| `read_observations`    | `approvalId`, `ids?`, `limit?`, `cursor?`                                                            |
-| `match_observations`   | `approvalId`, `index`, `start`, `files?`, `trace?`, `depth?`, `nodes?`, `requireCurrent?`, `cursor?` |
-| `stop_observations`    | `approvalId`                                                                                         |
-| `erase_observations`   | `approvalId`, or `all`                                                                               |
-| `list_scenarios`       | `workspaceId`, `path`, `cursor?`                                                                     |
-| `trace_requirements`   | `workspaceId`, `generationId?`, `of?`, `cursor?`                                                     |
-| `propose_mapping`      | an obligation, `targets`, `rationale`, `confidence`, `replaces?`                                     |
+| Tool                     | Input                                                                                                |
+| ------------------------ | ---------------------------------------------------------------------------------------------------- |
+| `refresh_index`          | `operationId`, `workspaceId`, `tree?`, `base?`, `within?`, `overlays?`                               |
+| `index_status`           | the same without `operationId`                                                                       |
+| `cancel_refresh`         | `operationId`                                                                                        |
+| `list_modules`           | `generationId`, `cursor?`, `limit?`                                                                  |
+| `read_module`            | `generationId`, `path`, `section`, `cursor?`                                                         |
+| `trace_flow`             | `index`, `start`, `depth?`, `nodes?`, `requireCurrent?`, `cursor?`                                   |
+| `change_impact`          | the same                                                                                             |
+| `compare_behavior`       | `before`, `after`, `paths?`, `depth?`, `changes?`, `quotes?`, `requireCurrent?`, `cursor?`           |
+| `cited_summary`          | `question`, `maxBytes?`, `requestId?`, `cancel?`                                                     |
+| `analyze_failure`        | `index`, `start`, `target`, `fault`, `depth?`, `steps?`, `requireCurrent?`, `cursor?`                |
+| `suggest_checks`         | `index`, `start`, `target`, `fault`, `results?`, `depth?`, `requireCurrent?`                         |
+| `request_observations`   | `binding`, `pipelineAttempt?`, `keepDays?`                                                           |
+| `import_observations`    | `approvalId`, `export`                                                                               |
+| `observation_status`     | `approvalId?`                                                                                        |
+| `read_observations`      | `approvalId`, `ids?`, `limit?`, `cursor?`                                                            |
+| `match_observations`     | `approvalId`, `index`, `start`, `files?`, `trace?`, `depth?`, `nodes?`, `requireCurrent?`, `cursor?` |
+| `stop_observations`      | `approvalId`                                                                                         |
+| `erase_observations`     | `approvalId`, or `all`                                                                               |
+| `list_scenarios`         | `workspaceId`, `path`, `cursor?`                                                                     |
+| `trace_requirements`     | `workspaceId`, `generationId?`, `of?`, `cursor?`                                                     |
+| `propose_mapping`        | an obligation, `targets`, `rationale`, `confidence`, `replaces?`                                     |
+| `find_verification_gaps` | `workspaceId`, `generationId?`, `of?`, `before?`, `paths?`, `requireCurrent?`, `show?`, `cursor?`    |
 
 A refresh works for up to about 15 seconds per call. While it answers `building`, call it again with
 the same input. Later calls and later refreshes reuse finished files.
@@ -517,8 +518,9 @@ The [System Explorer](#a-recorded-path) draws the answer over a flow by the step
 ### Requirements and code
 
 A link connects something the owner approved in Heimdall to the code that carries it out. It shows where
-a requirement lives. It doesn't show that the code works, so every answer has `checkOutcomes` and
-`ownership` set to `unavailable`, and no link starts, approves or passes anything.
+a requirement lives. It doesn't show that the code works, so every answer about links has `checkOutcomes`
+and `ownership` set to `unavailable`, and no link starts, approves or passes anything. What an independent
+review said is in [`find_verification_gaps`](#what-is-not-verified).
 
 The requirements are read live through `approvedRequirements@1` and never stored. Each scenario with a
 Given, When and Then is one obligation, and so is approved text that no such scenario covers. A scenario
@@ -533,8 +535,13 @@ those, so they can't be linked: `quirky heimdall propose-requirements` is the wa
 | nothing                                        | The objectives and the state of their approval                  |
 | `{ objectiveId, requirementId?, scenarioId? }` | Every obligation with its links, and links whose text is gone   |
 | `{ linkId }`                                   | Every version of a link, with who suggested and who decided     |
-| `{ path, symbol? }`                            | The links that lead to a function, a test or anything in a file |
+| `{ path, symbol?, was?, whole? }`              | The links that lead to a function, a test or anything in a file |
 | `{ start, stepId }`                            | The links that lead to one step of `trace_flow`                 |
+
+`was` asks about a change instead of a place. It holds up to 8 other places that the change can stand for,
+such as where a function was before it moved, or every function it may have become. Links on the code around
+the changed place then count too. With `whole`, a function came, went or moved as a whole, so links on code
+inside it count as well.
 
 `propose_mapping` takes the obligation, the approval revision, the index and up to five targets. A target
 is a `step` of a flow, a `range` of lines or one function by its `symbol`, a `test`, or `missing` for
@@ -575,6 +582,41 @@ project, 20 decided versions of one link and 100 events for each. Past a limit, 
 project's grant ends. A project that is detached keeps them, but nobody can read them until it is back. A
 file that is damaged or comes from a newer version stays as it is, and the answers then say
 `mappings_unavailable`.
+
+### What is not verified
+
+`find_verification_gaps` puts four facts beside each other and never derives one from another:
+
+- `planned`: whether a task of the active plan names the requirement
+- the links of each obligation, as in `trace_requirements`
+- with `before`, the changes between that index and this one: `changeIds` are in linked code, and
+  `unresolvedChangeIds` are near it, but nobody can say that they are the linked code, such as after a
+  function was split
+- the verdict of Heimdall's independent verifier, read live through `approvedRequirements.verdicts@1`
+
+`verified` is true only when an independent review passed and the verifier says that it applies to the files
+as they are at `asOfMs`. `contradicted` is set only when such a review found the requirement partly met or not
+met. The plugin compares no test, configuration or environment itself, and shows a verdict only beside the
+objective, revision, requirement, approved words and workspace it was made for. Otherwise `coverage` says what
+is missing, and `why` gives the reasons, the most important first:
+
+| `coverage`                 | When                                                                       |
+| -------------------------- | -------------------------------------------------------------------------- |
+| `no_result`                | Nobody reviewed the requirement                                            |
+| `result_stale`             | The files, the approved words, the check or the review setup changed since |
+| `result_unavailable`       | The review can't settle it, or files changed while it ran                  |
+| `verification_unavailable` | The workspace or Heimdall couldn't be read, or it is another workspace     |
+| `contradicted`             | The review of the current files found that it isn't met                    |
+
+A verdict belongs to a requirement, not to one of its scenarios, so `requirements` has each one once. A
+`findingId` stays the same after an edit that has nothing to do with it. `compared.unlinked` counts changes
+that no link leads to. Without `of`, the answer is about the only objective that runs in the workspace, and
+`objective_needed` lists them when there are several.
+
+`show` picks the obligations: `gaps` (the default), `attention`, which leaves out a missing pass when the whole
+answer already explains it, `changed` or `all`. The counts are always about the whole objective. Later pages
+come from the first reading, for one minute, after the grant, the approval and the indexes were checked again.
+`find_verification_gaps@1` gives the host the same answer, and it starts no review and no repair.
 
 ### Cited answers for a prompt
 
@@ -620,8 +662,8 @@ same question, beside reading the cited files again.
 ### Native clients
 
 The plugin provides `trace_flow@1`, `change_impact@1`, `compare_behavior@1`, `cited_summary@1`,
-`analyze_failure@1`, `observation_status@1`, `read_observations@1` and `match_observations@1` to the
-host itself (`quirky.host`). A window, the CLI or a paired device calls `plugins.readProvider` with the input of
+`analyze_failure@1`, `observation_status@1`, `read_observations@1`, `match_observations@1` and
+`find_verification_gaps@1` to the host itself (`quirky.host`). A window, the CLI or a paired device calls `plugins.readProvider` with the input of
 the tool and gets the same answer. See [plugin development](../../docs/readme/plugin-development.md#reads-by-the-app-itself).
 
 Two more operations are only for the host, which uses them to review a turn or another pair of trees:

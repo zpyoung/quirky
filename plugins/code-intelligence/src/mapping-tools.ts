@@ -4,11 +4,14 @@ import { proposeMapping } from './mapping/mapping-proposals'
 import { traceRequirements } from './mapping/mapping-queries'
 import type { IndexContext } from './refresh/index-context'
 import { listScenarios, scenariosInput } from './scenarios/scenario-candidates'
+import { gapsInput } from './verification/verification-contract'
+import { findVerificationGaps } from './verification/verification-gaps'
 
 export const mappingInputs = {
   list_scenarios: scenariosInput,
   trace_requirements: traceInput,
-  propose_mapping: proposalInput
+  propose_mapping: proposalInput,
+  find_verification_gaps: gapsInput
 }
 export type MappingTool = keyof typeof mappingInputs
 
@@ -25,15 +28,27 @@ person has to choose. Say in the rationale why the code carries out the scenario
 match. Only a person can confirm or reject a link, in System Explorer. Don't propose again what was
 rejected, and don't ask somebody to confirm what you didn't check.
 
-"confirmed" says where a requirement lives in the code. It never says that the code works.
-checkOutcomes and ownership are always "unavailable", so never report an obligation as passed, failed
-or ready to deliver because of a link. "stale" and "unresolved" give a reason: look at the code and
-the approval again. "unavailable" and "unmapped" are gaps in what is known, not failed checks. A test
-or a diagram alone maps nothing.
+"confirmed" says where a requirement lives in the code. It never says that the code works. In
+trace_requirements, checkOutcomes and ownership are always "unavailable", so never report an obligation
+as passed, failed or ready to deliver because of a link. "stale" and "unresolved" give a reason: look
+at the code and the approval again. "unavailable" and "unmapped" are gaps in what is known, not failed
+checks. A test or a diagram alone maps nothing. To ask about a changed function that moved, was split or
+was merged, name the later place and add its other places as was.
 
 list_scenarios shows the scenarios in one Markdown file. approval is always "none" there, and they
 can't be linked. Text becomes a requirement only after quirky heimdall propose-requirements and the
 owner's approval. Never treat a scenario that you found as an approved one.
+
+find_verification_gaps puts each obligation beside its links, the changes to linked code and what the
+independent verifier in Heimdall says about the files now. Refresh the index first and pass
+requireCurrent. Add before with the generationId of an earlier index to see what changed: changeIds
+name changes in linked code, unresolvedChangeIds name changes that may be somewhere else, and
+compared.unlinked names the ones that no link leads to. compare_behavior has all of them in full.
+planned, a confirmed link, verified and contradicted are four separate facts. Only a review of the
+current files sets the last two. A link, a finished task, a listed test or an unrelated green check is
+never proof. Report verified only as it is given, with asOfMs, and cite evidenceId. coverage and why say
+what is missing. contradicted is the reviewer's own finding, so don't start a repair because of it. If you
+are doing the independent review yourself, don't use earlier results from this tool.
 `
 
 export const mappingDescriptions: Record<MappingTool, string> = {
@@ -42,7 +57,9 @@ export const mappingDescriptions: Record<MappingTool, string> = {
   trace_requirements:
     'Follow approved requirements to the code they are linked to, or code back to its requirements.',
   propose_mapping:
-    'Suggest that some code carries out an approved scenario. A person confirms or rejects it.'
+    'Suggest that some code carries out an approved scenario. A person confirms or rejects it.',
+  find_verification_gaps:
+    'List approved requirements that have no current independent pass, an open link or a change in linked code, with the reason for each.'
 }
 
 export const isMappingTool = (name: string): name is MappingTool =>
@@ -67,6 +84,10 @@ export async function answerMappingTool(
     case 'propose_mapping': {
       const { data } = mappingInputs[name].safeParse(raw)
       return data ? proposeMapping(context, open, data, 'agent') : null
+    }
+    case 'find_verification_gaps': {
+      const { data } = mappingInputs[name].safeParse(raw)
+      return data ? findVerificationGaps(context, open, data) : null
     }
   }
 }
