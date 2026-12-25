@@ -183,79 +183,89 @@ export function registerWorklog() {
 })
 
 const RING = 450
+/** Indexing the ring takes over a second on a fast machine. */
+const RING_TIMEOUT_MS = 30_000
 
-it('reads only the asked page of a large cyclic system', async () => {
-  const { list, stepsOf, open } = await explored(cyclicWorkspace(RING))
-  const { store } = await open()
-  const read = vi.spyOn(store, 'body')
+it(
+  'reads only the asked page of a large cyclic system',
+  async () => {
+    const { list, stepsOf, open } = await explored(cyclicWorkspace(RING))
+    const { store } = await open()
+    const read = vi.spyOn(store, 'body')
 
-  const names = new Set<string>()
-  let cursor: [string, number] | null = null
-  let pages = 0
-  do {
-    const page = await list({}, cursor)
-    expect(page.items.length).toBeLessThanOrEqual(50)
-    expect(JSON.stringify(page).length).toBeLessThan(64 * 1024)
-    page.items.forEach(({ name }) => names.add(name))
-    pages += 1
-    ;({ cursor } = page)
-  } while (cursor)
-  expect({ pages, names: names.size }).toEqual({ pages: 9, names: RING })
-  // The list comes from the table of contracts, so it opens no module.
-  expect(read).not.toHaveBeenCalled()
+    const names = new Set<string>()
+    let cursor: [string, number] | null = null
+    let pages = 0
+    do {
+      const page = await list({}, cursor)
+      expect(page.items.length).toBeLessThanOrEqual(50)
+      expect(JSON.stringify(page).length).toBeLessThan(64 * 1024)
+      page.items.forEach(({ name }) => names.add(name))
+      pages += 1
+      ;({ cursor } = page)
+    } while (cursor)
+    expect({ pages, names: names.size }).toEqual({ pages: 9, names: RING })
+    // The list comes from the table of contracts, so it opens no module.
+    expect(read).not.toHaveBeenCalled()
 
-  const step = { path: 'src/main/area-00/step-7.ts', symbol: 'step7' }
-  const down = await stepsOf(step, 'leads_to')
-  expect(down.steps.map(({ next }) => next?.symbol)).toEqual(['step8', 'hub'])
-  expect(down).toMatchObject({ cursor: null, limits: [] })
-  expect(read.mock.calls.length).toBeLessThan(20)
+    const step = { path: 'src/main/area-00/step-7.ts', symbol: 'step7' }
+    const down = await stepsOf(step, 'leads_to')
+    expect(down.steps.map(({ next }) => next?.symbol)).toEqual(['step8', 'hub'])
+    expect(down).toMatchObject({ cursor: null, limits: [] })
+    expect(read.mock.calls.length).toBeLessThan(20)
 
-  const first = await stepsOf({ path: 'src/shared/hub.ts', symbol: 'hub' })
-  expect(first.cursor).not.toBeNull()
-  // No answer reads more than 200 files about one name, and it says that there were more.
-  expect(first.limits).toEqual(['matches'])
-  expect(JSON.stringify(first).length).toBeLessThan(64 * 1024)
-  const second = await stepsOf(
-    { path: 'src/shared/hub.ts', symbol: 'hub' },
-    'used_by',
-    first.cursor!
-  )
-  const seen = new Set(first.steps.map(({ id }) => id))
-  expect(second.steps.length).toBeGreaterThan(0)
-  expect(second.steps.filter(({ id }) => seen.has(id))).toEqual([])
-})
+    const first = await stepsOf({ path: 'src/shared/hub.ts', symbol: 'hub' })
+    expect(first.cursor).not.toBeNull()
+    // No answer reads more than 200 files about one name, and it says that there were more.
+    expect(first.limits).toEqual(['matches'])
+    expect(JSON.stringify(first).length).toBeLessThan(64 * 1024)
+    const second = await stepsOf(
+      { path: 'src/shared/hub.ts', symbol: 'hub' },
+      'used_by',
+      first.cursor!
+    )
+    const seen = new Set(first.steps.map(({ id }) => id))
+    expect(second.steps.length).toBeGreaterThan(0)
+    expect(second.steps.filter(({ id }) => seen.has(id))).toEqual([])
+  },
+  RING_TIMEOUT_MS
+)
 
-it('stops a question that nobody waits for, and only for whoever asked it', async () => {
-  const workspace = indexedWorkspace(cyclicWorkspace(RING))
-  const generationId = await workspace.refresh()
-  const { ask } = explorerCaller(workspace)
-  const paired = explorerCaller(workspace, 'paired-device')
-  const target = 'question-1'
-  const { store } = await workspace.open()
-  const read = vi.spyOn(store, 'body')
-  let answered: Promise<unknown> = Promise.resolve()
-  read.mockImplementationOnce((id) => {
-    // Asked while the first module is read, as a click on another item would.
-    answered = paired
-      .ask('explorer.cancel', { target })
-      .then(async (other) => [other, await ask('explorer.cancel', { target })])
-    read.mockRestore()
-    return store.body(id)
-  })
-  const question = {
-    generationId,
-    requestId: target,
-    start: { path: 'src/shared/hub.ts', symbol: 'hub' },
-    direction: 'used_by'
-  }
-  const cancelled = await ask('explorer.steps', question)
-  expect(await answered).toEqual([
-    { status: 'ok', cancelled: false },
-    { status: 'ok', cancelled: true }
-  ])
-  expect(cancelled).toEqual({ status: 'unavailable', reason: 'cancelled' })
-  expect(await ask('explorer.steps', question)).toMatchObject({ status: 'ok' })
-})
+it(
+  'stops a question that nobody waits for, and only for whoever asked it',
+  async () => {
+    const workspace = indexedWorkspace(cyclicWorkspace(RING))
+    const generationId = await workspace.refresh()
+    const { ask } = explorerCaller(workspace)
+    const paired = explorerCaller(workspace, 'paired-device')
+    const target = 'question-1'
+    const { store } = await workspace.open()
+    const read = vi.spyOn(store, 'body')
+    let answered: Promise<unknown> = Promise.resolve()
+    read.mockImplementationOnce((id) => {
+      // Asked while the first module is read, as a click on another item would.
+      answered = paired
+        .ask('explorer.cancel', { target })
+        .then(async (other) => [other, await ask('explorer.cancel', { target })])
+      read.mockRestore()
+      return store.body(id)
+    })
+    const question = {
+      generationId,
+      requestId: target,
+      start: { path: 'src/shared/hub.ts', symbol: 'hub' },
+      direction: 'used_by'
+    }
+    const cancelled = await ask('explorer.steps', question)
+    expect(await answered).toEqual([
+      { status: 'ok', cancelled: false },
+      { status: 'ok', cancelled: true }
+    ])
+    expect(cancelled).toEqual({ status: 'unavailable', reason: 'cancelled' })
+    expect(await ask('explorer.steps', question)).toMatchObject({ status: 'ok' })
+  },
+  RING_TIMEOUT_MS
+)
 
 async function citedHandler() {
   const workspace = await explored(APP_WORKSPACE)
