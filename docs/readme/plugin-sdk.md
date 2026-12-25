@@ -1832,8 +1832,9 @@ only. It ends when the dialog closes, after an hour, or when your plugin loses i
 
 - `read({ projectKey, captureId })` returns the draft: `version`, `title`, `source`, the only
   `projectKey` it can be saved to if there is one, and up to 2,000 characters of the text the owner
-  selected. The host has removed terminal control sequences, hidden characters and credentials in
-  addresses. Refuse a `version` your plugin doesn't know.
+  selected. The host has removed terminal control sequences, hidden characters and sign-in details in
+  addresses. `excerpt` is null when the text looks like it holds a password or key. Refuse a
+  `version` your plugin doesn't know.
 - `confirm({ projectKey, captureId })` checks the project and the source again when the owner
   saves. Store nothing unless it answers `ready`. It answers `source_changed`, `source_missing`,
   `other_project` or `gone` instead of returning a different selection. Its `handle` leads back to a
