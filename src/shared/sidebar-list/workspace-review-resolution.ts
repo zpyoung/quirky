@@ -1,12 +1,12 @@
-import type { HostedReviewInfo } from '../../../../../shared/hosted-review'
-import { hostedReviewInfoFromGitHubPRInfo } from '../../../../../shared/hosted-review-github'
-import type { PRInfo } from '../../../../../shared/github/pull-request-types'
-import type { Worktree } from '../../../../../shared/worktree/types'
+import type { HostedReviewInfo } from '../hosted-review'
+import { hostedReviewInfoFromGitHubPRInfo } from '../hosted-review-github'
+import type { PRInfo } from '../github/pull-request-types'
+import type { Worktree } from '../worktree/types'
 import {
   getWorktreeCardPrDisplay,
   isCachedMergedBranchPRCurrentForWorktree,
   type WorktreeCardPrDisplay
-} from '../worktree-card-pr-display'
+} from './worktree-card-pr-display'
 
 type ReviewEntry = {
   data: HostedReviewInfo | null
@@ -90,4 +90,24 @@ export function resolveWorkspaceReview(
     linkedGitLabMR,
     effectiveReviewStaleMerged
   }
+}
+
+export type WorkspaceReviewFilterFlags = {
+  hideCompletedReviewWorkspaces: boolean
+  hidePassingCheckWorkspaces: boolean
+}
+
+/** Whether the review filters hide a workspace; one whose review is unknown or stale stays. */
+export function isHiddenByReviewFilters(
+  { prDisplay, effectiveReviewStaleMerged }: WorkspaceReviewResolution,
+  flags: WorkspaceReviewFilterFlags
+): boolean {
+  if (!prDisplay || effectiveReviewStaleMerged) {
+    return false
+  }
+  return (
+    (flags.hideCompletedReviewWorkspaces &&
+      (prDisplay.state === 'merged' || prDisplay.state === 'closed')) ||
+    (flags.hidePassingCheckWorkspaces && prDisplay.status === 'success')
+  )
 }

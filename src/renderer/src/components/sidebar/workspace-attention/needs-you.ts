@@ -9,7 +9,7 @@ import { getIndexedAllWorktrees } from '@/store/worktree-repo-index'
 import type { AppState } from '@/store/types'
 import { selectWorktreeAgentActivitySummary } from '../worktree-agent-activity-summary'
 import { getWorkspaceReviewCacheEntries } from '../fork-workspace-review-filters/workspace-review-filter'
-import { resolveWorkspaceReview } from '../fork-workspace-review-filters/workspace-review-resolution'
+import { resolveWorkspaceReview } from '../../../../../shared/sidebar-list/workspace-review-resolution'
 
 export type NeedsYouSelectorState = Pick<
   AppState,

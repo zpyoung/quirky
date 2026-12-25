@@ -36,7 +36,8 @@ const runSlotSchema = z.strictObject({
     .strictObject({
       inFlightCalls: z.number().int().min(0),
       uncertainCalls: z.number().int().min(0),
-      heldMicros: z.number().int().min(0)
+      heldMicros: z.number().int().min(0),
+      unknownCost: z.boolean().optional()
     })
     .nullable()
     .default(null),

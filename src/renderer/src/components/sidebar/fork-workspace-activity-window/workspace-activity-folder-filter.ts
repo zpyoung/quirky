@@ -3,24 +3,13 @@ import type { ProjectGroup } from '../../../../../shared/project-group-types'
 import { folderWorkspaceKey } from '../../../../../shared/workspace-scope'
 import { getFolderWorkspaceExecutionHostIdForRows } from '../../../../../shared/sidebar-list/host-filtering'
 import type { ExecutionHostId } from '../../../../../shared/execution-host'
-import { getWorktreeVisitTimestamp } from '@/lib/worktree-visit-recency'
-import type { WorkspaceActivityFilterContext } from './workspace-activity-filter'
 import {
-  isSelectedActivityWorkspace,
-  workspaceActivityWindowDays
-} from './workspace-activity-filter'
+  workspaceActivityCutoff,
+  workspaceActivityTime
+} from '../../../../../shared/fork-workspace-activity-window/workspace-activity-recency'
+import type { WorkspaceActivityFilterContext } from './workspace-activity-filter'
+import { isSelectedActivityWorkspace } from './workspace-activity-filter'
 import { getRenderableFolderWorkspaces } from '../../../../../shared/sidebar-list/folder-workspace-lanes'
-
-function activityTime(
-  folder: FolderWorkspace,
-  hostId: ExecutionHostId,
-  context: WorkspaceActivityFilterContext
-): number {
-  const owner = { id: folderWorkspaceKey(folder.id), hostId }
-  const visited = getWorktreeVisitTimestamp(context.lastVisitedAtByWorktreeId, owner) ?? 0
-  const exited = getWorktreeVisitTimestamp(context.workspaceActivityExitStamps, owner) ?? 0
-  return Math.max(folder.lastActivityAt || 0, visited, exited) || folder.createdAt
-}
 
 /** Applies the activity window after host/device filtering while retaining project membership. */
 export function filterFolderWorkspacesByActivity(
@@ -29,21 +18,18 @@ export function filterFolderWorkspacesByActivity(
   defaultHostId: ExecutionHostId,
   context: WorkspaceActivityFilterContext | undefined
 ): readonly FolderWorkspace[] {
-  if (
-    !context ||
-    context.workspaceActivityWindow === 'all' ||
-    context.workspaceActivityWindow === 'live-only'
-  ) {
+  if (!context) {
     return folderWorkspaces
   }
-  const days = workspaceActivityWindowDays(
+  const cutoff = workspaceActivityCutoff(
     context.workspaceActivityWindow,
-    context.workspaceActivityCustomDays
+    context.workspaceActivityCustomDays,
+    context.now
   )
-  if (days === null) {
+  if (cutoff === null) {
     return folderWorkspaces
   }
-  const cutoff = context.now - days * 86400000
+  const stamps = [context.lastVisitedAtByWorktreeId, context.workspaceActivityExitStamps]
   const projectGroupById = new Map(projectGroups.map((group) => [group.id, group]))
   return folderWorkspaces.filter((folder) => {
     const hostId = getFolderWorkspaceExecutionHostIdForRows({
@@ -51,10 +37,15 @@ export function filterFolderWorkspacesByActivity(
       projectGroup: projectGroupById.get(folder.projectGroupId),
       defaultHostId
     })
-    if (isSelectedActivityWorkspace({ id: folderWorkspaceKey(folder.id), hostId }, context)) {
-      return true
+    const owner = {
+      id: folderWorkspaceKey(folder.id),
+      hostId,
+      lastActivityAt: folder.lastActivityAt,
+      createdAt: folder.createdAt
     }
-    return activityTime(folder, hostId, context) >= cutoff
+    return (
+      isSelectedActivityWorkspace(owner, context) || workspaceActivityTime(owner, stamps) >= cutoff
+    )
   })
 }
 

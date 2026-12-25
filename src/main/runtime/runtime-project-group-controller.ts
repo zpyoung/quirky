@@ -17,6 +17,7 @@ import {
 } from '../project-groups/folder-workspace-path-status'
 import { FolderWorkspaceCreateRefusedError } from '../project-groups/folder-workspace-create-refusal'
 import type { RuntimeStore } from './runtime-store-contract'
+import { assertWorkspaceCreateTags, workspaceCreateTagFields } from '../workspace-create-tags'
 import {
   runtimeVisibleFolderWorkspaces,
   runtimeVisibleProjectGroups
@@ -228,6 +229,7 @@ export class RuntimeProjectGroupController {
     creatorProvenance?: FolderWorkspace['creatorProvenance']
     linkedTask?: FolderWorkspace['linkedTask']
     linkedItems?: FolderWorkspace['linkedItems']
+    tags?: string[]
     linkedTaskSourceContext?: FolderWorkspace['linkedTaskSourceContext']
     createdWithAgent?: FolderWorkspace['createdWithAgent']
     pendingFirstAgentMessageRename?: boolean
@@ -237,6 +239,7 @@ export class RuntimeProjectGroupController {
     if (!store?.createFolderWorkspace) {
       throw new FolderWorkspaceCreateRefusedError('runtime_unavailable')
     }
+    assertWorkspaceCreateTags(store, input.tags)
     const projectGroups = store.getProjectGroups?.() ?? []
     const group = projectGroups.find((entry) => entry.id === input.projectGroupId)
     const folderPath =
@@ -257,8 +260,10 @@ export class RuntimeProjectGroupController {
     if (pathRefusal) {
       throw new FolderWorkspaceCreateRefusedError(pathRefusal)
     }
+    const { tags, ...fields } = input
     const created = store.createFolderWorkspace({
-      ...input,
+      ...fields,
+      ...workspaceCreateTagFields(store, tags),
       creatorProvenance: input.creatorProvenance ?? { kind: 'host' }
     })
     ensureFolderWorkspacePortBlock(store, created.id)

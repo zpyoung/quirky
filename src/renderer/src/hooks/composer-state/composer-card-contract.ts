@@ -15,6 +15,7 @@ export type ComposerCardSourceProps = Pick<
   | 'name'
   | 'branchNameOverride'
   | 'parentWorktreeId'
+  | 'workspaceTags'
   | 'selectedRepoExecutionHostId'
   | 'selectedRepoProjectId'
   | 'smartNameSelection'
@@ -69,6 +70,7 @@ export type ComposerCardActionProps = {
   onNameValueChange: ComposerModel['handleNameValueChange']
   onBranchNameOverrideChange: ComposerModel['handleBranchNameOverrideChange']
   onParentWorktreeIdChange: ComposerModel['setParentWorktreeId']
+  onWorkspaceTagsChange: ComposerModel['setWorkspaceTags']
   onSmartGitHubItemSelect: ComposerModel['handleSmartGitHubItemSelect']
   onSmartGitLabItemSelect: ComposerModel['handleSmartGitLabItemSelect']
   onSmartBranchSelect: ComposerModel['handleSmartBranchSelect']
