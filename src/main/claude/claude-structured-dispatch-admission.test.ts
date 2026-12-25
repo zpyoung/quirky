@@ -3,6 +3,7 @@
 
 import { describe, expect, it, vi } from 'vitest'
 import { dispatchClaudeTurn } from './claude-structured-dispatch'
+import { ClaudeSlashCommandCatalog } from './claude-slash-command-catalog'
 import { resolveClaudeReplayTurn } from './claude-replay-turn-resolution'
 import {
   childExited,
@@ -164,5 +165,44 @@ describe('Claude structured dispatch admission', () => {
     resolveClaudeReplayWaiter(session, userReplayFrame(uuid, '/compact'), settled)
 
     expect(settled).not.toHaveBeenCalled()
+  })
+})
+
+describe('commands Claude answers by moving to a new session', () => {
+  const send = (session: ReturnType<typeof sessionFor>, text: string) =>
+    dispatchClaudeTurn(session, {
+      clientMessageId: 'client-1',
+      body: userMessage([{ type: 'text', text }])
+    })
+
+  it.each(['/clear now', '/clear\nfirst\nsecond', '/new', '/reset now'])(
+    'refuses %j before Claude sees it and names /clear',
+    async (text) => {
+      const session = sessionFor()
+      await expect(send(session, text)).resolves.toEqual({
+        state: 'rejected',
+        reason:
+          "Claude chats can't run this command as a message, so it was not sent. Run /clear on its own instead.",
+        rejection: { kind: 'commandUnavailable', insteadCommand: 'clear' }
+      })
+      expect(session.connection.send).not.toHaveBeenCalled()
+      expect(session.dispatchWaiters).toHaveLength(0)
+    }
+  )
+
+  // Claude runs none of these as its /clear: it reads no command behind a leading space.
+  it.each(['/compact', '/newer', ' /clear', 'try /clear'])('still sends %j', async (text) => {
+    const session = sessionFor()
+    await expect(send(session, text)).resolves.toEqual({ state: 'admitted' })
+    expect(session.connection.send).toHaveBeenCalledTimes(1)
+  })
+
+  it("still sends the person's own /new command", async () => {
+    const session = sessionFor()
+    session.commands = new ClaudeSlashCommandCatalog(undefined, {
+      commands: [{ name: 'clear' }, { name: 'new' }]
+    })
+    await expect(send(session, '/new widget')).resolves.toEqual({ state: 'admitted' })
+    await expect(send(session, '/reset')).resolves.toMatchObject({ state: 'rejected' })
   })
 })

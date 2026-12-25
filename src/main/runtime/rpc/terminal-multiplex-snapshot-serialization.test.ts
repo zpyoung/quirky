@@ -10,6 +10,7 @@ import {
   desktopSubscribeParams,
   framesOf,
   heldSnapshots,
+  openDesktopPane,
   outputText,
   resultsOfType,
   snapshotStart,
@@ -280,6 +281,23 @@ describe('terminal.multiplex requested-snapshot replay trim', () => {
 
     expect(start).toMatchObject({ seq: 12 })
     expect(replayed).toBe('ccc')
+  })
+
+  it('cuts output that arrives after an untagged resync reply already covers it', async () => {
+    const harness = await openDesktopPane({
+      serializeTerminalBuffer: vi
+        .fn()
+        .mockResolvedValueOnce({ data: 'INITIAL', cols: 80, rows: 24, seq: 0 })
+        .mockResolvedValue({ data: 'RECOVERED', cols: 80, rows: 24, seq: 5 })
+    })
+    harness.send(7, TerminalStreamOpcode.SnapshotRequest, {}, 2)
+    await vi.waitFor(() =>
+      expect(framesOf(harness.binaryFrames, TerminalStreamOpcode.SnapshotEnd)).toHaveLength(1)
+    )
+    harness.emit('coverLIVE', { seq: 9, rawLength: 9 })
+    await vi.waitFor(() => expect(outputText(harness.binaryFrames)).toBe('LIVE'))
+
+    await harness.close()
   })
 
   it('replays all buffered output untouched after a tagged snapshot reply', async () => {

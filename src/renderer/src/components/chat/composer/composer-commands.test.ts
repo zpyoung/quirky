@@ -4,6 +4,7 @@ import {
   workflowRequest,
   composerCommandsFor,
   localCommands,
+  loneConversationCommand,
   parsePickerCommand,
   switchArgumentQuery
 } from './composer-commands'
@@ -26,6 +27,34 @@ describe('composerCommandsFor', () => {
       ['compact', 'host'],
       ['review', 'skill']
     ])
+  })
+})
+
+describe('loneConversationCommand', () => {
+  const commands = composerCommandsFor({
+    conversationCommands: ['clear', 'compact'],
+    sessionCommands: [{ name: 'init', kind: 'command' }]
+  })
+
+  it.each([
+    ['/clear ', 'claude', 'clear'],
+    ['/compact', 'codex', 'compact'],
+    ['/new', 'claude', 'clear'],
+    ['/reset ', 'claude', 'clear'],
+    ['/new', 'codex', undefined],
+    ['/clear now', 'claude', undefined],
+    [' /clear', 'claude', undefined]
+  ])('reads %j in a %s chat as %s', (text, agent, expected) => {
+    expect(loneConversationCommand(text, commands, agent)?.name).toBe(expected)
+  })
+
+  it.each([
+    ["the person's own /new", ['clear'], [{ name: 'new', kind: 'command' }]],
+    ['commands not listed yet', ['clear'], undefined],
+    ['a host without /clear', [], [{ name: 'init', kind: 'command' }]]
+  ] as const)('leaves /new to the message path with %s', (_case, conversationCommands, own) => {
+    const listed = composerCommandsFor({ conversationCommands, sessionCommands: own })
+    expect(loneConversationCommand('/new', listed, 'claude')).toBeUndefined()
   })
 })
 

@@ -4,6 +4,10 @@
 import { backfillAgentSessionPermissionModes } from './agent-session-permission-backfill'
 import { agentSessionRefusalError } from '../../shared/agent-session-wire-refusals'
 import { createAgentSessionConversationReceipts } from './agent-session-conversation-receipts'
+import {
+  clearAgentSessionPendingHandoff,
+  restoreAgentSessionPendingHandoff
+} from './agent-session-pending-handoff'
 import { pinAgentSessionRecordLaunchDirectory } from './agent-session-record-launch-directory'
 import {
   agentSessionOperationKey,
@@ -296,6 +300,17 @@ export class AgentSessionRecordStore {
   handoffSentReceipt = (sessionId: string, switchItemId: string): JournalOperationReceipt =>
     this.transactions.receipt((draft) =>
       clearAgentSessionPendingHandoff(draft, sessionId, switchItemId)
+    )
+
+  /** Puts back the handoff a refused send carried, in the transaction of the journal row that says
+   *  so; nothing when the chat has since switched agents or owes another. */
+  handoffOwedAgainReceipt = (
+    sessionId: string,
+    liveSegmentId: string | undefined,
+    handoff: AgentSessionPendingHandoff
+  ): JournalOperationReceipt =>
+    this.transactions.receipt((draft) =>
+      restoreAgentSessionPendingHandoff(draft, sessionId, liveSegmentId, handoff)
     )
 
   renewLease = (args: AgentSessionLeaseRenewal): Promise<AgentSessionRecord> =>
@@ -609,17 +624,4 @@ function liveSegmentFields(
     ...(target.options ? { options: target.options } : {}),
     ...(target.permissionMode === undefined ? {} : { permissionMode: target.permissionMode })
   }
-}
-
-function clearAgentSessionPendingHandoff(
-  draft: AgentSessionStoreState,
-  sessionId: string,
-  switchItemId: string
-): void {
-  const record = draft.records.get(sessionId)
-  if (record?.pendingHandoff?.switchItemId !== switchItemId) {
-    return
-  }
-  const { pendingHandoff: _sent, ...rest } = record
-  draft.records.set(sessionId, { ...rest, updatedAt: Date.now() })
 }

@@ -1,8 +1,10 @@
 import type { Readable, Writable } from 'node:stream'
 import { z } from 'zod'
+import { leadingJsonEnvelope } from '../../shared/json-rpc-record-prefix'
 import {
   createIncrementalNdjsonFramer,
-  encodeNdjson
+  encodeNdjson,
+  type NdjsonRejectedRecord
 } from '../../shared/main-process-ndjson-framer'
 import { detachProviderStreamErrorHandler } from '../provider-process/provider-stdio-error-boundary'
 import { ProviderStdioWriteQueue } from '../provider-process/provider-stdio-write-queue'
@@ -83,7 +85,7 @@ export class JsonlRpcPeer {
       (record) => this.dispatch(record),
       (rejected) => {
         if (rejected.kind === 'line-too-long') {
-          this.close(new Error('JSON-lines RPC record exceeded the size limit'))
+          this.settleOversized(rejected)
         } else {
           this.diagnose('Ignored non-JSON agent output')
         }
@@ -240,6 +242,19 @@ export class JsonlRpcPeer {
     this.pending.delete(id)
     clearTimeout(pending.timer)
     pending.reject(error)
+  }
+
+  private settleOversized(rejected: NdjsonRejectedRecord & { kind: 'line-too-long' }): void {
+    const [leading] = leadingJsonEnvelope(rejected.prefix, { maxFields: 1 }).properties
+    const type = leading?.key === 'type' ? leading.value : undefined
+    // Any other limit is the framer's paused queue, whose overflow loses more than this record.
+    const lostOneRecord = rejected.maxLineBytes === this.limits.maxLineBytes
+    if (lostOneRecord && typeof type === 'string' && this.limits.unreadBodyTypes.includes(type)) {
+      this.diagnose(`Ignored the body of an oversized agent RPC record: ${type}`)
+      this.dispatch({ type })
+      return
+    }
+    this.close(new Error('JSON-lines RPC record exceeded the size limit'))
   }
 
   private dispatch(value: unknown): void {

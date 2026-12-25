@@ -1,11 +1,14 @@
 import {
   chmodSync,
+  existsSync,
+  lstatSync,
   mkdirSync,
   mkdtempSync,
   readFileSync,
   readdirSync,
   rmSync,
   statSync,
+  symlinkSync,
   writeFileSync
 } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -121,6 +124,40 @@ describe('KimiHookService', () => {
     } finally {
       process.umask(originalUmask)
     }
+  })
+
+  it('installs and removes through a symlinked config without replacing the link', () => {
+    const target = join(home, 'dotfiles', 'kimi.toml')
+    const userConfig = 'default_model = "kimi-k2.6"\n'
+    mkdirSync(join(home, 'dotfiles'))
+    mkdirSync(join(home, '.kimi-code'))
+    writeFileSync(target, userConfig)
+    symlinkSync(target, configPath())
+
+    const service = new KimiHookService()
+    expect(service.install()).toMatchObject({ state: 'installed', configPath: configPath() })
+    expect(lstatSync(configPath()).isSymbolicLink()).toBe(true)
+    const installed = readFileSync(target, 'utf-8')
+    expect(installed).toContain(userConfig)
+    expect(installed).toContain('agent-hooks/kimi-hook.sh')
+
+    expect(service.remove().state).toBe('not_installed')
+    expect(lstatSync(configPath()).isSymbolicLink()).toBe(true)
+    expect(readFileSync(target, 'utf-8')).toBe(userConfig)
+  })
+
+  it('refuses a dangling config symlink without writing anything', () => {
+    const target = join(home, 'unmounted', 'kimi.toml')
+    mkdirSync(join(home, '.kimi-code'))
+    symlinkSync(target, configPath())
+
+    const service = new KimiHookService()
+    for (const status of [service.install(), service.remove()]) {
+      expect(status).toMatchObject({ state: 'error', configPath: configPath() })
+    }
+    expect(lstatSync(configPath()).isSymbolicLink()).toBe(true)
+    expect(readdirSync(join(home, '.kimi-code'))).toEqual(['config.toml'])
+    expect(existsSync(scriptPath())).toBe(false)
   })
 
   it('creates a new config with an owner-only mode', () => {

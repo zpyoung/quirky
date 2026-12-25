@@ -1,11 +1,15 @@
 import type { AgentJournalMessageItem } from '../../../../shared/agent-session-journal-types'
 import { structuredAgentSessionDraftScopeKey } from './native-chat-composer-draft-store'
 import { appendNativeChatDraftCache } from './native-chat-draft-cache'
+import { parseScreenContextEnvelope } from '../../../../shared/avatar/avatar-envelopes'
 import { promptMarkersToImageReferences } from '../../../../shared/native-chat-image-transcript-markers'
 
-/** The text a message body carries, as the composer shows it. */
+/** The words a message body carries, as the composer shows them: a new send adds its own context. */
 export function structuredAgentSessionMessageText(body: AgentJournalMessageItem): string {
-  return body.blocks.flatMap((block) => (block.type === 'text' ? [block.text] : [])).join('\n')
+  const text = body.blocks
+    .flatMap((block) => (block.type === 'text' ? [block.text] : []))
+    .join('\n')
+  return parseScreenContextEnvelope(text).rest
 }
 
 /** Puts a message's text and images into a composer, after whatever is there. True once the text

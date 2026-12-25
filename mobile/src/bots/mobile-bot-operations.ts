@@ -140,7 +140,8 @@ export const mobileMercuryProfileSetPaused = botOperation(
 const heldSpendSchema = z.looseObject({
   inFlightCalls: z.number(),
   uncertainCalls: z.number(),
-  heldMicros: z.number()
+  heldMicros: z.number(),
+  unknownCost: z.boolean().optional()
 })
 
 // fields a host from before spend snapshots doesn't send read as unknown

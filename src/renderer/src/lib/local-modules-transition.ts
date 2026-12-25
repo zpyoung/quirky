@@ -12,6 +12,7 @@ import {
   structuredAgentSessionSendOut,
   structuredAgentSessionsWithPendingSends
 } from '../components/native-chat/structured-agent-session-pending-sends'
+import { listCombinedDiffDrafts } from '../components/editor/combined-diff/remember-view/combined-diff-view-cache'
 import { hasPendingWindowCloseWork } from '../components/window-close-request-coordinator'
 import { useAppStore, type AppState } from '../store'
 import {
@@ -128,7 +129,8 @@ function collectBlockers(
   if (
     state.openFiles.some((file) => file.isDirty) ||
     Object.keys(state.editorDrafts).length > 0 ||
-    Object.keys(state.editorBufferKept).length > 0
+    Object.keys(state.editorBufferKept).length > 0 ||
+    listCombinedDiffDrafts().length > 0
   ) {
     blockers.push('Save or discard unsaved editor changes before switching renderers.')
   }

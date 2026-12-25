@@ -53,12 +53,14 @@ export type MercuryMigrationUnresolvedSpend = {
   inFlightCalls: number
   uncertainCalls: number
   heldMicros: number
+  /** True when any of these calls had no known rates, so `heldMicros` leaves its cost out. */
+  unknownCost?: boolean
 }
 
 /** Why one supervisor stayed where it was: its profile isn't ready, or nothing on it may spend. */
 export type MercuryMigrationSlotBlock =
   | MercuryProfileBlock
-  | Exclude<MercuryTriggerBlock, 'unattended-unmetered'>
+  | Exclude<MercuryTriggerBlock, 'unattended-unmetered' | 'unresolved-turn'>
 
 /** One supervisor in a plan: where it runs, and what stops it moving now. */
 export type MercuryMigrationSlotPlan = {
