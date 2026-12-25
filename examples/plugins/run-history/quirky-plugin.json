@@ -5,7 +5,7 @@
   "id": "run-history",
   "name": "Run History",
   "description": "Compare pipeline attempts, gate results and costs across runs in approved projects.",
-  "version": "0.6.0",
+  "version": "0.7.0",
   "engines": { "quirky": ">=__FIRST_V2_HOST__" },
   "main": "worker.mjs",
   "requires": {
@@ -15,6 +15,7 @@
     "requests": 1,
     "liveResources": 1,
     "resourceCatalog": 1,
+    "resourceViews": 1,
     "panels.project": 1,
     "storage": 1,
     "tools": 1,
@@ -24,6 +25,7 @@
     { "kind": "projects:read" },
     { "kind": "requests:send" },
     { "kind": "liveResources:read" },
+    { "kind": "resourceViews:propose" },
     { "kind": "toolSource:read" },
     { "kind": "storage" },
     { "kind": "panel:invoke" }
@@ -51,7 +53,8 @@
       { "id": "panel.follow", "title": "Follow a pipeline run in panel" },
       { "id": "panel.stages", "title": "Read changed stages in panel" },
       { "id": "panel.unfollow", "title": "Stop following a pipeline run in panel" },
-      { "id": "tools.dispatch", "title": "Run History tools" }
+      { "id": "tools.dispatch", "title": "Run History tools" },
+      { "id": "provide.captures.resolve", "title": "Find a saved view" }
     ],
     "panelCommands": [
       { "id": "history.projects", "access": "projects" },
@@ -69,6 +72,15 @@
       { "pluginKey": "quirky.pipelines", "name": "runs.get", "version": 1 },
       { "pluginKey": "quirky.pipelines", "name": "runs.changes", "version": 1 }
     ],
+    "provides": [
+      {
+        "name": "captures.resolve",
+        "version": 1,
+        "handler": "provide.captures.resolve",
+        "consumers": ["quirky.project-resources"]
+      }
+    ],
+    "resourceViews": { "consumers": ["quirky.project-resources"] },
     "tools": "tools.dispatch",
     "liveResourceReads": [
       { "pluginKey": "quirky.pipelines", "type": "run", "schemas": [1] },

@@ -69,7 +69,7 @@ export const resourceViewMethods = [
     params: resourceViewOpenParams,
     result: answerOf<ResourceViewReading | ResourceViewUnavailable>('open', 'unavailable')
   }
-]
+] as const
 
 type ResourceViewManifest = {
   requires?: Record<string, number>

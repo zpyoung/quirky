@@ -58,8 +58,8 @@ export function pipelinesFor(consumers: Record<string, string[]>) {
 }
 
 /** The host with the real Pipelines manifest, run store and change signals. Needs fake timers. */
-export function livePipelineHost() {
-  const host = liveResourceHost()
+export function livePipelineHost(options?: Parameters<typeof liveResourceHost>[0]) {
+  const host = liveResourceHost(options)
   host.identities.current = {
     ...IDENTITIES,
     projects: ['p1', 'other'].map((id) => ({ id, displayName: id, sourceRepoIds: [] }))

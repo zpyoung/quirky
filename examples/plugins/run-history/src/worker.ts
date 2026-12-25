@@ -1,6 +1,7 @@
 import { definePlugin, type Context } from '@quirky/plugin-sdk'
 import { runAgentTool } from './agent-tools.ts'
 import { followRun, readStages, unfollowRun } from './run-following.ts'
+import { resolveViewReference } from './saved-view-references.ts'
 
 function cursor(input: unknown) {
   if (input && typeof input === 'object' && 'cursor' in input && typeof input.cursor === 'string') {
@@ -139,6 +140,7 @@ export default definePlugin({
     registry.command('tools.dispatch', (ctx, input) =>
       runAgentTool(ctx, projectKey(ctx, input), input)
     )
+    registry.command('provide.captures.resolve', resolveViewReference)
     registry.command('panel.unfollow', (ctx, input) =>
       unfollowRun(ctx, projectKey(ctx, input), input)
     )

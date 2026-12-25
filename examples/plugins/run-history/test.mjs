@@ -1,5 +1,6 @@
 import { test } from 'node:test'
 import { strict as assert } from 'node:assert'
+import { PINNED_VIEW, RUN_COST_VIEW } from '@quirky/plugin-sdk/resource-views-fixtures'
 import { preparePlugin } from '@quirky/plugin-sdk/test'
 import { deliveryLines } from './src/ui/delivery-summary.js'
 import { RunFollower } from './src/ui/run-follower.ts'
@@ -16,6 +17,7 @@ const COMMANDS = [
   'panel.follow',
   'panel.stages',
   'panel.unfollow',
+  'provide.captures.resolve',
   'tools.dispatch',
   'history.filter',
   'history.save'
@@ -145,7 +147,14 @@ test('offers the resource tools and lets no agent widen what they reach', async 
   const { tools } = await invoke('tools.dispatch', ctx, { method: 'list', projectKey: PROJECT })
   assert.deepEqual(
     tools.map(({ name }) => name),
-    ['run_delivery', 'resources_list', 'resources_describe', 'resources_read']
+    [
+      'run_delivery',
+      'resources_list',
+      'resources_describe',
+      'resources_read',
+      'resource_view_preview',
+      'resource_views_list'
+    ]
   )
   const call = (input) => {
     const request = { method: 'call', projectKey: PROJECT, name: 'resources_read', input }
@@ -160,6 +169,64 @@ test('offers the resource tools and lets no agent widen what they reach', async 
     assert.equal((await call({ ...input, ...extra })).code, 'invalid_input')
   }
   assert.equal(reads.length, 3)
+})
+
+test('proposes a view for review and claims nothing was saved', async () => {
+  const invoke = await preparePlugin(plugin, COMMANDS)
+  const problem = { path: 'sources.0', message: 'is not a resource that this task may use' }
+  const answers = [
+    { status: 'previewed', viewId: 'view_1', inChat: true, expiresAt: 9 },
+    { status: 'refused', problems: [problem] }
+  ]
+  const asked = []
+  const preview = async (input) => {
+    asked.push(input)
+    return answers.shift()
+  }
+  const call = (input) => {
+    const request = { method: 'call', projectKey: PROJECT, name: 'resource_view_preview', input }
+    return invoke('tools.dispatch', { invocation, resourceViews: { preview } }, request)
+  }
+  const shown = await call({ definition: RUN_COST_VIEW })
+  assert.deepEqual(shown.value, {
+    status: 'previewed',
+    viewId: 'view_1',
+    inChat: true,
+    expiresAt: 9
+  })
+  assert.deepEqual(asked, [{ projectKey: PROJECT, definition: RUN_COST_VIEW }])
+  const refused = await call({ definition: RUN_COST_VIEW, sample: true })
+  assert.equal(refused.ok, false)
+  assert.deepEqual(refused.details, { problems: [problem] })
+  assert.equal((await call({ definition: {}, projectKey: 'project:other' })).code, 'invalid_input')
+  assert.equal(asked.length, 2)
+})
+
+test('names a saved view for the plugin that pinned it, and only for that plugin', async () => {
+  const invoke = await preparePlugin(plugin, COMMANDS)
+  const { pin } = PINNED_VIEW
+  const views = [{ viewId: pin.id, revision: 1, title: RUN_COST_VIEW.title, savedAt: 1 }]
+  const consumer = { kind: 'plugin', subject: 'quirky.project-resources', projectKeys: [PROJECT] }
+  const resolve = (caller, isVerified = true) =>
+    invoke(
+      'provide.captures.resolve',
+      {
+        invocation: caller,
+        requests: { verify: async () => isVerified },
+        resourceViews: { list: async () => ({ status: 'listed', views }) }
+      },
+      { type: pin.type, id: pin.id }
+    )
+  const known = { ...consumer, authority: 'a1' }
+  assert.deepEqual(await resolve(known), {
+    state: 'found',
+    title: RUN_COST_VIEW.title,
+    revision: pin.revision
+  })
+  await assert.rejects(resolve(consumer), /scope_denied/)
+  await assert.rejects(resolve(known, false), /scope_denied/)
+  views.length = 0
+  assert.deepEqual(await resolve(known), { state: 'missing' })
 })
 
 const summary = (stageId, ordinal, sessions) => ({

@@ -53,7 +53,8 @@ const context = {
       ),
     read: async (input: object) =>
       resourceCatalogReadResult.parse(await history.call('resourceCatalog.read', input, AGENT))
-  }
+  },
+  resourceViews: { preview: vi.fn(), list: vi.fn() }
 }
 const call = async (name: string, input: object = {}) =>
   toolResult.parse(

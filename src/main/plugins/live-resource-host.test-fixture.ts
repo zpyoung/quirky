@@ -15,6 +15,8 @@ import type { ValidDiscoveredPlugin } from './plugin-discovery'
 import type { PluginAuditEntry } from './plugin-audit-log'
 import type { PluginWorkerHandle } from './plugin-host-process'
 import type { ProjectIdentities } from './plugin-project-scopes'
+import type { AgentChat } from './plugin-requests'
+import type { PublishResourceViewCard } from './plugin-resource-views'
 import { authorizeSource } from './plugin-source-identity'
 import { PluginWorkflows } from './plugin-workflows'
 
@@ -133,7 +135,10 @@ export class FakeBuilds {
 }
 
 /** The real host path from a worker's call to the provider, with only the workers replaced. */
-export function liveResourceHost() {
+export function liveResourceHost({
+  directory = '/unused',
+  publishResourceViewCard
+}: { directory?: string; publishResourceViewCard?: PublishResourceViewCard } = {}) {
   const grants: Record<string, string[]> = {}
   const denied = new Set<string>()
   const audited: PluginAuditEntry[] = []
@@ -179,7 +184,7 @@ export function liveResourceHost() {
   } satisfies LiveResourcePorts
   const identities = { current: IDENTITIES }
   const workflows = new PluginWorkflows(
-    '/unused',
+    directory,
     undefined,
     async () => undefined,
     ports.approved,
@@ -194,6 +199,7 @@ export function liveResourceHost() {
     undefined,
     {
       projectGrants: ports.projectGrants,
+      publishResourceViewCard,
       audit: {
         record: async (entry) => {
           audited.push(entry)
@@ -243,8 +249,8 @@ export function liveResourceHost() {
       reconcile()
       return {
         /** `check` throws once the command behind the call has ended. */
-        call: (method: string, input: object, caller = OWNER, check = () => {}) =>
-          workflows.bind(plugin, { check, caller })(method, input),
+        call: (method: string, input: object, caller = OWNER, check = () => {}, chat?: AgentChat) =>
+          workflows.bind(plugin, { check, caller, chat })(method, input),
         open: async (input: object = {}) =>
           liveResourceOpenResult.parse(
             await workflows.bind(plugin)('liveResources.open', {

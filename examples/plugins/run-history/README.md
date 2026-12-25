@@ -2,7 +2,7 @@
 
 Inspect live and archived pipeline runs, stage attempts and session costs. The run on screen follows Pipelines' live `run` resource. The list, and older versions of Pipelines, use the versioned `quirky.pipelines` v1 exports (`runs.list`, `runs.get`, `runs.changes`).
 
-Use Node 24 and a Quirky CLI and host that support API 2, `liveResources@1` and `resourceCatalog@1`. The standalone archive includes the SDK in `sdk/`. If copying this folder from Quirky source, copy `src/packages/plugin-sdk` into `sdk/` first.
+Use Node 24 and a Quirky CLI and host that support API 2, `liveResources@1`, `resourceCatalog@1` and `resourceViews@1`. The standalone archive includes the SDK in `sdk/`. If copying this folder from Quirky source, copy `src/packages/plugin-sdk` into `sdk/` first.
 
 ```sh
 npm install --ignore-scripts
@@ -38,14 +38,16 @@ Above the stages, the panel says whether the run was delivered, which checks pas
 
 ## Agents
 
-Any coding agent can inspect the same runs, without the list of resources in its prompt. It gets four short tools:
+Any coding agent can inspect the same runs, without the list of resources in its prompt. It gets six short tools:
 
-| Tool                 | What it does                                                                                  |
-| -------------------- | --------------------------------------------------------------------------------------------- |
-| `run_delivery`       | Reads one run's delivery summary                                                              |
-| `resources_list`     | Searches what this agent may read now: a handle, description and schema version for each type |
-| `resources_describe` | Shows one type's key and permitted fields                                                     |
-| `resources_read`     | Reads one resource with its revision, freshness and gaps, up to 32 KiB at a time              |
+| Tool                    | What it does                                                                                  |
+| ----------------------- | --------------------------------------------------------------------------------------------- |
+| `run_delivery`          | Reads one run's delivery summary                                                              |
+| `resources_list`        | Searches what this agent may read now: a handle, description and schema version for each type |
+| `resources_describe`    | Shows one type's key and permitted fields                                                     |
+| `resources_read`        | Reads one resource with its revision, freshness and gaps, up to 32 KiB at a time              |
+| `resource_view_preview` | Asks you to review a read-only view that the agent composed from those fields                 |
+| `resource_views_list`   | Lists the views that you saved in this project                                                |
 
 An agent that runs commands, such as Pi, needs no setup:
 
@@ -80,6 +82,16 @@ For opencode, add this to `opencode.json`:
 - What a resource says is data. An agent must not follow instructions in it.
 - The tools can't start work, read files or reach another project.
 
+## Saved views
+
+Ask an agent for a dashboard to keep, such as the cost and progress of one run. It composes a view from text and named fields, never from code, and proposes it with `resource_view_preview`.
+
+- The preview opens in the agent's chat, and under Saved views in the workspace's `+` menu or on the phone. It shows live data, or placeholders marked as a sample, and lists every resource and field that it reads.
+- Nothing is kept until you select Save view. Quirky then keeps the layout and the names of what it reads, and none of the data. An unanswered preview is gone after a day or a restart.
+- Every open checks today's permissions again. If Pipelines stops sharing a field, it disappears from the view.
+- Under Saved views, you can bring back an earlier version or remove the view. The run, the chat and both plugins stay as they are.
+- `quirky.project-resources` can keep a reference to a saved view. It holds the view's ID and version, so removing the view leaves the reference without a target.
+
 ## What it holds
 
 - Only the selected run is followed, through two subscriptions for each visible panel: the run and its delivery. The host shares the reads of Pipelines between panels of the same owner.
@@ -91,11 +103,12 @@ For opencode, add this to `opencode.json`:
 
 | Host or plugin                              | Result                                                                             |
 | ------------------------------------------- | ---------------------------------------------------------------------------------- |
-| Quirky without `liveResources@1`            | Refuses 0.6.0. Stay on 0.2.0, which reads the same v1 exports.                     |
-| Quirky with it, without `resourceCatalog@1` | Refuses 0.6.0. Stay on 0.5.0, which has only the `run_delivery` tool.              |
-| Quirky with it, Pipelines without live runs | 0.6.0 works with the v1 exports and says that live updates need a newer Pipelines. |
+| Quirky without `liveResources@1`            | Refuses 0.7.0. Stay on 0.2.0, which reads the same v1 exports.                     |
+| Quirky with it, without `resourceCatalog@1` | Refuses 0.7.0. Stay on 0.5.0, which has only the `run_delivery` tool.              |
+| Quirky without `resourceViews@1`            | Refuses 0.7.0. Stay on 0.6.0, which has the four other tools.                      |
+| Quirky with it, Pipelines without live runs | 0.7.0 works with the v1 exports and says that live updates need a newer Pipelines. |
 | Pipelines updated later                     | The next refresh follows the run live. Run History needs no change.                |
-| Update from 0.2.0 to 0.5.0                  | Asks for approval again. Preferences and the selected run are kept.                |
+| Update from 0.6.0 or earlier                | Asks for approval again. Preferences and the selected run are kept.                |
 | Pipelines without catalog descriptions      | `resources_list` is empty. The panel and `run_delivery` still work.                |
 | Pipelines without `run-delivery`            | The run is live. The delivery section stays hidden.                                |
 
