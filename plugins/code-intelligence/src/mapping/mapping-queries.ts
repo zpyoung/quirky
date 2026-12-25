@@ -24,7 +24,13 @@ import {
   type LinkView,
   type TraceInput
 } from './mapping-contract'
-import { closersIn, linkView, type Approved, type EvaluatedLink } from './mapping-currency'
+import {
+  linkView,
+  otherLinks,
+  type Approved,
+  type EvaluatedLink,
+  type OtherLinks
+} from './mapping-currency'
 import { MappingsUnavailable, type StoredMapping } from './mapping-store'
 import { findStep, type StepPlace } from './mapping-targets'
 import { ApprovedObligations } from './obligations'
@@ -234,19 +240,23 @@ function eventsOf(question: MappingQuestion, { mappingId }: LinkView) {
   }
 }
 
-/** The links that close one of these gaps now. Only the code can tell, so they are compared too. */
-async function closersFor(
+/** What closes one of these gaps or gives one a rule now. Only the code can tell, so it is compared too. */
+async function othersFor(
   question: MappingQuestion,
   objectiveId: string,
   links: readonly EvaluatedLink[],
   approved: Approved,
   code: IndexedCode | null
-): Promise<StoredMapping[]> {
+): Promise<OtherLinks> {
   const asked = new Set(links.map(({ mapping }) => mapping.linkId))
-  const naming = mappingsOf(question)
+  const confirmed = mappingsOf(question)
     .ofObjective(question.projectKey, objectiveId)
-    .filter(({ replaces }) => replaces !== null && asked.has(replaces))
-  return closersIn(await evaluateLinks(naming, approved, code))
+    .filter(
+      ({ decision, linkId, replaces }) =>
+        decision === 'confirmed' &&
+        (asked.has(linkId) || (replaces !== null && asked.has(replaces)))
+    )
+  return otherLinks(await evaluateLinks(confirmed, approved, code))
 }
 
 async function traceLink(asked: Asked, { linkId }: Named<'linkId'>): Promise<MappingAnswer> {
@@ -263,7 +273,7 @@ async function traceLink(asked: Asked, { linkId }: Named<'linkId'>): Promise<Map
   const { objectiveId } = first
   const { scope, approved } = await approvedNow(question, objectiveId)
   const links = await evaluateLinks(versions, approved, code)
-  const closers = await closersFor(question, objectiveId, links, approved, code)
+  const others = await othersFor(question, objectiveId, links, approved, code)
   const { requirementId, scenarioId } = first
   const obligation = approved.obligations?.find(first)
   return {
@@ -274,7 +284,7 @@ async function traceLink(asked: Asked, { linkId }: Named<'linkId'>): Promise<Map
     title: obligation?.scenario?.title ?? null,
     ...(scope ? approvalOfScope(scope) : {}),
     versions: links
-      .map((link) => linkView(link, closers))
+      .map((link) => linkView(link, others))
       .map((view) => ({ ...view, ...eventsOf(question, view) })),
     ...ADVISORY
   }
@@ -385,7 +395,7 @@ async function tracePlace(
     const { scope, approved } = await approvedNow(question, objectiveId)
     const compared = await evaluateLinks(mappings, approved, code)
     const links = compared.filter((one) => leadsHere(one, wanted))
-    const closers = await closersFor(question, objectiveId, links, approved, code)
+    const others = await othersFor(question, objectiveId, links, approved, code)
     for (const link of links) {
       const { mapping } = link
       const obligation = approved.obligations?.find(mapping)
@@ -396,7 +406,7 @@ async function tracePlace(
         scenarioId: mapping.scenarioId,
         title: obligation?.scenario?.title ?? null,
         approvalRevision: scope?.revision ?? null,
-        link: linkView(link, closers)
+        link: linkView(link, others)
       })
     }
   }

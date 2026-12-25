@@ -90,7 +90,10 @@ it('answers the same for an objective that is unknown and one that is not grante
 it('takes a decision only from a panel that the host vouches for', async () => {
   const { index, propose, changedLink, host, directory, panel, trace } = setup()
   await index()
-  const { mappingId, revision, linkId } = changedLink(await propose(UNDO_LINES, ONE_FILE))
+  const expects = { rule: 'once', environments: ['ci'], steps: 'traces/steps.json' }
+  const { mappingId, revision, linkId } = changedLink(
+    await propose(UNDO_LINES, { ...ONE_FILE, expects })
+  )
   const generationId = await index()
   const confirm = { change: { action: 'confirm', mappingId, revision, generationId } }
   const base = panel().context()
@@ -100,10 +103,18 @@ it('takes a decision only from a panel that the host vouches for', async () => {
       'scope_denied'
     )
   }
-  expect(await trace({ linkId })).toMatchObject({ versions: [{ status: 'proposed', revision: 1 }] })
+  expect(await trace({ linkId })).toMatchObject({
+    versions: [{ status: 'proposed', revision: 1, expects }]
+  })
 
   expect(await panel('paired-device').ask('explorer.mapping', confirm)).toMatchObject({
-    link: { status: 'confirmed', proposer: 'agent', decidedOn: 'paired-device', revision: 2 }
+    link: {
+      status: 'confirmed',
+      proposer: 'agent',
+      decidedOn: 'paired-device',
+      revision: 2,
+      expects
+    }
   })
   // Somebody else decided since this window read the link.
   expect(await panel().ask('explorer.mapping', confirm)).toMatchObject({
