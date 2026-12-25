@@ -1,4 +1,5 @@
 import { expect, it } from 'vitest'
+import { z } from 'zod'
 import { LAUNCH_EXITS, type Loss } from './exit-boundaries'
 import { recoveryHosts, type PluginRecoveryHost } from './plugin-recovery-host'
 import {
@@ -409,4 +410,35 @@ it('adds one task to a Workstream from a saved Issues workflow', async () => {
     })
   ])
   expect(countWork(host, projectKey)).toMatchObject({ launchRequests: 0, sessionsStarted: 0 })
+})
+
+it('answers once a rule is added and once a closed Workstream is reopened', async () => {
+  const host = await openHost()
+  await callWorkstreams(host, projectKey, 'workstreams_create', {
+    operationId: 'create-1',
+    name: 'Direct',
+    goal: 'Check recovery',
+    launchOrchestrator: false
+  })
+  const { id } = onlyWorkstream(host)
+
+  expect(
+    await callWorkstreams(host, projectKey, 'workstreams_rule_add', { id, text: 'Keep it small.' })
+  ).toMatchObject({ ok: true, value: { rule: { text: 'Keep it small.' } } })
+  expect(await callWorkstreams(host, projectKey, 'workstreams_reopen', { id })).toMatchObject({
+    ok: false,
+    code: 'not_reopenable'
+  })
+
+  const preview = z
+    .object({ value: z.object({ previewId: z.string() }) })
+    .parse(await callWorkstreams(host, projectKey, 'workstreams_close_preview', { id }))
+  await callWorkstreams(host, projectKey, 'workstreams_close_commit', {
+    id,
+    previewId: preview.value.previewId
+  })
+  expect(await callWorkstreams(host, projectKey, 'workstreams_reopen', { id })).toMatchObject({
+    ok: true,
+    value: { workstream: { id } }
+  })
 })

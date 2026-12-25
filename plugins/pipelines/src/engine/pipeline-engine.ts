@@ -3,6 +3,7 @@ import type { RefereeProvider } from '@quirky/plugin-sdk/referee'
 import type { ScopeEvent, ScopeLease, ScopeSnapshot } from '../contracts/workstreams-scope-v1'
 import type { PipelineStage } from '../domain/pipeline-schema'
 import type { GateExecutionPorts } from '../gates/gate-evaluator'
+import { isAuthorVerdict } from '../gates/gate-member-results'
 import { observeMembers } from '../gates/observed-stage-gate'
 import { scopeGateExecution } from '../gates/scoped-gate-execution'
 import type { DefinitionLibrary } from '../library/definition-library'
@@ -293,7 +294,8 @@ export class PipelineEngine {
   /**
    * Records a reviewer's verdict for every workspace of a review-gated stage (or the one named),
    * pinned to each Git workspace's current commit so a later change invalidates the pass.
-   * The caller's identity can't be told apart from the author's, so the verdict is marked as such.
+   * A session known to be the author is refused. Any other caller only claims who it is, so the
+   * verdict is marked as unchecked.
    */
   async recordReviewerVerdict(
     projectKey: string,
@@ -321,6 +323,11 @@ export class PipelineEngine {
     }
     if (this.stageDef(initial, input.stageId).gate.kind !== 'reviewer') {
       throw new Error('stage_has_no_reviewer_gate')
+    }
+    if (isAuthorVerdict(initial.stages[input.stageId]!, initial.authorSessionIds, input)) {
+      throw new Error(
+        'reviewer_is_author: another agent reviews this work. Hand the stage over with stage_advance, and Pipelines asks for that review.'
+      )
     }
     const fetched = await this.deps.scope.get(projectKey, initial.scopeId)
     if (!fetched.found || fetched.snapshot.lifecycleEpoch !== initial.scopeEpoch) {

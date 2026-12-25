@@ -108,3 +108,13 @@ export function checkStageLaunch(
   const current = reviewed ? [sessions[author], reviewer] : [sessions.at(-1)]
   return launch && current.some((s) => s?.launchOperationId === launch) ? 'accepted' : 'stale'
 }
+
+/** The session that a launch ID named in a hand-over or a verdict was bound to. */
+export function launchedSessionId(
+  run: PipelineRunRecord | null,
+  stageId: string,
+  launch: string | undefined
+): string | null {
+  const sessions = (launch && run?.stages[stageId]?.sessions) || []
+  return sessions.find((s) => s.launchOperationId === launch)?.sessionId ?? null
+}

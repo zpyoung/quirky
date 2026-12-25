@@ -782,7 +782,11 @@ function renderHistory() {
         state.historyError ? el('p', { role: 'alert', text: state.historyError }) : null,
         launchNotice(state.selectedRunDetail.launch),
         ...state.selectedRunDetail.stages.map((stage) =>
-          renderRunStage({ el, t, handoffs: state.selectedRunDetail.handoffs }, stage)
+          renderRunStage(
+            { el, t, handoffs: state.selectedRunDetail.handoffs },
+            stage,
+            state.selectedRunDetail.wait
+          )
         )
       ])
     : el('div', { className: 'card' }, [

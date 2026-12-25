@@ -117,7 +117,12 @@ function startHost(store: Store = 'desktop') {
     if (!stored) {
       throw new Error('not pending')
     }
-    const claim = ledger.claim(card.id, { by: 'you', reason: 'answered', at: Date.now() }, stored)
+    const answerLabel = card.answerOptions?.[0]?.label
+    const claim = ledger.claim(
+      card.id,
+      { by: 'you', reason: 'answered', answerLabel, at: Date.now() },
+      stored
+    )
     expect(claim.status).toBe('claimed')
     if (until !== 'claim') {
       broker.resolve({ ...input, stored })
@@ -339,6 +344,30 @@ describe('owner answer delivery', () => {
     expect(new Set(seen)).toEqual(new Set(delivered))
     expect(await second.submit()).toMatchObject({ status: 'pending' })
   }, 60_000)
+
+  it('publishes each answer a plugin acknowledges, without its text, past a failing listener', async () => {
+    const host = startHost()
+    await host.submit()
+    await host.submit({ operationId: 'op-2', correlationId: 'corr-2' })
+    const delivered = [host.answer(), host.answer('ledger', { correlationId: 'corr-2' })]
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    host.ledger.onChange(() => {
+      throw new Error('listener down')
+    })
+    const heard: unknown[] = []
+    host.ledger.onChange((item) => heard.push(item))
+
+    expect(host.broker.acknowledge(PLUGIN, PROJECT, delivered)).toBe(2)
+
+    expect(heard).toMatchObject([
+      { id: host.cardOf().id, state: 'resolved', answerDelivery: 'acknowledged' },
+      { id: host.cardOf('corr-2').id, state: 'resolved', answerDelivery: 'acknowledged' }
+    ])
+    expect(JSON.stringify(heard)).not.toContain(SECRET)
+    expect(warn).toHaveBeenCalledTimes(2)
+    expect(host.ledger.pendingOwnerAnswers()).toEqual([])
+    warn.mockRestore()
+  })
 
   it('restarts a stale or unreadable cursor from the oldest answer and says so', async () => {
     const first = startHost()

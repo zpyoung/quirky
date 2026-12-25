@@ -10,6 +10,8 @@ import { NEEDS_YOU_METHODS } from '../../../src/main/runtime/rpc/methods/needs-y
 import { DESKTOP_RPC_CALLER } from '../../../src/main/runtime/rpc/rpc-caller-identity'
 import { holdKeyOf } from '../../../src/shared/avatar/avatar-hold-keys'
 
+export const PAIRED_DEVICE = 'paired-client'
+
 type Folder = { id: string; name: string; folderPath: string }
 
 /** A headless host's Needs you ledger on one profile, showing the questions of its plugins. */
@@ -19,7 +21,12 @@ export class RecoveryNeedsYou {
   private readonly hold: AvatarHold
   private readonly runtime: object
 
-  constructor(profile: string, folders: readonly Folder[], approvals: PluginOwnerApprovalBroker) {
+  constructor(
+    profile: string,
+    folders: readonly Folder[],
+    approvals: PluginOwnerApprovalBroker,
+    dispatchMobileNotification: (alert: unknown) => void
+  ) {
     const held = new AvatarHeldItemsFile(() => profile)
     this.hold = new AvatarHold({
       hostId: 'local',
@@ -32,7 +39,7 @@ export class RecoveryNeedsYou {
     this.ledger = new NeedsYouLedger({ hold: this.hold, persistence: held, hostId: 'local' })
     setNeedsYouLedger(this.ledger)
     this.runtime = {
-      dispatchMobileNotification: () => {},
+      dispatchMobileNotification,
       listProjects: () => [],
       listFolderWorkspaces: () => folders
     }
@@ -58,13 +65,23 @@ export class RecoveryNeedsYou {
     return itemId
   }
 
-  /** Answers a card through `needsYou.answer`, as the desktop does. */
-  async answer(itemId: string, optionId: string): Promise<unknown> {
+  /** Answers a card through `needsYou.answer`, as the desktop or the paired phone does. */
+  async answer(
+    itemId: string,
+    optionId: string,
+    from: 'desktop' | 'phone' = 'desktop',
+    text?: string
+  ): Promise<unknown> {
     const method = NEEDS_YOU_METHODS.find(({ name }) => name === 'needsYou.answer')
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the handler reads only the caller and the runtime members given above.
-    const context = { runtime: this.runtime, caller: DESKTOP_RPC_CALLER } as never
+    const context = {
+      runtime: this.runtime,
+      ...(from === 'phone'
+        ? { caller: { kind: 'paired-device', deviceId: PAIRED_DEVICE }, clientKind: 'mobile' }
+        : { caller: DESKTOP_RPC_CALLER })
+    } as never
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the params match `needsYou.answer`, which a direct call does not parse.
-    const params = { itemId, optionId, surface: 'desktop' } as never
+    const params = { itemId, optionId, surface: from, ...(text ? { text } : {}) } as never
     return method?.handler(params, context, () => {})
   }
 

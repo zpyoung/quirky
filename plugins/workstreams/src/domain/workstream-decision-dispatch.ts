@@ -69,9 +69,15 @@ export function noteUndelivered<T extends { ok: boolean; decision?: WorkstreamDe
     : filed
 }
 
-/** A reopened workstream rejects answers from its old epoch, so open questions are asked anew. */
-export function carryOpenQuestions(ws: WorkstreamRecord): void {
+/**
+ * A reopened workstream rejects answers from its old epoch, so open questions are asked anew. A
+ * restart after a partly failed close passes `closedOnly`, leaving the cards still out alone.
+ */
+export function carryOpenQuestions(ws: WorkstreamRecord, closedOnly = false): void {
   for (const decision of ws.decisions) {
+    if (closedOnly && decision.withdrawnByCloseAt === undefined) {
+      continue
+    }
     if (
       decision.state !== 'waiting-on-you' ||
       !(decision.approvalId || decision.submitOperationId)

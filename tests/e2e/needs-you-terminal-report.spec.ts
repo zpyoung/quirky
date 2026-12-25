@@ -47,7 +47,8 @@ test('a terminal agent report in Updates names the agent and opens to the report
           label: 'Evidence host',
           mode: 'ledger',
           items: [item],
-          waitingWorktreeIds: new Set<string>()
+          waitingWorktreeIds: new Set<string>(),
+          endedRevision: 0
         }
       }
     })

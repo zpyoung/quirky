@@ -4,6 +4,8 @@ import { pipelineDefinitionSchema, stageHandoffPolicySchema } from './domain/pip
 import { PipelineRunStore } from './engine/run-store'
 import { stageAdviceSummary } from './engine/stage-referee'
 import { withStageCompletions } from './history/stage-completion'
+import { createRequestScopePort } from './engine/scope-port'
+import { readStageWait } from './engine/stage-wait-status'
 import { recheckProjectUsage } from './history/usage-recheck'
 import { syncProjectUsage } from './history/usage-sync'
 import { DefinitionLibrary, LibraryError } from './library/definition-library'
@@ -183,6 +185,7 @@ async function handlePanelRead(context: Context, rawInput: unknown) {
           ...detail,
           launch: oneOffLaunchState(runs, run),
           handoffs: runs.replay.handoffs(projectKey, input.runId),
+          wait: await readStageWait(createRequestScopePort(context), run),
           stages: detail.stages.map((stage) => ({
             ...stage,
             advice: stageAdviceSummary(run, stage.stageId)
