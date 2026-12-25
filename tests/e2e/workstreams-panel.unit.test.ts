@@ -46,7 +46,13 @@ function workstream(liaison: { liaisonEnabled: boolean; liaisonSessionId: string
 
 /** Runs the real panel script in the test document, as the packed bundle does. */
 function openPanel(invoke: (command: string, input: unknown) => unknown): void {
-  const source = ['progress-locales.js', 'locales.js', 'workstreams.js']
+  const source = [
+    'progress-locales.js',
+    'linked-resource-locales.js',
+    'locales.js',
+    'linked-resources.js',
+    'workstreams.js'
+  ]
     .map(read)
     .join('\n')
     .replace(/^import [^']*'[^']*'\n/gm, '')

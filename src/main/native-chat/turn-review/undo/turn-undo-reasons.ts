@@ -28,8 +28,6 @@ export function preventedReason({
       return 'not-saved'
     case 'uncertain-writer':
       return because ? unprovenReason(because) : 'not-proven'
-    case 'unsaved-text':
-      return 'unsaved-overlap'
     case 'expired':
     case 'workspace-changed':
     case 'unreadable':

@@ -12,12 +12,12 @@ import {
   TWIN,
   prepareResourceCommands
 } from './fixtures/command-caller'
-import fixtures from './fixtures/resource-entries-v3.json'
+import fixtures from './fixtures/resource-entries-v5.json'
 import { resourceEntrySchema } from './resource-entry'
 
 const { host, context, call, save, list } = prepareResourceCommands()
 
-it.each(fixtures)('stores and reads back the v3 entry for $target', async ({ target, entry }) => {
+it.each(fixtures)('stores and reads back the v5 entry for $target', async ({ target, entry }) => {
   vi.useFakeTimers({ toFake: ['Date'], now: entry.createdAt })
   const reply = await call('resources.save', {
     projectKey: entry.scope.projectKey,
@@ -157,6 +157,8 @@ it('checks the caller on every command', async () => {
     ['files.pick', { operationId: 'operation-x', item: 'file' }],
     ['files.describe', { workspaceKey: 'worktree:repo-app::/work/app', path: 'a' }],
     ['resources.check', { ids: ['a'] }],
+    ['resources.refresh', {}],
+    ['resources.bindings', { id: 'a' }],
     ['resources.open', { id: 'a' }],
     ['collections.list', {}],
     ['collections.read', { id: 'a' }],

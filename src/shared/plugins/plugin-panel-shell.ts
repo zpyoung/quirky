@@ -71,7 +71,7 @@ export function buildPluginPanelShellHtml(
   const open = workflow ? 'return null' : 'openLink(url); return null'
   const pushHandlers = workflow
     ? '{ "panel-slot": [] }'
-    : '{ "service-event": [], "service-status": [], "publish": [], "panel-command": [], "panel-slot": [] }'
+    : '{ "service-event": [], "service-status": [], "publish": [], "panel-command": [], "panel-slot": [], "capture-review": [] }'
   const linkHandler = workflow
     ? ''
     : `
@@ -143,6 +143,16 @@ if (window.navigation && typeof window.navigation.addEventListener === 'function
 }
 try { Object.defineProperty(window, 'open', { value: function (url) { ${open} }, writable: false, configurable: false }) }
 catch { try { window.open = function (url) { ${open} } } catch {} }
+// A phone mounts panels outside a secure context, where browsers leave randomUUID out.
+if (window.crypto && typeof window.crypto.randomUUID !== 'function') {
+  Object.defineProperty(window.crypto, 'randomUUID', { configurable: true, value: function () {
+    var bytes = window.crypto.getRandomValues(new Uint8Array(16))
+    bytes[6] = (bytes[6] & 15) | 64
+    bytes[8] = (bytes[8] & 63) | 128
+    var hex = Array.from(bytes, function (byte) { return byte.toString(16).padStart(2, '0') }).join('')
+    return [hex.slice(0, 8), hex.slice(8, 12), hex.slice(12, 16), hex.slice(16, 20), hex.slice(20)].join('-')
+  } })
+}
 ${linkHandler}${closeHandler}
 window.addEventListener('click', function (event) {
   var node = event.target

@@ -89,6 +89,12 @@ the owning host, edit the stylesheet or script and save. The open chat picks up 
 new document without restarting Quirky. Keep field IDs and the current step stable
 to retain drafts. Review any new permissions in Settings before testing.
 
+The tool ID `code-path` belongs to Quirky. A workflow that lists it with JSON input lets its agent ask
+the [Code Intelligence plugin](../../plugins/code-intelligence/README.md) where a path of the code goes.
+Quirky reads the workspace of the chat and returns a few cited lines, or `{status:"unavailable", reason, text}`.
+The worker isn't called and the workflow doesn't move. An older Quirky sends the tool to the worker, so
+return the same `unavailable` answer there.
+
 ## Worker and panel contract
 
 Use `manifestVersion: 1` and `pluginApi: 2`. Declare required contract majors in
@@ -118,6 +124,10 @@ the placeholder uses the CLI's stamped version.
   and commit. Use the host's invocation only. Tool input cannot supply an identity.
   Calls without a verified agent have no source. The host refuses to share a verified
   source outside its project or after a session or grant change.
+- With `resourceCatalog@1`, the same tools can let an agent search and read the live resources
+  that your plugin may read. See [Agent catalogs](plugin-sdk.md#agent-catalogs).
+- With `resourceViews@1`, an agent can also propose a read-only view of them, which the owner reviews
+  before anything is saved. See [Agent-authored views](plugin-sdk.md#agent-authored-views).
 - With `tools@1`, declare `botActions@1` and list the tool names in
   `contributes.botActions`. On the owning host grant the bot access to specific
   plugin projects in `QUIRKY_BOT_PLUGIN_SCOPES`, for example
@@ -250,8 +260,10 @@ same project. While it is disabled, the run list is empty and marked `degraded`.
 Approve the link and use the workspace jump palette (⌘J) to choose **Open Run History**.
 The panel lists runs for the granted project, including archived workstreams and
 replaced runs recorded since history was enabled. Older records can have partial coverage.
-Select a run to inspect attempts, gates, decisions and costs. Session links are rechecked
-against the owning host and project. The panel has no pipeline mutation commands.
+Select a run to inspect attempts, gates, decisions and costs. Choose **Refresh** to see
+changes. With **Live updates** on, the selected run stays current by itself while its panel is visible,
+including costs that arrive after it ended. With a Pipelines version that has no live runs, the panel says so
+and the selected run still needs a refresh. Session links are rechecked against the owning host and project. The panel has no pipeline mutation commands.
 
 ## Follow-ups example
 
@@ -440,6 +452,9 @@ to the `consumers` of the operation. No plugin can have that key. A client calls
 `plugins.readProvider` over the runtime RPC with the same `{pluginKey,name,version,projectKey,input}`
 and gets the same `{available:true,result}` or `{available:false,reason}`. In a window,
 `runtime:call` reaches this route on the local host. A host that is older doesn't have the method.
+A client that knows only its workspace sends `workspace` in place of `projectKey`: a worktree ID or a
+`worktree:<id>` or `folder:<id>` key. The host finds the project, and answers `scope_denied` alike for
+an unknown workspace and one whose project isn't granted.
 
 The host checks the approval, the declared version and the project grant before it starts the
 worker, after it starts, and again before it returns the result. A paired device also needs a grant
@@ -447,6 +462,11 @@ for that plugin and project. `ctx.invocation` holds one project and names the pe
 its `kind` is `desktop`, `local-cli` or `paired-device`. A handler that lists `quirky.host` is
 read-only for all its consumers, so it can only call host methods that read. The Avatar and bots
 can't use this route.
+
+Quirky adds such answers to a prompt only when its owner asked for that. `cited_summary@1` of the Code
+Intelligence plugin is the example to follow: it takes a byte limit, cites the source of every line and
+has a cursor for the rest. If the plugin is off, too old, not granted or slow, the prompt gets one line
+that names the limitation, and the work goes on. A plugin that asks through `requests:send` should do the same.
 
 ### Contributing project tools
 
@@ -519,3 +539,9 @@ after worker activation. This signal identifies a phone and grants no additional
 projects or host capabilities. A runtime pairing, CLI argument or panel payload
 cannot supply it. Limit mobile review to an exact pending action in the current
 project and reject stale decisions. Keep profile administration on the owner.
+
+A panel opens `http` and `https` links when the manifest declares `shell:openExternal`. A link opens
+where its user is: a paired phone, desktop or browser opens it itself, never the owning host. A phone
+delivers `onPanelHidden` when the app goes to the background and `onPanelShown` when it returns. Drop
+reads that are still on their way when hidden, and read again when shown, because a grant can end in
+between.

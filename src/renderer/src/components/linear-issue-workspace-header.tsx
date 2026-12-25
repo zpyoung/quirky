@@ -4,6 +4,7 @@ import { ChevronLeft, ChevronRight, Copy, ExternalLink, LoaderCircle, X } from '
 import { LinearIcon } from '@/components/icons/LinearIcon'
 import { Button } from '@/components/ui/button'
 import { HeaderIconButton } from '@/components/header-icon-button'
+import { CapturePageButtons } from '@/components/plugin-capture/CaptureButtons'
 import { WorkspaceStartButton } from '@/components/workspace-start-button'
 import { translate } from '@/i18n/i18n'
 import type { LinearIssue } from '../../../shared/linear/issue-types'
@@ -73,6 +74,7 @@ export function LinearIssueWorkspaceHeader({
         >
           <ExternalLink className="size-4" />
         </HeaderIconButton>
+        <CapturePageButtons url={issue.url} title={issue.title} />
         <WorkspaceStartButton
           attached={attachedWorkspace}
           openIcon="folder"

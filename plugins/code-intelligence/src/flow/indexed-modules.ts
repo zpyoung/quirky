@@ -111,11 +111,21 @@ export class IndexedModules {
 
   /** The modules that carry a key. A clash of hashes can add one, so the caller checks each. */
   with(key: string): IndexedModule[] {
+    return [...this.each(key)]
+  }
+
+  /** The same modules, each read when it is asked for, so that a walk can stop between two. */
+  *each(key: string): Generator<IndexedModule> {
     const paths = this.store.modulesWith(this.partition, key, MAX_MATCHES + 1)
     if (paths.length > MAX_MATCHES) {
       this.budget.limits.add('matches')
     }
-    return paths.slice(0, MAX_MATCHES).flatMap((path) => this.at(path) ?? [])
+    for (const path of paths.slice(0, MAX_MATCHES)) {
+      const module = this.at(path)
+      if (module) {
+        yield module
+      }
+    }
   }
 
   count(key: string, limit: number): number {

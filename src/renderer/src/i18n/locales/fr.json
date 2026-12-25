@@ -12669,7 +12669,7 @@
           "extensionRow": "Modules dans {{value0}}",
           "moduleCheckPlan": "Affiche les vérifications encore ouvertes et indique à Quirky les fichiers de test écrits par une exécution.",
           "moduleCheckCorrection": "Renvoie l’agent au travail une fois lorsqu’une vérification lancée pour votre message échoue. Cela consomme davantage de votre budget de modèle.",
-          "moduleTrajectory": "Suit les appels d’outils, les requêtes au modèle et les sous-agents pour une trace d’activité. Quirky ne la collecte que si Observe est activé pour le projet, et s’en sert pour calculer le coût d’un chat."
+          "moduleTrajectory": "Suit les appels d’outils, les requêtes au modèle et les sous-agents pour une trace d’activité. Quirky n’en conserve que pour les projets que vous autorisez avec quirky observe, et s’en sert pour calculer le coût d’un chat."
         },
         "PluginStopChatsDialog": {
           "title": "Arrêter les chats en cours ?",

@@ -1,8 +1,10 @@
 import { createChordDelta } from './arms/chord-delta.ts'
 import { createChordWatch } from './arms/chord-watch.ts'
-import { createCursorReads } from './arms/cursor-reads.ts'
+import { createCursorReads, createVisibleRunReads } from './arms/cursor-reads.ts'
+import { createLiveRun } from './arms/live-run.ts'
 import { createNativeSubscription } from './arms/native-subscription.ts'
 import type { CreateArm } from './arms/subscription-arm.ts'
+import { checkLiveSharing } from './checks/live-sharing-checks.ts'
 import { checkReplay } from './checks/replay-checks.ts'
 import { checkStalledLink } from './checks/stalled-link-checks.ts'
 import { chordOutputTail } from './output/chord-output-tail.ts'
@@ -16,7 +18,9 @@ const SUBSCRIPTION_ARMS: Record<string, CreateArm> = {
   'cursor-reads': createCursorReads,
   'native-subscription': createNativeSubscription,
   'chord-watch': createChordWatch,
-  'chord-delta': createChordDelta
+  'chord-delta': createChordDelta,
+  'cursor-visible-run': createVisibleRunReads,
+  'live-run': createLiveRun
 }
 
 const OUTPUT_ARMS: Record<string, CreateOutputTail> = {
@@ -45,6 +49,8 @@ async function runTrial(mode: string, arm: string, runs: number): Promise<unknow
       return checkStalledLink(named(SUBSCRIPTION_ARMS, arm))
     case 'check-output':
       return { checks: checkOutputTails(OUTPUT_ARMS) }
+    case 'check-sharing':
+      return { checks: await checkLiveSharing(buildRunHistoryWorkload(10)) }
     case 'measure': {
       const workload = buildRunHistoryWorkload(runs)
       const createArm = named(SUBSCRIPTION_ARMS, arm)

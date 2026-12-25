@@ -1,9 +1,11 @@
+import { spawnSync } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
 import { mkdirSync, mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import SyncDatabase from '../sqlite/sync-database'
+import { newProcessSpendHolder, vanishedSpendHolders } from './mercury-spend-holder-process'
 import {
   MERCURY_SPEND_HOLDER_STALE_MS,
   MercurySpendLedger,
@@ -38,6 +40,7 @@ function ledgerAt(
   clock: { now: number },
   options: {
     directory?: string
+    holder?: string
     priceBook?: MercuryPriceBook
     priceBooks?: MercuryPriceBook[]
   } = {}
@@ -45,6 +48,7 @@ function ledgerAt(
   const ledger = new MercurySpendLedger({
     directory: options.directory ?? ':memory:',
     now: () => clock.now,
+    ...(options.holder ? { holder: options.holder } : {}),
     ...(options.priceBook ? { priceBook: options.priceBook } : {}),
     ...(options.priceBooks ? { priceBooks: options.priceBooks } : {})
   })
@@ -272,6 +276,32 @@ describe('MercurySpendLedger', () => {
       SONNET_BOUND,
       SONNET_BOUND
     ])
+  })
+
+  it('after a sleep keeps the grants of a process that still runs and closes those of one that is gone', async () => {
+    const clock = { now: 1_000 }
+    const directory = mkdtempSync(join(tmpdir(), 'mercury-spend-'))
+    const holderOf = (pid: number) => `${randomUUID()}@${pid}.${Date.now()}`
+    const first = ledgerAt(clock, { directory })
+    const running = ledgerAt(clock, { directory, holder: holderOf(process.ppid) })
+    const { pid } = spawnSync(process.execPath, ['--version'])
+    const gone = ledgerAt(clock, { directory, holder: holderOf(pid) })
+    const kept = mint(running, { launchId: 'launch-2' })
+    expect(running.reserve(attempt(kept, { launchId: 'launch-2' })).ok).toBe(true)
+    const lost = mint(gone, { launchId: 'launch-3' })
+    expect(gone.reserve(attempt(lost, { launchId: 'launch-3' })).ok).toBe(true)
+
+    const leftBehind = ledgerAt(clock, { directory, holder: newProcessSpendHolder() })
+    const unreleased = mint(leftBehind, { launchId: 'launch-4' })
+    expect(leftBehind.reserve(attempt(unreleased, { launchId: 'launch-4' })).ok).toBe(true)
+
+    clock.now += MERCURY_SPEND_HOLDER_STALE_MS + 1
+    first.heartbeat(await vanishedSpendHolders(first.lateProcessHolders()))
+    running.heartbeat()
+    expect(first.unresolved('profile-a')).toMatchObject({ inFlightCalls: 1, uncertainCalls: 2 })
+    expect(leftBehind.reserve(attempt(unreleased, { launchId: 'launch-4' })).ok).toBe(false)
+    expect(running.reserve(attempt(kept, { launchId: 'launch-2' })).ok).toBe(true)
+    expect(gone.reserve(attempt(lost, { launchId: 'launch-3' })).ok).toBe(false)
   })
 
   it('counts each call still holding spend once, from the record alone, across a vanished process', () => {

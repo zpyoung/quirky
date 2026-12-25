@@ -12544,7 +12544,7 @@
           "extensionRow": "{{value0}} 안의 모듈",
           "moduleCheckPlan": "남아 있는 검사를 표시하고, 실행 중 작성된 테스트 파일을 Quirky에 알립니다.",
           "moduleCheckCorrection": "메시지를 위해 실행한 검사가 실패하면 에이전트에게 한 번 다시 작업하도록 합니다. 모델 예산을 더 사용합니다.",
-          "moduleTrajectory": "활동 기록을 위해 도구 호출, 모델 요청, 서브에이전트를 추적합니다. Quirky는 프로젝트에서 Observe가 켜져 있는 동안에만 기록을 수집하며, 이 기록으로 채팅 비용을 계산합니다."
+          "moduleTrajectory": "활동 기록을 위해 도구 호출, 모델 요청, 서브에이전트를 추적합니다. Quirky는 quirky observe로 허용한 프로젝트의 기록만 보관하며, 이 기록으로 채팅 비용을 계산합니다."
         },
         "PluginStopChatsDialog": {
           "title": "실행 중인 채팅을 중지할까요?",

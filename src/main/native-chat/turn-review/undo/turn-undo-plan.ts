@@ -24,9 +24,6 @@ import {
 } from '../revert/window-held-files'
 import { movedOnReason, preventedReason } from './turn-undo-reasons'
 
-/** What the windows hold is merged where the files are, so it doesn't rule out a replay. */
-const NOTHING_UNSAVED = { texts: [], silentPaths: [], combinedDiffPaths: [] }
-
 /** Each file reads its saved versions, and may run git to merge. */
 const FILES_AT_ONCE = 8
 
@@ -125,8 +122,7 @@ async function consider(
       session: sessionId,
       turnId,
       path,
-      workspace: { id: workspaceId, folder },
-      unsaved: NOTHING_UNSAVED
+      workspace: { id: workspaceId, folder }
     },
     new AbortController().signal
   )

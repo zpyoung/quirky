@@ -1,5 +1,6 @@
 import {
   HEIMDALL_HOSTED_REVIEW_CHECK_SCOPE_UPDATE_REQUIRED_MESSAGE,
+  HEIMDALL_OBJECTIVE_FLOW_QUERIES_RUNTIME_CAPABILITY,
   HEIMDALL_OBJECTIVE_HOSTED_REVIEW_CHECK_SCOPE_UPDATE_REQUIRED_MESSAGE,
   HEIMDALL_OBJECTIVE_NEW_WORKTREE_RUNTIME_CAPABILITY,
   HEIMDALL_OBJECTIVE_REQUIREMENTS_RUNTIME_CAPABILITY
@@ -11,7 +12,12 @@ import type { HeimdallCommandSupport } from './fleet-projection'
 /** Refuses fields an old host would reject or ignore, where dropping one would break a promise. */
 export function assertObjectiveEnrollmentSupported(
   input: EnrollInput,
-  support: Readonly<Record<'newWorktreeSupport' | 'requirementSupport', HeimdallCommandSupport>>
+  support: Readonly<
+    Record<
+      'newWorktreeSupport' | 'requirementSupport' | 'flowQueriesSupport',
+      HeimdallCommandSupport
+    >
+  >
 ): void {
   const { kind, kindPayload } = input
   if (kind !== 'objective' || typeof kindPayload !== 'object' || kindPayload === null) {
@@ -22,6 +28,9 @@ export function assertObjectiveEnrollmentSupported(
   }
   if ('requirements' in kindPayload && support.requirementSupport !== 'supported') {
     throw new HeimdallCommandCapabilityError(HEIMDALL_OBJECTIVE_REQUIREMENTS_RUNTIME_CAPABILITY)
+  }
+  if ('flowQueries' in kindPayload && support.flowQueriesSupport !== 'supported') {
+    throw new HeimdallCommandCapabilityError(HEIMDALL_OBJECTIVE_FLOW_QUERIES_RUNTIME_CAPABILITY)
   }
 }
 

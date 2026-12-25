@@ -1,6 +1,7 @@
 import type { AgentJournalRenderItem } from '../../../src/shared/agent-session-journal-types'
 import { newestUncheckedChanges } from '../../../src/shared/completion-claim-display'
 import type { TurnChangesFile } from '../../../src/shared/agent-session-journal-v1-items'
+import { turnTreesOf } from '../../../src/shared/behavior-review/turn-behavior-answer'
 import {
   readTurnChangesReview,
   type TurnChangesReview
@@ -13,6 +14,9 @@ export type MobileTurnChanges = {
   endedAt: number
   /** The chat's newest changes, when no checklist was ever published for it. */
   unchecked?: true
+  /** The snapshots the changes lie between; absent without Git. */
+  fromTree?: string
+  toTree?: string
 }
 
 // an unchanged journal item keeps its object, so its row's memo holds
@@ -34,7 +38,13 @@ function readTurnChanges(item: AgentJournalRenderItem): MobileTurnChanges | null
   const review = body.kind === 'turn-changes' ? readTurnChangesReview(body.review) : undefined
   const changes =
     body.kind === 'turn-changes' && review
-      ? { turnId: body.turnId, files: body.files, review, endedAt: item.observedAt }
+      ? {
+          turnId: body.turnId,
+          files: body.files,
+          review,
+          endedAt: item.observedAt,
+          ...turnTreesOf(body)
+        }
       : null
   heldChanges.set(item, changes)
   return changes

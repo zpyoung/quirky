@@ -166,7 +166,7 @@ export function mobilePluginPanelMethods(
             emit({ type: 'closed' })
             return
           }
-          const sessionToken = entry.sessionToken
+          const { sessionToken, opensLinks } = entry
           const expired = setTimeout(() => {
             emit({ type: 'closed' })
             close()
@@ -192,7 +192,12 @@ export function mobilePluginPanelMethods(
               emit({ type: 'push', push })
             }
           })
-          emit({ type: 'ready', sessionToken, length: session.staged.html.length })
+          emit({
+            type: 'ready',
+            sessionToken,
+            length: session.staged.html.length,
+            ...(opensLinks ? { opensLinks } : {})
+          })
           await closed
         } finally {
           close()

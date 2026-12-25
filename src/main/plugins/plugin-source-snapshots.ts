@@ -20,6 +20,7 @@ import {
   type SourceSnapshotReadResult
 } from '../../shared/plugins/source-snapshots'
 import { readContainedSource, sourceDirectoryCheck } from './contained-source-file'
+import type { PinnedSourceTrees } from './pinned-source-trees'
 import type { ValidDiscoveredPlugin } from './plugin-discovery'
 import type { ProjectGrantsSource, ProjectIdentities } from './plugin-project-scopes'
 import { ProjectSourceAccess } from './plugin-project-source-access'
@@ -50,6 +51,7 @@ export type ResolvedSnapshotWorkspace = {
 
 export type SourceSnapshotsPort = {
   resolveWorkspace: (workspaceId: string) => Promise<ResolvedSnapshotWorkspace>
+  pinnedTrees?: PinnedSourceTrees
 }
 
 type SourceSnapshotDeps = {
@@ -164,7 +166,10 @@ export class PluginSourceSnapshots {
   ): Promise<SourceSnapshotOpenResult> {
     const { sourceSnapshots: port } = this.deps
     const { operationId, projectKey, workspaceId } = request
-    if (!port) {
+    if (
+      !port ||
+      (request.pin !== undefined && plugin.manifest.requires?.['sourceSnapshots.pinned'] !== 1)
+    ) {
       throw new Error('unsupported_contract')
     }
     await this.access.authorize(plugin, projectKey, workspaceId, check)
@@ -232,7 +237,14 @@ export class PluginSourceSnapshots {
         return { status: 'unavailable', reason: 'peer_unsupported' }
       }
       signal.throwIfAborted()
-      capture = await captureSource(workspace, request, { signal, admit })
+      const pinned =
+        request.pin === undefined
+          ? undefined
+          : (port.pinnedTrees?.treeFor(request.pin, request) ?? null)
+      if (pinned === null) {
+        return { status: 'unavailable', reason: 'pin_unavailable' }
+      }
+      capture = await captureSource(workspace, request, { signal, admit }, pinned)
     } catch (error) {
       admit()
       if (record.abort.signal.aborted) {
@@ -396,7 +408,7 @@ export class PluginSourceSnapshots {
     let content: FileBytes
     try {
       content = (await this.standsAtRoot(record, opened.capture, port))
-        ? await fileBytes(opened.capture.root, file, record.abort.signal)
+        ? await fileBytes(opened.capture, file, record.abort.signal)
         : { kind: 'stale' }
     } catch {
       content = { kind: 'unreadable' }
@@ -467,7 +479,7 @@ export class PluginSourceSnapshots {
 
 /** The exact bytes the snapshot recorded, or a refusal; never whatever the path holds now. */
 async function fileBytes(
-  root: string,
+  { root, blobRoot }: Pick<SourceCapture, 'root' | 'blobRoot'>,
   { relativePath, contentDigest, content }: CapturedSource,
   signal: AbortSignal
 ): Promise<FileBytes> {
@@ -476,7 +488,9 @@ async function fileBytes(
   }
   let bytes: Buffer | undefined
   if (content.kind === 'blob') {
-    const [blobs] = await Array.fromAsync(readGitBlobs(root, [{ ...content, bytes: 0 }], signal))
+    const [blobs] = await Array.fromAsync(
+      readGitBlobs(blobRoot, [{ ...content, bytes: 0 }], signal)
+    )
     bytes = blobs?.get(content.oid)
     if (!bytes) {
       return { kind: 'unreadable' }

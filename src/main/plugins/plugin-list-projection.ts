@@ -6,7 +6,8 @@ import {
 import { needsReconsent } from '../../shared/plugins/plugin-consent-state'
 import { pluginPanelTabKey } from '../../shared/plugins/plugin-manifest'
 import type { PluginLockfile } from '../../shared/plugins/plugin-install-lockfile'
-import { isInvalidDiscoveredPlugin } from './plugin-discovery'
+import { isInvalidDiscoveredPlugin, type ValidDiscoveredPlugin } from './plugin-discovery'
+import { isCaptureRoute } from '../../shared/plugins/capture-draft'
 import type { PluginService } from './plugin-service'
 import { listPluginVmRecipeCommands } from '../../shared/plugins/plugin-vm-recipe-artifact'
 import type { PluginCommandRegistration } from './plugin-command-registry'
@@ -68,6 +69,15 @@ export type PluginListStatus =
   | 'errored'
   | 'invalid'
 
+/** Present while this desktop can offer the plugin something to save. */
+export type PluginCaptureReviewEntry = {
+  panel: string
+  title: string
+  translations?: PluginSlot['translations']
+  /** The plugins whose records it reviews. */
+  recordsFrom: string[]
+}
+
 export type PluginListEntry = {
   pluginKey: string
   /** Opaque identity of the exact capabilities and worker tier shown for review. */
@@ -90,6 +100,7 @@ export type PluginListEntry = {
   paused?: boolean
   developmentFolder?: string
   slots?: PluginSlot[]
+  captureReview?: PluginCaptureReviewEntry
   projectScopes?: string[]
   /** The plugin stays inert until the owner grants it projects. */
   needsProjectGrants?: boolean
@@ -164,6 +175,20 @@ function projectSlots(slots: PluginSlot[] | undefined, readable: boolean, localS
     ...(sidebar && readable && localSettings ? { sidebar } : {}),
     ...(search && readable ? { search } : {})
   }))
+}
+
+function projectCaptureReview({
+  manifest
+}: ValidDiscoveredPlugin): { captureReview: PluginCaptureReviewEntry } | Record<string, never> {
+  const { captureReview, requests = [] } = manifest.contributes
+  return captureReview
+    ? {
+        captureReview: {
+          ...captureReview,
+          recordsFrom: requests.filter(isCaptureRoute).map((route) => route.pluginKey)
+        }
+      }
+    : {}
 }
 
 export async function buildPluginList(
@@ -248,6 +273,9 @@ export async function buildPluginList(
           activation === 'approved' && status !== 'errored' && !!plugin.projectScopes?.length,
           localSettings
         ),
+        ...(localSettings && service.options.captures && activation === 'approved'
+          ? projectCaptureReview(plugin)
+          : {}),
         projectId: plugin.projectId,
         ...(localSettings && plugin.projectScopes ? { projectScopes: plugin.projectScopes } : {}),
         tracking: plugin.tracking,

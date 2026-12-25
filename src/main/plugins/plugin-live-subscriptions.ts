@@ -1,32 +1,43 @@
 import {
   LIVE_RESOURCE_CONTRACT,
-  resourceIdentity,
   type ResourceAddress,
   type ResourceCloseReason,
   type ResourceClosed,
-  type ResourceFrame
+  type ResourceFrame,
+  type ResourceView
 } from '../../packages/plugin-sdk/live-resources'
 import {
   liveResourceChangedParams,
   type LiveResourceOpenParams,
   type LiveResourceSubscribeResult
 } from '../../shared/plugins/live-resources'
-import { brokenPosition, type ResourcePosition } from './live-resource-changes'
-import type { ValidDiscoveredPlugin } from './plugin-discovery'
+import { deriveLiveResource } from './derived-live-resource'
+import { DerivedLiveSources } from './derived-live-sources'
+import {
+  brokenPosition,
+  type LiveResourceChanges,
+  type ResourcePosition
+} from './live-resource-changes'
 import {
   authorizeLiveResource,
   checkLiveResourceGrant,
+  grantedSources,
   isScopeDenied,
-  readLiveResource,
+  visibleParts,
+  type GrantedLiveResourceSource,
   type LiveResourceAudience,
   type LiveResourceGrant,
   type LiveResourcePorts
-} from './plugin-live-resources'
+} from './live-resource-grants'
+import type { ValidDiscoveredPlugin } from './plugin-discovery'
+import { readLiveResource } from './plugin-live-resources'
 import { holdsProjectGrant } from './plugin-project-scopes'
 import { SharedLiveResource } from './shared-live-resource'
 
 /** One view holds at most 512 KiB, so 64 resources bound what the host keeps. */
 export const LIVE_SUBSCRIPTION_LIMITS = { perReader: 32, total: 256, resources: 64 } as const
+/** After its rights changed, a reader keeps its old view no longer than this without a new one. */
+export const MOVED_VIEW_LIMIT_MS = 10_000
 
 export type LiveResourceViewer = {
   /** The plugin whose declaration and project grants this view relies on. */
@@ -34,6 +45,8 @@ export type LiveResourceViewer = {
   /** Who the view is for. Two principals never share a view, even through one plugin. */
   principal: string
   audience: LiveResourceAudience
+  /** Limits a derived resource's source to the versions that the deriving plugin knows. */
+  onlySchemas?: readonly number[]
   /** False once the caller behind the view lost its own access. Checked before every frame. */
   isCurrent: () => boolean
 }
@@ -43,6 +56,8 @@ export type LiveResourceSubscription = {
   take(): ResourceFrame | null
   /** Like `take`, but only what ends the view, for a reader that can't accept more data yet. */
   takeEnding(): ResourceClosed | null
+  /** The newest view itself, to join with others on this host. Null while it may not be read. */
+  view(): ResourceView | null
   /** The rights that the next frame is sent under. A reload changes them. */
   grant(): LiveResourceGrant
   /** Makes the next frame replace the whole view, whatever the reader already has. */
@@ -50,7 +65,7 @@ export type LiveResourceSubscription = {
   release(): void
 }
 
-type SubscribeResult =
+export type SubscribeResult =
   | { status: 'subscribed'; subscription: LiveResourceSubscription }
   | Extract<LiveResourceSubscribeResult, { status: 'unavailable' }>
 
@@ -65,11 +80,23 @@ type Subscriber = {
   ending: ResourceClosed | null
 }
 
-function sharingKey(viewer: LiveResourceViewer, { address, fields }: LiveResourceGrant): string {
+function sharingKey(viewer: LiveResourceViewer, grant: LiveResourceGrant): string {
   const { audience, readerKey, principal } = viewer
-  const identity = resourceIdentity(address)
-  const isHost = audience === 'host'
-  return JSON.stringify([isHost, readerKey, principal, identity, address.schema, fields])
+  return JSON.stringify([audience === 'host', readerKey, principal, visibleParts(grant)])
+}
+
+/** The same reader and caller, whose standing is checked before the derived view goes out. */
+function sourceViewer(
+  { readerKey, principal, audience }: LiveResourceViewer,
+  { schemas }: GrantedLiveResourceSource
+): LiveResourceViewer {
+  return {
+    readerKey,
+    principal,
+    audience: audience === 'host' ? audience : { pairedSchemas: schemas },
+    onlySchemas: schemas,
+    isCurrent: () => true
+  }
 }
 
 function closed(address: ResourceAddress, reason: ResourceCloseReason): ResourceClosed {
@@ -97,13 +124,19 @@ export class PluginLiveSubscriptions {
     if (!reader || !viewer.isCurrent() || signal?.aborted) {
       throw new Error('scope_denied')
     }
-    const access = authorizeLiveResource(reader, target, this.ports, viewer.audience)
+    const access = authorizeLiveResource(
+      reader,
+      target,
+      this.ports,
+      viewer.audience,
+      viewer.onlySchemas
+    )
     if (access.status !== 'granted') {
       return access
     }
     const { grant } = access
     const key = sharingKey(viewer, grant)
-    if (this.isFull(viewer, key)) {
+    if (this.isFull(viewer, key, grant)) {
       return { status: 'unavailable', reason: 'too_many_subscriptions' }
     }
     const subscriber: Subscriber = {
@@ -112,7 +145,7 @@ export class PluginLiveSubscriptions {
       address: grant.address,
       position: { cursor: since ?? null, run: null, seen: -1 },
       key,
-      shared: this.share(key, grant),
+      shared: this.share(viewer, key, grant),
       ending: null
     }
     this.subscribers.add(subscriber)
@@ -132,6 +165,7 @@ export class PluginLiveSubscriptions {
       subscription: {
         take: () => this.take(subscriber),
         takeEnding: () => this.takeEnding(subscriber),
+        view: () => this.readable(subscriber)?.view ?? null,
         grant: () => subscriber.shared.grant,
         restart: () => {
           subscriber.position = brokenPosition(subscriber.position.cursor)
@@ -187,34 +221,57 @@ export class PluginLiveSubscriptions {
     this.subscribers.forEach((subscriber) => this.detach(subscriber))
   }
 
-  private isFull({ readerKey, audience }: LiveResourceViewer, key: string): boolean {
+  private isFull(
+    { readerKey, audience }: LiveResourceViewer,
+    key: string,
+    grant: LiveResourceGrant
+  ): boolean {
     const { perReader, total, resources } = LIVE_SUBSCRIPTION_LIMITS
     // Counted apart, so paired devices can't use up what the plugin's own worker needs.
     const own = [...this.subscribers].filter(
       ({ viewer }) =>
         viewer.readerKey === readerKey && (viewer.audience === 'host') === (audience === 'host')
     )
+    const isShared = this.resources.has(key)
+    const added = isShared ? 1 : 1 + grantedSources(grant).length
     return (
-      own.length >= perReader ||
-      this.subscribers.size >= total ||
-      (this.resources.size >= resources && !this.resources.has(key))
+      own.length + added > perReader ||
+      this.subscribers.size + added > total ||
+      (!isShared && this.resources.size + added > resources)
     )
   }
 
-  private share(key: string, grant: LiveResourceGrant): SharedLiveResource {
+  private share(
+    viewer: LiveResourceViewer,
+    key: string,
+    grant: LiveResourceGrant
+  ): SharedLiveResource {
     const existing = this.resources.get(key)
     if (existing) {
       existing.rebind(grant)
       return existing
     }
+    const sources = grant.sources && this.sourcesFor(viewer, () => shared.signal())
     const shared: SharedLiveResource = new SharedLiveResource(grant, {
-      read: (current, since) => readLiveResource(current, since, this.ports),
+      read: async (current, held) =>
+        sources
+          ? deriveLiveResource(current, await sources.read(current), held, this.ports)
+          : readLiveResource(current, held?.cursor ?? null, this.ports),
       onChange: () => this.readersOf(shared).forEach(({ onReady }) => onReady()),
       onEnd: (reason) =>
-        this.readersOf(shared).forEach((subscriber) => this.end(subscriber, reason))
+        this.readersOf(shared).forEach((subscriber) => this.end(subscriber, reason)),
+      onClose: () => sources?.close()
     })
     this.resources.set(key, shared)
     return shared
+  }
+
+  private sourcesFor(viewer: LiveResourceViewer, onChange: () => void): DerivedLiveSources {
+    return new DerivedLiveSources((source, onReady, signal) => {
+      const { provider, projectKey, type, key } = source.grant.address
+      const target = { projectKey, resource: { provider, type, key } }
+      return this.subscribe(sourceViewer(viewer, source), target, onReady, signal)
+    }, onChange)
   }
 
   private readersOf(shared: SharedLiveResource): Subscriber[] {
@@ -253,18 +310,23 @@ export class PluginLiveSubscriptions {
     if (ending || !this.subscribers.has(subscriber)) {
       return ending
     }
-    const { shared, position } = subscriber
-    // Nothing goes out while a plugin is changing. `reconcile` follows and decides.
-    const next =
-      this.standing(shared.grant) === 'changing' || shared.isRebinding
-        ? null
-        : shared.changes.after(position)
+    const next = this.readable(subscriber)?.after(subscriber.position)
     if (!next) {
       return null
     }
     subscriber.position = next.position
     subscriber.address = next.frame.address
     return next.frame
+  }
+
+  /** Null while a plugin is changing. `reconcile` follows and decides. */
+  private readable(subscriber: Subscriber): LiveResourceChanges | null {
+    const { shared } = subscriber
+    const isReadable =
+      this.subscribers.has(subscriber) &&
+      !shared.isRebinding &&
+      this.standing(shared.grant) === 'granted'
+    return isReadable ? shared.changes : null
   }
 
   private standing(grant: LiveResourceGrant): 'granted' | 'changing' | 'revoked' {
@@ -286,7 +348,13 @@ export class PluginLiveSubscriptions {
     }
     try {
       const target = { projectKey: address.projectKey, resource: address }
-      const access = authorizeLiveResource(reader, target, this.ports, viewer.audience)
+      const access = authorizeLiveResource(
+        reader,
+        target,
+        this.ports,
+        viewer.audience,
+        viewer.onlySchemas
+      )
       if (access.status === 'granted') {
         return access
       }
@@ -307,7 +375,7 @@ export class PluginLiveSubscriptions {
   /** The version it reads is gone or changed, so its next frame replaces everything it holds. */
   private move(subscriber: Subscriber, key: string, grant: LiveResourceGrant): void {
     const { shared: left, key: leftKey, position } = subscriber
-    const shared = this.share(key, grant)
+    const shared = this.share(subscriber.viewer, key, grant)
     subscriber.key = key
     subscriber.shared = shared
     subscriber.position = brokenPosition(position.cursor)
@@ -317,10 +385,14 @@ export class PluginLiveSubscriptions {
         this.end(subscriber, reason)
       }
     }
-    shared.opened.then(
-      (refusal) => refusal && endWith(refusal.reason === 'missing' ? 'missing' : 'expired'),
-      (error: unknown) => endWith(isScopeDenied(error) ? 'revoked' : 'expired')
-    )
+    const limit = setTimeout(() => endWith('expired'), MOVED_VIEW_LIMIT_MS)
+    limit.unref()
+    shared.opened
+      .then(
+        (refusal) => refusal && endWith(refusal.reason === 'missing' ? 'missing' : 'expired'),
+        (error: unknown) => endWith(isScopeDenied(error) ? 'revoked' : 'expired')
+      )
+      .finally(() => clearTimeout(limit))
   }
 
   private end(subscriber: Subscriber, reason: ResourceCloseReason): void {

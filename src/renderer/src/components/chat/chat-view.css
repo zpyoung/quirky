@@ -6,6 +6,10 @@
   background: var(--diff-removed-ground);
 }
 
+.chat-diff .chat-diff-cited {
+  box-shadow: inset 2px 0 0 var(--ring);
+}
+
 .chat-diff .chat-diff-hunk {
   background: color-mix(in srgb, var(--muted) 60%, transparent);
 }

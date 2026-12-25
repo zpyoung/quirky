@@ -11,6 +11,7 @@ import {
   allowView,
   capture,
   closeSettings,
+  composerStop,
   expectReply,
   linkPlugin,
   openNewChat,
@@ -269,6 +270,12 @@ const CHOICES = [
   }
 ] as const
 
+/** Pi-Bolt's own view has no working flag, but both views offer Stop for as long as the agent works. */
+async function expectAnswered(chat: Locator, text: string): Promise<void> {
+  await expect(chat.getByText(text).first()).toBeVisible({ timeout: 30_000 })
+  await expect(composerStop(chat)).toBeHidden({ timeout: 30_000 })
+}
+
 async function chooseOnce(
   page: Page,
   chat: Locator,
@@ -276,7 +283,7 @@ async function chooseOnce(
   capturedAs: (state: string) => Promise<void>
 ): Promise<void> {
   await send(page, chat, `let me choose from the coding ${choice.name}`)
-  await expectReply(chat, `Waiting for your choice from the ${choice.name}.`)
+  await expectAnswered(chat, `Waiting for your choice from the ${choice.name}.`)
   const card = chat.locator('[data-view-card]', { hasText: choice.title })
   const options = card.getByRole(choice.role)
   await expect(options).toHaveCount(choice.rows)
@@ -292,7 +299,7 @@ async function chooseOnce(
   await capturedAs('open')
   await submit.dblclick()
 
-  await expectReply(chat, choice.told)
+  await expectAnswered(chat, choice.told)
   const sent = answerRows(chat).filter({ hasText: `My answer to "${choice.title}"` })
   await expect(sent).toHaveCount(1)
   if ('note' in choice) {

@@ -1,6 +1,11 @@
-import { verifiedToolSource, type ToolSourceResolver } from './plugin-tool-source'
+import {
+  verifiedToolSource,
+  type ToolSourceResolver,
+  type VerifyToolAgent
+} from './plugin-tool-source'
 import { toolRequest, toolResult, toolCatalog } from '../../shared/plugins/plugin-tools'
 import { z } from 'zod'
+import { pairedDeviceError } from './paired-resource-redaction'
 import { deviceGrants } from './plugin-device-grants'
 import {
   pluginSearchReplySchema,
@@ -14,6 +19,7 @@ import type {
 } from '../../shared/plugins/plugin-host-protocol'
 import { PluginHostServiceError } from './plugin-host-method-bindings'
 import type { ValidDiscoveredPlugin } from './plugin-discovery'
+import type { AgentChat, RequestScope } from './plugin-requests'
 
 export function assertPluginWorkerCommand(plugin: ValidDiscoveredPlugin, commandId: string): void {
   const command = plugin.manifest.contributes.commands.find((entry) => entry.id === commandId)
@@ -142,6 +148,13 @@ export function scopedToolCaller(
   return { ...caller, projectKeys: [projectKey], ...relatedReadProjects(plugin, caller) }
 }
 
+/** What only the host knows about the caller: how to verify its agent or bot, and its chat. */
+export type CommandHostScope = [
+  verifyAgent?: VerifyToolAgent,
+  checkBot?: () => void,
+  chat?: AgentChat
+]
+
 export async function invokePluginCommand(
   controller: Pick<PluginWorkerController, 'ensure'>,
   enabled: () => ValidDiscoveredPlugin | null,
@@ -150,7 +163,8 @@ export async function invokePluginCommand(
   args?: unknown,
   caller?: Caller,
   resolver?: ToolSourceResolver,
-  checkBot?: () => void
+  checkBot?: () => void,
+  chat?: AgentChat
 ) {
   if (caller?.kind === 'bot') {
     if (!checkBot) {
@@ -239,17 +253,22 @@ export async function invokePluginCommand(
       throw new Error('scope_denied')
     }
   }
-  const result =
+  const hostScope: [undefined?, RequestScope?] = chat ? [undefined, { check: () => {}, chat }] : []
+  const answering =
     authenticated && caller
-      ? await handle.invokeCommand(
+      ? handle.invokeCommand(
           commandId,
           args,
           scoped ?? {
             ...caller,
             projectKeys: plugin.projectScopes ?? []
-          }
+          },
+          ...hostScope
         )
-      : await handle.invokeCommand(commandId, args)
+      : handle.invokeCommand(commandId, args)
+  const result = await answering.catch((error: unknown) => {
+    throw caller?.kind === 'paired-device' ? pairedDeviceError(error) : error
+  })
   const current = enabled()
   if (!current || current.generation !== generation) {
     throw new Error('plugin generation is no longer available')

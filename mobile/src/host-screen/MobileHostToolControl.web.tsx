@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { Pressable, Text, View } from 'react-native'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { useNativeVerbs } from '../mobile-web-shell/bridge/use-native-verbs'
-import type { MobileHostTool } from '../mobile-web-shell/bridge/bridge-native-verbs'
+import type { MobileHostTool } from '../mobile-web-shell/bridge/bridge-host-tool-verb'
 import { computerMaintenanceStyles as styles } from './computer-maintenance-styles'
 
 export function MobileHostToolControl({ tool }: { hostId: string; tool: MobileHostTool }) {

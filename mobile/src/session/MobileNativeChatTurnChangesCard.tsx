@@ -12,6 +12,7 @@ import { themedStyleSheet } from '../theme/themed-styles'
 import { useMobileColorScheme } from '../theme/use-mobile-color-scheme'
 import { useMobileNativeChatDisclosure } from './mobile-native-chat-disclosure-store'
 import { scaledType } from './mobile-native-chat-message-styles'
+import { MobileNativeChatTurnBehavior } from './MobileNativeChatTurnBehavior'
 import type { MobileTurnChanges } from './mobile-native-chat-turn-changes'
 import {
   mobileUndoBusyWords,
@@ -246,6 +247,13 @@ export function MobileNativeChatTurnChangesCard({
           </Text>
         </Pressable>
       ) : null}
+      {files.length > 0 && review.viewOnly !== 'expired' ? (
+        <MobileNativeChatTurnBehavior
+          changes={changes}
+          disclosureKey={`${disclosureKey}:behavior`}
+          fontScale={fontScale}
+        />
+      ) : null}
       {split && !sections ? (
         <Text style={note}>
           {t('session.turnUndo.notAvailable', "Undo isn't available for this turn.")}
@@ -268,7 +276,7 @@ export function MobileNativeChatTurnChangesCard({
           {t('session.turnChanges.reviewOnMac', 'Review these on your Mac.')}
         </Text>
       ) : null}
-      {checksHost === false ? (
+      {files.length > 0 && checksHost === false ? (
         <Text style={note}>
           {t(
             'session.checks.olderHost',

@@ -1,13 +1,26 @@
-import { isDeepStrictEqual } from 'node:util'
 import type { ExportedRunSummary } from '../../../../../plugins/pipelines/src/contracts/pipelines-exports-v1'
-import type { CreateArm, ObserverRequest, RunDetail, RunReads } from '../arms/subscription-arm.ts'
+import type {
+  ResourceProviderFrame,
+  ResourceProviderRequest
+} from '../../../../../src/packages/plugin-sdk/live-resources'
+import type {
+  CreateArm,
+  ObserverRequest,
+  ProjectCommit,
+  RunDetail,
+  RunReads
+} from '../arms/subscription-arm.ts'
 import { SimulatedLink, type LinkMeter } from '../simulation/observer-link.ts'
-import { VirtualClock, settle } from '../simulation/virtual-clock.ts'
-import { authoritativeView, type Check } from './replay-checks.ts'
+import { VANISHED_OBSERVER_MS } from '../simulation/replay.ts'
+import { VirtualClock } from '../simulation/virtual-clock.ts'
+import { BASE_TIME } from '../workload/run-history-workload.ts'
+import { authoritativeView, viewProblem, type Check } from './replay-checks.ts'
 
 const PROJECT = 'project:flood'
 const FLOOD_RUNS = 50
 const FLOOD_CHANGES = 12_000
+/** Ample time for a stalled reader to receive everything that it missed. */
+const CATCH_UP_MS = 30_000
 const LINK = { roundTripMs: 10, downlinkBytesPerMs: 10_000, readDelayMs: 0 }
 const SILENT_METER: LinkMeter = {
   downloaded() {},
@@ -21,11 +34,15 @@ class FloodReads implements RunReads {
   #sequence = 0
   readonly #changes = Array.from({ length: FLOOD_RUNS }, () => 0)
 
-  change(): { runId: string; sequence: number } {
+  change(): ProjectCommit {
     const index = this.#sequence % FLOOD_RUNS
     this.#sequence += 1
     this.#changes[index] += 1
-    return { runId: `flood-run-${index}`, sequence: this.#sequence }
+    const runId = `flood-run-${index}`
+    const changes = [
+      { projectKey: PROJECT, runId, ordinal: 0, items: 0, hasProgress: true, hasCost: false }
+    ]
+    return { projectKey: PROJECT, runId, sequence: this.#sequence, changes }
   }
 
   sequence(): number {
@@ -38,6 +55,35 @@ class FloodReads implements RunReads {
 
   summary(_projectKey: string, runId: string): ExportedRunSummary {
     return this.#summary(Number(runId.slice('flood-run-'.length)))
+  }
+
+  live(projectKey: string, { key, schema, since }: ResourceProviderRequest): ResourceProviderFrame {
+    const { run, stages } = this.detail(projectKey, key)
+    const { coverage: _coverage, ...summary } = run
+    const cursor = { schema, epoch: 'flood', revision: run.revision }
+    const records = [
+      { id: 'run', value: summary },
+      ...stages.map(({ stageId, name, status, attempts, round, gates, checks, cost }, ordinal) => {
+        const totals = { gates: gates.length, checks: checks.length, sessions: 0, decisions: 0 }
+        const value = { stageId, name, ordinal, status, attempts, round, totals, cost }
+        return { id: `stage.${ordinal}`, value }
+      })
+    ]
+    const condition = {
+      freshness: { observedAt: Date.now(), staleAt: null },
+      coverage: { state: 'complete' as const, missing: [] },
+      health: { state: 'healthy' as const, reason: null }
+    }
+    return since
+      ? {
+          ...condition,
+          kind: 'change',
+          base: since.revision,
+          cursor,
+          changed: since.revision < run.revision ? records : [],
+          removed: []
+        }
+      : { ...condition, kind: 'snapshot', reset: null, cursor, records }
   }
 
   detail(projectKey: string, runId: string): RunDetail {
@@ -97,14 +143,22 @@ class FloodReads implements RunReads {
 const observerOf = (observerId: string): ObserverRequest => ({
   observerId,
   projectKey: PROJECT,
-  selectedRunId: 'flood-run-0'
+  selectedRunId: 'flood-run-0',
+  caller: { kind: 'desktop', subject: observerId }
 })
 
-export async function checkStalledLink(
+type StalledLinkResult = { checks: Check[]; deepestQueue: number; queueLimit: number }
+
+export function checkStalledLink(createArm: CreateArm): Promise<StalledLinkResult> {
+  const clock = new VirtualClock(BASE_TIME)
+  return clock.control(() => floodObserver(clock, createArm))
+}
+
+async function floodObserver(
+  clock: VirtualClock,
   createArm: CreateArm
-): Promise<{ checks: Check[]; deepestQueue: number; queueLimit: number }> {
+): Promise<StalledLinkResult> {
   const reads = new FloodReads()
-  const clock = new VirtualClock()
   const arm = createArm({ reads, granted: (observerId) => observerId === 'granted' })
   const denied = arm.observe(observerOf('denied'))
   let refusal = 'connected without a grant'
@@ -117,24 +171,26 @@ export async function checkStalledLink(
   const observer = arm.observe(observerOf('granted'))
   const link = new SimulatedLink(clock, LINK, SILENT_METER)
   observer.connect(link)
-  await clock.run(() => {})
+  await clock.run(() => {}, CATCH_UP_MS)
 
-  // The clock stands still, so the frame in flight never arrives.
+  // Only what is due at once runs, so the frame in flight never arrives.
   let deepestQueue = 0
   for (let index = 0; index < FLOOD_CHANGES; index += 1) {
-    arm.committed({ projectKey: PROJECT, ...reads.change() })
+    arm.committed(reads.change())
     deepestQueue = Math.max(deepestQueue, observer.queued())
     if (index % 500 === 0) {
-      await settle()
+      await clock.run(() => {}, clock.now)
     }
   }
-  await clock.run(() => {})
-  const caughtUp = isDeepStrictEqual(
-    JSON.parse(JSON.stringify(observer.view())),
-    authoritativeView(reads, PROJECT, 'flood-run-0')
+  await clock.run(() => {}, clock.now + CATCH_UP_MS)
+  const problem = viewProblem(
+    observer.view(),
+    authoritativeView(reads, PROJECT, 'flood-run-0'),
+    arm.followsVisibleRun
   )
   observer.disconnect()
   link.close()
+  await clock.run(() => {}, clock.now + VANISHED_OBSERVER_MS)
 
   return {
     deepestQueue,
@@ -152,13 +208,13 @@ export async function checkStalledLink(
       },
       {
         name: 'a stalled link catches up',
-        passed: caughtUp,
-        detail: caughtUp ? '' : 'the view differs from the final state'
+        passed: problem === null,
+        detail: problem ?? ''
       },
       {
         name: 'closing a stalled observer leaves nothing',
-        passed: arm.retained() === 0,
-        detail: `${arm.retained()} left`
+        passed: arm.retained() === 0 && clock.pending === 0,
+        detail: `${arm.retained()} subscriptions and ${clock.pending} timers left`
       }
     ]
   }

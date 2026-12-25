@@ -1,3 +1,4 @@
+import { captureButton } from './capture-button.js'
 import { markDraft } from './drafts.js'
 import { duplicatePreview } from './duplicate-preview.js'
 import {
@@ -349,7 +350,8 @@ export async function decision(ctx) {
       ? [
           group(
             'actions',
-            item.relatedIssueIds.map((ref) => button(ref, () => ctx.open(ref)))
+            item.relatedIssueIds.map((ref) => button(ref, () => ctx.open(ref))),
+            captureButton(ctx, { type: 'decision', id, title: item.title })
           ),
           history(ctx, detail.activity, false)
         ]

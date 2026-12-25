@@ -113,6 +113,38 @@ export function readResourceRequest(value) {
   return { type, key, schema, since }
 }
 
+const DATA_STATES = ['current', 'stale']
+const NO_DATA_STATES = ['withheld', 'missing', 'unavailable']
+const SOURCE_VIEW_KEYS = ['state', 'schema', 'revision', 'freshness', 'coverage', 'records']
+
+function isSourceView(view) {
+  return (
+    (hasExactKeys(view, ['state']) && NO_DATA_STATES.includes(view.state)) ||
+    (hasExactKeys(view, SOURCE_VIEW_KEYS) &&
+      DATA_STATES.includes(view.state) &&
+      isCount(view.schema, 1) &&
+      isCount(view.revision) &&
+      isFreshness(view.freshness) &&
+      isCoverage(view.coverage) &&
+      isRecordList(view.records))
+  )
+}
+
+export function readDerivationRequest(value) {
+  if (
+    !hasExactKeys(value, ['type', 'key', 'schema', 'sources']) ||
+    !matches(value.type, TOKEN) ||
+    !matches(value.key, TOKEN) ||
+    !isCount(value.schema, 1) ||
+    !isObject(value.sources) ||
+    !Object.entries(value.sources).every(([id, view]) => matches(id, TOKEN) && isSourceView(view))
+  ) {
+    throw new Error('invalid_resource_request')
+  }
+  const { type, key, schema, sources } = value
+  return { type, key, schema, sources }
+}
+
 /** The same rules as the host's journal cursor, which a packed plugin can't import. */
 export function resolveResourceResume({ epoch, revision, oldestRevision }, cursor) {
   if (cursor.epoch !== epoch) {
@@ -173,16 +205,31 @@ function isRecordList(records) {
   )
 }
 
-function isCondition({ freshness, coverage, health }) {
+function isFreshness(freshness) {
   return (
     hasExactKeys(freshness, ['observedAt', 'staleAt']) &&
     isCount(freshness.observedAt) &&
-    (freshness.staleAt === null || isCount(freshness.staleAt, freshness.observedAt)) &&
+    (freshness.staleAt === null || isCount(freshness.staleAt, freshness.observedAt))
+  )
+}
+
+function isPathList(paths) {
+  return Array.isArray(paths) && paths.every((path) => typeof path === 'string')
+}
+
+function isCoverage(coverage) {
+  return (
     hasExactKeys(coverage, ['state', 'missing']) &&
     ['complete', 'partial'].includes(coverage.state) &&
-    Array.isArray(coverage.missing) &&
-    coverage.missing.every((path) => typeof path === 'string') &&
-    (coverage.state === 'partial' || coverage.missing.length === 0) &&
+    isPathList(coverage.missing) &&
+    (coverage.state === 'partial' || coverage.missing.length === 0)
+  )
+}
+
+function isCondition({ freshness, coverage, health }) {
+  return (
+    isFreshness(freshness) &&
+    isCoverage(coverage) &&
     hasExactKeys(health, ['state', 'reason']) &&
     ['healthy', 'degraded', 'unreachable'].includes(health.state) &&
     (health.reason === null || matches(health.reason, TOKEN))
@@ -215,6 +262,19 @@ function isChangeBody(frame) {
   )
 }
 
+/** Whether an answer carries only what its version declares, and little enough of it. */
+function contentProblem(answer, records, missing, fields) {
+  const declared = declaredPaths(fields)
+  if (
+    !records.every((record) => hasDeclaredFields(record.value, '', declared)) ||
+    !missing.every((path) => declared.leaves.has(path) || declared.parents.has(path))
+  ) {
+    return 'undeclared_field'
+  }
+  const bytes = new TextEncoder().encode(JSON.stringify(answer)).length
+  return bytes > LIVE_RESOURCE_LIMITS.bytes ? 'too_large' : null
+}
+
 export function readProviderFrame(value, { schema, fields, since }) {
   if (hasExactKeys(value, ['kind']) && value.kind === 'missing') {
     return { ok: true, frame: { kind: 'missing' } }
@@ -240,15 +300,24 @@ export function readProviderFrame(value, { schema, fields, since }) {
   if (records.length + (value.removed?.length ?? 0) > LIVE_RESOURCE_LIMITS.records) {
     return refused('too_large')
   }
-  const declared = declaredPaths(fields)
+  const problem = contentProblem(value, records, value.coverage.missing, fields)
+  return problem ? refused(problem) : { ok: true, frame: value }
+}
+
+export function readDerivation(value, { fields }) {
   if (
-    !records.every((record) => hasDeclaredFields(record.value, '', declared)) ||
-    !value.coverage.missing.every((path) => declared.leaves.has(path) || declared.parents.has(path))
+    !hasExactKeys(value, ['records', 'missing']) ||
+    !isRecordList(value.records) ||
+    !isPathList(value.missing)
   ) {
-    return refused('undeclared_field')
+    return refused('malformed')
   }
-  const bytes = new TextEncoder().encode(JSON.stringify(value)).length
-  return bytes > LIVE_RESOURCE_LIMITS.bytes ? refused('too_large') : { ok: true, frame: value }
+  const { records, missing } = value
+  if (records.length > LIVE_RESOURCE_LIMITS.records) {
+    return refused('too_large')
+  }
+  const problem = contentProblem(value, records, missing, fields)
+  return problem ? refused(problem) : { ok: true, derivation: { records, missing } }
 }
 
 function frameKeys(kind) {

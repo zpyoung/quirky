@@ -147,6 +147,8 @@ describe('HeimdallRemoteFleetMirrors.enroll newWorktree capability gating', () =
       await expect(mirrors.enroll(input, REMOTE_OWNER)).rejects.toThrow(
         HeimdallCommandCapabilityError
       )
+      const asksForEvidence = { ...objectiveEnrollInput(), kindPayload: { flowQueries: true } }
+      await expect(mirrors.enroll(asksForEvidence, REMOTE_OWNER)).rejects.toThrow('flow queries')
       expect(environment.mutate).not.toHaveBeenCalled()
     }
   )

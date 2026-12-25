@@ -1,13 +1,10 @@
 import React from 'react'
-import { Trash2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { BaseRefPicker } from '@/components/settings/BaseRefPicker'
-import { Button } from '@/components/ui/button'
 import {
   Dialog,
   DialogContent,
   DialogDescription,
-  DialogFooter,
   DialogHeader,
   DialogTitle
 } from '@/components/ui/dialog'
@@ -15,6 +12,7 @@ import { translate } from '@/i18n/i18n'
 import { SourceControlAgentActionDialog } from '../../SourceControlAgentActionDialog'
 import { SourceControlTextGenerationDialog } from '../ai/text-generation-dialog'
 import { SourceControlDiscardDialog } from '../commit/discard-dialog'
+import { ClearNotesDialog } from '../notes/clear-notes-dialog'
 
 type AgentDialogProps = React.ComponentProps<typeof SourceControlAgentActionDialog>
 type BaseRefPickerProps = React.ComponentProps<typeof BaseRefPicker>
@@ -110,42 +108,14 @@ export function SourceControlDialogLayer({
 }): React.JSX.Element {
   return (
     <>
-      <Dialog
+      <ClearNotesDialog
         open={clearNotesOpen}
-        onOpenChange={(open) => {
-          if (!open && !isClearingNotes) {
-            onDismissClearNotes()
-          }
-        }}
-      >
-        <DialogContent className="max-w-md">
-          <DialogHeader>
-            <DialogTitle className="text-sm">
-              {translate('auto.components.right.sidebar.SourceControl.574d2f4413', 'Clear Notes')}
-            </DialogTitle>
-            <DialogDescription className="text-xs">{clearNotesDescription}</DialogDescription>
-          </DialogHeader>
-          <DialogFooter>
-            <Button
-              type="button"
-              variant="outline"
-              onClick={onDismissClearNotes}
-              disabled={isClearingNotes}
-            >
-              {translate('auto.components.right.sidebar.SourceControl.05bb8f4a48', 'Cancel')}
-            </Button>
-            <Button
-              type="button"
-              variant="destructive"
-              onClick={onConfirmClearNotes}
-              disabled={isClearingNotes || clearNotesCount === 0}
-            >
-              <Trash2 className="size-4" />
-              {translate('auto.components.right.sidebar.SourceControl.574d2f4413', 'Clear Notes')}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+        description={clearNotesDescription}
+        count={clearNotesCount}
+        isClearing={isClearingNotes}
+        onDismiss={onDismissClearNotes}
+        onConfirm={onConfirmClearNotes}
+      />
 
       <SourceControlDiscardDialog
         pendingDiscard={pendingDiscard}

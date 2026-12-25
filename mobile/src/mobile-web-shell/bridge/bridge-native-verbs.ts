@@ -7,6 +7,7 @@ import {
   audioStopParamsSchema,
   audioStopResultSchema
 } from './bridge-audio-verbs'
+import { hostToolOpenParamsSchema, hostToolOpenResultSchema } from './bridge-host-tool-verb'
 import { BRIDGE_SPEECH_VERB, speechParamsSchema, speechResultSchema } from './bridge-speech-verbs'
 import {
   mediaPickParamsSchema,
@@ -111,10 +112,6 @@ export const clipboardWriteParamsSchema = z.strictObject({ mime: mimeSchema, val
 export const clipboardReadParamsSchema = z.strictObject({ mime: mimeSchema })
 
 export const clipboardWriteResultSchema = z.strictObject({ written: z.boolean() })
-
-export const hostToolOpenParamsSchema = z.strictObject({ tool: z.enum(['mcp', 'plugins']) })
-export type MobileHostTool = z.infer<typeof hostToolOpenParamsSchema>['tool']
-export const hostToolOpenResultSchema = z.strictObject({ opened: z.literal(true) })
 export const clipboardReadResultSchema = z.strictObject({ value: z.string() })
 
 // A workspace key the host-area page opened in-page, read on demand rather than carried in `init`.

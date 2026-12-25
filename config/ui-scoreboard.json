@@ -1249,6 +1249,27 @@
       "artifacts": ["appearance-screenshots"]
     },
     {
+      "id": "explorer-and-capture-refusals",
+      "sourceSha": "73dd32356f47311ba5d11f429d5ee81213ce74c5",
+      "runId": 51805684514,
+      "specs": ["tests/e2e/project-resources-capture.spec.ts", "tests/e2e/system-explorer.spec.ts"],
+      "artifacts": ["appearance-screenshots"]
+    },
+    {
+      "id": "pi-bolt-report-choices",
+      "sourceSha": "74a8bb82e2e0b29be5e8231ef22659ab0e4d398b",
+      "runId": 51802216781,
+      "specs": ["tests/e2e/plugin-agent-report.spec.ts", "tests/e2e/plugin-agent-chat.spec.ts"],
+      "artifacts": ["appearance-screenshots"]
+    },
+    {
+      "id": "pi-bolt-edit-versions-approval",
+      "sourceSha": "bd5fed153d5abb8f15f3f27cadb95e15523e5da9",
+      "runId": 51804453872,
+      "specs": ["tests/e2e/plugin-agent-chat.spec.ts", "tests/e2e/plugin-agent-report.spec.ts"],
+      "artifacts": ["appearance-screenshots"]
+    },
+    {
       "id": "pi-bolt-live-cards",
       "sourceSha": "e98d1c0f5110b3c1c05897d6e38b10de8bd6f188",
       "runId": 51780569364,
@@ -1388,6 +1409,34 @@
       "artifacts": ["appearance-screenshots"]
     },
     {
+      "id": "decision-cards-on-every-client",
+      "sourceSha": "9e0e39d7989e0b6a689fc2bd8fa64b687c043b53",
+      "runId": 51796192381,
+      "specs": [
+        "tests/e2e/chat-view-producer-guide.spec.ts",
+        "tests/e2e/headless-phone-decision-card.spec.ts",
+        "tests/e2e/native-chat-decision-card.spec.ts",
+        "tests/e2e/native-chat-decision-form.spec.ts",
+        "tests/e2e/paired-decision-card.spec.ts",
+        "tests/e2e/paired-web-decision-card.spec.ts",
+        "tests/e2e/plugin-chat-view.spec.ts"
+      ],
+      "artifacts": ["appearance-screenshots"]
+    },
+    {
+      "id": "view-sections-and-phone-workspaces",
+      "sourceSha": "6eac0491ce89f45d1964adacb7c548f016142e8e",
+      "runId": 51768191243,
+      "specs": [
+        "tests/e2e/phone-auto-card-layout.spec.ts",
+        "tests/e2e/phone-workspace-tags-and-views.spec.ts",
+        "tests/e2e/project-group-tags.spec.ts",
+        "tests/e2e/workspace-view-sections-paired-host.spec.ts",
+        "tests/e2e/workspace-view-sections.spec.ts"
+      ],
+      "artifacts": ["appearance-screenshots"]
+    },
+    {
       "id": "one-question-one-next-person",
       "sourceSha": "10c35f36e3d14dc5eb97fbe843db5494554308a7",
       "runId": 51783216381,
@@ -1412,6 +1461,60 @@
         "tests/e2e/pipeline-launch.spec.ts"
       ],
       "artifacts": ["appearance-screenshots"]
+    },
+    {
+      "id": "project-resources-library-and-home",
+      "sourceSha": "9e0e39d7989e0b6a689fc2bd8fa64b687c043b53",
+      "runId": 51796192381,
+      "specs": [
+        "tests/e2e/project-home.spec.ts",
+        "tests/e2e/project-home-live.spec.ts",
+        "tests/e2e/project-resources.spec.ts",
+        "tests/e2e/project-resources-capture.spec.ts",
+        "tests/e2e/project-resources-health.spec.ts",
+        "tests/e2e/project-resources-paired.spec.ts",
+        "tests/e2e/project-resources-workstreams.spec.ts"
+      ],
+      "artifacts": ["appearance-screenshots-lane-1", "appearance-screenshots-lane-2"]
+    },
+    {
+      "id": "saved-resource-views",
+      "sourceSha": "9e0e39d7989e0b6a689fc2bd8fa64b687c043b53",
+      "runId": 51796192381,
+      "specs": ["tests/e2e/resource-view-review.spec.ts"],
+      "artifacts": ["appearance-screenshots-lane-1", "appearance-screenshots-lane-2"]
+    },
+    {
+      "id": "live-pipeline-runs",
+      "sourceSha": "9e0e39d7989e0b6a689fc2bd8fa64b687c043b53",
+      "runId": 51796192381,
+      "specs": [
+        "tests/e2e/packaged-plugin-pilots.spec.ts",
+        "tests/e2e/paired-live-run.spec.ts",
+        "tests/e2e/run-history-live.spec.ts"
+      ],
+      "artifacts": ["appearance-screenshots-lane-1", "appearance-screenshots-lane-2"]
+    },
+    {
+      "id": "behavior-changes-in-reviews-and-chats",
+      "sourceSha": "9e0e39d7989e0b6a689fc2bd8fa64b687c043b53",
+      "runId": 51796192381,
+      "specs": [
+        "tests/e2e/folder-source-control.spec.ts",
+        "tests/e2e/review-behavior.spec.ts",
+        "tests/e2e/turn-behavior-review.spec.ts"
+      ],
+      "artifacts": ["appearance-screenshots-lane-1", "appearance-screenshots-lane-2"]
+    },
+    {
+      "id": "system-explorer-comparison-and-recorded-runs",
+      "sourceSha": "9e0e39d7989e0b6a689fc2bd8fa64b687c043b53",
+      "runId": 51796192381,
+      "specs": [
+        "tests/e2e/system-explorer.spec.ts",
+        "tests/e2e/system-explorer-comparison.spec.ts"
+      ],
+      "artifacts": ["appearance-screenshots-lane-1", "appearance-screenshots-lane-2"]
     }
   ]
 }

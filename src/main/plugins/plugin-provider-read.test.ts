@@ -2,7 +2,8 @@ import { afterEach, expect, it, vi } from 'vitest'
 import { pluginManifestSchema } from '../../shared/plugins/plugin-manifest'
 import type { ValidDiscoveredPlugin } from './plugin-discovery'
 import type { PluginWorkerHandle } from './plugin-host-process'
-import { createProviderReader } from './plugin-provider-read'
+import type { ProjectIdentities } from './plugin-project-scopes'
+import { createProviderReads } from './plugin-provider-read'
 import { buildPluginWorkerSpawnSpec } from './plugin-worker-spawn-spec'
 
 const projectKey = 'folder:notes'
@@ -56,12 +57,22 @@ function host() {
     kill: vi.fn(),
     onExit: vi.fn()
   }))
-  const read = createProviderReader(
-    { whenReady: async () => {}, options: { projectGrants: () => grants } },
+  const catalog = vi.fn(async (): Promise<ProjectIdentities> => ({
+    projects: [{ id: 'app', displayName: 'App', sourceRepoIds: ['repo'] }],
+    repos: [{ id: 'repo', projectGroupId: null }],
+    groups: [],
+    folders: [{ id: 'notes', name: 'Notes', projectGroupId: null }],
+    worktrees: [{ id: 'repo::/private/app', repoId: 'repo', projectId: 'app' }]
+  }))
+  const { check, read } = createProviderReads(
+    {
+      whenReady: async () => {},
+      options: { projectGrants: () => grants, projectCatalog: catalog }
+    },
     (key) => (key === state.current?.pluginKey ? state.current : null),
     ensure
   )
-  return { state, grants, invokeCommand, ensure, read }
+  return { state, grants, invokeCommand, ensure, catalog, check, read }
 }
 
 it('gives a provider the person who asks and the one project they asked about', async () => {
@@ -106,6 +117,31 @@ it('tells a device without a grant nothing, not even whether the plugin is there
     JSON.stringify({ phone: { 'lab.index': [projectKey] } })
   )
   await expect(read(request, phone)).resolves.toMatchObject({ available: true })
+})
+
+it('finds the project of a worktree or a folder workspace, and only within the grants', async () => {
+  const { state, grants, read, invokeCommand, ensure, catalog } = host()
+  const { projectKey: _project, ...place } = request
+  const at = (workspace: string) => read({ ...place, workspace }, phone)
+  const app = 'project:app'
+  const grant = (...keys: string[]) =>
+    vi.stubEnv('QUIRKY_PLUGIN_DEVICE_SCOPES', JSON.stringify({ phone: { 'lab.index': keys } }))
+  state.current = { ...provider(), projectScopes: [projectKey, app] }
+  grants['lab.index'] = [projectKey, app]
+  grant(projectKey)
+  await expect(at('folder:notes')).resolves.toMatchObject({ available: true })
+  expect(invokeCommand.mock.calls[0]?.[2]).toMatchObject({ projectKeys: [projectKey] })
+  ensure.mockClear()
+  for (const workspace of ['repo::/private/app', 'repo::/private/gone', 'folder:gone']) {
+    await expect(at(workspace)).rejects.toThrow(/^scope_denied$/)
+  }
+  expect(ensure).not.toHaveBeenCalled()
+  grant(app)
+  await expect(at('repo::/private/app')).resolves.toMatchObject({ available: true })
+  expect(invokeCommand.mock.calls[1]?.[2]).toMatchObject({ projectKeys: [app] })
+  await expect(read({ ...request, workspace: 'folder:notes' }, desktop)).rejects.toThrow()
+  catalog.mockRejectedValueOnce(new Error('ENOENT /private/app'))
+  await expect(at('repo::/private/app')).rejects.toThrow(/^workspace_unavailable$/)
 })
 
 it('drops an answer when the approval, the plugin or a device grant changed meanwhile', async () => {
@@ -155,4 +191,22 @@ it('refuses an answer over 64 KiB', async () => {
 it('lets handlers for the host only read, and gives the key of the host to no plugin', () => {
   expect(buildPluginWorkerSpawnSpec(provider(), []).prepare?.readOnly).toEqual(['trace'])
   expect(() => provider('host', 'quirky')).toThrow('reserved for the host')
+})
+
+it('says who may be shown a kept answer without starting the provider', async () => {
+  const { state, grants, check, ensure } = host()
+  const { input: _input, ...route } = request
+  const first = await check(route, desktop)
+  expect(first).toMatchObject({ available: true })
+  await expect(check(route, desktop)).resolves.toEqual(first)
+  vi.stubEnv('QUIRKY_PLUGIN_DEVICE_SCOPES', '{}')
+  await expect(check(route, phone)).rejects.toThrow('scope_denied')
+  state.current = { ...provider(), contentHash: 'other' }
+  await expect(check(route, desktop)).resolves.not.toEqual(first)
+  state.current = null
+  await expect(check(route, desktop)).resolves.toEqual({ available: false, reason: 'not_enabled' })
+  state.current = provider()
+  grants['lab.index'] = []
+  await expect(check(route, desktop)).rejects.toThrow('scope_denied')
+  expect(ensure).not.toHaveBeenCalled()
 })

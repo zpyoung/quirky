@@ -2,6 +2,7 @@ import { Button } from '@/components/ui/button'
 import { translate } from '@/i18n/i18n'
 import type { TurnUndoRow } from '../../../../../shared/turn-undo-card'
 import { useChatTurnEnv } from '../turn/chat-turn-env'
+import type { CitedPassages } from './cited-patch-lines'
 import { TurnChangesCardNote } from './TurnChangesCardNote'
 import { TurnChangesFileRow } from './TurnChangesFileRow'
 import { undoneWords, undoReasonWords, undoStopWords, undoWords } from './turn-undo-wording'
@@ -49,6 +50,7 @@ export function TurnUndoSection({
   flow,
   rowProps,
   expandable,
+  cited,
   offersAll,
   reverted
 }: {
@@ -59,6 +61,8 @@ export function TurnUndoSection({
     'turnId' | 'commentKey' | 'onPatchRead'
   >
   expandable: boolean
+  /** Lines of one file to open its diff at. */
+  cited: CitedPassages | null
   offersAll: boolean
   /** Files whose every change was already reverted from the turn's tab. */
   reverted: ReadonlySet<string>
@@ -85,6 +89,7 @@ export function TurnUndoSection({
             file={file}
             expandable={expandable && isListed}
             undone={state === 'undone'}
+            cited={cited?.path === file.path ? cited : null}
             reverted={reverted.has(file.path)}
             {...(state === 'left-alone'
               ? {

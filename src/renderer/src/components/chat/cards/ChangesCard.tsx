@@ -1,4 +1,4 @@
-import { useContext, useMemo } from 'react'
+import { useContext, useMemo, useState } from 'react'
 import { translate } from '@/i18n/i18n'
 import { useStructuredAgentSessionHostCapabilityState } from '@/runtime/structured-agent-session-host-capability'
 import { readTurnChangesReview } from '../../../../../shared/turn-changes-review'
@@ -7,6 +7,8 @@ import type { RenderItemOf } from '../chat-turns'
 import { useChatTurnEnv } from '../turn/chat-turn-env'
 import { UncheckedChangesContext } from '../turn/unchecked-changes-context'
 import { Card, Delta } from './Card'
+import type { CitedPassages } from './cited-patch-lines'
+import { TurnBehaviorReview } from './TurnBehaviorReview'
 import { fileCountLabel } from './turn-changes-card-labels'
 import { TurnChangesCommentBar } from './TurnChangesCommentBar'
 import { TurnChangesFileRow } from './TurnChangesFileRow'
@@ -32,6 +34,9 @@ export function ChangesCard({ item }: { item: RenderItemOf<'turn-changes'> }): R
     </>
   )
 }
+
+/** Only a reviewed turn can be reverted. */
+const neverReverted = (): boolean => false
 
 /** Says that these changes have no verdict, which would otherwise look like nothing to report. The
  *  host doesn't say why: the folder can list no checks, or the chat can be older than the list. */
@@ -63,7 +68,9 @@ function UnreviewedChangesCard({
 }: {
   item: RenderItemOf<'turn-changes'>
 }): React.JSX.Element {
-  const { sessionId, hostServesV1ChatMethods } = useChatTurnEnv()
+  const { sessionId, target, hostServesV1ChatMethods, newestChangesTurnId, markdown } =
+    useChatTurnEnv()
+  const [cited, setCited] = useState<CitedPassages | null>(null)
   const { turnId, source, files } = item.body
   const commentKey = turnCommentKey(sessionId, turnId)
   const expandable = source === 'git-tree' && hostServesV1ChatMethods
@@ -91,9 +98,22 @@ function UnreviewedChangesCard({
             turnId={turnId}
             expandable={expandable}
             commentKey={commentKey}
+            cited={cited?.path === file.path ? cited : null}
           />
         ))}
       </ul>
+      <TurnBehaviorReview
+        target={target}
+        sessionId={sessionId}
+        body={item.body}
+        review={undefined}
+        automatic={newestChangesTurnId === turnId}
+        canShowDiffs={expandable}
+        onShowInDiff={setCited}
+        onOpenFile={markdown.assets?.openFile}
+        isReverted={neverReverted}
+        className="mt-1 border-t border-border pt-1.5"
+      />
       <TurnChangesCommentBar commentKey={commentKey} />
     </Card>
   )

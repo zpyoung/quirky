@@ -12,6 +12,7 @@ import { LoopCheckpointChoiceStore } from './loop-checkpoint-choice-store'
 import { LOOP_SCHEMA_V3_SQL } from './loop-checkpoint-schema'
 import { LoopDatabase, LoopStoreError, type LoopInsert } from './loop-database'
 import { OBSERVATION_ROUNDS_KEPT } from './loop-objective-records'
+import { LOOP_RESULT_COMPARISON_SCHEMA_SQL } from './loop-result-comparison-schema'
 import { LOOP_SCHEMA_V2_SQL } from './loop-objective-schema'
 import { rubricOf } from './loop-rubric.test-support'
 import { LoopStore } from './loop-store'
@@ -468,6 +469,21 @@ describe('adaptive objectives', () => {
     expect(store.updateLoop('a', { pauseReason: null }).pauseReason).toBeNull()
   })
 
+  it('keeps flow queries and their baseline where an older build can still read the row', () => {
+    const asking = { ...CONFIG, flowQueries: true }
+    expect(store.insertLoop(loopInput('a', { config: asking }))).toMatchObject({
+      config: asking,
+      flowBaseline: null
+    })
+    store.updateLoop('a', { flowBaseline: 'c'.repeat(40) })
+    const row = database.connection().prepare('SELECT config_json FROM loops').get()
+    expect(JSON.stringify(row)).not.toContain('flowQueries')
+    expect(store.updateLoop('a', { state: 'paused' })).toMatchObject({ config: asking })
+    const off = store.updateLoop('a', { config: { ...CONFIG, flowQueries: false } })
+    expect(off).toMatchObject({ flowBaseline: 'c'.repeat(40) })
+    expect(off.config).toEqual(CONFIG)
+  })
+
   const signal = { required: true, runWhen: 'every-iteration' } as const
   it.each<[string, AdaptiveLoopConfig['objective']]>([
     [
@@ -613,7 +629,7 @@ describe('adaptive objectives', () => {
     expect(rounds.at(-1)).toBe(OBSERVATION_ROUNDS_KEPT + 3)
   })
 
-  it.each([1, 2, 3, 4])(
+  it.each([1, 2, 3, 4, 5])(
     'upgrades a version %i database in place and keeps its loops',
     (version) => {
       const directory = mkdtempSync(join(tmpdir(), 'loops-old-'))
@@ -625,7 +641,8 @@ describe('adaptive objectives', () => {
           LOOP_SCHEMA_V1_SQL,
           LOOP_SCHEMA_V2_SQL,
           LOOP_SCHEMA_V3_SQL,
-          LOOP_ADAPTIVE_SCHEMA_SQL
+          LOOP_ADAPTIVE_SCHEMA_SQL,
+          LOOP_RESULT_COMPARISON_SCHEMA_SQL
         ]
         steps.slice(0, version).forEach((sql) => old.exec(sql))
         old.pragma(`user_version = ${version}`)
@@ -642,7 +659,10 @@ describe('adaptive objectives', () => {
         const upgraded = new LoopDatabase(directory)
         const loops = new LoopStore(upgraded)
         const row = loops.getLoop('old')
-        const edited = loops.updateLoop('old', { config: { ...config, budget: { maxResets: 1 } } })
+        const edited = loops.updateLoop('old', {
+          config: { ...config, budget: { maxResets: 1 }, flowQueries: true },
+          flowBaseline: 'start'
+        })
         const choices = new LoopCheckpointChoiceStore(upgraded)
         choices.set('old', 2, undefined)
         const chosen = choices.get('old')
@@ -653,10 +673,12 @@ describe('adaptive objectives', () => {
           iterationsCompleted: 4,
           objective: null,
           exploredThrough: 0,
+          flowBaseline: null,
           revisions: { action: 0, config: 0 }
         })
         expect(edited).toMatchObject({
-          config: { budget: { maxResets: 1 } },
+          config: { budget: { maxResets: 1 }, flowQueries: true },
+          flowBaseline: 'start',
           revisions: { config: 1 }
         })
       } finally {

@@ -22,6 +22,8 @@ function toolCallFor(step) {
       return fauxToolCall('read_note', { name: value })
     case 'edit':
       return fauxToolCall('apply_edit', { operation: value })
+    case 'wait':
+      return fauxToolCall('wait', { seconds: Number(value) })
     case 'ci':
       return fauxToolCall('run_ci', { ref: value })
     case 'delegate':
@@ -60,6 +62,18 @@ function progressThroughPlan(messages, repeatsInterrupted) {
   return { steps, index }
 }
 
+/** Holds a stream when all of its answer is here and the library has not been told that it ended. */
+function heldOnceAnswered(stream, hold) {
+  const push = stream.push.bind(stream)
+  stream.push = (event) => {
+    if (event.type === 'done') {
+      hold()
+    }
+    push(event)
+  }
+  return stream
+}
+
 /**
  * A deterministic model: what it answers follows only from the transcript, so a restarted worker
  * gets the same behavior. `repeatsInterrupted` asks once more for a call that failed, as real
@@ -84,6 +98,10 @@ export function createStandInModels({ world, hold, repeatsInterrupted, tokensPer
   const faux = fauxProvider({ tokensPerSecond })
   faux.setResponses(Array.from({ length: MAX_RESPONSES }, () => answer))
   const models = createModels()
-  models.setProvider(faux.provider)
+  models.setProvider({
+    ...faux.provider,
+    streamSimple: (...request) =>
+      heldOnceAnswered(faux.provider.streamSimple(...request), () => hold('model:answered'))
+  })
   return { models, model: { provider: faux.provider.id, modelId: faux.models[0].id } }
 }

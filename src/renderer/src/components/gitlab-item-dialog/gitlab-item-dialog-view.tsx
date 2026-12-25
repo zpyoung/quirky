@@ -13,6 +13,7 @@ import { GitLabConversationTab } from './gitlab-conversation-tab'
 import { GitLabDescriptionTab } from './gitlab-description-tab'
 import { GitLabFilesTab } from './gitlab-files-tab'
 import { GitLabPipelineTab } from './gitlab-pipeline-tab'
+import type { GitLabDialogRepoSelector } from './gitlab-item-dialog-types'
 import type { GitLabDetailsEditing } from './use-gitlab-details-editing'
 import type { GitLabItemDialogState } from './use-gitlab-item-dialog-state'
 import type { GitLabPipelineActions } from './use-gitlab-pipeline-actions'
@@ -21,6 +22,7 @@ import type { GitLabReviewActions } from './use-gitlab-review-actions'
 
 type Props = {
   item: GitLabWorkItem | null
+  repoSelector: GitLabDialogRepoSelector | null
   onClose: () => void
   onCreateWorkspace?: (item: GitLabWorkItem) => void
   state: GitLabItemDialogState
@@ -34,6 +36,7 @@ type Props = {
 
 export function GitLabItemDialogView({
   item,
+  repoSelector,
   onClose,
   onCreateWorkspace,
   state,
@@ -183,7 +186,12 @@ export function GitLabItemDialogView({
                 reviewActions={reviewActions}
               />
               <GitLabConversationTab item={item} state={state} reviewActions={reviewActions} />
-              <GitLabFilesTab item={item} state={state} reviewActions={reviewActions} />
+              <GitLabFilesTab
+                item={item}
+                repoSelector={repoSelector}
+                state={state}
+                reviewActions={reviewActions}
+              />
               <GitLabPipelineTab item={item} state={state} pipelineActions={pipelineActions} />
             </div>
           </Tabs>

@@ -344,6 +344,21 @@ export const STRUCTURED_CALLS: {
     refusal: 'not_found'
   },
   {
+    method: 'agentSession.turnBehavior',
+    hostMethod: 'readItemBody',
+    result: {
+      version: 1,
+      turnId: 'turn-1',
+      pair: null,
+      behavior: { state: 'unavailable', reason: 'versions-gone' }
+    }
+  },
+  {
+    method: 'agentSession.turnSource',
+    hostMethod: 'readItemBody',
+    result: { ok: false }
+  },
+  {
     method: 'agentSession.context',
     hostMethod: 'readContext',
     result: { standing: { state: 'unsupported' }, entries: [] }

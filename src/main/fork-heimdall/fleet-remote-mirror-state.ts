@@ -3,6 +3,7 @@ import {
   HEIMDALL_BLOCKED_OPERATION_RUNTIME_CAPABILITY,
   HEIMDALL_COMMANDS_RUNTIME_CAPABILITY,
   HEIMDALL_ENROLL_OWNER_RUNTIME_CAPABILITY,
+  HEIMDALL_OBJECTIVE_FLOW_QUERIES_RUNTIME_CAPABILITY,
   HEIMDALL_OBJECTIVE_NEW_WORKTREE_RUNTIME_CAPABILITY,
   HEIMDALL_OBJECTIVE_REQUIREMENTS_RUNTIME_CAPABILITY,
   HEIMDALL_OBJECTIVE_ROLE_LAUNCH_RUNTIME_CAPABILITY,
@@ -52,6 +53,7 @@ export class RemoteFleetMirrorState {
   mergeCheckScopeSupport: HeimdallCommandSupport = 'unknown'
   newWorktreeSupport: HeimdallCommandSupport = 'unknown'
   requirementSupport: HeimdallCommandSupport = 'unknown'
+  flowQueriesSupport: HeimdallCommandSupport = 'unknown'
   ownerGeneratedAtMs = -1
   entries: WatcherFleetEntry[] = []
   readonly details = new Map<string, WatcherDetail>()
@@ -86,6 +88,7 @@ export class RemoteFleetMirrorState {
     this.mergeCheckScopeSupport = 'unknown'
     this.newWorktreeSupport = 'unknown'
     this.requirementSupport = 'unknown'
+    this.flowQueriesSupport = 'unknown'
     this.ownerGeneratedAtMs = -1
     this.subscriptionUnsupported = false
     this.eventProcessing = Promise.resolve()
@@ -119,6 +122,7 @@ export class RemoteFleetMirrorState {
     const previousRoleLaunchSupport = this.roleLaunchSupport
     const previousMergeCheckScopeSupport = this.mergeCheckScopeSupport
     const previousNewWorktreeSupport = this.newWorktreeSupport
+    const previousFlowQueriesSupport = this.flowQueriesSupport
     this.commandSupport = statusCapabilitySupport(status, HEIMDALL_COMMANDS_RUNTIME_CAPABILITY)
     this.deleteSupport = statusCapabilitySupport(status, HEIMDALL_WATCHER_DELETE_RUNTIME_CAPABILITY)
     this.answerEscalationSupport = statusCapabilitySupport(
@@ -154,6 +158,10 @@ export class RemoteFleetMirrorState {
       status,
       HEIMDALL_OBJECTIVE_NEW_WORKTREE_RUNTIME_CAPABILITY
     )
+    this.flowQueriesSupport = statusCapabilitySupport(
+      status,
+      HEIMDALL_OBJECTIVE_FLOW_QUERIES_RUNTIME_CAPABILITY
+    )
     const supportChanged = (): boolean =>
       previousSupport !== this.commandSupport ||
       previousDeleteSupport !== this.deleteSupport ||
@@ -162,7 +170,8 @@ export class RemoteFleetMirrorState {
       previousParallelExecutionSupport !== this.parallelExecutionSupport ||
       previousRoleLaunchSupport !== this.roleLaunchSupport ||
       previousMergeCheckScopeSupport !== this.mergeCheckScopeSupport ||
-      previousNewWorktreeSupport !== this.newWorktreeSupport
+      previousNewWorktreeSupport !== this.newWorktreeSupport ||
+      previousFlowQueriesSupport !== this.flowQueriesSupport
     if (fleet.status === 'fulfilled' && fleet.value.ok === true) {
       const parsed = HeimdallFleetSnapshotSchema.safeParse(fleet.value.result)
       if (parsed.success) {

@@ -10,7 +10,7 @@ const sourceIdentity = z.object({
   projectKey: z.string(),
   workspaceId: z.string(),
   kind: z.enum(['git', 'folder']),
-  tree: z.enum(['working', 'head', 'base']),
+  tree: z.enum(['working', 'head', 'base', 'pinned']),
   headCommit: digest.nullable(),
   baseCommit: digest.nullable(),
   manifestDigest: digest
@@ -52,6 +52,8 @@ export const generationRecordSchema = z.strictObject({
   contentDigest: digestSchema,
   source: sourceIdentity,
   within: z.string().nullable(),
+  /** Opens the same tree again, for as long as the host still knows it. */
+  pin: z.string().optional(),
   /** `syntax` means no language service took part. */
   semantics: z.literal('syntax'),
   extractorVersion: count,

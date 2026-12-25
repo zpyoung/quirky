@@ -43,7 +43,7 @@ it('rejects paired clients on Avatar action routes before starting a plugin', as
 
 it('reads a provider for the client that the transport named, never for the Avatar', async () => {
   const readProvider = vi.fn().mockResolvedValue({ available: false, reason: 'not_enabled' })
-  setPluginServiceForRpc({ readProvider } as unknown as PluginService)
+  setPluginServiceForRpc({ providers: { read: readProvider } } as unknown as PluginService)
   const { params, handler } = method('plugins.readProvider')
   const request = {
     pluginKey: 'lab.index',
@@ -52,7 +52,15 @@ it('reads a provider for the client that the transport named, never for the Avat
     projectKey: 'folder:notes',
     input: {}
   }
-  expect(params?.safeParse({ ...request, pluginKey: 'index' }).success).toBe(false)
+  const { projectKey: _project, ...place } = request
+  for (const refused of [
+    { ...request, pluginKey: 'index' },
+    { ...request, workspace: 'a' },
+    place
+  ]) {
+    expect(params?.safeParse(refused).success).toBe(false)
+  }
+  expect(params?.safeParse({ ...place, workspace: 'repo::/work/app' }).success).toBe(true)
   const parsed = params?.parse(request)
   for (const caller of [undefined, { kind: 'avatar' as const, sessionId: 'one' }]) {
     await expect(handler(parsed, { ...context(), caller })).rejects.toThrow('scope_denied')
@@ -211,7 +219,7 @@ it('streams a phone’s approved main panel in bounded reads and revokes it when
   const html = `<p>${'p'.repeat(MOBILE_PANEL_CHUNK_CHARS)}</p>`
   const stopped = vi.fn()
   const revoked = vi.fn()
-  const opened = vi.fn().mockResolvedValue({ html, sessionToken: SESSION_TOKEN })
+  const opened = vi.fn().mockResolvedValue({ html, sessionToken: SESSION_TOKEN, opensLinks: true })
   // SAFETY: only the panel controller and its readiness/notification seams are used by this fixture.
   setPluginServiceForRpc({
     whenReady: vi.fn().mockResolvedValue(undefined),
@@ -246,7 +254,8 @@ it('streams a phone’s approved main panel in bounded reads and revokes it when
       expect(emit).toHaveBeenCalledWith({
         type: 'ready',
         length: html.length,
-        sessionToken: SESSION_TOKEN
+        sessionToken: SESSION_TOKEN,
+        opensLinks: true
       })
     )
     expect(opened).toHaveBeenCalledWith(
