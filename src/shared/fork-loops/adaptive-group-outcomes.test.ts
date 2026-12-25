@@ -39,6 +39,20 @@ function measured(n: number, value: number, smokeValue: ObservationValue): Evide
   }
 }
 
+it('gives no verdict on a worse number while a constraint could not be read', () => {
+  const current = measured(1, 250, { kind: 'unknown', reason: 'timed out' })
+  const outcomes = groupOutcomes(
+    { version: 1, evidenceScope: 'loop', objective: improveObjective, constraints: [smoke] },
+    {
+      groups: [measured(0, 200, { kind: 'pass' }), current],
+      current,
+      settled: [],
+      attemptsSince: 1
+    }
+  )
+  expect(outcomes.get(current)).toMatchObject({ verdict: 'regression', measured: false })
+})
+
 it.each([
   ['passed', { kind: 'pass' }, { advanced: true, measured: true }],
   ['failed', { kind: 'fail' }, { advanced: false, measured: true }],

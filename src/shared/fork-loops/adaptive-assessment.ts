@@ -292,6 +292,11 @@ function unmetGuards(
   return [...unmetConstraints(group, constraints), ...unmetLimits(group, objective)]
 }
 
+/** No number is a verdict while nobody could read whether the state broke a constraint. */
+export function hasUnreadGuard(unmet: readonly UnmetItem[]): boolean {
+  return unmet.some(({ kind, status }) => kind === 'constraint' && status !== 'failed')
+}
+
 function isSound(
   group: EvidenceGroup,
   objective: ImproveObjective,
@@ -363,12 +368,8 @@ function improveOutcomes(
       outcomes.set(group, {
         verdict,
         advanced: advanced || (rival !== null && verdict === 'progress'),
-        // a better number doesn't count yet while nobody could read whether it broke a constraint
         measured:
-          verdict !== 'unknown' &&
-          (verdict !== 'progress' ||
-            sound ||
-            unmetGuards(group, objective, constraints).some(({ status }) => status === 'failed')),
+          verdict !== 'unknown' && !hasUnreadGuard(unmetGuards(group, objective, constraints)),
         nudged: verdict === 'no-material-change' && gain > 0
       })
     }
