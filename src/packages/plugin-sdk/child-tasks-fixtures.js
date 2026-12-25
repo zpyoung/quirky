@@ -475,6 +475,53 @@ export const CHILD_TASK_FIXTURES = [
     }
   ),
   fixture(
+    'a charge after a never sent report takes the slot back, even if its usage was read before',
+    [
+      open(allowance({ costMicros: 100, concurrency: 1 })),
+      attach('w', { relation: SHARED, cost: 40 }),
+      dispatch('w'),
+      usage('w', 3, 0, 0, false),
+      end('w', 4, 'failed', { proof: 'not-sent' }),
+      usage('w', 5, 7, 7, false),
+      attach('x', { relation: SHARED }, no('concurrency-limit', { allowanceId: 'loop' }))
+    ],
+    {
+      budget: {
+        allowanceId: 'loop',
+        deadlineAt: null,
+        spentMicros: 7,
+        heldMicros: 33,
+        limitMicros: 100,
+        remainingMicros: 60,
+        remainingIsUpperBound: true,
+        concurrency: { used: 1, limit: 1 }
+      }
+    }
+  ),
+  fixture(
+    'reading the same total twice says nothing about an unknown earlier cost',
+    [
+      open(allowance({ costMicros: 100 })),
+      ...start('w', { relation: SHARED, cost: 40 }),
+      bind('w', 'session-1', ok(), { baselineMicros: null }),
+      usage('w', 6, 5000, 0),
+      usage('w', 6, 5000, 0),
+      exited('w', 8, 'succeeded')
+    ],
+    {
+      budget: {
+        allowanceId: 'loop',
+        deadlineAt: null,
+        spentMicros: null,
+        heldMicros: 40,
+        limitMicros: 100,
+        remainingMicros: 60,
+        remainingIsUpperBound: true,
+        concurrency: { used: 0, limit: null }
+      }
+    }
+  ),
+  fixture(
     'a session with an unknown earlier cost is charged only for its rise and never settles',
     [
       open(allowance({ costMicros: 100 })),

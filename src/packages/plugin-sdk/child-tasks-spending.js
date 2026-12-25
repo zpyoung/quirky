@@ -86,14 +86,24 @@ export function bindSession(budget, opId, baselineMicros) {
     .state
 }
 
+/** The shared rules read a repeat as a cost of 0, but what came before the baseline is unknown. */
+function repeatsUnknown(before, after, opId) {
+  return (
+    !after.operations[opId].readings[opId].based &&
+    entry(before.sources, opId)?.highWaterMicros === after.sources[opId].highWaterMicros
+  )
+}
+
 /** Without a `bind` the session counts as new, with a baseline of 0. */
 export function readUsage(budget, opId, reading) {
-  const bound = entry(budget.sources, opId) ? budget : bindSession(budget, opId, 0)
+  const sent = markSent(budget, opId)
+  const bound = entry(sent.sources, opId) ? sent : bindSession(sent, opId, 0)
   const { state, outcome } = readSession(bound, opId, reading)
   const isEmpty =
     !outcome.ok ||
     reading.cumulativeMicros === null ||
-    (outcome.chargedMicros === 0 && !wasSent(budget.operations[opId]))
+    (outcome.chargedMicros === 0 && !wasSent(budget.operations[opId])) ||
+    repeatsUnknown(budget, state, opId)
   return { budget: isEmpty ? budget : state, outcome }
 }
 
