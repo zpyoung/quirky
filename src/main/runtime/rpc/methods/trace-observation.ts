@@ -1,6 +1,6 @@
 // The Observe grant and the only way trajectory events get in or out of this host. A session is the
 // one its own proof names, never one its params name. The person's verbs refuse every known agent.
-// Phones reach only `cost`, which reads.
+// Phones reach only `cost`, and only for one chat.
 
 import type { StableErrorCode } from '../../../../shared/public-rpc/error-contract'
 import {
@@ -218,6 +218,9 @@ export const TRACE_OBSERVATION_METHODS = [
       requirePerson(context)
       if (session !== undefined) {
         return chatCost(context, session)
+      }
+      if (context.clientKind === 'mobile') {
+        throw refuse('unauthorized', 'chat_only', 'A phone can ask only what one chat cost.')
       }
       if (!project || !agent) {
         throw refuse('invalid_argument', 'project_required', 'Name a project and an agent.')

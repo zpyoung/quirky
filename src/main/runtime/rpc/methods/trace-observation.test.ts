@@ -64,13 +64,14 @@ const call = (
 async function pairedCall(
   verb: string,
   params: Record<string, unknown>,
-  evidence?: OrchestrationCompatibilityEvidence
+  evidence?: OrchestrationCompatibilityEvidence,
+  clientKind: 'mobile' | 'runtime' = 'runtime'
 ): Promise<unknown> {
   const replies: string[] = []
   await dispatcher.dispatchStreaming(
     orchestrationRequest(`traceObservation.${verb}`, params, { evidence }),
     (reply) => replies.push(reply),
-    { pairedDeviceId: 'laptop' }
+    { pairedDeviceId: 'device', clientKind }
   )
   return JSON.parse(replies[0]!)
 }
@@ -259,6 +260,16 @@ it('tells what a chat cost to the person on any client, and to a session only of
   expect(resultOf(await call('cost', {}, alphaSession))).toMatchObject(mine)
   expect(resultOf(await call('cost', {}, betaSession))).toMatchObject({
     report: { total: { requests: 0 } }
+  })
+
+  const project = { project: ALPHA, agent: 'claude' }
+  expect(resultOf(await pairedCall('cost', project))).toMatchObject(mine)
+  expect(
+    resultOf(await pairedCall('cost', { session: SESSION_X }, undefined, 'mobile'))
+  ).toMatchObject(mine)
+  expect(await pairedCall('cost', project, undefined, 'mobile')).toMatchObject({
+    ok: false,
+    error: { data: { reason: 'chat_only' } }
   })
 
   for (const params of [{ project: ALPHA }, { session: SESSION_X }]) {
