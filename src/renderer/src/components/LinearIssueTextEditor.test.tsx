@@ -144,9 +144,12 @@ it('carries edits into the refreshed source and keeps them when a save fails', a
 
   mocks.linearUpdateIssue.mockResolvedValueOnce({ ok: false, error: 'Offline' })
   appendToLastParagraph(editor, '?')
-  await act(async () => void fireEvent.blur(dom))
+  // Blur outside the async act so the saving state renders before the save fails.
+  fireEvent.blur(dom)
+  expect(editor.isEditable).toBe(false)
+  await act(async () => {})
   expect(mocks.linearUpdateIssue.mock.lastCall?.[2]).toEqual({ description: `${description}?` })
-  await waitFor(() => expect(editor.isEditable).toBe(true))
+  expect(editor.isEditable).toBe(true)
   expect(editor.getMarkdown()).toMatch(/Last para\?$/)
 
   await act(async () => void fireEvent.blur(dom))
