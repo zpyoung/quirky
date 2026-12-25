@@ -15,7 +15,48 @@ export const PIPELINES_LOCALES = {
     workstreamsUnavailable:
       'Execution is unavailable because the Workstreams provider is not enabled for this project. Library, editor, and run history remain usable.',
     noRuns: 'No pipeline runs recorded for this project yet.',
-    costUnavailable: 'Cost unavailable'
+    costUnavailable: 'Cost unavailable',
+    costReported: 'reported',
+    costEstimated: 'estimated',
+    costPartial: 'partial, some usage is missing',
+    costMixed: 'Cost in several currencies',
+    attempt: 'Attempt {number}',
+    sessionId: 'Session {id}',
+    testCommands: 'Test commands',
+    testCommandsLoading: 'Checking test commands…',
+    testCommandsFailed: "Quirky couldn't check test commands. Press Refresh to try again.",
+    testCommandFromPipeline: 'set in this pipeline',
+    testCommandFromProject: 'set for this project',
+    testCommandFromFiles: 'found in {files}',
+    commandInFolder: 'in {folder}',
+    commandInRoot: 'in the workspace folder',
+    testCommandChange: 'Change command',
+    testCommandSet: 'Set command',
+    testCommandLabel: 'Command',
+    testCommandFolderLabel: 'Folder (optional)',
+    testCommandSave: 'Save command',
+    testCommandUseDetected: 'Use detected command',
+    testCommandSaveFailed:
+      'The command was not saved. Check that the folder is inside the workspace, then try again.',
+    compareRevision: 'Compare r{revision}',
+    diffUnchanged: 'This matches the current version.',
+    restoreChanges: 'Restoring r{revision} makes these changes:',
+    restoreUnarchives: 'It also takes the pipeline out of the archive.',
+    fileChanged: "This pipeline's file was changed outside Quirky. New runs still use r{revision}.",
+    fileShowChanges: 'Show changes',
+    fileChanges: 'Changes in the file:',
+    fileUse: 'Use the file',
+    fileReplace: 'Replace the file with r{revision}',
+    draftStale: 'This pipeline is now at r{revision}. Your unsaved edits started from r{base}.',
+    draftKeep: 'Keep my edits',
+    draftDiscard: 'Discard my edits',
+    definitionChanged:
+      'This pipeline changed before your action finished, so nothing was saved. Check the latest version, then try again.',
+    definitionFileChanged:
+      "This pipeline's file was changed outside Quirky, so nothing was saved. Review the file's changes first.",
+    definitionExists: 'That id already belongs to a pipeline or a file. Choose another id.',
+    definitionInvalid: "This version can't be used: {reason}",
+    definitionFailed: "That didn't work. Press Refresh, then try again."
   },
   es: {
     title: 'Pipelines',
@@ -33,7 +74,51 @@ export const PIPELINES_LOCALES = {
     workstreamsUnavailable:
       'La ejecución no está disponible porque el proveedor Workstreams no está habilitado. La biblioteca, el editor y el historial siguen disponibles.',
     noRuns: 'Aún no hay ejecuciones registradas en este proyecto.',
-    costUnavailable: 'Costo no disponible'
+    costUnavailable: 'Costo no disponible',
+    costReported: 'informado',
+    costEstimated: 'estimado',
+    costPartial: 'parcial, falta parte del uso',
+    costMixed: 'Costo en varias monedas',
+    attempt: 'Intento {number}',
+    sessionId: 'Sesión {id}',
+    testCommands: 'Comandos de prueba',
+    testCommandsLoading: 'Comprobando los comandos de prueba…',
+    testCommandsFailed:
+      'Quirky no pudo comprobar los comandos de prueba. Pulsa Actualizar para volver a intentarlo.',
+    testCommandFromPipeline: 'definido en este pipeline',
+    testCommandFromProject: 'definido para este proyecto',
+    testCommandFromFiles: 'encontrado en {files}',
+    commandInFolder: 'en {folder}',
+    commandInRoot: 'en la carpeta del espacio de trabajo',
+    testCommandChange: 'Cambiar comando',
+    testCommandSet: 'Definir comando',
+    testCommandLabel: 'Comando',
+    testCommandFolderLabel: 'Carpeta (opcional)',
+    testCommandSave: 'Guardar comando',
+    testCommandUseDetected: 'Usar el comando detectado',
+    testCommandSaveFailed:
+      'El comando no se guardó. Comprueba que la carpeta esté dentro del espacio de trabajo y vuelve a intentarlo.',
+    compareRevision: 'Comparar r{revision}',
+    diffUnchanged: 'Coincide con la versión actual.',
+    restoreChanges: 'Restaurar r{revision} hace estos cambios:',
+    restoreUnarchives: 'También desarchiva el pipeline.',
+    fileChanged:
+      'El archivo de este pipeline se modificó fuera de Quirky. Las ejecuciones nuevas siguen usando r{revision}.',
+    fileShowChanges: 'Mostrar cambios',
+    fileChanges: 'Cambios en el archivo:',
+    fileUse: 'Usar el archivo',
+    fileReplace: 'Reemplazar el archivo por r{revision}',
+    draftStale:
+      'Este pipeline está ahora en r{revision}. Tus cambios sin guardar partieron de r{base}.',
+    draftKeep: 'Conservar mis cambios',
+    draftDiscard: 'Descartar mis cambios',
+    definitionChanged:
+      'El pipeline cambió antes de que terminara la acción, así que no se guardó nada. Revisa la última versión y vuelve a intentarlo.',
+    definitionFileChanged:
+      'El archivo de este pipeline se modificó fuera de Quirky, así que no se guardó nada. Revisa primero los cambios del archivo.',
+    definitionExists: 'Ese id ya pertenece a un pipeline o a un archivo. Elige otro id.',
+    definitionInvalid: 'Esta versión no se puede usar: {reason}',
+    definitionFailed: 'No funcionó. Pulsa Actualizar y vuelve a intentarlo.'
   },
   fr: {
     title: 'Pipelines',
@@ -51,7 +136,52 @@ export const PIPELINES_LOCALES = {
     workstreamsUnavailable:
       'Exécution indisponible sans le fournisseur Workstreams. La bibliothèque, l’éditeur et l’historique restent accessibles.',
     noRuns: 'Aucune exécution enregistrée pour ce projet.',
-    costUnavailable: 'Coût indisponible'
+    costUnavailable: 'Coût indisponible',
+    costReported: 'déclaré',
+    costEstimated: 'estimé',
+    costPartial: 'partiel, une partie de l’utilisation manque',
+    costMixed: 'Coût en plusieurs devises',
+    attempt: 'Tentative {number}',
+    sessionId: 'Session {id}',
+    testCommands: 'Commandes de test',
+    testCommandsLoading: 'Vérification des commandes de test…',
+    testCommandsFailed:
+      'Quirky n’a pas pu vérifier les commandes de test. Appuyez sur Actualiser pour réessayer.',
+    testCommandFromPipeline: 'définie dans ce pipeline',
+    testCommandFromProject: 'définie pour ce projet',
+    testCommandFromFiles: 'trouvée dans {files}',
+    commandInFolder: 'dans {folder}',
+    commandInRoot: 'dans le dossier de l’espace de travail',
+    testCommandChange: 'Modifier la commande',
+    testCommandSet: 'Définir la commande',
+    testCommandLabel: 'Commande',
+    testCommandFolderLabel: 'Dossier (facultatif)',
+    testCommandSave: 'Enregistrer la commande',
+    testCommandUseDetected: 'Utiliser la commande détectée',
+    testCommandSaveFailed:
+      'La commande n’a pas été enregistrée. Vérifiez que le dossier se trouve dans l’espace de travail, puis réessayez.',
+    compareRevision: 'Comparer r{revision}',
+    diffUnchanged: 'Identique à la version actuelle.',
+    restoreChanges: 'La restauration de r{revision} apporte ces modifications :',
+    restoreUnarchives: 'Elle sort aussi le pipeline des archives.',
+    fileChanged:
+      'Le fichier de ce pipeline a été modifié en dehors de Quirky. Les nouvelles exécutions utilisent toujours r{revision}.',
+    fileShowChanges: 'Afficher les modifications',
+    fileChanges: 'Modifications dans le fichier :',
+    fileUse: 'Utiliser le fichier',
+    fileReplace: 'Remplacer le fichier par r{revision}',
+    draftStale:
+      'Ce pipeline est maintenant à r{revision}. Vos modifications non enregistrées partaient de r{base}.',
+    draftKeep: 'Garder mes modifications',
+    draftDiscard: 'Abandonner mes modifications',
+    definitionChanged:
+      'Ce pipeline a changé avant la fin de l’action, rien n’a donc été enregistré. Vérifiez la dernière version, puis réessayez.',
+    definitionFileChanged:
+      'Le fichier de ce pipeline a été modifié en dehors de Quirky, rien n’a donc été enregistré. Examinez d’abord les modifications du fichier.',
+    definitionExists:
+      'Cet identifiant appartient déjà à un pipeline ou à un fichier. Choisissez-en un autre.',
+    definitionInvalid: 'Cette version est inutilisable : {reason}',
+    definitionFailed: 'L’action a échoué. Cliquez sur Actualiser, puis réessayez.'
   },
   ja: {
     title: 'パイプライン',
@@ -69,7 +199,52 @@ export const PIPELINES_LOCALES = {
     workstreamsUnavailable:
       'Workstreams プロバイダーが無効なため実行できません。ライブラリ、エディタ、履歴は引き続き利用できます。',
     noRuns: 'このプロジェクトの実行履歴はまだありません。',
-    costUnavailable: 'コスト不明'
+    costUnavailable: 'コスト不明',
+    costReported: '報告値',
+    costEstimated: '推定',
+    costPartial: '一部のみ。使用量に不足あり',
+    costMixed: '複数通貨のコスト',
+    attempt: '試行 {number}',
+    sessionId: 'セッション {id}',
+    testCommands: 'テストコマンド',
+    testCommandsLoading: 'テストコマンドを確認中…',
+    testCommandsFailed:
+      'テストコマンドを確認できませんでした。「更新」を押してもう一度お試しください。',
+    testCommandFromPipeline: 'このパイプラインで設定',
+    testCommandFromProject: 'このプロジェクトで設定',
+    testCommandFromFiles: '{files} から検出',
+    commandInFolder: '{folder} で実行',
+    commandInRoot: 'ワークスペースのフォルダーで実行',
+    testCommandChange: 'コマンドを変更',
+    testCommandSet: 'コマンドを設定',
+    testCommandLabel: 'コマンド',
+    testCommandFolderLabel: 'フォルダー（任意）',
+    testCommandSave: 'コマンドを保存',
+    testCommandUseDetected: '検出されたコマンドを使用',
+    testCommandSaveFailed:
+      'コマンドは保存されませんでした。フォルダーがワークスペース内にあることを確認して、もう一度お試しください。',
+    compareRevision: 'r{revision} と比較',
+    diffUnchanged: '現在のバージョンと同じです。',
+    restoreChanges: 'r{revision} を復元すると、次のように変わります:',
+    restoreUnarchives: 'パイプラインのアーカイブも解除されます。',
+    fileChanged:
+      'このパイプラインのファイルが Quirky の外で変更されました。新しい実行では引き続き r{revision} を使います。',
+    fileShowChanges: '変更を表示',
+    fileChanges: 'ファイルの変更:',
+    fileUse: 'ファイルを使う',
+    fileReplace: 'ファイルを r{revision} で置き換える',
+    draftStale:
+      'このパイプラインは現在 r{revision} です。未保存の編集は r{base} から始めたものです。',
+    draftKeep: '編集を残す',
+    draftDiscard: '編集を破棄',
+    definitionChanged:
+      '操作が終わる前にパイプラインが変更されたため、何も保存されませんでした。最新のバージョンを確認して、もう一度お試しください。',
+    definitionFileChanged:
+      'このパイプラインのファイルが Quirky の外で変更されたため、何も保存されませんでした。先にファイルの変更を確認してください。',
+    definitionExists:
+      'この ID はすでにパイプラインまたはファイルで使われています。別の ID を選んでください。',
+    definitionInvalid: 'このバージョンは使えません: {reason}',
+    definitionFailed: 'うまくいきませんでした。更新を押して、もう一度お試しください。'
   },
   ko: {
     title: '파이프라인',
@@ -87,7 +262,51 @@ export const PIPELINES_LOCALES = {
     workstreamsUnavailable:
       'Workstreams 공급자가 비활성화되어 실행할 수 없습니다. 라이브러리, 편집기 및 실행 기록은 계속 사용할 수 있습니다.',
     noRuns: '이 프로젝트에 기록된 실행이 아직 없습니다.',
-    costUnavailable: '비용 정보 없음'
+    costUnavailable: '비용 정보 없음',
+    costReported: '보고됨',
+    costEstimated: '추정',
+    costPartial: '일부만 집계됨, 누락된 사용량 있음',
+    costMixed: '여러 통화로 된 비용',
+    attempt: '시도 {number}',
+    sessionId: '세션 {id}',
+    testCommands: '테스트 명령',
+    testCommandsLoading: '테스트 명령 확인 중…',
+    testCommandsFailed: '테스트 명령을 확인하지 못했습니다. 새로고침을 눌러 다시 시도하세요.',
+    testCommandFromPipeline: '이 파이프라인에서 설정',
+    testCommandFromProject: '이 프로젝트에서 설정',
+    testCommandFromFiles: '{files}에서 찾음',
+    commandInFolder: '{folder}에서 실행',
+    commandInRoot: '워크스페이스 폴더에서 실행',
+    testCommandChange: '명령 변경',
+    testCommandSet: '명령 설정',
+    testCommandLabel: '명령',
+    testCommandFolderLabel: '폴더(선택 사항)',
+    testCommandSave: '명령 저장',
+    testCommandUseDetected: '감지된 명령 사용',
+    testCommandSaveFailed:
+      '명령이 저장되지 않았습니다. 폴더가 워크스페이스 안에 있는지 확인한 후 다시 시도하세요.',
+    compareRevision: 'r{revision}와 비교',
+    diffUnchanged: '현재 버전과 같습니다.',
+    restoreChanges: 'r{revision}을 복원하면 다음과 같이 바뀝니다:',
+    restoreUnarchives: '파이프라인 보관도 해제됩니다.',
+    fileChanged:
+      '이 파이프라인의 파일이 Quirky 밖에서 변경되었습니다. 새 실행은 계속 r{revision}을 사용합니다.',
+    fileShowChanges: '변경 사항 보기',
+    fileChanges: '파일의 변경 사항:',
+    fileUse: '파일 사용',
+    fileReplace: '파일을 r{revision}으로 바꾸기',
+    draftStale:
+      '이 파이프라인은 현재 r{revision}입니다. 저장하지 않은 편집은 r{base}에서 시작했습니다.',
+    draftKeep: '내 편집 유지',
+    draftDiscard: '내 편집 버리기',
+    definitionChanged:
+      '작업이 끝나기 전에 파이프라인이 변경되어 아무것도 저장되지 않았습니다. 최신 버전을 확인한 후 다시 시도하세요.',
+    definitionFileChanged:
+      '이 파이프라인의 파일이 Quirky 밖에서 변경되어 아무것도 저장되지 않았습니다. 먼저 파일의 변경 사항을 확인하세요.',
+    definitionExists:
+      '이 ID는 이미 다른 파이프라인이나 파일에서 사용 중입니다. 다른 ID를 선택하세요.',
+    definitionInvalid: '이 버전은 사용할 수 없습니다: {reason}',
+    definitionFailed: '작업에 실패했습니다. 새로고침을 누른 후 다시 시도하세요.'
   },
   zh: {
     title: '流水线',
@@ -105,7 +324,46 @@ export const PIPELINES_LOCALES = {
     workstreamsUnavailable:
       '由于未启用 Workstreams 提供程序，无法执行流水线。定义库、编辑器和历史记录仍可正常使用。',
     noRuns: '此项目尚无流水线运行记录。',
-    costUnavailable: '成本不可用'
+    costUnavailable: '成本不可用',
+    costReported: '已报告',
+    costEstimated: '估算',
+    costPartial: '部分，缺少部分用量',
+    costMixed: '成本涉及多种货币',
+    attempt: '第 {number} 次尝试',
+    sessionId: '会话 {id}',
+    testCommands: '测试命令',
+    testCommandsLoading: '正在检查测试命令…',
+    testCommandsFailed: 'Quirky 无法检查测试命令。请按“刷新”重试。',
+    testCommandFromPipeline: '在此流水线中设置',
+    testCommandFromProject: '为此项目设置',
+    testCommandFromFiles: '在 {files} 中找到',
+    commandInFolder: '在 {folder} 中运行',
+    commandInRoot: '在工作区文件夹中运行',
+    testCommandChange: '更改命令',
+    testCommandSet: '设置命令',
+    testCommandLabel: '命令',
+    testCommandFolderLabel: '文件夹（可选）',
+    testCommandSave: '保存命令',
+    testCommandUseDetected: '使用检测到的命令',
+    testCommandSaveFailed: '命令未保存。请检查文件夹是否在工作区内，然后重试。',
+    compareRevision: '与 r{revision} 比较',
+    diffUnchanged: '与当前版本相同。',
+    restoreChanges: '恢复 r{revision} 将带来以下更改：',
+    restoreUnarchives: '同时会取消归档此流水线。',
+    fileChanged: '此流水线的文件在 Quirky 之外被修改。新的运行仍使用 r{revision}。',
+    fileShowChanges: '显示更改',
+    fileChanges: '文件中的更改：',
+    fileUse: '使用该文件',
+    fileReplace: '用 r{revision} 替换文件',
+    draftStale: '此流水线现在是 r{revision}。您未保存的编辑基于 r{base}。',
+    draftKeep: '保留我的编辑',
+    draftDiscard: '放弃我的编辑',
+    definitionChanged: '操作完成前流水线已更改，因此未保存任何内容。请查看最新版本，然后重试。',
+    definitionFileChanged:
+      '此流水线的文件在 Quirky 之外被修改，因此未保存任何内容。请先查看文件中的更改。',
+    definitionExists: '该 ID 已被其他流水线或文件使用。请选择其他 ID。',
+    definitionInvalid: '无法使用此版本：{reason}',
+    definitionFailed: '操作失败。请点击刷新，然后重试。'
   }
 }
 

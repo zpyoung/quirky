@@ -475,6 +475,16 @@ describe('web runtime session tab actions', () => {
     expect(takeDueReplays()).toEqual([])
   })
 
+  it('shows the tab again when the host keeps an editor with unsaved edits', async () => {
+    const runtimeCall = closeAnswered(rpcError('runtime_error', 'editor_tab_has_unsaved_draft'))
+
+    await expect(closeTab()).resolves.toBe('failed')
+
+    expect(isHidden()).toBe(false)
+    expectAuthorityRestored()
+    expect(calledMethods(runtimeCall)).toEqual(['session.tabs.close', 'session.tabs.list'])
+  })
+
   it('clears an optimistic close intent when pairing CAS rejects the host call', async () => {
     bridge(vi.fn().mockResolvedValue(rpcError('conflict', 'runtime_environment_replaced')))
 

@@ -6,6 +6,7 @@ import { randomV4Uuid } from '../platform/random-v4-uuid'
 const messageSchema = z.object({
   id: z.string(),
   text: z.string(),
+  prefix: z.string().optional(),
   state: z.enum(['waiting', 'paused', 'uncertain']),
   sessionId: z.string().nullable(),
   tail: z.string().nullable(),

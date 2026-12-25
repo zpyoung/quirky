@@ -158,19 +158,29 @@ Lease takeover: [lease-store.test.ts](../../src/main/fork-heimdall/lease-store.t
 
 ### Native Loops
 
-|                     |                                                                                                                                                                                                                       |
-| ------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Storage owner       | `fork-loops/loops.db` ([database](../../src/main/fork-loops/loop-database.ts))                                                                                                                                        |
-| Stable key          | `(loop_id, n, attempt)`. It isn't passed to the agent or the runtime as an operation id                                                                                                                               |
-| Write order         | Queue item taken → iteration row with an empty prompt → relaunch if needed → prompt text saved → send → check and checkpoint → iteration ended → queue item done ([driver](../../src/main/fork-loops/loop-driver.ts)) |
-| Lease or generation | None                                                                                                                                                                                                                  |
-| Recovery entry      | `start` in [loop-service.ts](../../src/main/fork-loops/loop-service.ts). It closes open iterations as `interrupted` and pauses the loop                                                                               |
-| Observations        | Terminal activity and whether the process is alive                                                                                                                                                                    |
-| Terminal states     | `completed`, `stopped`. `paused` can be resumed                                                                                                                                                                       |
+|                     |                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
+| ------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Storage owner       | `fork-loops/loops.db` ([database](../../src/main/fork-loops/loop-database.ts))                                                                                                                                                                                                                                                                                                                                                                     |
+| Stable key          | `(loop_id, n, attempt)`. It isn't passed to the agent or the runtime as an operation id                                                                                                                                                                                                                                                                                                                                                            |
+| Write order         | Queue item taken → iteration row with an empty prompt → relaunch if needed → prompt text saved → send → check and checkpoint → iteration ended → queue item done ([driver](../../src/main/fork-loops/loop-driver.ts)). An adaptive loop adds: signals measured → observations saved → decision saved → acted on, and an item with its own evidence is done only after that decision ([runner](../../src/main/fork-loops/loop-objective-runner.ts)) |
+| Lease or generation | None                                                                                                                                                                                                                                                                                                                                                                                                                                               |
+| Recovery entry      | `start` in [loop-service.ts](../../src/main/fork-loops/loop-service.ts). It closes open iterations as `interrupted` and pauses the loop                                                                                                                                                                                                                                                                                                            |
+| Observations        | Terminal activity and whether the process is alive. Adaptive loops also store each measurement with the workspace state it describes; a state no one can confirm after a restart is measured again                                                                                                                                                                                                                                                 |
+| Terminal states     | `completed`, `stopped`. `paused` can be resumed                                                                                                                                                                                                                                                                                                                                                                                                    |
 
 After a host restart nothing runs until a person resumes, and resuming repeats the interrupted iteration.
+An adaptive loop measures first and may finish without repeating it. With protected paths it always repeats
+it, and checks what every attempt since the last settled iteration touched.
 **Test**: "pauses loops left running, closes their open iteration, and never auto-resumes" in
-[loop-service.test.ts](../../src/main/fork-loops/loop-service.test.ts). While the host is running, a crashed
+[loop-service.test.ts](../../src/main/fork-loops/loop-service.test.ts), and "reproduces every stored decision
+after a restart" in
+[loop-objective-runner.test.ts](../../src/main/fork-loops/loop-objective-runner.test.ts). A queue item
+stays in flight until its iteration's end is saved, so quitting during the check repeats the same item. An
+adaptive item with its own evidence also stays in flight while it is measured, and is measured again after a
+resume. **Test**: "repeats the same queue item after quitting during its check" in
+[loop-service.test.ts](../../src/main/fork-loops/loop-service.test.ts), and "leaves the item %s for the
+resumed loop" in
+[loop-objective-runner.test.ts](../../src/main/fork-loops/loop-objective-runner.test.ts). While the host is running, a crashed
 iteration is retried once, and a send that fails after writing counts as a crash.
 
 ## What providers can do
@@ -329,7 +339,6 @@ Nobody has shown these either way. Don't build on them.
 - Heimdall: whether an owner brief, or a message to a worker, is sent twice when the host exits before recording it.
 - Heimdall: whether a worker's question can be lost when the host exits while saving it.
 - Native Loops: what a kill between two steps of an iteration leaves, including lost steering notes and an agent with no loop.
-- Native Loops: whether quitting during a check marks its queue item done.
 - Pipelines: whether a changed run revision after a launch leaves the session unbound.
 - Pipelines: what an exit leaves between saving a run that moves to another stage and saving its cursor.
 - Remote owners: what a dropped connection between two real hosts leaves. The fixtures call a second host directly.

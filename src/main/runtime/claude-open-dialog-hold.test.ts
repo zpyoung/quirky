@@ -1,6 +1,11 @@
 import { describe, expect, it } from 'vitest'
 import type { AgentStatusIpcPayload } from '../../shared/agent-status-types'
-import { USER_INPUT_HOLD_CAP_MS, isClaudeDialogHoldingPane } from './claude-open-dialog-hold'
+import { CLAUDE_ROUND25_LINT } from '../../shared/__fixtures__/claude-bash-round25-screens'
+import {
+  USER_INPUT_HOLD_CAP_MS,
+  isClaudeComposerShowing,
+  isClaudeDialogHoldingPane
+} from './claude-open-dialog-hold'
 
 const NOW = 1_000_000_000
 
@@ -65,5 +70,16 @@ describe('isClaudeDialogHoldingPane', () => {
     expect(holds(60_000, null)).toBe(true)
     expect(holds(USER_INPUT_HOLD_CAP_MS + 1, null)).toBe(false)
     expect(holds(USER_INPUT_HOLD_CAP_MS + 1, PERMISSION)).toBe(false)
+  })
+})
+
+describe('isClaudeComposerShowing', () => {
+  it.each([
+    ['after a declined command', CLAUDE_ROUND25_LINT.afterNo, true],
+    ['while the command asks', CLAUDE_ROUND25_LINT.tail, false],
+    ['under a plan approval', PLAN_APPROVAL, false],
+    ['on a blank repaint', [''], false]
+  ])('%s', (_label, screen, expected) => {
+    expect(isClaudeComposerShowing(screen)).toBe(expected)
   })
 })

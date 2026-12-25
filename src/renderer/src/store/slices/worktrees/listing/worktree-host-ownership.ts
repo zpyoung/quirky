@@ -15,6 +15,7 @@ import {
 import { toVisibleWorktree } from './worktree-catalog-visibility'
 import { getPairedWebClientEnvironmentId } from '@/lib/paired-web-client-host'
 import type { WorktreeHostMatchOptions, RepoHostSummary } from './worktree-slice-types'
+import { registeredWorktreeIds } from '../../../../../../shared/worktree/registered-worktree-ids'
 import {
   FOLDER_WORKSPACE_INSTANCE_SEPARATOR,
   getRepoMainWorktreeId
@@ -260,6 +261,12 @@ export function getKnownWorktreeIdsForPurge(
         knownIds.add(worktree.id)
       }
     }
+    // Only this machine's listing names unmounted worktrees; another host's scan can't retire them.
+    if (hostId === LOCAL_EXECUTION_HOST_ID) {
+      for (const id of detected.unmountedWorktreeIds ?? []) {
+        knownIds.add(id)
+      }
+    }
   } else {
     for (const worktree of state.worktreesByRepo[repoId] ?? []) {
       if (worktreeMatchesHost(worktree, hostId, matchOptions)) {
@@ -285,7 +292,7 @@ export function getRemovedWorktreeIdsAfterAuthoritativeScan(
   if (!detected.authoritative) {
     return []
   }
-  const detectedIds = new Set(detected.worktrees.map((worktree) => worktree.id))
+  const detectedIds = registeredWorktreeIds(detected)
   const repo = findRepoOnHost(state.repos, repoId, hostId)
   const folderRootId = repo?.kind === 'folder' ? getRepoMainWorktreeId(repo) : undefined
   return getKnownWorktreeIdsForPurge(state, repoId, hostId).filter(

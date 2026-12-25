@@ -214,7 +214,10 @@ export function useMobileSessionNativeChatDictation(
           return next.text
         }
         if (scopeKey && scopeKey !== nativeChatScopeKeyRef.current) {
-          editMobileNativeChatDraft(scopeKey, apply)
+          if (!editMobileNativeChatDraft(scopeKey, apply)) {
+            keepUndeliveredDictation(text)
+            return true
+          }
         } else {
           nativeChatController.setChatComposerText(apply)
           readChatComposerDictationTarget(scopeKey)?.placeCaret(caret)

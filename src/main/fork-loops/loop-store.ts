@@ -1,13 +1,24 @@
 import { randomUUID } from 'node:crypto'
+import type {
+  LoopDecisionBasis,
+  LoopDecisionRecord
+} from '../../shared/fork-loops/adaptive-decision-record'
+import type {
+  LoopObservation,
+  NewLoopObservation,
+  ObjectiveExplanation
+} from '../../shared/fork-loops/adaptive-observation'
 import type { LoopState, QueueOp } from '../../shared/fork-loops/loop-types'
 import { withImmediateTransaction } from '../fork-heimdall/transaction-scope'
 import type Database from '../sqlite/sync-database'
 import {
   boundCheck,
+  encodeConfig,
   ENDED_LOOP_ITERATIONS_KEPT,
   ITERATION_COLUMNS,
   ITERATION_OUTPUT_TAIL_LIMIT,
   LOOP_COLUMNS,
+  LOOP_READ_COLUMNS,
   LoopStoreError,
   nullableJson,
   patchAssignments,
@@ -30,6 +41,16 @@ import {
   type StoredIteration,
   type StoredLoop
 } from './loop-database'
+import {
+  appendDecision,
+  appendObservations,
+  DECISIONS_KEPT,
+  pruneObservations,
+  readDecisions,
+  readObservations,
+  writeObjective
+} from './loop-objective-records'
+import { encodeAdaptivePauseReason, encodePauseReason } from './loop-objective-schema'
 
 function clamp(value: number, min: number, max: number): number {
   return Math.min(Math.max(value, min), max)
@@ -55,7 +76,7 @@ export class LoopStore {
     return this.write((db) => {
       const timestamp = this.now()
       db.prepare(
-        `INSERT INTO loops (${LOOP_COLUMNS}) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+        `INSERT INTO loops (${LOOP_COLUMNS}) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
       ).run(
         input.id,
         input.worktreeId,
@@ -66,9 +87,9 @@ export class LoopStore {
         input.agent,
         nullableJson(input.launchOverrides),
         input.preset,
-        JSON.stringify(input.config),
+        encodeConfig(input.config),
         input.state,
-        input.pauseReason ?? null,
+        encodePauseReason(input.pauseReason ?? null),
         input.pauseDetail ?? null,
         input.tabId ?? null,
         input.paneKey ?? null,
@@ -81,8 +102,10 @@ export class LoopStore {
         input.nextIterationAt ?? null,
         timestamp,
         timestamp,
-        isEnded(input.state) ? timestamp : null
+        isEnded(input.state) ? timestamp : null,
+        encodeAdaptivePauseReason(input.pauseReason ?? null)
       )
+      writeObjective(db, input.id, null, input.config.adaptive, timestamp)
       return this.requireLoop(db, input.id)
     })
   }
@@ -107,6 +130,9 @@ export class LoopStore {
       db.prepare(
         `UPDATE loops SET ${assignments.map(([column]) => `${column} = ?`).join(', ')} WHERE id = ?`
       ).run(...assignments.map(([, value]) => value), id)
+      if (patch.config) {
+        writeObjective(db, id, current, patch.config.adaptive, this.now())
+      }
       return this.requireLoop(db, id)
     })
   }
@@ -120,10 +146,12 @@ export class LoopStore {
     const db = this.database.connection()
     const rows =
       filter.worktreeId === undefined
-        ? db.prepare(`SELECT ${LOOP_COLUMNS} FROM loops ORDER BY updated_at DESC, rowid DESC`).all()
+        ? db
+            .prepare(`SELECT ${LOOP_READ_COLUMNS} FROM loops ORDER BY updated_at DESC, rowid DESC`)
+            .all()
         : db
             .prepare(
-              `SELECT ${LOOP_COLUMNS} FROM loops WHERE worktree_id = ? ORDER BY updated_at DESC, rowid DESC`
+              `SELECT ${LOOP_READ_COLUMNS} FROM loops WHERE worktree_id = ? ORDER BY updated_at DESC, rowid DESC`
             )
             .all(filter.worktreeId)
     return rows.map(toStoredLoop)
@@ -137,7 +165,7 @@ export class LoopStore {
     return this.write((db) => {
       this.requireLoop(db, loopId)
       db.prepare(
-        `INSERT INTO iterations (${ITERATION_COLUMNS}) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        `INSERT INTO iterations (${ITERATION_COLUMNS}) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
          ON CONFLICT (loop_id, n, attempt) DO UPDATE SET
            prompt_sent = excluded.prompt_sent, started_at = excluded.started_at,
            ended_at = excluded.ended_at, end_reason = excluded.end_reason,
@@ -146,7 +174,8 @@ export class LoopStore {
            markers_json = excluded.markers_json, output_tail = excluded.output_tail,
            tree_before = excluded.tree_before, tree_after = excluded.tree_after,
            protected_path_hits_json = excluded.protected_path_hits_json,
-           checkpoint_commit = excluded.checkpoint_commit, error = excluded.error`
+           checkpoint_commit = excluded.checkpoint_commit, error = excluded.error,
+           queue_claim = excluded.queue_claim`
       ).run(
         loopId,
         input.n,
@@ -165,7 +194,8 @@ export class LoopStore {
         input.treeAfter ?? null,
         input.protectedPathHits ? JSON.stringify(input.protectedPathHits) : null,
         input.checkpointCommit ?? null,
-        input.error ?? null
+        input.error ?? null,
+        input.queueClaim ?? null
       )
       return this.requireIteration(db, loopId, input.n, input.attempt)
     })
@@ -303,8 +333,12 @@ export class LoopStore {
   setQueueItemState(loopId: string, itemId: string, state: QueueItemState): void {
     this.write((db) => {
       const result = db
-        .prepare('UPDATE queue_items SET state = ? WHERE loop_id = ? AND id = ?')
-        .run(state, loopId, itemId)
+        .prepare(
+          `UPDATE queue_items
+           SET claim = claim + (state <> 'in-flight' AND ? = 'in-flight'), state = ?
+           WHERE loop_id = ? AND id = ?`
+        )
+        .run(state, state, loopId, itemId)
       if (Number(result.changes) === 0) {
         throw new LoopStoreError('loop_not_found', `Queue item ${itemId} not found`)
       }
@@ -364,8 +398,41 @@ export class LoopStore {
              )`
         )
         .run(keep)
+      pruneObservations(db, null)
       return Number(result.changes)
     })
+  }
+
+  /** Appends one round of observations, all or none, and returns them as numbered. */
+  recordObservations(
+    loopId: string,
+    observations: readonly NewLoopObservation[]
+  ): LoopObservation[] {
+    return this.write((db) => {
+      const loop = this.requireLoop(db, loopId)
+      const recorded = appendObservations(db, loopId, observations)
+      if (loop.config.adaptive?.objective.kind === 'maintain') {
+        pruneObservations(db, loopId)
+      }
+      return recorded
+    })
+  }
+
+  /** Oldest first, every objective revision included. */
+  listObservations(loopId: string): LoopObservation[] {
+    return readObservations(this.database.connection(), loopId)
+  }
+
+  recordDecision(
+    loopId: string,
+    decision: { at: number; explanation: ObjectiveExplanation; basis: LoopDecisionBasis }
+  ): void {
+    this.write((db) => appendDecision(db, loopId, decision))
+  }
+
+  /** The newest `limit` decisions, oldest first. */
+  listDecisions(loopId: string, limit: number = DECISIONS_KEPT): LoopDecisionRecord[] {
+    return readDecisions(this.database.connection(), loopId, limit)
   }
 
   private write<T>(operation: (db: Database.Database) => T): T {
@@ -380,7 +447,7 @@ export class LoopStore {
   }
 
   private readLoop(db: Database.Database, id: string): StoredLoop | null {
-    const row = db.prepare(`SELECT ${LOOP_COLUMNS} FROM loops WHERE id = ?`).get(id)
+    const row = db.prepare(`SELECT ${LOOP_READ_COLUMNS} FROM loops WHERE id = ?`).get(id)
     return row ? toStoredLoop(row) : null
   }
 

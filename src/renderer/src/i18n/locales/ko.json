@@ -17859,6 +17859,7 @@
         "attachmentUnreadable": "이 메시지의 첨부 파일을 읽을 수 없어 메시지가 전송되지 않았습니다.",
         "emptyMessage": "이 메시지가 비어 있어 전송되지 않았습니다.",
         "commandUnavailable": "이 명령은 {{agent}} 채팅에서 사용할 수 없어 전송되지 않았습니다.",
+        "commandRunsAlone": "{{agent}} 채팅에서는 이 명령을 메시지로 실행할 수 없어 전송되지 않았습니다. 대신 /{{command}}만 단독으로 실행하세요.",
         "queueFull": "에이전트를 기다리는 메시지가 너무 많아 이 메시지는 전송되지 않았습니다.",
         "writeFailed": "Quirky가 이 메시지를 에이전트에 전달하지 못해 전송되지 않았습니다.",
         "cancelled": "이 메시지는 에이전트가 처리를 시작하기 전에 철회되었습니다.",
@@ -18593,6 +18594,13 @@
           "description": "선택한 탭을 닫습니다. 고정된 탭은 열린 상태로 유지됩니다.",
           "confirm": "탭 닫기"
         }
+      }
+    },
+    "editor": {
+      "unsavedCombinedDiff": {
+        "closeTitle": "저장하지 않고 닫을까요?",
+        "closeDescription": "다음 파일에는 모든 변경 사항 보기에서 편집하고 저장하지 않은 내용이 있습니다. 창을 닫으면 삭제됩니다.",
+        "discardEdits": "편집 내용 버리기"
       }
     },
     "workspace": {

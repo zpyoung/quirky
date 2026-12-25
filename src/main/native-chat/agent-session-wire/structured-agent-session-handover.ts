@@ -26,6 +26,7 @@ import {
   type StructuredAgentSessionCommandHandoverContext
 } from './structured-agent-session-command-turn'
 import type { StructuredAgentSessionDeliveryOrder } from './structured-agent-session-delivery-order'
+import { spendCarriedContext } from './structured-agent-session-carried-context'
 import { carriedStoppedHistory } from './structured-agent-session-stopped-history-selection'
 import { withStoppedHistory } from '../../../shared/agent-session-stopped-history'
 import {
@@ -265,9 +266,12 @@ export async function beginSubmissionHandover(
           releaseBaseline?.()
         }
         if (outcome?.state === 'accepted' || outcome?.state === 'admitted') {
-          await handoff?.markSent()
-          await consult?.markSent()
-          await note?.markSent().catch(() => undefined)
+          const fileNote = note
+          await spendCarriedContext(ctx.journal, clientMessageId, [
+            ...(handoff ? [handoff] : []),
+            ...(consult ? [consult] : []),
+            ...(fileNote ? [{ markSent: () => fileNote.markSent().catch(() => undefined) }] : [])
+          ])
           await recordPickedSkills(ctx, clientMessageId, turnScope, pickedSkills)
           await ctx.recordRanOptions?.({
             message: submission.options,

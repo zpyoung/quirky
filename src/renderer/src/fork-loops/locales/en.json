@@ -154,6 +154,7 @@
           "capTime": "Time cap reached",
           "crashed": "The agent kept crashing",
           "interruptedByRestart": "Interrupted by an app restart",
+          "measurementUnavailable": "The goal could not be measured",
           "noProgress": "No progress in recent iterations",
           "protectedPath": "Touched a protected path",
           "queueExhausted": "The queue is empty",
@@ -244,6 +245,17 @@
           "keepRunning": "Keep running",
           "failed": "Could not update the loop, so the tab stays open."
         }
+      },
+      "host": {
+        "lost": "Quirky can't reach this host. Actions return when it reconnects.",
+        "unconfirmed": "Waiting for this host to confirm the loop's current state. Actions return when it answers.",
+        "tooOld": "This host's Quirky version doesn't support this action. Update Quirky on the host.",
+        "ambiguous": "More than one host has this workspace, so Quirky can't tell which one runs the loop. Open the workspace from the host you want.",
+        "sshUnsupported": "Loops can't run in this workspace because Quirky isn't running on its SSH host.",
+        "changed": "This host changed before Quirky could send this. Check the loop, then try again.",
+        "noAnswer": "Quirky lost contact before the host answered. It won't send this again.",
+        "lastUpdated": "Last updated {{time}}. This may be out of date.",
+        "outOfDate": "Out of date"
       }
     }
   }

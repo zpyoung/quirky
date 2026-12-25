@@ -7,7 +7,8 @@
  * handle is stored and sent lives in agent-session-provider-handle-encoding.ts.
  *
  * Resumes extend the chain, forks start a new identity root, and the chain records which is which
- * so a fork is never presented as a resume. A creation the provider never saved can be superseded
+ * so a fork is never presented as a resume. A run of resumes keeps only its latest link: they all
+ * continue one conversation. A creation the provider never saved can be superseded
  * by a new creation, which takes its place instead of standing beside it: the unsaved handle was
  * never a conversation to continue. A saved conversation the provider could not restore is instead
  * replaced: a new creation follows it and names it, so the chain still says what the agent forgot
@@ -202,7 +203,21 @@ export function appendAgentSessionProviderHandleLink(
   chain: AgentSessionProviderHandleChain,
   link: AgentSessionProviderHandleLink
 ): AgentSessionProviderHandleLink[] {
-  return appendLink(chain, link, false)
+  const next = keepLatestOfRepeatedResumes(appendLink(chain, link, false))
+  if (next.length > MAX_AGENT_SESSION_PROVIDER_HANDLE_LINKS) {
+    // Why: every link left says where this conversation came from, so refuse rather than drop one.
+    throw new Error('agent_session_provider_handle_chain_overflow')
+  }
+  return next
+}
+
+/** Append-time only: stored chains hold long resume runs, and validation must still accept them. */
+function keepLatestOfRepeatedResumes(
+  chain: AgentSessionProviderHandleChain
+): AgentSessionProviderHandleLink[] {
+  return chain.filter(
+    (link, index) => link.origin !== 'resumed' || chain[index + 1]?.origin !== 'resumed'
+  )
 }
 
 /** `supersededHead`: the replacement already took the place of a creation no longer in `chain`. */
@@ -277,11 +292,6 @@ function appendNewLink(
   if (findAgentSessionProviderHandleLink(chain, link.linkId)) {
     // Why: the lease names its exact proof by link id; reuse would make that reference ambiguous.
     throw new Error('agent_session_provider_handle_invalid')
-  }
-  if (chain.length >= MAX_AGENT_SESSION_PROVIDER_HANDLE_LINKS) {
-    // Why: dropping older links would erase fork provenance, so refuse and let the caller roll
-    // the journal epoch instead of silently losing where this conversation came from.
-    throw new Error('agent_session_provider_handle_chain_overflow')
   }
   return [...chain, link]
 }

@@ -17,6 +17,8 @@ import { helperQuestionAnswerer } from './helper-question-answerer'
 import { deliverQuestionAnswer } from '../../../../orchestration/question-answer-delivery'
 import { withAnswerNext } from '../receipt-next'
 import { supersededReplyWarning } from './superseded-reply-warning'
+import { replyToRunHome } from './reply-remote'
+import { sendFederatedControlMail } from './send-control-mail'
 import {
   ReplyParams,
   InboxParams,
@@ -33,12 +35,15 @@ export const ORCHESTRATION_MESSAGE_METHODS = [
     handler: async (
       params,
       {
+        orchestrationCompatibilityCallerAuthority,
         orchestrationCompatibilityEvidence,
         orchestrationCaller,
         runtime,
         legacyCoordinatorRunId,
+        revalidateLegacyCoordinator,
         recordMutationReceipt,
-        replayedMutationReceipt
+        replayedMutationReceipt,
+        signal
       }
     ) => {
       const replayNudge = readMutationReplayNudge(replayedMutationReceipt)
@@ -119,16 +124,6 @@ export const ORCHESTRATION_MESSAGE_METHODS = [
           duplicate: answered.duplicate
         })
         if (federated) {
-          db.enqueueFederationRelay({
-            dispatchId: question.dispatch_id,
-            direction: 'to_worker',
-            kind: 'reply',
-            payload: JSON.stringify({
-              questionId: question.message_id,
-              answerMessageId: answered.message.id,
-              body: params.body
-            })
-          })
           return recordReceiptBeforeNudge(
             recordMutationReceipt,
             receipt,
@@ -141,24 +136,64 @@ export const ORCHESTRATION_MESSAGE_METHODS = [
         )
       }
 
+      const from = params.from ?? original.to_handle
+      const mail = {
+        subject: `Re: ${original.subject}`,
+        body: params.body,
+        threadId: original.thread_id ?? original.id
+      }
+      const warning = supersededReplyWarning(db, original)
+      const warnings = warning ? { warnings: [warning] } : {}
+      const runHomeReply = replyToRunHome({
+        original,
+        reply: mail,
+        runtime,
+        db,
+        from,
+        callerSession: orchestrationCaller,
+        callerAuthority: orchestrationCompatibilityCallerAuthority,
+        signal
+      })
+      if (runHomeReply) {
+        const receipt = await runHomeReply
+        db.markAsRead([original.id])
+        return { ...receipt, message: { id: receipt.relay.messageId }, ...warnings }
+      }
+
       const recipient = resolveReplyRecipient({
         runtime,
         db,
         originalFrom: original.from_handle,
         originalRunId: original.run_id
       })
-      const warning = supersededReplyWarning(db, original)
-      db.markAsRead([original.id])
-      const reply = db.insertMessage({
-        from: params.from ?? original.to_handle,
+      const federatedReply = sendFederatedControlMail({
+        params: mail,
+        runtime,
+        db,
+        from,
         to: recipient.to,
-        subject: `Re: ${original.subject}`,
-        body: params.body,
-        threadId: original.thread_id ?? original.id,
+        messageRunId: recipient.runId,
+        revalidateLegacyCoordinator,
+        recordMutationReceipt,
+        // Released CLIs print message.id from every reply receipt.
+        withSendWarnings: (receipt) => ({
+          ...receipt,
+          message: { id: receipt.relay.messageId },
+          ...warnings
+        })
+      })
+      db.markAsRead([original.id])
+      if (federatedReply !== undefined) {
+        return federatedReply
+      }
+      const reply = db.insertMessage({
+        from,
+        to: recipient.to,
+        ...mail,
         runId: recipient.runId
       })
 
-      const receipt = { message: exposeMessage(reply), ...(warning ? { warnings: [warning] } : {}) }
+      const receipt = { message: exposeMessage(reply), ...warnings }
       return recordReceiptBeforeNudge(recordMutationReceipt, receipt, () =>
         runtime.notifyMessageArrived(reply.to_handle, reply.type)
       )

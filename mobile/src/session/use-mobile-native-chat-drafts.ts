@@ -59,7 +59,7 @@ export function useMobileNativeChatDrafts(args: {
   composerText: string
   setComposerText: Dispatch<SetStateAction<string>>
   /** Append after existing typing (newline-joined); a queued card's Edit copy lands here.
-   *  False when nothing was appended: no active draft, or no text. */
+   *  False when nothing was appended: no active draft, a closed chat, or no text. */
   appendComposerText: (text: string) => boolean
   getComposerEditGeneration: () => number
   pending: MobileNativeChatPendingMessage[]
@@ -140,10 +140,9 @@ export function useMobileNativeChatDrafts(args: {
         return false
       }
       composerEditGenerationRef.current += 1
-      editMobileNativeChatDraft(draftKey, (current) =>
+      return editMobileNativeChatDraft(draftKey, (current) =>
         current.length === 0 ? text : `${current}\n${text}`
       )
-      return true
     },
     [draftKey]
   )

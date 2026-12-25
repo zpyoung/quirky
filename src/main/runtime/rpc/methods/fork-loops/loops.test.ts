@@ -1,6 +1,9 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { LOOPS_CHANNELS } from '../../../../../shared/fork-loops/api'
-import { LOOPS_RUNTIME_CAPABILITY } from '../../../../../shared/fork-loops/capability'
+import {
+  LOOPS_ADAPTIVE_RUNTIME_CAPABILITY,
+  LOOPS_RUNTIME_CAPABILITY
+} from '../../../../../shared/fork-loops/capability'
 import type {
   CheckOutcome,
   LoopConfig,
@@ -166,9 +169,11 @@ describe('loops RPC registration', () => {
     }
   })
 
-  it('advertises the loops capability', () => {
+  it('advertises the loops capabilities', () => {
     expect(RUNTIME_CAPABILITIES).toContain(LOOPS_RUNTIME_CAPABILITY)
     expect(LOOPS_RUNTIME_CAPABILITY).toBe('loops.v1')
+    expect(RUNTIME_CAPABILITIES).toContain(LOOPS_ADAPTIVE_RUNTIME_CAPABILITY)
+    expect(LOOPS_ADAPTIVE_RUNTIME_CAPABILITY).toBe('loops.adaptive.v1')
   })
 })
 
@@ -186,6 +191,33 @@ describe('loops RPC params', () => {
     expect(
       findMethod(LOOPS_CHANNELS.iterations).params.safeParse({ loopId: 'a', limit: 20 }).success
     ).toBe(true)
+  })
+
+  it('takes an objective on create and edit, but not beside a done check', () => {
+    const adaptive = {
+      version: 1,
+      evidenceScope: 'queue-item',
+      objective: {
+        kind: 'complete',
+        signals: [
+          {
+            id: 'tests',
+            required: true,
+            runWhen: 'every-iteration',
+            probe: { kind: 'command', command: 'pnpm test', timeoutSeconds: 60 }
+          }
+        ]
+      }
+    }
+    const create = findMethod(LOOPS_CHANNELS.create).params
+    const params = { ...CREATE_PARAMS, config: { ...CREATE_PARAMS.config, adaptive } }
+    expect(create.parse(params)).toEqual(params)
+    const done = { evaluator: { condition: 'tests are green' } }
+    expect(create.safeParse({ ...params, config: { ...params.config, done } }).success).toBe(false)
+    const edit = findMethod(LOOPS_CHANNELS.edit).params
+    for (const patch of [{ adaptive }, { adaptive: null }]) {
+      expect(edit.parse({ loopId: 'a', patch })).toEqual({ loopId: 'a', patch })
+    }
   })
 
   it.each<[string, Record<string, unknown>]>([

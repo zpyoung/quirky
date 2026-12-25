@@ -12,6 +12,7 @@ import {
   agentSessionFailureWords,
   type AgentJournalDispatchRejection
 } from '../../shared/agent-session-failure-words'
+import { claudeCommandClearsConversation } from '../../shared/agent-session-conversation-command'
 import { TUI_AGENT_DISPLAY_NAMES } from '../../shared/tui-agent-display-names'
 import { claudeRecord } from './claude-structured-item-translation'
 
@@ -207,6 +208,15 @@ function claudeDispatchPrompt(content: readonly unknown[]): string | null {
  *  here either, so leading whitespace really does mean no command runs. */
 export function claudeDispatchInvokesSlashCommand(content: readonly unknown[]): boolean {
   return claudeDispatchPrompt(content)?.startsWith('/') === true
+}
+
+/** Whether the CLI would answer by moving to a new session id, whose frames Quirky does not admit. */
+export function claudeDispatchClearsConversation(
+  content: readonly unknown[],
+  reported: readonly { name: string }[] | undefined
+): boolean {
+  const name = /^\/(\S+)/.exec(claudeDispatchPrompt(content) ?? '')?.[1]
+  return name !== undefined && claudeCommandClearsConversation(name, reported)
 }
 
 /**
