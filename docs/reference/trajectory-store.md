@@ -101,8 +101,8 @@ deleted bytes in its write log, even after `OPTIMIZE`, `COMPACT` and `VACUUM`. T
 exported: `quirky observe status` says so next to a confirmed erase.
 
 Its audit log also keeps the text of each query, including the project key. We found no way to turn
-that off, so SQLite remains the baseline in the [storage trial](trace-storage-trial.md). FAB-70 decides
-which store Quirky adopts.
+that off. For this and other reasons SQLite stays the store that answers, and TrajectDB an optional export:
+see the [workload comparison](trace-storage-trial.md#workload-comparison).
 
 ## Limits
 
