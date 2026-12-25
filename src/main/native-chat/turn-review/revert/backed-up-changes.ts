@@ -21,7 +21,7 @@ export type BackedUpChange = {
 /** The kept copy with this name, or null when it is gone or damaged. */
 export type ReadBackup = (sha256: string) => Promise<Buffer | null>
 
-export type BackedUpWrite =
+type BackedUpWrite =
   | { state: 'written' }
   | {
       state: 'put-back'

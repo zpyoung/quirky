@@ -22,7 +22,7 @@ import { unprovenReason } from './turn-undo-reasons'
 const JUDGING_MS = 1_000
 const JUDGING_STEP_MS = 50
 
-export type TurnUndoCardTurn = {
+type TurnUndoCardTurn = {
   sessionId: string
   turnId: string
   /** The folder the agent ran in. */

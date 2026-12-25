@@ -33,7 +33,7 @@ function listed(names: readonly string[], separator: string, format: (name: stri
 
 /** What changed the files a note names. A revert's note has no prefix. */
 const NOTE_PREFIXES = { undone: 'undone:', 'left-by-failed-undo': 'undo-left:' } as const
-export type UndoFileChange = keyof typeof NOTE_PREFIXES
+type UndoFileChange = keyof typeof NOTE_PREFIXES
 
 export const undoNoteId = (change: UndoFileChange, operationId: string): string =>
   `${NOTE_PREFIXES[change]}${operationId}`

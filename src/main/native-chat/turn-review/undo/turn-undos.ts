@@ -34,7 +34,7 @@ export type TurnUndoWorkspace = {
   root: string | null
 }
 
-export type TurnUndosDeps = {
+type TurnUndosDeps = {
   versions: Pick<EditVersions, 'ofTurn'>
   records: TurnUndoRecords
   workspace(sessionId: string): Promise<TurnUndoWorkspace | null>

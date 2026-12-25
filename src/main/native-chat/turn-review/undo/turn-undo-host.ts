@@ -32,7 +32,7 @@ import { turnChangesWithUndo } from './turn-undo-card'
 import type { StoredTurnUndo, TurnUndoRecords } from './turn-undo-records'
 import { TurnUndos, type TurnUndoWorkspace } from './turn-undos'
 
-export type HostTurnUndoDeps = {
+type HostTurnUndoDeps = {
   context: () => StructuredAgentSessionMutationContext
   checkpoints: () => Pick<
     StructuredAgentSessionRewindCheckpoints,

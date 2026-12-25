@@ -35,7 +35,7 @@ CREATE TABLE IF NOT EXISTS journal_turn_undo_backups (
 );
 `
 
-export const TURN_UNDO_BOUNDS = {
+const TURN_UNDO_BOUNDS = {
   /** Undos a chat keeps an answer for. */
   chatUndos: 200,
   /** Copies of replaced files a chat keeps besides those of its newest undo. */
@@ -51,7 +51,7 @@ const FailureSchema = z.object({
   path: z.string().optional(),
   differs: z.array(z.string())
 })
-export type TurnUndoFailure = z.infer<typeof FailureSchema>
+type TurnUndoFailure = z.infer<typeof FailureSchema>
 
 const RowSchema = z.object({
   id: z.number(),
@@ -84,7 +84,7 @@ export type StoredTurnUndo = {
   failure: TurnUndoFailure | null
 }
 
-export type NewTurnUndo = Pick<
+type NewTurnUndo = Pick<
   StoredTurnUndo,
   'sessionId' | 'operationId' | 'turnId' | 'folder' | 'changes' | 'files'
 > & { previewId: string }

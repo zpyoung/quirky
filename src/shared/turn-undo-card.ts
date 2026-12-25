@@ -5,7 +5,7 @@ import { z } from 'zod'
 import type { TurnChangesFile } from './agent-session-journal-v1-items'
 import { openEnum } from './zod-salvage'
 
-export const TURN_UNDO_REASONS = [
+const TURN_UNDO_REASONS = [
   // Quirky can't prove what Pi wrote.
   'not-saved',
   'expired',
@@ -32,8 +32,8 @@ export type TurnUndoReason = (typeof TURN_UNDO_REASONS)[number]
 
 export const TurnUndoReasonSchema = openEnum(TURN_UNDO_REASONS, undefined).optional()
 
-export const TURN_UNDO_FILE_STATES = ['proven', 'unproven', 'undone', 'left-alone'] as const
-export type TurnUndoFileState = (typeof TURN_UNDO_FILE_STATES)[number]
+const TURN_UNDO_FILE_STATES = ['proven', 'unproven', 'undone', 'left-alone'] as const
+type TurnUndoFileState = (typeof TURN_UNDO_FILE_STATES)[number]
 
 /** One file Pi's edit tools changed, as its turn's card records it. */
 export type TurnUndoCardFile = {
@@ -67,7 +67,7 @@ export type TurnUndoRow = {
   reason?: TurnUndoReason
 }
 
-export type TurnUndoRows = {
+type TurnUndoRows = {
   /** What Pi's own edits did, which Undo can take back or already did. */
   pi: TurnUndoRow[]
   /** Everything else that changed, with why Undo has no part in it where Pi edited it too. */

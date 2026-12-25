@@ -16,7 +16,7 @@ export type TurnUndoPreviewFile = {
   keepsLaterEdits?: boolean
 }
 
-export const TURN_UNDO_REFUSALS = [
+const TURN_UNDO_REFUSALS = [
   'changed',
   'busy',
   'gone',

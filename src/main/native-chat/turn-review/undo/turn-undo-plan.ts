@@ -26,9 +26,9 @@ import { movedOnReason, preventedReason } from './turn-undo-reasons'
 /** What the windows hold is merged where the files are, so it doesn't rule out a replay. */
 const NOTHING_UNSAVED = { texts: [], silentPaths: [], combinedDiffPaths: [] }
 
-export type TurnUndoPlanDeps = WindowHoldDeps & { versions: Pick<EditVersions, 'ofTurn'> }
+type TurnUndoPlanDeps = WindowHoldDeps & { versions: Pick<EditVersions, 'ofTurn'> }
 
-export type TurnUndoRequest = {
+type TurnUndoRequest = {
   sessionId: string
   turnId: string
   /** Every file Pi edited when null. */
