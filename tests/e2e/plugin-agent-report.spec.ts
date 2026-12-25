@@ -57,7 +57,11 @@ const CODING_REPORTS = [
   {
     name: 'review',
     title: 'Review of the retry change',
-    shows: ['r-1 · high · A permanent error keeps the list polling', 'the agent says it passed']
+    shows: [
+      'r-1 · high · A permanent error keeps the list polling',
+      '[x] Security review passed',
+      'the agent says it passed'
+    ]
   },
   {
     name: 'behavior',
@@ -67,12 +71,17 @@ const CODING_REPORTS = [
   {
     name: 'plan',
     title: 'Move the plugin list to the host',
-    shows: ['after contract, host', 'Removing the old store']
+    shows: ['client · Ask the host first', 'after contract, host', 'Removing the old store']
   },
   {
     name: 'benchmark',
     title: 'Cold start before and after',
-    shows: ['-27.3%', 'no percentage: the baseline is 0', 'not compared: the units differ']
+    shows: [
+      'cold · Cold start',
+      '-27.3%',
+      'no percentage: the baseline is 0',
+      'not compared: the units differ'
+    ]
   }
 ]
 const CONTROLS = ['button', 'a', 'input', 'select', 'textarea', '[role="button"]', ':disabled']
@@ -89,6 +98,8 @@ async function expectCodingReport(
   }
   const controls = CONTROLS.map((control) => `[data-view-node] ${control}`).join(', ')
   await expect(report.locator(controls)).toHaveCount(0)
+  // The summary is a reply of its own, where Markdown could draw a box that looks ticked.
+  await expect(chat.locator('.qmd input, .qmd :disabled')).toHaveCount(0)
   await expect
     .poll(() => report.evaluate((element) => element.scrollWidth - element.clientWidth))
     .toBeLessThanOrEqual(1)

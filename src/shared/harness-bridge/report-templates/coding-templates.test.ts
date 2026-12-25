@@ -1,4 +1,8 @@
 import { readFileSync } from 'node:fs'
+import type { Nodes } from 'mdast'
+import remarkGfm from 'remark-gfm'
+import remarkParse from 'remark-parse'
+import { unified } from 'unified'
 import { describe, expect, it } from 'vitest'
 import { z } from 'zod'
 import type { VerificationChecklist, VerificationItem } from '../../verification-checklist'
@@ -64,6 +68,36 @@ function contents({ type, props = {} }: ViewNode): string[] {
   ]
 }
 const visible = (spec: { root: ViewNode }) => nodes(spec.root).flatMap(contents)
+/** The words of a summary once Markdown has been read, a line for each paragraph. */
+function read(summary: string): string {
+  const words = (each: Nodes): string =>
+    'value' in each
+      ? each.value
+      : 'children' in each
+        ? each.children.map(words).join('') + (each.type === 'paragraph' ? '\n' : '')
+        : ''
+  return words(unified().use(remarkParse).use(remarkGfm).parse(summary))
+}
+
+/** What each row of a report says, by the id the row starts with. */
+const byId = (rows: string[], ids: string[]) =>
+  Object.fromEntries(
+    ids.map((id) => {
+      const own = rows.filter((row) => row.startsWith(`${id} · `))
+      expect(own).toHaveLength(1)
+      return [id, own[0] ?? '']
+    })
+  )
+const viewRows = ({ root }: { root: ViewNode }) =>
+  nodes(root).flatMap(({ type, props = {}, children = [] }) => {
+    const { rows = [], title } = z
+      .looseObject({ rows: z.array(z.unknown()).optional(), title: z.string().optional() })
+      .parse(props)
+    return type === 'section'
+      ? [[title, ...children.flatMap(contents)].join('\n')]
+      : rows.map((row) => contents({ type, props: { rows: [row] } }).join('\n'))
+  })
+
 const numbers = (text: string) => new Set(text.match(/\d+(?:\.\d+)?/g))
 const node = (spec: { root: ViewNode }, id: string) =>
   nodes(spec.root).find((each) => each.id === id)
@@ -106,27 +140,42 @@ describe.each(EACH)('the %s template', (_name, report) => {
   it('says in its text every value and number the view shows', () => {
     const { spec, summary } = drawn(report)
     const shown = visible(spec).map((text) => text.replace(/ \(recommended\)$/, ''))
-    expect(shown.filter((text) => !summary.includes(text))).toEqual([])
-    expect(numbers(shown.join('\n'))).toEqual(numbers(summary))
+    const text = read(summary)
+    expect(shown.filter((each) => !text.includes(each))).toEqual([])
+    expect(numbers(shown.join('\n'))).toEqual(numbers(text))
   })
 
   it('keeps each id with its own row when the rows change places or labels', () => {
-    const named = (each: Report) =>
-      new Map(drawn(each).decision?.options.map(({ id, label }) => [id, label]))
-    const items = report.data.items
-    const reversed = drawn(withData(report, { items: items.toReversed() }))
-    expect(named(withData(report, { items: items.toReversed() }))).toEqual(named(report))
-    expect(reversed.decision?.recommended).toBe(drawn(report).decision?.recommended)
-    const relabelled = items.map((item) => ({
-      ...item,
-      ...('label' in item ? { label: 'Another name' } : { trigger: 'Another name' })
-    }))
-    expect([...named(withData(report, { items: relabelled })).keys()]).toEqual([
-      ...named(report).keys()
-    ])
-    for (const { id } of items) {
-      expect(reversed.summary).toContain(`${id} · `)
+    const { items } = report.data
+    const ids = items.map(({ id }) => id)
+    const rowsOf = (rows: Report['data']['items']) => {
+      const { spec, summary } = drawn(withData(report, { items: rows }))
+      return [byId(viewRows(spec), ids), byId(read(summary).split('\n'), ids)]
     }
+    const renamed = items.map((item) => ({
+      ...item,
+      ['label' in item ? 'label' : 'trigger']: `Another name for ${item.id}`
+    }))
+    for (const rows of [items, renamed]) {
+      const asWritten = rowsOf(rows)
+      for (const row of rows) {
+        // A result nobody knows was neither observed nor projected.
+        const values = row.value === null ? [row.label] : Object.values(row).flat()
+        for (const said of asWritten) {
+          expect(values.filter((value) => !said[row.id]?.includes(String(value ?? '')))).toEqual([])
+        }
+      }
+      expect(rowsOf(rows.toReversed())).toEqual(asWritten)
+    }
+  })
+
+  it('names the same rows, and the same recommendation, in what it hands on', () => {
+    const { decision } = drawn(report)
+    const reversed = drawn(withData(report, { items: report.data.items.toReversed() })).decision
+    const named = (options = decision?.options ?? []) =>
+      options.toSorted((one, other) => one.id.localeCompare(other.id))
+    expect(reversed?.recommended).toBe(decision?.recommended)
+    expect(named(reversed?.options)).toEqual(named())
   })
 
   it('refuses a second row with the same id, and content it has no place for', () => {
@@ -153,6 +202,43 @@ describe.each(EACH)('the %s template', (_name, report) => {
       expect(text).toMatch(/completeness not stated/)
     }
   })
+})
+
+/** Every field at the most it takes, so nothing it accepts is refused later without a name. */
+it.each(EACH)('draws the %s template with every text as long as it may be', (name, report) => {
+  const longest = (value: unknown, key = ''): unknown => {
+    if (Array.isArray(value)) {
+      return value.map((each) => longest(each, key))
+    }
+    if (typeof value === 'object' && value !== null) {
+      return Object.fromEntries(
+        Object.entries(value).map(([own, each]) => [own, longest(each, own)])
+      )
+    }
+    const kept = ['severity', 'kind', 'coverage', 'claim', 'recommended', 'needs']
+    if (typeof value !== 'string' || kept.includes(key)) {
+      return value
+    }
+    const length = { unit: 16, baselineUnit: 16, revision: 100, baseRevision: 100 }[key] ?? 240
+    return key === 'id' ? value : 'x'.repeat(length)
+  }
+  const data = z
+    .looseObject({ items: z.array(z.record(z.string(), z.unknown())) })
+    .parse(longest(report.data))
+  const room = (id: unknown) => 120 - `${String(id)} ·  (recommended)`.length
+  const items = data.items.map((item) =>
+    name === 'decision' ? { ...item, label: 'x'.repeat(room(item.id)) } : item
+  )
+  expect(problems({ ...report, title: 'x'.repeat(120), data: { ...data, items } })).toEqual([])
+})
+
+it('names the option whose label is too long for its row, recommended or not', () => {
+  const [first, ...rest] = FIXTURES.decision.data.items
+  const items = [first, ...rest.map((item) => ({ ...item, label: 'x'.repeat(100) }))]
+  expect(problems(withData(FIXTURES.decision, { items }))).toEqual([
+    'data.items[1].label: must be at most 97 characters with this id',
+    'data.items[2].label: must be at most 99 characters with this id'
+  ])
 })
 
 it('writes its own summary, and refuses one from the agent', () => {
@@ -339,7 +425,7 @@ describe('a review of behavior', () => {
 
   it('keeps the words of a condition, and never makes a suggested test a result', () => {
     const { spec, summary } = drawn(behavior, checklist({}))
-    for (const text of [summary, visible(spec).join('\n')]) {
+    for (const text of [read(summary), visible(spec).join('\n')]) {
       expect(text).toContain(
         'If the error is permanent, this could poll for as long as the app is open'
       )

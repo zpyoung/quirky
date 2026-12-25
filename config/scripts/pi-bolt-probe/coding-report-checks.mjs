@@ -46,6 +46,13 @@ export default extension
 
 const nodesOf = (node) => [node, ...(node.children ?? []).flatMap(nodesOf)]
 const drawn = (view) => nodesOf(JSON.parse(view.spec.head).root)
+/** What each row of a view says, starting with its id. */
+const rowsOf = (view) =>
+  drawn(view).flatMap(({ type, props, children }) =>
+    type === 'section'
+      ? [`${props.title} ${JSON.stringify(children)}`]
+      : (props?.rows ?? []).map((row) => (row.cells ? [row.label, ...row.cells] : row).join(' '))
+  )
 
 /** Calls the tools a message names one after another, each once the one before it has ended. */
 function inTurn(script) {
@@ -83,10 +90,18 @@ const everyTemplate = (worktree) => ({
         nodeTypes(JSON.parse(view.spec.head).root).every((type) => INERT_NODES.includes(type))
       )
       const summary = said.find((text) =>
-        data.items.every((item) => text.includes(`${item.id} · `))
+        data.items.every((item) => text.includes(`\n- ${item.id} · `))
       )
-      assert.ok(data.items.every((item) => view.spec.head.includes(`${item.id} · `)))
+      const inText = summary.replaceAll('`', '').split('\n- ')
+      for (const { id: row, label, trigger } of data.items) {
+        for (const rows of [rowsOf(view), inText]) {
+          const own = rows.filter((each) => each.startsWith(`${row} · `))
+          assert.equal(own.length, 1, `${id}: ${row}`)
+          assert.ok(own[0].includes(label ?? trigger), own[0])
+        }
+      }
       assert.ok(summary.includes('Reported by: the agent'))
+      assert.doesNotMatch(summary, /^- \[[ x]\]/m)
       assert.ok(onPhone.includes(`Visual: ${title}. Open on desktop.`))
     }
     // An unknown the model wrote as null stays unknown once Pi has checked the arguments.
