@@ -179,6 +179,8 @@ export type StageDecisionRecord = {
   settledBy?: Extract<ScopeEvent, { kind: 'scope.decision.settled' }>['settledBy']
   /** How many sessions the stage had when this was answered; absent on older records. */
   sessionsWhenSettled?: number
+  /** The start that wasn't confirmed yet when this was answered, so it is about that agent's work. */
+  startWhenSettled?: string
 }
 
 /** A decision request saved before it is sent, until its card is recorded or refused. */
@@ -254,9 +256,17 @@ export type StageRunState = {
     reportKey?: string
     /** Its author handed the work over before the start was confirmed. */
     awaitsReview?: true
-    /** Kept while the reply is unknown, to repeat it as it was. */
-    unanswered?: StageStartRequest
+    /** Set while the reply is unknown. What was asked for is kept apart, because tools answer with the run. */
+    unanswered?: true
+    asks: number
+    askedAt: string
+    /** Its agent named this start in a report, so one is at work. */
+    reported?: true
+    /** Sessions that ended while this was unanswered; one of them can be its own. */
+    ended?: { sessionId: string; at: string; outcome: string }[]
   }
+  /** Starts given up without an answer. */
+  abandonedStarts?: number
   /** The failed attempt after which the running session was left to go on. */
   keptSession?: { attempts: number; requested: HandoffPolicy; reason: string }
   /** Progress advice after each failed attempt, oldest first; absent unless the stage asks for it. */

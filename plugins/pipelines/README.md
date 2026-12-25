@@ -67,6 +67,7 @@ A stage with rounds can set it for each side (`rounds.check.handoff`, `rounds.fi
 - **Limits stay:** a new session doesn't reset attempts, relaunches, spending or approvals. A lost session uses one of `limits.relaunches`, unless the owner allowed another round, or it was a reviewer whose last verdict rejected the work: then the fixer starts. The limit covers every side of a stage where one side has a handoff.
 - **Lost agents:** replacing one needs Workstreams to report that its session ended. Workstreams doesn't yet, so a crashed agent stays in place.
 - **When it pauses:** a required resource that is withdrawn, changed or can't be read asks the owner instead of starting. Nothing reads resources yet, so a required one always pauses. A start whose reply was lost is repeated as it was, because its agent may be at work.
+- **When no repeat is answered:** after five asks, about a minute apart, the stage goes on by itself if the agent has reported. Run History then shows its session as `unconfirmed:<id>`, without a cost. Otherwise the owner is asked, and **Try again** starts another agent in its place with the current settings.
 - **Late results:** the start is saved before the agent is launched, and from then on a hand-over or review with an older `handoffId` is refused. A reviewer's `handoffId` is described under [Which reviewer reported](#which-reviewer-reported).
 - **Workstreams:** a workstream's coordinator starts its own agents, so this applies to one-off runs.
 

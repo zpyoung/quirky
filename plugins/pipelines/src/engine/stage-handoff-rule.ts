@@ -35,7 +35,9 @@ export function wasLost(state: StageRunState, session: StageSessionBinding): boo
     !state.decisions.some(
       (decision) =>
         isAboutTheWork(decision) &&
-        decision.sessionsWhenSettled === state.sessions.indexOf(session) + 1
+        (decision.startWhenSettled
+          ? decision.startWhenSettled === session.handoff?.id
+          : decision.sessionsWhenSettled === state.sessions.indexOf(session) + 1)
     )
   )
 }
@@ -126,7 +128,11 @@ export function nextStageSession(
   const answers = answersForAnotherAgent(state)
   const checked = wasHandedOver(state, last)
   const lost = wasLost(state, last)
-  const kept = state.keptSession?.attempts === state.attempts && last.endedAt === null
+  const kept =
+    state.keptSession?.attempts === state.attempts &&
+    // an agent that was started since then is not the one that was kept.
+    last.attempt <= state.attempts &&
+    last.endedAt === null
   if (!lost && answers.length === 0 && (!checked || kept)) {
     return null
   }

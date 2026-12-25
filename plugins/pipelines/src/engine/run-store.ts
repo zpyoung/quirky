@@ -3,7 +3,8 @@ import type { PipelineDefinition } from '../domain/pipeline-schema'
 import { RunHistoryStore } from '../history/run-history'
 import { RunEvidence } from '../replay/run-evidence'
 import { sha256Hex, type PipelinesDb } from '../store/pipelines-db'
-import type { OneOffMetadata, PipelineRunRecord } from './run-state'
+import type { OneOffMetadata, PipelineRunRecord, StageStartRequest } from './run-state'
+import { abandonUnconfirmedStart } from './unconfirmed-start'
 
 /** Identifies an applied run even when its operation receipt could not be saved. */
 export function pipelineRunId(projectKey: string, scopeId: string, operationId: string): string {
@@ -46,6 +47,12 @@ type PersistedStateBlob = Pick<
 
 function hydrateRunRow(row: RawRunRow): PipelineRunRecord {
   const blob = JSON.parse(row.state_json) as PersistedStateBlob
+  for (const state of Object.values(blob.stages)) {
+    // earlier versions kept too little here to repeat the start.
+    if (typeof state.startingHandoff?.unanswered === 'object') {
+      abandonUnconfirmedStart(state)
+    }
+  }
   return {
     projectKey: row.project_key,
     runId: row.run_id,
@@ -170,6 +177,7 @@ export class PipelineRunStore {
           throw new Error('stale_run_revision')
         }
       }
+      this.dropAnsweredStarts(run)
       const blob: PersistedStateBlob = {
         stages: run.stages,
         authorSessionIds: run.authorSessionIds,
@@ -300,6 +308,34 @@ export class PipelineRunStore {
       )
       return run
     })
+  }
+
+  /** What an unconfirmed start asked for. The host refuses the same start with anything else in it. */
+  getStartRequest(projectKey: string, startId: string): StageStartRequest | null {
+    return this.getReceipt<StageStartRequest>(projectKey, startId, 'stage.start')?.result ?? null
+  }
+
+  saveStartRequest(projectKey: string, startId: string, request: StageStartRequest): void {
+    this.saveReceipt(projectKey, startId, 'stage.start', 'pending', {}, request, Date.now())
+  }
+
+  /** Its text can hold resources that nothing else keeps, so it goes as soon as it can't be repeated. */
+  private dropAnsweredStarts(run: PipelineRunRecord): void {
+    for (const [stageId, { startingHandoff }] of Object.entries(run.stages)) {
+      if (!startingHandoff) {
+        continue
+      }
+      if (run.status !== 'running' || stageId !== run.currentStageId) {
+        delete startingHandoff.unanswered
+      }
+      if (!startingHandoff.unanswered) {
+        this.store.db
+          .prepare(
+            "DELETE FROM effect_receipts WHERE project_key = ? AND operation_id = ? AND kind = 'stage.start'"
+          )
+          .run(run.projectKey, startingHandoff.id)
+      }
+    }
   }
 
   getReceipt<T>(
