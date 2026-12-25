@@ -67,12 +67,13 @@ export class LoopCheckpointRecorder {
     if (ctx.loop.paneKey) {
       this.panes.add(ctx.loop.paneKey)
     }
+    // asked now as well, because an agent that closes meanwhile is not listed at the end
+    const others = await writers.othersSince(ctx.loop, this.panes, ctx.startedAt)
     this.step = {
       seq: store.openStep(this.loopId, before),
       n: ctx.n,
       attempt: ctx.attempt,
-      // asked now as well, because an agent that closes meanwhile is not listed at the end
-      others: writers.othersSince(ctx.loop, this.panes, ctx.startedAt)
+      others
     }
   }
 
@@ -97,7 +98,7 @@ export class LoopCheckpointRecorder {
     const saved = writers.editorSavesSince(workspace.workspacePath, ctx.startedAt)
     const others = [
       ...step.others,
-      ...writers.othersSince(ctx.loop, this.panes, ctx.startedAt),
+      ...(await writers.othersSince(ctx.loop, this.panes, ctx.startedAt)),
       ...(saved === null ? ['an editor, whose earlier saves are no longer known'] : [])
     ]
     store.closeStep(this.loopId, step.seq, {

@@ -185,6 +185,8 @@ export function startLoops(
     writers: createLoopWorkspaceWriters({
       store: loopStore,
       agentStatus: () => agentHookServer.getStatusSnapshot(),
+      hasWorkingTerminalAgent: (workspaceId, exceptPanes) =>
+        runtime.hasWorkingTerminalAgent(workspaceId, exceptPanes),
       workspaceRoot
     }),
     unsavedText: createUnsavedTextGateway({

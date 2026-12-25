@@ -244,9 +244,10 @@ constraint. A commit by itself never makes a result the best. The policy is off 
   finished iteration with no other agent, loop or Quirky editor save seen in the workspace. Quirky can't
   tell a save from another editor, or a command in a plain terminal, from the agent's work during an
   iteration. The state before an automatic restore is itself a checkpoint, so such an edit can be brought back.
-  Another agent counts when its workspace is the same folder, or a folder workspace that overlaps it. A file
-  git may have ignored at the checkpoint is never taken for the loop's own, because no tree says whether it
-  was already there.
+  Another agent counts when its workspace is the same folder, or a folder workspace that overlaps it. One that
+  sends no status reports counts only in the same workspace, and only if its terminal shows it at work when an
+  iteration starts or ends. A file git may have ignored at the checkpoint is never taken for the loop's own,
+  because no tree says whether it was already there.
 - **Write order of a restore.** Take the fence → read everything again and compare it with the preview →
   copy each file about to change → save the restore as `applying` → write each file only if it still holds
   what was read → save `applied`, the new epoch and the step together. The index and `HEAD` are never written.

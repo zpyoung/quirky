@@ -297,12 +297,16 @@ export abstract class QuirkyRuntimeWithGetWorktreePs extends QuirkyRuntimeWithWo
     })
   }
 
-  /** Whether a terminal agent pane in the workspace is mid-turn, so a chat's file rewind waits. */
-  protected async hasWorkingTerminalAgent(workspaceId: string): Promise<boolean> {
+  /** Whether a terminal agent pane in the workspace is mid-turn, so a restore of its files waits. */
+  async hasWorkingTerminalAgent(
+    workspaceId: string,
+    exceptPanes?: ReadonlySet<string>
+  ): Promise<boolean> {
     const { terminals } = await this.listTerminals(`id:${workspaceId}`)
     const statuses = await Promise.all(
       terminals
         .filter((terminal) => terminal.connected && terminal.ptyId)
+        .filter(({ tabId, leafId }) => !exceptPanes?.has(`${tabId}:${leafId}`))
         .map((terminal) => this.getTerminalAgentStatus(terminal.handle).catch(() => null))
     )
     return statuses.some(
