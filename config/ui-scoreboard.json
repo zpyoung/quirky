@@ -9,6 +9,13 @@
       "artifacts": ["appearance-screenshots"]
     },
     {
+      "id": "pi-bolt-approved-modules",
+      "sourceSha": "71daa11abae5e0f63258315ee1cba276806dbdfa",
+      "runId": 51703338581,
+      "specs": ["tests/e2e/plugin-agent-chat.spec.ts", "tests/e2e/plugin-chat-view.spec.ts"],
+      "artifacts": ["appearance-screenshots"]
+    },
+    {
       "id": "plugin-catalog-recovery",
       "sourceSha": "1e850b9c3b624abc8382f5116419dc0b8d2a3eed",
       "runId": 51497984996,
@@ -493,6 +500,27 @@
       "sourceSha": "e01de03d72cf708d29d87416fe60155548fd3949",
       "runId": 49065040291,
       "specs": ["tests/e2e/plugin-demo.spec.ts", "tests/e2e/headless-runtime-plugin-panel.spec.ts"],
+      "artifacts": ["appearance-screenshots"]
+    },
+    {
+      "id": "architecture-round-1-panels",
+      "sourceSha": "ad169b554770fb2139da759e041cc5739be50ae7",
+      "runId": 51685171537,
+      "specs": [
+        "tests/e2e/issue-workstream-review.spec.ts",
+        "tests/e2e/needs-you-workstream-go-to.spec.ts",
+        "tests/e2e/pipeline-launch.spec.ts",
+        "tests/e2e/pr-comments-sidebar-cards.spec.ts",
+        "tests/e2e/avatar-queued-reply-context.spec.ts",
+        "tests/e2e/packaged-workstreams.spec.ts"
+      ],
+      "artifacts": ["appearance-screenshots"]
+    },
+    {
+      "id": "architecture-round-1-repeats",
+      "sourceSha": "ad169b554770fb2139da759e041cc5739be50ae7",
+      "runId": 51685141411,
+      "specs": ["tests/e2e/issue-work-start.spec.ts", "tests/e2e/terminal-reply-needs-you.spec.ts"],
       "artifacts": ["appearance-screenshots"]
     },
     {
@@ -1111,10 +1139,10 @@
       "artifacts": ["appearance-screenshots"]
     },
     {
-      "id": "pi-bolt-approved-modules",
-      "sourceSha": "71daa11abae5e0f63258315ee1cba276806dbdfa",
-      "runId": 51703338581,
-      "specs": ["tests/e2e/plugin-agent-chat.spec.ts", "tests/e2e/plugin-chat-view.spec.ts"],
+      "id": "project-resources-and-new-workspace-tags",
+      "sourceSha": "eb7d8cb9faf460b89201f03cf1dec3786ac40b7a",
+      "runId": 51682876188,
+      "specs": ["tests/e2e/project-resources.spec.ts", "tests/e2e/new-workspace-tags.spec.ts"],
       "artifacts": ["appearance-screenshots"]
     },
     {

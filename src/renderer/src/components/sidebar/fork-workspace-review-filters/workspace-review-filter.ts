@@ -4,11 +4,13 @@ import { getWorktreeGitIdentityDisplay } from '../../../../../shared/worktree/gi
 import { getGitHubPRCacheKey } from '../../../../../shared/github/github-cache-key'
 import { getHostedReviewCacheKey } from '@/store/slices/hosted-review-cache-identity'
 import type { AppState } from '@/store/types'
-import { resolveWorkspaceReview } from './workspace-review-resolution'
+import {
+  isHiddenByReviewFilters,
+  resolveWorkspaceReview,
+  type WorkspaceReviewFilterFlags
+} from '../../../../../shared/sidebar-list/workspace-review-resolution'
 
-export type WorkspaceReviewFilterContext = {
-  hideCompletedReviewWorkspaces: boolean
-  hidePassingCheckWorkspaces: boolean
+export type WorkspaceReviewFilterContext = WorkspaceReviewFilterFlags & {
   prCache: AppState['prCache'] | null
   hostedReviewCache: AppState['hostedReviewCache'] | null
 }
@@ -64,24 +66,10 @@ export function createReviewFilterPredicate(
     if (!entries) {
       return true
     }
-    const { prDisplay, effectiveReviewStaleMerged } = resolveWorkspaceReview(
-      worktree,
-      entries.hostedReviewEntry,
-      entries.prCacheEntry
+    return !isHiddenByReviewFilters(
+      resolveWorkspaceReview(worktree, entries.hostedReviewEntry, entries.prCacheEntry),
+      context
     )
-    if (!prDisplay || effectiveReviewStaleMerged) {
-      return true
-    }
-    if (
-      context.hideCompletedReviewWorkspaces &&
-      (prDisplay.state === 'merged' || prDisplay.state === 'closed')
-    ) {
-      return false
-    }
-    if (context.hidePassingCheckWorkspaces && prDisplay.status === 'success') {
-      return false
-    }
-    return true
   }
 }
 

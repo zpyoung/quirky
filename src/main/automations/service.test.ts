@@ -13,6 +13,8 @@ import type { Repo } from '../../shared/repo-types'
 import { toRuntimeExecutionHostId } from '../../shared/execution-host'
 import { AutomationService } from './service'
 import { runNowSettled } from './automation-run-now-settled.test-fixture'
+import { setNeedsYouLedger } from '../needs-you/needs-you-ledger'
+import { sourceTestLedger } from '../needs-you/sources/source-test-ledger.test-fixture'
 
 vi.mock('electron', () => ({
   app: {
@@ -65,7 +67,7 @@ describe('AutomationService', () => {
       projectId: 'r1',
       workspaceMode: 'existing',
       workspaceId: 'r1::/repo',
-      timezone: 'UTC',
+      timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
       rrule: 'FREQ=DAILY;BYHOUR=9;BYMINUTE=0',
       dtstart: new Date('2026-05-12T00:00:00').getTime()
     })
@@ -653,7 +655,7 @@ describe('AutomationService', () => {
       projectId: 'r1',
       workspaceMode: 'existing',
       workspaceId: 'r1::/repo',
-      timezone: 'UTC',
+      timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
       rrule: 'FREQ=DAILY;BYHOUR=9;BYMINUTE=0',
       dtstart: new Date('2026-05-12T00:00:00').getTime()
     })
@@ -664,7 +666,7 @@ describe('AutomationService', () => {
       projectId: 'r1',
       workspaceMode: 'existing',
       workspaceId: 'r1::/repo',
-      timezone: 'UTC',
+      timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
       rrule: 'FREQ=DAILY;BYHOUR=9;BYMINUTE=0',
       dtstart: new Date('2026-05-12T00:00:00').getTime()
     })
@@ -710,7 +712,7 @@ describe('AutomationService', () => {
       projectId: 'r1',
       workspaceMode: 'existing',
       workspaceId: 'wt1',
-      timezone: 'UTC',
+      timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
       rrule: 'FREQ=DAILY;BYHOUR=9;BYMINUTE=0',
       dtstart: new Date('2026-05-12T00:00:00').getTime(),
       enabled: false
@@ -740,7 +742,7 @@ describe('AutomationService', () => {
       projectId: 'r1',
       workspaceMode: 'existing',
       workspaceId: 'r1::/repo',
-      timezone: 'UTC',
+      timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
       rrule: '0 9 * * *',
       dtstart: new Date('2026-05-12T00:00:00').getTime()
     })
@@ -751,7 +753,7 @@ describe('AutomationService', () => {
       projectId: 'r1',
       workspaceMode: 'existing',
       workspaceId: 'r1::/repo',
-      timezone: 'UTC',
+      timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
       rrule: '0 9 * * *',
       dtstart: new Date('2026-05-12T00:00:00').getTime()
     })
@@ -797,7 +799,7 @@ describe('AutomationService', () => {
       projectId: 'r1',
       workspaceMode: 'existing',
       workspaceId: 'r1::/repo',
-      timezone: 'UTC',
+      timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
       rrule: '0 9 * * *',
       dtstart: new Date('2026-05-12T00:00:00').getTime()
     })
@@ -821,5 +823,118 @@ describe('AutomationService', () => {
     expect(runs[0]?.status).toBe('dispatch_failed')
     expect(runs[0]?.error).toBe('renderer is gone')
     expect(logged).not.toHaveBeenCalled()
+  })
+
+  describe('runs that never launch, in Needs you', () => {
+    let needsYou: ReturnType<typeof sourceTestLedger>
+
+    beforeEach(() => {
+      needsYou = sourceTestLedger()
+      setNeedsYouLedger(needsYou.ledger)
+    })
+
+    afterEach(() => {
+      setNeedsYouLedger(null)
+      needsYou.dispose()
+    })
+
+    async function seedAutomation(launchSurface: 'chat' | 'terminal') {
+      vi.setSystemTime(new Date('2026-05-13T08:00:00Z'))
+      const store = await createStore()
+      store.addRepo(makeRepo())
+      const automation = store.createAutomation({
+        name: 'Nightly check',
+        prompt: 'Check the repo',
+        agentId: 'claude',
+        projectId: 'r1',
+        launchSurface,
+        workspaceMode: 'existing',
+        workspaceId: 'r1::/repo',
+        timezone: 'UTC',
+        rrule: 'FREQ=DAILY;BYHOUR=9;BYMINUTE=0',
+        dtstart: new Date('2026-05-14T00:00:00Z').getTime()
+      })
+      return { store, automation }
+    }
+
+    const launchFails = async () => {
+      throw new Error('The workspace is gone.')
+    }
+    const closedWindow = {
+      isDestroyed: () => false,
+      send: () => {
+        throw new Error('The window is gone.')
+      }
+    }
+
+    it.each([
+      {
+        failure: 'a chat launch that throws',
+        launchSurface: 'chat',
+        opts: { chatDispatcher: launchFails },
+        window: null,
+        status: 'dispatch_failed',
+        error: 'The workspace is gone.'
+      },
+      {
+        failure: 'a server launch that throws',
+        launchSurface: 'terminal',
+        opts: { headlessDispatcher: launchFails },
+        window: null,
+        status: 'dispatch_failed',
+        error: 'The workspace is gone.'
+      },
+      {
+        failure: 'a run with nowhere to launch',
+        launchSurface: 'terminal',
+        opts: {},
+        window: null,
+        status: 'skipped_unavailable',
+        error: 'No Quirky window was available to launch the automation.'
+      },
+      {
+        failure: 'a window that cannot take the run',
+        launchSurface: 'terminal',
+        opts: {},
+        window: closedWindow,
+        status: 'dispatch_failed',
+        error: 'The window is gone.'
+      }
+    ] as const)(
+      'records one failed item for $failure',
+      async ({ launchSurface, opts, window, status, error }) => {
+        const { store, automation } = await seedAutomation(launchSurface)
+        const service = new AutomationService(store, opts)
+        service.setWebContents(window)
+        service.setRendererReady()
+
+        const run = await runNowSettled(service, store, automation.id)
+        service.stop()
+
+        expect(run).toMatchObject({ status, error })
+        expect(needsYou.ledger.snapshot()).toEqual([
+          expect.objectContaining({
+            kind: 'failed',
+            holdKey: `automation:${run.id}`,
+            originalText: expect.stringContaining(error)
+          })
+        ])
+      }
+    )
+
+    it('records nothing for a launch cut off by quitting', async () => {
+      const { store, automation } = await seedAutomation('chat')
+      const service = new AutomationService(store, {
+        chatDispatcher: async () => {
+          service.stop()
+          throw new Error('Quirky is quitting.')
+        }
+      })
+
+      const run = await runNowSettled(service, store, automation.id)
+
+      expect(run).toMatchObject({ status: 'dispatch_failed', error: 'Quirky is quitting.' })
+      expect(needsYou.ledger.snapshot()).toEqual([])
+    })
   })
 })

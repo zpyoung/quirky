@@ -1,6 +1,14 @@
-import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import {
+  existsSync,
+  lstatSync,
+  mkdirSync,
+  mkdtempSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync
+} from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import {
   getEffectiveKeybindingsForAction,
@@ -223,5 +231,23 @@ describe('KeybindingService tab-switch cohort seeding', () => {
     ).not.toThrow()
     expect(cohort.seeded()).toBe(false)
     expect(cohort.controller.isPending()).toBe(true)
+  })
+
+  it('starts and stays pending when legacy shortcuts cannot be written to a dangling symlink', () => {
+    const configPath = getUserKeybindingsPath(home)
+    mkdirSync(dirname(configPath))
+    symlinkSync(join(home, 'dotfiles', 'keybindings.json'), configPath)
+    const cohort = makeCohort(true)
+
+    const service = new KeybindingService({
+      homePath: home,
+      platform: 'darwin',
+      getLegacyOverrides: () => ({ 'view.tasks': ['Mod+Alt+T'] }),
+      legacyTabSwitchSeed: cohort.controller
+    })
+
+    expect(service.getOverrides()).toEqual({})
+    expect(cohort.seeded()).toBe(false)
+    expect(lstatSync(configPath).isSymbolicLink()).toBe(true)
   })
 })

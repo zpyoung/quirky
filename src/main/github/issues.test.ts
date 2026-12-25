@@ -463,16 +463,50 @@ describe('issue source operations', () => {
     )
   })
 
-  it('closes issues with completed, not planned, and duplicate reasons', async () => {
+  it.each([
+    { stateReason: 'completed', sent: 'COMPLETED' },
+    { stateReason: 'not_planned', sent: 'NOT_PLANNED' }
+  ] as const)('sends the $stateReason close reason by mutation', async ({ stateReason, sent }) => {
     getIssueOwnerRepoMock.mockResolvedValue({ owner: 'stablyai', repo: 'quirky' })
-    ghExecFileAsyncMock.mockResolvedValue({ stdout: '' })
+    ghExecFileAsyncMock
+      .mockResolvedValueOnce({
+        stdout: JSON.stringify({ data: { repository: { issue: { id: 'I_924' } } } })
+      })
+      .mockResolvedValueOnce({
+        stdout: JSON.stringify({ data: { closeIssue: { issue: { stateReason: sent } } } })
+      })
 
-    await expect(
-      updateIssue('/repo-root', 924, { state: 'closed', stateReason: 'completed' })
-    ).resolves.toEqual({ ok: true })
-    await expect(
-      updateIssue('/repo-root', 925, { state: 'closed', stateReason: 'not_planned' })
-    ).resolves.toEqual({ ok: true })
+    await expect(updateIssue('/repo-root', 924, { state: 'closed', stateReason })).resolves.toEqual(
+      { ok: true }
+    )
+
+    const [lookup, close] = ghExecFileAsyncMock.mock.calls
+    expect(lookup[0]).toEqual(
+      expect.arrayContaining(['api', 'graphql', 'owner=stablyai', 'repo=quirky', 'number=924'])
+    )
+    expect(close[0]).toEqual(
+      expect.arrayContaining([
+        expect.stringMatching(/^query=mutation.*closeIssue\(/s),
+        'issueId=I_924',
+        `stateReason=${sent}`
+      ])
+    )
+    expect(close[0].join(' ')).not.toContain('duplicate')
+    expect(close[1]).toEqual({ cwd: '/repo-root', host: 'github.com' })
+  })
+
+  it('links the duplicate target when closing as duplicate', async () => {
+    getIssueOwnerRepoMock.mockResolvedValue({ owner: 'stablyai', repo: 'quirky' })
+    ghExecFileAsyncMock
+      .mockResolvedValueOnce({
+        stdout: JSON.stringify({
+          data: { repository: { issue: { id: 'I_926' }, duplicate: { id: 'I_99' } } }
+        })
+      })
+      .mockResolvedValueOnce({
+        stdout: JSON.stringify({ data: { closeIssue: { issue: { duplicateOf: { id: 'I_99' } } } } })
+      })
+
     await expect(
       updateIssue('/repo-root', 926, {
         state: 'closed',
@@ -481,21 +515,57 @@ describe('issue source operations', () => {
       })
     ).resolves.toEqual({ ok: true })
 
-    expect(ghExecFileAsyncMock).toHaveBeenNthCalledWith(
-      1,
-      ['issue', 'close', '924', '--repo', 'stablyai/quirky', '--reason', 'completed'],
-      { cwd: '/repo-root', host: 'github.com' }
+    const [lookup, close] = ghExecFileAsyncMock.mock.calls
+    expect(lookup[0]).toEqual(expect.arrayContaining(['number=926', 'duplicateOf=99']))
+    expect(close[0]).toEqual(
+      expect.arrayContaining([
+        expect.stringContaining('duplicateIssueId: $duplicateIssueId'),
+        'issueId=I_926',
+        'stateReason=DUPLICATE',
+        'duplicateIssueId=I_99'
+      ])
     )
-    expect(ghExecFileAsyncMock).toHaveBeenNthCalledWith(
-      2,
-      ['issue', 'close', '925', '--repo', 'stablyai/quirky', '--reason', 'not planned'],
-      { cwd: '/repo-root', host: 'github.com' }
+  })
+
+  it.each([
+    {
+      updates: { state: 'closed', stateReason: 'not_planned' },
+      repository: { issue: { id: 'I_924' } },
+      closed: { stateReason: 'COMPLETED' }
+    },
+    {
+      updates: { state: 'closed', stateReason: 'duplicate', duplicateOf: 99 },
+      repository: { issue: { id: 'I_924' }, duplicate: { id: 'I_99' } },
+      closed: { duplicateOf: { id: 'I_older' } }
+    }
+  ] as const)(
+    'fails when GitHub keeps the old reason after $updates.stateReason',
+    async ({ updates, repository, closed }) => {
+      getIssueOwnerRepoMock.mockResolvedValue({ owner: 'stablyai', repo: 'quirky' })
+      ghExecFileAsyncMock
+        .mockResolvedValueOnce({ stdout: JSON.stringify({ data: { repository } }) })
+        .mockResolvedValueOnce({
+          stdout: JSON.stringify({ data: { closeIssue: { issue: closed } } })
+        })
+
+      await expect(updateIssue('/repo-root', 924, updates)).resolves.toEqual({
+        ok: false,
+        error: 'Failed to update issue: GitHub did not apply the new close reason.'
+      })
+    }
+  )
+
+  it('surfaces the GraphQL error when the duplicate target does not exist', async () => {
+    getIssueOwnerRepoMock.mockResolvedValue({ owner: 'stablyai', repo: 'quirky' })
+    const stderr = 'gh: Could not resolve to an Issue with the number of 99.'
+    ghExecFileAsyncMock.mockRejectedValueOnce(
+      Object.assign(new Error(`Command failed: gh api graphql -f query=...\n${stderr}`), { stderr })
     )
-    expect(ghExecFileAsyncMock).toHaveBeenNthCalledWith(
-      3,
-      ['issue', 'close', '926', '--repo', 'stablyai/quirky', '--duplicate-of', '99'],
-      { cwd: '/repo-root', host: 'github.com' }
-    )
+
+    await expect(
+      updateIssue('/repo-root', 926, { state: 'closed', stateReason: 'duplicate', duplicateOf: 99 })
+    ).resolves.toEqual({ ok: false, error: `Failed to update issue: ${stderr}` })
+    expect(ghExecFileAsyncMock).toHaveBeenCalledTimes(1)
   })
 
   it('reopens issues through gh issue reopen', async () => {

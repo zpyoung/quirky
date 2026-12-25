@@ -24,19 +24,17 @@ import { LOCAL_EXECUTION_HOST_ID } from '../../shared/execution-host'
 import { stripAnsiEscapeSequences } from '../../shared/ansi-escape-sequences'
 import { parsePorcelainV1Records } from '../git/porcelain-v1-records'
 import { gitExecFileAsync } from '../git/runner'
-import type { Store } from '../persistence'
-import type { QuirkyRuntimeService } from '../runtime/quirky-runtime'
 import type { ExecutionSnapshotsPort } from './plugin-execution-snapshots'
+import {
+  snapshotWorkspaceResolver,
+  type SnapshotWorkspaceSources
+} from './plugin-snapshot-workspace'
+import type { ResolvedSnapshotWorkspace } from './plugin-source-snapshots'
 import { ensureContainedPath, resolveSnapshotCwd } from './snapshot-contained-path'
 import { listUntrackedPaths, untrackedContentDigest } from './untracked-content-digest'
 
 const MAX_OUTPUT_BYTES = 32 * 1024
 const GIT_TIMEOUT_MS = 30_000
-
-export type ResolvedSnapshotWorkspace =
-  | { kind: 'git'; path: string; remote: boolean }
-  | { kind: 'folder'; path: string; remote: boolean }
-  | null
 
 type SnapshotIntent = {
   pluginKey: string
@@ -467,37 +465,14 @@ export function createExecutionSnapshotsHost(deps: {
 }
 
 export function executionSnapshotsOwner(
-  store: Pick<Store, 'getFolderWorkspace'>,
-  runtime: Pick<QuirkyRuntimeService, 'showTerminalWorkspaceLaunchScope'>,
+  store: SnapshotWorkspaceSources['store'],
+  runtime: SnapshotWorkspaceSources['runtime'],
   profileDirectory: string,
   countActiveSessions: (workspaceId: string) => number = () => 0
 ): ExecutionSnapshotsPort {
   return createExecutionSnapshotsHost({
     profileDirectory,
-    async resolveWorkspace(workspaceId) {
-      if (workspaceId.startsWith('folder:')) {
-        const folderId = workspaceId.slice('folder:'.length)
-        const folder = store.getFolderWorkspace(folderId)
-        if (!folder) {
-          return null
-        }
-        return { kind: 'folder', path: folder.folderPath, remote: !!folder.connectionId }
-      }
-      if (workspaceId.startsWith('worktree:')) {
-        const worktreeId = workspaceId.slice('worktree:'.length)
-        try {
-          const scope = await runtime.showTerminalWorkspaceLaunchScope(`id:${worktreeId}`)
-          return {
-            kind: 'git',
-            path: scope.path,
-            remote: !!scope.connectionId
-          }
-        } catch {
-          return null
-        }
-      }
-      return null
-    },
+    resolveWorkspace: snapshotWorkspaceResolver(store, runtime),
     countActiveSessions
   })
 }

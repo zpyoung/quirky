@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import type * as GhUtils from '../gh-utils'
 
 const {
   acquireMock,
@@ -18,6 +19,11 @@ const {
   releaseMock: vi.fn(),
   runGraphqlMock: vi.fn(),
   runRestMock: vi.fn()
+}))
+
+vi.mock('../gh-utils', async (importOriginal) => ({
+  ...(await importOriginal<typeof GhUtils>()),
+  ghExecFileAsync: ghExecFileAsyncMock
 }))
 
 vi.mock('./internals', () => ({
@@ -60,15 +66,44 @@ describe('updateIssueBySlug', () => {
     runRestMock.mockReset().mockResolvedValue({ ok: true, data: {} })
   })
 
-  it('closes slug-addressed issues with completed and not planned reasons via gh issue close', async () => {
-    await expect(
-      updateIssueBySlug({
-        owner: 'acme',
-        repo: 'widgets',
-        number: 12,
-        updates: { state: 'closed', stateReason: 'completed' }
+  it('sends close reasons by mutation on the selected host', async () => {
+    ghExecFileAsyncMock
+      .mockResolvedValueOnce({
+        stdout: JSON.stringify({ data: { repository: { issue: { id: 'I_13' } } } })
       })
-    ).resolves.toEqual({ ok: true })
+      .mockResolvedValueOnce({
+        stdout: JSON.stringify({ data: { closeIssue: { issue: { stateReason: 'NOT_PLANNED' } } } })
+      })
+    const args = {
+      owner: 'acme',
+      repo: 'widgets',
+      host: 'github.corp.example',
+      number: 13,
+      updates: { state: 'closed' as const, stateReason: 'not_planned' as const }
+    }
+
+    await expect(updateIssueBySlug(args)).resolves.toEqual({ ok: true })
+
+    const [lookup, close] = ghExecFileAsyncMock.mock.calls
+    expect(lookup[0]).toEqual(expect.arrayContaining(['owner=acme', 'repo=widgets', 'number=13']))
+    expect(close[0]).toEqual(expect.arrayContaining(['issueId=I_13', 'stateReason=NOT_PLANNED']))
+    expect([lookup[1], close[1]]).toEqual([
+      { encoding: 'utf-8', host: 'github.corp.example' },
+      { encoding: 'utf-8', host: 'github.corp.example' }
+    ])
+    expect(noteRepositoryRateLimitSpendMock).toHaveBeenCalledExactlyOnceWith(args, 'graphql', 2)
+    expect(runRestMock).not.toHaveBeenCalled()
+  })
+
+  it('reports an error when GitHub keeps the old close reason', async () => {
+    ghExecFileAsyncMock
+      .mockResolvedValueOnce({
+        stdout: JSON.stringify({ data: { repository: { issue: { id: 'I_13' } } } })
+      })
+      .mockResolvedValueOnce({
+        stdout: JSON.stringify({ data: { closeIssue: { issue: { stateReason: 'COMPLETED' } } } })
+      })
+
     await expect(
       updateIssueBySlug({
         owner: 'acme',
@@ -76,19 +111,11 @@ describe('updateIssueBySlug', () => {
         number: 13,
         updates: { state: 'closed', stateReason: 'not_planned' }
       })
-    ).resolves.toEqual({ ok: true })
-
-    expect(ghExecFileAsyncMock).toHaveBeenNthCalledWith(
-      1,
-      ['issue', 'close', '12', '--repo', 'acme/widgets', '--reason', 'completed'],
-      { encoding: 'utf-8', host: 'github.com' }
-    )
-    expect(ghExecFileAsyncMock).toHaveBeenNthCalledWith(
-      2,
-      ['issue', 'close', '13', '--repo', 'acme/widgets', '--reason', 'not planned'],
-      { encoding: 'utf-8', host: 'github.com' }
-    )
-    expect(runRestMock).not.toHaveBeenCalled()
+    ).resolves.toMatchObject({
+      ok: false,
+      error: { message: expect.stringContaining('GitHub did not apply the new close reason.') }
+    })
+    expect(releaseMock).toHaveBeenCalledTimes(1)
   })
 
   it('rejects an unconfigured Enterprise host before spawning gh', async () => {
@@ -143,7 +170,17 @@ describe('updateIssueBySlug', () => {
     expect(ghExecFileAsyncMock).not.toHaveBeenCalled()
   })
 
-  it('closes slug-addressed duplicate issues with --duplicate-of', async () => {
+  it('links the duplicate target of slug-addressed issues', async () => {
+    ghExecFileAsyncMock
+      .mockResolvedValueOnce({
+        stdout: JSON.stringify({
+          data: { repository: { issue: { id: 'I_12' }, duplicate: { id: 'I_99' } } }
+        })
+      })
+      .mockResolvedValueOnce({
+        stdout: JSON.stringify({ data: { closeIssue: { issue: { duplicateOf: { id: 'I_99' } } } } })
+      })
+
     await expect(
       updateIssueBySlug({
         owner: 'acme',
@@ -153,9 +190,10 @@ describe('updateIssueBySlug', () => {
       })
     ).resolves.toEqual({ ok: true })
 
-    expect(ghExecFileAsyncMock).toHaveBeenCalledWith(
-      ['issue', 'close', '12', '--repo', 'acme/widgets', '--duplicate-of', '99'],
-      { encoding: 'utf-8', host: 'github.com' }
+    const [lookup, close] = ghExecFileAsyncMock.mock.calls
+    expect(lookup[0]).toEqual(expect.arrayContaining(['number=12', 'duplicateOf=99']))
+    expect(close[0]).toEqual(
+      expect.arrayContaining(['issueId=I_12', 'stateReason=DUPLICATE', 'duplicateIssueId=I_99'])
     )
     expect(runRestMock).not.toHaveBeenCalled()
   })
@@ -199,12 +237,12 @@ describe('updateIssueBySlug', () => {
         repo: 'widgets',
         number: 12,
         host: 'github.corp.example',
-        updates: { state: 'closed', stateReason: 'completed', title: 'New title' }
+        updates: { state: 'closed', title: 'New title' }
       })
     ).resolves.toEqual({ ok: true })
 
     expect(ghExecFileAsyncMock).toHaveBeenCalledWith(
-      ['issue', 'close', '12', '--repo', 'acme/widgets', '--reason', 'completed'],
+      ['issue', 'close', '12', '--repo', 'acme/widgets'],
       { encoding: 'utf-8', host: 'github.corp.example' }
     )
     expect(runRestMock).toHaveBeenCalledWith(

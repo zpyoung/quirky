@@ -249,6 +249,9 @@
     }
   },
   "app": {
+    "reload": {
+      "unsavedCombinedDiff": "Reload canceled: save or discard the unsaved edits in View all changes first."
+    },
     "saving": {
       "delayedTitle": "Profile storage is taking longer than usual",
       "delayedDescription": "Further saves may be delayed while this operation finishes."
@@ -22404,6 +22407,8 @@
       "undecided": "The avatar and bots run on Claude. Nothing moves until you review it.",
       "lastRun": "Last run {{id}}: {{moved}} moved, {{blocked}} waiting, {{busy}} busy, {{ambiguous}} unsettled Mercury turns kept.",
       "heldSpend": "{{calls}} Mercury calls had not settled and still hold {{amount}} against your limits.",
+      "heldCostUnknown": "{{calls}} Mercury calls had not settled. Cost unknown.",
+      "heldSpendWithUnknown": "{{calls}} Mercury calls had not settled and still hold {{amount}} against your limits. Some have an unknown cost.",
       "stopUnconfirmed": "Quirky couldn't confirm Mercury stopped for {{count}} of them. Quit and reopen Quirky to stop it.",
       "heldSpendUnknown": "Quirky couldn't read the spend still held by {{count}} of the profiles that left Mercury.",
       "slotOnMercury": "Already on Mercury",
@@ -23076,6 +23081,9 @@
     }
   },
   "sourceControl": {
+    "commit": {
+      "unconfirmed": "The host has not confirmed this commit. Check the branch history before you commit again."
+    },
     "autoName": {
       "retry": "Retry rename",
       "retryFailed": "The branch could not be renamed.",

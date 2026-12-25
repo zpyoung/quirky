@@ -324,6 +324,7 @@ export abstract class QuirkyRuntimeWithPreservedBranchCleanup extends QuirkyRunt
       this.withLedgerCatalogRemoval(removal, expectedLedgers, mutate),
     resolveFolderConnectionId: (workspace) => this.resolveFolderWorkspaceConnectionId(workspace),
     provisionFolderSetup: (args) => this.provisionManagedWorktreeTerminals(args),
+    stopProjectTerminals: (repo, options) => this.stopTerminalsForProject(repo, options),
     teardownFolderWorkspacePtys: (worktreeId, connectionId) =>
       teardownFolderWorkspacePtys(
         {

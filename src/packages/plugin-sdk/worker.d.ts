@@ -3,6 +3,7 @@ import type {
   ExecutionLeasesContext,
   OwnerApprovalsContext,
   SessionsContext,
+  SourceSnapshotsContext,
   WorkspacesContext
 } from './host-contracts.js'
 export type * from './chat.js'
@@ -186,6 +187,7 @@ export type ExecutionSnapshotRunResult =
 export type AgentUsageSample = {
   sampleId: string
   cursor: string
+  /** Hex SHA-256 of `JSON.stringify([projectKey, sessionId])`, given the ID `sessions@1` returned. */
   sessionId: string
   projectKey: string
   workspaceId: string | null
@@ -212,6 +214,7 @@ export type Context = {
     readState(input: ExecutionSnapshotStateQuery): Promise<ExecutionSnapshotStateResult>
     run(input: ExecutionSnapshotRunRequest): Promise<ExecutionSnapshotRunResult>
   }
+  sourceSnapshots: SourceSnapshotsContext
   agentUsage: {
     changes(input: {
       projectKey: string

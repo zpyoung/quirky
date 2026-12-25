@@ -1,6 +1,9 @@
 import { useMemo, useState } from 'react'
 import { Keyboard } from 'react-native'
-import { MOBILE_WORKSPACE_LIFECYCLE_RUNTIME_CAPABILITY } from '../../../src/shared/worktree-runtime-capabilities'
+import {
+  MOBILE_WORKSPACE_LIFECYCLE_RUNTIME_CAPABILITY,
+  WORKTREE_TAGS_RUNTIME_CAPABILITY
+} from '../../../src/shared/worktree-runtime-capabilities'
 import { useOptionalHostProtocolGates } from './host-protocol-gates-context'
 import { NewFolderWorkspaceForm } from './NewFolderWorkspaceForm'
 import { getComposerRepoWorktreeBranches } from '../../../src/shared/composer-branch-selection'
@@ -21,6 +24,7 @@ import {
   buildRetiredWorktreeNamesRefreshKey,
   useRetiredWorktreeNames
 } from '../worktree/use-retired-worktree-names'
+import { useHostTagNames } from '../worktree/use-host-tag-names'
 import { BottomDrawerModalHost } from './bottom-drawer-modal-host'
 import {
   getMobileWorkspaceRepoBadgeColor,
@@ -90,6 +94,9 @@ function NewWorktreeModalContent(props: NewWorktreeModalProps) {
     hostCapabilities?.includes(MOBILE_WORKSPACE_LIFECYCLE_RUNTIME_CAPABILITY) === true
   const [groupCreating, setGroupCreating] = useState(false)
   const [note, setNote] = useState('')
+  const [tags, setTags] = useState<string[]>([])
+  const tagsSupported = hostCapabilities?.includes(WORKTREE_TAGS_RUNTIME_CAPABILITY) === true
+  const hostTagNames = useHostTagNames(visible && tagsSupported ? client : null)
   const [error, setError] = useState('')
   const runtime = useNewWorkspaceRuntimeContext(client, visible, hostId)
   const repoRuntime = useNewWorktreeRuntimeCapabilities(client, visible)
@@ -145,6 +152,7 @@ function NewWorktreeModalContent(props: NewWorktreeModalProps) {
     sshGate: executionTarget.sshGate,
     composer,
     note,
+    tags,
     existingWorktreePaths,
     retiredWorktreeNames,
     setupCommand: setupScript.setupCommand,
@@ -275,6 +283,8 @@ function NewWorktreeModalContent(props: NewWorktreeModalProps) {
         selectedAgent={agentSelection.selectedAgent}
         showAdvanced={setupScript.showAdvanced}
         note={note}
+        hostTagNames={hostTagNames ?? (tags.length > 0 ? [] : null)}
+        tags={tags}
         setupCommand={setupScript.setupCommand}
         setupSource={setupScript.setupSource}
         setupRunPolicy={setupScript.setupRunPolicy}
@@ -309,6 +319,7 @@ function NewWorktreeModalContent(props: NewWorktreeModalProps) {
         onOpenAgent={() => openPicker('agent')}
         onShowAdvancedChange={setupScript.setShowAdvanced}
         onNoteChange={setNote}
+        onTagsChange={setTags}
         onSetupDecisionChange={setupScript.setSetupDecisionChoice}
         onRunSetupChange={setupScript.setRunSetup}
         onCreate={() => void createSubmit.create()}
@@ -354,8 +365,8 @@ function NewWorktreeModalContent(props: NewWorktreeModalProps) {
           capabilities={hostCapabilities}
           onBusyChange={setGroupCreating}
           onClose={() => navigation.transitionDrawer('form')}
-          onCreated={(id, name, executionHost) => {
-            onCreated(id, name, undefined, executionHost)
+          onCreated={(id, name, executionHost, warning) => {
+            onCreated(id, name, warning, executionHost)
             onClose()
           }}
         />

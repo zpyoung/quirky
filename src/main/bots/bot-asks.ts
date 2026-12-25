@@ -9,6 +9,7 @@ import {
   type BotDefinition,
   type BotItem
 } from '../../shared/bots/bot-types'
+import { errorMessage } from '../../shared/error-message'
 import type { AskRegistry } from '../fork-ask-question-tool/ask-registry'
 import type { BotRuntime } from './bot-runtime'
 import { deliverBotOccurrence } from './bot-delivery-occurrence'
@@ -47,10 +48,6 @@ function answerText(answer: AskAnswer | undefined): string | null {
   return String(answer.value)
 }
 
-function errorText(error: unknown): string {
-  return error instanceof Error ? error.message : String(error)
-}
-
 function isPendingAsk(value: unknown): value is PendingAsk {
   return (
     typeof value === 'object' &&
@@ -87,7 +84,7 @@ export class BotAsks implements BotAskPort {
       }
     })
     void this.settleMissed().catch((error: unknown) =>
-      this.warn('saved bot questions could not be checked', { error: errorText(error) })
+      this.warn('saved bot questions could not be checked', { error: errorMessage(error) })
     )
   }
 
@@ -168,7 +165,7 @@ export class BotAsks implements BotAskPort {
       } catch (error) {
         this.warn('a bot question could not be withdrawn', {
           askId,
-          error: errorText(error)
+          error: errorMessage(error)
         })
       }
     }
@@ -196,7 +193,10 @@ export class BotAsks implements BotAskPort {
             this.forget(askId, item.id)
           }
         } catch (error) {
-          this.warn('a saved bot question could not be checked', { askId, error: errorText(error) })
+          this.warn('a saved bot question could not be checked', {
+            askId,
+            error: errorMessage(error)
+          })
         }
       }
     }
@@ -210,7 +210,7 @@ export class BotAsks implements BotAskPort {
     }
     this.forget(askId, pending.itemId)
     void this.answered(askId, pending).catch((error: unknown) =>
-      this.warn('a bot answer could not be delivered', { askId, error: errorText(error) })
+      this.warn('a bot answer could not be delivered', { askId, error: errorMessage(error) })
     )
     return true
   }

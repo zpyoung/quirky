@@ -9197,7 +9197,10 @@
             "owner": "owner",
             "repo": "repo",
             "commentId": 55,
-            "body": "edited"
+            "body": "edited",
+            "accountRepo": {
+              "repo": "id:repo-9"
+            }
           },
           "reply": {
             "ok": true,
@@ -9218,7 +9221,10 @@
           "params": {
             "owner": "owner",
             "repo": "repo",
-            "commentId": 55
+            "commentId": 55,
+            "accountRepo": {
+              "repo": "id:repo-9"
+            }
           },
           "reply": {
             "ok": true,

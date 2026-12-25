@@ -20,7 +20,15 @@ export function revealTerminalPane(target: TerminalPaneRevealTarget): boolean {
   if (activated === false) {
     return false
   }
-  activateTabAndFocusPane(target.tabId, target.leafId, { flashFocusedPane: true })
-  activateTerminalTabOnOwner(target.worktreeId, target.tabId, target.leafId)
+  focusRevealedTerminalPane(target)
   return true
+}
+
+/** The rest of a reveal, for a caller that has already activated the workspace itself. */
+export function focusRevealedTerminalPane(
+  target: Pick<TerminalPaneRevealTarget, 'worktreeId' | 'tabId' | 'leafId'>
+): void {
+  activateTabAndFocusPane(target.tabId, target.leafId, { flashFocusedPane: true })
+  // the owner call captures the visible tab, so it must follow the local activation
+  activateTerminalTabOnOwner(target.worktreeId, target.tabId, target.leafId)
 }

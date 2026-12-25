@@ -21,6 +21,7 @@ import type {
 } from '../../../src/shared/native-chat-types'
 import { MobileSourceCopyButton } from '../components/MobileSourceCopyButton'
 import { nativeChatMessagePlainText } from './mobile-native-chat-message-plain-text'
+import { nativeChatNoticeBlock } from '../../../src/shared/native-chat-notice'
 import { deriveNativeChatRowContent } from '../../../src/shared/native-chat-row-content'
 import {
   MobileNativeChatGroupedThought,
@@ -67,6 +68,7 @@ import { MobileNativeChatPacedProse } from './MobileNativeChatPacedProse'
 import { Prose } from './MobileNativeChatProse'
 import { MobileNativeChatConsultRow } from './MobileNativeChatConsultRow'
 import type { MobileConsultRow } from './mobile-native-chat-consult-items'
+import { AVATAR_HOST_NOTE_PRESENTATION } from '../avatar/avatar-refresh-transcript'
 import { splitUserScreenContext } from '../avatar/avatar-screen-context'
 import { MobileNativeChatTurnChangesCard } from './MobileNativeChatTurnChangesCard'
 import type { MobileTurnChanges } from './mobile-native-chat-turn-changes'
@@ -184,7 +186,10 @@ function MobileNativeChatMessageImpl({
   } = useMobileNativeChatFullMessage(screenContextSplit.message)
   // Another agent's message is set apart from the person's bubble, left-aligned and named.
   const attribution = agentMessageAttribution(agentMessageLead(message.from), message.from)
-  const isUser = message.role === 'user' && attribution === null
+  // Quirky's own note to the avatar opens a turn, but nobody wrote it: no bubble and no actions.
+  const isHostNote =
+    nativeChatNoticeBlock(message.blocks)?.presentation === AVATAR_HOST_NOTE_PRESENTATION
+  const isUser = message.role === 'user' && attribution === null && !isHostNote
   const isReasoning = message.role === 'reasoning'
   // Separate the agent's words from its tool activity: prose renders first, the
   // tool calls fold into a collapsible run beneath. The user's own messages get
@@ -224,8 +229,8 @@ function MobileNativeChatMessageImpl({
   const drawnProse = isReasoning
     ? []
     : withoutSubagentGroupTwins(agentMessageProse(prose, message.from))
-  // The agent did not write a system row: its words draw as a notice or a faint aside.
-  const isSystem = message.role === 'system'
+  // The agent did not write a system row or a note: its words draw as a notice or a faint aside.
+  const isSystem = message.role === 'system' || isHostNote
   const showToolRun = tools.length > 0
   const askPending = structuredActivityUi
     ? selectActiveToolCall(unansweredAsks, { activeTurnIsWorking }) !== null
@@ -245,7 +250,7 @@ function MobileNativeChatMessageImpl({
     pressedMessage.current = message
   }, [message])
   const openActions = useCallback(() => openSheet(pressedMessage.current), [openSheet])
-  const onLongPress = INLINE_TEXT_SELECTION ? undefined : openActions
+  const onLongPress = INLINE_TEXT_SELECTION || isHostNote ? undefined : openActions
   const renderVisual = useContext(MobileNativeChatVisualContext) ?? undefined
   const claimRenders = useContext(MobileNativeChatClaimContext)
   const renderClaim = message.role === 'assistant' ? claimRenders?.(message.id) : undefined
@@ -347,7 +352,7 @@ function MobileNativeChatMessageImpl({
       </>
     )
   }
-  const isChatTurn = message.role === 'user' || message.role === 'assistant'
+  const isChatTurn = !isHostNote && (message.role === 'user' || message.role === 'assistant')
   const copyText = isChatTurn ? nativeChatMessagePlainText(message) : ''
   const proseRow = (block: NativeChatBlock, index: number, text: string, revealing = false) =>
     isSubagentGroupBlock(block) && isRenderableSubagentGroup(block) ? (

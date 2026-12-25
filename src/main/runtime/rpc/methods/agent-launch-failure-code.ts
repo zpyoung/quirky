@@ -14,6 +14,7 @@ import {
 } from '../../../../shared/agent-launch-session-already-exists'
 import type { TerminalSpawnDispatch } from '../../../agent-launch/agent-launch-not-started'
 import { FolderWorkspaceCreateRefusedError } from '../../../project-groups/folder-workspace-create-refusal'
+import { WorkspaceCreateTagsRefusedError } from '../../../workspace-create-tags'
 import { WorktreeCreateSetupChoiceRefusedError } from '../../worktree-create-setup-choice-refusal'
 import { AgentLaunchSurfaceUnavailableError } from '../../../agent-launch/agent-launch-surface-refusal'
 
@@ -74,6 +75,9 @@ export function launchFailureWithoutEffectsCode(
   }
   if (error instanceof FolderWorkspaceCreateRefusedError) {
     return folderCreateRefusalCode(error)
+  }
+  if (error instanceof WorkspaceCreateTagsRefusedError) {
+    return agentLaunchFailureCode(error)
   }
   // A chat refused after its workspace was created has already had an effect: the workspace.
   if (error instanceof AgentLaunchSurfaceUnavailableError && !error.workspaceCreated) {

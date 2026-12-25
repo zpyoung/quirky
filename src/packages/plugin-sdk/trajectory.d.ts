@@ -160,7 +160,7 @@ export type TrajectoryBody =
       type: 'edit'
       /** Project-local fingerprint of the file. Never a path. */
       file: Known<string>
-      change: 'created' | 'modified' | 'deleted' | 'renamed'
+      change: Known<'created' | 'modified' | 'deleted' | 'renamed'>
       addedLines: Known<number>
       removedLines: Known<number>
     }

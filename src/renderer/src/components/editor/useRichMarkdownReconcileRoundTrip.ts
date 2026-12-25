@@ -1,6 +1,7 @@
 import { useRef, type MutableRefObject } from 'react'
 import { serializeRichMarkdownForReconcile } from './rich-markdown-reconcile-serializer'
 import { createRichMarkdownImageResolverContext } from './rich-markdown-image-context'
+import { normalizeEmptyListItems } from './rich-markdown-normalize'
 import type { RichMarkdownHtmlSuperscriptLinkContext } from './rich-markdown-html-superscript-link-context'
 import { useFileOwnerRuntimeTarget } from '@/runtime/use-worktree-runtime-target'
 
@@ -38,7 +39,8 @@ export function useRichMarkdownReconcileRoundTrip({
         runtimeTarget,
         worktreeId,
         worktreeRoot
-      })
+      }),
+      normalizeLoadedDocument: normalizeEmptyListItems
     })
   return ref
 }

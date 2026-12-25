@@ -1,4 +1,5 @@
 import { abortSignalReason } from './abort-signal-reason'
+import { isHookOrNetworkGitMethod } from './git-write-rpc-timeout'
 import { REMOTE_RUNTIME_MAX_PREPARED_RPC_BYTES } from './remote-runtime-memory-limits'
 
 const DEFAULT_REMOTE_RUNTIME_CALL_CONCURRENCY = 8
@@ -54,10 +55,14 @@ export function isBackgroundRuntimeMethod(method: string): boolean {
 }
 
 // Why its own lane: these reply only when slow host work finishes (worktree.rm when Git has deleted
-// the checkout, a model catalog read that waits on the first listing), so they would hold the
-// foreground slots listing refreshes and sends need; the background lane's slots belong to status.
+// the checkout, a model catalog read that waits on the first listing, a commit in its hooks), so they
+// would hold the foreground slots listing refreshes and sends need; the background lane's slots belong to status.
 function isLongWaitRuntimeMethod(method: string): boolean {
-  return method === 'worktree.rm' || method === 'agentSession.modelCatalog'
+  return (
+    method === 'worktree.rm' ||
+    method === 'agentSession.modelCatalog' ||
+    isHookOrNetworkGitMethod(method)
+  )
 }
 
 // Byte-range reads (media, paged files, downloads) are bulk: a playing video must not hold terminal or workspace slots.

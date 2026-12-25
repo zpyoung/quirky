@@ -9,9 +9,11 @@ import {
   type BlockedOperationStep
 } from '../../shared/fork-heimdall/blocked-operation'
 import {
+  findStopAfter,
   getCurrentEscalationOccurrence,
   getLatestEscalations,
-  getUnresolvedAttempts
+  getUnresolvedAttempts,
+  latestHaltWasExplicitDisarm
 } from '../../shared/fork-heimdall/ledger-queries'
 import type { EscalationEntry, WatcherLedger } from '../../shared/fork-heimdall/ledger-types'
 import type { WatcherEnrollment } from '../../shared/fork-heimdall/watcher-types'
@@ -54,32 +56,6 @@ export function heimdallBlockedOperationScope(
     sourceEngine: HEIMDALL_SOURCE_ENGINE,
     runId: enrollment.watcherId
   }
-}
-
-/** When a disarm or terminal entry after this position ended whatever was waiting there. */
-function stoppedAtAfter(ledger: WatcherLedger, eventId: string): number | null {
-  const from = ledger.entries.findIndex((entry) => entry.eventId === eventId)
-  const stop = ledger.entries
-    .slice(from + 1)
-    .find(
-      (entry) =>
-        entry.kind === 'terminal' ||
-        (entry.kind === 'escalation' && entry.escalationKind === 'control-disarm')
-    )
-  return stop?.atMs ?? null
-}
-
-/** A later park proves a re-arm, so only a disarm nothing has followed is still in force. */
-function disarmInForce(enrollment: BlockedOperationEnrollment, ledger: WatcherLedger): boolean {
-  if (enrollment.enabled) {
-    return false
-  }
-  const halt = ledger.entries.findLast(
-    (entry) =>
-      entry.kind === 'escalation' &&
-      (entry.escalationKind === 'control-disarm' || entry.escalationKind.startsWith('park-'))
-  )
-  return halt?.kind === 'escalation' && halt.escalationKind === 'control-disarm'
 }
 
 /** Disarm resolves every open row and then writes its marker, with nothing else in between. */
@@ -211,7 +187,7 @@ function fold(
   }
   const operation = foldBlockedOperation(identity, [first, ...rest])
   const last = rest.at(-1) ?? first
-  const atMs = stoppable ? (stoppedAtAfter(ledger, last.ref) ?? terminalAtMs) : null
+  const atMs = stoppable ? (findStopAfter(ledger, last.ref)?.atMs ?? terminalAtMs) : null
   if (operation.settled !== null || atMs === null) {
     return operation
   }
@@ -315,7 +291,9 @@ export function heimdallBlockedOperations(
       occurrenceId: attempt.attemptId
     }
     // an attempt still unresolved after a re-arm is waited on again
-    const stoppable = enrollment.terminalAtMs !== null || disarmInForce(enrollment, ledger)
+    const stoppable =
+      enrollment.terminalAtMs !== null ||
+      (!enrollment.enabled && latestHaltWasExplicitDisarm(ledger))
     operations.push(fold(ledger, identity, [step], enrollment.terminalAtMs, stoppable))
   }
   if (enrollment.paused && enrollment.terminalAtMs === null) {

@@ -1,6 +1,12 @@
 import { useCallback } from 'react'
+import {
+  GIT_WRITE_RPC_TIMEOUT_MS,
+  isHookOrNetworkGitMethod
+} from '../../../src/shared/git-write-rpc-timeout'
 import type { ConnectionState, RpcSuccess } from '../transport/types'
 import type { RpcClient } from '../transport/rpc-client'
+import { isRpcDeliveryUnknown, markRpcDeliveryUnknown } from '../transport/rpc-delivery-ambiguity'
+import { GIT_COMMIT_UNCONFIRMED } from './mobile-git-mutation-operations'
 import {
   isMobileGitUnavailable,
   type MobileGitStatusResult,
@@ -22,10 +28,10 @@ export function useMobileGitRequests({ client, connState, worktreeId }: Params) 
       if (!client || connState !== 'connected') {
         throw new Error('Waiting for desktop...')
       }
-      const response = await client.sendRequest(method, {
-        worktree: `id:${worktreeId}`,
-        ...params
-      })
+      const request = { worktree: `id:${worktreeId}`, ...params }
+      const response = await (isHookOrNetworkGitMethod(method)
+        ? client.sendRequest(method, request, { timeoutMs: GIT_WRITE_RPC_TIMEOUT_MS })
+        : client.sendRequest(method, request))
       if (!response.ok) {
         const error = new Error(
           response.error?.message || 'Source control action failed'
@@ -40,7 +46,13 @@ export function useMobileGitRequests({ client, connState, worktreeId }: Params) 
 
   const sendCommitRequest = useCallback(
     async (message: string): Promise<GitCommitResult> => {
-      const result = await sendGitRequest<GitCommitResult>('git.commit', { message })
+      const result = await sendGitRequest<GitCommitResult>('git.commit', { message }).catch(
+        (err: unknown) => {
+          throw isRpcDeliveryUnknown(err)
+            ? markRpcDeliveryUnknown(new Error(GIT_COMMIT_UNCONFIRMED, { cause: err }))
+            : err
+        }
+      )
       if (!result || result.success !== true) {
         throw new Error(result?.error || 'Commit failed')
       }

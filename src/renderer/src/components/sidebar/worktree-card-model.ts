@@ -3,7 +3,7 @@ import type React from 'react'
 
 import type { Repo } from '../../../../shared/repo-types'
 import type { WorkspaceStatus, Worktree } from '../../../../shared/worktree/types'
-import type { WorktreeCardPrDisplay } from './worktree-card-pr-display'
+import type { WorktreeCardPrDisplay } from '../../../../shared/sidebar-list/worktree-card-pr-display'
 
 export type WorktreeRenameRequest = {
   worktreeId: string

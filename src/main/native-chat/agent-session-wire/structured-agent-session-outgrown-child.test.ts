@@ -411,6 +411,13 @@ describe('retireOutgrownStructuredAgentSessionChild', () => {
     expect(before.stopAgent).toHaveBeenCalledWith('session')
   })
 
+  it('stops a superseded child even while its unfinished turn reads as open work', async () => {
+    for (const work of [owing('turn-1', false), owing(null, true), { childWorkOpen: () => true }]) {
+      const { stopAgent } = await retire({ child: childAt({ superseded: () => true }) }, work)
+      expect(stopAgent).toHaveBeenCalledWith('session')
+    }
+  })
+
   it('logs a stop that fails and lets the send go on', async () => {
     const { warn } = await retire(
       signedOut,

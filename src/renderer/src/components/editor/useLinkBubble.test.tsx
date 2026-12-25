@@ -215,6 +215,25 @@ describe('useLinkBubble hover and targetRange actions', () => {
     expect(activeEditor.getMarkdown()).toBe('[docs](https://example.com)')
   })
 
+  it.each([
+    ['my notes.md', 'my%20notes.md'],
+    ['notes (1).md', 'notes%20(1).md'],
+    ['notes 1).md', 'notes%201%29.md'],
+    ['<draft>.md', '%3Cdraft%3E.md'],
+    ['a%20b c.md', 'a%20b%20c.md']
+  ])('saves a link to %s that survives reopening', (href, destination) => {
+    const { editor: activeEditor } = mountEditorWithBubble('see word here')
+    applyRichMarkdownLinkSave(activeEditor, href, { from: 5, to: 9 })
+
+    const saved = activeEditor.getMarkdown()
+    expect(saved).toBe(`see [word](${destination}) here`)
+
+    activeEditor.commands.setContent(saved, { contentType: 'markdown' })
+    const link = activeEditor.view.dom.querySelector('a')
+    expect(link?.getAttribute('href')).toBe(destination)
+    expect(link?.textContent).toBe('word')
+  })
+
   it('selects the full URL text on double-click in the hover bubble and keeps it open while selected', () => {
     vi.useFakeTimers()
     const { editor: activeEditor } = mountEditorWithBubble(

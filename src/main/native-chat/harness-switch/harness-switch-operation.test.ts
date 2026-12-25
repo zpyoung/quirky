@@ -5,7 +5,10 @@ import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from 'vitest'
-import { agentJournalItemKey } from '../../../shared/agent-session-journal-item-key'
+import {
+  agentJournalItemKey,
+  agentJournalSubmissionKey
+} from '../../../shared/agent-session-journal-item-key'
 import { AGENT_JOURNAL_THREAD_SCOPE } from '../../../shared/agent-session-journal-types'
 import {
   claudeProviderHandle,
@@ -50,6 +53,7 @@ import {
   HOST_TEST_SESSION as SESSION,
   HOST_TEST_THREAD as THREAD,
   hostTestAttachParams,
+  hostTestMessage,
   hostTestOperationId,
   resetHostTestOperationIds
 } from '../agent-session-wire/structured-agent-session-host-test-data'
@@ -71,6 +75,7 @@ let acquired: string[]
 let log: ReturnType<typeof recordingStructuredAgentSessionLogger>
 let failStart: { agent: string; error: Error; resumedOnly?: true } | null
 let holdStart: { agent: string; release: Promise<void> } | null
+let holdOpen: Promise<void> | null
 let dispatch: Mock<StructuredAgentSessionAdapter['dispatch']>
 let closeSession: Mock<NonNullable<StructuredAgentSessionAdapter['closeSession']>>
 let ports: {
@@ -86,6 +91,7 @@ beforeEach(async () => {
   log = recordingStructuredAgentSessionLogger()
   failStart = null
   holdStart = null
+  holdOpen = null
   dispatch = vi.fn(async () => ({ state: 'admitted' as const }))
   closeSession = vi.fn(async () => true)
   ports = {
@@ -139,7 +145,10 @@ beforeEach(async () => {
           }
         }
       },
-      open: async () => ({ reportedOptions: { model: '' } }),
+      open: async () => {
+        await holdOpen
+        return { reportedOptions: { model: '' } }
+      },
       dispatch,
       closeSession,
       acknowledgeSessionRelease: vi.fn(),
@@ -218,6 +227,26 @@ async function items() {
 
 async function itemBody(itemId: string) {
   return (await items()).find((item) => item.itemId === itemId)?.body
+}
+
+function mutationEnvelope(method: string, fields: Record<string, unknown>) {
+  return {
+    sessionId: SESSION,
+    clientOperationId: hostTestOperationId(),
+    expectedRuntimeFence: record().lease.runtimeFence,
+    payloadFingerprint: structuredAgentSessionPayloadFingerprint({
+      method,
+      sessionId: SESSION,
+      fields
+    })
+  }
+}
+
+async function send(text: string): Promise<string> {
+  const body = hostTestMessage(text)
+  const envelope = mutationEnvelope('agentSession.send', { body })
+  expect(await host.send(CALLER, { envelope, body })).toMatchObject({ ok: true })
+  return envelope.clientOperationId
 }
 
 function appendRunningTurn(): void {
@@ -907,6 +936,51 @@ describe('what the outgoing segment ended after', () => {
 
     expect(record().dormantSegments?.[0]?.endedAfterItemId).toBe(agentJournalItemKey(rootIdentity))
   })
+
+  it.each([
+    {
+      ending: 'a Stop',
+      endStart: async () => {
+        const envelope = mutationEnvelope('agentSession.cancel', {})
+        expect(await host.cancel(CALLER, { envelope })).toMatchObject({
+          ok: true,
+          value: { cancelled: true }
+        })
+      }
+    },
+    { ending: 'the switch', endStart: async () => undefined }
+  ])(
+    'is never a send $ending took back before the agent started, so a resume gets only what it missed',
+    async ({ endStart }) => {
+      await appendReply('claude', 'claude-reply')
+      await host.close(SESSION, 'evict')
+      holdOpen = new Promise<void>(() => {})
+      const undelivered = await send('never handed over')
+      await vi.waitFor(
+        () =>
+          expect(host.collaboratorsForTests().sessions.get(SESSION)?.child?.phase).toBe('starting'),
+        { timeout: 10_000 }
+      )
+      await endStart()
+      holdOpen = null
+
+      expect(await switchTo('codex', { interrupt: 'stop-turn-and-background' })).toMatchObject({
+        status: 'switched'
+      })
+      expect(record().dormantSegments?.[0]?.endedAfterItemId).not.toBe(
+        agentJournalSubmissionKey(undelivered)
+      )
+      await appendReply('codex', 'codex-reply')
+      expect(await switchTo('claude')).toMatchObject({ status: 'switched', resumed: true })
+      await send('carry on')
+
+      await vi.waitFor(() => expect(dispatch).toHaveBeenCalledTimes(1), { timeout: 10_000 })
+      const handed = JSON.stringify(dispatch.mock.calls[0]![0].body)
+      expect(handed).toContain('codex-reply')
+      expect(handed).not.toContain('claude-reply')
+      expect(handed).not.toContain('never handed over')
+    }
+  )
 })
 
 describe('a second switch before the handoff was delivered', () => {

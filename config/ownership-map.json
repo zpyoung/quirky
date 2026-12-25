@@ -1,0 +1,297 @@
+{
+  "version": 1,
+  "id": "quirky-core-plugins",
+  "revision": 2,
+  "sourceRevision": "676631940905a7fa814fefd7bef7a7b9b5b78760",
+  "scope": {
+    "project": "zpyoung/quirky",
+    "member": {
+      "key": "quirky",
+      "host": "local"
+    }
+  },
+  "mechanisms": [
+    {
+      "id": "issues.reviewed-launch",
+      "domain": "issues",
+      "revision": 2,
+      "behavior": "Send a workflow step that a person or its workflow approved, once per attempt",
+      "aliases": ["launch", "launch-intent"],
+      "authority": {
+        "modules": [
+          {
+            "path": "plugins/issues/src/workflows/workflow-launch-reconcile.ts",
+            "declares": ["reconcileAndLaunch", "acknowledgeLaunch"],
+            "digest": "9a59056d4addc4eefa32c8ca9938878ad27d3f4dc81fcedcf30758b3190a0488"
+          }
+        ],
+        "provider": null
+      },
+      "readers": [
+        {
+          "domain": "issues",
+          "paths": [
+            "plugins/issues/src/workflows/workflow-engine.ts",
+            "plugins/issues/src/workflows/workflow-tick.ts",
+            "plugins/issues/src/workflows/workflow-providers.ts",
+            "plugins/issues/src/workflows/workflow-bots.ts"
+          ]
+        },
+        {
+          "domain": "pipelines",
+          "paths": ["plugins/pipelines/src/worker-providers.ts"]
+        },
+        {
+          "domain": "workstreams",
+          "paths": ["plugins/workstreams/src/providers/work-start-provider.ts"]
+        }
+      ],
+      "constraints": [
+        "When a provider can recover a lost launch, save dispatchedAttempt before asking it to launch.",
+        "Look for the work under its step key before launching.",
+        "Only a typed refusal ends a launch. A lost answer stays reconciling."
+      ],
+      "reviewRule": {
+        "id": "rule:reviewed-launch",
+        "text": "The reviewer confirms that no other Issues path sends the same step attempt."
+      },
+      "exceptions": []
+    },
+    {
+      "id": "pipelines.launch-receipt",
+      "domain": "pipelines",
+      "revision": 1,
+      "behavior": "Say whether a Pipeline launch already happened, by its operation ID",
+      "aliases": ["launch", "lost-launch-recovery", "launch-receipt-reconciliation"],
+      "authority": {
+        "modules": [
+          {
+            "path": "plugins/pipelines/src/engine/run-store.ts",
+            "declares": ["getAppliedRun", "saveReceipt"],
+            "digest": "d28b09d244d86e2302e9df511eabcb5526a1808c4de18a498e610d3e45ea90fe"
+          },
+          {
+            "path": "plugins/pipelines/src/worker-providers.ts",
+            "declares": ["startOutcome", "provide.operations.get"],
+            "digest": "e6f9de53828e02f765ed4ae823de094966ea5e8e847d0de677bb2793db9953ee"
+          },
+          {
+            "path": "plugins/pipelines/src/contracts/pipelines-exports-v1.ts",
+            "declares": ["operationOutcomeResult"],
+            "digest": "2cf461e18463e3218a688084ffb18548d475627e499728779110c50f613dfb56"
+          }
+        ],
+        "provider": {
+          "plugin": "quirky.pipelines",
+          "version": 1,
+          "operations": ["operations.get", "workflows.find"]
+        }
+      },
+      "readers": [
+        {
+          "domain": "issues",
+          "paths": [
+            "plugins/issues/src/workflows/workflow-providers.ts",
+            "plugins/issues/src/workflows/workflow-launch-reconcile.ts",
+            "plugins/issues/src/work-intents.ts",
+            "plugins/issues/src/pipeline-contract.ts"
+          ]
+        },
+        {
+          "domain": "pipelines",
+          "paths": [
+            "plugins/pipelines/src/engine/pipeline-engine.ts",
+            "plugins/pipelines/src/one-off/one-off-coordinator.ts",
+            "plugins/pipelines/src/engine/pipeline-apply-commit.ts"
+          ]
+        }
+      ],
+      "constraints": [
+        "After a lost answer, ask for the receipt under the same operation ID. Never launch again under a new one.",
+        "A missing receipt after a dispatch is an unknown outcome, not a failed launch."
+      ],
+      "reviewRule": {
+        "id": "rule:launch-receipt",
+        "text": "The reviewer confirms that a caller asks this lookup before any retry, and that nothing else decides whether a run exists."
+      },
+      "exceptions": []
+    },
+    {
+      "id": "workstreams.workspace-lease",
+      "domain": "workstreams",
+      "revision": 2,
+      "behavior": "Grant and release the exclusive lease on the workspaces of a scope",
+      "aliases": ["workspace-lease", "scope-lease"],
+      "authority": {
+        "modules": [
+          {
+            "path": "plugins/workstreams/src/providers/scope-lease-ops.ts",
+            "declares": ["acquireScopeLease", "releaseScopeLease"],
+            "digest": "2f44842a0434f93ee2d542d051b449eabe4c9e385901b507c0fdfc2d22974e57"
+          },
+          {
+            "path": "plugins/workstreams/src/contracts/scope-v1.ts",
+            "declares": ["scopeAcquireResult", "scopeReleaseResult"],
+            "digest": "d89d06f28b14e0e102178395ead8d863607050c61a9e07d718302bf1b864a4ed"
+          },
+          {
+            "path": "src/main/plugins/plugin-execution-leases.ts",
+            "declares": ["PluginExecutionLeaseRegistry"],
+            "digest": "16f845fd542629d6be24b85d74a2aa781bfe9c888f1890f5fa304e422bc9b97d"
+          }
+        ],
+        "provider": {
+          "plugin": "quirky.workstreams",
+          "version": 1,
+          "operations": ["scope.acquire", "scope.release"]
+        }
+      },
+      "readers": [
+        {
+          "domain": "pipelines",
+          "paths": [
+            "plugins/pipelines/src/engine/pipeline-engine.ts",
+            "plugins/pipelines/src/engine/pipeline-apply-commit.ts",
+            "plugins/pipelines/src/engine/pipeline-startup.ts",
+            "plugins/pipelines/src/engine/scope-port.ts",
+            "plugins/pipelines/src/contracts/workstreams-scope-v1.ts",
+            "plugins/pipelines/src/one-off/one-off-coordinator.ts",
+            "plugins/pipelines/src/engine/stage-transitions.ts"
+          ]
+        },
+        {
+          "domain": "workstreams",
+          "paths": [
+            "plugins/workstreams/src/providers/scope-provider.ts",
+            "plugins/workstreams/src/domain/workstream-close.ts",
+            "plugins/workstreams/src/domain/workstream-completion.ts"
+          ]
+        },
+        {
+          "domain": "host",
+          "paths": ["src/main/plugins/plugin-workstream-reads.ts"]
+        }
+      ],
+      "constraints": [
+        "One active lease per scope.",
+        "The host refuses a workspace that another active lease holds.",
+        "A repeated operation ID returns the saved answer.",
+        "A lease that could not be saved is released on the host."
+      ],
+      "reviewRule": {
+        "id": "rule:workspace-lease",
+        "text": "The reviewer confirms that a change to the lease or its refusal codes is agreed with Pipelines."
+      },
+      "exceptions": []
+    },
+    {
+      "id": "workstreams.approval-settlement",
+      "domain": "workstreams",
+      "revision": 2,
+      "behavior": "Record one answer each time a Workstream decision is open",
+      "aliases": ["approval-settlement", "decision-settlement"],
+      "authority": {
+        "modules": [
+          {
+            "path": "plugins/workstreams/src/domain/workstream-decisions.ts",
+            "declares": ["settleDecision"],
+            "digest": "e5524b03ecc22fa4a6dcdf6915d68d03d2c79b018c27a33c2b2a47ec6023a89d"
+          },
+          {
+            "path": "plugins/workstreams/src/domain/workstream-decision-withdrawal.ts",
+            "declares": ["withdrawLeaseDecisions"],
+            "digest": "af4fefa370d34cde98a24c2260c40851d6abaaec2558f317d27acc0419b0569a"
+          },
+          {
+            "path": "plugins/workstreams/src/contracts/scope-v1.ts",
+            "declares": ["scope.decision.settled"],
+            "digest": "d89d06f28b14e0e102178395ead8d863607050c61a9e07d718302bf1b864a4ed"
+          }
+        ],
+        "provider": {
+          "plugin": "quirky.workstreams",
+          "version": 1,
+          "operations": ["scope.requestDecision", "scope.changes"]
+        }
+      },
+      "readers": [
+        {
+          "domain": "pipelines",
+          "paths": [
+            "plugins/pipelines/src/engine/stage-transitions.ts",
+            "plugins/pipelines/src/engine/pipeline-engine.ts",
+            "plugins/pipelines/src/engine/scope-port.ts",
+            "plugins/pipelines/src/worker-scope-events.ts",
+            "plugins/pipelines/src/contracts/workstreams-scope-v1.ts"
+          ]
+        },
+        {
+          "domain": "workstreams",
+          "paths": [
+            "plugins/workstreams/src/domain/workstream-approval-sync.ts",
+            "plugins/workstreams/src/providers/scope-provider.ts",
+            "plugins/workstreams/src/worker-panel.ts",
+            "plugins/workstreams/src/worker-tools.ts",
+            "plugins/workstreams/src/domain/workstream-decision-delivery.ts"
+          ]
+        }
+      ],
+      "constraints": [
+        "A settled decision takes another answer only after it is reopened. An owner approval sent for an earlier opening is refused.",
+        "A liaison needs a standing rule and cannot answer a question kept for the owner."
+      ],
+      "reviewRule": {
+        "id": "rule:approval-settlement",
+        "text": "The reviewer confirms that consumers read the settled event and never infer an answer."
+      },
+      "exceptions": []
+    },
+    {
+      "id": "pipelines.stage-advance",
+      "domain": "pipelines",
+      "revision": 2,
+      "behavior": "Close a stage and open the next one",
+      "aliases": ["stage-advance"],
+      "authority": {
+        "modules": [
+          {
+            "path": "plugins/pipelines/src/engine/stage-transitions.ts",
+            "declares": [
+              "openNextEligibleStage",
+              "applySettledDecisionToRun",
+              "commitGateEvaluation"
+            ],
+            "digest": "4bb86c5b500c49441a31031dd915f9b02d7390cd3e3717a7c14c6a5989f408c1"
+          }
+        ],
+        "provider": {
+          "plugin": "quirky.pipelines",
+          "version": 1,
+          "operations": ["runs.get", "runs.changes", "workflows.status"]
+        }
+      },
+      "readers": [
+        {
+          "domain": "issues",
+          "paths": ["plugins/issues/src/workflows/workflow-providers.ts"]
+        },
+        {
+          "domain": "pipelines",
+          "paths": [
+            "plugins/pipelines/src/engine/pipeline-engine.ts",
+            "plugins/pipelines/src/engine/pipeline-apply-commit.ts"
+          ]
+        }
+      ],
+      "constraints": [
+        "Save the run under its expected revision before reporting the stage.",
+        "Only a passed gate, a settled decision, a met skip condition or a run started at a later stage closes a stage."
+      ],
+      "reviewRule": {
+        "id": "rule:stage-advance",
+        "text": "The reviewer confirms that no other path changes the current stage."
+      },
+      "exceptions": []
+    }
+  ]
+}

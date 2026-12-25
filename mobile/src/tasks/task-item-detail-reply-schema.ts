@@ -3,7 +3,8 @@ import { salvagedOptional, salvagingArray } from '../../../src/shared/zod-salvag
 import {
   CHECK_STATUS,
   MERGEABLE_STATE,
-  prAttachmentImageUrls
+  prAttachmentImageUrls,
+  reviewMergeDependency
 } from '../session/github-pr-entity-reply-schema'
 import {
   assignableUserListSchema,
@@ -50,6 +51,8 @@ export const githubWorkItemDetailSchema = z
       'item',
       z.looseObject({
         labels: salvagedTextList('labels'),
+        baseRefName: salvagedText('baseRefName'),
+        mergeDependency: reviewMergeDependency('mergeDependency'),
         reviewDecision: salvagedNullableText('reviewDecision'),
         reviewRequests: salvagedOptional('reviewRequests', assignableUserListSchema),
         latestReviews: salvagedOptional('latestReviews', reviewSummaryListSchema)

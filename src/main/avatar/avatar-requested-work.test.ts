@@ -1,4 +1,5 @@
 import { BLOCKED_OPERATION_HANDOFF_FIXTURE } from '../../shared/fork-heimdall/blocked-operation-handoff-fixture'
+import type { BlockedOperationOutcome } from '../../shared/fork-heimdall/blocked-operation'
 import { HEIMDALL_BLOCKED_OPERATION_RUNTIME_CAPABILITY } from '../../shared/fork-heimdall/capability'
 import { describe, expect, it } from 'vitest'
 import type { RuleScope } from '../../shared/avatar/avatar-types'
@@ -536,7 +537,7 @@ describe('relaying the user’s words', () => {
     }
   )
 
-  it('pins a relayed escalation answer on a host with guarded answers', async () => {
+  function guardedEscalation(outcome: BlockedOperationOutcome) {
     const reply = 'Use main.'
     const operation = BLOCKED_OPERATION_HANDOFF_FIXTURE.afterTransfer
     const harness = createGateHarness(userTurn(reply))
@@ -565,12 +566,8 @@ describe('relaying the user’s words', () => {
     harness.rpc.on(AVATAR_LOCAL_HOST_ID, 'heimdall:blockedOperations', () => ({
       operations: [operation]
     }))
-    harness.rpc.on(AVATAR_LOCAL_HOST_ID, 'heimdall:answerBlockedOperation', () => ({
-      status: 'applied',
-      operationId: 'op-1',
-      appliedAtMs: 1
-    }))
-    await harness.gate.invoke(SESSION_ID, {
+    harness.rpc.on(AVATAR_LOCAL_HOST_ID, 'heimdall:answerBlockedOperation', () => outcome)
+    const answered = harness.gate.invoke(SESSION_ID, {
       verb: 'question.answer',
       args: {
         source: {
@@ -581,6 +578,16 @@ describe('relaying the user’s words', () => {
         answer: { text: reply }
       }
     })
+    return { harness, operation, reply, answered }
+  }
+
+  it('pins a relayed escalation answer on a host with guarded answers', async () => {
+    const { harness, operation, reply, answered } = guardedEscalation({
+      status: 'applied',
+      operationId: 'op-1',
+      appliedAtMs: 1
+    })
+    await answered
     expect(harness.rpc.mutations()).toMatchObject([
       {
         method: 'heimdall:answerBlockedOperation',
@@ -593,6 +600,18 @@ describe('relaying the user’s words', () => {
         }
       }
     ])
+  })
+
+  it.each<BlockedOperationOutcome>([
+    { status: 'refused', reason: 'already-settled', detail: 'You already answered that.' },
+    { status: 'indeterminate', detail: 'The answer may not have arrived.' }
+  ])('never records a $status escalation answer as given', async (outcome) => {
+    const { harness, answered } = guardedEscalation(outcome)
+    await expect(answered).rejects.toMatchObject({
+      code: 'avatar_verb_refused',
+      message: 'detail' in outcome ? outcome.detail : undefined
+    })
+    expect(harness.stores.log.list({}).filter((row) => row.kind === 'action')).toEqual([])
   })
 
   it('does not relay even literal user text to decisions reserved for the user', async () => {

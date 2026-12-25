@@ -58,6 +58,25 @@ describe('recorded ACP traffic through the journal', () => {
       'completed',
       'failed'
     ])
+    // Both diffs came before the question; only the allowed edit was ever written.
+    expect(rows.flatMap((row) => (row.body.kind === 'diff' ? [row.body.path] : []))).toEqual([
+      '/workspace/file-1'
+    ])
+  })
+
+  it('shows no edit for a proposed diff whose turn ends before the question is answered', async () => {
+    const fixture = await openAcpFixtureRig()
+    const frames = await readAcpFixture('s2-permission')
+    const asked = frames.findIndex(
+      (frame) => frame.message.method === 'session/request_permission' && frame.message.id === 1
+    )
+    const proposed = await fixture.feed(frames.slice(0, asked + 1))
+    const diffPaths = (rows: typeof proposed) =>
+      rows.flatMap((row) => (row.body.kind === 'diff' ? [row.body.path] : []))
+    expect(diffPaths(proposed)).toEqual(['/workspace/file-1', '/workspace/file-2'])
+    const stopped = await fixture.feed(frames.slice(-2))
+    expect((await fixture.rig.turns()).at(-1)?.outcome).toBe('cancellation')
+    expect(diffPaths(stopped)).toEqual(['/workspace/file-1'])
   })
 
   it('settles the abandoned in_progress tool on cancel and accepts the next prompt', async () => {

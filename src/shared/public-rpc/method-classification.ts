@@ -190,6 +190,7 @@ export const NAMESPACE_DEFAULTS: Readonly<Record<string, MethodClass>> = {
   'terminalDaemon.': legacy('terminal-daemon'),
   'trajectoryStore.': legacy('trajectory-store'),
   'workspaceCleanup.': legacy('workspace'),
+  'workspaceView.': legacy('view'),
   'worktree.': legacy('worktree'),
   'worktreeTag.': legacy('worktree'),
 

@@ -7,6 +7,7 @@ import { AUTOMATION_METHODS } from './automations'
 import { REPO_METHODS } from './repo'
 import { WORKTREE_METHODS } from './worktree'
 import { WORKTREE_TAG_METHODS } from './worktree-tag'
+import { WORKSPACE_VIEW_METHODS } from './workspace-view'
 import { REFERENCE_METHODS } from './reference'
 import { TERMINAL_METHODS } from './terminal'
 import { TERMINAL_ORPHAN_METHODS } from './terminal-orphan'
@@ -136,6 +137,7 @@ const SESSION_AND_AGENT_METHOD_GROUPS = [
   REPO_METHODS,
   WORKTREE_METHODS,
   WORKTREE_TAG_METHODS,
+  WORKSPACE_VIEW_METHODS,
   REFERENCE_METHODS,
   AGENT_SESSION_METHODS,
   STRUCTURED_AGENT_SESSION_METHODS,

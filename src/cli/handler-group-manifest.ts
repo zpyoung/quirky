@@ -4,6 +4,7 @@ import { BROWSER_HANDLER_GROUPS } from './browser-handler-groups'
 import { JIRA_HANDLER_GROUP } from './jira-handler-group'
 import { LINEAR_HANDLER_GROUP } from './linear-handler-group'
 import { REFERENCE_HANDLER_GROUP } from './reference-handler-group'
+import { SAVED_VIEW_HANDLER_GROUP } from './saved-view-handler-group'
 import { TAG_HANDLER_GROUP } from './tag-handler-group'
 import { MCP_HANDLER_GROUP } from './mcp-handler-group'
 import { WORKSPACE_CLEANUP_HANDLER_GROUP } from './workspace-cleanup-handler-group'
@@ -34,6 +35,7 @@ export const HANDLER_GROUPS: readonly HandlerGroup[] = [
   LINEAR_HANDLER_GROUP,
   REFERENCE_HANDLER_GROUP,
   TAG_HANDLER_GROUP,
+  SAVED_VIEW_HANDLER_GROUP,
   MCP_HANDLER_GROUP,
   WORKSPACE_CLEANUP_HANDLER_GROUP,
   REVIEW_HANDLER_GROUP,

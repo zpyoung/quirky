@@ -1,0 +1,14 @@
+{
+  "name": "run-history-subscription-experiment",
+  "version": "0.0.0",
+  "private": true,
+  "description": "FAB-129 benchmark dependencies. Nothing outside this folder may import them.",
+  "type": "module",
+  "scripts": {
+    "experiment": "node run-experiment.mjs"
+  },
+  "dependencies": {
+    "@earendil-works/chord": "1.11.0",
+    "hermes-compiler": "0.14.1"
+  }
+}
