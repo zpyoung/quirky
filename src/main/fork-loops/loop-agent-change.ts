@@ -170,13 +170,9 @@ export class LoopAgentChanger {
     control: LoopAgentChangeControl
   ): Promise<LoopAgentChangeResult | null> {
     const { agents, ports } = this.deps
-    agents.adoptPane(this.loop(loopId))
     const change = agents.open(loopId)
     if (!change) {
       return null
-    }
-    if (agents.working(loopId)?.seq !== change.fromSession) {
-      return this.drop(loopId, change, 'abandoned', 'session-changed', control)
     }
     if (change.state === 'launching' || change.state === 'launched') {
       return this.drop(loopId, change, 'abandoned', 'interrupted', control)

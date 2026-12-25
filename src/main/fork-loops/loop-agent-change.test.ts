@@ -394,66 +394,6 @@ describe('an old agent that cannot be seen to stop', () => {
   })
 })
 
-describe('a loop that an older build ran in between', () => {
-  /** An older build starts the loop's own agent again and knows nothing of sessions. */
-  function relaunchedByOlderBuild(world: ChangeWorld): void {
-    const [old] = world.terminals
-    if (old) {
-      old.state = 'exited'
-    }
-    world.terminals.push({
-      tabId: 'tab-7',
-      paneKey: 'tab-7:a',
-      ptyId: 'pty-7',
-      agent: 'claude',
-      state: 'live'
-    })
-    world.host.database
-      .connection()
-      .prepare("UPDATE loops SET tab_id = 'tab-7', pane_key = 'tab-7:a', pty_id = 'pty-7'")
-      .run()
-  }
-
-  it('ends the agent that build started, not the one it replaced', async () => {
-    const world = createChangeWorld()
-    relaunchedByOlderBuild(world)
-    expect(await world.settle()).toBeNull()
-    expect(await world.change()).toMatchObject({ kind: 'changed' })
-    expect(world.live()).toEqual(['pty-2'])
-  })
-
-  it('knows its own agent works again after a rotation', async () => {
-    const world = createChangeWorld()
-    await world.change()
-    relaunchedByOlderBuild(world)
-    await world.settle()
-    expect(worksIn(world)).toEqual({ member: 'main', ptyId: 'pty-7' })
-    expect(world.sessions().at(-1)).toBe('3 main active')
-  })
-
-  it.each(['before', 'after'] as const)(
-    'drops a stuck change, also when Quirky dies %s closing its agent',
-    async (when) => {
-      const world = createChangeWorld()
-      const [old] = world.terminals
-      if (old) {
-        old.refusesClose = true
-      }
-      expect(await world.change()).toMatchObject({ kind: 'blocked' })
-      relaunchedByOlderBuild(world)
-      const died = world.dieAt('close', when)
-      void world.settle()
-      await died
-      world.restart()
-
-      expect(await world.settle()).toMatchObject({ kind: 'kept', detail: 'session-changed' })
-      expect(worksIn(world)).toEqual({ member: 'main', ptyId: 'pty-7' })
-      expect(world.live()).toEqual(['pty-7'])
-      expect(await world.settle()).toBeNull()
-    }
-  )
-})
-
 describe('one change at a time', () => {
   it('refuses a second change, and another terminal while the old agent is ended', async () => {
     const world = createChangeWorld()

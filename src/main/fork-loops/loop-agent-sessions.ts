@@ -229,19 +229,3 @@ export function recordBoundPane(db: Database.Database, loop: StoredLoop, at: num
     id
   )
 }
-
-/**
- * Files the terminal an older build gave the loop. Every other change of terminal is recorded as it
- * happens, and an older build only ever starts the loop's own agent.
- */
-export function recordOlderBuildsPane(db: Database.Database, loop: StoredLoop, at: number): void {
-  const { id, tabId, paneKey, ptyId } = loop
-  const working = readWorkingSession(db, id)
-  if (!working || working.ptyId === null || ptyId === null || working.ptyId === ptyId) {
-    return
-  }
-  setSessionState(db, id, working.seq, { state: 'released', detail: 'relaunched', at })
-  const binding = sessionBindingOf(loop, MAIN_MEMBER_ID, null)
-  const pane = { tabId, paneKey, ptyId }
-  insertSession(db, id, { member: MAIN_MEMBER_ID, binding, state: 'active', pane }, at)
-}
