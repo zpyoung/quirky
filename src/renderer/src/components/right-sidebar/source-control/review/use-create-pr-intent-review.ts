@@ -5,6 +5,7 @@ import {
 } from '../../../../../../shared/jira-review-title'
 import { useCallback } from 'react'
 import { useAppStore } from '@/store'
+import { getPullRequestGenerationRecordKey } from '@/store/slices/pull-request-generation'
 import { operationGitContext } from '../listing/operation-target'
 import { translate } from '@/i18n/i18n'
 import { generateRuntimePullRequestFields } from '@/runtime/runtime-git-generation-client'
@@ -30,8 +31,8 @@ import type { SourceControlHostedReviewCreated } from './use-hosted-review-creat
 import type { SourceControlHostedReviewState } from './use-hosted-review-state'
 
 /**
- * Create-PR intent's unattended review step: it must resolve its own base/title/body (no composer to
- * read) and only reveal the result when the run still owns the foreground worktree.
+ * Create-PR intent's unattended review step: it uses the composer's fields only when they belong to
+ * the run's branch, and only reveals the result when the run still owns the foreground worktree.
  */
 export function useSourceControlCreatePrIntentReview({
   activeRepo,
@@ -45,6 +46,10 @@ export function useSourceControlCreatePrIntentReview({
   hostedReviewCreateCopy,
   prBase,
   prBody,
+  prDraft,
+  prFieldRevisions,
+  prFieldsOwnerKey,
+  prTitle,
   resolvedPrCreationDefaults,
   setCreatePrInFlightByWorktree,
   setCreatePrIntentNoticeForWorktree,
@@ -61,6 +66,10 @@ export function useSourceControlCreatePrIntentReview({
   hostedReviewCreateCopy: SourceControlHostedReviewState['hostedReviewCreateCopy']
   prBase: SourceControlCreateReviewComposer['prBase']
   prBody: SourceControlCreateReviewComposer['prBody']
+  prDraft: SourceControlCreateReviewComposer['prDraft']
+  prFieldRevisions: SourceControlCreateReviewComposer['prFieldRevisions']
+  prFieldsOwnerKey: SourceControlCreateReviewComposer['prFieldsOwnerKey']
+  prTitle: SourceControlCreateReviewComposer['prTitle']
   resolvedPrCreationDefaults: SourceControlAi['resolvedPrCreationDefaults']
   setCreatePrInFlightByWorktree: SourceControlWorktreeOperationState['setCreatePrInFlightByWorktree']
   setCreatePrIntentNoticeForWorktree: SourceControlWorktreeOperationState['setCreatePrIntentNoticeForWorktree']
@@ -75,10 +84,13 @@ export function useSourceControlCreatePrIntentReview({
         return false
       }
 
+      // Why: the composer keeps its last branch's fields while closed, across workspace switches.
+      const composerIsForRun =
+        prFieldsOwnerKey !== null && prFieldsOwnerKey === getPullRequestGenerationRecordKey(token)
       const base = resolveCreatePrIntentReviewBase({
         currentBaseRef: token.baseRef,
         eligibilityDefaultBaseRef: eligibility.defaultBaseRef,
-        composerBaseRef: prBase
+        composerBaseRef: composerIsForRun ? prBase : null
       }).trim()
       if (!base || base === normalizeHostedReviewHeadRef(token.branch)) {
         setCreatePrIntentNoticeForWorktree(token.worktreeId, {
@@ -100,13 +112,14 @@ export function useSourceControlCreatePrIntentReview({
                 .getKnownWorktreeById(token.worktreeId, getRepoExecutionHostId(activeRepo))
             )
           : null
-      let fields = {
-        base,
-        title: resolveCreateReviewSeedText({ branch: token.branch, eligibility, jiraIssueKey })
-          .title,
-        body: eligibility.body ?? prBody,
-        draft: resolvedPrCreationDefaults.draft
-      }
+      const seedText = resolveCreateReviewSeedText({
+        branch: token.branch,
+        eligibility,
+        jiraIssueKey
+      })
+      let fields = composerIsForRun
+        ? { base, title: prTitle.trim() || seedText.title, body: prBody, draft: prDraft }
+        : { base, ...seedText, draft: resolvedPrCreationDefaults.draft }
 
       if (
         shouldGenerateHostedReviewDetailsForIntent(eligibility) &&
@@ -143,7 +156,11 @@ export function useSourceControlCreatePrIntentReview({
             })
             return false
           }
-          const resolved = resolveCreatePrIntentGeneratedReviewFields(fields, generated)
+          const resolved = resolveCreatePrIntentGeneratedReviewFields(fields, generated, {
+            title: composerIsForRun && prFieldRevisions.title > 0 && prTitle.trim() !== '',
+            body: composerIsForRun && prFieldRevisions.body > 0,
+            draft: composerIsForRun && prFieldRevisions.draft > 0
+          })
           if (!resolved.ok) {
             setCreatePrIntentNoticeForWorktree(token.worktreeId, {
               tone: 'destructive',
@@ -291,6 +308,10 @@ export function useSourceControlCreatePrIntentReview({
       hostedReviewCreateCopy.reviewLabel,
       prBase,
       prBody,
+      prDraft,
+      prFieldRevisions,
+      prFieldsOwnerKey,
+      prTitle,
       resolvedPrCreationDefaults.draft,
       resolvedPrCreationDefaults.openAfterCreate,
       resolvedPrCreationDefaults.useTemplate,

@@ -7,10 +7,11 @@ import {
   DEFAULT_SOURCE_CONTROL_AI_PR_CREATION_DEFAULTS,
   resolveSourceControlAiForOperation
 } from '../../../../shared/source-control-ai'
-import type {
-  PullRequestDraftSnapshot,
-  PullRequestFieldName,
-  PullRequestFieldRevisions
+import {
+  getPullRequestGenerationRecordKey,
+  type PullRequestDraftSnapshot,
+  type PullRequestFieldName,
+  type PullRequestFieldRevisions
 } from '@/store/slices/pull-request-generation'
 import {
   resolveCreateReviewDefaultBaseRef,
@@ -91,7 +92,9 @@ export function useCreatePullRequestDialogFields({
   const hasExternalGeneration = Boolean(generation)
   const onFieldEdit = generation?.onFieldEdit
   const currentEligibilityKey =
-    open && eligibility ? `${repoId}:${worktreeId ?? worktreePath}:${branch}` : null
+    open && eligibility
+      ? getPullRequestGenerationRecordKey({ worktreeId, worktreePath, repoId, branch })
+      : null
   const jiraIssueKey =
     eligibility?.provider === 'github' || eligibility?.provider === 'gitlab'
       ? getWorkspaceJiraIssueKey(workspace)
@@ -265,6 +268,8 @@ export function useCreatePullRequestDialogFields({
     aiGenerationEnabled: sourceControlAiActionsVisible && resolvedPullRequestAi?.ok === true,
     initializedFromEligibility:
       currentEligibilityKey !== null && initializedEligibilityKey === currentEligibilityKey,
+    /** The branch these fields were seeded for. They outlive a close, so it may not be the active one. */
+    fieldsOwnerKey: initializedEligibilityKey,
     base,
     setBase: setUserBase,
     title,
