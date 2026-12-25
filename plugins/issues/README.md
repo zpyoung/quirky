@@ -222,35 +222,51 @@ and the mutation commit together. Resubmit a changed payload under a new operati
 
 ### Work providers
 
-Open **Start work** on an issue in an attached project. **More pipelines** keeps
+Open **Start work** on an issue in an attached project. **Start with** chooses a
+Workstream or a Pipeline; only what the host can run is offered, with the reason for
+the other. Pipeline needs `definitions.list@1`, `runs.start@2`, `operations.get@2`
+and an enabled Workstreams. Before saving a Pipeline review, Issues refuses a
+workspace with an active run and a pipeline that is invalid, needs Git, changed or
+was removed. **More pipelines** keeps
 the current selection while loading another page. Review the project, workspace,
 revision and selected definition before approving. **Cancel start** invalidates a
 pending approval, including in Reviews. After dispatch, use **Check outcome** in
 Reviews if the reply was lost. Expand the linked run to see its provider reference.
 
-The `start.plan` command binds the sanitized title and tracker reference shown in Reviews,
+The `start.plan` command binds the sanitized title, the full instructions and the tracker reference shown in Reviews,
 including the display ID, UID, edit revision, project, workspace, provider, operation ID
 and optional Pipeline definition ID, revision and digest. A prefix change invalidates
 an unsubmitted review. Cancel it and review the new display ID. The desktop owner
 submits the returned digest and project key to `start.approve`. The plugin reserves work
-and saves the intent before calling `work.create@1` or `runs.start@1`. The provider must
+and saves the intent before calling `work.create@2` or `runs.start@2`. The instructions
+are cut to 32,768 characters and 65,536 bytes for a Workstream, and to 24,000 characters and 40,000 bytes
+for a Pipeline, with a note that says how to read the whole issue. A start saved by an
+earlier release, without instructions, is finished on version 1. The provider must
 deduplicate by caller, project and operation ID and return a durable receipt with
 `status: "committed"`, the operation ID and an opaque reference, or a final refusal.
 For `runs.start` and `workflows.launch`, the tracker declares `requests.dependencies@1`
 for the Pipeline provider to acquire a Workstream scope, start an agent on the
 first stage, report the launch and release it on completion or rollback. These calls
 require `scope.acquire@1`, `scope.get@1`, `scope.startWorker@1`, `scope.report@1` and
-`scope.release@1` in the same project.
+`scope.release@1` in the same project. `runs.start@2` also declares `scope.requestDecision@1`.
 The provider owns the scope lease. Listing definitions requires neither operation.
 
 Pipelines v1 returns a `pipeline-run` reference with a run ID and optional scope ID.
 Issues retains both in the external link. Workflow launches use a project-scoped step
 key that stays the same across retries, and a separate operation ID for each attempt.
 If Pipeline returns `start_failed`, the provider may have created a run before the error.
-Use **Check outcome** or repeat the same approval to query `operations.get@1`.
-A missing receipt keeps the reservation. Never start again under a different operation ID
-while the provider outcome remains uncertain. The packaged test uses fixture providers
-pending the integration checks in #1058 and #1059.
+Use **Check outcome** or repeat the same approval to query `operations.get@2`, or
+version 1 when Pipelines no longer has version 2.
+A missing receipt is sent again under the same operation ID; if Pipelines can't take
+version 2 at all, the start is refused and the issue is free. Otherwise the reservation
+is kept. Never start again under a different operation ID while the provider outcome
+remains uncertain.
+
+A committed Pipeline start whose agent is not yet confirmed stays in Reviews with the
+issue reserved. An agent that was refused settles the start, shows the reason and links
+the run. If you stop that run in Pipelines first, **Check outcome** still marks the issue
+`in_progress` and links the stopped run, and says that the run was stopped before its
+agent was confirmed. Check Agent sessions, and move the issue back if nothing was done.
 
 ### Handing work to a bot
 

@@ -11,6 +11,7 @@ import {
   allowView,
   capture,
   closeSettings,
+  composerStop,
   expectReply,
   linkPlugin,
   openNewChat,
@@ -278,6 +279,12 @@ const CHOICES = [
   }
 ] as const
 
+/** Pi-Bolt's own view has no working flag, but both views offer Stop for as long as the agent works. */
+async function expectAnswered(chat: Locator, text: string): Promise<void> {
+  await expect(chat.getByText(text).first()).toBeVisible({ timeout: 30_000 })
+  await expect(composerStop(chat)).toBeHidden({ timeout: 30_000 })
+}
+
 async function chooseOnce(
   page: Page,
   chat: Locator,
@@ -285,7 +292,7 @@ async function chooseOnce(
   capturedAs: (state: string) => Promise<void>
 ): Promise<void> {
   await send(page, chat, `let me choose from the coding ${choice.name}`)
-  await expectReply(chat, `Waiting for your choice from the ${choice.name}.`)
+  await expectAnswered(chat, `Waiting for your choice from the ${choice.name}.`)
   const card = chat.locator('[data-view-card]', { hasText: choice.title })
   const options = card.getByRole(choice.role)
   await expect(options).toHaveCount(choice.rows)
@@ -301,7 +308,7 @@ async function chooseOnce(
   await capturedAs('open')
   await submit.dblclick()
 
-  await expectReply(chat, choice.told)
+  await expectAnswered(chat, choice.told)
   const sent = answerRows(chat).filter({ hasText: `My answer to "${choice.title}"` })
   await expect(sent).toHaveCount(1)
   if ('note' in choice) {
@@ -326,16 +333,13 @@ test('a choice from a coding report is one follow-up, in the built-in view and i
     await allowAgent(page, standIn)
     await turnReportsOn(page)
     await closeSettings(page)
-    const expectPiBoltView = () =>
-      expect(page.locator('[data-chat-view-surface="tab"]:visible')).toHaveAttribute(
-        'data-plugin-chat-view',
-        /\/pi-bolt$/,
-        { timeout: 30_000 }
-      )
     const chooseFromEach = async (view: string) => {
       const chat = await openNewChat(page)
       if (view === 'pi-bolt-view') {
-        await expectPiBoltView()
+        const slot = page.locator('[data-chat-view-surface="tab"]:visible')
+        await expect(slot).toHaveAttribute('data-plugin-chat-view', /\/pi-bolt$/, {
+          timeout: 30_000
+        })
       }
       for (const choice of CHOICES) {
         await chooseOnce(page, chat, choice, (state) =>
@@ -348,8 +352,6 @@ test('a choice from a coding report is one follow-up, in the built-in view and i
     await openPluginSettings(page)
     await allowView(page)
     await closeSettings(page)
-    // The open chat takes focus as it changes view, which would close the launcher.
-    await expectPiBoltView()
     await chooseFromEach('pi-bolt-view')
 
     const answers = standIn.prompts().filter((prompt) => prompt.includes('My answer to "'))

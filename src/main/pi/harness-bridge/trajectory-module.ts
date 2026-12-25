@@ -67,8 +67,8 @@ export function journaledTurns(visitItems: VisitItems): JournaledTurn[] {
 export function trajectoryModule(recorder: TraceRecorder): HostHarnessModule {
   return defineHostModule(TRAJECTORY_CONTRACT, {
     requests: {
-      collection: hostRequest(requests.collection, () => {
-        const collection = recorder.collection()
+      collection: hostRequest(requests.collection, async () => {
+        const collection = await recorder.collection()
         return collection ? { open: true as const, ...collection } : { open: false as const }
       }),
       capture: hostRequest(requests.capture, async (batch, call) => {

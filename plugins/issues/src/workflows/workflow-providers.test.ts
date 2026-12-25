@@ -10,6 +10,10 @@ it.each(['incomplete', 'operation', 'ended'] as const)(
     const h = workflowHarness({ bind: false })
     installExchange(h.store.connection())
     const { id, valid, definition } = pipelineEntry()
+    const spaced = {
+      ...definition,
+      stages: definition?.stages.map((stage, index) => ({ ...stage, id: `stage ${index}` }))
+    }
     const resource = { kind: 'one-off', workstreamId: 'ws:1', label: 'Fix the crash' }
     const lookups: unknown[] = []
     const launches: Record<string, unknown>[] = []
@@ -45,7 +49,7 @@ it.each(['incomplete', 'operation', 'ended'] as const)(
             expect(pluginKey).toBe('quirky.pipelines')
             switch (name) {
               case 'workflows.catalog':
-                return { available: true, result: { items: [{ id, valid, definition }] } }
+                return { available: true, result: { items: [{ id, valid, definition: spaced }] } }
               case 'workflows.find':
                 lookups.push(input.stepKey)
                 return {

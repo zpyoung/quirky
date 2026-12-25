@@ -4,16 +4,22 @@ import { installExchange } from './issue-exchange'
 import { IssueStore } from './issue-store'
 import { fixtureCatalog, HUMAN, memoryStore, QUIRKY_KEY } from './issues-fixtures'
 import { IssuesService } from './issues-service'
+import { digest } from './profile.mjs'
 import { runWorkCommand } from './work-intents'
 
 const WORKSPACE = 'worktree:repo-quirky::/work/quirky'
 const TITLE = 'Workstream start fails for an imported GitHub issue'
 
-type SentRequest = { name: string; input: Record<string, unknown> }
+type SentRequest = { name: string; version: number; input: Record<string, unknown> }
 
 const jsonBytes = (value: unknown) => new TextEncoder().encode(JSON.stringify(value)).length
 
-async function planWorkstreamStart(description: string, comments: string[]) {
+async function planStart(
+  description: string,
+  comments: string[],
+  selection: Record<string, unknown>,
+  reply: (request: SentRequest) => unknown
+) {
   const store = new IssueStore(memoryStore(), () => {})
   const catalog = fixtureCatalog()
   const service = new IssuesService({
@@ -33,30 +39,17 @@ async function planWorkstreamStart(description: string, comments: string[]) {
   }
   const { issue } = await service.get({ id: created.issue.id })
   installExchange(store.connection())
-  // mirrors the host's request check: input JSON over 65,536 UTF-8 bytes is payload_too_large
-  const send = vi.fn(async (request: SentRequest) => {
-    if (jsonBytes(request.input) > 65_536) {
-      throw new Error('payload_too_large')
-    }
-    return {
-      available: true as const,
-      result: {
-        status: 'committed',
-        operationId: request.input.operationId,
-        reference: 'workstream:ws-1'
-      }
-    }
-  })
+  const send = vi.fn(async (request: SentRequest) => reply(request))
   // SAFETY: start.plan and start.approve read only the invocation, requests and project catalog.
   const context = {
     invocation: { kind: 'desktop', subject: 'owner' },
     requests: { send },
     projects: { catalog: async () => ({ ...catalog, approved: [QUIRKY_KEY] }) }
   } as unknown as Context
+  Object.assign(context, { availability: { check: async () => ({ available: true }) } })
   const approved = new Set([QUIRKY_KEY])
   const planned = await runWorkCommand(store, context, catalog, approved, 'start.plan', {
-    provider: 'quirky.workstreams',
-    operationId: 'work-1',
+    ...selection,
     projectKey: QUIRKY_KEY,
     uid: issue.uid,
     revision: issue.revision,
@@ -65,12 +58,68 @@ async function planWorkstreamStart(description: string, comments: string[]) {
   if (!planned || !('request' in planned) || !('digest' in planned)) {
     throw new Error('Expected a planned start')
   }
-  const approve = () =>
+  const approve = (planDigest = planned.digest) =>
     runWorkCommand(store, context, catalog, approved, 'start.approve', {
       projectKey: QUIRKY_KEY,
-      digest: planned.digest
+      digest: planDigest
     })
-  return { id: issue.id, prompt: planned.request.prompt ?? '', approve, send }
+  const prompt = planned.request.prompt ?? ''
+  return { id: issue.id, prompt, approve, send, store, digest: String(planned.digest) }
+}
+
+const committed = (operationId: unknown, reference: unknown) => ({
+  available: true,
+  result: { status: 'committed', operationId, reference }
+})
+
+const planWorkstreamStart = (description: string, comments: string[]) =>
+  planStart(
+    description,
+    comments,
+    { provider: 'quirky.workstreams', operationId: 'work-1' },
+    ({ input }) => {
+      // mirrors the host's request check: input JSON over 65,536 UTF-8 bytes is payload_too_large
+      if (jsonBytes(input) > 65_536) {
+        throw new Error('payload_too_large')
+      }
+      return committed(input.operationId, 'workstream:ws-1')
+    }
+  )
+
+const DEFINITION = { id: 'build', revision: 4, digest: 'b'.repeat(64) }
+const RUN = { kind: 'pipeline-run', runId: 'run-1' }
+
+function planPipelineStart(reply: (request: SentRequest) => unknown) {
+  return planStart(
+    '',
+    [],
+    { provider: 'quirky.pipelines', operationId: 'build-1', definition: DEFINITION },
+    (request) => {
+      if (request.name !== 'runs.preflight') {
+        return reply(request)
+      }
+      const listed = { ...DEFINITION, blockedReason: null }
+      return { available: true, result: { activeRunId: null, pipelines: [listed] } }
+    }
+  )
+}
+
+/** Rewrites a planned start as an earlier Issues release saved it, without the full prompt. */
+function dropSavedPrompt(store: IssueStore, planDigest: string): string {
+  const db = store.connection()
+  const row = db
+    .prepare('SELECT subject, payload, expires_at FROM work_intents WHERE digest=?')
+    .get(planDigest)!
+  const saved = JSON.parse(String(row.payload))
+  delete saved.prompt
+  const payload = JSON.stringify(saved)
+  const next = digest(JSON.stringify([1, row.subject, payload, row.expires_at]))
+  db.prepare('UPDATE work_intents SET payload=?, digest=? WHERE digest=?').run(
+    payload,
+    next,
+    planDigest
+  )
+  return next
 }
 
 function expectCutPrompt(id: string, prompt: string) {
@@ -130,5 +179,39 @@ describe('workstream start prompt', () => {
     expect(prompt).toContain('Check across restart.')
     expect(prompt).toContain('- Seen twice today.')
     expect(prompt).not.toContain('too long to include in full')
+  })
+})
+
+describe('pipeline start routes', () => {
+  const routes = (send: Awaited<ReturnType<typeof planPipelineStart>>['send']) =>
+    send.mock.calls
+      .filter(([request]) => request.name !== 'runs.preflight')
+      .map(([request]) => `${request.name}@${request.version}`)
+
+  it('finishes a start saved without a prompt on the version 1 routes', async () => {
+    const start = await planPipelineStart(({ input }) => {
+      expect(input).not.toHaveProperty('prompt')
+      return committed(input.operationId, RUN)
+    })
+
+    const saved = dropSavedPrompt(start.store, start.digest)
+
+    expect(await start.approve(saved)).toMatchObject({ status: 'applied' })
+    expect(routes(start.send)).toEqual(['runs.start@1'])
+  })
+
+  it('reads a version 2 start on version 1 once Pipelines was downgraded', async () => {
+    const start = await planPipelineStart(({ name, version, input }) => {
+      if (name === 'runs.start') {
+        throw new Error('reply lost')
+      }
+      return version === 2
+        ? { available: false, reason: 'incompatible' }
+        : committed(input.operationId, RUN)
+    })
+
+    expect(await start.approve()).toMatchObject({ status: 'uncertain' })
+    expect(await start.approve()).toMatchObject({ status: 'applied' })
+    expect(routes(start.send)).toEqual(['runs.start@2', 'operations.get@2', 'operations.get@1'])
   })
 })
