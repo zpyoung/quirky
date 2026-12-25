@@ -26,6 +26,7 @@ import {
   type HardenedReportBytes
 } from '../fork-heimdall/hardened-report-file-reader'
 import { objectiveGitCommandForTarget, type ObjectiveWorkspaceTarget } from './content-identity'
+import { separateDependencyRequest } from './dependency-request-report'
 import { separateOwnershipDeclaration } from './ownership-declaration-report'
 import { separateRequirementMapping } from './requirement-mapping-report'
 import { separateRequirementResults } from './requirement-results-report'
@@ -93,6 +94,8 @@ type ObjectiveReportReadSuccess<R extends ObjectiveReportRole> = R extends Objec
       ownershipDeclaration?: unknown
       /** The reviewer's undecoded requirement verdicts; only read when `tracksRequirements` was set. */
       requirementResults?: unknown
+      /** The implementer's undecoded request; only read when `acceptsDependencyRequest` was set. */
+      dependencyRequest?: unknown
     }
   : never
 
@@ -118,6 +121,8 @@ export type ObjectiveRoleReportReadRequest<R extends ObjectiveReportRole = Objec
   tracksRequirements?: boolean
   /** Likewise for an `ownership` key. */
   tracksOwnership?: boolean
+  /** Accepts `dependencyRequest` beside an implementer's report. */
+  acceptsDependencyRequest?: boolean
 }
 
 function fingerprintFileName(attemptFingerprint: string): string {
@@ -359,6 +364,12 @@ export async function readObjectiveRoleReport<R extends ObjectiveReportRole>(
     input = separated.review
     requirementResults = separated.results
   }
+  let dependencyRequest: unknown
+  if (request.role === 'implementer' && request.acceptsDependencyRequest) {
+    const separated = separateDependencyRequest(input)
+    input = separated.report
+    dependencyRequest = separated.request
+  }
   const parsed = parseReportForRole(request.role, input, request.plannerMode)
   if (!parsed.success) {
     const reason = matchesAnotherRole(input, request.role) ? 'role-mismatch' : 'malformed'
@@ -388,7 +399,8 @@ export async function readObjectiveRoleReport<R extends ObjectiveReportRole>(
     reportDigest: createHash('sha256').update(read.buffer).digest('hex'),
     ...(requirementMapping === undefined ? {} : { requirementMapping }),
     ...(ownershipDeclaration === undefined ? {} : { ownershipDeclaration }),
-    ...(requirementResults === undefined ? {} : { requirementResults })
+    ...(requirementResults === undefined ? {} : { requirementResults }),
+    ...(dependencyRequest === undefined ? {} : { dependencyRequest })
   } as ObjectiveReportReadSuccess<R>
   return success
 }

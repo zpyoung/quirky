@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { ObjectiveLandingBarSchema } from './contract-types'
+import { ObjectiveDependencyProblemSchema } from './dependency-wait-types'
 import { IdSchema } from './objective-action-base'
 import type { ObjectiveAction } from './objective-actions'
 
@@ -63,7 +64,14 @@ export const ObjectiveActionNaturalKeySchema = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('plan-patch'), patchId: IdSchema }).strict(),
   z.object({ kind: z.literal('plan-review'), dispatchId: IdSchema }).strict(),
   z.object({ kind: z.literal('requirement-approval'), digest: IdSchema }).strict(),
-  z.object({ kind: z.literal('ownership-approval'), digest: IdSchema }).strict()
+  z.object({ kind: z.literal('ownership-approval'), digest: IdSchema }).strict(),
+  z
+    .object({
+      kind: z.literal('suspended-task-decision'),
+      operationId: IdSchema,
+      problem: ObjectiveDependencyProblemSchema
+    })
+    .strict()
 ])
 export type ObjectiveActionNaturalKey = z.infer<typeof ObjectiveActionNaturalKeySchema>
 
@@ -122,6 +130,10 @@ export function objectiveActionNaturalKey(
       return { kind: 'requirement-approval', digest: action.digest }
     case 'approve-ownership':
       return { kind: 'ownership-approval', digest: action.digest }
+    case 'resume-suspended-task': {
+      const { operationId, problem } = action
+      return { kind: 'suspended-task-decision', operationId, problem }
+    }
     case 'dispatch-planner':
     case 'dispatch-node':
     case 'dispatch-reviewer':

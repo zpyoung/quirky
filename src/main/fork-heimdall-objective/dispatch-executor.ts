@@ -11,11 +11,9 @@ import {
   requireObjectiveOriginalDispatchFingerprint
 } from '../../shared/fork-heimdall-objective/decision-context'
 import type { ObjectiveAction } from '../../shared/fork-heimdall-objective/objective-actions'
-import type { ObjectiveDispatchRecord } from '../../shared/fork-heimdall-objective/parallel-types'
 import {
   ObjectivePlanTaskSchema,
   assertPlannerTaskWithinDispatchSnapshotCap,
-  type ImplementerReport,
   type ObjectivePlan,
   type ObjectivePlanTask
 } from '../../shared/fork-heimdall-objective/plan-schema'
@@ -47,8 +45,12 @@ import type { RequirementReviewContext } from './requirement-review-prompt'
 import type { ObjectiveStore } from './objective-store'
 import { implementerOwnershipPrompt, reviewerOwnershipPrompt } from './ownership-role-prompt'
 import { objectiveResultDigest, type ObjectiveSnapshotBinding } from './execution-context'
+import { ObjectiveEnrolledWorkspaceDirtyError } from './enrolled-workspace-dirty-check'
+import { claimDependencyWait, continuedDependencyWait } from './dependency-resume-workspace'
+import { implementerDependencyPrompt } from './dependency-role-prompt'
+import { dispatchConflictContext } from './dispatch-conflict-context'
+import type { StoredDependencyWait } from './objective-store-dependency-waits'
 import {
-  ObjectiveEnrolledWorkspaceDirtyError,
   prepareObjectiveDispatchWorkspace,
   type PreparedObjectiveDispatchWorkspace
 } from './dispatch-worktree'
@@ -120,6 +122,7 @@ function buildDispatchSpec(args: {
   planProgress?: readonly { taskKey: string; state: ObjectiveNodeState }[]
   conflictContext?: ObjectiveConflictContext
   dispatchedNode?: ObjectivePlanTask
+  continued?: StoredDependencyWait | null
   repairContext?: RepairPlanContext
   requirementReview: RequirementReviewContext | null
   requirementRepair: RequirementRepairContext | null
@@ -180,7 +183,16 @@ function buildDispatchSpec(args: {
         effectiveMaxConcurrency,
         lanesEnabled,
         ...(conflictContext === undefined ? {} : { conflictContext }),
-        ...(nodeOwnership ? { ownership: nodeOwnership } : {})
+        ...(nodeOwnership ? { ownership: nodeOwnership } : {}),
+        ...implementerDependencyPrompt({
+          objectiveStore,
+          binding,
+          ledger: context.ledger,
+          plan,
+          nodes: context.snapshot.world.plan.nodes,
+          action,
+          continued: args.continued ?? null
+        })
       })
     }
   }
@@ -209,77 +221,6 @@ function buildDispatchSpec(args: {
   }
 }
 
-function hasDispatchReport(
-  record: ObjectiveDispatchRecord
-): record is ObjectiveDispatchRecord & { dispatchId: string; report: ImplementerReport } {
-  return record.dispatchId !== null && record.report !== null
-}
-
-function dispatchWithReport(
-  records: readonly ObjectiveDispatchRecord[],
-  dispatchId: string
-): ObjectiveDispatchRecord & { dispatchId: string; report: ImplementerReport } {
-  const record = records.find((candidate) => candidate.dispatchId === dispatchId)
-  if (!record || !hasDispatchReport(record)) {
-    throw new Error(`Conflict context for objective Dispatch ${dispatchId} is unavailable`)
-  }
-  return record
-}
-
-function resolvingDispatchWithReport(
-  records: readonly ObjectiveDispatchRecord[],
-  retry: ObjectiveDispatchRecord
-): ObjectiveDispatchRecord & { dispatchId: string; report: ImplementerReport } {
-  const matches = records.filter(
-    (candidate) =>
-      candidate.attemptFingerprint !== retry.attemptFingerprint &&
-      candidate.workspaceId === retry.workspaceId &&
-      candidate.taskKey === retry.taskKey &&
-      candidate.state === 'resolving-conflict' &&
-      candidate.dispatchId !== null &&
-      candidate.report !== null
-  )
-  const record = matches.sort((left, right) => right.createdAtMs - left.createdAtMs)[0]
-  if (!record || !hasDispatchReport(record)) {
-    throw new Error(
-      `Resolving conflict Dispatch for objective task ${retry.taskKey} is unavailable`
-    )
-  }
-  return record
-}
-
-function dispatchConflictContext(
-  objectiveStore: ObjectiveStore,
-  prepared: PreparedObjectiveDispatchWorkspace | null
-): ObjectiveConflictContext | undefined {
-  const record = prepared?.record
-  if (!record || record.state !== 'resolving-conflict') {
-    return undefined
-  }
-  if (record.conflictPaths.length === 0 || record.conflictingDispatchIds.length === 0) {
-    throw new Error('Conflict resolution dispatch is missing conflicting paths or Dispatches')
-  }
-  const records = objectiveStore.listDispatches(record.watcherId)
-  const resolving = resolvingDispatchWithReport(records, record)
-  return {
-    enrolledHead: record.baseCommit,
-    paths: record.conflictPaths,
-    resolving: {
-      dispatchId: resolving.dispatchId,
-      task: resolving.task,
-      report: resolving.report
-    },
-    conflicting: record.conflictingDispatchIds.map((dispatchId) => {
-      const conflicting = dispatchWithReport(records, dispatchId)
-      return {
-        dispatchId,
-        task: conflicting.task,
-        report: conflicting.report
-      }
-    })
-  }
-}
-
 export async function executeObjectiveDispatch(args: {
   action: DispatchAction
   binding: ObjectiveSnapshotBinding
@@ -300,6 +241,7 @@ export async function executeObjectiveDispatch(args: {
   let prepared: PreparedObjectiveDispatchWorkspace | null = null
   let serialReuseTerminal: string | null = null
   let target = args.binding.target
+  let continued: StoredDependencyWait | null = null
   try {
     let dispatchedNode: ObjectivePlanTask | undefined
     if (args.action.kind === 'dispatch-node') {
@@ -318,6 +260,12 @@ export async function executeObjectiveDispatch(args: {
         const reason = error instanceof Error ? error.message : String(error)
         return { effect: 'not-landed', failureClass: 'criteria', reason }
       }
+      continued = continuedDependencyWait({
+        objectiveStore: args.objectiveStore,
+        watcherId: args.binding.enrollment.watcherId,
+        action: args.action,
+        planTaskDigest
+      })
       prepared = await prepareObjectiveDispatchWorkspace({
         runtime: args.runtime,
         binding: args.binding,
@@ -326,10 +274,19 @@ export async function executeObjectiveDispatch(args: {
         action: args.action,
         attemptFingerprint: fingerprint,
         task: dispatchedNode,
-        planTaskDigest
+        planTaskDigest,
+        continued
       })
       if (prepared) {
         target = prepared.target
+      } else if (continued) {
+        await claimDependencyWait({
+          objectiveStore: args.objectiveStore,
+          wait: continued,
+          action: args.action,
+          attemptFingerprint: fingerprint,
+          lease: args.context.lease
+        })
       } else {
         serialReuseTerminal = await resolveObjectiveSerialLaneTerminal({
           runtime: args.runtime,
@@ -422,6 +379,7 @@ export async function executeObjectiveDispatch(args: {
             requirementReview,
             requirementRepair,
             dispatchedNode,
+            continued,
             conflictContext: dispatchConflictContext(args.objectiveStore, prepared)
           })
     const routingScope =
@@ -453,7 +411,10 @@ export async function executeObjectiveDispatch(args: {
       await captureObjectiveWorkspaceBaseline(
         target,
         baselineFingerprint,
-        prepared?.record.state === 'resolving-conflict' ? args.binding.target : target
+        // edits already in the worktree still have to be reported, so compare with the enrolled one
+        prepared?.record.state === 'resolving-conflict' || (prepared && continued)
+          ? args.binding.target
+          : target
       )
     }
   } catch (error) {

@@ -4,6 +4,7 @@ import {
   objectiveAttempts,
   type ObjectiveAttempt
 } from './decision-context'
+import { dependencyWaitIsOpen } from './dependency-wait-types'
 import type { ObjectiveNodeProjection, ObjectiveWorld } from './detail-types'
 import type { ObjectiveAction } from './objective-actions'
 
@@ -250,7 +251,11 @@ export function objectiveParallelSlotState(
       appendedRunningCount += 1
     }
   }
-  const runningCount = (world.parallel?.runningCount ?? 0) + appendedRunningCount
+  // a suspended worker keeps its slot until it is known to have stopped writing
+  const stoppingCount = (world.dependencyWaits ?? []).filter(
+    (wait) => wait.isolated && wait.workerStoppedAtMs === null && dependencyWaitIsOpen(wait)
+  ).length
+  const runningCount = (world.parallel?.runningCount ?? 0) + appendedRunningCount + stoppingCount
   return {
     effectiveMaxConcurrency,
     runningCount,

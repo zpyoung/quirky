@@ -13,9 +13,18 @@ import { requireLocalRuntimeFileRoute } from '../runtime/files/file-target'
 import type { RuntimeGitTarget } from '../runtime/runtime-git-command-target'
 import type { QuirkyRuntimeService } from '../runtime/quirky-runtime'
 import { objectiveGitCommandForTarget, type ObjectiveWorkspaceTarget } from './content-identity'
+import {
+  claimDependencyWait,
+  holdsSuspendedEdits,
+  restoreSuspendedEdits,
+  untouchedSuspendedWorkspace
+} from './dependency-resume-workspace'
+import type { StoredDependencyWait } from './objective-store-dependency-waits'
 import { inspectObjectiveDispatchSession } from './dispatch-session'
-import { objectiveDirtyPathsByTerritory } from './landing-territory'
-import { OBJECTIVE_MERGE_TRAIN_MAX_PATHS } from './merge-train-git'
+import {
+  assertEnrolledWorkspaceCleanForParallelDispatch,
+  TRAIN_PAUSED_NOTE_PREFIX
+} from './enrolled-workspace-dirty-check'
 import type { ObjectiveDispatchWorkspaceState } from './dispatch-worktree-lifecycle'
 import type { ObjectiveSnapshotBinding } from './execution-context'
 import type { ObjectiveStore } from './objective-store'
@@ -23,8 +32,6 @@ import type { ObjectiveStore } from './objective-store'
 const DISPATCH_WORKTREE_MARKER_PREFIX = 'heimdall-objective-dispatch:'
 const PENDING_WORKSPACE_PREFIX = 'pending:'
 const SAFE_NAME_MAX_CHARS = 96
-const TRAIN_PAUSED_NOTE_PREFIX = 'Merge train paused by operator edits:'
-const TRAIN_NOTE_MAX_CHARS = 2_048
 
 type DispatchNodeAction = Extract<ObjectiveAction, { kind: 'dispatch-node' }>
 type RuntimeTargetResolver = {
@@ -39,63 +46,6 @@ export type PreparedObjectiveDispatchWorkspace = {
 
 function dispatchMarker(watcherId: string, attemptFingerprint: string): string {
   return `${DISPATCH_WORKTREE_MARKER_PREFIX}${watcherId}:${attemptFingerprint}`
-}
-export class ObjectiveEnrolledWorkspaceDirtyError extends Error {
-  readonly result: {
-    kind: 'paused-dirty'
-    paths: string[]
-    pathCount: number
-    pathsTruncated: boolean
-  }
-
-  constructor(paths: readonly string[]) {
-    super('objective-train-paused')
-    this.name = 'ObjectiveEnrolledWorkspaceDirtyError'
-    this.result = {
-      kind: 'paused-dirty',
-      paths: paths.slice(0, OBJECTIVE_MERGE_TRAIN_MAX_PATHS),
-      pathCount: paths.length,
-      pathsTruncated: paths.length > OBJECTIVE_MERGE_TRAIN_MAX_PATHS
-    }
-  }
-}
-
-function pausedDirtyNote(paths: readonly string[]): string {
-  const bounded = paths.slice(0, OBJECTIVE_MERGE_TRAIN_MAX_PATHS)
-  const suffix = paths.length > bounded.length ? ` and ${paths.length - bounded.length} more` : ''
-  const value = `${TRAIN_PAUSED_NOTE_PREFIX} ${bounded.join(', ')}${suffix}`
-  return value.length <= TRAIN_NOTE_MAX_CHARS
-    ? value
-    : `${value.slice(0, TRAIN_NOTE_MAX_CHARS - 1)}…`
-}
-
-async function assertEnrolledWorkspaceCleanForParallelDispatch(args: {
-  binding: ObjectiveSnapshotBinding
-  context: ExecuteContext<ObjectiveWorld>
-  objectiveStore: ObjectiveStore
-}): Promise<void> {
-  if (args.binding.target.kind !== 'git') {
-    return
-  }
-  const status = await objectiveGitCommandForTarget(args.binding.target)([
-    'status',
-    '--porcelain=v2',
-    '-z',
-    '--untracked-files=all',
-    '--'
-  ])
-  const classified = objectiveDirtyPathsByTerritory(status.stdout, args.binding)
-  const paths = [...classified.inside, ...classified.outside]
-  await args.context.lease.assertHeld()
-  if (paths.length === 0) {
-    args.objectiveStore.clearParallelNoteWithPrefix(
-      args.binding.enrollment.watcherId,
-      TRAIN_PAUSED_NOTE_PREFIX
-    )
-    return
-  }
-  args.objectiveStore.setParallelNote(args.binding.enrollment.watcherId, pausedDirtyNote(paths))
-  throw new ObjectiveEnrolledWorkspaceDirtyError(paths)
 }
 
 function safeDispatchWorktreeName(watcherId: string, taskKey: string, fingerprint: string): string {
@@ -305,10 +255,14 @@ export async function prepareObjectiveDispatchWorkspace(args: {
   attemptFingerprint: string
   task: ObjectivePlanTask
   planTaskDigest: string
+  /** Suspended work this dispatch continues. */
+  continued: StoredDependencyWait | null
 }): Promise<PreparedObjectiveDispatchWorkspace | null> {
   const effectiveCap = args.context.snapshot.world.parallel?.effectiveMaxConcurrency ?? 1
   const priorConflict = originalConflictRecord(args)
-  if (effectiveCap <= 1 && priorConflict === null) {
+  const { continued } = args
+  const restores = priorConflict === null && continued?.isolated ? continued : null
+  if ((effectiveCap <= 1 && priorConflict === null && !restores) || continued?.isolated === false) {
     await args.context.lease.assertHeld()
     args.objectiveStore.clearParallelNoteWithPrefix(
       args.binding.enrollment.watcherId,
@@ -343,20 +297,39 @@ export async function prepareObjectiveDispatchWorkspace(args: {
     }
   }
 
+  if (continued) {
+    await claimDependencyWait({ ...args, wait: continued, lease: args.context.lease })
+  }
   const tasks = laneTaskKeys(args)
   const baseCommit = await enrolledHead(args.binding.target)
+  const precedingLane = restores
+    ? null
+    : precedingLaneRecord({
+        objectiveStore: args.objectiveStore,
+        watcherId: args.binding.enrollment.watcherId,
+        revisionId: args.action.revisionId,
+        taskKey: args.action.taskKey,
+        laneTaskKeys: tasks
+      })
+  const suspended = restores
+    ? await untouchedSuspendedWorkspace({
+        objectiveStore: args.objectiveStore,
+        wait: restores,
+        resolveTarget: (record) =>
+          resolveObjectiveDispatchTarget(args.runtime, args.binding, record)
+      })
+    : null
   const continuation =
     priorConflict ??
-    precedingLaneRecord({
-      objectiveStore: args.objectiveStore,
-      watcherId: args.binding.enrollment.watcherId,
-      revisionId: args.action.revisionId,
-      taskKey: args.action.taskKey,
-      laneTaskKeys: tasks
-    })
-  const session = continuation
-    ? await inspectObjectiveDispatchSession(args.runtime, continuation)
-    : ({ status: 'gone' } as const)
+    suspended ??
+    (precedingLane && !holdsSuspendedEdits(args.objectiveStore, precedingLane)
+      ? precedingLane
+      : null)
+  // a suspended worker is known to have stopped, so its worktree gets a new session
+  const session =
+    continuation && !suspended
+      ? await inspectObjectiveDispatchSession(args.runtime, continuation)
+      : ({ status: 'gone' } as const)
   if (session.status === 'unverifiable') {
     throw new Error(`Objective dispatch session is unverifiable: ${session.reason}`)
   }
@@ -395,18 +368,42 @@ export async function prepareObjectiveDispatchWorkspace(args: {
   await args.context.lease.assertHeld()
   args.objectiveStore.saveDispatch(pending)
 
+  const restoreInto = async (
+    record: ObjectiveDispatchRecord,
+    target: ObjectiveWorkspaceTarget
+  ): Promise<ObjectiveDispatchRecord> => {
+    if (!restores) {
+      return record
+    }
+    try {
+      return await restoreSuspendedEdits({
+        objectiveStore: args.objectiveStore,
+        wait: restores,
+        record,
+        target,
+        enrolledTarget: args.binding.target,
+        lease: args.context.lease
+      })
+    } catch (error) {
+      await args.context.lease.assertHeld()
+      args.objectiveStore.saveDispatch({ ...record, state: 'failed', setupState: 'retained' })
+      throw error
+    }
+  }
+
   if (continuation) {
-    const target = priorConflict
-      ? await resolveObjectiveDispatchTarget(args.runtime, args.binding, continuation)
-      : await resetOwnedLaneWorktree({
-          runtime: args.runtime,
-          binding: args.binding,
-          lease: args.context.lease,
-          previous: continuation,
-          nextHead: baseCommit
-        })
+    const target =
+      priorConflict || suspended
+        ? await resolveObjectiveDispatchTarget(args.runtime, args.binding, continuation)
+        : await resetOwnedLaneWorktree({
+            runtime: args.runtime,
+            binding: args.binding,
+            lease: args.context.lease,
+            previous: continuation,
+            nextHead: baseCommit
+          })
     return {
-      record: pending,
+      record: await restoreInto(pending, target),
       target,
       reuseTerminal
     }
@@ -451,11 +448,8 @@ export async function prepareObjectiveDispatchWorkspace(args: {
     setupState: 'ready'
   }
   args.objectiveStore.saveDispatch(ready)
-  return {
-    record: ready,
-    target: await resolveObjectiveDispatchTarget(args.runtime, args.binding, ready),
-    reuseTerminal: null
-  }
+  const target = await resolveObjectiveDispatchTarget(args.runtime, args.binding, ready)
+  return { record: await restoreInto(ready, target), target, reuseTerminal: null }
 }
 export {
   cleanupAppliedObjectiveDispatches,

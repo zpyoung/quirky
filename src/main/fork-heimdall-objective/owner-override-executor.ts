@@ -16,6 +16,7 @@ import {
   type SkipCheckAction,
   type SkipReviewAction
 } from '../../shared/fork-heimdall-objective/objective-actions'
+import { acceptsDependencyRequests } from '../../shared/fork-heimdall-objective/dependency-wait-types'
 import type { ObjectiveWorld } from '../../shared/fork-heimdall-objective/detail-types'
 import { ObjectiveWorkspacePathSchema } from '../../shared/fork-heimdall-objective/contract-types'
 import {
@@ -176,8 +177,12 @@ export async function acceptOwnerReport(args: {
         attemptFingerprint: dispatchRecord.attemptFingerprint,
         mailboxReportPath: evidence.reportPath,
         role: 'implementer',
-        taskKey: dispatchRecord.taskKey
+        taskKey: dispatchRecord.taskKey,
+        acceptsDependencyRequest: acceptsDependencyRequests(args.binding.contract)
       })
+      if (currentReport.ok && currentReport.dependencyRequest !== undefined) {
+        return invalid('accept-report-asks-for-dependency')
+      }
       if (!currentReport.ok || currentReport.reportDigest !== audit.reportDigest) {
         return invalid('accept-report-report-stale')
       }
@@ -255,6 +260,20 @@ export async function acceptOwnerReport(args: {
       }
     }
   } else {
+    if (acceptsDependencyRequests(args.binding.contract)) {
+      const report = await readObjectiveRoleReport({
+        target: args.binding.target,
+        attemptFingerprint: origin.attempt.fingerprint,
+        mailboxReportPath: evidence.reportPath,
+        role: 'implementer',
+        taskKey: args.action.taskKey,
+        acceptsDependencyRequest: true
+      })
+      if (report.ok && report.dependencyRequest !== undefined) {
+        return invalid('accept-report-asks-for-dependency')
+      }
+      await args.context.lease.assertHeld()
+    }
     args.objectiveStore.recordNodeDispatch({
       watcherId: args.binding.enrollment.watcherId,
       revisionId: args.action.revisionId,

@@ -110,6 +110,10 @@ export type ObjectiveRolePromptInput = {
   requirementPlanning?: RequirementPlanningContext
   /** Existing implementations and findings, when the run reviews ownership. */
   ownership?: OwnershipRolePrompt
+  /** Offers a dependency request; dropped when the prompt would not fit with it. */
+  dependencyRequests?: { context: string; reportContract: string }
+  /** What a resumed task needs to know about its suspension. */
+  dependencyHandoff?: string
   /** Confirmed requirement gaps this repair was allowed to correct. */
   requirementRepair?: RequirementRepairContext
   /** The approved requirements a reviewer checks on the integrated workspace. */
@@ -317,7 +321,9 @@ function roleContext(input: ObjectiveRolePromptInput): string[] {
       `ASSIGNED NODE JSON:\n${JSON.stringify(input.node)}`,
       ...(input.conflictContext
         ? [`CONFLICT RESOLUTION CONTEXT JSON:\n${JSON.stringify(input.conflictContext)}`]
-        : [])
+        : []),
+      ...(input.dependencyHandoff === undefined ? [] : [input.dependencyHandoff]),
+      ...(input.dependencyRequests ? [input.dependencyRequests.context] : [])
     ]
   }
   if (input.role === 'reviewer' && input.mode === 'plan-review') {
@@ -393,6 +399,7 @@ function buildSections(
       ? [requirementMappingContract(input.requirementPlanning, input.plannerMode)]
       : []),
     ...(input.ownership?.reportContract === undefined ? [] : [input.ownership.reportContract]),
+    ...(input.dependencyRequests ? [input.dependencyRequests.reportContract] : []),
     ...(input.requirementReview ? [requirementResultsContract(input.requirementReview)] : []),
     finishInstructions(input.reportPath)
   ]
@@ -421,6 +428,9 @@ export function buildObjectiveRolePrompt(input: ObjectiveRolePromptInput): strin
   const prompt = buildSections(input, repairSection).join('\n\n')
   const bytes = Buffer.byteLength(prompt, 'utf8')
   if (bytes > ORCHESTRATION_WORKER_START_TASK_SPEC_MAX_BYTES) {
+    if (input.dependencyRequests) {
+      return buildObjectiveRolePrompt({ ...input, dependencyRequests: undefined })
+    }
     if (input.ownership) {
       // Ownership is advice; it must never be why a worker can't start.
       return buildObjectiveRolePrompt({ ...input, ownership: undefined })

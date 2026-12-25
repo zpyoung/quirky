@@ -54,6 +54,7 @@ describe('Objective database initialization', () => {
         'acceptance_criterion',
         'check_attempt',
         'conflict_wait',
+        'dependency_wait',
         'gate_attempt',
         'landing_evidence',
         'objective_dispatch',
@@ -382,7 +383,8 @@ describe('Objective database initialization', () => {
       ]
     ],
     [7, [...VERIFICATION_TABLES, ...OWNERSHIP_TABLES]],
-    [8, VERIFICATION_TABLES]
+    [8, VERIFICATION_TABLES],
+    [9, []]
   ])(
     'keeps a schema %i objective exactly as it was and decides nothing for it',
     (version, newerTables) => {
@@ -401,7 +403,7 @@ describe('Objective database initialization', () => {
       current
         .connection()
         .exec(
-          `${newerTables.map((table) => `DROP TABLE ${table};`).join(' ')} PRAGMA user_version = ${version};`
+          `DROP TABLE dependency_wait; ${newerTables.map((table) => `DROP TABLE ${table};`).join(' ')} PRAGMA user_version = ${version};`
         )
       current.close()
 
@@ -412,6 +414,7 @@ describe('Objective database initialization', () => {
       expect(reopened.requirements.approved(WATCHER_ID)).toBeNull()
       expect(reopened.ownership.base(WATCHER_ID)).toBeNull()
       expect(reopened.ownership.decisions(WATCHER_ID)).toEqual([])
+      expect(reopened.dependencyWaits.project(WATCHER_ID)).toEqual([])
       expect(migrated.connection().pragma('user_version', { simple: true })).toBe(
         OBJECTIVE_DATABASE_SCHEMA_VERSION
       )

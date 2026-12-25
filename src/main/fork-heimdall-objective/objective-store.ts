@@ -24,6 +24,7 @@ import { readObjectiveConflictSchedulingMode } from './conflict-scheduling-mode'
 import type Database from '../sqlite/sync-database'
 import type { ObjectiveDatabase } from './objective-database'
 import { ObjectiveStoreConflictRecords } from './objective-store-conflict-records'
+import { ObjectiveStoreDependencyWaits } from './objective-store-dependency-waits'
 import {
   ObjectiveStoreOwnership,
   type StoredOwnershipDeclaration
@@ -135,6 +136,7 @@ export class ObjectiveStore {
   readonly ownership: ObjectiveStoreOwnership
   readonly requirementVerification: ObjectiveStoreRequirementVerification
   readonly requirementRepairs: ObjectiveStoreRequirementRepairs
+  readonly dependencyWaits: ObjectiveStoreDependencyWaits
 
   constructor(
     private readonly database: ObjectiveDatabase,
@@ -144,6 +146,7 @@ export class ObjectiveStore {
     this.mutations = new ObjectiveStoreMutations(database)
     this.queries = new ObjectiveStoreQueries(database)
     this.conflictRecords = new ObjectiveStoreConflictRecords(database, this.queries)
+    this.dependencyWaits = new ObjectiveStoreDependencyWaits(database)
     this.ownership = new ObjectiveStoreOwnership(database, now)
     this.requirementVerification = new ObjectiveStoreRequirementVerification(database)
     this.requirementRepairs = new ObjectiveStoreRequirementRepairs(database)

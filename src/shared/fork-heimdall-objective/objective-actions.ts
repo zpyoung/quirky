@@ -12,6 +12,7 @@ import {
   OBJECTIVE_PATH_MAX_LENGTH
 } from './contract-types'
 import { ApproveOwnershipActionSchema } from './approve-ownership-action'
+import { ResumeSuspendedTaskActionSchema } from './resume-suspended-task-action'
 import { ApproveRequirementsActionSchema } from './approve-requirements-action'
 import { ObjectiveReviewRoleSchema } from './detail-types'
 import { ActionBase, IdSchema, ReplaySafeSchema } from './objective-action-base'
@@ -148,6 +149,10 @@ export const DispatchNodeActionSchema = z
     depsOrchestrationIds: z.array(IdSchema).max(128),
     /** The original dispatch's evidenceKey; present on a bounded infra/environment or owner redispatch. */
     retryOf: IdSchema.optional(),
+    /** The dependency wait this dispatch ends; `retryOf` still names the approved attempt. */
+    resumeOf: IdSchema.optional(),
+    /** Content the suspended attempt was approved for, so resuming it does not ask again. */
+    approvedContentIdentity: IdSchema.optional(),
     /** Set only by an owner `retry-node`; overrides the plan task's spec for this dispatch only. */
     ownerAmendedSpec: z.string().trim().min(1).max(OBJECTIVE_TASK_SPEC_MAX_LENGTH).optional(),
     /** Set only by an owner `retry-node`; overrides normal agent routing for this dispatch only. */
@@ -427,6 +432,7 @@ export const ObjectiveActionSchema = z.discriminatedUnion('kind', [
   ApplyPlanPatchActionSchema,
   ApproveRequirementsActionSchema,
   ApproveOwnershipActionSchema,
+  ResumeSuspendedTaskActionSchema,
   DispatchPlanReviewActionSchema,
   IngestPlanReviewActionSchema
 ])

@@ -7,6 +7,7 @@ import {
   projectObjectiveReports,
   type ObjectiveAttempt
 } from './decision-context'
+import { dependencyWaitIsOpen } from './dependency-wait-types'
 import type { ObjectiveWorld } from './detail-types'
 
 export const RUNNING_DISPATCH_STATES = new Set([
@@ -41,6 +42,11 @@ export function objectiveFrozenTaskKeys(
   for (const dispatch of world.parallel?.dispatches ?? []) {
     if (dispatch.revisionId === revisionId && RUNNING_DISPATCH_STATES.has(dispatch.state)) {
       frozen.add(dispatch.taskKey)
+    }
+  }
+  for (const wait of world.dependencyWaits ?? []) {
+    if (wait.revisionId === revisionId && dependencyWaitIsOpen(wait)) {
+      frozen.add(wait.taskKey)
     }
   }
   return frozen

@@ -302,7 +302,10 @@ export function shouldRetainObjectiveWorker(
 ): boolean {
   const record = objectiveStore.getDispatch(attempt.fingerprint)
   if (!record) {
-    return shouldRetainSerialLaneWorker(objectiveStore, attempt, ledger, enrollment)
+    const suspended =
+      attempt.dispatchId !== undefined &&
+      objectiveStore.dependencyWaits.forDispatch(attempt.watcherId, attempt.dispatchId) !== null
+    return !suspended && shouldRetainSerialLaneWorker(objectiveStore, attempt, ledger, enrollment)
   }
   if (
     record.dispatchId === null ||

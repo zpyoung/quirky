@@ -12,6 +12,7 @@ import {
   type ObjectiveDecisionOutcome
 } from './decision-context'
 import type { ObjectiveNodeProjection, ObjectiveWorld } from './detail-types'
+import { objectiveSuspendedTasks } from './decide-dependency-waits'
 import { objectiveRepairEpisodeOpen } from './objective-repair-state'
 import {
   objectiveExclusiveRoleInFlight,
@@ -75,7 +76,8 @@ export function decideObjectiveNodeDispatch(args: {
         stoppedTaskKeys: new Set([
           ...finishedTaskKeys,
           ...args.failedTaskKeys,
-          ...retryableTaskKeys
+          ...retryableTaskKeys,
+          ...objectiveSuspendedTasks(snapshot.world, revisionId).keys()
         ]),
         readyTaskKeys
       })

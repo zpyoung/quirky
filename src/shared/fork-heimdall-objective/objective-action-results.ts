@@ -17,6 +17,10 @@ export const ObjectiveActionResultSchema = z.discriminatedUnion('kind', [
     .strict(),
   z.object({ ...NaturalKeyResultBase, kind: z.literal('plan-activated') }).strict(),
   z.object({ ...NaturalKeyResultBase, kind: z.literal('report-ingested') }).strict(),
+  /** The task is suspended, not finished: its report asked for another task's result. */
+  z
+    .object({ ...NaturalKeyResultBase, kind: z.literal('report-parked'), operationId: IdSchema })
+    .strict(),
   z
     .object({
       ...NaturalKeyResultBase,

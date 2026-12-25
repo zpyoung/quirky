@@ -48,9 +48,12 @@ export function approvalScopeForAction(action: KernelAction): ApprovalScope {
     typeof action.preparedCommitSha === 'string' ? action.preparedCommitSha : undefined
   // a bounded auto-redispatch reuses the original's approval rather than re-asking on every retry
   const retryOf = typeof action.retryOf === 'string' ? action.retryOf : undefined
+  // a suspended attempt resumes on newer content under the approval it was started with
+  const approvedContent =
+    typeof action.approvedContentIdentity === 'string' ? action.approvedContentIdentity : undefined
   return {
     actionKind: action.kind,
-    contentIdentity: action.contentIdentity,
+    contentIdentity: approvedContent ?? action.contentIdentity,
     evidenceKey: retryOf ?? action.evidenceKey,
     ...(preparedCommitSha === undefined ? {} : { preparedCommitSha })
   }

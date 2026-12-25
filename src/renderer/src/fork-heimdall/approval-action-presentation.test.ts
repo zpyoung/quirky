@@ -95,6 +95,44 @@ describe('approval action presentation', () => {
     ])
   })
 
+  it('shows why a suspended task cannot just wait, also for a problem it does not know', () => {
+    const scope = {
+      actionKind: 'resume-suspended-task',
+      contentIdentity: 'content',
+      evidenceKey: 'revision:a:w1:dependency-cycle'
+    }
+    const read = (problem: string) =>
+      approvalActionPresentation(scope, {
+        kind: 'resume-suspended-task',
+        capability: 'implement',
+        visibility: 'local',
+        contentIdentity: scope.contentIdentity,
+        evidenceKey: scope.evidenceKey,
+        recovery: 'replay-safe',
+        revisionId: 'revision',
+        taskKey: 'a',
+        operationId: 'revision:a:w1',
+        providerTaskKey: 'b',
+        problem,
+        requiredPaths: ['src/b.ts'],
+        requestReason: 'Needs the parser.',
+        approvalRequired: true
+      })
+
+    const known = read('dependency-cycle')
+    expect(known.title).toBe('Continue suspended task')
+    expect(known.details).toEqual(
+      expect.arrayContaining([
+        { label: 'Why it cannot just wait', value: 'Both tasks would wait for each other.' },
+        { label: 'Waits for task', value: 'b', mono: true },
+        { label: 'Files it needs', value: 'src/b.ts', mono: true },
+        { label: 'Reason the worker gave', value: 'Needs the parser.' },
+        { label: 'Task', value: 'a', mono: true }
+      ])
+    )
+    expect(read('from-a-newer-host').title).toBe('Continue suspended task')
+  })
+
   it('shows what was tried before another requirement correction is allowed', () => {
     const scope = {
       actionKind: 'dispatch-planner',
