@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it } from 'vitest'
 import type { ChatContextChange } from '../../../shared/chat-context/chat-context'
+import { hasPersistedStructuredAgentSessionStore } from '../agent-session-journal/journal-host-database'
 import {
   closeTestJournalHostDatabase,
   closeTestJournalHostDatabases,
@@ -67,6 +68,13 @@ it('sends a new workspace on a removed one’s path none of its pins', () => {
   expect(included(FORK)).toEqual([])
   expect(included()).toEqual(['here'])
   expect(included(ELSEWHERE)).toEqual(['other'])
+})
+
+it('keeps the chat host needed while a pin is left, even with every chat gone', () => {
+  chats.change(CHAT, pin('everywhere', 'one', { scope: 'workspace' }))
+  expect(hasPersistedStructuredAgentSessionStore(stateDirectory)).toBe(true)
+  chats.forgetWorkspace(CHAT.workspace)
+  expect(hasPersistedStructuredAgentSessionStore(stateDirectory)).toBe(false)
 })
 
 it('makes a change that is sent twice once', () => {
