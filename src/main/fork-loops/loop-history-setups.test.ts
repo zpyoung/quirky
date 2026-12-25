@@ -124,6 +124,15 @@ describe('a loop whose agent changed', () => {
       handles.indexOf('term-2') + 1
     ])
 
+    // an ended loop forgets its oldest iterations, and with them who worked in which session
+    h.store.updateLoop('loop-1', { state: 'stopped' })
+    h.store.pruneEndedLoopIterations(2)
+    expect(recordOf(h).attempts.map(({ sessionPolicy }) => sessionPolicy)).toEqual(
+      record.attempts.map(({ sessionPolicy }, index, { length }) =>
+        index === 0 || index === length - 1 ? sessionPolicy : null
+      )
+    )
+
     // the settings may no longer say so
     editConfig(h, { agents: undefined })
     expect(recordOf(h).roles).toMatchObject({

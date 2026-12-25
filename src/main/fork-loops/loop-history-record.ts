@@ -15,7 +15,12 @@ import {
 } from '../../shared/plugins/loop-history'
 import { parseWorkspaceKey } from '../../shared/workspace-scope'
 import { operationDigest } from '../plugins/plugin-workflow-store'
-import { attemptCost, raceSpending } from './loop-budget-accounting'
+import {
+  assumedMicrosOf,
+  attemptCost,
+  raceSpending,
+  type LoopAttemptCost
+} from './loop-budget-accounting'
 import { hasCarriedSpending } from './loop-budget-carry'
 import { loopBudgetTotals, type LoopBudgetRead } from './loop-budget-state'
 import type { StoredLoop } from './loop-database'
@@ -243,6 +248,14 @@ function measuredCost(
   return spentMicros === null || isUnknown ? UNKNOWN_COST : { micros, quality }
 }
 
+/** What some of the loop's operations cost, apart from what its owner typed in for them. */
+function costOf(
+  ledger: LoopBudgetRead | null,
+  { micros, quality, operationIds }: LoopAttemptCost
+): Cost {
+  return measuredCost(micros, ledger ? assumedMicrosOf(ledger.state, operationIds) : 0, quality)
+}
+
 function missingIterations({ loop, facts }: LoopHistorySource): number {
   return Math.max(0, loop.iterationsCompleted - facts.attempts.iterations)
 }
@@ -286,12 +299,17 @@ function totalOf(source: LoopHistorySource): LoopRecord['total'] {
   }
 }
 
-/** Whether the attempt ran in another session than the one before; false when nobody can say. */
-function isNewSession({ sessions }: LoopFacts, own: Slot, previous: Slot | null): boolean {
-  const sessionOf = (slot: Slot | null) =>
-    slot && sessions.find((entry) => sameSlot(entry, slot))?.session
+/**
+ * Whether the attempt ran in another session than the one before. False without an agent plan, which
+ * records them, and null when one of the two is no longer kept.
+ */
+function isNewSession({ sessions }: LoopFacts, own: Slot, previous: Slot | null): boolean | null {
+  if (!previous || sessions.length === 0) {
+    return false
+  }
+  const sessionOf = (slot: Slot) => sessions.find((entry) => sameSlot(entry, slot))?.session
   const [now, before] = [sessionOf(own), sessionOf(previous)]
-  return now != null && before != null && now !== before
+  return now === undefined || before === undefined ? null : now !== before
 }
 
 /**
@@ -308,8 +326,9 @@ function sessionPolicyOf(
   }
   const own = slots.findIndex((slot) => sameSlot(slot, { n, attempt }))
   const previous = slots[own + 1] ?? null
-  if (isNewSession(facts, { n, attempt }, previous)) {
-    return 'fresh'
+  const isNew = isNewSession(facts, { n, attempt }, previous)
+  if (isNew !== false) {
+    return isNew ? 'fresh' : null
   }
   const decision = decisions.findLast(
     ({ at, explanation, basis }) =>
@@ -354,7 +373,7 @@ function attemptOf(
     endedAt: time.endedAt,
     activeMs: isTimeUnknown ? null : time.activeMs,
     waitingMs: isTimeUnknown || disposition === 'interrupted' ? null : time.externalWaitMs,
-    cost: measuredCost(cost.micros, 0, cost.quality),
+    cost: costOf(source.ledger, cost),
     changedPaths: verified.changedPaths,
     checks: {
       passed: having('passed'),
@@ -410,7 +429,7 @@ function raceOf(
     state: raceState.safeParse(state).data ?? null,
     workers,
     appliedBy: restoreTrigger.safeParse(appliedBy).data ?? null,
-    cost: spent ? measuredCost(spent.micros, 0, spent.quality) : UNKNOWN_COST,
+    cost: spent ? costOf(ledger, spent) : UNKNOWN_COST,
     activeMs: spent?.activeMs ?? null
   }
 }

@@ -87,10 +87,13 @@ const WORKER_FACTS = `SELECT DISTINCT json_extract(binding, '$.agent') AS agent,
       WHERE r.loop_id = ?1 AND w.ran_json IS NOT NULL
   ) ORDER BY agent, model`
 
-/** Which session each attempt of a loop with an agent plan ran in; 1 is the one the plan found. */
+/**
+ * Which session each attempt of a loop with an agent plan ran in; 1 is the one the plan found. Two
+ * more than are sent: the one before the oldest, and one that still runs.
+ */
 const SESSION_FACTS = `SELECT n, attempt, COALESCE(agent_session, 1) AS session FROM iterations
   WHERE loop_id = ?1 AND EXISTS (SELECT 1 FROM loop_agent_sessions WHERE loop_id = ?1)
-  ORDER BY n DESC, attempt DESC LIMIT ${LOOP_ATTEMPTS_SENT + 1}`
+  ORDER BY n DESC, attempt DESC LIMIT ${LOOP_ATTEMPTS_SENT + 2}`
 
 /**
  * An answer's own time is overwritten when the change it approved ends, so that uses the start. A

@@ -18,7 +18,8 @@ import {
 } from '../../shared/fork-loops/loop-budget-allocation'
 import {
   describeLoopLimitRelaxation,
-  loopLimitRelaxations
+  loopLimitRelaxations,
+  loosensSetLimit
 } from '../../shared/fork-loops/loop-budget-changes'
 import type { AllocationDecision, LoopBudgetGate } from '../../shared/fork-loops/loop-budget-gate'
 import type { LoopBudgetEventView } from '../../shared/fork-loops/loop-budget-report'
@@ -501,12 +502,14 @@ export class LoopBudgetLedger {
           const relaxed = from ? loopLimitRelaxations(from, after.config) : []
           relaxed.forEach((change, index) =>
             granted(
-              {
-                ...change,
-                grantId: `change:${after.revisions.config}:${index}`,
-                allowanceId: LOOP_ALLOWANCE_ID,
-                via: by
-              },
+              from && loosensSetLimit(from, change)
+                ? {
+                    ...change,
+                    grantId: `change:${after.revisions.config}:${index}`,
+                    allowanceId: LOOP_ALLOWANCE_ID,
+                    via: by
+                  }
+                : null,
               describeLoopLimitRelaxation(change),
               by
             )

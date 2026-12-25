@@ -68,20 +68,24 @@ export function attemptCost(
   return costOf(state, records)
 }
 
+/** The part of `attemptCost` that someone typed in for work nobody measured. */
+export function assumedMicrosOf(state: BudgetState, operationIds: readonly string[]): number {
+  const records = operationIds.flatMap((opId) => state.operations[opId] ?? [])
+  return totalsOf(state, records)?.assumedMicros ?? 0
+}
+
 /** What a race's workers and every check of its results came to. */
 export function raceSpending(
   state: BudgetState,
   race: { loopId: string; id: string }
-): Pick<LoopAttemptCost, 'micros' | 'quality'> & { activeMs: number | null } {
+): LoopAttemptCost & { activeMs: number | null } {
   const prefix = raceOperationPrefix(race)
   const records = Object.values(state.operations).filter(
     (record) => record.request.opId.startsWith(prefix) && wasSent(record)
   )
-  const { micros, quality } = costOf(state, records)
   const time = totalsOf(state, records)?.activeMs
   return {
-    micros,
-    quality,
+    ...costOf(state, records),
     activeMs: !time || time.remainingIsUpperBound ? null : (time.spent ?? 0)
   }
 }

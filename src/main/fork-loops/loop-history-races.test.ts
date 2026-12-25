@@ -138,6 +138,32 @@ describe('the record of a loop that raced', () => {
     })
   })
 
+  it('keeps an amount someone typed in for a worker out of what the race cost', async () => {
+    const h = hostOf([scores(60), scores(80)])
+    const { open } = h.sessions
+    let opened = 0
+    h.sessions.open = async (request) => {
+      const session = await open(request)
+      opened += 1
+      return opened === 1 ? { ...session, readUsage: async () => null } : session
+    }
+    const race = await h.race()
+    const isUnread = ({ opId }: { opId: string }): boolean =>
+      h.ledger.read(h.row()).state.operations[opId]?.state === 'uncertain'
+    const accepted = h.ledger.acceptUnmeasured(LOOP, {
+      opId: h.workers(race.id).find(isUnread)?.opId ?? '',
+      assumedMicros: 700_000,
+      assumedActiveMs: null,
+      by: 'desktop'
+    })
+    expect(accepted).toBe('accepted')
+    const measured = { micros: 250_000, quality: 'partial' }
+    expect(recordOf(h)).toMatchObject({
+      total: { cost: measured, assumedMicros: 700_000 },
+      races: [{ cost: measured }]
+    })
+  })
+
   it('names no model once a worker of another one was started', async () => {
     const other = { agent: 'codex', model: 'gpt-5.5-codex', effort: null, hint: null } as const
     const own = { agent: 'claude', model: 'opus', effort: null, hint: null } as const

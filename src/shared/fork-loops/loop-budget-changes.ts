@@ -47,6 +47,14 @@ export function loopLimitRelaxations(
   return relaxed
 }
 
+/** Whether it moved a limit that was set. Without one, concurrency follows the workers of a race. */
+export function loosensSetLimit(
+  before: Pick<LimitSettings, 'budget'>,
+  change: LoopLimitRelaxation
+): boolean {
+  return change.dimension !== 'concurrency' || before.budget?.maxConcurrency !== undefined
+}
+
 const LIMIT_NAMES: Record<keyof BudgetLimits, string> = {
   costMicros: 'cost limit',
   activeMs: 'time limit',
