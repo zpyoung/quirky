@@ -1,7 +1,8 @@
 // Decides which tool output of a conversation can be shorter in a request, and what stands there
 // instead. The same conversation always gives the same answer.
 
-import { logExcerpt, printsLog } from './log-excerpt'
+import { logCommand } from './log-command'
+import { logExcerpt, type LogOutcome } from './log-excerpt'
 import { amount, list, member, text } from './pi-event-values'
 
 export const RECALL_TOOL = 'quirky_recall_output'
@@ -78,8 +79,16 @@ export function piOutputs(messages: readonly unknown[], workspace: string): PiOu
   )
 }
 
+/** What Pi says in place of lines a read left out. When the first alone is too long, that is all. */
+const CUT_NOTICE = /(?:^|\n\n?)\[[^\n]*\blines?\b[^\n]*\]$/i
+
 const isWholeFile = ({ offset, limit, text: shown }: PiOutput): boolean =>
-  offset <= 1 && limit === null && !/\n\[[^\n]*\blines?\b[^\n]*\]$/.test(shown)
+  offset <= 1 && limit === null && !CUT_NOTICE.test(shown)
+
+function linesShown({ text: shown }: PiOutput): number {
+  const lines = shown.replace(CUT_NOTICE, '')
+  return lines === '' ? 0 : lines.split('\n').length
+}
 
 const isSameRange = (one: PiOutput, other: PiOutput): boolean =>
   !one.failed &&
@@ -90,8 +99,10 @@ const isSameRange = (one: PiOutput, other: PiOutput): boolean =>
   one.offset === other.offset &&
   one.limit === other.limit
 
+/** Whether `later` shows all of the file that `earlier` did. One Pi cut shorter doesn't. */
 const covers = (later: PiOutput, earlier: PiOutput): boolean =>
-  isSameRange(later, earlier) ||
+  (isSameRange(later, earlier) &&
+    (!CUT_NOTICE.test(later.text) || linesShown(later) >= linesShown(earlier))) ||
   (!later.failed && later.tool === 'read' && later.path === earlier.path && isWholeFile(later))
 
 const isKeepable = ({ text: whole }: PiOutput): boolean =>
@@ -120,7 +131,7 @@ export function shortenedOutputs(outputs: readonly PiOutput[]): ShortenedOutput[
     if (output.tool === 'read') {
       return shortenedRead(outputs, at) ?? []
     }
-    return output.text.length >= LOG_CHARACTERS && printsLog(output.command)
+    return output.text.length >= LOG_CHARACTERS && logCommand(output.command)
       ? [{ ...output, reason: 'log' as const, newer: null }]
       : []
   })
@@ -128,12 +139,21 @@ export function shortenedOutputs(outputs: readonly PiOutput[]): ShortenedOutput[
 
 const counted = (lines: number): string => `${lines} ${lines === 1 ? 'line' : 'lines'}`
 
-function outcome({ failed, text: log }: PiOutput): string {
-  if (!failed) {
-    return 'the command succeeded'
+function outcomeOf({ failed, command }: PiOutput): LogOutcome {
+  if (failed) {
+    return 'failed'
   }
+  return logCommand(command)?.tellsSuccess ? 'passed' : 'unknown'
+}
+
+function ending(outcome: LogOutcome, log: string): string {
+  const printed = `printed ${counted(log.split('\n').length)}.`
   const code = /\nCommand exited with code (\d+)\s*$/.exec(log)?.[1]
-  return code === undefined ? 'the command failed' : `the command failed with exit code ${code}`
+  return {
+    passed: `the command succeeded and ${printed}`,
+    failed: `the command failed${code === undefined ? '' : ` with exit code ${code}`} and ${printed}`,
+    unknown: `the command ${printed} The shell reported no failure, but this command can hide a step that failed, so go by what the steps say.`
+  }[outcome]
 }
 
 /** What the request carries in place of the original, or null when that would save too little. */
@@ -142,13 +162,14 @@ export function shortenedText(
   { operation, revision }: { operation: string; revision: string }
 ): string | null {
   const { path, text: whole, reason } = output
+  const outcome = outcomeOf(output)
   const size = counted(whole.split('\n').length)
   const recall = `${RECALL_TOOL} with operation "${operation}"`
   const shortened = {
     log: () =>
       [
-        `[Shortened: ${outcome(output)} and printed ${size}. The lines below are as they were; read the others with ${recall} and the lines you need.]`,
-        logExcerpt(whole, output.failed)
+        `[Shortened: ${ending(outcome, whole)} The lines below are as they were; read the others with ${recall} and the lines you need.]`,
+        logExcerpt(whole, outcome)
       ].join('\n'),
     repeated: () =>
       `[Left out: ${path} still had the same ${size} as when you last read these lines, earlier in this conversation (revision ${revision.slice(0, 12)}). ${recall} returns them too.]`,

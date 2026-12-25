@@ -1,72 +1,4 @@
-// Which commands print a log, and which of its lines tell what happened.
-
-const BUILD_TOOLS =
-  /^(?:vitest|jest|mocha|ava|playwright|tsc|eslint|oxlint|webpack|vite|rollup|esbuild|turbo|make|gmake|ninja|cmake|ctest|gradle|gradlew|mvn|mvnw|pytest|tox|ruff|mypy|rspec|rake|xcodebuild)$/
-/** What is a log only with one of these as its next word. */
-const LOG_SUBCOMMANDS = new Map([
-  ['npm', /^(?:install|i|ci|add|update|t|test)$/],
-  ['pnpm', /^(?:install|i|ci|add|update|t|test)$/],
-  ['yarn', /^(?:install|add|up|upgrade|test)$/],
-  ['bun', /^(?:install|i|add|update|test|build)$/],
-  ['cargo', /^(?:build|b|check|c|test|t|clippy|install|update|fetch|doc|bench)$/],
-  ['go', /^(?:build|test|vet|install|generate|get)$/],
-  ['swift', /^(?:build|test)$/],
-  ['dotnet', /^(?:build|test|restore|publish)$/],
-  ['docker', /^build$/],
-  ['pip', /^(?:install|download)$/],
-  ['pip3', /^(?:install|download)$/],
-  ['uv', /^(?:sync|lock|add)$/],
-  ['poetry', /^(?:install|update|add)$/],
-  ['bundle', /^(?:install|update)$/],
-  ['brew', /^(?:install|upgrade|update)$/],
-  ['apt', /^(?:install|update|upgrade)$/],
-  ['apt-get', /^(?:install|update|upgrade)$/],
-  ['nx', /^(?:build|test|lint|run-many|affected)$/]
-])
-const SCRIPT_RUNNERS = /^(?:npm|pnpm|yarn|bun)$/
-const LOG_SCRIPT =
-  /(?:^|[:_-])(?:build|test|tests|lint|check|typecheck|compile|verify|ci)(?:$|[:_-])/
-/** These run another program and add nothing to its output. */
-const WRAPPERS = /^(?:npx|pnpx|bunx|sudo|time|nice|env|exec|command)$/
-const QUIET =
-  /^(?:cd|export|set|unset|echo|printf|mkdir|rm|touch|sleep|true|false|:|tee|tail|head|wait)$/
-
-function isLog(words: readonly string[]): boolean {
-  const [first = '', next = '', ...rest] = words
-  const program = first.replace(/^.*\//, '')
-  if (WRAPPERS.test(program) || /^\w+=/.test(first)) {
-    return isLog([next, ...rest])
-  }
-  if (program === 'timeout') {
-    return isLog(rest)
-  }
-  if (SCRIPT_RUNNERS.test(program)) {
-    if (next === 'exec' || next === 'x') {
-      return isLog(rest)
-    }
-    if (LOG_SCRIPT.test(next === 'run' ? (rest[0] ?? '') : next)) {
-      return true
-    }
-  }
-  return BUILD_TOOLS.test(program) || (LOG_SUBCOMMANDS.get(program)?.test(next) ?? false)
-}
-
-/** Whether all a shell command prints is a build, test or install log. Anything it can't tell apart
- *  counts as content someone asked to see. */
-export function printsLog(command: string): boolean {
-  if (/[`]|\$\(|<</.test(command)) {
-    return false
-  }
-  const steps = command
-    .replaceAll(/\d*>&\d|(?:&|\d*)>>?\s*[^\s;|&]+/g, ' ')
-    .split(/&&|\|\||[;|&\n]/)
-    .map((step) => step.trim().split(/\s+/).filter(Boolean))
-    .filter((words) => words.length > 0)
-  return (
-    steps.some(isLog) &&
-    steps.every((words) => isLog(words) || QUIET.test((words[0] ?? '').replace(/^.*\//, '')))
-  )
-}
+// Which lines of a log tell what happened.
 
 const LINE_WIDTH = 400
 const PROBLEM =
@@ -85,10 +17,18 @@ const cut = (line: string): string =>
     ? `${line.slice(0, LINE_WIDTH)} [${line.length - LINE_WIDTH} more characters]`
     : line
 
+/** `unknown` when the exit status can be another step's. */
+export type LogOutcome = 'passed' | 'failed' | 'unknown'
+
 /** The lines that say how a log starts and ends, what went wrong and where, as they were. What is
  *  left out is marked by line number. */
-export function logExcerpt(log: string, failed: boolean): string {
+export function logExcerpt(log: string, outcome: LogOutcome): string {
   const lines = log.split('\n').map(cut)
+  const isPlace = (at: number): boolean => PLACE.test(lines[at] ?? '')
+  const problems = lines.flatMap((line, at) =>
+    PROBLEM.test(line.replaceAll(NO_PROBLEM, '')) && !PASSED.test(line) ? [at] : []
+  )
+  const failed = outcome === 'failed' || (outcome === 'unknown' && problems.length > 0)
   const { first, last, before, after, characters } = failed ? FAILURE : SUCCESS
   const shown = new Set<number>()
   let left = characters
@@ -107,10 +47,6 @@ export function logExcerpt(log: string, failed: boolean): string {
     show(at, at, characters / 2)
   }
   show(0, first - 1, characters / 2)
-  const isPlace = (at: number): boolean => PLACE.test(lines[at] ?? '')
-  const problems = lines.flatMap((line, at) =>
-    PROBLEM.test(line.replaceAll(NO_PROBLEM, '')) && !PASSED.test(line) ? [at] : []
-  )
   // One line of each problem comes before the lines around any. The first are usually the cause.
   for (const at of [...problems.filter(isPlace), ...problems]) {
     show(at, at)

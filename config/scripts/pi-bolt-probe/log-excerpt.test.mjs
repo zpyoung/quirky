@@ -1,31 +1,5 @@
 import { expect, it } from 'vitest'
-import { logExcerpt, printsLog } from '../../../plugins/pi-bolt/src/extension/log-excerpt'
-
-it.each([
-  'npm test',
-  'cd app && CI=1 pnpm run build:web 2>&1 | tail -n 200',
-  'npx tsc --noEmit > /dev/null; echo done',
-  'timeout 60 ./node_modules/.bin/vitest run',
-  'cargo build --release',
-  './gradlew assemble'
-])('knows that `%s` prints a log', (command) => {
-  expect(printsLog(command)).toBe(true)
-})
-
-it.each([
-  'cat build.log',
-  'npm test && cat coverage.txt',
-  'npm test | grep failed',
-  'npm test > out.txt; cat out.txt',
-  'git diff',
-  'npm run print-config',
-  'npm view react',
-  'echo $(npm test)',
-  'constructor test',
-  'cd app'
-])('doesn’t take what `%s` prints for a log', (command) => {
-  expect(printsLog(command)).toBe(false)
-})
+import { logExcerpt } from '../../../plugins/pi-bolt/src/extension/log-excerpt'
 
 const step = (at) => `compiled module ${at}`
 const steps = (from, to) => Array.from({ length: to - from + 1 }, (_, at) => step(from + at))
@@ -61,7 +35,7 @@ it('keeps every error, the place it names and the exit status of a failed build'
     '',
     'Command exited with code 101'
   ].join('\n')
-  const excerpt = logExcerpt(log, true)
+  const excerpt = logExcerpt(log, 'failed')
   const shown = linesShown(excerpt, log)
   expect(shown).toEqual(expect.arrayContaining([1, 301, 302, 601, 900, 902]))
   expect(shown).not.toContain(150)
@@ -71,7 +45,7 @@ it('keeps every error, the place it names and the exit status of a failed build'
 it('has room for the errors however long the end of a log is', () => {
   const tail = Array.from({ length: 60 }, (_, at) => `${step(at)} ${'x'.repeat(380)}`)
   const log = [...steps(1, 200), 'src/a.ts:3 TypeError: x is not a function', ...tail].join('\n')
-  const shown = linesShown(logExcerpt(log, true), log)
+  const shown = linesShown(logExcerpt(log, 'failed'), log)
   expect(shown).toContain(201)
   expect(shown).toContain(261)
 })
@@ -79,7 +53,7 @@ it('has room for the errors however long the end of a log is', () => {
 it('keeps the first errors when there are more than fit', () => {
   const errors = Array.from({ length: 2000 }, (_, at) => `src/a.ts:${at}: error: no such name`)
   const log = [...steps(1, 100), ...errors].join('\n')
-  const shown = linesShown(logExcerpt(log, true), log)
+  const shown = linesShown(logExcerpt(log, 'failed'), log)
   expect(shown).toEqual(expect.arrayContaining([101, 102, 103]))
   expect(shown.length).toBeLessThan(500)
 })
@@ -92,7 +66,21 @@ it('shows a problem a successful command printed, and no count of none', () => {
     'Found 0 errors.',
     ...steps(302, 500)
   ].join('\n')
-  const shown = linesShown(logExcerpt(log, false), log)
+  const shown = linesShown(logExcerpt(log, 'passed'), log)
   expect(shown).toContain(201)
   expect(shown).not.toContain(301)
+})
+
+it('shows as much of what went wrong when the exit status can hide a failure', () => {
+  const errors = Array.from(
+    { length: 60 },
+    (_, at) => `src/a.ts(${at},5): error TS2322: wrong type`
+  )
+  const log = [...steps(1, 100), ...errors, ...steps(161, 220)].join('\n')
+  expect(logExcerpt(log, 'unknown')).toBe(logExcerpt(log, 'failed'))
+  expect(linesShown(logExcerpt(log, 'unknown'), log)).toEqual(
+    expect.arrayContaining(errors.map((_, at) => 101 + at))
+  )
+  const clean = steps(1, 300).join('\n')
+  expect(logExcerpt(clean, 'unknown')).toBe(logExcerpt(clean, 'passed'))
 })
