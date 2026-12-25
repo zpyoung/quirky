@@ -5,6 +5,7 @@ on:
     types: [opened, synchronize, reopened, ready_for_review, converted_to_draft]
     paths:
       - '.github/workflows/pi-bolt-compatibility.yml'
+      - 'config/scripts/benchmark-sample-summary.mjs'
       - 'config/scripts/pi-bolt-probe/**'
       - 'plugins/issues/quirky-plugin.json'
       - 'plugins/pi-bolt/quirky-plugin.json'
@@ -143,6 +144,13 @@ jobs:
           node config/scripts/pi-bolt-probe/measure-shorter-output.mjs \
             "$RUNNER_TEMP/pi-bolt/pi-bolt-$PLATFORM/pi" \
             --save "$RUNNER_TEMP/pi-bolt-report/shorter-output" | tee -a "$RUNNER_TEMP/summary.txt"
+      - name: Compare cards with prose on the same tasks, with a scripted agent
+        if: ${{ !cancelled() }}
+        run: |
+          set -o pipefail
+          node config/scripts/pi-bolt-probe/compare-cards-with-prose.mjs \
+            "$RUNNER_TEMP/pi-bolt/pi-bolt-$PLATFORM/pi" --expect \
+            --save "$RUNNER_TEMP/pi-bolt-report/card-comparison" | tee -a "$RUNNER_TEMP/summary.txt"
       - name: Show the result of every check
         if: ${{ !cancelled() }}
         run: |
