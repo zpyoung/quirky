@@ -14,6 +14,8 @@ import {
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { GlobalSettings } from '../../shared/global-settings-types'
+import type { OnboardingState } from '../../shared/onboarding-state-types'
+import type { PersistedUIState } from '../../shared/persisted-ui-state-types'
 import type { SecretStore } from '../../shared/secret-store'
 import { setSecretStore, _resetSecretStoreForTests } from '../../shared/secret-store'
 import type { ImportStore } from './apply'
@@ -125,6 +127,20 @@ function repoRow(id: string) {
   return { id, path: `/work/${id}`, displayName: id, badgeColor: '#737373', addedAt: 1 }
 }
 
+const orcaUI: Partial<PersistedUIState> = {
+  workspaceStatuses: [{ id: 'orca', label: 'Orca', color: 'sky', icon: 'flag' }],
+  customPets: [{ id: 'orca-pet', label: 'Orca pet', fileName: 'orca.png', mimeType: 'image/png' }],
+  groupBy: 'workspace-status',
+  visibleWorkspaceHostIds: ['ssh:orca-host'],
+  workspaceActivityWindow: 'week',
+  browserDefaultUrl: 'https://orca.example.test'
+}
+const orcaOnboarding: Partial<OnboardingState> = {
+  closedAt: 1,
+  outcome: 'completed',
+  lastCompletedStep: 5
+}
+
 const worktreeOne = 'repo-a::/work/repo-a-wt-one'
 const worktreeTwo = 'repo-a::/work/repo-a-wt-two'
 
@@ -144,7 +160,12 @@ function automationInput(name: string) {
 /** Builds Orca Dev's data folder with the repo's own persistence code. */
 function buildSource(
   fixture: Fixture,
-  options: { withSecrets?: boolean; settings?: Partial<GlobalSettings> } = {}
+  options: {
+    withSecrets?: boolean
+    settings?: Partial<GlobalSettings>
+    ui?: Partial<PersistedUIState>
+    onboarding?: Partial<OnboardingState>
+  } = {}
 ) {
   const profileDir = join(fixture.sourceRoot, 'profiles', 'local-default')
   writeFileSync(
@@ -180,6 +201,8 @@ function buildSource(
     ...(options.withSecrets ? { opencodeSessionCookie: COOKIE } : {}),
     ...options.settings
   })
+  store.updateUI(options.ui ?? {})
+  store.updateOnboarding(options.onboarding ?? {})
   store.flushOrThrow()
   store.freezeWrites()
   const checkpoint = new Database(join(profileDir, 'profile-state.db'))
@@ -505,9 +528,22 @@ describe('importFromOrcaDev', () => {
     store.freezeWrites()
   })
 
-  it('first import into a used profile keeps its settings and linked accounts', async () => {
+  it('first import into an empty profile takes the interface state and onboarding', async () => {
     const fixture = makeFixture()
-    buildSource(fixture)
+    buildSource(fixture, { ui: orcaUI, onboarding: orcaOnboarding })
+    const store = openStore(join(fixture.quirkyDir, 'profile'), 'local-default')
+
+    const report = await runImport(fixture, store, 'first-run')
+
+    expect(report.ok).toBe(true)
+    expect(store.getUI()).toMatchObject(orcaUI)
+    expect(store.getOnboarding()).toMatchObject(orcaOnboarding)
+    store.freezeWrites()
+  })
+
+  it('first import into a used profile keeps what the owner chose and fills in the rest', async () => {
+    const fixture = makeFixture()
+    buildSource(fixture, { ui: orcaUI, onboarding: orcaOnboarding })
     const store = openStore(join(fixture.quirkyDir, 'profile'), 'local-default')
     const existing = {
       id: 'existing',
@@ -519,6 +555,20 @@ describe('importFromOrcaDev', () => {
       lastAuthenticatedAt: 1
     }
     store.updateSettings({ theme: 'light', claudeManagedAccounts: [existing] })
+    const chosenUI: Partial<PersistedUIState> = {
+      workspaceStatuses: [{ id: 'mine', label: 'Mine', color: 'rose', icon: 'timer' }],
+      customPets: [{ id: 'my-pet', label: 'My pet', fileName: 'mine.png', mimeType: 'image/png' }],
+      groupBy: 'none',
+      workspaceHostScope: 'ssh:my-host',
+      workspaceActivityWindow: 'live-only'
+    }
+    store.updateUI(chosenUI)
+    const chosenOnboarding: Partial<OnboardingState> = {
+      closedAt: 2,
+      outcome: 'dismissed',
+      lastCompletedStep: 3
+    }
+    store.updateOnboarding(chosenOnboarding)
 
     const report = await runImport(fixture, store, 'first-run')
 
@@ -528,6 +578,12 @@ describe('importFromOrcaDev', () => {
       'existing',
       'acc1'
     ])
+    expect(store.getUI()).toMatchObject({
+      ...chosenUI,
+      visibleWorkspaceHostIds: null,
+      browserDefaultUrl: 'https://orca.example.test'
+    })
+    expect(store.getOnboarding()).toMatchObject(chosenOnboarding)
     expect(store.getSettings().workspaceDir).toBe(join(fixture.homeDir, 'quirky', 'workspaces'))
     store.freezeWrites()
   })

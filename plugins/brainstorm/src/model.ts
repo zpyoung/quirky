@@ -16,6 +16,9 @@ const decision = z.strictObject({
   status: z.enum(['confirmed', 'assumed', 'open']),
   note: text.optional()
 })
+// Older releases saved answers without a limit, and those chats must still load.
+const savedText = z.string().trim().min(1).max(65536)
+const savedDecision = decision.extend({ label: savedText, value: savedText })
 const progress = z.strictObject({
   text: text.optional(),
   progress: text.optional(),
@@ -58,7 +61,7 @@ export const snapshot = z.object({
   v: z.literal(1),
   idea: z.string(),
   stage: z.enum(BRAINSTORM_STAGES).default('context'),
-  decisions: z.array(decision).default([]),
+  decisions: z.array(savedDecision).default([]),
   open: pending.optional(),
   interrupted: pending.optional(),
   history: z
@@ -109,7 +112,12 @@ export function post(
       return { stage: state.stage }
     }
     case 'decide': {
-      const items = z.array(decision).max(96).parse(input)
+      const items = z.array(savedDecision).max(96).parse(input)
+      for (const item of items) {
+        if (state.decisions.find((d) => d.id === item.id)?.value !== item.value) {
+          decision.parse(item)
+        }
+      }
       if (new Set(items.map((i) => i.id)).size !== items.length) {
         throw new Error('Duplicate decision')
       }

@@ -811,14 +811,9 @@ function renderDetail(ws) {
       el('button', {
         type: 'button',
         text: ws.liaisonEnabled ? t.liaisonOn : t.liaisonOff,
-        onClick: async () => {
-          await invoke('panel.action', {
-            projectKey: state.projectKey,
-            action: 'liaison.toggle',
-            payload: { workstreamId: ws.id, enabled: !ws.liaisonEnabled }
-          })
-          await loadData()
-        }
+        ...disabled,
+        onClick: () =>
+          workstreamAction(ws, 'liaison.toggle', { enabled: !ws.liaisonEnabled }, () => loadData())
       }),
       canRestartCoordinator(ws)
         ? el('button', {
@@ -1094,7 +1089,7 @@ function selectTargetWorkstream() {
 }
 
 onPanelSlot(({ slotId, projectKey, resourceId }) => {
-  if (slotId !== 'workstreams-workspace' || !projectKey || !resourceId) {
+  if (slotId !== 'quirky:approval' || !projectKey || !resourceId) {
     return
   }
   // a reopened question is known to the host by its decision id plus a generation suffix

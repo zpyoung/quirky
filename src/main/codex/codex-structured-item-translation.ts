@@ -89,22 +89,24 @@ function commandItem(item: CodexThreadItem): CodexJournalItem {
 }
 
 function fileChangeItem(item: CodexThreadItem): CodexJournalItem {
-  const changes = Array.isArray(item.changes)
+  const named = Array.isArray(item.changes)
     ? item.changes.flatMap((change) => {
         const record = typeof change === 'object' && change !== null ? readRecord(change) : {}
         const path = readString(record, 'path')
-        const diff = readString(record, 'diff')
-        return path && diff ? [{ path, diff }] : []
+        return path ? [{ path, diff: readString(record, 'diff') }] : []
       })
     : []
-  if (changes.length === 0) {
+  const changes = named.filter((change) => change.diff !== null)
+  const state = codexItemRunState(item)
+  // A diff row reads as an edit that was made; a declined or failed patch still carries changes.
+  if (changes.length === 0 || state === 'failed') {
     return {
       body: {
         kind: 'tool-call',
         name: 'apply_patch',
         callId: item.id,
         input: { changes: item.changes ?? null },
-        state: codexItemRunState(item)
+        state
       },
       handled: true
     }
@@ -114,6 +116,8 @@ function fileChangeItem(item: CodexThreadItem): CodexJournalItem {
     body: {
       kind: 'diff',
       path: changes.length === 1 ? changes[0]!.path : `${changes.length} files`,
+      // An added empty file has no diff but was still written.
+      ...(named.length > 1 ? { paths: named.map((change) => change.path) } : {}),
       patch: journalPayload(patch)
     },
     handled: true

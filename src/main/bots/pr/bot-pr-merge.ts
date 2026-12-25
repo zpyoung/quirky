@@ -9,6 +9,7 @@ import {
 } from '../../../shared/rpc-contract/hosted-review-verb-params'
 import { pinOutsiderMerge } from '../../avatar/avatar-gate-merge'
 import type { AvatarGateServices, CallFrame } from '../../avatar/avatar-gate-services'
+import { isSameCommit } from '../bot-commit-identity'
 import type { ResolvedBotPR } from './bot-pr-resolve'
 
 /** Why a pinned bot merge did not happen. The first three are worth a fresh read and a retry. */
@@ -79,10 +80,7 @@ function refusal(
 }
 
 function headMatches(full: string | undefined | null, named: string | undefined): boolean {
-  return (
-    named === undefined ||
-    (typeof full === 'string' && full.toLowerCase().startsWith(named.toLowerCase()))
-  )
+  return named === undefined || (typeof full === 'string' && isSameCommit(full, named))
 }
 
 function refuseTerminalState(svc: AvatarGateServices, frame: CallFrame, pr: PRInfo): void {

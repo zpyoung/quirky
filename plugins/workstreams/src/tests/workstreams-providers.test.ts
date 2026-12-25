@@ -527,4 +527,72 @@ describe('Workstreams inter-plugin v1 providers (quirky.pipelines, quirky.issues
     expect(catalog.workstreams.length).toBeGreaterThanOrEqual(2)
     db.close()
   })
+
+  it('accepts a workflow launch as earlier Issues releases send it, but not with a pipeline', async () => {
+    const db = new WorkstreamsDb(':memory:')
+    const lifecycle = new WorkstreamLifecycle(db, {})
+    const work = new WorkstreamsWorkStartProvider(db, lifecycle, new WorkstreamCoordination(db, {}))
+    const target = await lifecycle.create({
+      operationId: 'create-1',
+      projectKey: 'project:p1',
+      name: 'Test gaps'
+    })
+    if (target.status !== 'created') {
+      throw new Error('expected a workstream')
+    }
+    const request = (stepId: string, plan: Record<string, unknown>) => ({
+      operationId: `launch-${stepId}`,
+      origin: {
+        stepKey: `run1/${stepId}`,
+        attempt: 1,
+        lineage: { runId: 'run1', stepId, depth: 1 }
+      },
+      plan: {
+        workstreamId: null,
+        orchestratorAgent: null,
+        orchestratorModel: null,
+        repoId: null,
+        baseRef: null,
+        ...plan
+      },
+      intent: { worktreeName: null, branchName: null, title: `QRK-42 ${'x'.repeat(300)}` },
+      brief: 'x'.repeat(300),
+      tracker: {
+        namespace: 'quirky.issues',
+        projectKey: 'project:p1',
+        uid: 'uid-42',
+        id: 'QRK-42',
+        revision: 1
+      }
+    })
+
+    const fed = await work.workflowsLaunch(
+      'project:p1',
+      request('feed', { action: 'feed_workstream', workstreamId: target.workstream.id })
+    )
+    expect(fed).toMatchObject({
+      status: 'started',
+      resource: { kind: 'todo', workstreamId: target.workstream.id }
+    })
+    // Earlier releases also reject a status on work that has not ended.
+    expect(work.workflowsFind('project:p1', { stepKey: 'run1/feed' })).toEqual({
+      state: 'live',
+      attempt: 1,
+      resource: fed.status === 'started' ? fed.resource : null
+    })
+
+    const created = { action: 'new_workstream', orchestratorAgent: 'claude' }
+    expect(await work.workflowsLaunch('project:p1', request('new', created))).toMatchObject({
+      status: 'started',
+      resource: { kind: 'workstream' }
+    })
+    expect(
+      await work.workflowsLaunch('project:p1', {
+        ...request('piped', created),
+        definition: { id: 'bug-fix', stages: [] }
+      })
+    ).toMatchObject({ status: 'refused', code: 'pipeline_unsupported' })
+    expect(db.listWorkstreams('project:p1')).toHaveLength(2)
+    db.close()
+  })
 })

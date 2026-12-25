@@ -1,5 +1,4 @@
 import { expect, it } from 'vitest'
-import { z } from 'zod'
 import { LAUNCH_EXITS, type Loss } from './exit-boundaries'
 import { recoveryHosts, type PluginRecoveryHost } from './plugin-recovery-host'
 import {
@@ -377,24 +376,47 @@ it.each(['worker', 'host'] as const)(
   }
 )
 
-// Holds a known gap still. A fix should change this test, not work around it.
-it('holds a Workstream started from Issues as unconfirmed, with nothing created', async () => {
+it('starts one Workstream from a saved Issues workflow', async () => {
   const host = await openHost()
-  await createPipeline(host, projectKey)
+  const { offerId } = await offerIssueWork(host, projectKey, { action: 'new_workstream' })
+  await approveIssueWork(host, offerId)
+  await runIssuesJob(host)
+  await orchestratorSaved(host)
+  await runBackgroundWork(host)
+
+  expect(await readIssueRun(host, projectKey)).toMatchObject({ step: 'active' })
+  expect(onlyWorkstream(host)).toMatchObject({
+    name: expect.stringContaining('Selection lost after reconnect'),
+    status: 'active'
+  })
+  expect(countWork(host, projectKey)).toMatchObject({
+    launchRequests: 1,
+    sessionsStarted: 1,
+    sessionsBoundToWorkstreams: 1
+  })
+})
+
+it('adds one task to a Workstream from a saved Issues workflow', async () => {
+  const host = await openHost()
+  await callWorkstreams(host, projectKey, 'workstreams_create', {
+    operationId: 'create-1',
+    name: 'Test gaps',
+    launchOrchestrator: false
+  })
   const { offerId } = await offerIssueWork(host, projectKey, {
-    action: 'new_workstream',
-    base: 'main'
+    action: 'feed_workstream',
+    workstream: onlyWorkstream(host).id
   })
   await approveIssueWork(host, offerId)
   await runIssuesJob(host)
   await runBackgroundWork(host)
 
-  expect(await readIssueRun(host, projectKey)).toMatchObject({ step: 'reconciling' })
-  const { value } = z
-    .object({ value: z.object({ recent: z.array(z.object({ summary: z.string() })) }) })
-    .parse(await host.invoke('issues', 'workflow.runs.list', { target: { project: projectKey } }))
-  // The provider's request schema does not know the names Issues sends.
-  expect(value.recent.map(({ summary }) => summary).join('\n')).toContain('worktreeName')
-  expect(readWorkstreams(host, projectKey)).toEqual([])
+  expect(await readIssueRun(host, projectKey)).toMatchObject({ step: 'active' })
+  expect(onlyWorkstream(host).todos).toEqual([
+    expect.objectContaining({
+      state: 'open',
+      text: expect.stringContaining('Selection lost after reconnect')
+    })
+  ])
   expect(countWork(host, projectKey)).toMatchObject({ launchRequests: 0, sessionsStarted: 0 })
 })

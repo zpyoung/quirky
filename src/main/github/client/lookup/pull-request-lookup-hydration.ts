@@ -1,5 +1,6 @@
 import type { OwnerRepo } from '../../gh-utils'
 import type { GhExecOptions } from './../github-exec-scope'
+import { workItemMergeDependency } from './../detect/hydrate-work-item-merge-metadata'
 import { detectRepositoryMergeMetadata } from './../detect/repository-merge-metadata'
 import { mapPRState } from '../../mappers'
 import {
@@ -26,6 +27,7 @@ export async function hydratePullRequestLookupData(
       : undefined
   return {
     ...normalized,
+    ...(mergeMetadata ? workItemMergeDependency(normalized, mergeMetadata) : {}),
     ...(mergeMetadata ? { mergeQueueRequired: mergeMetadata.mergeQueueRequired } : {}),
     ...(mergeMetadata ? { autoMergeAllowed: mergeMetadata.autoMergeAllowed } : {}),
     ...(mergeMetadata?.mergeMethodSettings

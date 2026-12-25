@@ -279,6 +279,7 @@ export function buildLiaisonPreamble(ws: WorkstreamRecord): string {
   return [
     `You are the Liaison for Workstream "${ws.name}" (${ws.id}, epoch ${ws.lifecycleEpoch}).`,
     `Your role is strategic oversight, answering routine orchestrator decisions against standing rules, passing irreversible or scope-change decisions to the owner, and maintaining the 3-part summary.`,
+    `Each decision is sent to you as a message. Settle it with workstreams_decision_settle when a standing rule answers it; otherwise pass it to the owner at once with workstreams_decision_pass.`,
     `Standing rules:\n${rulesText}`,
     `Never launch workers directly; issue directives to the orchestrator instead.`
   ].join('\n\n')

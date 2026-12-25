@@ -49,6 +49,20 @@ export function toDiffCommentLineTarget(range: DiffCommentLineRange): DiffCommen
   }
 }
 
+/** A file that got shorter no longer has the line a carried note was anchored to. */
+export function clampLineTargetToLineCount(
+  target: DiffCommentLineTarget,
+  lineCount: number
+): DiffCommentLineTarget {
+  if (target.lineNumber <= lineCount) {
+    return target
+  }
+  return toDiffCommentLineTarget({
+    startLine: Math.min(target.startLine ?? lineCount, lineCount),
+    endLine: lineCount
+  })
+}
+
 // Why: on review surfaces only the lines of a patch hunk can carry a comment, so a drag that
 // runs past a hunk edge clamps to the last line it can still reach instead of freezing or
 // silently jumping the gap.

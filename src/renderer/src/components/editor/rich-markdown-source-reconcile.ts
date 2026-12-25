@@ -9,7 +9,7 @@ import {
   getUtf8ByteLengthForCodePoint,
   readUtf8CodePointAt
 } from '../../../../shared/utf8-byte-limits'
-import { detectDominantEol, restoreEol, toLf } from './markdown-line-endings'
+import { detectDominantEol, restoreEol, toLf } from '../../../../shared/markdown-line-endings'
 
 // Why: cap document size in UTF-16 code units (`.length`) since re-parse cost scales with length — the per-commit throwaway TipTap safety re-parse (~50-67ms here) must stay under the 300ms serialize debounce so it can't stall the main thread on slow/SSH hosts.
 const RECONCILE_SIZE_CAP_CODE_UNITS = 50_000
@@ -89,16 +89,21 @@ export function reconcileSerializedMarkdown({
     diffs = cleanupEfficiency(diffs)
   }
   const patches = makePatches(baseLf, diffs)
+  // Why: getMarkdown drops a lone final newline, so text appended to the last block would be patched in after it.
+  const hasDroppedFinalNewline = originalTrailingNewlines === '\n' && !baseLf.endsWith('\n')
+  const patchTargetLf = hasDroppedFinalNewline ? originalSourceLf.slice(0, -1) : originalSourceLf
   // Why: applyPatches decodes starts as UTF-8 offsets even though makePatches returns UTF-16 indices; encode against the divergent text being patched so decoding preserves the fuzzy-match seed.
   const utf8Offsets = getUtf8OffsetsAtCodeUnitIndices(
-    originalSourceLf,
+    patchTargetLf,
     patches.flatMap((patch) => [patch.start1, patch.start2])
   )
   for (const patch of patches) {
     patch.start1 = utf8Offsets.get(patch.start1) ?? 0
     patch.start2 = utf8Offsets.get(patch.start2) ?? 0
   }
-  const [reconciledLf, results] = applyPatches(patches, originalSourceLf)
+  const [patchedLf, results] = applyPatches(patches, patchTargetLf)
+  const reconciledLf =
+    hasDroppedFinalNewline && !editedLf.endsWith('\n') ? `${patchedLf}\n` : patchedLf
 
   // Branch 5: a hunk failed to locate in the non-canonical source → unreliable fuzzy match, fall back to canonical.
   if (results.some((applied) => !applied)) {

@@ -35,7 +35,10 @@ const { storeState, notebookApi, toastError, frameListener } = vi.hoisted(() => 
 vi.mock('@/i18n/i18n', () => ({ translate: (_key: string, fallback: string) => fallback }))
 vi.mock('sonner', () => ({ toast: { error: toastError } }))
 vi.mock('@/store', () => ({
-  useAppStore: { subscribe: () => () => {}, getState: () => storeState.current }
+  useAppStore: {
+    subscribe: () => () => {},
+    getState: () => ({ openFiles: [], ...storeState.current })
+  }
 }))
 
 import { useIpynbCellExecution } from './useIpynbCellExecution'
@@ -80,8 +83,9 @@ function notebookContent(withIds: boolean): string {
   })
 }
 
-function renderExecution(filePath: string, applyContent = vi.fn(), withIds = true) {
-  let content = notebookContent(withIds)
+function renderExecution(filePath: string, initialContent = notebookContent(true)) {
+  let content = initialContent
+  const applyContent = vi.fn()
   applyContent.mockImplementation((next: string) => {
     content = next
   })
@@ -186,13 +190,52 @@ describe('notebook cell execution', () => {
   })
 
   it('gives id-less cells ids before queueing, so output follows a moved cell', () => {
-    const { hook, content } = renderExecution('/repo/legacy.ipynb', vi.fn(), false)
+    const { hook, content } = renderExecution('/repo/legacy.ipynb', notebookContent(false))
 
     act(() => hook.result.current.runCell(1))
     const [cell] = hook.result.current.pendingRun ?? []
     const { cells } = parseIpynb(content())
     expect(cells[1]?.id).toBeTruthy()
     expect(cell?.key).toBe(cells[1]?.id)
+  })
+
+  it('stores output in the cell that ran when an earlier cell has the same id', async () => {
+    const filePath = '/repo/duplicate-ids.ipynb'
+    const savedCell = (name: string) => ({
+      id: 'dup',
+      cell_type: 'code',
+      metadata: {},
+      execution_count: 1,
+      outputs: [{ output_type: 'stream', name: 'stdout', text: [`old ${name}`] }],
+      source: [`print("${name}")`]
+    })
+    const { hook, content } = renderExecution(
+      filePath,
+      JSON.stringify({
+        nbformat: 4,
+        nbformat_minor: 5,
+        metadata: { language_info: { name: 'python' } },
+        cells: [savedCell('first'), savedCell('second')]
+      })
+    )
+    trustNotebook(filePath)
+
+    act(() => hook.result.current.runCell(1))
+    await waitFor(() =>
+      expect(notebookApi.execute).toHaveBeenCalledWith({ filePath, code: 'print("second")' })
+    )
+    act(() => {
+      frameListener.current({
+        filePath,
+        frame: { type: 'stream', content: { name: 'stdout', text: 'new second' } }
+      })
+      frameListener.current({ filePath, frame: { type: 'done', status: 'ok', execution_count: 2 } })
+    })
+
+    expect(parseIpynb(content()).cells).toMatchObject([
+      { id: 'dup', executionCount: 1, outputs: [{ text: 'old first' }] },
+      { executionCount: 2, outputs: [{ text: 'new second' }] }
+    ])
   })
 })
 

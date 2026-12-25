@@ -13,6 +13,7 @@ vi.mock('@/i18n/i18n', () => ({ translate: (_key: string, fallback: string) => f
 vi.mock('sonner', () => ({ toast: { error: vi.fn() } }))
 vi.mock('@/store', () => ({
   useAppStore: {
+    getState: () => ({ openFiles: openFiles.current }),
     subscribe: (listener: Listener) => appStoreListeners.push(listener)
   }
 }))

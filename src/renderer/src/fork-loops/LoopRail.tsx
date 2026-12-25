@@ -230,7 +230,13 @@ function LoopRailPanel({
         <LoopEditForm
           loop={loop}
           busy={busy}
-          onSave={(patch) => void run((api) => api.edit(loop.id, patch))}
+          onSave={(patchOver) =>
+            void run(async (api) => {
+              // another desktop may have edited the loop since this window last heard of it
+              const { config } = await api.get(loop.id)
+              return api.edit(loop.id, patchOver(config))
+            })
+          }
           onCancel={() => setMode(null)}
         />
       ) : null}

@@ -10,7 +10,7 @@ import {
   extractFrontMatter,
   frontMatterRichEditing,
   markdownFrontMatterInner
-} from './markdown-frontmatter'
+} from '../../../../shared/markdown-frontmatter'
 import { exceedsMarkdownRenderOverrideSizeLimit } from './markdown-rich-size-limit'
 import type { MarkdownRenderState } from './markdown-render-mode'
 import { RichMarkdownErrorBoundary } from './RichMarkdownErrorBoundary'

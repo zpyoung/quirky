@@ -75,7 +75,7 @@ step as it is, and record nothing as an answer.
 | \`edit-decision\`       | \`{decision: "confirm"\\|"cancel"}\` for the edit-card \`stepId\` | See [Edits](#edits).                                                                                 |
 | \`continue\`            | \`{}\`                                                         | Stop outstanding researchers, go on with what returned, and mark those options "(research pending)". |
 | \`brainstorm-reminder\` | \`{}\`                                                         | You ended a turn with no open step. Post the next step now.                                          |
-| \`brainstorm-resume\`   | \`{snapshot: {stage, decisions, openStepId?, step?, threads, idea, instructions}}\`     | You are a fresh session. See [Resume](#resume).                                                      |
+| \`brainstorm-resume\`   | \`{snapshot: {stage, decisions, openStepId?, step?, threads, idea, instructions}, shortened?}\` | You are a fresh session. See [Resume](#resume).                                                      |
 
 
 ## Steps
@@ -579,6 +579,10 @@ while another step is open; that step stays open.
 
 Use the brainstorm-resume snapshot. If a step is open, acknowledge it briefly and wait.
 Otherwise continue from its stage.
+
+\`shortened\` means the snapshot was too long and parts were left out. Its step is not the full step
+the owner sees, so never treat cut or missing text as deleted. Before you revise or quote the step or
+spec, read its file in \`$QUIRKY_CHAT_SCRATCH_DIR\`. If the file is gone, ask the owner for what you need.
 
 ## Hand-off
 

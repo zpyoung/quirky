@@ -10,6 +10,7 @@ import type {
 import type { TranscriptMessageSink } from './session-transcript-consumers'
 import {
   accumulatorFoldResumeState,
+  addPreviewContent,
   addPreviewMessage,
   createAccumulator,
   sessionIdFromFileName,
@@ -18,7 +19,6 @@ import {
 import {
   asRecord,
   extractMessageText,
-  extractPreviewContentText,
   extractString,
   normalizeTitleText,
   parseJsonObject
@@ -111,10 +111,26 @@ function consumeDroidMessage(
       normalizeTitleText(extractString(record.text) ?? '') ||
       extractMessageText(asRecord(record.message))
   }
-  addPreviewMessage(accumulator, {
-    role,
-    text:
-      extractString(record.text) ?? extractPreviewContentText(asRecord(record.message)?.content),
-    timestamp: record.timestamp
-  })
+  const text = extractString(record.text)
+  if (text) {
+    addPreviewMessage(accumulator, { role, text, timestamp: record.timestamp })
+  } else {
+    const content = asRecord(record.message)?.content
+    addPreviewContent(
+      accumulator,
+      role,
+      role === 'user' ? withoutDroidReminderBlocks(content) : content,
+      record.timestamp
+    )
+  }
+}
+
+// Droid stores its injected context as whole text blocks ahead of the typed prompt.
+function withoutDroidReminderBlocks(content: unknown): unknown {
+  if (!Array.isArray(content)) {
+    return content
+  }
+  return content.filter(
+    (block) => !extractString(asRecord(block)?.text)?.startsWith('<system-reminder>')
+  )
 }

@@ -140,7 +140,7 @@ export default definePlugin({ prepare(registry) {
               kind: 'panel-slot',
               slotId: 'workspace-run-pipeline',
               projectKey: 'project:shopscout',
-              resourceId: 'worktree:shopscout::/workspaces/used-near-me'
+              workspaceKey: 'worktree:shopscout::/workspaces/used-near-me'
             }
           ]
         },

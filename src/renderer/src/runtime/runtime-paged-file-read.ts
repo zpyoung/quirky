@@ -8,6 +8,7 @@ import type {
   RuntimeFileReadChunkResult
 } from '../../../shared/runtime-types'
 import {
+  isSameFileVersion,
   readRemoteRuntimeFileChunk,
   statRemoteRuntimeFile,
   type RuntimeFileSnapshot,
@@ -96,12 +97,7 @@ export async function readFileInChunks(reader: ChunkedFileReader): Promise<Paged
   // Why: chunks are separate reads, so a rewrite between them (a PDF rebuild) would splice two
   // versions into one corrupt file.
   const after = await reader.stat()
-  if (
-    offset !== before.size ||
-    after.size !== before.size ||
-    after.mtime !== before.mtime ||
-    after.ctime !== before.ctime
-  ) {
+  if (offset !== before.size || !isSameFileVersion(before, after)) {
     throw new Error(REMOTE_FILE_CHANGED_DURING_READ_MESSAGE)
   }
   return { kind: 'ok', bytes }
@@ -171,7 +167,9 @@ export function previewableBinaryMimeType(relativePath: string): string | undefi
   return IMAGE_AND_PDF_PREVIEW_MIME_TYPES[filePreviewExtension(relativePath)]
 }
 
-async function nullWhenUnsupported<TResult>(call: () => Promise<TResult>): Promise<TResult | null> {
+export async function nullWhenUnsupported<TResult>(
+  call: () => Promise<TResult>
+): Promise<TResult | null> {
   try {
     return await call()
   } catch (error) {

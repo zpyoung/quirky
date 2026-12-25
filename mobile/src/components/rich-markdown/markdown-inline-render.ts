@@ -7,6 +7,13 @@ import { escapeAttr, escapeHtml, escapeLiteralHtml, isSafeUrl } from './markdown
 /** Holds the URL a bare-URL link was rendered from. */
 export const BARE_URL_LINK_ATTRIBUTE = 'data-bare-url'
 
+/** Marks a break that the source wrote as a line end, which a list item must tell from a `<br>` token. */
+export const SOFT_BREAK_ATTRIBUTE = 'data-soft-break'
+export const SOFT_BREAK = `<br ${SOFT_BREAK_ATTRIBUTE}="" />`
+
+/** Marks a list item paragraph that a blank line sets apart in the source. */
+export const ITEM_PARAGRAPH_ATTRIBUTE = 'data-item-paragraph'
+
 function linkTarget(target: string): [string, string] {
   const titled = target.match(/^(\S+)\s+"([^"]*)"$/)
   return titled ? [titled[1]!, ` title="${escapeAttr(titled[2]!)}"`] : [target, '']
