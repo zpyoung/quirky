@@ -4,7 +4,7 @@ import {
   qualifiedPluginKey,
   type PluginManifest
 } from '../../../src/shared/plugins/plugin-manifest'
-import type { ObservedRequest } from '../recovery/plugin-recovery-host'
+import type { ObservedRequest } from '../recovery/observed-requests'
 
 /** A route kept with no caller. It goes when a caller arrives or the route does. */
 export type UncalledRoute = { route: string; reason: string }
@@ -22,25 +22,13 @@ export const UNCALLED_ROUTES: readonly UncalledRoute[] = [
   ...uncalled(
     'quirky.pipelines',
     'Published when Pipelines left the host, for Run History, Workstreams and Avatar.',
-    [
-      'definitions.get@1',
-      'definitions.revisions@1',
-      'definitions.proposeEdit@1',
-      'runs.preflight@1',
-      'runs.stop@1'
-    ]
+    ['definitions.get@1', 'definitions.revisions@1', 'definitions.proposeEdit@1', 'runs.stop@1']
   ),
-  ...uncalled('quirky.pipelines', 'Issues and Workstreams still start runs with version 1.', [
-    'runs.start@2'
-  ]),
   ...uncalled(
     'quirky.pipelines',
     'For the repair comparison in Evaluations, which does not ask yet. Agents and Run History do.',
     ['runs.rechecks@1', 'rechecks.report@1']
   ),
-  ...uncalled('quirky.pipelines', 'Issues and Workstreams still read operations with version 1.', [
-    'operations.get@2'
-  ]),
   ...uncalled('quirky.code-intelligence', 'Answers people through the host, not another plugin.', [
     'trace_flow@1',
     'change_impact@1'

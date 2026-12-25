@@ -20,13 +20,11 @@ import { machineProof, recordedHeads } from '../gates/accepted-proof'
 import type { RunDetail } from '../history/run-history'
 import { sha256Hex } from '../store/pipelines-db'
 import type { PipelineRunRecord, StageDecisionRecord, StageRunState } from './run-state'
+import { stageBriefSchema } from './stage-brief-limit'
 import { commitInput, gatherStageHandoffItems } from './stage-handoff-items'
 import { earlierSessions, stageHandoffRule } from './stage-handoff-rule'
 import { stageAllowance } from './stage-progress-input'
 import { stageRefereeAdvice } from './stage-referee'
-
-/** The most text one worker can be started with. */
-const WORKER_PROMPT_LIMIT = 32_768
 
 type StageStart = {
   run: PipelineRunRecord
@@ -191,7 +189,7 @@ export async function createStageHandoff(
       ...((await sources.effects?.(run, member)) ?? [])
     ]
   })
-  return handoff.status === 'ready' && handoff.text.length > WORKER_PROMPT_LIMIT
+  return handoff.status === 'ready' && !stageBriefSchema.safeParse(handoff.text).success
     ? { status: 'paused', reason: 'too_long_for_one_worker', subject: null }
     : handoff
 }

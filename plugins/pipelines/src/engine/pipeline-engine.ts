@@ -106,7 +106,7 @@ export class PipelineEngine {
       )
     }
 
-    const storedDef = this.deps.library.get(projectKey, input.pipelineId)
+    const storedDef = input.definition ?? this.deps.library.get(projectKey, input.pipelineId)
     if (!storedDef || !storedDef.valid || !storedDef.definition || storedDef.archivedAt !== null) {
       throw new Error('pipeline_invalid_or_not_found')
     }

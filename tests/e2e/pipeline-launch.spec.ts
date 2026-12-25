@@ -75,7 +75,7 @@ export default definePlugin({ prepare(registry) {
   registry.command('panel.read', async (_context, input) => {
     if (input.view === 'run-detail') {
       const stage = (name, completion, outcome, diagnostic) => ({ stageId: name, name, status: 'passed', attempts: 0, completion, checks: [{ memberKey: 'workday-digest-service', outcome, diagnostic }] })
-      return { run, launch: run && run.status === 'running' ? { state: 'unknown' } : null, stages: run && run.status === 'stopped' ? [
+      return { run, launch: run && (run.status === 'running' ? { state: 'unknown' } : { state: 'saved', reason: 'stopped before its agent was confirmed' }), stages: run && run.status === 'stopped' ? [
         stage('Implement', { kind: 'approved' }, 'unavailable', 'vitest: command not found'),
         stage('Simplify', { kind: 'verified' }, 'verified', 'all tests passed'),
         stage('Build', { kind: 'fails-now' }, 'failed', 'week-goal.test.ts failed')
@@ -219,6 +219,9 @@ export default definePlugin({ prepare(registry) {
     await frame.getByRole('button', { name: 'Stop pipeline', exact: true }).click()
     await expect(frame.getByRole('button', { name: 'Stop pipeline', exact: true })).toHaveCount(0)
     await expect(frame.getByRole('button', { name: /Feature · stopped/ })).toBeVisible()
+    await expect(
+      frame.getByText('This run is stopped, but its agent may still be open. Check Agent sessions.')
+    ).toBeVisible()
     await expect(
       frame.getByText(/^Implement · passed · approved by you, not verified · /)
     ).toBeVisible()

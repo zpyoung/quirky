@@ -164,14 +164,16 @@ Every reviewer that Pipelines starts for a review gate is told a random `handoff
 
 Version 2 of the run exports is beside version 1, which hasn't changed. Ask for version 2 and use version 1 when the host answers `incompatible`. The schemas are in `src/contracts/pipelines-exports-v2.ts`, with an example of every answer in `src/contracts/pipelines-exports-v2.fixtures.json`.
 
-| Request (version 2) | Answers with                                                                                                        |
-| ------------------- | ------------------------------------------------------------------------------------------------------------------- |
-| `runs.start`        | Version 1's start, plus optional acceptance criteria, purpose, parent run, and requirement and mechanism references |
-| `runs.list`         | Version 1's list, plus purpose and parent run                                                                       |
-| `runs.get`          | Every record of every stage, over as many pages as it takes. A stage cut by a page returns with `continued`         |
-| `runs.snapshot`     | What the run was launched with, each member's final commit and review, and why it can't be repeated exactly         |
-| `runs.evidence`     | The records in order, by stage or kind if asked                                                                     |
-| `artifacts.get`     | One body in parts, or why it is unavailable                                                                         |
+| Request (version 2) | Answers with                                                                                                                                                                                                                                                                    |
+| ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `runs.start`        | Version 1's start, plus an optional `prompt` of up to 24,000 characters that agents get in place of `brief`, and optional acceptance criteria, purpose, parent run, and requirement and mechanism references. A committed reply says in `launch` whether the agent is confirmed |
+| `runs.list`         | Version 1's list, plus purpose and parent run                                                                                                                                                                                                                                   |
+| `runs.get`          | Every record of every stage, over as many pages as it takes. A stage cut by a page returns with `continued`                                                                                                                                                                     |
+| `runs.snapshot`     | What the run was launched with, each member's final commit and review, and why it can't be repeated exactly                                                                                                                                                                     |
+| `runs.evidence`     | The records in order, by stage or kind if asked                                                                                                                                                                                                                                 |
+| `artifacts.get`     | One body in parts, or why it is unavailable                                                                                                                                                                                                                                     |
+
+Issues sends the reviewed instructions as `prompt`. A version 2 start refused before a run is created keeps only its operation ID, workspace and tracker, not the prompt. When the first agent is refused, the run already exists: it is stopped and keeps the instructions, and its archived Workstream keeps their first 2,000 characters. To withdraw version 2 of `runs.start`, remove its manifest entry and its `provide.v2.runs.start` handler together.
 
 `runs.changes` stays at version 1 and covers both. `operations.get` answers for a run started by either version. Requirement and mechanism references are opaque: Pipelines stores the revision and digest it was given and never looks them up. Acceptance criteria are recorded with the run and added to an agent's instructions only on stages with a handoff.
 
@@ -196,6 +198,11 @@ A stage with a handoff saves its launches the same way. It also passes its agent
 once when that agent reports before its start is confirmed, and stops asking after five unanswered asks.
 `operations.get` version 2 adds `launch` to a committed run; version 1 is unchanged. See
 [recovery guarantees](../../docs/reference/recovery-guarantees.md).
+
+A one-off has no coordinator, so Quirky starts the next agent itself. A failed review starts the author, or the fixer
+in a `check-then-fix` stage, with the findings, then a new reviewer; you are asked once the stage runs out of attempts.
+**Send back** with a comment, **Keep trying**, **Retry check** and another round also start a new agent. **Send back**
+without a comment leaves the stage with its own agent, unless a reviewer has already replaced it.
 
 ## Who Answers Next
 

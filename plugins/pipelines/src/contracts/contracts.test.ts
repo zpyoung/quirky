@@ -221,6 +221,20 @@ describe('Pipelines v1 export schemas (Issues + Run History compatibility)', () 
       }).operationId
     ).toBe('op-start-1')
 
+    const start = {
+      operationId: 'op-start-1',
+      workspace: 'worktree:wt-1',
+      brief: 'Implement dark mode',
+      tracker: { namespace: 'quirky.issues', id: 'QRK-1' },
+      approval: { subject: 'owner', digest, expiresAt: Date.now() + 60_000 }
+    }
+    const withPrompt = { ...start, prompt: 'x'.repeat(24_000) }
+    expect(runsStartParamsV2.parse(withPrompt).prompt).toBe(withPrompt.prompt)
+    expect(runsStartParams.safeParse(withPrompt).success).toBe(false)
+    expect(runsStartParamsV2.safeParse({ ...start, prompt: 'x'.repeat(24_001) }).success).toBe(
+      false
+    )
+
     expect(
       operationOutcomeResult.parse({
         status: 'committed',

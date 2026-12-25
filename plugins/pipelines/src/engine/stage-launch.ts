@@ -1,9 +1,9 @@
 import type { PipelineStage } from '../domain/pipeline-schema'
 import { stageHandoff, stageUsesHandoffs } from '../domain/stage-sides'
 import type { WorkerAttempt } from '../replay/run-evidence'
+import type { EffectSettlement } from './effect-receipt-rows'
 import { sentReportId } from './reviewer-report-id'
 import type { PipelineRunRecord } from './run-state'
-import type { EffectSettlement } from './run-store'
 import type { WorkstreamsScopePort } from './scope-port'
 import {
   bindStageSession,
