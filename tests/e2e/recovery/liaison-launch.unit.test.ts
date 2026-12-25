@@ -157,7 +157,7 @@ it.each([
   expect(await toggle(host, projectKey, true)).toMatchObject({
     ok: false,
     code: 'stray_agent',
-    reason: expect.stringContaining('Stop it in Agent sessions')
+    reason: expect.stringContaining('close its terminal')
   })
   expect(agentIds(host)).toHaveLength(1)
   expect(onlyWorkstream(host, projectKey).liaisonLaunch).toBeDefined()
@@ -178,6 +178,29 @@ it('replaces a liaison that ended before its saved start was repeated', async ()
 
   expect(agentIds(host)).toHaveLength(2)
   expect(onlyWorkstream(host, projectKey).liaisonSessionId).toBe(agentIds(host)[1])
+})
+
+it('starts no second liaison while the first one only looks ended', async () => {
+  const { projectKey } = LOCAL_FOLDER
+  const host = await createWorkstream(projectKey)
+  void host.boundaries.arm('quirky.workstreams sessions.launch answered', 'reply')
+  await expect(toggle(host, projectKey, true)).rejects.toThrow()
+  host.intercepts.set('quirky.workstreams sessions.inspect', () => ({
+    found: true,
+    state: 'ended',
+    workspaceId: null,
+    hostId: 'local',
+    waitingReason: null
+  }))
+  host.intercepts.set('quirky.workstreams sessions.stop', unlistable())
+
+  await expect(toggle(host, projectKey, true)).rejects.toThrow()
+  expect(agentIds(host)).toHaveLength(1)
+  expect(onlyWorkstream(host, projectKey).liaisonLaunch).toBeDefined()
+
+  host.intercepts.clear()
+  expect(await toggle(host, projectKey, true)).toMatchObject({ ok: true })
+  expect(onlyWorkstream(host, projectKey).liaisonSessionId).toBe(agentIds(host)[0])
 })
 
 it('forgets the start of a liaison stopped because a close began meanwhile', async () => {
