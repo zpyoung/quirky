@@ -349,6 +349,7 @@ test.describe('a rubric judged three times', () => {
     await expect(rail.getByText('The goal could not be measured').first()).toBeVisible({
       timeout: 240_000
     })
+    await expect(rail.getByText(/^The judge gave different answers/)).toBeVisible()
     expect(agent.answered()).toEqual(['rubric', 'rubric', 'rubric'])
     expect(await shownLoop(page, worktreeId)).toMatchObject({
       id: created.id,

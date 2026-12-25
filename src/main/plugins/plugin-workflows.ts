@@ -62,6 +62,7 @@ export type WorkflowDispatch = (
 export class PluginWorkflows {
   private readonly reviews: ScopedPullRequests
   private active = new Map<string, Active>()
+  private readonly find = (key: string) => this.active.get(key)?.plugin
   private db: PluginWorkflowClient
   private timer?: ReturnType<typeof setInterval>
   private readonly leases: PluginExecutionLeaseRegistry
@@ -98,7 +99,7 @@ export class PluginWorkflows {
     this.approvals = genericHostPorts?.ownerApprovals ?? new PluginOwnerApprovalBroker()
     this.sourceOwners = workspaceSourceOwners(catalog, genericHostPorts)
     this.liveResources = new PluginLiveResourceHost(directory, {
-      find: (key) => this.active.get(key)?.plugin,
+      find: this.find,
       approved,
       ensure,
       projectGrants: genericHostPorts?.projectGrants,
@@ -111,7 +112,7 @@ export class PluginWorkflows {
       executionSnapshots,
       ensure,
       approved,
-      find: (key) => this.active.get(key)?.plugin,
+      find: this.find,
       loopWork: genericHostPorts?.loopWork
     })
   }
@@ -291,7 +292,7 @@ export class PluginWorkflows {
     await this.invoke(key, handler.command, next, { kind: 'job', subject: next.job.jobId })
   }
   requestForHost(sent: HostRequest) {
-    return sendHostRequest(sent, (key) => this.active.get(key)?.plugin, this.approved, this.ensure)
+    return sendHostRequest(sent, this.find, this.approved, this.ensure)
   }
   bind(plugin: ValidDiscoveredPlugin, scope?: RequestScope) {
     const { pluginKey, generation } = plugin
@@ -390,19 +391,9 @@ export class PluginWorkflows {
           }
         }
         case 'availability.check':
-          return checkAvailability(
-            active.plugin,
-            args,
-            (key) => this.active.get(key)?.plugin,
-            this.approved
-          )
+          return checkAvailability(active.plugin, args, this.find, this.approved)
         case 'requests.verify':
-          return verifyConsumerRequest(
-            active.plugin,
-            args,
-            (key) => this.active.get(key)?.plugin,
-            this.approved
-          )
+          return verifyConsumerRequest(active.plugin, args, this.find, this.approved)
         case 'requests.send':
           return this.workstreamReads.send(active.plugin, args, scope)
         case 'plugins.call': {
