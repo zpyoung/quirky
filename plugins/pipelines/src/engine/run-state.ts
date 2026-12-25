@@ -126,6 +126,10 @@ export type StageDecisionRecord = {
   round: number | null
   optionId: string | null
   degradedReasons?: string[]
+  /** What was written with the answer; absent when nothing was, and on older records. */
+  reply?: string
+  /** How many sessions the stage had when this was answered; absent on older records. */
+  sessionsWhenSettled?: number
 }
 
 export type CastOverride = {

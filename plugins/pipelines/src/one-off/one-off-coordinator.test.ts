@@ -7,6 +7,7 @@ import { PipelineEngine } from '../engine/pipeline-engine'
 import { PipelineRunStore } from '../engine/run-store'
 import { createFakeScopePort } from '../engine/scope-port'
 import { OneOffCoordinator } from './one-off-coordinator'
+import { startWaitingOneOffStageAgents } from './one-off-stage-launch'
 
 function setupOneOff(customGates?: Partial<GateExecutionPorts>) {
   const db = new PipelinesDb(':memory:', { inMemory: true })
@@ -490,6 +491,90 @@ describe('OneOffCoordinator lifecycle and isolation invariants', () => {
     expect(first).toMatchObject({ outcome: 'worktree-removed' })
     expect(retried).toEqual(first)
     expect(runs.listPendingFinalizations('project:p1')).toEqual([])
+    db.close()
+  })
+
+  it('runs the fix role after each failed review, and once more when the owner allows another round', async () => {
+    const { db, library, coordinator, engine, scope, ws, runs } = setupOneOff({
+      async readWorkspaceState() {
+        return {
+          state: 'git',
+          headOid: 'b'.repeat(40),
+          dirty: false,
+          dirtyPaths: [],
+          branch: 'feat/oneoff',
+          activeSessions: 0
+        }
+      }
+    })
+    const feature = library.get('project:p1', 'feature')!
+    const review = feature.definition!.stages.find((stage) => stage.id === 'review')!
+    if (review.rounds?.mode !== 'check-then-fix') {
+      throw new Error('Expected Review to check, then fix')
+    }
+    const check = { ...review.rounds.check, cast: null }
+    library.saveDefinition('project:p1', {
+      definition: {
+        ...feature.definition!,
+        stages: [{ ...review, rounds: { ...review.rounds, max: 2, check } }]
+      },
+      expectedRevision: feature.revision,
+      actor: 'owner'
+    })
+    const startWorker = vi.spyOn(scope, 'startWorker')
+    const started = await coordinator.start('project:p1', {
+      operationId: 'op-review-rounds',
+      workspaceId: 'worktree:wt-review',
+      workspaceLabel: 'feat/oneoff',
+      pipelineId: 'feature',
+      goal: 'Fix search',
+      startedBy: 'user'
+    })
+    if (started.status !== 'started') {
+      throw new Error(started.reason)
+    }
+    const { runId, scopeId } = started.run
+    const tick = () =>
+      startWaitingOneOffStageAgents('project:p1', { runs, engine, scope }, Number.POSITIVE_INFINITY)
+    const advance = () => engine.advanceStage('project:p1', { runId, stageId: 'review' })
+    const fail = (finding: string) =>
+      engine.recordReviewerVerdict('project:p1', {
+        runId,
+        stageId: 'review',
+        bySessionId: 'tool:reviewer',
+        status: 'fail',
+        summary: `Found ${finding}`,
+        findingKeys: [finding]
+      })
+    const roles = () => startWorker.mock.calls.map(([, request]) => request.role)
+
+    await fail('search-drops-accents')
+    await advance()
+    await tick()
+    expect(roles()).toEqual(['check', 'fix'])
+    expect(startWorker.mock.lastCall?.[1].prompt).toContain('Found search-drops-accents')
+    await advance()
+    await tick()
+    expect(roles()).toEqual(['check', 'fix', 'check'])
+
+    const { decisionId } = await fail('search-misses-titles')
+    expect(decisionId).not.toBeNull()
+    await tick()
+    expect(roles()).toHaveLength(3)
+    ws.settleDecision({
+      scopeId,
+      decisionId: decisionId!,
+      optionId: 'more-rounds',
+      text: null,
+      settledBy: 'owner'
+    })
+    const { events } = await scope.changes('project:p1', { scopeId })
+    expect(await engine.handleScopeEvent('project:p1', events.at(-1)!)).toBe(true)
+    await tick()
+    // the fixer must keep the stage until it hands over, though the last check still lacked a verdict.
+    await tick()
+    expect(roles()).toEqual(['check', 'fix', 'check', 'fix'])
+    expect(startWorker.mock.lastCall?.[1].prompt).toContain('Found search-misses-titles')
     db.close()
   })
 })
