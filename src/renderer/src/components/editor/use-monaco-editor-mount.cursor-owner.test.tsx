@@ -122,6 +122,7 @@ it('keeps a retained cursor listener on the current file ID after same-path owne
       emitCursor = listener
       return { dispose: cursorDispose }
     },
+    onDidChangeCursorSelection: () => ({ dispose: vi.fn() }),
     onDidScrollChange: () => ({ dispose: vi.fn() }),
     onMouseDown: () => ({ dispose: vi.fn() }),
     onDidDispose: (listener: () => void) => {

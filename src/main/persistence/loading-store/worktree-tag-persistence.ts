@@ -44,7 +44,9 @@ function taggedRecords(context: WorktreeTagPersistenceContext): TaggedRecord[] {
   return [
     ...Object.values(state.worktreeMeta),
     ...Object.values(state.worktreeMetaByIdentity ?? {}),
-    ...(state.folderWorkspaces ?? [])
+    ...(state.folderWorkspaces ?? []),
+    ...state.repos,
+    ...(state.projectGroups ?? [])
   ]
 }
 

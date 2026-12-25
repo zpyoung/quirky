@@ -28,12 +28,15 @@ const LOST_REPLY_CODES = new Set([
 // The replay still has to reach the host before its record of the create expires.
 const REPLAY_FLIGHT_MARGIN_MS = 10_000
 
-export function getCreateTagNames(flags: Map<string, string | boolean>): string[] {
-  const names = getRepeatedStringFlag(flags, 'tag').map((name) => name.trim())
-  if (flags.has('tag') && (names.length === 0 || !names.every(isValidTagName))) {
+export function getTagNames(
+  flags: Map<string, string | boolean>,
+  flag: 'tag' | 'untag' = 'tag'
+): string[] {
+  const names = getRepeatedStringFlag(flags, flag).map((name) => name.trim())
+  if (flags.has(flag) && (names.length === 0 || !names.every(isValidTagName))) {
     throw new RuntimeClientError(
       'invalid_argument',
-      `--tag requires a name of 1 to ${TAG_NAME_MAX} characters.`
+      `--${flag} requires a name of 1 to ${TAG_NAME_MAX} characters.`
     )
   }
   return names

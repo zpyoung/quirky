@@ -669,6 +669,20 @@ describe('buildSections', () => {
       expect(new Set(keys).size).toBe(2)
     })
 
+    it('groups and filters by the tags a row inherits from its project or group', () => {
+      const rows = [
+        named('inherits', { tags: ['mine'], inheritedTags: ['Service'] }),
+        named('plain', { tags: [] })
+      ]
+      expect(group(rows).map((section) => [section.title, ids(section.data)])).toEqual([
+        ['mine', ['inherits']],
+        ['Service', ['inherits']],
+        ['Untagged', ['plain']]
+      ])
+      const kept = filterWorktrees(rows, { ...NO_WORKSPACE_ROW_FILTERS, tags: ['service'] }, '')
+      expect(ids(kept)).toEqual(['inherits'])
+    })
+
     it('filters by tag and leaves out a row whose host reports no tags', () => {
       const rows = [
         named('tagged', { tags: ['Urgent'] }),

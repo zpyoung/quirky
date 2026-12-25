@@ -8,6 +8,7 @@ import {
 } from '../runtime/structured-agent-launch-composition'
 import { pluginAgentSessionHistory } from '../runtime/structured-agent-roster'
 import type { StructuredAgentRuntimeRegistration } from '../runtime/structured-agent-runtime-registration-types'
+import { piDurableModelAccess, PRACTICE_MODEL_ID } from './durable-model-access'
 import { PiDurableSessionAdapter } from './durable-session-adapter'
 import { PI_DURABLE_HOME_VARIABLE, piDurableHome } from './durable-session-storage'
 import {
@@ -30,7 +31,9 @@ function piDurableAgentDefinition(agent: string): DirectoryAccountAgentDefinitio
       approvalEnforcement: 'provider'
     },
     restingOptions: {
-      acceptsKey: () => false,
+      acceptsKey: (key) =>
+        (key === 'model' || key === 'effort') &&
+        piDurableModelAccess().approvals.isConfigured(agent),
       fallbackModels: () => null,
       effortDefaultsToModel: false
     }
@@ -47,16 +50,30 @@ export function piDurableRuntimeRegistration(
     definition,
     transcriptImport: null,
     sessionHistory: pluginAgentSessionHistory('pi-durable', () => []),
-    modelCatalog: () => ({
-      kind: 'unavailable',
-      reason: `${profile.displayName} has no models to choose: it calls none.`
-    }),
+    modelCatalog: ({ deps }) => {
+      const models = piDurableModelAccess(deps.stateDirectory)
+      return models.approvals.isConfigured(profile.agent)
+        ? {
+            kind: 'probe',
+            listingNamesConfiguredModel: true,
+            probe: async () => ({ models: models.options(profile.agent), origin: 'probe' })
+          }
+        : {
+            kind: 'unavailable',
+            reason: `${profile.displayName} has no models to choose: it calls none.`
+          }
+    },
     supportsLocation: supportsSupervisedProviderChildLocation,
     resolveAccountHome: async (_request, { stateDirectory }) =>
       agentSessionAccountHome(definition, piDurableHome(stateDirectory)),
     createAdapter: (context) =>
       new PiDurableSessionAdapter({
         profile,
+        models: piDurableModelAccess(context.deps.stateDirectory),
+        chosenModel: (sessionId) => {
+          const model = context.store.getRecord(sessionId)?.options?.model
+          return model && model !== PRACTICE_MODEL_ID ? model : null
+        },
         resolveLaunch: composeStructuredLaunch(
           definition,
           structuredAgentLaunchSources(context),

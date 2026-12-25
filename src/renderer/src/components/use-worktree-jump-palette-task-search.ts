@@ -1,7 +1,6 @@
-import { useEffect, useEffectEvent, useMemo, useState } from 'react'
+import { useMemo } from 'react'
 import { useAppStore } from '@/store'
 import { useShallow } from 'zustand/react/shallow'
-import { forEachWithConcurrency } from '../../../shared/map-with-concurrency'
 import { createCmdJTaskSearchRequests } from './cmd-j/task-search-requests'
 import {
   isCmdJTaskSearchQuery,
@@ -12,20 +11,11 @@ import type { WorktreeJumpPaletteStoreState } from './use-worktree-jump-palette-
 import type { WorktreeJumpPaletteLocalState } from './use-worktree-jump-palette-local-state'
 import type { WorktreeJumpPaletteFilter } from './use-worktree-jump-palette-filter'
 import { getRepoExecutionHostId } from '../../../shared/execution-host'
-import { TASK_SEARCH_DEBOUNCE_MS } from './task-page-source-context'
+import { usePaletteSearchRequests } from './use-palette-search-requests'
 
 type Input = Pick<WorktreeJumpPaletteStoreState, 'visible' | 'repos' | 'settings'> &
   Pick<WorktreeJumpPaletteLocalState, 'query' | 'filter'> &
   Pick<WorktreeJumpPaletteFilter, 'hostOptions' | 'filterModel' | 'defaultHostId'>
-type SearchSnapshot = {
-  key: string
-  session: object
-  results: CmdJTaskSearchResult[]
-  loading: boolean
-  failures: string[]
-}
-const EMPTY_RESULTS: CmdJTaskSearchResult[] = []
-const EMPTY_FAILURES: string[] = []
 
 export function useWorktreeJumpPaletteTaskSearch({
   visible,
@@ -44,13 +34,10 @@ export function useWorktreeJumpPaletteTaskSearch({
       linearContext: state.linearStatusContextKey
     }))
   )
-  const [snapshot, setSnapshot] = useState<SearchSnapshot | null>(null)
-  const [retryNonce, setRetryNonce] = useState(0)
   const hostLabels = useMemo(
     () => new Map(hostOptions.map((host) => [host.id, host.label])),
     [hostOptions]
   )
-  const session = useMemo(() => ({ visible }), [visible])
   const effectiveFilter = {
     ...filter,
     hostIds: [
@@ -59,7 +46,6 @@ export function useWorktreeJumpPaletteTaskSearch({
       )
     ]
   }
-  const searchEnabled = visible && isCmdJTaskSearchQuery(query)
   const requestKey = JSON.stringify([
     query.trim(),
     effectiveFilter,
@@ -74,98 +60,48 @@ export function useWorktreeJumpPaletteTaskSearch({
       repo.issueSourcePreference,
       repo.kind
     ]),
-    connectionScope,
-    retryNonce
+    connectionScope
   ])
-  const buildRequests = useEffectEvent((signal: AbortSignal) =>
-    createCmdJTaskSearchRequests({
-      query: query.trim(),
-      repos,
-      settings,
-      accountBackedTaskSourceHostId: defaultHostId,
-      filter: effectiveFilter,
-      hostLabels,
-      signal
-    })
-  )
-  useEffect(() => {
-    if (!searchEnabled) {
-      return
-    }
-    const controller = new AbortController()
-    const resultsByRequest = new Map<string, CmdJTaskSearchResult[]>()
-    const failures: string[] = []
-    const requests = buildRequests(controller.signal)
-    let loadingVisible = false
-    let pending = requests.length
-    const publish = (): void => {
-      if (!controller.signal.aborted) {
-        setSnapshot({
-          key: requestKey,
-          session,
-          results: mergeCmdJTaskSearchResults([...resultsByRequest.values()]),
-          loading: pending > 0 && loadingVisible,
-          failures: [...failures]
-        })
-      }
-    }
-    const loadingTimer = setTimeout(() => {
-      loadingVisible = true
-      publish()
-    }, TASK_SEARCH_DEBOUNCE_MS + 200)
-    const debounce = setTimeout(() => {
-      // Account sources go first so many repositories cannot hold their results behind a long queue.
-      requests.sort(
-        (a, b) =>
-          Number(a.provider === 'github' || a.provider === 'gitlab') -
-          Number(b.provider === 'github' || b.provider === 'gitlab')
-      )
-      void forEachWithConcurrency(requests, 4, async (request) => {
-        if (controller.signal.aborted) {
-          return
-        }
-        try {
-          const results = await request.run()
-          resultsByRequest.set(request.id, results)
-        } catch {
-          if (!controller.signal.aborted) {
-            failures.push(`${request.provider} · ${request.hostLabel}`)
-          }
-        } finally {
-          pending -= 1
-          publish()
-        }
-      }).then(() => {
-        clearTimeout(loadingTimer)
-        publish()
+  const { results, loading, failures, retry } = usePaletteSearchRequests<CmdJTaskSearchResult[]>({
+    visible,
+    enabled: visible && isCmdJTaskSearchQuery(query),
+    requestKey,
+    buildRequests: (signal) =>
+      createCmdJTaskSearchRequests({
+        query: query.trim(),
+        repos,
+        settings,
+        accountBackedTaskSourceHostId: defaultHostId,
+        filter: effectiveFilter,
+        hostLabels,
+        signal
       })
-      if (requests.length === 0) {
-        publish()
-      }
-    }, TASK_SEARCH_DEBOUNCE_MS)
-    return () => {
-      controller.abort()
-      clearTimeout(debounce)
-      clearTimeout(loadingTimer)
-    }
-  }, [searchEnabled, session, requestKey])
-  const current =
-    searchEnabled && snapshot?.key === requestKey && snapshot.session === session ? snapshot : null
+        // Account sources go first so many repositories cannot hold their results behind a long queue.
+        .sort(
+          (a, b) =>
+            Number(a.provider === 'github' || a.provider === 'gitlab') -
+            Number(b.provider === 'github' || b.provider === 'gitlab')
+        )
+        .map(({ id, provider, hostLabel, run }) => ({
+          id,
+          label: `${provider} · ${hostLabel}`,
+          run
+        }))
+  })
   const taskItems = useMemo(
     () =>
-      (current?.results ?? EMPTY_RESULTS).map((result) => ({
+      mergeCmdJTaskSearchResults(results ?? []).map((result) => ({
         id: result.id,
         type: 'task' as const,
         result
       })),
-    [current?.results]
+    [results]
   )
-  const retryTaskSearch = (): void => setRetryNonce((value) => value + 1)
   return {
     taskItems,
-    taskSearchLoading: current?.loading ?? false,
-    taskSearchFailures: current?.failures ?? EMPTY_FAILURES,
-    retryTaskSearch
+    taskSearchLoading: loading,
+    taskSearchFailures: failures,
+    retryTaskSearch: retry
   }
 }
 export type WorktreeJumpPaletteTaskSearch = ReturnType<typeof useWorktreeJumpPaletteTaskSearch>

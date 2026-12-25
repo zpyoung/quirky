@@ -18,7 +18,7 @@ type TagDeleteDialogProps = {
   onConfirm: (name: string) => void
 }
 
-/** Confirms deleting a tag, which strips it from every workspace on every connected host. */
+/** Confirms deleting a tag, which strips it from every workspace, project and group on every connected host. */
 export function TagDeleteDialog({
   name,
   onCancel,
@@ -36,7 +36,7 @@ export function TagDeleteDialog({
           <DialogDescription>
             {translate(
               'auto.components.sidebar.TagDeleteDialog.description',
-              'This removes the tag from every workspace on every connected host. A host that is offline loses it when it reconnects. This can’t be undone.'
+              'This removes the tag from every workspace, project and group on every connected host. A host that is offline loses it when it reconnects. This can’t be undone.'
             )}
           </DialogDescription>
         </DialogHeader>

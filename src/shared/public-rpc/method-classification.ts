@@ -63,6 +63,7 @@ export const METHOD_CLASSIFICATION: Readonly<Record<string, MethodClass>> = {
   'agentSession.respondToQuestion': destructive('permission-answers'),
   // An answer the agent acts on, a confirmed decision change, and (as a hand-off answer) the end
   // of the read-only gate: none can be taken back once the agent has them.
+  'agentSession.view.reply': destructive('permission-answers'),
   'agentSession.workflow.act': destructive('permission-answers'),
   'agentSession.workflow.exit': destructive('permission-answers'),
   'agentSession.subscribe': internal(CHAT_STREAM),
@@ -193,6 +194,7 @@ export const NAMESPACE_DEFAULTS: Readonly<Record<string, MethodClass>> = {
   'terminal.': legacy('terminal'),
   'terminalDaemon.': legacy('terminal-daemon'),
   'traceObservation.': legacy('observe'),
+  'trajectoryStore.': legacy('trajectory-store'),
   'workspaceCleanup.': legacy('workspace'),
   'workspaceView.': legacy('view'),
   'worktree.': legacy('worktree'),

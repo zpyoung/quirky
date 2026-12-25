@@ -6,6 +6,8 @@ import { pluginPanelPushSchema } from './plugin-panel-push'
 import { PLUGIN_PANEL_CSP } from './plugin-panel-shell'
 
 export const runtimePluginPanelEntrySchema = z.object({
+  /** Hosts from before panels could be sent somewhere leave this out. */
+  generation: z.string().optional(),
   html: z.string().max(11 * 1024 * 1024),
   viewScope: z
     .string()

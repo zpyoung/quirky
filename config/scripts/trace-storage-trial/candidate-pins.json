@@ -1,0 +1,42 @@
+{
+  "platform": "linux-x64",
+  "duckdb": {
+    "version": "2.0.1-r.2",
+    "license": "MIT",
+    "entry": "node_modules/@duckdb/node-api/lib/index.js",
+    "archives": [
+      {
+        "url": "https://registry.npmjs.org/@duckdb/node-api/-/node-api-2.0.1-r.2.tgz",
+        "integrity": "sha512-Lb562DaIMbktPRGk0nUpRyG5OxNh4AAx9SHYipWKx8qXE/LwlpQL3KJgwNvRHoLeUnIKm34/ZqWJw4MF0l9psQ==",
+        "folder": "node_modules/@duckdb/node-api"
+      },
+      {
+        "url": "https://registry.npmjs.org/@duckdb/node-bindings/-/node-bindings-2.0.1-r.2.tgz",
+        "integrity": "sha512-Fi4wJCGpqsvsDHsTi9iuqTOIyD2zQZY4SX7T/vMwcjF7CHIIxrZIuCjgYN5AW9gtAbtdYyZvIjus5WBuPJar0w==",
+        "folder": "node_modules/@duckdb/node-bindings"
+      },
+      {
+        "url": "https://registry.npmjs.org/@duckdb/node-bindings-linux-x64/-/node-bindings-linux-x64-2.0.1-r.2.tgz",
+        "integrity": "sha512-vbakzlXbmQXNPOuXLnqOX5V4TXHuv5DqsPjE5HNfjyGVNjFBYD1aaoBII05jE7Kg9yOE6IF64Pr4mO95aHG5oA==",
+        "folder": "node_modules/@duckdb/node-bindings-linux-x64"
+      },
+      {
+        "url": "https://registry.npmjs.org/detect-libc/-/detect-libc-2.1.2.tgz",
+        "integrity": "sha512-Btj2BOOO83o3WyH59e8MgXsxEQVcarkUOpEYrubB0urwnN10yQ364rsiByU11nZlqWYZm05i/of7io4mzihBtQ==",
+        "folder": "node_modules/detect-libc"
+      }
+    ]
+  },
+  "trajectdb": {
+    "version": "1.13.2",
+    "license": "Apache-2.0",
+    "entry": "trajectdb",
+    "archives": [
+      {
+        "url": "https://github.com/future-agi/trajectdb/releases/download/v1.13.2/trajectdb-v1.13.2-linux-amd64.tar.gz",
+        "integrity": "sha256-2b89c3034da6c63c3cde4884ce6e7c863f96dbba0d00267440dafdaaac005b02",
+        "folder": "."
+      }
+    ]
+  }
+}

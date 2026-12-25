@@ -94,6 +94,7 @@ QUIRKY repo list --json
 QUIRKY repo show --repo id:<repoId> --json
 QUIRKY repo add --path /abs/repo --json
 QUIRKY repo set --repo id:<repoId> --external-worktree-visibility show --json
+QUIRKY repo set --repo id:<repoId> --tag backend --untag legacy --json
 QUIRKY repo set-base-ref --repo id:<repoId> --ref origin/main --json
 QUIRKY repo search-refs --repo id:<repoId> --query main --limit 10 --json
 QUIRKY worktree list --repo id:<repoId> --json
@@ -128,6 +129,10 @@ QUIRKY worktree rm --worktree id:<repoId>::<worktreePath> --force --json
 Use `repo set --external-worktree-visibility show` to show a repo's non-Quirky worktrees.
 `hide` hides them; `inherit` clears the repo override and follows the global default.
 Per-worktree visibility rules still apply.
+
+`repo set --tag` and `--untag` tag the repo itself. Its worktrees inherit those tags, and the tags of
+any group around the project, for `worktree list --tag` and saved views. `inheritedTags` in the JSON
+lists them apart from the worktree's own `tags`.
 
 Selectors:
 

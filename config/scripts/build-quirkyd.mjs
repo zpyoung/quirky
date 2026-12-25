@@ -34,6 +34,7 @@ import { smokeForeignSqliteReaderWorker } from './foreign-sqlite-reader-worker-s
 import { smokeSessionScannerService } from './session-scanner-service-smoke.mjs'
 import { materializeWatcherPackage } from './quirkyd-watcher-package.mjs'
 import { stageQuirkydLinearSdk } from './quirkyd-linear-sdk-package.mjs'
+import { stageQuirkydTypescriptLanguage } from './quirkyd-typescript-language.mjs'
 import { stageQuirkydMobileWebBundle } from './quirkyd-mobile-web-bundle.mjs'
 import { stageQuirkydBundledPlugins } from './quirkyd-bundled-plugins.mjs'
 import {
@@ -185,6 +186,7 @@ copyFileSync(
   emojiDatasetOutput
 )
 await stageQuirkydLinearSdk(ROOT, OUT_DIR)
+stageQuirkydTypescriptLanguage(ROOT, OUT_DIR)
 // The desktop template omits it: ~10 MB per target, and quirkyd already treats it as optional.
 if (existsSync(AGENT_BROWSER_SOURCE) && process.env.QUIRKYD_OMIT_AGENT_BROWSER !== '1') {
   copyFileSync(AGENT_BROWSER_SOURCE, AGENT_BROWSER_OUTPUT)

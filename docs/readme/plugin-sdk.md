@@ -80,6 +80,7 @@ Do not keep an invocation context in module state. Optional `dispose()` runs on 
 | `plugins`      | `call`                                        | `plugins:call`, an exact declared target, name and version, and an export allowing this consumer in the same project                                |
 | `ui.slots`     | Workspace, status and Settings actions        | Declare localized titles, built-in icons, a predicate and a command.                                                                                |
 | `sidebar`      | Desktop workspace links and resource lists    | `sidebar:contribute` and a workspace slot with a main panel. Up to 500 items per slot.                                                              |
+| `search`       | Results in the command palette                | `search:contribute` and a workspace slot with a main panel. Up to 50 items per reply. See [Search results](#search-results).                        |
 | `services`     | `window.quirky.service.fetch(id, path, init)` | `service` plus a declared port and health check. Use a loopback listener and verify the injected service token.                                     |
 | `agentHarness` | `contributes.agentHarnesses`, no worker calls | `agentHarness:run`, then the owner allows each agent. See [Agent harnesses](#agent-harnesses).                                                      |
 | `chatView`     | `contributes.chatViews`, no worker calls      | `chatView:appCode`, then the owner allows each view. See [Chat views](#chat-views).                                                                 |
@@ -95,6 +96,9 @@ These contracts also have major 1. The
   owner always reviews. Each entry names the read action that previews it.
 - `editorLocation` pairs `editorLocation:read` with an `openPanel` command that declares
   `"selection": "editor"`.
+- `editorLocation.range` extends it. A command that declares `"selection": "editorRange"` also gets
+  the exact `workspaceId`, the whole `lines` the owner selected, and `unsaved` when the buffer
+  differs from the file on disk.
 - `panels.badges` needs an internal `project` panel command. `panels.dock` needs a main panel.
 - `projects.relatedReads` needs `projects@1`, `invocation@1` and `projects:read`.
 - `profile.setup` needs a `profileSetup` entry and `profile:own`.
@@ -208,6 +212,57 @@ items can bind only their own folder. A workspace key takes precedence over a pa
 When multiple items claim one row, that row keeps its normal behavior and the
 resources remain separate. The sidebar refreshes on plugin changes and every
 30 seconds while visible. Older hosts need an update before accepting this contract.
+
+### Search results
+
+To answer searches in the command palette, add `search: 1` to `requires` and request
+`search:contribute`. Add `"search": {"command": "notes.search"}` to a workspace slot that opens a main
+panel. The named command must be an internal panel command with `access: "search"`, and the plugin's own
+panel can call it too. It runs with the read-only host methods.
+
+Quirky calls it with `query` (up to 200 characters), an optional `limit` (up to 50), and `projectKeys`
+when the user filtered the palette by project. The command can accept more fields, such as a `cursor`,
+for its panel. `context.invocation.projectKeys` already holds only the projects that this caller can use
+and asked for. Filter on it before you match, rank or count anything. It can be empty, and then the reply
+is empty too. Quirky rejects a reply that names any other project.
+
+```json
+{
+  "ok": true,
+  "value": {
+    "items": [
+      {
+        "route": "quirky://notes/4f0c",
+        "projectKey": "project:example",
+        "project": "Example",
+        "title": "Runner costs",
+        "matches": [{ "field": "note", "excerpt": "The July baseline", "use": null }],
+        "uses": [
+          {
+            "route": "quirky://notes/91ab",
+            "kind": "collection",
+            "name": "Costs",
+            "basis": "curated"
+          }
+        ],
+        "useCount": 1
+      }
+    ],
+    "total": 1,
+    "nextCursor": null
+  }
+}
+```
+
+- `route` comes back as `resourceId` in `onPanelSlot`. It must name nothing by itself, because a user can
+  copy it. Check access again when it is opened, and answer a missing item and a forbidden one the same way.
+- `field` says why it matched: `name`, `address`, `text`, `note` or `use`. For `use`, the match is in what
+  one use says about the item, and `use` names it.
+- `basis` is `curated` when a person put the item there and `observed` when an agent was only seen using it.
+- `{"ok": false, "code": "…"}` shows that this plugin couldn't be searched, next to the other results.
+
+Paired desktops search a host's plugins with the device's own grants. Older hosts refuse a plugin that
+requires this contract, and older clients don't ask.
 
 ### Pull request observations
 
@@ -443,7 +498,8 @@ in `command`.
 
 `pi-durable` runs an agent whose work is saved by the program itself, so it goes on after a killed worker, a
 crash or a restart. [Pi Durable](../../plugins/pi-durable/README.md) is the only agent on it. It is
-experimental, it is not bundled with Quirky, and it calls no AI model: its answers are fixed practice text.
+experimental and not bundled with Quirky. It calls no AI model until a person approves one on the host: its
+answers are fixed practice text.
 
 **Why it has its own driver.** ACP has no message id to look a lost message up by, cancels running work to
 steer, and drops an approval when the agent restarts. Adding private requests to ACP needs the same new
@@ -457,7 +513,7 @@ name. No host runs the agent through ACP or `pi-rpc` instead. If the driver goes
 stay readable, and any of them can continue with another agent.
 
 **Why one file.** The library installs 92 packages, 105 MB, over the 50 MB limit for a plugin's files. The plugin
-ships one 0.4 MB file, and the app depends on none of those packages. `command` must be a `./` path, so
+ships one 1.1 MB file, and the app depends on none of those packages. `command` must be a `./` path, so
 the approval covers the exact file that runs. The host runs it on its own runtime, without the
 tokens in your environment.
 
@@ -472,11 +528,20 @@ The program can't copy or rewind a saved session. After a fork or a rewind, Quir
 visible messages, and the chat says so. If the saved session is missing, the chat stays readable and refuses
 to go on.
 
+**Models.** The host that runs the chat holds the approved models, their keys and the spending record. The program
+holds none of them. It asks the host before every HTTP request, and the host answers with a loopback address and
+headers for that one attempt, or with a reason. The headers work once, and only with the effort and kind of
+request that were asked for. Quirky's [Mercury relay](../architecture/mercury-spend-limits.md)
+then adds the key on the way out. So no key is in the program, its environment, its database or its output, and
+a retry, a compaction or a child's request can't skip the spending check. A request for a model that isn't
+approved there is refused. It never falls back to another model or to the client's own sign-in. A program from
+before this can't ask, so its host refuses the model and says to update the plugin.
+[The plugin's README](../../plugins/pi-durable/README.md#use-an-ai-model) has the commands.
+
 **Not there yet.** The agent always has full access: it asks only about an edit whose outcome is unknown. Two
 things are left as extension points:
 
-- Asking before an edit, real models and sign-in belong in the program's model and approval steps. The host already
-  shows and answers its cards.
+- Asking before an edit belongs in the program's approval step. The host already shows and answers its cards.
 - Waiting for CI is in the program and its recovery suite, but no chat can start such a wait yet.
 
 ### Approving on a server
@@ -546,8 +611,8 @@ about those again. Quirky asks again when the file or its list of modules change
 - A running chat keeps the build it started on, a `/reload` in Pi included. A newly approved build
   starts with the next chat process. Old copies stay, since a chat may still use them.
 - Turning a module off stops it in running chats at once and takes its line out of the status strip.
-  A chat that started with it picks it up again when you turn it back on. Any other module starts with
-  the next chat process.
+  So does turning off untested versions, for a module that runs on one. A chat that started with it
+  picks it up again when you turn it back on. Any other module starts with the next chat process.
 - The first start with a new copy or a new Pi-Bolt loads it once without a session. If Pi can't
   load it, the chat starts without it.
 - The owner's Pi folder, settings and extensions aren't changed, and their extensions still load.
@@ -962,6 +1027,274 @@ project grant.
 
 [`source-probe`](../../examples/plugins/source-probe/src/worker.ts) surveys a workspace, saves a
 citation and resolves it later.
+
+### Language navigation
+
+`languageNavigation@1` lets an API 2 worker ask a language server about source in an approved
+project. Declare it with `projects@1`, `invocation@1`, `languageNavigation:read` and
+`projects:read`. Access works as it does for source snapshots: every call needs a running command
+whose caller has access to the project, and the host checks the approval, the grant and the
+workspace again on every call.
+
+- `open({ operationId, projectKey, workspaceId, hostId?, language, configuration?, overlays?, ttlSeconds? })`
+  returns a `lease`, its `revision` and `expiresAt`. It starts nothing yet.
+- `query({ operationId, projectKey, lease, kind, document, position, limit? })` answers a
+  `definition`, `references` or `implementations` question. `kind: 'diagnostics'` takes no
+  `position`.
+- `update({ projectKey, lease, overlays })` replaces every unsaved buffer. Queries still running
+  answer `stale`.
+- `cancel({ projectKey, lease, operationId })` gives up one query.
+- `close({ projectKey, lease })` ends the lease and returns `usage` counts. Close with
+  `{ projectKey, operationId }` to cancel an open or to give back a lease you never received.
+
+The host keeps one server for each workspace, language and project file, and every plugin with a
+lease shares it. Your buffers stay yours: plugins with different buffers get different answers from
+the same server. A server starts with its first question, stops after five quiet minutes and starts
+again when asked. Your lease outlives it.
+
+`typescript` and `javascript` are supported and share a server. It uses the TypeScript that ships
+with Quirky, not the project's own, and never loads language service plugins or runs code from the
+workspace. `configuration` names a project file such as `packages/app/tsconfig.json`. Without it, the
+host uses `tsconfig.json` or `jsconfig.json` at the workspace root. If the root file only lists
+`references`, name the project you want.
+
+`document` is `{ relativePath, contentDigest, overlayVersion? }`: the SHA-256 of the bytes you read
+and, for an unsaved buffer, its version. If the file or buffer no longer matches, the answer is
+`stale`. Lines and columns count from 1, and a column counts UTF-16 units.
+
+An answer carries a `generation` that changes whenever a file, buffer or setting behind it does.
+Each location is one of these:
+
+| `origin`           | What it has                                                                      |
+| ------------------ | -------------------------------------------------------------------------------- |
+| `source`           | Path, `contentDigest`, `overlayVersion`, `range`, and a name and kind when known |
+| `dependency`       | The package name. Dependencies are left out of source snapshots, so no file      |
+| `standard_library` | The symbol name                                                                  |
+
+`partial` says why an answer may miss something, and an empty list means that nothing is known to be
+missing:
+
+- `unresolved_imports`: an import leads nowhere, often because dependencies aren't installed or are
+  linked from outside the workspace.
+- `configuration_errors`: the project file has mistakes.
+- `outside_configuration`: the project file doesn't include the document.
+- `overlay_omitted`: a buffer belongs to a file that is left out by design.
+- `unreadable_source` or `file_limit`: some source couldn't be listed or read.
+- `result_limit`: `omitted` results didn't fit. An answer holds up to 200 results or 48 KiB.
+
+A lease lasts 30 to 900 seconds (300 by default), and each query and update extends it by that time.
+A plugin can hold 8, with 8 queries running in each. Closing, expiry, a withdrawn grant, and
+disabling, updating or reloading the plugin end it, and an answer that arrives later is dropped. A
+closed, expired, foreign or made-up lease gets the same `lease_unavailable`. A missing document and
+one that is left out both answer `document_unavailable`.
+
+#### When it can't answer
+
+Keep a text search for these cases. `open` answers `unavailable` with `unsupported_language`,
+`server_missing` when this install has no compiler, `peer_unsupported` when the workspace lives over
+SSH or a remote runtime, or `historical_unsupported` for a `tree` other than `working`: a server
+reads the files on disk, which can't stand in for a commit. `query` can answer `timed_out` after 25
+seconds, `busy` or `server_failed`. A host without the contract refuses the manifest with
+`unsupported_contract: languageNavigation@1`, so put the plugin that needs it in a release of its
+own.
+
+[`language-probe`](../../examples/plugins/language-probe/src/worker.ts) locates a symbol and says
+when to search the text instead.
+
+### Live resources
+
+`liveResources@1` lets one API 2 plugin show data that another plugin owns, and keep the view
+consistent as it changes. The host checks access and passes frames on. The provider keeps the data,
+its history and every action. It is opt-in for both sides, so existing `requests`, `provides` and
+read commands work as before.
+
+Both sides need `liveResources@1`, `projects@1`, `invocation@1` and `projects:read`. A provider also
+needs `commands@1` and `liveResources:provide`, and a reader needs `liveResources:read`:
+
+```json
+"liveResources": [
+  {
+    "type": "build",
+    "keyspace": 1,
+    "handler": "live.build",
+    "versions": [
+      { "schema": 1, "fields": ["title", "status"] },
+      { "schema": 2, "fields": ["title", "status", "cost.micros"] }
+    ],
+    "consumers": ["lab.board"]
+  }
+]
+```
+
+```json
+"liveResourceReads": [{ "pluginKey": "lab.builds", "type": "build", "schemas": [1, 2] }]
+```
+
+Register the handler with `registry.command`, but don't list it in `commands` or `provides`. It can
+only be called for a read, and it gets the host access of a read-only command.
+
+#### Opening a resource
+
+`ctx.liveResources.open({ projectKey, resource, since? })` asks the provider once and returns
+`{ status: 'open', frame }` or `{ status: 'unavailable', reason }`. `resource` is
+`{ provider, type, key }` or a saved address. Pass a held view's `cursor` as `since` to get only what
+changed. Apply each frame with `applyResourceFrame(held, frame, expected)` from
+`@quirky/plugin-sdk/live-resources`. It validates the frame, so pass wire data as received.
+
+| Result    | What to do                                                                |
+| --------- | ------------------------------------------------------------------------- |
+| `updated` | Show the new `view`.                                                      |
+| `refused` | Keep the held view as it is and open again without `since`.               |
+|           | If the reason is `replaced`, drop the view: the key names something else. |
+| `closed`  | Drop the held view. The reason says whether it expired, was revoked, etc. |
+
+Every call checks both plugins' approval, declarations and project grants, before and after the
+provider runs. Without access, it throws `scope_denied` and you must drop the held view. A view also
+ends at `expiresAt`, five minutes after the read. Reading never allows an action. To act, declare a
+`requests` route and send the domain object's own expected revision, not the cursor's.
+
+`not_enabled` and `not_provided` mean that there is no live provider, so fall back to `requests` if
+you support older ones. `provider_failed` is logged on the host with a reason but no content.
+
+#### Following a resource
+
+`subscribe` takes the same input as `open` and returns `{ status: 'subscribed', subscription }`. Every
+frame then comes from `next`, the first one included. A panel shows a live view by calling one worker
+command again after each answer:
+
+```ts
+const { subscription } = opened
+const answer = await ctx.liveResources.next({ projectKey, subscription })
+```
+
+| Answer    | What to do                                                                                                                     |
+| --------- | ------------------------------------------------------------------------------------------------------------------------------ |
+| `frame`   | Apply it as above. A `closed` frame also ends the subscription.                                                                |
+| `waiting` | Nothing changed in 20 seconds. Keep the view and call again. `waitMs` allows 0 to 25,000.                                      |
+| `ended`   | It was released, or you didn't call `next` for a minute. Subscribe again with `since` before you show the held view once more. |
+
+`next` returns everything since your last frame as one frame, so a slow reader falls behind but never
+builds up a queue. If it missed more than the host keeps, it gets a snapshot with
+`reset: 'cursor_compacted'`. If `applyResourceFrame` refuses a frame, release the subscription and
+subscribe again. If `next` throws, drop the view and subscribe again without `since`.
+
+Call `release({ projectKey, subscription })` once the view is hidden or closed. A subscription belongs
+to the plugin generation, project and caller that opened it, so keep one for each caller. A plugin can
+hold 32 at once. After that, `subscribe` returns `too_many_subscriptions`.
+
+Two subscriptions share one read of the provider only if they have the same reader, caller, project,
+resource, version and fields. The host checks access again before each frame:
+
+| What happens                                | What the reader sees                                                                                      |
+| ------------------------------------------- | --------------------------------------------------------------------------------------------------------- |
+| Provider reloads with a version you know    | The view continues, or starts over with a `reset`                                                         |
+| Provider fails or crashes                   | The last view with `health.state: 'unreachable'`, then `expired` if it doesn't recover before `expiresAt` |
+| Provider drops your versions                | `closed` with `unsupported_version`                                                                       |
+| Provider raises `keyspace`                  | `closed` with `replaced`                                                                                  |
+| A grant, approval or declaration is removed | `closed` with `revoked`                                                                                   |
+| The resource is deleted                     | `closed` with `missing`                                                                                   |
+| Your own plugin reloads                     | `next` answers `ended`                                                                                    |
+
+#### Reporting a change
+
+After committing a change, a provider calls
+`ctx.liveResources.changed({ projectKey, type, key })` from the command, job or event that made it. The
+call carries no data. It asks the host to read the resource again, if anyone is watching it. A burst of
+calls becomes one read, and a change that lands during a read causes another one, so no write is missed.
+A read-only command can't call it.
+
+If the data can change while no command of yours is running, set `freshness.staleAt`. The host reads
+again at that time, but never sooner than five seconds after the last read. It also reads a watched
+resource every two and a half minutes to renew the reader's access.
+
+#### Frames
+
+- A `snapshot` holds every record. `reset` is `null` on a first read. Otherwise it says why the
+  cursor couldn't continue: `epoch_changed`, `cursor_ahead`, `cursor_compacted` or `schema_changed`.
+- A `change` holds whole changed records and removed IDs since `base`. The revision may skip numbers,
+  because several changes to one record can be sent as one. With nothing changed, it only
+  refreshes the condition below.
+- `closed` ends a view. Only `next` returns it.
+
+Send state this way, not events that must each be seen. Keep ordered history and command receipts in
+the provider's own requests.
+
+Each snapshot and change also carries `freshness` (when the source was last read and when that goes
+stale), `coverage` (`complete`, or `partial` with the missing fields) and `health`. Reasons are short
+codes without spaces, never messages. A frame can have 1,000 records and 512 KiB.
+
+`cursor` is `{ schema, epoch, revision }`. Raise the revision on every visible change, including one
+that doesn't touch the object's own revision. Use a new epoch when you can't vouch for continuity,
+such as after a restart that lost the change positions. `resolveResourceResume` decides whether a
+cursor can continue.
+
+#### Versions and private fields
+
+The host picks the version: the one in a saved address if both sides still support it, or the
+highest that both know. To support an older reader, keep its version in `versions` and answer it from
+the same handler. Dropping a version refuses those readers with `unsupported_version`.
+
+`fields` lists every field path a version may carry. Arrays have no path of their own, so
+`steps.name` covers each step. The host refuses the whole frame if a record has any other field, so a
+new field can't reach a reader of an older version. A new field needs a new schema version.
+
+#### Saving a reference
+
+Save `frame.address`, never the view or its cursor. It holds the host, provider, project, type,
+keyspace, key and schema version. It grants nothing, and opening it checks today's access.
+
+| Change in the provider                        | Opening the saved address                             |
+| --------------------------------------------- | ----------------------------------------------------- |
+| Reload, update, restart, new title            | The same resource. Held cursors may get a reset.      |
+| Saved version dropped, but both know another  | The same resource in the other version.               |
+| No shared version                             | `unsupported_version`. Keep the reference.            |
+| Resource deleted                              | `missing`, even if another one now has the same title |
+| Keys now mean other things, `keyspace` raised | `replaced`. It never opens what has the key now.      |
+
+Keys must be opaque IDs that you never reuse within a keyspace, and never titles or paths. Two
+addresses name the same resource when `resourceIdentity` is equal, which ignores the schema version.
+Collections, labels and notes belong to the plugin that saved the reference.
+
+A host without the contract refuses the manifest with `unsupported_contract: liveResources@1` before
+your worker starts. `@quirky/plugin-sdk/live-resources-fixtures` exports a saved address and data-only
+cases for addresses, provider answers and frame sequences. Run them in each provider and reader.
+[`live-resource-probe`](../../examples/plugins/live-resource-probe/src/worker.ts) has both sides.
+
+### File references
+
+`fileReferences@1` lets an API 2 worker keep a reference to a file, some lines or a folder, and open
+it later. Your plugin never gets a listing, any contents or the path of an item outside the project.
+To read source, use
+[source snapshots](#source-snapshots). Declare it with `projects@1`, `invocation@1`,
+`fileReferences:use` and `projects:read`. Every call needs a running command whose caller has access
+to the project, and the host checks the grant, the workspace's membership and the real path again
+each time.
+
+- `pick({ projectKey, operationId, item })` shows the owner a native chooser for a `file` or a
+  `folder`. While it is open, the answer is `choosing`: call again with the same `operationId`.
+  Something inside a workspace of the project comes back as `{ kind: "workspace", workspaceId,
+  path }`. Anything else comes back as an opaque `{ kind: "external", handle }`.
+- `inspect({ projectKey, references })` checks up to 50 references and returns a state for each.
+- `open({ projectKey, reference })` checks the reference again, then opens a file in the editor at
+  its first line, selects a folder in the explorer, or shows an external item in Finder. It never
+  runs anything.
+
+A reference is `{ place, item?, lines? }`. The place `{ kind: "project", path }` means the same path
+in whichever checkout of the project has it. Lines are `{ start, end, digest? }`. Leave the digest
+out to learn the one they have now, then store it to find out later whether they changed.
+
+| State         | Meaning                                                                                                                                                                           |
+| ------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `available`   | It is there, and any lines read as they did.                                                                                                                                      |
+| `changed`     | `lines` differ or are gone, something else `replaced` it, or the path leads `outside`.                                                                                            |
+| `missing`     | It isn't there. The reason `workspace` means the checkout itself is gone.                                                                                                         |
+| `ambiguous`   | More than one checkout has it. Pick one of `workspaces` and use its `workspace` place.                                                                                            |
+| `offline`     | Its disk isn't connected, or didn't answer.                                                                                                                                       |
+| `unsupported` | It is on another computer or can't be opened here. With `lines`: over 1 MiB (`too_large`), or a name that [source snapshots](#source-snapshots) leave out as a secret (`secret`). |
+
+A handle only works for the plugin and project it was made for, on the host that made it. A folder
+is one reference and grants nothing inside it. `pick` and `open` need the desktop app: a host
+without a window answers `unsupported`, and a paired device can only `inspect`.
 
 ### Durable session usage
 
@@ -1383,7 +1716,12 @@ A `TrajectoryHistoryReader` is optional. Without one, everything before you subs
 your cursor. The cursor is always usable to continue, also at the end. On `reset`, read again from
 `null`.
 
-`createMemoryTrajectory()` implements both in memory, for tests and short-lived views.
+A `TrajectoryStore` has both and `purge({ project, host, run })`. A `null` run forgets everything held
+for that project on that host. Cursors stay usable after a purge.
+
+`createMemoryTrajectory()` is a store in memory, for tests and short-lived views. A Quirky host can also
+connect a [local TrajectDB](../reference/trajectory-store.md) that keeps the same contract. Plugins
+can't reach it.
 
 ### The causal graph
 

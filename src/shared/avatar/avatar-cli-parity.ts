@@ -212,6 +212,7 @@ export const AVATAR_CLI_PARITY: Readonly<Record<string, AvatarCliParityEntry>> =
   'terminal read': { verb: 'agent.read' },
   'terminal send': { verb: 'agent.message' },
   'terminal-daemon *': { excluded: 'local-admin' },
+  'trajectory-store *': { excluded: 'local-admin' },
   type: { excluded: 'gui' },
   'ui *': { excluded: 'gui' },
   uncheck: { excluded: 'gui' },

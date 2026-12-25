@@ -52,6 +52,7 @@ const PLAIN_NODE_ENTRY_NAMES = [
   'stt-worker',
   'session-scanner-service-entry',
   'usage-service-entry',
+  'language-server-entry',
   'computer-sidecar',
   'quirkyd/quirkyd-local-serve-selection-entry',
   ...CLI_MAIN_ENTRY_NAMES

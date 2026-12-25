@@ -10,18 +10,6 @@ import {
   createFakeScopePort,
   createRequestScopePort
 } from '../../plugins/pipelines/src/engine/scope-port'
-import { WorkstreamsDb } from '../../plugins/workstreams/src/store/workstreams-db'
-import { WorkstreamLifecycle } from '../../plugins/workstreams/src/domain/workstream-lifecycle'
-import { WorkstreamCoordination } from '../../plugins/workstreams/src/domain/workstream-coordination'
-import { WorkstreamDecisions } from '../../plugins/workstreams/src/domain/workstream-decisions'
-import { WorkstreamsScopeProvider } from '../../plugins/workstreams/src/providers/scope-provider'
-import { sessionLaunchResult } from '../../src/shared/plugins/session-operations'
-import {
-  executionLeaseAcquireResult,
-  executionLeaseReleaseResult,
-  executionLeaseStatusResult,
-  executionLeaseUpdateResult
-} from '../../src/shared/plugins/execution-leases'
 import { responseSchema } from '../../src/shared/plugins/plugin-workflows'
 import { DefinitionLibrary } from '../../plugins/pipelines/src/library/definition-library'
 import { PipelinesDb } from '../../plugins/pipelines/src/store/pipelines-db'
@@ -35,11 +23,13 @@ import { PluginExecutionLeaseRegistry } from '../../src/main/plugins/plugin-exec
 import type { PluginWorkerHandle } from '../../src/main/plugins/plugin-host-process'
 import type { ProjectIdentities } from '../../src/main/plugins/plugin-project-scopes'
 import { PluginWorkflows } from '../../src/main/plugins/plugin-workflows'
+import { workstreamScopeCommands } from './workstream-scope-commands'
 
 const owner = 'project:service'
 const directories: string[] = []
 const cleanups: (() => void)[] = []
 afterEach(async () => {
+  vi.useRealTimers()
   for (const cleanup of cleanups.splice(0)) {
     cleanup()
   }
@@ -48,10 +38,11 @@ afterEach(async () => {
   }
 })
 
-function plugin(id: string): ValidDiscoveredPlugin {
+function plugin(id: string, renewsLeases = true): ValidDiscoveredPlugin {
   const consumer = id === 'pipelines'
   const routes = [
     'scope.get',
+    ...(renewsLeases ? ['scope.renew'] : []),
     'scope.acquire',
     'scope.release',
     'scope.startWorker',
@@ -109,11 +100,11 @@ function plugin(id: string): ValidDiscoveredPlugin {
   }
 }
 
-async function setup() {
+async function setup({ renewsLeases = true } = {}) {
   const directory = await mkdtemp(join(tmpdir(), 'quirky-workstream-reads-'))
   directories.push(directory)
   const consumer = plugin('pipelines')
-  const provider = plugin('workstreams')
+  const provider = plugin('workstreams', renewsLeases)
   const leases = new PluginExecutionLeaseRegistry()
   const catalog: ProjectIdentities = {
     projects: [
@@ -146,6 +137,7 @@ async function setup() {
   }
   let leaseNumber = 0
   let leaseId = 'unacquired-lease'
+  let lease: Record<string, unknown> = {}
   const acquire = () => ({
     pluginKey: provider.pluginKey,
     projectKey: owner,
@@ -186,19 +178,29 @@ async function setup() {
           allowExpansion: false
         })
         expect(acquired.status).toBe('acquired')
-        return {
-          status: 'acquired',
-          lease: {
-            leaseId,
-            scopeId: snapshot.scopeId,
-            token: `token-${leaseNumber}`,
-            lifecycleEpoch: snapshot.lifecycleEpoch,
-            membershipRevision: snapshot.membershipRevision,
-            restricted: false,
-            expiresAt: Date.now() + 60_000
-          },
-          snapshot: structuredClone(snapshot)
+        lease = {
+          leaseId,
+          scopeId: snapshot.scopeId,
+          token: `token-${leaseNumber}`,
+          lifecycleEpoch: snapshot.lifecycleEpoch,
+          membershipRevision: snapshot.membershipRevision,
+          restricted: false,
+          expiresAt: Date.now() + 60_000
         }
+        return { status: 'acquired', lease, snapshot: structuredClone(snapshot) }
+      }
+      // checks nothing but the host lease, so every other refusal below is the host's own.
+      if (name === 'scope.renew') {
+        const renewed = leases.update(provider.pluginKey, provider.generation!, {
+          projectKey: owner,
+          leaseId: z.object({ leaseId: z.string() }).parse(input).leaseId,
+          allowedWorkspaceIds: snapshot.members.map((m) => m.workspaceId),
+          maxConcurrentWorkers: 2,
+          ttlMs: 60_000
+        })
+        return renewed.status === 'updated'
+          ? { status: 'renewed', lease, snapshot: structuredClone(snapshot) }
+          : { status: 'refused', code: 'scope_inactive', reason: renewed.reason }
       }
       if (name === 'scope.startWorker') {
         const req = z
@@ -376,13 +378,14 @@ describe('host-confirmed workstream reads', () => {
         input: { scopeId: f.snapshot.scopeId }
       })
     ).rejects.toThrow('scope_denied')
+    f.invokeCommand.mockClear()
     await expect(f.read()).resolves.toMatchObject({ state: 'git' })
     expect(f.readState).toHaveBeenCalledExactlyOnceWith({
       projectKey: 'project:web',
       workspaceId: 'worktree:web-tree',
       hostId: 'peer-web'
     })
-    expect(f.invokeCommand.mock.calls.filter(([name]) => name === 'scope.get')).toHaveLength(2)
+    expect(f.invokeCommand.mock.calls.filter(([name]) => name === 'scope.renew')).toHaveLength(2)
     await f.read({ ...f.query(), workspaceId: 'folder:home', hostId: 'local' })
     expect(f.readState).toHaveBeenLastCalledWith({
       projectKey: 'folder:home',
@@ -751,10 +754,10 @@ describe('host-confirmed workstream reads', () => {
     }
   )
 
-  it('keeps read and launch access while the host lease is renewed, and expires it with the host lease', async () => {
+  it('expires access with the host lease when an older Workstreams cannot renew it for a read', async () => {
     vi.useFakeTimers({ toFake: ['Date'] })
     try {
-      const f = await setup()
+      const f = await setup({ renewsLeases: false })
       await f.call('requests.send', f.acquire())
       await f.read()
       vi.setSystemTime(Date.now() + 50_000)
@@ -780,6 +783,7 @@ describe('host-confirmed workstream reads', () => {
   })
 
   it('executes a two-project Feature run through the real scope provider, host launch, and tests-pass gate', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] })
     const f = await setup()
     // workstreams saves members with raw ids, as round 31's WRK2-31 shows; its snapshot adds the prefix.
     const serviceTree =
@@ -789,61 +793,14 @@ describe('host-confirmed workstream reads', () => {
     f.catalog.worktrees[0]!.id = serviceTree
     f.catalog.worktrees[1]!.id = webTree
     const db = new PipelinesDb(':memory:', { inMemory: true })
-    const workstreamsDb = new WorkstreamsDb(':memory:')
-    const lifecycle = new WorkstreamLifecycle(workstreamsDb, {})
-    const coordination = new WorkstreamCoordination(workstreamsDb, {})
-    const decisions = new WorkstreamDecisions(workstreamsDb, {})
+    const { lifecycle, invokeCommand, close } = workstreamScopeCommands(
+      f.workflows,
+      f.provider,
+      owner
+    )
+    cleanups.push(close)
+    f.invokeCommand.mockImplementation(invokeCommand)
     const call = f.workflows.bind(f.consumer)
-    f.invokeCommand.mockImplementation(async (name, input, caller, _dependency, hostScope) => {
-      expect(caller?.projectKeys).toEqual([owner])
-      const host = f.workflows.bind(f.provider, hostScope)
-      const provider = new WorkstreamsScopeProvider(
-        workstreamsDb,
-        lifecycle,
-        coordination,
-        decisions,
-        {
-          sessions: {
-            launch: async (params) =>
-              sessionLaunchResult.parse(await host('sessions.launch', params)),
-            stop: vi.fn(),
-            inspect: vi.fn(),
-            setTitle: vi.fn(),
-            agents: vi.fn(),
-            list: vi.fn(),
-            send: vi.fn()
-          },
-          executionLeases: {
-            acquire: async (params) =>
-              executionLeaseAcquireResult.parse(await host('executionLeases.acquire', params)),
-            release: async (params) =>
-              executionLeaseReleaseResult.parse(await host('executionLeases.release', params)),
-            status: async (params) =>
-              executionLeaseStatusResult.parse(await host('executionLeases.status', params)),
-            update: async (params) =>
-              executionLeaseUpdateResult.parse(await host('executionLeases.update', params))
-          }
-        }
-      )
-      switch (name) {
-        case 'scope.get':
-          return provider.get(owner, input)
-        case 'scope.acquire':
-          return provider.acquire(owner, f.consumer.pluginKey, input)
-        case 'scope.release':
-          return provider.release(owner, input)
-        case 'scope.startWorker':
-          return provider.startWorker(owner, input)
-        case 'scope.report':
-          return provider.report(owner, input)
-        case 'scope.requestDecision':
-          return provider.requestDecision(owner, input)
-        case 'scope.changes':
-          return provider.changes(owner, input)
-        default:
-          throw new Error(`Unknown scope command: ${name}`)
-      }
-    })
     const scope = createRequestScopePort({
       requests: {
         verify: async () => true,
@@ -923,6 +880,8 @@ describe('host-confirmed workstream reads', () => {
         }),
         owner
       )
+      // the agent works for longer than the lease's hour before its stage is checked.
+      vi.setSystemTime(Date.now() + 3 * 60 * 60_000)
       const result = await engine.advanceStage(owner, { runId: run.runId, stageId: 'implement' })
       expect(result.outcome).toBe('passed')
       expect(result.run?.stages.implement?.gateResults).toHaveLength(2)
@@ -940,7 +899,6 @@ describe('host-confirmed workstream reads', () => {
       )
     } finally {
       db.close()
-      workstreamsDb.close()
     }
   })
 

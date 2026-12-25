@@ -3,25 +3,22 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-vi.mock('../runtime-client', () => ({
-  RuntimeClientError: class RuntimeClientError extends Error {
-    readonly code: string
-    constructor(code: string, message: string) {
-      super(message)
-      this.code = code
-    }
-  }
-}))
-
 import { AGENT_SESSION_V1_CHAT_METHODS_RUNTIME_CAPABILITY } from '../../shared/agent-session-runtime-capabilities'
+import { AGENT_SESSION_INTERACTIVE_VIEWS_RUNTIME_CAPABILITY } from '../../shared/agent-session-view-reply-capabilities'
+import { INTERACTIVE_VIEW_EXAMPLES } from '../../shared/view-spec/view-spec-catalog-interaction'
 import { QUIRKY_AGENT_SESSION_ID_ENV } from '../../shared/agent-session-caller-env'
+import { validateViewSpec } from '../../shared/view-spec/view-spec-validation'
 import type { HandlerContext } from '../dispatch'
 import type { RuntimeClient } from '../runtime-client'
-import { RuntimeClientError } from '../runtime-client'
+import { RuntimeClientError, RuntimeRpcFailureError } from '../runtime-client'
 import { VIEW_HANDLERS } from './view'
 
 const SESSION = 'session-alpha'
 const SPEC = { title: 'Plan', root: { type: 'markdown', props: { text: 'hello' } } }
+
+function hostFailure(code: string): RuntimeRpcFailureError {
+  return new RuntimeRpcFailureError({ id: 'r', ok: false, error: { code, message: 'refused' } })
+}
 
 describe('quirky view CLI handlers', () => {
   const callMock = vi.fn()
@@ -218,5 +215,115 @@ describe('quirky view CLI handlers', () => {
     await expect(VIEW_HANDLERS['view open'](ctx({ spec: JSON.stringify(SPEC) }))).rejects.toThrow(
       "This Quirky host doesn't support quirky view yet."
     )
+  })
+  describe('asking for a decision', () => {
+    const DECISION = INTERACTIVE_VIEW_EXAMPLES.action
+    const OLD_HOST = [AGENT_SESSION_V1_CHAT_METHODS_RUNTIME_CAPABILITY]
+    const HOST = [...OLD_HOST, AGENT_SESSION_INTERACTIVE_VIEWS_RUNTIME_CAPABILITY]
+    const OPERATION = '1800000000000-00000000000000000000000000000001'
+
+    function answerWith(capabilities: string[], answer: () => unknown) {
+      callMock.mockImplementation(async (method: string) =>
+        method === 'status.get'
+          ? { result: { capabilities } }
+          : { id: 'r', ok: true, result: answer(), _meta: {} }
+      )
+    }
+
+    it('sends an older host a read-only summary it accepts and says so', async () => {
+      answerWith(OLD_HOST, () => ({ viewId: 'view-1', version: 1 }))
+
+      await VIEW_HANDLERS['view open'](ctx({ spec: JSON.stringify(DECISION) }, true))
+
+      const sent: unknown = Reflect.get(Object(viewCalls()[0]?.[1]), 'spec')
+      expect(validateViewSpec(sent).ok).toBe(true)
+      expect(JSON.stringify(sent)).toContain(DECISION.interaction?.text)
+      expect(JSON.parse(logs[0] ?? '').result).toEqual({
+        viewId: 'view-1',
+        version: 1,
+        readOnlySummary: true,
+        nextSteps: [expect.stringContaining('also ask in your message')]
+      })
+    })
+
+    it.each([
+      ['view update', { id: 'view-1', spec: JSON.stringify(DECISION) }],
+      ['view close', { id: 'view-1', 'expected-version': '1' }],
+      ['view open', { spec: JSON.stringify(SPEC), 'operation-id': OPERATION }]
+    ])('%s sends an older host nothing it would misread', async (command, flags) => {
+      answerWith(OLD_HOST, () => ({ version: 2 }))
+
+      await expect(VIEW_HANDLERS[command]?.(ctx(flags))).rejects.toMatchObject({
+        code: 'incompatible_runtime',
+        data: { reason: 'interactive_views_unsupported', effectsApplied: false }
+      })
+      expect(viewCalls()).toEqual([])
+    })
+
+    it('sends the version and operation id it was given and prints the id back', async () => {
+      answerWith(HOST, () => ({ viewId: 'view-1', version: 5, replayed: true }))
+
+      await VIEW_HANDLERS['view patch'](
+        ctx(
+          {
+            id: 'view-1',
+            patch: '[{"op":"replace","path":"/title","value":"Done"}]',
+            'expected-version': '4',
+            'operation-id': OPERATION
+          },
+          true
+        )
+      )
+
+      expect(viewCalls()[0]?.[1]).toMatchObject({
+        envelope: { clientOperationId: OPERATION },
+        expectedVersion: 4
+      })
+      expect(JSON.parse(logs[0] ?? '').result).toMatchObject({
+        version: 5,
+        replayed: true,
+        operationId: OPERATION
+      })
+    })
+
+    it.each([
+      ['a dropped connection', new RuntimeClientError('runtime_unavailable', 'closed'), true],
+      ['an unclassified host error', hostFailure('runtime_error'), true],
+      ['a refusal', hostFailure('stale-version'), false],
+      [
+        'a request that never left',
+        new RuntimeClientError('runtime_unavailable', 'down', { requestSent: false }),
+        false
+      ]
+    ])(
+      'offers a safe retry after %s only when it may have been written',
+      async (_name, error, retry) => {
+        answerWith(HOST, () => {
+          throw error
+        })
+
+        const failure: unknown = await VIEW_HANDLERS['view close'](ctx({ id: 'view-1' })).then(
+          () => null,
+          (caught: unknown) => caught
+        )
+
+        const operationId = viewCalls()[0]?.[1].envelope.clientOperationId
+        if (retry) {
+          expect(failure).toMatchObject({
+            code: 'agent_session_operation_unknown',
+            data: { operationId, retrySafe: true }
+          })
+        } else {
+          expect(failure).toBe(error)
+        }
+      }
+    )
+
+    it('refuses an operation id quirky never printed', async () => {
+      await expect(
+        VIEW_HANDLERS['view close'](ctx({ id: 'view-1', 'operation-id': 'mine' }))
+      ).rejects.toMatchObject({ code: 'invalid_argument' })
+      expect(callMock).not.toHaveBeenCalled()
+    })
   })
 })

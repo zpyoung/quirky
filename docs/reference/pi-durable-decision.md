@@ -8,8 +8,8 @@ library's storage and recovery held up. What failed is what it leaves to its hos
 path can't carry.
 
 **What was built.** The [Pi Durable plugin](../../plugins/pi-durable/README.md) follows this decision: a separate,
-opt-in agent on its own `pi-durable` driver, with all five guards in the worker it ships. Its model is still a
-stand-in. [The integration choice](../readme/plugin-sdk.md#the-pi-durable-driver) is in the SDK reference. The
+opt-in agent on its own `pi-durable` driver, with all five guards in the worker it ships. It answers with a
+stand-in model until a person [approves a real one](#approved-models-and-their-credentials) on the host. [The integration choice](../readme/plugin-sdk.md#the-pi-durable-driver) is in the SDK reference. The
 kill-and-reopen suite below now runs against that shipped worker.
 
 Every claim carries one of these labels:
@@ -159,7 +159,8 @@ A real provider would bill the repeated request. The library's default wait befo
 ## Packaging constraints
 
 - **Size.** 92 packages, 13,868 files and 105 MB installed. As one file, the worker is 0.4 MB, or 3.1 MB with
-  every provider client. The plugin ships the first. The provider bundle was only built, never run. **Observed**
+  every provider client. The plugin ships the first, which is 1.1 MB since it can speak to
+  approved models. The start times above are from before that. The provider bundle was only built, never run. **Observed**
 - **Install scripts.** Only `protobufjs` has one. Everything here works with scripts disabled. **Observed**
 - **Runtime.** Needs Node 22.19 or later and the built-in `node:sqlite`, which Node 22 calls experimental. It is
   ESM only. No native module to compile or sign. It runs headless.
@@ -203,13 +204,53 @@ What had to be true first, and where it stands:
 Stop instead if the guards can't be kept outside the library's internals, or if an upgrade changes a recorded
 library result in a way the guards don't cover.
 
+## Approved models and their credentials
+
+The host resolves the provider, model and effort, holds the key and authorizes the spending. The worker asks it
+before every HTTP request and gets a loopback route and headers for one attempt. The route takes only an attempt the
+host gave out and has not seen used, with the effort and kind of request it was asked for. The host does take the
+worker's word for which message a request serves, so a changed worker could name a person's earlier message for work
+of its own. Each of its requests would still be asked for, recorded and held to any limit.
+
+**Why a relay, and not a key for the worker.** The worker saves its state and runs tools, so a key in its
+environment, memory or database could end up in a tool's output or a copied session. A relay on the host keeps the key
+out of all of them, and is also the one place that sees every request the library makes: its retries,
+its compactions and its child conversations. Quirky already had one for Mercury, with a sealed key store, a price list and a
+spending record, so the agent uses those. Its keys and approvals are its own: no Mercury profile's key is
+used. An account sign-in that Mercury can use belongs to its own gateway, so a model that needs one is refused.
+
+**Observed** with [stand-in providers](../../config/scripts/pi-durable-prototype/run-approved-model-cases.mjs), through
+Quirky's own adapter, relay, spending record and journal, and the shipped worker:
+
+| Case                                            | Result                                                                                           |
+| ----------------------------------------------- | ------------------------------------------------------------------------------------------------ |
+| Answered request                                | One request, one charge. Selected and served model, effort, limits and price source are recorded |
+| The same message or receipt again, or a reopen  | No request and no charge                                                                         |
+| Revoked key                                     | One try, then its own message. A new key works in the same chat                                  |
+| Rate limit                                      | Four tries, each authorized and recorded on its own. Nothing is charged                          |
+| Cut connection                                  | Asked again. The cut try stays held against the limit, because its cost is unknown               |
+| Unreachable provider                            | Nothing is charged. The tries stay held against the limit too                                    |
+| Subscription, model, key or price missing       | Four different messages, and no request                                                          |
+| Work no person asked for                        | Refused, unless the person allowed it and, for a model billed by use, set a limit                |
+| Headers sent again, or changed                  | Refused, with no request and no charge. That includes a new attempt id and another effort        |
+| Effort on OpenRouter                            | Recorded and held to the approval, though it is sent in a field of its own                       |
+| Spending record busy or newer                   | An approval saves nothing without its limit. The chat still learns that its worker ended         |
+| The same request on a host with other approvals | Refused there. That host's own model answers only once it is chosen                              |
+
+The keys planted for these runs were in none of the files, journals, logs or worker environments they left behind. Two
+library settings matter here. Its provider clients retry on their own, so the worker turns that off and lets the
+library retry. A message sent while a run fails would wait for the next one, so the worker tells the library to
+go on with it.
+
 ## Not tested
 
 - **Power loss, host crash or disk failure.** Only the process was killed. The library uses SQLite with
   `synchronous = NORMAL`, so its newest commits can be lost when power fails (**Read**).
 - **Processes a tool started.** They can outlive a killed worker and finish later. The prototype's tools run
   inside the worker, so an absent receipt was final here. With a real shell it might not be.
-- **A real provider, sign-in, or a model's own judgment.** The stand-in either accepts an interruption or asks for
+- **A real provider or key.** Every model request here went to a stand-in on loopback. The first real one needs a person
+  who approves a model on a host. A provider's own `retry-after` is not followed: the waits are 2, 4 and 8 seconds.
+- **A model's own judgment.** The stand-in either accepts an interruption or asks for
   the same edit again. A real model could also change the edit, which no operation id would catch. The gate
   refuses that too.
 - **The packaged app.** Electron ran unpackaged, with `ELECTRON_RUN_AS_NODE`.
@@ -226,8 +267,9 @@ node config/scripts/pi-durable-prototype/measure-runtime.mjs --out /tmp/pi-durab
 
 `node plugins/pi-durable/build-worker.mjs --check` proves that the shipped file is what its sources build.
 
-The ACP comparison runs from the repository root, after the app's packages are installed:
+The ACP comparison and the approved-model cases run from the repository root, after the app's packages are installed:
 
 ```sh
 pnpm exec tsx --conditions=quirky-source config/scripts/pi-durable-prototype/run-bridge-comparison.mjs
+pnpm exec tsx --conditions=quirky-source config/scripts/pi-durable-prototype/run-approved-model-cases.mjs
 ```
