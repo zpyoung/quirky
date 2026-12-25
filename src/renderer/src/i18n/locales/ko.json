@@ -12518,7 +12518,7 @@
           "viewKitNeeded": "이 보기에는 chat-view@{{value0}}이(가) 필요합니다. 현재 Quirky에는 chat-view@{{value1}}이(가) 있습니다. Quirky를 업데이트할 때까지 {{value2}}은(는) 기본 제공 보기를 사용합니다.",
           "modulePresent": "에이전트가 표와 숫자가 담긴 짧은 보고서를 채팅에 표시할 수 있게 합니다.",
           "moduleLanguageTools": "에이전트가 TypeScript와 JavaScript의 타입, 정의, 사용처, 컴파일러 오류를 찾아볼 수 있게 하고, 에이전트가 편집한 뒤 새 오류를 보여 줍니다.",
-          "moduleEditVersions": "에이전트가 편집하기 전과 후의 파일 내용을 채팅을 실행하는 컴퓨터에 저장하고, 저장할 수 없으면 알려 줍니다. 실행 취소에서는 아직 사용할 수 없습니다.",
+          "moduleEditVersions": "에이전트가 편집하기 전과 후의 파일 내용을 채팅을 실행하는 컴퓨터에 저장하고, 저장할 수 없으면 알려 줍니다. 실행 취소는 이 내용을 사용해 에이전트의 편집만 되돌립니다.",
           "moduleShorterOutput": "긴 빌드 로그와 오래된 파일 읽기 결과를 줄여서 보냅니다. Quirky가 원본을 일주일 동안 보관하며, 모델은 이를 다시 읽을 수 있습니다.",
           "moduleRunSummary": "실행마다 도구 호출을 세고 채팅의 합계를 표시합니다.",
           "modulePinnedContext": "고정한 내용을 각 요청에 추가하고 전송된 내용을 확인합니다.",

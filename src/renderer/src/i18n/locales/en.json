@@ -13751,7 +13751,7 @@
           "viewKitNeeded": "This view needs chat-view@{{value0}}. This Quirky has chat-view@{{value1}}. {{value2}} will use the built-in view until you update Quirky.",
           "modulePresent": "Lets the agent show a short report with tables and numbers in the chat.",
           "moduleLanguageTools": "Lets the agent look up types, definitions, uses and compiler errors in TypeScript and JavaScript, and shows you new errors after its edits.",
-          "moduleEditVersions": "Saves what a file held before and after each edit by the agent, on the computer that runs the chat, and says when it can’t. Undo can’t use this yet.",
+          "moduleEditVersions": "Saves what a file held before and after each edit by the agent, on the computer that runs the chat, and says when it can’t. Undo needs these to take back only the agent’s edits.",
           "moduleShorterOutput": "Sends long build logs and outdated file reads shorter. Quirky keeps the originals for a week, and the model can read them back.",
           "moduleRunSummary": "Counts each run’s tool calls and shows the chat’s totals.",
           "modulePinnedContext": "Adds what you pin to each request, and checks what was sent.",

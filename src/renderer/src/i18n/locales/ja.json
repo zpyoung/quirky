@@ -12518,7 +12518,7 @@
           "viewKitNeeded": "このビューにはchat-view@{{value0}}が必要です。このQuirkyはchat-view@{{value1}}です。Quirkyを更新するまで、{{value2}}は組み込みビューを使います。",
           "modulePresent": "Agent が表や数値を含む短いレポートをチャットに表示できるようにします。",
           "moduleLanguageTools": "Agent が TypeScript と JavaScript の型、定義、使用箇所、コンパイラーのエラーを調べられるようにし、編集後に新しいエラーを表示します。",
-          "moduleEditVersions": "Agent が編集する前後のファイルの内容を、チャットを実行しているコンピューターに保存し、保存できないときは知らせます。元に戻す操作ではまだ使えません。",
+          "moduleEditVersions": "Agent が編集する前後のファイルの内容を、チャットを実行しているコンピューターに保存し、保存できないときは知らせます。元に戻す操作は、これを使って Agent の編集だけを取り消します。",
           "moduleShorterOutput": "長いビルドログや古くなったファイルの読み取り結果を短くして送信します。元の内容は Quirky が 1 週間保存し、モデルは読み直せます。",
           "moduleRunSummary": "実行ごとのツール呼び出しを数え、チャットの合計を表示します。",
           "modulePinnedContext": "固定した内容を各リクエストに追加し、送信内容を確認します。",

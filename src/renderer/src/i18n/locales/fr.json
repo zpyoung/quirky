@@ -12643,7 +12643,7 @@
           "viewKitNeeded": "Cette vue nécessite chat-view@{{value0}}. Cette version de Quirky a chat-view@{{value1}}. {{value2}} utilisera la vue intégrée tant que vous n’aurez pas mis Quirky à jour.",
           "modulePresent": "Permet à l’agent d’afficher dans le chat un court rapport avec des tableaux et des chiffres.",
           "moduleLanguageTools": "Permet à l’agent de consulter les types, les définitions, les utilisations et les erreurs du compilateur en TypeScript et JavaScript, et vous montre les nouvelles erreurs après ses modifications.",
-          "moduleEditVersions": "Enregistre ce que contenait un fichier avant et après chaque modification de l’agent, sur l’ordinateur qui exécute la discussion, et signale quand c’est impossible. L’annulation ne peut pas encore s’en servir.",
+          "moduleEditVersions": "Enregistre ce que contenait un fichier avant et après chaque modification de l’agent, sur l’ordinateur qui exécute la discussion, et signale quand c’est impossible. L’annulation s’en sert pour ne défaire que ces modifications.",
           "moduleShorterOutput": "Envoie des versions plus courtes des longs journaux de build et des lectures de fichiers dépassées. Quirky garde les originaux pendant une semaine, et le modèle peut les relire.",
           "moduleRunSummary": "Compte les appels d’outils de chaque exécution et affiche les totaux du chat.",
           "modulePinnedContext": "Ajoute ce que vous épinglez à chaque requête et vérifie ce qui a été envoyé.",
