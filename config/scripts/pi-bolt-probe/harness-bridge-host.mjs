@@ -702,7 +702,10 @@ export async function openHost(
         const turn = await eventually(
           `the end of "${text}"`,
           until ?? (async () => (await endedTurns())[already])
-        )
+        ).catch(async (error) => {
+          const state = { turn: (await rig.turns()).at(-1), requests: standin.requests.length, log }
+          throw new Error(`${error.message}: ${JSON.stringify(state)}`, { cause: error })
+        })
         if (!until) {
           assert.equal(turn.outcome, 'success', `"${text}" ended in ${JSON.stringify(turn)}`)
         }
