@@ -59,6 +59,18 @@ it("opens a paired host's result in that host's latest workspace and sends it th
   expect(send).toHaveBeenCalledWith(target)
 })
 
+it('stays in the open workspace when it was opened by its SSH host id', () => {
+  activate.mockReturnValue({ primaryTabId: null })
+  useAppStore.setState({ activeWorktreeId: 'open', activeWorkspaceExecutionHostId: 'ssh:box' })
+  const onStudio = { hostId: 'ssh:box', runtimeOwnerEnvironmentId: 'studio' } as const
+  const workspaces = [
+    makeWorktree('open', 'Open', { ...onStudio, lastActivityAt: 1 }),
+    makeWorktree('newer', 'Newer', { ...onStudio, lastActivityAt: 2 })
+  ]
+  expect(openPluginSearchResult(remoteResult, workspaces)).toBe('opened')
+  expect(activate).toHaveBeenCalledWith('open', { executionHostId: 'runtime:studio' })
+})
+
 it('asks for a workspace when the host has none open', () => {
   expect(openPluginSearchResult(remoteResult, [makeWorktree('mac', 'Mac')])).toBe('no-workspace')
   expect(openPluginSearchResult({ ...remoteResult, hostId: 'local' }, [])).toBe('no-workspace')

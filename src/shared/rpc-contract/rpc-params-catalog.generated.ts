@@ -94,6 +94,11 @@ import {
 import { MobileWebBundleChunkParamsSchema } from '../mobile-web-bundle/bundle-rpc-contract'
 import { PairingCreateOfferParamsSchema } from '../pairing-create-offer-contract'
 import { ExchangePairingTicketParamsSchema } from '../pairing-ticket-exchange-contract'
+import {
+  pluginAgentModelApprovalSchema,
+  pluginAgentModelRemovalSchema,
+  pluginAgentModelsRequestSchema
+} from '../plugins/plugin-agent-model'
 import { NetworkPortForwardAttachParams } from '../port-forward-loopback-host'
 import { NotificationDismissParams } from '../public-rpc/public-methods/admin'
 import { EventsSubscribeParams, EventsUnsubscribeParams } from '../public-rpc/public-methods/events'
@@ -906,6 +911,7 @@ import {
   TraceObservationScopeParams,
   TraceObservationStatusParams
 } from './trace-observation-params'
+import { TrajectoryStoreConfigureParams } from './trajectory-store-params'
 import {
   UnsavedTextAnswerParams,
   UnsavedTextOpenFilesParams,
@@ -1776,7 +1782,9 @@ export const RPC_PARAMS_BY_METHOD = {
   'pairing.delegatedMobileDevice.sync': DelegatedMobileDeviceSyncParamsSchema,
   'pairing.exchangeTicket': ExchangePairingTicketParamsSchema,
   'pairing.registerDeviceKey': RegisterDeviceKeyParamsSchema,
+  'plugins.agentModels': pluginAgentModelsRequestSchema,
   'plugins.approvals': PluginApprovalsParams,
+  'plugins.approveAgentModel': pluginAgentModelApprovalSchema,
   'plugins.consent': PluginConsentParams,
   'plugins.decideApproval': PluginDecideApprovalParams,
   'plugins.grantProjects': PluginGrantProjectsParams,
@@ -1796,6 +1804,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'plugins.readExport': PluginReadExportParams,
   'plugins.readPanelEntry': PluginReadPanelEntryParams,
   'plugins.readProvider': PluginReadProviderParams,
+  'plugins.removeAgentModel': pluginAgentModelRemovalSchema,
   'plugins.restartService': PluginRestartServiceParams,
   'plugins.runAction': PluginRunActionParams,
   'plugins.setEnabled': PluginSetEnabledParams,
@@ -1967,6 +1976,9 @@ export const RPC_PARAMS_BY_METHOD = {
   'traceObservation.read': TraceObservationReadParams,
   'traceObservation.status': TraceObservationStatusParams,
   'traceObservation.stop': TraceObservationScopeParams,
+  'trajectoryStore.check': null,
+  'trajectoryStore.configure': TrajectoryStoreConfigureParams,
+  'trajectoryStore.status': null,
   'ui.get': null,
   'ui.getJiraQuickFilters': null,
   'ui.getJiraSavedFilters': null,

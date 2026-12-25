@@ -73,15 +73,19 @@ describe('what a start loads', () => {
     ['every module is off', () => change({ modules: [] })]
   ])('is nothing at all when %s', async (_case, arrange) => {
     arrange()
-    await expect(plan()).resolves.toMatchObject({ copy: null, standings: [] })
+    const planned = await plan()
+    expect([planned.copy, planned.standings()]).toEqual([null, []])
     expect(readdirSync(stateDirectory)).toEqual([])
   })
 
   it('leaves the file alone when no module may run on this build', async () => {
     const read = vi.fn()
-    await expect(
-      plan({ versionOutput: 'Pi-Bolt 99.0.0', source: { ...source(), read } })
-    ).resolves.toMatchObject({ copy: null, standings: [{ runs: 'off', reason: 'not-tested' }] })
+    const planned = await plan({
+      versionOutput: 'Pi-Bolt 99.0.0',
+      source: { ...source(), read }
+    })
+    expect(planned.copy).toBeNull()
+    expect(planned.standings()).toMatchObject([{ runs: 'off', reason: 'not-tested' }])
     expect(read).not.toHaveBeenCalled()
   })
 
@@ -122,6 +126,14 @@ describe('between the plan and the start', () => {
     const planned = await plan()
     expect(planned.mayLoad()).toBe(true)
     arrange()
+    expect(planned.mayLoad()).toBe(false)
+  })
+
+  it('nothing loads once its only module may no longer run untested', async () => {
+    change({ allowUntested: true })
+    const planned = await plan({ versionOutput: 'Pi-Bolt 99.0.0, Pi 1.0.0, linux-x64' })
+    expect(planned.mayLoad()).toBe(true)
+    change({ allowUntested: false })
     expect(planned.mayLoad()).toBe(false)
   })
 
