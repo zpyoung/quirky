@@ -15,6 +15,7 @@ import type {
   ObjectiveWorld
 } from './detail-types'
 import {
+  isRequirementReviewOfCurrentPlan,
   objectiveRequirementReviewEvidenceKey,
   objectiveVerdictIngestionEvidenceKey
 } from './review-identity'
@@ -51,7 +52,7 @@ function decideOpenVerificationPass(
     (action) =>
       action.kind === 'dispatch-reviewer' &&
       action.requirementVerification === true &&
-      action.revisionId === revision.id
+      isRequirementReviewOfCurrentPlan(revision, action.evidenceKey)
   )
   if (!pass) {
     return null
