@@ -137,7 +137,7 @@ function DecisionOnHost({
   )
 }
 
-/** A choice at the chat's normal size above a form at its largest, both as wide as a small phone. */
+/** A choice at the chat's normal size above a form in large text, both as wide as a small phone. */
 export function DecisionCardScene() {
   return (
     <View style={{ width: NARROW, maxWidth: '100%', padding: 12, gap: 24 }}>

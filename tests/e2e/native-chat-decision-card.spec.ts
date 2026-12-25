@@ -1,5 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import { readFile } from 'node:fs/promises'
+import { MOBILE_RUNTIME_CLIENT_CAPABILITIES } from '../../mobile/src/transport/mobile-runtime-client-capabilities'
+import { AGENT_SESSION_VIEW_CONTROLS_CLIENT_CAPABILITY } from '../../src/shared/agent-session-view-reply-capabilities'
 import type { AgentSessionHistoryResult } from '../../src/shared/agent-session-wire'
 import {
   createStructuredAgentSessionOperationId,
@@ -54,18 +56,33 @@ test('a decision card stays one readable row while a draft is typed, and takes o
   await expect(composer).toHaveText('Keep this draft')
   await capture(page, testInfo, 'decision-card')
 
-  const phone = pairMobileClient(await createDesktopMobilePairingOffer(page))
+  const offer = await createDesktopMobilePairingOffer(page)
+  const phone = pairMobileClient(offer)
+  const older = pairMobileClient(
+    offer,
+    MOBILE_RUNTIME_CLIENT_CAPABILITIES.filter(
+      (capability) => capability !== AGENT_SESSION_VIEW_CONTROLS_CLIENT_CAPABILITY
+    )
+  )
   try {
-    const history = await phone.call<AgentSessionHistoryResult>('agentSession.history', {
-      sessionId,
-      direction: 'tail',
-      limit: 25
+    const read = (client: typeof phone) =>
+      client.call<AgentSessionHistoryResult>('agentSession.history', {
+        sessionId,
+        direction: 'tail',
+        limit: 25
+      })
+    const history = await read(phone)
+    const specs = [history, await read(older)].map(({ page: { items } }) => {
+      const shown = items.flatMap(({ body }) => (body.kind === 'visual' ? [body] : []))
+      expect(shown).toEqual([expect.objectContaining({ viewId, version: 2 })])
+      const head = shown[0]?.spec.head ?? 'null'
+      expect(JSON.parse(head)).toMatchObject({ title: 'Latest plan' })
+      return head
     })
-    const shown = history.page.items.flatMap(({ body }) => (body.kind === 'visual' ? [body] : []))
-    expect(shown).toEqual([expect.objectContaining({ viewId, version: 2 })])
-    expect(JSON.parse(shown[0]?.spec.head ?? 'null')).toMatchObject({ title: 'Latest plan' })
-    expect(shown[0]?.spec.head).toContain('Ship now / Wait a day')
-    expect(shown[0]?.spec.head).not.toContain('"button"')
+    expect(specs[0]).toContain('"button"')
+    // A phone from before it drew the controls reads the choices as text.
+    expect(specs[1]).toContain('Ship now / Wait a day')
+    expect(specs[1]).not.toContain('"button"')
     expect(await phone.request('agentSession.view.get', { sessionId, viewId })).toMatchObject({
       ok: false,
       error: { code: 'forbidden' }
@@ -114,8 +131,24 @@ test('a decision card stays one readable row while a draft is typed, and takes o
     await expect(card.getByRole('button')).toHaveCount(0)
     await expect(composer).toHaveText('Keep this draft')
     await capture(page, testInfo, 'decision-card-answered')
+
+    const revoked = await page.evaluate(async () => {
+      const { devices } = await window.api.mobile.listDevices()
+      const newest = [...devices].sort((a, b) => b.pairedAt - a.pairedAt)[0]
+      return newest
+        ? (await window.api.mobile.revokeDevice({ deviceId: newest.deviceId })).revoked
+        : false
+    })
+    expect(revoked).toBe(true)
+    const afterRevoke = await phone
+      .request(method, params)
+      .catch((error: unknown) => ({ ok: false, thrown: String(error) }))
+    expect(afterRevoke).toMatchObject({ ok: false })
+    expect(JSON.stringify(afterRevoke)).not.toContain('Latest plan')
+    await expect(answerRows(chat)).toHaveCount(1)
   } finally {
     phone.dispose()
+    older.dispose()
   }
 
   const runs = (await readFile(`${claudeStub.launchLog}.visual`, 'utf8'))
