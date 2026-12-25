@@ -283,6 +283,7 @@ it('says what an approval of a search uses up, and asks only to remove a plan no
   await vi.waitFor(() =>
     expect(text()).toContain('validation and holdout cases that already have results')
   )
+  expect(text()).toContain('Kind of taskReviewRiskLow')
   press('Remove plan')
   await vi.waitFor(() => expect(acts).toMatchObject([{ action: 'remove', experimentId: 'one' }]))
 })

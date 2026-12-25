@@ -10,8 +10,8 @@ import texts from './translations-reasons.json'
 const SOURCE = resolve(import.meta.dirname, '..')
 const COMPARISON = createRequire(import.meta.url).resolve('@quirky/plugin-sdk/objective-comparison')
 
-/** Codes put together while running, which the search below can't see. */
-const ASSEMBLED = [
+/** Codes of one word or put together while running, which the search below can't see. */
+const UNSEARCHABLE = [
   'environment_unrecorded',
   'environment_drifted',
   'providers_unrecorded',
@@ -24,6 +24,7 @@ const ASSEMBLED = [
   'limit_unknown',
   'usage_unmeasured',
   'equivalent',
+  'underpowered',
   'withdrawn'
 ]
 /** Broken promises between our own parts. A person can't act on them. */
@@ -83,7 +84,7 @@ const isProblem = (code: string) =>
   )
 
 it('has a text in every language for each reason a person can see', () => {
-  const shown = [...writtenCodes(), ...ASSEMBLED].filter(
+  const shown = [...writtenCodes(), ...UNSEARCHABLE].filter(
     (code) => !INTERNAL.has(code) && !isProblem(code)
   )
   expect(new Set(shown).size).toBeGreaterThan(100)

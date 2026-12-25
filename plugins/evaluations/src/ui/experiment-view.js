@@ -393,8 +393,8 @@ function planSection({ approval }, context) {
     facts([
       [t('experiments.question'), plan.intendedChange],
       [t('partition'), t(`partition.${plan.purpose === 'search' ? 'development' : 'validation'}`)],
-      [t('experiments.taskClass'), plan.taskClass],
-      [t('risk'), plan.risk],
+      [t('experiments.taskClass'), t(`task.${plan.taskClass}`)],
+      [t('risk'), t(`level.${plan.risk}`)],
       [t('repeats'), String(plan.repetitions)],
       [
         t('experiments.minimum'),
