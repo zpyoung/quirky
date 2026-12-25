@@ -153,7 +153,7 @@ it('saves a copy of the reviewed revision and shows its text at once', async () 
     }
   ])
   expect(find('[data-copy="inp_new"] .meta').textContent).toMatch(
-    /^Lines 3–9 · Working files in app, different from the last commit · Copied .*2026 · Kept until .*2027, later if it's opened again$/
+    /^Lines 3–9 · Working files in app, different from the last commit · Copied .*2026, .* · Kept until .*2027, later if it's opened again$/
   )
   expect(button('Exact copies of limits')!.getAttribute('aria-expanded')).toBe('true')
 })

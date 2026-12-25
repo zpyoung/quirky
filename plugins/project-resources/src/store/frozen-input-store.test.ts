@@ -1,5 +1,5 @@
 import type { DatabaseSync } from 'node:sqlite'
-import { afterEach, beforeEach, expect, it } from 'vitest'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { APP, nextOperation, PAGE, prepareResourceCommands, TWIN } from '../fixtures/command-caller'
 import { copyOf } from '../fixtures/copied-text'
 import { saltedDigest, type FrozenInputUse } from '../frozen-input'
@@ -18,6 +18,8 @@ let copies: FrozenInputStore
 
 beforeEach(async () => {
   at = START
+  // Opening the database for a command erases the copies that have expired by its own clock.
+  vi.useFakeTimers({ toFake: ['Date'], now: START })
   guide = (await save(APP, PAGE)).entry
   db = openResourcesDb(host.directory)
   copies = storeFor(APP)
