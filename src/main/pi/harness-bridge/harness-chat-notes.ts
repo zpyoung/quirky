@@ -2,7 +2,10 @@
 // view, phones and older clients show them too.
 
 import type { HarnessBridgeRefusal } from '../../../shared/harness-bridge/harness-bridge-frames'
-import { harnessModuleContract } from '../../../shared/harness-bridge/harness-module-contracts'
+import {
+  HARNESS_MODULE_CONTRACTS,
+  harnessModuleContract
+} from '../../../shared/harness-bridge/harness-module-contracts'
 import type { AgentJournalItemBody } from '../../../shared/agent-session-journal-types'
 import type { ProviderTimelineEvent } from '../../native-chat/agent-session-timeline/provider-timeline-event'
 import type { HarnessExtensionPlan, HarnessExtensionProblem } from './harness-extension-plan'
@@ -14,6 +17,8 @@ export type HarnessChatNotesDeps = {
   visitItems: (
     visit: (itemId: string, sequence: number, body: AgentJournalItemBody) => void
   ) => void
+  /** Takes back the line a module left in the chat's status strip. */
+  clearStatus: (module: string) => void
 }
 
 export class HarnessChatNotes {
@@ -28,17 +33,31 @@ export class HarnessChatNotes {
     })
   }
 
-  /** How this start's modules stand. Modules that simply work say nothing, unless an earlier row
-   *  says they don't. */
+  /** How this process's modules stand now. Modules that simply work, or that nobody turned on, say
+   *  nothing, unless an earlier row says otherwise. */
   modules(plan: HarnessExtensionPlan, problem: string | null): void {
+    this.clearStatusesExcept(problem ? new Set() : plan.enabled())
+    const { agentName } = this.deps
+    const turnedOn = plan.turnedOn()
+    const standings = plan.standings.filter(({ id }) => turnedOn.has(id))
     const notes = problem
       ? [problem]
-      : plan.standings.flatMap((standing) => this.standingNote(standing, plan) ?? [])
-    if (notes.length > 0) {
+      : standings.flatMap((standing) => this.standingNote(standing, plan) ?? [])
+    if (standings.length === 0) {
+      this.correct(modulesOffNote(agentName))
+    } else if (notes.length === 0) {
+      this.correct(`${agentName} modules are running.`)
+    } else {
       this.write('harness-modules', notes.join(' '))
-    } else if (this.written.has('harness-modules')) {
-      this.write('harness-modules', `${this.deps.agentName} modules are running.`)
     }
+  }
+
+  /** This process loaded nothing, and the person has decided again since it started. */
+  waitForNextStart(): void {
+    this.clearStatusesExcept(new Set())
+    this.correct(
+      `${modulesOffNote(this.deps.agentName)} Your changes apply when this chat next starts.`
+    )
   }
 
   unconfirmed(module: string, waiting: number): void {
@@ -83,6 +102,20 @@ export class HarnessChatNotes {
     }
   }
 
+  private clearStatusesExcept(running: ReadonlySet<string>): void {
+    for (const { id } of HARNESS_MODULE_CONTRACTS) {
+      if (!running.has(id)) {
+        this.deps.clearStatus(id)
+      }
+    }
+  }
+
+  private correct(text: string): void {
+    if (this.written.has('harness-modules')) {
+      this.write('harness-modules', text)
+    }
+  }
+
   private write(topic: string, text: string): void {
     if (this.written.get(topic) === text) {
       return
@@ -99,13 +132,24 @@ export class HarnessChatNotes {
   }
 }
 
+function modulesOffNote(agentName: string): string {
+  return `${agentName} modules are off.`
+}
+
 export function extensionProblemNote(
-  problem: HarnessExtensionProblem | HarnessBridgeRefusal | 'no-socket' | 'not-connected',
+  problem:
+    | HarnessExtensionProblem
+    | HarnessBridgeRefusal
+    | 'turned-off'
+    | 'no-socket'
+    | 'not-connected',
   agentName: string,
   plan: HarnessExtensionPlan
 ): string {
   const off = `${agentName} modules are off`
   switch (problem) {
+    case 'turned-off':
+      return modulesOffNote(agentName)
     case 'changed':
       return `${off} because the extension changed since you allowed it. Review it in Settings, Plugins.`
     case 'unreadable':

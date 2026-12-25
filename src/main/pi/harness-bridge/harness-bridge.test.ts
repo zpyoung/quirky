@@ -61,6 +61,7 @@ beforeEach(() => {
   records = new HarnessBridgeRecords(() => openTestJournalHostDatabase(stateDirectory))
 })
 afterEach(async () => {
+  vi.useRealTimers()
   for (const cleanup of cleanups.splice(0).toReversed()) {
     await cleanup()
   }
@@ -208,6 +209,20 @@ describe('connecting', () => {
     await vi.waitFor(() => expect(extension.closed).toBe(true))
   })
 
+  it('lets Pi take its time to name the session after a good hello', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    const { bridge, socket, refused } = await openBridge()
+    const extension = Extension.connect(socket)
+    extension.hello()
+    // Its refusal comes after the host has had time to read the first one's hello.
+    await Extension.connect(socket).next('refused')
+    vi.advanceTimersByTime(60_000)
+    bridge.sessionOpened(SESSION_FILE)
+
+    await extension.next('welcome')
+    expect(refused).toEqual(['already-connected'])
+  })
+
   it.each([
     ['version-unsupported', { versions: [99] }, {}],
     ['extension-changed', {}, { verifyExtension: () => false }],
@@ -288,6 +303,23 @@ describe('calls', () => {
 
     await expect(extension.next('nack')).resolves.toMatchObject({ error: { code: 'module-off' } })
     expect(records.eventPayloads('chat-1', 'run-summary', 'run-finished')).toHaveLength(1)
+  })
+
+  it('takes a module up again, with what it left open, when it is turned back on', async () => {
+    const on = new Set(['run-summary'])
+    const { bridge, extension } = await connected({ enabled: () => on })
+    extension.call('event')
+    const { id } = await extension.next('command')
+    on.clear()
+    bridge.modulesChanged()
+    await expect(extension.next('modules')).resolves.toMatchObject({ modules: [] })
+    on.add('run-summary')
+    bridge.modulesChanged()
+
+    await expect(extension.next('modules')).resolves.toMatchObject({ modules: ['run-summary'] })
+    await expect(extension.next('command')).resolves.toMatchObject({ id })
+    extension.call('event', { id: 'call-2' })
+    await expect(extension.next('ack', 'call-2')).resolves.toBeDefined()
   })
 
   it('files an event under the turn its run belongs to, waiting for a run just ahead', async () => {

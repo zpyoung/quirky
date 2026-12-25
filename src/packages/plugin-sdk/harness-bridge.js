@@ -52,6 +52,7 @@ class HostLink {
     this.state = processState()
     this.commands = new Map(modules.map(({ id }) => [id, new Map()]))
     this.connected = new Map(modules.map(({ id }) => [id, []]))
+    this.turnedOff = new Map(modules.map(({ id }) => [id, []]))
     this.requests = new Map()
     this.working = new Map()
     // Undecided until Quirky answers; what happens meanwhile is kept, not lost.
@@ -62,6 +63,24 @@ class HostLink {
 
   isOn(id) {
     return this.on === null ? !this.stopped : this.on.has(id)
+  }
+
+  /** `fresh` modules hear that they are connected even if they were on before. */
+  switchModules(modules, fresh) {
+    const before = this.on
+    this.on = new Set(modules)
+    const tell = (listeners) => listeners?.forEach((listener) => quietly(listener))
+    for (const id of this.commands.keys()) {
+      const wasOn = before === null || before.has(id)
+      if (this.on.has(id)) {
+        if (fresh || !wasOn) {
+          tell(this.connected.get(id))
+        }
+      } else if (wasOn) {
+        this.setStatus(`quirky:${id}`, null)
+        tell(this.turnedOff.get(id))
+      }
+    }
   }
 
   setStatus(key, text) {
@@ -139,20 +158,15 @@ class HostLink {
     }
     if (frame.type === 'welcome') {
       this.scope = frame.scope
-      this.on = new Set(frame.modules)
       this.attempts = 0
       for (const [id, report] of this.state.reports) {
-        if (this.on.has(report.module)) {
+        if (frame.modules.includes(report.module)) {
           this.sendReport(id)
         } else {
           this.state.reports.delete(id)
         }
       }
-      for (const id of this.on) {
-        for (const listener of this.connected.get(id) ?? []) {
-          quietly(listener)
-        }
-      }
+      this.switchModules(frame.modules, true)
       return
     }
     if (!this.scope || JSON.stringify(frame.scope) !== JSON.stringify(this.scope)) {
@@ -169,6 +183,8 @@ class HostLink {
       this.reportSettled(frame.id)
     } else if (frame.type === 'nack') {
       this.reportRefused(frame)
+    } else if (frame.type === 'modules') {
+      this.switchModules(frame.modules, false)
     } else if (frame.type === 'command') {
       void this.run(frame)
     } else if (frame.type === 'ask' && !this.working.has(frame.id)) {
@@ -179,7 +195,7 @@ class HostLink {
 
   giveUp() {
     this.stopped = true
-    this.on = new Set()
+    this.switchModules([], false)
     this.state.reports.clear()
     this.showUnsaved()
     this.socket?.end()
@@ -289,9 +305,8 @@ class HostLink {
       return
     }
     this.reportSettled(id)
-    if (error.code === 'module-off') {
-      this.on?.delete(report.module)
-    } else {
+    // Quirky says separately which modules are on; this report is simply no longer wanted.
+    if (error.code !== 'module-off') {
       this.setStatus(
         'quirky:refused',
         `Quirky refused a report from ${report.module}: ${error.code}`
@@ -366,6 +381,7 @@ export function harnessExtension(modules) {
                 }
               }),
             onConnected: (listener) => link.connected.get(id).push(listener),
+            onTurnedOff: (listener) => link.turnedOff.get(id).push(listener),
             onCommand: (name, run) => link.commands.get(id).set(name, run),
             request: (name, params, options) => link.request(id, name, params, options),
             report: (name, payload) => link.report(id, name, payload),

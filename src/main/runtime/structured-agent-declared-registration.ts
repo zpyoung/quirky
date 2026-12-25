@@ -35,6 +35,8 @@ export type DeclaredAgentSource = {
   reread(): Promise<ApprovedPluginAgent | undefined>
   /** The last approval seen, for names that outlive it. */
   latest(): ApprovedPluginAgent
+  /** Tells when an approval may have changed; returns how to stop. */
+  onChanged(listener: () => void): () => void
 }
 
 // The first Pi release that takes `--skill`; a harness that names no Pi release gets no skills.
@@ -151,7 +153,8 @@ export function declaredAgentRegistration(
     pinStart,
     harnessExtension: {
       approved: () => source.approved()?.extension ?? null,
-      read: ({ entry }) => readPluginExtensionFile(current().rootDir, entry)
+      read: ({ entry }) => readPluginExtensionFile(current().rootDir, entry),
+      onChanged: source.onChanged
     },
     checkVersion: (output) => {
       const { label, supported } = current().harness.version

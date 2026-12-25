@@ -52,7 +52,7 @@ type Connection = {
   peer: JsonlRpcPeer
   helloTimer: ReturnType<typeof setTimeout>
   hello: HarnessHello | null
-  /** Set once welcome: the modules both sides have. */
+  /** Set once welcome: the modules the extension was last told are on. */
   modules: ReadonlySet<string> | null
 }
 
@@ -85,6 +85,22 @@ export class HarnessBridge {
     this.reportUnconfirmed()
     this.awaitExtension()
     this.welcomeWhenKnown()
+  }
+
+  /** The person turned modules on or off. */
+  modulesChanged(): void {
+    const { connection } = this
+    if (!connection?.hello || !connection.modules) {
+      return
+    }
+    const before = connection.modules
+    const modules = this.modulesOn(connection.hello)
+    if (modules.length === before.size && modules.every((id) => before.has(id))) {
+      return
+    }
+    connection.modules = new Set(modules)
+    this.send(connection, { type: 'modules', scope: this.options.scope, modules })
+    this.reconcile(connection, new Set(modules.filter((id) => !before.has(id))))
   }
 
   /** Pi began an agent run, which the host records under `turnId`. */
@@ -190,6 +206,8 @@ export class HarnessBridge {
         this.refuse(connection, 'invalid-hello')
         return
       }
+      // Waiting for Pi to name its session is the host's doing, not a bad hello.
+      clearTimeout(connection.helloTimer)
       connection.hello = hello.data
       this.welcomeWhenKnown()
       return
@@ -254,12 +272,9 @@ export class HarnessBridge {
       this.refuse(connection, 'session-mismatch')
       return
     }
-    clearTimeout(connection.helloTimer)
     clearTimeout(this.absence)
     this.refused = false
-    const modules = [...this.options.enabled()].filter(
-      (id) => hello.modules.includes(id) && this.module(id) !== undefined
-    )
+    const modules = this.modulesOn(hello)
     connection.modules = new Set(modules)
     this.send(connection, {
       type: 'welcome',
@@ -269,7 +284,13 @@ export class HarnessBridge {
       limits: HARNESS_BRIDGE_LIMITS
     })
     this.options.onConnected?.(hello.reason)
-    this.reconcile(connection)
+    this.reconcile(connection, connection.modules)
+  }
+
+  private modulesOn(hello: HarnessHello): string[] {
+    return [...this.options.enabled()].filter(
+      (id) => hello.modules.includes(id) && this.module(id) !== undefined
+    )
   }
 
   private module(id: string): HostHarnessModule | undefined {
@@ -432,11 +453,11 @@ export class HarnessBridge {
     this.awaiting.set(id, timer)
   }
 
-  /** Settles what an earlier connection left open, oldest first, so the newest value lands last. */
-  private reconcile(connection: Connection): void {
+  /** Settles what `modules` were left open, oldest first, so the newest value lands last. */
+  private reconcile(connection: Connection, modules: ReadonlySet<string>): void {
     const { records, scope } = this.options
     for (const command of records.unconfirmedCommands(scope.session) ?? []) {
-      const contract = connection.modules?.has(command.module)
+      const contract = modules.has(command.module)
         ? this.module(command.module)?.contract.commands[command.name]
         : undefined
       if (contract?.repeat === 'safe') {
@@ -471,7 +492,7 @@ export class HarnessBridge {
   }
 
   /** Commands still inside their deadline aren't overdue, so they aren't counted yet. */
-  private reportUnconfirmed(): void {
+  reportUnconfirmed(): void {
     const { records, scope, onUnconfirmed } = this.options
     const unconfirmed = records.unconfirmedCommands(scope.session)
     // Unknown isn't zero: a closed database must not make a lost answer look settled.

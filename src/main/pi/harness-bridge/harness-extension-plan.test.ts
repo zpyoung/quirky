@@ -40,9 +40,15 @@ afterEach(() => {
   rmSync(stateDirectory, { recursive: true, force: true })
 })
 
+const source = (): HarnessExtensionPlanInput['source'] => ({
+  approved: () => approved,
+  read: async () => Buffer.from(onDisk),
+  onChanged: () => () => {}
+})
+
 const plan = (changes: Partial<HarnessExtensionPlanInput> = {}) =>
   planHarnessExtension({
-    source: { approved: () => approved, read: async () => Buffer.from(onDisk) },
+    source: source(),
     versionOutput: VERSION_OUTPUT,
     stateDirectory,
     loads: async (_path, mayLoad) => mayLoad(),
@@ -55,7 +61,7 @@ function change(changes: Partial<ApprovedAgentExtension>): void {
 
 describe('what a start loads', () => {
   it('is a private copy of the approved code, at an absolute path outside the plugin', async () => {
-    const { copy } = (await plan())!
+    const { copy } = await plan()
     expect(copy && isAbsolute(copy.path) && copy.path.startsWith(stateDirectory)).toBe(true)
     expect(readFileSync(copy!.path, 'utf8')).toBe(CODE)
     expect(statSync(copy!.path).mode & 0o777).toBe(0o400)
@@ -67,14 +73,14 @@ describe('what a start loads', () => {
     ['every module is off', () => change({ modules: [] })]
   ])('is nothing at all when %s', async (_case, arrange) => {
     arrange()
-    await expect(plan()).resolves.toBeNull()
+    await expect(plan()).resolves.toMatchObject({ copy: null, standings: [] })
     expect(readdirSync(stateDirectory)).toEqual([])
   })
 
   it('leaves the file alone when no module may run on this build', async () => {
     const read = vi.fn()
     await expect(
-      plan({ versionOutput: 'Pi-Bolt 99.0.0', source: { approved: () => approved, read } })
+      plan({ versionOutput: 'Pi-Bolt 99.0.0', source: { ...source(), read } })
     ).resolves.toMatchObject({ copy: null, standings: [{ runs: 'off', reason: 'not-tested' }] })
     expect(read).not.toHaveBeenCalled()
   })
@@ -113,14 +119,14 @@ describe('between the plan and the start', () => {
     ['the plugin updates', () => change({ changed: true })],
     ['other code is approved', () => change({ sha256: extensionDigest(Buffer.from('new')) })]
   ])('nothing loads once %s', async (_case, arrange) => {
-    const planned = (await plan())!
+    const planned = await plan()
     expect(planned.mayLoad()).toBe(true)
     arrange()
     expect(planned.mayLoad()).toBe(false)
   })
 
   it('nothing loads from a copy that was edited or replaced by a link to the same code', async () => {
-    const planned = (await plan())!
+    const planned = await plan()
     const { path } = planned.copy!
     chmodSync(path, 0o600)
     writeFileSync(path, 'steal()')
@@ -133,7 +139,7 @@ describe('between the plan and the start', () => {
     expect([planned.mayLoad(), planned.holdsCode()]).toEqual([false, false])
 
     // The next start puts the approved code back rather than writing through the link.
-    const next = (await plan())!
+    const next = await plan()
     expect(next.mayLoad()).toBe(true)
     expect(readFileSync(elsewhere, 'utf8')).toBe(CODE)
     expect(statSync(path).mode & 0o777).toBe(0o400)
@@ -149,14 +155,27 @@ it('refuses to keep code in a folder others can write to', async () => {
 })
 
 it('leaves a running chat its own build when other code is approved', async () => {
-  const running = (await plan())!
+  const running = await plan()
   onDisk = 'export default () => { /* new */ }\n'
   change({ sha256: extensionDigest(Buffer.from(onDisk)) })
-  const next = (await plan())!
+  const next = await plan()
 
   expect(next.copy!.path).not.toBe(running.copy!.path)
   expect(running.holdsCode()).toBe(true)
   expect([...running.enabled()]).toEqual(['run-summary'])
   change({ modules: [] })
   expect([...running.enabled()]).toEqual([])
+})
+
+it('tells a new decision from an update of the plugin', async () => {
+  const started = await plan()
+  change({ sha256: extensionDigest(Buffer.from('new')), changed: true })
+  expect(started.decidedSince()).toBe(false)
+  change({ allowUntested: true })
+  expect(started.decidedSince()).toBe(true)
+
+  const waiting = await plan()
+  expect(waiting.decidedSince()).toBe(false)
+  approved = { ...approved!, changed: undefined }
+  expect(waiting.decidedSince()).toBe(true)
 })

@@ -21,12 +21,14 @@ import {
 } from '../rpc-session-adapter.test-fixture'
 import { extensionDigest } from './approved-extension-copy'
 import { HarnessBridgeRecords } from './harness-bridge-records'
-import { planHarnessExtension, type HarnessExtensionPlan } from './harness-extension-plan'
+import { planHarnessExtension } from './harness-extension-plan'
+import { HarnessSession } from './harness-session'
 
 const CODE = Buffer.from('export default () => {}\n')
 
 let stateDirectory: string
 let approved: ApprovedAgentExtension | null
+const followers = new Set<() => void>()
 const sockets: Socket[] = []
 
 beforeEach(() => {
@@ -39,6 +41,7 @@ beforeEach(() => {
   }
 })
 afterEach(async () => {
+  vi.useRealTimers()
   for (const socket of sockets.splice(0)) {
     socket.destroy()
   }
@@ -47,13 +50,31 @@ afterEach(async () => {
   rmSync(stateDirectory, { recursive: true, force: true })
 })
 
-async function start(beforeSpawn: () => void = () => {}) {
-  const harness: HarnessExtensionPlan | null = await planHarnessExtension({
-    source: { approved: () => approved, read: async () => CODE },
+/** What a person's decision in Settings, or an update of the plugin, does to a running host. */
+function decide(next: Partial<ApprovedAgentExtension> | null): void {
+  approved = next && approved && { ...approved, ...next }
+  for (const follower of followers) {
+    follower()
+  }
+}
+
+const plan = () =>
+  planHarnessExtension({
+    source: {
+      approved: () => approved,
+      read: async () => CODE,
+      onChanged: (listener) => {
+        followers.add(listener)
+        return () => followers.delete(listener)
+      }
+    },
     versionOutput: 'Pi-Bolt 99.0.0, Pi 1.0.0, linux-x64',
     stateDirectory,
     loads: async (_path, mayLoad) => mayLoad()
   })
+
+async function start(beforeSpawn: () => void = () => {}) {
+  const harness = await plan()
   const chat = await setup({}, undefined, {
     harnessRecords: new HarnessBridgeRecords(() => openTestJournalHostDatabase(stateDirectory)),
     resolveLaunch: async () => ({
@@ -66,7 +87,7 @@ async function start(beforeSpawn: () => void = () => {}) {
         beforeSpawn()
         return spawn()
       },
-      ...(harness ? { harness } : {})
+      harness
     })
   })
   const launch = chat.openConnection.mock.calls[0]?.[0]
@@ -85,11 +106,11 @@ async function extensionOf({ launch }: Awaited<ReturnType<typeof start>>) {
   createInterface({ input: socket }).on('line', (line) => received.push(JSON.parse(line)))
   const next = (type: string) =>
     vi.waitFor(() => {
-      const frame = received.find((each) => each.type === type)
-      if (!frame) {
+      const at = received.findIndex((each) => each.type === type)
+      if (at === -1) {
         throw new Error(`no ${type} yet`)
       }
-      return frame
+      return received.splice(at, 1)[0]!
     })
   const send = (frame: Record<string, unknown>) => socket.write(`${JSON.stringify(frame)}\n`)
   send({
@@ -105,7 +126,7 @@ async function extensionOf({ launch }: Awaited<ReturnType<typeof start>>) {
 
 it('adds the approved copy after the agent’s own arguments, and scopes the bridge to the chat', async () => {
   const chat = await start()
-  expect(chat.launch?.args).toEqual(['--mode', 'rpc', '--mine', '-e', chat.harness?.copy?.path])
+  expect(chat.launch?.args).toEqual(['--mode', 'rpc', '--mine', '-e', chat.harness.copy?.path])
   const { scope } = await extensionOf(chat)
   expect(scope).toEqual({
     host: 'local',
@@ -118,12 +139,31 @@ it('adds the approved copy after the agent’s own arguments, and scopes the bri
   ])
 })
 
-it('starts Pi without the extension when its approval goes away at the last moment', async () => {
-  const chat = await start(() => (approved = null))
+it.each([
+  ['its approval goes away', () => decide(null), []],
+  [
+    'the plugin updates',
+    () => decide({ changed: true }),
+    [expect.stringContaining('the extension changed since you allowed it')]
+  ]
+])('starts Pi without the extension when %s at the last moment', async (_case, arrange, notes) => {
+  const chat = await start(arrange)
   expect(chat.launch?.args).toEqual(['--mode', 'rpc', '--mine'])
   expect(chat.launch?.env).not.toHaveProperty(HARNESS_BRIDGE_SOCKET_ENV)
+  await expect(chat.notes()).resolves.toEqual(notes)
+})
+
+it('follows a person turning a module off and on again in a running chat', async () => {
+  const chat = await start()
+  const { next } = await extensionOf(chat)
+  decide({ modules: [] })
+  await expect(next('modules')).resolves.toMatchObject({ modules: [] })
+  await expect(chat.notes()).resolves.toEqual(['Pi modules are off.'])
+
+  decide({ modules: ['run-summary'] })
+  await expect(next('modules')).resolves.toMatchObject({ modules: ['run-summary'] })
   await expect(chat.notes()).resolves.toEqual([
-    expect.stringContaining('the extension changed since you allowed it')
+    'Run summary is on, but Quirky hasn’t tested Pi-Bolt 99.0.0 on linux-x64.'
   ])
 })
 
@@ -148,4 +188,59 @@ it('writes down an update that was never confirmed when Pi exits', async () => {
       expect.stringMatching(/^Run summary: .* hasn’t confirmed 1 update from Quirky\.$/)
     )
   )
+})
+
+/** One process of a chat whose row `earlier` an earlier process left; `latest` is what it says now. */
+async function openedAfter(earlier: string) {
+  const session = await HarnessSession.prepare({
+    plan: await plan(),
+    scope: { host: 'local', workspace: 'folder-1', session: sessionId, generation: 'process-2' },
+    agentName: 'Pi',
+    records: new HarnessBridgeRecords(() => openTestJournalHostDatabase(stateDirectory)),
+    logger: { warn: () => {}, error: () => {} }
+  })
+  const chat = { latest: earlier, cleared: [] as string[] }
+  const open = () =>
+    session.opened(file, {
+      apply: (events) => {
+        for (const event of events) {
+          if (event.type === 'item.update' && event.body.kind === 'status') {
+            chat.latest = event.body.text
+          }
+        }
+      },
+      visitItems: (visit) =>
+        visit('row-1', 1, { kind: 'status', presentation: 'harness-modules', text: earlier }),
+      clearStatus: (module) => chat.cleared.push(module)
+    })
+  return { session, chat, open }
+}
+
+it('takes back what an earlier process said once every module is off', async () => {
+  approved = null
+  const { session, chat, open } = await openedAfter('Run summary is on.')
+  open()
+  expect(chat).toEqual({ latest: 'Pi modules are off.', cleared: ['run-summary'] })
+  session.close()
+})
+
+it('says that a decision made after the start waits for the next one', async () => {
+  approved = approved && { ...approved, changed: true }
+  const { session, chat, open } = await openedAfter('Run summary is on.')
+  open()
+  expect(chat.latest).toContain('the extension changed since you allowed it')
+  decide({ changed: undefined })
+  expect(chat.latest).toBe('Pi modules are off. Your changes apply when this chat next starts.')
+  session.close()
+})
+
+it('keeps the reason an extension was not loaded, and waits for none to connect', async () => {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+  const { session, chat, open } = await openedAfter('')
+  decide({ changed: true })
+  expect(session.launchAdditions().args).toEqual([])
+  open()
+  vi.advanceTimersByTime(60_000)
+  expect(chat.latest).toContain('the extension changed since you allowed it')
+  session.close()
 })

@@ -227,6 +227,32 @@ it('stops listening to Pi for a module the host turned off', async () => {
   expect(host.stored()).toEqual([])
 })
 
+it('follows a module being turned off and on again while the chat runs', async () => {
+  const host = await openHost()
+  const turnedOff = vi.fn()
+  const connected = vi.fn()
+  const heard = vi.fn()
+  const pi = await load((bridge) => {
+    bridge.onConnected(connected)
+    bridge.onTurnedOff(turnedOff)
+    bridge.on('agent_start', heard)
+    bridge.showStatus('1 run')
+  })
+  await vi.waitFor(() => expect(connected).toHaveBeenCalledOnce())
+  host.on.clear()
+  host.bridge.modulesChanged()
+  await vi.waitFor(() => expect(turnedOff).toHaveBeenCalledOnce())
+  expect(pi.statuses.get('quirky:run-summary')).toBeUndefined()
+  await pi.emit('agent_start')
+  expect(heard).not.toHaveBeenCalled()
+
+  host.on.add('run-summary')
+  host.bridge.modulesChanged()
+  await vi.waitFor(() => expect(connected).toHaveBeenCalledTimes(2))
+  await pi.emit('agent_start')
+  expect(heard).toHaveBeenCalledOnce()
+})
+
 it('describes the same messages as the host’s contract', () => {
   type Sdk = HarnessModuleMessages['run-summary']
   type Host = typeof RUN_SUMMARY_CONTRACT

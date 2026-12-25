@@ -31,8 +31,12 @@ export type HarnessModuleBridge<Id extends keyof HarnessModuleMessages> = {
     name: Name,
     listener: (event: PiHookEvents[Name]) => void
   ): void
-  /** Runs each time Quirky connects and the module is on, a reload included. */
+  /** Runs each time Quirky connects and the module is on, a reload included, and when a person
+   *  turns the module back on. */
   onConnected(listener: () => void | Promise<void>): void
+  /** Runs when the module is turned off: drop what you hold, since you won't hear Pi until it is on
+   *  again. Its status line is already cleared. */
+  onTurnedOff(listener: () => void): void
   /** Does what Quirky asks. A command that arrives twice is done once and answered twice. */
   onCommand<Name extends keyof HarnessModuleMessages[Id]['commands']>(
     name: Name,

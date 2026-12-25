@@ -20,12 +20,15 @@ export type HarnessExtensionSource = {
   approved(): ApprovedAgentExtension | null
   /** The plugin's own file, refused when it lies outside the plugin. */
   read(extension: ApprovedAgentExtension): Promise<Buffer>
+  /** Tells when what is approved may have changed; returns how to stop. */
+  onChanged(listener: () => void): () => void
 }
 
 export type HarnessExtensionProblem = 'changed' | 'unreadable' | 'not-loadable'
 
 export type HarnessExtensionPlan = {
   build: PiBoltBuild | null
+  /** Empty when no module was on at the start. */
   standings: HarnessModuleStanding[]
   problem?: HarnessExtensionProblem
   /** Null when nothing is loaded. */
@@ -34,8 +37,13 @@ export type HarnessExtensionPlan = {
   mayLoad(): boolean
   /** Whether the copy a running chat was started on is untouched. */
   holdsCode(): boolean
+  /** The modules the person has on now, whether or not they can run here. */
+  turnedOn(): ReadonlySet<string>
   /** The modules that may act now, so turning one off reaches a running chat. */
   enabled(): ReadonlySet<string>
+  /** Whether the person decided something since this start, which the next one goes by. */
+  decidedSince(): boolean
+  onChanged: HarnessExtensionSource['onChanged']
 }
 
 export type HarnessExtensionPlanInput = {
@@ -45,6 +53,11 @@ export type HarnessExtensionPlanInput = {
   /** Starts Pi once with only this file and no session: a file Pi can't load would end the chat. */
   loads(path: string, mayLoad: () => boolean): Promise<boolean>
   reports?: typeof PI_BOLT_COMPATIBILITY_REPORTS
+}
+
+/** The decision itself: an update of the plugin's files alone leaves it as it was. */
+function decision(extension: ApprovedAgentExtension | null): string {
+  return JSON.stringify([extension?.modules, extension?.allowUntested])
 }
 
 async function approvedCopy(
@@ -59,37 +72,42 @@ async function approvedCopy(
   }
 }
 
-/** Null when the person turned no module on, which is how every agent starts out. */
 export async function planHarnessExtension(
   input: HarnessExtensionPlanInput
-): Promise<HarnessExtensionPlan | null> {
-  const extension = input.source.approved()
-  if (!extension || extension.modules.length === 0) {
-    return null
-  }
+): Promise<HarnessExtensionPlan> {
+  const { source } = input
+  const extension = source.approved()
   const build = readPiBoltBuild(input.versionOutput)
   const standings = harnessModuleStandings({
-    enabled: extension.modules,
-    allowUntested: extension.allowUntested,
+    enabled: extension?.modules ?? [],
+    allowUntested: extension?.allowUntested ?? false,
     build,
     reports: input.reports ?? PI_BOLT_COMPATIBILITY_REPORTS
   })
   const running = new Set(standings.filter(({ runs }) => runs !== 'off').map(({ id }) => id))
-  const enabled = (): ReadonlySet<string> =>
-    new Set((input.source.approved()?.modules ?? []).filter((id) => running.has(id)))
-  const without = (problem?: HarnessExtensionProblem): HarnessExtensionPlan => ({
+  const turnedOn = (): ReadonlySet<string> => new Set(source.approved()?.modules)
+  const live = {
     build,
     standings,
+    turnedOn,
+    enabled: (): ReadonlySet<string> => new Set([...turnedOn()].filter((id) => running.has(id))),
+    decidedSince: () => {
+      const now = source.approved()
+      return decision(now) !== decision(extension) || Boolean(extension?.changed && !now?.changed)
+    },
+    onChanged: (listener: () => void) => source.onChanged(listener)
+  }
+  const without = (problem?: HarnessExtensionProblem): HarnessExtensionPlan => ({
+    ...live,
     ...(problem ? { problem } : {}),
     copy: null,
     mayLoad: () => false,
-    holdsCode: () => false,
-    enabled
+    holdsCode: () => false
   })
-  if (extension.changed) {
+  if (extension?.changed) {
     return without('changed')
   }
-  if (running.size === 0) {
+  if (!extension || running.size === 0) {
     return without()
   }
   const copy = await approvedCopy(input, extension)
@@ -97,18 +115,11 @@ export async function planHarnessExtension(
     return without('unreadable')
   }
   const mayLoad = (): boolean => {
-    const now = input.source.approved()
+    const now = source.approved()
     return now?.sha256 === copy.sha256 && !now.changed && holdsApprovedCode(copy)
   }
   if (!(await input.loads(copy.path, mayLoad))) {
     return without(mayLoad() ? 'not-loadable' : 'changed')
   }
-  return {
-    build,
-    standings,
-    copy,
-    mayLoad,
-    holdsCode: () => holdsApprovedCode(copy),
-    enabled
-  }
+  return { ...live, copy, mayLoad, holdsCode: () => holdsApprovedCode(copy) }
 }

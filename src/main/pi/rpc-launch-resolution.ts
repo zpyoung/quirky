@@ -43,7 +43,7 @@ export type PiRpcResolvedLaunch = PiRpcLaunchOptions & {
   replacement?: 'unsaved' | 'restore-failed'
   /** A plugin program's gate, which the spawn of `command` goes through. */
   start?: DeclaredProgramStart
-  /** The agent's extension for this start; absent, none is on. */
+  /** What this start does with the agent's extension; absent, the agent can have none. */
   harness?: HarnessExtensionPlan
 }
 export type PiRpcLaunchPartDeps = {
@@ -260,7 +260,7 @@ export function piRpcLaunchPart(
             }),
             ...(deps.harnessReports ? { reports: deps.harnessReports } : {})
           })
-        : null
+        : undefined
     return {
       launch: {
         command,

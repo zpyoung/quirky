@@ -104,6 +104,8 @@ export type HarnessHostFrame =
       limits: typeof HARNESS_BRIDGE_LIMITS
     }
   | { type: 'refused'; reason: HarnessBridgeRefusal; versions: readonly number[] }
+  /** The modules that are on, sent whenever the person changes them. */
+  | { type: 'modules'; scope: HarnessBridgeScope; modules: string[] }
   | ({ type: 'reply'; ok: true; result: unknown } & Scoped)
   | ({ type: 'reply'; ok: false; error: FrameError } & Scoped)
   | ({ type: 'ack' } & Scoped)

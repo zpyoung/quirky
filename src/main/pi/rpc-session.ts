@@ -237,7 +237,14 @@ export class PiRpcSession {
     if (result.link) {
       this.harness?.opened(result.link.handle.nativeId, {
         apply: (events) => this.lane.apply(events),
-        visitItems: (visit) => this.input.events?.journalItems?.()?.visitItems(visit)
+        visitItems: (visit) => this.input.events?.journalItems?.()?.visitItems(visit),
+        // The plugin SDK names a module's status `quirky:<module>`; one with no text clears it.
+        clearStatus: (module) =>
+          this.data.decoration({
+            type: 'extension_ui_request',
+            method: 'setStatus',
+            statusKey: `quirky:${module}`
+          })
       })
     }
     this.optionProof.current = new Map(Object.entries(this.initialOptions))

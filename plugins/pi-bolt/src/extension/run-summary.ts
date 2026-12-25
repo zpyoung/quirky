@@ -31,6 +31,10 @@ export const runSummary = defineHarnessModule({
         bridge.report('run-finished', { ...counts, durationMs: Date.now() - startedAt })
       }
     })
+    // A run it hears only part of isn't counted.
+    bridge.onTurnedOff(() => {
+      run = null
+    })
     bridge.onCommand('show-totals', (totals) => {
       bridge.showStatus(totalsLine(totals))
       return { shown: true }
