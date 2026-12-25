@@ -285,6 +285,17 @@ const compactMathMlPlugin = {
   }
 }
 
+// `z` carries every Zod language, about 190 KB that nothing reads. The native apps drop them in Metro.
+const englishZodMessagesPlugin = {
+  name: 'english-zod-messages',
+  setup(build) {
+    build.onLoad({ filter: /[/\\]zod[/\\]v4[/\\]locales[/\\]index\.js$/ }, () => ({
+      contents: "export { default as en } from './en.js'\n",
+      loader: 'js'
+    }))
+  }
+}
+
 const ROUTE_FOUNDATION_MODULES = [
   'src/navigation/route-param-reader.ts',
   'src/mobile-web-shell/bridge/page-host-profile.ts',
@@ -305,7 +316,11 @@ const ROUTE_FOUNDATION_MODULES = [
   '../src/shared/runtime-rpc-error-code.ts',
   '../src/shared/file-link-location.ts',
   'src/mobile-web-shell/bridge/bridge-safe-area-insets.ts',
-  'src/transport/stable-logical-rpc-client.ts'
+  'src/transport/stable-logical-rpc-client.ts',
+  'src/components/host-protocol-gates-context.ts',
+  'src/navigation/use-back-claim.web.ts',
+  'src/platform/haptics.web.ts',
+  'src/platform/use-reduced-motion.ts'
 ]
 
 // Share the same small foundation from every lazy root, without another route or an entry import.
@@ -381,7 +396,8 @@ export function mobileWebAppBuildOptions(routes) {
       lucideBarrelPlugin,
       hairlineDevicePixelPlugin,
       compactMathMlPlugin,
-      compactMobileCatalogPlugin
+      compactMobileCatalogPlugin,
+      englishZodMessagesPlugin
     ],
     resolveExtensions: [
       '.web.tsx',
