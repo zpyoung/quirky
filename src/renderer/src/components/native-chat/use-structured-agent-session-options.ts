@@ -312,6 +312,7 @@ export function useStructuredAgentSessionOptions(args: {
     contextUsage: support?.contextUsage,
     /** Absent from a host that predates it, and until the options read answers. */
     acceptsImages: support?.acceptsImages,
+    isReadOnly: optionState.isReadOnly,
     /** Undefined until this fence's options read answers. */
     rewind: support?.fence === fence ? support.rewind : undefined,
     optionSnapshot,

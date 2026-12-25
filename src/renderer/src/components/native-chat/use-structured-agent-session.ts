@@ -131,7 +131,8 @@ export function useStructuredAgentSession(args: {
     unavailable,
     contextUsage: contextUsageSupport,
     rewind: rewindSupport,
-    acceptsImages
+    acceptsImages,
+    isReadOnly
   } = useStructuredAgentSessionOptions({
     agent,
     sessionId,
@@ -419,6 +420,8 @@ export function useStructuredAgentSession(args: {
     unavailable,
     contextUsage,
     /** Whether this session takes images, by its options report; undefined until it answers. */
-    acceptsImages
+    acceptsImages,
+    /** Its agent gets only tools that read, by the same report. Also true for a consult peer. */
+    isReadOnly
   }
 }

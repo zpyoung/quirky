@@ -9,6 +9,7 @@ import {
   isGatedHomeWorkspace,
   isGatedSession
 } from '../../avatar/avatar-session-identity'
+import { claimedCallerSessions } from './claimed-caller-sessions'
 import type { RpcRequest } from './core'
 import type { RpcDispatchStreamingOptions } from './dispatcher-stream-options'
 import { recordField } from './public-call-resolvers'
@@ -38,14 +39,6 @@ function isAvatarSessionRead(method: string): boolean {
 
 function isAvatar(value: unknown): boolean {
   return typeof value === 'string' && isGatedSession(value)
-}
-
-/** Whether a request names one of the avatar's sessions as its caller, by session claim or caller hint. */
-function claimsSession(request: RpcRequest): boolean {
-  return (
-    isAvatar(recordField(request.orchestrationCompatibilityEvidence, 'agentSessionId')) ||
-    isAvatar(recordField(request.caller, 'agentSessionId'))
-  )
 }
 
 /** Restart methods that act on every offered session when `sessionIds` is left out. */
@@ -92,7 +85,7 @@ export function refuseAvatarBoundary(
   if (!hasGatedSessions()) {
     return null
   }
-  if (claimsSession(request)) {
+  if (claimedCallerSessions(request).some(isGatedSession)) {
     return "This request names the avatar's or a bot's session as its caller, and nothing outside Quirky can act as either."
   }
   if (

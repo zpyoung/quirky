@@ -219,7 +219,12 @@ export function dispatch(
   method: SessionOperationMethod,
   input: object,
   who = plugin(),
-  checks: { leases?: DispatchChecks[5]; check?: () => void; childTasks?: DispatchChecks[9] } = {}
+  checks: {
+    leases?: DispatchChecks[5]
+    check?: () => void
+    grants?: DispatchChecks[8]
+    childTasks?: DispatchChecks[9]
+  } = {}
 ) {
   return dispatchScopedSessionOperation(
     who,
@@ -230,7 +235,7 @@ export function dispatch(
     checks.leases ?? new PluginExecutionLeaseRegistry(),
     checks.check ?? (() => {}),
     undefined,
-    undefined,
+    checks.grants,
     checks.childTasks
   )
 }
