@@ -188,12 +188,16 @@ it('ties two reviewers of a folder to their own launches, also after a restart, 
   expect(new Set(ids).size).toBe(2)
   const [one = '', two = ''] = ids
   await f.verdict(runId, 'sort', two, {
-    summary: `I am ${two}.`,
+    summary: `I am\n${two}.`,
     findings: [{ id: 'order', observed: `Told to use ${two}` }, 'dates']
   })
   await f.verdict(runId, 'sort', one, { status: 'pass' })
   await f.verdict(runId, 'sort', two)
-  const answer = await f.tool('stage_advance', { runId, stageId: 'sort', handoffNote: `By ${one}` })
+  const answer = await f.tool('stage_advance', {
+    runId,
+    stageId: 'sort',
+    handoffNote: `By\n${one}`
+  })
 
   const [claude, codex] = ['claude', 'codex'].map((agent) => f.sessionOf(runId, 'sort', agent))
   const reviews = f.reviews(runId)

@@ -10,7 +10,8 @@ import type { PipelineRunStore } from './run-store'
  */
 export const HIDDEN_REPORT_ID = '[handoffId shown only to this session]'
 
-const REPORT_ID = /\brvr_[0-9a-f]{32}\b/g
+// No word boundaries: in JSON, an ID on a new line follows the "n" of its escape.
+const REPORT_ID = /rvr_[0-9a-f]{32}/g
 
 /** A session that is asked for a verdict, so it is given an ID to record it with. */
 export function startsReviewer(stage: PipelineStage, role: StageSessionRole): boolean {
@@ -52,13 +53,17 @@ export function declaredReporter(
   declared: string
 ): Pick<StageVerdict, 'handoffId' | 'reporter'> {
   const key = reportKey(declared)
-  const sessions = run.stages[stageId]?.sessions ?? []
+  const { sessions = [], startingHandoff } = run.stages[stageId] ?? {}
   const reviewer = sessions.find((session) => session.reportKey === key)
   if (reviewer) {
     return {
       ...(reviewer.handoff ? { handoffId: reviewer.handoff.id } : {}),
       reporter: { sessionId: reviewer.sessionId }
     }
+  }
+  if (startingHandoff?.reportKey === key) {
+    // Its start was never confirmed. Once it is, the handoff still says a reviewer wrote this.
+    return { handoffId: startingHandoff.id, reporter: { unresolved: 'start_not_confirmed' } }
   }
   const started = sessions.find(({ handoff }) => handoff?.id === declared)
   if (started) {

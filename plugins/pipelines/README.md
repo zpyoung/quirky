@@ -119,7 +119,7 @@ Every reviewer that Pipelines starts for a review gate is told a random `handoff
 
 - It says which launch reported, as the agent itself declares. It doesn't prove that another agent did the review, so `independence` stays `unchecked` and no gate, approval or round reads it.
 - Without one, a verdict is recorded as before: `sessionId` is the tool's caller, and time and charge are `{ "unknown": "session_unknown" }`. That covers reviewers started by hand or by a workstream's coordinator, and agents that were already running.
-- An ID that isn't one of this stage's reviewers is never given to another one. On a stage with a handoff such a verdict is refused, as any late result is, unless it names the author that is at work. Otherwise it is recorded, and time and charge say why it belongs to nobody: `handoff_id_unknown`, `handoff_id_of_another_stage` or `handoff_id_of_an_author`.
+- An ID that isn't one of this stage's reviewers is never given to another one. On a stage with a handoff such a verdict is refused, as any late result is, unless it names the author that is at work. Otherwise it is recorded, and time and charge say why it belongs to nobody: `handoff_id_unknown`, `handoff_id_of_another_stage` or `handoff_id_of_an_author`. A verdict that comes before Pipelines knows its reviewer started is recorded the same way, as `start_not_confirmed` on a stage with a handoff and as `handoff_id_unknown` elsewhere.
 - A reviewer that reports again after a repair keeps its charge, and its time is unknown (`started_for_earlier_attempt`).
 - Saved instructions show a placeholder instead of the ID. The run keeps only its digest, and tool answers, history and exports never have it.
 

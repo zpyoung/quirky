@@ -363,6 +363,22 @@ describe('pipeline handoffs', () => {
     )
   })
 
+  it('still passes a rejection on as evidence when it came before the start was confirmed', async () => {
+    const f = new OneOffPipelineRun()
+    await f.start({ handoff: { policy: 'evidence-only' }, gate: { kind: 'reviewer' } })
+    await f.handOver(0)
+    f.workstreams.faults.failNextStartWorkerWithTimeout = true
+    await f.tick()
+    await f.reject(1, 'Empty input still fails.')
+    expect(f.stage.sessions).toHaveLength(1)
+    await f.tick()
+    expect(f.stage.sessions).toHaveLength(2)
+    await f.handOver(1)
+    await f.tick()
+    expect(f.starts.at(-1)?.role).toBe('work')
+    expect(f.starts.at(-1)?.prompt).toContain('Empty input still fails.')
+  })
+
   it('chooses less context when an adaptive stage stops making progress', async () => {
     const f = new OneOffPipelineRun()
     await f.start({ handoff: { policy: 'adaptive' }, gate: { ...shellGate, attempts: 9 } })

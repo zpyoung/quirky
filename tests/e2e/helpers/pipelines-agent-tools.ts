@@ -54,7 +54,7 @@ export async function openPipelinesTools(options: {
     ...manifest.contributes.provides.map(({ handler }) => handler)
   ])
   const context = (kind: string, subject: string) =>
-    // SAFETY: the tools and the background job need only these host capabilities.
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the tools and the background job need only these host capabilities.
     ({
       invocation: { kind, subject, projectKeys: [projectKey] },
       profile: { directory: async () => ({ path: options.profile, generation: 'current' }) },

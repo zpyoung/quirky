@@ -226,17 +226,16 @@ function recordedVisits(
       ]
     }
     const session = matched.get(record.key)
-    const { member, commit, attempt } = record
-    // One that an earlier attempt started was also waiting for the repair.
-    const startedForThis =
-      session && (attempt === null || session.attempt === null || session.attempt === attempt)
+    const { member, commit } = record
+    // Pipelines timed the session it knows, so a time it couldn't tell stays unknown.
+    const inferred = session?.sessionId === record.sessionId ? undefined : session
     return [
       {
         ...shared,
         detector: detector('review', id, revision, session),
         elapsedMs:
           record.elapsedMs ??
-          (startedForThis ? Math.max(0, shared.at - timeOf(session.startedAt)) : null),
+          (inferred ? Math.max(0, shared.at - timeOf(inferred.startedAt)) : null),
         outcome: record.outcome,
         input: commit === null ? null : JSON.stringify([member.key, member.host, commit]),
         runnerMs: null,

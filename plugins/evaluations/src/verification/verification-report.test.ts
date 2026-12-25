@@ -180,6 +180,16 @@ it('says a verdict is a session’s only when no other reviewer was at work, and
       reviews: [review({ sessionId: 'unresolved:handoff_id_unknown', outcome: 'passed' })]
     }
   )
+  fixture.commit(
+    'SHOP-4',
+    { runId: 'untimed' },
+    {
+      stages: reviewed([
+        session('ahead', 'check', 2, { ...open, startedAt: '2026-08-01T10:21:00.000Z' })
+      ]),
+      reviews: [review({ sessionId: 'ahead', outcome: 'passed', elapsedMs: null })]
+    }
+  )
   await fixture.sync()
   const visits = (runId: string) =>
     verify(fixture)
@@ -196,6 +206,9 @@ it('says a verdict is a session’s only when no other reviewer was at work, and
     ['claude', 'unmatched', ['chg_only']],
     [null, 'passed', []]
   ])
+  // Its host's clock is ahead, so nobody knows how long it took. That isn't no time at all.
+  const untimed = verify(fixture).attribution.visits.filter(({ runId }) => runId === 'untimed')
+  expect(untimed).toMatchObject([{ chargeIds: ['chg_ahead'], elapsedMs: null }])
   // It rejected the work without a finding, which is still something to decide.
   expect(verify(fixture).attribution.objections).toMatchObject([
     { name: 'review:reviewer', state: 'unresolved', issues: ['linear:SHOP-2'] }
