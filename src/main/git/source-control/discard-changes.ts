@@ -57,7 +57,7 @@ export async function discardChanges(
           return
         }
       }
-      await cleanUntrackedPaths(worktreePath, [targetPath], options)
+      await cleanUntrackedPaths(worktreePath, [targetPath], '-ffdx', options)
     })
   } finally {
     invalidateGitReadCaches()
@@ -67,11 +67,12 @@ export async function discardChanges(
 async function cleanUntrackedPaths(
   worktreePath: string,
   filePaths: readonly string[],
+  cleanFlags: '-fdx' | '-ffdx',
   options: GitRuntimeOptions = {}
 ): Promise<void> {
   // Why: Git pathspec cleanup avoids raw recursive deletion through symlinked parents.
-  // A pathspec-free `clean -ffdx` would sweep the whole worktree; the chunker emits no empty chunk.
-  const commands = bulkPathspecCommands(['clean', '-ffdx', '--'], filePaths)
+  // A pathspec-free `clean` would sweep the whole worktree; the chunker emits no empty chunk.
+  const commands = bulkPathspecCommands(['clean', cleanFlags, '--'], filePaths)
   for (const args of commands) {
     await gitExecFileAsync(args, { ...gitOptionsForWorktree(worktreePath, options) })
   }
@@ -128,7 +129,8 @@ export async function bulkDiscardChanges(
             : []
         const pathsToClean = [...untrackedPaths, ...removedIntentToAddPaths]
         if (pathsToClean.length > 0) {
-          await cleanUntrackedPaths(worktreePath, pathsToClean, options)
+          // Why: a single -f makes git skip nested repos and worktrees, which only a single-path discard may delete.
+          await cleanUntrackedPaths(worktreePath, pathsToClean, '-fdx', options)
         }
       },
       async () => {

@@ -57,6 +57,7 @@ const CALLER_EDGES: [string, string, string, string][] = [
   ['worker', 'stop_unknown', 'failed', 'worker-report-settlement.ts'],
   ['worker', 'ready', 'stopping', 'worker-dispatch-stop.ts'],
   ['worker', 'start_unknown', 'stopping', 'worker-dispatch-stop.ts'],
+  ['worker', 'stop_unknown', 'stopping', 'worker-dispatch-stop.ts'],
   ['worker', 'stopping', 'stopped', 'worker-dispatch-stop.ts'],
   ['worker', 'stop_unknown', 'stopped', 'worker-dispatch-stop.ts'],
   ['worker', 'stopping', 'ready', 'worker-dispatch-stop.ts'],

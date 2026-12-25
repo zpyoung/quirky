@@ -13,6 +13,7 @@ import {
   MercuryNativeConnection,
   MercuryProtocolError
 } from './mercury-native-connection'
+import { mercuryProfileKey, mercuryProfilePaths } from './mercury-profile-store'
 import { MercurySessionClient, type MercurySessionClientDeps } from './mercury-session-client'
 import { MercurySessionService } from './mercury-session-service'
 import { MercuryStalePromptError } from './mercury-session-chat'
@@ -310,6 +311,8 @@ describe('sessions, submissions and receipts', () => {
     expect(r.fake.methods('prompt.submit')).toHaveLength(1)
     expect(effects).toHaveLength(1)
     await until(() => r.leases.at(-1)?.holds.size === 0, 'the owner let go')
+    // nothing can settle it any more, so it can't hold up a reset or a connection change
+    expect(await countUnsettledAdmissions(r.root)).toBe(0)
   })
 
   it('never resends on silence, and adopts an admission the owner makes long after the send', async () => {
@@ -327,6 +330,7 @@ describe('sessions, submissions and receipts', () => {
     expect(r.fake.methods('session.resume').length).toBeGreaterThan(1)
     expect(r.fake.methods('prompt.submit')).toHaveLength(1)
     expect(r.fake.sessionIds().flatMap((id) => r.fake.session(id).admissions)).toEqual([])
+    expect(await countUnsettledAdmissions(r.root)).toBe(1)
     r.fake.releaseDelayed()
     await until(() => (chat.admissions()[0]?.admissionId ?? null) !== null, 'the late admission')
     const session = r.fake.onlySession()
@@ -638,7 +642,7 @@ describe('policy revisions', () => {
     return { policyId: 'quirky-avatar', revision, actor: 'quirky-host', role: 'avatar', tools: [] }
   }
 
-  it('fences the client a newer revision replaces before the new one binds, and refuses older ones', async () => {
+  async function serviceRig() {
     const fake = await new FakeMercuryNativeGateway().listen()
     const mercuryRoot = await mkdtemp(join(tmpdir(), 'mercury-revisions-'))
     const service = new MercurySessionService({
@@ -652,6 +656,11 @@ describe('policy revisions', () => {
       await fake.close()
       await rm(mercuryRoot, { recursive: true, force: true })
     })
+    return { fake, mercuryRoot, service }
+  }
+
+  it('fences the client a newer revision replaces before the new one binds, and refuses older ones', async () => {
+    const { fake, service } = await serviceRig()
     const first = await service.client(REF, grant(1))
     const stale = await first.chat('chat-1', { title: 'Avatar', cwd: null })
     expect(await service.client(REF)).toBe(first)
@@ -677,6 +686,30 @@ describe('policy revisions', () => {
         tools: [{ name: 'terminal', source: 'builtin', required: false }]
       })
     ).rejects.toThrow(/higher revision/)
+  })
+
+  it('neither resends nor stays held by a send its profile was stopped under', async () => {
+    const { fake, mercuryRoot, service } = await serviceRig()
+    const open = async () =>
+      (await service.client(REF)).chat('chat-1', { title: 'Avatar', cwd: null })
+    const stopped = await open()
+    fake.delay.add('prompt.submit')
+    const cut = stopped.submit('Say hello once.')
+    await until(() => fake.methods('prompt.submit').length === 1, 'the send')
+    await service.close(REF, 'profile-stopped')
+    expect((await cut).state).toBe('unconfirmed')
+    fake.restart()
+
+    const next = await open()
+    expect([stopped.isFenced, next.isFenced]).toEqual([true, false])
+    expect(next.admissions()).toMatchObject([{ state: 'submitting', unconfirmed: true }])
+    const { root } = mercuryProfilePaths(mercuryRoot, mercuryProfileKey(REF))
+    expect(await countUnsettledAdmissions(root)).toBe(0)
+    expect((await next.submit('Carry on.')).state).toBe('admitted')
+    expect(fake.methods('prompt.submit').map(({ params }) => params.text)).toEqual([
+      'Say hello once.',
+      'Carry on.'
+    ])
   })
 })
 
@@ -853,6 +886,31 @@ describe('a profile whose session record is full', () => {
 
     expect(await r.store.session('lost')).toBeNull()
     expect(await r.client.recordedAdmissions('lost')).toEqual([])
+  })
+
+  it('keeps a chat whose send was never answered only until a later owner holds nothing for it', async () => {
+    const r = await rig(undefined, undefined, (key) => key !== 'lost')
+    await record(
+      r,
+      Array.from({ length: 255 }, (_, index) => recorded(`used-${index}`))
+    )
+    const lost = await r.client.chat('lost', { title: 'Scheduled', cwd: null })
+    r.fake.onSubmit = ({ session, admission }) => r.fake.complete(session, admission, 'Done.')
+    r.fake.withhold.add('prompt.submit')
+    r.fake.muted = true
+    expect((await lost.submit('Run the migration.')).state).toBe('unconfirmed')
+    r.fake.muted = false
+    await expect(r.client.chat('next', { title: 'Scheduled', cwd: null })).rejects.toThrow(
+      /as many sessions as Quirky tracks/
+    )
+
+    await restartOwner(r)
+    await until(() => lost.admissions()[0]?.authorityEpoch !== null, 'the later owner to answer')
+    await lost.flush()
+    await r.client.chat('next', { title: 'Scheduled', cwd: null })
+
+    expect(await r.store.session('lost')).toBeNull()
+    expect(r.fake.methods('prompt.submit')).toHaveLength(1)
   })
 })
 

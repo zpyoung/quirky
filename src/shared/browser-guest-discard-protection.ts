@@ -1,8 +1,11 @@
 export const BROWSER_GUEST_EDIT_REPORT_CHANNEL = 'browser:guestEditReport'
 
-export type BrowserGuestVisibilityReport = {
+export type BrowserGuestIdentity = {
   browserPageId: string
   webContentsId: number
+}
+
+export type BrowserGuestVisibilityReport = BrowserGuestIdentity & {
   generation: number
   /** Null until the pane has decided; a null page is never freed. */
   visible: boolean | null
