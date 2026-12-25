@@ -116,6 +116,10 @@ it('gives a request one correction, whoever asks, how often, or after a restart'
   const [allowed, ...more] = answers.flatMap((each) => (each.action === 'correct' ? [each] : []))
   expect(more).toEqual([])
   expect(allowed).toMatchObject({ remaining: 0, message: expect.stringContaining('Unit tests') })
+  // What else is open comes along as evidence, and asks for nothing.
+  expect(allowed?.message).toContain(
+    'For your information only, these have no current pass:\n- Rendered UI: not verified\n- Benchmarks: skipped\n\nFix the cause'
+  )
   const { operationId } = allowed!
   const spent = { action: 'finish', reason: 'spent', remaining: 0, operationId }
 

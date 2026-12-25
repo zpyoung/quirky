@@ -1,16 +1,18 @@
-import { useMemo } from 'react'
+import { useContext, useMemo } from 'react'
 import { translate } from '@/i18n/i18n'
 import { useStructuredAgentSessionHostCapabilityState } from '@/runtime/structured-agent-session-host-capability'
 import { readTurnChangesReview } from '../../../../../shared/turn-changes-review'
 import { AGENT_SESSION_CHECKLIST_CAPABILITY } from '../../../../../shared/verification-checklist'
 import type { RenderItemOf } from '../chat-turns'
 import { useChatTurnEnv } from '../turn/chat-turn-env'
+import { UncheckedChangesContext } from '../turn/unchecked-changes-context'
 import { Card, Delta } from './Card'
 import { fileCountLabel } from './turn-changes-card-labels'
 import { TurnChangesCommentBar } from './TurnChangesCommentBar'
 import { TurnChangesFileRow } from './TurnChangesFileRow'
 import { TurnChangesReviewCard } from './TurnChangesReviewCard'
 import { turnCommentKey } from './turn-comment-store'
+import { useChecklistWaitOver } from './use-checklist-wait-over'
 
 /**
  * What one turn changed. Rows of a git-snapshot card open to the file's patch when the host can
@@ -26,26 +28,34 @@ export function ChangesCard({ item }: { item: RenderItemOf<'turn-changes'> }): R
       ) : (
         <UnreviewedChangesCard item={item} />
       )}
-      {item.body.files.length > 0 ? <OlderHostChecksNote /> : null}
+      {item.body.files.length > 0 ? <NoVerdictNote item={item} /> : null}
     </>
   )
 }
 
-/** Without this, a host that can't judge checks looks like one with nothing to report. */
-function OlderHostChecksNote(): React.JSX.Element | null {
+/** Says that these changes have no verdict, which would otherwise look like nothing to report. The
+ *  host doesn't say why: the folder can list no checks, or the chat can be older than the list. */
+function NoVerdictNote({ item }: { item: RenderItemOf<'turn-changes'> }): React.JSX.Element | null {
   const { target } = useChatTurnEnv()
   const capability = useStructuredAgentSessionHostCapabilityState(
     target,
     AGENT_SESSION_CHECKLIST_CAPABILITY
   )
-  return capability === 'unsupported' ? (
-    <p className="mt-1 px-1 text-xs text-chat-foreground-faint">
-      {translate(
-        'components.chat.checks.olderHost',
-        'This host’s Quirky is older and can’t check these changes.'
-      )}
-    </p>
-  ) : null
+  const unchecked = useContext(UncheckedChangesContext) === item.itemId
+  const judged = useChecklistWaitOver(item.observedAt)
+  const words =
+    capability === 'unsupported'
+      ? translate(
+          'components.chat.checks.olderHost',
+          'This host’s Quirky is older and can’t check these changes.'
+        )
+      : capability === 'supported' && unchecked && judged
+        ? translate(
+            'components.chat.checks.noChecks',
+            'No verdict: Quirky hasn’t judged these changes. It judges a turn when the folder lists checks under checks: in quirky.yaml.'
+          )
+        : null
+  return words ? <p className="mt-1 px-1 text-xs text-chat-foreground-faint">{words}</p> : null
 }
 
 function UnreviewedChangesCard({

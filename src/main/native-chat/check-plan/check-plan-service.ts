@@ -3,7 +3,6 @@
 // WHY IT NEVER STARTS A CHECK: a run costs the owner's machine and can change files, so only the
 // agent's own approved tool calls and CI run one. This reads what they did and decides what it means.
 
-import { createHash } from 'node:crypto'
 import { readFile } from 'node:fs/promises'
 import type { CheckExpectation, CheckResult } from '../../../packages/plugin-sdk/check-results'
 import { isSameCheckInput } from '../../../packages/plugin-sdk/check-results'
@@ -11,7 +10,7 @@ import type { AgentJournalToolCallItem } from '../../../shared/agent-session-jou
 import type { ChatReviewLink } from '../../../shared/native-chat-review'
 import { resolveRepoConfigPathAsync } from '../../../shared/repo-config-paths'
 import type { StructuredAgentSessionLogger } from '../agent-session-wire/structured-agent-session-logger'
-import { planChecks, type CheckPlan } from './check-plan'
+import { coveredFiles, planChecks, type CheckPlan } from './check-plan'
 import {
   approvedRequirementsSchema,
   CHECK_SUGGESTION_LIMIT,
@@ -20,8 +19,14 @@ import {
   type CheckSuggestion,
   type RequirementCoverage
 } from './check-plan-inputs'
-import type { CheckPlanRecords, StoredCheck, StoredCheckPlan } from './check-plan-records'
-import { digestOf, readCheckPolicy, type CheckPolicy, type PolicyCheck } from './check-policy'
+import type { CheckPlanRecords, StoredCheck } from './check-plan-records'
+import {
+  digestOf,
+  policyInForce,
+  readCheckPolicy,
+  type CheckPolicy,
+  type PolicyCheck
+} from './check-policy'
 import {
   checkExpectation,
   judgeChecks,
@@ -30,11 +35,13 @@ import {
   type JudgedChecks
 } from './check-verdicts'
 import { ciOutcome, type ReadCiChecks } from './ci-check-evidence'
-import { permittedRun, type PermittedRun } from './command-words'
+import { permittedRun } from './command-words'
+import { evidenceId } from './evidence-id'
 import { endOf } from './finished-check-run'
 import {
   changedSince,
   commitCheckInput,
+  MOVED_ON,
   readWorkspaceCheckInput,
   workspaceCommit,
   type WorkspaceCheckInput
@@ -85,10 +92,6 @@ type LiveCheck = {
   files: string[]
   result: CheckResult
   blocked: string | null
-}
-
-function evidenceId(itemId: string): string {
-  return `run:${createHash('sha256').update(itemId).digest('hex').slice(0, 24)}`
 }
 
 export class CheckPlanService {
@@ -210,7 +213,10 @@ export class CheckPlanService {
     if (directory === null || !stored) {
       return { read: false, waiting: false }
     }
-    const { policy } = policyInForce(stored, await this.readPolicyText(directory))
+    const { policy } = policyInForce(
+      stored.baseline.policyText,
+      await this.readPolicyText(directory)
+    )
     const checks = (policy?.checks ?? []).filter(({ ci }) => ci)
     const commit = checks.length > 0 ? await workspaceCommit(directory) : null
     const statuses = () => {
@@ -305,19 +311,27 @@ export class CheckPlanService {
     })
   }
 
-  /** What the workspace's present contents still need; null when the chat has nothing to check. */
-  async judge(sessionId: string): Promise<JudgedChecks<StoredCheck> | null> {
+  /** What the workspace's present contents still need; null when the chat has nothing to check.
+   *  `laterCalls`, asked once the files are read, are calls this judgement isn't about. Their runs
+   *  don't count, and neither do files they may have changed. */
+  async judge(
+    sessionId: string,
+    laterCalls: () => ReadonlySet<string> = () => new Set()
+  ): Promise<JudgedChecks<StoredCheck> | null> {
     await this.settled(sessionId)
     const situation = await this.situation(sessionId)
     if (!situation || (!situation.policy && !this.hasProposals(sessionId, situation))) {
       return null
     }
+    const later = laterCalls()
     const { plan, bindings, requirements, impactKnown } = situation
     return judgeChecks({
       plan,
-      bindings,
+      bindings: later.size === 0 ? bindings : { ...bindings, input: MOVED_ON },
       requirements,
-      records: this.deps.records.results(sessionId),
+      records: this.deps.records
+        .results(sessionId)
+        .filter(({ id }) => !later.has(id.split('#')[0] ?? id)),
       impactKnown,
       now: this.now()
     })
@@ -355,7 +369,7 @@ export class CheckPlanService {
       return null
     }
     const text = await this.readPolicyText(directory)
-    const { policy } = policyInForce(stored, text)
+    const { policy } = policyInForce(stored.baseline.policyText, text)
     const matched = (policy?.checks ?? []).flatMap((check) => {
       const read = check.run && permittedRun(run.command, check.run, directory, run.cwd)
       return read ? [{ check, read }] : []
@@ -371,7 +385,7 @@ export class CheckPlanService {
     const confirmed = !live.ended
     const checks = matched.map(({ check, read }): LiveCheck => {
       const expected = checkExpectation(
-        { check, files: coveredFiles(situation.plan, check, read) },
+        { check, files: coveredFiles(situation.plan, check.id, read.files) },
         situation.bindings
       )
       const result: CheckResult = {
@@ -380,7 +394,7 @@ export class CheckPlanService {
         status: 'pending',
         reason: null,
         observedAt: this.time(),
-        evidence: [{ id: evidenceId(run.itemId), digest: null }]
+        evidence: [{ id: evidenceId('run', run.itemId), digest: null }]
       }
       const recordId = `${run.itemId}#${check.id}`
       this.deps.records.saveResult(sessionId, recordId, { result, files: read.files, urls: {} })
@@ -425,7 +439,7 @@ export class CheckPlanService {
             ? { status: 'unavailable' as const, reason: doubt }
             : end),
           observedAt: this.time(),
-          evidence: [{ id: evidenceId(itemId), digest }]
+          evidence: [{ id: evidenceId('run', itemId), digest }]
         },
         files,
         urls: {}
@@ -450,7 +464,7 @@ export class CheckPlanService {
       policy,
       current,
       changed: policyChanged
-    } = policyInForce(stored, await this.readPolicyText(directory))
+    } = policyInForce(stored.baseline.policyText, await this.readPolicyText(directory))
     const wanted = policy || requirements.coverage !== 'none' || stored.suggestions.length > 0
     if (!wanted) {
       return null
@@ -539,22 +553,4 @@ export class CheckPlanService {
   private warn(message: string, sessionId: string, error: unknown): void {
     this.deps.logger.warn(message, { scope: 'check-plan', sessionId, error })
   }
-}
-
-/** The list the chat started with stays in force, so an agent can't lower its own bar. */
-function policyInForce(stored: StoredCheckPlan, text: string | null) {
-  const started =
-    stored.baseline.policyText === null ? null : readCheckPolicy(stored.baseline.policyText)
-  const current = text === null ? null : readCheckPolicy(text)
-  return {
-    policy: started ?? current,
-    current,
-    changed: started?.digest !== current?.digest
-  }
-}
-
-/** The planned files when the run named them all, and otherwise only what it did name. */
-function coveredFiles(plan: CheckPlan, check: PolicyCheck, run: PermittedRun): string[] {
-  const planned = plan.checks.find((each) => each.check.id === check.id)?.files
-  return planned?.every((file) => run.files.includes(file)) ? planned : run.files
 }

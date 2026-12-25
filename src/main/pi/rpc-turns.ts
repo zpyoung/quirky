@@ -202,7 +202,7 @@ export class PiRpcTurns {
       case 'tool_execution_update':
       case 'tool_execution_end':
         this.touch()
-        this.deps.lane.apply(this.messages.tool(frame))
+        this.deps.lane.apply(this.messages.tool(frame, this.stopped))
         this.deps.data?.tool(frame)
         this.deps.subagents?.tool(frame, this.active, at)
         return

@@ -194,3 +194,9 @@ export function planChecks(plan: CheckPlanInput): CheckPlan {
   }
   return { checks, gaps }
 }
+
+/** The planned files when the run named them all, and otherwise only what it did name. */
+export function coveredFiles({ checks }: CheckPlan, checkId: string, named: string[]): string[] {
+  const planned = checks.find(({ check }) => check.id === checkId)?.files
+  return planned?.every((file) => named.includes(file)) ? planned : named
+}

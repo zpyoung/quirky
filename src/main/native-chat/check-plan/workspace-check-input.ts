@@ -23,6 +23,10 @@ const unavailable = (reason: string): WorkspaceCheckInput => ({
   input: { kind: 'unavailable', reason }
 })
 
+/** Another request may have changed the files before this one's could be read. */
+export const FILES_MOVED_ON = 'files_moved_on'
+export const MOVED_ON: CheckInput = { kind: 'unavailable', reason: FILES_MOVED_ON }
+
 class FolderTooLarge extends Error {}
 
 async function fileDigest(path: string, spend: (bytes: number) => void): Promise<string> {

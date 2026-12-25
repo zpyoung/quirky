@@ -16,7 +16,7 @@ function exitCodeOf(call: AgentJournalToolCallItem): number | undefined {
 
 export function endOf(
   call: AgentJournalToolCallItem,
-  { busyExit }: PolicyCheck
+  { busyExit }: Pick<PolicyCheck, 'busyExit'>
 ): { status: CheckStatus; reason: string | null } {
   const exit = exitCodeOf(call)
   if (agentJournalToolCallLifecycle(call) === 'interrupted') {

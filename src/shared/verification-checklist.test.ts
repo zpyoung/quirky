@@ -4,9 +4,10 @@ import { projectStructuredItemToNativeChat } from './structured-agent-session-pr
 import {
   readVerificationChecklist,
   verificationChecklistBody,
+  type VerificationChecklist,
   type VerificationCorrection
 } from './verification-checklist'
-import { STALE_PASS_CHECKLIST } from './verification-checklist.test-fixture'
+import { STALE_PASS_CHECKLIST, STALE_PASS_CLAIM } from './verification-checklist.test-fixture'
 
 const row = (checklist: unknown) => ({
   itemId: 'checks',
@@ -84,6 +85,23 @@ it('drops only a correction that a newer host words differently', () => {
   expect(
     readVerificationChecklist({ ...known, correction: { ...correction, outcome: 'split' } })
   ).toEqual(STALE_PASS_CHECKLIST)
+})
+
+it('drops only a claim that a newer host words differently', () => {
+  const known = { ...STALE_PASS_CHECKLIST, claim: STALE_PASS_CLAIM }
+  expect(readVerificationChecklist(known)).toEqual(known)
+  const [warning] = STALE_PASS_CLAIM.warnings
+  const claim = { ...STALE_PASS_CLAIM, warnings: [{ ...warning, kind: 'waived' }] }
+  expect(readVerificationChecklist({ ...known, claim })).toEqual(STALE_PASS_CHECKLIST)
+})
+
+it('warns a client without the card of a claim that nothing independent backs', () => {
+  const said = (more: Partial<VerificationChecklist>) =>
+    verificationChecklistBody({ ...STALE_PASS_CHECKLIST, claim: STALE_PASS_CLAIM, ...more }).text
+  const warned = 'The agent finished, but 2 of them have no current independent pass.'
+  expect(said({})).toContain(warned)
+  expect(said({ claim: { ...STALE_PASS_CLAIM, warnings: [] } })).not.toContain('The agent finished')
+  expect(said({ superseded: true })).not.toContain('The agent finished')
 })
 
 it('reaches a phone’s transcript with the same items', () => {

@@ -57,6 +57,8 @@ export { pluginHarnessCapabilities, pluginHarnessSources } from './src/main/plug
 export { forkLanguageServer, languageServerInstalled } from './src/main/language-navigation/language-server-fork'
 export { WorkspaceLanguageServers } from './src/main/language-navigation/workspace-language-servers'
 export { PluginLanguageNavigation } from './src/main/plugins/plugin-language-navigation'
+export { chatTurnTraces } from './src/main/trace-observation/chat-turn-trace'
+export { chatReviewLink, chatReviewNoticeBody } from './src/shared/native-chat-review'
 export { observedChatCollection } from './src/main/trace-observation/observed-chat-collection'
 export { TraceObservationService } from './src/main/trace-observation/trace-observation-service'
 export { traceCostReport } from './src/main/trace-observation/trace-cost-report'
@@ -67,6 +69,7 @@ export { createHostViews } from './src/main/native-chat/agent-session-wire/struc
 export { projectChatTurns } from './src/renderer/src/components/chat/chat-turns'
 export { projectStructuredItemsToNativeChat } from './src/shared/structured-agent-session-projection'
 export { structuredAgentSessionCommandTurn } from './src/shared/structured-agent-session-command-turn-identity'
+export { AGENT_SESSION_RESTART_CONTINUATION_MESSAGE } from './src/shared/agent-session-restart-continuation'
 export { agentJournalSubmissionKey } from './src/shared/agent-session-journal-item-key'
 export { AgentSessionRecoveryCapsule } from './src/main/runtime/agent-session-recovery-capsule'
 export { StructuredAgentRegistry } from './src/main/native-chat/agent-session-wire/structured-agent-registry'
@@ -269,6 +272,7 @@ export async function branchBack(chat, reply = 0) {
  * `model` adds to what Pi knows of the stand-in.
  * `contextResources` stands in for Project Resources: it answers a chat's resource entries.
  * `openWith` opens the chat instead, over the same program, plugin, store and records.
+ * `chatTurnTrace` is what the host's Observe says of a turn.
  */
 export async function openHost(
   host,
@@ -289,6 +293,7 @@ export async function openHost(
     repository,
     keepRecentTokens,
     contextResources,
+    chatTurnTrace,
     api = 'anthropic-messages',
     anyFormat = api !== 'anthropic-messages',
     contextWindow = 200_000,
@@ -447,7 +452,11 @@ export async function openHost(
       BEGIN INSERT INTO proof_commands VALUES (NEW.params); END;`)
   const chats = []
   let workspace = project
-  const resolveWorkspacePath = async () => workspace
+  let workspaceHeld = Promise.resolve()
+  const resolveWorkspacePath = async () => {
+    await workspaceHeld
+    return workspace
+  }
   let checks
   let views
   const startObservers = () => {
@@ -455,7 +464,8 @@ export async function openHost(
       store,
       journalDatabase,
       resolveWorkspacePath,
-      logger
+      logger,
+      chatTurnTrace
     }))
     const chatOf = (id) => chats.find(({ sessionId }) => sessionId === id)
     const adapter = { showsReports: (id) => chatOf(id).adapter.showsReports(id) }
@@ -557,6 +567,13 @@ export async function openHost(
       /** What a restarted Quirky does: it knows only what the last one stored. */
       restartChecks: startObservers,
       extensionFile,
+      /** Keeps this Quirky from reaching the workspace until the answer is called, as a slow disk
+       *  would. The program isn't held. */
+      holdWorkspace() {
+        const { promise, resolve } = Promise.withResolvers()
+        workspaceHeld = promise
+        return resolve
+      },
       /** The format of the model requests from the next start on. */
       speak,
       /** The chat's records on this host. */
