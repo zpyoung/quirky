@@ -14,7 +14,11 @@ export type ResourceContext = Pick<
 > & {
   liveResources: Pick<Context['liveResources'], 'open' | 'subscribe' | 'next' | 'release'>
   resourceViews: Pick<Context['resourceViews'], 'open'>
-  sessions: Pick<Context['sessions'], 'agents' | 'launch' | 'receipt' | 'draftLoop' | 'loopStart'>
+  sessions: Pick<
+    Context['sessions'],
+    'agents' | 'launch' | 'receipt' | 'draftLoop' | 'loopStart' | 'inspect'
+  >
+  workspaceTabs: Pick<Context['workspaceTabs'], 'find'>
 }
 
 export type ApprovedProject = {

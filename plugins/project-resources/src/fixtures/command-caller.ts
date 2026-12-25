@@ -97,7 +97,9 @@ export function prepareResourceCommands() {
       receipt: Mock<ResourceContext['sessions']['receipt']>
       draftLoop: Mock<ResourceContext['sessions']['draftLoop']>
       loopStart: Mock<ResourceContext['sessions']['loopStart']>
+      inspect: Mock<ResourceContext['sessions']['inspect']>
     }
+    tabs: { find: Mock<ResourceContext['workspaceTabs']['find']> }
   } = {
     directory: '',
     approved: [],
@@ -115,8 +117,10 @@ export function prepareResourceCommands() {
       launch: vi.fn(),
       receipt: vi.fn(),
       draftLoop: vi.fn(),
-      loopStart: vi.fn()
-    }
+      loopStart: vi.fn(),
+      inspect: vi.fn()
+    },
+    tabs: { find: vi.fn() }
   }
   beforeEach(() => {
     host.directory = mkdtempSync(join(tmpdir(), 'project-resources-'))
@@ -146,6 +150,17 @@ export function prepareResourceCommands() {
     host.sessions.receipt.mockReset().mockResolvedValue({ state: 'missing' })
     host.sessions.draftLoop.mockReset().mockResolvedValue({ result: 'opened' })
     host.sessions.loopStart.mockReset().mockResolvedValue({ state: 'draft' })
+    host.sessions.inspect.mockReset().mockResolvedValue({
+      found: false,
+      state: 'missing',
+      workspaceId: null,
+      hostId: null,
+      waitingReason: null
+    })
+    host.tabs.find.mockReset().mockImplementation(async ({ items }) => ({
+      neverOpened: false,
+      items: items.map(() => ({ state: 'absent' }))
+    }))
   })
   afterEach(() => {
     vi.useRealTimers()
@@ -186,6 +201,7 @@ export function prepareResourceCommands() {
       projectActivity: host.projectActivity,
       availability: host.availability,
       sessions: host.sessions,
+      workspaceTabs: host.tabs,
       projects: { catalog: async () => catalog() },
       profile: { directory: async () => ({ path: host.directory, generation: 'one' }) }
     }
