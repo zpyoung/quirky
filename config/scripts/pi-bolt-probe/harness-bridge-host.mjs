@@ -100,12 +100,14 @@ export async function packPiBolt({ packPlugin }, version, folder) {
   return release
 }
 
-/** The plugin's extension as `quirky plugin pack` builds it, or another over the same SDK. */
+/** The extension of a plugin that `packPiBolt` released. */
+export const releasedExtension = (release) =>
+  readFileSync(path.join(release, 'extension/index.mjs'), 'utf8')
+
+/** An extension that misbehaves on purpose, over the plugin's own modules and SDK. */
 export async function buildExtension(source) {
   const { outputFiles } = await build({
-    ...(source
-      ? { stdin: { contents: source, resolveDir: path.join(PLUGIN_DIR, 'src/extension') } }
-      : { entryPoints: [path.join(PLUGIN_DIR, 'src/extension/pi-bolt.ts')] }),
+    stdin: { contents: source, resolveDir: path.join(PLUGIN_DIR, 'src/extension') },
     alias: { '@quirky/plugin-sdk/harness-bridge': SDK_ENTRY },
     bundle: true,
     platform: 'neutral',
