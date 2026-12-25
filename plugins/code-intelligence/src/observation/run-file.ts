@@ -1,7 +1,12 @@
-import { randomUUID } from 'node:crypto'
 import type { IndexContext } from '../refresh/index-context'
-import { WorkspaceSource } from '../refresh/workspace-source'
+import { readWorkspaceFile, WorkspaceFileUnreadable } from '../refresh/workspace-file'
 import type { RunFile } from './observation-contract'
+
+const REASONS = {
+  unavailable: 'export_unavailable',
+  source_changed: 'source_changed',
+  oversized: 'oversized_export'
+} as const satisfies Record<WorkspaceFileUnreadable['reason'], string>
 
 /** Why a file that a run left behind can't be used. The reason names no file. */
 export class RunFileUnreadable extends Error {
@@ -22,26 +27,12 @@ export async function runFileText(
   if ('text' in chosen) {
     return chosen.text
   }
-  const { relativePath, contentDigest } = chosen
-  const source = await WorkspaceSource.open(
-    context,
-    { projectKey, workspaceId, tree: 'working', overlays: [] },
-    randomUUID(),
-    { kind: 'files', files: [{ relativePath, ...(contentDigest ? { contentDigest } : {}) }] }
-  )
   try {
-    const [entry] = await source.entries(context)
-    if (!entry || entry.relativePath !== relativePath) {
-      throw new RunFileUnreadable('export_unavailable')
-    }
-    if (contentDigest !== undefined && entry.contentDigest !== contentDigest) {
-      throw new RunFileUnreadable('source_changed')
-    }
-    if (entry.bytes > maxBytes) {
-      throw new RunFileUnreadable('oversized_export')
-    }
-    return await source.text(context, entry)
-  } finally {
-    await source.close(context)
+    const { text } = await readWorkspaceFile(context, projectKey, workspaceId, chosen, maxBytes)
+    return text
+  } catch (error) {
+    throw error instanceof WorkspaceFileUnreadable
+      ? new RunFileUnreadable(REASONS[error.reason])
+      : error
   }
 }

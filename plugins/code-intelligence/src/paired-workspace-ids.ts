@@ -1,6 +1,7 @@
 import { createHmac, randomBytes } from 'node:crypto'
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { withoutHostPaths } from '@quirky/plugin-sdk/paired-text'
 import type { OpenIndex } from './flow-provider'
 import { approvalOf } from './project-approval'
 import type { IndexContext } from './refresh/index-context'
@@ -44,6 +45,34 @@ function withWorkspaceIds(value: unknown, rename: (workspaceId: string) => strin
         : [name, withWorkspaceIds(child, rename)]
     })
   )
+}
+
+const WORKSPACE_FIELDS: ReadonlySet<string> = new Set(['workspaceId', 'workspaces'])
+
+function redacted(value: object): object {
+  return Array.isArray(value)
+    ? value.map(shownToDevice)
+    : Object.fromEntries(
+        Object.entries(value).map(([name, child]) => [
+          name,
+          WORKSPACE_FIELDS.has(name) ? child : shownToDevice(child)
+        ])
+      )
+}
+
+function shownToDevice(value: unknown): unknown {
+  if (typeof value === 'string') {
+    return withoutHostPaths(value)
+  }
+  return typeof value === 'object' && value !== null ? redacted(value) : value
+}
+
+/**
+ * Leaves host paths out of words that people wrote, for a paired device. The IDs of workspaces stay
+ * as they are, because `withPairedWorkspaceIds` has to find them after this.
+ */
+export function withoutPairedPaths({ invocation }: IndexContext, answer: object): object {
+  return invocation?.kind === 'paired-device' ? redacted(answer) : answer
 }
 
 export type Answering<Caller> = (
