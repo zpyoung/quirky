@@ -568,21 +568,37 @@ const deletedSuccessor = {
 }
 
 const bounded = {
-  title: 'a fresh start keeps a read-only chat read-only, and has no limits, as a fork has none',
+  title:
+    'a fresh start keeps a read-only chat read-only, and says which limits end with the old one',
   files: FILES,
   reply: answers([['Fix the retries in', ['I looked.']]]),
   async run(chat) {
     const held = { v: 1, isIsolated: true, access: 'read-only' }
-    const boundsAfter = async (sessionId, bounds) => {
+    const shownWith = async (sessionId, bounds) => {
       await chat.create(sessionId, REQUEST)
       await chat.settled(sessionId, 1)
       await chat.bound(sessionId, bounds)
-      const { previewId } = await preview(chat, sessionId)
-      const started = await start(chat, previewId, { sessionId })
-      return (await chat.record(started.sessionId)).bounds
+      return preview(chat, sessionId)
     }
-    assert.deepEqual(await boundsAfter(OLD, { ...held, costMicros: 5_000_000 }), held)
-    assert.equal(await boundsAfter('session-timed', { v: 1, activeMs: 3_600_000 }), null)
+    const boundsAfter = async (sessionId, bounds) => {
+      const { previewId, endingLimits } = await shownWith(sessionId, bounds)
+      const started = await start(chat, previewId, { sessionId })
+      return { endingLimits, bounds: (await chat.record(started.sessionId)).bounds }
+    }
+    assert.deepEqual(await boundsAfter(OLD, { ...held, costMicros: 5_000_000 }), {
+      endingLimits: ['cost'],
+      bounds: held
+    })
+    assert.deepEqual(await boundsAfter('session-timed', { v: 1, activeMs: 3_600_000 }), {
+      endingLimits: ['time'],
+      bounds: null
+    })
+    // Of a newer Quirky, and nobody here can say what else it holds the chat to.
+    const newer = { ...held, maxTurns: 3 }
+    assert.deepEqual(await shownWith('session-newer', newer), { ok: false, reason: 'unsupported' })
+    const before = await chat.chats()
+    assert.equal((await chat.mutate('agentSession.fork', 'session-newer', {})).ok, false)
+    assert.deepEqual(await chat.chats(), before)
   }
 }
 

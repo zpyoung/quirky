@@ -75,13 +75,16 @@ const press = (root: ReactTestInstance, label: string): Promise<void> =>
   })
 
 it('shows what is kept and left before it starts anything', async () => {
-  const { root, starts } = await openChat([PREVIEW])
+  const { root, starts } = await openChat([
+    { ...PREVIEW, endingLimits: ['time', 'of-a-newer-host'] }
+  ])
   await press(root, 'Start fresh')
   const said = textIn(root).join('\n')
   for (const words of [
     'Your request\nFix the timeout.',
     'Check · Failed\nUnit tests',
     'Agent messages: 4',
+    'This chat’s time limit ends with it. The new chat has none.',
     'Automatic corrections left for this request: 0. A new chat adds none.'
   ]) {
     expect(said).toContain(words)

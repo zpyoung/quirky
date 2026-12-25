@@ -13,6 +13,7 @@ const PREVIEW = {
     { id: 'c', kind: 'claim', text: 'Unit tests', standing: 'unverified' }
   ],
   left: [{ kind: 'agent-messages', count: 4 }],
+  endingLimits: ['time'],
   corrections: { remaining: 0 }
 }
 const PREVIEW_METHOD = 'agentSession.freshStartPreview'
@@ -54,6 +55,7 @@ it('shows what would be carried over, and starts nothing without --yes', async (
   expect(said).toContain('Your request: Fix the timeout.')
   expect(said).toContain('The agent said this passed (not verified): Unit tests')
   expect(said).toContain('4 agent messages')
+  expect(said).toContain("This chat's time limit ends with it. The new chat has none.")
   expect(said).toContain('Automatic corrections left: 0')
   expect(said).toContain(`quirky chat fresh-start ${SESSION} --preview preview-1 --yes`)
 })

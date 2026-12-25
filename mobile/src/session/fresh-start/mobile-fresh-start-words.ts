@@ -1,4 +1,8 @@
-import type { FreshStartItem, FreshStartLeft } from '../../../../src/shared/fresh-start'
+import type {
+  FreshStartEndingLimit,
+  FreshStartItem,
+  FreshStartLeft
+} from '../../../../src/shared/fresh-start'
 import type { FreshStartStop } from '../../../../src/shared/fresh-start-flow'
 import type { Translate } from '../../i18n/mobile-i18n'
 
@@ -78,6 +82,26 @@ export function mobileFreshStartLeft({ kind, count }: FreshStartLeft, t: Transla
       return t('session.freshStart.specialistAnswers', 'Answers of specialists: {{count}}', {
         count
       })
+  }
+}
+
+export function mobileFreshStartEndingLimit(limit: FreshStartEndingLimit, t: Translate): string {
+  switch (limit) {
+    case 'time':
+      return t(
+        'session.freshStart.ends.time',
+        'This chat’s time limit ends with it. The new chat has none.'
+      )
+    case 'cost':
+      return t(
+        'session.freshStart.ends.cost',
+        'This chat’s cost limit ends with it. The new chat has none.'
+      )
+    case 'isolation':
+      return t(
+        'session.freshStart.ends.isolation',
+        'This chat works without your own settings. The new chat uses them.'
+      )
   }
 }
 

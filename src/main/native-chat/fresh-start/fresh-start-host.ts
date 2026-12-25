@@ -17,7 +17,6 @@ import type { AgentSessionRecord } from '../../../shared/agent-session-record'
 import { CHECK_CORRECTION_CONTRACT } from '../../../shared/harness-bridge/harness-module-contracts'
 import type { AgentSessionFreshStartParams } from '../../../shared/rpc-contract/structured-agent-session-fresh-start-params'
 import { createStructuredAgentSessionOperationId } from '../../../shared/structured-agent-session-mutation'
-import { isAvatarSession } from '../../avatar/avatar-launch-binding'
 import type { AgentSessionJournal } from '../agent-session-journal/journal-store'
 import { hostStructuredAgentSessionCurrentWork } from '../agent-session-wire/structured-agent-session-host-current-work'
 import type { StructuredAgentSessionHostSession } from '../agent-session-wire/structured-agent-session-host-types'
@@ -30,6 +29,8 @@ import type { LeadReplacement } from '../consult/lead-replacement'
 import { fileNow, filesFoundAgain, filesNamedIn, type FileNow } from './approved-files'
 import { quotedFileName } from '../turn-review/revert/file-change-notes'
 import { hostTurnWorkspace } from '../turn-review/snapshots/host-turn-workspace'
+import { canStartFresh } from './can-start-fresh'
+import { endingLimitsOf } from './ending-limits'
 import type { AttachFreshStart } from './fresh-start-delivery'
 import { freshStartHandoff, freshStartKept, freshStartPreviewId } from './fresh-start-handoff'
 import { freshStartMaterial, type FreshStartMaterial } from './fresh-start-material'
@@ -91,19 +92,6 @@ export function createHostFreshStarts({
   const recordOf = (sessionId: string) => deps().store.getRecord(sessionId)
   const warn = (message: string, sessionId: string, error: unknown): void =>
     deps().logger.warn(message, { scope: 'fresh-start', sessionId, error })
-
-  /** Another owner decides what a worker, a peer or the avatar goes on with. */
-  const canStart = (record: AgentSessionRecord): boolean => {
-    const { adapter, hasOpenDispatch } = deps()
-    const standing = adapter.contextStanding?.(record.sessionId, record.provider)
-    return (
-      standing !== undefined &&
-      standing.state !== 'unsupported' &&
-      record.peerOf === undefined &&
-      !isAvatarSession(record.sessionId) &&
-      hasOpenDispatch?.(record) !== true
-    )
-  }
 
   /** Whether the module that sends corrections would run in the new chat. */
   const sendsCorrections = (sessionId: string): boolean => {
@@ -210,7 +198,7 @@ export function createHostFreshStarts({
     if (!session || !record || !freshStarts.canWrite()) {
       return 'unavailable'
     }
-    return canStart(record) ? { record, session } : 'unsupported'
+    return canStartFresh(deps(), record) ? { record, session } : 'unsupported'
   }
 
   /** Says in the old chat where its request went. One that can't be written is said next time. */
@@ -500,13 +488,16 @@ export function createHostFreshStarts({
       }
       return host().serialize(sessionId, async () => {
         const opened = await openedChat(sessionId)
-        const gathered =
-          typeof opened === 'string' ? opened : await gather(opened.record, opened.session)
+        if (typeof opened === 'string') {
+          return refused(opened)
+        }
+        const gathered = await gather(opened.record, opened.session)
         if (typeof gathered === 'string') {
           return refused(gathered)
         }
         const { material, approval, previewId, context, evidence, directory } = gathered
         const started = standing(freshStarts.ofRequest(sessionId, material.requestId))
+        const endingLimits = endingLimitsOf(opened.record)
         const suggested = context.entries.filter(({ reason }) => reason === 'suggested').length
         return {
           ok: true,
@@ -518,6 +509,7 @@ export function createHostFreshStarts({
             ...material.left,
             ...(suggested > 0 ? [{ kind: 'suggested-pins' as const, count: suggested }] : [])
           ],
+          ...(endingLimits.length > 0 ? { endingLimits } : {}),
           ...(evidence.items.length > 0 && sendsCorrections(sessionId)
             ? {
                 corrections: {

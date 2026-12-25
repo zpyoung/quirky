@@ -64,6 +64,11 @@ const FRESH_START_LEFT_KINDS = [
 export type FreshStartLeftKind = (typeof FRESH_START_LEFT_KINDS)[number]
 export type FreshStartLeft = { kind: FreshStartLeftKind; count: number }
 
+/** What a plugin held the old chat to and the new one is free of. `isolation`: working without the
+ *  person's own settings. */
+const FRESH_START_ENDING_LIMITS = ['time', 'cost', 'isolation'] as const
+export type FreshStartEndingLimit = (typeof FRESH_START_ENDING_LIMITS)[number]
+
 const FRESH_START_REFUSALS = [
   /** Not what the preview showed. */
   'changed',
@@ -95,6 +100,7 @@ export type FreshStartPreview =
       isWorking: boolean
       kept: FreshStartItem[]
       left: FreshStartLeft[]
+      endingLimits?: FreshStartEndingLimit[]
       corrections?: FreshStartCorrections
     }
   | { ok: false; reason: FreshStartRefusal }
@@ -112,6 +118,10 @@ const KNOWN_LEFT_KINDS: ReadonlySet<string> = new Set(FRESH_START_LEFT_KINDS)
 const isKnownLeft = (left: { kind: string; count: number }): left is FreshStartLeft =>
   KNOWN_LEFT_KINDS.has(left.kind)
 
+const KNOWN_ENDING_LIMITS: ReadonlySet<string> = new Set(FRESH_START_ENDING_LIMITS)
+const isKnownEndingLimit = (limit: string): limit is FreshStartEndingLimit =>
+  KNOWN_ENDING_LIMITS.has(limit)
+
 export const FreshStartPreviewSchema: z.ZodType<FreshStartPreview> = z.discriminatedUnion('ok', [
   z.object({
     ok: z.literal(true),
@@ -122,6 +132,10 @@ export const FreshStartPreviewSchema: z.ZodType<FreshStartPreview> = z.discrimin
     left: z
       .array(z.object({ kind: z.string(), count: z.number().int().nonnegative() }))
       .transform((left) => left.filter(isKnownLeft)),
+    endingLimits: z
+      .array(z.string())
+      .transform((limits) => limits.filter(isKnownEndingLimit))
+      .optional(),
     corrections: z
       .object({ remaining: z.number().int().nonnegative(), costUnknown: z.boolean().optional() })
       .optional()

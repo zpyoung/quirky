@@ -1,5 +1,9 @@
 import { translate } from '@/i18n/i18n'
-import type { FreshStartItem, FreshStartLeft } from '../../../../../shared/fresh-start'
+import type {
+  FreshStartEndingLimit,
+  FreshStartItem,
+  FreshStartLeft
+} from '../../../../../shared/fresh-start'
 import type { FreshStartStop } from '../../../../../shared/fresh-start-flow'
 
 export const startFreshWords = (): string =>
@@ -98,6 +102,26 @@ export function freshStartLeftWords({ kind, count }: FreshStartLeft): string {
         'components.chat.freshStart.specialistAnswers',
         'Answers of specialists: {{count}}',
         { count }
+      )
+  }
+}
+
+export function freshStartEndingLimitWords(limit: FreshStartEndingLimit): string {
+  switch (limit) {
+    case 'time':
+      return translate(
+        'components.chat.freshStart.ends.time',
+        'This chat’s time limit ends with it. The new chat has none.'
+      )
+    case 'cost':
+      return translate(
+        'components.chat.freshStart.ends.cost',
+        'This chat’s cost limit ends with it. The new chat has none.'
+      )
+    case 'isolation':
+      return translate(
+        'components.chat.freshStart.ends.isolation',
+        'This chat works without your own settings. The new chat uses them.'
       )
   }
 }

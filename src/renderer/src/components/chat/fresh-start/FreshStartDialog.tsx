@@ -24,6 +24,7 @@ import type {
   ShownFreshStart
 } from '../../../../../shared/fresh-start-flow'
 import {
+  freshStartEndingLimitWords,
   freshStartItemLabel,
   freshStartLeftWords,
   freshStartStandingWords,
@@ -71,7 +72,7 @@ function KeptItem({ item }: { item: FreshStartItem }): React.JSX.Element {
 }
 
 function Preview({ preview }: { preview: ShownFreshStart }): React.JSX.Element {
-  const { kept, left, corrections, isWorking } = preview
+  const { kept, left, endingLimits, corrections, isWorking } = preview
   return (
     <>
       <p>
@@ -110,6 +111,11 @@ function Preview({ preview }: { preview: ShownFreshStart }): React.JSX.Element {
           </>
         ) : null}
       </div>
+      {endingLimits?.map((limit) => (
+        <p key={limit} className="text-xs">
+          {freshStartEndingLimitWords(limit)}
+        </p>
+      ))}
       {corrections ? (
         <p className="text-xs">
           {corrections.costUnknown

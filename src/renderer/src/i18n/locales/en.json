@@ -22431,6 +22431,11 @@
         "suggested": "Pins the agent suggested: {{count}}",
         "unfinished": "Unfinished tool calls: {{count}}",
         "specialistAnswers": "Answers of specialists: {{count}}",
+        "ends": {
+          "time": "This chat’s time limit ends with it. The new chat has none.",
+          "cost": "This chat’s cost limit ends with it. The new chat has none.",
+          "isolation": "This chat works without your own settings. The new chat uses them."
+        },
         "stop": {
           "changed": "The chat or a file you named changed since this was shown. Check it again.",
           "nothingAsked": "This chat has no request to go on with.",

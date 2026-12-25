@@ -4703,6 +4703,27 @@
     "ko": "전문 에이전트의 답변: {{count}}",
     "zh": "专员的回答：{{count}}"
   },
+  "session.freshStart.ends.time": {
+    "es": "El límite de tiempo de este chat termina con él. El chat nuevo no tiene ninguno.",
+    "fr": "La limite de temps de cette discussion s’arrête avec elle. La nouvelle discussion n’en a pas.",
+    "ja": "このチャットの時間制限は引き継がれません。新規チャットに時間制限はありません。",
+    "ko": "이 채팅의 시간 한도는 이어지지 않습니다. 새 채팅에는 시간 한도가 없습니다.",
+    "zh": "此聊天的时间上限不会延续。新聊天没有时间上限。"
+  },
+  "session.freshStart.ends.cost": {
+    "es": "El límite de coste de este chat termina con él. El chat nuevo no tiene ninguno.",
+    "fr": "La limite de coût de cette discussion s’arrête avec elle. La nouvelle discussion n’en a pas.",
+    "ja": "このチャットの費用上限は引き継がれません。新規チャットに費用上限はありません。",
+    "ko": "이 채팅의 비용 한도는 이어지지 않습니다. 새 채팅에는 비용 한도가 없습니다.",
+    "zh": "此聊天的费用上限不会延续。新聊天没有费用上限。"
+  },
+  "session.freshStart.ends.isolation": {
+    "es": "Este chat funciona sin tus propios ajustes. El chat nuevo los usa.",
+    "fr": "Cette discussion fonctionne sans vos propres réglages. La nouvelle discussion les utilise.",
+    "ja": "このチャットはご自身の設定を使わずに実行されています。新規チャットではその設定が使われます。",
+    "ko": "이 채팅은 사용자 설정 없이 실행됩니다. 새 채팅은 사용자 설정을 사용합니다.",
+    "zh": "此聊天不使用你自己的设置运行。新聊天会使用这些设置。"
+  },
   "session.taskSession.ended": {
     "es": "La sesión de este especialista terminó. Lo que respondió está en su tarjeta del chat principal.",
     "fr": "La session de ce spécialiste est terminée. Sa réponse se trouve sur sa carte dans la discussion principale.",

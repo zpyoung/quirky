@@ -20268,6 +20268,11 @@
         "suggested": "Épingles proposées par l’agent : {{count}}",
         "unfinished": "Appels d’outils inachevés : {{count}}",
         "specialistAnswers": "Réponses de spécialistes : {{count}}",
+        "ends": {
+          "time": "La limite de temps de cette discussion s’arrête avec elle. La nouvelle discussion n’en a pas.",
+          "cost": "La limite de coût de cette discussion s’arrête avec elle. La nouvelle discussion n’en a pas.",
+          "isolation": "Cette discussion fonctionne sans vos propres réglages. La nouvelle discussion les utilise."
+        },
         "stop": {
           "changed": "La discussion ou un fichier que vous avez cité a changé depuis cet affichage. Vérifiez à nouveau.",
           "nothingAsked": "Cette discussion n’a aucune demande à poursuivre.",

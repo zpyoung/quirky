@@ -20135,6 +20135,11 @@
         "suggested": "Fijaciones sugeridas por el agente: {{count}}",
         "unfinished": "Llamadas a herramientas sin terminar: {{count}}",
         "specialistAnswers": "Respuestas de especialistas: {{count}}",
+        "ends": {
+          "time": "El límite de tiempo de este chat termina con él. El chat nuevo no tiene ninguno.",
+          "cost": "El límite de coste de este chat termina con él. El chat nuevo no tiene ninguno.",
+          "isolation": "Este chat funciona sin tus propios ajustes. El chat nuevo los usa."
+        },
         "stop": {
           "changed": "El chat o un archivo que nombraste cambió desde que se mostró esto. Compruébalo de nuevo.",
           "nothingAsked": "Este chat no tiene ninguna petición con la que seguir.",

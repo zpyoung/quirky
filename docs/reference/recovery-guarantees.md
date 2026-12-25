@@ -118,7 +118,8 @@ of the preview it was shown.
 - **Asked twice.** A second press, another device or a retry gets the chat that exists. Corrections, time and
   cost already used stay used, also when the new chat is deleted and the request is started once more.
 - **A chat that a plugin bounded.** A read-only chat stays read-only, without the person's own settings. A limit on
-  time or cost ends with the old chat, as it does for a fork, because only a person can start fresh.
+  time or cost ends with the old chat, as it does for a fork, because only a person can start fresh, and the preview
+  says so. A chat with bounds from a newer Quirky, which this one can't read, is neither started fresh nor forked.
 - **After an exit.** Before the chat was created, the next press goes on with the same ids. After it, a first
   message that never went out is a queued card, and whichever message goes first takes the handoff. An exit between
   Pi taking the handoff and the host noting it can give the agent the handoff twice.

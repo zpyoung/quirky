@@ -6,6 +6,7 @@ import {
   FRESH_START_NOTE_LIMIT,
   FreshStartPreviewSchema,
   FreshStartResultSchema,
+  type FreshStartEndingLimit,
   type FreshStartItem,
   type FreshStartItemKind,
   type FreshStartItemStanding,
@@ -52,6 +53,12 @@ const LEFT_WORDS: Record<FreshStartLeftKind, string> = {
   'suggested-pins': 'pins the agent suggested',
   'unfinished-calls': 'unfinished tool calls',
   'specialist-answers': 'answers of specialists'
+}
+
+const ENDING_LIMIT_WORDS: Record<FreshStartEndingLimit, string> = {
+  time: "This chat's time limit ends with it. The new chat has none.",
+  cost: "This chat's cost limit ends with it. The new chat has none.",
+  isolation: 'This chat works without your own settings. The new chat uses them.'
 }
 
 const REFUSALS: Record<FreshStartRefusal, { code: string; message: string }> = {
@@ -107,6 +114,7 @@ function previewLines(sessionId: string, preview: Shown): string {
           ...preview.left.map(({ kind, count }) => `  ${count} ${LEFT_WORDS[kind]}`)
         ]
       : []),
+    ...(preview.endingLimits ?? []).map((limit) => ENDING_LIMIT_WORDS[limit]),
     ...(corrections
       ? [
           corrections.costUnknown

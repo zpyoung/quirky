@@ -17,6 +17,7 @@ import { colors, radii, spacing, typography } from '../../theme/mobile-theme'
 import { themedStyleSheet } from '../../theme/themed-styles'
 import { useMobileColorScheme } from '../../theme/use-mobile-color-scheme'
 import {
+  mobileFreshStartEndingLimit,
   mobileFreshStartItemLabel,
   mobileFreshStartLeft,
   mobileFreshStartStanding,
@@ -66,7 +67,7 @@ function Preview({
   useMobileColorScheme()
   const t = useMobileTranslation()
   const [note, setNote] = useState('')
-  const { kept, left, corrections, isWorking } = preview
+  const { kept, left, endingLimits, corrections, isWorking } = preview
   const noteLabel = t('session.freshStart.note', 'Note for the new agent (optional)')
   return (
     <View style={styles.sheet}>
@@ -97,6 +98,11 @@ function Preview({
       {left.map((entry) => (
         <Text key={entry.kind} style={styles.message}>
           {mobileFreshStartLeft(entry, t)}
+        </Text>
+      ))}
+      {endingLimits?.map((limit) => (
+        <Text key={limit} style={styles.message}>
+          {mobileFreshStartEndingLimit(limit, t)}
         </Text>
       ))}
       {corrections ? (

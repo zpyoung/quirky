@@ -24,6 +24,8 @@ const launchBounds = z
 export type AgentSessionLaunchBounds = z.infer<typeof launchBounds>
 export type AgentSessionLimitEnd = NonNullable<AgentSessionLaunchBounds['endedBy']>
 
+export const UNREADABLE_LAUNCH_BOUNDS = 'This chat has limits this version of Quirky cannot read.'
+
 /** `unreadable` for a value this build doesn't know, such as a newer one's: that chat must not start. */
 export function readAgentSessionLaunchBounds(
   record: Pick<AgentSessionRecord, 'launchBounds'>
@@ -42,6 +44,11 @@ export function isIsolatedAgentSession(record: Pick<AgentSessionRecord, 'launchB
 export function isReadOnlyChat(record: Pick<AgentSessionRecord, 'launchBounds'>): boolean {
   const bounds = readAgentSessionLaunchBounds(record)
   return bounds !== null && bounds !== 'unreadable' && bounds.access === 'read-only'
+}
+
+/** Whether a copy of the chat could get tools that the chat itself was never given. */
+export function mayBeReadOnlyChat(record: Pick<AgentSessionRecord, 'launchBounds'>): boolean {
+  return isReadOnlyChat(record) || readAgentSessionLaunchBounds(record) === 'unreadable'
 }
 
 export function isLimitedAgentSession(record: Pick<AgentSessionRecord, 'launchBounds'>): boolean {

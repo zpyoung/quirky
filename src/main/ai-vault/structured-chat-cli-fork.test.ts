@@ -3,6 +3,7 @@ import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 import { afterEach, expect, it, vi } from 'vitest'
 import { agentSessionRecordFixture } from '../../shared/agent-session-record.test-fixture'
+import type { AgentSessionLaunchBounds } from '../../shared/agent-session-launch-bounds'
 import type { AgentSessionRecord } from '../../shared/agent-session-record'
 import type {
   AgentJournalItemBody,
@@ -257,10 +258,13 @@ it('uses the Pi file handle and refuses a mismatched saved header or missing han
   )
 })
 
-it('refuses a read-only chat, whose copy in a terminal would have every tool', async () => {
+it.each<[string, AgentSessionLaunchBounds]>([
+  ['a read-only chat', { v: 1, isIsolated: true, access: 'read-only' }],
+  ['a chat with bounds it can’t read', { v: 1, access: 'read-only' }]
+])('refuses %s, whose copy in a terminal would have every tool', async (_chat, launchBounds) => {
   root = await mkdtemp(join(tmpdir(), 'chat-cli-fork-'))
   const record = openCodeRecord()
-  record.launchBounds = { v: 1, isIsolated: true, access: 'read-only' }
+  record.launchBounds = launchBounds
   const copy = vi.fn()
   install(record, copy)
 

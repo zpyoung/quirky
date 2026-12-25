@@ -117,6 +117,14 @@ it('shows what is kept and left, and changes nothing when it is closed', async (
   expect(starts).toEqual([])
 })
 
+it('says which of the limits of this chat the new one is free of', async () => {
+  await show({ preview: { ...PREVIEW, endingLimits: ['time'] } })
+  fireEvent.click(button('Start fresh'))
+  const dialog = await screen.findByRole('dialog', { name: 'Start this request fresh?' })
+  expect(dialog).toHaveTextContent('This chat’s time limit ends with it. The new chat has none.')
+  expect(dialog).not.toHaveTextContent('cost limit')
+})
+
 it('lets the person read a long message whole before they agree', async () => {
   const text = `Fix the timeout.\n${'log line\n'.repeat(60)}Keep the public names.`
   await show({
