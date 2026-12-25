@@ -214,6 +214,11 @@ export class ProjectKnowledge {
     }
   }
 
+  /** Drops all that a removed project's chats learned. */
+  forget(key: string): void {
+    this.records.forget(key)
+  }
+
   /** How many proposals wait for a person. */
   waiting(project: KnowledgeProject): number {
     return this.entries(project).filter(({ status }) => status === 'provisional').length

@@ -278,6 +278,8 @@ sure it is and when to stop trusting it.
   new one, the old one comes back.
 - **Deleting removes the words** from the entry and its history on the computer that runs the chat. Messages in
   chats stay as they are, and removing a bookmark an entry was taken from deletes nothing here.
+  Removing a folder workspace, or a project without a Git remote, deletes its entries. A project with a
+  remote has them again once you add it back, and removing a worktree keeps its project's.
 
 Measured on the requests themselves, with a local stand-in for the model, twelve entries, and a file read
 after each message:

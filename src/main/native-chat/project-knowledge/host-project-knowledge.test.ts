@@ -2,6 +2,7 @@ import { realpathSync, symlinkSync } from 'node:fs'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { KnowledgeRefusal } from '../../../shared/project-knowledge/project-knowledge'
+import { hasPersistedStructuredAgentSessionStore } from '../agent-session-journal/journal-host-database'
 import {
   CHAT,
   openCheckPlanChat,
@@ -685,6 +686,29 @@ describe('a person’s say', () => {
     await chat.change(add)
     expect((await chat.read(id)).entries.map((each) => each.id)).not.toContain(id)
     expect((await chat.read(id)).history).toEqual({ id, events: [] })
+  })
+
+  it('drops what a removed project knew from every file of the store, and nothing of another', async () => {
+    const { host, chat, id } = await openLearned()
+    const [one, two] = [host.folder('one'), host.folder('two')]
+    const [gone, kept] = [host.chat('chat-2', one), host.chat('chat-3', two)]
+    await gone.change({ kind: 'add', id: 'kn_in-folder-1', entry: words('canary-gone.') })
+    await kept.change({ kind: 'add', id: 'kn_in-folder-2', entry: words('canary-kept.') })
+    host.forgetProject(one.id)
+    expect(host.storedBytes().includes('canary-gone')).toBe(false)
+    expect(host.storedBytes().includes(one.id)).toBe(false)
+    expect((await kept.read()).entries).toHaveLength(1)
+    await expect(chat.entry(id)).resolves.toMatchObject({ status: 'active' })
+  })
+
+  it('keeps the chat host needed while a folder’s entry is left, even with every chat gone', async () => {
+    const host = openKnowledgeHost()
+    const folder = host.folder('one')
+    const chat = host.chat('chat-1', folder)
+    await chat.change({ kind: 'add', id: 'kn_in-folder-1', entry: words('Keep it short.') })
+    expect(hasPersistedStructuredAgentSessionStore(host.stateDirectory)).toBe(true)
+    host.forgetProject(folder.id)
+    expect(hasPersistedStructuredAgentSessionStore(host.stateDirectory)).toBe(false)
   })
 
   it('tells every chat of the project, and no other, how many proposals still wait', async () => {

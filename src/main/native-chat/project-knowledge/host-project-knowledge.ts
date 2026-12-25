@@ -334,6 +334,8 @@ export function createHostProjectKnowledge(
       )
       return { ok: true, knowledge: await read(sessionId) }
     },
+    /** Drops all a removed project knew, for a key nobody could read or delete it under any more. */
+    forgetProject: (key: string): void => knowledge.forget(key),
     /** What the inspector counts with: nothing while the module is off. */
     async next(sessionId: string): Promise<KnowledgeCandidate[]> {
       return knowledgeIsOn(sessionId) ? selected(sessionId) : []

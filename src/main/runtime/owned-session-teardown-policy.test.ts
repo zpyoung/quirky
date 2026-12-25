@@ -181,6 +181,37 @@ describe('owned-session teardown policy', () => {
     }
   )
 
+  it.each([undefined, new Error('the disk is full')])(
+    'what a folder or a project without a remote learned goes with it, and a worktree’s stays: %s',
+    async (failure) => {
+      const { runtime, runtimeStore } = makeRuntime()
+      const [repo] = runtimeStore.getRepos()
+      const forgetProject = vi.fn(() => {
+        if (failure) {
+          throw failure
+        }
+      })
+      setStructuredAgentSessionHost(
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a removal reads only these.
+        {
+          chatContext: { forgetWorkspace: () => {} },
+          projectKnowledge: { forgetProject }
+        } as unknown as StructuredAgentSessionHost
+      )
+      vi.spyOn(console, 'warn').mockImplementation(() => {})
+
+      runtime.releaseRemovedWorktreeHostSessions(TEST_WORKTREE_ID, 'worktree-removal')
+      expect(forgetProject).not.toHaveBeenCalled()
+      runtime.releaseRemovedWorktreeHostSessions('folder:one', 'worktree-removal')
+      expect(forgetProject).toHaveBeenLastCalledWith('folder:one')
+
+      vi.spyOn(runtimeStore, 'getRepos').mockReturnValue([])
+      await runtime.stopTerminalsForProject(repo, { closeStructuredSessions: true })
+      expect(forgetProject).toHaveBeenLastCalledWith(`project:repo:${repo.id}`)
+      expect(forgetProject).toHaveBeenCalledTimes(2)
+    }
+  )
+
   it("stops every project workspace's terminals under one deadline, not one after another", async () => {
     const { runtime, runtimeStore } = makeRuntime()
     const [repo] = runtimeStore.getRepos()
