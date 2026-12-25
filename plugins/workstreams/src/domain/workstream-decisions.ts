@@ -15,6 +15,7 @@ import {
 import { appendSettledEvent } from './workstream-decision-event'
 import { discardRequest, returnToLiaison } from './workstream-decision-refusal'
 import { withdrawLeaseDecisions } from './workstream-decision-withdrawal'
+import { activeLiaisonSession, askLiaison, moveToOwner } from './workstream-liaison-routing'
 import {
   LIAISON_ROUTING_POLICY,
   type DecisionFloor,
@@ -113,7 +114,7 @@ export class WorkstreamDecisions {
     }
     const mustAskOwner = input.consultation
       ? input.consultation.answerBy === 'owner'
-      : !ws.liaisonEnabled ||
+      : !activeLiaisonSession(ws) ||
         (floor !== null && LIAISON_ROUTING_POLICY.requireOwnerForFloors.includes(floor))
     const now = this.nowMs()
     const decisionId = `dec_${randomUUID().replace(/-/g, '').slice(0, 10)}`
@@ -175,9 +176,11 @@ export class WorkstreamDecisions {
       this.db.saveReceipt(input.projectKey, input.operationId, 'decision.request', outcome, now)
       return outcome
     }
-    const asked = await trackFirstAsk(decisionId, () =>
-      this.ask(input.projectKey, input.workstreamId, decisionId)
-    )
+    const asked = mustAskOwner
+      ? await trackFirstAsk(decisionId, () =>
+          this.ask(input.projectKey, input.workstreamId, decisionId)
+        )
+      : await askLiaison(this.db, this.ports, { ...input, decisionId }, this.nowMs)
     if (refusesRequest(asked)) {
       discardRequest(this.db, this.nowMs, input, decisionId)
       throw asked.error
@@ -214,28 +217,14 @@ export class WorkstreamDecisions {
       }
     }
     const before = { question: dec.question, options: dec.options }
-    const now = this.nowMs()
-    const outcome = this.db.transaction(() => {
-      const latest = this.db.getWorkstream(input.projectKey, input.workstreamId)
-      const target = latest?.decisions.find((d) => d.id === input.decisionId)
-      if (!latest || !target || target.state !== 'awaiting-liaison') {
-        return { ok: false as const, code: 'stale_state', reason: 'Decision already transitioned.' }
-      }
-      const prevRev = latest.revision
-      target.state = 'waiting-on-you'
-      target.question = input.question ?? target.question
-      target.options = input.options ?? target.options
-      target.lifecycleEpoch = latest.lifecycleEpoch
-      if (this.ports.ownerApprovals) {
-        target.submitOperationId = submitOperationId(`${input.operationId}:pass`, target.id)
-      }
-      latest.revision += 1
-      latest.updatedAt = now
-      this.db.updateWorkstreamCas(latest, prevRev)
-      const passed = { ok: true as const, decision: target, workstream: latest }
-      this.db.saveReceipt(input.projectKey, input.operationId, 'decision.pass', passed, now)
-      return passed
-    })
+    const outcome = moveToOwner(
+      this.db,
+      this.nowMs,
+      input,
+      this.ports.ownerApprovals
+        ? submitOperationId(`${input.operationId}:pass`, input.decisionId)
+        : undefined
+    )
     if (!outcome.ok) {
       return outcome
     }
@@ -254,7 +243,10 @@ export class WorkstreamDecisions {
     }
     for (const ws of this.db.listWorkstreams(projectKey, { includeRestricted: true })) {
       for (const decision of ws.decisions) {
-        if (!isAskRefused(projectKey, decision)) {
+        if (decision.state === 'awaiting-liaison') {
+          const question = { projectKey, workstreamId: ws.id, decisionId: decision.id }
+          await askLiaison(this.db, this.ports, question, this.nowMs)
+        } else if (!isAskRefused(projectKey, decision)) {
           await this.ask(projectKey, ws.id, decision.id)
         }
       }

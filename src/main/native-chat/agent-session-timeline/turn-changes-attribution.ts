@@ -32,7 +32,7 @@ export type TurnWriteEvidence = {
   /** Paths the turn's edit tools and diffs name, as written by the agent. */
   editedPaths: string[]
   /** A call ran that can write files no edit tool names: a shell command not known to only read,
-   *  or a tool this host cannot classify. */
+   *  a tool this host cannot classify, or an edit whose paths it cannot read. */
   writesBeyondEditTools: boolean
   /** One of those shell commands runs git, so the turn may have moved HEAD itself. */
   mayMoveHead: boolean
@@ -49,6 +49,11 @@ export function turnWriteEvidence(items: readonly AgentJournalItemBody[]): TurnW
     const edited = editedPathsOfItem(body)
     if (edited.length > 0) {
       evidence.editedPaths.push(...edited)
+      continue
+    }
+    if (body.kind === 'diff') {
+      // a row an older build wrote names only how many files changed
+      evidence.writesBeyondEditTools = true
       continue
     }
     if (body.kind !== 'tool-call') {

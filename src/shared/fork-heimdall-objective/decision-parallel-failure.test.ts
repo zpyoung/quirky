@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { LedgerEntry } from '../fork-heimdall/ledger-types'
 import { decideObjective } from './decision'
-import { attempt, ledger, node, projection, snapshot } from './decision-test-harness'
+import { attempt, ledger, node, projection, snapshot, workerDone } from './decision-test-harness'
 import type { ObjectiveAction } from './objective-actions'
 import type { ObjectiveDispatchRecord } from './parallel-types'
 
@@ -138,6 +138,51 @@ describe('parallel objective durable dispatch failures', () => {
       taskKey: 'failed',
       dispatchId: 'dispatch-failed',
       summary: 'worker failed'
+    })
+  })
+
+  it('names the conflicting paths when a reported node commit fails to apply', () => {
+    const dispatchId = 'dispatch-conflicted'
+    const ingestion: Extract<ObjectiveAction, { kind: 'ingest-report' }> = {
+      kind: 'ingest-report',
+      capability: 'implement',
+      visibility: 'local',
+      recovery: 'replay-safe',
+      contentIdentity: 'content-current',
+      evidenceKey: dispatchId,
+      revisionId: 'revision-1',
+      dispatchId,
+      taskKey: 'conflicted',
+      orchestrationTaskId: `task-${dispatchId}`,
+      reportPath: '/outside/report.json',
+      filesModified: ['src/core.ts'],
+      dispatchedContentIdentity: 'content-current'
+    }
+    const plan = projection({
+      nodes: [node('conflicted', { state: 'dispatched', dispatchId })]
+    })
+    const decision = decideObjective(
+      snapshot(plan, {
+        parallel: {
+          effectiveMaxConcurrency: 3,
+          runningCount: 0,
+          dispatches: [{ ...failedDispatch('conflicted'), conflictPaths: ['src/core.ts'] }]
+        }
+      }),
+      ledger([
+        attempt(dispatchAction('conflicted'), { state: 'settled', effect: 'landed', dispatchId }),
+        workerDone(dispatchId),
+        attempt(ingestion, { state: 'settled', effect: 'landed', dispatchId: 'ingest-conflicted' })
+      ]),
+      true
+    )
+    if (!('deviation' in decision) || decision.deviation.kind !== 'node-failed') {
+      throw new Error('expected a node-failed deviation')
+    }
+    expect(decision.deviation).toMatchObject({
+      taskKey: 'conflicted',
+      dispatchId,
+      summary: expect.stringContaining('src/core.ts')
     })
   })
 
