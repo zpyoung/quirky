@@ -13777,7 +13777,7 @@
           "extensionRow": "Modules inside {{value0}}",
           "moduleCheckPlan": "Shows which checks are open, and tells Quirky which test files a run wrote.",
           "moduleCheckCorrection": "Sends the agent back once when a check it ran for your message failed. That uses more of your model budget.",
-          "moduleTrajectory": "Follows tool calls, model requests and subagents for an activity trace. Quirky doesn’t collect traces yet."
+          "moduleTrajectory": "Follows tool calls, model requests and subagents for an activity trace. Quirky keeps one only for projects you allow with quirky observe."
         },
         "PluginStopChatsDialog": {
           "title": "Stop running chats?",

@@ -38,7 +38,7 @@ function modulePurpose(id: string): string | null {
     case 'trajectory':
       return translate(
         'auto.components.settings.PluginApproval.moduleTrajectory',
-        'Follows tool calls, model requests and subagents for an activity trace. Quirky doesn’t collect traces yet.'
+        'Follows tool calls, model requests and subagents for an activity trace. Quirky keeps one only for projects you allow with quirky observe.'
       )
     case 'shorter-output':
       return translate(

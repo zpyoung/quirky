@@ -12544,7 +12544,7 @@
           "extensionRow": "{{value0}}の中のモジュール",
           "moduleCheckPlan": "未完了のチェックを表示し、実行中に書かれたテストファイルを Quirky に伝えます。",
           "moduleCheckCorrection": "メッセージのために実行したチェックが失敗した場合、1 回だけ修正を依頼します。モデルの予算をより多く使用します。",
-          "moduleTrajectory": "アクティビティの記録のために、ツール呼び出し、モデルへのリクエスト、サブ Agent を追跡します。Quirky はまだ記録を収集していません。"
+          "moduleTrajectory": "アクティビティの記録のために、ツール呼び出し、モデルへのリクエスト、サブ Agent を追跡します。Quirky が記録を保存するのは、quirky observe で許可したプロジェクトだけです。"
         },
         "PluginStopChatsDialog": {
           "title": "実行中のチャットを停止しますか？",

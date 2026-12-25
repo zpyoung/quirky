@@ -12544,7 +12544,7 @@
           "extensionRow": "{{value0}} 中的模块",
           "moduleCheckPlan": "显示尚未完成的检查，并告诉 Quirky 本次运行写入了哪些测试文件。",
           "moduleCheckCorrection": "当为你的消息运行的检查失败时，让代理返工一次。这会消耗更多模型预算。",
-          "moduleTrajectory": "跟踪工具调用、模型请求和子智能体，用于活动记录。Quirky 目前还不收集这些记录。"
+          "moduleTrajectory": "跟踪工具调用、模型请求和子智能体，用于活动记录。Quirky 只为你用 quirky observe 允许的项目保存这些记录。"
         },
         "PluginStopChatsDialog": {
           "title": "要停止正在运行的聊天吗？",
