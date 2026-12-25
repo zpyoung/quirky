@@ -9,6 +9,7 @@ import type {
   TrajectoryStoreReason,
   TrajectoryStoreStatus
 } from '../../shared/trajectory-store-status'
+import { bindLoopbackPort } from '../loopback-port-bind'
 import {
   createTrajectdbClient,
   TrajectoryStoreError,
@@ -38,6 +39,7 @@ type TrajectdbConfiguration = Extract<TrajectoryStoreConfiguration, { engine: 't
 const START_TIMEOUT_MS = 30_000
 const START_POLL_MS = 100
 const RETRY_AFTER_MS = 30_000
+const ATTACHED_POLL_MS = 5_000
 const LEASE_STALE_MS = 10_000
 
 const INCOMPATIBLE: readonly TrajectoryStoreReason[] = ['version_unsupported', 'authentication_off']
@@ -63,7 +65,20 @@ export type TrajectoryStoreOwner = {
   configure(configuration: TrajectoryStoreConfiguration): Promise<TrajectoryStoreStatus>
   /** Null unless a connected store proved it can write, read and purge. Never waits. */
   store(): TrajectoryStore | null
+  /** Final. Resolves once a server Quirky started is gone and the data folder is free. */
   close(): Promise<void>
+}
+
+/** Asks the system, because a port can be taken with nothing answering on it. */
+async function requireFreePort(port: number): Promise<void> {
+  try {
+    await bindLoopbackPort(port)
+  } catch (error) {
+    throw new TrajectoryStoreError(
+      error instanceof Error && error.cause === 'EADDRINUSE' ? 'port_conflict' : 'start_failed',
+      'TrajectDB could not listen on its port.'
+    )
+  }
 }
 
 /** The one owner of this host's optional trajectory store. Settings and data sit in `folder`. */
@@ -74,7 +89,9 @@ export function createTrajectoryStoreOwner(folder: string): TrajectoryStoreOwner
   let server: TrajectdbServer | null = null
   let releaseLease: (() => Promise<void>) | null = null
   let attempt: { done: Promise<void>; abort: AbortController } | null = null
+  let attachedPoll: NodeJS.Timeout | undefined
   let retryAt = 0
+  let closed = false
   let released: Promise<void> = Promise.resolve()
   let changes: Promise<unknown> = Promise.resolve()
 
@@ -95,6 +112,7 @@ export function createTrajectoryStoreOwner(folder: string): TrajectoryStoreOwner
   }
 
   function release(): Promise<void> {
+    clearTimeout(attachedPoll)
     store = null
     const stopping = server
     const releasing = releaseLease
@@ -145,6 +163,7 @@ export function createTrajectoryStoreOwner(folder: string): TrajectoryStoreOwner
     const version = await readProgramVersion(program)
     status = { ...status, version }
     requireSupportedVersion(version)
+    await requireFreePort(port)
     signal.throwIfAborted()
     const started = startTrajectdbServer({ program, port, dataFolder })
     server = started
@@ -160,11 +179,9 @@ export function createTrajectoryStoreOwner(folder: string): TrajectoryStoreOwner
       signal.throwIfAborted()
       const instance = await identifyInstance(client)
       if (started.exited) {
-        // Another program can have taken the port between the probe and the launch.
-        throw new TrajectoryStoreError(
-          instance === 'absent' ? 'start_failed' : 'port_conflict',
-          'TrajectDB exited while it started.'
-        )
+        // Another program can have taken the port between the check and the launch.
+        await requireFreePort(port)
+        throw new TrajectoryStoreError('start_failed', 'TrajectDB exited while it started.')
       }
       if (typeof instance === 'object') {
         return instance
@@ -172,6 +189,45 @@ export function createTrajectoryStoreOwner(folder: string): TrajectoryStoreOwner
       await delay(START_POLL_MS, undefined, { signal })
     }
     throw new TrajectoryStoreError('start_failed', 'TrajectDB did not become ready in time.')
+  }
+
+  /** A lost server Quirky may start is replaced. Any other failure is degraded until a call works. */
+  function noteFailure(reason: TrajectoryStoreReason): void {
+    const replaceable = configuration?.engine === 'trajectdb' && configuration.program !== null
+    if (reason === 'not_running' && replaceable && !server && !attempt) {
+      fail(reason)
+      void begin()
+    } else {
+      status = { ...status, state: 'degraded', reason }
+    }
+  }
+
+  /** A server Quirky did not start has no exit to watch, so its port is asked. */
+  function pollAttached(client: TrajectdbClient): void {
+    const poll = setTimeout(async () => {
+      let found: Awaited<ReturnType<typeof identifyInstance>> | null = null
+      let lost: TrajectoryStoreReason | null = null
+      try {
+        found = await identifyInstance(client)
+        lost = found === 'absent' ? 'not_running' : null
+      } catch (error) {
+        lost = error instanceof TrajectoryStoreError ? error.reason : 'request_failed'
+      }
+      if (attachedPoll !== poll || attempt) {
+        return
+      }
+      const recovered = status.state === 'degraded' && status.reason !== 'capability_failed'
+      if (lost) {
+        noteFailure(lost)
+      } else if (typeof found === 'object' && (recovered || found?.version !== status.version)) {
+        void begin()
+      }
+      if (attachedPoll === poll && !attempt) {
+        pollAttached(client)
+      }
+    }, ATTACHED_POLL_MS)
+    poll.unref()
+    attachedPoll = poll
   }
 
   /** Failures after a connection show as degraded until a call works again. */
@@ -189,7 +245,7 @@ export function createTrajectoryStoreOwner(folder: string): TrajectoryStoreOwner
         return result
       } catch (error) {
         if (store === observed && error instanceof TrajectoryStoreError) {
-          status = { ...status, state: 'degraded', reason: error.reason }
+          noteFailure(error.reason)
         }
         throw error
       }
@@ -247,6 +303,9 @@ export function createTrajectoryStoreOwner(folder: string): TrajectoryStoreOwner
       reason: complete ? null : 'capability_failed',
       capabilities
     }
+    if (!server) {
+      pollAttached(client)
+    }
   }
 
   async function connect(signal: AbortSignal): Promise<void> {
@@ -277,8 +336,9 @@ export function createTrajectoryStoreOwner(folder: string): TrajectoryStoreOwner
     }
   }
 
-  function begin(): Promise<void> {
-    if (!attempt) {
+  async function begin(): Promise<void> {
+    if (!attempt && !closed) {
+      clearTimeout(attachedPoll)
       const abort = new AbortController()
       const done = connect(abort.signal).finally(() => {
         attempt = null
@@ -286,12 +346,15 @@ export function createTrajectoryStoreOwner(folder: string): TrajectoryStoreOwner
       })
       attempt = { done, abort }
     }
-    return attempt.done
+    await attempt?.done
   }
 
   async function stopAttempt(): Promise<void> {
-    attempt?.abort.abort()
-    await attempt?.done
+    // A call that arrives as one attempt ends can begin the next.
+    while (attempt) {
+      attempt.abort.abort()
+      await attempt.done
+    }
     await release()
   }
 
@@ -330,6 +393,10 @@ export function createTrajectoryStoreOwner(folder: string): TrajectoryStoreOwner
       wake()
       return store
     },
-    close: stopAttempt
+    async close() {
+      closed = true
+      await stopAttempt()
+      status = OFF
+    }
   }
 }

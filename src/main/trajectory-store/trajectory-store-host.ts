@@ -1,6 +1,7 @@
 import { join } from 'node:path'
 import { getAppEnvironment } from '../../shared/app-environment'
 import { createTrajectoryStoreOwner, type TrajectoryStoreOwner } from './trajectory-store-owner'
+import { closeTrajectoryStoreOnShutdown } from './trajectory-store-shutdown'
 
 let owner: TrajectoryStoreOwner | null = null
 
@@ -10,12 +11,10 @@ let owner: TrajectoryStoreOwner | null = null
  */
 export function trajectoryStoreOwner(): TrajectoryStoreOwner {
   if (!owner) {
-    const environment = getAppEnvironment()
-    const created = createTrajectoryStoreOwner(
-      join(environment.getPath('userData'), 'trajectory-store')
+    owner = createTrajectoryStoreOwner(
+      join(getAppEnvironment().getPath('userData'), 'trajectory-store')
     )
-    environment.onWillQuit(() => void created.close())
-    owner = created
+    closeTrajectoryStoreOnShutdown(owner.close)
   }
   return owner
 }

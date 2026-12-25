@@ -46,7 +46,8 @@ export function startTrajectdbServer(launch: {
     'max-query-memory-mb': String(QUERY_MEMORY_MB),
     'http-max-connections': '32',
     workers: '2',
-    'drain-secs': '2'
+    // The only client is the one that stops it, and quitting waits for this.
+    'drain-secs': '0'
   }
   const args = ['serve', ...Object.entries(flags).map(([name, value]) => `--${name}=${value}`)]
   const managed = spawnManagedProviderProcess(

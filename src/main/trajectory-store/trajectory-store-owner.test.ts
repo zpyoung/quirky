@@ -1,5 +1,7 @@
 import { mkdtemp, readdir, rm, stat, writeFile } from 'node:fs/promises'
+import { once } from 'node:events'
 import { createServer, type RequestListener } from 'node:http'
+import { connect } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
@@ -76,6 +78,32 @@ it('writes, reads and purges with the memory engine, and keeps the choice after 
   await owner.close()
 
   expect(await newOwner().status()).toMatchObject({ state: 'ready', engine: 'memory' })
+})
+
+it('reports a port in use when nothing answers on it', async () => {
+  const outgoing = connect(await listen(() => {}), '127.0.0.1')
+  cleanups.push(async () => outgoing.destroy())
+  await once(outgoing, 'connect')
+  const program = join(folder, 'trajectdb-program')
+  await writeFile(program, "#!/bin/sh\necho 'trajectdb 1.13.2'\n", { mode: 0o755 })
+  const owner = newOwner()
+  await owner.configure({ ...onPort(outgoing.localPort ?? 0), program })
+
+  expect(await owner.check()).toMatchObject({ state: 'unavailable', reason: 'port_conflict' })
+})
+
+it('connects to nothing after it is closed', async () => {
+  const requests: unknown[] = []
+  const port = await listen((request, response) => {
+    requests.push(request.url)
+    response.end('another program')
+  })
+  const owner = newOwner()
+  await owner.close()
+  await owner.configure(onPort(port))
+
+  expect(await owner.check()).toMatchObject({ state: 'disabled' })
+  expect(requests).toEqual([])
 })
 
 it('answers status at once while a port never answers', async () => {
