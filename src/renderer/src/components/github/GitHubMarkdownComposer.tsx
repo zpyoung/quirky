@@ -282,7 +282,7 @@ export function GitHubMarkdownComposer({
     if (!editor) {
       return
     }
-    // Why: TipTap emits an update by default, which onChange would report as a user edit.
+    // An emitted update would report the lock as a user edit and restore a cleared draft.
     editor.setEditable(!disabled, false)
   }, [disabled, editor])
 
