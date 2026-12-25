@@ -1,4 +1,4 @@
-import { mkdtemp, rm } from 'node:fs/promises'
+import { mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, expect, it, vi } from 'vitest'
@@ -47,6 +47,7 @@ import { AI_VAULT_AGENTS, type AiVaultAgent } from '../../shared/ai-vault-types'
 import { scanAiVaultSessions } from './session-scanner'
 import { writeEveryAgentVault } from './session-scanner-every-agent-fixture'
 import { resetSessionParseCacheForTests } from './session-scanner-parse-cache'
+import { jsonlBody, type AgentVaultRoots } from './session-scanner-vault-roots'
 import { writeOpenCodeSqliteDatabase } from './session-scanner-opencode-sqlite-fixture'
 import { splitOpenCodeSqliteCandidate } from './session-scanner-opencode-sqlite-paths'
 import {
@@ -80,10 +81,13 @@ afterEach(async () => {
 
 type CapturedRead = { agent: AiVaultAgent; path: string; messages: TranscriptMessage[] }
 
-async function readEveryAgentVault(): Promise<CapturedRead[]> {
+async function readEveryAgentVault(
+  rewriteTranscripts?: (roots: AgentVaultRoots) => Promise<void>
+): Promise<CapturedRead[]> {
   const root = await mkdtemp(join(tmpdir(), 'quirky-transcript-every-agent-'))
   tempRoots.push(root)
   const { roots } = await writeEveryAgentVault(root)
+  await rewriteTranscripts?.(roots)
   const dbPath = join(root, 'opencode-db', 'opencode.db')
   writeOpenCodeSqliteDatabase(dbPath, [
     {
@@ -183,4 +187,101 @@ it('gives an OpenCode session the same three roles a file provider publishes', a
   expect(new Set(sqliteRead?.messages.map((message) => message.role))).toEqual(
     new Set(['user', 'assistant', 'tool'])
   )
+})
+
+// Longer than the 220-character list preview, so a parser that publishes its preview loses the end.
+const LONG_TURN = `${'filler words '.repeat(40)}quokka`
+
+async function writeLongTurns(roots: AgentVaultRoots): Promise<void> {
+  await writeFile(
+    join(
+      roots.grokSessionsDir,
+      encodeURIComponent('/tmp/grok'),
+      'grok-session',
+      'chat_history.jsonl'
+    ),
+    jsonlBody([
+      { type: 'user', content: `<user_query>${LONG_TURN}</user_query>` },
+      { type: 'assistant', content: LONG_TURN },
+      { type: 'assistant', content: [{ type: 'text', text: LONG_TURN }] }
+    ])
+  )
+  await writeFile(
+    join(
+      roots.kimiSessionsDir,
+      'wd_app_abc',
+      'session_kimi-session',
+      'agents',
+      'main',
+      'wire.jsonl'
+    ),
+    jsonlBody([
+      ...[LONG_TURN.slice(0, 100), LONG_TURN.slice(100)].map((text) => ({
+        type: 'context.append_loop_event',
+        event: { type: 'content.part', part: { type: 'text', text } }
+      })),
+      { type: 'context.append_loop_event', event: { type: 'step.end' } }
+    ])
+  )
+  await writeFile(
+    join(roots.droidSessionsDir, 'droid-session.jsonl'),
+    jsonlBody([
+      { type: 'session_start', id: 'droid-session', cwd: '/tmp/droid' },
+      {
+        type: 'message',
+        message: {
+          role: 'assistant',
+          content: [
+            { type: 'text', text: LONG_TURN },
+            { type: 'tool_use', name: 'Execute', input: { command: 'rg quokka' } }
+          ]
+        }
+      }
+    ])
+  )
+  await writeFile(
+    join(roots.opencodeStorageDir, 'message', 'opencode-session', 'msg_1.json'),
+    JSON.stringify({ role: 'user', content: [{ type: 'text', text: LONG_TURN }] })
+  )
+  await writeFile(
+    join(roots.rovoSessionsDir, 'rovo-session', 'session_context.json'),
+    JSON.stringify({
+      message_history: [
+        { kind: 'request', parts: [{ part_kind: 'user-prompt', content: LONG_TURN }] },
+        { kind: 'response', parts: [{ part_kind: 'text', content: LONG_TURN }] }
+      ]
+    })
+  )
+}
+
+it('publishes a turn longer than the list preview in full', async () => {
+  const reads = await readEveryAgentVault(writeLongTurns)
+  const published = (agent: AiVaultAgent): string[][] | undefined =>
+    reads
+      .find((read) => read.agent === agent && !splitOpenCodeSqliteCandidate(read.path))
+      ?.messages.map((message) => [message.role, message.text])
+
+  expect({
+    grok: published('grok'),
+    kimi: published('kimi'),
+    droid: published('droid'),
+    opencode: published('opencode'),
+    rovo: published('rovo')
+  }).toEqual({
+    grok: [
+      ['user', LONG_TURN],
+      ['assistant', LONG_TURN],
+      ['assistant', LONG_TURN]
+    ],
+    kimi: [['assistant', LONG_TURN]],
+    droid: [
+      ['assistant', LONG_TURN],
+      ['tool', 'Execute: rg quokka']
+    ],
+    opencode: [['user', LONG_TURN]],
+    rovo: [
+      ['user', LONG_TURN],
+      ['assistant', LONG_TURN]
+    ]
+  })
 })

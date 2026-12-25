@@ -284,8 +284,24 @@ export function buildTerminalQuickCommandInput(command: TerminalCommandQuickComm
 }
 
 const LINE_BREAK_RE = /\r\n|\r|\n/
+// Why: a `#` line inside quotes is text, and an apostrophe inside a comment opens no quote.
+const SHELL_TOKEN_RE = new RegExp(
+  [
+    /(?<commentLead>^|[\r\n])[ \t]*#[^\r\n]*/,
+    /(?<literal>[ \t;&|]#[^\r\n]*|\$'(?:\\[\s\S]|[^'\\])*'?|'[^']*'?)/,
+    /"(?:\\[\s\S]|[^"\\])*"?/,
+    /\\(?:(?:\r\n?|\n)(?:#[^\r\n]*)?|.#?)/
+  ]
+    .map((token) => token.source)
+    .join('|'),
+  'g'
+)
+// Why: consuming escapes as pairs keeps `\\` before a break from reading as a continuation.
+const ESCAPED_CHARACTER_OR_CONTINUATION_RE = /(\\[^\r\n])|\\(?:\r\n?|\n)/g
+// Why: trimming an escaped trailing space would leave a backslash that escapes the joining `;`.
+const LINE_END_PADDING_RE = /(\\\s)?\s*$/
 
-// Why: quick-command lines are independent shell commands; one shell command
+// Why: logical quick-command lines are independent shell commands; one shell command
 // list prevents foreground programs from reading later lines as stdin.
 export function flattenTerminalQuickCommand(
   command: TerminalCommandQuickCommand
@@ -293,12 +309,16 @@ export function flattenTerminalQuickCommand(
   if (!LINE_BREAK_RE.test(command.command)) {
     return command
   }
-  return {
-    ...command,
-    command: command.command
-      .split(LINE_BREAK_RE)
-      .map((line) => line.trim())
-      .filter((line) => line.length > 0)
-      .join('; ')
-  }
+  const flattened = command.command
+    .replace(
+      SHELL_TOKEN_RE,
+      (token: string, commentLead: string | undefined, literal: string | undefined) =>
+        commentLead ?? literal ?? token.replace(ESCAPED_CHARACTER_OR_CONTINUATION_RE, '$1')
+    )
+    .split(LINE_BREAK_RE)
+    .map((line) => line.trimStart().replace(LINE_END_PADDING_RE, '$1'))
+    .filter((line) => line.length > 0)
+    .join('; ')
+  // Why: a comments-only body has nothing to run; send it as saved, not as a blank command.
+  return flattened ? { ...command, command: flattened } : command
 }
