@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, expect, it } from 'vitest'
 import { DeliveryOutcomeFixture, usd } from '../contracts/delivery-outcome-fixture'
 import { fixtureStage, unavailableCost } from '../contracts/run-history-fixture'
+import { StoredLoops } from '../loops/loop-store'
 import { observeProject } from './observation-source'
 import type { RunObservation } from './run-observation'
 
@@ -159,6 +160,11 @@ it('dates a failure by the reopening that only the tracker showed, or by when th
     ['run-abandoned', { status: 'failed', observedAt: failedAt }],
     ['run-reopened', { status: 'failed', observedAt: failedAt }]
   ])
+
+  const link = { issueKey: 'linear:SHOP-2', by: 'owner', at: fixture.clock, note: 'It tried.' }
+  new StoredLoops(fixture.db, fixture.project).link('loop-1', link)
+  const shared = observe().observations.find(({ runId }) => runId === 'run-abandoned')
+  expect(shared?.outcome).toEqual({ status: 'unknown', observedAt: null })
 })
 
 it('counts the same reviews as the outcome does: none from before the attempt that was delivered', async () => {

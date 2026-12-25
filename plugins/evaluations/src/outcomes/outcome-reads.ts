@@ -135,6 +135,7 @@ function readIssue(db: EvaluationsDb, project: string, issueKey: string, canMana
     ledger,
     observations,
     records: stored,
+    loopsByIssue,
     rules,
     built
   } = reportFor(db, project, { from: null, to: null }, now)
@@ -144,9 +145,13 @@ function readIssue(db: EvaluationsDb, project: string, issueKey: string, canMana
   const issue =
     built &&
     (built.issues.find(isWanted) ??
-      issueOutcomes(stored, built.attribution, rules[0].rule, now, new Set([issueKey])).find(
-        isWanted
-      ))
+      issueOutcomes(
+        stored,
+        built.attribution,
+        rules[0].rule,
+        now,
+        new Map([[issueKey, loopsByIssue.get(issueKey) ?? 0]])
+      ).find(isWanted))
   if (!known || !issue) {
     return { canManage, issue: null }
   }

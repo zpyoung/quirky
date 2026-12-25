@@ -91,6 +91,9 @@ type Outcome = RunObservation['outcome']
 
 /** One failed issue fails the task. It succeeded only when every issue in it did. */
 function outcomeOf(issues: readonly IssueOutcome[]): Outcome {
+  if (issues.some(({ loops }) => loops > 0)) {
+    return { status: 'unknown', observedAt: null }
+  }
   const states = issues.map(({ state }) => state)
   const failed = issues.filter(({ state }) => state === 'failed')
   if (failed.length > 0) {

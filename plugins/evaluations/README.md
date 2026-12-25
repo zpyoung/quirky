@@ -146,8 +146,9 @@ The report covers issues whose first live run started in the chosen period, and 
   can add a second total that includes them.
 - Amounts are whole millionths, added per currency and never converted.
 - A missing charge, a run that is still going or an issue without an outcome makes the figure "not
-  final". Without a confirmed
-  success there is no figure.
+  final". Without a confirmed success there is no figure.
+- When a person linked a loop to the issue too, what the loop cost counts as missing. No single pipeline
+  revision gets the issue as its success, and it says nothing about [patterns](#improvements).
 - The quality bar compares successes with issues. Cost never affects it.
 
 ### What checks and reviews caught
