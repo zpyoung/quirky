@@ -19,6 +19,7 @@ import { readTestCommandPreview, saveTestCommand } from './worker-test-commands'
 import { syncScopeEvents, syncScopeEventsBeforeAnswer } from './worker-scope-events'
 import { withinScopeSyncDeadline } from './scope-sync-deadline'
 import { resumeWaitingStages } from './engine/waiting-stage-resume'
+import { oneOffLaunchState, presentOneOffStart } from './one-off/one-off-launch-state'
 import { advanceStageFromRequest } from './stage-advance-request'
 import { readWaitingDiffs } from './replay/diff-capture'
 
@@ -174,10 +175,9 @@ async function handlePanelRead(context: Context, rawInput: unknown) {
         throw new Error('invalid_request')
       }
       await syncProjectUsage(context, history, projectKey)
-      return withStageCompletions(
-        history.getRunDetail(projectKey, input.runId),
-        runs.getRun(projectKey, input.runId)
-      )
+      const run = runs.getRun(projectKey, input.runId)
+      const detail = withStageCompletions(history.getRunDetail(projectKey, input.runId), run)
+      return detail && { ...detail, launch: oneOffLaunchState(runs, run) }
     }
     return { tierOverrides: library.getTierOverrides(projectKey) }
   } finally {
@@ -281,7 +281,7 @@ async function handlePanelAction(context: Context, rawInput: unknown) {
       }
       case 'oneOff.start': {
         const { oneOff } = buildRuntimeCoordinators(context, opened)
-        return await oneOff.start(projectKey, {
+        const started = await oneOff.start(projectKey, {
           operationId: z.string().parse(p.operationId),
           workspaceId: z.string().parse(p.workspaceId),
           hostId: z.string().optional().parse(p.hostId),
@@ -290,6 +290,7 @@ async function handlePanelAction(context: Context, rawInput: unknown) {
           goal: z.string().parse(p.goal),
           startedBy: 'user'
         })
+        return presentOneOffStart(opened.runs, started)
       }
       case 'oneOff.stop': {
         const { oneOff } = buildRuntimeCoordinators(context, opened)
@@ -374,6 +375,8 @@ export default definePlugin({
     registry.command('panel.read', handlePanelRead)
     registry.command('panel.action', handlePanelAction)
     registry.command('tools.dispatch', handleTools)
+    // when this worker last finished trying the running stages again.
+    let resumedAt: number | null = null
     registry.command('job.tick', async (context, rawInput) => {
       const parsed = z
         .object({ lease: z.object({ jobId: z.string(), token: z.string() }) })
@@ -442,6 +445,7 @@ export default definePlugin({
                 })
               )
             }
+            resumedAt = Date.now()
             // timed from here, so a slow workstream provider can't use up usage's share.
             const usageDeadline = Date.now() + 5_000
             const usageContext: Context = {
@@ -477,7 +481,8 @@ export default definePlugin({
     registerProviderCommands(registry, {
       openContextDb,
       requireProject,
-      syncProjectUsage
+      syncProjectUsage,
+      resumedAt: () => resumedAt
     })
   },
   dispose() {

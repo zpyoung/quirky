@@ -109,17 +109,9 @@ export async function finalizeTerminalRun(
       prUrl: run.oneOff?.prUrl ?? null
     })
     .catch(() => null)
-  if (released && released.status !== 'refused') {
-    runs.saveReceipt(
-      run.projectKey,
-      run.runId,
-      'engine.finalize',
-      'completed',
-      {},
-      null,
-      Date.now()
-    )
-  }
+  // left pending, it is retried behind the runs that haven't been tried since.
+  const status = released && released.status !== 'refused' ? 'completed' : 'pending'
+  runs.saveReceipt(run.projectKey, run.runId, 'engine.finalize', status, {}, null, Date.now())
 }
 
 export function applySettledDecisionToRun(

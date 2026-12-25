@@ -371,6 +371,9 @@ function oneOffRefusal(result) {
   if (result.code === 'one_off_run_active') {
     return `A pipeline is already running in ${workspaceName()}. Open Run History to see it.`
   }
+  if (result.code === 'operation_input_changed') {
+    return t.startInputChanged
+  }
   if (result.code === 'one_off_goal_required') {
     return 'Say what you want done, then press Run pipeline.'
   }
@@ -762,6 +765,7 @@ function renderHistory() {
             })
           : null,
         state.historyError ? el('p', { role: 'alert', text: state.historyError }) : null,
+        launchNotice(state.selectedRunDetail.launch),
         ...state.selectedRunDetail.stages.map((stage) => renderRunStage({ el, t }, stage))
       ])
     : el('div', { className: 'card' }, [
@@ -769,6 +773,18 @@ function renderHistory() {
       ])
 
   return el('div', { className: 'split-grid' }, [list, detail])
+}
+
+function launchNotice(launch) {
+  const text =
+    launch?.state === 'unknown'
+      ? t.launchUnknown
+      : launch?.state === 'pending'
+        ? t.launchPending
+        : launch?.state === 'refused'
+          ? `${t.launchRefused} ${launch.reason}`
+          : null
+  return text ? el('p', { role: 'status', text }) : null
 }
 
 function renderSettings() {

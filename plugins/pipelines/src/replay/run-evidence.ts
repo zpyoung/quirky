@@ -136,7 +136,7 @@ export class RunEvidence {
   recordRefusedLaunch(
     run: PipelineRunRecord,
     stage: PipelineStage,
-    { member, round }: Pick<WorkerAttempt, 'member' | 'round'>,
+    member: Pick<ScopeMember, 'memberKey' | 'hostId'> & Pick<WorkerAttempt, 'round'>,
     key: string,
     reason: string,
     at: string
@@ -150,7 +150,7 @@ export class RunEvidence {
         stageId: stage.id,
         member: { key: member.memberKey, host: member.hostId },
         attempt: state.attempts + 1,
-        round,
+        round: member.round,
         attemptKey: key,
         outcome: 'refused',
         reason,
