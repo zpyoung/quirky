@@ -67,6 +67,12 @@ the selected host. Only the local desktop can delete project data. Providers own
   recognizes from an error your command throws.
   `panelMessages(catalogs, tag)` returns the panel's `language` and a `t(key, values)` that fills
   `{name}` slots and falls back to English. Key the catalogs by message ID or by the English text.
+- `@quirky/plugin-sdk/scenario-text` exports `scenariosIn(text)`, the parser Heimdall uses for Given/When/Then
+  scenarios. A scenario starts at a list entry, heading or line that begins with an ID such as `SC-2` or with
+  `Scenario:`. Each has an `id`, `title`, `given`, `when`, `outcome` (the Then step), `mustNot`, `complete`
+  and line `range`. Its ID is the written one, or a digest: of the title when there is no ID, and of the
+  wording when two scenarios share an ID or title. No ID follows a scenario's position. `mustNot` can miss a
+  prohibition, so show `outcome` too. Use `scenariosAcross(texts)` for texts that belong together.
 - `@quirky/plugin-sdk/test` exports `preparePlugin(plugin, commands, events)`.
   The returned function invokes a registered handler with a test context.
   Use `.emit(event, context, payload)` for events. Run a real host test for permission,

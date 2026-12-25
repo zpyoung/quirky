@@ -1006,6 +1006,12 @@ approval event. The event is the actor: Heimdall's approval command carries no p
 | `digest`       | identifies the approved wording, not its position, so reordering a source changes nothing                |
 | `source`       | kind, source ID, item ID, revision, line range and digests as they were at review; a link only navigates |
 
+**Splitting a source.** Each top-level list entry is one requirement, nested lines included. A heading that
+starts a complete scenario (`### SC-2: …` or `### Scenario: …` with Given, When and Then) is one
+requirement too, with its heading and every line up to the next scenario or heading of that level. It is
+named by its ID or title, so it keeps its requirement ID when it moves. Text outside both is reported as not
+captured. Above 100 entries, neighbours share a requirement.
+
 **Changing scope.** `heimdall propose-requirements <watcherId> --file change.json` takes one request:
 
 - `edit`: `add`, `correct`, `remove` or `supersede` by ID. A correction outdates only the mappings of
