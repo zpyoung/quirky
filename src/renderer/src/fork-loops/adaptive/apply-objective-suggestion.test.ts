@@ -36,6 +36,7 @@ function setup(adaptive: Partial<AdaptiveDraft>): LoopSetupDraft {
     protectedPaths: '',
     handoffPolicy: 'session',
     handoffFiles: '',
+    handoffCopies: [],
     noProgress: true,
     checkpointCommits: false,
     askBeforeNext: false,
