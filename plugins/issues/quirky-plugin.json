@@ -467,6 +467,12 @@
         "consumers": ["quirky.project-resources"]
       },
       {
+        "name": "captures.export",
+        "version": 1,
+        "handler": "export.record",
+        "consumers": ["quirky.project-resources"]
+      },
+      {
         "name": "lookup",
         "version": 1,
         "handler": "export.lookup",
@@ -628,6 +634,11 @@
             "pluginKey": "quirky.workstreams",
             "name": "scope.startWorker",
             "version": 1
+          },
+          {
+            "pluginKey": "quirky.project-resources",
+            "name": "inputs.open",
+            "version": 1
           }
         ]
       },
@@ -669,6 +680,11 @@
           {
             "pluginKey": "quirky.workstreams",
             "name": "scope.requestDecision",
+            "version": 1
+          },
+          {
+            "pluginKey": "quirky.project-resources",
+            "name": "inputs.open",
             "version": 1
           }
         ]
@@ -746,6 +762,11 @@
           {
             "pluginKey": "quirky.workstreams",
             "name": "scope.startWorker",
+            "version": 1
+          },
+          {
+            "pluginKey": "quirky.project-resources",
+            "name": "inputs.open",
             "version": 1
           }
         ]

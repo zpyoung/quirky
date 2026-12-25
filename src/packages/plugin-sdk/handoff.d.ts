@@ -82,6 +82,8 @@ export type HandoffItem = {
     text: string | null
     reference: string | null
     problem: string | null
+    /** Whether the text leaves out part of its source. Absent when nothing says so. */
+    completeness?: 'partial' | 'unknown'
   }
 }
 
@@ -99,6 +101,8 @@ export type HandoffResourceFound = Pick<HandoffItem, 'audience'> &
   HandoffItem['held'] & {
     collection: boolean
     grant: 'active' | 'withdrawn' | 'unknown'
+    /** What its owner calls it. Without a usable one it is named by its ID and revision. */
+    label?: string
   }
 
 export type HandoffLimit = { limit: number | null; spent: number | null }
@@ -185,6 +189,19 @@ export function handoffResourceItem(
   ref: HandoffResourceRef,
   found: HandoffResourceFound | null
 ): HandoffItem
+/** Marks every line, so no saved text can read as something Quirky says. */
+export function asSavedData(text: string): string
+/** A name as one line of at most 200 characters, or null when nothing of it is left. */
+export function frozenInputLabel(value: unknown): string | null
+/**
+ * What the owning host's `{ ok, value }` answer about a frozen input means for a handoff. Null when
+ * it can't be read. The host's digest covers a salt, a NUL and the text; `digestOf` is a SHA-256.
+ */
+export function frozenInputFound(
+  ref: HandoffResourceRef,
+  answer: unknown,
+  digestOf: (text: string) => string
+): HandoffResourceFound | null
 /** Cuts a worker's notes to `HANDOFF_SUMMARY_LIMIT`, keeping the end. */
 export function boundHandoffSummary(text: string): string
 export function assessHandoffOperation(

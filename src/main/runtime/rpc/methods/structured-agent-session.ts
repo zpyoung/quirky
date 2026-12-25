@@ -82,6 +82,7 @@ import { STRUCTURED_AGENT_SESSION_ITEM_METHODS } from './structured-agent-sessio
 import { STRUCTURED_AGENT_SESSION_TURN_BEHAVIOR_METHODS } from './structured-agent-session-turn-behavior'
 import { STRUCTURED_AGENT_SESSION_TURN_DIFF_METHODS } from './structured-agent-session-turn-diff'
 import { STRUCTURED_AGENT_SESSION_CONTEXT_METHODS } from './structured-agent-session-context'
+import { STRUCTURED_AGENT_SESSION_KNOWLEDGE_METHODS } from './structured-agent-session-knowledge'
 import { STRUCTURED_AGENT_SESSION_TURN_REVERT_METHODS } from './structured-agent-session-turn-revert'
 import { STRUCTURED_AGENT_SESSION_TURN_UNDO_METHODS } from './structured-agent-session-turn-undo'
 import { STRUCTURED_AGENT_SESSION_FORK_METHODS } from './structured-agent-session-fork'
@@ -431,6 +432,7 @@ export const STRUCTURED_AGENT_SESSION_METHODS = [
   ...STRUCTURED_AGENT_SESSION_TURN_BEHAVIOR_METHODS,
   ...STRUCTURED_AGENT_SESSION_TURN_DIFF_METHODS,
   ...STRUCTURED_AGENT_SESSION_CONTEXT_METHODS,
+  ...STRUCTURED_AGENT_SESSION_KNOWLEDGE_METHODS,
   ...STRUCTURED_AGENT_SESSION_TURN_REVERT_METHODS,
   ...STRUCTURED_AGENT_SESSION_TURN_UNDO_METHODS,
   ...STRUCTURED_AGENT_SESSION_FORK_METHODS,

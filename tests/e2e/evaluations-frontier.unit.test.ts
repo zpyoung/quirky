@@ -386,6 +386,7 @@ it('compares reviewers for each kind of work, and calls a group of four cases in
         taskClass === 'refactor' || taskId === 'bug-fix-0'
           ? null
           : { currency: 'USD', micros: '250000' },
+      tokens: null,
       findings:
         armId === 'c' && taskClass === 'feature' && label === 'defect'
           ? [{ verdict: 'defect' as const, target: 'd', severity: 'high' as const }]

@@ -188,7 +188,8 @@ export function sessionReviewer(
       // Stopping can cut off a charge that is known now.
       const spend = await spendOf(sessionId)
       await hostAnswer(sessions.stop({ operationId: `${operationId}:stop`, projectKey, sessionId }))
-      return spend ?? spendOf(sessionId)
+      // The host doesn't report tokens.
+      return { spend: spend ?? (await spendOf(sessionId)), tokens: null }
     }
   }
 }

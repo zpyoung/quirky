@@ -141,7 +141,8 @@ export async function readRequirementState(
   return { ...state, verification }
 }
 
-function assessRequirements(
+/** Judges by the files it is given, which the caller must have read before the records. */
+export function assessRequirements(
   approved: RequirementRevision,
   records: readonly RequirementVerdictRecord[],
   tree: RequirementTree | null,

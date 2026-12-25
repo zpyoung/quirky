@@ -996,12 +996,14 @@ Quirky doesn't have stays off there. A Quirky without this field refuses the man
 from **Modules inside &lt;agent&gt;** in Settings → Plugins, or on a host with no window:
 
 ```sh
-quirky plugin approve <plugin key> --extension <agent id> --module <id> [--module <id>] [--allow-untested]
+quirky plugin approve <plugin key> --extension <agent id> --module <id> [--module <id>] [--allow-untested] [--cards <mode>]
+quirky plugin approve <plugin key> --extension <agent id> --cards text|on-request|automatic
 quirky plugin approve <plugin key> --extension <agent id> --off
 ```
 
 Approving the agent or the chat view turns nothing on, and turning modules on or off doesn't ask
-about those again. Quirky asks again when the file or its list of modules changes.
+about those again. Quirky asks again when the file or its list of modules changes. `--cards` alone
+keeps the modules as they are and only sets [when reports are shown](#reports-from-a-tool).
 
 #### What runs
 
@@ -1056,14 +1058,14 @@ const runSummary = defineHarnessModule({
 export default harnessExtension([runSummary])
 ```
 
-| Call         | Delivery                                                                                                                                                                                                                                 |
-| ------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `showStatus` | Display only. It uses Pi's own status, which [chat views read](#chat-views), and sends Quirky nothing.                                                                                                                                   |
-| `request`    | A question with a deadline of up to 30 seconds. It rejects with a code such as `expired`, `module-off` or `disconnected`.                                                                                                                |
-| `report`     | A fact Quirky stores before it confirms it. It is sent again under the same id until then, and stored once. One that waits too long shows in the status strip.                                                                           |
-| `hook`       | An answer to a Pi hook that waits for one, such as `context` or `tool_call`. Pi goes on without it if the module is off or fails. Only a module that can make changes uses it.                                                           |
-| `onCommand`  | Something Quirky asks for. Quirky stores it before it sends it. Until it is answered, a row in the chat says so, after a restart too.                                                                                                    |
-| `offerTool`  | A tool for the model, there from the next run while its module is on. A tool that already has the name keeps it, and `onNameTaken` runs instead. `isUseful` leaves it out of a run, and `isOptional` lets `tool-selection` hold it back. |
+| Call         | Delivery                                                                                                                                                                                                                                                                                                                                          |
+| ------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `showStatus` | Display only. It uses Pi's own status, which [chat views read](#chat-views), and sends Quirky nothing.                                                                                                                                                                                                                                            |
+| `request`    | A question with a deadline of up to 30 seconds. It rejects with a code such as `expired`, `module-off` or `disconnected`.                                                                                                                                                                                                                         |
+| `report`     | A fact Quirky stores before it confirms it. It is sent again under the same id until then, and stored once. One that waits too long shows in the status strip.                                                                                                                                                                                    |
+| `hook`       | An answer to a Pi hook that waits for one, such as `context` or `tool_call`. Pi goes on without it if the module is off or fails. Only a module that can make changes uses it.                                                                                                                                                                    |
+| `onCommand`  | Something Quirky asks for. Quirky stores it before it sends it. Until it is answered, a row in the chat says so, after a restart too.                                                                                                                                                                                                             |
+| `offerTool`  | A tool for the model, there from the next run while its module is on. A tool that already has the name keeps it, and `onNameTaken` runs instead. `isUseful` leaves it out of a run, and `isOptional` lets `tool-selection` hold it back. `description` and `isOptional` may be functions, asked again whenever Quirky says how the module is set. |
 
 `request` is answered afresh each time, so never treat an answer as a permission. `tools` is Pi's own
 way to register tools and commands and to choose which ones are on. It keeps working while the
@@ -1081,7 +1083,9 @@ Otherwise it only asks what became of it.
 
 `bridge.on` also passes Pi's read-only session tree and abort signal. `keep` holds one object across a
 reload of the extension, `runs()` is the number of the current agent run, and `toolNames()` lists the
-tools Pi has registered. `offeredTools()` lists the ones from the `offerTool` of each module that is on, and `optionalTools()` those of them that a task may do without.
+tools Pi has registered. `offeredTools()` lists the ones from the `offerTool` of each module that is on, and `optionalTools()` those of them that a task may do without. `settings()` says how the person set the module, and is
+undefined until Quirky has said so. Put rules that depend on it in a tool's `description`: Pi-Bolt before 1.7 leaves
+`promptGuidelines` out of the run that a tool is added in.
 
 `pinned-context` is the module that adds text to requests. Quirky keeps the pins, picks what fits and hands
 over one block of text for each request; the module adds it through `context` and reports what it
@@ -1090,6 +1094,14 @@ the request itself. `src/shared/chat-context/chat-context.ts` holds its types. A
 [resources](../../src/shared/chat-context/chat-context.ts) through `contextResources`; Quirky doesn't
 yet, and a `human-only` one is shown to people and never reaches an agent. Text and entries travel in
 one bridge message, so a required resource that doesn't fit in it is left out and the inspector says so.
+
+`project-knowledge` sends nothing by itself: the entries Quirky picks go out in the `pinned-context` block, below
+every pin. The extension proposes entries, says which words, files and names the chat works on, and asks
+for a `review` once a run has settled. When a person decides about an entry, Quirky sends `show-waiting` with
+how many still wait. Quirky takes the project from the chat, never from the
+extension. An entry can name a resource by a stable `locator` with its revision and digest. A host can
+report what became of one through `knowledgeSources`; Quirky doesn't yet, so no source is watched
+until a host does. `src/shared/project-knowledge/project-knowledge.ts` holds the types.
 
 #### What a chat may read
 
@@ -1132,6 +1144,27 @@ of the process drops the questions under way and gives the servers back.
 - `src/main/pi/harness-bridge/edit-versions.ts` holds the limits: 50 turns and 32 MB for a chat, 256 MB for
   a host, 5 MB for a file. The oldest turns go first, and deleting the chat deletes its versions.
 
+#### What a change affects
+
+`change-impact` asks a plugin that provides `change_impact` and `trace_flow` in version 1, and that lists them with
+`index_status` and `read_module` in `avatarReadActions` and `refresh_index` in `avatarActions`. Quirky takes the
+chat, workspace and grant from the connection and checks the grant on every call. It asks the plugin for an
+index of the source as it is then, and reads the answer defensively. The index stays with the plugin.
+
+- **`available`** says whether such a plugin is on and granted, without starting it, or the `reason` why not.
+- **`ask`** starts from a path and symbol, from a contract, or from the chat's edits when `start` is null. `building`
+  means that the same question goes on where the index stopped. An `ok` answer has at most 16 `steps` with the plugin's own
+  ids, the changed `contracts`, `tests`, `checks`, `owners`, and in `gaps` what it doesn't cover. Only a step with the status
+  `resolved` is what the source says; the rest are inferred.
+- **`more`** and **`expand`** read on in one of the chat's last four answers. They answer `cursor-expired` once the source, the
+  index, the plugin or its grant is another.
+- **`problems`** and **`navigate`** are the `check` and `ask` of `language-tools`, for the files and calls of an answer.
+
+A plugin's other `provides` that chats may read, such as `compare_behavior`, are named in `offers`. Code Intelligence
+lists only what this module needs for chats, so it offers no other. A tool
+that already asks a plugin's tool lists its name in `covers` of `offerTool`, so `tool-selection` doesn't add that one
+too; `coveringTool(name)` says which tool that is.
+
 #### Output a request leaves out
 
 `shorter-output` shortens tool output in `before_provider_request`, after it asked Quirky to `keep` the
@@ -1163,6 +1196,15 @@ shows the summary and says to open the view on desktop, unless the report asks f
 it shows as a card. A report can't hold HTML, links, task boxes, fields, buttons of its own or
 anything that runs, and nothing is written to the workspace.
 
+- **When.** The person chooses `cards`: `text`, `on-request` (the default) or `automatic`. Quirky keeps it
+  with the extension's approval and sends it as `settings` when the extension connects and whenever it
+  changes. An extension that doesn't say `settings: true` in its `hello`, as those from before
+  the choice, has the whole module turned off by `text`, so answers to its open cards then lose
+  Quirky's record. An older Quirky says nothing, which means `on-request`, and drops the choice if it
+  writes the approval again.
+- **One for a request.** In `automatic`, `publish` shows the first report of a request. A later one with
+  the same title replaces it, unless the first asks something or either is kept current. Any other
+  gets `unavailable` with `already`, the title of the report that is there. `quirky view` isn't counted.
 - **Asked twice, shown once.** The view's id comes from the chat, the tool call and the report, in
   the model's own form or as Pi changed it to fit the tool's schema. A report that is kept current is
   named after the request instead of the call. A `publish` that got no answer
@@ -1208,7 +1250,7 @@ anything that runs, and nothing is written to the workspace.
   once in ordinary text. This is so in an older Quirky, in a chat that doesn't take answers from
   cards, and for more rows than one form can hold.
 - **Where it can't be shown**, the tool tells the model to answer in text: the module is off, the
-  chat's host is older or doesn't answer, or another tool is already named `present`. Pi-Bolt's own
+  person wants text only, the chat's host is older or doesn't answer, or another tool is already named `present`. Pi-Bolt's own
   view shows the name clash in its status strip.
 
 ### Chat views
@@ -2195,7 +2237,7 @@ One plugin can keep up to 100 notes in a workspace. Adding a note starts no agen
 
 `approvedRequirements@1` lets an API 2 worker read the requirements the owner approved for Heimdall
 objectives. Declare `approvedRequirements@1`, `projects@1` and `invocation@1` with
-`approvedRequirements:read` and `projects:read`. The two calls only read, so a read-only command can make
+`approvedRequirements:read` and `projects:read`. The calls only read, so a read-only command can make
 them. Nothing here approves, changes or starts anything.
 
 - `ctx.approvedRequirements.list({ projectKey, cursor })` returns up to 100 objectives, newest first, each
@@ -2218,6 +2260,31 @@ text or a path arrives as null.
 An unknown objective and one outside the grant fail alike, with `scope_denied`. In a repository that several
 projects use, only objectives that haven't ended and whose workspace still exists are listed. Each host
 answers for its own objectives.
+
+#### Verdicts
+
+`approvedRequirements.verdicts@1` extends `approvedRequirements@1`. It tells what Heimdall's independent
+reviews show about the workspace as it is now. A host without it refuses the manifest with
+`unsupported_contract`, and a call from a plugin that doesn't declare it fails the same way.
+
+`ctx.approvedRequirements.verdicts({ projectKey, objectiveId, requirementId })` returns one entry for each
+requirement of the approved revision, never paged. Leave out `requirementId` for all of them. With it, you
+get that one and `history`: up to 10 other reviews of it, newest first, and how many more there are.
+
+- `verdict` is `met`, `partial`, `missing` or `unverified`. Only `met` with `applicability: 'applies'` is a
+  current pass. Everything else is unproven, and `reasons` holds the verifier's codes for why.
+- `recorded` is what the review behind `evidenceId` said. Don't show it as a current result. When `late` is
+  true, files changed while that review ran, so it covers no version of them.
+- `planned` says whether a task covers the requirement. A task, a link or an unrelated green check never
+  shows that it is met.
+- `asOfMs` is when Heimdall began to read the files. Show it with every claim. `workspaceRead` is
+  `not_needed` when no review was ever recorded. After `timed_out` (12 seconds) or `failed`, nobody knows
+  whether a review still applies.
+
+Compare no digests yourself: `applicability` already covers the files, the approved text, the planned check,
+the reviewer's setup and the machine. The answer never holds the reviewer's words or evidence. The user can
+open those in Heimdall with the `evidenceId`. The call changes nothing, starts no review and asks for no
+correction.
 
 ### Workspace tabs
 
@@ -2706,6 +2773,13 @@ give the new session, so every engine passes the same material the same way.
 - Use `handoffResourceItem(id, ref, found)` for a frozen input. Ask its provider again for each new
   worker, and pass `null` when it doesn't answer. A collection is never expanded, and a revision other
   than the approved one is `content_changed`.
+- `frozenInputFound(ref, answer, digestOf)` reads the answer of a provider of frozen inputs. It takes the
+  text only when the revision and the digest, computed again, are the approved ones. An answer it can't
+  read is no grant, and never means that the input was withdrawn.
+- The text of a resource is named as an unverified copy, and `asSavedData(text)` puts `| ` before each of
+  its lines, so a copied heading never reads as one of the host's. Text without those marks is unchanged.
+  The line that names it also says when `completeness` is `partial` or `unknown`, and when the text has
+  CRLF or CR line endings, which a terminal can change.
 - The manifest holds digests, IDs and reasons, never the material. `inputs` is everything the worker
   was given. `audit` names what was left out, for people, and is not in `text`.
 
@@ -2730,8 +2804,9 @@ own stores to check what reaches a worker.
 
 Loops ([recovery](../reference/recovery-guarantees.md#loop-handoffs)) and Pipelines
 ([README](../../plugins/pipelines/README.md#what-a-new-session-inherits)). Both share the workspace
-between sessions. Neither has a provider for resources or unresolved effects yet. Advice comes from the
-[progress referee](#progress-referee).
+between sessions, and ask Project Resources for their
+[exact copies](../../plugins/project-resources/README.md#exact-copies). Neither has a provider for
+unresolved effects. Advice comes from the [progress referee](#progress-referee).
 
 ## Progress referee
 

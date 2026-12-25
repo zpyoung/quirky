@@ -124,6 +124,7 @@ docs/**
 !docs/STYLEGUIDE.md
 !docs/reference/
 !docs/reference/agent-trajectory-adapters.md
+!docs/reference/cards-and-prose.md
 !docs/reference/cross-platform-support.md
 !docs/reference/git-workflow.md
 !docs/reference/harness-benchmark.md

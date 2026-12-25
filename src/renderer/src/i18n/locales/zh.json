@@ -11482,7 +11482,7 @@
             "agentHarnessRun": "在您允许后，添加一个在此计算机上运行程序的聊天智能体",
             "chatViewAppCode": "在您允许后，添加一个以 Quirky 应用代码身份、拥有完全访问权限运行的聊天视图",
             "loopHistoryRead": "读取已批准项目中循环的执行内容、结束方式、所用智能体和模型以及费用，包括以前运行过的循环",
-            "approvedRequirementsRead": "读取您在已批准项目中为目标批准的需求。其中可能包含您提供的完整简介或计划。它绝不会看到您尚未批准的提案，也无法更改或批准任何内容",
+            "approvedRequirementsRead": "读取您在已批准项目中为目标批准的需求。其中可能包含您提供的完整简介或计划。它还能看到独立审查对这些需求的结论，但看不到其证据。它绝不会看到您尚未批准的提案，也无法更改或批准任何内容",
             "workspaceTabsOpen": "在您要求时，在已批准项目的工作区中查找并打开文件和页面，并启动空白终端。它无法关闭标签页或运行命令"
           },
           "decisionFailed": "无法保存权限决定。请重试。"
@@ -12520,6 +12520,14 @@
           "waiting": "等待中",
           "viewKitNeeded": "此视图需要 chat-view@{{value0}}。当前 Quirky 提供 chat-view@{{value1}}。在您更新 Quirky 之前，{{value2}} 将使用内置视图。",
           "modulePresent": "让智能体在聊天中显示包含表格和数字的简短报告，并请你从中选择。",
+          "cardsLabel": "何时显示报告",
+          "cardsText": "仅文本",
+          "cardsTextDetail": "智能体以文本回答。聊天中已有的报告会保留，你仍可以回答它们。",
+          "cardsOnRequest": "在你要求时",
+          "cardsOnRequestDetail": "智能体会收到指示：仅在你要求时才显示报告。",
+          "cardsAutomatic": "自动",
+          "cardsAutomaticDetail": "智能体也可以自行显示报告，你每发送一条消息最多显示一份。",
+          "cardsAtOnce": "已打开的聊天会立即应用更改。",
           "moduleLanguageTools": "让智能体查询 TypeScript 和 JavaScript 中的类型、定义、引用和编译器错误，并在它编辑后向你显示新错误。",
           "moduleEditVersions": "在运行聊天的计算机上保存智能体每次编辑前后的文件内容，无法保存时会告诉你。撤销功能需要这些内容，才能只撤销智能体的编辑。",
           "moduleShorterOutput": "缩短发送过长的构建日志和已过时的文件读取内容。Quirky 会将原文保留一周，模型可以重新读取。",
@@ -12547,7 +12555,9 @@
           "extensionRow": "{{value0}} 中的模块",
           "moduleCheckPlan": "显示尚未完成的检查，并告诉 Quirky 本次运行写入了哪些测试文件。",
           "moduleCheckCorrection": "当为你的消息运行的检查失败时，让代理返工一次。这会消耗更多模型预算。",
-          "moduleTrajectory": "跟踪工具调用、模型请求和子智能体，用于活动记录。Quirky 只为你用 quirky observe 允许的项目保存这些记录，并据此计算聊天的费用。"
+          "moduleTrajectory": "跟踪工具调用、模型请求和子智能体，用于活动记录。Quirky 只为你用 quirky observe 允许的项目保存这些记录，并据此计算聊天的费用。",
+          "moduleChangeImpact": "让智能体查找受更改影响的代码、测试和检查。聊天所在的项目需要启用 Code Intelligence 插件。",
+          "moduleProjectKnowledge": "让智能体提出后续聊天应了解的内容，并将与工作相关的已批准条目随你固定的内容一起发送。需要开启固定的上下文。"
         },
         "PluginStopChatsDialog": {
           "title": "要停止正在运行的聊天吗？",

@@ -52,7 +52,8 @@ function callersInside(
   return reached
 }
 
-const onlyPlace = ({ places: [first, ...others], reason }: SpanPlaces) =>
+/** The one place that the evidence of a span settles. */
+export const onlyPlace = ({ places: [first, ...others], reason }: SpanPlaces) =>
   first && others.length === 0 && reason === undefined ? first : null
 
 function matched(

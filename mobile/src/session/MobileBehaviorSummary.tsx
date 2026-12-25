@@ -5,6 +5,7 @@ import {
   followBehaviorReview,
   type BehaviorReviewReader
 } from '../../../src/shared/behavior-review/follow-behavior-review'
+import { withoutRequirements } from '../../../src/shared/behavior-review/requirement-text'
 import { INLINE_TEXT_SELECTION } from '../components/inline-text-selection'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { colors, spacing, typography } from '../theme/mobile-theme'
@@ -44,8 +45,12 @@ export function MobileBehaviorSummary<State extends BehaviorReviewState>({
   useEffect(
     () =>
       read
-        ? followBehaviorReview(read, { start: open, retry: retries > 0 }, (state) =>
-            setAnswer({ of, state })
+        ? followBehaviorReview(
+            read,
+            { start: open, retry: retries > 0 },
+            (state) => setAnswer({ of, state }),
+            () =>
+              setAnswer((known) => known && { ...known, state: withoutRequirements(known.state) })
           )
         : undefined,
     [of, open, read, retries]

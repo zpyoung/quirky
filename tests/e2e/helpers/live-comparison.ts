@@ -1,4 +1,7 @@
+import { behaviorSample } from '../../../plugins/evaluations/src/seeds/behavior-sample'
 import { sampleComparison } from '../../../plugins/evaluations/src/seeds/sample-comparison'
+
+const REAL = { agent: 'claude', model: 'a-model', effort: 'high', tools: ['Read', 'Grep', 'Glob'] }
 
 /** The sample's two reviewers, asked for real. */
 export const livePlan = (changes: Record<string, unknown> = {}) => ({
@@ -6,10 +9,7 @@ export const livePlan = (changes: Record<string, unknown> = {}) => ({
   name: 'Real reviewers',
   arms: sampleComparison.arms.map((arm) => ({
     ...arm,
-    agent: 'claude',
-    model: 'a-model',
-    effort: 'high',
-    tools: ['Read', 'Grep', 'Glob']
+    ...REAL
   })),
   repeats: 1,
   budget: {
@@ -20,6 +20,19 @@ export const livePlan = (changes: Record<string, unknown> = {}) => ({
   runner: { kind: 'sessions' },
   ...changes
 })
+
+/** The sample with behaviour records, of which only the second reviewer gets any, asked for real. */
+export function liveBehaviorPlan() {
+  const { behavior, ...sample } = behaviorSample()
+  return {
+    ...livePlan(),
+    ...sample,
+    arms: sample.arms.map((arm) => ({ ...arm, ...REAL })),
+    budget: livePlan().budget,
+    runner: { kind: 'sessions' },
+    behavior: { ...behavior, cohort: 'agents' }
+  }
+}
 
 /** Only in the prompt of the second reviewer, and only in the change that holds the defect. */
 export const ASYNC_REVIEWER = 'asynchronous'

@@ -2,17 +2,20 @@ import { copyText } from './copy-text.js'
 import { refusalMessage } from './refusal-messages.js'
 import { titleOf } from './resource-name.js'
 import { createEarlierSources } from './earlier-sources.js'
+import { createExactCopies } from './exact-copies.js'
 import { openLinkedWork } from './linked-work.js'
 import { createSourceChecks } from './source-checks.js'
 import { resourceRow } from './resource-row.js'
 import { openStarted } from './started-work.js'
-import { isEdited, isForm, ROW_CHANGES } from './row-changes.js'
+import { isEdited, isForm, PEOPLE_ONLY, ROW_CHANGES } from './row-changes.js'
 
 export const NEEDS_PURPOSE = 'Say why it matters in this collection.'
 export const SHARED = 'Agents can use it now, when someone starts work with it.'
-const PEOPLE_ONLY = 'Only people can use it now.'
 export const CHANGED_ELSEWHERE = 'This changed somewhere else. Check it and try again.'
 const ORDER_CHANGED = 'The order changed somewhere else. Check it and move this again.'
+
+/** What changes the exact copies that may be on screen. */
+const ENDS_COPIES = new Set(['remove', 'withdraw'])
 
 const RELINK_REFUSALS = {
   revision_conflict: CHANGED_ELSEWHERE,
@@ -41,6 +44,11 @@ export function createRowEditing(panel, list) {
     }
   })
   const earlier = createEarlierSources(panel, render)
+  const copies = createExactCopies(panel, (row) =>
+    row.entry.source.kind === 'project-path'
+      ? checks.actions.checkoutOf(checks.actions.stateOf(row))
+      : undefined
+  )
   const rowOf = (id) => state.rows.find(({ entry }) => entry.id === id)
   const memberIndex = (id) => state.rows.findIndex(({ membership }) => membership?.id === id)
   const control = (id, name) =>
@@ -92,6 +100,10 @@ export function createRowEditing(panel, list) {
           earlierOf: earlier.partFor,
           earlierOpen: earlier.isOpenFor,
           toggleEarlier: earlier.toggle,
+          copiesOf: ({ id }) => copies.partFor(id),
+          copiesOpen: ({ id }) => copies.isOpenFor(id),
+          toggleCopies: ({ id }) => copies.toggle(id),
+          saveCopy: copies.save,
           ...checks.actions
         })
       )
@@ -177,6 +189,9 @@ export function createRowEditing(panel, list) {
       if (await read()) {
         focusAfter(sent)
         say(done)
+        if (ENDS_COPIES.has(sent.kind)) {
+          copies.refresh()
+        }
       }
     } else if (result.code === 'revision_conflict' && sent.kind === 'move') {
       await askToMoveAgain(sent)
@@ -298,10 +313,19 @@ export function createRowEditing(panel, list) {
     await changeAtOnce('resources.pin', entry, { pinned }, pinned ? 'Pinned.' : 'Unpinned.')
   }
 
-  const toggleShared = ({ entry }) =>
-    entry.visibility === 'agents'
-      ? changeAtOnce('resources.share', entry, { visibility: 'people' }, PEOPLE_ONLY)
-      : changeAtOnce('resources.share', entry, { visibility: 'agents' }, SHARED)
+  async function toggleShared(row) {
+    const { entry } = row
+    if (entry.visibility !== 'agents') {
+      await changeAtOnce('resources.share', entry, { visibility: 'agents' }, SHARED)
+      return
+    }
+    const usable = await copies.usableOf(entry.id)
+    if (usable === 0) {
+      await changeAtOnce('resources.share', entry, { visibility: 'people' }, PEOPLE_ONLY)
+    } else if (usable !== null) {
+      begin(row, 'withdraw', { copies: usable, used: 'share' })
+    }
+  }
 
   /** For a change that needs no question, because the user can undo it or loses nothing by it. */
   async function changeAtOnce(command, entry, input, done) {
@@ -326,12 +350,14 @@ export function createRowEditing(panel, list) {
   const editor = {
     render,
     checks,
+    copies,
     holdsDraft,
     markGone,
     focus: () => (control(open.id, 'save') ?? control(open.id, 'cancel'))?.focus(),
     reset() {
       open = null
       earlier.reset()
+      copies.reset()
     },
     /** The rows to show after a read. A row with typed text stays, so the text can't vanish. */
     keepOpenRow(rows) {

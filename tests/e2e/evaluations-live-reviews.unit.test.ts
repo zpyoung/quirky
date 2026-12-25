@@ -7,13 +7,14 @@ import { z } from 'zod'
 import { EvaluationWorkspaces } from '../../plugins/evaluations/src/dataset/evaluation-workspaces'
 import evaluations from '../../plugins/evaluations/src/worker'
 import {
+  freezeFamily,
   freezeStaleCompletions,
   hostContracts,
   PROJECT,
   startEvaluations,
   type Ask
 } from './helpers/evaluations-worker'
-import { livePlan, STALE_FINDING } from './helpers/live-comparison'
+import { liveBehaviorPlan, livePlan, STALE_FINDING } from './helpers/live-comparison'
 import { answered, reviewerChatHost, type FakeChat } from './helpers/reviewer-chat-host'
 
 const MINUTE = 60_000
@@ -329,6 +330,67 @@ it('never calls a start that nobody confirmed not run, and keeps its folder whil
     durationMs: null,
     spend: null
   })
+})
+
+const BEHAVIOR_FAMILY = 'listener-failure'
+
+it('gives only the second reviewer the behaviour records, and keeps what both say the change does', async () => {
+  const claim = { path: 'src/publish.js', line: 4, basis: 'observed', statement: 'It can throw.' }
+  const chatHost = reviewerChatHost(profile, (chat) =>
+    answered(chat, JSON.stringify({ version: 1, findings: [], claims: [claim] }))
+  )
+  const ask = await startEvaluations({ profile, contracts, chatHost })
+  await freezeFamily(ask, BEHAVIOR_FAMILY, 'behavior')
+  const { begin, goOn, read } = comparison(ask)
+  const reviewId = await begin(liveBehaviorPlan())
+  await goOn(reviewId)
+
+  const { experiment, results } = await read(reviewId)
+  expect(experiment).toMatchObject({ state: 'finished', done: 4 })
+  expect(results?.arms.map(({ all }) => all.completed)).toEqual([2, 2])
+  const prompts = chatHost.chats.map(({ request }) => request.prompt)
+  const withRecords = prompts.filter((prompt) => prompt.includes('# Behaviour records'))
+  expect(withRecords).toHaveLength(2)
+  expect(
+    withRecords.map((prompt) =>
+      prompt.replace(/# Behaviour records\n[\s\S]*?\n(?=# The change\n)/, '')
+    )
+  ).toEqual(
+    expect.arrayContaining(prompts.filter((prompt) => !prompt.includes('# Behaviour records')))
+  )
+  expect(
+    await ask('reviews.read', { projectKey: PROJECT, view: 'undecided', reviewId })
+  ).toMatchObject({ claims: { next: { claim } } })
+})
+
+it('keeps the folder of a start that nobody confirmed when its instructions changed since', async () => {
+  const chatHost = reviewerChatHost(profile, (chat) => answered(chat, CLEAN))
+  const ask = await startEvaluations({ profile, contracts, chatHost })
+  await freezeFamily(ask, BEHAVIOR_FAMILY, 'behavior')
+  const { begin, goOn, read, reviews } = comparison(ask)
+  chatHost.beforeAnswer = () => {
+    throw new Error('Launch outcome unknown')
+  }
+  const reviewId = await begin(liveBehaviorPlan())
+  await goOn(reviewId)
+  const db = new DatabaseSync(join(profile, 'evaluations.db'))
+  db.exec(
+    `UPDATE reviewer_reviews
+     SET input = json_set(input, '$.text', json_set(input ->> '$.text', '$.brief', 'older') || '')
+     WHERE state = 'running'`
+  )
+  db.close()
+  chatHost.beforeAnswer = () => {}
+  await goOn(reviewId)
+  expect((await read(reviewId)).experiment.done).toBe(0)
+  expect(existsSync(chatHost.chats[0]?.directory ?? '')).toBe(true)
+
+  later(26 * MINUTE)
+  await lookTwice(() => goOn(reviewId))
+  expect(chatHost.chats).toHaveLength(1)
+  expect(await reviews(reviewId)).toContainEqual(
+    expect.objectContaining({ outcome: 'incomplete', reason: 'launch_unknown' })
+  )
 })
 
 it('ends a stopped comparison only once its reviewer has stopped, and tests wait until then', async () => {

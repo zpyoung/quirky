@@ -2,6 +2,7 @@
 import { mkdir, readFile } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
+import type { FrozenSource } from '../../../plugins/project-resources/src/frozen-input'
 import { launchHeadlessPairedRuntimeHost } from './headless-paired-runtime-host'
 import { folder, hostGrants, project, resources, seedProfile } from './project-resources-profile'
 import { inStore, newStepId, seedPreset, storeDirectory } from './project-resources-store'
@@ -48,6 +49,67 @@ export function seedStartedTask(userDataDir: string) {
            (host_id, project_key, start_id, resource_id, revision, binding_revision, listed)
          VALUES ('local', ?, ?, ?, 3, 1, 1)`
       ).run(key, id, savedLink.id)
+    }
+  })
+}
+
+/** Only its label, state and dates may reach a paired device. */
+export const exactCopy = {
+  id: 'inp_00000000-0000-4000-8000-000000000001',
+  label: 'The plan in July',
+  text: 'Never promise a refund by phone',
+  loop: 'Quiet refund loop',
+  workspace: 'folder:/private/refund-desk',
+  digest: 'b'.repeat(64),
+  contentDigest: 'c'.repeat(64),
+  manifestDigest: 'd'.repeat(64)
+}
+
+/** Leaves an exact copy that a loop opened, once the plugin has upgraded the store. */
+export function seedExactCopy(userDataDir: string, resourceId: string) {
+  const { id, label, text, loop, workspace, digest, contentDigest, manifestDigest } = exactCopy
+  const source: FrozenSource = {
+    version: 1,
+    kind: 'project-path',
+    identity: 'project-path:refund-plan.md',
+    name: 'refund-plan.md',
+    hostId: 'local',
+    workspace,
+    headCommit: 'e'.repeat(40),
+    uncommitted: false,
+    manifestDigest,
+    lines: null,
+    record: null,
+    coverage: { files: 1, bytes: text.length, omitted: {} },
+    keptText: null
+  }
+  const at = Date.now()
+  inStore(userDataDir, (db) => {
+    for (const key of [project, folder]) {
+      db.prepare(
+        `INSERT INTO frozen_inputs
+           (host_id, project_key, id, resource_id, binding_revision, label, source_json, revision,
+            digest, salt, content_digest, body, characters, state, withdrawals, captured_at,
+            expires_at)
+         VALUES ('local', ?, ?, ?, 1, ?, ?, 'git:refund', ?, 'salt', ?, ?, ?, 'kept', 0, ?, ?)`
+      ).run(
+        key,
+        id,
+        resourceId,
+        label,
+        JSON.stringify(source),
+        digest,
+        contentDigest,
+        text,
+        text.length,
+        at,
+        at + 7 * 24 * 3600 * 1000
+      )
+      db.prepare(
+        `INSERT INTO frozen_input_uses
+           (host_id, project_key, input_id, consumer, kind, place_id, name, first_at, last_at)
+         VALUES ('local', ?, ?, 'quirky.loops', 'loop', 'loop-1', ?, ?, ?)`
+      ).run(key, id, loop, at, at)
     }
   })
 }

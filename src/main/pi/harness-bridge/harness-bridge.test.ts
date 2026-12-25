@@ -5,6 +5,7 @@ import { join } from 'node:path'
 import { createInterface } from 'node:readline'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { z } from 'zod'
+import type { CardMode } from '../../../shared/harness-bridge/card-mode'
 import { HARNESS_BRIDGE_LIMITS } from '../../../shared/harness-bridge/harness-bridge-frames'
 import type { HarnessModuleContract } from '../../../shared/harness-bridge/harness-module-contracts'
 import {
@@ -18,6 +19,8 @@ import { HarnessBridgeRecords } from './harness-bridge-records'
 import { listenForHarnessExtension, type HarnessBridgeSocket } from './harness-bridge-socket'
 import { defineHostModule, hostEvent, hostRequest } from './host-module'
 import { runSummary } from './host-modules'
+import { projectKnowledge } from './project-knowledge-module'
+import { present } from './present-module'
 import { toolSelection } from './tool-selection-host'
 
 const SCOPE = { host: 'local', workspace: 'folder-1', session: 'chat-1', generation: 'process-1' }
@@ -197,6 +200,57 @@ describe('connecting', () => {
       scope: SCOPE,
       modules: ['run-summary']
     })
+  })
+
+  it('says how the person set a module, at once and again as it changes', async () => {
+    let cards: CardMode = 'on-request'
+    const { bridge, socket } = await openBridge({
+      enabled: () => new Set(['present']),
+      modules: [present],
+      settings: () => ({ present: { cards } })
+    })
+    bridge.sessionOpened(SESSION_FILE)
+    const extension = Extension.connect(socket)
+    extension.hello({ modules: ['present'], settings: true })
+    await expect(extension.next('welcome')).resolves.toMatchObject({
+      modules: ['present'],
+      settings: { present: { cards: 'on-request' } }
+    })
+    cards = 'text'
+    bridge.modulesChanged()
+    // It leaves its own tool out, and still answers for the cards it has shown.
+    await expect(extension.next('modules')).resolves.toMatchObject({
+      modules: ['present'],
+      settings: { present: { cards: 'text' } }
+    })
+    cards = 'automatic'
+    bridge.runStarted('turn-1')
+    await expect(extension.next('modules')).resolves.toMatchObject({
+      settings: { present: { cards: 'automatic' } }
+    })
+    bridge.runStarted('turn-2')
+    bridge.modulesChanged()
+    cards = 'text'
+    bridge.modulesChanged()
+    await expect(extension.next('modules')).resolves.toMatchObject({
+      settings: { present: { cards: 'text' } }
+    })
+  })
+
+  it('takes reports away from an extension that can’t be told how they are set', async () => {
+    let cards: CardMode = 'text'
+    const { bridge, socket } = await openBridge({
+      enabled: () => new Set(['present']),
+      modules: [present],
+      settings: () => ({ present: { cards } })
+    })
+    bridge.sessionOpened(SESSION_FILE)
+    const extension = Extension.connect(socket)
+    extension.hello({ modules: ['present'] })
+    await expect(extension.next('welcome')).resolves.toMatchObject({ modules: [] })
+    cards = 'automatic'
+    bridge.modulesChanged()
+    await expect(extension.next('modules')).resolves.toMatchObject({ modules: ['present'] })
   })
 
   it('answers an early extension only once Pi has named its session', async () => {
@@ -399,6 +453,34 @@ describe('calls', () => {
 
     expect(records.eventPayloads('chat-1', 'run-summary', 'run-finished')).toEqual([RUN_FINISHED])
     expect(records.unconfirmedCommands('chat-1')).toHaveLength(1)
+  })
+
+  it('keeps what a chat changed before a restart with what it changes after it', async () => {
+    const files = Array.from({ length: 48 }, (_, at) => `src/${at}.ts`)
+    const report = async (process: string, payload: Record<string, string[]>, times = 1) => {
+      const { bridge, socket } = await openBridge({
+        scope: { ...SCOPE, generation: process },
+        enabled: () => new Set(['project-knowledge']),
+        modules: [projectKnowledge]
+      })
+      bridge.sessionOpened(SESSION_FILE)
+      const extension = Extension.connect(socket)
+      extension.hello({ modules: ['project-knowledge'] })
+      await extension.next('welcome')
+      for (let sent = 0; sent < times; sent += 1) {
+        const scope = { ...SCOPE, generation: process }
+        const focus = { module: 'project-knowledge', name: 'focus', payload }
+        extension.call('event', { ...focus, id: process, scope })
+        await extension.next('ack')
+      }
+      bridge.close()
+    }
+    await report('process-1', { words: ['import'], files, symbols: ['retryImport', 'open'] })
+    await report('process-2', { words: ['again'], files: ['new.ts'], symbols: ['open'] }, 2)
+
+    expect(records.eventPayloads('chat-1', 'project-knowledge', 'focus')).toEqual([
+      { words: ['again'], files: [...files.slice(1), 'new.ts'], symbols: ['retryImport', 'open'] }
+    ])
   })
 
   it('authorizes a repeated question again instead of repeating its answer', async () => {

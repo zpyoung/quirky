@@ -1,6 +1,6 @@
 import { DatasetProblem } from '../dataset/case-store'
 import type { DatasetExperiments } from '../dataset/dataset-experiments'
-import { armSubject, REVIEW_SCORING_VERSION } from './review-plan'
+import { planSubjects, REVIEW_SCORING_VERSION } from './review-plan'
 import { judgeExperiment } from './review-judgement'
 import { reviewResults, unknownTimes } from './review-results'
 import type { ReviewStore } from './review-store'
@@ -42,7 +42,7 @@ export function developmentScore(
   if (plan.purpose !== 'search') {
     throw new DatasetProblem('evaluators_only')
   }
-  const arm = plan.arms.find((item) => armSubject(item) === candidate)
+  const arm = plan.arms[planSubjects(experiment).indexOf(candidate)]
   if (!arm) {
     throw new DatasetProblem('candidate_not_registered')
   }

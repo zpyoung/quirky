@@ -70,7 +70,7 @@ export function createObservedPathView(root, { t, evidence, more, close }) {
     return row(file ? `${name}: ${symbol ?? file}` : name, spanWords(span, path, t))
   }
 
-  function provenance({ run }) {
+  function provenance({ run }, { generationId }) {
     const { binding, pipelineAttempt } = run
     const { build, environment } = binding
     return [
@@ -82,6 +82,13 @@ export function createObservedPathView(root, { t, evidence, more, close }) {
       t('It was imported and describes only that build, not what runs now.'),
       ...(pipelineAttempt
         ? [t('Said to be attempt {attempt} of {stageId} in Pipeline run {runId}.', pipelineAttempt)]
+        : []),
+      ...(generationId
+        ? [
+            build.kind === 'commit'
+              ? t('Drawn from the index of commit {commit}.', { commit: build.digest.slice(0, 7) })
+              : t('Drawn from the index of the files that the run names.')
+          ]
         : [])
     ].join(' ')
   }
@@ -100,11 +107,11 @@ export function createObservedPathView(root, { t, evidence, more, close }) {
       }
     },
     render(path) {
-      const { answer, steps, spans, files, name } = path
+      const { asked, answer, steps, spans, files, name } = path
       root.hidden = false
       root.replaceChildren(
         element('h2', { tabindex: '-1' }, t('Recorded path from {name}', { name })),
-        element('p', { class: 'hint' }, provenance(answer)),
+        element('p', { class: 'hint' }, provenance(answer, asked)),
         element(
           'p',
           {},

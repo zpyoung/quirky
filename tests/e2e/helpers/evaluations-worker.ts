@@ -73,20 +73,27 @@ export async function startEvaluations({
 }
 
 /** The built-in pair of cases about late results, ready for a search. */
-export async function freezeStaleCompletions(ask: Ask): Promise<void> {
+export const freezeStaleCompletions = (ask: Ask) => freezeFamily(ask, FAMILY)
+
+/** The built-in cases of one family, ready for a search. */
+export async function freezeFamily(
+  ask: Ask,
+  wanted: string,
+  set?: 'pipeline' | 'behavior'
+): Promise<void> {
   const act = (input: Record<string, unknown>) =>
     ask('datasets.act', { projectKey: PROJECT, ...input })
-  await act({ action: 'add-seeds' })
+  await act({ action: 'add-seeds', set })
   const { cases } = z
     .object({
       cases: z.array(z.object({ caseKey: z.string(), revision: z.number(), family: z.string() }))
     })
     .parse(await ask('datasets.read', { projectKey: PROJECT, view: 'list' }))
   for (const { caseKey, revision, family } of cases) {
-    if (family === FAMILY) {
+    if (family === wanted) {
       await act({ action: 'verify', caseKey, revision })
       await act({ action: 'admitted', caseKey, revision, note: 'Read the whole case.' })
     }
   }
-  await act({ action: 'freeze', partitions: { [FAMILY]: 'development' } })
+  await act({ action: 'freeze', partitions: { [wanted]: 'development' } })
 }

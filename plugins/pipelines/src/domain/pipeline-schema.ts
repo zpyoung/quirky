@@ -72,22 +72,20 @@ const handoffName = z
   // oxlint-disable-next-line no-control-regex -- a name must not carry control characters
   .regex(/^[^\u0000-\u001f\u007f]+$/)
 
+export const stageHandoffResourceSchema = z.strictObject({
+  provider: z.string().regex(/^[A-Za-z0-9][A-Za-z0-9:._-]{0,127}$/),
+  id: handoffName,
+  revision: handoffName,
+  digest: z.string().regex(/^[0-9a-f]{64}$/),
+  required: z.boolean()
+}) satisfies z.ZodType<HandoffResourceRef>
+export const stageHandoffResourcesSchema = z.array(stageHandoffResourceSchema).max(20)
+
 /** Opts a stage into choosing what each new agent session inherits, in place of `continueSession`. */
 export const stageHandoffSchema = z.strictObject({
   policy: stageHandoffPolicySchema,
   /** Inputs the owner approved at one revision. No later version is ever passed on. */
-  resources: z
-    .array(
-      z.strictObject({
-        provider: z.string().regex(/^[A-Za-z0-9][A-Za-z0-9:._-]{0,127}$/),
-        id: handoffName,
-        revision: handoffName,
-        digest: z.string().regex(/^[0-9a-f]{64}$/),
-        required: z.boolean()
-      }) satisfies z.ZodType<HandoffResourceRef>
-    )
-    .max(20)
-    .optional()
+  resources: stageHandoffResourcesSchema.optional()
 })
 
 /**

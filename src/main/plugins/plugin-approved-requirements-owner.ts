@@ -1,33 +1,36 @@
 import { ObjectiveEnrollmentPayloadSchema } from '../../shared/fork-heimdall-objective/contract-types'
 import type { WatcherEnrollment } from '../../shared/fork-heimdall/watcher-types'
 import { composeWorktreeId } from '../../shared/worktree/id'
-import type { ObjectiveStoreRequirements } from '../fork-heimdall-objective/objective-store-requirements'
+import type { ObjectiveWorkspaceTarget } from '../fork-heimdall-objective/content-identity'
+import {
+  judgeLiveRequirements,
+  objectiveTreeReads
+} from '../fork-heimdall-objective/live-requirement-verification'
+import type { ObjectiveStore } from '../fork-heimdall-objective/objective-store'
 import { enrolledSourceChanged } from '../fork-heimdall-objective/requirement-proposal'
 import type {
   ApprovedRequirementsPort,
   EnrolledObjective,
   ObjectiveApproval
 } from './plugin-approved-requirements'
+import { judgedRequirements } from './requirement-verdict-projection'
 
-type StoredRequirements = Pick<
-  ObjectiveStoreRequirements,
-  'state' | 'approved' | 'unsupportedReason'
->
-
-/** Both throw while Heimdall isn't bound to this runtime. */
+/** The first two throw while Heimdall isn't bound to this runtime. */
 export type HeimdallObjectives = {
   watchers: () => Promise<readonly { enrollment: WatcherEnrollment }[]>
-  requirements: () => StoredRequirements
+  objectiveStore: () => ObjectiveStore
+  /** Rejects when the workspace is gone or lives on another host. */
+  resolveTarget: (enrollment: WatcherEnrollment) => Promise<ObjectiveWorkspaceTarget>
 }
 
 export function approvedRequirementsOwner(heimdall: HeimdallObjectives): ApprovedRequirementsPort {
   return {
     objectives: async () => {
       try {
-        const requirements = heimdall.requirements()
+        const objectiveStore = heimdall.objectiveStore()
         return (await heimdall.watchers())
           .filter(({ enrollment }) => enrollment.kind === 'objective')
-          .map(({ enrollment }) => enrolledObjective(enrollment, requirements))
+          .map(({ enrollment }) => enrolledObjective(enrollment, objectiveStore, heimdall))
       } catch {
         return null
       }
@@ -36,9 +39,12 @@ export function approvedRequirementsOwner(heimdall: HeimdallObjectives): Approve
 }
 
 function enrolledObjective(
-  { watcherId, repoId, worktreeId, workspacePath, ...enrollment }: WatcherEnrollment,
-  requirements: StoredRequirements
+  enrollment: WatcherEnrollment,
+  objectiveStore: ObjectiveStore,
+  { resolveTarget }: Pick<HeimdallObjectives, 'resolveTarget'>
 ): EnrolledObjective {
+  const { watcherId, repoId, worktreeId, workspacePath } = enrollment
+  const { requirements, requirementVerification } = objectiveStore
   return {
     objectiveId: watcherId,
     workspaceId: worktreeId?.startsWith('folder:')
@@ -55,14 +61,28 @@ function enrolledObjective(
         return { status: 'unreadable' }
       }
     },
-    revision: (revision) => requirements.approved(watcherId, revision)
+    revision: (revision) => requirements.approved(watcherId, revision),
+    verification: {
+      hasReviews: () => requirementVerification.hasVerdicts(watcherId),
+      readFiles: (deadlineMs) =>
+        objectiveTreeReads(objectiveStore).read(
+          watcherId,
+          () => resolveTarget(enrollment),
+          deadlineMs
+        ),
+      judge: (files, requirementId) => {
+        const contract = ObjectiveEnrollmentPayloadSchema.parse(enrollment.kindPayload)
+        const judged = judgeLiveRequirements({ objectiveStore, enrollment, contract, files })
+        return judged ? judgedRequirements(judged, requirementId) : null
+      }
+    }
   }
 }
 
 function approvalOf(
   watcherId: string,
   payload: unknown,
-  requirements: StoredRequirements
+  requirements: ObjectiveStore['requirements']
 ): ObjectiveApproval {
   const contract = ObjectiveEnrollmentPayloadSchema.safeParse(payload).data
   if (!contract) {

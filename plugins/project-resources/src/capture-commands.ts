@@ -55,10 +55,15 @@ export const captureCommands: Readonly<Record<string, Command>> = {
       const { title, purpose, visibility, addTo } = input
       refuseCredentials(purpose)
       const { source, excerpt } = capturedSource(prepared, input, catalog, input.projectKey)
+      const { draft } = prepared
       const receipt = resources.save({
         source,
         label: title === source.name ? null : title,
-        provenance: { savedFrom: 'desktop', capturedFrom: prepared.draft.source.kind },
+        provenance: {
+          savedFrom: 'desktop',
+          capturedFrom: draft.source.kind,
+          ...(input.keepText && draft.excerpt ? { excerptShortened: draft.excerpt.shortened } : {})
+        },
         excerpt,
         visibility,
         guidance:

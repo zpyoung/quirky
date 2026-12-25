@@ -2,6 +2,7 @@ import { randomInt } from 'node:crypto'
 import { z } from 'zod'
 import { DatasetProblem } from '../dataset/case-store'
 import { contentDigest } from '../dataset/evaluation-case'
+import { behaviorPlanSchema } from './behavior-plan'
 
 /** Raise it whenever the same reviews and rulings could score differently. */
 export const REVIEW_SCORING_VERSION = 1
@@ -17,6 +18,9 @@ export const spendSchema = charge.nullable()
 export const reviewSpendSchema = charge
   .extend({ quality: z.literal('estimated').optional() })
   .nullable()
+const tokenCount = z.number().int().nonnegative()
+/** Null when nobody reported them. They are never estimated. */
+export const tokensSchema = z.strictObject({ input: tokenCount, output: tokenCount }).nullable()
 
 const armSchema = z.strictObject({
   id: identifier,
@@ -29,7 +33,9 @@ const armSchema = z.strictObject({
   agent: z.string().min(1).max(64),
   model: z.string().min(1).max(128),
   effort: z.string().min(1).max(64),
-  tools: z.array(z.string().min(1).max(64)).min(1).max(40)
+  tools: z.array(z.string().min(1).max(64)).min(1).max(40),
+  /** What the reviewer gets besides the change. Without it, nothing. */
+  evidence: z.literal('behavior-records').optional()
 })
 
 export const recordingSchema = z.strictObject({
@@ -41,10 +47,19 @@ export const recordingSchema = z.strictObject({
   /** The report as JSON, or as text to reproduce one that can't be read. */
   report: z.json(),
   durationMs: z.number().int().nonnegative(),
-  spend: spendSchema
+  spend: spendSchema,
+  tokens: tokensSchema.optional()
 })
 
-export const ARM_SETTINGS = ['prompt', 'skills', 'agent', 'model', 'effort', 'tools'] as const
+export const ARM_SETTINGS = [
+  'prompt',
+  'skills',
+  'agent',
+  'model',
+  'effort',
+  'tools',
+  'evidence'
+] as const
 export type ArmSetting = (typeof ARM_SETTINGS)[number]
 
 const planSchema = z
@@ -85,7 +100,9 @@ const planSchema = z
         source: z.string().trim().min(1).max(500),
         recordings: z.array(recordingSchema).max(2000)
       })
-    ])
+    ]),
+    /** Set when the second reviewer also gets behaviour records, which is all that may differ. */
+    behavior: behaviorPlanSchema.optional()
   })
   .refine(({ arms }) => new Set(arms.map(({ id }) => id)).size === arms.length, {
     path: ['arms'],
@@ -95,12 +112,31 @@ const planSchema = z
     path: ['budget', 'maxSpend'],
     message: 'must be set when agents are started'
   })
+  .refine(
+    ({ arms, behavior }) => {
+      const given = arms.map(({ evidence }) => evidence !== undefined)
+      return behavior ? given.join() === 'false,true' : !given.includes(true)
+    },
+    {
+      path: ['behavior'],
+      message: 'needs exactly two reviewers, of which only the second gets the records'
+    }
+  )
+  .refine(
+    ({ runner, behavior }) =>
+      runner.kind !== 'sessions' || (behavior?.cohort ?? 'agents') === 'agents',
+    {
+      path: ['behavior', 'cohort'],
+      message: 'must be agents when agents are started'
+    }
+  )
 
 export type ReviewPlan = z.infer<typeof planSchema>
 export type ReviewerArm = ReviewPlan['arms'][number]
 export type ReviewRubric = ReviewPlan['rubric']
 export type Recording = z.infer<typeof recordingSchema>
 export type Spend = z.infer<typeof reviewSpendSchema>
+export type Tokens = z.infer<typeof tokensSchema>
 
 export function changedSettings(baseline: ReviewerArm, arm: ReviewerArm): ArmSetting[] {
   return ARM_SETTINGS.filter(
@@ -132,8 +168,22 @@ export const planDigest = (plan: ReviewPlan): string => contentDigest(plan)
 
 /** Names an arm by its settings, so another prompt can't pass for a shortlisted one. */
 export function armSubject({ id, ...arm }: ReviewerArm): string {
-  const pinned = ARM_SETTINGS.map((setting) => arm[setting])
+  // One that is unset stays out, so that arms from before it existed keep their name.
+  const pinned = ARM_SETTINGS.map((setting) => arm[setting]).filter((value) => value !== undefined)
   return `${id}@${contentDigest(pinned).slice(0, 16)}`
+}
+
+/** What an experiment registers. With behaviour records that is the whole plan, criteria included. */
+export function planSubjects({
+  plan,
+  planDigest: digest
+}: {
+  plan: ReviewPlan
+  planDigest: string
+}): string[] {
+  return plan.behavior
+    ? plan.arms.map(({ id }) => `${id}@${digest.slice(0, 16)}`)
+    : plan.arms.map((arm) => armSubject(arm))
 }
 
 export type PlannedReview = { taskId: string; armId: string; repeat: number }

@@ -1,27 +1,27 @@
 import { DatasetProblem } from '../dataset/case-store'
 import type { DatasetExperiments } from '../dataset/dataset-experiments'
-import { contentDigest } from '../dataset/evaluation-case'
 import { newWorkspaceId, type EvaluationWorkspaces } from '../dataset/evaluation-workspaces'
+import { contentDigest } from '../dataset/evaluation-case'
 import type { FamilyPartitions } from '../dataset/family-partitions'
 import { isolatedGit } from '../dataset/participant-repository'
 import {
-  armSubject,
   budgetReached,
+  planSubjects,
   randomOrder,
   reviewSpendLimit,
   type ReviewPlan
 } from './review-plan'
-import { MAX_REPORT_BYTES, parseReport } from './review-report'
+import { checkRecords } from './record-checks'
+import { incompleteOutcome, reviewOutcome } from './review-outcome'
 import type {
   ReviewEnd,
   ReviewExperiment,
   ReviewInput,
   ReviewStore,
-  StoredReport,
   StoredReview
 } from './review-store'
 import type { ReviewProgress, Reviewer } from './reviewer'
-import { CHANGE_FILE, MAX_PROMPT, REPORT_FILE, reviewerBrief, sharedBrief } from './reviewer-brief'
+import { CHANGE_FILE, MAX_PROMPT, reviewerBrief, sharedBrief } from './reviewer-brief'
 
 /** Nothing is wrong with the review, so it waits for its turn. */
 const TRY_LATER = ['tests_running']
@@ -38,13 +38,16 @@ export class ReviewRuns {
     private readonly datasets: ReviewDatasets,
     private readonly store: ReviewStore,
     private readonly reviewerFor: (experiment: ReviewExperiment) => Reviewer,
-    private readonly now: () => number = Date.now
+    private readonly now: () => number = Date.now,
+    /** For a test that runs the reviews in another order. */
+    private readonly pick?: (below: number) => number
   ) {}
 
   /** The owner approves exactly the plan they were shown, with its budget. Then the order is set. */
   approve(reviewId: string, shownDigest: string, by: string): void {
     const { partitions, experiments } = this.datasets
-    const { plan, planDigest, state } = this.store.get(reviewId)
+    const experiment = this.store.get(reviewId)
+    const { plan, planDigest, state } = experiment
     if (state !== 'planned') {
       throw new DatasetProblem(state === 'refused' ? 'arms_refused' : 'already_approved')
     }
@@ -59,13 +62,19 @@ export class ReviewRuns {
       const { experimentId } = experiments.register(
         freeze.freezeId,
         plan.purpose,
-        plan.arms.map(armSubject)
+        planSubjects(experiment)
       )
       const tasks = experiments.evaluatorTasks(experimentId)
       if (tasks.some(({ body }) => !body?.participant.change)) {
         throw new DatasetProblem('nothing_to_review')
       }
-      if (startsAgents(plan)) {
+      if (plan.behavior) {
+        checkRecords(
+          plan,
+          this.store.records(reviewId),
+          tasks.flatMap(({ body, ...task }) => (body ? [{ ...task, body }] : []))
+        )
+      } else if (startsAgents(plan)) {
         for (const { body } of tasks) {
           const long = plan.arms.find(
             (arm) => body && reviewerBrief(body.participant, arm).length > MAX_PROMPT
@@ -77,7 +86,8 @@ export class ReviewRuns {
       }
       const order = randomOrder(
         tasks.map(({ taskId }) => taskId),
-        plan
+        plan,
+        this.pick
       )
       // Running out halfway would leave the arms with different cases.
       if (order.length > plan.budget.maxReviews) {
@@ -180,14 +190,23 @@ export class ReviewRuns {
     const isLive = startsAgents(plan)
     const startedAt = this.now()
     let hostWorkspaceId: string | null
+    let input: ReviewInput
     try {
       const opened = await experiments.openWorkspace(experimentId, taskId, workspaceId)
       hostWorkspaceId = opened.hostWorkspaceId
       const commit = await isolatedGit(['rev-parse', 'HEAD'], { cwd: opened.path })
-      const input: ReviewInput = {
+      const brief = this.brief(experiment, experimentId, review)
+      if ('problem' in brief) {
+        throw new DatasetProblem(brief.problem)
+      }
+      const asksForClaims = plan.behavior !== undefined
+      input = {
         digest: task.inputDigest,
         commit: commit.trim(),
-        ...(isLive && { material: await this.addMaterial(experimentId, taskId, workspaceId) })
+        ...(isLive && {
+          material: await this.addMaterial(experimentId, taskId, workspaceId, asksForClaims)
+        }),
+        ...(plan.behavior && { brief: contentDigest(brief.text) })
       }
       const earlier = reviews.find((other) => other.taskId === taskId && other.input)?.input
       if (earlier && INPUT_PARTS.some((part) => earlier[part] !== input[part])) {
@@ -218,7 +237,7 @@ export class ReviewRuns {
       this.store.unopened(reviewId, position)
       throw error
     }
-    const opened = { ...review, workspaceId, hostWorkspaceId, startedAt }
+    const opened = { ...review, input, workspaceId, hostWorkspaceId, startedAt }
     const launched = await this.launch(experiment, experimentId, opened, false)
     return launched === 'unknown' ? 'waiting' : 'working'
   }
@@ -227,13 +246,33 @@ export class ReviewRuns {
   private async addMaterial(
     experimentId: string,
     taskId: string,
-    workspaceId: string
+    workspaceId: string,
+    asksForClaims: boolean
   ): Promise<string> {
     const change = await this.datasets.workspaces.writeChange(workspaceId, CHANGE_FILE)
     if (!change) {
       throw new DatasetProblem('nothing_to_review')
     }
-    return contentDigest([change, sharedBrief(this.participantTask(experimentId, taskId))])
+    const task = this.participantTask(experimentId, taskId)
+    return contentDigest([change, sharedBrief(task, asksForClaims)])
+  }
+
+  /** The instructions. Without its record the second reviewer gets none, not those of the first. */
+  private brief(
+    { reviewId, plan }: ReviewExperiment,
+    experimentId: string,
+    review: StoredReview
+  ): { text: string } | { problem: string } {
+    const arm = armOf(plan, review)
+    const task = this.participantTask(experimentId, review.taskId)
+    if (!plan.behavior) {
+      return { text: reviewerBrief(task, arm) }
+    }
+    const { inputDigest } = this.task(experimentId, review.taskId)
+    const record = arm.evidence ? this.store.records(reviewId).get(inputDigest)?.answer : null
+    return record === undefined
+      ? { problem: 'records_missing' }
+      : { text: reviewerBrief(task, arm, { record }) }
   }
 
   /** Repeats safely: the operation ID makes a second request return the first session. */
@@ -253,16 +292,30 @@ export class ReviewRuns {
       throw new DatasetProblem('task_not_found')
     }
     const { inputDigest, isPublic } = this.task(experimentId, taskId)
+    const brief = this.brief(experiment, experimentId, review)
+    const planned = review.input?.brief
+    const isSame = 'text' in brief && (!planned || contentDigest(brief.text) === planned)
+    const isLive = startsAgents(plan)
+    if (!isSame && isLive && isRepeat) {
+      // The first request may have started an agent, which still needs its folder.
+      return 'unknown'
+    }
+    if (!isSame) {
+      const reason = 'problem' in brief ? brief.problem : 'input_differs'
+      // A crash may have hidden that it was started.
+      this.store.finish(reviewId, position, { ...notRun(reason), ran: true }, isPublic)
+      await workspaces.close(workspaceId)
+      return 'ended'
+    }
     const reviewer = this.reviewerFor(experiment)
     const operationId = operationOf(reviewId, position)
     const { maxSpend, maxReviews } = plan.budget
-    const isLive = startsAgents(plan)
     const started = await reviewer.start({
       operationId,
       arm,
       repeat,
       inputDigest,
-      brief: reviewerBrief(this.participantTask(experimentId, taskId), arm),
+      brief: brief.text,
       directory,
       hostWorkspaceId,
       limits: {
@@ -294,7 +347,7 @@ export class ReviewRuns {
     if (!stopped) {
       return 'started'
     }
-    const end = { ...notRun(problem), ran: true, spend: stopped.answer }
+    const end = { ...notRun(problem), ran: true, ...stopped.answer }
     this.store.finish(reviewId, position, end, isPublic)
     await workspaces.close(workspaceId)
     return 'ended'
@@ -366,21 +419,22 @@ export class ReviewRuns {
       return 'waiting'
     }
     const outcome = await attempt(() =>
-      this.outcome(review, progress, {
+      reviewOutcome(workspaces, review, progress, {
         cutShort,
         isOverdue,
         hasFolder: directory !== null,
         elapsedMs: now - startedAt,
-        limitMs: timeLimit(plan)
+        limitMs: timeLimit(plan),
+        asksForClaims: plan.behavior !== undefined
       })
     )
     if (!outcome && !mustRelease) {
       return 'waiting'
     }
     const end: ReviewEnd = {
-      ...(outcome?.answer ?? incomplete('unverifiable', null)),
+      ...(outcome?.answer ?? incompleteOutcome('unverifiable', null)),
       ran: true,
-      spend: stopped?.answer ?? null
+      ...(stopped?.answer ?? { spend: null, tokens: null })
     }
     this.store.transaction(() => {
       // Its case may have been erased while the reviewer was being stopped.
@@ -392,72 +446,6 @@ export class ReviewRuns {
     })
     await workspaces.close(review.workspaceId ?? '')
     return 'working'
-  }
-
-  /** What a stopped review comes to. Only a readable report in time completes it. */
-  private async outcome(
-    review: StoredReview,
-    progress: ReviewProgress | undefined,
-    {
-      cutShort,
-      isOverdue,
-      hasFolder,
-      elapsedMs,
-      limitMs
-    }: {
-      cutShort: string | null
-      isOverdue: boolean
-      hasFolder: boolean
-      elapsedMs: number
-      limitMs: number
-    }
-  ): Promise<Pick<ReviewEnd, 'state' | 'reason' | 'report' | 'durationMs'>> {
-    if (!progress) {
-      return incomplete('unverifiable', null)
-    }
-    if (progress.state === 'running') {
-      return incomplete(cutShort ?? (isOverdue ? 'timed_out' : 'workspace_lost'), elapsedMs)
-    }
-    const { durationMs } = progress
-    if (progress.state === 'incomplete') {
-      return incomplete(progress.reason, durationMs)
-    }
-    if (durationMs !== null && durationMs > limitMs) {
-      return incomplete('timed_out', durationMs)
-    }
-    if (!hasFolder) {
-      return incomplete('workspace_lost', durationMs)
-    }
-    const report = await this.readReport(review)
-    return report && 'findings' in report
-      ? { state: 'completed', reason: null, report, durationMs }
-      : { ...incomplete(report ? 'unusable_report' : 'no_report', durationMs), report }
-  }
-
-  private async readReport({ workspaceId, input }: StoredReview): Promise<StoredReport | null> {
-    const { workspaces } = this.datasets
-    const text = await workspaces.readLeftFile(workspaceId ?? '', REPORT_FILE, MAX_REPORT_BYTES)
-    if (text === null) {
-      return null
-    }
-    const report = parseReport(text)
-    if ('problem' in report) {
-      return report
-    }
-    const places = report.findings.flatMap((finding) => [finding, ...finding.evidence])
-    const lines = await workspaces.givenLines(
-      workspaceId ?? '',
-      input?.commit ?? '',
-      places.map(({ path }) => path)
-    )
-    const exists = ({ path, line }: { path: string; line: number | null }) =>
-      (lines.get(path) ?? 0) >= (line ?? 1)
-    return {
-      findings: report.findings.map((finding) => ({
-        ...finding,
-        located: [finding, ...finding.evidence].every(exists)
-      }))
-    }
   }
 
   private task(experimentId: string, taskId: string) {
@@ -501,12 +489,6 @@ async function attempt<T>(ask: () => Promise<T>): Promise<{ answer: T } | null> 
   }
 }
 
-const incomplete = (reason: string, durationMs: number | null) => ({
-  state: 'incomplete' as const,
-  reason,
-  report: null,
-  durationMs
-})
 const operationOf = (reviewId: string, position: number) => `${reviewId}:${position}`
 const notRun = (reason: string | null): ReviewEnd => ({
   state: 'incomplete',
@@ -514,5 +496,6 @@ const notRun = (reason: string | null): ReviewEnd => ({
   ran: false,
   report: null,
   durationMs: null,
-  spend: null
+  spend: null,
+  tokens: null
 })

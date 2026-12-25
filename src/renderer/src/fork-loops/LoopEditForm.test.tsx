@@ -17,8 +17,10 @@ type MockRepo = { id: string; kind?: 'git' | 'folder'; executionHostId?: string 
 
 const mocks = vi.hoisted(() => {
   const repos: MockRepo[] = []
-  return { state: { repos } }
+  return { state: { repos }, rpc: vi.fn() }
 })
+
+vi.mock('@/runtime/runtime-rpc-client', () => ({ callRuntimeRpc: mocks.rpc }))
 
 vi.mock('@/store', () => ({
   useAppStore: Object.assign(
@@ -499,6 +501,51 @@ describe('LoopEditForm', () => {
         checkpoint
       },
       referee: { version: 1, mode: 'act', cooldown: 4 }
+    })
+  })
+
+  it('keeps the exact copies that two people changed at the same time', async () => {
+    const copy = (id: string, required = true) => ({
+      provider: 'quirky.project-resources',
+      id,
+      revision: `rev-${id}`,
+      digest: id.padEnd(64, '0'),
+      required
+    })
+    const withCopies = (...resources: ReturnType<typeof copy>[]) =>
+      makeLoop({ handoff: { version: 1, policy: 'handoff', resources } })
+    mocks.rpc.mockResolvedValueOnce({
+      available: true,
+      result: {
+        ok: true,
+        value: {
+          items: ['a', 'b', 'c', 'd', 'e'].map((id) => ({
+            ...copy(id),
+            label: `${id}.ts`,
+            origin: { kind: 'snippet', workspace: null, lines: null, uncommitted: null },
+            characters: 10,
+            capturedAt: 1
+          })),
+          total: 5,
+          nextCursor: null
+        }
+      }
+    })
+    const onSave = vi.fn()
+    const { rerender } = render(editForm(withCopies(copy('a'), copy('b'), copy('c')), onSave))
+    rerender(editForm(withCopies(copy('d'), copy('a'), copy('b', false), copy('c')), onSave))
+    openAdvanced()
+    fireEvent.click(await screen.findByRole('checkbox', { name: 'a.ts' }))
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Required: c.ts' }))
+    fireEvent.click(screen.getByRole('checkbox', { name: 'e.ts' }))
+    save()
+
+    expect(savedPatch(onSave)).toEqual({
+      handoff: {
+        version: 1,
+        policy: 'handoff',
+        resources: [copy('d'), copy('b', false), copy('c', false), copy('e')]
+      }
     })
   })
 

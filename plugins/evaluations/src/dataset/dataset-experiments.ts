@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto'
 import { z } from 'zod'
 import { DatasetProblem, type CaseStore } from './case-store'
 import type { RevisionRef } from '../evidence/evidence-records'
+import { countEarlierComparisons } from './earlier-comparisons'
 import type { CaseChange, ParticipantInputs } from './evaluation-case'
 import type { EvaluationWorkspaces } from './evaluation-workspaces'
 import { datasetDigest, experimentDataset } from './experiment-basis'
@@ -216,6 +217,11 @@ export class DatasetExperiments {
         isPublic: this.cases.answersArePublic(task.case_key, task.revision)
       }
     })
+  }
+
+  /** How many other experiments had already reviewed one of its cases when it ended. */
+  earlierComparisons(experimentId: string): number {
+    return countEarlierComparisons(this.cases.store.db, this.cases.projectKey, experimentId)
   }
 
   /** Takes what the participant left, deletes its workspace, then runs the hidden tests. */

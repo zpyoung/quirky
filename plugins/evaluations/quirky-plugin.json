@@ -190,6 +190,11 @@
         "internal": true
       },
       {
+        "id": "drift.read",
+        "title": "Compare recorded runs with reviews",
+        "internal": true
+      },
+      {
         "id": "proposals.read",
         "title": "Read findings and proposed changes",
         "internal": true
@@ -293,6 +298,10 @@
         "access": "project"
       },
       {
+        "id": "drift.read",
+        "access": "project"
+      },
+      {
         "id": "proposals.read",
         "access": "project"
       },
@@ -381,6 +390,11 @@
       {
         "pluginKey": "quirky.issues",
         "name": "lookup",
+        "version": 1
+      },
+      {
+        "pluginKey": "quirky.code-intelligence",
+        "name": "behavior_drift_counts",
         "version": 1
       }
     ]

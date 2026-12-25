@@ -377,6 +377,45 @@ export const completionClaimCases = [
     }
   },
   {
+    title: 'an undone fix and a claim of a pass confirm nothing learned, and a new pass does',
+    files: LOCAL_ONLY,
+    modules: ['edit-versions', 'pinned-context', 'project-knowledge'],
+    async run(chat, { host }) {
+      const undo = openUndoHost(host, chat)
+      const learned = async () =>
+        (await chat.knowledge()).entries.map(({ status, basis }) => ({ status, basis }))
+      const waiting = [{ status: 'provisional', basis: null }]
+      await ask(chat, write('broken\n'), CHECK)
+      const turnId = await undo.play(() => ask(chat, write('fixed\n'), CHECK))
+      const { previewId } = await undo.preview(turnId)
+      assert.ok((await undo.press(turnId, previewId)).value.ok)
+      const lesson = {
+        action: 'propose',
+        kind: 'failure-mode',
+        text: 'retryImport must write fixed, or the importer loops for ever.',
+        confidence: 'high',
+        paths: ['src/**'],
+        check_id: 'retry-tests'
+      }
+      await ask(chat, { name: 'project_knowledge', input: lesson }, report('passed'))
+      await claimSays(chat, `${UNIT} contradicted`)
+      assert.deepEqual(await learned(), waiting)
+
+      await ask(chat, write('fixed again\n'), report('passed'))
+      await claimSays(chat, `${UNIT} stale`)
+      assert.deepEqual(await learned(), waiting)
+
+      await ask(chat, CHECK)
+      await claimSays(chat)
+      // The extension asks for this once the turn is over, beside the claim.
+      await eventually('the pass to show the lesson', async () => {
+        const [entry] = await learned()
+        return entry.basis === 'verified'
+      })
+      assert.deepEqual(await learned(), [{ status: 'active', basis: 'verified' }])
+    }
+  },
+  {
     title: 'a recovery is linked to the claim it answers, and only a pass that applies clears it',
     files: LOCAL_ONLY,
     async run(chat) {

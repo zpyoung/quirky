@@ -1,3 +1,4 @@
+import { readCheckScenarios } from './check-scenarios.js'
 import { faultText } from './check-wording.js'
 import { createFailureView } from './failure-view.js'
 import { noteRefusalText, refusalText } from './failure-wording.js'
@@ -8,11 +9,13 @@ import { noteRefusalText, refusalText } from './failure-wording.js'
  */
 export function createFailureRun(
   { form, root },
-  { t, ask, askPlain, say, question, sources, back }
+  { t, ask, askPlain, say, question, sources, comparison, showChange, showScenario, back }
 ) {
   const select = form.querySelector('select')
   let turns = 0
   let request = null
+  /** The question about approved scenarios, which nothing else has to wait for. */
+  let reading = null
   /** The failure on the screen, or null. */
   let shown = null
 
@@ -26,15 +29,23 @@ export function createFailureRun(
       })
     },
     add: (check) => void addNote(check),
+    showChange,
+    showScenario,
     close: leave
   })
 
+  /** Stops the question that is still on its way. */
+  function cancel(target) {
+    if (target) {
+      void askPlain('explorer.cancel', { target })
+    }
+    return null
+  }
+
   function clear() {
     turns += 1
-    if (request) {
-      void askPlain('explorer.cancel', { target: request })
-      request = null
-    }
+    request = cancel(request)
+    reading = cancel(reading)
     shown = null
     view.clear()
   }
@@ -89,9 +100,18 @@ export function createFailureRun(
       steps.push(...next.steps)
       cursor = next.cursor
     }
-    shown = { asked, answer, steps, checks: null, notes: new Map(), problem: null }
+    shown = {
+      asked,
+      answer,
+      steps,
+      checks: null,
+      notes: new Map(),
+      scenarios: {},
+      comparison: null,
+      problem: null
+    }
     view.render(shown)
-    view.showChecks(shown)
+    showChecks(shown)
     if (focus) {
       root.querySelector('h2').focus()
     }
@@ -105,7 +125,12 @@ export function createFailureRun(
 
   /** The failure is worth reading without its checks, so they follow and can be missing. */
   async function suggest(current) {
-    const answer = await askFor('explorer.checks', current.asked)
+    const contextId = comparison()
+    const answer = await askFor(
+      'explorer.checks',
+      current.asked,
+      contextId === null ? {} : { contextId }
+    )
     if (!answer) {
       return
     }
@@ -113,9 +138,43 @@ export function createFailureRun(
       current.problem = refusalText(answer.reason, t)
     } else {
       current.checks = answer
+      current.comparison = answer.isCompared ? contextId : null
       current.notes = new Map(answer.notes.map(({ id, state }) => [id, state]))
     }
-    view.showChecks(current)
+    showChecks(current)
+    void link()
+  }
+
+  /** Changes of a comparison can only be shown beside it, and say nothing once it is closed. */
+  function showChecks(current) {
+    const isBeside = current.comparison === null || current.comparison === comparison()
+    view.showChecks({ ...current, isBeside })
+  }
+
+  /** Reads again what was approved for the code of these checks. Not knowing it is no problem here. */
+  async function link() {
+    const current = shown
+    reading = cancel(reading)
+    if (!current?.checks) {
+      return
+    }
+    let own = null
+    const scenarios = await readCheckScenarios((command, input) => {
+      if (own !== reading) {
+        return null
+      }
+      own = crypto.randomUUID()
+      reading = own
+      return ask(command, { requestId: own, ...input })
+    }, current.checks)
+    if (own !== reading || current !== shown) {
+      return
+    }
+    reading = null
+    if (JSON.stringify(scenarios) !== JSON.stringify(current.scenarios)) {
+      current.scenarios = scenarios
+      view.showScenarios(current)
+    }
   }
 
   async function addNote(check) {
@@ -132,7 +191,7 @@ export function createFailureRun(
       return
     }
     current.notes.set(check.id, 'open')
-    view.showChecks(current)
+    showChecks(current)
     view.focusCheck(check.id)
     say(
       t(
@@ -170,6 +229,20 @@ export function createFailureRun(
     /** Whether an index is open to ask about. */
     offer(is) {
       form.hidden = !is
+    },
+    /** Looks again without a word, unless the last look is still on its way. */
+    recheck() {
+      if (!reading) {
+        void link()
+      }
+    },
+    /** A decision about a link makes an answer that is on its way old. */
+    linksChanged: () => void link(),
+    /** The tree shows another comparison, or none any more. */
+    comparisonMoved() {
+      if (shown?.comparison) {
+        showChecks(shown)
+      }
     },
     /** The question to ask again after a reload. No answer is kept anywhere. */
     capture: () => shown?.asked ?? null,
