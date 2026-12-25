@@ -13,7 +13,7 @@ export type AddWorktreeResult = {
   localBaseRefUpdateSuggestion?: LocalBaseRefUpdateSuggestion
 }
 
-export type SparseWorktreeCreateError = Error & {
+export type FailedWorktreeCreateError = Error & {
   cleanupFailed?: boolean
 }
 

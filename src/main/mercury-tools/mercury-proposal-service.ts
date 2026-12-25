@@ -34,6 +34,8 @@ export type MercuryProposalServiceDeps = {
   store: MercuryProposalStore
   operations: readonly MercuryProposalOperation[]
   hold: MercuryProposalHold
+  /** Closes the card a hold of an earlier run left open under this request key. */
+  closeCard?: (requestKey: string) => void
   /** Whether the proposer may still make this change when the answer comes. */
   actorPermitted: (actor: MercuryProposalActor) => boolean
   botName?: (botId: string) => string
@@ -173,10 +175,16 @@ export class MercuryProposalService {
     for (const proposal of this.deps.store.pending()) {
       if (this.now() >= proposal.expiresAt) {
         void this.decide(proposal.id, proposal.digest, 'expire', 'resume')
+        this.closeCard(proposal.id)
       } else {
         this.openHold(proposal)
       }
     }
+  }
+
+  /** Closes the card an earlier run left open for a proposal or plan that is no longer waiting. */
+  closeCard(id: string): void {
+    this.deps.closeCard?.(mercuryHoldRequestKey(id))
   }
 
   /** Stops waiting on holds and leaves their cards open; the proposals stay pending, and the next
@@ -336,8 +344,6 @@ export class MercuryProposalService {
     }
     const controller = new AbortController()
     this.waits.set(proposal.id, controller)
-    const timer = setTimeout(() => controller.abort(), Math.max(0, proposal.expiresAt - this.now()))
-    timer.unref?.()
     const botId = proposal.actor.botId
     const input: AvatarFloorHoldInput = {
       sessionId: proposal.sessionId,
@@ -348,13 +354,13 @@ export class MercuryProposalService {
       originalText: null,
       worktreeId: null,
       verified: { display: proposal.display },
-      requestKey: `mercury-${proposal.id}`,
+      requestKey: mercuryHoldRequestKey(proposal.id),
+      timeoutMs: Math.max(0, proposal.expiresAt - this.now()),
       ...(botId === null ? {} : { botName: this.deps.botName?.(botId) ?? 'A bot' })
     }
     void this.deps
       .hold(input, controller.signal)
       .then(async (outcome) => {
-        clearTimeout(timer)
         if (this.waits.get(proposal.id) !== controller) {
           return
         }
@@ -369,7 +375,6 @@ export class MercuryProposalService {
         await this.decide(proposal.id, proposal.digest, expired ? 'expire' : decision, 'hold')
       })
       .catch((error: unknown) => {
-        clearTimeout(timer)
         if (this.waits.get(proposal.id) === controller) {
           this.waits.delete(proposal.id)
         }
@@ -434,6 +439,11 @@ export class MercuryProposalService {
   now(): number {
     return (this.deps.now ?? Date.now)()
   }
+}
+
+/** Names the one card of a proposal or plan, in every run of Quirky. */
+export function mercuryHoldRequestKey(id: string): string {
+  return `mercury-${id}`
 }
 
 const RETRYABLE: readonly MercuryProposalStatus[] = [

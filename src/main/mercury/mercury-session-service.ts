@@ -25,6 +25,7 @@ export type MercurySessionServiceDeps = {
   onSpendMode?: MercurySessionClientDeps['onSpendMode']
   binder?: MercuryChatBinder
   revokeTools?: (chatKey: string) => Promise<void>
+  chatInUse?: MercurySessionClientDeps['chatInUse']
 }
 
 export class MercurySessionService {
@@ -138,7 +139,8 @@ export class MercurySessionService {
       ...(this.deps.connect ? { connect: this.deps.connect } : {}),
       ...(this.deps.onSpendMode ? { onSpendMode: this.deps.onSpendMode } : {}),
       ...(this.deps.binder ? { binder: this.deps.binder } : {}),
-      ...(this.deps.revokeTools ? { revokeTools: this.deps.revokeTools } : {})
+      ...(this.deps.revokeTools ? { revokeTools: this.deps.revokeTools } : {}),
+      ...(this.deps.chatInUse ? { chatInUse: this.deps.chatInUse } : {})
     })
     this.clients.set(key, client)
     // a successor reconciles what its predecessor left unsettled; an owner that can't start now
@@ -179,7 +181,8 @@ export function getMercurySessionService(dataDirectory: string): MercurySessionS
     acquire: (ref) => getMercuryRuntimeManager(dataDirectory).acquire(ref),
     onSpendMode: (ref, mode) => spendModeListener?.(ref, mode),
     binder: (input) => chatBinder?.(input) ?? Promise.resolve(null),
-    revokeTools: (chatKey) => chatToolRevoker?.(chatKey) ?? Promise.resolve()
+    revokeTools: (chatKey) => chatToolRevoker?.(chatKey) ?? Promise.resolve(),
+    chatInUse: (chatKey) => chatUse?.(chatKey) ?? true
   })
   return service
 }
@@ -198,6 +201,13 @@ export function bindMercuryChatToolRevoker(
   revoker: ((chatKey: string) => Promise<void>) | null
 ): void {
   chatToolRevoker = revoker
+}
+
+let chatUse: ((chatKey: string) => boolean) | null = null
+
+/** Sets how the host tells a chat that may run again from a finished one; the supervisor sets it. */
+export function bindMercuryChatUse(inUse: ((chatKey: string) => boolean) | null): void {
+  chatUse = inUse
 }
 
 /**

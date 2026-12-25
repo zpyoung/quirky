@@ -21,10 +21,11 @@ import {
   createMemoryNativeChatComposerDraftStorage,
   setNativeChatComposerDraftStorageForTests
 } from '@/components/native-chat/native-chat-composer-draft-storage'
+import { appendNativeChatDraftCache } from '@/components/native-chat/native-chat-draft-cache'
 import { Composer } from './Composer'
 import type { SessionOptionDescriptor } from '../../../../../shared/native-chat-session-options'
 import type { AgentSessionSlashCommand } from '../../../../../shared/agent-session-wire'
-import { composerCommandsFor } from './composer-commands'
+import { composerCommandsFor, type ComposerCommand } from './composer-commands'
 import type { ComposerProps, ComposerQueue, ComposerSettings } from './composer-types'
 import type { ComposerImage } from './use-composer-attachments'
 
@@ -510,6 +511,20 @@ describe('Composer picker commands', () => {
     expect(screen.getByRole('status').textContent).toBe("No effort called 'ultra' for Opus 5.5")
   })
 
+  it('runs a typed /clear with a trailing space, its draft already gone, and never sends it', async () => {
+    const drafts: string[] = []
+    const onRunCommand = vi.fn(() => {
+      drafts.push(readNativeChatComposerDraft(SCOPE).text)
+    })
+    const clear: ComposerCommand = { name: 'clear', kind: 'host' }
+    const { onSubmit, content } = setup({ commands: [clear], onRunCommand }, '/clear ')
+    press(content, { key: 'Enter', keyCode: 13 })
+    await settle()
+    expect(onRunCommand).toHaveBeenCalledExactlyOnceWith(clear)
+    expect(drafts).toEqual([''])
+    expect(onSubmit).not.toHaveBeenCalled()
+  })
+
   it('sends other slash text as a message', async () => {
     const { onSubmit } = await submitCommand('/modelling notes')
     expect(onSubmit).toHaveBeenCalledWith('/modelling notes', [])
@@ -598,6 +613,55 @@ describe('Composer sending', () => {
     expect(readNativeChatComposerDraft(SCOPE).text).toBe('hello')
   })
 
+  it('keeps only the text and images added while the send was settling', async () => {
+    const delivery = Promise.withResolvers<boolean>()
+    const sent = { id: 'sent', path: '/tmp/sent.png' }
+    const added = { id: 'added', path: '/tmp/added.png' }
+    updateNativeChatComposerDraft(SCOPE, { images: [sent] }, 'immediate')
+    mocks.attachments.images = [sent]
+    const { onSubmit, content } = setup({ mode: 'terminal' })
+    onSubmit.mockReturnValue(delivery.promise)
+    press(content, { key: 'Enter', keyCode: 13 })
+    expect(onSubmit).toHaveBeenCalledExactlyOnceWith('hello', [
+      { path: sent.path, previewUri: sent.path }
+    ])
+
+    const editor = editorView(content)
+    replaceAsTyped(editor, 'hello then lint')
+    act(() => updateNativeChatComposerDraft(SCOPE, { images: [sent, added] }, 'immediate'))
+    await act(async () => delivery.resolve(true))
+
+    expect(readNativeChatComposerDraft(SCOPE)).toMatchObject({
+      text: ' then lint',
+      images: [added]
+    })
+    expect(editor.state.doc.toString()).toBe(' then lint')
+  })
+
+  it('removes the sent text only after a composition live at delivery has ended', async () => {
+    const delivery = Promise.withResolvers<boolean>()
+    const { onSubmit, content } = setup({ mode: 'terminal' })
+    onSubmit.mockReturnValue(delivery.promise)
+    press(content, { key: 'Enter', keyCode: 13 })
+    expect(onSubmit).toHaveBeenCalledOnce()
+
+    const editor = editorView(content)
+    act(() => {
+      content.dispatchEvent(new CompositionEvent('compositionstart', { bubbles: true }))
+    })
+    replaceAsTyped(editor, 'hello ㅎ')
+    await act(async () => delivery.resolve(true))
+    expect(editor.state.doc.toString()).toBe('hello ㅎ')
+
+    replaceAsTyped(editor, 'hello 하')
+    act(() => {
+      content.dispatchEvent(new CompositionEvent('compositionend', { bubbles: true }))
+    })
+    await settle()
+    expect(readNativeChatComposerDraft(SCOPE).text).toBe(' 하')
+    expect(editor.state.doc.toString()).toBe(' 하')
+  })
+
   it('passes a steer intent when the steer chord sends a draft in chat', async () => {
     const { onSubmit, content } = setup({ queue, working: true })
     press(content, { key: 'Enter', keyCode: 13, metaKey: true })
@@ -645,6 +709,146 @@ describe('Composer sending', () => {
     press(content, { key: 'Enter', keyCode: 13 })
     await settle()
     expect(onSubmit).toHaveBeenCalledWith('hello', [])
+  })
+})
+
+describe('Composer text returned during an IME composition', () => {
+  const composition = (content: HTMLElement, type: 'compositionstart' | 'compositionend') =>
+    act(() => {
+      content.dispatchEvent(new CompositionEvent(type, { bubbles: true }))
+    })
+
+  // changes the DOM as an input method does, so the editor counts the composition as live
+  async function compose(content: HTMLElement, text: string) {
+    const typed = content.querySelector('.cm-line')?.firstChild
+    if (!(typed instanceof Text)) {
+      throw new Error('the composed line has no text')
+    }
+    typed.data = text
+    await settle()
+  }
+
+  it('keeps the returned text through later composed edits and shows it once afterwards', async () => {
+    const { content } = setup({}, 'next')
+    const editor = editorView(content)
+    composition(content, 'compositionstart')
+    await compose(content, 'next に')
+    act(() => {
+      appendNativeChatDraftCache(SCOPE, 'returned')
+    })
+    expect(editor.state.doc.toString()).toBe('next に')
+    await compose(content, 'next にほ')
+    expect(readNativeChatComposerDraft(SCOPE).text).toBe('next にほ\n\nreturned')
+
+    composition(content, 'compositionend')
+    await settle()
+    expect(editor.state.doc.toString()).toBe('next にほ\n\nreturned')
+    replaceAsTyped(editor, 'next にほ\n\nreturned, edited')
+    expect(readNativeChatComposerDraft(SCOPE).text).toBe('next にほ\n\nreturned, edited')
+  })
+
+  it('holds queued attachments while another composition is live, then keeps both', async () => {
+    const { content } = setup({}, 'next')
+    const editor = editorView(content)
+    let queued = true
+    const { flushPendingAttachments } = mocks.attachments
+    onTestFinished(() => {
+      mocks.attachments.flushPendingAttachments = flushPendingAttachments
+    })
+    mocks.attachments.flushPendingAttachments = () => {
+      if (queued) {
+        queued = false
+        updateNativeChatComposerDraft(
+          SCOPE,
+          { text: `@/tmp/notes.pdf ${editor.state.doc.toString()}` },
+          'immediate'
+        )
+      }
+    }
+    composition(content, 'compositionstart')
+    await compose(content, 'next に')
+    act(() => {
+      appendNativeChatDraftCache(SCOPE, 'returned')
+    })
+    composition(content, 'compositionend')
+    composition(content, 'compositionstart')
+    await compose(content, 'next にほ')
+    await compose(content, 'next にほん')
+    composition(content, 'compositionend')
+    await settle()
+    expect(readNativeChatComposerDraft(SCOPE).text).toBe('@/tmp/notes.pdf next にほん\n\nreturned')
+    expect(editor.state.doc.toString()).toBe('@/tmp/notes.pdf next にほん\n\nreturned')
+  })
+
+  function sendSettlingLater(draft: string) {
+    const { onSubmit, content } = setup({}, draft)
+    const delivery = Promise.withResolvers<boolean>()
+    onSubmit.mockReturnValue(delivery.promise)
+    press(content, { key: 'Enter', keyCode: 13 })
+    expect(onSubmit).toHaveBeenCalledOnce()
+    const accept = () => act(async () => delivery.resolve(true))
+    const handBack = (text: string) => act(async () => void appendNativeChatDraftCache(SCOPE, text))
+    return { onSubmit, content, editor: editorView(content), accept, handBack }
+  }
+
+  it.each(['accepted', 'returned'])(
+    'drops the sent text and keeps the returned text when the send is %s first',
+    async (first) => {
+      const { content, editor, accept, handBack } = sendSettlingLater('hello ')
+      composition(content, 'compositionstart')
+      await compose(content, 'ㅎhello ')
+      if (first === 'accepted') {
+        await accept()
+        await handBack('returned')
+      } else {
+        await handBack('returned')
+        await accept()
+      }
+      expect(readNativeChatComposerDraft(SCOPE).text).toBe('ㅎ\n\nreturned')
+      await compose(content, '하hello ')
+      expect(editor.state.doc.toString()).toBe('하hello ')
+
+      composition(content, 'compositionend')
+      await settle()
+      expect(readNativeChatComposerDraft(SCOPE).text).toBe('하\n\nreturned')
+      expect(editor.state.doc.toString()).toBe('하\n\nreturned')
+    }
+  )
+
+  it('keeps a message handed back after its own send when the composition is cancelled', async () => {
+    const { content, editor, accept, handBack } = sendSettlingLater('hello')
+    composition(content, 'compositionstart')
+    await compose(content, 'helloㅎ')
+    await accept()
+    await handBack('hello')
+    await compose(content, 'hello')
+    composition(content, 'compositionend')
+    await settle()
+    expect(readNativeChatComposerDraft(SCOPE).text).toBe('hello')
+    expect(editor.state.doc.toString()).toBe('hello')
+  })
+
+  it('sends nothing until the editor shows both changes, then sends without the sent text', async () => {
+    const { onSubmit, content, accept, handBack } = sendSettlingLater('hello')
+    const clickSend = () =>
+      act(async () => fireEvent.click(screen.getByRole('button', { name: 'Send' })))
+    composition(content, 'compositionstart')
+    await compose(content, 'hello ㅎ')
+    await accept()
+    await handBack('returned')
+    await clickSend()
+    composition(content, 'compositionend')
+    composition(content, 'compositionstart')
+    await compose(content, 'hello 하')
+    await clickSend()
+    expect(onSubmit).toHaveBeenCalledOnce()
+    expect(readNativeChatComposerDraft(SCOPE).text).toBe(' 하\n\nreturned')
+
+    composition(content, 'compositionend')
+    await settle()
+    await clickSend()
+    expect(onSubmit).toHaveBeenLastCalledWith(' 하\n\nreturned', [])
+    expect(readNativeChatComposerDraft(SCOPE).text).toBe('')
   })
 })
 
