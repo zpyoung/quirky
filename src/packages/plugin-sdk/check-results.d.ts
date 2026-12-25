@@ -135,8 +135,11 @@ export type CompletionClaim = {
   observed: { evidence: string; outcome: 'succeeded' | 'failed' | 'unknown' }[]
   /** Observe's record of that turn. It never verifies anything. */
   trace: CompletionTrace
+  /** What lacks a pass on the present inputs. It follows the items under the same `id` until a later
+   *  list replaces this one, so it isn't what was open when the claim was made. */
   warnings: CompletionWarning[]
-  /** How its checks changed after the claim, oldest first. The claim itself stays as it was. */
+  /** How its checks changed after the claim, oldest first. The first change of an item says `from`
+   *  what it stood at then. */
   later: CompletionUpdate[]
 }
 
