@@ -25,6 +25,9 @@ vi.mock('./MobileWorkspaceItemsPage', () => ({
 vi.mock('../live-runs/LazyMobileLiveRunsPage', () => ({
   LazyMobileLiveRunsPage: 'LazyMobileLiveRunsPage'
 }))
+vi.mock('../resource-views/LazyMobileSavedViewsPage', () => ({
+  LazyMobileSavedViewsPage: 'LazyMobileSavedViewsPage'
+}))
 
 import { useRouter } from 'expo-router'
 import { MOBILE_DESKTOP_RELAY_RUNTIME_CAPABILITY } from '../../../src/shared/mobile-desktop-relay-contract'
@@ -122,7 +125,10 @@ describe('the workspace long-press sheet', () => {
     expect(toggleArchive).toHaveBeenCalledWith(expect.objectContaining({ worktreeId: 'wt' }))
   })
 
-  it("follows the pipeline runs of a folder workspace on its owner's client", async () => {
+  it.each([
+    ['Pipeline runs', 'LazyMobileLiveRunsPage'],
+    ['Saved views', 'LazyMobileSavedViewsPage']
+  ])("opens %s of a folder workspace on its owner's client", async (action, pageName) => {
     const owner = new FakeSession('connected')
     const { root, sheet } = await renderSheet(
       { worktreeId: 'folder:notes', workspaceKind: 'folder-workspace' },
@@ -135,10 +141,10 @@ describe('the workspace long-press sheet', () => {
       }
     )
     await act(async () => {
-      sheet.props.actions.find(({ label }: SheetAction) => label === 'Pipeline runs').onPress()
+      sheet.props.actions.find(({ label }: SheetAction) => label === action).onPress()
       root.find((node) => String(node.type) === 'BottomDrawer').props.onAfterClose()
     })
-    const page = root.find((node) => String(node.type) === 'LazyMobileLiveRunsPage')
+    const page = root.find((node) => String(node.type) === pageName)
     expect(page.props).toMatchObject({ client: owner, workspace: 'folder:notes' })
   })
 

@@ -114,7 +114,8 @@ function v1ChatItemText(body: AgentJournalItemBody): string | null {
     }
     case 'visual': {
       const decision = readStoredViewInteraction(body.interaction)?.text
-      const summary = `Visual${body.title ? `: ${body.title}` : ''}. Open on desktop.`
+      const where = body.resourceView ? 'Review it in Saved views.' : 'Open on desktop.'
+      const summary = `Visual${body.title ? `: ${body.title}` : ''}. ${where}`
       return decision ? `${summary}\n${decision}` : summary
     }
     case 'mode':

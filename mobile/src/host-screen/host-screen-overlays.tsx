@@ -10,6 +10,7 @@ import {
   ArchiveRestore,
   Bell,
   BellOff,
+  LayoutDashboard,
   List,
   Moon,
   Pencil,
@@ -34,6 +35,7 @@ import type { HostScreenController } from './use-host-screen-controller'
 import { useWorkspaceServer } from '../transport/workspace-server'
 import { MobileWorkspaceItemsPage } from './MobileWorkspaceItemsPage'
 import { LazyMobileLiveRunsPage } from '../live-runs/LazyMobileLiveRunsPage'
+import { LazyMobileSavedViewsPage } from '../resource-views/LazyMobileSavedViewsPage'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 
 export function HostScreenOverlays({ controller }: { controller: HostScreenController }) {
@@ -62,6 +64,8 @@ export function HostScreenOverlays({ controller }: { controller: HostScreenContr
   const pendingItems = useRef<Worktree | null>(null)
   const [runs, setRuns] = useState<{ hostId: string; row: Worktree } | null>(null)
   const pendingRuns = useRef<Worktree | null>(null)
+  const [views, setViews] = useState<{ hostId: string; row: Worktree } | null>(null)
+  const pendingViews = useRef<Worktree | null>(null)
   const deleteRow = state.confirmDelete === actionTarget ? state.confirmDelete : null
   const deleteOwner = deleteRow ? targetOwner : null
   const deleteClient = controller.connState === 'connected' ? (deleteOwner?.client ?? null) : null
@@ -170,6 +174,10 @@ export function HostScreenOverlays({ controller }: { controller: HostScreenContr
             setRuns({ hostId, row: pendingRuns.current })
           }
           pendingRuns.current = null
+          if (pendingViews.current && hostId) {
+            setViews({ hostId, row: pendingViews.current })
+          }
+          pendingViews.current = null
         }}
       >
         {deleteRow ? (
@@ -220,6 +228,14 @@ export function HostScreenOverlays({ controller }: { controller: HostScreenContr
                             icon: Activity,
                             onPress: () => {
                               pendingRuns.current = actionTarget
+                              closeWorktreeActions()
+                            }
+                          },
+                          {
+                            label: t('components.pluginTab.resourceView.title', 'Saved views'),
+                            icon: LayoutDashboard,
+                            onPress: () => {
+                              pendingViews.current = actionTarget
                               closeWorktreeActions()
                             }
                           }
@@ -331,6 +347,14 @@ export function HostScreenOverlays({ controller }: { controller: HostScreenContr
             setRuns(null)
             controller.router.push('/needs-you')
           }}
+        />
+      ) : null}
+      {views && views.hostId === hostId ? (
+        <LazyMobileSavedViewsPage
+          client={actions.ownerForRow(views.row).client}
+          connState={controller.connState}
+          workspace={views.row.worktreeId}
+          onClose={() => setViews(null)}
         />
       ) : null}
 

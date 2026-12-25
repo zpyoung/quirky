@@ -56,6 +56,7 @@ export type UISliceContextual = {
     | 'agent-session-history'
     | 'node-dist-mirror'
     | 'live-runs'
+    | 'saved-views'
   modalData: Record<string, unknown>
   openModal: (modal: UISliceContextual['activeModal'], data?: Record<string, unknown>) => void
   closeModal: () => void

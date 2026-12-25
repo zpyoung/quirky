@@ -75,6 +75,77 @@
         "openNeedsYou": "打开“需要你”",
         "back": "所有运行",
         "description": "来自电脑的实时内容，仅供查看。"
+      },
+      "resourceView": {
+        "value": {
+          "missing": "不可用",
+          "sample": "示例",
+          "yes": "是",
+          "no": "否",
+          "hiddenRows": "未显示的行：{{count}}"
+        },
+        "trouble": {
+          "unsupportedHost": "请更新电脑上的 Quirky，以便使用已保存的视图。",
+          "unsupportedClient": "请更新此设备上的 Quirky，以便显示此视图。",
+          "unreachable": "目前无法向电脑核实，因此不显示任何内容。"
+        },
+        "unavailable": {
+          "missing": "此视图已不可用。它已被移除、被拒绝或从未保存。",
+          "storage": "电脑目前无法读取或写入其已保存的视图。"
+        },
+        "source": {
+          "notPermitted": "未获许可，因此不显示其中任何内容。",
+          "notEnabled": "所需的插件已关闭，因此不显示其中任何内容。",
+          "missing": "它已不存在。",
+          "changed": "提供它的插件已更改，此视图不再适用。",
+          "failed": "目前无法读取，因此不显示其中任何内容。",
+          "withheld": "不再获许可：{{fields}}",
+          "stale": "信息可能不是最新的。",
+          "fields": "读取 {{fields}}"
+        },
+        "status": {
+          "saved": "已保存的视图，版本 {{revision}}，通过 {{plugin}} 提议",
+          "waiting": "通过 {{plugin}} 提议的预览。尚未保存任何内容。",
+          "waitingChange": "通过 {{plugin}} 提议的预览。它将替换版本 {{revision}}。"
+        },
+        "entry": {
+          "waiting": "等待你审核",
+          "version": "版本 {{revision}}"
+        },
+        "done": {
+          "saved": "已为此项目保存。",
+          "declined": "已拒绝。未保存任何内容。",
+          "removed": "已移除。其运行、聊天和插件均未改变。",
+          "restored": "已恢复较早的版本。"
+        },
+        "failed": {
+          "unreachable": "电脑未响应。请先查看此视图，再重试。",
+          "gone": "它已不存在。",
+          "changed": "打开后它已更改。请重新查看，然后再决定。",
+          "notPermitted": "它使用的某些内容未获许可，因此无法保存。",
+          "tooMany": "此项目的视图数量已达上限。请先移除一个。"
+        },
+        "title": "已保存的视图",
+        "description": "智能体为此项目编排的只读视图。只有你可以保存、更改或移除它们。",
+        "back": "所有视图",
+        "loadingList": "正在加载视图…",
+        "empty": "还没有视图。拥有相应插件的智能体可以在其聊天中提议一个。",
+        "earlier": "较早的版本",
+        "earlierVersion": "版本 {{revision}}：{{title}}，保存于 {{time}}",
+        "restoreVersion": "恢复版本 {{revision}}",
+        "restore": "恢复",
+        "removeExplain": "要移除此视图及其较早的版本吗？其运行、聊天和插件将保持不变。",
+        "remove": "移除视图",
+        "keep": "保留",
+        "loading": "正在打开视图…",
+        "sample": "示例，并非真实数据",
+        "sources": "读取的内容",
+        "review": {
+          "explain": "保存后，项目会保留此布局以及所读取内容的名称。不会保留任何数据，也不会授予新的访问权限。",
+          "cannotSave": "只要它读取的某些内容未获许可，就无法保存。",
+          "save": "保存视图",
+          "decline": "拒绝"
+        }
       }
     }
   }

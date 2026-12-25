@@ -4,6 +4,7 @@ import { DropdownMenuItem, DropdownMenuSeparator } from '@/components/ui/dropdow
 import { translate } from '@/i18n/i18n'
 import { ensurePluginTab } from '@/lib/ensure-plugin-tab'
 import { callRuntimeRpc, runtimeEnvironmentSupportsCapability } from '@/runtime/runtime-rpc-client'
+import { SavedViewsMenuItem } from '@/components/resource-view/SavedViewsMenuItem'
 import { useWorktreeRuntimeTarget } from '@/runtime/use-worktree-runtime-target'
 import { useAppStore } from '@/store'
 import { toRuntimeExecutionHostId } from '../../../../shared/execution-host'
@@ -58,8 +59,12 @@ export function RuntimePluginTabMenu({
     return () => abort.abort()
   }, [environmentId])
 
-  if (!environmentId) {
+  if (!target) {
     return null
+  }
+  const savedViews = <SavedViewsMenuItem worktreeId={worktreeId} target={target} />
+  if (!environmentId) {
+    return savedViews
   }
   const hostId = toRuntimeExecutionHostId(environmentId)
   const panels = loaded?.id === environmentId ? loaded.panels : []
@@ -72,6 +77,7 @@ export function RuntimePluginTabMenu({
           {translate('components.pluginTab.liveRun.title', 'Pipeline runs')}
         </span>
       </DropdownMenuItem>
+      {savedViews}
       {panels.map((panel) => (
         <DropdownMenuItem
           key={panel.tabKey}

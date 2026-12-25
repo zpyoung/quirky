@@ -31,6 +31,7 @@ import { AgentCliUpdateChecks } from './AgentCliUpdateChecks'
 import { useChatUnavailableDialogState } from '../components/chat-plugin/chat-unavailable-dialog-store'
 
 const LiveRunsDialog = lazy(() => import('../components/plugin-tab/LiveRunsDialog'))
+const SavedViewsDialog = lazy(() => import('../components/resource-view/SavedViewsDialog'))
 const PluginPanelDialog = lazy(() => import('../components/plugin-tab/PluginPanelDialog'))
 const QuickOpen = lazy(() => import('../components/QuickOpen'))
 const WorkspaceCleanupDialog = lazy(
@@ -253,6 +254,11 @@ export const AppRootSurfaces = memo(function AppRootSurfaces(props: {
         {activeModal === 'live-runs' ? (
           <ModalBoundary boundaryId="modal.live-runs" resetKey>
             <LiveRunsDialog />
+          </ModalBoundary>
+        ) : null}
+        {activeModal === 'saved-views' ? (
+          <ModalBoundary boundaryId="modal.saved-views" resetKey>
+            <SavedViewsDialog />
           </ModalBoundary>
         ) : null}
         {/* Root-hosted: any New Chat entry point can raise it, from a tab bar, a shortcut or the floating panel. */}
