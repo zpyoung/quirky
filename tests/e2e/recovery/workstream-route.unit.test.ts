@@ -1,5 +1,7 @@
+import { join } from 'node:path'
 import { expect, it } from 'vitest'
 import { z } from 'zod'
+import { WorkstreamsDb } from '../../../plugins/workstreams/src/store/workstreams-db'
 import { LAUNCH_EXITS, type Loss } from './exit-boundaries'
 import { recoveryHosts, type PluginRecoveryHost } from './plugin-recovery-host'
 import {
@@ -14,6 +16,7 @@ import {
   onlyWorkstream as routeWorkstream,
   orchestratorSaved,
   readIssueRun,
+  REMOTE_OWNER,
   runBackgroundWork,
   runIssuesJob
 } from './plugin-work-routes'
@@ -442,3 +445,132 @@ it('answers once a rule is added and once a closed Workstream is reopened', asyn
     value: { workstream: { id } }
   })
 })
+
+const CLOSING_CHECKOUT = 'service-repo::/work/closing'
+
+/** A paired agent has asked to close a workstream and delete the one checkout it owns. */
+async function askedToClose() {
+  const host = await openHost()
+  await createWorkstream(host)
+  await orchestratorSaved(host, projectKey)
+  const { worktrees } = host.catalog
+  worktrees.push({ id: CLOSING_CHECKOUT, repoId: 'service-repo', projectId: 'service' })
+  const db = new WorkstreamsDb(join(host.dataDirectory('workstreams'), 'workstreams.db'))
+  const saved = onlyWorkstream(host)
+  saved.members.push({
+    ...saved.members[0]!,
+    memberKey: 'closing',
+    kind: 'owned',
+    workspaceId: `worktree:${CLOSING_CHECKOUT}`,
+    hostId: 'local',
+    repoId: 'service-repo',
+    label: 'service',
+    isFolder: false
+  })
+  db.updateWorkstreamCas({ ...saved, revision: saved.revision + 1 }, saved.revision)
+  db.close()
+
+  const removals: string[] = []
+  host.intercepts.set('quirky.workstreams sessions.list', () => ({ sessions: [] }))
+  host.intercepts.set('quirky.workstreams workspaces.inspect', () => {
+    if (removals.length > 0) {
+      throw new Error('scope_denied')
+    }
+    return {
+      exists: true,
+      reachable: true,
+      kind: 'git',
+      branch: 'ws/closing',
+      headOid: host.headOid,
+      dirty: false,
+      dirtyPaths: [],
+      unpushedCommits: 2,
+      merged: null,
+      activeSessions: 0
+    }
+  })
+  host.intercepts.set('quirky.workstreams workspaces.removeWorktree', () => {
+    removals.push(CLOSING_CHECKOUT)
+    worktrees.splice(
+      worktrees.findIndex(({ id }) => id === CLOSING_CHECKOUT),
+      1
+    )
+    return { status: 'removed' }
+  })
+
+  const { id } = saved
+  const call = (name: string, input: object) =>
+    callWorkstreams(host, projectKey, name, { id, ...input }, REMOTE_OWNER.caller)
+  const { value } = z
+    .object({
+      value: z.object({
+        previewId: z.string(),
+        members: z.array(z.object({ memberKey: z.string(), kind: z.string() }))
+      })
+    })
+    .parse(await call('workstreams_close_preview', {}))
+  expect(
+    await call('workstreams_close_commit', {
+      previewId: value.previewId,
+      removeMemberKeys: value.members
+        .filter(({ kind }) => kind === 'owned')
+        .map(({ memberKey }) => memberKey)
+    })
+  ).toMatchObject({ ok: true, value: { status: 'waiting_for_owner', closed: false } })
+  await runBackgroundWork(host)
+  expect(onlyWorkstream(host)).toMatchObject({ status: 'active' })
+  expect(removals).toEqual([])
+  return { host, removals }
+}
+
+it('closes once for a paired agent after the phone approves and the host restarts', async () => {
+  const { host, removals } = await askedToClose()
+  await host.answer(card(host), 'close', 'phone')
+  host.restart()
+  await runBackgroundWork(host)
+
+  expect(onlyWorkstream(host)).toMatchObject({ status: 'archived' })
+  expect(onlyDecision(host)).toMatchObject({
+    answeredBy: 'phone',
+    closeRequest: { run: { state: 'closed' } }
+  })
+  expect(removals).toEqual([CLOSING_CHECKOUT])
+  expect([...host.agents.sessions.values()].filter(({ open }) => open)).toEqual([])
+  recordObservation({
+    request: 'paired agent close',
+    owner,
+    exit: 'after approval, before the close starts',
+    lost: 'host',
+    outcome: 'closed once',
+    counters: countWork(host, projectKey)
+  })
+})
+
+it.each(['host', 'worker'] as const)(
+  'finishes an approved close once after losing the %s as a checkout is deleted',
+  async (loss) => {
+    const { host, removals } = await askedToClose()
+    await host.answer(card(host), 'close')
+    host.advance(61_000)
+    const lost = host.boundaries.arm('quirky.workstreams workspaces.removeWorktree answered', loss)
+    const interrupted = host.runJob('workstreams').catch(() => null)
+    await lost
+    if (loss === 'host') {
+      host.restart()
+    }
+    await interrupted
+    expect(onlyWorkstream(host)).toMatchObject({ status: 'closing' })
+
+    await runBackgroundWork(host)
+    expect(onlyWorkstream(host)).toMatchObject({ status: 'archived' })
+    expect(removals).toEqual([CLOSING_CHECKOUT])
+    recordObservation({
+      request: 'paired agent close',
+      owner,
+      exit: 'after a checkout is deleted, before it is saved',
+      lost: loss,
+      outcome: 'closed once, nothing deleted twice',
+      counters: countWork(host, projectKey)
+    })
+  }
+)
