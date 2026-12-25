@@ -1,6 +1,5 @@
 import { randomUUID } from 'node:crypto'
 import { mkdir, mkdtemp, rm } from 'node:fs/promises'
-import { writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, afterEach, vi } from 'vitest'
@@ -39,7 +38,8 @@ import {
   installWorkers,
   type PLUGINS,
   removeWorkerBundles,
-  type PackedRelease
+  type PackedRelease,
+  setWorkerClock
 } from './plugin-worker-bundles'
 import { RecoveryLoops } from './recovery-loops'
 import { RecoveryNeedsYou } from './recovery-needs-you'
@@ -144,7 +144,7 @@ export class PluginRecoveryHost {
 
   private writeClock(): void {
     for (const { id } of this.manifests.values()) {
-      writeFileSync(join(this.profile, 'plugins', id, 'clock'), String(Date.now()))
+      setWorkerClock(join(this.profile, 'plugins', id), Date.now())
     }
   }
 
