@@ -14,6 +14,8 @@ test.skip(SIDEBAR_INPUTS_BUILD, 'the scripted host answers worktree.ps, not the 
 
 const PORTRAIT = { width: 390, height: 844 }
 const LANDSCAPE = { width: 844, height: 390 }
+// Few enough to leave this phone some room, too many for every card to expand.
+const CARDS = 12
 const AUTO_KEY = 'quirky:autoCardLayout'
 
 type Row = { name: string; status: string; isActive: boolean; agents: unknown[] }
@@ -187,18 +189,17 @@ test('Auto is this phone’s own choice and fits cards by priority without movin
   electronApp
 }, testInfo) => {
   test.setTimeout(180_000)
-  const phone = await openPhonePage(electronApp, { size: PORTRAIT, replies: hostReplies(14) })
+  const phone = await openPhonePage(electronApp, { size: PORTRAIT, replies: hostReplies(CARDS) })
   const { page } = phone
   try {
-    // Off by default: the host's Detailed layout, whose fourteen cards do not fit.
-    await expect(page.getByText('feature/w00', { exact: true })).toBeVisible({ timeout: 30_000 })
-    expect(await expandedCards(page)).toHaveLength(14)
+    // Off by default: the host's Detailed layout, every card expanded.
+    await expect.poll(() => expandedCards(page), { timeout: 30_000 }).toHaveLength(CARDS)
     await capture(page, testInfo, 'phone-card-layout-detailed')
 
     await page.getByRole('button', { name: 'Workspace options' }).click()
     await page.getByRole('button', { name: 'Card layout, Detailed' }).click()
     await expect(page.getByText(/^On this phone only\./)).toBeVisible()
-    await page.getByRole('radio', { name: 'Auto' }).click()
+    await page.getByRole('radio', { name: 'Auto', exact: true }).click()
     await capture(page, testInfo, 'phone-card-layout-auto-choice')
     await page.getByLabel('Back to Workspace options').click()
     await expect(page.getByRole('button', { name: 'Card layout, Auto' })).toBeVisible()
@@ -214,16 +215,16 @@ test('Auto is this phone’s own choice and fits cards by priority without movin
     // The selected card first, then the ones that need the user; everything still fits.
     const fitted = await settledCards(page)
     expect(fitted).toContain(label(3))
-    expect(fitted.length).toBeLessThan(14)
-    expectPriorityFit(fitted, 14)
+    expect(fitted.length).toBeLessThan(CARDS)
+    expectPriorityFit(fitted, CARDS)
     const list = await listScroll(page)
     expect(list.contentHeight).toBeLessThanOrEqual(list.height)
     await capture(page, testInfo, 'phone-card-layout-auto-portrait')
 
     // An agent that starts asking changes its dot and moves nothing.
     const tops = await cardTops(page)
-    const asking = rows(14).map((entry, index) =>
-      index === 13 ? { ...entry, status: 'permission' } : entry
+    const asking = rows(CARDS).map((entry, index) =>
+      index === CARDS - 1 ? { ...entry, status: 'permission' } : entry
     )
     await phone.answer('worktree.ps', worktreeList(asking))
     await waitForReread(phone)
@@ -231,12 +232,12 @@ test('Auto is this phone’s own choice and fits cards by priority without movin
     expect(await cardTops(page)).toEqual(tops)
 
     // A new workspace takes its room from the lowest-priority cards only.
-    await phone.answer('worktree.ps', worktreeList(rows(15)))
-    await expect(page.getByText('w14', { exact: true })).toBeVisible({ timeout: 20_000 })
+    await phone.answer('worktree.ps', worktreeList(rows(CARDS + 1)))
+    await expect(page.getByText(label(CARDS), { exact: true })).toBeVisible({ timeout: 20_000 })
     const crowded = await settledCards(page)
     expect(crowded.length).toBeLessThan(fitted.length)
     expect(crowded).toContain(label(3))
-    expectPriorityFit(crowded, 15)
+    expectPriorityFit(crowded, CARDS + 1)
 
     // Turned on its side the compact list already scrolls; turned back, the same cards return.
     await page.setViewportSize(LANDSCAPE)

@@ -163,7 +163,7 @@ Port blocks are allocated by the host that owns the worktree and handed to setup
 15. **SC-15: Auto card layout fills by priority**
     - **Given** Display › Card layout is Auto, with ten worktrees: master, retry-queue and fix-e2e-tests-2 need you, sidebar-tags is working, and retry-queue is selected
     - **When** the sidebar is about 1000px*, then 700px*, then 480px* tall
-    - **Then** ✓ cards start compact and expand one by one in priority order (selected, then Needs you, then working, then top to bottom) while the whole list still fits without scrolling, with a 24px margin; ✓ card order never changes; ✓ the phone ignores Auto and keeps its own setting
+    - **Then** ✓ cards start compact and expand one by one in priority order (selected, then Needs you, then working, then top to bottom) while the whole list still fits without scrolling, with a 24px margin; ✓ card order never changes; ✓ the phone ignores the desktop's Auto and keeps its own setting (see [the phone evaluation](./phone-auto-card-layout.md))
     - **Data before:** **Card layout**: Auto; **Selected**: retry-queue
     - **Walkthrough:**
       1. At 1000px*, every card fits expanded.
@@ -328,7 +328,7 @@ These mocked elements have no matching component in the repo. My proposed answer
 - Tag chips go on the title line and fold into +N before they'd wrap; names are never cut off for chips.
 - Hover details gain tags, agent state in words, last activity and the port block.
 - Folded children and collapsed group counts tint amber, red on error.
-- Card layout gains Auto, which fills by priority with a 24px margin, re-fits only on list changes, never under the pointer. Desktop only.
+- Card layout gains Auto, which fills by priority with a 24px margin, re-fits only on list changes, never under the pointer. The phone has its own Auto, off by default and kept on the phone ([evaluation](./phone-auto-card-layout.md)).
 
 **Interaction**
 
@@ -389,7 +389,7 @@ Each product idea has a GitHub issue. The [tech-spec] items go to the tech spec.
 - Tags on projects and project groups ([#764](https://github.com/zpyoung/quirky/issues/764)).
 - Renaming and deleting tags on the phone; creating, coloring and assigning them and saving views shipped ([#765](https://github.com/zpyoung/quirky/issues/765)).
 - `quirky view` commands to save and delete views; the read commands shipped ([#766](https://github.com/zpyoung/quirky/issues/766)).
-- Auto card layout on the phone ([#767](https://github.com/zpyoung/quirky/issues/767)).
+- Auto as the phone's default card layout; [the evaluation](./phone-auto-card-layout.md) shipped it as an opt-in ([#767](https://github.com/zpyoung/quirky/issues/767)).
 - [tech-spec] Where each host stores its tag list and tag assignments, and how a desktop rename or recolor reaches hosts that were offline.
 - [tech-spec] How saved views and the per-window active view ride the synced Workspace options, and how phones and older desktops ignore fields they don't know.
 - [tech-spec] The capability flag older hosts lack, and where each surface checks it.
