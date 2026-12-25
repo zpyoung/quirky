@@ -92,10 +92,13 @@ function matchCounts(spans: readonly MatchedSpan[]): Coverage['matches'] {
   return counts
 }
 
-export function spanCoverage(
-  { summary }: ObservedRun,
-  spans: readonly MatchedSpan[]
-): Pick<Coverage, 'matches' | 'spans' | 'refused' | 'missingParents'> & { whole: boolean } {
+/** How much of a run is here, whatever its spans are matched with. */
+export function runCoverage({ summary }: Pick<ObservedRun, 'summary'>): Pick<
+  Coverage,
+  'spans' | 'refused' | 'missingParents'
+> & {
+  whole: boolean
+} {
   const { held, refused, missingParents, streams, omittedStreams } = summary
   const declared = streams.flatMap(({ expected }) => (typeof expected === 'number' ? expected : []))
   const expected =
@@ -105,7 +108,6 @@ export function spanCoverage(
         ? { unknown: 'not_declared' }
         : declared.reduce((total, one) => total + one, 0)
   return {
-    matches: matchCounts(spans),
     spans: { held, expected },
     refused,
     missingParents,
@@ -116,3 +118,8 @@ export function spanCoverage(
       streams.every(({ missing }) => missing.length === 0)
   }
 }
+
+export const spanCoverage = (run: ObservedRun, spans: readonly MatchedSpan[]) => ({
+  matches: matchCounts(spans),
+  ...runCoverage(run)
+})

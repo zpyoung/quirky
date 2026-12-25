@@ -1,6 +1,6 @@
 import { functionsIn, isMoreThanChance, localName, nameOf } from '../behavior/function-matching'
 import type { FlowNode } from '../flow/indexed-modules'
-import { codeOf, lastName, rangeOf, unnumbered, type IndexedCode } from './indexed-code'
+import { codeOf, lastName, placeOf, unnumbered, type IndexedCode } from './indexed-code'
 import { haveSameName, testsIn } from './indexed-tests'
 import {
   EVIDENCE_VERSION,
@@ -150,12 +150,7 @@ function viewOf(one: Alternative, found: Found | null): AlternativeView {
         : 'path' in one.to
           ? { path: one.to.path, symbol: one.to.symbol }
           : { name: one.to.name },
-    now: node && {
-      path: node.module.path,
-      symbol: nameOf(node),
-      range: rangeOf(node),
-      contentDigest: node.module.contentDigest
-    }
+    now: node && placeOf(node)
   }
 }
 

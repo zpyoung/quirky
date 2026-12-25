@@ -57,7 +57,16 @@ export class PlaceFinder {
     private readonly budget: FlowBudget
   ) {}
 
-  of(span: ReadSpan): SpanPlaces {
+  async ofAll(spans: readonly ReadSpan[]): Promise<Map<string, SpanPlaces>> {
+    const places = new Map<string, SpanPlaces>()
+    for (const span of spans) {
+      await this.budget.breathe()
+      places.set(span.id, this.of(span))
+    }
+    return places
+  }
+
+  private of(span: ReadSpan): SpanPlaces {
     const found = this.found(span)
     // A file that wasn't read could hold another place, so what was found settles nothing.
     return this.budget.spent

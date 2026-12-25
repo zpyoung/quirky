@@ -70,7 +70,7 @@ const spanMatch = z.strictObject({
 export type SpanMatch = z.infer<typeof spanMatch>
 
 const spanOutcome = z.enum(['reported_ok', 'reported_error', 'unknown'])
-type SpanOutcome = z.infer<typeof spanOutcome>
+export type SpanOutcome = z.infer<typeof spanOutcome>
 
 const orderBasis = z.enum(['sequence', 'parent', 'link'])
 

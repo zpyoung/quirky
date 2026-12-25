@@ -5,6 +5,7 @@ import {
 } from '@quirky/plugin-sdk/check-results'
 import { buildRefusal } from '../observed-flow/match-queries'
 import type { DescribedApproval } from '../observation/observation-contract'
+import type { RunBinding } from '../observation/run-binding'
 import type { SourceIdentity } from '../store/index-generation'
 import type {
   AssessedResult,
@@ -14,7 +15,8 @@ import type {
   RelatedTest
 } from './check-contract'
 
-const MAX_RUNS = 8
+/** Runs that one answer is about. */
+export const MAX_RUNS = 8
 
 /** An empty expectation is only reached by a result that can be read. */
 function isCheckResult(value: unknown): value is CheckResult {
@@ -89,18 +91,27 @@ function assessedResults(
   })
 }
 
-/** Approved runs of the workspace of an index, the latest first, and whether they are of its build. */
-export function runsBeside(
+/** Approved runs of one workspace whose spans may still be read, the latest first. */
+export function readableRuns(
   approvals: readonly DescribedApproval[],
-  source: SourceIdentity
-): RecordedRun[] {
+  workspaceId: string
+): { approvalId: string; binding: RunBinding }[] {
   return approvals
     .flatMap(({ approvalId, state, binding, approvedAt }) =>
-      binding?.workspaceId === source.workspaceId && (state === 'active' || state === 'stopped')
+      binding?.workspaceId === workspaceId && (state === 'active' || state === 'stopped')
         ? [{ approvalId, binding, at: approvedAt ?? 0 }]
         : []
     )
     .sort((a, b) => b.at - a.at)
+    .map(({ approvalId, binding }) => ({ approvalId, binding }))
+}
+
+/** The latest runs of the workspace of an index, and whether they are of its build. */
+export function runsBeside(
+  approvals: readonly DescribedApproval[],
+  source: SourceIdentity
+): RecordedRun[] {
+  return readableRuns(approvals, source.workspaceId)
     .slice(0, MAX_RUNS)
     .map(({ approvalId, binding }) => {
       const refused = buildRefusal(source, binding)
