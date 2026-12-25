@@ -6,7 +6,7 @@ import { isPlainObject } from '../../view-spec/view-spec-check-state'
 import type { ViewNode } from '../../view-spec/view-spec-types'
 import { plainTextMarkdown } from '../report-plain-text'
 import { checkRows, type RecordedChecks } from './recorded-checks'
-import { calloutNodes, listNode, reportedByAgent, type TemplateEvidence } from './template-fields'
+import { calloutNodes, listNode, type TemplateEvidence } from './template-fields'
 
 /** One question the shown rows answer, for a surface that can take a reply. */
 export type DecisionDescriptor = {
@@ -57,8 +57,10 @@ const titledBullets = (title: string, texts: readonly string[]): string[] =>
   bullets(texts).map((list) => `${title}:\n\n${list}`)
 
 function sourceRows({ revision, baseRevision, coverage, checks }: TemplateEvidence) {
+  const verified =
+    checks.length > 0 ? 'only recorded checks come from Quirky' : 'Quirky didn’t verify it'
   return [
-    reportedByAgent(checks.length > 0 ? 'only recorded checks come from Quirky' : undefined),
+    { key: 'Reported by', value: `the agent; ${verified}` },
     { key: 'Revision', value: revision ?? 'not given' },
     ...(baseRevision ? [{ key: 'Compared with', value: baseRevision }] : []),
     { key: 'Evidence', value: coverage ?? 'completeness not stated' }
