@@ -10,6 +10,10 @@ import {
   loadSessionCommitDrafts,
   saveSessionCommitDrafts
 } from '@/lib/source-control-commit-draft-session'
+import {
+  loadSessionPullRequestDraft,
+  saveSessionPullRequestDraftFields
+} from '@/lib/pull-request-draft-session'
 import { getWorktreeHostIdentity } from '../../../../shared/worktree/host-qualified-identity'
 import type { AppState } from '../types'
 import { createTestStore, makeLayout, makeOpenFile, seedStore } from './store-test-helpers'
@@ -118,6 +122,9 @@ describe('removeWorktree cascade', () => {
       rightSidebarExplorerViewByWorktree: { [WT1]: 'search' }
     })
     saveSessionCommitDrafts({ [WT1]: 'feat: stale draft', [WT2]: 'fix: keep draft' })
+    const revisions = { base: 0, title: 1, body: 0, draft: 0 }
+    saveSessionPullRequestDraftFields('pr-1', WT1, { title: 'Stale draft' }, revisions)
+    saveSessionPullRequestDraftFields('pr-2', WT2, { title: 'Keep draft' }, revisions)
 
     const result = await remove(store, WT1)
     const s = store.getState()
@@ -140,6 +147,8 @@ describe('removeWorktree cascade', () => {
     expect(s.activeTabTypeByWorktree[WT1]).toBeUndefined()
     expect(s.rightSidebarExplorerViewByWorktree[WT1]).toBeUndefined()
     expect(loadSessionCommitDrafts()).toEqual({ [WT2]: 'fix: keep draft' })
+    expect(loadSessionPullRequestDraft('pr-1')).toBeUndefined()
+    expect(loadSessionPullRequestDraft('pr-2')?.fields).toEqual({ title: 'Keep draft' })
   })
 
   it.each([
