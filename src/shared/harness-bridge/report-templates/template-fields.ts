@@ -35,6 +35,12 @@ const revision = z
   .regex(/^[A-Za-z0-9][A-Za-z0-9._/+-]{0,99}$/, 'must be a commit, tag, branch or digest')
   .refine((name) => !looksLikeCredential(name), 'looks like it holds a password or key')
 
+/** Says whose word a report is. `verified` is the part of it that Quirky stands for. */
+export const reportedByAgent = (verified = 'Quirky didn’t verify it') => ({
+  key: 'Reported by',
+  value: `the agent; ${verified}`
+})
+
 /** What every template can say about where its content came from. */
 export const evidenceFields = {
   revision: revision.optional(),

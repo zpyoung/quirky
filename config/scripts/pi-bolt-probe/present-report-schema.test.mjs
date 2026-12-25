@@ -61,9 +61,10 @@ const fieldsIn = (text = '') =>
     .split(', ')
     .map((field) => field.trim().match(/^\w+/)[0])
 
-it('offers report.v1 and each coding template Quirky draws', () => {
+it('offers every template Quirky draws', () => {
   expect(accepts({ template: 'report.v1' })).toMatchObject({ ok: true, template: 'report.v1' })
-  expect(template.enum).toEqual(['report.v1', ...FIXTURES.map((report) => report.template)])
+  expect(adaptReport({ template: 'progress.v1', title: 'Progress' })).toMatchObject({ ok: true })
+  expect(Object.keys(TEMPLATE_FIELDS)).toEqual(FIXTURES.map((report) => report.template))
   expect(template.enum).toEqual([...REPORT_TEMPLATE_IDS])
 })
 

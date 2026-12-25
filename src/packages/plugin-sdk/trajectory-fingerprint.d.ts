@@ -15,5 +15,5 @@ export function trajectoryKeyDigest(key: string): string
 export function trajectoryFileFingerprint(key: string, folder: string, file: string): string
 
 /** A fingerprint of a tool call's input, whatever the order of its keys. An input too large to read
- *  without holding the agent up is an explicit unknown. */
+ *  without holding the agent up, or one that isn't JSON, is an explicit unknown. */
 export function trajectoryInputFingerprint(key: string, input: unknown): string | TrajectoryUnknown

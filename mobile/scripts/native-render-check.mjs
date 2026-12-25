@@ -53,16 +53,12 @@ async function tree() {
             decode(value)
           ])
         )
-        const bounds = /\[(\d+),(\d+)\]\[(\d+),(\d+)\]/.exec(attrs.bounds ?? '')
+        const [left, top, right, bottom] = (attrs.bounds ?? '').match(/-?\d+/g)?.map(Number) ?? []
         return {
           text: attrs.text ?? '',
           label: attrs['content-desc'] ?? '',
-          center: bounds
-            ? [
-                (Number(bounds[1]) + Number(bounds[3])) / 2,
-                (Number(bounds[2]) + Number(bounds[4])) / 2
-              ]
-            : null
+          // a control scrolled out of its list stays in the tree, with its edges reversed
+          center: right > left && bottom > top ? [(left + right) / 2, (top + bottom) / 2] : null
         }
       })
       return { xml, nodes }
@@ -76,7 +72,9 @@ async function tree() {
   throw new Error('unreachable')
 }
 
-const shows = (nodes, wanted) => nodes.some((node) => node.text === wanted || node.label === wanted)
+const isNamed = (node, wanted) => node.text === wanted || node.label === wanted
+const shows = (nodes, wanted) => nodes.some((node) => isNamed(node, wanted))
+const canTap = (nodes, wanted) => nodes.some((node) => isNamed(node, wanted) && node.center)
 
 function screen() {
   const [width, height] = /(\d+)x(\d+)/
@@ -101,12 +99,12 @@ function scroll({ up = false } = {}) {
 }
 
 /** Waits for every string to be on screen, scrolling down a step at a time when allowed. */
-async function waitFor(wanted, { scrolls = 0, timeoutMs = 60_000 } = {}) {
+async function waitFor(wanted, { scrolls = 0, timeoutMs = 60_000, found = shows } = {}) {
   const deadline = Date.now() + timeoutMs
   let scrolled = 0
   for (;;) {
     const current = await tree()
-    const missing = wanted.filter((text) => !shows(current.nodes, text))
+    const missing = wanted.filter((text) => !found(current.nodes, text))
     if (missing.length === 0) {
       return current
     }
@@ -122,10 +120,8 @@ async function waitFor(wanted, { scrolls = 0, timeoutMs = 60_000 } = {}) {
 }
 
 async function tap(label, scrolls) {
-  const current = await waitFor([label], { scrolls })
-  const target = current.nodes.find(
-    (node) => (node.label === label || node.text === label) && node.center
-  )
+  const current = await waitFor([label], { scrolls, found: canTap })
+  const target = current.nodes.find((node) => isNamed(node, label) && node.center)
   adb(
     'shell',
     'input',
