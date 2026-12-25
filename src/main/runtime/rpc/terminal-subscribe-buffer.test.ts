@@ -398,21 +398,33 @@ describe('phone snapshot that ends inside an escape sequence', () => {
       expected: '\x1b[c\x1b[6n$ '
     },
     {
+      name: 'completes the split sequence from output the host rewrote',
+      chunks: ['vim\x1b]133;D;13', '7\x07'],
+      hostReset: '\x1b[?1049l\x1b[?25h',
+      snapshot: { data: 'vim', seq: 13, pendingEscapeTailAnsi: '\x1b]133;D;13' },
+      expected: '\x1b]133;D;137\x07\x1b[?1049l\x1b[?25h'
+    },
+    {
       name: 'adds no prefix when a snapshot without a seq replays the buffer in full',
       chunks: [`red ${colorPrefix}`, '196mtext'],
       snapshot: { data: 'red ', pendingEscapeTailAnsi: colorPrefix },
       expected: `red ${colorPrefix}196mtext`
     }
-  ])('$name', async ({ chunks, snapshot, expected }) => {
+  ])('$name', async ({ chunks, hostReset, snapshot, expected }) => {
     vi.useFakeTimers()
     const held = heldSnapshots<Snapshot>()
     const { runtime, listeners } = stubSubscribeRuntime({ serializeTerminalBuffer: held.serialize })
     const stream = startSubscribe(runtime)
     await vi.waitFor(() => expect(held.serialize).toHaveBeenCalled())
     let seq = 0
-    for (const data of chunks) {
+    for (const [index, data] of chunks.entries()) {
       seq += data.length
-      listeners[0]?.(data, { seq, rawLength: data.length })
+      const reset = index === chunks.length - 1 ? hostReset : undefined
+      listeners[0]?.(data + (reset ?? ''), {
+        seq,
+        rawLength: data.length,
+        transformed: reset !== undefined
+      })
     }
     held.pending[0]?.({ cols: 80, rows: 24, ...snapshot })
     await waitForResult(stream.messages, 'subscribed')
@@ -462,10 +474,15 @@ describe('phone snapshot that ends inside an escape sequence', () => {
   )
 })
 
-describe('mobile subscribe residual metadata', () => {
-  it.each([undefined, 5, 12])(
-    'strips a snapshot-boundary query without changing transformed span rawLength %s',
-    async (transformedRawLength) => {
+describe('subscribe residual metadata', () => {
+  it.each([
+    { viewer: 'phone', transformedRawLength: undefined },
+    { viewer: 'phone', transformedRawLength: 5 },
+    { viewer: 'phone', transformedRawLength: 12 },
+    { viewer: 'desktop', transformedRawLength: 12 }
+  ])(
+    'strips a snapshot-boundary query and sends a $viewer transformed output of rawLength $transformedRawLength',
+    async ({ viewer, transformedRawLength }) => {
       vi.useFakeTimers()
       const controller = new AbortController()
       try {
@@ -488,10 +505,11 @@ describe('mobile subscribe residual metadata', () => {
           }),
           getTerminalSize: vi.fn().mockReturnValue({ cols: 40, rows: 24 })
         })
-        const stream = startSubscribe(runtime, binaryParams, {
-          connectionId: 'phone-connection',
-          signal: controller.signal
-        })
+        const stream = startSubscribe(
+          runtime,
+          viewer === 'phone' ? binaryParams : desktopBinaryParams,
+          { connectionId: `${viewer}-connection`, signal: controller.signal }
+        )
         await vi.runOnlyPendingTimersAsync()
         expect(releaseSnapshot).toBeTypeOf('function')
         emitOutput?.('before\x1b[6nafter', { seq: 15, rawLength: 15 })
@@ -527,9 +545,18 @@ describe('mobile subscribe residual metadata', () => {
             ? []
             : [
                 {
-                  opcode: TerminalStreamOpcode.OutputSpan,
                   seq: 15 + transformedRawLength,
-                  payload: { data: 'PAINT', rawLength: transformedRawLength, transformed: true }
+                  // Installed phones cannot decode OutputSpan.
+                  ...(viewer === 'phone'
+                    ? { opcode: TerminalStreamOpcode.Output, payload: 'PAINT' }
+                    : {
+                        opcode: TerminalStreamOpcode.OutputSpan,
+                        payload: {
+                          data: 'PAINT',
+                          rawLength: transformedRawLength,
+                          transformed: true
+                        }
+                      })
                 }
               ])
         ])
