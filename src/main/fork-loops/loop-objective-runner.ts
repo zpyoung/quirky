@@ -2,9 +2,8 @@ import { randomUUID } from 'node:crypto'
 import { decideAdaptive } from '../../shared/fork-loops/adaptive-decision'
 import { decisionBasis } from '../../shared/fork-loops/adaptive-decision-record'
 import {
-  isQueueItemScoped,
-  LOOP_EVIDENCE_SCOPE,
-  queueClaimKey
+  evidenceScopeOf,
+  settledIterationsOf
 } from '../../shared/fork-loops/adaptive-evidence-groups'
 import type {
   LoopObservation,
@@ -17,7 +16,7 @@ import {
   type LoopAction
 } from '../../shared/fork-loops/loop-decision'
 import { structuralValuesEqual } from '../../shared/structural-value-equality'
-import type { StoredIteration, StoredLoop } from './loop-database'
+import type { StoredLoop } from './loop-database'
 import type { LoopDriverDeps, LoopTargets } from './loop-driver-types'
 import { isLoopFile } from './loop-iteration-evidence'
 import { claimQueueItem } from './loop-queue-claim'
@@ -112,7 +111,7 @@ export class LoopObjectiveRunner {
     if (!adaptive || !loop.objective) {
       return
     }
-    const scope = this.scopeOf(loop)
+    const scope = evidenceScopeOf(loop.config, store.listQueue(this.loopId))
     const targets = await this.targets(loop)
     const before = await this.readInput(targets, this.input ?? null)
     const observations = await observeSignals({
@@ -121,7 +120,7 @@ export class LoopObjectiveRunner {
       signalIds: action.signals,
       scope,
       objectiveRevision: loop.objective.revision,
-      iteration: this.lastSettled(scope),
+      iteration: settledIterationsOf(store.listIterations(this.loopId), scope).at(-1) ?? null,
       lastAssistantMessage: this.lastAssistantMessage,
       input: before.id,
       targets,
@@ -181,25 +180,6 @@ export class LoopObjectiveRunner {
 
   private targets(loop: StoredLoop): Promise<LoopTargets | null> {
     return this.deps.targets(loop.worktreeId).catch(() => null)
-  }
-
-  private scopeOf(loop: StoredLoop): string {
-    const inFlight = isQueueItemScoped(loop.config)
-      ? this.deps.store.listQueue(this.loopId).find((item) => item.state === 'in-flight')
-      : undefined
-    return inFlight ? queueClaimKey(inFlight) : LOOP_EVIDENCE_SCOPE
-  }
-
-  private lastSettled(scope: string): StoredIteration | null {
-    return (
-      this.deps.store
-        .listIterations(this.loopId)
-        .findLast(
-          (row) =>
-            row.endReason === 'settled' &&
-            (scope === LOOP_EVIDENCE_SCOPE || row.queueClaim === scope)
-        ) ?? null
-    )
   }
 
   private workspaceMayHaveChanged(): void {
