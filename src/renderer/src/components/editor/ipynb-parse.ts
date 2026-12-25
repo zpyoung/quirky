@@ -11,6 +11,7 @@ export type IpynbOutputItem = {
 }
 
 export type IpynbCell = {
+  /** Unique in the notebook; null when missing or repeating an earlier cell's id. */
   id: string | null
   kind: IpynbCellKind
   language: string
@@ -166,6 +167,20 @@ function parseCell(rawCell: unknown, fallbackLanguage: string): IpynbCell | null
   }
 }
 
+/** Cells with no id, or one an earlier cell already uses, as copied cell JSON does. */
+export function cellsWithoutUniqueId<Cell extends { id?: unknown }>(
+  cells: readonly Cell[]
+): Cell[] {
+  const seen = new Set<string>()
+  return cells.filter(({ id }) => {
+    if (typeof id !== 'string' || seen.has(id)) {
+      return true
+    }
+    seen.add(id)
+    return false
+  })
+}
+
 export function parseIpynb(content: string): ParsedIpynb {
   const parsed = JSON.parse(content) as unknown
   if (!isRecord(parsed)) {
@@ -179,6 +194,9 @@ export function parseIpynb(content: string): ParsedIpynb {
   const cells = parsed.cells
     .map((cell) => parseCell(cell, language))
     .filter((cell): cell is IpynbCell => cell !== null)
+  for (const cell of cellsWithoutUniqueId(cells)) {
+    cell.id = null
+  }
 
   return {
     language,
