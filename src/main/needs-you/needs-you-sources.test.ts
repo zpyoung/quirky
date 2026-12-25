@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Repo } from '../../shared/repo-types'
 import type { PRInfo } from '../../shared/github/pull-request-types'
+import type { HostedReviewInfo } from '../../shared/hosted-review'
 import type { Store } from '../persistence'
 import type { QuirkyRuntimeService } from '../runtime/quirky-runtime'
 import { observePRRefreshOutcome } from '../github/pr-refresh-observers'
@@ -8,16 +9,19 @@ import { enqueuePRRefresh } from '../github/pr-refresh-coordinator'
 import { AVATAR_PRESENCE_TTL_MS } from '../../shared/avatar/avatar-types'
 import { setAvatarHold } from '../avatar/avatar-hold'
 import { holdForYou, type AvatarFloorHoldInput } from '../avatar/avatar-floor-hold'
-import { AskDb } from '../fork-ask-question-tool/ask-db'
-import { AskRegistry } from '../fork-ask-question-tool/ask-registry'
-import { ApprovalGate } from '../runtime/approvals/approval-gate'
 import { bindAvatarStores } from '../runtime/rpc/methods/avatar'
 import { setNeedsYouLedger } from './needs-you-ledger'
 import { trackApprovalAsks } from './sources/approval'
 import { sourceTestLedger } from './sources/source-test-ledger.test-fixture'
 import { startNeedsYouSources } from './needs-you-sources'
+import { AskDb } from '../fork-ask-question-tool/ask-db'
+import { AskRegistry } from '../fork-ask-question-tool/ask-registry'
+import { ApprovalGate } from '../runtime/approvals/approval-gate'
+import { getForgeProviderById } from '../source-control/forge-provider'
 
 vi.mock('../github/pr-refresh-coordinator', () => ({ enqueuePRRefresh: vi.fn() }))
+// only the GitLab case looks a review up by number, and GitHub has none for it
+vi.mock('../github/merged-pr-observation', () => ({ readPullRequestByNumber: async () => null }))
 vi.mock('../notifications/notification-delivery-service', () => ({
   getActiveNotificationDeliveryService: () => null
 }))
@@ -231,6 +235,76 @@ describe('Needs you merge follow-up for the avatar', () => {
   it('wakes an avatar on this host once when it has a confirmed rule', async () => {
     const followUps = await mergeWithAvatarOn('this-host', 'confirmed')
     expect(followUps).toHaveLength(1)
+  })
+})
+
+describe('questions about a merge request', () => {
+  it('settles one asked in a GitLab project once its merge request merges', async () => {
+    const { ledger, dispose: closeLedger } = sourceTestLedger()
+    const db = new AskDb(':memory:')
+    dispose = () => {
+      closeLedger()
+      db.close()
+      vi.restoreAllMocks()
+    }
+    setNeedsYouLedger(ledger)
+    const gitlab = getForgeProviderById('gitlab')
+    vi.spyOn(gitlab, 'resolveRepository').mockResolvedValue({
+      host: 'gitlab.com',
+      path: 'acme/project'
+    })
+    const review: HostedReviewInfo = {
+      provider: 'gitlab',
+      number: 23,
+      title: PR.title,
+      state: 'open',
+      url: 'https://gitlab.com/acme/project/-/merge_requests/23',
+      status: 'success',
+      updatedAt: PR.updatedAt,
+      mergeable: 'MERGEABLE'
+    }
+    const readReview = vi.spyOn(gitlab, 'getReviewByNumber').mockResolvedValue(review)
+    const registry = new AskRegistry(db)
+    const { askId } = await registry.register(
+      {
+        about: { pullRequest: 23, decision: 'merge' },
+        questions: [{ id: 'merge', type: 'confirm', question: 'Merge !23 now?' }]
+      },
+      { paneKey: 'pane:gitlab', worktreeId: 'repo-1::/work/notes' },
+      { requestId: 'gitlab-23' }
+    )
+    const store = {
+      getRepo: () => REMOTE_REPO,
+      getRepos: () => [REMOTE_REPO],
+      getGitHubCache: () => ({ pr: {} }),
+      getWorktreeMeta: () => undefined,
+      getFolderWorkspaces: () => [],
+      getProjectGroups: () => []
+    }
+    const runtime = {
+      getAskServices: () => ({ registry }),
+      agentTransitions: { subscribe: () => () => {} },
+      workspaceLayoutReads: { onLayoutOperationCommitted: () => () => {} },
+      listManagedWorktrees: async () => ({ worktrees: [] })
+    }
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only source subscriptions, the ask registry and the worktree listing are reached.
+    const sourceRuntime = runtime as unknown as QuirkyRuntimeService
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: this store supplies every catalog/cache read used by source startup and PR routing.
+    stop = startNeedsYouSources(sourceRuntime, store as unknown as Store)
+
+    await vi.advanceTimersByTimeAsync(0)
+    expect(readReview).toHaveBeenCalledWith(
+      expect.objectContaining({
+        repoPath: REMOTE_REPO.path,
+        executionHostId: 'ssh:remote',
+        number: 23
+      })
+    )
+    expect(registry.listOpen().map((open) => open.askId)).toEqual([askId])
+
+    readReview.mockResolvedValue({ ...review, state: 'merged' })
+    await vi.advanceTimersByTimeAsync(2 * 60_000)
+    expect(db.getAsk(askId)).toMatchObject({ status: 'unavailable' })
   })
 })
 

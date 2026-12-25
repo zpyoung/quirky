@@ -1,3 +1,5 @@
+import type { ReviewMergeDependency } from '../review-merge-dependency'
+
 export type PRState = 'open' | 'closed' | 'merged' | 'draft'
 export type IssueState = 'open' | 'closed'
 export type CheckStatus = 'pending' | 'success' | 'failure' | 'neutral'
@@ -84,6 +86,8 @@ export type PRInfo = {
   headDivergedFromMergedPRAtOid?: string
   /** Target branch name for PR-created worktree compare-base repair. */
   baseRefName?: string
+  /** An open same-repository PR whose head is this PR's merge destination. Absent for stacked PRs. */
+  mergeDependency?: ReviewMergeDependency
   /** PR head branch name. Lets linked-PR consumers detect that the worktree
    *  has switched to a different branch and the durable link is stale. */
   headRefName?: string

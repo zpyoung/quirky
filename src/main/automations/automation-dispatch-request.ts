@@ -21,11 +21,10 @@ export class AutomationDispatchCancelledError extends Error {}
 
 type DispatchContext = Pick<
   HeadlessAutomationDispatchContext,
-  'runPrecheck' | 'markDispatchResult' | 'watchRun'
+  'runPrecheck' | 'markDispatchResult' | 'watchRun' | 'isActive'
 > & {
   store: Store
   runs: AutomationRunWriter
-  isActive(): boolean
   getRenderer(): AutomationRendererChannel | null
   headlessDispatcher: HeadlessAutomationDispatcher | null
   resolveTarget(automation: Automation): AutomationRunTargetResult
@@ -88,7 +87,7 @@ export async function requestAutomationDispatch(
     return target
   }
   const refuse = (error: string) =>
-    ctx.runs.updateRun({
+    ctx.markDispatchResult({
       runId: run.id,
       status: 'skipped_unavailable',
       workspaceId: automation.workspaceId,
@@ -137,7 +136,7 @@ export async function requestAutomationDispatch(
         run,
         dispatchToken: createAutomationDispatchToken(automation.id, run.id)
       },
-      ctx.runs,
+      ctx.markDispatchResult,
       run
     )
   }

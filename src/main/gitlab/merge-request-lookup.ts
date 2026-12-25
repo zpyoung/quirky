@@ -2,6 +2,10 @@ import type { MRInfo } from '../../shared/gitlab-types'
 import { normalizePRHeadSha } from '../../shared/github/pull-request-head-sha'
 import { isSafeGitRefName } from '../../shared/git-status-upstream-ref'
 import { gitExecFileAsync } from '../git/runner'
+import {
+  excludeUnrelatedForkMergeRequests,
+  type MergeRequestProjectIds
+} from './branch-merge-request-source'
 import { derivePipelineStatus, mapMRInfo } from './mappers'
 import {
   acquire,
@@ -22,7 +26,23 @@ import {
 import { shouldHideNonOpenReviewOnDefaultBranch } from '../source-control/repo-default-branch'
 
 type GitLabBranchLookupOptions = HostedReviewExecutionOptions & { currentHeadOid?: string | null }
+type BranchMergeRequestRow = Parameters<typeof mapMRInfo>[0] & MergeRequestProjectIds
 type HostedReviewLocalGitOptions = ReturnType<typeof getHostedReviewLocalGitOptions>
+
+// Why: a small page lets newer fork MRs, or a just-closed MR, hide our own open one.
+const BRANCH_MR_LOOKUP_PAGE_SIZE = 50
+
+// Why: `source_branch` matches by name in every fork, so an open MR replaces only one from its own project.
+function preferOpenMergeRequest(rows: BranchMergeRequestRow[]): BranchMergeRequestRow {
+  const newest = rows[0]
+  const sourceProjectId = newest.source_project_id
+  if (typeof sourceProjectId !== 'number') {
+    return newest
+  }
+  return (
+    rows.find((mr) => mr.state === 'opened' && mr.source_project_id === sourceProjectId) ?? newest
+  )
+}
 
 function hostedReviewLocalGitOptionArgs(
   options: HostedReviewExecutionOptions = {}
@@ -137,7 +157,8 @@ async function excludesBranchHead(
 }
 
 /**
- * Find the explicitly linked merge request, or the newest MR whose source branch matches.
+ * Find the explicitly linked merge request, or the MR whose source branch matches, ignoring forks
+ * the branch does not track: the most recently updated, or an open one from the same source project.
  * Returns null when neither exists.
  */
 export async function getMergeRequestForBranch(
@@ -188,15 +209,26 @@ export async function getMergeRequestForBranch(
           // can sit at `unchecked` forever — and the sidebar merge button gates on MERGEABLE. Ask
           // for the async recalculation (best-effort; ignored for non-Developers when
           // `restrict_merge_status_recheck` is on) so polling converges instead of stalling.
-          `projects/${encodedProject(projectRef.path)}/merge_requests?source_branch=${encodeURIComponent(branchName)}&order_by=updated_at&sort=desc&per_page=1&with_merge_status_recheck=true`
+          `projects/${encodedProject(projectRef.path)}/merge_requests?source_branch=${encodeURIComponent(branchName)}&order_by=updated_at&sort=desc&per_page=${BRANCH_MR_LOOKUP_PAGE_SIZE}&with_merge_status_recheck=true`
         ],
         glabRepoExecOptions(repoPath, connectionId, localGitOptions)
       )
-      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the branch-list endpoint returns MR summaries; only their identity is used.
-      const data = JSON.parse(stdout) as Parameters<typeof mapMRInfo>[0][]
-      if (Array.isArray(data) && data.length > 0) {
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the branch-list endpoint returns MR summaries; only their identity, state and project ids are used.
+      const data = JSON.parse(stdout) as BranchMergeRequestRow[]
+      const candidates = Array.isArray(data)
+        ? await excludeUnrelatedForkMergeRequests(data, {
+            repoPath,
+            branchName,
+            projectRef,
+            knownHosts,
+            connectionId,
+            localGitOptions
+          })
+        : []
+      if (candidates.length > 0) {
         // Why: list summaries omit head_pipeline; only the detail read can supply an authoritative check result.
-        const info = await fetchByIid(data[0].iid ?? data[0].number ?? 0)
+        const match = preferOpenMergeRequest(candidates)
+        const info = await fetchByIid(match.iid ?? match.number ?? 0)
         // Why (#9171): discard a non-open implicit branch match on the repo default branch.
         const hideOnDefaultBranch = await shouldHideNonOpenReviewOnDefaultBranch({
           state: info.state,

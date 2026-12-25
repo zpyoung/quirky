@@ -16,16 +16,7 @@ export async function syncScopeEvents(
     if (Date.now() >= deadline) {
       return
     }
-    await finalizeTerminalRun(
-      deps.scope,
-      run,
-      run.status === 'completed'
-        ? 'finished'
-        : run.oneOff?.outcome === 'worktree-removed'
-          ? 'worktree-removed'
-          : 'stopped',
-      deps.runs
-    )
+    await finalizeTerminalRun(deps.scope, run, deps.runs)
   }
   const operationId = 'scope-events'
   const kind = 'scope.events.cursor'

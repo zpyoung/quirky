@@ -60,6 +60,9 @@ export function activateTerminalSubscribeBinaryLive(
           truncatedByByteBudget: recovery.truncatedByByteBudget,
           data: recovery.data
         })
+        if (recovery.pendingEscapeTailAnsi) {
+          state.outputBatcher.push(recovery.pendingEscapeTailAnsi)
+        }
         state.lastResizeCols = recovery.cols
         console.log('[mobile-terminal-stream] recovery snapshot', {
           terminal: params.terminal,
@@ -111,7 +114,8 @@ export function activateTerminalSubscribeBinaryLive(
           kind: 'resized',
           displayMode: event.displayMode,
           reason: event.reason
-        })
+        }),
+        (escapeTail) => state.outputBatcher.push(escapeTail)
       )
         .then((restreamed) => {
           if (state.closed || state.resizeGeneration !== eventGeneration) {

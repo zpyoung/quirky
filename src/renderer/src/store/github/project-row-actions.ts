@@ -3,11 +3,28 @@ import type { AppState } from '../types'
 import type { GitHubSlice } from './slice-types'
 import type { GitHubProjectRow } from '../../../../shared/github/project-types'
 import type { GitHubProjectMutationResult } from '../../../../shared/github/project-result-types'
+import type { RuntimeClientTarget } from '../../../../shared/runtime-client-target'
+import { errorMessage } from '../../../../shared/error-message'
 import { translate } from '@/i18n/i18n'
 import { callRuntimeRpc } from '../../runtime/runtime-rpc-client'
 import { runtimeTargetForProjectRowOwner } from '../slices/github-project-row-owner'
 import { projectViewCacheKeyTarget } from './cache-identity'
-import { applyRowPatch, parseSlugAndNumber, rollbackRowIfPresent } from './project-cache'
+import { applyRowPatch, parseSlugAndNumber, rollbackRowContentEdit } from './project-cache'
+
+/** A dropped connection or timeout becomes ok:false, so callers roll back and report it. */
+async function callProjectMutation(
+  target: RuntimeClientTarget,
+  method: string,
+  args: unknown
+): Promise<GitHubProjectMutationResult> {
+  try {
+    return await callRuntimeRpc<GitHubProjectMutationResult>(target, method, args, {
+      timeoutMs: 30_000
+    })
+  } catch (error) {
+    return { ok: false, error: { type: 'unknown', message: errorMessage(error) } }
+  }
+}
 
 export const createProjectRowActions = (
   set: Parameters<StateCreator<AppState>>[0],
@@ -112,11 +129,10 @@ export const createProjectRowActions = (
           ...(updates.body !== undefined ? { body: updates.body } : {})
         }
       }
-      const prRes = await callRuntimeRpc<GitHubProjectMutationResult>(
+      const prRes = await callProjectMutation(
         target,
         'github.project.updatePullRequestBySlug',
-        args,
-        { timeoutMs: 30_000 }
+        args
       )
       if (!prRes.ok) {
         envelope = prRes
@@ -145,18 +161,13 @@ export const createProjectRowActions = (
           ...(updates.removeAssignees ? { removeAssignees: updates.removeAssignees } : {})
         }
       }
-      const issueRes = await callRuntimeRpc<GitHubProjectMutationResult>(
-        target,
-        'github.project.updateIssueBySlug',
-        args,
-        { timeoutMs: 30_000 }
-      )
+      const issueRes = await callProjectMutation(target, 'github.project.updateIssueBySlug', args)
       if (!issueRes.ok) {
         envelope = issueRes
       }
     }
     if (!envelope.ok) {
-      rollbackRowIfPresent(set, get, cacheKey, rowId, previousRow)
+      rollbackRowContentEdit(set, get, cacheKey, previousRow, optimisticRow)
     }
     return envelope
   },
@@ -227,14 +238,9 @@ export const createProjectRowActions = (
       number,
       issueTypeId: issueType?.id ?? null
     }
-    const res = await callRuntimeRpc<GitHubProjectMutationResult>(
-      target,
-      'github.project.updateIssueTypeBySlug',
-      args,
-      { timeoutMs: 30_000 }
-    )
+    const res = await callProjectMutation(target, 'github.project.updateIssueTypeBySlug', args)
     if (!res.ok) {
-      rollbackRowIfPresent(set, get, cacheKey, rowId, previousRow)
+      rollbackRowContentEdit(set, get, cacheKey, previousRow, optimistic)
     }
     return res
   },

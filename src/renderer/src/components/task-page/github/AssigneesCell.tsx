@@ -7,9 +7,15 @@ import type { TaskSourceContext } from '../../../../../shared/task-source-contex
 import React, { useMemo, useState, useCallback } from 'react'
 import { useAppStore } from '@/store'
 import { useShallow } from 'zustand/react/shallow'
-import { getGitHubRepoRoutingTarget } from '@/lib/github-source-runtime-context'
+import {
+  getGitHubRepoRoutingTarget,
+  getGitHubRuntimeRepoId
+} from '@/lib/github-source-runtime-context'
+import { resolveGitHubItemUrlRepository } from '@/components/github/github-work-item-identity'
+import { mergeReviewerSuggestions } from '@/components/task-page-github-review-model'
 import { parseGitHubIssueOrPRLink } from '@/lib/github-links'
 import { useRepoAssigneesBySlug } from '@/hooks/useGitHubSlugMetadata'
+import { useRepoAssignees } from '@/hooks/useIssueMetadata'
 import { translate } from '@/i18n/i18n'
 import { callRuntimeRpc } from '@/runtime/runtime-rpc-client'
 import { githubProjectHost } from '../../../../../shared/github/project-identity'
@@ -47,12 +53,23 @@ export function GHAssigneesCell({
         .filter(Boolean),
     [assignees]
   )
-  const metadata = useRepoAssigneesBySlug(
-    open ? owner : null,
-    open ? repoName : null,
+  const ownerRepo = useMemo(() => resolveGitHubItemUrlRepository(item), [item])
+  const repoMetadata = useRepoAssignees(
+    open && repo ? repo.path : null,
+    open && repo ? getGitHubRuntimeRepoId(sourceContext, repo.id) : null,
+    { target: ownerTarget, ownerRepo, sourceContext }
+  )
+  const slugMetadata = useRepoAssigneesBySlug(
+    open && !repo ? owner : null,
+    open && !repo ? repoName : null,
     seedLogins,
     ownerTarget,
     parsed?.slug.host
+  )
+  const metadata = repo ? repoMetadata : slugMetadata
+  const assignableUsers = useMemo(
+    () => (repo ? mergeReviewerSuggestions(repoMetadata.data, assignees) : slugMetadata.data),
+    [assignees, repo, repoMetadata.data, slugMetadata.data]
   )
   const toggleAssignee = useCallback(
     async (user: GitHubAssignableUser): Promise<void> => {
@@ -95,6 +112,28 @@ export function GHAssigneesCell({
                   addAssignees: [user.login]
                 }
             const target = ownerTarget
+            if (repo) {
+              const res = await callRuntimeRpc<{ ok?: boolean; error?: string }>(
+                target,
+                'github.updateIssue',
+                {
+                  ...gitHubRepoParams(target, getGitHubRuntimeRepoId(sourceContext, repo.id), {
+                    repoPath: repo.path,
+                    repoId: repo.id,
+                    sourceContext
+                  }),
+                  number: item.number,
+                  updates,
+                  ...(ownerRepo ? { ownerRepo } : {})
+                },
+                { timeoutMs: 30_000 }
+              )
+              if (res && res.ok === false) {
+                throw new Error(res.error)
+              }
+              return res
+            }
+            // Why: slug writes use the default gh login, so they serve only rows with no project.
             if (owner && repoName) {
               const args = {
                 owner,
@@ -114,28 +153,6 @@ export function GHAssigneesCell({
               }
               return res
             }
-            if (repo) {
-              const runtimeRepoId =
-                sourceContext?.provider === 'github' ? (sourceContext.repoId ?? repo.id) : repo.id
-              const res = await callRuntimeRpc<{ ok?: boolean; error?: string }>(
-                target,
-                'github.updateIssue',
-                {
-                  ...gitHubRepoParams(target, runtimeRepoId, {
-                    repoPath: repo.path,
-                    repoId: repo.id,
-                    sourceContext
-                  }),
-                  number: item.number,
-                  updates
-                },
-                { timeoutMs: 30_000 }
-              )
-              if (res && res.ok === false) {
-                throw new Error(res.error)
-              }
-              return res
-            }
             throw new Error('No GitHub repository context available for this issue.')
           }
         })
@@ -147,6 +164,7 @@ export function GHAssigneesCell({
       assignees,
       item,
       owner,
+      ownerRepo,
       parsed?.slug.host,
       repo,
       repoName,
@@ -217,12 +235,12 @@ export function GHAssigneesCell({
           </div>
         ) : metadata.error ? (
           <div className="px-2 py-2 text-xs text-destructive">{metadata.error}</div>
-        ) : metadata.data.length === 0 ? (
+        ) : assignableUsers.length === 0 ? (
           <div className="px-2 py-2 text-xs text-muted-foreground">
             {translate('auto.components.TaskPage.edf4bc4135', 'No assignable users.')}
           </div>
         ) : (
-          metadata.data.map((user) => {
+          assignableUsers.map((user) => {
             const isOn = assignees.some((a) => a.login.toLowerCase() === user.login.toLowerCase())
             const pending = pendingLogin === user.login
             return (

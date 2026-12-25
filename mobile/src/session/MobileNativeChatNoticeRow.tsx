@@ -13,6 +13,7 @@ import { readChatReviewNotice } from '../../../src/shared/native-chat-review'
 import { MobileNativeChatReviewRow } from './MobileNativeChatReviewRow'
 import { MobileVerificationChecklistCard } from './MobileVerificationChecklistCard'
 import {
+  AVATAR_HOST_NOTE_PRESENTATION,
   AVATAR_REFRESHED_LABEL,
   AVATAR_REFRESHED_PRESENTATION
 } from '../avatar/avatar-refresh-transcript'
@@ -66,6 +67,22 @@ export function MobileNativeChatNoticeRow({
         {text}
       </Text>
     ) : null
+  }
+  if (notice.presentation === AVATAR_HOST_NOTE_PRESENTATION) {
+    return (
+      <View>
+        {blocks.filter(isTextBlock).map((line, index) => (
+          <Text
+            key={index}
+            selectable={INLINE_TEXT_SELECTION}
+            numberOfLines={1}
+            style={[styles.faint, scaledType(typography.metaSize, fontScale)]}
+          >
+            {line.text}
+          </Text>
+        ))}
+      </View>
+    )
   }
   const review = readChatReviewNotice(notice)
   if (review) {

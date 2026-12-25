@@ -1,8 +1,8 @@
 {
   "version": 1,
   "id": "quirky-core-plugins",
-  "revision": 1,
-  "sourceRevision": "e9ddd5766d8840e01f533a41ee2c232115d7ac4a",
+  "revision": 2,
+  "sourceRevision": "676631940905a7fa814fefd7bef7a7b9b5b78760",
   "scope": {
     "project": "zpyoung/quirky",
     "member": {
@@ -14,7 +14,7 @@
     {
       "id": "issues.reviewed-launch",
       "domain": "issues",
-      "revision": 1,
+      "revision": 2,
       "behavior": "Send a workflow step that a person or its workflow approved, once per attempt",
       "aliases": ["launch", "launch-intent"],
       "authority": {
@@ -32,7 +32,9 @@
           "domain": "issues",
           "paths": [
             "plugins/issues/src/workflows/workflow-engine.ts",
-            "plugins/issues/src/workflows/workflow-tick.ts"
+            "plugins/issues/src/workflows/workflow-tick.ts",
+            "plugins/issues/src/workflows/workflow-providers.ts",
+            "plugins/issues/src/workflows/workflow-bots.ts"
           ]
         },
         {
@@ -45,7 +47,7 @@
         }
       ],
       "constraints": [
-        "Save dispatchedAttempt before asking a provider to launch.",
+        "When a provider can recover a lost launch, save dispatchedAttempt before asking it to launch.",
         "Look for the work under its step key before launching.",
         "Only a typed refusal ends a launch. A lost answer stays reconciling."
       ],
@@ -66,17 +68,17 @@
           {
             "path": "plugins/pipelines/src/engine/run-store.ts",
             "declares": ["getAppliedRun", "saveReceipt"],
-            "digest": "7af784fa6d77972a24cd29bfea4f032ed378bd1b9630c7cc185a1c31ff2cfa67"
+            "digest": "d28b09d244d86e2302e9df511eabcb5526a1808c4de18a498e610d3e45ea90fe"
           },
           {
             "path": "plugins/pipelines/src/worker-providers.ts",
             "declares": ["startOutcome", "provide.operations.get"],
-            "digest": "bba1f410549e34ab2b8f6739590964cf895937561531b609ee773a069b9852de"
+            "digest": "e6f9de53828e02f765ed4ae823de094966ea5e8e847d0de677bb2793db9953ee"
           },
           {
             "path": "plugins/pipelines/src/contracts/pipelines-exports-v1.ts",
             "declares": ["operationOutcomeResult"],
-            "digest": "08ada36a64db6fbd4ce465059d827997efd96cbb4fae373f05ae20572fc27be3"
+            "digest": "2cf461e18463e3218a688084ffb18548d475627e499728779110c50f613dfb56"
           }
         ],
         "provider": {
@@ -99,7 +101,8 @@
           "domain": "pipelines",
           "paths": [
             "plugins/pipelines/src/engine/pipeline-engine.ts",
-            "plugins/pipelines/src/one-off/one-off-coordinator.ts"
+            "plugins/pipelines/src/one-off/one-off-coordinator.ts",
+            "plugins/pipelines/src/engine/pipeline-apply-commit.ts"
           ]
         }
       ],
@@ -116,7 +119,7 @@
     {
       "id": "workstreams.workspace-lease",
       "domain": "workstreams",
-      "revision": 1,
+      "revision": 2,
       "behavior": "Grant and release the exclusive lease on the workspaces of a scope",
       "aliases": ["workspace-lease", "scope-lease"],
       "authority": {
@@ -130,6 +133,11 @@
             "path": "plugins/workstreams/src/contracts/scope-v1.ts",
             "declares": ["scopeAcquireResult", "scopeReleaseResult"],
             "digest": "d89d06f28b14e0e102178395ead8d863607050c61a9e07d718302bf1b864a4ed"
+          },
+          {
+            "path": "src/main/plugins/plugin-execution-leases.ts",
+            "declares": ["PluginExecutionLeaseRegistry"],
+            "digest": "16f845fd542629d6be24b85d74a2aa781bfe9c888f1890f5fa304e422bc9b97d"
           }
         ],
         "provider": {
@@ -147,12 +155,17 @@
             "plugins/pipelines/src/engine/pipeline-startup.ts",
             "plugins/pipelines/src/engine/scope-port.ts",
             "plugins/pipelines/src/contracts/workstreams-scope-v1.ts",
-            "plugins/pipelines/src/one-off/one-off-coordinator.ts"
+            "plugins/pipelines/src/one-off/one-off-coordinator.ts",
+            "plugins/pipelines/src/engine/stage-transitions.ts"
           ]
         },
         {
           "domain": "workstreams",
-          "paths": ["plugins/workstreams/src/providers/scope-provider.ts"]
+          "paths": [
+            "plugins/workstreams/src/providers/scope-provider.ts",
+            "plugins/workstreams/src/domain/workstream-close.ts",
+            "plugins/workstreams/src/domain/workstream-completion.ts"
+          ]
         },
         {
           "domain": "host",
@@ -161,6 +174,7 @@
       ],
       "constraints": [
         "One active lease per scope.",
+        "The host refuses a workspace that another active lease holds.",
         "A repeated operation ID returns the saved answer.",
         "A lease that could not be saved is released on the host."
       ],
@@ -173,8 +187,8 @@
     {
       "id": "workstreams.approval-settlement",
       "domain": "workstreams",
-      "revision": 1,
-      "behavior": "Record the answer to a Workstream decision exactly once",
+      "revision": 2,
+      "behavior": "Record one answer each time a Workstream decision is open",
       "aliases": ["approval-settlement", "decision-settlement"],
       "authority": {
         "modules": [
@@ -217,12 +231,13 @@
             "plugins/workstreams/src/domain/workstream-approval-sync.ts",
             "plugins/workstreams/src/providers/scope-provider.ts",
             "plugins/workstreams/src/worker-panel.ts",
-            "plugins/workstreams/src/worker-tools.ts"
+            "plugins/workstreams/src/worker-tools.ts",
+            "plugins/workstreams/src/domain/workstream-decision-delivery.ts"
           ]
         }
       ],
       "constraints": [
-        "A settled decision is never settled again.",
+        "A settled decision takes another answer only after it is reopened. An owner approval sent for an earlier opening is refused.",
         "A liaison needs a standing rule and cannot answer a question kept for the owner."
       ],
       "reviewRule": {
@@ -234,7 +249,7 @@
     {
       "id": "pipelines.stage-advance",
       "domain": "pipelines",
-      "revision": 1,
+      "revision": 2,
       "behavior": "Close a stage and open the next one",
       "aliases": ["stage-advance"],
       "authority": {
@@ -246,7 +261,7 @@
               "applySettledDecisionToRun",
               "commitGateEvaluation"
             ],
-            "digest": "7d6e08b311719bc37b36b45854c350afac967f2b819e09808b935a76a1ba17ec"
+            "digest": "4bb86c5b500c49441a31031dd915f9b02d7390cd3e3717a7c14c6a5989f408c1"
           }
         ],
         "provider": {
@@ -270,7 +285,7 @@
       ],
       "constraints": [
         "Save the run under its expected revision before reporting the stage.",
-        "Only a passed gate, a settled decision or a met skip condition closes a stage."
+        "Only a passed gate, a settled decision, a met skip condition or a run started at a later stage closes a stage."
       ],
       "reviewRule": {
         "id": "rule:stage-advance",

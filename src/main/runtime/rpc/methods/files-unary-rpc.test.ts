@@ -98,7 +98,9 @@ describe.each([
         'id:wt-1',
         'upload.bin',
         contentBase64,
-        ...(method === 'files.writeBase64Chunk' ? [true] : [])
+        ...(method === 'files.writeBase64Chunk'
+          ? [true, undefined, undefined, undefined, undefined]
+          : [])
       )
     }
   })

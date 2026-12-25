@@ -528,6 +528,112 @@ describe('Claude structured journal translation', () => {
     expect(assistantMessages(state.items)).toHaveLength(3)
   })
 
+  // Frames below follow what Claude Code 2.1.358 emits when the API connection drops mid-reply.
+  describe('when the connection drops mid-reply', () => {
+    function cutReply() {
+      const state = sinkState()
+      const translator = createClaudeJournalTranslator({ sink: state.sink })
+      const stream = (uuid: string, event: Record<string, unknown>, fields = {}): void => {
+        const frame = streamEvent(uuid, event)
+        translator.handle({ ...frame, message: { ...frame.message, ...fields } })
+      }
+      const startMessage = (id: string, fields = {}): void =>
+        stream(`${id}-start`, { type: 'message_start', message: { id } }, fields)
+      const streamBlock = (id: string, index: number, text: string): void => {
+        const delta = { type: 'text_delta', text }
+        stream(`${id}-block-${index}`, { type: 'content_block_delta', index, delta })
+      }
+      const reply = (id: string, text: string, model = 'claude-opus-5-6'): void => {
+        const frame = message('assistant', `${id}-final`, [{ type: 'text', text }])
+        const body = { ...frame.message.message, id, model }
+        translator.handle({ ...frame, message: { ...frame.message, message: body } })
+      }
+      const cut = (id: string, fromBlockIndex: number): void =>
+        stream(
+          `${id}-stop`,
+          { type: 'message_stop' },
+          { abandoned_blocks: { api_message_id: id, from_block_index: fromBlockIndex } }
+        )
+      const visibleText = (): unknown[] => {
+        const removed = new Set(state.tombstones.map(agentJournalItemKey))
+        const rows = new Map(
+          assistantMessages(state.items).map(({ identity, body }) => [
+            agentJournalItemKey(identity),
+            body.kind === 'message' ? body.blocks[0] : null
+          ])
+        )
+        return [...rows].flatMap(([key, block]) =>
+          !removed.has(key) && block?.type === 'text' ? [block.text] : []
+        )
+      }
+      return { translator, startMessage, streamBlock, reply, cut, visibleText }
+    }
+
+    it('removes the cut text once the retried reply starts', () => {
+      const { startMessage, streamBlock, reply, cut, visibleText } = cutReply()
+      startMessage('msg_1')
+      streamBlock('msg_1', 0, 'Partial cut mi')
+      cut('msg_1', 0)
+      expect(visibleText()).toEqual(['Partial cut mi'])
+      // A subagent's message is not the root's replacement.
+      startMessage('msg_child', { parent_tool_use_id: 'toolu_1' })
+      expect(visibleText()).toEqual(['Partial cut mi'])
+
+      startMessage('msg_2')
+      expect(visibleText()).toEqual([])
+      streamBlock('msg_2', 0, 'Full reply.')
+      reply('msg_2', 'Full reply.')
+      expect(visibleText()).toEqual(['Full reply.'])
+    })
+
+    it('keeps the paragraphs that finished before the cut', () => {
+      const { startMessage, streamBlock, reply, cut, visibleText } = cutReply()
+      startMessage('msg_1')
+      streamBlock('msg_1', 0, 'First paragraph.')
+      reply('msg_1', 'First paragraph.')
+      streamBlock('msg_1', 1, 'Second para cut mi')
+      cut('msg_1', 1)
+
+      startMessage('msg_2')
+      streamBlock('msg_2', 0, 'Second paragraph.')
+      reply('msg_2', 'Second paragraph.')
+      expect(visibleText()).toEqual(['First paragraph.', 'Second paragraph.'])
+    })
+
+    // The non-streaming fallback, and the copy sent after Stop or the last retry, never stream.
+    it('removes the cut text when its replacement arrives whole', () => {
+      const { startMessage, streamBlock, reply, cut, visibleText } = cutReply()
+      startMessage('msg_1')
+      streamBlock('msg_1', 0, 'Partial cut mi')
+      cut('msg_1', 0)
+
+      reply('msg_cut_msg_1', 'Partial cut mi')
+      expect(visibleText()).toEqual(['Partial cut mi'])
+    })
+
+    it('keeps the cut text when the turn ends with only an error', () => {
+      const { translator, startMessage, streamBlock, reply, cut, visibleText } = cutReply()
+      startMessage('msg_1')
+      streamBlock('msg_1', 0, 'Partial cut mi')
+      cut('msg_1', 0)
+      reply('error', 'API Error: Connection lost', '<synthetic>')
+      translator.handle({
+        type: 'message',
+        sessionId: 'quirky-session',
+        message: {
+          type: 'system',
+          subtype: 'session_state_changed',
+          state: 'idle',
+          uuid: 'idle',
+          session_id: 'claude-session'
+        }
+      })
+
+      startMessage('msg_2')
+      expect(visibleText()).toEqual(['Partial cut mi', 'API Error: Connection lost'])
+    })
+  })
+
   it('keeps an ordinary successful result off the timeline', () => {
     const state = sinkState()
     const translator = createClaudeJournalTranslator({ sink: state.sink })

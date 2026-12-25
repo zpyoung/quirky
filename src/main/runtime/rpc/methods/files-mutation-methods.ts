@@ -98,7 +98,10 @@ export const FILE_MUTATION_METHODS = [
         params.relativePath,
         params.contentBase64,
         params.append === true,
-        ...sshMutationArguments(params)
+        params.expectedSshConnectionGeneration,
+        params.expectedSshTargetId,
+        params.expectedExecutionHostId,
+        params.mode
       )
   }),
   defineMethod({

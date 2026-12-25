@@ -68,6 +68,18 @@ describe('github PR auto-merge availability', () => {
     ).toBe(true)
   })
 
+  it('offers only the way out of auto-merge while another PR must merge first', () => {
+    const waiting = {
+      mergeStateStatus: 'BLOCKED',
+      mergeQueueRequired: true,
+      baseRefName: 'feature/parent',
+      mergeDependency: { number: 37, headRefName: 'feature/parent' }
+    }
+    expect(canShowGitHubPRAutoMergeControl(pr(waiting))).toBe(false)
+    expect(canShowGitHubPRAutoMergeControl(pr({ ...waiting, autoMergeEnabled: true }))).toBe(true)
+    expect(canShowGitHubPRAutoMergeControl(pr({ ...waiting, baseRefName: 'main' }))).toBe(true)
+  })
+
   it('suppresses closed, draft, disallowed, conflicting, and unstable PRs', () => {
     expect(
       canShowGitHubPRAutoMergeControl(pr({ state: 'draft', mergeStateStatus: 'BLOCKED' }))
