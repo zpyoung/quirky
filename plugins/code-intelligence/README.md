@@ -139,7 +139,7 @@ The caller needs access to the project. Use `quirky plugin tools quirky.code-int
 | `change_impact`        | the same                                                                                             |
 | `compare_behavior`     | `before`, `after`, `paths?`, `depth?`, `changes?`, `quotes?`, `requireCurrent?`, `cursor?`           |
 | `analyze_failure`      | `index`, `start`, `target`, `fault`, `depth?`, `steps?`, `requireCurrent?`, `cursor?`                |
-| `request_observations` | `binding`, `keepDays?`                                                                               |
+| `request_observations` | `binding`, `pipelineAttempt?`, `keepDays?`                                                           |
 | `import_observations`  | `approvalId`, `export`                                                                               |
 | `observation_status`   | `approvalId?`                                                                                        |
 | `read_observations`    | `approvalId`, `ids?`, `limit?`, `cursor?`                                                            |

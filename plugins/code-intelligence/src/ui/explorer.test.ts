@@ -471,6 +471,7 @@ it('marks a recorded path on the tree and says the same as text, without reading
   expect(itemNamed('relaunchLoopAgent').textContent).toContain('Not instrumented')
   expect(itemNamed('sendAgentPrompt').textContent).toContain('Recorded: Span 1, Span 4')
 
+  expect(find('#run').textContent).toBe('loop-send-after-writing · loop-recovery · ci · aaaaaaa')
   const lines = [...observed().querySelectorAll('li')].map(({ textContent }) => textContent)
   expect(lines).toEqual(
     expect.arrayContaining([
@@ -481,7 +482,8 @@ it('marks a recorded path on the tree and says the same as text, without reading
       'Span 1 reported an error. Whether its work was done is not known. Repeated by Span 4.'
     ])
   )
-  expect(lines.find((line) => line?.startsWith('relaunchAgentInNewTab'))).toContain(missing)
+  const launch = lines.find((line) => line?.startsWith('relaunchAgentInNewTab'))
+  expect(launch).toContain(`Leads to · ${missing}`)
 
   const list = observed().textContent
   button('Diagram').click()

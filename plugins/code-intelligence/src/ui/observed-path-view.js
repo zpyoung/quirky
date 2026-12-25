@@ -4,11 +4,14 @@ import {
   coverageLines,
   evidenceText,
   failureText,
+  runName,
   spanWords,
   stepWords,
   unusedFiles
 } from './observation-wording.js'
 import { element } from './panel-element.js'
+
+const DIRECTIONS = { upstream: 'Used by', downstream: 'Leads to' }
 
 const list = (rows) => element('ul', {}, ...rows)
 const line = (text) => element('li', {}, text)
@@ -38,7 +41,11 @@ export function createObservedPathView(root, { t, evidence, more, close }) {
       t
     )
     const spans = element('div', { class: 'about', role: 'status' })
-    const words = [...(site ? [site.path] : []), ...stepWords(step, path, t)]
+    const words = [
+      ...(site ? [site.path] : []),
+      ...(direction in DIRECTIONS ? [t(DIRECTIONS[direction])] : []),
+      ...stepWords(step, path, t)
+    ]
     const show = async () => {
       const read = await evidence(observation.spans)
       spans.replaceChildren(
@@ -68,7 +75,7 @@ export function createObservedPathView(root, { t, evidence, more, close }) {
     const { build, environment } = binding
     return [
       t('Run {run} in {environment}, build {build}.', {
-        run: binding.run,
+        run: runName(binding),
         environment,
         build: build.digest.slice(0, 7)
       }),

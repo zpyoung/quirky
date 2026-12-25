@@ -73,8 +73,13 @@ export const endedText = (t) => t(ENDED)
 export const refusalText = (reason, t) =>
   t(REFUSALS[reason] ?? "Couldn't show the recorded path. Try again.")
 
-export function runText({ binding: { run, environment, build } }) {
-  return [run, environment, shortId(build.digest)].join(' · ')
+/** One run can have a recording of each program, and of each member of a workstream. */
+export const runName = ({ run, source, member }) =>
+  [run, source, member].filter(Boolean).join(' · ')
+
+export function runText({ binding }) {
+  const { environment, build } = binding
+  return [runName(binding), environment, shortId(build.digest)].join(' · ')
 }
 
 /**

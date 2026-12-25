@@ -6,6 +6,7 @@ import type {
   TestInfo
 } from '@stablyai/playwright-test'
 import { execFileSync } from 'node:child_process'
+import { randomUUID } from 'node:crypto'
 import { existsSync } from 'node:fs'
 import { mkdir, readFile, realpath, rm, writeFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
@@ -25,12 +26,18 @@ import { getQuirkyProfileDirectory } from '../../src/main/quirky-profiles/profil
 import type {} from '../../src/preload/api-types'
 import type { FolderWorkspace } from '../../src/shared/folder-workspace-types'
 import type { ProjectGroup } from '../../src/shared/project-group-types'
+import { mobilePluginPanelFrameSchema } from '../../src/shared/plugins/mobile-plugin-panel-wire'
 import { DEFAULT_LOCAL_QUIRKY_PROFILE_ID } from '../../src/shared/quirky-profiles'
 import { runCompiledQuirkyCli } from './helpers/compiled-quirky-cli'
 import { launchHeadlessPairedRuntimeHost } from './helpers/headless-paired-runtime-host'
 import { captureIssuePanel } from './helpers/issues-pilot'
+import { openMobilePanelView } from './helpers/mobile-panel-view'
 import { setDeviceProjects } from './helpers/paired-device-grants'
-import { launchPairedElectronClient } from './helpers/paired-electron-client'
+import {
+  createDesktopMobilePairingOffer,
+  launchPairedElectronClient
+} from './helpers/paired-electron-client'
+import { pairMobileClient } from './helpers/paired-mobile-client'
 import { expect, test } from './helpers/quirky-app'
 import { createRestartSession } from './helpers/quirky-restart'
 import { createSeededTestRepo } from './helpers/seeded-test-repo'
@@ -667,6 +674,59 @@ async function openLoop(frame: FrameLocator) {
   await expect(names(frame)).toContainText(['relaunchAgentInNewTab', 'sendAgentPrompt'])
 }
 
+/** Shows the failed run in the phone's panel document, and takes the phone's grant away again. */
+async function showRunOnPhone(host: Parameters<typeof setDeviceProjects>[0], desktop: Page) {
+  const phone = pairMobileClient(await createDesktopMobilePairingOffer(desktop))
+  try {
+    const socket = await phone.openSocket()
+    const request = async (method: string, params: unknown) => {
+      const id = randomUUID()
+      socket.send(id, method, params)
+      const reply = () => socket.frames.find((one) => one.id === id)
+      await expect
+        .poll(reply, { timeout: 30_000, intervals: [10, 30, 100] })
+        .toMatchObject({ ok: true })
+      return reply()?.result
+    }
+    await setDeviceProjects(host, pluginKey, [project])
+    const handle = randomUUID()
+    const ready = mobilePluginPanelFrameSchema.parse(
+      await request('plugins.mobile.panelOpen', { handle, pluginKey, panelId: 'explorer' })
+    )
+    if (ready.type !== 'ready') {
+      throw new Error('System Explorer did not open on the phone')
+    }
+    const page = await openMobilePanelView(host.app, request, handle, ready, 'System Explorer')
+    try {
+      const frame = page.frameLocator('iframe[title="System Explorer"]')
+      await expect(frame.locator('#scope option')).toHaveCount(1, { timeout: 30_000 })
+      await settled(frame)
+      await openLoop(frame)
+      await showRun(frame, 'loop-send-after-writing')
+      const recorded = recordedPath(frame)
+      await expect(recorded).toContainText('Recorded: 1. Unclear: 0.')
+      await expect(recorded).toContainText('Repeated by Span 4.')
+      await expect(item(frame, 'relaunchAgentInNewTab')).toContainText(MISSING)
+      expect(
+        await frame.locator('html').evaluate((root) => root.scrollWidth <= root.clientWidth)
+      ).toBe(true)
+      await recorded.scrollIntoViewIfNeeded()
+      await capture(page, frame, 'system-explorer-recorded-phone')
+
+      await setDeviceProjects(host, pluginKey, [])
+      await press(frame, 'Search')
+      await expect(frame.getByRole('alert')).toContainText("Couldn't reach Code Intelligence")
+      await expect(recorded).toBeHidden()
+      await expect(frame.locator('#observe')).toBeHidden()
+      await expect(frame.locator('main')).not.toContainText('Span ')
+    } finally {
+      await page.close()
+    }
+  } finally {
+    phone.dispose()
+  }
+}
+
 /** Puts a recovered and a failed run of the interrupted Loop beside the code of their commit. */
 async function showRecordedRuns(testInfo: TestInfo, repository: string) {
   await writeFiles(repository, {
@@ -745,6 +805,8 @@ async function showRecordedRuns(testInfo: TestInfo, repository: string) {
     await expect(item(frame, 'relaunchAgentInNewTab')).toContainText(MISSING)
     await capture(page, frame, 'system-explorer-recorded-failure')
     await press(frame, 'List')
+    const { app } = running
+    await showRunOnPhone({ app, env: {}, userDataDir: session.userDataDir }, page)
 
     // Another version of the code takes the whole path with it.
     await choose('working')
@@ -783,8 +845,8 @@ async function showRecordedRuns(testInfo: TestInfo, repository: string) {
     await showRun(frame, before)
     await expect(recordedPath(frame)).toContainText('Recorded: 2. Unclear: 0.')
     await callTool('erase_observations', { approvalId: 'all' })
-    // Nobody touches the panel, which notices by itself.
-    await expect(recordedPath(frame)).toBeHidden({ timeout: 45_000 })
+    // Nobody touches the panel. A hidden window can make its next look wait for a minute.
+    await expect(recordedPath(frame)).toBeHidden({ timeout: 90_000 })
     await expect(frame.getByRole('alert')).toContainText('no longer available')
     await expect(frame.locator('#observe')).toBeHidden()
     await expect(frame.locator('[data-observed]')).toHaveCount(0)
@@ -811,6 +873,6 @@ test('explores a folder on a paired host without sending its source', async () =
 })
 
 test('shows what a recovered and a failed run recorded beside the code of their commit only', async () => {
-  test.setTimeout(420_000)
+  test.setTimeout(540_000)
   await withRepository((repository) => showRecordedRuns(test.info(), repository))
 })
