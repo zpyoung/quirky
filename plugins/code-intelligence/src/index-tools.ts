@@ -1,6 +1,8 @@
 import { z } from 'zod'
 import { digestSchema } from './content-digest'
 import { MODULE_SECTIONS, modulePage } from './module-page'
+import { answerBehavior } from './behavior-provider'
+import { behaviorInput } from './behavior/behavior-contract'
 import { answerFlow, type OpenIndex } from './flow-provider'
 import { flowInput } from './flow/flow-contract'
 import type { IndexContext } from './refresh/index-context'
@@ -25,6 +27,9 @@ language service, project script or plugin from the workspace runs.
    such as {"transport": "electron-ipc", "name": "plugins:list"}. A plugin request also needs its
    provider and version. Before you change a function or a contract, call change_impact with the same
    kind of start. Page with cursor. Repeat the rest of the input unchanged.
+5. To see what an edit changes, index both sources and call compare_behavior with before and after.
+   In Git, index the baseline with tree "base" and a commit. A folder has no commits, so index the
+   earlier texts of its files as overlays, or another folder. Keep the generationId of each.
 
 A workspaceId is "worktree:" and the full ID from "quirky worktree list --json", or the project key
 itself for a folder project. Set within to index one folder of a large repository. Pass an unsaved
@@ -36,6 +41,13 @@ target. "candidate" rests on a name or a shape, "ambiguous" has several targets,
 operation, a registered handler and a production caller are three separate facts, and a test that
 calls a handler directly proves none of them. "partial" lists the limits that cut an answer short,
 "empty" means that the index has nothing, and "stale" or "unavailable" mean that it wasn't read.
+
+compare_behavior keeps three things apart. before, after and outcomes say what the two sources say.
+inferred says what could follow, and only when its assumptions hold. checkOutcomes is always
+"unavailable": nothing ran, and tests lists related tests, not results. When you summarize a
+comparison, use only its records and cite them, keep "could" for what is inferred, and repeat its
+gaps, limits and unknowns. No change in the answer never means that the two behave the same. When a
+baseline is unavailable, say so. Don't compare with another one instead.
 
 Read coverage before you draw a conclusion from something that is missing. A generation with
 complete set to false left something out, and the counts say why. A target of "ambiguous" lists
@@ -65,7 +77,8 @@ const inputs = {
       .optional()
   }),
   trace_flow: flowInput,
-  change_impact: flowInput
+  change_impact: flowInput,
+  compare_behavior: behaviorInput
 }
 type ToolName = keyof typeof inputs
 
@@ -79,7 +92,9 @@ const descriptions: Record<ToolName, string> = {
   trace_flow:
     'Follow a function, channel, runtime method, event or plugin operation to the code that handles it, across processes and plugins.',
   change_impact:
-    'List the callers, senders, importers and tests that depend on a function or contract, on every surface.'
+    'List the callers, senders, importers and tests that depend on a function or contract, on every surface.',
+  compare_behavior:
+    'Compare two indexes and list what the edit changes in conditions, retries, failures, order and side effects, with sources on both sides.'
 }
 
 function toolInfo(name: ToolName) {
@@ -196,7 +211,8 @@ export async function runTool(
         toolInfo('list_modules'),
         toolInfo('read_module'),
         toolInfo('trace_flow'),
-        toolInfo('change_impact')
+        toolInfo('change_impact'),
+        toolInfo('compare_behavior')
       ]
     }
   }
@@ -256,6 +272,12 @@ export async function runTool(
       const input = inputs[params.name].safeParse(params.input)
       return input.success
         ? { ok: true, value: await answerFlow(params.name, context, index, input.data) }
+        : INVALID
+    }
+    case 'compare_behavior': {
+      const input = inputs.compare_behavior.safeParse(params.input)
+      return input.success
+        ? { ok: true, value: await answerBehavior(context, index, input.data) }
         : INVALID
     }
     default:

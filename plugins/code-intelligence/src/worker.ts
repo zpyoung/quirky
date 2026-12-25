@@ -1,5 +1,6 @@
 import { definePlugin } from '@quirky/plugin-sdk'
 import { z } from 'zod'
+import { provideBehavior } from './behavior-provider'
 import { explorerCommands } from './explorer/explorer-commands'
 import { listProjects } from './explorer/explorer-indexes'
 import { openContext } from './explorer/review-context'
@@ -50,6 +51,9 @@ export default definePlugin({
     )
     registry.command('flow.impact', (context, input) =>
       provideFlow('change_impact', context, input, () => open(context))
+    )
+    registry.command('behavior.compare', (context, input) =>
+      provideBehavior(context, input, () => open(context))
     )
     registry.command('slot.open', () => ({ panelId: 'explorer' }))
     registry.command('explorer.projects', listProjects)

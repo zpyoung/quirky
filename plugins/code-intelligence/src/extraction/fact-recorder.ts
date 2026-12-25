@@ -1,5 +1,6 @@
 import type { Node } from '@babel/types'
 import type {
+  Condition,
   Declaration,
   FactState,
   GuardFact,
@@ -10,6 +11,7 @@ import type {
   SymbolKind
 } from './module-facts'
 import type { LexicalScope } from './lexical-scope'
+import { runtimeDigest } from './runtime-code'
 import type { SourceText } from './source-text'
 
 /** Where the walk is: the running symbol, the branch it is in and what names and `this` mean. */
@@ -22,7 +24,7 @@ export type Frame = {
 
 export type NewSymbol = Pick<
   Declaration,
-  'name' | 'kind' | 'member' | 'static' | 'sealed' | 'async'
+  'name' | 'kind' | 'member' | 'static' | 'sealed' | 'async' | 'code'
 > & {
   node: Pick<Node, 'start' | 'end'>
   parent?: number | null
@@ -33,6 +35,7 @@ export type NewSymbol = Pick<
 export function emptyFacts(state: FactState): ModuleFacts {
   return {
     state,
+    code: null,
     symbols: [],
     imports: [],
     exports: [],
@@ -42,6 +45,7 @@ export function emptyFacts(state: FactState): ModuleFacts {
     regions: [],
     exits: [],
     effects: [],
+    statements: [],
     tests: [],
     handoffs: []
   }
@@ -80,13 +84,25 @@ export class FactRecorder {
     return { owner, region, sequence: this.steps++, range: this.source.range(node) }
   }
 
-  guard(kind: GuardFact['kind'], { owner, region }: Frame, predicate: Node): number {
+  statement({ owner }: Frame, node: Node): void {
+    // Half a digest, because a file has many statements and the function's own digest is whole.
+    const code = runtimeDigest(node, { outline: true }).slice(0, 8)
+    this.facts.statements.push({ owner, range: this.source.range(node), code })
+  }
+
+  guard(
+    kind: GuardFact['kind'],
+    { owner, region }: Frame,
+    predicate: Node,
+    condition: Condition
+  ): number {
     this.facts.guards.push({
       kind,
       owner,
       region,
       range: this.source.range(predicate),
-      digest: this.source.digest(predicate)
+      digest: this.source.digest(predicate),
+      condition
     })
     return this.facts.guards.length - 1
   }
@@ -99,11 +115,11 @@ export class FactRecorder {
     return { ...frame, region: this.facts.regions.length - 1 }
   }
 
-  /** Drops the branches `record` opened when nothing ran inside them, such as `a && b`. */
+  /** Drops the branches `record` opened when nothing was recorded inside them, such as `a && b`. */
   keepIfUsed(record: () => void): void {
-    const { guards, regions, imports, symbols } = this.facts
+    const { guards, regions, imports, symbols, statements } = this.facts
     const before = [guards.length, regions.length] as const
-    const used = () => this.steps + imports.length + symbols.length
+    const used = () => this.steps + imports.length + symbols.length + statements.length
     const start = used()
     record()
     if (used() === start) {

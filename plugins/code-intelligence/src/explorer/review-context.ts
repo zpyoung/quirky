@@ -1,10 +1,10 @@
 import { z } from 'zod'
 import { digestOf, digestSchema } from '../content-digest'
 import { flowInput } from '../flow/flow-contract'
+import { lookUp } from '../flow/pinned-index'
 import type { OpenIndex } from '../flow-provider'
 import { approvalOf } from '../project-approval'
 import type { IndexContext } from '../refresh/index-context'
-import { partitionKey, THIS_HOST } from '../refresh/index-request'
 import { indexView } from '../refresh/index-view'
 import { capabilityQuery } from './capability-list'
 import { explorerCommand, projectKey, unavailable } from './explorer-scope'
@@ -67,10 +67,7 @@ export const readContext = explorerCommand(
     if ('workspaceId' in index && !approval.get(input.projectKey)?.has(index.workspaceId)) {
       return unavailable('context_unavailable')
     }
-    const found =
-      'generationId' in index
-        ? store.generation(THIS_HOST, input.projectKey, index.generationId)
-        : store.published(partitionKey({ ...index, projectKey: input.projectKey, overlays: [] }))
+    const found = lookUp(store, input.projectKey, index)
     return {
       status: 'ok',
       kind,

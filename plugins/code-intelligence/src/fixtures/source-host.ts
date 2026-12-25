@@ -13,9 +13,13 @@ type Pinned = {
   operationId: string
   source: SourceIdentity
   entries: SourceManifestEntry[]
+  files: ReadonlyMap<string, string>
   overlays: ReadonlyMap<string, string>
 }
-type Options = {
+export type SourceHostOptions = {
+  kind?: SourceIdentity['kind']
+  /** The files of the one commit that `base` can name. */
+  base?: Record<string, string>
   projectKey?: string
   workspaceId?: string
   /** Bytes of text in one read, where the real host uses 64 KiB. */
@@ -43,11 +47,20 @@ function digest(text: string): string {
  * Stands in for the host over files in memory. It follows the contract: a snapshot pins digests, a
  * read of a file that changed since is stale, and a withdrawn grant refuses every call.
  */
-export function sourceHost(files: Record<string, string>, options: Options = {}) {
-  const { projectKey = 'project:p1', workspaceId = 'worktree:w1', pageBytes = 64 * 1024 } = options
+export function sourceHost(files: Record<string, string>, options: SourceHostOptions = {}) {
+  const {
+    kind: workspaceKind = 'git',
+    projectKey = workspaceKind === 'git' ? 'project:p1' : 'folder:f1',
+    workspaceId = workspaceKind === 'git' ? 'worktree:w1' : projectKey,
+    pageBytes = 64 * 1024
+  } = options
   const pinned = new Map<string, Pinned>()
   const state = {
     disk: new Map(Object.entries(files)),
+    /** Null once the commit can't be reached any more. */
+    base: options.base ? new Map(Object.entries(options.base)) : null,
+    /** Files the host leaves out of a snapshot. It says how many, and never which. */
+    omitted: new Set<string>(),
     granted: true,
     reads: [] as string[],
     opened: 0,
@@ -63,9 +76,12 @@ export function sourceHost(files: Record<string, string>, options: Options = {})
     }
   }
 
-  function chosen({ select, overlays }: SourceSnapshotOpenRequest): string[] {
+  function chosen(
+    { select, overlays }: SourceSnapshotOpenRequest,
+    files: ReadonlyMap<string, string>
+  ): string[] {
     const paths = new Set([
-      ...state.disk.keys(),
+      ...files.keys(),
       ...(overlays ?? []).map(({ relativePath }) => relativePath)
     ])
     if (select?.kind === 'files') {
@@ -79,10 +95,20 @@ export function sourceHost(files: Record<string, string>, options: Options = {})
   const sourceSnapshots: SourceSnapshotsContext = {
     async open(request) {
       requireAccess(request.projectKey, request.workspaceId)
+      const { tree = 'working' } = request
+      if (workspaceKind === 'folder' && tree !== 'working') {
+        return { status: 'unavailable', reason: 'no_revisions' }
+      }
+      if (tree === 'base' && options.base && !state.base) {
+        return { status: 'unavailable', reason: 'base_unavailable' }
+      }
+      const files = (tree === 'base' && state.base) || state.disk
       const overlays = new Map(request.overlays?.map((one) => [one.relativePath, one]))
-      const entries = chosen(request).map((relativePath): SourceManifestEntry => {
+      const all = chosen(request, files)
+      const captured = all.filter((path) => !state.omitted.has(path))
+      const entries = captured.map((relativePath): SourceManifestEntry => {
         const overlay = overlays.get(relativePath)
-        const text = overlay?.content ?? state.disk.get(relativePath) ?? ''
+        const text = overlay?.content ?? files.get(relativePath) ?? ''
         return {
           relativePath,
           contentDigest: digest(text),
@@ -99,9 +125,9 @@ export function sourceHost(files: Record<string, string>, options: Options = {})
         hostId: 'local',
         projectKey,
         workspaceId,
-        kind: 'git',
-        tree: request.tree ?? 'working',
-        headCommit: 'a'.repeat(40),
+        kind: workspaceKind,
+        tree,
+        headCommit: workspaceKind === 'git' ? 'a'.repeat(40) : null,
         baseCommit: request.base ?? null,
         manifestDigest: digest(identity.join('\n'))
       }
@@ -111,6 +137,7 @@ export function sourceHost(files: Record<string, string>, options: Options = {})
         operationId: request.operationId,
         source,
         entries,
+        files,
         overlays: contents
       })
       return {
@@ -119,10 +146,10 @@ export function sourceHost(files: Record<string, string>, options: Options = {})
         expiresAt: Date.now() + 900_000,
         source,
         coverage: {
-          state: 'complete',
+          state: captured.length === all.length ? 'complete' : 'incomplete',
           files: entries.length,
           bytes: entries.reduce((total, { bytes }) => total + bytes, 0),
-          omitted: { ...OMITTED }
+          omitted: { ...OMITTED, unreadable: all.length - captured.length }
         },
         openMs: 0
       }
@@ -163,7 +190,7 @@ export function sourceHost(files: Record<string, string>, options: Options = {})
       if (!entry) {
         return { status: 'unavailable', reason: 'not_in_snapshot' }
       }
-      const text = snapshot.overlays.get(relativePath) ?? state.disk.get(relativePath)
+      const text = snapshot.overlays.get(relativePath) ?? snapshot.files.get(relativePath)
       if (text === undefined || digest(text) !== entry.contentDigest) {
         return { status: 'stale' }
       }
@@ -219,7 +246,10 @@ export function sourceHost(files: Record<string, string>, options: Options = {})
           repos: [{ id: 'r1', projectGroupId: null }],
           groups: [],
           folders: [],
-          worktrees: [{ id: workspaceId.replace(/^worktree:/, ''), repoId: 'r1', projectId: null }],
+          worktrees:
+            workspaceKind === 'git'
+              ? [{ id: workspaceId.replace(/^worktree:/, ''), repoId: 'r1', projectId: null }]
+              : [],
           detached: []
         })
       },

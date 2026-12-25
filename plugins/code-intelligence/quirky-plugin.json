@@ -48,6 +48,12 @@
         "consumers": ["quirky.host"]
       },
       {
+        "name": "compare_behavior",
+        "version": 1,
+        "handler": "behavior.compare",
+        "consumers": ["quirky.host"]
+      },
+      {
         "name": "open_context",
         "version": 1,
         "handler": "context.open",

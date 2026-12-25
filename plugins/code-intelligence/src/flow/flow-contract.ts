@@ -55,7 +55,7 @@ export const flowInput = z.strictObject({
     .optional()
 })
 
-const site = z.strictObject({
+export const flowSite = z.strictObject({
   path: z.string(),
   /** Null for code that runs when the module loads. */
   symbol: z.string().nullable(),
@@ -98,8 +98,8 @@ export const flowStep = z.strictObject({
   status: stepStatus,
   reason: z.string().optional(),
   resolver: z.string(),
-  from: site.nullable(),
-  to: site.nullable(),
+  from: flowSite.nullable(),
+  to: flowSite.nullable(),
   /** The names a target that is no symbol was called by. */
   target: z.string().optional(),
   targetKind: symbolKind.optional(),
@@ -174,7 +174,7 @@ export type FlowStart = FlowInput['start']
 export type FlowStep = z.infer<typeof flowStep>
 export type FlowResult = z.infer<typeof flowResult>
 export type FlowLimit = z.infer<typeof limitReason>
-export type FlowSite = z.infer<typeof site>
+export type FlowSite = z.infer<typeof flowSite>
 export type Citation = z.infer<typeof citation>
 export type Contract = z.infer<typeof contract>
 export type StepStatus = z.infer<typeof stepStatus>

@@ -2,12 +2,13 @@ import { z } from 'zod'
 import { digestSchema } from '../content-digest'
 
 /** Raise this when the same source would give other facts or links. Old shards are then rebuilt. */
-export const EXTRACTOR_VERSION = 3
+export const EXTRACTOR_VERSION = 4
 
 /** Names of properties that follow a reference, such as `list` in `api.list`. */
 const MAX_MEMBER_DEPTH = 8
 
 const index = z.int().nonnegative()
+const codeDigest = z.string().regex(/^[a-f0-9]{16}$/)
 const members = z.array(z.string()).max(MAX_MEMBER_DEPTH)
 const flag = z.literal(true).optional()
 
@@ -83,7 +84,15 @@ const moduleSymbol = z.strictObject({
   base: reference.optional()
 })
 
-const declaration = moduleSymbol.extend({ range, digest: digestSchema, async: flag })
+const declaration = moduleSymbol.extend({
+  range,
+  digest: digestSchema,
+  /** Digest of what a function does, without its name, comments, layout and types. */
+  code: codeDigest.optional(),
+  async: flag,
+  /** The numbers a constant holds: its own under `''`, or one for each member. */
+  numbers: z.record(z.string(), z.number()).optional()
+})
 
 const importFact = z.strictObject({
   /** Null when the specifier is computed. */
@@ -101,6 +110,37 @@ const exportFact = z.discriminatedUnion('kind', [
   z.strictObject({ kind: z.literal('star'), import: index })
 ])
 
+/** One side of a comparison. A string is only known by its digest. */
+const operand = z.discriminatedUnion('is', [
+  /** `label` is how it is written, such as `plugin.status`. */
+  z.strictObject({ is: z.enum(['name', 'call']), label: z.string(), ref: reference.optional() }),
+  z.strictObject({ is: z.literal('number'), value: z.number() }),
+  z.strictObject({ is: z.literal('text'), digest: codeDigest }),
+  z.strictObject({ is: z.literal('constant'), value: z.enum(['true', 'false', 'null']) }),
+  z.strictObject({ is: z.literal('other') })
+])
+
+/** One question a condition asks. Without `right`, whether `left` holds a value that counts as true. */
+const term = z.strictObject({
+  op: z.enum(['===', '==', '<', '>', 'in', 'instanceof', 'truthy']),
+  /** Set for `!==`, `>=`, `!x` and so on, which ask the opposite. */
+  negated: flag,
+  left: operand,
+  right: operand.optional(),
+  range
+})
+
+const condition = z.strictObject({
+  /** Digest of the condition without its outer negation, so an inverted one has the same. */
+  digest: codeDigest,
+  negated: flag,
+  /** Whether every term has to hold, any of them, or some mix. */
+  join: z.enum(['one', 'all', 'any', 'mixed']),
+  terms: z.array(term),
+  /** Terms there was no room for. */
+  omitted: index.optional()
+})
+
 /** Where a step sits. `sequence` follows evaluation order across calls, exits and effects. */
 const step = z.strictObject({
   owner: index.nullable(),
@@ -112,6 +152,10 @@ const step = z.strictObject({
 const callFact = step.extend({
   kind: z.enum(['call', 'new', 'jsx', 'tag']),
   target: reference,
+  /** How a value nobody can place is written, such as `onDone` for a parameter. */
+  label: z.string().optional(),
+  /** The arguments that are always the same number. */
+  numbers: z.array(z.number()).optional(),
   /** An optional chain, which skips the call when a value is missing. */
   optional: flag,
   /** Functions written inline as arguments, which the target may run later or never. */
@@ -119,7 +163,15 @@ const callFact = step.extend({
   /** Declared or imported values handed over by name, such as the handler in `on('x', save)`. */
   passes: z.array(reference)
 })
-const exitFact = step.extend({ kind: z.enum(['return', 'throw']), digest: digestSchema.nullable() })
+const exitFact = step.extend({
+  kind: z.enum(['return', 'throw']),
+  digest: digestSchema.nullable(),
+  /** The same without comments, layout and types. */
+  code: codeDigest.nullable(),
+  value: operand.optional(),
+  /** What the value asks, when it is a comparison. */
+  condition: condition.optional()
+})
 const effectFact = step.extend({
   kind: z.enum(['write', 'delete', 'await', 'yield']),
   target: reference.nullable()
@@ -131,7 +183,8 @@ const guardFact = z.strictObject({
   region: index.nullable(),
   /** The predicate only. */
   range,
-  digest: digestSchema
+  digest: digestSchema,
+  condition
 })
 
 const regionFact = z.strictObject({
@@ -140,6 +193,13 @@ const regionFact = z.strictObject({
   region: index.nullable(),
   guard: index.nullable(),
   range
+})
+
+/** Every simple statement and predicate, so that an edit no other fact shows is still noticed. */
+const statementFact = z.strictObject({
+  owner: index.nullable(),
+  range,
+  code: z.string().regex(/^[a-f0-9]{8}$/)
 })
 
 const testFact = z.strictObject({
@@ -225,6 +285,8 @@ const pluginDeclaration = z.strictObject({
 export const moduleFactsSchema = z.strictObject({
   /** `partial` facts come from a file with syntax errors, `failed` ones hold nothing. */
   state: z.enum(['indexed', 'partial', 'failed']),
+  /** Digest of everything the file runs. Null when nothing read it as code. */
+  code: codeDigest.nullable(),
   symbols: z.array(declaration),
   imports: z.array(importFact),
   exports: z.array(exportFact),
@@ -234,6 +296,7 @@ export const moduleFactsSchema = z.strictObject({
   regions: z.array(regionFact),
   exits: z.array(exitFact),
   effects: z.array(effectFact),
+  statements: z.array(statementFact),
   tests: z.array(testFact),
   handoffs: z.array(handoffFact),
   /** Only for a plugin manifest, which has no code. */
@@ -256,6 +319,11 @@ export type SymbolKind = z.infer<typeof symbolKind>
 export type ModuleSymbol = z.infer<typeof moduleSymbol>
 export type Declaration = z.infer<typeof declaration>
 export type ImportFact = z.infer<typeof importFact>
+export type Operand = z.infer<typeof operand>
+export type Term = z.infer<typeof term>
+export type Condition = z.infer<typeof condition>
+export type ExitFact = z.infer<typeof exitFact>
+export type StatementFact = z.infer<typeof statementFact>
 export type RegionFact = z.infer<typeof regionFact>
 export type GuardFact = z.infer<typeof guardFact>
 export type ModuleFacts = z.infer<typeof moduleFactsSchema>

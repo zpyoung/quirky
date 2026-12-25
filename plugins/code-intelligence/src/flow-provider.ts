@@ -3,6 +3,7 @@ import type { FlowBudgetOptions } from './flow/flow-budget'
 import { readFlow, type FlowOperation } from './flow/flow-queries'
 import { approvalOf } from './project-approval'
 import type { IndexContext } from './refresh/index-context'
+import type { IndexRequest } from './refresh/index-request'
 import type { RefreshSessions } from './refresh/refresh-sessions'
 import type { IndexStore } from './store/index-store'
 
@@ -15,7 +16,8 @@ export type OpenIndex = {
 
 const CONSUMERS: ReadonlySet<string> = new Set(['plugin', 'desktop', 'local-cli', 'paired-device'])
 
-function projectOf({ invocation }: IndexContext): string {
+/** The one project a caller may ask about. */
+export function projectOf({ invocation }: IndexContext): string {
   const [projectKey, ...others] = invocation?.projectKeys ?? []
   if (!invocation || !CONSUMERS.has(invocation.kind) || !projectKey || others.length > 0) {
     throw new Error('scope_denied')
@@ -23,40 +25,32 @@ function projectOf({ invocation }: IndexContext): string {
   return projectKey
 }
 
-/** The answer to one question, for whoever the host let ask about this project. */
-export async function answerFlow(
-  operation: FlowOperation,
-  context: IndexContext,
-  { store, sessions, budget }: OpenIndex,
-  input: FlowInput
-): Promise<FlowResult> {
+/** What every question asks of the index around it, for whoever the host let ask. */
+export function questionOf(context: IndexContext, { store, sessions, budget }: OpenIndex) {
   const projectKey = projectOf(context)
-  return readFlow(operation, projectKey, input, {
-    store,
-    budget,
-    status: (request) => sessions.status(context, request),
-    async confirm(workspaceId) {
-      const approval = approvalOf(await context.projects.catalog())
-      if (!approval.get(projectKey)?.has(workspaceId)) {
-        store.purge(approval)
-        throw new Error('scope_denied')
+  return {
+    projectKey,
+    index: {
+      store,
+      budget,
+      status: (request: IndexRequest) => sessions.status(context, request),
+      async confirm(workspaceId: string) {
+        const approval = approvalOf(await context.projects.catalog())
+        if (!approval.get(projectKey)?.has(workspaceId)) {
+          store.purge(approval)
+          throw new Error('scope_denied')
+        }
       }
     }
-  })
+  }
 }
 
-/** Answers a scoped request. The host has checked the consumer, the version and the grant. */
-export async function provideFlow(
-  operation: FlowOperation,
+/** Opens the index for a scoped request. The host has checked the consumer, version and grant. */
+export async function grantedIndex(
   context: IndexContext,
-  raw: unknown,
   open: () => Promise<OpenIndex>
-): Promise<FlowResult> {
+): Promise<OpenIndex> {
   const projectKey = projectOf(context)
-  const input = flowInput.safeParse(raw)
-  if (!input.success) {
-    throw new Error('invalid_argument')
-  }
   const approval = approvalOf(await context.projects.catalog())
   const index = await open()
   // Before the check, so a call that comes too late still removes what it can't read any more.
@@ -64,5 +58,29 @@ export async function provideFlow(
   if (!approval.has(projectKey)) {
     throw new Error('scope_denied')
   }
-  return answerFlow(operation, context, index, input.data)
+  return index
+}
+
+export async function answerFlow(
+  operation: FlowOperation,
+  context: IndexContext,
+  open: OpenIndex,
+  input: FlowInput
+): Promise<FlowResult> {
+  const { projectKey, index } = questionOf(context, open)
+  return readFlow(operation, projectKey, input, index)
+}
+
+export async function provideFlow(
+  operation: FlowOperation,
+  context: IndexContext,
+  raw: unknown,
+  open: () => Promise<OpenIndex>
+): Promise<FlowResult> {
+  projectOf(context)
+  const input = flowInput.safeParse(raw)
+  if (!input.success) {
+    throw new Error('invalid_argument')
+  }
+  return answerFlow(operation, context, await grantedIndex(context, open), input.data)
 }

@@ -241,6 +241,19 @@ it('tells an unsupported question, an empty answer, an old index and a missing o
   expect(button('Update index')).toBeDefined()
 })
 
+it('opens on the working files, not on a newer baseline that a comparison needed', async () => {
+  const { refresh } = await openPanel(APP_WORKSPACE)
+  await refresh({ tree: 'base', base: 'c'.repeat(40) })
+  await loadPanel()
+  const options = [...document.querySelectorAll('#index option')]
+  expect(options.map(({ textContent }) => textContent)).toEqual([
+    'w1 · Working files',
+    'w1 · Last commit (not indexed)',
+    'w1 · Base ccccccc'
+  ])
+  expect(find<HTMLSelectElement>('#index').value).toBe(options[0]!.getAttribute('value'))
+})
+
 it('clears everything when the grant is gone', async () => {
   const { host } = await openPanel(APP_WORKSPACE)
   await search('plugins:list')

@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import { digestSchema } from '../content-digest'
-import { requestOf } from '../flow/flow-queries'
+import { requestOf } from '../flow/pinned-index'
 import { approvalOf } from '../project-approval'
 import { THIS_HOST } from '../refresh/index-request'
 import { indexView, relativePath } from '../refresh/index-view'

@@ -144,8 +144,8 @@ export function createIndexChoice({ select, button, freshness }, { t, ask, say, 
       render()
     },
     /**
-     * Lists the indexes of a project and chooses one: the wanted one, or else the newest. False when
-     * it could not, and null when another project took over.
+     * Lists the indexes of a project and chooses one: the wanted one, or else the newest. False
+     * when it could not, and null when another project took over.
      */
     async open(wanted, name) {
       building = null
@@ -162,7 +162,12 @@ export function createIndexChoice({ select, button, freshness }, { t, ask, say, 
       const key = wanted ? keyOf(wanted) : null
       const newest = all
         .filter(([, one]) => one.index)
-        .sort(([, a], [, b]) => b.index.publishedAt - a.index.publishedAt)[0]
+        .sort(
+          ([, a], [, b]) =>
+            // A base is there to be compared with, so it comes after what the workspace holds.
+            Number(a.view.tree === 'base') - Number(b.view.tree === 'base') ||
+            b.index.publishedAt - a.index.publishedAt
+        )[0]
       const [chosen = null] =
         (key !== null && views.get(key)?.index && [key]) ||
         (wanted && of(wanted.workspaceId)) ||

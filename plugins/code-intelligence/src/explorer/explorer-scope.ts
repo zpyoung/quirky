@@ -3,10 +3,11 @@ import { z } from 'zod'
 import { FlowCancelled, type FlowBudgetOptions } from '../flow/flow-budget'
 import type { OpenIndex } from '../flow-provider'
 import { GenerationGone } from '../flow/indexed-modules'
+import type { PinnedIndex } from '../flow/pinned-index'
 import { approvalOf } from '../project-approval'
 import type { IndexContext } from '../refresh/index-context'
 import { THIS_HOST } from '../refresh/index-request'
-import type { Approval, IndexStore } from '../store/index-store'
+import type { Approval } from '../store/index-store'
 import { runningRequests } from './running-requests'
 
 export type ExplorerContext = IndexContext & Pick<Context, 'fileReferences'>
@@ -26,7 +27,6 @@ export type ExplorerCommand = (
   raw: unknown,
   open: () => Promise<OpenIndex>
 ) => Promise<unknown>
-type Found = NonNullable<ReturnType<IndexStore['generation']>>
 
 export const projectKey = z
   .string()
@@ -92,7 +92,7 @@ export function explorerCommand<T extends { projectKey: string; requestId?: stri
 
 /** Runs `answer` on one index of the project, which a refresh or a revoked grant can take away. */
 export function withGeneration<T extends { projectKey: string; generationId: string }>(
-  answer: (call: ExplorerCall<T>, found: Found) => Promise<object> | object
+  answer: (call: ExplorerCall<T>, found: PinnedIndex) => Promise<object> | object
 ): (call: ExplorerCall<T>) => Promise<object> {
   return async (call) => {
     const { index, input } = call

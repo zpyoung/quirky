@@ -1,10 +1,10 @@
-import type { GenerationRecord } from '../store/index-generation'
 import type { IndexStore } from '../store/index-store'
 import { FlowBudget, type FlowBudgetOptions } from './flow-budget'
 import type { Citation, FlowInput, FlowLimit, FlowSite, StepStatus } from './flow-contract'
 import { entriesOf } from './flow-start'
 import { HandoffRoutes } from './handoff-routes'
 import { IndexedModules } from './indexed-modules'
+import type { PinnedIndex } from './pinned-index'
 import { PluginRoutes } from './plugin-routes'
 import { UpstreamEdges } from './upstream-edges'
 
@@ -21,7 +21,7 @@ export type HandlerChoice = {
 /** Where a question can start, found without following anything from there. */
 export function handlersOf(
   start: FlowInput['start'],
-  { partition, record }: { partition: number; record: GenerationRecord },
+  { partition, record }: PinnedIndex,
   { store, budget: options }: { store: IndexStore; budget?: FlowBudgetOptions }
 ): { handlers: HandlerChoice[]; limits: FlowLimit[] } {
   const budget = new FlowBudget(options)
