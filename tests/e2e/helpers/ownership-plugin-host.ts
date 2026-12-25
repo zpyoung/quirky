@@ -343,6 +343,15 @@ export async function ownershipHost(options: { workstreams?: boolean } = {}) {
   const inWorkstreams = (action: string, payload: Record<string, unknown>) =>
     run('quirky.workstreams', 'panel.action', asOwner, { projectKey: PROJECT, action, payload })
 
+  const readWorkstreams = <Value>(read: (db: WorkstreamsDb) => Value) => {
+    const db = new WorkstreamsDb(join(directory, 'quirky.workstreams', 'workstreams.db'))
+    try {
+      return read(db)
+    } finally {
+      db.close()
+    }
+  }
+
   /** A person accepts the map, the way the panel does. */
   const acceptProposal = async (projectKey = PROJECT) => {
     const { maps } = z
@@ -375,6 +384,8 @@ export async function ownershipHost(options: { workstreams?: boolean } = {}) {
     call,
     value,
     act,
+    inWorkstreams,
+    readWorkstreams,
     send,
     review: async (...request: Parameters<typeof call>): Promise<Review> =>
       reviewSchema.parse(await value(...request)),
@@ -444,14 +455,8 @@ export async function ownershipHost(options: { workstreams?: boolean } = {}) {
         }
       }))
     }),
-    holderOf: (workspaceId: string) => {
-      const db = new WorkstreamsDb(join(directory, 'quirky.workstreams', 'workstreams.db'))
-      try {
-        return db.findActiveWorkspaceHolder(workspaceId)?.id ?? null
-      } finally {
-        db.close()
-      }
-    },
+    holderOf: (workspaceId: string) =>
+      readWorkstreams((db) => db.findActiveWorkspaceHolder(workspaceId)?.id ?? null),
     workstream: async (tree: Tree) => {
       const created = z.object({ ok: z.literal(true), value: z.object({ id: z.string() }) }).parse(
         await run('quirky.workstreams', 'tools.dispatch', asOwner, {
