@@ -1,4 +1,5 @@
 import type { Context, ResourceCursor } from '@quirky/plugin-sdk'
+import { followResource } from '@quirky/plugin-sdk/resource-follower'
 
 type LiveReads = {
   liveResources: Pick<Context['liveResources'], 'subscribe' | 'next' | 'release'>
@@ -7,8 +8,6 @@ type LiveReads = {
 const PIPELINES = 'quirky.pipelines'
 /** What the panel may follow. Each has the run's ID as its key. */
 const FOLLOWED_TYPES = ['run', 'run-delivery']
-/** A paired desktop gives up on a command after 15 seconds. */
-const WAIT_MS = 12_000
 
 function fields(value: unknown): Record<string, unknown> {
   return typeof value === 'object' && value !== null ? { ...value } : {}
@@ -29,37 +28,18 @@ function readCursor(value: unknown): ResourceCursor {
   return { schema, epoch, revision }
 }
 
-/**
- * One turn of a live resource. The panel holds the view and calls again after each answer, so the worker
- * keeps nothing for it. Two panels get a subscription each, and the host shares their reads.
- */
+/** One turn of a live resource. The panel may only name a run. */
 export async function followRun(ctx: LiveReads, projectKey: string, input: unknown) {
-  const { type, key, subscription: held, since } = fields(input)
-  let subscription: string
-  if (held === undefined) {
-    if (!FOLLOWED_TYPES.includes(text(type))) {
-      throw new Error('Unknown resource')
-    }
-    const opened = await ctx.liveResources.subscribe({
-      projectKey,
-      resource: { provider: PIPELINES, type: text(type), key: text(key) },
-      ...(since === undefined ? {} : { since: readCursor(since) })
-    })
-    if (opened.status !== 'subscribed') {
-      return opened
-    }
-    subscription = opened.subscription
-  } else {
-    subscription = text(held)
+  const { type, key, subscription, since } = fields(input)
+  if (!FOLLOWED_TYPES.includes(text(type))) {
+    throw new Error('Unknown resource')
   }
-  try {
-    const answer = await ctx.liveResources.next({ projectKey, subscription, waitMs: WAIT_MS })
-    return { ...answer, subscription, at: Date.now() }
-  } catch (error) {
-    // The panel never learns this ID, or starts over without it.
-    await ctx.liveResources.release({ projectKey, subscription }).catch(() => {})
-    throw error
-  }
+  return followResource(ctx, {
+    projectKey,
+    resource: { provider: PIPELINES, type: text(type), key: text(key) },
+    ...(subscription === undefined ? {} : { subscription: text(subscription) }),
+    ...(since === undefined ? {} : { since: readCursor(since) })
+  })
 }
 
 export async function unfollowRun(ctx: LiveReads, projectKey: string, input: unknown) {

@@ -22,6 +22,7 @@ on:
       - 'src/main/plugins/plugin-live-*.ts'
       - 'src/main/plugins/shared-live-resource.ts'
       - 'src/packages/plugin-sdk/live-resources.js'
+      - 'src/packages/plugin-sdk/resource-follower.js'
       - 'src/shared/plugins/live-resources.ts'
   workflow_dispatch:
 
