@@ -2,7 +2,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
-import type { Context, Invocation } from '@quirky/plugin-sdk'
+import type { Context, FileReferenceInspection, Invocation } from '@quirky/plugin-sdk'
 import { preparePlugin } from '@quirky/plugin-sdk/test'
 import { afterEach, expect, it } from 'vitest'
 import { z } from 'zod'
@@ -102,6 +102,7 @@ async function setup() {
     preparePlugin(shipped[key], handlersOf(required(key)))
   const running = { [RESOURCES]: await load(RESOURCES), [WORKSTREAMS]: await load(WORKSTREAMS) }
   const connection = { lost: false }
+  const disk: { file: FileReferenceInspection } = { file: { state: 'available', item: 'file' } }
   let homes = 0
 
   const context = (pluginKey: string, invocation: Context['invocation']) =>
@@ -128,6 +129,11 @@ async function setup() {
             projectId: 'service'
           })),
           detached: []
+        })
+      },
+      fileReferences: {
+        inspect: async ({ references }: { references: object[] }) => ({
+          results: references.map(() => disk.file)
         })
       },
       workspaces: {
@@ -214,6 +220,7 @@ async function setup() {
   return {
     enabled,
     connection,
+    disk,
     operationId,
     resources,
     panel,
@@ -353,6 +360,69 @@ it('keeps one resource linked to two Workstreams apart from their members, claim
   expect(await host.resources('resources.list', {})).toMatchObject({ value: { items: [entry] } })
   expect(host.scopes()).toEqual(reopened)
   expect(host.claimRows()).toEqual(claims)
+})
+
+it('tells each linked Workstream once that a file changed, and leaves the rest to it', async () => {
+  const host = await setup()
+  const saved = {
+    state: 'available',
+    item: 'file',
+    seen: 'b25l',
+    revision: 'a'.repeat(64)
+  } as const
+  host.disk.file = saved
+  const { entry } = savedSchema.parse(
+    await host.resources('resources.save', {
+      operationId: host.operationId(),
+      target: { kind: 'project-path', path: 'docs/plan.md', item: 'file' }
+    })
+  ).value
+  const linked = [await host.create('Checkout cutover'), await host.create('Runner costs')]
+  await host.create('Unrelated')
+  for (const { id } of linked) {
+    await host.panel('resource.link', {
+      workstreamId: id,
+      operationId: host.operationId(),
+      subject: { kind: 'resource', id: entry.id },
+      purpose: 'Baseline'
+    })
+  }
+  const before = host.scopes()
+  const scope = await host.scope(linked[0]!.id)
+  host.disk.file = { ...saved, state: 'changed', reason: 'edited', revision: 'b'.repeat(64) }
+  const check = () => host.resources('resources.check', { ids: [entry.id] })
+  await check()
+  await check()
+
+  const after = host.scopes()
+  const notices = ({ records }: typeof before) =>
+    records
+      .filter(({ activity }) => activity.some(({ payload }) => payload?.resourceChange))
+      .map(({ id, activity }): [string, unknown[]] => [
+        id,
+        activity.flatMap(({ payload }) => (payload?.resourceChange ? [payload.resourceChange] : []))
+      ])
+  const change = {
+    resource: { id: entry.id, name: 'docs/plan.md' },
+    change: 'changed',
+    reason: 'edited',
+    bindingRevision: 1,
+    sourceRevision: 'a'.repeat(64),
+    observedRevision: 'b'.repeat(64)
+  }
+  expect(notices(before)).toEqual([])
+  expect(new Map(notices(after))).toEqual(
+    new Map(linked.map(({ id }): [string, unknown[]] => [id, [change]]))
+  )
+  const work = ({ records, claims }: typeof before) => ({
+    claims,
+    records: records.map(({ activity: _activity, ...record }) => record)
+  })
+  expect(work(after)).toEqual(work(before))
+  expect(await host.scope(linked[0]!.id)).toEqual(scope)
+  expect(await host.section(linked[0]!.id)).toMatchObject({
+    value: { items: [{ health: { state: 'changed', reason: 'edited' } }] }
+  })
 })
 
 it('shows only what each project was granted, and finds links again after a reload or a lost host', async () => {

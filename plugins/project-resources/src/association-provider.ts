@@ -80,7 +80,14 @@ function shortened(note: string | null): string | null {
   return points.length > MAX_NOTE ? `${points.slice(0, MAX_NOTE).join('')}…` : note
 }
 
-function summaryOf({ resources, collections }: Stores, association: Association) {
+/** What the last check found, for its owner to judge. Null for a collection or before any check. */
+function lastCheck({ health }: Stores, { kind, id: subjectId }: Association['subject']) {
+  const found = kind === 'resource' ? health.of([subjectId]).get(subjectId) : undefined
+  return found ? { state: found.state, reason: found.reason, checkedAt: found.checkedAt } : null
+}
+
+function summaryOf(stores: Stores, association: Association) {
+  const { resources, collections } = stores
   const {
     version,
     id: linkId,
@@ -102,6 +109,7 @@ function summaryOf({ resources, collections }: Stores, association: Association)
         : describeCollection(collections.require(subject.id)),
     purpose,
     note: shortened(note),
+    health: lastCheck(stores, subject),
     revision,
     createdAt,
     updatedAt

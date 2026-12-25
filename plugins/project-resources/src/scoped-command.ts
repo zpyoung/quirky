@@ -7,7 +7,9 @@ import type { LinkedPlace } from './association'
 import type { Placement } from './collection'
 import { ReferenceRefusal, type RefusalCode } from './reference-refusal'
 import { AssociationStore } from './store/association-store'
+import { BindingStore } from './store/binding-store'
 import { CollectionStore } from './store/collection-store'
+import { HealthStore } from './store/health-store'
 import { MembershipStore } from './store/membership-store'
 import { OperationReceipts, type Receipt } from './store/operation-receipts'
 import { ResourceStore } from './store/resource-store'
@@ -43,6 +45,12 @@ export type CommandResult =
       placements?: Placement[]
       associations?: LinkedPlace[]
     }
+export const confirmedUses = {
+  /** The memberships the user was shown. Any other one stops the change. */
+  confirmedMemberships: z.array(id).max(100).optional(),
+  /** The links the user was shown, in the same way. */
+  confirmedAssociations: z.array(id).max(100).optional()
+}
 export type Command = (
   context: ResourceContext,
   input: unknown,
@@ -53,19 +61,25 @@ type ReadRequest = { projectKey: string }
 type WriteRequest = ReadRequest & { operationId: string }
 export type Stores = {
   resources: ResourceStore
+  bindings: BindingStore
+  health: HealthStore
   collections: CollectionStore
   memberships: MembershipStore
   associations: AssociationStore
   uses: ResourceUses
 }
-type Call<T> = Stores & { input: T; catalog: ProjectCatalog; caller: Invocation }
-type ScopedCall<T, P> = Call<T> & { db: DatabaseSync; receipts: OperationReceipts; prepared: P }
+export type Call<T> = Stores & { input: T; catalog: ProjectCatalog; caller: Invocation }
+type Receipts = { receipts: OperationReceipts }
+type ScopedCall<T, P> = Call<T> & Receipts & { db: DatabaseSync; prepared: P }
+
+/** Opens the store for a moment, after checking the grant again. */
+export type InStore<T> = <R>(work: (call: Call<T>) => R) => Promise<R>
 
 /** The store is only open during `run`, because the host can take seconds to answer. */
 type Steps<T, P, V> = {
-  prepare: (context: ResourceContext, input: T) => Promise<P>
+  prepare: (context: ResourceContext, input: T, inStore: InStore<T>) => Promise<P>
   run: (call: ScopedCall<T, P>) => V
-  finish: (context: ResourceContext, value: V, input: T) => Promise<unknown>
+  finish: (context: ResourceContext, value: V, input: T, inStore: InStore<T>) => Promise<unknown>
 }
 
 /** Something is used in a place the user was not shown when they confirmed its removal. */
@@ -79,6 +93,27 @@ export class PlacementsChanged extends Error {
     this.placements = placements
     this.associations = associations
   }
+}
+
+/** Stops a change until the user was shown every place that uses the resource. */
+export function requireConfirmedUses(
+  { memberships, associations }: Stores,
+  resourceId: string,
+  confirmed: { confirmedMemberships?: string[]; confirmedAssociations?: string[] }
+): Placement[] {
+  const placements = memberships.placements([resourceId])
+  const links = associations.placesOf([resourceId])
+  const shown = new Set([
+    ...(confirmed.confirmedMemberships ?? []),
+    ...(confirmed.confirmedAssociations ?? [])
+  ])
+  if (
+    placements.some(({ membershipId }) => !shown.has(membershipId)) ||
+    links.some((link) => !shown.has(link.id))
+  ) {
+    throw new PlacementsChanged(placements, links)
+  }
+  return placements
 }
 
 function refusalOf(error: unknown): CommandResult {
@@ -144,8 +179,11 @@ const requireApproved = (projectKey: string) => (approved: string[]) => {
 function storesOf(db: DatabaseSync, projectKey: string) {
   const scope = { db, projectKey, now: Date.now }
   const collections = new CollectionStore(scope)
+  const resources = new ResourceStore(scope)
   return {
-    resources: new ResourceStore(scope),
+    resources,
+    bindings: new BindingStore(scope, resources),
+    health: new HealthStore(scope),
     collections,
     memberships: new MembershipStore(scope, collections),
     associations: new AssociationStore(scope),
@@ -176,16 +214,15 @@ function command<T extends ReadRequest, P, V>(
         message: 'Paired devices can read saved resources but not change them.'
       }
     }
-    try {
-      const prepared = await prepare(context, input)
-      const value = await openedStore(
-        context,
-        checkGeneration,
-        requireApproved(input.projectKey),
-        (db, catalog) =>
-          run({ input, catalog, caller, db, prepared, ...storesOf(db, input.projectKey) })
+    const opened = <R>(work: (db: DatabaseSync, call: Call<T> & Receipts) => R) =>
+      openedStore(context, checkGeneration, requireApproved(input.projectKey), (db, catalog) =>
+        work(db, { input, catalog, caller, ...storesOf(db, input.projectKey) })
       )
-      return { ok: true, value: await finish(context, value, input) }
+    const inStore: InStore<T> = (work) => opened((db, call) => inTransaction(db, () => work(call)))
+    try {
+      const prepared = await prepare(context, input, inStore)
+      const value = await opened((db, call) => run({ ...call, db, prepared }))
+      return { ok: true, value: await finish(context, value, input, inStore) }
     } catch (error) {
       return refusalOf(error)
     }
@@ -271,6 +308,20 @@ export function hostCommand<T extends ReadRequest, V>(
     prepare: nothing,
     run: (call) => inTransaction(call.db, () => read(call), 'DEFERRED'),
     finish: ask
+  })
+}
+
+/** Reads what is saved, asks about it, then keeps what it learned if the grant still stands. */
+export function checkCommand<T extends ReadRequest, P, V>(
+  schema: z.ZodType<T>,
+  ask: (context: ResourceContext, input: T, inStore: InStore<T>) => Promise<P>,
+  keep: (call: Call<T> & { prepared: P }) => V,
+  answer: (context: ResourceContext, value: V, input: T, inStore: InStore<T>) => Promise<object>
+): Command {
+  return command(schema, 'read', {
+    prepare: ask,
+    run: (call) => inTransaction(call.db, () => keep(call)),
+    finish: answer
   })
 }
 
@@ -368,7 +419,7 @@ export const providedWrite = <T extends { operationId: string }>(
 export function preparedWriteCommand<T extends WriteRequest, P>(
   name: string,
   schema: z.ZodType<T>,
-  prepare: (context: ResourceContext, input: T) => Promise<P>,
+  prepare: (context: ResourceContext, input: T, inStore: InStore<T>) => Promise<P>,
   apply: (call: Call<T> & { prepared: P }) => Receipt,
   describe: (call: Call<T>, receipt: Receipt) => object
 ): Command {

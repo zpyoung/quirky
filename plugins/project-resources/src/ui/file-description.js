@@ -18,39 +18,3 @@ export function fileKind({ source, scope }) {
   }
   return FILE_KINDS[kind][item]
 }
-
-const PROBLEMS = {
-  changed: 'This changed after it was saved.',
-  'changed/lines': 'These lines changed after they were saved.',
-  'changed/lines/gone': 'The file now ends before these lines.',
-  'changed/replaced': 'Something else is there now.',
-  'changed/outside': 'This path now leads outside its checkout.',
-  missing: "This isn't there any more.",
-  'missing/workspace': 'Its checkout was removed.',
-  ambiguous: 'More than one checkout has this. Choose which one to open.',
-  offline: "Its disk isn't connected or didn't answer.",
-  unsupported: "This can't be opened from here.",
-  'unsupported/remote': 'Its checkout is on another computer.',
-  'unsupported/too_large': 'This file is too large to compare its lines.'
-}
-
-/** What is wrong with a checked file, or null when nothing is. */
-export function fileProblem({ state, reason, lines }) {
-  const gone = reason === 'lines' && lines === null ? '/gone' : ''
-  return PROBLEMS[`${state}/${reason}${gone}`] ?? PROBLEMS[state] ?? null
-}
-
-export function repairLabel({ repair, lines }) {
-  switch (repair) {
-    case 'accept':
-      return lines ? 'Use the current lines' : 'Keep the whole file'
-    case 'any_checkout':
-      return 'Use any checkout'
-    case 'choose':
-      return 'Choose again'
-    case 'retry':
-      return 'Check again'
-    default:
-      return null
-  }
-}

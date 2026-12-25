@@ -9,6 +9,7 @@ import {
   liveAddressSchema,
   OWNING_HOST,
   savedLinesSchema,
+  type ResourceEntry,
   type ResourceSource,
   type SavedLines
 } from './resource-entry'
@@ -132,6 +133,35 @@ function pathSource(target: PathTarget, place: string[], root: string) {
     ...(lines ? { lines } : {})
   }
 }
+
+/** The same resource with another path or other lines in its project or checkout. */
+export function atPath(
+  { source, scope: { projectKey } }: ResourceEntry,
+  change: { path: string } | { lines: SavedLines | undefined },
+  catalog: ProjectCatalog
+): ResourceSource {
+  if (!('path' in source)) {
+    throw new ReferenceRefusal('invalid_argument')
+  }
+  const { path, item, lines } = { ...source, ...change }
+  const target = { path, ...(item ? { item } : {}), ...(lines ? { lines } : {}) }
+  if (source.kind === 'project-path') {
+    return resolveTarget({ kind: 'project-path', ...target }, catalog, projectKey)
+  }
+  if (source.workspaceKey === undefined) {
+    throw new ReferenceRefusal('unknown_workspace')
+  }
+  const { workspaceKey } = source
+  return resolveTarget({ kind: 'workspace-path', workspaceKey, ...target }, catalog, projectKey)
+}
+
+type RecordFields = Omit<Extract<ResourceSource, { kind: 'record' }>, 'kind' | 'identity'>
+
+export const recordSource = (record: RecordFields): ResourceSource => ({
+  kind: 'record',
+  identity: JSON.stringify(['record', record.pluginKey, record.recordType, record.recordId]),
+  ...record
+})
 
 const scopeName = ({ projects, folders }: ProjectCatalog, projectKey: string) =>
   projects.find(({ id }) => `project:${id}` === projectKey)?.displayName ??

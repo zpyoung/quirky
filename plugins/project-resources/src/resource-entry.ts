@@ -2,7 +2,7 @@ import { readResourceAddress, type ResourceAddress } from '@quirky/plugin-sdk/li
 import { z } from 'zod'
 import { TRACKER_PROVIDERS } from './tracker-item'
 
-export const ENTRY_VERSION = 4
+export const ENTRY_VERSION = 5
 
 /** The owning host's own name. Records stay on the host that holds the project. */
 export const OWNING_HOST = 'local'
@@ -78,6 +78,23 @@ export const resourceSourceSchema = z.discriminatedUnion('kind', [
 ])
 export type ResourceSource = z.infer<typeof resourceSourceSchema>
 
+/** Which source a resource points to. Frozen work names an ID and this revision. */
+export const bindingSchema = z.strictObject({
+  /** Goes up when the resource is pointed somewhere else, never when only its text is edited. */
+  revision: z.int().positive(),
+  /** The source's own revision when it was bound, or a digest. Null until something can tell. */
+  sourceRevision: z.string().min(1).nullable(),
+  boundAt: z.int().nonnegative()
+})
+
+/** The part of a source that already says which revision it is. */
+export function savedRevisionOf(source: ResourceSource): string | null {
+  if (source.kind === 'record') {
+    return source.recordRevision
+  }
+  return 'lines' in source ? (source.lines?.digest ?? null) : null
+}
+
 /** What the user wrote about the resource. */
 export const userMetadataSchema = z.strictObject({ label: z.string().min(1).nullable() })
 
@@ -111,6 +128,7 @@ export const resourceEntrySchema = z.strictObject({
     projectKey: z.string().regex(/^(project|folder):/)
   }),
   source: resourceSourceSchema,
+  binding: bindingSchema,
   user: userMetadataSchema,
   /** Text the user picked with the source and decided to keep. */
   excerpt: z.string().min(1).nullable(),

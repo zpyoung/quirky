@@ -5,7 +5,10 @@
     <h1>Project Resources</h1>
     <select id="scope" aria-label="Project or folder"></select>
     <button type="button" id="refresh">Refresh</button>
+    <button type="button" id="check-all" hidden>Check all</button>
+    <button type="button" id="attention" aria-pressed="false" hidden></button>
   </header>
+  <p id="check-status" class="hint" role="status" hidden></p>
   <div id="search" role="search" aria-label="Search saved resources">
     <input
       id="query"

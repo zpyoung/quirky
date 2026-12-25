@@ -1,5 +1,6 @@
 import type { FileReferenceInspection } from '@quirky/plugin-sdk'
 import { expect, it } from 'vitest'
+import { z } from 'zod'
 import {
   APP,
   entryOf,
@@ -25,6 +26,7 @@ function answer(...results: FileReferenceInspection[]) {
 const request = (target: object) => ({ projectKey: APP, operationId: nextOperation(), target })
 const saveFile = async (target: object) =>
   entryOf(await call('resources.save', request(target))).entry
+const checkedSchema = z.object({ value: z.object({ states: z.array(z.unknown()) }) })
 const check = (...ids: string[]) => call('resources.check', { projectKey: APP, ids })
 
 it('turns what the host picked into something to save, without its place on disk', async () => {
@@ -132,40 +134,32 @@ it('says what happened to each file and how to fix it', async () => {
   )
   answer({ state: 'available', workspaces: [twin] })
   const ids = [ranged, pathOnly, shared, outside, link].map(({ id }) => id)
-  const nothing = { reason: null, lines: null, checkouts: [] }
-  expect(await check(...ids, 'res_unknown')).toEqual({
-    ok: true,
-    value: {
-      states: [
-        {
-          ...nothing,
-          id: ranged.id,
-          state: 'changed',
-          reason: 'lines',
-          repair: 'accept',
-          lines: { ...lines, digest: later }
-        },
-        {
-          ...nothing,
-          id: pathOnly.id,
-          state: 'missing',
-          reason: 'workspace',
-          repair: 'any_checkout'
-        },
-        {
-          ...nothing,
-          id: shared.id,
-          state: 'ambiguous',
-          repair: null,
-          checkouts: [
-            { workspaceKey: MAIN, name: 'app' },
-            { workspaceKey: 'worktree:twin', name: 'twin' }
-          ]
-        },
-        { ...nothing, id: outside.id, state: 'offline', repair: 'retry' }
+  const reply = checkedSchema.parse(await check(...ids, 'res_unknown'))
+  expect(reply.value.states).toMatchObject([
+    {
+      id: ranged.id,
+      health: { state: 'changed', reason: 'lines', coverage: 'revision', observedRevision: later },
+      checked: true,
+      repairs: ['accept']
+    },
+    {
+      id: pathOnly.id,
+      health: { state: 'missing', reason: 'workspace' },
+      repairs: ['any_checkout', 'choose']
+    },
+    {
+      id: shared.id,
+      health: { state: 'ambiguous' },
+      repairs: [],
+      checkouts: [
+        { workspaceKey: MAIN, name: 'app' },
+        { workspaceKey: 'worktree:twin', name: 'twin' }
       ]
-    }
-  })
+    },
+    { id: outside.id, health: { state: 'offline' }, checked: false, repairs: ['retry'] },
+    // A link would have to be fetched, so nobody claims to know.
+    { id: link.id, health: { state: 'unknown', reason: 'not_checkable', checkedAt: null } }
+  ])
   // The other checkouts are only asked about the exact path that is gone.
   expect(host.files.inspect).toHaveBeenLastCalledWith({
     projectKey: APP,
@@ -174,7 +168,7 @@ it('says what happened to each file and how to fix it', async () => {
 
   answer({ state: 'missing' })
   answer({ state: 'missing' })
-  expect(await check(pathOnly.id)).toMatchObject({ value: { states: [{ repair: 'choose' }] } })
+  expect(await check(pathOnly.id)).toMatchObject({ value: { states: [{ repairs: ['choose'] }] } })
 })
 
 it('opens the saved place, or the checkout the user chose for a project path', async () => {
@@ -183,7 +177,7 @@ it('opens the saved place, or the checkout the user chose for a project path', a
   const open = { projectKey: APP, id: shared.id }
   expect(await call('resources.open', open)).toEqual({
     ok: true,
-    value: { opened: true, state: 'available', reason: null }
+    value: { opened: true, state: 'current', reason: null }
   })
   await call('resources.open', { ...open, workspaceKey: MAIN })
   expect(host.files.open.mock.calls.map(([{ reference }]) => reference)).toEqual([
@@ -227,6 +221,9 @@ it('repairs a reference in place and never onto another saved one', async () => 
   const shared = await saveFile(anywhere)
   expect(await relink(3, anywhere)).toMatchObject({ code: 'already_saved' })
   const link = (await save(APP, PAGE)).entry
+  expect(await relink(1, { kind: 'current', observed: null }, link.id)).toMatchObject({
+    code: 'invalid_argument'
+  })
   expect(await relink(1, exact, link.id)).toMatchObject({ code: 'invalid_argument' })
   expect((await list(APP)).items.map((entry) => entry.source)).toEqual(
     expect.arrayContaining([
@@ -253,8 +250,8 @@ it('tells a paired device whether files are there and nothing it could act on', 
     ok: true,
     value: {
       states: [
-        { id: outside.id, state: 'missing' },
-        { id: shared.id, state: 'available' }
+        { id: outside.id, state: 'missing', checkedAt: expect.any(Number) },
+        { id: shared.id, state: 'current', checkedAt: expect.any(Number) }
       ]
     }
   })

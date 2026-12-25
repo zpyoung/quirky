@@ -19,7 +19,7 @@ import {
   purposeSchema,
   refuseCredentials
 } from './user-text'
-import { visibleTo } from './visible-entry'
+import { healthOfEntries, visibleTo } from './visible-entry'
 
 const change = { projectKey, operationId, id, expectedRevision }
 const listInput = z.strictObject({ projectKey })
@@ -76,8 +76,10 @@ const describeRemoval = (_stores: Stores, { subjectId }: { subjectId: string }) 
 })
 
 export const collectionCommands: Readonly<Record<string, Command>> = {
-  'collections.list': readCommand(listInput, ({ collections, associations }) => ({
+  'collections.list': readCommand(listInput, ({ collections, associations, health }) => ({
     items: collections.list(),
+    /** How many resources in the project need someone, on any page. */
+    attention: health.attention(),
     /** What a search can be limited to. */
     workstreams: associations.workstreams()
   })),
@@ -88,12 +90,14 @@ export const collectionCommands: Readonly<Record<string, Command>> = {
       ? { items: memberships.among(collection.id, [input.only]), nextCursor: null }
       : memberships.list(collection, input)
     const resourceIds = page.items.map(({ resourceId }) => resourceId)
+    const entries = resourceIds.map((resourceId) => resources.require(resourceId))
     return {
       collection,
-      items: page.items.map((membership) => ({
+      items: page.items.map((membership, index) => ({
         membership,
-        entry: visibleTo(caller, resources.require(membership.resourceId))
+        entry: visibleTo(caller, entries[index]!)
       })),
+      health: healthOfEntries(call, entries),
       placements: memberships.placements(resourceIds),
       associations: associations.placesOf([collection.id, ...resourceIds]),
       nextCursor: page.nextCursor

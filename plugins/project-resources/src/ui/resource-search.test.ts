@@ -30,7 +30,8 @@ const entry = (id: string, label: string) => ({
   source: { kind: 'link', name: `example.com/${id}`, url: `https://example.com/${id}` },
   user: { label },
   guidance: null,
-  pinnedAt: null
+  pinnedAt: null,
+  binding: { revision: 1, sourceRevision: null, boundAt: 1 }
 })
 const usedIn = (name: string) => ({
   route: `quirky://resources/${name}`,
@@ -93,16 +94,22 @@ beforeEach(() => {
         items: [entry(GUIDE, 'Guide'), ...(only ? [] : [entry('b', 'Plan')])],
         placements: [],
         associations: [],
+        health: [],
         nextCursor: null
       }),
     'collections.list': () =>
-      ok({ items: [{ id: 'costs', name: 'Costs', revision: 1, size: 1 }], workstreams: [] }),
+      ok({
+        items: [{ id: 'costs', name: 'Costs', revision: 1, size: 1 }],
+        workstreams: [],
+        attention: 0
+      }),
     'collections.read': () =>
       ok({
         collection: { id: 'costs', name: 'Costs', revision: 1, size: 1 },
         items: [],
         placements: [],
         associations: [],
+        health: [],
         nextCursor: null
       })
   }
@@ -166,7 +173,7 @@ it('keeps linked work apart from collections and searches one Workstream', async
   const checkout = { ...usedIn('app'), kind: 'worktree', id: 'lnk_b', associationId: 'lnk_b' }
   const uses = [checkout, usedIn('Costs'), cutover]
   answers['collections.list'] = () =>
-    ok({ items: [], workstreams: [{ id: 'ws_one', name: 'Cutover' }] })
+    ok({ items: [], workstreams: [{ id: 'ws_one', name: 'Cutover' }], attention: 0 })
   answers['resources.search'] = () => found([result('Guide', { uses, useCount: 3 })])
   answers['associations.open'] = () => ok({ opened: false, state: 'missing' })
   await openPanel()

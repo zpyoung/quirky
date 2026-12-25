@@ -88,7 +88,8 @@ beforeEach(() => {
     source: { kind: 'link', name: 'example.com', url: 'https://example.com' },
     user: { label: 'Guide' },
     guidance: null,
-    pinnedAt: null
+    pinnedAt: null,
+    binding: { revision: 1, sourceRevision: null, boundAt: 1 }
   }
   answers = {
     'resources.list': () =>
@@ -96,9 +97,10 @@ beforeEach(() => {
         items: [guide],
         placements: [],
         associations: linked.map(({ association: { target } }) => place(target.id, target.name)),
+        health: [],
         nextCursor: null
       }),
-    'collections.list': () => ok({ items: [], workstreams: [] }),
+    'collections.list': () => ok({ items: [], workstreams: [], attention: 0 }),
     'associations.list': () => ok({ items: linked, total: linked.length, nextCursor: null }),
     'associations.targets': () =>
       ok({
@@ -237,9 +239,9 @@ it('names the work that deleting a collection unlinks, including one added meanw
   const subject = { kind: 'collection', id: 'costs' }
   const costs = { id: 'costs', name: 'Costs', revision: 1, size: 0 }
   let associations = [place('one', 'Checkout cutover', subject)]
-  answers['collections.list'] = () => ok({ items: [costs], workstreams: [] })
+  answers['collections.list'] = () => ok({ items: [costs], workstreams: [], attention: 0 })
   answers['collections.read'] = () =>
-    ok({ collection: costs, items: [], placements: [], associations, nextCursor: null })
+    ok({ collection: costs, items: [], placements: [], associations, health: [], nextCursor: null })
   answers['collections.delete'] = ({ confirmedAssociations }) => {
     if (confirmedAssociations.length < 2) {
       associations = [...associations, place('two', 'Runner costs', subject)]

@@ -1,39 +1,28 @@
 import type { CaptureDraft, CaptureRecord, ProjectCatalog } from '@quirky/plugin-sdk'
 import { createHash } from 'node:crypto'
-import { z } from 'zod'
 import type { ResourceContext } from './approved-projects'
+import { askForRecord, type HeldRecord } from './record-provider'
 import { ReferenceRefusal } from './reference-refusal'
 import type { ResourceSource } from './resource-entry'
-import { resolveTarget } from './resource-target'
+import { recordSource, resolveTarget } from './resource-target'
 import { refuseCredentials } from './user-text'
 
 const DRAFT_VERSION = 1
 
-/** What the plugin that holds a record answers about it. */
-const heldRecord = z.discriminatedUnion('state', [
-  z.object({
-    state: z.literal('found'),
-    title: z.string().trim().min(1).max(300),
-    revision: z.string().min(1).max(256).nullable()
-  }),
-  z.object({ state: z.literal('missing') })
-])
-export type HeldRecord = Extract<z.infer<typeof heldRecord>, { state: 'found' }>
-
-/** Asks its own plugin, so this one never needs a copy of what the record holds. */
 export async function findRecord(
-  { requests }: ResourceContext,
+  context: ResourceContext,
   projectKey: string,
-  { pluginKey, type, id }: Pick<CaptureRecord, 'pluginKey' | 'type' | 'id'>
+  wanted: Pick<CaptureRecord, 'pluginKey' | 'type' | 'id'>
 ): Promise<HeldRecord | ReferenceRefusal> {
-  const answer = await requests
-    .send({ pluginKey, projectKey, name: 'captures.resolve', version: 1, input: { type, id } })
-    .catch(() => null)
-  const record = answer?.available ? heldRecord.safeParse(answer.result) : null
-  if (!record?.success) {
-    return new ReferenceRefusal('source_unavailable')
+  const record = await askForRecord(context, projectKey, wanted)
+  switch (record.state) {
+    case 'found':
+      return record
+    case 'missing':
+      return new ReferenceRefusal('source_missing')
+    default:
+      return new ReferenceRefusal('source_unavailable')
   }
-  return record.data.state === 'found' ? record.data : new ReferenceRefusal('source_missing')
 }
 
 export function readableDraft(draft: CaptureDraft): CaptureDraft {
@@ -113,15 +102,13 @@ export function capturedSource(
     case 'record': {
       const { pluginKey, type, id, revision } = source
       return {
-        source: {
-          kind: 'record',
-          identity: JSON.stringify(['record', pluginKey, type, id]),
+        source: recordSource({
           name: record?.title ?? title,
           pluginKey,
           recordType: type,
           recordId: id,
           recordRevision: revision ?? record?.revision ?? null
-        },
+        }),
         excerpt
       }
     }

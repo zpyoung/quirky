@@ -201,8 +201,82 @@ CREATE TRIGGER association_removed AFTER DELETE ON associations BEGIN
 END;
 `
 
+/**
+ * A binding is what a resource points to. Replacing one keeps the earlier binding with the revision
+ * it had, so work that was pinned to it can still say what it used.
+ */
+const BINDINGS_V7 = `
+ALTER TABLE resources ADD COLUMN binding_revision INTEGER NOT NULL DEFAULT 1;
+ALTER TABLE resources ADD COLUMN source_revision TEXT;
+ALTER TABLE resources ADD COLUMN bound_at INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE resources ADD COLUMN sighting TEXT;
+UPDATE resources SET version = 5, bound_at = created_at, source_revision = COALESCE(
+  json_extract(source_json, '$.recordRevision'), json_extract(source_json, '$.lines.digest'))
+WHERE version = 4;
+
+CREATE TABLE replaced_bindings (
+  host_id TEXT NOT NULL,
+  project_key TEXT NOT NULL,
+  resource_id TEXT NOT NULL,
+  revision INTEGER NOT NULL,
+  source_json TEXT NOT NULL,
+  source_revision TEXT,
+  bound_at INTEGER NOT NULL,
+  replaced_at INTEGER NOT NULL,
+  cause TEXT NOT NULL,
+  PRIMARY KEY (host_id, project_key, resource_id, revision),
+  FOREIGN KEY (host_id, project_key, resource_id)
+    REFERENCES resources(host_id, project_key, id) ON DELETE CASCADE
+) STRICT;
+CREATE TRIGGER replaced_binding_is_final BEFORE UPDATE ON replaced_bindings BEGIN
+  SELECT RAISE(ABORT, 'a replaced binding never changes');
+END;
+
+CREATE TABLE resource_health (
+  host_id TEXT NOT NULL,
+  project_key TEXT NOT NULL,
+  resource_id TEXT NOT NULL,
+  state TEXT NOT NULL,
+  reason TEXT,
+  coverage TEXT NOT NULL,
+  observed_revision TEXT,
+  successor_json TEXT,
+  checked_at INTEGER NOT NULL,
+  PRIMARY KEY (host_id, project_key, resource_id),
+  FOREIGN KEY (host_id, project_key, resource_id)
+    REFERENCES resources(host_id, project_key, id) ON DELETE CASCADE
+) STRICT;
+
+CREATE TABLE owner_notices (
+  host_id TEXT NOT NULL,
+  project_key TEXT NOT NULL,
+  resource_id TEXT NOT NULL,
+  notice TEXT NOT NULL,
+  PRIMARY KEY (host_id, project_key, resource_id),
+  FOREIGN KEY (host_id, project_key, resource_id)
+    REFERENCES resources(host_id, project_key, id) ON DELETE CASCADE
+) STRICT;
+
+CREATE TABLE provider_failures (
+  host_id TEXT NOT NULL,
+  project_key TEXT NOT NULL,
+  plugin_key TEXT NOT NULL,
+  failures INTEGER NOT NULL,
+  retry_at INTEGER NOT NULL,
+  PRIMARY KEY (host_id, project_key, plugin_key)
+) STRICT;
+`
+
 /** Step `n` upgrades version `n`. A released step never changes, because it has already run. */
-const UPGRADES = [SCHEMA_V1, COLLECTIONS_V2, FILES_V3, SEARCH_V4, CAPTURES_V5, ASSOCIATIONS_V6]
+const UPGRADES = [
+  SCHEMA_V1,
+  COLLECTIONS_V2,
+  FILES_V3,
+  SEARCH_V4,
+  CAPTURES_V5,
+  ASSOCIATIONS_V6,
+  BINDINGS_V7
+]
 
 export type StoreScope = { db: DatabaseSync; projectKey: string; now: () => number }
 

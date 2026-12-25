@@ -1,3 +1,8 @@
+const confirmedUses = ({ placements, associations }) => ({
+  confirmedMemberships: placements.map(({ membershipId }) => membershipId),
+  confirmedAssociations: associations.map(({ id }) => id)
+})
+
 const optional = (text) => text.trim() || null
 
 /** How each change to a row is asked for. `target` is the record whose revision it checks. */
@@ -42,11 +47,14 @@ export const ROW_CHANGES = {
   remove: {
     command: 'resources.unlink',
     target: ({ entry }) => entry,
-    input: (_open, { placements, associations }) => ({
-      confirmedMemberships: placements.map(({ membershipId }) => membershipId),
-      confirmedAssociations: associations.map(({ id }) => id)
-    }),
+    input: (_open, row) => confirmedUses(row),
     done: 'Removed.'
+  },
+  relink: {
+    command: 'resources.relink',
+    target: ({ entry }) => entry,
+    input: ({ replacement }, row) => ({ target: replacement.target, ...confirmedUses(row) }),
+    done: 'Updated.'
   },
   leave: {
     command: 'memberships.remove',

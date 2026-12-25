@@ -1,5 +1,13 @@
+import { affectedWork } from './affected-work.js'
 import { isOrigin, recordKind } from './capture-description.js'
-import { fileKind, fileProblem, isFile, repairLabel } from './file-description.js'
+import { fileKind, isFile } from './file-description.js'
+import {
+  checkedNote,
+  healthProblem,
+  isOpenable,
+  needsAttention,
+  repairLabel
+} from './health-description.js'
 import { button, element } from './panel-element.js'
 import { routeTo } from '../resource-route'
 import { titleOf } from './resource-name.js'
@@ -29,10 +37,23 @@ export function kindOf(entry, t) {
   return t(KINDS[source.kind])
 }
 
-function fileState(row, { t, stateOf }) {
-  const known = isFile(row.entry) ? stateOf(row) : null
-  const problem = known && fileProblem(known)
-  return problem ? element('p', { class: 'meta', 'data-state': known.state }, t(problem)) : null
+function sourceState(row, actions) {
+  const { t, stateOf } = actions
+  const { health, movedTo } = stateOf(row)
+  if (!health) {
+    return null
+  }
+  const problem = healthProblem(health, t, movedTo)
+  const note = checkedNote(health, row.entry.binding.sourceRevision, actions)
+  return problem || note
+    ? element(
+        'p',
+        { class: 'meta', 'data-state': health.state },
+        problem ? element('span', {}, problem) : null,
+        problem && note ? ' ' : null,
+        note
+      )
+    : null
 }
 
 const detail = (name, text) =>
@@ -90,6 +111,8 @@ function contentOf(row, actions) {
   const { t } = actions
   const { entry, membership } = row
   const { url, name: sourceName } = entry.source
+  const { health } = actions.stateOf(row)
+  const affected = health && needsAttention(health) ? affectedWork(row, actions) : null
   const text = textOf(entry)
   const title = titleOf(row)
   const facts = [
@@ -106,12 +129,12 @@ function contentOf(row, actions) {
     url ? element('a', { href: url }, title) : element('strong', {}, title),
     membership ? element('p', { class: 'purpose' }, membership.purpose) : null,
     element('p', { class: 'meta' }, facts.filter(Boolean).join(' · ')),
-    fileState(row, actions),
+    sourceState(row, actions),
+    affected,
     text ? element('pre', { class: 'snippet' }, text) : null,
     membership?.note ? detail(t('Note for this collection'), membership.note) : null,
     sharedNote(entry, actions),
-    otherCollections(row, actions),
-    linkedPlaces(row, actions)
+    ...(affected ? [] : [otherCollections(row, actions), linkedPlaces(row, actions)])
   )
 }
 
@@ -145,11 +168,22 @@ function rowButtons(row, actions) {
     'What {name} is linked to',
     { 'aria-expanded': String(linksOpen(subject)) }
   )
+  const earlier =
+    entry.binding.revision > 1
+      ? quiet(
+          'Earlier sources',
+          'earlier',
+          () => actions.toggleEarlier(entry),
+          'What {name} pointed to before',
+          { 'aria-expanded': String(actions.earlierOpen(entry)) }
+        )
+      : null
   if (!canEdit) {
-    return [...copying, links]
+    return [...copying, links, earlier]
   }
   return [
     ...(membership && canReorder ? orderButtons(row, actions, quiet) : []),
+    ...repairButtons(row, actions),
     ...(isFile(entry) ? fileButtons(row, actions, quiet) : []),
     isOrigin(entry) ? openButton(row, actions, quiet, entry.source.kind === 'artifact') : null,
     ...copying,
@@ -163,6 +197,7 @@ function rowButtons(row, actions) {
       ? quiet('Edit', 'place', () => begin(row, 'place'), 'Edit {name} in this collection')
       : quiet('Rename', 'rename', () => begin(row, 'rename'), 'Rename {name}'),
     links,
+    earlier,
     quiet('Shared note', 'note', () => begin(row, 'note'), 'Shared note for {name}'),
     membership
       ? quiet('Remove', 'leave', () => begin(row, 'leave'), 'Remove {name} from this collection')
@@ -170,14 +205,21 @@ function rowButtons(row, actions) {
   ]
 }
 
+function repairButtons(row, { t, stateOf, repairSource }) {
+  const { repairs, health } = stateOf(row)
+  return repairs.map((repair) => {
+    const label = t(repairLabel(repair, health, row.entry))
+    return button(label, `repair-${repair}`, () => repairSource(row, repair), {
+      class: 'quiet',
+      'aria-label': `${label}: ${titleOf(row)}`
+    })
+  })
+}
+
 function fileButtons(row, actions, quiet) {
-  const { t, stateOf, checkoutOf, chooseCheckout, repairFile } = actions
+  const { t, stateOf, checkoutOf, chooseCheckout } = actions
   const known = stateOf(row)
-  const repair = known && repairLabel(known)
-  const checkouts = known?.checkouts ?? []
-  // The current lines of a changed file can still be opened. Nothing else can until it is fixed.
-  const opens =
-    !known || ['available', 'ambiguous'].includes(known.state) || known.repair === 'accept'
+  const { checkouts, health } = known
   const checkout =
     checkouts.length > 0
       ? element(
@@ -196,14 +238,10 @@ function fileButtons(row, actions, quiet) {
     checkout.value = checkoutOf(known)
   }
   return [
-    repair
-      ? button(t(repair), 'repair', () => repairFile(row), {
-          class: 'quiet',
-          'aria-label': `${t(repair)}: ${titleOf(row)}`
-        })
-      : null,
     checkout,
-    opens ? openButton(row, actions, quiet, row.entry.source.kind === 'external-item') : null
+    !health || isOpenable(health)
+      ? openButton(row, actions, quiet, row.entry.source.kind === 'external-item')
+      : null
   ]
 }
 
@@ -242,9 +280,7 @@ export function resourceRow(row, open, actions) {
   if (open) {
     item.append(isForm(open.kind) ? rowForm(open, row, actions) : rowQuestion(open, row, actions))
   }
-  if (links) {
-    item.append(links)
-  }
+  item.append(...[links, actions.earlierOf(entry)].filter(Boolean))
   if (open) {
     return item
   }

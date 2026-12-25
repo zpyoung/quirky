@@ -69,9 +69,10 @@ beforeEach(() => {
   host.close.mockReset()
   answers = {
     'panel.projects': () => ({ canEdit: true, projects }),
-    'resources.list': () => ok({ items: [], placements: [], associations: [], nextCursor: null }),
+    'resources.list': () =>
+      ok({ items: [], placements: [], associations: [], health: [], nextCursor: null }),
     'resources.check': () => ok({ states: [] }),
-    'collections.list': () => ok({ items: [costs], workstreams: [] }),
+    'collections.list': () => ok({ items: [costs], workstreams: [], attention: 0 }),
     'captures.save': () => saved('saved')
   }
   host.invoke.mockReset().mockImplementation(async (command, input) => answers[command](input))

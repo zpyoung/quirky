@@ -1,23 +1,26 @@
 import { invoke } from '@quirky/plugin-sdk/panel'
 
-function requestPage(projectKey, collectionId, { cursor, only }) {
+function requestPage(projectKey, collectionId, { cursor, only, attention }) {
   return invoke(collectionId ? 'collections.read' : 'resources.list', {
     projectKey,
     ...(collectionId ? { id: collectionId } : {}),
     ...(cursor ? { cursor } : {}),
-    ...(only ? { only } : {})
+    ...(only ? { only } : {}),
+    ...(attention ? { attention } : {})
   })
 }
 
 /** One resource with its place in the shown collection, if any, and everything that uses it. */
-function rowsOf({ items, placements, associations }) {
+function rowsOf({ items, placements, associations, health }) {
   return items.map((item) => {
     const { entry, membership } = item.entry ? item : { entry: item, membership: null }
     return {
       entry,
       membership,
       placements: placements.filter(({ resourceId }) => resourceId === entry.id),
-      associations: associations.filter(({ subject }) => subject.id === entry.id)
+      associations: associations.filter(({ subject }) => subject.id === entry.id),
+      /** What the last check found, whoever asked for it. */
+      health: health.find(({ id }) => id === entry.id) ?? null
     }
   })
 }
@@ -29,9 +32,9 @@ function rowsOf({ items, placements, associations }) {
 export async function readRows(
   projectKey,
   collectionId,
-  { cursor, only, wanted = 1, keep = () => true } = {}
+  { cursor, only, attention, wanted = 1, keep = () => true } = {}
 ) {
-  let page = await requestPage(projectKey, collectionId, { cursor, only })
+  let page = await requestPage(projectKey, collectionId, { cursor, only, attention })
   if (!page.ok) {
     return page
   }
@@ -50,7 +53,10 @@ export async function readRows(
   }
   collect(page)
   while (page.value.nextCursor && rows.size < wanted) {
-    const next = await requestPage(projectKey, collectionId, { cursor: page.value.nextCursor })
+    const next = await requestPage(projectKey, collectionId, {
+      cursor: page.value.nextCursor,
+      attention
+    })
     if (!next.ok) {
       break
     }

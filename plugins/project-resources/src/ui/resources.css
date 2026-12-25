@@ -155,6 +155,9 @@ h1 {
   font-size: 0.875rem;
   color: var(--foreground);
 }
+#check-status {
+  margin-top: 0.5rem;
+}
 #feedback {
   min-height: 1.5em;
   margin: 0.75rem 0;

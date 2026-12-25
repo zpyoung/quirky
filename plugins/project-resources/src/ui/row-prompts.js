@@ -149,17 +149,50 @@ function moveText(open, row, { t, titleOf }) {
   return open.changed ? `${t('The order changed somewhere else.')} ${question}` : question
 }
 
-const QUESTIONS = { remove: removalText, leave: leavingText, move: moveText }
+const RELINKS = {
+  accept: 'Accept what is there now?',
+  follow: 'Point this to {place}, where the original is now?',
+  successor: 'Point this to “{place}”, which replaced it?',
+  any_checkout: 'Look for this in any checkout?',
+  choose: 'Point this to “{place}”?'
+}
+
+function relinkText(open, { placements, associations }, { t, language }) {
+  const { repair, reason, place } = open.replacement
+  const names = [
+    ...placements.map(({ collectionName }) => collectionName),
+    ...associations.map(({ name }) => name)
+  ]
+  const uses = [...new Set(names)]
+  return [
+    open.changed ? t('What uses this changed somewhere else.') : null,
+    repair === 'accept' && reason === 'lines_gone'
+      ? t('The saved lines are gone. Keep the whole file?')
+      : t(RELINKS[repair], { place }),
+    uses.length > 0
+      ? t('This changes it for: {places}.', {
+          places: new Intl.ListFormat(language).format(uses)
+        })
+      : t('Nothing else uses it.'),
+    t('What it pointed to before is kept.')
+  ]
+    .filter(Boolean)
+    .join(' ')
+}
+
+const QUESTIONS = { remove: removalText, leave: leavingText, move: moveText, relink: relinkText }
+const ANSWERS = { move: 'Move', relink: 'Update' }
 
 export function rowQuestion(open, row, actions) {
   const { t, save, cancel } = actions
   const question = QUESTIONS[open.kind](open, row, actions)
-  const moving = open.kind === 'move'
   return element(
     'div',
     { class: 'actions', role: 'group', 'aria-label': question },
     element('p', { class: 'question' }, question),
-    button(t(moving ? 'Move' : 'Remove'), 'save', save, { class: moving ? 'primary' : 'danger' }),
+    button(t(ANSWERS[open.kind] ?? 'Remove'), 'save', save, {
+      class: ANSWERS[open.kind] ? 'primary' : 'danger'
+    }),
     button(t('Cancel'), 'cancel', cancel, { class: 'quiet' })
   )
 }

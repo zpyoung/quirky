@@ -208,9 +208,8 @@ it('finds a live resource in its collection and never treats it as a file', asyn
   expect((await search('nightly', { association }, PAIRED)).items).toMatchObject([
     { id: entry.id, title: address.key, source: { kind: 'live' }, collectionId: collection.id }
   ])
-  expect(await call('resources.check', { projectKey: APP, ids: [entry.id] })).toEqual({
-    ok: true,
-    value: { states: [] }
+  expect(await call('resources.check', { projectKey: APP, ids: [entry.id] })).toMatchObject({
+    value: { states: [{ health: { state: 'unknown', reason: 'not_checkable' }, repairs: [] }] }
   })
   expect(await call('resources.open', { projectKey: APP, id: entry.id })).toMatchObject({
     code: 'invalid_argument'

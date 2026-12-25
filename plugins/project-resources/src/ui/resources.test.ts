@@ -10,6 +10,7 @@ type Entry = {
   user: { label: string | null }
   guidance: { description: string; assumption: null; sourceRevision: null; editedAt: number } | null
   pinnedAt: number | null
+  binding: { revision: number; sourceRevision: string | null; boundAt: number }
 }
 type Member = {
   id: string
@@ -67,7 +68,8 @@ const entry = (id: string, name: string, revision = 1): Entry => ({
   source: { kind: 'link', name: `example.com/${id}`, url: `https://example.com/${id}` },
   user: { label: name },
   guidance: null,
-  pinnedAt: null
+  pinnedAt: null,
+  binding: { revision: 1, sourceRevision: null, boundAt: 1 }
 })
 const member = (resourceId: string, purpose: string, revision = 1): Member => ({
   id: `in-${resourceId}`,
@@ -89,7 +91,7 @@ const projects = [
 ]
 const page = (items: Entry[], placements: Placement[] = []) => ({
   ok: true,
-  value: { items, placements, associations: [], nextCursor: null }
+  value: { items, placements, associations: [], health: [], nextCursor: null }
 })
 const collection = (revision: number, size: number) => ({
   id: 'costs',
@@ -104,6 +106,7 @@ const collectionPage = (revision: number, rows: [Entry, Member][]) => ({
     items: rows.map(([item, membership]) => ({ entry: item, membership })),
     placements: [],
     associations: [],
+    health: [],
     nextCursor: null
   }
 })
@@ -150,7 +153,7 @@ async function openPanel() {
 async function openCollection() {
   answers['collections.list'] = () => ({
     ok: true,
-    value: { items: [collection(4, 3)], workstreams: [] }
+    value: { items: [collection(4, 3)], workstreams: [], attention: 0 }
   })
   answers['collections.read'] ??= () =>
     collectionPage(4, [
@@ -173,7 +176,7 @@ beforeEach(() => {
   canEdit = true
   answers = {
     'resources.list': () => page([entry('a', 'Guide')]),
-    'collections.list': () => ({ ok: true, value: { items: [], workstreams: [] } })
+    'collections.list': () => ({ ok: true, value: { items: [], workstreams: [], attention: 0 } })
   }
   host.invoke
     .mockReset()

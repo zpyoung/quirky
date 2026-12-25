@@ -6,6 +6,7 @@ import { createFileChoosing } from './file-choosing.js'
 import { createLinkedWork } from './linked-work.js'
 import { panelMessages } from './messages.js'
 import { element } from './panel-element.js'
+import { createProjectCheck } from './project-check.js'
 import { refusalMessage } from './refusal-messages.js'
 import { nameOf } from './resource-name.js'
 import { readRows } from './resource-pages.js'
@@ -51,6 +52,9 @@ const state = {
   collection: null,
   /** The one resource being shown after a link or a search result was opened. */
   only: null,
+  /** Shows only what needs someone, and how many that are in the whole project. */
+  attention: false,
+  attentionCount: 0,
   /** `{key, id}` of the workspace the panel was opened from. */
   workspace: null,
   rows: [],
@@ -77,6 +81,11 @@ const panel = {
   show,
   redraw: render,
   goTo,
+  showAttention: (on) =>
+    leaveDrafts(() => {
+      search.close()
+      void show(state.key, null, null, on)
+    }),
   want,
   announce,
   scopes: () => scopeOptions(state.projects ?? [], t),
@@ -89,6 +98,7 @@ const files = createFileChoosing(panel)
 const saveForm = createSaveForm(() => void saveResource(), files)
 panel.linkedWork = createLinkedWork(panel)
 const rows = createRowEditing(panel, find('#resources'))
+const projectCheck = createProjectCheck(panel, { ...rows.checks, render: rows.render })
 const naming = createCollectionNaming(panel, find('#collection-form'))
 const picking = createCollectionPicking(panel, find('#picker'))
 panel.editors.push(rows, naming, picking, panel.linkedWork)
@@ -101,7 +111,7 @@ function say(text, problem = false, values = {}) {
 }
 
 function render() {
-  const editing = state.canEdit && Boolean(state.key) && !state.only
+  const editing = state.canEdit && Boolean(state.key) && !state.only && !state.attention
   saveForm.show(editing, Boolean(state.collectionId))
   collections.hidden = !state.key
   find('#new-collection').hidden = !editing
@@ -115,6 +125,7 @@ function render() {
   )
   showPlace()
   search.updatePlaces()
+  projectCheck.show()
   only.hidden = !state.only
   more.hidden = !state.cursor
   rows.render()
@@ -157,7 +168,9 @@ function sayIfEmpty() {
   if (state.rows.length > 0) {
     return
   }
-  if (state.collectionId) {
+  if (state.attention) {
+    say('Nothing needs attention.')
+  } else if (state.collectionId) {
     say(
       state.canEdit
         ? 'This collection is empty. Save something above or add what you already saved.'
@@ -177,7 +190,7 @@ const clearRows = () => Object.assign(state, { collection: null, rows: [], curso
 /** Shows what the owning host has now. Returns false if it could not, or if a later read replaced it. */
 async function read({ append = false } = {}) {
   const turn = ++reads
-  const { key, collectionId, cursor, only: one } = state
+  const { key, collectionId, cursor, only: one, attention } = state
   main.setAttribute('aria-busy', 'true')
   const loading = setTimeout(() => {
     if (turn === reads) {
@@ -189,7 +202,11 @@ async function read({ append = false } = {}) {
   try {
     ;[listed, page] = await Promise.all([
       invoke('collections.list', { projectKey: key }),
-      readRows(key, collectionId, append ? { cursor } : { wanted: state.rows.length, only: one })
+      readRows(
+        key,
+        collectionId,
+        append ? { cursor, attention } : { wanted: state.rows.length, only: one, attention }
+      )
     ])
   } catch {
     page = null
@@ -224,7 +241,7 @@ async function read({ append = false } = {}) {
   if (refused !== undefined) {
     if (!append) {
       clearRows()
-      Object.assign(state, { collections: [], workstreams: [] })
+      Object.assign(state, { collections: [], workstreams: [], attentionCount: 0 })
       render()
     }
     say(refused ? refusalMessage(refused.code) : UNREACHABLE, true)
@@ -236,6 +253,7 @@ async function read({ append = false } = {}) {
   Object.assign(state, {
     collections: listed.value.items,
     workstreams: listed.value.workstreams,
+    attentionCount: listed.value.attention,
     collection: page.value.collection,
     rows: rows.keepOpenRow(loaded),
     cursor: page.value.cursor
@@ -248,18 +266,25 @@ async function read({ append = false } = {}) {
     say(notice, true)
     notice = null
   }
-  rows.checkFiles({ append })
+  rows.checks.refresh()
   return true
 }
 
 /** Shows a collection, or every resource, and closes what was open somewhere else. */
-async function show(key, collectionId = null, one = null) {
-  if (state.key !== key || state.collectionId !== collectionId || state.only !== one) {
+async function show(key, collectionId = null, one = null, attention = false) {
+  const isShown =
+    state.key === key &&
+    state.collectionId === collectionId &&
+    state.only === one &&
+    state.attention === attention
+  if (!isShown) {
     if (state.key !== key) {
-      Object.assign(state, { collections: [], workstreams: [] })
+      Object.assign(state, { collections: [], workstreams: [], attentionCount: 0 })
+      projectCheck.leave()
     }
-    Object.assign(state, { key, collectionId, only: one })
+    Object.assign(state, { key, collectionId, only: one, attention })
     clearRows()
+    rows.checks.forgetAll()
     panel.editors.forEach((editor) => editor.reset())
   }
   render()
@@ -292,7 +317,12 @@ function goTo(key, collectionId = null, one = null) {
     search.close()
     void show(key, collectionId, one)
   }
-  if (key === state.key && collectionId === state.collectionId && one === state.only) {
+  const isShown =
+    key === state.key &&
+    collectionId === state.collectionId &&
+    one === state.only &&
+    !state.attention
+  if (isShown) {
     go()
   } else {
     leaveDrafts(go)
@@ -313,8 +343,11 @@ function showNothing() {
     collections: [],
     workstreams: [],
     collectionId: null,
-    only: null
+    only: null,
+    attention: false,
+    attentionCount: 0
   })
+  projectCheck.leave()
   clearRows()
   panel.editors.forEach((editor) => editor.reset())
   render()
@@ -349,12 +382,18 @@ async function start() {
   const granted = (place) => answer.projects.some((project) => project.key === place?.key)
   const place = [
     state.wanted,
-    { key: state.key, collectionId: state.collectionId, only: state.only },
+    {
+      key: state.key,
+      collectionId: state.collectionId,
+      only: state.only,
+      attention: state.attention
+    },
     { key: answer.projects[0]?.key }
   ].find(granted)
   state.wanted = null
   if (place) {
-    void show(place.key, place.collectionId, place.only).then(() => {
+    rows.checks.forgetAll()
+    void show(place.key, place.collectionId, place.only, place.attention).then(() => {
       search.refresh()
       panel.linkedWork.refresh()
     })

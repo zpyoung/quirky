@@ -60,7 +60,8 @@
       { "pluginKey": "quirky.issues", "name": "captures.resolve", "version": 1 },
       { "pluginKey": "quirky.pipelines", "name": "captures.resolve", "version": 1 },
       { "pluginKey": "quirky.workstreams", "name": "captures.resolve", "version": 1 },
-      { "pluginKey": "quirky.workstreams", "name": "workstreams.list", "version": 1 }
+      { "pluginKey": "quirky.workstreams", "name": "workstreams.list", "version": 1 },
+      { "pluginKey": "quirky.workstreams", "name": "resources.changed", "version": 1 }
     ],
     "provides": [
       {
@@ -143,9 +144,15 @@
       { "id": "resources.unlink", "title": "Remove a saved resource", "internal": true },
       { "id": "files.pick", "title": "Choose a file or folder", "internal": true },
       { "id": "files.describe", "title": "Check a chosen editor location", "internal": true },
-      { "id": "resources.check", "title": "Check saved files and folders", "internal": true },
+      { "id": "resources.check", "title": "Check saved resources", "internal": true },
+      { "id": "resources.refresh", "title": "Check a whole project", "internal": true },
+      {
+        "id": "resources.bindings",
+        "title": "List what a resource pointed to",
+        "internal": true
+      },
       { "id": "resources.open", "title": "Open a saved file or folder", "internal": true },
-      { "id": "resources.relink", "title": "Repair a saved file or folder", "internal": true },
+      { "id": "resources.relink", "title": "Point a resource somewhere else", "internal": true },
       {
         "id": "resources.annotate",
         "title": "Edit the shared note on a resource",
@@ -190,6 +197,8 @@
       { "id": "files.pick", "access": "project" },
       { "id": "files.describe", "access": "project" },
       { "id": "resources.check", "access": "project" },
+      { "id": "resources.refresh", "access": "project" },
+      { "id": "resources.bindings", "access": "project" },
       { "id": "resources.open", "access": "project" },
       { "id": "resources.relink", "access": "project" },
       { "id": "resources.annotate", "access": "project" },
