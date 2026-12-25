@@ -24,7 +24,7 @@ import {
 import { Composer } from './Composer'
 import type { SessionOptionDescriptor } from '../../../../../shared/native-chat-session-options'
 import type { AgentSessionSlashCommand } from '../../../../../shared/agent-session-wire'
-import { composerCommandsFor } from './composer-commands'
+import { composerCommandsFor, type ComposerCommand } from './composer-commands'
 import type { ComposerProps, ComposerQueue, ComposerSettings } from './composer-types'
 import type { ComposerImage } from './use-composer-attachments'
 
@@ -508,6 +508,20 @@ describe('Composer picker commands', () => {
     expect(onSubmit).not.toHaveBeenCalled()
     expect(setOption).not.toHaveBeenCalled()
     expect(screen.getByRole('status').textContent).toBe("No effort called 'ultra' for Opus 5.5")
+  })
+
+  it('runs a typed /clear with a trailing space, its draft already gone, and never sends it', async () => {
+    const drafts: string[] = []
+    const onRunCommand = vi.fn(() => {
+      drafts.push(readNativeChatComposerDraft(SCOPE).text)
+    })
+    const clear: ComposerCommand = { name: 'clear', kind: 'host' }
+    const { onSubmit, content } = setup({ commands: [clear], onRunCommand }, '/clear ')
+    press(content, { key: 'Enter', keyCode: 13 })
+    await settle()
+    expect(onRunCommand).toHaveBeenCalledExactlyOnceWith(clear)
+    expect(drafts).toEqual([''])
+    expect(onSubmit).not.toHaveBeenCalled()
   })
 
   it('sends other slash text as a message', async () => {

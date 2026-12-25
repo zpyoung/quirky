@@ -143,7 +143,7 @@ describe('legacy automation on a repo id two hosts share', () => {
     expect(storedAutomation(store).runContext ?? null).toBeNull()
   })
 
-  it('keeps an existing-workspace record uncaptured when capture would move its folder', async () => {
+  it('captures the host of an existing-workspace record without moving its folder', async () => {
     seed(
       [localRow],
       legacyAutomation({
@@ -160,7 +160,11 @@ describe('legacy automation on a repo id two hosts share', () => {
 
     await service.runNow('legacy-1')
 
-    expect(storedAutomation(store).runContext ?? null).toBeNull()
+    expect(storedAutomation(store).runContext).toMatchObject({
+      hostId: 'local',
+      repoId: 'twin',
+      path: '/laptop/twin'
+    })
     expect(resolveAutomationRunTarget(store, storedAutomation(store))).toMatchObject({
       ok: true,
       cwd: '/laptop/twin-feature'

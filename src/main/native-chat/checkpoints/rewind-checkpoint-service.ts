@@ -283,7 +283,7 @@ export class RewindCheckpointService {
           row,
           logger: this.logger,
           captureUndo: async () => {
-            captured = await this.captureRewindUndo(input.sessionId, undoItemId, row.cwd)
+            captured = await this.captureRewindUndo(input.sessionId, undoItemId, row)
             return captured
           }
         })
@@ -400,8 +400,9 @@ export class RewindCheckpointService {
   private async captureRewindUndo(
     sessionId: string,
     itemId: string,
-    cwd: string
+    restoring: RewindCheckpointRow
   ): Promise<boolean> {
+    const { cwd } = restoring
     const checkpointRef = turnCheckpointRef(sessionId, itemId)
     const budget = combineCheckpointSignals(undefined, RESTORE_MUTATION_TIMEOUT_MS)
     try {
@@ -426,6 +427,7 @@ export class RewindCheckpointService {
           gitCommonDir: null,
           capturedAt: latest ? Math.max(now, latest.capturedAt + 1) : now
         },
+        restoringRef: restoring.checkpointRef,
         signal: budget.signal
       })
     } catch (error) {

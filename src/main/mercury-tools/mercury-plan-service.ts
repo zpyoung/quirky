@@ -6,6 +6,7 @@ import { randomUUID } from 'node:crypto'
 import { z } from 'zod'
 import { mercuryDigest } from '../mercury/mercury-execution-policy'
 import {
+  mercuryHoldRequestKey,
   parseOperationArgs,
   view,
   type MercuryDecision,
@@ -240,17 +241,17 @@ export class MercuryPlanService {
     for (const plan of store.plansWithStatus('pending')) {
       if (proposals.now() >= plan.expiresAt) {
         await this.decide(plan.id, plan.digest, 'expire', 'resume')
+        proposals.closeCard(plan.id)
       } else {
         this.openHold(plan)
       }
     }
   }
 
+  /** Stops waiting on holds and leaves their cards open for the next `resume`. */
   close(): void {
     this.closed = true
-    for (const controller of this.waits.values()) {
-      controller.abort()
-    }
+    // aborting would cancel each card, and resume would then read that cancel as your rejection
     this.waits.clear()
   }
 
@@ -380,11 +381,6 @@ export class MercuryPlanService {
     const { proposals } = this.deps
     const controller = new AbortController()
     this.waits.set(plan.id, controller)
-    const timer = setTimeout(
-      () => controller.abort(),
-      Math.max(0, plan.expiresAt - proposals.now())
-    )
-    timer.unref?.()
     const botId = plan.actor.botId
     const changes = plan.items.filter((item) => item.proposalId !== null).length
     void this.deps
@@ -398,13 +394,13 @@ export class MercuryPlanService {
           originalText: null,
           worktreeId: null,
           verified: { display: plan.display },
-          requestKey: `mercury-${plan.id}`,
+          requestKey: mercuryHoldRequestKey(plan.id),
+          timeoutMs: Math.max(0, plan.expiresAt - proposals.now()),
           ...(botId === null ? {} : { botName: this.deps.botName?.(botId) ?? 'A bot' })
         },
         controller.signal
       )
       .then(async (outcome) => {
-        clearTimeout(timer)
         if (this.waits.get(plan.id) !== controller) {
           return
         }
@@ -419,7 +415,6 @@ export class MercuryPlanService {
         await this.decide(plan.id, plan.digest, decision, 'hold')
       })
       .catch((error: unknown) => {
-        clearTimeout(timer)
         if (this.waits.get(plan.id) === controller) {
           this.waits.delete(plan.id)
         }

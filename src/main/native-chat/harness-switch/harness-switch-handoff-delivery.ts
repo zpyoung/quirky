@@ -34,6 +34,7 @@ import {
 import { normalizeNativeChatTaskList } from '../../../shared/native-chat-task-list'
 import type { JournalOperationReceipt } from '../agent-session-journal/journal-row-writer'
 import type { AgentSessionJournal } from '../agent-session-journal/journal-store'
+import type { OweCarriedContextAgain } from '../agent-session-wire/structured-agent-session-carried-context'
 import { journalPayload } from '../agent-session-journal/journal-payload-bounds'
 import { buildHarnessHandoff, type HarnessHandoff } from './handoff-builder'
 import { handoffTranscriptPath, writeHandoffTranscript } from './handoff-transcript-file'
@@ -48,6 +49,13 @@ export type HarnessHandoffDelivery = {
   stateDirectory: () => string
   /** Clears the record's pending handoff in the transaction of the row that records it sent. */
   handoffSentReceipt: (sessionId: string, switchItemId: string) => JournalOperationReceipt
+  /** Puts it back on the record, still on `liveSegmentId`, in the transaction of the row that
+   *  records it pending again. */
+  handoffOwedAgainReceipt: (
+    sessionId: string,
+    liveSegmentId: string | undefined,
+    handoff: AgentSessionPendingHandoff
+  ) => JournalOperationReceipt
 }
 
 /** The share of the target model's context window a handoff may fill. */
@@ -226,7 +234,7 @@ export type AttachedHarnessHandoff = {
   /** What the adapter is handed in place of the body the journal keeps. */
   body: AgentJournalMessageItem
   /** Records the handoff as sent and clears it from the record; for a dispatch the adapter took. */
-  markSent: () => Promise<void>
+  markSent: () => Promise<OweCarriedContextAgain | void>
 }
 
 type HandoffSendContext = {
@@ -286,7 +294,8 @@ export async function attachHarnessHandoff(
   }).catch(() => null)
   return {
     body: withHandoffText(delivered, handoff.text),
-    markSent: () => recordHandoffSent(ctx, harnessHandoff, pending, handoff, transcriptPath)
+    markSent: () =>
+      recordHandoffSent(ctx, harnessHandoff, pending, handoff, transcriptPath, submissionKey)
   }
 }
 
@@ -314,8 +323,9 @@ async function recordHandoffSent(
   harnessHandoff: HarnessHandoffDelivery,
   pending: AgentSessionPendingHandoff,
   handoff: HarnessHandoff,
-  transcriptPath: string | null
-): Promise<void> {
+  transcriptPath: string | null,
+  carriedBy: string
+): Promise<OweCarriedContextAgain | void> {
   const identity = parseAgentJournalItemKey(pending.switchItemId)
   const journaled = ctx.journal.itemBody(pending.switchItemId)
   const live = ctx.record()
@@ -334,10 +344,30 @@ async function recordHandoffSent(
         turnsIncluded: handoff.turnsIncluded,
         turnsTotal: handoff.turnsTotal,
         tokens: handoff.tokens,
-        transcriptPath
+        transcriptPath,
+        carriedBy
       }
     },
     { fence: ctx.fence, turnScope: AGENT_JOURNAL_THREAD_SCOPE },
     harnessHandoff.handoffSentReceipt(ctx.sessionId, pending.switchItemId)
   )
+  const liveSegmentId = live?.liveSegmentId
+  return async (fence) => {
+    const record = ctx.record()
+    const latest = ctx.journal.snapshot().items.findLast((item) => item.body.kind === 'switch')
+    if (
+      !record ||
+      record.pendingHandoff ||
+      record.liveSegmentId !== liveSegmentId ||
+      latest?.itemId !== pending.switchItemId
+    ) {
+      return
+    }
+    await ctx.journal.appendItem(
+      identity,
+      body,
+      { fence, turnScope: AGENT_JOURNAL_THREAD_SCOPE },
+      harnessHandoff.handoffOwedAgainReceipt(ctx.sessionId, liveSegmentId, pending)
+    )
+  }
 }

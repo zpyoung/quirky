@@ -100,7 +100,8 @@ AgentJournalSwitchItem {
   handoff:
     | { state: 'pending' }
     | { state: 'sent'; kind: 'full' | 'catch-up'; text: AgentJournalBoundedPayload;
-        turnsIncluded: number; turnsTotal: number; tokens: number; transcriptPath: string | null }
+        turnsIncluded: number; turnsTotal: number; tokens: number; transcriptPath: string | null
+        carriedBy?: string }                         // the message it went ahead of; absent from older hosts
     | { state: 'fresh-fallback'; reason: 'not-resumable' | 'account-gone' | 'catch-up-too-large' }
   origin: 'switch' | 'rewind' | 'fork'
 }
@@ -253,7 +254,7 @@ Back-link: [The first message after a switch](logic.md#the-first-message-after-a
   - **conversational:** words, optionally with images, and not starting with a harness native command per `readCommands` / `atRestCommands`.
   - **plan draft:** when `pendingHandoff.planDraft` is set, the fresh segment's permission mode is `ask` regardless of `closestPermissionModeWithin` (SC-15).
   - **revisions on acceptance:** on dispatch `accepted` or `admitted`, revise the switch item to `handoff.state = 'sent'` and clear `pendingHandoff` in the same store transaction.
-  - **retention:** on `rejected`, `unknown`, cancel or stop, `pendingHandoff` stays (SC-11).
+  - **retention:** on `rejected`, `unknown`, cancel or stop, `pendingHandoff` stays (SC-11). A send `admitted` first and `rejected` later, before its turn opened, puts back `pendingHandoff` and the switch item's earlier `handoff` in one transaction.
   - **stopped-history carry:** apply this hook after the stopped-history carry, and never mark the handoff as stopped history.
 - **Catch-up (SC-17):** `kind: 'catch-up'` uses `sinceItemId`, the first item after the resumed segment's `endedAfterItemId`. When the catch-up exceeds the budget, or the resumed segment can't resume, fall back to `kind: 'full'` on a fresh segment, with `handoff.state = 'fresh-fallback'` (SC-18).
 
@@ -262,7 +263,7 @@ Back-link: [The first message after a switch](logic.md#the-first-message-after-a
 Back-link: [Rewind and fork across a switch](logic.md#rewind-and-fork-across-a-switch), SC-19 to SC-22.
 
 - `src/main/native-chat/agent-session-wire/structured-agent-session-rewind.ts:44,113,117` and `src/main/runtime/agent-session-rewind-completion.ts`: when the rewind target item belongs to a dormant segment, the host first runs the switch operation to that segment, with `origin: 'rewind'` and no handoff. It discards every dormant segment that started after the target segment, and every live segment after it, from the record. Then it rewinds:
-  - **native:** when the target agent has `capabilities.rewind` and the segment resumes, run that agent's existing rewind (`structuredRewindCut`, `forkForRewind`).
+  - **native:** when the target agent has `capabilities.rewind` and the segment resumes, run that agent's existing rewind (`structuredRewindCut`, `forkForRewind`). When the cut would leave out earlier history the record no longer owes, use the fallback instead: the switch item's handoff was never sent, or its `carriedBy` message is not kept.
   - **fallback:** otherwise found a fresh segment with `pendingHandoff = {kind: 'full', untilItemId: <target>}`.
 
   The journal truncation reuses the existing epoch machinery (`journal-epoch-replacement.ts`, `journal-context-rewind.ts`), so `switch` items after the target are removed with the other items. Files are never reverted.

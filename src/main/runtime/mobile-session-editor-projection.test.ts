@@ -95,6 +95,50 @@ describe('headless editor tabs under an owned id', () => {
   })
 })
 
+describe('one unsaved file in two splits of a headless host', () => {
+  function splitSession(): WorkspaceSessionState {
+    const base = activeOwnedSession()
+    const view = base.unifiedTabs![WT]![0]!
+    return {
+      ...base,
+      openFilesByWorktree: {
+        [WT]: [
+          {
+            filePath: FILE,
+            relativePath: 'notes.ts',
+            worktreeId: WT,
+            language: 'typescript',
+            dirtyDraftContent: 'draft'
+          }
+        ]
+      },
+      unifiedTabs: { [WT]: [view, { ...view, id: 'tab-2', groupId: 'group-2' }] },
+      tabGroups: {
+        [WT]: [
+          { id: 'group-1', worktreeId: WT, activeTabId: 'tab-1', tabOrder: ['tab-1'] },
+          { id: 'group-2', worktreeId: WT, activeTabId: 'tab-2', tabOrder: ['tab-2'] }
+        ]
+      }
+    }
+  }
+
+  it.each([
+    ['tab-1', 'tab-2'],
+    ['tab-2', 'tab-1']
+  ])('closing %s keeps the draft in %s, which then refuses to close', (closed, kept) => {
+    const session = splitSession()
+    const retired = retireHeadlessEditorTab(session, WT, { id: closed, filePath: FILE })
+
+    expect(retired?.openFilesByWorktree).toEqual(session.openFilesByWorktree)
+    expect(retired?.activeFileIdByWorktree).toEqual(session.activeFileIdByWorktree)
+    expect(retired?.unifiedTabs?.[WT]?.map((tab) => tab.id)).toEqual([kept])
+    expect(retired?.tabGroups?.[WT]?.flatMap((group) => group.tabOrder)).toEqual([kept])
+    expect(() => retireHeadlessEditorTab(retired!, WT, { id: kept, filePath: FILE })).toThrow(
+      'editor_tab_has_unsaved_draft'
+    )
+  })
+})
+
 const ENV = 'env-1'
 
 /** A runtime-environment and a local file at one path: the runtime one listed first and owned. */
