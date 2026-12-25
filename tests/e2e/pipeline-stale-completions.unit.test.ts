@@ -27,7 +27,12 @@ afterEach(() => {
   }
 })
 
-type Boundary = 'scope.get' | 'scope.requestDecision' | 'readState' | 'snapshot'
+type Boundary =
+  | 'scope.get'
+  | 'scope.requestDecision'
+  | 'scope.testMetadata'
+  | 'readState'
+  | 'snapshot'
 
 async function setup() {
   const db = new WorkstreamsDb(':memory:')
@@ -120,10 +125,22 @@ async function setup() {
         filedIds.push(z.object({ operationId: z.string() }).parse(input).operationId)
         result = await provider.requestDecision(key, input)
         break
+      case 'scope.testMetadata':
+        result = {
+          status: 'read',
+          facts: {
+            node: { hasTestScript: true, packageManager: 'pnpm@10' },
+            python: null,
+            cargo: null,
+            lockfiles: ['pnpm-lock.yaml'],
+            unreadable: []
+          }
+        }
+        break
       default:
         throw new Error(`Unexpected request: ${name}`)
     }
-    if (name === 'scope.get' || name === 'scope.requestDecision') {
+    if (name === 'scope.get' || name === 'scope.requestDecision' || name === 'scope.testMetadata') {
       await cross(name)
     }
     lose(name, true)
@@ -333,10 +350,11 @@ const replace: Record<string, (f: Fixture, runId: string) => Promise<string>> = 
 
 describe('a gate check that finishes late', () => {
   it.each(Object.keys(replace))(
-    'changes nothing after a %s during the check or either scope read',
+    'changes nothing after a %s during the check, the test command lookup or either scope read',
     async (change) => {
       for (const [boundary, skip] of [
         ['snapshot', 0],
+        ['scope.testMetadata', 0],
         ['scope.get', 0],
         ['scope.get', 1]
       ] as const) {
