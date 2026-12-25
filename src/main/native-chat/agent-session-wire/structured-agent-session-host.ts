@@ -75,8 +75,8 @@ import {
 } from '../consult/consult-session-lifecycle-hooks'
 import type { StructuredAgentSessionStatusSubscriber } from './structured-agent-session-status-feed-deps'
 import { installWorkflowReadOnlyGateSource } from '../workflows/workflow-read-only-gate'
-import { installConsultPeerSource } from '../consult-peer-session-gate'
 import { createHostFreshStarts } from '../fresh-start/fresh-start-host'
+import { installReadOnlySessionSource } from '../read-only-session-gate'
 import { setWorkflowPermissionMode } from './structured-agent-session-workflow-permission-mode'
 import { createHostViews } from './structured-agent-session-view-publishing'
 export type { StructuredAgentSessionHostDeps } from './structured-agent-session-host-types'
@@ -309,7 +309,7 @@ export class StructuredAgentSessionHost {
     this.runtimeState.startLeaseRenewal()
     this.lifetime.idleSweep.start()
     installWorkflowReadOnlyGateSource((sessionId) => this.workflows.readOnlyGate(sessionId))
-    installConsultPeerSource((sessionId) => deps.store.getRecord(sessionId)?.peerOf)
+    installReadOnlySessionSource((sessionId) => deps.store.getRecord(sessionId))
     subscribeWorkflowTurnSettlements(this.clientDelivery, this.workflows, deps.logger)
   }
 

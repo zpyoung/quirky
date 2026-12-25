@@ -17,6 +17,7 @@ import { forgetFailedAgentLaunches } from '../../agent-launch/agent-launch-pane-
 import { closeClientHostedBrowserPagesForWorktree } from '../worktree-browser-client-page-close'
 import { teardownStops } from '../owned-session-teardown-policy'
 import { forgetRemovedWorkspacePins } from '../../native-chat/chat-context/removed-workspace-pins'
+import { forgetRemovedFolderKnowledge } from '../../native-chat/project-knowledge/removed-project-knowledge'
 import { deleteRemovedOwnerBrowserProfile } from '../browser-host/managed-browser-profile-removal'
 import type {
   ForceDeleteWorktreeBranchResult,
@@ -210,6 +211,7 @@ export abstract class QuirkyRuntimeWithResolveWorktreeRemovalTarget extends Quir
     }
     if (teardownStops(entryPoint, 'structured-chat')) {
       forgetRemovedWorkspacePins(worktreeId)
+      forgetRemovedFolderKnowledge(worktreeId)
     }
     if (!teardownStops(entryPoint, 'host-browser')) {
       return

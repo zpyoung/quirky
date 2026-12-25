@@ -263,6 +263,10 @@ export class PluginExecutionLeaseRegistry {
     this.sessionToLease.set(sessionId, k)
   }
 
+  isWorkerSession(pluginKey: string, leaseId: string, sessionId: string): boolean {
+    return this.sessionToLease.get(sessionId) === this.key(pluginKey, leaseId)
+  }
+
   untrackWorkerSession(sessionId: string): void {
     const k = this.sessionToLease.get(sessionId)
     if (!k) {

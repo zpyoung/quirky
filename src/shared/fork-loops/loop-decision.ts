@@ -16,7 +16,7 @@ import type { IterationEvidence, LoopConfig } from './loop-types'
 
 export type { DecideNextInput, LoopAction, LoopQueueItemView } from './loop-decision-rules'
 
-function hasDoneSignal(done: LoopConfig['done']): boolean {
+export function hasDoneSignal(done: LoopConfig['done']): boolean {
   return done.check !== undefined || done.evaluator !== undefined
 }
 

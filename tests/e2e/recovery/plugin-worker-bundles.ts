@@ -1,3 +1,4 @@
+import { renameSync, writeFileSync } from 'node:fs'
 import { cp, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
@@ -21,6 +22,13 @@ globalThis.Date = class extends Date {
   constructor(...args) { super(...(args.length ? args : [__now()])) }
   static now() { return __now() }
 }`
+
+/** Replaces the file in one step: a worker reads it at any moment, and an emptied one reads as 1970. */
+export function setWorkerClock(worker: string, now: number): void {
+  const clock = join(worker, 'clock')
+  writeFileSync(`${clock}.next`, String(now))
+  renameSync(`${clock}.next`, clock)
+}
 
 const PACKED_WORKER = `export default (await import('./release/worker.mjs')).default`
 

@@ -80,9 +80,7 @@ export function judgeLoops(
   const names = new Map(records.issues.map(({ key, id }) => [key, id]))
   const loopsOf = stored.loopsByIssue()
   const attribution = attributeWork(records, new RunObservations(db).runs(projectKey))
-  const outcomes = current
-    ? issueOutcomes(records, attribution, current.rule, now, new Set(loopsOf.keys()))
-    : []
+  const outcomes = current ? issueOutcomes(records, attribution, current.rule, now, loopsOf) : []
   const byKey = new Map(outcomes.map((issue) => [issue.key, issue]))
   return stored.list().map((loop) => {
     const key = loop.link?.issueKey ?? ''

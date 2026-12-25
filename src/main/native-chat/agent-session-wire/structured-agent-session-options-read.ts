@@ -12,7 +12,7 @@ import {
   AGENT_SESSION_INTERACTION_MODE_OPTION_ID,
   isAgentSessionInteractionMode
 } from '../../../shared/agent-session-interaction-mode'
-import { isConsultPeerRecord } from '../consult-peer-session-gate'
+import { readOnlyHoldOf } from '../read-only-session-gate'
 import type { AgentSessionRewindSupport } from '../../../shared/agent-session-rewind'
 import { decodeStructuredAgentSessionOptionValue } from '../../../shared/structured-agent-session-option-codec'
 import { finishedListingIds } from '../../../shared/structured-agent-session-options'
@@ -217,7 +217,7 @@ export async function readStructuredAgentSessionOptions(
     agents
       .definition(agent)
       ?.restingOptions.acceptsKey(AGENT_SESSION_INTERACTION_MODE_OPTION_ID) === true &&
-    !isConsultPeerRecord(record?.peerOf) &&
+    !readOnlyHoldOf(record) &&
     options.offersInteractionMode !== false
   const interactionMode = saved.interactionMode
   const { model: _refused, ...selectedWithoutModel } = selected.current
@@ -260,6 +260,7 @@ export async function readStructuredAgentSessionOptions(
     agents.definition(agent)?.restingOptions.acceptsKey(AGENT_SESSION_INTERACTION_MODE_OPTION_ID)
       ? { offersInteractionMode }
       : {}),
+    ...(readOnlyHoldOf(record) ? { isReadOnly: true as const } : {}),
     current: {
       ...current,
       ...(offersInteractionMode || interactionMode === 'plan'

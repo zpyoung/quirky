@@ -8,6 +8,7 @@ import {
   type AgentUsageSessionResult
 } from '../../shared/plugins/agent-usage'
 import { isCompleteQuality } from '../../packages/plugin-sdk/budget-reservations'
+import { pageAfter } from './plugin-cursor-page'
 import type { ValidDiscoveredPlugin } from './plugin-discovery'
 
 export type AgentUsagePort = {
@@ -47,16 +48,7 @@ export async function readScopedAgentUsageChanges(
   }
   const ordered = sortSamples(await port.listProjectSamples(query.projectKey))
   check()
-  const offset =
-    query.cursor === undefined ? 0 : ordered.findIndex((item) => item.cursor === query.cursor) + 1
-  if (query.cursor !== undefined && offset === 0) {
-    throw new Error('cursor_expired')
-  }
-  const items = ordered.slice(offset, offset + query.limit)
-  return agentUsageChangesResult.parse({
-    items,
-    cursor: offset + items.length < ordered.length ? (items.at(-1)?.cursor ?? null) : null
-  })
+  return agentUsageChangesResult.parse(pageAfter(ordered, query, ({ cursor }) => cursor))
 }
 
 /** Returns all usage samples recorded for a single session in an approved project. */

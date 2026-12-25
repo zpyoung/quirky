@@ -37,6 +37,8 @@ export type StructuredAgentSessionStartupAttempt = {
   readonly options?: Readonly<Record<string, string>>
   /** The permission mode the start launches with; absent for an agent with none. */
   readonly permissionMode?: AgentChatPermissionMode
+  /** What the start may spend before it stops by itself; absent for a chat without a cost limit. */
+  readonly maxBudgetUsd?: number
   /** Provider events may begin before spawn returns. */
   readonly events?: StructuredAgentSessionEventSink
   /** Background work this start's child reports, scoped to the attempt. Unset until the host routes

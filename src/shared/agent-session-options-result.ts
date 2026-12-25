@@ -22,6 +22,9 @@ export type AgentSessionOptionsResult = {
   acceptsImages?: boolean
   /** A running provider can narrow the host’s at-rest mode support. */
   offersInteractionMode?: boolean
+  /** The chat is held to reading for good, so it takes no other mode. Absent from an older host,
+   *  which refuses the pick instead. */
+  isReadOnly?: true
   models: AgentSessionModelOption[]
   /** The `models` ids the agent's own finished listing names, excluding host-added rows and
    *  unverified launch-only rows. Absent: nothing verified, as from an older host. */

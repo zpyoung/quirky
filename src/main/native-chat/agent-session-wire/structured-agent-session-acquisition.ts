@@ -5,6 +5,7 @@ import type {
   AgentSessionRecord
 } from '../../../shared/agent-session-record'
 import {
+  AgentSessionAcquisitionRefusal,
   AgentSessionPreSpawnError,
   isAgentSessionPreSpawnError
 } from './structured-agent-session-adapter'
@@ -12,6 +13,7 @@ import {
   AgentSessionAcquisitionExitUnprovenError,
   AgentSessionRelayAdoptionError
 } from './structured-agent-session-acquisition-errors'
+import { recordAgentSessionToolsProblem } from './structured-agent-session-limits'
 import { rethrowAfterAgentSessionAcquisitionCleanup } from './structured-agent-session-provider-exit-proof'
 import { journalIdentityFor } from './structured-agent-session-attach'
 import type { AttachFlowInput } from './structured-agent-session-attach-flow'
@@ -53,6 +55,7 @@ export async function acquireOwner(
     } catch (error) {
       throw new AgentSessionPreSpawnError(error)
     }
+    const maxBudgetUsd = await input.launchBudget?.(record)
     const permissionMode = await input.launchPermissionMode?.(record)
     const previousAccount = agentSessionLaunchedAccount(record)
     const reattaching = Boolean(record.lease.ownerProcess?.relay)
@@ -90,6 +93,7 @@ export async function acquireOwner(
       // Retries must recover the original reservation, not mint a second child.
       spawnToken,
       ...(permissionMode ? { permissionMode } : {}),
+      ...(maxBudgetUsd === undefined ? {} : { maxBudgetUsd }),
       ...(selected ? { selectedAccountHome: selected } : {}),
       ...(antigravityAccountForResume ? { antigravityAccountForResume } : {}),
       ...(input.eventSink ? { events: input.eventSink } : {}),
@@ -146,6 +150,17 @@ export async function acquireOwner(
     })
     return { record: proved, acquisitionGeneration: acquired.acquisitionGeneration }
   } catch (error) {
+    // Closed for its tools before it was on record, so no exit handler saves why.
+    if (error instanceof AgentSessionAcquisitionRefusal && error.reason === 'extraToolsOffered') {
+      await recordAgentSessionToolsProblem(input.store, record.sessionId, error.message).catch(
+        (failure: unknown) =>
+          input.logger.warn('saving why a read-only chat was closed failed', {
+            scope: 'read-only-chat',
+            sessionId: record.sessionId,
+            error: failure
+          })
+      )
+    }
     if (
       record.lease.ownerProcess?.relay &&
       (isAgentSessionPreSpawnError(error) || error instanceof AgentSessionRelayAdoptionError)

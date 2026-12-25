@@ -116,6 +116,7 @@ export class CountedAgentRuntime implements PluginSessionRuntime {
       agent: params.agent,
       name: null,
       open: true,
+      running: false,
       state: 'idle'
     })
     if (params.prompt) {

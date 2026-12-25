@@ -77,7 +77,11 @@ export function claudeStructuredSpawnOptions(input: {
         (!decoded || input.launch.resumesTranscript) &&
         !Object.hasOwn(sdkOptions.extraArgs ?? {}, 'settings')
       ) {
-        sdkOptions.settings = { fastMode: decoded }
+        const { settings } = sdkOptions
+        sdkOptions.settings = {
+          ...(typeof settings === 'object' ? settings : {}),
+          fastMode: decoded
+        }
       } else {
         fastModeAtStart = true
       }

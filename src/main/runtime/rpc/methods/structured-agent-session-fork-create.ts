@@ -16,6 +16,7 @@ import {
   prepareStructuredAgentSessionCreateForWorktree,
   structuredAgentSessionCreateIntentFingerprint
 } from './structured-agent-session-create'
+import { heldForkSeed } from './structured-agent-session-fork-seed'
 import { structuredCallerFor } from './structured-agent-session-gate'
 import { resolveUncommittedStructuredCreate } from './structured-agent-session-precommit-refusal'
 
@@ -103,6 +104,7 @@ export async function createForkedChat(
           }
         }
       : undefined
+  const seed = heldForkSeed(record, prepared.attachParams.accountHome, input.seed)
   const result = await commitStructuredAgentSessionCreate({
     runtime: ctx.runtime,
     caller,
@@ -118,7 +120,7 @@ export async function createForkedChat(
           }
         : {}),
       openingItems: input.openingItems,
-      ...(input.seed ? { foundingSeed: input.seed } : {})
+      ...(seed ? { foundingSeed: seed } : {})
     },
     activate: input.activate !== false
   })

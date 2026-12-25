@@ -126,6 +126,22 @@ it('gives a branch, a pull request and a merge request of the same code one comp
   expect(analyzer.asked.filter(({ name }) => name === 'compare_behavior')).toHaveLength(1)
 })
 
+it('says what is approved in a workspace only beside a review of that workspace', async () => {
+  const { analyzer, read, settled } = harness({
+    find_verification_gaps: () => ({ status: 'refused', reason: 'objective_needed' })
+  })
+  for (const provider of ['github', 'gitlab'] as const) {
+    const { behavior } = await settled({ member: REPO, provider })
+    expect(behavior).toMatchObject({ state: 'ready' })
+    expect(behavior).not.toHaveProperty('requirements')
+  }
+  expect(analyzer.asked.filter(({ name }) => name === 'find_verification_gaps')).toEqual([])
+  await vi.waitFor(async () =>
+    expect((await read()).behavior).toMatchObject({ requirements: { state: 'objective_needed' } })
+  )
+  expect((await read({ member: REPO })).behavior).not.toHaveProperty('requirements')
+})
+
 it('keeps a run that ends after a force push away from the new head', async () => {
   let finish = (): void => {}
   const held = new Promise<void>((resolve) => {

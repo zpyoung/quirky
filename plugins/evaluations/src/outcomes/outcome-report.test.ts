@@ -6,6 +6,7 @@ import {
   usd
 } from '../contracts/delivery-outcome-fixture'
 import { fixtureStage, unavailableCost } from '../contracts/run-history-fixture'
+import { StoredLoops } from '../loops/loop-store'
 import type { OutcomeRule } from './outcome-rule'
 
 const open: DeliveryOutcomeFixture[] = []
@@ -107,6 +108,30 @@ describe('cost per successful issue', () => {
       missing: 1,
       withLabour: { perSuccess: { state: 'provisional', amounts: dollars('40000000') } }
     })
+  })
+
+  it('credits no revision with an issue that a loop also worked on, and says that a cost is missing', async () => {
+    const fixture = start()
+    fixture.commit('SHOP-1', { runId: 'run-stopped', cost: usd('1000000') })
+    await fixture.sync()
+    fixture.pullRequest(1, { state: 'merged', title: 'Save orders (SHOP-1)' })
+    fixture.passDays(8)
+    fixture.say('SHOP-1', 'follow-up-clear')
+    const { report } = fixture.build()
+    expect(report.byRevision.groups).toMatchObject([
+      { key: expect.any(String), perSuccess: { state: 'final' }, reliability: { firstAttempt: 1 } }
+    ])
+
+    const link = { issueKey: 'linear:SHOP-1', by: 'owner', at: fixture.clock, note: 'It fixed it.' }
+    new StoredLoops(fixture.db, fixture.project).link('loop-1', link)
+    expect(fixture.build().report.byRevision.groups).toMatchObject([
+      {
+        key: null,
+        outcomes: { confirmed: 1 },
+        perSuccess: { state: 'provisional', missingCharges: 1 },
+        reliability: { firstAttempt: 0 }
+      }
+    ])
   })
 
   it('counts a repeated or late charge once, by its operation', async () => {

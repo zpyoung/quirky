@@ -35,7 +35,8 @@ export function journalPragmaNumber(db: Database.Database, name: string): number
   return Number(db.pragma(name, { simple: true }) ?? 0)
 }
 
-/** Whether the database holds a chat record, a tab or a pin its host has to look after, read-only. */
+/** Whether the database holds a chat record, a tab, a pin or project knowledge its host has to look
+ *  after, read-only. */
 export function journalDatabaseHoldsAgentSessions(dbPath: string): boolean {
   const db = new Database(dbPath, { readonly: true, fileMustExist: true })
   try {
@@ -45,7 +46,12 @@ export function journalDatabaseHoldsAgentSessions(dbPath: string): boolean {
         .all()
         .map(({ name }) => name)
     )
-    return ['agent_session_records', 'agent_session_tabs', 'journal_context_pins'].some(
+    return [
+      'agent_session_records',
+      'agent_session_tabs',
+      'journal_context_pins',
+      'journal_knowledge_entries'
+    ].some(
       (table) =>
         tables.has(table) && db.prepare(`SELECT 1 FROM ${table} LIMIT 1`).get() !== undefined
     )

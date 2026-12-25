@@ -1,5 +1,7 @@
 import {
   createHandoff,
+  frozenInputNumber,
+  frozenInputProblem,
   resolveHandoffPolicy,
   type HandoffEffect,
   type HandoffItem,
@@ -12,7 +14,7 @@ import {
   type LoopAttempt
 } from '../../shared/fork-loops/loop-checkpoint'
 import type { ProgressVerdict } from '../../shared/fork-loops/adaptive-observation'
-import { exactCopyNumber, type LoopHandoffConfig } from '../../shared/fork-loops/loop-handoff'
+import type { LoopHandoffConfig } from '../../shared/fork-loops/loop-handoff'
 import { loopHandoffRule } from '../../shared/fork-loops/loop-handoff-rule'
 import { errorMessage, resolvePane } from './loop-agent-session'
 import { loopAllowance } from './loop-allowance'
@@ -442,31 +444,13 @@ export class LoopIterationHandoff {
     if (reason === 'allowance_unknown') {
       return heldBy(`the loop has a limit on ${subject}, and what it spent so far is unknown`)
     }
-    const copy = exactCopyNumber(subject)
-    if (copy !== null) {
-      return heldBy(copyProblem(reason, `exact copy ${copy}`))
-    }
-    const label = this.items.find(({ id }) => id === subject)?.label ?? subject
-    return heldBy(`${reason.replaceAll('_', ' ')}${label ? ` (${label})` : ''}`)
-  }
-}
-
-function copyProblem(reason: string, copy: string): string {
-  switch (reason) {
-    case 'required_grant_withdrawn':
-      return `${copy} is no longer allowed`
-    case 'required_grant_unknown':
-      return `Quirky couldn't confirm that ${copy} is allowed`
-    case 'required_expired':
-      return `${copy} has expired`
-    case 'required_deleted':
-      return `${copy} was deleted`
-    case 'required_content_changed':
-      return `${copy} doesn't match what was approved`
-    case 'required_content_unavailable':
-      return `${copy} isn't available`
-    default:
-      return `${reason.replaceAll('_', ' ')} (${copy})`
+    const place = frozenInputNumber(subject)
+    const copy = place === null ? null : `exact copy ${place}`
+    const label = copy ?? this.items.find(({ id }) => id === subject)?.label ?? subject
+    return heldBy(
+      (copy && frozenInputProblem(reason, copy)) ??
+        `${reason.replaceAll('_', ' ')}${label ? ` (${label})` : ''}`
+    )
   }
 }
 

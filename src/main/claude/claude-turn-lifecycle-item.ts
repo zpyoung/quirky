@@ -38,6 +38,8 @@ export type ClaudeTurnEnd = {
   outcome?: AgentJournalTurnOutcome
   /** The SDK's own measured turn duration; only a result frame carries one. */
   durationMs?: number
+  /** The model the turn's newest response named. */
+  model?: string
 }
 
 /** A result the SDK reports as aborted is the user's stop, not the model's end.
@@ -106,7 +108,8 @@ export function claudeTurnLifecycleItem(
             ...requested,
             completedAt: end.completedAt,
             userItemId,
-            ...(end.durationMs === undefined ? {} : { durationMs: end.durationMs })
+            ...(end.durationMs === undefined ? {} : { durationMs: end.durationMs }),
+            ...(end.model === undefined ? {} : { model: end.model })
           }
         : { turnId, state: 'running', startedAt, ...requested, userItemId }
     ),
