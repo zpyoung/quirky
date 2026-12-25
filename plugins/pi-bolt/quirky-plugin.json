@@ -36,10 +36,10 @@
             "check-plan",
             "check-correction",
             "trajectory",
+            "shorter-output",
             "pinned-context",
             "tool-selection",
-            "present",
-            "shorter-output"
+            "present"
           ]
         }
       }

@@ -49,9 +49,9 @@ until you turn them on, and the agent works the same without them:
 | `check-plan`       | Shows how many checks are open, and names the test files a run wrote so Quirky can plan a check for them.                                                                                         | Reads         |
 | `check-correction` | [Sends the agent back once](#correct-a-failed-check) when a check it ran failed.                                                                                                                  | Makes changes |
 | `trajectory`       | Observes tool calls, model requests and children for an activity trace. Quirky [collects none yet](../../docs/readme/plugin-sdk.md#capture-from-pi-bolt), so for now it only asks whether it may. | Reads         |
+| `shorter-output`   | [Sends long build logs and outdated file reads shorter](#shorter-output).                                                                                                                         | Makes changes |
 | `pinned-context`   | Adds what you pin to each request, and checks what was sent.                                                                                                                                      | Makes changes |
 | `tool-selection`   | [Shows the model only the tools a task needs](#choose-tools-for-a-task).                                                                                                                          | Makes changes |
-| `shorter-output`   | [Sends long build logs and outdated file reads shorter](#shorter-output).                                                                                                                         | Makes changes |
 | `present`          | Gives the agent a `present` tool that shows a short report with tables and numbers, or a decision, review, plan or benchmark.                                                                     | Makes changes |
 
 The checklist itself is a row Quirky writes in every chat whose repository lists

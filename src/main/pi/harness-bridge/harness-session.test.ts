@@ -283,10 +283,10 @@ it('takes back what an earlier process said once every module is off', async () 
       'check-plan',
       'check-correction',
       'trajectory',
+      'shorter-output',
       'pinned-context',
       'tool-selection',
-      'present',
-      'shorter-output'
+      'present'
     ]
   })
   session.close()

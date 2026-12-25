@@ -100,8 +100,8 @@ export const hostHarnessModules = (
   checkPlan,
   checkCorrection,
   trajectoryModule(trace),
+  shorterOutputModule(records.keptOutputs, qualifies),
   pinnedContextModule(chatContext),
   toolSelection,
-  present,
-  shorterOutputModule(records.keptOutputs, qualifies)
+  present
 ]

@@ -204,6 +204,41 @@ export type HarnessModuleMessages = {
     events: Record<never, never>
     commands: Record<never, never>
   }
+  'shorter-output': {
+    requests: {
+      /** The compacted conversations this build was shown to handle. */
+      terms: {
+        params: Record<string, never>
+        result: { nativeCompaction: boolean; signedCompaction: boolean }
+      }
+      /** One piece of an original, in order. The last one answers whether Quirky has it. */
+      keep: {
+        params: {
+          operation: string
+          tool: 'bash' | 'read'
+          path: string | null
+          revision: string
+          supersededBy: string | null
+          part: number
+          parts: number
+          text: string
+        }
+        result: { kept: boolean }
+      }
+      recall: {
+        params: {
+          operation?: string
+          path?: string
+          revision?: string
+          from?: number
+          to?: number
+        }
+        result: RecalledOutput
+      }
+    }
+    events: { 'request-shortened': { outputs: number; characters: number; stopped: boolean } }
+    commands: Record<never, never>
+  }
   'pinned-context': {
     requests: {
       effective: {
@@ -262,41 +297,6 @@ export type HarnessModuleMessages = {
       receipt: { params: PresentCall; result: { receipt: ViewReceipt | null } }
     }
     events: Record<never, never>
-    commands: Record<never, never>
-  }
-  'shorter-output': {
-    requests: {
-      /** The compacted conversations this build was shown to handle. */
-      terms: {
-        params: Record<string, never>
-        result: { nativeCompaction: boolean; signedCompaction: boolean }
-      }
-      /** One piece of an original, in order. The last one answers whether Quirky has it. */
-      keep: {
-        params: {
-          operation: string
-          tool: 'bash' | 'read'
-          path: string | null
-          revision: string
-          supersededBy: string | null
-          part: number
-          parts: number
-          text: string
-        }
-        result: { kept: boolean }
-      }
-      recall: {
-        params: {
-          operation?: string
-          path?: string
-          revision?: string
-          from?: number
-          to?: number
-        }
-        result: RecalledOutput
-      }
-    }
-    events: { 'request-shortened': { outputs: number; characters: number; stopped: boolean } }
     commands: Record<never, never>
   }
 }
