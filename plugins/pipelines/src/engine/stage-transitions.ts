@@ -246,6 +246,11 @@ export function applySettledDecisionToRun(
     stageState.status = stage.rounds ? 'in-round' : 'open'
   } else {
     stageState.status = stage.rounds ? 'in-round' : 'open'
+    const next = run.definition.stages[run.definition.stages.indexOf(stage) + 1]
+    if (run.oneOff && next) {
+      // locked when this stage's check passed, before the owner sent it back.
+      run.stages[next.id]!.lockedTest = null
+    }
   }
   return 'applied'
 }

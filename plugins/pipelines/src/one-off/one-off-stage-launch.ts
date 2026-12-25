@@ -44,6 +44,24 @@ function stageInstructions(stage: PipelineStage, role: StageSessionRole): string
 const DECLARE_TEST_INSTRUCTION =
   'Declare your reproduction test in the hand-over: testCommand runs from the repository root in a clean checkout without installed dependencies, so include any install step, and testFile is the test file itself. Quirky runs the command and keeps a copy of the file.'
 
+/** Names the test the fix is held to or, for an agent that declares one, the last one declared. */
+function reproductionTestNote(
+  run: PipelineRunRecord,
+  stage: PipelineStage,
+  declaresTest: boolean
+): string | null {
+  const reached = run.definition.stages.slice(0, run.definition.stages.indexOf(stage) + 1)
+  const test = reached
+    .map(({ id }) => (declaresTest ? run.stages[id]?.declaredTest : run.stages[id]?.lockedTest))
+    .findLast((candidate) => candidate)
+  if (!test) {
+    return null
+  }
+  return declaresTest
+    ? `An earlier agent declared the test ${test.testFilePath}, run with:\n${test.command}\nDeclare it again if it still shows the bug, or declare a better one.`
+    : `The reproduction test is ${test.testFilePath}, run with:\n${test.command}\nQuirky checks the fix with its own copy of that file, so leave the file as it is.`
+}
+
 /** Why the stage is being worked on again: the reviewer's findings, a failed check, or the owner's answer. */
 function revisionContext(state: StageRunState, role: StageSessionRole): string | null {
   const parts: string[] = []
@@ -59,8 +77,9 @@ function revisionContext(state: StageRunState, role: StageSessionRole): string |
       parts.push(
         `A reviewer rejected that work:\n${[verdict.summary, ...findings].join('\n').slice(0, REVIEW_FINDINGS_MAX)}`
       )
-    } else if (check?.outcome === 'failed' && check.reason !== 'missing_verdict') {
-      parts.push(`Its last check failed:\n${check.diagnostic}`)
+    } else if (check && check.outcome !== 'verified' && check.reason !== 'missing_verdict') {
+      const result = check.outcome === 'failed' ? 'failed' : 'could not finish'
+      parts.push(`Its last check ${result}:\n${check.diagnostic}`)
     }
     if (!reply && state.decisions.at(-1)?.optionId === 'send-back') {
       parts.push(
@@ -109,6 +128,7 @@ export function oneOffStageBrief(
     stage.gate.kind === 'reviewer' && role === 'check'
       ? `You are the reviewer. Record your verdict before handing the stage over:\nquirky plugin call quirky.pipelines stage_verdict --project ${JSON.stringify(run.projectKey)} --input '${verdictInput}' --json`
       : null,
+    reproductionTestNote(run, stage, declaresTest),
     declaresTest ? DECLARE_TEST_INSTRUCTION : null,
     `When this stage is done, hand it over so the pipeline can check it and move on:\nquirky plugin call quirky.pipelines stage_advance --project ${JSON.stringify(run.projectKey)} --input '${advanceInput}' --json`
   ]
@@ -148,7 +168,7 @@ function asksForRevision(state: StageRunState, decision: StageDecisionRecord): b
   if (decision.optionId === 'more-rounds') {
     return true
   }
-  if (decision.optionId === 'keep-trying') {
+  if (decision.optionId === 'keep-trying' || decision.optionId === 'retry') {
     return currentCheck(state)?.reason !== 'missing_verdict'
   }
   // a bare Send back leaves the stage to its own agent, which is still open unless a reviewer replaced it.
