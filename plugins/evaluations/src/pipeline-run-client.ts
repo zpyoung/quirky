@@ -1,8 +1,24 @@
+import { createHash } from 'node:crypto'
 import type { Context } from '@quirky/plugin-sdk'
 import { z } from 'zod'
+import {
+  artifactPageSchema,
+  outputsSchema,
+  reviewsSchema,
+  snapshotSchema,
+  timestamp,
+  token,
+  VERIFICATION_RECORDS,
+  verificationSchema,
+  type ArtifactPointer,
+  type ArtifactText,
+  type RunOutput,
+  type RunReview,
+  type RunSnapshot,
+  type VerificationRecord
+} from './run-evidence-records'
 
-const token = z.string().min(1).max(128)
-const timestamp = z.string().max(64)
+export type { ArtifactPointer, ArtifactText, RunOutput, RunReview, RunSnapshot, VerificationRecord }
 
 const costSchema = z.object({
   currency: z.string().min(1).max(16).nullable(),
@@ -68,6 +84,8 @@ export const stageSchema = z.object({
   sessions: z.array(
     z.object({
       sessionId: token,
+      /** Version 2 only: what this session's use is charged under. */
+      chargeId: token.optional(),
       memberKey: z.string().nullable(),
       role: z.string().max(64),
       attempt: z.number().int().nonnegative().nullable(),
@@ -152,6 +170,14 @@ export type PipelineRunClient = {
   list(projectKey: string, cursor: string | null): Promise<z.infer<typeof listSchema>>
   changes(projectKey: string, cursor: string | null): Promise<z.infer<typeof changesSchema>>
   detail(projectKey: string, runId: string): Promise<ProviderDetail>
+  /** The rest needs version 2. An older Pipelines throws `incompatible`. */
+  snapshot(projectKey: string, runId: string): Promise<RunSnapshot>
+  outputs(projectKey: string, runId: string): Promise<RunOutput[]>
+  /** Null when a review can't be read, because the others alone could look like a pass. */
+  reviews(projectKey: string, runId: string): Promise<RunReview[] | null>
+  /** Checks, findings and what became of them. Null stands for each one that can't be read. */
+  verification(projectKey: string, runId: string): Promise<(VerificationRecord | null)[]>
+  artifactText(projectKey: string, artifact: ArtifactPointer): Promise<ArtifactText>
 }
 
 // Host requests are capped at 64 KiB, so a page of summaries stays well under the contract's 100.
@@ -159,6 +185,8 @@ const LIST_PAGE = 25
 const CHANGES_PAGE = 100
 const MAX_DETAIL_PAGES = 20
 const MAX_DETAIL_RESTARTS = 3
+const EVIDENCE_PAGE = 50
+const MAX_EVIDENCE_PAGES = 40
 
 function requestFailure(error: unknown): Error {
   if (error instanceof ObservationDeadline) {
@@ -222,7 +250,13 @@ export function createPipelineRunClient(
 
   async function request<T>(
     projectKey: string,
-    name: 'runs.list' | 'runs.get' | 'runs.changes',
+    name:
+      | 'runs.list'
+      | 'runs.get'
+      | 'runs.changes'
+      | 'runs.snapshot'
+      | 'runs.evidence'
+      | 'artifacts.get',
     version: 1 | 2,
     input: Record<string, string | number>,
     schema: z.ZodType<T>
@@ -288,7 +322,81 @@ export function createPipelineRunClient(
     return first ? { run: first, stages, truncated: true } : null
   }
 
+  async function readEvidence<T>(
+    projectKey: string,
+    runId: string,
+    record: 'output' | 'review' | (typeof VERIFICATION_RECORDS)[number],
+    schema: z.ZodType<{ records: T[]; cursor: string | null }>
+  ): Promise<T[]> {
+    const records: T[] = []
+    let cursor: string | null = null
+    for (let page = 0; page < MAX_EVIDENCE_PAGES; page += 1) {
+      const found: { records: T[]; cursor: string | null } = await request(
+        projectKey,
+        'runs.evidence',
+        2,
+        { runId, record, limit: EVIDENCE_PAGE, ...after(cursor) },
+        schema
+      )
+      records.push(...found.records)
+      if (found.cursor === null) {
+        return records
+      }
+      cursor = found.cursor
+    }
+    throw new RunDetailUnavailable('too_large')
+  }
+
+  async function readArtifact(
+    projectKey: string,
+    { id, digest }: ArtifactPointer
+  ): Promise<ArtifactText> {
+    const parts: Buffer[] = []
+    let offset: number | null = 0
+    let promised = digest
+    while (offset !== null) {
+      const page: z.infer<typeof artifactPageSchema> = await request(
+        projectKey,
+        'artifacts.get',
+        2,
+        { artifactId: id, offset },
+        artifactPageSchema
+      )
+      if (page.state === 'unavailable') {
+        return { unavailable: page.reason }
+      }
+      if (page.nextOffset !== null && page.nextOffset <= offset) {
+        throw new ProviderUnavailable('unexpected_response')
+      }
+      promised ??= page.artifact.digest
+      parts.push(Buffer.from(page.base64, 'base64'))
+      offset = page.nextOffset
+    }
+    const body = Buffer.concat(parts)
+    const actual = createHash('sha256').update(body).digest('hex')
+    if (actual !== promised) {
+      return { unavailable: 'altered' }
+    }
+    return { text: body.toString('utf8'), digest: actual }
+  }
+
   return {
+    snapshot: (projectKey, runId) =>
+      request(projectKey, 'runs.snapshot', 2, { runId }, snapshotSchema),
+    outputs: (projectKey, runId) => readEvidence(projectKey, runId, 'output', outputsSchema),
+    reviews: async (projectKey, runId) => {
+      const records = await readEvidence(projectKey, runId, 'review', reviewsSchema)
+      const reviews = records.filter((record) => record !== null)
+      return reviews.length === records.length ? reviews : null
+    },
+    verification: async (projectKey, runId) => {
+      const records: (VerificationRecord | null)[] = []
+      for (const record of VERIFICATION_RECORDS) {
+        records.push(...(await readEvidence(projectKey, runId, record, verificationSchema)))
+      }
+      return records
+    },
+    artifactText: readArtifact,
     list: (projectKey, cursor) =>
       requestRuns(projectKey, 'runs.list', { limit: LIST_PAGE, ...after(cursor) }, listSchema),
     changes: (projectKey, cursor) =>

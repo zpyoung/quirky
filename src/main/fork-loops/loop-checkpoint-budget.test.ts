@@ -122,11 +122,13 @@ describe('checkpoints of a loop that pays for its attempts', () => {
     ])
   })
 
-  it('restores nothing under a turn that may still be running, until the loop is stopped', async () => {
-    const workspace = createWorkspace('git', { 'score.txt': '100\n' })
+  /** The second turn makes things worse and outlasts its time, and nobody sees its agent stop. */
+  async function runTurnThatDoesNotStop() {
+    const workspace = createWorkspace('git', { 'score.txt': '100\n', 'app.txt': 'first\n' })
     const h = createCheckpointHarness({
       workspace,
       paid: true,
+      policy: { recovery: 'automatic' },
       config: { caps: { maxActiveMinutes: 10 }, budget: { required: ['time'] } },
       work: [() => workspace.write('score.txt', '70\n')]
     })
@@ -139,6 +141,28 @@ describe('checkpoints of a loop that pays for its attempts', () => {
     })
     await h.run()
     expect(h.row().pauseDetail).toBe('turn-did-not-stop')
+    return { h, workspace }
+  }
+
+  it('does not go back by itself after a turn that may have written on', async () => {
+    const { h, workspace } = await runTurnThatDoesNotStop()
+    workspace.write('app.txt', 'late\n')
+    h.store.updateLoop('loop-1', {
+      config: { ...h.row().config, caps: { maxActiveMinutes: 60, maxIterations: 3 } }
+    })
+    await h.service.resume('loop-1')
+    await h.settled()
+
+    expect(h.row()).toMatchObject({
+      pauseReason: 'checkpoint-recovery',
+      pauseDetail: expect.stringContaining('an iteration whose end is not known')
+    })
+    expect(h.recording.store.listRestores('loop-1')).toMatchObject([{ state: 'conflict' }])
+    expect(workspace.read('score.txt')).toBe('90\n')
+  })
+
+  it('restores nothing under a turn that may still be running, until the loop is stopped', async () => {
+    const { h, workspace } = await runTurnThatDoesNotStop()
 
     const restore = async () => {
       const { token, files } = await h.checkpoints.preview('loop-1', 2)

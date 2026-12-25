@@ -19,6 +19,7 @@ import { startWorker } from './worker-process.mjs'
 
 const A = 'plan: edit:a'
 const B = 'plan: edit:b'
+const FAILED_EDIT = 'apply_edit failed'
 
 /** The most workers that were alive at once, looked at every few milliseconds until `end`. */
 function watchWorkers(profile) {
@@ -55,6 +56,7 @@ const TAKEOVERS = [
     states: ['accepted', 'rejected', 'accepted'],
     edits: ['b']
   },
+  { at: 'before the first edit is noted', point: 'edit:before-intent', edits: ['b'], fails: true },
   { at: 'before the first edit', point: 'edit:before-effect', edits: [], asks: true },
   {
     at: 'after the first edit, before its receipt',
@@ -71,7 +73,8 @@ const takeover = ({
   sent = ['one', A, B],
   states = sent.map(() => 'accepted'),
   edits,
-  asks = false
+  asks = false,
+  fails = false
 }) => ({
   name: `a second host's message is taken ${at}`,
   async run(context) {
@@ -104,6 +107,7 @@ const takeover = ({
     check('the worker of the first host was ended', profile.isRunning(replaced), false)
     check('the first host still runs', profile.isRunning(first.pid), true)
     check('a person is asked about an unproven edit', has(settled, 'Was this edit'), asks)
+    check('an edit that never began is shown as failed', has(settled, FAILED_EDIT), fails || asks)
     const { fence } = settled
     check('the second host has a later fence', fence > runtimeFence, true)
     const { pid } = await profile.workerProcess()
@@ -204,9 +208,10 @@ const race = (name, isRested) => ({
       made.filter((edit) => !wanted.includes(edit)),
       []
     )
+    const failed = texts(chat, 'tool').filter((text) => text === FAILED_EDIT).length
     check(
-      'an edit is missing only where the chat asks about one',
-      made.length === wanted.length || has(chat, 'Was this edit'),
+      'the chat shows every edit that was not made as failed',
+      failed >= wanted.length - made.length,
       true
     )
   }

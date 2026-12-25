@@ -4,6 +4,7 @@ import type { IterationSettlement } from './iteration-observer'
 import { LoopDatabase } from './loop-database'
 import { LoopDriver, type LoopDriverRuntime, type LoopEvidenceTools } from './loop-driver'
 import type { LoopAgentStatusRow } from './loop-driver-types'
+import { LoopHandoffRecords } from './loop-handoff-records'
 import { LoopStore } from './loop-store'
 
 const PANE_KEY = 'tab-0:leaf-0'
@@ -126,6 +127,7 @@ function createHarness(afterFirstIteration: () => void = () => undefined) {
         lastUserInput.at !== null && clock.now >= lastUserInput.at && lastUserInput.at >= since
     },
     tools,
+    handoffs: { records: new LoopHandoffRecords(database) },
     targets: async () => {
       throw new Error('no targets')
     },

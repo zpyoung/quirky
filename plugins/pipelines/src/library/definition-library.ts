@@ -2,7 +2,8 @@ import {
   PIPELINE_ID_REGEX,
   validateLibraryDefaults,
   type PipelineDefinition,
-  type PipelineValidationIssue
+  type PipelineValidationIssue,
+  type StageHandoff
 } from '../domain/pipeline-schema'
 import {
   definitionYamlPath,
@@ -16,7 +17,9 @@ import { INITIAL_STARTERS } from '../domain/pipeline-starters'
 import {
   applyPipelinePatchToYaml,
   diffYamlRevisions,
-  parsePipelineYaml
+  parsePipelineYaml,
+  withStageHandoffPolicy,
+  type StageHandoffPlace
 } from '../domain/pipeline-yaml'
 import type { TierOverrides } from '../domain/model-families'
 import { sha256Hex, type PipelinesDb } from '../store/pipelines-db'
@@ -285,6 +288,29 @@ export class DefinitionLibrary {
       expectedRevision: input.expectedRevision,
       actor: input.actor,
       summary: input.summary ?? 'Updated pipeline definition'
+    })
+  }
+
+  saveStageHandoff(
+    projectKey: string,
+    input: StageHandoffPlace & {
+      id: string
+      policy: StageHandoff['policy'] | null
+      expectedRevision: number
+      actor: string
+    }
+  ): StoredDefinition {
+    const current = this.get(projectKey, input.id)
+    const rawYaml = current && withStageHandoffPolicy(current.rawYaml, input, input.policy)
+    if (!rawYaml) {
+      throw new LibraryError('not_found', `Stage "${input.stageId}" not found.`)
+    }
+    return this.saveYaml(projectKey, {
+      id: input.id,
+      rawYaml,
+      expectedRevision: input.expectedRevision,
+      actor: input.actor,
+      summary: 'Changed what new agent sessions inherit'
     })
   }
 

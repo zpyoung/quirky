@@ -32,6 +32,9 @@ import { createLoopCheckpointRecording } from './loop-checkpoint-recording'
 import { runLoopCheck } from './loop-check'
 import { loopBudgetSummary } from './loop-budget-accounting'
 import { LoopDatabase, LoopStoreError } from './loop-database'
+import { LoopHandoffRecords } from './loop-handoff-records'
+import { refereeHandoffAdvice } from './loop-referee'
+import { LoopRefereeRecords } from './loop-referee-records'
 import { diffSnapshots, snapshotWorkingTree } from './loop-diff'
 import type { LoopEvidenceTools, LoopTargets } from './loop-driver'
 import { evaluateIteration } from './loop-evaluator'
@@ -166,6 +169,7 @@ export function startLoops(
 ): LoopService {
   const database = new LoopDatabase(() => store.getProfileStorageDirectory())
   const loopStore = new LoopStore(database)
+  const refereeRecords = new LoopRefereeRecords(database)
   const inputAttribution = createInputAttribution(runtime)
   const rubricAssessor = createLoopRubricAssessor({ database })
   const ownerDecisions = createLoopOwnerDecisions({
@@ -221,6 +225,11 @@ export function startLoops(
       inputAttribution,
       tools,
       targets,
+      handoffs: {
+        records: new LoopHandoffRecords(database),
+        advice: refereeHandoffAdvice(loopStore, refereeRecords)
+      },
+      referee: { records: refereeRecords },
       flowQueries: createLoopFlowQueries(currentPluginService),
       checkpoints,
       propose: (loopId, proposal) => {

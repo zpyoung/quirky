@@ -14,8 +14,9 @@ import type { ScopeLeaseRecord, WorkstreamRecord } from '../domain/workstream-ty
 import type { WorkstreamsDb } from '../store/workstreams-db'
 import type { ScopeProviderPorts } from './scope-provider'
 import {
-  liveWorkerIds,
+  liveWorkers,
   markWorkersStopped,
+  noteWorkerStopAsked,
   oweWorkerStop,
   stopWorkerSession
 } from './scope-worker-stop'
@@ -348,7 +349,7 @@ export async function releaseScopeLease(
   const waitsForStop = params.outcome !== 'worktree-removed'
   const stillRunning = () => {
     const ws = stopsAgents && sessions ? heldRestrictedScope(db, lease) : null
-    return ws ? liveWorkerIds(ws) : []
+    return ws ? liveWorkers(ws).map(({ sessionId }) => sessionId) : []
   }
   const asked = new Set<string>()
   const notAsked = () => stillRunning().filter((sessionId) => !asked.has(sessionId))
@@ -359,6 +360,7 @@ export async function releaseScopeLease(
     await Promise.all(
       live.map(async (sessionId) => {
         asked.add(sessionId)
+        noteWorkerStopAsked(db, projectKey, sessionId, nowMs())
         const operationId = `scope-release-stop:${sessionId}`.slice(0, 128)
         if (await stopWorkerSession(sessions, projectKey, sessionId, operationId)) {
           stopped.add(sessionId)

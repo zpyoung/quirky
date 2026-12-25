@@ -1,4 +1,5 @@
 import type { ExecutionSnapshotStateResult } from '@quirky/plugin-sdk'
+import type { HandoffManifest } from '@quirky/plugin-sdk/handoff'
 import type {
   AttemptRecord,
   LaunchSnapshot,
@@ -36,6 +37,7 @@ export type SuppliedResource = Omit<ResourceInput, 'content'> & {
 export type WorkerAttempt = {
   operationId: string
   member: ScopeMember
+  attempt: number
   round: number
   role: StageSessionRole
   cast: { agent: string; model: string | null; effort: string | null; family: string }
@@ -45,6 +47,8 @@ export type WorkerAttempt = {
   relaunchOf: string | null
   checkpoint: ExecutionSnapshotStateResult | null
   resources: readonly SuppliedResource[]
+  /** Set when the stage chose what this session inherits. */
+  handoff?: HandoffManifest
 }
 
 /** Records what each run was given and did. It never decides anything for the engine. */
@@ -87,7 +91,12 @@ export class RunEvidence {
             state,
             artifacts: this.artifacts,
             requirements: 'unknown' in snapshot ? null : snapshot.requirements,
-            isNew: (key) => !written.has(key)
+            isNew: (key) => !written.has(key),
+            attemptRound: (key) =>
+              this.ledger
+                .records(run.projectKey, run.runId)
+                .filter((record) => record.record === 'attempt')
+                .find((record) => record.key === key)?.round
           })) {
             // One record that can't be saved must not take the ones after it along.
             this.withoutStoppingTheRun(run, () =>
@@ -136,12 +145,11 @@ export class RunEvidence {
   recordRefusedLaunch(
     run: PipelineRunRecord,
     stage: PipelineStage,
-    member: Pick<ScopeMember, 'memberKey' | 'hostId'> & Pick<WorkerAttempt, 'round'>,
+    member: Pick<ScopeMember, 'memberKey' | 'hostId'> & Pick<WorkerAttempt, 'attempt' | 'round'>,
     key: string,
     reason: string,
     at: string
   ): void {
-    const state = run.stages[stage.id]!
     this.withoutStoppingTheRun(run, () =>
       this.ledger.append(run.projectKey, run.runId, {
         record: 'launch',
@@ -149,7 +157,7 @@ export class RunEvidence {
         at,
         stageId: stage.id,
         member: { key: member.memberKey, host: member.hostId },
-        attempt: state.attempts + 1,
+        attempt: member.attempt,
         round: member.round,
         attemptKey: key,
         outcome: 'refused',
@@ -158,6 +166,32 @@ export class RunEvidence {
         model: { unknown: 'not_started' },
         chargeId: null
       })
+    )
+  }
+
+  /** Which session each handoff started, for the run's own history page. */
+  handoffs(projectKey: string, runId: string) {
+    const records = this.ledger.records(projectKey, runId)
+    const sessions = new Map(
+      records.flatMap((record) =>
+        record.record === 'launch' && record.attemptKey
+          ? [[record.attemptKey, record.sessionId] as const]
+          : []
+      )
+    )
+    return records.flatMap((record) =>
+      record.record === 'attempt' && record.handoff
+        ? [
+            {
+              sessionId: sessions.get(record.key) ?? null,
+              resetReason: record.resetReason,
+              policy: record.handoff.policy,
+              passed: record.handoff.inputs.length,
+              withheld: record.handoff.audit.withheld,
+              gaps: record.handoff.isolation.gaps
+            }
+          ]
+        : []
     )
   }
 
@@ -261,17 +295,18 @@ export class RunEvidence {
       at,
       stageId: stage.id,
       member: { key: member.memberKey, host: member.hostId },
-      attempt: state.attempts + 1,
+      attempt: worker.attempt,
       round: worker.round,
       role: worker.role,
       parent: previous.at(-1)?.key ?? null,
       resetReason: resetReason(state, worker, previous),
-      policy: {
+      policy: worker.handoff?.policy ?? {
         requested: worker.continueRequested ? 'continue' : 'fresh',
         effective: 'fresh',
         reason: worker.continueRequested ? 'continue_not_supported' : null,
         revision: SESSION_POLICY_REVISION
       },
+      ...(worker.handoff ? { handoff: worker.handoff } : {}),
       checkpoint:
         checkpoint?.state === 'git' && checkpoint.headOid
           ? { commit: checkpoint.headOid, changes: checkpoint.dirty ? 'uncommitted' : 'clean' }
@@ -334,6 +369,9 @@ function resetReason(
 ): string {
   if (worker.relaunchOf) {
     return 'relaunched'
+  }
+  if (worker.handoff?.inputs.some(({ kind }) => kind === 'steering')) {
+    return 'owner-answered'
   }
   if (worker.role === 'check') {
     return 'review-requested'

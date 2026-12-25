@@ -2,6 +2,7 @@ import {
   objectiveAttempts,
   projectObjectiveReports
 } from '../../../shared/fork-heimdall-objective/decision-context'
+import { acceptsDependencyRequests } from '../../../shared/fork-heimdall-objective/dependency-wait-types'
 import type {
   JudgmentReportEvidence,
   ObjectiveNodeProjection,
@@ -165,9 +166,11 @@ export async function readObjectiveJudgmentReports(args: {
                 attemptFingerprint: origin.attempt.fingerprint,
                 mailboxReportPath: projectedReport.reportPath,
                 role: 'implementer',
-                taskKey: candidate.node.taskKey
+                taskKey: candidate.node.taskKey,
+                acceptsDependencyRequest: acceptsDependencyRequests(args.world.contract)
               })
-        if (!read.ok) {
+        // a report that asks to wait describes unfinished work
+        if (!read.ok || 'dependencyRequest' in read) {
           continue
         }
         const report = parseAndValidateImplementerReport(
@@ -195,7 +198,8 @@ export async function readObjectiveJudgmentReports(args: {
           target: args.target,
           attemptFingerprint: origin.attempt.fingerprint,
           mailboxReportPath: projectedReport.reportPath,
-          role: 'reviewer'
+          role: 'reviewer',
+          ...(args.world.requirements ? { tracksRequirements: true } : {})
         })
         if (!read.ok) {
           continue

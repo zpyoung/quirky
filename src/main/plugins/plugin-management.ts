@@ -15,7 +15,7 @@ import type {
   PluginManageResult
 } from '../../shared/rpc-contract/plugins-params'
 import { PLUGIN_COMMIT_PATTERN } from '../../shared/plugins/plugin-install-lockfile'
-import { pluginStorageRoot, pluginDataDir } from './plugin-storage-store'
+import { pluginStoreRoots, pluginDataDir } from './plugin-storage-store'
 import {
   isInvalidDiscoveredPlugin,
   getPluginsDataDir,
@@ -155,7 +155,7 @@ async function manage(
     ) {
       throw new Error('stale_generation')
     }
-    const directory = pluginStorageRoot(
+    const { pluginsDataDir, secretsDataDir } = pluginStoreRoots(
       getPluginsDataDir(options.profileDirectory ?? options.userDataPath),
       current
     )
@@ -166,7 +166,9 @@ async function manage(
     ) {
       throw new Error('stale_generation')
     }
-    await rm(pluginDataDir(directory, pluginKey), { force: true, recursive: true })
+    for (const directory of new Set([pluginsDataDir, secretsDataDir])) {
+      await rm(pluginDataDir(directory, pluginKey), { force: true, recursive: true })
+    }
     return { pluginKey, generation: null, revision: current.revision }
   }
   if (status().generation !== request.expectedGeneration) {

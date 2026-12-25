@@ -34,13 +34,14 @@ import {
   type LoopAttemptCost
 } from './loop-budget-accounting'
 import {
-  foldAll,
   LOOP_ALLOWANCE_ID,
+  loopBudgetTotals,
   recordPastSpending,
   type LoopBudgetRead
 } from './loop-budget-state'
 import type { LoopBudgetStore, LoopBudgetTransaction } from './loop-budget-store'
 import {
+  freshStartOperation,
   planCall,
   planWorker,
   sharedTimeOperation,
@@ -348,6 +349,31 @@ export class LoopBudgetLedger {
     }
   }
 
+  /** Whether the loop's limit on fresh starts allows another. */
+  allowsFreshStart(loop: StoredLoop): boolean {
+    const { used, limit } = loopBudgetTotals(this.store.read(loop).state).resets
+    return limit === null || used < limit
+  }
+
+  /** Counts a fresh start that was decided on after `slot`, once. */
+  recordFreshStart(loopId: string, slot: AttemptSlot, explanation: string): void {
+    this.store.update(loopId, (transaction) => {
+      const operation = freshStartOperation(loopId, slot)
+      const { opId } = operation
+      if (!transaction.state.operations[opId]) {
+        const now = this.now()
+        transaction.replace(
+          recordPastSpending(transaction.state, [
+            { type: 'reserve', operation, now },
+            { type: 'dispatch', opId, now },
+            { type: 'finish', opId, quality: 'reported', activeMs: 0 }
+          ]),
+          { opId, ...slot, explanation }
+        )
+      }
+    })
+  }
+
   /** Waiting on a schedule, a reset or a person is shown but never charged. */
   addExternalWait(loopId: string, ms: number): void {
     if (Math.round(ms) > 0) {
@@ -533,17 +559,15 @@ export class LoopBudgetLedger {
     const total = (existing?.activeMs ?? 0) + added
     const finish: BudgetEvent = { type: 'finish', opId, quality: 'reported', activeMs: total }
     transaction.replace(
-      recordPastSpending(state, (unlimited) =>
-        foldAll(
-          unlimited,
-          existing && wasSent(existing)
-            ? [finish]
-            : [
-                { type: 'reserve', operation: sharedTimeOperation(loop.id), now: this.now() },
-                { type: 'dispatch', opId, now: this.now() },
-                finish
-              ]
-        )
+      recordPastSpending(
+        state,
+        existing && wasSent(existing)
+          ? [finish]
+          : [
+              { type: 'reserve', operation: sharedTimeOperation(loop.id), now: this.now() },
+              { type: 'dispatch', opId, now: this.now() },
+              finish
+            ]
       ),
       { opId, n: null, attempt: null, explanation: 'Watching, and launches that sent nothing.' }
     )

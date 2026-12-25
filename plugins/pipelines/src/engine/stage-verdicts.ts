@@ -9,6 +9,7 @@ import type { ScopeMember } from '../contracts/workstreams-scope-v1'
 import type { PipelineStage } from '../domain/pipeline-schema'
 import { findingName, storeFindings, type ReportedFinding } from '../replay/reported-findings'
 import { reviewKey } from '../replay/stage-records'
+import { declaredReporter } from './reviewer-report-id'
 import type { PipelineRunRecord, StageVerdict } from './run-state'
 import type { PipelineRunStore } from './run-store'
 import type { WorkstreamsScopePort } from './scope-port'
@@ -42,6 +43,7 @@ export async function commitStageVerdicts(
       unpinnedReason?: StageVerdict['unpinnedReason']
     }[]
     independenceUnchecked: boolean
+    handoffId?: string
     /** What the workspaces held, so a round-cap card names the commits an accept answers for. */
     observed?: { members: readonly ScopeMember[]; reads: MemberObservations }
   }
@@ -58,6 +60,7 @@ export async function commitStageVerdicts(
   const expectedRevision = run.revision
   const reported = input.findingKeys ?? []
   const keys = reported.map(findingName)
+  const reporter = input.handoffId ? declaredReporter(run, stage.id, input.handoffId) : {}
   for (const member of input.members) {
     stageState.verdicts.push({
       round: stageState.round,
@@ -80,7 +83,8 @@ export async function commitStageVerdicts(
         },
         reported
       ),
-      ...(input.independenceUnchecked ? { independenceUnchecked: true } : {})
+      ...(input.independenceUnchecked ? { independenceUnchecked: true } : {}),
+      ...reporter
     })
   }
 

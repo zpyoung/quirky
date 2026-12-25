@@ -7,6 +7,7 @@ import {
   projectObjectiveReports,
   type ObjectiveAttempt
 } from '../../shared/fork-heimdall-objective/decision-context'
+import { acceptsDependencyRequests } from '../../shared/fork-heimdall-objective/dependency-wait-types'
 import type {
   ObjectivePendingReport,
   ObjectiveWorld
@@ -67,7 +68,8 @@ async function failingCriteriaFromReport(args: {
       attemptFingerprint: args.attemptFingerprint,
       mailboxReportPath: args.reportPath,
       role: 'implementer',
-      taskKey: args.taskKey
+      taskKey: args.taskKey,
+      acceptsDependencyRequest: acceptsDependencyRequests(args.binding.contract)
     })
     if (!read.ok) {
       return []

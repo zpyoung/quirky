@@ -524,7 +524,7 @@ const HOST_CLOSES: {
       return () => scopes.push(LOCAL_FOLDER.projectKey)
     }
   },
-  { name: 'Workstreams is reloaded', close: (host) => host.remove('workstreams') }
+  { name: 'Workstreams is reloaded', close: (host) => host.disable('workstreams') }
 ]
 
 it.each(HOST_CLOSES)(

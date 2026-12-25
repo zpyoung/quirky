@@ -34,10 +34,13 @@ function setup(adaptive: Partial<AdaptiveDraft>): LoopSetupDraft {
     checkRunWhen: 'every-iteration',
     evaluatorCondition: '',
     protectedPaths: '',
+    handoffPolicy: 'session',
+    handoffFiles: '',
     noProgress: true,
     checkpointCommits: false,
     askBeforeNext: false,
     resumeAtLimitReset: false,
+    referee: 'off',
     adaptive: { ...createAdaptiveDraft(), enabled: true, ...adaptive }
   }
 }

@@ -1,9 +1,18 @@
 import { Badge } from '@/components/ui/badge'
 import { translate } from '@/i18n/i18n'
 import type {
+  ObjectiveDetailRequirement,
   ObjectiveDetailRequirements,
   RequirementCoverageState
 } from '../../../shared/fork-heimdall-objective/requirement-contract'
+import {
+  requirementProgress,
+  requirementVerificationEntry
+} from '../../../shared/fork-heimdall-objective/requirement-delivery-summary'
+import type {
+  RequirementVerdict,
+  RequirementVerificationEntry
+} from '../../../shared/fork-heimdall-objective/requirement-verification'
 
 function coverageLabel(coverage: RequirementCoverageState): string {
   switch (coverage) {
@@ -14,6 +23,85 @@ function coverageLabel(coverage: RequirementCoverageState): string {
     case 'uncovered':
       return translate('fork.heimdallObjective.requirements.uncovered', 'No task')
   }
+}
+
+function verdictLabel(verdict: RequirementVerdict): string {
+  switch (verdict) {
+    case 'met':
+      return translate('fork.heimdallObjective.requirements.verdictMet', 'Verified')
+    case 'partial':
+      return translate('fork.heimdallObjective.requirements.verdictPartial', 'Partly met')
+    case 'missing':
+      return translate('fork.heimdallObjective.requirements.verdictMissing', 'Not met')
+    case 'unverified':
+      return translate('fork.heimdallObjective.requirements.verdictUnverified', 'Not verified')
+  }
+}
+
+/** Explains a verdict the badge alone would leave open: a gap, or a result that no longer applies. */
+function verdictNote({ verdict, recorded, reason }: RequirementVerificationEntry): string | null {
+  if (verdict === 'unverified' && recorded !== null && recorded !== 'unverified') {
+    return translate(
+      'fork.heimdallObjective.requirements.reviewLapsed',
+      'A review said “{{verdict}}”, but it no longer covers the current files.',
+      { verdict: verdictLabel(recorded) }
+    )
+  }
+  return verdict === 'met' ? null : reason
+}
+
+function requirementProgressLabel(requirements: ObjectiveDetailRequirements): string {
+  const { required, planned, verified } = requirementProgress(requirements)
+  return verified === null
+    ? translate(
+        'fork.heimdallObjective.requirements.progressUnverifiable',
+        '{{planned}} of {{required}} planned · verification not available',
+        { planned, required }
+      )
+    : translate(
+        'fork.heimdallObjective.requirements.progress',
+        '{{planned}} of {{required}} planned · {{verified}} of {{required}} verified',
+        { planned, required, verified }
+      )
+}
+
+function RequirementRow({
+  requirement,
+  entry
+}: {
+  requirement: ObjectiveDetailRequirement
+  entry: RequirementVerificationEntry | null
+}): React.JSX.Element {
+  const note = entry && verdictNote(entry)
+  return (
+    <li className="flex items-start gap-2 px-3 py-2 text-xs">
+      <span className="font-mono text-[11px] text-muted-foreground">{requirement.id}</span>
+      <div className="min-w-0 flex-1">
+        <p className="break-words text-foreground">{requirement.excerpt}</p>
+        {requirement.taskKeys.length > 0 ? (
+          <p className="mt-0.5 break-words font-mono text-[11px] text-muted-foreground">
+            {requirement.taskKeys.join(', ')}
+          </p>
+        ) : null}
+        {note ? <p className="mt-0.5 break-words text-muted-foreground">{note}</p> : null}
+      </div>
+      <div className="flex shrink-0 flex-wrap justify-end gap-1">
+        {requirement.required ? null : (
+          <Badge variant="outline">
+            {translate('fork.heimdallObjective.requirements.optional', 'Optional')}
+          </Badge>
+        )}
+        <Badge variant={requirement.coverage === 'planned' ? 'secondary' : 'outline'}>
+          {coverageLabel(requirement.coverage)}
+        </Badge>
+        {entry ? (
+          <Badge variant={entry.verdict === 'met' ? 'secondary' : 'outline'}>
+            {verdictLabel(entry.verdict)}
+          </Badge>
+        ) : null}
+      </div>
+    </li>
+  )
 }
 
 function requirementNotices(requirements: ObjectiveDetailRequirements): string[] {
@@ -107,27 +195,18 @@ export function ObjectiveRequirements({
         </p>
       ))}
       {requirements.requirements.length > 0 ? (
+        <p className="mb-2 text-xs tabular-nums text-muted-foreground">
+          {requirementProgressLabel(requirements)}
+        </p>
+      ) : null}
+      {requirements.requirements.length > 0 ? (
         <ol className="divide-y divide-border rounded-md border border-border bg-muted/10">
           {requirements.requirements.map((requirement) => (
-            <li key={requirement.id} className="flex items-start gap-2 px-3 py-2 text-xs">
-              <span className="font-mono text-[11px] text-muted-foreground">{requirement.id}</span>
-              <div className="min-w-0 flex-1">
-                <p className="break-words text-foreground">{requirement.excerpt}</p>
-                {requirement.taskKeys.length > 0 ? (
-                  <p className="mt-0.5 break-words font-mono text-[11px] text-muted-foreground">
-                    {requirement.taskKeys.join(', ')}
-                  </p>
-                ) : null}
-              </div>
-              {requirement.required ? null : (
-                <Badge variant="outline">
-                  {translate('fork.heimdallObjective.requirements.optional', 'Optional')}
-                </Badge>
-              )}
-              <Badge variant={requirement.coverage === 'planned' ? 'secondary' : 'outline'}>
-                {coverageLabel(requirement.coverage)}
-              </Badge>
-            </li>
+            <RequirementRow
+              key={requirement.id}
+              requirement={requirement}
+              entry={requirementVerificationEntry(requirements, requirement)}
+            />
           ))}
         </ol>
       ) : null}

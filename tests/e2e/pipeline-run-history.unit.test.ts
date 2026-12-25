@@ -279,7 +279,7 @@ async function savePipeline(
   f: Awaited<ReturnType<typeof setup>>,
   id: string,
   name: string,
-  buildOutputs: string[] = []
+  build: string[] = []
 ) {
   await f.call('definitions_create', { id, starter: 'blank' })
   const saved = await f.act('definition.saveYaml', {
@@ -292,11 +292,11 @@ async function savePipeline(
       '  - id: build',
       '    name: Build',
       '    prompt: Build it.',
+      ...build,
       '    gate:',
       '      kind: evidence',
       '      check: tests-pass',
       '      command: pnpm test',
-      ...buildOutputs,
       '  - id: polish',
       '    name: Polish',
       '    prompt: Polish it.',
@@ -404,6 +404,46 @@ it('keeps every attempt of a retried one-off, and what its agents cost, after it
   expect(page()).toContain('Attempt 1 · claude / sonnet')
   expect(page()).toContain('FAIL cart.test.ts')
   expect(page()).toContain('stage approval · withdrawn')
+})
+
+it('replaces the agent after a failed check and says in the run what the new one was given', async () => {
+  const f = await setup()
+  await savePipeline(f, 'ship', 'Ship', [
+    '    handoff:',
+    '      policy: evidence-only',
+    '    referee:',
+    '      mode: advise'
+  ])
+  const { run } = z.object({ run: z.object({ runId: z.string() }) }).parse(
+    await f.call('one_off_start', {
+      operationId: 'cart',
+      workspaceId: `worktree:${worktreeId}`,
+      pipelineId: 'ship',
+      goal: 'Fix the cart total'
+    })
+  )
+  Object.assign(f.check, { exitCode: 1, stderr: 'FAIL cart.test.ts' })
+  await f.call('stage_advance', { runId: run.runId, stageId: 'build' })
+  await f.tick()
+  await f.tick()
+  expect((await f.detail(run.runId)).stages[0]?.sessions).toMatchObject([
+    { sessionId: 'sess-1' },
+    { sessionId: 'sess-2' }
+  ])
+
+  openPipelinesPanel((name, input) => f.command(name, input))
+  const shown = (text: RegExp) =>
+    [...document.querySelectorAll('button')].find((node) => text.test(node.textContent ?? ''))
+  await vi.waitFor(() => expect(shown(/^Ship \(r2\)$/)).toBeTruthy())
+  shown(/^Run History$/)!.click()
+  shown(/^Ship · running/)!.click()
+  const page = () => document.getElementById('view-root')!.textContent
+  await vi.waitFor(() => expect(page()).toContain('Session sess-2'))
+  expect(page()).toContain('Started with: Evidence only')
+  expect(page()).toContain('It shared the workspace with earlier agents')
+  expect(page()).toContain(
+    'Attempt 1 · Advice: keep going (still exploring) · Not followed: low confidence'
+  )
 })
 
 it('offers a run and what its finished stages wrote for saving, and opens them again', async () => {

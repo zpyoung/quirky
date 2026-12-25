@@ -26,7 +26,8 @@ let beforeCommand: (id: string, input: unknown) => Promise<void> | void
 async function open() {
   const call = await preparePlugin(
     plugin,
-    manifest.contributes.commands.map(({ id }: { id: string }) => id)
+    manifest.contributes.commands.map(({ id }: { id: string }) => id),
+    manifest.contributes.events.map(({ on }: { on: string }) => on)
   )
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the panel commands use only these supplied host capabilities.
   const context = {

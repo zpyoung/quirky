@@ -37,11 +37,12 @@ Node 22.24.0, linux. SIGKILL or SIGSTOP of real host and worker processes. Power
 | host quit in the middle of an answer, after 400 characters                | 10     | none   |
 | host quit in the middle of an answer, after 700 characters                | 10     | none   |
 | a second host that read the chat too early may not send                   | 10     | none   |
-| a second host's message is taken before the worker has the first message  | 16     | none   |
-| a second host's message is taken before the first message is saved        | 16     | none   |
-| a second host's message is taken before the first edit                    | 16     | none   |
-| a second host's message is taken after the first edit, before its receipt | 16     | none   |
-| a second host's message is taken after the first edit                     | 16     | none   |
+| a second host's message is taken before the worker has the first message  | 17     | none   |
+| a second host's message is taken before the first message is saved        | 17     | none   |
+| a second host's message is taken before the first edit is noted           | 17     | none   |
+| a second host's message is taken before the first edit                    | 17     | none   |
+| a second host's message is taken after the first edit, before its receipt | 17     | none   |
+| a second host's message is taken after the first edit                     | 17     | none   |
 | two hosts send to one chat at the same moment                             | 12     | none   |
 | two hosts send at the same moment while no worker runs                    | 12     | none   |
 | two hosts start together on work that is due                              | 9      | none   |
@@ -66,9 +67,9 @@ Node 22.24.0, linux. SIGKILL or SIGSTOP of real host and worker processes. Power
 
 Some of these depend on timing. In this run:
 
-- host killed in the middle of an answer, after 150 characters. Shown 208 characters, saved 424.
-- host quit in the middle of an answer, after 150 characters. Shown 212 characters, saved 244.
-- host quit in the middle of an answer, after 400 characters. Shown 476 characters, saved 476.
-- host quit in the middle of an answer, after 700 characters. Shown 708 characters, saved 748.
+- host killed in the middle of an answer, after 150 characters. Shown 208 characters, saved 400.
+- host quit in the middle of an answer, after 150 characters. Shown 200 characters, saved 232.
+- host quit in the middle of an answer, after 400 characters. Shown 472 characters, saved 472.
+- host quit in the middle of an answer, after 700 characters. Shown 748 characters, saved 748.
 - two hosts send to one chat at the same moment. Taken: the message from-a.
 - two hosts send at the same moment while no worker runs. Taken: the message from-a and the message from-b.

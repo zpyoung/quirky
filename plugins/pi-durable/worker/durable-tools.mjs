@@ -36,6 +36,7 @@ function createEditTool({ world, hold, recordsIntents, editPauses }) {
     parameters: obj({ operation: str() }),
     async execute({ operation }, api, context) {
       world.log('edit.begin', { receipt: String(api.taskId) })
+      hold('edit:before-intent')
       if (recordsIntents) {
         await recordIntent(api, operation, context)
       }

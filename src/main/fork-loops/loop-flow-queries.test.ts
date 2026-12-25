@@ -178,3 +178,20 @@ it('sends nothing when the loop is stopped while it asks', async () => {
   expect(h.prompts).toEqual([])
   expect(h.row().state).toBe('stopped')
 })
+
+it('gives its evidence to each new worker, whatever the handoff policy withholds', async () => {
+  for (const policy of ['handoff', 'evidence-only', 'clean'] as const) {
+    let asked = 0
+    const h = createHarness({
+      checks: [FAIL, PASS],
+      config: { flowQueries: true, handoff: { version: 1, policy } },
+      flowQueries: async () => `evidence ${(asked += 1)}`
+    })
+    await h.run()
+    expect(h.row().state).toBe('completed')
+    expect(h.prompts.map(({ prompt }) => prompt.match(/evidence \d/g))).toEqual([
+      ['evidence 1'],
+      ['evidence 2']
+    ])
+  }
+})

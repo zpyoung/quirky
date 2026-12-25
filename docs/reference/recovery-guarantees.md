@@ -21,7 +21,7 @@ records it before the effect and refuses to repeat an effect whose answer it doe
   [loop-send-exits.unit.test.ts](../../tests/e2e/recovery/loop-send-exits.unit.test.ts).
 - **A one-off Pipeline binds its one stage agent, or says it couldn't confirm it.** An unanswered launch is
   saved, asked again under the same id and never reported as an agent at work, and its stage can't be advanced
-  meanwhile. **Fixture**:
+  meanwhile. On a stage with a handoff, a report from the agent sends the request again at once. **Fixture**:
   [worker-launch-exits.unit.test.ts](../../tests/e2e/recovery/worker-launch-exits.unit.test.ts).
 - **Stopping a one-off stops its agent before its workspace is freed.** While the host can't confirm the stop,
   the run stays stopped, the workspace stays held and the release is retried. **Fixture**:
@@ -125,6 +125,18 @@ kills one between a journal row and the replay position.
 | Observations        | None for an effect: nothing looks up an `uncertain` receipt, so [the shared rule](../../src/main/plugins/plugin-effect-receipts.ts) holds it as unknown. A wait is settled by a signal or its deadline, and its wake repeats until the next checkpoint                                  |
 | Terminal states     | `done`, cancelled. `paused` after five attempts. A wait ends as `signal`, `timeout` or `cancelled`                                                                                                                                                                                      |
 
+### Plugin waits on a CI check
+
+|                     |                                                                                                                                                                                      |
+| ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Storage owner       | The same store as plugin jobs ([check waits](../../src/main/plugins/plugin-check-waits.ts))                                                                                          |
+| Stable key          | The key of the job wait it feeds, bound to one provider, repository, run, attempt, check and revision                                                                                |
+| Write order         | Wait and parked job in one transaction → provider read → evidence saved → workspace and published head read again → signal, wake and `delivered` in one transaction                  |
+| Lease or generation | The task generation that the plugin's controller reports. A later one cancels earlier waits and wakes                                                                                |
+| Recovery entry      | [The reconciler](../../src/main/plugins/plugin-check-reconciler.ts), on the plugin scheduler's tick. The host has no webhook endpoint, so it reads again instead of replaying events |
+| Observations        | Provider reads only. Evidence older than 5 minutes, and a woken job whose workspace was read over a minute ago, are checked again before the job starts                              |
+| Terminal states     | `delivered`, or `closed` with a reason and no wake                                                                                                                                   |
+
 ### Host sessions that plugins start
 
 |                     |                                                                                                                                                                                                                           |
@@ -138,6 +150,24 @@ kills one between a journal row and the replay position.
 | Terminal states     | Launch succeeded or failed. A claimed launch with no result is refused as `agent_session_operation_unknown`                                                                                                               |
 
 **Test**: [agent-launch-replay.test.ts](../../src/main/runtime/rpc/methods/agent-launch-replay.test.ts).
+
+### Child work of a plugin run
+
+A plugin that requires `sessions.children@1` saves its run's children in
+[plugin-child-task-store.ts](../../src/main/plugins/plugin-child-task-store.ts), beside its jobs.
+
+- **An exit during a child's launch leaves one session and one reservation.** The attempt is saved before the
+  launch and carries the launch's operation ID, so the host finds the session again after a lost answer.
+  **Fixture**: [child-task-exits.unit.test.ts](../../tests/e2e/recovery/child-task-exits.unit.test.ts).
+- **A cancel is saved before anything is stopped.** After an exit the plugin has to send it again. Usage is
+  charged once whatever is repeated. **Fixture**: the same file.
+- **A child the host can't see keeps its run open and its workspace held.** That covers a chat without a status,
+  an unreachable host and a terminal that is no longer listed. **Test**:
+  [plugin-child-tasks.test.ts](../../src/main/plugins/plugin-child-tasks.test.ts).
+- **A lost lease doesn't free a workspace.** Another lease on it is refused until the writer is proven to have
+  stopped, and the lost lease admits no new child. **Test**: the same file.
+- **What is learned about a child can arrive in any order and more than once.** **Test**:
+  [child-task-contract.test.ts](../../src/shared/child-task-contract.test.ts).
 
 ### Issues
 
@@ -232,21 +262,22 @@ Lease takeover: [lease-store.test.ts](../../src/main/fork-heimdall/lease-store.t
 
 ### Native Loops
 
-|                     |                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
-| ------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Storage owner       | `fork-loops/loops.db` ([database](../../src/main/fork-loops/loop-database.ts))                                                                                                                                                                                                                                                                                                                                                                     |
-| Stable key          | `(loop_id, n, attempt)`. It isn't passed to the agent or the runtime as an operation id                                                                                                                                                                                                                                                                                                                                                            |
-| Write order         | Queue item taken → iteration row with an empty prompt → relaunch if needed → prompt text saved → send → check and checkpoint → iteration ended → queue item done ([driver](../../src/main/fork-loops/loop-driver.ts)). An adaptive loop adds: signals measured → observations saved → decision saved → acted on, and an item with its own evidence is done only after that decision ([runner](../../src/main/fork-loops/loop-objective-runner.ts)) |
-| Lease or generation | None for iterations. A restore holds the [workspace restore fence](../../src/main/native-chat/checkpoints/workspace-restore-fence.ts) that native chat rewind uses, and raises the loop's `restore_epoch`                                                                                                                                                                                                                                          |
-| Recovery entry      | `start` in [loop-service.ts](../../src/main/fork-loops/loop-service.ts). It closes open iterations as `interrupted` and pauses the loop. A restore left at `applying` is put back before anything else touches the loop                                                                                                                                                                                                                            |
-| Observations        | Terminal activity and whether the process is alive. Adaptive loops also store each measurement with the workspace state it describes; a state no one can confirm after a restart is measured again                                                                                                                                                                                                                                                 |
-| Terminal states     | `completed`, `stopped`. `paused` can be resumed                                                                                                                                                                                                                                                                                                                                                                                                    |
+|                     |                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
+| ------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Storage owner       | `fork-loops/loops.db` ([database](../../src/main/fork-loops/loop-database.ts))                                                                                                                                                                                                                                                                                                                                                                                   |
+| Stable key          | `(loop_id, n, attempt)`. It isn't passed to the agent or the runtime as an operation id                                                                                                                                                                                                                                                                                                                                                                          |
+| Write order         | Queue item taken → iteration row with an empty prompt → relaunch if needed → prompt text saved → send → check and checkpoint → iteration ended → queue item done ([iteration run](../../src/main/fork-loops/loop-iteration-run.ts)). An adaptive loop adds: signals measured → observations saved → decision saved → acted on, and an item with its own evidence is done only after that decision ([runner](../../src/main/fork-loops/loop-objective-runner.ts)) |
+| Lease or generation | None for iterations. A restore holds the [workspace restore fence](../../src/main/native-chat/checkpoints/workspace-restore-fence.ts) that native chat rewind uses, and raises the loop's `restore_epoch`                                                                                                                                                                                                                                                        |
+| Recovery entry      | `start` in [loop-service.ts](../../src/main/fork-loops/loop-service.ts). It closes open iterations as `interrupted` and pauses the loop. A restore left at `applying` is put back before anything else touches the loop                                                                                                                                                                                                                                          |
+| Observations        | Terminal activity and whether the process is alive. Adaptive loops also store each measurement with the workspace state it describes; a state no one can confirm after a restart is measured again                                                                                                                                                                                                                                                               |
+| Terminal states     | `completed`, `stopped`. `paused` can be resumed                                                                                                                                                                                                                                                                                                                                                                                                                  |
 
 A queue item goes back to pending instead of done when its agent printed `LOOP_BLOCKED` or `LOOP_DECIDE`.
 
 After a host restart nothing runs until a person resumes, and resuming repeats the interrupted iteration.
 An adaptive loop measures first and may finish without repeating it. With protected paths it always repeats
-it, and checks what every attempt since the last settled iteration touched.
+it if its prompt may have reached the agent, and checks what every attempt since the last settled iteration
+touched.
 **Test**: "pauses loops left running, closes their open iteration, and never auto-resumes" in
 [loop-service.test.ts](../../src/main/fork-loops/loop-service.test.ts), and "reproduces every stored decision
 after a restart" in
@@ -325,7 +356,8 @@ constraint. A commit by itself never makes a result the best. The policy is off 
   Another agent counts when its workspace is the same folder, or a folder workspace that overlaps it. One that
   sends no status reports counts only in the same workspace, and only if its terminal shows it at work when an
   iteration starts or ends. A file git may have ignored at the checkpoint is never taken for the loop's own,
-  because no tree says whether it was already there.
+  because no tree says whether it was already there. An iteration whose send couldn't be confirmed, or whose
+  live agent a stop couldn't interrupt, never counts as finished.
 - **Write order of a restore.** Take the fence → read everything again and compare it with the preview →
   copy each file about to change → save the restore as `applying` → write each file only if it still holds
   what was read → save `applied`, the new epoch and the step together. The index and `HEAD` are never written.
@@ -359,6 +391,117 @@ constraint. A commit by itself never makes a result the best. The policy is off 
 [loop-result-comparison.test.ts](../../src/main/fork-loops/loop-result-comparison.test.ts),
 [loop-restore-decision.test.ts](../../src/main/fork-loops/loop-restore-decision.test.ts) and
 [loop-restore-limits.test.ts](../../src/main/fork-loops/loop-restore-limits.test.ts).
+
+#### Loop handoffs
+
+A loop with `config.handoff` decides what each new session inherits through the
+[handoff contract](../../src/packages/plugin-sdk/handoff.d.ts), in place of `sessionPolicy`. It is off unless
+someone sets it, and with it off nothing here applies.
+
+- **A new attempt is not a resume.** A replacement always gets a new `(n, attempt)` and is told what earlier
+  attempts left open. The loop never replays a tool call or a suspended turn.
+- **Write order.** Policy and manifest saved as `prepared` → relaunch → pane saved on the loop, then
+  `launched` → prompt and the notes it carries saved → `sending` → write → `sent`
+  ([records](../../src/main/fork-loops/loop-handoff-records.ts)).
+- **After an exit.** A session in `launched` was sent nothing, so the next attempt uses it, unless an
+  attempt crashed in it. From `sending` on it may have the prompt, so it is closed and replaced, the user's notes go
+  back in the queue, and the replacement is told that the earlier attempt's outside effects are unresolved. An exit
+  after the agent process starts and before its pane is saved on the loop still leaves an agent with no loop.
+- **Two sessions at once.** If the replaced session can't be closed, the loop pauses as `handoff` and nothing is
+  sent to the new one until the old one is gone.
+- **When it pauses.** A withdrawn or changed checkpoint, a missing or changed required input, or a limit whose
+  spend is unknown pauses the loop with the reason. The queue item stays taken for the next attempt.
+- **What carries over.** Iterations, active time, cost, approvals and the agent's launch options stay on the loop
+  row; no handoff resets them.
+- **With a budget.** The attempt's budget is reserved before the handoff is prepared, and all sessions spend one
+  ledger. A pause as `handoff` gives the reservation back and files the attempt as `interrupted` at no cost. When
+  the budget refuses the prompt itself, the new session and the user's notes wait for the next attempt. The loop's
+  own agent can't resume a `handoff` pause.
+- **What isn't isolated.** A new session opens in the same folder and no provider reports what it remembers, so
+  every fresh handoff records `workspace_shared` and `memory_not_verified`.
+
+**Test**: [loop-iteration-handoff.test.ts](../../src/main/fork-loops/loop-iteration-handoff.test.ts) and
+[loop-paid-handoff.test.ts](../../src/main/fork-loops/loop-paid-handoff.test.ts).
+
+#### Pipeline handoffs
+
+A stage with `handoff` replaces its agent after a failed check, a send-back or a lost session, under the same
+contract. Without it, a one-off keeps the agent it has. Coordinators start a workstream's agents, so this covers
+one-off runs only.
+
+- **Write order.** Launch intent, and on the stage which start it belongs to, in one write → `scope.startWorker` →
+  session and intent settled together ([start](../../plugins/pipelines/src/engine/stage-launch.ts)). The intent is
+  the one every stage has. It alone says what was asked and whether it was answered; the stage keeps only which
+  intent it waits on and what a handoff adds: the steering notes, the number of asks and what was reported meanwhile.
+- **After an exit.** The next tick sends the saved intent again without reading its inputs or settings again, and
+  Workstreams answers with the same receipt. One session starts.
+- **A report before the answer.** A hand-over or review that names an unanswered start shows that its agent is at
+  work, so the intent is sent again at once ([repeat](../../plugins/pipelines/src/engine/stage-launch-repeat.ts)).
+  The report counts only if that is answered. Otherwise the agent is told to try again, as on every other stage,
+  because an agent that Workstreams has no record of can't be stopped when the next one starts.
+- **No answer.** After the fifth ask ([limit](../../plugins/pipelines/src/engine/unconfirmed-start.ts)) the owner is
+  asked. **Try again** starts another agent under a new operation ID, and **Skip stage** goes on to the next stage.
+  Before either starts an agent, the given-up intent is sent one last time. If it is answered, Workstreams ends that
+  agent first. If not, it may go on running, and the card said that only the owner can close it. Its late reports are
+  refused, and the intent stays unknown, which is what happened. **Fixture**:
+  [handoff-launch-exits.unit.test.ts](../../tests/e2e/recovery/handoff-launch-exits.unit.test.ts).
+- **Saved text.** The intent is kept apart from the run, so no tool answers with its text. The text is deleted once
+  the start is answered, was asked for that last time, or the run ends.
+- **Late results.** Once the start is saved, a hand-over or review naming an older handoff is refused
+  ([check](../../plugins/pipelines/src/engine/stage-handoff-late-results.ts)). An agent that leaves its ID out is
+  not recognized as late.
+- **A lost agent.** Workstreams records `scope.worker.ended` once per session, after two background passes in a row
+  read it as ended ([check](../../plugins/workstreams/src/providers/scope-worker-endings.ts)). The first reading and
+  the event are saved, so a restart in between neither loses the proof nor reports the session twice. Pipelines then
+  starts one replacement, or asks the owner once `limits.relaunches` is used up. Workers it asked to stop, released
+  leases and closed scopes are never reported, and a stage without a handoff ignores the event. An end that comes before its
+  start is confirmed is kept with the start and applied to the session. **Fixture**:
+  [lost-worker.unit.test.ts](../../tests/e2e/recovery/lost-worker.unit.test.ts).
+- **Stop during a start.** The run is read again after the handoff is prepared, and a stopped run starts nothing.
+- **Unresolved effects.** A replacement is told about them and told not to repeat them. No provider reports them
+  to Pipelines yet; the test uses the contract's fixture.
+
+**Test**: [pipeline-handoff.unit.test.ts](../../tests/e2e/pipeline-handoff.unit.test.ts),
+[owner answers](../../tests/e2e/pipeline-handoff-owner-answers.unit.test.ts),
+[sides and rounds](../../tests/e2e/pipeline-handoff-sides.unit.test.ts),
+[unconfirmed starts](../../tests/e2e/pipeline-handoff-unconfirmed-start.unit.test.ts) and
+[their receipts](../../tests/e2e/pipeline-handoff-launch-receipts.unit.test.ts).
+
+#### Progress advice
+
+A loop with `config.referee` and a pipeline stage with `referee` ask the shared
+[referee contract](../../src/packages/plugin-sdk/referee.d.ts) after an attempt whether the approach still pays
+off. It is off unless someone sets it. With `advise`, nothing here changes what either engine does.
+
+- **Write order.** Advice, veto and cost saved → acted on. After an exit in between, the engine goes on by its own
+  rules, except that a loop still passes an advised reset to the next session. The outcome is added after the next
+  attempt. A stall card that can't be filed is recorded as `resource_unavailable`, and the stage goes on.
+- **One reset per decision.** A reset goes only through the adaptive handoff, and only to the first session after
+  the advised attempt. If that session is lost, the engine's own rule picks the next one. Advice about one queue
+  item never decides what the next item's session inherits. A loop files each reset in its budget ledger. Once
+  `budget.maxResets` is used, an advised reset pauses the loop as `no-progress` instead. New sessions that
+  `sessionPolicy` or another handoff policy starts don't count.
+- **Approaches.** With `advise`, a loop compares its attempts by what their agents said and which files they changed.
+  Saying it differently never makes a repeat look new. With `act` it leaves them out, because the rules would then
+  name courses a loop can't take (`pivot`, `rotate`, `explore`) instead of a reset or a question.
+- **Trade-offs.** The referee and the adaptive handoff read a result as the loop's comparison ranks it: better or
+  worse only when nothing about it is uncertain. A trade, an overlap or a missing reading is unknown, which is
+  neither a gain nor a stall. Repeated readings of one result are one attempt, and advice waits until they are in.
+- **Unread constraints.** While a constraint can't be read, no result is better or worse. A repeated failure of
+  another check still counts as a stall. A Complete goal is judged on its required signals and its constraints.
+- **Going back.** Only through the checkpoint restore and its fence, to the best verified checkpoint, and only in a
+  loop whose policy may restore by itself. Never over a result a person chose, or to one that only traded one
+  number for another.
+- **Stops and edits.** The run or loop is read again after the answer. A stop, pause or edit in between is a veto.
+- **Limits.** Advice comes after the objective, caps, protected paths and a loop's own no-progress rule. That rule
+  pauses after three iterations without a change, so turn it off to leave a stall to the referee.
+- **Not covered.** A provider's cost is on the record but isn't added to a loop's or run's own cost.
+
+**Test**: [loop-referee.test.ts](../../src/main/fork-loops/loop-referee.test.ts),
+[loop-result-progress.test.ts](../../src/main/fork-loops/loop-result-progress.test.ts),
+[loop-unread-limit.test.ts](../../src/main/fork-loops/loop-unread-limit.test.ts),
+[loop-paid-handoff.test.ts](../../src/main/fork-loops/loop-paid-handoff.test.ts) and
+[progress-referee.unit.test.ts](../../tests/e2e/progress-referee.unit.test.ts).
 
 ## What providers can do
 
@@ -433,6 +576,10 @@ interrupted by a host exit. The engine here is a counted fixture, because no bun
 | Before or after the signal commits              | 1, the sender sending again | 1                           |
 | After the wake, before or after the engine acts | 2, identical                | 1                           |
 | After the checkpoint                            | 1                           | 1                           |
+
+A [job waiting for a CI check](../../tests/e2e/recovery/check-wait-exits.unit.test.ts) was interrupted before its
+evidence was saved, between evidence and wake, and after the wake. Each time the engine applied the result once
+and no agent started. A branch force-pushed while the host was off got no wake. The provider is a fixture. **Fixture**
 
 Two results sit outside the table:
 
@@ -633,7 +780,7 @@ by distinct id. `readAnswerCursor` returns how far Pipelines has read.
   provider or agent process starts.
 - **Remote owner.** A second host profile called as a paired device. The network between two hosts isn't
   simulated.
-- **Plugin jobs.** The scheduler and store are real. The path to the store's thread is redirected so it can
+- **Plugin jobs and child work.** The scheduler, session owner and store are real. The path to the store's thread is redirected so it can
   run from source.
 - **An older host.** The store test writes with a copy of the previous release's tables and insert. No older
   build runs.
@@ -659,7 +806,7 @@ Observed by a fixture or test and left as they are:
 
 - **An unconfirmed launch can stay unconfirmed.** The host's ledger keeps a result for about a day, and
   `plugin-sessions.json` keeps the last 5000 launches. Past either, the owner stops the run and checks the
-  running agents. **Read**.
+  running agents. A stage with a handoff asks the owner after its fifth ask instead. **Read**.
 - **Stopping a run whose launch is unanswered may leave an agent running** if the host exited after starting it,
   because nothing names that session and no host call says which session an earlier launch started. A run that
   stops or loses its grant while the host is still up closes it, and the host then forgets the launch, so the
@@ -672,6 +819,9 @@ Observed by a fixture or test and left as they are:
   the launch was answered. Because of that a one-off stage can't be advanced while its launch is unanswered. A
   stage in an attached Workstream still can, and stopping its run leaves its agents running, since the
   Workstream owns them. **Read**.
+- **An agent the owner gave up on may go on running** if the last ask for its start got no answer either. This can
+  only happen on a stage with a handoff, and the owner's card says so. **Test**:
+  [pipeline-handoff-launch-receipts.unit.test.ts](../../tests/e2e/pipeline-handoff-launch-receipts.unit.test.ts).
 - **A finished run leaves its last agent open.** Only stopping a one-off, or detaching its workspace, stops its
   agents. **Fixture**: [one-off-stop.unit.test.ts](../../tests/e2e/recovery/one-off-stop.unit.test.ts).
 - **A saved stop is dropped once a Workstream takes the agent on.** An agent that could not be stopped, and was
@@ -684,12 +834,22 @@ Observed by a fixture or test and left as they are:
 - **An answer accepted just before its plugin is disabled or uninstalled is discarded**, and its item still
   reads as answered. **Read**.
 - **A saved Issues workflow can't start a one-off for a Git project.** The plan carries no workspace.
+- **A stage agent that crashes in an open chat is not noticed.** The host reads such a chat as idle, as it does one
+  that finished its turn without handing over. The stage waits until someone closes the chat or stops the run. **Read**.
 - **A grant change does not move a parked job.** Its signals are kept, but the plugin has to register the wait
   again from a job in the new scope. **Test**:
   [plugin-job-waits.test.ts](../../src/main/plugins/plugin-job-waits.test.ts).
+- **A child that nobody can prove stopped holds its workspace until its plugin's data is deleted.** An example is
+  a terminal that was closed before the app restarted, or a chat whose agent couldn't be proven to have
+  stopped. No surface lets an owner confirm it. **Read**.
+- **A child's workspace is only held while a plugin with `sessions.children@1` is on.** With every such plugin
+  off, leases work as they did before. **Read**.
 - **A grant change forgets job effect receipts.** They belong to one set of project grants, so under a
   changed set the same operation ID runs again, even if the earlier effect is unresolved, and the launch limit
   starts over. **Read**.
+- **A plugin isn't told when a check wait closes without a wake.** It has to read `checks.status`, for example from
+  a job due when the wait's budget ends. **Test**:
+  [plugin-check-waits.test.ts](../../src/main/plugins/plugin-check-waits.test.ts).
 - **A Heimdall brief that never left is not sent again at once.** The host saves the brief before sending it, so
   even a proven refusal waits out the stall threshold. The one re-wake then sends a new brief, and after that
   it is handed to you. **Read**.
@@ -708,6 +868,6 @@ Nobody has shown these either way. Don't build on them.
 - Providers: whether Claude, Codex, Pi, OpenCode, Grok or another ACP agent refuses a repeated message id.
 - Providers: whether OpenCode and each ACP agent other than Grok resumes a conversation after a restart.
 - Native Loops: whether an agent acted on a prompt whose send failed. The loop only knows the bytes may have arrived.
-- Native Loops: what a kill between two steps of an iteration leaves, including lost steering notes and an agent with no loop.
+- Native Loops: what a kill between two steps of an iteration leaves, including an agent with no loop. Without a handoff policy, lost steering notes too.
 - Remote owners: what a dropped connection between two real hosts leaves. The fixtures call a second host directly.
 - All plugin stores: whether a power loss, rather than a process exit, keeps the last committed write.

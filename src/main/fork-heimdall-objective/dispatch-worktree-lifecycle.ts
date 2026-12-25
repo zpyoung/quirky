@@ -1,6 +1,7 @@
 import type { LeaseGuard } from '../../shared/fork-heimdall/kind-contract'
 import type { ObjectiveDispatchRecord } from '../../shared/fork-heimdall-objective/parallel-types'
 import type { QuirkyRuntimeService } from '../runtime/quirky-runtime'
+import { holdsSuspendedEdits } from './dependency-resume-workspace'
 import type { ObjectiveSnapshotBinding } from './execution-context'
 import type { ObjectiveStore } from './objective-store'
 
@@ -166,13 +167,16 @@ function workspaceMustBeRetained(
   objectiveStore: ObjectiveStore,
   record: ObjectiveDispatchRecord
 ): boolean {
-  return objectiveStore
-    .listDispatches(record.watcherId)
-    .some(
-      (candidate) =>
-        candidate.workspaceId === record.workspaceId &&
-        (candidate.state === 'failed' || candidate.conflictPaths.length > 0)
-    )
+  return (
+    holdsSuspendedEdits(objectiveStore, record) ||
+    objectiveStore
+      .listDispatches(record.watcherId)
+      .some(
+        (candidate) =>
+          candidate.workspaceId === record.workspaceId &&
+          (candidate.state === 'failed' || candidate.conflictPaths.length > 0)
+      )
+  )
 }
 
 /** Watcher deletion is the only path that removes failed or conflict-retained worktrees. */

@@ -53,16 +53,27 @@ export function currentReviewVerdict(
   )
 }
 
-/** A reviewer who authored or modified workspace files can't approve them. */
+/** Recorded on a verdict whose agent gave the handoff of an author of this stage. */
+export const AUTHOR_REPORTED = 'handoff_id_of_an_author'
+
+/** A reviewer who authored or modified workspace files, or says it did, can't approve them. */
 export function isAuthorVerdict(
   stageState: StageRunState,
   authorSessionIds: readonly string[],
-  verdict: Pick<StageVerdict, 'bySessionId'>
+  verdict: Pick<StageVerdict, 'bySessionId' | 'reporter'>
 ): boolean {
+  const { reporter } = verdict
+  if (reporter && 'unresolved' in reporter && reporter.unresolved === AUTHOR_REPORTED) {
+    return true
+  }
+  const reviewers = [
+    verdict.bySessionId,
+    ...(reporter && 'sessionId' in reporter ? [reporter.sessionId] : [])
+  ]
   return (
-    authorSessionIds.includes(verdict.bySessionId) ||
+    reviewers.some((sessionId) => authorSessionIds.includes(sessionId)) ||
     stageState.sessions.some(
-      (session) => session.sessionId === verdict.bySessionId && session.taintedAsAuthor
+      (session) => session.taintedAsAuthor && reviewers.includes(session.sessionId)
     )
   )
 }

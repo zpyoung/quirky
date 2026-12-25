@@ -1,5 +1,5 @@
 import { translate } from '@/i18n/i18n'
-import { TextField } from '../LoopSetupAdvancedFields'
+import { TextField } from '../LoopLabeledFields'
 import type { GoalFieldsProps } from './MetricGoalFields'
 import { TradeoffFields } from './TradeoffFields'
 import { UnavailableSettingRow } from './UnavailableSettingRow'
@@ -150,10 +150,10 @@ export function AdaptiveAdvancedFields({
       />
       {comparesResults || hasCheckpoints ? null : (
         <UnavailableSettingRow
-          label={translate('fork.loops.adaptive.advanced.recovery', 'Restore files or start over')}
+          label={translate('fork.loops.adaptive.advanced.recovery', 'Go back to an earlier result')}
           reason={translate(
             'fork.loops.adaptive.advanced.recoveryReason',
-            "Not available yet. A loop you set up here won't go back to an earlier result."
+            "Not available yet. You can't turn this on for a loop here."
           )}
         />
       )}

@@ -18,6 +18,7 @@ export function openPipelinesPanel(
   const source = [
     'locales',
     'test-commands-view',
+    'stage-handoff-view',
     'stage-wait-view',
     'run-detail-view',
     'replay-content-view',
