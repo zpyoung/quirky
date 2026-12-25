@@ -259,7 +259,10 @@ describe('local module build host', () => {
 
     await rename(selected.root, join(directory, 'old-root'))
     await put(selected.root, ID, 'different checkout')
-    await vi.advanceTimersByTimeAsync(1_000)
+    // A tick is skipped while the check that started with the watch still waits for the disk.
+    while (!watcher.closed) {
+      await vi.advanceTimersByTimeAsync(1_000)
+    }
     await expect(lost.promise).resolves.toBeInstanceOf(LocalModuleRootLostError)
     await rejected
     expect(watcher.closed).toBe(true)
