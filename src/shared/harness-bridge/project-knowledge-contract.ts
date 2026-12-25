@@ -8,11 +8,13 @@ import type { HarnessModuleContract } from './harness-module-contracts'
 const word = z.string().min(1).max(64)
 const count = z.number().int().nonnegative()
 
-/** Words of the last message, never the message; and what the chat has changed since it began. */
+export const KNOWLEDGE_FOCUS_LIMITS = { files: 48, symbols: 96 } as const
+
+/** Words of the last message, never the message; and what the agent's process changed so far. */
 const knowledgeFocusSchema = z.strictObject({
   words: z.array(word).max(96),
-  files: z.array(z.string().min(1).max(1024)).max(48),
-  symbols: z.array(z.string().min(1).max(128)).max(96)
+  files: z.array(z.string().min(1).max(1024)).max(KNOWLEDGE_FOCUS_LIMITS.files),
+  symbols: z.array(z.string().min(1).max(128)).max(KNOWLEDGE_FOCUS_LIMITS.symbols)
 })
 export type KnowledgeFocus = z.infer<typeof knowledgeFocusSchema>
 

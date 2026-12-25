@@ -1,5 +1,9 @@
 import { PROJECT_KNOWLEDGE_CONTRACT } from '../../../shared/harness-bridge/harness-module-contracts'
 import {
+  KNOWLEDGE_FOCUS_LIMITS,
+  type KnowledgeFocus
+} from '../../../shared/harness-bridge/project-knowledge-contract'
+import {
   defineHostModule,
   HarnessBridgeError,
   hostEvent,
@@ -33,6 +37,19 @@ function reviewNote(waiting: number, verified: number): string | null {
   return parts.length === 0 ? null : parts.join(' ')
 }
 
+const newest = (earlier: string[], latest: string[], limit: number): string[] =>
+  [...earlier.filter((each) => !latest.includes(each)), ...latest].slice(-limit)
+
+/** A restarted agent reports only what it changed since, so the chat's earlier changes are added. */
+function chatFocus(earlier: KnowledgeFocus, latest: KnowledgeFocus): KnowledgeFocus {
+  const { files, symbols } = KNOWLEDGE_FOCUS_LIMITS
+  return {
+    words: latest.words,
+    files: newest(earlier.files, latest.files, files),
+    symbols: newest(earlier.symbols, latest.symbols, symbols)
+  }
+}
+
 /** Keeps what the agent proposes, and looks at it again once the run's checks have ended. */
 export const projectKnowledge = defineHostModule(PROJECT_KNOWLEDGE_CONTRACT, {
   requests: {
@@ -53,6 +70,6 @@ export const projectKnowledge = defineHostModule(PROJECT_KNOWLEDGE_CONTRACT, {
   },
   events: {
     // Read back when a request is made; nothing follows from it by itself.
-    focus: hostEvent(events.focus, () => {})
+    focus: hostEvent(events.focus, () => {}, chatFocus)
   }
 })

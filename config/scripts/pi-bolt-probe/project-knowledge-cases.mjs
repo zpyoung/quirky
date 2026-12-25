@@ -370,6 +370,29 @@ export function projectKnowledgeCases({ untestedVersion }) {
       }
     })(),
     {
+      title: 'a check that passes after a restart still shows a proposal made before it',
+      chat: { files: FILES },
+      async run(chat) {
+        const does = ({ name, input }) => call(chat, name, input)
+        await chat.decide('extension', WITH_CHECKS)
+        await chat.start()
+        await does(write('broken'))
+        await does(CHECK)
+        await propose(chat, { check_id: 'retry-tests' })
+        await does(write('fixed'))
+        assert.equal((await only(chat)).status, 'provisional')
+        await chat.stop()
+        await chat.start()
+        await does(CHECK)
+        await eventually(
+          'the check to show it',
+          async () => (await only(chat)).basis === 'verified'
+        )
+        await chat.send(ASKS)
+        assert.deepEqual(await knowledgeSent(chat), ['verified'])
+      }
+    },
+    {
       title: 'shorter output leaves an entry whole when a tool printed the same words',
       chat: { reply: callsAsTold },
       async run(chat) {

@@ -17,6 +17,7 @@ import { HarnessBridgeRecords } from './harness-bridge-records'
 import { listenForHarnessExtension, type HarnessBridgeSocket } from './harness-bridge-socket'
 import { defineHostModule, hostEvent, hostRequest } from './host-module'
 import { runSummary } from './host-modules'
+import { projectKnowledge } from './project-knowledge-module'
 import { toolSelection } from './tool-selection-host'
 
 const SCOPE = { host: 'local', workspace: 'folder-1', session: 'chat-1', generation: 'process-1' }
@@ -350,6 +351,34 @@ describe('calls', () => {
 
     expect(records.eventPayloads('chat-1', 'run-summary', 'run-finished')).toEqual([RUN_FINISHED])
     expect(records.unconfirmedCommands('chat-1')).toHaveLength(1)
+  })
+
+  it('keeps what a chat changed before a restart with what it changes after it', async () => {
+    const files = Array.from({ length: 48 }, (_, at) => `src/${at}.ts`)
+    const report = async (process: string, payload: Record<string, string[]>, times = 1) => {
+      const { bridge, socket } = await openBridge({
+        scope: { ...SCOPE, generation: process },
+        enabled: () => new Set(['project-knowledge']),
+        modules: [projectKnowledge]
+      })
+      bridge.sessionOpened(SESSION_FILE)
+      const extension = Extension.connect(socket)
+      extension.hello({ modules: ['project-knowledge'] })
+      await extension.next('welcome')
+      for (let sent = 0; sent < times; sent += 1) {
+        const scope = { ...SCOPE, generation: process }
+        const focus = { module: 'project-knowledge', name: 'focus', payload }
+        extension.call('event', { ...focus, id: process, scope })
+        await extension.next('ack')
+      }
+      bridge.close()
+    }
+    await report('process-1', { words: ['import'], files, symbols: ['retryImport', 'open'] })
+    await report('process-2', { words: ['again'], files: ['new.ts'], symbols: ['open'] }, 2)
+
+    expect(records.eventPayloads('chat-1', 'project-knowledge', 'focus')).toEqual([
+      { words: ['again'], files: [...files.slice(1), 'new.ts'], symbols: ['retryImport', 'open'] }
+    ])
   })
 
   it('authorizes a repeated question again instead of repeating its answer', async () => {

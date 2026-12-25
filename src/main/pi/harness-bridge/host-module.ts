@@ -65,6 +65,8 @@ type HostEvent = {
   parse(payload: unknown): unknown
   /** Runs once an event is stored, and never for a duplicate. */
   stored(payload: unknown, call: HostModuleCall): void
+  /** What the chat keeps of an event and the one before it; without this, the event as it came. */
+  join?(earlier: unknown, latest: unknown): unknown
 }
 
 export type HostHarnessModule = {
@@ -91,11 +93,21 @@ export function hostRequest<P, R>(
 
 export function hostEvent<P>(
   schema: z.ZodType<P>,
-  stored: (payload: P, call: HostModuleCall) => void
+  stored: (payload: P, call: HostModuleCall) => void,
+  join?: (earlier: P, latest: P) => P
 ): HostEvent {
   return {
     parse: (payload) => parsed(schema, payload),
-    stored: (payload, call) => stored(parsed(schema, payload), call)
+    stored: (payload, call) => stored(parsed(schema, payload), call),
+    ...(join
+      ? {
+          join: (earlier, latest) => {
+            // Another version may have stored it; that must not refuse every later event.
+            const known = schema.safeParse(earlier)
+            return known.success ? join(known.data, parsed(schema, latest)) : latest
+          }
+        }
+      : {})
   }
 }
 

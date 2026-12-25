@@ -395,7 +395,8 @@ export class HarnessBridge {
     const added = this.options.records.addEvent(
       this.options.scope.session,
       { id, module: module.contract.id, name, turnId, payload },
-      module.contract.keepLatest?.[name]
+      module.contract.keepLatest?.[name],
+      event.join
     )
     switch (added) {
       case 'stored':
