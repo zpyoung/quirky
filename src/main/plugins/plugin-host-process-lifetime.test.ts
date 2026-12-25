@@ -237,6 +237,9 @@ describe('admitted plugin host calls', () => {
             })
             return response.promise.then((value) => sessionLaunchResult.parse(value))
           },
+          receipt: vi.fn(),
+          draftLoop: vi.fn(),
+          loopStart: vi.fn(),
           stop: vi.fn(),
           inspect: vi.fn(),
           setTitle: vi.fn(),
