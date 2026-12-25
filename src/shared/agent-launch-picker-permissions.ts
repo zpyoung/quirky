@@ -54,7 +54,29 @@ export function terminalLaunchPermissionMode(agent: TuiAgent, args: string): str
     return 'auto'
   }
   if (isClaude(agent)) {
-    return claudePermissionFlag(args) ?? 'ask'
+    const parsed = tokenizeStartupCommand(args)
+    if (parsed.ok) {
+      if (
+        removeAgentArgOption(
+          'claude',
+          parsed.tokens,
+          ['--permission-mode'],
+          (value) => value === 'plan'
+        ).length < parsed.tokens.length
+      ) {
+        return 'plan'
+      }
+      if (
+        removeAgentArgOption(
+          'claude',
+          parsed.tokens,
+          ['--permission-mode'],
+          (value) => value === 'acceptEdits'
+        ).length < parsed.tokens.length
+      ) {
+        return 'accept-edits'
+      }
+    }
   }
   return 'ask'
 }
@@ -79,6 +101,14 @@ function claudePermissionFlag(
   return values.includes('bypassPermissions')
     ? 'full-access'
     : (CLAUDE_FLAG_MODES.get(values.at(-1)) ?? null)
+}
+
+/** The same, or null when the arguments say anything else as well. */
+function onlyClaudePermissionFlag(args: string): ReturnType<typeof claudePermissionFlag> {
+  const parsed = tokenizeStartupCommand(args)
+  return parsed.ok && removeLaunchPermissionArgs('claude', parsed.tokens).length === 0
+    ? claudePermissionFlag(args)
+    : null
 }
 
 type TerminalPermissionSettings = Partial<
@@ -111,16 +141,17 @@ export function effectiveTerminalPermission(
   ) {
     return 'full-access'
   }
-  if (agentArgs.trim() && agentArgs.trim() === AUTO_TUI_AGENT_ARGS[agent]) {
-    return 'auto'
+  // Any other option can allow more than the mode says, such as `--allowedTools` or `--settings`.
+  if (override) {
+    return 'own-settings'
   }
-  const flag = isClaude(agent) ? claudePermissionFlag(agentArgs) : null
-  if (flag) {
-    return flag
+  const args = agentArgs.trim()
+  if (args) {
+    return args === AUTO_TUI_AGENT_ARGS[agent]
+      ? 'auto'
+      : (isClaude(agent) && onlyClaudePermissionFlag(args)) || 'own-settings'
   }
-  return !override &&
-    !agentArgs.trim() &&
-    hasConfigurableTuiAgentPermissions(agent) &&
+  return hasConfigurableTuiAgentPermissions(agent) &&
     resolveTuiAgentPermissionMode({ agent, agentArgs, agentEnv }) === 'manual'
     ? 'ask'
     : 'own-settings'

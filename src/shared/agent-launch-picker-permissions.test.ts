@@ -1,9 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import {
-  canPlanInTerminal,
-  effectiveTerminalPermission,
-  terminalLaunchPermissionMode
-} from './agent-launch-picker-permissions'
+import { canPlanInTerminal, effectiveTerminalPermission } from './agent-launch-picker-permissions'
 
 describe('effectiveTerminalPermission', () => {
   it.each([
@@ -14,7 +10,9 @@ describe('effectiveTerminalPermission', () => {
     ['--permission-mode=bypassPermissions --permission-mode plan', 'full-access'],
     ['--permission-mode plan', 'plan'],
     ['--permission-mode plan --permission-mode acceptEdits', 'accept-edits'],
-    ['--permission-mode auto --model opus', 'auto'],
+    ['--permission-mode auto', 'auto'],
+    ['--permission-mode acceptEdits --allowedTools "Bash(*)"', 'own-settings'],
+    ['--permission-mode auto --settings mine.json', 'own-settings'],
     ['--model opus', 'own-settings'],
     ['--permission-mode somethingNew', 'own-settings'],
     ['--append-system-prompt "unclosed', 'own-settings']
@@ -24,14 +22,15 @@ describe('effectiveTerminalPermission', () => {
   })
 
   it('never reports less than a command override allows', () => {
-    const read = (claude: string) =>
+    const read = (claude: string, args = '') =>
       effectiveTerminalPermission('claude', {
-        agentDefaultArgs: { claude: '' },
+        agentDefaultArgs: { claude: args },
         agentCmdOverrides: { claude }
       })
     expect(read('claude --dangerously-skip-permissions')).toBe('full-access')
     expect(read('claude --permission-mode bypassPermissions')).toBe('full-access')
     expect(read('my-claude-wrapper')).toBe('own-settings')
+    expect(read('claude --allowedTools Bash', '--permission-mode acceptEdits')).toBe('own-settings')
     expect(read('  ')).toBe('ask')
   })
 
@@ -66,14 +65,5 @@ describe('canPlanInTerminal', () => {
     }
     expect(canPlanInTerminal('claude', { agentDefaultArgs: { claude: '"unclosed' } })).toBe(false)
     expect(canPlanInTerminal('codex', {})).toBe(false)
-  })
-})
-
-describe('terminalLaunchPermissionMode', () => {
-  it('shows a bypass written as a mode as full access', () => {
-    expect(terminalLaunchPermissionMode('claude', '--permission-mode bypassPermissions')).toBe(
-      'full-access'
-    )
-    expect(terminalLaunchPermissionMode('claude', '--model opus')).toBe('ask')
   })
 })
