@@ -142,6 +142,17 @@ export class ObjectiveStoreDependencyWaits {
     )
   }
 
+  /** True while the saved edits of an unfinished task still have to go onto a clean enrolled branch. */
+  needsCleanBranch(watcherId: string): boolean {
+    return this.select(
+      `watcher_id = ? AND (state IN ${OPEN_STATES} OR (state = 'resumed' AND EXISTS (
+         SELECT 1 FROM plan_node n JOIN plan_revision r ON r.id = n.revision_id
+         WHERE n.revision_id = dependency_wait.revision_id AND n.task_key = dependency_wait.task_key
+           AND n.dispatch_id IS NULL AND r.status = 'approved')))`,
+      watcherId
+    ).some(({ isolated }) => isolated)
+  }
+
   /** Each task's latest wait while it still decides what the task does next. */
   project(watcherId: string): ObjectiveDependencyWait[] {
     const latest = new Map<string, WaitRow>()
@@ -333,7 +344,10 @@ export function dependencyWaitProblem(
   return (
     dependencyRequestProblem(
       tasks,
-      earlier.filter(({ state, reason }) => state === 'waiting' && reason === null),
+      earlier.filter(
+        ({ state, reason }) =>
+          (state === 'waiting' && reason === null) || reason === 'worker-not-stopped'
+      ),
       request
     ) ?? (request.ordinal > OBJECTIVE_DEPENDENCY_REQUESTS_MAX ? 'request-limit' : null)
   )

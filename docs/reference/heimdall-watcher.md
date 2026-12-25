@@ -811,18 +811,28 @@ with one commit at landing.
   own session resumes (or a fresh one takes over) with the conflicting paths plus the other nodes'
   specs and reports. The kernel then re-validates the report and runs the shell-checkable criteria
   of the resolver and every node it conflicted with before the commit rejoins the train. Each
-  attempt spends the node's normal retry budget. Exhaustion becomes a node-failure deviation that
-  names the paths and dispatches.
+  attempt spends the node's normal retry budget. If the host stops before that session starts, the
+  redispatch counts as an infrastructure failure and the next one takes over the same worktree.
+  Exhaustion becomes a node-failure deviation that names the paths and dispatches.
 - **Lanes.** A lane is a one-to-one dependency chain. One session runs up to 5 of its nodes in
   order, and each node is validated and applied before the next starts. When a lane session dies, a
   fresh one resumes at the next unfinished node. Turn lanes off with the enrollment switch.
+- **Retries.** An automatic retry keeps the spec and agent of the owner's last `retry-node`, until an
+  amendment replaces the task (`node-dispatch-retry.ts`).
 - **Failure isolation.** A question, stall or failure affects only its own dispatch. Only nodes
   that depend on a failed node wait.
 - **Budgets.** Wall-clock counts elapsed active time, so it does not burn faster in parallel; turns
   count across every dispatch. On exhaustion nothing new starts, and in-flight dispatches finish and
   apply first.
 - **Amendments.** Dispatches whose nodes survive unchanged keep running. The rest are stopped and
-  their unapplied work is discarded (`amendment-dispatch-reconciliation.ts`).
+  their unapplied work is discarded (`amendment-dispatch-reconciliation.ts`). A task whose text an
+  owner amendment or a planner repair changed is dispatched again by itself, also after it succeeded or
+  failed, but only once its earlier worker has ended (`amended-task-dispatch.ts`). Edits that already
+  landed are the new start; unfinished ones are still the task's to report. A task that the patch
+  repeats unchanged does not run again. Each patch needs a `digest` the revision never had, because
+  reviews are keyed by it; one already used is refused as `digest-in-use`. Replaying the same amendment
+  changes nothing. A planner repair that repeats an applied one is refused too, and spends the repair
+  budget.
 - **Operator edits.** Uncommitted changes in the enrolled worktree pause the train with the note
   `Merge train paused by operator edits: …`. A parallel run never leaves that tree dirty itself, so
   those changes are always yours. The train resumes once the tree is clean.
@@ -924,7 +934,7 @@ The worker does what it can without the other task, then adds one key to its nor
   waits and the second becomes a decision.
 - **Suspending.** The edits become one commit in the task's own worktree. They are not on the enrolled
   branch, and nothing else may use that worktree. The slot is freed only once the worker is released or
-  its session is gone.
+  its session is gone. If neither is proven within 15 minutes, you are asked. The host never assumes it.
 - **Waking.** Each tick reads every open wait again from the plan and the branch, before it decides
   (`dependency-wait-settlement.ts`). There is no second scheduler, timer or agent. A provider that was
   applied before the request was stored counts the same. Its report must name each required file and the
@@ -937,6 +947,9 @@ The worker does what it can without the other task, then adds one key to its nor
 - **Failed provider.** It follows its own retries and failure decision; the waiting task keeps waiting.
 - **Shared workspace.** A folder, or a run at cap 1, has nowhere to set edits aside. They stay in place
   and no other task starts. If the provider is done the task goes on; otherwise it needs a decision.
+- **Lowering the cap to 1.** While a task with a worktree of its own is suspended or not yet finished
+  after its resume, tasks still run one at a time in their own worktrees. Uncommitted edits in the
+  enrolled one would hide a provider's result and block the resume.
 - **Plan changes.** A dropped task or a replaced plan cancels its wait once its worker has stopped. An
   amended task starts over without the old edits. The old worktree is kept for inspection.
 
@@ -952,6 +965,13 @@ it from the app, the CLI or the phone.
 | `provider-output-missing` | the provider is applied but did not leave the required files | continues without the result                |
 | `isolation-unavailable`   | the provider cannot run next to edits in a shared workspace  | continues without the result                |
 | `base-superseded`         | the branch no longer contains the commit the edits began at  | moves the edits, still waits for the result |
+| `worker-not-stopped`      | nothing proved in 15 minutes that the earlier worker ended   | counts as your word that it has ended       |
+
+Close the earlier worker's session before you approve `worker-not-stopped`. While the host still sees
+it running, the approval is refused as `suspended-worker-still-running` and the question comes back. A
+new worker then starts in a new worktree, or in the same place when the workspace is shared. If the host
+sees the session end first, the run goes on without an answer. This question also covers a dropped,
+amended or replaced task, whose old worker holds its slot in the same way.
 
 An approval covers one problem of one wait. A different problem asks again. The trace's **Saw** lists
 the open waits under `dependencyWaits`.

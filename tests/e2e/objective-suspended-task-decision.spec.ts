@@ -4,6 +4,7 @@ import { objectiveResultDigest } from '../../src/main/fork-heimdall-objective/ex
 import { ObjectiveDatabase } from '../../src/main/fork-heimdall-objective/objective-database'
 import { ObjectiveStore } from '../../src/main/fork-heimdall-objective/objective-store'
 import { getQuirkyProfileDirectory } from '../../src/main/quirky-profiles/profile-storage-paths'
+import { OBJECTIVE_SUSPENDED_WORKER_STOP_MS } from '../../src/shared/fork-heimdall-objective/dependency-wait-types'
 import type { ObjectivePlanTask } from '../../src/shared/fork-heimdall-objective/plan-schema'
 
 const task = (taskKey: string, title: string): ObjectivePlanTask => ({
@@ -114,7 +115,7 @@ test('a task suspended in a shared workspace asks before it continues without it
         },
         reportDigest: 'seeded-report'
       },
-      createdAtMs: Date.now()
+      createdAtMs: Date.now() - OBJECTIVE_SUSPENDED_WORKER_STOP_MS
     })
     expect(wait?.state).toBe('waiting')
     await resume.click()
@@ -132,6 +133,20 @@ test('a task suspended in a shared workspace asks before it continues without it
 
     await escalations.getByRole('button', { name: 'Approve: Continue suspended task' }).click()
     await expect(escalations).not.toContainText('Start a new worker on the saved edits', {
+      timeout: 30_000
+    })
+
+    // nothing proves that the seeded worker ended, so that needs its own answer
+    await expect(escalations).toContainText('Approving confirms that it has ended', {
+      timeout: 30_000
+    })
+    await expect(escalations).toContainText('Its earlier worker may still be running')
+    await escalations.scrollIntoViewIfNeeded()
+    await page.screenshot({
+      path: testInfo.outputPath('appearance-screenshots/objective-suspended-worker-ended.png')
+    })
+    await escalations.getByRole('button', { name: 'Approve: Continue suspended task' }).click()
+    await expect(escalations).not.toContainText('Approving confirms that it has ended', {
       timeout: 30_000
     })
   } finally {

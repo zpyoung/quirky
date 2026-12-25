@@ -2,25 +2,18 @@ import {
   ObjectiveEnrollmentPayloadSchema,
   type ObjectiveEnrollmentPayload
 } from '../../shared/fork-heimdall-objective/contract-types'
-import {
-  objectiveAttemptFailureClass,
-  objectiveAttempts,
-  objectiveNodeRetryCount,
-  OBJECTIVE_INFRA_REDISPATCH_CAP
-} from '../../shared/fork-heimdall-objective/decision-context'
 import { OWNER_SKIP_REVIEW_DISPATCH_PREFIX } from '../../shared/fork-heimdall-objective/objective-actions'
 import {
   ObjectiveDetailSchema,
   ObjectiveProjectionSchema,
   type ObjectiveDetail,
-  type ObjectiveNodeState,
   type ObjectiveProjection
 } from '../../shared/fork-heimdall-objective/detail-types'
 import { deriveObjectiveLanes } from '../../shared/fork-heimdall-objective/parallel-scheduling'
-import { getLatestAttempts } from '../../shared/fork-heimdall/ledger-queries'
 import { WatcherLedgerSchema, type WatcherLedger } from '../../shared/fork-heimdall/ledger-types'
 import type { ObjectiveDatabase } from './objective-database'
 import { buildObjectiveDetailPlanQuality } from './objective-detail-plan-quality'
+import { objectiveNodeStates } from './objective-node-states'
 import { projectGateAttempts } from './objective-store-gate-attempts'
 import {
   CriteriaResultsSchema,
@@ -279,7 +272,13 @@ function buildProjection(
       )
     }
   }
-  const states = nodeStates(nodes, isolatedDispatchIds, appliedDispatchIds, ledger)
+  const states = objectiveNodeStates(
+    nodes,
+    isolatedDispatchIds,
+    appliedDispatchIds,
+    revisions.map(({ id }) => ({ id, amendments: amendmentsByRevision.get(id) ?? [] })),
+    ledger
+  )
   return {
     revisions: revisions.map((row) => ({
       id: row.id,
@@ -390,115 +389,4 @@ function buildAmendmentProjection(row: AmendmentRow) {
     attestation: row.attestation,
     touchedTaskKeys: parseJson(DependenciesSchema, row.touched_task_keys_json, 'touched task keys')
   }
-}
-
-function nodeStates(
-  nodes: NodeRow[],
-  isolatedDispatchIds: ReadonlySet<string>,
-  appliedDispatchIds: ReadonlySet<string>,
-  ledger?: WatcherLedger
-): Map<string, ObjectiveNodeState> {
-  const states = new Map<string, ObjectiveNodeState>()
-  const outcomes = new Map<string, ObjectiveNodeState>()
-  const persistedSucceeded = new Set<string>()
-  for (const node of nodes) {
-    if (node.dispatch_id) {
-      const key = `${node.revision_id}\0${node.task_key}`
-      persistedSucceeded.add(key)
-      outcomes.set(key, 'succeeded')
-    }
-  }
-  if (ledger) {
-    const parsedAttempts = objectiveAttempts(ledger)
-    for (const attempt of getLatestAttempts(ledger)) {
-      const action = attempt.action
-      if (typeof action.revisionId !== 'string' || typeof action.taskKey !== 'string') {
-        continue
-      }
-      const key = `${action.revisionId}\0${action.taskKey}`
-      // The store records a node only after its dispatch has actually applied. Historical retry
-      // attempts cannot demote that authoritative success; amendments clear plan_node.dispatch_id,
-      // so obsolete applied work is intentionally not protected here.
-      if (persistedSucceeded.has(key)) {
-        continue
-      }
-      if (action.kind === 'dispatch-node') {
-        if (attempt.state === 'settled' && attempt.effect === 'not-landed') {
-          const failureClass = objectiveAttemptFailureClass(attempt, ledger)
-          const retryCount =
-            failureClass === 'infra' || failureClass === 'environment'
-              ? objectiveNodeRetryCount(parsedAttempts, action.revisionId, action.taskKey)
-              : OBJECTIVE_INFRA_REDISPATCH_CAP
-          if (retryCount >= OBJECTIVE_INFRA_REDISPATCH_CAP) {
-            outcomes.set(key, 'failed')
-          } else {
-            // under the cap: no claim here, so the fallback below re-derives pending/awaiting-approval
-            outcomes.delete(key)
-          }
-        } else if (!outcomes.has(key)) {
-          outcomes.set(key, 'dispatched')
-        }
-      } else if (action.kind === 'ingest-report' && attempt.state === 'settled') {
-        if (
-          attempt.effect === 'not-landed' &&
-          !(typeof action.dispatchId === 'string' && appliedDispatchIds.has(action.dispatchId))
-        ) {
-          outcomes.set(key, 'failed')
-        } else if (
-          attempt.effect === 'landed' &&
-          typeof action.dispatchId === 'string' &&
-          !isolatedDispatchIds.has(action.dispatchId)
-        ) {
-          outcomes.set(key, 'succeeded')
-        }
-      }
-    }
-  }
-  for (const node of nodes) {
-    const key = `${node.revision_id}\0${node.task_key}`
-    const outcome = outcomes.get(key)
-    if (node.revision_status === 'rejected' || node.revision_status === 'superseded') {
-      states.set(key, 'replanned')
-    } else if (outcome !== undefined) {
-      states.set(key, outcome)
-    } else if (node.dispatch_id) {
-      states.set(key, 'succeeded')
-    } else if (ledger && awaitingApproval(ledger, node.revision_id, node.task_key)) {
-      states.set(key, 'awaiting-approval')
-    } else {
-      const deps = parseJson(DependenciesSchema, node.deps_json, 'node dependencies')
-      const allSucceeded = deps.every(
-        (dependency) => outcomes.get(`${node.revision_id}\0${dependency}`) === 'succeeded'
-      )
-      states.set(key, deps.length > 0 && !allSucceeded ? 'blocked-by-deps' : 'pending')
-    }
-  }
-  return states
-}
-
-function awaitingApproval(ledger: WatcherLedger, revisionId: string, taskKey: string): boolean {
-  const evidenceKey = `${revisionId}:${taskKey}`
-  let approvedAt = -1
-  for (const entry of ledger.entries) {
-    if (
-      entry.kind === 'approval' &&
-      entry.scope.actionKind === 'dispatch-node' &&
-      entry.scope.evidenceKey === evidenceKey &&
-      entry.decision === 'approved'
-    ) {
-      approvedAt = entry.atMs
-    }
-  }
-  for (let index = ledger.entries.length - 1; index >= 0; index -= 1) {
-    const entry = ledger.entries[index]
-    if (
-      entry.kind === 'escalation' &&
-      (entry.status === 'open' || entry.status === 'escalated') &&
-      entry.approvalScope?.actionKind === 'dispatch-node' &&
-      entry.approvalScope.evidenceKey === evidenceKey
-    ) {
-      return entry.atMs > approvedAt
-    }
-  }
-  return false
 }

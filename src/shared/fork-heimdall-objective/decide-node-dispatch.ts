@@ -1,6 +1,7 @@
 import { deriveBudgetState } from '../fork-heimdall/budget'
 import type { WatcherLedger } from '../fork-heimdall/ledger-types'
 import type { Snapshot } from '../fork-heimdall/snapshot'
+import type { AmendedTaskDispatch } from './amended-task-dispatch'
 import {
   conflictAwareTaskOrder,
   deriveObjectiveConflictSchedule,
@@ -36,6 +37,7 @@ export function decideObjectiveNodeDispatch(args: {
   unavailableTaskKeys: ReadonlySet<string>
   failedTaskKeys: ReadonlySet<string>
   retryByTaskKey: ReadonlyMap<string, ObjectiveDecisionOutcome>
+  amendedDispatches: ReadonlyMap<string, AmendedTaskDispatch>
 }): ObjectiveNodeDispatchDecision {
   const { snapshot, ledger, attempts, revisionId, nodes, retryByTaskKey } = args
   const slotState = objectiveParallelSlotState(snapshot.world, ledger, revisionId)
@@ -77,6 +79,7 @@ export function decideObjectiveNodeDispatch(args: {
           ...finishedTaskKeys,
           ...args.failedTaskKeys,
           ...retryableTaskKeys,
+          ...args.amendedDispatches.keys(),
           ...objectiveSuspendedTasks(snapshot.world, revisionId).keys()
         ]),
         readyTaskKeys
@@ -117,7 +120,8 @@ export function decideObjectiveNodeDispatch(args: {
           evidenceKey: `${revisionId}:${node.taskKey}`,
           revisionId,
           taskKey: node.taskKey,
-          depsOrchestrationIds
+          depsOrchestrationIds,
+          ...args.amendedDispatches.get(taskKey)
         }
       },
       conflictSchedule

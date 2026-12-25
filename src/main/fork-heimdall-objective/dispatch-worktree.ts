@@ -16,7 +16,6 @@ import { objectiveGitCommandForTarget, type ObjectiveWorkspaceTarget } from './c
 import {
   claimDependencyWait,
   holdsSuspendedEdits,
-  reportedDispatchConflict,
   restoreSuspendedEdits,
   untouchedSuspendedWorkspace
 } from './dependency-resume-workspace'
@@ -29,6 +28,7 @@ import {
 import type { ObjectiveDispatchWorkspaceState } from './dispatch-worktree-lifecycle'
 import type { ObjectiveSnapshotBinding } from './execution-context'
 import type { ObjectiveStore } from './objective-store'
+import { reportedDispatchConflict, retireUnlaunchedDispatches } from './unlaunched-dispatch-records'
 
 const DISPATCH_WORKTREE_MARKER_PREFIX = 'heimdall-objective-dispatch:'
 const PENDING_WORKSPACE_PREFIX = 'pending:'
@@ -236,13 +236,11 @@ function originalConflictRecord(args: {
       continue
     }
     const record = args.objectiveStore.getDispatch(attempt.fingerprint)
-    if (record?.state === 'resolving-conflict') {
+    if (record && reportedDispatchConflict(record)) {
       candidates.push(record)
     }
   }
-  return candidates.some(reportedDispatchConflict)
-    ? candidates.sort((left, right) => right.createdAtMs - left.createdAtMs)[0]
-    : null
+  return candidates.sort((left, right) => right.createdAtMs - left.createdAtMs)[0] ?? null
 }
 
 /**
@@ -265,7 +263,13 @@ export async function prepareObjectiveDispatchWorkspace(args: {
   const priorConflict = originalConflictRecord(args)
   const { continued } = args
   const restores = priorConflict === null && continued?.isolated ? continued : null
-  if ((effectiveCap <= 1 && priorConflict === null && !restores) || continued?.isolated === false) {
+  // at cap 1 a task leaves its edits uncommitted, where neither a waiting task nor its restore finds them
+  const isolates =
+    effectiveCap > 1 ||
+    priorConflict !== null ||
+    restores !== null ||
+    args.objectiveStore.dependencyWaits.needsCleanBranch(args.binding.enrollment.watcherId)
+  if (!isolates || continued?.isolated === false) {
     await args.context.lease.assertHeld()
     args.objectiveStore.clearParallelNoteWithPrefix(
       args.binding.enrollment.watcherId,
@@ -303,6 +307,11 @@ export async function prepareObjectiveDispatchWorkspace(args: {
   if (continued) {
     await claimDependencyWait({ ...args, wait: continued, lease: args.context.lease })
   }
+  await retireUnlaunchedDispatches({
+    objectiveStore: args.objectiveStore,
+    ledger: args.context.ledger,
+    lease: args.context.lease
+  })
   const tasks = laneTaskKeys(args)
   const baseCommit = await enrolledHead(args.binding.target)
   const precedingLane = restores

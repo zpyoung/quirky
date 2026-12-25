@@ -36,6 +36,11 @@ function problemLabel(problem: ObjectiveDependencyProblem): string {
         'fork.heimdall.dependencyProblem.isolationUnavailable',
         'That task is not done, and it cannot run while these edits sit in the shared workspace.'
       )
+    case 'worker-not-stopped':
+      return translate(
+        'fork.heimdall.dependencyProblem.workerNotStopped',
+        'Its earlier worker may still be running, and the host could not confirm that it ended.'
+      )
   }
 }
 

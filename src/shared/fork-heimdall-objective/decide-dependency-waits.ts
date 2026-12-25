@@ -3,13 +3,11 @@ import { getLatestApproval } from '../fork-heimdall/ledger-queries'
 import type { WatcherLedger } from '../fork-heimdall/ledger-types'
 import type { Snapshot } from '../fork-heimdall/snapshot'
 import {
-  latestObjectiveAttempt,
   OBJECTIVE_INFRA_REDISPATCH_CAP,
   objectiveApprovalHistory,
   objectiveAttemptDisposition,
   objectiveAttemptFailureClass,
   objectiveNoAction,
-  objectiveNodeRetryCount,
   type ObjectiveAttempt,
   type ObjectiveDecisionOutcome
 } from './decision-context'
@@ -57,14 +55,14 @@ export function objectiveSuspendedTasks(
   )
 }
 
-/** A restart cut the resume off before any worker had it, so the task is still only suspended. */
-export function resumeNeverStarted(
+/** A restart cut the dispatch off before any worker had it, so nothing is known against the task. */
+export function dispatchNeverStarted(
   { action, attempt }: ObjectiveAttempt,
   ledger: WatcherLedger
 ): boolean {
   return (
     action.kind === 'dispatch-node' &&
-    action.resumeOf !== undefined &&
+    (action.resumeOf !== undefined || attempt.reason === 'dispatch-receipt-absent') &&
     attempt.dispatchId === undefined &&
     objectiveAttemptDisposition(attempt, ledger) === 'not-landed' &&
     objectiveAttemptFailureClass(attempt, ledger) === undefined
@@ -115,45 +113,6 @@ function resumeDispatch(
   }
 }
 
-/** An amended task starts over: its old edits stay where they are and are not carried on. */
-function restartAmendedTasks(
-  { snapshot, attempts, revision }: DecisionInput,
-  state: SchedulingState
-): void {
-  const revisionId = revision.id
-  for (const wait of snapshot.world.dependencyWaits ?? []) {
-    const latest = latestObjectiveAttempt(
-      attempts,
-      (action) =>
-        action.kind === 'dispatch-node' &&
-        action.revisionId === revisionId &&
-        action.taskKey === wait.taskKey
-    )
-    if (
-      wait.state !== 'cancelled' ||
-      wait.revisionId !== revisionId ||
-      latest?.action.kind !== 'dispatch-node' ||
-      latest.attempt.dispatchId !== wait.dispatchId
-    ) {
-      continue
-    }
-    state.activeTaskKeys.delete(wait.taskKey)
-    state.retryByTaskKey.set(wait.taskKey, {
-      action: {
-        kind: 'dispatch-node',
-        capability: 'implement',
-        visibility: 'local',
-        contentIdentity: snapshot.contentIdentity,
-        evidenceKey: `${revisionId}:${wait.taskKey}:r${objectiveNodeRetryCount(attempts, revisionId, wait.taskKey)}`,
-        revisionId,
-        taskKey: wait.taskKey,
-        depsOrchestrationIds: latest.action.depsOrchestrationIds,
-        retryOf: wait.rootEvidenceKey
-      }
-    })
-  }
-}
-
 /** Gives every suspended task its place in this round of scheduling; returns resumes that gave up. */
 export function scheduleSuspendedTasks(
   input: DecisionInput,
@@ -162,7 +121,6 @@ export function scheduleSuspendedTasks(
   const { snapshot, revision, ownerConfigured } = input
   const suspended = objectiveSuspendedTasks(snapshot.world, revision.id)
   const failures: ObjectiveDecisionOutcome[] = []
-  restartAmendedTasks(input, state)
   for (const wait of suspended.values()) {
     state.unavailableTaskKeys.add(wait.taskKey)
     state.activeTaskKeys.delete(wait.taskKey)
@@ -203,7 +161,12 @@ export function scheduleSuspendedTasks(
 
 /** What a suspended task needs once nothing else can be dispatched: a decision, or more time. */
 export function decideSuspendedTask(input: DecisionInput): ObjectiveDecisionOutcome | null {
-  const suspended = [...objectiveSuspendedTasks(input.snapshot.world, input.revision.id).values()]
+  const current = new Set(objectiveSuspendedTasks(input.snapshot.world, input.revision.id).values())
+  const suspended = (input.snapshot.world.dependencyWaits ?? []).filter(
+    // a worker of a replaced plan that may still write keeps its slot too
+    (wait) =>
+      current.has(wait) || (wait.state === 'blocked' && wait.reason === 'worker-not-stopped')
+  )
   const decisions = suspended.flatMap((wait) => {
     const problem = ObjectiveDependencyProblemSchema.safeParse(wait.reason)
     return wait.state === 'blocked' && problem.success
@@ -230,7 +193,7 @@ export function decideSuspendedTask(input: DecisionInput): ObjectiveDecisionOutc
 }
 
 function blockedTaskDecision(
-  { snapshot, ledger, attempts, revision }: DecisionInput,
+  { snapshot, ledger, attempts }: DecisionInput,
   blocked: ObjectiveDependencyWait,
   problem: ObjectiveDependencyProblem
 ): ObjectiveDecisionOutcome {
@@ -262,7 +225,7 @@ function blockedTaskDecision(
       recovery: 'replay-safe',
       contentIdentity: snapshot.contentIdentity,
       evidenceKey: `${blocked.operationId}:${problem}${retrySuffix}`,
-      revisionId: revision.id,
+      revisionId: blocked.revisionId,
       taskKey: blocked.taskKey,
       operationId: blocked.operationId,
       providerTaskKey: blocked.providerTaskKey,

@@ -67,6 +67,7 @@ import { createObjectiveOwnerAdapter } from './owner-adapter'
 import type { ObjectiveStore } from './objective-store'
 import { createObjectiveSubmissionAdapter } from './report-submission-preflight'
 import { readRequirementState } from './requirement-verification-assessment'
+import { retireUnlaunchedDispatches } from './unlaunched-dispatch-records'
 import { resolveObjectiveWorkspaceTarget } from './workspace-target'
 import { requirementLandingHoldReason } from '../../shared/fork-heimdall-objective/decide-requirement-verification'
 import type { ObjectiveAction } from '../../shared/fork-heimdall-objective/objective-actions'
@@ -239,6 +240,11 @@ export function createObjectiveKind(args: {
         stopWorker: context.stopWorker
       })
       if (args.objectiveStore.listDispatches(context.enrollment.watcherId).length > 0) {
+        await retireUnlaunchedDispatches({
+          ...context,
+          objectiveStore: args.objectiveStore,
+          ledger
+        })
         await context.lease.assertHeld()
         await reconcileObjectiveDispatchWorktrees({
           runtime: args.runtime,

@@ -162,7 +162,8 @@
           "approveOwnership": "Accepter ces constats uniquement pour ces tâches, fichiers et raisons, et laisser l’objectif continuer.",
           "repairRequirements": "L'exécution n'a pas pu combler ces écarts seule. Approuvez une correction de plus, modifiez les exigences, corrigez vous-même l'espace de travail ou arrêtez l'objectif.",
           "resumeSuspendedTask": "Démarrer un nouvel agent sur les modifications enregistrées, sans le résultat demandé par cette tâche.",
-          "rebaseSuspendedTask": "Déplacer les modifications enregistrées sur la branche actuelle une fois appliqué le résultat demandé par cette tâche."
+          "rebaseSuspendedTask": "Déplacer les modifications enregistrées sur la branche actuelle une fois appliqué le résultat demandé par cette tâche.",
+          "confirmSuspendedWorkerEnded": "Fermez d’abord la session de l’agent précédent. En approuvant, vous confirmez qu’il est terminé et l’objectif peut continuer."
         },
         "detail": {
           "requirements": "Exigences",
@@ -185,7 +186,8 @@
         "requestLimit": "Cette tâche a déjà attendu autant de fois que permis.",
         "outputMissing": "Cette tâche est terminée, mais elle n’a pas laissé les fichiers nécessaires.",
         "baseSuperseded": "La branche ne contient plus le commit d’où partaient ces modifications.",
-        "isolationUnavailable": "Cette tâche n’est pas terminée et ne peut pas s’exécuter tant que ces modifications sont dans l’espace de travail partagé."
+        "isolationUnavailable": "Cette tâche n’est pas terminée et ne peut pas s’exécuter tant que ces modifications sont dans l’espace de travail partagé.",
+        "workerNotStopped": "Son agent précédent est peut-être encore en cours ; l’hôte n’a pas pu confirmer qu’il est terminé."
       }
     }
   }

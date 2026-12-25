@@ -440,6 +440,12 @@ function approvalExplanation(scope: ApprovalScope, action: KernelAction | null):
       'Move the saved edits to the current branch once the result this task asked for is applied.'
     )
   }
+  if (action?.kind === 'resume-suspended-task' && action.problem === 'worker-not-stopped') {
+    return translate(
+      'fork.heimdall.approval.explanation.confirmSuspendedWorkerEnded',
+      'Close the earlier worker’s session first. Approving confirms that it has ended, so the objective can go on.'
+    )
+  }
   return genericExplanation(scope.actionKind)
 }
 

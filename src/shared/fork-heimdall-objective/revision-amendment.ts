@@ -89,6 +89,23 @@ export function unknownAmendmentDropTaskKeys(
   return patch.dropTaskKeys.filter((taskKey) => !currentKeys.has(taskKey))
 }
 
-export function revisionAmendmentTouchedTaskKeys(patch: RevisionAmendmentPatch): string[] {
-  return [...new Set([...patch.upsertTasks.map((task) => task.taskKey), ...patch.dropTaskKeys])]
+/** The upserts that change the plan; a task repeated word for word must not run again. */
+export function changedAmendmentTasks(
+  currentPlan: readonly ObjectivePlanTask[],
+  patch: RevisionAmendmentPatch
+): ObjectivePlanTask[] {
+  const text = (task: ObjectivePlanTask) => JSON.stringify(ObjectivePlanTaskSchema.parse(task))
+  const current = new Map(currentPlan.map((task) => [task.taskKey, text(task)]))
+  return patch.upsertTasks.filter((task) => current.get(task.taskKey) !== text(task))
+}
+
+/** Empty once the plan already says everything the patch does. */
+export function revisionAmendmentTouchedTaskKeys(
+  currentPlan: readonly ObjectivePlanTask[],
+  patch: RevisionAmendmentPatch
+): string[] {
+  return [
+    ...changedAmendmentTasks(currentPlan, patch).map(({ taskKey }) => taskKey),
+    ...patch.dropTaskKeys.filter((key) => currentPlan.some(({ taskKey }) => taskKey === key))
+  ]
 }

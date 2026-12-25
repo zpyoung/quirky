@@ -295,6 +295,7 @@ export function applyPlanPatch(
             revisionId: row.revision_id,
             amendedAtMs: args.amendedAtMs,
             frozenTaskKeys: args.frozenTaskKeys,
+            replayOfAppliedPatch: row.status === 'applied',
             ...(requirementMappings === undefined ? {} : { requirementMappings }),
             patch: {
               digest: row.digest,

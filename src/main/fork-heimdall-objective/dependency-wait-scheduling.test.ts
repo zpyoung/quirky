@@ -259,6 +259,45 @@ describe('suspending a running objective task', () => {
     expect(await host.finish('a', again)).toContain('used all of its dependency requests')
   })
 
+  it('keeps isolating other tasks when the cap drops to 1 during a wait', async () => {
+    const host = await parallelHost(['a', 'x', 'b', 'c'].map((key) => planTask(key)))
+    await host.run()
+    await host.finish('a', { files: HALF, dependencyRequest: dependencyRequest('b', ['src/b.ts']) })
+    host.payload.maxConcurrency = 1
+    await host.run()
+    expect(host.runningTasks()).toEqual(['x'])
+    await host.finish('x', { files: { 'src/x.ts': 'x\n' } })
+    await host.run()
+    expect(host.runningTasks()).toEqual(['b'])
+    await host.finish('b', { files: { 'src/b.ts': 'b\n' } })
+    await host.run()
+    expect(host.runningTasks()).toEqual(['a'])
+    await host.fail('a')
+    await host.run()
+    await host.finish('a', { filesModified: ['src/a.ts'] })
+    await host.run()
+    expect(await host.enrolledFile('src/a.ts')).toBe('half of a')
+    expect(await host.enrolledFile('src/b.ts')).toBe('b')
+    // nothing waits any more, so the last task runs the way cap 1 always did
+    expect(host.worker('c').target.workspacePath).toBe(host.root)
+  })
+
+  it('starts a task again at cap 1 after the host stopped before its launch', async () => {
+    const host = await parallelHost(['a', 'x', 'b'].map((key) => planTask(key)))
+    await host.run()
+    await host.finish('a', { files: HALF, dependencyRequest: dependencyRequest('b', ['src/b.ts']) })
+    host.payload.maxConcurrency = 1
+    await host.finish('x', { files: { 'src/x.ts': 'x\n' } })
+    let result = await host.tick({ crash: true })
+    while (result.action?.kind !== 'dispatch-node') {
+      result = await host.tick({ crash: true })
+    }
+    host.restart()
+    await host.run()
+    expect(host.runningTasks()).toEqual(['b'])
+    expect(host.dispatchesOf('b')).toHaveLength(1)
+  })
+
   it('changes nothing for an objective that did not opt in', async () => {
     const host = await parallelHost([planTask('a'), planTask('b')], {
       contract: { runtimeDependencies: undefined }

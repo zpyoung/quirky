@@ -6,10 +6,15 @@ import {
   LAUNCH_CLIENT_NEW_ID_PER_ATTEMPT,
   LAUNCH_CLIENT_ONE_ID,
   launchContract,
-  launchWorkers
+  launchWorkers,
+  probeLaunches
 } from './launch-scenario-test-fixtures'
 import { cleanupTemporaryDirectories } from './objective-temp-workspace-test-fixtures'
-import { createRequirementTrackingHost, type WorkerAnswer } from './requirement-tracking-test-host'
+import {
+  createRequirementTrackingHost,
+  requirementResults,
+  type WorkerAnswer
+} from './requirement-tracking-test-host'
 
 vi.mock('electron', () => ({}))
 
@@ -44,14 +49,16 @@ function interruptedWorkers(workers: WorkerAnswer): WorkerAnswer {
 }
 
 describe('suspended tasks in a run with requirement and ownership tracking', () => {
-  it.each(['folder', 'git'] as const)(
-    'verifies, repairs and lands once after its tasks were suspended (%s)',
+  it.each(['folder', 'git', 'git-worktrees'] as const)(
+    'verifies, repairs and lands once through suspensions and restarts (%s)',
     async (workspace) => {
+      let reviews = 0
       const host = await createRequirementTrackingHost({
         workspace,
         contract: {
           ...launchContract('enforced'),
           lanesEnabled: false,
+          maxConcurrency: workspace === 'git-worktrees' ? 2 : 1,
           runtimeDependencies: { version: 1 }
         },
         temporaryDirectories,
@@ -65,8 +72,18 @@ describe('suspended tasks in a run with requirement and ownership tracking', () 
         ownershipProvider: async () => null,
         answer: interruptedWorkers(
           launchWorkers({
-            workspacePath: () => host.target.workspacePath,
+            workspacePath: () => host.workerTarget.workspacePath,
             client: LAUNCH_CLIENT_NEW_ID_PER_ATTEMPT,
+            // the first review leaves R3 open, so it takes an extra pass
+            review: async (path, prompt) => {
+              const judge = await probeLaunches(path)
+              reviews += 1
+              const open = reviews === 1 ? { verdict: 'unverified' as const } : {}
+              return requirementResults(prompt, (id) => ({
+                ...judge(id),
+                ...(id === 'R3' ? open : {})
+              }))
+            },
             corrections: [
               {
                 taskKey: 'one-request-id',
@@ -80,14 +97,21 @@ describe('suspended tasks in a run with requirement and ownership tracking', () 
       hosts.push(host)
 
       const approved: string[] = []
-      let result = await host.run()
-      while (result.held === 'awaiting-approval' && approved.length < 5) {
-        approved.push(result.action?.kind ?? '')
-        host.approve(result.action)
-        result = await host.run()
+      let result = await host.tick()
+      for (let step = 0; step < 60; step += 1) {
+        if (result.held === 'awaiting-approval') {
+          approved.push(result.action?.kind ?? '')
+          host.approve(result.action)
+        } else if (result.held !== undefined || result.outcome?.effect === 'not-landed') {
+          break
+        }
+        // the host stops between every two steps
+        host.restart()
+        result = await host.tick()
       }
+      expect(approved).toEqual(['approve-requirements', 'approve-ownership', 'approve-ownership'])
+      expect(reviews).toBe(3)
 
-      expect(approved).not.toContain('resume-suspended-task')
       expect(
         host.dispatched.flatMap(({ action }) =>
           action.kind === 'dispatch-node' ? [action.taskKey] : []
