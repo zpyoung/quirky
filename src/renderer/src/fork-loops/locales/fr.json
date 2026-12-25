@@ -483,7 +483,8 @@
             "costReserveTooLarge": "Le coût réservé aux vérifications finales doit être inférieur au plafond de coût, sinon aucun travail ne pourrait démarrer",
             "timeReserveTooLarge": "Le temps réservé aux vérifications finales doit être inférieur au plafond de temps, sinon aucun travail ne pourrait démarrer",
             "timeReserveBelowChecks": "Avec une limite de temps obligatoire, le temps réservé aux vérifications finales doit couvrir les délais de toutes les vérifications"
-          }
+          },
+          "scope": "Compte les sessions, les vérifications et les appels de modèle de la boucle, pas le travail qu’un agent lance ailleurs, comme des pipelines, d’autres terminaux ou des sous-agents Codex."
         },
         "measure": {
           "confirmed": "Confirmé",

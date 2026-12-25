@@ -318,6 +318,12 @@ export function LoopBudgetPanel({
           </div>
         ) : null}
       </dl>
+      <p className="text-xs text-muted-foreground">
+        {translate(
+          'fork.loops.adaptive.budget.scope',
+          "Counts the loop's own sessions, checks and model calls, not work an agent starts elsewhere, such as pipelines, other terminals or Codex subagents."
+        )}
+      </p>
       {activeMs.remainingIsUpperBound ? (
         <p className="text-xs text-status-warning-foreground">
           {translate(

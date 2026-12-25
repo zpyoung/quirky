@@ -483,7 +483,8 @@
             "costReserveTooLarge": "El coste reservado para las comprobaciones finales debe ser menor que el límite de coste; si no, no podría empezar ningún trabajo",
             "timeReserveTooLarge": "El tiempo reservado para las comprobaciones finales debe ser menor que el límite de tiempo; si no, no podría empezar ningún trabajo",
             "timeReserveBelowChecks": "Con un límite de tiempo obligatorio, el tiempo reservado para las comprobaciones finales debe cubrir el tiempo límite de todas las comprobaciones"
-          }
+          },
+          "scope": "Cuenta las sesiones, comprobaciones y llamadas a modelos del propio bucle, no el trabajo que un agente inicia en otro sitio, como pipelines, otras terminales o subagentes de Codex."
         },
         "measure": {
           "confirmed": "Confirmado",

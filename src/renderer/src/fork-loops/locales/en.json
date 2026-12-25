@@ -483,7 +483,8 @@
             "costReserveTooLarge": "The cost kept for final checks must be smaller than the cost cap, or no work could start",
             "timeReserveTooLarge": "The time kept for final checks must be smaller than the time cap, or no work could start",
             "timeReserveBelowChecks": "With a required time limit, the time kept for final checks must cover the timeouts of every check"
-          }
+          },
+          "scope": "Counts the loop's own sessions, checks and model calls, not work an agent starts elsewhere, such as pipelines, other terminals or Codex subagents."
         },
         "measure": {
           "confirmed": "Confirmed",
