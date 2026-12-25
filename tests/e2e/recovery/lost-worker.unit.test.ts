@@ -136,8 +136,9 @@ it.each(WORK_TARGETS)(
     expect(host.agents.prompts[1]).toContain('Check recovery')
     expect(host.agents.prompts[1]).toContain(stage.sessions[1]?.handoff?.id)
 
-    const handOver = async (handoffId: string | undefined) => {
-      const input = { runId: run.runId, stageId: 'build', handoffId }
+    const handOver = async (session = dead) => {
+      const { launchOperationId: launch, handoff } = session ?? {}
+      const input = { runId: run.runId, stageId: 'build', launch, handoffId: handoff?.id }
       const reply = await host.invoke(
         'pipelines',
         'tools.dispatch',
@@ -146,8 +147,8 @@ it.each(WORK_TARGETS)(
       )
       return advanced.parse(reply).value.outcome
     }
-    expect(await handOver(dead?.handoff?.id)).toBe('stale-discarded')
-    expect(await handOver(stage.sessions[1]?.handoff?.id)).toBe('needs-approval')
+    expect(await handOver()).toBe('stale-discarded')
+    expect(await handOver(stage.sessions[1])).toBe('needs-approval')
     recordObservation({
       request: 'one-off stage agent',
       owner: target.name,
@@ -221,5 +222,24 @@ it('replaces nothing for a run that was stopped', async () => {
   await pass(host, 3)
   expect(endings(host, projectKey)).toEqual([])
   expect(onlyRun(host, projectKey).run.status).toBe('stopped')
+  expect(host.agents.launchRequests).toBe(1)
+})
+
+it('never reports an agent it asked to stop, although the host did not confirm the stop', async () => {
+  const host = await openHost()
+  const { projectKey } = LOCAL_FOLDER
+  await startRun(host, LOCAL_FOLDER, { handoff: { policy: 'handoff' } })
+  const { run, stage } = onlyRun(host, projectKey)
+  host.intercepts.set('quirky.workstreams sessions.stop', () => {
+    throw new Error('peer_offline')
+  })
+  await host.invoke('pipelines', 'panel.action', {
+    projectKey,
+    action: 'oneOff.stop',
+    payload: { runId: run.runId }
+  })
+  show(host, stage.sessions[0]?.sessionId, false)
+  await pass(host, 3)
+  expect(endings(host, projectKey)).toEqual([])
   expect(host.agents.launchRequests).toBe(1)
 })

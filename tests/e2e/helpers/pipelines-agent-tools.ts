@@ -14,7 +14,8 @@ const manifest = z
   .object({
     contributes: z.object({
       commands: z.array(z.object({ id: z.string() })),
-      provides: z.array(z.object({ handler: z.string() }))
+      provides: z.array(z.object({ handler: z.string() })),
+      liveResources: z.array(z.object({ handler: z.string() }))
     })
   })
   .parse(JSON.parse(readFileSync('plugins/pipelines/quirky-plugin.json', 'utf8')))
@@ -51,7 +52,8 @@ export async function openPipelinesTools(options: {
   const { projectKey, workstreams, gates } = options
   const invoke = await preparePlugin(pipelines, [
     ...manifest.contributes.commands.map(({ id }) => id),
-    ...manifest.contributes.provides.map(({ handler }) => handler)
+    ...manifest.contributes.provides.map(({ handler }) => handler),
+    ...manifest.contributes.liveResources.map(({ handler }) => handler)
   ])
   const context = (kind: string, subject: string) =>
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the tools and the background job need only these host capabilities.

@@ -302,6 +302,24 @@ export function sessionsOwner(
       launch: await launches.get(key)
     })),
 
+    async recordedLaunch(pluginKey, params, custodyProjectKey) {
+      const row = await launches.get(operationKey(pluginKey, custodyProjectKey, params.operationId))
+      const session = row?.session
+      if (!row || !session) {
+        return 'none'
+      }
+      return row.workspaceId === params.workspaceId &&
+        row.hostId === (params.hostId ?? 'local') &&
+        session.agent === params.agent &&
+        session.model === (params.model ?? null)
+        ? 'session'
+        : 'mismatch'
+    },
+
+    async forgetLaunch(pluginKey, operationId, custodyProjectKey) {
+      await launches.delete(operationKey(pluginKey, custodyProjectKey, operationId))
+    },
+
     launch(pluginKey, params, custodyProjectKey = params.projectKey) {
       const key = operationKey(pluginKey, custodyProjectKey, params.operationId)
       const active = launching.get(key)
@@ -321,13 +339,20 @@ export function sessionsOwner(
         return { status: 'not_found' }
       }
       if (session.surface === 'chat') {
-        const chat = (await host.chats()).find((c) => c.sessionId === session.sessionId)
-        if (chat?.open) {
+        // a hidden tab is no proof: a close hides it before the process has exited.
+        if ((await host.chats()).some((c) => c.sessionId === session.sessionId)) {
           await host.stopChat(session.sessionId)
         }
         return { status: 'stopped' }
       }
-      const match = launchedTerminal(host, session, await readTerminals(host))
+      const match =
+        launchedTerminal(host, session, await readTerminals(host)) ??
+        // absent only counts from a fresh process listing; this throws without one.
+        launchedTerminal(
+          host,
+          session,
+          await readTerminals(host, { requireFreshPtyLiveness: true })
+        )
       if (match) {
         const response = await host.call('terminal.close', { terminal: match.handle })
         if (!response.ok) {
