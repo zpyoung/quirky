@@ -9,6 +9,15 @@ const MAX_REDIRECTS = 3
 
 export type MercuryFetch = (url: string, init?: RequestInit) => Promise<Response>
 
+/** The network failed or timed out, as opposed to a response we refuse to accept. */
+export class MercuryTransportError extends Error {}
+
+function throwTransportError(error: unknown): never {
+  throw new MercuryTransportError(error instanceof Error ? error.message : String(error), {
+    cause: error
+  })
+}
+
 export function assertTrustedHttpsOrigin(
   raw: string,
   allowedHostSuffix: string,
@@ -112,7 +121,7 @@ export async function fetchBoundedText(
         ...init,
         redirect: 'manual',
         signal: controller.signal
-      })
+      }).catch(throwTransportError)
       if (response.status >= 300 && response.status < 400) {
         const location = response.headers.get('location')
         await cancelUnreadResponseBody(response)
@@ -153,7 +162,7 @@ async function readBoundedBodyText(response: Response, maxBytes: number): Promis
   let totalBytes = 0
   try {
     while (true) {
-      const { done, value } = await reader.read()
+      const { done, value } = await reader.read().catch(throwTransportError)
       if (done) {
         break
       }
