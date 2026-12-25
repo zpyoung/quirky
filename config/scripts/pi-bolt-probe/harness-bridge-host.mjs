@@ -199,20 +199,20 @@ export default (pi) => {
 }
 `
 
-/** One more extension of the user's, whose command goes back to the first answer of the chat. */
+/** One more extension of the user's, whose command goes back to an answer, the first unless told. */
 export const BRANCHES_BACK = `
 export default (pi) => {
-  pi.registerCommand('branch-back', { description: '', handler: async (_args, ctx) => {
+  pi.registerCommand('branch-back', { description: '', handler: async (reply, ctx) => {
     const replies = ctx.sessionManager.getEntries().filter(({ message }) => message?.role === 'assistant')
-    await ctx.navigateTree(replies[0].id)
+    await ctx.navigateTree(replies[Number(reply)].id)
     ctx.ui.setStatus('branched', 'back at ' + Date.now())
   } })
 }
 `
-export async function branchBack(chat) {
+export async function branchBack(chat, reply = 0) {
   const returned = async () => (await chat.agentData('status:branched'))?.head
   const before = await returned()
-  await chat.send('/branch-back', async () => (await returned()) !== before)
+  await chat.send(`/branch-back ${reply}`, async () => (await returned()) !== before)
 }
 
 /**

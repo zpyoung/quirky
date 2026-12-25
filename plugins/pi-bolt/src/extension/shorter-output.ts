@@ -35,7 +35,7 @@ type Reduced = {
   /** `refused` until the whole request has shown whose fault that was; `off` when it was ours. */
   state: 'on' | 'refused' | 'off'
   /** What stands in place of an output, the same in every request from the first one on. */
-  texts: Map<string, string>
+  texts: Map<string, { note: string; reason: ShortenedOutput['reason'] }>
   /** What the host has, with the revision it was told replaced it. */
   kept: Map<string, string | null>
   /** The last request, as a cache holds it. */
@@ -136,7 +136,9 @@ class ShorterOutput {
       }
       return undefined
     }
-    reduced.texts = new Map(chosen.map(({ operation, note }) => [operation, note]))
+    reduced.texts = new Map(
+      chosen.map(({ operation, note, said }) => [operation, { note, reason: said }])
+    )
     reduced.sent = cachedParts(next)
     reduced.wasShortened = true
     this.report(
@@ -172,10 +174,14 @@ class ShorterOutput {
       const { operation, text: whole, at } = output
       const isMarked =
         results[at]?.text?.startsWith(ERROR_PREFIX) && !whole.startsWith(ERROR_PREFIX)
-      const note = texts.get(operation) ?? shortenedText(output, output)
+      const last = texts.get(operation)
+      // Going back in the chat can take away the newer read that a note points to.
+      const isTrue = last && (last.reason !== 'superseded' || output.reason === 'superseded')
+      const note = isTrue ? last.note : shortenedText(output, output)
+      const said = isTrue ? last.reason : output.reason
       return note === null
         ? []
-        : [{ ...output, note, shorter: isMarked ? ERROR_PREFIX + note : note }]
+        : [{ ...output, note, said, shorter: isMarked ? ERROR_PREFIX + note : note }]
     })
     const earlier = shorter.filter(({ operation }) => texts.has(operation))
     const base = withToolResults(

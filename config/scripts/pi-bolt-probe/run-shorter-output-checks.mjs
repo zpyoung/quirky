@@ -4,7 +4,14 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { pathToFileURL } from 'node:url'
-import { buildExtension, eventually, loadHost, openHost } from './harness-bridge-host.mjs'
+import {
+  BRANCHES_BACK,
+  branchBack,
+  buildExtension,
+  eventually,
+  loadHost,
+  openHost
+} from './harness-bridge-host.mjs'
 import {
   COMPILE,
   COMPILE_ERROR,
@@ -269,6 +276,27 @@ const cases = [
         /no kept output like that/
       )
       assert.match(await recalled(chat, {}), /superseded by a later read/)
+    }
+  },
+  {
+    title: 'going back in the chat takes back what a note says of a read that came later',
+    ownExtension: BRANCHES_BACK,
+    async run(chat) {
+      await openChat(chat, { modules: ['run-summary'] })
+      await ask(chat, READ_ORDERS, READ_ORDERS)
+      await ask(chat, editOrders(7), READ_ORDERS)
+      await chat.stop()
+      await openChat(chat)
+      await chat.send('say more')
+      const later = lastResults(chat)
+      assert.ok(later.slice(0, 2).every((text) => /You read these lines again later/.test(text)))
+      assert.ok(!isShortened(later.at(-1)))
+      await branchBack(chat, 2)
+      await chat.send('say more')
+      const [first, again, ...others] = lastResults(chat)
+      assert.deepEqual(others, [])
+      assert.equal(first, savedResults(chat)[0])
+      assert.match(again, /^\[Left out: src\/orders\.ts still had the same 161 lines/)
     }
   },
   {
