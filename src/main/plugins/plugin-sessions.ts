@@ -49,6 +49,7 @@ import {
 import {
   sessionAccessSupportParams,
   sessionAccessSupportResult,
+  type SessionAccess,
   type SessionAccessSupportResult,
   type SessionIsolation
 } from '../../shared/plugins/session-access'
@@ -61,6 +62,13 @@ import { approvedCatalog, type ProjectIdentities } from './plugin-project-scopes
 import { sessionWorkspace, type ProjectWorkspaces } from './plugin-session-workspaces'
 
 export type ContinueRefusal = Extract<SessionContinueChatResult, { status: 'refused' }>
+
+/** What a chat is held to for as long as it exists. */
+export type SessionChatBounds = {
+  limits?: SessionLimits
+  isolation?: SessionIsolation
+  access?: SessionAccess
+}
 
 export type SessionsPort = {
   launch(
@@ -96,7 +104,7 @@ export type SessionsPort = {
   ): Promise<SessionSendResult>
   startChat(
     pluginKey: string,
-    params: SessionLaunchParams & { limits?: SessionLimits; isolation?: SessionIsolation },
+    params: SessionLaunchParams & SessionChatBounds,
     custodyProjectKey: string
   ): Promise<SessionStartChatResult>
   /** Asks `admit` before anything new is sent, never for a message an earlier call sent. */
@@ -322,11 +330,18 @@ async function continueAuthorizedChat(
   return result
 }
 
+/** Any one of `contracts` will do. */
 function requireContract(
   plugin: ValidDiscoveredPlugin,
-  contract: 'sessions.chats' | 'sessions.limits' | 'sessions.isolated' | 'sessions.continue'
+  ...contracts: readonly (
+    | 'sessions.chats'
+    | 'sessions.limits'
+    | 'sessions.isolated'
+    | 'sessions.readOnly'
+    | 'sessions.continue'
+  )[]
 ): void {
-  if (plugin.manifest.requires?.[contract] !== 1) {
+  if (!contracts.some((contract) => plugin.manifest.requires?.[contract] === 1)) {
     throw new Error('unsupported_contract')
   }
 }
@@ -367,17 +382,25 @@ export async function dispatchScopedSessionOperation(
     case 'sessions.startChat': {
       requireContract(plugin, 'sessions.chats')
       const params = sessionStartChatParams.parse(input)
-      const { limits, isolation } = params
+      const { limits, isolation, access } = params
       if (limits) {
         requireContract(plugin, 'sessions.limits')
       }
       if (isolation) {
         requireContract(plugin, 'sessions.isolated')
       }
+      if (access) {
+        requireContract(plugin, 'sessions.readOnly')
+      }
       return startAuthorizedSession(params, sessionStartChatResult, startScope, (resolved) =>
         port.startChat(
           plugin.pluginKey,
-          { ...resolved, ...(limits ? { limits } : {}), ...(isolation ? { isolation } : {}) },
+          {
+            ...resolved,
+            ...(limits ? { limits } : {}),
+            ...(isolation ? { isolation } : {}),
+            ...(access ? { access } : {})
+          },
           params.projectKey
         )
       )
@@ -402,7 +425,7 @@ export async function dispatchScopedSessionOperation(
       return sessionReadChatResult.parse(res)
     }
     case 'sessions.accessSupport': {
-      requireContract(plugin, 'sessions.isolated')
+      requireContract(plugin, 'sessions.isolated', 'sessions.readOnly')
       const params = sessionAccessSupportParams.parse(input)
       if (!hasSessionGrant(plugin, params.projectKey)) {
         throw new Error('scope_denied')

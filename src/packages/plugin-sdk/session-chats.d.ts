@@ -21,6 +21,12 @@ export type SessionChatsContext = {
      * Requires sessions.isolated@1.
      */
     isolation?: 'no-personal-settings'
+    /**
+     * Holds the agent to tools that only read (`accessSupport().readOnlyTools`) and to files of its
+     * own folder, at every start, or refuses with `access_unsupported`. Always isolated too. It
+     * asks nobody: everything else is denied at once. Requires sessions.readOnly@1.
+     */
+    access?: 'read-only'
   }): Promise<
     | {
         status: 'started'
@@ -91,14 +97,17 @@ export type SessionChatsContext = {
         hasOtherMessages: boolean
       }
   >
-  /** Whether this host can start an agent isolated. Requires sessions.isolated@1. */
+  /**
+   * Whether this host can start an agent isolated, or hold it to reading. Requires
+   * sessions.isolated@1 or sessions.readOnly@1.
+   */
   accessSupport(input: { projectKey: string; agent: string }): Promise<{
     isolated: boolean
     /** Null: Quirky can't hold this agent to tools that only read. */
     readOnlyTools: string[] | null
     /** `not-denied` until a signed-in Mac has shown that both the shell and the file tools obey. */
     filesOutsideWorkspace: 'denied' | 'not-denied'
-    /** Why the agent can't be isolated, or what about it isn't proven yet. */
+    /** Why the agent can't be isolated or held to reading, or what about it isn't proven yet. */
     reason: string | null
   }>
 }

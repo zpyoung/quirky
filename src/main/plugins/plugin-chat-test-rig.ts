@@ -1,6 +1,7 @@
 // A plugin with chats of its own over a real host, store and journal, with a scripted agent.
 
 import { afterEach, beforeEach, expect, vi } from 'vitest'
+import { mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { AGENT_JOURNAL_THREAD_SCOPE } from '../../shared/agent-session-journal-types'
 import { computeAgentSessionPayloadFingerprint } from '../../shared/agent-session-mutation-envelope'
@@ -47,6 +48,7 @@ export function plugin(
     'sessions.chats',
     'sessions.limits',
     'sessions.isolated',
+    'sessions.readOnly',
     'sessions.continue'
   ],
   pluginId = 'evaluations'
@@ -324,4 +326,13 @@ export async function expectRefusedStart(sessionId: string, text: string): Promi
     })
   })
   expect(rig.adapter.acquire).toHaveBeenCalledTimes(starts)
+}
+
+/** Where Claude keeps the conversation of the chat, without which it can't go on after a rest. */
+export const transcript = () =>
+  join(rig.root, 'claude-home', 'projects', '-work-a', `${CLAUDE_SESSION}.jsonl`)
+
+export function saveConversation(): void {
+  mkdirSync(join(transcript(), '..'), { recursive: true })
+  writeFileSync(transcript(), '{}\n')
 }

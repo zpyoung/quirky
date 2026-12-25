@@ -1,20 +1,22 @@
 import { isLegacyAgentSessionAccountHome } from '../../shared/agent-session-account-home'
 import type { SessionAccessSupportResult } from '../../shared/plugins/session-access'
+import { CLAUDE_READ_ONLY_TOOLS } from '../claude/claude-isolated-tool-access'
 import { admitClaudeIsolation } from '../claude/claude-isolation-admission'
 import {
   agentIsolationProblem,
+  agentReadOnlyProblem,
   CLAUDE_ISOLATION_UNPROVEN
 } from '../native-chat/agent-isolation-support'
 import type { QuirkyRuntimeService } from '../runtime/quirky-runtime'
 
-/** Why a chat with this agent can't start without the person's own settings, or null when it can.
- *  Its launch asks again, and also checks the version of Claude. */
-export async function chatIsolationProblem(
+/** Why a chat with this agent can't start without the person's own settings, or can't be held to
+ *  reading, or null when it can. Its launch asks again, and also checks the version of Claude. */
+export async function chatAccessProblem(
   runtime: QuirkyRuntimeService,
-  agent: string,
+  { agent, isReadOnly }: { agent: string; isReadOnly: boolean },
   workspace?: string | null
 ): Promise<string | null> {
-  const problem = agentIsolationProblem(agent)
+  const problem = isReadOnly ? agentReadOnlyProblem(agent) : agentIsolationProblem(agent)
   if (problem) {
     return problem
   }
@@ -33,11 +35,13 @@ export async function chatAccessSupport(
   runtime: QuirkyRuntimeService,
   agent: string
 ): Promise<SessionAccessSupportResult> {
-  const problem = await chatIsolationProblem(runtime, agent)
+  const notIsolated = await chatAccessProblem(runtime, { agent, isReadOnly: false })
+  const notReadOnly = await chatAccessProblem(runtime, { agent, isReadOnly: true })
+  const problems = [...new Set([notIsolated, notReadOnly])].filter((problem) => problem !== null)
   return {
-    isolated: problem === null,
-    readOnlyTools: null,
+    isolated: notIsolated === null,
+    readOnlyTools: notReadOnly === null ? [...CLAUDE_READ_ONLY_TOOLS] : null,
     filesOutsideWorkspace: 'not-denied',
-    reason: problem ?? CLAUDE_ISOLATION_UNPROVEN
+    reason: problems.join(' ') || CLAUDE_ISOLATION_UNPROVEN
   }
 }

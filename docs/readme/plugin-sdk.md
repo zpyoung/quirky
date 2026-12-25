@@ -614,16 +614,43 @@ yet that Claude still signs in, that files outside the workspace can't be read, 
 closed to shell commands, that commits work, and that a stage can be handed over. Don't give such a
 chat anything it must not find out.
 
-`ctx.sessions.accessSupport({ projectKey, agent })` says whether an agent can be isolated here, and
-in `reason` why not or what isn't proven. `filesOutsideWorkspace` is `'not-denied'` until that
-proof exists. `readOnlyTools` is `null`: Quirky can't hold a chat to tools that only read yet.
+With `sessions.readOnly@1`, `startChat` also takes `access: 'read-only'`, for a chat that only
+reads, such as a judge. Everything above holds for it too, with or without `isolation`, so it is
+refused with `access_unsupported` in the same cases. Beyond that:
+
+- Only Claude can. Every other agent is refused with its reason.
+- Claude has the tools `Read`, `Grep` and `Glob` and no other: no shell, edits, subagents, skills or
+  questions. Every other call is denied at once, whatever the person's permission mode, and nobody
+  is asked. The chat always shows the mode "Ask", which can't be changed.
+- The three tools open files in the chat's own folder only, with links resolved. That is the
+  workspace, also when it is a folder without Git. Deny rules for the rest of the home folder,
+  Quirky's own files and the repository's other worktrees back this up.
+- Claude reads no settings at all, so also none of the project's settings and instructions. It is
+  told that the session is read-only and to answer from what it has. Put what it needs in the
+  prompt or in the folder.
+- Quirky compares the tools that Claude reports at each turn with those three. If there is any
+  other, the chat is closed. Claude reports them only once it has the prompt, so it can have begun
+  to answer. A Claude without `Grep` or `Glob` goes on with what it has.
+- A person can write in the chat, and so can your plugin with `continueChat`. It stays read-only,
+  also after a restart.
+- It takes `limits` and a `leaseId` like any other chat. A repeat must ask for the same `access`.
+- It runs on this Mac only. In a workspace on a remote host the start is refused with
+  `peer_offline`. An older Quirky refuses a plugin that requires `sessions.readOnly@1`.
+
+Not proven on a Mac where Claude is signed in: that Claude reports exactly these tools, that its
+deny rules hold, and that no file outside the folder can be read.
+
+`ctx.sessions.accessSupport({ projectKey, agent })` needs either contract. It says whether an agent
+can be isolated here, which tools a read-only chat has (`readOnlyTools`, or `null` if the agent
+can't be held to reading), and in `reason` why not or what isn't proven. `filesOutsideWorkspace` is
+`'not-denied'` until that proof exists.
 
 With `sessions.continue@1`,
 `ctx.sessions.continueChat({ operationId, projectKey, sessionId, prompt, leaseId?, costMicros? })`
 sends one more message in a chat that your plugin started in that project with `startChat`:
 
-- The chat keeps its workspace, agent, model, limits and isolation. If its agent has ended, Quirky
-  starts it again with the saved conversation. If that conversation is gone, or a person cleared
+- The chat keeps its workspace, agent, model, limits, isolation and access. If its agent has ended,
+  Quirky starts it again with the saved conversation. If that conversation is gone, or a person cleared
   the chat or gave it to another agent, the call is refused with `conversation_lost`: it never
   starts an empty conversation instead. Only Claude's and Codex's saved conversations can be checked, so
   other agents are only continued while they still run.
@@ -2115,6 +2142,9 @@ An API 2 worker can also declare the following project-scoped contracts alongsid
   time limit, a cost limit or both. See [Agent sessions](#agent-sessions).
 - `sessions.isolated@1` (`sessions:manage`, needs `sessions.chats@1`): start such a chat without
   the person's own settings and keys. Not proven on a signed-in Mac yet. See
+  [Agent sessions](#agent-sessions).
+- `sessions.readOnly@1` (`sessions:manage`, needs `sessions.chats@1`): start such a chat with
+  tools that only read, in its own folder. Not proven on a signed-in Mac yet. See
   [Agent sessions](#agent-sessions).
 - `sessions.continue@1` (`sessions:manage`, needs `sessions.chats@1`): send one more message in
   such a chat, within the limits it has. See [Agent sessions](#agent-sessions).

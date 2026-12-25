@@ -385,7 +385,7 @@ it.each(['sessions.children', 'sessions.chats'])('admits %s only beside sessions
   expect(manifestWith({})).toMatchObject({ ok: false })
 })
 
-it.each(['sessions.limits', 'sessions.isolated', 'sessions.continue'])(
+it.each(['sessions.limits', 'sessions.isolated', 'sessions.readOnly', 'sessions.continue'])(
   'admits %s only beside sessions.chats',
   (contract) => {
     const manifestWith = (requires: Record<string, unknown>) =>

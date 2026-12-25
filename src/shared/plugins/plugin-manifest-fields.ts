@@ -178,6 +178,7 @@ export const PLUGIN_V2_CONTRACTS = new Map([
   ['sessions.chats', 1],
   ['sessions.limits', 1],
   ['sessions.isolated', 1],
+  ['sessions.readOnly', 1],
   ['sessions.continue', 1],
   ['executionLeases', 1],
   ['jobs.waits', 1],

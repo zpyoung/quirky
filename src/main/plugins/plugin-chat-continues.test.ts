@@ -1,5 +1,4 @@
-import { mkdirSync, rmSync, writeFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { rmSync } from 'node:fs'
 import { describe, expect, it, onTestFinished, vi } from 'vitest'
 import { AGENT_JOURNAL_THREAD_SCOPE } from '../../shared/agent-session-journal-types'
 import type { SessionChildEvent } from '../../shared/plugins/session-children'
@@ -24,6 +23,8 @@ import {
   restart,
   rig,
   running,
+  saveConversation,
+  transcript,
   turn,
   WORKTREE,
   write
@@ -32,14 +33,6 @@ import { workflowIdentity } from './plugin-workflow-identity'
 import { PluginWorkflowStore } from './plugin-workflow-store'
 
 installPluginChatRig()
-
-const transcript = () =>
-  join(rig.root, 'claude-home', 'projects', '-work-a', `${CLAUDE_SESSION}.jsonl`)
-
-function saveConversation(): void {
-  mkdirSync(join(transcript(), '..'), { recursive: true })
-  writeFileSync(transcript(), '{}\n')
-}
 
 async function goOn(
   sessionId: string,

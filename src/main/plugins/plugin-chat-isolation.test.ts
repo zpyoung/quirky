@@ -123,7 +123,7 @@ describe('what an isolated chat can be promised', () => {
   it('claims nothing about files outside the workspace, and says what is not proven', async () => {
     expect(await support('claude')).toEqual({
       isolated: true,
-      readOnlyTools: null,
+      readOnlyTools: ['Read', 'Grep', 'Glob'],
       filesOutsideWorkspace: 'not-denied',
       reason: expect.stringContaining('Not proven yet on a Mac where Claude is signed in')
     })

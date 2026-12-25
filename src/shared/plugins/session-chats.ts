@@ -1,7 +1,7 @@
 import { z } from 'zod'
 import { agentUsageQualitySchema } from './agent-usage'
 import { projectScope } from './project-catalog'
-import { sessionIsolationSchema } from './session-access'
+import { sessionAccessSchema, sessionIsolationSchema } from './session-access'
 import { sessionLimitsSchema, sessionLimitStateSchema } from './session-limits'
 import { sessionLaunchParams } from './session-operations'
 
@@ -14,7 +14,9 @@ export const sessionStartChatParams = sessionLaunchParams
     /** Needs sessions.limits@1. */
     limits: sessionLimitsSchema.optional(),
     /** Needs sessions.isolated@1. */
-    isolation: sessionIsolationSchema.optional()
+    isolation: sessionIsolationSchema.optional(),
+    /** Needs sessions.readOnly@1. Runs isolated also without `isolation`. */
+    access: sessionAccessSchema.optional()
   })
 
 export const sessionStartChatResult = z.discriminatedUnion('status', [

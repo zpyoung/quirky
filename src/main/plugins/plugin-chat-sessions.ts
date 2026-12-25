@@ -6,8 +6,6 @@ import { createStructuredAgentSessionId } from '../../shared/structured-agent-se
 import { structuredAgentSessionSendBody } from '../../shared/structured-agent-session-send-mutation'
 import { SendBody } from '../../shared/rpc-contract/structured-agent-session-message-params'
 import type { SessionStartChatResult } from '../../shared/plugins/session-chats'
-import type { SessionIsolation } from '../../shared/plugins/session-access'
-import type { SessionLimits } from '../../shared/plugins/session-limits'
 import type { SessionLaunchParams } from '../../shared/plugins/session-operations'
 import { TUI_AGENT_DISPLAY_NAMES } from '../../shared/tui-agent-display-names'
 import { isTuiAgent } from '../../shared/tui-agent-config'
@@ -18,7 +16,7 @@ import { getStructuredAgentSessionHost } from '../native-chat/agent-session-wire
 import { mintAgentSessionOperationId } from '../runtime/orchestration/structured-pointer-operation-id'
 import type { QuirkyRuntimeService } from '../runtime/quirky-runtime'
 import { createStructuredAgentSessionForWorktree } from '../runtime/rpc/methods/structured-agent-session-create'
-import { chatIsolationProblem } from './plugin-chat-isolation'
+import { chatAccessProblem } from './plugin-chat-isolation'
 import type { operationFile } from './plugin-operation-file'
 import {
   chatLaunchMessageId,
@@ -28,6 +26,7 @@ import {
   type StartedSession
 } from './plugin-session-launches'
 import { requireChatHost, type PluginSessionRuntime } from './plugin-session-runtime'
+import type { SessionChatBounds } from './plugin-sessions'
 
 type Refusal = Extract<SessionStartChatResult, { status: 'refused' }>
 
@@ -51,7 +50,7 @@ export type SessionLaunchRequest = {
 export type ChatLaunch = {
   key: string
   pluginKey: string
-  params: SessionLaunchParams & { limits?: SessionLimits; isolation?: SessionIsolation }
+  params: SessionLaunchParams & SessionChatBounds
   custodyProjectKey: string
 }
 
@@ -81,23 +80,28 @@ async function isPromptUndelivered(
   return journal.submission(messageId)?.dispatchState === 'rejected'
 }
 
-function launchBounds(
-  { limits, isolation }: ChatLaunch['params'],
-  requestedAt: number
-): AgentSessionLaunchBounds {
+/** A chat that only reads runs without the person's own settings and keys too. */
+function isIsolatedChat({ isolation, access }: SessionChatBounds): boolean {
+  return isolation !== undefined || access !== undefined
+}
+
+function launchBounds(params: ChatLaunch['params'], requestedAt: number): AgentSessionLaunchBounds {
+  const { limits, access } = params
   return {
     v: 1,
     ...limits,
     ...(limits?.activeMs ? { deadlineAt: requestedAt + limits.activeMs } : {}),
-    ...(isolation ? { isIsolated: true as const } : {})
+    ...(isIsolatedChat(params) ? { isIsolated: true as const } : {}),
+    ...(access ? { access } : {})
   }
 }
 
-/** A repeat answers the first chat, which keeps the limits and the isolation it was started with. */
+/** A repeat answers the first chat, which keeps the limits, isolation and access it was started with. */
 function refuseOtherBounds(
-  { limits, isolation }: ChatLaunch['params'],
+  params: ChatLaunch['params'],
   result: SessionStartChatResult
 ): SessionStartChatResult {
+  const { limits, access } = params
   const record =
     result.status === 'started'
       ? getStructuredAgentSessionHost()?.deps.store.getRecord(result.sessionId)
@@ -107,7 +111,8 @@ function refuseOtherBounds(
     (bounds !== 'unreadable' &&
       bounds?.costMicros === limits?.costMicros &&
       bounds?.activeMs === limits?.activeMs &&
-      (bounds?.isIsolated === true) === (isolation !== undefined))
+      (bounds?.isIsolated === true) === isIsolatedChat(params) &&
+      bounds?.access === access)
     ? result
     : refused('launch_failed', OTHER_SETTINGS)
 }
@@ -235,10 +240,10 @@ export function chatSessionLauncher(
     if (unlimited) {
       return refuse(unlimited.code, unlimited.reason)
     }
-    const exposed = params.isolation
-      ? await chatIsolationProblem(
+    const exposed = isIsolatedChat(params)
+      ? await chatAccessProblem(
           runtime,
-          agent,
+          { agent, isReadOnly: params.access !== undefined },
           request.wire.cwd ??
             (await runtime.resolveStructuredAgentSessionLocalWorkspacePath(
               request.wire.target.worktree
@@ -282,9 +287,15 @@ export function chatSessionLauncher(
       atRest: true,
       publishTab: false,
       firstMessage: { clientMessageId: chatLaunchMessageId(row), body: body.data },
-      // The permission mode comes from the person's settings and is never among these.
-      ...(params.limits || params.isolation
-        ? { foundingSeed: { launchBounds: launchBounds(params, requestedAt) } }
+      // The permission mode comes from the person's settings, but for a chat that only reads: an older
+      // Quirky doesn't know its bounds, and then at least asks before each change.
+      ...(params.limits || isIsolatedChat(params)
+        ? {
+            foundingSeed: {
+              launchBounds: launchBounds(params, requestedAt),
+              ...(params.access ? { permissionMode: 'ask' } : {})
+            }
+          }
         : {}),
       ...(request.wire.sessionOptions ? { options: request.wire.sessionOptions } : {}),
       ...(request.wire.cwd ? { hostLaunchDirectory: request.wire.cwd } : {})
