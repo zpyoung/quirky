@@ -42,6 +42,14 @@ export type SessionsPort = {
     params: SessionLaunchParams,
     custodyProjectKey?: string
   ): Promise<SessionLaunchResult>
+  /** Whether this operation already recorded a session, or recorded different settings. */
+  recordedLaunch?(
+    pluginKey: string,
+    params: SessionLaunchParams,
+    custodyProjectKey: string
+  ): Promise<'none' | 'session' | 'mismatch'>
+  /** Drops the record of a launch the host closed again, so a retry starts a new session. */
+  forgetLaunch?(pluginKey: string, operationId: string, custodyProjectKey: string): Promise<void>
   stop(pluginKey: string, params: SessionStopParams): Promise<SessionStopResult>
   inspect(pluginKey: string, params: SessionInspectParams): Promise<SessionInspectResult>
   setTitle(pluginKey: string, params: SessionSetTitleParams): Promise<SessionSetTitleResult>
@@ -149,12 +157,22 @@ export async function dispatchScopedSessionOperation(
         throw new Error('scope_denied')
       }
       if (params.leaseId) {
+        const recorded = await port.recordedLaunch?.(plugin.pluginKey, resolved, params.projectKey)
+        check()
+        if (recorded === 'mismatch') {
+          return sessionLaunchResult.parse({
+            status: 'refused',
+            code: 'launch_failed',
+            reason: 'This operation already started a session with different settings.'
+          })
+        }
         const leaseCheck = leases.authorizeWorkerStart(
           plugin.pluginKey,
           plugin.generation ?? '',
           params.projectKey,
           params.leaseId,
-          params.workspaceId
+          params.workspaceId,
+          recorded === 'session'
         )
         if (!leaseCheck.ok) {
           return sessionLaunchResult.parse({
@@ -180,6 +198,7 @@ export async function dispatchScopedSessionOperation(
             sessionId: parsed.sessionId,
             operationId: params.operationId
           })
+          await port.forgetLaunch?.(plugin.pluginKey, params.operationId, params.projectKey)
         }
         throw error
       }
