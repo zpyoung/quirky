@@ -23,7 +23,8 @@ import {
   AGENT_SESSION_PHONE_CONVERSATION_CONTROL_CAPABILITY,
   AGENT_SESSION_QUEUED_AGENT_RUNTIME_CAPABILITY,
   AGENT_SESSION_REWIND_UNDO_RUNTIME_CAPABILITY,
-  AGENT_SESSION_SWITCH_HARNESS_RUNTIME_CAPABILITY
+  AGENT_SESSION_SWITCH_HARNESS_RUNTIME_CAPABILITY,
+  AGENT_SESSION_TURN_BEHAVIOR_RUNTIME_CAPABILITY
 } from '../../../src/shared/agent-session-runtime-capabilities'
 import { AGENT_SESSION_SHARED_SKILLS_HOST_CAPABILITY } from '../../../src/shared/native-chat-shared-skills'
 import { AGENT_SESSION_CONSULT_RUNTIME_CAPABILITY } from '../../../src/shared/consult/consult-capability'
@@ -75,6 +76,8 @@ export type StructuredAgentSessionHostSupport = {
   phoneConversationControl?: boolean
   /** The host runs plugin agents, so it says why one can't run and when its list changes. */
   pluginAgents?: true
+  /** The host says how a turn's changes behave. */
+  turnBehavior?: true
 }
 
 export function structuredAgentSessionHostSupport(
@@ -113,6 +116,9 @@ export function structuredAgentSessionHostSupport(
       ? { phoneConversationControl: true }
       : {}),
     ...(capabilities.includes(PLUGIN_AGENTS_RUNTIME_CAPABILITY) ? { pluginAgents: true } : {}),
+    ...(capabilities.includes(AGENT_SESSION_TURN_BEHAVIOR_RUNTIME_CAPABILITY)
+      ? { turnBehavior: true }
+      : {}),
     sendSkills: capabilities.includes(AGENT_SESSION_SEND_SKILLS_RUNTIME_CAPABILITY),
     sharedSkills: capabilities.includes(AGENT_SESSION_SHARED_SKILLS_HOST_CAPABILITY),
     consult: capabilities.includes(AGENT_SESSION_CONSULT_RUNTIME_CAPABILITY)
