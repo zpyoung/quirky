@@ -1,4 +1,4 @@
-import type { ConditionView, OperandView } from '../behavior/behavior-contract'
+import { conditionCode } from '../behavior/condition-code'
 import { digestOf } from '../content-digest'
 import type {
   AffectedStep,
@@ -29,38 +29,6 @@ type Reading = {
 type Case = Pick<ProposedCheck, 'kind' | 'initial' | 'expect' | 'forbid'> & {
   cleanup?: Statement[]
   cites?: FailureCitation[]
-}
-
-function operandText(operand: OperandView): string {
-  switch (operand.is) {
-    case 'name':
-      return operand.label
-    case 'call':
-      return `${operand.label}()`
-    case 'number':
-      return operand.label ?? String(operand.value)
-    case 'constant':
-      return operand.value
-    default:
-      return '…'
-  }
-}
-
-/** A condition as the source has it. Text that the index only knows by its digest is left open. */
-function conditionText({ join, terms, termsOmitted, runsWhen }: ConditionView): string {
-  const not = (text: string, is: boolean) => (is ? `!(${text})` : text)
-  const texts = terms.map(({ op, left, right, negated }) => ({
-    text: right ? `${operandText(left)} ${op} ${operandText(right)}` : operandText(left),
-    negated: negated === true
-  }))
-  const fails = runsWhen === 'fails'
-  const [only] = texts
-  if (only && texts.length === 1 && !termsOmitted) {
-    return not(only.text, only.negated !== fails)
-  }
-  const between = join === 'any' ? ' || ' : join === 'mixed' ? ' … ' : ' && '
-  const parts = texts.map(({ text, negated }) => not(text, negated))
-  return not([...parts, ...(termsOmitted ? ['…'] : [])].join(between), fails)
 }
 
 function named(code: Statement['code'], names: readonly string[]): Statement[] {
@@ -108,7 +76,7 @@ function conditionsOf({ frames: [first] }: Reading): Statement[] {
   })
   return conditions
     .slice(0, MAX_CONDITIONS)
-    .map((condition) => ({ code: 'condition', names: [conditionText(condition)] }))
+    .map((condition) => ({ code: 'condition', names: [conditionCode(condition)] }))
 }
 
 /** How often and how long the code tries again. An end that isn't there is a question, not an answer. */

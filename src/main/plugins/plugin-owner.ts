@@ -24,6 +24,9 @@ import {
   normalizePluginIdList
 } from '../../shared/plugins/plugin-consent-state'
 import type { Store } from '../persistence'
+import { observedChatCollection } from '../trace-observation/observed-chat-collection'
+import { getTraceObservation } from '../trace-observation/trace-observation-startup'
+import { readAgentSessionRecordStore } from '../runtime/orchestration/structured-session-lineage'
 import type { QuirkyRuntimeService } from '../runtime/quirky-runtime'
 import { setPluginServiceForRpc } from '../runtime/rpc/methods/plugins'
 import {
@@ -81,6 +84,10 @@ export function pluginOwnerOptions(
       citations: sourceCitationSeals(join(profileDirectory, 'file-reference-key'))
     },
     languageServers: new WorkspaceLanguageServers(),
+    chatTraces: observedChatCollection({
+      service: () => getTraceObservation(runtime),
+      record: (sessionId) => readAgentSessionRecordStore()?.getRecord(sessionId) ?? null
+    }),
     reviewNotes: reviewNotesOwner({
       folders: () => store.getFolderWorkspaces(),
       updateFolder: (id, updates) => runtime.updateFolderWorkspace(id, updates),

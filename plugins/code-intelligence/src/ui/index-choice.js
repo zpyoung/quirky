@@ -4,7 +4,8 @@ const REFUSALS = {
   quota_exceeded:
     'This workspace is too large to index here. Ask an agent to index one folder of it.',
   peer_unsupported: 'This workspace is on another computer, so it can only be indexed there.',
-  refresh_in_progress: 'This index is already being built.'
+  refresh_in_progress: 'This index is already being built.',
+  no_revisions: 'This workspace has no commits. Choose its working files.'
 }
 const FAILED = "Couldn't build the index. Try again."
 

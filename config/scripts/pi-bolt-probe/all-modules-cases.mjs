@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import { currentRow, FILES } from './check-plan-cases.mjs'
+import { kept, standing, versionsOf } from './edit-versions-cases.mjs'
 import { BRANCHES_BACK, branchBack, buildExtension, eventually } from './harness-bridge-host.mjs'
 import { LANGUAGE_TOOLS } from './language-tools-cases.mjs'
 import { views } from './present-report-checks.mjs'
@@ -16,7 +17,8 @@ export const ALL_MODULES = [
   'pinned-context',
   'tool-selection',
   'present',
-  'language-tools'
+  'language-tools',
+  'edit-versions'
 ]
 export const RECALL = 'quirky_recall_output'
 export const FINDER = 'quirky_find_tools'
@@ -177,6 +179,16 @@ async function everyModuleWorks(chat, refuseOnce, options) {
     })
   const does = (...steps) => says(JSON.stringify(steps))
   const edit = (content) => does([write(content)])
+  /** What the edits of the last turn made of the file, one after the other. */
+  const keeps = async (...contents) => {
+    const files = await kept(chat)
+    assert.deepEqual(standing(files), { [EDITED]: 'proven' })
+    const lines = contents.map((content) => `${content}\n`)
+    assert.deepEqual(
+      versionsOf(files[EDITED]),
+      lines.slice(1).map((after, index) => [lines[index], after])
+    )
+  }
   const last = () => chat.requests().at(-1)
   const pinsIn = (body) => JSON.stringify(body).split(PIN).length - 1
   const sends = async (tools, pins) => {
@@ -226,6 +238,7 @@ async function everyModuleWorks(chat, refuseOnce, options) {
     'run-summary': '2 runs · 3 tool calls'
   })
   assert.deepEqual(await reports(), ['Retries'])
+  await keeps('start', 'one')
   const own = [...NARROWED, 'present', RECALL, ...NAVIGATION]
   await sends(own, 1)
   await does([call(FINDER, { query: 'edit a file' })])
@@ -235,6 +248,7 @@ async function everyModuleWorks(chat, refuseOnce, options) {
   const broken = JSON.stringify([[write('broken')], [CHECK]])
   await says(broken)
   assert.equal((await correction()).outcome, 'passed')
+  await keeps('one', 'broken', 'fixed')
   const [asked, ...again] = corrections()
   assert.deepEqual(again, [])
   const log = resultsIn(asked).findLast(isShortened)
@@ -262,8 +276,8 @@ async function everyModuleWorks(chat, refuseOnce, options) {
   assert.deepEqual(saidIn(repeated), saidIn(refused))
   assert.deepEqual(toolsIn(repeated), toolsIn(refused))
   assert.equal(pinsIn(repeated), 1)
-  const { 'shorter-output': standing } = await strip()
-  assert.match(standing, /^Shorter output is off: the provider refused/)
+  const { 'shorter-output': shorterOutput } = await strip()
+  assert.match(shorterOutput, /^Shorter output is off: the provider refused/)
 
   const shown = await reports()
   await chat.stop()
@@ -297,6 +311,10 @@ async function everyModuleWorks(chat, refuseOnce, options) {
       await does([write('broken once more')], [CHECK])
       assert.equal((await currentRow(chat)).checklist.correction, undefined)
       await edit('fixed')
+    }
+    if (off === 'edit-versions') {
+      await edit('fixed without a version')
+      assert.deepEqual(await kept(chat), {})
     }
     await turnOn(ALL_MODULES)
   }

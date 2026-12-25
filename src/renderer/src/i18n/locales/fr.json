@@ -12643,6 +12643,7 @@
           "viewKitNeeded": "Cette vue nécessite chat-view@{{value0}}. Cette version de Quirky a chat-view@{{value1}}. {{value2}} utilisera la vue intégrée tant que vous n’aurez pas mis Quirky à jour.",
           "modulePresent": "Permet à l’agent d’afficher dans le chat un court rapport avec des tableaux et des chiffres, et de vous demander de choisir parmi son contenu.",
           "moduleLanguageTools": "Permet à l’agent de consulter les types, les définitions, les utilisations et les erreurs du compilateur en TypeScript et JavaScript, et vous montre les nouvelles erreurs après ses modifications.",
+          "moduleEditVersions": "Enregistre ce que contenait un fichier avant et après chaque modification de l’agent, sur l’ordinateur qui exécute la discussion, et signale quand c’est impossible. L’annulation ne peut pas encore s’en servir.",
           "moduleShorterOutput": "Envoie des versions plus courtes des longs journaux de build et des lectures de fichiers dépassées. Quirky garde les originaux pendant une semaine, et le modèle peut les relire.",
           "moduleRunSummary": "Compte les appels d’outils de chaque exécution et affiche les totaux du chat.",
           "modulePinnedContext": "Ajoute ce que vous épinglez à chaque requête et vérifie ce qui a été envoyé.",
@@ -12668,7 +12669,7 @@
           "extensionRow": "Modules dans {{value0}}",
           "moduleCheckPlan": "Affiche les vérifications encore ouvertes et indique à Quirky les fichiers de test écrits par une exécution.",
           "moduleCheckCorrection": "Renvoie l’agent au travail une fois lorsqu’une vérification lancée pour votre message échoue. Cela consomme davantage de votre budget de modèle.",
-          "moduleTrajectory": "Suit les appels d’outils, les requêtes au modèle et les sous-agents pour une trace d’activité. Quirky ne collecte pas encore ces traces."
+          "moduleTrajectory": "Suit les appels d’outils, les requêtes au modèle et les sous-agents pour une trace d’activité. Quirky n’en conserve que pour les projets que vous autorisez avec quirky observe."
         },
         "PluginStopChatsDialog": {
           "title": "Arrêter les chats en cours ?",

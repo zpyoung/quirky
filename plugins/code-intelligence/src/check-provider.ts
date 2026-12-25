@@ -10,8 +10,8 @@ import {
 import { proposedChecks } from './check-proposal/proposed-checks'
 import { relatedTests } from './check-proposal/related-tests'
 import { coverageOf, runsBeside } from './check-proposal/test-evidence'
-import { failureInput, type FailureFrame, type FailureResult } from './failure/failure-contract'
-import { answerFailure } from './failure-provider'
+import { failureInput, type FailureFrame } from './failure/failure-contract'
+import { readWholeFailure } from './failure/failure-queries'
 import { lookUp, type PinnedIndex } from './flow/pinned-index'
 import { questionOf, type OpenIndex } from './flow-provider'
 import type { IndexContext } from './refresh/index-context'
@@ -21,27 +21,6 @@ const MAX_CHANGES = 8
 const COMPARE_MS = 4000
 
 type Functions = readonly FailureFrame['function'][]
-
-/** Every page of one failure. A page only ends where a reply would get too large. */
-async function wholeFailure(
-  context: IndexContext,
-  open: OpenIndex,
-  { results: _results, ...question }: CheckInput
-): Promise<FailureResult> {
-  const input = failureInput.parse(question)
-  const first = await answerFailure(context, open, input)
-  const steps = [...first.steps]
-  let { cursor } = first
-  while (cursor !== null) {
-    const next = await answerFailure(context, open, { ...input, cursor })
-    if (next.status === 'stale' || next.status === 'unavailable') {
-      return next
-    }
-    steps.push(...next.steps)
-    cursor = next.cursor
-  }
-  return { ...first, steps, cursor: null }
-}
 
 /** What an indexed baseline of the same workspace had otherwise in these functions. */
 async function changedSince(
@@ -127,10 +106,10 @@ async function recordedRuns(
 export async function answerChecks(
   context: IndexContext,
   open: OpenIndex,
-  input: CheckInput
+  { results, ...question }: CheckInput
 ): Promise<CheckAnswer> {
   const { projectKey, index } = questionOf(context, open)
-  const failure = await wholeFailure(context, open, input)
+  const failure = await readWholeFailure(projectKey, failureInput.parse(question), index)
   const { status, reason, generation, limits } = failure
   const nothing: CheckAnswer = {
     status,
@@ -156,7 +135,7 @@ export async function answerChecks(
   const runs = await recordedRuns(context, open, projectKey, found)
   const changed = await changedSince(context, open, projectKey, found, functions)
   const coverage = coverageOf(tests, {
-    results: input.results,
+    results,
     runs,
     source: found.record.source,
     digestOfTest: (path) => open.store.module(found.partition, path)?.contentDigest ?? null

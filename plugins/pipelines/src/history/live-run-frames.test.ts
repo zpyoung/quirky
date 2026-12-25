@@ -359,6 +359,24 @@ describe('what a reader may learn', () => {
     expect(verification.read().cursor.revision).toBe(reader('run-status').read().cursor.revision)
   })
 
+  it.each([
+    ['stale', { applicability: 'stale', reasons: ['input_changed'] }],
+    ['unverified', { applicability: 'unavailable', reasons: ['input_unavailable'] }],
+    ['unverified', null]
+  ] as const)('calls a pass %s when the engine last said %j of it', (outcome, said) => {
+    recorded.review('c0ffee')
+    const held = reader('run-verification')
+    held.read()
+    recorded.update((run, at) => {
+      const review = run.stages.review!
+      review.applicability = said
+        ? { service: { applicability: said.applicability, reasons: [...said.reasons], at } }
+        : undefined
+    })
+    held.read()
+    expect(held.view().records.get('stage.1')).toMatchObject({ checks: [{ outcome }] })
+  })
+
   it('shares what a gate found last, without a place, a command or an unproven pass', () => {
     recorded.review('c0ffee')
     const held = reader('run-verification')

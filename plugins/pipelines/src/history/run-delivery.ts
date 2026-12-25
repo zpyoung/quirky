@@ -77,7 +77,7 @@ function checkState(
     return 'unknown'
   }
   if (check.outcome !== 'verified') {
-    return check.outcome
+    return check.outcome === 'skipped' ? 'unverified' : check.outcome
   }
   const isCurrent =
     isProofCurrent &&
@@ -101,9 +101,15 @@ function stageVerification(verification: LiveVerification, standing: Standing) {
     const state = checkState(item, verification, standing)
     return { memberId, hostId, state, attempt, round, digest, at }
   })
+  const hasPass = verification.checks.some(({ outcome }) => outcome === 'verified')
+  // A gate passes when some workspaces are proven and the rest held nothing to check.
+  const needed = verification.checks.filter(({ outcome }) => !hasPass || outcome !== 'skipped')
   return {
     /** Null when no check is asked for, which is not the same as a passed one. */
-    state: check === null ? null : worstOf(checks.map(({ state }) => state)),
+    state:
+      check === null
+        ? null
+        : worstOf(needed.map((item) => checkState(item, verification, standing))),
     check,
     passedBy,
     checks
