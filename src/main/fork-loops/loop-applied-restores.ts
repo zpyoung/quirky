@@ -1,3 +1,4 @@
+import type { FilesReplacedAt } from '../../shared/fork-loops/adaptive-evidence-groups'
 import type { LoopAttempt } from '../../shared/fork-loops/loop-checkpoint'
 import type { LoopCheckpointStore, StoredRestore } from './loop-checkpoint-store'
 import type { StoredIteration } from './loop-database'
@@ -24,6 +25,16 @@ export function wasRestoredSince(
   since: number
 ): boolean {
   return lastRestoreSince(restores, loopId, since) !== null
+}
+
+/** Reads the restores once, for every iteration that is asked about. */
+export function filesReplacedAt(
+  restores: Pick<LoopRestoreRecords, 'listRestores'> | undefined,
+  loopId: string
+): FilesReplacedAt {
+  const applied = restores?.listRestores(loopId).filter(({ state }) => state === 'applied') ?? []
+  return ({ n, attempt }) =>
+    applied.find(({ iteration }) => iteration?.n === n && iteration.attempt === attempt)?.at ?? null
 }
 
 /** The iterations whose agent was sent something before attempt `slot`, oldest first. */

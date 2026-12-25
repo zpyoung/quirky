@@ -11,7 +11,8 @@ import {
   evidenceScopeOf,
   latestIterationGroups,
   LOOP_EVIDENCE_SCOPE,
-  settledIterationsOf
+  settledIterationsOf,
+  type FilesReplacedAt
 } from '../../shared/fork-loops/adaptive-evidence-groups'
 import type {
   LoopObservation,
@@ -35,6 +36,7 @@ import { knownProgress } from '../../shared/fork-loops/loop-known-progress'
 import type { IterationEvidence } from '../../shared/fork-loops/loop-types'
 import { structuralValuesEqual } from '../../shared/structural-value-equality'
 import { CRITIC_SIGNAL_ID } from '../../shared/fork-loops/loop-critic-hold'
+import { filesReplacedAt } from './loop-applied-restores'
 import { workingLoop } from './loop-agent-sessions'
 import { directedStep, racedStep, type LoopStep } from './loop-between-iterations'
 import type { StoredIteration, StoredLoop } from './loop-database'
@@ -429,7 +431,7 @@ export class LoopObjectiveRunner {
     const scope = this.scopeOf(loop)
     const last = this.lastSettled(scope)
     const progress = last && this.progressAfter(last, loop, scope)
-    const closing = this.deps.agentServices?.standings.closingIterations(loop)
+    const closing = this.deps.agentServices?.standings.closingIterations(loop, this.replacedAt())
     return progress && withClosedFinding(progress, closing?.has(last.n) === true)
   }
 
@@ -462,7 +464,7 @@ export class LoopObjectiveRunner {
       readHistory(this.deps, this.loopId),
       scope
     )
-    const [group] = latestIterationGroups(evidence, 1)
+    const [group] = latestIterationGroups(evidence, 1, this.replacedAt())
     const outcome = group && groupOutcomes(adaptive, evidence).get(group)
     if (!outcome) {
       return null
@@ -508,6 +510,10 @@ export class LoopObjectiveRunner {
 
   private targets(loop: StoredLoop): Promise<LoopTargets | null> {
     return this.deps.targets(loop.worktreeId).catch(() => null)
+  }
+
+  private replacedAt(): FilesReplacedAt {
+    return filesReplacedAt(this.deps.checkpoints?.store, this.loopId)
   }
 
   private scopeOf(loop: StoredLoop): string {

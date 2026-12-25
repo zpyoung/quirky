@@ -227,9 +227,6 @@ export class LoopAttemptRecorder {
     if (scope === undefined) {
       return
     }
-    const earlier = attempts
-      .slice(0, -1)
-      .filter((attempt) => sameScope(attempt, last.scope) && isVerified(attempt))
     const { verified, disposition } = verifyLoopAttempt({
       adaptive,
       observations,
@@ -237,10 +234,7 @@ export class LoopAttemptRecorder {
         { objective, observations: all, currentInput: input, attemptsSince: 0 },
         readHistory(this.deps, loop.id),
         scope
-      ),
-      startedFrom: last.input.restored
-        ? this.restoredAttempt(loop.id, last, earlier)
-        : (earlier.at(-1) ?? null)
+      )
     })
     this.save({
       ...last,
@@ -330,17 +324,6 @@ export class LoopAttemptRecorder {
   private restoreBefore(loopId: string, slot: AttemptSlot): StoredRestore | null {
     const { store, restores } = this.deps
     return restoreBeforeAttempt(restores, loopId, store.listIterations(loopId), slot)
-  }
-
-  /** The attempt that left behind the files `slot` started from, when it is among `earlier`. */
-  private restoredAttempt(
-    loopId: string,
-    slot: AttemptSlot,
-    earlier: readonly LoopAttempt[]
-  ): LoopAttempt | null {
-    const restore = this.restoreBefore(loopId, slot)
-    const made = restore && this.deps.restores?.get(loopId, restore.checkpoint)?.iteration
-    return earlier.find(({ n, attempt }) => n === made?.n && attempt === made.attempt) ?? null
   }
 
   /** What the budget says an attempt cost, or `unpaid` when it never paid for that attempt. */

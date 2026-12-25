@@ -2,7 +2,8 @@ import {
   evidenceScopeOf,
   LOOP_EVIDENCE_SCOPE,
   queueClaimKey,
-  settledIterationsOf
+  settledIterationsOf,
+  type FilesReplacedAt
 } from '../../shared/fork-loops/adaptive-evidence-groups'
 import type { LoopAgentGate } from '../../shared/fork-loops/loop-agent-gate'
 import { MAIN_MEMBER_ID } from '../../shared/fork-loops/loop-agent-plan'
@@ -28,7 +29,7 @@ import {
 } from './loop-agent-change-store'
 import type { LoopAttemptStore } from './loop-attempt-store'
 import type { LoopBudgetLedger } from './loop-budget-ledger'
-import type { LoopCriticStore } from './loop-critic-store'
+import type { LoopCriticStore, StoredCriticReview } from './loop-critic-store'
 import type { QueueItem, StoredIteration, StoredLoop } from './loop-database'
 import {
   isResetApproved,
@@ -76,10 +77,10 @@ export function changeBasisOf(loop: StoredLoop, queue: QueueItem[]): LoopChangeB
 }
 
 /** The iterations after which a review closed a finding. Nothing else shows that kind of gain. */
-export function closingReviews(
-  reviews: readonly { review: number; n: number }[],
+export function closingReviews<T extends { review: number; n: number }>(
+  reviews: readonly T[],
   findings: readonly Pick<LoopFinding, 'closed'>[]
-): { n: number }[] {
+): T[] {
   const closing = new Set(
     findings.flatMap(({ closed }) => (closed && 'review' in closed.by ? [closed.by.review] : []))
   )
@@ -241,10 +242,13 @@ export class LoopAgentStandings {
     ]
   }
 
-  /** The iterations at the current work and goal after which a review closed a finding. */
-  closingIterations(loop: StoredLoop): ReadonlySet<number> {
+  /** The iterations at the current work and goal whose own result closed a finding in a review. */
+  closingIterations(loop: StoredLoop, replacedAt: FilesReplacedAt): ReadonlySet<number> {
     const { scope, objectiveRevision } = this.basisOf(loop)
-    return new Set(this.closingAt(loop.id, scope, objectiveRevision))
+    const own = this.closingAt(loop.id, scope, objectiveRevision).filter(
+      (review) => review.at <= (replacedAt(review) ?? Infinity)
+    )
+    return new Set(own.map(({ n }) => n))
   }
 
   private settledIn(loop: StoredLoop, scope: string): StoredIteration[] {
@@ -291,18 +295,22 @@ export class LoopAgentStandings {
   ): number | null {
     const gains = [
       ...attempts.flatMap(({ disposition, n }) => (disposition === 'advanced' ? [n] : [])),
-      ...this.closingAt(loopId, scope, objectiveRevision)
+      ...this.closingAt(loopId, scope, objectiveRevision).map(({ n }) => n)
     ]
     return gains.length > 0 ? Math.max(...gains) : null
   }
 
-  private closingAt(loopId: string, scope: string, objectiveRevision: number): number[] {
+  private closingAt(
+    loopId: string,
+    scope: string,
+    objectiveRevision: number
+  ): StoredCriticReview[] {
     const { reviews } = this.sources
     const findings = reviews
       .findings(loopId)
       .filter(
         (finding) => finding.scope === scope && finding.objectiveRevision === objectiveRevision
       )
-    return closingReviews(reviews.reviews(loopId), findings).map(({ n }) => n)
+    return closingReviews(reviews.reviews(loopId), findings)
   }
 }

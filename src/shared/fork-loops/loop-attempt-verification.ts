@@ -1,4 +1,4 @@
-import { assessImprove, groupOutcomes } from './adaptive-assessment'
+import { assessImprove, countedProgress, groupOutcomes } from './adaptive-assessment'
 import {
   DEFAULT_CONFIRM_READINGS,
   OBJECTIVE_METRIC_ID,
@@ -187,10 +187,6 @@ function failureSignatureOf(observations: readonly LoopObservation[]): string | 
       })
 }
 
-function passes(observations: readonly LoopAttemptObservation[]): number {
-  return observations.filter(({ outcome }) => outcome === 'passed').length
-}
-
 /** The decision's own verdict, so an attempt is never called a gain that the loop did not count. */
 function improveDisposition({
   advanced,
@@ -216,8 +212,7 @@ function improveDisposition({
 function outcomeDisposition(
   adaptive: AdaptiveLoopConfig,
   evidence: ScopeEvidence,
-  seen: readonly LoopAttemptObservation[],
-  startedFrom: LoopAttempt | null
+  seen: readonly LoopAttemptObservation[]
 ): LoopAttemptVerification['disposition'] {
   const { objective } = adaptive
   // an optional signal never decides whether the loop is done
@@ -226,38 +221,34 @@ function outcomeDisposition(
       ? objective.signals.filter(({ required }) => !required).map(({ id }) => id)
       : []
   )
-  const judged = (all: readonly LoopAttemptObservation[]) =>
-    all.filter(({ id }) => !optional.has(id))
-  const observations = judged(seen)
+  const observations = seen.filter(({ id }) => !optional.has(id))
   if (observations.length === 0 || observations.some(({ outcome }) => outcome === 'unknown')) {
     return 'unverified'
   }
-  const passed = passes(observations)
-  if (!startedFrom) {
-    // nothing to compare this result with, so only reaching the goal counts as a gain
-    return passed === observations.length ? 'advanced' : 'unchanged'
+  // the files an attempt started from can be a race's or a person's, so no earlier attempt has them
+  const outcome = groupOutcomes(adaptive, evidence).get(evidence.current)
+  if (!outcome || outcome.verdict === 'unknown') {
+    // nothing to compare with, as after a repair of new drift, so only reaching the goal is a gain
+    return observations.every(({ outcome: own }) => own === 'passed') ? 'advanced' : 'unchanged'
   }
-  const before = passes(judged(startedFrom.verified.observations))
-  if (passed > before) {
-    // checks that come and go would otherwise count as a gain each time they come back
-    const outcome = groupOutcomes(adaptive, evidence).get(evidence.current)
-    return outcome?.advanced === false ? 'unchanged' : 'advanced'
-  }
-  return passed < before ? 'regressed' : 'unchanged'
+  const progress = countedProgress(outcome)
+  return progress === 'progress'
+    ? 'advanced'
+    : progress === 'regression'
+      ? 'regressed'
+      : 'unchanged'
 }
 
 /**
  * What the host's own measurements say about an attempt. `evidence` is what the loop decides from,
- * with the attempt's result as its current state. `startedFrom` left behind the files the attempt
- * began with, null when none did.
+ * with the attempt's result as its current state.
  */
 export function verifyLoopAttempt(args: {
   adaptive: AdaptiveLoopConfig
   observations: readonly LoopObservation[]
   evidence: ScopeEvidence
-  startedFrom: LoopAttempt | null
 }): LoopAttemptVerification {
-  const { adaptive, observations, evidence, startedFrom } = args
+  const { adaptive, observations, evidence } = args
   const { objective, constraints = [] } = adaptive
   const decisive = decisiveObservations(adaptive, observations)
   const measurement = measurementOf(adaptive, observations)
@@ -281,12 +272,6 @@ export function verifyLoopAttempt(args: {
     },
     disposition: improved
       ? improveDisposition(improved)
-      : // a repair answers new drift, so an earlier repair is nothing to compare it with
-        outcomeDisposition(
-          adaptive,
-          evidence,
-          seen,
-          objective.kind === 'maintain' ? null : startedFrom
-        )
+      : outcomeDisposition(adaptive, evidence, seen)
   }
 }

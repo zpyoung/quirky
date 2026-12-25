@@ -50,6 +50,40 @@ describe("a round of the loop's critic", () => {
     expect(world.reviews.reviews('loop-1')).toEqual([])
   })
 
+  it("doesn't count a finding as closed by an iteration whose files were replaced first", async () => {
+    const { world, run } = createCriticRound()
+    world.work()
+    await run()
+    const reviewedAt = world.reviews.reviews('loop-1')[0]?.at ?? 0
+    world.reviews.file(
+      'loop-1',
+      {
+        scope: 'loop',
+        objectiveRevision: 1,
+        iteration: { n: 1, attempt: 0 },
+        builderSession: 1,
+        input: 'tree:2',
+        subject: 'another digest',
+        artifacts: [{ id: 'diff', kind: 'diff', text: 'count ? mean : 0', unavailable: null }],
+        critic: { agent: 'claude', model: 'opus', reportedModel: null },
+        outcome: {
+          answer: {
+            objections: [],
+            earlier: [
+              { finding: 'r1-1', state: 'fixed', artifact: 'diff', quote: 'count ? mean : 0' }
+            ]
+          }
+        }
+      },
+      { inputAfter: 'tree:2', restoreEpoch: world.row().restoreEpoch }
+    )
+    const closing = (replacedAt: number | null) => [
+      ...world.standings.closingIterations(world.row(), () => replacedAt)
+    ]
+    expect(closing(null)).toEqual([1])
+    expect(closing(reviewedAt - 1)).toEqual([])
+  })
+
   it('has nothing to review before any work', async () => {
     const { asked, run } = createCriticRound()
     expect(await run()).toBeNull()
