@@ -6,7 +6,7 @@ import {
   type RefereeAttempt,
   type RefereeProgress
 } from '../../packages/plugin-sdk/referee'
-import { groupOutcomes } from '../../shared/fork-loops/adaptive-assessment'
+import { countedProgress, groupOutcomes } from '../../shared/fork-loops/adaptive-assessment'
 import {
   collectScopeEvidence,
   constraintEvidence,
@@ -113,8 +113,8 @@ function progressAttempts(
   return evidence.settled.slice(-REFEREE_ATTEMPT_LIMIT).map((record, index) => {
     const group = groups[index] ?? null
     const outcome = group && outcomes.get(group)
-    const ranked = compared?.after(record)
-    const verdict = (group && (ranked ?? outcome?.known)) ?? 'unknown'
+    const verdict =
+      (group && (compared?.after(record) ?? (outcome && countedProgress(outcome)))) ?? 'unknown'
     const isKnown = group !== null && verdict !== 'unknown'
     const kept = checkpoints.findLast(
       ({ iteration }) => iteration?.n === record.n && iteration.attempt === record.attempt
@@ -126,9 +126,7 @@ function progressAttempts(
       progress:
         verdict === 'no-material-change' && outcome?.nudged
           ? 'small-gain'
-          : verdict === 'progress' && !ranked && !outcome?.advanced
-            ? 'none'
-            : REFEREE_PROGRESS[verdict],
+          : REFEREE_PROGRESS[verdict],
       failure: isKnown ? failureOf(adaptive, group) : null,
       checks: isKnown ? checksOf(adaptive, group) : null,
       checkpoint: kept ? String(kept.seq) : null
