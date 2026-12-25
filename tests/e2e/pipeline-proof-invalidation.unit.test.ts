@@ -55,6 +55,23 @@ describe.each([
     f.db.close()
   })
 
+  it('exports the commit a check was accepted on, with run content off', async () => {
+    const f = setup([...members])
+    const runId = await f.fixedOnA()
+    const inputs = f.runs.replay.ledger
+      .records(project, runId)
+      .flatMap((record) =>
+        record.record === 'check' ? [[record.stageId, record.result.input]] : []
+      )
+
+    expect(inputs).toEqual([
+      ['reproduce', { kind: 'unavailable', reason: 'workspace_not_observed' }],
+      ['fix', f.read(runId).stages.fix!.gateResults[0]!.checkResult!.input]
+    ])
+    expect(inputs[1]![1]).toMatchObject({ kind: 'git-worktree', head: A, changes: 'clean' })
+    f.db.close()
+  })
+
   it('completes with no card when nothing changed', async () => {
     const f = setup([...members])
     const runId = await f.fixedOnA()
