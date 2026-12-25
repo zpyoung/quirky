@@ -6,6 +6,75 @@
         "updateBody": "It was updated since you last approved it. Review the update to show this tab.",
         "firstBody": "Review what it asks for to turn it on and show this tab.",
         "action": "Review"
+      },
+      "liveRun": {
+        "delivery": {
+          "running": "In progress",
+          "stopped": "Stopped before it was delivered",
+          "verified": "Completed, and every required check passed",
+          "unverified": "Completed, but not every required check passed on the final work",
+          "unknown": "Can’t tell yet whether this was delivered"
+        },
+        "status": {
+          "completed": "Completed",
+          "stopped": "Stopped",
+          "unknown": "State unknown"
+        },
+        "pending": {
+          "stageApproval": "Approve this stage’s work",
+          "handoffApproval": "Approve the hand-off",
+          "roundCap": "All review rounds are used",
+          "attemptsExhausted": "All attempts are used",
+          "checkErrors": "A check couldn’t run",
+          "relaunchesExhausted": "The agent keeps stopping",
+          "stageSkip": "Decide whether to skip this stage",
+          "castFallback": "Choose a replacement agent",
+          "other": "Waiting for a decision"
+        },
+        "stagesDone": "{{done}} of {{total}} stages done",
+        "gap": {
+          "stale": "May be out of date",
+          "withheld": "Not shared with this device",
+          "missing": "Not recorded",
+          "unavailable": "Couldn’t be read"
+        },
+        "cost": {
+          "unavailable": "No single total is available",
+          "estimated": "{{amount}}, estimated",
+          "partial": "{{amount}}, some costs are missing"
+        },
+        "unknown": "Unknown",
+        "row": {
+          "delivery": "Delivery",
+          "pending": "Waiting for you",
+          "stage": "Stage",
+          "progress": "Progress",
+          "checks": "Required checks",
+          "verified": "Last verified commit",
+          "cost": "Cost"
+        },
+        "attempt": "Attempt {{attempt}}",
+        "checksPassed": "{{verified}} of {{required}} passed",
+        "noChecks": "None required",
+        "noneVerified": "None yet",
+        "state": {
+          "loading": "Waiting for the computer…",
+          "reconnecting": "Reconnecting. This may be out of date.",
+          "stale": "This may be out of date.",
+          "unsupportedHost": "Update Quirky on the computer to follow its runs here.",
+          "unsupportedClient": "Update Quirky on this device to follow runs here.",
+          "unsupportedVersion": "The Pipelines version on the computer can’t share this with your device.",
+          "missing": "This isn’t on the computer any more.",
+          "notShared": "The computer isn’t sharing this project’s runs with your device. Turn on Pipelines and Run History there, and allow this device to use Run History.",
+          "unavailable": "Can’t read this from the computer right now."
+        },
+        "readAt": "Read at {{time}}",
+        "revision": "Update {{revision}}, read at {{time}}",
+        "title": "Pipeline runs",
+        "empty": "No runs in this project yet.",
+        "openNeedsYou": "Open Needs you",
+        "back": "All runs",
+        "description": "Live from the computer, read-only."
       }
     }
   }

@@ -908,5 +908,362 @@
     "ja": "この変更内容はもう利用できません。Quirky が保持するのは一定期間のみです。",
     "ko": "이 변경 내용은 더 이상 사용할 수 없습니다. Quirky는 제한된 기간 동안만 보관합니다.",
     "zh": "这些更改已不再可用。Quirky 仅在有限时间内保留它们。"
+  },
+  "components.pluginTab.liveRun.delivery.running": {
+    "es": "En curso",
+    "fr": "En cours",
+    "ja": "進行中",
+    "ko": "진행 중",
+    "zh": "进行中"
+  },
+  "components.pluginTab.liveRun.delivery.stopped": {
+    "es": "Se detuvo antes de la entrega",
+    "fr": "Arrêté avant la livraison",
+    "ja": "納品前に停止しました",
+    "ko": "전달 전에 중지됨",
+    "zh": "在交付前已停止"
+  },
+  "components.pluginTab.liveRun.delivery.verified": {
+    "es": "Completado, y se superaron todas las comprobaciones obligatorias",
+    "fr": "Terminé, et toutes les vérifications requises ont réussi",
+    "ja": "完了し、必須チェックはすべて合格しました",
+    "ko": "완료됨, 필수 검사를 모두 통과함",
+    "zh": "已完成，所有必需检查均已通过"
+  },
+  "components.pluginTab.liveRun.delivery.unverified": {
+    "es": "Completado, pero no se superaron todas las comprobaciones obligatorias en el trabajo final",
+    "fr": "Terminé, mais certaines vérifications requises n’ont pas réussi sur le travail final",
+    "ja": "完了しましたが、最終成果物で合格していない必須チェックがあります",
+    "ko": "완료됐지만 최종 작업에서 일부 필수 검사를 통과하지 못함",
+    "zh": "已完成，但最终成果未通过所有必需检查"
+  },
+  "components.pluginTab.liveRun.delivery.unknown": {
+    "es": "Aún no se sabe si esto se entregó",
+    "fr": "Impossible de savoir pour l’instant si c’est livré",
+    "ja": "納品されたかどうかはまだ分かりません",
+    "ko": "아직 전달되었는지 알 수 없음",
+    "zh": "暂时无法判断是否已交付"
+  },
+  "components.pluginTab.liveRun.status.completed": {
+    "es": "Completado",
+    "fr": "Terminé",
+    "ja": "完了",
+    "ko": "완료됨",
+    "zh": "已完成"
+  },
+  "components.pluginTab.liveRun.status.stopped": {
+    "es": "Detenido",
+    "fr": "Arrêté",
+    "ja": "停止",
+    "ko": "중지됨",
+    "zh": "已停止"
+  },
+  "components.pluginTab.liveRun.status.unknown": {
+    "es": "Estado desconocido",
+    "fr": "État inconnu",
+    "ja": "状態不明",
+    "ko": "상태를 알 수 없음",
+    "zh": "状态未知"
+  },
+  "components.pluginTab.liveRun.pending.stageApproval": {
+    "es": "Aprobar el trabajo de esta etapa",
+    "fr": "Approuver le travail de cette étape",
+    "ja": "このステージの作業を承認",
+    "ko": "이 단계의 작업 승인",
+    "zh": "批准此阶段的工作"
+  },
+  "components.pluginTab.liveRun.pending.handoffApproval": {
+    "es": "Aprobar el traspaso",
+    "fr": "Approuver le passage à la suite",
+    "ja": "引き継ぎを承認",
+    "ko": "인계 승인",
+    "zh": "批准交接"
+  },
+  "components.pluginTab.liveRun.pending.roundCap": {
+    "es": "Se usaron todas las rondas de revisión",
+    "fr": "Tous les tours de revue sont utilisés",
+    "ja": "レビュー回数の上限に達しました",
+    "ko": "검토 라운드를 모두 사용함",
+    "zh": "评审轮次已用完"
+  },
+  "components.pluginTab.liveRun.pending.attemptsExhausted": {
+    "es": "Se usaron todos los intentos",
+    "fr": "Toutes les tentatives sont utilisées",
+    "ja": "試行回数の上限に達しました",
+    "ko": "시도 횟수를 모두 사용함",
+    "zh": "尝试次数已用完"
+  },
+  "components.pluginTab.liveRun.pending.checkErrors": {
+    "es": "No se pudo ejecutar una comprobación",
+    "fr": "Une vérification n’a pas pu s’exécuter",
+    "ja": "チェックを実行できませんでした",
+    "ko": "검사를 실행할 수 없음",
+    "zh": "有检查无法运行"
+  },
+  "components.pluginTab.liveRun.pending.relaunchesExhausted": {
+    "es": "El agente se detiene una y otra vez",
+    "fr": "L’agent s’arrête sans cesse",
+    "ja": "Agent が何度も停止します",
+    "ko": "에이전트가 계속 중지됨",
+    "zh": "智能体反复停止"
+  },
+  "components.pluginTab.liveRun.pending.stageSkip": {
+    "es": "Decidir si se omite esta etapa",
+    "fr": "Décider s’il faut sauter cette étape",
+    "ja": "このステージをスキップするか決定",
+    "ko": "이 단계를 건너뛸지 결정",
+    "zh": "决定是否跳过此阶段"
+  },
+  "components.pluginTab.liveRun.pending.castFallback": {
+    "es": "Elegir un agente de reemplazo",
+    "fr": "Choisir un agent de remplacement",
+    "ja": "代わりの Agent を選択",
+    "ko": "대체 에이전트 선택",
+    "zh": "选择替代智能体"
+  },
+  "components.pluginTab.liveRun.pending.other": {
+    "es": "Esperando una decisión",
+    "fr": "En attente d’une décision",
+    "ja": "決定待ち",
+    "ko": "결정을 기다리는 중",
+    "zh": "等待决定"
+  },
+  "components.pluginTab.liveRun.stagesDone": {
+    "es": "{{done}} de {{total}} etapas completadas",
+    "fr": "{{done}} étapes sur {{total}} terminées",
+    "ja": "{{total}} ステージ中 {{done}} 完了",
+    "ko": "{{total}}개 단계 중 {{done}}개 완료",
+    "zh": "已完成 {{done}}/{{total}} 个阶段"
+  },
+  "components.pluginTab.liveRun.gap.stale": {
+    "es": "Puede estar desactualizado",
+    "fr": "Peut ne plus être à jour",
+    "ja": "最新でない可能性があります",
+    "ko": "최신 정보가 아닐 수 있음",
+    "zh": "可能不是最新信息"
+  },
+  "components.pluginTab.liveRun.gap.withheld": {
+    "es": "No se comparte con este dispositivo",
+    "fr": "Non partagé avec cet appareil",
+    "ja": "このデバイスには共有されていません",
+    "ko": "이 기기와 공유되지 않음",
+    "zh": "未与此设备共享"
+  },
+  "components.pluginTab.liveRun.gap.missing": {
+    "es": "No se registró",
+    "fr": "Non enregistré",
+    "ja": "記録されていません",
+    "ko": "기록되지 않음",
+    "zh": "未记录"
+  },
+  "components.pluginTab.liveRun.gap.unavailable": {
+    "es": "No se pudo leer",
+    "fr": "Lecture impossible",
+    "ja": "読み取れませんでした",
+    "ko": "읽을 수 없음",
+    "zh": "无法读取"
+  },
+  "components.pluginTab.liveRun.cost.unavailable": {
+    "es": "No hay un total único disponible",
+    "fr": "Aucun total unique disponible",
+    "ja": "単一の合計はありません",
+    "ko": "단일 합계를 표시할 수 없음",
+    "zh": "没有单一总额"
+  },
+  "components.pluginTab.liveRun.cost.estimated": {
+    "es": "{{amount}}, estimado",
+    "fr": "{{amount}}, estimation",
+    "ja": "{{amount}}（推定）",
+    "ko": "{{amount}}, 추정",
+    "zh": "{{amount}}，估算"
+  },
+  "components.pluginTab.liveRun.cost.partial": {
+    "es": "{{amount}}, faltan algunos costes",
+    "fr": "{{amount}}, certains coûts manquent",
+    "ja": "{{amount}}（一部の費用は不明）",
+    "ko": "{{amount}}, 일부 비용 누락",
+    "zh": "{{amount}}，部分费用缺失"
+  },
+  "components.pluginTab.liveRun.unknown": {
+    "es": "Desconocido",
+    "fr": "Inconnu",
+    "ja": "不明",
+    "ko": "알 수 없음",
+    "zh": "未知"
+  },
+  "components.pluginTab.liveRun.row.delivery": {
+    "es": "Entrega",
+    "fr": "Livraison",
+    "ja": "納品",
+    "ko": "전달",
+    "zh": "交付"
+  },
+  "components.pluginTab.liveRun.row.pending": {
+    "es": "Esperando tu respuesta",
+    "fr": "En attente de votre réponse",
+    "ja": "あなたの対応待ち",
+    "ko": "내 응답을 기다림",
+    "zh": "等待你处理"
+  },
+  "components.pluginTab.liveRun.row.stage": {
+    "es": "Etapa",
+    "fr": "Étape",
+    "ja": "ステージ",
+    "ko": "단계",
+    "zh": "阶段"
+  },
+  "components.pluginTab.liveRun.attempt": {
+    "es": "Intento {{attempt}}",
+    "fr": "Tentative {{attempt}}",
+    "ja": "試行 {{attempt}}",
+    "ko": "시도 {{attempt}}",
+    "zh": "第 {{attempt}} 次尝试"
+  },
+  "components.pluginTab.liveRun.row.progress": {
+    "es": "Progreso",
+    "fr": "Progression",
+    "ja": "進捗",
+    "ko": "진행률",
+    "zh": "进度"
+  },
+  "components.pluginTab.liveRun.row.checks": {
+    "es": "Comprobaciones obligatorias",
+    "fr": "Vérifications requises",
+    "ja": "必須チェック",
+    "ko": "필수 검사",
+    "zh": "必需检查"
+  },
+  "components.pluginTab.liveRun.checksPassed": {
+    "es": "{{verified}} de {{required}} superadas",
+    "fr": "{{verified}} sur {{required}} réussies",
+    "ja": "{{required}} 件中 {{verified}} 件合格",
+    "ko": "{{required}}개 중 {{verified}}개 통과",
+    "zh": "已通过 {{verified}}/{{required}} 项"
+  },
+  "components.pluginTab.liveRun.noChecks": {
+    "es": "No se exige ninguna",
+    "fr": "Aucune requise",
+    "ja": "必須のものはありません",
+    "ko": "필수 항목 없음",
+    "zh": "无需检查"
+  },
+  "components.pluginTab.liveRun.row.verified": {
+    "es": "Último commit verificado",
+    "fr": "Dernier commit vérifié",
+    "ja": "最後に検証されたコミット",
+    "ko": "마지막으로 검증된 커밋",
+    "zh": "最近通过验证的提交"
+  },
+  "components.pluginTab.liveRun.noneVerified": {
+    "es": "Ninguno todavía",
+    "fr": "Aucun pour l’instant",
+    "ja": "まだありません",
+    "ko": "아직 없음",
+    "zh": "暂无"
+  },
+  "components.pluginTab.liveRun.row.cost": {
+    "es": "Coste",
+    "fr": "Coût",
+    "ja": "費用",
+    "ko": "비용",
+    "zh": "费用"
+  },
+  "components.pluginTab.liveRun.state.loading": {
+    "es": "Esperando al equipo…",
+    "fr": "En attente de l’ordinateur…",
+    "ja": "コンピューターを待っています…",
+    "ko": "컴퓨터를 기다리는 중…",
+    "zh": "正在等待电脑…"
+  },
+  "components.pluginTab.liveRun.state.reconnecting": {
+    "es": "Reconectando. Puede estar desactualizado.",
+    "fr": "Reconnexion. Ces informations peuvent ne plus être à jour.",
+    "ja": "再接続中です。最新でない可能性があります。",
+    "ko": "다시 연결 중입니다. 최신 정보가 아닐 수 있습니다.",
+    "zh": "正在重新连接。信息可能不是最新的。"
+  },
+  "components.pluginTab.liveRun.state.stale": {
+    "es": "Esto puede estar desactualizado.",
+    "fr": "Ces informations peuvent ne plus être à jour.",
+    "ja": "最新でない可能性があります。",
+    "ko": "최신 정보가 아닐 수 있습니다.",
+    "zh": "信息可能不是最新的。"
+  },
+  "components.pluginTab.liveRun.state.unsupportedHost": {
+    "es": "Actualiza Quirky en el equipo para seguir sus ejecuciones aquí.",
+    "fr": "Mettez à jour Quirky sur l’ordinateur pour suivre ses exécutions ici.",
+    "ja": "ここで実行を確認するには、コンピューターの Quirky を更新してください。",
+    "ko": "여기에서 실행을 확인하려면 컴퓨터의 Quirky를 업데이트하세요.",
+    "zh": "请更新电脑上的 Quirky，以便在此关注其运行。"
+  },
+  "components.pluginTab.liveRun.state.unsupportedClient": {
+    "es": "Actualiza Quirky en este dispositivo para seguir ejecuciones aquí.",
+    "fr": "Mettez à jour Quirky sur cet appareil pour suivre des exécutions ici.",
+    "ja": "ここで実行を確認するには、このデバイスの Quirky を更新してください。",
+    "ko": "여기에서 실행을 확인하려면 이 기기의 Quirky를 업데이트하세요.",
+    "zh": "请更新此设备上的 Quirky，以便在此关注运行。"
+  },
+  "components.pluginTab.liveRun.state.unsupportedVersion": {
+    "es": "La versión de Pipelines del equipo no puede compartir esto con tu dispositivo.",
+    "fr": "La version de Pipelines sur l’ordinateur ne peut pas partager ceci avec votre appareil.",
+    "ja": "コンピューターの Pipelines のバージョンでは、このデバイスと共有できません。",
+    "ko": "컴퓨터의 Pipelines 버전으로는 이 기기와 공유할 수 없습니다.",
+    "zh": "电脑上的 Pipelines 版本无法与你的设备共享此内容。"
+  },
+  "components.pluginTab.liveRun.state.missing": {
+    "es": "Esto ya no está en el equipo.",
+    "fr": "Ceci n’est plus sur l’ordinateur.",
+    "ja": "これはもうコンピューターにありません。",
+    "ko": "더 이상 컴퓨터에 없습니다.",
+    "zh": "电脑上已没有此内容。"
+  },
+  "components.pluginTab.liveRun.state.notShared": {
+    "es": "El equipo no comparte las ejecuciones de este proyecto con tu dispositivo. Activa allí Pipelines y Run History, y permite que este dispositivo use Run History.",
+    "fr": "L’ordinateur ne partage pas les exécutions de ce projet avec votre appareil. Activez-y Pipelines et Run History, puis autorisez cet appareil à utiliser Run History.",
+    "ja": "コンピューターはこのプロジェクトの実行をこのデバイスと共有していません。コンピューターで Pipelines と Run History をオンにし、このデバイスに Run History の使用を許可してください。",
+    "ko": "컴퓨터가 이 프로젝트의 실행을 이 기기와 공유하지 않습니다. 컴퓨터에서 Pipelines와 Run History를 켜고 이 기기에 Run History 사용을 허용하세요.",
+    "zh": "电脑未与你的设备共享此项目的运行。请在电脑上启用 Pipelines 和 Run History，并允许此设备使用 Run History。"
+  },
+  "components.pluginTab.liveRun.state.unavailable": {
+    "es": "No se puede leer esto del equipo en este momento.",
+    "fr": "Lecture impossible depuis l’ordinateur pour l’instant.",
+    "ja": "現在コンピューターから読み取れません。",
+    "ko": "지금은 컴퓨터에서 읽을 수 없습니다.",
+    "zh": "目前无法从电脑读取此内容。"
+  },
+  "components.pluginTab.liveRun.readAt": {
+    "es": "Leído a las {{time}}",
+    "fr": "Lu à {{time}}",
+    "ja": "{{time}} に読み取り",
+    "ko": "{{time}}에 읽음",
+    "zh": "读取于 {{time}}"
+  },
+  "components.pluginTab.liveRun.revision": {
+    "es": "Actualización {{revision}}, leída a las {{time}}",
+    "fr": "Mise à jour {{revision}}, lue à {{time}}",
+    "ja": "更新 {{revision}}、{{time}} に読み取り",
+    "ko": "업데이트 {{revision}}, {{time}}에 읽음",
+    "zh": "更新 {{revision}}，读取于 {{time}}"
+  },
+  "components.pluginTab.liveRun.title": {
+    "es": "Ejecuciones de pipelines",
+    "fr": "Exécutions de pipelines",
+    "ja": "パイプラインの実行",
+    "ko": "파이프라인 실행",
+    "zh": "流水线运行"
+  },
+  "components.pluginTab.liveRun.empty": {
+    "es": "Este proyecto aún no tiene ejecuciones.",
+    "fr": "Aucune exécution dans ce projet pour l’instant.",
+    "ja": "このプロジェクトにはまだ実行がありません。",
+    "ko": "이 프로젝트에는 아직 실행이 없습니다.",
+    "zh": "此项目还没有运行。"
+  },
+  "components.pluginTab.liveRun.openNeedsYou": {
+    "es": "Abrir Te necesitan",
+    "fr": "Ouvrir Vous attendent",
+    "ja": "「あなたを待っています」を開く",
+    "ko": "나를 기다림 열기",
+    "zh": "打开“需要你”"
   }
 }

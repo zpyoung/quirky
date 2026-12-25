@@ -6,6 +6,75 @@
         "updateBody": "마지막으로 승인한 후 업데이트되었습니다. 이 탭을 표시하려면 업데이트를 검토하세요.",
         "firstBody": "켜고 이 탭을 표시하려면 요청 내용을 검토하세요.",
         "action": "검토"
+      },
+      "liveRun": {
+        "delivery": {
+          "running": "진행 중",
+          "stopped": "전달 전에 중지됨",
+          "verified": "완료됨, 필수 검사를 모두 통과함",
+          "unverified": "완료됐지만 최종 작업에서 일부 필수 검사를 통과하지 못함",
+          "unknown": "아직 전달되었는지 알 수 없음"
+        },
+        "status": {
+          "completed": "완료됨",
+          "stopped": "중지됨",
+          "unknown": "상태를 알 수 없음"
+        },
+        "pending": {
+          "stageApproval": "이 단계의 작업 승인",
+          "handoffApproval": "인계 승인",
+          "roundCap": "검토 라운드를 모두 사용함",
+          "attemptsExhausted": "시도 횟수를 모두 사용함",
+          "checkErrors": "검사를 실행할 수 없음",
+          "relaunchesExhausted": "에이전트가 계속 중지됨",
+          "stageSkip": "이 단계를 건너뛸지 결정",
+          "castFallback": "대체 에이전트 선택",
+          "other": "결정을 기다리는 중"
+        },
+        "stagesDone": "{{total}}개 단계 중 {{done}}개 완료",
+        "gap": {
+          "stale": "최신 정보가 아닐 수 있음",
+          "withheld": "이 기기와 공유되지 않음",
+          "missing": "기록되지 않음",
+          "unavailable": "읽을 수 없음"
+        },
+        "cost": {
+          "unavailable": "단일 합계를 표시할 수 없음",
+          "estimated": "{{amount}}, 추정",
+          "partial": "{{amount}}, 일부 비용 누락"
+        },
+        "unknown": "알 수 없음",
+        "row": {
+          "delivery": "전달",
+          "pending": "내 응답을 기다림",
+          "stage": "단계",
+          "progress": "진행률",
+          "checks": "필수 검사",
+          "verified": "마지막으로 검증된 커밋",
+          "cost": "비용"
+        },
+        "attempt": "시도 {{attempt}}",
+        "checksPassed": "{{required}}개 중 {{verified}}개 통과",
+        "noChecks": "필수 항목 없음",
+        "noneVerified": "아직 없음",
+        "state": {
+          "loading": "컴퓨터를 기다리는 중…",
+          "reconnecting": "다시 연결 중입니다. 최신 정보가 아닐 수 있습니다.",
+          "stale": "최신 정보가 아닐 수 있습니다.",
+          "unsupportedHost": "여기에서 실행을 확인하려면 컴퓨터의 Quirky를 업데이트하세요.",
+          "unsupportedClient": "여기에서 실행을 확인하려면 이 기기의 Quirky를 업데이트하세요.",
+          "unsupportedVersion": "컴퓨터의 Pipelines 버전으로는 이 기기와 공유할 수 없습니다.",
+          "missing": "더 이상 컴퓨터에 없습니다.",
+          "notShared": "컴퓨터가 이 프로젝트의 실행을 이 기기와 공유하지 않습니다. 컴퓨터에서 Pipelines와 Run History를 켜고 이 기기에 Run History 사용을 허용하세요.",
+          "unavailable": "지금은 컴퓨터에서 읽을 수 없습니다."
+        },
+        "readAt": "{{time}}에 읽음",
+        "revision": "업데이트 {{revision}}, {{time}}에 읽음",
+        "title": "파이프라인 실행",
+        "empty": "이 프로젝트에는 아직 실행이 없습니다.",
+        "openNeedsYou": "나를 기다림 열기",
+        "back": "모든 실행",
+        "description": "컴퓨터에서 실시간으로 표시, 읽기 전용입니다."
       }
     }
   }

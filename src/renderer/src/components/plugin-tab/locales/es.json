@@ -6,6 +6,75 @@
         "updateBody": "Se actualizó desde la última vez que lo aprobaste. Revisa la actualización para mostrar esta pestaña.",
         "firstBody": "Revisa lo que pide para activarlo y mostrar esta pestaña.",
         "action": "Revisar"
+      },
+      "liveRun": {
+        "delivery": {
+          "running": "En curso",
+          "stopped": "Se detuvo antes de la entrega",
+          "verified": "Completado, y se superaron todas las comprobaciones obligatorias",
+          "unverified": "Completado, pero no se superaron todas las comprobaciones obligatorias en el trabajo final",
+          "unknown": "Aún no se sabe si esto se entregó"
+        },
+        "status": {
+          "completed": "Completado",
+          "stopped": "Detenido",
+          "unknown": "Estado desconocido"
+        },
+        "pending": {
+          "stageApproval": "Aprobar el trabajo de esta etapa",
+          "handoffApproval": "Aprobar el traspaso",
+          "roundCap": "Se usaron todas las rondas de revisión",
+          "attemptsExhausted": "Se usaron todos los intentos",
+          "checkErrors": "No se pudo ejecutar una comprobación",
+          "relaunchesExhausted": "El agente se detiene una y otra vez",
+          "stageSkip": "Decidir si se omite esta etapa",
+          "castFallback": "Elegir un agente de reemplazo",
+          "other": "Esperando una decisión"
+        },
+        "stagesDone": "{{done}} de {{total}} etapas completadas",
+        "gap": {
+          "stale": "Puede estar desactualizado",
+          "withheld": "No se comparte con este dispositivo",
+          "missing": "No se registró",
+          "unavailable": "No se pudo leer"
+        },
+        "cost": {
+          "unavailable": "No hay un total único disponible",
+          "estimated": "{{amount}}, estimado",
+          "partial": "{{amount}}, faltan algunos costes"
+        },
+        "unknown": "Desconocido",
+        "row": {
+          "delivery": "Entrega",
+          "pending": "Esperando tu respuesta",
+          "stage": "Etapa",
+          "progress": "Progreso",
+          "checks": "Comprobaciones obligatorias",
+          "verified": "Último commit verificado",
+          "cost": "Coste"
+        },
+        "attempt": "Intento {{attempt}}",
+        "checksPassed": "{{verified}} de {{required}} superadas",
+        "noChecks": "No se exige ninguna",
+        "noneVerified": "Ninguno todavía",
+        "state": {
+          "loading": "Esperando al equipo…",
+          "reconnecting": "Reconectando. Puede estar desactualizado.",
+          "stale": "Esto puede estar desactualizado.",
+          "unsupportedHost": "Actualiza Quirky en el equipo para seguir sus ejecuciones aquí.",
+          "unsupportedClient": "Actualiza Quirky en este dispositivo para seguir ejecuciones aquí.",
+          "unsupportedVersion": "La versión de Pipelines del equipo no puede compartir esto con tu dispositivo.",
+          "missing": "Esto ya no está en el equipo.",
+          "notShared": "El equipo no comparte las ejecuciones de este proyecto con tu dispositivo. Activa allí Pipelines y Run History, y permite que este dispositivo use Run History.",
+          "unavailable": "No se puede leer esto del equipo en este momento."
+        },
+        "readAt": "Leído a las {{time}}",
+        "revision": "Actualización {{revision}}, leída a las {{time}}",
+        "title": "Ejecuciones de pipelines",
+        "empty": "Este proyecto aún no tiene ejecuciones.",
+        "openNeedsYou": "Abrir Te necesitan",
+        "back": "Todas las ejecuciones",
+        "description": "En directo desde el equipo, solo lectura."
       }
     }
   }

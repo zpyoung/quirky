@@ -6,6 +6,75 @@
         "updateBody": "前回承認してから更新されました。このタブを表示するには更新内容を確認してください。",
         "firstBody": "有効にしてこのタブを表示するには、要求内容を確認してください。",
         "action": "確認"
+      },
+      "liveRun": {
+        "delivery": {
+          "running": "進行中",
+          "stopped": "納品前に停止しました",
+          "verified": "完了し、必須チェックはすべて合格しました",
+          "unverified": "完了しましたが、最終成果物で合格していない必須チェックがあります",
+          "unknown": "納品されたかどうかはまだ分かりません"
+        },
+        "status": {
+          "completed": "完了",
+          "stopped": "停止",
+          "unknown": "状態不明"
+        },
+        "pending": {
+          "stageApproval": "このステージの作業を承認",
+          "handoffApproval": "引き継ぎを承認",
+          "roundCap": "レビュー回数の上限に達しました",
+          "attemptsExhausted": "試行回数の上限に達しました",
+          "checkErrors": "チェックを実行できませんでした",
+          "relaunchesExhausted": "Agent が何度も停止します",
+          "stageSkip": "このステージをスキップするか決定",
+          "castFallback": "代わりの Agent を選択",
+          "other": "決定待ち"
+        },
+        "stagesDone": "{{total}} ステージ中 {{done}} 完了",
+        "gap": {
+          "stale": "最新でない可能性があります",
+          "withheld": "このデバイスには共有されていません",
+          "missing": "記録されていません",
+          "unavailable": "読み取れませんでした"
+        },
+        "cost": {
+          "unavailable": "単一の合計はありません",
+          "estimated": "{{amount}}（推定）",
+          "partial": "{{amount}}（一部の費用は不明）"
+        },
+        "unknown": "不明",
+        "row": {
+          "delivery": "納品",
+          "pending": "あなたの対応待ち",
+          "stage": "ステージ",
+          "progress": "進捗",
+          "checks": "必須チェック",
+          "verified": "最後に検証されたコミット",
+          "cost": "費用"
+        },
+        "attempt": "試行 {{attempt}}",
+        "checksPassed": "{{required}} 件中 {{verified}} 件合格",
+        "noChecks": "必須のものはありません",
+        "noneVerified": "まだありません",
+        "state": {
+          "loading": "コンピューターを待っています…",
+          "reconnecting": "再接続中です。最新でない可能性があります。",
+          "stale": "最新でない可能性があります。",
+          "unsupportedHost": "ここで実行を確認するには、コンピューターの Quirky を更新してください。",
+          "unsupportedClient": "ここで実行を確認するには、このデバイスの Quirky を更新してください。",
+          "unsupportedVersion": "コンピューターの Pipelines のバージョンでは、このデバイスと共有できません。",
+          "missing": "これはもうコンピューターにありません。",
+          "notShared": "コンピューターはこのプロジェクトの実行をこのデバイスと共有していません。コンピューターで Pipelines と Run History をオンにし、このデバイスに Run History の使用を許可してください。",
+          "unavailable": "現在コンピューターから読み取れません。"
+        },
+        "readAt": "{{time}} に読み取り",
+        "revision": "更新 {{revision}}、{{time}} に読み取り",
+        "title": "パイプラインの実行",
+        "empty": "このプロジェクトにはまだ実行がありません。",
+        "openNeedsYou": "「あなたを待っています」を開く",
+        "back": "すべての実行",
+        "description": "コンピューターからのライブ表示（読み取り専用）。"
       }
     }
   }

@@ -195,28 +195,40 @@ export function describeRunDelivery(run: RunDeliveryView, t: Translate): LiveRun
   ]
 }
 
-/** What to say about the connection itself, and whether the held view may still be shown. */
+/** What changed enough to say out loud. The other rows move too often to be read each time. */
+export function runHeadline(run: RunDeliveryView, t: Translate): string {
+  return [
+    DELIVERY[run.delivery](t),
+    run.stage?.name,
+    run.pendingDecision && pendingReason(run.pendingDecision, t)
+  ]
+    .filter(Boolean)
+    .join('. ')
+}
+
+export type FollowingDescription = {
+  notice: string | null
+  /** Whether the held view may still be shown. */
+  canShow: boolean
+}
+
+/** What to say about the connection itself. */
 export function describeFollowing(
   state: PairedResourceState | null,
   now: number,
   t: Translate
-): { notice: string | null; canShow: boolean } {
-  const loading = t('components.pluginTab.liveRun.state.loading', 'Loading runs…')
+): FollowingDescription {
   switch (state?.status) {
     case undefined:
-      return { notice: loading, canShow: false }
+      return { notice: loadingNotice(t), canShow: false }
     case 'connecting':
     case 'live': {
       const freshness = state.view && resourceViewState(state.view, now + state.clockOffset)
       if (!freshness || freshness === 'expired') {
-        return { notice: loading, canShow: false }
+        return { notice: loadingNotice(t), canShow: false }
       }
       if (state.status === 'connecting') {
-        const notice = t(
-          'components.pluginTab.liveRun.state.reconnecting',
-          'Reconnecting. This may be out of date.'
-        )
-        return { notice, canShow: true }
+        return { notice: reconnectingNotice(t), canShow: true }
       }
       return { notice: freshness === 'stale' ? staleNotice(t) : null, canShow: true }
     }
@@ -226,6 +238,10 @@ export function describeFollowing(
   }
 }
 
+const loadingNotice = (t: Translate) =>
+  t('components.pluginTab.liveRun.state.loading', 'Waiting for the computer…')
+const reconnectingNotice = (t: Translate) =>
+  t('components.pluginTab.liveRun.state.reconnecting', 'Reconnecting. This may be out of date.')
 const staleNotice = (t: Translate) =>
   t('components.pluginTab.liveRun.state.stale', 'This may be out of date.')
 
@@ -257,7 +273,7 @@ function unfollowedNotice(reason: Unfollowed['reason'], t: Translate): string {
     case 'not_provided':
       return t(
         'components.pluginTab.liveRun.state.notShared',
-        'The computer isn’t sharing this project’s runs with your device. Turn on Pipelines and Run history there, and allow this device to use Run history.'
+        'The computer isn’t sharing this project’s runs with your device. Turn on Pipelines and Run History there, and allow this device to use Run History.'
       )
     default:
       return t(

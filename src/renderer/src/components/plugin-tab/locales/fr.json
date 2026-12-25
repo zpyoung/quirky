@@ -6,6 +6,75 @@
         "updateBody": "Il a été mis à jour depuis votre dernière approbation. Vérifiez la mise à jour pour afficher cet onglet.",
         "firstBody": "Vérifiez ce qu'il demande pour l'activer et afficher cet onglet.",
         "action": "Vérifier"
+      },
+      "liveRun": {
+        "delivery": {
+          "running": "En cours",
+          "stopped": "Arrêté avant la livraison",
+          "verified": "Terminé, et toutes les vérifications requises ont réussi",
+          "unverified": "Terminé, mais certaines vérifications requises n’ont pas réussi sur le travail final",
+          "unknown": "Impossible de savoir pour l’instant si c’est livré"
+        },
+        "status": {
+          "completed": "Terminé",
+          "stopped": "Arrêté",
+          "unknown": "État inconnu"
+        },
+        "pending": {
+          "stageApproval": "Approuver le travail de cette étape",
+          "handoffApproval": "Approuver le passage à la suite",
+          "roundCap": "Tous les tours de revue sont utilisés",
+          "attemptsExhausted": "Toutes les tentatives sont utilisées",
+          "checkErrors": "Une vérification n’a pas pu s’exécuter",
+          "relaunchesExhausted": "L’agent s’arrête sans cesse",
+          "stageSkip": "Décider s’il faut sauter cette étape",
+          "castFallback": "Choisir un agent de remplacement",
+          "other": "En attente d’une décision"
+        },
+        "stagesDone": "{{done}} étapes sur {{total}} terminées",
+        "gap": {
+          "stale": "Peut ne plus être à jour",
+          "withheld": "Non partagé avec cet appareil",
+          "missing": "Non enregistré",
+          "unavailable": "Lecture impossible"
+        },
+        "cost": {
+          "unavailable": "Aucun total unique disponible",
+          "estimated": "{{amount}}, estimation",
+          "partial": "{{amount}}, certains coûts manquent"
+        },
+        "unknown": "Inconnu",
+        "row": {
+          "delivery": "Livraison",
+          "pending": "En attente de votre réponse",
+          "stage": "Étape",
+          "progress": "Progression",
+          "checks": "Vérifications requises",
+          "verified": "Dernier commit vérifié",
+          "cost": "Coût"
+        },
+        "attempt": "Tentative {{attempt}}",
+        "checksPassed": "{{verified}} sur {{required}} réussies",
+        "noChecks": "Aucune requise",
+        "noneVerified": "Aucun pour l’instant",
+        "state": {
+          "loading": "En attente de l’ordinateur…",
+          "reconnecting": "Reconnexion. Ces informations peuvent ne plus être à jour.",
+          "stale": "Ces informations peuvent ne plus être à jour.",
+          "unsupportedHost": "Mettez à jour Quirky sur l’ordinateur pour suivre ses exécutions ici.",
+          "unsupportedClient": "Mettez à jour Quirky sur cet appareil pour suivre des exécutions ici.",
+          "unsupportedVersion": "La version de Pipelines sur l’ordinateur ne peut pas partager ceci avec votre appareil.",
+          "missing": "Ceci n’est plus sur l’ordinateur.",
+          "notShared": "L’ordinateur ne partage pas les exécutions de ce projet avec votre appareil. Activez-y Pipelines et Run History, puis autorisez cet appareil à utiliser Run History.",
+          "unavailable": "Lecture impossible depuis l’ordinateur pour l’instant."
+        },
+        "readAt": "Lu à {{time}}",
+        "revision": "Mise à jour {{revision}}, lue à {{time}}",
+        "title": "Exécutions de pipelines",
+        "empty": "Aucune exécution dans ce projet pour l’instant.",
+        "openNeedsYou": "Ouvrir Vous attendent",
+        "back": "Toutes les exécutions",
+        "description": "En direct de l’ordinateur, en lecture seule."
       }
     }
   }

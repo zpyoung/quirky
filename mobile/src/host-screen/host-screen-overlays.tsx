@@ -5,6 +5,7 @@ import type { Worktree } from '../worktree/workspace-list-sections'
 import { worktreeRenameWrite } from './host-screen-operations'
 import { openExternalLink } from '../platform/external-link'
 import {
+  Activity,
   Archive,
   ArchiveRestore,
   Bell,
@@ -32,9 +33,12 @@ import { useWorkspaceNotificationMute } from './use-workspace-notification-mute'
 import type { HostScreenController } from './use-host-screen-controller'
 import { useWorkspaceServer } from '../transport/workspace-server'
 import { MobileWorkspaceItemsPage } from './MobileWorkspaceItemsPage'
+import { LazyMobileLiveRunsPage } from '../live-runs/LazyMobileLiveRunsPage'
+import { useMobileTranslation } from '../i18n/use-mobile-translation'
 
 export function HostScreenOverlays({ controller }: { controller: HostScreenController }) {
   useMobileColorScheme()
+  const t = useMobileTranslation()
   const {
     actions,
     catalog,
@@ -56,6 +60,8 @@ export function HostScreenOverlays({ controller }: { controller: HostScreenContr
   const targetCapabilities = server?.gates.hostCapabilities ?? hostCapabilities
   const [items, setItems] = useState<Worktree | null>(null)
   const pendingItems = useRef<Worktree | null>(null)
+  const [runs, setRuns] = useState<{ hostId: string; row: Worktree } | null>(null)
+  const pendingRuns = useRef<Worktree | null>(null)
   const deleteRow = state.confirmDelete === actionTarget ? state.confirmDelete : null
   const deleteOwner = deleteRow ? targetOwner : null
   const deleteClient = controller.connState === 'connected' ? (deleteOwner?.client ?? null) : null
@@ -160,6 +166,10 @@ export function HostScreenOverlays({ controller }: { controller: HostScreenContr
             setItems(pendingItems.current)
             pendingItems.current = null
           }
+          if (pendingRuns.current && hostId) {
+            setRuns({ hostId, row: pendingRuns.current })
+          }
+          pendingRuns.current = null
         }}
       >
         {deleteRow ? (
@@ -203,6 +213,18 @@ export function HostScreenOverlays({ controller }: { controller: HostScreenContr
                         closeWorktreeActions()
                       }
                     },
+                    ...(targetOwner?.client
+                      ? [
+                          {
+                            label: t('components.pluginTab.liveRun.title', 'Pipeline runs'),
+                            icon: Activity,
+                            onPress: () => {
+                              pendingRuns.current = actionTarget
+                              closeWorktreeActions()
+                            }
+                          }
+                        ]
+                      : []),
                     ...(hostId && (!isFolder || canWriteFolder)
                       ? [
                           {
@@ -299,6 +321,18 @@ export function HostScreenOverlays({ controller }: { controller: HostScreenContr
         )}
       </BottomDrawer>
       {items ? <MobileWorkspaceItemsPage row={items} onClose={() => setItems(null)} /> : null}
+      {runs && runs.hostId === hostId ? (
+        <LazyMobileLiveRunsPage
+          client={actions.ownerForRow(runs.row).client}
+          connState={controller.connState}
+          workspace={runs.row.worktreeId}
+          onClose={() => setRuns(null)}
+          onOpenNeedsYou={() => {
+            setRuns(null)
+            controller.router.push('/needs-you')
+          }}
+        />
+      ) : null}
 
       {target ? (
         <TextInputModal

@@ -6,6 +6,75 @@
         "updateBody": "自你上次批准后它已更新。审核此更新即可显示此标签页。",
         "firstBody": "审核它请求的内容即可启用并显示此标签页。",
         "action": "审核"
+      },
+      "liveRun": {
+        "delivery": {
+          "running": "进行中",
+          "stopped": "在交付前已停止",
+          "verified": "已完成，所有必需检查均已通过",
+          "unverified": "已完成，但最终成果未通过所有必需检查",
+          "unknown": "暂时无法判断是否已交付"
+        },
+        "status": {
+          "completed": "已完成",
+          "stopped": "已停止",
+          "unknown": "状态未知"
+        },
+        "pending": {
+          "stageApproval": "批准此阶段的工作",
+          "handoffApproval": "批准交接",
+          "roundCap": "评审轮次已用完",
+          "attemptsExhausted": "尝试次数已用完",
+          "checkErrors": "有检查无法运行",
+          "relaunchesExhausted": "智能体反复停止",
+          "stageSkip": "决定是否跳过此阶段",
+          "castFallback": "选择替代智能体",
+          "other": "等待决定"
+        },
+        "stagesDone": "已完成 {{done}}/{{total}} 个阶段",
+        "gap": {
+          "stale": "可能不是最新信息",
+          "withheld": "未与此设备共享",
+          "missing": "未记录",
+          "unavailable": "无法读取"
+        },
+        "cost": {
+          "unavailable": "没有单一总额",
+          "estimated": "{{amount}}，估算",
+          "partial": "{{amount}}，部分费用缺失"
+        },
+        "unknown": "未知",
+        "row": {
+          "delivery": "交付",
+          "pending": "等待你处理",
+          "stage": "阶段",
+          "progress": "进度",
+          "checks": "必需检查",
+          "verified": "最近通过验证的提交",
+          "cost": "费用"
+        },
+        "attempt": "第 {{attempt}} 次尝试",
+        "checksPassed": "已通过 {{verified}}/{{required}} 项",
+        "noChecks": "无需检查",
+        "noneVerified": "暂无",
+        "state": {
+          "loading": "正在等待电脑…",
+          "reconnecting": "正在重新连接。信息可能不是最新的。",
+          "stale": "信息可能不是最新的。",
+          "unsupportedHost": "请更新电脑上的 Quirky，以便在此关注其运行。",
+          "unsupportedClient": "请更新此设备上的 Quirky，以便在此关注运行。",
+          "unsupportedVersion": "电脑上的 Pipelines 版本无法与你的设备共享此内容。",
+          "missing": "电脑上已没有此内容。",
+          "notShared": "电脑未与你的设备共享此项目的运行。请在电脑上启用 Pipelines 和 Run History，并允许此设备使用 Run History。",
+          "unavailable": "目前无法从电脑读取此内容。"
+        },
+        "readAt": "读取于 {{time}}",
+        "revision": "更新 {{revision}}，读取于 {{time}}",
+        "title": "流水线运行",
+        "empty": "此项目还没有运行。",
+        "openNeedsYou": "打开“需要你”",
+        "back": "所有运行",
+        "description": "来自电脑的实时内容，仅供查看。"
       }
     }
   }
