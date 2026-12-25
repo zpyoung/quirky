@@ -171,6 +171,7 @@ function requireSessions(plugin: ValidDiscoveredPlugin): void {
 const launchStarts = {
   result: sessionLaunchResult,
   reusedCode: 'launch_failed',
+  comparesEveryRepeat: false,
   isRememberedOnceStopped: false
 }
 
@@ -178,6 +179,7 @@ const launchStarts = {
 const chatStarts = {
   result: sessionStartChatResult,
   reusedCode: 'operation_reused',
+  comparesEveryRepeat: true,
   isRememberedOnceStopped: true
 }
 

@@ -225,6 +225,17 @@ describe('sessions.startChat', () => {
     expect(rig.store.getVisibleSessionTabIndex()).toEqual({ present: true, sessionIds: [] })
   })
 
+  it.each([
+    { name: 'another agent', other: { agent: 'claude' } },
+    { name: 'another model', other: { model: 'gpt-5' } }
+  ])('refuses a repeat that asks for $name', async ({ other }) => {
+    const first = await started()
+
+    expect(await start(other)).toMatchObject({ status: 'refused', code: 'operation_reused' })
+    expect(await started()).toEqual(first)
+    expect(rig.store.listRecords()).toHaveLength(1)
+  })
+
   it('finds the chat of a start whose answer was lost, whatever agent the repeat names', async () => {
     const first = await started()
     await promptTaken()
