@@ -8,10 +8,10 @@ import {
   type OperandView,
   type SideName
 } from '../behavior/behavior-contract'
+import { conditionCode, operandCode } from '../behavior/condition-code'
 import { answerBehavior } from '../behavior-provider'
 import { digestSchema } from '../content-digest'
 import { THIS_HOST } from '../refresh/index-request'
-import { conditionCode, operandCode } from './condition-code'
 import { explorerCommand, projectKey, unavailable } from './explorer-scope'
 import { storedContext } from './review-context'
 
