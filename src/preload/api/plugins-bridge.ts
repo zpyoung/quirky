@@ -14,6 +14,7 @@ import type {
   PluginHostLogLine,
   PreloadApi
 } from '../api-types'
+import type { CaptureWindowTarget } from '../../shared/plugins/capture-draft'
 import type { PluginHostService } from './plugin-host-api'
 
 export const pluginsApi = {
@@ -106,6 +107,17 @@ export const pluginsApi = {
     ipcRenderer.on('plugins:revealFolder', listener)
     return () => {
       ipcRenderer.removeListener('plugins:revealFolder', listener)
+    }
+  },
+  offerCapture: (args) => ipcRenderer.invoke('plugins:offerCapture', args),
+  offerPanelCapture: (args) => ipcRenderer.invoke('plugins:offerPanelCapture', args),
+  discardCapture: (captureId: string) => ipcRenderer.invoke('plugins:discardCapture', captureId),
+  onOpenCaptureSource: (callback): (() => void) => {
+    const listener = (_event: Electron.IpcRendererEvent, target: CaptureWindowTarget): void =>
+      callback(target)
+    ipcRenderer.on('plugins:openCaptureSource', listener)
+    return () => {
+      ipcRenderer.removeListener('plugins:openCaptureSource', listener)
     }
   },
   onServicesChanged: (callback): (() => void) => {

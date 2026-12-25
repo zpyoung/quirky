@@ -1,3 +1,4 @@
+import { type CaptureMethod, PluginCaptures } from './plugin-captures'
 import type { RequestScope } from './plugin-requests'
 import type { ValidDiscoveredPlugin } from './plugin-discovery'
 import {
@@ -128,6 +129,17 @@ function asLanguageMethod(method: string): LanguageNavigationMethod | null {
   }
 }
 
+function asCaptureMethod(method: string): CaptureMethod | null {
+  switch (method) {
+    case 'captures.read':
+    case 'captures.confirm':
+    case 'captures.open':
+      return method
+    default:
+      return null
+  }
+}
+
 export type GenericHostPorts = {
   workspaces?: WorkspacesPort
   sessions?: SessionsPort
@@ -137,6 +149,7 @@ export type GenericHostPorts = {
   sourceSnapshots?: SourceSnapshotsPort
   fileReferences?: FileReferencesPort
   languageServers?: LanguageServersPort
+  captures?: PluginCaptures
   projectGrants?: ProjectGrantsSource
 }
 
@@ -154,6 +167,7 @@ export type WorkspaceSourceOwners = {
   sources: PluginSourceSnapshots
   files: PluginFileReferences
   languages: PluginLanguageNavigation
+  captures: PluginCaptures
 }
 
 export const workspaceSourceOwners = (
@@ -162,13 +176,17 @@ export const workspaceSourceOwners = (
 ): WorkspaceSourceOwners => ({
   sources: new PluginSourceSnapshots(catalog, ports),
   files: new PluginFileReferences(catalog, ports),
-  languages: new PluginLanguageNavigation(catalog, ports)
+  languages: new PluginLanguageNavigation(catalog, ports),
+  captures: ports?.captures ?? new PluginCaptures()
 })
 
 /** These act on this Mac's screen, so only the person at it may ask for them. */
 export const DESKTOP_HOST_METHODS: ReadonlySet<string> = new Set([
   'fileReferences.pick',
-  'fileReferences.open'
+  'fileReferences.open',
+  'captures.read',
+  'captures.confirm',
+  'captures.open'
 ])
 
 export function isGenericHostContractMethod(method: string): boolean {
@@ -179,6 +197,7 @@ export function isGenericHostContractMethod(method: string): boolean {
     asApprovalMethod(method) !== null ||
     asSourceMethod(method) !== null ||
     asFileReferenceMethod(method) !== null ||
+    asCaptureMethod(method) !== null ||
     asLanguageMethod(method) !== null
   )
 }
@@ -237,6 +256,10 @@ export function dispatchGenericHostContractMethod(
   const fileMethod = asFileReferenceMethod(method)
   if (fileMethod) {
     return deps.files.dispatch(plugin, fileMethod, input, check)
+  }
+  const captureMethod = asCaptureMethod(method)
+  if (captureMethod) {
+    return deps.captures.dispatch(plugin, captureMethod, input, check)
   }
   const languageMethod = asLanguageMethod(method)
   if (languageMethod) {

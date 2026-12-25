@@ -31,7 +31,7 @@ function selectorFor(workspaceKey: WorkspaceKey): string {
   return scope.type === 'worktree' ? `id:${scope.worktreeId}` : `id:${workspaceKey}`
 }
 
-function workspaceKeyForSession(location: {
+export function workspaceKeyForSession(location: {
   workspaceKind: string
   workspaceId: string
 }): WorkspaceKey {

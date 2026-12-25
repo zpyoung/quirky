@@ -159,6 +159,11 @@ export function createPluginWorkerRuntime(
             inspect: method('fileReferences.inspect'),
             open: method('fileReferences.open')
           },
+          captures: {
+            read: method('captures.read'),
+            confirm: method('captures.confirm'),
+            open: method('captures.open')
+          },
           languageNavigation: {
             open: method('languageNavigation.open'),
             query: method('languageNavigation.query'),

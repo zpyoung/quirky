@@ -71,7 +71,7 @@ export function buildPluginPanelShellHtml(
   const open = workflow ? 'return null' : 'openLink(url); return null'
   const pushHandlers = workflow
     ? '{ "panel-slot": [] }'
-    : '{ "service-event": [], "service-status": [], "publish": [], "panel-command": [], "panel-slot": [] }'
+    : '{ "service-event": [], "service-status": [], "publish": [], "panel-command": [], "panel-slot": [], "capture-review": [] }'
   const linkHandler = workflow
     ? ''
     : `

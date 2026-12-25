@@ -18,6 +18,8 @@ import { app, BrowserWindow, shell } from 'electron'
 import { performance } from 'node:perf_hooks'
 import type { FileReferencesPort } from '../plugins/plugin-file-references'
 import { showSingleFlightOpenDialog } from '../ipc/single-flight-open-dialog'
+import { PluginCaptures } from '../plugins/plugin-captures'
+import { capturesOwner } from '../plugins/plugin-captures-owner'
 import { PluginService } from '../plugins/plugin-service'
 import { PluginMarketplaceService } from '../plugins/plugin-marketplace-service'
 import { PluginMarketplaceInstaller } from '../plugins/plugin-marketplace-installer'
@@ -85,6 +87,25 @@ function fileReferenceDesktop(
   }
 }
 
+function pluginCaptures(
+  runtime: QuirkyRuntimeService,
+  profileDirectory: string,
+  { projectCatalog, projectGrants }: ReturnType<typeof pluginOwnerOptions>
+): PluginCaptures {
+  return new PluginCaptures({
+    catalog: projectCatalog,
+    projectGrants,
+    port: capturesOwner(runtime, profileDirectory, {
+      showInWindow: (target) => {
+        const window = pluginWindow()
+        window?.webContents.send('plugins:openCaptureSource', target)
+        return window !== null
+      },
+      showInFinder: (path) => shell.showItemInFolder(path)
+    })
+  })
+}
+
 export async function initializeMainProcessPlugins(runtime: QuirkyRuntimeService): Promise<void> {
   const store = state.store
   const keybindings = state.keybindings
@@ -118,6 +139,7 @@ export async function initializeMainProcessPlugins(runtime: QuirkyRuntimeService
     ),
     agentUsage: agentUsageOwner(runtime),
     ownerApprovals,
+    captures: pluginCaptures(runtime, profileDirectory, ownerOptions),
     ownerApprovalsPort: pluginApprovalAttention(runtime, ownerApprovals),
     workflows: pluginWorkflowPorts(runtime),
     subscribeToPullRequests: (observe) =>

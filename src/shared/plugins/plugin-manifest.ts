@@ -18,6 +18,7 @@ import {
 } from './plugin-content-pack-contributions'
 import {
   PLUGIN_V2_CONTRACTS,
+  captureReview,
   quirkyEngineRangeSchema,
   nativeSlot,
   pluginDataSchema,
@@ -139,6 +140,7 @@ const pluginManifestObject = z.object({
       ...requestContributions,
       ...liveResourceContributions,
       ...pluginAgents.pluginAgentContributions,
+      captureReview: captureReview.optional(),
       consultExports: nativeSlot
         .pick({ title: true, translations: true, command: true })
         .optional(),
@@ -217,6 +219,7 @@ export const pluginManifestSchema = pluginManifestObject.superRefine((manifest, 
       jobs ||
       calls ||
       exportsList ||
+      manifest.contributes.captureReview ||
       manifest.contributes.consultExports ||
       manifest.contributes.tools ||
       manifest.contributes.botActions ||

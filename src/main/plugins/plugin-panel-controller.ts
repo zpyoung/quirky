@@ -156,6 +156,14 @@ export class PluginPanelController {
     return binding !== null && this.bindingIsCurrent(binding)
   }
 
+  /** The plugin whose panel this window's session belongs to. */
+  pluginOf(ownerKey: string, sessionToken: string): ValidDiscoveredPlugin | null {
+    const binding = this.sessions.resolve(ownerKey, sessionToken)
+    return binding && this.bindingIsCurrent(binding)
+      ? this.options.resolveApprovedPlugin(binding.pluginKey)
+      : null
+  }
+
   private bindingIsCurrent(binding: PluginPanelSessionBinding): boolean {
     const plugin = this.options.resolveApprovedPlugin(binding.pluginKey)
     return (

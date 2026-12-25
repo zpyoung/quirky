@@ -1,4 +1,12 @@
 import {
+  captureConfirmParams,
+  captureConfirmResult,
+  captureOpenParams,
+  captureOpenResult,
+  captureReadParams,
+  captureReadResult
+} from './capture-draft'
+import {
   fileReferenceInspectParams,
   fileReferenceInspectResult,
   fileReferenceOpenParams,
@@ -30,7 +38,7 @@ import {
 } from './source-snapshots'
 import { hostMethod } from './host-method-definition'
 
-/** Reads of a project's source and references to its files, without changing or running anything. */
+/** Reads of a project's source and references to what is in it, without changing or running anything. */
 export const workspaceSourceMethods = [
   hostMethod(
     'sourceSnapshots.open',
@@ -115,5 +123,14 @@ export const workspaceSourceMethods = [
     false,
     fileReferenceOpenParams,
     fileReferenceOpenResult
-  )
+  ),
+  hostMethod('captures.read', 'captures:review', false, captureReadParams, captureReadResult),
+  hostMethod(
+    'captures.confirm',
+    'captures:review',
+    false,
+    captureConfirmParams,
+    captureConfirmResult
+  ),
+  hostMethod('captures.open', 'captures:review', false, captureOpenParams, captureOpenResult)
 ]
