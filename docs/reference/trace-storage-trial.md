@@ -118,21 +118,25 @@ FAB-70 compares the same three stores on six workloads: writes during a chat, se
 searches, trajectory diffs, cost rollups and scoped erasure.
 
 **Result: SQLite answers all of them. Nothing is adopted.** TrajectDB is deferred for every workload,
-and DuckDB is restricted to offline use. The
+and DuckDB is restricted to offline use. It was measured on commit `0df803d1d5`, with the traces that
+Observe stores since it keeps fingerprints of each request's context. The
 [decision](../../config/scripts/trace-storage-trial/results/workloads/decision.md) gives the reason and
 rollback path for each, and stands next to its
 [report](../../config/scripts/trace-storage-trial/results/workloads/workload-report.md).
 
 - **Traces.** Besides the corpus above, it uses chats that a real Pi-Bolt ran on FAB-41's tasks and on
   seeded long sessions, stored exactly as [Observe](trace-observation.md) sanitized them. A stand-in
-  model answered, so they say nothing about how often real agents fail. The
+  model answered, so they say nothing about how often real agents fail. Each request and file read has its
+  context fingerprints, which Observe keeps apart. The
   [held-out part](../../config/scripts/trace-storage-trial/observed-traces/) decides, and its match IDs are
   pinned.
 - **Rules.** Budgets and verdicts are in
   [`workload-rules.json`](../../config/scripts/trace-storage-trial/workload-rules.json), committed before
   the first measured run. That run failed on a search that TrajectDB refuses. The rules then declared it
   and changed no budget. A third run replaced the second, whose memory figure held the trial's own process
-  and whose searches during writes weren't checked. All three are kept.
+  and whose searches during writes weren't checked. The fourth and fifth use the traces that Observe stores
+  now. The fourth ran on a busy machine and was inconclusive for one workload, so it was repeated once. The
+  report of each run is kept, and the raw samples of the first, the third and the last.
 - **Failures.** A wrong match, a lost event, something of another project, or an unsupported question
   that wasn't declared fails the run. This includes searches that run during a write, and the content of
   every event that is read back. Each run also injects six faults into SQLite, at least one of each class,
@@ -158,5 +162,14 @@ change a query or an index. It needs no `--observe` and exits with 0 unless the 
 `--inject wrongMatch` it breaks SQLite on purpose and must exit with 1 and name that failure. The other
 faults are in [`injected-faults.mjs`](../../config/scripts/trace-storage-trial/injected-faults.mjs).
 
+`--check` captures a part again and fails when the pinned one no longer stands for what Observe records:
+
+- a chat has more or fewer events or attempts of a kind, or another outcome or retry
+- a search, a diff or a cost rollup gives other counts
+- the events, or all that Observe counts toward its size limit, take over 5% more or less space
+
+Other words for an unknown value, or a small new field, don't fail it. It names what changed and prints the
+commands that pin the part again. After a new held-out part, measure again too, because that part decides.
+
 To replace the observed chats, for example with FAB-41's live runs, capture with `--save`, commit the new
-part with its pinned IDs, and set `evidence.liveModelTraces` before measuring.
+part with its pins, and set `evidence.liveModelTraces` before measuring.

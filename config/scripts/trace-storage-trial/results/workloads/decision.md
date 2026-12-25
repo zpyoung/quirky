@@ -3,15 +3,18 @@
 **Decision: none yet. SQLite answers every workload. TrajectDB stays what it is today, an export that is
 off until a person turns it on.** DuckDB has no workload in which it is worth a second engine.
 
-No trace here comes from a real model. FAB-41's live baseline with paid models hasn't run, so a
-stand-in wrote every reply. The programs, the Observe path and the stored bytes are real. How often
-agents fail, retry or recover is not, because a script decided it.
+No trace here comes from a real model. FAB-41's live baseline with paid models hasn't run, so a stand-in
+wrote every reply. The programs, the Observe path and the stored bytes are real. How often agents fail,
+retry or recover is not, because a script decided it.
+
+Measured on commit `0df803d1d5` with the traces that Observe stores there. No verdict and no budget
+changed since the [run before those traces](../workloads-third-run/workload-report.md).
 
 | Workload | SQLite | DuckDB | TrajectDB | What decided it for TrajectDB |
 | --- | --- | --- | --- | --- |
 | Writes during a running chat | keep | restrict | defer | The shared memory budget alone |
 | Session reconstruction | keep | restrict | defer | Quirky's spans can't give the events back. Shared memory budget |
-| Repeated-failure and recovery searches | keep | restrict | defer | 24 to 43 times as slow as SQLite and over budget. It refuses one search. Shared memory budget |
+| Repeated-failure and recovery searches | keep | restrict | defer | 29 to 39 times as slow as SQLite and over budget. It refuses one search. Shared memory budget |
 | Trajectory diffs | keep | restrict | defer | The shared memory budget alone |
 | Cost rollups | keep | restrict | defer | The shared memory budget alone |
 | Scoped erasure | keep | restrict | defer | Erased bytes stay on disk until its data folder is deleted. Shared memory budget |
@@ -21,9 +24,9 @@ The verdicts follow from [`workload-rules.json`](../../workload-rules.json) and 
 offline analysis of a copy, not a product store.
 
 **One refused search breaks the memory budget.** The budget is 512 MiB, and by rule it counts for every
-workload. At Observe's default size limit TrajectDB's server peaked at 878 MiB while it tried and refused
+workload. At Observe's default size limit TrajectDB's server peaked at 1,024 MiB while it tried and refused
 the search for a success right after a failure. That is the server alone, without the trial's own process.
-Everything else stayed below 350 MiB: 175 during live writes, 345 for the other searches, and 321 for
+Everything else stayed below 350 MiB: 159 during live writes, 319 for the other searches, and 218 for
 diffs and for cost rollups.
 
 So live writes, diffs and cost rollups aren't deferred for anything they did themselves. If nobody asked
@@ -37,29 +40,52 @@ of eight rounds:
 
 | Workload | SQLite | DuckDB | TrajectDB |
 | --- | --- | --- | --- |
-| Writes during a running chat | 6.7 / 20 | 41 / 71 | 43 / 41 |
-| Session reconstruction | 25 / 14 | 30 / 23 | 81 / 137 |
-| Repeated-failure and recovery searches | 7.4 / 26 | 19 / 52 | 319 / 637 |
-| Trajectory diffs | 3.4 / 2.8 | 9.4 / 12 | 43 / 173 |
-| Cost rollups | 0.9 / 10 | 7.5 / 11 | 25 / 151 |
-| Scoped erasure | 38 / 239 | 125 / 584 | 389 / 1575 |
+| Writes during a running chat | 6.0 / 18 | 43 / 77 | 38 / 48 |
+| Session reconstruction | 23 / 15 | 35 / 26 | 74 / 142 |
+| Repeated-failure and recovery searches | 8.0 / 23 | 27 / 49 | 316 / 684 |
+| Trajectory diffs | 4.3 / 3.2 | 14 / 14 | 43 / 261 |
+| Cost rollups | 1.0 / 7.1 | 10 / 11 | 30 / 184 |
+| Scoped erasure | 36 / 229 | 135 / 685 | 426 / 1636 |
 
 The first number is for the held-out chats as captured, 1,937 events. The second is for the same chats
-repeated up to 32 MB, 16,458 events, which is the most that Observe keeps by default.
+repeated up to 32 MB, 14,885 events, which is the most that Observe keeps by default.
 
-SQLite had the lowest median in every workload and corpus of this run. It is close to one budget: its
-files are 2.94 times the size of the events, with 3 allowed.
+SQLite had the lowest median in every workload and corpus of this run. The nearest of its shared budgets
+is still disk: its files are 2.59 times the size of the events, with 3 allowed.
+
+**Why the disk figure fell from 2.94.** SQLite didn't get smaller, the events got larger. They now carry
+fingerprints of what stood in each request and file read. For 14,885 events its files take 44.9 MiB with
+them and 44.7 MiB without, while the events themselves grow from 15.2 to 17.4 MiB. Without them the ratio is
+still 2.94, by one separate round that isn't kept. A project whose events carry few of them is as close to
+the budget as before.
 
 **Correctness.** No store gave a wrong match, lost or changed an event, or showed another project's data.
 This includes the searches that ran during a write, each of which had to give the answer from just before
 that write or just after it. The negative control held: a failed command followed by the same tool with
 other arguments was never taken for a retry.
 
-**Noise.** Other work ran on the machine, with a load of 2 to 10 on four processors. Two identical
-SQLite arms ran in every round, and no workload was inconclusive. The order is reliable. The exact
-milliseconds aren't.
+**Noise.** Other work ran on the machine, with a load of 6 to 23 on four processors, 8 at the median. Two
+identical SQLite arms ran in every round, and no workload was inconclusive. The order is reliable. The
+exact milliseconds aren't.
+
+## What Observe stores now
+
+The chats were captured again after two changes to Observe. They hold the same 1,937 events, with the same
+outcomes, retries and attempts. Each capture has new fingerprints, so the pinned match IDs are new too.
+
+- **Fingerprints of the context.** Every model request and file read now says what stood in it, as
+  fingerprints and sizes. A request's event grows from 1,241 to 1,770 bytes at the median, and all events by
+  14%. Observe counts 7% more, so the default limit holds about 7% fewer events. It keeps the fingerprints
+  apart from the events. The trial puts them back, because a store beside SQLite would need both.
+- **Named reasons.** An unproven repeat and an unknown kind of change now have a name instead of a hash. No
+  workload reads the reason.
+
+Quirky doesn't export these fingerprints. So a question about them, such as why a request lost its cached
+prompt, can only be asked of Observe's own SQLite.
 
 ## Earlier runs
+
+All five runs used the same budgets. The first three used the traces from before the changes above.
 
 The [first run](../workloads-first-run/workload-report.md) failed by the rules. At the size limit
 TrajectDB refused the search for a success right after a failure, in every round, and nothing had
@@ -73,12 +99,22 @@ The [second run](../workloads-second-run/workload-report.md) passed, but a revie
 - It never checked the answers of the searches that ran during live writes.
 - It compared the IDs and revisions of a project's events, but not their content.
 
-This run fixes all three. It also asks the refused search last, so that the memory it leaves behind isn't
-charged to other work. One more complete run came before that last change. It isn't kept. It had the same
-verdicts, but on a busier machine TrajectDB's erasure took 2,048 ms, over its budget of 2,000.
+The [third run](../workloads-third-run/workload-report.md) fixed all three. It also asks the refused search
+last, so that the memory it leaves behind isn't charged to other work. One more complete run came before
+that last change. It isn't kept. It had the same verdicts, but on a busier machine TrajectDB's erasure took
+2,048 ms, over its budget of 2,000.
 
-Every run gave the same verdicts, and no budget changed. Quirky starts its own server with 512 MB for a
-query. In a single check outside the report, the search was refused there too, and the server used 1.1 GB.
+The [fourth run](../workloads-fourth-run/workload-report.md) was the first with the new traces, at a load of
+7 to 20. It passed, but two identical SQLite arms differed 1.56 times on session reconstruction, with 1.5
+allowed. So that workload was inconclusive, and DuckDB was deferred there. TrajectDB's erasure took 2,004
+ms, over its budget of 2,000. We decided on exactly one repeat before starting it, whatever it would say.
+This run is that repeat.
+
+Every other verdict was the same in all five runs. The second and the fourth are kept as reports only,
+without their raw samples.
+
+Quirky starts its own server with 512 MB for a query. In a single check outside the report, the search was
+refused there too, and the server used 1.1 GB.
 
 ## Off, local-only and exporting
 
@@ -88,14 +124,16 @@ The same chat of 12 turns, eight rounds. The budget is 50 ms added to a turn.
 | --- | --- | --- |
 | Added to a turn, first run, ms | 17 | **55** |
 | Added to a turn, second run, ms | 18 | 20 |
-| Added to a turn, this run, ms | 21 | 28 |
+| Added to a turn, third run, ms | 21 | 28 |
+| Added to a turn, fourth run, ms | 24 | 49 |
+| Added to a turn, this run, ms | 28 | 45 |
 | Lost, refused or unsent events, every run | 0 | 0 |
-| Erase until confirmed, ms | 24 | 13,020 |
-| Stop, ms | 1 | 2,112 |
+| Erase until confirmed, ms | 33 | 12,645 |
+| Stop, ms | 2 | 2,110 |
 
-The runs disagree on whether exporting fits. In this one, the two arms with tracing off differed by up to
-24 ms in a round. Treat the cost of exporting as unproven. A stand-in answers at once, so these turns
-take about 100 ms. A turn of a real model takes seconds.
+The runs disagree on whether exporting fits, and the last two are just within the budget. In this one, the
+two arms with tracing off differed by up to 51 ms in a round. Treat the cost of exporting as unproven. A
+stand-in answers at once, so these turns take about 100 ms. A turn of a real model takes seconds.
 
 ## Erased bytes
 
@@ -121,13 +159,15 @@ fingerprints, counts and times, not prompts.
 | Measure                                          | Synthetic | Observed |
 | ------------------------------------------------ | --------- | -------- |
 | Bytes of an event, p50                           | 700       | 1,026    |
+| Bytes of an event, p95                           | 847       | 1,772    |
+| Events with fingerprints of the context          | 0%        | 35.9%    |
 | Share of the largest session                     | 2.3%      | 71.9%    |
 | Model usage events                               | 12.9%     | 24.3%    |
 | Calls linked to an earlier one as its retry      | 0.6%      | 6.5%     |
 | Calls that carry a fingerprint of their arguments | 100%     | **0%**   |
 
 **No ranking is reversed beyond the noise.** The closest pair is SQLite and DuckDB on cost rollups at the
-size limit. DuckDB was 0.9 ms ahead in the first run, and 1.1 ms behind in this one.
+size limit. DuckDB was 0.9 ms ahead in the first run, and 3.7 ms behind in this one.
 
 The last row matters more than the timings. Observe doesn't store a fingerprint of a call's arguments,
 so only the retry link says that two calls were the same. "Find every repeat of this exact call" works on
@@ -166,7 +206,7 @@ limits. New events go into a new collection, whose fingerprints can't be matched
 - One generator wrote every observed chat. The corpus at the size limit repeats them, so its
   distributions add nothing new.
 - TrajectDB was timed through the trial's tables, as in FAB-177. The spans it's built for were checked for
-  correct answers, not timed under load. The server took 56 MiB while it received one chat of 431 events,
+  correct answers, not timed under load. The server took 54 MiB while it received one chat of 431 events,
   so its memory budget concerns searches over a full history, not a short export.
 - SQLite and DuckDB run inside the trial's process, so their memory figures are what that whole process
   grew, the trial's own work included.
