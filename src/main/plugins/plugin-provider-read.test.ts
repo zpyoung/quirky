@@ -44,6 +44,7 @@ function provider(id = 'index', publisher = 'lab'): ValidDiscoveredPlugin {
 
 function host() {
   const state = { current: provider() as ValidDiscoveredPlugin | null }
+  const grants: Record<string, string[]> = { 'lab.index': [projectKey] }
   const invokeCommand = vi.fn<PluginWorkerHandle['invokeCommand']>(async () => ({ steps: [] }))
   const ensure = vi.fn(async (): Promise<PluginWorkerHandle> => ({
     commands: [],
@@ -56,11 +57,11 @@ function host() {
     onExit: vi.fn()
   }))
   const read = createProviderReader(
-    async () => {},
+    { whenReady: async () => {}, options: { projectGrants: () => grants } },
     (key) => (key === state.current?.pluginKey ? state.current : null),
     ensure
   )
-  return { state, invokeCommand, ensure, read }
+  return { state, grants, invokeCommand, ensure, read }
 }
 
 it('gives a provider the person who asks and the one project they asked about', async () => {
@@ -132,6 +133,17 @@ it('drops an answer when the approval, the plugin or a device grant changed mean
     return { steps: [] }
   })
   await expect(read(request, phone)).rejects.toThrow('scope_denied')
+})
+
+it('stops at once when the owner withdraws the project, before the plugin is refreshed', async () => {
+  const { grants, read, invokeCommand } = host()
+  invokeCommand.mockImplementationOnce(async () => {
+    grants['lab.index'] = []
+    return { steps: [] }
+  })
+  await expect(read(request, desktop)).rejects.toThrow('scope_denied')
+  await expect(read(request, desktop)).rejects.toThrow('scope_denied')
+  expect(invokeCommand).toHaveBeenCalledOnce()
 })
 
 it('refuses an answer over 64 KiB', async () => {

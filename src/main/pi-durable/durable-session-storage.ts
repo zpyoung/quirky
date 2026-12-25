@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto'
-import { existsSync, mkdirSync, renameSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, rmSync } from 'node:fs'
 import { basename, dirname, join } from 'node:path'
+import { durableWriteTempPath, writeFileDurable } from '../durable-file-write'
 
 /** The account home a chat pins: the folder every session's own folder is in. */
 export const PI_DURABLE_HOME_VARIABLE = 'QUIRKY_PI_DURABLE_HOME'
@@ -50,9 +51,10 @@ export function discardPiDurableSessionFolder({ directory }: PiDurableSessionSto
 
 /** Saved before it is sent. A worker that dies first leaves it for the next one, which applies it
  *  before it resumes any work and then removes it. */
-export function savePiDurableStop({ directory }: PiDurableSessionStorage, stopId: string): void {
+export async function savePiDurableStop(
+  { directory }: PiDurableSessionStorage,
+  stopId: string
+): Promise<void> {
   const file = join(directory, 'stop-requested.json')
-  const temporary = `${file}.${process.pid}`
-  writeFileSync(temporary, JSON.stringify({ stopId }))
-  renameSync(temporary, file)
+  await writeFileDurable(durableWriteTempPath(file), file, JSON.stringify({ stopId }))
 }

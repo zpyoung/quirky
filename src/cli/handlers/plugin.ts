@@ -1,5 +1,6 @@
 import { listTools, callTool, serveTools } from './plugin-tools'
 import { pluginChat } from './plugin-chat'
+import { pluginApproveModel, pluginModels, pluginRemoveModel } from './plugin-agent-models'
 import { pluginApprove } from './plugin-approve'
 import { pluginTurnOn } from './plugin-system'
 import { resolve } from 'node:path'
@@ -183,6 +184,9 @@ export const PLUGIN_HANDLERS: Record<string, CommandHandler> = {
   'plugin mcp': serveTools,
   'plugin chat': pluginChat,
   'plugin approve': pluginApprove(),
+  'plugin models': pluginModels,
+  'plugin approve-model': pluginApproveModel(),
+  'plugin remove-model': pluginRemoveModel,
   'plugin create': async ({ cwd, flags, json }) => {
     const path = await createPlugin(
       cwd,

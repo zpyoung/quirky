@@ -1,5 +1,6 @@
 import { useCallback } from 'react'
 import { findCmdJTaskWorkspace, openCmdJTask } from './cmd-j/task-search-activation'
+import { closeAgentBoardOverPaletteTarget } from './worktree-jump-palette-agent-board'
 import type { CmdJTaskSearchResult } from './cmd-j/task-search-results'
 import type { Worktree } from '../../../shared/worktree/types'
 import type { WorktreeJumpPaletteLocalState } from './use-worktree-jump-palette-local-state'
@@ -37,6 +38,7 @@ export function useWorktreeJumpPaletteTaskSelection({
       skipRestoreFocusRef.current = true
       setSelectedItemId('')
       openCmdJTask(result, createWorkspace)
+      closeAgentBoardOverPaletteTarget()
       recordFeatureInteraction('cmd-j')
     },
     [
