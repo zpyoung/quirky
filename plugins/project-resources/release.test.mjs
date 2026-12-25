@@ -1,0 +1,83 @@
+import { strict as assert } from 'node:assert'
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { test } from 'node:test'
+import { pathToFileURL } from 'node:url'
+import { preparePlugin } from '@quirky/plugin-sdk/test'
+
+const { path, hash } = JSON.parse(readFileSync('release.json', 'utf8'))
+const manifest = JSON.parse(readFileSync(join(path, 'quirky-plugin.json'), 'utf8'))
+const commands = manifest.contributes.commands.map(({ id }) => id)
+const scopes = ['project:release-check', 'folder:release-notes']
+
+test('the packed plugin keeps one entry per scope across a restart', async (t) => {
+  const directory = mkdtempSync(join(tmpdir(), 'project-resources-release-'))
+  t.after(() => rmSync(directory, { recursive: true, force: true }))
+  const { default: plugin } = await import(pathToFileURL(join(path, manifest.main)).href)
+  t.after(() => plugin.dispose())
+  const context = (projectKey) => ({
+    invocation: { kind: 'desktop', subject: 'owner', projectKeys: [projectKey] },
+    projects: {
+      catalog: async () => ({
+        approved: scopes,
+        projects: [{ id: 'release-check', displayName: 'Release', sourceRepoIds: [] }],
+        repos: [],
+        groups: [],
+        folders: [{ id: 'release-notes', name: 'Release', projectGroupId: null }],
+        worktrees: [],
+        detached: []
+      })
+    },
+    profile: { directory: async () => ({ path: directory, generation: hash }) }
+  })
+  let invoke = await preparePlugin(plugin, commands)
+  let operation = 0
+  const call = (command, projectKey, input = {}) =>
+    invoke(command, context(projectKey), {
+      projectKey,
+      ...(command === 'resources.list' ? {} : { operationId: `release-${++operation}` }),
+      ...input
+    })
+
+  assert.deepEqual(await invoke('slot.open', context(scopes[0]), {}), { panelId: 'resources' })
+  const targets = ['https://example.com/plan?tab=2#risks', 'https://github.com/acme/app/issues/3']
+  for (const projectKey of scopes) {
+    for (const url of targets) {
+      const save = () =>
+        call('resources.save', projectKey, { target: { kind: 'url', url }, label: 'Plan' })
+      const first = await save()
+      assert.equal(first.value.status, 'saved')
+      assert.deepEqual(await save(), {
+        ok: true,
+        value: { status: 'exists', entry: first.value.entry }
+      })
+    }
+  }
+
+  const beforeRestart = invoke
+  plugin.dispose()
+  invoke = await preparePlugin(plugin, commands)
+  await assert.rejects(
+    beforeRestart('resources.list', context(scopes[0]), { projectKey: scopes[0] }),
+    /stale_generation/
+  )
+  for (const projectKey of scopes) {
+    const { value } = await call('resources.list', projectKey)
+    assert.deepEqual(value.items.map(({ source }) => source.url).sort(), [...targets].sort())
+    assert.deepEqual(value.items.map(({ source }) => source.kind).sort(), ['link', 'tracker'])
+  }
+
+  const [entry] = (await call('resources.list', scopes[0])).value.items
+  const change = { id: entry.id, expectedRevision: entry.revision }
+  const edited = await call('resources.rename', scopes[0], { ...change, label: 'Reviewed plan' })
+  assert.equal(edited.ok, true)
+  const stale = await call('resources.rename', scopes[0], { ...change, label: 'Old draft' })
+  assert.equal(stale.code, 'revision_conflict')
+  assert.deepEqual(stale.current, edited.value.entry)
+  const current = { id: entry.id, expectedRevision: stale.current.revision }
+  assert.equal((await call('resources.unlink', scopes[0], current)).ok, true)
+  assert.equal((await call('resources.list', scopes[0])).value.items.length, 1)
+  assert.equal((await call('resources.list', scopes[1])).value.items.length, 2)
+  await assert.rejects(call('resources.list', 'project:denied'), /scope_denied/)
+})

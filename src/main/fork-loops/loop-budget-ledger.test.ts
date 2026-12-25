@@ -86,6 +86,47 @@ describe('limits of an adaptive loop', () => {
     expect(externalWaitMs).toBeGreaterThanOrEqual(9 * 60_000)
     expect(h.row().activeMs).toBe(2000)
   })
+
+  it('counts a sample taken beside an open dialog as work, and not as waiting too', async () => {
+    const h = paidHarness({
+      caps: { maxActiveMinutes: 60 },
+      adaptive: {
+        version: 1,
+        evidenceScope: 'loop',
+        objective: {
+          kind: 'maintain',
+          metric: { command: 'bench', timeoutSeconds: 600, unit: 'ms' },
+          healthy: { max: 200 },
+          sampleEveryMinutes: 10,
+          recovery: { consecutiveSamples: 1 }
+        }
+      }
+    })
+    h.deps.pollMs = 60_000
+    const startedAt = h.state.clock
+    let sampledBesideDialog = 0
+    h.tools.runCheck.mockImplementation(async () => {
+      h.state.clock += 300_000
+      if (h.row().state === 'needs-you') {
+        sampledBesideDialog += 1
+        h.driver.requestStop('after-iteration')
+      }
+      return { ...PASS, stdoutTail: '900\n' }
+    })
+    Object.assign(h.runtime, {
+      getAgentStatusRowsForPane: () =>
+        h.tools.runCheck.mock.calls.length < 2
+          ? []
+          : [{ state: 'waiting', interactivePrompt: 'Allow Bash?' }]
+    })
+    await h.run()
+
+    expect(sampledBesideDialog).toBe(1)
+    const { activeMs, externalWaitMs } = budgetOf(h)
+    expect(activeMs.spent).toBe(3 * 300_000)
+    expect(externalWaitMs).toBeGreaterThan(0)
+    expect(externalWaitMs + 3 * 300_000).toBeLessThanOrEqual(h.state.clock - startedAt)
+  })
 })
 
 describe('a required time limit', () => {
@@ -144,6 +185,9 @@ describe('a required time limit', () => {
     await h.run()
 
     expect(h.row()).toMatchObject({ pauseReason: 'cap-time', pauseDetail: 'turn-did-not-stop' })
+    expect(h.notifications).toEqual([
+      { event: 'cap-reached', detail: expect.stringContaining('Check its terminal') }
+    ])
     expect(budgetOf(h).concurrency.used).toBe(1)
     expect(h.attempts.report(h.row()).attempts).toMatchObject([
       { disposition: 'stopped', time: { activeMsUnknown: true }, actionTaken: 'paused: cap-time' }
@@ -277,7 +321,7 @@ describe('what an adaptive loop is charged for', () => {
       Object.values(operations).flatMap(({ request, state }) =>
         request.kind === 'worker' ? [state] : []
       )
-    ).toEqual(['released', 'uncertain'])
+    ).toEqual(['uncertain'])
     expect(budgetOf(h).iterations.used).toBe(1)
   })
 })
@@ -299,6 +343,9 @@ describe('usage nobody could measure', () => {
       pauseDetail: 'usage-unmeasured',
       costUsd: null
     })
+    expect(h.notifications).toEqual([
+      { event: 'paused', detail: expect.stringContaining('Say what to count') }
+    ])
     expect(budgetOf(h)).toMatchObject({
       costMicros: { spent: null, remaining: null },
       unmeasured: [{ kind: 'worker', n: 1, attempt: 0 }]

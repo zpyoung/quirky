@@ -126,6 +126,36 @@ describe('federation host agent-death liveness', () => {
     expect(inspect).toHaveBeenCalledWith(INCARNATION, JSON.stringify({ kind: 'local' }))
   })
 
+  it('settles a stop after a reboot when the host process table lacks the PTY', async () => {
+    vi.mocked(runtime.showTerminal).mockRejectedValue(new Error('terminal_handle_stale'))
+    vi.spyOn(runtime, 'inspectTerminalProcessIncarnationLiveness').mockResolvedValue('exited')
+    const closeTerminal = vi.spyOn(runtime, 'closeTerminal')
+    await expect(call('orchestration.federationStop')).resolves.toEqual({
+      dispatchId: DISPATCH_ID,
+      state: 'stopped',
+      alreadySettled: false,
+      processAction: 'none'
+    })
+    expect(db.getRemoteDispatchAttachment(DISPATCH_ID)).toMatchObject({
+      state: 'stopped',
+      stage: 'process_stopped',
+      last_error: null
+    })
+    expect(closeTerminal).not.toHaveBeenCalled()
+  })
+
+  it('still closes the shell that outlived a dead agent when stopping', async () => {
+    vi.spyOn(runtime, 'checkTerminalAgentPresence').mockResolvedValue('exited')
+    const closeTerminal = vi
+      .spyOn(runtime, 'closeTerminal')
+      .mockResolvedValue({ handle: HANDLE, tabId: 'tab_remote', ptyKilled: true })
+    await expect(call('orchestration.federationStop')).resolves.toMatchObject({
+      state: 'stopped',
+      processAction: 'closed_agent_terminal'
+    })
+    expect(closeTerminal).toHaveBeenCalledWith(HANDLE)
+  })
+
   it('never certifies a legacy runtime-scoped incarnation as exited', async () => {
     const legacy = `${runtime.getRuntimeId()}:pty-legacy:1`
     db.db
@@ -140,6 +170,10 @@ describe('federation host agent-death liveness', () => {
     await expect(snapshotObservation()).resolves.toEqual({
       status: 'unverifiable',
       exactWorker: false
+    })
+    await expect(call('orchestration.federationStop')).resolves.toMatchObject({
+      state: 'stop_unknown',
+      processAction: 'none'
     })
     expect(inspect).not.toHaveBeenCalled()
   })
@@ -190,6 +224,10 @@ describe('federation host agent-death liveness', () => {
     await expect(snapshotObservation()).resolves.toEqual({
       status: 'unverifiable',
       exactWorker: false
+    })
+    await expect(call('orchestration.federationStop')).resolves.toMatchObject({
+      state: 'stop_unknown',
+      processAction: 'none'
     })
   })
 })

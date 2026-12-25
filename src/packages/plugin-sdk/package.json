@@ -23,6 +23,8 @@
     "./budget-reservations-fixtures": "./budget-reservations-fixtures.js",
     "./check-results": "./check-results.js",
     "./check-results-fixtures": "./check-results-fixtures.js",
+    "./effect-receipts": "./effect-receipts.js",
+    "./effect-receipts-fixtures": "./effect-receipts-fixtures.js",
     "./objective-comparison": "./objective-comparison.js",
     "./objective-comparison-fixtures": "./objective-comparison-fixtures.js",
     "./ownership": "./ownership.js",

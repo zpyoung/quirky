@@ -111,6 +111,7 @@ export abstract class QuirkyRuntimeWithWriteTerminalAgentPrompt extends QuirkyRu
       if (!this.ptyController?.write(ptyId, initialWrite, options.inputKind)) {
         throw new Error('terminal_not_writable')
       }
+      await options.afterWrite?.(ptyId)
       if (!submitWithPaste) {
         // Once paste is accepted, only host cancellation can suppress its first Enter.
         if (renderGate) {

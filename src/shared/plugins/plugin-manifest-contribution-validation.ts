@@ -276,6 +276,7 @@ export function validateApi2HostContracts(
   }
   for (const [contract, cap] of [
     ['executionSnapshots', 'executionSnapshots:run'],
+    ['sourceSnapshots', 'sourceSnapshots:read'],
     ['agentUsage', 'agentUsage:read'],
     ['loopHistory', 'loopHistory:read'],
     ['workspaces', 'workspaces:manage'],
@@ -297,11 +298,20 @@ export function validateApi2HostContracts(
   for (const [extension, contract] of [
     ['projects.relatedReads', 'projects'],
     ['sessions.directory', 'sessions'],
-    ['ownerApprovals.updates', 'ownerApprovals']
+    ['ownerApprovals.updates', 'ownerApprovals'],
+    ['jobs.waits', 'jobs']
   ] as const) {
     if (manifest.requires?.[extension] && manifest.requires[contract] !== 1) {
       reject(`${extension}@1 requires ${contract}@1`)
     }
+  }
+  // Without a grant no project can own a signal, so every wait would be refused.
+  if (
+    manifest.requires?.['jobs.waits'] &&
+    !manifest.requires.projects &&
+    !manifest.requires.profile
+  ) {
+    reject('jobs.waits@1 requires projects@1 or profile@1')
   }
   if (
     manifest.requires?.['projects.relatedReads'] === 1 &&

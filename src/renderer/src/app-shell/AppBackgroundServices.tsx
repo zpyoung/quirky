@@ -9,6 +9,7 @@ import { SavedHostScopeWidenGate } from '../components/sidebar/SavedHostScopeWid
 import { MacosTccPromptNoticeHost } from '../hooks/MacosTccPromptNoticeHost'
 import { useAppStore } from '../store'
 import { ActiveWorkspaceSyncGate } from './ActiveWorkspaceSyncGate'
+import { useUnsavedCombinedDiffCloseGuard } from './use-unsaved-combined-diff-close-guard'
 import { StructuredAgentSessionAttentionBridge } from '../components/native-chat/StructuredAgentSessionAttentionBridge'
 import { StructuredAgentSessionStatusBridge } from '../components/native-chat/StructuredAgentSessionStatusBridge'
 import { AskEscalationGate } from '../components/fork-ask-question-tool/AskEscalationGate'
@@ -25,6 +26,7 @@ export function AppBackgroundServices(): React.JSX.Element {
   const dashboardPopoutEnabled = useAppStore(
     (s) => s.settings?.experimentalAgentDashboardPopout === true
   )
+  useUnsavedCombinedDiffCloseGuard()
 
   return (
     <>

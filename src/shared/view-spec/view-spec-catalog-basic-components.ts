@@ -233,7 +233,7 @@ export const BASIC_COMPONENTS: Record<BasicNodeType, Component> = {
   },
   button: {
     summary:
-      "Sends an action to the agent when clicked. If the agent is blocked in `quirky view wait`, the action is that command's result; otherwise it arrives as a message.",
+      'A labelled choice. In an ordinary view it is shown disabled and sends nothing, so ask for the choice in your message.',
     props: {
       label: { kind: 'string', required: true, max: 80 },
       action: {
@@ -251,7 +251,7 @@ export const BASIC_COMPONENTS: Record<BasicNodeType, Component> = {
   },
   field: {
     summary:
-      'Asks the user one question inline. The answer is sent as an action named after the question id, with data {value}. `question` is one ask question: type select|multiselect (options: {value, label, description?}[], at most 12; default), text (multiline?, pattern? (a regular expression, at most 200 characters, at most 3 variable quantifiers, no nested repetition), format?: email|url, default), number (integer?, min?, max?, default) or confirm (default). Also header?, required?. The id follows the button action pattern and is unique in the spec. Credential-shaped ids or text are refused.',
+      'One question with its input. In an ordinary view it is shown disabled and sends nothing, so ask the question in your message. `question` is one ask question: type select|multiselect (options: {value, label, description?}[], at most 12; default), text (multiline?, pattern? (a regular expression, at most 200 characters, at most 3 variable quantifiers, no nested repetition), format?: email|url, default), number (integer?, min?, max?, default) or confirm (default). Also header?, required?. The id follows the button action pattern and is unique in the spec. Credential-shaped ids or text are refused.',
     props: { question: { kind: 'question' } },
     example: {
       type: 'field',

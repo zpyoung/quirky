@@ -267,7 +267,9 @@ export class RunHistoryStore {
             use.runId === runId && use.stageId === s.stage_id && use.sessionId === sess.sessionId
         )
       }))
-      const gates = JSON.parse(s.gates_json) as string[]
+      const gates: string[] = JSON.parse(s.gates_json)
+      const checks: StageCheckRecord[] = JSON.parse(s.checks_json)
+      const decisions: StageDecisionRecord[] = JSON.parse(s.decisions_json)
       return {
         stageId: s.stage_id,
         name: s.name,
@@ -279,9 +281,9 @@ export class RunHistoryStore {
         cost: costOf((use) => use.runId === runId && use.stageId === s.stage_id),
         gates: gates.slice(0, 100),
         moreGates: gates.length > 100,
-        checks: (JSON.parse(s.checks_json) as StageCheckRecord[]).slice(-recordLimit),
+        checks: checks.slice(-recordLimit),
         sessions: sessions.slice(-recordLimit),
-        decisions: (JSON.parse(s.decisions_json) as StageDecisionRecord[]).slice(-recordLimit)
+        decisions: decisions.slice(-recordLimit)
       }
     })
 

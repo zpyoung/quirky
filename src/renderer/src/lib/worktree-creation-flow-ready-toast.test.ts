@@ -3,6 +3,8 @@ import type {
   PendingWorktreeCreation,
   WorktreeCreationRequest
 } from '@/lib/pending-worktree-creation'
+import type { ExecutionHostId } from '../../../shared/execution-host'
+import type { Worktree } from '../../../shared/worktree/types'
 import type { CreateWorktreeResult } from '../../../shared/worktree/create-types'
 import type * as EphemeralVmWorktreeCreationModule from '@/lib/ephemeral-vm-worktree-creation'
 
@@ -52,6 +54,7 @@ const store = Object.assign(navigation, {
     }
   }),
   updateWorktreeMeta: vi.fn(),
+  getKnownWorktreeById: vi.fn<(id: string, hostId?: ExecutionHostId) => Worktree | undefined>(),
   setActivePendingWorktreeCreation: vi.fn(),
   setActiveView: vi.fn((view: NavigationState['activeView']) => {
     store.activeView = view
@@ -114,6 +117,11 @@ vi.mock('@/lib/ephemeral-vm-worktree-creation', async (importOriginal) => ({
   attachEphemeralVmRuntimeToWorkspace: attachVmRuntime
 }))
 
+vi.mock('@/components/sidebar/worktree-tags/created-workspace-tags', () => ({
+  settleCreatedWorkspaceTags: vi.fn(async () => {})
+}))
+
+import { settleCreatedWorkspaceTags } from '@/components/sidebar/worktree-tags/created-workspace-tags'
 import { activateAndRevealWorktree } from '@/lib/worktree-activation'
 import { ensureWorktreeHasInitialTerminal } from '@/lib/worktree-initial-terminal-seeding'
 import { makeWorktree } from '@/store/slices/worktrees-slice-test-fixtures'
@@ -309,5 +317,31 @@ describe('a creation that finishes after the user moved on (#9944)', () => {
       primaryTabId: null
     })
     expect(readyToast.calls).toHaveLength(0)
+  })
+})
+
+describe('a creation with tags', () => {
+  it('creates with them, then settles them on the server that owns the new workspace', async () => {
+    const worktree = makeWorktree({ id: 'wt-1', repoId: 'repo-1', hostId: 'local' })
+    store.getKnownWorktreeById.mockReturnValue({ ...worktree, hostId: 'runtime:remote-a' })
+    const finish = await submitCreate(
+      makeCreateResult({ worktree }),
+      makeRequest({ executionHostId: 'runtime:remote-a', tags: ['urgent'] })
+    )
+    expect(store.createWorktree.mock.lastCall?.at(-1)).toMatchObject({ tags: ['urgent'] })
+    finish()
+    await vi.waitFor(() => expect(store.removePendingWorktreeCreation).toHaveBeenCalled())
+    expect(store.getKnownWorktreeById).toHaveBeenCalledWith('wt-1', 'runtime:remote-a')
+    expect(settleCreatedWorkspaceTags).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ id: 'wt-1', hostId: 'runtime:remote-a' }),
+      ['urgent']
+    )
+  })
+
+  it('settles nothing for an untagged create', async () => {
+    const finish = await submitCreate()
+    finish()
+    await vi.waitFor(() => expect(store.removePendingWorktreeCreation).toHaveBeenCalled())
+    expect(settleCreatedWorkspaceTags).not.toHaveBeenCalled()
   })
 })

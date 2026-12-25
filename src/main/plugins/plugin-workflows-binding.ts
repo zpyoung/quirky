@@ -49,7 +49,9 @@ export function bindWorkflows(
       executionLeases: options.executionLeases,
       ownerApprovals: options.ownerApprovals,
       ownerApprovalsPort: options.ownerApprovalsPort,
-      loopHistory: options.loopHistory
+      loopHistory: options.loopHistory,
+      sourceSnapshots: options.sourceSnapshots,
+      projectGrants: options.projectGrants
     }
   )
 }

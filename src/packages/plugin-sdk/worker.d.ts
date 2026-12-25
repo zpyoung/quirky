@@ -3,10 +3,13 @@ import type {
   ExecutionLeasesContext,
   OwnerApprovalsContext,
   SessionsContext,
+  SourceSnapshotsContext,
   WorkspacesContext
 } from './host-contracts.js'
+import type { LoopHistoryContext } from './loop-history.js'
 export type * from './chat.js'
 export type * from './host-contracts.js'
+export type * from './loop-history.js'
 export type Lease = { jobId: string; token: string }
 export type Job = {
   jobId: string
@@ -17,6 +20,24 @@ export type Job = {
   dueAt: number
   attempts: number
 }
+export type JobOccurrenceKey = {
+  projectKey: string
+  operationId: string
+  occurrence: string
+  attempt: number
+}
+export type JobSignalType = { name: string; version: number }
+export type JobWake =
+  | {
+      kind: 'signal'
+      key: JobOccurrenceKey
+      signal: JobSignalType
+      payload: Record<string, unknown>
+      receivedAt: number
+    }
+  | { kind: 'timeout'; key: JobOccurrenceKey; deadline: number }
+/** What a job's command receives. */
+export type JobClaim = { job: Job; lease: Lease; wake?: JobWake }
 export type Stored = {
   collection: string
   id: string
@@ -197,141 +218,6 @@ export type AgentUsageSample = {
   currency: string | null
   quality: 'reported' | 'estimated' | 'partial' | 'unavailable'
 }
-type LoopAttemptKey = { n: number; attempt: number }
-/** An unknown cost is null with the quality `unavailable`, never zero. */
-type LoopCost = { micros: number | null; quality: AgentUsageSample['quality'] }
-/**
- * What one loop did. Experimental. Null means unknown, or that it doesn't apply; it is never zero.
- * Times are epoch milliseconds, and each list is oldest first.
- */
-export type LoopRecord = {
-  version: 1
-  id: string
-  /** Compare it only for equality. */
-  revision: string
-  purpose: 'live' | 'replay' | 'shadow'
-  workspace: 'git' | 'folder'
-  state: 'open' | 'ended'
-  pauseReason: string | null
-  /** Null while open. `stopped` is neither a success nor a failure, and nobody records who did it. */
-  outcome: 'verified' | 'finished-unverified' | 'stopped' | null
-  startedAt: number
-  endedAt: number | null
-  iterations: number
-  objective: {
-    class: 'standard' | 'complete' | 'improve' | 'maintain'
-    revision: number | null
-    /** Signals that must pass. An evaluator's or a rubric's pass is a model's judgment. */
-    signals: { command: number; evaluator: number; rubric: number }
-  }
-  policy: {
-    preset: 'until-done' | 'interval' | 'queue'
-    sessionPolicy: 'fresh' | 'continue'
-    pacing: 'on-idle' | 'interval'
-    asksBeforeNext: boolean
-    checkpointRecovery: 'ask' | 'automatic' | null
-    limits: ('cost' | 'time' | 'iterations' | 'resets' | 'concurrency')[]
-    edited: boolean
-  }
-  roles: {
-    worker: { agent: string; model: string | null }
-    judge: 'claude' | 'codex' | null
-  }
-  total: {
-    cost: LoopCost
-    /** What the owner entered for usage nobody measured. It isn't part of `cost`. */
-    assumedMicros: number
-    activeMs: number | null
-    /** Pacing, limit resets and people together, so never human time. */
-    waitingMs: number | null
-  }
-  interventions: {
-    steerNotes: number
-    limitsLoosened: { personClient: number; other: number } | null
-  }
-  attempts: (LoopAttemptKey & {
-    objectiveRevision: number | null
-    sessionPolicy: 'fresh' | 'continue' | null
-    restored: boolean
-    /** True is certain. An edit made while the app restarted is missed. */
-    steered: boolean
-    disposition:
-      | 'advanced'
-      | 'unchanged'
-      | 'regressed'
-      | 'unverified'
-      | 'crashed'
-      | 'stopped'
-      | 'interrupted'
-    startedAt: number
-    endedAt: number
-    activeMs: number | null
-    waitingMs: number | null
-    /** Can include an amount the owner entered, and is `partial` if it does. */
-    cost: LoopCost
-    changedPaths: number | null
-    /** `unknown` also counts a metric that has no target to pass. */
-    checks: { passed: number; failed: number; unknown: number; dropped: number }
-  })[]
-  decisions: {
-    seq: number
-    at: number
-    attempt: LoopAttemptKey | null
-    outcome:
-      | 'observing'
-      | 'iterating'
-      | 'waiting'
-      | 'item-succeeded'
-      | 'succeeded'
-      | 'capped'
-      | 'best-effort'
-      | 'paused'
-      | 'stopped'
-    reason: string | null
-    progress: 'progress' | 'no-material-change' | 'regression' | 'unknown' | null
-    unmet: { failed: number; unmeasured: number }
-  }[]
-  checkpoints: {
-    seq: number
-    at: number
-    attempt: LoopAttemptKey | null
-    objectiveRevision: number
-    standing: 'better' | 'same' | 'worse' | 'unknown'
-    eligible: boolean
-    withdrawn: boolean
-  }[]
-  restores: {
-    seq: number
-    at: number
-    checkpoint: number
-    trigger: 'automatic' | 'user' | null
-    state: 'applying' | 'applied' | 'rolled-back' | 'conflict' | null
-  }[]
-  ownerDecisions: {
-    id: string
-    kind: 'restore' | 'reset' | null
-    state:
-      | 'pending'
-      | 'approved'
-      | 'declined'
-      | 'superseded'
-      | 'applied'
-      | 'failed'
-      | 'unknown'
-      | null
-    askedAt: number
-    waitedMs: number | null
-  }[]
-  /** What the lists above lack. `iterations` have no attempt record, as in a Standard loop. */
-  omitted: {
-    attempts: number
-    decisions: number
-    checkpoints: number
-    restores: number
-    ownerDecisions: number
-    iterations: number
-  }
-}
 export type Context = {
   workspaces: WorkspacesContext
   sessions: SessionsContext
@@ -347,6 +233,7 @@ export type Context = {
     readState(input: ExecutionSnapshotStateQuery): Promise<ExecutionSnapshotStateResult>
     run(input: ExecutionSnapshotRunRequest): Promise<ExecutionSnapshotRunResult>
   }
+  sourceSnapshots: SourceSnapshotsContext
   agentUsage: {
     changes(input: {
       projectKey: string
@@ -360,14 +247,7 @@ export type Context = {
     }>
   }
   /** Experimental. */
-  loopHistory: {
-    list(input: {
-      projectKey: string
-      cursor?: string
-      limit?: number
-    }): Promise<{ items: { id: string; revision: string }[]; cursor: string | null }>
-    read(input: { projectKey: string; id: string }): Promise<LoopRecord>
-  }
+  loopHistory: LoopHistoryContext
   projectAlerts: {
     send(input: {
       operationId: string
@@ -402,6 +282,20 @@ export type Context = {
       dueAt?: number
     }): Promise<Job>
     cancel(input: { jobId: string }): Promise<Job>
+    /** Needs jobs.waits@1. Saves the checkpoint and releases the lease. */
+    wait(input: {
+      lease: Lease
+      checkpoint: unknown
+      wait: JobOccurrenceKey & { signal: JobSignalType; deadline?: number }
+    }): Promise<{ job: Job; state: 'waiting' | 'woken' }>
+    /** Needs jobs.waits@1. */
+    signal(
+      input: JobOccurrenceKey & {
+        signal: JobSignalType
+        payload: Record<string, unknown>
+        expiresAt?: number
+      }
+    ): Promise<{ state: 'stored' | 'woken' | 'closed' }>
   }
   agents: {
     completed(input?: Query & { projectKey?: string }): Promise<Page<Completion>>
@@ -484,7 +378,7 @@ export type Registry = {
     handler: (
       ctx: {
         records: Pick<Context['records'], 'get' | 'commit'>
-        jobs: Pick<Context['jobs'], 'enqueue'>
+        jobs: Pick<Context['jobs'], 'enqueue' | 'signal'>
         panels: { publish(topic: string, data: unknown): Promise<{ delivered: number }> }
       },
       event: Completion

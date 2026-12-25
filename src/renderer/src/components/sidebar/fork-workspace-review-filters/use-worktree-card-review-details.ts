@@ -17,7 +17,7 @@ import { isFolderRepo } from '../../../../../shared/repo-kind'
 import { parseWorkspaceKey } from '../../../../../shared/workspace-scope'
 import type { WorktreeCardProps } from '../worktree-card-model'
 import type { useWorktreeCardFoundation } from '../use-worktree-card-foundation'
-import { resolveWorkspaceReview } from './workspace-review-resolution'
+import { resolveWorkspaceReview } from '../../../../../shared/sidebar-list/workspace-review-resolution'
 
 type Foundation = ReturnType<typeof useWorktreeCardFoundation>
 

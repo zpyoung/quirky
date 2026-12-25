@@ -1,9 +1,9 @@
 import { MICROS_PER_DOLLAR } from '../../shared/fork-loops/loop-budget-terms'
 import type { IterationEndReason } from '../../shared/fork-loops/loop-types'
-import type { IterationSettlement } from './iteration-observer'
-import type { AttemptTime, LoopAttemptSpending } from './loop-attempt-spending'
+import type { AttemptTime, LoopAttemptSpending, TurnEnding } from './loop-attempt-spending'
 import type { IterationPatch, StoredIteration, StoredLoop } from './loop-database'
 import type { IterationContext, LoopDriverDeps } from './loop-driver-types'
+import type { IterationOutcome } from './loop-iteration-prompt'
 
 type PaidDeps = Pick<LoopDriverDeps, 'store' | 'attempts'> &
   Required<Pick<LoopDriverDeps, 'ledger'>>
@@ -19,7 +19,7 @@ export const ATTEMPT_CLAIMS_REQUEST =
 /** How an attempt ended, with what to store on its row. */
 export type EndedAttempt = {
   ctx: IterationContext
-  settlement: IterationSettlement
+  settlement: IterationOutcome
   patch: IterationPatch & { endReason: IterationEndReason }
   skippedTicks: number
 }
@@ -43,15 +43,13 @@ export function recordPaidEnding(args: {
   spending: LoopAttemptSpending
   loop: StoredLoop
   ended: EndedAttempt
-  isTurnOver: boolean
-  /** The agent may still be working, so its budget stays held and its time is unknown. */
-  isStillRunning: boolean
+  turn: TurnEnding
 }): number | null {
-  const { deps, loop, ended, isTurnOver, isStillRunning } = args
+  const { deps, loop, ended, turn } = args
   const { store, ledger, attempts } = deps
   const { ctx, patch, skippedTicks } = ended
   const { n, attempt, usageAfter: usage = null } = ctx
-  return args.spending.end(loop, { usage, isTurnOver, isStillRunning }, (time) => {
+  return args.spending.end(loop, { usage, turn }, (time) => {
     const { micros, quality, operationIds } = ledger.attemptCost(loop, { n, attempt })
     const costUsd =
       micros === null || quality === 'partial' || operationIds.length === 0

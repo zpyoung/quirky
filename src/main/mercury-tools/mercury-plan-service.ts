@@ -4,8 +4,10 @@
 
 import { randomUUID } from 'node:crypto'
 import { z } from 'zod'
+import type { AvatarFloorAnswer } from '../avatar/avatar-floor-hold'
 import { mercuryDigest } from '../mercury/mercury-execution-policy'
 import {
+  answerDecision,
   mercuryHoldRequestKey,
   parseOperationArgs,
   view,
@@ -197,7 +199,8 @@ export class MercuryPlanService {
     planId: string,
     digest: string,
     decision: MercuryDecision,
-    source: string
+    source: string,
+    answeredAt: number = this.deps.proposals.now()
   ): Promise<MercuryDecisionResult> {
     const plan = this.deps.store.plan(planId)
     if (plan === null) {
@@ -208,7 +211,7 @@ export class MercuryPlanService {
     }
     const { proposals, store } = this.deps
     const at = proposals.now()
-    if (decision !== 'approve' || at >= plan.expiresAt) {
+    if (decision !== 'approve' || answeredAt >= plan.expiresAt) {
       const to = decision === 'reject' ? 'rejected' : 'expired'
       if (!store.transitionPlan(plan.id, 'pending', to, at)) {
         return this.settled(plan.id)
@@ -232,20 +235,32 @@ export class MercuryPlanService {
     return { state: 'decided', status: status === 'applied' ? 'applied' : 'failed' }
   }
 
-  /** Continues every plan Quirky stopped while applying, and re-opens the holds still waiting. */
+  /** Continues every plan Quirky stopped while applying, acts on every answer given while no one
+   *  waited, and re-opens the holds still waiting. */
   async resume(): Promise<void> {
     const { store, proposals } = this.deps
     for (const plan of store.plansWithStatus('applying')) {
       await this.run(plan)
     }
     for (const plan of store.plansWithStatus('pending')) {
-      if (proposals.now() >= plan.expiresAt) {
+      const answer = proposals.storedAnswer(plan.id)
+      if (answer !== null) {
+        await this.settleAnswer(plan, answer)
+      } else if (proposals.now() >= plan.expiresAt) {
         await this.decide(plan.id, plan.digest, 'expire', 'resume')
         proposals.closeCard(plan.id)
       } else {
         this.openHold(plan)
       }
     }
+  }
+
+  private settleAnswer(
+    plan: MercuryPlanRecord,
+    answer: AvatarFloorAnswer
+  ): Promise<MercuryDecisionResult> {
+    const decision = answerDecision(answer, plan.expiresAt)
+    return this.decide(plan.id, plan.digest, decision, 'hold', answer.at)
   }
 
   /** Stops waiting on holds and leaves their cards open for the next `resume`. */
@@ -405,14 +420,7 @@ export class MercuryPlanService {
           return
         }
         this.waits.delete(plan.id)
-        const expired = proposals.now() >= plan.expiresAt
-        const decision: MercuryDecision =
-          expired || outcome === 'timed-out'
-            ? 'expire'
-            : outcome === 'approved'
-              ? 'approve'
-              : 'reject'
-        await this.decide(plan.id, plan.digest, decision, 'hold')
+        await this.settleAnswer(plan, proposals.heldAnswer(plan.id, outcome))
       })
       .catch((error: unknown) => {
         if (this.waits.get(plan.id) === controller) {

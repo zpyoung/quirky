@@ -149,22 +149,29 @@ export class BrowserAgentActivity {
 
   /** The agent continues on another page (a closed popup's opener), so its claim moves there. */
   handOver(fromPageId: string, toPageId: string): void {
-    const existing = this.pages.get(toPageId)
+    if (this.pages.has(fromPageId)) {
+      this.resume(toPageId, this.pages.get(fromPageId)?.controller)
+    }
+  }
+
+  /** Marks a page the agent was using before it was rebuilt, for one idle window. */
+  resume(browserPageId: string, controller?: DesktopBrowserBridgeController): void {
+    const existing = this.pages.get(browserPageId)
     // A running command restarts the idle window itself when it settles.
-    if (!this.pages.has(fromPageId) || (existing && existing.commands > 0)) {
+    if (existing && existing.commands > 0) {
       return
     }
     const page = existing ?? {
       commands: 0,
       executing: false,
       idleTimer: null,
-      controller: this.pages.get(fromPageId)?.controller
+      controller
     }
-    this.restartIdleWindow(toPageId, page)
+    this.restartIdleWindow(browserPageId, page)
     if (!existing) {
-      this.pages.set(toPageId, page)
-      this.deps.onPageActiveChanged?.(toPageId)
-      this.publish(toPageId, true)
+      this.pages.set(browserPageId, page)
+      this.deps.onPageActiveChanged?.(browserPageId)
+      this.publish(browserPageId, true)
     }
   }
 

@@ -196,6 +196,15 @@ export class LoopBudgetLedger {
     })
   }
 
+  /** As `release`, and drops the row: an open dialog refuses a prompt every few seconds. */
+  retract(loopId: string, opId: string): void {
+    this.store.update(loopId, (transaction) => {
+      this.must(transaction.fold({ type: 'release', opId, proof: 'not-sent' }))
+      const { [opId]: _unsent, ...operations } = transaction.state.operations
+      transaction.replace({ ...transaction.state, operations })
+    })
+  }
+
   /** Names the session an agent turn runs in, with its total from before the turn. */
   bindSession(
     loopId: string,

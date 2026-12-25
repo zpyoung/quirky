@@ -4,7 +4,10 @@ import {
   type LoopDecisionBasis,
   type LoopDecisionRecord
 } from '../../shared/fork-loops/adaptive-decision-record'
-import { reviseObjective } from '../../shared/fork-loops/adaptive-objective'
+import {
+  AdaptiveLoopConfigSchema,
+  reviseObjective
+} from '../../shared/fork-loops/adaptive-objective'
 import {
   LoopObservationSchema,
   ObjectiveExplanationSchema,
@@ -17,6 +20,7 @@ import type { LoopConfig } from '../../shared/fork-loops/loop-types'
 import { structuralValuesEqualIgnoringUndefined } from '../../shared/structural-value-equality'
 import type Database from '../sqlite/sync-database'
 import { CHECK_OUTPUT_TAIL_LIMIT, parseJson, tail, type StoredLoop } from './loop-database'
+import { withoutRubrics } from './loop-objective-schema'
 
 /** A watch never ends, so only its newest rounds are kept; any drift still open is among them. */
 export const OBSERVATION_ROUNDS_KEPT = 500
@@ -44,7 +48,8 @@ const DecisionRowSchema = z.object({
   at: z.number(),
   explanation_json: z.string(),
   basis_json: z.string(),
-  budget_gate_json: z.string().nullable()
+  budget_gate_json: z.string().nullable(),
+  full_adaptive_json: z.string().nullable()
 })
 
 const LastRowSchema = z.object({ last: z.number().nullable() })
@@ -73,12 +78,21 @@ function toObservation(raw: unknown): LoopObservation {
 
 function toDecision(raw: unknown): LoopDecisionRecord {
   const row = DecisionRowSchema.parse(raw)
+  const basis = parseJson(LoopDecisionBasisSchema, row.basis_json)
   return {
     seq: row.seq,
     at: row.at,
     explanation: parseJson(ObjectiveExplanationSchema, row.explanation_json),
     basis: {
-      ...parseJson(LoopDecisionBasisSchema, row.basis_json),
+      ...basis,
+      ...(row.full_adaptive_json === null
+        ? {}
+        : {
+            loop: {
+              ...basis.loop,
+              adaptive: parseJson(AdaptiveLoopConfigSchema, row.full_adaptive_json)
+            }
+          }),
       ...(row.budget_gate_json === null
         ? {}
         : { budget: parseJson(LoopBudgetGateSchema, row.budget_gate_json) })
@@ -115,10 +129,19 @@ export function writeObjective(
   if (next.revision === current?.objective?.revision) {
     return
   }
+  const readable = withoutRubrics(adaptive)
   db.prepare(
-    `INSERT INTO objective_revisions (loop_id, revision, adaptive_json, since_json, created_at)
-     VALUES (?, ?, ?, ?, ?)`
-  ).run(loopId, next.revision, JSON.stringify(adaptive), JSON.stringify(next.since), at)
+    `INSERT INTO objective_revisions (loop_id, revision, adaptive_json, since_json, created_at,
+       full_adaptive_json)
+     VALUES (?, ?, ?, ?, ?, ?)`
+  ).run(
+    loopId,
+    next.revision,
+    JSON.stringify(readable),
+    JSON.stringify(next.since),
+    at,
+    readable === adaptive ? null : JSON.stringify(adaptive)
+  )
   point.run(next.revision, loopId)
 }
 
@@ -191,6 +214,8 @@ export function appendDecision(
   decision: { at: number; explanation: ObjectiveExplanation; basis: LoopDecisionBasis }
 ): void {
   const { budget, ...basis } = decision.basis
+  const { adaptive } = basis.loop
+  const loop = adaptive ? { ...basis.loop, adaptive: withoutRubrics(adaptive) } : basis.loop
   const seq =
     lastOf(db, 'SELECT MAX(seq) AS last FROM objective_decisions WHERE loop_id = ?', loopId) + 1
   db.prepare(
@@ -201,7 +226,7 @@ export function appendDecision(
     seq,
     decision.at,
     JSON.stringify(decision.explanation),
-    JSON.stringify(basis),
+    JSON.stringify({ ...basis, loop }),
     budget ? JSON.stringify(budget) : null
   )
   db.prepare('DELETE FROM objective_decisions WHERE loop_id = ? AND seq <= ?').run(
@@ -218,7 +243,9 @@ export function readDecisions(
 ): LoopDecisionRecord[] {
   return db
     .prepare(
-      `SELECT * FROM (SELECT * FROM objective_decisions WHERE loop_id = ? ORDER BY seq DESC LIMIT ?)
+      `SELECT d.*, (SELECT full_adaptive_json FROM objective_revisions AS r WHERE r.loop_id = d.loop_id
+           AND r.revision = json_extract(d.basis_json, '$.objective.revision')) AS full_adaptive_json
+       FROM (SELECT * FROM objective_decisions WHERE loop_id = ? ORDER BY seq DESC LIMIT ?) AS d
        ORDER BY seq ASC`
     )
     .all(loopId, limit)

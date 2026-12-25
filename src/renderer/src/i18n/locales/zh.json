@@ -170,6 +170,9 @@
     "unsupportedHost": "此主机不支持此操作。请在工作区终端使用 Git。"
   },
   "app": {
+    "reload": {
+      "unsavedCombinedDiff": "重新加载已取消：请先保存或丢弃“查看所有更改”中未保存的编辑内容。"
+    },
     "saving": {
       "delayedTitle": "配置存储操作耗时比平时更长",
       "delayedDescription": "在此操作完成前，后续保存可能会延迟。"
@@ -18543,6 +18546,13 @@
         }
       }
     },
+    "editor": {
+      "unsavedCombinedDiff": {
+        "closeTitle": "不保存就关闭？",
+        "closeDescription": "以下文件在“查看所有更改”中有未保存的编辑内容。关闭窗口将丢弃这些内容。",
+        "discardEdits": "丢弃编辑内容"
+      }
+    },
     "workspace": {
       "cleanup": {
         "confirm": {
@@ -20330,6 +20340,9 @@
     }
   },
   "sourceControl": {
+    "commit": {
+      "unconfirmed": "主机尚未确认此提交。再次提交前，请先检查分支历史记录。"
+    },
     "unlinkedPr": {
       "status": "PR #{{number}} 未链接"
     },

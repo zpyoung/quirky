@@ -69,12 +69,7 @@ export abstract class DaemonPtySessionSpawn extends DaemonPtySpawnResult {
   }
 
   protected withHistoryIsolation(opts: PtySpawnOptions): PtySpawnOptions {
-    if (
-      opts.attachOnly === true ||
-      (opts.sessionId !== undefined && opts.isNewSession !== true) ||
-      !opts.worktreeId ||
-      opts.historyIsolationEnabled !== true
-    ) {
+    if (opts.attachOnly === true || !opts.worktreeId || opts.historyIsolationEnabled !== true) {
       return opts
     }
     const env = { ...opts.env }

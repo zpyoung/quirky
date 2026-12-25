@@ -170,6 +170,9 @@
     "unsupportedHost": "Este host no admite esta acción. Usa Git en la terminal del espacio de trabajo."
   },
   "app": {
+    "reload": {
+      "unsavedCombinedDiff": "Recarga cancelada: primero guarda o descarta las ediciones sin guardar en Ver todos los cambios."
+    },
     "saving": {
       "delayedTitle": "El almacenamiento del perfil está tardando más de lo habitual",
       "delayedDescription": "Los siguientes guardados pueden retrasarse hasta que termine esta operación."
@@ -18538,6 +18541,13 @@
         }
       }
     },
+    "editor": {
+      "unsavedCombinedDiff": {
+        "closeTitle": "¿Cerrar sin guardar?",
+        "closeDescription": "Estos archivos tienen ediciones sin guardar en Ver todos los cambios. Al cerrar la ventana se descartarán.",
+        "discardEdits": "Descartar ediciones"
+      }
+    },
     "workspace": {
       "cleanup": {
         "confirm": {
@@ -20730,6 +20740,9 @@
     }
   },
   "sourceControl": {
+    "commit": {
+      "unconfirmed": "El host no ha confirmado este commit. Revisa el historial de la rama antes de volver a hacer commit."
+    },
     "discard": {
       "restoreStagedVersionDescription": "Esto restaurará la última versión preparada y descartará la eliminación. No se puede deshacer.",
       "unstagedChangesDescription": "Esto revertirá los cambios no preparados de este archivo. No se puede deshacer.",

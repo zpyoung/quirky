@@ -10,11 +10,15 @@ import { performance } from 'node:perf_hooks'
 import { promisify } from 'node:util'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { classifyWorktreeForceDeleteReason } from '../../shared/worktree/removal'
+import type { GitWorktreeInfo } from '../../shared/worktree/types'
 import { formatWorktreeRemovalError } from '../ipc/worktree-logic'
 import { assertWorktreeCleanForRemoval, listWorktreesStrict, removeWorktree } from './worktree'
 import { areWorktreePathsEqual } from './worktree-path-comparison'
 import { isPrunableGitFileWorktree } from '../worktree-prunable-git-file'
-import { removeStaleLocalWorktreeRegistration } from '../local-worktree-removal-recovery'
+import {
+  recoverPartialLocalWorktreeRemoval,
+  removeStaleLocalWorktreeRegistration
+} from '../local-worktree-removal-recovery'
 import { sweepStaleWorktreeTrash, WORKTREE_TRASH_DIR_NAME } from '../worktree-trash'
 
 const execFileAsync = promisify(execFile)
@@ -239,6 +243,78 @@ describe('worktree removal against the real Git binary', () => {
     expect(existsSync(adminPath)).toBe(false)
     expect(await isRegistered(otherPath)).toBe(true)
     expect(existsSync(otherAdminPath)).toBe(true)
+  })
+
+  async function commitOnDetachedHead(): Promise<GitWorktreeInfo> {
+    await git(['checkout', '-q', '--detach'], worktreePath)
+    await git(['commit', '-q', '--allow-empty', '-m', 'detached work'], worktreePath)
+    const row = (await listWorktreesStrict(repoPath)).find((entry) =>
+      areWorktreePathsEqual(entry.path, worktreePath)
+    )
+    if (!row) {
+      throw new Error('Missing detached registration')
+    }
+    return row
+  }
+
+  function keptOnNewBranch(head: string) {
+    return {
+      branchDeleted: false,
+      branchDeleteOutcome: 'detached',
+      preservedBranch: {
+        branchName: `detached-feature-${head.slice(0, 7)}`,
+        head,
+        reason: 'detached-commits'
+      }
+    }
+  }
+
+  it('keeps detached commits on a branch when recovery finishes a delete Git left half-done', async () => {
+    const row = await commitOnDetachedHead()
+    // What Git leaves when a file appears during its delete: no registration, but a folder.
+    await git(['worktree', 'remove', worktreePath], repoPath)
+    await mkdir(worktreePath)
+    await writeFile(join(worktreePath, 'late.log'), 'late\n')
+
+    const recover = () =>
+      recoverPartialLocalWorktreeRemoval({
+        error: new Error(`error: failed to delete '${worktreePath}': Directory not empty`),
+        force: false,
+        canonicalWorktreePath: row.path,
+        repoPath,
+        registeredWorktree: row,
+        deleteBranch: true,
+        closeWatcher: async () => {}
+      })
+
+    await expect(recover()).resolves.toEqual(keptOnNewBranch(row.head))
+    expect(existsSync(worktreePath)).toBe(false)
+    expect(await git(['rev-parse', `detached-feature-${row.head.slice(0, 7)}`], repoPath)).toBe(
+      `${row.head}\n`
+    )
+
+    // A retry finds the commits already kept.
+    await expect(recover()).resolves.toEqual({
+      branchDeleted: false,
+      branchDeleteOutcome: 'detached'
+    })
+  })
+
+  it('keeps detached commits on a branch when it unregisters a missing worktree', async () => {
+    const row = await commitOnDetachedHead()
+    await removeTree(worktreePath)
+
+    await expect(
+      removeStaleLocalWorktreeRegistration({
+        canonicalWorktreePath: row.path,
+        repoPath,
+        registeredWorktree: row,
+        deleteBranch: true
+      })
+    ).resolves.toEqual(keptOnNewBranch(row.head))
+    expect(await git(['rev-parse', `detached-feature-${row.head.slice(0, 7)}`], repoPath)).toBe(
+      `${row.head}\n`
+    )
   })
 
   it('sweeps trash an older release left behind', async () => {

@@ -1,5 +1,4 @@
 import type { RequestDependency, RequestScope } from './plugin-requests'
-import { botAction, projectAlert } from '../../shared/plugins/plugin-workflows'
 import type { PluginPreparation, PluginInvocation } from '../../shared/plugins/plugin-host-protocol'
 import { fork, type ChildProcess } from 'node:child_process'
 import { existsSync } from 'node:fs'
@@ -21,6 +20,8 @@ import { buildPluginWorkerEnv } from './plugin-worker-env'
 import { pipePluginWorkerOutput } from './plugin-worker-output-buffer'
 import { isGenericHostContractMethod } from './plugin-host-contract-dispatch'
 import { permitsRelatedProjectRead } from './plugin-related-project-reads'
+import { refusesCallerProject } from './plugin-host-call-project-scope'
+import { startInvocationClock, type InvocationClock } from './plugin-invocation-clock'
 
 // Grace between the shutdown message and SIGKILL: long enough for plugin
 // cleanup, short enough that disable/quit never feels stuck.
@@ -98,7 +99,7 @@ type PendingCall = {
   commandId: string
   resolve: (value: unknown) => void
   reject: (error: Error) => void
-  timer: ReturnType<typeof setTimeout>
+  clock: InvocationClock
 }
 
 export async function startPluginWorker(
@@ -147,7 +148,7 @@ export async function startPluginWorker(
 
   function rejectAllPending(reason: string): void {
     for (const [callId, entry] of pendingCommands) {
-      clearTimeout(entry.timer)
+      entry.clock.stop()
       pendingCommands.delete(callId)
       entry.reject(new Error(reason))
     }
@@ -238,7 +239,7 @@ export async function startPluginWorker(
           if (!entry) {
             return
           }
-          clearTimeout(entry.timer)
+          entry.clock.stop()
           pendingCommands.delete(message.callId)
           lastActivityAt = Date.now()
           if (message.ok) {
@@ -263,25 +264,15 @@ export async function startPluginWorker(
             message.invocationId === undefined
               ? undefined
               : pendingCommands.get(message.invocationId)
-          if (message.method === 'projectAlerts.send' || message.method === 'botItems.execute') {
-            const schema = message.method === 'botItems.execute' ? botAction : projectAlert
-            const jobRequest = schema.safeParse(message.params)
-            const caller = invocation?.caller
-            if (
-              !jobRequest.success ||
-              caller?.kind !== 'job' ||
-              caller.subject !== jobRequest.data.lease.jobId ||
-              !caller.projectKeys.includes(jobRequest.data.projectKey)
-            ) {
-              sendToChild({
-                type: 'hostResult',
-                callId: message.callId,
-                ok: false,
-                errorCode: 'capability_denied',
-                error: 'scope_denied'
-              })
-              return
-            }
+          if (refusesCallerProject(message.method, message.params, invocation?.caller)) {
+            sendToChild({
+              type: 'hostResult',
+              callId: message.callId,
+              ok: false,
+              errorCode: 'capability_denied',
+              error: 'scope_denied'
+            })
+            return
           }
           const readOnly = invocation && options.prepare?.readOnly?.includes(invocation.commandId)
           if (
@@ -298,7 +289,8 @@ export async function startPluginWorker(
               message.method.startsWith('workspaces.') ||
               message.method.startsWith('sessions.') ||
               message.method.startsWith('executionLeases.') ||
-              message.method.startsWith('ownerApprovals.')) &&
+              message.method.startsWith('ownerApprovals.') ||
+              message.method.startsWith('sourceSnapshots.')) &&
               (!invocation?.caller ||
                 (invocation.caller.kind === 'plugin' &&
                   !isGenericHostContractMethod(message.method) &&
@@ -335,6 +327,10 @@ export async function startPluginWorker(
                   'agentUsage.session',
                   'loopHistory.list',
                   'loopHistory.read',
+                  'sourceSnapshots.open',
+                  'sourceSnapshots.list',
+                  'sourceSnapshots.read',
+                  'sourceSnapshots.close',
                   'workspaces.inspect',
                   'workspaces.readFile',
                   'sessions.inspect',
@@ -355,6 +351,7 @@ export async function startPluginWorker(
                   'records.get',
                   'records.commit',
                   'jobs.enqueue',
+                  'jobs.signal',
                   'projects.catalog',
                   'profile.directory'
                 ].includes(message.method))
@@ -379,6 +376,7 @@ export async function startPluginWorker(
               message.method === 'executionSnapshots.readState' ||
               message.method === 'executionSnapshots.run' ||
               message.method === 'sessions.launch' ||
+              message.method.startsWith('sourceSnapshots.') ||
               message.method === 'repositoryReviews.inspect') &&
             invocation &&
             invocationId !== undefined
@@ -392,7 +390,8 @@ export async function startPluginWorker(
                       disposed ||
                       exited ||
                       !child.connected ||
-                      (message.method === 'requests.send' &&
+                      ((message.method === 'requests.send' ||
+                        message.method.startsWith('sourceSnapshots.')) &&
                         pendingCommands.get(invocationId) !== invocation)
                     ) {
                       throw new Error('stale_generation')
@@ -400,7 +399,11 @@ export async function startPluginWorker(
                   }
                 }
               : undefined
+          const resumeClock = message.method.startsWith('executionSnapshots.')
+            ? invocation?.clock.pause()
+            : undefined
           void options.executeHostCall(message.method, message.params, scope).then((outcome) => {
+            resumeClock?.()
             lastActivityAt = Date.now()
             sendToChild(
               outcome.ok
@@ -448,10 +451,10 @@ export async function startPluginWorker(
       }
       const callId = nextCallId++
       return new Promise<unknown>((resolve, reject) => {
-        const timer = setTimeout(() => {
+        const clock = startInvocationClock(invokeTimeoutMs, () => {
           pendingCommands.delete(callId)
           reject(new Error(`${tag} ${commandId} timed out after ${invokeTimeoutMs}ms`))
-        }, invokeTimeoutMs)
+        })
         pendingCommands.set(callId, {
           caller: invocation,
           dependency,
@@ -459,7 +462,7 @@ export async function startPluginWorker(
           commandId,
           resolve,
           reject,
-          timer
+          clock
         })
         sendToChild({
           type: 'invokeCommand',

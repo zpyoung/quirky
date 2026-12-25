@@ -16,7 +16,7 @@ import { parseWorkspaceKey } from '../../../../shared/workspace-scope'
 import {
   getWorktreeCardPrDisplay,
   isCachedMergedBranchPRCurrentForWorktree
-} from './worktree-card-pr-display'
+} from '../../../../shared/sidebar-list/worktree-card-pr-display'
 import type { WorktreeCardProps } from './worktree-card-model'
 import type { useWorktreeCardFoundation } from './use-worktree-card-foundation'
 

@@ -66,13 +66,15 @@ export const FILE_TERMINAL_ARTIFACT_METHODS = [
     name: 'files.writeTerminalArtifact',
     permission: 'workspace',
     params: TerminalArtifactFileWrite,
-    handler: async (params, { runtime, clientId }) =>
+    handler: async (params, { runtime, clientId, clientKind }) =>
       runtime.writeTerminalArtifactFile(
         params.worktree,
         params.grantId,
         params.absolutePath,
         params.content,
-        clientId
+        clientId,
+        // Why: desktops check encoding before sending and may convert on request; phones do neither.
+        clientKind === 'mobile'
       )
   })
 ]
