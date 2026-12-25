@@ -1532,6 +1532,18 @@
       "artifacts": ["appearance-screenshots"]
     },
     {
+      "id": "waiting-runs-and-repeated-checks",
+      "sourceSha": "0b33d9cbb79f80934c582047c65fe64b2fd304cd",
+      "runId": 51822872577,
+      "specs": [
+        "tests/e2e/pipeline-run-recovery.spec.ts",
+        "tests/e2e/pipeline-launch.spec.ts",
+        "tests/e2e/headless-runtime-plugin-panel.spec.ts",
+        "tests/e2e/paired-live-run.spec.ts"
+      ],
+      "artifacts": ["appearance-screenshots"]
+    },
+    {
       "id": "pi-bolt-live-cards",
       "sourceSha": "e98d1c0f5110b3c1c05897d6e38b10de8bd6f188",
       "runId": 51780569364,

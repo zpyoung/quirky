@@ -5,9 +5,8 @@ import { HIDDEN_REPORT_ID, sentReportId } from './reviewer-report-id'
 import type { PipelineRunRecord, StageRunState } from './run-state'
 import { bindStageSession, recordAuthor, startedLaunch } from './stage-launch-binding'
 import {
-  isUnresolvedLaunch,
+  givenUpIntent,
   launchAuthor,
-  readableLaunch,
   STAGE_LAUNCH,
   unresolvedStageLaunch,
   type StageLaunchIntent
@@ -109,7 +108,7 @@ export async function settleGivenUpStarts(deps: AskDeps, run: PipelineRunRecord)
     }
     const { launch, ownerTold } = givenUpStart
     const saved = deps.runs.readEffect(projectKey, launch, STAGE_LAUNCH)
-    const { intent } = isUnresolvedLaunch(saved) ? readableLaunch(saved) : { intent: null }
+    const intent = givenUpIntent(deps.runs, projectKey, givenUpStart)
     const started = intent ? await repeatLaunch(deps, run, intent) : null
     if (intent && !started && !ownerTold) {
       throw new Error('stage_launch_held:unknown')

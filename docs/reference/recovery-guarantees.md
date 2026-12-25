@@ -587,6 +587,23 @@ off. It is off unless someone sets it. With `advise`, nothing here changes what 
 [loop-paid-handoff.test.ts](../../src/main/fork-loops/loop-paid-handoff.test.ts) and
 [progress-referee.unit.test.ts](../../tests/e2e/progress-referee.unit.test.ts).
 
+#### Rechecks after a repair
+
+A pipeline stage with `recheck` has its check repeated when a later stage is about to pass on changed work. It is
+off unless a definition sets it.
+
+- **Write order.** The recheck is saved as `running` → the check runs → its result and outcome are saved together.
+  After an exit in between it is `interrupted`, counts towards `max`, and the next hand-over starts another.
+- **Late results.** The run, its attempt, the workspace and the workstream's members are read again after the check.
+  If any moved, the result is recorded as `discarded` and passes nothing.
+- **Going back.** Proof belongs to a commit and its check inputs, not to a session. A workspace back at a proven
+  commit reuses that result. A failure at a commit stands until the work changes or the owner asks to try again.
+- **Not covered.** Pipelines has no checkpoint restore of its own, so this is tested with Git commits. No check
+  runs on a folder workspace, so the owner's answer for its stage stands.
+
+**Test**: [pipeline-stage-rechecks.unit.test.ts](../../tests/e2e/pipeline-stage-rechecks.unit.test.ts) and
+[pipeline-restored-commit.unit.test.ts](../../tests/e2e/pipeline-restored-commit.unit.test.ts).
+
 ## What providers can do
 
 Keep provider differences in the adapters. `Demonstrated` means a test with recorded or fake provider
@@ -607,6 +624,50 @@ Demonstrated for [Claude](../../src/main/claude/claude-relay-connection.test.ts)
 [Codex](../../src/main/codex/codex-structured-relay.test.ts) and
 [ACP agents](../../src/main/acp/acp-kept-prompt.test.ts) except Antigravity. Unavailable for Pi and for the
 headless server. Structured chats run only on the host that owns them, so SSH is unavailable.
+
+## What an operator can do
+
+An open run that is waiting says why in Pipelines, under Run History, on the desktop, a paired desktop, a
+browser and a phone. `runs_get` returns the same state as `recovery`
+([contract](../../src/packages/plugin-sdk/recovery-state.d.ts)). It names the item, its receipt or decision,
+when Quirky looks again, and what can be done:
+
+| Action                                    | What it does                                                                                                                                     | Desktop | Paired device | Command line    |
+| ----------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ | ------- | ------------- | --------------- |
+| Check again (`runs_recover`, `reconcile`) | Repeats the same saved operation, or reads its answer. It never starts a second operation                                                        | Yes     | Yes           | Yes             |
+| Run the check again                       | Repeats a stage check that the host cut off, or one a person repeated that did not pass. Offered only when no unconfirmed agent could be at work | Yes     | Yes           | No              |
+| Stop pipeline                             | Ends the run and releases its workspace                                                                                                          | Yes     | No            | Use `runs_stop` |
+
+- **An action only works on what its reader saw.** It carries the item's version. If recovery or another device
+  got there first, nothing happens and the reader gets the current state. **Fixture**:
+  [run-recovery-actions.unit.test.ts](../../tests/e2e/recovery/run-recovery-actions.unit.test.ts).
+- **A command line on a paired computer counts as a command line.** Neither it nor an agent can prove that a
+  person asked, so `runs_recover` never repeats a check, and `runs_stop` stops a run from both. **Fixture**: the
+  same file.
+- **A repeated check that doesn't pass stays explained.** Its result goes to the person who asked, not to the
+  stage's agent, so the run says that until an agent hands the stage over again. One that never began again still
+  reads as cut off. **Test**:
+  [pipeline-check-retry.unit.test.ts](../../tests/e2e/pipeline-check-retry.unit.test.ts).
+- **An earlier stage's check says so.** A run says when that check is running again, when it no longer passes or
+  can't be confirmed, and when it has run as often as the pipeline allows. Running a cut-off check again counts the
+  repeat that was cut off, and only the owner's answer allows one more. **Test**:
+  [pipeline-recheck-recovery.unit.test.ts](../../tests/e2e/pipeline-recheck-recovery.unit.test.ts).
+- **A start nobody heard of stays in sight.** A stage held by an earlier stage's start says so, and checking again
+  repeats that same start first. A stopped run keeps saying that its agent may be open. **Test**:
+  [pipeline-run-recovery-state.unit.test.ts](../../tests/e2e/pipeline-run-recovery-state.unit.test.ts).
+- **Two devices acting at once act once.** The others are told it is in progress or has changed. **Fixture**: the
+  same file.
+- **A waiting run adds no alert.** A question keeps its one Needs You item, and checking it again files no second
+  one. **Fixture**: the same file.
+- **A run never points to a card that isn't there.** While a question hasn't reached Needs You, the run says to
+  allow Workstreams to ask, to answer in Workstreams, or that Quirky will try again. **Test**:
+  [pipeline-run-recovery-state.unit.test.ts](../../tests/e2e/pipeline-run-recovery-state.unit.test.ts).
+- **Unknown stays unknown.** Evidence that can't be read is shown as out of reach, and a count nobody keeps as
+  not tracked. A run that isn't waiting still says how many of its requests were never answered. **Test**:
+  [pipeline-run-recovery-state.unit.test.ts](../../tests/e2e/pipeline-run-recovery-state.unit.test.ts).
+- **A panel that can't reach its host keeps what it last read, says how old it is and offers nothing.** A device
+  that loses access to the project stops showing the run. **Test**:
+  [pipeline-run-recovery-panel.unit.test.ts](../../tests/e2e/pipeline-run-recovery-panel.unit.test.ts).
 
 ## Exit-point matrix
 

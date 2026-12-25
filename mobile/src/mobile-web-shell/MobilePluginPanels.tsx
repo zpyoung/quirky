@@ -37,8 +37,9 @@ import {
 } from './mobile-plugin-panel-document'
 import {
   callMobilePluginPanel,
+  keepMobilePluginPanelOpen,
   listMobilePluginPanels,
-  subscribeMobilePluginPanel
+  type OpenMobilePluginPanel
 } from './mobile-plugin-panel-rpc'
 
 const REPEATED_LINK_MS = 1_000
@@ -57,8 +58,6 @@ const frameMessage = z.discriminatedUnion('kind', [
   })
 ])
 
-type OpenedPanel = { html: string; sessionToken: string; opensLinks: boolean }
-
 function PanelDocument({
   client,
   panel,
@@ -73,12 +72,14 @@ function PanelDocument({
 }) {
   const t = useMobileTranslation()
   const [theme] = useState(mobilePluginPanelTheme)
-  const [opened, setOpened] = useState<OpenedPanel | null>(null)
+  const [opened, setOpened] = useState<OpenMobilePluginPanel | null>(null)
+  const [documentRevision, setDocumentRevision] = useState(0)
+  const [lost, setLost] = useState(false)
   const [failed, setFailed] = useState(false)
   const webView = useRef<WebView>(null)
   const active = useRef(false)
-  const [handle] = useState(randomUUID)
   const [nonce] = useState(randomUUID)
+  const shownHtml = useRef<string | null>(null)
   const allowedRootLoad = useRef(false)
   const lastLink = useRef({ href: '', at: 0 })
   const appActive = useAppActive()
@@ -96,13 +97,21 @@ function PanelDocument({
       return
     }
     active.current = true
-    allowedRootLoad.current = false
-    setOpened(null)
-    const unsubscribe = subscribeMobilePluginPanel(
+    const unsubscribe = keepMobilePluginPanelOpen(
       client,
-      { pluginKey: panel.pluginKey, panelId: panel.id, handle },
+      { pluginKey: panel.pluginKey, panelId: panel.id },
       {
-        onReady: setOpened,
+        onReady: (next) => {
+          // The same document stays up, with what the person was doing in it.
+          if (next.html !== shownHtml.current) {
+            shownHtml.current = next.html
+            allowedRootLoad.current = false
+            setDocumentRevision((revision) => revision + 1)
+          }
+          setOpened(next)
+          setLost(false)
+        },
+        onLost: () => setLost(true),
         onClosed: () => setFailed(true),
         onPush: (push) => send({ type: PANEL_PUSH_TYPE, pushes: [push] })
       }
@@ -111,7 +120,7 @@ function PanelDocument({
       active.current = false
       unsubscribe()
     }
-  }, [client, failed, handle, panel.id, panel.pluginKey])
+  }, [client, failed, panel.id, panel.pluginKey])
 
   useEffect(() => {
     if (wasActive.current !== appActive) {
@@ -121,12 +130,13 @@ function PanelDocument({
     }
   }, [appActive])
 
+  const html = opened?.html
   const source = useMemo(
     () =>
-      opened
+      html
         ? {
             html: buildMobilePluginPanelDocument(
-              opened.html
+              html
                 .replace(PANEL_SHELL_COLOR_SCHEME_PLACEHOLDER, theme.colorScheme)
                 .replace(PANEL_SHELL_TOKENS_PLACEHOLDER, theme.tokens),
               nonce,
@@ -135,7 +145,7 @@ function PanelDocument({
             )
           }
         : null,
-    [opened, nonce, panel.title, place, theme]
+    [html, nonce, panel.title, place, theme]
   )
 
   const onMessage = (raw: string) => {
@@ -169,7 +179,7 @@ function PanelDocument({
     }
     const { requestId, action, params } = checked.data.data
     void callMobilePluginPanel(client, {
-      handle,
+      handle: opened.handle,
       sessionToken: opened.sessionToken,
       action,
       params
@@ -212,34 +222,46 @@ function PanelDocument({
     )
   }
   return (
-    <WebView
-      source={source}
-      // The native wrapper opens URLs outside its allowlist externally without consulting the callback.
-      originWhitelist={['*']}
-      onShouldStartLoadWithRequest={(request) => {
-        if (!allowsMobilePluginPanelNavigation(request.url, request.isTopFrame)) {
-          return false
-        }
-        if (!request.isTopFrame) {
+    <>
+      {lost ? (
+        <Text accessibilityRole="alert" style={controls.secondary}>
+          {t(
+            'host.plugins.reconnecting',
+            'Reconnecting to this host. The panel may be out of date.'
+          )}
+        </Text>
+      ) : null}
+      <WebView
+        ref={webView}
+        key={documentRevision}
+        source={source}
+        // The native wrapper opens URLs outside its allowlist externally without consulting the callback.
+        originWhitelist={['*']}
+        onShouldStartLoadWithRequest={(request) => {
+          if (!allowsMobilePluginPanelNavigation(request.url, request.isTopFrame)) {
+            return false
+          }
+          if (!request.isTopFrame) {
+            return true
+          }
+          if (allowedRootLoad.current) {
+            return false
+          }
+          allowedRootLoad.current = true
           return true
-        }
-        if (allowedRootLoad.current) {
-          return false
-        }
-        allowedRootLoad.current = true
-        return true
-      }}
-      onMessage={(event) => onMessage(event.nativeEvent.data)}
-      onError={() => setFailed(true)}
-      onContentProcessDidTerminate={() => setFailed(true)}
-      javaScriptCanOpenWindowsAutomatically={false}
-      allowsLinkPreview={false}
-      useSharedProcessPool={false}
-      allowFileAccess={false}
-      allowUniversalAccessFromFileURLs={false}
-      incognito
-      style={styles.body}
-    />
+        }}
+        onMessage={(event) => onMessage(event.nativeEvent.data)}
+        onError={() => setFailed(true)}
+        onContentProcessDidTerminate={() => setFailed(true)}
+        javaScriptCanOpenWindowsAutomatically={false}
+        allowsLinkPreview={false}
+        useSharedProcessPool={false}
+        allowFileAccess={false}
+        allowUniversalAccessFromFileURLs={false}
+        incognito
+        style={styles.body}
+      />
+    </>
   )
 }
 
