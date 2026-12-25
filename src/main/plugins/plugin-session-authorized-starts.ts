@@ -10,7 +10,7 @@ import type { ValidDiscoveredPlugin } from './plugin-discovery'
 import type { PluginExecutionLeaseRegistry } from './plugin-execution-leases'
 import type { ProjectGrantsSource, ProjectIdentities } from './plugin-project-scopes'
 import type { RequestScope } from './plugin-requests'
-import { hasSessionGrant, projectWorkspaces } from './plugin-session-project-scope'
+import { projectWorkspaces, requireSessionGrant } from './plugin-session-project-scope'
 import { sessionWorkspace } from './plugin-session-workspaces'
 import type { ContinueRefusal, SessionsPort } from './plugin-sessions'
 
@@ -153,9 +153,7 @@ export async function continueAuthorizedChat(
 ): Promise<SessionContinueChatResult> {
   const { plugin, port, leases, check, grants, childTasks } = scope
   const { projectKey, sessionId, operationId, leaseId } = params
-  if (!hasSessionGrant(plugin, projectKey, grants)) {
-    throw new Error('scope_denied')
-  }
+  requireSessionGrant(plugin, projectKey, check, grants)
   const admission: { launched: SessionLaunchParams | null } = { launched: null }
   const admit = async (launched: SessionLaunchParams): Promise<ContinueRefusal | null> => {
     await authorizeStart(launched, scope)
@@ -185,7 +183,7 @@ export async function continueAuthorizedChat(
   const { launched } = admission
   // Without an admission an earlier call sent it, and only its answer was asked for.
   if (result.status === 'refused' || !launched) {
-    check()
+    requireSessionGrant(plugin, projectKey, check, grants)
     return result
   }
   try {
