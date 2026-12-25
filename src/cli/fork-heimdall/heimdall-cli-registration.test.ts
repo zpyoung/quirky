@@ -60,9 +60,27 @@ describe('quirky heimdall CLI registration', () => {
         fields: { 'watcher-id': 'watcher-1' }
       },
       {
-        argv: ['heimdall', 'create', 'objective', '--objective', 'Ship it'],
+        argv: ['heimdall', 'requirements', 'watcher-1', '--revision', '1'],
+        key: 'heimdall requirements',
+        fields: { 'watcher-id': 'watcher-1', revision: '1' }
+      },
+      {
+        argv: ['heimdall', 'propose-requirements', 'watcher-1', '--file', 'change.json'],
+        key: 'heimdall propose-requirements',
+        fields: { 'watcher-id': 'watcher-1', file: 'change.json' }
+      },
+      {
+        argv: [
+          'heimdall',
+          'create',
+          'objective',
+          '--objective',
+          'Ship it',
+          '--requirements',
+          'enforced'
+        ],
         key: 'heimdall create objective',
-        fields: { objective: 'Ship it' }
+        fields: { objective: 'Ship it', requirements: 'enforced' }
       },
       {
         argv: ['heimdall', 'create', 'hosted-review'],

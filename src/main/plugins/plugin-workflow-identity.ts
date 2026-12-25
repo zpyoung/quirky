@@ -6,7 +6,8 @@ export function workflowIdentity(
   projectId: string,
   generation: string
 ): WorkflowIdentity {
-  const { pluginKey, manifest } = plugin
+  const { pluginKey, manifest, projectScopes } = plugin
+  const installation = plugin.grantKey ?? plugin.dataNamespace ?? 'installed'
   const guard = new Int32Array(new SharedArrayBuffer(4))
   Atomics.store(guard, 0, 1)
   return {
@@ -16,15 +17,15 @@ export function workflowIdentity(
     ),
     projectId,
     pluginKey,
-    scope: operationDigest([
-      plugin.grantKey ?? plugin.dataNamespace ?? 'installed',
-      pluginKey,
-      projectId
-    ]),
+    scope: operationDigest([installation, pluginKey, projectId]),
     generation,
     guard,
     range: manifest.dataSchema,
     schema: manifest.dataSchema?.write ?? 1,
-    handlers: manifest.contributes.jobs ?? []
+    handlers: manifest.contributes.jobs ?? [],
+    // Without the grant list, so a grant change cannot lose a signal.
+    ...(projectScopes
+      ? { waits: { owner: operationDigest([installation, pluginKey]), projects: projectScopes } }
+      : {})
   }
 }

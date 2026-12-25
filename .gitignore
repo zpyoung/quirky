@@ -132,6 +132,7 @@ docs/**
 !docs/reference/plugin-platform-qualification.md
 !docs/reference/recovery-guarantees.md
 !docs/reference/test-antipatterns.md
+!docs/reference/trace-observation.md
 !docs/reference/trace-storage-trial.md
 !docs/reference/trajectory-store.md
 !docs/audits/

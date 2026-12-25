@@ -10,9 +10,9 @@ export type InputAttributionRuntime = {
 
 export type InputAttribution = {
   /**
-   * Records one edge of the loop's own prompt write. Call it when the write starts
-   * (`onInputAccepted`) and again when it settles (`afterWrite`); the two calls bound the window
-   * in which `readLastInputAt` moving is the loop's doing rather than the user's.
+   * Records one edge of the loop's own prompt write. Call it before the write starts and once more
+   * when it settles, whether it succeeded or failed; the two calls bound the window in which
+   * `readLastInputAt` moving is the loop's doing rather than the user's.
    */
   noteLoopWrite(ptyId: string, at: number): void
   /** Whether the user, not the loop, typed into the PTY at or after `since`. */

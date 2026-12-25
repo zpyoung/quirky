@@ -50,14 +50,18 @@ function baseOid(stage: PipelineStage, stageState: StageRunState, memberKey: str
     : null
 }
 
+/** What the reviewers of this stage were set up with. */
+export function reviewerRevision({ skill, prompt, cast, rounds }: PipelineStage): string {
+  return sha256Hex(JSON.stringify([skill, prompt, cast, rounds]))
+}
+
 function testDigest(
   stage: PipelineStage,
   stageState: StageRunState,
   command: GateCommand | null
 ): string {
   if (stage.gate.kind === 'reviewer') {
-    const { skill, prompt, cast, rounds } = stage
-    return sha256Hex(JSON.stringify([skill, prompt, cast, rounds]))
+    return reviewerRevision(stage)
   }
   const locked =
     stage.gate.kind === 'evidence' && stage.gate.check === 'fails-at-base-passes-now'

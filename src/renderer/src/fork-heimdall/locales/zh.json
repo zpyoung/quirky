@@ -150,6 +150,19 @@
       "error": {
         "unavailable": "Heimdall 控制平面不可用。",
         "ownerUnavailable": "所属运行时不可用；未发送注册请求。"
+      },
+      "approval": {
+        "action": {
+          "approveRequirements": "批准需求"
+        },
+        "explanation": {
+          "approveRequirements": "将这些需求原样设为此目标的已批准范围。"
+        },
+        "detail": {
+          "requirements": "需求",
+          "reducedRequirements": "缩减已批准的范围",
+          "uncoveredRequirements": "没有计划任务的需求"
+        }
       }
     }
   }

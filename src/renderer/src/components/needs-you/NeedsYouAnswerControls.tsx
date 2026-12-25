@@ -241,11 +241,7 @@ export function NeedsYouStripControls({
       )
     case 'allow-deny': {
       if (approvalCommandNeedsReview(item.command)) {
-        return (
-          <Button type="button" size="xs" variant="outline" onClick={onExpand}>
-            {translate('components.needsYou.floor.review', 'Review before deciding')}
-          </Button>
-        )
+        return <ReviewFirst onExpand={onExpand} />
       }
       const lead = leadingOption(options)
       const deny = options.find((option) => option.id === 'deny') ?? options.at(-1) ?? null
@@ -280,6 +276,9 @@ export function NeedsYouStripControls({
       )
     }
     case 'approve-reject':
+      if (item.review) {
+        return <ReviewFirst onExpand={onExpand} />
+      }
       return (
         <SecuritySurface>
           <div className="flex flex-col gap-1.5">
@@ -317,6 +316,15 @@ export function NeedsYouStripControls({
         <GoToButton entry={entry} />
       )
   }
+}
+
+/** For decisions whose full text shows only once the row is expanded. */
+function ReviewFirst({ onExpand }: { onExpand: () => void }): React.JSX.Element {
+  return (
+    <Button type="button" size="xs" variant="outline" onClick={onExpand}>
+      {translate('components.needsYou.floor.review', 'Review before deciding')}
+    </Button>
+  )
 }
 
 /** Opens the item's source, for rows that can only be answered there. */

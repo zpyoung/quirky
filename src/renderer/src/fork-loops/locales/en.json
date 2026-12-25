@@ -152,6 +152,7 @@
           "capCost": "Cost cap reached",
           "capIterations": "Iteration cap reached",
           "capTime": "Time cap reached",
+          "checkpointRecovery": "An earlier result was better",
           "crashed": "The agent kept crashing",
           "interruptedByRestart": "Interrupted by an app restart",
           "measurementUnavailable": "The goal could not be measured",

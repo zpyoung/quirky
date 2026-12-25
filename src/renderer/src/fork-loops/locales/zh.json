@@ -149,6 +149,7 @@
           "capCost": "已达到费用上限",
           "capIterations": "已达到迭代上限",
           "capTime": "已达到时间上限",
+          "checkpointRecovery": "之前的结果更好",
           "crashed": "代理反复崩溃",
           "interruptedByRestart": "因应用重启而中断",
           "measurementUnavailable": "无法衡量目标",

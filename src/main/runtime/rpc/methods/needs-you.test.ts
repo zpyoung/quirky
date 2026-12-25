@@ -1,4 +1,7 @@
-import { NEEDS_YOU_CAPABILITY } from '../../../../shared/avatar/avatar-capability'
+import {
+  AVATAR_REVIEWED_CHANGE_CAPABILITY,
+  NEEDS_YOU_CAPABILITY
+} from '../../../../shared/avatar/avatar-capability'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   AVATAR_LOG_BODY_MAX_BYTES,
@@ -266,6 +269,35 @@ describe('needsYou.* methods', () => {
       ok: true,
       result: { items: [{ kind: 'ci-failing', state: 'resolved' }] }
     })
+  })
+
+  it('offers Approve on a reviewed change only to clients that show the change first', async () => {
+    const { ledger, call, idOf } = needsYouHost()
+    const change: InboxItemInput = {
+      ...PERMISSION,
+      kind: 'approval',
+      source: { kind: 'ask', id: 'ask_1' },
+      holdKey: 'approval:local:ask_1',
+      review: { pluginKey: 'quirky.pipelines', projectKey: 'project:shop', recordId: 'fix' }
+    }
+    ledger.record(change)
+    const answer = { itemId: idOf(change.holdKey), optionId: 'approve', surface: 'phone' }
+
+    expect(await call('needsYou.snapshot', {}, PAIRED_PHONE)).toMatchObject({
+      ok: true,
+      result: { items: [{ answerOptions: [], answerShape: 'none' }] }
+    })
+    expect(await call('needsYou.answer', answer, PAIRED_PHONE)).toMatchObject({
+      ok: false,
+      error: { message: expect.stringContaining('Update Quirky') }
+    })
+    const updated = { ...PAIRED_PHONE, clientCapabilities: [AVATAR_REVIEWED_CHANGE_CAPABILITY] }
+    for (const client of [updated, DESKTOP_UI]) {
+      expect(await call('needsYou.snapshot', {}, client)).toMatchObject({
+        ok: true,
+        result: { items: [{ answerShape: 'approve-reject' }] }
+      })
+    }
   })
 
   it.each([

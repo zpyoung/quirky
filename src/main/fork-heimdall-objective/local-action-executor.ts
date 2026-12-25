@@ -24,6 +24,8 @@ import {
 } from './owner-override-executor'
 import { executeObjectiveApplyNode } from './merge-train-action-executor'
 import { executeApplyPlanPatch } from './plan-patch-action'
+import { executeApproveRequirements } from './requirement-approval-action'
+import { trackedRequirements } from './requirement-mapping-report'
 
 type LocalAction = Exclude<
   ObjectiveAction,
@@ -189,6 +191,14 @@ function landingEvidenceIsCurrent(args: {
   if (!activeRevision) {
     return false
   }
+  const { watcherId } = args.binding.enrollment
+  if (
+    args.binding.contract.requirements?.mode === 'enforced' &&
+    (trackedRequirements(args.objectiveStore, watcherId, args.binding.contract) === null ||
+      args.objectiveStore.requirements.owedIds(watcherId, args.action.revisionId).length > 0)
+  ) {
+    return false
+  }
   const nodes = projection.nodes.filter((node) => node.revisionId === args.action.revisionId)
   if (nodes.length === 0 || nodes.some((node) => node.state !== 'succeeded')) {
     return false
@@ -228,6 +238,9 @@ export async function executeObjectiveLocalAction(args: {
 }): Promise<ActionOutcome> {
   if (args.action.kind === 'ingest-plan') {
     return ingestObjectivePlanReport({ ...args, action: args.action })
+  }
+  if (args.action.kind === 'approve-requirements') {
+    return executeApproveRequirements({ ...args, action: args.action })
   }
   if (args.action.kind === 'activate-plan') {
     await args.context.lease.assertHeld()

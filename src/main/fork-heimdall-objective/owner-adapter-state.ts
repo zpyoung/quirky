@@ -38,7 +38,40 @@ type OwnerState = {
   writeTerritory: readonly string[]
   activeRevision: { id: string; number: number; digest: string } | null
   nodes: OwnerStateNode[]
+  requirements?: OwnerStateRequirements
   omissions?: OwnerStateOmissions
+}
+
+type OwnerStateRequirements = {
+  mode: string
+  approvedRevision: number
+  uncoveredIds: readonly string[]
+  amendPlan: string
+}
+
+/** Here rather than in the intervention list, which every objective gets whether it opted in or not. */
+function ownerStateRequirements(
+  world: ObjectiveWorld,
+  revisionId: string | undefined
+): OwnerStateRequirements | undefined {
+  const tracked = world.requirements
+  if (!tracked || tracked.approvedRevision === null) {
+    return undefined
+  }
+  return {
+    mode: tracked.mode,
+    approvedRevision: tracked.approvedRevision,
+    uncoveredIds:
+      tracked.targets.find((target) => target.kind === 'revision' && target.id === revisionId)
+        ?.uncoveredIds ?? [],
+    amendPlan: [
+      `amend-plan also takes "requirements":{"version":1,"approvedRevision":${tracked.approvedRevision},"mappings":[{"taskKey":"...","requirementIds":["R1"]}]} to map the amended tasks.`,
+      'Read the approved IDs with `quirky heimdall requirements <watcherId>`.',
+      ...(tracked.mode === 'enforced'
+        ? ['An amendment that leaves a planned requirement without a task is refused.']
+        : [])
+    ].join(' ')
+  }
 }
 
 /** Nodes least useful to a stuck decision are ordered first, so the byte-budget search drops them first. */
@@ -133,6 +166,7 @@ export function describeObjectiveOwnerState(
       return priority || (left.taskKey < right.taskKey ? -1 : left.taskKey > right.taskKey ? 1 : 0)
     })
   const objective = boundedObjectiveText(world.contract.objectiveText)
+  const requirements = ownerStateRequirements(world, revision?.id)
   const build = (dropCount: number): OwnerState => {
     const omitted = new Set(optional.slice(0, dropCount))
     const omissions: OwnerStateOmissions = {
@@ -155,6 +189,7 @@ export function describeObjectiveOwnerState(
         ? { id: revision.id, number: revision.number, digest: revision.digest }
         : null,
       nodes: summaries.filter((node) => !omitted.has(node)),
+      ...(requirements ? { requirements } : {}),
       ...(Object.keys(omissions).length > 0 ? { omissions } : {})
     }
   }

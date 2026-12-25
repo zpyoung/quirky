@@ -149,6 +149,7 @@
           "capCost": "Se alcanzó el límite de coste",
           "capIterations": "Se alcanzó el límite de iteraciones",
           "capTime": "Se alcanzó el límite de tiempo",
+          "checkpointRecovery": "Un resultado anterior fue mejor",
           "crashed": "El agente siguió fallando",
           "interruptedByRestart": "Interrumpido por un reinicio de la app",
           "measurementUnavailable": "No se pudo medir el objetivo",
