@@ -18,7 +18,7 @@ import {
   code
 } from './controls.js'
 import { confirmed } from './editor/confirm'
-import { startReview } from './start-review.js'
+import { startReason, startReview } from './start-review.js'
 
 export { runDetail } from './editor/run-view'
 
@@ -236,13 +236,18 @@ function heldWork({ go, save, open }, item) {
   )
 }
 
-// an agent start can answer with a notice the reader would lose in a plain save
-const approveStart = ({ call, perform, render, message }, digest) =>
+// a start can answer with a notice or a reason the reader would lose in a plain save
+const approveStart = ({ call, perform, render, message }, { digest, request }) =>
   perform(async () => {
     const result = await call('start.approve', { digest })
     await render('Reviews')
+    // an unknown outcome stays listed here, so its code adds nothing.
+    const reason =
+      request.provider !== 'agent' && result.reason !== 'outcome_unknown' && result.reason
     if (result.notice) {
       message(result.notice)
+    } else if (reason) {
+      message(startReason(request.provider, reason), true)
     }
   })
 
@@ -304,7 +309,7 @@ export async function approvalQueue(ctx) {
           : startReview(ctx.project, item.request),
         actions(
           button(item.status === 'uncertain' ? t('Check outcome') : t('Approve start'), () =>
-            approveStart(ctx, item.digest)
+            approveStart(ctx, item)
           ),
           item.status === 'pending' &&
             button(t('Cancel start'), () => save('start.cancel', { digest: item.digest })),

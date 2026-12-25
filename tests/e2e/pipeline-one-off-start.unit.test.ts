@@ -210,13 +210,14 @@ async function startHost(issuesManifest: PluginManifest) {
   })
   const operationId = 'issue-start-wrk5-7'
   // exactly what plugins/issues/src/work-intents.ts sends for a pipeline start.
-  const startFromIssue = () =>
+  const startFromIssue = (reviewed?: string) =>
     workflows.bind(issues, { check: () => {} })('requests.send', {
       pluginKey: pipelines.pluginKey,
       projectKey,
       name: 'runs.start',
-      version: 1,
+      version: reviewed ? 2 : 1,
       input: {
+        ...(reviewed ? { prompt: reviewed } : {}),
         operationId,
         workspace,
         brief: issueTitle,
@@ -264,6 +265,26 @@ it('starts Claude on Discovery when Issues starts the Feature pipeline through t
   expect(run?.stages.discovery?.sessions).toMatchObject([
     { sessionId: 'discovery-claude', agent: 'claude', outcome: 'running' }
   ])
+}, 60_000)
+
+it('starts the first stage with the whole reviewed brief through runs.start version 2', async () => {
+  const manifest = await shippedManifest('issues')
+  const requests = manifest.contributes.requests!
+  const first = requests.find((r) => r.pluginKey === 'quirky.pipelines' && r.name === 'runs.start')!
+  requests.push({ ...first, version: 2 })
+  const host = await startHost(manifest)
+  const reviewed = `${issueTitle}\n\nKeep attachments as links.`
+  const response = await host.startFromIssue(reviewed)
+
+  expect(response, host.logs.join('\n')).toMatchObject({
+    available: true,
+    result: { status: 'committed', launch: { state: 'confirmed', sessionId: 'discovery-claude' } }
+  })
+  expect(host.launch).toHaveBeenCalledWith(
+    'quirky.workstreams',
+    expect.objectContaining({ prompt: expect.stringContaining(reviewed) }),
+    projectKey
+  )
 }, 60_000)
 
 it('stops the run and says why when an older Issues cannot let Pipelines start the stage', async () => {

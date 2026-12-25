@@ -187,7 +187,8 @@ async function call(name, input = {}, projectKey = state.key) {
           input: JSON.parse(JSON.stringify(input))
         })
   if (!result.ok) {
-    throw Object.assign(new Error(result.message), { code: result.code })
+    const { message: text, code, details } = result
+    throw Object.assign(new Error(text), { code, reason: details?.reason })
   }
   return result.value
 }

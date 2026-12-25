@@ -1419,6 +1419,20 @@
         "tests/e2e/packaged-workstreams.spec.ts"
       ],
       "artifacts": ["appearance-screenshots"]
+    },
+    {
+      "id": "issue-pipeline-reviewed-start",
+      "sourceSha": "74a2e443a773c3e6478fde4e4ace29c5b3151932",
+      "runId": 51789940532,
+      "specs": [
+        "tests/e2e/issue-pipeline-qualification.spec.ts",
+        "tests/e2e/issue-work-start.spec.ts",
+        "tests/e2e/issue-workstream-review.spec.ts",
+        "tests/e2e/issues-live-provider.spec.ts",
+        "tests/e2e/paired-issues.spec.ts",
+        "tests/e2e/pipeline-launch.spec.ts"
+      ],
+      "artifacts": ["appearance-screenshots"]
     }
   ]
 }
