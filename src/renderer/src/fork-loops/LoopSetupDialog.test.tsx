@@ -254,7 +254,9 @@ describe('LoopSetupDialog', () => {
       )
 
       mocks.rpc.mockResolvedValueOnce({ id: 'loop-1' })
-      fireEvent.click(screen.getByRole('button', { name: 'Start loop' }))
+      const start = screen.getByRole('button', { name: 'Start loop' })
+      await waitFor(() => expect(start).toBeEnabled())
+      fireEvent.click(start)
       await waitFor(() => expect(onOpenChange).toHaveBeenCalledWith(false))
       expect(mocks.rpc).toHaveBeenCalledWith(
         { kind: 'environment', environmentId: 'env-a' },
