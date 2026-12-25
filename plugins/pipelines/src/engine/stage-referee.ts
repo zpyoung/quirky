@@ -131,14 +131,11 @@ export function stageRefereeAdvice({
     return null
   }
   const { reason } = latest.recommendation
-  switch (latest.effective.action) {
-    case 'reset':
-      return { policy: 'evidence-only', reason }
-    case 'continue':
-      return { policy: 'continue', reason }
-    default:
-      return null
+  const { action } = latest.effective
+  if (action === 'reset') {
+    return { policy: 'evidence-only', reason }
   }
+  return action === 'continue' ? { policy: 'continue', reason } : null
 }
 
 /** Card text for a stage the referee says needs its owner. */

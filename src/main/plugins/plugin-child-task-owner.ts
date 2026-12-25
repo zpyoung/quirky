@@ -132,6 +132,10 @@ function evidenceEvents(
   ]
 }
 
+export function usesChildTasks({ manifest }: ValidDiscoveredPlugin): boolean {
+  return manifest.requires?.['sessions.children'] === 1
+}
+
 /** Joins the saved children of a plugin's runs with what this host can see of their sessions. */
 export class PluginChildTasks {
   constructor(
@@ -165,7 +169,7 @@ export class PluginChildTasks {
   }
 
   private requireContract(projectKey: string) {
-    if (this.plugin.manifest.requires?.['sessions.children'] !== 1 || !this.ports.sessions) {
+    if (!usesChildTasks(this.plugin) || !this.ports.sessions) {
       throw new Error('unsupported_contract')
     }
     if (!hasSessionGrant(this.plugin, projectKey)) {
@@ -335,7 +339,7 @@ export class PluginChildTasks {
 
   /** Why this launch may not start, for a plugin that keeps children. */
   async launchProblem(params: SessionLaunchParams): Promise<string | null> {
-    if (this.plugin.manifest.requires?.['sessions.children'] !== 1) {
+    if (!usesChildTasks(this.plugin)) {
       return null
     }
     const { projectKey, operationId } = params
