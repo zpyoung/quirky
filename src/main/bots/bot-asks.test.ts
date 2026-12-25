@@ -136,6 +136,20 @@ const capCard = () =>
     await runtime.flushSome(bot.id, 1)
   })
 
+/** The follow-up the scheduler raises when a wait expires. */
+const expiredWaitCard = () =>
+  cardFrom(async () => {
+    await botRuns('bot_wait', { itemId, note: 'CI finishes' })
+    const waiting = store.getItem(itemId)
+    if (waiting === null) {
+      throw new Error('Expected a waiting item')
+    }
+    const question = 'Wait expired after 7 days: CI finishes'
+    const expired: BotItem = { ...waiting, status: 'needs-you', question }
+    store.saveItem(expired)
+    await runtime.raise(bot, expired, question, 'expired')
+  })
+
 const answer = (askId: string, value: string) =>
   registry.answer(askId, { answer: { value, source: 'option' } }, [])
 
@@ -205,4 +219,47 @@ it('ignores an answer that lands as its item closes', async () => {
   expect(item()).toMatchObject({ status: 'done' })
   expect(activity('answered')).toEqual([])
   expect(sends).toEqual([])
+})
+
+it.each([
+  ['question', () => askCard('Ship it?')],
+  ['expired wait', expiredWaitCard]
+])('frees the item and wakes the bot when its %s is declined', async (_kind, card) => {
+  registry.cancel(await card(), 'user')
+  await vi.waitFor(() => expect(sends).toHaveLength(1))
+
+  expect(sends[0]).toMatch(/no answer reached you/)
+  expect(activity('note')).toContain('Question declined')
+  expect(activity('answered')).toEqual([])
+  expect(item()).toMatchObject({
+    status: 'working',
+    question: null,
+    waitingOn: null,
+    waitingSince: null
+  })
+})
+
+it('keeps the item in Needs you when one of its two questions is declined', async () => {
+  await askCard('Ship it?')
+  registry.cancel(await askCard('Tag it?'), 'user')
+  await vi.waitFor(() => expect(sends).toHaveLength(1))
+
+  expect(sends[0]).toMatch(/no answer reached you/)
+  expect(item()).toMatchObject({ status: 'needs-you', question: 'Ship it?' })
+})
+
+it('leaves a capped item paused when its questions are declined', async () => {
+  const question = await askCard('Ship it?')
+  const cap = await capCard()
+
+  registry.cancel(question, 'user')
+  registry.cancel(cap, 'user')
+  await vi.waitFor(() =>
+    expect(activity('note')).toEqual(['Question declined', 'Question declined'])
+  )
+  expect(item()).toMatchObject({ status: 'needs-you', cappedAt: expect.any(Number) })
+
+  await runtime.resumeAndWake(itemId)
+  await vi.waitFor(() => expect(sends).toHaveLength(1))
+  expect(sends).toEqual([expect.stringMatching(/resumed item .*Carry on\.\]$/)])
 })

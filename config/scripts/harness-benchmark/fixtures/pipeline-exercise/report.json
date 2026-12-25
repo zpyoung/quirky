@@ -1,0 +1,480 @@
+{
+  "reportVersion": 1,
+  "runId": "pipeline-exercise",
+  "corpusDigest": "eadbdf4fd3b30d914b2d8e5e8bddbde47f4bdde88ab0aaa96b02540e6714aea7",
+  "repetitions": 3,
+  "arms": [
+    {
+      "armId": "pi-bolt-scripted",
+      "role": "control",
+      "evidence": "synthetic",
+      "harness": "pi-bolt-scripted",
+      "harnessVersion": "1.6.0",
+      "model": "standin/standin-1",
+      "effort": "off",
+      "configurationDigest": "07fbfd78981c451571d33bd8bf4f077b67452ed929d346eecfa7ca360de2fcc3",
+      "planned": 15,
+      "scored": 15,
+      "statuses": {
+        "completed": 13,
+        "failed": 1,
+        "timed-out": 1
+      },
+      "reasons": {
+        "attempt-timeout": 1,
+        "model-error": 1,
+        "regression-failed": 2,
+        "unexpected-change": 1
+      },
+      "firstPassSuccess": {
+        "numerator": 9,
+        "denominator": 15,
+        "rate": 0.6
+      },
+      "verifiedCompletion": {
+        "numerator": 10,
+        "denominator": 15,
+        "rate": 0.6667
+      },
+      "regressions": {
+        "numerator": 2,
+        "denominator": 13,
+        "rate": 0.1538
+      },
+      "interventions": {
+        "followUps": 1,
+        "humanRequests": 0,
+        "attemptsWithAny": 1
+      },
+      "elapsed": {
+        "samples": 13,
+        "medianMs": 18,
+        "p95Ms": 28,
+        "minMs": 14,
+        "maxMs": 28
+      },
+      "costPerSuccess": {
+        "knownMicros": 114000,
+        "successes": 10,
+        "micros": 11400,
+        "missing": null,
+        "attemptsWithoutWholeCost": 1,
+        "hasEstimates": false
+      },
+      "tasks": [
+        {
+          "taskId": "bug-fix",
+          "kind": "bug-fix",
+          "statuses": {
+            "completed": 3
+          },
+          "verifiedCompletion": {
+            "numerator": 3,
+            "denominator": 3,
+            "rate": 1
+          }
+        },
+        {
+          "taskId": "shared-interface",
+          "kind": "shared-interface-change",
+          "statuses": {
+            "completed": 3
+          },
+          "verifiedCompletion": {
+            "numerator": 2,
+            "denominator": 3,
+            "rate": 0.6667
+          }
+        },
+        {
+          "taskId": "long-context",
+          "kind": "long-context",
+          "statuses": {
+            "completed": 2,
+            "timed-out": 1
+          },
+          "verifiedCompletion": {
+            "numerator": 2,
+            "denominator": 3,
+            "rate": 0.6667
+          }
+        },
+        {
+          "taskId": "regression",
+          "kind": "regression",
+          "statuses": {
+            "completed": 3
+          },
+          "verifiedCompletion": {
+            "numerator": 2,
+            "denominator": 3,
+            "rate": 0.6667
+          }
+        },
+        {
+          "taskId": "clean-control",
+          "kind": "clean-control",
+          "statuses": {
+            "completed": 2,
+            "failed": 1
+          },
+          "verifiedCompletion": {
+            "numerator": 1,
+            "denominator": 3,
+            "rate": 0.3333
+          }
+        }
+      ]
+    },
+    {
+      "armId": "claude-code",
+      "role": "comparator",
+      "evidence": "live",
+      "harness": "claude-code",
+      "harnessVersion": null,
+      "model": null,
+      "effort": null,
+      "configurationDigest": "868b0367966cd009a0a0ff121695782f5a4634388869cef59b327aadd1a04206",
+      "planned": 15,
+      "scored": 0,
+      "statuses": {
+        "unavailable": 15
+      },
+      "reasons": {
+        "live-disabled": 15
+      },
+      "firstPassSuccess": {
+        "numerator": 0,
+        "denominator": 0,
+        "rate": null
+      },
+      "verifiedCompletion": {
+        "numerator": 0,
+        "denominator": 0,
+        "rate": null
+      },
+      "regressions": {
+        "numerator": 0,
+        "denominator": 0,
+        "rate": null
+      },
+      "interventions": {
+        "followUps": 0,
+        "humanRequests": 0,
+        "attemptsWithAny": 0
+      },
+      "elapsed": null,
+      "costPerSuccess": {
+        "knownMicros": null,
+        "successes": 0,
+        "micros": null,
+        "missing": "no-verified-attempt",
+        "attemptsWithoutWholeCost": 0,
+        "hasEstimates": false
+      },
+      "tasks": [
+        {
+          "taskId": "bug-fix",
+          "kind": "bug-fix",
+          "statuses": {
+            "unavailable": 3
+          },
+          "verifiedCompletion": {
+            "numerator": 0,
+            "denominator": 0,
+            "rate": null
+          }
+        },
+        {
+          "taskId": "shared-interface",
+          "kind": "shared-interface-change",
+          "statuses": {
+            "unavailable": 3
+          },
+          "verifiedCompletion": {
+            "numerator": 0,
+            "denominator": 0,
+            "rate": null
+          }
+        },
+        {
+          "taskId": "long-context",
+          "kind": "long-context",
+          "statuses": {
+            "unavailable": 3
+          },
+          "verifiedCompletion": {
+            "numerator": 0,
+            "denominator": 0,
+            "rate": null
+          }
+        },
+        {
+          "taskId": "regression",
+          "kind": "regression",
+          "statuses": {
+            "unavailable": 3
+          },
+          "verifiedCompletion": {
+            "numerator": 0,
+            "denominator": 0,
+            "rate": null
+          }
+        },
+        {
+          "taskId": "clean-control",
+          "kind": "clean-control",
+          "statuses": {
+            "unavailable": 3
+          },
+          "verifiedCompletion": {
+            "numerator": 0,
+            "denominator": 0,
+            "rate": null
+          }
+        }
+      ]
+    },
+    {
+      "armId": "codex",
+      "role": "comparator",
+      "evidence": "live",
+      "harness": "codex",
+      "harnessVersion": null,
+      "model": null,
+      "effort": null,
+      "configurationDigest": "9e2a1d2f34748162e848f6000635e1eb62ac83400c516975ebc8fb6374b4b78d",
+      "planned": 15,
+      "scored": 0,
+      "statuses": {
+        "unavailable": 15
+      },
+      "reasons": {
+        "live-disabled": 15
+      },
+      "firstPassSuccess": {
+        "numerator": 0,
+        "denominator": 0,
+        "rate": null
+      },
+      "verifiedCompletion": {
+        "numerator": 0,
+        "denominator": 0,
+        "rate": null
+      },
+      "regressions": {
+        "numerator": 0,
+        "denominator": 0,
+        "rate": null
+      },
+      "interventions": {
+        "followUps": 0,
+        "humanRequests": 0,
+        "attemptsWithAny": 0
+      },
+      "elapsed": null,
+      "costPerSuccess": {
+        "knownMicros": null,
+        "successes": 0,
+        "micros": null,
+        "missing": "no-verified-attempt",
+        "attemptsWithoutWholeCost": 0,
+        "hasEstimates": false
+      },
+      "tasks": [
+        {
+          "taskId": "bug-fix",
+          "kind": "bug-fix",
+          "statuses": {
+            "unavailable": 3
+          },
+          "verifiedCompletion": {
+            "numerator": 0,
+            "denominator": 0,
+            "rate": null
+          }
+        },
+        {
+          "taskId": "shared-interface",
+          "kind": "shared-interface-change",
+          "statuses": {
+            "unavailable": 3
+          },
+          "verifiedCompletion": {
+            "numerator": 0,
+            "denominator": 0,
+            "rate": null
+          }
+        },
+        {
+          "taskId": "long-context",
+          "kind": "long-context",
+          "statuses": {
+            "unavailable": 3
+          },
+          "verifiedCompletion": {
+            "numerator": 0,
+            "denominator": 0,
+            "rate": null
+          }
+        },
+        {
+          "taskId": "regression",
+          "kind": "regression",
+          "statuses": {
+            "unavailable": 3
+          },
+          "verifiedCompletion": {
+            "numerator": 0,
+            "denominator": 0,
+            "rate": null
+          }
+        },
+        {
+          "taskId": "clean-control",
+          "kind": "clean-control",
+          "statuses": {
+            "unavailable": 3
+          },
+          "verifiedCompletion": {
+            "numerator": 0,
+            "denominator": 0,
+            "rate": null
+          }
+        }
+      ]
+    },
+    {
+      "armId": "pi-durable",
+      "role": "comparator",
+      "evidence": "live",
+      "harness": "pi-durable",
+      "harnessVersion": null,
+      "model": null,
+      "effort": null,
+      "configurationDigest": "b11c75bb8d8cf2c08d84b091088007848170a503c3b319f1f09e17ef22273152",
+      "planned": 15,
+      "scored": 0,
+      "statuses": {
+        "unavailable": 15
+      },
+      "reasons": {
+        "adapter-missing": 15
+      },
+      "firstPassSuccess": {
+        "numerator": 0,
+        "denominator": 0,
+        "rate": null
+      },
+      "verifiedCompletion": {
+        "numerator": 0,
+        "denominator": 0,
+        "rate": null
+      },
+      "regressions": {
+        "numerator": 0,
+        "denominator": 0,
+        "rate": null
+      },
+      "interventions": {
+        "followUps": 0,
+        "humanRequests": 0,
+        "attemptsWithAny": 0
+      },
+      "elapsed": null,
+      "costPerSuccess": {
+        "knownMicros": null,
+        "successes": 0,
+        "micros": null,
+        "missing": "no-verified-attempt",
+        "attemptsWithoutWholeCost": 0,
+        "hasEstimates": false
+      },
+      "tasks": [
+        {
+          "taskId": "bug-fix",
+          "kind": "bug-fix",
+          "statuses": {
+            "unavailable": 3
+          },
+          "verifiedCompletion": {
+            "numerator": 0,
+            "denominator": 0,
+            "rate": null
+          }
+        },
+        {
+          "taskId": "shared-interface",
+          "kind": "shared-interface-change",
+          "statuses": {
+            "unavailable": 3
+          },
+          "verifiedCompletion": {
+            "numerator": 0,
+            "denominator": 0,
+            "rate": null
+          }
+        },
+        {
+          "taskId": "long-context",
+          "kind": "long-context",
+          "statuses": {
+            "unavailable": 3
+          },
+          "verifiedCompletion": {
+            "numerator": 0,
+            "denominator": 0,
+            "rate": null
+          }
+        },
+        {
+          "taskId": "regression",
+          "kind": "regression",
+          "statuses": {
+            "unavailable": 3
+          },
+          "verifiedCompletion": {
+            "numerator": 0,
+            "denominator": 0,
+            "rate": null
+          }
+        },
+        {
+          "taskId": "clean-control",
+          "kind": "clean-control",
+          "statuses": {
+            "unavailable": 3
+          },
+          "verifiedCompletion": {
+            "numerator": 0,
+            "denominator": 0,
+            "rate": null
+          }
+        }
+      ]
+    }
+  ],
+  "comparisons": [
+    {
+      "control": "pi-bolt-scripted",
+      "comparator": "claude-code",
+      "cohort": "not-comparable",
+      "why": "different-evidence",
+      "pairs": null
+    },
+    {
+      "control": "pi-bolt-scripted",
+      "comparator": "codex",
+      "cohort": "not-comparable",
+      "why": "different-evidence",
+      "pairs": null
+    },
+    {
+      "control": "pi-bolt-scripted",
+      "comparator": "pi-durable",
+      "cohort": "not-comparable",
+      "why": "different-evidence",
+      "pairs": null
+    }
+  ]
+}

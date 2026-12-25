@@ -109,9 +109,13 @@ input: { limit: 25 } })` and declare the same route in `contributes.requests`. P
 
 Only the consumers named in the
 [Pipelines manifest](../../plugins/pipelines/quirky-plugin.json) can call these routes:
-`quirky.issues`, `quirky.workstreams`, `lab.run-history` and `quirky.avatar` (`quirky.avatar`
-has no `runs.changes`). A plugin with any other key cannot read pipeline runs until the
-provider lists it. Both plugins need a grant for the project.
+`quirky.issues`, `quirky.workstreams`, `lab.run-history`, `quirky.evaluations` and
+`quirky.avatar` (`quirky.avatar` has no `runs.changes`). A plugin with any other key cannot read
+pipeline runs until the provider lists it. Both plugins need a grant for the project.
+
+`runs.changes` returns a `null` cursor at the end of the feed. Resume from the last event's cursor,
+not from that `null`. Late usage changes a run's cost without an event or a new revision, so list
+the runs again to see it. The [Evaluations plugin](../../plugins/evaluations/README.md) does both.
 
 A service may opt into `prepareSafe: true` only on an automatic port. The old and
 new process can overlap. Avoid shared writers during preparation. For a fixed port,

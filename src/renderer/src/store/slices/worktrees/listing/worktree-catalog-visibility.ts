@@ -38,6 +38,10 @@ export function areDetectedWorktreeResultsEqual(
     current.source === next.source &&
     current.unavailableReason === next.unavailableReason &&
     current.failureKind === next.failureKind &&
+    structuralValuesEqualIgnoringUndefined(
+      current.unmountedWorktreeIds,
+      next.unmountedWorktreeIds
+    ) &&
     catalogRowsEqual(current.worktrees, next.worktrees)
   )
 }

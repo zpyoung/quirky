@@ -189,6 +189,7 @@ export function baseDeps(ledgerStore: MemoryLedgerStore): TestRoutingDependencie
     stopWorker: vi.fn(async () => ({ status: 'applied' as const, appliedAtMs: ++clock })),
     messageWorker: vi.fn(async () => {}),
     park: vi.fn(),
+    readyToResume: vi.fn(),
     notifyApproval
   }
 }

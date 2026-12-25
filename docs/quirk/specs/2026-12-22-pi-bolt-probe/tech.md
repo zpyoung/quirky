@@ -6,17 +6,17 @@ Implements [logic.md](logic.md). The probe is plain Node ESM with no new depende
 
 All under `config/scripts/pi-bolt-probe/`:
 
-| File | Owns |
-|---|---|
-| `run-pi-bolt-probe.mjs` | The command: finds `pi-bolt`, runs every check, prints the summary, saves results, sets the exit code |
-| `probe-run.mjs` | Temporary workspace, running a list of checks, turning thrown errors into results |
-| `pi-bolt-rpc.mjs` | Starting `pi-bolt --mode rpc`, matching responses to requests, waiting for events, stopping it |
-| `standin-model.mjs` | The local Anthropic-style server: scripted replies in, recorded requests out |
-| `probe-extension.mjs` | The test extension, controlled by a JSON file named in `PROBE_CONFIG`, logging JSON lines to `PROBE_LOG` |
-| `probe-results.mjs` | The result shape, the summary text and the results file |
-| `local-checks.mjs` | The eight checks that use the stand-in |
-| `claude-checks.mjs` | The three checks that use Claude |
-| `results/<pi-bolt version>.json` | Committed results |
+| File                             | Owns                                                                                                     |
+| -------------------------------- | -------------------------------------------------------------------------------------------------------- |
+| `run-pi-bolt-probe.mjs`          | The command: finds `pi-bolt`, runs every check, prints the summary, saves results, sets the exit code    |
+| `probe-run.mjs`                  | Temporary workspace, running a list of checks, turning thrown errors into results                        |
+| `pi-bolt-rpc.mjs`                | Starting `pi-bolt --mode rpc`, matching responses to requests, waiting for events, stopping it           |
+| `standin-model.mjs`              | The local Anthropic-style server: scripted replies in, recorded requests out                             |
+| `probe-extension.mjs`            | The test extension, controlled by a JSON file named in `PROBE_CONFIG`, logging JSON lines to `PROBE_LOG` |
+| `probe-results.mjs`              | The result shape, the summary text and the results file                                                  |
+| `local-checks.mjs`               | The eight checks that use the stand-in                                                                   |
+| `claude-checks.mjs`              | The three checks that use Claude                                                                         |
+| `results/<pi-bolt version>.json` | Committed results                                                                                        |
 
 `package.json` gets one script: `"probe:pi-bolt": "node config/scripts/pi-bolt-probe/run-pi-bolt-probe.mjs"`.
 
@@ -74,3 +74,50 @@ A trial on 1.6.0 confirmed this setup. A scripted reply with two edits to one fi
 4. **Results:** a full run by the orchestrator, then commit `results/1.6.0.json`.
 
 T2 and T3 may each extend `probe-extension.mjs` only through their own files: `probe-extension.mjs` loads `local-hooks.mjs` and `claude-hooks.mjs`, which T1 creates empty.
+
+## Compatibility report
+
+FAB-39 turned the results file into a report Quirky can act on. This section replaces the contracts above where they differ.
+
+- **Files:** a run writes `results/<pi-bolt version>-<platform>.json` with `formatVersion: 2`. `results/1.6.0.json` is the first format, recorded on a Mac with live Claude checks. It never changes and stays the regression baseline.
+- **Contract:** `src/shared/pi-bolt-harness-compatibility.ts` holds the check ids, the module map and the schema that main-process code validates a report with. The schema refuses a report whose modules don't follow from its checks, so an outdated report has to be recorded again.
+- **Fields:** the Pi-Bolt and Pi versions, the platform, a SHA-256 of the test extension and everything it imports, a result per check, and each module with whatever stands in its way.
+
+| Status            | Meaning                                 | Makes a run fail |
+| ----------------- | --------------------------------------- | ---------------- |
+| `works`           | The check passed                        | No               |
+| `does-not-work`   | The build has the feature and it failed | Yes              |
+| `unsupported`     | The build doesn't have the feature      | No               |
+| `skipped`         | Nobody asked for the check              | No               |
+| `could-not-check` | The check reached no verdict            | Yes              |
+
+A hook counts as unsupported only when it never ran and the guide shipped with that build (`docs/extensions.md`) doesn't name it. If the guide names it, the check failed. Without a guide, the check couldn't decide.
+
+### Options
+
+| Option                   | Effect                                                                       |
+| ------------------------ | ---------------------------------------------------------------------------- |
+| `--claude`               | Also runs the paid Claude checks                                             |
+| `--pi-bolt <file>`       | Tests this program instead of the one on `PATH`                              |
+| `--results-dir <folder>` | Saves the report there                                                       |
+| `--expect`               | Succeeds when the run matches the committed results, known failures included |
+
+### Modules
+
+`chat` needs only a chat with no extension loaded. `managed-extension` needs the extension to load and a hook the build lacks to be harmless. Each other module lists the hooks it uses in `PI_BOLT_HARNESS_MODULES`.
+
+A lost hook turns off every module that uses it, any module that requires one of those, and nothing else. Most hooks serve one module, but `tool_call` serves `tool-trace`, `edit-undo` and `tool-guard`, `tool_result` serves `edit-undo` and `output-trimming`, and `before_provider_request` serves `request-options`, which the signed compaction workaround and context clearing both require.
+
+A check therefore also throws an error in the hooks it relies on and needs the chat to go on. An error in `tool_call` blocks the call on purpose, so `broken-extension` tests that one. It used to break `before_provider_request` too, which now belongs to `change-request`.
+
+`run-hook-isolation.mjs <program>` proves this on a real build. For each hook it runs the local checks twice, once as if the build lacked the hook and once as if an error in it ended `pi-bolt`. It fails when another module is lost, when a dependent one isn't, or when a missing hook isn't recorded as `unsupported`. It leaves out the paid checks, so it can't show what `claude-context-clearing` loses without `provider_stream_event`. It takes about a minute.
+
+Compaction has three separate entries:
+
+- `native-compaction` is Pi's own summary, tested with no extension loaded.
+- `native-signed-compaction` is the binary handling a signed summary by itself.
+- `extension-signed-compaction` is the workaround, in which the extension carries the signed block. It stays off until the paid check has run too.
+
+### CI
+
+`.github/workflows/pi-bolt-compatibility.yml` runs the local checks on the releases in `pinned-releases.json`, after checking each signature and checksum, and compares them with the committed results. It then runs `run-hook-isolation.mjs` on each. After a change to the test extension or a check, run the workflow, download its reports and commit them. The committed reports cover `linux-x64` only, so none yet describes a platform Quirky runs on. To add macOS results, dispatch the workflow with `darwin-arm64` once it is on the default branch: that run fails until its reports are committed.

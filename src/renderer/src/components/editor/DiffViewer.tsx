@@ -33,6 +33,7 @@ import { useDocumentDarkTheme } from '@/hooks/use-document-dark-theme'
 import { monacoThemeFor } from '@/lib/monaco-graphite-theme'
 import { wholeFileDiffTintClass } from './whole-file-diff-tint'
 import { useFileReviewComments } from './use-file-review-comments'
+import { withByteOrderMarkOf, withoutByteOrderMark } from '../../../../shared/text/byte-order-mark'
 
 export default function DiffViewer({
   modelKey,
@@ -265,10 +266,12 @@ export default function DiffViewer({
       // Auto-scroll to first diff lives in a separate effect below so it sequences after the decorator's view zones land.
 
       if (editable) {
+        const fileText = (): string =>
+          withByteOrderMarkOf(propsRef.current.modifiedContent, modifiedEditor.getValue())
         const cleanupSaveShortcut = installEditorSaveShortcut(
           modifiedEditor.getContainerDomNode(),
           () => {
-            onSaveRef.current?.(modifiedEditor.getValue())
+            onSaveRef.current?.(fileText())
           }
         )
         const cleanupOriginalFindShortcut = installMonacoEditorFindShortcut(originalEditor)
@@ -276,7 +279,7 @@ export default function DiffViewer({
 
         // Track changes
         const modelContentSub = modifiedEditor.onDidChangeModelContent(() => {
-          onContentChangeRef.current?.(modifiedEditor.getValue())
+          onContentChangeRef.current?.(fileText())
         })
         modifiedEditor.onDidDispose(() => {
           // Why: this diff instance owns both panes' shortcut bridges + the model sub, so dispose them with it.
@@ -380,7 +383,8 @@ export default function DiffViewer({
             className={wholeFileDiffTintClass(originalContent, modifiedContent)}
             language={language}
             original={originalContent}
-            modified={modifiedContent}
+            // Why: a BOM never equals getValue(), so the wrapper would re-apply the whole text.
+            modified={withoutByteOrderMark(modifiedContent)}
             theme={monacoThemeFor(isDark)}
             onMount={handleMount}
             // Why: key models by tab identity and preserve the modified undo stack across Changes-mode HEAD rotations.

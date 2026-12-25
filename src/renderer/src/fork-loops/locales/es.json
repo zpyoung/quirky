@@ -151,6 +151,7 @@
           "capTime": "Se alcanzó el límite de tiempo",
           "crashed": "El agente siguió fallando",
           "interruptedByRestart": "Interrumpido por un reinicio de la app",
+          "measurementUnavailable": "No se pudo medir el objetivo",
           "noProgress": "Sin avances en las últimas iteraciones",
           "protectedPath": "Tocó una ruta protegida",
           "queueExhausted": "La cola está vacía",

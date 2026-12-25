@@ -15869,6 +15869,9 @@
             "stale": {
               "notice": "This file changed on disk since your edits. Use the banner to compare, reload, or overwrite."
             },
+            "editedDuringSave": {
+              "notice": "保存期间你编辑了此文件。请再次保存以保留较新的编辑内容。"
+            },
             "sectionStale": {
               "notice": "此部分加载后，磁盘上的文件发生了更改。"
             },

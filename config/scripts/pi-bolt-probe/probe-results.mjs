@@ -1,28 +1,23 @@
 import { mkdirSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { homedir, userInfo } from 'node:os'
 import path from 'node:path'
-
-/** Every check a complete run reports, in run order. */
-export const CHECK_IDS = [
-  'versions',
-  'extension-loading',
-  'save-before-edit',
-  'block-edit',
-  'broken-extension',
-  'trim-output',
-  'branch-back',
-  'close-and-reopen',
-  'change-request',
-  'claude-5-6-model',
-  'context-clearing',
-  'signed-compaction'
-]
+import {
+  PI_BOLT_CHECK_IDS,
+  PI_BOLT_COMPATIBILITY_FORMAT_VERSION,
+  PiBoltCompatibilityReportSchema,
+  piBoltModuleAvailability
+} from '../../../src/shared/pi-bolt-harness-compatibility.ts'
 
 const OUTCOME_FIELDS = {
   works: [],
   'does-not-work': ['expected', 'actual'],
+  unsupported: ['reason'],
+  skipped: ['reason'],
   'could-not-check': ['reason']
 }
+
+// neither says anything is wrong with pi-bolt or with the run
+const HARMLESS_STATUSES = ['works', 'unsupported', 'skipped']
 
 const EMAIL = /[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/g
 
@@ -72,71 +67,97 @@ function unsafeKind(value, { homeDir, userName }) {
 }
 
 /** Builds the saved shape, dropping any field that does not belong to a check's status. */
-export function buildResults({ piBoltVersion, piVersion, checks }) {
+export function buildResults({ piBoltVersion, piVersion, platform, extensionBuild, checks }) {
+  const reported = checks
+    .toSorted((a, b) => PI_BOLT_CHECK_IDS.indexOf(a.id) - PI_BOLT_CHECK_IDS.indexOf(b.id))
+    .map((check) =>
+      Object.fromEntries(
+        ['id', 'title', 'model', 'status', ...OUTCOME_FIELDS[check.status]].map((field) => [
+          field,
+          check[field]
+        ])
+      )
+    )
   return {
-    formatVersion: 1,
+    formatVersion: PI_BOLT_COMPATIBILITY_FORMAT_VERSION,
     piBoltVersion,
     piVersion,
-    checks: checks
-      .toSorted((a, b) => CHECK_IDS.indexOf(a.id) - CHECK_IDS.indexOf(b.id))
-      .map((check) =>
-        Object.fromEntries(
-          ['id', 'title', 'model', 'status', ...OUTCOME_FIELDS[check.status]].map((field) => [
-            field,
-            check[field]
-          ])
-        )
-      )
+    platform,
+    extensionBuild,
+    checks: reported,
+    modules: piBoltModuleAvailability(reported)
   }
 }
 
 export function missingCheckIds(results) {
-  return CHECK_IDS.filter((id) => !results.checks.some((check) => check.id === id))
+  return PI_BOLT_CHECK_IDS.filter((id) => !results.checks.some((check) => check.id === id))
 }
 
-export function allChecksWork(results) {
+/** Whether every check has a result and none failed or was left undecided. */
+export function nothingFailed(results) {
   return (
     missingCheckIds(results).length === 0 &&
-    results.checks.every((check) => check.status === 'works')
+    results.checks.every(({ status }) => HARMLESS_STATUSES.includes(status))
   )
 }
 
+const STATUS_LINES = {
+  works: ['✓', 'works'],
+  'does-not-work': ['✗', "doesn't work"],
+  unsupported: ['-', 'not supported by this build'],
+  skipped: ['-', 'skipped'],
+  'could-not-check': ['?', "couldn't check"]
+}
+
 function summaryLines(check) {
-  if (check.status === 'works') {
-    return [`✓ ${check.title}: works`]
-  }
-  if (check.status === 'does-not-work') {
-    return [
-      `✗ ${check.title}: doesn't work`,
-      `    expected: ${check.expected}`,
-      `    got: ${check.actual}`
-    ]
-  }
-  return [`? ${check.title}: couldn't check`, `    reason: ${check.reason}`]
+  const [mark, words] = STATUS_LINES[check.status]
+  const details =
+    check.status === 'does-not-work'
+      ? [`expected: ${check.expected}`, `got: ${check.actual}`]
+      : OUTCOME_FIELDS[check.status].map((field) => `${field}: ${check[field]}`)
+  return [`${mark} ${check.title}: ${words}`, ...details.map((detail) => `    ${detail}`)]
+}
+
+function moduleLines({ id, available, blockedBy }) {
+  return available
+    ? [`✓ ${id}`]
+    : [
+        `✗ ${id}`,
+        ...blockedBy.map(({ check, status, reason }) => `    ${check} (${status}): ${reason}`)
+      ]
 }
 
 export function formatSummary(results) {
   const count = (status) => results.checks.filter((check) => check.status === status).length
   const missing = missingCheckIds(results)
   return [
-    `Pi-Bolt ${results.piBoltVersion}, Pi ${results.piVersion}`,
+    `Pi-Bolt ${results.piBoltVersion}, Pi ${results.piVersion}, ${results.platform}`,
     '',
     ...results.checks.flatMap(summaryLines),
     '',
-    `${count('works')} work, ${count('does-not-work')} don't work, ${count('could-not-check')} couldn't be checked`,
-    ...(missing.length > 0 ? [`No result for: ${missing.join(', ')}`] : [])
+    `${count('works')} work, ${count('does-not-work')} don't work, ${count('unsupported')} unsupported, ${count('skipped')} skipped, ${count('could-not-check')} couldn't be checked`,
+    ...(missing.length > 0 ? [`No result for: ${missing.join(', ')}`] : []),
+    '',
+    'Modules Quirky can turn on:',
+    ...results.modules.flatMap(moduleLines)
   ].join('\n')
 }
 
+/** Named per platform too, so no run replaces the first format's `<version>.json` baseline. */
+export function resultsFileName({ piBoltVersion, platform }) {
+  return `${piBoltVersion}-${platform}.json`
+}
+
 /**
- * Writes `<directory>/<pi-bolt version>.json` and returns its path.
+ * Writes the results into `directory` and returns the file's path.
  * Throws without writing when any value holds a home path, account detail or token.
  */
 export function saveResults(
   results,
   { directory, homeDir = homedir(), userName = userInfo().username }
 ) {
-  const { checks, ...header } = results
+  // the modules only repeat the checks' text, and the schema fixes the digest's form
+  const { checks, modules: _modules, extensionBuild: _digest, ...header } = results
   const entries = [
     ...Object.entries(header),
     ...checks.flatMap((check) =>
@@ -150,8 +171,9 @@ export function saveResults(
   if (refused.length > 0) {
     throw new Error(`Results not saved: ${refused.join('; ')}`)
   }
+  PiBoltCompatibilityReportSchema.parse(results)
   mkdirSync(directory, { recursive: true })
-  const file = path.join(directory, `${results.piBoltVersion}.json`)
+  const file = path.join(directory, resultsFileName(results))
   // beside the target, because a rename is only atomic within one volume
   const temporary = `${file}.${process.pid}.tmp`
   try {

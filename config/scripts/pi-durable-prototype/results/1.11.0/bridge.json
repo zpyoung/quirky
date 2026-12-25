@@ -1,0 +1,157 @@
+{
+  "passed": true,
+  "node": "v22.24.0",
+  "capabilities": {
+    "stable request identity": {
+      "acp": "unsupported",
+      "privateRequests": "supported",
+      "narrow": "supported"
+    },
+    "load after a crash": {
+      "acp": "partial",
+      "privateRequests": "partial",
+      "narrow": "supported"
+    },
+    "steering that keeps the running work": {
+      "acp": "unsupported",
+      "privateRequests": "supported",
+      "narrow": "supported"
+    },
+    "cancellation": {
+      "acp": "partial",
+      "privateRequests": "supported",
+      "narrow": "supported"
+    },
+    "parked approval after a crash": {
+      "acp": "unsupported",
+      "privateRequests": "supported",
+      "narrow": "supported"
+    },
+    "task telemetry": {
+      "acp": "partial",
+      "privateRequests": "supported",
+      "narrow": "supported"
+    },
+    "authoritative receipt lookup": {
+      "acp": "unsupported",
+      "privateRequests": "supported",
+      "narrow": "supported"
+    }
+  },
+  "observed": {
+    "receipts": {
+      "acp": {
+        "killedBeforeSaving": {
+          "quirkySays": "accepted",
+          "agentSaved": false,
+          "historyWindow": null
+        },
+        "killedAfterSaving": {
+          "quirkySays": "accepted",
+          "agentSaved": true,
+          "historyWindow": null
+        },
+        "foundByQuirkyId": false
+      },
+      "privateRequests": {
+        "byPrivateId": "queued",
+        "neverSent": "absent"
+      },
+      "narrow": {
+        "atCrash": "unknown",
+        "reconciled": ["accepted", "rejected"],
+        "reusedIdForOtherText": "rejected"
+      }
+    },
+    "load": {
+      "acp": {
+        "sessionReopened": true,
+        "runningTurnKnownAfterLoad": false,
+        "lateAnswerShown": false,
+        "turnStateShown": "interrupted"
+      },
+      "privateRequests": {
+        "runningWorkKnownAfterLoad": true
+      },
+      "narrow": {
+        "runningWorkKnownAfterLoad": true,
+        "lateAnswerRead": true
+      }
+    },
+    "steering": {
+      "acp": {
+        "ciCancelled": true
+      },
+      "privateRequests": {
+        "ciCancelled": false,
+        "queued": 1
+      },
+      "narrow": {
+        "ciCancelled": false,
+        "outcome": "accepted",
+        "queued": 1,
+        "bothMessagesInOneRun": true
+      }
+    },
+    "cancellation": {
+      "acp": {
+        "cancelled": true,
+        "ciCancelled": true,
+        "workLeft": 0,
+        "runningAfterCancel": true,
+        "runningAfterStop": false
+      },
+      "privateRequests": {
+        "ciCancelled": true,
+        "workLeft": 0,
+        "sameProcessTakesNextMessage": true
+      },
+      "narrow": {
+        "ciCancelled": true,
+        "workLeft": 0,
+        "sameProcessTakesNextMessage": true
+      }
+    },
+    "parkedApproval": {
+      "acp": {
+        "repliesAfterReopen": ["cancelled"],
+        "newCardAfterReopen": false
+      },
+      "privateRequests": {
+        "listed": 1,
+        "editsAfterApproval": 1
+      },
+      "narrow": {
+        "listed": 1,
+        "editsAfterApproval": 1
+      }
+    },
+    "telemetry": {
+      "acp": {
+        "toolRows": ["subagent", "run_ci"],
+        "childRows": 0,
+        "parkedShown": false,
+        "taskStops": {
+          "supportsTaskStop": false,
+          "supportsStopAll": false
+        }
+      },
+      "privateRequests": {
+        "tasks": [
+          "pi.generation: waiting",
+          "subagent: sleeping",
+          "pi.generation: waiting",
+          "run_ci: sleeping"
+        ]
+      },
+      "narrow": {
+        "tasks": [
+          "pi.generation: waiting",
+          "subagent: sleeping",
+          "pi.generation: waiting",
+          "run_ci: sleeping"
+        ]
+      }
+    }
+  }
+}
