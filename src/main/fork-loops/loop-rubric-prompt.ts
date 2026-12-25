@@ -11,7 +11,7 @@ import {
 import { evidenceBlock } from './loop-evidence-block'
 
 /** Part of every judgment's binding, so raise it whenever a change here could change an answer. */
-export const RUBRIC_PROMPT_VERSION = 2
+export const RUBRIC_PROMPT_VERSION = 3
 
 const ARTIFACT_KINDS: Record<RubricArtifact['kind'], string> = {
   text: 'a text file',

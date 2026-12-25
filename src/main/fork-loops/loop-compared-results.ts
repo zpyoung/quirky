@@ -1,9 +1,10 @@
 import { LOOP_EVIDENCE_SCOPE } from '../../shared/fork-loops/adaptive-evidence-groups'
 import { tradeoffMetrics } from '../../shared/fork-loops/adaptive-objective'
-import type {
-  LoopComparedResult,
-  LoopResultComparison,
-  LoopResultQuestion
+import {
+  isContender,
+  type LoopComparedResult,
+  type LoopResultComparison,
+  type LoopResultQuestion
 } from '../../shared/fork-loops/loop-checkpoint'
 import { checkpointRoles } from '../../shared/fork-loops/loop-checkpoint-judgement'
 import {
@@ -120,14 +121,10 @@ export class LoopComparedResults {
       return wanted
     }
     const { baseline, selection, results } = comparison
-    const alternatives = results.filter(
-      ({ selectable, standing }) =>
-        selectable && (standing === 'frontier' || standing === 'inconclusive')
-    )
     for (const seq of [
       ...(baseline === null ? [] : [baseline]),
       ...(selection.kind === 'selected' ? [selection.checkpoint] : []),
-      ...alternatives.slice(-FRONTIER_CHECKPOINTS_KEPT).map(checkpointOf)
+      ...results.filter(isContender).slice(-FRONTIER_CHECKPOINTS_KEPT).map(checkpointOf)
     ]) {
       wanted.add(seq)
     }

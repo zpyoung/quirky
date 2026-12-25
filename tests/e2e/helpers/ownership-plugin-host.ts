@@ -144,6 +144,8 @@ export async function ownershipHost(options: { workstreams?: boolean } = {}) {
 
   const trees: Tree[] = []
   const paths = new Map([['notes', notes]])
+  const folders = new Set(['notes'])
+  const remote = new Set<string>()
   const catalog = () => ({
     approved: plugins.get('quirky.ownership')?.projectScopes ?? [],
     projects: [{ id: 'quirky', displayName: 'Quirky', sourceRepoIds: [REPO] }],
@@ -156,9 +158,10 @@ export async function ownershipHost(options: { workstreams?: boolean } = {}) {
   const snapshots = createExecutionSnapshotsHost({
     profileDirectory: join(directory, 'profile'),
     resolveWorkspace: async (id) => {
-      const path = paths.get(id.replace(/^(worktree|folder):/, ''))
+      const bare = id.replace(/^(worktree|folder):/, '')
+      const path = paths.get(bare)
       return path
-        ? { kind: id.startsWith('folder:') ? 'folder' : 'git', path, remote: false }
+        ? { kind: folders.has(bare) ? 'folder' : 'git', path, remote: remote.has(bare) }
         : null
     },
     countActiveSessions: () => 0
@@ -343,6 +346,15 @@ export async function ownershipHost(options: { workstreams?: boolean } = {}) {
   const inWorkstreams = (action: string, payload: Record<string, unknown>) =>
     run('quirky.workstreams', 'panel.action', asOwner, { projectKey: PROJECT, action, payload })
 
+  const readWorkstreams = <Value>(read: (db: WorkstreamsDb) => Value) => {
+    const db = new WorkstreamsDb(join(directory, 'quirky.workstreams', 'workstreams.db'))
+    try {
+      return read(db)
+    } finally {
+      db.close()
+    }
+  }
+
   /** A person accepts the map, the way the panel does. */
   const acceptProposal = async (projectKey = PROJECT) => {
     const { maps } = z
@@ -369,12 +381,16 @@ export async function ownershipHost(options: { workstreams?: boolean } = {}) {
     inbox,
     usage,
     trees,
+    folders,
+    remote,
     git,
     put,
     agent,
     call,
     value,
     act,
+    inWorkstreams,
+    readWorkstreams,
     send,
     review: async (...request: Parameters<typeof call>): Promise<Review> =>
       reviewSchema.parse(await value(...request)),
@@ -444,14 +460,8 @@ export async function ownershipHost(options: { workstreams?: boolean } = {}) {
         }
       }))
     }),
-    holderOf: (workspaceId: string) => {
-      const db = new WorkstreamsDb(join(directory, 'quirky.workstreams', 'workstreams.db'))
-      try {
-        return db.findActiveWorkspaceHolder(workspaceId)?.id ?? null
-      } finally {
-        db.close()
-      }
-    },
+    holderOf: (workspaceId: string) =>
+      readWorkstreams((db) => db.findActiveWorkspaceHolder(workspaceId)?.id ?? null),
     workstream: async (tree: Tree) => {
       const created = z.object({ ok: z.literal(true), value: z.object({ id: z.string() }) }).parse(
         await run('quirky.workstreams', 'tools.dispatch', asOwner, {

@@ -371,7 +371,8 @@
             "unknown": "未知"
           },
           "noOperations": "尚未使用任何预算。",
-          "omitted": "未显示 {{count}} 条较早的记录",
+          "omitted_one": "未显示 1 条较早的记录",
+          "omitted_other": "未显示 {{count}} 条较早的记录",
           "changes": "上限更改",
           "refused": "已拒绝：{{detail}}（{{by}}）",
           "granted": "{{detail}}（{{by}}）",
@@ -545,7 +546,8 @@
           "claimed": "智能体说：{{approach}}",
           "advice": "这是 Quirky 的建议，不会更改循环。",
           "empty": "尚无尝试记录",
-          "omitted": "未显示 {{count}} 次较早的尝试",
+          "omitted_one": "未显示 1 次较早的尝试",
+          "omitted_other": "未显示 {{count}} 次较早的尝试",
           "title": "尝试",
           "timeUnknown": "时间未测量",
           "action": {
@@ -676,7 +678,8 @@
           "restores_other": "将恢复 {{count}} 个文件",
           "removes_one": "将移除 1 个文件",
           "removes_other": "将移除 {{count}} 个文件",
-          "moreFiles": "另有 {{count}} 个未列出",
+          "moreFiles_one": "另有 1 个未列出",
+          "moreFiles_other": "另有 {{count}} 个未列出",
           "file": {
             "restore": "恢复",
             "remove": "移除",

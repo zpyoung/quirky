@@ -70,6 +70,7 @@ session is on at delivery. Send or drop what you have queued before a checkout.
 An erase first records what to delete and closes access, then asks each store that ever got the data.
 The host's own database is one of them (`quirky.host`). A store shows as pending until it confirms,
 including one that is offline or no longer connected, and is asked again after a restart.
+The host's copy is confirmed once its file is rebuilt, because SQLite can keep copies of deleted rows.
 Tombstones refuse an erased event that is sent again. They hold a keyed hash and no content.
 
 A store implements `TraceStoreAdapter` and is connected with `connectStore`. It gets sanitized events

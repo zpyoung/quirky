@@ -60,6 +60,26 @@ test('an objective asks for approval of its requirements before it plans', async
     path: testInfo.outputPath('appearance-screenshots/objective-requirements-proposal.png')
   })
 
+  const objective = await page.evaluate(() => {
+    const { heimdallSelectedTarget, closeHeimdallPage } = window.__store!.getState()
+    closeHeimdallPage()
+    return heimdallSelectedTarget
+  })
+  await page.locator('[data-rail-tool="needs-you"]').click()
+  const request = page
+    .getByTestId('needs-you-panel')
+    .locator('[data-needs-you-row][data-item-kind="heimdall-approval"]')
+  await request.getByRole('button', { name: 'Watcher approval requested', exact: true }).click()
+  await expect(request).toContainText('EXP-4: Existing import behaviour remains unchanged.')
+  await page.screenshot({
+    path: testInfo.outputPath('appearance-screenshots/objective-requirements-needs-you.png')
+  })
+  await page.evaluate((target) => {
+    const { openHeimdallPage, selectHeimdallWatcher } = window.__store!.getState()
+    openHeimdallPage()
+    selectHeimdallWatcher(target)
+  }, objective)
+
   await escalations.getByRole('button', { name: 'Approve: Approve requirements' }).click()
   await expect(requirements).toContainText('Approved revision 1 · no plan yet', {
     timeout: 30_000

@@ -13,6 +13,7 @@ import {
   type ConsultationRefusalCode,
   type ConsultationState
 } from '../contracts/scope-v2'
+import { workspaceIdentity } from '../domain/member-project'
 import { withdrawDecisions } from '../domain/workstream-decision-withdrawal'
 import type { WorkstreamDecisions } from '../domain/workstream-decisions'
 import type { WorkstreamDecision, WorkstreamRecord } from '../domain/workstream-types'
@@ -81,7 +82,7 @@ export class WorkstreamsConsultationProvider {
   }
 
   private holder(projectKey: string, workspaceId: string): WorkstreamRecord | null {
-    const raw = workspaceId.replace(/^(worktree|folder):/, '')
+    const raw = workspaceIdentity(workspaceId)
     // members attached from a tool call can be claimed under the bare ID
     const ws =
       this.db.findActiveWorkspaceHolder(workspaceId) ?? this.db.findActiveWorkspaceHolder(raw)

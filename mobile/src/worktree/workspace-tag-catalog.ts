@@ -1,3 +1,4 @@
+import { joinTagsByName } from '../../../src/shared/worktree-tags/join-tags-by-name'
 import {
   isValidTagName,
   normalizeTagName,
@@ -22,23 +23,14 @@ export type CatalogTag = {
 /** Tag colors by normalized name; a plain object, so a memoized row can compare it. */
 export type TagColors = Readonly<Record<string, WorktreeTagColor | null>>
 
-/** Joined as the desktop joins them: the paired computer decides casing and color. */
+/** Joined with the desktop's rule; here the paired computer decides casing and color. */
 export function mergeHostTagCatalogs(catalogs: readonly HostTagCatalog[]): CatalogTag[] {
-  const merged = new Map<string, CatalogTag>()
-  const pairedFirst = [...catalogs].sort(
-    (a, b) => Number(b.host === undefined) - Number(a.host === undefined)
-  )
-  for (const { host, tags } of pairedFirst) {
-    for (const tag of tags) {
-      const key = normalizeTagName(tag.name)
-      const known = merged.get(key)
-      merged.set(
-        key,
-        known ? { ...known, hosts: [...known.hosts, host] } : { key, ...tag, hosts: [host] }
-      )
-    }
-  }
-  return [...merged.values()].sort((a, b) => a.name.localeCompare(b.name))
+  return joinTagsByName(catalogs, undefined).map(({ key, tag, holders }) => ({
+    key,
+    name: tag.name,
+    color: tag.color,
+    hosts: holders.map((holder) => holder.host)
+  }))
 }
 
 /** A host's catalog after it took `edit`, ahead of the next read. */
