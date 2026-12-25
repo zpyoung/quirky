@@ -5,6 +5,7 @@ import {
   moveFocusToRendererBeforeFocusedWebviewHidden
 } from '../../components/browser-pane/host-guest/webview-registry'
 import { releaseBrowserPageMount } from '../../components/browser-pane/host-guest/browser-page-mount-admission'
+import { worktreeBrowserGuestPageIds } from '../../components/browser-pane/host-guest/browser-guest-worktree-retention'
 import { forgetBrowserGuestVisibility } from '../../components/browser-pane/host-guest/browser-guest-activity'
 
 export { moveFocusToRendererBeforeFocusedWebviewHidden }
@@ -62,14 +63,12 @@ export function destroyWorktreeBrowserGuests(
   browserPagesByWorkspace: Record<string, BrowserPage[]>,
   worktreeId: string
 ): void {
-  for (const tab of browserTabsByWorktree[worktreeId] ?? []) {
-    const pages = browserPagesByWorkspace[tab.id] ?? []
-    // Legacy sessions persisted before pages existed key their webview by the
-    // workspace tab id (same fallback as collectBrowserWebviewIds).
-    const guestIds = pages.length === 0 ? [tab.id] : pages.map((page) => page.id)
-    for (const guestId of guestIds) {
-      destroyRemovedBrowserWebview(guestId)
-    }
+  const guestIds = worktreeBrowserGuestPageIds(
+    browserTabsByWorktree[worktreeId] ?? [],
+    browserPagesByWorkspace
+  )
+  for (const guestId of guestIds) {
+    destroyRemovedBrowserWebview(guestId)
   }
 }
 

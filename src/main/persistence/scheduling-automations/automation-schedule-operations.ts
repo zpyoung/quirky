@@ -1,6 +1,7 @@
 import type { Automation } from '../../../shared/automations-types'
 import type { PersistedState } from '../../../shared/persisted-state-types'
 import {
+  isNextRunOutsideZoneSchedule,
   latestAutomationOccurrenceAtOrBefore,
   nextAutomationOccurrenceAfter
 } from '../../../shared/automation-schedule-occurrences'
@@ -16,7 +17,12 @@ export function advanceAutomationNextRun(
     throw new Error('Automation not found.')
   }
   const current = state.automations[index]
-  const nextRunAt = nextAutomationOccurrenceAfter(current.rrule, current.dtstart, now)
+  const nextRunAt = nextAutomationOccurrenceAfter(
+    current.rrule,
+    current.dtstart,
+    now,
+    current.timezone
+  )
   const updated = { ...current, nextRunAt, updatedAt: now }
   // Replaced, not patched in place: the list projection caches on array identity.
   state.automations = state.automations.map((entry) => (entry.id === id ? updated : entry))
@@ -28,5 +34,33 @@ export function getLatestAutomationOccurrence(
   automation: Automation,
   now = Date.now()
 ): number | null {
-  return latestAutomationOccurrenceAtOrBefore(automation.rrule, automation.dtstart, now)
+  return latestAutomationOccurrenceAtOrBefore(
+    automation.rrule,
+    automation.dtstart,
+    now,
+    automation.timezone
+  )
+}
+
+/** Moves next runs that earlier builds computed on the host's clock onto each automation's zone. */
+export function realignZonedNextRuns(
+  automations: Automation[],
+  now = Date.now()
+): { automations: Automation[]; changed: boolean } {
+  let changed = false
+  const realigned = automations.map((automation) => {
+    const { rrule, dtstart, timezone, nextRunAt } = automation
+    if (!automation.enabled || !isNextRunOutsideZoneSchedule(automation, nextRunAt)) {
+      return automation
+    }
+    try {
+      // From the saved run when it is past, so a run missed while Quirky was closed still catches up.
+      const next = nextAutomationOccurrenceAfter(rrule, dtstart, Math.min(now, nextRunAt), timezone)
+      changed = true
+      return { ...automation, nextRunAt: next }
+    } catch {
+      return automation
+    }
+  })
+  return { automations: realigned, changed }
 }
