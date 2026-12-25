@@ -1,5 +1,5 @@
 diff --git a/dist/index.cjs b/dist/index.cjs
-index 283575c0a81fa24ea2d73cb8096de05bce7ab26b..50bbe8a2f54ddefad922e8142154f954060a1e52 100644
+index 283575c0a81fa24ea2d73cb8096de05bce7ab26b..491e4c05fdc1a1be8d72db270ecafcf86b0f2e88 100644
 --- a/dist/index.cjs
 +++ b/dist/index.cjs
 @@ -245,10 +245,9 @@ const ROMAN_NUMERALS = [
@@ -52,11 +52,11 @@ index 283575c0a81fa24ea2d73cb8096de05bce7ab26b..50bbe8a2f54ddefad922e8142154f954
 +	}
 +	return column;
 +}
-+/** Quirky patch: removes up to `columns` of leading whitespace, keeping the rest of a tab it cuts as spaces. */
-+function dedentColumns(line, columns) {
++/** Quirky patch: removes up to `columns` of leading whitespace and turns tabs before `spacesUntil` into spaces. */
++function dedentColumns(line, columns, spacesUntil = columns) {
 +	let column = 0;
 +	let index = 0;
-+	while (column < columns && /\s/.test(line.charAt(index))) {
++	while (column < spacesUntil && /\s/.test(line.charAt(index))) {
 +		column += line[index] === "\t" ? 4 - column % 4 : 1;
 +		index += 1;
 +	}
@@ -80,13 +80,14 @@ index 283575c0a81fa24ea2d73cb8096de05bce7ab26b..50bbe8a2f54ddefad922e8142154f954
  		const number = parseInt(marker, 10);
  		const markerType = isNaN(number) ? detectMarkerType(marker) : void 0;
  		const itemNumber = isNaN(number) ? markerToStart(marker) : number;
-@@ -830,29 +845,39 @@ function collectOrderedListItems(lines) {
+@@ -830,29 +845,42 @@ function collectOrderedListItems(lines) {
  		let nextLineIndex = currentLineIndex + 1;
  		const itemLines = [line];
  		let sawBlankLine = false;
 +		const markerEnd = indentLevel + marker.length + 1;
 +		const contentColumn = indentColumns(line.replace(/\S+/, (text) => " ".repeat(text.length)));
 +		let contentIndent = content.trim() === "" || contentColumn - markerEnd > 4 ? markerEnd + 1 : contentColumn;
++		let hasNestedItem = false;
 +		let fence = null;
  		while (nextLineIndex < lines.length) {
  			const nextLine = lines[nextLineIndex];
@@ -103,15 +104,17 @@ index 283575c0a81fa24ea2d73cb8096de05bce7ab26b..50bbe8a2f54ddefad922e8142154f954
 -				const leadingWhitespace = nextLine.length - nextLine.trimStart().length;
 -				const contentIndent = indentLevel + marker.length + 1;
 +			} else if (nextIndent > indentLevel) {
++				const text = nextLine.trimStart();
++				const startsNestedItem = !fence && (isOrderedItem || PARAGRAPH_INTERRUPTERS.bulletItem.test(text));
++				hasNestedItem ||= startsNestedItem;
  				itemLines.push(nextLine);
 -				itemContentLines.push(nextLine.slice(Math.min(leadingWhitespace, contentIndent)));
-+				itemContentLines.push(dedentColumns(nextLine, Math.min(contentIndent, fence?.indent ?? contentIndent)));
-+				const text = nextLine.trimStart();
++				itemContentLines.push(dedentColumns(nextLine, Math.min(contentIndent, fence?.indent ?? contentIndent), fence?.indent ?? (hasNestedItem ? Infinity : contentIndent)));
 +				const fenceMarker = text.match(/^(?:`{3,}(?=[^`]*$)|~{3,})/)?.[0];
 +				if (fence) {
 +					if (fenceMarker?.startsWith(fence.marker) && text.trimEnd() === fenceMarker) fence = null;
 +				} else if (fenceMarker) fence = { marker: fenceMarker, indent: nextIndent };
-+				else if (isOrderedItem || PARAGRAPH_INTERRUPTERS.bulletItem.test(text)) contentIndent = Math.min(contentIndent, nextIndent);
++				else if (startsNestedItem) contentIndent = Math.min(contentIndent, nextIndent);
  				nextLineIndex += 1;
  			} else {
 -				if (sawBlankLine || interruptsLazyContinuation(nextLine)) break;
@@ -128,7 +131,7 @@ index 283575c0a81fa24ea2d73cb8096de05bce7ab26b..50bbe8a2f54ddefad922e8142154f954
  			number: itemNumber,
  			type: markerType,
  			content: itemContentLines.join("\n").trim(),
-@@ -897,6 +922,41 @@ function parsePlainTextOrderedListPaste(text) {
+@@ -897,6 +925,41 @@ function parsePlainTextOrderedListPaste(text) {
  	};
  }
  /**
@@ -170,7 +173,7 @@ index 283575c0a81fa24ea2d73cb8096de05bce7ab26b..50bbe8a2f54ddefad922e8142154f954
  * Recursively builds a nested structure from a flat array of list items
  * based on their indentation levels. Creates proper markdown tokens with
  * nested lists where appropriate.
-@@ -920,7 +980,7 @@ function buildNestedStructure(items, baseIndent, lexer) {
+@@ -920,7 +983,7 @@ function buildNestedStructure(items, baseIndent, lexer) {
  				raw: mainText,
  				tokens: lexer.inlineTokens(mainText)
  			});
@@ -179,7 +182,7 @@ index 283575c0a81fa24ea2d73cb8096de05bce7ab26b..50bbe8a2f54ddefad922e8142154f954
  			if (additionalContent) {
  				const blockTokens = lexer.blockTokens(additionalContent);
  				tokens.push(...blockTokens);
-@@ -1076,7 +1136,8 @@ const OrderedList = _tiptap_core.Node.create({
+@@ -1076,7 +1139,8 @@ const OrderedList = _tiptap_core.Node.create({
  	markdownTokenName: "list",
  	parseMarkdown: (token, helpers) => {
  		if (token.type !== "list" || !token.ordered) return [];
@@ -189,7 +192,7 @@ index 283575c0a81fa24ea2d73cb8096de05bce7ab26b..50bbe8a2f54ddefad922e8142154f954
  		const typeValue = token.typeMarker;
  		const content = token.items ? parseListItems(token.items, helpers) : [];
  		const attrs = {};
-@@ -1110,7 +1171,8 @@ const OrderedList = _tiptap_core.Node.create({
+@@ -1110,7 +1174,8 @@ const OrderedList = _tiptap_core.Node.create({
  			return {
  				type: "list",
  				ordered: true,
@@ -200,7 +203,7 @@ index 283575c0a81fa24ea2d73cb8096de05bce7ab26b..50bbe8a2f54ddefad922e8142154f954
  				items,
  				raw: lines.slice(0, consumed).join("\n")
 diff --git a/dist/index.js b/dist/index.js
-index 1fa29e72a755ce527b1840765bbe44e80df38c3d..824c36bf395ee8e9e7106b04da0832ac4e622210 100644
+index 1fa29e72a755ce527b1840765bbe44e80df38c3d..39a02bd6e2e719f4057eb61bbe6d42e5a2a93a15 100644
 --- a/dist/index.js
 +++ b/dist/index.js
 @@ -233,10 +233,9 @@ const ROMAN_NUMERALS = [
@@ -253,11 +256,11 @@ index 1fa29e72a755ce527b1840765bbe44e80df38c3d..824c36bf395ee8e9e7106b04da0832ac
 +	}
 +	return column;
 +}
-+/** Quirky patch: removes up to `columns` of leading whitespace, keeping the rest of a tab it cuts as spaces. */
-+function dedentColumns(line, columns) {
++/** Quirky patch: removes up to `columns` of leading whitespace and turns tabs before `spacesUntil` into spaces. */
++function dedentColumns(line, columns, spacesUntil = columns) {
 +	let column = 0;
 +	let index = 0;
-+	while (column < columns && /\s/.test(line.charAt(index))) {
++	while (column < spacesUntil && /\s/.test(line.charAt(index))) {
 +		column += line[index] === "\t" ? 4 - column % 4 : 1;
 +		index += 1;
 +	}
@@ -281,13 +284,14 @@ index 1fa29e72a755ce527b1840765bbe44e80df38c3d..824c36bf395ee8e9e7106b04da0832ac
  		const number = parseInt(marker, 10);
  		const markerType = isNaN(number) ? detectMarkerType(marker) : void 0;
  		const itemNumber = isNaN(number) ? markerToStart(marker) : number;
-@@ -818,29 +833,39 @@ function collectOrderedListItems(lines) {
+@@ -818,29 +833,42 @@ function collectOrderedListItems(lines) {
  		let nextLineIndex = currentLineIndex + 1;
  		const itemLines = [line];
  		let sawBlankLine = false;
 +		const markerEnd = indentLevel + marker.length + 1;
 +		const contentColumn = indentColumns(line.replace(/\S+/, (text) => " ".repeat(text.length)));
 +		let contentIndent = content.trim() === "" || contentColumn - markerEnd > 4 ? markerEnd + 1 : contentColumn;
++		let hasNestedItem = false;
 +		let fence = null;
  		while (nextLineIndex < lines.length) {
  			const nextLine = lines[nextLineIndex];
@@ -304,15 +308,17 @@ index 1fa29e72a755ce527b1840765bbe44e80df38c3d..824c36bf395ee8e9e7106b04da0832ac
 -				const leadingWhitespace = nextLine.length - nextLine.trimStart().length;
 -				const contentIndent = indentLevel + marker.length + 1;
 +			} else if (nextIndent > indentLevel) {
++				const text = nextLine.trimStart();
++				const startsNestedItem = !fence && (isOrderedItem || PARAGRAPH_INTERRUPTERS.bulletItem.test(text));
++				hasNestedItem ||= startsNestedItem;
  				itemLines.push(nextLine);
 -				itemContentLines.push(nextLine.slice(Math.min(leadingWhitespace, contentIndent)));
-+				itemContentLines.push(dedentColumns(nextLine, Math.min(contentIndent, fence?.indent ?? contentIndent)));
-+				const text = nextLine.trimStart();
++				itemContentLines.push(dedentColumns(nextLine, Math.min(contentIndent, fence?.indent ?? contentIndent), fence?.indent ?? (hasNestedItem ? Infinity : contentIndent)));
 +				const fenceMarker = text.match(/^(?:`{3,}(?=[^`]*$)|~{3,})/)?.[0];
 +				if (fence) {
 +					if (fenceMarker?.startsWith(fence.marker) && text.trimEnd() === fenceMarker) fence = null;
 +				} else if (fenceMarker) fence = { marker: fenceMarker, indent: nextIndent };
-+				else if (isOrderedItem || PARAGRAPH_INTERRUPTERS.bulletItem.test(text)) contentIndent = Math.min(contentIndent, nextIndent);
++				else if (startsNestedItem) contentIndent = Math.min(contentIndent, nextIndent);
  				nextLineIndex += 1;
  			} else {
 -				if (sawBlankLine || interruptsLazyContinuation(nextLine)) break;
@@ -329,7 +335,7 @@ index 1fa29e72a755ce527b1840765bbe44e80df38c3d..824c36bf395ee8e9e7106b04da0832ac
  			number: itemNumber,
  			type: markerType,
  			content: itemContentLines.join("\n").trim(),
-@@ -885,6 +910,41 @@ function parsePlainTextOrderedListPaste(text) {
+@@ -885,6 +913,41 @@ function parsePlainTextOrderedListPaste(text) {
  	};
  }
  /**
@@ -371,7 +377,7 @@ index 1fa29e72a755ce527b1840765bbe44e80df38c3d..824c36bf395ee8e9e7106b04da0832ac
  * Recursively builds a nested structure from a flat array of list items
  * based on their indentation levels. Creates proper markdown tokens with
  * nested lists where appropriate.
-@@ -908,7 +968,7 @@ function buildNestedStructure(items, baseIndent, lexer) {
+@@ -908,7 +971,7 @@ function buildNestedStructure(items, baseIndent, lexer) {
  				raw: mainText,
  				tokens: lexer.inlineTokens(mainText)
  			});
@@ -380,7 +386,7 @@ index 1fa29e72a755ce527b1840765bbe44e80df38c3d..824c36bf395ee8e9e7106b04da0832ac
  			if (additionalContent) {
  				const blockTokens = lexer.blockTokens(additionalContent);
  				tokens.push(...blockTokens);
-@@ -1064,7 +1124,8 @@ const OrderedList = Node.create({
+@@ -1064,7 +1127,8 @@ const OrderedList = Node.create({
  	markdownTokenName: "list",
  	parseMarkdown: (token, helpers) => {
  		if (token.type !== "list" || !token.ordered) return [];
@@ -390,7 +396,7 @@ index 1fa29e72a755ce527b1840765bbe44e80df38c3d..824c36bf395ee8e9e7106b04da0832ac
  		const typeValue = token.typeMarker;
  		const content = token.items ? parseListItems(token.items, helpers) : [];
  		const attrs = {};
-@@ -1098,7 +1159,8 @@ const OrderedList = Node.create({
+@@ -1098,7 +1162,8 @@ const OrderedList = Node.create({
  			return {
  				type: "list",
  				ordered: true,
@@ -431,7 +437,7 @@ index 5d9fdc2674d8da66d895e843565c48c3ea61d62a..f50a012dc906ab29e2c2407228d322ca
  			}
  			return "- ";
 diff --git a/dist/kit/index.cjs b/dist/kit/index.cjs
-index a1f217bd0eb67c84404a4e4b447379eaf3a7f367..9997991a277abba02aa670302446e9c6f6c3d700 100644
+index a1f217bd0eb67c84404a4e4b447379eaf3a7f367..2ccda6371c72e800379612fcc69e6a4b09912162 100644
 --- a/dist/kit/index.cjs
 +++ b/dist/kit/index.cjs
 @@ -233,10 +233,9 @@ const ROMAN_NUMERALS = [
@@ -484,11 +490,11 @@ index a1f217bd0eb67c84404a4e4b447379eaf3a7f367..9997991a277abba02aa670302446e9c6
 +	}
 +	return column;
 +}
-+/** Quirky patch: removes up to `columns` of leading whitespace, keeping the rest of a tab it cuts as spaces. */
-+function dedentColumns(line, columns) {
++/** Quirky patch: removes up to `columns` of leading whitespace and turns tabs before `spacesUntil` into spaces. */
++function dedentColumns(line, columns, spacesUntil = columns) {
 +	let column = 0;
 +	let index = 0;
-+	while (column < columns && /\s/.test(line.charAt(index))) {
++	while (column < spacesUntil && /\s/.test(line.charAt(index))) {
 +		column += line[index] === "\t" ? 4 - column % 4 : 1;
 +		index += 1;
 +	}
@@ -512,13 +518,14 @@ index a1f217bd0eb67c84404a4e4b447379eaf3a7f367..9997991a277abba02aa670302446e9c6
  		const number = parseInt(marker, 10);
  		const markerType = isNaN(number) ? detectMarkerType(marker) : void 0;
  		const itemNumber = isNaN(number) ? markerToStart(marker) : number;
-@@ -772,29 +787,39 @@ function collectOrderedListItems(lines) {
+@@ -772,29 +787,42 @@ function collectOrderedListItems(lines) {
  		let nextLineIndex = currentLineIndex + 1;
  		const itemLines = [line];
  		let sawBlankLine = false;
 +		const markerEnd = indentLevel + marker.length + 1;
 +		const contentColumn = indentColumns(line.replace(/\S+/, (text) => " ".repeat(text.length)));
 +		let contentIndent = content.trim() === "" || contentColumn - markerEnd > 4 ? markerEnd + 1 : contentColumn;
++		let hasNestedItem = false;
 +		let fence = null;
  		while (nextLineIndex < lines.length) {
  			const nextLine = lines[nextLineIndex];
@@ -535,15 +542,17 @@ index a1f217bd0eb67c84404a4e4b447379eaf3a7f367..9997991a277abba02aa670302446e9c6
 -				const leadingWhitespace = nextLine.length - nextLine.trimStart().length;
 -				const contentIndent = indentLevel + marker.length + 1;
 +			} else if (nextIndent > indentLevel) {
++				const text = nextLine.trimStart();
++				const startsNestedItem = !fence && (isOrderedItem || PARAGRAPH_INTERRUPTERS.bulletItem.test(text));
++				hasNestedItem ||= startsNestedItem;
  				itemLines.push(nextLine);
 -				itemContentLines.push(nextLine.slice(Math.min(leadingWhitespace, contentIndent)));
-+				itemContentLines.push(dedentColumns(nextLine, Math.min(contentIndent, fence?.indent ?? contentIndent)));
-+				const text = nextLine.trimStart();
++				itemContentLines.push(dedentColumns(nextLine, Math.min(contentIndent, fence?.indent ?? contentIndent), fence?.indent ?? (hasNestedItem ? Infinity : contentIndent)));
 +				const fenceMarker = text.match(/^(?:`{3,}(?=[^`]*$)|~{3,})/)?.[0];
 +				if (fence) {
 +					if (fenceMarker?.startsWith(fence.marker) && text.trimEnd() === fenceMarker) fence = null;
 +				} else if (fenceMarker) fence = { marker: fenceMarker, indent: nextIndent };
-+				else if (isOrderedItem || PARAGRAPH_INTERRUPTERS.bulletItem.test(text)) contentIndent = Math.min(contentIndent, nextIndent);
++				else if (startsNestedItem) contentIndent = Math.min(contentIndent, nextIndent);
  				nextLineIndex += 1;
  			} else {
 -				if (sawBlankLine || interruptsLazyContinuation(nextLine)) break;
@@ -560,7 +569,7 @@ index a1f217bd0eb67c84404a4e4b447379eaf3a7f367..9997991a277abba02aa670302446e9c6
  			number: itemNumber,
  			type: markerType,
  			content: itemContentLines.join("\n").trim(),
-@@ -839,6 +864,41 @@ function parsePlainTextOrderedListPaste(text) {
+@@ -839,6 +867,41 @@ function parsePlainTextOrderedListPaste(text) {
  	};
  }
  /**
@@ -602,7 +611,7 @@ index a1f217bd0eb67c84404a4e4b447379eaf3a7f367..9997991a277abba02aa670302446e9c6
  * Recursively builds a nested structure from a flat array of list items
  * based on their indentation levels. Creates proper markdown tokens with
  * nested lists where appropriate.
-@@ -862,7 +922,7 @@ function buildNestedStructure(items, baseIndent, lexer) {
+@@ -862,7 +925,7 @@ function buildNestedStructure(items, baseIndent, lexer) {
  				raw: mainText,
  				tokens: lexer.inlineTokens(mainText)
  			});
@@ -611,7 +620,7 @@ index a1f217bd0eb67c84404a4e4b447379eaf3a7f367..9997991a277abba02aa670302446e9c6
  			if (additionalContent) {
  				const blockTokens = lexer.blockTokens(additionalContent);
  				tokens.push(...blockTokens);
-@@ -1018,7 +1078,8 @@ const OrderedList = _tiptap_core.Node.create({
+@@ -1018,7 +1081,8 @@ const OrderedList = _tiptap_core.Node.create({
  	markdownTokenName: "list",
  	parseMarkdown: (token, helpers) => {
  		if (token.type !== "list" || !token.ordered) return [];
@@ -621,7 +630,7 @@ index a1f217bd0eb67c84404a4e4b447379eaf3a7f367..9997991a277abba02aa670302446e9c6
  		const typeValue = token.typeMarker;
  		const content = token.items ? parseListItems(token.items, helpers) : [];
  		const attrs = {};
-@@ -1052,7 +1113,8 @@ const OrderedList = _tiptap_core.Node.create({
+@@ -1052,7 +1116,8 @@ const OrderedList = _tiptap_core.Node.create({
  			return {
  				type: "list",
  				ordered: true,
@@ -632,7 +641,7 @@ index a1f217bd0eb67c84404a4e4b447379eaf3a7f367..9997991a277abba02aa670302446e9c6
  				items,
  				raw: lines.slice(0, consumed).join("\n")
 diff --git a/dist/kit/index.js b/dist/kit/index.js
-index ee2b2a9114cb40daa6061340ccd80d128c2981ba..c32fed96865a893485ca124662eac4ca5ce6f770 100644
+index ee2b2a9114cb40daa6061340ccd80d128c2981ba..84d1bbda61bb4a17a59edc35672b4ed24d62121f 100644
 --- a/dist/kit/index.js
 +++ b/dist/kit/index.js
 @@ -232,10 +232,9 @@ const ROMAN_NUMERALS = [
@@ -685,11 +694,11 @@ index ee2b2a9114cb40daa6061340ccd80d128c2981ba..c32fed96865a893485ca124662eac4ca
 +	}
 +	return column;
 +}
-+/** Quirky patch: removes up to `columns` of leading whitespace, keeping the rest of a tab it cuts as spaces. */
-+function dedentColumns(line, columns) {
++/** Quirky patch: removes up to `columns` of leading whitespace and turns tabs before `spacesUntil` into spaces. */
++function dedentColumns(line, columns, spacesUntil = columns) {
 +	let column = 0;
 +	let index = 0;
-+	while (column < columns && /\s/.test(line.charAt(index))) {
++	while (column < spacesUntil && /\s/.test(line.charAt(index))) {
 +		column += line[index] === "\t" ? 4 - column % 4 : 1;
 +		index += 1;
 +	}
@@ -713,13 +722,14 @@ index ee2b2a9114cb40daa6061340ccd80d128c2981ba..c32fed96865a893485ca124662eac4ca
  		const number = parseInt(marker, 10);
  		const markerType = isNaN(number) ? detectMarkerType(marker) : void 0;
  		const itemNumber = isNaN(number) ? markerToStart(marker) : number;
-@@ -771,29 +786,39 @@ function collectOrderedListItems(lines) {
+@@ -771,29 +786,42 @@ function collectOrderedListItems(lines) {
  		let nextLineIndex = currentLineIndex + 1;
  		const itemLines = [line];
  		let sawBlankLine = false;
 +		const markerEnd = indentLevel + marker.length + 1;
 +		const contentColumn = indentColumns(line.replace(/\S+/, (text) => " ".repeat(text.length)));
 +		let contentIndent = content.trim() === "" || contentColumn - markerEnd > 4 ? markerEnd + 1 : contentColumn;
++		let hasNestedItem = false;
 +		let fence = null;
  		while (nextLineIndex < lines.length) {
  			const nextLine = lines[nextLineIndex];
@@ -736,15 +746,17 @@ index ee2b2a9114cb40daa6061340ccd80d128c2981ba..c32fed96865a893485ca124662eac4ca
 -				const leadingWhitespace = nextLine.length - nextLine.trimStart().length;
 -				const contentIndent = indentLevel + marker.length + 1;
 +			} else if (nextIndent > indentLevel) {
++				const text = nextLine.trimStart();
++				const startsNestedItem = !fence && (isOrderedItem || PARAGRAPH_INTERRUPTERS.bulletItem.test(text));
++				hasNestedItem ||= startsNestedItem;
  				itemLines.push(nextLine);
 -				itemContentLines.push(nextLine.slice(Math.min(leadingWhitespace, contentIndent)));
-+				itemContentLines.push(dedentColumns(nextLine, Math.min(contentIndent, fence?.indent ?? contentIndent)));
-+				const text = nextLine.trimStart();
++				itemContentLines.push(dedentColumns(nextLine, Math.min(contentIndent, fence?.indent ?? contentIndent), fence?.indent ?? (hasNestedItem ? Infinity : contentIndent)));
 +				const fenceMarker = text.match(/^(?:`{3,}(?=[^`]*$)|~{3,})/)?.[0];
 +				if (fence) {
 +					if (fenceMarker?.startsWith(fence.marker) && text.trimEnd() === fenceMarker) fence = null;
 +				} else if (fenceMarker) fence = { marker: fenceMarker, indent: nextIndent };
-+				else if (isOrderedItem || PARAGRAPH_INTERRUPTERS.bulletItem.test(text)) contentIndent = Math.min(contentIndent, nextIndent);
++				else if (startsNestedItem) contentIndent = Math.min(contentIndent, nextIndent);
  				nextLineIndex += 1;
  			} else {
 -				if (sawBlankLine || interruptsLazyContinuation(nextLine)) break;
@@ -761,7 +773,7 @@ index ee2b2a9114cb40daa6061340ccd80d128c2981ba..c32fed96865a893485ca124662eac4ca
  			number: itemNumber,
  			type: markerType,
  			content: itemContentLines.join("\n").trim(),
-@@ -838,6 +863,41 @@ function parsePlainTextOrderedListPaste(text) {
+@@ -838,6 +866,41 @@ function parsePlainTextOrderedListPaste(text) {
  	};
  }
  /**
@@ -803,7 +815,7 @@ index ee2b2a9114cb40daa6061340ccd80d128c2981ba..c32fed96865a893485ca124662eac4ca
  * Recursively builds a nested structure from a flat array of list items
  * based on their indentation levels. Creates proper markdown tokens with
  * nested lists where appropriate.
-@@ -861,7 +921,7 @@ function buildNestedStructure(items, baseIndent, lexer) {
+@@ -861,7 +924,7 @@ function buildNestedStructure(items, baseIndent, lexer) {
  				raw: mainText,
  				tokens: lexer.inlineTokens(mainText)
  			});
@@ -812,7 +824,7 @@ index ee2b2a9114cb40daa6061340ccd80d128c2981ba..c32fed96865a893485ca124662eac4ca
  			if (additionalContent) {
  				const blockTokens = lexer.blockTokens(additionalContent);
  				tokens.push(...blockTokens);
-@@ -1017,7 +1077,8 @@ const OrderedList = Node.create({
+@@ -1017,7 +1080,8 @@ const OrderedList = Node.create({
  	markdownTokenName: "list",
  	parseMarkdown: (token, helpers) => {
  		if (token.type !== "list" || !token.ordered) return [];
@@ -822,7 +834,7 @@ index ee2b2a9114cb40daa6061340ccd80d128c2981ba..c32fed96865a893485ca124662eac4ca
  		const typeValue = token.typeMarker;
  		const content = token.items ? parseListItems(token.items, helpers) : [];
  		const attrs = {};
-@@ -1051,7 +1112,8 @@ const OrderedList = Node.create({
+@@ -1051,7 +1115,8 @@ const OrderedList = Node.create({
  			return {
  				type: "list",
  				ordered: true,
@@ -833,7 +845,7 @@ index ee2b2a9114cb40daa6061340ccd80d128c2981ba..c32fed96865a893485ca124662eac4ca
  				items,
  				raw: lines.slice(0, consumed).join("\n")
 diff --git a/dist/ordered-list/index.cjs b/dist/ordered-list/index.cjs
-index 9373d830293b67e463c9764cec5bacd8c189b473..8fd814be08a4978fc31440cec4087b5b5d59ed1e 100644
+index 9373d830293b67e463c9764cec5bacd8c189b473..ef48c7e1659539639043f29ef4339b6819785cc8 100644
 --- a/dist/ordered-list/index.cjs
 +++ b/dist/ordered-list/index.cjs
 @@ -19,10 +19,9 @@ const ROMAN_NUMERALS = [
@@ -875,11 +887,11 @@ index 9373d830293b67e463c9764cec5bacd8c189b473..8fd814be08a4978fc31440cec4087b5b
 +	}
 +	return column;
 +}
-+/** Quirky patch: removes up to `columns` of leading whitespace, keeping the rest of a tab it cuts as spaces. */
-+function dedentColumns(line, columns) {
++/** Quirky patch: removes up to `columns` of leading whitespace and turns tabs before `spacesUntil` into spaces. */
++function dedentColumns(line, columns, spacesUntil = columns) {
 +	let column = 0;
 +	let index = 0;
-+	while (column < columns && /\s/.test(line.charAt(index))) {
++	while (column < spacesUntil && /\s/.test(line.charAt(index))) {
 +		column += line[index] === "\t" ? 4 - column % 4 : 1;
 +		index += 1;
 +	}
@@ -903,13 +915,14 @@ index 9373d830293b67e463c9764cec5bacd8c189b473..8fd814be08a4978fc31440cec4087b5b
  		const number = parseInt(marker, 10);
  		const markerType = isNaN(number) ? detectMarkerType(marker) : void 0;
  		const itemNumber = isNaN(number) ? markerToStart(marker) : number;
-@@ -266,29 +279,39 @@ function collectOrderedListItems(lines) {
+@@ -266,29 +279,42 @@ function collectOrderedListItems(lines) {
  		let nextLineIndex = currentLineIndex + 1;
  		const itemLines = [line];
  		let sawBlankLine = false;
 +		const markerEnd = indentLevel + marker.length + 1;
 +		const contentColumn = indentColumns(line.replace(/\S+/, (text) => " ".repeat(text.length)));
 +		let contentIndent = content.trim() === "" || contentColumn - markerEnd > 4 ? markerEnd + 1 : contentColumn;
++		let hasNestedItem = false;
 +		let fence = null;
  		while (nextLineIndex < lines.length) {
  			const nextLine = lines[nextLineIndex];
@@ -926,15 +939,17 @@ index 9373d830293b67e463c9764cec5bacd8c189b473..8fd814be08a4978fc31440cec4087b5b
 -				const leadingWhitespace = nextLine.length - nextLine.trimStart().length;
 -				const contentIndent = indentLevel + marker.length + 1;
 +			} else if (nextIndent > indentLevel) {
++				const text = nextLine.trimStart();
++				const startsNestedItem = !fence && (isOrderedItem || PARAGRAPH_INTERRUPTERS.bulletItem.test(text));
++				hasNestedItem ||= startsNestedItem;
  				itemLines.push(nextLine);
 -				itemContentLines.push(nextLine.slice(Math.min(leadingWhitespace, contentIndent)));
-+				itemContentLines.push(dedentColumns(nextLine, Math.min(contentIndent, fence?.indent ?? contentIndent)));
-+				const text = nextLine.trimStart();
++				itemContentLines.push(dedentColumns(nextLine, Math.min(contentIndent, fence?.indent ?? contentIndent), fence?.indent ?? (hasNestedItem ? Infinity : contentIndent)));
 +				const fenceMarker = text.match(/^(?:`{3,}(?=[^`]*$)|~{3,})/)?.[0];
 +				if (fence) {
 +					if (fenceMarker?.startsWith(fence.marker) && text.trimEnd() === fenceMarker) fence = null;
 +				} else if (fenceMarker) fence = { marker: fenceMarker, indent: nextIndent };
-+				else if (isOrderedItem || PARAGRAPH_INTERRUPTERS.bulletItem.test(text)) contentIndent = Math.min(contentIndent, nextIndent);
++				else if (startsNestedItem) contentIndent = Math.min(contentIndent, nextIndent);
  				nextLineIndex += 1;
  			} else {
 -				if (sawBlankLine || interruptsLazyContinuation(nextLine)) break;
@@ -951,7 +966,7 @@ index 9373d830293b67e463c9764cec5bacd8c189b473..8fd814be08a4978fc31440cec4087b5b
  			number: itemNumber,
  			type: markerType,
  			content: itemContentLines.join("\n").trim(),
-@@ -333,6 +356,41 @@ function parsePlainTextOrderedListPaste(text) {
+@@ -333,6 +359,41 @@ function parsePlainTextOrderedListPaste(text) {
  	};
  }
  /**
@@ -993,7 +1008,7 @@ index 9373d830293b67e463c9764cec5bacd8c189b473..8fd814be08a4978fc31440cec4087b5b
  * Recursively builds a nested structure from a flat array of list items
  * based on their indentation levels. Creates proper markdown tokens with
  * nested lists where appropriate.
-@@ -356,7 +414,7 @@ function buildNestedStructure(items, baseIndent, lexer) {
+@@ -356,7 +417,7 @@ function buildNestedStructure(items, baseIndent, lexer) {
  				raw: mainText,
  				tokens: lexer.inlineTokens(mainText)
  			});
@@ -1002,7 +1017,7 @@ index 9373d830293b67e463c9764cec5bacd8c189b473..8fd814be08a4978fc31440cec4087b5b
  			if (additionalContent) {
  				const blockTokens = lexer.blockTokens(additionalContent);
  				tokens.push(...blockTokens);
-@@ -512,7 +570,8 @@ const OrderedList = _tiptap_core.Node.create({
+@@ -512,7 +573,8 @@ const OrderedList = _tiptap_core.Node.create({
  	markdownTokenName: "list",
  	parseMarkdown: (token, helpers) => {
  		if (token.type !== "list" || !token.ordered) return [];
@@ -1012,7 +1027,7 @@ index 9373d830293b67e463c9764cec5bacd8c189b473..8fd814be08a4978fc31440cec4087b5b
  		const typeValue = token.typeMarker;
  		const content = token.items ? parseListItems(token.items, helpers) : [];
  		const attrs = {};
-@@ -546,7 +605,8 @@ const OrderedList = _tiptap_core.Node.create({
+@@ -546,7 +608,8 @@ const OrderedList = _tiptap_core.Node.create({
  			return {
  				type: "list",
  				ordered: true,
@@ -1023,7 +1038,7 @@ index 9373d830293b67e463c9764cec5bacd8c189b473..8fd814be08a4978fc31440cec4087b5b
  				items,
  				raw: lines.slice(0, consumed).join("\n")
 diff --git a/dist/ordered-list/index.js b/dist/ordered-list/index.js
-index ace73267067e8c785e080cbf5bc6655a0527aa36..0396ad86c0cc0dc24bd5a133c63c0cea11e78f6f 100644
+index ace73267067e8c785e080cbf5bc6655a0527aa36..6f42e984baeab5577f1fa2623f2e8faa9dd6aee2 100644
 --- a/dist/ordered-list/index.js
 +++ b/dist/ordered-list/index.js
 @@ -18,10 +18,9 @@ const ROMAN_NUMERALS = [
@@ -1065,11 +1080,11 @@ index ace73267067e8c785e080cbf5bc6655a0527aa36..0396ad86c0cc0dc24bd5a133c63c0cea
 +	}
 +	return column;
 +}
-+/** Quirky patch: removes up to `columns` of leading whitespace, keeping the rest of a tab it cuts as spaces. */
-+function dedentColumns(line, columns) {
++/** Quirky patch: removes up to `columns` of leading whitespace and turns tabs before `spacesUntil` into spaces. */
++function dedentColumns(line, columns, spacesUntil = columns) {
 +	let column = 0;
 +	let index = 0;
-+	while (column < columns && /\s/.test(line.charAt(index))) {
++	while (column < spacesUntil && /\s/.test(line.charAt(index))) {
 +		column += line[index] === "\t" ? 4 - column % 4 : 1;
 +		index += 1;
 +	}
@@ -1093,13 +1108,14 @@ index ace73267067e8c785e080cbf5bc6655a0527aa36..0396ad86c0cc0dc24bd5a133c63c0cea
  		const number = parseInt(marker, 10);
  		const markerType = isNaN(number) ? detectMarkerType(marker) : void 0;
  		const itemNumber = isNaN(number) ? markerToStart(marker) : number;
-@@ -265,29 +278,39 @@ function collectOrderedListItems(lines) {
+@@ -265,29 +278,42 @@ function collectOrderedListItems(lines) {
  		let nextLineIndex = currentLineIndex + 1;
  		const itemLines = [line];
  		let sawBlankLine = false;
 +		const markerEnd = indentLevel + marker.length + 1;
 +		const contentColumn = indentColumns(line.replace(/\S+/, (text) => " ".repeat(text.length)));
 +		let contentIndent = content.trim() === "" || contentColumn - markerEnd > 4 ? markerEnd + 1 : contentColumn;
++		let hasNestedItem = false;
 +		let fence = null;
  		while (nextLineIndex < lines.length) {
  			const nextLine = lines[nextLineIndex];
@@ -1116,15 +1132,17 @@ index ace73267067e8c785e080cbf5bc6655a0527aa36..0396ad86c0cc0dc24bd5a133c63c0cea
 -				const leadingWhitespace = nextLine.length - nextLine.trimStart().length;
 -				const contentIndent = indentLevel + marker.length + 1;
 +			} else if (nextIndent > indentLevel) {
++				const text = nextLine.trimStart();
++				const startsNestedItem = !fence && (isOrderedItem || PARAGRAPH_INTERRUPTERS.bulletItem.test(text));
++				hasNestedItem ||= startsNestedItem;
  				itemLines.push(nextLine);
 -				itemContentLines.push(nextLine.slice(Math.min(leadingWhitespace, contentIndent)));
-+				itemContentLines.push(dedentColumns(nextLine, Math.min(contentIndent, fence?.indent ?? contentIndent)));
-+				const text = nextLine.trimStart();
++				itemContentLines.push(dedentColumns(nextLine, Math.min(contentIndent, fence?.indent ?? contentIndent), fence?.indent ?? (hasNestedItem ? Infinity : contentIndent)));
 +				const fenceMarker = text.match(/^(?:`{3,}(?=[^`]*$)|~{3,})/)?.[0];
 +				if (fence) {
 +					if (fenceMarker?.startsWith(fence.marker) && text.trimEnd() === fenceMarker) fence = null;
 +				} else if (fenceMarker) fence = { marker: fenceMarker, indent: nextIndent };
-+				else if (isOrderedItem || PARAGRAPH_INTERRUPTERS.bulletItem.test(text)) contentIndent = Math.min(contentIndent, nextIndent);
++				else if (startsNestedItem) contentIndent = Math.min(contentIndent, nextIndent);
  				nextLineIndex += 1;
  			} else {
 -				if (sawBlankLine || interruptsLazyContinuation(nextLine)) break;
@@ -1141,7 +1159,7 @@ index ace73267067e8c785e080cbf5bc6655a0527aa36..0396ad86c0cc0dc24bd5a133c63c0cea
  			number: itemNumber,
  			type: markerType,
  			content: itemContentLines.join("\n").trim(),
-@@ -332,6 +355,41 @@ function parsePlainTextOrderedListPaste(text) {
+@@ -332,6 +358,41 @@ function parsePlainTextOrderedListPaste(text) {
  	};
  }
  /**
@@ -1183,7 +1201,7 @@ index ace73267067e8c785e080cbf5bc6655a0527aa36..0396ad86c0cc0dc24bd5a133c63c0cea
  * Recursively builds a nested structure from a flat array of list items
  * based on their indentation levels. Creates proper markdown tokens with
  * nested lists where appropriate.
-@@ -355,7 +413,7 @@ function buildNestedStructure(items, baseIndent, lexer) {
+@@ -355,7 +416,7 @@ function buildNestedStructure(items, baseIndent, lexer) {
  				raw: mainText,
  				tokens: lexer.inlineTokens(mainText)
  			});
@@ -1192,7 +1210,7 @@ index ace73267067e8c785e080cbf5bc6655a0527aa36..0396ad86c0cc0dc24bd5a133c63c0cea
  			if (additionalContent) {
  				const blockTokens = lexer.blockTokens(additionalContent);
  				tokens.push(...blockTokens);
-@@ -511,7 +569,8 @@ const OrderedList = Node.create({
+@@ -511,7 +572,8 @@ const OrderedList = Node.create({
  	markdownTokenName: "list",
  	parseMarkdown: (token, helpers) => {
  		if (token.type !== "list" || !token.ordered) return [];
@@ -1202,7 +1220,7 @@ index ace73267067e8c785e080cbf5bc6655a0527aa36..0396ad86c0cc0dc24bd5a133c63c0cea
  		const typeValue = token.typeMarker;
  		const content = token.items ? parseListItems(token.items, helpers) : [];
  		const attrs = {};
-@@ -545,7 +604,8 @@ const OrderedList = Node.create({
+@@ -545,7 +607,8 @@ const OrderedList = Node.create({
  			return {
  				type: "list",
  				ordered: true,

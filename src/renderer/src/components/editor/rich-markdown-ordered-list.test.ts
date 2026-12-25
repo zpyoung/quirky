@@ -77,6 +77,36 @@ describe('rich markdown ordered list markers', () => {
     expect(roundTrip(source)).toBe(canonical)
   })
 
+  it.each([
+    ['a paragraph', 'Use staging', '   \n     Use staging'],
+    ['a paragraph after a blank line', '\n\t\tUse staging', '   \n     Use staging'],
+    ['a checkbox', '- [ ] Use staging', '     - [ ] Use staging'],
+    ['bullets', '- Use staging\n\t\t- Use prod', '     - Use staging\n     - Use prod'],
+    ['a numbered list', '1. Use staging\n\t\t2. Use prod', '     1. Use staging\n     2. Use prod'],
+    [
+      'a fence with tabs in its code',
+      '```make\n\t\tall:\n\t\t\tnpm i\n\t\t```',
+      '     ```make\n     all:\n     \tnpm i\n     ```'
+    ]
+  ])('keeps %s nested under a tab-indented task', (_name, nested, canonical) => {
+    for (const [first, second, indent] of [
+      ['1.', '2.', ''],
+      ['10.', '11.', ' ']
+    ]) {
+      const source = `${first} Prepare\n\t- [ ] Pick a host\n\t\t${nested}\n\t- [ ] Log in\n${second} Deploy`
+      const nestedLines = canonical.replace(/^/gm, indent)
+      expect(roundTrip(source)).toBe(
+        `${first} Prepare\n${indent}   - [ ] Pick a host\n${nestedLines}\n${indent}   - [ ] Log in\n${second} Deploy`
+      )
+    }
+  })
+
+  it('keeps tabs in indented code under a numbered item', () => {
+    expect(roundTrip('1. run\n\n       all:\n       \tnpm i')).toBe(
+      '1. run\n   ```\n   all:\n   \tnpm i\n   ```'
+    )
+  })
+
   it('adds only the new sub-step when Enter splits a step nested in a bullet', () => {
     const source =
       '1. Prepare\n   - Pick a host\n     1. Ping it\n     2. Log in\n   - Pick a user\n2. Deploy'
