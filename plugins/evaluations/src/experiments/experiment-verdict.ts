@@ -196,6 +196,12 @@ function missingEvidence({ minimumEvidence }: ExperimentPlan, report: PairedRepo
   ]
 }
 
+const EVIDENCE_GAPS = new Set(['too_few_units', 'too_few_units_of_kind', 'too_many_omitted_pairs'])
+
+/** Also true of a rejection that a few cases were enough for. */
+export const lacksEvidence = ({ reasons }: Pick<EvaluationVerdict, 'reasons'>): boolean =>
+  reasons.some(({ code }) => EVIDENCE_GAPS.has(code))
+
 /** A broken cap says nothing about how far the next trial could go, so the amount stays open. */
 function capNotes({ metrics }: ExperimentPlan, report: PairedReport): DecisionReason[] {
   return metrics.flatMap(({ definition, role }, index) =>
