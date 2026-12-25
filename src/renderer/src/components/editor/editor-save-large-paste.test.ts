@@ -6,7 +6,11 @@ import { createEditorStore } from './editor-autosave-controller-test-fixture'
 import { createEditorSaveQueue } from './editor-save-queue'
 import { toEditorModelUri } from './editor-model-uri'
 import { installMonacoEditorInputBindings } from './monaco-editor-input-bindings'
-import { MONACO_PASTE_DIRECT_MAX_BYTES } from './monaco-large-text-paste'
+import { isEditorLargePasteInFlight } from './editor-large-paste-in-flight'
+import {
+  MONACO_PASTE_CHUNK_MAX_BYTES,
+  MONACO_PASTE_DIRECT_MAX_BYTES
+} from './monaco-large-text-paste'
 import { compareDiskWritePrecondition } from '../../../../shared/file-write-disk-precondition'
 import type { GuardedWriteArgs } from './editor-save-guarded-disk-fixture'
 
@@ -25,18 +29,44 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
+type EditorTeardown = { unmountEditor: () => void; disposeModel: () => void }
+
 /** A single-line editor that the real chunked paste can drive. */
-function createSingleLineEditor(initial: string) {
+function createSingleLineEditor(
+  initial: string,
+  afterFirstChunk?: (teardown: EditorTeardown) => void
+) {
   let value = initial
+  let editorMounted = true
+  let modelDisposed = false
+  let chunks = 0
   let selection = { startLineNumber: 1, startColumn: 1, endLineNumber: 1, endColumn: 1 }
   const container = document.createElement('div')
   document.body.appendChild(container)
-  const model = { uri: { toString: () => toEditorModelUri(PATH) }, getValue: () => value }
+  const model = {
+    uri: { toString: () => toEditorModelUri(PATH) },
+    isDisposed: () => modelDisposed,
+    getValue: () => {
+      if (modelDisposed) {
+        throw new Error('Model is disposed!')
+      }
+      return value
+    }
+  }
+  const teardown: EditorTeardown = {
+    unmountEditor: () => {
+      editorMounted = false
+    },
+    disposeModel: () => {
+      modelDisposed = true
+    }
+  }
   const editorStub = {
-    getModel: () => model,
+    getModel: () => (editorMounted ? model : null),
     getContainerDomNode: () => container,
     hasTextFocus: () => true,
-    getValue: () => value,
+    // Monaco's disposed editor widget answers '' instead of throwing.
+    getValue: () => (editorMounted ? value : ''),
     getSelection: () => selection,
     setSelection: (next: typeof selection) => {
       selection = next
@@ -44,6 +74,11 @@ function createSingleLineEditor(initial: string) {
     executeEdits: (_source: string, edits: { text: string }[]) => {
       const at = selection.startColumn - 1
       value = value.slice(0, at) + edits[0].text + value.slice(at)
+      chunks += 1
+      if (chunks === 1 && afterFirstChunk) {
+        // Runs once the paste has yielded, before its next chunk.
+        queueMicrotask(() => afterFirstChunk(teardown))
+      }
       return true
     },
     pushUndoStop: () => true,
@@ -54,7 +89,7 @@ function createSingleLineEditor(initial: string) {
 }
 
 /** A dirty tab at baseline 'base' with the real input bindings installed, then a large paste. */
-function pasteIntoGuardedTab(pasted: string) {
+function pasteIntoGuardedTab(pasted: string, afterFirstChunk?: (teardown: EditorTeardown) => void) {
   const files = new Map([[PATH, 'base']])
   const writeFile = vi.fn(async (args: GuardedWriteArgs) => {
     const conflict = args.diskPrecondition
@@ -87,7 +122,7 @@ function pasteIntoGuardedTab(pasted: string) {
   store.getState().markFileDirty(PATH, true)
   const queue = createEditorSaveQueue(store)
 
-  const { container, editorInstance } = createSingleLineEditor('base')
+  const { container, editorInstance } = createSingleLineEditor('base', afterFirstChunk)
   const onContentChange = vi.fn((value: string) => store.getState().setEditorDraft(PATH, value))
   installMonacoEditorInputBindings({
     editorInstance,
@@ -154,5 +189,37 @@ it('refuses a save after a 70 KiB paste when an agent wrote the file meanwhile',
   )
   expect(files.get(PATH)).toBe('agent rewrite')
   expect(store.getState().openFiles[0]?.externalMutation).toBe('changed')
+  queue.dispose()
+})
+
+it('keeps the earlier text and the pasted chunks when a tab switch unmounts the editor mid-paste', async () => {
+  const pasted = 'z'.repeat(MONACO_PASTE_DIRECT_MAX_BYTES * 2)
+  const { store, queue, onContentChange } = pasteIntoGuardedTab(pasted, ({ unmountEditor }) =>
+    unmountEditor()
+  )
+
+  await vi.waitFor(() => expect(onContentChange).toHaveBeenCalled())
+  expect(onContentChange).toHaveBeenCalledTimes(1)
+  expect(store.getState().editorDrafts[PATH]).toBe(
+    `${'z'.repeat(MONACO_PASTE_CHUNK_MAX_BYTES)}base`
+  )
+  queue.dispose()
+})
+
+it('publishes nothing when the model is disposed mid-paste', async () => {
+  const pasted = 'z'.repeat(MONACO_PASTE_DIRECT_MAX_BYTES * 2)
+  const { store, queue, onContentChange } = pasteIntoGuardedTab(
+    pasted,
+    ({ unmountEditor, disposeModel }) => {
+      unmountEditor()
+      disposeModel()
+    }
+  )
+  const modelUri = toEditorModelUri(PATH)
+  expect(isEditorLargePasteInFlight(modelUri)).toBe(true)
+
+  await vi.waitFor(() => expect(isEditorLargePasteInFlight(modelUri)).toBe(false))
+  expect(onContentChange).not.toHaveBeenCalled()
+  expect(store.getState().editorDrafts[PATH]).toBe('base')
   queue.dispose()
 })

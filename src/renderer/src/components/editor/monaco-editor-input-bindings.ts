@@ -105,20 +105,25 @@ export function installMonacoEditorInputBindings(params: MonacoEditorInputBindin
   })
   const onLargeTextPaste = (event: ClipboardEvent): void => {
     let endSaveDeferral: (() => void) | null = null
+    let pasteModel: editor.ITextModel | null = null
     handleMonacoLargeTextPaste(editorInstance, event, {
       readOnly: readOnlyRef.current,
       onPasteStart: () => {
         isApplyingLargePasteRef.current = true
-        const modelUri = editorInstance.getModel()?.uri.toString()
-        endSaveDeferral = modelUri ? beginEditorLargePaste(modelUri) : null
+        pasteModel = editorInstance.getModel()
+        endSaveDeferral = pasteModel ? beginEditorLargePaste(pasteModel.uri.toString()) : null
       },
       onPasteResult: (result) => {
         isApplyingLargePasteRef.current = false
         endSaveDeferral?.()
         if (result.status === 'pasted' || result.status === 'cancelled') {
-          const value = editorInstance.getValue()
-          lastSyncedContentRef.current = value
-          propsRef.current.onContentChange(value)
+          // Why: a tab switch mid-paste disposes the editor, whose getValue() then reads as ''.
+          const model = editorInstance.getModel() ?? pasteModel
+          if (model && !model.isDisposed()) {
+            const value = model.getValue()
+            lastSyncedContentRef.current = value
+            propsRef.current.onContentChange(value)
+          }
         }
         if (result.status === 'rejected' && result.reason === 'too-large') {
           toast.error(

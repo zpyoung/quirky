@@ -1,0 +1,60 @@
+import type { BudgetQuality } from '@quirky/plugin-sdk/budget-reservations'
+import { z } from 'zod'
+import {
+  epochMsSchema,
+  sha256Schema,
+  tokenSchema,
+  type DecisionReason
+} from '../evidence/evidence-records'
+import type { TrialResult } from './trial-result'
+import type { PlannedTrial } from './trial-schedule'
+
+export const trialSendSchema = z.strictObject({
+  operationId: tokenSchema,
+  trial: z.strictObject({
+    operationId: tokenSchema,
+    blockId: tokenSchema,
+    armId: tokenSchema,
+    caseId: tokenSchema,
+    repeat: z.number().int().positive(),
+    ordinal: z.number().int().nonnegative()
+  }),
+  planDigest: sha256Schema,
+  /** The launcher refuses to start after this. */
+  expiresAt: epochMsSchema
+})
+
+export type TrialSend = z.infer<typeof trialSendSchema>
+
+export type LaunchReply =
+  | { status: 'started'; reference: string }
+  /**
+   * A refusal is saved under its operation ID, so nothing can start under that ID any more. When
+   * the launcher is unavailable, only this one request is known not to have been sent.
+   */
+  | { status: 'not-started'; reason: DecisionReason; isUnavailable: boolean }
+  | { status: 'unknown' }
+
+/** Amounts are whole and only grow. Null is unknown. */
+type TrialCost = { currency: string; micros: number } | null
+
+export type TrialProgress =
+  | { status: 'unknown' }
+  | { status: 'running'; startedAt: number; cost: TrialCost }
+  | { status: 'ended'; cost: TrialCost; quality: BudgetQuality; activeMs: number | null }
+
+/** A thrown error or a lost answer says nothing about what happened. */
+export type TrialLauncher = {
+  /** One operation ID starts at most one run: a repeat gets the first saved answer. */
+  start(send: TrialSend): Promise<LaunchReply>
+  /** `missing` doesn't prove that nothing will start: the request may still be on its way. */
+  find(operationId: string): Promise<LaunchReply | { status: 'missing' }>
+  observe(reference: string): Promise<TrialProgress>
+  /** Takes the operation ID of the start, and is safe to repeat. `ended` means the agent is gone. */
+  stop(operationId: string, reference: string): Promise<{ ended: boolean }>
+}
+
+export type TrialScorer = {
+  /** Independent of the worker. Null while it isn't ready. */
+  score(trial: PlannedTrial, reference: string): Promise<TrialResult | null>
+}
