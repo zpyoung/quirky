@@ -83,8 +83,49 @@ CREATE INDEX memberships_of_resource
 /** Files, folders and lines are in `source_json`. An older plugin must not read or rewrite them. */
 const FILES_V3 = 'UPDATE resources SET version = 3 WHERE version = 2;'
 
+/**
+ * A resource without a row here is indexed by the next search, so each change only deletes its row
+ * and emptying the table rebuilds it.
+ */
+const SEARCH_V4 = `
+CREATE TABLE search_index (
+  host_id TEXT NOT NULL,
+  project_key TEXT NOT NULL,
+  resource_id TEXT NOT NULL,
+  fields_json TEXT NOT NULL,
+  folded TEXT NOT NULL,
+  PRIMARY KEY (host_id, project_key, resource_id),
+  FOREIGN KEY (host_id, project_key, resource_id)
+    REFERENCES resources(host_id, project_key, id) ON DELETE CASCADE
+) STRICT;
+
+CREATE TRIGGER resource_text_changed
+AFTER UPDATE OF source_json, user_json, guidance_json ON resources BEGIN
+  DELETE FROM search_index
+  WHERE host_id = NEW.host_id AND project_key = NEW.project_key AND resource_id = NEW.id;
+END;
+CREATE TRIGGER membership_added AFTER INSERT ON memberships BEGIN
+  DELETE FROM search_index
+  WHERE host_id = NEW.host_id AND project_key = NEW.project_key AND resource_id = NEW.resource_id;
+END;
+CREATE TRIGGER membership_text_changed AFTER UPDATE OF purpose, label, note ON memberships BEGIN
+  DELETE FROM search_index
+  WHERE host_id = NEW.host_id AND project_key = NEW.project_key AND resource_id = NEW.resource_id;
+END;
+CREATE TRIGGER membership_removed AFTER DELETE ON memberships BEGIN
+  DELETE FROM search_index
+  WHERE host_id = OLD.host_id AND project_key = OLD.project_key AND resource_id = OLD.resource_id;
+END;
+CREATE TRIGGER collection_renamed AFTER UPDATE OF name ON collections BEGIN
+  DELETE FROM search_index
+  WHERE host_id = NEW.host_id AND project_key = NEW.project_key AND resource_id IN (
+    SELECT resource_id FROM memberships
+    WHERE host_id = NEW.host_id AND project_key = NEW.project_key AND collection_id = NEW.id);
+END;
+`
+
 /** Step `n` upgrades version `n`. A released step never changes, because it has already run. */
-const UPGRADES = [SCHEMA_V1, COLLECTIONS_V2, FILES_V3]
+const UPGRADES = [SCHEMA_V1, COLLECTIONS_V2, FILES_V3, SEARCH_V4]
 
 export type StoreScope = { db: DatabaseSync; projectKey: string; now: () => number }
 

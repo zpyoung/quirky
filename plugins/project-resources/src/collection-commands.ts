@@ -22,7 +22,12 @@ import { visibleTo } from './visible-entry'
 
 const change = { projectKey, operationId, id, expectedRevision }
 const listInput = z.strictObject({ projectKey })
-const readInput = z.strictObject({ projectKey, id, ...pageInput })
+const readInput = z.strictObject({
+  projectKey,
+  id,
+  ...pageInput,
+  /** Answers with this member alone. */ only: id.optional()
+})
 const createInput = z.strictObject({ projectKey, operationId, name: collectionNameSchema })
 const renameInput = z.strictObject({ ...change, name: collectionNameSchema })
 const removeInput = z.strictObject(change)
@@ -69,7 +74,9 @@ export const collectionCommands: Readonly<Record<string, Command>> = {
   'collections.read': readCommand(readInput, (call) => {
     const { collections, resources, memberships, input, caller } = call
     const collection = collections.require(input.id)
-    const page = memberships.list(collection, input)
+    const page = input.only
+      ? { items: memberships.among(collection.id, [input.only]), nextCursor: null }
+      : memberships.list(collection, input)
     return {
       collection,
       items: page.items.map((membership) => ({

@@ -9,7 +9,7 @@ import { nameOf } from './resource-name.js'
 import { readRows } from './resource-pages.js'
 import { createRowEditing, NEEDS_PURPOSE } from './row-editing.js'
 import { createSaveForm } from './save-form.js'
-import { scopeOptions } from './scope-options.js'
+import { scopeOptions } from '../scope-options'
 
 const LOADING_NOTICE_DELAY_MS = 200
 const UNREACHABLE = "Couldn't reach Project Resources. Try again."

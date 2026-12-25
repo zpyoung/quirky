@@ -25,9 +25,14 @@ import {
   refuseCredentials,
   sourceRevisionSchema
 } from './user-text'
+import { searchCommands } from './search-commands'
 import { visibleTo } from './visible-entry'
 
-const listInput = z.strictObject({ projectKey, ...pageInput })
+const listInput = z.strictObject({
+  projectKey,
+  ...pageInput,
+  /** Answers with this one alone. */ only: id.optional()
+})
 // A default on a new field would change the digest that identifies a retry from before it existed.
 const saveInput = z.strictObject({
   projectKey,
@@ -64,8 +69,11 @@ const describeEntry = ({ resources }: Stores, { subjectId }: { subjectId: string
 export const resourceCommands: Readonly<Record<string, Command>> = {
   ...collectionCommands,
   ...fileCommands,
+  ...searchCommands,
   'resources.list': readCommand(listInput, ({ resources, memberships, input, caller }) => {
-    const { items, nextCursor } = resources.list(input)
+    const { items, nextCursor } = input.only
+      ? { items: [resources.require(input.only)], nextCursor: null }
+      : resources.list(input)
     return {
       items: items.map((entry) => visibleTo(caller, entry)),
       placements: memberships.placements(items.map((entry) => entry.id)),

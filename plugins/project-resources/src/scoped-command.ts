@@ -10,6 +10,7 @@ import { CollectionStore } from './store/collection-store'
 import { MembershipStore } from './store/membership-store'
 import { OperationReceipts, type Receipt } from './store/operation-receipts'
 import { ResourceStore } from './store/resource-store'
+import { SearchIndex } from './store/search-index'
 import { inTransaction, openResourcesDb, UnsupportedStoreVersion } from './store/resources-db'
 import { RevisionConflict } from './store/revision-conflict'
 
@@ -99,16 +100,51 @@ function refusalOf(error: unknown): CommandResult {
   throw error
 }
 
+function callerOf({ invocation }: ResourceContext): Invocation {
+  if (!invocation || (invocation.kind !== 'desktop' && invocation.kind !== 'paired-device')) {
+    throw new Error('scope_denied')
+  }
+  return invocation
+}
+
+/** `permit` answers which projects can be read, or throws before the store is opened. */
+async function openedStore<P, V>(
+  context: ResourceContext,
+  checkGeneration: () => void,
+  permit: (approved: string[]) => P,
+  work: (db: DatabaseSync, catalog: ProjectCatalog, permitted: P) => V
+): Promise<V> {
+  const directory = await context.profile.directory()
+  // The grant is read last, so nothing can change between this check and the query.
+  const catalog = await context.projects.catalog()
+  const permitted = permit(catalog.approved)
+  checkGeneration()
+  const db = openResourcesDb(directory.path)
+  try {
+    return work(db, catalog, permitted)
+  } finally {
+    db.close()
+  }
+}
+
+function storesOf(db: DatabaseSync, projectKey: string) {
+  const scope = { db, projectKey, now: Date.now }
+  const collections = new CollectionStore(scope)
+  return {
+    resources: new ResourceStore(scope),
+    collections,
+    memberships: new MembershipStore(scope, collections),
+    receipts: new OperationReceipts(scope)
+  }
+}
+
 function command<T extends ReadRequest, P, V>(
   schema: z.ZodType<T>,
   access: 'read' | 'desktop',
   { prepare, run, finish }: Steps<T, P, V>
 ): Command {
   return async (context, raw, checkGeneration) => {
-    const caller = context.invocation
-    if (!caller || (caller.kind !== 'desktop' && caller.kind !== 'paired-device')) {
-      throw new Error('scope_denied')
-    }
+    const caller = callerOf(context)
     const parsed = schema.safeParse(raw)
     if (!parsed.success) {
       return refusalOf(new ReferenceRefusal('invalid_argument'))
@@ -126,32 +162,17 @@ function command<T extends ReadRequest, P, V>(
     }
     try {
       const prepared = await prepare(context, input)
-      const directory = await context.profile.directory()
-      // The grant is read last, so nothing can change between this check and the query.
-      const catalog = await context.projects.catalog()
-      if (!catalog.approved.includes(input.projectKey)) {
-        throw new Error('scope_denied')
-      }
-      checkGeneration()
-      const db = openResourcesDb(directory.path)
-      let value: V
-      try {
-        const scope = { db, projectKey: input.projectKey, now: Date.now }
-        const collections = new CollectionStore(scope)
-        value = run({
-          input,
-          catalog,
-          caller,
-          db,
-          collections,
-          prepared,
-          resources: new ResourceStore(scope),
-          memberships: new MembershipStore(scope, collections),
-          receipts: new OperationReceipts(scope)
-        })
-      } finally {
-        db.close()
-      }
+      const value = await openedStore(
+        context,
+        checkGeneration,
+        (approved) => {
+          if (!approved.includes(input.projectKey)) {
+            throw new Error('scope_denied')
+          }
+        },
+        (db, catalog) =>
+          run({ input, catalog, caller, db, prepared, ...storesOf(db, input.projectKey) })
+      )
       return { ok: true, value: await finish(context, value, input) }
     } catch (error) {
       return refusalOf(error)
@@ -172,6 +193,55 @@ export function readCommand<T extends ReadRequest>(
     run: (call) => inTransaction(call.db, () => run(call), 'DEFERRED'),
     finish: asIs
   })
+}
+
+type SearchCall<T> = {
+  input: T
+  catalog: ProjectCatalog
+  index: SearchIndex
+  /** The projects this caller can search now, whatever it asked for. */
+  projectKeys: string[]
+  storesOf: (projectKey: string) => Stores
+}
+
+/** Reads across every permitted project. A refused one is left out without saying so. */
+export function searchCommand<T extends { projectKeys?: string[] }>(
+  schema: z.ZodType<T>,
+  run: (call: SearchCall<T>) => object
+): Command {
+  return async (context, raw, checkGeneration) => {
+    const caller = callerOf(context)
+    const parsed = schema.safeParse(raw)
+    if (!parsed.success) {
+      return refusalOf(new ReferenceRefusal('invalid_argument'))
+    }
+    const input = parsed.data
+    try {
+      const value = await openedStore(
+        context,
+        checkGeneration,
+        (approved) =>
+          approved
+            .filter((key) => caller.projectKeys.includes(key))
+            .filter((key) => input.projectKeys?.includes(key) ?? true)
+            .toSorted(),
+        (db, catalog, projectKeys) => {
+          const index = new SearchIndex(db, projectKeys)
+          const search = () =>
+            run({ input, catalog, index, projectKeys, storesOf: (key) => storesOf(db, key) })
+          return index.isComplete()
+            ? inTransaction(db, search, 'DEFERRED')
+            : inTransaction(db, () => {
+                index.complete()
+                return search()
+              })
+        }
+      )
+      return { ok: true, value }
+    } catch (error) {
+      return refusalOf(error)
+    }
+  }
 }
 
 /** Reads what is saved, then asks the owning host about it. */

@@ -17,6 +17,7 @@
     "panels.slots": 1,
     "panels.shortcuts": 1,
     "ui.slots": 1,
+    "search": 1,
     "editorLocation": 1,
     "editorLocation.range": 1,
     "fileReferences": 1
@@ -25,6 +26,7 @@
     { "kind": "projects:read" },
     { "kind": "profile:own" },
     { "kind": "panel:invoke" },
+    { "kind": "search:contribute" },
     { "kind": "editorLocation:read" },
     { "kind": "fileReferences:use" }
   ],
@@ -53,7 +55,8 @@
           "zh": "项目资源"
         },
         "command": "slot.open",
-        "panel": "resources"
+        "panel": "resources",
+        "search": { "command": "resources.search" }
       },
       {
         "id": "resources-settings",
@@ -84,6 +87,8 @@
       },
       { "id": "panel.projects", "title": "List approved projects", "internal": true },
       { "id": "resources.list", "title": "List saved resources", "internal": true },
+      { "id": "resources.search", "title": "Search saved resources", "internal": true },
+      { "id": "resources.backlinks", "title": "List where a resource is used", "internal": true },
       { "id": "resources.save", "title": "Save a resource", "internal": true },
       { "id": "resources.rename", "title": "Rename a saved resource", "internal": true },
       { "id": "resources.unlink", "title": "Remove a saved resource", "internal": true },
@@ -119,6 +124,8 @@
     "panelCommands": [
       { "id": "panel.projects", "access": "projects" },
       { "id": "resources.list", "access": "project" },
+      { "id": "resources.search", "access": "search" },
+      { "id": "resources.backlinks", "access": "project" },
       { "id": "resources.save", "access": "project" },
       { "id": "resources.rename", "access": "project" },
       { "id": "resources.unlink", "access": "project" },
