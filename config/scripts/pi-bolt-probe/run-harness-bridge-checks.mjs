@@ -426,6 +426,8 @@ const cases = [
   ...pinnedContextCases({ reply, untestedVersion: UNTESTED_VERSION }),
   untestedLanguageToolsCase(UNTESTED_VERSION),
   untestedEditVersionsCase(UNTESTED_VERSION),
+  // The module only reads, so these also run where nobody has recorded results yet, as on a new platform.
+  ...editVersionsCases,
   ...allModulesCases
 ]
 
@@ -476,7 +478,7 @@ async function runHarnessBridgeChecks(command, releasedSource, only, print = con
       readExpectedResults(path.join(import.meta.dirname, 'results'), versions).recorded !== null
     if (!tested) {
       print(
-        '– No report, correction, code tool or edit version cases: Quirky has no results for this build, so it keeps those modules off'
+        '– No report, correction or code tool cases: Quirky has no results for this build, so it keeps those modules off'
       )
     }
     for (const { title, run, extension: other, releasedPlugin, chat: own, ...options } of [
@@ -487,8 +489,7 @@ async function runHarnessBridgeChecks(command, releasedSource, only, print = con
             ...codingReportCases,
             ...evidenceCardCases,
             ...checkCorrectionCases,
-            ...languageToolsCases,
-            ...editVersionsCases
+            ...languageToolsCases
           ]
         : [])
     ]) {

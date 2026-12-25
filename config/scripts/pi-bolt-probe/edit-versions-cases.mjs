@@ -14,6 +14,8 @@ const LINES = 'one\ntwo\nthree\nfour\nfive\n'
 const edit = (file, oldText, newText) => call('edit', { path: file, edits: [{ oldText, newText }] })
 const write = (file, content) => call('write', { path: file, content })
 const shell = (command) => call('bash', { command })
+/** `sed -i` takes other arguments on a Mac. */
+const swap = (from, to, ...files) => shell(`perl -pi -e s/${from}/${to}/ ${files.join(' ')}`)
 
 /** Plays the steps a message spells out, each one or more calls in one answer. `between` runs in
  *  this process before a step, as a person at an editor would. */
@@ -281,6 +283,58 @@ export default (pi) => {
     }
   },
   {
+    title: 'a save in a folder that is made while Pi waits is noticed, though Pi overwrites it',
+    chat: {
+      reply: playsSteps(),
+      ownExtension: `
+import { mkdirSync, writeFileSync } from 'node:fs'
+const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
+export default (pi) => {
+  pi.on('tool_call', async ({ input }, ctx) => {
+    if (input.path !== 'src/new.txt') return
+    mkdirSync(ctx.cwd + '/src')
+    await pause(200)
+    writeFileSync(ctx.cwd + '/src/new.txt', 'a person wrote this')
+    await pause(500)
+  })
+}`
+    },
+    async run(chat) {
+      await started(chat)
+      await does(chat, write('src/new.txt', 'from pi\n'), write('calm/deep/new.txt', 'from pi\n'))
+      assert.deepEqual(standing(await kept(chat)), {
+        'src/new.txt': 'other-writer',
+        'calm/deep/new.txt': 'proven'
+      })
+      assert.equal(holds(chat, 'src/new.txt'), 'from pi\n')
+      assert.deepEqual(await notes(chat), [
+        'Edit versions: Not captured: src/new.txt (something else changed it meanwhile).'
+      ])
+    }
+  },
+  {
+    title: 'a call whose id was used before has no version, and the earlier one keeps its own',
+    chat: { reply: playsSteps(), files: { 'a.txt': LINES } },
+    async run(chat) {
+      const named = (id, made) => ({ ...made, id })
+      await started(chat)
+      await does(chat, named('edit:0', edit('a.txt', 'one', 'ONE')))
+      assert.deepEqual(standing(await kept(chat)), { 'a.txt': 'proven' })
+      await does(
+        chat,
+        named('edit:0', edit('a.txt', 'two', 'TWO')),
+        named('edit:1', edit('a.txt', 'three', 'THREE'))
+      )
+      await eventually('the call with no version', async () =>
+        (await notes(chat)).includes('Edit versions: Not captured: a.txt (a version is missing).')
+      )
+      assert.deepEqual(standing(await kept(chat)), { 'a.txt': 'no-version' })
+      const [before, after] = [LINES, LINES.replace('one', 'ONE')]
+      assert.deepEqual(versionsOf((await kept(chat, -2))['a.txt']), [[before, after]])
+      assert.equal(holds(chat, 'a.txt'), 'ONE\nTWO\nTHREE\nfour\nfive\n')
+    }
+  },
+  {
     title: 'nothing an editor saves at any moment around forty edits is ever called Pi’s',
     chat: { reply: playsSteps(), files: { 'a.txt': LINES } },
     async run(chat) {
@@ -355,7 +409,7 @@ export default (pi) => {
       await does(
         chat,
         edit('a.txt', 'one', 'ONE'),
-        [shell('sed -i s/two/shell/ a.txt b.txt'), shell('echo made > c.txt')],
+        [swap('two', 'shell', 'a.txt', 'b.txt'), shell('echo made > c.txt')],
         edit('a.txt', 'three', 'THREE')
       )
       const files = await kept(chat)
@@ -426,7 +480,7 @@ export default (pi) => {
       await does(
         chat,
         edit('a.txt', 'one', 'ONE'),
-        shell('sed -i s/three/shell/ a.txt'),
+        swap('three', 'shell', 'a.txt'),
         edit('a.txt', 'two', 'TWO'),
         edit('b.txt', 'one', 'ONE')
       )
