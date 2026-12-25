@@ -139,6 +139,17 @@ describe('cleanupEphemeralVmRuntimesForDeleted', () => {
     )
   })
 
+  it('retains the target when the destroy never started but its SSH target was dropped', async () => {
+    listRuntimes.mockResolvedValue([
+      runtime({ id: 'rt-1', workspaceId: 'wt-1', sshTargetId: 'runtime-ssh-a' })
+    ])
+    cleanup.mockResolvedValue({ status: 'cleanup_failed', cleanupStatus: 'failed' })
+
+    await expect(cleanupEphemeralVmRuntimesForDeleted({ workspaceIds: ['wt-1'] })).resolves.toEqual(
+      { destroyedSshTargetIds: [], retainedSshTargetIds: ['runtime-ssh-a'] }
+    )
+  })
+
   it('swallows listRuntimes failures', async () => {
     listRuntimes.mockRejectedValue(new Error('boom'))
     await expect(cleanupEphemeralVmRuntimesForDeleted({ workspaceIds: ['wt-1'] })).resolves.toEqual(

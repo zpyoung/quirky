@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { ProjectHostSetup } from '../../../../shared/project-types'
+import type { AppState } from '@/store/types'
 import type { Repo } from '../../../../shared/repo-types'
 import type { ExecutionHostId } from '../../../../shared/execution-host'
 import { projectHostSetupProjectionFromRepos } from '../../../../shared/project-host-setup-projection'
@@ -378,6 +379,13 @@ describe('deep-link resolution', () => {
 })
 
 describe('removeSettingsProjectFromAllHosts', () => {
+  const stateWith = (removeProject: AppState['removeProject']) => () => ({
+    removeProject,
+    repos: [],
+    runtimeEnvironments: [],
+    worktreesByRepo: {}
+  })
+
   it('removes every host setup with its own hostId and skips setups without a repo row', async () => {
     const removeProject = vi.fn().mockResolvedValue(undefined)
     const setups = [
@@ -386,7 +394,7 @@ describe('removeSettingsProjectFromAllHosts', () => {
       makeSetup({ hostId: 'runtime:home-mac', repoId: 'remote-9' })
     ]
 
-    await removeSettingsProjectFromAllHosts(setups, removeProject)
+    await removeSettingsProjectFromAllHosts(setups, stateWith(removeProject))
 
     // errorFeedback: this is a user-initiated removal, so a failure must surface (#11994).
     expect(removeProject.mock.calls).toEqual([
@@ -411,7 +419,7 @@ describe('removeSettingsProjectFromAllHosts', () => {
       makeSetup({ hostId: 'runtime:home-mac', repoId: 'remote-9' })
     ]
 
-    const pending = removeSettingsProjectFromAllHosts(setups, removeProject)
+    const pending = removeSettingsProjectFromAllHosts(setups, stateWith(removeProject))
     await Promise.resolve()
     expect(removeProject).toHaveBeenCalledTimes(1)
 

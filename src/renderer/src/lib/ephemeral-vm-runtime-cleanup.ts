@@ -72,7 +72,9 @@ export async function cleanupEphemeralVmRuntimesForDeleted(args: {
       try {
         const cleaned = await window.api.ephemeralVm.cleanup({ runtimeId: runtime.id })
         if (runtime.sshTargetId) {
-          const targetIds = cleaned.sshTargetId ? retainedSshTargetIds : destroyedSshTargetIds
+          // Why both: a destroy that never started still drops the hidden target.
+          const destroyed = cleaned.status === 'cleaned' && !cleaned.sshTargetId
+          const targetIds = destroyed ? destroyedSshTargetIds : retainedSshTargetIds
           targetIds.add(runtime.sshTargetId)
         }
       } catch (error) {

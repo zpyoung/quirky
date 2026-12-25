@@ -7,12 +7,17 @@ import {
   ephemeralVmCleanup,
   ephemeralVmListRuntimes,
   installReposRuntimeRoutingHarness,
+  localRepo,
   reposRemoveForHost,
   runtimeEnvironmentCall,
   runtimeEnvironmentsList,
   sshRepo
 } from './repos-runtime-routing-fixture'
 import { createTestStore } from './store-test-helpers'
+import {
+  buildSettingsProjectList,
+  removeSettingsProjectFromAllHosts
+} from '@/components/settings/settings-project-list'
 
 vi.mock('sonner', () => ({
   toast: {
@@ -48,6 +53,55 @@ it('retains a runtime-owned SSH project when VM cleanup fails', async () => {
   })
 
   expect(store.getState().repos).toEqual([runtimeRepo])
+  expect(reposRemoveForHost).not.toHaveBeenCalled()
+  expect(toast.error).toHaveBeenCalledWith(
+    expect.any(String),
+    expect.objectContaining({ description: expect.stringContaining('Retry cleanup') })
+  )
+})
+
+const gitRemoteIdentity = {
+  canonicalKey: 'gitlab.com/acme/app',
+  remoteName: 'origin',
+  remoteUrl: 'git@gitlab.com:acme/app.git'
+}
+
+function storeWithSourceAndVmCheckout() {
+  const source: Repo = { ...localRepo, gitRemoteIdentity }
+  const vmCheckout: Repo = { ...sshRepo, connectionId: 'runtime-ssh-runtime-1', gitRemoteIdentity }
+  const store = createTestStore()
+  store.setState({ repos: [source, vmCheckout] })
+  const settingsProjects = buildSettingsProjectList(store.getState().repos)
+  expect(settingsProjects).toHaveLength(1)
+  ephemeralVmListRuntimes.mockResolvedValue([
+    { id: 'runtime-1', cleanupStatus: 'not_started', sshTargetId: 'runtime-ssh-runtime-1' }
+  ])
+  return { store, source, vmCheckout, setups: settingsProjects[0]!.setups }
+}
+
+it('destroys the VM before Settings removes the source checkout its recipe runs from', async () => {
+  const { store, source, setups } = storeWithSourceAndVmCheckout()
+  let sourceRemovedBeforeDestroy: boolean | undefined
+  ephemeralVmCleanup.mockImplementation(async () => {
+    sourceRemovedBeforeDestroy = reposRemoveForHost.mock.calls.some(
+      ([args]) => args.repoId === source.id
+    )
+    return { status: 'cleaned', cleanupStatus: 'succeeded' }
+  })
+
+  await removeSettingsProjectFromAllHosts(setups, store.getState)
+
+  expect(sourceRemovedBeforeDestroy).toBe(false)
+  expect(store.getState().repos).toEqual([])
+})
+
+it('keeps the source checkout for a retry when Settings cannot destroy the VM', async () => {
+  const { store, source, vmCheckout, setups } = storeWithSourceAndVmCheckout()
+  ephemeralVmCleanup.mockResolvedValue({ status: 'cleanup_failed', cleanupStatus: 'failed' })
+
+  await removeSettingsProjectFromAllHosts(setups, store.getState)
+
+  expect(store.getState().repos).toEqual([source, vmCheckout])
   expect(reposRemoveForHost).not.toHaveBeenCalled()
   expect(toast.error).toHaveBeenCalledWith(
     expect.any(String),
