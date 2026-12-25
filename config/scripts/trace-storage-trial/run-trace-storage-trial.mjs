@@ -4,11 +4,12 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { cpus, loadavg, release, tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import process from 'node:process'
-import { CANDIDATES, candidateOf } from './candidate-engines.mjs'
+import { parseArgs } from 'node:util'
+import { CANDIDATES } from './candidate-engines.mjs'
 import { readInstalledCandidate } from './install-candidates.mjs'
 import { renderTrialReport } from './trial-report.mjs'
 import { createTrialCorpus, digestOf, TRIAL_SCOPES } from './trial-corpus.mjs'
-import { decideTrial } from './trial-decision.mjs'
+import { candidateOf, decideTrial, trialFailures } from './trial-decision.mjs'
 import { batchesOf, referenceFor } from './trial-expectations.mjs'
 import { acceptsConnections, runTrialProcess } from './trial-process.mjs'
 
@@ -57,9 +58,15 @@ function productTraceImporters() {
 }
 
 async function main() {
-  const [candidatesFolder, outputFolder] = process.argv.slice(2).map((path) => resolve(path))
+  const { values, positionals } = parseArgs({
+    allowPositionals: true,
+    options: { 'require-candidates': { type: 'boolean', default: false } }
+  })
+  const [candidatesFolder, outputFolder] = positionals.map((path) => resolve(path))
   if (!candidatesFolder || !outputFolder) {
-    throw new Error('Usage: node run-trace-storage-trial.mjs <candidates folder> <output folder>')
+    throw new Error(
+      'Usage: node run-trace-storage-trial.mjs [--require-candidates] <candidates folder> <output folder>'
+    )
   }
   mkdirSync(outputFolder, { recursive: true })
   const root = mkdtempSync(join(tmpdir(), 'trace-storage-trial-'))
@@ -73,7 +80,9 @@ async function main() {
   writeFileSync(join(outputFolder, 'trial-report.md'), renderTrialReport(results, rules))
   const { outcome, adapter, reason } = results.decision
   console.log(JSON.stringify({ outcome, adapter, reason, teardown: results.teardown }))
-  if (!results.teardown.temporaryFolderRemoved || results.teardown.leftovers > 0) {
+  const failures = trialFailures(results, rules, values['require-candidates'])
+  if (failures.length > 0) {
+    console.error(failures.join('\n'))
     process.exitCode = 1
   }
 }

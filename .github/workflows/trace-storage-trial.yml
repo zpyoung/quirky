@@ -7,7 +7,9 @@ on:
       - '.github/workflows/trace-storage-trial.yml'
       - 'config/scripts/trace-storage-trial/**'
       - '!config/scripts/trace-storage-trial/results/**'
+      - 'src/packages/plugin-sdk/check-results.js'
       - 'src/packages/plugin-sdk/trajectory*.js'
+      - 'src/packages/plugin-sdk/wire-values.js'
   workflow_dispatch:
 
 permissions:
@@ -33,14 +35,15 @@ jobs:
       - name: Unpack the pinned candidates, outside the checkout
         run: node config/scripts/trace-storage-trial/install-candidates.mjs "$RUNNER_TEMP/candidates"
       - name: Compare the candidates on the synthetic corpus
+        id: trial
         run: >-
           node config/scripts/trace-storage-trial/run-trace-storage-trial.mjs
-          "$RUNNER_TEMP/candidates" "$RUNNER_TEMP/report"
+          --require-candidates "$RUNNER_TEMP/candidates" "$RUNNER_TEMP/report"
       - name: Show the report
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && steps.trial.outcome != 'skipped' }}
         run: cat "$RUNNER_TEMP/report/trial-report.md" >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v7
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && steps.trial.outcome != 'skipped' }}
         with:
           name: trace-storage-trial
           path: ${{ runner.temp }}/report

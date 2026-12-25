@@ -1,3 +1,6 @@
+/** The control arm is SQLite again, so the difference between the two is the noise. */
+export const candidateOf = (arm) => arm.replace(/-control$/, '')
+
 const nearestRank = (samples, share) => {
   const sorted = [...samples].sort((left, right) => left - right)
   return sorted[Math.max(Math.ceil(share * sorted.length) - 1, 0)]
@@ -55,12 +58,12 @@ function summarizeArm(trials, corpusBytes) {
   }
 }
 
-/** A gate can fail in the conformance run or in any measured round. */
+/** A gate can fail in the conformance run or in any round, also a control or unfinished one. */
 function failedGatesOf(conformance, trials) {
   const failed = Object.entries(conformance.gates)
     .filter(([, { passed }]) => !passed)
     .map(([name]) => name)
-  for (const { problems, droppedEvents, leftover } of trials) {
+  for (const { problems = [], droppedEvents = 0, leftover } of trials) {
     failed.push(...problems.map((problem) => `${problem.split(' ')[0]} (measured round)`))
     failed.push(...(droppedEvents === 0 ? [] : ['acknowledged (measured round)']))
     failed.push(...(leftover ? ['teardown (measured round)'] : []))
@@ -78,7 +81,8 @@ function judgeCandidate(name, { rules, conformance, trials, corpusBytes, ignored
   }
   const rounds = trials.filter(({ arm }) => arm === name)
   const complete = rounds.filter(({ failure }) => failure === null)
-  const failedGates = failedGatesOf(own, complete).filter((gate) => gate !== ignoredGate)
+  const allRounds = trials.filter(({ arm }) => candidateOf(arm) === name)
+  const failedGates = failedGatesOf(own, allRounds).filter((gate) => gate !== ignoredGate)
   const summary = complete.length > 0 ? summarizeArm(complete, corpusBytes) : null
   if (failedGates.length > 0) {
     return { status: 'rejected', failedGates, summary }
@@ -193,4 +197,34 @@ export function decideTrial({ rules, conformance, trials, corpusBytes, ignoredGa
       : `It is enough faster than ${adequate[0]}.`,
     comparisons
   )
+}
+
+/** Why a run is no evidence for its result. Being inconclusive or choosing another option isn't one. */
+export function trialFailures({ conformance, trials, decision, teardown }, rules, everyCandidate) {
+  const [baseline] = rules.simplestFirst
+  const { status, failedGates = [] } = decision.candidates[baseline]
+  const failures = []
+  if (status === 'rejected') {
+    failures.push(`${baseline} failed: ${failedGates.join(', ')}`)
+  }
+  if (decision.outcome === 'none') {
+    failures.push(decision.reason)
+  }
+  if (teardown.leftovers > 0 || !teardown.temporaryFolderRemoved) {
+    failures.push('The trial left a process, port or file behind.')
+  }
+  if (everyCandidate) {
+    for (const arm of rules.schedule.arms) {
+      const { available, reason, failure } = conformance[candidateOf(arm)]
+      const finished = trials.filter((trial) => trial.arm === arm && trial.failure === null).length
+      if (available === false) {
+        failures.push(`${arm} is unavailable: ${reason}`)
+      } else if (failure) {
+        failures.push(`${arm} did not finish its gates: ${failure}`)
+      } else if (finished < rules.schedule.rounds) {
+        failures.push(`${arm} finished ${finished} of ${rules.schedule.rounds} rounds`)
+      }
+    }
+  }
+  return failures
 }
