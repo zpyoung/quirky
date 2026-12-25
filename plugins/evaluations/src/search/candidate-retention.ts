@@ -6,6 +6,7 @@ import {
 import {
   decisionReason,
   toSdkMetric,
+  withUnknownSpread,
   type DecisionReason,
   type EvaluationMetric
 } from '../evidence/evidence-records'
@@ -14,7 +15,6 @@ import {
   searchComparison,
   searchTarget,
   toSearchCandidate,
-  withUnknownSpread,
   type DevelopmentScore
 } from './search-score'
 import type { ScoredAttempt } from './search-state'
