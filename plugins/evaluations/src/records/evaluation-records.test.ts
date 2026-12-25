@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { EvaluationsDb } from '../store/evaluations-db'
-import { EvaluationRecords, type NewSend, type StateKey } from './evaluation-records'
-import { RECORDS_SCHEMA } from './records-schema'
+import type { EvaluationRecords, NewSend, StateKey } from './evaluation-records'
+import { readableRecords } from './readable-records.fixture'
 
 const PROJECT = 'repo:one'
 const OTHER = 'repo:two'
@@ -41,8 +41,7 @@ const contents = (projectKey: string) => ({
 
 beforeEach(() => {
   db = new EvaluationsDb(null)
-  db.db.exec(RECORDS_SCHEMA)
-  records = new EvaluationRecords(db)
+  records = readableRecords(db)
 })
 afterEach(() => db.close())
 
@@ -110,6 +109,23 @@ describe('states', () => {
     }
     records.saveState(closed, 1, { state: {}, isOpen: false, at: 2 })
     expect(records.openStates(PROJECT, 'experiment')).toEqual([open])
+  })
+
+  it('lists closed states newest first, and removes one only when nothing it sent is open', () => {
+    const [first, second] = [experiment(), experiment(PROJECT, 'exp-2')]
+    for (const [index, key] of [first, second].entries()) {
+      records.openState(key, { documentDigest: null, state: {}, at: 1 })
+      records.saveState(key, 1, { state: {}, isOpen: false, at: 2 + index })
+    }
+    expect(records.closedStates(PROJECT, 'experiment')).toEqual([second, first])
+
+    const send = trialSend(first)
+    records.addSend(send)
+    expect(() => records.transaction(() => records.removeState(first))).toThrow('work_outstanding')
+    records.moveSend(PROJECT, send.operationId, 'unknown', { status: 'closed' })
+    records.transaction(() => records.removeState(first))
+    expect(records.closedStates(PROJECT, 'experiment')).toEqual([second])
+    expect(records.sends(first)).toEqual([])
   })
 })
 

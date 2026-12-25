@@ -6,7 +6,7 @@ import {
   tokenSchema,
   type DecisionReason
 } from '../evidence/evidence-records'
-import { trialLimitsSchema } from './experiment-plan'
+import { trialLimitsSchema, type ExperimentPlan } from './experiment-plan'
 import type { TrialResult } from './trial-result'
 import type { PlannedTrial } from './trial-schedule'
 
@@ -56,6 +56,8 @@ export type TrialProgress =
 
 /** A thrown error or a lost answer says nothing about what happened. */
 export type TrialLauncher = {
+  /** Only `measured` when agents really did the work. A plan of the other nature is refused. */
+  readonly nature: ExperimentPlan['nature']
   /** True only when no trial can pass the cost or time in its `limits`, even while nobody looks. */
   readonly enforcesLimits: boolean
   /** One operation ID starts at most one run: a repeat gets the first saved answer. */
