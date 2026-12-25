@@ -27,6 +27,8 @@ export type RewindCheckpointRow = {
   gitCommonDir: string | null
   status: RewindCheckpointStatus
   capturedAt: number
+  /** The message's provider key, set by the rewind that dropped its submission; upserts ignore it. */
+  providerItemId?: string
 }
 
 export type RewindCheckpointRead =

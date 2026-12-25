@@ -19,11 +19,11 @@ function stem(path: string): string {
 export const SESSION_FILE_ID_LAYOUTS: Record<SessionIdLookupAgent, SessionFileIdLayout> = {
   // `<projects>/<slug>/<id>.jsonl`
   claude: { fileMatchesId: (path, id) => basename(path) === `${id}.jsonl` },
-  // `rollout-<ts>-<id>.jsonl`, date-nested
+  // `rollout-<ts>-<id>.jsonl`, date-nested; a reverted thread's is `rollout-<ts>-<thread id>_<rollout id>.jsonl`
   codex: {
     fileMatchesId: (path, id) => {
       const name = stem(path)
-      return name === id || name.endsWith(`-${id}`)
+      return name === id || name.endsWith(`-${id}`) || name.endsWith(`_${id}`)
     }
   },
   // `<sessions>/<cwd group>/<id>/chat_history.jsonl`

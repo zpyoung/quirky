@@ -10,5 +10,6 @@ export const AgentSessionFailureFactSchema = z.object({
   argumentProblem: z
     .object({ agent: z.string(), option: z.string(), problem: z.string() })
     .optional(),
+  insteadCommand: z.string().optional(),
   requestTimeout: z.looseObject({}).optional()
 })

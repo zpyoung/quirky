@@ -52,10 +52,12 @@ export const MERCURY_PROFILE_BLOCK_VALUES = [
 export type MercuryProfileBlock = (typeof MERCURY_PROFILE_BLOCK_VALUES)[number]
 
 /** Why one turn was refused while the profile itself is ready. Unattended work stays refused
- *  until spending is metered against a limit you set. A spending limit with no room left, or a
+ *  until spending is metered against a limit you set, and so does work for a chat whose last turn
+ *  has an outcome Mercury lost, until your next message there. A spending limit with no room left, or a
  *  spending record Quirky can't read, refuses every turn, yours included. */
 export const MERCURY_TRIGGER_BLOCK_VALUES = [
   'unattended-unmetered',
+  'unresolved-turn',
   'spend-limit-reached',
   'spend-record-unavailable'
 ] as const
@@ -218,6 +220,8 @@ export function mercuryBlockText(reason: MercuryProfileBlock | MercuryTriggerBlo
       return "Mercury's copy of SOUL.md changed. Review it before the bot runs again."
     case 'unattended-unmetered':
       return 'Mercury runs only turns you send yourself until spending limits are available.'
+    case 'unresolved-turn':
+      return "Mercury can't tell whether the last turn in this chat finished. Check its effects, then send the chat a message."
     case 'spend-limit-reached':
       return 'This profile reached a spending limit you set. It runs again when that period resets or you raise the limit.'
     case 'spend-record-unavailable':

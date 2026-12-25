@@ -64,6 +64,9 @@ export type PiRpcSessionDeps = {
   onChildWorkEvidence?: (sessionId: string, evidence: AgentChildWorkEvidence[]) => void
 }
 
+/** Both repeat messages Pi already streamed, so a long run can push them past the line limit. */
+const PI_UNREAD_BODY_TYPES = ['agent_end', 'turn_end']
+
 /** One child owns its transport, dialect, dialogs and timeline, including shutdown retries. */
 export class PiRpcSession {
   readonly connection: PiRpcConnection
@@ -171,6 +174,7 @@ export class PiRpcSession {
     this.connection = (
       deps.openConnection ?? ((spec, handlers) => new JsonlRpcAgentConnection(spec, handlers))
     )(launch, {
+      peer: { unreadBodyTypes: PI_UNREAD_BODY_TYPES },
       onRecord: (frame) => {
         if (frame.type === 'extension_ui_request') {
           this.dialogs.receive(frame)

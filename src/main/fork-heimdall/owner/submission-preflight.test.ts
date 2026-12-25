@@ -8,6 +8,7 @@ import type {
   SubmissionPreflightResult
 } from '../../../shared/fork-heimdall/kind-contract'
 import type { WatcherLedger } from '../../../shared/fork-heimdall/ledger-types'
+import type { Deviation } from '../../../shared/fork-heimdall/owner/deviation'
 import { OWNER_INTERVENTION_TEXT_MAX_LENGTH } from '../../../shared/fork-heimdall/owner/intervention'
 import type { Snapshot } from '../../../shared/fork-heimdall/snapshot'
 import type { WatcherEnrollment } from '../../../shared/fork-heimdall/watcher-types'
@@ -18,7 +19,11 @@ import {
 } from '../../../shared/fork-heimdall-objective/decision-test-harness'
 import { createObjectiveOwnerAdapter } from '../../fork-heimdall-objective/owner-adapter'
 import type { LeaseWorkspaceTarget } from '../lease-store'
-import { ownerDeviationWakeToken, type OwnerDeviationEscalation } from './deviation-ledger'
+import {
+  ownerDeviationWakeToken,
+  recordDeviation,
+  type OwnerDeviationEscalation
+} from './deviation-ledger'
 import { issueOwnerReportPath, MAX_OWNER_REPORT_BYTES } from './owner-report-io'
 import { resolveOwnerReportLocation } from './owner-report-location'
 import { preflightOwnerInterventionSubmission } from './submission-preflight'
@@ -116,5 +121,62 @@ describe('owner intervention submission preflight', () => {
     await expect(preflightOwnerInterventionSubmission(args)).resolves.toEqual({
       status: 'accepted'
     })
+  })
+
+  async function submitMessageWorker(
+    deviation: Deviation,
+    dispatchId: string
+  ): Promise<SubmissionPreflightResult> {
+    const pending = recordDeviation(
+      {
+        ledgerStore: {
+          read: (watcherId) => ({ watcherId, entries: [] }),
+          append: () => {}
+        },
+        now: () => 1,
+        createId: () => 'event-1'
+      },
+      'watcher-1',
+      deviation
+    )
+    const location = await resolveOwnerReportLocation(target)
+    await writeFile(
+      await issueOwnerReportPath(location, ownerDeviationWakeToken(pending)),
+      JSON.stringify({ kind: 'message-worker', dispatchId, message: 'Keep both.' })
+    )
+    return preflightOwnerInterventionSubmission({
+      target,
+      pending,
+      owner: OWNER,
+      snapshot: SNAPSHOT,
+      ledger: { watcherId: 'watcher-1', entries: [pending] },
+      enrollment: ENROLLMENT
+    })
+  }
+
+  const STALL: Deviation = {
+    kind: 'stall',
+    what: 'dispatch-node',
+    dispatchId: 'dispatch-1',
+    inFlightSinceMs: 0,
+    thresholdMs: 1
+  }
+
+  it('accepts a message-worker reply to the open stall', async () => {
+    await expect(submitMessageWorker(STALL, 'dispatch-1')).resolves.toEqual({ status: 'accepted' })
+  })
+
+  it.each<[string, Deviation, string]>([
+    ['another dispatch', STALL, 'dispatch-2'],
+    [
+      'a deviation that is not a stall',
+      { kind: 'worker-exited', dispatchId: 'dispatch-1', exitTail: null },
+      'dispatch-1'
+    ]
+  ])('rejects a message-worker reply aimed at %s', async (_label, deviation, dispatchId) => {
+    expectActionableRejection(
+      await submitMessageWorker(deviation, dispatchId),
+      'does not match the open stall deviation'
+    )
   })
 })

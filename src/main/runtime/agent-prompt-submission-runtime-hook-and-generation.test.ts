@@ -4,6 +4,7 @@ import {
   buildAgentPromptPasteBytes,
   getAgentPromptSubmitDelayMs
 } from '../../shared/agent-prompt-injection'
+import type { AgentStatusIpcPayload } from '../../shared/agent-status-types'
 import {
   AGENT_PROMPT_TEST_WORKTREE_PATH,
   createAgentPromptSubmissionRuntime
@@ -242,6 +243,62 @@ describe('agent prompt submission runtime hook and generation cases', () => {
 
     await rejected
     expect(writes).not.toContain('\r')
+  })
+
+  it('accepts a prompt past a declined Claude dialog, but not past the next one', async () => {
+    vi.useFakeTimers()
+    let handle = ''
+    let receivedAt = Date.now()
+    const row = (): AgentStatusIpcPayload => ({
+      paneKey: 'prompt-pane',
+      terminalHandle: handle,
+      state: 'waiting',
+      prompt: '',
+      agentType: 'claude',
+      interactivePrompt: 'Allow Bash?',
+      connectionId: null,
+      receivedAt,
+      stateStartedAt: receivedAt
+    })
+    const prompt = await createPromptRuntime(
+      () => undefined,
+      'claude',
+      undefined,
+      () => [row()]
+    )
+    const { runtime, writes } = prompt
+    handle = prompt.handle
+    const paint = async (lines: readonly string[]): Promise<void> => {
+      runtime.onPtyData('pty-prompt', `\x1b[2J\x1b[H${lines.join('\r\n')}`, Date.now())
+      await vi.advanceTimersByTimeAsync(5_000)
+    }
+    const send = async (requestId: string): Promise<PromiseSettledResult<unknown>[]> => {
+      const submission = Promise.allSettled([
+        runtime.sendTerminalAgentPrompt(handle, 'next iteration', {
+          inputKind: 'driving',
+          acceptQueued: true,
+          requestId,
+          observationTimeoutMs: 0
+        })
+      ])
+      await vi.runAllTimersAsync()
+      return submission
+    }
+    const refused = [{ status: 'rejected', reason: new Error('agent_prompt_blocked') }]
+
+    await paint([' Do you want to proceed?', ' ❯ 1. Yes', '   2. No', ' Esc to cancel'])
+    expect(runtime.releaseDismissedClaudeDialog('pty-prompt', row())).toBe(false)
+    expect(await send('dialog-open')).toEqual(refused)
+
+    await paint(['─'.repeat(40), '❯', '─'.repeat(40)])
+    expect(runtime.releaseDismissedClaudeDialog('pty-prompt', row())).toBe(true)
+    await send('dialog-declined')
+    expect(writes.at(-1)).toBe('\r')
+
+    receivedAt = Date.now() + 1
+    writes.length = 0
+    expect(await send('next-dialog')).toEqual(refused)
+    expect(writes).toEqual([])
   })
 
   it('does not reuse explicit permission status across a provider generation reset', async () => {

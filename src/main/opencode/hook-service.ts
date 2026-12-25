@@ -9,7 +9,7 @@ import {
   realpathSync,
   statSync
 } from 'node:fs'
-import { isSafeDescendCandidate, mirrorEntry } from '../pty/overlay-mirror'
+import { isSafeDescendCandidate, mirrorEntry, mirrorInto } from '../pty/overlay-mirror'
 import {
   getOpenCode2PluginSource,
   getOpenCodeFamilyPluginSource,
@@ -270,17 +270,19 @@ export class OpenCodeHookService {
             ) {
               continue
             }
-            mirrorEntry(
-              join(resolvedSource, pluginEntry.name),
-              join(overlayPluginsDir, pluginEntry.name)
-            )
+            mirrorInto(join(resolvedSource, pluginEntry.name), overlayPluginsDir, pluginEntry.name)
             nextManifest.pluginEntries.push(pluginEntry.name)
           }
           continue
         }
       }
 
-      mirrorEntry(sourcePath, join(overlayDir, entry.name))
+      if (entry.name.toLowerCase() === 'plugins') {
+        // Why: never replace the owned plugins/ (any case on APFS); a clash here must throw so the caller falls back.
+        mirrorEntry(sourcePath, join(overlayDir, entry.name))
+      } else {
+        mirrorInto(sourcePath, overlayDir, entry.name)
+      }
       nextManifest.topLevelEntries.push(entry.name)
     }
 

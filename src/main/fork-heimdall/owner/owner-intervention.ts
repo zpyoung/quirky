@@ -85,8 +85,8 @@ export function evaluateOwnerIntervention<TWorld, TAction extends KernelAction>(
   snapshot: Snapshot<TWorld>
   ledger: WatcherLedger
   enrollment: WatcherEnrollment
-  /** The deviation this reply answers; some agnostic moves apply only to certain deviations. */
-  deviation?: Deviation
+  /** What this reply answers, null if undecodable; some agnostic moves apply only to certain deviations. */
+  deviation: Deviation | null
 }): OwnerInterventionOutcome<TAction> {
   if (!args.read.ok) {
     return {

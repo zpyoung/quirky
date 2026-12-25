@@ -89,6 +89,26 @@ describe('prepareLegacySharedCodexSessionResume', () => {
     expect(statSync(targetPath).ino).toBe(statSync(rolloutPath).ino)
   })
 
+  it('materializes the archived parent a forked legacy rollout inherits from', async () => {
+    const parentId = '019a1111-1111-7111-8111-111111111111'
+    const parentName = `rollout-2026-07-19T12-00-00-${parentId}.jsonl`
+    mkdirSync(join(legacyHome, 'archived_sessions'))
+    writeFileSync(join(legacyHome, 'archived_sessions', parentName), '{"type":"session_meta"}\n')
+    writeFileSync(
+      rolloutPath,
+      `${JSON.stringify({
+        type: 'session_meta',
+        payload: { history_base: { thread_id: parentId, end_ordinal_exclusive: 1 } }
+      })}\n`
+    )
+
+    await expect(prepare()).resolves.toEqual({ useRealCodexHome: true })
+    expect(readFileSync(join(systemHome, 'archived_sessions', parentName), 'utf-8')).toBe(
+      '{"type":"session_meta"}\n'
+    )
+    expect(existsSync(targetRolloutPath())).toBe(true)
+  })
+
   it('materializes a compressed legacy rollout without changing its representation', async () => {
     const compressedPath = `${rolloutPath}.zst`
     rmSync(rolloutPath)

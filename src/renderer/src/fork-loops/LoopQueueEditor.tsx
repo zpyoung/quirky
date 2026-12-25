@@ -4,8 +4,9 @@ import { Button } from '@/components/ui/button'
 import { Textarea } from '@/components/ui/textarea'
 import { translate } from '@/i18n/i18n'
 import { cn } from '@/lib/utils'
-import { useAppStore } from '@/store'
 import type { LoopSnapshot, QueueOp } from '../../../shared/fork-loops/loop-types'
+import type { LoopHost } from './loop-host'
+import { runLoopAction } from './loop-host-api'
 
 type QueueItem = NonNullable<LoopSnapshot['queue']>[number]
 
@@ -135,24 +136,30 @@ function QueueItemEditForm({
  * Queue controls for a loop driven by a prompt queue; renders nothing for any other loop.
  * The in-flight item is shown locked because the main process rejects ops that name it.
  */
-export function LoopQueueEditor({ loop }: { loop: LoopSnapshot }): React.JSX.Element | null {
-  const applyLoopSnapshot = useAppStore((state) => state.applyLoopSnapshot)
+export function LoopQueueEditor({
+  loop,
+  host
+}: {
+  loop: LoopSnapshot
+  host: LoopHost
+}): React.JSX.Element | null {
   const [newBody, setNewBody] = useState('')
   const [editingId, setEditingId] = useState<string | null>(null)
-  const [busy, setBusy] = useState(false)
+  const [sending, setSending] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
   if (loop.config.promptSource.kind !== 'queue') {
     return null
   }
 
+  const busy = sending || host.blocked !== null
   const items = (loop.queue ?? []).toSorted((a, b) => a.position - b.position)
 
   const send = async (op: QueueOp): Promise<boolean> => {
-    setBusy(true)
+    setSending(true)
     setError(null)
     try {
-      applyLoopSnapshot(await window.api.loops.queue(loop.id, op))
+      await runLoopAction(host.target, (api) => api.queue(loop.id, op))
       return true
     } catch (caught) {
       setError(
@@ -162,7 +169,7 @@ export function LoopQueueEditor({ loop }: { loop: LoopSnapshot }): React.JSX.Ele
       )
       return false
     } finally {
-      setBusy(false)
+      setSending(false)
     }
   }
 

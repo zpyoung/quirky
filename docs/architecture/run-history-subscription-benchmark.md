@@ -140,13 +140,28 @@ Medians, reference first:
 Every module was also refused by the phone app's Hermes compiler as published, even after lowering to
 ES2020.
 
-A change that moves Run History onto live subscriptions (FAB-146) must first show that it fixes the two
-missed rules: phone bytes at 100 runs and retained heap at 1,000.
+### Rerun after the cost change
+
+Pipelines later began matching usage to stages when it is read (FAB-207), so every read adds up the
+whole project's sessions. Actions run
+[51705027986](https://github.com/zpyoung/quirky/actions/runs/51705027986) repeated the benchmark on
+`30a37cd90b08c5c4c44bf36d93ec6e4225394a30`. All 119 gates passed and every rule outcome above is the
+same, but on different rules:
+
+- **`native-subscription`** still misses phone bytes at 100 runs, 52.6%. It now also misses CPU there,
+  162% (349.8 ms to 566.8 ms), because it reads the store more often. Retained heap at 1,000 runs met its
+  limit, at 91%.
+- **`delta`** now meets both CPU rules. It misses retained heap at 1,000 runs, 135% against 125%.
+- CPU at 1,000 runs rose from 1,964 ms to 9,547 ms for cursor reads and from 302 ms to 7,171 ms for the
+  native subscription. The two runs used different processors, which explains only a small part of this.
+
+A change that moves Run History onto live subscriptions must first show that it meets the phone byte and
+CPU rules at 100 runs, and that retained heap at 1,000 stays inside its limit.
 
 ### Where the missed rules stand
 
 FAB-146 adds live run resources to the Pipelines plugin. It is opt-in, and Run History still reads by
-cursor. The two missed rules are **not** shown to be fixed, because nobody has measured this provider yet.
+cursor. The missed rules are **not** shown to be fixed, because nobody has measured this provider yet.
 
 What the design settles without a measurement:
 
@@ -161,5 +176,6 @@ What still needs a benchmark run before Run History moves (FAB-148):
 
 - Phone bytes at 100 runs, at most 50% of cursor reads. The list still pages by cursor, so its bytes count
   too.
+- CPU at 100 runs, at most 100% of cursor reads.
 - Retained heap at 1,000 runs, at most 150% of cursor reads, on the host, in the plugin worker and in the
   panel.

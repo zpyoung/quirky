@@ -3,7 +3,14 @@ import type { LoopSnapshot } from '../../../shared/fork-loops/loop-types'
 import type { AppState } from '../store/types'
 
 export type LoopSetupDialogState = { open: boolean; worktreeId?: string; groupId?: string }
-export type LoopCloseConfirm = { loopId: string; tabId: string; onDone: () => void }
+export type LoopCloseConfirm = {
+  loopId: string
+  loopName?: string
+  tabId: string
+  /** The paired host running the loop; absent for this app. */
+  environmentId?: string
+  onDone: () => void
+}
 
 export type LoopsSlice = {
   loopsById: Record<string, LoopSnapshot>

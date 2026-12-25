@@ -8,7 +8,7 @@ import {
 import { getRepoExecutionHostId, parseExecutionHostId } from '../../shared/execution-host'
 import type { ProjectHostSetup } from '../../shared/project-types'
 import type { Repo } from '../../shared/repo-types'
-import { splitWorktreeIdForFilesystem } from '../../shared/worktree/id'
+import { resolveTerminalWorkspacePath } from '../../shared/terminal-startup-cwd'
 import {
   buildWorkspaceRunContext,
   type WorkspaceRunContext
@@ -35,16 +35,22 @@ const CAPTURED_HOST_REFUSALS: Record<AutomationCapturedHostIssue, string> = {
 
 const NO_RUNNABLE_HOST = 'This automation has no host to run on.'
 
+const WORKSPACE_UNAVAILABLE = 'The automation workspace is no longer available.'
+
 type AutomationRunTargetOptions = {
   allowRemoteHostScheduling?: boolean
 }
 
+function getExistingWorkspacePath(store: Store, automation: Automation): string | null {
+  return resolveTerminalWorkspacePath(
+    automation.workspaceId ?? undefined,
+    (folderWorkspaceId) => store.getFolderWorkspace(folderWorkspaceId)?.folderPath
+  )
+}
+
 function getLegacyPrecheckCwd(store: Store, automation: Automation): string | null {
   if (automation.workspaceMode === 'existing') {
-    const parsed = automation.workspaceId
-      ? splitWorktreeIdForFilesystem(automation.workspaceId)
-      : null
-    return parsed?.worktreePath ?? null
+    return getExistingWorkspacePath(store, automation)
   }
   return store.getRepo(getAutomationLegacyRepoId(automation))?.path ?? null
 }
@@ -220,5 +226,12 @@ export function resolveAutomationRunTarget(
     }
   }
 
-  return { ok: true, cwd: setup.path, repo, setup }
+  const cwd =
+    automation.workspaceMode === 'existing'
+      ? getExistingWorkspacePath(store, automation)
+      : setup.path
+  if (!cwd) {
+    return { ok: false, error: WORKSPACE_UNAVAILABLE }
+  }
+  return { ok: true, cwd, repo, setup }
 }
