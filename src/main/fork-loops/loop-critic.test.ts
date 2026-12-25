@@ -250,11 +250,21 @@ describe('a finding', () => {
   it('that a person dismisses while the critic works stays dismissed', async () => {
     const world = await createReviews([
       { objections: [OBJECTION] },
-      { objections: [OBJECTION], earlier: [{ finding: 'r1-1', state: 'open' }] }
+      {
+        objections: [],
+        earlier: [
+          {
+            finding: 'r1-1',
+            state: 'fixed',
+            artifact: 'diff',
+            quote: 'Never empty, see the callers.'
+          }
+        ]
+      }
     ])
     await world.work({ 'mean.ts': `${BUG}\n` })
     await world.review()
-    await world.work({ 'readme.md': 'x\n' })
+    await world.work({ 'readme.md': 'Never empty, see the callers.\n' })
     const reply = await world.ask()
     world.reviews.dismiss('loop-1', 'r1-1', 'Callers never pass an empty list')
     if (reply) {
