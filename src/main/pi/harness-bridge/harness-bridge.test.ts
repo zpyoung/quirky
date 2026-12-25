@@ -12,7 +12,8 @@ import {
   openTestJournalHostDatabase
 } from '../../native-chat/agent-session-journal/journal-host-database-test-support'
 import { ChatCapabilities } from './chat-capabilities'
-import { HarnessBridge, type HarnessBridgeOptions } from './harness-bridge'
+import { HarnessBridge } from './harness-bridge'
+import type { HarnessBridgeOptions } from './harness-bridge-options'
 import { HarnessBridgeRecords } from './harness-bridge-records'
 import { listenForHarnessExtension, type HarnessBridgeSocket } from './harness-bridge-socket'
 import { defineHostModule, hostEvent, hostRequest } from './host-module'

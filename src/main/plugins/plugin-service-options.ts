@@ -12,6 +12,7 @@ import type { OwnerApprovalsPort, PluginOwnerApprovalBroker } from './plugin-own
 import type { ReviewNotesPort } from './plugin-review-notes'
 import type { SessionsPort } from './plugin-sessions'
 import type { LanguageServersPort } from '../language-navigation/language-lease'
+import type { TraceCollectionGate } from '../trajectory-capture/trace-collection-gate'
 import type { SourceSnapshotsPort } from './plugin-source-snapshots'
 import type { WorkspacesPort } from './plugin-workspaces'
 import type { DispatchProjectAlert } from './plugin-project-alerts'
@@ -54,6 +55,7 @@ export type PluginServiceOptions = {
   sourceSnapshots?: SourceSnapshotsPort
   fileReferences?: FileReferencesPort
   languageServers?: LanguageServersPort
+  chatTraces?: TraceCollectionGate
   captures?: PluginCaptures
   projectActivity?: PluginProjectActivity
   reviewNotes?: ReviewNotesPort

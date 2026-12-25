@@ -256,6 +256,7 @@ async function openedAfter(earlier: string) {
     lineage: { previous: null },
     checks: () => null,
     workspaceKind: 'folder',
+    folder: stateDirectory,
     views: () => null,
     capabilities: { plugins: null },
     records: new HarnessBridgeRecords(() => openTestJournalHostDatabase(stateDirectory)),
@@ -301,7 +302,8 @@ it('takes back what an earlier process said once every module is off', async () 
       'pinned-context',
       'tool-selection',
       'present',
-      'language-tools'
+      'language-tools',
+      'edit-versions'
     ]
   })
   session.close()

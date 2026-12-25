@@ -17,6 +17,7 @@ import {
 import { checkCorrectionCases } from './check-correction-cases.mjs'
 import { checkPlanCases } from './check-plan-cases.mjs'
 import { decisionCases } from './decision-cases.mjs'
+import { editVersionsCases, untestedEditVersionsCase } from './edit-versions-cases.mjs'
 import { readExpectedResults } from './expected-results.mjs'
 import { evidenceCardCases } from './evidence-card-cases.mjs'
 import { languageToolsCases, untestedLanguageToolsCase } from './language-tools-cases.mjs'
@@ -426,6 +427,9 @@ const cases = [
   },
   ...pinnedContextCases({ reply, untestedVersion: UNTESTED_VERSION }),
   untestedLanguageToolsCase(UNTESTED_VERSION),
+  untestedEditVersionsCase(UNTESTED_VERSION),
+  // The module only reads, so these also run where nobody has recorded results yet, as on a new platform.
+  ...editVersionsCases,
   ...allModulesCases,
   ...allModulesRequestCases
 ]
