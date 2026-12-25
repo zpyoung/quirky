@@ -132,8 +132,23 @@
         "internal": true
       },
       {
+        "id": "experiments.read",
+        "title": "Read experiments",
+        "internal": true
+      },
+      {
+        "id": "experiments.act",
+        "title": "Change experiments",
+        "internal": true
+      },
+      {
         "id": "job.tick",
         "title": "Follow pipeline runs",
+        "internal": true
+      },
+      {
+        "id": "work.tick",
+        "title": "Go on with experiments",
         "internal": true
       }
     ],
@@ -181,6 +196,14 @@
       {
         "id": "outcomes.act",
         "access": "project"
+      },
+      {
+        "id": "experiments.read",
+        "access": "project"
+      },
+      {
+        "id": "experiments.act",
+        "access": "project"
       }
     ],
     "slots": [
@@ -206,6 +229,12 @@
         "onActivation": true,
         "version": 1,
         "command": "job.tick"
+      },
+      {
+        "id": "evaluations.work",
+        "onActivation": true,
+        "version": 1,
+        "command": "work.tick"
       }
     ],
     "requests": [

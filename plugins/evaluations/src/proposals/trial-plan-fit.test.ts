@@ -47,7 +47,7 @@ describe('a plan that ran outside the proposal', () => {
     accepted(
       openExperiment(
         records,
-        { enforcesLimits: true },
+        { enforcesLimits: true, nature: 'simulated' },
         { projectKey: PROJECT, operationId: 'elsewhere', draft: planFor('any') },
         1
       )

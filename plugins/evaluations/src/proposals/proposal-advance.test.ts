@@ -333,7 +333,7 @@ describe('a result', () => {
     const known = accepted(
       openExperiment(
         scratch.records,
-        { enforcesLimits: true },
+        { enforcesLimits: true, nature: 'simulated' },
         { projectKey: PROJECT, operationId, draft: { ...plan, metrics } },
         1
       )
