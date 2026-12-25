@@ -25,6 +25,7 @@ import { MercuryProviderCredentials } from './mercury-provider-credentials'
 import type { MercuryRolloutApproval } from './mercury-rollout-approval'
 import { LedgerSpendGate } from './mercury-spend-gate'
 import { MercurySpendLedger } from './mercury-spend-ledger'
+import type { MercuryGrantRequest } from './mercury-spend-schema'
 
 const KEYS = {
   avatar: 'sk-ant-api03-avatar-key-0000000000000',
@@ -205,8 +206,9 @@ const keysOf = (f: Fixture) => f.coordinator.status().slots.map((slot) => slot.p
 /** One call the profile's owner reserved and hasn't settled, as the relay records it. */
 function reserveCall(
   f: Fixture,
-  slot: MercuryProfileSlot
-): { profileKey: string; reservedMicros: number } {
+  slot: MercuryProfileSlot,
+  connection: Pick<MercuryGrantRequest, 'provider' | 'billing'> = {}
+): { profileKey: string; attemptId: string; reservedMicros: number } {
   const profileKey = mercuryProfileKey(f.service.ref(slot))
   const grant = f.ledger.mintGrant({
     profileKey,
@@ -219,7 +221,8 @@ function reserveCall(
     assignmentId: null,
     parentGrantHash: null,
     capMicros: null,
-    model: 'claude-sonnet-5-5'
+    model: 'claude-sonnet-5-5',
+    ...connection
   })
   if ('refused' in grant) {
     throw new Error(grant.refused)
@@ -240,7 +243,11 @@ function reserveCall(
   if (!reserved.ok) {
     throw new Error(reserved.reason)
   }
-  return { profileKey, reservedMicros: reserved.reservedMicros }
+  return {
+    profileKey,
+    attemptId: reserved.attemptId,
+    reservedMicros: reserved.reservedMicros
+  }
 }
 
 /** The record on disk is replaced by bytes no Quirky can read, as a corrupt update leaves it. */
@@ -657,6 +664,33 @@ describe('Mercury migration', () => {
     expect(restarted.ledger.unresolved(avatarCall.profileKey)).toEqual(
       uncertain(avatarCall.reservedMicros)
     )
+  })
+
+  it('moves every profile back when a call of unknown cost never settled, and keeps that on record', async () => {
+    const f = await fixture()
+    await makeReady(f, avatar)
+    await makeReady(f, bot('bot-1'))
+    await f.coordinator.migrate(keysOf(f))
+    const unpriced = reserveCall(f, avatar, {
+      provider: 'openrouter',
+      billing: { kind: 'token' }
+    })
+    f.ledger.settle(unpriced.attemptId, null)
+
+    const back = await f.coordinator.rollback(false)
+    expect(back.decision).toBe('rolled-back')
+    expect(back.lastRun?.phase).toBe('done')
+    expect(back.slots.map((slot) => slot.engine)).toEqual(['claude', 'claude', 'claude'])
+
+    const restarted = await fixture({ root: f.root })
+    expect(restarted.coordinator.status().lastRun?.slots).toEqual([
+      expect.objectContaining({
+        profileKey: unpriced.profileKey,
+        result: 'moved',
+        unresolved: { inFlightCalls: 0, uncertainCalls: 1, heldMicros: 0, unknownCost: true }
+      }),
+      expect.objectContaining({ botId: 'bot-1', result: 'moved' })
+    ])
   })
 
   it('finds a run cut short by a crash as interrupted after restart and never finishes it alone', async () => {
