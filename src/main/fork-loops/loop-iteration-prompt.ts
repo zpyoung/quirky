@@ -89,6 +89,8 @@ export async function deliverIterationPrompt(args: {
   onPhase(phase: IterationPhase): void
   /** Runs once the prompt is saved and before any of it reaches the agent. */
   onSending?(): Promise<void>
+  /** Runs when the write was refused before any byte, ahead of the next try. */
+  onRefused?(): void
   /** Composes the prompt instead, when the loop has a handoff policy. */
   handoff: LoopIterationHandoff | null
   onNeedsYou(): void
@@ -170,6 +172,7 @@ export async function deliverIterationPrompt(args: {
           }
           return { kind: 'failed', message: errorMessage(error) }
         }
+        args.onRefused?.()
         deps.store.updateIteration(loop.id, ctx.n, ctx.attempt, { promptSent: '' })
       }
       if (signal.aborted || args.stopped()) {

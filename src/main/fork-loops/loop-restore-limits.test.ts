@@ -1,5 +1,6 @@
 import { dirname, join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { HANDOFF_SCENARIO } from '../../packages/plugin-sdk/handoff-fixtures'
 import { workspaceRestoreFence } from '../native-chat/checkpoints/workspace-restore-fence'
 import {
   createCheckpointHarness,
@@ -114,6 +115,68 @@ describe('what a loop may restore by itself', () => {
     expect(checkpoints.find(({ roles }) => roles.includes('best'))?.metrics).toMatchObject({
       value: 55
     })
+  })
+
+  it('stops at what an agent wrote after a send nobody could confirm', async () => {
+    const workspace = createWorkspace('git', { 'score.txt': '100\n', 'app.txt': 'start\n' })
+    const h = createCheckpointHarness({
+      workspace,
+      policy: { recovery: 'automatic' },
+      config: { caps: { maxIterations: 3 } },
+      work: [() => workspace.write('score.txt', '70\n'), () => workspace.write('score.txt', '90\n')]
+    })
+    const send = h.runtime.sendTerminalAgentPrompt.getMockImplementation() ?? vi.fn()
+    h.runtime.sendTerminalAgentPrompt
+      .mockImplementationOnce(send)
+      .mockImplementationOnce(async (_handle, _prompt, options) => {
+        await options.beforeWrite?.('pty')
+        throw new Error('connection lost')
+      })
+    await h.run()
+    expect(h.row().pauseReason).toBe('unverifiable')
+    workspace.write('app.txt', 'written late\n')
+    await h.run()
+
+    expect(h.row()).toMatchObject({ pauseReason: 'checkpoint-recovery' })
+    expect(h.row().pauseDetail).toContain('app.txt: it changed around an iteration whose end')
+    expect(workspace.read('score.txt')).toBe('90\n')
+  })
+
+  it('keeps what the user added after a dialog refused the send and the loop was held', async () => {
+    const workspace = createWorkspace('git', { 'score.txt': '100\n' })
+    const [required] = HANDOFF_SCENARIO.resources
+    const h = createCheckpointHarness({
+      workspace,
+      policy: { recovery: 'automatic' },
+      config: {
+        caps: { maxIterations: 3 },
+        handoff: { version: 1, policy: 'clean', resources: required ? [required.ref] : [] }
+      },
+      work: [
+        () => workspace.write('score.txt', '70\n'),
+        () => workspace.write('score.txt', '90\n'),
+        () => expect(workspace.read('score.txt')).toBe('70\n')
+      ]
+    })
+    let granted = true
+    h.deps.handoffs.readResource = async () => (granted ? (required?.found ?? null) : null)
+    const send = h.runtime.sendTerminalAgentPrompt.getMockImplementation() ?? vi.fn()
+    h.runtime.sendTerminalAgentPrompt
+      .mockImplementationOnce(send)
+      .mockImplementationOnce(async () => {
+        granted = false
+        throw new Error('agent_prompt_blocked')
+      })
+    await h.run()
+    await vi.waitFor(() => expect(h.row().pauseReason).toBe('handoff'), { timeout: 10_000 })
+    granted = true
+    workspace.write('user.txt', 'mine\n')
+    await h.run()
+
+    const { restores } = await h.checkpoints.list('loop-1')
+    expect(restores).toMatchObject([{ state: 'applied', files: ['score.txt'] }])
+    expect(workspace.read('user.txt')).toBe('mine\n')
+    expect(h.row().iterationsCompleted).toBe(3)
   })
 
   it('counts an agent in a folder workspace that holds the same files', async () => {

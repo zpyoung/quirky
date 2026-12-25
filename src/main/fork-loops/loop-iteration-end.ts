@@ -124,11 +124,12 @@ export async function endIteration(
     endedAt,
     errors: [failure ?? gathered?.error ?? ctx.error, interruptError]
   })
-  const pending = host.objective.iterationEnded(
-    ctx,
-    evidence.treeAfter,
-    settlement.kind === 'settled' ? settlement.lastAssistantMessage : undefined
-  )
+  const pending = host.objective.iterationEnded(ctx, {
+    endReason,
+    treeAfter: evidence.treeAfter,
+    lastAssistantMessage:
+      settlement.kind === 'settled' ? settlement.lastAssistantMessage : undefined
+  })
   const usageLimit = stopped ? null : tools.readUsageLimit(ctx.loop.agent)
   host.judgeNext(
     {
