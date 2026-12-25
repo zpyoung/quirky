@@ -95,8 +95,9 @@ the quota is full, or a later refresh finished first. The last generation then s
 then, the generations that used them are unavailable.
 
 An index of a tree the host pinned (`tree: "pinned"`) is one side of a comparison. A pinned tree never
-changes, so its index is reused as it is until the analyzer changes. A workspace keeps the 8 used last,
-and the explorer's list leaves them out.
+changes, so its index is reused as it is until the analyzer changes. With `requireCurrent`, a question about
+one only asks whether the host still knows the tree, not whether the workspace is the same. A workspace
+keeps the 8 used last, and the explorer's list leaves them out.
 
 ## Where it is stored
 
@@ -127,23 +128,24 @@ retention. See [recorded spans](#recorded-spans).
 
 The caller needs access to the project. Use `quirky plugin tools quirky.code-intelligence`.
 
-| Tool                   | Input                                                                                      |
-| ---------------------- | ------------------------------------------------------------------------------------------ |
-| `refresh_index`        | `operationId`, `workspaceId`, `tree?`, `base?`, `within?`, `overlays?`                     |
-| `index_status`         | the same without `operationId`                                                             |
-| `cancel_refresh`       | `operationId`                                                                              |
-| `list_modules`         | `generationId`, `cursor?`, `limit?`                                                        |
-| `read_module`          | `generationId`, `path`, `section`, `cursor?`                                               |
-| `trace_flow`           | `index`, `start`, `depth?`, `nodes?`, `requireCurrent?`, `cursor?`                         |
-| `change_impact`        | the same                                                                                   |
-| `compare_behavior`     | `before`, `after`, `paths?`, `depth?`, `changes?`, `quotes?`, `requireCurrent?`, `cursor?` |
-| `analyze_failure`      | `index`, `start`, `target`, `fault`, `depth?`, `steps?`, `requireCurrent?`, `cursor?`      |
-| `request_observations` | `binding`, `keepDays?`                                                                     |
-| `import_observations`  | `approvalId`, `export`                                                                     |
-| `observation_status`   | `approvalId?`                                                                              |
-| `read_observations`    | `approvalId`, `limit?`, `cursor?`                                                          |
-| `stop_observations`    | `approvalId`                                                                               |
-| `erase_observations`   | `approvalId`, or `all`                                                                     |
+| Tool                   | Input                                                                                                |
+| ---------------------- | ---------------------------------------------------------------------------------------------------- |
+| `refresh_index`        | `operationId`, `workspaceId`, `tree?`, `base?`, `within?`, `overlays?`                               |
+| `index_status`         | the same without `operationId`                                                                       |
+| `cancel_refresh`       | `operationId`                                                                                        |
+| `list_modules`         | `generationId`, `cursor?`, `limit?`                                                                  |
+| `read_module`          | `generationId`, `path`, `section`, `cursor?`                                                         |
+| `trace_flow`           | `index`, `start`, `depth?`, `nodes?`, `requireCurrent?`, `cursor?`                                   |
+| `change_impact`        | the same                                                                                             |
+| `compare_behavior`     | `before`, `after`, `paths?`, `depth?`, `changes?`, `quotes?`, `requireCurrent?`, `cursor?`           |
+| `analyze_failure`      | `index`, `start`, `target`, `fault`, `depth?`, `steps?`, `requireCurrent?`, `cursor?`                |
+| `request_observations` | `binding`, `keepDays?`                                                                               |
+| `import_observations`  | `approvalId`, `export`                                                                               |
+| `observation_status`   | `approvalId?`                                                                                        |
+| `read_observations`    | `approvalId`, `ids?`, `limit?`, `cursor?`                                                            |
+| `match_observations`   | `approvalId`, `index`, `start`, `files?`, `trace?`, `depth?`, `nodes?`, `requireCurrent?`, `cursor?` |
+| `stop_observations`    | `approvalId`                                                                                         |
+| `erase_observations`   | `approvalId`, or `all`                                                                               |
 
 A refresh works for up to about 15 seconds per call. While it answers `building`, call it again with
 the same input. Later calls and later refreshes reuse finished files.
@@ -452,8 +454,8 @@ while it is put together.
 prompt went out twice because an answer was lost, with one span left out on purpose. To change one, change the
 recorder and copy what CI uploads as `recovery-observations`, with the build set to 40 times `a`.
 
-There is no panel yet. A client can draw the answer over a flow by the step IDs, which are those of
-`trace_flow` for the same index.
+The [System Explorer](#system-explorer) doesn't show recorded spans yet. A client can draw the answer over a flow
+by the step IDs, which are those of `trace_flow` for the same index.
 
 ### Native clients
 
