@@ -30,6 +30,7 @@ export type MercurySupervisorChat = Pick<
   | 'admissions'
   | 'openPrompts'
   | 'cancel'
+  | 'resolveUnknown'
   | 'flush'
   | 'respondToApproval'
   | 'answerClarification'

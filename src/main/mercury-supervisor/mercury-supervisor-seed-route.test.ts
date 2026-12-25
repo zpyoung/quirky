@@ -186,6 +186,7 @@ beforeEach(async () => {
     admissions: vi.fn(() => []),
     openPrompts: vi.fn(() => []),
     cancel: vi.fn(async () => {}),
+    resolveUnknown: vi.fn(async () => {}),
     flush: vi.fn(async () => {}),
     respondToApproval: vi.fn(async () => {}),
     answerClarification: vi.fn(async () => {})

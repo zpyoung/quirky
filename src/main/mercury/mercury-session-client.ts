@@ -13,7 +13,11 @@ import type { MercuryOwnerLease, MercuryRetirement } from './mercury-owner-lease
 import type { MercuryProfileRef } from './mercury-profile-store'
 import type { MercuryChatBinder, MercuryChatHost, MercuryLive } from './mercury-chat-contract'
 import { MercuryChat } from './mercury-session-chat'
-import type { MercuryStoredAdmission, MercurySessionStore } from './mercury-session-store'
+import {
+  hasUnsettledWork,
+  type MercuryStoredAdmission,
+  type MercurySessionStore
+} from './mercury-session-store'
 import type { MercuryOwnerSpendMode } from './mercury-native-connection'
 import { stopAndConfirmChatTurns, type MercuryTurnStop } from './mercury-chat-turn-stop'
 
@@ -29,6 +33,8 @@ export type MercurySessionClientDeps = {
   binder?: MercuryChatBinder
   /** Ends a chat's tool-bridge bindings before its policy is revoked on the owner. */
   revokeTools?: (chatKey: string) => Promise<void>
+  /** Whether a chat may still run again; absent, every recorded chat counts as in use. */
+  chatInUse?: (chatKey: string) => boolean
   connect?: (lease: MercuryOwnerLease) => Promise<MercuryNativeConnection>
   reconnectDelaysMs?: readonly number[]
   now?: () => number
@@ -83,11 +89,11 @@ export class MercurySessionClient {
     }
     let chat = this.chats.get(chatKey)
     if (!chat) {
-      const record = await this.deps.store.ensureSession(chatKey, open)
+      const record = await this.deps.store.ensureSession(chatKey, open, (key) => this.release(key))
       chat = this.chats.get(chatKey) ?? new MercuryChat(chatKey, record, this.host)
       this.chats.set(chatKey, chat)
     }
-    await chat.attach()
+    await chat.open()
     return chat
   }
 
@@ -136,10 +142,7 @@ export class MercurySessionClient {
    *  without waiting for someone to open them. */
   async resumeRecorded(): Promise<void> {
     for (const [chatKey, record] of await this.deps.store.sessions()) {
-      const unsettled =
-        record.prompts.length > 0 ||
-        record.admissions.some((admission) => admission.state !== 'terminal')
-      if (unsettled && record.sessionId && !this.chats.has(chatKey)) {
+      if (hasUnsettledWork(record) && record.sessionId && !this.chats.has(chatKey)) {
         this.chats.set(chatKey, new MercuryChat(chatKey, record, this.host))
       }
     }
@@ -170,6 +173,17 @@ export class MercurySessionClient {
     this.releaseHold = null
     this.lease?.release()
     this.lease = null
+  }
+
+  /** Lets go of a chat whose record the full store wants back, unless it may still be needed. */
+  private release(chatKey: string): boolean {
+    const chat = this.chats.get(chatKey)
+    if (this.deps.chatInUse?.(chatKey) !== false || chat?.holdsOwner) {
+      return false
+    }
+    chat?.end('session_released')
+    this.chats.delete(chatKey)
+    return true
   }
 
   private ensureLive(): Promise<MercuryLive> {

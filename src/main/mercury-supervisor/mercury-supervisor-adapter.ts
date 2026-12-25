@@ -33,7 +33,8 @@ import { MercurySessionUnboundError } from './mercury-supervisor-sessions'
 import {
   MercuryRowRevisions,
   mercuryPromptRequestKey,
-  mercuryTimelineEvents
+  mercuryTimelineEvents,
+  mercuryTurnOver
 } from './mercury-supervisor-timeline'
 import {
   mercurySessionLink,
@@ -265,6 +266,9 @@ export class MercurySupervisorAdapter implements StructuredAgentRuntimeAdapter {
       release()
       throw error
     }
+    if (opened.origin.kind === 'owner') {
+      await this.resolveUnknownTurns(live)
+    }
     // the owner may call a tool before its receipt reaches Quirky, so the bridge waits for it
     const submitted = this.deps.toolTurns?.submitting(input.sessionId)
     live.admitting += 1
@@ -312,6 +316,24 @@ export class MercurySupervisorAdapter implements StructuredAgentRuntimeAdapter {
     }
   }
 
+  /** Your next message settles the turns whose outcome Mercury lost, which refuse new work until
+   *  then. Only a person can have checked their effects, so unattended work never does this. */
+  private async resolveUnknownTurns(live: Live): Promise<void> {
+    for (const { state, submissionId } of live.chat.admissions()) {
+      if (state !== 'unknown') {
+        continue
+      }
+      // one still unresolved makes the owner refuse the message itself
+      await live.chat.resolveUnknown(submissionId).catch((error: unknown) =>
+        this.deps.logger.warn('an unknown Mercury turn could not be resolved', {
+          scope: 'mercury-supervisor',
+          sessionId: live.input.identity.sessionId,
+          error
+        })
+      )
+    }
+  }
+
   /** Whether another chat of the same profile holds this submission and might have run it. */
   private heldElsewhere(live: Live, submissionId: string): boolean {
     for (const other of this.sessions.values()) {
@@ -326,17 +348,12 @@ export class MercurySupervisorAdapter implements StructuredAgentRuntimeAdapter {
     return false
   }
 
-  /** Mercury's record of one send, by the host message id it went out under; it reads the
-   *  profile's recorded sessions after they reconciled, and starts no chat. Undefined when the
-   *  profile can't be asked. */
-  async admission(
-    sessionId: string,
-    clientMessageId: string
-  ): Promise<MercuryStoredAdmission | null | undefined> {
-    const submissionId = mercurySubmissionIdFor(clientMessageId)
+  /** Mercury's record of a chat's sends; it reads the profile's recorded sessions after they
+   *  reconciled, and starts no chat. Undefined when the profile can't be asked. */
+  async admissions(sessionId: string): Promise<MercuryStoredAdmission[] | undefined> {
     const live = this.sessions.get(sessionId)
     if (live && !live.closed) {
-      return live.chat.admissions().find((entry) => entry.submissionId === submissionId) ?? null
+      return live.chat.admissions()
     }
     const session = this.deps.resolveSession(sessionId)
     const profiles = this.deps.profiles()
@@ -346,8 +363,7 @@ export class MercurySupervisorAdapter implements StructuredAgentRuntimeAdapter {
     const client = await this.deps
       .sessions()
       .client(profiles.ref(session.slot), emptyMercuryPolicyGrant(session.slot.role))
-    const admissions = await client.recordedAdmissions(sessionId)
-    return admissions.find((entry) => entry.submissionId === submissionId) ?? null
+    return client.recordedAdmissions(sessionId)
   }
 
   cancelTurn: StructuredAgentSessionAdapter['cancelTurn'] = async (input) => {
@@ -425,6 +441,13 @@ export class MercurySupervisorAdapter implements StructuredAgentRuntimeAdapter {
     return this.sessions.has(sessionId)
   }
 
+  /** Whether a chat may still run: a closed attachment stays listed, so it alone doesn't count. */
+  chatInUse(sessionId: string): boolean {
+    return (
+      this.deps.resolveSession(sessionId) !== null || this.sessions.get(sessionId)?.closed === false
+    )
+  }
+
   /** Detaches this chat only: the owner and every other chat on it keep running. */
   async closeSession(sessionId: string): Promise<boolean> {
     const live = this.sessions.get(sessionId)
@@ -484,10 +507,11 @@ export class MercurySupervisorAdapter implements StructuredAgentRuntimeAdapter {
     const now = this.now()
     live.lane.apply(updates.flatMap((update) => mercuryTimelineEvents(update, now)))
     for (const update of updates) {
-      if (update.kind === 'turn-ended') {
-        live.windows.get(update.admissionId)?.()
-        live.windows.delete(update.admissionId)
-        this.deps.toolTurns?.end(live.input.identity.sessionId, update.admissionId)
+      const turn = mercuryTurnOver(update)
+      if (turn !== null) {
+        live.windows.get(turn)?.()
+        live.windows.delete(turn)
+        this.deps.toolTurns?.end(live.input.identity.sessionId, turn)
       }
     }
   }
