@@ -11,10 +11,10 @@ import {
 import { readTurnBehavior, type TurnChangesSource } from '../../../behavior-review/turn-behavior'
 import { readTurnSource } from '../../../behavior-review/turn-source'
 import { turnChangesIdentity } from '../../../native-chat/agent-session-timeline/turn-changes-item'
-import { resolveAgentSessionLaunchDirectory } from '../../agent-session-launch-directory'
 import { defineMethod, type RpcContext } from '../core'
 import { reviewBehaviorHost } from './review-behavior-host'
 import { requireInstalledStructuredHost } from './structured-agent-session-gate'
+import { turnDiffSource } from './structured-agent-session-turn-diff'
 
 async function turnChangesSource(
   ctx: RpcContext,
@@ -23,10 +23,11 @@ async function turnChangesSource(
 ): Promise<TurnChangesSource> {
   const host = await requireInstalledStructuredHost(ctx, sessionId)
   const itemId = agentJournalItemKey(turnChangesIdentity(turnId))
+  const { itemBody, directory, expired } = turnDiffSource(host, sessionId)
   return {
     sessionId,
     changes: async () => {
-      const body = await host.readItemBody(sessionId, itemId)
+      const body = await itemBody(itemId)
       return body?.kind === 'turn-changes' ? body : null
     },
     writtenAt: async () => {
@@ -34,19 +35,8 @@ async function turnChangesSource(
       return items.find((item) => item.itemId === itemId)?.observedAt ?? null
     },
     location: () => host.deps.store.getRecord(sessionId)?.location ?? null,
-    directory: async () => {
-      const { store, resolveWorkspacePath } = host.deps
-      const record = store.getRecord(sessionId)
-      return record && resolveWorkspacePath
-        ? resolveAgentSessionLaunchDirectory({ store, resolveWorkspacePath }, record).catch(
-            () => null
-          )
-        : null
-    },
-    expired: async () => {
-      const trees = await host.turnReview.readRetainedTurnTrees(sessionId, turnId)
-      return !trees.ok && trees.reason === 'expired'
-    }
+    directory: () => directory().catch(() => null),
+    expired: () => expired(turnId)
   }
 }
 
@@ -65,6 +55,10 @@ export const STRUCTURED_AGENT_SESSION_TURN_BEHAVIOR_METHODS = [
     permission: 'workspace',
     params: AgentSessionTurnSourceParams,
     handler: async ({ sessionId, turnId, ...asked }, ctx) =>
-      readTurnSource(await turnChangesSource(ctx, sessionId, turnId), asked)
+      readTurnSource(
+        await turnChangesSource(ctx, sessionId, turnId),
+        asked,
+        ctx.signal ?? new AbortController().signal
+      )
   })
 ]

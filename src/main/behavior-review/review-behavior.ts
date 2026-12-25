@@ -121,7 +121,8 @@ export async function readReviewSource(
   const excerpt = await readTreeSource(
     found.workspace.path,
     (side === 'before' ? base : head).tree,
-    { path, line, endLine }
+    { path, line, endLine },
+    host.signal
   )
   // The owner can take the project or the device away while Git reads.
   const allowed = typeof (await readableWorkspace(versions.member, host)) !== 'string'

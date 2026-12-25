@@ -287,6 +287,47 @@ it('reads every page and counts what there was no room for', async () => {
   })
 })
 
+it('marks a condition as cut where the analyzer left some of it out', async () => {
+  const open = { op: 'truthy', left: { is: 'name', label: 'open' } }
+  const ready = { op: 'truthy', left: { is: 'name', label: 'ready' } }
+  const step = (condition: Record<string, unknown>, side: Record<string, unknown> = {}) => ({
+    conditions: [{ kind: 'branch', runsWhen: 'holds', terms: [open, ready], ...condition }],
+    citations: [],
+    ...side
+  })
+  const analyzer = analyzerStandIn({
+    compare_behavior: () =>
+      comparison({
+        changes: [
+          retryChange({
+            before: step({ join: 'any', termsOmitted: 2 }),
+            after: step({ join: 'all', runsWhen: 'fails', termsOmitted: 1 })
+          }),
+          retryChange({
+            before: step({ join: 'all' }, { conditionsOmitted: 3 }),
+            after: step({ join: 'all', termsOmitted: 'some' }, { conditionsOmitted: null })
+          })
+        ]
+      })
+  })
+  const reviews = new BehaviorReviews(() => analyzer.port)
+  await reviews.read(request(), desktop, start)
+  await expect(settled(reviews, request())).resolves.toMatchObject({
+    review: {
+      changes: [
+        {
+          before: { conditions: ['(open || ready || …)'] },
+          after: { conditions: ['!(open && ready && …)'] }
+        },
+        {
+          before: { conditions: ['open && ready', '…'] },
+          after: { conditions: ['open && ready'] }
+        }
+      ]
+    }
+  })
+})
+
 it('keeps only what lies in the folder a chat runs in, named from there', async () => {
   const analyzer = analyzerStandIn({
     compare_behavior: () =>

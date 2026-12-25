@@ -85,6 +85,23 @@ async function folderSources(root: string, signal: AbortSignal): Promise<ListedS
   return listed
 }
 
+function isRepository(root: string, folder: string): Promise<boolean> {
+  return lstat(posix.join(root, folder, '.git')).then(
+    () => true,
+    () => false
+  )
+}
+
+/** The closest repository that holds a folder and lies inside the workspace, not at its root. */
+export async function nestedRepository(root: string, folder: string): Promise<string | undefined> {
+  for (let inside = folder; inside !== '' && inside !== '.'; inside = posix.dirname(inside)) {
+    if (await isRepository(root, inside)) {
+      return inside
+    }
+  }
+  return undefined
+}
+
 /** Why the listing leaves out one file by its name, without listing the workspace. */
 export async function workingSourceExclusion(
   kind: 'git' | 'folder',
@@ -101,11 +118,7 @@ export async function workingSourceExclusion(
     if (omitted) {
       return omitted
     }
-    const isRepository = await lstat(posix.join(root, folder, '.git')).then(
-      () => true,
-      () => false
-    )
-    if (isRepository) {
+    if (await isRepository(root, folder)) {
       return sourcePathExclusion(relativePath)
     }
   }
@@ -138,10 +151,13 @@ function treeEntryOmission({ mode, type, bytes, path }: GitTreeEntry): SourceOmi
 export async function listCommittedSources(
   root: string,
   commit: string,
-  signal: AbortSignal
+  signal: AbortSignal,
+  /** The nested repository that holds the commit. */
+  repository = ''
 ): Promise<ListedSource[]> {
-  const entries = await listGitTree(root, commit, signal)
+  const entries = await listGitTree(posix.join(root, repository), commit, signal)
   return entries
+    .map((entry) => (repository ? { ...entry, path: `${repository}/${entry.path}` } : entry))
     .map((entry) => ({
       ...listedFile(entry.path, treeEntryOmission(entry)),
       blob: { oid: entry.oid, bytes: entry.bytes }

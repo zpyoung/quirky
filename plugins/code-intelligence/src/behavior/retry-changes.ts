@@ -1,4 +1,4 @@
-import type { Inference, Outcome, Unknown } from './behavior-contract'
+import type { Inference, Outcome, SideName, Unknown } from './behavior-contract'
 import { citeOf, type FoundChange, type FoundSide } from './found-change'
 import { nameOf, pathName, type FunctionPair } from './function-matching'
 import type { RetryPolicy } from './retry-policy'
@@ -38,8 +38,8 @@ function unknowns({ before, after }: Policies): Unknown[] {
     if (!policy) {
       return []
     }
-    const { limit, delay, node, timer } = policy
-    const side = at === 0 ? 'before' : 'after'
+    const { limit, delay, node, timer, doubts } = policy
+    const side: SideName = at === 0 ? 'before' : 'after'
     const { path } = node.module
     return [
       ...(limit && !limit.proven
@@ -47,7 +47,13 @@ function unknowns({ before, after }: Policies): Unknown[] {
         : []),
       ...(delay.proven
         ? []
-        : [{ side, reason: 'delay_source_unproven', path, range: timer.range } as const])
+        : [{ side, reason: 'delay_source_unproven', path, range: timer.range } as const]),
+      ...doubts.map(({ reason, call }) => ({
+        side,
+        reason,
+        path: call.module.path,
+        range: call.module.facts.calls[call.at]!.range
+      }))
     ]
   })
 }

@@ -10,7 +10,7 @@ import type { DecidedStep, FailureCite } from './step-ledger'
 /** A step of a frame, or an effect of a function that such a step runs. */
 export type FrameStep = Omit<DecidedStep, 'conditions'> & {
   /** The step of the frame itself that leads to it. */
-  root: { step: ListedStep; node: FlowNode }
+  root: { step: ListedStep; node: FlowNode; conditions: AskedCondition[] }
   through: string[]
   conditions: AskedCondition[]
   notes: StepNote[]
@@ -26,8 +26,8 @@ export function frameSteps(decided: readonly DecidedStep[], effects: NestedEffec
   return decided.flatMap((one): FrameStep[] => {
     const { node, step, category } = one
     const { module } = node
-    const base = { ...one, root: { step, node }, notes: [] }
     const conditions = one.conditions.map((condition) => ({ module, condition }))
+    const base = { ...one, root: { step, node, conditions }, notes: [] }
     const own: FrameStep[] =
       step.kind === 'call' && runsCallbacks(module, step.at)
         ? []
@@ -60,7 +60,7 @@ export function ownEffects(
     reason: 'dependency_outcome_unknown',
     basis: [cite],
     assumptions: [],
-    root: { step, node },
+    root: { step, node, conditions: [] },
     notes: [],
     ...effect
   }))

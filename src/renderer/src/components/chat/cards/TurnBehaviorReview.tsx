@@ -18,6 +18,7 @@ import {
 import { AGENT_SESSION_TURN_BEHAVIOR_RUNTIME_CAPABILITY } from '../../../../../shared/agent-session-runtime-capabilities'
 import type { AgentJournalTurnChangesItem } from '../../../../../shared/agent-session-journal-v1-items'
 import type { BehaviorPassage } from '../../../../../shared/behavior-review/behavior-review'
+import { turnTreesOf } from '../../../../../shared/behavior-review/turn-behavior-answer'
 import type { RuntimeClientTarget } from '../../../../../shared/runtime-client-target'
 import type { TurnChangesReview } from '../../../../../shared/turn-changes-review'
 import type { CitedPassages } from './cited-patch-lines'
@@ -83,10 +84,7 @@ export function TurnBehaviorReview({
     target,
     AGENT_SESSION_TURN_BEHAVIOR_RUNTIME_CAPABILITY
   )
-  const pair = useMemo(
-    () => (source === 'git-tree' && fromTree && toTree ? { fromTree, toTree } : null),
-    [fromTree, source, toTree]
-  )
+  const pair = useMemo(() => turnTreesOf({ source, fromTree, toTree }), [fromTree, source, toTree])
   const turn = useMemo<ShownTurn>(
     () => ({ target, sessionId, turnId, pair }),
     [pair, sessionId, target, turnId]
