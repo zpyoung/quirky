@@ -1405,6 +1405,21 @@
         "tests/e2e/pipeline-launch.spec.ts"
       ],
       "artifacts": ["appearance-screenshots"]
+    },
+    {
+      "id": "evaluations-outcomes-datasets-reviewers",
+      "sourceSha": "83aac844cecfc9d717d6f1dc5ca33013a9bf9978",
+      "runId": 51799171157,
+      "specs": [
+        "tests/e2e/packaged-evaluations.spec.ts",
+        "tests/e2e/loop-progress-advice.spec.ts",
+        "tests/e2e/objective-ownership-approval.spec.ts",
+        "tests/e2e/packaged-pipelines.spec.ts",
+        "tests/e2e/pipeline-launch.spec.ts",
+        "tests/e2e/pipeline-approval-lifecycle.spec.ts",
+        "tests/e2e/issue-pipeline-qualification.spec.ts"
+      ],
+      "artifacts": ["appearance-screenshots"]
     }
   ]
 }

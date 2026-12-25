@@ -273,7 +273,7 @@ it('counts a shared defect, one only the second reviewer saw and one CI caught, 
   await open()
   await click('Start following outcomes')
   await openReport()
-  expect(text(REPORT)).toContain('Cost per caught defectUndefined: no confirmed defect')
+  expect(text(REPORT)).toContain('Cost per caught defectUndefined: no defect caught')
   expect(text('Findings').match(/Hidden until decided/g)).toHaveLength(4)
 
   await decide('orders-lost', 'A defect of its own')
@@ -408,7 +408,7 @@ it('leaves the cost of a catch undefined without a confirmed defect, and agrees 
   await decide('unused-import', 'False alarm')
   await back()
   expect(text(REPORT)).toContain('Confirmed defects0')
-  expect(text(REPORT)).toContain('Cost per caught defectUndefined: no confirmed defect')
+  expect(text(REPORT)).toContain('Cost per caught defectUndefined: no defect caught')
   expect(text(REPORT)).toContain(
     'Findings3 (Not decided: 2 · Defect: 0 · False alarm: 1 · Disputed: 0 · Flaky check: 0)'
   )
@@ -424,7 +424,7 @@ it('leaves the cost of a catch undefined without a confirmed defect, and agrees 
   })
   expect(detectorRow('(claude opus)')).toMatchObject({
     'Decided findings that were defects': expect.stringContaining('0 of 1'),
-    'Cost per caught defect': 'Undefined: no confirmed defect'
+    'Cost per caught defect': 'Undefined: no defect caught'
   })
 
   await open('paired-device')
