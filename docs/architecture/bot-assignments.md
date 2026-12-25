@@ -102,7 +102,9 @@ generation, and a terminal's exact single-PTY stop only the claimed incarnation,
 chat and pane keeps running. Anything unproven is refused. The link then shows
 `worker-stop-needed` for you to stop it yourself. A local terminal's exit arrives at once through
 `terminal.exited`; everything else is found by the claim and probe steps of each scheduler pass,
-the first after a restart included. A retry that lands in the same session takes the claim over,
+the first after a restart included. A host that can't be reached has refused nothing: the claim is
+asked again each pass until the 10 minutes are up, and a worker being stopped gets five tries before
+`worker-stop-needed`. A retry that lands in the same session takes the claim over,
 and the old attempt's token stops working.
 
 ## Native research and Mercury's delegation
