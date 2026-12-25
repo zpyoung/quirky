@@ -2,7 +2,7 @@ import { z } from 'zod'
 import { COMPARISON_CANDIDATE_LIMIT } from '@quirky/plugin-sdk/objective-comparison'
 import { decisionReason, tokenSchema, type DecisionReason } from '../evidence/evidence-records'
 import type { SearchObjective } from '../evidence/search-objective'
-import { searchTarget } from './development-score'
+import { searchTarget } from './search-score'
 
 const positive = z.number().int().positive()
 const amountNames = ['costMicros', 'activeMs'] as const

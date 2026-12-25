@@ -1,8 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { evaluationVerdictDigest } from '../evidence/evaluation-verdict'
 import { configurationDigest, type Actor } from '../evidence/evidence-records'
-import { EvaluationRecords } from '../records/evaluation-records'
-import { RECORDS_SCHEMA } from '../records/records-schema'
+import { VERDICT_DOCUMENT } from '../experiments/experiment-run'
+import type { EvaluationRecords } from '../records/evaluation-records'
+import { readableRecords } from '../records/readable-records.fixture'
 import { EvaluationsDb } from '../store/evaluations-db'
 import {
   CANDIDATE,
@@ -21,7 +22,7 @@ import {
   verdictFor
 } from './deployment-fixtures'
 import { deploymentDigest } from './deployment-record'
-import { stopDeployment, VERDICT_DOCUMENT } from './deployment-service'
+import { stopDeployment } from './deployment-service'
 import {
   decideForRun,
   previewProject,
@@ -60,8 +61,7 @@ let records: EvaluationRecords
 
 beforeEach(() => {
   db = new EvaluationsDb(null)
-  db.db.exec(RECORDS_SCHEMA)
-  records = new EvaluationRecords(db)
+  records = readableRecords(db)
   const digest = deploymentDigest(deployment)
   records.putDocument(PROJECT, DEPLOYMENT, digest, deployment, START)
   records.openState(key, {

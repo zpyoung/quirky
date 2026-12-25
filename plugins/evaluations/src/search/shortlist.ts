@@ -15,7 +15,7 @@ import {
   type ShortlistFreeze
 } from '../evidence/search-objective'
 import { rankCandidates } from './candidate-retention'
-import type { DevelopmentScore } from './development-score'
+import type { DevelopmentScore } from './search-score'
 import {
   attemptsInOrder,
   candidateDigestOf,

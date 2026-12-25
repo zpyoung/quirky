@@ -2,6 +2,7 @@ import { canonicalJson } from '@quirky/plugin-sdk/canonical-json'
 import { canonicalDigest } from '../evidence/canonical-digest'
 import { evaluationVerdictDigest } from '../evidence/evaluation-verdict'
 import { decisionReason, type Actor, type DecisionReason } from '../evidence/evidence-records'
+import { VERDICT_DOCUMENT } from '../experiments/experiment-run'
 import type { EvaluationRecords, StateKey } from '../records/evaluation-records'
 import type { Approval } from './approval-checks'
 import { deploymentsOf, listInCohort } from './cohort-deployments'
@@ -24,8 +25,6 @@ import type { OwnerReading } from './selection-owner'
 import { openShadowLedger } from './shadow-ledger'
 import { DEPLOYMENT, deploymentKey, readDeployment, recordOf } from './stored-deployment'
 
-/** The kind under which the experiment runner stores its verdicts. */
-export const VERDICT_DOCUMENT = 'verdict'
 const STOP_EVENTS = ['rollback', 'disable', 'cancel']
 
 /** What a person's screen sends along: a repeat has the same ID, and a stale screen is refused. */

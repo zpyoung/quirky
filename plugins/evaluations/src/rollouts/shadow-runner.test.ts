@@ -1,8 +1,8 @@
 import { afterEach, beforeEach, expect, it } from 'vitest'
 import type { Actor } from '../evidence/evidence-records'
 import type { CallFault } from '../experiments/scripted-trials.fixture'
-import { EvaluationRecords, type StateKey } from '../records/evaluation-records'
-import { RECORDS_SCHEMA } from '../records/records-schema'
+import type { EvaluationRecords, StateKey } from '../records/evaluation-records'
+import { readableRecords } from '../records/readable-records.fixture'
 import { EvaluationsDb } from '../store/evaluations-db'
 import { checkDeployment } from './deployment-check'
 import { COHORT, deployment, sha, START, WINDOW } from './deployment-fixtures'
@@ -39,8 +39,7 @@ const clock = { now: () => owner.now }
 /** A deployment in its shadow phase, on a new database. */
 async function open() {
   db = new EvaluationsDb(null)
-  db.db.exec(RECORDS_SCHEMA)
-  records = new EvaluationRecords(db)
+  records = readableRecords(db)
   owner = new ScriptedOwner()
   reviewer = new ScriptedReviewer(owner)
   const created = createDeployment(
@@ -148,7 +147,7 @@ it.each(FAULTS)('launches and charges once after %s in any single call', async (
     reviewer.faultOf = (_, index) => (index === broken ? fault : null)
     offer()
     for (let index = 0; index < 8; index += 1) {
-      records = new EvaluationRecords(db)
+      records = readableRecords(db)
       await step(60_000)
     }
     expect(reviewer.runs.size).toBe(1)

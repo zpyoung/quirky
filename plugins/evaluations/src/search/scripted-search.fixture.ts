@@ -8,7 +8,7 @@ import {
 import type { CallFault } from '../experiments/scripted-trials.fixture'
 import type { LaunchReply } from '../experiments/trial-ports'
 import type { DeliveredDraft } from './attempt-events'
-import type { DevelopmentScore } from './development-score'
+import type { DevelopmentScore } from './search-score'
 import type {
   DraftRequest,
   ScoreRequest,

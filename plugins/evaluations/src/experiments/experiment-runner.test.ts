@@ -2,8 +2,8 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { z } from 'zod'
 import { evaluationVerdictSchema } from '../evidence/evaluation-verdict'
 import { decisionReason, type Actor } from '../evidence/evidence-records'
-import { EvaluationRecords } from '../records/evaluation-records'
-import { RECORDS_SCHEMA } from '../records/records-schema'
+import type { EvaluationRecords } from '../records/evaluation-records'
+import { readableRecords } from '../records/readable-records.fixture'
 import { EvaluationsDb } from '../store/evaluations-db'
 import { correctRepair, fixtureCases, fixturePlan, scored, trialCost } from './experiment-fixtures'
 import type { ExperimentPlan, PlannedMetric } from './experiment-plan'
@@ -31,8 +31,7 @@ let records: EvaluationRecords
 
 beforeEach(() => {
   db = new EvaluationsDb(null)
-  db.db.exec(RECORDS_SCHEMA)
-  records = new EvaluationRecords(db)
+  records = readableRecords(db)
 })
 afterEach(() => db.close())
 
@@ -187,7 +186,7 @@ describe('a crash at any point', () => {
       for (let failing = 1; ; failing += 1) {
         const experiment = start()
         let count = 0
-        const broken = new EvaluationRecords({
+        const broken = readableRecords({
           db: db.db,
           transaction: (work) => {
             count += 1

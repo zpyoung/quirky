@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, it } from 'vitest'
-import { EvaluationRecords } from '../records/evaluation-records'
+import { readableRecords } from '../records/readable-records.fixture'
 import { readSupport } from './analysis-record'
 import { advanceAnalysis, startAnalysis, type AnalysisStart } from './analysis-run'
 import { listFindings } from './proposal-agent-views'
@@ -60,7 +60,7 @@ it('goes on after a crash with the runs and settings it started with', () => {
   expect(() => advanceAnalysis(store.dyingRecords(), key, ALL)).toThrow('worker_died')
   expect(listFindings(store.records, PROJECT, { analysisId: key.stateId }).items).toHaveLength(1)
 
-  expect(advanceAnalysis(new EvaluationRecords(store.db), key, ALL)).toBe('finished')
+  expect(advanceAnalysis(readableRecords(store.db), key, ALL)).toBe('finished')
   const resumed = listFindings(store.records, PROJECT, {})
 
   const other = new StoredProposals()

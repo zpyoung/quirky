@@ -7,7 +7,7 @@ import {
   tokenSchema
 } from '../evidence/evidence-records'
 import type { SearchObjective } from '../evidence/search-objective'
-import { searchTarget } from './development-score'
+import { searchTarget } from './search-score'
 import { attemptsInOrder, findAttempt, type SearchState } from './search-state'
 
 const { id, unit, direction, limit } = metricDefinitionSchema.shape

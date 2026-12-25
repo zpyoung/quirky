@@ -4,8 +4,9 @@ import {
   type ConfigurationRef
 } from '../evidence/evidence-records'
 import { evaluationVerdictDigest } from '../evidence/evaluation-verdict'
-import { EvaluationRecords, type StateKey } from '../records/evaluation-records'
-import { RECORDS_SCHEMA } from '../records/records-schema'
+import { VERDICT_DOCUMENT } from '../experiments/experiment-run'
+import type { EvaluationRecords, StateKey } from '../records/evaluation-records'
+import { readableRecords } from '../records/readable-records.fixture'
 import { EvaluationsDb } from '../store/evaluations-db'
 import type { Approval } from './approval-checks'
 import { checkDeployment } from './deployment-check'
@@ -25,8 +26,7 @@ import {
   advancePhase,
   createDeployment,
   recordDecision,
-  stopDeployment,
-  VERDICT_DOCUMENT
+  stopDeployment
 } from './deployment-service'
 import type { QualificationEvidence } from './qualification'
 import type { Assignment } from './run-assignment'
@@ -79,13 +79,12 @@ export class DeploymentScene {
   private actions = 0
 
   constructor() {
-    this.db.db.exec(RECORDS_SCHEMA)
-    this.records = new EvaluationRecords(this.db)
+    this.records = readableRecords(this.db)
     this.putVerdict(qualification.verdict)
   }
 
   restart(): void {
-    this.records = new EvaluationRecords(this.db)
+    this.records = readableRecords(this.db)
   }
 
   putVerdict(verdict: QualificationEvidence['verdict']): void {

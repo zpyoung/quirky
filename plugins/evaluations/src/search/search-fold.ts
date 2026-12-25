@@ -21,7 +21,7 @@ import {
   scoreProblems,
   searchComparison,
   toSearchCandidate
-} from './development-score'
+} from './search-score'
 import { isReadableJson, matchesArtifact } from './draft-validation'
 import { planLane } from './parallel-dispatch'
 import {

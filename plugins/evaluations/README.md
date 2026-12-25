@@ -255,7 +255,7 @@ Code enforces this, not convention:
   workspace is open, and no participant workspace opens while they are there. Whoever runs a
   participant must stop its agent before closing or submitting its workspace, and must save the
   workspace's ID before opening it. After a crash, Evaluations deletes every workspace that no
-  review can still be using.
+  review can still be using. It keeps the folder of an open attempt, because it may hold work.
 - **Database.** For a private case, the work, answers, title, family, label, checks, notes and
   results are encrypted. Its random ID, status, partition, content digest and whether its checks
   passed are not. The key is in the system's secret store through the `secrets` contract. Without a secret store, as on many headless
@@ -318,7 +318,8 @@ support a release claim. Never commit a private holdout to a repository.
 - **Withdraw** erases the whole case.
 
 Both also erase what [reviewer comparisons](#comparing-reviewers) reported and decided about the case.
-Text that someone copied from it into a reviewer's prompt or skills stays.
+Text that someone copied from it into a reviewer's prompt or skills stays. Trade-offs that use the
+case are made again without its results, and the folders of open attempts at it are deleted.
 
 Both overwrite the text in the database, keep digests, provenance and history, and can't be undone.
 Experiments that used the case are marked as impossible to repeat. **Delete stored runs** doesn't
@@ -471,12 +472,13 @@ source or lose the system's key store, private cases can't be read again. Keep t
 - **Pause observation** stops all requests for a project and keeps its data.
 - **Stop following outcomes** stops collecting them and keeps what is there.
 - **Delete stored runs** removes one project's runs, success rules and delivery outcomes, including
-  what people recorded, and leaves it paused. Do this before you revoke
+  what people recorded, and leaves it paused. Datasets, comparisons and experiments stay. Do this
+  before you revoke
   a project's access, because the panel can't reach its data afterwards.
 - To remove everything, uninstall the plugin, then delete `plugin-data/quirky.evaluations/`.
 
-Experiments aren't stored yet. `src/records/records-schema.ts` has their tables, but it isn't in
-`MIGRATIONS`, so only tests create them.
+Plans, results and requests of experiments are encrypted once any private case is stored, with the
+key described under [datasets](#datasets). Their kinds, IDs, digests, status and times are not.
 
 Pausing, disabling or uninstalling Evaluations doesn't affect Pipelines, which never calls it.
 
@@ -501,6 +503,13 @@ Pausing, disabling or uninstalling Evaluations doesn't affect Pipelines, which n
   records, map them to `DeliveryRecord` and pass them to `seed`.
 - Append to `MIGRATIONS` in `src/store/evaluations-db.ts` for new tables. Never edit a shipped entry.
 - Each panel view is a function in `src/ui/` that returns elements for the data it is given.
+- A new tab is an entry in `src/ui/section-registry.js`. Its commands and background work go into
+  `src/section-commands.ts`, and each command also into `quirky-plugin.json`. The first background
+  step also needs the command `work.tick` and a job that calls it.
+- `openRecords` in `src/records/sealed-records.ts` opens the store of experiments. What it stores
+  must hold no text of a case, because erasing a case leaves it.
+- `src/ui/decision-reasons.js` turns the code of a reason into a text. Its test fails until a new
+  code has one in every language of `translations-reasons.json`.
 
 ### Experiments
 
@@ -512,7 +521,8 @@ tests do, with a scripted launcher.
   verdicts. `src/experiments/` holds the plan, the trial ledger, the runner and the decision.
   `src/records/` stores them.
 - A plan is frozen under a digest, and any change makes another experiment. Its `nature` stays on
-  every verdict, so simulated results can't pass for measured ones. `openExperiment` refuses
+  every verdict, so simulated results can't pass for measured ones. So does its `origin`, which tells
+  trials that Quirky ran from attempts that a person recorded. `openExperiment` refuses
   `measured` plans until there is a real launcher.
 - `openExperiment` takes an operation ID. A repeat of the same request gets the same experiment, and a
   new ID always opens another one.

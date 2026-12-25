@@ -9,7 +9,7 @@ import type {
   StateKey,
   StoredState
 } from '../records/evaluation-records'
-import { developmentScoreSchema } from './development-score'
+import { developmentScoreSchema } from './search-score'
 import type { DigestArtifact } from './draft-validation'
 import { draftOperationId, operationState, scoreOperationId } from './search-budget'
 import { foldSearch, type SearchEvent } from './search-fold'

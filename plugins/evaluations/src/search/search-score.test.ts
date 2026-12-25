@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest'
 import { decisionReason } from '../evidence/evidence-records'
-import { scoreProblems, type DevelopmentScore } from './development-score'
+import { scoreProblems, type DevelopmentScore } from './search-score'
 import { digest, objectiveWith, scoreFor } from './search-scenario.fixture'
 
 const candidate = digest('a')

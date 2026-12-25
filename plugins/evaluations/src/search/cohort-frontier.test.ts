@@ -249,6 +249,7 @@ const verdict = {
   shortlistDigest: null,
   basis: rules.basis,
   nature: 'measured' as const,
+  origin: 'launched' as const,
   outcome: 'eligible' as const,
   candidate: specExample[1].result,
   baseline: baseline.result,

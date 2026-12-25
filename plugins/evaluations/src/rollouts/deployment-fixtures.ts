@@ -166,6 +166,7 @@ export const verdictFor = (
     resourceLimits: sha('6')
   },
   nature: 'measured',
+  origin: 'launched',
   outcome: 'eligible',
   candidate: arm(candidate, correct, cost),
   baseline: arm(PRIOR, 0.8, 100),

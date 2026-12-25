@@ -4,7 +4,7 @@ import { decisionReason } from '../evidence/evidence-records'
 import { shortlistFreezeDigest, type SearchObjective } from '../evidence/search-objective'
 import type { CallFault } from '../experiments/scripted-trials.fixture'
 import { EvaluationRecords } from '../records/evaluation-records'
-import { RECORDS_SCHEMA } from '../records/records-schema'
+import { readableRecords, readableSeal } from '../records/readable-records.fixture'
 import { EvaluationsDb } from '../store/evaluations-db'
 import { deliver, scoreOf, ScriptedSearch, simulated } from './scripted-search.fixture'
 import { searchRequestSchema } from './search-ports'
@@ -50,8 +50,7 @@ let records: EvaluationRecords
 
 beforeEach(() => {
   db = new EvaluationsDb(null)
-  db.db.exec(RECORDS_SCHEMA)
-  records = new EvaluationRecords(db)
+  records = readableRecords(db)
 })
 afterEach(() => db.close())
 
@@ -216,7 +215,7 @@ describe('a crash at any point', () => {
     for (let failing = 1; ; failing += 1) {
       const search = start()
       let count = 0
-      const broken = new EvaluationRecords({
+      const broken = readableRecords({
         db: db.db,
         transaction: (work) => {
           count += 1
@@ -624,7 +623,7 @@ describe('one bad row or draft', () => {
       }
     }
     search.ports.now += 5 * MINUTE
-    await expect(search.advance(new BrokenRow(db))).rejects.toThrow('row_broken')
+    await expect(search.advance(new BrokenRow(db, readableSeal))).rejects.toThrow('row_broken')
     expect(search.state().phase).toBe('frozen')
   })
 })

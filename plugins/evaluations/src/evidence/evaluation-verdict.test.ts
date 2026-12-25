@@ -51,6 +51,7 @@ const verdict: EvaluationVerdict = {
     resourceLimits: digest('6')
   },
   nature: 'measured',
+  origin: 'launched',
   outcome: 'eligible',
   candidate: arm('a', 0.9),
   baseline: arm('b', 0.8),

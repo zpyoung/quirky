@@ -16,7 +16,7 @@ import {
   toSearchCandidate,
   withUnknownSpread,
   type DevelopmentScore
-} from './development-score'
+} from './search-score'
 import type { ScoredAttempt } from './search-state'
 
 export type RankedCandidate = {

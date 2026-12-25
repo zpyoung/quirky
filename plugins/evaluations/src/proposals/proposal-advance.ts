@@ -2,6 +2,7 @@ import { z } from 'zod'
 import { canonicalDigest } from '../evidence/canonical-digest'
 import { evaluationVerdictSchema } from '../evidence/evaluation-verdict'
 import { decisionReason, epochMsSchema, type DecisionReason } from '../evidence/evidence-records'
+import { EXPERIMENT_VERDICTS, VERDICT_DOCUMENT } from '../experiments/experiment-run'
 import type { EvaluationRecords, StateKey } from '../records/evaluation-records'
 import { putSnapshot } from './analysis-record'
 import type { Proposal } from './proposal-record'
@@ -10,10 +11,6 @@ import { changeProposal, loadProposal, proposalEvent, withHistoryEntry } from '.
 import { EVALUATIONS, foldAndRecord, settleProposalWork } from './proposal-work-settlement'
 import type { AnalysisSnapshot } from './run-observation'
 import { reconcileSources } from './source-freshness'
-import { VERDICT_LIST_DOCUMENT } from './trial-plan-fit'
-
-/** Where the experiment runner stores one result. It doesn't export the name. */
-const VERDICT_DOCUMENT = 'verdict'
 
 /** Reads the results of the active plan from the store, so nobody can hand in one of their own. */
 function recordVerdicts(records: EvaluationRecords, key: StateKey, now: number): DecisionReason[] {
@@ -28,7 +25,7 @@ function recordVerdicts(records: EvaluationRecords, key: StateKey, now: number):
     const listed =
       active === undefined || !isOwn
         ? null
-        : records.document(projectKey, VERDICT_LIST_DOCUMENT, active)
+        : records.document(projectKey, EXPERIMENT_VERDICTS, active)
     const known = new Set(before.links.verdicts.map(({ digest }) => digest))
     const problems: DecisionReason[] = []
     let proposal = before

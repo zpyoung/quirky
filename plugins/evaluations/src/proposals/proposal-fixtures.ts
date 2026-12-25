@@ -314,6 +314,7 @@ export function verdict(
       resourceLimits: digest('3')
     },
     nature: 'measured',
+    origin: 'launched',
     outcome: 'eligible',
     candidate: {
       configurationDigest: candidate,

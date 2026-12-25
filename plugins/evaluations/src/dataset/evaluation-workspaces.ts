@@ -4,6 +4,7 @@ import { lstat, mkdir, readFile, realpath, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { z } from 'zod'
+import { ATTEMPT_FOLDER } from '../experiments/attempt-folder-record'
 import type { EvaluationsDb } from '../store/evaluations-db'
 import { DatasetProblem } from './case-store'
 import type { CaseChange, ParticipantInputs } from './evaluation-case'
@@ -64,28 +65,33 @@ export class EvaluationWorkspaces {
 
   /** Reads what the participant changed and deletes its workspace. Null means no change. */
   async submit(id: string, inputs: ParticipantInputs): Promise<CaseChange | null> {
+    try {
+      return await this.collect(id, inputs)
+    } finally {
+      await this.close(id)
+    }
+  }
+
+  /** Like `submit`, but keeps the workspace, so that a caller can save the change before closing it. */
+  async collect(id: string, inputs: ParticipantInputs): Promise<CaseChange | null> {
     const row = this.open('participant').find((item) => item.workspace_id === id)
     if (!row) {
       throw new DatasetProblem('workspace_closed')
     }
-    try {
-      const fresh = await this.rebuild(row.path, inputs)
-      const files = [
-        `--git-dir=${join(fresh, '.git')}`,
-        `--work-tree=${join(row.path, 'repository')}`
-      ]
-      await isolatedGit([...files, 'add', '--all'], { cwd: row.path })
-      const patch = await isolatedGit(
-        [...files, 'diff', '--cached', '--binary', '--no-ext-diff', '--no-textconv', 'HEAD'],
-        { cwd: row.path }
-      )
-      if (patch.length > MAX_SUBMISSION) {
-        throw new DatasetProblem('submission_too_large')
-      }
-      return patch ? { kind: 'patch', patch } : null
-    } finally {
-      await this.close(id)
+    const fresh = await this.rebuild(row.path, inputs)
+    const files = [
+      `--git-dir=${join(fresh, '.git')}`,
+      `--work-tree=${join(row.path, 'repository')}`
+    ]
+    await isolatedGit([...files, 'add', '--all'], { cwd: row.path })
+    const patch = await isolatedGit(
+      [...files, 'diff', '--cached', '--binary', '--no-ext-diff', '--no-textconv', 'HEAD'],
+      { cwd: row.path }
+    )
+    if (patch.length > MAX_SUBMISSION) {
+      throw new DatasetProblem('submission_too_large')
     }
+    return patch ? { kind: 'patch', patch } : null
   }
 
   /** How many lines each path had when the participant got it, or null without such a file. */
@@ -149,7 +155,8 @@ export class EvaluationWorkspaces {
 
   /**
    * Deletes what a crash left behind. Call it only when this process has nothing open. A review that
-   * may still be running keeps its workspace until its time is up.
+   * may still be running keeps its workspace until its time is up, and a person's open attempt keeps
+   * its folder for good, because it may hold work.
    */
   async removeAbandoned(): Promise<void> {
     const inUse = this.store.db.prepare(
@@ -157,10 +164,27 @@ export class EvaluationWorkspaces {
          WHERE workspace_id = ? AND state = 'running' AND deadline_at > ?`
     )
     for (const { workspace_id: id } of this.open()) {
-      if (!inUse.get(id, Date.now())) {
+      if (!inUse.get(id, Date.now()) && !this.isAttempt(id, true)) {
         await this.close(id)
       }
     }
+  }
+
+  /** Deletes the folders of attempts that were taken or whose case was erased. */
+  async closeEndedAttempts(): Promise<void> {
+    for (const { workspace_id: id } of this.open('participant')) {
+      if (this.isAttempt(id, false)) {
+        await this.close(id)
+      }
+    }
+  }
+
+  private isAttempt(id: string, isOpen: boolean): boolean {
+    return (
+      this.store.db
+        .prepare('SELECT 1 FROM evaluation_states WHERE kind = ? AND state_id = ? AND is_open = ?')
+        .get(ATTEMPT_FOLDER, id, isOpen ? 1 : 0) !== undefined
+    )
   }
 
   /** The participant can edit its own Git data, so this makes a repository that it never had. */

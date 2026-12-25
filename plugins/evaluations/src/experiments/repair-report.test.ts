@@ -8,8 +8,8 @@ import {
   runFixture,
   scored
 } from './experiment-fixtures'
+import type { RepairStrategy } from './experiment-plan'
 import { decideExperiment } from './experiment-verdict'
-import type { RepairStrategy } from './repair-policy'
 import {
   parallelExplorationValue,
   recommendStrategies,

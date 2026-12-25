@@ -1,4 +1,3 @@
-import { canonicalDigest } from '../evidence/canonical-digest'
 import { evaluationVerdictDigest } from '../evidence/evaluation-verdict'
 import {
   decisionReason,
@@ -11,10 +10,13 @@ import { freezeExperimentPlan, isLedgerCost, trialLimits, type FrozenPlan } from
 import {
   CALL_WINDOW_MS,
   changeExperiment,
+  EXPERIMENT_VERDICTS,
+  experimentKey,
   foldOrThrow,
   isDue,
   openRun,
   PLAN_DOCUMENT,
+  VERDICT_DOCUMENT,
   workerNote,
   type ExperimentRun
 } from './experiment-run'
@@ -33,9 +35,6 @@ import type { TrialLauncher, TrialScorer, TrialSend } from './trial-ports'
 import { plannedTrial, type PlannedTrial } from './trial-schedule'
 import { launchTrial, settleTrial } from './trial-settlement'
 
-const VERDICT_DOCUMENT = 'verdict'
-/** Lists the digests of an experiment's verdicts under its plan digest, so they are decided once. */
-const VERDICT_LIST_DOCUMENT = 'experiment-verdicts'
 const SEND_LIFETIME_MS = 300_000
 
 type OpenRequest = { projectKey: string; operationId: string; draft: unknown }
@@ -57,9 +56,9 @@ export function openExperiment(
   { projectKey, operationId, draft }: OpenRequest,
   now: number
 ): OpenedExperiment {
-  const experimentId = `experiment_${canonicalDigest('experiment', [projectKey, operationId]).slice(0, 40)}`
+  const key = experimentKey(projectKey, operationId)
   const result = freezeExperimentPlan(
-    typeof draft === 'object' && draft !== null ? { ...draft, experimentId } : draft
+    typeof draft === 'object' && draft !== null ? { ...draft, experimentId: key.stateId } : draft
   )
   if (!result.ok) {
     return result
@@ -70,7 +69,6 @@ export function openExperiment(
     ok: false,
     reasons: [decisionReason(code, subject)]
   })
-  const key = { projectKey, kind: 'experiment', stateId: experimentId }
   return records.transaction(() => {
     const stored = records.state(key)
     if (stored !== null) {
@@ -209,7 +207,7 @@ function concludeExperiment(
     ) {
       return { ledger, result: 'waiting' }
     }
-    if (records.document(projectKey, VERDICT_LIST_DOCUMENT, frozen.digest) === null) {
+    if (records.document(projectKey, EXPERIMENT_VERDICTS, frozen.digest) === null) {
       const digests = decideExperiment({ frozen, ledger, evaluator, decidedAt: now }).map(
         (verdict) => {
           const digest = evaluationVerdictDigest(verdict)
@@ -217,7 +215,7 @@ function concludeExperiment(
           return digest
         }
       )
-      records.putDocument(projectKey, VERDICT_LIST_DOCUMENT, frozen.digest, digests, now)
+      records.putDocument(projectKey, EXPERIMENT_VERDICTS, frozen.digest, digests, now)
     }
     return sends.some(isOpenSend)
       ? { ledger, result: 'waiting' }

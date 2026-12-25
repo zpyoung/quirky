@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, expect, it } from 'vitest'
-import { EvaluationRecords } from '../records/evaluation-records'
-import { RECORDS_SCHEMA } from '../records/records-schema'
+import type { EvaluationRecords } from '../records/evaluation-records'
+import { readableRecords } from '../records/readable-records.fixture'
 import { EvaluationsDb } from '../store/evaluations-db'
 import type { FrontierEntry, FrontierRecord } from './frontier-records'
 import {
@@ -30,8 +30,7 @@ let records: EvaluationRecords
 
 beforeEach(() => {
   db = new EvaluationsDb(null)
-  db.db.exec(RECORDS_SCHEMA)
-  records = new EvaluationRecords(db)
+  records = readableRecords(db)
 })
 afterEach(() => db.close())
 

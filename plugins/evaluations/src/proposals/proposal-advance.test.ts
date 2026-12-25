@@ -8,7 +8,7 @@ import { advanceExperiment, openExperiment } from '../experiments/experiment-run
 import { ScriptedTrials } from '../experiments/scripted-trials.fixture'
 import { experimentUsage } from '../experiments/trial-ledger'
 import { trialLedgerSchema } from '../experiments/trial-ledger-schema'
-import { EvaluationRecords } from '../records/evaluation-records'
+import { readableRecords } from '../records/readable-records.fixture'
 import { advanceProposal, refreshEvidence } from './proposal-advance'
 import type { ProposalCommand } from './proposal-command-events'
 import {
@@ -47,7 +47,7 @@ const statuses = () => sends().map(({ status }) => status)
 const ids = () => new Set(work.arrived.map(({ operationId }) => operationId))
 
 /** Each step gets a new reader of the store, as after a restart. */
-const advance = () => advanceProposal(new EvaluationRecords(store.db), store.key, work, clock)
+const advance = () => advanceProposal(readableRecords(store.db), store.key, work, clock)
 const wait = (ms = 5 * MINUTE) => {
   work.now += ms
   return advance()

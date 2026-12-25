@@ -10,6 +10,7 @@ import {
   type Actor,
   type DecisionReason
 } from '../evidence/evidence-records'
+import { VERDICT_DOCUMENT } from '../experiments/experiment-run'
 import type { EvaluationRecords, StateKey } from '../records/evaluation-records'
 import {
   approveRoute,
@@ -19,7 +20,7 @@ import {
   type RouteResult
 } from './approved-route'
 import { refuse, type Result } from './deployment-change'
-import { VERDICT_DOCUMENT, type Action } from './deployment-service'
+import type { Action } from './deployment-service'
 import type { DeploymentState } from './deployment-state'
 import {
   assessRouteDrift,

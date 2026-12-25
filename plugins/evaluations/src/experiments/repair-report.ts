@@ -4,8 +4,7 @@ import {
   decisionReason,
   type DecisionReason
 } from '../evidence/evidence-records'
-import { experimentArms, type FrozenPlan } from './experiment-plan'
-import type { RepairStrategy } from './repair-policy'
+import { experimentArms, type FrozenPlan, type RepairStrategy } from './experiment-plan'
 import { buildTrialSchedule, type PlannedTrial } from './trial-schedule'
 
 /** What an arm did. A step is one failed check, counted from 1. */

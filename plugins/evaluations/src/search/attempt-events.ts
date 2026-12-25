@@ -6,7 +6,7 @@ import {
   type DecisionReason
 } from '../evidence/evidence-records'
 import { rankCandidates, targetRelation } from './candidate-retention'
-import { developmentScoreSchema, scoreProblems } from './development-score'
+import { developmentScoreSchema, scoreProblems } from './search-score'
 import { isReadableJson, validateDraft } from './draft-validation'
 import {
   abandonAttempt,

@@ -1,7 +1,7 @@
 import { canonicalDigest, type JsonValue } from '../evidence/canonical-digest'
 import { configurationDigest, type CandidateRef } from '../evidence/evidence-records'
 import { searchObjectiveSchema, type SearchObjective } from '../evidence/search-objective'
-import type { DevelopmentScore } from './development-score'
+import type { DevelopmentScore } from './search-score'
 import { planDispatch } from './parallel-dispatch'
 import type { OperationUsage } from './search-budget'
 import { foldSearch, openSearch, type SearchEvent } from './search-fold'

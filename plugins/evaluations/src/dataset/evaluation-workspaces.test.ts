@@ -4,6 +4,8 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, expect, it } from 'vitest'
 import { openDatasetFixture, smallCase } from '../contracts/dataset-fixture'
+import { ATTEMPT_FOLDER } from '../experiments/attempt-folder-record'
+import { readableRecords } from '../records/readable-records.fixture'
 import { STALE_COMPLETION } from '../seeds/stale-completion'
 import { verifyCase } from './case-verification'
 
@@ -73,6 +75,42 @@ it('reads a submission without running anything the participant put in its Git d
   })
   expect(existsSync(join(outside, 'ran'))).toBe(false)
   expect(existsSync(path)).toBe(false)
+})
+
+it('keeps the folder while its change is taken, also when the change is too large', async () => {
+  const { workspaces } = await open()
+  const { participant } = smallCase('sum', 'defect')
+  const { id, path } = await workspaces.openForParticipant(participant)
+  writeFileSync(join(path, 'answer.js'), 'export const sum = () => 1\n')
+  const first = await workspaces.collect(id, participant)
+  expect(first).toMatchObject({ patch: expect.stringContaining('+export const sum = () => 1') })
+  // A crash before the change was saved asks for it again.
+  expect(await workspaces.collect(id, participant)).toEqual(first)
+
+  writeFileSync(join(path, 'large.txt'), `${'x'.repeat(300 * 1024)}\n`)
+  await expect(workspaces.collect(id, participant)).rejects.toThrow('submission_too_large')
+  expect(existsSync(join(path, 'answer.js'))).toBe(true)
+  await workspaces.close(id)
+  expect(existsSync(path)).toBe(false)
+})
+
+it('keeps the folder of an open attempt over a restart and deletes the others', async () => {
+  const { db, workspaces } = await open()
+  const { participant } = smallCase('sum', 'defect')
+  const [attempt, abandoned] = [
+    await workspaces.openForParticipant(participant),
+    await workspaces.openForParticipant(participant)
+  ]
+  const records = readableRecords(db)
+  const key = { projectKey: 'project:shop', kind: ATTEMPT_FOLDER, stateId: attempt.id }
+  records.openState(key, { documentDigest: null, state: {}, at: 1 })
+  await workspaces.removeAbandoned()
+  await workspaces.closeEndedAttempts()
+  expect([existsSync(attempt.path), existsSync(abandoned.path)]).toEqual([true, false])
+
+  records.saveState(key, 1, { state: {}, isOpen: false, at: 2 })
+  await workspaces.closeEndedAttempts()
+  expect(existsSync(attempt.path)).toBe(false)
 })
 
 it('finds answers that the base or its history already holds', async () => {

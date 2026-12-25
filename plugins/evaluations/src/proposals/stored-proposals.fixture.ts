@@ -6,8 +6,8 @@ import {
   trialCost
 } from '../experiments/experiment-fixtures'
 import type { ExperimentPlan } from '../experiments/experiment-plan'
-import { EvaluationRecords, type StateKey } from '../records/evaluation-records'
-import { RECORDS_SCHEMA } from '../records/records-schema'
+import type { EvaluationRecords, StateKey } from '../records/evaluation-records'
+import { readableRecords } from '../records/readable-records.fixture'
 import { EvaluationsDb } from '../store/evaluations-db'
 import type { AnalysisSettings } from './analysis-record'
 import { advanceAnalysis, startAnalysis, type AnalysisStart } from './analysis-run'
@@ -112,12 +112,6 @@ export function planFor(
   }
 }
 
-function openDatabase(): EvaluationsDb {
-  const db = new EvaluationsDb(null)
-  db.db.exec(RECORDS_SCHEMA)
-  return db
-}
-
 let operations = 0
 
 /** A project whose proposals live in a real store. Each command gets its own operation ID. */
@@ -128,10 +122,10 @@ export class StoredProposals {
   clock: { now: number } = { now: NOW }
 
   constructor(
-    readonly db = openDatabase(),
+    readonly db = new EvaluationsDb(null),
     proposalId = 'proposal-1'
   ) {
-    this.records = new EvaluationRecords(db)
+    this.records = readableRecords(db)
     this.key = proposalKey(PROJECT, proposalId)
   }
 
@@ -148,7 +142,7 @@ export class StoredProposals {
   /** Saves nothing, as when the worker dies just before it commits. */
   dyingRecords(): EvaluationRecords {
     const { db } = this
-    return new EvaluationRecords({
+    return readableRecords({
       db: db.db,
       transaction: (work) =>
         db.transaction(() => {

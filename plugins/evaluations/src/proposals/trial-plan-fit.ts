@@ -7,7 +7,7 @@ import {
 } from '../evidence/evidence-records'
 import type { SearchObjective } from '../evidence/search-objective'
 import type { EvaluationRecords } from '../records/evaluation-records'
-import { PLAN_DOCUMENT } from '../experiments/experiment-run'
+import { EXPERIMENT, EXPERIMENT_VERDICTS, PLAN_DOCUMENT } from '../experiments/experiment-run'
 import {
   reopenFrozenPlan,
   type ExperimentPlan,
@@ -15,9 +15,6 @@ import {
 } from '../experiments/experiment-plan'
 import { parentDigestOf, type Proposal } from './proposal-record'
 import { minimumUnitsOf } from './rollout-offer'
-
-/** Where the experiment runner stores its results. It doesn't export the name. */
-export const VERDICT_LIST_DOCUMENT = 'experiment-verdicts'
 
 export type ExpectedTrial = {
   /** Configuration digests, in any order. */
@@ -46,9 +43,9 @@ export function usedPlanProblems(
   projectKey: string,
   { digest, plan }: FrozenPlan
 ): DecisionReason[] {
-  const key = { projectKey, kind: 'experiment', stateId: plan.experimentId }
+  const key = { projectKey, kind: EXPERIMENT, stateId: plan.experimentId }
   const isUsed =
-    records.document(projectKey, VERDICT_LIST_DOCUMENT, digest) !== null ||
+    records.document(projectKey, EXPERIMENT_VERDICTS, digest) !== null ||
     records.state(key) !== null
   return isUsed ? [decisionReason('plan_already_run', plan.experimentId)] : []
 }

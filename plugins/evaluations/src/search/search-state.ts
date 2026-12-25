@@ -11,7 +11,7 @@ import {
   tokenSchema
 } from '../evidence/evidence-records'
 import { shortlistFreezeSchema } from '../evidence/search-objective'
-import { developmentScoreSchema, type DevelopmentScore } from './development-score'
+import { developmentScoreSchema, type DevelopmentScore } from './search-score'
 import { searchPolicySchema } from './search-policy'
 
 const count = z.number().int().nonnegative()

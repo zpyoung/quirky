@@ -3,7 +3,7 @@ import { canonicalDigest } from '../evidence/canonical-digest'
 import { configurationDigest, toSdkMetric } from '../evidence/evidence-records'
 import type { SearchObjective } from '../evidence/search-objective'
 import { rankCandidates } from './candidate-retention'
-import { searchTarget, type DevelopmentScore } from './development-score'
+import { searchTarget, type DevelopmentScore } from './search-score'
 import { searchStopReason } from './search-stopping'
 import {
   attemptsInOrder,

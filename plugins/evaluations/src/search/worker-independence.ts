@@ -1,7 +1,7 @@
 import type { JsonValue } from '../evidence/canonical-digest'
 import { decisionReason, type DecisionReason } from '../evidence/evidence-records'
 import type { Send } from '../records/evaluation-records'
-import { developmentScoreSchema } from './development-score'
+import { developmentScoreSchema } from './search-score'
 import type { OpenWork } from './search-run'
 import { scoredAttempts } from './search-state'
 

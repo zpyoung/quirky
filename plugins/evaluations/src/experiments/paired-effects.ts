@@ -245,16 +245,14 @@ function spreadWithinCases(deltas: readonly (readonly number[])[]): number | nul
 }
 
 /** One value per issue family, so repeats and sibling cases add precision but no independence. */
-export function familyUnits(
-  entries: readonly { familyId: string; range: UnitRange }[]
-): UnitRange[] {
+function familyUnits(entries: readonly { familyId: string; range: UnitRange }[]): UnitRange[] {
   return [...Map.groupBy(entries, ({ familyId }) => familyId).values()].map((family) =>
     averageRange(family.map(({ range }) => range))
   )
 }
 
 /** What the plan guarantees, unless a value already proved it wrong. */
-export function heldBounds(bounds: ValueBounds, isExceeded: boolean): ValueBounds {
+function heldBounds(bounds: ValueBounds, isExceeded: boolean): ValueBounds {
   return isExceeded ? { min: null, max: null } : bounds
 }
 
@@ -387,16 +385,4 @@ export function pairedEffects(
       candidate: armTotals(armUsage(plan, budget, armId), sidesOf('candidate'))
     }
   }
-}
-
-export function caseStrata({
-  plan
-}: FrozenPlan): { taskClass: string | null; risk: string | null; caseIds: ReadonlySet<string> }[] {
-  const strata = Map.groupBy(plan.cases, ({ cohort: { taskClass, risk } }) =>
-    canonicalDigest('stratum', [taskClass, risk])
-  )
-  return [...strata.values()].map((cases) => {
-    const { taskClass, risk } = cases[0].cohort
-    return { taskClass, risk, caseIds: new Set(cases.map(({ caseId }) => caseId)) }
-  })
 }

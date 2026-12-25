@@ -9,7 +9,7 @@ import {
   type SelectionPolicy
 } from '@quirky/plugin-sdk/objective-comparison'
 import { decisionReason, toSdkMetric, type DecisionReason } from '../evidence/evidence-records'
-import { withUnknownSpread } from './development-score'
+import { withUnknownSpread } from './search-score'
 import {
   basisOf,
   frontierDigest,
