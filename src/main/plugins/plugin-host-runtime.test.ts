@@ -1,7 +1,8 @@
 import { describe, expect, it, vi } from 'vitest'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
-import { createPluginWorkerRuntime } from './plugin-host-runtime'
+import { pluginWorkerChildMessageSchema } from '../../shared/plugins/plugin-host-protocol'
+import { createPluginWorkerRuntime, type PluginWorkerQuirkyApi } from './plugin-host-runtime'
 
 describe('plugin worker shutdown', () => {
   it('normalizes either manifest separator before importing the worker', async () => {
@@ -143,4 +144,34 @@ it('keeps a notebook command’s authenticated caller separate from its input', 
   expect(send).toHaveBeenCalledWith(
     expect.objectContaining({ type: 'commandResult', callId: 2, ok: true, value: null })
   )
+})
+
+it('reports a long command failure in a message the host accepts', async () => {
+  const send = vi.fn()
+  const runtime = createPluginWorkerRuntime({
+    send,
+    importModule: async () => ({
+      default: (quirky: PluginWorkerQuirkyApi) => {
+        quirky.commands.register('run', () => {
+          throw new Error(`git failed: ${'x'.repeat(10_000)}`)
+        })
+      }
+    })
+  })
+  await runtime.handleMessage({
+    type: 'init',
+    pluginId: 'quirky-samples.demo',
+    pluginRoot: '/plugin',
+    mainEntry: 'worker.js',
+    grantedCapabilities: []
+  })
+
+  await runtime.handleMessage({ type: 'invokeCommand', callId: 1, commandId: 'run' })
+
+  expect(pluginWorkerChildMessageSchema.parse(send.mock.lastCall?.[0])).toMatchObject({
+    type: 'commandResult',
+    callId: 1,
+    ok: false,
+    error: expect.stringContaining('git failed: xxx')
+  })
 })
