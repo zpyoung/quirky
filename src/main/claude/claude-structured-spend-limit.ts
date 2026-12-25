@@ -18,6 +18,6 @@ export function claudeSpendLimitedOptions(
     ...options,
     extraArgs: otherArgs,
     maxBudgetUsd: configuredUsd > 0 ? Math.min(configuredUsd, maxBudgetUsd) : maxBudgetUsd,
-    disallowedTools: AGENT_STARTING_TOOLS
+    disallowedTools: [...(options.disallowedTools ?? []), ...AGENT_STARTING_TOOLS]
   }
 }

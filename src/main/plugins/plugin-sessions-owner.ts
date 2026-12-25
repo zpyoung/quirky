@@ -33,6 +33,7 @@ import {
 } from './plugin-session-launches'
 import { chatSessionLauncher, type SessionLaunchRequest } from './plugin-chat-sessions'
 import { endLeftoverLimitedChats } from './plugin-session-deadlines'
+import { chatAccessSupport } from './plugin-chat-isolation'
 import { readPluginChat } from './plugin-chat-reads'
 import { installPluginSessionCloseGuard } from './plugin-session-close-guard'
 import { pluginSessionRuntime, type PluginSessionRuntime } from './plugin-session-runtime'
@@ -370,6 +371,8 @@ export function sessionsOwner(
       const row = await findLaunched(pluginKey, params.projectKey, params.sessionId)
       return row ? readPluginChat(runtime, row) : { found: false }
     },
+
+    accessSupport: (agent) => chatAccessSupport(runtime, agent),
 
     async stop(pluginKey, params) {
       const session = (await findLaunched(pluginKey, params.projectKey, params.sessionId))?.session

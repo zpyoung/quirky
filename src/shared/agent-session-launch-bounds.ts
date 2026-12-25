@@ -7,7 +7,9 @@ const launchBounds = z.strictObject({
   activeMs: z.number().int().positive().optional(),
   /** Set before the first process starts, so time counts from the request. */
   deadlineAt: z.number().int().positive().optional(),
-  endedBy: z.enum(['cost', 'time', 'app-closed']).optional()
+  endedBy: z.enum(['cost', 'time', 'app-closed']).optional(),
+  /** Runs without the person's own settings and keys, at every start. */
+  isIsolated: z.literal(true).optional()
 })
 
 /** The limits a chat was started with, kept on its record for as long as the chat exists. */
@@ -22,6 +24,11 @@ export function readAgentSessionLaunchBounds(
     return null
   }
   return launchBounds.safeParse(record.launchBounds).data ?? 'unreadable'
+}
+
+export function isIsolatedAgentSession(record: Pick<AgentSessionRecord, 'launchBounds'>): boolean {
+  const bounds = readAgentSessionLaunchBounds(record)
+  return bounds !== null && bounds !== 'unreadable' && bounds.isIsolated === true
 }
 
 export function isLimitedAgentSession(record: Pick<AgentSessionRecord, 'launchBounds'>): boolean {

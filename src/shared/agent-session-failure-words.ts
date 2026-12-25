@@ -205,6 +205,8 @@ const FAILURE_SENTENCES = {
   runtimeNotInstalled: namingAgent('runtimeNotInstalled'),
   chatLimitReached: (_context, _fact, _surface, say) =>
     joinSentences([say('chatLimitReached'), say('startNewChat')]),
+  isolationUnavailable: (_context, _fact, _surface, say) =>
+    joinSentences([say('isolationUnavailable'), say('startNewChat')]),
   managedAccountUnsupported: (context, _fact, _surface, say) =>
     joinSentences([
       say('managedAccountUnsupported'),

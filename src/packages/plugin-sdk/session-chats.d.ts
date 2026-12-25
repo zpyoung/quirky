@@ -15,6 +15,12 @@ export type SessionChatsContext = {
     leaseId?: string
     /** Set one or both. Requires sessions.limits@1. */
     limits?: { costMicros?: number; activeMs?: number }
+    /**
+     * Starts the agent without the person's own settings and keys, apart from the agent's own
+     * sign-in, or refuses with `access_unsupported`. Not a wall: the agent is the same macOS user.
+     * Requires sessions.isolated@1.
+     */
+    isolation?: 'no-personal-settings'
   }): Promise<
     | {
         status: 'started'
@@ -63,4 +69,14 @@ export type SessionChatsContext = {
         hasOtherMessages: boolean
       }
   >
+  /** Whether this host can start an agent isolated. Requires sessions.isolated@1. */
+  accessSupport(input: { projectKey: string; agent: string }): Promise<{
+    isolated: boolean
+    /** Null: Quirky can't hold this agent to tools that only read. */
+    readOnlyTools: string[] | null
+    /** `not-denied` until a signed-in Mac has shown that both the shell and the file tools obey. */
+    filesOutsideWorkspace: 'denied' | 'not-denied'
+    /** Why the agent can't be isolated, or what about it isn't proven yet. */
+    reason: string | null
+  }>
 }

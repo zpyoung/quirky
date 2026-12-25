@@ -1,307 +1,36 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { AGENT_JOURNAL_THREAD_SCOPE } from '../../shared/agent-session-journal-types'
-import { computeAgentSessionPayloadFingerprint } from '../../shared/agent-session-mutation-envelope'
-import { claudeProviderHandle } from '../../shared/agent-session-provider-handle-encoding'
-import { pluginManifestSchema } from '../../shared/plugins/plugin-manifest'
+import { HOST_TEST_NOW } from '../native-chat/agent-session-wire/structured-agent-session-host-test-data'
+import { REST_TEST_CALLER } from '../native-chat/agent-session-wire/structured-agent-session-rest-test-rig'
 import {
-  sessionReadChatResult,
-  sessionStartChatResult,
-  type SessionReadChatResult
-} from '../../shared/plugins/session-chats'
-import {
-  HOST_TEST_NOW,
-  hostTestMessage,
-  hostTestOperationId
-} from '../native-chat/agent-session-wire/structured-agent-session-host-test-data'
-import {
-  getStructuredAgentSessionHost,
-  setStructuredAgentSessionHost
-} from '../native-chat/agent-session-wire/structured-agent-session-registry'
-import type { StructuredAgentSessionHostDeps } from '../native-chat/agent-session-wire/structured-agent-session-host-types'
-import {
-  createRestTestRig,
-  IDLE_MS,
-  REST_TEST_CALLER,
-  sweepOnce,
-  type RestTestRig
-} from '../native-chat/agent-session-wire/structured-agent-session-rest-test-rig'
-import { rotateStructuredAgentSessionHostInstanceForTests } from '../native-chat/agent-session-wire/structured-agent-session-queued-pause'
-import { AgentSessionRecoveryCapsule } from '../runtime/agent-session-recovery-capsule'
-import { createLimitedChatEndings } from '../runtime/limited-chat-ending'
-import type { ValidDiscoveredPlugin } from './plugin-discovery'
-import { PluginExecutionLeaseRegistry } from './plugin-execution-leases'
-import { pluginSessionRuntime } from './plugin-session-runtime'
-import { dispatchScopedSessionOperation, type SessionOperationMethod } from './plugin-sessions'
-import { sessionsOwner } from './plugin-sessions-owner'
-import { authorizeSource } from './plugin-source-identity'
+  MODEL,
+  CLAUDE_SESSION,
+  CHAT,
+  events,
+  budgets,
+  costs,
+  plugin,
+  rig,
+  detachForRestart,
+  envelope,
+  dispatch,
+  start,
+  running,
+  read,
+  turn,
+  write,
+  rest,
+  restart,
+  expectRefusedStart,
+  installPluginChatRig
+} from './plugin-chat-test-rig'
 
-const WORKTREE = 'repo-a::/work/a'
-const MODEL = 'claude-opus-4-5'
-const CLAUDE_SESSION = '5348c19f-6a54-4c2e-9c68-9c2b1a3d4e5f'
-
-function plugin(limitsChats = true): ValidDiscoveredPlugin {
-  const pluginKey = 'lab.evaluations'
-  const authorized = authorizeSource(
-    {
-      pluginKey,
-      manifest: pluginManifestSchema.parse({
-        manifestVersion: 1,
-        pluginApi: 2,
-        publisher: 'lab',
-        id: 'evaluations',
-        name: 'evaluations',
-        version: '1.0.0',
-        engines: { quirky: '>=1.0.0' },
-        main: 'worker.mjs',
-        requires: {
-          commands: 1,
-          invocation: 1,
-          projects: 1,
-          sessions: 1,
-          'sessions.chats': 1,
-          ...(limitsChats ? { 'sessions.limits': 1 } : {})
-        },
-        capabilities: [{ kind: 'projects:read' }, { kind: 'sessions:manage' }],
-        contributes: { commands: [{ id: 'run', title: 'Run' }] }
-      }),
-      rootDir: '/tmp/lab',
-      generation: 'gen-1',
-      contentHash: null,
-      consentFingerprint: '',
-      isDev: false
-    },
-    'installed',
-    { projectId: 'project:a', projectGrants: { [pluginKey]: ['project:a'] } }
-  )
-  if ('error' in authorized) {
-    throw new Error(authorized.error)
-  }
-  return authorized
-}
-
-const catalog = async () => ({
-  projects: [{ id: 'a', displayName: 'a', sourceRepoIds: ['repo-a'] }],
-  groups: [],
-  folders: [],
-  worktrees: [{ id: WORKTREE, repoId: 'repo-a', projectId: 'a' }],
-  repos: [{ id: 'repo-a', projectGroupId: null }]
-})
-
-// oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the owner reads only these store members on the paths under test.
-const store = {
-  getSettings: () => ({ disabledTuiAgents: [] }),
-  getFolderWorkspaces: () => [],
-  getAllWorktreeMeta: () => ({})
-} as never
-
-let rig: RestTestRig
-let owner: ReturnType<typeof sessionsOwner>
-let detachForRestart: ReturnType<typeof vi.fn<() => Promise<boolean>>>
-
-function hostDeps() {
-  return {
-    chatLimits: createLimitedChatEndings(getStructuredAgentSessionHost),
-    recoveryCapsule: new AgentSessionRecoveryCapsule(rig.root)
-  }
-}
-
-function startOwner(): void {
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a chat's start and read use only these runtime members.
-  const runtime = {
-    ensureStructuredAgentSessionHost: async () => {},
-    resolveAgentDetectionHost: async () => ({ kind: 'local' }),
-    resolveStructuredAgentSessionCreateIntent: async (input: {
-      envelope: object
-      worktree: string
-      agent: string
-      options?: object
-    }) => ({
-      envelope: input.envelope,
-      location: {
-        executionHostId: 'local',
-        wslDistro: null,
-        workspaceId: input.worktree.replace(/^id:/, ''),
-        workspaceKind: 'git-worktree'
-      },
-      provider: input.agent,
-      agent: input.agent,
-      accountHome:
-        input.agent === 'claude'
-          ? { variable: 'CLAUDE_CONFIG_DIR', path: '/host/.claude' }
-          : { variable: 'CODEX_HOME', path: '/host/.codex' },
-      options: { ...input.options },
-      runtimeKind: 'native'
-    }),
-    resolveStructuredAgentSessionLocalWorkspacePath: async () => null,
-    refreshStructuredConversationTabTitle: () => {},
-    forgetStructuredSessionMail: () => {},
-    retireStructuredAgentSessionTabFromSnapshot: () => {}
-  } as never
-  owner = sessionsOwner(store, runtime, rig.root, pluginSessionRuntime(runtime))
-}
-
-async function install(deps: Partial<StructuredAgentSessionHostDeps> = {}): Promise<void> {
-  setStructuredAgentSessionHost(await rig.restart({ ...hostDeps(), ...deps }))
-  Object.assign(rig.host.deps.adapter, {
-    detachForRestart,
-    rewindSupport: () => ({ supported: true })
-  })
-  startOwner()
-}
-
-/** A new app over what the old one left. `quit: false` is a crash: the old one saved nothing more. */
-async function restart({
-  quit = true,
-  ...deps
-}: { quit?: boolean } & Partial<StructuredAgentSessionHostDeps> = {}): Promise<void> {
-  if (!quit) {
-    vi.spyOn(rig.host, 'flushAllStreamedEvents').mockResolvedValue()
-  }
-  rotateStructuredAgentSessionHostInstanceForTests()
-  await install(deps)
-}
-
-beforeEach(async () => {
-  vi.useFakeTimers({ now: HOST_TEST_NOW, toFake: ['Date'] })
-  detachForRestart = vi.fn(async () => true)
-  rig = await createRestTestRig({ idleSweep: { intervalMs: 3_600_000 } })
-  const { acquire } = rig.adapter
-  const codex = acquire.getMockImplementation()
-  acquire.mockImplementation(async (input) => {
-    const acquired = await codex!(input)
-    return input.identity.agent === 'claude' && acquired.link
-      ? {
-          ...acquired,
-          link: {
-            ...acquired.link,
-            handle: claudeProviderHandle(CLAUDE_SESSION, null),
-            origin: rig.store.getRecord(input.identity.sessionId)?.providerHandleChain.length
-              ? ('resumed' as const)
-              : ('created' as const)
-          }
-        }
-      : acquired
-  })
-  await install()
-})
-
-afterEach(async () => {
-  setStructuredAgentSessionHost(null)
-  await rig.dispose()
-  vi.restoreAllMocks()
-  vi.useRealTimers()
-})
-
-function dispatch(method: SessionOperationMethod, input: object, who = plugin()) {
-  return dispatchScopedSessionOperation(
-    who,
-    method,
-    input,
-    catalog,
-    owner,
-    new PluginExecutionLeaseRegistry(),
-    () => {}
-  )
-}
-
-const CHAT = {
-  operationId: 'trial-1',
-  projectKey: 'project:a',
-  workspaceId: WORKTREE,
-  agent: 'claude',
-  model: MODEL,
-  prompt: 'Fix it'
-}
-
-async function start(overrides: object) {
-  return sessionStartChatResult.parse(
-    await dispatch('sessions.startChat', { ...CHAT, ...overrides })
-  )
-}
-
-/** A limited chat whose agent has taken its prompt. */
-async function running(limits: object | undefined, overrides = {}): Promise<string> {
-  const result = await start({ limits, ...overrides })
-  if (result.status !== 'started') {
-    throw new Error(result.reason)
-  }
-  await vi.waitFor(() => expect(rig.adapter.dispatch).toHaveBeenCalled())
-  return result.sessionId
-}
-
-async function read(sessionId: string): Promise<Extract<SessionReadChatResult, { found: true }>> {
-  const result = sessionReadChatResult.parse(
-    await dispatch('sessions.readChat', { projectKey: 'project:a', sessionId })
-  )
-  if (!result.found) {
-    throw new Error('Expected the chat to be found')
-  }
-  return result
-}
-
-const events = () => rig.adapter.acquire.mock.calls.at(-1)?.[0].events
-const budgets = () => rig.adapter.acquire.mock.calls.map(([input]) => input.maxBudgetUsd)
-
-async function turn(sessionId: string, turnId: string, facts: object = {}): Promise<void> {
-  events()?.appendItem(
-    { provider: 'claude', sessionId: CLAUDE_SESSION, uuid: turnId },
-    { kind: 'turn', turnId, state: 'completed', startedAt: 1, completedAt: 2, ...facts },
-    { turnScope: AGENT_JOURNAL_THREAD_SCOPE }
-  )
-  await rig.host.flushStreamedEvents(sessionId)
-}
-
-const costs = (usd: number) => ({
-  contextUsage: { sessionCost: { usd, capturedAt: 2, quality: 'estimated' } }
-})
-
-function envelope(sessionId: string, method: string, fields: object) {
-  return {
-    sessionId,
-    clientOperationId: hostTestOperationId(),
-    expectedRuntimeFence: rig.store.getRecord(sessionId)?.lease.runtimeFence ?? null,
-    payloadFingerprint: computeAgentSessionPayloadFingerprint({
-      method,
-      sessionId,
-      fields: { ...fields }
-    })
-  }
-}
-
-/** A person writes in the chat. */
-function write(sessionId: string, text: string, options?: Record<string, string>) {
-  const body = hostTestMessage(text)
-  const fields = { body, ...(options ? { options } : {}) }
-  return rig.host.send(REST_TEST_CALLER, {
-    ...fields,
-    envelope: envelope(sessionId, 'agentSession.send', fields)
-  })
-}
-
-async function rest(sessionId: string): Promise<void> {
-  rig.clock.now += IDLE_MS + 1
-  await sweepOnce(rig.host)
-  await vi.waitFor(async () => expect((await read(sessionId)).state).toBe('ended'))
-}
-
-/** The message was given up for the limit, and no agent was started for it. */
-async function expectRefusedStart(sessionId: string, text: string): Promise<void> {
-  const starts = rig.adapter.acquire.mock.calls.length
-  await write(sessionId, text)
-  await vi.waitFor(async () => {
-    const { submissions } = await rig.host.journalSnapshot(sessionId)
-    expect(submissions.at(-1)).toMatchObject({
-      dispatchState: 'rejected',
-      rejection: { kind: 'chatLimitReached' }
-    })
-  })
-  expect(rig.adapter.acquire).toHaveBeenCalledTimes(starts)
-}
+installPluginChatRig()
 
 describe('starting a chat with limits', () => {
   it('needs its own contract', async () => {
     const input = { ...CHAT, limits: { activeMs: 60_000 } }
-    await expect(dispatch('sessions.startChat', input, plugin(false))).rejects.toThrow(
+    await expect(dispatch('sessions.startChat', input, plugin(['sessions.chats']))).rejects.toThrow(
       'unsupported_contract'
     )
     expect(rig.store.listRecords()).toEqual([])

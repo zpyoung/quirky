@@ -29,6 +29,6 @@ export function refuseLimitedChatRequest(request: RpcRequest): string | null {
     recordField(request.caller, 'agentSessionId')
   ].some((sessionId) => typeof sessionId === 'string' && isLimitedChatSession(sessionId))
   return isLimited && !isStageCall(request)
-    ? "This chat was started with a time or cost limit, so its agent can't use this Quirky command. Nothing was done."
+    ? "This chat was started with limits or without the person's own settings, so its agent can't use this Quirky command. Nothing was done."
     : null
 }

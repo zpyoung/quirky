@@ -64,6 +64,8 @@ export type ClaudeStreamJsonLaunch = {
   env?: Record<string, string>
   /** Removed after the child's env is built over Quirky's own, as every provider child's are. */
   envToDelete?: readonly string[]
+  /** The child gets `env` alone, nothing of Quirky's own. */
+  inheritsNoEnv?: true
 }
 
 function withoutKeys(env: Record<string, string>, keys: readonly string[]): Record<string, string> {
@@ -198,7 +200,7 @@ export async function openClaudeStreamJsonConnection(
       // shell's: the record's pin in `launch.env` must be the only home the child sees.
       env: withoutKeys(
         buildClaudeChildProcessEnv(launch.env, {
-          inheritedEnv: withoutInheritedClaudeConfigDir(process.env),
+          inheritedEnv: launch.inheritsNoEnv ? {} : withoutInheritedClaudeConfigDir(process.env),
           scrubConfiguredChildSessionStamps: true
         }),
         launch.envToDelete ?? []

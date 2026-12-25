@@ -217,7 +217,8 @@ export function createClaudeStructuredLaunchResolver(
   deps: Omit<LaunchTestSources, 'resolveEnvironment' | 'resolveLaunchEnv'> &
     Pick<ClaudeEnvDeps, 'resolveInheritedEnv'> & {
       resolveEnv?: () => Record<string, string> | undefined
-    } & ClaudeStructuredLaunchPartDeps
+    } & Omit<ClaudeStructuredLaunchPartDeps, 'dataDirectory'> &
+    Partial<Pick<ClaudeStructuredLaunchPartDeps, 'dataDirectory'>>
 ) {
   const { resolveEnv, resolveInheritedEnv } = deps
   return withTestSpawnToken(
@@ -227,7 +228,7 @@ export function createClaudeStructuredLaunchResolver(
       resolveEnvironment: resolveInheritedEnv ?? (async () => process.env),
       ...(resolveEnv ? { resolveLaunchEnv: () => resolveEnv() ?? {} } : {})
     }),
-    claudeStructuredLaunchPart(deps),
+    claudeStructuredLaunchPart({ dataDirectory: '/quirky-data', ...deps }),
     TEST_SPAWN_TOKEN
   )
 }

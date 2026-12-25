@@ -1,3 +1,4 @@
+import { isIsolatedAgentSession } from '../../shared/agent-session-launch-bounds'
 import { activeProviderContext } from '../../shared/agent-session-provider-context'
 import { getClaudeProfileRouter } from '../claude-accounts/claude-profile-installed-router'
 import { requireLegacyAgentSessionAccountHome } from '../../shared/agent-session-account-home'
@@ -15,6 +16,7 @@ import {
 import { claudeProviderHandleLeafUuid } from '../../shared/agent-session-provider-handle-encoding'
 import type { ClaudeStructuredAuthPolicy } from '../claude-accounts/claude-structured-auth-policy'
 import {
+  CLAUDE_SESSION_STATE_EVENTS_ENV,
   claudeChildEnv,
   claudeProbeEnv,
   resolveClaudeChildEnvSources,
@@ -49,12 +51,17 @@ import {
   consultPeerLaunchBasis,
   isConsultPeerRecord
 } from '../native-chat/consult-peer-session-gate'
+import {
+  CLAUDE_ISOLATION,
+  claudeIsolatedLaunch,
+  claudeIsolationRefused,
+  isolatedLaunchBasis
+} from './claude-isolated-launch'
 import { claudeMcpServers, readDeliveredMcpServers } from '../mcp-servers/mcp-launch-servers'
 
-export { claudeSessionIdForQuirkySession }
+export { claudeSessionIdForQuirkySession, CLAUDE_SESSION_STATE_EVENTS_ENV }
 
 export const CLAUDE_DEFAULT_SETTING_SOURCES = ['user', 'project', 'local'] as const
-export const CLAUDE_SESSION_STATE_EVENTS_ENV = 'CLAUDE_CODE_EMIT_SESSION_STATE_EVENTS'
 
 export type ClaudeStructuredSdkOptions = Pick<
   ClaudeAgentSdkOptions,
@@ -80,6 +87,7 @@ export type ClaudeStructuredSdkOptions = Pick<
   | 'promptSuggestions'
   | 'maxBudgetUsd'
   | 'disallowedTools'
+  | 'hooks'
 >
 
 /**
@@ -140,6 +148,8 @@ export type ClaudeStructuredLaunch = {
   /** The child's sealed environment, and the inherited keys it must not keep. */
   env?: Record<string, string>
   envToDelete?: readonly string[]
+  /** The child gets `env` alone, nothing of Quirky's own. */
+  inheritsNoEnv?: true
   claudeConfigDir: string
   providerSessionId: string
   /** The previous head leaf, carried into the publication link; never a resume argument. */
@@ -167,6 +177,8 @@ export type ClaudeStructuredLaunchPartDeps = {
   attachmentDirectory?: string
   /** Which version-gated flags this CLI takes. Absent ⇒ none is ever passed. */
   cliFlags?: Pick<ClaudeCliFlagSupport, 'supports'>
+  /** This app's own data, which an isolated chat's shell may not read. */
+  dataDirectory: string
   /** Whether Claude wrote a transcript for this id; defaults to the transcript resolver. */
   hasTranscript?: (input: {
     providerSessionId: string
@@ -210,7 +222,10 @@ export function claudeStructuredLaunchPart(
   deps: ClaudeStructuredLaunchPartDeps
 ): StructuredAgentLaunchPartResolver<ClaudeStructuredLaunch> {
   return async (launchBasis, identity) => {
-    const basis = consultPeerLaunchBasis(launchBasis)
+    const isIsolated = isIsolatedAgentSession(launchBasis.record)
+    const basis = isIsolated
+      ? isolatedLaunchBasis(launchBasis)
+      : consultPeerLaunchBasis(launchBasis)
     const { record } = basis
     const peer = isConsultPeerRecord(record.peerOf)
     const accountHome = requireLegacyAgentSessionAccountHome(record.accountHome)
@@ -258,9 +273,14 @@ export function claudeStructuredLaunchPart(
       probeLaunch
     )
     const { cliFlags } = deps
+    if (isIsolated && !(await cliFlags?.supports(CLAUDE_ISOLATION, probeLaunch))) {
+      throw claudeIsolationRefused(
+        `Quirky can isolate only Claude Code ${CLAUDE_ISOLATION.firstVersion} or later.`
+      )
+    }
     const configured = avatar
       ? { extraArgs: {}, additionalDirectories: [] }
-      : peer
+      : peer || isIsolated
         ? claudeStructuredLaunchArgs([])
         : claudeStructuredLaunchArgs(await deps.resolveLaunchArgs())
     const { thinkingDisplayArgs, visuals, supportsPluginDir } = await launchFlags
@@ -325,7 +345,7 @@ export function claudeStructuredLaunchPart(
       : await resolveClaudeSharedSkills(basis, supportsPluginDir, launchHome)
     const additionalDirectories = [
       ...configured.additionalDirectories,
-      ...(deps.attachmentDirectory && !avatar ? [deps.attachmentDirectory] : []),
+      ...(deps.attachmentDirectory && !avatar && !isIsolated ? [deps.attachmentDirectory] : []),
       ...(visuals ? [visuals.visuals.folder] : []),
       ...(shared?.bundle ? [shared.bundle.claudeAddDir] : [])
     ]
@@ -337,13 +357,23 @@ export function claudeStructuredLaunchPart(
       ...(shared?.bundle?.claudePluginDirs ?? [])
     ]
     const hostServers =
-      peer || avatar
+      peer || avatar || isIsolated
         ? []
         : await readDeliveredMcpServers({
             agent: 'claude',
             worktreeId: record.location.workspaceId,
             env: { ...env, CLAUDE_CONFIG_DIR: launchHome }
           })
+    const isolated = isIsolated
+      ? await claudeIsolatedLaunch({
+          sessionId: record.sessionId,
+          workspace: cwd,
+          env,
+          claudeConfigDir: launchHome,
+          providerSessionId,
+          dataDirectory: deps.dataDirectory
+        })
+      : null
     return {
       launch: {
         pathToClaudeCodeExecutable: command,
@@ -378,9 +408,11 @@ export function claudeStructuredLaunchPart(
             ? { resume: providerSessionId }
             : { sessionId: providerSessionId, ...(fork ? claudeRewindForkOptions(fork) : {}) }),
           ...(peer ? claudePeerReadOnlyOptions() : {}),
+          ...isolated?.options,
           // last, so the avatar's empty setting sources replace the base's user, project and local
           ...avatar
         },
+        ...(isolated ? { inheritsNoEnv: true as const } : {}),
         claudeConfigDir: launchHome,
         providerSessionId,
         resumeLeafUuid: resumesTranscript ? leafUuid : null,
@@ -393,7 +425,7 @@ export function claudeStructuredLaunchPart(
           ? { startedFromEarlierConversation: true as const }
           : {})
       },
-      env,
+      env: isolated?.env ?? env,
       // Every structured session speaks orchestration as itself; Claude strips no inherited key.
       inheritedEnvToDelete: [],
       // Its own runtime's directory goes ahead of this app's CLI directory on PATH.

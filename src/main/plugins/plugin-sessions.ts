@@ -40,6 +40,12 @@ import {
   type SessionReadChatResult,
   type SessionStartChatResult
 } from '../../shared/plugins/session-chats'
+import {
+  sessionAccessSupportParams,
+  sessionAccessSupportResult,
+  type SessionAccessSupportResult,
+  type SessionIsolation
+} from '../../shared/plugins/session-access'
 import type { SessionLimits } from '../../shared/plugins/session-limits'
 import type { ChildSessionsPort } from './plugin-child-task-owner'
 import type { RequestScope } from './plugin-requests'
@@ -82,10 +88,11 @@ export type SessionsPort = {
   ): Promise<SessionSendResult>
   startChat(
     pluginKey: string,
-    params: SessionLaunchParams & { limits?: SessionLimits },
+    params: SessionLaunchParams & { limits?: SessionLimits; isolation?: SessionIsolation },
     custodyProjectKey: string
   ): Promise<SessionStartChatResult>
   readChat(pluginKey: string, params: SessionReadChatParams): Promise<SessionReadChatResult>
+  accessSupport(agent: string): Promise<SessionAccessSupportResult>
   children?: ChildSessionsPort
 }
 
@@ -99,6 +106,7 @@ export type SessionOperationMethod =
   | 'sessions.send'
   | 'sessions.startChat'
   | 'sessions.readChat'
+  | 'sessions.accessSupport'
 
 export function hasSessionGrant(plugin: ValidDiscoveredPlugin, projectKey: string): boolean {
   return (
@@ -236,8 +244,11 @@ async function startAuthorizedSession<
   return parsed
 }
 
-function requireChats(plugin: ValidDiscoveredPlugin): void {
-  if (plugin.manifest.requires?.['sessions.chats'] !== 1) {
+function requireContract(
+  plugin: ValidDiscoveredPlugin,
+  contract: 'sessions.chats' | 'sessions.limits' | 'sessions.isolated'
+): void {
+  if (plugin.manifest.requires?.[contract] !== 1) {
     throw new Error('unsupported_contract')
   }
 }
@@ -276,22 +287,25 @@ export async function dispatchScopedSessionOperation(
       )
     }
     case 'sessions.startChat': {
-      requireChats(plugin)
+      requireContract(plugin, 'sessions.chats')
       const params = sessionStartChatParams.parse(input)
-      const { limits } = params
-      if (limits && plugin.manifest.requires?.['sessions.limits'] !== 1) {
-        throw new Error('unsupported_contract')
+      const { limits, isolation } = params
+      if (limits) {
+        requireContract(plugin, 'sessions.limits')
+      }
+      if (isolation) {
+        requireContract(plugin, 'sessions.isolated')
       }
       return startAuthorizedSession(params, sessionStartChatResult, startScope, (resolved) =>
         port.startChat(
           plugin.pluginKey,
-          limits ? { ...resolved, limits } : resolved,
+          { ...resolved, ...(limits ? { limits } : {}), ...(isolation ? { isolation } : {}) },
           params.projectKey
         )
       )
     }
     case 'sessions.readChat': {
-      requireChats(plugin)
+      requireContract(plugin, 'sessions.chats')
       const params = sessionReadChatParams.parse(input)
       if (!hasSessionGrant(plugin, params.projectKey)) {
         throw new Error('scope_denied')
@@ -299,6 +313,16 @@ export async function dispatchScopedSessionOperation(
       const res = await port.readChat(plugin.pluginKey, params)
       check()
       return sessionReadChatResult.parse(res)
+    }
+    case 'sessions.accessSupport': {
+      requireContract(plugin, 'sessions.isolated')
+      const params = sessionAccessSupportParams.parse(input)
+      if (!hasSessionGrant(plugin, params.projectKey)) {
+        throw new Error('scope_denied')
+      }
+      const res = await port.accessSupport(params.agent)
+      check()
+      return sessionAccessSupportResult.parse(res)
     }
     case 'sessions.stop': {
       const params = sessionStopParams.parse(input)

@@ -80,6 +80,8 @@ export const AGENT_SESSION_FAILURE_COPY = {
   runtimeNotInstalled:
     "{{agent}} isn't installed on the computer running this chat. Install it from the chat in a current version of Quirky.",
   chatLimitReached: "This chat was started with a time or cost limit and can't continue.",
+  isolationUnavailable:
+    "This chat runs without your own settings, and Quirky can't start it that way here.",
   chooseClaudeAccount: 'Choose or add one in Claude Accounts settings.',
   chooseClaudeAccountThenRunCommand:
     'Choose or add one in Claude Accounts settings, then run /{{command}} again.',

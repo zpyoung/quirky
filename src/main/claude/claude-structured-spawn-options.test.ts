@@ -79,6 +79,16 @@ describe('a Claude chat launched with its saved options', () => {
     expect(spawn.fastModeAtStart).toBe(false)
   })
 
+  it("keeps the launch's own settings beside a saved Fast", () => {
+    const settings = { sandbox: { enabled: true } }
+    const base = { ...CLAUDE_STRUCTURED_BASE_OPTIONS, settings }
+
+    expect(launched({ fastMode: 'true' }, { base }).sdkOptions.settings).toEqual({
+      ...settings,
+      fastMode: true
+    })
+  })
+
   // The SDK writes the agent Arguments after its own options, so left in, the Arguments' flag would
   // reach the CLI as a second `--model` after the chat's pick.
   it("replaces the agent Arguments' model and effort with the chat's saved ones", () => {

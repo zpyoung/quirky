@@ -194,6 +194,7 @@ describe('admitted plugin host calls', () => {
                 setTitle: vi.fn(),
                 startChat: vi.fn(),
                 readChat: vi.fn(),
+                accessSupport: vi.fn(),
                 agents: vi.fn(),
                 list: vi.fn(),
                 send: vi.fn()
@@ -244,6 +245,7 @@ describe('admitted plugin host calls', () => {
           setTitle: vi.fn(),
           startChat: vi.fn(),
           readChat: vi.fn(),
+          accessSupport: vi.fn(),
           agents: vi.fn(),
           list: vi.fn(),
           send: vi.fn()

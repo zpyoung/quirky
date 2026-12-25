@@ -69,6 +69,7 @@ import {
   workspaceWriteFileResult
 } from './workspace-operations'
 import * as checks from './plugin-check-contract'
+import { sessionAccessSupportParams, sessionAccessSupportResult } from './session-access'
 import {
   sessionReadChatParams,
   sessionReadChatResult,
@@ -308,6 +309,13 @@ export const workflowMethods = [
     false,
     sessionReadChatParams,
     sessionReadChatResult
+  ),
+  method(
+    'sessions.accessSupport',
+    'sessions:manage',
+    false,
+    sessionAccessSupportParams,
+    sessionAccessSupportResult
   ),
   ...sessionChildMethods.map(({ name, mutation, params, result }) =>
     method(name, 'sessions:manage', mutation, params, result)

@@ -118,6 +118,12 @@ left behind. Nothing starts when an earlier turn's cost is unknown. An older ver
 limits: if a person writes in the chat there, its agent runs without them.
 **Test**: [plugin-chat-limits.test.ts](../../src/main/plugins/plugin-chat-limits.test.ts).
 
+A chat started with `sessions.isolated@1` says so on its record from the first write, so no restart runs its
+agent with the person's own settings. Each start checks again that this is possible and starts nothing if it
+isn't. A version of Quirky that can't read this on the record doesn't start the chat; one from before
+`sessions.limits@1` starts it as an ordinary chat if a person writes in it.
+**Test**: [plugin-chat-isolation.test.ts](../../src/main/plugins/plugin-chat-isolation.test.ts).
+
 ### Child work of a plugin run
 
 A plugin that requires `sessions.children@1` saves its run's children in

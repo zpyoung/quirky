@@ -118,10 +118,10 @@ function chatLimits(record: AgentSessionRecord, cost: ReadChat['cost']): ReadCha
   if (bounds === 'unreadable') {
     throw new Error('The limits of this chat cannot be read.')
   }
-  if (!bounds) {
+  const { costMicros = null, deadlineAt = null, endedBy = null } = bounds ?? {}
+  if (costMicros === null && deadlineAt === null) {
     return null
   }
-  const { costMicros = null, deadlineAt = null, endedBy = null } = bounds
   return {
     costMicros,
     costEnforcement: costMicros === null ? 'none' : 'between-replies',

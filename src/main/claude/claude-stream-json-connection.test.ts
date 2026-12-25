@@ -250,6 +250,16 @@ describe('Claude stream-json connection', () => {
     expect(env.QUIRKY_AGENT_SESSION_ID).toBe('f7a1c0de-1111-4222-8333-444455556666')
   })
 
+  it("gives an isolated chat's child nothing of Quirky's own environment", async () => {
+    vi.stubEnv('GITHUB_TOKEN', 'secret')
+    const scenario = scriptScenario([HOLD_OPEN])
+    await open({ ...launchFor(scenario, { LANG: 'C' }), inheritsNoEnv: true })
+
+    await until(() => readReportSafely(scenario), 'the scripted CLI report')
+    expect(childEnv().LANG).toBe('C')
+    expect(childEnv().GITHUB_TOKEN).toBeUndefined()
+  })
+
   it('leaves the default CLI home unpinned so macOS Keychain OAuth keeps working', async () => {
     const scenario = scriptScenario([HOLD_OPEN])
     await open(launchFor(scenario))

@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import { agentUsageQualitySchema } from './agent-usage'
 import { projectScope } from './project-catalog'
+import { sessionIsolationSchema } from './session-access'
 import { sessionLimitsSchema, sessionLimitStateSchema } from './session-limits'
 import { sessionLaunchParams } from './session-operations'
 
@@ -11,7 +12,9 @@ export const sessionStartChatParams = sessionLaunchParams
   .extend({
     prompt: z.string().min(1).max(65_536),
     /** Needs sessions.limits@1. */
-    limits: sessionLimitsSchema.optional()
+    limits: sessionLimitsSchema.optional(),
+    /** Needs sessions.isolated@1. */
+    isolation: sessionIsolationSchema.optional()
   })
 
 export const sessionStartChatResult = z.discriminatedUnion('status', [
@@ -36,7 +39,8 @@ export const sessionStartChatResult = z.discriminatedUnion('status', [
       'launch_failed',
       'chat_unsupported',
       'limit_unsupported',
-      'model_unpriced'
+      'model_unpriced',
+      'access_unsupported'
     ]),
     reason: z.string().min(1).max(1000)
   })

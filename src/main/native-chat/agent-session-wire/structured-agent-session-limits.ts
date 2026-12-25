@@ -114,7 +114,7 @@ export function limitedAgentSessionRefusal(
     ? refuse(
         'agent_session_operation_invalid',
         { reason: 'limitedChat' },
-        'This chat was started with a limit and does not take this change.'
+        "This chat was started with limits or without the person's own settings and does not take this change."
       )
     : null
 }

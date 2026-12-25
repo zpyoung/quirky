@@ -6,6 +6,7 @@ import { createStructuredAgentSessionId } from '../../shared/structured-agent-se
 import { structuredAgentSessionSendBody } from '../../shared/structured-agent-session-send-mutation'
 import { SendBody } from '../../shared/rpc-contract/structured-agent-session-message-params'
 import type { SessionStartChatResult } from '../../shared/plugins/session-chats'
+import type { SessionIsolation } from '../../shared/plugins/session-access'
 import type { SessionLimits } from '../../shared/plugins/session-limits'
 import type { SessionLaunchParams } from '../../shared/plugins/session-operations'
 import { TUI_AGENT_DISPLAY_NAMES } from '../../shared/tui-agent-display-names'
@@ -17,6 +18,7 @@ import { getStructuredAgentSessionHost } from '../native-chat/agent-session-wire
 import { mintAgentSessionOperationId } from '../runtime/orchestration/structured-pointer-operation-id'
 import type { QuirkyRuntimeService } from '../runtime/quirky-runtime'
 import { createStructuredAgentSessionForWorktree } from '../runtime/rpc/methods/structured-agent-session-create'
+import { chatIsolationProblem } from './plugin-chat-isolation'
 import type { operationFile } from './plugin-operation-file'
 import {
   chatLaunchMessageId,
@@ -49,7 +51,7 @@ export type SessionLaunchRequest = {
 export type ChatLaunch = {
   key: string
   pluginKey: string
-  params: SessionLaunchParams & { limits?: SessionLimits }
+  params: SessionLaunchParams & { limits?: SessionLimits; isolation?: SessionIsolation }
   custodyProjectKey: string
 }
 
@@ -79,14 +81,21 @@ async function isPromptUndelivered(
   return journal.submission(messageId)?.dispatchState === 'rejected'
 }
 
-function launchBounds(limits: SessionLimits, requestedAt: number): AgentSessionLaunchBounds {
-  const { activeMs } = limits
-  return { v: 1, ...limits, ...(activeMs ? { deadlineAt: requestedAt + activeMs } : {}) }
+function launchBounds(
+  { limits, isolation }: ChatLaunch['params'],
+  requestedAt: number
+): AgentSessionLaunchBounds {
+  return {
+    v: 1,
+    ...limits,
+    ...(limits?.activeMs ? { deadlineAt: requestedAt + limits.activeMs } : {}),
+    ...(isolation ? { isIsolated: true as const } : {})
+  }
 }
 
-/** A repeat answers the first chat, which keeps the limits it was started with. */
-function refuseOtherLimits(
-  limits: SessionLimits | undefined,
+/** A repeat answers the first chat, which keeps the limits and the isolation it was started with. */
+function refuseOtherBounds(
+  { limits, isolation }: ChatLaunch['params'],
   result: SessionStartChatResult
 ): SessionStartChatResult {
   const record =
@@ -97,7 +106,8 @@ function refuseOtherLimits(
   return !record ||
     (bounds !== 'unreadable' &&
       bounds?.costMicros === limits?.costMicros &&
-      bounds?.activeMs === limits?.activeMs)
+      bounds?.activeMs === limits?.activeMs &&
+      (bounds?.isIsolated === true) === (isolation !== undefined))
     ? result
     : refused('launch_failed', OTHER_SETTINGS)
 }
@@ -225,6 +235,19 @@ export function chatSessionLauncher(
     if (unlimited) {
       return refuse(unlimited.code, unlimited.reason)
     }
+    const exposed = params.isolation
+      ? await chatIsolationProblem(
+          runtime,
+          agent,
+          request.wire.cwd ??
+            (await runtime.resolveStructuredAgentSessionLocalWorkspacePath(
+              request.wire.target.worktree
+            ))
+        )
+      : null
+    if (exposed) {
+      return refuse('access_unsupported', exposed)
+    }
     const body = SendBody.safeParse(
       structuredAgentSessionSendBody(request.wire.prompt?.text ?? '', [])
     )
@@ -260,8 +283,8 @@ export function chatSessionLauncher(
       publishTab: false,
       firstMessage: { clientMessageId: chatLaunchMessageId(row), body: body.data },
       // The permission mode comes from the person's settings and is never among these.
-      ...(params.limits
-        ? { foundingSeed: { launchBounds: launchBounds(params.limits, requestedAt) } }
+      ...(params.limits || params.isolation
+        ? { foundingSeed: { launchBounds: launchBounds(params, requestedAt) } }
         : {}),
       ...(request.wire.sessionOptions ? { options: request.wire.sessionOptions } : {}),
       ...(request.wire.cwd ? { hostLaunchDirectory: request.wire.cwd } : {})
@@ -294,7 +317,7 @@ export function chatSessionLauncher(
         starting.get(launch.key) ??
         run(launch, Date.now()).finally(() => starting.delete(launch.key))
       starting.set(launch.key, active)
-      return active.then((result) => refuseOtherLimits(launch.params.limits, result))
+      return active.then((result) => refuseOtherBounds(launch.params, result))
     }
   }
 }

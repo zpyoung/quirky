@@ -223,7 +223,8 @@ export async function acquireClaudeSession({
               launch.env ? { env: launch.env } : {}
             )
           },
-          ...(launch.envToDelete ? { envToDelete: launch.envToDelete } : {})
+          ...(launch.envToDelete ? { envToDelete: launch.envToDelete } : {}),
+          ...(launch.inheritsNoEnv ? { inheritsNoEnv: launch.inheritsNoEnv } : {})
         },
         {
           onMessage,

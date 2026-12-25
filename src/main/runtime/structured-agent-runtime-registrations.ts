@@ -110,6 +110,7 @@ function createClaudeAdapter(
         ...(deps.resolveClaudeCommand ? { resolveCommand: deps.resolveClaudeCommand } : {}),
         resolveAuthPolicy: deps.resolveClaudeAuthPolicy,
         attachmentDirectory: agentSessionAttachmentStoreRoot(deps.stateDirectory),
+        dataDirectory: deps.stateDirectory,
         ...(deps.claudeCliFlags ? { cliFlags: deps.claudeCliFlags } : {})
       })
     ),

@@ -549,6 +549,40 @@ With `sessions.limits@1`, `startChat` also takes `limits: { costMicros?, activeM
   working. Quirky never continues it by itself.
 - A repeat must ask for the same `limits` as the first request, or it is refused.
 
+With `sessions.isolated@1`, `startChat` also takes `isolation: 'no-personal-settings'`. The agent
+then runs without the person's own settings and keys, at every start of that chat. Only Claude Code
+2.1.284 or later can, and only when it signs in with an account or an API key from the environment.
+Otherwise the start is refused with `access_unsupported`, and nothing starts. The version is only
+known when the agent starts: with an older one the chat is saved, but its prompt is never delivered.
+
+- Claude reads the project's own settings and instructions, and an organization's managed ones. It
+  gets no personal settings, hooks, memory, plugins, MCP servers, launch arguments or shared
+  skills, and no web tools.
+- It gets a short list of environment variables: the basic ones, proxy and certificate settings,
+  and its own sign-in. All others are removed, also those the person set for this agent. Quirky's
+  log names them, without their values.
+- Shell commands run in Claude's own sandbox, without network access and without the home folder.
+  Programs that keep files elsewhere in the home folder can fail. Claude's file tools are refused
+  any path outside the workspace, links included.
+- Git commits under the person's name and email, but refuses `https` and `ssh`, and `gh` isn't
+  signed in.
+- The person's permission mode stays as it is. In "Ask", every command still waits for them.
+- A person can write in the chat. `/clear`, a rewind, another model and another agent are refused,
+  and the agent can't use the `quirky` command, apart from ending a pipeline stage. The chat stops
+  when Quirky quits.
+- A repeat must ask for the same `isolation` as the first request, or it is refused.
+
+**This isn't a wall, and it isn't proven yet.** The agent runs as the same macOS user, can use the
+socket of the `quirky` command, and can write to the repository's shared `.git` folder. The
+project's own hooks run outside the sandbox. No test on a Mac where Claude is signed in has shown
+yet that Claude still signs in, that files outside the workspace can't be read, that the network is
+closed to shell commands, that commits work, and that a stage can be handed over. Don't give such a
+chat anything it must not find out.
+
+`ctx.sessions.accessSupport({ projectKey, agent })` says whether an agent can be isolated here, and
+in `reason` why not or what isn't proven. `filesOutsideWorkspace` is `'not-denied'` until that
+proof exists. `readOnlyTools` is `null`: Quirky can't hold a chat to tools that only read yet.
+
 `workspaces.createWorktree` uses `branch` as the exact branch name, and the same
 `operationId` returns the same worktree.
 
@@ -1620,6 +1654,9 @@ An API 2 worker can also declare the following project-scoped contracts alongsid
   a tab, and read its state and cost. See [Agent sessions](#agent-sessions).
 - `sessions.limits@1` (`sessions:manage`, needs `sessions.chats@1`): start such a chat with a
   time limit, a cost limit or both. See [Agent sessions](#agent-sessions).
+- `sessions.isolated@1` (`sessions:manage`, needs `sessions.chats@1`): start such a chat without
+  the person's own settings and keys. Not proven on a signed-in Mac yet. See
+  [Agent sessions](#agent-sessions).
 - `sessions.children@1` (`sessions:manage`, needs `sessions@1`): save which sessions a run
   is waiting for, stop them in order, and share one budget between them. See
   [Child work](#child-work).

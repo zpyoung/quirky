@@ -123,6 +123,7 @@ const REASON_WORDS = {
     agentCommandNotRunnable: { fact: 'agentCommandNotRunnable', action: 'actFirst' },
     runtimeNotInstalled: { fact: 'runtimeNotInstalled', action: 'actFirst' },
     chatLimitReached: { fact: 'chatLimitReached', action: 'goElsewhere' },
+    isolationUnavailable: { fact: 'isolationUnavailable', action: 'goElsewhere' },
     attachFailed: codeWords('retry')
   },
   agent_session_ownership_unknown: {

@@ -31,6 +31,15 @@ describe('a Claude chat with a cost limit', () => {
     expect(options.disallowedTools).toEqual(expect.arrayContaining(['Agent', 'Task', 'Workflow']))
   })
 
+  it('adds to what an isolated launch leaves out, and hands over that it inherits nothing', async () => {
+    const { connection, options } = await started(0.3, {
+      options: { disallowedTools: ['WebFetch'] },
+      inheritsNoEnv: true
+    })
+    expect(options.disallowedTools).toEqual(expect.arrayContaining(['WebFetch', 'Agent']))
+    expect(connection.launch.inheritsNoEnv).toBe(true)
+  })
+
   it('asks for no prompt suggestions, whose cost no turn tells', async () => {
     expect((await started(0.3)).options).not.toHaveProperty('promptSuggestions')
     expect((await started()).options).toMatchObject({ promptSuggestions: true })

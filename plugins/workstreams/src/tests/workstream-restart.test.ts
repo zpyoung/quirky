@@ -65,6 +65,7 @@ async function fixture() {
     setTitle: vi.fn(),
     startChat: vi.fn(),
     readChat: vi.fn(),
+    accessSupport: vi.fn(),
     agents: vi.fn(),
     send: vi.fn()
   }
