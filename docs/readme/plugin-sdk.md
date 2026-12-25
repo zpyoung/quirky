@@ -2006,9 +2006,13 @@ consent policy has to return a grant for a host, workspace, chat and agent with:
 - `project`, an opaque token for the project
 - `fingerprintKey`, a random secret of 32 to 256 characters for that project, replaced when its traces
   are deleted
-- `consumer`, a `TrajectoryConsumer` that applies retention and deletion
+- `consumer`, which delivers through the `ingest` of Observe (`src/main/trace-observation`). Observe owns
+  consent, redaction, retention and deletion
 - `recordToolDetails`, if it wants each call's error class and input fingerprint, which version 1 events
-  have no field for
+  have no field for. Observe doesn't redact or delete these yet
+
+Observe refuses an event without the scope handles its `openCollection` gives. The grant can't carry
+those yet, so opening the gate starts with adding them.
 
 The host reads the grant again for every delivery. Without one it drops the delivery, and the module
 forgets everything unsent. It keeps only the identities of calls and children that are still open, so
