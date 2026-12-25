@@ -1,4 +1,4 @@
-// A plugin's declared agent as the roster runs it, on either driver. Everything that can change with
+// A plugin's declared agent as the roster runs it, on any driver. Everything that can change with
 // a new approval is read when it is used, so a running chat is never rebuilt for it.
 
 import { basename } from 'node:path'
@@ -6,6 +6,11 @@ import { notePluginAgentPermissionDriver } from '../../shared/agent-chat-permiss
 import type { ApprovedPluginAgent } from '../../shared/plugins/plugin-approval'
 import { declaredAcpLaunchSpec } from '../acp/acp-declared-launch-spec'
 import { isStableCliVersionFrom } from '../agent-cli-version-probe'
+import { piDurableRuntimeRegistration } from '../pi-durable/durable-runtime-registration'
+import {
+  piDurableWorkerCommand,
+  piDurableWorkerEnvironment
+} from '../pi-durable/durable-worker-launch'
 import type { PiRpcAgentProfile } from '../pi/rpc-agent-profile'
 import { readPluginExtensionFile } from '../plugins/plugin-approval-subjects'
 import { pluginPiFolder, pluginPiSettingsEnv } from '../pi/rpc-plugin-agent-folder'
@@ -99,6 +104,11 @@ export function declaredAgentRegistration(
       return start()
     }
   const pinStart = () => startUnder(cleared ?? current())
+  const checkDurable = (
+    approved: ApprovedPluginAgent | undefined,
+    launch: { env: Record<string, string>; cwd: string }
+  ) =>
+    checkDeclaredAgentLaunch({ ...launch, approved, startUnder, command: piDurableWorkerCommand })
   // It runs the program, so it never goes by the cached approval either.
   const declaredLaunchCheck: DeclaredAgentLaunchCheck = async ({ env, cwd }) => {
     let approved: ApprovedPluginAgent | undefined
@@ -106,6 +116,9 @@ export function declaredAgentRegistration(
       approved = await readApproval()
     } catch {
       return 'inconclusive'
+    }
+    if (presentation.driver === 'pi-durable') {
+      return checkDurable(approved, { env: piDurableWorkerEnvironment(env), cwd })
     }
     return checkDeclaredAgentLaunch({
       approved,
@@ -136,6 +149,24 @@ export function declaredAgentRegistration(
       }
     })
     return { ...acpRuntimeRegistration(spec), presentation, declaredLaunchCheck }
+  }
+
+  if (presentation.driver === 'pi-durable') {
+    const durable = piDurableRuntimeRegistration({
+      agent,
+      get displayName() {
+        return name()
+      },
+      clearProgram: async ({ env, cwd }) => {
+        const { approved, program } = await clearStart()
+        const refusal = await checkDurable(approved, { env, cwd })
+        if (refusal) {
+          throw declaredLaunchRefusalError(name(), refusal)
+        }
+        return { path: program, args: approved.harness.args, start: startUnder(approved) }
+      }
+    })
+    return { ...durable, presentation, declaredLaunchCheck }
   }
 
   const profile: PiRpcAgentProfile = {

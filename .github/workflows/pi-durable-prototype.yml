@@ -6,6 +6,7 @@ on:
     paths:
       - '.github/workflows/pi-durable-prototype.yml'
       - 'config/scripts/pi-durable-prototype/**'
+      - 'plugins/pi-durable/**'
   workflow_dispatch:
 
 permissions:
@@ -36,9 +37,12 @@ jobs:
       - uses: ./.github/actions/install-node-dependencies
         with:
           cache-electron-package: 'true'
-      - name: Install the pinned prototype packages without their install scripts
-        run: npm ci --ignore-scripts --no-audit --no-fund --prefix "$PROTOTYPE"
-      - name: Kill and reopen at every point
+      - name: Install the worker's pinned packages without their install scripts
+        run: npm ci --ignore-scripts --no-audit --no-fund --prefix plugins/pi-durable
+      - name: Check that the shipped worker is what its sources build
+        run: node plugins/pi-durable/build-worker.mjs --check
+      - name: Kill and reopen the shipped worker at every point
+        if: ${{ !cancelled() }}
         run: node "$PROTOTYPE/run-recovery-cases.mjs" --out "$RESULTS/recovery.json"
       - name: Compare ACP with a narrow adapter
         if: ${{ !cancelled() }}

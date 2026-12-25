@@ -1,10 +1,16 @@
 import { createInterface } from 'node:readline'
-import { openDurableSession } from './durable-session.mjs'
+import { openDurableSession } from '../../../plugins/pi-durable/worker/durable-session.mjs'
+import { inspectSession } from '../../../plugins/pi-durable/worker/session-inspection.mjs'
 
 const SESSION_ID = 'durable-session-1'
 const ALLOW = 'allow'
 const { directory, ...options } = JSON.parse(process.argv[2])
-const session = await openDurableSession(directory, options)
+const opened = await openDurableSession(directory, {
+  ciWaits: true,
+  recordsCalls: true,
+  ...options
+})
+const session = { ...opened, ...inspectSession(opened) }
 
 const write = (frame) => process.stdout.write(`${JSON.stringify({ jsonrpc: '2.0', ...frame })}\n`)
 const update = (body, meta) =>

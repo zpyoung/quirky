@@ -6,7 +6,7 @@ import { isSafePluginRelativePath } from './plugin-path-safety'
 export const PLUGIN_AGENT_HARNESS_LIMIT = 4
 export const PLUGIN_CHAT_VIEW_LIMIT = 1
 export const PLUGIN_AGENT_ICON_MAX_BYTES = 32 * 1024
-export const PLUGIN_AGENT_DRIVERS = ['pi-rpc', 'acp'] as const
+export const PLUGIN_AGENT_DRIVERS = ['pi-rpc', 'acp', 'pi-durable'] as const
 export type PluginAgentDriver = (typeof PLUGIN_AGENT_DRIVERS)[number]
 
 const CONTROL_CHARACTER = /[\p{Cc}\u2028\u2029]/u
@@ -134,6 +134,14 @@ export const pluginAgentHarnessSchema = z
         message: 'only a pi-rpc agent can load an extension'
       })
     }
+    // The host runs this program on its own runtime, so it has to be a file the approval hashed.
+    if (harness.driver === 'pi-durable' && !harness.command.startsWith('./')) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['command'],
+        message: 'must be a "./" path inside the plugin for the pi-durable driver'
+      })
+    }
   })
 
 const pluginChatViewContributionSchema = z.strictObject({
@@ -157,6 +165,9 @@ export const pluginAgentContributions = {
     .optional(),
   chatViews: z.array(pluginChatViewContributionSchema).min(1).max(PLUGIN_CHAT_VIEW_LIMIT).optional()
 }
+
+/** What a manifest requires beside `agentHarness` to use the `pi-durable` driver. */
+export const DURABLE_AGENT_CONTRACT = 'agentHarness.durable'
 
 const FAMILIES = [
   { contract: 'agentHarness', capability: 'agentHarness:run', contribution: 'agentHarnesses' },
@@ -201,6 +212,10 @@ export function validatePluginAgentDeclarations(
     }
   }
   const { agentHarnesses = [], chatViews = [] } = manifest.contributes
+  const isDurable = agentHarnesses.some(({ driver }) => driver === 'pi-durable')
+  if (isDurable !== (manifest.requires?.[DURABLE_AGENT_CONTRACT] !== undefined)) {
+    reject(`the pi-durable driver and requires.${DURABLE_AGENT_CONTRACT} must be declared together`)
+  }
   const agentIds = new Set(agentHarnesses.map((harness) => harness.id))
   if (agentIds.size !== agentHarnesses.length) {
     reject('Duplicate agent harness id')

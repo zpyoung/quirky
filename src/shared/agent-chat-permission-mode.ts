@@ -96,10 +96,12 @@ const AGENT_CHAT_PERMISSION_MODES_BY_AGENT = new Map<string, AgentChatPermission
   ['antigravity', ANTIGRAVITY_CHAT_PERMISSION_MODES]
 ])
 
-// A plugin agent's modes follow its driver. Pi's protocol asks no permission, so it can't offer Ask.
+// A plugin agent's modes follow its driver. Pi's protocol asks no permission, and neither does the
+// durable worker's, so they can't offer Ask.
 const PLUGIN_AGENT_PERMISSION_MODES: Record<PluginAgentDriver, AgentChatPermissionModeSupport> = {
   acp: ACP_CHAT_PERMISSION_MODES,
-  'pi-rpc': { modes: ['full-access'] }
+  'pi-rpc': { modes: ['full-access'] },
+  'pi-durable': { modes: ['full-access'] }
 }
 
 // One plugin agent id can run a different driver on each host.

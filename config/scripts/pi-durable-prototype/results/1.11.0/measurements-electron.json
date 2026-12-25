@@ -33,15 +33,8 @@
   },
   "bundle": {
     "worker": {
-      "bytes": 409267,
-      "imports": [
-        "node:crypto",
-        "node:fs",
-        "node:fs/promises",
-        "node:path",
-        "node:readline",
-        "node:sqlite"
-      ]
+      "bytes": 418979,
+      "importsOutsideNode": []
     },
     "withEveryProvider": {
       "bytes": 3105240,
@@ -93,65 +86,65 @@
   "coldStartMs": {
     "bareNode": {
       "samples": 20,
-      "median": 64.4,
-      "p95": 69.6,
-      "min": 55.3,
-      "max": 73.5
+      "median": 67,
+      "p95": 72.8,
+      "min": 53.2,
+      "max": 77.9
     },
     "fromPackages": {
       "samples": 20,
-      "median": 179.8,
-      "p95": 207.4,
+      "median": 183.9,
+      "p95": 201.6,
       "min": 157.9,
-      "max": 214
+      "max": 210.1
     },
     "fromBundle": {
       "samples": 20,
-      "median": 102.6,
-      "p95": 130.1,
-      "min": 90.8,
-      "max": 135.2
+      "median": 109.8,
+      "p95": 125.5,
+      "min": 96.8,
+      "max": 127.6
     }
   },
   "recoveryMs": {
     "oneParkedTurn": {
       "samples": 20,
-      "median": 164.4,
-      "p95": 184,
-      "min": 152.4,
-      "max": 193
+      "median": 105.8,
+      "p95": 111.5,
+      "min": 89.1,
+      "max": 112.4
     },
     "afterLongChat": {
       "turns": 200,
       "samples": 20,
-      "median": 166.3,
-      "p95": 181.4,
-      "min": 152.3,
-      "max": 191.5
+      "median": 273.4,
+      "p95": 327.9,
+      "min": 250,
+      "max": 381.2
     }
   },
-  "longChatDatabaseBytes": 4607696,
+  "longChatDatabaseBytes": 4603576,
   "parkedWorker": {
     "startCpuMs": {
       "samples": 5,
-      "median": 218,
-      "p95": 229.6,
-      "min": 201.9,
-      "max": 229.6
+      "median": 115.5,
+      "p95": 122.4,
+      "min": 103.5,
+      "max": 122.4
     },
     "cpuMsPerSecond": {
       "samples": 5,
       "median": 0.2,
-      "p95": 0.2,
+      "p95": 0.8,
       "min": 0.2,
-      "max": 0.2
+      "max": 0.8
     },
     "rssMb": {
       "samples": 5,
-      "median": 124.3,
-      "p95": 124.5,
-      "min": 117.2,
-      "max": 124.5
+      "median": 109.7,
+      "p95": 110.2,
+      "min": 108.7,
+      "max": 110.2
     }
   }
 }

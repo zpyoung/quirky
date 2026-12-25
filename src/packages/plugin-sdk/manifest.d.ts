@@ -16,7 +16,7 @@ export declare function parsePluginManifest(raw: unknown):
             id: string
             title: string
             icon?: string
-            driver: 'pi-rpc' | 'acp'
+            driver: 'pi-rpc' | 'acp' | 'pi-durable'
             command: string
             args: string[]
             version: { args: string[]; label: string; supported: string }

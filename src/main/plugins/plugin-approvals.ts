@@ -422,7 +422,7 @@ class HostPluginApprovals implements PluginApprovals {
           harness,
           state === 'changed' ? record?.versionCommandLine : undefined
         ),
-        fullAccess: harness.driver === 'pi-rpc',
+        fullAccess: harness.driver !== 'acp',
         ...(harness.install ? { install: harness.install } : {}),
         ...(sharedFolder ? { sharedFolder } : {})
       }
