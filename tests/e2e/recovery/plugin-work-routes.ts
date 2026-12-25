@@ -267,18 +267,20 @@ export function onlyDecision(host: PluginRecoveryHost, projectKey: string, scope
   return decision
 }
 
-/** Answers the only question on its current card, as Needs you does. */
+/** The Needs you card that currently shows the only question. */
+export function onlyCard(host: PluginRecoveryHost, projectKey: string, scopeId?: string): string {
+  return host.questionCard(
+    projectKey,
+    decisionCorrelationId(onlyDecision(host, projectKey, scopeId))
+  )
+}
+
+/** Answers the only question on its current card, through `needsYou.answer`. */
 export function answerOnlyDecision(
   host: PluginRecoveryHost,
   projectKey: string,
   optionId: string,
   scopeId?: string
-) {
-  return host.approvals.resolve({
-    pluginKey: 'quirky.workstreams',
-    projectKey,
-    correlationId: decisionCorrelationId(onlyDecision(host, projectKey, scopeId)),
-    optionId,
-    actor: 'owner'
-  })
+): Promise<unknown> {
+  return host.answer(onlyCard(host, projectKey, scopeId), optionId)
 }

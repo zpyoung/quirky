@@ -421,11 +421,12 @@ async function approvalFixture() {
       question: 'What should the week page compare?',
       requestedBy: 'coordinator'
     })
-  const sync = (cursor?: string) =>
+  const sync = (cursor?: string, acknowledge?: typeof broker.acknowledge) =>
     applyOwnerResolutions({
       db,
       decisions: worker(),
       ownerApprovals: broker,
+      acknowledge,
       projectKey,
       cursor,
       shouldStop: () => false
@@ -460,6 +461,45 @@ describe('Workstreams owner question recovery', () => {
     await f.worker().dispatchOpenQuestions(projectKey)
     expect(f.decisions()).toMatchObject([{ id: decision.id, approvalId: `oa:${decision.id}` }])
     expect(f.broker.shown).toEqual([decision.id])
+    log.mockRestore()
+    f.db.close()
+  })
+
+  it('acknowledges an answer once it is saved, and one nothing can apply', async () => {
+    const f = await approvalFixture()
+    const decision = await filed(f)
+    f.broker.answer(projectKey, decision.id)
+
+    expect(await f.sync(undefined, f.broker.acknowledge)).toMatchObject({ settled: 1 })
+    expect(f.broker.acknowledged).toHaveLength(1)
+
+    const second = await filed(f, 'second')
+    f.broker.answer(projectKey, second.id)
+    await f.worker().settleDecision({
+      projectKey,
+      workstreamId: f.workstreamId,
+      decisionId: second.id,
+      actor: 'owner',
+      role: 'owner'
+    })
+    expect(await f.sync(undefined, f.broker.acknowledge)).toMatchObject({ settled: 0 })
+    expect(f.broker.acknowledged).toHaveLength(2)
+    f.db.close()
+  })
+
+  it('reads an answer again when acknowledging it fails', async () => {
+    const f = await approvalFixture()
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const decision = await filed(f)
+    f.broker.answer(projectKey, decision.id)
+
+    const lost = await f.sync(undefined, async () => {
+      throw new Error('workstream_sync_deadline')
+    })
+    expect(lost).toMatchObject({ cursor: null, settled: 1 })
+    await f.sync(lost.cursor ?? undefined, f.broker.acknowledge)
+    expect(f.broker.acknowledged).toHaveLength(1)
+    expect(f.settledEvents()).toBe(1)
     log.mockRestore()
     f.db.close()
   })

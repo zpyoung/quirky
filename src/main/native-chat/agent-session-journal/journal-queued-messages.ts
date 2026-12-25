@@ -159,6 +159,7 @@ export class JournalQueuedMessages {
       requireAttachments?: true
       holdReason?: QueuedMessageHoldReason
       options?: AgentSessionExecutionOptions
+      optionsAgent?: QueuedMessageRow['optionsAgent']
       agent?: QueuedMessageRow['agent']
     },
     receipt?: JournalOperationReceipt
@@ -209,7 +210,7 @@ export class JournalQueuedMessages {
   ): void {
     const { sessionId } = this.deps
     const arm = db.prepare(
-      `${updateQueueFields(['state', 'hold_reason', 'returned_reason', 'returned_rejection', 'consumed_as', 'settled_at', 'settled_by_op', 'queued_agent', 'batch_group'])}
+      `${updateQueueFields(['state', 'hold_reason', 'returned_reason', 'returned_rejection', 'consumed_as', 'settled_at', 'settled_by_op', 'options_json', 'options_agent', 'queued_agent', 'batch_group'])}
        WHERE ${QUEUE_ROWS_FOR_SESSION} AND ${queueColumn('message_id')} = ?
        AND ${queueColumn('state')} = ? AND ${queueColumn('fingerprint')} = ?`
     )
@@ -224,6 +225,8 @@ export class JournalQueuedMessages {
             null,
             null,
             null,
+            row.options ? JSON.stringify(row.options) : null,
+            row.optionsAgent ?? null,
             row.agent ?? null,
             rows.length > 1 ? `${operationId}:${index}` : null,
             sessionId,

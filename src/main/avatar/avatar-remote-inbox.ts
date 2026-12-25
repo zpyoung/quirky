@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { AVATAR_INBOX_CAPABILITY } from '../../shared/avatar/avatar-capability'
+import { withoutOwnerAnswer } from '../../shared/avatar/avatar-owner-answer'
 import { inboxItemSchema } from '../../shared/avatar/avatar-schema'
 import {
   AVATAR_PRESENCE_RENEW_MS,
@@ -286,7 +287,7 @@ export class AvatarRemoteInbox {
     if (existing === null) {
       const now = this.now()
       const saved = inbox.save({
-        ...remote,
+        ...withoutOwnerAnswer(remote),
         id: createTimeOrderedId('itm_', now),
         hostId: mirror.hostId,
         remoteItemId: remote.id,

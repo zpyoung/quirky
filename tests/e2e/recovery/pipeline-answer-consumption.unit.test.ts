@@ -53,7 +53,7 @@ async function settle(
   project = projectKey,
   scopeId?: string
 ): Promise<void> {
-  expect(answerOnlyDecision(host, project, optionId, scopeId)).toMatchObject({ ok: true })
+  await answerOnlyDecision(host, project, optionId, scopeId)
   await runDueJob(host, 'workstreams')
   expect(onlyDecision(host, project, scopeId)).toMatchObject({ state: 'settled' })
 }

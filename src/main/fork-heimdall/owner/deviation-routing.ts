@@ -42,6 +42,7 @@ import { applyOwnerWorkerMessage } from './owner-worker-message'
 import { applyOwnerWorkerStop } from './owner-worker-stop'
 import { issueOwnerReportPath, ownerReportPathForWake, readOwnerReport } from './owner-report-io'
 import { resolveOwnerReportLocation, type OwnerReportLocation } from './owner-report-location'
+import { recordOwnerSendOnce } from './owner-send-record'
 import { ensureOwnerSession, sendOwnerTurn } from './owner-session'
 import { workspaceRuntimeId } from '../orchestration/orchestration-adapter'
 import type { WatcherQuestionState } from '../orchestration/orchestration-contract'
@@ -81,7 +82,7 @@ export type DeviationRoutingDependencies = {
   readWorkerQuestion(messageId: string): Promise<WatcherQuestionState>
   stopWorker(dispatchId: string): Promise<WatcherCommandResult>
   /** Throws `WorkerPromptUndeliverableError` when the worker cannot safely receive it. */
-  messageWorker(dispatchId: string, message: string): Promise<void>
+  messageWorker(dispatchId: string, message: string, beforeWrite: () => void): Promise<void>
   park(reason: WatcherParkReason): void
 }
 
@@ -461,7 +462,11 @@ async function sendOwnerBrief(
     owner: enrollment.owner,
     onJournalActivity: () => {}
   })
-  await sendOwnerTurn({ session, turnText: promptText })
+  const send = { evidenceKind: 'owner-brief-sending', wakeToken } as const
+  // An unanswered brief is left to the bounded re-wake, which briefs under a new wake token.
+  if (recordOwnerSendOnce(deps.ledgerRecord, enrollment.watcherId, send)) {
+    await sendOwnerTurn({ session, turnText: promptText })
+  }
   if (cachedRejection?.escalationId === current.escalationId) {
     rejectedOwnerSubmissions.delete(runner)
   }

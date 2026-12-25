@@ -78,7 +78,12 @@ export function registerJournalUnsentSendHoldTests(): void {
   }
 
   function hold(journal: AgentSessionJournal, settle: UnsentSendHold = { cause: 'hostRestarted' }) {
-    return holdUnsentSends(journal, { fence: 0, hostInstance: HOST, hold: settle })
+    return holdUnsentSends(journal, {
+      fence: 0,
+      hostInstance: HOST,
+      agent: undefined,
+      hold: settle
+    })
   }
 
   /** Orchestration mail as the mailbox sends it: from another agent, naming its sender. */

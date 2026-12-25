@@ -23,7 +23,9 @@ import {
 } from './execution-leases'
 import {
   ownerApprovalChangesParams,
-  ownerApprovalChangesResult,
+  ownerApprovalEitherChangesResult,
+  ownerApprovalAcknowledgeParams,
+  ownerApprovalAcknowledgeResult,
   ownerApprovalSubmitParams,
   ownerApprovalSubmitResult,
   ownerApprovalWithdrawParams,
@@ -351,7 +353,14 @@ export const workflowMethods = [
     'ownerApprovals:request',
     false,
     ownerApprovalChangesParams,
-    ownerApprovalChangesResult
+    ownerApprovalEitherChangesResult
+  ),
+  method(
+    'ownerApprovals.acknowledge',
+    'ownerApprovals:request',
+    true,
+    ownerApprovalAcknowledgeParams,
+    ownerApprovalAcknowledgeResult
   ),
   method(
     'repositoryReviews.inspect',

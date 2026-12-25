@@ -726,11 +726,21 @@ An API 2 worker can also declare the following project-scoped contracts alongsid
   two-option questions. With a `floor`, only the owner at the desktop or on their
   phone can answer. `informational: true` (needs `ownerApprovals.updates@1`) posts a
   notice that nobody answers. When the host offers `ownerApprovals.occurredAt@1`, pass
-  `occurredAt` (epoch ms) so the row shows when the reported event happened. The host keeps pending approvals and resolutions in memory,
-  so resubmit every open `correlationId` when your worker activates: an item still shown
-  is re-attached without a second alert, and it can't be answered until you do. A cursor
-  from before a restart reads from the start, and only the newest 500 resolutions per
-  plugin are kept.
+  `occurredAt` (epoch ms) so the row shows when the reported event happened. The host keeps
+  unanswered approvals in memory, so resubmit every open `correlationId` when your worker
+  activates: an item still shown is re-attached without a second alert, and it can't be
+  answered until you do. A cursor from before a restart reads from the start. An accepted
+  answer is stored until you have it, including across a restart. When the host offers
+  `ownerApprovals.acknowledge@1` (check `context.contracts`; no `requires` entry is needed),
+  call `changes` with `acknowledges: true`, commit each answer to your own storage, then
+  `acknowledge` its `deliveryId`. Delivery is at least once: the same `deliveryId` comes back
+  until you acknowledge it, so applying it twice must change nothing. `reset: true` means
+  your cursor no longer applied and the page starts from the oldest answer. Without
+  `acknowledges`, reading past an answer confirms it. At 500 unconfirmed answers, a new
+  question fails with `owner_approvals_backlog`. Resubmitting an answered question with
+  different options or a different floor discards the answer and asks again. Disabling or
+  uninstalling your plugin, or removing the project, discards it too. Other resolutions are
+  kept in memory, newest 500 per plugin.
 
 ## Shared check results
 

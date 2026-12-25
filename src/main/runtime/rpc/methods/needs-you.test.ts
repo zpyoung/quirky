@@ -660,6 +660,55 @@ describe('needsYou.* methods', () => {
     expect(resolutions()).toMatchObject([{ optionId: 'approve', actor: 'paired-desktop' }])
   })
 
+  it.each([
+    ['desktop', 'phone'],
+    ['phone', 'desktop']
+  ] as const)('accepts exactly one answer when the %s beats the %s', async (first, second) => {
+    const { call, itemId, resolutions, ledger } = await pluginApproval()
+    const from = { desktop: DESKTOP_UI, phone: PAIRED_PHONE }
+    const option = { desktop: 'approve', phone: 'reject' }
+    const send = (who: 'desktop' | 'phone') =>
+      call('needsYou.answer', { itemId, optionId: option[who], surface: who }, from[who])
+
+    const [won, lost] = await Promise.all([send(first), send(second)])
+
+    expect(won).toMatchObject({ ok: true, result: { item: { answerDelivery: 'pending' } } })
+    expect(lost).toMatchObject({
+      ok: false,
+      error: { data: { reason: 'item_already_resolved' } }
+    })
+    expect(ledger.pendingOwnerAnswers()).toMatchObject([
+      { ownerAnswer: { optionId: option[first], actor: first } }
+    ])
+    expect(resolutions()).toMatchObject([{ optionId: option[first] }])
+  })
+
+  it('keeps a free-text answer across a restart and refuses a late phone', async () => {
+    const stores = createAvatarStores(new AvatarDatabase(':memory:'))
+    const { call, itemId } = await pluginApproval({ stores, options: [] })
+    const reply = { itemId, text: 'Wait until Friday.', surface: 'desktop' }
+    const tooLong = await call('needsYou.answer', { ...reply, text: 'x'.repeat(4001) }, DESKTOP_UI)
+    expect(tooLong).toMatchObject({ ok: false })
+    expect(await call('needsYou.answer', reply, DESKTOP_UI)).toMatchObject({ ok: true })
+
+    const restarted = needsYouHost(stores)
+    const broker = new PluginOwnerApprovalBroker()
+    bindNeedsYouPluginApprovals(restarted.runtime, broker)
+    const late = await restarted.call(
+      'needsYou.answer',
+      { ...reply, text: 'Go now.', surface: 'phone' },
+      PAIRED_PHONE
+    )
+
+    expect(late).toMatchObject({
+      ok: false,
+      error: { data: { reason: 'item_already_resolved' } }
+    })
+    expect(broker.changes('lab.probe', { projectKey: 'project:p1' }).items).toMatchObject([
+      { optionId: null, text: 'Wait until Friday.' }
+    ])
+  })
+
   it('leaves an approval with a floor to a person', async () => {
     const { call, itemId, resolutions, ledger } = await pluginApproval({ floor: 'irreversible' })
     const answer = { itemId, optionId: 'approve', surface: 'desktop' }

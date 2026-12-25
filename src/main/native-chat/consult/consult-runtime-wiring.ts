@@ -4,6 +4,7 @@
 import { randomUUID } from 'node:crypto'
 import { consultExports } from '../../plugins/plugin-chat-registry'
 import type { AgentSessionAgentAvailability } from '../../../shared/agent-session-agent-availability'
+import type { AgentSessionMutationEnvelope } from '../../../shared/agent-session-wire'
 import { AGENT_CHAT_PERMISSION_MODE_OPTION_ID } from '../../../shared/agent-chat-permission-mode'
 import {
   createStructuredAgentSessionOperationId,
@@ -71,6 +72,19 @@ function consultHostPorts(
   const { store, logger } = host.deps
   const fence = (sessionId: string): number =>
     structuredAgentSessionConversationFence(store, sessionId)
+  const consultCaller = (sessionId: string): { callerKey: string } => ({
+    callerKey: consultCallerKey(store.getRecord(sessionId)?.peerOf?.leadSessionId ?? sessionId)
+  })
+  const mutationEnvelope = (
+    method: string,
+    sessionId: string,
+    fields: Record<string, string>
+  ): AgentSessionMutationEnvelope => ({
+    sessionId,
+    clientOperationId: createStructuredAgentSessionOperationId(randomUUID, Date.now()),
+    expectedRuntimeFence: fence(sessionId),
+    payloadFingerprint: structuredAgentSessionPayloadFingerprint({ method, sessionId, fields })
+  })
   return {
     now: Date.now,
     randomId: randomUUID,
@@ -100,23 +114,18 @@ function consultHostPorts(
       subscribeTurnCompletions: (subscriber) => host.subscribeTurnCompletions(subscriber),
       journalSnapshot: (sessionId) => host.journalSnapshot(sessionId),
       cancelTurn: async (sessionId, turnId) => {
-        const lead = store.getRecord(sessionId)?.peerOf?.leadSessionId ?? sessionId
-        await host.cancel(
-          { callerKey: consultCallerKey(lead) },
-          {
-            envelope: {
-              sessionId,
-              clientOperationId: createStructuredAgentSessionOperationId(randomUUID, Date.now()),
-              expectedRuntimeFence: fence(sessionId),
-              payloadFingerprint: structuredAgentSessionPayloadFingerprint({
-                method: 'agentSession.cancel',
-                sessionId,
-                fields: { turnId }
-              })
-            },
-            turnId
-          }
-        )
+        await host.cancel(consultCaller(sessionId), {
+          envelope: mutationEnvelope('agentSession.cancel', sessionId, { turnId }),
+          turnId
+        })
+      },
+      queuedCardState: async (sessionId, messageId) =>
+        (await host.conversationJournal(sessionId)).queuedMessages.get(messageId)?.state ?? null,
+      withdrawQueuedCard: async (sessionId, messageId) => {
+        await host.queuedMessageDelete(consultCaller(sessionId), {
+          envelope: mutationEnvelope('agentSession.queuedMessageDelete', sessionId, { messageId }),
+          messageId
+        })
       },
       fence: (sessionId) => store.getRecord(sessionId)?.lease.runtimeFence ?? null
     },

@@ -12103,6 +12103,7 @@
           "outcome": {
             "activeServer": "No se hizo: este servidor es el host predeterminado para proyectos nuevos. Elige otro en Avanzado antes de detenerlo.",
             "live": "No se hizo: los terminales de este servidor siguen en ejecución. Ciérralos e inténtalo de nuevo.",
+            "chatsWorking": "No se hizo: hay chats de este servidor que siguen trabajando y esto los interrumpiría. Deja que terminen o detenlos e inténtalo de nuevo.",
             "unverifiable": "No se hizo: Quirky no pudo confirmar qué se ejecuta en este servidor. Inténtalo de nuevo cuando el host esté disponible.",
             "movedProjects": "No se ha hecho: una versión anterior de Quirky trasladó proyectos a este servidor y revertir podría perderlos.",
             "deferred": "Aún no se hizo: el servidor no está listo para esto. Inténtalo más tarde.",
@@ -12433,7 +12434,7 @@
           "saveFailed": "No se pudo guardar el acceso a proyectos.",
           "cancel": "Cancelar",
           "save": "Guardar"
-          },
+        },
         "PluginApproval": {
           "agentChangedTitle": "{{value0}} quiere ejecutar otro comando",
           "agentRow": "Agente: {{value0}}",
