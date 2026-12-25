@@ -53,9 +53,12 @@ describe('daemon history across a wake and a relaunch', () => {
   let adapter: DaemonPtyAdapter
   let history: SavingDaemonPtyAdapter
   let lastSubprocess: ReturnType<typeof createMockSubprocess>
+  let spawnedShellEnvs: (Record<string, string> | undefined)[]
 
   beforeEach(async () => {
-    const harness = await startDaemonAdapterHarness(() => {
+    spawnedShellEnvs = []
+    const harness = await startDaemonAdapterHarness(({ env }) => {
+      spawnedShellEnvs.push(env)
       lastSubprocess = createMockSubprocess()
       return lastSubprocess
     })
@@ -142,5 +145,33 @@ describe('daemon history across a wake and a relaunch', () => {
       'RELAUNCH',
       promptText
     ])
+  })
+
+  it('gives the shell that replaces a slept pane the same worktree history as a new one', async () => {
+    const spawnOptions = {
+      cols: 80,
+      rows: 24,
+      worktreeId: 'wt-1::/project',
+      historyIsolationEnabled: true,
+      shellOverride: '/bin/bash'
+    }
+    history = new SavingDaemonPtyAdapter({
+      socketPath,
+      tokenPath,
+      historyPath: join(dir, 'history')
+    })
+
+    const { id: sessionId } = await history.spawn(spawnOptions)
+    lastSubprocess._simulateData('user@host:~/project$ ')
+    await history.shutdown(sessionId, { immediate: true, keepHistory: true })
+    await history.spawn({ ...spawnOptions, sessionId })
+
+    expect(spawnedShellEnvs).toHaveLength(2)
+    const [newShell, replacementShell] = spawnedShellEnvs
+    expect(newShell?.HISTFILE).toMatch(/\/terminal-history\/[0-9a-f]{16}\/bash_history$/)
+    expect(replacementShell).toMatchObject({
+      HISTFILE: newShell?.HISTFILE,
+      QUIRKY_HISTFILE: newShell?.HISTFILE
+    })
   })
 })
