@@ -171,7 +171,7 @@ export class PluginSourceSnapshots {
       }
       throw new Error('scope_denied')
     }
-    return [...plugin.projectScopes]
+    return [...(plugin.projectScopes ?? [])]
   }
 
   private async authorize(

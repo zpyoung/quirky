@@ -129,6 +129,27 @@ it('keeps project paths and paths in one exact workspace apart', () => {
   expect(resolve({ kind: 'project-path', path: './' })).toMatchObject({ path: '.' })
 })
 
+it('tells lines apart from the whole file and from other lines', () => {
+  const lines = (start: number, end: number, digest = 'a'): ResourceTarget => ({
+    kind: 'project-path',
+    path: 'src/app.ts',
+    item: 'file',
+    lines: { start, end, digest: digest.repeat(64) }
+  })
+  const whole = resolve({ kind: 'project-path', path: 'src/app.ts', item: 'file' })
+  expect(whole.identity).toBe(resolve({ kind: 'project-path', path: 'src/app.ts' }).identity)
+  const identities = [whole, resolve(lines(3, 6)), resolve(lines(3, 7)), resolve(lines(3, 3))]
+  expect(new Set(identities.map(({ identity }) => identity)).size).toBe(4)
+  // The same lines with new text are the same reference, so saving them again adds nothing.
+  expect(resolve(lines(3, 6, 'b')).identity).toBe(identities[1].identity)
+  expect(identities.map(({ name }) => name)).toEqual([
+    'src/app.ts',
+    'src/app.ts:3-6',
+    'src/app.ts:3-7',
+    'src/app.ts:3'
+  ])
+})
+
 it.each(['', '/etc/passwd', '~/notes', '../sibling', 'docs/../../up', 'C:/x', 'a\\b', 'a\0b'])(
   'refuses the path %j',
   (path) => {

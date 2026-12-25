@@ -68,7 +68,7 @@ describe('buildPluginList consent identity', () => {
     })
   })
 
-  it('discloses a new sidebar permission for review but only enables it on the approved desktop list', async () => {
+  it('discloses new slot permissions for review and enables them once approved, the sidebar only on the desktop', async () => {
     const requires = {
       commands: 1,
       invocation: 1,
@@ -96,19 +96,33 @@ describe('buildPluginList consent identity', () => {
         panels: [{ id: 'notes', title: 'Notes', entry: 'notes.html', location: 'main' }],
         commands: [
           { id: slot.command, title: 'Open notes' },
-          { id: 'panel.projects', title: 'List project resources', internal: true }
+          { id: 'panel.projects', title: 'List project resources', internal: true },
+          { id: 'notes.search', title: 'Search notes', internal: true }
         ],
-        panelCommands: [{ id: 'panel.projects', access: 'projects' }],
+        panelCommands: [
+          { id: 'panel.projects', access: 'projects' },
+          { id: 'notes.search', access: 'search' }
+        ],
         slots: [slot]
       }
     })
     const optedIn = pluginManifestSchema.parse({
       ...previous,
-      requires: { ...requires, sidebar: 1 },
-      capabilities: [...previous.capabilities, { kind: 'sidebar:contribute' }],
+      requires: { ...requires, sidebar: 1, search: 1 },
+      capabilities: [
+        ...previous.capabilities,
+        { kind: 'sidebar:contribute' },
+        { kind: 'search:contribute' }
+      ],
       contributes: {
         ...previous.contributes,
-        slots: [{ ...slot, sidebar: { command: 'panel.projects' } }]
+        slots: [
+          {
+            ...slot,
+            sidebar: { command: 'panel.projects' },
+            search: { command: 'notes.search' }
+          }
+        ]
       }
     })
     const consentFingerprint = fingerprintPluginConsent(optedIn, 'same-content')
@@ -143,10 +157,16 @@ describe('buildPluginList consent identity', () => {
     expect(desktop).toMatchObject({
       status: 'idle',
       projectScopes: ['folder:approved'],
-      slots: [{ ...slot, sidebar: { command: 'panel.projects' } }]
+      slots: [
+        {
+          ...slot,
+          sidebar: { command: 'panel.projects' },
+          search: { command: 'notes.search' }
+        }
+      ]
     })
     const [paired] = await buildPluginList(approved, lock)
-    expect(paired?.slots).toEqual([slot])
+    expect(paired?.slots).toEqual([{ ...slot, search: { command: 'notes.search' } }])
     expect(paired).not.toHaveProperty('projectScopes')
   })
 

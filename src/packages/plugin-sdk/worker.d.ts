@@ -1,6 +1,7 @@
 import type { ChatHandler } from './chat.js'
 import type {
   ExecutionLeasesContext,
+  FileReferencesContext,
   OwnerApprovalsContext,
   SessionsContext,
   SourceSnapshotsContext,
@@ -217,6 +218,7 @@ export type Context = {
   }
   sourceSnapshots: SourceSnapshotsContext
   liveResources: LiveResourcesContext
+  fileReferences: FileReferencesContext
   agentUsage: {
     changes(input: {
       projectKey: string

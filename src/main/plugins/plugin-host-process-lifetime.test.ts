@@ -403,7 +403,8 @@ describe('admitted plugin host calls', () => {
     ['paired-device', 'sourceSnapshots.read'],
     ['plugin', 'sourceSnapshots.read'],
     ['paired-device', 'liveResources.open'],
-    ['paired-device', 'liveResources.next']
+    ['paired-device', 'liveResources.next'],
+    ['paired-device', 'fileReferences.inspect']
   ] as const)('lets a %s caller use %s only while its command runs', async (kind, method) => {
     const child = new FakeChild()
     const activationId = '8af5c05e-8750-4314-bfc0-9269cd1e4542'
@@ -423,7 +424,7 @@ describe('admitted plugin host calls', () => {
         activationId,
         commands,
         events: [],
-        contracts: { sourceSnapshots: 1, liveResources: 1 }
+        contracts: { sourceSnapshots: 1, liveResources: 1, fileReferences: 1 }
       },
       executeHostCall: async (_method, _params, scope) => {
         scope?.check()

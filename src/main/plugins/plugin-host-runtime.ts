@@ -154,6 +154,11 @@ export function createPluginWorkerRuntime(
             release: method('liveResources.release'),
             changed: method('liveResources.changed')
           },
+          fileReferences: {
+            pick: method('fileReferences.pick'),
+            inspect: method('fileReferences.inspect'),
+            open: method('fileReferences.open')
+          },
           agentUsage: {
             changes: method('agentUsage.changes'),
             session: method('agentUsage.session')

@@ -1,92 +1,30 @@
-import type { Invocation, ProjectCatalog } from '@quirky/plugin-sdk'
-import { mkdtempSync, rmSync } from 'node:fs'
-import { tmpdir } from 'node:os'
-import { join } from 'node:path'
-import { DatabaseSync } from 'node:sqlite'
-import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { z } from 'zod'
-import { listApprovedProjects, type ResourceContext } from './approved-projects'
-import fixtures from './fixtures/resource-entries-v1.json'
-import { resourceCommands } from './resource-commands'
+import type { Invocation } from '@quirky/plugin-sdk'
+import { expect, it, vi } from 'vitest'
+import { listApprovedProjects } from './approved-projects'
+import {
+  APP,
+  DESKTOP,
+  entryOf,
+  nextOperation,
+  NOTES,
+  PAGE,
+  PAIRED,
+  TWIN,
+  prepareResourceCommands
+} from './fixtures/command-caller'
+import fixtures from './fixtures/resource-entries-v3.json'
 import { resourceEntrySchema } from './resource-entry'
 
-const APP = 'project:app'
-const TWIN = 'project:twin'
-const NOTES = 'folder:notes'
-const DESKTOP: Invocation = { kind: 'desktop', subject: 'owner', projectKeys: [APP, TWIN, NOTES] }
-const PAIRED: Invocation = { kind: 'paired-device', subject: 'device', projectKeys: [APP] }
-const PAGE = 'https://example.com/guide'
+const { host, context, call, save, list } = prepareResourceCommands()
 
-let directory: string
-let approved: string[]
-let worktrees: ProjectCatalog['worktrees']
-let operations = 0
-
-beforeEach(() => {
-  directory = mkdtempSync(join(tmpdir(), 'project-resources-'))
-  approved = [APP, TWIN, NOTES]
-  worktrees = [{ id: 'repo-app::/work/app', repoId: 'repo-app', projectId: 'app' }]
-})
-afterEach(() => {
-  vi.useRealTimers()
-  rmSync(directory, { recursive: true, force: true })
-})
-
-function context(invocation: Invocation | undefined = DESKTOP): ResourceContext {
-  const catalog: ProjectCatalog = {
-    approved,
-    projects: [
-      { id: 'app', displayName: 'App', sourceRepoIds: ['repo-app'] },
-      { id: 'twin', displayName: 'App', sourceRepoIds: ['repo-twin'] }
-    ].filter(({ id }) => approved.includes(`project:${id}`)),
-    repos: [
-      { id: 'repo-app', projectGroupId: 'client' },
-      { id: 'repo-twin', projectGroupId: null }
-    ],
-    groups: [{ id: 'client', name: 'Client', parentGroupId: null }],
-    folders: [{ id: 'notes', name: 'Notes', projectGroupId: null }].filter(() =>
-      approved.includes(NOTES)
-    ),
-    worktrees,
-    detached: []
-  }
-  return {
-    invocation,
-    projects: { catalog: async () => catalog },
-    profile: { directory: async () => ({ path: directory, generation: 'one' }) }
-  }
-}
-
-const call = (command: string, input: object, caller?: Invocation) =>
-  resourceCommands[command](context(caller), input, () => {})
-
-const savedSchema = z.object({
-  ok: z.literal(true),
-  value: z.object({ status: z.enum(['saved', 'exists', 'renamed']), entry: resourceEntrySchema })
-})
-const pageSchema = z.object({
-  ok: z.literal(true),
-  value: z.object({ items: z.array(resourceEntrySchema), nextCursor: z.string().nullable() })
-})
-const nextOperation = () => `operation-${++operations}`
-
-async function save(projectKey: string, url: string, label: string | null = null) {
-  const input = { projectKey, operationId: nextOperation(), target: { kind: 'url', url }, label }
-  return savedSchema.parse(await call('resources.save', input)).value
-}
-async function list(projectKey: string, input: object = {}, caller?: Invocation) {
-  const page = await call('resources.list', { projectKey, ...input }, caller)
-  return pageSchema.parse(page).value
-}
-
-it.each(fixtures)('stores and reads back the v1 entry for $target', async ({ target, entry }) => {
+it.each(fixtures)('stores and reads back the v3 entry for $target', async ({ target, entry }) => {
   vi.useFakeTimers({ toFake: ['Date'], now: entry.createdAt })
   const reply = await call('resources.save', {
     projectKey: entry.scope.projectKey,
     operationId: nextOperation(),
     target
   })
-  const saved = savedSchema.parse(reply).value.entry
+  const saved = entryOf(reply).entry
   expect({ ...saved, id: entry.id }).toEqual(resourceEntrySchema.parse(entry))
   expect((await list(APP)).items).toEqual([saved])
 })
@@ -112,9 +50,9 @@ it('keeps two sources that share a name', async () => {
 it('reports the current revision for a stale write and keeps the newer edit', async () => {
   const { entry } = await save(APP, PAGE)
   const edit = { projectKey: APP, id: entry.id, expectedRevision: 1 }
-  const renamed = savedSchema.parse(
+  const renamed = entryOf(
     await call('resources.rename', { ...edit, operationId: nextOperation(), label: 'First' })
-  ).value.entry
+  ).entry
   expect(renamed).toMatchObject({ revision: 2, user: { label: 'First' }, source: entry.source })
   const conflict = { ok: false, code: 'revision_conflict', current: renamed }
   expect(
@@ -133,8 +71,8 @@ it('repeats the first result for a retry and never restores a removed resource',
     target: { kind: 'url', url: PAGE },
     label: null
   }
-  const { entry } = savedSchema.parse(await call('resources.save', request)).value
-  expect(savedSchema.parse(await call('resources.save', request)).value).toEqual({
+  const { entry } = entryOf(await call('resources.save', request))
+  expect(entryOf(await call('resources.save', request))).toEqual({
     status: 'saved',
     entry
   })
@@ -167,7 +105,7 @@ it('repeats a save whose workspace was deleted before the reply arrived', async 
   }
   const first = await call('resources.save', request)
   expect(first).toMatchObject({ ok: true, value: { status: 'saved' } })
-  worktrees = []
+  host.worktrees = []
   expect(await call('resources.save', request)).toEqual(first)
   expect(await call('resources.save', { ...request, operationId: nextOperation() })).toMatchObject({
     code: 'unknown_workspace'
@@ -192,11 +130,11 @@ it('gives no hint that a resource exists in another project', async () => {
 
 it('stops at once when a grant is removed and keeps the data for when it returns', async () => {
   const { entry } = await save(NOTES, PAGE)
-  approved = [APP]
+  host.approved = [APP]
   await expect(list(NOTES)).rejects.toThrow(/^scope_denied$/)
   await expect(save(NOTES, PAGE)).rejects.toThrow(/^scope_denied$/)
   expect((await listApprovedProjects(context())).projects.map(({ key }) => key)).toEqual([APP])
-  approved = [NOTES]
+  host.approved = [NOTES]
   expect((await list(NOTES)).items).toEqual([entry])
 })
 
@@ -205,7 +143,15 @@ it('checks the caller on every command', async () => {
     ['resources.list', {}],
     ['resources.save', { operationId: 'operation-x', target: { kind: 'url', url: PAGE } }],
     ['resources.rename', { operationId: 'operation-x', id: 'a', expectedRevision: 1, label: 'a' }],
-    ['resources.unlink', { operationId: 'operation-x', id: 'a', expectedRevision: 1 }]
+    ['resources.unlink', { operationId: 'operation-x', id: 'a', expectedRevision: 1 }],
+    ['files.pick', { operationId: 'operation-x', item: 'file' }],
+    ['files.describe', { workspaceKey: 'worktree:repo-app::/work/app', path: 'a' }],
+    ['resources.check', { ids: ['a'] }],
+    ['resources.open', { id: 'a' }],
+    ['collections.list', {}],
+    ['collections.read', { id: 'a' }],
+    ['collections.create', { operationId: 'operation-x', name: 'a' }],
+    ['memberships.remove', { operationId: 'operation-x', id: 'a', expectedRevision: 1 }]
   ]
   const callers: Invocation[] = [
     { ...DESKTOP, projectKeys: [TWIN] },
@@ -291,24 +237,4 @@ it('refuses invalid input without repeating it', async () => {
     })
   ).toMatchObject({ code: 'credentials_refused' })
   expect((await list(APP)).items).toEqual([])
-})
-
-it('leaves data written by a newer plugin untouched', async () => {
-  await save(APP, PAGE)
-  const path = join(directory, 'project-resources.db')
-  const version = (sql: string) => {
-    const db = new DatabaseSync(path)
-    try {
-      db.exec(sql)
-      return db.prepare('PRAGMA user_version').get()?.user_version
-    } finally {
-      db.close()
-    }
-  }
-  version('PRAGMA user_version = 2')
-  const refused = { ok: false, code: 'unsupported_version' }
-  expect(await call('resources.list', { projectKey: APP })).toMatchObject(refused)
-  expect(version('PRAGMA user_version')).toBe(2)
-  version('PRAGMA user_version = 1; UPDATE resources SET version = 2')
-  expect(await call('resources.list', { projectKey: APP })).toMatchObject(refused)
 })

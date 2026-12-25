@@ -14,6 +14,7 @@ export const READ_ONLY_HOST_CALLS: readonly string[] = [
   'sourceSnapshots.list',
   'sourceSnapshots.read',
   'sourceSnapshots.close',
+  'fileReferences.inspect',
   ...LIVE_RESOURCE_READS,
   'workspaces.inspect',
   'workspaces.readFile',

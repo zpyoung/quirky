@@ -20,7 +20,7 @@ import type { PluginEventName } from '../../shared/plugins/plugin-manifest'
 import type { PluginPanelActionOutcome } from '../../shared/plugins/plugin-panel-bridge'
 import { buildPluginWorkerEnv } from './plugin-worker-env'
 import { pipePluginWorkerOutput } from './plugin-worker-output-buffer'
-import { isGenericHostContractMethod } from './plugin-host-contract-dispatch'
+import { DESKTOP_HOST_METHODS, isGenericHostContractMethod } from './plugin-host-contract-dispatch'
 import { READ_ONLY_HOST_CALLS } from './plugin-read-only-calls'
 import { permitsRelatedProjectRead } from './plugin-related-project-reads'
 
@@ -301,8 +301,11 @@ export async function startPluginWorker(
               message.method.startsWith('executionLeases.') ||
               message.method.startsWith('ownerApprovals.') ||
               message.method.startsWith('sourceSnapshots.') ||
+              message.method.startsWith('fileReferences.') ||
               LIVE_RESOURCE_READS.includes(message.method)) &&
               (!invocation?.caller ||
+                (invocation.caller.kind !== 'desktop' &&
+                  DESKTOP_HOST_METHODS.has(message.method)) ||
                 (invocation.caller.kind === 'plugin' &&
                   !isGenericHostContractMethod(message.method) &&
                   message.method !== 'executionSnapshots.readState' &&
@@ -360,6 +363,7 @@ export async function startPluginWorker(
               message.method === 'sessions.launch' ||
               LIVE_RESOURCE_READS.includes(message.method) ||
               message.method.startsWith('sourceSnapshots.') ||
+              message.method.startsWith('fileReferences.') ||
               message.method === 'repositoryReviews.inspect') &&
             invocation &&
             invocationId !== undefined
@@ -376,7 +380,8 @@ export async function startPluginWorker(
                       !child.connected ||
                       ((message.method === 'requests.send' ||
                         LIVE_RESOURCE_READS.includes(message.method) ||
-                        message.method.startsWith('sourceSnapshots.')) &&
+                        message.method.startsWith('sourceSnapshots.') ||
+                        message.method.startsWith('fileReferences.')) &&
                         pendingCommands.get(invocationId) !== invocation)
                     ) {
                       throw new Error('stale_generation')

@@ -5,6 +5,8 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { useAppStore } from '@/store'
 import { createGlobalSettingsFixture } from '../../../shared/global-settings-test-fixture'
 import { jiraTaskIssue as issue } from './cmd-j/task-search.test-fixture'
+import { usePluginPanelsStore } from '@/store/plugin-panels'
+import { linkFound, linksPlugin, linksReply } from './cmd-j/plugin-search.test-fixture'
 import { makeRepo, makeWorktree } from './worktree-jump-palette-test-fixtures'
 import type * as ReactI18next from 'react-i18next'
 import type * as RuntimeJiraClient from '@/runtime/runtime-jira-client'
@@ -181,4 +183,37 @@ it('keeps local results and offers a retry after a provider failure', async () =
   expect(screen.getByRole('button', { name: /login redirect workspace/ })).toBeTruthy()
   fireEvent.click(screen.getByText('Retry'))
   await waitFor(() => expect(screen.queryByText('Fix login redirect')).not.toBeNull())
+})
+
+it('shows why a plugin result matched and what uses it, below the tasks', async () => {
+  const use = { route: 'quirky://links/use', kind: 'collection' }
+  const found = linkFound('CI plan', {
+    matches: [{ field: 'use', excerpt: 'login redirect cost', use: 'Costs' }],
+    uses: [
+      { ...use, name: 'Costs', basis: 'curated' },
+      { ...use, name: 'Reviewer', basis: 'observed' }
+    ],
+    useCount: 5
+  })
+  const invokeCommand = vi.fn(async () => linksReply([found]))
+  Object.defineProperty(window, 'api', {
+    configurable: true,
+    value: { plugins: { invokeCommand } }
+  })
+  usePluginPanelsStore.setState({ plugins: [linksPlugin], fetchStatus: 'ready' })
+  try {
+    render(<WorktreeJumpPalette />)
+    fireEvent.change(screen.getByLabelText('Palette search'), {
+      target: { value: 'login redirect' }
+    })
+    const row = await screen.findByRole('button', { name: /CI plan/ }, { timeout: 2000 })
+    const task = await screen.findByText('Fix login redirect')
+    expect(row.textContent).toContain('In Costs · Used by Reviewer · 3 more')
+    expect(row.textContent).toContain('In “Costs”: login redirect cost')
+    expect(task.compareDocumentPosition(row)).toBe(Node.DOCUMENT_POSITION_FOLLOWING)
+    expect(screen.getByText('Links')).toBeTruthy()
+  } finally {
+    usePluginPanelsStore.setState(usePluginPanelsStore.getInitialState(), true)
+    Reflect.deleteProperty(window, 'api')
+  }
 })
