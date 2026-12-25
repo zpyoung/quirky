@@ -119,6 +119,8 @@ test('an adaptive loop is set up with the keyboard and its rail shows the goal',
   })
 
   await test.step('the started loop shows its goal and claims no result', async () => {
+    // a new loop opens its tab in the background
+    await page.getByRole('button', { name: /^Fix the parser/ }).click()
     await expect(goal.getByText('Complete', { exact: true })).toBeVisible({ timeout: 60_000 })
     await expect(goal.getByText('Not measured')).toBeVisible()
     await captureThemes(page, testInfo, 'loop-adaptive-started')
