@@ -476,6 +476,20 @@ describe('task page cache selectors', () => {
     expect(shouldReplaceTaskPageItemsAfterRefresh([first], [refreshedFirst])).toBe(false)
   })
 
+  it('releases a waiting row once its parent merged, though nothing else on the row changed', () => {
+    const released = {
+      ...workItem('pr-1', 'repo-1'),
+      type: 'pr' as const,
+      baseRefName: 'feature/parent'
+    }
+    const waiting = {
+      ...released,
+      mergeDependency: { number: 37, headRefName: 'feature/parent' }
+    }
+
+    expect(reconcileTaskPageItemsAfterLandingRefresh([waiting], [released])).toEqual([released])
+  })
+
   it('replaces GitHub landing refresh rows when membership changes', () => {
     const first = workItem('issue-1', 'repo-1')
     const second = workItem('issue-2', 'repo-1')

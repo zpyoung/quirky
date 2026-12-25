@@ -51,7 +51,7 @@ export function useChecksPanelPolling(model: ChecksPanelPollingInput) {
     modelRef.current = model
   })
   const { activeGitLabReview, pr, prNumber, prCacheKey, branch, repo, hostedReviewCacheKey } = model
-  const requestIdentity = JSON.stringify([
+  const reviewIdentity = JSON.stringify([
     repo?.id,
     repo?.path,
     repo?.executionHostId,
@@ -60,13 +60,16 @@ export function useChecksPanelPolling(model: ChecksPanelPollingInput) {
     branch,
     activeGitLabReview ? 'gitlab' : 'github',
     activeGitLabReview?.number ?? prNumber,
-    activeGitLabReview?.headSha ?? pr?.headSha,
     activeGitLabReview?.gitlabProject?.host,
     activeGitLabReview?.gitlabProject?.path,
     pr?.prRepo?.owner,
     pr?.prRepo?.repo,
     pr?.prRepo?.host,
     activeGitLabReview ? hostedReviewCacheKey : prCacheKey
+  ])
+  const requestIdentity = JSON.stringify([
+    reviewIdentity,
+    activeGitLabReview?.headSha ?? pr?.headSha
   ])
   const gitLabDetailsLoadingGenerationRef = useRef(0)
   // Fetch checks via cached store method
@@ -271,6 +274,7 @@ export function useChecksPanelPolling(model: ChecksPanelPollingInput) {
     modelRef,
     policyRef,
     requestIdentity,
+    reviewIdentity,
     fetchChecks,
     fetchGitLabDetails
   })

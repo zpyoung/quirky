@@ -11,6 +11,7 @@ import {
   type BotAssignmentResult,
   type BotAssignmentState
 } from '../../shared/bots/bot-assignment-types'
+import { prKeyFromRef } from '../../shared/bots/bot-pr-events'
 import type Database from '../sqlite/sync-database'
 import { BotAssignmentWorkerRows, field } from './bot-assignment-worker-rows'
 import { botTriggerSchema, type BotTrigger } from './bot-trigger-queue'
@@ -210,19 +211,36 @@ export class BotAssignmentStore extends BotAssignmentWorkerRows {
   }
 
   /**
-   * Assignments whose current attempt last reported this PR. A superseded result still links it:
-   * following a push retires the result, and the next push must find the assignment too.
+   * Assignments whose current attempt last reported this PR, however its reporter wrote the link.
+   * A superseded result still links it: following a push retires the result, and the next push must
+   * find the assignment too.
    */
   withPullRequest(prUrl: string): BotAssignmentRow[] {
-    return this.many(
-      `SELECT a.* FROM bot_assignments AS a JOIN bot_assignment_results AS r
-         ON r.rowid = (SELECT rowid FROM bot_assignment_results
-           WHERE assignment_id = a.id AND attempt = a.attempt
-             AND json_extract(result_json, '$.prUrl') IS NOT NULL
-           ORDER BY at_ms DESC, rowid DESC LIMIT 1)
-       WHERE json_extract(r.result_json, '$.prUrl') = ?`,
-      prUrl
-    )
+    const key = prKeyFromRef(prUrl)
+    if (key === null) {
+      return []
+    }
+    const newestFirst = this.database
+      .connection()
+      .prepare(
+        `SELECT a.*, json_extract(r.result_json, '$.prUrl') AS pr_url
+         FROM bot_assignments AS a JOIN bot_assignment_results AS r
+           ON r.assignment_id = a.id AND r.attempt = a.attempt
+         WHERE json_extract(r.result_json, '$.prUrl') IS NOT NULL
+         ORDER BY r.at_ms DESC, r.rowid DESC`
+      )
+      .all()
+    const linked = new Set<string>()
+    return newestFirst.flatMap((row) => {
+      const id = String(field(row, 'id'))
+      const reported = prKeyFromRef(String(field(row, 'pr_url')))
+      // a link that isn't a PR leaves the one reported before it in place
+      if (reported === null || linked.has(id)) {
+        return []
+      }
+      linked.add(id)
+      return reported === key ? (readAssignment(row) ?? []) : []
+    })
   }
 
   openPastDeadline(now: number): BotAssignmentRow[] {
@@ -391,6 +409,14 @@ export class BotAssignmentStore extends BotAssignmentWorkerRows {
         JSON.stringify(evidence),
         evidence.at
       )
+  }
+
+  /** Its judge's newer verdict counts instead; the older one stays on the record as stale. */
+  replaceEvidence(id: string): void {
+    this.database
+      .connection()
+      .prepare(`UPDATE bot_assignment_evidence SET state = 'stale' WHERE id = ?`)
+      .run(id)
   }
 
   /** Evidence judged at any commit but `headSha` stops counting. */

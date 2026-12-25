@@ -389,6 +389,22 @@ describe('tri-state flags keep an explicit null', () => {
     expect(bad?.mergeQueueRequired).toBeUndefined()
     expect(readsPr(pr)?.mergeQueueRequired).toBeUndefined()
   })
+
+  it('reads the PR to merge first, and none from an older host or a partial one', () => {
+    const readsPr = (value: unknown) => {
+      const found = reads(githubPrForBranchSchema, { kind: 'found', pr: value })
+      return found?.kind === 'found' ? found.pr : null
+    }
+    const mergeDependency = { number: 37, headRefName: 'feature/parent' }
+    expect(readsPr({ ...pr, baseRefName: 'feature/parent', mergeDependency })).toMatchObject({
+      baseRefName: 'feature/parent',
+      mergeDependency
+    })
+    expect(readsPr(pr)).not.toHaveProperty('mergeDependency')
+    expect(readsPr({ ...pr, mergeDependency: { number: 37 } })).not.toHaveProperty(
+      'mergeDependency'
+    )
+  })
 })
 
 describe('declared variants', () => {

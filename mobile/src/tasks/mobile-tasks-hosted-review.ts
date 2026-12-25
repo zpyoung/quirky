@@ -1,3 +1,5 @@
+import { reviewToMergeFirst } from '../../../src/shared/review-merge-dependency'
+import { waitingForParentLabel } from '../session/review-merge-dependency-copy'
 import { projectRowType } from './mobile-tasks-item-mapping'
 import type {
   HostedReviewItem,
@@ -132,6 +134,10 @@ export function hostedBranchSummary(item: TaskItem): { head: string; base: strin
 }
 
 export function getGitHubMergeLabel(item: GitHubWorkItem): string {
+  const mergeFirst = reviewToMergeFirst(item)
+  if (mergeFirst) {
+    return waitingForParentLabel(mergeFirst)
+  }
   if (item.mergeable === undefined && item.mergeStateStatus === undefined) {
     return 'Merge'
   }

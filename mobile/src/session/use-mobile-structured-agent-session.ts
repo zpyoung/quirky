@@ -9,6 +9,7 @@ import { withNativeChatCutTurnNotices } from '../../../src/shared/native-chat-cu
 import { agentSessionTranscriptRows } from '../../../src/shared/agent-session-context-clear'
 import { mobileChatAgentName } from './mobile-host-agent-directory'
 import { avatarRefreshTranscript } from '../avatar/avatar-refresh-transcript'
+import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { namePluginAgentsInSwitchItems } from './mobile-plugin-agent-transcript-names'
 import { useMobileHostAgentsVersion } from './use-mobile-plugin-agent'
 import { isStructuredAgentSessionMainAgentWorking } from '../../../src/shared/structured-agent-session-main-agent-working'
@@ -168,6 +169,7 @@ export function useMobileStructuredAgentSession(
   })
 
   const hostAgentsVersion = useMobileHostAgentsVersion()
+  const translate = useMobileTranslation()
   // What the transcript reads, as desktop does: the journal since the latest /clear, plus the one
   // notice a cut turn with no row gets.
   const transcriptItems = useMemo(
@@ -198,13 +200,16 @@ export function useMobileStructuredAgentSession(
       state.submissions,
       projectStructuredQuestionMessages
     )
-    return avatarThread ? avatarRefreshTranscript(projected) : projected
+    return avatarThread
+      ? avatarRefreshTranscript(projected, state.submissions, translate)
+      : projected
   }, [
     transcriptItems,
     agentHostId,
     avatarThread,
     sends.optimistic,
     state.submissions,
+    translate,
     hostAgentsVersion
   ])
   const turnId = runningStructuredAgentSessionTurnId(state)

@@ -34,9 +34,14 @@ are the ones the desktop, workstream and phone show:
 A new head commit, seen by Quirky's PR refresh or carried by the implementation's own result,
 stales every piece of evidence judged at another commit and wakes whoever judged it. A judge never
 moves the head: evidence naming any other commit, a monitor's included, is refused as
-`stale-commit`. So is an implementation result naming a commit its attempt's head already moved
-past; a retry clears that record. A root's completion is a ready result for you. Nothing here
-merges, releases or deploys; that stays with your rules and `bot_pr_merge`.
+`stale-commit`. So is an implementation result naming a commit its attempt's head already moved past,
+until the PR itself returns there or a retry clears that record. Every push to the PR the current
+attempt last reported moves the head, even before a new result and however the PR's link is written,
+and a return to an earlier commit wakes its judges again. An abbreviated or uppercase id is the same
+commit in all of these checks, not a new one. At one commit, a judge's newer checks or monitor
+verdict replaces its older one, so a rerun can turn a failure green; a review stands until the head
+moves. A root's completion is a ready result for you. Nothing here merges, releases or deploys; that
+stays with your rules and `bot_pr_merge`.
 
 A reviewer is never the implementer: the same bot, or a worker session that also carried the
 implementation, is refused as `self-review`.
@@ -60,10 +65,11 @@ Every change and the wakes it owes are one write. Wakes go out as bot deliveries
 scheduler's `assignments` step sends owed wakes, cancels what ran past its deadline, stops retired
 workers until that succeeds, and closes items a crash left open.
 
-A retry gives the assignment a new attempt. The old attempt's workers are stopped and its late
-results refused, so a disconnected worker that comes back can't finish too. Cancelling cancels the
-whole subtree in one write, withdraws its waiting deliveries and refuses new children. A worker
-that reports its launch after the cancellation is stopped, not adopted.
+A retry gives the assignment a new attempt. The old attempt's workers are stopped, its opening wake
+is withdrawn if it hasn't been sent, and its late results are refused, so a disconnected worker that
+comes back can't finish too. Cancelling cancels the whole subtree in one write, withdraws its waiting
+deliveries and refuses new children. A worker that reports its launch after the cancellation is
+stopped, not adopted.
 
 ## Workers: host-held claims, exits and stops
 

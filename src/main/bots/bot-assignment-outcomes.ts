@@ -13,6 +13,7 @@ import { assignmentBlockers, completionBlockers } from './bot-assignment-readine
 import { assertIndependentReviewer, refuseAssignment } from './bot-assignment-rules'
 import { stableHash, type BotAssignmentRow } from './bot-assignment-store'
 import type { BotAssignmentCaller } from './bot-assignments'
+import { isSameCommit } from './bot-commit-identity'
 
 export type BotAssignmentResultInput = {
   assignmentId: string
@@ -44,6 +45,9 @@ const JUDGE_KINDS: Readonly<Record<BotAssignmentEvidenceKind, readonly string[]>
   checks: ['review', 'monitor'],
   monitor: ['monitor']
 }
+
+/** Verdicts a CI rerun can change without a new commit; a review stands until the head moves. */
+const RERUN_KINDS: ReadonlySet<BotAssignmentEvidenceKind> = new Set(['checks', 'monitor'])
 
 function assertBot(caller: BotAssignmentCaller, row: BotAssignmentRow): void {
   if (caller.kind !== 'bot' || caller.botId !== row.botId) {
@@ -102,7 +106,7 @@ export class BotAssignments extends BotAssignmentLifecycle implements MercuryAss
       if (current.kind === 'implement' && commitSha === null) {
         refuseAssignment('not-ready', 'An implementation result names the commit it delivers.')
       }
-      if (commitSha !== null && current.pastHeads.includes(commitSha)) {
+      if (commitSha !== null && current.pastHeads.some((past) => isSameCommit(past, commitSha))) {
         refuseAssignment(
           'stale-commit',
           `The head moved past ${commitSha} to ${current.headSha}; report that commit instead.`
@@ -149,24 +153,44 @@ export class BotAssignments extends BotAssignmentLifecycle implements MercuryAss
           refuseAssignment('not-ready', 'Evidence names the commit it judged, once one exists.')
         }
         // only Quirky's own PR refresh moves the head, never a commit a judge names
-        if (commitSha !== subject.headSha) {
+        if (!isSameCommit(commitSha, subject.headSha)) {
           refuseAssignment(
             'stale-commit',
             `The head is ${subject.headSha} now; judge that commit instead of ${commitSha}.`
           )
         }
+        // readiness and staling match evidence to the head by its exact spelling
+        commitSha = subject.headSha
       } else {
         commitSha = null
       }
-      const id = `bevd_${stableHash({ subject: subject.assignmentId, from: judge.assignmentId, kind: input.kind, commitSha }).slice(0, 32)}`
       const refs = input.refs ?? []
-      const prior = this.rows.evidence(subject.assignmentId).find((entry) => entry.id === id)
+      const recorded = this.rows
+        .evidence(subject.assignmentId)
+        .filter(
+          (entry) =>
+            entry.fromAssignmentId === judge.assignmentId &&
+            entry.kind === input.kind &&
+            (commitSha === null ||
+              (entry.commitSha !== null && isSameCommit(entry.commitSha, commitSha)))
+        )
+      const prior = recorded.find((entry) => entry.state === 'valid')
       if (prior !== undefined) {
-        if (prior.verdict !== input.verdict || stableHash(prior.refs) !== stableHash(refs)) {
+        if (prior.verdict === input.verdict && stableHash(prior.refs) === stableHash(refs)) {
+          return 'duplicate' as const
+        }
+        if (!RERUN_KINDS.has(input.kind)) {
           refuseAssignment('conflict', 'That evidence was recorded with another verdict.')
         }
-        return 'duplicate' as const
+        this.rows.replaceEvidence(prior.id)
       }
+      const key = {
+        subject: subject.assignmentId,
+        from: judge.assignmentId,
+        kind: input.kind,
+        commitSha
+      }
+      const id = `bevd_${stableHash(recorded.length === 0 ? key : { ...key, sequence: recorded.length }).slice(0, 32)}`
       const evidence: BotAssignmentEvidence = {
         id,
         assignmentId: subject.assignmentId,
@@ -221,11 +245,14 @@ export class BotAssignments extends BotAssignmentLifecycle implements MercuryAss
 
   /** A new head commit: earlier evidence stops counting, and whoever relies on it hears so. */
   private moveHead(row: BotAssignmentRow, headSha: string): void {
-    if (row.headSha === headSha) {
+    if (row.headSha !== null && isSameCommit(row.headSha, headSha)) {
       return
     }
     const at = this.now()
-    const pastHeads = row.pastHeads.filter((past) => past !== headSha)
+    const pastHeads = row.pastHeads.filter((past) => !isSameCommit(past, headSha))
+    // each wake key is taken in once, so a head that may have been seen before needs its own
+    const seenBefore = row.attempt > 1 || pastHeads.length < row.pastHeads.length
+    const move = seenBefore ? `${headSha}:r${row.revision}` : headSha
     if (row.headSha !== null) {
       pastHeads.push(row.headSha)
     }
@@ -248,7 +275,7 @@ export class BotAssignments extends BotAssignmentLifecycle implements MercuryAss
           this.owe(
             subjectWake(
               judge,
-              `head:${row.assignmentId}:${headSha}`,
+              `head:${row.assignmentId}:${move}`,
               `the work you judge moved to ${short}; judge it again`
             )
           )
@@ -256,7 +283,7 @@ export class BotAssignments extends BotAssignmentLifecycle implements MercuryAss
       }
       const parent = this.parentOf(row)
       if (parent?.state === 'open') {
-        this.owe(parentWake(parent, row, `head:${headSha}`, `moved to commit ${short}`))
+        this.owe(parentWake(parent, row, `head:${move}`, `moved to commit ${short}`))
       }
     }
   }
@@ -267,7 +294,8 @@ export class BotAssignments extends BotAssignmentLifecycle implements MercuryAss
     this.rows.write(() => {
       for (const row of this.rows.withPullRequest(prUrl)) {
         const root = this.rows.get(row.rootAssignmentId)
-        if (row.kind === 'implement' && root?.state === 'open' && row.headSha !== headSha) {
+        const known = row.headSha !== null && isSameCommit(row.headSha, headSha)
+        if (row.kind === 'implement' && root?.state === 'open' && !known) {
           this.moveHead(row, headSha)
           moved += 1
         }

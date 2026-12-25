@@ -1,4 +1,5 @@
 import type { EnrollmentAuthorizationScope } from '../../shared/fork-heimdall/kind-contract'
+import { latestHaltWasExplicitDisarm } from '../../shared/fork-heimdall/ledger-queries'
 import type { WatcherLedger } from '../../shared/fork-heimdall/ledger-types'
 import type {
   AuthorizedEnrollment,
@@ -26,7 +27,7 @@ export type KernelEnrollmentLifecycleDependencies = {
   owns(enrollment: EnrollmentRecord): boolean
   restore(enrollment: WatcherEnrollment, kind: RegisteredWatcherKind): WatcherRunner
   runner(watcherId: string): WatcherRunner | null
-  acknowledgePark(watcherId: string): void
+  appendResumeTransitions(watcherId: string): void
   entry(enrollment: WatcherEnrollment): WatcherListEntry
   schedule(runner: WatcherRunner): void
   publish(): void
@@ -48,14 +49,6 @@ export function activateInsertedEnrollment(
   dependencies.publish()
 }
 
-function latestHaltWasExplicitDisarm(ledger: WatcherLedger): boolean {
-  const halt = ledger.entries.findLast(
-    (entry) =>
-      entry.kind === 'escalation' &&
-      (entry.escalationKind.startsWith('park-') || entry.escalationKind === 'control-disarm')
-  )
-  return halt?.kind === 'escalation' && halt.escalationKind === 'control-disarm'
-}
 function validateEnrollment(
   kind: RegisteredWatcherKind,
   candidate: AuthorizedEnrollment,
@@ -193,12 +186,14 @@ async function enrollAuthorizedWatcher(
         kindPayload: authorized.kindPayload,
         owner: authorized.owner
       },
-      startsNewBudgetGeneration
-        ? () => dependencies.appendBudgetGeneration(existing.watcherId)
-        : undefined
+      () => {
+        if (startsNewBudgetGeneration) {
+          dependencies.appendBudgetGeneration(existing.watcherId)
+        }
+        dependencies.appendResumeTransitions(existing.watcherId)
+      }
     )
     undo.markPersisted()
-    dependencies.acknowledgePark(rearmed.watcherId)
     let runner = dependencies.runner(rearmed.watcherId)
     if (!runner) {
       runner = dependencies.restore(rearmed, kind)

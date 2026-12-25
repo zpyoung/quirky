@@ -189,7 +189,10 @@ export async function loadGitLabState(
   )
   const pipelinePolicy = booleanValue(project.only_allow_merge_if_pipeline_succeeds)
   const externalPolicy = booleanValue(project.only_allow_merge_if_all_status_checks_passed)
-  const projectPolicyComplete = pipelinePolicy !== null && externalPolicy !== null
+  // GitLab omits this Ultimate-only field on other tiers, where the policy cannot apply
+  const externalPolicyKnown =
+    externalPolicy !== null || project.only_allow_merge_if_all_status_checks_passed === undefined
+  const projectPolicyComplete = pipelinePolicy !== null && externalPolicyKnown
   const headSha = stringValue(mergeRequest.sha)
   const baseRefName = stringValue(mergeRequest.target_branch)
   const reviewPushTarget = fresh ? await git.reviewPushTarget(signal) : null

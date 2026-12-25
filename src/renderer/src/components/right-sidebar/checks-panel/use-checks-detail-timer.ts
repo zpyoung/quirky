@@ -13,6 +13,7 @@ export function useChecksDetailTimer({
   modelRef,
   policyRef,
   requestIdentity,
+  reviewIdentity,
   fetchChecks,
   fetchGitLabDetails
 }: {
@@ -20,6 +21,7 @@ export function useChecksDetailTimer({
   modelRef: RefObject<ChecksPanelPollingInput>
   policyRef: RefObject<ChecksDetailPollingPolicy>
   requestIdentity: string
+  reviewIdentity: string
   fetchChecks: ChecksPanelPollingState['fetchChecks']
   fetchGitLabDetails: ChecksPanelPollingState['fetchGitLabDetails']
 }): void {
@@ -40,6 +42,7 @@ export function useChecksDetailTimer({
   const forceNextFetchRef = useRef(false)
   const isGitLabReview = activeGitLabReview !== null
   const lastIdentityRef = useRef<string | null>(null)
+  const lastReviewIdentityRef = useRef<string | null>(null)
   const lastAttemptAtRef = useRef(-Infinity)
   const nextAttemptAtRef = useRef(-Infinity)
   const inFlightRef = useRef<{ identity: string; token: symbol } | null>(null)
@@ -53,6 +56,10 @@ export function useChecksDetailTimer({
       pollIntervalRef.current = 60_000
       prevChecksRef.current = ''
       setChecks([])
+    }
+    // Why: comments belong to the review, not its head commit; clearing them on a push drops open drafts.
+    if (lastReviewIdentityRef.current !== reviewIdentity) {
+      lastReviewIdentityRef.current = reviewIdentity
       setComments([])
     }
     if (!isPanelVisible || (!isGitLabReview && !prNumber)) {
@@ -138,6 +145,7 @@ export function useChecksDetailTimer({
     }
   }, [
     requestIdentity,
+    reviewIdentity,
     modelRef,
     policyRef,
     fetchChecks,

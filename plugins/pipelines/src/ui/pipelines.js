@@ -848,7 +848,7 @@ async function openPendingSlot() {
   if (state.busy || !pendingSlot) {
     return
   }
-  const { slotId, projectKey, resourceId } = pendingSlot
+  const { slotId, projectKey, workspaceKey } = pendingSlot
   pendingSlot = null
   if (!state.projects.some((p) => p.key === projectKey)) {
     return
@@ -856,7 +856,7 @@ async function openPendingSlot() {
   viewTouched = true
   state.projectKey = projectKey
   scopeSelect.value = projectKey
-  state.workspaceId = /^(worktree|folder):/.test(resourceId || '') ? resourceId : ''
+  state.workspaceId = workspaceKey || ''
   state.target = state.workspaceId ? WORKSPACE_TARGET : ''
   keptPipelineId = null
   state.selectedId = null

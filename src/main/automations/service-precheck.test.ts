@@ -280,7 +280,8 @@ describe('AutomationService prechecks', () => {
       runs: createAutomationRunWriter(store, null),
       runPrecheck: () => service.runPrecheck(automation.id, run.id),
       markDispatchResult: (result) => service.markDispatchResult(result),
-      watchRun: () => {}
+      watchRun: () => {},
+      isActive: () => true
     })
 
     expect(headlessDispatcher).not.toHaveBeenCalled()

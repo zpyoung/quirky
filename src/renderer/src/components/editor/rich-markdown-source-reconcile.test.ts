@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import { reconcileSerializedMarkdown } from './rich-markdown-source-reconcile'
 import { serializeRichMarkdownForReconcile } from './rich-markdown-reconcile-serializer'
+import { normalizeEmptyListItems } from './rich-markdown-normalize'
 import { createRichMarkdownHtmlSuperscriptLinkContext } from './rich-markdown-html-superscript-link-context'
 import type { RichMarkdownImageResolverContext } from './rich-markdown-image-context'
 
@@ -394,7 +395,8 @@ describe('serializeRichMarkdownForReconcile (real editor pipeline)', () => {
     imageResolverContext: {
       filePath: '',
       runtimeContext: undefined
-    } satisfies RichMarkdownImageResolverContext
+    } satisfies RichMarkdownImageResolverContext,
+    normalizeLoadedDocument: normalizeEmptyListItems
   }
 
   const serialize = (md: string): string | null =>

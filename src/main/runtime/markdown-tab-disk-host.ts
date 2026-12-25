@@ -4,6 +4,7 @@
  * the desktop editor makes, so that server reads its own disk and does the compare-and-write itself.
  * A raw `ssh:` host is refused on both, by the route every local file command takes.
  */
+import { isUtf8 } from 'node:buffer'
 import { isBinaryBuffer } from '../../shared/binary-buffer'
 import { parseExecutionHostId } from '../../shared/execution-host'
 import {
@@ -96,7 +97,12 @@ export function createMarkdownTabDiskHost(runtime: MarkdownTabDiskRuntime): Mark
       if (isBinaryBuffer(bytes)) {
         throw new Error('binary_file')
       }
-      return { content: bytes.toString('utf8'), byteLength: size }
+      return {
+        content: bytes.toString('utf8'),
+        byteLength: size,
+        // Why only a whole file: a capped prefix can end inside a character.
+        ...(bytes.length === size && !isUtf8(bytes) ? { notUtf8: true } : {})
+      }
     },
     writeFileIfUnchanged: async (worktreeId, file, content, precondition) => {
       const route = await routeFor(worktreeId, file)
