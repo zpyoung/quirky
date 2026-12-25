@@ -1,5 +1,6 @@
 import type { Context } from '@quirky/plugin-sdk'
 import type { WorkstreamsDb } from '../store/workstreams-db'
+import { hasOnlyKnownAgents } from './home-workspace-agents'
 import type { WorkstreamRecord } from './workstream-types'
 
 export type LiaisonPorts = {
@@ -83,19 +84,14 @@ async function isHomeFreeOfStrayAgents(
     return false
   }
   try {
-    const home = await workspaces.inspect({
-      projectKey: ws.projectKey,
-      workspaceId: homeWorkspaceId,
-      hostId: ws.ownerHostId
-    })
-    const directory = await sessions.list({ projectKey: ws.projectKey })
-    const here = directory.sessions.filter((session) => session.workspaceId === homeWorkspaceId)
-    const recorded = db.getWorkstream(ws.projectKey, ws.id)?.sessions ?? []
-    return (
-      home.exists &&
-      home.reachable &&
-      home.activeSessions <= here.length &&
-      here.every((session) => recorded.some((known) => known.sessionId === session.sessionId))
+    return await hasOnlyKnownAgents(
+      { sessions, workspaces },
+      ws,
+      homeWorkspaceId,
+      (sessionId) =>
+        db
+          .getWorkstream(ws.projectKey, ws.id)
+          ?.sessions.some((recorded) => recorded.sessionId === sessionId) ?? false
     )
   } catch {
     return false

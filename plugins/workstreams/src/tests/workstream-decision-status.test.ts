@@ -88,4 +88,21 @@ describe('scope.decisionStatus', () => {
 
     expect(f.read(['corr_own'])).toEqual({ status: 'read', decisions: [] })
   })
+
+  it.each([
+    ['stopped', []],
+    ['active', [expect.objectContaining({ responder: 'owner', respondBy: null })]]
+  ] as const)(
+    'holds back a question a partly failed close withdrew until the restart: %s',
+    async (status, decisions) => {
+      const f = await statusFixture()
+      await f.file('corr_own', 'quirky.pipelines')
+      const ws = f.db.getWorkstream(f.projectKey, f.ws.id)!
+      ws.status = status
+      Object.assign(ws.decisions[0]!, { state: 'awaiting-liaison', withdrawnByCloseAt: 1 })
+      f.db.updateWorkstreamCas(ws, ws.revision)
+
+      expect(f.read(['corr_own'])).toEqual({ status: 'read', decisions })
+    }
+  )
 })
