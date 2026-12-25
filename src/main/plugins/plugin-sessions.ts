@@ -39,10 +39,13 @@ import {
 import {
   sessionReadChatParams,
   sessionReadChatResult,
+  sessionReadReplyParams,
+  sessionReadReplyResult,
   sessionStartChatParams,
   sessionStartChatResult,
   type SessionReadChatParams,
   type SessionReadChatResult,
+  type SessionReadReplyResult,
   type SessionStartChatResult
 } from '../../shared/plugins/session-chats'
 import {
@@ -74,6 +77,9 @@ export type SessionChatBounds = {
   isolation?: SessionIsolation
   access?: SessionAccess
 }
+
+/** `isRepeat` when an earlier call had already started the chat. */
+export type ChatStart = { result: SessionStartChatResult; isRepeat: boolean }
 
 export type PluginOperation = { pluginKey: string; projectKey: string; operationId: string }
 
@@ -123,7 +129,7 @@ export type SessionsPort = {
     pluginKey: string,
     params: SessionLaunchParams & SessionChatBounds,
     custodyProjectKey: string
-  ): Promise<SessionStartChatResult>
+  ): Promise<ChatStart>
   /** Asks `admit` before anything new is sent, never for a message an earlier call sent. */
   continueChat(
     pluginKey: string,
@@ -131,6 +137,7 @@ export type SessionsPort = {
     admit: (launched: SessionLaunchParams) => Promise<ContinueRefusal | null>
   ): Promise<SessionContinueChatResult>
   readChat(pluginKey: string, params: SessionReadChatParams): Promise<SessionReadChatResult>
+  readReply(pluginKey: string, params: SessionReadChatParams): Promise<SessionReadReplyResult>
   accessSupport(agent: string): Promise<SessionAccessSupportResult>
   children?: ChildSessionsPort
 }
@@ -146,22 +153,28 @@ export type SessionOperationMethod =
   | 'sessions.startChat'
   | 'sessions.continueChat'
   | 'sessions.readChat'
+  | 'sessions.readReply'
   | 'sessions.accessSupport'
 
-/** Any one of `contracts` will do. */
-function requireContract(
-  plugin: ValidDiscoveredPlugin,
-  ...contracts: readonly (
-    | 'sessions.chats'
-    | 'sessions.limits'
-    | 'sessions.isolated'
-    | 'sessions.readOnly'
-    | 'sessions.continue'
-  )[]
-): void {
-  if (!contracts.some((contract) => plugin.manifest.requires?.[contract] === 1)) {
+// The chat contracts need no entry of their own, so a plugin that can do without them still loads
+// on an older Quirky.
+function requireSessions(plugin: ValidDiscoveredPlugin): void {
+  if (plugin.manifest.requires?.sessions !== 1) {
     throw new Error('unsupported_contract')
   }
+}
+
+const launchStarts = {
+  result: sessionLaunchResult,
+  reusedCode: 'launch_failed',
+  isRememberedOnceStopped: false
+}
+
+// A repeat of a chat's start answers the stopped chat, so what it cost can still be read.
+const chatStarts = {
+  result: sessionStartChatResult,
+  reusedCode: 'operation_reused',
+  isRememberedOnceStopped: true
 }
 
 /** Dispatches a project-scoped sessions@1 operation with lease boundary and worker-cap checks. */
@@ -193,26 +206,17 @@ export async function dispatchScopedSessionOperation(
   switch (method) {
     case 'sessions.launch': {
       const params = sessionLaunchParams.parse(input)
-      return startAuthorizedSession(params, sessionLaunchResult, startScope, (resolved) =>
-        authorizeSessionLaunch
+      return startAuthorizedSession(params, launchStarts, startScope, async (resolved) => ({
+        result: await (authorizeSessionLaunch
           ? port.launch(plugin.pluginKey, resolved, params.projectKey)
-          : port.launch(plugin.pluginKey, resolved)
-      )
+          : port.launch(plugin.pluginKey, resolved))
+      }))
     }
     case 'sessions.startChat': {
-      requireContract(plugin, 'sessions.chats')
+      requireSessions(plugin)
       const params = sessionStartChatParams.parse(input)
       const { limits, isolation, access } = params
-      if (limits) {
-        requireContract(plugin, 'sessions.limits')
-      }
-      if (isolation) {
-        requireContract(plugin, 'sessions.isolated')
-      }
-      if (access) {
-        requireContract(plugin, 'sessions.readOnly')
-      }
-      return startAuthorizedSession(params, sessionStartChatResult, startScope, (resolved) =>
+      return startAuthorizedSession(params, chatStarts, startScope, (resolved) =>
         port.startChat(
           plugin.pluginKey,
           {
@@ -226,16 +230,11 @@ export async function dispatchScopedSessionOperation(
       )
     }
     case 'sessions.continueChat': {
-      requireContract(plugin, 'sessions.chats')
-      requireContract(plugin, 'sessions.continue')
-      const params = sessionContinueChatParams.parse(input)
-      if (params.costMicros !== undefined) {
-        requireContract(plugin, 'sessions.limits')
-      }
-      return continueAuthorizedChat(params, startScope)
+      requireSessions(plugin)
+      return continueAuthorizedChat(sessionContinueChatParams.parse(input), startScope)
     }
     case 'sessions.readChat': {
-      requireContract(plugin, 'sessions.chats')
+      requireSessions(plugin)
       const params = sessionReadChatParams.parse(input)
       if (!hasSessionGrant(plugin, params.projectKey, grants)) {
         throw new Error('scope_denied')
@@ -244,8 +243,18 @@ export async function dispatchScopedSessionOperation(
       check()
       return sessionReadChatResult.parse(res)
     }
+    case 'sessions.readReply': {
+      requireSessions(plugin)
+      const params = sessionReadReplyParams.parse(input)
+      if (!hasSessionGrant(plugin, params.projectKey, grants)) {
+        throw new Error('scope_denied')
+      }
+      const res = await port.readReply(plugin.pluginKey, params)
+      check()
+      return sessionReadReplyResult.parse(res)
+    }
     case 'sessions.accessSupport': {
-      requireContract(plugin, 'sessions.isolated', 'sessions.readOnly')
+      requireSessions(plugin)
       const params = sessionAccessSupportParams.parse(input)
       if (!hasSessionGrant(plugin, params.projectKey, grants)) {
         throw new Error('scope_denied')

@@ -5,15 +5,12 @@ import { REST_TEST_CALLER } from '../native-chat/agent-session-wire/structured-a
 import {
   MODEL,
   CLAUDE_SESSION,
-  CHAT,
   events,
   budgets,
   costs,
-  plugin,
   rig,
   detachForRestart,
   envelope,
-  dispatch,
   start,
   running,
   read,
@@ -28,14 +25,6 @@ import {
 installPluginChatRig()
 
 describe('starting a chat with limits', () => {
-  it('needs its own contract', async () => {
-    const input = { ...CHAT, limits: { activeMs: 60_000 } }
-    await expect(dispatch('sessions.startChat', input, plugin(['sessions.chats']))).rejects.toThrow(
-      'unsupported_contract'
-    )
-    expect(rig.store.listRecords()).toEqual([])
-  })
-
   it.each([
     {
       name: 'an agent whose cost it cannot limit',

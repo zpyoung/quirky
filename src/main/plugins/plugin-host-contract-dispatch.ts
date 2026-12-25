@@ -98,6 +98,7 @@ function asSessionMethod(method: string): SessionOperationMethod | null {
     case 'sessions.startChat':
     case 'sessions.continueChat':
     case 'sessions.readChat':
+    case 'sessions.readReply':
     case 'sessions.accessSupport':
       return method
     default:

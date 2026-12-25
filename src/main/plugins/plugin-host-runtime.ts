@@ -231,6 +231,7 @@ export function createPluginWorkerRuntime(
             startChat: method('sessions.startChat'),
             continueChat: method('sessions.continueChat'),
             readChat: method('sessions.readChat'),
+            readReply: method('sessions.readReply'),
             accessSupport: method('sessions.accessSupport'),
             receipt: method('sessions.receipt'),
             draftLoop: method('sessions.draftLoop'),

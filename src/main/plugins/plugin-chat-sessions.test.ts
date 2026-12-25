@@ -34,7 +34,8 @@ import { authorizeSource } from './plugin-source-identity'
 const WORKTREE = 'repo-a::/work/a'
 const THREAD = 'thread-1'
 
-function plugin(id = 'evaluations', startsChats = true): ValidDiscoveredPlugin {
+/** Lists none of the chat contracts it uses. */
+function plugin(id = 'evaluations', usesSessions = true): ValidDiscoveredPlugin {
   const pluginKey = `lab.${id}`
   const authorized = authorizeSource(
     {
@@ -52,11 +53,12 @@ function plugin(id = 'evaluations', startsChats = true): ValidDiscoveredPlugin {
           commands: 1,
           invocation: 1,
           projects: 1,
-          sessions: 1,
-          'sessions.directory': 1,
-          ...(startsChats ? { 'sessions.chats': 1 } : {})
+          ...(usesSessions ? { sessions: 1, 'sessions.directory': 1 } : {})
         },
-        capabilities: [{ kind: 'projects:read' }, { kind: 'sessions:manage' }],
+        capabilities: [
+          { kind: 'projects:read' },
+          ...(usesSessions ? [{ kind: 'sessions:manage' }] : [])
+        ],
         contributes: { commands: [{ id: 'run', title: 'Run' }] }
       }),
       rootDir: '/tmp/lab',
@@ -291,7 +293,7 @@ describe('sessions.startChat', () => {
     expect(rig.store.listRecords()).toEqual([])
   })
 
-  it('has a receipt: pending, stopped once access was lost, and started again after that', async () => {
+  it('has a receipt, and is stopped but not forgotten when access was lost', async () => {
     const operation = {
       pluginKey: 'lab.evaluations',
       projectKey: 'project:a',
@@ -309,12 +311,33 @@ describe('sessions.startChat', () => {
     expect(await receipt()).toEqual({ state: 'stopped' })
 
     const { sessionId } = await started()
-    expect(await receipt()).toMatchObject({
-      state: 'started',
-      sessionId,
-      surface: 'chat',
-      prompt: 'unconfirmed'
+    expect(rig.store.listRecords()).toEqual([expect.objectContaining({ sessionId })])
+    expect(await read(sessionId)).toMatchObject({ state: 'ended' })
+    expect(await receipt()).toEqual({ state: 'stopped' })
+  })
+
+  it('leaves the first chat running when a repeat loses access', async () => {
+    const { sessionId } = await started()
+    await promptTaken()
+    await turn(sessionId, 'turn-1', { state: 'running', completedAt: undefined })
+    let isRevoked = false
+    const { startChat } = owner
+    vi.spyOn(owner, 'startChat').mockImplementationOnce(async (...asked) => {
+      const answered = await startChat(...asked)
+      isRevoked = true
+      return answered
     })
+    const losesAccess = () => {
+      if (isRevoked) {
+        throw new Error('scope_denied')
+      }
+    }
+    await expect(dispatch('sessions.startChat', CHAT, plugin(), losesAccess)).rejects.toThrow(
+      'scope_denied'
+    )
+
+    expect(await read(sessionId)).toMatchObject({ state: 'working', agentEnded: false })
+    expect(await started()).toMatchObject({ sessionId })
   })
 
   it('works in a folder the plugin owns', async () => {
@@ -340,7 +363,7 @@ describe('sessions.startChat', () => {
     expect(otherCalls).not.toHaveBeenCalled()
   })
 
-  it('needs its own contract', async () => {
+  it('needs `sessions` in the manifest', async () => {
     const without = plugin('evaluations', false)
     await expect(dispatch('sessions.startChat', CHAT, without)).rejects.toThrow(
       'unsupported_contract'

@@ -70,9 +70,20 @@ export function structuredAgentSessionPermissionDescriptor(state: {
   catalog: AgentSessionOptionCatalog | null
   record: StructuredAgentSessionOptionRecord
   permissionMode: string | null
+  isReadOnly?: true
   /** The chat's host; absent, this computer. */
   executionHostId?: string
 }): SessionOptionDescriptor | null {
+  if (state.isReadOnly) {
+    return onlyPermissionDescriptor(
+      {
+        value: 'read-only',
+        label: 'Read only',
+        description: 'Reads and searches this workspace. Anything else is refused without asking.'
+      },
+      'set-when-session-starts'
+    )
+  }
   const support = agentChatPermissionModes(state.record.agent, state.executionHostId)
   const current = support?.modes.find((mode) => mode === state.permissionMode)
   if (!support || !current) {
@@ -106,24 +117,27 @@ export const LEGACY_HOST_PERMISSION_VALUE = 'host'
 
 /** A read-only pill for a host that ignores per-chat modes, so its chats never look unset. */
 export function legacyHostPermissionDescriptor(): SessionOptionDescriptor {
+  return onlyPermissionDescriptor({
+    value: LEGACY_HOST_PERMISSION_VALUE,
+    label: "Host's Agent Permissions",
+    description:
+      "This host runs an older Quirky that applies its Agent Permissions to every chat and can't ask per chat. Update Quirky on the host to choose a mode here."
+  })
+}
+
+/** One mode that nobody can change here. */
+function onlyPermissionDescriptor(
+  choice: { value: string; label: string; description: string },
+  disabledReason?: SessionOptionDescriptor['disabledReason']
+): SessionOptionDescriptor {
   return {
     id: AGENT_CHAT_PERMISSION_MODE_OPTION_ID,
     label: 'Permissions',
     category: 'mode',
-    kind: {
-      type: 'select',
-      currentValue: LEGACY_HOST_PERMISSION_VALUE,
-      choices: [
-        {
-          value: LEGACY_HOST_PERMISSION_VALUE,
-          label: "Host's Agent Permissions",
-          description:
-            "This host runs an older Quirky that applies its Agent Permissions to every chat and can't ask per chat. Update Quirky on the host to choose a mode here."
-        }
-      ]
-    },
+    kind: { type: 'select', currentValue: choice.value, choices: [choice] },
     valueSource: 'applied',
     transport: 'agent-session',
-    settable: false
+    settable: false,
+    ...(disabledReason ? { disabledReason } : {})
   }
 }

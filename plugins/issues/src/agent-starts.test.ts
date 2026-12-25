@@ -50,6 +50,7 @@ function fakeHost() {
     setTitle: unused,
     startChat: unused,
     readChat: unused,
+    readReply: unused,
     continueChat: unused,
     accessSupport: unused,
     receipt: unused,

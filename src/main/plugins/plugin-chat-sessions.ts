@@ -28,7 +28,7 @@ import {
   type StartedSession
 } from './plugin-session-launches'
 import { requireChatHost, type PluginSessionRuntime } from './plugin-session-runtime'
-import type { SessionChatBounds } from './plugin-sessions'
+import type { ChatStart, SessionChatBounds } from './plugin-sessions'
 
 type Refusal = Extract<SessionStartChatResult, { status: 'refused' }>
 
@@ -96,12 +96,12 @@ function refuseOtherBounds(
   const bounds = record && readAgentSessionLaunchBounds(record)
   return !record ||
     (bounds !== 'unreadable' &&
-      bounds?.costMicros === limits?.costMicros &&
+      (bounds?.askedCostMicros ?? bounds?.costMicros) === limits?.costMicros &&
       bounds?.activeMs === limits?.activeMs &&
       (bounds?.isIsolated === true) === isIsolatedChat(params) &&
       bounds?.access === access)
     ? result
-    : refused('launch_failed', OTHER_SETTINGS)
+    : refused('operation_reused', OTHER_SETTINGS)
 }
 
 /** Why this chat can't be held to its cost limit, or null when it can. */
@@ -144,7 +144,7 @@ export function chatSessionLauncher(
   ) => Promise<SessionLaunchRequest | Refusal>,
   recordLaunch: (key: string, row: LaunchRow) => Promise<void>
 ) {
-  const starting = new Map<string, Promise<SessionStartChatResult>>()
+  const starting = new Map<string, Promise<ChatStart>>()
 
   const settle = async (
     { key, params }: ChatLaunch,
@@ -189,27 +189,33 @@ export function chatSessionLauncher(
     return null
   }
 
-  const run = async (launch: ChatLaunch, requestedAt: number): Promise<SessionStartChatResult> => {
+  /** What an earlier attempt of this launch came to, or null when it founded no chat. */
+  const startedEarlier = async (
+    launch: ChatLaunch,
+    recorded: LaunchRow
+  ): Promise<SessionStartChatResult | null> => {
+    if (!isChatLaunch(recorded)) {
+      return refused('operation_reused', OTHER_SETTINGS)
+    }
+    const host = await requireChatHost(runtime)
+    if (recorded.session) {
+      const { session } = recorded
+      return startedResult(
+        session,
+        host.deps.store.getRecord(session.sessionId) !== null &&
+          (await isPromptUndelivered(host, session.sessionId, chatLaunchMessageId(recorded)))
+      )
+    }
+    const chat = founded(host, recorded)
+    return chat ? settle(launch, recorded, host, chat.sessionId, chat.agent) : null
+  }
+
+  const begin = async (
+    launch: ChatLaunch,
+    recorded: LaunchRow | undefined,
+    requestedAt: number
+  ): Promise<SessionStartChatResult> => {
     const { key, pluginKey, params, custodyProjectKey } = launch
-    const recorded = await launches.get(key)
-    if (recorded && !isChatLaunch(recorded)) {
-      return refused('launch_failed', OTHER_SETTINGS)
-    }
-    if (recorded) {
-      const host = await requireChatHost(runtime)
-      if (recorded.session) {
-        const { session } = recorded
-        return startedResult(
-          session,
-          host.deps.store.getRecord(session.sessionId) !== null &&
-            (await isPromptUndelivered(host, session.sessionId, chatLaunchMessageId(recorded)))
-        )
-      }
-      const chat = founded(host, recorded)
-      if (chat) {
-        return settle(launch, recorded, host, chat.sessionId, chat.agent)
-      }
-    }
     // Nothing was founded, so from here a refusal is the whole truth, also for a repeat.
     const refuse = async (code: Refusal['code'], reason: string) => {
       await launches.delete(key)
@@ -308,18 +314,29 @@ export function chatSessionLauncher(
       : refuse('launch_failed', message)
   }
 
+  const run = async (launch: ChatLaunch, requestedAt: number): Promise<ChatStart> => {
+    const recorded = await launches.get(launch.key)
+    const earlier = recorded ? await startedEarlier(launch, recorded) : null
+    return earlier
+      ? { result: earlier, isRepeat: true }
+      : { result: await begin(launch, recorded, requestedAt), isRepeat: false }
+  }
+
   return {
     isStarting: (key: string) => starting.has(key),
     /** Settles once no chat is starting under this operation. */
     settled: async (key: string) => {
       await starting.get(key)?.catch(() => {})
     },
-    start(launch: ChatLaunch): Promise<SessionStartChatResult> {
+    start(launch: ChatLaunch): Promise<ChatStart> {
       const active =
         starting.get(launch.key) ??
         run(launch, Date.now()).finally(() => starting.delete(launch.key))
       starting.set(launch.key, active)
-      return active.then((result) => refuseOtherBounds(launch.params, result))
+      return active.then(({ result, isRepeat }) => ({
+        result: refuseOtherBounds(launch.params, result),
+        isRepeat
+      }))
     }
   }
 }

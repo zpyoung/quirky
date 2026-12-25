@@ -36,7 +36,7 @@ import { chatContinuer } from './plugin-chat-continues'
 import { chatSessionLauncher } from './plugin-chat-sessions'
 import { endLeftoverLimitedChats } from './plugin-session-deadlines'
 import { chatAccessSupport } from './plugin-chat-isolation'
-import { readPluginChat } from './plugin-chat-reads'
+import { readPluginChat, readPluginChatReply } from './plugin-chat-reads'
 import { installPluginSessionCloseGuard } from './plugin-session-close-guard'
 import { pluginSessionRuntime, type PluginSessionRuntime } from './plugin-session-runtime'
 import { stopTerminal } from './plugin-session-terminal-stop'
@@ -307,9 +307,16 @@ export function sessionsOwner(
     },
 
     async readChat(pluginKey, params) {
-      const found = await findLaunched(pluginKey, params.projectKey, params.sessionId)
-      return found
-        ? readPluginChat(runtime, found.row, await continues.messageIds(params.sessionId))
+      const chat = await continues.find(pluginKey, params)
+      return chat
+        ? readPluginChat(runtime, chat.row, await continues.messages(chat))
+        : { found: false }
+    },
+
+    async readReply(pluginKey, params) {
+      const chat = await continues.find(pluginKey, params)
+      return chat
+        ? readPluginChatReply(runtime, chat.row, await continues.messages(chat))
         : { found: false }
     },
 

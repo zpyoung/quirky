@@ -12,7 +12,7 @@ export const sessionContinueChatParams = z.strictObject({
   sessionId: handle,
   prompt: z.string().min(1).max(65_536),
   leaseId,
-  /** A lower total for the whole chat, never a higher one. Needs sessions.limits@1. */
+  /** A lower total for the whole chat, never a higher one. */
   costMicros: sessionLimitsSchema.shape.costMicros
 })
 
@@ -35,6 +35,7 @@ export const sessionContinueChatResult = z.discriminatedUnion('status', [
       'peer_offline',
       'limit_raised',
       'access_unsupported',
+      'operation_reused',
       'continue_failed'
     ]),
     reason: z.string().min(1).max(1000)

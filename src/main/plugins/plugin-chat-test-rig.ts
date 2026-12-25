@@ -4,11 +4,16 @@ import { afterEach, beforeEach, expect, vi } from 'vitest'
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { AGENT_JOURNAL_THREAD_SCOPE } from '../../shared/agent-session-journal-types'
+import {
+  agentJournalItemKey,
+  agentJournalSubmissionKey
+} from '../../shared/agent-session-journal-item-key'
 import { computeAgentSessionPayloadFingerprint } from '../../shared/agent-session-mutation-envelope'
 import { claudeProviderHandle } from '../../shared/agent-session-provider-handle-encoding'
 import { pluginManifestSchema } from '../../shared/plugins/plugin-manifest'
 import {
   sessionReadChatResult,
+  sessionReadReplyResult,
   sessionStartChatResult,
   type SessionReadChatResult
 } from '../../shared/plugins/session-chats'
@@ -43,14 +48,9 @@ export const WORKTREE = 'repo-a::/work/a'
 export const MODEL = 'claude-opus-4-5'
 export const CLAUDE_SESSION = '5348c19f-6a54-4c2e-9c68-9c2b1a3d4e5f'
 
+/** Lists none of the chat contracts it uses unless `contracts` names them. */
 export function plugin(
-  contracts: readonly string[] = [
-    'sessions.chats',
-    'sessions.limits',
-    'sessions.isolated',
-    'sessions.readOnly',
-    'sessions.continue'
-  ],
+  contracts: readonly string[] = [],
   pluginId = 'evaluations'
 ): ValidDiscoveredPlugin {
   const pluginKey = `lab.${pluginId}`
@@ -127,6 +127,7 @@ function startOwner(): void {
       worktree: string
       agent: string
       options?: object
+      hostLaunchDirectory?: string
     }) => ({
       envelope: input.envelope,
       location: {
@@ -142,7 +143,8 @@ function startOwner(): void {
           ? { variable: 'CLAUDE_CONFIG_DIR', path: join(rig.root, 'claude-home') }
           : { variable: 'CODEX_HOME', path: '/host/.codex' },
       options: { ...input.options },
-      runtimeKind: 'native'
+      runtimeKind: 'native',
+      ...(input.hostLaunchDirectory ? { hostLaunchDirectory: input.hostLaunchDirectory } : {})
     }),
     resolveStructuredAgentSessionLocalWorkspacePath: async () => join(rig.root, 'workspace'),
     resolveStructuredAgentAccountHome: async () => ({
@@ -270,6 +272,12 @@ export async function read(
   return result
 }
 
+export async function readReply(sessionId: string, projectKey = 'project:a', who = plugin()) {
+  return sessionReadReplyResult.parse(
+    await dispatch('sessions.readReply', { projectKey, sessionId }, who)
+  )
+}
+
 export const events = () => rig.adapter.acquire.mock.calls.at(-1)?.[0].events
 export const budgets = () => rig.adapter.acquire.mock.calls.map(([input]) => input.maxBudgetUsd)
 
@@ -285,6 +293,35 @@ export async function turn(sessionId: string, turnId: string, facts: object = {}
 export const costs = (usd: number) => ({
   contextUsage: { sessionCost: { usd, capturedAt: 2, quality: 'estimated' } }
 })
+
+export const DONE = { outcome: 'success', completedAt: HOST_TEST_NOW, ...costs(0.4) }
+
+export async function openTurn(sessionId: string, turnId: string): Promise<{ userItemId: string }> {
+  const { submissions } = await rig.host.journalSnapshot(sessionId)
+  const userItemId = agentJournalSubmissionKey(submissions.at(-1)!.clientMessageId)
+  await turn(sessionId, turnId, { state: 'running', completedAt: undefined, userItemId })
+  return { userItemId }
+}
+
+/** The agent answers the newest message. */
+export async function answer(sessionId: string, turnId: string, text: string, end: object = DONE) {
+  const opened = await openTurn(sessionId, turnId)
+  events()?.appendItem(
+    { provider: 'claude', sessionId: CLAUDE_SESSION, uuid: `${turnId}-reply` },
+    { kind: 'message', role: 'assistant', blocks: [{ type: 'text', text }] },
+    {
+      turnScope: {
+        kind: 'turn',
+        turnItemId: agentJournalItemKey({
+          provider: 'claude',
+          sessionId: CLAUDE_SESSION,
+          uuid: turnId
+        })
+      }
+    }
+  )
+  await turn(sessionId, turnId, { ...opened, ...end })
+}
 
 export function envelope(sessionId: string, method: string, fields: object) {
   return {

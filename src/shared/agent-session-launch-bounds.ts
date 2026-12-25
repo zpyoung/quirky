@@ -5,6 +5,8 @@ const launchBounds = z
   .strictObject({
     v: z.literal(1),
     costMicros: z.number().int().positive().optional(),
+    /** The limit the chat was started with, once a lower one took its place. */
+    askedCostMicros: z.number().int().positive().optional(),
     activeMs: z.number().int().positive().optional(),
     /** Set before the first process starts, so time counts from the request. */
     deadlineAt: z.number().int().positive().optional(),

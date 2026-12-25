@@ -260,6 +260,7 @@ export async function readStructuredAgentSessionOptions(
     agents.definition(agent)?.restingOptions.acceptsKey(AGENT_SESSION_INTERACTION_MODE_OPTION_ID)
       ? { offersInteractionMode }
       : {}),
+    ...(readOnlyHoldOf(record) ? { isReadOnly: true as const } : {}),
     current: {
       ...current,
       ...(offersInteractionMode || interactionMode === 'plan'

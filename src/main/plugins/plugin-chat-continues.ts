@@ -34,6 +34,7 @@ import { savedConversationProblem } from './plugin-chat-conversation'
 import { readPluginChat } from './plugin-chat-reads'
 import { operationFile, operationIdOf, operationKey } from './plugin-operation-file'
 import {
+  chatLaunchMessageId,
   digest,
   isChatLaunch,
   type LaunchRow,
@@ -49,7 +50,7 @@ const continueRow = z.strictObject({
   request: z.string()
 })
 
-type ContinuedChat = { operationId: string; row: LaunchRow; session: StartedSession }
+type StartedChat = { operationId: string; row: LaunchRow; session: StartedSession }
 type ChatState = Extract<SessionReadChatResult, { found: true }>['state']
 
 const NOT_READY: Record<Exclude<ChatState, 'idle' | 'ended'>, string> = {
@@ -96,10 +97,33 @@ export function chatContinuer(
   const rows = operationFile(join(profileDirectory, 'plugin-chat-continues.json'), continueRow)
   const inTurn = createKeyedPromiseQueue()
 
-  const messageIds = async (sessionId: string) =>
-    (await rows.entries())
-      .filter(([, row]) => row.sessionId === sessionId)
-      .map(([, { messageId }]) => messageId)
+  /** Only a chat this plugin started with `startChat` in this project. */
+  const find = async (
+    pluginKey: string,
+    { projectKey, sessionId }: { projectKey: string; sessionId: string }
+  ): Promise<StartedChat | null> => {
+    for (const [key, row] of await launches.entries()) {
+      const { session } = row
+      if (
+        row.pluginKey === pluginKey &&
+        row.projectKey === projectKey &&
+        session?.sessionId === sessionId &&
+        isChatLaunch(row)
+      ) {
+        return { operationId: operationIdOf(key), row, session }
+      }
+    }
+    return null
+  }
+
+  /** The operation behind each message the plugin sent in a chat of its own. */
+  const messages = async ({ operationId, row, session }: StartedChat) =>
+    new Map([
+      [chatLaunchMessageId(row), operationId],
+      ...(await rows.entries())
+        .filter(([, { sessionId }]) => sessionId === session.sessionId)
+        .map(([key, { messageId }]): [string, string] => [messageId, operationIdOf(key)])
+    ])
 
   const unservedReason = async ({ location }: AgentSessionRecord): Promise<string | null> => {
     const { workspaceId, workspaceKind } = location
@@ -118,9 +142,9 @@ export function chatContinuer(
   const readiness = async (
     host: StructuredAgentSessionHost,
     { sessionId, costMicros }: SessionContinueChatParams,
-    { row, session }: ContinuedChat
+    { row, session }: StartedChat
   ): Promise<ContinueRefusal | { lowered: AgentSessionLaunchBounds | null }> => {
-    const chat = await readPluginChat(runtime, row, [])
+    const chat = await readPluginChat(runtime, row, new Map())
     const record = host.deps.store.getRecord(sessionId)
     if (!chat.found || !record) {
       return refused('not_found', 'No such chat.')
@@ -172,7 +196,20 @@ export function chatContinuer(
     { costMicros }: AgentSessionLaunchBounds
   ): Promise<ContinueRefusal | null> => {
     if (!structuredSessionCloseSettled(sessionId)) {
-      await host.close(sessionId, 'evict')
+      let isWorking = false
+      // Someone may have written since the chat was seen idle, and their reply must not be cut off.
+      const isIdle = () => {
+        isWorking = host.currentWork(sessionId)?.working() === true
+        return !isWorking
+      }
+      await host.close(sessionId, 'evict', isIdle).catch((error: unknown) => {
+        if (!isWorking) {
+          throw error
+        }
+      })
+      if (isWorking) {
+        return refused('not_ready', NOT_READY.working)
+      }
     }
     const saved = await host.deps.store.transitionHandoff(sessionId, (record) => {
       const bounds = readAgentSessionLaunchBounds(record)
@@ -180,7 +217,14 @@ export function chatContinuer(
       return bounds &&
         bounds !== 'unreadable' &&
         agentSessionLeaseOwnerVerdict(record.lease) === 'exited'
-        ? { ...record, launchBounds: { ...bounds, costMicros } }
+        ? {
+            ...record,
+            launchBounds: {
+              ...bounds,
+              costMicros,
+              askedCostMicros: bounds.askedCostMicros ?? bounds.costMicros
+            }
+          }
         : record
     })
     const bounds = readAgentSessionLaunchBounds(saved)
@@ -208,7 +252,7 @@ export function chatContinuer(
 
   const run = async (
     params: SessionContinueChatParams,
-    chat: ContinuedChat,
+    chat: StartedChat,
     admit: Parameters<SessionsPort['continueChat']>[2]
   ): Promise<SessionContinueChatResult> => {
     const { sessionId, projectKey, prompt, costMicros } = params
@@ -217,7 +261,7 @@ export function chatContinuer(
     const request = digest(JSON.stringify([sessionId, prompt, costMicros ?? null]))
     const recorded = await rows.get(key)
     if (recorded && recorded.request !== request) {
-      return refused('continue_failed', 'This operation already sent another message.')
+      return refused('operation_reused', 'This operation already sent another message.')
     }
     if (recorded) {
       const journal = await (await requireChatHost(runtime)).conversationJournal(sessionId)
@@ -275,25 +319,18 @@ export function chatContinuer(
   /** One message of a chat at a time, so a second call finds the first one's agent at work. */
   const continueChat: SessionsPort['continueChat'] = async (pluginKey, params, admit) => {
     const { sessionId, projectKey, operationId } = params
-    const found = (await launches.entries()).find(
-      ([, row]) =>
-        row.pluginKey === pluginKey &&
-        row.projectKey === projectKey &&
-        row.session?.sessionId === sessionId &&
-        isChatLaunch(row)
-    )
-    const session = found?.[1].session
-    if (!found || !session) {
+    const chat = await find(pluginKey, params)
+    if (!chat) {
       return refused('not_found', 'No such chat.')
     }
-    const chat = { operationId: operationIdOf(found[0]), row: found[1], session }
     return inTurn(operationKey(pluginKey, projectKey, operationId), () =>
       inTurn(sessionId, () => run(params, chat, admit))
     )
   }
 
   return {
-    messageIds,
+    find,
+    messages,
     continueChat,
     /** Runs once no message is being sent in the chat, so none starts its agent again after a stop. */
     betweenMessages: inTurn

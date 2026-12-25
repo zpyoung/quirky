@@ -4,14 +4,17 @@ import { describe, expect, it, vi } from 'vitest'
 import { sessionAccessSupportResult } from '../../shared/plugins/session-access'
 import { sessionContinueChatResult } from '../../shared/plugins/session-continuation'
 import { agentSessionFailureFact } from '../../shared/agent-session-failure'
+import { IN_PROCESS_OPTIONS_READER } from '../native-chat/agent-session-wire/structured-agent-session-options-read'
 import { isReadOnlySession } from '../native-chat/read-only-session-gate'
 import {
+  answer,
   budgets,
   CHAT,
   dispatch,
   installPluginChatRig,
   plugin,
   read,
+  readReply,
   rest,
   restart,
   rig,
@@ -23,11 +26,12 @@ import {
   write
 } from './plugin-chat-test-rig'
 import { PluginExecutionLeaseRegistry } from './plugin-execution-leases'
+import { workspacesOwner } from './plugin-workspaces-owner'
 
 installPluginChatRig()
 
 const access = 'read-only'
-const OTHER_SETTINGS = { status: 'refused', code: 'launch_failed' }
+const OTHER_SETTINGS = { status: 'refused', code: 'operation_reused' }
 
 const goOn = async (sessionId: string, operationId = 'again') =>
   sessionContinueChatResult.parse(
@@ -40,18 +44,11 @@ const goOn = async (sessionId: string, operationId = 'again') =>
   )
 
 describe('a chat that only reads', () => {
-  it('needs its own contract, which also answers what is supported', async () => {
-    const others = plugin(['sessions.chats', 'sessions.isolated'])
-    await expect(dispatch('sessions.startChat', { ...CHAT, access }, others)).rejects.toThrow(
-      'unsupported_contract'
-    )
-    expect(rig.store.listRecords()).toEqual([])
-
+  it('can be asked for by a plugin that lists only `sessions`', async () => {
     const support = { projectKey: 'project:a', agent: 'claude' }
-    const alone = plugin(['sessions.chats', 'sessions.readOnly'])
-    expect(await dispatch('sessions.accessSupport', support, alone)).toMatchObject({
-      isolated: true
-    })
+    expect(plugin().manifest.requires).not.toHaveProperty(['sessions.readOnly'])
+    expect(await dispatch('sessions.accessSupport', support)).toMatchObject({ isolated: true })
+    expect(await start({ access })).toMatchObject({ status: 'started' })
   })
 
   it('is held to reading before its agent starts, also after a restart and in a later message', async () => {
@@ -154,6 +151,7 @@ describe('a chat that only reads', () => {
     const reason = 'Claude reports more tools than this chat may have: Bash'
     saveConversation()
     const sessionId = await running(undefined, { access })
+    await answer(sessionId, 'turn-1', 'Nothing to see here.')
     await vi.waitFor(async () => expect((await read(sessionId)).state).not.toBe('starting'))
     const child = rig.host.collaboratorsForTests().sessions.get(sessionId)?.child
     if (!child?.generation) {
@@ -174,6 +172,7 @@ describe('a chat that only reads', () => {
 
     const refusal = { code: 'access_unsupported', reason }
     expect(await read(sessionId)).toMatchObject({ state: 'ended', refusal })
+    expect(await readReply(sessionId)).toEqual({ found: true, reply: null })
     expect(await goOn(sessionId)).toEqual({ status: 'refused', ...refusal })
     await write(sessionId, 'Go on')
     await vi.waitFor(async () => {
@@ -188,12 +187,36 @@ describe('a chat that only reads', () => {
 
   it('takes no message that would change its mode', async () => {
     const sessionId = await running(undefined, { access })
+    expect(await rig.host.readOptions(sessionId, IN_PROCESS_OPTIONS_READER)).toMatchObject({
+      isReadOnly: true
+    })
     expect(await write(sessionId, 'Plan it', { interactionMode: 'plan' })).toMatchObject({
       ok: false,
       refusal: { details: { reason: 'limitedChat' } }
     })
     expect(await write(sessionId, 'Go on', { interactionMode: 'default' })).toMatchObject({
       ok: true
+    })
+  })
+
+  it('starts in a folder the plugin made for it', async () => {
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: making a folder reads neither the store nor the runtime.
+    const workspaces = workspacesOwner({} as never, {} as never, rig.root)
+    const made = await workspaces.createFolder('lab.evaluations', {
+      operationId: 'folder-1',
+      projectKey: 'project:a',
+      name: 'trial',
+      seedFiles: [{ relativePath: 'src/answer.ts', content: 'export const answer = 41' }]
+    })
+    if (made.status !== 'created') {
+      throw new Error(made.reason)
+    }
+
+    const sessionId = await running(undefined, { access, workspaceId: made.workspaceId })
+
+    expect(rig.store.getRecord(sessionId)).toMatchObject({
+      launchDirectory: made.path,
+      launchBounds: { access }
     })
   })
 

@@ -24,6 +24,7 @@ import {
   rig,
   running,
   saveConversation,
+  start,
   transcript,
   turn,
   WORKTREE,
@@ -73,16 +74,6 @@ async function sentTexts(sessionId: string): Promise<string[]> {
 }
 
 describe('continuing a chat', () => {
-  it('needs its own contract, and the one for limits to lower a cost', async () => {
-    const sessionId = await idle()
-    await expect(goOn(sessionId, {}, plugin(['sessions.chats']))).rejects.toThrow(
-      'unsupported_contract'
-    )
-    const who = plugin(['sessions.chats', 'sessions.continue'])
-    await expect(goOn(sessionId, { costMicros: 1 }, who)).rejects.toThrow('unsupported_contract')
-    expect(await sentTexts(sessionId)).toEqual(['Fix it'])
-  })
-
   it('sends one message however often it is asked, also after a restart', async () => {
     const sessionId = await idle()
 
@@ -106,7 +97,7 @@ describe('continuing a chat', () => {
 
     expect(await goOn(sessionId, { prompt: 'Start over' })).toMatchObject({
       status: 'refused',
-      code: 'continue_failed'
+      code: 'operation_reused'
     })
     expect(await sentTexts(sessionId)).toEqual(['Fix it', 'Go on'])
   })
@@ -346,6 +337,41 @@ describe('the limits of a continued chat', () => {
     expect(await sentTexts(sessionId)).toEqual(['Fix it', 'Me first'])
   })
 
+  it('never cuts off the reply to a person who wrote meanwhile', async () => {
+    const sessionId = await idle({ costMicros: 1_000_000 })
+    const close = rig.host.close.bind(rig.host)
+    vi.spyOn(rig.host, 'close').mockImplementationOnce(async (...closing) => {
+      await write(sessionId, 'Me first')
+      await vi.waitFor(() => expect(rig.adapter.dispatch).toHaveBeenCalledTimes(2))
+      await turn(sessionId, 'turn-2', { state: 'running', completedAt: undefined })
+      await close(...closing)
+    })
+
+    expect(await goOn(sessionId, { costMicros: 700_000 })).toMatchObject({ code: 'not_ready' })
+
+    expect(await read(sessionId)).toMatchObject({
+      state: 'working',
+      limits: { costMicros: 1_000_000 }
+    })
+    expect(await sentTexts(sessionId)).toEqual(['Fix it', 'Me first'])
+  })
+
+  it('still knows a repeat of its start once its limit was lowered twice', async () => {
+    const limits = { costMicros: 1_000_000 }
+    const sessionId = await idle(limits)
+    await goOn(sessionId, { costMicros: 700_000 })
+    await vi.waitFor(() => expect(rig.adapter.dispatch).toHaveBeenCalledTimes(2))
+    await turn(sessionId, 'turn-2', costs(0.1))
+    expect(await goOn(sessionId, { operationId: 'repair-2', costMicros: 600_000 })).toMatchObject({
+      status: 'continued'
+    })
+
+    expect(await start({ limits })).toMatchObject({ status: 'started', sessionId })
+    expect(await start({ limits: { costMicros: 600_000 } })).toMatchObject({
+      code: 'operation_reused'
+    })
+  })
+
   it('lowers the cost limit of a chat whose agent has ended', async () => {
     const sessionId = await idle({ costMicros: 1_000_000 })
     await rest(sessionId)
@@ -442,7 +468,7 @@ describe('whether the plugin may still work there', () => {
 
   /** A run of the plugin whose child is the chat that `idle` starts. */
   async function childRun() {
-    const who = plugin(['sessions.chats', 'sessions.continue', 'sessions.children'])
+    const who = plugin(['sessions.children'])
     const saved = new PluginWorkflowStore(rig.root)
     onTestFinished(() => saved.close())
     const identity = workflowIdentity(who, 'project:a', 'gen-1')

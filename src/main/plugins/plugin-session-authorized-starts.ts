@@ -4,10 +4,7 @@ import {
   type SessionContinueChatParams,
   type SessionContinueChatResult
 } from '../../shared/plugins/session-continuation'
-import type {
-  SessionLaunchParams,
-  SessionLaunchResult
-} from '../../shared/plugins/session-operations'
+import type { SessionLaunchParams } from '../../shared/plugins/session-operations'
 import type { PluginChildTasks } from './plugin-child-task-owner'
 import type { ValidDiscoveredPlugin } from './plugin-discovery'
 import type { PluginExecutionLeaseRegistry } from './plugin-execution-leases'
@@ -27,8 +24,6 @@ export type StartScope = {
   grants?: ProjectGrantsSource
   childTasks?: Pick<PluginChildTasks, 'launchProblem' | 'continueProblem'>
 }
-
-type StartRefusal = Extract<SessionLaunchResult, { status: 'refused' }>
 
 /** Checks the grant again; answers the project the workspace belongs to. */
 async function authorizeStart(
@@ -56,31 +51,40 @@ async function authorizeStart(
 
 type StartResult = { status: 'started'; sessionId: string } | { status: 'refused' }
 
+/** How one method starts agents: what it answers, and what is left of a start that lost access. */
+type StartKind<Result> = {
+  result: z.ZodType<Result>
+  /** Refuses an operation that already started a session with different settings. */
+  reusedCode: string
+  isRememberedOnceStopped: boolean
+}
+
+type Started<Result> = { result: Result; isRepeat?: boolean }
+
 /** Every way a plugin starts an agent. A receipt of the operation reads `pending` until it settles. */
 export function startAuthorizedSession<Result extends StartResult>(
   params: SessionLaunchParams,
-  result: z.ZodType<Result>,
+  kind: StartKind<Result>,
   scope: StartScope,
-  start: (resolved: SessionLaunchParams) => Promise<Result>
+  start: (resolved: SessionLaunchParams) => Promise<Started<Result>>
 ): Promise<Result> {
   const { receipts } = scope.port
   const { projectKey, operationId } = params
-  const launch = () => startInScope(params, result, scope, start)
+  const launch = () => startInScope(params, kind, scope, start)
   return receipts
     ? receipts.track({ pluginKey: scope.plugin.pluginKey, projectKey, operationId }, launch)
     : launch()
 }
 
-/** The grant, lease and child checks, before and after. Stops the agent if access was lost meanwhile. */
+/** The grant, lease and child checks, before and after. Stops an agent it started if access was lost meanwhile. */
 async function startInScope<Result extends StartResult>(
   params: SessionLaunchParams,
-  result: z.ZodType<Result>,
+  { result, reusedCode, isRememberedOnceStopped }: StartKind<Result>,
   scope: StartScope,
-  start: (resolved: SessionLaunchParams) => Promise<Result>
+  start: (resolved: SessionLaunchParams) => Promise<Started<Result>>
 ): Promise<Result> {
   const { plugin, port, leases, check, childTasks } = scope
-  const refuse = (code: StartRefusal['code'], reason: string) =>
-    result.parse({ status: 'refused', code, reason })
+  const refuse = (code: string, reason: string) => result.parse({ status: 'refused', code, reason })
   const resolved = await authorizeStart(params, scope)
   const childProblem = await childTasks?.launchProblem(params)
   if (childProblem) {
@@ -90,10 +94,7 @@ async function startInScope<Result extends StartResult>(
     const recorded = await port.recordedLaunch?.(plugin.pluginKey, resolved, params.projectKey)
     check()
     if (recorded === 'mismatch') {
-      return refuse(
-        'launch_failed',
-        'This operation already started a session with different settings.'
-      )
+      return refuse(reusedCode, 'This operation already started a session with different settings.')
     }
     const leaseCheck = leases.authorizeWorkerStart(
       plugin.pluginKey,
@@ -107,7 +108,8 @@ async function startInScope<Result extends StartResult>(
       return refuse(leaseCheck.code, leaseCheck.reason)
     }
   }
-  const parsed = result.parse(await start(resolved))
+  const started = await start(resolved)
+  const parsed = result.parse(started.result)
   try {
     const confirmed = await authorizeStart(params, scope)
     if (
@@ -118,7 +120,7 @@ async function startInScope<Result extends StartResult>(
       throw new Error('scope_denied')
     }
   } catch (error) {
-    if (parsed.status === 'started') {
+    if (parsed.status === 'started' && !started.isRepeat) {
       const stop = await port.stop(plugin.pluginKey, {
         projectKey: params.projectKey,
         sessionId: parsed.sessionId,
@@ -132,7 +134,9 @@ async function startInScope<Result extends StartResult>(
           operationId: params.operationId
         })
       }
-      await port.forgetLaunch?.(plugin.pluginKey, params.operationId, params.projectKey)
+      if (!isRememberedOnceStopped) {
+        await port.forgetLaunch?.(plugin.pluginKey, params.operationId, params.projectKey)
+      }
     }
     throw error
   }

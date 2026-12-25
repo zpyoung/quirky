@@ -4,6 +4,8 @@ import { sessionContinueChatParams, sessionContinueChatResult } from './session-
 import {
   sessionReadChatParams,
   sessionReadChatResult,
+  sessionReadReplyParams,
+  sessionReadReplyResult,
   sessionStartChatParams,
   sessionStartChatResult
 } from './session-chats'
@@ -30,6 +32,13 @@ export const sessionChatMethods = [
     false,
     sessionReadChatParams,
     sessionReadChatResult
+  ),
+  hostMethod(
+    'sessions.readReply',
+    'sessions:manage',
+    false,
+    sessionReadReplyParams,
+    sessionReadReplyResult
   ),
   hostMethod(
     'sessions.accessSupport',

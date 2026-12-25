@@ -4,9 +4,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { sessionAccessSupportResult } from '../../shared/plugins/session-access'
 import { AgentSessionPreSpawnError } from '../native-chat/agent-session-wire/structured-agent-session-adapter'
 import {
-  CHAT,
   dispatch,
-  plugin,
   read,
   rest,
   restart,
@@ -33,17 +31,6 @@ async function support(agent: string) {
 }
 
 describe('an isolated chat', () => {
-  it('needs its own contract', async () => {
-    const who = plugin(['sessions.chats'])
-    await expect(dispatch('sessions.startChat', { ...CHAT, isolation }, who)).rejects.toThrow(
-      'unsupported_contract'
-    )
-    await expect(
-      dispatch('sessions.accessSupport', { projectKey: 'project:a', agent: 'claude' }, who)
-    ).rejects.toThrow('unsupported_contract')
-    expect(rig.store.listRecords()).toEqual([])
-  })
-
   it('stays isolated at every start, and has no limits to tell', async () => {
     const sessionId = await running(undefined, { isolation })
     await rest(sessionId)

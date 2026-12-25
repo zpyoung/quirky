@@ -43,6 +43,7 @@ export const READ_ONLY_HOST_CALLS: readonly string[] = [
   'sessions.receipt',
   'sessions.readChildren',
   'sessions.readChat',
+  'sessions.readReply',
   'sessions.accessSupport',
   'executionLeases.status',
   'checks.status',
