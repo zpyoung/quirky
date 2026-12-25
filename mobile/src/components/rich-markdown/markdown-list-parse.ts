@@ -9,7 +9,7 @@ export type ParsedListItem = {
   /** Whether the item's checkbox is ticked, or null when it is not a task at all. */
   task: boolean | null
   text: string
-  /** The item's own lines, first line included, when they hold a fenced code block. */
+  /** The item's own lines, first line included, when it has more than one or opens a code block. */
   blockSource?: string
   children: ParsedListItem[]
 }
@@ -65,7 +65,7 @@ export function listKind(item: ParsedListItem): 'task' | 'ol' | 'ul' {
   return item.ordered ? 'ol' : 'ul'
 }
 
-function removeIndentation(line: string, width: number): string {
+export function removeIndentation(line: string, width: number): string {
   let index = 0
   let removed = 0
   while (index < line.length && removed < width) {
@@ -91,7 +91,7 @@ function endsItemBlocks(content: string, next: string): boolean {
   )
 }
 
-// Indented continuation lines join the item only when they hold a fence; other items keep one-line reading.
+// Lines indented to the item's text belong to the item, across blank lines too.
 function listItemBlocks(
   lines: string[],
   startIndex: number,
@@ -110,7 +110,7 @@ function listItemBlocks(
   const width = indentationWidth(marker[0])
   const body = [item.text]
   let fence = openingFence(item.text)
-  let hasCode = fence !== null
+  const opensCode = fence !== null
   let index = startIndex + 1
   let end = index
   while (index < lines.length) {
@@ -141,12 +141,11 @@ function listItemBlocks(
       }
     } else {
       fence = openingFence(content)
-      hasCode ||= fence !== null
     }
     index += 1
     end = index
   }
-  if (!hasCode) {
+  if (!opensCode && end === startIndex + 1) {
     return null
   }
   return { source: body.slice(0, end - startIndex).join('\n'), nextIndex: end }
@@ -168,6 +167,11 @@ export function parseListTree(
     }
     while (stack.length > 1 && item.indent <= stack[stack.length - 1]!.indent) {
       stack.pop()
+    }
+    // Another kind is a list element of its own, and a lesser indent leaves the list, so both start a new block.
+    const first = stack.length === 1 ? root.children[0] : undefined
+    if (first && (listKind(item) !== listKind(first) || item.indent < first.indent)) {
+      break
     }
     // Why: the writer escapes rule-like bullet text by depth, so unescape by depth too, not by indentation.
     if (stack.length === 1 && listKind(item) === 'ul') {

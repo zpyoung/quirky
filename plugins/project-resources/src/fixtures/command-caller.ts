@@ -81,7 +81,7 @@ export function prepareResourceCommands() {
         approved.includes(NOTES)
       ),
       worktrees,
-      detached: []
+      detached: approved.filter((key) => ![APP, TWIN, NOTES].includes(key))
     }
     return {
       invocation,

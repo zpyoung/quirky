@@ -60,12 +60,12 @@ function record(
   recordObservation({ request: 'one-off worker', ...observation })
 }
 
-/** Whether a launch had reached the agent boundary, and whether it had started a session. */
-const REACHED = {
-  'before intent': { launchRequests: 0, sessionsStarted: 0 },
-  'after intent': { launchRequests: 1, sessionsStarted: 0 },
-  'after the side effect': { launchRequests: 1, sessionsStarted: 1 },
-  'before acknowledgement': { launchRequests: 1, sessionsStarted: 1 }
+/** What the job's own retries reach once the host is back; only an unknown launch stays unbound. */
+const AFTER_HOST_EXIT = {
+  'before intent': { launchRequests: 1, sessionsBoundToRuns: 1 },
+  'after intent': { launchRequests: 2, sessionsBoundToRuns: 1 },
+  'after the side effect': { launchRequests: 3, sessionsBoundToRuns: 0 },
+  'before acknowledgement': { launchRequests: 1, sessionsBoundToRuns: 1 }
 } as const
 
 const hostExits = WORK_TARGETS.flatMap((target) =>
@@ -79,18 +79,19 @@ it.each(hostExits)(
     await startAndLose(host, target, boundary, 'host')
     const counters = await retryEveryWay(host, target)
 
-    expect(counters).toMatchObject({ runsCreated: 1, sessionsBoundToRuns: 0, ...REACHED[point] })
-    // The run lease lived in the exited host, so the job's own retry is refused every time.
-    expect(host.logs.join('\n')).toContain('worker_start_refused:scope_denied')
-    expect(() => assertStartedWorkHasOneSession('started', counters)).toThrow(UNBOUND)
+    expect(counters).toMatchObject({
+      runsCreated: 1,
+      sessionsStarted: 1,
+      ...AFTER_HOST_EXIT[point]
+    })
     record({
       owner,
       exit: point,
       lost: 'host',
       outcome:
-        counters.sessionsStarted === 0
-          ? 'reported started, no session and none can start'
-          : 'reported started, one session runs unbound',
+        counters.sessionsBoundToRuns === 1
+          ? 'background job binds one session'
+          : 'held as unknown, one session runs unbound',
       counters
     })
   }
@@ -196,20 +197,20 @@ it('holds a launch with no evidence, then binds the original session when it arr
   })
 })
 
-it('starts nothing once the run lease has expired, even with late evidence', async () => {
+it('binds the running session when its evidence arrives after the lease hour', async () => {
   const host = await hostWithPipeline(LOCAL_FOLDER)
   await startAndLose(host, LOCAL_FOLDER, 'agent.launchReplay performed', 'reply')
   host.advance(LEASE_TTL_MS + 1)
   host.agents.deliverLaunchEvidence()
   const counters = await retryEveryWay(host, LOCAL_FOLDER)
 
-  expect(host.logs.join('\n')).toContain('worker_start_refused:scope_inactive')
-  expect(counters).toMatchObject({ launchRequests: 1, sessionsStarted: 1, sessionsBoundToRuns: 0 })
+  expect(() => assertStartedWorkHasOneSession('started', counters)).not.toThrow()
+  expect(counters).toMatchObject({ runsCreated: 1, launchRequests: 2 })
   record({
     owner: LOCAL_FOLDER.name,
     exit: 'after the side effect',
     lost: 'lease',
-    outcome: 'reported started, one session runs unbound',
+    outcome: 'lease renewed, late evidence binds the same session',
     counters
   })
 })

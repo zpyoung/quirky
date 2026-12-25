@@ -1,8 +1,13 @@
-import { invoke, onPanelCommand, onPanelSlot, registerView } from '@quirky/plugin-sdk/panel'
+import {
+  invoke,
+  onPanelCommand,
+  onPanelSlot,
+  panelMessages,
+  registerView
+} from '@quirky/plugin-sdk/panel'
 import { createCollectionNaming } from './collection-naming.js'
 import { createCollectionPicking } from './collection-picking.js'
 import { createFileChoosing } from './file-choosing.js'
-import { panelMessages } from './messages.js'
 import { element } from './panel-element.js'
 import { refusalMessage } from './refusal-messages.js'
 import { nameOf } from './resource-name.js'
@@ -12,11 +17,12 @@ import { readRoute } from '../resource-route'
 import { createRowEditing, NEEDS_PURPOSE } from './row-editing.js'
 import { createSaveForm } from './save-form.js'
 import { scopeOptions } from '../scope-options'
+import catalogs from './translations.json'
 
 const LOADING_NOTICE_DELAY_MS = 200
 const UNREACHABLE = "Couldn't reach Project Resources. Try again."
 
-const { language, t } = panelMessages(document.documentElement.lang || navigator.language)
+const { language, t } = panelMessages(catalogs, document.documentElement.lang || navigator.language)
 document.documentElement.lang = language
 
 const find = (selector) => document.querySelector(selector)

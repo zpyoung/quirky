@@ -13,6 +13,9 @@ import {
   isCheckoutScopedProjectSetup,
   type ProjectGroupingModel
 } from '../../../../shared/project-section-grouping'
+import type { AppState } from '@/store/types'
+import { getRecipeVmRemovalTargets } from '@/store/repos/recipe-vm-project-removal'
+import { findRepoOnHost } from '@/store/slices/repo-host-identity'
 
 export type SettingsProject = {
   projectId: string
@@ -283,20 +286,39 @@ export function resolveSettingsTargetRepoId(
  * split project holds only its own part. Sequential so each host's teardown +
  * projection recompute don't interleave; setups without a repo row
  * (planned/not-set-up hosts) have nothing to remove.
+ * Recipe VMs go first: their destroy script runs from the local source checkout,
+ * so the other setups stay for a retry when a VM survives.
  */
 export async function removeSettingsProjectFromAllHosts(
   setups: readonly ProjectHostSetup[],
-  removeProject: (
-    repoId: string,
-    options: { hostId: ExecutionHostId; errorFeedback?: 'toast' | 'silent' }
-  ) => Promise<void>
+  getState: () => Pick<
+    AppState,
+    'removeProject' | 'repos' | 'runtimeEnvironments' | 'worktreesByRepo'
+  >
 ): Promise<void> {
+  const state = getState()
+  const recipeVmSetups: ProjectHostSetup[] = []
+  const otherSetups: ProjectHostSetup[] = []
   for (const setup of setups) {
     if (setup.repoId.trim().length > 0) {
-      // Why: user-initiated single-project removal, so a failure must be visible rather than silent (#11994).
-      await removeProject(setup.repoId, { hostId: setup.hostId, errorFeedback: 'toast' })
+      const ownerRepo = { id: setup.repoId, connectionId: setup.connectionId }
+      const isRecipeVm = getRecipeVmRemovalTargets(state, ownerRepo, setup.hostId) !== null
+      ;(isRecipeVm ? recipeVmSetups : otherSetups).push(setup)
     }
   }
+  const removeSetups = async (targets: readonly ProjectHostSetup[]): Promise<void> => {
+    for (const setup of targets) {
+      // Why: user-initiated single-project removal, so a failure must be visible rather than silent (#11994).
+      await state.removeProject(setup.repoId, { hostId: setup.hostId, errorFeedback: 'toast' })
+    }
+  }
+  await removeSetups(recipeVmSetups)
+  if (
+    recipeVmSetups.some((setup) => findRepoOnHost(getState().repos, setup.repoId, setup.hostId))
+  ) {
+    return
+  }
+  await removeSetups(otherSetups)
 }
 
 /**

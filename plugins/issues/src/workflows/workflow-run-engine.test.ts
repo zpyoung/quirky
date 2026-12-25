@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest'
-import type { WorkflowDefinition, WorkflowStep } from './workflow-types'
+import type {
+  IssueActionSet,
+  WorkflowDefinition,
+  WorkflowStep,
+  WorkflowTrigger
+} from './workflow-types'
 import { serializeWorkflow } from './workflow-yaml'
 import { HUMAN, QUIRKY_KEY } from '../issues-fixtures'
 import { listSteps } from './workflow-run-rows'
@@ -55,6 +60,17 @@ function waitAfterFix(wait: WorkflowStep): Partial<WorkflowDefinition> {
     steps.noted = { type: 'notify', to: ['desktop'], next: 'end' }
   }
   return { steps }
+}
+
+function editThenFix(
+  trigger: Partial<WorkflowTrigger>,
+  set: IssueActionSet
+): Partial<WorkflowDefinition> {
+  return {
+    trigger: { type: 'issue', match: {}, acceptAutomationFiled: false, ...trigger },
+    start: 'edit',
+    steps: { edit: { type: 'issue_action', set, next: 'fix' }, ...hotBugs().steps }
+  }
 }
 
 describe('start-work gates', () => {
@@ -265,6 +281,67 @@ describe('start-work gates', () => {
     )
     await h.settle()
     expect(h.detail(run.id).state).toBe('done')
+  })
+
+  it.each<{ edit: string; trigger: Partial<WorkflowTrigger>; set: IssueActionSet }>([
+    { edit: 'status', trigger: { match: { status: ['todo'] } }, set: { status: 'backlog' } },
+    { edit: 'status age', trigger: { inStatusDays: 3 }, set: { status: 'backlog' } },
+    { edit: 'priority', trigger: { match: { priority: ['urgent'] } }, set: { priority: 'high' } },
+    { edit: 'kind', trigger: { match: { kind: ['bug'] } }, set: { kind: 'task' } },
+    {
+      edit: 'added label',
+      trigger: { match: { labelsNone: ['Started'] } },
+      set: { addLabels: ['started'] }
+    },
+    {
+      edit: 'removed label',
+      trigger: { match: { labelsAny: ['Flaky'], labelsAll: ['flaky', 'ready'] } },
+      set: { removeLabels: ['flaky'] }
+    }
+  ])('starts work after its own $edit edit ends the match', async ({ trigger, set }) => {
+    const h = workflowHarness()
+    h.saveWorkflow(auto(editThenFix(trigger, set)))
+    const issue = await h.fileIssue('Own edit', {
+      priority: 'urgent',
+      status: 'todo',
+      labels: ['flaky', 'ready']
+    })
+    await h.settle()
+    h.advance(4 * DAY)
+    await h.engine.tick()
+
+    const run = h.runOf(issue.id)
+    expect(run.state).toBe('active')
+    expect(h.launchers.worktreeRun.launched).toEqual([`${run.id}/fix`])
+  })
+
+  it.each<{ change: string; update: Pick<IssueActionSet, 'priority' | 'status'> }>([
+    { change: 'another field', update: { priority: 'low' } },
+    { change: 'the field the run set', update: { status: 'triage' } }
+  ])('drops an edited run when a person then changes $change', async ({ update }) => {
+    const h = workflowHarness()
+    h.saveWorkflow(
+      hotBugs(
+        editThenFix(
+          { match: { status: ['todo'], priority: ['urgent'] } },
+          { status: 'backlog', addLabels: ['started'] }
+        )
+      )
+    )
+    const issue = await h.fileIssue('Outside edit', { priority: 'urgent', status: 'todo' })
+    await h.settle()
+    const run = h.runOf(issue.id)
+    expect(run.state).toBe('pending')
+
+    await h.service.update({ id: issue.id, ...update }, HUMAN)
+    await h.settle()
+    await h.approve(run.id)
+
+    expect(h.detail(run.id)).toMatchObject({
+      state: 'dropped',
+      stateReason: 'the issue no longer matches'
+    })
+    expect(h.launchers.worktreeRun.launched).toEqual([])
   })
 
   it('queues behind the host max even when the workflow has room', async () => {

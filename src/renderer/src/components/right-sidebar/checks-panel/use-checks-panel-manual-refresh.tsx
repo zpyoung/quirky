@@ -11,6 +11,8 @@ import {
 } from '../checks-panel-git-status-snapshot'
 
 import { checksPanelAsyncResultKey } from '../checks-panel-async-result-key'
+import { checksPanelLoadErrorMessage } from './checks-panel-forge-owner'
+import { pullRequestKeptAfterFailedLookup } from './pull-request-kept-after-failed-lookup'
 import { recordChecksPanelPRRefreshBreadcrumb } from '../checks-panel-pr-refresh-breadcrumb'
 import type { PRInfo } from '../../../../../shared/github/pull-request-types'
 import { getRepoExecutionHostId } from '../../../../../shared/execution-host'
@@ -50,8 +52,10 @@ export function useChecksPanelManualRefresh(model: ChecksPanelManualRefreshInput
     refreshRequestKeyRef,
     repo,
     setChecks,
+    setChecksError,
     setChecksLoading,
     setComments,
+    setCommentsError,
     setCommentsLoading,
     setEligibilityRefreshNonce,
     setGitStatusSnapshot,
@@ -236,6 +240,8 @@ export function useChecksPanelManualRefresh(model: ChecksPanelManualRefreshInput
       if (!isCurrentRequest()) {
         return
       }
+      // Why: reading the kept PR's checks reports the failure and leaves the shown list alone.
+      refreshedPR ??= pullRequestKeptAfterFailedLookup({ shownPR: pr, prCacheKey, linkedPR })
       if (refreshedPR) {
         refreshOutcome = 'pr'
         const prRequestKey = checksPanelAsyncResultKey(
@@ -257,7 +263,12 @@ export function useChecksPanelManualRefresh(model: ChecksPanelManualRefreshInput
           branch,
           refreshedPR.headSha,
           refreshedPR.prRepo,
-          { force: true, repoId: repo.id, repoOwnerExecutionHostId: getRepoExecutionHostId(repo) }
+          {
+            force: true,
+            throwOnError: true,
+            repoId: repo.id,
+            repoOwnerExecutionHostId: getRepoExecutionHostId(repo)
+          }
         ).then(
           (result) => {
             if (!isCurrentRequest() || !isCurrentAsyncResult(prRequestKey)) {
@@ -278,7 +289,7 @@ export function useChecksPanelManualRefresh(model: ChecksPanelManualRefreshInput
               return
             }
             console.warn('Failed to fetch PR checks:', err)
-            setChecks([])
+            setChecksError(checksPanelLoadErrorMessage(err, getRepoExecutionHostId(repo)))
           }
         )
         setChecksLoading(true)
@@ -299,7 +310,7 @@ export function useChecksPanelManualRefresh(model: ChecksPanelManualRefreshInput
               return
             }
             console.warn('Failed to fetch PR comments:', err)
-            setComments([])
+            setCommentsError(checksPanelLoadErrorMessage(err, getRepoExecutionHostId(repo)))
           }
         )
         await Promise.all([
@@ -354,10 +365,7 @@ export function useChecksPanelManualRefresh(model: ChecksPanelManualRefreshInput
     activeWorktreePushTarget,
     activeGitLabReview,
     prNumber,
-    pr?.checksStatus,
-    pr?.headSha,
-    pr?.prRepo,
-    pr?.state,
+    pr,
     prCacheKey,
     linkedPR,
     fallbackGitHubPRNumber,
@@ -384,7 +392,9 @@ export function useChecksPanelManualRefresh(model: ChecksPanelManualRefreshInput
     setChecksLoading,
     refreshRequestKeyRef,
     setChecks,
+    setChecksError,
     setComments,
+    setCommentsError,
     setGitStatusSnapshot,
     pollIntervalRef,
     refreshInFlightRef

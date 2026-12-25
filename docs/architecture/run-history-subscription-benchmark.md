@@ -157,3 +157,6 @@ same, but on different rules:
 
 A change that moves Run History onto live subscriptions must first show that it meets the phone byte and
 CPU rules at 100 runs, and that retained heap at 1,000 stays inside its limit.
+
+The experiment stays only for that check. Delete its folder and workflow once Run History uses live
+subscriptions, or once that change has been dropped.

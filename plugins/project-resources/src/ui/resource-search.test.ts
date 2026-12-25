@@ -10,7 +10,8 @@ const host = vi.hoisted(() => ({
   slot: (_target: Target) => {},
   invoke: vi.fn<(command: string, input: Input) => Promise<unknown>>()
 }))
-vi.mock('@quirky/plugin-sdk/panel', () => ({
+vi.mock('@quirky/plugin-sdk/panel', async (importOriginal) => ({
+  ...(await importOriginal<object>()),
   invoke: host.invoke,
   onPanelCommand: () => {},
   onPanelSlot: (handler: typeof host.slot) => {
