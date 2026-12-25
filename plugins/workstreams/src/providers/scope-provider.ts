@@ -259,8 +259,23 @@ export class WorkstreamsScopeProvider {
       model = launched.model
     }
 
-    const prevRev = ws.revision
-    ws.sessions.push({
+    // read again: reports and a release can change the scope while the agent starts.
+    const current = this.db.getWorkstream(projectKey, ws.id)
+    if (!current || (current.restricted && current.status !== 'active')) {
+      await this.ports.sessions?.stop({
+        operationId: `scope-worker-late:${params.operationId}`,
+        projectKey,
+        sessionId
+      })
+      return scopeStartWorkerResult.parse({
+        status: 'refused',
+        operationId: params.operationId,
+        code: 'scope_inactive',
+        reason: 'Scope was released while its agent was starting.'
+      })
+    }
+    const prevRev = current.revision
+    current.sessions.push({
       sessionId,
       role: 'worker',
       memberKey: member.memberKey,
@@ -270,9 +285,9 @@ export class WorkstreamsScopeProvider {
       startedAt,
       stoppedAt: null
     })
-    ws.revision += 1
-    ws.updatedAt = now
-    this.db.updateWorkstreamCas(ws, prevRev)
+    current.revision += 1
+    current.updatedAt = now
+    this.db.updateWorkstreamCas(current, prevRev)
 
     const result: ScopeStartWorkerResult = scopeStartWorkerResult.parse({
       status: 'started',

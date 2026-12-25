@@ -95,6 +95,14 @@ async function acquire(provider: WorkstreamsScopeProvider, input: Record<string,
     expectedEpoch: snapshot.lifecycleEpoch
   }
   return {
+    scopeId: snapshot.scopeId,
+    report: (operationId: string) =>
+      provider.report(PROJECT, {
+        ...authority,
+        operationId,
+        kind: 'pipeline-stopped',
+        summary: 'Stopped'
+      }),
     startWorker: (operationId: string) =>
       provider.startWorker(PROJECT, {
         ...authority,
@@ -169,6 +177,119 @@ it('starts no agent and holds no host lease when the run is stopped while its le
   expect(host.launch).not.toHaveBeenCalled()
   expect(await host.executionLeases.release({ projectKey: PROJECT, leaseId: 'any' })).toEqual({
     released: false
+  })
+})
+
+it('starts no agent and keeps no host lease when the host lease is taken again before the stop hears back', async () => {
+  const { host, provider } = openScope()
+  const run = await acquire(provider, oneOff)
+  const { release, update } = host.executionLeases
+  const hostReleased = Promise.withResolvers<void>()
+  const reply = Promise.withResolvers<void>()
+  let releasing: ReturnType<typeof run.release> | undefined
+  host.executionLeases.release = async (input) => {
+    host.executionLeases.release = release
+    const result = await release(input)
+    hostReleased.resolve()
+    await reply.promise
+    return result
+  }
+  host.executionLeases.update = async (input) => {
+    releasing = run.release()
+    await hostReleased.promise
+    return update(input)
+  }
+
+  expect(await run.startWorker('tech-spec')).toMatchObject({ status: 'refused' })
+  reply.resolve()
+  expect(await releasing).toMatchObject({ status: 'released' })
+  expect(host.launch).not.toHaveBeenCalled()
+  expect(await host.executionLeases.release({ projectKey: PROJECT, leaseId: 'any' })).toEqual({
+    released: false
+  })
+})
+
+it('stops an agent whose launch finishes after its run was stopped', async () => {
+  const { host, provider } = openScope()
+  const run = await acquire(provider, oneOff)
+  const launch = host.launch.getMockImplementation()!
+  host.launch.mockImplementationOnce(async (input) => {
+    const started = await launch(input)
+    await run.release()
+    return started
+  })
+
+  expect(await run.startWorker('tech-spec')).toMatchObject({
+    status: 'refused',
+    code: 'scope_inactive'
+  })
+  expect(host.stop).toHaveBeenCalledExactlyOnceWith(
+    expect.objectContaining({ sessionId: 'scope-worker:tech-spec' })
+  )
+})
+
+it('stops an agent that was bound while the scope was being reported on or released', async () => {
+  const { host, provider } = openScope()
+  const run = await acquire(provider, oneOff)
+  const launch = host.launch.getMockImplementation()!
+  host.launch.mockImplementationOnce(async (input) => {
+    expect(run.report('during-launch')).toMatchObject({ status: 'recorded' })
+    return launch(input)
+  })
+  expect(await run.startWorker('tech-spec')).toMatchObject({ status: 'started' })
+  host.stop.mockImplementationOnce(async () => {
+    expect(await run.startWorker('build')).toMatchObject({ status: 'started' })
+    return { status: 'stopped' }
+  })
+
+  expect(await run.release()).toMatchObject({ status: 'released' })
+  expect(host.stop).toHaveBeenLastCalledWith(
+    expect.objectContaining({ sessionId: 'scope-worker:build' })
+  )
+  expect(db.getWorkstream(PROJECT, run.scopeId)?.sessions).toMatchObject([
+    { sessionId: 'scope-worker:tech-spec', stoppedAt: expect.any(String) },
+    { sessionId: 'scope-worker:build', stoppedAt: expect.any(String) }
+  ])
+})
+
+it('keeps the lease of a run whose agent could not be stopped until a retry stops it', async () => {
+  const { host, provider } = openScope()
+  const run = await acquire(provider, oneOff)
+  await run.startWorker('tech-spec')
+  const takeOver = (operationId: string) =>
+    provider.acquire(PROJECT, 'quirky.pipelines', {
+      mode: 'attach',
+      operationId,
+      scopeId: run.scopeId,
+      expectedEpoch: 1,
+      expectedMembershipRevision: 1
+    })
+  for (const attempt of ['first', 'second']) {
+    now += 50 * MINUTE
+    host.stop.mockRejectedValueOnce(new Error('host offline'))
+    await expect(run.release()).rejects.toThrow('host offline')
+    now += 50 * MINUTE
+    expect(await takeOver(attempt)).toMatchObject({ status: 'refused', code: 'already_leased' })
+  }
+
+  now += 120 * MINUTE
+  expect(await run.release()).toMatchObject({ status: 'released' })
+  expect(host.stop).toHaveBeenCalledTimes(3)
+  expect(await takeOver('after-stop')).toMatchObject({ status: 'refused', code: 'scope_inactive' })
+})
+
+it('drops the host lease on the retry when the first stop could not reach the host', async () => {
+  const { host, provider } = openScope()
+  const run = await acquire(provider, oneOff)
+  const { release } = host.executionLeases
+  host.executionLeases.release = async () => {
+    host.executionLeases.release = release
+    throw new Error('host offline')
+  }
+  await expect(run.release()).rejects.toThrow('host offline')
+  expect(await run.release()).toMatchObject({ status: 'already_released' })
+  expect(await host.executionLeases.status({ projectKey: PROJECT, leaseId: 'any' })).toEqual({
+    lease: null
   })
 })
 
