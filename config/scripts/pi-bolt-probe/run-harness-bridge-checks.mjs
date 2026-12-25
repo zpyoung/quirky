@@ -11,6 +11,9 @@ import {
   openHost,
   packPiBolt
 } from './harness-bridge-host.mjs'
+import { readExpectedResults } from './expected-results.mjs'
+import { presentReportCases } from './present-report-checks.mjs'
+import { readVersions } from './probe-run.mjs'
 
 // Allowed throughout, so the cases also run on a platform with no committed report.
 const ON = { modules: ['run-summary'], allowUntested: true }
@@ -443,17 +446,36 @@ async function runHarnessBridgeChecks(command, releasedSource, print = console.l
       print(`✗ ${outdated}\n    ${error.message}`)
     }
     const shipped = await buildExtension()
-    for (const { title, run, reportedVersion, extension: other, releasedPlugin } of cases) {
+    const versions = await readVersions(command)
+    const tested =
+      versions !== null &&
+      readExpectedResults(path.join(import.meta.dirname, 'results'), versions).recorded !== null
+    if (!tested) {
+      print('– No report cases: Quirky has no results for this build, so it keeps `present` off')
+    }
+    for (const { title, run, extension: other, releasedPlugin, ...options } of [
+      ...cases,
+      ...(tested ? presentReportCases : [])
+    ]) {
       const extension = other ? await other() : shipped
-      const chat = await openHost(host, {
-        command,
-        extension,
-        reply,
-        reportedVersion,
-        ...(releasedPlugin ? { released: released.piBoltManifest } : {})
-      })
+      const open = (more) =>
+        openHost(host, {
+          command,
+          extension,
+          reply,
+          ...options,
+          ...more,
+          ...(releasedPlugin ? { released: released.piBoltManifest } : {})
+        })
+      const chat = await open()
+      const others = []
+      const openAnother = async (more) => {
+        const another = await open(more)
+        others.push(another)
+        return another
+      }
       try {
-        await run(chat, { extension, released })
+        await run(chat, { extension, released, host, openAnother })
         print(`✓ ${title}`)
       } catch (error) {
         failures += 1
@@ -461,7 +483,9 @@ async function runHarnessBridgeChecks(command, releasedSource, print = console.l
           `✗ ${title}\n    ${error.message}\n    ${[...chat.log, ...(await chat.statusRows())].join('\n    ')}`
         )
       } finally {
-        await chat.close()
+        for (const each of [...others, chat]) {
+          await each.close()
+        }
       }
     }
   } finally {

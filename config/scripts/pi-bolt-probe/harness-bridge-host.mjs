@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { execFileSync } from 'node:child_process'
 import {
   chmodSync,
   cpSync,
@@ -42,6 +43,9 @@ export { pluginManifestSchema } from './src/shared/plugins/plugin-manifest'
 export { pluginAgentId } from './src/shared/plugins/plugin-agent-id'
 export { packPlugin } from './src/cli/plugin-build'
 export { discoverPlugins } from './src/main/plugins/plugin-discovery'
+export { StructuredAgentSessionVisuals } from './src/main/native-chat/agent-session-wire/structured-agent-session-visuals'
+export { projectChatTurns } from './src/renderer/src/components/chat/chat-turns'
+export { projectStructuredItemsToNativeChat } from './src/shared/structured-agent-session-projection'
 `
 
 // What an older Quirky does with a plugin folder, and how its clients read a chat.
@@ -141,6 +145,20 @@ function readTree(folder) {
   )
 }
 
+/** A git worktree with one commit, beside the repository it belongs to. */
+function addWorktree(root) {
+  const repository = path.join(root, 'repository')
+  const worktree = path.join(root, 'project')
+  const identity = ['-c', 'user.name=probe', '-c', 'user.email=probe@localhost']
+  const git = (...args) =>
+    execFileSync('git', ['-C', repository, ...identity, ...args], { stdio: 'ignore' })
+  mkdirSync(repository)
+  git('init', '--quiet')
+  git('commit', '--quiet', '--allow-empty', '-m', 'first')
+  git('worktree', 'add', '--quiet', worktree)
+  return worktree
+}
+
 /** The user's own extension: it must keep working, and it gives a case two commands to use. */
 const USER_EXTENSION = `
 export default (pi) => {
@@ -155,16 +173,33 @@ export default (pi) => {
  * journal over the real program, with a local stand-in for the model.
  *
  * `reportedVersion` makes the program name another version, as a release nobody tested would.
- * `released` is the manifest of an older Pi-Bolt plugin to use instead of this one.
+ * `released` is the manifest of an older Pi-Bolt plugin to use instead of this one. `worktree` runs
+ * the chat in a git worktree instead of a plain folder, and `userExtension` is the source of one more
+ * extension of the user's own. Without `showsViews` the chat has no host that can show a view.
  */
-export async function openHost(host, { command, extension, reply, reportedVersion, released }) {
+export async function openHost(
+  host,
+  {
+    command,
+    extension,
+    reply,
+    reportedVersion,
+    released,
+    worktree = false,
+    userExtension,
+    showsViews = true,
+    sessionId = SESSION_ID
+  }
+) {
   const root = realpathSync(mkdtempSync(path.join(tmpdir(), 'quirky-bridge-')))
   const folder = (name) => {
     mkdirSync(path.join(root, name), { recursive: true })
     return path.join(root, name)
   }
   const rootDir = folder('plugin/extension') && path.join(root, 'plugin')
-  const [agentDir, project, bin] = ['agent', 'project', 'bin'].map(folder)
+  const [agentDir, bin] = ['agent', 'bin'].map(folder)
+  const project = worktree ? addWorktree(root) : folder('project')
+  const workspaceId = worktree ? 'worktree-1' : 'folder-1'
   const ownExtensions = folder('agent/extensions')
   const launchLog = path.join(root, 'launches')
   const program = path.join(bin, HARNESS_ID)
@@ -173,6 +208,9 @@ export async function openHost(host, { command, extension, reply, reportedVersio
 
   writeFileSync(extensionFile, extension)
   writeFileSync(path.join(ownExtensions, 'mine.js'), USER_EXTENSION)
+  if (userExtension) {
+    writeFileSync(path.join(ownExtensions, 'other.js'), userExtension)
+  }
   writeFileSync(
     program,
     [
@@ -208,6 +246,7 @@ export async function openHost(host, { command, extension, reply, reportedVersio
     settings: readFileSync(path.join(agentDir, 'settings.json'), 'utf8')
   })
   const before = ownFiles()
+  const projectBefore = JSON.stringify(readTree(project))
 
   const shipped =
     structuredClone(released) ??
@@ -283,12 +322,12 @@ export async function openHost(host, { command, extension, reply, reportedVersio
     CREATE TRIGGER proof_command AFTER INSERT ON journal_harness_commands
       BEGIN INSERT INTO proof_commands VALUES (NEW.params); END;`)
   await store.reserveOwner({
-    sessionId: SESSION_ID,
+    sessionId,
     location: {
       executionHostId: 'local',
       wslDistro: null,
-      workspaceId: 'folder-1',
-      workspaceKind: 'folder'
+      workspaceId,
+      workspaceKind: worktree ? 'git-worktree' : 'folder'
     },
     provider: agent,
     accountHome: { variable: 'PI_CODING_AGENT_DIR', path: agentDir },
@@ -305,6 +344,9 @@ export async function openHost(host, { command, extension, reply, reportedVersio
     now: 1_800_000_000_000
   })
   let chain = []
+  const rig = await host.openProviderTimelineRig({ agent, sessionId })
+  const visuals = new host.StructuredAgentSessionVisuals({ fence: () => 1 })
+  const views = visuals.reportViews(sessionId, async () => rig.journal)
   const context = {
     deps: {
       stateDirectory,
@@ -325,9 +367,9 @@ export async function openHost(host, { command, extension, reply, reportedVersio
     }),
     deliverLifecycle: () => {},
     followUps: host.createStructuredAgentSessionDispatchFollowUps({ host: () => null, logger }),
-    host: () => null
+    host: () =>
+      showsViews ? { reportViews: () => views, publishChildWorkEvidence: () => {} } : null
   }
-  const rig = await host.openProviderTimelineRig({ agent, sessionId: SESSION_ID })
   const adapter = roster.find(agent).createAdapter(context)
   let messages = 0
 
@@ -344,17 +386,22 @@ export async function openHost(host, { command, extension, reply, reportedVersio
 
   return {
     log,
+    sessionId,
     extensionFile,
     decide,
     statusRows,
     agentData,
     rows: () => rig.rows(),
+    views,
+    /** What the model was sent, oldest first. */
+    requests: standin.requests,
+    projectUnchanged: () => JSON.stringify(readTree(project)) === projectBefore,
     approvalKinds: async () => (await approvals.rows()).map(({ subject }) => subject.kind),
     async start() {
       const acquired = await adapter.acquire({
         identity: {
-          sessionId: SESSION_ID,
-          workspaceId: 'folder-1',
+          sessionId,
+          workspaceId,
           hostId: 'local',
           agent,
           providerHandle: null
@@ -365,7 +412,7 @@ export async function openHost(host, { command, extension, reply, reportedVersio
         events: rig.eventSink
       })
       const { link } = await adapter.open({
-        sessionId: SESSION_ID,
+        sessionId,
         fence: 1,
         acquisitionGeneration: acquired.acquisitionGeneration,
         signal: new AbortController().signal
@@ -374,13 +421,13 @@ export async function openHost(host, { command, extension, reply, reportedVersio
     },
     async stop() {
       // Linux can prove the program's exit but not its children's, which the host accepts too.
-      await adapter.closeSession(SESSION_ID).catch((error) => {
+      await adapter.closeSession(sessionId).catch((error) => {
         if (!/root exit observed/.test(error.message)) {
           throw error
         }
       })
       await adapter.drainObservedExits()
-      adapter.acknowledgeSessionRelease(SESSION_ID)
+      adapter.acknowledgeSessionRelease(sessionId)
     },
     /** Sends one message and waits for the turn it opens to succeed, or for `until`. */
     async send(text, until) {
@@ -388,7 +435,7 @@ export async function openHost(host, { command, extension, reply, reportedVersio
       const ended = async () => (await rig.turns()).filter((turn) => turn.state !== 'running')
       const already = (await ended()).length
       await adapter.dispatch({
-        sessionId: SESSION_ID,
+        sessionId,
         clientMessageId: `message-${messages}`,
         fence: 1,
         body: { role: 'user', blocks: [{ type: 'text', text }] }
