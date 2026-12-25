@@ -279,6 +279,11 @@ describe('a race of competing approaches', () => {
     // what never started costs nothing; what may still run has no price yet
     expect(view?.workers.map(({ cost }) => cost.usd)).toEqual([0, 0.25, 0.25])
     expect(view?.workers[1]?.cost.quality).toBe('partial')
+    expect(view?.workers.map(({ opId }) => host.races.worker(opId)?.isOver)).toEqual([
+      undefined,
+      false,
+      true
+    ])
     expect(world.worktrees.size).toBe(1)
   })
 

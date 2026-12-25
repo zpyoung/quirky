@@ -4,6 +4,7 @@ import { LoopRaceConfigSchema, type LoopRaceConfig } from '../../shared/fork-loo
 import { errorMessage } from './loop-agent-session'
 import type { LoopCheckpoints } from './loop-checkpoints'
 import { LoopStoreError, type StoredLoop } from './loop-database'
+import type { LoopRaceWorkerSession } from './loop-driver-types'
 import {
   RaceResultApplier,
   type RaceApplicationDeps,
@@ -162,10 +163,16 @@ export class LoopRaces {
     return this.deps.store.openRace(loopId)
   }
 
-  /** The worker behind a hold, which is all a budget check knows about it. */
-  worker(opId: string): { ran: RaceBinding | null; isOver: boolean } | null {
+  /** Which agent ran under a hold, for whoever reads its usage later. */
+  worker(opId: string): LoopRaceWorkerSession | null {
     const worker = this.deps.store.workerByOp(opId)
-    return worker && { ran: worker.ran, isOver: worker.endedAt !== null }
+    return worker?.ran
+      ? {
+          agent: worker.ran.agent,
+          worktreeId: worker.ran.worktreeId,
+          isOver: worker.endedAt !== null && worker.state !== 'unknown-end'
+        }
+      : null
   }
 
   /** Panes of workers, ended ones too: a kept worktree may still have its agent. */
