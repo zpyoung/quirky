@@ -34,7 +34,8 @@ export const piRpcUsageSchema = z.object({
   input: z.number().nonnegative(),
   output: z.number().nonnegative(),
   cacheRead: z.number().nonnegative(),
-  cacheWrite: z.number().nonnegative()
+  cacheWrite: z.number().nonnegative(),
+  cost: z.object({ total: z.number() }).optional().catch(undefined)
 })
 export const piRpcMessageSchema = z.looseObject({
   role: z.string(),
