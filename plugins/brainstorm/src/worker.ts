@@ -122,10 +122,13 @@ function answer(
           }
           continue
         }
+        if (value.length > 4096) {
+          throw new Error('Enter an answer up to 4096 characters')
+        }
         const choice = {
           id: q.id,
           area: s.title,
-          label: q.header || q.prompt,
+          label: (q.header || q.prompt).slice(0, 4096),
           value: value || 'Unanswered',
           status: value ? ('confirmed' as const) : ('open' as const),
           stage: s.stage
@@ -266,7 +269,7 @@ export function transition(input: ChatInput): ChatTransition {
   }
   return {
     version: 1,
-    state: JSON.parse(JSON.stringify(state)),
+    state: JSON.parse(JSON.stringify(snapshot.parse(state))),
     effects,
     result,
     policy: state.finished ? 'finished' : state.paused ? 'paused' : 'restricted',
