@@ -223,3 +223,4 @@ export type BehaviorRecord = z.infer<typeof behaviorRecordSchema>
 
 /** What a record can state: a change that it read, or a claim that it inferred. */
 export const recordedStatementSchema = z.enum([...changeKind.options, ...inferredClaim.options])
+export type RecordedStatement = z.infer<typeof recordedStatementSchema>

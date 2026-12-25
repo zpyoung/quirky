@@ -129,6 +129,8 @@ test('the packed plugin reads runs from a Pipelines with only version 1, proves 
   assert.deepEqual(await act({ action: 'verify', caseKey, revision }), { running: false })
   const verified = await invoke('datasets.read', context, { projectKey, view: 'case', caseKey })
   assert.equal(verified.verified, 'passed')
+  assert.deepEqual(await act({ action: 'add-seeds', set: 'behavior' }), { added: 8 })
+  assert.deepEqual(await act({ action: 'add-seeds', set: 'pipeline' }), { added: 0 })
 
   // The packed plugin also carries the sample, which starts no agent and waits for its owner.
   const { reviewId } = await invoke('reviews.act', context, { projectKey, action: 'add-sample' })
