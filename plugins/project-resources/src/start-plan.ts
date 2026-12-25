@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import { z } from 'zod'
 import { describeScopes, type ResourceContext } from './approved-projects'
+import { lookForAgent, requireLinked } from './preset-agent-start'
 import { ReferenceRefusal } from './reference-refusal'
 import { OWNING_HOST } from './resource-entry'
 import { id, projectKey, steppedCommand, type Call, type InStore } from './scoped-command'
@@ -50,7 +51,9 @@ const planInput = z
     resources: z
       .array(z.strictObject({ id, includeText: z.boolean().default(false) }))
       .min(1)
-      .max(MAX_START_RESOURCES)
+      .max(MAX_START_RESOURCES),
+    /** The step of a preset run that this agent is for. It approves nothing. */
+    preset: z.strictObject({ runId: id, stepId: id }).optional()
   })
   .refine(({ target, workspaceId }) => (target === 'workstream') === (workspaceId === undefined))
   .refine(
@@ -61,13 +64,22 @@ const planInput = z
 type PlanInput = z.infer<typeof planInput>
 
 /** Refuses what can't be started, whichever of these the user has to change first. */
-function chosenBy({ resources, catalog, input }: Call<PlanInput>) {
+function chosenBy(call: Call<PlanInput>) {
+  const { resources, catalog, input } = call
   const { target, workspaceId } = input
   const workspace = workspaceId
     ? placesToStart(catalog, input.projectKey).find((place) => place.id === workspaceId)
     : null
   if (workspace === undefined) {
     throw new ReferenceRefusal('unknown_workspace')
+  }
+  const linked = linkedBy(input)
+  if (linked) {
+    requireLinked(call, linked, {
+      target,
+      workspaceId: workspace?.id ?? null,
+      agent: target === 'investigation' ? INVESTIGATOR : (input.agent ?? null)
+    })
   }
   const entries = input.resources.map((one) => resources.require(one.id))
   for (const entry of entries) {
@@ -108,11 +120,19 @@ const firstLineOf = (goal: string): string =>
     .map((line) => line.trim())
     .find((line) => line !== '') ?? goal
 
+/** Null when it isn't for a preset. */
+const linkedBy = ({ projectKey: project, preset }: PlanInput) =>
+  preset ? { projectKey: project, link: preset } : null
+
 async function plan(context: ResourceContext, input: PlanInput, inStore: InStore<PlanInput>) {
   refuseCredentials(input.goal)
   const chosen = await inStore(chosenBy)
   const place = { projectKey: input.projectKey, workspaceId: chosen.workspace?.id ?? null }
-  const look = await lookAt(context, place, chosen.entries)
+  const linked = linkedBy(input)
+  const [look] = await Promise.all([
+    lookAt(context, place, chosen.entries),
+    linked && lookForAgent(context, { ...linked, startId: null }, inStore)
+  ])
   requireReachable(look)
   const start = await agentFor(context, input)
   return inStore((call) => {
@@ -186,7 +206,13 @@ async function plan(context: ResourceContext, input: PlanInput, inStore: InStore
     requireSendable(draft, payload)
     call.starts.tidy(subject)
     call.starts.draft(
-      { ...draft, summary: title, placeName: workspace?.name ?? project },
+      {
+        ...draft,
+        summary: title,
+        placeName: workspace?.name ?? project,
+        presetRunId: input.preset?.runId ?? null,
+        presetStepId: input.preset?.stepId ?? null
+      },
       { text, value: payload }
     )
     return describeStart(call.caller, call.starts.require(draft.id, subject), { preview: true })
