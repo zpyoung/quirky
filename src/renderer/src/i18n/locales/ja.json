@@ -12503,6 +12503,7 @@
           "waiting": "確認待ち",
           "viewKitNeeded": "このビューにはchat-view@{{value0}}が必要です。このQuirkyはchat-view@{{value1}}です。Quirkyを更新するまで、{{value2}}は組み込みビューを使います。",
           "modulePresent": "Agent が表や数値を含む短いレポートをチャットに表示できるようにします。",
+          "moduleProjectKnowledge": "今後のチャットが知っておくべきことを Agent が提案できるようにし、作業に合う承認済みの項目を固定した内容と一緒に送信します。固定したコンテキストが必要です。",
           "moduleRunSummary": "実行ごとのツール呼び出しを数え、チャットの合計を表示します。",
           "modulePinnedContext": "固定した内容を各リクエストに追加し、送信内容を確認します。",
           "moduleToolSelection": "/quirky-tools で選んだタスクに合うツールだけをモデルに見せます。モデルは残りのツールを探すことができ、チャットのプロジェクト向けにプラグインが提供する内容を読み取れます。",
