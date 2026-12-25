@@ -524,7 +524,11 @@ describe('file RPC methods', () => {
       'id:wt-1',
       'assets/video.mov',
       'AAAA',
-      true
+      true,
+      undefined,
+      undefined,
+      undefined,
+      undefined
     )
     expect(response).toMatchObject({ ok: true, result: { ok: true } })
   })
@@ -628,7 +632,11 @@ describe('file RPC methods', () => {
       'id:wt-1',
       'assets/video.mov',
       '',
-      true
+      true,
+      undefined,
+      undefined,
+      undefined,
+      undefined
     )
     expect(response).toMatchObject({ ok: true, result: { ok: true } })
   })
