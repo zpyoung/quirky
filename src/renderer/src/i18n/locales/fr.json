@@ -18663,6 +18663,13 @@
         }
       }
     },
+    "editor": {
+      "unsavedCombinedDiff": {
+        "closeTitle": "Fermer sans enregistrer ?",
+        "closeDescription": "Ces fichiers contiennent des modifications non enregistrées dans Afficher toutes les modifications. Fermer la fenêtre les supprimera.",
+        "discardEdits": "Abandonner les modifications"
+      }
+    },
     "workspace": {
       "cleanup": {
         "confirm": {
