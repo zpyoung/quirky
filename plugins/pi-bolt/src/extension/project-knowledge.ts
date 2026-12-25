@@ -1,0 +1,269 @@
+import {
+  defineHarnessModule,
+  HarnessBridgeError,
+  type HarnessModuleBridge,
+  type HarnessToolResult,
+  type KnowledgeProposal,
+  type KnowledgeRefusal
+} from '@quirky/plugin-sdk/harness-bridge'
+import { list, member, text } from './pi-event-values'
+import { WorkFocus } from './work-focus'
+
+const TOOL = 'project_knowledge'
+const ANSWER_MS = 4_000
+/** Quirky first waits for the run's own checks to be judged. */
+const REVIEW_MS = 25_000
+/** This many characters in a row are no coincidence. */
+const COPIED_LENGTH = 120
+const THINKING_KEPT = 200_000
+
+const KINDS: readonly KnowledgeProposal['kind'][] = [
+  'decision',
+  'invariant',
+  'failure-mode',
+  'guidance',
+  'pattern',
+  'preference'
+]
+const CONFIDENCES: readonly KnowledgeProposal['confidence'][] = ['low', 'medium', 'high']
+
+const string = (description: string) => ({ type: 'string', description })
+const strings = (maxItems: number, description: string) => ({
+  type: 'array',
+  items: { type: 'string' },
+  maxItems,
+  description
+})
+
+const PARAMETERS = {
+  type: 'object',
+  additionalProperties: false,
+  required: ['action'],
+  properties: {
+    action: { type: 'string', enum: ['propose', 'report_conflict'] },
+    kind: { type: 'string', enum: KINDS },
+    text: string('propose: one fact in plain words, without secrets or your reasoning'),
+    paths: strings(8, 'propose: files or globs in the workspace it is about'),
+    symbols: strings(16, 'propose: names of functions, types or settings it is about'),
+    confidence: { type: 'string', enum: CONFIDENCES },
+    check_id: string('propose: the repository check that failed before your change and passes now'),
+    stale_when_changed: strings(4, 'propose: files whose next change makes this worth a new look'),
+    supersedes: string('propose: the id of the knowledge entry this one replaces'),
+    source: {
+      type: 'object',
+      additionalProperties: false,
+      required: ['locator', 'revision', 'label'],
+      description: 'propose: the resource it was taken from, if any',
+      properties: {
+        locator: string('its stable id or address'),
+        revision: string('the revision you read'),
+        digest: string('SHA-256 of what you read, in hex'),
+        label: string('what a person calls it')
+      }
+    },
+    id: string('report_conflict: the id of the knowledge entry'),
+    where: string('report_conflict: the instruction file it goes against, or "pinned"'),
+    quote: string('report_conflict: the exact words there that it goes against')
+  }
+}
+
+const REFUSED: Record<KnowledgeRefusal, string> = {
+  changed: 'It changed meanwhile.',
+  'looks-like-credential': 'It looks like it holds a password or key. Leave that out.',
+  'looks-like-reasoning': 'It holds private reasoning. State only the fact.',
+  'too-long': 'It is too long. State one fact in at most 1,200 bytes.',
+  full: 'Too many proposals already wait for the person. Don’t propose more now.',
+  known: 'The project already knows this.',
+  'rejected-before': 'The person rejected this before. Don’t propose it again.',
+  'unknown-entry': 'There is no entry with the id in supersedes.',
+  'no-project': 'This chat’s folder belongs to no project.',
+  unavailable: 'Quirky can’t save it right now.'
+}
+const CONFLICT = {
+  held: 'Quirky found those words and now holds the entry back wherever they stand.',
+  'not-found':
+    'Quirky didn’t find those exact words there, so nothing changed. Quote them as they stand in AGENTS.md, CLAUDE.md or the pinned context.',
+  'unknown-entry': 'No entry with that id is in force.',
+  unavailable: 'Quirky can’t save that right now.'
+}
+
+type Bridge = HarnessModuleBridge<'project-knowledge'>
+
+const answer = (said: string, isError = false): HarnessToolResult => ({
+  text: said,
+  details: {},
+  isError
+})
+const texts = (value: unknown): string[] =>
+  list(value).flatMap((each) => (text(each)?.trim() ? [text(each)?.trim() ?? ''] : []))
+const collapsed = (value: string): string => value.replace(/\s+/g, ' ')
+
+/** Whether `said` repeats a long run of what the model thought to itself. */
+function copiesThinking(said: string, thinking: string): boolean {
+  const words = collapsed(said)
+  for (let at = 0; at + COPIED_LENGTH <= words.length; at += 20) {
+    if (thinking.includes(words.slice(at, at + COPIED_LENGTH))) {
+      return true
+    }
+  }
+  return false
+}
+
+function proposalFrom(params: unknown): KnowledgeProposal | string {
+  const kind = KINDS.find((known) => known === member(params, 'kind'))
+  const said = text(member(params, 'text'))?.trim()
+  const confidence = CONFIDENCES.find((known) => known === member(params, 'confidence'))
+  if (!kind || !said || !confidence) {
+    return 'Nothing was proposed. To propose, give kind, text and confidence.'
+  }
+  const source = member(params, 'source')
+  const locator = text(member(source, 'locator'))
+  const revision = text(member(source, 'revision'))
+  const label = text(member(source, 'label'))
+  const supersedes = text(member(params, 'supersedes'))
+  const checkId = text(member(params, 'check_id'))
+  return {
+    kind,
+    text: said,
+    confidence,
+    scope: { paths: texts(member(params, 'paths')), symbols: texts(member(params, 'symbols')) },
+    conditions: texts(member(params, 'stale_when_changed')).map((path) => ({
+      kind: 'file-changed',
+      path
+    })),
+    ...(supersedes ? { supersedes } : {}),
+    ...(checkId ? { checkId } : {}),
+    ...(locator && revision && label
+      ? {
+          resource: {
+            locator,
+            revision,
+            digest: text(member(source, 'digest')) ?? null,
+            provenance: { label }
+          }
+        }
+      : {})
+  }
+}
+
+async function propose(
+  bridge: Bridge,
+  params: unknown,
+  callId: string,
+  thinking: string
+): Promise<HarnessToolResult> {
+  const proposal = proposalFrom(params)
+  if (typeof proposal === 'string') {
+    return answer(proposal, true)
+  }
+  if (copiesThinking(proposal.text, thinking)) {
+    return answer(`Not saved. ${REFUSED['looks-like-reasoning']}`, true)
+  }
+  const kept = await bridge.request('propose', { callId, proposal }, { timeoutMs: ANSWER_MS })
+  return kept.status === 'refused'
+    ? answer(`Not saved. ${REFUSED[kept.reason]}`, true)
+    : answer(
+        `Proposed as ${kept.id}. No chat uses it until the person approves it${proposal.checkId ? ' or that check shows it' : ''}.`
+      )
+}
+
+async function reportConflict(bridge: Bridge, params: unknown): Promise<HarnessToolResult> {
+  const id = text(member(params, 'id'))
+  const where = text(member(params, 'where'))
+  const quote = text(member(params, 'quote'))
+  if (!id || !where || !quote) {
+    return answer('Nothing was reported. Give id, where and quote.', true)
+  }
+  const { status } = await bridge.request(
+    'report-conflict',
+    { id, where, quote },
+    { timeoutMs: ANSWER_MS }
+  )
+  return answer(CONFLICT[status], status !== 'held')
+}
+
+function failed(error: unknown): HarnessToolResult {
+  if (!(error instanceof HarnessBridgeError)) {
+    throw error
+  }
+  return error.code === 'invalid'
+    ? answer(
+        'Not saved: Quirky can’t read it. Paths have to be inside the workspace, names have to be single words, and a quote needs at least 12 characters.',
+        true
+      )
+    : answer('Quirky didn’t confirm it, so it may not be saved. Carry on without it.', true)
+}
+
+/** Lets the agent propose what later chats of the project should know. Quirky keeps the entries,
+ *  decides which are in force, and sends the few that fit the work with the pinned context. */
+export const projectKnowledge = defineHarnessModule({
+  id: 'project-knowledge',
+  start(bridge) {
+    const focus = new WorkFocus()
+    const calls = new Map<string, unknown>()
+    let thinking = ''
+    let latest = 0
+
+    const review = async (): Promise<void> => {
+      latest += 1
+      const asked = latest
+      const { waiting } = await bridge
+        .request('review', {}, { timeoutMs: REVIEW_MS })
+        .catch(() => ({ waiting: 0 }))
+      if (asked === latest) {
+        bridge.showStatus(waiting > 0 ? `Knowledge: ${waiting} waiting for your review` : null)
+      }
+    }
+
+    bridge.hook('before_agent_start', ({ prompt }) => {
+      calls.clear()
+      if (prompt) {
+        focus.asked(prompt)
+        bridge.report('focus', focus.report())
+      }
+    })
+    bridge.on('message_end', ({ message }) => {
+      const thought = list(member(message, 'content')).map((part) => text(member(part, 'thinking')))
+      const said = thought.filter((part) => part !== undefined).join('\n')
+      if (said) {
+        thinking = collapsed(`${thinking}\n${said}`).slice(-THINKING_KEPT)
+      }
+    })
+    bridge.on('tool_execution_start', ({ toolCallId, args }) => {
+      calls.set(toolCallId, args)
+    })
+    bridge.on('tool_execution_end', ({ toolCallId, toolName, isError }) => {
+      const args = calls.get(toolCallId)
+      calls.delete(toolCallId)
+      if (!isError && focus.changed(toolName, args)) {
+        bridge.report('focus', focus.report())
+      }
+    })
+    // Not returned: Quirky answers once this run has ended, so Pi must not wait for it.
+    bridge.on('agent_settled', () => void review())
+    bridge.onTurnedOff(() => {
+      calls.clear()
+      thinking = ''
+    })
+
+    bridge.offerTool({
+      name: TOOL,
+      label: 'Project knowledge',
+      description:
+        'Propose one fact that later chats on this project should know, such as a decision, an invariant, a known failure, guidance, a pattern or a preference. Or report that an entry you were given goes against an instruction. A proposal waits for the person, or for a check that shows it.',
+      promptSnippet: 'Propose a lasting fact about this project, or report one that is wrong',
+      promptGuidelines: [
+        'Use project_knowledge only for what a later chat could not easily read from the code, and at most once or twice a run. Never put secrets, personal data or your own reasoning in it.',
+        'After fixing a bug, use project_knowledge with the check that failed before your fix and passes after it.'
+      ],
+      parameters: PARAMETERS,
+      onNameTaken: () =>
+        bridge.showStatus(`Project knowledge is off: another tool here is already named ${TOOL}`),
+      execute: (params, { toolCallId }) =>
+        (member(params, 'action') === 'report_conflict'
+          ? reportConflict(bridge, params)
+          : propose(bridge, params, toolCallId, thinking)
+        ).catch(failed)
+    })
+  }
+})

@@ -15,6 +15,7 @@ import { checkPlanCases, FILES } from './check-plan-cases.mjs'
 import { readExpectedResults } from './expected-results.mjs'
 import { pinnedContextCases } from './pinned-context-checks.mjs'
 import { presentReportCases } from './present-report-checks.mjs'
+import { projectKnowledgeCases } from './project-knowledge-cases.mjs'
 import { readVersions } from './probe-run.mjs'
 
 // Allowed throughout, so modules that only read also run on a build with no committed report.
@@ -25,7 +26,8 @@ const ALL_MODULES = [
   'trajectory',
   'pinned-context',
   'tool-selection',
-  'present'
+  'present',
+  'project-knowledge'
 ]
 const SUMMARY = 'status:quirky:run-summary'
 const UNTESTED_VERSION = '1.99.0'
@@ -236,14 +238,15 @@ const everyModuleTogether = (title, options) => ({
       trajectory: 'Activity trace: Quirky isn’t collecting',
       'tool-selection': 'Tools for: explore'
     }
+    const offered = ['present', 'project_knowledge']
     const narrowed = ['read', 'grep', 'find', FINDER]
 
     await chat.decide('extension', { modules: ALL_MODULES, allowUntested: true })
     await chat.start()
     const pin = { kind: 'pin', id: 'pin-1', text: 'pin: with others', scope: 'chat' }
-    const pinned = chat.change({ ...pin, section: 'working', required: false })
+    const pinned = await chat.change({ ...pin, section: 'working', required: false })
     assert.equal(pinned.ok, true)
-    await sends([...PI_TOOLS, 'present'], 1)
+    await sends([...PI_TOOLS, ...offered], 1)
     await chooses('explore', /Tools for: explore\. Held back: bash, edit, write\./)
     await chooses('pin present', /present is one of Quirky’s own tools/)
     const presenting = { name: 'present', input: TOGETHER_REPORT }
@@ -253,13 +256,13 @@ const everyModuleTogether = (title, options) => ({
       'run-summary': '2 runs · 3 tool calls'
     })
     assert.deepEqual(await reports(), ['Retries'])
-    await sends([...narrowed, 'present'], 1)
+    await sends([...narrowed, ...offered], 1)
     await chat.send(JSON.stringify({ name: FINDER, input: { query: 'edit a file' } }))
-    await sends([...narrowed, 'edit', 'present'], 1)
+    await sends([...narrowed, 'edit', ...offered], 1)
 
     await chat.stop()
     await chat.start()
-    await sends([...narrowed, 'present'], 1)
+    await sends([...narrowed, ...offered], 1)
     await chat.send(JSON.stringify(presenting))
     assert.deepEqual(await reports(), ['Retries', 'Retries'])
 
@@ -543,6 +546,7 @@ const cases = [
     }
   },
   ...pinnedContextCases({ reply, untestedVersion: UNTESTED_VERSION }),
+  ...projectKnowledgeCases({ untestedVersion: UNTESTED_VERSION }),
   everyModuleTogether(
     'every module works in one chat, and turning some off leaves the others as they were'
   ),

@@ -43,14 +43,15 @@ part of the Quirky app**. Until you allow it, Pi-Bolt chats use Quirky's built-i
 The plugin also brings an extension that Quirky can load into Pi-Bolt. Its modules are all off
 until you turn them on, and the agent works the same without them:
 
-| Module           | What it does                                                                                                                                                                                      | Access        |
-| ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------- |
-| `run-summary`    | Counts each run's tool calls and shows the chat's totals.                                                                                                                                         | Reads         |
-| `check-plan`     | Shows how many checks are open, and names the test files a run wrote so Quirky can plan a check for them.                                                                                         | Reads         |
-| `trajectory`     | Observes tool calls, model requests and children for an activity trace. Quirky [collects none yet](../../docs/readme/plugin-sdk.md#capture-from-pi-bolt), so for now it only asks whether it may. | Reads         |
-| `pinned-context` | Adds what you pin to each request, and checks what was sent.                                                                                                                                      | Makes changes |
-| `tool-selection` | [Shows the model only the tools a task needs](#choose-tools-for-a-task).                                                                                                                          | Makes changes |
-| `present`        | Gives the agent a `present` tool that shows a short report with tables and numbers.                                                                                                               | Makes changes |
+| Module              | What it does                                                                                                                                                                                      | Access        |
+| ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------- |
+| `run-summary`       | Counts each run's tool calls and shows the chat's totals.                                                                                                                                         | Reads         |
+| `check-plan`        | Shows how many checks are open, and names the test files a run wrote so Quirky can plan a check for them.                                                                                         | Reads         |
+| `trajectory`        | Observes tool calls, model requests and children for an activity trace. Quirky [collects none yet](../../docs/readme/plugin-sdk.md#capture-from-pi-bolt), so for now it only asks whether it may. | Reads         |
+| `pinned-context`    | Adds what you pin to each request, and checks what was sent.                                                                                                                                      | Makes changes |
+| `tool-selection`    | [Shows the model only the tools a task needs](#choose-tools-for-a-task).                                                                                                                          | Makes changes |
+| `present`           | Gives the agent a `present` tool that shows a short report with tables and numbers.                                                                                                               | Makes changes |
+| `project-knowledge` | [Remembers what chats on a project established](#project-knowledge) and sends the few approved entries that fit the work.                                                                         | Makes changes |
 
 The checklist itself is a row Quirky writes in every chat whose repository lists
 [checks](../../docs/site/content/docs/model/quirky-yaml.mdx#checks), so it stays when `check-plan` is
@@ -59,6 +60,7 @@ off or the chat uses another agent.
 `present` changes no files, but it adds a tool to what the model is sent. If another of your extensions has a tool named `present` when the
 agent starts on a message, that one stays and this one isn't added. Pi doesn't tell Quirky about a
 tool that is added later: it stays hidden until you turn `present` off and the chat starts again.
+`project-knowledge` adds a tool named `project_knowledge` under the same rules.
 
 Choose **Review** on **Modules inside Pi-Bolt** in Settings → Plugins. On a server with no window,
 run this there:
@@ -91,6 +93,33 @@ run on a Mac yet: a module that changes something never runs on an untested vers
   stored on the computer that runs the chat, not in Pi's session files.
 
 On a phone, a line in the chat says how many pins the last request held.
+
+### Project knowledge
+
+With `project-knowledge` and `pinned-context` on, the agent can propose what later chats on the same
+project should know: a decision, something that must always hold, a known failure, guidance, a
+pattern or a preference. Each entry names the files and code it is about, where it came from, how
+sure it is and when to stop trusting it.
+
+- **A proposal is sent to no chat** until you approve it, or until a check from `quirky.yaml` that the
+  agent named fails before the chat's change and passes after it. A check never replaces an entry you
+  approved. Preferences, decisions, guidance and entries taken from a linked source always need you.
+- **Each request gets a few entries**, at most 8 and about 1,200 tokens, after your pins and only in
+  the room they leave. Quirky picks them by the words of your last message and the goal, and by the
+  files and names the chat changed.
+- **An entry is held back, not rewritten,** where a name it is about is gone, a file it watches changed,
+  its check fails, its source changed or was withdrawn, or it goes against your pins or an
+  `AGENTS.md` or `CLAUDE.md`. For the last one, the agent has to quote the instruction and Quirky looks for the
+  quote. Files are read in the chat's own folder, so a branch holds nothing back elsewhere.
+- **Context** on the desktop, and **Project knowledge** below the messages on a phone, show every entry
+  with its source, its history and why it is or isn't sent. Approve, correct, reject or delete it
+  there. You can add your own on the desktop.
+- **Deleting removes the words** from the entry and its history on the computer that runs the chat. Messages in
+  chats stay as they are, and removing a bookmark an entry was taken from deletes nothing here.
+
+Entries stay on the computer that runs the chats, in that project or folder. No other project sees
+them, and an agent can't read or change them through `quirky rpc`. Text that looks like a password,
+a key or an agent's private reasoning is refused.
 
 ### Choose tools for a task
 
