@@ -9,23 +9,14 @@ import {
   type AgentRelaunchRuntime,
   type RelaunchedAgentTab
 } from './agent-session-relaunch'
-import { LOOP_USER_IDLE_MS, type InputAttribution } from './input-attribution'
-import {
-  isAwaitingUser,
-  type IterationObserver,
-  type IterationSettlement
-} from './iteration-observer'
+import type { InputAttribution } from './input-attribution'
+import type { IterationObserver, IterationSettlement } from './iteration-observer'
 import type { StoredLoop } from './loop-database'
 import type { LoopStore } from './loop-store'
-import type {
-  LoopAgentStatusRow,
-  LoopDriverDeps,
-  LoopDriverRuntime,
-  PaneRef
-} from './loop-driver-types'
+import type { LoopDriverDeps, LoopDriverRuntime, PaneRef } from './loop-driver-types'
 
 const AGENT_READY_TIMEOUT_MS = 120_000
-const DEFAULT_POLL_MS = 1000
+export const DEFAULT_POLL_MS = 1000
 const GONE_HANDLE_ERRORS: ReadonlySet<string> = new Set([
   'terminal_handle_stale',
   'terminal_not_found',
@@ -130,48 +121,6 @@ export function loopConnection(
   } catch {
     return 'live'
   }
-}
-
-/** Whether the user typed into the loop's pane within the idle window. */
-export function isUserTyping(
-  deps: Pick<LoopDriverDeps, 'runtime' | 'inputAttribution'>,
-  paneKey: string | null
-): boolean {
-  const pane = resolvePane(deps.runtime, paneKey)
-  return pane !== null && !deps.inputAttribution.userIdleFor(pane.ptyId, LOOP_USER_IDLE_MS)
-}
-
-/** A restored row may describe a prompt answered while Quirky was closed, so it proves nothing. */
-function showsLivePrompt(row: LoopAgentStatusRow): boolean {
-  return !row.providerSessionOnly && !row.restoredUnconfirmed && isAwaitingUser(row)
-}
-
-/** Whether the agent in the loop's pane is mid-turn or stopped on a prompt only the user can answer. */
-export function isAgentBusy(runtime: LoopDriverRuntime, paneKey: string | null): boolean {
-  const read = runtime.getAgentStatusRowsForPane
-  if (paneKey === null || typeof read !== 'function') {
-    return false
-  }
-  const rows = read.call(runtime, paneKey)
-  return (
-    rows.some((row) => row.state === 'working') ||
-    // a prompt row left by a dead agent must not hold back its relaunch
-    (rows.some(showsLivePrompt) && resolvePane(runtime, paneKey) !== null)
-  )
-}
-
-/** Polls until neither the user nor the agent is active; false when the signal or `stopped` aborts. */
-export async function waitForInputIdle(
-  deps: Pick<LoopDriverDeps, 'runtime' | 'inputAttribution' | 'sleep' | 'pollMs'>,
-  paneKey: string | null,
-  signal: AbortSignal,
-  stopped: () => boolean
-): Promise<boolean> {
-  const active = (): boolean => isUserTyping(deps, paneKey) || isAgentBusy(deps.runtime, paneKey)
-  while (active() && !signal.aborted && !stopped()) {
-    await (deps.sleep ?? abortableSleep)(deps.pollMs ?? DEFAULT_POLL_MS, signal)
-  }
-  return !signal.aborted && !stopped()
 }
 
 /** Launches through `createTerminal` with no `rendererBacked`, which the runtime builds as a background terminal. */
@@ -427,8 +376,7 @@ export async function interruptAgentTurn(
 
 /** Best-effort stop-now interrupt; a failure comes back as text for the iteration record. */
 export async function interruptForStop(
-  runtime: LoopDriverRuntime,
-  inputAttribution: Pick<InputAttribution, 'noteLoopWrite'>,
+  { runtime, inputAttribution }: Pick<LoopDriverDeps, 'runtime' | 'inputAttribution'>,
   handle: string,
   now: () => number
 ): Promise<string | null> {

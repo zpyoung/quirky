@@ -29,6 +29,7 @@ import {
 } from './loop-iteration-evidence'
 import { deliverIterationPrompt } from './loop-iteration-prompt'
 import { LoopObjectiveRunner } from './loop-objective-runner'
+import { LoopPromptHold } from './loop-prompt-hold'
 import { claimQueueItem } from './loop-queue-claim'
 
 export type {
@@ -57,6 +58,10 @@ export class LoopDriver {
   private iteration: { n: number; startedAt: number; phase: IterationPhase } | null = null
   private runningSince: number | null = null
   private unverifiableSinceMs: number | null = null
+  private readonly promptHold = new LoopPromptHold(
+    () => this.enterNeedsYou('interactive-prompt'),
+    () => this.leaveNeedsYou('sending')
+  )
   private abort = new AbortController()
   private wake = new AbortController()
   private finished: Promise<void> = Promise.resolve()
@@ -177,6 +182,7 @@ export class LoopDriver {
       if (this.disposed) {
         return
       }
+      this.promptHold.sync(action)
       this.syncHold(action)
       switch (action.kind) {
         case 'start-iteration':
@@ -214,6 +220,7 @@ export class LoopDriver {
     return readDecisionInput({
       deps: this.deps,
       loop: this.row(),
+      promptHold: this.promptHold,
       latest: this.latest,
       latestDone: this.latestDone,
       requested: { userPaused: this.userPaused, stopRequested: this.stopRequested },
@@ -432,7 +439,9 @@ export class LoopDriver {
       includePreamble: !this.preambleSent,
       history: () => readHistory(this.deps, this.loopId),
       stopped: () => this.disposed,
-      ...this.paneWatch()
+      ...this.paneWatch(),
+      onNeedsYou: () => this.enterNeedsYou('interactive-prompt'),
+      onResumed: () => this.leaveNeedsYou('sending')
     })
     if (delivery.kind !== 'sent') {
       return this.endIteration(
@@ -441,7 +450,6 @@ export class LoopDriver {
         delivery.kind === 'failed' ? delivery.message : undefined
       )
     }
-    const { sentAt } = delivery
     this.sessionUsed = true
     this.preambleSent = true
     this.commit({}, 'working')
@@ -450,7 +458,7 @@ export class LoopDriver {
       observer: this.deps.observer,
       pane,
       paneKey: () => this.row().paneKey ?? loop.paneKey ?? '',
-      sentAt,
+      sentAt: delivery.sentAt,
       ...this.paneWatch(),
       onNeedsYou: (reason) => this.enterNeedsYou(reason),
       onResumed: () => this.leaveNeedsYou('working')
@@ -480,12 +488,7 @@ export class LoopDriver {
     const { store, tools } = this.deps
     const interruptError =
       settlement.kind === 'aborted' && this.stopRequested === 'now' && paneHandle
-        ? await interruptForStop(
-            this.deps.runtime,
-            this.deps.inputAttribution,
-            paneHandle,
-            this.now
-          )
+        ? await interruptForStop(this.deps, paneHandle, this.now)
         : null
     if (this.disposed) {
       return

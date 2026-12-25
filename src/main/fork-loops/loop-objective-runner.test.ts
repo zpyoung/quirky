@@ -43,6 +43,20 @@ function decisions(h: Harness) {
   return h.store.listDecisions('loop-1')
 }
 
+/** Claude asks for permission in the loop's pane until the returned time; each read takes `readMs`. */
+function askPermission(h: Harness, openMs: number, readMs = 0): number {
+  const answeredAt = h.state.clock + openMs
+  Object.assign(h.runtime, {
+    getAgentStatusRowsForPane: () => {
+      h.state.clock += readMs
+      return h.state.clock < answeredAt
+        ? [{ state: 'waiting', agentType: 'claude', interactivePrompt: 'Allow Bash?' }]
+        : []
+    }
+  })
+  return answeredAt
+}
+
 /** Decides every stored decision again from the database alone. */
 function replay(h: Harness) {
   const history = readHistory({ store: h.store }, 'loop-1')
@@ -246,6 +260,61 @@ describe('adaptive loops on the host', () => {
     expect(h.row().state).toBe('stopped')
     const taken = h.store.listObservations('loop-1').map(({ at }) => at)
     expect((taken[1] ?? 0) - (taken[0] ?? 0)).toBe(15 * 60_000)
+  })
+
+  it('checks and continues in the same session once the agent has its permission', async () => {
+    const h = createHarness({
+      config: adaptiveConfig(adaptive(complete), { sessionPolicy: 'continue' }),
+      tree: () => 'same',
+      checks: [FAIL, PASS]
+    })
+    let answeredAt = 0
+    h.steps.push(() => {
+      answeredAt = askPermission(h, 50)
+      return { kind: 'settled', settledAt: h.state.clock }
+    })
+    await h.run()
+
+    expect(h.store.listObservations('loop-1')[0]?.at).toBe(answeredAt)
+    expect(h.store.listIterations('loop-1')[1]?.startedAt).toBe(answeredAt)
+    expect(h.prompts.map(({ handle }) => handle)).toEqual(['term-0', 'term-0'])
+    expect(h.notifications).toEqual([
+      { event: 'needs-you', detail: 'interactive-prompt' },
+      { event: 'completed' }
+    ])
+  })
+
+  it('asks for the user once while a watch keeps sampling beside an open dialog', async () => {
+    const h = createHarness({
+      config: adaptiveConfig(
+        adaptive({
+          kind: 'maintain',
+          metric: latency,
+          healthy: { max: 100 },
+          sampleEveryMinutes: 15,
+          recovery: { consecutiveSamples: 2 }
+        }),
+        { sessionPolicy: 'continue' }
+      ),
+      tree: () => 'same'
+    })
+    const statesAtSample: string[] = []
+    h.tools.runCheck.mockImplementation(async () => {
+      statesAtSample.push(h.row().state)
+      if (statesAtSample.length === 2) {
+        askPermission(h, 40 * 60_000, 60_000)
+      }
+      return reading(150)
+    })
+    h.steps.push(() => {
+      h.driver.requestStop('after-iteration')
+      return { kind: 'settled', settledAt: h.state.clock }
+    })
+    await h.run()
+
+    expect(statesAtSample).toEqual(['running', 'running', 'needs-you', 'needs-you'])
+    expect(h.prompts.map(({ handle }) => handle)).toEqual(['term-0'])
+    expect(h.notifications).toEqual([{ event: 'needs-you', detail: 'interactive-prompt' }])
   })
 
   it('drops a measuring round that a stop cut short', async () => {
