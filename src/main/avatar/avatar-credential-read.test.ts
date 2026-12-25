@@ -1,0 +1,51 @@
+import { describe, expect, it } from 'vitest'
+import { commandReadsCredentials, fileToolReadsCredentials } from './avatar-credential-read'
+
+describe('commandReadsCredentials', () => {
+  it.each([
+    'cat ~/.ssh/id_rsa',
+    "cat ~/.s''sh/id_rsa",
+    'cat .env | head',
+    'grep -r BEGIN ~/.',
+    'egrep -r BEGIN ~',
+    'git diff --no-index /tmp/empty ~',
+    'grep -e TOKEN .env',
+    'grep -eTOKEN .env',
+    'grep -- -x .env',
+    'grep -A 3 TOKEN .env',
+    "rg --hidden -g '.env*' TOKEN",
+    'rg -f patterns .env',
+    "/bin/zsh -lc 'cat .netrc'",
+    "bash -lc 'cat .env*'",
+    "env FOO=1 /bin/zsh -lc 'grep -r BEGIN ~'",
+    'find . -name .env -exec cat {} +'
+  ])('counts %j', (command) => {
+    expect(commandReadsCredentials(command)).toBe(true)
+  })
+
+  it.each([
+    'git status',
+    'cat src/index.ts',
+    'ls -la ~/.ssh',
+    "find . -name '.env*'",
+    'rg event.key src',
+    'rg -n -t ts process.env src',
+    'grep -rn "//" src/a.ts',
+    'grep -rn "${" src',
+    'grep -A 3 ".*" a.txt',
+    "cat 'app/routes/$userId.tsx'",
+    "/bin/zsh -lc 'rg event.key src'",
+    "rg token -g '*.{ts,tsx}'"
+  ])('leaves %j alone', (command) => {
+    expect(commandReadsCredentials(command)).toBe(false)
+  })
+})
+
+describe('fileToolReadsCredentials', () => {
+  it('judges what a tool reads, not what it lists', () => {
+    const paths = ['/Users/me/.ssh']
+    expect(fileToolReadsCredentials({ toolName: 'Grep', paths, glob: undefined })).toBe(true)
+    expect(fileToolReadsCredentials({ toolName: 'LS', paths, glob: undefined })).toBe(false)
+    expect(fileToolReadsCredentials({ toolName: 'Grep', paths: [], glob: '*env*' })).toBe(true)
+  })
+})
