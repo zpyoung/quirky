@@ -3,7 +3,7 @@ import {
   type DecisionStatus,
   type ScopeDecisionStatusResult
 } from '../contracts/decision-status-v1'
-import { liaisonAnswersBy } from '../domain/workstream-liaison-fallback'
+import { liaisonAnswersBy } from '../domain/workstream-liaison-routing'
 import type { WorkstreamDecision, WorkstreamRecord } from '../domain/workstream-types'
 import type { WorkstreamsDb } from '../store/workstreams-db'
 

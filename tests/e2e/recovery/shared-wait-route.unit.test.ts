@@ -93,7 +93,7 @@ it.each([
     await tick(host, 'workstreams')
     expect(host.ledger.snapshot()).toEqual([])
 
-    host.advance(LIAISON_ROUTING_POLICY.ownerFallbackMs)
+    host.advance(LIAISON_ROUTING_POLICY.batchWindowMs)
     await tick(host, 'workstreams')
     await tick(host, 'workstreams')
     const card = onlyCard(host, projectKey)
@@ -439,12 +439,12 @@ it.each(
             ...filed,
             state: 'awaiting-liaison',
             responder: 'liaison',
-            respondBy: asked.requestedAt + LIAISON_ROUTING_POLICY.ownerFallbackMs,
+            respondBy: asked.requestedAt + LIAISON_ROUTING_POLICY.batchWindowMs,
             delivery: null
           }
     )
 
-    host.advance(LIAISON_ROUTING_POLICY.ownerFallbackMs)
+    host.advance(LIAISON_ROUTING_POLICY.batchWindowMs)
     // the limit has passed and the job has not run yet
     expect(await runWait(host, target)).toEqual(
       intercept
@@ -543,7 +543,7 @@ it('asks the owner a liaison question in a stopped workstream', async () => {
   db.updateWorkstreamCas({ ...stopped, status: 'stopped' }, stopped.revision)
   db.close()
 
-  host.advance(LIAISON_ROUTING_POLICY.ownerFallbackMs)
+  host.advance(LIAISON_ROUTING_POLICY.batchWindowMs)
   await tick(host, 'workstreams')
 
   expect(host.ledger.snapshot()).toMatchObject([{ id: onlyCard(host, projectKey) }])
@@ -561,7 +561,7 @@ it('leaves a question for a domain owner with that owner', async () => {
   db.updateWorkstreamCas({ ...saved, liaisonEnabled: false, decisions }, saved.revision)
   db.close()
 
-  host.advance(LIAISON_ROUTING_POLICY.ownerFallbackMs)
+  host.advance(LIAISON_ROUTING_POLICY.batchWindowMs)
   await tick(host, 'workstreams')
 
   expect(onlyWorkstream(host, projectKey).decisions).toMatchObject([{ state: 'awaiting-liaison' }])
@@ -665,7 +665,7 @@ it('still asks a handed-over question when a send to the coordinator never retur
   await panelAction(host, projectKey, 'liaison.toggle', { enabled: true })
   await panelAction(host, projectKey, 'rule.add', { text: 'Prefer the smaller change.' })
   await panelAction(host, projectKey, 'decision.request', { question: 'Second question' })
-  host.advance(LIAISON_ROUTING_POLICY.ownerFallbackMs)
+  host.advance(LIAISON_ROUTING_POLICY.batchWindowMs)
   let clock: ReturnType<typeof setTimeout> | undefined
   // the worker's clock is a file, so it has to move as real time does while the send hangs
   host.intercepts.set(SEND, () => {
@@ -829,7 +829,7 @@ it('asks you, not the liaison, again when a commit refused your approval', async
   const host = await askWithLiaison(LOCAL_WORKTREE, { attachWorkspace: true })
   // an advisory approval card has no commit of its own here, so it is given the one it was asked at
   bindCardToCommit(host, projectKey)
-  host.advance(LIAISON_ROUTING_POLICY.ownerFallbackMs)
+  host.advance(LIAISON_ROUTING_POLICY.batchWindowMs)
   await tick(host, 'workstreams')
   await host.answer(onlyCard(host, projectKey), 'approve', 'phone')
   host.headOid = 'b'.repeat(40)
@@ -953,7 +953,7 @@ it.each([
     const host = await ask(LOCAL_FOLDER)
     await failClose(host, projectKey)
 
-    host.advance(LIAISON_ROUTING_POLICY.ownerFallbackMs)
+    host.advance(LIAISON_ROUTING_POLICY.batchWindowMs)
     await tick(host, 'workstreams')
     expect(host.ledger.snapshot()).toEqual([])
 

@@ -1,7 +1,15 @@
 import { randomUUID } from 'node:crypto'
 import type { Context } from '@quirky/plugin-sdk'
 import { z } from 'zod'
-import { attachMemberArgs, createWorkstreamArgs, setTrackerArgs } from './workstream-tool-inputs'
+import {
+  attachMemberArgs,
+  createWorkstreamArgs,
+  passDecisionArgs,
+  requestDecisionArgs,
+  setSummaryArgs,
+  settleDecisionArgs,
+  setTrackerArgs
+} from './workstream-tool-inputs'
 import { applyAcceptedOwnerAnswers } from './domain/workstream-approval-sync'
 import type { WorkstreamClose } from './domain/workstream-close'
 import type { WorkstreamCoordination } from './domain/workstream-coordination'
@@ -136,6 +144,15 @@ export const WORKSTREAM_TOOL_CATALOG = [
         text: { type: 'string' },
         precedentId: { type: 'string' }
       }
+    }
+  },
+  {
+    name: 'workstreams_decision_pass',
+    description: 'Pass a decision waiting on the liaison to the owner.',
+    inputSchema: {
+      type: 'object',
+      required: ['id', 'decisionId'],
+      properties: { id: { type: 'string' }, decisionId: { type: 'string' } }
     }
   },
   {
@@ -370,19 +387,7 @@ export async function dispatchWorkstreamTool(
       )
     }
     case 'workstreams_decision_request': {
-      const parsed = z
-        .object({
-          id: z.string().min(1),
-          question: z.string().min(1),
-          operationId: z.string().min(1).optional(),
-          floor: z.enum(['scope-change', 'irreversible']).optional(),
-          options: z
-            .array(
-              z.object({ id: z.string(), label: z.string(), description: z.string().optional() })
-            )
-            .optional()
-        })
-        .parse(args)
+      const parsed = requestDecisionArgs.parse(args)
       return toolOutcome(
         noteUndelivered(
           await services.decisions.requestDecision({
@@ -411,15 +416,7 @@ export async function dispatchWorkstreamTool(
       if (!context.invocation) {
         return { ok: false, code: 'scope_denied', message: 'Caller identity is required.' }
       }
-      const parsed = z
-        .object({
-          id: z.string().min(1),
-          decisionId: z.string().min(1),
-          optionId: z.string().nullable().optional(),
-          text: z.string().nullable().optional(),
-          precedentId: z.string().nullable().optional()
-        })
-        .parse(args)
+      const parsed = settleDecisionArgs.parse(args)
       await applyAcceptedOwnerAnswers(context, services.db, req.projectKey)
       return toolOutcome(
         await services.decisions.settleDecision({
@@ -437,6 +434,16 @@ export async function dispatchWorkstreamTool(
         })
       )
     }
+    case 'workstreams_decision_pass': {
+      const { id, decisionId } = passDecisionArgs.parse(args)
+      const passed = await services.decisions.passToOwner({
+        operationId: `pass_${sha256Hex(JSON.stringify([id, decisionId]))}`,
+        projectKey: req.projectKey,
+        workstreamId: id,
+        decisionId
+      })
+      return toolOutcome(noteUndelivered(passed))
+    }
     case 'workstreams_rule_add':
       return services.decisions.addRule({
         projectKey: req.projectKey,
@@ -445,15 +452,7 @@ export async function dispatchWorkstreamTool(
         actor
       })
     case 'workstreams_summary_set': {
-      const parsed = z
-        .object({
-          id: z.string().min(1),
-          stand: z.string().min(1),
-          next: z.string().min(1),
-          risks: z.string().nullable().optional(),
-          reason: z.string().min(1)
-        })
-        .parse(args)
+      const parsed = setSummaryArgs.parse(args)
       return toolOutcome(
         services.coordination.setSummary({
           projectKey: req.projectKey,

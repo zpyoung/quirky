@@ -66,9 +66,9 @@ export function registerPluginMarketplaceHandlers(
   })
   ipcMain.handle('plugins:rollbackMarketplacePlugin', async (_event, args: unknown) => {
     const { pluginKey } = installedPluginSchema.parse(args)
-    await pluginService.deactivatePlugin(pluginKey)
     const result = await services.installer.rollback(pluginKey)
     if (result.ok) {
+      await pluginService.deactivatePlugin(pluginKey)
       await pluginService.refresh()
     }
     return result

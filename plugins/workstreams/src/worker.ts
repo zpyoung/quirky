@@ -9,7 +9,6 @@ import { applyOwnerResolutions, applyAcceptedOwnerAnswers } from './domain/works
 import { retryRefusedAsks } from './domain/workstream-decision-dispatch'
 import { WorkstreamDecisions } from './domain/workstream-decisions'
 import { WorkstreamLifecycle } from './domain/workstream-lifecycle'
-import { handOverdueDecisionsToOwner } from './domain/workstream-liaison-fallback'
 import { withinSyncDeadline } from './domain/workstream-sync-deadline'
 import { recoverInterruptedOrchestratorRestarts } from './domain/workstream-orchestrator-restart'
 import { publishWorkstreamUpdates } from './domain/workstream-updates'
@@ -280,7 +279,6 @@ export default definePlugin({
               await deliverPipelineHandoffs(services.db, syncContext.sessions, projectKey, () =>
                 Date.now()
               )
-              handOverdueDecisionsToOwner(services.db, projectKey, Date.now())
               await services.decisions.dispatchOpenQuestions(projectKey)
             } catch (error) {
               console.error('Could not sync Workstream answers', projectKey, error)

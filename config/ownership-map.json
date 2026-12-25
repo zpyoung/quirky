@@ -255,7 +255,7 @@
             "plugins/workstreams/src/worker-panel.ts",
             "plugins/workstreams/src/worker-tools.ts",
             "plugins/workstreams/src/domain/workstream-decision-delivery.ts",
-            "plugins/workstreams/src/domain/workstream-liaison-fallback.ts"
+            "plugins/workstreams/src/domain/workstream-liaison-routing.ts"
           ]
         }
       ],
@@ -264,7 +264,7 @@
         "A liaison needs a standing rule and cannot answer a question kept for the owner.",
         "A domain owner answers only a consultation that names its domain, and never one that has gone to the owner.",
         "An answer already accepted from Needs you is applied before a later one from the panel or a tool.",
-        "A question the liaison leaves for 10 minutes, or can no longer answer, moves to the owner. A consultation does not."
+        "A question the liaison leaves for 3 minutes, passes on or can no longer answer, moves to the owner. A consultation does not."
       ],
       "reviewRule": {
         "id": "rule:approval-settlement",
@@ -275,11 +275,16 @@
     {
       "id": "pipelines.stage-advance",
       "domain": "pipelines",
-      "revision": 2,
+      "revision": 3,
       "behavior": "Close a stage and open the next one",
       "aliases": ["stage-advance"],
       "authority": {
         "modules": [
+          {
+            "path": "plugins/pipelines/src/engine/stage-advance.ts",
+            "declares": ["advanceCurrentStage"],
+            "digest": "27860823b6621e4a0caff68c79ca889b75afe8aa993553a949194fe97c490a44"
+          },
           {
             "path": "plugins/pipelines/src/engine/stage-transitions.ts",
             "declares": [

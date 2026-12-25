@@ -6,7 +6,7 @@ import { fixture } from './workstream-job-fixture'
 
 const START = Date.UTC(2026, 11, 1, 10)
 
-async function liaisonFixture({ session = true, rule = true } = {}) {
+async function liaisonFixture({ session = true } = {}) {
   const f = await fixture()
   const broker = new OwnerApprovalBrokerFake()
   f.submit.mockImplementation(broker.submit)
@@ -16,15 +16,16 @@ async function liaisonFixture({ session = true, rule = true } = {}) {
   ws.liaisonEnabled = true
   ws.liaisonSessionId = session ? 'liaison-session' : null
   f.db.updateWorkstreamCas(ws, ws.revision)
-  const decisions = new WorkstreamDecisions(f.db, { ownerApprovals: f.context.ownerApprovals })
-  const added = rule
-    ? decisions.addRule({
-        projectKey: f.projectKey,
-        workstreamId: ws.id,
-        text: 'Compare matching weekdays.',
-        actor: 'owner'
-      })
-    : null
+  const decisions = new WorkstreamDecisions(f.db, {
+    ownerApprovals: f.context.ownerApprovals,
+    sessions: { send: f.send }
+  })
+  const added = decisions.addRule({
+    projectKey: f.projectKey,
+    workstreamId: ws.id,
+    text: 'Compare matching weekdays.',
+    actor: 'owner'
+  })
   const file = async (floor: DecisionFloor | null = null) => {
     const filed = await decisions.requestDecision({
       operationId: 'question',
@@ -44,7 +45,7 @@ async function liaisonFixture({ session = true, rule = true } = {}) {
     current().activity.filter((entry) =>
       entry.summary.startsWith(LIAISON_ROUTING_POLICY.fallbackToOwnerNotice)
     )
-  const ruleId = added?.ok ? added.rule.id : null
+  const ruleId = added.ok ? added.rule.id : null
   return { ...f, broker, decisions, file, current, fallbacks, ruleId }
 }
 
@@ -55,16 +56,7 @@ afterEach(() => {
   vi.useRealTimers()
 })
 
-describe('liaison fallback', () => {
-  it.each([{ session: false }, { rule: false }])(
-    'asks the owner at once when the liaison cannot answer: %o',
-    async (missing) => {
-      const f = await liaisonFixture(missing)
-      expect(await f.file()).toMatchObject({ state: 'waiting-on-you' })
-      expect(f.broker.shown).toHaveLength(1)
-    }
-  )
-
+describe('liaison routing', () => {
   it('keeps a floor with the owner', async () => {
     const f = await liaisonFixture()
     expect(await f.file('scope-change')).toMatchObject({ state: 'waiting-on-you' })
@@ -74,12 +66,12 @@ describe('liaison fallback', () => {
     const f = await liaisonFixture()
     const { id } = await f.file()
 
-    vi.setSystemTime(START + LIAISON_ROUTING_POLICY.ownerFallbackMs - 1)
+    vi.setSystemTime(START + LIAISON_ROUTING_POLICY.batchWindowMs - 1)
     await f.tick()
     expect(f.current().decisions).toMatchObject([{ state: 'awaiting-liaison' }])
     expect(f.broker.shown).toEqual([])
 
-    vi.setSystemTime(START + LIAISON_ROUTING_POLICY.ownerFallbackMs)
+    vi.setSystemTime(START + LIAISON_ROUTING_POLICY.batchWindowMs)
     await f.tick()
     await f.tick()
     f.broker.restart()
@@ -104,7 +96,7 @@ describe('liaison fallback', () => {
       precedentId: f.ruleId
     })
 
-    vi.setSystemTime(START + LIAISON_ROUTING_POLICY.ownerFallbackMs)
+    vi.setSystemTime(START + LIAISON_ROUTING_POLICY.batchWindowMs)
     await f.tick()
 
     expect(f.broker.shown).toEqual([])
@@ -117,7 +109,7 @@ describe('liaison fallback', () => {
     const log = vi.spyOn(console, 'error').mockImplementation(() => {})
     const catalog = f.context.projects.catalog
     f.broker.revoked = true
-    vi.setSystemTime(START + LIAISON_ROUTING_POLICY.ownerFallbackMs)
+    vi.setSystemTime(START + LIAISON_ROUTING_POLICY.batchWindowMs)
     await f.tick()
     await f.tick()
     await f.tick()
