@@ -266,6 +266,8 @@ for the Pipeline provider to acquire a Workstream scope, start an agent on the
 first stage, report the launch and release it on completion or rollback. These calls
 require `scope.acquire@1`, `scope.get@1`, `scope.startWorker@1`, `scope.report@1` and
 `scope.release@1` in the same project. `runs.start@2` also declares `scope.requestDecision@1`.
+All of them declare `inputs.open@1` of Project Resources, which that first stage asks for when it names
+[exact copies](../project-resources/README.md#exact-copies). Without it, a required copy asks the owner instead.
 The provider owns the scope lease. Listing definitions requires neither operation.
 
 Pipelines v1 returns a `pipeline-run` reference with a run ID and optional scope ID.
