@@ -7,6 +7,7 @@ import { contextRequestReportSchema } from '../chat-context/chat-context'
 import { checkEvidenceSchema, verificationChecklistSchema } from '../verification-checklist'
 import type { PI_BOLT_HARNESS_MODULES } from '../pi-bolt-harness-compatibility'
 import { REPORT_TEMPLATE_IDS } from './present-report'
+import type { DecisionDescriptor } from './report-templates/coding-template'
 import { TOOL_SELECTION_CONTRACT } from './tool-selection-contract'
 import { TRAJECTORY_CONTRACT } from './trajectory-module-contract'
 
@@ -111,6 +112,17 @@ const viewReceipt = z.object({
   template: z.enum(REPORT_TEMPLATE_IDS)
 })
 
+/** The question the rows of a report answer, for a module that can take a reply. */
+const decisionDescriptor = z.object({
+  v: z.literal(1),
+  choose: z.enum(['one', 'many']),
+  question: z.string(),
+  revision: z.string().nullable(),
+  options: z.array(z.object({ id: z.string(), label: z.string(), needs: z.array(z.string()) })),
+  recommended: z.string().nullable(),
+  omitted: count
+}) satisfies z.ZodType<DecisionDescriptor>
+
 /** The same call and report always name the same view, however often they are sent. */
 const presentCall = z.object({ callId: z.string().min(1).max(1024), report: z.unknown() })
 
@@ -125,7 +137,11 @@ export const PRESENT_CONTRACT = {
     publish: {
       params: presentCall,
       result: z.discriminatedUnion('status', [
-        z.object({ status: z.literal('shown'), receipt: viewReceipt }),
+        z.object({
+          status: z.literal('shown'),
+          receipt: viewReceipt,
+          decision: decisionDescriptor.optional()
+        }),
         z.object({
           status: z.literal('refused'),
           errors: z.array(z.object({ path: z.string(), message: z.string() }))

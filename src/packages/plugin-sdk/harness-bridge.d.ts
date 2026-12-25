@@ -74,7 +74,26 @@ export type ViewReceipt = {
   session: string
   viewId: string
   version: number
-  template: 'report.v1'
+  template:
+    | 'report.v1'
+    | 'decision.v1'
+    | 'review.v1'
+    | 'behavior-review.v1'
+    | 'plan.v1'
+    | 'benchmark.v1'
+}
+/** The question the rows of a report answer. It says what may be chosen, never what was. */
+export type DecisionDescriptor = {
+  v: 1
+  /** How many options an answer may name. */
+  choose: 'one' | 'many'
+  question: string
+  revision: string | null
+  /** The rows a person can see. `needs` are options that have to be chosen as well. */
+  options: { id: string; label: string; needs: string[] }[]
+  recommended: string | null
+  /** Rows that are not shown, so no answer covers them. */
+  omitted: number
 }
 type PresentCall = { callId: string; report: unknown }
 
@@ -170,7 +189,7 @@ export type HarnessModuleMessages = {
       publish: {
         params: PresentCall
         result:
-          | { status: 'shown'; receipt: ViewReceipt }
+          | { status: 'shown'; receipt: ViewReceipt; decision?: DecisionDescriptor }
           | { status: 'refused'; errors: { path: string; message: string }[] }
           | { status: 'unavailable' }
       }

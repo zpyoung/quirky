@@ -23,6 +23,8 @@ const TURN_END_LIMIT_MS = 5_000
 export type ChatCheckPlan = {
   /** As of the end of the turn that is running, if one is. */
   checklist(): Promise<VerificationChecklist | null>
+  /** As of now, for a reader in the middle of a turn. */
+  current(): Promise<VerificationChecklist | null>
   evidence(checkId: string): Promise<CheckEvidence | null>
   /** Asks for the permitted check that covers each file. It never says one ran. */
   linkTests(source: string, paths: readonly string[]): Promise<void>
@@ -54,11 +56,13 @@ function chatCheckPlan(
   },
   sessionId: string
 ): ChatCheckPlan {
+  const current = async () => (await service.judge(sessionId))?.checklist ?? null
   return {
     checklist: async () => {
       await observer.turnEnded(sessionId, TURN_END_LIMIT_MS)
-      return (await service.judge(sessionId))?.checklist ?? null
+      return current()
     },
+    current,
     evidence: (checkId) => service.evidence(sessionId, checkId),
     linkTests: async (source, paths) => {
       try {

@@ -8,10 +8,14 @@ import {
   reportTemplate,
   type ReportTemplateId
 } from '../../../shared/harness-bridge/present-report'
+import type { RecordedChecks } from '../../../shared/harness-bridge/report-templates/recorded-checks'
+import { withTimeout } from '../../../shared/promise-timeout-fallback'
 import { isPlainObject } from '../../../shared/view-spec/view-spec-check-state'
 import { defineHostModule, hostRequest, type HostModuleCall } from './host-module'
 
 const { requests } = PRESENT_CONTRACT
+// Judging a large repository takes a while, and the tool waits four seconds for its answer.
+const CHECKS_LIMIT_MS = 2000
 type PresentCall = z.infer<typeof requests.publish.params>
 type Published = z.infer<typeof requests.publish.result>
 type Receipt = Extract<Published, { status: 'shown' }>['receipt']
@@ -53,6 +57,9 @@ const receiptFor = (
   template: ReportTemplateId
 ): Receipt => ({ v: 1, session, viewId, version, template })
 
+const recordedChecks = async ({ checks }: HostModuleCall): Promise<RecordedChecks> =>
+  checks ? withTimeout<RecordedChecks>(checks.current(), CHECKS_LIMIT_MS, 'unreadable') : null
+
 async function publish(params: PresentCall, call: HostModuleCall): Promise<Published> {
   const adapted = adaptReport(params.report)
   if (!adapted.ok) {
@@ -61,13 +68,24 @@ async function publish(params: PresentCall, call: HostModuleCall): Promise<Publi
   if (!call.views) {
     return { status: 'unavailable' }
   }
-  const { spec, summary, template } = adapted
   const viewId = reportViewId(call.scope.session, params)
   await call.toolStarted(params.callId)
+  // Read after the call's row, so a check that ran just before it is already recorded.
+  const drawn = adapted.asksForChecks
+    ? adaptReport(params.report, await recordedChecks(call))
+    : adapted
+  if (!drawn.ok) {
+    return { status: 'refused', errors: drawn.errors }
+  }
+  const { spec, summary, template, decision } = drawn
   const opened = await call.views.open({ viewId, spec, summary, signal: call.signal })
   call.signal.throwIfAborted()
   return opened.ok
-    ? { status: 'shown', receipt: receiptFor(call, viewId, opened.version, template) }
+    ? {
+        status: 'shown',
+        receipt: receiptFor(call, viewId, opened.version, template),
+        ...(decision ? { decision } : {})
+      }
     : { status: 'unavailable' }
 }
 
