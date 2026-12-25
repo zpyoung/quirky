@@ -1,8 +1,8 @@
 {
   "version": 1,
   "id": "quirky-core-plugins",
-  "revision": 6,
-  "sourceRevision": "ce28153ca82b254cc0136120c9071f1ade15d242",
+  "revision": 7,
+  "sourceRevision": "960b567b7536ed302d60f756a1bd2bfb97f4cd44",
   "scope": {
     "project": "zpyoung/quirky",
     "member": {
@@ -199,17 +199,17 @@
           {
             "path": "plugins/workstreams/src/domain/workstream-decisions.ts",
             "declares": ["settleDecision"],
-            "digest": "b28133d48c5dee67c58f411044db2b0bb2449bd4dae768eab60a455692cb3522"
+            "digest": "dc265c2b0469300ba8afbbd21dfb9096a3f1264b0377d6cf328234120e763cea"
           },
           {
             "path": "plugins/workstreams/src/domain/workstream-decision-withdrawal.ts",
             "declares": ["withdrawDecisions", "withdrawLeaseDecisions"],
-            "digest": "ffdfb0c94ec6150d763bac5315d83dfbec577762067a629b9228cb14878da37a"
+            "digest": "121869e136ead0a39d3f9fd6df3c7b584f3b173d74979d9df45c2e3df42399c7"
           },
           {
             "path": "plugins/workstreams/src/domain/workstream-decision-event.ts",
             "declares": ["appendSettledEvent"],
-            "digest": "35da3d6a064e8a5c0cffdcd8038f5f1b33587eaafbfaee402a8a599d1e56ae79"
+            "digest": "2f28a0a7fe1a035872972d3a0f780bfb4f43d9beeda7a8e720ecf13e7be4445f"
           },
           {
             "path": "plugins/workstreams/src/contracts/scope-v1.ts",
