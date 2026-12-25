@@ -57,6 +57,23 @@ function replay(h: Harness) {
 }
 
 describe('adaptive loops on the host', () => {
+  it('leaves settings older builds cannot parse out of its saved decisions', async () => {
+    const h = createHarness({
+      checks: [PASS],
+      config: adaptiveConfig(adaptive(complete), {
+        checkpoints: { version: 1, explorationIterations: 2, recovery: 'ask' },
+        handoff: { version: 1, policy: 'clean' },
+        referee: { version: 1, mode: 'advise' }
+      })
+    })
+    await h.run()
+    const [decision] = decisions(h)
+    expect(decision?.basis.loop).toHaveProperty('adaptive')
+    for (const key of ['checkpoints', 'handoff', 'referee']) {
+      expect(decision?.basis.loop).not.toHaveProperty(key)
+    }
+  })
+
   it('improves a metric without a changed file and finishes at the target', async () => {
     const h = createHarness({
       config: adaptiveConfig(
