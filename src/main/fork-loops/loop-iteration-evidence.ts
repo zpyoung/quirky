@@ -1,5 +1,8 @@
 import { parseAgentTailMarkers, parseLoopMarkers } from '../../shared/fork-loops/loop-markers'
-import { protectedPathHits } from '../../shared/fork-loops/loop-progress'
+import {
+  PROTECTED_PATHS_UNVERIFIED,
+  protectedPathHits
+} from '../../shared/fork-loops/loop-progress'
 import type {
   CheckOutcome,
   EvaluatorVerdict,
@@ -200,9 +203,6 @@ export type GatherArgs = {
   signal: AbortSignal
   onPhase(phase: IterationPhase): void
 }
-
-export const PROTECTED_PATHS_UNVERIFIED =
-  'protected paths unverified: working tree snapshot unavailable'
 
 /**
  * Collects the evidence of a settled iteration: markers, tree diff, protected-path hits, the
