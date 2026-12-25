@@ -8,6 +8,7 @@ import {
 } from '../persistence/terminal-topology/terminal-pane-admission'
 import { openEditorFileThroughLayoutOwner } from '../runtime/files/editor-open-through-layout-owner'
 import type { WindowLayoutCommand } from '../runtime/runtime-layout-apply'
+import { newTabIn } from '../runtime/runtime-terminal-spawn-placement'
 import type { WorkspaceTabsRuntime } from './plugin-workspace-tabs-owner'
 
 /** The real tab layout rules over a session in memory. A terminal gets its pane but no shell. */
@@ -36,13 +37,17 @@ export function workspaceTabLayout() {
         { worktreeId, ...file },
         tabId
       ),
-    createTerminal: async (selector, { tabId, leafId }) => {
+    createTerminal: async (selector, options) => {
       const workspace = selector.replace(/^id:/, '')
+      const { tabId, leafId } = options
+      const { placement } = newTabIn(options)
+      const title = placement.kind === 'new-tab' ? placement.row?.customTitle : null
       const change = admitPaneToSession('local', layout.session, {
         type: 'createTerminalTab',
         workspace,
         tabId,
-        leafId
+        leafId,
+        ...(title ? { title } : {})
       })
       if (change.value === 'tab_closed') {
         throw new Error(change.value)

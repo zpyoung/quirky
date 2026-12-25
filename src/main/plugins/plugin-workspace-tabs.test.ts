@@ -280,6 +280,17 @@ it('finds a file that is open in the other split, and writes nothing', async () 
   expect(host.openEditorTabInBackground).not.toHaveBeenCalled()
 })
 
+it('finds a file that is open through a link in the workspace', async () => {
+  await symlink('plan.md', host.at('main/link.md'))
+  await host.userOpens('main/link.md')
+  expect(await host.find(file())).toEqual({ state: 'open' })
+  expect(await host.find(file('link.md'))).toEqual({ state: 'open' })
+  expect(await host.find(file('notes.md'))).toEqual({ state: 'absent' })
+  expect(await host.open(file('link.md'))).toEqual({ status: 'reused' })
+  expect(host.editors()).toEqual([expect.objectContaining({ path: host.at('main/link.md') })])
+  expect(host.openEditorTabInBackground).not.toHaveBeenCalled()
+})
+
 it("doesn't take the file of another Quirky for its own", async () => {
   await host.userOpens('main/plan.md', { runtimeEnvironmentId: 'server-1' })
   expect(await host.find(file())).toEqual({ state: 'absent' })
@@ -451,10 +462,14 @@ it('starts one empty terminal in the background and never a second one', async (
         tabId: expect.any(String),
         leafId: expect.any(String),
         presentation: 'background',
-        title: 'Server'
+        title: 'Server',
+        namesBackgroundTab: true
       }
     ]
   ])
+  const [, { tabId }] = host.createTerminal.mock.calls[0]!
+  const { tabs } = host.records().layout.workspaces['service::main']!
+  expect(tabs.find(({ id }) => id === tabId)).toMatchObject({ customTitle: 'Server' })
   expect(await host.startTerminal()).toEqual({ status: 'exists' })
   expect(await host.find(TERMINAL, { operationId: 'terminal-1' })).toEqual({ state: 'open' })
   expect(host.createTerminal).toHaveBeenCalledOnce()

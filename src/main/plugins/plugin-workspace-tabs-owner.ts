@@ -12,6 +12,7 @@ import {
 } from '../../shared/workspace-layout/workspace-layout-editor-tab-file'
 import type { LoadedWorkspaceLayout } from '../../shared/workspace-layout/workspace-layout-load-types'
 import type { QuirkyRuntimeService } from '../runtime/quirky-runtime'
+import { filesAsShown } from './editor-tab-symlinks'
 import type { ResolvedSnapshotWorkspace } from './plugin-source-snapshots'
 import type { TerminalPane, WorkspaceFile, WorkspaceTabsPort } from './plugin-workspace-tabs'
 
@@ -22,7 +23,11 @@ export type WorkspaceTabsRuntime = Pick<
 > & {
   createTerminal: (
     workspaceSelector: string,
-    options: TerminalPane & { presentation: 'background'; title: string }
+    options: TerminalPane & {
+      presentation: 'background'
+      title: string
+      namesBackgroundTab: true
+    }
   ) => Promise<{ isReattach?: true }>
 }
 
@@ -67,6 +72,9 @@ export function workspaceTabsOwner(
     }
   }
 
+  const shownIn = (worktreeId: string, files: WorkspaceFile[]) =>
+    filesAsShown(runtime.workspaceTabRecords(worktreeId)?.layout.workspaces[worktreeId], files)
+
   return {
     async find(workspaceId, items) {
       const worktreeId = layoutKey(workspaceId)
@@ -86,6 +94,10 @@ export function workspaceTabsOwner(
           pages.set(item, found)
         }
       }
+      const files = await shownIn(
+        worktreeId,
+        items.flatMap((item) => (item.kind === 'file' && item.file ? [item.file] : []))
+      )
       const records = runtime.workspaceTabRecords(worktreeId)
       return {
         neverOpened: records !== null && isNeverOpened(records, worktreeId),
@@ -104,7 +116,8 @@ export function workspaceTabsOwner(
           // The desktop app opens these through the tab layout, with or without a window.
           const missing = desktop ? {} : { reason: 'no_window' as const }
           if (item.kind === 'file') {
-            const tab = editorTab(records, worktreeId, item.file, item.tabId)
+            const file = item.file && (files.get(item.file) ?? item.file)
+            const tab = editorTab(records, worktreeId, file, item.tabId)
             return tab ? { state: 'open', ...tab } : { state: 'absent', ...missing }
           }
           const state = item.pane ? terminalState(records, item.pane) : 'absent'
@@ -123,6 +136,8 @@ export function workspaceTabsOwner(
         if ('status' in item) {
           return item
         }
+        const shown =
+          item.kind === 'file' ? (await shownIn(worktreeId, [item.file])).get(item.file) : undefined
         const records = runtime.workspaceTabRecords(worktreeId)
         if (!records) {
           return unavailable('offline')
@@ -136,7 +151,7 @@ export function workspaceTabsOwner(
             .page({ worktreeId, url, browserPageId: tabId, create: true })
             .then(openedPage, () => unavailable('no_answer'))
         }
-        const tab = editorTab(records, worktreeId, item.file, tabId)
+        const tab = editorTab(records, worktreeId, shown ?? item.file, tabId)
         if (tab) {
           return { status: 'reused', ...tab }
         }
@@ -182,7 +197,8 @@ export function workspaceTabsOwner(
           const { isReattach } = await runtime.createTerminal(`id:${worktreeId}`, {
             ...pane,
             presentation: 'background',
-            title
+            title,
+            namesBackgroundTab: true
           })
           return { status: isReattach ? 'exists' : 'started' }
         } catch (error) {
