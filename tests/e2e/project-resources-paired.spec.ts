@@ -219,7 +219,10 @@ async function readOnPhone(base: string, repository: string) {
     const previewed = await invoke('presets.preview', { presetId, place })
     expect(previewed).toContain('no_window')
     expect(previewed).toContain(savedLink.label)
-    expect(previewed).not.toMatch(/release-desk|folder:|"digest"|"runId"|"operationId"|step_/)
+    // Each resource names the project that this phone was given. Its place stays unnamed.
+    expect(previewed.replaceAll(`"projectKey":"${folder}"`, '')).not.toMatch(
+      /release-desk|folder:|"digest"|"runId"|"operationId"|step_/
+    )
 
     const { id: startId, digest } = startedTask
     const run = { runId: `run_${randomUUID()}` }
@@ -416,7 +419,8 @@ test('a client that was cut off during a preview sees what the host opened since
         client = await launchPairedElectronClient(offer, test.info(), 'paired presets')
         await setEveryDeviceProjects(host.app, resources, [project, folder])
         const owner = `runtime:${client.environmentId}` as const
-        const frame = await openOnHostTab(client.page, worktree, owner)
+        const { page } = client
+        const frame = await openOnHostTab(page, worktree, owner)
         await showScope(frame, folder)
         await press(frame, 'Project home')
         await press(presetsIn(frame), `Preview ${savedPreset.name}`)
@@ -425,27 +429,34 @@ test('a client that was cut off during a preview sees what the host opened since
           [savedLink.label, 'Will open']
         ])
 
-        proxy.cut('reset')
-        // This one is on its way when the link is gone.
+        // This one may be on its way when the link is gone.
         await press(frame, 'Refresh')
+        proxy.cut('reset')
+        const lost = page.getByText('This host’s plugin panel is unavailable.', { exact: true })
+        await expect(lost).toBeVisible({ timeout: 30_000 })
         await openEverything(host.page, { projectKey: folder, presetId, place: folder })
         proxy.restore()
 
         await expect(async () => {
-          await press(frame, 'Refresh')
-          await settled(frame)
-          // A panel that was drawn again after the outage starts from the list.
-          const preview = presetsIn(frame).getByRole('button', {
-            name: `Preview ${savedPreset.name}`,
-            exact: true
-          })
-          if (await preview.isVisible()) {
-            await preview.dispatchEvent('click')
+          if (await lost.isVisible()) {
+            await page.getByRole('button', { name: 'Reload', exact: true }).click()
           }
-          await expect(presetsIn(frame).locator('li[data-outcome="reuse"]')).toHaveCount(2, {
-            timeout: 10_000
-          })
+          await expect(frame.locator('#scope')).toBeVisible({ timeout: 10_000 })
         }).toPass({ timeout: 120_000 })
+        await showScope(frame, folder)
+        const goHome = frame.getByRole('button', { name: 'Project home', exact: true })
+        const preview = presetsIn(frame).getByRole('button', {
+          name: `Preview ${savedPreset.name}`,
+          exact: true
+        })
+        // The panel may come back to the list or to the home it showed.
+        await expect(async () => {
+          if (await goHome.isVisible()) {
+            await goHome.dispatchEvent('click')
+          }
+          await expect(preview).toBeVisible({ timeout: 10_000 })
+        }).toPass({ timeout: 60_000 })
+        await preview.dispatchEvent('click')
         await expectPreview(frame, [
           [plan, 'Already open'],
           [savedLink.label, 'Already open']

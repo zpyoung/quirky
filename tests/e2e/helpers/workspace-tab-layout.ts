@@ -121,15 +121,33 @@ export async function arrangeTabs(page: Page, workspaceId: string, root: string)
       }
       store.getState().pinTab(tab.id)
       open('package.json', 'json', { preview: true, targetGroupId: left })
-      store.getState().setTabGroupSplitRatio(workspaceId, '', 0.62)
       store.getState().focusGroup(workspaceId, left)
       return edited
     },
     { workspaceId, root, draft: DRAFT }
   )
-  const { tabs, groups, splits } = await readTabLayout(page, workspaceId)
+  // Main owns the ratios, so one that only the window has is lost with main's next frame.
+  await expect
+    .poll(
+      () =>
+        page.evaluate(
+          (workspace) =>
+            window.api.runtime.call({
+              method: 'layout.apply',
+              params: {
+                command: { type: 'setGroupRatios', workspace, ratios: [{ path: '', ratio: 0.62 }] }
+              }
+            }),
+          workspaceId
+        ),
+      { timeout: 15_000 }
+    )
+    .toMatchObject({ ok: true, result: { ok: true } })
+  await expect
+    .poll(async () => (await readTabLayout(page, workspaceId)).splits)
+    .toMatchObject({ type: 'split', ratio: 0.62 })
+  const { tabs, groups } = await readTabLayout(page, workspaceId)
   expect(groups).toHaveLength(2)
-  expect(splits).toMatchObject({ type: 'split', ratio: 0.62 })
   expect(tabs.filter(({ isPinned }) => isPinned)).toHaveLength(1)
   expect(tabs.filter(({ isPreview }) => isPreview)).toHaveLength(1)
   return { draftId }
