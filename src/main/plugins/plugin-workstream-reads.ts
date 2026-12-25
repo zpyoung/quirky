@@ -12,6 +12,7 @@ import {
   dispatchScopedExecutionSnapshot,
   type ExecutionSnapshotsPort
 } from './plugin-execution-snapshots'
+import { isLoopWork, loopWorkCauseOf, type LoopWorkPort } from './plugin-loop-work'
 import { sendPluginRequest, type RequestScope } from './plugin-requests'
 import type { PluginWorkerController } from './plugin-worker-controller'
 import { approvedCatalog, type ProjectIdentities } from './plugin-project-scopes'
@@ -59,6 +60,32 @@ const request = z.object({
   name: z.string(),
   input: z.record(z.string(), z.unknown())
 })
+const refusedRequest = z.union([
+  z.object({ available: z.literal(false) }),
+  z.object({ available: z.literal(true), result: z.object({ status: z.literal('refused') }) })
+])
+
+function scopeRequestOf({ name, projectKey, input }: z.infer<typeof request>) {
+  const { operationId } = input
+  return name === 'scope.acquire' && typeof operationId === 'string'
+    ? { projectKey, operationId }
+    : null
+}
+
+/** Ties a granted scope to the loop that asked for it, before its plugin hears of the grant. */
+function settleScopeRequest(
+  loops: NonNullable<ReturnType<LoopWorkPort>>,
+  { projectKey, operationId }: { projectKey: string; operationId: string },
+  response: unknown
+): void {
+  const held = heldLease.safeParse(response)
+  if (held.success) {
+    loops.scopeGranted(projectKey, operationId, held.data.result.lease.leaseId)
+  } else if (refusedRequest.safeParse(response).success) {
+    loops.scopeRefused(projectKey, operationId)
+  }
+}
+
 /** Refuses a scoped read the same way as before, and logs which check refused it so a failed start can be traced. */
 function refuseScopedRead(
   check: string,
@@ -92,6 +119,7 @@ export class PluginWorkstreamReads {
       find: (key: string) => ValidDiscoveredPlugin | undefined
       approved: (plugin: ValidDiscoveredPlugin) => boolean
       ensure?: PluginWorkerController['ensure']
+      loopWork?: LoopWorkPort
     }
   ) {}
 
@@ -99,6 +127,13 @@ export class PluginWorkstreamReads {
   async send(consumer: ValidDiscoveredPlugin, input: unknown, scope?: RequestScope) {
     const parsed = request.safeParse(input)
     const worker = parsed.success && parsed.data.name === 'scope.startWorker' ? parsed.data : null
+    const cause = loopWorkCauseOf(scope)
+    const loops = this.ports.loopWork?.() ?? null
+    const acquired = parsed.success ? scopeRequestOf(parsed.data) : null
+    if (acquired) {
+      loops?.scopeRequested(acquired.projectKey, acquired.operationId, cause)
+    }
+    const loopWork = isLoopWork(cause) ? { loopWork: cause } : null
     const response = await sendPluginRequest(
       consumer,
       input,
@@ -109,13 +144,20 @@ export class PluginWorkstreamReads {
       worker
         ? {
             check: () => scope?.check(),
+            ...loopWork,
             authorizeSessionLaunch: (params) =>
               this.authorizeWorker(consumer, worker.projectKey, worker.input, params, () =>
                 scope?.check()
               )
           }
-        : undefined
+        : loopWork
+          ? // a start outlives the command that asked for it, as it does without a loop
+            { check: () => {}, ...loopWork }
+          : undefined
     )
+    if (acquired && loops) {
+      settleScopeRequest(loops, acquired, response)
+    }
     this.observe(consumer, this.ports.find('quirky.workstreams'), input, response)
     return response
   }

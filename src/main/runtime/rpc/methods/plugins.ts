@@ -1,3 +1,4 @@
+import { loopWorkCauseFor } from './fork-loops/service-binding'
 import { rpcCallerOperationKey } from '../rpc-caller-identity'
 import { WorkflowPreferencesParams } from '../../../../shared/rpc-contract/agent-session-workflow-params'
 import { workflowPreferences } from '../../../native-chat/workflows/chat-host'
@@ -505,7 +506,8 @@ export const PLUGIN_METHODS = [
           ? () => context.runtime.verifiedTerminalAgent(context.orchestrationCompatibilityEvidence)
           : undefined,
         undefined,
-        request.method === 'call' ? context.orchestrationCaller : undefined
+        request.method === 'call' ? context.orchestrationCaller : undefined,
+        request.method === 'call' ? loopWorkCauseFor(context) : undefined
       )
     }
   }),

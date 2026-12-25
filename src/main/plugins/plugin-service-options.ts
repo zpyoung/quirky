@@ -5,6 +5,7 @@ import type { ValidDiscoveredPlugin } from './plugin-discovery'
 import type { AgentUsagePort } from './plugin-agent-usage'
 import type { CheckRunsPort } from './plugin-check-reconciler'
 import type { LoopHistoryPort } from './plugin-loop-history'
+import type { LoopWorkPort } from './plugin-loop-work'
 import type { PluginExecutionLeaseRegistry } from './plugin-execution-leases'
 import type { PluginCaptures } from './plugin-captures'
 import type { PluginProjectActivity } from './plugin-project-activity'
@@ -77,6 +78,8 @@ export type PluginServiceOptions = {
   workspaces?: WorkspacesPort
   sessions?: SessionsPort
   loopStarts?: LoopStartsPort
+  /** Charges a loop for what plugins start for it. */
+  loopWork?: LoopWorkPort
   publishResourceViewCard?: PublishResourceViewCard
   executionLeases?: PluginExecutionLeaseRegistry
   ownerApprovals?: PluginOwnerApprovalBroker

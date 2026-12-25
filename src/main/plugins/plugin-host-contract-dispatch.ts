@@ -13,6 +13,7 @@ import {
   type ExecutionLeaseMethod,
   type PluginExecutionLeaseRegistry
 } from './plugin-execution-leases'
+import { loopWorkCauseOf, type LoopWorkPort } from './plugin-loop-work'
 import type { LoopHistoryPort } from './plugin-loop-history'
 import {
   dispatchScopedOwnerApproval,
@@ -243,6 +244,7 @@ export type GenericHostPorts = {
   workspaces?: WorkspacesPort
   sessions?: SessionsPort
   loopStarts?: LoopStartsPort
+  loopWork?: LoopWorkPort
   executionLeases?: PluginExecutionLeaseRegistry
   ownerApprovals?: PluginOwnerApprovalBroker
   ownerApprovalsPort?: OwnerApprovalsPort
@@ -271,6 +273,9 @@ export type GenericHostContractDeps = {
   approvals: PluginOwnerApprovalBroker
   ownerApprovalsPort?: OwnerApprovalsPort
   authorizeSessionLaunch?: RequestScope['authorizeSessionLaunch']
+  loopWork?: LoopWorkPort
+  /** Of the command that makes the call. */
+  scope?: RequestScope
   /** Whether any plugin that is on keeps child work, which a lease must then respect. */
   hasChildWork: () => boolean
   callStore: (method: string, input: unknown) => Promise<unknown>
@@ -385,7 +390,8 @@ export function dispatchGenericHostContractMethod(
       check,
       deps.authorizeSessionLaunch,
       deps.projectGrants,
-      childTasks
+      childTasks,
+      { host: deps.loopWork?.() ?? null, cause: loopWorkCauseOf(deps.scope) }
     )
   }
   const startMethod = asReviewedStartMethod(method)

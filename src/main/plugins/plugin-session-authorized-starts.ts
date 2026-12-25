@@ -5,6 +5,9 @@ import {
   type SessionContinueChatResult
 } from '../../shared/plugins/session-continuation'
 import type { SessionLaunchParams } from '../../shared/plugins/session-operations'
+import type { LoopWorkCause, NestedRun } from '../fork-loops/loop-nested-work'
+import type { NestedAddress } from '../fork-loops/loop-nested-work-store'
+import type { LoopWorkPort } from './plugin-loop-work'
 import type { PluginChildTasks } from './plugin-child-task-owner'
 import type { ValidDiscoveredPlugin } from './plugin-discovery'
 import type { PluginExecutionLeaseRegistry } from './plugin-execution-leases'
@@ -23,6 +26,8 @@ export type StartScope = {
   authorizeSessionLaunch?: RequestScope['authorizeSessionLaunch']
   grants?: ProjectGrantsSource
   childTasks?: Pick<PluginChildTasks, 'launchProblem' | 'continueProblem'>
+  /** Charges the loop that the start belongs to; `host` is null where no loops run. */
+  loopWork?: { host: ReturnType<LoopWorkPort>; cause: LoopWorkCause | undefined }
 }
 
 /** Checks the grant again; answers the project the workspace belongs to. */
@@ -90,9 +95,13 @@ async function startInScope<Result extends StartResult>(
   if (childProblem) {
     return refuse('scope_denied', childProblem)
   }
+  const loops = scope.loopWork?.host ?? null
+  const recorded =
+    params.leaseId || loops
+      ? await port.recordedLaunch?.(plugin.pluginKey, resolved, params.projectKey)
+      : undefined
+  check()
   if (params.leaseId) {
-    const recorded = await port.recordedLaunch?.(plugin.pluginKey, resolved, params.projectKey)
-    check()
     if (recorded === 'mismatch') {
       return refuse(reusedCode, 'This operation already started a session with different settings.')
     }
@@ -108,9 +117,39 @@ async function startInScope<Result extends StartResult>(
       return refuse(leaseCheck.code, leaseCheck.reason)
     }
   }
-  const started = await start(resolved)
-  const parsed = result.parse(started.result)
+  // a repeated request finds the agent it already paid for
+  const admission =
+    recorded === undefined || recorded === 'none'
+      ? await loops?.begin({
+          origin: {
+            kind: 'plugin',
+            pluginKey: plugin.pluginKey,
+            projectKey: params.projectKey,
+            operationId: params.operationId,
+            leaseId: params.leaseId ?? null
+          },
+          agent: params.agent,
+          model: params.model ?? null,
+          cause: scope.loopWork?.cause
+        })
+      : undefined
+  if (admission?.status === 'refused') {
+    return refuse('scope_denied', admission.reason)
+  }
+  const paid = admission?.status === 'paid' ? admission.run : null
+  const { started, parsed } = await start(resolved)
+    .then((answer) => ({ started: answer, parsed: result.parse(answer.result) }))
+    .catch((error: unknown) => {
+      paid?.lost()
+      throw error
+    })
+  if (parsed.status === 'refused') {
+    paid?.notStarted()
+  }
   try {
+    if (paid && parsed.status === 'started' && !(await paid.started())) {
+      throw new Error('The loop that asked for this agent was stopped.')
+    }
     const confirmed = await authorizeStart(params, scope)
     if (
       confirmed.projectKey !== resolved.projectKey ||
@@ -146,6 +185,17 @@ async function startInScope<Result extends StartResult>(
   return parsed
 }
 
+function chatAddress(sessionId: string, workspaceId: string): NestedAddress {
+  return {
+    surface: 'chat',
+    sessionId,
+    handle: sessionId,
+    paneKey: null,
+    workspaceId,
+    startedAt: new Date().toISOString()
+  }
+}
+
 /** One more message in a chat, under the grant, lease and child checks its start had. */
 export async function continueAuthorizedChat(
   params: SessionContinueChatParams,
@@ -156,7 +206,10 @@ export async function continueAuthorizedChat(
   if (!hasSessionGrant(plugin, projectKey, grants)) {
     throw new Error('scope_denied')
   }
-  const admission: { launched: SessionLaunchParams | null } = { launched: null }
+  const admission: { launched: SessionLaunchParams | null; paid: NestedRun | null } = {
+    launched: null,
+    paid: null
+  }
   const admit = async (launched: SessionLaunchParams): Promise<ContinueRefusal | null> => {
     await authorizeStart(launched, scope)
     const childProblem = await childTasks?.continueProblem(launched)
@@ -176,12 +229,36 @@ export async function continueAuthorizedChat(
         return { status: 'refused', code: 'lease_denied', reason: lease.reason }
       }
     }
+    const charge = await scope.loopWork?.host?.begin({
+      origin: {
+        kind: 'plugin',
+        pluginKey: plugin.pluginKey,
+        projectKey,
+        operationId,
+        leaseId: leaseId ?? null
+      },
+      agent: launched.agent,
+      model: launched.model ?? null,
+      cause: scope.loopWork.cause,
+      continues: chatAddress(sessionId, launched.workspaceId)
+    })
+    if (charge?.status === 'refused') {
+      return { status: 'refused', code: 'not_ready', reason: charge.reason }
+    }
+    admission.paid = charge?.status === 'paid' ? charge.run : null
     admission.launched = launched
     return null
   }
-  const result = sessionContinueChatResult.parse(
-    await port.continueChat(plugin.pluginKey, params, admit)
-  )
+  const result = await port
+    .continueChat(plugin.pluginKey, params, admit)
+    .then((answer) => sessionContinueChatResult.parse(answer))
+    .catch((error: unknown) => {
+      admission.paid?.lost()
+      throw error
+    })
+  if (result.status === 'refused') {
+    admission.paid?.notStarted()
+  }
   const { launched } = admission
   // Without an admission an earlier call sent it, and only its answer was asked for.
   if (result.status === 'refused' || !launched) {
@@ -189,6 +266,12 @@ export async function continueAuthorizedChat(
     return result
   }
   try {
+    if (
+      admission.paid &&
+      !(await admission.paid.started(chatAddress(sessionId, launched.workspaceId)))
+    ) {
+      throw new Error('The loop that asked for this agent was stopped.')
+    }
     await authorizeStart(launched, scope)
     if (await childTasks?.continueProblem(launched)) {
       throw new Error('scope_denied')

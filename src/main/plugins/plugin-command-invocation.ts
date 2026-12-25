@@ -19,6 +19,8 @@ import type {
 } from '../../shared/plugins/plugin-host-protocol'
 import { PluginHostServiceError } from './plugin-host-method-bindings'
 import type { ValidDiscoveredPlugin } from './plugin-discovery'
+import type { LoopWorkCause } from '../fork-loops/loop-nested-work'
+import { isLoopWork } from './plugin-loop-work'
 import type { AgentChat, RequestScope } from './plugin-requests'
 
 export function assertPluginWorkerCommand(plugin: ValidDiscoveredPlugin, commandId: string): void {
@@ -156,11 +158,12 @@ export function scopedToolCaller(
   return { ...caller, projectKeys: [projectKey], ...relatedReadProjects(plugin, caller) }
 }
 
-/** What only the host knows about the caller: how to verify its agent or bot, and its chat. */
+/** What only the host knows: how to verify the caller's agent or bot, its chat, and who pays. */
 export type CommandHostScope = [
   verifyAgent?: VerifyToolAgent,
   checkBot?: () => void,
-  chat?: AgentChat
+  chat?: AgentChat,
+  loopWork?: LoopWorkCause
 ]
 
 export async function invokePluginCommand(
@@ -172,7 +175,8 @@ export async function invokePluginCommand(
   requester?: Caller,
   resolver?: ToolSourceResolver,
   checkBot?: () => void,
-  chat?: AgentChat
+  chat?: AgentChat,
+  loopWork?: LoopWorkCause
 ) {
   const caller = requester && withoutPanelStamp(requester)
   if (caller?.kind === 'bot') {
@@ -262,7 +266,11 @@ export async function invokePluginCommand(
       throw new Error('scope_denied')
     }
   }
-  const hostScope: [undefined?, RequestScope?] = chat ? [undefined, { check: () => {}, chat }] : []
+  const work = isLoopWork(loopWork) ? { loopWork } : {}
+  const hostScope: [undefined?, RequestScope?] =
+    chat || work.loopWork
+      ? [undefined, { check: () => {}, ...(chat ? { chat } : {}), ...work }]
+      : []
   const answering =
     authenticated && caller
       ? handle.invokeCommand(
@@ -274,7 +282,12 @@ export async function invokePluginCommand(
           },
           ...hostScope
         )
-      : handle.invokeCommand(commandId, args)
+      : work.loopWork
+        ? handle.invokeCommand(commandId, args, undefined, undefined, {
+            check: () => {},
+            ...work
+          })
+        : handle.invokeCommand(commandId, args)
   const result = await answering.catch((error: unknown) => {
     throw caller?.kind === 'paired-device' ? pairedDeviceError(error) : error
   })

@@ -110,7 +110,8 @@ export class PluginWorkflows {
       executionSnapshots,
       ensure,
       approved,
-      find: (key) => this.active.get(key)?.plugin
+      find: (key) => this.active.get(key)?.plugin,
+      loopWork: genericHostPorts?.loopWork
     })
   }
   async purge(plugin: ValidDiscoveredPlugin) {
@@ -314,6 +315,7 @@ export class PluginWorkflows {
             approvals: this.approvals,
             ...this.sourceOwners,
             authorizeSessionLaunch: scope?.authorizeSessionLaunch,
+            scope,
             hasChildWork: () => [...this.active.values()].some((a) => usesChildTasks(a.plugin)),
             callStore: call
           },

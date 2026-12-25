@@ -188,7 +188,8 @@ export async function dispatchScopedSessionOperation(
   check: () => void,
   authorizeSessionLaunch?: RequestScope['authorizeSessionLaunch'],
   grants?: ProjectGrantsSource,
-  childTasks?: StartScope['childTasks']
+  childTasks?: StartScope['childTasks'],
+  loopWork?: StartScope['loopWork']
 ): Promise<unknown> {
   if (!port) {
     throw new Error('unsupported_contract')
@@ -201,7 +202,8 @@ export async function dispatchScopedSessionOperation(
     check,
     authorizeSessionLaunch,
     grants,
-    childTasks
+    childTasks,
+    loopWork
   }
   switch (method) {
     case 'sessions.launch': {
