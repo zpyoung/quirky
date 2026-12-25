@@ -7,7 +7,7 @@ import { withLanguageServers } from './shared-language-servers.mjs'
 import { blocks, call } from './told-tool-calls.mjs'
 
 /** In the order the manifest, the host and the extension have them. */
-const ALL_MODULES = [
+export const ALL_MODULES = [
   'run-summary',
   'check-plan',
   'check-correction',
@@ -18,9 +18,9 @@ const ALL_MODULES = [
   'present',
   'language-tools'
 ]
-const RECALL = 'quirky_recall_output'
-const FINDER = 'quirky_find_tools'
-const PI_TOOLS = ['read', 'bash', 'edit', 'write', 'grep', 'find']
+export const RECALL = 'quirky_recall_output'
+export const FINDER = 'quirky_find_tools'
+export const PI_TOOLS = ['read', 'bash', 'edit', 'write', 'grep', 'find']
 const NARROWED = ['read', 'grep', 'find', FINDER]
 /** What is left of the language tools for exploring. */
 const NAVIGATION = LANGUAGE_TOOLS.filter((name) => name !== 'quirky_diagnostics')
@@ -36,7 +36,7 @@ const EDITED = 'src/retry.js'
 /** The end of what the check below prints about a failure. A shorter log leaves these lines out. */
 const LEFT_OUT = '  attempt 7 waited 70 ms\n  attempt 8 waited 80 ms'
 /** The checklist's workspace with a check whose log is long enough to be sent shorter. */
-const LOGGED_FILES = {
+export const LOGGED_FILES = {
   'quirky.yaml': FILES['quirky.yaml'].replace('sh check.sh', 'bin/vitest'),
   [EDITED]: FILES[EDITED],
   'bin/vitest': `#!${process.execPath}
@@ -55,8 +55,8 @@ setTimeout(() => process.exit(fails ? 1 : 0), 500)
 `
 }
 
-const write = (content) => call('write', { path: EDITED, content: `${content}\n` })
-const CHECK = call('bash', { command: `bin/vitest ${EDITED}` })
+export const write = (content) => call('write', { path: EDITED, content: `${content}\n` })
+export const CHECK = call('bash', { command: `bin/vitest ${EDITED}` })
 const reviewing = (title) =>
   call('present', {
     template: 'review.v1',
@@ -68,7 +68,7 @@ const reviewing = (title) =>
   })
 
 const saidIn = (body) => blocks(body).flatMap(({ type, text }) => (type === 'text' ? [text] : []))
-const resultsIn = (body) =>
+export const resultsIn = (body) =>
   blocks(body).flatMap(({ type, content }) =>
     type === 'tool_result' ? [Array.isArray(content) ? content[0].text : content] : []
   )
@@ -78,11 +78,13 @@ const holds = ({ content }, type) =>
 /** Whether this request is the first to carry a correction, or that one sent again. */
 const carriesCorrection = (body) =>
   saidIn(body).at(-1).startsWith(CORRECTION) && !holds(body.messages.at(-1), 'tool_result')
+export const correctionsIn = (chat) => chat.requests().filter(carriesCorrection)
+export const toolsIn = ({ tools }) => tools.map(({ name }) => name).toSorted()
 const holdsShortened = (body) => resultsIn(body).some(isShortened)
 
 /** Plays the steps a message spells out, one reply each, and those of `correct` for a correction.
  *  A message that spells out nothing gets one bare call. */
-function playsSteps(correct) {
+export function playsSteps(correct) {
   return ({ body }) => {
     const { messages } = body
     const said = saidIn(body).at(-1)
@@ -176,7 +178,6 @@ async function everyModuleWorks(chat, refuseOnce, options) {
   const does = (...steps) => says(JSON.stringify(steps))
   const edit = (content) => does([write(content)])
   const last = () => chat.requests().at(-1)
-  const toolsIn = ({ tools }) => tools.map(({ name }) => name).toSorted()
   const pinsIn = (body) => JSON.stringify(body).split(PIN).length - 1
   const sends = async (tools, pins) => {
     await says('Is the chat still working?')
@@ -194,7 +195,7 @@ async function everyModuleWorks(chat, refuseOnce, options) {
       const row = await currentRow(chat)
       return row?.checklist.correction
     })
-  const corrections = () => chat.requests().filter(carriesCorrection)
+  const corrections = () => correctionsIn(chat)
   /** What a report shows of the check that is corrected. */
   const checkIn = async (title) => {
     const view = views(await chat.rows()).findLast((each) => each.title === title)
@@ -422,7 +423,7 @@ export const allModulesTraceCases = [
         async () => (await currentRow(chat))?.checklist.correction
       )
       assert.equal(outcome, 'passed')
-      assert.equal(chat.requests().filter(carriesCorrection).length, 2)
+      assert.equal(correctionsIn(chat).length, 2)
       await chat.settled(1)
 
       const requests = (await chat.events()).filter(({ type }) => type === 'usage')

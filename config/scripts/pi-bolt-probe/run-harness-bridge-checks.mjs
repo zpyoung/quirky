@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { allModulesCases } from './all-modules-cases.mjs'
+import { allModulesRequestCases } from './all-modules-request-cases.mjs'
 import {
   buildExtension,
   eventually,
@@ -424,7 +425,8 @@ const cases = [
   },
   ...pinnedContextCases({ reply, untestedVersion: UNTESTED_VERSION }),
   untestedLanguageToolsCase(UNTESTED_VERSION),
-  ...allModulesCases
+  ...allModulesCases,
+  ...allModulesRequestCases
 ]
 
 function versionAfter(version) {
