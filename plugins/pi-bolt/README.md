@@ -43,9 +43,14 @@ part of the Quirky app**. Until you allow it, Pi-Bolt chats use Quirky's built-i
 The plugin also brings an extension that Quirky can load into Pi-Bolt. Its modules are all off
 until you turn them on, and the agent works the same without them:
 
-| Module        | What it does                                              | Access |
-| ------------- | --------------------------------------------------------- | ------ |
-| `run-summary` | Counts each run's tool calls and shows the chat's totals. | Reads  |
+| Module        | What it does                                                                        | Access |
+| ------------- | ----------------------------------------------------------------------------------- | ------ |
+| `run-summary` | Counts each run's tool calls and shows the chat's totals.                           | Reads  |
+| `present`     | Gives the agent a `present` tool that shows a short report with tables and numbers. | Writes |
+
+`present` counts as writing because it adds a tool to the chat, so it never runs on an untested
+version. It changes no files. If another of your extensions has a tool named `present`, that one
+stays and this one isn't added.
 
 Choose **Review** on **Modules inside Pi-Bolt** in Settings → Plugins. On a server with no window,
 run this there:
