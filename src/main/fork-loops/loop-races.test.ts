@@ -209,7 +209,7 @@ describe('what every client sees of the latest race', () => {
     world.unseenLanes.add(1)
     const race = await connect(world).race()
     expect(race.state).toBe('kept')
-    expect(world.agents[0]?.isAlive).toBe(true)
+    expect(world.agents.filter(({ isAlive }) => isAlive)).toMatchObject([{ lane: 1 }])
 
     const host = connect(world)
     await host.races.recover(LOOP)
