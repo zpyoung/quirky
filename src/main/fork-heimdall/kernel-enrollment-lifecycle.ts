@@ -1,4 +1,5 @@
 import type { EnrollmentAuthorizationScope } from '../../shared/fork-heimdall/kind-contract'
+import { latestHaltWasExplicitDisarm } from '../../shared/fork-heimdall/ledger-queries'
 import type { WatcherLedger } from '../../shared/fork-heimdall/ledger-types'
 import type {
   AuthorizedEnrollment,
@@ -48,14 +49,6 @@ export function activateInsertedEnrollment(
   dependencies.publish()
 }
 
-function latestHaltWasExplicitDisarm(ledger: WatcherLedger): boolean {
-  const halt = ledger.entries.findLast(
-    (entry) =>
-      entry.kind === 'escalation' &&
-      (entry.escalationKind.startsWith('park-') || entry.escalationKind === 'control-disarm')
-  )
-  return halt?.kind === 'escalation' && halt.escalationKind === 'control-disarm'
-}
 function validateEnrollment(
   kind: RegisteredWatcherKind,
   candidate: AuthorizedEnrollment,

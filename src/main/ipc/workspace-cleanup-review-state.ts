@@ -9,6 +9,7 @@ import {
 import type { WorkspaceCleanupBlocker } from '../../shared/workspace-cleanup'
 import { getWorkItemByOwnerRepo } from '../github/client/fetch/get-work-item'
 import { ownerRepoFromPullRequestUrl } from '../github/client/github-exec-scope'
+import { getLocalProjectGhExecOptions } from '../project-runtime-git-options'
 import {
   resolveWorkspaceCleanupWorktreeGitRoute,
   type WorkspaceCleanupGitRoute
@@ -48,10 +49,7 @@ export async function readWorkspaceCleanupReviewState(args: {
           cached.number,
           'pr',
           null,
-          {
-            admissionTier: 'background',
-            ...(repo.ghAccount ? { ghAccount: repo.ghAccount } : {})
-          },
+          { ...getLocalProjectGhExecOptions(repo), admissionTier: 'background' },
           signal
         ),
       WORKSPACE_CLEANUP_GIT_READ_TIMEOUT_MS,

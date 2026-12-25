@@ -18,7 +18,8 @@ import {
   prMergeMethodSettings,
   prRepoIdentity,
   prReviewList,
-  prUserList
+  prUserList,
+  reviewMergeDependency
 } from './github-pr-entity-reply-schema'
 import {
   salvagedFiniteNumber,
@@ -134,6 +135,8 @@ const pullRequestSchema = z
     mergeStateStatus: salvagedNullableText('mergeStateStatus'),
     headSha: salvagedText('headSha'),
     prRepo: prRepoIdentity('prRepo'),
+    baseRefName: salvagedText('baseRefName'),
+    mergeDependency: reviewMergeDependency('mergeDependency'),
     mergeMethodSettings: prMergeMethodSettings('mergeMethodSettings')
   })
   .transform((pr): PRInfo | null =>
@@ -155,6 +158,8 @@ const pullRequestSchema = z
           mergeStateStatus: pr.mergeStateStatus,
           headSha: pr.headSha,
           prRepo: pr.prRepo,
+          ...(pr.baseRefName ? { baseRefName: pr.baseRefName } : {}),
+          ...(pr.mergeDependency ? { mergeDependency: pr.mergeDependency } : {}),
           mergeMethodSettings: pr.mergeMethodSettings
         }
   )

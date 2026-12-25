@@ -39,6 +39,10 @@ export const LoopObservationSchema = z
 export type LoopObservation = z.infer<typeof LoopObservationSchema>
 export type NewLoopObservation = Omit<LoopObservation, 'seq' | 'round'>
 
+/** Why an evaluator gave no verdict when only another iteration can. Matched in stored rows. */
+export const JUDGED_WORKSPACE_CHANGED =
+  'the workspace may have changed since the iteration it judges'
+
 export const ProgressVerdictSchema = z.enum([
   'progress',
   'no-material-change',

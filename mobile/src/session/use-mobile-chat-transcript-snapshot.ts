@@ -8,6 +8,7 @@ import {
 } from '../../../src/shared/native-chat-types'
 import { readScreenSnapshot, saveScreenSnapshot } from '../cache/screen-snapshot'
 import { deviceRowKey } from '../device-store/device-rows'
+import { AVATAR_HOST_NOTE_PRESENTATION } from '../avatar/avatar-refresh-transcript'
 import type { MobileNativeChatSession } from './use-mobile-native-chat-session'
 
 const transcriptSchema = z.array(
@@ -16,7 +17,9 @@ const transcriptSchema = z.array(
     role: z.enum(NATIVE_CHAT_ROLES),
     source: z.enum(NATIVE_CHAT_SOURCES),
     timestamp: z.number().nullable(),
-    blocks: z.array(z.object({ type: z.literal('text'), text: z.string() }))
+    blocks: z.array(
+      z.object({ type: z.literal('text'), text: z.string(), presentation: z.string().optional() })
+    )
   })
 )
 
@@ -80,7 +83,15 @@ export function useMobileChatTranscriptSnapshot(args: {
         }
         const text = block.text.slice(0, Math.min(16_000, remaining))
         remaining -= text.length
-        return [{ type: 'text' as const, text }]
+        // without its mark, Quirky's own note would come back as words you sent
+        const { presentation } = block
+        return [
+          {
+            type: 'text' as const,
+            text,
+            ...(presentation === AVATAR_HOST_NOTE_PRESENTATION ? { presentation } : {})
+          }
+        ]
       })
       if (blocks.length > 0) {
         tail.push({
