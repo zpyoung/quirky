@@ -86,7 +86,7 @@ function agentStartInput(store: IssueStore, id: string, input: unknown) {
 }
 
 const starts = ['start.plan', 'start.approve', 'start.cancel', 'pipeline.list']
-const reads = ['lookup', 'search', 'changes']
+const reads = ['lookup', 'search', 'changes', 'capture']
 const requests = ['propose', 'outcome', 'link', 'reserve', 'commit', 'release']
 const reviews = ['approval.list', 'approval.decide']
 async function invoke(context: Context, id: string, input: unknown, tool = false) {

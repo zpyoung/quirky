@@ -2,6 +2,7 @@ import { definePlugin, type Context } from '@quirky/plugin-sdk'
 import { z } from 'zod'
 import { pipelineDefinitionSchema } from './domain/pipeline-schema'
 import { PipelineRunStore } from './engine/run-store'
+import { runOutputs } from './history/captured-records'
 import { syncProjectUsage } from './history/usage-sync'
 import { DefinitionLibrary, LibraryError } from './library/definition-library'
 import { PipelinesDb } from './store/pipelines-db'
@@ -103,7 +104,7 @@ async function handlePanelRead(context: Context, rawInput: unknown) {
     })
     .parse(rawInput)
   const opened = await openContextDb(context)
-  const { db, library, history, approved } = opened
+  const { db, library, history, runs, approved } = opened
   try {
     const projectKey = requireProject(approved, input.projectKey)
     if (input.view === 'test-commands') {
@@ -166,7 +167,9 @@ async function handlePanelRead(context: Context, rawInput: unknown) {
         throw new Error('invalid_request')
       }
       await syncProjectUsage(context, history, projectKey)
-      return history.getRunDetail(projectKey, input.runId)
+      const run = runs.getRun(projectKey, input.runId)
+      const detail = history.getRunDetail(projectKey, input.runId)
+      return run && detail ? { ...detail, outputs: runOutputs(run) } : detail
     }
     return { tierOverrides: library.getTierOverrides(projectKey) }
   } finally {

@@ -1,4 +1,10 @@
-import { invoke, onPanelSlot, registerView } from '@quirky/plugin-sdk/panel'
+import {
+  captureDestination,
+  invoke,
+  offerCapture,
+  onPanelSlot,
+  registerView
+} from '@quirky/plugin-sdk/panel'
 import {
   definitionProblem,
   followDefinition,
@@ -39,7 +45,8 @@ const state = {
   busy: false,
   launchError: '',
   historyError: '',
-  operationId: null
+  operationId: null,
+  saveTo: null
 }
 
 const scopeSelect = document.getElementById('project-scope')
@@ -101,7 +108,10 @@ async function loadOverview() {
   const version = ++overviewVersion
   const projectKey = state.projectKey
   statusLine.textContent = 'Loading…'
-  const data = await invoke('panel.read', { projectKey, view: 'overview' })
+  const [data, saveTo] = await Promise.all([
+    invoke('panel.read', { projectKey, view: 'overview' }),
+    captureDestination()
+  ])
   const preflight = state.workspaceId
     ? await invoke('panel.action', {
         projectKey,
@@ -112,6 +122,7 @@ async function loadOverview() {
   if (version !== overviewVersion || projectKey !== state.projectKey) {
     return
   }
+  state.saveTo = saveTo
   state.preflight = preflight
   state.scopes = data.scopes || []
   state.definitions = data.definitions || []
@@ -650,6 +661,25 @@ function renderLibrary() {
   ])
 }
 
+/** Offers a run or one of its outputs for saving elsewhere, or null when nothing can take it. */
+function saveButton(record) {
+  const { projectKey, saveTo } = state
+  return (
+    saveTo &&
+    el('button', {
+      type: 'button',
+      text: saveTo.title,
+      onClick: async () => {
+        const { type, id, title } = record
+        if (!(await offerCapture({ projectKey, title, record: { type, id } }))) {
+          state.historyError = t.saveFailed
+          render()
+        }
+      }
+    })
+  )
+}
+
 function renderHistory() {
   const filtered = state.runs.filter(
     (r) =>
@@ -692,6 +722,11 @@ function renderHistory() {
         el('strong', {
           text: `${state.selectedRunDetail.run.pipelineName} (${state.selectedRunDetail.run.runId}) · ${formatCost(t, state.selectedRunDetail.run.cost)}`
         }),
+        saveButton({
+          type: 'run',
+          id: state.selectedRunDetail.run.runId,
+          title: state.selectedRunDetail.run.pipelineName
+        }),
         state.selectedRunDetail.run.status === 'running'
           ? el('button', {
               type: 'button',
@@ -730,7 +765,12 @@ function renderHistory() {
             })
           : null,
         state.historyError ? el('p', { role: 'alert', text: state.historyError }) : null,
-        ...state.selectedRunDetail.stages.map((stage) => renderRunStage({ el, t }, stage))
+        ...state.selectedRunDetail.stages.map((stage) =>
+          renderRunStage(
+            { el, t, outputs: state.selectedRunDetail.outputs || [], saveButton },
+            stage
+          )
+        )
       ])
     : el('div', { className: 'card' }, [
         el('p', { text: 'Select a run to inspect stages and costs.' })
@@ -853,6 +893,8 @@ async function openPendingSlot() {
   if (!state.projects.some((p) => p.key === projectKey)) {
     return
   }
+  // A saved run or output names its run first.
+  const [, runId] = /^(?:run|output):([^/]+)/.exec(resourceId || '') ?? []
   viewTouched = true
   state.projectKey = projectKey
   scopeSelect.value = projectKey
@@ -868,7 +910,7 @@ async function openPendingSlot() {
   state.launchError = ''
   state.historyError = ''
   state.tab =
-    slotId === 'workspace-pipeline-runs' || slotId === 'workspace-pipeline-badge'
+    runId || slotId === 'workspace-pipeline-runs' || slotId === 'workspace-pipeline-badge'
       ? 'history'
       : 'library'
   state.definitions = []
@@ -876,6 +918,10 @@ async function openPendingSlot() {
   state.runs = []
   render()
   await loadOverview()
+  if (runId) {
+    await loadRunDetail(runId)
+    return
+  }
   viewRoot.querySelector('[aria-label="Run on"]')?.focus()
 }
 

@@ -158,6 +158,12 @@
     ],
     "provides": [
       {
+        "name": "captures.resolve",
+        "version": 1,
+        "handler": "provide.captures.resolve",
+        "consumers": ["quirky.project-resources"]
+      },
+      {
         "name": "definitions.list",
         "version": 1,
         "handler": "provide.definitions.list",
