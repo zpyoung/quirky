@@ -236,16 +236,18 @@ export class ChatLanguageTools {
       .map(([, given]) => given)
       .toReversed()
     const wanted = paths.length > 0 ? paths : edited.slice(0, LANGUAGE_TOOLS_LIMITS.files)
-    if (automatic && (await this.isTooMuchToCheck(signal))) {
+    // Taken now: a stop that comes before the first file must end this check too.
+    const stop = AbortSignal.any([signal, this.running.signal])
+    if (automatic && (await this.isTooMuchToCheck(stop))) {
       return { files: [], unchecked: edited.length }
     }
     const budget = AbortSignal.timeout(CHECK_MS)
     const files: LanguageToolsFile[] = []
     for (const given of wanted) {
       try {
-        files.push(await this.checkFile(given, missedEdits, AbortSignal.any([signal, budget])))
+        files.push(await this.checkFile(given, missedEdits, AbortSignal.any([stop, budget])))
       } catch (error) {
-        if (signal.aborted || !budget.aborted) {
+        if (stop.aborted || !budget.aborted) {
           throw error
         }
         files.push({ ...refused('timed_out'), path: given })

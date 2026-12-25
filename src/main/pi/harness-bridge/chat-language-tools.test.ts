@@ -329,6 +329,17 @@ it('drops what is under way when it is stopped, and leaves another chat’s ques
   expect(language.running).toHaveLength(1)
 })
 
+it('takes no server back for a check that had not reached one when it was stopped', async () => {
+  await write(FILES)
+  const chat = chatIn()
+  await chat.edit('src/app.ts', `${APP}const mine: string = 1\n`)
+  // Still finding out how large the workspace is.
+  const checking = chat.check([], { automatic: true })
+  chat.tools.stop(new Error('module-off'))
+  await expect(checking).rejects.toThrow('module-off')
+  expect(language.running).toHaveLength(0)
+})
+
 it('goes by Git’s rules in a repository inside a folder, not by names such as build', async () => {
   const project = '{"compilerOptions":{"strict":true,"types":[]}}'
   await write({

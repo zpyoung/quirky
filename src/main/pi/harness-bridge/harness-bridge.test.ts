@@ -368,6 +368,22 @@ describe('calls', () => {
     ])
   })
 
+  it('lets no module act that was turned off while its call waited for a run', async () => {
+    const on = new Set(['run-summary'])
+    const { bridge, extension } = await connected({ enabled: () => on })
+    extension.call('event', { run: 1 })
+    extension.call('event', { id: 'event-2', run: 3 })
+    // Refused at once, so the one before it has arrived and waits.
+    await extension.next('nack', 'event-2')
+    on.clear()
+    bridge.modulesChanged()
+    bridge.runStarted('turn-1')
+    await expect(extension.next('nack', 'call-1')).resolves.toMatchObject({
+      error: { code: 'module-off' }
+    })
+    expect(records.eventPayloads('chat-1', 'run-summary', 'run-finished')).toEqual([])
+  })
+
   it('stores and acts on a repeated event once, across connections too', async () => {
     const { socket, extension } = await connected()
     extension.call('event')
