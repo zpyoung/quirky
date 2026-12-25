@@ -202,3 +202,26 @@ it('stops the plugin’s refresh with the question', async () => {
   expect(cancel?.[2]).toBe('cancel_refresh')
   expect(cancel?.[3]).toEqual({ operationId: refresh?.[3].operationId })
 })
+
+const refused = (reason: string): ImpactProviderAnswer => ({
+  status: 'ok',
+  value: { status: 'unavailable', reason }
+})
+
+it('waits for a snapshot when others hold all that the plugin may open', async () => {
+  const { ask, call } = setup(many)
+  call.mockResolvedValueOnce(refused('too_many_handles'))
+  await expect(ask()).resolves.toMatchObject({ status: 'ok' })
+})
+
+it('asks for a smaller part of a workspace that takes too long to read, and says so', async () => {
+  const { ask, call } = setup(many)
+  call.mockResolvedValueOnce(refused('timed_out'))
+  await expect(ask()).rejects.toThrow('building')
+  const { gaps } = await ask()
+  expect(gaps).toEqual(['code outside src, because reading all of it took too long'])
+  const parts = call.mock.calls.flatMap(([, , operation, { within }]) =>
+    operation === 'refresh_index' ? [within] : []
+  )
+  expect(parts).toEqual([undefined, 'src'])
+})

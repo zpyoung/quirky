@@ -230,7 +230,8 @@ version 1.1.0 and granted to the chat's project or folder. The plugin owns the i
   function whose type the compiler infers from changed code. A long one goes on
   with a cursor, and a step can be opened on its own. If the source, the index or the grant changes, both end.
 - The first question indexes the workspace, which takes minutes in one with many thousand files. If the plugin
-  has no room for all of it, the folder around the edits or the path is indexed instead, and the answer says so.
+  has no room for all of it or reading it takes too long, the folder around the edits or the path is indexed
+  instead, and the answer says so.
 - The same answer isn't sent twice in a row: the agent is told that nothing changed. After a compaction that took the
   answer away it is sent in full again.
 - Without the plugin or its grant the agent doesn't have these tools, and Pi-Bolt's strip says why. A grant given or taken

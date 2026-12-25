@@ -66,13 +66,19 @@ const unavailable = (reason: ImpactRefusal, detail?: string): ImpactUnavailable 
   reason,
   ...(detail === undefined ? {} : { detail })
 })
-const TOO_LARGE = 'quota_exceeded'
+/** After these a smaller part may still be indexed, as in a behavior comparison. */
+const TOO_LARGE = new Map([
+  ['quota_exceeded', 'the index has no room for all of it'],
+  ['timed_out', 'reading all of it took too long']
+])
 const isStart = ({ shown }: HeldStep) => shown.direction === 'start'
 const quarter = CHANGE_IMPACT_LIMITS.answerBytes / 4
 
 export class ChatChangeImpact {
   private readonly held = new Map<string, Held>()
   private readonly scope = new IndexScope()
+  /** The plugin's reason for the last part that was too large. */
+  private tooLarge: string | undefined
 
   constructor(
     private readonly source: ImpactProviderSource,
@@ -126,12 +132,13 @@ export class ChatChangeImpact {
         : edits?.find(({ path }) => isScriptFile(path))?.path
       const part = this.scope.around(around || null)
       if (part === null) {
-        return unavailable('not-indexed', TOO_LARGE)
+        return unavailable('not-indexed', this.tooLarge)
       }
       const view: IndexPart = part ? { within: part } : {}
       try {
         const now = await index.refresh(view, signal)
-        if (now.status === 'unavailable' && now.detail === TOO_LARGE) {
+        if (now.status === 'unavailable' && TOO_LARGE.has(now.detail ?? '')) {
+          this.tooLarge = now.detail
           this.scope.doesNotFit(part)
           // The next question goes on with a smaller part, or says that there is none.
           return { status: 'building', done: 0, total: 0 }
@@ -147,7 +154,7 @@ export class ChatChangeImpact {
           return unavailable('not-found')
         }
         if (part) {
-          change.gaps.push(`code outside ${part}, because the index has no room for all of it`)
+          change.gaps.push(`code outside ${part}, because ${TOO_LARGE.get(this.tooLarge ?? '')}`)
         }
         if (edits && missedEdits) {
           change.gaps.push('files changed by anything but the edit and write tools')
