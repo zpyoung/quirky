@@ -23,6 +23,7 @@ import type {
   NativeChatSettledTurns
 } from '../../../src/shared/native-chat-turn-status'
 import type { NativeChatTurnJournal } from '../../../src/shared/native-chat-turn-membership'
+import type { StructuredAgentLatestWorkflow } from '../../../src/shared/structured-agent-session-latest-workflow'
 import type { NativeChatResolvedPrompt } from '../../../src/shared/native-chat-resolution-receipt'
 import { colors } from '../theme/mobile-theme'
 import { useMobileColorScheme } from '../theme/use-mobile-color-scheme'
@@ -102,6 +103,7 @@ type Props = ComposerTrayProps & {
   settledTurns?: NativeChatSettledTurns | null
   /** Structured lane: the journal that places each row in its turn. */
   turnJournal?: NativeChatTurnJournal | null
+  latestWorkflow?: StructuredAgentLatestWorkflow
   receipts?: ReadonlyMap<string, NativeChatResolvedPrompt> | null
   actionablePromptIds?: readonly string[]
   /** Interrupt a provider turn (Stop takes the composer's Send slot). */
@@ -210,6 +212,7 @@ export function MobileNativeChatView({
   workingStartedAt,
   settledTurns,
   turnJournal = null,
+  latestWorkflow,
   receipts = null,
   actionablePromptIds,
   onStop,
@@ -278,10 +281,7 @@ export function MobileNativeChatView({
   // `data` is the list source: folded transcript + synthetic streaming bubble +
   // route-owned accepted echoes. Memoize on the same deps so the
   // downstream autoscroll effects/`renderItem` keep referential stability.
-  const workflow = useMobileWorkflow(
-    useContext(MobileNativeChatItemSourceContext),
-    turnJournal?.items
-  )
+  const workflow = useMobileWorkflow(useContext(MobileNativeChatItemSourceContext), latestWorkflow)
   const { data } = useMemo(
     () =>
       buildMobileNativeChatTransientData({

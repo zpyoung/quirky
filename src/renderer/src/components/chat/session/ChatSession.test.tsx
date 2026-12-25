@@ -8,12 +8,15 @@ import type * as StructuredClient from '@/runtime/structured-agent-session-clien
 import { resetStructuredAgentSessionReadOwnersForTests } from '../../native-chat/structured-agent-session-read-owner'
 import {
   approvalRow,
+  FAKE_HOST_CAPABILITIES,
   fakeHost,
   journalRow,
   replyRow,
   userRow
 } from '../../native-chat/use-structured-agent-session-fake-host.test-support'
 import type { AgentJournalSubmission } from '../../../../../shared/agent-session-journal-types'
+import { CHAT_WORKFLOW_CAPABILITY } from '../../../../../shared/plugins/chat-workflow'
+import type { WorkflowSnapshot } from '../../../../../shared/rpc-contract/agent-session-workflow-params'
 import type { ComposerProps } from '../composer/composer-types'
 import { QueuedList } from '../composer/QueuedList'
 import { ChatSession } from './ChatSession'
@@ -285,6 +288,80 @@ describe('ChatSession', () => {
     await waitFor(() =>
       expect(screen.queryByText(/Waiting for the agent to acknowledge this message/)).toBeNull()
     )
+  })
+
+  it("shows and follows a workflow that started before the chat's loaded rows", async () => {
+    const instanceId = '6f1c2f0e-3f0a-4c56-9d8e-0a4f5d1b7c11'
+    const step = (revision: number, question: string): WorkflowSnapshot => ({
+      instanceId,
+      revision,
+      active: true,
+      suspended: false,
+      paused: false,
+      draft: {},
+      route: {
+        pluginKey: 'quirky.brainstorm',
+        generation: '1',
+        revision: '1',
+        workflow: {
+          id: 'brainstorm',
+          slashCommand: 'brainstorm',
+          title: 'Brainstorm',
+          handler: 'brainstorm',
+          schemaVersion: 1,
+          surfaces: ['composer', 'transcript'],
+          tools: [{ id: 'ask', description: 'Ask', input: 'json' }]
+        }
+      },
+      view: {
+        version: 1,
+        title: 'Brainstorm',
+        stepId: `step-${revision}`,
+        blocks: [{ id: 'ask', title: question }]
+      }
+    })
+    const workflowRow = (revision: number) =>
+      journalRow(
+        'workflow',
+        1,
+        {
+          kind: 'plugin-workflow',
+          version: 1,
+          sessionId: 'session',
+          provider: 'codex',
+          pluginKey: 'quirky.brainstorm',
+          workflowId: 'brainstorm',
+          instanceId,
+          revision,
+          payload: {}
+        },
+        { revision }
+      )
+    let current = step(4, 'Who is it for?')
+    fakeHost.start({
+      items: [
+        userRow('u2', 9, 'newer question'),
+        ...Array.from({ length: 300 }, (_, index) =>
+          journalRow(`t${index}`, index + 10, {
+            kind: 'turn',
+            turnId: `t${index}`,
+            state: 'completed'
+          })
+        )
+      ],
+      older: [workflowRow(4)],
+      capabilities: [...FAKE_HOST_CAPABILITIES, CHAT_WORKFLOW_CAPABILITY],
+      answer: (method) => (method === 'agentSession.workflow.read' ? current : undefined)
+    })
+    open()
+
+    expect(await screen.findByText('Who is it for?')).toBeInTheDocument()
+
+    await waitFor(() => expect(fakeHost.subscribed()).toBe(true))
+    current = step(5, 'What should it cost?')
+    act(() => fakeHost.batch([workflowRow(5)]))
+    expect(await screen.findByText('What should it cost?')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Load older messages' })).toBeInTheDocument()
   })
 
   it('stops the running turn', async () => {

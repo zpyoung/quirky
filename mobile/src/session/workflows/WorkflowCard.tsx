@@ -9,7 +9,7 @@ import {
 } from '../../../../src/shared/rpc-contract/agent-session-workflow-params'
 import type { ChatEvent, ChatValues, ChatView } from '../../../../src/shared/plugins/chat-workflow'
 import { createWorkflowDraftQueue } from '../../../../src/shared/plugins/workflow-draft-queue'
-import type { AgentJournalRenderItem } from '../../../../src/shared/agent-session-journal-types'
+import type { StructuredAgentLatestWorkflow } from '../../../../src/shared/structured-agent-session-latest-workflow'
 import type { AgentSessionHistoryResult } from '../../../../src/shared/agent-session-wire'
 import { structuredAgentSessionPayloadFingerprint } from '../../../../src/shared/structured-agent-session-mutation'
 import type { RpcClient } from '../../transport/rpc-client'
@@ -30,12 +30,11 @@ type LocalDraft = { client: RpcClient; key: string; values: ChatValues }
 
 export function useMobileWorkflow(
   source: { client: RpcClient; sessionId: string } | null,
-  items: readonly AgentJournalRenderItem[] | undefined
+  latestWorkflow: StructuredAgentLatestWorkflow | undefined
 ) {
   const language = useMobileUiLocale()
   const client = source?.client
   const sessionId = source?.sessionId
-  const revision = items?.findLast((item) => item.body.kind === 'plugin-workflow')?.revision
   const [routes, catalog] = useState<WorkflowRoute[]>([])
   const [includePanel] = useState(canRenderWorkflowPanels)
   const [loaded, set] = useState<{ client: RpcClient; sessionId: string; data: WorkflowSnapshot }>()
@@ -87,7 +86,7 @@ export function useMobileWorkflow(
     }
   }, [client, sessionId, language])
   useEffect(() => {
-    if (!client || !sessionId || (!revision && !updated)) {
+    if (!client || !sessionId || (!latestWorkflow && !updated)) {
       return
     }
     const request = ++readRequest.current
@@ -108,7 +107,7 @@ export function useMobileWorkflow(
     return () => {
       readRequest.current++
     }
-  }, [client, sessionId, revision, updated, includePanel])
+  }, [client, sessionId, latestWorkflow, updated, includePanel])
   const artifact = useCallback(
     async (id: string) => {
       if (!client) {
