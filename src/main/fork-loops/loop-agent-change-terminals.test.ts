@@ -1,15 +1,17 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { PtyLivenessVerdict } from '../../shared/pty-liveness-verdict'
 import { createAgentChangeTerminals } from './loop-agent-change-terminals'
+import type { LoopDriverRuntime } from './loop-driver-types'
 import { closeHarnessDatabases, createHarness, type Harness } from './loop-driver.test-support'
 
 afterEach(closeHarnessDatabases)
 
 const OLD = { tabId: 'tab-0', paneKey: 'tab-0:leaf-0', ptyId: 'pty-0' }
 
-function terminalsOf(h: Harness) {
+function terminalsOf(h: Harness, runtime: LoopDriverRuntime = h.runtime) {
   return createAgentChangeTerminals({
     ...h.deps,
+    runtime,
     now: () => h.state.clock,
     watch: () => ({
       onBlocked: vi.fn(),
@@ -95,6 +97,18 @@ describe('closing a new agent that is not needed', () => {
     expect(await terminalsOf(h).closeUnused(OLD)).toBe(false)
     expect(h.runtime.closeTerminalTab).not.toHaveBeenCalled()
   })
+  it('leaves it open when someone gave it a task before a restart', async () => {
+    const h = createHarness({})
+    const row = { paneKey: OLD.paneKey, state: 'done' as const, prompt: 'explain the parser' }
+    const runtime = { ...h.runtime, getAgentStatusRowsForPane: () => [row] }
+    expect(await terminalsOf(h, runtime).closeUnused(OLD)).toBe(false)
+    expect(h.runtime.closeTerminalTab).not.toHaveBeenCalled()
+
+    // an agent that only started reports itself too, without a prompt
+    const started = { ...runtime, getAgentStatusRowsForPane: () => [{ ...row, prompt: '' }] }
+    expect(await terminalsOf(h, started).closeUnused(OLD)).toBe(true)
+  })
+
   it.each<[PtyLivenessVerdict, boolean]>([
     [{ status: 'live', ptyIds: ['pty-0'] }, false],
     [{ status: 'exited' }, true]

@@ -100,7 +100,11 @@ export function createAgentChangeTerminals(deps: TerminalDeps): LoopAgentChangeP
         return verdict === null || verdict === 'exited'
       }
       const wasTypedIn = inputAttribution.userInputSince?.(pane.ptyId, 0) ?? false
-      return !wasTypedIn && !isInUse(pane) && (await stop(pane)) === 'gone'
+      // typing is forgotten in a restart, but the loop never gave this agent a prompt itself
+      const hadPrompt = pane.paneKey
+        ? (runtime.getAgentStatusRowsForPane?.(pane.paneKey).some(({ prompt }) => prompt) ?? false)
+        : false
+      return !wasTypedIn && !hadPrompt && !isInUse(pane) && (await stop(pane)) === 'gone'
     }
   }
 }

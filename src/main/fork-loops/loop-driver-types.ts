@@ -37,7 +37,12 @@ import type { LoopStore } from './loop-store'
 import type { LoopSessionTotals } from './loop-usage'
 
 export type LoopAgentStatusRow = TerminalInputStatusRow &
-  Partial<Pick<AgentStatusIpcPayload, 'receivedAt' | 'providerSessionOnly' | 'restoredUnconfirmed'>>
+  Partial<
+    Pick<
+      AgentStatusIpcPayload,
+      'prompt' | 'receivedAt' | 'providerSessionOnly' | 'restoredUnconfirmed'
+    >
+  >
 
 export type LoopTargets = {
   workspace: LoopWorkspaceTarget
