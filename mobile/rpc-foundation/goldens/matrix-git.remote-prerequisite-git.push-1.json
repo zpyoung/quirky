@@ -4,21 +4,7 @@
   "family": "git.remote-prerequisite",
   "namedDeltas": [],
   "values": {
-    "00e8a3bac22f": {
-      "status": "fulfilled",
-      "startedAt": 0,
-      "settledAt": 0,
-      "value": {
-        "ok": true,
-        "ran": true
-      }
-    },
-    "03b4110a11c7": {
-      "name": "git.push#1",
-      "ordinal": 3,
-      "json": "{\"id\":\"frame-1\",\"deviceToken\":\"recording-device\",\"method\":\"git.push\",\"params\":{\"worktree\":\"id:repo42::/p\"}}"
-    },
-    "0e1f9869a8e7": {
+    "002f87a80680": {
       "name": "git.push#1",
       "ordinal": 2,
       "args": [
@@ -35,7 +21,7 @@
         {
           "name": "options",
           "value": {
-            "$rpc": "absent"
+            "timeoutMs": 600000
           }
         }
       ],
@@ -47,10 +33,27 @@
           "id": "frame-1",
           "ok": true,
           "result": {
-            "$rpc": "null"
+            "error": {
+              "message": "inner refused"
+            },
+            "ok": false
           }
         }
       }
+    },
+    "00e8a3bac22f": {
+      "status": "fulfilled",
+      "startedAt": 0,
+      "settledAt": 0,
+      "value": {
+        "ok": true,
+        "ran": true
+      }
+    },
+    "03b4110a11c7": {
+      "name": "git.push#1",
+      "ordinal": 3,
+      "json": "{\"id\":\"frame-1\",\"deviceToken\":\"recording-device\",\"method\":\"git.push\",\"params\":{\"worktree\":\"id:repo42::/p\"}}"
     },
     "0fe2eb2410a4": {
       "outcome": {
@@ -72,7 +75,7 @@
       "ordinal": 1,
       "value": "pushing"
     },
-    "23b84f51f056": {
+    "22bcdcef0d1f": {
       "name": "git.push#1",
       "ordinal": 2,
       "args": [
@@ -89,7 +92,7 @@
         {
           "name": "options",
           "value": {
-            "$rpc": "absent"
+            "timeoutMs": 600000
           }
         }
       ],
@@ -98,8 +101,12 @@
         "startedAt": 0,
         "settledAt": 0,
         "value": {
+          "error": {
+            "code": "method_not_found",
+            "message": "Unknown method"
+          },
           "id": "frame-1",
-          "ok": true
+          "ok": false
         }
       }
     },
@@ -124,7 +131,7 @@
         "ok": false
       }
     },
-    "4d624d24f06b": {
+    "43b85e5d4172": {
       "name": "git.push#1",
       "ordinal": 2,
       "args": [
@@ -141,44 +148,7 @@
         {
           "name": "options",
           "value": {
-            "$rpc": "absent"
-          }
-        }
-      ],
-      "settlement": {
-        "status": "fulfilled",
-        "startedAt": 0,
-        "settledAt": 0,
-        "value": {
-          "id": "frame-1",
-          "ok": true,
-          "result": {
-            "error": {
-              "message": "inner refused"
-            },
-            "ok": false
-          }
-        }
-      }
-    },
-    "5f39628d3b36": {
-      "name": "git.push#1",
-      "ordinal": 2,
-      "args": [
-        {
-          "name": "method",
-          "value": "git.push"
-        },
-        {
-          "name": "params",
-          "value": {
-            "worktree": "id:repo42::/p"
-          }
-        },
-        {
-          "name": "options",
-          "value": {
-            "$rpc": "absent"
+            "timeoutMs": 600000
           }
         }
       ],
@@ -195,7 +165,7 @@
         }
       }
     },
-    "6b69938298b4": {
+    "58d280b776ce": {
       "name": "git.push#1",
       "ordinal": 2,
       "args": [
@@ -212,25 +182,16 @@
         {
           "name": "options",
           "value": {
-            "$rpc": "absent"
+            "timeoutMs": 600000
           }
         }
       ],
       "settlement": {
-        "status": "fulfilled",
-        "startedAt": 0,
-        "settledAt": 0,
-        "value": {
-          "error": {
-            "code": "refused",
-            "message": ""
-          },
-          "id": "frame-1",
-          "ok": false
-        }
+        "status": "pending",
+        "startedAt": 0
       }
     },
-    "6ef673dffbd4": {
+    "6800d5bdb0d7": {
       "name": "git.push#1",
       "ordinal": 2,
       "args": [
@@ -247,25 +208,22 @@
         {
           "name": "options",
           "value": {
-            "$rpc": "absent"
+            "timeoutMs": 600000
           }
         }
       ],
       "settlement": {
-        "status": "fulfilled",
+        "status": "rejected",
         "startedAt": 0,
         "settledAt": 0,
-        "value": {
-          "error": {
-            "code": "refused",
-            "message": "outer refused"
-          },
-          "id": "frame-1",
-          "ok": false
+        "error": {
+          "category": "Error",
+          "message": "",
+          "isRpcDeliveryUnknown": true
         }
       }
     },
-    "7fbeade80602": {
+    "6e64e15a18a7": {
       "name": "git.push#1",
       "ordinal": 2,
       "args": [
@@ -282,41 +240,7 @@
         {
           "name": "options",
           "value": {
-            "$rpc": "absent"
-          }
-        }
-      ],
-      "settlement": {
-        "status": "fulfilled",
-        "startedAt": 0,
-        "settledAt": 0,
-        "value": {
-          "id": "frame-1",
-          "ok": true,
-          "result": {
-            "ok": true
-          }
-        }
-      }
-    },
-    "8eb317f57a8c": {
-      "name": "git.push#1",
-      "ordinal": 2,
-      "args": [
-        {
-          "name": "method",
-          "value": "git.push"
-        },
-        {
-          "name": "params",
-          "value": {
-            "worktree": "id:repo42::/p"
-          }
-        },
-        {
-          "name": "options",
-          "value": {
-            "$rpc": "absent"
+            "timeoutMs": 600000
           }
         }
       ],
@@ -347,13 +271,7 @@
         "ok": false
       }
     },
-    "aa8b30457cff": {
-      "outcome": {
-        "error": "outer refused",
-        "ok": false
-      }
-    },
-    "ac7133c88c30": {
+    "a8fd742600bf": {
       "name": "git.push#1",
       "ordinal": 2,
       "args": [
@@ -370,7 +288,7 @@
         {
           "name": "options",
           "value": {
-            "$rpc": "absent"
+            "timeoutMs": 600000
           }
         }
       ],
@@ -379,83 +297,21 @@
         "startedAt": 0,
         "settledAt": 0,
         "value": {
-          "error": {
-            "code": "method_not_found",
-            "message": "Unknown method"
-          },
           "id": "frame-1",
-          "ok": false
+          "ok": true,
+          "result": {
+            "ok": true
+          }
         }
       }
     },
-    "bc748fe67a42": {
-      "name": "git.push#1",
-      "ordinal": 2,
-      "args": [
-        {
-          "name": "method",
-          "value": "git.push"
-        },
-        {
-          "name": "params",
-          "value": {
-            "worktree": "id:repo42::/p"
-          }
-        },
-        {
-          "name": "options",
-          "value": {
-            "$rpc": "absent"
-          }
-        }
-      ],
-      "settlement": {
-        "status": "rejected",
-        "startedAt": 0,
-        "settledAt": 0,
-        "error": {
-          "category": "Error",
-          "message": "",
-          "isRpcDeliveryUnknown": true
-        }
-      }
-    },
-    "c1ca3b60f701": {
-      "name": "git.push#1",
-      "ordinal": 2,
-      "args": [
-        {
-          "name": "method",
-          "value": "git.push"
-        },
-        {
-          "name": "params",
-          "value": {
-            "worktree": "id:repo42::/p"
-          }
-        },
-        {
-          "name": "options",
-          "value": {
-            "$rpc": "absent"
-          }
-        }
-      ],
-      "settlement": {
-        "status": "pending",
-        "startedAt": 0
-      }
-    },
-    "cf19981c2114": {
-      "outcome": "unapplied"
-    },
-    "e157741a28a1": {
+    "aa8b30457cff": {
       "outcome": {
-        "error": "Unknown method",
+        "error": "outer refused",
         "ok": false
       }
     },
-    "f367b374b36e": {
+    "ba3500b63dc0": {
       "name": "git.push#1",
       "ordinal": 2,
       "args": [
@@ -472,7 +328,7 @@
         {
           "name": "options",
           "value": {
-            "$rpc": "absent"
+            "timeoutMs": 600000
           }
         }
       ],
@@ -487,10 +343,154 @@
         }
       }
     },
+    "c5db3339487c": {
+      "name": "git.push#1",
+      "ordinal": 2,
+      "args": [
+        {
+          "name": "method",
+          "value": "git.push"
+        },
+        {
+          "name": "params",
+          "value": {
+            "worktree": "id:repo42::/p"
+          }
+        },
+        {
+          "name": "options",
+          "value": {
+            "timeoutMs": 600000
+          }
+        }
+      ],
+      "settlement": {
+        "status": "fulfilled",
+        "startedAt": 0,
+        "settledAt": 0,
+        "value": {
+          "error": {
+            "code": "refused",
+            "message": ""
+          },
+          "id": "frame-1",
+          "ok": false
+        }
+      }
+    },
+    "cf19981c2114": {
+      "outcome": "unapplied"
+    },
+    "da5a74df9a72": {
+      "name": "git.push#1",
+      "ordinal": 2,
+      "args": [
+        {
+          "name": "method",
+          "value": "git.push"
+        },
+        {
+          "name": "params",
+          "value": {
+            "worktree": "id:repo42::/p"
+          }
+        },
+        {
+          "name": "options",
+          "value": {
+            "timeoutMs": 600000
+          }
+        }
+      ],
+      "settlement": {
+        "status": "fulfilled",
+        "startedAt": 0,
+        "settledAt": 0,
+        "value": {
+          "id": "frame-1",
+          "ok": true
+        }
+      }
+    },
+    "dcf4fa5d2613": {
+      "name": "git.push#1",
+      "ordinal": 2,
+      "args": [
+        {
+          "name": "method",
+          "value": "git.push"
+        },
+        {
+          "name": "params",
+          "value": {
+            "worktree": "id:repo42::/p"
+          }
+        },
+        {
+          "name": "options",
+          "value": {
+            "timeoutMs": 600000
+          }
+        }
+      ],
+      "settlement": {
+        "status": "fulfilled",
+        "startedAt": 0,
+        "settledAt": 0,
+        "value": {
+          "id": "frame-1",
+          "ok": true,
+          "result": {
+            "$rpc": "null"
+          }
+        }
+      }
+    },
+    "e157741a28a1": {
+      "outcome": {
+        "error": "Unknown method",
+        "ok": false
+      }
+    },
     "f4ca76ee9f22": {
       "outcome": {
         "error": "transport failure",
         "ok": false
+      }
+    },
+    "f6817ef7e923": {
+      "name": "git.push#1",
+      "ordinal": 2,
+      "args": [
+        {
+          "name": "method",
+          "value": "git.push"
+        },
+        {
+          "name": "params",
+          "value": {
+            "worktree": "id:repo42::/p"
+          }
+        },
+        {
+          "name": "options",
+          "value": {
+            "timeoutMs": 600000
+          }
+        }
+      ],
+      "settlement": {
+        "status": "fulfilled",
+        "startedAt": 0,
+        "settledAt": 0,
+        "value": {
+          "error": {
+            "code": "refused",
+            "message": "outer refused"
+          },
+          "id": "frame-1",
+          "ok": false
+        }
       }
     },
     "fa93ca01f266": {
@@ -518,7 +518,7 @@
       {
         "id": "sc-prerequisite-push.prelude:pending",
         "observation": {
-          "sender": ["c1ca3b60f701"],
+          "sender": ["58d280b776ce"],
           "payloads": ["03b4110a11c7"],
           "settlements": {
             "apply": "9270aeb7d9c6"
@@ -530,7 +530,7 @@
       {
         "id": "sc-prerequisite-push.normal:settled",
         "observation": {
-          "sender": ["7fbeade80602"],
+          "sender": ["a8fd742600bf"],
           "payloads": ["03b4110a11c7"],
           "settlements": {
             "apply": "00e8a3bac22f"
@@ -542,7 +542,7 @@
       {
         "id": "sc-prerequisite-push.result-absent:settled",
         "observation": {
-          "sender": ["23b84f51f056"],
+          "sender": ["da5a74df9a72"],
           "payloads": ["03b4110a11c7"],
           "settlements": {
             "apply": "00e8a3bac22f"
@@ -554,7 +554,7 @@
       {
         "id": "sc-prerequisite-push.result-null:settled",
         "observation": {
-          "sender": ["0e1f9869a8e7"],
+          "sender": ["dcf4fa5d2613"],
           "payloads": ["03b4110a11c7"],
           "settlements": {
             "apply": "00e8a3bac22f"
@@ -566,7 +566,7 @@
       {
         "id": "sc-prerequisite-push.inner-ok-missing:settled",
         "observation": {
-          "sender": ["5f39628d3b36"],
+          "sender": ["43b85e5d4172"],
           "payloads": ["03b4110a11c7"],
           "settlements": {
             "apply": "00e8a3bac22f"
@@ -578,7 +578,7 @@
       {
         "id": "sc-prerequisite-push.inner-false-string-error:settled",
         "observation": {
-          "sender": ["8eb317f57a8c"],
+          "sender": ["6e64e15a18a7"],
           "payloads": ["03b4110a11c7"],
           "settlements": {
             "apply": "00e8a3bac22f"
@@ -590,7 +590,7 @@
       {
         "id": "sc-prerequisite-push.inner-false-object-error:settled",
         "observation": {
-          "sender": ["4d624d24f06b"],
+          "sender": ["002f87a80680"],
           "payloads": ["03b4110a11c7"],
           "settlements": {
             "apply": "00e8a3bac22f"
@@ -602,7 +602,7 @@
       {
         "id": "sc-prerequisite-push.outer-refused:settled",
         "observation": {
-          "sender": ["6ef673dffbd4"],
+          "sender": ["f6817ef7e923"],
           "payloads": ["03b4110a11c7"],
           "settlements": {
             "apply": "1b2778bf67a2"
@@ -614,7 +614,7 @@
       {
         "id": "sc-prerequisite-push.outer-refused-no-message:settled",
         "observation": {
-          "sender": ["6b69938298b4"],
+          "sender": ["c5db3339487c"],
           "payloads": ["03b4110a11c7"],
           "settlements": {
             "apply": "3e6cf1f04a9c"
@@ -626,7 +626,7 @@
       {
         "id": "sc-prerequisite-push.method-not-found:settled",
         "observation": {
-          "sender": ["ac7133c88c30"],
+          "sender": ["22bcdcef0d1f"],
           "payloads": ["03b4110a11c7"],
           "settlements": {
             "apply": "fa93ca01f266"
@@ -638,7 +638,7 @@
       {
         "id": "sc-prerequisite-push.transport-rejection:settled",
         "observation": {
-          "sender": ["f367b374b36e"],
+          "sender": ["ba3500b63dc0"],
           "payloads": ["03b4110a11c7"],
           "settlements": {
             "apply": "a197c20578aa"
@@ -650,7 +650,7 @@
       {
         "id": "sc-prerequisite-push.transport-rejection-no-message:settled",
         "observation": {
-          "sender": ["bc748fe67a42"],
+          "sender": ["6800d5bdb0d7"],
           "payloads": ["03b4110a11c7"],
           "settlements": {
             "apply": "fb4429083480"

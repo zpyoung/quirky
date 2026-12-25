@@ -232,7 +232,17 @@ export const ORCHESTRATION_FEDERATION_CONTROL_METHODS = [
           processAction: 'none'
         }
       }
-      const observation = await inspectRemoteAttachment(runtime, params.dispatchId)
+      const observation = await observeRemoteAttachmentLiveness(runtime, params.dispatchId)
+      // An `exited` that still has its terminal is a dead agent in a live shell: close that below.
+      if (observation.exact && observation.status === 'exited' && !observation.terminal) {
+        const attachment = db.settleRemoteAttachmentStop(params.dispatchId)
+        return {
+          dispatchId: params.dispatchId,
+          state: attachment.state,
+          alreadySettled: false,
+          processAction: 'none'
+        }
+      }
       if (!observation.exact || !observation.terminal) {
         const attachment = db.markRemoteAttachmentStopUnknown(
           params.dispatchId,

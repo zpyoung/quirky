@@ -5,6 +5,7 @@ import type {
   GitScmHead,
   GitScmTarget
 } from '../../../src/shared/git-graph-types'
+import { GIT_WRITE_RPC_TIMEOUT_MS } from '../../../src/shared/git-write-rpc-timeout'
 import type { RpcClient } from '../transport/rpc-client'
 import { ConfirmModal } from '../components/ConfirmModal'
 import { PickerModal } from '../components/PickerModal'
@@ -252,7 +253,7 @@ export function MobileGitGraph({
                 expectedHead: request.head
               }
             },
-            { timeoutMs: 30_000 }
+            { timeoutMs: GIT_WRITE_RPC_TIMEOUT_MS }
           )
         )
         if (lease === actionLease.current) {

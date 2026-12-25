@@ -71,7 +71,7 @@ function seedSshAutomation(store: Store, options: { capture?: boolean } = {}): A
     agentId: 'claude',
     projectId: 'r1',
     workspaceMode: 'new_per_run',
-    timezone: 'UTC',
+    timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
     rrule: 'FREQ=DAILY;BYHOUR=9;BYMINUTE=0',
     dtstart: new Date('2026-05-12T00:00:00').getTime()
   })
@@ -92,7 +92,7 @@ function seedMissingSetupAutomation(store: Store): Automation {
     agentId: 'claude',
     projectId: 'r2',
     workspaceMode: 'new_per_run',
-    timezone: 'UTC',
+    timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
     rrule: 'FREQ=DAILY;BYHOUR=9;BYMINUTE=0',
     dtstart: new Date('2026-05-12T00:00:00').getTime()
   })
@@ -131,7 +131,7 @@ function seedRemoteScheduledAutomation(store: Store): Automation {
     agentId: 'claude',
     projectId: 'r3',
     workspaceMode: 'new_per_run',
-    timezone: 'UTC',
+    timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
     rrule: 'FREQ=DAILY;BYHOUR=9;BYMINUTE=0',
     dtstart: new Date('2026-05-12T00:00:00').getTime()
   })

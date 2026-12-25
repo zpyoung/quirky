@@ -3,6 +3,7 @@
 import { act, cleanup, renderHook } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { useAppStore } from '@/store'
+import { clearSessionPullRequestDraftsForWorktree } from '@/lib/pull-request-draft-session'
 import { localizedHostedReviewCopy } from '@/i18n/hosted-review-localized-copy'
 import { makeRepo, makeWorktree } from '../../../worktree-jump-palette-test-fixtures'
 import { getDefaultSettings } from '../../../../../../shared/constants'
@@ -23,6 +24,8 @@ afterEach(() => {
   cleanup()
   vi.restoreAllMocks()
   runtime.generate.mockReset()
+  clearSessionPullRequestDraftsForWorktree('wt-add-login')
+  clearSessionPullRequestDraftsForWorktree('wt-fix-logout')
 })
 
 const aiSettings = {
@@ -110,11 +113,7 @@ it.each(['github', 'gitlab'] as const)(
         useSourceControlCreatePrIntentReview({
           ...intentRunInput(token, create),
           prBase: 'main',
-          prBody: '',
-          prDraft: false,
-          prFieldRevisions: { base: 0, title: 0, body: 0, draft: 0 },
           prFieldsOwnerKey: null,
-          prTitle: '',
           settings
         }),
       { initialProps: { settings: null } }
@@ -289,6 +288,65 @@ describe('text typed in the composer before an unattended create', () => {
     expect(create).toHaveBeenCalledWith(
       expect.any(String),
       expect.objectContaining({ title: 'Generated title', body: 'Generated body' })
+    )
+  })
+
+  it('keeps the typed fields after the composer was refilled for another branch', async () => {
+    const { create, result, rerender } = renderPanel()
+    act(() => {
+      result.current.composer.setPrTitle('Typed title')
+      result.current.composer.setPrBody('Typed body')
+      result.current.composer.setPrDraft(true)
+    })
+    rerender({ branch: 'fix-logout', eligibility: ready, settings: null })
+    act(() => result.current.composer.setPrTitle('Other title'))
+    rerender({ branch: 'add-login', eligibility: dirty, settings: null })
+
+    await expect(result.current.create()).resolves.toBe(true)
+
+    expect(create).toHaveBeenCalledWith(
+      expect.any(String),
+      expect.objectContaining({
+        head: 'add-login',
+        title: 'Typed title',
+        body: 'Typed body',
+        draft: true
+      })
+    )
+  })
+
+  it('does not reuse the fields of a draft that was already submitted', async () => {
+    const { create, result, rerender } = renderPanel()
+    act(() => {
+      result.current.composer.setPrTitle('Submitted title')
+      result.current.composer.setPrBody('Submitted body')
+    })
+    clearSessionPullRequestDraftsForWorktree('wt-add-login')
+    rerender({ branch: 'add-login', eligibility: dirty, settings: null })
+
+    await expect(result.current.create()).resolves.toBe(true)
+
+    expect(create).toHaveBeenCalledWith(
+      expect.any(String),
+      expect.objectContaining({ title: 'Add login', body: '' })
+    )
+  })
+
+  it('keeps a title typed while the details are generated', async () => {
+    const { create, result } = renderPanel(aiSettings)
+    runtime.generate.mockImplementation(async () => {
+      act(() => result.current.composer.setPrTitle('Typed during generation'))
+      return {
+        success: true,
+        fields: { base: 'main', title: 'Generated title', body: 'Generated body', draft: false }
+      }
+    })
+
+    await expect(result.current.create()).resolves.toBe(true)
+
+    expect(create).toHaveBeenCalledWith(
+      expect.any(String),
+      expect.objectContaining({ title: 'Typed during generation', body: 'Generated body' })
     )
   })
 })

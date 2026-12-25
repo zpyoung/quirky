@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { GitFolderScmMutation } from '../../../src/shared/git-graph-types'
 import type { GitPausedOperation } from '../../../src/shared/git-paused-operation'
+import { GIT_WRITE_RPC_TIMEOUT_MS } from '../../../src/shared/git-write-rpc-timeout'
 import type { RpcClient } from '../transport/rpc-client'
 import { mobileFolderScmWrite, mobileScmRead, type MobileScmResult } from './mobile-scm-operations'
 
@@ -83,7 +84,7 @@ export function useMobileFolderScm({
             target: { folderWorkspaceId, repositoryPath },
             command
           },
-          { timeoutMs: 30_000 }
+          { timeoutMs: GIT_WRITE_RPC_TIMEOUT_MS }
         )
         mobileFolderScmWrite.interpret(reply)
         return true

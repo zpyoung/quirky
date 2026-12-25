@@ -19,6 +19,8 @@ import {
 } from './automation-wake-settle'
 
 const TICK_MS = 60_000
+// The expected times below are offset-less, so they are local.
+const HOST_TIME_ZONE = Intl.DateTimeFormat().resolvedOptions().timeZone
 
 vi.mock('electron', () => ({
   app: {
@@ -98,7 +100,7 @@ describe('scheduled catch-up after a wake', () => {
       projectId: 'r1',
       workspaceMode: 'existing',
       workspaceId: 'r1::wt1',
-      timezone: 'America/Los_Angeles',
+      timezone: HOST_TIME_ZONE,
       rrule: 'FREQ=DAILY;BYHOUR=9;BYMINUTE=0',
       dtstart: new Date('2026-11-08T00:00:00').getTime(),
       missedRunGraceMinutes: opts.graceMinutes ?? 720
@@ -216,7 +218,7 @@ describe('scheduled catch-up after a wake', () => {
       projectId: 'r1',
       workspaceMode: 'existing',
       workspaceId: 'r1::wt1',
-      timezone: 'America/Los_Angeles',
+      timezone: HOST_TIME_ZONE,
       rrule: 'FREQ=DAILY;BYHOUR=23;BYMINUTE=0',
       dtstart: new Date('2026-11-08T00:00:00').getTime()
     })
@@ -400,7 +402,7 @@ describe('scheduled catch-up after a wake', () => {
       projectId: 'r1',
       workspaceMode: 'existing',
       workspaceId: 'r1::wt1',
-      timezone: 'America/Los_Angeles',
+      timezone: HOST_TIME_ZONE,
       rrule: 'FREQ=DAILY;BYHOUR=23;BYMINUTE=0',
       dtstart: new Date('2026-11-08T00:00:00').getTime()
     })
@@ -488,7 +490,7 @@ describe('missed-run grace after a wake (daily 09:00 run, 60 min grace)', () => 
       projectId: 'r1',
       workspaceMode: 'existing',
       workspaceId: 'r1::wt1',
-      timezone: 'America/Los_Angeles',
+      timezone: HOST_TIME_ZONE,
       rrule: 'FREQ=DAILY;BYHOUR=9;BYMINUTE=0',
       dtstart: new Date('2026-11-08T00:00:00').getTime(),
       missedRunGraceMinutes: 60

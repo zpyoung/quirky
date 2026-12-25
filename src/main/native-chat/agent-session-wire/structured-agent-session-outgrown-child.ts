@@ -1,5 +1,5 @@
-// A child the chat outgrew (signed out, or launched with another permission mode) is replaced before
-// the next send: agents read their login and permission mode only when they start.
+// A child the chat outgrew (signed out, launched with another permission mode, or superseded by its
+// provider) is replaced before the next send: agents read their login and mode only when they start.
 
 import { readWholeAgentSessionFailureFact } from '../../../shared/agent-session-failure'
 import { isRootAgentJournalItem } from '../../../shared/agent-session-journal-producer'
@@ -87,8 +87,8 @@ async function launchedWithOtherPermissionMode(
 }
 
 /** For a caller inside the session's serialize, before it hands the next send to the child. Work
- *  the child still owes keeps it, as it keeps an idle one from the sweep. A stop that fails leaves
- *  the close begun, which the start joins. */
+ *  the child still owes keeps it, as it keeps an idle one from the sweep, unless the child was
+ *  superseded and can't finish any. A stop that fails leaves the close begun, which the start joins. */
 export async function retireOutgrownStructuredAgentSessionChild(
   sessionId: string,
   session: OutgrownChildReading | undefined,
@@ -106,29 +106,26 @@ export async function retireOutgrownStructuredAgentSessionChild(
   }
 ): Promise<void> {
   const child = session?.child
-  if (
-    !session ||
-    !child ||
-    child.phase === 'starting' ||
-    child.close ||
-    structuredAgentSessionChildHasOpenWork(deps.work) ||
-    owesWakeUp(session.journal, deps.work.childWork())
-  ) {
+  if (!session || !child || child.phase === 'starting' || child.close) {
+    return
+  }
+  const superseded = child.superseded?.() === true
+  const keptByWork = (): boolean =>
+    !superseded &&
+    (structuredAgentSessionChildHasOpenWork(deps.work) ||
+      owesWakeUp(session.journal, deps.work.childWork()))
+  if (keptByWork()) {
     return
   }
   const outgrown =
+    superseded ||
     structuredAgentSessionChildReportedSignedOut(session) ||
     (await launchedWithOtherPermissionMode(child, deps.launchPermission))
   const accountChanged = !outgrown && (await deps.accountChanged?.())
   if (!outgrown && !accountChanged) {
     return
   }
-  if (
-    session.child !== child ||
-    child.close ||
-    structuredAgentSessionChildHasOpenWork(deps.work) ||
-    owesWakeUp(session.journal, deps.work.childWork())
-  ) {
+  if (session.child !== child || child.close || keptByWork()) {
     return
   }
   await deps.stopAgent(sessionId).catch((error: unknown) =>

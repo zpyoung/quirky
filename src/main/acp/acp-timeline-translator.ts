@@ -321,7 +321,8 @@ export class AcpTimelineTranslator {
     })
   }
 
-  /** A failed end writes the reason row before the end, so it joins the turn while open. */
+  /** A failed end writes the reason row before the end, so it joins the turn while open. So do
+   *  the edits it cut short, which the turn's changed files are read from at its end. */
   private endTurn(
     turn: string,
     stopReason: string,
@@ -338,9 +339,12 @@ export class AcpTimelineTranslator {
       notSignedIn ||= notice.notSignedIn === true
     }
     const ending = { stopReason, at, failureDetail, notSignedIn }
-    const events = this.prompts.endCompaction(turn, ending) ?? [
-      ...this.failures.ended(turn, stopReason, failureDetail, notSignedIn),
-      acpTurnEnd(turn, stopReason, at, durationMs)
+    const events = [
+      ...this.tools.end({ thread: this.options.sessionId, turn }),
+      ...(this.prompts.endCompaction(turn, ending) ?? [
+        ...this.failures.ended(turn, stopReason, failureDetail, notSignedIn),
+        acpTurnEnd(turn, stopReason, at, durationMs)
+      ])
     ]
     this.end(turn)
     if (this.prompts.current?.turn === turn) {
@@ -366,7 +370,6 @@ export class AcpTimelineTranslator {
   }
 
   private end(turn: string): void {
-    this.tools.end(turn)
     this.messages.end(turn)
     if (this.activeTurn === turn) {
       this.activeTurn = undefined

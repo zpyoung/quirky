@@ -60,16 +60,7 @@ export function useSourceControlCreatePrIntentFlows(
   } = foundation
   const { generateCommitMessageForCreatePrIntent, handleCommit, isGenerating, runRemoteAction } =
     commitFlows
-  const {
-    handlePullRequestCreated,
-    prBase,
-    prBody,
-    prDraft,
-    prFieldRevisions,
-    prFieldsOwnerKey,
-    prGenerating,
-    prTitle
-  } = reviewFlows
+  const { handlePullRequestCreated, prBase, prFieldsOwnerKey, prGenerating } = reviewFlows
 
   const createPrIntentReview = useSourceControlCreatePrIntentReview({
     activeRepo,
@@ -82,11 +73,7 @@ export function useSourceControlCreatePrIntentFlows(
     handlePullRequestCreated,
     hostedReviewCreateCopy,
     prBase,
-    prBody,
-    prDraft,
-    prFieldRevisions,
     prFieldsOwnerKey,
-    prTitle,
     resolvedPrCreationDefaults,
     setCreatePrInFlightByWorktree,
     setCreatePrIntentNoticeForWorktree,

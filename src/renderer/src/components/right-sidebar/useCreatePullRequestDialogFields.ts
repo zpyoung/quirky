@@ -13,6 +13,7 @@ import {
   type PullRequestFieldName,
   type PullRequestFieldRevisions
 } from '@/store/slices/pull-request-generation'
+import { saveSessionPullRequestDraftFields } from '@/lib/pull-request-draft-session'
 import {
   resolveCreateReviewDefaultBaseRef,
   stripBaseRef
@@ -91,10 +92,13 @@ export function useCreatePullRequestDialogFields({
   const [generateError, setGenerateError] = useState<string | null>(null)
   const hasExternalGeneration = Boolean(generation)
   const onFieldEdit = generation?.onFieldEdit
-  const currentEligibilityKey =
-    open && eligibility
-      ? getPullRequestGenerationRecordKey({ worktreeId, worktreePath, repoId, branch })
-      : null
+  const sessionDraftKey = getPullRequestGenerationRecordKey({
+    worktreeId,
+    worktreePath,
+    repoId,
+    branch
+  })
+  const currentEligibilityKey = open && eligibility ? sessionDraftKey : null
   const jiraIssueKey =
     eligibility?.provider === 'github' || eligibility?.provider === 'gitlab'
       ? getWorkspaceJiraIssueKey(workspace)
@@ -112,38 +116,53 @@ export function useCreatePullRequestDialogFields({
     }
   }, [])
 
+  const saveDraftFields = useCallback(
+    (fields: Partial<PullRequestDraftFields>): void =>
+      saveSessionPullRequestDraftFields(
+        sessionDraftKey,
+        worktreeId,
+        fields,
+        fieldRevisionsRef.current
+      ),
+    [sessionDraftKey, worktreeId]
+  )
+
   const setUserBase = useCallback(
     (value: string): void => {
       baseEditedByUserRef.current = true
       markFieldDirty('base')
       setBase(value)
+      saveDraftFields({ base: value })
       onFieldEdit?.('base', value, fieldRevisionsRef.current.base)
     },
-    [markFieldDirty, onFieldEdit]
+    [markFieldDirty, onFieldEdit, saveDraftFields]
   )
   const setUserTitle = useCallback(
     (value: string): void => {
       markFieldDirty('title')
       setTitle(value)
+      saveDraftFields({ title: value })
       onFieldEdit?.('title', value, fieldRevisionsRef.current.title)
     },
-    [markFieldDirty, onFieldEdit]
+    [markFieldDirty, onFieldEdit, saveDraftFields]
   )
   const setUserBody = useCallback(
     (value: string): void => {
       markFieldDirty('body')
       setBody(value)
+      saveDraftFields({ body: value })
       onFieldEdit?.('body', value, fieldRevisionsRef.current.body)
     },
-    [markFieldDirty, onFieldEdit]
+    [markFieldDirty, onFieldEdit, saveDraftFields]
   )
   const setUserDraft = useCallback(
     (value: boolean): void => {
       markFieldDirty('draft')
       setDraft(value)
+      saveDraftFields({ draft: value })
       onFieldEdit?.('draft', value, fieldRevisionsRef.current.draft)
     },
-    [markFieldDirty, onFieldEdit]
+    [markFieldDirty, onFieldEdit, saveDraftFields]
   )
 
   const applyGeneratedFields = useCallback(
@@ -152,12 +171,12 @@ export function useCreatePullRequestDialogFields({
       seedRevisions: PullRequestFieldRevisions
     ): PullRequestDraftSnapshot => {
       const currentRevisions = fieldRevisionsRef.current
-      const nextFields = { base, title, body, draft }
+      const applied: Partial<PullRequestDraftFields> = {}
       // Why: AI generation runs asynchronously; only fields untouched since
       // the request started are safe to replace with generated output.
       if (currentRevisions.base === seedRevisions.base) {
-        nextFields.base = stripBaseRef(fields.base)
-        setBase(nextFields.base)
+        applied.base = stripBaseRef(fields.base)
+        setBase(applied.base)
         setBaseQuery('')
         setBaseResults([])
       }
@@ -165,20 +184,21 @@ export function useCreatePullRequestDialogFields({
         currentRevisions.title === seedRevisions.title &&
         (!jiraIssueKey || currentRevisions.title === 0)
       ) {
-        nextFields.title = prefixJiraReviewTitle(fields.title, jiraIssueKey)
-        setTitle(nextFields.title)
+        applied.title = prefixJiraReviewTitle(fields.title, jiraIssueKey)
+        setTitle(applied.title)
       }
       if (currentRevisions.body === seedRevisions.body) {
-        nextFields.body = fields.body
+        applied.body = fields.body
         setBody(fields.body)
       }
       if (currentRevisions.draft === seedRevisions.draft) {
-        nextFields.draft = fields.draft
+        applied.draft = fields.draft
         setDraft(fields.draft)
       }
-      return { fields: nextFields, revisions: currentRevisions }
+      saveDraftFields(applied)
+      return { fields: { base, title, body, draft, ...applied }, revisions: currentRevisions }
     },
-    [base, body, draft, jiraIssueKey, title]
+    [base, body, draft, jiraIssueKey, saveDraftFields, title]
   )
 
   useCreatePullRequestFieldSeeding({
@@ -192,10 +212,12 @@ export function useCreatePullRequestDialogFields({
     hasExternalGeneration,
     retainDraftWhenClosed,
     currentEligibilityKey,
+    sessionDraftKey,
     resolvedDefaultBaseRef,
     resolvedPrDefaults,
     generation,
     markFieldDirty,
+    saveDraftFields,
     initializedFromEligibilityRef,
     syncedDefaultBaseRef,
     baseEditedByUserRef,

@@ -70,6 +70,10 @@ export function journalClaudeMessage(
   if (!envelope) {
     return false
   }
+  // The CLI's own notices, such as its API errors, are assistant frames that replace no reply.
+  if (envelope.role === 'assistant' && claudeRecord(message.message)?.model !== '<synthetic>') {
+    ctx.streamedBlocks.observeReply(envelope)
+  }
   let changed = false
   const results = claudeToolResults(envelope)
   // Everything this envelope journals belongs to whoever produced the envelope.
