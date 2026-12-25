@@ -34,7 +34,8 @@ import type { PersistedWorkspaceReviewFilterState } from './fork-workspace-revie
 import type {
   HiddenBuiltinView,
   PendingTagCatalogOp,
-  SavedWorkspaceView
+  SavedWorkspaceView,
+  WorkspaceViewSection
 } from './workspace-view/workspace-view-ui'
 
 export type PersistedUIState = {
@@ -129,6 +130,8 @@ export type PersistedUIState = {
   workspaceTagFilter?: string[]
   /** Built-in views removed from the tab strip. */
   hiddenBuiltinViews?: HiddenBuiltinView[]
+  /** Saved views that also list their matches as a section on All; the matches are never stored. */
+  workspaceViewSections?: WorkspaceViewSection[]
   /** Tag renames, recolors and deletes still owed to hosts that were offline; each side of a pairing keeps its own. */
   pendingTagCatalogOps?: PendingTagCatalogOp[]
   workspaceBoardOpacity?: number

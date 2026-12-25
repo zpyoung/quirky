@@ -588,7 +588,7 @@ export type GlobalSettings = GlobalSettingsBase & {
   experimentalWslHosts?: boolean
   /** Compact worktree cards: hide the metadata row when title and branch say the same thing. */
   compactWorktreeCards: boolean
-  /** Card layout choice; absent reads as detailed or compact from `compactWorktreeCards`. Auto is desktop-only. */
+  /** Card layout choice; absent reads as detailed or compact from `compactWorktreeCards`. A phone keeps its own Auto and ignores this one. */
   worktreeCardLayout?: WorktreeCardLayout
   /** Legacy persisted key from the Experimental rollout; new writes use compactWorktreeCards. */
   experimentalCompactWorktreeCards?: boolean

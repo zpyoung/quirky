@@ -3,6 +3,7 @@
 
 import type { PeerColorToken } from '../../../src/shared/consult/consult-saved-peer'
 import type { AppThemePalette } from '../../../src/shared/app-theme-palette'
+import type { WorktreeTagColor } from '../../../src/shared/worktree-tags/worktree-tag-types'
 
 export type MobileColorScheme = 'light' | 'dark'
 
@@ -151,6 +152,29 @@ const lightPeerColors: Record<PeerColorToken, string> = {
   'peer-8': '#526378'
 }
 
+// Desktop's token behind each tag color (tag-color-tokens.ts), as main.css resolves it.
+const darkTagColors: Record<WorktreeTagColor, string> = {
+  red: '#ef6b73',
+  orange: '#b4532f',
+  amber: '#8a6a1c',
+  green: '#3a7d52',
+  teal: '#0f7f8a',
+  blue: '#3f6fd0',
+  purple: '#7b52c6',
+  pink: '#a8408a'
+}
+
+const lightTagColors: Record<WorktreeTagColor, string> = {
+  red: '#be2e46',
+  orange: '#a64624',
+  amber: '#7a5c12',
+  green: '#2f6f45',
+  teal: '#0b6f79',
+  blue: '#2f62c0',
+  purple: '#6c42b8',
+  pink: '#962f7a'
+}
+
 const darkOnBrightColors = {
   secondary: '#4a4a4a',
   link: '#0f6f78',
@@ -169,6 +193,10 @@ const palettes: Record<MobileColorScheme, MobilePalette> = { dark: darkColors, l
 const peerPalettes: Record<MobileColorScheme, Record<PeerColorToken, string>> = {
   dark: darkPeerColors,
   light: lightPeerColors
+}
+const tagPalettes: Record<MobileColorScheme, Record<WorktreeTagColor, string>> = {
+  dark: darkTagColors,
+  light: lightTagColors
 }
 const onBrightPalettes: Record<MobileColorScheme, MobileOnBrightPalette> = {
   dark: darkOnBrightColors,
@@ -193,6 +221,13 @@ export const colors: MobilePalette = { ...darkColors }
 /** A peer's color on its cards and mentions: desktop's `--peer-1`..`--peer-8`. Never the only
  *  marker, since a card always names its peer. */
 export const peerColors: Record<PeerColorToken, string> = { ...darkPeerColors }
+
+const tagColors: Record<WorktreeTagColor, string> = { ...darkTagColors }
+
+/** The dot beside a tag's name, which always shows too; a tag with no color is grey. */
+export function tagDotColor(color: WorktreeTagColor | null): string {
+  return color ? tagColors[color] : colors.textMuted
+}
 
 /** On an inverted surface (`colors.textPrimary`), where the current palette's default text would
  *  vanish; its body text is `colors.bgBase`. */
@@ -223,6 +258,7 @@ export function applyMobileColorScheme(
   currentPaletteKey = key
   Object.assign(colors, palettes[scheme])
   Object.assign(peerColors, peerPalettes[scheme])
+  Object.assign(tagColors, tagPalettes[scheme])
   Object.assign(onBrightColors, onBrightPalettes[scheme])
   if (palette) {
     Object.assign(colors, {

@@ -1,5 +1,4 @@
-import { PINNED_GROUP_KEY } from '../../../../../../shared/sidebar-list/group-keys'
-import { getNaturalWorktreeIds } from '../../natural-worktree-ids'
+import { getNaturalWorktreeIds, isCopyForDrag } from '../../natural-worktree-ids'
 import { needsWorktreeDragGroup } from '../../fork-worktree-groups/worktree-drag-group-key'
 import type { HostSectionRow } from '../../../../../../shared/sidebar-list/host-section-rows'
 import type { WorktreeDragGroup } from '../../worktree-manual-order'
@@ -24,7 +23,7 @@ export function getWorktreeDragGroups(rows: HostSectionRow[]): WorktreeDragGroup
     ) {
       continue
     }
-    if (row.sectionKey === PINNED_GROUP_KEY && naturalWorktreeIds.has(row.worktree.id)) {
+    if (isCopyForDrag(row, naturalWorktreeIds)) {
       continue
     }
     // Why: a header's key is not always its items' sectionKey (loose worktrees
@@ -55,7 +54,7 @@ export function getWorktreeDragIndexes(rows: readonly HostSectionRow[]): {
     if (row.type !== 'item') {
       continue
     }
-    if (row.sectionKey === PINNED_GROUP_KEY && naturalWorktreeIds.has(row.worktree.id)) {
+    if (isCopyForDrag(row, naturalWorktreeIds)) {
       continue
     }
     const index = groupIndexes.get(row.sectionKey) ?? 0

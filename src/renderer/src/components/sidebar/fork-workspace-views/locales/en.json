@@ -92,13 +92,24 @@
           "renameTitle": "Rename view",
           "renameDescription": "Rename this saved view.",
           "renameConfirm": "Rename",
-          "all": "All"
+          "all": "All",
+          "showAsSection": "Show as a section on All",
+          "removeSection": "Remove section from All"
         },
         "TagsFilterMenuItem": {
           "any": "Any",
           "count_other": "{{count}} tags",
           "tags": "Tags",
           "empty": "No tags yet. Add one from a workspace’s menu."
+        },
+        "ViewSectionHeader": {
+          "viewDeleted": "View deleted",
+          "tagsDeleted_one": "Tag deleted: {{names}}",
+          "tagsDeleted_other": "Tags deleted: {{names}}",
+          "noMatches": "No matches",
+          "actions": "Section actions for {{name}}",
+          "openView": "Open view",
+          "remove": "Remove section"
         }
       }
     }
