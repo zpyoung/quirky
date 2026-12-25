@@ -3,7 +3,7 @@ import { toast } from 'sonner'
 import type { AgentJournalRenderItem } from '../../../../../shared/agent-session-journal-types'
 import type { AgentJournalDebateRoundItem } from '../../../../../shared/consult/consult-journal-items'
 import type { RuntimeClientTarget } from '../../../../../shared/runtime-client-target'
-import { isTuiAgent } from '../../../../../shared/tui-agent-config'
+import { isChatEngineId } from '@/lib/chat-provider-agents'
 import { translate } from '@/i18n/i18n'
 import { openStructuredAgentSessionProvisionalTab } from '@/lib/structured-agent-session-launch-surface'
 import { callStructuredAgentSession } from '@/runtime/structured-agent-session-client'
@@ -33,7 +33,7 @@ export function useConsultTurnEnv(args: {
   const { consult, target, journalItems, worktreeId, tabId, chatLabel, leadLabel } = args
   const openPeerSession = useCallback(
     (peerSessionId: string, peer: { name: string; agent: string }) => {
-      if (worktreeId === null || !isTuiAgent(peer.agent)) {
+      if (worktreeId === null || !isChatEngineId(peer.agent)) {
         return
       }
       // the labelled tab exists before reveal publishes one, which would otherwise take its place

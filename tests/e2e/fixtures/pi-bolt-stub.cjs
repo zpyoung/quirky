@@ -11,11 +11,13 @@
 // "show the progress" call the `present` tool of the extension it was started with, and "show the
 // coding <name>" calls it with that report of the shared coding fixtures. "let me choose from the
 // coding <name>" also asks for the choice, and the message that brings it is answered with what the
-// extension added to the request about it.
+// extension added to the request about it. "hand out two checks" calls the `delegate` tool, which
+// starts this program once for each check.
 //
 // The extension also hears of each model request and message as Pi's hooks tell it. With
 // PI_BOLT_STAND_IN_LISTED_MODEL the first model has that name at the provider whose list prices
-// Quirky has, and each request writes a prompt cache that the next one never reads.
+// Quirky has, and each request writes a prompt cache that the next one never reads. With
+// PI_BOLT_STAND_IN_REPLY_COST the session's statistics count that many dollars for each reply.
 
 const fs = require('node:fs')
 const path = require('node:path')
@@ -34,6 +36,7 @@ const MODELS = [
 if (LISTED_MODEL) {
   Object.assign(MODELS[0], { provider: 'anthropic', id: LISTED_MODEL })
 }
+const REPLY_COST = Number(process.env.PI_BOLT_STAND_IN_REPLY_COST) || 0
 const CACHE_WRITE = LISTED_MODEL ? 900 : 0
 // Each cap stays under the host deadline for that call, so a forgotten gate answers late, not never.
 const GATE_CAP_MS = { 'stand-in-hold-models': 12_000, 'stand-in-hold-start': 20_000 }
@@ -52,6 +55,9 @@ function bump(file, name, ...numbers) {
 }
 const writing = (file, content) => ({ name: 'write', args: { path: file, content } })
 const running = (command) => ({ name: 'bash', args: { command } })
+
+// What a chat started fresh is sent, after everything of the earlier one that it takes along.
+const FRESH_START = 'Start fresh on this request.'
 
 const FILE_WORK = {
   ...Object.fromEntries(
@@ -104,6 +110,37 @@ const FILE_WORK = {
   'run a command here': {
     reply: 'Ran a command here.',
     calls: [writing('notes.md', 'Built.\n'), running("printf 'built\\n' > build.log")]
+  },
+  'hand out two checks': {
+    reply: 'Both checks are back.',
+    calls: [
+      {
+        name: 'delegate',
+        args: {
+          action: 'start',
+          tasks: [
+            {
+              kind: 'investigate',
+              title: 'The retry limit',
+              question: 'Please look for the retry limit.',
+              deliverable: 'The limit, with its file and line.',
+              paths: ['src/reconnect.ts']
+            },
+            {
+              kind: 'investigate',
+              title: 'The import queue',
+              question: 'Is the import queue too slow?',
+              deliverable: 'What holds the queue up.',
+              paths: ['src/queue.ts']
+            }
+          ]
+        }
+      }
+    ]
+  },
+  'look for the retry limit': {
+    reply: 'It stops after 3 attempts: src/reconnect.ts, line 1.',
+    calls: [{ name: 'read', args: { path: 'src/reconnect.ts' } }]
   },
   'show the progress': {
     reply: 'The progress is above.',
@@ -160,6 +197,7 @@ const FILE_WORK = {
 
 /** What each of Pi's tools does in the working directory, and the text it answers with. */
 const TOOLS = {
+  read: ({ path: file }) => fs.readFileSync(file, 'utf8'),
   edit({ path: file, edits }) {
     let text = fs.readFileSync(file, 'utf8')
     for (const { oldText, newText } of edits) {
@@ -308,7 +346,8 @@ function serve() {
   const extensionLoaded = runPiExtension(flag('-e'), {
     sessionFile: session.file,
     entries: () => session.entries,
-    setStatus: status
+    setStatus: status,
+    ownTools: argv.includes('--no-builtin-tools') ? [] : Object.keys(TOOLS)
   })
 
   /** Reports a message to Quirky, and to the extension as Pi's hooks do. */
@@ -514,7 +553,9 @@ function serve() {
     }
     const work = Object.entries(FILE_WORK).find(([phrase]) => text.includes(phrase))?.[1]
     const checkIn = /check in (\w+)/.exec(text)
-    if (/\bcrash\b/i.test(text)) {
+    if (text.includes(FRESH_START)) {
+      await answer(current, 'Took the request up again.')
+    } else if (/\bcrash\b/i.test(text)) {
       await crash(current)
     } else if (/\bslow\b/i.test(text)) {
       await streamUntilStopped(current)
@@ -649,14 +690,17 @@ function serve() {
       case 'get_commands':
         succeed(request, { commands: [] })
         return
-      case 'get_session_stats':
+      case 'get_session_stats': {
+        const replies = session.messages.filter(({ role }) => role === 'assistant').length
         succeed(request, {
           contextUsage: {
             tokens: session.messages.length * usage.totalTokens,
             contextWindow: model.contextWindow
-          }
+          },
+          ...(REPLY_COST > 0 ? { cost: REPLY_COST * replies } : {})
         })
         return
+      }
       case 'set_model': {
         const picked = MODELS.find(
           (entry) => entry.provider === request.provider && entry.id === request.modelId

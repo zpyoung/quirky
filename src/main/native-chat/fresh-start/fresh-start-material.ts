@@ -266,7 +266,7 @@ export function freshStartMaterial(
       ...(paths.length > 0 ? [`It changed ${counted(paths.length, 'file', 'files')}.`] : []),
       ...(count.unfinished > 0
         ? [
-            `${counted(count.unfinished, 'of its commands was', 'of its commands were')} cut off. Nobody knows whether that took effect.`
+            `${counted(count.unfinished, 'of its tool calls was', 'of its tool calls were')} cut off. Nobody knows whether that took effect.`
           ]
         : []),
       ...delegated.facts
