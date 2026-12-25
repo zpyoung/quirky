@@ -75,15 +75,19 @@ export function useReviewBehavior(
     },
     [subject]
   )
-  const missing = state?.state === 'unavailable' && state.reason === 'not-enabled'
-  if (!review || key === null || missing || (state === null && !open)) {
+  const refused = state?.state === 'unavailable' ? state.reason : null
+  if (!review || key === null || refused === 'not-enabled' || (state === null && !open)) {
     return null
   }
   return {
     review,
     key,
     state,
-    earlier: state?.moved ? null : (others.find((one) => !haveSameTrees(one.state, state)) ?? null),
+    // An earlier answer would hide a warning about this one, and lost access ends those as well.
+    earlier:
+      state?.moved || refused === 'not-granted'
+        ? null
+        : (others.find((one) => !haveSameTrees(one.state, state)) ?? null),
     open,
     setOpen,
     check
