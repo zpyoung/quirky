@@ -426,7 +426,8 @@ An accepted answer is `pending` on its item until Workstreams acknowledges it, w
 minute while the plugin runs and its queue is short. Desktop and phone say it is waiting to be picked up, and
 the host tells connected clients when that changes. A plugin that only read past an answer leaves it
 `unconfirmed`, which is not shown as a problem. No item, alert or client frame carries the answer's text, and
-the avatar is told only which option you chose.
+the avatar is told only which option you chose. A phone app older than this shows the
+answered row for another 6 seconds when Workstreams picks the answer up.
 
 #### Who answers a question next
 
