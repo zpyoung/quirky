@@ -522,5 +522,20 @@ export type OwnerApprovalsContext = {
     projectKey: string
     cursor?: string
     limit?: number
-  }): Promise<{ items: OwnerApprovalResolution[]; cursor: string | null }>
+    /** Keeps each answer until acknowledged. Send only when the host offers ownerApprovals.acknowledge@1. */
+    acknowledges?: true
+  }): Promise<{
+    items: (OwnerApprovalResolution & { deliveryId?: string })[]
+    cursor: string | null
+    /** The cursor was from before a restart or unreadable, so this page starts from the oldest. */
+    reset?: true
+  }>
+  /**
+   * Confirms answers your own storage has committed, so the host stops delivering them. Requires
+   * ownerApprovals.acknowledge@1. Ids of another project are ignored and not counted.
+   */
+  acknowledge?(input: {
+    projectKey: string
+    deliveryIds: string[]
+  }): Promise<{ acknowledged: number }>
 }

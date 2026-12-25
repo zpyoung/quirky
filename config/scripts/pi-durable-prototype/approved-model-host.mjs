@@ -125,6 +125,7 @@ export async function openApprovedModelHost(stateDirectory, { logs, onToken }) {
     logger: { debug: log, info: log, warn: log, error: log },
     resolveLaunch,
     readConversation: () => link,
+    queuedCards: async () => [],
     onLifecycle: ({ type, cause }) => lifecycle.push(`${type}: ${cause}`),
     onSettledLate: () => {}
   })

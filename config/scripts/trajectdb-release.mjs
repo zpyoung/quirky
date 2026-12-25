@@ -1,4 +1,4 @@
-// The one pinned TrajectDB release: download, verify, extract. Other scripts import `fetchTrajectdb`.
+// The one pinned TrajectDB release: download, verify, extract. Other scripts import from here.
 import { execFile } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync } from 'node:fs'
@@ -15,20 +15,27 @@ const sha256 = (file) => createHash('sha256').update(readFileSync(file)).digest(
 
 const run = (program, args) => promisify(execFile)(program, args, { timeout: 180_000 })
 
+/** The pinned archive for one platform, and where its release serves it. */
+export function trajectdbArchive(platform) {
+  const { version, repository, tag, archives } = TRAJECTDB_RELEASE
+  const archive = archives[platform]
+  if (!archive) {
+    throw new Error(`TrajectDB ${version} has no archive for ${platform}`)
+  }
+  const url = `https://github.com/${repository}/releases/download/${tag}/${archive.name}`
+  return { ...archive, url }
+}
+
 /** Resolves with the program and its archive, extracted alone into a new folder under `directory`. */
 export async function fetchTrajectdb(directory, platform = `${process.platform}-${process.arch}`) {
-  const archive = TRAJECTDB_RELEASE.archives[platform]
-  if (!archive) {
-    throw new Error(`TrajectDB ${TRAJECTDB_RELEASE.version} has no archive for ${platform}`)
-  }
+  const archive = trajectdbArchive(platform)
   mkdirSync(directory, { recursive: true })
   const file = path.join(directory, archive.name)
   if (!existsSync(file) || sha256(file) !== archive.sha256) {
     // curl, not fetch: it follows the proxy settings of the shell that runs this.
     const partial = `${file}.partial`
-    const { repository, tag } = TRAJECTDB_RELEASE
-    const url = `https://github.com/${repository}/releases/download/${tag}/${archive.name}`
-    await run('curl', ['-fsSL', '--retry', '3', '--max-time', '150', '-o', partial, '--', url])
+    const download = ['-fsSL', '--retry', '3', '--max-time', '150', '-o', partial]
+    await run('curl', [...download, '--', archive.url])
     const actual = sha256(partial)
     if (actual !== archive.sha256) {
       throw new Error(`${archive.name} has SHA-256 ${actual}, expected ${archive.sha256}`)
