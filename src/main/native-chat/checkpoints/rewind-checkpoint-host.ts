@@ -144,7 +144,7 @@ export function createStructuredAgentSessionRewindCheckpoints(
       const cwd = await (waitSignal ? waitForPromiseWithSignal(resolved, waitSignal) : resolved)
       return cwd ? { cwd } : null
     } catch {
-      if (deadline?.timedOut() && !signal?.aborted && service?.hasActiveRestore(sessionId)) {
+      if (deadline?.timedOut() && !signal?.aborted && getService().hasActiveRestore(sessionId)) {
         throw new WorkspaceRestoreWaitTimeoutError()
       }
       return null
@@ -260,34 +260,36 @@ export function createStructuredAgentSessionRewindCheckpoints(
       skipSnapshot !== true &&
       Boolean(record && deps.agents.registration(record.provider)?.definition.capabilities.rewind)
     const workspaceId = record?.location.workspaceId
+    // Loops restores on the same fence, so one can run before this host ever kept a checkpoint
+    const checkpoints = getService()
     if (!shouldCapture) {
-      if (service?.hasActiveRestore(sessionId)) {
+      if (checkpoints.hasActiveRestore(sessionId)) {
         const dir = await resolveSessionDirectory(sessionId, signal, true)
         if (signal?.aborted) {
           return
         }
-        await service.waitForWorkspaceRestore(dir?.cwd ?? null, signal, sessionId, workspaceId)
+        await checkpoints.waitForWorkspaceRestore(dir?.cwd ?? null, signal, sessionId, workspaceId)
       }
       return
     }
     const dir = await resolveSessionDirectory(
       sessionId,
       signal,
-      Boolean(service?.hasActiveRestore(sessionId))
+      checkpoints.hasActiveRestore(sessionId)
     )
     if (signal?.aborted) {
       return
     }
     if (!dir) {
-      if (service?.hasActiveRestore(sessionId) && workspaceId !== undefined) {
-        await service.waitForWorkspaceRestore(null, signal, sessionId, workspaceId)
+      if (checkpoints.hasActiveRestore(sessionId) && workspaceId !== undefined) {
+        await checkpoints.waitForWorkspaceRestore(null, signal, sessionId, workspaceId)
       }
       return
     }
     if (!deps.journalDatabase.readOnly && !deps.journalDatabase.isClosed) {
       expireJournalRewindUndo(deps.journalDatabase, sessionId)
     }
-    await getService().captureTurnBaseline({
+    await checkpoints.captureTurnBaseline({
       sessionId,
       itemId: agentJournalSubmissionKey(clientMessageId),
       cwd: dir.cwd,
