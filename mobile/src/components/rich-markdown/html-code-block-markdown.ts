@@ -6,6 +6,9 @@ export function codeBlockMarkdown(pre: Element): string {
   const language = pre.getAttribute('data-language') ?? ''
   // Drop trailing newlines: browsers leave a placeholder <br> after Enter at the end of a block.
   const code = textContent(pre).replace(/\n+$/, '')
-  const fence = codeFenceFor(code)
+  // Only a tilde fence can name a language that holds a backtick.
+  const fence = language.includes('`')
+    ? codeFenceFor(code.replaceAll('~', '`')).replaceAll('`', '~')
+    : codeFenceFor(code)
   return `${fence}${language}\n${code}\n${fence}`
 }
