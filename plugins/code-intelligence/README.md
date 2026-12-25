@@ -449,7 +449,7 @@ own. Both use the same rule for identifiers, the same words for gaps and receipt
 Nothing of the answer is kept.
 
 **The index has to be of the build the run recorded.** For a commit, index `head` or `base` at that commit; for a
-manifest, a tree with that digest. An index of a working or pinned tree doesn't prove a commit and is refused with
+manifest, a tree with that digest. An index of `base` holds the merge base of the commit you name and `HEAD`. An index of a working or pinned tree doesn't prove a commit and is refused with
 `build_not_proven`, another build with `build_mismatch` and another workspace with `another_workspace`. `workspace` is
 `current` only when you ask with `requireCurrent` and the tree is still the same. `not_checked` and `base_commit`
 are history.
