@@ -4,8 +4,10 @@ import {
   CHECK_PLAN_CONTRACT,
   RUN_SUMMARY_CONTRACT
 } from '../../../shared/harness-bridge/harness-module-contracts'
+import type { LanguageHost } from '../../language-navigation/language-lease'
 import type { ChatContext } from '../../native-chat/chat-context/chat-context'
 import type { TraceRecorder } from '../../trajectory-capture/trace-recorder'
+import type { HarnessChat } from './chat-capabilities'
 import {
   defineHostModule,
   hostEvent,
@@ -13,6 +15,7 @@ import {
   type HostHarnessModule,
   type HostModuleCall
 } from './host-module'
+import { languageToolsModule } from './language-tools-module'
 import { pinnedContextModule } from './pinned-context-module'
 import { present } from './present-module'
 import type { HarnessBridgeRecords } from './harness-bridge-records'
@@ -94,7 +97,9 @@ export const hostHarnessModules = (
   trace: TraceRecorder,
   chatContext: ChatContext,
   records: HarnessBridgeRecords,
-  qualifies: HarnessExtensionPlan['qualifies']
+  qualifies: HarnessExtensionPlan['qualifies'],
+  languages: LanguageHost | null,
+  chat: Pick<HarnessChat, 'workspace' | 'workspaceKind'>
 ): readonly HostHarnessModule[] => [
   runSummary,
   checkPlan,
@@ -103,5 +108,6 @@ export const hostHarnessModules = (
   shorterOutputModule(records.keptOutputs, qualifies),
   pinnedContextModule(chatContext),
   toolSelection,
-  present
+  present,
+  languageToolsModule(languages, chat)
 ]
