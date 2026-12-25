@@ -1,7 +1,8 @@
-import { createElement, type ReactElement } from 'react'
+import { createElement, type ContextType, type ReactElement } from 'react'
 import { act, create, type ReactTestInstance, type ReactTestRenderer } from 'react-test-renderer'
 import { afterEach, beforeEach, expect, vi } from 'vitest'
 import type { NativeChatMessage } from '../../../src/shared/native-chat-types'
+import { MobileNativeChatItemSourceContext } from './mobile-native-chat-item-read'
 import { MobileNativeChatView } from './MobileNativeChatView'
 import {
   scrollToEnd,
@@ -53,6 +54,8 @@ export type Overrides = {
   actionablePromptIds?: readonly string[]
   peerSession?: Parameters<typeof MobileNativeChatView>[0]['peerSession']
   composerText?: string
+  captureDraftClear?: Parameters<typeof MobileNativeChatView>[0]['captureDraftClear']
+  itemSource?: ContextType<typeof MobileNativeChatItemSourceContext>
   agentUnavailable?: Parameters<typeof MobileNativeChatView>[0]['agentUnavailable']
 }
 
@@ -60,8 +63,11 @@ export function assistantTurn(id: string, text: string): NativeChatMessage {
   return { id, role: 'assistant', blocks: [{ type: 'text', text }], timestamp: 0, source: 'hook' }
 }
 
-function chatViewElement(overrides: Overrides): ReturnType<typeof createElement> {
-  return createElement(MobileNativeChatView, {
+function chatViewElement({
+  itemSource = null,
+  ...overrides
+}: Overrides): ReturnType<typeof createElement> {
+  const view = createElement(MobileNativeChatView, {
     messages: [],
     folded: [],
     status: 'ready',
@@ -70,11 +76,13 @@ function chatViewElement(overrides: Overrides): ReturnType<typeof createElement>
     sendSurfaceId: 'tab-a',
     getSendCompletionGeneration: () => 0,
     getComposerEditGeneration: () => 0,
+    captureDraftClear: () => () => {},
     pending: [],
     composerText: '',
     onComposerTextChange: vi.fn(),
     ...overrides
   })
+  return createElement(MobileNativeChatItemSourceContext.Provider, { value: itemSource }, view)
 }
 
 let renderer: ReactTestRenderer | null = null

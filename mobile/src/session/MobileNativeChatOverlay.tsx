@@ -511,6 +511,7 @@ export function MobileNativeChatOverlay({
                         sendSurfaceId={sendSurfaceId}
                         getSendCompletionGeneration={getSendCompletionGeneration}
                         getComposerEditGeneration={controller.getChatComposerEditGeneration}
+                        captureDraftClear={controller.captureChatDraftClear}
                         pending={controller.chatPending}
                         imagePreviewsByMessageId={controller.chatImagePreviewsByMessageId}
                         composerText={controller.chatComposerText}
