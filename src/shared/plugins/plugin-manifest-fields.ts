@@ -129,6 +129,7 @@ export const PLUGIN_V2_CONTRACTS = new Map([
   ['editorLocation.range', 1],
   ['executionSnapshots', 1],
   ['sourceSnapshots', 1],
+  ['sourceSnapshots.pinned', 1],
   ['liveResources', 1],
   ['fileReferences', 1],
   ['fileReferences.source', 1],

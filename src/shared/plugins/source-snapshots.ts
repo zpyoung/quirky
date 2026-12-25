@@ -57,8 +57,10 @@ export const sourceSnapshotOpenParams = z
     projectKey: projectScope,
     workspaceId: snapshotWorkspaceId,
     hostId: z.string().min(1).max(256).optional(),
-    tree: z.enum(['working', 'head', 'base']).default('working'),
+    tree: z.enum(['working', 'head', 'base', 'pinned']).default('working'),
     base: commitHash.optional(),
+    /** A tree this host pinned for this project and workspace. No plugin can make one. */
+    pin: contentDigest.optional(),
     select: selection.default({ kind: 'tree' }),
     overlays: z
       .array(
@@ -80,6 +82,11 @@ export const sourceSnapshotOpenParams = z
   })
   .refine((value) => value.tree !== 'base' || value.base !== undefined, 'base tree needs a base')
   .refine((value) => value.tree === 'working' || !value.overlays, 'overlays need the working tree')
+  .refine(
+    (value) => (value.tree === 'pinned') === (value.pin !== undefined),
+    'a pinned tree needs its pin, and no other tree has one'
+  )
+  .refine((value) => value.tree !== 'pinned' || !value.base, 'a pinned tree has no base')
 
 /** Names no path: a plugin learns how much was left out and why, never what. */
 const omitted = z.strictObject({
@@ -108,7 +115,7 @@ const sourceIdentity = z.strictObject({
   projectKey: projectScope,
   workspaceId: snapshotWorkspaceId,
   kind: z.enum(['git', 'folder']),
-  tree: z.enum(['working', 'head', 'base']),
+  tree: z.enum(['working', 'head', 'base', 'pinned']),
   headCommit: commitHash.nullable(),
   baseCommit: commitHash.nullable(),
   manifestDigest: contentDigest
@@ -133,6 +140,7 @@ export const sourceSnapshotOpenResult = z.discriminatedUnion('status', [
       'git_unreadable',
       'no_revisions',
       'base_unavailable',
+      'pin_unavailable',
       'too_many_handles',
       'operation_in_use',
       'timed_out',
