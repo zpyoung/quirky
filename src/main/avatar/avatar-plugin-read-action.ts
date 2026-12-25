@@ -4,7 +4,7 @@ import type { RpcPlan } from './avatar-gate-rpc-plan'
 import type { AvatarRpcPort } from './avatar-rpc-port'
 import type { AvatarGateServices, CallFrame } from './avatar-gate-services'
 import { readHostIssue } from './avatar-host-issue-read'
-import { avatarPluginProject } from './avatar-plugin-create-action'
+import { avatarPluginProject } from './avatar-plugin-project'
 
 const actionCatalog = PluginRunActionParams.omit({ input: true }).passthrough().array()
 

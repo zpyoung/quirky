@@ -1,4 +1,5 @@
 import { COMPUTER_WAIT_DEFAULT_TIMEOUT_MS } from '../shared/computer-wait-timeout'
+import { OBSERVE_FLAG_HELP } from './observe-flag-help'
 
 // Why: the shared --focus line describes terminal create's terminal session.
 const FILE_OPEN_FOCUS_HELP =
@@ -17,6 +18,7 @@ const VIEW_REVISION_HELP = {
 
 /** Per-command flag help, kept out of the shared help chain it would crowd. */
 const COMMAND_SCOPED_FLAG_HELP: Record<string, Record<string, string>> = {
+  ...OBSERVE_FLAG_HELP,
   'agent send': {
     id: '--id <session-id>       Quirky session ID from chat list or terminal list',
     text: '--text <message>        Message to send',

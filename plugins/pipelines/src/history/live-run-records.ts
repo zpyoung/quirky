@@ -169,7 +169,7 @@ export function readLiveRunRecords(
   // A run ID has no dot.
   const [runId = '', , pageText = '0'] = type === 'run-stage' ? key.split('.') : [key]
   const page = Number(pageText)
-  const detail = history.getRunDetail(projectKey, runId, page)
+  const detail = history.getRunDetail(projectKey, runId, { page })
   if (!detail) {
     return null
   }

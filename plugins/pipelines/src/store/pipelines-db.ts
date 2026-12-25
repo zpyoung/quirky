@@ -157,6 +157,49 @@ CREATE TABLE IF NOT EXISTS outbox (
   PRIMARY KEY (project_key, id)
 ) STRICT;
 CREATE INDEX IF NOT EXISTS outbox_pending ON outbox(project_key, status, created_at);
+
+-- Replay tables. The schema version stays 1, so an older plugin version can still open the file.
+CREATE TABLE IF NOT EXISTS run_snapshots (
+  project_key TEXT NOT NULL,
+  run_id TEXT NOT NULL,
+  digest TEXT NOT NULL,
+  body_json TEXT NOT NULL,
+  PRIMARY KEY (project_key, run_id)
+) STRICT;
+
+CREATE TABLE IF NOT EXISTS run_evidence (
+  seq INTEGER PRIMARY KEY AUTOINCREMENT,
+  project_key TEXT NOT NULL,
+  run_id TEXT NOT NULL,
+  key TEXT NOT NULL,
+  stage_id TEXT NOT NULL,
+  record TEXT NOT NULL,
+  digest TEXT NOT NULL,
+  body_json TEXT NOT NULL,
+  UNIQUE (project_key, run_id, key)
+) STRICT;
+CREATE INDEX IF NOT EXISTS run_evidence_order ON run_evidence(project_key, run_id, seq);
+
+CREATE TABLE IF NOT EXISTS run_artifacts (
+  project_key TEXT NOT NULL,
+  artifact_id TEXT NOT NULL,
+  run_id TEXT NOT NULL,
+  kind TEXT NOT NULL,
+  audience TEXT NOT NULL,
+  state TEXT NOT NULL,
+  reason TEXT,
+  digest TEXT,
+  bytes INTEGER,
+  redacted INTEGER,
+  body TEXT,
+  source_json TEXT,
+  tries INTEGER NOT NULL DEFAULT 0,
+  created_at INTEGER NOT NULL,
+  expires_at INTEGER NOT NULL,
+  PRIMARY KEY (project_key, artifact_id)
+) STRICT;
+CREATE INDEX IF NOT EXISTS run_artifacts_run ON run_artifacts(project_key, run_id);
+CREATE INDEX IF NOT EXISTS run_artifacts_state ON run_artifacts(state, expires_at);
 `
 
 export class PipelinesDb {

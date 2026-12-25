@@ -216,7 +216,7 @@ export function assessComplete(
 }
 
 /** Every reading must agree, so one lucky sample in a noisy set is not a gain. */
-function compareReadings(
+export function compareReadings(
   objective: ImproveObjective,
   readings: readonly number[],
   reference: number

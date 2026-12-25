@@ -6,6 +6,8 @@ import {
   type ApprovalRequestFacts
 } from './avatar-command-pattern'
 import type { PendingRequest } from './avatar-chat-requests'
+import type { ReadApproval } from './avatar-gate-rpc-plan'
+import type { PreparedAvatarCall } from '../../shared/avatar/avatar-verb-definition'
 
 const ALLOW_TITLE = /^Allow (\S+)\?$/
 const CODEX_COMMAND_TITLE = 'Run a command?'
@@ -50,7 +52,7 @@ export function approvalFacts(request: PendingRequest): ApprovalRequestFacts {
  * True when approving this request would itself hold if the avatar had made the call: a plan, a
  * command that isn't read-only, or a tool that isn't a read tool. Unknown holds.
  */
-export function approvedActionHolds(request: PendingRequest, facts: ApprovalRequestFacts): boolean {
+function approvedActionHolds(request: PendingRequest, facts: ApprovalRequestFacts): boolean {
   if (request.body.subject?.kind === 'plan') {
     return true
   }
@@ -89,4 +91,16 @@ export function approvalDisplayLines(request: PendingRequest, decision: string):
   }
   lines.push(`Decision: ${decision}`)
   return lines
+}
+
+/** Whether approving what an `approval.respond` call names would itself need your approval. */
+export function approvalHolds(call: PreparedAvatarCall, approval: ReadApproval): boolean {
+  const decision = z.looseObject({ decision: z.string() }).safeParse(call.params)
+  if (!decision.success || decision.data.decision !== 'approve') {
+    return false
+  }
+  return (
+    approval.kind === 'heimdall' ||
+    approvedActionHolds(approval.request, approvalFacts(approval.request))
+  )
 }

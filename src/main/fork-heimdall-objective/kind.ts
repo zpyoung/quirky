@@ -69,6 +69,7 @@ import { createObjectiveOwnerAdapter } from './owner-adapter'
 import type { ObjectiveStore } from './objective-store'
 import { createObjectiveSubmissionAdapter } from './report-submission-preflight'
 import { resolveObjectiveWorkspaceTarget } from './workspace-target'
+import { owedRequirementIds } from '../../shared/fork-heimdall-objective/decide-requirements'
 import type { ObjectiveAction } from '../../shared/fork-heimdall-objective/objective-actions'
 
 export type ObjectiveKind = WatcherKind<ObjectiveWorld, ObjectiveAction, ObjectiveEnrollmentPayload>
@@ -151,6 +152,9 @@ function objectivePreflight(args: {
   }
   if (args.action.kind === 'record-landing') {
     const revisionId = args.action.revisionId
+    if (owedRequirementIds(args.snapshot.world, 'revision', revisionId).length > 0) {
+      return { verdict: 'hold', reason: 'requirements-uncovered' }
+    }
     const verified = args.snapshot.world.plan.nodes
       .filter((node) => node.revisionId === revisionId)
       .flatMap((node) => node.criteria)
@@ -350,6 +354,7 @@ export function createObjectiveKind(args: {
         activeObjectiveRevision({ plan: projection })?.id ?? null,
         parallel.effectiveMaxConcurrency
       )
+      const requirements = args.objectiveStore.requirements.state(enrollment.watcherId, contract)
       let world = ObjectiveWorldSchema.parse({
         contract,
         workspaceKind: target.kind,
@@ -359,7 +364,8 @@ export function createObjectiveKind(args: {
         capabilities: enrollment.capabilities,
         landingContext,
         parallel,
-        ...(conflictScheduling ? { conflictScheduling } : {})
+        ...(conflictScheduling ? { conflictScheduling } : {}),
+        ...(requirements ? { requirements } : {})
       })
       if (args.judgmentService) {
         const authority = judgmentAuthority(storageAuthority, target)

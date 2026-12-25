@@ -1,4 +1,7 @@
-import { AVATAR_VERIFIED_HOLD_CAPABILITY } from './avatar/avatar-capability'
+import {
+  AVATAR_REVIEWED_CHANGE_CAPABILITY,
+  AVATAR_VERIFIED_HOLD_CAPABILITY
+} from './avatar/avatar-capability'
 import { AGENT_SESSION_AGENT_DATA_CLIENT_CAPABILITY } from './agent-session-agent-data'
 import { AGENT_SESSION_VIEW_CONTROLS_CLIENT_CAPABILITY } from './agent-session-view-reply-capabilities'
 import { AGENT_SESSION_CURRENT_REQUESTS_CLIENT_CAPABILITY } from './agent-session-current-requests-capability'
@@ -77,6 +80,7 @@ export const ELECTRON_REMOTE_RUNTIME_CLIENT_CAPABILITIES = [
   AGENT_STATUS_RESTORED_UNCONFIRMED_RUNTIME_CAPABILITY,
   // The renderer shows a verified avatar hold's own lines before you approve it.
   AVATAR_VERIFIED_HOLD_CAPABILITY,
+  AVATAR_REVIEWED_CHANGE_CAPABILITY,
   // The renderer draws a plugin agent's icon and says why it can't start.
   PLUGIN_AGENTS_CLIENT_CAPABILITY,
   // The renderer opens API 2 panels and searches the plugins that answer the palette.

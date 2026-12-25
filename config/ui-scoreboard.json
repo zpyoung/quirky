@@ -1219,6 +1219,51 @@
       "runId": 51746040821,
       "specs": ["tests/e2e/project-group-tags.spec.ts"],
       "artifacts": ["appearance-screenshots"]
+    },
+    {
+      "id": "plan-panel-beside-chat",
+      "sourceSha": "9b2058dba48662ca914412764803a56dcd935bf7",
+      "runId": 51683117021,
+      "specs": [
+        "tests/e2e/native-chat-interaction-mode.spec.ts",
+        "tests/e2e/terminal-search-results.spec.ts"
+      ],
+      "artifacts": ["appearance-screenshots"]
+    },
+    {
+      "id": "ownership-panel",
+      "sourceSha": "a27337d98ef309929e253ddcab2ec222077b2e3f",
+      "runId": 51705204993,
+      "specs": ["tests/e2e/packaged-ownership.spec.ts"],
+      "artifacts": ["appearance-screenshots"]
+    },
+    {
+      "id": "objective-requirements-approval",
+      "sourceSha": "a27337d98ef309929e253ddcab2ec222077b2e3f",
+      "runId": 51705204993,
+      "specs": ["tests/e2e/objective-requirements-approval.spec.ts"],
+      "artifacts": ["appearance-screenshots"]
+    },
+    {
+      "id": "avatar-pipeline-change-review",
+      "sourceSha": "a27337d98ef309929e253ddcab2ec222077b2e3f",
+      "runId": 51705204993,
+      "specs": [
+        "tests/e2e/avatar-pipeline-change-card.spec.ts",
+        "tests/e2e/avatar-cleanup-card.spec.ts"
+      ],
+      "artifacts": ["appearance-screenshots"]
+    },
+    {
+      "id": "pipelines-replay-content-settings",
+      "sourceSha": "a27337d98ef309929e253ddcab2ec222077b2e3f",
+      "runId": 51705204993,
+      "specs": [
+        "tests/e2e/packaged-pipelines.spec.ts",
+        "tests/e2e/packaged-evaluations.spec.ts",
+        "tests/e2e/packaged-workstreams.spec.ts"
+      ],
+      "artifacts": ["appearance-screenshots"]
     }
   ]
 }

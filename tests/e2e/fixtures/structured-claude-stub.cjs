@@ -323,6 +323,25 @@ async function startTurn(frame) {
         })
         return
       }
+      if (prompt.includes('Propose a long plan')) {
+        approvalRequestId = randomUUID()
+        write({
+          type: 'control_request',
+          request_id: approvalRequestId,
+          request: {
+            subtype: 'can_use_tool',
+            tool_name: 'ExitPlanMode',
+            tool_use_id: `toolu_${randomUUID()}`,
+            input: {
+              plan: 'Move the module and update every caller before removing the old path. '.repeat(
+                20
+              )
+            },
+            permission_suggestions: []
+          }
+        })
+        return
+      }
       if (prompt.includes('Ask for my release preference')) {
         questionRequestId = randomUUID()
         write({

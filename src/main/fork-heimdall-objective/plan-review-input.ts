@@ -23,7 +23,9 @@ import { applyRevisionAmendmentPatch } from '../../shared/fork-heimdall-objectiv
 import type { ObjectiveWorkspaceTarget } from './content-identity'
 import type { ObjectiveSnapshotBinding } from './execution-context'
 import type { ObjectiveStore } from './objective-store'
+import type { RequirementPlanCoverage } from './objective-store-requirements'
 import { resolvePlanReviewDelta, type PlanReviewDelta } from './plan-review-delta'
+import { trackedRequirements } from './requirement-mapping-report'
 import { buildObjectiveRolePrompt } from './role-prompts'
 
 export type PlanReviewTarget = z.infer<typeof PlanReviewTargetSchema>
@@ -40,6 +42,7 @@ export type PlanReviewInput = {
   gates: readonly ObjectiveGate[] | undefined
   effectiveMaxConcurrency: number
   delta?: PlanReviewDelta
+  requirements?: RequirementPlanCoverage
 }
 
 const PLAN_REVIEW_INPUT_MAX_BYTES = 1024 * 1024
@@ -205,7 +208,13 @@ export async function resolveObjectivePlanReviewDispatch(args: {
   effectiveMaxConcurrency: number
   workspaceTarget: ObjectiveWorkspaceTarget
   reportPath: string
-}): Promise<{ inputPath: string; summary: string; delta: PlanReviewDelta | undefined }> {
+  tracksRequirements?: boolean
+}): Promise<{
+  inputPath: string
+  summary: string
+  delta: PlanReviewDelta | undefined
+  checksRequirements: boolean
+}> {
   const { target, objectiveStore } = args
   let plan: ObjectivePlan
   let assumptions: readonly ObjectivePlanAssumption[]
@@ -252,6 +261,9 @@ export async function resolveObjectivePlanReviewDispatch(args: {
   })
   const delta =
     resolvePlanReviewDelta(objectiveStore, args.watcherId, target, args.round) ?? undefined
+  const requirements = args.tracksRequirements
+    ? objectiveStore.requirements.planCoverage(args.watcherId, target)
+    : null
   const input = buildPlanReviewInput({
     target,
     plan,
@@ -262,10 +274,16 @@ export async function resolveObjectivePlanReviewDispatch(args: {
     writeTerritory: args.writeTerritory,
     gates: args.gates,
     effectiveMaxConcurrency: args.effectiveMaxConcurrency,
-    ...(delta === undefined ? {} : { delta })
+    ...(delta === undefined ? {} : { delta }),
+    ...(requirements === null ? {} : { requirements })
   })
   const inputPath = await writePlanReviewInputFile(args.workspaceTarget, args.reportPath, input)
-  return { inputPath, summary: planReviewCompactSummary(plan, lint), delta }
+  return {
+    inputPath,
+    summary: planReviewCompactSummary(plan, lint),
+    delta,
+    checksRequirements: requirements !== null
+  }
 }
 
 function planReviewDispatchTaskKey(target: PlanReviewTarget, round: 1 | 2): string {
@@ -289,19 +307,23 @@ export async function preparePlanReviewDispatchSpec(args: {
 }): Promise<{ role: 'reviewer'; taskKey: string; spec: string }> {
   const { action, binding } = args
   const effectiveMaxConcurrency = args.world.parallel?.effectiveMaxConcurrency ?? 1
-  const { inputPath, summary, delta } = await resolveObjectivePlanReviewDispatch({
-    target: action.target,
-    round: action.round,
-    watcherId: binding.enrollment.watcherId,
-    objectiveStore: args.objectiveStore,
-    world: args.world,
-    ledger: args.ledger,
-    writeTerritory: binding.contract.writeTerritory,
-    gates: binding.contract.gates,
-    effectiveMaxConcurrency,
-    workspaceTarget: args.workspaceTarget,
-    reportPath: args.reportPath
-  })
+  const { inputPath, summary, delta, checksRequirements } =
+    await resolveObjectivePlanReviewDispatch({
+      target: action.target,
+      round: action.round,
+      watcherId: binding.enrollment.watcherId,
+      objectiveStore: args.objectiveStore,
+      world: args.world,
+      ledger: args.ledger,
+      writeTerritory: binding.contract.writeTerritory,
+      gates: binding.contract.gates,
+      effectiveMaxConcurrency,
+      workspaceTarget: args.workspaceTarget,
+      reportPath: args.reportPath,
+      tracksRequirements:
+        trackedRequirements(args.objectiveStore, binding.enrollment.watcherId, binding.contract) !==
+        null
+    })
   return {
     role: 'reviewer',
     taskKey: planReviewDispatchTaskKey(action.target, action.round),
@@ -315,6 +337,7 @@ export async function preparePlanReviewDispatchSpec(args: {
       mode: 'plan-review',
       planReviewInputPath: inputPath,
       planReviewSummary: summary,
+      ...(checksRequirements ? { planReviewChecksRequirements: true } : {}),
       ...(delta === undefined ? {} : { planReviewDelta: planReviewDeltaPromptContext(delta) })
     })
   }

@@ -29,6 +29,7 @@ as process success, because refusals and indeterminate outcomes are returned as 
 QUIRKY heimdall list [--kind objective|hosted-review] [--worktree <selector>] [--json]
 QUIRKY heimdall show <watcherId> [--json]
 QUIRKY heimdall objective <watcherId> [--json]
+QUIRKY heimdall requirements <watcherId> [--revision <n>] [--source <sourceId>] [--json]
 QUIRKY heimdall debug <watcherId> [--out <path>] [--json]
 ```
 
@@ -38,7 +39,10 @@ QUIRKY heimdall debug <watcherId> [--out <path>] [--json]
 - `show` reads status and park reason, open escalations, and workers. It is the source for the exact
   escalation id, worker-question message id, and worker dispatch id needed by steering commands.
 - `objective` reads an objective watcher's plan, tasks, and landing state. It is not valid for a
-  `hosted-review` watcher.
+  `hosted-review` watcher. When the objective tracks requirements it also shows planning coverage:
+  which approved requirements have a task, which do not, and any proposal waiting for approval.
+  Coverage is not proof that a task met a requirement, and `unsupported` means it was not checked.
+- `requirements` reads the approved wording and sources, from the latest revision or an older one.
 - `debug` returns the bounded debug report as JSON even without `--json`; `--out` also writes that
   report to a path on the machine running the CLI. Review preserved paths and free-text details
   before sharing the report.
@@ -109,6 +113,28 @@ QUIRKY heimdall set-concurrency <watcherId> <maxConcurrency> [--json]
 There is no `wait` command. Heimdall advances on watcher pulses; inspect `list` or `show` again to
 observe a later state.
 
+### Change approved requirements
+
+```text
+QUIRKY heimdall propose-requirements <watcherId> --file <path> [--json]
+```
+
+The file holds one JSON request, for example:
+
+```json
+{
+  "kind": "edit",
+  "version": 1,
+  "baseRevision": 1,
+  "reason": "The row count is no longer needed",
+  "edits": [{ "op": "remove", "id": "R3" }]
+}
+```
+
+`baseRevision` is the approved revision from `requirements`. Edits are `add`, `correct`, `remove` and
+`supersede`. Proposing changes nothing: the user decides on the escalation it opens. Never propose
+dropping a requirement to get a plan past coverage unless the user asked for it.
+
 ## Create a watcher
 
 ```text
@@ -150,6 +176,9 @@ Objective-specific options:
   or `integrator`.
 - Repeatable `--gate <name>=<command>` adds a check with a default timeout of 1,800 seconds.
 - `--no-lanes` disables objective task lanes.
+- `--requirements advisory|enforced` derives requirements from the brief and imported plan. Planning
+  waits until the user approves them. `advisory` reports requirements without a task; `enforced` also
+  holds the plan and landing. Omit it unless the user wants this.
 
 Defaults match the objective enrollment form: `standard` tier, `files-on-disk` landing bar, maximum
 concurrency 3, lanes enabled, whole-workspace territory (`**`), no preselected role agents or gates,

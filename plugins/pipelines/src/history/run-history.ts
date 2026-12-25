@@ -88,16 +88,22 @@ export function exportRunDetailV1(detail: RunDetail): RunsGetResult {
     ...detail,
     stages: detail.stages.map((stage) => ({
       ...stage,
-      checks: stage.checks.map(({ memberKey, outcome, attempt, round, at, diagnostic }) => ({
-        memberKey,
-        outcome,
-        attempt,
-        round,
-        at,
-        diagnostic
-      }))
+      checks: exportStageChecksV1(stage.checks)
     }))
   }
+}
+
+export function exportStageChecksV1(
+  checks: readonly StageCheckRecord[]
+): ExportedStageDetail['checks'] {
+  return checks.map(({ memberKey, outcome, attempt, round, at, diagnostic }) => ({
+    memberKey,
+    outcome,
+    attempt,
+    round,
+    at,
+    diagnostic
+  }))
 }
 
 export class RunHistoryStore {
@@ -231,10 +237,14 @@ export class RunHistoryStore {
   }
 
   /**
-   * `page` counts from zero, oldest first. Without one, a stage shows its newest checks, sessions
-   * and decisions.
+   * A stage shows its `newest` checks, sessions and decisions, or one `page` of them. Pages count
+   * from zero, oldest first.
    */
-  getRunDetail(projectKey: string, runId: string, page?: number): RunDetail | null {
+  getRunDetail(
+    projectKey: string,
+    runId: string,
+    { page, newest = STAGE_PAGE_SIZE }: { page?: number; newest?: number } = {}
+  ): RunDetail | null {
     const row = this.store.db
       .prepare(
         `SELECT project_key, run_id, scope_id, pipeline_id, pipeline_name,
@@ -263,7 +273,7 @@ export class RunHistoryStore {
     const gatePage = page ?? 0
     const pageOf = <T>(items: T[]) =>
       page === undefined
-        ? items.slice(-STAGE_PAGE_SIZE)
+        ? items.slice(-newest)
         : items.slice(page * STAGE_PAGE_SIZE, (page + 1) * STAGE_PAGE_SIZE)
     const stages: RunStageDetail[] = stageRows.map((s) => {
       const sessions = (JSON.parse(s.sessions_json) as StageSessionRecord[]).map((sess) => ({
@@ -273,7 +283,9 @@ export class RunHistoryStore {
             use.runId === runId && use.stageId === s.stage_id && use.sessionId === sess.sessionId
         )
       }))
-      const gates = JSON.parse(s.gates_json) as string[]
+      const gates: string[] = JSON.parse(s.gates_json)
+      const checks: StageCheckRecord[] = JSON.parse(s.checks_json)
+      const decisions: StageDecisionRecord[] = JSON.parse(s.decisions_json)
       return {
         stageId: s.stage_id,
         name: s.name,
@@ -285,9 +297,9 @@ export class RunHistoryStore {
         cost: costOf((use) => use.runId === runId && use.stageId === s.stage_id),
         gates: gates.slice(gatePage * 100, (gatePage + 1) * 100),
         moreGates: gates.length > (gatePage + 1) * 100,
-        checks: pageOf(JSON.parse(s.checks_json) as StageCheckRecord[]),
+        checks: pageOf(checks),
         sessions: pageOf(sessions),
-        decisions: pageOf(JSON.parse(s.decisions_json) as StageDecisionRecord[])
+        decisions: pageOf(decisions)
       }
     })
 

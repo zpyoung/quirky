@@ -72,6 +72,11 @@ test('packed pipelines plugin runs independently for library, revisions, and his
   const wfCatalog = await invoke('provide.workflows.catalog', pluginCtx, {})
   assert.equal(wfCatalog.items.length, 3)
 
+  // Both versions of the run exports answer from the packed bundle.
+  for (const handler of ['provide.runs.list', 'provide.v2.runs.list']) {
+    assert.deepEqual((await invoke(handler, pluginCtx, {})).runs, [])
+  }
+
   // Ungranted project is rejected.
   await assert.rejects(
     invoke('panel.read', context, { projectKey: 'project:other', view: 'overview' }),

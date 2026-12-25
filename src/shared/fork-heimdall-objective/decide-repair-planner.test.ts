@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { decideRepairPlannerAction } from './decide-repair-planner'
+import { decideObjective } from './decision'
 import { objectiveAttempts, projectObjectiveReports } from './decision-context'
 import {
   attempt,
@@ -235,6 +236,21 @@ describe('decideRepairPlannerAction', () => {
     const world = { ...projection(), patches: [planPatch({ status: 'pending' })] }
     const decision = decide(world)
     expect(decision).toMatchObject({ action: null, reason: 'plan-repair-pending' })
+  })
+
+  it('moves on to the repair that replaced a rejected one', () => {
+    const world = {
+      ...projection(),
+      patches: [
+        planPatch({ status: 'rejected', rejection: 'plan-review-revise' }),
+        planPatch({ id: 'patch-2', repairOrdinal: 2, createdByDispatchId: 'repair-planner-2' })
+      ]
+    }
+    expect(decideObjective(snapshot(world), ledger()).action).toMatchObject({
+      kind: 'dispatch-plan-review',
+      target: { kind: 'patch', patchId: 'patch-2' },
+      round: 2
+    })
   })
 
   it('dispatches ordinal 2 with no escalation after a single rejected patch', () => {

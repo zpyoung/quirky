@@ -14,6 +14,17 @@ export type ProjectIdentities = Omit<
   })[]
 }
 
+/** The one project a worktree belongs to; undefined when none or several could own it. */
+export function worktreeProjectKey(
+  catalog: Pick<ProjectIdentities, 'projects'>,
+  tree: Pick<ProjectIdentities['worktrees'][number], 'repoId' | 'projectId'>
+): string | undefined {
+  const owners = catalog.projects.filter(
+    (p) => p.sourceRepoIds.includes(tree.repoId) && (!tree.projectId || tree.projectId === p.id)
+  )
+  return owners.length === 1 ? `project:${owners[0]!.id}` : undefined
+}
+
 export function readProjectGrants(value: string | undefined): Record<string, string[]> {
   if (!value) {
     return {}
