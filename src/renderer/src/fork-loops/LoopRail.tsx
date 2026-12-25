@@ -3,13 +3,32 @@ import { Button } from '@/components/ui/button'
 import { Textarea } from '@/components/ui/textarea'
 import { translate } from '@/i18n/i18n'
 import { cn } from '@/lib/utils'
+import { shownAgentQuestion } from '../../../shared/fork-loops/adaptive-iteration-detail'
+import { adaptiveIterationResult } from '../../../shared/fork-loops/adaptive-iteration-result'
+import {
+  ADAPTIVE_TREND_LIMIT,
+  adaptiveLoopView,
+  currentDecisionResult,
+  hasUnknownGoal
+} from '../../../shared/fork-loops/adaptive-loop-view'
+import {
+  loopActionAvailability,
+  type LoopActionId
+} from '../../../shared/fork-loops/loop-action-availability'
 import type { IterationSummary, LoopSnapshot } from '../../../shared/fork-loops/loop-types'
+import { useLoopHostCapabilities } from './adaptive/adaptive-host-support'
+import { unknownGoalText } from './adaptive/adaptive-status-labels'
+import { AdaptiveGoalPanel } from './adaptive/AdaptiveGoalPanel'
+import { LoopDecisionCard, LoopDecisionResult } from './adaptive/LoopDecisionCard'
+import { useGoalClock } from './adaptive/use-goal-clock'
+import { useLoopHostRead } from './adaptive/use-loop-host-read'
 import { LoopEditForm } from './LoopEditForm'
 import { LoopHostNotice } from './LoopHostNotice'
-import { LoopIterationDetail, LoopResumeWithMoreIterations } from './LoopIterationDetail'
+import { LoopIterationDetail } from './LoopIterationDetail'
 import { LoopQueueEditor } from './LoopQueueEditor'
+import { LoopRailActions, LoopResumeAction } from './LoopRailActions'
 import type { LoopHost } from './loop-host'
-import { runLoopAction, type LoopHostApi } from './loop-host-api'
+import { runLoopAction, withRevision, type LoopHostApi } from './loop-host-api'
 import {
   IterationRow,
   LastCheck,
@@ -83,7 +102,21 @@ function LoopRailPanel({
   const ended = loop.state === 'completed' || loop.state === 'stopped'
   const canResume = loop.state === 'paused'
   const iterations = loop.recentIterations.toReversed()
-  const pill = loopPill(loop)
+  const capabilities = useLoopHostCapabilities(host.target)
+  const now = useGoalClock(loop.objective?.decision?.explanation.nextObservationAt)
+  const pill = loopPill(loop, now)
+  const { adaptive } = loop.config
+  const view = adaptiveLoopView(loop, now)
+  const revision = loop.objective?.revision
+  const { data: iterationDetails } = useLoopHostRead(
+    host,
+    view && revision !== undefined && iterations.length > 0
+      ? `${loop.id}:${revision}:${loop.objective?.decision?.at ?? ''}:${iterations[0].n}.${iterations[0].attempt}`
+      : null,
+    (api) => api.iterations(loop.id, { limit: ADAPTIVE_TREND_LIMIT })
+  )
+  const availability = (action: LoopActionId): ReturnType<typeof loopActionAvailability> =>
+    loopActionAvailability(action, { loop, capabilities, contact: blocked ? 'lost' : 'live' })
   const skippedTicks = skippedTicksLabel(loop)
   const hint = unverifiableHint(loop)
   const detailIteration =
@@ -93,17 +126,34 @@ function LoopRailPanel({
           (iteration) =>
             iteration.n === openIteration.n && iteration.attempt === openIteration.attempt
         )
-  const resume =
-    loop.state === 'paused' && loop.pauseReason === 'cap-iterations' ? (
-      <LoopResumeWithMoreIterations
-        busy={busy}
-        onResume={(addIterations) => void run((api) => api.resume(loop.id, { addIterations }))}
-      />
-    ) : (
-      <Button size="sm" disabled={busy} onClick={() => void run((api) => api.resume(loop.id))}>
-        {translate('fork.loops.rail.action.resume', 'Resume')}
-      </Button>
+  const resume = (addIterations?: number): void =>
+    void run((api) =>
+      api.resume(
+        loop.id,
+        ...withRevision(
+          loop.revisions,
+          'action',
+          capabilities,
+          addIterations === undefined ? undefined : { addIterations }
+        )
+      )
     )
+  const pending = loop.ownerDecisions?.pending
+  const last = currentDecisionResult(loop)
+  const decision = pending ? (
+    <LoopDecisionCard
+      key={pending.id}
+      decision={pending}
+      approve={availability('approve-decision')}
+      decline={availability('decline-decision')}
+      sending={sending}
+      onAnswer={(answer) =>
+        void run((api) => api.decide({ loopId: loop.id, decisionId: pending.id, answer }))
+      }
+    />
+  ) : last && canResume ? (
+    <LoopDecisionResult decision={last} />
+  ) : null
 
   return (
     <aside
@@ -124,10 +174,31 @@ function LoopRailPanel({
         {loop.currentIteration ? (
           <p className="text-xs text-muted-foreground">{phaseLabel(loop.currentIteration.phase)}</p>
         ) : null}
+        {hasUnknownGoal(loop) ? (
+          <p className="text-xs text-status-warning-foreground">{unknownGoalText()}</p>
+        ) : null}
         <LoopHostNotice host={host} />
       </header>
 
+      {placement === 'bottom' ? decision : null}
+
       <LoopMeters loop={loop} />
+
+      {adaptive && view ? (
+        <AdaptiveGoalPanel
+          loop={loop}
+          adaptive={adaptive}
+          view={view}
+          iterations={iterationDetails}
+          host={host}
+          capabilities={capabilities}
+          busy={busy}
+          onAccept={(params) => void run((api) => api.acceptUnmeasured(params))}
+          onOpenIteration={setOpenIteration}
+        />
+      ) : null}
+
+      {placement === 'side' ? decision : null}
 
       {loop.pendingQuestion ? (
         <section className="space-y-2 rounded-md border border-status-warning-border bg-status-warning-background p-2 text-status-warning-foreground">
@@ -136,34 +207,30 @@ function LoopRailPanel({
               ? translate('fork.loops.rail.question.decide', 'Decision needed')
               : translate('fork.loops.rail.question.blocked', 'Blocked')}
           </h3>
-          <p className="text-xs break-words whitespace-pre-wrap">{loop.pendingQuestion.text}</p>
-          {canResume ? resume : null}
+          <p className="text-xs break-words whitespace-pre-wrap">
+            {shownAgentQuestion(loop.config, loop.pendingQuestion.text)}
+          </p>
+          {canResume ? (
+            <LoopResumeAction
+              loop={loop}
+              busy={busy}
+              availability={availability}
+              onResume={resume}
+            />
+          ) : null}
         </section>
       ) : null}
 
       {ended ? null : (
-        <div className="flex flex-wrap gap-2">
-          {canResume && !loop.pendingQuestion ? resume : null}
-          {loop.state === 'running' ? (
-            <Button
-              variant="outline"
-              size="sm"
-              disabled={busy}
-              onClick={() => void run((api) => api.pause(loop.id, 'after-iteration'))}
-            >
-              {translate('fork.loops.rail.action.pause', 'Pause')}
-            </Button>
-          ) : null}
-          <Button variant="outline" size="sm" disabled={blocked} onClick={() => setMode('steer')}>
-            {translate('fork.loops.rail.action.steer', 'Steer…')}
-          </Button>
-          <Button variant="outline" size="sm" disabled={blocked} onClick={() => setMode('edit')}>
-            {translate('fork.loops.rail.action.edit', 'Edit')}
-          </Button>
-          <Button variant="outline" size="sm" disabled={blocked} onClick={() => setMode('stop')}>
-            {translate('fork.loops.rail.action.stop', 'Stop')}
-          </Button>
-        </div>
+        <LoopRailActions
+          loop={loop}
+          busy={busy}
+          blocked={blocked}
+          availability={availability}
+          onResume={resume}
+          onPause={() => void run((api) => api.pause(loop.id, 'after-iteration'))}
+          onOpen={setMode}
+        />
       )}
 
       {mode === 'stop' ? (
@@ -229,8 +296,13 @@ function LoopRailPanel({
       {mode === 'edit' ? (
         <LoopEditForm
           loop={loop}
+          target={host.target}
           busy={busy}
-          onSave={(patch) => void run((api) => api.edit(loop.id, patch))}
+          onSave={(patch, seen) =>
+            void run((api) =>
+              api.edit(loop.id, patch, ...withRevision(seen, 'config', capabilities))
+            )
+          }
           onCancel={() => setMode(null)}
         />
       ) : null}
@@ -249,6 +321,7 @@ function LoopRailPanel({
           loopId={loop.id}
           host={host}
           iteration={detailIteration}
+          adaptive={view ? adaptive : undefined}
           onBack={() => setOpenIteration(null)}
         />
       ) : (
@@ -266,6 +339,16 @@ function LoopRailPanel({
                 <li key={`${iteration.n}:${iteration.attempt}`}>
                   <IterationRow
                     iteration={iteration}
+                    result={
+                      adaptive && view
+                        ? adaptiveIterationResult(
+                            adaptive.objective,
+                            iterationDetails?.find(
+                              ({ n, attempt }) => n === iteration.n && attempt === iteration.attempt
+                            )?.adaptive
+                          )
+                        : undefined
+                    }
                     onOpen={() => setOpenIteration({ n: iteration.n, attempt: iteration.attempt })}
                   />
                 </li>

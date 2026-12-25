@@ -1,0 +1,140 @@
+import { translate } from '@/i18n/i18n'
+import { TextField } from '../LoopSetupAdvancedFields'
+import type { GoalFieldsProps } from './MetricGoalFields'
+import { UnavailableSettingRow } from './UnavailableSettingRow'
+
+export function AdaptiveAdvancedFields({
+  draft,
+  errors,
+  update,
+  idPrefix,
+  hostHasBudget,
+  showCost
+}: GoalFieldsProps & { hostHasBudget: boolean; showCost: boolean }): React.JSX.Element {
+  const measuresNumber = draft.goal !== 'complete'
+  const aboveZero = translate('fork.loops.adaptive.error.aboveZero', 'Enter a number above 0.')
+  const reserveLabel = translate(
+    'fork.loops.adaptive.advanced.finalCheck',
+    'Keep back for the final check'
+  )
+  return (
+    <div className="space-y-4 pt-2">
+      {measuresNumber ? (
+        <>
+          <TextField
+            id={`${idPrefix}-metric-field`}
+            label={translate('fork.loops.adaptive.advanced.field', 'JSON field (optional)')}
+            hint={translate(
+              'fork.loops.adaptive.advanced.fieldHint',
+              'If the command prints JSON, the dotted path of the number, such as latency.p95.'
+            )}
+            value={draft.metricField}
+            onChange={(metricField) => update({ metricField })}
+          />
+          <TextField
+            inputMode="numeric"
+            id={`${idPrefix}-confirm-readings`}
+            label={translate(
+              'fork.loops.adaptive.advanced.confirmReadings',
+              'Readings that must agree'
+            )}
+            hint={translate(
+              'fork.loops.adaptive.advanced.confirmReadingsHint',
+              'Before Quirky believes a change. Leave empty for 2.'
+            )}
+            value={draft.confirmReadings}
+            error={
+              errors.has('confirmReadings')
+                ? translate(
+                    'fork.loops.adaptive.error.confirmReadings',
+                    'Enter a whole number from 1 to 10.'
+                  )
+                : undefined
+            }
+            onChange={(confirmReadings) => update({ confirmReadings })}
+          />
+        </>
+      ) : null}
+      {draft.goal === 'maintain' ? (
+        <TextField
+          inputMode="numeric"
+          id={`${idPrefix}-recovery-samples`}
+          label={translate(
+            'fork.loops.adaptive.advanced.recoverySamples',
+            'Healthy samples before a repair ends'
+          )}
+          value={draft.recoverySamples}
+          error={
+            errors.has('recoverySamples')
+              ? translate(
+                  'fork.loops.adaptive.error.recoverySamples',
+                  'Enter a whole number from 1 to 100.'
+                )
+              : undefined
+          }
+          onChange={(recoverySamples) => update({ recoverySamples })}
+        />
+      ) : null}
+      {hostHasBudget ? (
+        <fieldset aria-label={reserveLabel} className="space-y-2">
+          <p className="text-sm font-medium">{reserveLabel}</p>
+          <p className="text-xs text-muted-foreground">
+            {translate(
+              'fork.loops.adaptive.advanced.finalCheckHint',
+              'Taken from the limits you set, so the last work can still be measured.'
+            )}
+          </p>
+          <div className="grid grid-cols-2 gap-3">
+            <TextField
+              inputMode="decimal"
+              id={`${idPrefix}-final-minutes`}
+              label={translate('fork.loops.adaptive.advanced.finalMinutes', 'Minutes')}
+              value={draft.finalCheckMinutes}
+              error={errors.has('finalCheckMinutes') ? aboveZero : undefined}
+              onChange={(finalCheckMinutes) => update({ finalCheckMinutes })}
+            />
+            {showCost ? (
+              <TextField
+                inputMode="decimal"
+                id={`${idPrefix}-final-cost`}
+                label={translate('fork.loops.adaptive.advanced.finalCost', 'Cost (USD)')}
+                value={draft.finalCheckCostUsd}
+                error={errors.has('finalCheckCostUsd') ? aboveZero : undefined}
+                onChange={(finalCheckCostUsd) => update({ finalCheckCostUsd })}
+              />
+            ) : null}
+          </div>
+        </fieldset>
+      ) : (
+        <UnavailableSettingRow
+          label={reserveLabel}
+          reason={translate(
+            'fork.loops.adaptive.advanced.budgetHostTooOld',
+            "This host's Quirky version can't keep part of a limit back. Update Quirky on the host."
+          )}
+        />
+      )}
+      <UnavailableSettingRow
+        label={translate('fork.loops.adaptive.advanced.exploration', 'Exploration level')}
+        reason={translate(
+          'fork.loops.adaptive.advanced.explorationReason',
+          'Not available yet. Each iteration continues from the current work, one approach at a time.'
+        )}
+      />
+      <UnavailableSettingRow
+        label={translate('fork.loops.adaptive.advanced.agentPool', 'Agent pool')}
+        reason={translate(
+          'fork.loops.adaptive.advanced.agentPoolReason',
+          'Not available yet. The loop always uses the agent you chose.'
+        )}
+      />
+      <UnavailableSettingRow
+        label={translate('fork.loops.adaptive.advanced.recovery', 'Restore files or start over')}
+        reason={translate(
+          'fork.loops.adaptive.advanced.recoveryReason',
+          "Not available yet. A loop you set up here won't go back to an earlier result."
+        )}
+      />
+    </div>
+  )
+}
