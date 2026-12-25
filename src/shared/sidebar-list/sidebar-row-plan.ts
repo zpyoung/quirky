@@ -49,6 +49,7 @@ import type {
   SidebarPRGroupReader,
   WorktreeGroupBy
 } from './row-types'
+import type { WorkspaceTagReader } from '../worktree-tags/inherited-tags'
 import { orderMainWorktreeFirst, getRenderedNaturalAnchorRepoIds } from './section-order'
 import { withRepoSectionDisplayLabels } from '../project-section-order'
 import { buildOrderedGroups } from './worktree-grouping'
@@ -83,6 +84,8 @@ export type SidebarRowPlanInputs = {
   filterRepoIds: readonly string[]
   /** Workspace keys (`worktree:`/`folder:`) hidden from every section, as if absent from the inputs. */
   divertedWorkspaceKeys?: ReadonlySet<string>
+  /** How Group by tag reads tags (inherited-tags.ts); absent reads only the workspace's own. */
+  workspaceTags?: WorkspaceTagReader
 }
 
 function omitAvatarHome(inputs: SidebarRowPlanInputs): SidebarRowPlanInputs {
@@ -135,7 +138,8 @@ export function planSidebarRows(rawInputs: SidebarRowPlanInputs) {
     hostLabelById,
     defaultHostId,
     pinnedDisplayPolicy,
-    filterRepoIds
+    filterRepoIds,
+    workspaceTags
   } = inputs
   const projectIndex = buildProjectGroupingIndex(projectGrouping)
   // Membership is decided once, above the groupBy switch: every mode renders the
@@ -183,7 +187,8 @@ export function planSidebarRows(rawInputs: SidebarRowPlanInputs) {
               pendingByRepo,
               repoOrder,
               projectOrderBy,
-              folderWorkspaces: renderableFolderWorkspaces
+              folderWorkspaces: renderableFolderWorkspaces,
+              workspaceTags
             })
       if (pinned.length > 0) {
         groups.unshift([PINNED_GROUP_KEY, { label: '', items: pinned, repoIds: new Set() }])
@@ -251,7 +256,8 @@ export function planSidebarRows(rawInputs: SidebarRowPlanInputs) {
       prGroupOf,
       collapsedGroups,
       workspaceStatuses,
-      projectGrouping
+      projectGrouping,
+      workspaceTags
     })
     emitPinnedGroup(
       pinnedSectionWorktrees,

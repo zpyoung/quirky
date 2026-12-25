@@ -1,4 +1,4 @@
-import { Fragment, useMemo, type ComponentType, type JSX, type ReactNode } from 'react'
+import { Fragment, type ComponentType, type JSX, type ReactNode } from 'react'
 import { useAppStore } from '@/store'
 import {
   DropdownMenuItem,
@@ -15,13 +15,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip
 import { Archive } from 'lucide-react'
 import { ALL_EXECUTION_HOSTS_SCOPE } from '../../../../shared/execution-host'
 import { isWorkspaceViewActivityFiltersActive } from '../../../../shared/fork-workspace-view-filters/workspace-view-activity-filters'
-import {
-  activeWorkspaceRowFilterKeys,
-  countActiveWorkspaceFilters,
-  formatActiveFilterLabel
-} from '../../../../shared/workspace-view/workspace-row-filters'
-import { useShallow } from 'zustand/react/shallow'
-import { selectSidebarFilterState, sidebarWorkspaceRowFilters } from './sidebar-filter-actions'
+import { activeWorkspaceRowFilterKeys } from '../../../../shared/workspace-view/workspace-row-filters'
 import { FilterToggleRow } from './FilterToggleRow'
 import { TagsFilterMenuItem } from './worktree-tags/TagsFilterMenuItem'
 import type { WorkspaceViewEditor } from './workspace-views/use-workspace-view-editor'
@@ -52,30 +46,7 @@ import { translate } from '@/i18n/i18n'
 import { useHostSupportsViewActivityFilters } from '@/store/slices/ui/ui-update-host-compat'
 import { SidebarGroupByToggle } from './SidebarGroupByToggle'
 import { WorkspaceActivityOptionRow } from './fork-workspace-activity-window/WorkspaceActivityOptionRow'
-import { getForkOnlyFilterCount } from './fork-workspace-activity-window/workspace-filter-chrome'
 import { WorkspaceReviewFilterRows } from './fork-workspace-review-filters/WorkspaceReviewFilterRows'
-
-export function useWorkspaceOptionsFilterBadge(): {
-  hasAnyFilter: boolean
-  activeFilterCount: number
-  activeFilterLabel: string
-} {
-  const filterState = useAppStore(useShallow(selectSidebarFilterState))
-  const repos = useAppStore((s) => s.repos)
-  const activeFilterCount = useMemo(
-    () =>
-      countActiveWorkspaceFilters(
-        sidebarWorkspaceRowFilters(filterState),
-        repos.map((repo) => repo.id)
-      ) + getForkOnlyFilterCount(filterState),
-    [filterState, repos]
-  )
-  return {
-    hasAnyFilter: activeFilterCount > 0,
-    activeFilterCount,
-    activeFilterLabel: formatActiveFilterLabel(activeFilterCount)
-  }
-}
 
 type OptionItemProps = {
   preserveWorkspaceBoardOpen: boolean
@@ -86,7 +57,7 @@ type OptionItemProps = {
 }
 
 /** Disables every control inside it, which the toggle rows can't do for themselves. */
-function ActivityFiltersLock({
+export function ActivityFiltersLock({
   locked,
   children
 }: {

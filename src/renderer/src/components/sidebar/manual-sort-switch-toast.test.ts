@@ -1,6 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { useAppStore } from '@/store'
+import { DEFAULT_WORKSPACE_VIEW_ACTIVITY_FILTERS } from '../../../../shared/fork-workspace-view-filters/workspace-view-activity-filters'
+import { NO_WORKSPACE_ROW_FILTERS } from '../../../../shared/workspace-view/workspace-row-filters'
+import { ALL_WORKSPACE_VIEW_ID } from '../../../../shared/workspace-view/workspace-view-ui'
 import { switchSortToManualAfterDrop } from './manual-sort-switch-toast'
+import { resolveWindowWorkspaceViewFromState } from './workspace-views/workspace-view-window-resolution'
+import { useWorkspaceViewWindowStore } from './workspace-views/workspace-view-window-store'
 
 const { toastInfo, toastDismiss } = vi.hoisted(() => ({
   toastInfo: vi.fn(),
@@ -35,6 +40,7 @@ describe('switchSortToManualAfterDrop', () => {
       lastToastOptions().onDismiss?.()
     }
     useAppStore.setState(initialState, true)
+    useWorkspaceViewWindowStore.setState({ activeViewId: ALL_WORKSPACE_VIEW_ID, drafts: {} })
   })
 
   it('switches to Manual and offers a way back to the previous sort', () => {
@@ -69,5 +75,38 @@ describe('switchSortToManualAfterDrop', () => {
     useAppStore.setState({ sortBy: 'manual' })
     options.action?.onClick()
     expect(useAppStore.getState().sortBy).toBe('manual')
+  })
+
+  it('changes the sort of the saved view on show, and leaves the shared sort alone', () => {
+    useAppStore.setState({
+      sortBy: 'name',
+      savedWorkspaceViews: [
+        {
+          id: 'view-1',
+          name: 'Backend',
+          starred: true,
+          filters: NO_WORKSPACE_ROW_FILTERS,
+          activityFilters: DEFAULT_WORKSPACE_VIEW_ACTIVITY_FILTERS,
+          groupBy: 'workspace-status',
+          sortBy: 'recent',
+          createdAt: 0
+        }
+      ]
+    })
+    useWorkspaceViewWindowStore.setState({ activeViewId: 'view-1', drafts: {} })
+
+    switchSortToManualAfterDrop()
+
+    expect(resolveWindowWorkspaceViewFromState(useAppStore.getState())).toMatchObject({
+      sortBy: 'manual',
+      isChanged: true
+    })
+    expect(useAppStore.getState().sortBy).toBe('name')
+
+    lastToastOptions().action?.onClick()
+    expect(resolveWindowWorkspaceViewFromState(useAppStore.getState())).toMatchObject({
+      sortBy: 'recent',
+      isChanged: false
+    })
   })
 })

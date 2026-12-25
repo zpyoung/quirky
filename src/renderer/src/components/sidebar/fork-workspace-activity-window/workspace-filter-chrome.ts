@@ -38,19 +38,6 @@ export function getForkClearFilterActions(state: ForkFilterChromeState): ForkCle
   }
 }
 
-/** Counts the fork's filters except "Live only", which the shared hide-sleeping filter already counts. */
-export function getForkOnlyFilterCount(state: ForkFilterChromeState): number {
-  const timeWindowActive =
-    state.workspaceActivityWindow != null &&
-    state.workspaceActivityWindow !== 'all' &&
-    state.workspaceActivityWindow !== 'live-only'
-  return (
-    (timeWindowActive ? 1 : 0) +
-    (state.hideCompletedReviewWorkspaces === true ? 1 : 0) +
-    (state.hidePassingCheckWorkspaces === true ? 1 : 0)
-  )
-}
-
 export function selectForkFilterChromeState(
   state: AppState
 ): Pick<

@@ -2,6 +2,7 @@ import { isDeepStrictEqual } from 'node:util'
 import { z } from 'zod'
 import type Database from '../../sqlite/sync-database'
 import { readAgentSessionRefusalReference } from '../../../shared/agent-session-wire-refusals'
+import { AcceptedViewReplySchema } from '../../../shared/view-spec/view-interaction-record'
 
 export const commandReceiptScopeSchema = z.discriminatedUnion('kind', [
   z.strictObject({ kind: z.literal('global') }),
@@ -54,6 +55,22 @@ export const commandReceiptResultSchema = z.discriminatedUnion('kind', [
   /** A Stop accepted with no row of its own: a background-task stop, a prompt card's own interrupt,
    *  or a Stop joining a close or repeating the one in force. Its replay reads nothing more. */
   z.strictObject({ kind: z.literal('stop') }),
+  /** Where a `quirky view` write left its view, kept whole: later revisions never change it. */
+  z.strictObject({
+    kind: z.literal('view'),
+    viewId: z.string().min(1),
+    version: z.int().positive(),
+    closed: z.boolean(),
+    /** Null for a view that asks for nothing. */
+    status: z.enum(['available', 'answered', 'closed']).nullable()
+  }),
+  /** A person's accepted answer to a view, kept whole, so no rewind or resend changes its replay.
+   *  Where its message stands is read from the chat. */
+  z.strictObject({
+    kind: z.literal('view-reply'),
+    viewId: z.string().min(1),
+    reply: AcceptedViewReplySchema
+  }),
   z.strictObject({
     kind: z.literal('no-op'),
     outcome: z.discriminatedUnion('kind', [

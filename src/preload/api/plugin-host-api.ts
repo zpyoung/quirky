@@ -115,7 +115,7 @@ export type PluginHostListEntry = {
       | {
           type: 'panel'
           panelId: string
-          selection?: 'project' | 'editor'
+          selection?: 'project' | 'editor' | 'editorRange'
           presentation?: 'dialog'
         }
     keybindings: { key: string; when: 'global' | 'worktree' }[]
@@ -295,6 +295,8 @@ export type PluginsApi = {
   onPanelPush: (callback: (push: PluginPanelPush) => void) => () => void
   /** Fires when a plugin asks the host to focus or open one of its own panels. */
   onOpenPanel: (callback: (event: { pluginKey: string; panelId: string }) => void) => () => void
+  /** Fires when the owner opens a saved folder. It selects the folder in its workspace's explorer. */
+  onRevealFolder?: (callback: (event: { worktreeId: string; path: string }) => void) => () => void
   /** Fires with the fresh service projection whenever a plugin's services change. */
   onServicesChanged: (
     callback: (event: { pluginKey: string; services: PluginHostService[] }) => void

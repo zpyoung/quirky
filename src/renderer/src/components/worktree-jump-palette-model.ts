@@ -17,8 +17,15 @@ import { CREATE_WORKSPACE_QUICK_ACTION_ID } from '@/components/cmd-j/quick-actio
 import type { CREATE_WORKTREE_ITEM_ID } from '@/lib/worktree-palette-create-action'
 
 import type { CmdJTaskSearchResult } from './cmd-j/task-search-results'
+import type { PluginSearchResult } from '@/lib/open-plugin-search-result'
 
 export type TaskPaletteItem = { id: string; type: 'task'; result: CmdJTaskSearchResult }
+
+export type PluginSearchPaletteItem = {
+  id: string
+  type: 'plugin-search'
+  result: PluginSearchResult
+}
 
 export type WorktreePaletteItem = {
   id: string
@@ -77,6 +84,7 @@ export type CreateWorktreePaletteItem = {
 
 export type PaletteItem =
   | TaskPaletteItem
+  | PluginSearchPaletteItem
   | WorktreePaletteItem
   | ProjectTargetPaletteItem
   | SettingsPaletteItem

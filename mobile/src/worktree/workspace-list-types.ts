@@ -69,6 +69,8 @@ export type Worktree = {
   unreadSource?: RuntimeWorktreePsSummary['unreadSource']
   /** Host-catalog tag names. Absent from hosts without tags, which must never read as empty. */
   tags?: string[]
+  /** Tags its project or groups pass down; absent when there are none or the host predates them. */
+  inheritedTags?: string[]
   portBlock?: RuntimeWorktreePsSummary['portBlock']
   /** Set only on rows the Needs you view lists, for the reason badges. */
   needsYouReasons?: NeedsYouReason[]
