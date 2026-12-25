@@ -134,6 +134,7 @@ export class IndexRefresh {
       contentDigest: digestOf(digests),
       source: source.opened.source,
       within: request.within ?? null,
+      ...(request.pin ? { pin: request.pin } : {}),
       semantics: 'syntax',
       extractorVersion: EXTRACTOR_VERSION,
       schemaVersion: INDEX_SCHEMA_VERSION,

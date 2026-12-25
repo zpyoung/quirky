@@ -6,6 +6,7 @@ import {
   HEIMDALL_ENROLL_OWNER_RUNTIME_CAPABILITY,
   HEIMDALL_HOSTED_REVIEW_CHECK_SCOPE_RUNTIME_CAPABILITY,
   HEIMDALL_HOSTED_REVIEW_DERIVED_PAYLOAD_RUNTIME_CAPABILITY,
+  HEIMDALL_OBJECTIVE_FLOW_QUERIES_RUNTIME_CAPABILITY,
   HEIMDALL_OBJECTIVE_REQUIREMENTS_RUNTIME_CAPABILITY,
   HEIMDALL_OBJECTIVE_ROLE_LAUNCH_RUNTIME_CAPABILITY,
   HEIMDALL_OBJECTIVE_RUNTIME_DEPENDENCIES_RUNTIME_CAPABILITY,
@@ -214,6 +215,26 @@ describe('Heimdall create input builder', () => {
         ]
       }
     })
+  })
+
+  it('sends flow queries only to a runtime that knows them', () => {
+    const candidate = buildHeimdallCreateCandidate(
+      new Map<string, string | boolean>([
+        ['objective', 'Ship it'],
+        ['flow-queries', true]
+      ]),
+      '/repo',
+      'objective'
+    )
+    const workspace = { repoId: 'repo-1', worktreeId: 'wt-1', workspaceKind: 'git' as const }
+    expect(() => buildHeimdallEnrollInput(candidate, workspace, [])).toThrow(
+      expect.objectContaining({ code: 'incompatible_runtime' })
+    )
+    expect(
+      buildHeimdallEnrollInput(candidate, workspace, [
+        HEIMDALL_OBJECTIVE_FLOW_QUERIES_RUNTIME_CAPABILITY
+      ]).kindPayload
+    ).toMatchObject({ flowQueries: true })
   })
 
   it('tracks requirements only when asked, and never on a runtime that would ignore them', () => {

@@ -27,8 +27,12 @@ export const PLUGIN_CAPABILITY_KINDS = [
   'sourceSnapshots:read',
   'liveResources:provide',
   'liveResources:read',
+  'resourceViews:propose',
   'fileReferences:use',
+  'captures:review',
+  'projectActivity:read',
   'languageNavigation:read',
+  'reviewNotes:add',
   'agentUsage:read',
   'workspaces:manage',
   'sessions:manage',
@@ -79,10 +83,18 @@ export const workflowCapabilities = {
     'Share the live data it declares with the plugins it names, in projects both can use',
   'liveResources:read':
     'Read live data shared by the plugins it names, in projects both can use, without changing it',
+  'resourceViews:propose':
+    'Ask you to review read-only views that an agent composes from live data this plugin can read. A view is saved only if you approve it, and is never code',
   'fileReferences:use':
     'Keep and open references to files and folders in approved projects, and to others you choose. The plugin learns whether one moved or changed, but never its contents or where it is on this Mac',
+  'captures:review':
+    'Review what you choose to save from the browser, a chat, a terminal, an artifact or another plugin. It receives only that selection, and nothing is saved until you confirm',
+  'projectActivity:read':
+    'See which agents are open and which decisions wait for you in approved projects, and show them in Quirky when you choose one. It never answers them',
   'languageNavigation:read':
     'Look up definitions, references, implementations and type errors in approved projects, without changing or running their code',
+  'reviewNotes:add':
+    'Add review notes to workspaces of approved projects when you choose one, and check whether you kept or sent them. It can’t read, change or send your notes',
   'agentUsage:read': 'Read session usage and cost metrics for approved projects',
   'workspaces:manage':
     'Create, inspect, read/write scoped files, and remove owned workspaces in approved projects',
@@ -119,7 +131,8 @@ export const hostCapabilities: ReadonlySet<string> = new Set<
   'search:contribute',
   'storage',
   'secrets',
-  'service'
+  'service',
+  'shell:openExternal'
 ])
 
 export type PluginCapabilityKind = (typeof PLUGIN_CAPABILITY_KINDS)[number]

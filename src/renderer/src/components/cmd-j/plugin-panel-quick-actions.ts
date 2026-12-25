@@ -1,6 +1,6 @@
 import { PanelTop } from 'lucide-react'
 import type { ActivePluginPanel } from '@/store/plugin-panels'
-import { ensurePluginTab } from '@/lib/ensure-plugin-tab'
+import { showMainPluginPanel } from '@/lib/ensure-plugin-tab'
 import { translate } from '@/i18n/i18n'
 import type { CmdJQuickAction } from './quick-actions'
 
@@ -40,7 +40,7 @@ export function buildPluginPanelQuickActions(
           if (!context.activeWorktreeId) {
             return { status: 'unavailable', reason: 'no-active-workspace' }
           }
-          ensurePluginTab(context.activeWorktreeId, panel.tabKey)
+          showMainPluginPanel(panel.tabKey)
           return { status: 'ok' }
         }
       }

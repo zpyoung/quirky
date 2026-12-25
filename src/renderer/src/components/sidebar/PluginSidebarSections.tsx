@@ -15,7 +15,6 @@ import {
   type PluginSidebarSection
 } from '@/lib/plugin-sidebar'
 import { cn } from '@/lib/utils'
-import { useAppStore } from '@/store'
 
 const sidebarButtonClass =
   'hover:bg-worktree-sidebar-accent hover:text-worktree-sidebar-accent-foreground dark:hover:bg-worktree-sidebar-accent focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-worktree-sidebar-ring'
@@ -112,10 +111,9 @@ function PluginResourceSection({ section }: { section: PluginSidebarSection }) {
 
 export const PluginSidebarSections = memo(function PluginSidebarSections() {
   useTranslation()
-  const hasWorkspace = useAppStore((state) => Boolean(state.activeWorktreeId))
   const sections = usePluginSidebarSections()
   const [refreshing, setRefreshing] = useState(false)
-  if (!hasWorkspace || sections.length === 0) {
+  if (sections.length === 0) {
     return null
   }
 

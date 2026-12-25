@@ -19,7 +19,7 @@ const CLI_INVOCATION = /(?:^|[\s`(])(?:quirky|quirky-dev|quirky-ide|QUIRKY)\s+([
 const REPOSITORY = join(__dirname, '../../..')
 // The chat views guide, as an agent, a person and the repository read it.
 const VIEW_GUIDES = [
-  { name: 'quirky view guide', fullMarkdown: viewProducerGuide('reply') },
+  { name: 'quirky view guide', fullMarkdown: viewProducerGuide('reply', true) },
   ...[
     'resources/native-chat-visuals/skills/quirky-chat-visuals/SKILL.md',
     'docs/readme/chat-views.md'

@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react'
 import { Check, Copy, ExternalLink } from 'lucide-react'
 import { toast } from 'sonner'
 import { HeaderIconButton } from '@/components/header-icon-button'
+import { CapturePageButtons } from '@/components/plugin-capture/CaptureButtons'
 import { useMountedRef } from '@/hooks/useMountedRef'
 import { translate } from '@/i18n/i18n'
 import type { GitHubWorkItem } from '../../../../../shared/github/work-item-types'
@@ -57,6 +58,7 @@ export function GitHubLinkButtons({ item }: { item: GitHubWorkItem }): React.JSX
       >
         <ExternalLink className="size-4" />
       </HeaderIconButton>
+      <CapturePageButtons url={item.url} title={item.title} />
     </>
   )
 }

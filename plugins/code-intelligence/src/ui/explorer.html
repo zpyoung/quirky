@@ -1,0 +1,86 @@
+<!-- quirky:inline explorer.css -->
+<main class="quirky-panel" aria-label="System Explorer" aria-busy="true">
+  <header>
+    <h1>System Explorer</h1>
+    <select id="scope" aria-label="Project or folder"></select>
+    <select id="index" aria-label="Workspace and version"></select>
+    <button type="button" id="refresh">Update index</button>
+  </header>
+  <p id="freshness" role="status" hidden></p>
+  <form id="search" role="search" aria-label="Search capabilities">
+    <input
+      id="question"
+      type="search"
+      aria-label="Ask what relies on a capability, or search by name"
+      placeholder="What relies on plugins:list?"
+      maxlength="200"
+      autocomplete="off"
+      spellcheck="false"
+    />
+    <button type="submit" class="primary">Search</button>
+    <div class="parameters" role="group" aria-label="What to look for">
+      <label
+        ><span>Follow</span
+        ><select id="direction"></select
+      ></label>
+      <label
+        ><span>Contract</span
+        ><select id="transport"></select
+      ></label>
+      <label
+        ><span>Used from</span
+        ><select id="affected"></select
+      ></label>
+      <label
+        ><span>Answered in</span
+        ><select id="entry"></select
+      ></label>
+    </div>
+  </form>
+  <p id="resolved" class="hint" hidden></p>
+  <p id="context" hidden>
+    <span></span>
+    <button type="button" id="leave-context" class="quiet">Show all capabilities</button>
+  </p>
+  <div class="place">
+    <button type="button" id="back" class="quiet" disabled>Back</button>
+    <nav aria-label="Path"><ol id="crumbs"></ol></nav>
+    <div class="views" role="group" aria-label="View">
+      <button type="button" id="view-list" aria-pressed="true">List</button>
+      <button type="button" id="view-diagram" aria-pressed="false">Diagram</button>
+    </div>
+  </div>
+  <form id="observe" aria-label="Recorded run" hidden>
+    <label
+      ><span>Recorded run</span
+      ><select id="run"></select
+    ></label>
+    <label
+      ><span>Step manifest and source maps, as paths in the workspace</span
+      ><input id="run-files" type="text" maxlength="2100" autocomplete="off" spellcheck="false"
+    /></label>
+    <button type="submit">Show recorded path</button>
+  </form>
+  <form id="fail" aria-label="What if a step fails" hidden>
+    <label
+      ><span>If the selected step</span
+      ><select id="fault">
+        <option value="rejection">answers with an error</option>
+        <option value="timeout">gives no answer in time</option>
+        <option value="unavailable">can't be reached</option>
+        <option value="lost_acknowledgement">is carried out, but its answer is lost</option>
+      </select></label
+    >
+    <button type="submit">Show what happens</button>
+  </form>
+  <p id="feedback" role="status" aria-live="polite"></p>
+  <div class="canvas">
+    <svg id="lines" aria-hidden="true" focusable="false"></svg>
+    <div id="tree" role="tree" aria-label="Capabilities"></div>
+  </div>
+  <button type="button" id="more" hidden>Load more capabilities</button>
+  <section id="observed" aria-label="Recorded path" hidden></section>
+  <section id="failure" aria-label="What if a step fails" hidden></section>
+  <section id="source" aria-label="Cited source" hidden></section>
+</main>
+<!-- quirky:inline explorer.js -->

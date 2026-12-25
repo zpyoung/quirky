@@ -7,7 +7,8 @@ import {
 } from '../../shared/fork-loops/loop-race'
 import type { LoopRaceConfig, RaceApproach } from '../../shared/fork-loops/loop-race-config'
 import type Database from '../sqlite/sync-database'
-import { LoopStoreError, nullableJson, type LoopDatabase } from './loop-database'
+import { LoopStoreError, type LoopDatabase } from './loop-database'
+import { nullableJson } from './loop-json-columns'
 import { writeLoopRecords } from './loop-database-write'
 import {
   raceOfScope,

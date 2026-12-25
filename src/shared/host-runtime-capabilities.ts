@@ -13,6 +13,8 @@ export const REMOTE_RUNTIME_SHARED_CONTROL_CAPABILITY = 'remote-runtime.shared-c
 export const PLUGIN_CATALOG_V2_CAPABILITY = 'plugins.catalog.v2' as const
 /** Hosts without it can't stream a plugin's resources, so clients keep their older read path. */
 export const PLUGIN_LIVE_RESOURCES_CAPABILITY = 'plugins.live-resources.v1' as const
+/** Hosts without it have no views that an agent proposed and the owner saved. */
+export const PLUGIN_RESOURCE_VIEWS_CAPABILITY = 'plugins.resource-views.v1' as const
 export const PLUGIN_RUNTIME_PANELS_CAPABILITY = 'plugins.runtime-panels.v1' as const
 // Why conditional: only a desktop runtime holds the SSH registry managed servers are run from.
 export const MANAGED_SERVER_RUNTIME_CAPABILITY = 'managedServer.v1' as const
@@ -31,6 +33,7 @@ export const HOST_RUNTIME_CAPABILITIES = [
   PLUGIN_CATALOG_V2_CAPABILITY,
   MOBILE_PLUGIN_PANELS_CAPABILITY,
   PLUGIN_LIVE_RESOURCES_CAPABILITY,
+  PLUGIN_RESOURCE_VIEWS_CAPABILITY,
   RUNTIME_AUTOMATIC_WORK_RUNTIME_CAPABILITY,
   REMOTE_SERVER_UPDATE_CAPABILITY,
   MANAGED_RUNTIME_INSTALL_RUNTIME_CAPABILITY,

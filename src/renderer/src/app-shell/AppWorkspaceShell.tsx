@@ -1,6 +1,7 @@
 import { memo, Suspense, useCallback, useRef } from 'react'
 import { ArrowLeft } from 'lucide-react'
 import { Button } from '@/components/ui/button'
+import { pluginPageTabId } from '@/lib/ensure-plugin-tab'
 import { lazyWithRetry as lazy } from '@/lib/lazy-with-retry'
 import { translate } from '@/i18n/i18n'
 import { useAppStore } from '@/store'
@@ -128,7 +129,7 @@ function ActivePage({
           <PluginPanel
             key={activePluginPage}
             tabKey={activePluginPage}
-            tabId={`page:${activePluginPage}`}
+            tabId={pluginPageTabId(activePluginPage)}
           />
         </>
       ) : null}

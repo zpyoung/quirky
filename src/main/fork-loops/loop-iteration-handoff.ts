@@ -14,13 +14,19 @@ import {
 import type { ProgressVerdict } from '../../shared/fork-loops/adaptive-observation'
 import type { LoopHandoffConfig } from '../../shared/fork-loops/loop-handoff'
 import { loopHandoffRule } from '../../shared/fork-loops/loop-handoff-rule'
+import { knownProgress } from '../../shared/fork-loops/loop-known-progress'
 import { errorMessage, resolvePane } from './loop-agent-session'
 import { workingLoop } from './loop-agent-sessions'
 import { loopAllowance } from './loop-allowance'
 import { sha256Of } from './loop-artifact-store'
 import type { QueueItem, SteerNote, StoredIteration } from './loop-database'
 import type { IterationContext, LoopDriverDeps, PaneRef } from './loop-driver-types'
-import { gatherLoopHandoffItems, loopInstructionItems, steeringItems } from './loop-handoff-items'
+import {
+  codePathItems,
+  gatherLoopHandoffItems,
+  loopInstructionItems,
+  steeringItems
+} from './loop-handoff-items'
 import type { LoopHandoffRecord } from './loop-handoff-records'
 import { isLoopFile } from './loop-iteration-evidence'
 import type { LoopObjectiveRunner } from './loop-objective-runner'
@@ -194,8 +200,11 @@ export class LoopIterationHandoff {
   }
 
   /** The prompt with the user's notes for this attempt, filed as part of what it inherits. */
-  compose(notes: readonly SteerNote[]): { manifest: HandoffManifest; text: string } | HandoffHeld {
-    const handoff = this.create(notes)
+  compose(
+    notes: readonly SteerNote[],
+    codePaths?: string
+  ): { manifest: HandoffManifest; text: string } | HandoffHeld {
+    const handoff = this.create(notes, codePaths)
     if (handoff.status === 'paused') {
       const ids = notes.map(({ id }) => id)
       this.deps.handoffs.records.releaseSteerNotes(this.ctx.loop.id, ids)
@@ -243,13 +252,17 @@ export class LoopIterationHandoff {
 
   private progressAfter(last: StoredIteration): ProgressVerdict | null {
     const { loop } = this.ctx
-    if (loop.config.adaptive === undefined) {
+    const { adaptive } = loop.config
+    if (adaptive === undefined) {
       return null
     }
     const compared = this.deps.checkpoints?.checkpoints.comparedProgress(loop)
-    return compared
-      ? compared.after(last)
-      : (this.deps.store.listDecisions(loop.id, 1).at(-1)?.explanation.progress ?? null)
+    if (compared) {
+      return compared.after(last)
+    }
+    const { progress = null, unmet = [] } =
+      this.deps.store.listDecisions(loop.id, 1).at(-1)?.explanation ?? {}
+    return progress && knownProgress(adaptive.objective.kind, progress, unmet)
   }
 
   /** Earlier attempts at this iteration never settled, so a new session still needs their notes. */
@@ -348,7 +361,7 @@ export class LoopIterationHandoff {
     return diff && diff.files.every(isLoopFile) ? this.input : measured
   }
 
-  private create(notes: readonly SteerNote[]) {
+  private create(notes: readonly SteerNote[], codePaths?: string) {
     const { ctx, prompted, resolution } = this
     const { loop } = ctx
     const working = workingLoop(loop, this.deps.agents)
@@ -369,7 +382,8 @@ export class LoopIterationHandoff {
           keepsNotes: continues || effective === 'handoff'
         }),
         ...this.items,
-        ...steeringItems(notes)
+        ...steeringItems(notes),
+        ...codePathItems(codePaths)
       ],
       authority: {
         permissions: [

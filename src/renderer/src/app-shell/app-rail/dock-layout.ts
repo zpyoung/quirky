@@ -38,7 +38,13 @@ export const RAIL_PAGES = [
 export type RailPage = (typeof RAIL_PAGES)[number]
 export type DockToolId = (typeof DEFAULT_GROUPS)[DockSlot][number] | `plugin:${string}`
 export type RailPageId = RailPage | `plugin:${string}`
-export type DockWorkspace = { kind: 'git' | 'folder' | 'none'; ssh: boolean; aggregate?: boolean }
+export type DockWorkspace = {
+  kind: 'git' | 'folder' | 'none'
+  ssh: boolean
+  aggregate?: boolean
+  /** Whether it has review notes, which a folder project shows in Source Control too. */
+  notes?: boolean
+}
 
 const BUILTIN_TOOLS = DOCK_SLOTS.flatMap<Exclude<DockToolId, `plugin:${string}`>>(
   (slot) => DEFAULT_GROUPS[slot]
@@ -145,6 +151,7 @@ export function dockGroups(layout: DockLayout, plugins: readonly `plugin:${strin
 export function toolApplies(id: DockToolId, workspace: DockWorkspace): boolean {
   switch (id) {
     case 'source-control':
+      return workspace.kind === 'git' || (workspace.notes === true && !workspace.aggregate)
     case 'checks':
       return workspace.kind === 'git'
     case 'folder-source-control':

@@ -1,6 +1,5 @@
 import { z } from 'zod'
 import {
-  AdaptiveLoopConfigSchema,
   ObjectiveRevisionSchema,
   type ObjectiveRevision
 } from '../../shared/fork-loops/adaptive-objective'
@@ -9,7 +8,6 @@ import {
   DiffStatsSchema,
   EvaluatorVerdictSchema,
   IterationEndReasonSchema,
-  LoopConfigSchema,
   LoopLaunchOverridesSchema,
   LoopPresetSchema,
   LoopStateSchema,
@@ -33,12 +31,12 @@ import {
   ScopedSqliteDatabase,
   type ScopedDatabaseDirectorySource
 } from '../fork-heimdall/scoped-sqlite-database'
+import { LOOP_SCHEMA_V1_SQL } from './loop-base-schema'
 import {
   ADAPTIVE_READ_COLUMNS,
   ADAPTIVE_ROW_SHAPE,
   adaptiveAssignments,
   adaptiveFieldsOf,
-  withStoredSettings,
   type LoopAdaptiveFields
 } from './loop-adaptive-columns'
 import { LOOP_ADAPTIVE_SCHEMA_SQL } from './loop-adaptive-schema'
@@ -48,8 +46,9 @@ import {
   encodeCheckpointPauseReason,
   LOOP_SCHEMA_V3_SQL
 } from './loop-checkpoint-schema'
-import { LOOP_SCHEMA_V1_SQL } from './loop-base-schema'
+import { encodeFlowQueries, LOOP_FLOW_SCHEMA_SQL } from './loop-flow-schema'
 import { encodeHandoffPauseReason, LOOP_HANDOFF_SCHEMA_SQL } from './loop-handoff-schema'
+import { encodeConfig, nullableJson, parseJson, readStoredConfig } from './loop-json-columns'
 import { LOOP_REFEREE_SCHEMA_SQL } from './loop-referee-schema'
 import {
   encodeAdaptivePauseReason,
@@ -67,6 +66,7 @@ const LOOP_MIGRATIONS = [
   LOOP_SCHEMA_V3_SQL,
   LOOP_ADAPTIVE_SCHEMA_SQL,
   LOOP_RESULT_COMPARISON_SCHEMA_SQL,
+  LOOP_FLOW_SCHEMA_SQL,
   LOOP_HANDOFF_SCHEMA_SQL,
   LOOP_REFEREE_SCHEMA_SQL,
   LOOP_AGENT_PLAN_SCHEMA_SQL,
@@ -153,6 +153,8 @@ export type StoredLoop = LoopAdaptiveFields & {
   objective: ObjectiveRevision | null
   /** The last iteration whose protected-path hits a person resumed past. */
   reviewedHitsThrough: number
+  /** The commit that a loop with `flowQueries` is compared with; null until one was needed. */
+  flowBaseline: string | null
   /** Restores applied to this loop's files; anything measured under a lower number is stale. */
   restoreEpoch: number
   /** The last iteration a person kept, or a restore already dealt with, however it compared. */
@@ -184,6 +186,7 @@ export type LoopInsert = Pick<
       | 'exploredThrough'
       | 'criticReviewedThrough'
       | 'agentPanes'
+      | 'flowBaseline'
     >
   >
 
@@ -284,6 +287,8 @@ const LoopRowSchema = z.object({
   ended_at: z.number().nullable(),
   objective_revision: z.number().nullable(),
   reviewed_hits_through: z.number(),
+  flow_queries: z.number(),
+  flow_baseline: z.string().nullable(),
   adaptive_json: z.string().nullable(),
   since_json: z.string().nullable(),
   restore_epoch: z.number(),
@@ -333,9 +338,9 @@ const SteerNoteRowSchema = z.object({
 export const LOOP_COLUMNS = `id, worktree_id, workspace_kind, execution_host_id, name, slug, agent,
   launch_overrides_json, preset, config_json, state, pause_reason, pause_detail, tab_id, pane_key,
   pty_id, detached, iterations_completed, active_ms, cost_usd, skipped_ticks, next_iteration_at,
-  created_at, updated_at, ended_at, adaptive_pause_reason, checkpoint_pause_reason,
+  created_at, updated_at, ended_at, adaptive_pause_reason, checkpoint_pause_reason, flow_queries,
   handoff_pause_reason`
-export const LOOP_READ_COLUMNS = `${LOOP_COLUMNS}, ${CHECKPOINT_READ_COLUMNS}, ${OBJECTIVE_READ_COLUMNS}, ${ADAPTIVE_READ_COLUMNS}`
+export const LOOP_READ_COLUMNS = `${LOOP_COLUMNS}, flow_baseline, ${CHECKPOINT_READ_COLUMNS}, ${OBJECTIVE_READ_COLUMNS}, ${ADAPTIVE_READ_COLUMNS}`
 
 export const ITERATION_COLUMNS = `loop_id, n, attempt, prompt_sent, started_at, ended_at, end_reason,
   check_json, evaluator_json, diff_json, cost_usd, markers_json, output_tail, tree_before, tree_after,
@@ -343,10 +348,6 @@ export const ITERATION_COLUMNS = `loop_id, n, attempt, prompt_sent, started_at, 
 
 export const QUEUE_COLUMNS = 'loop_id, id, position, body, state, claim'
 export const STEER_NOTE_COLUMNS = 'loop_id, id, body, created_at, consumed_by_iteration'
-
-export function nullableJson(value: unknown): string | null {
-  return value === null || value === undefined ? null : JSON.stringify(value)
-}
 
 export function pick<T>(next: T | undefined, current: T): T {
   return next === undefined ? current : next
@@ -367,20 +368,6 @@ export function identity<V extends Database.BindValue>(value: V): V {
   return value
 }
 
-/** The config without the parts older builds cannot parse, which have columns of their own. */
-export function encodeConfig({
-  adaptive: _adaptive,
-  checkpoints: _checkpoints,
-  budget: _budget,
-  handoff: _handoff,
-  referee: _referee,
-  agents: _agents,
-  race: _race,
-  ...config
-}: LoopConfig): string {
-  return JSON.stringify(config)
-}
-
 export function patchAssignments(patch: LoopPatch): [string, Database.BindValue][] {
   const out = adaptiveAssignments(patch)
   assign(out, 'worktree_id', patch.worktreeId, identity)
@@ -392,6 +379,7 @@ export function patchAssignments(patch: LoopPatch): [string, Database.BindValue]
   assign(out, 'launch_overrides_json', patch.launchOverrides, nullableJson)
   assign(out, 'preset', patch.preset, identity)
   assign(out, 'config_json', patch.config, encodeConfig)
+  assign(out, 'flow_queries', patch.config, encodeFlowQueries)
   assign(out, 'state', patch.state, identity)
   assign(out, 'pause_reason', patch.pauseReason, encodePauseReason)
   assign(out, 'adaptive_pause_reason', patch.pauseReason, encodeAdaptivePauseReason)
@@ -409,12 +397,9 @@ export function patchAssignments(patch: LoopPatch): [string, Database.BindValue]
   assign(out, 'next_iteration_at', patch.nextIterationAt, identity)
   assign(out, 'ended_at', patch.endedAt, identity)
   assign(out, 'reviewed_hits_through', patch.reviewedHitsThrough, identity)
+  assign(out, 'flow_baseline', patch.flowBaseline, identity)
   assign(out, 'explored_through', patch.exploredThrough, identity)
   return out
-}
-
-export function parseJson<T>(schema: z.ZodType<T>, text: string): T {
-  return schema.parse(JSON.parse(text))
 }
 
 export function tail(text: string, limit: number): string {
@@ -434,9 +419,6 @@ export function toStoredLoop(raw: unknown): StoredLoop {
   if (!isTuiAgent(row.agent)) {
     throw new Error(`Loop ${row.id} has unknown agent "${row.agent}"`)
   }
-  const config = withStoredSettings(parseJson(LoopConfigSchema, row.config_json), row)
-  const adaptive =
-    row.adaptive_json === null ? null : parseJson(AdaptiveLoopConfigSchema, row.adaptive_json)
   return {
     ...adaptiveFieldsOf(row),
     id: row.id,
@@ -451,7 +433,7 @@ export function toStoredLoop(raw: unknown): StoredLoop {
         ? null
         : parseJson(LoopLaunchOverridesSchema, row.launch_overrides_json),
     preset: row.preset,
-    config: { ...config, ...(adaptive ? { adaptive } : {}) },
+    config: readStoredConfig(row),
     state: row.state,
     pauseReason:
       row.handoff_pause_reason ??
@@ -480,7 +462,8 @@ export function toStoredLoop(raw: unknown): StoredLoop {
           }),
     reviewedHitsThrough: row.reviewed_hits_through,
     restoreEpoch: row.restore_epoch,
-    exploredThrough: row.explored_through
+    exploredThrough: row.explored_through,
+    flowBaseline: row.flow_baseline
   }
 }
 

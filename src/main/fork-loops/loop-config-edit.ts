@@ -17,7 +17,8 @@ export function editedLoopConfig(
     adaptive = current.adaptive,
     checkpoints = current.checkpoints,
     handoff = current.handoff,
-    referee = current.referee
+    referee = current.referee,
+    flowQueries = current.flowQueries
   } = patch
   const {
     budget = adaptive ? current.budget : undefined,
@@ -42,7 +43,9 @@ export function editedLoopConfig(
     handoff: handoff ?? undefined,
     referee: (adaptive && referee) || undefined,
     agents: agents ?? undefined,
-    race: race ?? undefined
+    race: race ?? undefined,
+    // off is stored as absent, so turning off what is already off changes nothing
+    flowQueries: flowQueries || undefined
   })
 }
 

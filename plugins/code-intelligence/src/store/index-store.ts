@@ -6,6 +6,9 @@ import {
   type GenerationRecord,
   type PartitionKey
 } from './index-generation'
+import type { ContractRow } from '../resolution/contract-rows'
+import { ContractTable } from './contract-table'
+import { ReviewContextTable } from './review-context-table'
 import { LINK_KEY_BYTES, LinkKeyIndex } from './link-key-index'
 import { pack, shardDigest, unpack, type ShardParts } from './shard-body'
 
@@ -92,6 +95,9 @@ export class IndexStore {
   /** Null after a delete, when the next question has to count again. */
   private used: number | null = null
   private readonly linkKeys: LinkKeyIndex
+  /** What can be asked about in each index. */
+  readonly contracts: ContractTable
+  readonly contexts: ReviewContextTable
 
   constructor(
     private readonly db: DatabaseSync,
@@ -99,6 +105,8 @@ export class IndexStore {
     private readonly now: () => number = Date.now
   ) {
     this.linkKeys = new LinkKeyIndex(db)
+    this.contracts = new ContractTable(db)
+    this.contexts = new ReviewContextTable(db)
   }
 
   begin(key: PartitionKey): Build {
@@ -164,6 +172,7 @@ export class IndexStore {
       body: unknown
       contract?: unknown
       keys?: readonly string[]
+      contracts?: readonly ContractRow[]
     }
   ): number {
     const { hostId, projectKey } = build.key
@@ -174,12 +183,13 @@ export class IndexStore {
       body: pack(shard.body),
       contract: shard.contract === undefined ? null : pack(shard.contract)
     }
-    const keys = shard.keys ?? []
+    const { keys = [], contracts = [] } = shard
     const size =
       parts.body.byteLength +
       (parts.contract?.byteLength ?? 0) +
       Buffer.byteLength(parts.outline) +
-      keys.length * LINK_KEY_BYTES
+      keys.length * LINK_KEY_BYTES +
+      ContractTable.bytes(contracts)
     this.makeRoom(build, size)
     const id = inTransaction(this.db, () => {
       const row = this.db
@@ -207,6 +217,7 @@ export class IndexStore {
         )
       const saved = idRow.parse(row).id
       this.linkKeys.replace(saved, keys)
+      this.contracts.replace(saved, contracts)
       return saved
     })
     this.used = this.used === null ? null : this.used + size
@@ -276,6 +287,42 @@ export class IndexStore {
       key.workspaceId,
       key.view
     )
+  }
+
+  /**
+   * Every current index of a project's saved files, newest first. One with unsaved buffers can't be
+   * shown again, and one of a pinned tree only means something next to the other side of its
+   * comparison. It marks none of them as used.
+   */
+  generationsOf(hostId: string, projectKey: string): GenerationRecord[] {
+    return this.db
+      .prepare(
+        `SELECT * FROM partitions
+         WHERE host_id = ? AND project_key = ? AND generation_id IS NOT NULL
+           AND view NOT LIKE '%,true]' AND view NOT LIKE '["pinned"%'`
+      )
+      .all(hostId, projectKey)
+      .flatMap((row) => storedRecord(partitionRow.parse(row).record ?? '') ?? [])
+      .sort((a, b) => b.publishedAt - a.publishedAt)
+  }
+
+  /** Leaves a workspace its latest indexes of pinned trees, since nobody asks for the older ones. */
+  keepPinned({ hostId, projectKey, workspaceId }: PartitionKey, limit: number): void {
+    const active = new Set([...this.builds].map(({ partition }) => partition))
+    const old = this.db
+      .prepare(
+        `SELECT id FROM partitions
+         WHERE host_id = ? AND project_key = ? AND workspace_id = ? AND view LIKE '["pinned"%'
+         ORDER BY used_at DESC, id DESC LIMIT -1 OFFSET ?`
+      )
+      .all(hostId, projectKey, workspaceId, limit)
+      .map((row) => idRow.parse(row).id)
+      .filter((id) => !active.has(id))
+    if (old.length > 0) {
+      inTransaction(this.db, () => old.forEach((id) => this.dropPartition(id)))
+      this.used = null
+      this.reclaim()
+    }
   }
 
   /** Finds a generation by ID inside one project. An ID from another project finds nothing. */
@@ -359,7 +406,8 @@ export class IndexStore {
       }
       this.deleteUnused(abandoned.map((row) => idRow.parse(row).id))
     })
-    if (stale.length + revoked.length + abandoned.length > 0) {
+    const contexts = this.contexts.purge((key) => approval.has(key))
+    if (stale.length + revoked.length + abandoned.length + contexts > 0) {
       this.used = null
       this.reclaim()
       // The log can still hold what was just removed.

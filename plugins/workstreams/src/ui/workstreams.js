@@ -1,4 +1,5 @@
 import { invoke, onPanelShown, onPanelSlot, registerView } from '@quirky/plugin-sdk/panel'
+import { createLinkedResources } from './linked-resources.js'
 import { pickLocale } from './locales.js'
 
 const t = pickLocale(navigator.language)
@@ -11,6 +12,8 @@ const state = {
   active: [],
   archived: [],
   archiveQuery: '',
+  /** The archived workstream whose resources are open. */
+  archiveShownId: null,
   draftName: '',
   draftGoal: '',
   draftTodo: '',
@@ -27,7 +30,7 @@ const rowProgressById = new Map()
 const pendingActions = new Map()
 const actionErrors = new Map()
 const answerNotices = new Map()
-/** The project and decision Needs you asked to show; kept until the project's workstreams load. */
+/** What Needs you or a linked resource asked to show; kept until the project's workstreams load. */
 let target = null
 let targeted = false
 let projectsLoaded = false
@@ -112,6 +115,8 @@ function el(tag, attrs = {}, children = []) {
   return node
 }
 
+const linkedResources = createLinkedResources(t.resources, el)
+
 registerView(
   1,
   () => ({
@@ -187,6 +192,7 @@ async function loadData({ inPlace = false } = {}) {
   if (scroller && typeof scrollTop === 'number') {
     scroller.scrollTop = scrollTop
   }
+  linkedResources.refresh()
   void loadOtherProgress(sequence)
   await loadProgress({ inPlace })
 }
@@ -935,7 +941,8 @@ function renderDetail(ws) {
         }
       })
     ]),
-    ...ws.rules.map((r) => el('div', { text: `• ${r.text}` }))
+    ...ws.rules.map((r) => el('div', { text: `• ${r.text}` })),
+    linkedResources.show(state.projectKey, ws.id)
   ])
 }
 
@@ -1029,8 +1036,19 @@ function renderArchiveTab() {
               ws.summary?.next ? el('p', { text: `${t.progress.next}: ${ws.summary.next}` }) : null,
               ws.summary?.risks
                 ? el('p', { text: `${t.progress.risks}: ${ws.summary.risks}` })
-                : null
+                : null,
+              state.archiveShownId === ws.id ? linkedResources.show(state.projectKey, ws.id) : null
             ]),
+            el('button', {
+              type: 'button',
+              text: t.resources.title,
+              'aria-label': `${t.resources.title}: ${ws.name}`,
+              'aria-expanded': String(state.archiveShownId === ws.id),
+              onClick: () => {
+                state.archiveShownId = state.archiveShownId === ws.id ? null : ws.id
+                render()
+              }
+            }),
             el('button', {
               type: 'button',
               text: t.reopen,
@@ -1053,7 +1071,9 @@ function renderArchiveTab() {
 
 function render() {
   const focused = document.activeElement
-  const focusLabel = focused && rootEl.contains(focused) ? focused.getAttribute('aria-label') : null
+  const inResources = Boolean(focused) && linkedResources.contains(focused)
+  const focusLabel =
+    focused && !inResources && rootEl.contains(focused) ? focused.getAttribute('aria-label') : null
   const selectionStart = focused?.selectionStart
   const selectionEnd = focused?.selectionEnd
   for (const btn of tabBtns) {
@@ -1076,6 +1096,13 @@ function render() {
         ? renderArchiveTab()
         : renderActiveTab()
   rootEl.replaceChildren(view)
+  if (inResources && rootEl.contains(focused)) {
+    // The section is the same node, but moving it took the focus away.
+    focused.focus({ preventScroll: true })
+    if (typeof selectionStart === 'number' && typeof selectionEnd === 'number') {
+      focused.setSelectionRange(selectionStart, selectionEnd)
+    }
+  }
   if (focusLabel) {
     const input = Array.from(rootEl.querySelectorAll('input')).find(
       (node) => node.getAttribute('aria-label') === focusLabel
@@ -1122,20 +1149,35 @@ function selectTargetWorkstream() {
   if (!target || target.projectKey !== state.projectKey) {
     return
   }
-  const decisionId = target.decisionId
+  const { decisionId, workstreamId } = target
   target = null
+  if (workstreamId) {
+    if (state.active.some((ws) => ws.id === workstreamId)) {
+      state.selectedId = workstreamId
+    } else if (state.archived.some((ws) => ws.id === workstreamId)) {
+      state.tab = 'archive'
+      state.archiveShownId = workstreamId
+    }
+    return
+  }
   const owner = state.active.find((ws) => ws.decisions?.some((dec) => dec.id === decisionId))
   if (owner) {
     state.selectedId = owner.id
   }
 }
 
+/** How the host names a record that another plugin opens here. */
+const WORKSTREAM_TARGET = 'workstream:'
+
 onPanelSlot(({ slotId, projectKey, resourceId }) => {
-  if (slotId !== 'quirky:approval' || !projectKey || !resourceId) {
+  const linked = slotId === 'workstreams-workspace' && resourceId?.startsWith(WORKSTREAM_TARGET)
+  if (!projectKey || !resourceId || (!linked && slotId !== 'quirky:approval')) {
     return
   }
-  // a reopened question is known to the host by its decision id plus a generation suffix
-  target = { projectKey, decisionId: resourceId.replace(/:g\d+$/, '') }
+  target = linked
+    ? { projectKey, workstreamId: resourceId.slice(WORKSTREAM_TARGET.length) }
+    : // a reopened question is known to the host by its decision id plus a generation suffix
+      { projectKey, decisionId: resourceId.replace(/:g\d+$/, '') }
   targeted = true
   if (applyTarget()) {
     void loadData()

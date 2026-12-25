@@ -1,3 +1,4 @@
+import { readRunList } from './run-list-pages.ts'
 import {
   emptyView,
   requireGrant,
@@ -14,8 +15,6 @@ import {
 const REFRESH_DELAY_MS = 200
 const INVALIDATION_HINT = JSON.stringify({ topic: 'history.invalidated' })
 
-type RunsPage = { runs: RunDetail['run'][]; cursor: string | null }
-
 class CursorReadObserver implements RunObserver {
   #link: ObserverLink | null = null
   #view = emptyView()
@@ -24,16 +23,19 @@ class CursorReadObserver implements RunObserver {
   #loading = false
   #loadAgain = false
   #refreshTimer = 0
+  #isListed = false
 
   constructor(
     private readonly host: ArmHost,
     readonly request: ObserverRequest,
+    private readonly onlyVisibleRun: boolean,
     private readonly closed: (observer: CursorReadObserver) => void
   ) {}
 
   connect(link: ObserverLink): void {
     requireGrant(this.host, this.request)
     this.#link = link
+    this.#isListed = false
     this.#hinting = false
     this.#hintAgain = false
     this.#loading = false
@@ -113,32 +115,21 @@ class CursorReadObserver implements RunObserver {
   async #load(link: ObserverLink): Promise<boolean> {
     const { reads } = this.host
     const { projectKey, selectedRunId } = this.request
-    // Rows that move between pages stay on screen until the next refresh.
-    const runs = { ...this.#view.runs }
-    let through = 0
-    let cursor: string | null = null
-    do {
-      const pageCursor: string | null = cursor
-      const body = JSON.stringify({ name: 'runs.list', version: 1, projectKey, cursor: pageCursor })
-      const answer = await link.request(body, () => {
-        requireGrant(this.host, this.request)
-        // Later pages may be newer. Only what the first page saw is certainly covered.
-        through = pageCursor === null ? reads.sequence(projectKey) : through
-        return JSON.stringify(reads.listPage(projectKey, pageCursor))
-      })
-      if (answer === null) {
-        return false
-      }
-      const page = link.work((): RunsPage => JSON.parse(answer))
-      for (const run of page.runs) {
-        runs[run.runId] = run
-      }
-      cursor = page.cursor
-    } while (cursor !== null)
+    const list =
+      this.onlyVisibleRun && this.#isListed
+        ? { runs: this.#view.runs, through: 0 }
+        : await readRunList(this.host, this.request, link, this.#view.runs)
+    if (!list) {
+      return false
+    }
+    this.#isListed = true
+    const { runs } = list
+    let { through } = list
     const answer = await link.request(
       JSON.stringify({ name: 'runs.get', version: 1, projectKey, runId: selectedRunId }),
       () => {
         requireGrant(this.host, this.request)
+        through = this.onlyVisibleRun ? reads.sequence(projectKey) : through
         return JSON.stringify(reads.detail(projectKey, selectedRunId))
       }
     )
@@ -153,13 +144,15 @@ class CursorReadObserver implements RunObserver {
   }
 }
 
-/** Today's reads: every refresh pages the whole list again, then re-reads the inspected run. */
-export function createCursorReads(host: ArmHost): SubscriptionArm {
+function createReads(host: ArmHost, onlyVisibleRun: boolean): SubscriptionArm {
   const open = new Set<CursorReadObserver>()
   return {
+    ...(onlyVisibleRun ? { followsVisibleRun: true } : {}),
     queueLimit: 4,
     observe(request) {
-      const observer = new CursorReadObserver(host, request, (closed) => open.delete(closed))
+      const observer = new CursorReadObserver(host, request, onlyVisibleRun, (closed) =>
+        open.delete(closed)
+      )
       return {
         connect(link) {
           observer.connect(link)
@@ -171,9 +164,11 @@ export function createCursorReads(host: ArmHost): SubscriptionArm {
         queued: () => observer.queued()
       }
     },
-    committed(commit) {
+    committed({ projectKey, runId }) {
       for (const observer of open) {
-        if (observer.request.projectKey === commit.projectKey) {
+        const { request } = observer
+        const isShown = !onlyVisibleRun || request.selectedRunId === runId
+        if (request.projectKey === projectKey && isShown) {
           observer.invalidated()
         }
       }
@@ -183,3 +178,9 @@ export function createCursorReads(host: ArmHost): SubscriptionArm {
     retained: () => open.size
   }
 }
+
+/** Today's reads: every refresh pages the whole list again, then re-reads the inspected run. */
+export const createCursorReads = (host: ArmHost) => createReads(host, false)
+
+/** The same reads for only what a live run covers, with a hint that already names the run. */
+export const createVisibleRunReads = (host: ArmHost) => createReads(host, true)

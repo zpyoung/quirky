@@ -4,6 +4,7 @@ import {
   LOOPS_AGENTS_RUNTIME_CAPABILITY,
   LOOPS_BUDGET_RUNTIME_CAPABILITY,
   LOOPS_CHECKPOINTS_RUNTIME_CAPABILITY,
+  LOOPS_FLOW_QUERIES_RUNTIME_CAPABILITY,
   LOOPS_HANDOFF_RUNTIME_CAPABILITY,
   LOOPS_RACES_RUNTIME_CAPABILITY,
   LOOPS_REFEREE_RUNTIME_CAPABILITY,
@@ -37,7 +38,9 @@ const MISSING_SETTING_TEXT: Record<LoopSettingCapability, string> = {
   [LOOPS_AGENT_ROTATION_RUNTIME_CAPABILITY]:
     "The running Quirky runtime can't hand a loop to another agent. Update Quirky on the host, or retry without other agents in --exploration and --agents-file.",
   [LOOPS_RACES_RUNTIME_CAPABILITY]:
-    "The running Quirky runtime can't race approaches. Update Quirky on the host, or retry without --race."
+    "The running Quirky runtime can't race approaches. Update Quirky on the host, or retry without --race.",
+  [LOOPS_FLOW_QUERIES_RUNTIME_CAPABILITY]:
+    "The running Quirky runtime doesn't support --flow-queries. Update Quirky on the host, or leave it out."
 }
 
 /** Refuses settings that the host would reject or drop. */

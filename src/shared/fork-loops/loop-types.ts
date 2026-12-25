@@ -96,6 +96,8 @@ export const LoopConfigSchema = z
     handoff: LoopHandoffConfigSchema.optional(),
     /** Asks after an iteration whether its approach still pays off. Only on an adaptive loop. */
     referee: LoopRefereeConfigSchema.optional(),
+    /** Adds what Code Intelligence cites about the loop's changes to each prompt. Decides nothing. */
+    flowQueries: z.boolean().optional(),
     /** Adaptive loops only: other approaches, other agents and an independent critic. */
     agents: LoopAgentPlanSchema.optional(),
     /** Adaptive loops only. Absent, the loop never races approaches. */

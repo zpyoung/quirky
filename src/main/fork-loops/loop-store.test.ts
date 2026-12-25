@@ -20,6 +20,7 @@ import { LOOP_SCHEMA_V1_SQL } from './loop-base-schema'
 import { LoopCheckpointChoiceStore } from './loop-checkpoint-choice-store'
 import { LOOP_SCHEMA_V3_SQL } from './loop-checkpoint-schema'
 import { LoopDatabase, LoopStoreError, type LoopInsert } from './loop-database'
+import { LOOP_FLOW_SCHEMA_SQL } from './loop-flow-schema'
 import { LoopHandoffRecords } from './loop-handoff-records'
 import { LOOP_HANDOFF_SCHEMA_SQL } from './loop-handoff-schema'
 import { OBSERVATION_ROUNDS_KEPT } from './loop-objective-records'
@@ -548,6 +549,21 @@ describe('adaptive objectives', () => {
     expect(store.updateLoop('a', { pauseReason: null }).pauseReason).toBeNull()
   })
 
+  it('keeps flow queries and their baseline where an older build can still read the row', () => {
+    const asking = { ...CONFIG, flowQueries: true }
+    expect(store.insertLoop(loopInput('a', { config: asking }))).toMatchObject({
+      config: asking,
+      flowBaseline: null
+    })
+    store.updateLoop('a', { flowBaseline: 'c'.repeat(40) })
+    const row = database.connection().prepare('SELECT config_json FROM loops').get()
+    expect(JSON.stringify(row)).not.toContain('flowQueries')
+    expect(store.updateLoop('a', { state: 'paused' })).toMatchObject({ config: asking })
+    const off = store.updateLoop('a', { config: { ...CONFIG, flowQueries: false } })
+    expect(off).toMatchObject({ flowBaseline: 'c'.repeat(40) })
+    expect(off.config).toEqual(CONFIG)
+  })
+
   const signal = { required: true, runWhen: 'every-iteration' } as const
   it.each<[string, AdaptiveLoopConfig['objective']]>([
     [
@@ -711,6 +727,7 @@ describe('adaptive objectives', () => {
         LOOP_SCHEMA_V3_SQL,
         LOOP_ADAPTIVE_SCHEMA_SQL,
         LOOP_RESULT_COMPARISON_SCHEMA_SQL,
+        LOOP_FLOW_SCHEMA_SQL,
         LOOP_HANDOFF_SCHEMA_SQL,
         LOOP_REFEREE_SCHEMA_SQL,
         LOOP_AGENT_PLAN_SCHEMA_SQL,
@@ -737,7 +754,7 @@ describe('adaptive objectives', () => {
     }
   }
 
-  it.each([1, 2, 3, 4, 5, 6, 7, 8, 9])(
+  it.each([1, 2, 3, 4, 5, 6, 7, 8, 9, 10])(
     'upgrades a version %i database in place and keeps its loops',
     (version) => {
       upgradeFrom(
@@ -752,17 +769,22 @@ describe('adaptive objectives', () => {
             exploredThrough: 0,
             criticReviewedThrough: 0,
             agentPanes: [],
+            flowBaseline: null,
             revisions: { action: 0, config: 0 }
           })
           const added = {
             budget: { maxResets: 1 },
             handoff: { version: 1, policy: 'handoff' },
             referee: { version: 1, mode: 'advise' },
+            flowQueries: true,
             agents: TWO_AGENTS,
             race: raceOf(2)
           } as const
-          expect(loops.updateLoop('old', { config: { ...config, ...added } })).toMatchObject({
+          expect(
+            loops.updateLoop('old', { config: { ...config, ...added }, flowBaseline: 'start' })
+          ).toMatchObject({
             config: added,
+            flowBaseline: 'start',
             revisions: { config: 1 }
           })
           const choices = new LoopCheckpointChoiceStore(upgraded)

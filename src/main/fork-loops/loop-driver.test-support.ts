@@ -90,6 +90,7 @@ export function createHarness(options: {
   /** The workspace's tree id now; by default every snapshot finds a new one. */
   tree?: () => string
   workspace?: 'git' | 'folder'
+  flowQueries?: LoopDriverDeps['flowQueries']
   /** Gives the host a budget ledger and attempt history, which only adaptive loops write to. */
   paid?: boolean
   /** Lets the host act on agent plans; a critic's calls go to `critic`, so no model is started. */
@@ -337,6 +338,7 @@ export function createHarness(options: {
         runGit: options.workspace === 'folder' ? null : runGit
       }
     }),
+    ...(options.flowQueries ? { flowQueries: options.flowQueries } : {}),
     changed: () => {
       heldSinces.push(driver.unverifiableSince())
       const row = store.getLoop('loop-1')

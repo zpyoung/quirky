@@ -34,6 +34,7 @@ const CREATE_FLAGS = [
   'checkpoint-commits',
   'ask-before-next',
   'resume-at-reset',
+  'flow-queries',
   ...LOOP_GOAL_VALUE_FLAGS,
   ...LOOP_BUDGET_FLAGS.filter((flag) => !flag.startsWith('no-')),
   ...LOOP_RUBRIC_FLAGS.filter((flag) => !flag.startsWith('no-')),
@@ -75,7 +76,7 @@ export const LOOP_COMMAND_SPECS: CommandSpec[] = [
     path: ['loop', 'create'],
     summary: 'Start an agent loop in a worktree',
     usage:
-      'quirky loop create --agent <agent> [--worktree <selector>] [--name <name>] [--preset until-done|interval|queue] (--prompt <text> | --queue-item <text>...) [--repeat-queue] [--every <minutes>] [--anchor from-end|wall-clock] [--session fresh|continue] [--handoff continue|handoff|evidence-only|clean|adaptive] [--handoff-file <path>]... [--referee advise|act] [--check <command>] [--check-timeout <seconds>] [--check-when every-iteration|on-claim] [--evaluator <condition>] [--max-iterations <n>] [--max-minutes <n>] [--max-cost <usd>] [--no-progress] [--protected-path <glob>]... [--checkpoint-commits] [--ask-before-next] [--resume-at-reset] ' +
+      'quirky loop create --agent <agent> [--worktree <selector>] [--name <name>] [--preset until-done|interval|queue] (--prompt <text> | --queue-item <text>...) [--repeat-queue] [--every <minutes>] [--anchor from-end|wall-clock] [--session fresh|continue] [--handoff continue|handoff|evidence-only|clean|adaptive] [--handoff-file <path>]... [--referee advise|act] [--check <command>] [--check-timeout <seconds>] [--check-when every-iteration|on-claim] [--evaluator <condition>] [--max-iterations <n>] [--max-minutes <n>] [--max-cost <usd>] [--no-progress] [--protected-path <glob>]... [--checkpoint-commits] [--ask-before-next] [--resume-at-reset] [--flow-queries] ' +
       `${GOAL_USAGE} [--json]`,
     allowedFlags: [...GLOBAL_FLAGS, ...CREATE_FLAGS],
     repeatableFlags: [
@@ -92,6 +93,7 @@ export const LOOP_COMMAND_SPECS: CommandSpec[] = [
       'The check command, the evaluator condition, or both decide when the loop is done. The agent printing DONE only counts as a claim.',
       '--handoff decides what each new session inherits, in place of --session, so pass only one of them. --handoff-file names a workspace file to point it to.',
       'Omit the --max-* flags and the loop has no cap on that measure.',
+      '--flow-queries adds what Code Intelligence cites about the changes so far to each prompt. It decides nothing and never builds an index.',
       'Boolean flags default to off; pass --flag=false to be explicit.',
       'With --objective the loop measures a goal: complete needs --check, --evaluator or --rubric-file; improve needs --metric, --unit, --better and --min-change; maintain needs --metric, --unit and --healthy-min or --healthy-max.',
       '--referee advise records after each iteration whether the approach still pays off; act also lets the loop follow that advice. It needs --objective or --objective-file.',
@@ -170,7 +172,7 @@ export const LOOP_COMMAND_SPECS: CommandSpec[] = [
     path: ['loop', 'edit'],
     summary: 'Change a loop prompt, done signal, caps, or options',
     usage:
-      'quirky loop edit <loopId> [--name <name>] [--prompt <text>] [--repeat-queue] [--every <minutes>] [--anchor from-end|wall-clock] [--session fresh|continue] [--handoff continue|handoff|evidence-only|clean|adaptive] [--handoff-file <path>]... [--handoff-checkpoint <checkpoint>] [--no-handoff] [--referee advise|act] [--no-referee] [--check <command>] [--check-timeout <seconds>] [--check-when every-iteration|on-claim] [--evaluator <condition>] [--max-iterations <n>] [--max-minutes <n>] [--max-cost <usd>] [--no-progress] [--protected-path <glob>]... [--no-check] [--no-evaluator] [--no-max-iterations] [--no-max-minutes] [--no-max-cost] [--no-protected-paths] [--checkpoint-commits] [--ask-before-next] [--resume-at-reset] ' +
+      'quirky loop edit <loopId> [--name <name>] [--prompt <text>] [--repeat-queue] [--every <minutes>] [--anchor from-end|wall-clock] [--session fresh|continue] [--handoff continue|handoff|evidence-only|clean|adaptive] [--handoff-file <path>]... [--handoff-checkpoint <checkpoint>] [--no-handoff] [--referee advise|act] [--no-referee] [--check <command>] [--check-timeout <seconds>] [--check-when every-iteration|on-claim] [--evaluator <condition>] [--max-iterations <n>] [--max-minutes <n>] [--max-cost <usd>] [--no-progress] [--protected-path <glob>]... [--no-check] [--no-evaluator] [--no-max-iterations] [--no-max-minutes] [--no-max-cost] [--no-protected-paths] [--checkpoint-commits] [--ask-before-next] [--resume-at-reset] [--flow-queries] ' +
       `${GOAL_USAGE} [--standard] [--no-target] [--no-constraints] [--no-budget] [--no-rubric] [--no-tradeoffs] [--no-agents] [--no-race] [--json]`,
     allowedFlags: [...GLOBAL_FLAGS, 'loop-id', ...EDIT_FLAGS],
     booleanFlags: [...GOAL_SWITCHES, 'no-handoff', 'no-referee'],

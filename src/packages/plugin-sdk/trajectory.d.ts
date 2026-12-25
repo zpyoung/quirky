@@ -15,6 +15,9 @@ export type Known<T> = T | TrajectoryUnknown
 
 export function isTrajectoryUnknown(value: unknown): value is TrajectoryUnknown
 
+/** Whether a value is short enough and has no spaces or slashes. It can't tell a secret from an ID. */
+export function isTrajectoryIdentifier(value: unknown): value is string
+
 /** An opaque reference to a retained body its owner may refuse to show. */
 export type TrajectoryReference = { id: string; digest: string | null }
 

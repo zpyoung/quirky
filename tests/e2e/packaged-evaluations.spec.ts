@@ -224,7 +224,7 @@ test('the packed Evaluations plugin shows real runs, and pipelines run the same 
     await press('Back to outcomes')
     await press('See what checks and reviews caught')
     const caught = frame.getByRole('region', { name: 'What checks and reviews caught' })
-    await expect(caught).toContainText('Undefined: no confirmed defect')
+    await expect(caught).toContainText('Undefined: no defect caught')
     await frame
       .getByRole('region', { name: 'Findings' })
       .getByRole('button', { name: 'Caused a regression', exact: true })

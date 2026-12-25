@@ -5,6 +5,7 @@ import {
   LOOPS_AGENTS_RUNTIME_CAPABILITY,
   LOOPS_BUDGET_RUNTIME_CAPABILITY,
   LOOPS_CHECKPOINTS_RUNTIME_CAPABILITY,
+  LOOPS_FLOW_QUERIES_RUNTIME_CAPABILITY,
   LOOPS_HANDOFF_RUNTIME_CAPABILITY,
   LOOPS_RACES_RUNTIME_CAPABILITY,
   LOOPS_REFEREE_RUNTIME_CAPABILITY,
@@ -22,13 +23,14 @@ export type LoopSettingCapability =
   | typeof LOOPS_CHECKPOINTS_RUNTIME_CAPABILITY
   | typeof LOOPS_RACES_RUNTIME_CAPABILITY
   | typeof LOOPS_RUBRIC_RUNTIME_CAPABILITY
+  | typeof LOOPS_FLOW_QUERIES_RUNTIME_CAPABILITY
   | typeof LOOPS_TRADEOFFS_RUNTIME_CAPABILITY
   | typeof LOOPS_HANDOFF_RUNTIME_CAPABILITY
   | typeof LOOPS_REFEREE_RUNTIME_CAPABILITY
 
 export type LoopSettingsByCapability = Pick<
   LoopEditPatch,
-  'adaptive' | 'agents' | 'budget' | 'checkpoints' | 'handoff' | 'race' | 'referee'
+  'adaptive' | 'agents' | 'budget' | 'checkpoints' | 'flowQueries' | 'handoff' | 'race' | 'referee'
 >
 
 export function hasRubric(adaptive: AdaptiveLoopConfig | null | undefined): boolean {
@@ -59,7 +61,8 @@ export function missingLoopSettingCapability(
     ...(settings.agents && rotatesAgents(settings.agents)
       ? [LOOPS_AGENT_ROTATION_RUNTIME_CAPABILITY]
       : []),
-    ...(settings.race === undefined ? [] : [LOOPS_RACES_RUNTIME_CAPABILITY])
+    ...(settings.race === undefined ? [] : [LOOPS_RACES_RUNTIME_CAPABILITY]),
+    ...(settings.flowQueries === undefined ? [] : [LOOPS_FLOW_QUERIES_RUNTIME_CAPABILITY])
   ]
   return needed.find((capability) => !capabilities.includes(capability)) ?? null
 }

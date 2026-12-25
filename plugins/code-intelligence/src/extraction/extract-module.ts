@@ -1,4 +1,5 @@
 import { parse } from '@babel/parser'
+import { ConditionReader } from './condition-reader'
 import { DeclarationCollector } from './declaration-collector'
 import { ExpressionReader } from './expression-reference'
 import { emptyFacts, FactRecorder } from './fact-recorder'
@@ -34,9 +35,17 @@ export function extractModule(text: string, language: SourceLanguage): ModuleFac
     const linkage = new ModuleLinkage(recorder, reader, declarations)
     const effects = new WriteEffects(recorder, reader)
     const handoffs = new HandoffRecorder(recorder, reader)
-    new ModuleWalker(recorder, reader, values, declarations, linkage, effects, handoffs).program(
-      program
-    )
+    const conditions = new ConditionReader(recorder, reader)
+    new ModuleWalker(
+      recorder,
+      reader,
+      values,
+      declarations,
+      linkage,
+      effects,
+      handoffs,
+      conditions
+    ).program(program)
     return { ...recorder.facts, state: errors?.length ? 'partial' : 'indexed' }
   } catch {
     // One file nobody can parse is counted as failed. It must not cost the others their index.

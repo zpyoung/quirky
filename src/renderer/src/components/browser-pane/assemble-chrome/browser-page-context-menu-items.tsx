@@ -10,6 +10,7 @@ import {
   SEARCH_ENGINE_LABELS,
   type SearchEngine
 } from '../../../../../shared/browser-url'
+import { capturePageAddress } from '../../../../../shared/plugins/capture-draft'
 import type { BrowserPageContextMenuState } from '../describe-page/browser-page-types'
 
 // Programmatic focus in this menu also marks keyboard navigation.
@@ -38,6 +39,8 @@ export type BrowserPageContextMenuActions = {
   saveImage?: (url: string) => void
   copyImage?: () => void
   inspect?: () => void
+  /** One for each plugin that can save this page, with the selected text if there is any. */
+  captures?: { label: string; run: (pageUrl: string, text: string) => void }[]
   goBack: () => void
   goForward: () => void
   reload: () => void
@@ -100,6 +103,13 @@ function buildMenuSections({
     return target ? [item(label, () => actions.openExternal(target))] : []
   }
   const { replaceMisspelling, addWordToDictionary, saveImage, copyImage, inspect } = actions
+
+  const captureItems =
+    capturePageAddress(pageUrl) === null
+      ? []
+      : (actions.captures ?? []).map(({ label, run }) =>
+          item(label, () => run(pageUrl, selectionText))
+        )
 
   const sections: MenuItem[][] = []
   if (editable) {
@@ -259,7 +269,8 @@ function buildMenuSections({
           })
           actions.openInNewTab(url, true)
         }
-      )
+      ),
+      ...(editable ? [] : captureItems)
     ])
   }
   if (!editable && !linkUrl && !image && !selectionText) {
@@ -294,7 +305,8 @@ function buildMenuSections({
               () => void window.api.ui.writeClipboardText(pageUrl)
             )
           ]
-        : [])
+        : []),
+      ...captureItems
     ])
   }
   if (inspect) {

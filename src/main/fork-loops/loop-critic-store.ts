@@ -14,7 +14,8 @@ import {
 } from '../../shared/fork-loops/loop-finding'
 import type { RubricArtifact } from '../../shared/fork-loops/rubric-assessment'
 import { isTuiAgent } from '../../shared/tui-agent-config'
-import { LoopStoreError, parseJson } from './loop-database'
+import { LoopStoreError } from './loop-database'
+import { parseJson } from './loop-json-columns'
 import { writeLoopRecords, type LoopRecordsDatabase } from './loop-database-write'
 import type { LoopStore } from './loop-store'
 

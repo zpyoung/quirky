@@ -1930,5 +1930,1111 @@
     "ja": "何も送信されていません。印の付いた回答を確認してください。",
     "ko": "아무것도 전송되지 않았습니다. 표시된 답변을 확인하세요.",
     "zh": "尚未发送任何内容。请检查标出的回答。"
+  },
+  "host.plugins.reopen": {
+    "es": "Abrir de nuevo",
+    "fr": "Rouvrir",
+    "ja": "もう一度開く",
+    "ko": "다시 열기",
+    "zh": "重新打开"
+  },
+  "projectResources.kind.link": {
+    "es": "Enlace",
+    "fr": "Lien",
+    "ja": "リンク",
+    "ko": "링크",
+    "zh": "链接"
+  },
+  "projectResources.kind.issue": {
+    "es": "Incidencia",
+    "fr": "Ticket",
+    "ja": "イシュー",
+    "ko": "이슈",
+    "zh": "议题"
+  },
+  "projectResources.kind.pr": {
+    "es": "Pull request",
+    "fr": "Pull request",
+    "ja": "プルリクエスト",
+    "ko": "풀 리퀘스트",
+    "zh": "拉取请求"
+  },
+  "projectResources.kind.mr": {
+    "es": "Merge request",
+    "fr": "Merge request",
+    "ja": "マージリクエスト",
+    "ko": "머지 리퀘스트",
+    "zh": "合并请求"
+  },
+  "projectResources.kind.snippet": {
+    "es": "Fragmento de texto",
+    "fr": "Extrait de texte",
+    "ja": "テキストスニペット",
+    "ko": "텍스트 스니펫",
+    "zh": "文本片段"
+  },
+  "projectResources.kind.folder": {
+    "es": "Carpeta",
+    "fr": "Dossier",
+    "ja": "フォルダ",
+    "ko": "폴더",
+    "zh": "文件夹"
+  },
+  "projectResources.kind.file": {
+    "es": "Archivo",
+    "fr": "Fichier",
+    "ja": "ファイル",
+    "ko": "파일",
+    "zh": "文件"
+  },
+  "projectResources.kind.chat": {
+    "es": "Parte de un chat",
+    "fr": "Partie d’une discussion",
+    "ja": "チャットの一部",
+    "ko": "채팅의 일부",
+    "zh": "聊天的一部分"
+  },
+  "projectResources.kind.artifact": {
+    "es": "Artefacto",
+    "fr": "Artefact",
+    "ja": "アーティファクト",
+    "ko": "아티팩트",
+    "zh": "工件"
+  },
+  "projectResources.kind.live": {
+    "es": "Recurso en vivo",
+    "fr": "Ressource en direct",
+    "ja": "ライブリソース",
+    "ko": "라이브 리소스",
+    "zh": "实时资源"
+  },
+  "projectResources.kind.record": {
+    "es": "Registro de otro plugin",
+    "fr": "Élément d’un autre plugin",
+    "ja": "別のプラグインの項目",
+    "ko": "다른 플러그인의 항목",
+    "zh": "来自其他插件的记录"
+  },
+  "projectResources.kind.other": {
+    "es": "Recurso",
+    "fr": "Ressource",
+    "ja": "リソース",
+    "ko": "리소스",
+    "zh": "资源"
+  },
+  "projectResources.shelf.documentation": {
+    "es": "Documentación",
+    "fr": "Documentation",
+    "ja": "ドキュメント",
+    "ko": "문서",
+    "zh": "文档"
+  },
+  "projectResources.shelf.dashboards": {
+    "es": "Paneles",
+    "fr": "Tableaux de bord",
+    "ja": "ダッシュボード",
+    "ko": "대시보드",
+    "zh": "仪表板"
+  },
+  "projectResources.shelf.snippets": {
+    "es": "Fragmentos",
+    "fr": "Extraits",
+    "ja": "スニペット",
+    "ko": "스니펫",
+    "zh": "代码段"
+  },
+  "projectResources.shelf.pins": {
+    "es": "Fijado",
+    "fr": "Épinglé",
+    "ja": "ピン留め済み",
+    "ko": "고정됨",
+    "zh": "已固定"
+  },
+  "projectResources.health.changed": {
+    "es": "Esto cambió después de guardarse.",
+    "fr": "Ceci a changé après son enregistrement.",
+    "ja": "保存後に変更されました。",
+    "ko": "저장한 뒤에 변경되었습니다.",
+    "zh": "保存之后已更改。"
+  },
+  "projectResources.health.missing": {
+    "es": "Esto ya no está ahí.",
+    "fr": "Ceci n'est plus là.",
+    "ja": "もう存在しません。",
+    "ko": "더 이상 없습니다.",
+    "zh": "它已不在那里。"
+  },
+  "projectResources.health.inaccessible": {
+    "es": "No se puede acceder a esto desde aquí.",
+    "fr": "Ceci n'est pas accessible d'ici.",
+    "ja": "ここからはアクセスできません。",
+    "ko": "여기에서는 접근할 수 없습니다.",
+    "zh": "无法从这里访问。"
+  },
+  "projectResources.health.superseded": {
+    "es": "Esto se reemplazó por algo más reciente.",
+    "fr": "Ceci a été remplacé par quelque chose de plus récent.",
+    "ja": "新しいものに置き換えられました。",
+    "ko": "새 항목으로 대체되었습니다.",
+    "zh": "它已被较新的内容取代。"
+  },
+  "projectResources.health.ambiguous": {
+    "es": "Más de una copia de trabajo tiene esto.",
+    "fr": "Plusieurs copies de travail contiennent ceci.",
+    "ja": "複数のチェックアウトにあります。",
+    "ko": "둘 이상의 체크아웃에 있습니다.",
+    "zh": "多个检出中都有此内容。"
+  },
+  "projectResources.health.offline": {
+    "es": "Su disco no está conectado o no respondió.",
+    "fr": "Son disque n'est pas connecté ou n'a pas répondu.",
+    "ja": "ディスクが接続されていないか、応答しませんでした。",
+    "ko": "디스크가 연결되어 있지 않거나 응답하지 않았습니다.",
+    "zh": "其磁盘未连接或没有响应。"
+  },
+  "projectResources.health.unchecked": {
+    "es": "Sin comprobar",
+    "fr": "Jamais vérifié",
+    "ja": "未確認",
+    "ko": "확인한 적 없음",
+    "zh": "从未检查"
+  },
+  "projectResources.health.checked": {
+    "es": "Comprobado: {{time}}",
+    "fr": "Vérifié : {{time}}",
+    "ja": "確認日時: {{time}}",
+    "ko": "확인: {{time}}",
+    "zh": "检查时间：{{time}}"
+  },
+  "projectResources.backToAll": {
+    "es": "Todos los recursos del proyecto",
+    "fr": "Toutes les ressources du projet",
+    "ja": "プロジェクトのすべてのリソース",
+    "ko": "모든 프로젝트 리소스",
+    "zh": "所有项目资源"
+  },
+  "projectResources.loading": {
+    "es": "Cargando…",
+    "fr": "Chargement…",
+    "ja": "読み込み中…",
+    "ko": "불러오는 중…",
+    "zh": "正在加载…"
+  },
+  "projectResources.gone": {
+    "es": "Este recurso se quitó o ya no se comparte con este teléfono.",
+    "fr": "Cette ressource a été supprimée ou n’est plus partagée avec ce téléphone.",
+    "ja": "このリソースは削除されたか、このスマートフォンと共有されなくなりました。",
+    "ko": "이 리소스는 제거되었거나 더 이상 이 휴대폰과 공유되지 않습니다.",
+    "zh": "此资源已被移除，或不再与此手机共享。"
+  },
+  "projectResources.failed": {
+    "es": "No se pudo leer esto del host.",
+    "fr": "Impossible de lire ceci sur l’hôte.",
+    "ja": "ホストから読み込めませんでした。",
+    "ko": "호스트에서 읽지 못했습니다.",
+    "zh": "无法从主机读取此内容。"
+  },
+  "projectResources.retry": {
+    "es": "Reintentar",
+    "fr": "Réessayer",
+    "ja": "再試行",
+    "ko": "다시 시도",
+    "zh": "重试"
+  },
+  "projectResources.open": {
+    "es": "Abrir en el navegador",
+    "fr": "Ouvrir dans le navigateur",
+    "ja": "ブラウザで開く",
+    "ko": "브라우저에서 열기",
+    "zh": "在浏览器中打开"
+  },
+  "projectResources.openOnDesktop": {
+    "es": "Abre esto en Quirky, en el equipo que tiene el proyecto.",
+    "fr": "Ouvrez ceci dans Quirky sur l’ordinateur qui contient le projet.",
+    "ja": "プロジェクトがあるコンピュータの Quirky で開いてください。",
+    "ko": "프로젝트가 있는 컴퓨터의 Quirky에서 여세요.",
+    "zh": "请在拥有此项目的电脑上用 Quirky 打开。"
+  },
+  "projectResources.usedIn": {
+    "es": "Se usa en",
+    "fr": "Utilisé dans",
+    "ja": "使用先",
+    "ko": "사용 위치",
+    "zh": "用于"
+  },
+  "projectResources.more": {
+    "es": "Cargar más",
+    "fr": "Afficher plus",
+    "ja": "さらに読み込む",
+    "ko": "더 불러오기",
+    "zh": "加载更多"
+  },
+  "projectResources.note.description": {
+    "es": "Nota compartida",
+    "fr": "Note partagée",
+    "ja": "共有メモ",
+    "ko": "공유 메모",
+    "zh": "共享备注"
+  },
+  "projectResources.note.assumption": {
+    "es": "Da por hecho",
+    "fr": "Suppose",
+    "ja": "前提",
+    "ko": "전제",
+    "zh": "前提"
+  },
+  "projectResources.note.version": {
+    "es": "Describe la versión",
+    "fr": "Décrit la version",
+    "ja": "対象バージョン",
+    "ko": "설명하는 버전",
+    "zh": "所述版本"
+  },
+  "projectResources.title": {
+    "es": "Recursos del proyecto",
+    "fr": "Ressources du projet",
+    "ja": "プロジェクトのリソース",
+    "ko": "프로젝트 리소스",
+    "zh": "项目资源"
+  },
+  "projectResources.search": {
+    "es": "Buscar recursos del proyecto",
+    "fr": "Rechercher dans les ressources du projet",
+    "ja": "プロジェクトのリソースを検索",
+    "ko": "프로젝트 리소스 검색",
+    "zh": "搜索项目资源"
+  },
+  "projectResources.clearSearch": {
+    "es": "Borrar la búsqueda",
+    "fr": "Effacer la recherche",
+    "ja": "検索をクリア",
+    "ko": "검색 지우기",
+    "zh": "清除搜索"
+  },
+  "projectResources.refresh": {
+    "es": "Actualizar",
+    "fr": "Actualiser",
+    "ja": "更新",
+    "ko": "새로 고침",
+    "zh": "刷新"
+  },
+  "projectResources.readOnly": {
+    "es": "Aquí puedes buscar, leer y abrir enlaces. Para guardar, editar, empezar a trabajar o abrir archivos, usa Quirky en el equipo que tiene este proyecto.",
+    "fr": "Ici, vous pouvez rechercher, lire et ouvrir des liens. Pour enregistrer, modifier, lancer un travail ou ouvrir des fichiers, utilisez Quirky sur l’ordinateur qui contient ce projet.",
+    "ja": "ここでは検索、閲覧、リンクを開くことができます。保存、編集、作業の開始、ファイルを開く操作は、このプロジェクトがあるコンピュータの Quirky で行ってください。",
+    "ko": "여기서는 검색하고, 읽고, 링크를 열 수 있습니다. 저장, 편집, 작업 시작, 파일 열기는 이 프로젝트가 있는 컴퓨터의 Quirky에서 하세요.",
+    "zh": "你可以在此搜索、阅读和打开链接。要保存、编辑、开始工作或打开文件，请在拥有此项目的电脑上使用 Quirky。"
+  },
+  "projectResources.offline": {
+    "es": "No se sabe qué contiene este proyecto hasta que este teléfono se conecte al host del proyecto.",
+    "fr": "Le contenu de ce projet reste inconnu tant que ce téléphone n’est pas connecté à l’hôte du projet.",
+    "ja": "このスマートフォンがプロジェクトのホストに接続するまで、内容は分かりません。",
+    "ko": "이 휴대폰이 프로젝트의 호스트에 연결될 때까지 이 프로젝트의 내용을 알 수 없습니다.",
+    "zh": "在此手机连接到项目主机之前，无法得知此项目包含的内容。"
+  },
+  "projectResources.revoked": {
+    "es": "Los recursos de este proyecto ya no se comparten con este teléfono.",
+    "fr": "Les ressources de ce projet ne sont plus partagées avec ce téléphone.",
+    "ja": "このプロジェクトのリソースは、このスマートフォンと共有されなくなりました。",
+    "ko": "이 프로젝트의 리소스는 더 이상 이 휴대폰과 공유되지 않습니다.",
+    "zh": "此项目的资源不再与此手机共享。"
+  },
+  "projectResources.lastOutcome": {
+    "es": "Último resultado",
+    "fr": "Dernier résultat",
+    "ja": "前回の結果",
+    "ko": "마지막 결과",
+    "zh": "上次结果"
+  },
+  "projectResources.nextStep": {
+    "es": "Próximo paso",
+    "fr": "Prochaine étape",
+    "ja": "次のステップ",
+    "ko": "다음 단계",
+    "zh": "下一步"
+  },
+  "projectResources.noMatches": {
+    "es": "Nada coincide aquí.",
+    "fr": "Rien ne correspond ici.",
+    "ja": "一致するものはありません。",
+    "ko": "일치하는 항목이 없습니다.",
+    "zh": "没有匹配的内容。"
+  },
+  "projectResources.empty": {
+    "es": "Aún no hay nada guardado.",
+    "fr": "Rien n’est encore enregistré.",
+    "ja": "まだ何も保存されていません。",
+    "ko": "아직 저장된 항목이 없습니다.",
+    "zh": "尚未保存任何内容。"
+  },
+  "projectResources.shown": {
+    "es": "{{shown}} de {{total}} mostrados",
+    "fr": "{{shown}} sur {{total}} affichés",
+    "ja": "{{total}} 件中 {{shown}} 件を表示",
+    "ko": "{{total}}개 중 {{shown}}개 표시",
+    "zh": "显示 {{shown}} 项，共 {{total}} 项"
+  },
+  "projectResources.usedInMore": {
+    "es": "Se usa en {{names}} y {{count}} más",
+    "fr": "Utilisé dans {{names}} et {{count}} autres",
+    "ja": "使用先: {{names}} ほか {{count}} 件",
+    "ko": "사용 위치: {{names}} 외 {{count}}개",
+    "zh": "用于 {{names}} 及另外 {{count}} 处"
+  },
+  "projectResources.usedInNames": {
+    "es": "Se usa en {{names}}",
+    "fr": "Utilisé dans {{names}}",
+    "ja": "使用先: {{names}}",
+    "ko": "사용 위치: {{names}}",
+    "zh": "用于 {{names}}"
+  },
+  "components.pluginTab.liveRun.delivery.running": {
+    "es": "En curso",
+    "fr": "En cours",
+    "ja": "進行中",
+    "ko": "진행 중",
+    "zh": "进行中"
+  },
+  "components.pluginTab.liveRun.delivery.stopped": {
+    "es": "Se detuvo antes de la entrega",
+    "fr": "Arrêté avant la livraison",
+    "ja": "納品前に停止しました",
+    "ko": "전달 전에 중지됨",
+    "zh": "在交付前已停止"
+  },
+  "components.pluginTab.liveRun.delivery.verified": {
+    "es": "Completado, y se superaron todas las comprobaciones obligatorias",
+    "fr": "Terminé, et toutes les vérifications requises ont réussi",
+    "ja": "完了し、必須チェックはすべて合格しました",
+    "ko": "완료됨, 필수 검사를 모두 통과함",
+    "zh": "已完成，所有必需检查均已通过"
+  },
+  "components.pluginTab.liveRun.delivery.unverified": {
+    "es": "Completado, pero no se superaron todas las comprobaciones obligatorias en el trabajo final",
+    "fr": "Terminé, mais certaines vérifications requises n’ont pas réussi sur le travail final",
+    "ja": "完了しましたが、最終成果物で合格していない必須チェックがあります",
+    "ko": "완료됐지만 최종 작업에서 일부 필수 검사를 통과하지 못함",
+    "zh": "已完成，但最终成果未通过所有必需检查"
+  },
+  "components.pluginTab.liveRun.delivery.unknown": {
+    "es": "Aún no se sabe si esto se entregó",
+    "fr": "Impossible de savoir pour l’instant si c’est livré",
+    "ja": "納品されたかどうかはまだ分かりません",
+    "ko": "아직 전달되었는지 알 수 없음",
+    "zh": "暂时无法判断是否已交付"
+  },
+  "components.pluginTab.liveRun.status.completed": {
+    "es": "Completado",
+    "fr": "Terminé",
+    "ja": "完了",
+    "ko": "완료됨",
+    "zh": "已完成"
+  },
+  "components.pluginTab.liveRun.status.stopped": {
+    "es": "Detenido",
+    "fr": "Arrêté",
+    "ja": "停止",
+    "ko": "중지됨",
+    "zh": "已停止"
+  },
+  "components.pluginTab.liveRun.status.unknown": {
+    "es": "Estado desconocido",
+    "fr": "État inconnu",
+    "ja": "状態不明",
+    "ko": "상태를 알 수 없음",
+    "zh": "状态未知"
+  },
+  "components.pluginTab.liveRun.pending.stageApproval": {
+    "es": "Aprobar el trabajo de esta etapa",
+    "fr": "Approuver le travail de cette étape",
+    "ja": "このステージの作業を承認",
+    "ko": "이 단계의 작업 승인",
+    "zh": "批准此阶段的工作"
+  },
+  "components.pluginTab.liveRun.pending.handoffApproval": {
+    "es": "Aprobar el traspaso",
+    "fr": "Approuver le passage à la suite",
+    "ja": "引き継ぎを承認",
+    "ko": "인계 승인",
+    "zh": "批准交接"
+  },
+  "components.pluginTab.liveRun.pending.roundCap": {
+    "es": "Se usaron todas las rondas de revisión",
+    "fr": "Tous les tours de revue sont utilisés",
+    "ja": "レビュー回数の上限に達しました",
+    "ko": "검토 라운드를 모두 사용함",
+    "zh": "评审轮次已用完"
+  },
+  "components.pluginTab.liveRun.pending.attemptsExhausted": {
+    "es": "Se usaron todos los intentos",
+    "fr": "Toutes les tentatives sont utilisées",
+    "ja": "試行回数の上限に達しました",
+    "ko": "시도 횟수를 모두 사용함",
+    "zh": "尝试次数已用完"
+  },
+  "components.pluginTab.liveRun.pending.checkErrors": {
+    "es": "No se pudo ejecutar una comprobación",
+    "fr": "Une vérification n’a pas pu s’exécuter",
+    "ja": "チェックを実行できませんでした",
+    "ko": "검사를 실행할 수 없음",
+    "zh": "有检查无法运行"
+  },
+  "components.pluginTab.liveRun.pending.relaunchesExhausted": {
+    "es": "El agente se detiene una y otra vez",
+    "fr": "L’agent s’arrête sans cesse",
+    "ja": "Agent が何度も停止します",
+    "ko": "에이전트가 계속 중지됨",
+    "zh": "智能体反复停止"
+  },
+  "components.pluginTab.liveRun.pending.stageSkip": {
+    "es": "Decidir si se omite esta etapa",
+    "fr": "Décider s’il faut sauter cette étape",
+    "ja": "このステージをスキップするか決定",
+    "ko": "이 단계를 건너뛸지 결정",
+    "zh": "决定是否跳过此阶段"
+  },
+  "components.pluginTab.liveRun.pending.castFallback": {
+    "es": "Elegir un agente de reemplazo",
+    "fr": "Choisir un agent de remplacement",
+    "ja": "代わりの Agent を選択",
+    "ko": "대체 에이전트 선택",
+    "zh": "选择替代智能体"
+  },
+  "components.pluginTab.liveRun.pending.other": {
+    "es": "Esperando una decisión",
+    "fr": "En attente d’une décision",
+    "ja": "決定待ち",
+    "ko": "결정을 기다리는 중",
+    "zh": "等待决定"
+  },
+  "components.pluginTab.liveRun.stagesDone": {
+    "es": "{{done}} de {{total}} etapas completadas",
+    "fr": "{{done}} étapes sur {{total}} terminées",
+    "ja": "{{total}} ステージ中 {{done}} 完了",
+    "ko": "{{total}}개 단계 중 {{done}}개 완료",
+    "zh": "已完成 {{done}}/{{total}} 个阶段"
+  },
+  "components.pluginTab.liveRun.gap.stale": {
+    "es": "Puede estar desactualizado",
+    "fr": "Peut ne plus être à jour",
+    "ja": "最新でない可能性があります",
+    "ko": "최신 정보가 아닐 수 있음",
+    "zh": "可能不是最新信息"
+  },
+  "components.pluginTab.liveRun.gap.withheld": {
+    "es": "No se comparte con este dispositivo",
+    "fr": "Non partagé avec cet appareil",
+    "ja": "このデバイスには共有されていません",
+    "ko": "이 기기와 공유되지 않음",
+    "zh": "未与此设备共享"
+  },
+  "components.pluginTab.liveRun.gap.missing": {
+    "es": "No se registró",
+    "fr": "Non enregistré",
+    "ja": "記録されていません",
+    "ko": "기록되지 않음",
+    "zh": "未记录"
+  },
+  "components.pluginTab.liveRun.gap.unavailable": {
+    "es": "No se pudo leer",
+    "fr": "Lecture impossible",
+    "ja": "読み取れませんでした",
+    "ko": "읽을 수 없음",
+    "zh": "无法读取"
+  },
+  "components.pluginTab.liveRun.cost.unavailable": {
+    "es": "No hay un total único disponible",
+    "fr": "Aucun total unique disponible",
+    "ja": "単一の合計はありません",
+    "ko": "단일 합계를 표시할 수 없음",
+    "zh": "没有单一总额"
+  },
+  "components.pluginTab.liveRun.cost.estimated": {
+    "es": "{{amount}}, estimado",
+    "fr": "{{amount}}, estimation",
+    "ja": "{{amount}}（推定）",
+    "ko": "{{amount}}, 추정",
+    "zh": "{{amount}}，估算"
+  },
+  "components.pluginTab.liveRun.cost.partial": {
+    "es": "{{amount}}, faltan algunos costes",
+    "fr": "{{amount}}, certains coûts manquent",
+    "ja": "{{amount}}（一部の費用は不明）",
+    "ko": "{{amount}}, 일부 비용 누락",
+    "zh": "{{amount}}，部分费用缺失"
+  },
+  "components.pluginTab.liveRun.unknown": {
+    "es": "Desconocido",
+    "fr": "Inconnu",
+    "ja": "不明",
+    "ko": "알 수 없음",
+    "zh": "未知"
+  },
+  "components.pluginTab.liveRun.row.delivery": {
+    "es": "Entrega",
+    "fr": "Livraison",
+    "ja": "納品",
+    "ko": "전달",
+    "zh": "交付"
+  },
+  "components.pluginTab.liveRun.row.pending": {
+    "es": "Esperando tu respuesta",
+    "fr": "En attente de votre réponse",
+    "ja": "あなたの対応待ち",
+    "ko": "내 응답을 기다림",
+    "zh": "等待你处理"
+  },
+  "components.pluginTab.liveRun.row.stage": {
+    "es": "Etapa",
+    "fr": "Étape",
+    "ja": "ステージ",
+    "ko": "단계",
+    "zh": "阶段"
+  },
+  "components.pluginTab.liveRun.attempt": {
+    "es": "Intento {{attempt}}",
+    "fr": "Tentative {{attempt}}",
+    "ja": "試行 {{attempt}}",
+    "ko": "시도 {{attempt}}",
+    "zh": "第 {{attempt}} 次尝试"
+  },
+  "components.pluginTab.liveRun.row.progress": {
+    "es": "Progreso",
+    "fr": "Progression",
+    "ja": "進捗",
+    "ko": "진행률",
+    "zh": "进度"
+  },
+  "components.pluginTab.liveRun.row.checks": {
+    "es": "Comprobaciones obligatorias",
+    "fr": "Vérifications requises",
+    "ja": "必須チェック",
+    "ko": "필수 검사",
+    "zh": "必需检查"
+  },
+  "components.pluginTab.liveRun.checksPassed": {
+    "es": "{{verified}} de {{required}} superadas",
+    "fr": "{{verified}} sur {{required}} réussies",
+    "ja": "{{required}} 件中 {{verified}} 件合格",
+    "ko": "{{required}}개 중 {{verified}}개 통과",
+    "zh": "已通过 {{verified}}/{{required}} 项"
+  },
+  "components.pluginTab.liveRun.noChecks": {
+    "es": "No se exige ninguna",
+    "fr": "Aucune requise",
+    "ja": "必須のものはありません",
+    "ko": "필수 항목 없음",
+    "zh": "无需检查"
+  },
+  "components.pluginTab.liveRun.row.verified": {
+    "es": "Último commit verificado",
+    "fr": "Dernier commit vérifié",
+    "ja": "最後に検証されたコミット",
+    "ko": "마지막으로 검증된 커밋",
+    "zh": "最近通过验证的提交"
+  },
+  "components.pluginTab.liveRun.noneVerified": {
+    "es": "Ninguno todavía",
+    "fr": "Aucun pour l’instant",
+    "ja": "まだありません",
+    "ko": "아직 없음",
+    "zh": "暂无"
+  },
+  "components.pluginTab.liveRun.row.cost": {
+    "es": "Coste",
+    "fr": "Coût",
+    "ja": "費用",
+    "ko": "비용",
+    "zh": "费用"
+  },
+  "components.pluginTab.liveRun.state.loading": {
+    "es": "Esperando al equipo…",
+    "fr": "En attente de l’ordinateur…",
+    "ja": "コンピューターを待っています…",
+    "ko": "컴퓨터를 기다리는 중…",
+    "zh": "正在等待电脑…"
+  },
+  "components.pluginTab.liveRun.state.reconnecting": {
+    "es": "Reconectando. Puede estar desactualizado.",
+    "fr": "Reconnexion. Ces informations peuvent ne plus être à jour.",
+    "ja": "再接続中です。最新でない可能性があります。",
+    "ko": "다시 연결 중입니다. 최신 정보가 아닐 수 있습니다.",
+    "zh": "正在重新连接。信息可能不是最新的。"
+  },
+  "components.pluginTab.liveRun.state.stale": {
+    "es": "Esto puede estar desactualizado.",
+    "fr": "Ces informations peuvent ne plus être à jour.",
+    "ja": "最新でない可能性があります。",
+    "ko": "최신 정보가 아닐 수 있습니다.",
+    "zh": "信息可能不是最新的。"
+  },
+  "components.pluginTab.liveRun.state.unsupportedHost": {
+    "es": "Actualiza Quirky en el equipo para seguir sus ejecuciones aquí.",
+    "fr": "Mettez à jour Quirky sur l’ordinateur pour suivre ses exécutions ici.",
+    "ja": "ここで実行を確認するには、コンピューターの Quirky を更新してください。",
+    "ko": "여기에서 실행을 확인하려면 컴퓨터의 Quirky를 업데이트하세요.",
+    "zh": "请更新电脑上的 Quirky，以便在此关注其运行。"
+  },
+  "components.pluginTab.liveRun.state.unsupportedClient": {
+    "es": "Actualiza Quirky en este dispositivo para seguir ejecuciones aquí.",
+    "fr": "Mettez à jour Quirky sur cet appareil pour suivre des exécutions ici.",
+    "ja": "ここで実行を確認するには、このデバイスの Quirky を更新してください。",
+    "ko": "여기에서 실행을 확인하려면 이 기기의 Quirky를 업데이트하세요.",
+    "zh": "请更新此设备上的 Quirky，以便在此关注运行。"
+  },
+  "components.pluginTab.liveRun.state.unsupportedVersion": {
+    "es": "La versión de Pipelines del equipo no puede compartir esto con tu dispositivo.",
+    "fr": "La version de Pipelines sur l’ordinateur ne peut pas partager ceci avec votre appareil.",
+    "ja": "コンピューターの Pipelines のバージョンでは、このデバイスと共有できません。",
+    "ko": "컴퓨터의 Pipelines 버전으로는 이 기기와 공유할 수 없습니다.",
+    "zh": "电脑上的 Pipelines 版本无法与你的设备共享此内容。"
+  },
+  "components.pluginTab.liveRun.state.missing": {
+    "es": "Esto ya no está en el equipo.",
+    "fr": "Ceci n’est plus sur l’ordinateur.",
+    "ja": "これはもうコンピューターにありません。",
+    "ko": "더 이상 컴퓨터에 없습니다.",
+    "zh": "电脑上已没有此内容。"
+  },
+  "components.pluginTab.liveRun.state.notShared": {
+    "es": "El equipo no comparte las ejecuciones de este proyecto con tu dispositivo. Activa allí Pipelines y Run History, y permite que este dispositivo use Run History.",
+    "fr": "L’ordinateur ne partage pas les exécutions de ce projet avec votre appareil. Activez-y Pipelines et Run History, puis autorisez cet appareil à utiliser Run History.",
+    "ja": "コンピューターはこのプロジェクトの実行をこのデバイスと共有していません。コンピューターで Pipelines と Run History をオンにし、このデバイスに Run History の使用を許可してください。",
+    "ko": "컴퓨터가 이 프로젝트의 실행을 이 기기와 공유하지 않습니다. 컴퓨터에서 Pipelines와 Run History를 켜고 이 기기에 Run History 사용을 허용하세요.",
+    "zh": "电脑未与你的设备共享此项目的运行。请在电脑上启用 Pipelines 和 Run History，并允许此设备使用 Run History。"
+  },
+  "components.pluginTab.liveRun.state.unavailable": {
+    "es": "No se puede leer esto del equipo en este momento.",
+    "fr": "Lecture impossible depuis l’ordinateur pour l’instant.",
+    "ja": "現在コンピューターから読み取れません。",
+    "ko": "지금은 컴퓨터에서 읽을 수 없습니다.",
+    "zh": "目前无法从电脑读取此内容。"
+  },
+  "components.pluginTab.liveRun.readAt": {
+    "es": "Leído a las {{time}}",
+    "fr": "Lu à {{time}}",
+    "ja": "{{time}} に読み取り",
+    "ko": "{{time}}에 읽음",
+    "zh": "读取于 {{time}}"
+  },
+  "components.pluginTab.liveRun.revision": {
+    "es": "Actualización {{revision}}, leída a las {{time}}",
+    "fr": "Mise à jour {{revision}}, lue à {{time}}",
+    "ja": "更新 {{revision}}、{{time}} に読み取り",
+    "ko": "업데이트 {{revision}}, {{time}}에 읽음",
+    "zh": "更新 {{revision}}，读取于 {{time}}"
+  },
+  "components.pluginTab.liveRun.title": {
+    "es": "Ejecuciones de pipelines",
+    "fr": "Exécutions de pipelines",
+    "ja": "パイプラインの実行",
+    "ko": "파이프라인 실행",
+    "zh": "流水线运行"
+  },
+  "components.pluginTab.liveRun.empty": {
+    "es": "Este proyecto aún no tiene ejecuciones.",
+    "fr": "Aucune exécution dans ce projet pour l’instant.",
+    "ja": "このプロジェクトにはまだ実行がありません。",
+    "ko": "이 프로젝트에는 아직 실행이 없습니다.",
+    "zh": "此项目还没有运行。"
+  },
+  "components.pluginTab.liveRun.openNeedsYou": {
+    "es": "Abrir Te necesitan",
+    "fr": "Ouvrir Vous attendent",
+    "ja": "「あなたを待っています」を開く",
+    "ko": "나를 기다림 열기",
+    "zh": "打开“需要你”"
+  },
+  "components.pluginTab.resourceView.value.missing": {
+    "es": "No disponible",
+    "fr": "Non disponible",
+    "ja": "利用できません",
+    "ko": "사용할 수 없음",
+    "zh": "不可用"
+  },
+  "components.pluginTab.resourceView.value.sample": {
+    "es": "Ejemplo",
+    "fr": "Exemple",
+    "ja": "サンプル",
+    "ko": "샘플",
+    "zh": "示例"
+  },
+  "components.pluginTab.resourceView.value.yes": {
+    "es": "Sí",
+    "fr": "Oui",
+    "ja": "はい",
+    "ko": "예",
+    "zh": "是"
+  },
+  "components.pluginTab.resourceView.value.no": {
+    "es": "No",
+    "fr": "Non",
+    "ja": "いいえ",
+    "ko": "아니요",
+    "zh": "否"
+  },
+  "components.pluginTab.resourceView.value.hiddenRows": {
+    "es": "Filas no mostradas: {{count}}",
+    "fr": "Lignes non affichées : {{count}}",
+    "ja": "表示されていない行: {{count}}",
+    "ko": "표시되지 않은 행: {{count}}",
+    "zh": "未显示的行：{{count}}"
+  },
+  "components.pluginTab.resourceView.trouble.unsupportedHost": {
+    "es": "Actualiza Quirky en el equipo para usar vistas guardadas.",
+    "fr": "Mettez à jour Quirky sur l’ordinateur pour utiliser les vues enregistrées.",
+    "ja": "保存済みビューを使うには、コンピューターの Quirky を更新してください。",
+    "ko": "저장된 보기를 사용하려면 컴퓨터의 Quirky를 업데이트하세요.",
+    "zh": "请更新电脑上的 Quirky，以便使用已保存的视图。"
+  },
+  "components.pluginTab.resourceView.trouble.unsupportedClient": {
+    "es": "Actualiza Quirky en este dispositivo para mostrar esta vista.",
+    "fr": "Mettez à jour Quirky sur cet appareil pour afficher cette vue.",
+    "ja": "このビューを表示するには、このデバイスの Quirky を更新してください。",
+    "ko": "이 보기를 표시하려면 이 기기의 Quirky를 업데이트하세요.",
+    "zh": "请更新此设备上的 Quirky，以便显示此视图。"
+  },
+  "components.pluginTab.resourceView.trouble.unreachable": {
+    "es": "No se puede comprobar esto con el equipo en este momento, así que no se muestra nada.",
+    "fr": "Vérification impossible auprès de l’ordinateur pour l’instant, donc rien n’est affiché.",
+    "ja": "現在コンピューターに確認できないため、何も表示していません。",
+    "ko": "지금은 컴퓨터에서 확인할 수 없어 아무것도 표시하지 않습니다.",
+    "zh": "目前无法向电脑核实，因此不显示任何内容。"
+  },
+  "components.pluginTab.resourceView.unavailable.missing": {
+    "es": "Esta vista ya no está disponible. Se eliminó, se rechazó o nunca se guardó.",
+    "fr": "Cette vue n’est plus disponible. Elle a été supprimée, refusée ou jamais enregistrée.",
+    "ja": "このビューはもう利用できません。削除または却下されたか、保存されていません。",
+    "ko": "이 보기는 더 이상 사용할 수 없습니다. 제거되었거나 거절되었거나 저장된 적이 없습니다.",
+    "zh": "此视图已不可用。它已被移除、被拒绝或从未保存。"
+  },
+  "components.pluginTab.resourceView.unavailable.storage": {
+    "es": "El equipo no puede leer ni guardar sus vistas en este momento.",
+    "fr": "L’ordinateur ne peut ni lire ni enregistrer ses vues pour l’instant.",
+    "ja": "コンピューターは現在、保存済みビューを読み書きできません。",
+    "ko": "지금은 컴퓨터가 저장된 보기를 읽거나 쓸 수 없습니다.",
+    "zh": "电脑目前无法读取或写入其已保存的视图。"
+  },
+  "components.pluginTab.resourceView.source.notPermitted": {
+    "es": "No está permitido, así que no se muestra nada de este recurso.",
+    "fr": "Non autorisé, donc rien n’en est affiché.",
+    "ja": "許可されていないため、この内容は表示されません。",
+    "ko": "허용되지 않아 이 내용은 표시되지 않습니다.",
+    "zh": "未获许可，因此不显示其中任何内容。"
+  },
+  "components.pluginTab.resourceView.source.notEnabled": {
+    "es": "Un plugin que necesita está desactivado, así que no se muestra nada de este recurso.",
+    "fr": "Un plugin nécessaire est désactivé, donc rien n’en est affiché.",
+    "ja": "必要なプラグインがオフのため、この内容は表示されません。",
+    "ko": "필요한 플러그인이 꺼져 있어 이 내용은 표시되지 않습니다.",
+    "zh": "所需的插件已关闭，因此不显示其中任何内容。"
+  },
+  "components.pluginTab.resourceView.source.missing": {
+    "es": "Ya no existe.",
+    "fr": "Cela n’existe plus.",
+    "ja": "もう存在しません。",
+    "ko": "더 이상 존재하지 않습니다.",
+    "zh": "它已不存在。"
+  },
+  "components.pluginTab.resourceView.source.changed": {
+    "es": "El plugin que lo proporciona cambió y esta vista ya no es compatible.",
+    "fr": "Le plugin qui le fournit a changé et cette vue ne lui correspond plus.",
+    "ja": "提供元のプラグインが変更され、このビューと合わなくなりました。",
+    "ko": "제공하는 플러그인이 변경되어 이 보기와 더 이상 맞지 않습니다.",
+    "zh": "提供它的插件已更改，此视图不再适用。"
+  },
+  "components.pluginTab.resourceView.source.failed": {
+    "es": "No se puede leer en este momento, así que no se muestra nada de este recurso.",
+    "fr": "Lecture impossible pour l’instant, donc rien n’en est affiché.",
+    "ja": "現在読み取れないため、この内容は表示されません。",
+    "ko": "지금은 읽을 수 없어 이 내용은 표시되지 않습니다.",
+    "zh": "目前无法读取，因此不显示其中任何内容。"
+  },
+  "components.pluginTab.resourceView.source.withheld": {
+    "es": "Ya no permitido: {{fields}}",
+    "fr": "Plus autorisé : {{fields}}",
+    "ja": "許可されなくなった項目: {{fields}}",
+    "ko": "더 이상 허용되지 않음: {{fields}}",
+    "zh": "不再获许可：{{fields}}"
+  },
+  "components.pluginTab.resourceView.source.stale": {
+    "es": "Esto puede estar desactualizado.",
+    "fr": "Ces informations peuvent ne plus être à jour.",
+    "ja": "最新でない可能性があります。",
+    "ko": "최신 정보가 아닐 수 있습니다.",
+    "zh": "信息可能不是最新的。"
+  },
+  "components.pluginTab.resourceView.source.fields": {
+    "es": "Lee {{fields}}",
+    "fr": "Lit {{fields}}",
+    "ja": "読み取る項目: {{fields}}",
+    "ko": "읽는 항목: {{fields}}",
+    "zh": "读取 {{fields}}"
+  },
+  "components.pluginTab.resourceView.status.saved": {
+    "es": "Vista guardada, versión {{revision}}, propuesta a través de {{plugin}}",
+    "fr": "Vue enregistrée, version {{revision}}, proposée via {{plugin}}",
+    "ja": "保存済みビュー、バージョン {{revision}}、{{plugin}} 経由の提案",
+    "ko": "저장된 보기, 버전 {{revision}}, {{plugin}}을(를) 통해 제안됨",
+    "zh": "已保存的视图，版本 {{revision}}，通过 {{plugin}} 提议"
+  },
+  "components.pluginTab.resourceView.status.waiting": {
+    "es": "Vista previa propuesta a través de {{plugin}}. Aún no se ha guardado nada.",
+    "fr": "Aperçu proposé via {{plugin}}. Rien n’est encore enregistré.",
+    "ja": "{{plugin}} 経由で提案されたプレビューです。まだ何も保存されていません。",
+    "ko": "{{plugin}}을(를) 통해 제안된 미리 보기입니다. 아직 아무것도 저장되지 않았습니다.",
+    "zh": "通过 {{plugin}} 提议的预览。尚未保存任何内容。"
+  },
+  "components.pluginTab.resourceView.status.waitingChange": {
+    "es": "Vista previa propuesta a través de {{plugin}}. Reemplazaría la versión {{revision}}.",
+    "fr": "Aperçu proposé via {{plugin}}. Il remplacerait la version {{revision}}.",
+    "ja": "{{plugin}} 経由で提案されたプレビューです。保存するとバージョン {{revision}} を置き換えます。",
+    "ko": "{{plugin}}을(를) 통해 제안된 미리 보기입니다. 저장하면 버전 {{revision}}을(를) 대체합니다.",
+    "zh": "通过 {{plugin}} 提议的预览。它将替换版本 {{revision}}。"
+  },
+  "components.pluginTab.resourceView.entry.waiting": {
+    "es": "Espera tu revisión",
+    "fr": "En attente de votre validation",
+    "ja": "確認待ち",
+    "ko": "검토 대기 중",
+    "zh": "等待你审核"
+  },
+  "components.pluginTab.resourceView.entry.version": {
+    "es": "Versión {{revision}}",
+    "fr": "Version {{revision}}",
+    "ja": "バージョン {{revision}}",
+    "ko": "버전 {{revision}}",
+    "zh": "版本 {{revision}}"
+  },
+  "components.pluginTab.resourceView.done.saved": {
+    "es": "Guardada para este proyecto.",
+    "fr": "Enregistrée pour ce projet.",
+    "ja": "このプロジェクトに保存しました。",
+    "ko": "이 프로젝트에 저장했습니다.",
+    "zh": "已为此项目保存。"
+  },
+  "components.pluginTab.resourceView.done.declined": {
+    "es": "Rechazada. No se guardó nada.",
+    "fr": "Refusée. Rien n’a été enregistré.",
+    "ja": "却下しました。何も保存されていません。",
+    "ko": "거절했습니다. 아무것도 저장되지 않았습니다.",
+    "zh": "已拒绝。未保存任何内容。"
+  },
+  "components.pluginTab.resourceView.done.removed": {
+    "es": "Eliminada. Sus ejecuciones, su chat y sus plugins no han cambiado.",
+    "fr": "Supprimée. Ses exécutions, son chat et ses plugins restent inchangés.",
+    "ja": "削除しました。実行、チャット、プラグインはそのままです。",
+    "ko": "제거했습니다. 실행, 채팅, 플러그인은 그대로입니다.",
+    "zh": "已移除。其运行、聊天和插件均未改变。"
+  },
+  "components.pluginTab.resourceView.done.restored": {
+    "es": "La versión anterior vuelve a estar activa.",
+    "fr": "La version antérieure est rétablie.",
+    "ja": "以前のバージョンに戻しました。",
+    "ko": "이전 버전으로 되돌렸습니다.",
+    "zh": "已恢复较早的版本。"
+  },
+  "components.pluginTab.resourceView.failed.unreachable": {
+    "es": "El equipo no respondió. Comprueba la vista antes de volver a intentarlo.",
+    "fr": "L’ordinateur n’a pas répondu. Vérifiez la vue avant de réessayer.",
+    "ja": "コンピューターが応答しませんでした。再試行する前にビューを確認してください。",
+    "ko": "컴퓨터가 응답하지 않았습니다. 다시 시도하기 전에 보기를 확인하세요.",
+    "zh": "电脑未响应。请先查看此视图，再重试。"
+  },
+  "components.pluginTab.resourceView.failed.gone": {
+    "es": "Ya no está ahí.",
+    "fr": "Elle n’existe plus.",
+    "ja": "もうありません。",
+    "ko": "더 이상 없습니다.",
+    "zh": "它已不存在。"
+  },
+  "components.pluginTab.resourceView.failed.changed": {
+    "es": "Cambió desde que la abriste. Vuelve a mirarla y luego decide.",
+    "fr": "Elle a changé depuis que vous l’avez ouverte. Relisez-la, puis décidez.",
+    "ja": "開いた後に変更されました。もう一度確認してから決めてください。",
+    "ko": "연 이후에 변경되었습니다. 다시 확인한 후 결정하세요.",
+    "zh": "打开后它已更改。请重新查看，然后再决定。"
+  },
+  "components.pluginTab.resourceView.failed.notPermitted": {
+    "es": "Algo que usa no está permitido, así que no se puede guardar.",
+    "fr": "Un élément qu’elle utilise n’est pas autorisé, elle ne peut donc pas être enregistrée.",
+    "ja": "使用する項目に許可されていないものがあるため、保存できません。",
+    "ko": "사용하는 항목 중 허용되지 않은 것이 있어 저장할 수 없습니다.",
+    "zh": "它使用的某些内容未获许可，因此无法保存。"
+  },
+  "components.pluginTab.resourceView.failed.tooMany": {
+    "es": "Este proyecto ya tiene el máximo de vistas. Elimina una primero.",
+    "fr": "Ce projet contient déjà le maximum de vues. Supprimez-en une d’abord.",
+    "ja": "このプロジェクトのビューは上限に達しています。先に 1 つ削除してください。",
+    "ko": "이 프로젝트의 보기가 최대 개수에 도달했습니다. 먼저 하나를 제거하세요.",
+    "zh": "此项目的视图数量已达上限。请先移除一个。"
+  },
+  "components.pluginTab.resourceView.title": {
+    "es": "Vistas guardadas",
+    "fr": "Vues enregistrées",
+    "ja": "保存済みビュー",
+    "ko": "저장된 보기",
+    "zh": "已保存的视图"
+  },
+  "components.pluginTab.resourceView.loadingList": {
+    "es": "Cargando vistas…",
+    "fr": "Chargement des vues…",
+    "ja": "ビューを読み込んでいます…",
+    "ko": "보기를 불러오는 중…",
+    "zh": "正在加载视图…"
+  },
+  "components.pluginTab.resourceView.empty": {
+    "es": "Aún no hay vistas. Un agente con un plugin que las ofrezca puede proponer una en su chat.",
+    "fr": "Aucune vue pour l’instant. Un agent doté d’un plugin qui en propose peut en suggérer une dans son chat.",
+    "ja": "ビューはまだありません。対応するプラグインを持つ Agent が、チャットで提案できます。",
+    "ko": "아직 보기가 없습니다. 이를 제공하는 플러그인이 있는 에이전트가 채팅에서 제안할 수 있습니다.",
+    "zh": "还没有视图。拥有相应插件的智能体可以在其聊天中提议一个。"
+  },
+  "components.pluginTab.resourceView.restoreVersion": {
+    "es": "Recuperar la versión {{revision}}",
+    "fr": "Rétablir la version {{revision}}",
+    "ja": "バージョン {{revision}} に戻す",
+    "ko": "버전 {{revision}}(으)로 되돌리기",
+    "zh": "恢复版本 {{revision}}"
+  },
+  "components.pluginTab.resourceView.removeExplain": {
+    "es": "¿Eliminar esta vista y sus versiones anteriores? Sus ejecuciones, su chat y sus plugins se quedan como están.",
+    "fr": "Supprimer cette vue et ses versions antérieures ? Ses exécutions, son chat et ses plugins restent tels quels.",
+    "ja": "このビューと以前のバージョンを削除しますか？実行、チャット、プラグインはそのまま残ります。",
+    "ko": "이 보기와 이전 버전을 제거할까요? 실행, 채팅, 플러그인은 그대로 유지됩니다.",
+    "zh": "要移除此视图及其较早的版本吗？其运行、聊天和插件将保持不变。"
+  },
+  "components.pluginTab.resourceView.remove": {
+    "es": "Eliminar vista",
+    "fr": "Supprimer la vue",
+    "ja": "ビューを削除",
+    "ko": "보기 제거",
+    "zh": "移除视图"
+  },
+  "components.pluginTab.resourceView.keep": {
+    "es": "Conservarla",
+    "fr": "La conserver",
+    "ja": "残す",
+    "ko": "유지",
+    "zh": "保留"
+  },
+  "components.pluginTab.resourceView.loading": {
+    "es": "Abriendo la vista…",
+    "fr": "Ouverture de la vue…",
+    "ja": "ビューを開いています…",
+    "ko": "보기를 여는 중…",
+    "zh": "正在打开视图…"
+  },
+  "components.pluginTab.resourceView.sample": {
+    "es": "Ejemplo, no son datos reales",
+    "fr": "Exemple, pas de données réelles",
+    "ja": "サンプルです。実際のデータではありません",
+    "ko": "샘플이며 실제 데이터가 아닙니다",
+    "zh": "示例，并非真实数据"
+  },
+  "components.pluginTab.resourceView.sources": {
+    "es": "Qué lee",
+    "fr": "Ce qu’elle lit",
+    "ja": "読み取る内容",
+    "ko": "읽는 내용",
+    "zh": "读取的内容"
+  },
+  "components.pluginTab.resourceView.review.explain": {
+    "es": "Al guardar se conservan para el proyecto este diseño y los nombres de lo que lee. No se guarda ningún dato ni se concede acceso nuevo.",
+    "fr": "L’enregistrement conserve pour le projet cette mise en page et les noms de ce qu’elle lit. Il ne conserve aucune donnée et ne donne aucun nouvel accès.",
+    "ja": "保存すると、このレイアウトと読み取る対象の名前がプロジェクトに残ります。データは保存されず、新しいアクセス権も与えられません。",
+    "ko": "저장하면 이 레이아웃과 읽는 대상의 이름이 프로젝트에 보관됩니다. 데이터는 보관되지 않으며 새로운 접근 권한도 부여되지 않습니다.",
+    "zh": "保存后，项目会保留此布局以及所读取内容的名称。不会保留任何数据，也不会授予新的访问权限。"
+  },
+  "components.pluginTab.resourceView.review.cannotSave": {
+    "es": "No se puede guardar mientras algo de lo que lee no esté permitido.",
+    "fr": "Elle ne peut pas être enregistrée tant qu’un élément qu’elle lit n’est pas autorisé.",
+    "ja": "読み取る内容に許可されていないものがある間は保存できません。",
+    "ko": "읽는 내용 중 허용되지 않은 것이 있는 동안에는 저장할 수 없습니다.",
+    "zh": "只要它读取的某些内容未获许可，就无法保存。"
+  },
+  "components.pluginTab.resourceView.review.save": {
+    "es": "Guardar vista",
+    "fr": "Enregistrer la vue",
+    "ja": "ビューを保存",
+    "ko": "보기 저장",
+    "zh": "保存视图"
+  },
+  "components.pluginTab.resourceView.review.decline": {
+    "es": "Rechazar",
+    "fr": "Refuser",
+    "ja": "却下",
+    "ko": "거절",
+    "zh": "拒绝"
+  },
+  "session.turnBehavior.unavailable": {
+    "es": "No se pueden mostrar los cambios de comportamiento de este turno.",
+    "fr": "Les changements de comportement de ce tour ne peuvent pas être affichés.",
+    "ja": "このターンの動作の変更は表示できません。",
+    "ko": "이 턴의 동작 변경을 표시할 수 없습니다.",
+    "zh": "无法显示本轮的行为变更。"
+  },
+  "session.turnBehavior.checkAgain": {
+    "es": "No se pudo comparar el comportamiento. Comprobar de nuevo",
+    "fr": "Impossible de comparer le comportement. Vérifier à nouveau",
+    "ja": "動作を比較できませんでした。もう一度確認",
+    "ko": "동작을 비교하지 못했습니다. 다시 확인",
+    "zh": "无法比较行为。再次检查"
+  },
+  "session.turnBehavior.comparing": {
+    "es": "Comparando el comportamiento",
+    "fr": "Comparaison du comportement",
+    "ja": "動作を比較中",
+    "ko": "동작 비교 중",
+    "zh": "正在比较行为"
+  },
+  "session.turnBehavior.check": {
+    "es": "Comprobar el comportamiento",
+    "fr": "Vérifier le comportement",
+    "ja": "動作を確認",
+    "ko": "동작 확인",
+    "zh": "检查行为"
+  },
+  "session.turnBehavior.countOne": {
+    "es": "{{count}} cambio de comportamiento",
+    "fr": "{{count}} changement de comportement",
+    "ja": "動作の変更 {{count}} 件",
+    "ko": "동작 변경 {{count}}개",
+    "zh": "{{count}} 项行为变更"
+  },
+  "session.turnBehavior.countMany": {
+    "es": "{{count}} cambios de comportamiento",
+    "fr": "{{count}} changements de comportement",
+    "ja": "動作の変更 {{count}} 件",
+    "ko": "동작 변경 {{count}}개",
+    "zh": "{{count}} 项行为变更"
+  },
+  "session.behavior.explore": {
+    "es": "Mostrar en el Explorador del sistema",
+    "fr": "Afficher dans l’Explorateur du système",
+    "ja": "システムエクスプローラーで表示",
+    "ko": "시스템 탐색기에서 보기",
+    "zh": "在系统浏览器中显示"
+  },
+  "session.reviewBehavior.unavailable": {
+    "es": "No se pueden mostrar los cambios de comportamiento de estas versiones.",
+    "fr": "Les changements de comportement de ces versions ne peuvent pas être affichés.",
+    "ja": "これらのバージョンの動作の変更は表示できません。",
+    "ko": "이 버전들의 동작 변경을 표시할 수 없습니다.",
+    "zh": "无法显示这些版本的行为变更。"
+  },
+  "session.reviewBehavior.moved": {
+    "es": "La rama ha cambiado desde entonces. Esto trata de las versiones de este diff.",
+    "fr": "La branche a changé depuis. Ceci concerne les versions de ce diff.",
+    "ja": "その後ブランチが変わりました。ここに表示しているのは、この差分のバージョンについての内容です。",
+    "ko": "그 후 브랜치가 바뀌었습니다. 이 내용은 이 diff에 있는 버전에 관한 것입니다.",
+    "zh": "分支此后已发生变化。此处内容针对的是此差异中的版本。"
+  },
+  "session.reviewBehavior.committedOnly": {
+    "es": "Los cambios sin confirmar no están incluidos.",
+    "fr": "Les changements non commités ne sont pas inclus.",
+    "ja": "コミットしていない変更は含まれません。",
+    "ko": "커밋하지 않은 변경은 포함되지 않습니다.",
+    "zh": "不包含未提交的更改。"
   }
 }

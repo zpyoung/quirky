@@ -38,6 +38,7 @@ import type { LoopCheckTarget } from './loop-check'
 import type { LoopCheckpointRecording } from './loop-checkpoint-recorder'
 import type { StoredLoop } from './loop-database'
 import type { LoopEvaluationArgs } from './loop-evaluator'
+import type { LoopFlowQueries } from './loop-flow-queries'
 import type { LoopHandoffRecords } from './loop-handoff-records'
 import type { LoopWorkspaceTarget } from './loop-notes-file'
 import type { LoopNotifyEvent } from './loop-notify'
@@ -203,6 +204,8 @@ export type LoopDriverDeps = {
   /** The race worker whose applied files the loop's own checks measure; undefined for its own work. */
   verifies?(loopId: string): string | undefined
   targets(worktreeId: string): Promise<LoopTargets>
+  /** Evidence for the prompt of a loop with `flowQueries`. It never throws. */
+  flowQueries?: LoopFlowQueries
   changed(loopId: string): void
   notify(loop: StoredLoop, event: LoopNotifyEvent, detail?: string): void
   now?(): number

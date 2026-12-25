@@ -6,6 +6,146 @@
         "updateBody": "自你上次批准后它已更新。审核此更新即可显示此标签页。",
         "firstBody": "审核它请求的内容即可启用并显示此标签页。",
         "action": "审核"
+      },
+      "liveRun": {
+        "delivery": {
+          "running": "进行中",
+          "stopped": "在交付前已停止",
+          "verified": "已完成，所有必需检查均已通过",
+          "unverified": "已完成，但最终成果未通过所有必需检查",
+          "unknown": "暂时无法判断是否已交付"
+        },
+        "status": {
+          "completed": "已完成",
+          "stopped": "已停止",
+          "unknown": "状态未知"
+        },
+        "pending": {
+          "stageApproval": "批准此阶段的工作",
+          "handoffApproval": "批准交接",
+          "roundCap": "评审轮次已用完",
+          "attemptsExhausted": "尝试次数已用完",
+          "checkErrors": "有检查无法运行",
+          "relaunchesExhausted": "智能体反复停止",
+          "stageSkip": "决定是否跳过此阶段",
+          "castFallback": "选择替代智能体",
+          "other": "等待决定"
+        },
+        "stagesDone": "已完成 {{done}}/{{total}} 个阶段",
+        "gap": {
+          "stale": "可能不是最新信息",
+          "withheld": "未与此设备共享",
+          "missing": "未记录",
+          "unavailable": "无法读取"
+        },
+        "cost": {
+          "unavailable": "没有单一总额",
+          "estimated": "{{amount}}，估算",
+          "partial": "{{amount}}，部分费用缺失"
+        },
+        "unknown": "未知",
+        "row": {
+          "delivery": "交付",
+          "pending": "等待你处理",
+          "stage": "阶段",
+          "progress": "进度",
+          "checks": "必需检查",
+          "verified": "最近通过验证的提交",
+          "cost": "费用"
+        },
+        "attempt": "第 {{attempt}} 次尝试",
+        "checksPassed": "已通过 {{verified}}/{{required}} 项",
+        "noChecks": "无需检查",
+        "noneVerified": "暂无",
+        "state": {
+          "loading": "正在等待电脑…",
+          "reconnecting": "正在重新连接。信息可能不是最新的。",
+          "stale": "信息可能不是最新的。",
+          "unsupportedHost": "请更新电脑上的 Quirky，以便在此关注其运行。",
+          "unsupportedClient": "请更新此设备上的 Quirky，以便在此关注运行。",
+          "unsupportedVersion": "电脑上的 Pipelines 版本无法与你的设备共享此内容。",
+          "missing": "电脑上已没有此内容。",
+          "notShared": "电脑未与你的设备共享此项目的运行。请在电脑上启用 Pipelines 和 Run History，并允许此设备使用 Run History。",
+          "unavailable": "目前无法从电脑读取此内容。"
+        },
+        "readAt": "读取于 {{time}}",
+        "revision": "更新 {{revision}}，读取于 {{time}}",
+        "title": "流水线运行",
+        "empty": "此项目还没有运行。",
+        "openNeedsYou": "打开“需要你”",
+        "back": "所有运行",
+        "description": "来自电脑的实时内容，仅供查看。"
+      },
+      "resourceView": {
+        "value": {
+          "missing": "不可用",
+          "sample": "示例",
+          "yes": "是",
+          "no": "否",
+          "hiddenRows": "未显示的行：{{count}}"
+        },
+        "trouble": {
+          "unsupportedHost": "请更新电脑上的 Quirky，以便使用已保存的视图。",
+          "unsupportedClient": "请更新此设备上的 Quirky，以便显示此视图。",
+          "unreachable": "目前无法向电脑核实，因此不显示任何内容。"
+        },
+        "unavailable": {
+          "missing": "此视图已不可用。它已被移除、被拒绝或从未保存。",
+          "storage": "电脑目前无法读取或写入其已保存的视图。"
+        },
+        "source": {
+          "notPermitted": "未获许可，因此不显示其中任何内容。",
+          "notEnabled": "所需的插件已关闭，因此不显示其中任何内容。",
+          "missing": "它已不存在。",
+          "changed": "提供它的插件已更改，此视图不再适用。",
+          "failed": "目前无法读取，因此不显示其中任何内容。",
+          "withheld": "不再获许可：{{fields}}",
+          "stale": "信息可能不是最新的。",
+          "fields": "读取 {{fields}}"
+        },
+        "status": {
+          "saved": "已保存的视图，版本 {{revision}}，通过 {{plugin}} 提议",
+          "waiting": "通过 {{plugin}} 提议的预览。尚未保存任何内容。",
+          "waitingChange": "通过 {{plugin}} 提议的预览。它将替换版本 {{revision}}。"
+        },
+        "entry": {
+          "waiting": "等待你审核",
+          "version": "版本 {{revision}}"
+        },
+        "done": {
+          "saved": "已为此项目保存。",
+          "declined": "已拒绝。未保存任何内容。",
+          "removed": "已移除。其运行、聊天和插件均未改变。",
+          "restored": "已恢复较早的版本。"
+        },
+        "failed": {
+          "unreachable": "电脑未响应。请先查看此视图，再重试。",
+          "gone": "它已不存在。",
+          "changed": "打开后它已更改。请重新查看，然后再决定。",
+          "notPermitted": "它使用的某些内容未获许可，因此无法保存。",
+          "tooMany": "此项目的视图数量已达上限。请先移除一个。"
+        },
+        "title": "已保存的视图",
+        "description": "智能体为此项目编排的只读视图。只有你可以保存、更改或移除它们。",
+        "back": "所有视图",
+        "loadingList": "正在加载视图…",
+        "empty": "还没有视图。拥有相应插件的智能体可以在其聊天中提议一个。",
+        "earlier": "较早的版本",
+        "earlierVersion": "版本 {{revision}}：{{title}}，保存于 {{time}}",
+        "restoreVersion": "恢复版本 {{revision}}",
+        "restore": "恢复",
+        "removeExplain": "要移除此视图及其较早的版本吗？其运行、聊天和插件将保持不变。",
+        "remove": "移除视图",
+        "keep": "保留",
+        "loading": "正在打开视图…",
+        "sample": "示例，并非真实数据",
+        "sources": "读取的内容",
+        "review": {
+          "explain": "保存后，项目会保留此布局以及所读取内容的名称。不会保留任何数据，也不会授予新的访问权限。",
+          "cannotSave": "只要它读取的某些内容未获许可，就无法保存。",
+          "save": "保存视图",
+          "decline": "拒绝"
+        }
       }
     }
   }
