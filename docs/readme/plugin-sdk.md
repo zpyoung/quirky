@@ -67,6 +67,13 @@ the selected host. Only the local desktop can delete project data. Providers own
   recognizes from an error your command throws.
   `panelMessages(catalogs, tag)` returns the panel's `language` and a `t(key, values)` that fills
   `{name}` slots and falls back to English. Key the catalogs by message ID or by the English text.
+- `@quirky/plugin-sdk/scenario-text` exports `scenariosIn(text)`, the parser Heimdall uses for Given/When/Then
+  scenarios. A scenario starts at a list entry, heading or line that begins with an ID such as `SC-2` or with
+  `Scenario:`, and a `---` always ends it. Each has an `id`, `title`, `given`, `when`, `outcome` (the Then
+  step), `mustNot`, `complete` and line `range`. Its ID is the written one, or a digest: of the title when
+  there is no ID, and of the wording when two scenarios share an ID or title. No ID follows a scenario's
+  position. `mustNot` can miss a prohibition, so show `outcome` too. Use `scenariosAcross(texts)` for texts
+  that belong together.
 - `@quirky/plugin-sdk/test` exports `preparePlugin(plugin, commands, events)`.
   The returned function invokes a registered handler with a test context.
   Use `.emit(event, context, payload)` for events. Run a real host test for permission,
@@ -113,6 +120,9 @@ These contracts also have major 1. The
 - `captures` needs `captures:review` and `contributes.captureReview`. See [Captures](#captures).
 - `projectActivity` needs `projects@1`, `invocation@1`, `projectActivity:read` and `projects:read`. See
   [Project activity](#project-activity).
+- `panels.session` adds `panel: true` to `ctx.invocation` when a `project`, `projects` or `search` panel
+  command came through a panel the host opened, on the desktop or a paired device. A command invoked any other
+  way, such as `plugins.invokeCommand`, never has it. It needs `invocation@1`.
 - `panels.badges` needs an internal `project` panel command. `panels.dock` needs a main panel.
 - `projects.relatedReads` needs `projects@1`, `invocation@1` and `projects:read`.
 - `profile.setup` needs a `profileSetup` entry and `profile:own`.
@@ -1779,6 +1789,34 @@ The phone has no review for a folder, so there the note waits for the desktop. D
   `open` or already `sent`. It never tells you about the notes of the user or of other plugins.
 
 One plugin can keep up to 100 notes in a workspace. Adding a note starts no agent, check or command.
+
+### Approved requirements
+
+`approvedRequirements@1` lets an API 2 worker read the requirements the owner approved for Heimdall
+objectives. Declare `approvedRequirements@1`, `projects@1` and `invocation@1` with
+`approvedRequirements:read` and `projects:read`. The two calls only read, so a read-only command can make
+them. Nothing here approves, changes or starts anything.
+
+- `ctx.approvedRequirements.list({ projectKey, cursor })` returns up to 100 objectives, newest first, each
+  with its `workspaceId`, `status`, approved `revision` and `sourceDigest`. `workspaceId` is null when the
+  worktree was removed. `status` is `approved`, `awaiting-approval`, `not-tracked`, `unsupported` or
+  `unreadable`; only `approved` has requirements to read.
+- `ctx.approvedRequirements.read({ projectKey, objectiveId, revision, cursor })` returns the requirements of
+  the approved revision, or of an earlier one. An answer is at most 48 KiB. A longer text goes on in the next
+  page: `offset` says where a part starts, and `more` that another follows.
+
+A `cursor` belongs to one revision. If the owner approves a newer one between pages, the rest of the old one
+still arrives, with `current: false`. Start again without the cursor. A requirement ID that is no longer in
+the list is retired.
+
+`changePending` says that a newer proposal waits for the owner, never what it says. `sourceChanged` says that
+the brief or plan the objective was enrolled with differs from the approved one. A `sourceId` that is free
+text or a path arrives as null.
+
+`{ state: 'unavailable' }` means that Heimdall isn't running on this host, not that there are no objectives.
+An unknown objective and one outside the grant fail alike, with `scope_denied`. In a repository that several
+projects use, only objectives that haven't ended and whose workspace still exists are listed. Each host
+answers for its own objectives.
 
 ### Captures
 

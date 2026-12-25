@@ -19,6 +19,7 @@ async function measure() {
     explorerCommands,
     IndexStore,
     openIndexDb,
+    openMappings,
     openObservations,
     RefreshSessions,
     sourceHost
@@ -27,6 +28,7 @@ async function measure() {
   const store = new IndexStore(openIndexDb(scratch))
   const sessions = new RefreshSessions(store)
   const observations = openObservations(scratch)
+  const mappings = openMappings(scratch)
   let modulesRead = 0
   const body = store.body.bind(store)
   store.body = (id) => {
@@ -40,7 +42,7 @@ async function measure() {
     const answer = await explorerCommands[command](
       host.context(scratch, 'desktop'),
       { projectKey, ...input },
-      async () => ({ store, sessions, observations, budget })
+      async () => ({ store, sessions, observations, mappings, budget })
     )
     const ms = Math.round((performance.now() - started) * 10) / 10
     const bytes = Buffer.byteLength(JSON.stringify(answer))
@@ -108,6 +110,7 @@ async function measure() {
   } finally {
     store.close()
     observations.close()
+    mappings?.close()
   }
 }
 

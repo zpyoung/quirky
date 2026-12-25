@@ -14,6 +14,7 @@ import type { ProjectActivityContext } from './project-activity.js'
 import type { ResourceCatalogContext } from './resource-catalog.js'
 import type { ResourceViewsContext } from './resource-views.js'
 import type { ReviewNotesContext } from './review-notes.js'
+import type { ApprovedRequirementsContext } from './approved-requirements.js'
 export type * from './captures.js'
 export type * from './project-activity.js'
 export type * from './chat.js'
@@ -23,6 +24,7 @@ export type * from './live-resources.js'
 export type * from './resource-catalog.js'
 export type * from './resource-views.js'
 export type * from './review-notes.js'
+export type * from './approved-requirements.js'
 export type Lease = { jobId: string; token: string }
 export type Job = {
   jobId: string
@@ -112,6 +114,8 @@ export type ConsultReceipt = { reference: string }
 export type Invocation = {
   /** Only a project panel on the authenticated mobile transport with panels.mobile@1. */
   clientKind?: 'mobile'
+  /** A signed-in person's open panel sent this. Only for a project panel command with panels.session@1. */
+  panel?: true
   /** Only a verified local tool call with toolSource@1 can carry this project-bound identity. */
   source?: ToolSource
   kind: 'desktop' | 'local-cli' | 'paired-device' | 'avatar' | 'bot' | 'plugin' | 'job' | 'consult'
@@ -258,6 +262,7 @@ export type Context = {
   projectActivity: ProjectActivityContext
   languageNavigation: LanguageNavigationContext
   reviewNotes: ReviewNotesContext
+  approvedRequirements: ApprovedRequirementsContext
   agentUsage: {
     changes(input: {
       projectKey: string

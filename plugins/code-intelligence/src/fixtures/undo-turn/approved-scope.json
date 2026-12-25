@@ -1,0 +1,437 @@
+{
+  "list": {
+    "state": "ok",
+    "objectives": [
+      {
+        "objectiveId": "watcher-1",
+        "workspaceId": "worktree:repo::/src/main",
+        "status": "approved",
+        "revision": 3,
+        "sourceDigest": "ab2f2e4169a95a168129961b758578c31a8eb56d8bac7f520ed215f1e6cf3686",
+        "changePending": false,
+        "sourceChanged": true,
+        "ended": false
+      }
+    ],
+    "cursor": null
+  },
+  "revisions": [
+    {
+      "state": "ok",
+      "objectiveId": "watcher-1",
+      "status": "approved",
+      "revision": 1,
+      "sourceDigest": "296cb57dfc1a0953b9b083b01a3d6e2dd4e5e1f21508724711e172b8245194e1",
+      "changePending": false,
+      "sourceChanged": true,
+      "current": false,
+      "requirements": [
+        {
+          "id": "R1",
+          "kind": "deliver",
+          "required": true,
+          "digest": "66b02cb21f3150df75be2cf7c7272b52a1326bbcd77255d74c025162855ef491",
+          "text": "Let me undo what an agent changed in one turn.",
+          "offset": 0,
+          "more": false,
+          "verificationWording": null,
+          "source": {
+            "kind": "brief",
+            "sourceId": "objective-text",
+            "revision": null,
+            "range": {
+              "startLine": 1,
+              "endLine": 1
+            },
+            "digest": "77a4c34a1f9dc2d59488832f7198278d69523d87625ca8750c94c9ab138ca9ad",
+            "itemDigest": "77a4c34a1f9dc2d59488832f7198278d69523d87625ca8750c94c9ab138ca9ad"
+          }
+        },
+        {
+          "id": "R2",
+          "kind": "deliver",
+          "required": true,
+          "digest": "7bf0f6bc4c985acbda921795e52a4a320b96ac99b5cccd45c22df33d73fcac3e",
+          "text": "**SC-1: Undo a small fix**\n   - **Given** Pi edited two files with its edit tool and nothing has changed since, **when** you click Undo and confirm, **then** both files go back to their earlier contents and the card says so.\n   - **Data before:** **src/retry.ts**: delay 200; **src/retry.test.ts**: expects 200\n   - **Walkthrough:**\n     1. The card shows \"2 files changed\" with View diff and Undo.\n     2. You click Undo. The confirmation lists both files.\n     3. You confirm. Quirky removes Pi's changes.\n   - **Data after:** **src/retry.ts**: ✓ delay 400; **src/retry.test.ts**: ✓ expects 400; **Card**: \"Undone, 2 files\"",
+          "offset": 0,
+          "more": false,
+          "verificationWording": null,
+          "source": {
+            "kind": "imported-plan",
+            "sourceId": "existing-plan",
+            "revision": null,
+            "range": {
+              "startLine": 9,
+              "endLine": 16
+            },
+            "digest": "8aa2fad67dc85d8e1873e9f3d18d4882ca3248da8ead55e4e1ffd76b6d40c8e7",
+            "itemDigest": "42304855a9b6cac8de79265072718869916c2ca47f2e318834e6bb7b047b989f"
+          }
+        },
+        {
+          "id": "R3",
+          "kind": "deliver",
+          "required": true,
+          "digest": "9bd4335de4a8a9b5e3ab62b2aaa822c6edd501582e6ab104dd6bcb3a647a23c8",
+          "text": "**SC-2: Undo one file**\n   - **Given** Pi edited several files, **when** you click Undo on one of them and confirm, **then** only that file changes, and the others can still be undone.",
+          "offset": 0,
+          "more": false,
+          "verificationWording": null,
+          "source": {
+            "kind": "imported-plan",
+            "sourceId": "existing-plan",
+            "revision": null,
+            "range": {
+              "startLine": 17,
+              "endLine": 18
+            },
+            "digest": "8aa2fad67dc85d8e1873e9f3d18d4882ca3248da8ead55e4e1ffd76b6d40c8e7",
+            "itemDigest": "66ad39504ba28a6bc462548f660b1f4810db2b3bfc98025509603adfc9c79a8c"
+          }
+        },
+        {
+          "id": "R4",
+          "kind": "deliver",
+          "required": true,
+          "digest": "1b796fdcf95c2d3fb2e2ee939a097ba9ef00c5c98add12056e46f6b5a89b229a",
+          "text": "**SC-3: Keep a later edit on other lines**\n   - **Given** you edited a different part of the file after Pi, **when** you undo, **then** Pi's change is removed and yours stays. The confirmation says your later edit will be kept.\n   - **Data before:** **src/retry.ts**: line 12 delay 200 (Pi); line 40 \"max 5 tries\" (you)\n   - **Walkthrough:**\n     1. You click Undo. The confirmation says \"Your later edit to src/retry.ts will be kept.\"\n     2. You confirm. The merge removes line 12's change.\n   - **Data after:** **src/retry.ts**: ✓ line 12 delay 400; ✓ line 40 \"max 5 tries\"",
+          "offset": 0,
+          "more": false,
+          "verificationWording": null,
+          "source": {
+            "kind": "imported-plan",
+            "sourceId": "existing-plan",
+            "revision": null,
+            "range": {
+              "startLine": 19,
+              "endLine": 25
+            },
+            "digest": "8aa2fad67dc85d8e1873e9f3d18d4882ca3248da8ead55e4e1ffd76b6d40c8e7",
+            "itemDigest": "825d0305a9bd2bfa571e6efd42d8803e12962cce26dc18f8f2f8d435da0e963e"
+          }
+        },
+        {
+          "id": "R5",
+          "kind": "preserve",
+          "required": true,
+          "digest": "0b64dc550a1b8ba39fdff38aee8ec3940864b93afea0914a76191689a1d0b6be",
+          "text": "**SC-6: A file changes while the confirmation is open**\n   - **Given** the confirmation is showing, **when** a file changes before you confirm, **then** Quirky uses the new contents and applies SC-3 or SC-4. It never writes over a change it hasn't checked.",
+          "offset": 0,
+          "more": false,
+          "verificationWording": null,
+          "source": {
+            "kind": "imported-plan",
+            "sourceId": "existing-plan",
+            "revision": null,
+            "range": {
+              "startLine": 26,
+              "endLine": 27
+            },
+            "digest": "8aa2fad67dc85d8e1873e9f3d18d4882ca3248da8ead55e4e1ffd76b6d40c8e7",
+            "itemDigest": "e717e9ac472df511cd8f3bb22c5bfb99b31dae721ddca881517b06ee6ad4fe47"
+          }
+        },
+        {
+          "id": "R6",
+          "kind": "preserve",
+          "required": true,
+          "digest": "b86a0be129449a8ae27624a89bd04625a1ceedb0546c3a38c19ea11c86b74ebd",
+          "text": "**SC-13: A command changed files**\n    - **Given** a command ran and `pnpm-lock.yaml` changed, **when** the turn ends, **then** the file is listed under \"Changed during this turn\", never as changed by Pi.\n    - **Data before:** **pnpm-lock.yaml**: retry 4.1.0\n    - **Walkthrough:**\n      1. Pi edits `src/retry.ts` with its edit tool, then runs `pnpm update retry`.\n      2. The turn ends and Quirky compares the workspace.\n    - **Data after:** **Edited by Pi**: src/retry.ts; **Changed during this turn**: ✓ pnpm-lock.yaml",
+          "offset": 0,
+          "more": false,
+          "verificationWording": null,
+          "source": {
+            "kind": "imported-plan",
+            "sourceId": "existing-plan",
+            "revision": null,
+            "range": {
+              "startLine": 31,
+              "endLine": 37
+            },
+            "digest": "8aa2fad67dc85d8e1873e9f3d18d4882ca3248da8ead55e4e1ffd76b6d40c8e7",
+            "itemDigest": "fdba985f0c81667ae2360b5a54c5e7620ac4eab6713e10d056b7ab69604e9b91"
+          }
+        }
+      ],
+      "cursor": null
+    },
+    {
+      "state": "ok",
+      "objectiveId": "watcher-1",
+      "status": "approved",
+      "revision": 2,
+      "sourceDigest": "d8855343a2d6bcbc891db63e46490b0ab9ae6675321506cad697c2719082263a",
+      "changePending": false,
+      "sourceChanged": true,
+      "current": false,
+      "requirements": [
+        {
+          "id": "R1",
+          "kind": "deliver",
+          "required": true,
+          "digest": "66b02cb21f3150df75be2cf7c7272b52a1326bbcd77255d74c025162855ef491",
+          "text": "Let me undo what an agent changed in one turn.",
+          "offset": 0,
+          "more": false,
+          "verificationWording": null,
+          "source": {
+            "kind": "brief",
+            "sourceId": "objective-text",
+            "revision": null,
+            "range": {
+              "startLine": 1,
+              "endLine": 1
+            },
+            "digest": "77a4c34a1f9dc2d59488832f7198278d69523d87625ca8750c94c9ab138ca9ad",
+            "itemDigest": "77a4c34a1f9dc2d59488832f7198278d69523d87625ca8750c94c9ab138ca9ad"
+          }
+        },
+        {
+          "id": "R2",
+          "kind": "deliver",
+          "required": true,
+          "digest": "7bf0f6bc4c985acbda921795e52a4a320b96ac99b5cccd45c22df33d73fcac3e",
+          "text": "**SC-1: Undo a small fix**\n   - **Given** Pi edited two files with its edit tool and nothing has changed since, **when** you click Undo and confirm, **then** both files go back to their earlier contents and the card says so.\n   - **Data before:** **src/retry.ts**: delay 200; **src/retry.test.ts**: expects 200\n   - **Walkthrough:**\n     1. The card shows \"2 files changed\" with View diff and Undo.\n     2. You click Undo. The confirmation lists both files.\n     3. You confirm. Quirky removes Pi's changes.\n   - **Data after:** **src/retry.ts**: ✓ delay 400; **src/retry.test.ts**: ✓ expects 400; **Card**: \"Undone, 2 files\"",
+          "offset": 0,
+          "more": false,
+          "verificationWording": null,
+          "source": {
+            "kind": "imported-plan",
+            "sourceId": "existing-plan",
+            "revision": null,
+            "range": {
+              "startLine": 9,
+              "endLine": 16
+            },
+            "digest": "a370515b97bf01ad53e01572408d49a56924775f7471eb3a9b48189a934a7fd7",
+            "itemDigest": "42304855a9b6cac8de79265072718869916c2ca47f2e318834e6bb7b047b989f"
+          }
+        },
+        {
+          "id": "R3",
+          "kind": "deliver",
+          "required": true,
+          "digest": "9bd4335de4a8a9b5e3ab62b2aaa822c6edd501582e6ab104dd6bcb3a647a23c8",
+          "text": "**SC-2: Undo one file**\n   - **Given** Pi edited several files, **when** you click Undo on one of them and confirm, **then** only that file changes, and the others can still be undone.",
+          "offset": 0,
+          "more": false,
+          "verificationWording": null,
+          "source": {
+            "kind": "imported-plan",
+            "sourceId": "existing-plan",
+            "revision": null,
+            "range": {
+              "startLine": 24,
+              "endLine": 25
+            },
+            "digest": "a370515b97bf01ad53e01572408d49a56924775f7471eb3a9b48189a934a7fd7",
+            "itemDigest": "66ad39504ba28a6bc462548f660b1f4810db2b3bfc98025509603adfc9c79a8c"
+          }
+        },
+        {
+          "id": "R4",
+          "kind": "deliver",
+          "required": true,
+          "digest": "1b796fdcf95c2d3fb2e2ee939a097ba9ef00c5c98add12056e46f6b5a89b229a",
+          "text": "**SC-3: Keep a later edit on other lines**\n   - **Given** you edited a different part of the file after Pi, **when** you undo, **then** Pi's change is removed and yours stays. The confirmation says your later edit will be kept.\n   - **Data before:** **src/retry.ts**: line 12 delay 200 (Pi); line 40 \"max 5 tries\" (you)\n   - **Walkthrough:**\n     1. You click Undo. The confirmation says \"Your later edit to src/retry.ts will be kept.\"\n     2. You confirm. The merge removes line 12's change.\n   - **Data after:** **src/retry.ts**: ✓ line 12 delay 400; ✓ line 40 \"max 5 tries\"",
+          "offset": 0,
+          "more": false,
+          "verificationWording": null,
+          "source": {
+            "kind": "imported-plan",
+            "sourceId": "existing-plan",
+            "revision": null,
+            "range": {
+              "startLine": 17,
+              "endLine": 23
+            },
+            "digest": "a370515b97bf01ad53e01572408d49a56924775f7471eb3a9b48189a934a7fd7",
+            "itemDigest": "825d0305a9bd2bfa571e6efd42d8803e12962cce26dc18f8f2f8d435da0e963e"
+          }
+        },
+        {
+          "id": "R5",
+          "kind": "preserve",
+          "required": true,
+          "digest": "0b64dc550a1b8ba39fdff38aee8ec3940864b93afea0914a76191689a1d0b6be",
+          "text": "**SC-6: A file changes while the confirmation is open**\n   - **Given** the confirmation is showing, **when** a file changes before you confirm, **then** Quirky uses the new contents and applies SC-3 or SC-4. It never writes over a change it hasn't checked.",
+          "offset": 0,
+          "more": false,
+          "verificationWording": null,
+          "source": {
+            "kind": "imported-plan",
+            "sourceId": "existing-plan",
+            "revision": null,
+            "range": {
+              "startLine": 26,
+              "endLine": 27
+            },
+            "digest": "a370515b97bf01ad53e01572408d49a56924775f7471eb3a9b48189a934a7fd7",
+            "itemDigest": "e717e9ac472df511cd8f3bb22c5bfb99b31dae721ddca881517b06ee6ad4fe47"
+          }
+        },
+        {
+          "id": "R6",
+          "kind": "preserve",
+          "required": true,
+          "digest": "b86a0be129449a8ae27624a89bd04625a1ceedb0546c3a38c19ea11c86b74ebd",
+          "text": "**SC-13: A command changed files**\n    - **Given** a command ran and `pnpm-lock.yaml` changed, **when** the turn ends, **then** the file is listed under \"Changed during this turn\", never as changed by Pi.\n    - **Data before:** **pnpm-lock.yaml**: retry 4.1.0\n    - **Walkthrough:**\n      1. Pi edits `src/retry.ts` with its edit tool, then runs `pnpm update retry`.\n      2. The turn ends and Quirky compares the workspace.\n    - **Data after:** **Edited by Pi**: src/retry.ts; **Changed during this turn**: ✓ pnpm-lock.yaml",
+          "offset": 0,
+          "more": false,
+          "verificationWording": null,
+          "source": {
+            "kind": "imported-plan",
+            "sourceId": "existing-plan",
+            "revision": null,
+            "range": {
+              "startLine": 31,
+              "endLine": 37
+            },
+            "digest": "a370515b97bf01ad53e01572408d49a56924775f7471eb3a9b48189a934a7fd7",
+            "itemDigest": "fdba985f0c81667ae2360b5a54c5e7620ac4eab6713e10d056b7ab69604e9b91"
+          }
+        }
+      ],
+      "cursor": null
+    },
+    {
+      "state": "ok",
+      "objectiveId": "watcher-1",
+      "status": "approved",
+      "revision": 3,
+      "sourceDigest": "ab2f2e4169a95a168129961b758578c31a8eb56d8bac7f520ed215f1e6cf3686",
+      "changePending": false,
+      "sourceChanged": true,
+      "current": true,
+      "requirements": [
+        {
+          "id": "R1",
+          "kind": "deliver",
+          "required": true,
+          "digest": "66b02cb21f3150df75be2cf7c7272b52a1326bbcd77255d74c025162855ef491",
+          "text": "Let me undo what an agent changed in one turn.",
+          "offset": 0,
+          "more": false,
+          "verificationWording": null,
+          "source": {
+            "kind": "brief",
+            "sourceId": "objective-text",
+            "revision": null,
+            "range": {
+              "startLine": 1,
+              "endLine": 1
+            },
+            "digest": "77a4c34a1f9dc2d59488832f7198278d69523d87625ca8750c94c9ab138ca9ad",
+            "itemDigest": "77a4c34a1f9dc2d59488832f7198278d69523d87625ca8750c94c9ab138ca9ad"
+          }
+        },
+        {
+          "id": "R2",
+          "kind": "deliver",
+          "required": true,
+          "digest": "7bf0f6bc4c985acbda921795e52a4a320b96ac99b5cccd45c22df33d73fcac3e",
+          "text": "**SC-1: Undo a small fix**\n   - **Given** Pi edited two files with its edit tool and nothing has changed since, **when** you click Undo and confirm, **then** both files go back to their earlier contents and the card says so.\n   - **Data before:** **src/retry.ts**: delay 200; **src/retry.test.ts**: expects 200\n   - **Walkthrough:**\n     1. The card shows \"2 files changed\" with View diff and Undo.\n     2. You click Undo. The confirmation lists both files.\n     3. You confirm. Quirky removes Pi's changes.\n   - **Data after:** **src/retry.ts**: ✓ delay 400; **src/retry.test.ts**: ✓ expects 400; **Card**: \"Undone, 2 files\"",
+          "offset": 0,
+          "more": false,
+          "verificationWording": null,
+          "source": {
+            "kind": "imported-plan",
+            "sourceId": "existing-plan",
+            "revision": null,
+            "range": {
+              "startLine": 9,
+              "endLine": 16
+            },
+            "digest": "6af5fa62f6d8ed43256c454f6777a217c67c9be41590ae3fea3521c9434479ee",
+            "itemDigest": "42304855a9b6cac8de79265072718869916c2ca47f2e318834e6bb7b047b989f"
+          }
+        },
+        {
+          "id": "R3",
+          "kind": "deliver",
+          "required": true,
+          "digest": "9bd4335de4a8a9b5e3ab62b2aaa822c6edd501582e6ab104dd6bcb3a647a23c8",
+          "text": "**SC-2: Undo one file**\n   - **Given** Pi edited several files, **when** you click Undo on one of them and confirm, **then** only that file changes, and the others can still be undone.",
+          "offset": 0,
+          "more": false,
+          "verificationWording": null,
+          "source": {
+            "kind": "imported-plan",
+            "sourceId": "existing-plan",
+            "revision": null,
+            "range": {
+              "startLine": 24,
+              "endLine": 25
+            },
+            "digest": "6af5fa62f6d8ed43256c454f6777a217c67c9be41590ae3fea3521c9434479ee",
+            "itemDigest": "66ad39504ba28a6bc462548f660b1f4810db2b3bfc98025509603adfc9c79a8c"
+          }
+        },
+        {
+          "id": "R4",
+          "kind": "deliver",
+          "required": true,
+          "digest": "bc0ddad294a3a2873ea50a7c920b90525a6e571b982cfae3f840bee5737494fe",
+          "text": "**SC-3: Keep a later edit on other lines**\n   - **Given** you edited a different part of the file after Pi, **when** you undo, **then** Pi's change is removed and yours stays. The confirmation names your later edit and says it will be kept.\n   - **Data before:** **src/retry.ts**: line 12 delay 200 (Pi); line 40 \"max 5 tries\" (you)\n   - **Walkthrough:**\n     1. You click Undo. The confirmation says \"Your later edit to src/retry.ts will be kept.\"\n     2. You confirm. The merge removes line 12's change.\n   - **Data after:** **src/retry.ts**: ✓ line 12 delay 400; ✓ line 40 \"max 5 tries\"",
+          "offset": 0,
+          "more": false,
+          "verificationWording": null,
+          "source": {
+            "kind": "imported-plan",
+            "sourceId": "existing-plan",
+            "revision": null,
+            "range": {
+              "startLine": 17,
+              "endLine": 23
+            },
+            "digest": "6af5fa62f6d8ed43256c454f6777a217c67c9be41590ae3fea3521c9434479ee",
+            "itemDigest": "2b75f6b6f817ae574ab58e727a8abf82ca2afe5ee0e51114e637aaf8ac1c2208"
+          }
+        },
+        {
+          "id": "R5",
+          "kind": "preserve",
+          "required": true,
+          "digest": "0b64dc550a1b8ba39fdff38aee8ec3940864b93afea0914a76191689a1d0b6be",
+          "text": "**SC-6: A file changes while the confirmation is open**\n   - **Given** the confirmation is showing, **when** a file changes before you confirm, **then** Quirky uses the new contents and applies SC-3 or SC-4. It never writes over a change it hasn't checked.",
+          "offset": 0,
+          "more": false,
+          "verificationWording": null,
+          "source": {
+            "kind": "imported-plan",
+            "sourceId": "existing-plan",
+            "revision": null,
+            "range": {
+              "startLine": 26,
+              "endLine": 27
+            },
+            "digest": "6af5fa62f6d8ed43256c454f6777a217c67c9be41590ae3fea3521c9434479ee",
+            "itemDigest": "e717e9ac472df511cd8f3bb22c5bfb99b31dae721ddca881517b06ee6ad4fe47"
+          }
+        },
+        {
+          "id": "R6",
+          "kind": "preserve",
+          "required": true,
+          "digest": "b86a0be129449a8ae27624a89bd04625a1ceedb0546c3a38c19ea11c86b74ebd",
+          "text": "**SC-13: A command changed files**\n    - **Given** a command ran and `pnpm-lock.yaml` changed, **when** the turn ends, **then** the file is listed under \"Changed during this turn\", never as changed by Pi.\n    - **Data before:** **pnpm-lock.yaml**: retry 4.1.0\n    - **Walkthrough:**\n      1. Pi edits `src/retry.ts` with its edit tool, then runs `pnpm update retry`.\n      2. The turn ends and Quirky compares the workspace.\n    - **Data after:** **Edited by Pi**: src/retry.ts; **Changed during this turn**: ✓ pnpm-lock.yaml",
+          "offset": 0,
+          "more": false,
+          "verificationWording": null,
+          "source": {
+            "kind": "imported-plan",
+            "sourceId": "existing-plan",
+            "revision": null,
+            "range": {
+              "startLine": 31,
+              "endLine": 37
+            },
+            "digest": "6af5fa62f6d8ed43256c454f6777a217c67c9be41590ae3fea3521c9434479ee",
+            "itemDigest": "fdba985f0c81667ae2360b5a54c5e7620ac4eab6713e10d056b7ab69604e9b91"
+          }
+        }
+      ],
+      "cursor": null
+    }
+  ]
+}

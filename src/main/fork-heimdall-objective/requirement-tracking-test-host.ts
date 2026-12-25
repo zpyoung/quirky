@@ -213,6 +213,9 @@ export async function createRequirementTrackingHost(options: RequirementTracking
     /** What each worker was told when it handed its report in; the run continues either way. */
     submissions,
     watcherId: WATCHER_ID,
+    get enrollment() {
+      return watcher()
+    },
     get objectiveStore() {
       return host.objectiveStore
     },

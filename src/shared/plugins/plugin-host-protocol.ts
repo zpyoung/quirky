@@ -53,6 +53,7 @@ export const pluginToolSource = z.strictObject({
 
 const invocation = z.strictObject({
   clientKind: z.literal('mobile').optional(),
+  panel: z.literal(true).optional(),
   source: pluginToolSource.optional(),
   kind: z.enum([
     'desktop',
@@ -73,7 +74,7 @@ const invocation = z.strictObject({
   readProjectKeys: z.array(z.string().min(1)).max(256).optional()
 })
 export type PluginInvocation = z.infer<typeof invocation>
-export type PluginCaller = Pick<PluginInvocation, 'kind' | 'subject' | 'clientKind'>
+export type PluginCaller = Pick<PluginInvocation, 'kind' | 'subject' | 'clientKind' | 'panel'>
 
 export const pluginWorkerInvokeCommandSchema = z.object({
   type: z.literal('invokeCommand'),

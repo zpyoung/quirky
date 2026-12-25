@@ -16,6 +16,8 @@ export const linkKey = {
   /** Has a method of this name, or calls one on a value nobody can place. */
   member: (name: string) => `member ${name}`,
   memberCall: (name: string) => `member-call ${name}`,
+  /** Has a function that does exactly this, so one that moved can be found again. */
+  code: (digest: string) => `code ${digest}`,
   manifests: 'manifests'
 }
 
@@ -56,9 +58,12 @@ export function linkKeysOf(path: string, facts: ModuleFacts, links: ModuleLinks)
     }
   }
   links.names.flat().forEach(mention)
-  for (const { kind, member } of facts.symbols) {
+  for (const { kind, member, code } of facts.symbols) {
     if (member !== undefined && MEMBER_KINDS.has(kind)) {
       keys.add(linkKey.member(member))
+    }
+    if (code !== undefined) {
+      keys.add(linkKey.code(code))
     }
   }
   for (const [at, { transport, role, name: sent }] of facts.handoffs.entries()) {

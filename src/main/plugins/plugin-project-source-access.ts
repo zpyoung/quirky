@@ -4,6 +4,7 @@ import {
   approvedCatalog,
   holdsProjectGrant,
   projectWorkspaceIds,
+  soleRepoIds,
   type ProjectGrantsSource,
   type ProjectIdentities
 } from './plugin-project-scopes'
@@ -14,8 +15,15 @@ const SOURCE_CAPABILITIES = {
   languageNavigation: 'languageNavigation:read',
   captures: 'captures:review',
   projectActivity: 'projectActivity:read',
-  reviewNotes: 'reviewNotes:add'
+  reviewNotes: 'reviewNotes:add',
+  approvedRequirements: 'approvedRequirements:read'
 } as const satisfies Record<string, PluginCapabilityKind>
+
+export type ProjectWorkspaces = {
+  workspaceIds: string[]
+  /** Repositories that no other project on this host uses. */
+  soleRepoIds: string[]
+}
 
 /** Checks, on every call, that a plugin may use one contract that works on a project's source. */
 export class ProjectSourceAccess {
@@ -55,6 +63,15 @@ export class ProjectSourceAccess {
     projectKey: string,
     check: () => void
   ): Promise<string[]> {
+    return (await this.projectWorkspaces(plugin, projectKey, check)).workspaceIds
+  }
+
+  /** As `workspaceIds`, with the repositories whose removed worktrees were surely this project's. */
+  async projectWorkspaces(
+    plugin: ValidDiscoveredPlugin,
+    projectKey: string,
+    check: () => void
+  ): Promise<ProjectWorkspaces> {
     check()
     this.requireGrant(plugin, projectKey)
     if (!this.catalog) {
@@ -65,7 +82,10 @@ export class ProjectSourceAccess {
     })
     check()
     const scopes = this.requireGrant(plugin, projectKey)
-    return projectWorkspaceIds(approvedCatalog(identities, scopes), projectKey)
+    return {
+      workspaceIds: projectWorkspaceIds(approvedCatalog(identities, scopes), projectKey),
+      soleRepoIds: soleRepoIds(identities, projectKey)
+    }
   }
 
   /** The one approved project a workspace belongs to, or null. */

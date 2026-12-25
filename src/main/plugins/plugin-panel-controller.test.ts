@@ -76,6 +76,21 @@ describe('PluginPanelController identity binding', () => {
     expect(executeHostCall).toHaveBeenCalledWith(plugin.pluginKey, 'notifications.show', {
       title: 'Hello'
     })
+    await controller.execute(
+      'runtime:one',
+      {
+        sessionToken: entry!.sessionToken,
+        action: 'notifications.show',
+        params: { title: 'Hello' }
+      },
+      { kind: 'desktop', subject: 'owner' }
+    )
+    expect(executeHostCall).toHaveBeenLastCalledWith(
+      plugin.pluginKey,
+      'notifications.show',
+      { title: 'Hello' },
+      { kind: 'desktop', subject: 'owner', panel: true }
+    )
     await expect(
       controller.execute('runtime:other', {
         sessionToken: entry!.sessionToken,

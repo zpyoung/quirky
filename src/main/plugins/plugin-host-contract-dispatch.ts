@@ -1,3 +1,8 @@
+import {
+  PluginApprovedRequirements,
+  type ApprovedRequirementsMethod,
+  type ApprovedRequirementsPort
+} from './plugin-approved-requirements'
 import type { PluginAuditLog } from './plugin-audit-log'
 import { type CaptureMethod, PluginCaptures } from './plugin-captures'
 import type { RequestScope } from './plugin-requests'
@@ -172,6 +177,16 @@ function asReviewNoteMethod(method: string): ReviewNoteMethod | null {
   }
 }
 
+function asApprovedRequirementsMethod(method: string): ApprovedRequirementsMethod | null {
+  switch (method) {
+    case 'approvedRequirements.list':
+    case 'approvedRequirements.read':
+      return method
+    default:
+      return null
+  }
+}
+
 export type GenericHostPorts = {
   workspaces?: WorkspacesPort
   sessions?: SessionsPort
@@ -184,6 +199,7 @@ export type GenericHostPorts = {
   captures?: PluginCaptures
   projectActivity?: PluginProjectActivity
   reviewNotes?: ReviewNotesPort
+  approvedRequirements?: ApprovedRequirementsPort
   projectGrants?: ProjectGrantsSource
   audit?: Pick<PluginAuditLog, 'record'>
   publishResourceViewCard?: PublishResourceViewCard
@@ -206,6 +222,7 @@ export type WorkspaceSourceOwners = {
   captures: PluginCaptures
   activity: PluginProjectActivity
   notes: PluginReviewNotes
+  requirements: PluginApprovedRequirements
 }
 
 export const workspaceSourceOwners = (
@@ -217,7 +234,8 @@ export const workspaceSourceOwners = (
   languages: new PluginLanguageNavigation(catalog, ports),
   captures: ports?.captures ?? new PluginCaptures(),
   activity: ports?.projectActivity ?? new PluginProjectActivity(),
-  notes: new PluginReviewNotes(catalog, ports)
+  notes: new PluginReviewNotes(catalog, ports),
+  requirements: new PluginApprovedRequirements(catalog, ports)
 })
 
 /** These act on this Mac's screen, so only the person at it may ask for them. */
@@ -245,7 +263,8 @@ export function isGenericHostContractMethod(method: string): boolean {
     asCaptureMethod(method) !== null ||
     asProjectActivityMethod(method) !== null ||
     asLanguageMethod(method) !== null ||
-    asReviewNoteMethod(method) !== null
+    asReviewNoteMethod(method) !== null ||
+    asApprovedRequirementsMethod(method) !== null
   )
 }
 
@@ -319,6 +338,10 @@ export function dispatchGenericHostContractMethod(
   const noteMethod = asReviewNoteMethod(method)
   if (noteMethod) {
     return deps.notes.dispatch(plugin, noteMethod, input, check)
+  }
+  const requirementsMethod = asApprovedRequirementsMethod(method)
+  if (requirementsMethod) {
+    return deps.requirements.dispatch(plugin, requirementsMethod, input, check)
   }
   throw new Error('unsupported_contract')
 }

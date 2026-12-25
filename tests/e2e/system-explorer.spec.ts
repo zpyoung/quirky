@@ -21,13 +21,13 @@ import type {} from '../../src/preload/api-types'
 import type { FolderWorkspace } from '../../src/shared/folder-workspace-types'
 import type { ProjectGroup } from '../../src/shared/project-group-types'
 import { DEFAULT_LOCAL_QUIRKY_PROFILE_ID } from '../../src/shared/quirky-profiles'
-import { runCompiledQuirkyCli } from './helpers/compiled-quirky-cli'
 import { launchHeadlessPairedRuntimeHost } from './helpers/headless-paired-runtime-host'
 import { setDeviceProjects } from './helpers/paired-device-grants'
 import {
   createDesktopMobilePairingOffer,
   launchPairedElectronClient
 } from './helpers/paired-electron-client'
+import { pluginToolCaller } from './helpers/plugin-tool-call'
 import { expect, test } from './helpers/quirky-app'
 import { createRestartSession } from './helpers/quirky-restart'
 import { createSeededTestRepo } from './helpers/seeded-test-repo'
@@ -696,15 +696,7 @@ async function showRecordedRuns(testInfo: TestInfo, repository: string) {
   const commit = git('rev-parse', 'HEAD')
 
   const session = createRestartSession(testInfo)
-  const callTool = async (name: string, input: unknown) => {
-    const command = ['plugin', 'call', pluginKey, name, '--project', project]
-    const { json, stderr } = await runCompiledQuirkyCli(
-      session.userDataDir,
-      command.concat('--input', JSON.stringify(input), '--json')
-    )
-    expect(json, stderr).toMatchObject({ ok: true })
-    return z.object({ value: z.unknown() }).parse(json).value
-  }
+  const callTool = pluginToolCaller(session.userDataDir, pluginKey, project)
   let running: Awaited<ReturnType<typeof session.launch>> | undefined
   try {
     await seedProfile(session.userDataDir, repository)

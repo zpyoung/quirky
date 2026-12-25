@@ -144,6 +144,18 @@ export function projectWorkspaceIds(approved: PluginProjectCatalog, projectKey: 
     : []
 }
 
+/** The project's repositories that no other project uses and whose every worktree is its own. */
+export function soleRepoIds(catalog: ProjectIdentities, projectKey: string): string[] {
+  const owner = catalog.projects.find((project) => `project:${project.id}` === projectKey)
+  return (owner?.sourceRepoIds ?? []).filter(
+    (repoId) =>
+      catalog.projects.every((p) => p === owner || !p.sourceRepoIds.includes(repoId)) &&
+      catalog.worktrees.every(
+        (tree) => tree.repoId !== repoId || worktreeProjectKey(catalog, tree) === projectKey
+      )
+  )
+}
+
 /** The one project a worktree or folder workspace belongs to, or null when that isn't certain. */
 export function projectOfWorkspace(workspace: string, catalog: ProjectIdentities): string | null {
   const key = parseWorkspaceKey(workspace)

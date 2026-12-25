@@ -9,6 +9,7 @@ import type { PluginProjectActivity } from './plugin-project-activity'
 import type { ExecutionSnapshotsPort } from './plugin-execution-snapshots'
 import type { FileReferencesPort } from './plugin-file-references'
 import type { OwnerApprovalsPort, PluginOwnerApprovalBroker } from './plugin-owner-approvals'
+import type { ApprovedRequirementsPort } from './plugin-approved-requirements'
 import type { ReviewNotesPort } from './plugin-review-notes'
 import type { SessionsPort } from './plugin-sessions'
 import type { LanguageServersPort } from './plugin-language-navigation'
@@ -57,6 +58,7 @@ export type PluginServiceOptions = {
   captures?: PluginCaptures
   projectActivity?: PluginProjectActivity
   reviewNotes?: ReviewNotesPort
+  approvedRequirements?: ApprovedRequirementsPort
   agentUsage?: AgentUsagePort
   workspaces?: WorkspacesPort
   sessions?: SessionsPort

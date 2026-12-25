@@ -863,6 +863,13 @@ describe('startPluginWorker', () => {
       { invocationId: 3, method: 'reviewNotes.add' },
       {
         invocationId: 0,
+        method: 'approvedRequirements.read',
+        params: { projectKey: 'folder:other' }
+      },
+      { invocationId: 3, method: 'approvedRequirements.list' },
+      { eventId: 0, method: 'approvedRequirements.list' },
+      {
+        invocationId: 0,
         method: 'languageNavigation.query',
         params: { projectKey: 'folder:other' }
       },

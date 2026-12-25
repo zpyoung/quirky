@@ -23,19 +23,27 @@ const tokens = (bytes) => Math.ceil(bytes / 4)
 const size = (value) => Buffer.byteLength(typeof value === 'string' ? value : JSON.stringify(value))
 
 async function measure() {
-  const { sourceHost, runTool, RefreshSessions, openIndexDb, IndexStore, openObservations } =
-    await loadIndex(scratch)
+  const {
+    sourceHost,
+    runTool,
+    RefreshSessions,
+    openIndexDb,
+    IndexStore,
+    openObservations,
+    openMappings
+  } = await loadIndex(scratch)
   const files = sliceFiles(repository, FOLDERS)
   const host = sourceHost(files)
   const store = new IndexStore(openIndexDb(scratch))
   const sessions = new RefreshSessions(store)
   const observations = openObservations(scratch)
+  const mappings = openMappings(scratch)
   const { projectKey, workspaceId } = host
   const call = async (name, input) => {
     const answer = await runTool(
       host.context(scratch),
       { method: 'call', projectKey, name, input },
-      async () => ({ store, sessions, observations })
+      async () => ({ store, sessions, observations, mappings })
     )
     assert.ok(answer.ok, JSON.stringify(answer))
     return answer.value
@@ -87,6 +95,7 @@ async function measure() {
   } finally {
     store.close()
     observations.close()
+    mappings?.close()
   }
 }
 

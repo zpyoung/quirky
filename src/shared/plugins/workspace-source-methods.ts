@@ -1,4 +1,10 @@
 import {
+  approvedRequirementsListParams,
+  approvedRequirementsListResult,
+  approvedRequirementsReadParams,
+  approvedRequirementsReadResult
+} from './approved-requirements'
+import {
   captureConfirmParams,
   captureConfirmResult,
   captureOpenParams,
@@ -197,5 +203,19 @@ export const workspaceSourceMethods = [
     false,
     reviewNoteStatusParams,
     reviewNoteStatusResult
+  ),
+  hostMethod(
+    'approvedRequirements.list',
+    'approvedRequirements:read',
+    false,
+    approvedRequirementsListParams,
+    approvedRequirementsListResult
+  ),
+  hostMethod(
+    'approvedRequirements.read',
+    'approvedRequirements:read',
+    false,
+    approvedRequirementsReadParams,
+    approvedRequirementsReadResult
   )
 ]

@@ -291,6 +291,7 @@ export function validateApi2HostContracts(
     ['projectActivity', 'projectActivity:read'],
     ['languageNavigation', 'languageNavigation:read'],
     ['reviewNotes', 'reviewNotes:add'],
+    ['approvedRequirements', 'approvedRequirements:read'],
     ['agentUsage', 'agentUsage:read'],
     ['workspaces', 'workspaces:manage'],
     ['sessions', 'sessions:manage'],
@@ -316,7 +317,8 @@ export function validateApi2HostContracts(
     ['sessions.directory', 'sessions'],
     ['ownerApprovals.updates', 'ownerApprovals'],
     ['ownerApprovals.acknowledge', 'ownerApprovals'],
-    ['jobs.waits', 'jobs']
+    ['jobs.waits', 'jobs'],
+    ['panels.session', 'invocation']
   ] as const) {
     if (manifest.requires?.[extension] && manifest.requires[contract] !== 1) {
       reject(`${extension}@1 requires ${contract}@1`)
