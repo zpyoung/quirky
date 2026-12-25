@@ -1,5 +1,7 @@
+import '../runtime/rpc/unused-default-rpc-methods.test-fixture'
 import {
   appendFile,
+  chmod,
   mkdir,
   mkdtemp,
   readFile,
@@ -13,6 +15,13 @@ import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { FileWriteBase64Chunk } from '../../shared/rpc-contract/files-mutation-params'
 import type { StagedRuntimeUploadFileIdentity } from '../../shared/runtime-upload-staging-contract'
+import { LOCAL_EXECUTION_HOST_ID } from '../../shared/execution-host'
+import type { QuirkyRuntimeService } from '../runtime/quirky-runtime'
+import type { RuntimeStore } from '../runtime/runtime-store-contract'
+import type { ResolvedRuntimeFileTarget } from '../runtime/files/file-target'
+import { RuntimeFileMutations } from '../runtime/files/file-mutations'
+import { RpcDispatcher } from '../runtime/rpc/dispatcher'
+import { FILE_MUTATION_METHODS } from '../runtime/rpc/methods/files-mutation-methods'
 
 // Why: real limits, real host write flags ('wx' then 'a') and the real chunk
 // schema — the slice loop is exercised exactly at the boundaries it must respect.
@@ -37,6 +46,10 @@ let transportImpl: (...args: CallArgs) => Promise<unknown> = (...args) =>
   callRuntimeEnvironment(...args)
 vi.mock('./runtime-environments/runtime-environment-transport-routing', () => ({
   callRuntimeEnvironment: (...args: CallArgs) => transportImpl(...args)
+}))
+// Authorization is store-backed; every path in this file already sits under the test directory.
+vi.mock('../runtime/files/chat-scratch-file-root', () => ({
+  resolveRuntimeAuthorizedPath: async (path: string) => path
 }))
 
 const { RUNTIME_UPLOAD_SLICE_BYTES, streamExternalFileToRuntime } =
@@ -278,6 +291,70 @@ describe('staging → streaming end to end on a real filesystem', () => {
       })
     ).resolves.toEqual({ byteLength: body.length })
     expect((await readFile(join(remoteDir, 'single.tmp'))).equals(body)).toBe(true)
+  })
+})
+
+describe('source permission bits on the host', () => {
+  function remoteDispatcher(): RpcDispatcher {
+    const mutations = new RuntimeFileMutations({
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the store only reaches the mocked path authorization.
+      requireStore: () => ({}) as RuntimeStore,
+      resolveRuntimeFileTarget: async () => ({
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: mutations use only the worktree's path.
+        worktree: { id: 'wt-1', path: remoteDir } as ResolvedRuntimeFileTarget['worktree'],
+        executionHostId: LOCAL_EXECUTION_HOST_ID
+      })
+    })
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the file mutation registry only calls the members bound here.
+    const runtime = {
+      getRuntimeId: () => 'rt-1',
+      writeFileExplorerFileBase64Chunk: mutations.writeFileExplorerFileBase64Chunk.bind(mutations),
+      commitFileExplorerUpload: mutations.commitFileExplorerUpload.bind(mutations)
+    } as unknown as QuirkyRuntimeService
+    return new RpcDispatcher({ runtime, methods: FILE_MUTATION_METHODS })
+  }
+
+  // Under a 022 umask, 775 also needs the bits a create-time mode alone would lose.
+  it.each([
+    ['755', 0o755, 10],
+    ['600', 0o600, 10],
+    ['775', 0o775, 0],
+    ['600', 0o600, SLICE + 1],
+    ['444', 0o444, 2 * SLICE + 1]
+  ])('commits a mode %s source with the same bits (%#)', async (_label, mode, size) => {
+    const dispatcher = remoteDispatcher()
+    const source = join(workDir, 'source.bin')
+    const contents = patterned(size, 7)
+    await writeFile(source, contents)
+    await chmod(source, mode)
+    const stagedModes: number[] = []
+    transportImpl = async (_userDataPath, _environmentId, method, params) => {
+      const response = await dispatcher.dispatch({ id: 'x', authToken: 'tok', method, params })
+      stagedModes.push((await stat(join(remoteDir, 'dest.tmp'))).mode & 0o777)
+      return response
+    }
+
+    await streamExternalFileToRuntime({
+      ...(await argsFor(source)),
+      expectedExecutionHostId: LOCAL_EXECUTION_HOST_ID
+    })
+    const committed = await dispatcher.dispatch({
+      id: 'commit',
+      authToken: 'tok',
+      method: 'files.commitUpload',
+      params: {
+        worktree: 'wt-1',
+        tempRelativePath: 'dest.tmp',
+        finalRelativePath: 'dest.bin',
+        expectedExecutionHostId: LOCAL_EXECUTION_HOST_ID
+      }
+    })
+
+    expect(committed).toMatchObject({ ok: true })
+    expect((await stat(join(remoteDir, 'dest.bin'))).mode & 0o777).toBe(mode)
+    expect((await readFile(join(remoteDir, 'dest.bin'))).equals(contents)).toBe(true)
+    // The partly uploaded copy is never more open to other accounts than the source.
+    expect(stagedModes.map((staged) => staged & 0o077 & ~mode)).toEqual(stagedModes.map(() => 0))
   })
 })
 
