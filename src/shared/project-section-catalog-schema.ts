@@ -39,6 +39,8 @@ const repoSchema = z.object({
   // Older desktops omit both; the project then lists ungrouped, as it did.
   projectGroupId: salvagedOptional('projectGroupId', z.string().nullable()),
   projectGroupOrder: salvagedOptional('projectGroupOrder', z.number()),
+  // Tags reach the workspaces under them (inherited-tags.ts); older desktops omit them.
+  tags: salvagedOptional('tags', z.array(z.string())),
   hiddenAt: salvagedOptional('hiddenAt', z.number().finite()),
   // Decoded where drawn (readMobileRepoIcon), so an arm this build lacks still keeps the row.
   repoIcon: z.unknown().optional()
@@ -76,6 +78,7 @@ export const ProjectGroupSchema = z.object({
   rootProjectOrder: salvagedOptional('rootProjectOrder', z.number().finite()),
   isCollapsed: z.boolean(),
   color: z.string().nullable(),
+  tags: salvagedOptional('tags', z.array(z.string())),
   createdAt: z.number(),
   updatedAt: z.number()
 }) satisfies z.ZodType<ProjectGroup, unknown>

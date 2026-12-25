@@ -122,6 +122,15 @@ export function buildWorkspaceOrigin(row: Worktree): WorkspaceOrigin | null {
   return row.cliCreated ? { kind: 'cli' } : null
 }
 
+/** The row's own tags and those its project or groups pass down; null when it has neither. */
+export function workspaceTagLines(
+  row: Pick<Worktree, 'tags' | 'inheritedTags'>
+): { own: string | null; inherited: string | null } | null {
+  const own = row.tags?.join(', ') || null
+  const inherited = row.inheritedTags?.join(', ') || null
+  return own || inherited ? { own, inherited } : null
+}
+
 export function workspaceNotes(row: Pick<Worktree, 'comment'>): string | null {
   return optionalText(row.comment) ?? null
 }

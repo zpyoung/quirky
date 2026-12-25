@@ -44,6 +44,7 @@ type NewWorkspaceComposerAdvancedSectionProps = Pick<
   | 'parentWorktreeId'
   | 'onParentWorktreeIdChange'
   | 'workspaceTags'
+  | 'workspaceTagParent'
   | 'onWorkspaceTagsChange'
   | 'selectedRepoExecutionHostId'
   | 'selectedRepoProjectId'
@@ -92,6 +93,7 @@ export function NewWorkspaceComposerAdvancedSection({
   parentWorktreeId = null,
   onParentWorktreeIdChange,
   workspaceTags = NO_TAGS,
+  workspaceTagParent = null,
   onWorkspaceTagsChange,
   selectedRepoExecutionHostId,
   selectedRepoProjectId,
@@ -229,6 +231,7 @@ export function NewWorkspaceComposerAdvancedSection({
           {onWorkspaceTagsChange ? (
             <ComposerTagsPicker
               value={workspaceTags}
+              parent={workspaceTagParent}
               onChange={onWorkspaceTagsChange}
               executionHostId={selectedRepoExecutionHostId}
               disabled={!advancedOpen}

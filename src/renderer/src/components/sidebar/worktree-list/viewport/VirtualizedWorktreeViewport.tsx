@@ -10,6 +10,7 @@ import { getActiveDescendantOptionId } from '../navigation/active-descendant-opt
 import { buildRenderableRows } from '../listing/renderable-rows'
 import { useFolderWorkspacePathStatusRows } from '../listing/use-folder-path-statuses'
 import { useGroupToggleWithScrollAnchor } from './use-group-toggle'
+import { useInheritedTagIndex } from '../../worktree-tags/inherited-tag-index'
 import { usePendingSidebarReveal } from '../navigation/use-pending-reveal'
 import { useKeepActiveRowAfterSleepFilter } from '../navigation/use-keep-active-row-after-sleep-filter'
 import { usePrimaryActiveWorktreeRow } from '../navigation/use-active-row'
@@ -225,6 +226,7 @@ export const VirtualizedWorktreeViewport = React.memo(function VirtualizedWorktr
 
   useKeepActiveRowAfterSleepFilter(scrollRef)
 
+  const workspaceTags = useInheritedTagIndex()
   usePendingSidebarReveal({
     occurrencePlan: props.occurrencePlan,
     pendingRevealWorktree: props.pendingRevealWorktree,
@@ -247,6 +249,7 @@ export const VirtualizedWorktreeViewport = React.memo(function VirtualizedWorktr
     defaultHostId: props.defaultHostId,
     prCache: props.prCache,
     workspaceStatuses,
+    workspaceTags,
     settings,
     projectGroups: props.visibleProjectGroups ?? projectGroups,
     projectGrouping: props.projectGrouping,

@@ -7,7 +7,8 @@ import {
   type ExecutionHostId
 } from '../../../../../../shared/execution-host'
 import { folderWorkspaceToWorktree } from '../../../../../../shared/folder-workspace-worktree'
-import { normalizeTagName } from '../../../../../../shared/worktree-tags/worktree-tag-types'
+import { matchesTagFilter } from '../../../../../../shared/workspace-view/workspace-row-filters'
+import { useInheritedTagIndex } from '../../worktree-tags/inherited-tag-index'
 import { needsYouKeyOf } from '../../workspace-attention/needs-you'
 import type { SidebarWorktreeFilters } from './use-filters'
 import { useWorkspaceActivityFilter } from '../../fork-workspace-activity-window/use-workspace-activity-filter'
@@ -37,6 +38,7 @@ export function useSidebarHostVisibleScope(args: {
     workspaceTagFilter,
     onlyWorktreeKeys
   } = filterState
+  const workspaceTags = useInheritedTagIndex()
   const activityContext = useWorkspaceActivityFilter(filterState)
   const visibleHostIdSet = useMemo(
     () => getVisibleSidebarHostIdSet(visibleWorkspaceHostIds, workspaceHostScope),
@@ -84,13 +86,14 @@ export function useSidebarHostVisibleScope(args: {
         ...scoped,
         visibleFolderWorkspaces: scoped.visibleFolderWorkspaces.filter(
           (folder) =>
-            folderMatchesTagFilter(folder, workspaceTagFilter) &&
+            matchesTagFilter(workspaceTags.tagsOfFolderWorkspace(folder), workspaceTagFilter) &&
             folderIsInNeedsYouView(folder, onlyWorktreeKeys)
         )
       }
     }, [
       onlyWorktreeKeys,
       workspaceTagFilter,
+      workspaceTags,
       activityContext,
       args.pairedDeviceIdsByEnvironment,
       defaultHostId,
@@ -106,17 +109,6 @@ export function useSidebarHostVisibleScope(args: {
     visibleFolderWorkspacesForRows,
     activityHiddenFolderCount
   }
-}
-
-function folderMatchesTagFilter(
-  folder: Pick<FolderWorkspace, 'tags'>,
-  tagFilter: readonly string[] | undefined
-): boolean {
-  if (!tagFilter?.length) {
-    return true
-  }
-  const wanted = new Set(tagFilter)
-  return folder.tags?.some((tag) => wanted.has(normalizeTagName(tag))) === true
 }
 
 /** Folder workspaces join the Needs you view by the same host-qualified key as worktrees. */

@@ -39,6 +39,7 @@ import {
   type WorkspaceRowFactReader
 } from '../../../shared/workspace-view/workspace-row-filters'
 import type { WorkspaceViewSummary } from '../../../shared/workspace-view/workspace-view-listing'
+import { matchingTags } from '../../../shared/worktree-tags/inherited-tags'
 import {
   isAutomationGeneratedWorkspace,
   isCliCreatedWorkspace,
@@ -142,7 +143,7 @@ export function selectWorkspaceViewRows(
     isDetachedHead: isDetachedHeadWorkspace,
     isMainWorktree: (worktree) => worktree.isMainWorktree,
     isSleeping: (worktree) => psRowOf(worktree)?.hasHostSidebarActivity === false,
-    tags: (worktree) => worktree.tags
+    tags: (worktree) => matchingTags(worktree.tags, worktree.inheritedTags)
   }
   const matching = filterWorkspaceRows(
     inputs.worktrees,

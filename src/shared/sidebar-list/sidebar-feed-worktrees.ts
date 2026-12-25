@@ -40,6 +40,7 @@ type FeedRowFields = Pick<
       WorkspaceRow,
       | 'isMainWorktree'
       | 'isUnread'
+      | 'tags'
       | 'instanceId'
       | 'lineage'
       | 'workspaceStatus'
@@ -95,6 +96,7 @@ function readFeedRow(
     isArchived: row.isArchived,
     isPinned: row.isPinned,
     isUnread: row.isUnread ?? false,
+    ...(row.tags !== undefined ? { tags: row.tags } : {}),
     workspaceStatus: row.workspaceStatus,
     sortOrder: row.sortOrder ?? 0,
     ...(row.manualOrder !== undefined ? { manualOrder: row.manualOrder } : {}),
@@ -145,6 +147,7 @@ function folderWorkspaceOf(
     isArchived: worktree.isArchived,
     isUnread: worktree.isUnread,
     isPinned: worktree.isPinned,
+    ...(worktree.tags !== undefined ? { tags: worktree.tags } : {}),
     sortOrder: worktree.sortOrder,
     ...(worktree.manualOrder !== undefined ? { manualOrder: worktree.manualOrder } : {}),
     workspaceStatus: worktree.workspaceStatus,

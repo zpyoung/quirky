@@ -36,6 +36,7 @@ import type { HostSectionRow } from '../../../../../../shared/sidebar-list/host-
 import type { Worktree } from '../../../../../../shared/worktree/types'
 import { getWorktreeHostIdentity } from '../../../../../../shared/worktree/host-qualified-identity'
 import { sidebarWorkspaceRowFilters } from '../../sidebar-filter-actions'
+import { useInheritedTagIndex } from '../../worktree-tags/inherited-tag-index'
 import type { SidebarListModel, SidebarListModelArgs } from './sidebar-list-model'
 import { selectPendingWorktreeCreationKeys } from './pending-worktree-creation-keys'
 import { collectRenderedSidebarRowKeys } from './rendered-row-keys'
@@ -110,6 +111,7 @@ function windowFolderRecordOf(
 export function useMainSidebarListModel(args: SidebarListModelArgs): SidebarListModel {
   const { filterState, sortBy, groupBy, repos, defaultHostId, settings } = args
   useSidebarListSession()
+  const workspaceTags = useInheritedTagIndex()
   const feed = useDesktopSidebarFeed()
   const pending = useSyncExternalStore(subscribeSidebarPendingLayer, readSidebarPendingLayer)
   const endedCreationIds = useSyncExternalStore(subscribeEndedCreations, readEndedCreations)
@@ -252,6 +254,7 @@ export function useMainSidebarListModel(args: SidebarListModelArgs): SidebarList
     worktreeLineageById: planned.lineageById,
     prCache: args.prCache,
     workspaceStatuses: args.workspaceStatuses,
+    workspaceTags,
     projectGroups: planned.visibleProjectGroups,
     projectGrouping: args.projectGrouping,
     folderWorkspaces: planned.visibleFolderWorkspaces,
