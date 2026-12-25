@@ -10,13 +10,11 @@ import {
 import { providerDiagnostic, withProviderDiagnostic } from '../../../shared/agent-session-failure'
 import { isQueuedAgentJournalSubmission } from '../../../shared/agent-session-queued-submission'
 import type { AgentSessionRecord } from '../../../shared/agent-session-record'
-import { agentSessionSpend } from '../../../shared/agent-session-spend'
+import { agentSessionSpend, MICROS_PER_USD } from '../../../shared/agent-session-spend'
 import { refuse, type AgentSessionWireRefusal } from '../../../shared/agent-session-wire'
 import type { AgentSessionRecordStore } from '../../runtime/agent-session-record-store'
 import type { AgentSessionJournal } from '../agent-session-journal/journal-store'
 import { AgentSessionPreSpawnError } from './structured-agent-session-adapter'
-
-const MICROS_PER_USD = 1_000_000
 
 /** Ends chats that were started with limits. */
 export type StructuredAgentSessionLimitEndings = {
@@ -109,7 +107,7 @@ export function limitedAgentSessionAllowance(
       }
     }
   }
-  const leftMicros = bounds.costMicros - Math.ceil(spend.usd * MICROS_PER_USD)
+  const leftMicros = bounds.costMicros - spend.micros
   return leftMicros <= 0
     ? reached('The cost limit of this chat is spent.')
     : { budgetUsd: leftMicros / MICROS_PER_USD }

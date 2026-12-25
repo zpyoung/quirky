@@ -1,9 +1,12 @@
+import { addedCosts } from '../packages/plugin-sdk/agent-usage'
 import type { AgentJournalSnapshot } from './agent-session-journal-types'
 import { isRootAgentJournalItem } from './agent-session-journal-producer'
 import { readAgentJournalTurn } from './agent-session-turn-record'
 
+export const MICROS_PER_USD = 1_000_000
+
 export type AgentSessionSpend = {
-  usd: number
+  micros: number
   /** False while no turn has recorded a cost. */
   isKnown: boolean
   isEstimated: boolean
@@ -11,25 +14,33 @@ export type AgentSessionSpend = {
   isMissing: boolean
 }
 
-/** Each turn records the chat's total so far; a lower total than before is a count that restarted. */
+/** Each turn records the chat's total so far, which `addedCosts` reads. */
 export function agentSessionSpend(items: AgentJournalSnapshot['items']): AgentSessionSpend {
-  const spend = { usd: 0, isKnown: false, isEstimated: false, isMissing: false }
-  let before = 0
-  for (const turn of items
+  const turns = items
     .filter(isRootAgentJournalItem)
-    .flatMap(({ body }) => readAgentJournalTurn(body) ?? [])) {
+    .flatMap(({ body }) => readAgentJournalTurn(body) ?? [])
+  const costs = turns.flatMap((turn) => {
     const cost = turn.contextUsage?.sessionCost
-    if (!cost || !Number.isFinite(cost.usd)) {
-      spend.isMissing = true
-      continue
-    }
-    spend.usd += cost.usd >= before ? cost.usd - before : cost.usd
-    before = cost.usd
-    spend.isKnown = true
-    spend.isEstimated ||= Boolean(cost.quality)
-    // A turn cut short may hold only the total from before it was cut.
-    spend.isMissing ||=
-      turn.state !== 'completed' && cost.capturedAt < (turn.completedAt ?? Infinity)
+    return cost && Number.isFinite(cost.usd) ? [{ turn, cost }] : []
+  })
+  const added = addedCosts(
+    costs.map(({ cost }) => ({
+      sessionId: 'chat',
+      micros: String(Math.round(cost.usd * MICROS_PER_USD)),
+      currency: 'USD',
+      quality: cost.quality ? 'estimated' : 'reported'
+    }))
+  )
+  return {
+    micros: Number(added.reduce<bigint>((sum, micros) => sum + (micros ?? 0n), 0n)),
+    isKnown: costs.length > 0,
+    isEstimated: costs.some(({ cost }) => Boolean(cost.quality)),
+    isMissing:
+      costs.length < turns.length ||
+      // A turn cut short may hold only the total from before it was cut.
+      costs.some(
+        ({ turn, cost }) =>
+          turn.state !== 'completed' && cost.capturedAt < (turn.completedAt ?? Infinity)
+      )
   }
-  return spend
 }
