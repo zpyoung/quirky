@@ -16,6 +16,8 @@ on:
       - 'src/main/claude-usage/claude-model-pricing.ts'
       - 'src/main/codex-usage/codex-model-pricing.ts'
       - 'src/main/codex-usage/codex-usage-cost-estimate.ts'
+      - 'src/main/fork-loops/loop-checkpoint-tree.ts'
+      - 'src/main/git/turn-tree-snapshot.ts'
       - 'src/main/language-navigation/**'
       - 'src/main/native-chat/agent-session-wire/host-turn-observer.ts'
       - 'src/main/native-chat/agent-session-wire/structured-agent-session-report-*.ts'
@@ -25,6 +27,8 @@ on:
       - 'src/main/native-chat/chat-context/**'
       - 'src/main/native-chat/check-plan/**'
       - 'src/main/native-chat/checkpoints/**'
+      - 'src/main/native-chat/consult/**'
+      - 'src/main/native-chat/delegation/**'
       - 'src/main/native-chat/evidence-cards/**'
       - 'src/main/native-chat/project-knowledge/**'
       - 'src/main/native-chat/turn-review/**'
@@ -38,6 +42,8 @@ on:
       - 'src/main/trajectory-store/**'
       - 'src/packages/plugin-sdk/change-impact.d.ts'
       - 'src/packages/plugin-sdk/check-results.*'
+      - 'src/packages/plugin-sdk/child-tasks*'
+      - 'src/packages/plugin-sdk/delegation.d.ts'
       - 'src/packages/plugin-sdk/harness-bridge.*'
       - 'src/packages/plugin-sdk/language-tools.d.ts'
       - 'src/packages/plugin-sdk/ownership.*'
@@ -45,7 +51,9 @@ on:
       - 'src/packages/plugin-sdk/trajectory*'
       - 'src/shared/agent-trajectory/adapter-conformance.ts'
       - 'src/shared/chat-context/**'
+      - 'src/shared/consult/**'
       - 'src/shared/credential-like-text.ts'
+      - 'src/shared/delegation/**'
       - 'src/shared/fetch-response-body.ts'
       - 'src/shared/harness-bridge/**'
       - 'src/shared/native-chat-review.ts'
@@ -194,6 +202,12 @@ jobs:
           node config/scripts/pi-bolt-probe/measure-change-impact.mjs \
             "$RUNNER_TEMP/pi-bolt/pi-bolt-$PLATFORM/pi" \
             --save "$RUNNER_TEMP/pi-bolt-report/change-impact" | tee -a "$RUNNER_TEMP/summary.txt"
+      - name: Delegate to specialists that fail, disagree, wait or outlive the host
+        if: ${{ !cancelled() }}
+        run: |
+          set -o pipefail
+          node config/scripts/pi-bolt-probe/run-delegation-checks.mjs \
+            "$RUNNER_TEMP/pi-bolt/pi-bolt-$PLATFORM/pi" | tee -a "$RUNNER_TEMP/summary.txt"
       - name: Measure what project knowledge does to a prompt cache
         if: ${{ !cancelled() }}
         run: |
