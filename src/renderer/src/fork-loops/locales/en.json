@@ -275,13 +275,16 @@
           "boundUnavailable": "Quirky can't tell how much the next step could use.",
           "finalCheckReserve": "What is left is kept back for the final check.",
           "lowValueRetries": "Recent retries used the allowance without improving the result.",
-          "title": "Why it paused"
+          "title": "Why it paused",
+          "turnStoppedAtLimit": "The agent ignored the interrupt, so Quirky closed its terminal at the time limit.",
+          "turnDidNotStop": "The agent was still working at the time limit and Quirky couldn't confirm it stopped. Check its terminal before you resume."
         },
         "edit": {
           "unreadable": "This loop's goal uses settings this version of Quirky can't show. Edit this goal in a newer Quirky. Saving here leaves it as it is.",
           "applies": "Applies from the next iteration.",
           "goalChanged": "Earlier results stay in the history. Quirky needs new evidence for the new goal.",
-          "replacesDecision": "Saving replaces the pending decision."
+          "replacesDecision": "Saving replaces the pending decision.",
+          "replacesNewer": "A setting you changed here was also changed elsewhere. Saving replaces that change."
         },
         "goal": {
           "title": "Goal",
@@ -377,7 +380,15 @@
           "unmeasured": "Quirky couldn't measure this work. A loop with a limit waits until you say what to count.",
           "history": "Spending history",
           "unknownCost": "Unknown. Some usage wasn't measured.",
-          "atLeast": "At least {{amount}}. Some usage wasn't measured."
+          "atLeast": "At least {{amount}}. Some usage wasn't measured.",
+          "problem": {
+            "codexEvaluatorCost": "A Codex loop with a cost cap can't use an evaluator, because its cost can't be limited",
+            "requiredCost": "A cost cap can't be required, because nothing can stop an agent's turn at an amount. Use the cost cap alone, which is checked between turns",
+            "requiredTimeNeedsLimit": "A required time limit needs a cap on active minutes",
+            "costReserveTooLarge": "The cost kept for final checks must be smaller than the cost cap, or no work could start",
+            "timeReserveTooLarge": "The time kept for final checks must be smaller than the time cap, or no work could start",
+            "timeReserveBelowChecks": "With a required time limit, the time kept for final checks must cover the timeouts of every check"
+          }
         },
         "measure": {
           "confirmed": "Confirmed",
@@ -409,9 +420,26 @@
           "costAtLeast": "at least {{amount}}",
           "preference": "preference",
           "disagreement": "Repeated calls disagreed.",
-          "missingEvidence": "Some of the evidence it needs was not available.",
           "title": "Rubric judgment",
-          "by": "Judged by {{assessor}}, rubric version {{revision}}"
+          "by": "Judged by {{assessor}}, rubric version {{revision}}",
+          "reason": {
+            "mandatoryFailed": "{{name}} failed.",
+            "mandatoryUnknown": "{{name}} couldn't be judged.",
+            "constraintFailed": "The constraint {{name}} failed.",
+            "constraintUnknown": "The constraint {{name}} wasn't measured.",
+            "scoredBelowMinimum": "Too few scored criteria passed.",
+            "scoredMinimumUnknown": "Too few scored criteria could be judged.",
+            "other": "The rubric couldn't be used."
+          },
+          "artifact": {
+            "text": "A file",
+            "diff": "Changed files",
+            "testReport": "Check output",
+            "screenshot": "A screenshot"
+          },
+          "score": "score {{score}}",
+          "read": "Based on: {{artifacts}}",
+          "missing": "Missing: {{artifacts}}"
         },
         "trend": {
           "first": "First reading",
@@ -437,12 +465,12 @@
             "paused": "Paused",
             "stopped": "Stopped"
           },
-          "metric": "The measured number",
           "title": "Evidence",
           "measured": "What was measured",
           "recommended": "What was recommended",
           "did": "What Quirky did",
-          "why": "Why"
+          "why": "Why",
+          "earlierCheck": "A check from an earlier goal"
         },
         "complete": {
           "checks": "Required checks",
@@ -460,7 +488,7 @@
             "costCapUnmetered": "This host can't count a rubric's own cost against the loop's cost cap.",
             "folderDiff": "A folder workspace has no diff for a rubric to read.",
             "folderProtectedPaths": "A rubric can't be used with protected paths in a folder workspace, where they can't be checked.",
-            "pairwiseNeedsSnapshots": "This host can't compare two versions yet, because a loop doesn't keep its earlier ones.",
+            "pairwiseNeedsSnapshots": "Two versions can only be compared for an Improve goal in a Git workspace, which keeps the earlier ones.",
             "screenshots": "This host's assessor can't read screenshots yet."
           },
           "role": {
@@ -485,7 +513,11 @@
           "stored": "This rubric has settings this form can't show. Change it with quirky loop edit --rubric-file.",
           "removeStored": "Remove rubric",
           "add": "Add criterion",
-          "incomplete": "Complete every criterion, and make at least one of them count."
+          "incomplete": "Complete every criterion, and make at least one of them count.",
+          "compareTitle": "Compare versions (optional)",
+          "compareHint": "When the number doesn't change enough, a separate model compares the result with the best earlier version by these criteria. It isn't told which one is newer.",
+          "needsConstraint": "To judge the output of the checks, add a constraint.",
+          "needsCheck": "To judge the output of the checks, add a required check or a constraint."
         },
         "progress": {
           "progress": "Better",
@@ -513,7 +545,24 @@
           "empty": "No attempts recorded yet",
           "omitted": "{{count}} older attempts not shown",
           "title": "Attempts",
-          "timeUnknown": "time not measured"
+          "timeUnknown": "time not measured",
+          "action": {
+            "none": "Nothing yet",
+            "retried": "Retried after a crash",
+            "paused": "Paused. {{reason}}"
+          },
+          "evidence": {
+            "output": "agent output",
+            "check": "check results",
+            "evaluator": "a model judgment",
+            "tree": "the files as they were",
+            "checkpoint": "a checkpoint commit"
+          },
+          "verified": "Quirky measured: {{result}}",
+          "then": "Then: {{action}}",
+          "kept": "Kept: {{evidence}}",
+          "openLabel": "Show the evidence of iteration {{n}}",
+          "open": "Show evidence"
         },
         "metric": {
           "command": "Command that prints the number",
@@ -562,7 +611,6 @@
           "reconnectAgent": "The loop continues when its agent's host answers.",
           "answerDecision": "Answer the pending decision.",
           "applyingDecision": "Quirky is applying the change you approved.",
-          "checkFiles": "Quirky can't confirm whether the restore finished. Check the files before you resume.",
           "raiseLimit": "Raise the limit to continue, or stop the loop.",
           "answerAgent": "Answer the agent's question.",
           "reviewPaths": "Review the protected files, then resume.",
@@ -573,27 +621,24 @@
           "finishIteration": "Quirky measures the result when the agent finishes.",
           "sample": "Quirky takes the next sample.",
           "nextIteration": "The next iteration starts.",
-          "none": "Nothing. This loop has ended."
+          "none": "Nothing. This loop has ended.",
+          "checkChange": "Quirky can't confirm whether the approved change finished. Check the files before you resume.",
+          "acceptUsage": "Say what to count for the usage that wasn't measured, then resume."
         },
         "unknownGoal": "This loop uses settings this version of Quirky can't show. Update Quirky.",
         "preview": {
           "runs": "Runs {{command}}",
           "judges": "Asks a second agent whether: {{condition}}",
-          "rubric": "Has a separate model judge {{count}} rubric criteria",
           "onClaim": "when the agent says it is done",
           "everyIteration": "after each iteration",
           "required": "{{what}}, {{when}}. Must pass.",
           "optional": "{{what}}, {{when}}. Optional.",
-          "confirm": "Quirky believes a change after {{count}} matching readings.",
-          "samples": "Runs {{command}} every {{minutes}} minutes.",
           "healthy": "Healthy is {{bounds}}. The agent works only when it drifts out.",
           "measures": "Runs {{command}} after each iteration.",
           "higher": "Higher {{unit}} is better.",
           "lower": "Lower {{unit}} is better.",
           "minimumChange": "A change under {{change}} {{unit}} doesn't count.",
           "target": "Finishes at {{target}} {{unit}}.",
-          "iterations": "{{count}} iterations",
-          "minutes": "{{count}} minutes running",
           "cost": "${{amount}} of reported cost",
           "noLimit": "No limit set. The loop runs until the goal is met or you stop it.",
           "limits": "Pauses at: {{limits}}.",
@@ -601,7 +646,18 @@
           "eachItem": "Each queue item must prove the goal before the next one starts.",
           "constraint": "Must also hold: {{command}}",
           "boundedConstraint": "Must also hold: {{command}} stays {{bounds}}",
-          "incomplete": "Complete the goal to see what is measured."
+          "incomplete": "Complete the goal to see what is measured.",
+          "rubric_one": "Has a separate model judge 1 rubric criterion",
+          "rubric_other": "Has a separate model judge {{count}} rubric criteria",
+          "confirm_one": "Quirky believes a change after 1 reading.",
+          "confirm_other": "Quirky believes a change after {{count}} matching readings.",
+          "samples_one": "Runs {{command}} every minute.",
+          "samples_other": "Runs {{command}} every {{minutes}} minutes.",
+          "compares": "When that number doesn't change enough, has a separate model compare the result with the best earlier version.",
+          "iterations_one": "1 iteration",
+          "iterations_other": "{{count}} iterations",
+          "minutes_one": "1 minute running",
+          "minutes_other": "{{count}} minutes running"
         },
         "read": {
           "failed": "Could not load this from the host.",
@@ -671,6 +727,42 @@
           "failed": "Could not suggest settings. Fill them in below.",
           "applied": "Filled in the empty fields. Check them before you start.",
           "appliedKept": "Filled in the empty fields. Kept what you had set: {{settings}}."
+        },
+        "comparison": {
+          "newerFailed": "This version failed the rubric.",
+          "newerUnknown": "This version couldn't be judged against the rubric.",
+          "earlierFailed": "The earlier version failed the rubric.",
+          "earlierUnknown": "The earlier version couldn't be judged against the rubric.",
+          "prefersNewer": "This version",
+          "prefersEarlier": "The earlier version",
+          "prefersNeither": "No difference",
+          "orderDecided": "The answer changed with the order",
+          "newerFirst": "With this version first: {{reason}}",
+          "olderFirst": "With the earlier version first: {{reason}}",
+          "with": "Compared with iteration {{n}}",
+          "withStart": "Compared with where the loop started",
+          "check": "Comparison with the best earlier version",
+          "newer": "Better than the earlier version",
+          "earlier": "The earlier version is better",
+          "tie": "Neither version is better",
+          "mixed": "Each version is better in part",
+          "inconclusive": "No clear preference between the versions"
+        },
+        "result": {
+          "met": "Goal met",
+          "notYet": "Not yet",
+          "unknown": "Result unknown"
+        },
+        "recommendation": {
+          "noRoom": "The allowance has no room for another attempt.",
+          "finalChecksOnly": "Only the amount kept for final checks is left.",
+          "tooFew": "There are too few attempts to judge yet.",
+          "progress": "The last measured attempt made verified progress.",
+          "unmeasured": "The last attempt wasn't measured, so nothing says it was low value.",
+          "lowValue": "The last measured attempts used one approach and gained nothing.",
+          "notLowValue": "Nothing shows this work is low value yet.",
+          "start": "Start another attempt.",
+          "hold": "Don't start another attempt."
         }
       }
     }

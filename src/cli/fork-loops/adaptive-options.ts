@@ -20,7 +20,7 @@ import {
   getRepeatedStringFlag
 } from '../flags'
 import { RuntimeClientError } from '../runtime/types'
-import { readRubricOption } from './rubric-options'
+import { LOOP_RUBRIC_FLAGS, readRubricOption } from './rubric-options'
 
 type Flags = Map<string, string | boolean>
 type GoalKind = LoopObjective['kind']
@@ -28,8 +28,8 @@ type GoalKind = LoopObjective['kind']
 const GOALS: readonly GoalKind[] = ['complete', 'improve', 'maintain']
 const METRIC_FLAGS = ['metric', 'unit']
 const GOAL_ONLY_FLAGS: Record<GoalKind, readonly string[]> = {
-  complete: ['rubric-file', 'no-rubric'],
-  improve: [...METRIC_FLAGS, 'better', 'min-change', 'target', 'no-target'],
+  complete: LOOP_RUBRIC_FLAGS,
+  improve: [...METRIC_FLAGS, 'better', 'min-change', 'target', 'no-target', ...LOOP_RUBRIC_FLAGS],
   maintain: [...METRIC_FLAGS, 'healthy-min', 'healthy-max', 'sample-every']
 }
 
@@ -126,7 +126,11 @@ function metricFrom(flags: Flags, stored: ObjectiveMetric | undefined): Objectiv
   return { timeoutSeconds: DEFAULT_TIMEOUT_SECONDS, ...stored, command, unit }
 }
 
-function improveFrom(flags: Flags, stored: LoopObjective | undefined): LoopObjective {
+function improveFrom(
+  flags: Flags,
+  stored: LoopObjective | undefined,
+  rubric: LoopRubric | null | undefined
+): LoopObjective {
   const before = stored?.kind === 'improve' ? stored : undefined
   const better = getOptionalStringFlag(flags, 'better')
   if (better !== undefined && better !== 'higher' && better !== 'lower') {
@@ -144,12 +148,14 @@ function improveFrom(flags: Flags, stored: LoopObjective | undefined): LoopObjec
     throw invalid('--no-target cannot be combined with --target')
   }
   const nextTarget = clearsTarget ? undefined : (target ?? before?.target)
+  const comparison = rubric === undefined ? before?.comparison : rubric
   return {
     kind: 'improve',
     metric: metricFrom(flags, before?.metric),
     direction,
     minimumChange,
-    ...(nextTarget === undefined ? {} : { target: nextTarget })
+    ...(nextTarget === undefined ? {} : { target: nextTarget }),
+    ...(comparison ? { comparison: { ...comparison, pairwise: true } } : {})
   }
 }
 
@@ -385,8 +391,7 @@ export async function readAdaptiveOptions(
     ...LOOP_GOAL_VALUE_FLAGS,
     'no-target',
     'no-constraints',
-    'rubric-file',
-    'no-rubric'
+    ...LOOP_RUBRIC_FLAGS
   ].filter((flag) => flags.has(flag))
   if (readSwitch(flags, 'standard')) {
     if (goalFlags.length > 0) {
@@ -427,12 +432,13 @@ export async function readAdaptiveOptions(
     ...(stored?.constraints ?? []).map(({ id }) => id)
   ])
   const constraints = constraintsFrom(flags, stored?.constraints ?? [], taken)
+  const rubric = await readRubricOption(flags, cwd)
   let objective: LoopObjective
   if (kind === 'complete') {
     const before = stored?.objective.kind === 'complete' ? stored.objective : undefined
     const initial = before?.signals ?? signalsOfDone(current?.done ?? {}, taken)
     const checked = conditionSignal(flags, checkSignal(flags, initial, taken), taken)
-    const signals = rubricSignal(await readRubricOption(flags, cwd), checked, taken)
+    const signals = rubricSignal(rubric, checked, taken)
     if (!signals.some(({ required }) => required)) {
       throw invalid('A complete goal needs --check, --evaluator or --rubric-file')
     }
@@ -440,7 +446,7 @@ export async function readAdaptiveOptions(
   } else {
     objective =
       kind === 'improve'
-        ? improveFrom(flags, stored?.objective)
+        ? improveFrom(flags, stored?.objective, rubric)
         : maintainFrom(flags, stored?.objective)
   }
   const canFinish =

@@ -38,7 +38,7 @@ export type LoopOwnerDecisions = {
 }
 
 /** Makes an approved change. A throw means nobody knows how far it got. */
-export type LoopDecisionExecutor = (
+type LoopDecisionExecutor = (
   loopId: string,
   decision: PendingLoopDecision
 ) => Promise<'applied' | 'failed'>
@@ -98,10 +98,11 @@ export function proposeLoopDecision(
     title: hostText(proposal.title),
     reason: hostText(proposal.reason),
     preview: {
-      files: files.slice(0, OWNER_DECISION_FILE_LIMIT).map(({ path, change }) => ({
-        path: stripUnsafeDisplayCharacters(path),
-        change
-      })),
+      // removals first, so a long list never hides one
+      files: [...files]
+        .sort((a, b) => Number(b.change === 'remove') - Number(a.change === 'remove'))
+        .slice(0, OWNER_DECISION_FILE_LIMIT)
+        .map(({ path, change }) => ({ path: stripUnsafeDisplayCharacters(path), change })),
       moreFiles: Math.max(0, files.length - OWNER_DECISION_FILE_LIMIT),
       keeps: keeps.map(hostText),
       cannotUndo: cannotUndo.map(hostText)

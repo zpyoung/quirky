@@ -1,8 +1,16 @@
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { LoopConfig } from '../../shared/fork-loops/loop-types'
+import { createAdaptiveIterationDetails } from './adaptive-iteration-details'
 import { loopBudgetReport } from './loop-budget-accounting'
 import { adaptiveLoop, budgetOf, scriptTurns, TESTS_PASS } from './loop-budget.test-support'
-import { closeHarnessDatabases, createHarness, FAIL, PASS } from './loop-driver.test-support'
+import {
+  closeHarnessDatabases,
+  createHarness,
+  FAIL,
+  PASS,
+  type Harness
+} from './loop-driver.test-support'
+import { LoopService } from './loop-service'
 
 afterEach(closeHarnessDatabases)
 
@@ -16,6 +24,16 @@ function paidHarness(
     tree: () => 'same',
     checks: [FAIL, FAIL, FAIL, FAIL],
     ...options
+  })
+}
+
+function serviceOf(h: Harness): LoopService {
+  return new LoopService({
+    store: h.store,
+    runtime: h.runtime,
+    driverDeps: h.deps,
+    notify: vi.fn(),
+    now: () => h.state.clock
   })
 }
 
@@ -94,7 +112,7 @@ describe('a required time limit', () => {
     expect(budgetOf(h).enforcement).toContainEqual({ limit: 'time', when: 'in-flight' })
   })
 
-  it('gives up on a turn that ignores the interrupt, and calls its time unknown', async () => {
+  function turnThatIgnoresInterrupt() {
     const h = paidHarness({ caps, budget })
     h.steps.push(
       ({ signal }) =>
@@ -102,13 +120,75 @@ describe('a required time limit', () => {
           signal.addEventListener('abort', () => resolve({ kind: 'aborted' }))
         })
     )
+    return h
+  }
+
+  it('ends the agent process of a turn that ignores the interrupt', async () => {
+    const h = turnThatIgnoresInterrupt()
+    await h.run()
+
+    expect(h.runtime.closeTerminalTab.mock.calls).toEqual([['term-0']])
+    expect(h.row()).toMatchObject({ pauseReason: 'cap-time', pauseDetail: 'turn-stopped-at-limit' })
+    const { activeMs, concurrency } = budgetOf(h)
+    expect(activeMs.spent).toBeGreaterThan(8 * 60_000)
+    expect(activeMs.spent).toBeLessThanOrEqual(10 * 60_000)
+    expect(concurrency.used).toBe(0)
+    const [attempt] = h.attempts.report(h.row()).attempts
+    expect(attempt).toMatchObject({ disposition: 'stopped', actionTaken: 'paused: cap-time' })
+    expect(attempt?.time.activeMsUnknown).toBeUndefined()
+  })
+
+  it('keeps holding a turn whose agent may still be running, and asks about it on resume', async () => {
+    const h = turnThatIgnoresInterrupt()
+    h.runtime.closeTerminalTab.mockRejectedValue(new Error('the host did not answer'))
     await h.run()
 
     expect(h.row()).toMatchObject({ pauseReason: 'cap-time', pauseDetail: 'turn-did-not-stop' })
-    expect(h.tools.runCheck).not.toHaveBeenCalled()
+    expect(budgetOf(h).concurrency.used).toBe(1)
     expect(h.attempts.report(h.row()).attempts).toMatchObject([
       { disposition: 'stopped', time: { activeMsUnknown: true }, actionTaken: 'paused: cap-time' }
     ])
+
+    const service = serviceOf(h)
+    await service.resume('loop-1')
+    await vi.waitFor(() =>
+      expect(h.row()).toMatchObject({
+        pauseReason: 'ask-before-next',
+        pauseDetail: 'usage-unmeasured'
+      })
+    )
+    expect(h.prompts).toHaveLength(1)
+    expect(budgetOf(h)).toMatchObject({
+      concurrency: { used: 0 },
+      unmeasured: [{ kind: 'worker', n: 1, attempt: 0 }]
+    })
+  })
+
+  it('lets go of a turn that would not stop once the loop is stopped', async () => {
+    const h = turnThatIgnoresInterrupt()
+    h.runtime.closeTerminalTab.mockRejectedValue(new Error('the host did not answer'))
+    await h.run()
+    await serviceOf(h).stop('loop-1', 'now')
+    expect(h.row().state).toBe('stopped')
+    expect(budgetOf(h)).toMatchObject({ concurrency: { used: 0 }, counts: { unavailable: 1 } })
+  })
+})
+
+describe('what the budget rules advise', () => {
+  it('is stored beside what the loop then did, not instead of it', async () => {
+    const h = paidHarness({ caps: { maxIterations: 2 } }, { checks: [FAIL, PASS] })
+    await h.run()
+
+    const details = createAdaptiveIterationDetails({ store: h.store, judgments: () => new Map() })
+    const [first, second] = [...details(h.row()).values()]
+    expect(first).toMatchObject({
+      recommendation: { rule: 'B3', granted: true },
+      decision: { explanation: { outcome: 'iterating' } }
+    })
+    expect(second).toMatchObject({
+      recommendation: { rule: 'B1', granted: false },
+      decision: { explanation: { outcome: 'succeeded' } }
+    })
   })
 })
 
@@ -172,7 +252,7 @@ describe('what an adaptive loop is charged for', () => {
     scriptTurns(h, [{ costUsd: 0.3 }])
     await h.run()
     const read = (costUsd: number, isFinal: boolean) =>
-      h.ledger.readLateUsage(h.row(), async () => ({ costUsd, isFinal }))
+      h.ledger.readLateUsage(h.row(), async () => ({ costUsd, isFinal, isPartial: false }))
 
     expect(await read(0.2, true)).toBe(false)
     expect(await read(0.5, false)).toBe(false)
@@ -265,10 +345,95 @@ describe('usage nobody could measure', () => {
       unmeasured: []
     })
 
-    const readSession = async () => ({ costUsd: 0.7, isFinal: true })
+    const readSession = async () => ({ costUsd: 0.7, isFinal: true, isPartial: false })
     expect(await h.ledger.readLateUsage(h.row(), readSession)).toBe(true)
     expect(await h.ledger.readLateUsage(h.row(), readSession)).toBe(false)
     expect(budgetOf(h)).toMatchObject({ costMicros: { spent: 700_000 }, assumedMicros: 0 })
     expect(h.row().costUsd).toBe(0.7)
+  })
+
+  describe('when the next turn starts from the same total', () => {
+    async function afterFlatTurn(caps: LoopConfig['caps'], assumedMicros: number | null) {
+      const h = paidHarness({ caps })
+      h.tools.readSession.mockReturnValue('session-0')
+      scriptTurns(h, [{ costUsd: 1 }, { costUsd: 0 }])
+      await h.run()
+      const operations = () => Object.values(h.ledger.read(h.row()).state.operations)
+      const flat = operations().find(({ request }) => request.opId.includes(':i2:'))
+      const opId = flat?.request.opId ?? ''
+      expect(flat?.state).toBe('uncertain')
+      expect(
+        h.ledger.acceptUnmeasured('loop-1', {
+          opId,
+          assumedMicros,
+          assumedActiveMs: null,
+          by: 'desktop'
+        })
+      ).toBe('accepted')
+      h.store.updateLoop('loop-1', { config: { ...h.row().config, caps: { maxCostUsd: 5 } } })
+      const reserved = h.ledger.reserveWorker('loop-1', {
+        n: 3,
+        attempt: 0,
+        isRetry: false,
+        attempts: [],
+        noProgress: false
+      })
+      if (reserved.ok) {
+        h.ledger.dispatch('loop-1', reserved.opId)
+        h.ledger.bindSession('loop-1', reserved.opId, {
+          sourceKey: 'claude:session-0',
+          baseline: { costUsd: 1, isPartial: false }
+        })
+      }
+      return { h, opId, reserved }
+    }
+
+    it('keeps the amount a person accepted for the turn before', async () => {
+      const { h, opId } = await afterFlatTurn({ maxCostUsd: 5, maxIterations: 2 }, 3_900_000)
+      expect(h.ledger.read(h.row()).state.operations[opId]?.assumed?.costMicros).toBe(3_900_000)
+      expect(budgetOf(h)).toMatchObject({
+        costMicros: { spent: 4_900_000, limit: 5_000_000 },
+        assumedMicros: 3_900_000
+      })
+    })
+
+    it('never turns an unmeasured turn into a free one', async () => {
+      const h = paidHarness({ caps: { maxIterations: 3 } })
+      h.tools.readSession.mockReturnValue('session-0')
+      scriptTurns(h, [{ costUsd: 1 }, { costUsd: 0 }, { costUsd: 0.5 }])
+      await h.run()
+      expect(h.attempts.report(h.row()).attempts.map(({ cost }) => cost)).toMatchObject([
+        { micros: 1_000_000 },
+        { micros: null, quality: 'unavailable' },
+        { micros: 500_000 }
+      ])
+    })
+  })
+
+  it('counts a session total that leaves out an unpriced model as a part', async () => {
+    const h = unmeasuredHarness()
+    h.steps.push(() => {
+      h.tools.readUsage.mockResolvedValue({
+        providerSessionId: 'session-0',
+        costUsd: 1,
+        totalTokens: 0,
+        wholeSession: { costUsd: 1.2, isPartial: true }
+      })
+      return { kind: 'settled', settledAt: h.state.clock }
+    })
+    await h.run()
+
+    expect(h.row()).toMatchObject({
+      pauseReason: 'ask-before-next',
+      pauseDetail: 'usage-unmeasured'
+    })
+    expect(budgetOf(h)).toMatchObject({
+      quality: 'partial',
+      costMicros: { spent: 1_200_000, remaining: null },
+      unmeasured: [{ n: 1 }]
+    })
+    const readAgain = async () => ({ costUsd: 1.2, isPartial: true, isFinal: true })
+    expect(await h.ledger.readLateUsage(h.row(), readAgain)).toBe(false)
+    expect(budgetOf(h).unmeasured).toHaveLength(1)
   })
 })

@@ -133,6 +133,24 @@ describe('workspace files', () => {
     expect(artifact?.text).toContain('"max_tokens": 4096}\nDone.')
   })
 
+  // joined here, so no scanner takes this file for a leak
+  it.each([
+    ['a Stripe key', ['sk', 'live', 'abcdefghij1234567890'].join('_')],
+    ['an npm token', `npm_${'a1'.repeat(18)}`],
+    ['a Google key', `AIza${'b2'.repeat(17)}c`],
+    ['a GitLab token', `glpat-${'c3'.repeat(10)}`],
+    ['a database password', 'postgres://admin:hunter2pass@db/x'],
+    ['a password given as an option', 'mysql --password hunter2pass']
+  ])('removes %s that no name gives away', async (_name, secret) => {
+    await writeFile(join(root, 'brief.md'), `First line.\nnote ${secret} end\nLast line.`)
+
+    const text = (await readText('brief.md'))?.text ?? ''
+    const bare = secret.replace(/^.*:|@.*$|^.* /g, '')
+    expect(text).not.toContain(bare)
+    expect(text).toContain('First line.\nnote ')
+    expect(text).toContain(' end\nLast line.')
+  })
+
   it('hides nothing behind a tag that is never closed', async () => {
     await writeFile(join(root, 'brief.md'), 'Intro.\n<evidence-\nThe figures are invented.\n> End.')
 

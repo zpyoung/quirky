@@ -89,6 +89,35 @@ describe('a budget across restarts', () => {
     }
   )
 
+  it('asks how long a turn took when a required time limit has nothing else left', async () => {
+    const h = runningTurn({
+      config: adaptiveLoop({ caps: { maxActiveMinutes: 60 }, budget: { required: ['time'] } })
+    })
+    // the harness clock would otherwise run on and end the turn of the host that died
+    h.deps.sleep = (_ms, signal) =>
+      new Promise((resolve) => signal.addEventListener('abort', () => resolve()))
+    await startTurn(h)
+    const service = nextLaunch(h)
+    service.start()
+    await service.resume('loop-1')
+    await vi.waitFor(() => expect(h.row().pauseReason).toBe('ask-before-next'))
+
+    expect(h.row().pauseDetail).toBe('usage-unmeasured')
+    expect(h.prompts).toHaveLength(1)
+    const [unmeasured] = budgetOf(h).unmeasured
+    expect(unmeasured).toMatchObject({ kind: 'worker', n: 1, attempt: 0 })
+    const accept = (assumedActiveMs: number) =>
+      h.ledger.acceptUnmeasured('loop-1', {
+        opId: unmeasured?.operationId ?? '',
+        assumedMicros: null,
+        assumedActiveMs,
+        by: 'desktop'
+      })
+    expect(accept(60_000)).toBe('time-required')
+    expect(accept(60 * 60_000)).toBe('accepted')
+    expect(budgetOf(h)).toMatchObject({ unmeasured: [], activeMs: { remaining: 0 } })
+  })
+
   it('does not invent a time for a turn no one saw end', async () => {
     const h = runningTurn()
     await startTurn(h)
@@ -124,7 +153,11 @@ describe('a budget across restarts', () => {
     expect(h.attempts.report(h.row()).attempts).toMatchObject([
       { disposition: 'interrupted', cost: { micros: null } }
     ])
-    await h.ledger.readLateUsage(h.row(), async () => ({ costUsd: 0.3, isFinal: true }))
+    await h.ledger.readLateUsage(h.row(), async () => ({
+      costUsd: 0.3,
+      isFinal: true,
+      isPartial: false
+    }))
     expect(h.row().costUsd).toBe(0.3)
   })
 
@@ -195,6 +228,9 @@ describe('a budget across restarts', () => {
         .connection()
         .prepare("UPDATE loop_budget_operations SET record_json = '{}', state = ?")
         .run(state)
+      h.database
+        .connection()
+        .exec(`UPDATE loop_budget_allowances SET allowance_json = '{"state":"open"}'`)
 
       const service = nextLaunch(h)
       const [loop] = service.list()

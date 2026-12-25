@@ -1,9 +1,9 @@
 import { MICROS_PER_DOLLAR } from '../../shared/fork-loops/loop-budget-terms'
-import type { UsageTotals } from '../../shared/fork-loops/loop-types'
+import type { IterationEndReason } from '../../shared/fork-loops/loop-types'
+import type { IterationSettlement } from './iteration-observer'
 import type { AttemptTime, LoopAttemptSpending } from './loop-attempt-spending'
-import type { StoredIteration, StoredLoop } from './loop-database'
+import type { IterationPatch, StoredIteration, StoredLoop } from './loop-database'
 import type { IterationContext, LoopDriverDeps } from './loop-driver-types'
-import type { EndedIteration } from './loop-iteration-ending'
 
 type PaidDeps = Pick<LoopDriverDeps, 'store' | 'attempts'> &
   Required<Pick<LoopDriverDeps, 'ledger'>>
@@ -16,6 +16,23 @@ export const ATTEMPT_CLAIMS_REQUEST =
   'In your last message, say on two separate lines what you tried and why. Start the first with ' +
   'LOOP_APPROACH and the second with LOOP_HYPOTHESIS, each followed by a colon and under 200 characters.'
 
+/** How an attempt ended, with what to store on its row. */
+export type EndedAttempt = {
+  ctx: IterationContext
+  settlement: IterationSettlement
+  patch: IterationPatch & { endReason: IterationEndReason }
+  skippedTicks: number
+}
+
+function describeEnding({ ctx, settlement }: EndedAttempt) {
+  return {
+    ...(ctx.origin ? { origin: ctx.origin } : {}),
+    ...(settlement.kind === 'settled' && settlement.lastAssistantMessage
+      ? { lastAssistantMessage: settlement.lastAssistantMessage }
+      : {})
+  }
+}
+
 /**
  * Stores the end of an attempt, what it cost and what it tried in one transaction, so a crash can't
  * leave an iteration that ended but was never paid for. Returns the attempt's cost, null when nobody
@@ -25,36 +42,56 @@ export function recordPaidEnding(args: {
   deps: PaidDeps
   spending: LoopAttemptSpending
   loop: StoredLoop
-  ctx: IterationContext
-  ended: EndedIteration
-  usage: UsageTotals | null
-  skippedTicks: number
+  ended: EndedAttempt
   isTurnOver: boolean
-  isTimeKnown: boolean
+  /** The agent may still be working, so its budget stays held and its time is unknown. */
+  isStillRunning: boolean
 }): number | null {
-  const { deps, loop, ctx, ended } = args
+  const { deps, loop, ended, isTurnOver, isStillRunning } = args
   const { store, ledger, attempts } = deps
-  const { n, attempt } = ctx
-  const { usage, isTurnOver, isTimeKnown } = args
-  return args.spending.end(loop, { usage, isTurnOver, isTimeKnown }, (time) => {
+  const { ctx, patch, skippedTicks } = ended
+  const { n, attempt, usageAfter: usage = null } = ctx
+  return args.spending.end(loop, { usage, isTurnOver, isStillRunning }, (time) => {
     const { micros, quality, operationIds } = ledger.attemptCost(loop, { n, attempt })
     const costUsd =
       micros === null || quality === 'partial' || operationIds.length === 0
         ? null
         : micros / MICROS_PER_DOLLAR
-    const iteration = store.updateIteration(loop.id, n, attempt, { ...ended.patch, costUsd })
+    const iteration = store.updateIteration(loop.id, n, attempt, { ...patch, costUsd })
     store.updateLoop(loop.id, {
       iterationsCompleted:
-        ended.latest.endReason === 'settled' ? n : store.getLoop(loop.id)?.iterationsCompleted,
-      skippedTicks: loop.skippedTicks + args.skippedTicks,
+        patch.endReason === 'settled' ? n : store.getLoop(loop.id)?.iterationsCompleted,
+      skippedTicks: loop.skippedTicks + skippedTicks,
       nextIterationAt: null
     })
-    attempts?.recordEnding(loop, {
-      iteration,
-      ...time,
-      ...(ended.lastAssistantMessage ? { lastAssistantMessage: ended.lastAssistantMessage } : {})
-    })
+    attempts?.recordEnding(loop, { iteration, ...time, ...describeEnding(ended) })
     return costUsd
+  })
+}
+
+/**
+ * Files an iteration that began under plain caps and ended once its loop had an objective. The
+ * loop's own row counted it, so nobody timed or priced it as an attempt.
+ */
+export function recordAdoptedEnding(
+  { store, ledger, attempts }: PaidDeps,
+  loop: StoredLoop,
+  ended: EndedAttempt
+): void {
+  const { n, attempt } = ended.ctx
+  const iteration = store
+    .listIterations(loop.id)
+    .find((row) => row.n === n && row.attempt === attempt)
+  ledger.atomically(() => {
+    ledger.adopt(loop.id)
+    if (iteration) {
+      attempts?.recordEnding(loop, {
+        iteration,
+        activeMs: null,
+        externalWaitMs: 0,
+        ...describeEnding(ended)
+      })
+    }
   })
 }
 

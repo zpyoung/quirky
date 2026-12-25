@@ -2,18 +2,45 @@ import { translate } from '@/i18n/i18n'
 import type { AdaptiveIterationDetail } from '../../../../shared/fork-loops/adaptive-iteration-detail'
 import { redactObjectiveExplanation } from '../../../../shared/fork-loops/adaptive-iteration-detail'
 import {
-  OBJECTIVE_METRIC_ID,
+  OBJECTIVE_COMPARISON_ID,
   type AdaptiveLoopConfig
 } from '../../../../shared/fork-loops/adaptive-objective'
+import {
+  iterationReason,
+  observedSignalName
+} from '../../../../shared/fork-loops/adaptive-signal-name'
 import type {
   ObjectiveExplanation,
   ObservationValue
 } from '../../../../shared/fork-loops/adaptive-observation'
 import { SECTION_HEADING } from '../loop-rail-parts'
-import { checkResultLabel } from './adaptive-status-labels'
+import { checkResultLabel, recommendationLabel } from './adaptive-status-labels'
+import { versionComparisonLabel } from './version-comparison-label'
 
 function notRecorded(): string {
   return translate('fork.loops.adaptive.evidence.notRecorded', 'Not recorded')
+}
+
+/** What an observation measured. Without an observation, or a name for it, it's an earlier goal's. */
+export function observedCheckLabel(
+  adaptive: AdaptiveLoopConfig,
+  observation: Parameters<typeof observedSignalName>[1] | null
+): string {
+  const { objective } = adaptive
+  if (
+    observation?.signalId === OBJECTIVE_COMPARISON_ID &&
+    objective.kind === 'improve' &&
+    objective.comparison
+  ) {
+    return translate(
+      'fork.loops.adaptive.comparison.check',
+      'Comparison with the best earlier version'
+    )
+  }
+  return (
+    (observation && observedSignalName(adaptive, observation)) ??
+    translate('fork.loops.adaptive.evidence.earlierCheck', 'A check from an earlier goal')
+  )
 }
 
 function valueText(value: ObservationValue): string {
@@ -26,6 +53,8 @@ function valueText(value: ObservationValue): string {
         : `${checkResultLabel('fail')} · ${value.detail}`
     case 'reading':
       return `${value.value} ${value.unit}`
+    case 'comparison':
+      return versionComparisonLabel(value.result)
     case 'unknown':
       return `${checkResultLabel('unknown')} · ${value.reason}`
   }
@@ -76,20 +105,6 @@ function Part({
   )
 }
 
-function labelOf(adaptive: AdaptiveLoopConfig, signalId: string): string {
-  const { objective, constraints = [] } = adaptive
-  if (signalId === OBJECTIVE_METRIC_ID && objective.kind !== 'complete') {
-    return (
-      objective.metric.label ??
-      translate('fork.loops.adaptive.evidence.metric', 'The measured number')
-    )
-  }
-  const named = [...(objective.kind === 'complete' ? objective.signals : []), ...constraints].find(
-    ({ id }) => id === signalId
-  )
-  return named?.label ?? signalId
-}
-
 /** Evidence, advice, action and reason as four separate records, each saying when it is missing. */
 export function IterationEvidenceSection({
   adaptive,
@@ -100,6 +115,7 @@ export function IterationEvidenceSection({
 }): React.JSX.Element {
   const { observations } = detail
   const explanation = detail.decision && redactObjectiveExplanation(detail.decision.explanation)
+  const reason = explanation ? iterationReason(adaptive, explanation, observations) : ''
   const title = translate('fork.loops.adaptive.evidence.title', 'Evidence')
   return (
     <section aria-label={title} className="mt-3 space-y-2">
@@ -110,21 +126,22 @@ export function IterationEvidenceSection({
             notRecorded()
           ) : (
             <ul className="space-y-0.5">
-              {observations.map(({ seq, signalId, value }) => (
-                <li key={seq}>{`${labelOf(adaptive, signalId)}: ${valueText(value)}`}</li>
+              {observations.map((observation) => (
+                <li key={observation.seq}>
+                  {`${observedCheckLabel(adaptive, observation)}: ${valueText(observation.value)}`}
+                </li>
               ))}
             </ul>
           )}
         </Part>
-        {/* no host records a recommendation yet, and the action must not stand in for one */}
         <Part title={translate('fork.loops.adaptive.evidence.recommended', 'What was recommended')}>
-          {notRecorded()}
+          {detail.recommendation ? recommendationLabel(detail.recommendation) : notRecorded()}
         </Part>
         <Part title={translate('fork.loops.adaptive.evidence.did', 'What Quirky did')}>
           {explanation ? actionText(explanation.outcome) : notRecorded()}
         </Part>
         <Part title={translate('fork.loops.adaptive.evidence.why', 'Why')}>
-          {explanation?.detail ? explanation.detail : notRecorded()}
+          {reason === '' ? notRecorded() : reason}
         </Part>
       </dl>
     </section>

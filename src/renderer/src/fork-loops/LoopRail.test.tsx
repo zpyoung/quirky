@@ -6,7 +6,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { useAppStore } from '@/store'
 import {
   completeObjective,
-  makeAdaptiveLoop
+  makeAdaptiveLoop,
+  makeExplanation
 } from '../../../shared/fork-loops/adaptive-loop.test-fixture'
 import type { IterationDetail, LoopsApi } from '../../../shared/fork-loops/api'
 import type { IterationSummary, LoopSnapshot } from '../../../shared/fork-loops/loop-types'
@@ -157,6 +158,37 @@ describe('LoopRail', () => {
     expect(screen.getByText(/^The judge saw/)).toBeInTheDocument()
     expect(screen.queryByText(/abc123xyz/)).not.toBeInTheDocument()
     expect(screen.queryByText('Passed in iteration 4')).not.toBeInTheDocument()
+  })
+
+  it("shows each iteration's result for the goal and hides a secret in the agent's question", async () => {
+    const api = installApi()
+    const unmet = [{ kind: 'signal' as const, id: 'check-1', status: 'failed' as const }]
+    api.iterations.mockResolvedValue([
+      iterationDetail({
+        n: 4,
+        adaptive: {
+          observations: [],
+          decision: { at: 1, explanation: makeExplanation({ unmet }) }
+        }
+      })
+    ])
+    seed(
+      makeAdaptiveLoop(completeObjective, makeExplanation({ unmet }), {
+        tab: { tabId: 'tab-1', paneKey: PANE_KEY },
+        state: 'paused',
+        pauseReason: 'agent-decide',
+        pendingQuestion: { kind: 'decide', text: 'Use GITHUB_TOKEN=abc123xyz?' },
+        recentIterations: [iteration({ n: 3 }), iteration({ n: 4 })]
+      })
+    )
+    render(<LoopRail paneKey={PANE_KEY} />)
+
+    expect(await screen.findByRole('button', { name: 'Iteration 4 · Not yet' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Iteration 3 · Result unknown' })).toBeInTheDocument()
+    expect(screen.queryByText(/abc123xyz/)).not.toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Iteration 4 · Not yet' }))
+    expect(screen.getByRole('region', { name: 'Iteration 4' })).toHaveFocus()
   })
 
   it('shows the loop name, status, and iteration progress against the cap', () => {

@@ -21,9 +21,9 @@ import type { StoredIteration, StoredLoop } from './loop-database'
 import type { LoopDriverDeps, LoopTargets } from './loop-driver-types'
 import { isLoopFile } from './loop-iteration-evidence'
 import { claimQueueItem } from './loop-queue-claim'
+import { TREE_INPUT } from './loop-rubric-subject'
 import { observeSignals } from './loop-signal-observer'
 
-const TREE_INPUT = 'tree:'
 const WORKSPACE_UNREADABLE = 'the workspace state could not be read'
 const CHANGED_FILES_SHOWN = 3
 
@@ -115,10 +115,16 @@ export class LoopObjectiveRunner {
     const scope = this.scopeOf(loop)
     const targets = await this.targets(loop)
     const before = await this.readInput(targets, this.input ?? null)
+    if (action.compare && before.id !== this.input) {
+      // the metric says nothing about this state yet, so there is no tie for a comparison to break
+      this.input = before.id
+      return
+    }
     const observations = await observeSignals({
       loop,
       adaptive,
       signalIds: action.signals,
+      ...(action.compare ? { compare: action.compare } : {}),
       scope,
       objectiveRevision: loop.objective.revision,
       iteration: this.lastSettled(scope),

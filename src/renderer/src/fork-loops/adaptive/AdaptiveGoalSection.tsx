@@ -17,7 +17,7 @@ import { ImproveGoalFields, MaintainGoalFields } from './MetricGoalFields'
 
 const GOALS: readonly AdaptiveGoalKind[] = ['complete', 'improve', 'maintain']
 
-export type AdaptiveGoalSectionProps = {
+type AdaptiveGoalSectionProps = {
   draft: AdaptiveDraft
   errors: ReadonlySet<AdaptiveFieldError>
   update: (patch: Partial<AdaptiveDraft>) => void
@@ -28,6 +28,8 @@ export type AdaptiveGoalSectionProps = {
   caps: LoopConfig['caps']
   hostJudgesRubrics: boolean
   rubricProblem: string | null
+  /** Why the host would refuse these limits. */
+  budgetProblem?: string | null
   suggestion?: React.ReactNode
 }
 
@@ -38,6 +40,7 @@ export function AdaptiveGoalSection({
   caps,
   hostJudgesRubrics,
   rubricProblem,
+  budgetProblem = null,
   suggestion,
   ...fields
 }: AdaptiveGoalSectionProps): React.JSX.Element {
@@ -95,7 +98,11 @@ export function AdaptiveGoalSection({
           rubricProblem={rubricProblem}
         />
       ) : draft.goal === 'improve' ? (
-        <ImproveGoalFields {...fields} />
+        <ImproveGoalFields
+          {...fields}
+          hostJudgesRubrics={hostJudgesRubrics}
+          rubricProblem={rubricProblem}
+        />
       ) : (
         <MaintainGoalFields {...fields} />
       )}
@@ -118,6 +125,11 @@ export function AdaptiveGoalSection({
           )}
         </p>
       ) : null}
+      {budgetProblem === null ? null : (
+        <p role="alert" className="text-xs text-destructive">
+          {budgetProblem}
+        </p>
+      )}
       {draftLines(draft.checks).length > 0 && draft.goal !== 'complete' ? (
         <p className="text-xs text-muted-foreground">
           {translate(

@@ -64,6 +64,16 @@ describe('changing the limits of a loop', () => {
     expect(events()).toHaveLength(loosened.length)
   })
 
+  it('refuses to require a time limit on a host that cannot end a turn', async () => {
+    const { h, service } = createService({
+      config: adaptiveLoop({ caps: { maxActiveMinutes: 60 } })
+    })
+    Object.assign(h.runtime, { closeTerminalTab: undefined })
+    await expect(
+      service.edit('loop-1', { budget: { required: ['time'] } }, {}, DESKTOP)
+    ).rejects.toEqual(refusedWith('loop_config_unsupported'))
+  })
+
   it('records iterations added on resume', async () => {
     const { h, service } = createService({ config: adaptiveLoop({ caps: { maxIterations: 1 } }) })
     await service.resume('loop-1', { addIterations: 1 }, DESKTOP)
@@ -140,17 +150,41 @@ describe("a loop's own agent", () => {
     expect(h.row().config.caps).toEqual(caps)
   })
 
-  it('can not resume an adaptive loop past a pause that waits for a person', async () => {
-    const { h, service } = createService({
-      config: adaptiveLoop({ caps: { maxIterations: 1 } }),
-      loop: { pauseReason: 'protected-path' }
-    })
-    await expect(service.resume('loop-1', {}, OWN_AGENT)).rejects.toEqual(
+  it.each(['protected-path', 'user', 'no-progress', 'agent-blocked'] as const)(
+    'can not resume an adaptive loop past a %s pause, and a person can',
+    async (pauseReason) => {
+      const { h, service } = createService({
+        config: adaptiveLoop({ caps: { maxIterations: 1 } }),
+        loop: { pauseReason }
+      })
+      await expect(service.resume('loop-1', {}, OWN_AGENT)).rejects.toEqual(
+        refusedWith('loop_limit_refused')
+      )
+      expect(h.row()).toMatchObject({ state: 'paused', pauseReason })
+      await expect(service.resume('loop-1', {}, DESKTOP)).resolves.toMatchObject({
+        state: 'running'
+      })
+      await service.shutdown()
+    }
+  )
+
+  it('can not give an adaptive loop more queued work, and a person can', async () => {
+    const add = { op: 'add', body: 'more' } as const
+    const { h, service } = createService({ config: adaptiveLoop({ caps }) })
+    await expect(service.queue('loop-1', add, OWN_AGENT)).rejects.toEqual(
       refusedWith('loop_limit_refused')
     )
-    expect(h.row()).toMatchObject({ state: 'paused', pauseReason: 'protected-path' })
-    await expect(service.resume('loop-1', {}, DESKTOP)).resolves.toMatchObject({ state: 'running' })
-    await service.shutdown()
+    expect(h.store.listQueue('loop-1')).toEqual([])
+    await expect(service.queue('loop-1', add, DESKTOP)).resolves.toMatchObject({
+      queue: [{ body: 'more' }]
+    })
+  })
+
+  it('still manages the queue of its Standard loop', async () => {
+    const { service } = createService({ config: { caps } })
+    await expect(
+      service.queue('loop-1', { op: 'add', body: 'more' }, OWN_AGENT)
+    ).resolves.toMatchObject({ queue: [{ body: 'more' }] })
   })
 
   it('may be behind a CLI call that names no terminal while an iteration runs', async () => {

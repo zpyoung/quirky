@@ -1,5 +1,6 @@
 import { translate } from '@/i18n/i18n'
 import type { ProgressVerdict } from '../../../../shared/fork-loops/adaptive-observation'
+import type { AdaptiveIterationResult } from '../../../../shared/fork-loops/adaptive-iteration-result'
 import type { AdaptiveLoopStatus } from '../../../../shared/fork-loops/adaptive-loop-status'
 import type {
   AdaptiveBestEffort,
@@ -7,6 +8,7 @@ import type {
   AdaptiveLoopView,
   AdaptiveNextStepCode
 } from '../../../../shared/fork-loops/adaptive-loop-view'
+import type { AllocationDecision } from '../../../../shared/fork-loops/loop-budget-gate'
 import type { LoopUnavailableReason } from '../../../../shared/fork-loops/loop-action-availability'
 
 function statusLabel(status: Exclude<AdaptiveLoopStatus, 'best-effort'>): string {
@@ -86,6 +88,20 @@ export function checkResultLabel(result: AdaptiveCheckResult): string {
   }
 }
 
+/** An iteration's result in a word or two, or the number it measured. */
+export function iterationResultLabel(result: AdaptiveIterationResult): string {
+  switch (result.kind) {
+    case 'met':
+      return translate('fork.loops.adaptive.result.met', 'Goal met')
+    case 'not-yet':
+      return translate('fork.loops.adaptive.result.notYet', 'Not yet')
+    case 'reading':
+      return `${result.value} ${result.unit}`
+    case 'unknown':
+      return translate('fork.loops.adaptive.result.unknown', 'Result unknown')
+  }
+}
+
 export function nextStepText(code: AdaptiveNextStepCode): string {
   switch (code) {
     case 'reconnect-agent':
@@ -102,13 +118,18 @@ export function nextStepText(code: AdaptiveNextStepCode): string {
       )
     case 'check-files':
       return translate(
-        'fork.loops.adaptive.next.checkFiles',
-        "Quirky can't confirm whether the restore finished. Check the files before you resume."
+        'fork.loops.adaptive.next.checkChange',
+        "Quirky can't confirm whether the approved change finished. Check the files before you resume."
       )
     case 'raise-limit':
       return translate(
         'fork.loops.adaptive.next.raiseLimit',
         'Raise the limit to continue, or stop the loop.'
+      )
+    case 'accept-usage':
+      return translate(
+        'fork.loops.adaptive.next.acceptUsage',
+        "Say what to count for the usage that wasn't measured, then resume."
       )
     case 'answer-agent':
       return translate('fork.loops.adaptive.next.answerAgent', "Answer the agent's question.")
@@ -143,6 +164,54 @@ export function nextStepText(code: AdaptiveNextStepCode): string {
     case 'none':
       return translate('fork.loops.adaptive.next.none', 'Nothing. This loop has ended.')
   }
+}
+
+function allocationRuleText(rule: AllocationDecision['rule']): string {
+  switch (rule) {
+    case 'B1':
+      return translate(
+        'fork.loops.adaptive.recommendation.noRoom',
+        'The allowance has no room for another attempt.'
+      )
+    case 'B2':
+      return translate(
+        'fork.loops.adaptive.recommendation.finalChecksOnly',
+        'Only the amount kept for final checks is left.'
+      )
+    case 'B3':
+      return translate(
+        'fork.loops.adaptive.recommendation.tooFew',
+        'There are too few attempts to judge yet.'
+      )
+    case 'B4':
+      return translate(
+        'fork.loops.adaptive.recommendation.progress',
+        'The last measured attempt made verified progress.'
+      )
+    case 'B5':
+      return translate(
+        'fork.loops.adaptive.recommendation.unmeasured',
+        "The last attempt wasn't measured, so nothing says it was low value."
+      )
+    case 'B6':
+      return translate(
+        'fork.loops.adaptive.recommendation.lowValue',
+        'The last measured attempts used one approach and gained nothing.'
+      )
+    case 'B7':
+      return translate(
+        'fork.loops.adaptive.recommendation.notLowValue',
+        'Nothing shows this work is low value yet.'
+      )
+  }
+}
+
+/** What the budget rules advised, which the loop may not have followed. */
+export function recommendationLabel({ granted, rule }: AllocationDecision): string {
+  const advice = granted
+    ? translate('fork.loops.adaptive.recommendation.start', 'Start another attempt.')
+    : translate('fork.loops.adaptive.recommendation.hold', "Don't start another attempt.")
+  return `${advice} ${allocationRuleText(rule)}`
 }
 
 export function unavailableActionText(reason: LoopUnavailableReason): string {

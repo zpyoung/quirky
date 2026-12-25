@@ -7,9 +7,16 @@ import type {
 } from '../../shared/fork-loops/loop-types'
 import { isAgentBusy, nextIterationSlot } from './loop-agent-session'
 import type { AttemptSlot } from './loop-budget-requests'
-import type { LoopBudgetLedger, LoopSessionReader, LoopWorkRequest } from './loop-budget-ledger'
+import type {
+  LoopBudgetLedger,
+  LoopSessionReader,
+  LoopSessionTotal,
+  LoopWorkRequest
+} from './loop-budget-ledger'
 import type { StoredLoop } from './loop-database'
 import type { LoopDriverDeps } from './loop-driver-types'
+import { sessionCostOf } from './loop-usage'
+import type { ProviderSessionCost } from '../usage/provider-session-cost'
 
 const SESSION_POLL_MS = 1000
 
@@ -25,8 +32,8 @@ type OpenAttempt = {
   externalWaitMs: number
   isFreshPane: boolean
   usageBefore: UsageTotals | null
-  /** Baseline of each session this turn has used, by source key. */
-  sessions: Map<string, number | null>
+  /** What each session this turn has used cost before it, by source key. */
+  sessions: Map<string, ProviderSessionCost>
   sessionTimer: ReturnType<typeof setInterval> | null
 }
 
@@ -50,7 +57,7 @@ export function sessionReaderOf(
       loop.worktreeId,
       loop.agent
     )
-    return totals && { costUsd: totals.costUsd, isFinal: !isAgentBusy(deps.runtime, loop.paneKey) }
+    return totals && { ...sessionCostOf(totals), isFinal: !isAgentBusy(deps.runtime, loop.paneKey) }
   }
 }
 
@@ -237,22 +244,22 @@ export class LoopAttemptSpending {
 
   /**
    * Ends the attempt with what its session has used, in one transaction with `file`. `isTurnOver`
-   * false means the agent may still be spending, and a turn that wouldn't end has no known time
-   * either.
+   * false means the agent may still be spending. A turn that wouldn't end keeps its hold, and its
+   * time is unknown until a resume lets go of it.
    */
   end<T>(
     loop: StoredLoop,
-    ended: { usage: UsageTotals | null; isTurnOver: boolean; isTimeKnown: boolean },
+    ended: { usage: UsageTotals | null; isTurnOver: boolean; isStillRunning: boolean },
     file: (time: AttemptTime) => T
   ): T {
-    const { usage, isTurnOver, isTimeKnown } = ended
+    const { usage, isTurnOver, isStillRunning } = ended
     const attempt = this.open()
     const isSent = attempt.state === 'sent'
     // tied before the transaction, so a rollback still knows which session to read later
     const total = isSent && usage ? this.riseOf(loop, attempt, usage) : null
     const filed = this.close(
       attempt,
-      { total, isFinal: isTurnOver, activeMs: isTimeKnown ? attempt.activeMs : null },
+      isStillRunning ? 'held' : { total, isFinal: isTurnOver, activeMs: attempt.activeMs },
       file
     )
     this.isUsageDue = isSent
@@ -270,19 +277,22 @@ export class LoopAttemptSpending {
   /** Keeps the attempt until its ending is stored, so a failed write can be tried again. */
   private close<T>(
     attempt: OpenAttempt,
-    ended: Parameters<LoopBudgetLedger['settleWorker']>[2],
+    ended: Parameters<LoopBudgetLedger['settleWorker']>[2] | 'held',
     file: (time: AttemptTime) => T
   ): T {
     const { opId, state, activeMs, externalWaitMs } = attempt
     const filed = this.ledger.atomically(() => {
       if (state === 'sent') {
-        this.ledger.settleWorker(this.loopId, opId, ended)
+        if (ended !== 'held') {
+          this.ledger.settleWorker(this.loopId, opId, ended)
+        }
       } else if (state === 'held') {
         this.ledger.release(this.loopId, opId, activeMs)
       } else {
         this.ledger.chargeSharedTime(this.loopId, activeMs)
       }
-      return file({ activeMs: state === 'sent' ? ended.activeMs : activeMs, externalWaitMs })
+      const isUnknown = state === 'sent' && ended === 'held'
+      return file({ activeMs: isUnknown ? null : activeMs, externalWaitMs })
     })
     this.forget()
     return filed
@@ -323,27 +333,28 @@ export class LoopAttemptSpending {
       return
     }
     const { usageBefore, isFreshPane } = attempt
-    const baselineUsd =
+    const baseline =
       isFreshPane && attempt.sessions.size === 0
-        ? 0
+        ? { costUsd: 0, isPartial: false }
         : usageBefore?.providerSessionId === sessionId
-          ? usageBefore.costUsd
-          : null
-    this.ledger.bindSession(this.loopId, attempt.opId, { sourceKey, baselineUsd })
-    attempt.sessions.set(sourceKey, baselineUsd)
+          ? sessionCostOf(usageBefore)
+          : { costUsd: null, isPartial: true }
+    this.ledger.bindSession(this.loopId, attempt.opId, { sourceKey, baseline })
+    attempt.sessions.set(sourceKey, baseline)
   }
 
   /** The session's new total, or null when it shows no rise: a turn is never free. */
   private riseOf(
     loop: StoredLoop,
     attempt: OpenAttempt,
-    { providerSessionId, costUsd }: UsageTotals
-  ): { sourceKey: string; costUsd: number } | null {
-    this.bindSession(loop, attempt, providerSessionId)
-    const sourceKey = sourceKeyOf(loop, providerSessionId)
-    const baseline = attempt.sessions.get(sourceKey) ?? null
+    usage: UsageTotals
+  ): LoopSessionTotal | null {
+    this.bindSession(loop, attempt, usage.providerSessionId)
+    const sourceKey = sourceKeyOf(loop, usage.providerSessionId)
+    const baseline = attempt.sessions.get(sourceKey)?.costUsd ?? null
+    const { costUsd, isPartial } = sessionCostOf(usage)
     return costUsd === null || (baseline !== null && costUsd <= baseline)
       ? null
-      : { sourceKey, costUsd }
+      : { sourceKey, costUsd, isPartial }
   }
 }

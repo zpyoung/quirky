@@ -12,7 +12,7 @@ const PAUSE_FIRST = 'Pause the loop first, or raise it in the app.'
  * Keeps a loop from loosening its own limits. This stops an agent that uses the CLI as intended; it
  * is not a security boundary, because a process can hide which terminal it runs in.
  */
-export type LoopLimitGuardArgs = {
+type LoopLimitGuardArgs = {
   loop: StoredLoop
   /** Absent for the host's own calls. */
   caller: LoopCaller | undefined
@@ -30,8 +30,11 @@ export function assertNotOwnAgent({ loop, caller, runtime }: LoopLimitGuardArgs)
   }
 }
 
-/** Pauses that wait for a person's review or answer, which the loop's own agent can't give. */
+/** Pauses that wait for a person to resume, review or answer, which the loop's own agent can't do. */
 const WAITS_FOR_PERSON: ReadonlySet<PauseReason> = new Set([
+  'user',
+  'no-progress',
+  'agent-blocked',
   'protected-path',
   'ask-before-next',
   'agent-decide'

@@ -10,11 +10,11 @@ import type {
   LoopBudgetReport,
   LoopBudgetSummary
 } from '../../../../shared/fork-loops/loop-budget-report'
+import { formatMicros } from '../../../../shared/fork-loops/loop-dollars'
 import type { LoopCaps } from '../../../../shared/fork-loops/loop-types'
 import type { LoopHost } from '../loop-host'
 import { formatLoopDuration } from '../loop-duration-text'
 import { SECTION_HEADING } from '../loop-rail-parts'
-import { microsText } from './loop-money-text'
 import { LoopReadSection } from './LoopReadSection'
 
 type Enforcement = LoopBudgetSummary['enforcement'][number]
@@ -197,14 +197,14 @@ function operationCost({ costMicros, quality }: LoopBudgetOperationView): string
   }
   switch (quality) {
     case 'reported':
-      return microsText(costMicros)
+      return formatMicros(costMicros)
     case 'estimated':
       return translate('fork.loops.adaptive.budget.quality.estimated', 'About {{amount}}', {
-        amount: microsText(costMicros)
+        amount: formatMicros(costMicros)
       })
     case 'partial':
       return translate('fork.loops.adaptive.budget.quality.partial', 'At least {{amount}}', {
-        amount: microsText(costMicros)
+        amount: formatMicros(costMicros)
       })
     case 'unavailable':
       return translate('fork.loops.adaptive.budget.quality.unavailable', 'Not measured')
@@ -304,7 +304,7 @@ export function LoopBudgetPanel({
     <section aria-label={title} className="space-y-2">
       <h3 className={SECTION_HEADING}>{title}</h3>
       <dl className="space-y-1 text-xs">
-        <AmountRow label={limitLabel('cost')} amount={costMicros} format={microsText} />
+        <AmountRow label={limitLabel('cost')} amount={costMicros} format={formatMicros} />
         <AmountRow label={limitLabel('time')} amount={activeMs} format={formatLoopDuration} />
         {resets.limit === null ? null : (
           <div className="flex items-baseline justify-between gap-3">
@@ -330,7 +330,7 @@ export function LoopBudgetPanel({
             <dt className="text-muted-foreground">
               {translate('fork.loops.adaptive.budget.assumed', 'Entered by you, not measured')}
             </dt>
-            <dd>{microsText(assumedMicros)}</dd>
+            <dd>{formatMicros(assumedMicros)}</dd>
           </div>
         ) : null}
       </dl>

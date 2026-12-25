@@ -5,7 +5,7 @@ import type { LoopDatabase } from './loop-database'
 const AttemptRowSchema = z.object({ attempt_json: z.string() })
 const CountRowSchema = z.object({ count: z.number() })
 
-export type StoredLoopAttempts = {
+type StoredLoopAttempts = {
   /** Oldest first. */
   attempts: LoopAttempt[]
   /** Older rows, and rows a newer build wrote that this one can't read. */
@@ -56,7 +56,6 @@ export class LoopAttemptStore {
     return CountRowSchema.parse(row).count
   }
 
-  /** The newest `limit` attempts. */
   list(loopId: string, limit: number): StoredLoopAttempts {
     const db = this.database.connection()
     const { count } = CountRowSchema.parse(

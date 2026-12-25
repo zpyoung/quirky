@@ -19,7 +19,7 @@ export type LoopCallGrant = {
   report(usage: LoopCallUsage): void
 }
 
-export type LoopCallOutcome<T> = { ok: true; value: T } | { ok: false; refusal: LoopBudgetRefusal }
+type LoopCallOutcome<T> = { ok: true; value: T } | { ok: false; refusal: LoopBudgetRefusal }
 
 /** Runs a call the worker didn't make under the loop's budget, or refuses it before it starts. */
 export type LoopCallMeter = {

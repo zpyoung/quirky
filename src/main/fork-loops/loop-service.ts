@@ -20,7 +20,7 @@ import { assertLoopJudgeable, assertLoopSupported } from './loop-config-support'
 import { ensureLoopNotesFile } from './loop-notes-file'
 import { loopBudgetSummary } from './loop-budget-accounting'
 import { isLoopsOwnAgent, type LoopCaller } from './loop-caller'
-import { assertMayEditLoop, assertMayResumeLoop } from './loop-limit-guard'
+import { assertMayEditLoop, assertMayResumeLoop, assertNotOwnAgent } from './loop-limit-guard'
 import type { LoopOwnerDecisions } from './loop-owner-decisions'
 import { recoverGoneWork } from './loop-paid-iteration'
 import { finishedIterationOf, loopSnapshotOf } from './loop-snapshot'
@@ -140,7 +140,8 @@ export class LoopService {
     const rows = this.deps.store.listIterations(loopId, { ...opts, finishedOnly: true })
     return rows.flatMap((row) => {
       const goal = adaptive?.get(`${row.n}.${row.attempt}`)
-      return finishedIterationOf(row, goal && isOwnAgent ? withoutAssessorWords(goal) : goal) ?? []
+      const shown = goal && isOwnAgent ? withoutAssessorWords(goal) : goal
+      return finishedIterationOf(row, shown, loop.config) ?? []
     })
   }
 
@@ -152,7 +153,7 @@ export class LoopService {
     }
     const targets = await driverDeps.targets(input.worktreeId)
     const { agent, config } = input
-    assertLoopSupported({ agent, config, workspaceKind: targets.workspace.kind }, driverDeps)
+    assertLoopSupported({ agent, config, workspaceKind: targets.workspace.kind }, this.deps)
     assertLoopJudgeable({ agent, config }, this.deps.isEvaluatorAvailable)
     const warnings = store
       .listLoops({ worktreeId: input.worktreeId })
@@ -306,7 +307,7 @@ export class LoopService {
       adaptive: adaptive ?? undefined,
       budget: budget ?? undefined
     })
-    assertLoopSupported({ ...loop, config }, this.deps.driverDeps)
+    assertLoopSupported({ ...loop, config }, this.deps)
     if (configPatch.done || patch.adaptive) {
       assertLoopJudgeable({ ...loop, config }, this.deps.isEvaluatorAvailable)
     }
@@ -319,8 +320,11 @@ export class LoopService {
     return this.publish(loopId)
   }
 
-  async queue(loopId: string, op: QueueOp): Promise<LoopSnapshot> {
-    this.getOrThrow(loopId)
+  async queue(loopId: string, op: QueueOp, caller?: LoopCaller): Promise<LoopSnapshot> {
+    const loop = this.getOrThrow(loopId)
+    if (loop.config.adaptive) {
+      assertNotOwnAgent({ loop, caller, runtime: this.deps.runtime })
+    }
     this.deps.store.applyQueueOp(loopId, op)
     return this.publish(loopId)
   }

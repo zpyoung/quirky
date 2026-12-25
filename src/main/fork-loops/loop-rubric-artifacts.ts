@@ -5,6 +5,7 @@ import type {
   LoopObservation,
   ObservationValue
 } from '../../shared/fork-loops/adaptive-observation'
+import { withoutKnownCredentials } from '../../shared/fork-loops/loop-credential-redaction'
 import type { LoopRubricArtifact } from '../../shared/fork-loops/loop-rubric'
 import type { RubricArtifact } from '../../shared/fork-loops/rubric-assessment'
 import { isUtf8ByteLengthWithinLimit } from '../../shared/utf8-byte-limits'
@@ -14,6 +15,7 @@ import { redactString } from '../observability/redactor'
 import { evidenceText } from './loop-evidence-block'
 import { isLoopFile } from './loop-iteration-evidence'
 import type { LoopWorkspaceTarget } from './loop-notes-file'
+import { readTreeText } from './loop-rubric-tree-text'
 
 export const RUBRIC_ARTIFACT_MAX_BYTES = 32 * 1024
 // observations keep this much, so a report reads the same in the round that ran it and later
@@ -39,19 +41,22 @@ export function hostCheckReports(
 /** `digest` identifies the original text, before redaction. */
 export type CollectedRubricArtifact = RubricArtifact & { digest: string | null }
 
-export type RubricArtifactSources = {
+type RubricArtifactSources = {
   workspace: LoopWorkspaceTarget
   /** Git trees around the work being judged; null where the host has none. */
   trees: { before: string | null; after: string | null }
   checks: readonly HostCheckReport[]
+  /** Reads text files from this Git tree and not from the workspace. */
+  textTree?: string
 }
 
 type Reading = { text: string } | { unavailable: string }
 
-// the shared redactor misses names such as GITHUB_TOKEN inside a line, and quoted keys
+// the shared redactor misses names such as GITHUB_TOKEN inside a line, quoted keys and options
 const NAMED_SECRETS = [
   /\b([A-Z0-9_]*(?:TOKEN|SECRET|PASSWORD|PASSWD|API_?KEY|ACCESS_KEY|PRIVATE_KEY|CREDENTIALS)(?:_[A-Z0-9_]+)?["']?[ \t]*[:=][ \t]*)(?:"[^"\n]*"|'[^'\n]*'|[^\s"']+)/g,
-  /(["'][\w-]{0,64}(?:token|secret|password|api[-_]?key)["'][ \t]*:[ \t]*)(?:"[^"\n]*"|'[^'\n]*')/gi
+  /(["'][\w-]{0,64}(?:token|secret|password|api[-_]?key)["'][ \t]*:[ \t]*)(?:"[^"\n]*"|'[^'\n]*')/gi,
+  /((?<![\w-])--?[A-Za-z0-9-]{0,64}(?:token|secret|password|api-?key)[ \t]+)(?:"[^"\n]*"|'[^'\n]*'|[^\s"']+)/gi
 ]
 // what stands before each line's own text, which hides an assignment from the first pass
 const LINE_MARK_CHARS = { text: 0, diff: 1, 'test-report': 2, screenshot: 0 }
@@ -59,7 +64,7 @@ const LINE_MARK_CHARS = { text: 0, diff: 1, 'test-report': 2, screenshot: 0 }
 /** `text` as a prompt may show it: without credentials or anything that reads as an evidence tag. */
 export function rubricPromptText(text: string, kind: RubricArtifact['kind'] = 'text'): string {
   const mark = LINE_MARK_CHARS[kind]
-  const redacted = redactString(text)
+  const redacted = redactString(withoutKnownCredentials(text))
   const byLine =
     mark === 0
       ? redacted
@@ -170,7 +175,14 @@ function readCheckOutput(checks: readonly HostCheckReport[]): Reading {
 function read(selected: LoopRubricArtifact, sources: RubricArtifactSources): Promise<Reading> {
   switch (selected.kind) {
     case 'text':
-      return readWorkspaceText(sources.workspace, selected.path)
+      return sources.textTree !== undefined && sources.workspace.runGit
+        ? readTreeText(
+            sources.workspace.runGit,
+            sources.textTree,
+            selected.path,
+            RUBRIC_ARTIFACT_MAX_BYTES
+          )
+        : readWorkspaceText(sources.workspace, selected.path)
     case 'diff':
       return readDiff(sources)
     case 'test-report':

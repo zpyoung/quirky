@@ -101,7 +101,8 @@ export const LOOPS_METHODS = [
     name: LOOPS_CHANNELS.queue,
     permission: 'workspace',
     params: LoopQueueParamsSchema,
-    handler: ({ loopId, op }, { runtime }) => requireLoopService(runtime).queue(loopId, op)
+    handler: ({ loopId, op }, context) =>
+      requireLoopService(context.runtime).queue(loopId, op, loopCallerOf(context))
   }),
   defineMethod({
     name: LOOPS_CHANNELS.bindTab,

@@ -3,7 +3,9 @@ import { Button } from '@/components/ui/button'
 import { translate } from '@/i18n/i18n'
 import { createBrowserUuid } from '@/lib/browser-uuid'
 import { SelectField, TextField } from '../LoopSetupAdvancedFields'
+import { UnavailableSettingRow } from './UnavailableSettingRow'
 import type {
+  AdaptiveFieldError,
   RubricCriterionDraft,
   RubricCriterionRole,
   RubricDraft,
@@ -122,38 +124,87 @@ function CriterionFields({
   )
 }
 
-/** The rubric a model judges the result by. One it can't show is kept, not edited. */
+function purposeText(comparesVersions: boolean): { title: string; hint: string } {
+  return comparesVersions
+    ? {
+        title: translate('fork.loops.adaptive.rubric.compareTitle', 'Compare versions (optional)'),
+        hint: translate(
+          'fork.loops.adaptive.rubric.compareHint',
+          "When the number doesn't change enough, a separate model compares the result with the best earlier version by these criteria. It isn't told which one is newer."
+        )
+      }
+    : {
+        title: translate('fork.loops.adaptive.rubric.title', 'Rubric'),
+        hint: translate(
+          'fork.loops.adaptive.rubric.hint',
+          "A separate model judges the result by these criteria. It doesn't see what the agent said about its own work."
+        )
+      }
+}
+
+function errorText(
+  errors: ReadonlySet<AdaptiveFieldError>,
+  comparesVersions: boolean
+): string | null {
+  if (errors.has('rubric')) {
+    return translate(
+      'fork.loops.adaptive.rubric.incomplete',
+      'Complete every criterion, and make at least one of them count.'
+    )
+  }
+  if (!errors.has('rubricChecks')) {
+    return null
+  }
+  return comparesVersions
+    ? translate(
+        'fork.loops.adaptive.rubric.needsConstraint',
+        'To judge the output of the checks, add a constraint.'
+      )
+    : translate(
+        'fork.loops.adaptive.rubric.needsCheck',
+        'To judge the output of the checks, add a required check or a constraint.'
+      )
+}
+
+/** The criteria a model judges by. A rubric it can't show is kept, not edited. */
 export function RubricCriteriaFields({
   rubric,
-  error,
+  comparesVersions,
+  hostJudgesRubrics,
+  errors,
   problem,
   idPrefix,
   onChange
 }: {
   rubric: RubricDraft
-  error: boolean
+  comparesVersions: boolean
+  hostJudgesRubrics: boolean
+  errors: ReadonlySet<AdaptiveFieldError>
   problem: string | null
   idPrefix: string
   onChange: (rubric: RubricDraft) => void
 }): React.JSX.Element {
+  const { title, hint } = purposeText(comparesVersions)
+  if (!hostJudgesRubrics && rubric.kind === 'none') {
+    return (
+      <UnavailableSettingRow
+        label={title}
+        reason={translate(
+          'fork.loops.adaptive.rubric.hostTooOld',
+          "This host's Quirky version can't judge a rubric. Update Quirky on the host."
+        )}
+      />
+    )
+  }
+  const error = errorText(errors, comparesVersions)
   const criteria = rubric.kind === 'criteria' ? rubric.criteria : []
   const setCriteria = (next: RubricCriterionDraft[]): void =>
     onChange(next.length === 0 ? { kind: 'none' } : { kind: 'criteria', criteria: next })
   return (
-    <section
-      aria-label={translate('fork.loops.adaptive.rubric.title', 'Rubric')}
-      className="space-y-3"
-    >
+    <section aria-label={title} className="space-y-3">
       <div className="space-y-1">
-        <h4 className="text-sm font-medium">
-          {translate('fork.loops.adaptive.rubric.title', 'Rubric')}
-        </h4>
-        <p className="text-xs text-muted-foreground">
-          {translate(
-            'fork.loops.adaptive.rubric.hint',
-            "A separate model judges the result by these criteria. It doesn't see what the agent said about its own work."
-          )}
-        </p>
+        <h4 className="text-sm font-medium">{title}</h4>
+        <p className="text-xs text-muted-foreground">{hint}</p>
       </div>
       {rubric.kind === 'stored' ? (
         <div className="space-y-2">
@@ -214,14 +265,7 @@ export function RubricCriteriaFields({
           </Button>
         </>
       )}
-      {error ? (
-        <p className="text-xs text-destructive">
-          {translate(
-            'fork.loops.adaptive.rubric.incomplete',
-            'Complete every criterion, and make at least one of them count.'
-          )}
-        </p>
-      ) : null}
+      {error === null ? null : <p className="text-xs text-destructive">{error}</p>}
       {problem === null ? null : <p className="text-xs text-destructive">{problem}</p>}
     </section>
   )

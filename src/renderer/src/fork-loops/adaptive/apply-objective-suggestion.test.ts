@@ -50,6 +50,12 @@ it('fills an empty goal and limit, and never raises a limit that is set', () => 
   expect(kept).toEqual(['maxIterations'])
 })
 
+it('keeps a goal type the user chose when the suggestion has another one', () => {
+  const { patch, kept } = applyObjectiveSuggestion(setup({ goal: 'improve' }), suggestion, true)
+  expect(patch.adaptive).toMatchObject({ goal: 'improve', metricCommand: '' })
+  expect(kept).toContain('goal')
+})
+
 it('keeps a sampling interval the user chose before asking', () => {
   const { patch } = applyObjectiveSuggestion(setup({ sampleEveryMinutes: '15' }), suggestion, true)
   expect(patch.adaptive?.sampleEveryMinutes).toBe('15')

@@ -70,6 +70,7 @@ export const LOOP_COMMAND_SPECS: CommandSpec[] = [
       'Boolean flags default to off; pass --flag=false to be explicit.',
       'With --objective the loop measures a goal: complete needs --check, --evaluator or --rubric-file; improve needs --metric, --unit, --better and --min-change; maintain needs --metric, --unit and --healthy-min or --healthy-max.',
       '--constraint is a command that must also pass. A result that breaks one never counts.',
+      '--rubric-file is a JSON rubric for a separate reviewer model. For complete, the result must pass it. For improve, it also compares each version with the best earlier one, without replacing the metric.',
       '--objective-file takes the JSON at .result.config.adaptive of `quirky loop show --json`, or - for stdin.'
     ],
     examples: [
@@ -148,7 +149,7 @@ export const LOOP_COMMAND_SPECS: CommandSpec[] = [
       'Only the flags you pass change; everything else keeps its current value. Changes apply from the next iteration.',
       'Put the loop id before any boolean flag so the id is not read as the flag value.',
       'The --no-check, --no-evaluator, --no-max-*, and --no-protected-paths flags remove that setting; combining one with its setting flag is an error.',
-      'Goal flags change only what they name. --constraint replaces the whole list, --objective-file replaces the goal, and --standard removes the goal and its budget but keeps the --max-* limits.'
+      'Goal flags change only what they name. --constraint replaces the command constraints and keeps those with bounds; use --no-constraints to remove them all. --objective-file replaces the goal, and --standard removes the goal and its budget but keeps the --max-* limits.'
     ],
     examples: [
       'quirky loop edit loop_01J000000000000000000000 --max-iterations 20 --check "pnpm test"'

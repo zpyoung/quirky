@@ -1,8 +1,9 @@
 import { z } from 'zod'
+import { redactLoopAttemptText } from '../../shared/fork-loops/loop-attempt'
 import {
   RUBRIC_QUOTE_MIN_CHARS,
+  AssessorAnswerSchema,
   type AssessorAnswers,
-  type PairwiseAnswers,
   type RubricArtifact,
   type RubricDefinition,
   rubricQuoteIsReal
@@ -10,11 +11,11 @@ import {
 import { evidenceBlock } from './loop-evidence-block'
 
 /** Part of every judgment's binding, so raise it whenever a change here could change an answer. */
-export const RUBRIC_PROMPT_VERSION = 1
+export const RUBRIC_PROMPT_VERSION = 2
 
 const ARTIFACT_KINDS: Record<RubricArtifact['kind'], string> = {
   text: 'a text file',
-  diff: 'the changes made by the latest work',
+  diff: 'the changes made by the work you judge; earlier changes may not be in it',
   'test-report':
     'what the host saw when it ran the checks. Lines that start with "| " were printed by a command, which the work can influence; the host wrote the others. Only the last 4,000 characters of each output are kept, so something missing from it proves nothing',
   screenshot: 'a screenshot'
@@ -34,10 +35,13 @@ type PromptSubject = { nonce: string; requirements: string; rubric: RubricDefini
 /** The criteria without their roles and pass marks, which would invite aiming for them. */
 function criteriaText({ criteria }: RubricDefinition): string {
   return criteria
-    .map(({ id, name, anchors, evidence }) =>
+    .map(({ id, name, anchors, evidence, artifacts }) =>
       [
         `Criterion ${id}: ${name}`,
         `Cite evidence of these kinds: ${evidence.join(', ')}`,
+        ...(artifacts
+          ? [`Judge it on these artifacts only, and cite no other: ${artifacts.join(', ')}`]
+          : []),
         ...anchors.map(({ score, observable }) => `Score ${score}: ${observable}`)
       ].join('\n')
     )
@@ -156,44 +160,86 @@ const PairwiseAnswerSchema = z.object({
   rationale: z.string().nullable().catch(null)
 })
 
-export type PairwiseReply = {
+/** What is kept of one comparison: no quotes, and only a redacted line of the assessor's words. */
+export const PairwiseReplySchema = z.object({
   /** What `resolvePairwise` reads. A preference that cites nothing real is left out, so unknown. */
-  preferences: PairwiseAnswers
-  citations: Record<string, { artifactIds: string[]; rationale: string | null }>
-}
+  preferences: z.record(z.string(), z.enum(['first', 'second', 'tie'])),
+  citations: z.record(
+    z.string(),
+    z.object({ artifactIds: z.array(z.string()), rationale: z.string().nullable() })
+  )
+})
+export type PairwiseReply = z.infer<typeof PairwiseReplySchema>
 
 export function parsePairwiseReply(
   reply: string,
   nonce: string,
+  { criteria }: RubricDefinition,
   versions: { first: readonly RubricArtifact[]; second: readonly RubricArtifact[] }
 ): PairwiseReply | null {
   const answers = parseRubricAnswers(reply, nonce)
   if (!answers) {
     return null
   }
-  const preferences: [string, string][] = []
-  const citations: [string, { artifactIds: string[]; rationale: string | null }][] = []
-  for (const [id, answer] of Object.entries(answers)) {
-    const parsed = PairwiseAnswerSchema.safeParse(answer)
+  const kept: PairwiseReply = { preferences: {}, citations: {} }
+  for (const { id, artifacts: named } of criteria) {
+    const parsed = PairwiseAnswerSchema.safeParse(Object.hasOwn(answers, id) ? answers[id] : null)
     if (!parsed.success) {
       continue
     }
     const { preferred, evidence, rationale } = parsed.data
-    const shown = preferred === 'tie' ? [] : versions[preferred]
-    const artifactIds = evidence.flatMap(({ artifactId, quote }) =>
-      shown.some(({ id: name, text }) => {
-        return name === artifactId && text !== null && rubricQuoteIsReal(quote ?? '', text)
-      })
-        ? [artifactId]
-        : []
+    const isElsewhere = evidence.some(
+      ({ artifactId }) =>
+        named &&
+        !named.includes(artifactId) &&
+        versions.first.some((artifact) => artifact.id === artifactId)
     )
-    if (preferred === 'tie' || artifactIds.length > 0) {
-      preferences.push([id, preferred])
-      citations.push([id, { artifactIds, rationale }])
+    const artifactIds = (preferred === 'tie' ? [] : versions[preferred])
+      .filter(({ id: name, text }) =>
+        evidence.some(
+          ({ artifactId, quote }) =>
+            artifactId === name && text !== null && rubricQuoteIsReal(quote ?? '', text)
+        )
+      )
+      .map(({ id: name }) => name)
+    if (!isElsewhere && (preferred === 'tie' || artifactIds.length > 0)) {
+      kept.preferences[id] = preferred
+      kept.citations[id] = { artifactIds, rationale: redactLoopAttemptText(rationale) }
     }
   }
-  return {
-    preferences: Object.fromEntries(preferences),
-    citations: Object.fromEntries(citations)
-  }
+  return kept
+}
+
+const STORED_QUOTE_CHARS = 200
+
+/**
+ * What is kept of an assessor's answers. A quote stays only when it occurs in the redacted text the
+ * assessor was shown, so nothing it wrote itself is stored, and the kept answers judge the same.
+ */
+export function storableRubricAnswers(
+  answers: AssessorAnswers,
+  { criteria }: RubricDefinition,
+  artifacts: readonly RubricArtifact[]
+): AssessorAnswers {
+  return Object.fromEntries(
+    criteria.flatMap(({ id }) => {
+      const parsed = AssessorAnswerSchema.safeParse(Object.hasOwn(answers, id) ? answers[id] : null)
+      if (!parsed.success) {
+        return []
+      }
+      const { score, evidence, rationale } = parsed.data
+      const cited = artifacts.flatMap(({ id: artifactId, text }) => {
+        const quotes = evidence
+          .filter((entry) => entry.artifactId === artifactId)
+          .map(({ quote }) => quote?.replace(/\s+/g, ' ').trim() ?? '')
+        const [first] = quotes
+        if (first === undefined) {
+          return []
+        }
+        const isReal = quotes.every((quote) => rubricQuoteIsReal(quote, text ?? ''))
+        return [{ artifactId, quote: isReal ? first.slice(0, STORED_QUOTE_CHARS) : null }]
+      })
+      return [[id, { score, evidence: cited, rationale: redactLoopAttemptText(rationale) }]]
+    })
+  )
 }

@@ -15,6 +15,7 @@ import type {
   ProgressVerdict,
   UnmetItem
 } from './adaptive-observation'
+import { signalName } from './adaptive-signal-name'
 import type { IterationPhase, LoopSnapshot, PauseReason } from './loop-types'
 
 /** `unclaimed` waits for the agent to say it is done; `unknown` was never measured. */
@@ -48,6 +49,7 @@ export type AdaptiveNextStepCode =
   | 'applying-decision'
   | 'check-files'
   | 'raise-limit'
+  | 'accept-usage'
   | 'answer-agent'
   | 'review-paths'
   | 'fix-agent'
@@ -307,19 +309,19 @@ function checksOf(
   }
   const signals = objective.kind === 'complete' ? objective.signals : []
   return [
-    ...signals.map<AdaptiveCheckView>(({ id, label, required }) => ({
-      id,
-      label: label ?? id,
+    ...signals.map<AdaptiveCheckView>((signal) => ({
+      id: signal.id,
+      label: signalName(signal),
       kind: 'signal',
-      required,
-      result: resultOf(id, required)
+      required: signal.required,
+      result: resultOf(signal.id, signal.required)
     })),
-    ...constraints.map<AdaptiveCheckView>(({ id, label }) => ({
-      id,
-      label: label ?? id,
+    ...constraints.map<AdaptiveCheckView>((constraint) => ({
+      id: constraint.id,
+      label: signalName(constraint),
       kind: 'constraint',
       required: true,
-      result: resultOf(id, true)
+      result: resultOf(constraint.id, true)
     }))
   ]
 }
@@ -343,7 +345,13 @@ function measureOf(
   }
 }
 
-function pausedStep(reason: PauseReason | undefined): AdaptiveNextStepCode {
+function pausedStep({
+  pauseReason: reason,
+  pauseDetail
+}: Pick<LoopSnapshot, 'pauseReason' | 'pauseDetail'>): AdaptiveNextStepCode {
+  if (pauseDetail === 'usage-unmeasured') {
+    return 'accept-usage'
+  }
   if (reason && CAP_REASONS.has(reason)) {
     return 'raise-limit'
   }
@@ -385,7 +393,7 @@ function nextStepOf(
     return { code: 'answer-agent' }
   }
   if (loop.state === 'paused') {
-    return { code: pausedStep(loop.pauseReason) }
+    return { code: pausedStep(loop) }
   }
   const phase = loop.currentIteration?.phase
   if (phase && WORKING_PHASES.has(phase)) {

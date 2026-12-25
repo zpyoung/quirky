@@ -1,5 +1,6 @@
 import {
   DEFAULT_CONFIRM_READINGS,
+  OBJECTIVE_COMPARISON_ID,
   OBJECTIVE_METRIC_ID,
   type AdaptiveLoopConfig
 } from './adaptive-objective'
@@ -18,7 +19,7 @@ type Verified = Pick<
   'observations' | 'measurement' | 'delta' | 'failureSignature'
 >
 
-export type LoopAttemptVerification = {
+type LoopAttemptVerification = {
   verified: Verified
   disposition: Extract<
     LoopAttempt['disposition'],
@@ -104,7 +105,11 @@ function observationOf(
           ? 'failed'
           : value.kind === 'reading'
             ? outcomeOfReading(adaptive, signalId, value.value)
-            : 'unknown',
+            : value.kind === 'comparison' && value.result === 'candidate'
+              ? 'passed'
+              : value.kind === 'comparison' && value.result === 'incumbent'
+                ? 'failed'
+                : 'unknown',
     reliability: reliability === 'deterministic' ? 'stable' : 'noisy',
     summary:
       value.kind === 'reading'
@@ -113,7 +118,9 @@ function observationOf(
           ? (value.detail ?? null)
           : value.kind === 'unknown'
             ? value.reason
-            : null
+            : value.kind === 'comparison'
+              ? `compared with the best earlier version: ${value.result}`
+              : null
   }
 }
 
@@ -162,7 +169,12 @@ function dispositionOf(
     const isGain =
       (anchor !== null && isAtLeast(change, measurement.minimumChange, anchor)) ||
       (meetsTarget(measurement) && !(anchor && meetsTarget(anchor)))
-    return isGain && !isBlocked ? 'advanced' : 'unchanged'
+    if (isGain && !isBlocked) {
+      return 'advanced'
+    }
+    // asked only where the metric shows no change and every constraint holds
+    const compared = observations.find(({ id }) => id === OBJECTIVE_COMPARISON_ID)?.outcome
+    return compared === 'passed' ? 'advanced' : compared === 'failed' ? 'regressed' : 'unchanged'
   }
   const isUnmeasured = observations.some(({ outcome }) => outcome === 'unknown')
   if (observations.length === 0 || isUnmeasured) {

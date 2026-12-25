@@ -704,7 +704,9 @@ input is unknown. Equal keys show a repeat, not a failure: also compare `outcome
 with the events that share a key. Run them in each producer and matcher.
 
 `toAttemptHistory` in `src/shared/fork-loops/loop-attempt.ts` maps loop attempts to a
-`checks-only` history. Loops doesn't store or send attempts yet.
+`checks-only` history. An adaptive loop stores its attempts on the host
+([recovery guarantees](../reference/recovery-guarantees.md)). Loops sends no attempt history to plugins
+yet.
 
 ## Shared check results
 
@@ -906,9 +908,10 @@ repeated `dispatch` answers `not-reserved`, so nothing is sent twice.
 `summarizeBudget(state, allowanceId)` returns what was spent, held and left. The state carries
 `version: 1`; any other version is refused as `unsupported-version` and has no summary.
 `@quirky/plugin-sdk/budget-reservations-fixtures` exports `BUDGET_FIXTURES`, data-only event
-sequences with their expected outcomes. Run them in each owner, through its own storage. Loops has
-the rules that decide whether an attempt is worth funding in
-`src/shared/fork-loops/loop-budget-allocation.ts`, but doesn't store or enforce a budget yet.
+sequences with their expected outcomes. Run them in each owner, through its own storage. An
+adaptive loop stores its budget in a ledger on the host and enforces it before each attempt
+([recovery guarantees](../reference/recovery-guarantees.md)). The rules that say whether an attempt is
+worth funding are in `src/shared/fork-loops/loop-budget-allocation.ts`. A Standard loop has no ledger.
 
 ## Agent trajectories
 

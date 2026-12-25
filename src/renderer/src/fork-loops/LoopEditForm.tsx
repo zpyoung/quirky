@@ -9,6 +9,7 @@ import {
   type LoopEditPatch,
   type LoopSnapshot
 } from '../../../shared/fork-loops/loop-types'
+import { loopBudgetSetupProblem } from '../../../shared/fork-loops/loop-budget-setup'
 import { hasRubric } from '../../../shared/fork-loops/loop-config-capabilities'
 import type { LoopRevisions } from '../../../shared/fork-loops/loop-owner-decision'
 import { rubricSetupProblem } from '../../../shared/fork-loops/loop-rubric-setup'
@@ -23,6 +24,7 @@ import {
 } from './adaptive/adaptive-draft-state'
 import {
   adaptiveHostSupport,
+  budgetSetupProblemText,
   rubricSetupProblemText,
   useLoopHostCapabilities
 } from './adaptive/adaptive-host-support'
@@ -221,6 +223,25 @@ function mergeUserChanges(before: unknown, next: unknown, live: unknown): unknow
   return merged
 }
 
+const MERGED_KEYS: readonly (keyof LoopConfig)[] = ['caps', 'done', 'protectedPaths']
+
+/** Whether saving would undo what another client changed, in a setting that is only sent whole. */
+function replacesNewerSetting(
+  patch: LoopEditPatch,
+  opened: LoopSnapshot,
+  live: LoopSnapshot
+): boolean {
+  return (
+    (patch.name !== undefined && live.name !== opened.name) ||
+    CONFIG_KEYS.some(
+      (key) =>
+        Object.hasOwn(patch, key) &&
+        !MERGED_KEYS.includes(key) &&
+        canonicalJson(live.config[key]) !== canonicalJson(opened.config[key])
+    )
+  )
+}
+
 type EditOutcome =
   | { patch: LoopEditPatch }
   | { errors: ReadonlySet<FieldError>; goalErrors: ReadonlySet<AdaptiveFieldError> }
@@ -241,12 +262,11 @@ function buildEditPatch(draft: EditDraft, baseline: LoopSnapshot, live: LoopConf
       continue
     }
     if (canonicalJson(next[key]) !== canonicalJson(before[key])) {
-      const value =
-        key === 'caps' || key === 'done' || key === 'protectedPaths'
-          ? mergeUserChanges(before[key], next[key], live[key])
-          : key === 'adaptive' || key === 'budget'
-            ? (next[key] ?? null)
-            : next[key]
+      const value = MERGED_KEYS.includes(key)
+        ? mergeUserChanges(before[key], next[key], live[key])
+        : key === 'adaptive' || key === 'budget'
+          ? (next[key] ?? null)
+          : next[key]
       Object.assign(patch, { [key]: value })
     }
   }
@@ -280,8 +300,8 @@ export function LoopEditForm({
   /** The host that runs the loop; null when no single one can be named. */
   target?: RuntimeClientTarget | null
   busy: boolean
-  /** `opened` is the revision the form was filled from, so the host can refuse a stale save. */
-  onSave: (patch: LoopEditPatch, opened?: LoopRevisions) => void
+  /** `seen` is the revision the patch was laid over, so the host can refuse a stale save. */
+  onSave: (patch: LoopEditPatch, seen?: LoopRevisions) => void
   onCancel: () => void
 }): React.JSX.Element {
   const idPrefix = useId()
@@ -313,12 +333,18 @@ export function LoopEditForm({
           callsAreMetered: support.budget
         })
       : null
+  const budgetProblem =
+    next.adaptive && support.budget
+      ? loopBudgetSetupProblem({ config: next, agent: loop.agent })
+      : null
+  const replacesNewer = 'patch' in outcome && replacesNewerSetting(outcome.patch, baseline, loop)
   const goalChanged = wasAdaptive && 'patch' in outcome && Boolean(outcome.patch.adaptive)
   const canSave =
     !busy &&
     'patch' in outcome &&
     !unchanged &&
     rubricProblem === null &&
+    budgetProblem === null &&
     !(outcome.patch.adaptive && support.blockedReason !== null)
 
   return (
@@ -327,7 +353,7 @@ export function LoopEditForm({
       onSubmit={(event) => {
         event.preventDefault()
         if (canSave) {
-          onSave(outcome.patch, ...(baseline.revisions ? [baseline.revisions] : []))
+          onSave(outcome.patch, ...(loop.revisions ? [loop.revisions] : []))
         }
       }}
     >
@@ -384,6 +410,7 @@ export function LoopEditForm({
           caps={next.caps}
           hostJudgesRubrics={support.rubric}
           rubricProblem={rubricProblem && rubricSetupProblemText(rubricProblem)}
+          budgetProblem={budgetProblem && budgetSetupProblemText(budgetProblem)}
         />
       ) : null}
       <SelectField
@@ -441,6 +468,14 @@ export function LoopEditForm({
             </p>
           ) : null}
         </div>
+      ) : null}
+      {replacesNewer ? (
+        <p role="status" className="text-xs text-status-warning-foreground">
+          {translate(
+            'fork.loops.adaptive.edit.replacesNewer',
+            'A setting you changed here was also changed elsewhere. Saving replaces that change.'
+          )}
+        </p>
       ) : null}
       {loop.ownerDecisions?.pending ? (
         <p className="text-xs text-status-warning-foreground">

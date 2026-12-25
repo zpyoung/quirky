@@ -39,7 +39,7 @@ import { LoopBudgetStore } from './loop-budget-store'
 import { assertNotOwnAgent } from './loop-limit-guard'
 import { createObjectiveDrafter } from './loop-objective-draft'
 import { createLoopOwnerDecisions } from './loop-owner-decisions'
-import { createLoopRubricAssessor } from './loop-rubric-assessor'
+import { createLoopRubricAssessor, type LoopRubricAssessor } from './loop-rubric-assessor'
 import { LoopService } from './loop-service'
 import { createLoopSessionUsage } from './loop-session-usage'
 import { LoopStore } from './loop-store'
@@ -98,7 +98,7 @@ export async function resolveLoopTargets(
 
 function createEvidenceTools(
   store: Store,
-  assessRubric: LoopEvidenceTools['assessRubric']
+  rubrics: Pick<LoopRubricAssessor, 'assess' | 'compare'>
 ): LoopEvidenceTools {
   const usage: LoopUsageDeps = {
     isSshWorktree: (worktreeId) => {
@@ -119,7 +119,8 @@ function createEvidenceTools(
     diffTrees: diffSnapshots,
     runCheck: (config, target, signal) => runLoopCheck({ config }, target, undefined, signal),
     evaluate: evaluateIteration,
-    assessRubric,
+    assessRubric: rubrics.assess,
+    compareVersions: rubrics.compare,
     ...createLoopSessionUsage(usage),
     readUsage: (paneKey, worktreeId, agent) => readUsageTotals(paneKey, worktreeId, agent, usage),
     readUsageLimit: (agent) =>
@@ -152,7 +153,7 @@ export function startLoops(
     ledger,
     now: Date.now
   })
-  const tools = createEvidenceTools(store, rubricAssessor.assess)
+  const tools = createEvidenceTools(store, rubricAssessor)
   const service = new LoopService({
     store: loopStore,
     runtime,

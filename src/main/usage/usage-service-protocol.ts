@@ -1,7 +1,7 @@
-import type { AutomationRunUsage } from '../../shared/automations-types'
 import type { Repo } from '../../shared/repo-types'
 import type { WorktreeMeta } from '../../shared/worktree/meta-types'
 import type { AutomationUsageLookupInput } from '../claude-usage/claude-usage-automation-attribution'
+import type { AutomationSessionUsage } from './provider-session-cost'
 
 export const USAGE_UTILITY_PROCESS_NAME = 'Quirky Usage Backend'
 export const USAGE_SERVICE_ENTRY_FILENAME = 'usage-service-entry.js'
@@ -30,7 +30,7 @@ export type UsageServiceEndpoint = {
 }
 
 export type AutomationUsageClient = {
-  getAutomationRunUsage(input: AutomationUsageLookupInput): Promise<AutomationRunUsage>
+  getAutomationRunUsage(input: AutomationUsageLookupInput): Promise<AutomationSessionUsage>
 }
 
 export function automationUsageClient(
@@ -40,7 +40,10 @@ export function automationUsageClient(
   return {
     async getAutomationRunUsage(input) {
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Only the typed usage provider answers this private method.
-      return (await endpoint.call(`${provider}:getAutomationRunUsage`, input)) as AutomationRunUsage
+      return (await endpoint.call(
+        `${provider}:getAutomationRunUsage`,
+        input
+      )) as AutomationSessionUsage
     }
   }
 }

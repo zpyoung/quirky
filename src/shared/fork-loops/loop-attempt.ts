@@ -8,16 +8,16 @@ import {
 } from '../../packages/plugin-sdk/attempt-history'
 import { stripAnsiEscapeSequences } from '../ansi-escape-sequences'
 import { sanitizeCrashReportString } from '../crash-report-redaction'
-import { stripCredentialsFromMessage } from '../git-remote-error'
 import { agentUsageQualitySchema } from '../plugins/agent-usage'
 import { sha256 } from '../sha256'
 import { stripUnsafeDisplayCharacters } from '../skill-display-text'
+import { withoutKnownCredentials } from './loop-credential-redaction'
 import type { CheckOutcome } from './loop-types'
 
-export const LOOP_ATTEMPT_VERSION = 1
-export const LOOP_ATTEMPT_TEXT_MAX_LENGTH = 200
-export const LOOP_ATTEMPT_OBSERVATION_LIMIT = 20
-export const LOOP_ATTEMPT_EVIDENCE_LIMIT = 16
+const LOOP_ATTEMPT_VERSION = 1
+const LOOP_ATTEMPT_TEXT_MAX_LENGTH = 200
+const LOOP_ATTEMPT_OBSERVATION_LIMIT = 20
+const LOOP_ATTEMPT_EVIDENCE_LIMIT = 16
 
 // Redaction reads no further, so a huge line can't block the process.
 const SCANNED_TEXT_CHARS = 20_000
@@ -28,20 +28,16 @@ const CHECK_TAIL_CHARS = 4000
 
 const IDENTIFIER = /^[A-Za-z0-9][A-Za-z0-9:._-]{0,127}$/
 const DIGEST = /^[0-9a-f]{64}$/
-// The crash redactor misses prefixed names such as GITHUB_TOKEN, command flags and web tokens.
+// The crash redactor misses prefixed names such as GITHUB_TOKEN and command flags.
 const SECRET_ASSIGNMENT =
   /([A-Za-z0-9_-]{0,64}(?:token|secret|passw(?:or)?d|credential|authorization|cookie|api[_-]?key|access[_-]?key)[A-Za-z0-9_-]{0,64}\\?["']?\s*(?:=>|[:=])\s*|--?[A-Za-z0-9-]{0,64}(?:token|secret|password|api-?key)\s+)(?:(?:Bearer|Basic|Token)\s+)?(?:"[^"]*"|'[^']*'|[^\s,;&]+)/gi
-const WEB_TOKEN = /\beyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}(?:\.[A-Za-z0-9_-]*)?/g
-// Stripe, npm, Hugging Face and Google keys.
-const PROVIDER_TOKEN =
-  /\b(?:[rs]k_(?:live|test)_[A-Za-z0-9]{10,}|(?:npm|hf)_[A-Za-z0-9]{30,}|AIza[A-Za-z0-9_-]{30,}|ya29\.[A-Za-z0-9_-]{10,})/g
 
 const CountSchema = z.number().int().nonnegative()
 const IdentifierSchema = z.string().regex(IDENTIFIER)
 const TextSchema = z.string().min(1).max(LOOP_ATTEMPT_TEXT_MAX_LENGTH)
 const ReliabilitySchema = z.enum(['stable', 'noisy'])
 
-export const LoopAttemptObservationSchema = z.object({
+const LoopAttemptObservationSchema = z.object({
   /** Stable across attempts, so a pass can be compared with a later failure. */
   id: IdentifierSchema,
   source: z.enum(['check', 'evaluator', 'measure', 'constraint']),
@@ -51,7 +47,7 @@ export const LoopAttemptObservationSchema = z.object({
 })
 export type LoopAttemptObservation = z.infer<typeof LoopAttemptObservationSchema>
 
-export const LoopAttemptMeasurementSchema = z.object({
+const LoopAttemptMeasurementSchema = z.object({
   value: z.number(),
   unit: TextSchema,
   reliability: ReliabilitySchema,
@@ -62,20 +58,20 @@ export const LoopAttemptMeasurementSchema = z.object({
 })
 export type LoopAttemptMeasurement = z.infer<typeof LoopAttemptMeasurementSchema>
 
-export const LoopAttemptClaimsSchema = z.object({
+const LoopAttemptClaimsSchema = z.object({
   hypothesis: TextSchema.nullable(),
   approach: TextSchema.nullable()
 })
 export type LoopAttemptClaims = z.infer<typeof LoopAttemptClaimsSchema>
 
-export const LoopAttemptScopeSchema = z.object({
+const LoopAttemptScopeSchema = z.object({
   objectiveRevision: IdentifierSchema,
   queueItemId: IdentifierSchema.nullable(),
   measureDefinition: IdentifierSchema.nullable()
 })
 export type LoopAttemptScope = z.infer<typeof LoopAttemptScopeSchema>
 
-export const LoopAttemptEvidenceSchema = z.object({
+const LoopAttemptEvidenceSchema = z.object({
   kind: z.enum(['output', 'check', 'evaluator', 'tree', 'checkpoint']),
   ref: IdentifierSchema
 })
@@ -159,22 +155,22 @@ function digest(value: string): string {
   ).join('')
 }
 
-/** One redacted line of at most 200 characters, or null when nothing readable is left. */
-export function redactLoopAttemptText(value: string | null): string | null {
+/** One redacted line of at most `maxLength` characters, or null when nothing readable is left. */
+export function redactLoopAttemptText(
+  value: string | null,
+  maxLength = LOOP_ATTEMPT_TEXT_MAX_LENGTH
+): string | null {
   if (value === null) {
     return null
   }
   const line = stripUnsafeDisplayCharacters(
     stripAnsiEscapeSequences(value.slice(0, SCANNED_TEXT_CHARS)).replace(/\s+/g, ' ')
   ).trim()
-  const redacted = stripCredentialsFromMessage(line)
-    .replace(WEB_TOKEN, '[redacted-secret]')
-    .replace(PROVIDER_TOKEN, '[redacted-secret]')
-    .replace(SECRET_ASSIGNMENT, '$1[redacted]')
+  const redacted = withoutKnownCredentials(line).replace(SECRET_ASSIGNMENT, '$1[redacted]')
   // Shortened last, so a token can't be cut to a length its pattern misses.
   return (
     sanitizeCrashReportString(redacted, Number.POSITIVE_INFINITY)
-      .slice(0, LOOP_ATTEMPT_TEXT_MAX_LENGTH)
+      .slice(0, maxLength)
       // Half of a character cut in two would change when stored.
       .replace(/[\uD800-\uDBFF]$/, '')
       .trim() || null

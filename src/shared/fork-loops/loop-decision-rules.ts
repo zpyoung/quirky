@@ -1,5 +1,6 @@
 import type { ObjectiveRevision } from './adaptive-objective'
 import type { LoopObservation } from './adaptive-observation'
+import type { VersionComparison } from './adaptive-version-comparison'
 import type { LoopBudgetGate } from './loop-budget-gate'
 import type {
   HoldSignals,
@@ -34,7 +35,7 @@ export type AdaptiveDecisionContext = {
   reviewedHitsThrough: number
 }
 
-export type ObservationReason = 'baseline' | 'verify' | 'confirm' | 'sample'
+export type ObservationReason = 'baseline' | 'verify' | 'confirm' | 'sample' | 'compare'
 
 export type LoopAction =
   | {
@@ -53,6 +54,8 @@ export type LoopAction =
       reason: ObservationReason
       /** A pending item to take first, so its baseline is filed under it. */
       claim?: { queueItemId: string }
+      /** Set with the reason `compare`. */
+      compare?: VersionComparison
     }
   /** Adaptive loops only: the item in flight is proven, so the queue may move on. */
   | { kind: 'finish-item'; queueItemId: string }

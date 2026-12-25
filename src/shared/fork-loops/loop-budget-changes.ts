@@ -5,7 +5,7 @@ import type { LoopConfig } from './loop-types'
 const MS_PER_MINUTE = 60_000
 
 /** One limit made looser. `null` is no limit. */
-export type LoopLimitRelaxation =
+type LoopLimitRelaxation =
   | { kind: 'limit'; dimension: keyof BudgetLimits; from: number; to: number | null }
   | { kind: 'final-reserve'; dimension: BudgetAmount; from: number; to: number }
   | { kind: 'strict'; dimension: BudgetAmount; from: true; to: false }

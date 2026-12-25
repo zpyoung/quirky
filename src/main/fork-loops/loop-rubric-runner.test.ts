@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { LoopCallUsage } from './loop-call-meter'
 import type { LoopEvaluatorCli } from './loop-evaluator'
+import { parseRubricAnswers } from './loop-rubric-prompt'
 import { askRubricAssessor } from './loop-rubric-runner'
 import { scored, scriptedAssessor } from './loop-rubric.test-support'
 
@@ -10,6 +11,7 @@ function ask(cli: LoopEvaluatorCli, signal = new AbortController().signal) {
     cli,
     binary: 'claude',
     buildPrompt: (nonce) => `RESULT-${nonce}: {}`,
+    readAnswers: parseRubricAnswers,
     grant: { maxCostUsd: 0.25, report: (usage) => reported.push(usage) },
     signal
   })
@@ -33,6 +35,7 @@ describe('askRubricAssessor', () => {
     expect(jsonResult).toBe(true)
     expect(args[args.indexOf('--tools') + 1]).toBe('')
     expect(args[args.indexOf('--max-budget-usd') + 1]).toBe('0.25')
+    expect(args).toContain('--no-session-persistence')
   })
 
   it.each<[string, LoopEvaluatorCli['run'], string]>([

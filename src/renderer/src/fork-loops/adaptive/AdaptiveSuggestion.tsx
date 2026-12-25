@@ -7,6 +7,7 @@ import type { LoopObjectiveDraft } from '../../../../shared/fork-loops/adaptive-
 import type { AdaptiveLoopConfig } from '../../../../shared/fork-loops/adaptive-objective'
 import type { LoopCaps } from '../../../../shared/fork-loops/loop-types'
 import { goalText } from './adaptive-goal-text'
+import { planSentences } from './AdaptivePlanPreview'
 import type { KeptSetting, ObjectiveSuggestion } from './apply-objective-suggestion'
 
 const SPINNER_DELAY_MS = 200
@@ -81,6 +82,7 @@ function SuggestionCard({
 }): React.JSX.Element {
   const missing = suggestion.notSuggested.flatMap((setting) => notSuggestedLabel(setting) ?? [])
   const title = translate('fork.loops.adaptive.suggest.title', 'Suggested settings')
+  const { label, hint } = goalText(suggestion.adaptive.objective.kind)
   return (
     <SecuritySurface>
       <section
@@ -88,9 +90,7 @@ function SuggestionCard({
         className="space-y-3 rounded-md border border-border bg-card p-3 text-card-foreground"
       >
         <h4 className="text-xs font-medium">{title}</h4>
-        <p className="text-xs text-muted-foreground">
-          {goalText(suggestion.adaptive.objective.kind).hint}
-        </p>
+        <p className="text-xs text-muted-foreground">{`${label}: ${hint}`}</p>
         <ul className="space-y-2">
           {commandsOf(suggestion.adaptive).map((command) => (
             <li key={command} className="space-y-1">
@@ -103,6 +103,13 @@ function SuggestionCard({
                   'This command will run in the workspace.'
                 )}
               </p>
+            </li>
+          ))}
+        </ul>
+        <ul className="space-y-1 text-xs text-muted-foreground">
+          {planSentences(suggestion.adaptive).map((sentence) => (
+            <li key={sentence} className="break-words">
+              {sentence}
             </li>
           ))}
         </ul>

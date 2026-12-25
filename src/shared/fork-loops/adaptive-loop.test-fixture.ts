@@ -63,6 +63,25 @@ export function makeReading(value: number): NonNullable<ObjectiveExplanation['cu
   return { value, unit: 'ms', readings: 2, iteration: 1, input: null, observations: [1] }
 }
 
+/** Two checks nobody named, as the setup form and `--check` make them. */
+export const unlabelledObjective: CompleteObjective = {
+  kind: 'complete',
+  signals: [
+    {
+      id: 'check-1',
+      required: true,
+      runWhen: 'every-iteration',
+      probe: { kind: 'command', command: 'pnpm test parser', timeoutSeconds: 60 }
+    },
+    {
+      id: 'condition-1',
+      required: true,
+      runWhen: 'every-iteration',
+      probe: { kind: 'evaluator', condition: 'No test was skipped' }
+    }
+  ]
+}
+
 /** A running loop with a goal; `explanation` null means the host has decided nothing yet. */
 export function makeAdaptiveLoop(
   objective: LoopObjective,

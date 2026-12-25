@@ -1,8 +1,7 @@
 import { translate } from '@/i18n/i18n'
 import { CheckboxField, TextField } from '../LoopSetupAdvancedFields'
-import type { GoalFieldsProps } from './MetricGoalFields'
+import type { RubricGoalFieldsProps } from './MetricGoalFields'
 import { RubricCriteriaFields } from './RubricCriteriaFields'
-import { UnavailableSettingRow } from './UnavailableSettingRow'
 
 export function CompleteGoalFields({
   draft,
@@ -11,10 +10,7 @@ export function CompleteGoalFields({
   idPrefix,
   hostJudgesRubrics,
   rubricProblem
-}: GoalFieldsProps & {
-  hostJudgesRubrics: boolean
-  rubricProblem: string | null
-}): React.JSX.Element {
+}: RubricGoalFieldsProps): React.JSX.Element {
   return (
     <div className="space-y-4">
       <TextField
@@ -66,23 +62,15 @@ export function CompleteGoalFields({
         value={draft.judgedCondition}
         onChange={(judgedCondition) => update({ judgedCondition })}
       />
-      {hostJudgesRubrics || draft.rubric.kind !== 'none' ? (
-        <RubricCriteriaFields
-          rubric={draft.rubric}
-          error={errors.has('rubric')}
-          problem={rubricProblem}
-          idPrefix={idPrefix}
-          onChange={(rubric) => update({ rubric })}
-        />
-      ) : (
-        <UnavailableSettingRow
-          label={translate('fork.loops.adaptive.rubric.title', 'Rubric')}
-          reason={translate(
-            'fork.loops.adaptive.rubric.hostTooOld',
-            "This host's Quirky version can't judge a rubric. Update Quirky on the host."
-          )}
-        />
-      )}
+      <RubricCriteriaFields
+        rubric={draft.rubric}
+        comparesVersions={false}
+        hostJudgesRubrics={hostJudgesRubrics}
+        errors={errors}
+        problem={rubricProblem}
+        idPrefix={idPrefix}
+        onChange={(rubric) => update({ rubric })}
+      />
     </div>
   )
 }

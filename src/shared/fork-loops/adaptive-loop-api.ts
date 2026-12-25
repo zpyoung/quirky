@@ -59,7 +59,7 @@ export const LoopDraftObjectiveParamsSchema = z
     prompt: z.string().min(1).max(LOOP_DRAFT_PROMPT_LIMIT)
   })
   .strict()
-export type LoopDraftObjectiveParams = z.infer<typeof LoopDraftObjectiveParamsSchema>
+type LoopDraftObjectiveParams = z.infer<typeof LoopDraftObjectiveParamsSchema>
 
 /** A suggestion to edit. Nothing in it applies, or runs, until a person starts the loop. */
 export type LoopObjectiveDraft =

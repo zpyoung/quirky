@@ -1,22 +1,38 @@
+import { randomUUID } from 'node:crypto'
 import { z } from 'zod'
 import {
   emptyBudget,
   foldBudget,
-  summarizeBudget,
   type BudgetEvent,
   type BudgetGrantContent,
   type BudgetOutcome,
   type BudgetRecord,
-  type BudgetState,
-  type BudgetSummary
+  type BudgetState
 } from '../../packages/plugin-sdk/budget-reservations'
+import { LoopBudgetConfigSchema } from '../../shared/fork-loops/loop-budget-config'
 import type { LoopBudgetEventView } from '../../shared/fork-loops/loop-budget-report'
 import {
   loopBudgetTerms,
   MICROS_PER_DOLLAR,
   toMicros
 } from '../../shared/fork-loops/loop-budget-terms'
+import { LoopCapsSchema } from '../../shared/fork-loops/loop-types'
 import type Database from '../sqlite/sync-database'
+import { withEarlierSpending } from './loop-budget-carry'
+import {
+  budgetGrantFromJson,
+  budgetRecordFromJson,
+  budgetSourceFromJson,
+  underLimits
+} from './loop-budget-records'
+import {
+  LOOP_ALLOWANCE_ID,
+  loopBudgetTotals,
+  withLoopTerms,
+  type LoopBudgetRead,
+  type LoopOperationNote,
+  type StoredLoopOperation
+} from './loop-budget-state'
 import {
   LOOP_READ_COLUMNS,
   LoopStoreError,
@@ -24,19 +40,23 @@ import {
   type LoopDatabase,
   type StoredLoop
 } from './loop-database'
-import {
-  budgetGrantFromJson,
-  budgetRecordFromJson,
-  budgetSourceFromJson,
-  underLimits
-} from './loop-budget-records'
 
-/** A loop has one allowance. Nested ones wait for work that shares it. */
-export const LOOP_ALLOWANCE_ID = 'loop'
 export const REFUSALS_KEPT = 200
+/** Loops whose parsed ledger stays in memory; reading a long one again takes tens of ms. */
+const LEDGERS_CACHED = 16
 
 const AllowanceRowSchema = z.object({ allowance_json: z.string() })
-const AllowanceSchema = z.object({ state: z.enum(['open', 'closed']) })
+const LimitSettingsSchema = z.object({
+  caps: LoopCapsSchema,
+  budget: LoopBudgetConfigSchema.optional()
+})
+const AllowanceSchema = z.object({
+  state: z.enum(['open', 'closed']),
+  /** New with every write, so a cached copy is known to be current. */
+  revision: z.string().optional(),
+  /** The limits a loop had when it stopped being adaptive, until it is adaptive again. */
+  limitsWhenLeft: LimitSettingsSchema.optional()
+})
 const OperationRowSchema = z.object({
   op_id: z.string(),
   n: z.number().nullable(),
@@ -54,29 +74,16 @@ const EventRowSchema = z.object({
   detail: z.string()
 })
 const NextSeqSchema = z.object({ next: z.number() })
-const UnmeasuredIterationSchema = z.object({ n: z.number(), attempt: z.number() })
 
-/** Which attempt an operation belongs to, and why it was funded. */
-export type LoopOperationNote = {
-  n: number | null
-  attempt: number | null
-  rule?: string
-  explanation?: string
-}
+type LoopLimitSettings = z.infer<typeof LimitSettingsSchema>
 
-export type StoredLoopOperation = {
-  opId: string
-  n: number | null
-  attempt: number | null
-  explanation: string | null
-  createdAt: number
-}
-
-export type LoopBudgetRead = {
-  state: BudgetState
-  /** False until the loop's first write; `state` is then what that write would open. */
-  opened: boolean
-  operations: readonly StoredLoopOperation[]
+/** A loop's ledger as its rows hold it, before the loop's current limits apply. */
+type StoredLedger = Pick<BudgetState, 'sources' | 'grants'> & {
+  phase: 'open' | 'closed'
+  revision: string | undefined
+  limitsWhenLeft: LoopLimitSettings | undefined
+  records: Record<string, BudgetRecord>
+  operations: StoredLoopOperation[]
 }
 
 type By = LoopBudgetEventView['by']
@@ -88,6 +95,10 @@ export type LoopBudgetTransaction = {
   readonly state: BudgetState
   /** The rows this transaction started from. */
   readonly operations: readonly StoredLoopOperation[]
+  /** What the last `leave` kept; undefined while the loop is adaptive. */
+  readonly limitsWhenLeft: LoopLimitSettings | undefined
+  /** Keeps the limits of a loop that stops being adaptive; undefined once it is adaptive again. */
+  leave(limits: LoopLimitSettings | undefined): void
   fold(event: BudgetEvent, note?: LoopOperationNote): BudgetOutcome
   /** Replaces the state with one derived from it outside the SDK's admission rules. */
   replace(state: BudgetState, note?: { opId: string } & LoopOperationNote): void
@@ -95,140 +106,18 @@ export type LoopBudgetTransaction = {
   refused(detail: string): void
 }
 
-function totalsOf(state: BudgetState): BudgetSummary {
-  const totals = summarizeBudget(state, LOOP_ALLOWANCE_ID)
-  if (!totals) {
-    throw new Error('The loop budget has no allowance')
-  }
-  return totals
-}
-
-function withTerms(state: BudgetState, loop: StoredLoop, phase: 'open' | 'closed'): BudgetState {
-  return {
-    ...state,
-    allowances: {
-      [LOOP_ALLOWANCE_ID]: {
-        id: LOOP_ALLOWANCE_ID,
-        parentId: null,
-        state: phase,
-        ...loopBudgetTerms(loop.config),
-        deadlineAt: null,
-        opening: LOOP_ALLOWANCE_ID
-      }
-    }
-  }
-}
-
-/** Runs `change` with no limits, for spending that has already happened. */
-export function recordPastSpending(
-  state: BudgetState,
-  change: (state: BudgetState) => BudgetState
-): BudgetState {
-  const allowance = state.allowances[LOOP_ALLOWANCE_ID]
-  if (!allowance) {
-    throw new Error('The loop budget has no allowance')
-  }
-  const unlimited = { ...allowance, state: 'open' as const, limits: {}, strict: [] }
-  const changed = change({ ...state, allowances: { [LOOP_ALLOWANCE_ID]: unlimited } })
-  return { ...changed, allowances: state.allowances }
-}
-
-/** Folds events that must all be accepted; a refusal is a bug in the caller. */
-export function foldAll(state: BudgetState, events: readonly BudgetEvent[]): BudgetState {
-  return events.reduce((current, event) => {
-    const { state: next, outcome } = foldBudget(current, event)
-    if (!outcome.ok) {
-      throw new Error(`Loop budget refused ${event.type}: ${outcome.reason}`)
-    }
-    return next
-  }, state)
-}
-
-/** What the row says was spent, unless it is only this ledger's own total with its rounding. */
-function rowMicros({ costUsd }: StoredLoop, spentMicros: number): number {
-  return costUsd === null || costUsd === spentMicros / MICROS_PER_DOLLAR
-    ? spentMicros
-    : toMicros(costUsd)
-}
-
-/** How many unmeasured iterations earlier carried operations stand for, as their digests say. */
-function unmeasuredAlreadyCarried(carried: readonly BudgetRecord[]): number {
-  return carried.reduce(
-    (sum, { request }) => sum + Number(/^unmeasured:(\d+)$/.exec(request.digest)?.[1] ?? 0),
-    0
-  )
-}
-
-/**
- * Carries over what a loop spent that its ledger never saw. An iteration whose cost nobody
- * measured leaves the operation uncertain, so a cost cap asks instead of counting it as free.
- */
-function withEarlierSpending(
-  db: Database.Database,
-  loop: StoredLoop,
-  { state, operations }: Pick<LoopBudgetRead, 'state' | 'operations'>,
-  now: number
-): { state: BudgetState; opId: string | null } {
-  const totals = totalsOf(state)
-  const iterations = Math.max(0, loop.iterationsCompleted - totals.iterations.used)
-  const activeMs = Math.max(0, Math.round(loop.activeMs) - (totals.activeMs.spent ?? 0))
-  const spentMicros = totals.spentMicros ?? 0
-  const costMicros = Math.max(0, rowMicros(loop, spentMicros) - spentMicros)
-  const carried = Object.values(state.operations).filter(({ request }) =>
-    request.opId.startsWith(`loop:${loop.id}:carry:`)
-  )
-  const paid = new Set(operations.map(({ n, attempt }) => `${n}.${attempt}`))
-  const unpaid = db
-    .prepare(
-      `SELECT n, attempt FROM iterations
-       WHERE loop_id = ? AND ended_at IS NOT NULL AND prompt_sent <> '' AND cost_usd IS NULL`
+function readUnderTerms(stored: StoredLedger, loop: StoredLoop): LoopBudgetRead {
+  const { limits } = loopBudgetTerms(loop.config)
+  const { records, sources, grants, phase, operations } = stored
+  const state = {
+    ...emptyBudget(),
+    sources,
+    grants,
+    operations: Object.fromEntries(
+      Object.entries(records).map(([opId, record]) => [opId, underLimits(record, limits)])
     )
-    .all(loop.id)
-    .map((raw) => UnmeasuredIterationSchema.parse(raw))
-    .filter(({ n, attempt }) => !paid.has(`${n}.${attempt}`))
-  const unmeasured = Math.max(0, unpaid.length - unmeasuredAlreadyCarried(carried))
-  if (iterations === 0 && activeMs === 0 && costMicros === 0 && unmeasured === 0) {
-    return { state, opId: null }
   }
-  const opId = `loop:${loop.id}:carry:r${carried.length}`
-  const isKnown = unmeasured === 0
-  const next = recordPastSpending(state, (unlimited) =>
-    foldAll(unlimited, [
-      {
-        type: 'reserve',
-        now,
-        operation: {
-          opId,
-          digest: `unmeasured:${unmeasured}`,
-          allowanceId: LOOP_ALLOWANCE_ID,
-          kind: 'worker',
-          pool: 'work',
-          round: null,
-          slots: 1,
-          uses: { iterations },
-          metered: true,
-          bound: { costMicros: null, activeMs: null },
-          boundKind: { costMicros: 'none', activeMs: 'none' }
-        }
-      },
-      { type: 'dispatch', opId, now },
-      { type: 'bind', opId, sourceKey: opId, baselineMicros: 0 },
-      ...(costMicros === 0 && !isKnown
-        ? []
-        : [
-            {
-              type: 'observe' as const,
-              sourceKey: opId,
-              cumulativeMicros: costMicros,
-              quality: isKnown ? ('estimated' as const) : ('partial' as const),
-              final: isKnown,
-              opId
-            }
-          ]),
-      { type: 'finish', opId, quality: isKnown ? 'estimated' : 'partial', activeMs }
-    ])
-  )
-  return { state: next, opId }
+  return { opened: true, state: withLoopTerms(state, loop, phase), operations }
 }
 
 /**
@@ -236,6 +125,8 @@ function withEarlierSpending(
  * one immediate transaction, so two connections can't both get the last allowance.
  */
 export class LoopBudgetStore {
+  private readonly ledgers = new Map<string, StoredLedger>()
+
   constructor(
     private readonly database: Pick<LoopDatabase, 'connection' | 'write'>,
     private readonly now: () => number = Date.now
@@ -243,7 +134,7 @@ export class LoopBudgetStore {
 
   read(loop: StoredLoop): LoopBudgetRead {
     const db = this.database.connection()
-    const loaded = this.load(db, loop)
+    const loaded = this.readStored(this.load(db, loop.id), loop)
     return loaded.opened
       ? loaded
       : { ...loaded, state: withEarlierSpending(db, loop, loaded, this.now()).state }
@@ -278,9 +169,12 @@ export class LoopBudgetStore {
         throw new LoopStoreError('loop_not_found', `Loop ${loopId} not found`)
       }
       const loop = toStoredLoop(row)
-      const before = this.load(db, loop)
+      const stored = this.load(db, loopId)
+      const before = this.readStored(stored, loop)
       const notes = new Map<string, LoopOperationNote>()
       let { state } = before
+      let limitsWhenLeft = stored?.limitsWhenLeft
+      let hasGrant = false
       const now = this.now()
       const event = (kind: 'granted' | 'refused', detail: string, by: By, grant: string | null) =>
         this.appendEvent(db, loopId, { at: now, kind, detail, by, grant })
@@ -290,6 +184,12 @@ export class LoopBudgetStore {
         operations: before.operations,
         get state() {
           return state
+        },
+        get limitsWhenLeft() {
+          return limitsWhenLeft
+        },
+        leave: (limits) => {
+          limitsWhenLeft = limits
         },
         fold: (budgetEvent, note) => {
           const folded = foldBudget(state, budgetEvent)
@@ -305,26 +205,23 @@ export class LoopBudgetStore {
             notes.set(note.opId, note)
           }
         },
-        granted: (grant, detail, by) =>
-          event('granted', detail, by, grant && JSON.stringify({ ...grant, at: now })),
+        granted: (grant, detail, by) => {
+          hasGrant = true
+          event('granted', detail, by, grant && JSON.stringify({ ...grant, at: now }))
+        },
         refused: (detail) => event('refused', detail, 'host', null)
       }
       if (!before.opened || loop.config.adaptive) {
         const opening = withEarlierSpending(db, loop, before, now)
-        transaction.replace(
-          opening.state,
-          opening.opId === null
-            ? undefined
-            : {
-                opId: opening.opId,
-                n: null,
-                attempt: null,
-                explanation: 'Spent before the loop had a budget.'
-              }
-        )
+        state = opening.state
+        opening.notes.forEach((note, opId) => notes.set(opId, note))
       }
       const result = operation(transaction)
-      this.save(db, loop, before, state, notes)
+      const isLeft = limitsWhenLeft !== stored?.limitsWhenLeft
+      if (!before.opened || isLeft || hasGrant || state !== before.state) {
+        const ledger = this.save(db, loop, { stored, before, state, notes, limitsWhenLeft })
+        this.remember(loopId, hasGrant ? null : ledger)
+      }
       return result
     })
   }
@@ -360,55 +257,53 @@ export class LoopBudgetStore {
       .get(loopId, LOOP_ALLOWANCE_ID)
   }
 
-  private load(db: Database.Database, loop: StoredLoop): LoopBudgetRead {
-    const allowance = this.allowanceRow(db, loop.id)
+  /** Null until the loop's first write. */
+  private load(db: Database.Database, loopId: string): StoredLedger | null {
+    const allowance = this.allowanceRow(db, loopId)
     if (allowance === undefined) {
-      return { state: withTerms(emptyBudget(), loop, 'open'), opened: false, operations: [] }
+      return null
     }
-    const { state } = AllowanceSchema.parse(
-      JSON.parse(AllowanceRowSchema.parse(allowance).allowance_json)
-    )
+    const {
+      state: phase,
+      revision,
+      limitsWhenLeft
+    } = AllowanceSchema.parse(JSON.parse(AllowanceRowSchema.parse(allowance).allowance_json))
+    const cached = this.ledgers.get(loopId)
+    if (cached && revision !== undefined && cached.revision === revision) {
+      return cached
+    }
     const rows = db
       .prepare(
         `SELECT op_id, n, attempt, record_json, explanation, created_at
          FROM loop_budget_operations WHERE loop_id = ? ORDER BY created_at ASC, rowid ASC`
       )
-      .all(loop.id)
+      .all(loopId)
       .map((raw) => OperationRowSchema.parse(raw))
     const sources = db
       .prepare('SELECT source_key, source_json FROM loop_budget_sources WHERE loop_id = ?')
-      .all(loop.id)
+      .all(loopId)
       .map((raw) => SourceRowSchema.parse(raw))
     const grants = db
       .prepare(
         `SELECT at, kind, by_kind, grant_json, detail FROM loop_budget_events
          WHERE loop_id = ? AND grant_json IS NOT NULL ORDER BY seq ASC`
       )
-      .all(loop.id)
+      .all(loopId)
       .flatMap((raw) => {
         const { grant_json: grant } = EventRowSchema.parse(raw)
         return grant === null ? [] : [budgetGrantFromJson(grant)]
       })
-    const { limits } = loopBudgetTerms(loop.config)
-    return {
-      opened: true,
-      state: withTerms(
-        {
-          ...emptyBudget(),
-          operations: Object.fromEntries(
-            rows.map((row) => [
-              row.op_id,
-              underLimits(budgetRecordFromJson(row.record_json), limits)
-            ])
-          ),
-          sources: Object.fromEntries(
-            sources.map((row) => [row.source_key, budgetSourceFromJson(row.source_json)])
-          ),
-          grants
-        },
-        loop,
-        state
+    const ledger: StoredLedger = {
+      phase,
+      revision,
+      limitsWhenLeft,
+      records: Object.fromEntries(
+        rows.map((row) => [row.op_id, budgetRecordFromJson(row.record_json)])
       ),
+      sources: Object.fromEntries(
+        sources.map((row) => [row.source_key, budgetSourceFromJson(row.source_json)])
+      ),
+      grants,
       operations: rows.map((row) => ({
         opId: row.op_id,
         n: row.n,
@@ -417,23 +312,52 @@ export class LoopBudgetStore {
         createdAt: row.created_at
       }))
     }
+    this.remember(loopId, ledger)
+    return ledger
+  }
+
+  /** The newest revision wins; one that was rolled back matches no row and is read again. */
+  private remember(loopId: string, ledger: StoredLedger | null): void {
+    this.ledgers.delete(loopId)
+    if (ledger) {
+      this.ledgers.set(loopId, ledger)
+    }
+    const [oldest] = this.ledgers.keys()
+    if (oldest !== undefined && this.ledgers.size > LEDGERS_CACHED) {
+      this.ledgers.delete(oldest)
+    }
+  }
+
+  private readStored(stored: StoredLedger | null, loop: StoredLoop): LoopBudgetRead {
+    return stored
+      ? readUnderTerms(stored, loop)
+      : { state: withLoopTerms(emptyBudget(), loop, 'open'), opened: false, operations: [] }
   }
 
   private save(
     db: Database.Database,
     loop: StoredLoop,
-    before: LoopBudgetRead,
-    state: BudgetState,
-    notes: ReadonlyMap<string, LoopOperationNote>
-  ): void {
-    const phase = state.allowances[LOOP_ALLOWANCE_ID]?.state ?? 'open'
-    if (!before.opened || phase !== before.state.allowances[LOOP_ALLOWANCE_ID]?.state) {
-      db.prepare(
-        `INSERT INTO loop_budget_allowances (loop_id, allowance_id, allowance_json) VALUES (?, ?, ?)
-         ON CONFLICT (loop_id, allowance_id) DO UPDATE SET allowance_json = excluded.allowance_json`
-      ).run(loop.id, LOOP_ALLOWANCE_ID, JSON.stringify({ state: phase }))
+    change: {
+      stored: StoredLedger | null
+      before: LoopBudgetRead
+      state: BudgetState
+      notes: ReadonlyMap<string, LoopOperationNote>
+      limitsWhenLeft: LoopLimitSettings | undefined
     }
-    this.saveOperations(db, loop.id, before.state.operations, state.operations, notes)
+  ): StoredLedger {
+    const { stored, before, state, notes, limitsWhenLeft } = change
+    const phase = state.allowances[LOOP_ALLOWANCE_ID]?.state ?? 'open'
+    const revision = randomUUID()
+    db.prepare(
+      `INSERT INTO loop_budget_allowances (loop_id, allowance_id, allowance_json) VALUES (?, ?, ?)
+       ON CONFLICT (loop_id, allowance_id) DO UPDATE SET allowance_json = excluded.allowance_json`
+    ).run(
+      loop.id,
+      LOOP_ALLOWANCE_ID,
+      JSON.stringify({ state: phase, revision, ...(limitsWhenLeft ? { limitsWhenLeft } : {}) })
+    )
+    const createdAt = this.now()
+    this.saveOperations(db, loop.id, before.state.operations, state.operations, notes, createdAt)
     const upsertSource = db.prepare(
       `INSERT INTO loop_budget_sources (loop_id, source_key, source_json) VALUES (?, ?, ?)
        ON CONFLICT (loop_id, source_key) DO UPDATE SET source_json = excluded.source_json`
@@ -444,6 +368,28 @@ export class LoopBudgetStore {
       }
     }
     this.saveTotals(db, loop, before.state, state)
+    const added = Object.keys(state.operations).flatMap((opId) => {
+      const { n = null, attempt = null, explanation = null } = notes.get(opId) ?? {}
+      return before.state.operations[opId] ? [] : [{ opId, n, attempt, explanation, createdAt }]
+    })
+    return {
+      phase,
+      revision,
+      limitsWhenLeft,
+      sources: state.sources,
+      grants: state.grants,
+      // a record nobody changed keeps its stored form, which the loop's limits may have reopened
+      records: Object.fromEntries(
+        Object.entries(state.operations).map(([opId, record]) => [
+          opId,
+          before.state.operations[opId] === record ? (stored?.records[opId] ?? record) : record
+        ])
+      ),
+      operations: [
+        ...before.operations.filter(({ opId }) => state.operations[opId]),
+        ...added
+      ].toSorted((a, b) => a.createdAt - b.createdAt)
+    }
   }
 
   private saveOperations(
@@ -451,9 +397,9 @@ export class LoopBudgetStore {
     loopId: string,
     before: Record<string, BudgetRecord>,
     after: Record<string, BudgetRecord>,
-    notes: ReadonlyMap<string, LoopOperationNote>
+    notes: ReadonlyMap<string, LoopOperationNote>,
+    now: number
   ): void {
-    const now = this.now()
     const upsert = db.prepare(
       `INSERT INTO loop_budget_operations
          (loop_id, op_id, n, attempt, state, record_json, rule_id, explanation, created_at, updated_at)
@@ -493,8 +439,8 @@ export class LoopBudgetStore {
     before: BudgetState,
     after: BudgetState
   ): void {
-    const totals = totalsOf(after)
-    const earlier = totalsOf(before)
+    const totals = loopBudgetTotals(after)
+    const earlier = loopBudgetTotals(before)
     const spentMs = totals.activeMs.spent ?? 0
     const isAdaptive = loop.config.adaptive !== undefined
     const activeMs = isAdaptive ? spentMs : loop.activeMs + spentMs - (earlier.activeMs.spent ?? 0)

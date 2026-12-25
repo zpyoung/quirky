@@ -4,8 +4,8 @@ import '@testing-library/jest-dom/vitest'
 import { cleanup, render, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it } from 'vitest'
 import {
-  completeObjective,
-  makeExplanation
+  makeExplanation,
+  unlabelledObjective
 } from '../../../../shared/fork-loops/adaptive-loop.test-fixture'
 import type { AdaptiveIterationDetail } from '../../../../shared/fork-loops/adaptive-iteration-detail'
 import { IterationEvidenceSection } from './IterationEvidenceSection'
@@ -13,7 +13,7 @@ import { IterationEvidenceSection } from './IterationEvidenceSection'
 function parts(detail: AdaptiveIterationDetail): Record<string, string> {
   render(
     <IterationEvidenceSection
-      adaptive={{ version: 1, evidenceScope: 'loop', objective: completeObjective }}
+      adaptive={{ version: 1, evidenceScope: 'loop', objective: unlabelledObjective }}
       detail={detail}
     />
   )
@@ -25,7 +25,7 @@ function parts(detail: AdaptiveIterationDetail): Record<string, string> {
 afterEach(cleanup)
 
 describe('IterationEvidenceSection', () => {
-  it('shows the action without passing it off as a recommendation', () => {
+  it('names every check without its id and shows the action apart from a recommendation', () => {
     expect(
       parts({
         observations: [
@@ -36,15 +36,59 @@ describe('IterationEvidenceSection', () => {
             objectiveRevision: 1,
             reliability: 'deterministic',
             value: { kind: 'fail', detail: 'exit 1' }
+          },
+          {
+            seq: 2,
+            at: 1,
+            signalId: 'check-2',
+            objectiveRevision: 1,
+            reliability: 'deterministic',
+            value: { kind: 'pass' }
+          },
+          {
+            seq: 3,
+            at: 1,
+            signalId: 'check-1',
+            objectiveRevision: 0,
+            reliability: 'deterministic',
+            value: { kind: 'pass' },
+            source: { kind: 'command', subject: 'pnpm test lexer' }
           }
         ],
-        decision: { at: 2, explanation: makeExplanation() }
+        decision: {
+          at: 2,
+          explanation: makeExplanation({
+            detail: '0 of 2 required signals pass; missing check-1 failed (exit 1)',
+            unmet: [{ kind: 'signal', id: 'check-1', status: 'failed', detail: 'exit 1' }]
+          })
+        }
       })
     ).toEqual({
-      'What was measured': 'Parser tests: Fail · exit 1',
+      'What was measured':
+        'pnpm test parser: Fail · exit 1A check from an earlier goal: Passpnpm test lexer: Pass',
       'What was recommended': 'Not recorded',
       'What Quirky did': 'Started another iteration',
-      Why: 'The parser tests still fail.'
+      Why: '0 of 2 required signals pass; missing pnpm test parser failed (exit 1)'
+    })
+  })
+
+  it('shows advice the loop did not follow beside what it did', () => {
+    const recommendation = {
+      rule: 'B6' as const,
+      granted: false,
+      explanation: '',
+      gainPerDollar: null
+    }
+    expect(
+      parts({
+        observations: [],
+        decision: { at: 2, explanation: makeExplanation() },
+        recommendation
+      })
+    ).toMatchObject({
+      'What was recommended':
+        "Don't start another attempt. The last measured attempts used one approach and gained nothing.",
+      'What Quirky did': 'Started another iteration'
     })
   })
 

@@ -4,6 +4,7 @@
  *
  * Run (CI): dispatch e2e.yml with this spec in test_files.
  */
+import { mkdir } from 'node:fs/promises'
 import type { AdaptiveLoopConfig } from '../../src/shared/fork-loops/adaptive-objective'
 import type { PendingLoopDecision } from '../../src/shared/fork-loops/loop-owner-decision'
 import { toWebTerminalSurfaceTabId } from '../../src/shared/terminal-surface-id'
@@ -61,6 +62,7 @@ test('a pending restore survives a restart once and changes nothing when decline
   const run = await startPairedLoopRun(agent, testRepoPath, { name: 'Restore loop', adaptive })
   const { host, worktreeId, hostTabId, loopId, readLoop } = run
   let client: PairedElectronClient | null = null
+  await mkdir(testInfo.outputPath('appearance-screenshots'), { recursive: true })
   try {
     const restartWith = (decision?: PendingLoopDecision): Promise<void> =>
       host.restartServeProcess({
@@ -103,6 +105,9 @@ test('a pending restore survives a restart once and changes nothing when decline
       await expect(
         rail.getByText('Kept the current work. Resume when you are ready.')
       ).toBeVisible()
+      await page.screenshot({
+        path: testInfo.outputPath('appearance-screenshots', 'loop-decision-declined.png')
+      })
       await expect(rail.getByRole('button', { name: 'Resume' })).toBeEnabled()
       expect(await readLoop()).toMatchObject({
         state: 'paused',

@@ -17,7 +17,7 @@ const ADAPTIVE_DRAFT_OPTIONAL_SETTINGS = [
   'maxActiveMinutes',
   'maxCostUsd'
 ] as const
-export type AdaptiveDraftOptionalSetting = (typeof ADAPTIVE_DRAFT_OPTIONAL_SETTINGS)[number]
+type AdaptiveDraftOptionalSetting = (typeof ADAPTIVE_DRAFT_OPTIONAL_SETTINGS)[number]
 
 // a command is shown before it can run, so nothing in it may hide or start a second line
 const CommandSchema = z

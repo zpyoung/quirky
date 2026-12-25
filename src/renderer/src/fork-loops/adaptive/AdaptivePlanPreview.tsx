@@ -4,6 +4,62 @@ import { DEFAULT_CONFIRM_READINGS } from '../../../../shared/fork-loops/adaptive
 import type { LoopConfig } from '../../../../shared/fork-loops/loop-types'
 import { boundsText } from './adaptive-goal-text'
 
+function rubricText(count: number): string {
+  return count === 1
+    ? translate(
+        'fork.loops.adaptive.preview.rubric_one',
+        'Has a separate model judge 1 rubric criterion'
+      )
+    : translate(
+        'fork.loops.adaptive.preview.rubric_other',
+        'Has a separate model judge {{count}} rubric criteria',
+        { count }
+      )
+}
+
+function confirmText(count: number): string {
+  return count === 1
+    ? translate(
+        'fork.loops.adaptive.preview.confirm_one',
+        'Quirky believes a change after 1 reading.'
+      )
+    : translate(
+        'fork.loops.adaptive.preview.confirm_other',
+        'Quirky believes a change after {{count}} matching readings.',
+        { count }
+      )
+}
+
+function sampleText(command: string, minutes: number): string {
+  return minutes === 1
+    ? translate('fork.loops.adaptive.preview.samples_one', 'Runs {{command}} every minute.', {
+        command
+      })
+    : translate(
+        'fork.loops.adaptive.preview.samples_other',
+        'Runs {{command}} every {{minutes}} minutes.',
+        { command, minutes }
+      )
+}
+
+/** What a goal measures and what must also hold, in the words both setup views use. */
+export function planSentences(adaptive: AdaptiveLoopConfig): string[] {
+  return [
+    ...goalSentences(adaptive),
+    ...(adaptive.constraints ?? []).map(({ probe }) =>
+      probe.kind === 'command'
+        ? translate('fork.loops.adaptive.preview.constraint', 'Must also hold: {{command}}', {
+            command: probe.command
+          })
+        : translate(
+            'fork.loops.adaptive.preview.boundedConstraint',
+            'Must also hold: {{command}} stays {{bounds}}',
+            { command: probe.command, bounds: boundsText(probe.bounds, probe.unit) }
+          )
+    )
+  ]
+}
+
 function goalSentences({ objective }: AdaptiveLoopConfig): string[] {
   if (objective.kind === 'complete') {
     return objective.signals.map(({ probe, required, runWhen }) => {
@@ -20,11 +76,7 @@ function goalSentences({ objective }: AdaptiveLoopConfig): string[] {
                   condition: probe.condition
                 }
               )
-            : translate(
-                'fork.loops.adaptive.preview.rubric',
-                'Has a separate model judge {{count}} rubric criteria',
-                { count: probe.rubric.rubric.criteria.length }
-              )
+            : rubricText(probe.rubric.rubric.criteria.length)
       const when =
         runWhen === 'on-claim'
           ? translate('fork.loops.adaptive.preview.onClaim', 'when the agent says it is done')
@@ -42,21 +94,10 @@ function goalSentences({ objective }: AdaptiveLoopConfig): string[] {
   }
   const { metric } = objective
   const { unit, command, confirmReadings: readings = DEFAULT_CONFIRM_READINGS } = metric
-  const confirm = translate(
-    'fork.loops.adaptive.preview.confirm',
-    'Quirky believes a change after {{count}} matching readings.',
-    { count: readings }
-  )
+  const confirm = confirmText(readings)
   if (objective.kind === 'maintain') {
     return [
-      translate(
-        'fork.loops.adaptive.preview.samples',
-        'Runs {{command}} every {{minutes}} minutes.',
-        {
-          command,
-          minutes: objective.sampleEveryMinutes
-        }
-      ),
+      sampleText(command, objective.sampleEveryMinutes),
       translate(
         'fork.loops.adaptive.preview.healthy',
         'Healthy is {{bounds}}. The agent works only when it drifts out.',
@@ -85,27 +126,44 @@ function goalSentences({ objective }: AdaptiveLoopConfig): string[] {
             target: objective.target,
             unit
           })
-        ])
+        ]),
+    ...(objective.comparison
+      ? [
+          translate(
+            'fork.loops.adaptive.preview.compares',
+            "When that number doesn't change enough, has a separate model compare the result with the best earlier version."
+          )
+        ]
+      : [])
   ]
 }
 
-function limitSentence(caps: LoopConfig['caps']): string {
+function iterationsText(count: number): string {
+  return count === 1
+    ? translate('fork.loops.adaptive.preview.iterations_one', '1 iteration')
+    : translate('fork.loops.adaptive.preview.iterations_other', '{{count}} iterations', { count })
+}
+
+function minutesText(count: number): string {
+  return count === 1
+    ? translate('fork.loops.adaptive.preview.minutes_one', '1 minute running')
+    : translate('fork.loops.adaptive.preview.minutes_other', '{{count}} minutes running', { count })
+}
+
+function isLimit(value: number | undefined): value is number {
+  return value !== undefined && Number.isFinite(value) && value > 0
+}
+
+/** Null when a limit is typed but isn't one yet, since "no limit" would be wrong. */
+function limitSentence(caps: LoopConfig['caps']): string | null {
+  const values = [caps.maxIterations, caps.maxActiveMinutes, caps.maxCostUsd]
+  if (values.some((value) => value !== undefined) && !values.some(isLimit)) {
+    return null
+  }
   const limits = [
-    ...(caps.maxIterations === undefined
-      ? []
-      : [
-          translate('fork.loops.adaptive.preview.iterations', '{{count}} iterations', {
-            count: caps.maxIterations
-          })
-        ]),
-    ...(caps.maxActiveMinutes === undefined
-      ? []
-      : [
-          translate('fork.loops.adaptive.preview.minutes', '{{count}} minutes running', {
-            count: caps.maxActiveMinutes
-          })
-        ]),
-    ...(caps.maxCostUsd === undefined
+    ...(isLimit(caps.maxIterations) ? [iterationsText(caps.maxIterations)] : []),
+    ...(isLimit(caps.maxActiveMinutes) ? [minutesText(caps.maxActiveMinutes)] : []),
+    ...(!isLimit(caps.maxCostUsd)
       ? []
       : [
           translate('fork.loops.adaptive.preview.cost', '${{amount}} of reported cost', {
@@ -132,6 +190,7 @@ export function AdaptivePlanPreview({
   caps: LoopConfig['caps']
 }): React.JSX.Element {
   const title = translate('fork.loops.adaptive.preview.title', 'What Quirky will measure')
+  const limits = limitSentence(caps)
   return (
     <section aria-label={title} className="space-y-2 rounded-md border border-border bg-card p-3">
       <h4 className="text-xs font-medium">{title}</h4>
@@ -146,23 +205,8 @@ export function AdaptivePlanPreview({
                   )
                 ]
               : []),
-            ...goalSentences(adaptive),
-            ...(adaptive.constraints ?? []).map(({ probe }) =>
-              probe.kind === 'command'
-                ? translate(
-                    'fork.loops.adaptive.preview.constraint',
-                    'Must also hold: {{command}}',
-                    {
-                      command: probe.command
-                    }
-                  )
-                : translate(
-                    'fork.loops.adaptive.preview.boundedConstraint',
-                    'Must also hold: {{command}} stays {{bounds}}',
-                    { command: probe.command, bounds: boundsText(probe.bounds, probe.unit) }
-                  )
-            ),
-            limitSentence(caps)
+            ...planSentences(adaptive),
+            ...(limits === null ? [] : [limits])
           ].map((sentence) => (
             <li key={sentence} className="break-words">
               {sentence}

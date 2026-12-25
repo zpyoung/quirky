@@ -128,6 +128,43 @@ describe('judging a rubric', () => {
     expect(judgment?.criteria[0]?.rationale).not.toContain('abcdef123456')
   })
 
+  it('stores only bounded, redacted answers, and derives the same judgment from them', async () => {
+    const secret = `npm_${'a1'.repeat(18)}`
+    const { h, args, assessor, open } = setup(
+      scriptedAssessor([
+        {
+          sources: {
+            ...scored(1),
+            thinking: 'PRIVATE-REASONING',
+            rationale: `It cites ${secret}. ${'x'.repeat(5_000)}`
+          },
+          'made-up': { score: 1, note: 'PRIVATE-REASONING' }
+        }
+      ])
+    )
+    const measured = await assessor.assess(args())
+    const [row] = h.database.connection().prepare('SELECT * FROM loop_rubric_calls').all()
+    const stored = JSON.stringify(row)
+
+    expect(stored).not.toContain(secret)
+    expect(stored).not.toContain('PRIVATE-REASONING')
+    expect(stored.length).toBeLessThan(2_000)
+    expect(measured.value).toEqual({ kind: 'pass' })
+    expect(await open().assess(args())).toEqual(measured)
+  })
+
+  it('stores no quote the assessor made up', async () => {
+    const { h, args, assessor } = setup(
+      scriptedAssessor([{ sources: scored(1, 'INVENTED quotation of a private file') }])
+    )
+    expect((await assessor.assess(args())).value).toEqual({
+      kind: 'unknown',
+      reason: 'quote_not_found'
+    })
+    const rows = h.database.connection().prepare('SELECT * FROM loop_rubric_calls').all()
+    expect(JSON.stringify(rows)).not.toContain('INVENTED')
+  })
+
   it('gives the assessor the task and the artifacts, and nothing about the worker', async () => {
     const cli = scriptedAssessor([{ sources: scored(1) }])
     const { assessor, args } = setup(cli, {

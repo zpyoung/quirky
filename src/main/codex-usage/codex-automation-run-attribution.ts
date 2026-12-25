@@ -1,5 +1,10 @@
 import type { AutomationRunUsage } from '../../shared/automations-types'
-import type { CodexUsagePersistedState } from './types'
+import {
+  sumPrices,
+  type AutomationSessionUsage,
+  type ProviderSessionCost
+} from '../usage/provider-session-cost'
+import type { CodexUsagePersistedState, CodexUsageSession } from './types'
 import { estimateCostUsd } from './codex-usage-cost-estimate'
 import { shouldForceAutomationUsageScan } from '../usage/automation-usage-scan-forcing'
 
@@ -10,6 +15,8 @@ export type AutomationUsageLookupInput = {
   terminalSessionId: string | null
   startedAt: number | null
   completedAt: number | null
+  /** Also answer what the pinned session cost in all, wherever it worked. */
+  wholeSession?: boolean
 }
 
 type CodexAutomationAttributionDeps = {
@@ -19,10 +26,17 @@ type CodexAutomationAttributionDeps = {
   isScanning: () => boolean
 }
 
+function wholeSessionCost(session: CodexUsageSession): ProviderSessionCost {
+  const { modelBreakdown } = session
+  return modelBreakdown.length === 0
+    ? { costUsd: null, isPartial: true }
+    : sumPrices(modelBreakdown.map((row) => estimateCostUsd(row.modelKey, row)))
+}
+
 export async function resolveCodexAutomationRunUsage(
   input: AutomationUsageLookupInput,
   deps: CodexAutomationAttributionDeps
-): Promise<AutomationRunUsage> {
+): Promise<AutomationSessionUsage> {
   const collectedAt = Date.now()
   const unavailable = (
     unavailableReason: AutomationRunUsage['unavailableReason'],
@@ -164,6 +178,7 @@ export async function resolveCodexAutomationRunUsage(
     attribution: 'provider_session_time_window',
     collectedAt,
     unavailableReason: null,
-    unavailableMessage: null
+    unavailableMessage: null,
+    ...(input.wholeSession ? { wholeSession: wholeSessionCost(session) } : {})
   }
 }

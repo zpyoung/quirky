@@ -364,7 +364,7 @@ describe('loops RPC handlers', () => {
     expect(spies.stop).toHaveBeenCalledWith('a', 'now')
     expect(spies.steer).toHaveBeenCalledWith('a', 'hello')
     expect(spies.edit).toHaveBeenCalledWith('a', { name: 'New' }, {}, UNNAMED_CALLER)
-    expect(spies.queue).toHaveBeenCalledWith('a', { op: 'remove', id: 'q1' })
+    expect(spies.queue).toHaveBeenCalledWith('a', { op: 'remove', id: 'q1' }, UNNAMED_CALLER)
     expect(spies.bindTab).toHaveBeenCalledWith('a', { tabId: 't', paneKey: 't:l' })
     expect(spies.detach).toHaveBeenCalledWith('a')
     expect(spies.openTab).toHaveBeenCalledWith('a')

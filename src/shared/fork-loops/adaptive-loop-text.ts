@@ -1,3 +1,4 @@
+import { shownPauseDetail } from './adaptive-iteration-detail'
 import type { ProgressVerdict } from './adaptive-observation'
 import type { AdaptiveLoopStatus } from './adaptive-loop-status'
 import type {
@@ -6,6 +7,8 @@ import type {
   AdaptiveLoopView,
   AdaptiveNextStepCode
 } from './adaptive-loop-view'
+import type { AllocationDecision } from './loop-budget-gate'
+import type { LoopSnapshot } from './loop-types'
 
 /** The English the CLI prints; the desktop translates the same strings. */
 export const ADAPTIVE_STATUS_TEXT: Record<Exclude<AdaptiveLoopStatus, 'best-effort'>, string> = {
@@ -55,8 +58,9 @@ export const ADAPTIVE_NEXT_STEP_TEXT: Record<AdaptiveNextStepCode, string> = {
   'answer-decision': 'Answer the pending decision.',
   'applying-decision': 'Quirky is applying the change you approved.',
   'check-files':
-    "Quirky can't confirm whether the restore finished. Check the files before you resume.",
+    "Quirky can't confirm whether the approved change finished. Check the files before you resume.",
   'raise-limit': 'Raise the limit to continue, or stop the loop.',
+  'accept-usage': "Say what to count for the usage that wasn't measured, then resume.",
   'answer-agent': "Answer the agent's question.",
   'review-paths': 'Review the protected files, then resume.',
   'fix-agent': "Check why the agent can't run, then resume.",
@@ -71,3 +75,53 @@ export const ADAPTIVE_NEXT_STEP_TEXT: Record<AdaptiveNextStepCode, string> = {
 
 export const ADAPTIVE_UNKNOWN_GOAL_TEXT =
   "This loop uses settings this version of Quirky can't show. Update Quirky."
+
+/** Why the budget rules advised for or against another attempt. The loop decides by itself. */
+export const ALLOCATION_RULE_TEXT: Record<AllocationDecision['rule'], string> = {
+  B1: 'The allowance has no room for another attempt.',
+  B2: 'Only the amount kept for final checks is left.',
+  B3: 'There are too few attempts to judge yet.',
+  B4: 'The last measured attempt made verified progress.',
+  B5: "The last attempt wasn't measured, so nothing says it was low value.",
+  B6: 'The last measured attempts used one approach and gained nothing.',
+  B7: 'Nothing shows this work is low value yet.'
+}
+export const ALLOCATION_ADVICE_TEXT = {
+  granted: 'Start another attempt.',
+  refused: "Don't start another attempt."
+} as const
+
+export function recommendationText({ granted, rule }: AllocationDecision): string {
+  return `${ALLOCATION_ADVICE_TEXT[granted ? 'granted' : 'refused']} ${ALLOCATION_RULE_TEXT[rule]}`
+}
+
+/** What the codes a goal's pause carries mean. Other details are already sentences. */
+export const ADAPTIVE_PAUSE_DETAIL_TEXT = {
+  'usage-unmeasured': "Some usage wasn't measured. Say what to count, then resume.",
+  'bound-unavailable': "Quirky can't tell how much the next step could use.",
+  'final-check-reserve': 'What is left is kept back for the final check.',
+  'turn-stopped-at-limit':
+    'The agent ignored the interrupt, so Quirky closed its terminal at the time limit.',
+  'turn-did-not-stop':
+    "The agent was still working at the time limit and Quirky couldn't confirm it stopped. Check its terminal before you resume.",
+  'low-value-retries': 'Recent retries used the allowance without improving the result.'
+} as const
+type AdaptivePauseDetailCode = keyof typeof ADAPTIVE_PAUSE_DETAIL_TEXT
+
+function isPauseDetailCode(detail: string): detail is AdaptivePauseDetailCode {
+  return Object.hasOwn(ADAPTIVE_PAUSE_DETAIL_TEXT, detail)
+}
+
+type PausedLoop = Pick<LoopSnapshot, 'config' | 'pauseReason' | 'pauseDetail'>
+
+export function adaptivePauseDetailCode({
+  config,
+  pauseDetail
+}: PausedLoop): AdaptivePauseDetailCode | null {
+  return config.adaptive && pauseDetail && isPauseDetailCode(pauseDetail) ? pauseDetail : null
+}
+
+export function pauseDetailText(loop: PausedLoop): string | undefined {
+  const code = adaptivePauseDetailCode(loop)
+  return code === null ? shownPauseDetail(loop) : ADAPTIVE_PAUSE_DETAIL_TEXT[code]
+}

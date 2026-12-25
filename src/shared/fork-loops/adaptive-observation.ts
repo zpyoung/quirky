@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { PairwiseOutcomeSchema } from './rubric-pairwise'
 
 const TimestampMsSchema = z.number().int().nonnegative()
 
@@ -6,6 +7,8 @@ export const ObservationValueSchema = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('pass') }).strict(),
   z.object({ kind: z.literal('fail'), detail: z.string().optional() }).strict(),
   z.object({ kind: z.literal('reading'), value: z.number(), unit: z.string() }).strict(),
+  /** Two versions side by side: a preference, never a pass. */
+  z.object({ kind: z.literal('comparison'), result: PairwiseOutcomeSchema }).strict(),
   z.object({ kind: z.literal('unknown'), reason: z.string() }).strict()
 ])
 export type ObservationValue = z.infer<typeof ObservationValueSchema>

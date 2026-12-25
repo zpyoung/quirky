@@ -35,6 +35,8 @@ export type AdaptiveDraft = {
   /** One command per line. */
   checks: string
   checksOnClaim: boolean
+  /** A Standard loop's done check, whole, since `checks` can't hold its timeout or a script. */
+  carriedCheck: LoopConfig['done']['check'] | null
   judgedCondition: string
   rubric: RubricDraft
   metricCommand: string
@@ -65,6 +67,7 @@ export type AdaptiveFieldError =
   | 'sampleEveryMinutes'
   | 'recoverySamples'
   | 'rubric'
+  | 'rubricChecks'
   | 'finalCheckCostUsd'
   | 'finalCheckMinutes'
   | 'goal'
@@ -76,6 +79,7 @@ export function createAdaptiveDraft(): AdaptiveDraft {
     eachQueueItem: true,
     checks: '',
     checksOnClaim: false,
+    carriedCheck: null,
     judgedCondition: '',
     rubric: { kind: 'none' },
     metricCommand: '',
@@ -126,7 +130,10 @@ function criterionDraft(
   const { anchors, evidence, id, name, passAt, role } = criterion
   const [source] = evidence
   const [fails, passes] = anchors
-  const artifacts = rubric.artifacts.filter(({ kind }) => kind === source)
+  const artifacts = rubric.artifacts.filter(
+    ({ id: artifactId, kind }) =>
+      kind === source && (criterion.artifacts?.includes(artifactId) ?? true)
+  )
   const [artifact] = artifacts
   if (
     anchors.length !== 2 ||
@@ -152,7 +159,10 @@ function criterionDraft(
 }
 
 /** The rubric as the form shows it, or whole when the form would lose something it says. */
-export function rubricDraftOf(rubric: LoopRubric | undefined): RubricDraft {
+export function rubricDraftOf(
+  rubric: LoopRubric | undefined,
+  comparesVersions: boolean
+): RubricDraft {
   if (!rubric) {
     return { kind: 'none' }
   }
@@ -163,7 +173,7 @@ export function rubricDraftOf(rubric: LoopRubric | undefined): RubricDraft {
     minimumScored === criteria.filter(({ role }) => role === 'scored').length &&
     rubric.requirements === undefined &&
     rubric.maxSamples === 1 &&
-    !rubric.pairwise
+    rubric.pairwise === comparesVersions
   return isPlain ? { kind: 'criteria', criteria: drafts } : { kind: 'stored', rubric }
 }
 
@@ -209,7 +219,7 @@ export function adaptiveDraftFrom(
       checks: [...new Set(lineCommands(commands))].join('\n'),
       checksOnClaim: commands.length > 0 && commands.every(({ runWhen }) => runWhen === 'on-claim'),
       judgedCondition: judged[0] ?? '',
-      rubric: rubricDraftOf(rubric[0])
+      rubric: rubricDraftOf(rubric[0], false)
     }
   }
   const { metric } = objective
@@ -225,7 +235,8 @@ export function adaptiveDraftFrom(
         ...measured,
         better: objective.direction === 'increase' ? 'higher' : 'lower',
         minimumChange: text(objective.minimumChange),
-        target: text(objective.target)
+        target: text(objective.target),
+        rubric: rubricDraftOf(objective.comparison, true)
       }
     : {
         ...measured,
@@ -241,15 +252,42 @@ export function canProveQueueItems(draft: AdaptiveDraft): boolean {
   return draft.goal === 'complete' || (draft.goal === 'improve' && draft.target.trim() !== '')
 }
 
+const DEFAULT_CHECK_TIMEOUT_SECONDS = 300
+const MAX_CHECK_TIMEOUT_SECONDS = 600
+
+/** Whether the draft holds a carried check that its one-per-line field can't show. */
+export function carriesScript({ carriedCheck }: AdaptiveDraft): boolean {
+  return Boolean(carriedCheck && !isLineCommand(carriedCheck.command))
+}
+
 /** Carries a Standard loop's done check over as a required check, so turning Adaptive on keeps it. */
 export function enableAdaptiveDraft(
   draft: AdaptiveDraft,
-  done: { checkCommand: string; evaluatorCondition: string }
+  done: {
+    checkCommand: string
+    checkTimeoutSeconds: string
+    checkRunWhen: 'every-iteration' | 'on-claim'
+    evaluatorCondition: string
+  }
 ): AdaptiveDraft {
+  const command = done.checkCommand.trim()
+  const timeout = Number(done.checkTimeoutSeconds)
+  const hasTimeout =
+    Number.isInteger(timeout) && timeout >= 1 && timeout <= MAX_CHECK_TIMEOUT_SECONDS
+  const takesCheck = command !== '' && draft.checks.trim() === ''
   return {
     ...draft,
     enabled: true,
-    checks: draft.checks.trim() === '' ? done.checkCommand.trim() : draft.checks,
+    carriedCheck:
+      command === ''
+        ? null
+        : {
+            command,
+            timeoutSeconds: hasTimeout ? timeout : DEFAULT_CHECK_TIMEOUT_SECONDS,
+            runWhen: done.checkRunWhen
+          },
+    checks: takesCheck && isLineCommand(command) ? command : draft.checks,
+    checksOnClaim: takesCheck ? done.checkRunWhen === 'on-claim' : draft.checksOnClaim,
     judgedCondition:
       draft.judgedCondition.trim() === '' ? done.evaluatorCondition.trim() : draft.judgedCondition
   }

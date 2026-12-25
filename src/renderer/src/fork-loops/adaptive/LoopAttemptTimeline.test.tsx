@@ -3,13 +3,15 @@
 import '@testing-library/jest-dom/vitest'
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { unlabelledObjective } from '../../../../shared/fork-loops/adaptive-loop.test-fixture'
 import type { LoopAttempt } from '../../../../shared/fork-loops/loop-attempt'
 import type { LoopAttemptReport } from '../../../../shared/fork-loops/loop-attempt-report'
 import { LOCAL_LOOP_HOST } from '../loop-host'
 import { LoopAttemptTimeline } from './LoopAttemptTimeline'
 
 const readAttempts = vi.fn<() => Promise<LoopAttemptReport>>()
-const scope = { objectiveRevision: 'r1', queueItemId: null, measureDefinition: null }
+const onOpenIteration = vi.fn()
+const scope = { objectiveRevision: '1', queueItemId: null, measureDefinition: null }
 let previousApi: unknown
 
 function attempt(overrides: Partial<LoopAttempt> = {}): LoopAttempt {
@@ -43,7 +45,17 @@ function attempt(overrides: Partial<LoopAttempt> = {}): LoopAttempt {
 
 async function openTimeline(report: Partial<LoopAttemptReport>): Promise<void> {
   readAttempts.mockResolvedValue({ version: 1, attempts: [], omitted: 0, findings: [], ...report })
-  render(<LoopAttemptTimeline loopId="loop-1" host={LOCAL_LOOP_HOST} version="1" />)
+  render(
+    <LoopAttemptTimeline
+      loopId="loop-1"
+      host={LOCAL_LOOP_HOST}
+      version="1"
+      adaptive={{ version: 1, evidenceScope: 'loop', objective: unlabelledObjective }}
+      revision={1}
+      iterations={[{ n: 2, attempt: 0 }]}
+      onOpenIteration={onOpenIteration}
+    />
+  )
   fireEvent.click(screen.getByRole('button', { name: 'Attempts' }))
   await vi.waitFor(() => expect(screen.queryByRole('status')).not.toBeInTheDocument())
 }
@@ -51,6 +63,7 @@ async function openTimeline(report: Partial<LoopAttemptReport>): Promise<void> {
 beforeEach(() => {
   previousApi = window.api
   readAttempts.mockReset()
+  onOpenIteration.mockReset()
   Object.defineProperty(window, 'api', {
     configurable: true,
     value: { loops: { attempts: readAttempts } }
@@ -72,6 +85,35 @@ describe('LoopAttemptTimeline', () => {
     expect(screen.getByText('No real change')).toBeInTheDocument()
     expect(screen.getByText(/^Agent said: Fixed it with/)).toBeInTheDocument()
     expect(screen.queryByText(/abc123xyz/)).not.toBeInTheDocument()
+  })
+
+  it("shows what the host measured, what the loop did next and a way to the iteration's evidence", async () => {
+    const recorded = attempt({
+      n: 2,
+      verified: {
+        ...attempt().verified,
+        observations: [
+          {
+            id: 'check-1',
+            source: 'check',
+            outcome: 'failed',
+            reliability: 'stable',
+            summary: 'exit 1'
+          }
+        ],
+        measurement: null
+      },
+      evidence: [{ kind: 'check', ref: 'observation:1' }],
+      actionTaken: 'paused: cap-cost'
+    })
+    await openTimeline({ attempts: [attempt(), recorded] })
+    expect(screen.getByText('Quirky measured: pnpm test parser: Fail · exit 1')).toBeInTheDocument()
+    expect(screen.getByText('Quirky measured: Not recorded')).toBeInTheDocument()
+    expect(screen.getByText('Then: Paused. Cost cap reached')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Show the evidence of iteration 2' }))
+    expect(onOpenIteration.mock.calls).toEqual([[{ n: 2, attempt: 0 }]])
+    // iteration 1 is too old for this window to show
+    expect(screen.getAllByRole('button', { name: /^Show the evidence/ })).toHaveLength(1)
   })
 
   it('shows time and cost nobody measured as unmeasured', async () => {

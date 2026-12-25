@@ -4,19 +4,20 @@ import '@testing-library/jest-dom/vitest'
 import { cleanup, render, screen, within } from '@testing-library/react'
 import { afterEach, expect, it } from 'vitest'
 import type { LoopRubricJudgmentView } from '../../../../shared/fork-loops/loop-rubric-judgment'
+import { completeObjective } from '../../../../shared/fork-loops/adaptive-loop.test-fixture'
 import { LoopRubricJudgment } from './LoopRubricJudgment'
 
 const criterion: LoopRubricJudgmentView['criteria'][number] = {
   id: 'criterion-1',
   name: 'Covers the empty file',
-  role: 'mandatory',
+  role: 'scored',
   status: 'pass',
   reason: null,
   disagreement: false,
   missingEvidence: [],
-  score: 1,
+  score: 3,
   rationale: null,
-  evidence: []
+  evidence: ['report', 'checks']
 }
 const judgment: LoopRubricJudgmentView = {
   id: 'judgment-1',
@@ -26,33 +27,87 @@ const judgment: LoopRubricJudgmentView = {
   objectiveRevision: 1,
   at: 1,
   outcome: 'unknown',
-  reasons: [],
+  reasons: ['mandatory_unknown:criterion-2'],
   criteria: [
     criterion,
     {
       ...criterion,
       id: 'criterion-2',
       name: 'Reads the report',
+      role: 'mandatory',
       status: 'unknown',
-      missingEvidence: [{ kind: 'test-report', code: 'not_found' }]
+      score: null,
+      evidence: [],
+      missingEvidence: [{ kind: 'text', code: 'not_found', artifactId: 'plan' }]
     }
   ],
-  artifacts: [],
+  artifacts: [
+    { id: 'report', kind: 'text', digest: 'a', unavailable: null, path: 'docs/report.md' },
+    { id: 'plan', kind: 'text', digest: null, unavailable: 'not_found', path: 'docs/plan.md' },
+    { id: 'checks', kind: 'test-report', digest: 'b', unavailable: null }
+  ],
   assessor: { binary: 'claude', model: null },
   calls: { count: 1, costUsd: null, unmeasured: 1 }
 }
 
 afterEach(cleanup)
 
+function renderJudgment(
+  calls: Partial<LoopRubricJudgmentView['calls']> = {},
+  overrides: Partial<LoopRubricJudgmentView> = {}
+): void {
+  render(
+    <LoopRubricJudgment
+      judgment={{ ...judgment, ...overrides, calls: { ...judgment.calls, ...calls } }}
+      adaptive={{ version: 1, evidenceScope: 'loop', objective: completeObjective }}
+    />
+  )
+}
+
 it('shows a criterion it could not judge apart from a passing one, and an unknown cost', () => {
-  render(<LoopRubricJudgment judgment={judgment} />)
+  renderJudgment()
   const [passed, unjudged] = screen.getAllByRole('listitem')
-  expect(within(passed).getByText('Pass')).toBeInTheDocument()
+  expect(within(passed).getByText('Pass · score 3')).toBeInTheDocument()
   expect(within(unjudged).getByText('Could not judge')).toBeInTheDocument()
-  expect(
-    within(unjudged).getByText('Some of the evidence it needs was not available.')
-  ).toBeInTheDocument()
+  expect(within(passed).getByText('Based on: docs/report.md, Check output')).toBeInTheDocument()
+  expect(within(unjudged).getByText('Missing: docs/plan.md')).toBeInTheDocument()
+  expect(screen.getByText("Reads the report couldn't be judged.")).toBeInTheDocument()
   expect(
     screen.getByText('Judged by claude, rubric version 2 · 1 model call · cost not measured')
+  ).toBeInTheDocument()
+})
+
+it('does not show a cost under a cent as nothing', () => {
+  renderJudgment({ costUsd: 0.0042, unmeasured: 0 })
+  expect(screen.getByText(/· 1 model call · \$0\.0042$/)).toBeInTheDocument()
+})
+
+it('says which version was preferred, and when only the order decided it', () => {
+  renderJudgment(
+    {},
+    {
+      comparison: {
+        incumbent: { n: 3, attempt: 0 },
+        incumbentOutcome: 'pass',
+        result: 'inconclusive',
+        reason: 'optional_preferences',
+        criteria: [
+          {
+            id: 'criterion-1',
+            name: 'Reads well',
+            role: 'preference',
+            preferred: 'disagreement',
+            rationales: { newerFirst: 'The first one flows better.', olderFirst: null },
+            evidence: []
+          }
+        ]
+      }
+    }
+  )
+  expect(screen.getByText('Compared with iteration 3')).toBeInTheDocument()
+  expect(screen.getByText('No clear preference between the versions')).toBeInTheDocument()
+  expect(screen.getByText('The answer changed with the order')).toBeInTheDocument()
+  expect(
+    screen.getByText('With this version first: The first one flows better.')
   ).toBeInTheDocument()
 })

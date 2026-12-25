@@ -80,11 +80,47 @@ what happens next. Without it, nothing about a loop changes.
 - `--constraint <command>` is repeatable. A result that breaks one never counts, however good the
   number is.
 - `--sample-every <minutes>` is how often a healthy `maintain` loop measures again, default 60.
-- `--rubric-file <path>` is a JSON rubric for a separate reviewer model.
+- `--rubric-file <path>` is a JSON rubric for a separate reviewer model. With `complete`, the result
+  must pass it. With `improve` it is optional: when the metric doesn't change enough, the model
+  compares the result with the best earlier version in a Git workspace. It never replaces the metric,
+  the target or a constraint.
 - `--objective-file <path|->` takes the whole goal as JSON. It is the same JSON that
   `show --json` prints at `.result.config.adaptive`, so a goal can be copied between loops.
 - `--require-limit cost|time`, `--max-resets`, `--max-concurrency`, `--reserve-cost` and
   `--reserve-minutes` set the loop's allowance and need a goal.
+
+A rubric names its criteria and the evidence they are judged on. `role` is `mandatory`, `scored` or
+`preference`. An artifact's `kind` is `diff`, `test-report` (output of the checks) or `text` with a
+`path`. A criterion reads every artifact of the kinds in its `evidence`, or only those it lists in
+`artifacts`. `maxSamples` is 1 or 3.
+
+```json
+{
+  "rubric": {
+    "version": 1,
+    "id": "brief",
+    "revision": 1,
+    "criteria": [
+      {
+        "id": "sources",
+        "name": "Every claim names a source",
+        "role": "mandatory",
+        "anchors": [
+          { "score": 0, "observable": "A claim has no source" },
+          { "score": 1, "observable": "Every claim has a source" }
+        ],
+        "passAt": 1,
+        "evidence": ["text"],
+        "artifacts": ["brief"]
+      }
+    ],
+    "minimumScored": 0
+  },
+  "artifacts": [{ "id": "brief", "kind": "text", "path": "brief.md" }],
+  "maxSamples": 1,
+  "pairwise": false
+}
+```
 
 `QUIRKY loop draft --agent <agent> --prompt <text>` suggests a goal with one short model call. It
 starts nothing and runs no suggested command. Read the commands before you use them.
@@ -163,9 +199,10 @@ QUIRKY loop accept-usage <loopId> --operation <operationId> [--assume-cost <usd>
   `--no-max-iterations`, `--no-max-minutes`, `--no-max-cost`, and `--no-protected-paths`. A
   removed cap means no limit on that measure. Combining one with its setting flag (for example
   `--no-check` with `--check`) is a usage error.
-- On an Adaptive loop, goal flags change only what they name. `--constraint` replaces the whole
-  list. `--no-target`, `--no-constraints`, `--no-rubric` and `--no-budget` remove one setting, and
-  `--standard` removes the goal and its allowance but keeps the `--max-*` limits.
+- On an Adaptive loop, goal flags change only what they name. `--constraint` replaces the
+  command constraints. Constraints with bounds stay: change those with `--objective-file`, or remove
+  every constraint with `--no-constraints`. `--no-target`, `--no-rubric` and `--no-budget` remove one
+  setting, and `--standard` removes the goal and its allowance but keeps the `--max-*` limits.
 - `decide` answers a change the loop is asking about. `show` prints the command only when the host
   accepts it. Declining changes nothing and leaves the loop paused. Approving is for a person: it
   asks for confirmation at a terminal, and the loop's own terminal cannot do it.

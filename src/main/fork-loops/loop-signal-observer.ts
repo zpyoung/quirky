@@ -1,4 +1,5 @@
 import {
+  OBJECTIVE_COMPARISON_ID,
   OBJECTIVE_METRIC_ID,
   type AdaptiveLoopConfig
 } from '../../shared/fork-loops/adaptive-objective'
@@ -7,6 +8,10 @@ import {
   type NewLoopObservation,
   type ObservationValue
 } from '../../shared/fork-loops/adaptive-observation'
+import {
+  incumbentEvidence,
+  type VersionComparison
+} from '../../shared/fork-loops/adaptive-version-comparison'
 import { withinBounds } from '../../shared/fork-loops/adaptive-evidence-groups'
 import type { LoopRubric } from '../../shared/fork-loops/loop-rubric'
 import type { CheckOutcome, EvaluatorVerdict } from '../../shared/fork-loops/loop-types'
@@ -26,6 +31,7 @@ type Probe =
   | { kind: 'metric'; command: string; timeoutSeconds: number; field?: string; unit: string }
   | { kind: 'evaluator'; condition: string }
   | { kind: 'rubric'; rubric: LoopRubric }
+  | { kind: 'comparison'; rubric: LoopRubric }
 
 type Measurement = Pick<NewLoopObservation, 'value' | 'reliability' | 'outputTail'> & {
   judgmentId?: string
@@ -39,6 +45,9 @@ function probesById(adaptive: AdaptiveLoopConfig): Map<string, Probe> {
     objective.signals.forEach(({ id, probe }) => probes.set(id, probe))
   } else {
     probes.set(OBJECTIVE_METRIC_ID, { kind: 'metric', ...objective.metric })
+    if (objective.kind === 'improve' && objective.comparison) {
+      probes.set(OBJECTIVE_COMPARISON_ID, { kind: 'comparison', rubric: objective.comparison })
+    }
   }
   adaptive.constraints?.forEach(({ id, probe }) => probes.set(id, probe))
   return probes
@@ -99,6 +108,8 @@ function subjectOf(probe: Probe): string {
   switch (probe.kind) {
     case 'evaluator':
       return probe.condition
+    case 'comparison':
+      return `comparison:${probe.rubric.rubric.id}@${probe.rubric.rubric.revision}`
     case 'rubric':
       return `rubric:${probe.rubric.rubric.id}@${probe.rubric.rubric.revision}`
     default:
@@ -132,6 +143,8 @@ export type SignalObservationArgs = {
   loop: StoredLoop
   adaptive: AdaptiveLoopConfig
   signalIds: readonly string[]
+  /** The versions a comparison is about. */
+  compare?: VersionComparison
   scope: string
   objectiveRevision: number
   /** The last settled iteration; an evaluator judges its output and has nothing to judge before. */
@@ -139,7 +152,7 @@ export type SignalObservationArgs = {
   lastAssistantMessage: string | undefined
   input: string | null
   targets: LoopTargets | null
-  tools: Pick<LoopEvidenceTools, 'runCheck' | 'evaluate' | 'assessRubric'>
+  tools: Pick<LoopEvidenceTools, 'runCheck' | 'evaluate' | 'assessRubric' | 'compareVersions'>
   /** Pays for every call; absent on a loop with no budget ledger. */
   meter?: LoopCallMeter
   signal: AbortSignal
@@ -210,6 +223,26 @@ export async function observeSignals(
           )
         : unavailable('no iteration has finished yet')
     }
+    if (probe.kind === 'comparison') {
+      if (!tools.compareVersions || !args.compare || !iteration) {
+        return unavailable('this host cannot compare versions')
+      }
+      return rubricMeasurementOf(
+        await tools.compareVersions({
+          loop: args.loop,
+          signalId,
+          rubric: probe.rubric,
+          objectiveRevision: args.objectiveRevision,
+          scope: args.scope,
+          iteration,
+          input: args.input,
+          targets,
+          compare: args.compare,
+          meter,
+          signal
+        })
+      )
+    }
     const { command, timeoutSeconds } = probe
     const done = { check: { command, timeoutSeconds, runWhen: 'every-iteration' as const } }
     return pay({ kind: 'check', signalId, timeoutMs: timeoutSeconds * 1000 }, async () =>
@@ -237,11 +270,17 @@ export async function observeSignals(
       scope: args.scope,
       objectiveRevision: args.objectiveRevision,
       signalId,
-      source: { kind: probe.kind, subject: subjectOf(probe) },
+      source: {
+        kind: probe.kind === 'comparison' ? 'rubric' : probe.kind,
+        subject: subjectOf(probe)
+      },
       input: args.input,
       evidence: [
         ...(iteration ? [`iteration:${iteration.n}.${iteration.attempt}`] : []),
         ...(args.input === null ? [] : [args.input]),
+        ...(probe.kind === 'comparison' && args.compare
+          ? [incumbentEvidence(args.compare.incumbent.input)]
+          : []),
         ...(judgmentId === undefined ? [] : [`rubric:${judgmentId}`])
       ],
       ...measurement

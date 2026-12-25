@@ -2,6 +2,7 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it } from 'vitest'
+import { loopBudgetSummary } from './loop-budget-accounting'
 import { LoopBudgetLedger, type LoopWorkRequest } from './loop-budget-ledger'
 import { LoopBudgetStore, REFUSALS_KEPT } from './loop-budget-store'
 import { TESTS_PASS } from './loop-budget.test-support'
@@ -74,9 +75,9 @@ function finishTurn({ ledger }: Connection, n: number, costUsd: number | null, i
   const { opId } = reserved
   const sourceKey = `claude:session-${n}`
   ledger.dispatch('loop-1', opId)
-  ledger.bindSession('loop-1', opId, { sourceKey, baselineUsd: 0 })
+  ledger.bindSession('loop-1', opId, { sourceKey, baseline: { costUsd: 0, isPartial: false } })
   ledger.settleWorker('loop-1', opId, {
-    total: costUsd === null ? null : { sourceKey, costUsd },
+    total: costUsd === null ? null : { sourceKey, costUsd, isPartial: false },
     isFinal,
     activeMs: 500
   })
@@ -161,28 +162,106 @@ it('keeps what the row says was spent while no attempt was paid for', () => {
   expect(next.store.getLoop('loop-1')).toMatchObject({ activeMs: 61_000, costUsd: 0.8 })
 })
 
+function endUnmeasured({ store }: Connection, n: number, attempt = 0) {
+  store.insertIteration('loop-1', {
+    n,
+    attempt,
+    promptSent: 'go',
+    startedAt: 1,
+    endedAt: 1000,
+    endReason: attempt === 0 ? 'crashed' : 'settled'
+  })
+}
+
 it('counts an unmeasured iteration from before the budget once', () => {
   const connection = connect()
   const loop = insertLoop(connection, 5)
+  const { budgets, ledger } = connection
+  const unmeasured = () => {
+    const { state, operations } = budgets.read(loop)
+    return operations.flatMap(({ opId, n, attempt }) =>
+      state.operations[opId]?.state === 'uncertain' ? [[n, attempt]] : []
+    )
+  }
+  endUnmeasured(connection, 1)
+  ledger.adopt('loop-1')
+  ledger.adopt('loop-1')
+  expect(unmeasured()).toEqual([[1, 0]])
+  endUnmeasured(connection, 1, 1)
+  ledger.adopt('loop-1')
+  expect(unmeasured()).toEqual([
+    [1, 0],
+    [1, 1]
+  ])
+})
+
+it('adds what a person accepts for unmeasured earlier work to the cost that was known', () => {
+  const connection = connect()
+  const { config } = insertLoop(connection, 5)
   const { store, budgets, ledger } = connection
-  const endUnmeasured = (attempt: number) =>
-    store.insertIteration('loop-1', {
-      n: 1,
-      attempt,
-      promptSent: 'go',
-      startedAt: 1,
-      endedAt: 1000,
-      endReason: 'crashed'
+  const loop = store.updateLoop('loop-1', {
+    config: { ...config, caps: { maxCostUsd: 5 } },
+    costUsd: 4,
+    iterationsCompleted: 2
+  })
+  endUnmeasured(connection, 2)
+  ledger.adopt('loop-1')
+  const summary = () => loopBudgetSummary(loop, budgets.read(loop))
+  const [earlier] = summary().unmeasured
+  expect(earlier).toMatchObject({ n: 2, attempt: 0 })
+  ledger.acceptUnmeasured('loop-1', {
+    opId: earlier?.operationId ?? '',
+    assumedMicros: 900_000,
+    assumedActiveMs: null,
+    by: 'desktop'
+  })
+  expect(summary()).toMatchObject({
+    costMicros: { spent: 4_900_000, remaining: 100_000 },
+    iterations: { used: 2 },
+    unmeasured: []
+  })
+})
+
+it('records limits loosened by leaving adaptive mode and coming back', () => {
+  const connection = connect()
+  const { config } = insertLoop(connection, 5)
+  const { store, ledger } = connection
+  const { adaptive, ...standard } = config
+  const switchTo = (next: typeof config) =>
+    ledger.changeLimits(
+      'loop-1',
+      'desktop',
+      () => store.getLoop('loop-1') ?? expect.fail('the loop is gone'),
+      () => store.updateLoop('loop-1', { config: next })
+    )
+  finishTurn(connection, 1, 0.1)
+  const time = { required: ['time' as const] }
+  switchTo({ ...config, budget: time, caps: { maxIterations: 5, maxActiveMinutes: 10 } })
+  switchTo({ ...standard, caps: { maxIterations: 6, maxActiveMinutes: 10 } })
+  switchTo({ ...standard, caps: { maxIterations: 9, maxActiveMinutes: 10 } })
+  switchTo({ ...config, adaptive, caps: { maxIterations: 9, maxActiveMinutes: 10 } })
+  switchTo({ ...config, adaptive, caps: { maxIterations: 9, maxActiveMinutes: 8 } })
+  expect(ledger.events('loop-1').map(({ detail }) => detail)).toEqual([
+    'raised the iteration limit from 6 to 9',
+    'stopped requiring the time limit while work runs',
+    'raised the iteration limit from 5 to 6'
+  ])
+})
+
+it('keeps nothing of a change that was rolled back', () => {
+  const connection = connect()
+  const loop = insertLoop(connection, 5)
+  const { budgets, ledger } = connection
+  finishTurn(connection, 1, 0.1)
+  const stored = budgets.read(loop)
+  expect(() =>
+    ledger.atomically(() => {
+      finishTurn(connection, 2, 0.2)
+      expect(budgets.read(loop).operations).toHaveLength(2)
+      throw new Error('the disk is full')
     })
-  const uncertain = () =>
-    Object.values(budgets.read(loop).state.operations).filter(({ state }) => state === 'uncertain')
-  endUnmeasured(0)
-  ledger.adopt('loop-1')
-  ledger.adopt('loop-1')
-  expect(uncertain()).toHaveLength(1)
-  endUnmeasured(1)
-  ledger.adopt('loop-1')
-  expect(uncertain()).toHaveLength(2)
+  ).toThrow('the disk is full')
+  expect(budgets.read(loop)).toEqual(stored)
 })
 
 it('can still read a budget whose limits were raised beyond what it can count', () => {

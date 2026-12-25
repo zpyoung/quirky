@@ -1,5 +1,4 @@
 import { randomBytes } from 'node:crypto'
-import type { AssessorAnswers } from '../../shared/fork-loops/rubric-assessment'
 import type { LoopCallGrant, LoopCallUsage } from './loop-call-meter'
 import {
   EVALUATOR_TIMEOUT_MS,
@@ -8,20 +7,16 @@ import {
   type LoopEvaluatorCli,
   type LoopEvaluatorReply
 } from './loop-evaluator'
-import { parseRubricAnswers } from './loop-rubric-prompt'
 
 /** What ran, named as it was asked for: the alias can start serving another model unannounced. */
 export const RUBRIC_ASSESSOR_MODEL = 'haiku'
 export const RUBRIC_CALL_ABORTED = 'assessor-aborted'
 
-export type RubricCallFailure =
-  | 'assessor-failed'
-  | 'assessor-unparseable'
-  | typeof RUBRIC_CALL_ABORTED
+type RubricCallFailure = 'assessor-failed' | 'assessor-unparseable' | typeof RUBRIC_CALL_ABORTED
 
 /** `answers` is null when the call gave no usable reply; `failure` then says why. */
 export type RubricCallResult = {
-  answers: AssessorAnswers | null
+  answers: Record<string, unknown> | null
   failure: RubricCallFailure | null
   usage: LoopCallUsage
   /** The model the CLI says it served; null when it doesn't say. */
@@ -41,6 +36,8 @@ export async function askRubricAssessor(args: {
   cli: LoopEvaluatorCli
   binary: LoopEvaluatorBinary
   buildPrompt(nonce: string): string
+  /** What to keep of the reply; null when it can't be read. */
+  readAnswers(reply: string, nonce: string): Record<string, unknown> | null
   grant: LoopCallGrant
   signal: AbortSignal
 }): Promise<RubricCallResult> {
@@ -54,7 +51,11 @@ export async function askRubricAssessor(args: {
   try {
     reply = await cli.run({
       binary,
-      args: evaluatorArgs(binary, { outputFormat: 'json', maxCostUsd: grant.maxCostUsd }),
+      args: evaluatorArgs(binary, {
+        outputFormat: 'json',
+        maxCostUsd: grant.maxCostUsd,
+        leavesNoSession: true
+      }),
       input: args.buildPrompt(nonce),
       timeoutMs: EVALUATOR_TIMEOUT_MS,
       signal,
@@ -65,7 +66,7 @@ export async function askRubricAssessor(args: {
   }
   const usage = reply.usage ?? NOT_REPORTED
   grant.report(usage)
-  const answers = reply.ok && !signal.aborted ? parseRubricAnswers(reply.stdout, nonce) : null
+  const answers = reply.ok && !signal.aborted ? args.readAnswers(reply.stdout, nonce) : null
   return {
     answers,
     failure: signal.aborted

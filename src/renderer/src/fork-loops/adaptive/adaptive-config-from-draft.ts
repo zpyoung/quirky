@@ -20,13 +20,14 @@ import {
   rubricDraftOf,
   type AdaptiveDraft,
   type AdaptiveFieldError,
-  type RubricCriterionDraft
+  type RubricCriterionDraft,
+  type RubricDraft
 } from './adaptive-draft-state'
 
 const DEFAULT_TIMEOUT_SECONDS = 300
 const RUBRIC_ID = 'loop-rubric'
 
-export type StoredGoal = { adaptive?: AdaptiveLoopConfig; budget?: LoopBudgetConfig }
+type StoredGoal = { adaptive?: AdaptiveLoopConfig; budget?: LoopBudgetConfig }
 
 export type AdaptiveBuild =
   | { adaptive: AdaptiveLoopConfig; budget?: LoopBudgetConfig }
@@ -51,6 +52,32 @@ function commandProbe(command: string) {
   return { kind: 'command' as const, command, timeoutSeconds: DEFAULT_TIMEOUT_SECONDS }
 }
 
+/** The done check of a Standard loop becomes a stored signal, so the form keeps all of it. */
+function carriedSignals(
+  { carriedCheck, checks }: AdaptiveDraft,
+  existing: readonly AcceptanceSignal[],
+  taken: Set<string>
+): AcceptanceSignal[] {
+  if (!carriedCheck) {
+    return []
+  }
+  const { command, timeoutSeconds, runWhen } = carriedCheck
+  const isWanted = !isLineCommand(command) || draftLines(checks).includes(command)
+  const isStored = existing.some(
+    ({ probe }) => probe.kind === 'command' && probe.command === command
+  )
+  return isWanted && !isStored
+    ? [
+        {
+          id: nextId('check', taken),
+          required: true,
+          runWhen,
+          probe: { kind: 'command', command, timeoutSeconds }
+        }
+      ]
+    : []
+}
+
 function storedSignals(stored: StoredGoal): AcceptanceSignal[] {
   const objective = stored.adaptive?.objective
   return objective?.kind === 'complete' ? objective.signals : []
@@ -59,47 +86,77 @@ function storedSignals(stored: StoredGoal): AcceptanceSignal[] {
 /** Rebuilds the criteria the form shows; a changed rubric is a new revision of the same one. */
 function rubricFromCriteria(
   criteria: readonly RubricCriterionDraft[],
-  stored: LoopRubric | undefined
+  stored: LoopRubric | undefined,
+  comparesVersions: boolean
 ): unknown {
-  const kept = rubricDraftOf(stored)
+  const kept = rubricDraftOf(stored, comparesVersions)
   if (kept.kind === 'criteria' && JSON.stringify(kept.criteria) === JSON.stringify(criteria)) {
     return stored
   }
   const taken = new Set<string>()
-  const artifacts = new Map<string, unknown>()
-  for (const { source, path } of criteria) {
-    const file = path.trim()
-    const key = source === 'text' ? `text:${file}` : source
+  const artifacts = new Map<string, { id: string; kind: string; path?: string }>()
+  const keyOf = ({ source, path }: RubricCriterionDraft): string =>
+    source === 'text' ? `text:${path.trim()}` : source
+  for (const criterion of criteria) {
+    const { source, path } = criterion
+    const key = keyOf(criterion)
     if (!artifacts.has(key)) {
       artifacts.set(key, {
         id: nextId(source, taken),
         kind: source,
-        ...(source === 'text' ? { path: file } : {})
+        ...(source === 'text' ? { path: path.trim() } : {})
       })
     }
+  }
+  const files = [...artifacts.values()].filter(({ kind }) => kind === 'text')
+  // one file needs no link: every criterion that asks for a file means that one
+  const linkOf = (criterion: RubricCriterionDraft): { artifacts?: string[] } => {
+    const file = files.length > 1 ? artifacts.get(keyOf(criterion)) : undefined
+    return file?.kind === 'text' ? { artifacts: [file.id] } : {}
   }
   return {
     rubric: {
       version: 1,
       id: stored?.rubric.id ?? RUBRIC_ID,
       revision: (stored?.rubric.revision ?? 0) + 1,
-      criteria: criteria.map(({ name, role, passes, fails, source }, index) => ({
+      criteria: criteria.map((criterion, index) => ({
         id: `criterion-${index + 1}`,
-        name: name.trim(),
-        role,
+        name: criterion.name.trim(),
+        role: criterion.role,
         anchors: [
-          { score: 0, observable: fails.trim() },
-          { score: 1, observable: passes.trim() }
+          { score: 0, observable: criterion.fails.trim() },
+          { score: 1, observable: criterion.passes.trim() }
         ],
         passAt: 1,
-        evidence: [source]
+        evidence: [criterion.source],
+        ...linkOf(criterion)
       })),
       minimumScored: criteria.filter(({ role }) => role === 'scored').length
     },
     artifacts: [...artifacts.values()],
     maxSamples: 1,
-    pairwise: false
+    pairwise: comparesVersions
   }
+}
+
+function rubricFrom(
+  draft: RubricDraft,
+  stored: LoopRubric | undefined,
+  comparesVersions: boolean,
+  errors: Set<AdaptiveFieldError>
+): LoopRubric | undefined {
+  if (draft.kind === 'none') {
+    return undefined
+  }
+  const parsed = LoopRubricSchema.safeParse(
+    draft.kind === 'stored'
+      ? { ...draft.rubric, pairwise: comparesVersions }
+      : rubricFromCriteria(draft.criteria, stored, comparesVersions)
+  )
+  if (!parsed.success) {
+    errors.add('rubric')
+  }
+  return parsed.data
 }
 
 function signalsFrom(
@@ -108,7 +165,8 @@ function signalsFrom(
   taken: Set<string>,
   errors: Set<AdaptiveFieldError>
 ): AcceptanceSignal[] {
-  const existing = storedSignals(stored)
+  const kept = storedSignals(stored)
+  const existing = [...kept, ...carriedSignals(draft, kept, taken)]
   const wasOnClaim = existing
     .filter(({ probe }) => probe.kind === 'command')
     .every(({ runWhen }) => runWhen === 'on-claim')
@@ -147,18 +205,9 @@ function signalsFrom(
   const [judgedByRubric, ...otherRubrics] = existing.filter(({ probe }) => probe.kind === 'rubric')
   const storedRubric =
     judgedByRubric?.probe.kind === 'rubric' ? judgedByRubric.probe.rubric : undefined
-  const built =
-    draft.rubric.kind === 'stored'
-      ? draft.rubric.rubric
-      : draft.rubric.kind === 'criteria'
-        ? rubricFromCriteria(draft.rubric.criteria, storedRubric)
-        : undefined
-  const parsed = built === undefined ? null : LoopRubricSchema.safeParse(built)
-  if (parsed && !parsed.success) {
-    errors.add('rubric')
-  }
+  const rubric = rubricFrom(draft.rubric, storedRubric, false, errors)
   const rubrics: AcceptanceSignal[] = [
-    ...(parsed?.success
+    ...(rubric
       ? [
           {
             ...(judgedByRubric ?? {
@@ -166,7 +215,7 @@ function signalsFrom(
               required: true,
               runWhen: 'every-iteration' as const
             }),
-            probe: { kind: 'rubric' as const, rubric: parsed.data }
+            probe: { kind: 'rubric' as const, rubric }
           }
         ]
       : []),
@@ -238,12 +287,19 @@ function objectiveFrom(
       if (target !== undefined && !Number.isFinite(target)) {
         errors.add('target')
       }
+      const comparison = rubricFrom(
+        draft.rubric,
+        before?.kind === 'improve' ? before.comparison : undefined,
+        true,
+        errors
+      )
       return {
         kind: 'improve',
         metric: metricFrom(draft, stored, errors),
         direction: draft.better === 'higher' ? 'increase' : 'decrease',
         minimumChange,
-        ...(target === undefined ? {} : { target })
+        ...(target === undefined ? {} : { target }),
+        ...(comparison ? { comparison } : {})
       }
     }
     case 'maintain': {
@@ -363,8 +419,11 @@ export function adaptiveConfigFromDraft(
     ...(constraints.length > 0 ? { constraints } : {})
   }
   const budget = budgetFrom(draft, stored.budget, errors)
-  if (errors.size === 0 && !AdaptiveLoopConfigSchema.safeParse(adaptive).success) {
-    errors.add('goal')
+  const issues =
+    errors.size === 0 ? AdaptiveLoopConfigSchema.safeParse(adaptive).error?.issues : undefined
+  if (issues) {
+    // only a test report with no command to print it is reported on a rubric's artifacts
+    errors.add(issues.every(({ path }) => path.at(-1) === 'artifacts') ? 'rubricChecks' : 'goal')
   }
   return errors.size > 0 ? { errors } : { adaptive, ...(budget ? { budget } : {}) }
 }

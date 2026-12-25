@@ -6,11 +6,14 @@ import {
   makeExplanation,
   olderHostExpectation,
   olderHostWithResult,
-  pendingRestore
+  pendingRestore,
+  unlabelledObjective
 } from '../../shared/fork-loops/adaptive-loop.test-fixture'
+import type { AdaptiveLoopConfig } from '../../shared/fork-loops/adaptive-objective'
 import type { IterationDetail } from '../../shared/fork-loops/api'
 import { LOOPS_DECISIONS_RUNTIME_CAPABILITY } from '../../shared/fork-loops/capability'
 import type { LoopSnapshot } from '../../shared/fork-loops/loop-types'
+import type { LoopRubricJudgmentView } from '../../shared/fork-loops/loop-rubric-judgment'
 import type { HandlerContext } from '../dispatch'
 import { formatLoopIterations } from './adaptive-format'
 import { LOOP_DECISION_HANDLERS } from './decision-commands'
@@ -18,6 +21,11 @@ import { formatLoopDetail, formatLoopStatus } from './format'
 
 const SECRET = 'API_KEY=sk-ant-api03-abcdefghijklmnopqrstuvwxyz0123456789'
 const callMock = vi.fn()
+const completeConfig: AdaptiveLoopConfig = {
+  version: 1,
+  evidenceScope: 'loop',
+  objective: completeObjective
+}
 
 function pausedForDecision(overrides: Partial<LoopSnapshot> = {}): LoopSnapshot {
   return makeAdaptiveLoop(completeObjective, makeExplanation(), {
@@ -28,11 +36,15 @@ function pausedForDecision(overrides: Partial<LoopSnapshot> = {}): LoopSnapshot 
   })
 }
 
-function decide(loop: LoopSnapshot, answer: 'approve' | 'decline'): Promise<unknown> {
+function decide(
+  loop: LoopSnapshot,
+  answer: 'approve' | 'decline',
+  capabilities: readonly string[] = [LOOPS_DECISIONS_RUNTIME_CAPABILITY]
+): Promise<unknown> {
   callMock.mockImplementation(async (method: string) => ({
     id: 'rpc-1',
     ok: true,
-    result: method === 'status.get' ? { capabilities: [LOOPS_DECISIONS_RUNTIME_CAPABILITY] } : loop
+    result: method === 'status.get' ? { capabilities } : loop
   }))
   return Promise.resolve(
     LOOP_DECISION_HANDLERS['loop decide']({
@@ -101,6 +113,34 @@ describe('loop show for a loop with a goal', () => {
     expect(formatLoopDetail(loop)).toContain(`Detail: ${SECRET}`)
   })
 
+  it('removes secrets from what the agent of a goal asks, and keeps the whole question', () => {
+    const question = `${'Which database should I use? '.repeat(10)}Now ${SECRET} is set.`
+    const asked = makeAdaptiveLoop(completeObjective, null, {
+      state: 'paused',
+      pauseReason: 'agent-decide',
+      pendingQuestion: { kind: 'decide', text: question }
+    })
+    const text = formatLoopDetail(asked)
+    expect(text).not.toContain('abcdefghijklmnopqrstuvwxyz')
+    expect(text).toContain('is set.')
+    delete asked.config.adaptive
+    expect(formatLoopDetail(asked)).toContain(question)
+  })
+
+  it('says what an unmeasured cost needs, and how to answer it', () => {
+    const text = formatLoopDetail(
+      makeAdaptiveLoop(completeObjective, null, {
+        state: 'paused',
+        pauseReason: 'ask-before-next',
+        pauseDetail: 'usage-unmeasured'
+      })
+    )
+    expect(text).toContain("Next: Say what to count for the usage that wasn't measured")
+    expect(text).toContain('quirky loop accept-usage loop-1 --operation <operationId>')
+    expect(text).toContain("Detail: Some usage wasn't measured.")
+    expect(text).not.toContain('Detail: usage-unmeasured')
+  })
+
   it('lists every protected path that paused a loop', () => {
     const pauseDetail = Array.from({ length: 30 }, (_, n) => `secrets/file-${n}.pem`).join(', ')
     const loop = makeAdaptiveLoop(completeObjective, null, {
@@ -117,48 +157,166 @@ describe('loop show for a loop with a goal', () => {
   })
 })
 
+const observed = {
+  seq: 1,
+  at: 1,
+  signalId: 'check-1',
+  objectiveRevision: 1,
+  reliability: 'deterministic' as const,
+  value: { kind: 'pass' as const }
+}
+
+function iterationWith(adaptive: IterationDetail['adaptive']): IterationDetail {
+  return {
+    n: 3,
+    attempt: 0,
+    startedAt: 0,
+    endedAt: 1,
+    endReason: 'settled',
+    costUsd: null,
+    check: null,
+    evaluator: null,
+    outputTail: null,
+    diff: null,
+    treeBefore: null,
+    treeAfter: null,
+    markers: [],
+    protectedPathHits: [],
+    checkpointCommit: null,
+    adaptive
+  }
+}
+
 describe('loop iterations', () => {
   it('keeps evidence, recommendation, action and reason apart', () => {
-    const iteration: IterationDetail = {
-      n: 3,
-      attempt: 0,
-      startedAt: 0,
-      endedAt: 1,
-      endReason: 'settled',
-      costUsd: null,
-      check: null,
-      evaluator: null,
-      outputTail: null,
-      diff: null,
-      treeBefore: null,
-      treeAfter: null,
-      markers: [],
-      protectedPathHits: [],
-      checkpointCommit: null,
-      adaptive: {
-        observations: [
-          {
-            seq: 1,
-            at: 1,
-            signalId: 'check-1',
-            objectiveRevision: 1,
-            reliability: 'unavailable',
-            value: { kind: 'unknown', reason: SECRET }
-          }
-        ],
-        decision: { at: 2, explanation: makeExplanation() }
-      }
-    }
-    const text = formatLoopIterations([iteration])
-    expect(text).toContain('Measured: check-1  Not measured')
+    const iteration = iterationWith({
+      observations: [
+        {
+          seq: 1,
+          at: 1,
+          signalId: 'check-1',
+          objectiveRevision: 1,
+          reliability: 'unavailable',
+          value: { kind: 'unknown', reason: SECRET }
+        }
+      ],
+      decision: { at: 2, explanation: makeExplanation() }
+    })
+    const text = formatLoopIterations([iteration], completeConfig)
+    expect(text).toContain('Measured: Parser tests  Not measured')
     expect(text).toContain('Recommended: Not recorded')
     expect(text).toContain('Did: iterating')
     expect(text).toContain('Why: The parser tests still fail.')
     expect(text).not.toContain('abcdefghijklmnopqrstuvwxyz')
   })
+
+  it('prints what the budget rules advised apart from what the loop did', () => {
+    const recommendation = {
+      rule: 'B6' as const,
+      granted: false,
+      explanation: '',
+      gainPerDollar: null
+    }
+    const detail = {
+      observations: [],
+      decision: { at: 2, explanation: makeExplanation() },
+      recommendation
+    }
+    const text = formatLoopIterations([iterationWith(detail)], completeConfig)
+    expect(text).toContain(
+      "Recommended: Don't start another attempt. The last measured attempts used one approach and gained nothing."
+    )
+    expect(text).toContain('Did: iterating')
+  })
+
+  it('names an unlabelled check by its command, and an earlier goal by what ran then', () => {
+    const detail = {
+      observations: [
+        observed,
+        {
+          ...observed,
+          seq: 2,
+          source: { kind: 'command' as const, subject: 'pnpm test old-parser' }
+        }
+      ],
+      decision: null
+    }
+    const goal = { ...completeConfig, objective: unlabelledObjective }
+    const text = formatLoopIterations([iterationWith(detail)], goal)
+    expect(text).toContain('Measured: pnpm test parser  Pass')
+    expect(text).toContain('Measured: pnpm test old-parser  Pass')
+    expect(text).not.toContain('check-1')
+  })
+
+  it('prints why a rubric judged as it did and what it could not see', () => {
+    const judgment: LoopRubricJudgmentView = {
+      id: 'judgment-1',
+      signalId: 'rubric-1',
+      rubricId: 'loop-rubric',
+      rubricRevision: 2,
+      objectiveRevision: 1,
+      at: 1,
+      outcome: 'fail',
+      reasons: ['mandatory_failed:criterion-1'],
+      criteria: [
+        {
+          id: 'criterion-1',
+          name: 'Covers the empty file',
+          role: 'mandatory',
+          status: 'fail',
+          reason: null,
+          disagreement: false,
+          missingEvidence: [{ kind: 'test-report', code: 'not_found' }],
+          score: 0,
+          rationale: 'Nothing calls the parser with an empty file.',
+          evidence: ['report-1']
+        },
+        {
+          id: 'criterion-2',
+          name: 'Reads well',
+          role: 'scored',
+          status: 'pass',
+          reason: null,
+          disagreement: false,
+          missingEvidence: [],
+          score: 3,
+          rationale: null,
+          evidence: []
+        }
+      ],
+      artifacts: [
+        { id: 'report-1', kind: 'text', digest: 'a', unavailable: null, path: 'docs/report.md' }
+      ],
+      assessor: { binary: 'claude', model: null },
+      calls: { count: 1, costUsd: 0.004, unmeasured: 0 }
+    }
+    const text = formatLoopIterations(
+      [iterationWith({ observations: [], decision: null, judgments: [judgment] })],
+      completeConfig
+    )
+    expect(text).toContain('Because: Covers the empty file did not pass')
+    expect(text).toContain('fail  Covers the empty file\n')
+    expect(text).toContain('pass  Reads well  score 3')
+    expect(text).toContain('Nothing calls the parser with an empty file.')
+    expect(text).toContain('Read: docs/report.md')
+    expect(text).toContain('Missing: output of the checks')
+    expect(text).toContain('$0.004')
+  })
 })
 
 describe('loop decide', () => {
+  it.each(['approve', 'decline'] as const)(
+    'gives an older host its shared reason and sends it nothing: %s',
+    async (answer) => {
+      const { loop, capabilities } = olderHostWithResult
+      await expect(decide(loop, answer, capabilities)).rejects.toMatchObject({
+        code: 'incompatible_runtime',
+        message: olderHostExpectation.reasonText
+      })
+      expect(callMock.mock.calls).toEqual([['status.get']])
+    }
+  )
+
   it('declines without asking and says the loop is still paused', async () => {
     const log = vi.spyOn(console, 'log').mockImplementation(() => undefined)
     await decide(pausedForDecision(), 'decline')

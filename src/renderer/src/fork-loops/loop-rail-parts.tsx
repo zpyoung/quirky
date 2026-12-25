@@ -1,4 +1,4 @@
-import { Check, Minus, X } from 'lucide-react'
+import { Check, CircleHelp, Minus, X, type LucideIcon } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
 import { Progress } from '@/components/ui/progress'
 import { translate } from '@/i18n/i18n'
@@ -16,8 +16,11 @@ import {
   hasUnknownGoal
 } from '../../../shared/fork-loops/adaptive-loop-view'
 import { shownPauseDetail } from '../../../shared/fork-loops/adaptive-iteration-detail'
+import type { AdaptiveIterationResult } from '../../../shared/fork-loops/adaptive-iteration-result'
+import { adaptivePauseDetailCode } from '../../../shared/fork-loops/adaptive-loop-text'
+import { formatDollars } from '../../../shared/fork-loops/loop-dollars'
 import type { AdaptiveLoopStatus } from '../../../shared/fork-loops/adaptive-loop-status'
-import { adaptiveStatusLabel } from './adaptive/adaptive-status-labels'
+import { adaptiveStatusLabel, iterationResultLabel } from './adaptive/adaptive-status-labels'
 import { partialCostText } from './adaptive/loop-money-text'
 import { formatLoopDuration } from './loop-duration-text'
 
@@ -132,7 +135,7 @@ export function phaseLabel(phase: IterationPhase): string {
   }
 }
 
-function pauseReasonLabel(reason: PauseReason): string {
+export function pauseReasonLabel(reason: PauseReason): string {
   switch (reason) {
     case 'user':
       return translate('fork.loops.rail.pause.user', 'Paused by you')
@@ -207,8 +210,9 @@ function iterationHeadline(loop: LoopSnapshot): string {
       })
 }
 
-function formatUsd(value: number): string {
-  return `$${value.toFixed(2)}`
+/** A Standard loop's cost keeps the two decimals it always had. */
+export function loopCostText(value: number, adaptive: boolean): string {
+  return adaptive ? formatDollars(value) : `$${value.toFixed(2)}`
 }
 
 function percentOf(value: number, cap: number): number {
@@ -243,6 +247,8 @@ function CostMeter({
   ofCap: (spent: string, cap: string) => string
 }): React.JSX.Element | null {
   const { maxCostUsd } = loop.config.caps
+  const costText = (value: number): string =>
+    loopCostText(value, loop.config.adaptive !== undefined)
   const label = translate('fork.loops.rail.meter.cost', 'Cost')
   if (costIsPartial(loop)) {
     const spent = loop.budget?.costMicros.spent ?? null
@@ -256,7 +262,7 @@ function CostMeter({
   }
   if (maxCostUsd === undefined) {
     return loop.costUsd === undefined ? null : (
-      <Meter label={label} text={formatUsd(loop.costUsd)} percent={null} />
+      <Meter label={label} text={costText(loop.costUsd)} percent={null} />
     )
   }
   if (loop.pauseReason === 'cap-cost' && loop.pauseDetail === 'usage-unavailable') {
@@ -269,12 +275,12 @@ function CostMeter({
     )
   }
   if (loop.costUsd === undefined) {
-    return <Meter label={label} text={ofCap('—', formatUsd(maxCostUsd))} percent={null} />
+    return <Meter label={label} text={ofCap('—', costText(maxCostUsd))} percent={null} />
   }
   return (
     <Meter
       label={label}
-      text={ofCap(formatUsd(loop.costUsd), formatUsd(maxCostUsd))}
+      text={ofCap(costText(loop.costUsd), costText(maxCostUsd))}
       percent={percentOf(loop.costUsd, maxCostUsd)}
     />
   )
@@ -329,25 +335,46 @@ function CheckBadge({ checkPass }: { checkPass: boolean | null }): React.JSX.Ele
   )
 }
 
+const RESULT_GLYPH: Record<
+  AdaptiveIterationResult['kind'],
+  { icon: LucideIcon; tone: string } | null
+> = {
+  met: { icon: Check, tone: 'text-status-success' },
+  'not-yet': { icon: X, tone: 'text-destructive' },
+  reading: null,
+  unknown: { icon: CircleHelp, tone: 'text-muted-foreground' }
+}
+
+function ResultBadge({ result }: { result: AdaptiveIterationResult }): React.JSX.Element {
+  const glyph = RESULT_GLYPH[result.kind]
+  return (
+    <Badge variant="outline" className="min-w-0">
+      {glyph ? <glyph.icon className={glyph.tone} aria-hidden /> : null}
+      <span className="truncate">{iterationResultLabel(result)}</span>
+    </Badge>
+  )
+}
+
 export function IterationRow({
   iteration,
-  showCheck = true,
+  result,
   onOpen
 }: {
   iteration: IterationSummary
-  /** Off on an adaptive loop, whose checks belong to its goal. */
-  showCheck?: boolean
+  /** What an adaptive loop's iteration did for its goal, shown in place of the done check. */
+  result?: AdaptiveIterationResult
   onOpen: () => void
 }): React.JSX.Element {
+  const title = translate('fork.loops.rail.detail.title', 'Iteration {{n}}', { n: iteration.n })
   return (
     <button
       type="button"
       onClick={onOpen}
-      aria-label={translate('fork.loops.rail.detail.title', 'Iteration {{n}}', { n: iteration.n })}
+      aria-label={result ? `${title} · ${iterationResultLabel(result)}` : title}
       className="flex w-full cursor-pointer items-center gap-2 rounded-md px-2 py-1 text-left text-xs outline-none hover:bg-accent hover:text-accent-foreground focus-visible:ring-[3px] focus-visible:ring-ring/50"
     >
       <span className="w-7 shrink-0 text-muted-foreground">#{iteration.n}</span>
-      {showCheck ? <CheckBadge checkPass={iteration.checkPass} /> : null}
+      {result ? <ResultBadge result={result} /> : <CheckBadge checkPass={iteration.checkPass} />}
       <span className="ml-auto shrink-0 font-mono">
         {iteration.added === null || iteration.removed === null
           ? ''
@@ -364,7 +391,7 @@ export function IterationRow({
 
 /** An adaptive loop's pause carries a code for its reason, which people shouldn't have to read. */
 function pauseDetailText(loop: LoopSnapshot): string | undefined {
-  switch (loop.config.adaptive && loop.pauseDetail) {
+  switch (adaptivePauseDetailCode(loop)) {
     case 'usage-unmeasured':
       return translate(
         'fork.loops.adaptive.pauseDetail.usageUnmeasured',
@@ -380,12 +407,22 @@ function pauseDetailText(loop: LoopSnapshot): string | undefined {
         'fork.loops.adaptive.pauseDetail.finalCheckReserve',
         'What is left is kept back for the final check.'
       )
+    case 'turn-stopped-at-limit':
+      return translate(
+        'fork.loops.adaptive.pauseDetail.turnStoppedAtLimit',
+        'The agent ignored the interrupt, so Quirky closed its terminal at the time limit.'
+      )
+    case 'turn-did-not-stop':
+      return translate(
+        'fork.loops.adaptive.pauseDetail.turnDidNotStop',
+        "The agent was still working at the time limit and Quirky couldn't confirm it stopped. Check its terminal before you resume."
+      )
     case 'low-value-retries':
       return translate(
         'fork.loops.adaptive.pauseDetail.lowValueRetries',
         'Recent retries used the allowance without improving the result.'
       )
-    default:
+    case null:
       return shownPauseDetail(loop)
   }
 }

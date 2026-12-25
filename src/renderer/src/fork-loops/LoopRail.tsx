@@ -3,7 +3,13 @@ import { Button } from '@/components/ui/button'
 import { Textarea } from '@/components/ui/textarea'
 import { translate } from '@/i18n/i18n'
 import { cn } from '@/lib/utils'
-import { adaptiveLoopView, hasUnknownGoal } from '../../../shared/fork-loops/adaptive-loop-view'
+import { shownAgentQuestion } from '../../../shared/fork-loops/adaptive-iteration-detail'
+import { adaptiveIterationResult } from '../../../shared/fork-loops/adaptive-iteration-result'
+import {
+  ADAPTIVE_TREND_LIMIT,
+  adaptiveLoopView,
+  hasUnknownGoal
+} from '../../../shared/fork-loops/adaptive-loop-view'
 import {
   loopActionAvailability,
   type LoopActionId
@@ -14,6 +20,7 @@ import { unknownGoalText } from './adaptive/adaptive-status-labels'
 import { AdaptiveGoalPanel } from './adaptive/AdaptiveGoalPanel'
 import { LoopDecisionCard, LoopDecisionResult } from './adaptive/LoopDecisionCard'
 import { useGoalClock } from './adaptive/use-goal-clock'
+import { useLoopHostRead } from './adaptive/use-loop-host-read'
 import { LoopEditForm } from './LoopEditForm'
 import { LoopHostNotice } from './LoopHostNotice'
 import { LoopIterationDetail } from './LoopIterationDetail'
@@ -99,6 +106,14 @@ function LoopRailPanel({
   const pill = loopPill(loop, now)
   const { adaptive } = loop.config
   const view = adaptiveLoopView(loop, now)
+  const revision = loop.objective?.revision
+  const { data: iterationDetails } = useLoopHostRead(
+    host,
+    view && revision !== undefined && iterations.length > 0
+      ? `${loop.id}:${revision}:${loop.objective?.decision?.at ?? ''}:${iterations[0].n}.${iterations[0].attempt}`
+      : null,
+    (api) => api.iterations(loop.id, { limit: ADAPTIVE_TREND_LIMIT })
+  )
   const availability = (action: LoopActionId): ReturnType<typeof loopActionAvailability> =>
     loopActionAvailability(action, { loop, capabilities, contact: blocked ? 'lost' : 'live' })
   const skippedTicks = skippedTicksLabel(loop)
@@ -170,12 +185,14 @@ function LoopRailPanel({
       {adaptive && view ? (
         <AdaptiveGoalPanel
           loop={loop}
-          objective={adaptive.objective}
+          adaptive={adaptive}
           view={view}
+          iterations={iterationDetails}
           host={host}
           capabilities={capabilities}
           busy={busy}
           onAccept={(params) => void run((api) => api.acceptUnmeasured(params))}
+          onOpenIteration={setOpenIteration}
         />
       ) : null}
 
@@ -188,7 +205,9 @@ function LoopRailPanel({
               ? translate('fork.loops.rail.question.decide', 'Decision needed')
               : translate('fork.loops.rail.question.blocked', 'Blocked')}
           </h3>
-          <p className="text-xs break-words whitespace-pre-wrap">{loop.pendingQuestion.text}</p>
+          <p className="text-xs break-words whitespace-pre-wrap">
+            {shownAgentQuestion(loop.config, loop.pendingQuestion.text)}
+          </p>
           {canResume ? (
             <LoopResumeAction
               loop={loop}
@@ -277,9 +296,9 @@ function LoopRailPanel({
           loop={loop}
           target={host.target}
           busy={busy}
-          onSave={(patch, opened) =>
+          onSave={(patch, seen) =>
             void run((api) =>
-              api.edit(loop.id, patch, ...withRevision(opened, 'config', capabilities))
+              api.edit(loop.id, patch, ...withRevision(seen, 'config', capabilities))
             )
           }
           onCancel={() => setMode(null)}
@@ -318,7 +337,16 @@ function LoopRailPanel({
                 <li key={`${iteration.n}:${iteration.attempt}`}>
                   <IterationRow
                     iteration={iteration}
-                    showCheck={adaptive === undefined}
+                    result={
+                      adaptive && view
+                        ? adaptiveIterationResult(
+                            adaptive.objective,
+                            iterationDetails?.find(
+                              ({ n, attempt }) => n === iteration.n && attempt === iteration.attempt
+                            )?.adaptive
+                          )
+                        : undefined
+                    }
                     onOpen={() => setOpenIteration({ n: iteration.n, attempt: iteration.attempt })}
                   />
                 </li>

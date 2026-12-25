@@ -11,33 +11,34 @@ import {
   LOW_VALUE_PAUSE,
   pauseForBudgetRefusal,
   type AllocationAttempt,
-  type AllocationDecision,
   type BudgetPause,
   type LoopBudgetRefusal
 } from '../../shared/fork-loops/loop-budget-allocation'
 import {
   describeLoopLimitRelaxation,
-  formatLoopLimit,
   loopLimitRelaxations
 } from '../../shared/fork-loops/loop-budget-changes'
-import type { LoopBudgetGate } from '../../shared/fork-loops/loop-budget-gate'
+import type { AllocationDecision, LoopBudgetGate } from '../../shared/fork-loops/loop-budget-gate'
 import type { LoopBudgetEventView } from '../../shared/fork-loops/loop-budget-report'
 import { MICROS_PER_DOLLAR, toMicros } from '../../shared/fork-loops/loop-budget-terms'
+import {
+  acceptUnmeasuredUsage,
+  type AcceptedUsage,
+  type UsageAcceptance
+} from './loop-budget-acceptance'
 import {
   attemptActiveMs,
   attemptCost,
   usageSources,
   type LoopAttemptCost
 } from './loop-budget-accounting'
-import { isUnmeasured } from './loop-budget-records'
 import {
   foldAll,
   LOOP_ALLOWANCE_ID,
   recordPastSpending,
-  type LoopBudgetRead,
-  type LoopBudgetStore,
-  type LoopBudgetTransaction
-} from './loop-budget-store'
+  type LoopBudgetRead
+} from './loop-budget-state'
+import type { LoopBudgetStore, LoopBudgetTransaction } from './loop-budget-store'
 import {
   planCall,
   planWorker,
@@ -48,6 +49,7 @@ import {
 } from './loop-budget-requests'
 import type { LoopCallRound, LoopCallUsage, LoopMeteredCall } from './loop-call-meter'
 import type { LoopDatabase, StoredLoop } from './loop-database'
+import type { ProviderSessionCost } from '../usage/provider-session-cost'
 
 export type LoopWorkRequest = AttemptSlot & {
   isRetry: boolean
@@ -57,11 +59,11 @@ export type LoopWorkRequest = AttemptSlot & {
   noProgress: boolean
 }
 
-export type LoopReservation =
+type LoopReservation =
   | { ok: true; opId: string; activeLimitMs: number | null }
   | { ok: false; pause: BudgetPause }
 
-export type LoopCallReservation =
+type LoopCallReservation =
   | { ok: true; opId: string; maxCostUsd: number | null }
   | { ok: false; refusal: LoopBudgetRefusal }
 
@@ -69,7 +71,9 @@ export type LoopCallReservation =
 export type LoopSessionReader = (args: {
   sourceKey: string
   loop: StoredLoop
-}) => Promise<{ costUsd: number | null; isFinal: boolean } | null>
+}) => Promise<(ProviderSessionCost & { isFinal: boolean }) | null>
+
+export type LoopSessionTotal = { sourceKey: string; costUsd: number; isPartial: boolean }
 
 const RESUMED_LOW_VALUE =
   'The last 3 measured attempts used one approach and gained nothing. Funded because the loop was resumed.'
@@ -87,6 +91,13 @@ function refusalOf({ reason, dimension }: Refused): {
 function trial(state: BudgetState, event: BudgetEvent): ReturnType<typeof refusalOf> | null {
   const { outcome } = foldBudget(state, event)
   return outcome.ok ? null : refusalOf(outcome)
+}
+
+/** A total that never rose measures nothing for the turn before, which stays unmeasured. */
+function showsNoRise({ sources, operations }: BudgetState, sourceKey: string, total: number) {
+  const source = sources[sourceKey]
+  const reading = source && operations[source.opId]?.readings[sourceKey]
+  return !!reading && !reading.costMicros && total <= (source.highWaterMicros ?? -1)
 }
 
 function describeRefusal({ reason, detail }: BudgetPause): string {
@@ -127,7 +138,8 @@ export class LoopBudgetLedger {
       })
     return {
       work: work.pause,
-      sampling: sample && pauseForBudgetRefusal(sample.refusal, sample.dimension)
+      sampling: sample && pauseForBudgetRefusal(sample.refusal, sample.dimension),
+      allocation: work.decision
     }
   }
 
@@ -187,13 +199,20 @@ export class LoopBudgetLedger {
   bindSession(
     loopId: string,
     opId: string,
-    session: { sourceKey: string; baselineUsd: number | null }
+    session: { sourceKey: string; baseline: ProviderSessionCost }
   ): void {
-    this.store.update(loopId, ({ fold }) => {
-      const { sourceKey, baselineUsd } = session
-      const baselineMicros = baselineUsd === null ? null : toMicros(baselineUsd)
+    this.store.update(loopId, ({ fold, state }) => {
+      const { sourceKey, baseline } = session
+      const total = baseline.costUsd === null ? null : toMicros(baseline.costUsd)
+      const baselineMicros = total !== null && showsNoRise(state, sourceKey, total) ? null : total
       this.must(
-        fold({ type: 'bind', opId, sourceKey, baselineMicros, baselineQuality: 'estimated' })
+        fold({
+          type: 'bind',
+          opId,
+          sourceKey,
+          baselineMicros,
+          baselineQuality: baseline.isPartial ? 'partial' : 'estimated'
+        })
       )
     })
   }
@@ -204,14 +223,16 @@ export class LoopBudgetLedger {
     opId: string,
     ended: {
       /** The session's total now; null when it couldn't be read. */
-      total: { sourceKey: string; costUsd: number } | null
+      total: LoopSessionTotal | null
       /** The turn is over, so the total can no longer grow because of it. */
       isFinal: boolean
       activeMs: number | null
     }
   ): void {
     this.store.update(loopId, ({ fold }) => {
-      const { total, isFinal, activeMs } = ended
+      const { total, activeMs } = ended
+      const isComplete = ended.isFinal && total?.isPartial === false
+      const measured: BudgetQuality = isComplete ? 'estimated' : 'partial'
       if (total) {
         this.must(
           fold({
@@ -219,17 +240,16 @@ export class LoopBudgetLedger {
             opId,
             sourceKey: total.sourceKey,
             cumulativeMicros: toMicros(total.costUsd),
-            quality: isFinal ? 'estimated' : 'partial',
-            final: isFinal
+            quality: measured,
+            final: isComplete
           })
         )
       }
-      const quality: BudgetQuality = total ? (isFinal ? 'estimated' : 'partial') : 'unavailable'
       this.must(
         fold({
           type: 'finish',
           opId,
-          quality,
+          quality: total ? measured : 'unavailable',
           activeMs: activeMs === null ? null : Math.round(activeMs)
         })
       )
@@ -333,13 +353,15 @@ export class LoopBudgetLedger {
   }
 
   /**
-   * Ends the allowance with the loop. Late usage can still be charged to it. A failure can't undo
-   * the ending, which already keeps anything more from starting.
+   * Ends the allowance with the loop, and what a turn that wouldn't stop still held. Late usage can
+   * still be charged to it. A failure can't undo the ending, which already keeps anything more from
+   * starting.
    */
   close(loopId: string): void {
     try {
       if (this.store.exists(loopId)) {
         this.store.update(loopId, ({ fold }) => {
+          this.must(fold({ type: 'recover' }))
           this.must(fold({ type: 'close', allowanceId: LOOP_ALLOWANCE_ID }))
         })
       }
@@ -362,7 +384,15 @@ export class LoopBudgetLedger {
     )
     const read = totals.flatMap(({ opId, sourceKey, isMeasured, total }) =>
       total && total.costUsd !== null && (total.isFinal || !isMeasured)
-        ? [{ opId, sourceKey, isMeasured, costUsd: total.costUsd, isFinal: total.isFinal }]
+        ? [
+            {
+              opId,
+              sourceKey,
+              isMeasured,
+              costUsd: total.costUsd,
+              isComplete: total.isFinal && !total.isPartial
+            }
+          ]
         : []
     )
     if (read.length === 0) {
@@ -370,14 +400,15 @@ export class LoopBudgetLedger {
     }
     return this.store.update(loop.id, (transaction) => {
       const before = transaction.state
-      for (const { opId, sourceKey, isMeasured, costUsd, isFinal } of read) {
+      for (const { opId, sourceKey, isMeasured, costUsd, isComplete } of read) {
         const cumulativeMicros = toMicros(costUsd)
         const current = transaction.state
         const source = current.sources[sourceKey]
         const charged = current.operations[opId]?.readings[sourceKey]?.costMicros ?? 0
         // a total that never rose says the scan is behind, not that a whole turn was free
         const isStale =
-          (isMeasured || charged === 0) && cumulativeMicros <= (source?.highWaterMicros ?? 0)
+          (isMeasured || charged === 0 || !isComplete) &&
+          cumulativeMicros <= (source?.highWaterMicros ?? 0)
         if (source?.opId === opId && !isStale) {
           this.must(
             transaction.fold({
@@ -385,8 +416,8 @@ export class LoopBudgetLedger {
               opId,
               sourceKey,
               cumulativeMicros,
-              quality: isFinal ? 'estimated' : 'partial',
-              final: isFinal
+              quality: isComplete ? 'estimated' : 'partial',
+              final: isComplete
             })
           )
         }
@@ -397,7 +428,8 @@ export class LoopBudgetLedger {
 
   /**
    * Runs `apply`, which may edit the loop, and records every limit it loosened with who asked. A
-   * loop that turns adaptive here opens its budget with what it had already spent.
+   * loop that turns adaptive here opens its budget with what it had already spent. What a Standard
+   * loop loosens isn't recorded until it is adaptive again, because its caps were never the budget's.
    */
   changeLimits(
     loopId: string,
@@ -408,16 +440,21 @@ export class LoopBudgetLedger {
     return this.database.write(() => {
       const before = readLoop()
       const after = apply()
-      if (!after.config.adaptive) {
+      const wasAdaptive = before.config.adaptive !== undefined
+      const isAdaptive = after.config.adaptive !== undefined
+      if (!isAdaptive && !(wasAdaptive && this.store.exists(loopId))) {
         return after
       }
-      if (!before.config.adaptive) {
-        this.adopt(loopId)
-        return after
-      }
-      const relaxed = loopLimitRelaxations(before.config, after.config)
-      if (relaxed.length > 0) {
-        this.store.update(loopId, ({ granted }) => {
+      if (
+        !wasAdaptive ||
+        !isAdaptive ||
+        loopLimitRelaxations(before.config, after.config).length > 0
+      ) {
+        this.store.update(loopId, ({ granted, limitsWhenLeft, leave }) => {
+          const from = wasAdaptive ? before.config : limitsWhenLeft
+          const { caps, budget } = after.config
+          leave(isAdaptive ? undefined : { caps, budget })
+          const relaxed = from ? loopLimitRelaxations(from, after.config) : []
           relaxed.forEach((change, index) =>
             granted(
               {
@@ -437,61 +474,10 @@ export class LoopBudgetLedger {
   }
 
   /** Lets work continue after usage nobody measured. The amount counts; no limit moves. */
-  acceptUnmeasured(
-    loopId: string,
-    accepted: {
-      opId: string
-      assumedMicros: number | null
-      assumedActiveMs: number | null
-      by: LoopBudgetEventView['by']
-    }
-  ): 'accepted' | 'not-uncertain' | 'cost-required' | 'time-required' {
-    return this.store.update(loopId, (transaction) => {
-      const { opId, assumedMicros, assumedActiveMs, by } = accepted
-      const record = transaction.state.operations[opId]
-      if (record?.state !== 'uncertain') {
-        return 'not-uncertain'
-      }
-      const limits = transaction.state.allowances[LOOP_ALLOWANCE_ID]?.limits
-      if (
-        limits?.costMicros !== undefined &&
-        isUnmeasured(record, 'costMicros') &&
-        assumedMicros === null
-      ) {
-        return 'cost-required'
-      }
-      if (
-        limits?.activeMs !== undefined &&
-        isUnmeasured(record, 'activeMs') &&
-        assumedActiveMs === null
-      ) {
-        return 'time-required'
-      }
-      const accepts = transaction.state.grants.filter(
-        (grant) => grant.kind === 'accept-unmeasured' && grant.opId === opId
-      ).length
-      const grant = {
-        kind: 'accept-unmeasured' as const,
-        grantId: `accept:${opId}:${accepts}`,
-        allowanceId: LOOP_ALLOWANCE_ID,
-        via: by,
-        opId,
-        assumedMicros,
-        assumedActiveMs
-      }
-      const outcome = transaction.fold({ type: 'grant', now: this.now(), ...grant })
-      if (!outcome.ok) {
-        return outcome.dimension === 'activeMs' ? 'time-required' : 'cost-required'
-      }
-      const cost =
-        assumedMicros === null
-          ? 'an unknown cost'
-          : `$${(assumedMicros / MICROS_PER_DOLLAR).toFixed(2)}`
-      const time =
-        assumedActiveMs === null ? '' : ` and ${formatLoopLimit('activeMs', assumedActiveMs)}`
-      transaction.granted(grant, `accepted unmeasured usage as ${cost}${time}`, by)
-      return 'accepted'
-    })
+  acceptUnmeasured(loopId: string, accepted: AcceptedUsage): UsageAcceptance {
+    return this.store.update(loopId, (transaction) =>
+      acceptUnmeasuredUsage(transaction, accepted, this.now())
+    )
   }
 
   read(loop: StoredLoop): LoopBudgetRead {

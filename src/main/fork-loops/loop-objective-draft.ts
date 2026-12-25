@@ -11,7 +11,7 @@ import {
   type LoopEvaluatorCli
 } from './loop-evaluator'
 
-export type ObjectiveDrafterDeps = {
+type ObjectiveDrafterDeps = {
   /** Runs one short model call without tools; tests pass a scripted one. */
   cli?: LoopEvaluatorCli
 }

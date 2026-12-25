@@ -3,15 +3,19 @@ import { z } from 'zod'
 import { canonicalAgentSessionDigest } from '../../shared/agent-session-mutation-envelope'
 import type { LoopRubric } from '../../shared/fork-loops/loop-rubric'
 import type { LoopRubricJudgmentView } from '../../shared/fork-loops/loop-rubric-judgment'
+import { RubricEvidenceKindSchema } from '../../shared/fork-loops/rubric-assessment'
 import {
-  RubricEvidenceKindSchema,
-  type AssessorAnswers
-} from '../../shared/fork-loops/rubric-assessment'
-import { structuralValuesEqual } from '../../shared/structural-value-equality'
+  PairwiseOutcomeSchema,
+  PairwisePreferenceSchema,
+  PairwiseReasonSchema
+} from '../../shared/fork-loops/rubric-pairwise'
+import { structuralValuesEqualIgnoringUndefined } from '../../shared/structural-value-equality'
 import type { LoopDatabase } from './loop-database'
 import type { CollectedRubricArtifact } from './loop-rubric-artifacts'
 import { RUBRIC_PROMPT_VERSION } from './loop-rubric-prompt'
 import { RUBRIC_ASSESSOR_MODEL, type RubricCallResult } from './loop-rubric-runner'
+
+export type RubricCallPurpose = 'absolute' | 'pairwise-forward' | 'pairwise-reversed'
 
 /** Everything a judgment depends on; a change to any of it stops reuse. */
 export function rubricBinding(subject: {
@@ -52,7 +56,7 @@ export type StoredRubricCall = {
   attempt: number | null
   state: 'started' | 'settled'
   /** Null when the call failed, or never came back before the app closed. */
-  answers: AssessorAnswers | null
+  answers: Record<string, unknown> | null
   failure: string | null
   model: string | null
   costUsd: number | null
@@ -90,6 +94,25 @@ const JudgmentRowSchema = z.object({
   created_at: z.number()
 })
 const StatusSchema = z.enum(['pass', 'fail', 'unknown'])
+const ComparisonSchema = z.object({
+  incumbent: z.object({ n: z.number(), attempt: z.number() }).nullable(),
+  incumbentOutcome: StatusSchema,
+  result: PairwiseOutcomeSchema,
+  reason: PairwiseReasonSchema,
+  criteria: z.array(
+    z.object({
+      id: z.string(),
+      name: z.string(),
+      role: z.enum(['mandatory', 'scored', 'preference']),
+      preferred: PairwisePreferenceSchema,
+      rationales: z.object({
+        newerFirst: z.string().nullable(),
+        olderFirst: z.string().nullable()
+      }),
+      evidence: z.array(z.string())
+    })
+  )
+})
 const JudgmentSchema: z.ZodType<RubricJudgmentDraft> = z.object({
   signalId: z.string(),
   rubricId: z.string(),
@@ -104,7 +127,13 @@ const JudgmentSchema: z.ZodType<RubricJudgmentDraft> = z.object({
       status: StatusSchema,
       reason: z.string().nullable(),
       disagreement: z.boolean(),
-      missingEvidence: z.array(z.object({ kind: RubricEvidenceKindSchema, code: z.string() })),
+      missingEvidence: z.array(
+        z.object({
+          kind: RubricEvidenceKindSchema,
+          code: z.string(),
+          artifactId: z.string().optional()
+        })
+      ),
       name: z.string(),
       score: z.number().nullable(),
       rationale: z.string().nullable(),
@@ -116,10 +145,12 @@ const JudgmentSchema: z.ZodType<RubricJudgmentDraft> = z.object({
       id: z.string(),
       kind: RubricEvidenceKindSchema,
       digest: z.string().nullable(),
-      unavailable: z.string().nullable()
+      unavailable: z.string().nullable(),
+      path: z.string().optional()
     })
   ),
   assessor: z.object({ binary: z.string(), model: z.string().nullable() }),
+  comparison: ComparisonSchema.optional(),
   callIds: z.array(z.string())
 })
 
@@ -172,7 +203,12 @@ export class LoopRubricStore {
   ) {}
 
   /** Records a call before it is launched, so a crash can't hide it. */
-  startCall(key: RubricMeasurementKey, judgmentId: string, assessor: string): string {
+  startCall(
+    key: RubricMeasurementKey,
+    judgmentId: string,
+    assessor: string,
+    purpose: RubricCallPurpose = 'absolute'
+  ): string {
     const id = this.newId()
     const request = { assessor, model: RUBRIC_ASSESSOR_MODEL, promptVersion: RUBRIC_PROMPT_VERSION }
     this.database.write((db) =>
@@ -180,7 +216,7 @@ export class LoopRubricStore {
         .prepare(
           `INSERT INTO loop_rubric_calls (loop_id, id, judgment_id, signal_id, n, attempt, binding,
              purpose, state, request_json, created_at)
-           VALUES (?, ?, ?, ?, ?, ?, ?, 'absolute', 'started', ?, ?)`
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'started', ?, ?)`
         )
         .run(
           key.loopId,
@@ -190,6 +226,7 @@ export class LoopRubricStore {
           key.n,
           key.attempt,
           key.binding,
+          purpose,
           JSON.stringify(request),
           this.now()
         )
@@ -213,15 +250,18 @@ export class LoopRubricStore {
   }
 
   /** Every call made for the same subject, oldest first, whichever iteration made it. */
-  calls({ loopId, signalId, binding }: RubricMeasurementKey): StoredRubricCall[] {
+  calls(
+    { loopId, signalId, binding }: RubricMeasurementKey,
+    purpose: RubricCallPurpose = 'absolute'
+  ): StoredRubricCall[] {
     return this.database
       .connection()
       .prepare(
         `SELECT ${CALL_COLUMNS} FROM loop_rubric_calls
-         WHERE loop_id = ? AND signal_id = ? AND binding = ? AND purpose = 'absolute'
+         WHERE loop_id = ? AND signal_id = ? AND binding = ? AND purpose = ?
          ORDER BY created_at ASC, rowid ASC`
       )
-      .all(loopId, signalId, binding)
+      .all(loopId, signalId, binding, purpose)
       .map(toCall)
   }
 
@@ -237,7 +277,9 @@ export class LoopRubricStore {
         .get(key.loopId, key.signalId, key.binding, key.n, key.attempt)
       if (last !== undefined) {
         const row = JudgmentRowSchema.parse(last)
-        if (structuralValuesEqual(parsed(JudgmentSchema, row.judgment_json), draft)) {
+        if (
+          structuralValuesEqualIgnoringUndefined(parsed(JudgmentSchema, row.judgment_json), draft)
+        ) {
           return row.id
         }
       }

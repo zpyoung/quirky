@@ -21,8 +21,10 @@ export type RubricSetup = {
 export function rubricSetupProblem(setup: RubricSetup): RubricSetupProblem | null {
   const { config, workspaceKind, agent, callsAreMetered } = setup
   const objective = config.adaptive?.objective
-  const probes =
-    objective?.kind === 'complete'
+  const comparison = objective?.kind === 'improve' ? objective.comparison : undefined
+  const probes = comparison
+    ? [comparison]
+    : objective?.kind === 'complete'
       ? objective.signals.flatMap(({ probe }) => (probe.kind === 'rubric' ? [probe.rubric] : []))
       : []
   if (probes.length === 0) {
@@ -38,7 +40,8 @@ export function rubricSetupProblem(setup: RubricSetup): RubricSetupProblem | nul
   if (workspaceKind === 'folder' && config.protectedPaths?.length) {
     return 'folder-protected-paths'
   }
-  if (probes.some(({ pairwise }) => pairwise)) {
+  // only an Improve goal has an earlier version to beat, and only Git keeps what it looked like
+  if (probes.some(({ pairwise }) => pairwise) && (!comparison || workspaceKind === 'folder')) {
     return 'pairwise-needs-snapshots'
   }
   const kinds = new Set(probes.flatMap(({ artifacts }) => artifacts.map(({ kind }) => kind)))
@@ -57,6 +60,6 @@ export const RUBRIC_SETUP_PROBLEM_TEXT: Record<RubricSetupProblem, string> = {
   'folder-protected-paths':
     "A rubric can't be used with protected paths in a folder workspace, where they can't be checked",
   'pairwise-needs-snapshots':
-    "This host can't compare two versions yet, because a loop doesn't keep its earlier ones",
+    'Two versions can only be compared for an Improve goal in a Git workspace, which keeps the earlier ones',
   screenshots: "This host's assessor can't read screenshots yet"
 }

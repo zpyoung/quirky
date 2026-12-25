@@ -24,6 +24,7 @@ import {
   filterEnabledTuiAgents
 } from '../../../shared/tui-agent-selection'
 import type { RuntimeClientTarget } from '../../../shared/runtime-client-target'
+import { loopBudgetSetupProblem } from '../../../shared/fork-loops/loop-budget-setup'
 import { rubricSetupProblem } from '../../../shared/fork-loops/loop-rubric-setup'
 import { adaptiveConfigFromDraft, type AdaptiveBuild } from './adaptive/adaptive-config-from-draft'
 import {
@@ -34,6 +35,7 @@ import {
 } from './adaptive/adaptive-draft-state'
 import {
   adaptiveHostSupport,
+  budgetSetupProblemText,
   rubricSetupProblemText,
   useLoopHostCapabilities
 } from './adaptive/adaptive-host-support'
@@ -306,9 +308,16 @@ function LoopSetupForm({
           callsAreMetered: support.budget
         })
       : null
+  const budgetProblem =
+    goal && 'adaptive' in goal && agent && support.budget
+      ? loopBudgetSetupProblem({ config: { ...goal, caps }, agent })
+      : null
   const goalBlocked =
     draft.adaptive.enabled &&
-    (goalErrors.size > 0 || rubricProblem !== null || support.blockedReason !== null)
+    (goalErrors.size > 0 ||
+      rubricProblem !== null ||
+      budgetProblem !== null ||
+      support.blockedReason !== null)
   const built = agent
     ? buildLoopCreateInput(draft, worktreeId, agent, showCost, !isFolderWorkspace, goal)
     : null
@@ -368,6 +377,7 @@ function LoopSetupForm({
                 caps={caps}
                 support={support}
                 rubricProblem={rubricProblem && rubricSetupProblemText(rubricProblem)}
+                budgetProblem={budgetProblem && budgetSetupProblemText(budgetProblem)}
                 worktreeId={worktreeId}
                 agent={agent}
                 host={block ? null : host}

@@ -1,6 +1,11 @@
 import type { LoopObjectiveDraft } from '../../../../shared/fork-loops/adaptive-loop-api'
 import type { LoopSetupDraft } from '../LoopSetupAdvancedFields'
-import { adaptiveDraftFrom, createAdaptiveDraft, type AdaptiveDraft } from './adaptive-draft-state'
+import {
+  adaptiveDraftFrom,
+  carriesScript,
+  createAdaptiveDraft,
+  type AdaptiveDraft
+} from './adaptive-draft-state'
 
 export type ObjectiveSuggestion = Extract<LoopObjectiveDraft, { ok: true }>
 
@@ -31,9 +36,13 @@ const PRESET_FIELDS = [
   'recoverySamples'
 ] as const satisfies readonly (keyof AdaptiveDraft)[]
 
-function isGoalEmpty(draft: AdaptiveDraft): boolean {
+function isGoalEmpty(draft: AdaptiveDraft, suggested: AdaptiveDraft['goal']): boolean {
   return (
-    GOAL_TEXT_FIELDS.every((field) => draft[field].trim() === '') && draft.rubric.kind === 'none'
+    GOAL_TEXT_FIELDS.every((field) => draft[field].trim() === '') &&
+    draft.rubric.kind === 'none' &&
+    !carriesScript(draft) &&
+    // the type is preset too, so only a changed one was chosen
+    (draft.goal === suggested || draft.goal === createAdaptiveDraft().goal)
   )
 }
 
@@ -48,7 +57,7 @@ export function applyObjectiveSuggestion(
   const kept: KeptSetting[] = []
   const next: AdaptiveDraft = { ...current, enabled: true }
 
-  if (isGoalEmpty(current)) {
+  if (isGoalEmpty(current, suggested.goal)) {
     const preset = createAdaptiveDraft()
     const changed = PRESET_FIELDS.filter((field) => current[field] !== preset[field])
     Object.assign(next, {

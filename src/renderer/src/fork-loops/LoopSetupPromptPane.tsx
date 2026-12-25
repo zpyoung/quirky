@@ -124,6 +124,8 @@ export function LoopSetupPromptPane({
             ariaLabel={translate('fork.loops.setup.prompt', 'Prompt')}
             onChange={(prompt) => update({ prompt })}
             onDismiss={onDismiss}
+            // the goal and Start come after the prompt, and a keyboard has to reach them
+            tabMovesFocus={Boolean(goal)}
           />
           {errors.has('prompt') ? (
             <p className="mt-2 text-[11px] text-destructive">

@@ -14,8 +14,13 @@ import {
 } from '../../shared/fork-loops/loop-budget-report'
 import type { StoredLoop } from './loop-database'
 import { isFree, isUnmeasured } from './loop-budget-records'
-import { lastSentWorker, wasSent, type AttemptSlot } from './loop-budget-requests'
-import { LOOP_ALLOWANCE_ID, type LoopBudgetRead } from './loop-budget-store'
+import {
+  holdsRequiredTime,
+  lastSentWorker,
+  wasSent,
+  type AttemptSlot
+} from './loop-budget-requests'
+import { LOOP_ALLOWANCE_ID, type LoopBudgetRead } from './loop-budget-state'
 
 const OPERATIONS_REPORTED = 100
 const CALL_SOURCE = 'call:'
@@ -121,6 +126,7 @@ export function loopBudgetSummary(loop: StoredLoop, read: LoopBudgetRead): LoopB
     remainingIsUpperBound: totals.remainingIsUpperBound
   }
   const { limits, strict } = allowance
+  const holdsTime = holdsRequiredTime(state)
   const enforcement: LoopBudgetSummary['enforcement'] = [
     ...(limits.iterations === undefined
       ? []
@@ -157,7 +163,7 @@ export function loopBudgetSummary(loop: StoredLoop, read: LoopBudgetRead): LoopB
     unmeasured: operations
       .flatMap(({ opId, n, attempt }) => {
         const record = state.operations[opId]
-        return record && blocksWork(record, state)
+        return record && (blocksWork(record, state) || holdsTime(record))
           ? [{ operationId: opId, kind: record.request.kind, n, attempt }]
           : []
       })

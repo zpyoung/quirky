@@ -19,7 +19,6 @@ function promptText(draft: LoopSetupDraft): string {
   return text.trim().slice(0, LOOP_DRAFT_PROMPT_LIMIT)
 }
 
-/** The goal of a new loop, with an optional suggestion from the host that will run it. */
 export function LoopSetupGoal({
   draft,
   goal,
@@ -29,6 +28,7 @@ export function LoopSetupGoal({
   caps,
   support,
   rubricProblem,
+  budgetProblem,
   worktreeId,
   agent,
   host,
@@ -42,6 +42,7 @@ export function LoopSetupGoal({
   caps: LoopConfig['caps']
   support: AdaptiveHostSupport
   rubricProblem: string | null
+  budgetProblem: string | null
   worktreeId: string
   agent: TuiAgent | null
   host: RuntimeClientTarget | null
@@ -59,6 +60,7 @@ export function LoopSetupGoal({
       caps={caps}
       hostJudgesRubrics={support.rubric}
       rubricProblem={rubricProblem}
+      budgetProblem={budgetProblem}
       suggestion={
         support.suggestions && host && agent ? (
           <AdaptiveSuggestion

@@ -1,15 +1,25 @@
 import { Lightbulb } from 'lucide-react'
+import { Button } from '@/components/ui/button'
 import { translate } from '@/i18n/i18n'
-import type { LoopAttempt } from '../../../../shared/fork-loops/loop-attempt'
+import type { AdaptiveLoopConfig } from '../../../../shared/fork-loops/adaptive-objective'
+import type {
+  LoopAttempt,
+  LoopAttemptEvidence,
+  LoopAttemptObservation
+} from '../../../../shared/fork-loops/loop-attempt'
 import { redactLoopAttemptText } from '../../../../shared/fork-loops/loop-attempt'
 import type { LoopAttemptReport } from '../../../../shared/fork-loops/loop-attempt-report'
 import type {
   LoopAttemptFinding,
   LoopSignalConfidence
 } from '../../../../shared/fork-loops/loop-attempt-signals'
+import { formatMicros } from '../../../../shared/fork-loops/loop-dollars'
+import { PauseReasonSchema, type IterationSummary } from '../../../../shared/fork-loops/loop-types'
 import type { LoopHost } from '../loop-host'
 import { formatLoopDuration } from '../loop-duration-text'
-import { microsText } from './loop-money-text'
+import { pauseReasonLabel } from '../loop-rail-parts'
+import { checkResultLabel } from './adaptive-status-labels'
+import { observedCheckLabel } from './IterationEvidenceSection'
 import { LoopReadSection } from './LoopReadSection'
 
 const SHOWN_ATTEMPTS = 20
@@ -37,7 +47,7 @@ function costText({ cost }: LoopAttempt): string {
   if (cost.micros === null) {
     return translate('fork.loops.adaptive.attempts.costUnknown', 'cost not measured')
   }
-  const amount = microsText(cost.micros)
+  const amount = formatMicros(cost.micros)
   if (cost.quality === 'estimated') {
     return translate('fork.loops.adaptive.budget.quality.estimated', 'About {{amount}}', { amount })
   }
@@ -115,9 +125,100 @@ function Finding({ finding }: { finding: LoopAttemptFinding }): React.JSX.Elemen
   )
 }
 
-function Attempt({ attempt }: { attempt: LoopAttempt }): React.JSX.Element {
-  const { n, claimed, time, disposition } = attempt
+const PAUSED = 'paused: '
+
+/** What the loop did next. The host records it in English, so known actions are worded here. */
+function actionText(action: string | null): string {
+  switch (action) {
+    case null:
+      return translate('fork.loops.adaptive.attempts.action.none', 'Nothing yet')
+    case 'completed the loop':
+      return translate('fork.loops.adaptive.evidence.action.succeeded', 'Finished the loop')
+    case 'finished the queue item':
+      return translate(
+        'fork.loops.adaptive.evidence.action.itemSucceeded',
+        'Accepted the queue item'
+      )
+    case 'retried after a crash':
+      return translate('fork.loops.adaptive.attempts.action.retried', 'Retried after a crash')
+    case 'started another attempt':
+      return translate('fork.loops.adaptive.evidence.action.iterating', 'Started another iteration')
+  }
+  const reason = action.startsWith(PAUSED)
+    ? PauseReasonSchema.safeParse(action.slice(PAUSED.length)).data
+    : undefined
+  return reason
+    ? translate('fork.loops.adaptive.attempts.action.paused', 'Paused. {{reason}}', {
+        reason: pauseReasonLabel(reason)
+      })
+    : action
+}
+
+function evidenceLabel(kind: LoopAttemptEvidence['kind']): string {
+  switch (kind) {
+    case 'output':
+      return translate('fork.loops.adaptive.attempts.evidence.output', 'agent output')
+    case 'check':
+      return translate('fork.loops.adaptive.attempts.evidence.check', 'check results')
+    case 'evaluator':
+      return translate('fork.loops.adaptive.attempts.evidence.evaluator', 'a model judgment')
+    case 'tree':
+      return translate('fork.loops.adaptive.attempts.evidence.tree', 'the files as they were')
+    case 'checkpoint':
+      return translate('fork.loops.adaptive.attempts.evidence.checkpoint', 'a checkpoint commit')
+  }
+}
+
+const OUTCOME = { passed: 'pass', failed: 'fail', unknown: 'unknown' } as const
+
+/** What the host measured, by the names the goal gives its checks. */
+function verifiedText(
+  { verified, scope }: LoopAttempt,
+  adaptive: AdaptiveLoopConfig,
+  revision: number
+): string | null {
+  const nameOf = ({ id }: LoopAttemptObservation): string =>
+    observedCheckLabel(
+      adaptive,
+      scope.objectiveRevision === String(revision) ? { signalId: id } : null
+    )
+  const { measurement } = verified
+  const results = [
+    ...(measurement ? [`${measurement.value} ${measurement.unit}`] : []),
+    ...verified.observations
+      .filter(({ source }) => source !== 'measure' || measurement === null)
+      .map((observation) =>
+        [
+          `${nameOf(observation)}: ${checkResultLabel(OUTCOME[observation.outcome])}`,
+          ...(observation.summary ? [observation.summary] : [])
+        ].join(' · ')
+      )
+  ]
+  return results.length > 0 ? results.join(', ') : null
+}
+
+type AttemptGoal = {
+  adaptive: AdaptiveLoopConfig
+  revision: number
+  /** The iterations this window can still show the evidence of. */
+  iterations: readonly Pick<IterationSummary, 'n' | 'attempt'>[]
+  onOpenIteration: (iteration: Pick<IterationSummary, 'n' | 'attempt'>) => void
+}
+
+function Attempt({
+  attempt,
+  goal: { adaptive, revision, iterations, onOpenIteration }
+}: {
+  attempt: LoopAttempt
+  goal: AttemptGoal
+}): React.JSX.Element {
+  const { n, claimed, time, disposition, evidence, actionTaken } = attempt
   const approach = redactLoopAttemptText(claimed.approach)
+  const measured = verifiedText(attempt, adaptive, revision)
+  const kinds = [...new Set(evidence.map(({ kind }) => evidenceLabel(kind)))]
+  const canOpen = iterations.some(
+    (iteration) => iteration.n === n && iteration.attempt === attempt.attempt
+  )
   return (
     <li className="space-y-0.5 text-xs">
       <div className="flex items-baseline gap-2">
@@ -127,6 +228,11 @@ function Attempt({ attempt }: { attempt: LoopAttempt }): React.JSX.Element {
           {`${durationText(time)} · ${costText(attempt)}`}
         </span>
       </div>
+      <p className="pl-9 break-words">
+        {translate('fork.loops.adaptive.attempts.verified', 'Quirky measured: {{result}}', {
+          result: measured ?? translate('fork.loops.adaptive.evidence.notRecorded', 'Not recorded')
+        })}
+      </p>
       {approach ? (
         <p className="pl-9 break-words text-muted-foreground">
           {translate('fork.loops.adaptive.attempts.claimed', 'Agent said: {{approach}}', {
@@ -134,11 +240,47 @@ function Attempt({ attempt }: { attempt: LoopAttempt }): React.JSX.Element {
           })}
         </p>
       ) : null}
+      <p className="pl-9 break-words text-muted-foreground">
+        {translate('fork.loops.adaptive.attempts.then', 'Then: {{action}}', {
+          action: actionText(actionTaken)
+        })}
+      </p>
+      {kinds.length > 0 || canOpen ? (
+        <div className="flex items-center gap-2 pl-9 text-muted-foreground">
+          <span className="min-w-0 flex-1 break-words">
+            {kinds.length > 0
+              ? translate('fork.loops.adaptive.attempts.kept', 'Kept: {{evidence}}', {
+                  evidence: kinds.join(', ')
+                })
+              : null}
+          </span>
+          {canOpen ? (
+            <Button
+              variant="ghost"
+              size="xs"
+              aria-label={translate(
+                'fork.loops.adaptive.attempts.openLabel',
+                'Show the evidence of iteration {{n}}',
+                { n }
+              )}
+              onClick={() => onOpenIteration({ n, attempt: attempt.attempt })}
+            >
+              {translate('fork.loops.adaptive.attempts.open', 'Show evidence')}
+            </Button>
+          ) : null}
+        </div>
+      ) : null}
     </li>
   )
 }
 
-function AttemptReport({ report }: { report: LoopAttemptReport }): React.JSX.Element {
+function AttemptReport({
+  report,
+  goal
+}: {
+  report: LoopAttemptReport
+  goal: AttemptGoal
+}): React.JSX.Element {
   const { attempts, findings } = report
   const omitted = report.omitted + Math.max(0, attempts.length - SHOWN_ATTEMPTS)
   return (
@@ -168,7 +310,7 @@ function AttemptReport({ report }: { report: LoopAttemptReport }): React.JSX.Ele
             .slice(-SHOWN_ATTEMPTS)
             .toReversed()
             .map((attempt) => (
-              <Attempt key={`${attempt.n}:${attempt.attempt}`} attempt={attempt} />
+              <Attempt key={`${attempt.n}:${attempt.attempt}`} attempt={attempt} goal={goal} />
             ))}
         </ul>
       )}
@@ -187,12 +329,13 @@ function AttemptReport({ report }: { report: LoopAttemptReport }): React.JSX.Ele
 export function LoopAttemptTimeline({
   loopId,
   host,
-  version
+  version,
+  ...goal
 }: {
   loopId: string
   host: LoopHost
   version: string
-}): React.JSX.Element {
+} & AttemptGoal): React.JSX.Element {
   return (
     <LoopReadSection
       title={translate('fork.loops.adaptive.attempts.title', 'Attempts')}
@@ -200,7 +343,7 @@ export function LoopAttemptTimeline({
       version={version}
       read={(api) => api.attempts(loopId, { limit: SHOWN_ATTEMPTS })}
     >
-      {(report) => <AttemptReport report={report} />}
+      {(report) => <AttemptReport report={report} goal={goal} />}
     </LoopReadSection>
   )
 }

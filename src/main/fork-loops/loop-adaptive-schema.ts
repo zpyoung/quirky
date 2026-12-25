@@ -1,9 +1,9 @@
 /**
- * Version 3 holds what adaptive loops add on top of an objective: a budget ledger, attempts, rubric
+ * Holds what adaptive loops add on top of an objective: a budget ledger, attempts, rubric
  * calls and owner decisions. `budget_json` stays out of `config_json`, which older builds parse
  * strictly. Nothing references `iterations`, because pruning deletes those rows.
  */
-export const LOOP_SCHEMA_V3_SQL = `
+export const LOOP_ADAPTIVE_SCHEMA_SQL = `
 ALTER TABLE loops ADD COLUMN budget_json TEXT;
 ALTER TABLE loops ADD COLUMN external_wait_ms INTEGER NOT NULL DEFAULT 0;
 ALTER TABLE loops ADD COLUMN config_revision INTEGER NOT NULL DEFAULT 0;
@@ -104,5 +104,3 @@ CREATE TABLE loop_owner_decisions (
 CREATE UNIQUE INDEX loop_owner_decisions_open ON loop_owner_decisions (loop_id)
   WHERE state IN ('pending', 'approved');
 `
-
-export const ADAPTIVE_READ_COLUMNS = 'external_wait_ms, config_revision, action_revision'

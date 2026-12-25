@@ -3,6 +3,7 @@ import {
   AdaptiveLoopConfigSchema,
   reviseObjective,
   type AdaptiveLoopConfig,
+  type ImproveObjective,
   type LoopObjective
 } from './adaptive-objective'
 import { parseMetricReading } from './adaptive-observation'
@@ -50,7 +51,7 @@ const adaptive = (
   objective: LoopObjective,
   overrides: Partial<AdaptiveLoopConfig> = {}
 ): AdaptiveLoopConfig => ({ version: 1, evidenceScope: 'loop', objective, ...overrides })
-const improve: LoopObjective = {
+const improve: ImproveObjective = {
   kind: 'improve',
   metric,
   direction: 'decrease',
@@ -167,6 +168,41 @@ describe('reviseObjective', () => {
     ).toEqual({ quality: 2, tests: 1, lint: 2 })
     expect(reviseObjective(previous, current, 1, true).since).toEqual({ quality: 2, tests: 1 })
     expect(reviseObjective(settled, independent, 1, true)).toBe(settled.objective)
+  })
+})
+
+describe('an Improve goal that compares versions', () => {
+  const comparison = { ...judgedReport.probe.rubric, pairwise: true }
+  const constraints = [{ id: 'lint', probe: signal.probe }]
+  const compared = adaptive({ ...improve, comparison }, { constraints })
+  const isValid = (config: AdaptiveLoopConfig) => AdaptiveLoopConfigSchema.safeParse(config).success
+
+  it('needs pairwise judging, its own id and a command for a test report', () => {
+    expect(isValid(compared)).toBe(true)
+    expect(isValid(adaptive({ ...improve, comparison }))).toBe(false)
+    expect(
+      isValid(
+        adaptive({ ...improve, comparison: { ...comparison, pairwise: false } }, { constraints })
+      )
+    ).toBe(false)
+    const taken = { constraints: [{ id: 'comparison', probe: signal.probe }] }
+    expect(isValid(adaptive({ ...improve, comparison }, taken))).toBe(false)
+    expect(isValid(adaptive(improve, taken))).toBe(true)
+  })
+
+  it('keeps the readings when only the comparison or the prompt changes', () => {
+    const previous = { adaptive: compared, objective: reviseObjective(null, compared, 0) }
+    const longer = adaptive(
+      { ...improve, comparison: { ...comparison, maxSamples: 3 } },
+      { constraints }
+    )
+    const changed = { metric: 1, lint: 1, comparison: 2 }
+    expect(reviseObjective(previous, longer, 1).since).toEqual(changed)
+    expect(reviseObjective(previous, compared, 1, true).since).toEqual(changed)
+    expect(reviseObjective(previous, adaptive(improve, { constraints }), 1).since).toEqual({
+      metric: 1,
+      lint: 1
+    })
   })
 })
 

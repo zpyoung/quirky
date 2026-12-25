@@ -13,6 +13,7 @@ import {
   isWebTerminalSurfaceTabId,
   toWebTerminalSurfaceTabId
 } from '../../../shared/terminal-surface-id'
+import { useGoalClock } from './adaptive/use-goal-clock'
 import { loopHostApi } from './loop-host-api'
 import { loopPill } from './loop-rail-parts'
 import { usePairedLoops } from './use-paired-loops'
@@ -33,6 +34,68 @@ function revealLoopTab(loop: LoopSnapshot, environmentId: string | null): boolea
     leafId: pane?.leafId ?? null,
     executionHostId: environmentId ? toRuntimeExecutionHostId(environmentId) : null
   })
+}
+
+function LoopListItem({
+  row: { loop, outOfDate },
+  worktreeName,
+  opening,
+  revealFailed,
+  onOpen
+}: {
+  row: LoopRow
+  worktreeName: string | null
+  opening: boolean
+  revealFailed: boolean
+  onOpen: () => void
+}): React.JSX.Element {
+  const now = useGoalClock(loop.objective?.decision?.explanation.nextObservationAt)
+  const { label } = loopPill(loop, now)
+  const ended = loop.state === 'completed' || loop.state === 'stopped'
+  return (
+    <li className="border-b border-border last:border-0">
+      <button
+        type="button"
+        onClick={onOpen}
+        disabled={opening || (ended && !loop.tab) || (outOfDate && (loop.detached || !loop.tab))}
+        className="flex min-h-9 w-full items-center gap-2 px-3 text-left text-xs outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring disabled:opacity-60"
+      >
+        <Repeat className="size-3.5 shrink-0 text-muted-foreground" />
+        <span className="min-w-0 flex-1 truncate font-medium">{loop.name}</span>
+        {worktreeName ? (
+          <span className="max-w-1/4 truncate text-muted-foreground">{worktreeName}</span>
+        ) : null}
+        {outOfDate ? (
+          <span className="shrink-0 text-status-warning-foreground">
+            {translate('fork.loops.host.outOfDate', 'Out of date')}
+          </span>
+        ) : null}
+        <span className="shrink-0 text-muted-foreground">{label}</span>
+        <span className="shrink-0 font-mono tabular-nums text-muted-foreground">
+          {loop.iterationsCompleted}
+          {loop.config.caps.maxIterations === undefined
+            ? null
+            : `/${loop.config.caps.maxIterations}`}
+        </span>
+        <ArrowUpRight className="size-3.5 shrink-0 text-muted-foreground" />
+      </button>
+      {loop.ownerDecisions?.pending ? (
+        <p className="px-3 pb-2 text-xs break-words text-status-warning-foreground">
+          {translate('fork.loops.adaptive.panel.decision', 'Decision needed: {{title}}', {
+            title: loop.ownerDecisions.pending.title
+          })}
+        </p>
+      ) : null}
+      {revealFailed ? (
+        <p className="px-3 pb-2 text-xs text-destructive" role="alert">
+          {translate(
+            'appRail.loops.revealFailed',
+            'Could not open the loop terminal. Select the loop to retry.'
+          )}
+        </p>
+      ) : null}
+    </li>
+  )
 }
 
 export default function LoopsPanel({ visible }: { visible: boolean }) {
@@ -128,62 +191,16 @@ export default function LoopsPanel({ visible }: { visible: boolean }) {
           ) : null}
           <ul>
             {loops.map((row) => {
-              const { loop, environmentId, outOfDate } = row
-              const key = `${environmentId ?? 'local'}:${loop.id}`
-              const { label } = loopPill(loop)
-              const worktree = worktreeById.get(loop.worktreeId)
-              const ended = loop.state === 'completed' || loop.state === 'stopped'
+              const key = `${row.environmentId ?? 'local'}:${row.loop.id}`
               return (
-                <li key={key} className="border-b border-border last:border-0">
-                  <button
-                    type="button"
-                    onClick={() => void open(row, key)}
-                    disabled={
-                      opening !== null ||
-                      (ended && !loop.tab) ||
-                      (outOfDate && (loop.detached || !loop.tab))
-                    }
-                    className="flex min-h-9 w-full items-center gap-2 px-3 text-left text-xs outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring disabled:opacity-60"
-                  >
-                    <Repeat className="size-3.5 shrink-0 text-muted-foreground" />
-                    <span className="min-w-0 flex-1 truncate font-medium">{loop.name}</span>
-                    {worktree ? (
-                      <span className="max-w-1/4 truncate text-muted-foreground">
-                        {worktree.displayName}
-                      </span>
-                    ) : null}
-                    {outOfDate ? (
-                      <span className="shrink-0 text-status-warning-foreground">
-                        {translate('fork.loops.host.outOfDate', 'Out of date')}
-                      </span>
-                    ) : null}
-                    <span className="shrink-0 text-muted-foreground">{label}</span>
-                    <span className="shrink-0 font-mono tabular-nums text-muted-foreground">
-                      {loop.iterationsCompleted}
-                      {loop.config.caps.maxIterations === undefined
-                        ? null
-                        : `/${loop.config.caps.maxIterations}`}
-                    </span>
-                    <ArrowUpRight className="size-3.5 shrink-0 text-muted-foreground" />
-                  </button>
-                  {loop.ownerDecisions?.pending ? (
-                    <p className="px-3 pb-2 text-xs break-words text-status-warning-foreground">
-                      {translate(
-                        'fork.loops.adaptive.panel.decision',
-                        'Decision needed: {{title}}',
-                        { title: loop.ownerDecisions.pending.title }
-                      )}
-                    </p>
-                  ) : null}
-                  {revealError === key ? (
-                    <p className="px-3 pb-2 text-xs text-destructive" role="alert">
-                      {translate(
-                        'appRail.loops.revealFailed',
-                        'Could not open the loop terminal. Select the loop to retry.'
-                      )}
-                    </p>
-                  ) : null}
-                </li>
+                <LoopListItem
+                  key={key}
+                  row={row}
+                  worktreeName={worktreeById.get(row.loop.worktreeId)?.displayName ?? null}
+                  opening={opening !== null}
+                  revealFailed={revealError === key}
+                  onOpen={() => void open(row, key)}
+                />
               )
             })}
           </ul>

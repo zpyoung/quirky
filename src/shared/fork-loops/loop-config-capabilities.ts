@@ -12,9 +12,11 @@ export type LoopSettingCapability =
   | typeof LOOPS_RUBRIC_RUNTIME_CAPABILITY
 
 export function hasRubric(adaptive: AdaptiveLoopConfig | null | undefined): boolean {
+  const objective = adaptive?.objective
   return (
-    adaptive?.objective.kind === 'complete' &&
-    adaptive.objective.signals.some(({ probe }) => probe.kind === 'rubric')
+    (objective?.kind === 'complete' &&
+      objective.signals.some(({ probe }) => probe.kind === 'rubric')) ||
+    (objective?.kind === 'improve' && objective.comparison !== undefined)
   )
 }
 

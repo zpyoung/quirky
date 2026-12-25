@@ -8,7 +8,11 @@ import {
   maintainObjective,
   makeAdaptiveLoop
 } from '../../shared/fork-loops/adaptive-loop.test-fixture'
-import type { AdaptiveLoopConfig, LoopObjective } from '../../shared/fork-loops/adaptive-objective'
+import type {
+  AdaptiveLoopConfig,
+  ImproveObjective,
+  LoopObjective
+} from '../../shared/fork-loops/adaptive-objective'
 import { LOOPS_CHANNELS } from '../../shared/fork-loops/api'
 import {
   LOOPS_ADAPTIVE_RUNTIME_CAPABILITY,
@@ -23,6 +27,31 @@ import { readAdaptiveOptions } from './adaptive-options'
 import { LOOP_HANDLERS } from './handlers'
 
 type FlagEntries = [string, string | boolean][]
+
+const COMPARISON: ImproveObjective['comparison'] = {
+  rubric: {
+    version: 1,
+    id: 'brief',
+    revision: 1,
+    criteria: [
+      {
+        id: 'clear',
+        name: 'Clear',
+        role: 'mandatory',
+        anchors: [
+          { score: 0, observable: 'Unclear' },
+          { score: 1, observable: 'Clear' }
+        ],
+        passAt: 1,
+        evidence: ['text']
+      }
+    ],
+    minimumScored: 0
+  },
+  artifacts: [{ id: 'brief', kind: 'text', path: 'brief.md' }],
+  maxSamples: 1,
+  pairwise: true
+}
 
 const ADAPTIVE_HOST = [
   LOOPS_RUNTIME_CAPABILITY,
@@ -158,13 +187,15 @@ describe('readAdaptiveOptions', () => {
   it('changes only the named part of a stored goal', async () => {
     const stored = goal({
       ...improveObjective,
-      metric: { ...improveObjective.metric, label: 'Parse time', confirmReadings: 3 }
+      metric: { ...improveObjective.metric, label: 'Parse time', confirmReadings: 3 },
+      comparison: COMPARISON
     })
     await expect(read([['min-change', '8']], stored)).resolves.toEqual(
       goal({
         ...improveObjective,
         minimumChange: 8,
-        metric: { ...improveObjective.metric, label: 'Parse time', confirmReadings: 3 }
+        metric: { ...improveObjective.metric, label: 'Parse time', confirmReadings: 3 },
+        comparison: COMPARISON
       })
     )
     const cleared = await read([['no-target', true]], stored)
@@ -179,6 +210,18 @@ describe('readAdaptiveOptions', () => {
         }
       ]
     })
+  })
+
+  it('compares the versions of an improve goal by a rubric, until it is removed', async () => {
+    writeFileSync(join(cwd, 'rubric.json'), JSON.stringify({ ...COMPARISON, pairwise: false }))
+    const compared = goal({ ...improveObjective, comparison: COMPARISON })
+    await expect(read([['rubric-file', 'rubric.json']], goal(improveObjective))).resolves.toEqual(
+      compared
+    )
+    await expect(read([['no-rubric', true]], compared)).resolves.toEqual(goal(improveObjective))
+    await expect(read([['rubric-file', 'rubric.json']], goal(maintainObjective))).rejects.toThrow(
+      '--rubric-file needs --objective complete or improve'
+    )
   })
 
   it('leaves a command without goal flags to the ordinary settings', async () => {

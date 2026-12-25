@@ -1,6 +1,7 @@
 /**
  * Setting up an adaptive loop with the keyboard: each goal, its preview, the settings this version
- * can't offer, then one started loop whose rail shows the goal. A folder workspace explains itself.
+ * can't offer, then one started loop whose goal is edited while it runs. A folder workspace explains
+ * itself.
  *
  * Run (CI): dispatch e2e.yml with this spec in test_files.
  */
@@ -82,6 +83,7 @@ test('an adaptive loop is set up with the keyboard and its rail shows the goal',
     await enter(dialog, 'Command that prints the number', 'echo 140')
     await enter(dialog, 'Unit', 'ms')
     await enter(dialog, 'Smallest change that counts', '5')
+    await expect(dialog.getByRole('combobox', { name: 'Better when' })).toBeVisible()
     await expect(preview.getByText('Runs echo 140 after each iteration.')).toBeVisible()
     await press(dialog.getByRole('radio', { name: 'Maintain' }), 'Space')
     await enter(dialog, 'Healthy to', '200')
@@ -99,23 +101,53 @@ test('an adaptive loop is set up with the keyboard and its rail shows the goal',
     await captureThemes(page, testInfo, 'loop-adaptive-setup')
   })
 
-  await test.step('the started loop shows its goal and claims no result', async () => {
+  const rail = page.getByRole('complementary', { name: 'Loop', exact: true })
+  const goal = rail.getByRole('region', { name: 'Goal' })
+
+  await test.step('Tab leaves the prompt and reaches Start', async () => {
+    const start = dialog.getByRole('button', { name: 'Start loop' })
     await dialog.getByRole('textbox', { name: 'Prompt', exact: true }).focus()
     await page.keyboard.type('Fix the parser')
-    await press(dialog.getByRole('button', { name: 'Start loop' }), 'Enter')
+    const isOnStart = (): Promise<boolean> =>
+      start.evaluate((button) => button === document.activeElement)
+    for (let presses = 0; presses < 150 && !(await isOnStart()); presses += 1) {
+      await page.keyboard.press('Tab')
+    }
+    await expect(start).toBeFocused()
+    await page.keyboard.press('Enter')
     await expect(dialog).toBeHidden({ timeout: 60_000 })
-    const goal = page
-      .getByRole('complementary', { name: 'Loop', exact: true })
-      .getByRole('region', { name: 'Goal' })
+  })
+
+  await test.step('the started loop shows its goal and claims no result', async () => {
     await expect(goal.getByText('Complete', { exact: true })).toBeVisible({ timeout: 60_000 })
     await expect(goal.getByText('Not measured')).toBeVisible()
+    await captureThemes(page, testInfo, 'loop-adaptive-started')
+  })
+
+  await test.step('an edit replaces the goal of the running loop', async () => {
+    await press(rail.getByRole('button', { name: 'Edit', exact: true }), 'Enter')
+    const checks = rail.getByLabel('Required checks', { exact: true })
+    await expect(checks).toHaveValue('false')
+    await checks.fill('exit 3')
+    await captureThemes(page, testInfo, 'loop-adaptive-edit')
+    await press(rail.getByRole('button', { name: 'Save', exact: true }), 'Enter')
+    await expect(checks).toBeHidden({ timeout: 30_000 })
+    await expect(goal.getByText('exit 3')).toBeVisible()
+    const loop = await page.evaluate(
+      (id) =>
+        Object.values(window.__store?.getState().loopsById ?? {}).find(
+          ({ worktreeId: owner }) => owner === id
+        ),
+      worktreeId
+    )
+    expect(loop).toMatchObject({ state: 'running', objective: { revision: 2 } })
   })
 })
 
 test('a folder workspace offers no checkpoint commits and explains missing recovery', async ({
   quirkyPage: page,
   registerPostElectronShutdownCleanup
-}) => {
+}, testInfo) => {
   const folderPath = await realpath(await mkdtemp(path.join(os.tmpdir(), 'quirky-folder-loop-')))
   registerPostElectronShutdownCleanup(() => rm(folderPath, { recursive: true, force: true }))
   await waitForSessionReady(page)
@@ -151,4 +183,5 @@ test('a folder workspace offers no checkpoint commits and explains missing recov
     "This host can't restore files for loops."
   )
   await expect(dialog.getByText(/checkpoint/i)).toHaveCount(0)
+  await captureThemes(page, testInfo, 'loop-adaptive-folder-setup')
 })

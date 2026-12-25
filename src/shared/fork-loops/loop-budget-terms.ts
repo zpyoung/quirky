@@ -24,7 +24,7 @@ export function toMicros(costUsd: number): number {
 }
 
 /** What the SDK's ledger enforces, always read from the loop's settings and never stored. */
-export type LoopBudgetTerms = {
+type LoopBudgetTerms = {
   limits: BudgetLimits & { concurrency: number }
   strict: BudgetAmount[]
   finalReserve: { costMicros?: number; activeMs?: number }

@@ -67,6 +67,20 @@ const artifacts = (kind: 'diff' | 'screenshot') =>
     : [...RUBRIC.artifacts, { id: 'shot', kind, path: 'shot.png' }]
 const FOLDER = { workspaceKind: 'folder' as const }
 
+const IMPROVE: Change['config'] = {
+  adaptive: {
+    version: 1,
+    evidenceScope: 'loop',
+    objective: {
+      kind: 'improve',
+      metric: { command: 'bench', timeoutSeconds: 60, unit: 'ms' },
+      direction: 'decrease',
+      minimumChange: 1,
+      comparison: { ...RUBRIC, pairwise: true }
+    }
+  }
+}
+
 describe('rubricSetupProblem', () => {
   it.each<[string, Change, ReturnType<typeof rubricSetupProblem>]>([
     ['a Codex loop', { setup: { agent: 'codex' } }, 'assessor-agent'],
@@ -86,6 +100,17 @@ describe('rubricSetupProblem', () => {
       'folder-protected-paths'
     ],
     ['pairwise comparison', { rubric: { pairwise: true } }, 'pairwise-needs-snapshots'],
+    ['versions of an Improve goal', { config: IMPROVE }, null],
+    [
+      'versions in a folder, which keeps none',
+      { config: IMPROVE, setup: FOLDER },
+      'pairwise-needs-snapshots'
+    ],
+    [
+      'versions compared by a Codex loop',
+      { config: IMPROVE, setup: { agent: 'codex' } },
+      'assessor-agent'
+    ],
     ['a screenshot', { rubric: { artifacts: artifacts('screenshot') } }, 'screenshots'],
     ['a charged cost cap', { config: { caps: { maxCostUsd: 1 } } }, null],
     ['a diff in a git workspace', { rubric: { artifacts: artifacts('diff') } }, null],

@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import type { LoopHost } from '../loop-host'
 import { loopHostApi, type LoopHostApi } from '../loop-host-api'
 
-export type LoopHostRead<T> = {
+type LoopHostRead<T> = {
   status: 'idle' | 'loading' | 'ready' | 'failed'
   /** The last answer, kept while a newer one loads or can't be read. */
   data: T | null

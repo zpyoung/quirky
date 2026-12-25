@@ -14,10 +14,10 @@ import {
   type LoopCreateInput
 } from '../../shared/fork-loops/loop-types'
 import { LoopStoreError, type StoredLoop } from './loop-database'
-import type { LoopDriverDeps } from './loop-driver-types'
+import type { LoopDriverDeps, LoopDriverRuntime } from './loop-driver-types'
 import { isLoopEvaluatorAvailable } from './loop-evaluator'
 
-export type LoopSetup = {
+type LoopSetup = {
   agent: LoopCreateInput['agent']
   config: LoopConfig
   workspaceKind: StoredLoop['workspaceKind']
@@ -26,7 +26,13 @@ export type LoopSetup = {
 /** Refuses settings this host can't enforce, whichever edit brought them together. */
 export function assertLoopSupported(
   { agent, config, workspaceKind }: LoopSetup,
-  driverDeps: Pick<LoopDriverDeps, 'ledger' | 'meterFor'>
+  {
+    driverDeps,
+    runtime
+  }: {
+    driverDeps: Pick<LoopDriverDeps, 'ledger' | 'meterFor'>
+    runtime: Pick<LoopDriverRuntime, 'closeTerminalTab' | 'sendTerminal'>
+  }
 ): void {
   const refuse = (message: string): never => {
     throw new LoopStoreError('loop_config_unsupported', message)
@@ -47,6 +53,10 @@ export function assertLoopSupported(
   if (budgetProblem) {
     refuse(LOOP_BUDGET_SETUP_PROBLEM_TEXT[budgetProblem])
   }
+  const mustEndTurns = config.adaptive && config.budget?.required?.includes('time')
+  if (mustEndTurns && (!runtime.closeTerminalTab || !runtime.sendTerminal)) {
+    refuse("This host can't end an agent's turn, so a time limit can't be required while work runs")
+  }
 }
 
 /** Refuses a goal nothing here can judge. */
@@ -61,7 +71,8 @@ export function assertLoopJudgeable(
   const evaluates =
     config.done.evaluator !== undefined ||
     (objective?.kind === 'complete' &&
-      objective.signals.some((signal) => signal.probe.kind !== 'command'))
+      objective.signals.some((signal) => signal.probe.kind !== 'command')) ||
+    (objective?.kind === 'improve' && objective.comparison !== undefined)
   if (evaluates && !isEvaluatorAvailable(agent)) {
     throw new LoopStoreError(
       'loop_evaluator_unavailable',

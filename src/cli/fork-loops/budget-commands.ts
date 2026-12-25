@@ -6,6 +6,7 @@ import {
   LOOP_ATTEMPT_REPORT_LIMIT,
   type LoopAttemptReport
 } from '../../shared/fork-loops/loop-attempt-report'
+import { LOOPS_CHANNELS } from '../../shared/fork-loops/api'
 import type { LoopBudgetReport } from '../../shared/fork-loops/loop-budget-report'
 import {
   LOOPS_ATTEMPTS_RUNTIME_CAPABILITY,
@@ -82,11 +83,16 @@ export const LOOP_BUDGET_HANDLERS: Record<string, CommandHandler> = {
         `--limit must be at most ${LOOP_ATTEMPT_REPORT_LIMIT}`
       )
     }
+    const loopId = getRequiredStringFlag(context.flags, 'loop-id')
     const response = await context.client.call<LoopAttemptReport>(ADAPTIVE_LOOP_CHANNELS.attempts, {
-      loopId: getRequiredStringFlag(context.flags, 'loop-id'),
+      loopId,
       ...(limit === undefined ? {} : { limit })
     })
-    printResult(response, context.json, formatLoopAttempts)
+    const loop =
+      context.json || response.result.attempts.length === 0
+        ? undefined
+        : (await context.client.call<LoopSnapshot>(LOOPS_CHANNELS.get, { loopId })).result
+    printResult(response, context.json, (report) => formatLoopAttempts(report, loop))
   }
 }
 

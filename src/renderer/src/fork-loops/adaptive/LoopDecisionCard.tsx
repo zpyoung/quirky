@@ -8,7 +8,7 @@ import type {
   SettledLoopDecision
 } from '../../../../shared/fork-loops/loop-owner-decision'
 import { SECTION_HEADING } from '../loop-rail-parts'
-import { unavailableActionText } from './adaptive-status-labels'
+import { nextStepText, unavailableActionText } from './adaptive-status-labels'
 
 type FileChange = PendingLoopDecision['preview']['files'][number]['change']
 
@@ -222,10 +222,7 @@ function settledText({ kind, state }: SettledLoopDecision): string {
         'The loop changed, so its pending decision was withdrawn.'
       )
     case 'unknown':
-      return translate(
-        'fork.loops.adaptive.next.checkFiles',
-        "Quirky can't confirm whether the restore finished. Check the files before you resume."
-      )
+      return nextStepText('check-files')
   }
 }
 

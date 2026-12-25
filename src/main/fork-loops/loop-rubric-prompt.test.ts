@@ -1,9 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import {
-  assessRubric,
-  resolvePairwise,
-  type RubricArtifact
-} from '../../shared/fork-loops/rubric-assessment'
+import { assessRubric, type RubricArtifact } from '../../shared/fork-loops/rubric-assessment'
+import { resolvePairwise } from '../../shared/fork-loops/rubric-pairwise'
 import { evidenceText } from './loop-evidence-block'
 import {
   buildPairwisePrompt,
@@ -95,10 +92,10 @@ describe('pairwise comparison', () => {
     resolvePairwise({
       rubric,
       forward:
-        parsePairwiseReply(forward ?? '', NONCE, { first: candidate, second: incumbent })
+        parsePairwiseReply(forward ?? '', NONCE, rubric, { first: candidate, second: incumbent })
           ?.preferences ?? null,
       reversed:
-        parsePairwiseReply(reversed ?? '', NONCE, { first: incumbent, second: candidate })
+        parsePairwiseReply(reversed ?? '', NONCE, rubric, { first: incumbent, second: candidate })
           ?.preferences ?? null,
       candidateOutcome: 'pass',
       incumbentOutcome: 'pass'
@@ -138,6 +135,25 @@ describe('pairwise comparison', () => {
     ['neither, when one order failed', prefer('first', mine), null, 'inconclusive']
   ])('prefers %s', (_name, forward, reversed, expected) => {
     expect(compare(forward, reversed)).toBe(expected)
+  })
+
+  it('takes no preference from a file another criterion is judged on', () => {
+    const named = { ...rubric, criteria: [{ ...rubric.criteria[0]!, artifacts: ['table'] }] }
+    const versions = [...candidate, { ...artifact('The table lists every figure.'), id: 'table' }]
+    const read = parsePairwiseReply(prefer('first', mine), NONCE, named, {
+      first: versions,
+      second: versions
+    })
+    expect(read?.preferences).toEqual({})
+    expect(
+      buildPairwisePrompt({
+        nonce: NONCE,
+        requirements: 'Write a sourced brief',
+        rubric: named,
+        first: versions,
+        second: versions
+      })
+    ).toContain('cite no other: table')
   })
 
   it('tells the versions apart by position only', () => {

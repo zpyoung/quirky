@@ -18,14 +18,21 @@ function oneLine(text: string): string {
   return text.replace(/\s+/g, ' ').trim()
 }
 
-function absentEvidence(result: CriterionResult | undefined, files: readonly string[]): string[] {
+/** A text file the user chose as evidence. */
+type RubricEvidenceFile = { id: string; path: string }
+
+function absentEvidence(
+  result: CriterionResult | undefined,
+  files: readonly RubricEvidenceFile[]
+): string[] {
   return (result?.missingEvidence ?? [])
     .filter(({ code }) => code === 'not_found')
-    .map(({ kind }) =>
-      kind === 'text' && files.length > 0
-        ? `${EVIDENCE_NAMES.text} ${files.map(oneLine).join(', ')}`
+    .map(({ kind, artifactId }) => {
+      const wanted = files.filter(({ id }) => artifactId === undefined || artifactId === id)
+      return kind === 'text' && wanted.length > 0
+        ? `${EVIDENCE_NAMES.text} ${wanted.map(({ path }) => oneLine(path)).join(', ')}`
         : EVIDENCE_NAMES[kind]
-    )
+    })
 }
 
 const HEADING = 'How your last work was judged:'
@@ -36,7 +43,7 @@ const OMISSION_CHARS = 60
 function criterionText(
   { name, role, anchors, passAt }: RubricCriterion,
   result: CriterionResult | undefined,
-  files: readonly string[]
+  files: readonly RubricEvidenceFile[]
 ): string {
   const status = result?.status ?? 'unknown'
   const absent = absentEvidence(result, files)
@@ -58,8 +65,7 @@ function criterionText(
 export function loopRubricFeedback(
   rubric: RubricDefinition,
   assessment: RubricAssessment,
-  /** The text files the user chose as evidence. */
-  files: readonly string[] = []
+  files: readonly RubricEvidenceFile[] = []
 ): string | null {
   const results = new Map(assessment.criteria.map((result) => [result.id, result]))
   const entries = rubric.criteria.map((criterion) => {

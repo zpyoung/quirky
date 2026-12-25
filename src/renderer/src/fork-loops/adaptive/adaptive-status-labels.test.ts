@@ -3,11 +3,15 @@ import {
   ADAPTIVE_BEST_EFFORT_TEXT,
   ADAPTIVE_CHECK_TEXT,
   ADAPTIVE_NEXT_STEP_TEXT,
+  ADAPTIVE_PAUSE_DETAIL_TEXT,
   ADAPTIVE_PROGRESS_TEXT,
   ADAPTIVE_STATUS_TEXT,
-  ADAPTIVE_UNKNOWN_GOAL_TEXT
+  ADAPTIVE_UNKNOWN_GOAL_TEXT,
+  ALLOCATION_ADVICE_TEXT,
+  ALLOCATION_RULE_TEXT
 } from '../../../../shared/fork-loops/adaptive-loop-text'
 import { LOOP_UNAVAILABLE_ACTION_TEXT } from '../../../../shared/fork-loops/loop-action-availability'
+import { LOOP_BUDGET_SETUP_PROBLEM_TEXT } from '../../../../shared/fork-loops/loop-budget-setup'
 import en from '../locales/en.json'
 
 function strings(value: unknown): string[] {
@@ -27,7 +31,10 @@ describe('adaptive loop strings', () => {
     ['progress', ADAPTIVE_PROGRESS_TEXT],
     ['check result', ADAPTIVE_CHECK_TEXT],
     ['next step', ADAPTIVE_NEXT_STEP_TEXT],
+    ['pause detail', ADAPTIVE_PAUSE_DETAIL_TEXT],
     ['unavailable action', LOOP_UNAVAILABLE_ACTION_TEXT],
+    ['recommendation', { ...ALLOCATION_ADVICE_TEXT, ...ALLOCATION_RULE_TEXT }],
+    ['limit problem', LOOP_BUDGET_SETUP_PROBLEM_TEXT],
     ['unknown goal', { text: ADAPTIVE_UNKNOWN_GOAL_TEXT }]
   ])('says the same %s on the desktop as in the CLI', (_name, texts) => {
     expect(strings(texts).filter((text) => !desktop.has(text))).toEqual([])

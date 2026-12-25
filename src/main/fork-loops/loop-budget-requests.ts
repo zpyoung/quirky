@@ -12,12 +12,13 @@ import {
 } from '../../shared/fork-loops/loop-budget-terms'
 import type { LoopCallRound, LoopMeteredCall } from './loop-call-meter'
 import type { StoredLoop } from './loop-database'
-import { LOOP_ALLOWANCE_ID, type LoopBudgetRead } from './loop-budget-store'
+import { LOOP_ALLOWANCE_ID, type LoopBudgetRead } from './loop-budget-state'
+import { isUnmeasured } from './loop-budget-records'
 import { evaluatorCliForAgent } from './loop-evaluator'
 
 export type AttemptSlot = { n: number; attempt: number }
 
-export type BudgetRequestPlan =
+type BudgetRequestPlan =
   | { ok: true; operation: BudgetOperation }
   | { ok: false; refusal: LoopBudgetRefusal; dimension: BudgetAmount }
 
@@ -86,6 +87,24 @@ function roomFor(
   return Math.max(remaining, reserve - used, 0)
 }
 
+function isTimeRequired(state: BudgetState): boolean {
+  return state.allowances[LOOP_ALLOWANCE_ID]?.strict.includes('activeMs') ?? false
+}
+
+/**
+ * Work that still holds the time it was allowed because nobody saw how long it took, while a
+ * required limit has too little left for another turn.
+ */
+export function holdsRequiredTime(state: BudgetState): (record: BudgetRecord) => boolean {
+  const room = isTimeRequired(state) ? roomFor(state, 'activeMs', 'work', null) : null
+  return room === null || room > LOOP_INTERRUPT_GRACE_MS
+    ? () => false
+    : (record) =>
+        record.state === 'uncertain' &&
+        (record.request.bound.activeMs ?? 0) > 0 &&
+        isUnmeasured(record, 'activeMs')
+}
+
 /** The agent turn for `slot`. An iteration is counted once, however often it is tried. */
 export function planWorker(
   { state, operations }: Pick<LoopBudgetRead, 'state' | 'operations'>,
@@ -99,13 +118,16 @@ export function planWorker(
   })
   const kind = isRetry ? 'retry' : 'worker'
   const opId = nextOperationId(state, `loop:${loop.id}:i${n}:a${attempt}:${kind}`)
-  const isTimeRequired = state.allowances[LOOP_ALLOWANCE_ID]?.strict.includes('activeMs') ?? false
-  const room = isTimeRequired ? roomFor(state, 'activeMs', 'work', null) : null
+  const room = isTimeRequired(state) ? roomFor(state, 'activeMs', 'work', null) : null
   if (room !== null && room <= LOOP_INTERRUPT_GRACE_MS) {
     const totals = summarizeBudget(state, LOOP_ALLOWANCE_ID)
     return {
       ok: false,
-      refusal: totals?.activeMs.held === null ? 'usage-unmeasured' : 'final-check-reserve',
+      refusal:
+        totals?.activeMs.held === null ||
+        Object.values(state.operations).some(holdsRequiredTime(state))
+          ? 'usage-unmeasured'
+          : 'final-check-reserve',
       dimension: 'activeMs'
     }
   }

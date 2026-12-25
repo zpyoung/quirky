@@ -1,4 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import {
+  completeObjective,
+  makeAdaptiveLoop
+} from '../../shared/fork-loops/adaptive-loop.test-fixture'
 import { createLoopAttempt } from '../../shared/fork-loops/loop-attempt'
 import type { LoopAttemptReport } from '../../shared/fork-loops/loop-attempt-report'
 import type { LoopBudgetReport } from '../../shared/fork-loops/loop-budget-report'
@@ -6,6 +10,7 @@ import {
   LOOPS_ATTEMPTS_RUNTIME_CAPABILITY,
   LOOPS_BUDGET_RUNTIME_CAPABILITY
 } from '../../shared/fork-loops/capability'
+import type { LoopSnapshot } from '../../shared/fork-loops/loop-types'
 import type { HandlerContext } from '../dispatch'
 import { LOOP_BUDGET_HANDLERS } from './budget-commands'
 import { readBudgetOptions } from './budget-options'
@@ -74,7 +79,13 @@ const ATTEMPTS: LoopAttemptReport = {
       claimed: { approach: 'clear the cache', hypothesis: null },
       verified: {
         observations: [
-          { id: 'tests', source: 'check', outcome: 'failed', reliability: 'stable', summary: null }
+          {
+            id: 'check-1',
+            source: 'check',
+            outcome: 'failed',
+            reliability: 'stable',
+            summary: null
+          }
         ],
         measurement: null,
         delta: null,
@@ -93,14 +104,16 @@ const ATTEMPTS: LoopAttemptReport = {
   ]
 }
 
-function respond(result: unknown): void {
+function respond(result: unknown, loop?: LoopSnapshot): void {
   callMock.mockImplementation(async (method: string) => ({
     id: 'rpc-1',
     ok: true,
     result:
       method === 'status.get'
         ? { capabilities: [LOOPS_BUDGET_RUNTIME_CAPABILITY, LOOPS_ATTEMPTS_RUNTIME_CAPABILITY] }
-        : result
+        : method === 'loops:get'
+          ? loop
+          : result
   }))
 }
 
@@ -148,15 +161,15 @@ describe('quirky loop budget', () => {
 })
 
 it('shows the evidence of an attempt and what the loop did next', async () => {
-  respond(ATTEMPTS)
+  respond(ATTEMPTS, makeAdaptiveLoop(completeObjective, null))
   const text = await run('loop attempts', [['limit', '1']])
   expect(text).toContain('4 older attempts not shown')
   expect(text).toContain('#5.1  unchanged  cost unknown  time unknown')
-  expect(text).toContain('Verified: tests failed')
+  expect(text).toContain('Verified: Parser tests failed')
   expect(text).toContain('Agent says it tried: clear the cache')
   expect(text).toContain('Evidence: check observation:7')
   expect(text).toContain('Then: started another attempt')
-  expect(callMock).toHaveBeenLastCalledWith('loops:attempts', { loopId: 'loop-1', limit: 1 })
+  expect(callMock).toHaveBeenCalledWith('loops:attempts', { loopId: 'loop-1', limit: 1 })
 })
 
 it('sends no assumed amount the user did not enter', async () => {

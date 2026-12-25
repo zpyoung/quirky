@@ -1,5 +1,5 @@
-import { shownPauseDetail } from '../../shared/fork-loops/adaptive-iteration-detail'
-import { adaptiveStatusText } from '../../shared/fork-loops/adaptive-loop-text'
+import { shownAgentQuestion } from '../../shared/fork-loops/adaptive-iteration-detail'
+import { adaptiveStatusText, pauseDetailText } from '../../shared/fork-loops/adaptive-loop-text'
 import { adaptiveLoopView, hasUnknownGoal } from '../../shared/fork-loops/adaptive-loop-view'
 import type { LoopSnapshot } from '../../shared/fork-loops/loop-types'
 import { formatAdaptiveLines } from './adaptive-format'
@@ -72,7 +72,7 @@ export function formatLoopDetail(loop: LoopSnapshot, capabilities: readonly stri
   } else if (loop.costUsd !== undefined) {
     lines.push(`Cost: $${loop.costUsd.toFixed(2)}`)
   }
-  const pauseDetail = shownPauseDetail(loop)
+  const pauseDetail = pauseDetailText(loop)
   if (pauseDetail !== undefined) {
     lines.push(`Detail: ${pauseDetail}`)
   }
@@ -83,7 +83,8 @@ export function formatLoopDetail(loop: LoopSnapshot, capabilities: readonly stri
     lines.push(`Next iteration: ${new Date(loop.nextIterationAt).toISOString()}`)
   }
   if (loop.pendingQuestion !== undefined) {
-    lines.push(`Agent ${loop.pendingQuestion.kind}: ${loop.pendingQuestion.text}`)
+    const { kind, text } = loop.pendingQuestion
+    lines.push(`Agent ${kind}: ${shownAgentQuestion(loop.config, text)}`)
   }
   if (loop.detached) {
     lines.push('Tab: detached (no open tab)')

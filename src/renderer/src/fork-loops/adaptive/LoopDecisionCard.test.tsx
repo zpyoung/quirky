@@ -5,15 +5,19 @@ import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { pendingRestore } from '../../../../shared/fork-loops/adaptive-loop.test-fixture'
 import type { LoopActionAvailability } from '../../../../shared/fork-loops/loop-action-availability'
-import { LoopDecisionCard } from './LoopDecisionCard'
+import type { PendingLoopDecision } from '../../../../shared/fork-loops/loop-owner-decision'
+import { LoopDecisionCard, LoopDecisionResult } from './LoopDecisionCard'
 
 const AVAILABLE: LoopActionAvailability = { available: true }
 
-function renderCard(approve: LoopActionAvailability = AVAILABLE): ReturnType<typeof vi.fn> {
+function renderCard(
+  approve: LoopActionAvailability = AVAILABLE,
+  kind: PendingLoopDecision['kind'] = 'restore'
+): ReturnType<typeof vi.fn> {
   const onAnswer = vi.fn()
   render(
     <LoopDecisionCard
-      decision={pendingRestore}
+      decision={{ ...pendingRestore, kind }}
       approve={approve}
       decline={AVAILABLE}
       sending={false}
@@ -53,5 +57,22 @@ describe('LoopDecisionCard', () => {
     )
     fireEvent.click(button('Keep current work'))
     expect(onAnswer.mock.calls).toEqual([['decline']])
+  })
+
+  it('lets a person turn down a reset whose saved files are gone', () => {
+    const onAnswer = renderCard({ available: false, reason: 'snapshot-missing' }, 'reset')
+    expect(button('Start fresh')).toHaveAccessibleDescription(
+      'The saved files for this checkpoint are no longer available.'
+    )
+    fireEvent.click(button('Start fresh'))
+    fireEvent.click(button('Keep this session'))
+    expect(onAnswer.mock.calls).toEqual([['decline']])
+  })
+
+  it('does not call a reset with an unknown end a restore', () => {
+    render(<LoopDecisionResult decision={{ id: 'd', kind: 'reset', state: 'unknown', at: 1 }} />)
+    expect(screen.getByRole('status')).toHaveTextContent(
+      "Quirky can't confirm whether the approved change finished."
+    )
   })
 })

@@ -8,7 +8,7 @@ import { DECISIONS_KEPT } from './loop-objective-records'
 import type { LoopRubricAssessor } from './loop-rubric-assessor'
 import type { LoopStore } from './loop-store'
 
-export type AdaptiveIterationDetailsDeps = {
+type AdaptiveIterationDetailsDeps = {
   store: Pick<LoopStore, 'listObservations' | 'listDecisions'>
   judgments: LoopRubricAssessor['judgments']
 }
@@ -33,24 +33,24 @@ export function createAdaptiveIterationDetails({
     }
     for (const observation of store.listObservations(loop.id)) {
       if (observation.iteration) {
-        const { seq, at, signalId, objectiveRevision, value, reliability } = observation
+        const { seq, at, signalId, objectiveRevision, value, reliability, source } = observation
         detailOf(iterationKey(observation.iteration)).observations.push({
           seq,
           at,
           signalId,
           objectiveRevision,
           value: redactObservationValue(value),
-          reliability
+          reliability,
+          source
         })
       }
     }
     // oldest first, so the last decision about an iteration is the one that stays
     for (const { at, explanation, basis } of store.listDecisions(loop.id, DECISIONS_KEPT)) {
       if (basis.iterationsThrough) {
-        detailOf(iterationKey(basis.iterationsThrough)).decision = {
-          at,
-          explanation: redactObjectiveExplanation(explanation)
-        }
+        const detail = detailOf(iterationKey(basis.iterationsThrough))
+        detail.decision = { at, explanation: redactObjectiveExplanation(explanation) }
+        detail.recommendation = basis.budget?.allocation
       }
     }
     for (const [key, views] of judgments(loop.id)) {
@@ -72,7 +72,8 @@ export function withoutAssessorWords(detail: AdaptiveIterationDetail): AdaptiveI
             score: null,
             rationale: null,
             evidence: []
-          }))
+          })),
+          ...(judgment.comparison ? { comparison: { ...judgment.comparison, criteria: [] } } : {})
         }))
       }
     : detail

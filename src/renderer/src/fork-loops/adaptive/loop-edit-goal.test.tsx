@@ -49,13 +49,17 @@ const goalWithMore: Partial<LoopConfig> = {
   budget: { maxResets: 2 }
 }
 
-function renderForm(loop: LoopSnapshot): ReturnType<typeof vi.fn> {
-  const onSave = vi.fn()
-  render(
+function editForm(loop: LoopSnapshot, onSave: () => void): React.JSX.Element {
+  return (
     <TooltipProvider>
       <LoopEditForm loop={loop} busy={false} onSave={onSave} onCancel={vi.fn()} />
     </TooltipProvider>
   )
+}
+
+function renderForm(loop: LoopSnapshot): ReturnType<typeof vi.fn> {
+  const onSave = vi.fn()
+  render(editForm(loop, onSave))
   return onSave
 }
 
@@ -119,6 +123,71 @@ describe('editing the goal of a loop', () => {
       done: {},
       adaptive: { objective: { signals: [{ required: true, probe: { command: 'pnpm test' } }] } }
     })
+  })
+
+  it('keeps the timeout, timing and lines of the done check it turns into a signal', () => {
+    const loop = makeAdaptiveLoop(completeObjective, null)
+    delete loop.config.adaptive
+    loop.config.done = {
+      check: { command: 'cd app\npnpm test', timeoutSeconds: 600, runWhen: 'on-claim' }
+    }
+    const onSave = renderForm(loop)
+    fireEvent.click(screen.getByRole('radio', { name: 'Adaptive' }))
+    save()
+    expect(onSave.mock.calls[0][0].adaptive.objective.signals).toEqual([
+      {
+        id: 'check-1',
+        required: true,
+        runWhen: 'on-claim',
+        probe: { kind: 'command', command: 'cd app\npnpm test', timeoutSeconds: 600 }
+      }
+    ])
+  })
+
+  it('can still save after another client changed something else', () => {
+    const onSave = vi.fn()
+    const opened = makeAdaptiveLoop(improveObjective, null, { revisions: { action: 1, config: 1 } })
+    const { rerender } = render(editForm(opened, onSave))
+    fireEvent.change(screen.getByLabelText('Target (optional)'), { target: { value: '80' } })
+    const live = makeAdaptiveLoop(
+      improveObjective,
+      null,
+      { revisions: { action: 1, config: 2 } },
+      { config: { askBeforeNext: true } }
+    )
+    rerender(editForm(live, onSave))
+    expect(screen.queryByText(/changed elsewhere/)).not.toBeInTheDocument()
+    save()
+    expect(onSave.mock.calls[0][0]).not.toHaveProperty('askBeforeNext')
+    expect(onSave.mock.calls[0][1]).toEqual({ action: 1, config: 2 })
+  })
+
+  it('says so before a save replaces a goal another client changed', () => {
+    const onSave = vi.fn()
+    const opened = makeAdaptiveLoop(improveObjective, null, { revisions: { action: 1, config: 1 } })
+    const { rerender } = render(editForm(opened, onSave))
+    fireEvent.change(screen.getByLabelText('Target (optional)'), { target: { value: '80' } })
+    rerender(
+      editForm(
+        makeAdaptiveLoop({ ...improveObjective, minimumChange: 9 }, null, {
+          revisions: { action: 1, config: 2 }
+        }),
+        onSave
+      )
+    )
+    expect(screen.getByText(/changed elsewhere/)).toBeInTheDocument()
+  })
+
+  it('names a limit the host would refuse before saving', () => {
+    renderForm(
+      makeAdaptiveLoop(completeObjective, null, {}, { config: { caps: { maxCostUsd: 1 } } })
+    )
+    fireEvent.click(screen.getByRole('button', { name: 'Advanced' }))
+    fireEvent.change(screen.getByLabelText('Cost (USD)'), { target: { value: '1' } })
+    expect(
+      screen.getByText(/The cost kept for final checks must be smaller than the cost cap/)
+    ).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled()
   })
 
   it('leaves a goal it can not read out of the change', () => {

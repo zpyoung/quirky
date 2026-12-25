@@ -112,7 +112,8 @@ function assessmentAction(
         (next.reason === 'sample' ? timeCapPause(input) : holdWait(input.hold)) ?? {
           kind: 'observe',
           signals: next.signals,
-          reason: next.reason
+          reason: next.reason,
+          ...(next.compare ? { compare: next.compare } : {})
         }
       )
     case 'accept':

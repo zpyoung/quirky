@@ -8,7 +8,7 @@ import {
 } from '../../shared/node-cli-command-resolution'
 import type { TuiAgent } from '../../shared/tui-agent'
 import type { LoopCallGrant, LoopCallUsage } from './loop-call-meter'
-import { parseClaudeResult, type ClaudeResult } from './loop-claude-result'
+import { parseClaudeResult } from './loop-claude-result'
 import { evidenceBlock } from './loop-evidence-block'
 
 export type LoopEvaluatorBinary = 'claude' | 'codex'
@@ -67,14 +67,26 @@ export function isLoopEvaluatorAvailable(
 
 /**
  * How to ask one question without tools. Only Claude reports its cost and accepts a spending
- * bound; `outputFormat: 'json'` goes with `jsonResult` on the request.
+ * bound; `outputFormat: 'json'` goes with `jsonResult` on the request. `leavesNoSession` is for a
+ * judgment the loop's own agent must not find in the CLI's saved sessions.
  */
 export function evaluatorArgs(
   binary: LoopEvaluatorBinary,
-  options: { outputFormat?: 'text' | 'json'; maxCostUsd?: number | null } = {}
+  options: {
+    outputFormat?: 'text' | 'json'
+    maxCostUsd?: number | null
+    leavesNoSession?: boolean
+  } = {}
 ): string[] {
   return binary === 'codex'
-    ? ['exec', '--sandbox', 'read-only', '--skip-git-repo-check', '-']
+    ? [
+        'exec',
+        ...(options.leavesNoSession ? ['--ephemeral'] : []),
+        '--sandbox',
+        'read-only',
+        '--skip-git-repo-check',
+        '-'
+      ]
     : [
         '-p',
         '--model',
@@ -87,6 +99,7 @@ export function evaluatorArgs(
         '',
         '--strict-mcp-config',
         '--disable-slash-commands',
+        ...(options.leavesNoSession ? ['--no-session-persistence'] : []),
         ...(options.maxCostUsd == null ? [] : ['--max-budget-usd', String(options.maxCostUsd)])
       ]
 }
@@ -159,8 +172,6 @@ export function createLocalEvaluatorCli(): LoopEvaluatorCli {
           usage: { costUsd: 0, quality: 'reported' }
         }
       }
-      const jsonOf = (stdout: string): ClaudeResult | null =>
-        request.jsonResult && request.binary === 'claude' ? parseClaudeResult(stdout) : null
       const result = await runProcess({
         program,
         args: request.args,
@@ -172,7 +183,10 @@ export function createLocalEvaluatorCli(): LoopEvaluatorCli {
         ...(request.signal ? { signal: request.signal } : {})
       })
       // a call that failed was still paid for, so what it reported is kept either way
-      const reported = jsonOf(result.stdout)
+      const reported =
+        request.jsonResult && request.binary === 'claude'
+          ? parseClaudeResult(result.stdout, result.code === 0 && !result.timedOut)
+          : null
       const known = {
         ...(reported?.usage ? { usage: reported.usage } : {}),
         ...(reported?.model ? { model: reported.model } : {})
@@ -219,7 +233,7 @@ export async function evaluateIteration(
       binary,
       args: evaluatorArgs(
         binary,
-        grant ? { outputFormat: 'json', maxCostUsd: grant.maxCostUsd } : {}
+        grant ? { outputFormat: 'json', maxCostUsd: grant.maxCostUsd, leavesNoSession: true } : {}
       ),
       input: buildPrompt(args),
       timeoutMs: EVALUATOR_TIMEOUT_MS,

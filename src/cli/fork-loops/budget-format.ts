@@ -1,3 +1,6 @@
+import { hasUnknownGoal } from '../../shared/fork-loops/adaptive-loop-view'
+import type { AdaptiveLoopConfig } from '../../shared/fork-loops/adaptive-objective'
+import { observedSignalName } from '../../shared/fork-loops/adaptive-signal-name'
 import type { LoopAttempt } from '../../shared/fork-loops/loop-attempt'
 import type { LoopAttemptReport } from '../../shared/fork-loops/loop-attempt-report'
 import type {
@@ -6,20 +9,13 @@ import type {
   LoopBudgetReport,
   LoopBudgetSummary
 } from '../../shared/fork-loops/loop-budget-report'
+import { formatMicros } from '../../shared/fork-loops/loop-dollars'
+import type { LoopSnapshot } from '../../shared/fork-loops/loop-types'
 
-const MICROS_PER_DOLLAR = 1_000_000
 const MS_PER_MINUTE = 60_000
-const SMALLEST_SHOWN_CENT = 0.01
 
 function plural(count: number, noun: string): string {
   return `${count} ${noun}${count === 1 ? '' : 's'}`
-}
-
-function formatDollars(micros: number): string {
-  const dollars = micros / MICROS_PER_DOLLAR
-  return dollars > 0 && dollars < SMALLEST_SHOWN_CENT
-    ? `$${dollars.toFixed(6).replace(/0+$/, '')}`
-    : `$${dollars.toFixed(2)}`
 }
 
 function formatMinutes(ms: number): string {
@@ -75,14 +71,12 @@ export function formatLoopBudgetLines(budget: LoopBudgetSummary): string[] {
   const { counts } = budget
   const unknown = counts.unavailable
   return [
-    formatAmount('Cost', budget.costMicros, formatDollars),
+    formatAmount('Cost', budget.costMicros, formatMicros),
     ...(unknown > 0 ? [`Cost unknown for ${plural(unknown, 'operation')}`] : []),
     ...(counts.partial > 0
       ? [`Cost only partly measured for ${plural(counts.partial, 'operation')}`]
       : []),
-    ...(budget.assumedMicros > 0
-      ? [`Entered by hand: ${formatDollars(budget.assumedMicros)}`]
-      : []),
+    ...(budget.assumedMicros > 0 ? [`Entered by hand: ${formatMicros(budget.assumedMicros)}`] : []),
     formatAmount('Active time', budget.activeMs, formatMinutes),
     ...(budget.externalWaitMs > 0
       ? [`Waiting, not counted: ${formatMinutes(budget.externalWaitMs)}`]
@@ -112,10 +106,10 @@ function formatOperation(operation: LoopBudgetOperationView): string {
         ? quality === 'unavailable'
           ? 'cost unknown'
           : 'no cost'
-        : `${quality === 'partial' ? 'at least ' : ''}${formatDollars(costMicros)} ${quality}`
+        : `${quality === 'partial' ? 'at least ' : ''}${formatMicros(costMicros)} ${quality}`
   return [
     `  ${at}  ${operation.kind}  ${operation.state}  ${cost}`,
-    ...(heldMicros ? [`held ${formatDollars(heldMicros)}`] : []),
+    ...(heldMicros ? [`held ${formatMicros(heldMicros)}`] : []),
     activeMs === null ? 'time unknown' : formatMinutes(activeMs),
     ...(explanation ? [explanation] : [])
   ].join('  ')
@@ -136,14 +130,21 @@ export function formatLoopBudgetReport(report: LoopBudgetReport): string {
   ].join('\n')
 }
 
-function formatAttempt(attempt: LoopAttempt): string[] {
+function formatAttempt(
+  attempt: LoopAttempt,
+  goal: { adaptive: AdaptiveLoopConfig; revision: string } | null
+): string[] {
   const { n, claimed, verified, cost, evidence, disposition, actionTaken } = attempt
   const { measurement } = verified
+  const nameOf = (signalId: string): string =>
+    (goal?.revision === attempt.scope.objectiveRevision
+      ? observedSignalName(goal.adaptive, { signalId })
+      : null) ?? signalId
   const seen = verified.observations
     .filter(({ source }) => source !== 'measure' || measurement === null)
-    .map(({ id, outcome, summary }) => `${id} ${outcome}${summary ? ` (${summary})` : ''}`)
+    .map(({ id, outcome, summary }) => `${nameOf(id)} ${outcome}${summary ? ` (${summary})` : ''}`)
   return [
-    `#${n}.${attempt.attempt}  ${disposition}  ${cost.micros === null ? 'cost unknown' : `${cost.quality === 'partial' ? 'at least ' : ''}${formatDollars(cost.micros)}`}  ${attempt.time.activeMsUnknown ? 'time unknown' : formatMinutes(attempt.time.activeMs)}`,
+    `#${n}.${attempt.attempt}  ${disposition}  ${cost.micros === null ? 'cost unknown' : `${cost.quality === 'partial' ? 'at least ' : ''}${formatMicros(cost.micros)}`}  ${attempt.time.activeMsUnknown ? 'time unknown' : formatMinutes(attempt.time.activeMs)}`,
     ...(measurement ? [`  Measured: ${measurement.value} ${measurement.unit}`] : []),
     ...(seen.length > 0 ? [`  Verified: ${seen.join(', ')}`] : []),
     ...(claimed.approach ? [`  Agent says it tried: ${claimed.approach}`] : []),
@@ -155,13 +156,20 @@ function formatAttempt(attempt: LoopAttempt): string[] {
   ]
 }
 
-export function formatLoopAttempts({ attempts, omitted, findings }: LoopAttemptReport): string {
+/** `loop` names the checks of its current goal; an earlier goal's keep their ids. */
+export function formatLoopAttempts(
+  { attempts, omitted, findings }: LoopAttemptReport,
+  loop?: LoopSnapshot
+): string {
+  const adaptive = loop && !hasUnknownGoal(loop) ? loop.config.adaptive : undefined
+  const revision = loop?.objective?.revision
+  const goal = adaptive && revision !== undefined ? { adaptive, revision: String(revision) } : null
   if (attempts.length === 0 && omitted === 0) {
     return 'No attempts recorded.'
   }
   return [
     ...(omitted > 0 ? [`${plural(omitted, 'older attempt')} not shown`] : []),
-    ...attempts.flatMap(formatAttempt),
+    ...attempts.flatMap((attempt) => formatAttempt(attempt, goal)),
     ...(findings.length > 0 ? ['Signs to look at (the loop does not act on these):'] : []),
     ...findings.map(
       ({ signal, confidence, evidence }) =>

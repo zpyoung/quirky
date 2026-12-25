@@ -6,6 +6,7 @@ import type {
   TreeSnapshot,
   UsageTotals
 } from '../../shared/fork-loops/loop-types'
+import type { AttemptOrigin } from './loop-attempt-input'
 import type { PtyLivenessVerdict } from '../../shared/pty-liveness-verdict'
 import type { AgentLaunchPreferences } from '../../shared/agent-session-host-authority'
 import type {
@@ -27,6 +28,7 @@ import type { LoopWorkspaceTarget } from './loop-notes-file'
 import type { LoopNotifyEvent } from './loop-notify'
 import type { LoopRubricAssessor } from './loop-rubric-assessor'
 import type { LoopStore } from './loop-store'
+import type { LoopSessionTotals } from './loop-usage'
 
 export type LoopTargets = {
   workspace: LoopWorkspaceTarget
@@ -98,6 +100,8 @@ export type LoopEvidenceTools = {
   evaluate(args: LoopEvaluationArgs): Promise<EvaluatorVerdict>
   /** Absent when this host can't judge a rubric, which leaves its signal unknown. */
   assessRubric?: LoopRubricAssessor['assess']
+  /** Absent when this host can't compare versions, which leaves the metric to decide alone. */
+  compareVersions?: LoopRubricAssessor['compare']
   readUsage(paneKey: string, worktreeId: string, agent: TuiAgent): Promise<UsageTotals | null>
   /** The provider session a pane runs, known as soon as it starts; null when it isn't. */
   readSession?(paneKey: string, worktreeId: string, agent: TuiAgent): string | null
@@ -106,7 +110,7 @@ export type LoopEvidenceTools = {
     sessionId: string,
     worktreeId: string,
     agent: TuiAgent
-  ): Promise<{ costUsd: number | null } | null>
+  ): Promise<Pick<LoopSessionTotals, 'costUsd' | 'wholeSession'> | null>
   readUsageLimit(agent: TuiAgent): { provider: 'claude' | 'codex'; resetsAt: number | null } | null
 }
 
@@ -145,6 +149,8 @@ export type IterationContext = {
   usageBefore: UsageTotals | null
   /** Set once the evidence was gathered. */
   usageAfter?: UsageTotals | null
+  /** Adaptive loops only: what the attempt is measured against. */
+  origin?: AttemptOrigin
   error: string | null
   promptSent?: string
   /** What the host last verified about an adaptive objective. */

@@ -191,16 +191,30 @@ neither.
 - **After a failed write**: the loop pauses as crashed. If what it held couldn't be let go either, resuming
   the loop does what `start` does after a restart.
 - **Late usage**: every reading is a session's running total, so reading one twice charges it once, also
-  after the loop has stopped. The newest turn is read again even when it was already measured.
+  after the loop has stopped. The newest turn is read again even when it was already measured. A total
+  that leaves out an unpriced model, or work outside the workspace, is stored as partial and never closes
+  a cost.
+- **Earlier spending**: a loop that gets a budget after it has run keeps its known cost. Each iteration
+  nobody could price is listed on its own, and a cost cap asks about it before the next turn.
 - **Limits**: iterations are checked before a prompt is sent. Cost is checked between turns, so one turn can
-  pass the cap. Time is too, unless it's required: the turn is then interrupted before the limit.
+  pass the cap. Time is too, unless it's required: the turn is then interrupted 30 seconds before the
+  limit, and its terminal is closed if it goes on. When the host can't confirm that the process ended, the
+  loop pauses with `turn-did-not-stop` and keeps the turn's budget held. The agent may then still be
+  running past the limit. Resuming or stopping the loop lets go of the hold and leaves the time unknown.
+  A host that can't end a turn refuses a required time limit.
+- **Unknown time**: a required time limit holds everything a lost turn was allowed. When that leaves no
+  room for another turn, the loop asks for the turn's time before it goes on.
 - **Own agent**: a loop refuses its own agent when it tries to loosen a limit, accept usage, answer a
-  decision, or resume past a pause that waits for a person. This is not a security boundary. A process
+  decision, or resume past a pause that waits for a person, such as one the owner made. It may resume after
+  a crash, a restart, a usage limit or a failed measurement, because that only tries the same step again
+  under the same limits. This is not a security boundary. A process
   that hides which terminal it runs in, and calls between iterations, isn't detected.
 
 **Test**: "keeps the open attempt unmeasured and frees its slot", "lets go of the slot on resume" and
 "charges usage read after a stop once, and starts nothing" in
-[loop-budget-restart.test.ts](../../src/main/fork-loops/loop-budget-restart.test.ts), and "gives the last allowance to one of two connections" in
+[loop-budget-restart.test.ts](../../src/main/fork-loops/loop-budget-restart.test.ts), "keeps holding a turn
+whose agent may still be running, and asks about it on resume" in
+[loop-budget-ledger.test.ts](../../src/main/fork-loops/loop-budget-ledger.test.ts), and "gives the last allowance to one of two connections" in
 [loop-budget-store.test.ts](../../src/main/fork-loops/loop-budget-store.test.ts).
 
 ## What providers can do

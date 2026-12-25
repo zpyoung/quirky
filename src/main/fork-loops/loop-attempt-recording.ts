@@ -19,6 +19,7 @@ import {
 } from '../../shared/fork-loops/loop-attempt-verification'
 import type { AllocationAttempt } from '../../shared/fork-loops/loop-budget-allocation'
 import type { LoopAction } from '../../shared/fork-loops/loop-decision'
+import { UNKNOWN_ORIGIN, type AttemptOrigin } from './loop-attempt-input'
 import type { LoopAttemptStore } from './loop-attempt-store'
 import type { LoopBudgetLedger } from './loop-budget-ledger'
 import type { AttemptSlot } from './loop-budget-requests'
@@ -28,13 +29,14 @@ import type { LoopStore } from './loop-store'
 
 const ALLOCATION_WINDOW = 20
 
-export type LoopAttemptEnding = {
+type LoopAttemptEnding = {
   /** As stored, with its ending. */
   iteration: StoredIteration
   /** Null when the process died before it could be measured. */
   activeMs: number | null
   externalWaitMs: number
   lastAssistantMessage?: string
+  origin?: AttemptOrigin
 }
 
 const NOTHING_SENT = { micros: 0, quality: 'reported' as const, operationIds: [] }
@@ -104,7 +106,7 @@ export class LoopAttemptRecorder {
   /** Call it in the transaction that ends the iteration. */
   recordEnding(loop: StoredLoop, ending: LoopAttemptEnding): void {
     const { adaptive } = loop.config
-    const { iteration, activeMs } = ending
+    const { iteration, activeMs, origin = UNKNOWN_ORIGIN } = ending
     if (!adaptive || iteration.endedAt === null || iteration.endReason === null) {
       return
     }
@@ -121,8 +123,8 @@ export class LoopAttemptRecorder {
         measureDefinition: measureDefinitionOf(adaptive)
       },
       input: {
-        identity: null,
-        parentCheckpoint: null,
+        identity: origin.identity,
+        parentCheckpoint: iteration.treeBefore,
         restored: false,
         steered:
           this.deps.attempts.countSteerNotes(loop.id, n) > 0 ||
@@ -138,7 +140,7 @@ export class LoopAttemptRecorder {
         failureSignature: null,
         treeAfter: iteration.treeAfter,
         changedPaths: diff ? diff.files.filter((file) => !isLoopFile(file)).length : null,
-        inScope: null
+        inScope: origin.inScope
       },
       activity: 'work',
       time: {
@@ -165,6 +167,11 @@ export class LoopAttemptRecorder {
           : [])
       ]
     })
+  }
+
+  /** The attempts that name what a new one builds on. */
+  recent(loopId: string): LoopAttempt[] {
+    return this.deps.attempts.list(loopId, LOOP_ATTEMPT_REPORT_LIMIT).attempts
   }
 
   /** Adds what the host has measured since the last settled attempt ended. */

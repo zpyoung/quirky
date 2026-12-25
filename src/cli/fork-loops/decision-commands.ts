@@ -3,6 +3,7 @@ import {
   LOOP_DRAFT_PROMPT_LIMIT,
   type LoopObjectiveDraft
 } from '../../shared/fork-loops/adaptive-loop-api'
+import { hasUnknownGoal } from '../../shared/fork-loops/adaptive-loop-view'
 import { LOOPS_CHANNELS, type IterationDetail } from '../../shared/fork-loops/api'
 import {
   LOOPS_DECISIONS_RUNTIME_CAPABILITY,
@@ -43,18 +44,18 @@ function invalid(message: string): RuntimeClientError {
   return new RuntimeClientError('invalid_argument', message)
 }
 
+const unsupported = (feature: string): string =>
+  `The running Quirky runtime doesn't support ${feature}. Update Quirky on the host.`
+
 async function requireCapability(
   context: HandlerContext,
   capability: string,
-  feature: string
+  reason: string
 ): Promise<readonly string[]> {
   const status = await context.client.call<RuntimeStatus>('status.get')
   const capabilities = status.result.capabilities ?? []
   if (!capabilities.includes(capability)) {
-    throw new RuntimeClientError(
-      'incompatible_runtime',
-      `The running Quirky runtime doesn't support ${feature}. Update Quirky on the host.`
-    )
+    throw new RuntimeClientError('incompatible_runtime', reason)
   }
   return capabilities
 }
@@ -108,7 +109,7 @@ export const LOOP_DECISION_HANDLERS: Record<string, CommandHandler> = {
     const capabilities = await requireCapability(
       context,
       LOOPS_DECISIONS_RUNTIME_CAPABILITY,
-      'loop decisions'
+      LOOP_UNAVAILABLE_ACTION_TEXT['host-too-old']
     )
     if (approves) {
       const { result } = await client.call<LoopSnapshot>(LOOPS_CHANNELS.get, { loopId })
@@ -131,12 +132,18 @@ export const LOOP_DECISION_HANDLERS: Record<string, CommandHandler> = {
     if (limit > MAX_ITERATIONS) {
       throw invalid(`--limit must be at most ${MAX_ITERATIONS}`)
     }
-    await requireCapability(context, LOOPS_RUNTIME_CAPABILITY, 'loops')
+    await requireCapability(context, LOOPS_RUNTIME_CAPABILITY, unsupported('loops'))
+    const loopId = getRequiredStringFlag(flags, 'loop-id')
     const response = await client.call<IterationDetail[]>(LOOPS_CHANNELS.iterations, {
-      loopId: getRequiredStringFlag(flags, 'loop-id'),
+      loopId,
       limit
     })
-    printResult(response, json, formatLoopIterations)
+    const needsNames = !json && response.result.some(({ adaptive }) => adaptive !== undefined)
+    const loop = needsNames
+      ? (await client.call<LoopSnapshot>(LOOPS_CHANNELS.get, { loopId })).result
+      : undefined
+    const goal = loop && !hasUnknownGoal(loop) ? loop.config.adaptive : undefined
+    printResult(response, json, (iterations) => formatLoopIterations(iterations, goal))
   },
   'loop draft': async (context) => {
     const { flags, client, json } = context
@@ -151,7 +158,7 @@ export const LOOP_DECISION_HANDLERS: Record<string, CommandHandler> = {
     await requireCapability(
       context,
       LOOPS_OBJECTIVE_DRAFT_RUNTIME_CAPABILITY,
-      'suggesting a loop goal'
+      unsupported('suggesting a loop goal')
     )
     const worktreeId = await resolveLoopWorktreeId(
       context,

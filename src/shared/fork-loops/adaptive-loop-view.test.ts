@@ -13,7 +13,8 @@ import {
   makeAdaptiveLoop,
   makeExplanation,
   makeReading,
-  pendingRestore
+  pendingRestore,
+  unlabelledObjective
 } from './adaptive-loop.test-fixture'
 import type { LoopSnapshot } from './loop-types'
 
@@ -151,6 +152,41 @@ describe('adaptiveLoopView', () => {
     expect(view?.checks).toMatchObject([{ id: 'check-1', result: 'unknown' }])
     expect(adaptiveLoopView(complete({}), NOW)?.checks[0].result).toBe('pass')
     expect(adaptiveLoopView(complete({}, null), NOW)?.checks[0].result).toBe('unknown')
+  })
+
+  it('names an unlabelled check by what it runs or asks, never by its id', () => {
+    const loop = makeAdaptiveLoop(
+      unlabelledObjective,
+      makeExplanation(),
+      {},
+      {
+        goal: {
+          constraints: [
+            {
+              id: 'constraint-1',
+              probe: {
+                kind: 'command',
+                command: 'cd app\npnpm lint --token abc123xyz',
+                timeoutSeconds: 60
+              }
+            }
+          ]
+        }
+      }
+    )
+    expect(adaptiveLoopView(loop, NOW)?.checks.map(({ label }) => label)).toEqual([
+      'pnpm test parser',
+      'No test was skipped',
+      'cd app pnpm lint --token [redacted]'
+    ])
+  })
+
+  it('asks for unmeasured usage instead of telling the user to resume', () => {
+    const paused = { state: 'paused' as const, pauseReason: 'ask-before-next' as const }
+    const nextOf = (pauseDetail?: string) =>
+      adaptiveLoopView(complete({ ...paused, pauseDetail }), NOW)?.next.code
+    expect(nextOf('usage-unmeasured')).toBe('accept-usage')
+    expect(nextOf()).toBe('resume')
   })
 
   it('shows the checks of a queue as passed once every item is proven', () => {

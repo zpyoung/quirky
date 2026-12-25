@@ -68,8 +68,8 @@ function openHost(executors: LoopOwnerDecisionsDeps['executors'] = {}) {
   return { ownerDecisions, service }
 }
 
-function propose(proposal: Partial<LoopDecisionProposal> = {}): void {
-  proposeLoopDecision({ database, store, now: () => clock, newId: () => DECISION }, LOOP, {
+function propose(proposal: Partial<LoopDecisionProposal> = {}, id = DECISION): void {
+  proposeLoopDecision({ database, store, now: () => clock, newId: () => id }, LOOP, {
     ...PROPOSAL,
     ...proposal
   })
@@ -207,6 +207,67 @@ describe('loop owner decisions', () => {
     expect(snapshotOf(host)?.ownerDecisions).toMatchObject({ last: { state: 'unknown' } })
   })
 
+  it('makes an approved reset once, however often the answer is sent', async () => {
+    propose({ kind: 'reset' })
+    const reset = vi.fn(async () => 'applied' as const)
+    const host = openHost({ reset })
+    await host.ownerDecisions.decide(answer('approve'), CALLER)
+    await host.ownerDecisions.decide(answer('approve'), CALLER)
+    expect(reset).toHaveBeenCalledTimes(1)
+    expect(snapshotOf(host)).toMatchObject({
+      state: 'paused',
+      ownerDecisions: { last: { kind: 'reset', state: 'applied' } }
+    })
+  })
+
+  it.each(['snapshot-missing', 'folder-no-recovery'] as const)(
+    'refuses an approval the host could make when this change is blocked: %s',
+    async (approvalBlocked) => {
+      propose({ approvalBlocked })
+      const restore = vi.fn(async () => 'applied' as const)
+      const host = openHost({ restore })
+      await expect(host.ownerDecisions.decide(answer('approve'), CALLER)).rejects.toMatchObject({
+        code: 'loop_config_unsupported'
+      })
+      await host.ownerDecisions.decide(answer('decline'), CALLER)
+      expect(restore).not.toHaveBeenCalled()
+      expect(snapshotOf(host)?.ownerDecisions).toMatchObject({ last: { state: 'declined' } })
+    }
+  )
+
+  it('never applies an answer to a replaced proposal to the one that replaced it', async () => {
+    propose()
+    const restore = vi.fn(async () => 'applied' as const)
+    const host = openHost({ restore })
+    host.ownerDecisions.supersede(LOOP)
+    store.updateLoop(LOOP, { state: 'running', pauseReason: null })
+    propose({}, 'decision-2')
+    await expect(host.ownerDecisions.decide(answer('approve'), CALLER)).rejects.toMatchObject({
+      code: 'loop_decision_stale'
+    })
+    expect(restore).not.toHaveBeenCalled()
+    expect(snapshotOf(host)?.ownerDecisions?.pending?.id).toBe('decision-2')
+  })
+
+  it('stops at once while an approved change runs, and still records how that ended', async () => {
+    propose()
+    const change = Promise.withResolvers<'applied'>()
+    const host = openHost({ restore: () => change.promise })
+    snapshotOf(host)
+    const answered = host.ownerDecisions.decide(answer('approve'), CALLER)
+    await host.service.stop(LOOP, 'now')
+    expect(snapshotOf(host)).toMatchObject({
+      state: 'stopped',
+      ownerDecisions: { last: { state: 'approved' } }
+    })
+    change.resolve('applied')
+    await answered
+    expect(snapshotOf(host)).toMatchObject({
+      state: 'stopped',
+      ownerDecisions: { last: { state: 'applied' } }
+    })
+  })
+
   it('stores a file name without the characters that would disguise it', () => {
     propose({
       preview: {
@@ -225,7 +286,7 @@ describe('loop owner decisions', () => {
       preview: {
         files: Array.from({ length: 60 }, (_, index) => ({
           path: `src/file-${index}.ts`,
-          change: 'restore' as const
+          change: index === 59 ? ('remove' as const) : ('restore' as const)
         })),
         keeps: [],
         cannotUndo: []
@@ -235,6 +296,7 @@ describe('loop owner decisions', () => {
     expect(pending?.reason).toContain('The check printed')
     expect(pending?.reason).not.toContain('abcdefghijklmnopqrstuvwxyz')
     expect(pending?.preview.files).toHaveLength(50)
+    expect(pending?.preview.files[0]).toEqual({ path: 'src/file-59.ts', change: 'remove' })
     expect(pending?.preview.moreFiles).toBe(10)
   })
 })

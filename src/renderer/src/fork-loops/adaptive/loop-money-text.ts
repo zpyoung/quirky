@@ -1,8 +1,5 @@
 import { translate } from '@/i18n/i18n'
-
-export function microsText(micros: number): string {
-  return `$${(micros / 1_000_000).toFixed(2)}`
-}
+import { formatDollars } from '../../../../shared/fork-loops/loop-dollars'
 
 /** A total nobody could finish measuring reads as a floor, and one nobody measured as unknown. */
 export function partialCostText(spentUsd: number | null): string {
@@ -11,6 +8,6 @@ export function partialCostText(spentUsd: number | null): string {
     : translate(
         'fork.loops.adaptive.budget.atLeast',
         "At least {{amount}}. Some usage wasn't measured.",
-        { amount: `$${spentUsd.toFixed(2)}` }
+        { amount: formatDollars(spentUsd) }
       )
 }

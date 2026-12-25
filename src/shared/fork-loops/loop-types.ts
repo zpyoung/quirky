@@ -321,7 +321,12 @@ export const UsageTotalsSchema = z
   .object({
     providerSessionId: z.string(),
     costUsd: z.number().nullable(),
-    totalTokens: z.number().nonnegative()
+    totalTokens: z.number().nonnegative(),
+    /** Every place the session worked; `isPartial` when some of its tokens have no price. */
+    wholeSession: z
+      .object({ costUsd: z.number().nullable(), isPartial: z.boolean() })
+      .strict()
+      .optional()
   })
   .strict()
 export type UsageTotals = z.infer<typeof UsageTotalsSchema>

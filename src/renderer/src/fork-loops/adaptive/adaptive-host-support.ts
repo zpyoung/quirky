@@ -16,6 +16,7 @@ import {
   liveRuntimeHostStatus,
   runtimeHostContactForEntry
 } from '../../../../shared/runtime-host-contact'
+import type { LoopBudgetSetupProblem } from '../../../../shared/fork-loops/loop-budget-setup'
 import type { RubricSetupProblem } from '../../../../shared/fork-loops/loop-rubric-setup'
 
 /** What a loop's host says it supports; null until it has answered. */
@@ -66,6 +67,42 @@ export function adaptiveHostSupport(capabilities: readonly string[] | null): Ada
   }
 }
 
+/** Says the same as `LOOP_BUDGET_SETUP_PROBLEM_TEXT`, which the CLI prints when the host refuses. */
+export function budgetSetupProblemText(problem: LoopBudgetSetupProblem): string {
+  switch (problem) {
+    case 'codex-evaluator-cost':
+      return translate(
+        'fork.loops.adaptive.budget.problem.codexEvaluatorCost',
+        "A Codex loop with a cost cap can't use an evaluator, because its cost can't be limited"
+      )
+    case 'required-cost':
+      return translate(
+        'fork.loops.adaptive.budget.problem.requiredCost',
+        "A cost cap can't be required, because nothing can stop an agent's turn at an amount. Use the cost cap alone, which is checked between turns"
+      )
+    case 'required-time-needs-limit':
+      return translate(
+        'fork.loops.adaptive.budget.problem.requiredTimeNeedsLimit',
+        'A required time limit needs a cap on active minutes'
+      )
+    case 'cost-reserve-too-large':
+      return translate(
+        'fork.loops.adaptive.budget.problem.costReserveTooLarge',
+        'The cost kept for final checks must be smaller than the cost cap, or no work could start'
+      )
+    case 'time-reserve-too-large':
+      return translate(
+        'fork.loops.adaptive.budget.problem.timeReserveTooLarge',
+        'The time kept for final checks must be smaller than the time cap, or no work could start'
+      )
+    case 'time-reserve-below-checks':
+      return translate(
+        'fork.loops.adaptive.budget.problem.timeReserveBelowChecks',
+        'With a required time limit, the time kept for final checks must cover the timeouts of every check'
+      )
+  }
+}
+
 export function rubricSetupProblemText(problem: RubricSetupProblem): string {
   switch (problem) {
     case 'assessor-agent':
@@ -91,7 +128,7 @@ export function rubricSetupProblemText(problem: RubricSetupProblem): string {
     case 'pairwise-needs-snapshots':
       return translate(
         'fork.loops.adaptive.rubric.problem.pairwiseNeedsSnapshots',
-        "This host can't compare two versions yet, because a loop doesn't keep its earlier ones."
+        'Two versions can only be compared for an Improve goal in a Git workspace, which keeps the earlier ones.'
       )
     case 'screenshots':
       return translate(

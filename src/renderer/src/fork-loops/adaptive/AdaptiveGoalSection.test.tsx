@@ -1,14 +1,16 @@
 // @vitest-environment happy-dom
 
 import '@testing-library/jest-dom/vitest'
-import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { useState } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { AdaptiveLoopConfig } from '../../../../shared/fork-loops/adaptive-objective'
+import { maintainObjective } from '../../../../shared/fork-loops/adaptive-loop.test-fixture'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { adaptiveConfigFromDraft } from './adaptive-config-from-draft'
 import { createAdaptiveDraft, type AdaptiveDraft } from './adaptive-draft-state'
 import { AdaptiveGoalSection } from './AdaptiveGoalSection'
+import { AdaptivePlanPreview } from './AdaptivePlanPreview'
 
 const built = vi.fn<(adaptive: AdaptiveLoopConfig | null) => void>()
 
@@ -71,6 +73,32 @@ describe('AdaptiveGoalSection', () => {
     )
   })
 
+  it('offers an Improve goal a comparison of versions and previews when it is asked', () => {
+    render(<GoalForm hostJudgesRubrics />)
+    fireEvent.click(screen.getByRole('radio', { name: 'Improve' }))
+    type('Command that prints the number', 'node bench.mjs')
+    type('Unit', 'ms')
+    type('Smallest change that counts', '5')
+    fireEvent.click(
+      within(screen.getByRole('region', { name: 'Compare versions (optional)' })).getByRole(
+        'button',
+        { name: 'Add criterion' }
+      )
+    )
+    type('What is judged', 'Readable')
+    type('What a pass looks like', 'It is easy to follow')
+    type('What a failure looks like', 'It is hard to follow')
+
+    expect(built).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        objective: expect.objectContaining({
+          comparison: expect.objectContaining({ pairwise: true })
+        })
+      })
+    )
+    expect(screen.getByText(/^When that number doesn't change enough/)).toBeInTheDocument()
+  })
+
   it('needs a number for each measured goal and says so beside the field', () => {
     render(<GoalForm hostJudgesRubrics />)
     fireEvent.click(screen.getByRole('radio', { name: 'Improve' }))
@@ -91,6 +119,26 @@ describe('AdaptiveGoalSection', () => {
         objective: expect.objectContaining({ kind: 'maintain', healthy: { max: 200 } })
       })
     )
+  })
+
+  it('names its menus for a screen reader', () => {
+    render(<GoalForm hostJudgesRubrics />)
+    fireEvent.click(screen.getByRole('radio', { name: 'Improve' }))
+    expect(screen.getByRole('combobox', { name: 'Better when' })).toBeInTheDocument()
+  })
+
+  it('previews limits people can read and leaves out one that is not a number yet', () => {
+    const adaptive: AdaptiveLoopConfig = {
+      version: 1,
+      evidenceScope: 'loop',
+      objective: { ...maintainObjective, sampleEveryMinutes: 1 }
+    }
+    render(<AdaptivePlanPreview adaptive={adaptive} caps={{ maxIterations: Number.NaN }} />)
+    expect(screen.getByText('Runs node latency.mjs every minute.')).toBeInTheDocument()
+    expect(screen.queryByText(/NaN|No limit set/)).not.toBeInTheDocument()
+    cleanup()
+    render(<AdaptivePlanPreview adaptive={adaptive} caps={{ maxIterations: 1 }} />)
+    expect(screen.getByText('Pauses at: 1 iteration.')).toBeInTheDocument()
   })
 
   it('explains a host that can not judge a rubric instead of hiding the setting', () => {

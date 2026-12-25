@@ -1,17 +1,22 @@
 import { stripUnsafeDisplayCharacters } from '../skill-display-text'
 import type { LoopObservation, ObjectiveExplanation } from './adaptive-observation'
 import { redactLoopAttemptText } from './loop-attempt'
+import type { AllocationDecision } from './loop-budget-gate'
 import type { LoopRubricJudgmentView } from './loop-rubric-judgment'
 import type { LoopSnapshot, PauseReason } from './loop-types'
 
 /** What the host measured after one iteration and what it then did about it. */
 export type AdaptiveIterationDetail = {
-  observations: Pick<
+  observations: (Pick<
     LoopObservation,
     'seq' | 'at' | 'signalId' | 'objectiveRevision' | 'value' | 'reliability'
-  >[]
+  > &
+    /** What was measured, for a check the goal no longer has. Absent on an older host. */
+    Partial<Pick<LoopObservation, 'source'>>)[]
   /** The last decision made from this iteration's evidence; null when none was recorded. */
   decision: { at: number; explanation: ObjectiveExplanation } | null
+  /** What the budget rules advised before that decision. Absent when no budget was asked. */
+  recommendation?: AllocationDecision
   /** Absent when the loop has no rubric. */
   judgments?: LoopRubricJudgmentView[]
 }
@@ -21,6 +26,7 @@ export function redactObservationValue(value: LoopObservation['value']): LoopObs
   switch (value.kind) {
     case 'pass':
     case 'reading':
+    case 'comparison':
       return value
     case 'fail': {
       const detail = redactLoopAttemptText(value.detail ?? null)
@@ -63,4 +69,14 @@ export function shownPauseDetail({
   return pauseReason === 'protected-path'
     ? stripUnsafeDisplayCharacters(pauseDetail)
     : (redactLoopAttemptText(pauseDetail) ?? undefined)
+}
+
+const AGENT_QUESTION_MAX_LENGTH = 500
+
+/** The agent's own words, which can quote a secret; a Standard loop shows them as they are. */
+export function shownAgentQuestion(
+  config: Pick<LoopSnapshot['config'], 'adaptive'>,
+  text: string
+): string {
+  return config.adaptive ? (redactLoopAttemptText(text, AGENT_QUESTION_MAX_LENGTH) ?? '') : text
 }

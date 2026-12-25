@@ -74,6 +74,26 @@ describe('loopRubricFeedback', () => {
     )
   })
 
+  it('names only the missing files a criterion is judged on', () => {
+    const [sources] = RUBRIC.criteria
+    const rubric = { ...RUBRIC, criteria: [{ ...sources!, artifacts: ['brief'] }] }
+    const missing = { kind: 'text' as const, text: null, unavailable: 'not_found' }
+    const assessment = assessRubric({
+      rubric,
+      artifacts: [
+        { id: 'brief', ...missing },
+        { id: 'table', ...missing }
+      ],
+      samples: [],
+      constraints: []
+    })
+    const shown = loopRubricFeedback(rubric, assessment, [
+      { id: 'brief', path: 'docs/brief.md' },
+      { id: 'table', path: 'docs/table.md' }
+    ])
+    expect(shown).toContain('Missing evidence: text file docs/brief.md\n')
+  })
+
   it('leaks nothing the assessor wrote and cannot be read as a loop marker', () => {
     const text = feedback(0, 'not_found') ?? ''
 

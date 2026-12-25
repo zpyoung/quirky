@@ -1,6 +1,7 @@
 /**
  * The loop rail for each result an adaptive loop can have, in both themes and in the bottom
- * placement. A Standard loop shows none of it.
+ * placement, with a partly measured allowance and one iteration's evidence. A Standard loop shows
+ * none of it.
  *
  * Run (CI): dispatch e2e.yml with this spec in test_files.
  */
@@ -14,9 +15,75 @@ import {
   makeReading,
   pendingRestore
 } from '../../src/shared/fork-loops/adaptive-loop.test-fixture'
+import type { IterationDetail } from '../../src/shared/fork-loops/api'
+import type { LoopBudgetSummary } from '../../src/shared/fork-loops/loop-budget-report'
 import type { LoopSnapshot } from '../../src/shared/fork-loops/loop-types'
 import { setupAskPane } from './helpers/ask-card-page'
 import { expect, test } from './helpers/quirky-app'
+import { installRuntimeCallStubs, type RuntimeCallStubGlobal } from './helpers/runtime-call-stubs'
+
+const partlyMeasured: LoopBudgetSummary = {
+  costMicros: {
+    spent: 1_200_000,
+    held: 500_000,
+    limit: 5_000_000,
+    remaining: 3_300_000,
+    remainingIsUpperBound: true
+  },
+  activeMs: {
+    spent: 120_000,
+    held: 0,
+    limit: null,
+    remaining: null,
+    remainingIsUpperBound: false
+  },
+  externalWaitMs: 0,
+  iterations: { used: 4, limit: 10 },
+  resets: { used: 0, limit: null },
+  concurrency: { used: 0, limit: 1 },
+  quality: 'unavailable',
+  counts: { reported: 3, estimated: 0, partial: 0, unavailable: 1 },
+  assumedMicros: 0,
+  enforcement: [{ limit: 'cost', when: 'before-dispatch' }],
+  unmeasured: [{ operationId: 'worker-4', kind: 'worker', n: 4, attempt: 0 }]
+}
+
+const settled: IterationDetail = {
+  n: 4,
+  attempt: 0,
+  startedAt: 1_000,
+  endedAt: 61_000,
+  endReason: 'settled',
+  check: null,
+  evaluator: null,
+  diff: null,
+  treeBefore: null,
+  treeAfter: null,
+  costUsd: null,
+  markers: [],
+  protectedPathHits: [],
+  checkpointCommit: null,
+  outputTail: null,
+  adaptive: {
+    observations: [
+      {
+        seq: 1,
+        at: 60_000,
+        signalId: 'check-1',
+        objectiveRevision: 1,
+        value: { kind: 'fail', detail: 'exit 1' },
+        reliability: 'deterministic'
+      }
+    ],
+    decision: {
+      at: 61_000,
+      explanation: makeExplanation({
+        unmet: [{ kind: 'signal', id: 'check-1', status: 'failed' }]
+      })
+    },
+    recommendation: { rule: 'B6', granted: false, explanation: '', gainPerDollar: null }
+  }
+}
 
 const cases: { name: string; loop: LoopSnapshot; shows: string[] }[] = [
   {
@@ -67,6 +134,25 @@ const cases: { name: string; loop: LoopSnapshot; shows: string[] }[] = [
     shows: ['Healthy, waiting', '120 ms']
   },
   {
+    name: 'partly-measured',
+    loop: makeAdaptiveLoop(
+      completeObjective,
+      makeExplanation(),
+      {
+        state: 'paused',
+        pauseReason: 'cap-cost',
+        pauseDetail: 'usage-unmeasured',
+        budget: partlyMeasured
+      },
+      { config: { caps: { maxIterations: 10, maxCostUsd: 5 } } }
+    ),
+    shows: [
+      'at most $3.30 left · $0.50 held for work',
+      'Agent work, iteration 4',
+      "Say what to count for the usage that wasn't measured, then resume."
+    ]
+  },
+  {
     name: 'decision',
     loop: makeAdaptiveLoop(completeObjective, makeExplanation(), {
       state: 'paused',
@@ -78,7 +164,8 @@ const cases: { name: string; loop: LoopSnapshot; shows: string[] }[] = [
 ]
 
 test('the rail tells each result apart and never overstates one', async ({
-  quirkyPage: page
+  quirkyPage: page,
+  electronApp
 }, testInfo) => {
   test.setTimeout(180_000)
   const { paneKey, worktreeId } = await setupAskPane(page)
@@ -110,6 +197,57 @@ test('the rail tells each result apart and never overstates one', async ({
       })
     }
   }
+
+  await test.step('an unmeasured amount waits for a person and is never a zero', async () => {
+    await apply(cases.find(({ name }) => name === 'partly-measured')!.loop)
+    const allowance = rail.getByRole('region', { name: 'Allowance' })
+    const unmeasured = allowance.getByRole('form', { name: 'Agent work, iteration 4' })
+    await expect(unmeasured.getByRole('button', { name: 'Count it' })).toBeDisabled()
+    await expect(rail.getByText('$0.00')).toHaveCount(0)
+  })
+
+  await test.step('an iteration shows its evidence, the advice and the action apart', async () => {
+    await installRuntimeCallStubs(electronApp)
+    await electronApp.evaluate((_electron, detail) => {
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: installRuntimeCallStubs set this global just above.
+      const stubs = (globalThis as RuntimeCallStubGlobal).__quirkyE2eRuntimeStubs!
+      stubs['loops:iterations'] = () => [detail]
+    }, settled)
+    await apply(
+      makeAdaptiveLoop(completeObjective, makeExplanation(), {
+        recentIterations: [
+          {
+            n: 4,
+            attempt: 0,
+            startedAt: 1_000,
+            endedAt: 61_000,
+            endReason: 'settled',
+            checkPass: null,
+            evaluatorVerdict: null,
+            added: null,
+            removed: null,
+            costUsd: null
+          }
+        ]
+      })
+    )
+    await rail.getByRole('button', { name: 'Iteration 4 · Not yet' }).press('Enter')
+    const evidence = rail.getByRole('region', { name: 'Evidence' })
+    for (const text of [
+      'Parser tests: Fail · exit 1',
+      "Don't start another attempt. The last measured attempts used one approach and gained nothing.",
+      'Started another iteration',
+      'The parser tests still fail.'
+    ]) {
+      await expect(evidence.getByText(text, { exact: true })).toBeVisible()
+    }
+    await evidence.scrollIntoViewIfNeeded()
+    await page.screenshot({
+      path: testInfo.outputPath('appearance-screenshots', 'loop-rail-iteration-evidence.png')
+    })
+    await rail.getByRole('button', { name: 'Back' }).press('Enter')
+    await apply(cases.find(({ name }) => name === 'decision')!.loop)
+  })
 
   await test.step('the bottom rail keeps the decision above everything it scrolls', async () => {
     await page.setViewportSize({ width: 760, height: 700 })

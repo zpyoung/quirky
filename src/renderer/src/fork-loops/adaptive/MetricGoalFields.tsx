@@ -1,12 +1,18 @@
 import { translate } from '@/i18n/i18n'
 import { SelectField, TextField } from '../LoopSetupAdvancedFields'
 import type { AdaptiveDraft, AdaptiveFieldError } from './adaptive-draft-state'
+import { RubricCriteriaFields } from './RubricCriteriaFields'
 
 export type GoalFieldsProps = {
   draft: AdaptiveDraft
   errors: ReadonlySet<AdaptiveFieldError>
   update: (patch: Partial<AdaptiveDraft>) => void
   idPrefix: string
+}
+
+export type RubricGoalFieldsProps = GoalFieldsProps & {
+  hostJudgesRubrics: boolean
+  rubricProblem: string | null
 }
 
 function numberError(): string {
@@ -52,11 +58,15 @@ function MetricCommandFields({
   )
 }
 
-export function ImproveGoalFields(props: GoalFieldsProps): React.JSX.Element {
-  const { draft, errors, update, idPrefix } = props
+export function ImproveGoalFields({
+  hostJudgesRubrics,
+  rubricProblem,
+  ...fields
+}: RubricGoalFieldsProps): React.JSX.Element {
+  const { draft, errors, update, idPrefix } = fields
   return (
     <div className="space-y-4">
-      <MetricCommandFields {...props} />
+      <MetricCommandFields {...fields} />
       <SelectField
         label={translate('fork.loops.adaptive.improve.better', 'Better when')}
         value={draft.better}
@@ -99,6 +109,15 @@ export function ImproveGoalFields(props: GoalFieldsProps): React.JSX.Element {
           )}
         </p>
       ) : null}
+      <RubricCriteriaFields
+        rubric={draft.rubric}
+        comparesVersions
+        hostJudgesRubrics={hostJudgesRubrics}
+        errors={errors}
+        problem={rubricProblem}
+        idPrefix={idPrefix}
+        onChange={(rubric) => update({ rubric })}
+      />
     </div>
   )
 }

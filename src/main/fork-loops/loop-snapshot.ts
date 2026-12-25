@@ -1,5 +1,6 @@
 import {
   redactObjectiveExplanation,
+  shownAgentQuestion,
   shownPauseDetail,
   type AdaptiveIterationDetail
 } from '../../shared/fork-loops/adaptive-iteration-detail'
@@ -11,7 +12,7 @@ import type { StoredIteration, StoredLoop } from './loop-database'
 import type { LoopDriver } from './loop-driver'
 import type { LoopStore } from './loop-store'
 
-export type LoopSnapshotSources = {
+type LoopSnapshotSources = {
   store: Pick<LoopStore, 'listIterations' | 'listDecisions' | 'listQueue'>
   driver: Pick<LoopDriver, 'current' | 'unverifiableSince'> | undefined
   warnings?: string[]
@@ -19,7 +20,6 @@ export type LoopSnapshotSources = {
   budget?: LoopBudgetSummary
 }
 
-/** The loop as clients see it. */
 export function loopSnapshotOf(
   loop: StoredLoop,
   { store, driver, warnings, ownerDecisions, budget }: LoopSnapshotSources
@@ -56,7 +56,12 @@ export function loopSnapshotOf(
     ...(loop.nextIterationAt === null ? {} : { nextIterationAt: loop.nextIterationAt }),
     ...(unverifiableSince === null ? {} : { unverifiableSince }),
     ...(marker && marker.kind !== 'done'
-      ? { pendingQuestion: { kind: marker.kind, text: marker.text ?? '' } }
+      ? {
+          pendingQuestion: {
+            kind: marker.kind,
+            text: shownAgentQuestion(loop.config, marker.text ?? '')
+          }
+        }
       : {}),
     queue: store.listQueue(loop.id).map((item) => ({
       id: item.id,
@@ -101,7 +106,8 @@ export function loopSnapshotOf(
 /** What clients see of an iteration; null while it runs. */
 export function finishedIterationOf(
   row: StoredIteration,
-  goal: AdaptiveIterationDetail | undefined
+  goal: AdaptiveIterationDetail | undefined,
+  config: StoredLoop['config']
 ): IterationDetail | null {
   if (row.endedAt === null || row.endReason === null) {
     return null
@@ -118,7 +124,11 @@ export function finishedIterationOf(
     treeBefore: row.treeBefore,
     treeAfter: row.treeAfter,
     costUsd: row.costUsd,
-    markers: row.markers,
+    markers: row.markers.map((marker) =>
+      marker.text === undefined
+        ? marker
+        : { ...marker, text: shownAgentQuestion(config, marker.text) }
+    ),
     protectedPathHits: row.protectedPathHits,
     checkpointCommit: row.checkpointCommit,
     ...(row.queueClaim === null ? {} : { queueClaim: row.queueClaim }),

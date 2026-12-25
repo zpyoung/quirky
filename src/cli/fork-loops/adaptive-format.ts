@@ -8,18 +8,25 @@ import {
   ADAPTIVE_NEXT_STEP_TEXT,
   ADAPTIVE_PROGRESS_TEXT,
   ADAPTIVE_UNKNOWN_GOAL_TEXT,
-  adaptiveStatusText
+  adaptiveStatusText,
+  recommendationText
 } from '../../shared/fork-loops/adaptive-loop-text'
 import {
   adaptiveLoopView,
   hasUnknownGoal,
   type AdaptiveMeasureView
 } from '../../shared/fork-loops/adaptive-loop-view'
-import type { MetricBounds } from '../../shared/fork-loops/adaptive-objective'
+import type { AdaptiveLoopConfig, MetricBounds } from '../../shared/fork-loops/adaptive-objective'
 import type {
   ObjectiveReading,
   ObservationValue
 } from '../../shared/fork-loops/adaptive-observation'
+import {
+  currentReason,
+  iterationReason,
+  observedSignalName
+} from '../../shared/fork-loops/adaptive-signal-name'
+import { VERSION_COMPARISON_TEXT } from '../../shared/fork-loops/adaptive-version-comparison'
 import type { IterationDetail } from '../../shared/fork-loops/api'
 import {
   LOOP_UNAVAILABLE_ACTION_TEXT,
@@ -27,6 +34,7 @@ import {
 } from '../../shared/fork-loops/loop-action-availability'
 import type { PendingLoopDecision } from '../../shared/fork-loops/loop-owner-decision'
 import type { LoopSnapshot } from '../../shared/fork-loops/loop-types'
+import { formatRubricJudgment } from './rubric-format'
 
 const NOT_RECORDED = 'Not recorded'
 
@@ -86,6 +94,17 @@ function formatDecision(loop: LoopSnapshot, capabilities: readonly string[]): st
   ]
 }
 
+/** The command that answers for usage nobody measured. The loop's budget lines name every operation. */
+function formatAcceptUsage({ id, budget, config }: LoopSnapshot): string {
+  const { maxCostUsd, maxActiveMinutes } = config.caps
+  return [
+    `  quirky loop accept-usage ${id}`,
+    `--operation ${budget?.unmeasured[0]?.operationId ?? '<operationId>'}`,
+    ...(maxCostUsd === undefined ? [] : ['--assume-cost <usd>']),
+    ...(maxActiveMinutes === undefined ? [] : ['--assume-minutes <n>'])
+  ].join(' ')
+}
+
 /** What `loop show` adds for a loop with a goal; nothing for a Standard loop. */
 export function formatAdaptiveLines(
   loop: LoopSnapshot,
@@ -100,7 +119,9 @@ export function formatAdaptiveLines(
     return []
   }
   const explanation = view.evidenceIsCurrent ? loop.objective?.decision?.explanation : undefined
-  const why = explanation ? redactObjectiveExplanation(explanation).detail : ''
+  const { adaptive } = loop.config
+  const why =
+    adaptive && explanation ? currentReason(adaptive, redactObjectiveExplanation(explanation)) : ''
   const { next } = view
   return [
     `Goal: ${view.kind}  Result: ${adaptiveStatusText(view)}`,
@@ -115,6 +136,7 @@ export function formatAdaptiveLines(
       : [`Since the last result: ${ADAPTIVE_PROGRESS_TEXT[view.progress]}`]),
     ...(why === '' ? [] : [`Why: ${why}`]),
     `Next: ${ADAPTIVE_NEXT_STEP_TEXT[next.code]}${next.at === undefined ? '' : ` (${new Date(next.at).toISOString()})`}`,
+    ...(next.code === 'accept-usage' ? [formatAcceptUsage(loop)] : []),
     ...formatDecision(loop, capabilities)
   ]
 }
@@ -128,12 +150,19 @@ function formatValue(value: ObservationValue): string {
       return `${ADAPTIVE_CHECK_TEXT.fail}${shown.detail === undefined ? '' : `: ${shown.detail}`}`
     case 'reading':
       return `${shown.value} ${shown.unit}`
+    case 'comparison':
+      return VERSION_COMPARISON_TEXT[shown.result]
     case 'unknown':
       return `${ADAPTIVE_CHECK_TEXT.unknown}: ${shown.reason}`
   }
 }
 
-function formatIteration(iteration: IterationDetail): string[] {
+const UNNAMED_CHECK = 'A check from an earlier goal'
+
+function formatIteration(
+  iteration: IterationDetail,
+  goal: AdaptiveLoopConfig | undefined
+): string[] {
   const { n, attempt, endReason, check, adaptive } = iteration
   const head = `#${n}.${attempt}  ${endReason}`
   if (!adaptive) {
@@ -142,27 +171,30 @@ function formatIteration(iteration: IterationDetail): string[] {
   }
   const { observations, decision } = adaptive
   const explanation = decision && redactObjectiveExplanation(decision.explanation)
+  const reason = explanation ? iterationReason(goal, explanation, observations) : ''
   return [
     head,
     ...(observations.length === 0
       ? [`  Measured: ${NOT_RECORDED}`]
       : observations.map(
-          ({ signalId, value }) => `  Measured: ${signalId}  ${formatValue(value)}`
+          (observation) =>
+            `  Measured: ${observedSignalName(goal, observation) ?? UNNAMED_CHECK}  ${formatValue(observation.value)}`
         )),
-    ...(adaptive.judgments ?? []).flatMap(({ outcome, criteria }) => [
-      `  Rubric: ${outcome}`,
-      ...criteria.map(({ name, status }) => `    ${status}  ${name}`)
-    ]),
-    `  Recommended: ${NOT_RECORDED}`,
+    ...(adaptive.judgments ?? []).flatMap((judgment) => formatRubricJudgment(judgment, goal)),
+    `  Recommended: ${adaptive.recommendation ? recommendationText(adaptive.recommendation) : NOT_RECORDED}`,
     `  Did: ${explanation ? explanation.outcome : NOT_RECORDED}`,
-    `  Why: ${explanation && explanation.detail !== '' ? explanation.detail : NOT_RECORDED}`
+    `  Why: ${reason === '' ? NOT_RECORDED : reason}`
   ]
 }
 
-export function formatLoopIterations(iterations: readonly IterationDetail[]): string {
+/** `goal` names what was measured, and is absent when the loop no longer has one to read. */
+export function formatLoopIterations(
+  iterations: readonly IterationDetail[],
+  goal?: AdaptiveLoopConfig
+): string {
   return iterations.length === 0
     ? 'No iterations finished yet.'
-    : iterations.flatMap(formatIteration).join('\n')
+    : iterations.flatMap((iteration) => formatIteration(iteration, goal)).join('\n')
 }
 
 const DRAFT_FAILURE_TEXT: Record<Extract<LoopObjectiveDraft, { ok: false }>['reason'], string> = {

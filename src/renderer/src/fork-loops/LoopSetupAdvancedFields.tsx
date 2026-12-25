@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useId, useState } from 'react'
 import { ArrowDown, ArrowUp, Plus, Trash2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
@@ -119,10 +119,11 @@ export function SelectField({
   placeholder?: string
   onChange: (value: string) => void
 }): React.JSX.Element {
+  const id = useId()
   return (
-    <Field {...field}>
+    <Field htmlFor={id} {...field}>
       <Select value={value} disabled={options.length === 0} onValueChange={onChange}>
-        <SelectTrigger size="sm" className="w-full">
+        <SelectTrigger id={id} size="sm" className="w-full">
           <SelectValue placeholder={placeholder} />
         </SelectTrigger>
         <SelectContent>
