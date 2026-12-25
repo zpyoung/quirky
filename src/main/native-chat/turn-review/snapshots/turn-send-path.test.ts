@@ -24,7 +24,11 @@ import {
   beginSubmissionHandover,
   type AgentSessionHandoverContext
 } from '../../agent-session-wire/structured-agent-session-handover'
-import { forgetConsultLeadDelivery, queueLeadNote } from '../../consult/consult-lead-delivery'
+import {
+  dropLeadNote,
+  forgetConsultLeadDelivery,
+  queueLeadNote
+} from '../../consult/consult-lead-delivery'
 
 const SESSION = 'session-turn-send'
 
@@ -246,6 +250,23 @@ describe('the file change note', () => {
     expect(first.dispatched).toBe('Reverted: src/retry.ts\n\nThe peer disagreed.\n\nnow add a test')
     expect(second.dispatched).toBe('Reverted: src/retry.ts\n\nand another')
     expect(noteSent).toHaveBeenCalledTimes(2)
+  })
+
+  it('says once that a note reached the agent, and not for one that was taken back', async () => {
+    const { send } = await chat({})
+    const [sent, takenBack] = [vi.fn(), vi.fn()]
+    queueLeadNote(SESSION, 'results', 'The results.', sent)
+    queueLeadNote(SESSION, 'told-already', 'Told some other way.', takenBack)
+    dropLeadNote(SESSION, 'told-already')
+
+    await send('now add a test', REJECTED)
+    expect(sent).not.toHaveBeenCalled()
+    const next = await send('now add a test')
+    await send('and another')
+
+    expect(next.dispatched).toBe('The results.\n\nnow add a test')
+    expect(sent).toHaveBeenCalledOnce()
+    expect(takenBack).not.toHaveBeenCalled()
   })
 
   it('waits for a conversational message rather than breaking a command', async () => {
