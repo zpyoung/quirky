@@ -126,6 +126,29 @@ QUIRKY loop edit <loopId> [setting flags] [--json]
   removed cap means no limit on that measure. Combining one with its setting flag (for example
   `--no-check` with `--check`) is a usage error.
 
+## Go back to an earlier result
+
+A loop with a checkpoint policy keeps the baseline, the best verified result and the latest state.
+
+```text
+QUIRKY loop checkpoints <loopId> [--json]
+QUIRKY loop restore <loopId> <checkpoint> [--export] [--json]
+QUIRKY loop restore <loopId> <checkpoint> --apply <token> (--path <file>... | --owned) [--include-not-owned] [--json]
+QUIRKY loop keep <loopId> [--json]
+QUIRKY loop effect <loopId> <description> [--json]
+```
+
+- `checkpoints` lists each result with what it measured and whether its files can be restored.
+- `restore` alone is a preview: it changes nothing and prints a token. `--export` copies the result
+  into a new folder instead. `--apply` writes the named files; `--owned` names every file only the
+  loop changed. The loop must be paused or ended.
+- A restore is refused, with exit code 1, when a file changed after the preview, another agent is at
+  work or an editor holds unsaved text. Preview again rather than retrying.
+- Use `--include-not-owned` only when the person asked to overwrite those files.
+- `loop show` reports `paused: checkpoint-recovery` when results kept getting worse. `keep` accepts
+  the current files; `resume` does the same and continues.
+- `effect` records something a restore cannot undo, such as a deployment.
+
 ## Things to avoid
 
 - Do not poll `show` in a tight loop; iterations take minutes. Check at the pacing of the loop.

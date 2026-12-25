@@ -3,6 +3,7 @@ import { specPaths, type CommandSpec } from '../args'
 import { ASK_COMMAND_SPECS } from '../fork-ask-question-tool/specs'
 import { CONSULT_COMMAND_SPECS } from '../consult/specs'
 import { HEIMDALL_COMMAND_SPECS } from '../fork-heimdall/specs'
+import { LOOP_CHECKPOINT_COMMAND_SPECS } from '../fork-loops/checkpoint-specs'
 import { LOOP_COMMAND_SPECS } from '../fork-loops/specs'
 import { ACCOUNT_COMMAND_SPECS } from './account'
 import { BROWSER_ADVANCED_COMMAND_SPECS } from './browser-advanced'
@@ -65,6 +66,7 @@ const HAND_WRITTEN_COMMAND_SPECS: CommandSpec[] = [
   ...CONSULT_COMMAND_SPECS,
   ...HEIMDALL_COMMAND_SPECS,
   ...LOOP_COMMAND_SPECS,
+  ...LOOP_CHECKPOINT_COMMAND_SPECS,
   ...ACCOUNT_COMMAND_SPECS,
 
   ...PROJECT_COMMAND_SPECS,

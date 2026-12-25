@@ -12,7 +12,6 @@ import {
   abortableSleep,
   awaitLaunchedAgent,
   errorMessage,
-  interruptForStop,
   nextIterationSlot,
   observeUntilSettled,
   relaunchLoopAgent,
@@ -21,12 +20,7 @@ import {
 import type { StoredLoop, LoopPatch } from './loop-database'
 import { readDecisionInput, readHistory } from './loop-decision-input'
 import type { IterationContext, LoopDriverDeps } from './loop-driver-types'
-import {
-  gatherIterationEvidence,
-  iterationEvidenceOf,
-  logIteration,
-  skippedWallClockTicks
-} from './loop-iteration-evidence'
+import { endIteration } from './loop-iteration-end'
 import { deliverIterationPrompt } from './loop-iteration-prompt'
 import { LoopObjectiveRunner } from './loop-objective-runner'
 import { claimQueueItem } from './loop-queue-claim'
@@ -77,6 +71,10 @@ export class LoopDriver {
   /** Epoch ms since which the loop's host could not be reached, or null while it can. */
   unverifiableSince(): number | null {
     return this.unverifiableSinceMs
+  }
+
+  isRunning(): boolean {
+    return this.running
   }
 
   /** Starts the decide-act loop if it is not already running. */
@@ -432,6 +430,7 @@ export class LoopDriver {
       includePreamble: !this.preambleSent,
       history: () => readHistory(this.deps, this.loopId),
       stopped: () => this.disposed,
+      onSending: () => this.objective.iterationSending(ctx),
       ...this.paneWatch()
     })
     if (delivery.kind !== 'sent') {
@@ -468,84 +467,29 @@ export class LoopDriver {
     }
   }
 
-  private async endIteration(
+  private endIteration(
     ctx: IterationContext,
     settlement: IterationSettlement,
     failure?: string,
     paneHandle?: string
   ): Promise<void> {
-    if (this.disposed || settlement.kind === 'unverifiable') {
-      return
-    }
-    const { store, tools } = this.deps
-    const interruptError =
-      settlement.kind === 'aborted' && this.stopRequested === 'now' && paneHandle
-        ? await interruptForStop(
-            this.deps.runtime,
-            this.deps.inputAttribution,
-            paneHandle,
-            this.now
-          )
-        : null
-    if (this.disposed) {
-      return
-    }
-    const gathered =
-      settlement.kind === 'settled'
-        ? await gatherIterationEvidence({
-            ctx,
-            tools,
-            runtime: this.deps.runtime,
-            paneHandle,
-            settlement,
-            signal: this.abort.signal,
-            onPhase: (phase) => this.commit({}, phase)
-          })
-        : null
-    if (this.disposed) {
-      return
-    }
-    const stopped =
-      settlement.kind === 'aborted' || (gathered !== null && this.abort.signal.aborted)
-    const endedAt = this.now()
-    const evidence = iterationEvidenceOf(gathered, ctx)
-    const endReason = stopped ? 'stopped' : settlement.kind === 'crashed' ? 'crashed' : 'settled'
-    const error =
-      [failure ?? gathered?.error ?? ctx.error, interruptError].filter(Boolean).join('; ') || null
-    store.updateIteration(this.loopId, ctx.n, ctx.attempt, {
-      endedAt,
-      endReason,
-      ...evidence,
-      ...(gathered ? { outputTail: gathered.outputTail } : {}),
-      error
-    })
-    this.objective.iterationEnded(
-      settlement.kind === 'settled' ? settlement.lastAssistantMessage : undefined
-    )
-    const usageLimit = stopped ? null : tools.readUsageLimit(ctx.loop.agent)
-    this.latestDone = ctx.loop.config.done
-    this.latest = {
-      n: ctx.n,
-      attempt: ctx.attempt,
-      startedAt: ctx.startedAt,
-      endedAt,
-      endReason,
-      ...evidence,
-      settlement: stopped ? 'aborted' : settlement.kind,
-      usageLimit
-    }
-    const row = this.row()
-    const skippedTicks = skippedWallClockTicks(row, ctx.startedAt, endedAt)
-    this.accrue()
-    this.commit(
+    return endIteration(
       {
-        iterationsCompleted: endReason === 'settled' ? ctx.n : row.iterationsCompleted,
-        costUsd: evidence.costUsd === null ? row.costUsd : (row.costUsd ?? 0) + evidence.costUsd,
-        skippedTicks: row.skippedTicks + skippedTicks,
-        nextIterationAt: null
+        deps: this.deps,
+        objective: this.objective,
+        signal: this.abort.signal,
+        disposed: () => this.disposed,
+        stopsNow: () => this.stopRequested === 'now',
+        now: this.now,
+        row: () => this.row(),
+        accrue: () => this.accrue(),
+        commit: (patch, phase) => this.commit(patch, phase),
+        judgeNext: (latest, done) => {
+          this.latest = latest
+          this.latestDone = done
+        }
       },
-      null
+      { ctx, settlement, failure, paneHandle }
     )
-    await logIteration(ctx, evidence, endReason, skippedTicks)
   }
 }
