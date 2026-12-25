@@ -11,7 +11,7 @@ type Input = ChecksPanelCheckAndReviewActionsInput
 
 afterEach(() => {
   cleanup()
-  useAppStore.setState({ repos: [] })
+  useAppStore.setState({ repos: [], prCache: {} })
   vi.unstubAllGlobals()
   vi.restoreAllMocks()
 })
@@ -290,6 +290,22 @@ describe('useChecksPanelCheckAndReviewActions linked PR refresh', () => {
 
     expect(input.setChecksError).toHaveBeenCalledExactlyOnceWith(expect.stringContaining(offline))
     // the clear that starts the refresh is the only list write
+    expect(input.setChecks).toHaveBeenCalledOnce()
+  })
+
+  it('reports the failure when the lookup of the shown PR resolves null', async () => {
+    const input = makeInput({
+      pr: linkedPR,
+      fetchPRForBranch: vi.fn().mockResolvedValue(null),
+      fetchPRChecks: vi.fn().mockRejectedValue(new Error(offline)),
+      fetchPRComments: vi.fn().mockResolvedValue([])
+    })
+    useAppStore.setState({ prCache: { [input.prCacheKey]: { data: linkedPR, fetchedAt: 1 } } })
+    const { result } = renderHook(() => useChecksPanelCheckAndReviewActions(input))
+
+    await act(() => result.current.refreshLinkedGitHubPullRequest(42))
+
+    expect(input.setChecksError).toHaveBeenCalledExactlyOnceWith(expect.stringContaining(offline))
     expect(input.setChecks).toHaveBeenCalledOnce()
   })
 

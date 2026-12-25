@@ -3,6 +3,11 @@
 import { act, cleanup, renderHook } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { localRuntimeApi } from '@/runtime/local-runtime-call.test-fixture'
+import {
+  createCompatibleRuntimeStatusResponseIfNeeded,
+  type RuntimeEnvironmentCallRequest
+} from '@/runtime/runtime-compatibility-test-fixture'
+import { clearRuntimeCompatibilityCacheForTests } from '@/runtime/runtime-rpc-client'
 import { useAppStore } from '@/store'
 import type * as HostedReviewCardRefresh from '@/store/slices/hosted-review-card-refresh'
 
@@ -26,7 +31,8 @@ type RefreshInput = Parameters<typeof useChecksPanelManualRefresh>[0]
 afterEach(() => {
   cleanup()
   refresh.calls.length = 0
-  useAppStore.setState({ repos: [] })
+  useAppStore.setState({ repos: [], prCache: {} })
+  clearRuntimeCompatibilityCacheForTests()
   vi.unstubAllGlobals()
   vi.restoreAllMocks()
 })
@@ -151,5 +157,59 @@ describe('useChecksPanelManualRefresh', () => {
     )
     expect(input.setChecks).not.toHaveBeenCalled()
     expect(input.setChecksLoading).toHaveBeenLastCalledWith(false)
+  })
+
+  describe('on a paired server', () => {
+    function makePairedServerInput(
+      answer: (args: RuntimeEnvironmentCallRequest) => Promise<unknown>
+    ): RefreshInput {
+      const input = makeInput()
+      const repo = {
+        ...input.repo,
+        executionHostId: 'runtime:env-1'
+      } as NonNullable<RefreshInput['repo']>
+      const prCacheKey = 'runtime:env-1::repo-1::main'
+      useAppStore.setState({
+        repos: [repo],
+        prCache: { [prCacheKey]: { data: input.pr, fetchedAt: 1 } }
+      })
+      vi.stubGlobal('api', { runtimeEnvironments: { call: vi.fn(answer) } })
+      const { fetchPRForBranch, fetchPRChecks } = useAppStore.getState()
+      return { ...input, repo, prCacheKey, fetchPRForBranch, fetchPRChecks }
+    }
+
+    it('reports an unreachable server and keeps the checks already shown', async () => {
+      vi.spyOn(console, 'error').mockImplementation(() => undefined)
+      vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+      const input = makePairedServerInput(() => Promise.reject(new Error('server unreachable')))
+      const { result } = renderHook(() => useChecksPanelManualRefresh(input))
+
+      await act(async () => result.current.handleRefresh())
+
+      expect(input.setChecksError).toHaveBeenCalledExactlyOnceWith(
+        expect.stringContaining('server unreachable')
+      )
+      expect(input.setChecks).not.toHaveBeenCalled()
+      expect(input.setChecksLoading).toHaveBeenLastCalledWith(false)
+    })
+
+    it('clears the checks when the server answers that the branch has no PR', async () => {
+      const input = makePairedServerInput(async (args) => {
+        return (
+          createCompatibleRuntimeStatusResponseIfNeeded(args) ?? {
+            id: 'pr',
+            ok: true,
+            result: { kind: 'no-pr', fetchedAt: Date.now() },
+            _meta: { runtimeId: 'remote-runtime' }
+          }
+        )
+      })
+      const { result } = renderHook(() => useChecksPanelManualRefresh(input))
+
+      await act(async () => result.current.handleRefresh())
+
+      expect(input.setChecks).toHaveBeenCalledExactlyOnceWith([])
+      expect(input.setChecksError).not.toHaveBeenCalled()
+    })
   })
 })

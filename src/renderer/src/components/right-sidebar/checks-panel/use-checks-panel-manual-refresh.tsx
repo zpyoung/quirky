@@ -12,6 +12,7 @@ import {
 
 import { checksPanelAsyncResultKey } from '../checks-panel-async-result-key'
 import { checksPanelLoadErrorMessage } from './checks-panel-forge-owner'
+import { pullRequestKeptAfterFailedLookup } from './pull-request-kept-after-failed-lookup'
 import { recordChecksPanelPRRefreshBreadcrumb } from '../checks-panel-pr-refresh-breadcrumb'
 import type { PRInfo } from '../../../../../shared/github/pull-request-types'
 import { getRepoExecutionHostId } from '../../../../../shared/execution-host'
@@ -238,6 +239,8 @@ export function useChecksPanelManualRefresh(model: ChecksPanelManualRefreshInput
       if (!isCurrentRequest()) {
         return
       }
+      // Why: reading the kept PR's checks reports the failure and leaves the shown list alone.
+      refreshedPR ??= pullRequestKeptAfterFailedLookup({ shownPR: pr, prCacheKey, linkedPR })
       if (refreshedPR) {
         refreshOutcome = 'pr'
         const prRequestKey = checksPanelAsyncResultKey(
@@ -361,10 +364,7 @@ export function useChecksPanelManualRefresh(model: ChecksPanelManualRefreshInput
     activeWorktreePushTarget,
     activeGitLabReview,
     prNumber,
-    pr?.checksStatus,
-    pr?.headSha,
-    pr?.prRepo,
-    pr?.state,
+    pr,
     prCacheKey,
     linkedPR,
     fallbackGitHubPRNumber,

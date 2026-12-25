@@ -19,6 +19,7 @@ import type { PRCheckDetail, PRCheckRunDetails } from '../../../../../shared/git
 import type { GitHubPRStackMapNavigationModifiers } from '../GitHubPRStackMap'
 import type { ChecksPanelCheckAndReviewActionsInput } from './check-and-review-action-dependencies'
 import { checksPanelLoadErrorMessage } from './checks-panel-forge-owner'
+import { pullRequestKeptAfterFailedLookup } from './pull-request-kept-after-failed-lookup'
 import { useChecksPanelReviewLinkActions } from './use-checks-panel-review-link-actions'
 
 function hasGitHubCheckHandle(check: PRCheckDetail): boolean {
@@ -185,7 +186,7 @@ export function useChecksPanelCheckAndReviewActions(model: ChecksPanelCheckAndRe
       setCommentsLoading(true)
       let requestKey: string | null = null
       try {
-        const refreshedPR = await fetchPRForBranch(repo.path, branch, {
+        let refreshedPR = await fetchPRForBranch(repo.path, branch, {
           force: true,
           repoId: repo.id,
           repoOwnerExecutionHostId: forgeOwnerHostIdForWorkspace(repo, activeWorktree),
@@ -205,6 +206,11 @@ export function useChecksPanelCheckAndReviewActions(model: ChecksPanelCheckAndRe
         if (!isCurrentRequestContext()) {
           return
         }
+        refreshedPR ??= pullRequestKeptAfterFailedLookup({
+          shownPR: pr,
+          prCacheKey,
+          linkedPR: linkedPRNumber
+        })
         if (!refreshedPR) {
           return
         }
@@ -310,6 +316,7 @@ export function useChecksPanelCheckAndReviewActions(model: ChecksPanelCheckAndRe
       isCurrentAsyncResult,
       linkedGitLabMR,
       panelContextKey,
+      pr,
       prCacheKey,
       repo,
       setChecksLoading,
