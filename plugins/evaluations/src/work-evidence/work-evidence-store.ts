@@ -47,11 +47,12 @@ const collectionRow = z.object({ collection: z.string() })
 const isHeld = (trace: WorkTrace): trace is Extract<WorkTrace, { collection: string }> =>
   trace.state === 'recorded' || trace.state === 'partial'
 
-/** What may never differ between two deliveries of one ID. */
+/** What may never differ between two deliveries of one ID. The agent isn't in it: a chat can change it. */
 const identity = ({ source, run, task }: WorkEvidenceRecord): string =>
   canonicalDigest('work-identity', { source, task, run: { ...run, continues: null } })
 
-/** One project's copy of what its host exported. It is replaced as a whole and never corrected here. */
+/** One project's copy of what its host exported. A record is replaced as a whole, but an attempt that
+ *  its host no longer names was still made and still cost something, so it stays. */
 export class WorkEvidenceStore {
   constructor(
     private readonly store: EvaluationsDb,
@@ -180,12 +181,17 @@ export class WorkEvidenceStore {
       return 'conflict'
     }
     const first = held && !isKnown(record.claims.first) ? held.claims.first : record.claims.first
+    const named = new Set(record.attempts.map(({ id }) => id))
+    const dropped = (held?.attempts ?? []).filter(({ id }) => !named.has(id))
     const kept: WorkEvidenceRecord = {
       ...record,
       claims: { ...record.claims, first },
-      attempts: record.attempts.map((attempt) =>
-        isHeld(attempt.trace) ? { ...attempt, trace: { state: 'missing' } } : attempt
-      )
+      attempts: [
+        ...dropped.map((attempt) => ({ ...attempt, end: 'replaced' as const })),
+        ...record.attempts.map((attempt) =>
+          isHeld(attempt.trace) ? { ...attempt, trace: { state: 'missing' as const } } : attempt
+        )
+      ]
     }
     this.store.transaction(() => {
       this.store.db

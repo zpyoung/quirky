@@ -248,9 +248,14 @@ and the interrupted attempt stays unknown.
 - **Verified** means that every check passed on the contents the newest claim was made on, and that no
   problem has been found since. A result for other contents changes nothing.
 - **Failed** means that a check failed, or that the work was reverted, reopened, corrected or caused a
-  regression after it was delivered. Verified work after that repairs it. The defect still counts as escaped.
-- **Unknown** is everything else: no claim, a check without a result, an interrupted attempt, two records
-  that disagree. It is never counted as a success or left out.
+  regression after it was delivered. Verified work after that repairs it. The defect still counts as escaped,
+  and the delivery stays **reverted** until something else is merged or accepted.
+- **Unknown** is everything else: no claim, a check without a result, an interrupted attempt, an agent that
+  failed to start, two records that disagree. It is never counted as a success or left out.
+
+A chat that goes on with another agent has an attempt for each, and is unknown until the newest one claims
+its work. An attempt that a rewind took out of the chat stays here, if it was read before that. A chat that
+never started an agent is no task.
 
 Every task is in the denominator. An attempt whose cost isn't known counts as a missing charge, never as
 zero. A task with more than one attempt didn't pass the first time. Attempts are also counted on their own,
@@ -655,8 +660,8 @@ Pausing, disabling or uninstalling Evaluations doesn't affect Pipelines, which n
 - `src/contracts/delivery-outcome-fixture.ts` runs collection, storage and report over
   `DeliveryRecord`s. Its four records are made up. When Pipelines publishes a fixture of real release
   records, map them to `DeliveryRecord` and pass them to `seed`.
-- `src/work-evidence/` is Verified work. `work-import.ts` reads the host, `work-evidence-store.ts` keeps an
-  unchanged copy, `work-units.ts` and `work-tasks.ts` join and judge, and `work-report.ts` counts. The last
+- `src/work-evidence/` is Verified work. `work-import.ts` reads the host, `work-evidence-store.ts` keeps a
+  copy, `work-units.ts` and `work-tasks.ts` join and judge, and `work-report.ts` counts. The last
   three are pure. Test against the records of `@quirky/plugin-sdk/work-evidence-fixtures`, which the host's
   tests read too.
 - Append to `MIGRATIONS` in `src/store/evaluations-db.ts` for new tables. Never edit a shipped entry.

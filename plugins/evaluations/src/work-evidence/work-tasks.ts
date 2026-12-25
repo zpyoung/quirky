@@ -8,7 +8,8 @@ import {
   isProblem,
   pullRequestOutcome,
   reopenedAt,
-  type Charge
+  type Charge,
+  type PullRequestOutcome
 } from '../outcomes/issue-outcomes'
 import type { OutcomeRecords } from '../outcomes/outcome-ledger'
 import { isLiveCharge, type ProblemFact } from '../outcomes/outcome-rule'
@@ -207,11 +208,12 @@ export function workTasks({ records, ledger, runs, stagesOf, isOfEvaluation }: W
     const newest = deciding.at(-1)
     const all = [...deciding, ...(deciding === helpers ? [] : helpers)]
 
+    const acceptedAt = issueFacts.flatMap((held) =>
+      held.filter(({ fact }) => fact === 'delivered').map(({ occurredAt }) => occurredAt)
+    )
     const deliveries = [
       ...prs.flatMap(({ mergedAt }) => (mergedAt === null ? [] : [mergedAt])),
-      ...issueFacts.flatMap((held) =>
-        held.filter(({ fact }) => fact === 'delivered').map(({ occurredAt }) => occurredAt)
-      )
+      ...acceptedAt
     ]
     const deliveredAt = deliveries.length === 0 ? null : Math.min(...deliveries)
     // A revert is seen even when the merge that it undoes was missed.
@@ -264,9 +266,9 @@ export function workTasks({ records, ledger, runs, stagesOf, isOfEvaluation }: W
       ...verdict,
       firstPass: deciding.length > 1 ? false : (newest?.firstPass ?? null),
       delivery: deliveryOf(
-        prs.map(({ state }) => state),
-        deliveredAt !== null,
-        problems.some(({ fact, at }) => fact === 'reverted' && (newest?.verifiedAt ?? 0) <= at)
+        prs,
+        acceptedAt,
+        problems.findLast(({ fact }) => fact === 'reverted')?.at ?? null
       ),
       escaped: [...new Set(problems.map(({ fact }) => fact))],
       units: deciding,
@@ -313,23 +315,27 @@ export function workTasks({ records, ledger, runs, stagesOf, isOfEvaluation }: W
   }
 }
 
-/** Without a pull request or a person's word nobody knows whether the work was delivered. */
+/**
+ * Without a pull request or a person's word nobody knows whether the work was delivered. Once it was
+ * reverted only a later delivery counts, because verifying it again delivers nothing.
+ */
 function deliveryOf(
-  states: readonly ('open' | 'draft' | 'closed' | 'merged' | null)[],
-  wasDelivered: boolean,
-  isReverted: boolean
+  prs: readonly Pick<PullRequestOutcome, 'state' | 'mergedAt'>[],
+  acceptedAt: readonly number[],
+  revertedAt: number | null
 ): Delivery {
-  if (isReverted) {
-    return 'reverted'
-  }
-  if (states.includes('merged')) {
+  const stands = (at: number | null) => revertedAt === null || (at !== null && at > revertedAt)
+  if (prs.some(({ state, mergedAt }) => state === 'merged' && stands(mergedAt))) {
     return 'merged'
   }
-  if (wasDelivered) {
+  if (acceptedAt.some(stands)) {
     return 'accepted'
   }
-  if (states.includes('open') || states.includes('draft')) {
+  if (revertedAt !== null) {
+    return 'reverted'
+  }
+  if (prs.some(({ state }) => state === 'open' || state === 'draft')) {
     return 'open'
   }
-  return states.length > 0 && states.every((state) => state === 'closed') ? 'closed' : 'unknown'
+  return prs.length > 0 && prs.every(({ state }) => state === 'closed') ? 'closed' : 'unknown'
 }

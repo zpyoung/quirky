@@ -87,7 +87,12 @@ export function claimVerdict(claim: WorkClaim): Verdict {
     : { state: 'unknown', reason: 'checks-open' }
 }
 
-function recordVerdict({ source, claims, attempts, conflicts }: HeldRecord): Verdict {
+/** The last attempt can be an agent the chat came back to, which began before the one it replaces. */
+const lastStart = ({ attempts }: HeldRecord): number =>
+  Math.max(0, ...attempts.flatMap(({ startedAt }) => (isKnown(startedAt) ? startedAt : [])))
+
+function recordVerdict(record: HeldRecord): Verdict {
+  const { source, claims, attempts, conflicts } = record
   const last = attempts.at(-1)
   if (conflicts > 0) {
     return { state: 'unknown', reason: 'conflict' }
@@ -104,7 +109,7 @@ function recordVerdict({ source, claims, attempts, conflicts }: HeldRecord): Ver
       ? { state: 'unknown', reason: 'interrupted' }
       : { state: 'unknown', reason: last?.end === 'open' ? 'running' : 'not-claimed' }
   }
-  if (last && isKnown(last.startedAt) && claims.newest.at < last.startedAt) {
+  if (claims.newest.at < lastStart(record)) {
     return { state: 'unknown', reason: 'not-claimed-since' }
   }
   return claimVerdict(claims.newest)
@@ -155,7 +160,7 @@ function sumKnown(values: readonly (number | null)[]): number | null {
 
 export function recordUnit(record: HeldRecord): WorkUnit {
   const verdict = recordVerdict(record)
-  const attempts = record.attempts.map((attempt, index): UnitAttempt => ({
+  const held = record.attempts.map((attempt, index): UnitAttempt => ({
     id: attempt.id,
     startedAt: isKnown(attempt.startedAt) ? attempt.startedAt : null,
     end: isKnown(attempt.end) ? attempt.end : null,
@@ -167,11 +172,25 @@ export function recordUnit(record: HeldRecord): WorkUnit {
   const { newest } = record.claims
   const claimedAt = isKnown(newest) && newest ? newest.at : null
   const startedAt = isKnown(record.run.createdAt) ? record.run.createdAt : null
-  const lastStart = attempts.at(-1)?.startedAt ?? startedAt
+  // Someone asked for this work, so a program that never got to it is still one attempt.
+  const attempts =
+    held.length > 0
+      ? held
+      : [
+          {
+            id: record.id,
+            startedAt,
+            end: null,
+            verdict,
+            configuration: null,
+            trace: null,
+            charges: [{ id: record.id, at: startedAt, kind: 'attempt', cost: NO_COST }]
+          }
+        ]
   return {
     id: record.id,
     kind: record.source,
-    at: Math.max(claimedAt ?? 0, lastStart ?? 0),
+    at: Math.max(claimedAt ?? 0, lastStart(record) || (startedAt ?? 0)),
     startedAt,
     verifiedAt: verdict.state === 'verified' ? claimedAt : null,
     verdict,
@@ -180,11 +199,13 @@ export function recordUnit(record: HeldRecord): WorkUnit {
     charges: attempts.flatMap(({ charges }) => charges),
     interventions: isKnown(record.interventions)
       ? record.interventions
-      : sumKnown(
-          record.attempts.map(({ trace }) =>
-            'collection' in trace && isKnown(trace.interventions) ? trace.interventions : null
-          )
-        ),
+      : record.attempts.length === 0
+        ? null
+        : sumKnown(
+            record.attempts.map(({ trace }) =>
+              'collection' in trace && isKnown(trace.interventions) ? trace.interventions : null
+            )
+          ),
     corrections: isKnown(record.corrections) ? record.corrections.length : null,
     elapsedMs: isKnown(record.elapsedMs) ? record.elapsedMs : null
   }

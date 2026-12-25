@@ -110,6 +110,36 @@ describe('a standalone chat, a retried benchmark and a pull request that is reve
     expect(dollars(total.attempts.cost)).toEqual([2])
   })
 
+  it('calls reverted work verified after a repair, but delivered only after another merge', async () => {
+    host.put(openedPullRequest)
+    await host.import()
+    outcomes.pullRequest(7, { state: 'merged' })
+    outcomes.passDays(1)
+    outcomes.pullRequest(8, { state: 'merged' }, 'Reverts shop/app#7')
+    const repair = {
+      ...workClaim('turn:repair', 0),
+      at: outcomes.clock + 60_000
+    }
+    const url = 'https://github.com/shop/app/pull/9'
+    host.put({
+      ...openedPullRequest,
+      claims: { count: 2, first: workClaim('turn', 20), newest: repair },
+      pullRequests: [
+        ...(Array.isArray(openedPullRequest.pullRequests) ? openedPullRequest.pullRequests : []),
+        { provider: 'github', url, checks: [] }
+      ]
+    })
+    await host.import()
+    const repaired = { state: 'verified', escaped: ['reverted'] }
+    expect(taskOf('session-pull-request')).toMatchObject({ ...repaired, delivery: 'reverted' })
+    outcomes.passDays(1)
+    outcomes.pullRequest(9, { state: 'open' })
+    expect(taskOf('session-pull-request')).toMatchObject({ ...repaired, delivery: 'reverted' })
+    outcomes.pullRequest(9, { state: 'merged' })
+    expect(taskOf('session-pull-request')).toMatchObject({ ...repaired, delivery: 'merged' })
+    expect(host.work().total).toMatchObject({ tasks: 1, escaped: 1 })
+  })
+
   it('changes nothing when everything is delivered again', async () => {
     host.put(standaloneChat, openedPullRequest)
     await host.import()
@@ -214,7 +244,10 @@ describe('what comes late, disagrees or goes away', () => {
     ).toBe('conflict')
     host.put(standaloneChat)
     await host.import()
-    host.put({ ...standaloneChat, run: { ...standaloneChat.run, agent: 'another' } })
+    host.put({
+      ...standaloneChat,
+      run: { ...standaloneChat.run, createdAt: WORK_EVIDENCE_START + 1 }
+    })
     await host.import()
 
     const { report, total } = host.work()
@@ -400,6 +433,66 @@ describe('an interrupted attempt, its replacement and a delivered revision', () 
     })
     expect(dollars(total.cost)).toEqual([4])
     expect(outcomes.issue('SHOP-1')).toMatchObject({ runs: [{}, {}] })
+  })
+
+  it('keeps every attempt of a chat that went on with another agent after it was read', async () => {
+    host.put(openedPullRequest)
+    await host.import()
+    outcomes.pullRequest(7, { state: 'merged' })
+    expect(taskOf('session-pull-request')).toMatchObject({ state: 'verified', firstPass: true })
+    const [first] = openedPullRequest.attempts
+    if (!first) {
+      throw new Error('Expected an attempt')
+    }
+    const second = {
+      ...first,
+      id: 'other-agent',
+      agent: 'claude',
+      startedAt: WORK_EVIDENCE_START + 60 * 60_000,
+      trace: workTrace('other-agent', 2 * DOLLAR)
+    }
+    const goOnWith = async (...attempts: (typeof first)[]) => {
+      host.put({ ...openedPullRequest, attempts })
+      await host.import()
+      return host.work().total
+    }
+    const unclaimed = { verified: 0, unknown: 1 }
+    const moved = await goOnWith({ ...first, end: 'replaced' }, second)
+    expect(moved).toMatchObject({
+      tasks: 1,
+      states: unclaimed,
+      firstPass: { passed: 0 },
+      attempts: { total: 2, replaced: 1 }
+    })
+    expect(taskOf('other-agent').reason).toBe('not-claimed-since')
+    expect(dollars(moved.cost)).toEqual([3])
+    // The first agent goes on, but the second one worked after the claim.
+    expect((await goOnWith({ ...second, end: 'replaced' }, first)).states).toMatchObject(unclaimed)
+
+    // A rewind took the second agent out of the chat, but not what it did or cost.
+    const rewound = await goOnWith(first)
+    expect(rewound).toMatchObject({ attempts: { total: 2, replaced: 1 }, firstPass: { passed: 0 } })
+    expect(dollars(rewound.cost)).toEqual([3])
+  })
+
+  it('counts a chat whose program never started as unknown, by task and by attempt', async () => {
+    host.put(standaloneChat, {
+      ...interruptedAttempt,
+      attempts: [],
+      configurations: []
+    })
+    await host.import()
+    expect(host.store.importState()).toMatchObject({ state: 'ok', unreadable: 0 })
+    expect(host.work().total).toMatchObject({
+      tasks: 2,
+      states: { verified: 1, unknown: 1 },
+      attempts: { total: 2, verified: 1, unknown: 1 },
+      cost: { unpriced: 1 },
+      perVerified: { missingCharges: 1 }
+    })
+    host.reads = []
+    await host.import()
+    expect(host.reads).toEqual([])
   })
 
   it('leaves a missing attribution unknown, and joins nothing by time', async () => {
