@@ -29,9 +29,6 @@ vi.mock('../store', () => ({
 }))
 vi.mock('@/lib/floating-workspace-panel-reveal', () => ({ revealFloatingWorkspacePanel }))
 vi.mock('./terminal/window-close-running-work', () => ({ assessWindowCloseRunningWork: vi.fn() }))
-vi.mock('./window-close-request-coordinator', () => ({
-  runWithWindowCloseCheckpointScope: (fn: () => unknown) => fn()
-}))
 vi.mock('@/lib/shutdown-checkpoint-failure-toast', () => ({
   showShutdownCheckpointFailureToast: vi.fn()
 }))
