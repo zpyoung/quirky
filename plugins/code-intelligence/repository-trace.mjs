@@ -19,6 +19,8 @@ const FOLDERS = [
 ]
 /** What Pipelines asks of Workstreams to launch a worker and to have a decision resolved. */
 const SCOPE_OPERATIONS = ['scope.startWorker', 'scope.changes', 'scope.requestDecision']
+const STAGE_LAUNCH = 'plugins/pipelines/src/engine/stage-launch.ts'
+const LAUNCH_REQUEST = 'plugins/pipelines/src/engine/stage-launch-repeat.ts'
 const scratch = mkdtempSync(join(tmpdir(), 'code-intelligence-trace-'))
 
 function summary({ status, limits, total, evidence, steps }) {
@@ -41,17 +43,76 @@ function summary({ status, limits, total, evidence, steps }) {
   }
 }
 
+async function findCall(call, index, path, name) {
+  let cursor = null
+  do {
+    const page = await call('read_module', {
+      ...index,
+      path,
+      section: 'calls',
+      ...(cursor ? { cursor } : {})
+    })
+    const found = page.items.find(({ label }) => label === name)
+    if (found) {
+      return found
+    }
+    cursor = page.cursor
+  } while (cursor)
+  assert.fail(`Pipelines no longer calls ${name} in ${path}`)
+}
+
+/** What Pipelines does when Workstreams launched a worker and the answer never came. */
+async function lostLaunch(call, index) {
+  const request = await findCall(call, index, LAUNCH_REQUEST, 'scope.startWorker')
+  const question = {
+    index,
+    start: { path: STAGE_LAUNCH, symbol: 'launchStageWorkerForRun' },
+    target: { path: LAUNCH_REQUEST, range: request.range },
+    fault: 'lost_acknowledgement'
+  }
+  const answer = await call('analyze_failure', question)
+  const steps = [...answer.steps]
+  for (let next = answer.cursor; next !== null;) {
+    const page = await call('analyze_failure', { ...question, cursor: next })
+    steps.push(...page.steps)
+    next = page.cursor
+  }
+  assert.equal(answer.flows[0]?.remote, 'uncertain')
+  // The launch spreads its stored request, so the index can't claim to have seen the key in it.
+  assert.equal(answer.flows[0].failed.repeatKey, undefined)
+  // The handler returns an answer that arrived meanwhile, or throws, so binding isn't ruled out.
+  const affected = steps.filter(({ category }) => category === 'affected')
+  assert.equal(
+    affected.find(({ name }) => name.endsWith('.commitRun'))?.reason,
+    'handler_outcome_varies'
+  )
+  assert.ok(affected.every(({ basis }) => basis.length > 0))
+  const { status, limits, summary: categories, frames, risks } = answer
+  return {
+    status,
+    limits,
+    categories,
+    affected: affected.map(({ name, reason }) => [name, reason]),
+    frames: frames.map(
+      (frame) => `${frame.function.path}#${frame.function.symbol} ${frame.result}`
+    ),
+    risks: risks.map(({ kind, evidence }) => [kind, evidence])
+  }
+}
+
 async function trace() {
-  const { sourceHost, runTool, RefreshSessions, openIndexDb, IndexStore } = await loadIndex(scratch)
+  const { sourceHost, runTool, RefreshSessions, openIndexDb, openObservations, IndexStore } =
+    await loadIndex(scratch)
   const host = sourceHost(sliceFiles(repository, FOLDERS))
   const store = new IndexStore(openIndexDb(scratch))
   const sessions = new RefreshSessions(store)
+  const observations = openObservations(scratch)
   const { projectKey, workspaceId } = host
   const call = async (name, input) => {
     const answer = await runTool(
       host.context(scratch),
       { method: 'call', projectKey, name, input },
-      async () => ({ store, sessions })
+      async () => ({ store, sessions, observations })
     )
     assert.ok(answer.ok, JSON.stringify(answer))
     return answer.value
@@ -97,9 +158,11 @@ async function trace() {
       )
       assert.equal((await ask({ ...start, version: 2 })).steps[0].reason, 'incompatible_version')
     }
+    report.lostLaunch = await lostLaunch(call, index)
     return report
   } finally {
     store.close()
+    observations.close()
   }
 }
 

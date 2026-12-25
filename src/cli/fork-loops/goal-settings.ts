@@ -11,6 +11,8 @@ export type GoalSettings = Pick<LoopEditPatch, 'adaptive' | 'budget' | 'checkpoi
 type GoalSettingsSource = Omit<LoopGoalSource, 'current'> & {
   /** The loop being edited; absent when one is being created. */
   current?: LoopConfig
+  /** Saved with the loop's other switches, but it needs the same check here. */
+  flowQueries?: boolean
 }
 
 /** The goal and its limits as the flags ask, refused here when the host would reject or drop them. */
@@ -33,6 +35,6 @@ export async function readGoalSettings(
     ...(budget === undefined ? {} : { budget }),
     ...(checkpoints === undefined ? {} : { checkpoints })
   }
-  requireLoopSettingSupport(settings, capabilities)
+  requireLoopSettingSupport({ ...settings, flowQueries: source.flowQueries }, capabilities)
   return settings
 }

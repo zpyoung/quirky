@@ -97,7 +97,18 @@ it('answers only the project the host checked for this caller', async () => {
     'list_modules',
     'read_module',
     'trace_flow',
-    'change_impact'
+    'change_impact',
+    'compare_behavior',
+    'analyze_failure',
+    'suggest_checks',
+    'request_observations',
+    'import_observations',
+    'observation_status',
+    'read_observations',
+    'match_observations',
+    'stop_observations',
+    'erase_observations',
+    'cited_summary'
   ])
   const context = host.context(directory)
   await expect(run(list, host.context(directory, 'plugin'))).rejects.toThrow('scope_denied')
@@ -116,7 +127,14 @@ it('removes everything about a project as soon as its grant is gone', async () =
   await expect(call('list_modules', { generationId })).rejects.toThrow('scope_denied')
   const db = new DatabaseSync(join(directory, 'code-intelligence.db'), { readOnly: true })
   onTestFinished(() => db.close())
-  for (const table of ['partitions', 'shards', 'modules', 'link_keys']) {
+  for (const table of [
+    'partitions',
+    'shards',
+    'modules',
+    'link_keys',
+    'contracts',
+    'review_contexts'
+  ]) {
     expect(db.prepare(`SELECT COUNT(*) AS total FROM ${table}`).get()).toEqual({ total: 0 })
   }
 })
@@ -167,7 +185,56 @@ it.each([
       index: { workspaceId: 'worktree:w1' },
       start: { transport: 'plugin-request', name: 'no-provider' }
     }
-  ]
+  ],
+  ['compare_behavior', { after: { workspaceId: 'worktree:w1' } }],
+  [
+    'compare_behavior',
+    {
+      before: { workspaceId: 'worktree:w1' },
+      after: { workspaceId: 'worktree:w1' },
+      paths: ['../main.ts']
+    }
+  ],
+  [
+    'analyze_failure',
+    {
+      index: { workspaceId: 'worktree:w1' },
+      start: { path: 'src/main.ts' },
+      target: { path: 'src/main.ts', symbol: 'start' }
+    }
+  ],
+  [
+    'suggest_checks',
+    {
+      index: { workspaceId: 'worktree:w1' },
+      start: { path: 'src/main.ts', symbol: 'start' },
+      target: { path: 'src/main.ts', symbol: 'start' },
+      fault: 'timeout',
+      command: 'npm test'
+    }
+  ],
+  [
+    'request_observations',
+    {
+      binding: {
+        workspaceId: 'worktree:w1',
+        source: '/usr/local/bin/catalog',
+        environment: 'ci',
+        run: 'ci-1',
+        build: { kind: 'commit', digest: 'a'.repeat(40) }
+      }
+    }
+  ],
+  [
+    'import_observations',
+    { approvalId: 'a'.repeat(32), export: { relativePath: '../traces/run.json' } }
+  ],
+  [
+    'import_observations',
+    { approvalId: 'a'.repeat(32), export: { url: 'https://example.com/run.json' } }
+  ],
+  ['read_observations', { approvalId: 'a'.repeat(32), limit: 201 }],
+  ['erase_observations', {}]
 ])('refuses %s with input %j', async (name, input) => {
   const { host, call } = setup()
   expect(await call(name, input)).toMatchObject({ ok: false, code: 'invalid_argument' })

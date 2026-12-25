@@ -181,11 +181,12 @@ describe('loop owner decisions', () => {
     expect(snapshotOf(host)?.state).toBe('paused')
   })
 
-  it('withdraws the proposal when a setting changes, but not when only the name does', async () => {
+  it('withdraws the proposal when a setting changes, but not when only the name or nothing does', async () => {
     propose()
     const host = openHost()
 
     await host.service.edit(LOOP, { name: 'Renamed' })
+    await host.service.edit(LOOP, { flowQueries: false })
     expect(snapshotOf(host)?.ownerDecisions?.pending?.id).toBe(DECISION)
 
     await host.service.edit(LOOP, { caps: { maxIterations: 20 } })

@@ -14,6 +14,7 @@ export default function PluginPanelDialog(): React.JSX.Element | null {
   const closing = useRef(false)
   const id = request?.id
   const tabKey = request?.tabKey
+  const captureId = request?.captureId
   const revoked = !panel
 
   const close = useCallback(async () => {
@@ -21,22 +22,25 @@ export default function PluginPanelDialog(): React.JSX.Element | null {
       return
     }
     closing.current = true
-    const draft = await capture.current?.()
+    // What is typed in a review goes with the capture it was about.
+    const draft = captureId ? null : await capture.current?.()
     const { drafts, close: dismiss } = usePluginPanelDialogStore.getState()
     // a slow or oversized capture yields nothing, so keep the last good draft
     if (draft) {
       drafts.set(tabKey, draft)
     }
     dismiss(id)
-  }, [id, tabKey])
+  }, [captureId, id, tabKey])
 
   const frame = useMemo<PluginPanelDialogFrame>(
     () => ({
-      draft: tabKey ? usePluginPanelDialogStore.getState().drafts.get(tabKey) : undefined,
+      draft:
+        tabKey && !captureId ? usePluginPanelDialogStore.getState().drafts.get(tabKey) : undefined,
       capture,
+      captureId,
       onClose: () => void close()
     }),
-    [close, tabKey]
+    [captureId, close, tabKey]
   )
 
   useEffect(() => {

@@ -6,7 +6,7 @@ import { join, resolve } from 'node:path'
 import { z } from 'zod'
 import { mobilePluginPanelFrameSchema } from '../../src/shared/plugins/mobile-plugin-panel-wire'
 import { withTracker } from './helpers/issue-plugin-host'
-import { openMobilePanelView } from './helpers/mobile-panel-view'
+import { openMobilePanelView, panelRequests } from './helpers/mobile-panel-view'
 import { setDeviceProjects } from './helpers/paired-device-grants'
 import { pairMobileClient } from './helpers/paired-mobile-client'
 import { launchPairedElectronClient } from './helpers/paired-electron-client'
@@ -44,16 +44,7 @@ test('a paired phone reviews a rule proposed by an agent without granting profil
   await withTracker('mobile', async (host, generation) => {
     const phone = pairMobileClient(host.offer)
     try {
-      const socket = await phone.openSocket()
-      const request = async (method: string, params: unknown) => {
-        const id = randomUUID()
-        socket.send(id, method, params)
-        const frame = () => socket.frames.find((f) => f.id === id)
-        await expect
-          .poll(frame, { timeout: 15000, intervals: [10, 30, 100] })
-          .toMatchObject({ ok: true })
-        return frame()?.result
-      }
+      const request = panelRequests(await phone.openSocket())
       expect(await request('plugins.mobile.catalog', {})).toContainEqual(
         expect.objectContaining({ pluginKey, id: 'tracker' })
       )

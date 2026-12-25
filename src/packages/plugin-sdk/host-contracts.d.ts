@@ -43,7 +43,7 @@ export type SourceIdentity = {
   projectKey: string
   workspaceId: string
   kind: 'git' | 'folder'
-  tree: 'working' | 'head' | 'base'
+  tree: 'working' | 'head' | 'base' | 'pinned'
   headCommit: string | null
   baseCommit: string | null
   /** SHA-256 over every captured path, content digest and unsaved buffer version. */
@@ -91,9 +91,11 @@ export type SourceSnapshotOpenRequest = {
   projectKey: string
   workspaceId: string
   hostId?: string
-  /** Defaults to `working`. `base` reads where HEAD left `base`. */
-  tree?: 'working' | 'head' | 'base'
+  /** Defaults to `working`. `base` reads where HEAD left `base`, and `pinned` reads `pin`. */
+  tree?: 'working' | 'head' | 'base' | 'pinned'
   base?: string
+  /** Needs `sourceSnapshots.pinned@1`. The host hands these to a provider; no plugin can make one. */
+  pin?: string
   select?:
     | { kind: 'tree'; within?: string }
     | { kind: 'files'; files: { relativePath: string; contentDigest?: string }[] }
@@ -120,6 +122,7 @@ export type SourceSnapshotOpenResult =
         | 'git_unreadable'
         | 'no_revisions'
         | 'base_unavailable'
+        | 'pin_unavailable'
         | 'too_many_handles'
         | 'operation_in_use'
         | 'timed_out'

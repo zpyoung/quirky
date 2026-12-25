@@ -38,6 +38,7 @@ import { AgentSessionContinuationMenuItem } from './AgentSessionContinuationMenu
 import { AgentSessionContextCopyMenuItem } from './AgentSessionContextCopyMenuItem'
 import { ClearPaneTitleMenuItem } from './ClearPaneTitleMenuItem'
 import type { TerminalQuickCommandMenuHost } from '@/hooks/use-terminal-quick-command-hosts'
+import { TerminalCaptureMenuItems } from './TerminalCaptureMenuItems'
 import { TerminalQuickCommandsSubmenu } from './TerminalQuickCommandsSubmenu'
 
 type TerminalContextMenuProps = {
@@ -49,6 +50,8 @@ type TerminalContextMenuProps = {
   canExpandPane: boolean
   menuPaneIsExpanded: boolean
   onCopy: () => void
+  worktreeId: string
+  readSelection: () => string
   onSelectAll: () => void
   onPaste: () => void
   onSplitRight: () => void
@@ -144,6 +147,8 @@ function TerminalContextMenuItems({
   canExpandPane,
   menuPaneIsExpanded,
   onCopy,
+  worktreeId,
+  readSelection,
   onSelectAll,
   onPaste,
   onSplitRight,
@@ -208,6 +213,7 @@ function TerminalContextMenuItems({
         {translate('auto.components.terminal.pane.TerminalContextMenu.f3eeb1de13', 'Copy')}
         <DropdownMenuShortcut>{shortcuts.copy}</DropdownMenuShortcut>
       </DropdownMenuItem>
+      <TerminalCaptureMenuItems worktreeId={worktreeId} readSelection={readSelection} />
       <DropdownMenuItem onSelect={onSelectAll}>
         <TextSelect />
         {translate('auto.components.terminal.pane.TerminalContextMenu.selectAll', 'Select All')}

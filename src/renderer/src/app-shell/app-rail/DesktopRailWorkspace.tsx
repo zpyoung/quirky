@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useAppStore } from '@/store'
 import { useActiveRepo } from '@/store/selectors'
+import { useVisibleWorktreeDiffComments } from '@/components/diff-comments/use-visible-worktree-diff-comments'
 import { usePluginPanelBadges } from '@/components/right-sidebar/use-plugin-panel-badges'
 import { isPluginPanelTabKey } from '../../../../shared/plugins/plugin-tab-key'
 import { navigatePluginPanel } from '@/lib/plugin-panel-navigation'
@@ -47,6 +48,7 @@ export function DesktopRailWorkspace({
   const pluginPage = useAppStore((state) => state.activePluginPage)
   const activeWorktreeId = useAppStore((state) => state.activeWorktreeId)
   const activeRepo = useActiveRepo()
+  const notes = useVisibleWorktreeDiffComments(activeWorktreeId).comments.length > 0
   const ssh = useAppStore((state) => {
     const host = portsPanelHostForOwnerKey(getPortsPanelOwnerKey(state, activeWorktreeId))
     return (
@@ -140,7 +142,7 @@ export function DesktopRailWorkspace({
 
   return (
     <AppRailShell
-      workspace={{ kind, ssh, aggregate }}
+      workspace={{ kind, ssh, aggregate, notes }}
       tools={tools}
       pages={pages}
       activePage={activePage}

@@ -26,6 +26,7 @@ const mockAppState = vi.hoisted(() => ({
     kind: 'git' | 'folder'
     connectionId: string | null
   } | null,
+  worktreesByRepo: {} as Record<string, unknown[]>,
   listeners: new Set<() => void>(),
   snapshotCache: new Map<(state: Record<string, unknown>) => unknown, unknown>(),
   cachedWorktree: null as { id: string; repoId: string } | null
@@ -78,6 +79,7 @@ vi.mock('@/store', async () => {
       setRightSidebarEffectiveTab: vi.fn(),
       toggleRightSidebar: vi.fn(),
       activeWorktreeId: mockAppState.activeWorktreeId,
+      worktreesByRepo: mockAppState.worktreesByRepo,
       getKnownWorktreeById: getMockKnownWorktree,
       activityBarPosition: mockAppState.activityBarPosition,
       setActivityBarPosition: vi.fn(),
@@ -233,6 +235,7 @@ describe('rendered right sidebar titlebar drag regions', () => {
     mockAppState.activeWorktreeId = 'worktree-1'
     mockAppState.activeRepo = { id: 'repo-1', kind: 'git', connectionId: null }
     mockAppState.rightSidebarRouteRequestId = 0
+    mockAppState.worktreesByRepo = {}
     mockAppState.listeners.clear()
     mockAppState.snapshotCache.clear()
     mockAppState.cachedWorktree = null
@@ -326,6 +329,19 @@ describe('rendered right sidebar titlebar drag regions', () => {
     expect(markup).not.toContain('aria-label="Search')
     expect(markup).toContain('aria-label="Attached worktrees')
     expect(markup).toContain('aria-label="PR Checks')
+    expect(markup).toContain('aria-label="Source Control')
+    expect(markup).not.toContain('aria-label="Checks')
+  })
+
+  it('offers Source Control in a folder project only while it has review notes', () => {
+    mockAppState.activeRepo = { id: 'repo-1', kind: 'folder', connectionId: null }
+    expect(renderToStaticMarkup(<RightSidebar />)).not.toContain('aria-label="Source Control')
+
+    mockAppState.worktreesByRepo = {
+      'repo-1': [{ id: 'worktree-1', diffComments: [{ id: 'note-1', body: 'Assert one launch.' }] }]
+    }
+    mockAppState.snapshotCache.clear()
+    const markup = renderToStaticMarkup(<RightSidebar />)
     expect(markup).toContain('aria-label="Source Control')
     expect(markup).not.toContain('aria-label="Checks')
   })

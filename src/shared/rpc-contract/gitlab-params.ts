@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { FullGitObjectId } from './git-params'
+import { FullGitObjectId } from './git-object-id-params'
 import { OptionalFiniteNumber, OptionalString, requiredString } from './rpc-param-primitives'
 import { OptionalExecutionHostId } from './worktree-params'
 

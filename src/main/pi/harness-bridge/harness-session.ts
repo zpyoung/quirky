@@ -12,7 +12,6 @@ import { sessionIdFromFileName } from '../../ai-vault/session-scanner-accumulato
 import type { StructuredAgentSessionLogger } from '../../native-chat/agent-session-wire/structured-agent-session-logger'
 import type { ChatReports } from '../../native-chat/agent-session-wire/structured-agent-session-view-publishing'
 import type { ChatCheckPlan } from '../../native-chat/check-plan/host-check-plan'
-import { traceCollectionGate } from '../../trajectory-capture/trace-collection-gate'
 import { TraceRecorder } from '../../trajectory-capture/trace-recorder'
 import {
   ChatCapabilities,
@@ -29,7 +28,7 @@ import {
 } from './harness-chat-notes'
 import type { HarnessExtensionPlan } from './harness-extension-plan'
 import { describePiBoltBuild } from './harness-module-standing'
-import type { RunBoundary } from './host-module'
+import type { PiToolReport, RunBoundary } from './host-module'
 import { hostHarnessModules } from './host-modules'
 import {
   journaledToolCalls,
@@ -49,6 +48,8 @@ type HarnessSessionInput = {
   chatContext: ChatContext
   checks: () => ChatCheckPlan | null
   workspaceKind: HarnessChat['workspaceKind']
+  /** The folder Pi runs in. */
+  folder: string
   capabilities: HarnessCapabilitySources
   views: () => ChatReports | null
   logger: StructuredAgentSessionLogger
@@ -102,7 +103,7 @@ export class HarnessSession {
       generation: scope.generation,
       producer: PRODUCER,
       producerVersion: plan.build?.version ?? null,
-      gate: traceCollectionGate,
+      gate: input.capabilities.traces ?? (() => null),
       log
     })
     const chat = { ...scope, workspaceKind: input.workspaceKind }
@@ -115,7 +116,7 @@ export class HarnessSession {
         input.records,
         plan.qualifies,
         input.capabilities.languages ?? null,
-        chat
+        { ...chat, folder: input.folder }
       ),
       records: input.records,
       checks: input.checks,
@@ -223,8 +224,12 @@ export class HarnessSession {
     this.bridge.runContinuesIn(turnId)
   }
 
-  toolStarted(toolCallId: string): void {
-    this.bridge.toolStarted(toolCallId)
+  /** Pi said that a tool call started or ended. */
+  toolReported(report: PiToolReport, turnId: string | null): void {
+    this.safely(() => this.bridge.toolReported(report, turnId))
+    if (report.phase === 'start') {
+      this.bridge.toolStarted(report.toolCallId)
+    }
   }
 
   /** Call it while the chat still takes rows, so what stayed unconfirmed is written down. */

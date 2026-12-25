@@ -1,4 +1,9 @@
-import type { TraceObservationScope, TraceObservationStatus } from '../../shared/trace-observation'
+import type {
+  TraceExport,
+  TraceObservationScope,
+  TraceObservationStatus
+} from '../../shared/trace-observation'
+import { PI_BOLT_AGENT_ID } from '../../shared/plugins/pi-bolt-agent-id'
 import type { CommandHandler, HandlerContext } from '../dispatch'
 import {
   getOptionalPositiveIntegerFlag,
@@ -10,7 +15,8 @@ import { printResult } from '../format'
 import { resolveProjectIdSelector } from '../project-selector'
 import { RuntimeClientError, type RuntimeRpcSuccess } from '../runtime-client'
 
-const DEFAULT_AGENT = 'pi'
+/** What a person calls the one agent that sends events today. */
+const PI_BOLT = 'pi-bolt'
 const MEBIBYTE = 1024 * 1024
 
 type HistoryPage =
@@ -19,7 +25,8 @@ type HistoryPage =
       events: unknown[]
       cursor: string
       more: boolean
-      coverage: { refused: number; removed: number }
+      /** `missing` is absent from an older host. */
+      coverage: { refused: number; removed: number; missing?: number }
     }
   | { status: 'reset'; reason: string }
 
@@ -51,25 +58,58 @@ async function scopeParams({
   flags,
   client
 }: HandlerContext): Promise<{ project: string; agent: string }> {
+  const agent = getOptionalStringFlag(flags, 'agent') ?? PI_BOLT
   return {
     project: await projectKey(client, getRequiredStringFlag(flags, 'project')),
-    agent: getOptionalStringFlag(flags, 'agent') ?? DEFAULT_AGENT
+    agent: agent === PI_BOLT ? PI_BOLT_AGENT_ID : agent
   }
 }
 
+const agentName = (agent: string): string => (agent === PI_BOLT_AGENT_ID ? PI_BOLT : agent)
+
 const megabytes = (bytes: number): string => `${(bytes / MEBIBYTE).toFixed(1)} MB`
+
+type LostEvents = { refused: number; removed: number; missing?: number }
+
+/** Null when nothing is known to be lost. */
+function formatLost({ refused, removed, missing = 0 }: LostEvents): string | null {
+  const parts = [
+    [refused, 'refused'],
+    [removed, 'past the limits'],
+    [missing, 'never arrived']
+  ] as const
+  const lost = parts.filter(([count]) => count > 0)
+  return lost.length ? lost.map(([count, why]) => `${count} ${why}`).join(', ') : null
+}
+
+function formatExport(copy: TraceExport): string {
+  const problem = copy.lastFailure
+    ? `; ${copy.lastFailure}${copy.retryAt ? `, next try ${copy.retryAt}` : ''}`
+    : ''
+  const lost = [
+    ...(copy.refused ? [`${copy.refused} spans refused by it`] : []),
+    ...(copy.unsent ? [`${copy.unsent} events never sent`] : [])
+  ]
+  return [
+    `  exports to  ${copy.store}: ${copy.delivered} events sent, ${copy.waiting} waiting${problem}`,
+    ...(lost.length ? [`              missing there: ${lost.join(', ')}`] : [])
+  ].join('\n')
+}
 
 function formatScope(scope: TraceObservationScope): string {
   const stored = scope.stored
     ? `${scope.stored.events} events, ${megabytes(scope.stored.bytes)}`
     : 'event storage is offline'
+  const lost = scope.lost ? formatLost(scope.lost) : null
   const lines = [
-    `${scope.project}  ${scope.agent}  ${scope.state}`,
+    `${scope.project}  ${agentName(scope.agent)}  ${scope.state}`,
     `  stored      ${stored} (limit ${scope.limits.maxAgeDays} days, ${megabytes(scope.limits.maxBytes)})`,
+    ...(lost ? [`  lost        ${lost}`] : []),
     ...(scope.workspaces ? [`  workspaces  ${scope.workspaces.join(', ')}`] : []),
     ...(scope.branches ? [`  branches    ${scope.branches.join(', ')}`] : []),
     ...(scope.holdouts.length ? [`  held out    ${scope.holdouts.join(', ')}`] : []),
-    ...(scope.exportTo.length ? [`  exports to  ${scope.exportTo.join(', ')}`] : []),
+    ...(scope.exports?.map(formatExport) ??
+      (scope.exportTo.length ? [`  exports to  ${scope.exportTo.join(', ')}`] : [])),
     ...scope.collections.map(
       ({ id, openedAt, closedAt }) => `  collection  ${id}  ${openedAt} to ${closedAt ?? 'now'}`
     )
@@ -79,7 +119,7 @@ function formatScope(scope: TraceObservationScope): string {
     for (const store of deletion.stores) {
       lines.push(
         store.acknowledgedAt
-          ? `    ${store.id}  confirmed ${store.acknowledgedAt}`
+          ? `    ${store.id}  confirmed ${store.acknowledgedAt}${store.keepsDeletedBytes ? '; its files keep the deleted bytes' : ''}`
           : `    ${store.id}  waiting (${store.lastFailure ?? 'not asked yet'}, ${store.attempts} attempts)`
       )
     }
@@ -91,11 +131,11 @@ function formatHistory(page: HistoryPage): string {
   if (page.status === 'reset') {
     return 'That cursor is no longer valid. Start again without --cursor.'
   }
-  const { refused, removed } = page.coverage
+  const lost = formatLost(page.coverage)
   return [
     ...page.events.map((event) => JSON.stringify(event)),
     ...(page.events.length ? [] : ['No events.']),
-    ...(refused || removed ? [`Not shown: ${refused} refused, ${removed} past the limits.`] : []),
+    ...(lost ? [`Not shown: ${lost}.`] : []),
     ...(page.more ? [`More: --cursor ${page.cursor}`] : [])
   ].join('\n')
 }
@@ -153,7 +193,7 @@ export const OBSERVE_HANDLERS: Record<string, CommandHandler> = {
     if (!context.flags.has('yes')) {
       throw new RuntimeClientError(
         'needs_confirmation',
-        `Add --yes to delete the trace history of ${params.project} for ${params.agent}, here and in every store that got it. This can’t be undone.`
+        `Add --yes to delete the trace history of ${params.project} for ${agentName(params.agent)}, here and in every store that got it. This can’t be undone.`
       )
     }
     const result = await callObserve<TraceObservationScope>(context.client, 'erase', params)

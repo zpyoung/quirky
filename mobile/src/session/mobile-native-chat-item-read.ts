@@ -28,7 +28,12 @@ const READ_TIMEOUT_MS = 30_000
 
 /** Where whole items are read from; null where the host predates `agentSession.item`. */
 export const MobileNativeChatItemSourceContext = createContext<
-  (MobileNativeChatVisualSource & { messageDetail?: MobileNativeChatMessageDetail | null }) | null
+  | (MobileNativeChatVisualSource & {
+      messageDetail?: MobileNativeChatMessageDetail | null
+      /** The host serves `agentSession.turnBehavior`. */
+      turnBehavior?: boolean
+    })
+  | null
 >(null)
 
 /** The item's body as the host keeps it, fitted to a phone frame; null when the host no longer has

@@ -2,6 +2,7 @@ import { beforeEach, afterEach, describe, expect, it, vi } from 'vitest'
 import { LOOPS_CHANNELS } from '../../shared/fork-loops/api'
 import {
   LOOPS_ADAPTIVE_RUNTIME_CAPABILITY,
+  LOOPS_FLOW_QUERIES_RUNTIME_CAPABILITY,
   LOOPS_HANDOFF_RUNTIME_CAPABILITY,
   LOOPS_REFEREE_RUNTIME_CAPABILITY,
   LOOPS_RUNTIME_CAPABILITY
@@ -431,6 +432,28 @@ describe('quirky loop create', () => {
     })
   })
 
+  it('sends flow queries only to a host that knows them', async () => {
+    const flags: [string, string | boolean][] = [
+      ['worktree', `id:${WORKTREE_ID}`],
+      ['agent', 'claude'],
+      ['prompt', 'fix the tests'],
+      ['flow-queries', true]
+    ]
+    primeCapabilities()
+    await expect(LOOP_HANDLERS['loop create'](context(flags))).rejects.toMatchObject({
+      code: 'incompatible_runtime'
+    })
+    expect(rpcCalls()).toEqual([])
+
+    primeCapabilities([LOOPS_RUNTIME_CAPABILITY, LOOPS_FLOW_QUERIES_RUNTIME_CAPABILITY])
+    callMock
+      .mockResolvedValueOnce(response({ worktree: { id: WORKTREE_ID } }))
+      .mockResolvedValueOnce(response(snapshot()))
+    await LOOP_HANDLERS['loop create'](context(flags))
+    const [[, params]] = rpcCalls()
+    expect(LoopCreateInputSchema.parse(params).config.flowQueries).toBe(true)
+  })
+
   it('creates a queue loop with its items in the single create call', async () => {
     primeCapabilities()
     callMock
@@ -769,6 +792,28 @@ describe('quirky loop edit', () => {
           }
         }
       ]
+    ])
+  })
+
+  it('refuses to change flow queries on a host that would reject the edit', async () => {
+    const flags: [string, string | boolean][] = [
+      ['loop-id', 'loop-1'],
+      ['flow-queries', 'false']
+    ]
+    primeCapabilities()
+    callMock.mockResolvedValueOnce(response(snapshot()))
+    await expect(LOOP_HANDLERS['loop edit'](context(flags))).rejects.toMatchObject({
+      code: 'incompatible_runtime'
+    })
+    expect(rpcCalls()).toEqual([[LOOPS_CHANNELS.get, { loopId: 'loop-1' }]])
+
+    primeCapabilities([LOOPS_RUNTIME_CAPABILITY, LOOPS_FLOW_QUERIES_RUNTIME_CAPABILITY])
+    callMock.mockResolvedValueOnce(response(snapshot())).mockResolvedValueOnce(response(snapshot()))
+    vi.spyOn(console, 'log').mockImplementation(() => {})
+    await LOOP_HANDLERS['loop edit'](context(flags))
+    expect(rpcCalls().at(-1)).toEqual([
+      LOOPS_CHANNELS.edit,
+      { loopId: 'loop-1', patch: { flowQueries: false } }
     ])
   })
 

@@ -205,6 +205,8 @@ export function validateApi2HostContracts(
         presentation?: 'dialog'
         selection?: string
       }[]
+      captureReview?: { panel: string }
+      panels: { id: string; location?: string }[]
       panelCommands?: { id: string; access: string }[]
       exports?: { command: string }[]
       slots?: PluginSlot[]
@@ -288,7 +290,10 @@ export function validateApi2HostContracts(
     ['executionSnapshots', 'executionSnapshots:run'],
     ['sourceSnapshots', 'sourceSnapshots:read'],
     ['fileReferences', 'fileReferences:use'],
+    ['captures', 'captures:review'],
+    ['projectActivity', 'projectActivity:read'],
     ['languageNavigation', 'languageNavigation:read'],
+    ['reviewNotes', 'reviewNotes:add'],
     ['agentUsage', 'agentUsage:read'],
     ['workspaces', 'workspaces:manage'],
     ['sessions', 'sessions:manage'],
@@ -309,6 +314,8 @@ export function validateApi2HostContracts(
   for (const [extension, contract] of [
     ['projects.relatedReads', 'projects'],
     ['editorLocation.range', 'editorLocation'],
+    ['fileReferences.source', 'fileReferences'],
+    ['sourceSnapshots.pinned', 'sourceSnapshots'],
     ['sessions.directory', 'sessions'],
     ['sessions.children', 'sessions'],
     ['sessions.chats', 'sessions'],
@@ -352,7 +359,14 @@ export function validateApi2HostContracts(
     reject('profile.setup@1 requires a setup entry')
   }
   validatePluginAgentDeclarations(manifest, has, reject)
-  const { commands, panelCommands, slots } = manifest.contributes
+  const { captureReview, commands, panels, panelCommands, slots } = manifest.contributes
+  if (
+    !!captureReview !== (manifest.requires?.captures === 1) ||
+    (captureReview &&
+      !panels.some((panel) => panel.id === captureReview.panel && panel.location === 'main'))
+  ) {
+    reject('Saving selections requires captures@1 and a main panel to review them in')
+  }
   if (has('editorLocation:read') !== commands.some((c) => c.selection?.startsWith('editor'))) {
     reject('Editor locations require a dedicated panel command and explicit permission')
   }

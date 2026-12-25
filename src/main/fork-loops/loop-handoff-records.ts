@@ -3,7 +3,8 @@ import type { HandoffManifest } from '../../packages/plugin-sdk/handoff'
 import type { LoopAttempt } from '../../shared/fork-loops/loop-checkpoint'
 import { HandoffManifestSchema } from '../../shared/fork-loops/loop-handoff'
 import type Database from '../sqlite/sync-database'
-import { parseJson, type LoopDatabase } from './loop-database'
+import type { LoopDatabase } from './loop-database'
+import { parseJson } from './loop-json-columns'
 import { writeLoopRecords } from './loop-database-write'
 
 /**

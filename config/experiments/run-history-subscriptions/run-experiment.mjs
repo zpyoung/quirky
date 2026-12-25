@@ -108,6 +108,7 @@ function runGates(arms) {
     }
     progress(`checked ${arm}`)
   }
+  checks.push(...runTrial('check-sharing').checks.map(label('live-run', null)))
   checks.push(...runTrial('check-output').checks.map(label('output', null)))
 }
 

@@ -1,8 +1,9 @@
 import type { PipelineStage } from '../domain/pipeline-schema'
 import { attemptKey } from '../replay/stage-records'
+import type { EffectSettlement } from './effect-receipt-rows'
 import { reportKey } from './reviewer-report-id'
 import type { PipelineRunRecord, StageRunState, StageSessionRole } from './run-state'
-import type { EffectSettlement, PipelineRunStore } from './run-store'
+import type { PipelineRunStore } from './run-store'
 import { launchRound, STAGE_LAUNCH, type StageLaunchIntent } from './stage-launch-intent'
 
 /** Asks of one start, about a minute apart, before the owner is asked. */

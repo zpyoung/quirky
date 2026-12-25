@@ -32,6 +32,7 @@ import {
   type ObjectiveFailureContext
 } from './role-prompts'
 import { captureObjectiveWorkspaceBaseline } from './observed-workspace-changes'
+import { withFlowQueries } from './dispatch-flow-queries'
 import { buildObjectivePlannerDispatchSpec } from './dispatch-planner-spec'
 import { planReviewRoutingScope, preparePlanReviewDispatchSpec } from './plan-review-input'
 import { issueObjectiveReportPath } from './report-ingestion'
@@ -386,6 +387,14 @@ export async function executeObjectiveDispatch(args: {
             continued,
             conflictContext: dispatchConflictContext(args.objectiveStore, prepared)
           })
+    request.spec = await withFlowQueries(
+      request.spec,
+      args.action,
+      args.binding,
+      args.objectiveStore,
+      // Loaded on use: the plugin methods are a large graph that few objectives need.
+      async () => (await import('../runtime/rpc/methods/plugins')).currentPluginService()
+    )
     const routingScope =
       args.action.kind === 'dispatch-planner'
         ? (activeRevisionId ?? 'initial')

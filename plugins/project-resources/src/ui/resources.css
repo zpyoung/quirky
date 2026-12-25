@@ -131,6 +131,33 @@ h1 {
 .quirky-panel button.danger {
   color: var(--destructive);
 }
+#collection-links,
+.linked,
+.linked ul {
+  display: grid;
+  gap: 0.5rem;
+}
+#collection-links:not(:empty),
+.linked {
+  margin-top: 0.5rem;
+}
+.linked {
+  padding-inline-start: 0.75rem;
+  border-inline-start: 2px solid var(--border);
+}
+.linked ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.quirky-panel .field select {
+  width: 100%;
+  font-size: 0.875rem;
+  color: var(--foreground);
+}
+#check-status {
+  margin-top: 0.5rem;
+}
 #feedback {
   min-height: 1.5em;
   margin: 0.75rem 0;
@@ -240,6 +267,129 @@ h1 {
 .copy-source {
   position: fixed;
   opacity: 0;
+}
+main.reviewing > :not(#review),
+main.at-home > :not(header, #feedback, #home, #review),
+main.at-home :is(#check-all, #attention) {
+  display: none;
+}
+#home,
+#home section > div,
+#home ul {
+  display: grid;
+  gap: 0.5rem;
+}
+#home {
+  gap: 1rem;
+}
+#home h2 {
+  margin: 0;
+  font-size: 0.875rem;
+  font-weight: 600;
+  line-height: 1.4;
+}
+#home h2 button {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  margin-inline-start: -0.625rem;
+  font: inherit;
+}
+#home h2 button::before {
+  content: '';
+  width: 0.375rem;
+  height: 0.375rem;
+  border: solid currentcolor;
+  border-width: 0 1px 1px 0;
+  transform: rotate(-45deg);
+}
+#home h2 button[aria-expanded='true']::before {
+  transform: rotate(45deg);
+}
+#home ul {
+  gap: 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border-top: 1px solid var(--border);
+}
+#home li {
+  padding: 0.5rem 0;
+  border-bottom: 1px solid var(--border);
+}
+#handoff {
+  padding: 0.75rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+#handoff .row {
+  justify-content: space-between;
+}
+#handoff .detail {
+  overflow-wrap: anywhere;
+}
+#home :is(.live, .live-content, .stack) {
+  display: grid;
+  gap: 0.25rem;
+}
+#home .live {
+  margin-top: 0.25rem;
+  justify-items: start;
+}
+#home .live-content {
+  width: 100%;
+}
+#home .live :is(p, h3, dl, dd) {
+  margin: 0;
+}
+#home .live h3,
+#home .live th {
+  font-size: 0.75rem;
+  font-weight: 600;
+}
+#home .headline {
+  font-weight: 500;
+}
+#home .columns {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 1.5rem;
+}
+#home .callout {
+  padding: 0.5rem;
+  background: var(--muted);
+  border-radius: var(--radius);
+}
+#home .live dl {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 0.25rem 1rem;
+}
+#home .live dt {
+  color: var(--muted-foreground);
+}
+#home .scrolls {
+  overflow-x: auto;
+}
+#home .live table {
+  border-collapse: collapse;
+}
+#home .live :is(th, td) {
+  padding: 0.25rem 1rem 0.25rem 0;
+  text-align: start;
+  border-bottom: 1px solid var(--border);
+}
+#home.compact .live :is([data-source], [data-revision], [data-version]) {
+  display: none;
+}
+#home.compact {
+  gap: 0.5rem;
+}
+#home.compact li {
+  padding: 0.125rem 0;
+}
+#home.compact :is(.snippet, .kind) {
+  display: none;
 }
 #more,
 #more-results {

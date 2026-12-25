@@ -1,0 +1,15 @@
+{
+  "version": 1,
+  "steps": [
+    {
+      "id": "loop.launch-agent",
+      "path": "src/main/fork-loops/agent-session-relaunch.ts",
+      "symbol": "relaunchAgentInNewTab"
+    },
+    {
+      "id": "loop.send-prompt",
+      "path": "src/main/fork-loops/loop-agent-session.ts",
+      "symbol": "sendAgentPrompt"
+    }
+  ]
+}

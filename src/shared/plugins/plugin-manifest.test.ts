@@ -285,6 +285,52 @@ it('gives a worker secrets only when it asks for both the contract and the capab
   expect(parse({ secrets: 1 }, [])).toBe(false)
 })
 
+it('lets a plugin review picked items only with the contract, the permission and a main panel', () => {
+  const library = {
+    pluginApi: 2,
+    main: 'worker.mjs',
+    requires: { projects: 1, invocation: 1, captures: 1 },
+    capabilities: [{ kind: 'projects:read' }, { kind: 'captures:review' }],
+    contributes: {
+      panels: [{ id: 'library', title: 'Library', entry: 'library.html', location: 'main' }],
+      captureReview: { panel: 'library', title: 'Save to Library' }
+    }
+  }
+  expect(parsePluginManifest(manifest(library))).toMatchObject({ ok: true })
+  for (const overrides of [
+    { requires: { projects: 1, invocation: 1 } },
+    { capabilities: [{ kind: 'projects:read' }] },
+    { contributes: { panels: library.contributes.panels } },
+    {
+      contributes: {
+        ...library.contributes,
+        captureReview: { panel: 'other', title: 'Save to Library' }
+      }
+    }
+  ]) {
+    expect(parsePluginManifest(manifest({ ...library, ...overrides }))).toMatchObject({ ok: false })
+  }
+})
+
+it('lets a plugin read what a project is doing only with the contract and the permission', () => {
+  const activity = {
+    pluginApi: 2,
+    main: 'worker.mjs',
+    requires: { projects: 1, invocation: 1, projectActivity: 1 },
+    capabilities: [{ kind: 'projects:read' }, { kind: 'projectActivity:read' }]
+  }
+  expect(parsePluginManifest(manifest(activity))).toMatchObject({ ok: true })
+  for (const overrides of [
+    { requires: { projects: 1, invocation: 1 } },
+    { capabilities: [{ kind: 'projects:read' }] },
+    { requires: { projectActivity: 1 }, capabilities: [{ kind: 'projectActivity:read' }] }
+  ]) {
+    expect(parsePluginManifest(manifest({ ...activity, ...overrides }))).toMatchObject({
+      ok: false
+    })
+  }
+})
+
 it('admits jobs.waits only beside jobs and a project grant', () => {
   const waits = (requires: Record<string, unknown>) =>
     parsePluginManifest(

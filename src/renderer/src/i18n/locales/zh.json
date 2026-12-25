@@ -12516,8 +12516,9 @@
           "viewWhere": "显示位置",
           "waiting": "等待中",
           "viewKitNeeded": "此视图需要 chat-view@{{value0}}。当前 Quirky 提供 chat-view@{{value1}}。在您更新 Quirky 之前，{{value2}} 将使用内置视图。",
-          "modulePresent": "让智能体在聊天中显示包含表格和数字的简短报告。",
+          "modulePresent": "让智能体在聊天中显示包含表格和数字的简短报告，并请你从中选择。",
           "moduleLanguageTools": "让智能体查询 TypeScript 和 JavaScript 中的类型、定义、引用和编译器错误，并在它编辑后向你显示新错误。",
+          "moduleEditVersions": "在运行聊天的计算机上保存智能体每次编辑前后的文件内容，无法保存时会告诉你。撤销功能暂时还不能使用这些内容。",
           "moduleShorterOutput": "缩短发送过长的构建日志和已过时的文件读取内容。Quirky 会将原文保留一周，模型可以重新读取。",
           "moduleRunSummary": "统计每次运行的工具调用，并显示聊天的总数。",
           "modulePinnedContext": "将你固定的内容添加到每个请求，并检查已发送的内容。",
@@ -12543,7 +12544,7 @@
           "extensionRow": "{{value0}} 中的模块",
           "moduleCheckPlan": "显示尚未完成的检查，并告诉 Quirky 本次运行写入了哪些测试文件。",
           "moduleCheckCorrection": "当为你的消息运行的检查失败时，让代理返工一次。这会消耗更多模型预算。",
-          "moduleTrajectory": "跟踪工具调用、模型请求和子智能体，用于活动记录。Quirky 目前还不收集这些记录。"
+          "moduleTrajectory": "跟踪工具调用、模型请求和子智能体，用于活动记录。Quirky 只为你用 quirky observe 允许的项目保存这些记录。"
         },
         "PluginStopChatsDialog": {
           "title": "要停止正在运行的聊天吗？",

@@ -170,6 +170,17 @@ test('the packed Evaluations plugin shows real runs, and pipelines run the same 
 
     const press = (name: string) =>
       frame.getByRole('button', { name, exact: true }).dispatchEvent('click')
+    // the app rebuilds the panel for a new theme, and a rebuilt panel opens on its Overview.
+    const captureThemes = async (name: string, reopen: () => Promise<void>) => {
+      for (const theme of ['light', 'dark'] as const) {
+        await frame.locator('main').evaluate((main) => main.setAttribute('data-replaced', ''))
+        await page.evaluate((theme) => window.__store?.getState().updateSettings({ theme }), theme)
+        await expect(frame.locator('main[data-replaced]')).toHaveCount(0)
+        await expect(frame.getByText('Following Pipelines.')).toBeVisible({ timeout: 30000 })
+        await reopen()
+        await capture(`${name}-${theme}`)
+      }
+    }
     await press('Outcomes')
     await press('Start following outcomes')
     await expect(frame.getByRole('region', { name: 'Success rule' })).toContainText(
@@ -197,10 +208,10 @@ test('the packed Evaluations plugin shows real runs, and pipelines run the same 
     await press('Back to outcomes')
     const report = frame.getByRole('region', { name: 'Delivery outcomes' })
     await expect(report).toContainText('No confirmed success yet')
-    for (const theme of ['light', 'dark'] as const) {
-      await page.evaluate((theme) => window.__store?.getState().updateSettings({ theme }), theme)
-      await capture(`evaluations-outcomes-${theme}`)
-    }
+    await captureThemes('evaluations-outcomes', async () => {
+      await press('Outcomes')
+      await expect(report).toContainText('No confirmed success yet')
+    })
     await press('Overview')
     await expect(report).toContainText('Failed: 0 · Pending: 1 · Unknown: 0')
 
@@ -213,7 +224,7 @@ test('the packed Evaluations plugin shows real runs, and pipelines run the same 
     await press('Back to outcomes')
     await press('See what checks and reviews caught')
     const caught = frame.getByRole('region', { name: 'What checks and reviews caught' })
-    await expect(caught).toContainText('Undefined: no confirmed defect')
+    await expect(caught).toContainText('Undefined: no defect caught')
     await frame
       .getByRole('region', { name: 'Findings' })
       .getByRole('button', { name: 'Caused a regression', exact: true })
@@ -227,10 +238,11 @@ test('the packed Evaluations plugin shows real runs, and pipelines run the same 
     await capture('evaluations-checks-finding')
     await press('Back to checks and reviews')
     await expect(caught).toContainText('Caught by a check or reviewer: 0 · Only found later: 1')
-    for (const theme of ['light', 'dark'] as const) {
-      await page.evaluate((theme) => window.__store?.getState().updateSettings({ theme }), theme)
-      await capture(`evaluations-checks-${theme}`)
-    }
+    await captureThemes('evaluations-checks', async () => {
+      await press('Outcomes')
+      await press('See what checks and reviews caught')
+      await expect(caught).toContainText('Caught by a check or reviewer: 0 · Only found later: 1')
+    })
 
     await press('Datasets')
     await press('Add the built-in cases')
@@ -263,10 +275,10 @@ test('the packed Evaluations plugin shows real runs, and pipelines run the same 
     await expect(frame.getByRole('region', { name: 'Use for a release claim' })).toContainText(
       'Answers to holdout cases are published.'
     )
-    for (const theme of ['light', 'dark'] as const) {
-      await page.evaluate((theme) => window.__store?.getState().updateSettings({ theme }), theme)
-      await capture(`evaluations-datasets-${theme}`)
-    }
+    await captureThemes('evaluations-datasets', async () => {
+      await press('Datasets')
+      await expect(cases).toHaveCount(6)
+    })
 
     await frame.getByLabel('issue-1012-stale-completion').selectOption('development')
     await press('Freeze partitions')
@@ -291,10 +303,13 @@ test('the packed Evaluations plugin shows real runs, and pipelines run the same 
     )
     await expect(allCases.filter({ hasText: 'Completed reviews' })).toContainText('Out of time: 1')
     await expect(frame.getByRole('region', { name: 'Results' })).toContainText('Exploratory only')
-    for (const theme of ['light', 'dark'] as const) {
-      await page.evaluate((theme) => window.__store?.getState().updateSettings({ theme }), theme)
-      await capture(`evaluations-reviewers-${theme}`)
-    }
+    await captureThemes('evaluations-reviewers', async () => {
+      await press('Reviewers')
+      await frame.locator('[data-focus^="review:"]').dispatchEvent('click')
+      await expect(allCases.filter({ hasText: 'Completed reviews' })).toContainText(
+        'Out of time: 1'
+      )
+    })
 
     await page.evaluate(
       (pluginKey) => window.api.plugins.setEnabled({ pluginKey, enabled: false }),

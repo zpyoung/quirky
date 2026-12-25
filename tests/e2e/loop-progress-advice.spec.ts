@@ -139,7 +139,7 @@ test('shows progress advice on an iteration and lets the loop follow it', async 
   } satisfies LoopSnapshot)
 
   const rail = page.getByRole('complementary', { name: 'Loop', exact: true })
-  await rail.getByRole('button', { name: 'Iteration 3', exact: true }).click()
+  await rail.getByRole('button', { name: 'Iteration 3 · Result unknown', exact: true }).click()
   await expect(
     rail.getByText(
       'Start again in a new session: the same approach keeps ending in the same failure.'

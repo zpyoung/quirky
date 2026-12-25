@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto'
+import type { ResourceFrame } from '../../packages/plugin-sdk/live-resources'
 import type { PluginInvocation } from '../../shared/plugins/plugin-host-protocol'
 import {
   liveResourceNextParams,
@@ -7,8 +8,10 @@ import {
   type LiveResourceNextResult,
   type LiveResourceSubscribeResult
 } from '../../shared/plugins/live-resources'
+import type { LiveResourceAudience, LiveResourcePorts } from './live-resource-grants'
+import { redactFrame } from './paired-resource-redaction'
 import type { ValidDiscoveredPlugin } from './plugin-discovery'
-import { openLiveResource, type LiveResourcePorts } from './plugin-live-resources'
+import { openLiveResource } from './plugin-live-resources'
 import type { LiveResourceSubscription, PluginLiveSubscriptions } from './plugin-live-subscriptions'
 
 /** How long a worker may go without asking for the next frame before its subscription ends. */
@@ -33,6 +36,21 @@ function principalOf(caller: PluginInvocation | undefined): string {
   return JSON.stringify([caller.kind, caller.subject])
 }
 
+/** A command that a paired device runs answers that device, so it reads what the device may read. */
+function audienceOf(
+  { manifest }: ValidDiscoveredPlugin,
+  caller: PluginInvocation | undefined
+): LiveResourceAudience {
+  const { liveResourceReads = [] } = manifest.contributes
+  return caller?.kind === 'paired-device'
+    ? { pairedSchemas: liveResourceReads.flatMap(({ schemas }) => schemas) }
+    : 'host'
+}
+
+/** The same as on the device's own stream, so a plugin in between never shows it more. */
+const frameFor = (caller: PluginInvocation | undefined, frame: ResourceFrame): ResourceFrame =>
+  caller?.kind === 'paired-device' ? redactFrame(frame) : frame
+
 /** Answers plugin workers. They ask for each frame, so one that stops asking holds nothing. */
 export class PluginLiveResourceLeases {
   private readonly leases = new Map<string, Lease>()
@@ -50,7 +68,7 @@ export class PluginLiveResourceLeases {
   ): Promise<unknown> {
     switch (method) {
       case 'liveResources.open':
-        return openLiveResource(plugin, input, this.ports, call.check)
+        return this.open(plugin, input, call)
       case 'liveResources.subscribe':
         return this.subscribe(plugin, input, call)
       case 'liveResources.next':
@@ -85,6 +103,12 @@ export class PluginLiveResourceLeases {
     }
   }
 
+  private async open(plugin: ValidDiscoveredPlugin, input: unknown, { check, caller }: Call) {
+    const audience = audienceOf(plugin, caller)
+    const result = await openLiveResource(plugin, input, this.ports, check, audience)
+    return result.status === 'open' ? { ...result, frame: frameFor(caller, result.frame) } : result
+  }
+
   private async subscribe(
     plugin: ValidDiscoveredPlugin,
     input: unknown,
@@ -99,7 +123,7 @@ export class PluginLiveResourceLeases {
       {
         readerKey: pluginKey,
         principal,
-        audience: 'host',
+        audience: audienceOf(plugin, caller),
         isCurrent: () => this.ports.find(pluginKey)?.generation === generation
       },
       target,
@@ -145,7 +169,7 @@ export class PluginLiveResourceLeases {
       if (frame?.kind === 'closed') {
         this.end(id)
       }
-      return frame ? { status: 'frame', frame } : { status: 'waiting' }
+      return frame ? { status: 'frame', frame: frameFor(caller, frame) } : { status: 'waiting' }
     } finally {
       this.extend(id)
     }

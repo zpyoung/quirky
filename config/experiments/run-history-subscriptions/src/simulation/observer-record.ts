@@ -38,7 +38,9 @@ export class ObserverRecord implements LinkMeter {
     private readonly commits: CommitLogEntry[],
     private readonly now: () => number,
     /** Set while checking isolation: text no payload to this observer may contain. */
-    private readonly forbidden: string | null
+    private readonly forbidden: string | null,
+    /** Set for an arm that keeps only this run current, so no other change counts as shown. */
+    private readonly followedRunId: string | null
   ) {
     this.measurement = {
       observerId: definition.observerId,
@@ -59,7 +61,9 @@ export class ObserverRecord implements LinkMeter {
   connected(link: SimulatedLink, reconnecting: boolean): void {
     this.link = link
     this.#connectedAt = this.now()
-    this.#reconnectTarget = reconnecting ? this.commits.length : null
+    this.#reconnectTarget = reconnecting
+      ? this.commits.findLastIndex((commit) => this.#follows(commit)) + 1
+      : null
   }
 
   disconnected(): void {
@@ -96,7 +100,9 @@ export class ObserverRecord implements LinkMeter {
     if (sequence <= this.#shownThrough) {
       return
     }
-    const shown = this.commits.slice(this.#shownThrough, sequence)
+    const shown = this.commits
+      .slice(this.#shownThrough, sequence)
+      .filter((commit) => this.#follows(commit))
     this.#shownThrough = sequence
     measurement.changesCovered += shown.length
     measurement.revisionsSkipped += shown.length - new Set(shown.map((commit) => commit.runId)).size
@@ -106,5 +112,9 @@ export class ObserverRecord implements LinkMeter {
         measurement.latenciesMs.push(now - commit.at + commit.hostMs + computeMs)
       }
     }
+  }
+
+  #follows({ runId }: CommitLogEntry): boolean {
+    return this.followedRunId === null || runId === this.followedRunId
   }
 }

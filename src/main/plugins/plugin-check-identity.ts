@@ -1,4 +1,3 @@
-import { createHash } from 'node:crypto'
 import { z } from 'zod'
 import type {
   CheckExpectation,
@@ -8,6 +7,7 @@ import type {
 import { LOCAL_EXECUTION_HOST_ID } from '../../shared/execution-host'
 import { checkName, providerNumber, revisionId } from '../../shared/plugins/plugin-check-contract'
 import { workflowKey } from '../../shared/plugins/workflow-key'
+import { operationDigest } from './plugin-operation-digest'
 
 export const checkRun = z.strictObject({
   repoId: z.string(),
@@ -46,8 +46,6 @@ export type CheckRunObservation = z.infer<typeof checkRunObservation>
 
 export type CheckTask = { id: string; generation: number }
 
-const digest = (parts: string[]) => createHash('sha256').update(JSON.stringify(parts)).digest('hex')
-
 function identity(
   { run, workspaceId }: CheckBinding,
   task: CheckTask,
@@ -61,8 +59,8 @@ function identity(
     checkId: check,
     member: { key: workspaceId, host: LOCAL_EXECUTION_HOST_ID },
     input,
-    testDigest: digest([run.provider, run.repository, check]),
-    configDigest: revision && digest([run.provider, run.repository, run.runId, revision]),
+    testDigest: operationDigest([run.provider, run.repository, check]),
+    configDigest: revision && operationDigest([run.provider, run.repository, run.runId, revision]),
     environment: run.provider,
     requirementRevision: null,
     grant: { id: task.id, revision: String(task.generation) },

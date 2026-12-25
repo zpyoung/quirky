@@ -1,5 +1,10 @@
 import type { ViewInteractionSupport } from '../agent-session-view-reply-capabilities'
-import { CHOICE_REVISION, VIEW_PRODUCER_EXAMPLES } from './view-producer-examples'
+import {
+  CHOICE_REVISION,
+  DEFINITION_EXAMPLE_NAME,
+  VIEW_DEFINITION_EXAMPLE,
+  VIEW_PRODUCER_EXAMPLES
+} from './view-producer-examples'
 import { catalogGuide } from './view-spec-catalog'
 
 const REVISIONS = [
@@ -25,8 +30,20 @@ function answerLines(support: ViewInteractionSupport): string[] {
       ]
 }
 
+const SAVED_VIEWS = [
+  '',
+  'Propose a view to keep',
+  '  A card stays in its chat. A project can also keep a read-only view, which reads its values again each time it opens.',
+  '  Propose one with resource_view_preview, a tool of any plugin that offers it: quirky plugin tools <plugin> --project <project>',
+  `    quirky plugin call <plugin> resource_view_preview --project <project> --input '{"definition": <definition>}'`,
+  `  Start from quirky view guide --example ${DEFINITION_EXAMPLE_NAME}: ${VIEW_DEFINITION_EXAMPLE.summary}`,
+  `    In the message beside it: ${VIEW_DEFINITION_EXAMPLE.text}`,
+  "  Take types, fields and record IDs from the plugin's other tools. A definition holds no values, code or links.",
+  '  A preview saves nothing. Only the user can save it, in its card or under Saved views, so never say that it was saved.'
+]
+
 /** What `quirky view guide` prints: the producer's steps, then the catalog of components. */
-export function viewProducerGuide(support: ViewInteractionSupport): string {
+export function viewProducerGuide(support: ViewInteractionSupport, savesViews: boolean): string {
   return [
     'Show a view',
     '  Start from an example: quirky view guide --example <name> > "$QUIRKY_CHAT_SCRATCH_DIR/view.json"',
@@ -40,6 +57,7 @@ export function viewProducerGuide(support: ViewInteractionSupport): string {
     '  Always say the gist in your message too: a card can be read-only, or missing, where the user reads it.',
     ...answerLines(support),
     '  An answer never approves a tool, a command or a permission. Those keep their own prompts.',
+    ...(savesViews ? SAVED_VIEWS : []),
     '',
     catalogGuide(support)
   ].join('\n')

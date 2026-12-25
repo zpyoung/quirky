@@ -4,6 +4,7 @@
 import { createHash } from 'node:crypto'
 import type Database from '../../sqlite/sync-database'
 import type { JournalHostDatabase } from '../../native-chat/agent-session-journal/journal-host-database'
+import { EditVersions } from './edit-versions'
 import { KeptOutputs } from './kept-outputs'
 
 const SCHEMA = `
@@ -30,6 +31,9 @@ CREATE TABLE IF NOT EXISTS journal_harness_commands (
 /** Far above any real chat; past it an event is refused aloud rather than an old one dropped. */
 export const HARNESS_EVENTS_PER_CHAT = 5_000
 
+/** Enough for every question of a chat that a person may still answer. */
+const REMEMBERED_PER_NAME = 50
+
 export type HarnessEventRecord = {
   id: string
   module: string
@@ -50,12 +54,15 @@ export class HarnessBridgeRecords {
   private prepared: Database.Database | null = null
   /** The tool output a chat's requests left out. */
   readonly keptOutputs: KeptOutputs
+  /** What the agent's edit tools made of the chat's files. */
+  readonly editVersions: EditVersions
 
   constructor(
     private readonly database: () => JournalHostDatabase,
     private readonly eventLimit = HARNESS_EVENTS_PER_CHAT
   ) {
     this.keptOutputs = new KeptOutputs(database)
+    this.editVersions = new EditVersions(database)
   }
 
   private db(): Database.Database | null {
@@ -116,6 +123,12 @@ export class HarnessBridgeRecords {
     return 'stored'
   }
 
+  /** Keeps a host module's own value, read back as its event of that name. The first one stays. */
+  remember(sessionId: string, module: string, name: string, id: string, payload: unknown): void {
+    const event = { id: `${module}:${name}:${id}`, module, name, turnId: null, payload }
+    this.addEvent(sessionId, event, REMEMBERED_PER_NAME)
+  }
+
   /** Every payload a chat's module reported under `name`, oldest first. */
   eventPayloads(sessionId: string, module: string, name: string): unknown[] {
     const rows =
@@ -170,5 +183,6 @@ export class HarnessBridgeRecords {
     db?.prepare('DELETE FROM journal_harness_events WHERE session_id=?').run(sessionId)
     db?.prepare('DELETE FROM journal_harness_commands WHERE session_id=?').run(sessionId)
     this.keptOutputs.forget(sessionId)
+    this.editVersions.forget(sessionId)
   }
 }

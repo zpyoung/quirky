@@ -28,7 +28,8 @@ const pipeline = z.strictObject({
       defaultFor: z.array(z.string()),
       stages: z.array(
         z.looseObject({
-          id: pipelineToken,
+          // Pipelines lets a stage ID hold spaces; one refused here hides every pipeline.
+          id: z.string().min(1).max(64),
           gate: z.looseObject({ kind: pipelineToken, check: z.string().optional() })
         })
       )

@@ -140,8 +140,13 @@ it.each(WORK_TARGETS)(
       status: 'succeeded',
       result: { bound: 'bound' }
     })
+    // a paired device never gets a path of this computer.
+    const workspaceId =
+      target.caller.kind === 'paired-device'
+        ? target.workspaceId.replace(/\/.*/, '[redacted-path]')
+        : target.workspaceId
     expect(await callPipelines(host, target, 'runs_get', { runId })).toMatchObject({
-      launch: { state: 'confirmed', stageId: 'work', workspaceId: target.workspaceId }
+      launch: { state: 'confirmed', stageId: 'work', workspaceId }
     })
   }
 )
@@ -577,21 +582,12 @@ function fromIssues(host: PluginRecoveryHost, name: string, input: unknown, vers
   })
 }
 
-function startFromIssues(host: PluginRecoveryHost, change: object = {}) {
+function startFromIssues(host: PluginRecoveryHost, change: object = {}, version = 1) {
   const approval = { subject: 'owner', digest: 'a'.repeat(64), expiresAt: Date.now() + 600_000 }
-  return fromIssues(host, 'runs.start', { ...ISSUE_START, approval, ...change })
+  return fromIssues(host, 'runs.start', { ...ISSUE_START, approval, ...change }, version)
 }
 
-/** Declares version 2 for Issues, which its released manifest does not yet request. */
-async function hostReadingVersionTwo(): Promise<PluginRecoveryHost> {
-  const host = await openHost()
-  host.plugin('issues').manifest.contributes.requests!.push({
-    pluginKey: 'quirky.pipelines',
-    name: 'operations.get',
-    version: 2
-  })
-  return host
-}
+const REVIEWED = 'Check recovery, with the whole description the owner reviewed'
 
 /** Version 2 of `operations.get`, checked to be version 1 with `launch` added. */
 async function launchFromIssues(host: PluginRecoveryHost) {
@@ -619,16 +615,60 @@ it('refuses other input under one runs.start ID while it runs and after', async 
   expect(await startFromIssues(host, other)).toMatchObject(refused)
 })
 
+it('saves the reviewed brief from runs.start version 2 and says its agent is bound', async () => {
+  const host = await hostWithPipeline(LOCAL_WORKTREE)
+  const started = await startFromIssues(host, { prompt: REVIEWED }, 2)
+
+  expect(started).toMatchObject({
+    status: 'committed',
+    launch: { state: 'confirmed', sessionId: 'host-session-1' }
+  })
+  expect(onlyRun(host, LOCAL_WORKTREE.projectKey).oneOff?.goal).toBe(REVIEWED)
+  expect(await startFromIssues(host, { prompt: REVIEWED }, 2)).toEqual(started)
+  const changed = { status: 'refused', reason: 'operation_input_changed' }
+  expect(await startFromIssues(host, { prompt: 'Other text' }, 2)).toMatchObject(changed)
+  expect(await startFromIssues(host)).toMatchObject(changed)
+  expect(countWork(host, LOCAL_WORKTREE.projectKey)).toMatchObject({
+    runsCreated: 1,
+    launchRequests: 1
+  })
+})
+
+it('answers each caller of one pending start in its own version', async () => {
+  const host = await hostWithPipeline(LOCAL_WORKTREE)
+  const held = host.boundaries.hold('agent.launchReplay performed')
+  const starting = startFromIssues(host, { prompt: ISSUE_START.brief }, 2)
+  await held.reached
+  const again = startFromIssues(host)
+  held.release()
+
+  expect(await starting).toHaveProperty('launch.state', 'confirmed')
+  expect(await again).toMatchObject({ status: 'committed' })
+  expect(await again).not.toHaveProperty('launch')
+})
+
+it('keeps the prompt out of a refused version 2 start and refuses it on version 1', async () => {
+  const host = await hostWithPipeline(LOCAL_WORKTREE)
+  const expired = { subject: 'owner', digest: 'a'.repeat(64), expiresAt: 1 }
+
+  expect(await startFromIssues(host, { prompt: REVIEWED, approval: expired }, 2)).toMatchObject({
+    status: 'refused',
+    reason: 'approval_expired'
+  })
+  const db = new PipelinesDb(host.dataDirectory('pipelines'))
+  const receipts = JSON.stringify(db.db.prepare('SELECT * FROM effect_receipts').all())
+  db.db.close()
+  expect(receipts).toContain('approval_expired')
+  expect(receipts).not.toContain(REVIEWED)
+  await expect(startFromIssues(host, { operationId: 'start-2', prompt: REVIEWED })).rejects.toThrow(
+    'prompt'
+  )
+  expect(readRuns(host, LOCAL_WORKTREE.projectKey)).toEqual([])
+})
+
 it('refuses other requirements under one runs.start version 2 ID', async () => {
   const host = await openHost()
-  const requests = host.plugin('issues').manifest.contributes.requests!
-  const first = requests.find(
-    ({ pluginKey, name }) => pluginKey === 'quirky.pipelines' && name === 'runs.start'
-  )!
-  requests.push({ ...first, version: 2 })
-  const approval = { subject: 'owner', digest: 'a'.repeat(64), expiresAt: Date.now() + 600_000 }
-  const start = (change: object = {}) =>
-    fromIssues(host, 'runs.start', { ...ISSUE_START, approval, ...change }, 2)
+  const start = (change: object) => startFromIssues(host, change, 2)
   const acceptanceCriteria = 'It works offline.'
 
   expect(await start({ acceptanceCriteria })).toMatchObject({ status: 'committed' })
@@ -640,7 +680,7 @@ it('refuses other requirements under one runs.start version 2 ID', async () => {
 })
 
 it('reports each launch state in operations.get version 2 only', async () => {
-  const host = await hostReadingVersionTwo()
+  const host = await openHost()
   const lost = host.boundaries.arm('agent.launchReplay performed', 'reply')
   await startFromIssues(host)
   await lost
@@ -663,7 +703,7 @@ it('reports each launch state in operations.get version 2 only', async () => {
 })
 
 it('reports the launch of a stage whose ID has a space in it', async () => {
-  const host = await hostReadingVersionTwo()
+  const host = await openHost()
   const { projectKey } = LOCAL_WORKTREE
   const edit = (action: string, payload: object) =>
     host.invoke('pipelines', 'panel.action', { projectKey, action, payload })
@@ -686,8 +726,28 @@ it('reports the launch of a stage whose ID has a space in it', async () => {
   })
 })
 
-it('refuses a saved run whose brief no agent can accept, and says why', async () => {
-  const host = await hostReadingVersionTwo()
+// 66,000 bytes in under 32,768 characters: an agent start takes the text, the host's request doesn't.
+const WIDE_GOAL = '検'.repeat(22_000)
+
+it('refuses a goal too large in bytes before it takes the workspace', async () => {
+  const host = await hostWithPipeline(LOCAL_FOLDER)
+
+  expect(
+    await callPipelines(host, LOCAL_FOLDER, 'one_off_start', {
+      ...startInput(LOCAL_FOLDER),
+      goal: WIDE_GOAL
+    })
+  ).toMatchObject({ status: 'refused', code: 'one_off_goal_too_long' })
+  expect(readRuns(host, LOCAL_FOLDER.projectKey)).toEqual([])
+  expect(readWorkstreams(host, LOCAL_FOLDER.projectKey)).toEqual([])
+  expect(countWork(host, LOCAL_FOLDER.projectKey)).toMatchObject({ launchRequests: 0 })
+})
+
+it.each([
+  { size: 'characters', goal: 'x'.repeat(33_000) },
+  { size: 'bytes', goal: WIDE_GOAL }
+])('refuses a saved run whose brief is too long in $size, and says why', async ({ goal }) => {
+  const host = await openHost()
   const lost = host.boundaries.arm(STARTING, 'host')
   const starting = startFromIssues(host).catch(() => null)
   await lost
@@ -697,7 +757,7 @@ it('refuses a saved run whose brief no agent can accept, and says why', async ()
 
   // a run saved by an earlier release was never checked for length.
   changeRun(host, LOCAL_WORKTREE.projectKey, (run) => {
-    run.oneOff!.goal = 'x'.repeat(33_000)
+    run.oneOff!.goal = goal
   })
   await runBackgroundWork(host)
 

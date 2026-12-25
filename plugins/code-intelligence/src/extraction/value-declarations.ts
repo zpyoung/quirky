@@ -4,6 +4,7 @@ import { classSignature, functionSignature, valueSignature } from './declaration
 import type { ExpressionReader } from './expression-reference'
 import type { FactRecorder, Frame, NewSymbol } from './fact-recorder'
 import type { Reference, SymbolKind } from './module-facts'
+import { functionDigest } from './runtime-code'
 import { signatureDigest } from './source-text'
 import { isFunctionNode, keyName, withoutAssertions } from './syntax-node'
 
@@ -77,7 +78,12 @@ export class ValueDeclarations {
     const base = { ...at, node, signature: signatureDigest(visible) }
     if (value && isFunctionNode(value)) {
       const kind = at.member === undefined ? 'function' : 'method'
-      const symbol = recorder.symbol({ ...base, kind, async: value.async || undefined })
+      const symbol = recorder.symbol({
+        ...base,
+        kind,
+        code: functionDigest(value),
+        async: value.async || undefined
+      })
       this.reader.symbols.set(value, symbol)
       return symbol
     }
@@ -106,6 +112,7 @@ export class ValueDeclarations {
           ...at,
           kind: METHOD_KINDS[property.kind],
           node: property,
+          code: functionDigest(property),
           async: property.async || undefined,
           signature: signatureDigest(functionSignature(source, property))
         })
@@ -183,6 +190,7 @@ export class ValueDeclarations {
         node,
         static: node.static || undefined,
         sealed: this.isSealed(node) || undefined,
+        ...(body ? { code: functionDigest(body) } : {}),
         async: body?.async || undefined,
         signature: signatureDigest(
           (overloads.length > 0 ? overloads : nodes).flatMap((one) =>

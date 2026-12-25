@@ -400,7 +400,12 @@ describe('pipeline start outcome recovery', () => {
         expect(await invoke('operations.get', { operationId: input.operationId })).toEqual(refused)
         expect(await invoke('runs.start', input)).toEqual(refused)
         expect(runs.getActiveOneOffByWorkspace(projectKey, input.workspace)).toBeNull()
-        expect(send).toHaveBeenCalledTimes(replay ? 2 : 1)
+        // an interrupted start may hold the workspace, so it is taken again and given back first.
+        expect(send.mock.calls.map(([call]) => call.name)).toEqual(
+          replay
+            ? ['scope.acquire', 'scope.acquire', 'scope.acquire', 'scope.release']
+            : ['scope.acquire']
+        )
       } finally {
         close()
       }
