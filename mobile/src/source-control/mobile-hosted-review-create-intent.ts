@@ -23,6 +23,7 @@ export type MobileHostedReviewCreateIntentProgress =
 type MobileHostedReviewCreateIntentFailure = {
   ok: false
   error: string
+  /** Absent when no commit was tried or the host never confirmed it. */
   committed?: boolean
   status?: MobileGitStatusResult | null
   commitMessage?: string
@@ -160,7 +161,13 @@ async function ensureLocalChangesCommitted(
   input.onProgress?.('committing')
   const committed = await commitMobileHostedReviewStagedChanges(client, worktreeId, message)
   if (!committed.ok) {
-    return { ...committed, committed: false, status: currentStatus, commitMessage: message }
+    return {
+      ok: false,
+      error: committed.error,
+      committed: committed.unconfirmed ? undefined : false,
+      status: currentStatus,
+      commitMessage: message
+    }
   }
   const committedStatus = await readMobileHostedReviewGitStatus(client, worktreeId)
   if (!committedStatus.ok) {

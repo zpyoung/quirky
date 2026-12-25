@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { rpcOk, rpcTestClient } from '../test-support/rpc-test-client'
-import type { RpcResponse } from '../transport/types'
+import { markRpcDeliveryUnknown } from '../transport/rpc-delivery-ambiguity'
 import {
   isMobileHostedReviewCommitFailure,
   runMobileHostedReviewCreateIntent
@@ -25,7 +25,7 @@ const eligibility = (overrides: Parameters<typeof reviewEligibility>[0] = {}) =>
     })
   )
 
-function run(responses: RpcResponse[], commitMessage?: string) {
+function run(responses: Parameters<typeof rpcTestClient>[0], commitMessage?: string) {
   const client = rpcTestClient(responses)
   const progress: string[] = []
   const result = runMobileHostedReviewCreateIntent(client, 'repo-1::/tmp/wt', {
@@ -118,6 +118,21 @@ describe('runMobileHostedReviewCreateIntent', () => {
       committed: true,
       status: expect.objectContaining({ entries: [] })
     })
+  })
+
+  it('does not report a commit the host never confirmed as a failed commit', async () => {
+    const { client, result } = run(
+      (method) =>
+        method === 'git.status'
+          ? statusOf(gitEntry('staged'))
+          : Promise.reject(markRpcDeliveryUnknown(new Error(`Request timed out: ${method}`))),
+      'Use my message'
+    )
+
+    const outcome = await result
+    expect(outcome).toMatchObject({ ok: false, commitMessage: 'Use my message' })
+    expect(isMobileHostedReviewCommitFailure(outcome, 'committing')).toBe(false)
+    expect(sentMethods(client)).toEqual(['git.status', 'git.commit'])
   })
 })
 

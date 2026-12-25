@@ -1,7 +1,9 @@
 import { useCallback } from 'react'
+import { translate } from '@/i18n/i18n'
 import { requireGitOwnerTarget } from '../../worktree-git-owner-target'
 import { getConnectionId } from '@/lib/connection-context'
 import { commitRuntimeGit } from '@/runtime/runtime-git-sync-client'
+import { hasRuntimeRpcErrorCode } from '../../../../../../shared/runtime-rpc-error-code'
 import type { SourceControlOperationTarget } from '../listing/operation-target'
 import type { SourceControlStoreActions } from '../listing/use-store-actions'
 import type { SourceControlWorktreeContext } from '../listing/use-worktree-context'
@@ -130,10 +132,22 @@ export function useSourceControlCommitAction({
         }
         return true
       } catch (error) {
+        const unconfirmed = hasRuntimeRpcErrorCode(error, 'runtime_timeout')
         setCommitErrorForWorktree(
           target.worktreeId,
-          error instanceof Error ? error.message : 'Commit failed'
+          unconfirmed
+            ? translate(
+                'sourceControl.commit.unconfirmed',
+                'The host has not confirmed this commit. Check the branch history before you commit again.'
+              )
+            : error instanceof Error
+              ? error.message
+              : 'Commit failed'
         )
+        if (unconfirmed && !options?.target) {
+          void refreshActiveGitStatusAfterMutation()
+          void refreshGitHistoryRef.current()
+        }
         return false
       } finally {
         setCommitInFlightByWorktree((prev) => ({ ...prev, [target.worktreeId]: false }))
