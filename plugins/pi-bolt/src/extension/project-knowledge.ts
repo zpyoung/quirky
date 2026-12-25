@@ -103,6 +103,14 @@ const texts = (value: unknown): string[] =>
   list(value).flatMap((each) => (text(each)?.trim() ? [text(each)?.trim() ?? ''] : []))
 const collapsed = (value: string): string => value.replace(/\s+/g, ' ')
 
+/** What the model thought to itself, newest last, without what is too long ago to keep. */
+function thoughtsIn(messages: readonly unknown[]): string {
+  const thoughts = messages.flatMap((message) =>
+    list(member(message, 'content')).flatMap((part) => text(member(part, 'thinking')) || [])
+  )
+  return collapsed(thoughts.join('\n')).slice(-THINKING_KEPT)
+}
+
 /** Whether `said` repeats a long run of what the model thought to itself. */
 function copiesThinking(said: string, thinking: string): boolean {
   const words = collapsed(said)
@@ -206,7 +214,7 @@ export const projectKnowledge = defineHarnessModule({
   start(bridge) {
     const focus = new WorkFocus()
     const calls = new Map<string, unknown>()
-    let thinking = ''
+    let thinking: string | null = null
     let latest = 0
 
     const review = async (): Promise<void> => {
@@ -227,11 +235,12 @@ export const projectKnowledge = defineHarnessModule({
         bridge.report('focus', focus.report())
       }
     })
-    bridge.on('message_end', ({ message }) => {
-      const thought = list(member(message, 'content')).map((part) => text(member(part, 'thinking')))
-      const said = thought.filter((part) => part !== undefined).join('\n')
-      if (said) {
-        thinking = collapsed(`${thinking}\n${said}`).slice(-THINKING_KEPT)
+    bridge.on('message_end', ({ message }, { sessionManager }) => {
+      // Pi's saved chat has what was thought before a restart, or while this module was off.
+      thinking ??= thoughtsIn(sessionManager.getEntries().map((entry) => member(entry, 'message')))
+      const thought = thoughtsIn([message])
+      if (thought) {
+        thinking = `${thinking} ${thought}`.slice(-THINKING_KEPT)
       }
     })
     bridge.on('tool_execution_start', ({ toolCallId, args }) => {
@@ -248,7 +257,7 @@ export const projectKnowledge = defineHarnessModule({
     bridge.on('agent_settled', () => void review())
     bridge.onTurnedOff(() => {
       calls.clear()
-      thinking = ''
+      thinking = null
     })
 
     bridge.offerTool({
@@ -267,7 +276,7 @@ export const projectKnowledge = defineHarnessModule({
       execute: (params, { toolCallId }) =>
         (member(params, 'action') === 'report_conflict'
           ? reportConflict(bridge, params)
-          : propose(bridge, params, toolCallId, thinking)
+          : propose(bridge, params, toolCallId, thinking ?? '')
         ).catch(failed)
     })
   }

@@ -18,6 +18,14 @@ const LESSON = 'retryImport must write fixed, or the importer loops for ever.'
 const ASKS = 'Why does retryImport loop in the importer?'
 const REASONING = `First I wondered whether the importer was slow, then whether the network was, and in the end I settled on the loop, which nobody had looked at before today.`
 
+const thinks = {
+  start: { type: 'thinking', thinking: '', signature: '' },
+  deltas: [
+    { type: 'thinking_delta', thinking: REASONING },
+    { type: 'signature_delta', signature: 'c2ln' }
+  ]
+}
+
 const call = (chat, name, input) => chat.send(JSON.stringify({ name, input }))
 const propose = (chat, more = {}) =>
   call(chat, TOOL, {
@@ -217,15 +225,7 @@ export function projectKnowledgeCases({ untestedVersion }) {
           const last = body.messages.at(-1).content.at(-1)
           const said = last.type === 'text' ? last.text : null
           return {
-            blocks: [
-              {
-                start: { type: 'thinking', thinking: '', signature: '' },
-                deltas: [
-                  { type: 'thinking_delta', thinking: REASONING },
-                  { type: 'signature_delta', signature: 'c2ln' }
-                ]
-              }
-            ],
+            blocks: [thinks],
             ...(said?.startsWith('{') ? { toolCalls: [JSON.parse(said)] } : { text: 'answered' })
           }
         }
@@ -390,6 +390,26 @@ export function projectKnowledgeCases({ untestedVersion }) {
         )
         await chat.send(ASKS)
         assert.deepEqual(await knowledgeSent(chat), ['verified'])
+      }
+    },
+    {
+      title: 'what the agent thought before a restart is still kept out of a proposal',
+      chat: {
+        reply: (request) =>
+          blocks(request.body).at(-1).text === ASKS
+            ? { blocks: [thinks], text: 'answered' }
+            : callsAsTold(request)
+      },
+      async run(chat) {
+        const copies = { action: 'propose', kind: 'decision', text: REASONING, confidence: 'high' }
+        await chat.decide('extension', ON)
+        await chat.start()
+        await chat.send(ASKS)
+        await chat.stop()
+        await chat.start()
+        await ask(chat, { name: TOOL, input: copies })
+        assert.match(answers(chat), /private reasoning/)
+        assert.deepEqual((await chat.knowledge()).entries, [])
       }
     },
     {
