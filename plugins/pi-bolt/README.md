@@ -43,9 +43,14 @@ part of the Quirky app**. Until you allow it, Pi-Bolt chats use Quirky's built-i
 The plugin also brings an extension that Quirky can load into Pi-Bolt. Its modules are all off
 until you turn them on, and the agent works the same without them:
 
-| Module        | What it does                                              | Access |
-| ------------- | --------------------------------------------------------- | ------ |
-| `run-summary` | Counts each run's tool calls and shows the chat's totals. | Reads  |
+| Module        | What it does                                                                                              | Access |
+| ------------- | --------------------------------------------------------------------------------------------------------- | ------ |
+| `run-summary` | Counts each run's tool calls and shows the chat's totals.                                                 | Reads  |
+| `check-plan`  | Shows how many checks are open, and names the test files a run wrote so Quirky can plan a check for them. | Reads  |
+
+The checklist itself is a row Quirky writes in every chat whose repository lists
+[checks](../../docs/site/content/docs/model/quirky-yaml.mdx#checks), so it stays when `check-plan` is
+off or the chat uses another agent.
 
 Choose **Review** on **Modules inside Pi-Bolt** in Settings → Plugins. On a server with no window,
 run this there:

@@ -42,6 +42,7 @@ All keys are optional. Script, title, command, and path values must be strings; 
 | `defaultTabs`                | List of mappings with optional `title`, `command`, and `color`. At least one valid field is required per entry. `color` accepts `#RGB` or `#RRGGBB`.                                                    | Normal initial terminal behavior.                                             |
 | `worktree.sharedDirectories` | List of repository-relative directory paths. Only existing, gitignored directories are shared.                                                                                                          | Only the user's Settings shared paths apply.                                  |
 | `environmentRecipes`         | List of per-workspace environment recipes. See [Cloud VMs](/docs/ways-to-run#4-cloud-vms-per-workspace-environments) and the `quirky-per-workspace-env` skill for recipe fields and lifecycle commands. | No project recipes.                                                           |
+| `checks`                     | List of the checks a change needs. See [Checks](#checks).                                                                                                                                               | Chats show no checklist.                                                      |
 
 `scripts` and `worktree` must be mappings; `defaultTabs`, `environmentRecipes`, and `sharedDirectories` must be lists. `setupRunPolicy` and `commandSourcePolicy` are **Settings values**, not accepted `quirky.yaml` keys.
 
@@ -113,6 +114,44 @@ In the **desktop create composer**, an agent/startup command takes the first tem
 issueCommand: |
   echo "Linked item: {{artifact_url}}"
 ```
+
+## Checks
+
+`checks` tells Quirky what a change needs checked and the only place each check may run. A chat whose files change then shows a checklist, and a pass counts only for the files it ran on. Quirky never runs a check itself.
+
+```yaml
+checks:
+  - id: lint
+    title: Lint of the changed files
+    kind: diagnostics
+    paths: ['src/**/*.ts']
+    run: pnpm lint -- {files}
+    config: ['.eslintrc.json']
+  - id: tests
+    title: Unit tests
+    kind: tests
+    paths: ['src/**']
+    ci: ['test *']
+  - id: benchmarks
+    title: Benchmarks
+    kind: performance
+    paths: ['src/engine/**']
+    skip: Measured in the nightly workflow.
+```
+
+| Field                 | Accepted value                                                                                                                                   |
+| --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `id`, `title`, `kind` | Required. `kind` is `diagnostics`, `tests`, `ui`, `mobile`, `migration` or `performance`.                                                        |
+| `paths`               | Required. Globs of the files whose changes need this check.                                                                                      |
+| `run`                 | One plain command the agent may run in the workspace. `{files}` stands for the changed files. Pipes, redirects and a second command are refused. |
+| `ci`                  | Names of the GitHub checks that run it instead. `*` matches any text.                                                                            |
+| `skip`                | Why the repository doesn't run it. Use only one of `run`, `ci` and `skip`.                                                                       |
+| `config`              | Globs of the files that define the check. If the chat changes one, its result doesn't count.                                                     |
+| `busyExit`            | The exit code `run` ends with when another check holds its lock. It shows as unavailable instead of failed.                                      |
+
+The list a chat starts with stays in force. If the chat changes `checks`, the checklist says so and earlier passes go out of date. An entry Quirky can't read is left out, and the checklist says the list is incomplete. A changed file that no entry covers shows as open.
+
+Quirky compares a Git workspace by its tree, untracked files included, and a plain folder by the contents of its files. A folder with more than 5,000 files or 128 MB, not counting `.git` and `node_modules`, is too large to compare, so its checks stay open.
 
 ## Sharing versus copying ignored paths
 
