@@ -16,9 +16,14 @@ export function earlierSessions(
   )
 }
 
+/** Work that only lacks a review counts as no attempt, so its number alone doesn't say it. */
+function wasHandedOver(state: StageRunState, session: StageSessionBinding): boolean {
+  return session.attempt <= state.attempts || session.awaitsReview === true
+}
+
 /** A session that ended before its work was handed over and checked. */
 export function wasLost(state: StageRunState, session: StageSessionBinding): boolean {
-  return session.endedAt !== null && session.attempt > state.attempts
+  return session.endedAt !== null && !wasHandedOver(state, session)
 }
 
 /** How an adaptive stage chooses when no advice applies. */
@@ -39,7 +44,10 @@ export function stageHandoffRule(
     return { policy: 'evidence-only', reason: 'attempt_unfinished' }
   }
   const failedCommits = state.gateResults.flatMap((result) =>
-    result.memberKey === memberKey && result.outcome === 'failed' && result.inputFingerprint
+    result.memberKey === memberKey &&
+    result.outcome === 'failed' &&
+    result.reason !== 'missing_verdict' &&
+    result.inputFingerprint
       ? [result.inputFingerprint]
       : []
   )
@@ -56,8 +64,10 @@ function hasRejected(state: StageRunState, session: StageSessionBinding): boolea
   return (
     session.role === 'check' &&
     state.verdicts.findLast(
-      ({ memberKey, attempt }) =>
-        memberKey === session.memberKey && (attempt ?? 0) >= session.attempt
+      ({ memberKey, attempt, round }) =>
+        memberKey === session.memberKey &&
+        (attempt ?? 0) >= session.attempt &&
+        round >= (session.round ?? state.round)
     )?.status === 'fail'
   )
 }
@@ -106,7 +116,7 @@ export function nextStageSession(
   if (!state || !last) {
     return null
   }
-  const checked = last.attempt <= state.attempts
+  const checked = wasHandedOver(state, last)
   const author: StageSide = stage.rounds?.mode === 'check-then-fix' ? 'fix' : 'work'
   const sentBack = undeliveredSteering(state, last.memberKey, author).some(
     ({ optionId }) => optionId === 'send-back'

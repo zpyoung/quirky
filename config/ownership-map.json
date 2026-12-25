@@ -195,7 +195,7 @@
           {
             "path": "plugins/workstreams/src/domain/workstream-decisions.ts",
             "declares": ["settleDecision"],
-            "digest": "660c45fb43319487f25f4ec3a6c600c8e98bc6c3c6f6be6acd34160ff8ae713a"
+            "digest": "9e9476b64f59a99054bb72a07c380376ebd99a4d5a26eb056af354b4375065b0"
           },
           {
             "path": "plugins/workstreams/src/domain/workstream-decision-withdrawal.ts",

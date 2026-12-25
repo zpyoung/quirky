@@ -3,11 +3,18 @@ import { stageHandoff, stageUsesHandoffs } from '../domain/stage-sides'
 import type { EnabledAgentDescriptor } from '../engine/cast-resolver'
 import type { PipelineEngine } from '../engine/pipeline-engine'
 import { HIDDEN_REPORT_ID, startsReviewer } from '../engine/reviewer-report-id'
-import type { PipelineRunRecord, StageRunState, StageSessionRole } from '../engine/run-state'
+import type {
+  MemberGateCheckResult,
+  PipelineRunRecord,
+  StageDecisionRecord,
+  StageRunState,
+  StageSessionRole
+} from '../engine/run-state'
 import type { PipelineRunStore } from '../engine/run-store'
 import type { WorkstreamsScopePort } from '../engine/scope-port'
 import { sendStageFiling } from '../engine/stage-decision-filing'
 import { nextStageSession } from '../engine/stage-handoff-rule'
+import { needsDeclaredTest } from '../gates/declared-test'
 import { attemptKey } from '../replay/stage-records'
 import { sha256Hex } from '../store/pipelines-db'
 
@@ -16,15 +23,17 @@ const ONE_OFF_STAGE_AGENTS: readonly EnabledAgentDescriptor[] = [
   { agent: 'claude', defaultModel: null, isStructuredNativeChat: true }
 ]
 
+const REVIEW_FINDINGS_MAX = 8000
+
 function stageRole(stage: PipelineStage): StageSessionRole {
   return stage.rounds?.mode === 'check-then-fix' ? 'check' : 'work'
 }
 
 function stageInstructions(stage: PipelineStage, role: StageSessionRole): string {
-  if (role === 'check' && !stage.rounds) {
+  if (role === 'check' && stage.rounds?.mode !== 'check-then-fix') {
     const outputs = stage.outputs.map((output) => output.path).join(', ')
     return [
-      `Another agent did this stage's work${outputs ? ` and wrote ${outputs}` : ''}. Its task was: ${stage.prompt ?? stage.name}`,
+      `Another agent did this stage's work${outputs ? ` and wrote ${outputs}` : ''}. Its task was: ${stage.rounds?.agent.prompt ?? stage.prompt ?? stage.name}`,
       'Review that work against what the stage was asked to do and what the owner wants. Change no files: only judge it.'
     ].join('\n')
   }
@@ -35,6 +44,58 @@ function stageInstructions(stage: PipelineStage, role: StageSessionRole): string
     return stage.rounds.agent.prompt ?? stage.name
   }
   return stage.prompt ?? `Execute stage ${stage.name}`
+}
+
+const DECLARE_TEST_INSTRUCTION =
+  'Declare your reproduction test in the hand-over: testCommand runs from the repository root in a clean checkout without installed dependencies, so include any install step, and testFile is the test file itself. Quirky runs the command and keeps a copy of the file.'
+
+/** Names the test the fix is held to or, for an agent that declares one, the last one declared. */
+function reproductionTestNote(
+  run: PipelineRunRecord,
+  stage: PipelineStage,
+  declaresTest: boolean
+): string | null {
+  const reached = run.definition.stages.slice(0, run.definition.stages.indexOf(stage) + 1)
+  const test = reached
+    .map(({ id }) => (declaresTest ? run.stages[id]?.declaredTest : run.stages[id]?.lockedTest))
+    .findLast((candidate) => candidate)
+  if (!test) {
+    return null
+  }
+  return declaresTest
+    ? `An earlier agent declared the test ${test.testFilePath}, run with:\n${test.command}\nDeclare it again if it still shows the bug, or declare a better one.`
+    : `The reproduction test is ${test.testFilePath}, run with:\n${test.command}\nQuirky checks the fix with its own copy of that file, so leave the file as it is.`
+}
+
+/** Why the stage is being worked on again: the reviewer's findings, a failed check, or the owner's answer. */
+function revisionContext(state: StageRunState, role: StageSessionRole): string | null {
+  const parts: string[] = []
+  const reply = state.decisions.findLast((decision) => decision.reply)?.reply
+  if (isRevision(state, role)) {
+    parts.push(
+      'An earlier agent already worked on this stage. Change what it made instead of starting over.'
+    )
+    const verdict = state.verdicts.at(-1)
+    const check = state.gateResults.at(-1)
+    if (verdict?.status === 'fail') {
+      const findings = verdict.findingKeys.map((finding) => `- ${finding}`)
+      parts.push(
+        `A reviewer rejected that work:\n${[verdict.summary, ...findings].join('\n').slice(0, REVIEW_FINDINGS_MAX)}`
+      )
+    } else if (check && check.outcome !== 'verified' && check.reason !== 'missing_verdict') {
+      const result = check.outcome === 'failed' ? 'failed' : 'could not finish'
+      parts.push(`Its last check ${result}:\n${check.diagnostic}`)
+    }
+    if (!reply && state.decisions.at(-1)?.optionId === 'send-back') {
+      parts.push(
+        'The owner sent it back without saying why, so look for what falls short of the request.'
+      )
+    }
+  }
+  if (reply) {
+    parts.push(`The owner's latest answer about this stage:\n${reply}`)
+  }
+  return parts.length > 0 ? parts.join('\n\n') : null
 }
 
 /**
@@ -49,12 +110,20 @@ export function oneOffStageBrief(
   handoffId?: string
 ): string {
   const goal = handoffId ? null : run.oneOff?.goal.trim()
+  const state = run.stages[stage.id]
+  const declaresTest = needsDeclaredTest(stage, state)
   const isReviewer = startsReviewer(stage, role)
   const advanceInput = JSON.stringify({
     runId: run.runId,
     stageId: stage.id,
     handoffId: isReviewer && stageUsesHandoffs(stage) ? HIDDEN_REPORT_ID : handoffId,
-    handoffNote: 'What this stage produced, in a sentence or two.'
+    handoffNote: 'What this stage produced, in a sentence or two.',
+    ...(declaresTest
+      ? {
+          testCommand: 'The command that runs only the reproduction test.',
+          testFile: 'path/from/the/repository/root'
+        }
+      : {})
   })
   const verdictInput = JSON.stringify({
     runId: run.runId,
@@ -67,10 +136,14 @@ export function oneOffStageBrief(
     `You are running the ${stage.name} stage of the ${run.pipelineName} pipeline.`,
     stageInstructions(stage, role),
     goal ? `The owner wants:\n${goal}` : null,
+    // a handoff carries what its policy lets this agent know of earlier work.
+    state && !handoffId ? revisionContext(state, role) : null,
     role === 'check' ? null : commitInstruction(stage),
     isReviewer
       ? `You are the reviewer. Record your verdict before handing the stage over:\nquirky plugin call quirky.pipelines stage_verdict --project ${JSON.stringify(run.projectKey)} --input '${verdictInput}' --json`
       : null,
+    declaresTest && handoffId ? null : reproductionTestNote(run, stage, declaresTest),
+    declaresTest ? DECLARE_TEST_INSTRUCTION : null,
     `When this stage is done, hand it over so the pipeline can check it and move on:\nquirky plugin call quirky.pipelines stage_advance --project ${JSON.stringify(run.projectKey)} --input '${advanceInput}' --json`
   ]
   return parts.filter((part): part is string => part !== null).join('\n\n')
@@ -82,17 +155,51 @@ function commitInstruction(stage: PipelineStage): string {
   return `In a Git worktree, commit ${what} before you hand the stage over: its check reads the committed work, and uncommitted files fail it. Commit nothing that was already uncommitted before you started.`
 }
 
+/** The latest check of the work as it stands; starting a revision opens a new round. */
+function currentCheck(state: StageRunState): MemberGateCheckResult | undefined {
+  const last = state.gateResults.at(-1)
+  return last?.round === state.round ? last : undefined
+}
+
 function awaitsReviewer(stage: PipelineStage, state: StageRunState): boolean {
-  if (stage.gate.kind !== 'reviewer' || stage.rounds || state.attempts === 0) {
+  if (stage.gate.kind !== 'reviewer' || currentCheck(state)?.reason !== 'missing_verdict') {
     return false
   }
-  const lastCheck = state.gateResults.filter((result) => result.attempt === state.attempts)
-  return lastCheck.length > 0 && lastCheck.every((result) => result.reason === 'missing_verdict')
+  const last = state.sessions.at(-1)
+  return last?.role !== 'check' || last.attempt !== state.attempts + 1
+}
+
+function asksForRevision(state: StageRunState, decision: StageDecisionRecord): boolean {
+  if (
+    decision.state !== 'settled' ||
+    decision.sessionsWhenSettled !== state.sessions.length ||
+    // these answer how to start an agent, not what its work should be.
+    decision.kind === 'cast-fallback' ||
+    decision.kind === 'missing-skill'
+  ) {
+    return false
+  }
+  if (decision.optionId === 'more-rounds') {
+    return true
+  }
+  if (decision.optionId === 'keep-trying' || decision.optionId === 'retry') {
+    return currentCheck(state)?.reason !== 'missing_verdict'
+  }
+  // a bare Send back leaves the stage to its own agent, which is still open unless a reviewer replaced it.
+  return (
+    (decision.optionId === 'send-back' || decision.optionId === null) &&
+    (decision.reply !== undefined || state.sessions.at(-1)?.role === 'check')
+  )
+}
+
+function isRevision(state: StageRunState, role: StageSessionRole): boolean {
+  return role !== 'check' && state.sessions.length > 0
 }
 
 /**
- * The agent a one-off run's current stage still needs: its worker when the stage has none yet, or
- * a reviewer once the work was handed over to a review gate without a verdict. Null otherwise.
+ * The agent a one-off run's current stage still needs: its first one, a reviewer once the work was
+ * handed over to a review gate without a verdict, or one to revise work that the reviewer rejected
+ * or the owner sent back. Null otherwise.
  */
 export function oneOffStageAgentRole(
   run: PipelineRunRecord,
@@ -108,12 +215,14 @@ export function oneOffStageAgentRole(
   if (stageUsesHandoffs(stage) && state.sessions.length > 0) {
     return nextStageSession(run, stage)?.side ?? null
   }
+  if (
+    currentCheck(state)?.reason === 'reviewer_rejected' ||
+    state.decisions.some((decision) => asksForRevision(state, decision))
+  ) {
+    return stage.rounds?.mode === 'check-then-fix' ? 'fix' : 'work'
+  }
   if (awaitsReviewer(stage, state)) {
-    const attempt = state.attempts + 1
-    const started = state.sessions.some(
-      (session) => session.role === 'check' && session.attempt === attempt
-    )
-    return started ? null : 'check'
+    return 'check'
   }
   return state.sessions.length === 0 ? stageRole(stage) : null
 }
@@ -160,11 +269,13 @@ export async function launchOneOffStageAgent(
   if (!stage || !state || !role) {
     return { status: 'not-needed' }
   }
+  // the owner can send a stage back twice in one attempt and round.
+  const revision = isRevision(state, role) ? `:${state.sessions.length}` : ''
   // With handoffs, the same start has the same ID until its session is recorded.
   const start = stageUsesHandoffs(stage)
-    ? `handoff:${state.sessions.length}`
-    : `${state.attempts}:${state.round}`
-  const operationId = `stage_${sha256Hex(`${run.runId}:${stage.id}:${start}:${role}`).slice(0, 24)}`
+    ? `handoff:${state.sessions.length}:${role}`
+    : `${state.attempts}:${state.round}:${role}${revision}`
+  const operationId = `stage_${sha256Hex(`${run.runId}:${stage.id}:${start}`).slice(0, 24)}`
   const next = stageUsesHandoffs(stage) ? nextStageSession(run, stage) : null
   try {
     const launched = await engine.launchStageWorker(run.projectKey, {

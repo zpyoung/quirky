@@ -92,16 +92,18 @@ describe('pipeline handoffs', () => {
     }
   )
 
-  it('starts nothing new after a failed check when the stage has no handoff', async () => {
+  it('waits for the owner after a failed check when the stage has no handoff', async () => {
     const f = new OneOffPipelineRun()
     await f.start({ continueSession: true })
     f.output = 'one failure'
     await f.handOver(0)
-    await f.answer('keep-trying', 'Try the parser')
+    await f.tick()
     expect(f.starts).toHaveLength(1)
-    expect(f.starts[0]?.prompt).not.toContain('handoffId')
+    await f.answer('keep-trying', 'Try the parser')
+    expect(f.starts).toHaveLength(2)
+    expect(f.starts[1]?.prompt).toContain('Try the parser')
+    expect(f.starts.map(({ prompt }) => prompt).join()).not.toContain('handoffId')
     expect(f.run.handoffTask).toBeUndefined()
-    expect(f.stage.decisions[0]).not.toHaveProperty('note')
     expect(f.attempts[0]?.policy).toEqual({
       requested: 'continue',
       effective: 'fresh',
@@ -377,6 +379,27 @@ describe('pipeline handoffs', () => {
     await f.tick()
     expect(f.starts.at(-1)?.role).toBe('work')
     expect(f.starts.at(-1)?.prompt).toContain('Empty input still fails.')
+  })
+
+  it('asks for each review without using up an attempt or taking a finished author for a lost one', async () => {
+    const f = new OneOffPipelineRun()
+    await f.start({ handoff: { policy: 'adaptive' }, gate: { kind: 'reviewer' } })
+    await f.handOver(0)
+    f.loseSession()
+    await f.tick()
+    expect(f.stage).toMatchObject({ attempts: 0, relaunches: 0 })
+    await f.reject(1, 'Empty input still fails.')
+    f.loseSession()
+    await f.tick()
+    expect(f.attempts.at(-1)?.policy.reason).not.toMatch(/attempt_unfinished|no_progress/)
+    await f.handOver(2)
+    await f.tick()
+    f.loseSession()
+    await f.tick()
+    expect(f.starts.map(({ role }) => role)).toEqual(['work', 'check', 'work', 'check', 'check'])
+    expect(f.stage).toMatchObject({ attempts: 0, relaunches: 1 })
+    await f.review(4, 'pass')
+    expect((await f.handOver(4)).outcome).toBe('passed')
   })
 
   it.each(['answered', 'lost'] as const)(

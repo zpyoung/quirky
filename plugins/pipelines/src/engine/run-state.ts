@@ -2,7 +2,7 @@ import type { ExecutionSnapshotStateResult, ReviewIdentity } from '@quirky/plugi
 import type { HandoffManifest, HandoffPolicy } from '@quirky/plugin-sdk/handoff'
 import type { RefereeRecord } from '@quirky/plugin-sdk/referee'
 import type { ArtifactRef } from '../contracts/replay-records-v2'
-import type { ScopeLease } from '../contracts/workstreams-scope-v1'
+import type { ScopeEvent, ScopeLease } from '../contracts/workstreams-scope-v1'
 import type {
   CastSelector,
   ModelFamily,
@@ -52,6 +52,8 @@ export type StageSessionBinding = {
   handoff?: Pick<HandoffManifest, 'id' | 'policy'> & { steering: string[] }
   /** Digest of the ID this reviewer was told to report with. */
   reportKey?: string
+  /** Its work was handed over and only lacks a review, which uses up no attempt. */
+  awaitsReview?: true
 }
 
 export type VerdictFinding = {
@@ -133,6 +135,8 @@ export type StageOutputSnapshot = {
   at: string
 }
 
+export type DeclaredTest = { memberKey: string; command: string; testFilePath: string }
+
 export type LockedTest = {
   memberKey: string
   hostId: string
@@ -169,8 +173,11 @@ export type StageDecisionRecord = {
   optionId: string | null
   degradedReasons?: string[]
   settledAt?: string
-  /** What the owner wrote with the answer, kept for the next session of a stage with a handoff. */
-  note?: string
+  /** What was written with the answer; absent when nothing was, and on older records. */
+  reply?: string
+  settledBy?: Extract<ScopeEvent, { kind: 'scope.decision.settled' }>['settledBy']
+  /** How many sessions the stage had when this was answered; absent on older records. */
+  sessionsWhenSettled?: number
 }
 
 /** A decision request saved before it is sent, until its card is recorded or refused. */
@@ -211,7 +218,7 @@ export type StageRunState = {
   gateResults: MemberGateCheckResult[]
   /** Per-member commands chosen for the latest check; absent when the gate names its own. */
   testCommands?: Record<string, MemberTestCommand>
-  declaredTest: { memberKey: string; command: string; testFilePath: string } | null
+  declaredTest: DeclaredTest | null
   lockedTest: LockedTest | null
   reproTestModifiedByFix: boolean
   outputs: Record<string, string>

@@ -41,6 +41,11 @@ function textItem(
   }
 }
 
+/** Other answers are not the owner's words, so they are never passed on as such. */
+function ownerReply({ reply, settledBy }: StageDecisionRecord): string | undefined {
+  return settledBy === 'owner' || settledBy === 'paired-device' ? reply : undefined
+}
+
 const ENDS_THE_STAGE: Record<string, true> = { approve: true, accept: true, skip: true, stop: true }
 
 /** What the owner answered that no session on this side has been given yet. */
@@ -62,7 +67,7 @@ export function undeliveredSteering(
       decision.state === 'settled' &&
       !delivered.has(decision.decisionId) &&
       !Object.hasOwn(ENDS_THE_STAGE, decision.optionId ?? '') &&
-      (decision.note !== undefined || decision.optionId === 'send-back')
+      (ownerReply(decision) !== undefined || decision.optionId === 'send-back')
   )
 }
 
@@ -121,7 +126,16 @@ function notesBefore(run: PipelineRunRecord, stage: PipelineStage): string | nul
   )
 }
 
-function testReferences(stage: PipelineStage, state: StageRunState, memberKey: string) {
+function testReferences(
+  stage: PipelineStage,
+  state: StageRunState,
+  memberKey: string,
+  side: StageSide
+) {
+  if (side !== 'check' && state.declaredTest) {
+    // an earlier agent of this stage chose this test, and a new one declares its own.
+    return []
+  }
   const { gate } = stage
   const command = gate.kind === 'evidence' ? evidenceGateCommand(gate, state, memberKey) : null
   const locked = state.lockedTest?.memberKey === memberKey ? state.lockedTest : null
@@ -179,6 +193,7 @@ export async function gatherStageHandoffItems(args: {
   stage: PipelineStage
   state: StageRunState
   member: ScopeMember
+  side: StageSide
   config: StageHandoff
   instructions: string
   steering: readonly StageDecisionRecord[]
@@ -207,10 +222,15 @@ export async function gatherStageHandoffItems(args: {
           )
         ]
       : []),
-    ...args.steering.map(({ decisionId, note }) =>
-      textItem(decisionId, 'steering', 'Owner', note ?? 'The owner sent this stage back.')
+    ...args.steering.map((decision) =>
+      textItem(
+        decision.decisionId,
+        'steering',
+        'Owner',
+        ownerReply(decision) ?? 'The owner sent this stage back.'
+      )
     ),
-    ...testReferences(stage, state, member.memberKey),
+    ...testReferences(stage, state, member.memberKey, args.side),
     ...failedChecks(state, member.memberKey),
     ...review.verified,
     ...stageInputs(run, stage, input),

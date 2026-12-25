@@ -16,6 +16,7 @@ import { changeReplayContent, readReplayPanel } from './worker-replay-settings'
 import { readTestCommandPreview, saveTestCommand } from './worker-test-commands'
 import { syncScopeEvents, syncScopeEventsBeforeAnswer } from './worker-scope-events'
 import { withinScopeSyncDeadline } from './scope-sync-deadline'
+import { advanceStageFromRequest } from './stage-advance-request'
 import { startWaitingOneOffStageAgents } from './one-off/one-off-stage-launch'
 import { readWaitingDiffs } from './replay/diff-capture'
 
@@ -331,12 +332,8 @@ async function handlePanelAction(context: Context, rawInput: unknown) {
       }
       case 'run.advance': {
         await syncScopeEventsBeforeAnswer(context, opened, projectKey)
-        const { engine } = buildRuntimeCoordinators(context, opened)
-        return await engine.advanceStage(projectKey, {
-          runId: z.string().parse(p.runId),
-          stageId: z.string().parse(p.stageId),
-          handoffNote: z.string().optional().parse(p.handoffNote)
-        })
+        const coordinators = buildRuntimeCoordinators(context, opened)
+        return await advanceStageFromRequest(opened.runs, coordinators, projectKey, p)
       }
       case 'run.stop': {
         const { engine } = buildRuntimeCoordinators(context, opened)

@@ -152,6 +152,7 @@ export function checkCouldNotRunReason(
   const unavailable = results.filter((result) => result.outcome === 'unavailable')
   const commands = new Set(unavailable.flatMap((result) => result.command ?? []))
   const [command] = commands
+  const wanted = unavailable.some((result) => result.check === 'test-fails-now') ? 'fail' : 'pass'
   const perMember = unavailable.map((result) => {
     const label =
       members.find((member) => member.memberKey === result.memberKey)?.label ?? result.memberKey
@@ -159,7 +160,7 @@ export function checkCouldNotRunReason(
     return `${label}${ran}: ${firstLine(result.diagnostic, 200)}`
   })
   return [
-    `Quirky could not run ${command && commands.size === 1 ? `"${command}"` : 'the check'} in these projects, so it did not see their tests pass.`,
+    `Quirky could not run ${command && commands.size === 1 ? `"${command}"` : 'the check'} in these projects, so it did not see their tests ${wanted}.`,
     ...perMember
   ].join(' ')
 }
