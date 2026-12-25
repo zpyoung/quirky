@@ -168,6 +168,8 @@ export type AgentJournalToolCallItem = NativeChatToolMetadata & {
 export type AgentJournalDiffItem = {
   kind: 'diff'
   path: string
+  /** Every file of a change to several, whose `path` may be only their count. */
+  paths?: string[]
   patch: AgentJournalBoundedPayload
 }
 

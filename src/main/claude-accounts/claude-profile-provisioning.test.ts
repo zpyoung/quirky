@@ -309,6 +309,61 @@ describe('Claude profile refresh from the default home', () => {
       mcpServers: { shared: { command: 'default' }, mine: { command: 'mine' } }
     })
   })
+  it('keeps what the account recorded in a folder the default home also knows', async () => {
+    const f = fixture()
+    // Claude writes the empty lists and `false` flags into every folder entry it creates.
+    const untouched = {
+      allowedTools: [],
+      mcpServers: {},
+      enabledMcpjsonServers: [],
+      disabledMcpjsonServers: [],
+      hasTrustDialogAccepted: true,
+      hasClaudeMdExternalIncludesApproved: false,
+      hasClaudeMdExternalIncludesWarningShown: false
+    }
+    const recorded = {
+      allowedTools: ['Bash(ls:*)'],
+      mcpServers: { mine: { command: 'mine', env: { TOKEN: 'secret' } } },
+      enabledMcpjsonServers: ['on'],
+      disabledMcpjsonServers: ['off'],
+      hasTrustDialogAccepted: true,
+      hasClaudeMdExternalIncludesApproved: true,
+      hasClaudeMdExternalIncludesWarningShown: true
+    }
+    f.json(join(f.userHome, '.claude.json'), {
+      projects: {
+        '/untouched': untouched,
+        '/both': {
+          ...untouched,
+          allowedTools: ['Read'],
+          mcpServers: { shared: { command: 'default' } },
+          enabledMcpjsonServers: ['off', 'new'],
+          disabledMcpjsonServers: ['on']
+        }
+      }
+    })
+    f.json(join(f.profileHome, '.claude.json'), {
+      oauthAccount: LOGIN,
+      projects: {
+        '/untouched': recorded,
+        '/both': {
+          ...recorded,
+          mcpServers: { ...recorded.mcpServers, shared: { command: 'account' } }
+        }
+      }
+    })
+    await provision(f)
+    expect(f.read(join(f.profileHome, '.claude.json')).projects).toEqual({
+      '/untouched': recorded,
+      '/both': {
+        ...recorded,
+        allowedTools: ['Bash(ls:*)', 'Read'],
+        mcpServers: { ...recorded.mcpServers, shared: { command: 'default' } },
+        enabledMcpjsonServers: ['on', 'new']
+      }
+    })
+    expect((await provision(f)).surfaces['.claude.json']).toBe('unchanged')
+  })
   it('skips the state write while Claude holds its lock and records nothing for it', async () => {
     const f = fixture()
     f.json(join(f.userHome, '.claude.json'), { theme: 'dark' })

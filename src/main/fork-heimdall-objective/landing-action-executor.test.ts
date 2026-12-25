@@ -1,4 +1,4 @@
-import { chmod, readFile, writeFile } from 'node:fs/promises'
+import { chmod, mkdir, readFile, symlink, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { makeAttemptFingerprint } from '../../shared/fork-heimdall/attempt-fingerprint'
@@ -26,7 +26,12 @@ import {
   executeOpenHostedReview,
   executePushRef
 } from './landing-action-executor'
-import { createLandingRepositoryFixture, git, gitText } from './objective-git-test-fixtures'
+import {
+  commitAll,
+  createLandingRepositoryFixture,
+  git,
+  gitText
+} from './objective-git-test-fixtures'
 import { cleanupTemporaryDirectories } from './objective-temp-workspace-test-fixtures'
 import type { ObjectiveForgeAccess } from './objective-forge-access'
 import { objectiveRemoteRefState } from './landing-git-state'
@@ -365,6 +370,165 @@ describe('landing action executor Git effects', () => {
     expect(await readFile(join(fixture.root, 'outside.txt'), 'utf8')).toBe('outside staged\n')
   })
 
+  it.each([
+    {
+      command: 'git rm',
+      args: ['rm', '--', 'src/result.txt'],
+      committed: 'D\tsrc/result.txt'
+    },
+    {
+      command: 'git mv',
+      args: ['mv', '--', 'src/result.txt', 'src/renamed.txt'],
+      committed: 'R100\tsrc/result.txt\tsrc/renamed.txt'
+    }
+  ])('lands an uncommitted $command', async ({ args, committed }) => {
+    const fixture = await repositoryFixture()
+    await git(fixture.root, args)
+    const contentIdentity = await computeWorkspaceContentIdentity(fixture.target)
+
+    const outcome = await executeCommitLocalBranch({
+      action: await commitAction(fixture, contentIdentity),
+      binding: binding(fixture, 'committed-local-branch'),
+      context: context(fixture, contentIdentity, 'committed-local-branch'),
+      objectiveStore: fixture.store,
+      forge: noForge
+    })
+
+    expect(outcome).toMatchObject({ effect: 'landed', result: { kind: 'commit-recorded' } })
+    expect(await gitText(fixture.root, ['show', '--format=', '--name-status', '-M', 'HEAD'])).toBe(
+      committed
+    )
+    expect(await gitText(fixture.root, ['status', '--short'])).toBe('')
+  })
+
+  it.each([
+    {
+      replacement: 'a compatibility symlink',
+      replaceDirectory: async (root: string) => {
+        await git(root, ['mv', '--', 'src/dir', 'src/new'])
+        await symlink('new', join(root, 'src', 'dir'))
+      }
+    },
+    {
+      replacement: 'a nested repository',
+      replaceDirectory: async (root: string) => {
+        const nested = join(root, 'src', 'dir')
+        await git(root, ['rm', '-r', '--', 'src/dir'])
+        await git(root, ['init', nested])
+        await git(nested, ['config', 'user.name', 'Objective Landing Test'])
+        await git(nested, ['config', 'user.email', 'objective@example.test'])
+        await git(nested, ['config', 'commit.gpgsign', 'false'])
+        await writeFile(join(nested, 'moved.txt'), 'moved\n')
+        await commitAll(nested, 'vendored')
+      }
+    }
+  ])(
+    'refuses to commit a directory replaced by $replacement that still reaches the old paths',
+    async ({ replaceDirectory }) => {
+      const fixture = await repositoryFixture()
+      await mkdir(join(fixture.root, 'src', 'dir'))
+      await writeFile(join(fixture.root, 'src', 'dir', 'moved.txt'), 'moved\n')
+      await commitAll(fixture.root, 'add directory')
+      await replaceDirectory(fixture.root)
+      await git(fixture.root, ['add', '--all'])
+      const contentIdentity = await computeWorkspaceContentIdentity(fixture.target)
+      const action = await commitAction(fixture, contentIdentity)
+      const staged = await gitText(fixture.root, ['ls-files', '--stage'])
+
+      const outcome = await executeCommitLocalBranch({
+        action,
+        binding: binding(fixture, 'committed-local-branch'),
+        context: context(fixture, contentIdentity, 'committed-local-branch'),
+        objectiveStore: fixture.store,
+        forge: noForge
+      })
+
+      expect(outcome).toEqual({
+        effect: 'not-landed',
+        reason: 'removed-path-still-on-disk',
+        result: { path: 'src/dir/moved.txt' }
+      })
+      expect(await gitText(fixture.root, ['rev-parse', 'HEAD'])).toBe(action.headSha)
+      expect(await gitText(fixture.root, ['ls-files', '--stage'])).toBe(staged)
+      expect(fixture.store.project(WATCHER_ID).landing).toEqual([])
+    }
+  )
+
+  it('does not commit a newly ignored file back into tracking after git rm --cached', async () => {
+    const fixture = await repositoryFixture()
+    await git(fixture.root, ['rm', '--cached', '--', 'src/result.txt'])
+    await writeFile(join(fixture.root, 'src', '.gitignore'), 'result.txt\n')
+    const contentIdentity = await computeWorkspaceContentIdentity(fixture.target)
+    const action = await commitAction(fixture, contentIdentity)
+
+    await expect(
+      executeCommitLocalBranch({
+        action,
+        binding: binding(fixture, 'committed-local-branch'),
+        context: context(fixture, contentIdentity, 'committed-local-branch'),
+        objectiveStore: fixture.store,
+        forge: noForge
+      })
+    ).rejects.toThrow()
+    expect(await gitText(fixture.root, ['rev-parse', 'HEAD'])).toBe(action.headSha)
+    expect(await gitText(fixture.root, ['ls-files', '--', 'src/result.txt'])).toBe('')
+  })
+
+  it('records the existing HEAD when an in-place implementer already committed its work', async () => {
+    const fixture = await repositoryFixture()
+    await writeFile(join(fixture.root, 'src', 'result.txt'), 'committed by the agent\n')
+    const agentCommit = await commitAll(fixture.root, 'agent commit')
+    const contentIdentity = await computeWorkspaceContentIdentity(fixture.target)
+
+    await expect(
+      executeCommitLocalBranch({
+        action: await commitAction(fixture, contentIdentity),
+        binding: binding(fixture, 'committed-local-branch'),
+        context: context(fixture, contentIdentity, 'committed-local-branch'),
+        objectiveStore: fixture.store,
+        forge: noForge
+      })
+    ).resolves.toMatchObject({
+      effect: 'landed',
+      result: { kind: 'commit-recorded', commitSha: agentCommit, contentIdentity }
+    })
+    expect(await gitText(fixture.root, ['rev-parse', 'HEAD'])).toBe(agentCommit)
+    expect(
+      fixture.store.landingRow(WATCHER_ID, 'committed-local-branch', contentIdentity)
+    ).toMatchObject({
+      revisionId: fixture.revisionId,
+      commitSha: agentCommit,
+      treeOid: await gitText(fixture.root, ['rev-parse', 'HEAD^{tree}']),
+      branch: 'main'
+    })
+  })
+
+  it('commits the rest of a rename that the agent only half committed', async () => {
+    const fixture = await repositoryFixture()
+    await git(fixture.root, ['mv', '--', 'src/result.txt', 'src/renamed.txt'])
+    await git(fixture.root, ['commit', '-m', 'agent commit', '--', 'src/renamed.txt'])
+    const agentCommit = await gitText(fixture.root, ['rev-parse', 'HEAD'])
+    const contentIdentity = await computeWorkspaceContentIdentity(fixture.target)
+
+    const outcome = await executeCommitLocalBranch({
+      action: await commitAction(fixture, contentIdentity),
+      binding: binding(fixture, 'committed-local-branch'),
+      context: context(fixture, contentIdentity, 'committed-local-branch'),
+      objectiveStore: fixture.store,
+      forge: noForge
+    })
+
+    const landedCommit = await gitText(fixture.root, ['rev-parse', 'HEAD'])
+    expect(await gitText(fixture.root, ['rev-parse', 'HEAD^'])).toBe(agentCommit)
+    expect(await gitText(fixture.root, ['ls-tree', '--name-only', 'HEAD', 'src/'])).toBe(
+      'src/renamed.txt'
+    )
+    expect(outcome).toMatchObject({
+      effect: 'landed',
+      result: { kind: 'commit-recorded', commitSha: landedCommit }
+    })
+  })
+
   it('reports nothing to commit when only an outside-territory path is dirty', async () => {
     const fixture = await repositoryFixture()
     await writeFile(join(fixture.root, 'outside.txt'), 'outside only\n')
@@ -454,6 +618,73 @@ describe('landing action executor Git effects', () => {
 
     expect(outcome).toMatchObject({ effect: 'landed', result: { kind: 'commit-recorded' } })
     expect(await gitText(fixture.root, ['log', '-1', '--format=%B'])).toContain(trailer)
+    expect(fixture.store.project(WATCHER_ID).landing).toHaveLength(1)
+  })
+
+  it('does not record a landing whose commit left territory changes behind', async () => {
+    const fixture = await repositoryFixture()
+    await writeFile(join(fixture.root, 'src', 'result.txt'), 'left behind\n')
+    const contentIdentity = await computeWorkspaceContentIdentity(fixture.target)
+    const action = await commitAction(fixture, contentIdentity)
+    const hook = join(fixture.root, '.git', 'hooks', 'pre-commit')
+    await writeFile(
+      hook,
+      `#!/bin/sh\nset -e\ncommit="$(git commit-tree 'HEAD^{tree}' -p HEAD -m 'Partial commit' -m ${JSON.stringify(`Quirky-Heimdall-Attempt: ${action.attemptTrailer}`)})"\ngit update-ref HEAD "$commit"\nexit 17\n`
+    )
+    await chmod(hook, 0o755)
+
+    const outcome = await executeCommitLocalBranch({
+      action,
+      binding: binding(fixture, 'committed-local-branch'),
+      context: context(fixture, contentIdentity, 'committed-local-branch'),
+      objectiveStore: fixture.store,
+      forge: noForge
+    })
+
+    expect(outcome).toMatchObject({
+      effect: 'landed',
+      result: {
+        kind: 'commit-attribution-skipped',
+        reason: 'territory-not-fully-committed',
+        uncommittedTerritoryPaths: ['src/result.txt']
+      }
+    })
+    expect(fixture.store.project(WATCHER_ID).landing).toEqual([])
+  })
+
+  it('records a landing beside a drifted submodule that git config hides', async () => {
+    const fixture = await repositoryFixture()
+    await writeFile(join(fixture.root, 'outside.txt'), 'second commit\n')
+    await commitAll(fixture.root, 'second commit')
+    await git(fixture.root, [
+      '-c',
+      'protocol.file.allow=always',
+      'submodule',
+      'add',
+      '--name',
+      'vendor',
+      fixture.root,
+      'src/vendor'
+    ])
+    await git(fixture.root, ['config', '-f', '.gitmodules', 'submodule.vendor.ignore', 'all'])
+    await git(fixture.root, ['add', '--', '.gitmodules'])
+    await git(fixture.root, ['commit', '-m', 'add submodule'])
+    await git(join(fixture.root, 'src', 'vendor'), ['checkout', '--detach', 'HEAD~1'])
+    await writeFile(join(fixture.root, 'src', 'result.txt'), 'landed\n')
+    const contentIdentity = await computeWorkspaceContentIdentity(fixture.target)
+
+    const outcome = await executeCommitLocalBranch({
+      action: await commitAction(fixture, contentIdentity),
+      binding: binding(fixture, 'committed-local-branch'),
+      context: context(fixture, contentIdentity, 'committed-local-branch'),
+      objectiveStore: fixture.store,
+      forge: noForge
+    })
+
+    expect(await gitText(fixture.root, ['diff', '--name-only', '--ignore-submodules=dirty'])).toBe(
+      'src/vendor'
+    )
+    expect(outcome).toMatchObject({ effect: 'landed', result: { kind: 'commit-recorded' } })
     expect(fixture.store.project(WATCHER_ID).landing).toHaveLength(1)
   })
 

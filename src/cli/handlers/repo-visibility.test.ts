@@ -14,7 +14,7 @@ describe('repo set', () => {
   }
 
   function run(args: string[]) {
-    const parsed = parseArgs(['repo', 'set', ...args])
+    const parsed = parseArgs(['repo', 'set', ...args], undefined, CORE_COMMAND_SPECS)
     validateCommandAndFlags(CORE_COMMAND_SPECS, parsed)
     return dispatch(parsed.commandPath, {
       flags: parsed.flags,

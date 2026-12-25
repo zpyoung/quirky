@@ -37,7 +37,7 @@ function repoOf(store: Store): Repo {
 
 function createFixture() {
   const store = createStore()
-  store.addRepo(API)
+  store.addRepo({ ...API })
   store.setWorktreeMeta(FEATURE, { tags: ['mine'] })
   store.setWorktreeMeta(FIX, { displayName: 'fix' })
   const resolveRepo = async (): Promise<Repo> => repoOf(store)

@@ -126,6 +126,15 @@ export const WORKSTREAM_TOOL_CATALOG = {
       }
     },
     {
+      name: 'workstreams_decision_pass',
+      description: 'Pass a decision waiting on the liaison to the owner.',
+      inputSchema: {
+        type: 'object',
+        required: ['id', 'decisionId'],
+        properties: { id: { type: 'string' }, decisionId: { type: 'string' } }
+      }
+    },
+    {
       name: 'workstreams_rule_add',
       description: 'Add a standing rule for liaison decision handling.',
       inputSchema: {

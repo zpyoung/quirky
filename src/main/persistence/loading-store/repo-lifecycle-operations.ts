@@ -188,7 +188,9 @@ export function getRepoOrderOperations(
 ): RepoOrderPersistenceOperations {
   owner[repoLifecycleOperationsContext].runtime.repoOrderOperations ??=
     new RepoOrderPersistenceOperations({
-      state: owner[repoLifecycleOperationsContext].runtime.state,
+      get state() {
+        return owner[repoLifecycleOperationsContext].runtime.state
+      },
       syncProjectHostSetupCompatibilityState: () => syncProjectHostSetupCompatibilityState(owner),
       scheduleSave: () => scheduleSave(owner[repoLifecycleOperationsContext].scheduling)
     })
@@ -233,7 +235,9 @@ export function getRepoUpdateOperations(
 ): RepoUpdatePersistenceOperations {
   owner[repoLifecycleOperationsContext].runtime.repoUpdateOperations ??=
     new RepoUpdatePersistenceOperations({
-      state: owner[repoLifecycleOperationsContext].runtime.state,
+      get state() {
+        return owner[repoLifecycleOperationsContext].runtime.state
+      },
       bumpLocalWorktreeScanGeneration,
       syncProjectHostSetupCompatibilityState: () => syncProjectHostSetupCompatibilityState(owner),
       scheduleSave: () => scheduleSave(owner[repoLifecycleOperationsContext].scheduling),
@@ -257,7 +261,9 @@ export function getProjectHostSetupOperations(
 ): ProjectHostSetupPersistenceOperations {
   owner[repoLifecycleOperationsContext].runtime.projectHostSetupOperations ??=
     new ProjectHostSetupPersistenceOperations({
-      state: owner[repoLifecycleOperationsContext].runtime.state,
+      get state() {
+        return owner[repoLifecycleOperationsContext].runtime.state
+      },
       updateRepo: (target, updates) => owner.updateRepo(target, updates),
       scheduleSave: () => scheduleSave(owner[repoLifecycleOperationsContext].scheduling)
     })
