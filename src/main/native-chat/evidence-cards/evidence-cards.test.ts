@@ -17,6 +17,7 @@ import type {
 } from '../../../shared/native-chat-types'
 import { backgroundTaskJournalBody } from '../../../shared/native-chat-background-task-row'
 import { subagentFallbackText } from '../../../shared/native-chat-subagent-items'
+import { structuredAgentSessionCommandTurn } from '../../../shared/structured-agent-session-command-turn-identity'
 import {
   verificationChecklistBody,
   type VerificationItem
@@ -170,12 +171,12 @@ async function openChat(sessionId = 'chat') {
     },
     finish: () => turnIs('completed'),
     stop: () => turnIs('completed', { state: 'interrupted', outcome: 'cancellation' }),
-    /** The person types a command that an extension answers without an agent run. */
-    command: async (name: string) => {
+    /** The person types a command, which its turn says in one of two ways. */
+    command: async (name: string, says: Partial<AgentJournalTurnLifecycle>) => {
       const before = turn
       turn = name
-      await turnIs('running', { commandOnly: true })
-      await turnIs('completed', { commandOnly: true })
+      await turnIs('running', says)
+      await turnIs('completed', says)
       turn = before
     },
     show: async (report: object = PROGRESS, callId = `call-${turn}`) => {
@@ -457,7 +458,9 @@ it('goes on past a command that started no agent run', async () => {
   const stopped = chat.says()
   expect(stopped.view).toContain('The agent was stopped')
 
-  await chat.command('/quirky-tools')
+  await chat.command('/quirky-tools', { commandOnly: true })
+  const { turnId } = structuredAgentSessionCommandTurn('/compact')
+  await chat.command('/compact', { turnId })
   await elapse(600)
   expect(chat.says()).toEqual(stopped)
   await chat.restart()

@@ -2,6 +2,7 @@ import { agentJournalSubmissionKey } from '../../../shared/agent-session-journal
 import { isRootAgentJournalItem } from '../../../shared/agent-session-journal-producer'
 import type { AgentJournalTurnLifecycle } from '../../../shared/agent-session-journal-types'
 import { readAgentJournalTurn } from '../../../shared/agent-session-turn-record'
+import { isStructuredAgentSessionCommandTurnId } from '../../../shared/structured-agent-session-command-turn-identity'
 import type { TurnObserverJournal } from '../agent-session-wire/structured-agent-session-turn-observer'
 
 type RequestTurn = { itemId: string; turn: AgentJournalTurnLifecycle }
@@ -15,7 +16,7 @@ export type RequestTurns = {
 
 /** Each message a person sent that opened a turn, oldest first, with the turns that worked on it.
  *  One of `operationIds` carries a correction, and a turn the agent opened itself carries nothing
- *  new, so both belong to the request before. A turn that only ran a command belongs to none: it is
+ *  new, so both belong to the request before. A turn that only ran a command, `/compact` among them, belongs to none: it is
  *  no new request, and its end says nothing of how the agent's run ended. */
 export function userRequests(
   journal: Pick<TurnObserverJournal, 'visitItemsWithLinkage'>,
@@ -30,7 +31,7 @@ export function userRequests(
       return
     }
     const { startedBy, userItemId, commandOnly } = turn
-    if (commandOnly) {
+    if (commandOnly || isStructuredAgentSessionCommandTurnId(turn.turnId)) {
       before = turn
       return
     }

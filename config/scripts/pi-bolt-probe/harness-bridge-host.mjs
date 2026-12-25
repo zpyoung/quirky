@@ -59,6 +59,8 @@ export { PluginLanguageNavigation } from './src/main/plugins/plugin-language-nav
 export { createHostViews } from './src/main/native-chat/agent-session-wire/structured-agent-session-view-publishing'
 export { projectChatTurns } from './src/renderer/src/components/chat/chat-turns'
 export { projectStructuredItemsToNativeChat } from './src/shared/structured-agent-session-projection'
+export { structuredAgentSessionCommandTurn } from './src/shared/structured-agent-session-command-turn-identity'
+export { agentJournalSubmissionKey } from './src/shared/agent-session-journal-item-key'
 `
 
 // What an older Quirky does with a plugin folder, and how its clients read a chat.
@@ -609,23 +611,19 @@ export async function openHost(
       /** Compacts as a person's /compact does, on the turn the host opens for it. */
       async compact() {
         messages += 1
-        const turnId = `compact-${messages}`
-        const identity = (id) => ({ provider: 'quirky', clientMessageId: id })
-        const running = { kind: 'turn', turnId, state: 'running' }
-        rig.journal.appendItem(identity(turnId), running, {
+        const clientMessageId = `message-${messages}`
+        const turn = host.structuredAgentSessionCommandTurn(clientMessageId)
+        const { turnId } = turn
+        const userItemId = host.agentJournalSubmissionKey(clientMessageId)
+        const running = { kind: 'turn', turnId, state: 'running', userItemId }
+        rig.journal.appendItem(turn.identity, running, {
           fence: 1,
           turnScope: { kind: 'thread' }
         })
         const outcome = await adapter.compact({
           sessionId,
           fence: 1,
-          command: {
-            clientMessageId: turnId,
-            turnId,
-            identity: identity(turnId),
-            resultIdentity: identity(`${turnId}-result`),
-            running
-          }
+          command: { clientMessageId, ...turn, running }
         })
         assert.equal(outcome.state, 'accepted')
         await eventually('the compaction to end', async () =>

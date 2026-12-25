@@ -275,7 +275,7 @@ export const evidenceCardCases = [
   },
   {
     title: 'a command leaves the card of the request alone unless it starts the agent',
-    chat: { ownExtension: STARTS_THE_AGENT },
+    chat: { ownExtension: STARTS_THE_AGENT, keepRecentTokens: 1 },
     reply: inTurn({ track: [shows(PROGRESS, 'card')] }),
     async run(chat) {
       await chat.decide('extension', ON)
@@ -292,8 +292,13 @@ export const evidenceCardCases = [
       await chat.append('other', delegated('other', 'completed', { settledAt: 2 }))
       await cardSays(chat, 'Delegated work: 1 of 2 finished, 1 running')
       assert.equal(chat.requests().length, requests)
+      const after = (await cards(chat)).at(-1)
+      await chat.compact()
+      await settle()
+      assert.deepEqual(await cards(chat), [after])
 
-      await chat.send('/start-over', () => chat.requests().length > requests)
+      const { length: before } = chat.requests()
+      await chat.send('/start-over', () => chat.requests().length > before)
       await cardSays(chat, '1 unavailable', 'ended when you sent another message')
     }
   },
