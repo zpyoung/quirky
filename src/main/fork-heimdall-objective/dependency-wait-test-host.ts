@@ -354,6 +354,7 @@ export async function createDependencyWaitHost(options: {
     worktrees,
     revisionId: plan.revisionId,
     tick,
+    recover: recoverAttempts,
     ledger,
     watcher,
     runtime,

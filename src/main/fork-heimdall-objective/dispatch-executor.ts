@@ -46,7 +46,11 @@ import type { ObjectiveStore } from './objective-store'
 import { implementerOwnershipPrompt, reviewerOwnershipPrompt } from './ownership-role-prompt'
 import { objectiveResultDigest, type ObjectiveSnapshotBinding } from './execution-context'
 import { ObjectiveEnrolledWorkspaceDirtyError } from './enrolled-workspace-dirty-check'
-import { claimDependencyWait, continuedDependencyWait } from './dependency-resume-workspace'
+import {
+  claimDependencyWait,
+  continuedDependencyWait,
+  SuspendedEditsConflictError
+} from './dependency-resume-workspace'
 import { implementerDependencyPrompt } from './dependency-role-prompt'
 import { dispatchConflictContext } from './dispatch-conflict-context'
 import type { StoredDependencyWait } from './objective-store-dependency-waits'
@@ -428,9 +432,12 @@ export async function executeObjectiveDispatch(args: {
     await saveDispatchFailure(args.objectiveStore, prepared, args.context)
     return {
       effect: 'not-landed',
-      // a Zod validation failure (e.g. saving an oversized dispatch task snapshot) is deterministic
-      // and won't clear on retry, unlike an infra failure
-      failureClass: error instanceof z.ZodError ? 'criteria' : 'infra',
+      // a Zod validation failure (e.g. saving an oversized dispatch task snapshot) or an edit conflict
+      // is deterministic and won't clear on retry, unlike an infra failure
+      failureClass:
+        error instanceof z.ZodError || error instanceof SuspendedEditsConflictError
+          ? 'criteria'
+          : 'infra',
       reason: error instanceof Error ? error.message : String(error)
     }
   }

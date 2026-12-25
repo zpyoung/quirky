@@ -1,13 +1,15 @@
 import { renameSync } from 'node:fs'
+import { writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { decideObjective } from '../../shared/fork-heimdall-objective/decision'
 import type { ObjectivePlanTask } from '../../shared/fork-heimdall-objective/plan-schema'
 import {
   createDependencyWaitHost,
   dependencyRequest,
   type TickResult
 } from './dependency-wait-test-host'
-import { git, gitText } from './objective-git-test-fixtures'
+import { commitAll, git, gitText } from './objective-git-test-fixtures'
 import { cleanupTemporaryDirectories } from './objective-temp-workspace-test-fixtures'
 import { planTask } from './requirement-tracking-test-host'
 
@@ -61,6 +63,39 @@ async function resumableHost() {
 
 function claimAgain(host: Host): boolean {
   return host.objectiveStore.dependencyWaits.claim(`${host.revisionId}:a:w1`, 'another-attempt', 1)
+}
+
+async function commitOwnEdit(host: Host): Promise<void> {
+  await writeFile(join(host.root, 'src/a.ts'), 'from the owner\n')
+  await commitAll(host.root, 'Own edit')
+}
+
+async function ownerIsAskedAboutConflict(host: Host): Promise<void> {
+  expect(decideObjective(await host.read(), host.ledger(), true)).toMatchObject({
+    deviation: {
+      kind: 'node-failed',
+      taskKey: 'a',
+      summary: expect.stringContaining('Paths: src/a.ts')
+    }
+  })
+}
+
+/** Also after the clean start failed by itself: its automatic retry must not bring the edits back. */
+async function startsOverAndFinishes(host: Host): Promise<void> {
+  const before = host.dispatchesOf('a').length
+  await host.tick({ answer: { kind: 'retry-node', taskKey: 'a' } })
+  await host.fail('a')
+  await host.run()
+  const retries = host.dispatchesOf('a').slice(before)
+  expect(retries).toHaveLength(2)
+  for (const { prompt, target } of retries) {
+    expect(prompt).not.toContain('RESUMED TASK')
+    expect(await gitText(target.workspacePath, ['show', 'HEAD:src/a.ts'])).toBe('from the owner')
+  }
+  await host.finish('a', { files: { 'src/a.ts': 'both\n' } })
+  await host.tick()
+  await host.tick()
+  expect(await host.enrolledFile('src/a.ts')).toBe('both')
 }
 
 async function untilApproval(host: Host): Promise<TickResult> {
@@ -262,6 +297,70 @@ describe('suspended objective tasks across restarts and lost authority', () => {
     expect(prompt).toContain('CONFLICT')
     expect(await gitText(target.workspacePath, ['show', 'HEAD:src/a.ts'])).toBe('half of a')
     expect(await host.enrolledFile('src/a.ts')).toBe('from b')
+  })
+
+  it("asks when the saved edits conflict with the owner's own commit, then starts over", async () => {
+    const host = await suspendedHost()
+    const [{ target }] = host.dispatchesOf('a')
+    await commitOwnEdit(host)
+    await host.finish('b', B_DONE)
+    await host.tick()
+    await host.tick()
+    expect(await host.tick()).toMatchObject({
+      action: { kind: 'dispatch-node', taskKey: 'a' },
+      outcome: { effect: 'not-landed', reason: expect.stringContaining('src/a.ts') }
+    })
+    expect(host.dispatchesOf('a')).toHaveLength(1)
+    await ownerIsAskedAboutConflict(host)
+    // the failed worktree is all that keeps the edits
+    expect(await gitText(target.workspacePath, ['show', 'HEAD:src/a.ts'])).toBe('half of a')
+    await startsOverAndFinishes(host)
+  })
+
+  it("asks about the owner's commit also when the host stopped before it recorded that", async () => {
+    const host = await suspendedHost()
+    await commitOwnEdit(host)
+    await host.finish('b', B_DONE)
+    await host.tick()
+    await host.tick()
+    expect((await host.tick({ crash: true })).action).toMatchObject({ taskKey: 'a' })
+    host.restart()
+    await host.recover()
+    await ownerIsAskedAboutConflict(host)
+    expect(host.dispatchesOf('a')).toHaveLength(1)
+  })
+
+  it("starts over when a resumed task's result conflicts with the owner's own commit", async () => {
+    const host = await resumableHost()
+    await host.run()
+    await commitOwnEdit(host)
+    await host.finish('a', { filesModified: ['src/a.ts'] })
+    expect((await host.tick()).action?.kind).toBe('ingest-report')
+    expect(await host.tick()).toMatchObject({
+      action: { kind: 'apply-node' },
+      outcome: { reason: 'objective-node-apply-conflict' }
+    })
+    await ownerIsAskedAboutConflict(host)
+    await startsOverAndFinishes(host)
+  })
+
+  it('still restores edits that were saved after such a conflict was settled', async () => {
+    const host = await parallelHost()
+    await commitOwnEdit(host)
+    await host.finish('a', { files: { 'src/a.ts': 'from a\n' } })
+    await host.tick()
+    await host.tick()
+    await ownerIsAskedAboutConflict(host)
+    await host.tick({ answer: { kind: 'retry-node', taskKey: 'a' } })
+    await host.finish('a', { files: { 'src/a.ts': 'half of a\n' }, ...REQUEST_B })
+    await host.finish('b', B_DONE)
+    await host.run()
+    // a retry of the resumed worker looks for earlier conflicts, the resume itself does not
+    await host.fail('a')
+    await host.run()
+    const { target, prompt } = host.worker('a')
+    expect(prompt).toContain('RESUMED TASK')
+    expect(await gitText(target.workspacePath, ['show', 'HEAD:src/a.ts'])).toBe('half of a')
   })
 
   it('never resumes a task the plan dropped, amended or replaced', async () => {

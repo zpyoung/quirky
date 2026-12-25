@@ -17,6 +17,7 @@ import {
   claimDependencyWait,
   holdsSuspendedEdits,
   restoreSuspendedEdits,
+  SuspendedEditsConflictError,
   untouchedSuspendedWorkspace
 } from './dependency-resume-workspace'
 import type { StoredDependencyWait } from './objective-store-dependency-waits'
@@ -398,7 +399,14 @@ export async function prepareObjectiveDispatchWorkspace(args: {
       })
     } catch (error) {
       await args.context.lease.assertHeld()
-      args.objectiveStore.saveDispatch({ ...record, state: 'failed', setupState: 'retained' })
+      args.objectiveStore.saveDispatch({
+        ...record,
+        state: 'failed',
+        setupState: 'retained',
+        ...(error instanceof SuspendedEditsConflictError
+          ? { conflictPaths: error.conflictPaths }
+          : {})
+      })
       throw error
     }
   }

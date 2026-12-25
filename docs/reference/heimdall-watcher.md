@@ -954,6 +954,10 @@ The worker does what it can without the other task, then adds one key to its nor
   provider. The new worker keeps the approval, retry count, turns and time of the task. It starts on the
   current branch with the saved edits on top and gets a short handoff. If three resumes fail to start,
   `retry-node` uses the same wake. Edits that no longer apply go through `resolving-conflict`.
+- **Conflicts with your own commit.** If no applied task made the conflicting change, the task ends
+  `failed` with the paths and takes the normal node-failure path, without automatic retries. That holds
+  for the saved edits and for the resumed task's result. Every later retry starts on the current branch
+  without the saved edits. The failed worktree keeps them for inspection.
 - **Failed provider.** It follows its own retries and failure decision; the waiting task keeps waiting.
 - **Shared workspace.** A folder, or a run at cap 1, has nowhere to set edits aside. They stay in place
   and no other task starts. If the provider is done the task goes on; otherwise it needs a decision.

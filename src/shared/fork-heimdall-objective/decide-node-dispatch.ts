@@ -69,7 +69,7 @@ export function decideObjectiveNodeDispatch(args: {
   const finishedTaskKeys = nodes
     .filter((node) => node.state === 'succeeded' || node.state === 'replanned')
     .map((node) => node.taskKey)
-  // a failed task can have a live owner retry or a last conflict resolver still writing
+  // a failed or suspended task can have a live retry, resume or last conflict resolver still writing
   const inFlightTaskKeys = objectiveInFlightTaskKeys(ledger, revisionId)
   const conflictSchedule = parallel
     ? deriveObjectiveConflictSchedule({
@@ -80,10 +80,12 @@ export function decideObjectiveNodeDispatch(args: {
         revisionId,
         stoppedTaskKeys: new Set([
           ...finishedTaskKeys,
-          ...[...args.failedTaskKeys].filter((taskKey) => !inFlightTaskKeys.has(taskKey)),
+          ...[
+            ...args.failedTaskKeys,
+            ...objectiveSuspendedTasks(snapshot.world, revisionId).keys()
+          ].filter((taskKey) => !inFlightTaskKeys.has(taskKey)),
           ...retryableTaskKeys,
-          ...args.amendedDispatches.keys(),
-          ...objectiveSuspendedTasks(snapshot.world, revisionId).keys()
+          ...args.amendedDispatches.keys()
         ]),
         readyTaskKeys
       })

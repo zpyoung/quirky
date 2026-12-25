@@ -1,4 +1,5 @@
 import type { LeaseGuard } from '../../shared/fork-heimdall/kind-contract'
+import { unattributedConflictSummary } from '../../shared/fork-heimdall-objective/node-failure-context'
 import type { ObjectiveAction } from '../../shared/fork-heimdall-objective/objective-actions'
 import type { ObjectiveDispatchRecord } from '../../shared/fork-heimdall-objective/parallel-types'
 import { conflictingAppliedDispatches } from './conflicting-dispatch-attribution'
@@ -8,6 +9,37 @@ import type { ObjectiveStore } from './objective-store'
 import type { StoredDependencyWait } from './objective-store-dependency-waits'
 
 type DispatchNodeAction = Extract<ObjectiveAction, { kind: 'dispatch-node' }>
+
+/** Only the owner can settle this: no applied task made the change that the saved edits run into. */
+export class SuspendedEditsConflictError extends Error {
+  readonly conflictPaths: string[]
+
+  constructor(paths: readonly string[]) {
+    const conflictPaths = paths.slice(0, OBJECTIVE_MERGE_TRAIN_MAX_PATHS)
+    super(
+      `The suspended task's saved edits conflict with changes on the enrolled branch that no applied node made. Paths: ${conflictPaths.join(', ')}.`
+    )
+    this.name = 'SuspendedEditsConflictError'
+    this.conflictPaths = conflictPaths
+  }
+}
+
+/** The same edits would conflict again, however the tries since then ended. */
+function editsConflictUnattributed(
+  objectiveStore: ObjectiveStore,
+  wait: StoredDependencyWait
+): boolean {
+  return objectiveStore
+    .listDispatches(wait.watcherId)
+    .some(
+      (record) =>
+        record.revisionId === wait.revisionId &&
+        record.taskKey === wait.taskKey &&
+        record.createdAtMs >= wait.createdAtMs &&
+        record.state === 'failed' &&
+        unattributedConflictSummary(record) !== null
+    )
+}
 
 /**
  * The suspended work a dispatch continues, or null for an ordinary one. Throws when the task, or
@@ -38,7 +70,9 @@ export function continuedDependencyWait(args: {
     throw new Error(`Objective task ${holder.taskKey} is suspended and still owns its edits`)
   }
   if (ends === undefined) {
-    return latest?.state === 'resumed' && latest.planTaskDigest === args.planTaskDigest
+    return latest?.state === 'resumed' &&
+      latest.planTaskDigest === args.planTaskDigest &&
+      !editsConflictUnattributed(args.objectiveStore, latest)
       ? latest
       : null
   }
@@ -122,8 +156,8 @@ export async function untouchedSuspendedWorkspace(args: {
 }
 
 /**
- * Puts the saved edits on the current base. Edits that no longer apply go through the ordinary
- * conflict route: the worktree keeps them as they were, and the worker gets both sides.
+ * Puts the saved edits on the current base. Edits that no longer apply stay in the worktree as they
+ * were and go through the ordinary conflict route: the worker gets both sides, or the owner is asked.
  */
 export async function restoreSuspendedEdits(args: {
   objectiveStore: ObjectiveStore
@@ -147,17 +181,20 @@ export async function restoreSuspendedEdits(args: {
   if (result.kind === 'paused-dirty') {
     throw new Error('The dispatch worktree changed while suspended edits were restored')
   }
+  if (result.allConflictPaths.length === 0) {
+    throw new Error('Restoring suspended edits stopped without conflicting paths')
+  }
   const conflicting = await conflictingAppliedDispatches({
     target: args.enrolledTarget,
     record: { ...record, baseCommit: wait.baseCommit, commitSha: wait.parkedCommit },
     dispatches: objectiveStore.listDispatches(record.watcherId),
     conflictPaths: result.allConflictPaths
   })
-  if (conflicting.length === 0) {
-    throw new Error('Suspended edits conflict with a change no applied dispatch made')
-  }
   await lease.assertHeld()
   await runGit(['reset', '--hard', wait.parkedCommit])
+  if (conflicting.length === 0) {
+    throw new SuspendedEditsConflictError(result.allConflictPaths)
+  }
   const resolving: ObjectiveDispatchRecord = {
     ...record,
     state: 'resolving-conflict',

@@ -351,13 +351,19 @@ export function decideObjectiveNodes(
       continue
     }
     const disposition = objectiveAttemptDisposition(dispatch.attempt, ledger)
-    if (durableDispatch?.state === 'failed' && disposition !== 'not-landed') {
+    const unattributedConflict = durableDispatch
+      ? unattributedConflictSummary(durableDispatch)
+      : null
+    if (
+      durableDispatch?.state === 'failed' &&
+      (disposition !== 'not-landed' || unattributedConflict !== null)
+    ) {
       failureOutcomes.push(
         decideObjectiveNodeFailure({
           ...failureContext,
           node,
           dispatch,
-          summary: unattributedConflictSummary(durableDispatch)
+          summary: unattributedConflict
         })
       )
       unavailableTaskKeys.add(node.taskKey)
