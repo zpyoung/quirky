@@ -184,6 +184,17 @@ export async function allowAgent(page: Page, standIn: PiBoltStandIn): Promise<vo
   expect(resolvedPath).toBe(standIn.command)
 }
 
+/** Turns on the one module inside Pi-Bolt whose label starts as given. */
+export async function turnModuleOn(page: Page, module: RegExp): Promise<void> {
+  const row = page.locator('[data-approval="extension:pi-bolt"]')
+  await row.getByRole('button', { name: 'Review Modules inside Pi-Bolt' }).click()
+  const dialog = page.getByRole('dialog', { name: 'Turn on modules inside Pi-Bolt?' })
+  await dialog.getByRole('checkbox', { name: module }).click()
+  await dialog.getByRole('button', { name: 'Allow modules' }).click()
+  await expect(dialog).toBeHidden()
+  await expect(row).toContainText('Allowed')
+}
+
 /** Packs the linked copy as `quirky plugin dev` does, with `source` as its view when given. */
 export async function packPlugin(standIn: PiBoltStandIn, source?: string): Promise<void> {
   if (source) {

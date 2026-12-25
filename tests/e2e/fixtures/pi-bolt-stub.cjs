@@ -367,6 +367,7 @@ function serve() {
     message(request)
     send({ type: 'tool_execution_start', toolCallId, toolName: name, args })
     const extension = await extensionLoaded
+    await extension.emit('tool_call', { toolCallId, toolName: name, input: args })
     let content
     let details = {}
     let isError = false
@@ -383,7 +384,9 @@ function serve() {
       content = [{ type: 'text', text: error.message }]
       isError = true
     }
-    await extension.emit('tool_execution_end', { toolCallId, toolName: name, isError })
+    const ended = { toolCallId, toolName: name, isError }
+    await extension.emit('tool_result', { ...ended, input: args, content, details })
+    await extension.emit('tool_execution_end', ended)
     send({
       type: 'tool_execution_end',
       toolCallId,
