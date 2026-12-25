@@ -42,6 +42,8 @@ const assignmentBodySchema = z.looseObject({
   reviewOf: z.string().nullable(),
   createdAt: z.number(),
   headSha: z.string().nullable(),
+  /** Commits this attempt's head moved past; a result naming one is out of date. */
+  pastHeads: z.array(z.string()).default([]),
   cancelReason: z.string().nullable(),
   /** A canceled native item whose running turn Quirky couldn't prove stopped. */
   delegationStop: z.literal('unconfirmed').nullable().default(null)
@@ -131,6 +133,7 @@ function bodyOf(row: BotAssignmentRow): BotAssignmentBody {
     reviewOf: row.reviewOf,
     createdAt: row.createdAt,
     headSha: row.headSha,
+    pastHeads: row.pastHeads,
     cancelReason: row.cancelReason,
     delegationStop: row.delegationStop
   }
@@ -206,11 +209,17 @@ export class BotAssignmentStore extends BotAssignmentWorkerRows {
     )
   }
 
-  /** Assignments whose accepted result delivered this PR. */
+  /**
+   * Assignments whose current attempt last reported this PR. A superseded result still links it:
+   * following a push retires the result, and the next push must find the assignment too.
+   */
   withPullRequest(prUrl: string): BotAssignmentRow[] {
     return this.many(
       `SELECT a.* FROM bot_assignments AS a JOIN bot_assignment_results AS r
-         ON r.assignment_id = a.id AND r.state = 'accepted'
+         ON r.rowid = (SELECT rowid FROM bot_assignment_results
+           WHERE assignment_id = a.id AND attempt = a.attempt
+             AND json_extract(result_json, '$.prUrl') IS NOT NULL
+           ORDER BY at_ms DESC, rowid DESC LIMIT 1)
        WHERE json_extract(r.result_json, '$.prUrl') = ?`,
       prUrl
     )
@@ -280,7 +289,10 @@ export class BotAssignmentStore extends BotAssignmentWorkerRows {
   update(
     row: BotAssignmentRow,
     patch: Partial<
-      Pick<BotAssignmentRow, 'state' | 'attempt' | 'headSha' | 'cancelReason' | 'delegationStop'>
+      Pick<
+        BotAssignmentRow,
+        'state' | 'attempt' | 'headSha' | 'pastHeads' | 'cancelReason' | 'delegationStop'
+      >
     >,
     at: number
   ): boolean {

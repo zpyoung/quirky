@@ -102,6 +102,12 @@ export class BotAssignments extends BotAssignmentLifecycle implements MercuryAss
       if (current.kind === 'implement' && commitSha === null) {
         refuseAssignment('not-ready', 'An implementation result names the commit it delivers.')
       }
+      if (commitSha !== null && current.pastHeads.includes(commitSha)) {
+        refuseAssignment(
+          'stale-commit',
+          `The head moved past ${commitSha} to ${current.headSha}; report that commit instead.`
+        )
+      }
       const at = this.now()
       const result: BotAssignmentResult = {
         resultId: input.resultId,
@@ -219,7 +225,11 @@ export class BotAssignments extends BotAssignmentLifecycle implements MercuryAss
       return
     }
     const at = this.now()
-    if (!this.rows.update(row, { headSha }, at)) {
+    const pastHeads = row.pastHeads.filter((past) => past !== headSha)
+    if (row.headSha !== null) {
+      pastHeads.push(row.headSha)
+    }
+    if (!this.rows.update(row, { headSha, pastHeads }, at)) {
       refuseAssignment('stale-revision', 'It changed; read it again and retry.')
     }
     this.rows.staleEvidence(row.assignmentId, headSha)

@@ -245,7 +245,7 @@ export class BotAssignmentLifecycle extends BotAssignmentCore {
     }
     const next = this.rows.write(() => {
       const at = this.now()
-      if (!this.rows.update(row, { attempt: row.attempt + 1 }, at)) {
+      if (!this.rows.update(row, { attempt: row.attempt + 1, pastHeads: [] }, at)) {
         refuseAssignment('stale-revision', 'It changed; read it again and retry.')
       }
       this.rows.supersedeResults(row.assignmentId)
