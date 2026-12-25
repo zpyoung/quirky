@@ -5,7 +5,13 @@ import {
   tradeoffMetrics,
   type AdaptiveLoopConfig
 } from './adaptive-objective'
-import { limitBounds, median, withinBounds, type ScopeEvidence } from './adaptive-evidence-groups'
+import {
+  limitEvidence,
+  median,
+  withinBounds,
+  type EvidenceGroup,
+  type ScopeEvidence
+} from './adaptive-evidence-groups'
 import type { LoopObservation } from './adaptive-observation'
 import {
   checkFailureSignature,
@@ -67,17 +73,12 @@ function outcomeOfReading(
   { objective, constraints }: AdaptiveLoopConfig,
   signalId: string,
   reading: number,
-  taken: number
+  current: EvidenceGroup
 ): LoopAttemptObservation['outcome'] {
   const tradeoff = tradeoffMetrics(objective).find(({ id }) => id === signalId)
   if (tradeoff) {
-    const bounds = limitBounds(tradeoff)
-    if (bounds && !withinBounds(reading, bounds)) {
-      return 'failed'
-    }
-    return bounds && taken >= (tradeoff.confirmReadings ?? DEFAULT_CONFIRM_READINGS)
-      ? 'passed'
-      : 'unknown'
+    const status = tradeoff.limit === undefined ? null : limitEvidence(current, tradeoff).status
+    return status === 'passed' || status === 'failed' ? status : 'unknown'
   }
   const probe = constraints?.find(({ id }) => id === signalId)?.probe
   if (probe?.kind === 'metric') {
@@ -100,7 +101,7 @@ function outcomeOfReading(
 function observationOf(
   adaptive: AdaptiveLoopConfig,
   { signalId, value, reliability, source }: LoopObservation,
-  taken: number
+  current: EvidenceGroup
 ): LoopAttemptObservation {
   const isConstraint =
     adaptive.constraints?.some(({ id }) => id === signalId) ||
@@ -122,7 +123,7 @@ function observationOf(
         : value.kind === 'fail'
           ? 'failed'
           : value.kind === 'reading'
-            ? outcomeOfReading(adaptive, signalId, value.value, taken)
+            ? outcomeOfReading(adaptive, signalId, value.value, current)
             : value.kind === 'comparison' && value.result === 'candidate'
               ? 'passed'
               : value.kind === 'comparison' && value.result === 'incumbent'
@@ -255,12 +256,7 @@ export function verifyLoopAttempt(args: {
   const improved =
     objective.kind === 'improve' ? assessImprove(objective, constraints, evidence) : null
   const reference = improved?.reference
-  const seen = decisive.map((observation) => {
-    const taken = observations.filter(
-      ({ signalId, value }) => signalId === observation.signalId && value.kind === 'reading'
-    )
-    return observationOf(adaptive, observation, taken.length)
-  })
+  const seen = decisive.map((observation) => observationOf(adaptive, observation, evidence.current))
   return {
     verified: {
       observations: seen,
