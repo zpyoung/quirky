@@ -278,7 +278,8 @@ it('takes back what an earlier process said once every module is off', async () 
       'trajectory',
       'pinned-context',
       'tool-selection',
-      'present'
+      'present',
+      'shorter-output'
     ]
   })
   session.close()

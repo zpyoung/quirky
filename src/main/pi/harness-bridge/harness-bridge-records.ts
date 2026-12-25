@@ -4,6 +4,7 @@
 import { createHash } from 'node:crypto'
 import type Database from '../../sqlite/sync-database'
 import type { JournalHostDatabase } from '../../native-chat/agent-session-journal/journal-host-database'
+import { KeptOutputs } from './kept-outputs'
 
 const SCHEMA = `
 CREATE TABLE IF NOT EXISTS journal_harness_events (
@@ -47,11 +48,15 @@ function eventDigest({ module, name, turnId, payload }: HarnessEventRecord): str
 
 export class HarnessBridgeRecords {
   private prepared: Database.Database | null = null
+  /** The tool output a chat's requests left out. */
+  readonly keptOutputs: KeptOutputs
 
   constructor(
     private readonly database: () => JournalHostDatabase,
     private readonly eventLimit = HARNESS_EVENTS_PER_CHAT
-  ) {}
+  ) {
+    this.keptOutputs = new KeptOutputs(database)
+  }
 
   private db(): Database.Database | null {
     const database = this.database()
@@ -164,5 +169,6 @@ export class HarnessBridgeRecords {
     const db = this.db()
     db?.prepare('DELETE FROM journal_harness_events WHERE session_id=?').run(sessionId)
     db?.prepare('DELETE FROM journal_harness_commands WHERE session_id=?').run(sessionId)
+    this.keptOutputs.forget(sessionId)
   }
 }

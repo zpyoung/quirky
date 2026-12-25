@@ -7,6 +7,7 @@ import { contextRequestReportSchema } from '../chat-context/chat-context'
 import { checkEvidenceSchema, verificationChecklistSchema } from '../verification-checklist'
 import type { PI_BOLT_HARNESS_MODULES } from '../pi-bolt-harness-compatibility'
 import { REPORT_TEMPLATE_IDS } from './present-report'
+import { SHORTER_OUTPUT_CONTRACT } from './shorter-output-contract'
 import { TOOL_SELECTION_CONTRACT } from './tool-selection-contract'
 import { TRAJECTORY_CONTRACT } from './trajectory-module-contract'
 
@@ -147,7 +148,8 @@ export const HARNESS_MODULE_CONTRACTS: readonly HarnessModuleContract[] = [
   TRAJECTORY_CONTRACT,
   PINNED_CONTEXT_CONTRACT,
   TOOL_SELECTION_CONTRACT,
-  PRESENT_CONTRACT
+  PRESENT_CONTRACT,
+  SHORTER_OUTPUT_CONTRACT
 ]
 
 export function harnessModuleContract(id: string): HarnessModuleContract | undefined {

@@ -37,7 +37,8 @@
             "trajectory",
             "pinned-context",
             "tool-selection",
-            "present"
+            "present",
+            "shorter-output"
           ]
         }
       }
