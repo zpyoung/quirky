@@ -119,7 +119,7 @@ function workspaceName(store: Store, workspaceId: string, worktreePath?: string)
 }
 
 // Why: a shell's default title is its directory, which plugins must not see.
-function safeTitle(title: string | null | undefined, agent: string | null): string {
+export function safeTitle(title: string | null | undefined, agent: string | null): string {
   const text = title && !title.includes('/') ? title : formatAgentTypeLabel(agent)
   return text.slice(0, 300)
 }

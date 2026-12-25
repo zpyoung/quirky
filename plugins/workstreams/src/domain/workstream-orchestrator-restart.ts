@@ -219,13 +219,22 @@ export async function restartWorkstreamOrchestrator(
       )
     }
     for (const sessionId of previous) {
-      await sessions.stop({
-        operationId: `${operationId}:stop:${sha256Hex(sessionId).slice(0, 16)}`,
-        projectKey: ws.projectKey,
-        sessionId
-      })
+      const failure = await sessions
+        .stop({
+          operationId: `${operationId}:stop:${sha256Hex(sessionId).slice(0, 16)}`,
+          projectKey: ws.projectKey,
+          sessionId
+        })
+        .then(
+          () => null,
+          (error: unknown) => error
+        )
       const checked = await sessions.inspect({ projectKey: ws.projectKey, sessionId })
+      // the host refuses to stop a sleeping agent it can't close, and may not know its terminal's name.
       refuseWhileAsleep(ws, checked)
+      if (failure) {
+        throw failure
+      }
       if (checked.state !== 'ended' && checked.state !== 'missing') {
         throw new Error(
           'The previous agent has not stopped yet. Nothing was started. Try again after it stops.'

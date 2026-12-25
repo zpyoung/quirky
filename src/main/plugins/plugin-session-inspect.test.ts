@@ -2,6 +2,7 @@ import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, expect, it, vi } from 'vitest'
+import { z } from 'zod'
 import {
   addWorkspace,
   emptySession,
@@ -18,6 +19,7 @@ import {
   reviewedStartPlugin,
   WORKTREE
 } from './plugin-reviewed-starts.test-support'
+import type { SessionTerminal } from './plugin-session-inventory'
 import { pluginSessionRuntime } from './plugin-session-runtime'
 import { dispatchScopedSessionOperation, type SessionOperationMethod } from './plugin-sessions'
 import { sessionsOwner } from './plugin-sessions-owner'
@@ -40,14 +42,29 @@ async function startedAgent() {
   addWorkspace(session, WORKTREE, [
     { id: 'group', tabs: [{ id: 'tab-1', leaves: [[leaf(1), 'pty-1']] }] }
   ])
-  const terminal = {
+  const terminal: SessionTerminal = {
     handle: 'term-1',
     worktreeId: WORKTREE,
     worktreePath: '/work/a',
     title: null,
     writable: true
   }
-  const now = { listed: [terminal], fresh: [terminal], isFreshRead: true, isRunning: true }
+  const now = {
+    listed: [terminal],
+    fresh: [terminal],
+    isFreshRead: true,
+    isRunning: true,
+    closesPanes: true,
+    wakesWhileListing: false
+  }
+  const reopened: SessionTerminal = {
+    ...terminal,
+    handle: 'term-2',
+    title: 'Coordinator',
+    tabId: 'tab-1',
+    leafId: leaf(1),
+    ptyId: null
+  }
   const closeTab = () => {
     session.tabsByWorktree[WORKTREE] = []
     session.terminalLayoutsByTabId = {}
@@ -70,16 +87,32 @@ async function startedAgent() {
           ok: true,
           result: { agentStatus: { isRunningAgent: now.isRunning, status: 'idle' } }
         }
-      // Closing a sleeping pane ends no process.
-      case 'terminal.close':
-        now.listed = []
-        closeTab()
-        return { ok: true, result: { close: { ptyKilled: false } } }
+      case 'terminal.close': {
+        const { terminal: handle } = z.object({ terminal: z.string() }).parse(params)
+        const closed = now.listed.find((each) => each.handle === handle)
+        if (!closed) {
+          return { ok: false, code: 'runtime_error', message: 'terminal_handle_stale' }
+        }
+        if (now.closesPanes) {
+          now.listed = []
+          now.fresh = []
+          closeTab()
+        }
+        // Closing a sleeping pane ends no process.
+        return { ok: true, result: { close: { ptyKilled: Boolean(closed.ptyId) } } }
+      }
       default: {
         const isFresh = JSON.stringify(params).includes('requireFreshPtyLiveness')
-        return isFresh && !now.isFreshRead
-          ? { ok: false, code: 'runtime_error', message: 'terminal_liveness_unavailable' }
-          : { ok: true, result: { terminals: isFresh ? now.fresh : now.listed } }
+        if (isFresh && !now.isFreshRead) {
+          return { ok: false, code: 'runtime_error', message: 'terminal_liveness_unavailable' }
+        }
+        const terminals = isFresh ? now.fresh : now.listed
+        if (isFresh && now.wakesWhileListing) {
+          now.wakesWhileListing = false
+          session.sleepingAgentSessionsByPaneKey = {}
+          now.listed = now.fresh = [{ ...reopened, ptyId: 'pty-2' }]
+        }
+        return { ok: true, result: { terminals } }
       }
     }
   }
@@ -125,6 +158,11 @@ async function startedAgent() {
       now.listed = []
       now.fresh = []
     },
+    /** The host lists the pane again, under a new handle and with no process. */
+    restartHost: () => {
+      now.listed = [reopened]
+      now.fresh = []
+    },
     sleep: () => {
       session.sleepingAgentSessionsByPaneKey = {
         [PANE_KEY]: {
@@ -163,6 +201,41 @@ it('stops a sleeping agent by closing its pane', async () => {
   now.fresh = []
   expect(await stop()).toEqual({ status: 'stopped' })
   expect(await inspect()).not.toHaveProperty('asleep')
+})
+
+it('stops an agent that slept through a restart by closing the pane listed under a new handle', async () => {
+  const { now, inspect, stop, sleep, restartHost } = await startedAgent()
+  sleep()
+  restartHost()
+  expect(await stop()).toEqual({ status: 'stopped' })
+  expect(now.listed).toEqual([])
+  expect(await inspect()).not.toHaveProperty('asleep')
+})
+
+it('names the terminal of a sleeping agent whose pane survives the close', async () => {
+  const { now, stop, sleep, restartHost } = await startedAgent()
+  sleep()
+  restartHost()
+  now.closesPanes = false
+  await expect(stop()).rejects.toThrow(
+    'The agent is asleep in the terminal "Coordinator", which Quirky could not close.'
+  )
+})
+
+it('stops an agent that wakes while the processes are being listed', async () => {
+  const { now, stop, sleep, restartHost } = await startedAgent()
+  sleep()
+  restartHost()
+  now.wakesWhileListing = true
+  expect(await stop()).toEqual({ status: 'stopped' })
+  expect(now.listed).toEqual([])
+})
+
+it('leaves the pane of an agent that ended without falling asleep', async () => {
+  const { now, stop, restartHost } = await startedAgent()
+  restartHost()
+  expect(await stop()).toEqual({ status: 'stopped' })
+  expect(now.listed).toHaveLength(1)
 })
 
 it('never calls a sleeping agent stopped while a pane it could not find still resumes it', async () => {

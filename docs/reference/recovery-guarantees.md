@@ -628,7 +628,7 @@ Three results sit outside the table:
   Restart starts a second one. Once it has its title, Restart finds it and refuses.
 - **A coordinator or liaison asleep in its terminal** isn't replaced while opening the terminal would resume
   it. Restart refuses and names the terminal to open or close, and a liaison whose start is repeated is kept.
-  `sessions.stop` closes the terminal, and fails if it can't find it. **Tests**:
+  `sessions.stop` closes the terminal, also after an app restart, and fails if it can't. **Tests**:
   [workstream-restart.test.ts](../../plugins/workstreams/src/tests/workstream-restart.test.ts),
   [plugin-session-inspect.test.ts](../../src/main/plugins/plugin-session-inspect.test.ts). **Fixture**:
   [liaison-launch.unit.test.ts](../../tests/e2e/recovery/liaison-launch.unit.test.ts).
