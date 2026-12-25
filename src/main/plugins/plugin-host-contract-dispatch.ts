@@ -1,3 +1,4 @@
+import type { PluginAuditLog } from './plugin-audit-log'
 import type { RequestScope } from './plugin-requests'
 import type { ValidDiscoveredPlugin } from './plugin-discovery'
 import {
@@ -138,6 +139,7 @@ export type GenericHostPorts = {
   fileReferences?: FileReferencesPort
   languageServers?: LanguageServersPort
   projectGrants?: ProjectGrantsSource
+  audit?: Pick<PluginAuditLog, 'record'>
 }
 
 export type GenericHostContractDeps = {

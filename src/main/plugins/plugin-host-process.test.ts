@@ -836,6 +836,10 @@ describe('startPluginWorker', () => {
       { invocationId: 3, method: 'liveResources.open' },
       { eventId: 0, method: 'liveResources.open' },
       { invocationId: 0, method: 'liveResources.next' },
+      // Another plugin can't use this one's catalog, and neither can a call that has ended.
+      { invocationId: 0, method: 'resourceCatalog.list' },
+      { invocationId: 4, method: 'resourceCatalog.read' },
+      { eventId: 0, method: 'resourceCatalog.describe' },
       { eventId: 0, method: 'liveResources.subscribe' },
       { invocationId: 1, method: 'liveResources.changed' },
       { method: 'liveResources.changed' },

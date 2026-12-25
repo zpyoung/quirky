@@ -154,6 +154,11 @@ export function createPluginWorkerRuntime(
             release: method('liveResources.release'),
             changed: method('liveResources.changed')
           },
+          resourceCatalog: {
+            list: method('resourceCatalog.list'),
+            describe: method('resourceCatalog.describe'),
+            read: method('resourceCatalog.read')
+          },
           fileReferences: {
             pick: method('fileReferences.pick'),
             inspect: method('fileReferences.inspect'),

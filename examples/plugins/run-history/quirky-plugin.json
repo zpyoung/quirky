@@ -5,7 +5,7 @@
   "id": "run-history",
   "name": "Run History",
   "description": "Compare pipeline attempts, gate results and costs across runs in approved projects.",
-  "version": "0.5.0",
+  "version": "0.6.0",
   "engines": { "quirky": ">=__FIRST_V2_HOST__" },
   "main": "worker.mjs",
   "requires": {
@@ -14,14 +14,17 @@
     "invocation": 1,
     "requests": 1,
     "liveResources": 1,
+    "resourceCatalog": 1,
     "panels.project": 1,
     "storage": 1,
-    "tools": 1
+    "tools": 1,
+    "toolSource": 1
   },
   "capabilities": [
     { "kind": "projects:read" },
     { "kind": "requests:send" },
     { "kind": "liveResources:read" },
+    { "kind": "toolSource:read" },
     { "kind": "storage" },
     { "kind": "panel:invoke" }
   ],

@@ -1,5 +1,4 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { z } from 'zod'
 import { runDeliveryTool } from '../../../examples/plugins/run-history/src/run-delivery-tool'
 import {
   PROJECT,
@@ -12,7 +11,7 @@ import {
   followRunResource,
   installRunReader,
   livePipelineHost,
-  shippedManifest
+  pipelinesFor
 } from './live-pipeline-host.test-fixture'
 
 const HISTORY = 'lab.run-history'
@@ -25,22 +24,6 @@ const NEWER_COST = '450034560078'
 const NEWEST_COST = '990034560078'
 const ANY_COST = new RegExp(`${COST}|${NEWER_COST}|${NEWEST_COST}|micros`)
 const ANY_EVIDENCE = new RegExp(`${DIGEST}|${NEWER_DIGEST}|reviewer|required`)
-const pipelines = z.looseObject({
-  contributes: z.looseObject({
-    liveResources: z.array(z.looseObject({ type: z.string(), consumers: z.array(z.string()) }))
-  })
-})
-
-/** Pipelines as shipped, except for which plugins may read the types in `consumers`. */
-function pipelinesFor(consumers: Record<string, string[]>) {
-  const manifest = pipelines.parse(shippedManifest('plugins/pipelines'))
-  const { contributes } = manifest
-  const liveResources = contributes.liveResources.map((resource) => ({
-    ...resource,
-    consumers: consumers[resource.type] ?? resource.consumers
-  }))
-  return { ...manifest, contributes: { ...contributes, liveResources } }
-}
 
 let live: ReturnType<typeof livePipelineHost>
 

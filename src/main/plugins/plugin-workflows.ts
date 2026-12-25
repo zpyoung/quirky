@@ -88,7 +88,8 @@ export class PluginWorkflows {
         ensure,
         projectGrants: genericHostPorts?.projectGrants
       },
-      catalog
+      catalog,
+      genericHostPorts?.audit
     )
     this.workstreamReads = new PluginWorkstreamReads(this.leases, {
       catalog,
@@ -330,7 +331,10 @@ export class PluginWorkflows {
         case 'liveResources.next':
         case 'liveResources.release':
         case 'liveResources.changed':
-          return this.liveResources.leases.dispatch(active.plugin, method, input, {
+        case 'resourceCatalog.list':
+        case 'resourceCatalog.describe':
+        case 'resourceCatalog.read':
+          return this.liveResources.dispatch(active.plugin, method, input, {
             check,
             caller: scope?.caller
           })

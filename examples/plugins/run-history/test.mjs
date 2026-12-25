@@ -129,6 +129,39 @@ test('gives an agent the followed summary with its gaps, or the reason that ther
   assert.equal(opened.length, 2)
 })
 
+test('offers the resource tools and lets no agent widen what they reach', async () => {
+  const invoke = await preparePlugin(plugin, COMMANDS)
+  const reads = []
+  const answers = [
+    { status: 'read', records: [] },
+    { status: 'unavailable', reason: 'stale_handle' },
+    { status: 'unavailable', reason: 'rate_limited', retryAfterMs: 900 }
+  ]
+  const read = async (input) => {
+    reads.push(input)
+    return answers.shift()
+  }
+  const ctx = { invocation, resourceCatalog: { read } }
+  const { tools } = await invoke('tools.dispatch', ctx, { method: 'list', projectKey: PROJECT })
+  assert.deepEqual(
+    tools.map(({ name }) => name),
+    ['run_delivery', 'resources_list', 'resources_describe', 'resources_read']
+  )
+  const call = (input) => {
+    const request = { method: 'call', projectKey: PROJECT, name: 'resources_read', input }
+    return invoke('tools.dispatch', ctx, request)
+  }
+  const input = { handle: 'res_1', key: 'r1' }
+  assert.deepEqual(await call(input), { ok: true, value: { status: 'read', records: [] } })
+  assert.deepEqual(reads, [{ ...input, projectKey: PROJECT }])
+  assert.equal((await call(input)).code, 'stale_handle')
+  assert.deepEqual((await call(input)).details, { retryAfterMs: 900 })
+  for (const extra of [{ projectKey: 'project:other' }, { eligible: [] }]) {
+    assert.equal((await call({ ...input, ...extra })).code, 'invalid_input')
+  }
+  assert.equal(reads.length, 3)
+})
+
 const summary = (stageId, ordinal, sessions) => ({
   stageId,
   ordinal,

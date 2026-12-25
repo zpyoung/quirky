@@ -1,4 +1,5 @@
 import type { Completion } from '../../shared/plugins/plugin-workflows'
+import type { PluginAuditLog } from './plugin-audit-log'
 import type { ValidDiscoveredPlugin } from './plugin-discovery'
 import type { PluginServiceOptions } from './plugin-service-options'
 import type { PluginWorkerController } from './plugin-worker-controller'
@@ -10,7 +11,8 @@ export function bindWorkflows(
   dispatch: WorkflowDispatch,
   find: (key: string) => ValidDiscoveredPlugin | null,
   approved: (plugin: ValidDiscoveredPlugin) => boolean,
-  ensure: PluginWorkerController['ensure']
+  ensure: PluginWorkerController['ensure'],
+  audit: Pick<PluginAuditLog, 'record'>
 ) {
   const isLive = (plugin: ValidDiscoveredPlugin) =>
     find(plugin.pluginKey)?.generation === plugin.generation && approved(plugin)
@@ -52,7 +54,8 @@ export function bindWorkflows(
       sourceSnapshots: options.sourceSnapshots,
       fileReferences: options.fileReferences,
       languageServers: options.languageServers,
-      projectGrants: options.projectGrants
+      projectGrants: options.projectGrants,
+      audit
     }
   )
 }

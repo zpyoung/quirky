@@ -9,9 +9,11 @@ import type {
   WorkspacesContext
 } from './host-contracts.js'
 import type { LiveResourcesContext } from './live-resources.js'
+import type { ResourceCatalogContext } from './resource-catalog.js'
 export type * from './chat.js'
 export type * from './host-contracts.js'
 export type * from './live-resources.js'
+export type * from './resource-catalog.js'
 export type Lease = { jobId: string; token: string }
 export type Job = {
   jobId: string
@@ -219,6 +221,7 @@ export type Context = {
   }
   sourceSnapshots: SourceSnapshotsContext
   liveResources: LiveResourcesContext
+  resourceCatalog: ResourceCatalogContext
   fileReferences: FileReferencesContext
   languageNavigation: LanguageNavigationContext
   agentUsage: {

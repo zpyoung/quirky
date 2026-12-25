@@ -12,6 +12,7 @@ import {
   executionSnapshotStateResult
 } from './execution-snapshots'
 import { liveResourceMethods } from './live-resources'
+import { resourceCatalogMethods } from './resource-catalog'
 import { hostMethod as method } from './host-method-definition'
 import { workspaceSourceMethods } from './workspace-source-methods'
 import {
@@ -198,8 +199,8 @@ export const workflowMethods = [
     executionSnapshotRunResult
   ),
   ...workspaceSourceMethods,
-  ...liveResourceMethods.map(({ name, capability, params, result }) =>
-    method(name, capability, false, params, result)
+  ...[...liveResourceMethods, ...resourceCatalogMethods].map(
+    ({ name, capability, params, result }) => method(name, capability, false, params, result)
   ),
   method(
     'agentUsage.changes',

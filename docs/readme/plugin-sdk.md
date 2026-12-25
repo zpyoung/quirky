@@ -1154,6 +1154,94 @@ your worker starts. `@quirky/plugin-sdk/live-resources-fixtures` exports a saved
 cases for addresses, provider answers and frame sequences. Run them in each provider and reader.
 [`live-resource-probe`](../../examples/plugins/live-resource-probe/src/worker.ts) has both sides.
 
+#### Agent catalogs
+
+`resourceCatalog@1` lets the agents that use your plugin's tools find and read live resources, without
+a list of all of them in every prompt. It works on top of `liveResourceReads` and gives an agent nothing
+that your plugin can't read. Add these to a reader that has a [tool catalog](plugin-development.md):
+
+```json
+"requires": { "liveResources": 1, "resourceCatalog": 1, "tools": 1, "toolSource": 1 },
+"capabilities": [{ "kind": "liveResources:read" }, { "kind": "toolSource:read" }]
+```
+
+A provider opts each type in. Without `catalog`, no agent is told that the type exists:
+
+```json
+"catalog": {
+  "description": "One build and how far it came",
+  "key": { "description": "The build's ID, from recent-builds" }
+}
+```
+
+Both texts are one line of up to 200 characters. Everyone who may read any part of the type sees them,
+so name no optional field or source. If a type has a fixed set of keys, name them in `key.only`.
+
+`@quirky/plugin-sdk/resource-catalog` has the tools to add to your own:
+
+```ts
+import {
+  RESOURCE_TOOLS,
+  RESOURCE_TOOL_INSTRUCTIONS,
+  runResourceTool
+} from '@quirky/plugin-sdk/resource-catalog'
+
+const answer = await runResourceTool(ctx, request, { projectKey })
+if (answer) return answer
+```
+
+It answers `resources_list`, `resources_describe` and `resources_read`, and returns `null` for your own
+tools. It calls these, which you can also use yourself:
+
+| Call                           | Answer                                                                                                                   |
+| ------------------------------ | ------------------------------------------------------------------------------------------------------------------------ |
+| `ctx.resourceCatalog.list`     | One page of entries that match `query`, with `total` and `next`. Up to 50 entries and `maxBytes` (4 KiB, at most 16 KiB) |
+| `ctx.resourceCatalog.describe` | One entry with a JSON schema for its key, its permitted fields and how long an answer is valid, in 8 KiB                 |
+| `ctx.resourceCatalog.read`     | One resource with its `revision`, `state`, coverage and records, up to `maxBytes` (8 KiB, at most 32 KiB)                |
+
+`maxBytes` counts UTF-8 bytes of JSON. A token is at least one byte, so an answer never has more tokens
+than that. If records are left over, pass `next` as `from`. A record too large for an answer of its own
+is named in `oversized` with its size, so ask for fewer `fields`.
+
+A handle isn't access. The host works out what the caller may read again on each call, and answers
+`stale_handle` unless the handle still stands for exactly the same thing. That happens after either plugin
+reloads or loses a grant, when the fields change, for another agent session and after a restart. A
+handle that never existed gets the same answer, and a forbidden field gets the same `unknown_field` as a
+misspelled one, so an agent can't find out what it isn't shown.
+
+Other `unavailable` reasons are those of `open`, `stale_cursor`, `invalid_key`, `unknown_record`,
+`revision_changed` and `rate_limited`. Each caller gets 60 calls a minute, and 10 that were refused.
+`retryAfterMs` says when to try again. The host's audit log notes the plugin, kind of caller, session
+digest, resource type, reason and size of each call, but no key, query, project or content.
+
+Only a command that runs for the owner, a paired device or one of their agents has a catalog. A job or
+another plugin's request gets `scope_denied` or `stale_generation`. Records can hold text that anyone wrote, so
+`RESOURCE_TOOL_INSTRUCTIONS` tells the agent to treat them as data. Keep it in your instructions.
+
+##### Limiting a task to some resources
+
+If your plugin has a policy for what a task may use, pass `eligible` with every call:
+
+```ts
+const eligible = [
+  { resource: { provider: 'lab.builds', type: 'build', key: 'bld_7f3a' } },
+  { resource: savedAddress, fields: ['status'], at: { schema: 1, epoch: 'e1', revision: 3 } }
+]
+```
+
+- The catalog then has only these, each with its key. The host leaves out what your plugin may not read
+  before it ranks, counts or describes anything. So the list can only narrow, never add.
+- `fields` narrows an entry further. `at` allows one revision, and a read says `revision_changed` once the
+  resource moved on. The host keeps no old revisions. A derived type can't have `at`, because the host
+  numbers each derived view for itself, so such an entry is left out.
+- Get the list from your own policy for the active task, never from the agent. `runResourceTool` refuses
+  `eligible` and `projectKey` in the agent's input.
+- Taking an entry off the list, or changing it, ends its handle. An empty list gives an empty catalog.
+  Without `eligible`, the catalog has every type that your plugin may read.
+
+`@quirky/plugin-sdk/resource-catalog-fixtures` has a task with a resource read on demand, one held to a
+revision, and one kept out with a marker that no answer may contain.
+
 #### Moving an existing panel
 
 The [Run History example](../../examples/plugins/run-history/README.md) follows the run on screen and
@@ -1168,6 +1256,8 @@ keeps its older reads. Copy these parts:
   running call when it gives the panel a new session.
 - **Agents.** [`run-delivery-tool.ts`](../../examples/plugins/run-history/src/run-delivery-tool.ts)
   opens the resource that the panel follows, so both show the same facts, coverage and revisions.
+  [`agent-tools.ts`](../../examples/plugins/run-history/src/agent-tools.ts) adds the
+  [agent catalog](#agent-catalogs) for everything else that the plugin may read.
 - **Fallback.** Read with `requests` as before when the provider answers `not_provided`,
   `not_enabled` or `unsupported_version`. Tell the user that the view no longer updates by itself.
 - **Expiry.** Compare `expiresAt` with a time from the host, not with the device's clock. The worker

@@ -1,7 +1,11 @@
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { join, resolve } from 'node:path'
+import { Client } from '@modelcontextprotocol/sdk/client/index.js'
+import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js'
 import type { Page } from '@stablyai/playwright-test'
+import { z } from 'zod'
+import { runCompiledQuirkyCli } from './helpers/compiled-quirky-cli'
 import { buildLiveRunProvider } from './helpers/live-run-provider'
 import { expect, test } from './helpers/quirky-app'
 import { buildPilot } from './helpers/run-history-pilot'
@@ -38,6 +42,49 @@ async function capture(page: Page, name: string) {
     await writeFile(join(directory, `${name}.png`), Buffer.from(data, 'base64'))
   } finally {
     await cdp.detach()
+  }
+}
+
+const listed = z.object({
+  value: z.object({ entries: z.array(z.object({ type: z.string(), handle: z.string() })) })
+})
+const delivered = z.object({
+  value: z.object({
+    coverage: z.object({ missing: z.array(z.string()) }),
+    records: z.array(z.object({ id: z.string(), value: z.looseObject({}) }))
+  })
+})
+const deliverySummary = z.looseObject({
+  sources: z.array(z.object({ id: z.string(), revision: z.number().nullable() }))
+})
+
+/** What an agent gets from Run History's tools in a shell of its own. */
+function agentIn(userDataDir: string) {
+  const run = (...args: string[]) =>
+    runCompiledQuirkyCli(userDataDir, ['plugin', ...args, '--json'], 30_000)
+  const call = async (name: string, input: object, project = alpha) => {
+    const args = ['--project', project, '--input', JSON.stringify(input)]
+    return run('call', history, name, ...args)
+  }
+  return {
+    call,
+    async handles(query = '') {
+      const answer = await call('resources_list', { query })
+      const { entries } = listed.parse(answer.json).value
+      return new Map(entries.map(({ type, handle }) => [type, handle]))
+    },
+    async delivery(handle?: string) {
+      const answer = await call('resources_read', { handle, key: 'run_alpha' })
+      const { records, coverage } = delivered.parse(answer.json).value
+      const summary = deliverySummary.parse(records.find(({ id }) => id === 'summary')?.value)
+      const read = summary.sources.filter(({ revision }) => revision !== null)
+      return {
+        text: answer.stdout,
+        missing: coverage.missing,
+        /** The line that the panel ends its summary with. */
+        readFrom: `Read from ${read.map(({ id, revision }) => `${id} ${revision}`).join(' · ')}`
+      }
+    }
   }
 }
 
@@ -143,6 +190,73 @@ test('takes the costs out of the delivery once Pipelines stops sharing them', as
     await expect(delivery).toContainText('In progress')
     await expect(delivery).not.toContainText('1.20')
     await capture(page, 'run-history-live-costs-withheld')
+  } finally {
+    await attachLogs(page)
+  }
+})
+
+test('gives an agent in a shell the revisions that the panel shows, and only what is still shared', async ({
+  electronApp,
+  quirkyPage: page,
+  registerPostElectronShutdownCleanup
+}) => {
+  test.setTimeout(240_000)
+  const base = await mkdtemp(join(tmpdir(), 'run-history-agent-'))
+  registerPostElectronShutdownCleanup(() => rm(base, { recursive: true, force: true }))
+  const provider = await buildLiveRunProvider(base, true)
+  await linkAndApprove(page, provider, pipelines)
+  await linkAndApprove(page, (await buildPilot(base)).root, history)
+  const [panel] = await openRunHistory(page, 1)
+  const delivery = panel.locator('#delivery')
+  const userDataDir = await electronApp.evaluate(({ app }) => app.getPath('userData'))
+  const agent = agentIn(userDataDir)
+  try {
+    await adjustRun(page, alpha, { micros: '4500000' })
+    await expect(delivery).toContainText('4.50', { timeout: 30_000 })
+    const handles = await agent.handles()
+    expect([...handles.keys()]).toEqual(expect.arrayContaining(['run-cost', 'run-delivery']))
+    const handle = handles.get('run-delivery')
+    const answer = await agent.delivery(handle)
+    expect(answer.text).toContain('4500000')
+    expect(answer.missing).toEqual([])
+    await expect(delivery).toContainText(answer.readFrom)
+    const elsewhere = await agent.call('resources_list', {}, 'folder:elsewhere')
+    expect(elsewhere.code).not.toBe(0)
+    expect(elsewhere.stdout).not.toContain('run-delivery')
+
+    // Claude Code, Codex and opencode start this same bridge.
+    const client = new Client({ name: 'run-history-check', version: '1' })
+    await client.connect(
+      new StdioClientTransport({
+        command: process.execPath,
+        args: [resolve('out/cli/index.js'), 'plugin', 'mcp', history, '--project', alpha],
+        env: { QUIRKY_USER_DATA_PATH: userDataDir, QUIRKY_DEV_CLI_INVOCATION: '1' },
+        stderr: 'pipe'
+      })
+    )
+    try {
+      const input = { handle, key: 'run_alpha', fields: ['delivery'] }
+      const { content } = await client.callTool({ name: 'resources_read', arguments: input })
+      expect(JSON.stringify(content)).toContain('running')
+      expect(JSON.stringify(content)).not.toContain('4500000')
+    } finally {
+      await client.close()
+    }
+
+    await releaseWithout(page, provider, 'run-cost')
+    expect((await agent.call('resources_read', { handle, key: 'run_alpha' })).json).toMatchObject({
+      ok: false,
+      code: 'stale_handle'
+    })
+    await approvePlugin(page, pipelines)
+    await expect(async () => {
+      expect((await agent.handles()).has('run-delivery')).toBe(true)
+    }).toPass({ timeout: 45_000, intervals: [2_000, 5_000, 10_000] })
+    const remaining = await agent.handles()
+    expect(remaining.has('run-cost')).toBe(false)
+    const withheld = await agent.delivery(remaining.get('run-delivery'))
+    expect(withheld.text).not.toContain('4500000')
+    expect(withheld.missing).toEqual(['cost'])
   } finally {
     await attachLogs(page)
   }

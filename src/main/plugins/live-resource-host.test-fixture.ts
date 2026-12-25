@@ -12,6 +12,7 @@ import type { PluginInvocation } from '../../shared/plugins/plugin-host-protocol
 import { pluginManifestSchema } from '../../shared/plugins/plugin-manifest'
 import type { LiveResourcePorts } from './live-resource-grants'
 import type { ValidDiscoveredPlugin } from './plugin-discovery'
+import type { PluginAuditEntry } from './plugin-audit-log'
 import type { PluginWorkerHandle } from './plugin-host-process'
 import type { ProjectIdentities } from './plugin-project-scopes'
 import { authorizeSource } from './plugin-source-identity'
@@ -76,6 +77,21 @@ export function readerManifest(id = 'board', schemas = [1, 2]) {
   }
 }
 
+/** The same reader, whose tools give agents a catalog. */
+export function catalogReaderManifest(id?: string, schemas?: number[]) {
+  const reader = readerManifest(id, schemas)
+  return {
+    ...reader,
+    requires: { ...reader.requires, tools: 1, toolSource: 1, resourceCatalog: 1 },
+    capabilities: [...reader.capabilities, { kind: 'toolSource:read' }],
+    contributes: {
+      ...reader.contributes,
+      commands: [{ id: 'tools', title: 'Tools' }],
+      tools: 'tools'
+    }
+  }
+}
+
 /** A build service with two schema versions and one record per build. */
 export class FakeBuilds {
   epoch = 'e1'
@@ -120,6 +136,7 @@ export class FakeBuilds {
 export function liveResourceHost() {
   const grants: Record<string, string[]> = {}
   const denied = new Set<string>()
+  const audited: PluginAuditEntry[] = []
   const plugins = new Map<string, ValidDiscoveredPlugin>()
   const source = new FakeBuilds()
   const calls: { command: string; request: ResourceProviderRequest; invocation: unknown }[] = []
@@ -175,7 +192,14 @@ export function liveResourceHost() {
     undefined,
     undefined,
     undefined,
-    { projectGrants: ports.projectGrants }
+    {
+      projectGrants: ports.projectGrants,
+      audit: {
+        record: async (entry) => {
+          audited.push(entry)
+        }
+      }
+    }
   )
   const reconcile = () =>
     workflows.reconcile([...plugins.values()].filter(({ pluginKey }) => !denied.has(pluginKey)))
@@ -184,6 +208,7 @@ export function liveResourceHost() {
   return {
     grants,
     denied,
+    audited,
     source,
     calls,
     derivations,

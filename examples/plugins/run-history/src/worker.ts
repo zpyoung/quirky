@@ -1,5 +1,5 @@
 import { definePlugin, type Context } from '@quirky/plugin-sdk'
-import { runDeliveryTool } from './run-delivery-tool.ts'
+import { runAgentTool } from './agent-tools.ts'
 import { followRun, readStages, unfollowRun } from './run-following.ts'
 
 function cursor(input: unknown) {
@@ -137,7 +137,7 @@ export default definePlugin({
     registry.command('panel.follow', (ctx, input) => followRun(ctx, projectKey(ctx, input), input))
     registry.command('panel.stages', (ctx, input) => readStages(ctx, projectKey(ctx, input), input))
     registry.command('tools.dispatch', (ctx, input) =>
-      runDeliveryTool(ctx, projectKey(ctx, input), input)
+      runAgentTool(ctx, projectKey(ctx, input), input)
     )
     registry.command('panel.unfollow', (ctx, input) =>
       unfollowRun(ctx, projectKey(ctx, input), input)

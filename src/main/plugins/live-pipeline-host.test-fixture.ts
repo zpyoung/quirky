@@ -40,6 +40,23 @@ export function shippedManifest(path: string): Record<string, unknown> {
   return z.record(z.string(), z.unknown()).parse(JSON.parse(text))
 }
 
+const pipelines = z.looseObject({
+  contributes: z.looseObject({
+    liveResources: z.array(z.looseObject({ type: z.string(), consumers: z.array(z.string()) }))
+  })
+})
+
+/** Pipelines as shipped, except for which plugins may read the types in `consumers`. */
+export function pipelinesFor(consumers: Record<string, string[]>) {
+  const manifest = pipelines.parse(shippedManifest('plugins/pipelines'))
+  const { contributes } = manifest
+  const liveResources = contributes.liveResources.map((resource) => ({
+    ...resource,
+    consumers: consumers[resource.type] ?? resource.consumers
+  }))
+  return { ...manifest, contributes: { ...contributes, liveResources } }
+}
+
 /** The host with the real Pipelines manifest, run store and change signals. Needs fake timers. */
 export function livePipelineHost() {
   const host = liveResourceHost()

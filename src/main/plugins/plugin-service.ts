@@ -65,7 +65,6 @@ export class PluginService {
     () => this.whenReady('invocation').then(() => this.options.projectCatalog?.())
   )
   readonly workflows: PluginWorkflows
-  readonly options: PluginServiceOptions
   readonly development: PluginDevelopmentState
   private readonly reloads = new PluginReloadCoordinator()
   private readonly generations = new PluginGenerations()
@@ -102,18 +101,18 @@ export class PluginService {
     notifyChanged: () => this.notifyChanged(false)
   })
 
-  constructor(options: PluginServiceOptions) {
-    this.options = options
+  constructor(readonly options: PluginServiceOptions) {
+    this.audit = new PluginAuditLog(getPluginsDataDir(options.userDataPath))
     this.workflows = bindWorkflows(
       options,
       (key, id, args, caller) => this.invokeCommand(key, id, args, caller),
       (key) => this.findValidPlugin(key),
       (plugin) => this.canStartPluginWork(plugin),
-      (plugin) => this.workerController.ensure(plugin)
+      (plugin) => this.workerController.ensure(plugin),
+      this.audit
     )
     this.development = new PluginDevelopmentState(options.userDataPath)
     this.contentPacks = new PluginContentPackRegistry(this.contentVerifier)
-    this.audit = new PluginAuditLog(getPluginsDataDir(options.userDataPath))
     this.serviceController = new PluginServiceController({
       pluginsDataDir: getPluginsDataDir(options.userDataPath),
       profileDataDir: getPluginsDataDir(options.profileDirectory ?? options.userDataPath),

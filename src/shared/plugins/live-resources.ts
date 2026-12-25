@@ -20,6 +20,14 @@ export const resourceCursor = z.strictObject({
 
 export const liveResourceTarget = z.union([resourceLocator, savedAddress])
 
+const FIELD_NAME = '[A-Za-z][A-Za-z0-9_]{0,63}'
+/** Dotted paths. An array has no path of its own, so `steps.name` covers every step. */
+export const resourceFieldPaths = z
+  .array(z.string().regex(new RegExp(`^${FIELD_NAME}(?:\\.${FIELD_NAME}){0,7}$`)))
+  .min(1)
+  .max(256)
+  .refine((paths) => new Set(paths).size === paths.length, 'must not repeat a field')
+
 export const liveResourceOpenParams = z.strictObject({
   projectKey: projectScope,
   resource: liveResourceTarget,
