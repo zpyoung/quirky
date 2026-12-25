@@ -15,9 +15,10 @@ const KINDS = {
 
 /**
  * The current state of the pins that have one. Only a pin that is on screen is followed, and
- * nothing that it shows outlives the pin, the project or its grant.
+ * nothing that it shows outlives the pin, the project or its grant. `scope` tells the controls of two
+ * lists in one part of the panel apart.
  */
-export function createLivePins({ t, language, state }, { at, isOn }) {
+export function createLivePins({ t, language, state }, { at, isOn, scope = '' }) {
   const words = { t, language, at }
   /** `{kind, key, node, source, isSeen, isRunning, draw}` by the pin's ID. */
   const held = new Map()
@@ -79,7 +80,7 @@ export function createLivePins({ t, language, state }, { at, isOn }) {
     const notes = element('div', {})
     const again = button(
       t('Refresh'),
-      `live:${entry.id}`,
+      `${scope}live:${entry.id}`,
       () => held.get(entry.id)?.source.refresh(isOn()),
       { class: 'quiet', 'aria-label': t('Refresh {name}', { name: nameOf(entry) }) }
     )

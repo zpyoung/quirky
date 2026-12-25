@@ -6,18 +6,11 @@ import type { ResourceContext } from './approved-projects'
 import type { LinkedPlace } from './association'
 import type { Placement } from './collection'
 import { forPairedReader } from './paired-text'
+import { openedStore, requireApproved, storesOf, type Stores } from './project-stores'
 import { ReferenceRefusal, type RefusalCode } from './reference-refusal'
-import { AssociationStore } from './store/association-store'
-import { BindingStore } from './store/binding-store'
-import { CollectionStore } from './store/collection-store'
-import { HealthStore } from './store/health-store'
-import { HomeStore } from './store/home-store'
-import { MembershipStore } from './store/membership-store'
-import { OperationReceipts, type Receipt } from './store/operation-receipts'
-import { ResourceStore } from './store/resource-store'
-import { ResourceUses } from './store/resource-uses'
+import type { OperationReceipts, Receipt } from './store/operation-receipts'
 import { SearchIndex } from './store/search-index'
-import { inTransaction, openResourcesDb, UnsupportedStoreVersion } from './store/resources-db'
+import { inTransaction, UnsupportedStoreVersion } from './store/resources-db'
 import { RevisionConflict, type Revised } from './store/revision-conflict'
 
 export const projectKey = z
@@ -61,16 +54,6 @@ export type Command = (
 
 type ReadRequest = { projectKey: string }
 type WriteRequest = ReadRequest & { operationId: string }
-export type Stores = {
-  resources: ResourceStore
-  bindings: BindingStore
-  health: HealthStore
-  collections: CollectionStore
-  memberships: MembershipStore
-  associations: AssociationStore
-  uses: ResourceUses
-  home: HomeStore
-}
 export type Call<T> = Stores & { input: T; catalog: ProjectCatalog; caller: Invocation }
 type Receipts = { receipts: OperationReceipts }
 type ScopedCall<T, P> = Call<T> & Receipts & { db: DatabaseSync; prepared: P }
@@ -157,49 +140,6 @@ const answerFor = ({ kind }: Invocation, value: unknown): CommandResult => ({
   ok: true,
   value: kind === 'paired-device' ? forPairedReader(value) : value
 })
-
-/** `permit` answers which projects can be read, or throws before the store is opened. */
-async function openedStore<P, V>(
-  context: Pick<ResourceContext, 'profile' | 'projects'>,
-  checkGeneration: () => void,
-  permit: (approved: string[]) => P,
-  work: (db: DatabaseSync, catalog: ProjectCatalog, permitted: P) => V
-): Promise<V> {
-  const directory = await context.profile.directory()
-  // The grant is read last, so nothing can change between this check and the query.
-  const catalog = await context.projects.catalog()
-  const permitted = permit(catalog.approved)
-  checkGeneration()
-  const db = openResourcesDb(directory.path)
-  try {
-    return work(db, catalog, permitted)
-  } finally {
-    db.close()
-  }
-}
-
-const requireApproved = (projectKey: string) => (approved: string[]) => {
-  if (!approved.includes(projectKey)) {
-    throw new Error('scope_denied')
-  }
-}
-
-function storesOf(db: DatabaseSync, projectKey: string) {
-  const scope = { db, projectKey, now: Date.now }
-  const collections = new CollectionStore(scope)
-  const resources = new ResourceStore(scope)
-  return {
-    resources,
-    bindings: new BindingStore(scope, resources),
-    health: new HealthStore(scope),
-    collections,
-    memberships: new MembershipStore(scope, collections),
-    associations: new AssociationStore(scope),
-    uses: new ResourceUses(scope),
-    home: new HomeStore(scope),
-    receipts: new OperationReceipts(scope)
-  }
-}
 
 function command<T extends ReadRequest, P, V>(
   schema: z.ZodType<T>,
@@ -345,6 +285,14 @@ export function checkCommand<T extends ReadRequest, P, V>(
     finish: answer
   })
 }
+
+/** Works in steps. Each opens the store on its own, with the grant checked again right before. */
+export const steppedCommand = <T extends ReadRequest>(
+  schema: z.ZodType<T>,
+  work: (context: ResourceContext, input: T, inStore: InStore<T>) => Promise<object>,
+  access: 'read' | 'desktop' = 'desktop'
+): Command =>
+  command(schema, access, { prepare: work, run: ({ prepared }) => prepared, finish: asIs })
 
 /** Runs `apply` once for each operation and answers a retry from what is there now. */
 function performOnce<T extends { operationId: string }>(

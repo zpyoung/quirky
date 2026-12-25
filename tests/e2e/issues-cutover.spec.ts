@@ -1,10 +1,10 @@
-import { existsSync, mkdtempSync, writeFileSync } from 'node:fs'
+import { existsSync } from 'node:fs'
 import { readFile, rm, writeFile } from 'node:fs/promises'
-import { tmpdir } from 'node:os'
-import { delimiter, join, resolve } from 'node:path'
+import { join, resolve } from 'node:path'
 import { captureIssuePanel } from './helpers/issues-pilot'
 import { prepareLegacyTracker } from './helpers/legacy-tracker-profile'
 import { expect, test } from './helpers/quirky-app'
+import { createRecordingAgents } from './helpers/recording-agent'
 import { createSeededTestRepo } from './helpers/seeded-test-repo'
 import type { Page } from '@stablyai/playwright-test'
 
@@ -14,65 +14,17 @@ const projectKey = `project:repo:${repoId}`
 const present = existsSync(resolve('plugins/issues/quirky-plugin.json'))
 let repo = ''
 
-// Stands in for OpenCode: it opens a composer the way the real one does, then records its
-// arguments and input, since a launch may hand over the prompt either way. It reports busy
-// through the title and the real hook, so live-marker assertions skip the launch grace period.
-const agentDirectory = mkdtempSync(join(tmpdir(), 'quirky-cutover-agent-'))
-const received = join(agentDirectory, 'received.txt')
-writeFileSync(
-  join(agentDirectory, 'opencode'),
-  `#!/usr/bin/env node
-const { appendFileSync } = require('node:fs')
-if (process.argv.includes('--version')) {
-  console.log('1.0.0')
-  process.exit(0)
-}
-appendFileSync(${JSON.stringify(received)}, process.argv.slice(2).join(' '))
-process.stdin.setRawMode?.(true)
-process.stdin.resume()
-async function reportBusy() {
-  const response = await fetch('http://127.0.0.1:' + process.env.QUIRKY_AGENT_HOOK_PORT + '/hook/opencode', {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      'X-Quirky-Agent-Hook-Token': process.env.QUIRKY_AGENT_HOOK_TOKEN
-    },
-    body: JSON.stringify({
-      paneKey: process.env.QUIRKY_PANE_KEY,
-      tabId: process.env.QUIRKY_TAB_ID,
-      worktreeId: process.env.QUIRKY_WORKTREE_ID,
-      launchToken: process.env.QUIRKY_AGENT_LAUNCH_TOKEN,
-      env: process.env.QUIRKY_AGENT_HOOK_ENV,
-      version: process.env.QUIRKY_AGENT_HOOK_VERSION,
-      payload: { hook_event_name: 'SessionBusy', sessionID: 'cutover-' + process.pid }
-    })
-  })
-  if (!response.ok) {
-    throw new Error('OpenCode fixture hook refused: ' + response.status)
-  }
-}
-const working = () => {
-  process.stdout.write('\\x1b]0;OpenCode working\\x07')
-  reportBusy().catch((error) => console.error(error))
-}
-process.stdin.on('data', (data) => {
-  appendFileSync(${JSON.stringify(received)}, data)
-  working()
-})
-process.stdout.write('\\x1b[?2004h\\x1b[2J\\x1b[HReady\\r\\n> \\x1b[?25h')
-if (process.argv.includes('--prompt')) {
-  working()
-}
-`,
-  { mode: 0o755 }
-)
+const agents = createRecordingAgents(['opencode'])
+/** All that the agents were given, since a launch may hand over the prompt either way. */
+const received = async () =>
+  (await agents.launches()).map(({ args, input }) => `${args.join(' ')}${input}`).join('\n')
 
 test.skip(!present, 'Optional tracker package is absent')
 test.use({
   seedTestRepo: false,
-  quirkyAppExtraEnv: { PATH: [agentDirectory, process.env.PATH ?? ''].join(delimiter) }
+  quirkyAppExtraEnv: { PATH: agents.searchPath }
 })
-test.afterAll(() => rm(agentDirectory, { recursive: true, force: true }))
+test.afterAll(() => agents.remove())
 
 function legacyProfile(version: 1 | 2) {
   return {
@@ -91,7 +43,7 @@ function legacyProfile(version: 1 | 2) {
         ...profile.settings,
         pluginSystemEnabled: true,
         defaultTuiAgent: 'opencode',
-        agentCmdOverrides: { opencode: join(agentDirectory, 'opencode') }
+        agentCmdOverrides: { opencode: agents.commandOf('opencode') }
       }
       await writeFile(file, JSON.stringify(profile))
     }
@@ -229,7 +181,7 @@ test.describe('an old tracker at schema version 2, as real profiles have it', ()
     } finally {
       await cdp.detach()
     }
-    const prompts = await readFile(received, 'utf8')
+    const prompts = await received()
     for (const title of titles) {
       expect(prompts).toContain(title)
     }
@@ -360,9 +312,8 @@ test.describe('an old tracker at schema version 2, as real profiles have it', ()
         return trees.filter((tree) => tree.branch?.endsWith('arc-41-review')).length
       }, repoId)
     await expect.poll(started, { timeout: 30000 }).toBe(1)
-    const prompt = () => readFile(received, 'utf8').catch(() => '')
-    await expect.poll(prompt, { timeout: 30000 }).toContain('Work on ARC-41: Review the archive')
-    expect((await prompt()).split('Work on ARC-41').length - 1).toBe(1)
+    await expect.poll(received, { timeout: 30000 }).toContain('Work on ARC-41: Review the archive')
+    expect((await received()).split('Work on ARC-41').length - 1).toBe(1)
   })
 })
 

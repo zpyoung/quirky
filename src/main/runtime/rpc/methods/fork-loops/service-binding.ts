@@ -1,4 +1,5 @@
 import type { AdaptiveLoopOperations } from '../../../../fork-loops/adaptive-loop-operations'
+import type { LoopStartDrafts } from '../../../../fork-loops/loop-start-drafts'
 import type { LoopService } from '../../../../fork-loops/loop-service'
 import { LoopStoreError } from '../../../../fork-loops/loop-database'
 import type { RuntimeConstructionServices } from '../../../construction/runtime-construction-services'
@@ -39,4 +40,25 @@ export function requireAdaptiveLoopOperation<K extends keyof AdaptiveLoopOperati
     throw new LoopStoreError('loop_runtime_unavailable', `This host can't answer loops:${name} yet`)
   }
   return operation
+}
+
+const loopStartDrafts = new WeakMap<RuntimeConstructionServices, LoopStartDrafts>()
+
+export function bindLoopStartDrafts(
+  runtime: RuntimeConstructionServices,
+  drafts: LoopStartDrafts
+): void {
+  loopStartDrafts.set(runtime, drafts)
+}
+
+export function loopStartDraftsOf(runtime: RuntimeConstructionServices): LoopStartDrafts | null {
+  return loopStartDrafts.get(runtime) ?? null
+}
+
+export function requireLoopStartDrafts(runtime: RuntimeConstructionServices): LoopStartDrafts {
+  const drafts = loopStartDraftsOf(runtime)
+  if (!drafts) {
+    throw new LoopStoreError('loop_runtime_unavailable', 'Loops are unavailable on this runtime')
+  }
+  return drafts
 }

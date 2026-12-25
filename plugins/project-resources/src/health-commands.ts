@@ -4,6 +4,7 @@ import type { ResourceContext } from './approved-projects'
 import { sightingIn } from './file-reference-state'
 import { noticeOf, tellOwners, type OwnerNotice } from './owner-notices'
 import type { ProviderReport } from './record-check'
+import type { Stores } from './project-stores'
 import { ReferenceRefusal } from './reference-refusal'
 import { followedSighting } from './relink-command'
 import type { ResourceEntry } from './resource-entry'
@@ -16,8 +17,7 @@ import {
   readCommand,
   type Call,
   type Command,
-  type InStore,
-  type Stores
+  type InStore
 } from './scoped-command'
 import { checkSources, type Finding, type Repair, type Subject } from './source-check'
 import { assumedHealth, healthForReader, healthOf, isAnswered, type Health } from './source-health'

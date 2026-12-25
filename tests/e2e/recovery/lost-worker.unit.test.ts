@@ -132,9 +132,9 @@ it.each(WORK_TARGETS)(
       }
     ])
     expect(stage.relaunches).toBe(1)
-    expect(host.agents.prompts).toHaveLength(2)
-    expect(host.agents.prompts[1]).toContain('Check recovery')
-    expect(host.agents.prompts[1]).toContain(stage.sessions[1]?.handoff?.id)
+    expect(host.agents.started).toHaveLength(2)
+    expect(host.agents.started[1]?.prompt).toContain('Check recovery')
+    expect(host.agents.started[1]?.prompt).toContain(stage.sessions[1]?.handoff?.id)
 
     const handOver = async (session = dead) => {
       const { launchOperationId: launch, handoff } = session ?? {}

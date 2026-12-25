@@ -57,7 +57,32 @@ function placed(name: string): { around: string; local: string } {
   return { around: name.slice(0, Math.max(at, 0)), local: name.slice(at + 1).replace(/#\d+$/, '') }
 }
 
-function functionsIn(module: IndexedModule | null): FlowNode[] {
+/** The name a function would keep in another file or under another number. */
+export function localName(node: FlowNode): string {
+  return placed(nameOf(node)).local.split('.').at(-1)!
+}
+
+/** What a function does, in parts. The more there are, the less two functions are equal by chance. */
+export function functionParts(
+  node: FlowNode,
+  steps: FunctionSteps,
+  translate?: Translate
+): string[] {
+  const { facts } = node.module
+  return [
+    ...steps
+      .of(node, translate)
+      .flatMap(({ key, conditions }) => [key, ...conditions.map((one) => one.key)]),
+    ...facts.statements.flatMap(({ owner, code }) => (owner === node.symbol ? [code] : []))
+  ]
+}
+
+/** Two short functions can be equal by chance, so an equal body with another name has to say something. */
+export function isMoreThanChance(sameName: boolean, parts: number): boolean {
+  return sameName || parts > 2
+}
+
+export function functionsIn(module: IndexedModule | null): FlowNode[] {
   return (module?.facts.symbols ?? []).flatMap(({ kind, code }, symbol) =>
     module && FUNCTIONS.has(kind) && code !== undefined ? [{ module, symbol }] : []
   )
@@ -202,19 +227,13 @@ export class FunctionMatching {
 
   private profile(node: FlowNode, steps: FunctionSteps): Profile {
     const { module, symbol } = node
-    const { facts } = module
     // The name alone, because the file a function calls into can have moved too.
     const local: Translate = (_path, name) => placed(name).local
     return {
       node,
-      code: symbol === null ? undefined : facts.symbols[symbol]!.code,
-      local: placed(nameOf(node)).local.split('.').at(-1)!,
-      parts: [
-        ...steps
-          .of(node, local)
-          .flatMap(({ key, conditions }) => [key, ...conditions.map((one) => one.key)]),
-        ...facts.statements.flatMap(({ owner, code }) => (owner === symbol ? [code] : []))
-      ]
+      code: symbol === null ? undefined : module.facts.symbols[symbol]!.code,
+      local: localName(node),
+      parts: functionParts(node, steps, local)
     }
   }
 
@@ -230,8 +249,7 @@ export class FunctionMatching {
         const named = (list: Profile[]) => list.filter(({ local }) => local === one.local)
         const [match, ...others] = named(news).length > 0 ? named(news) : news
         const rivals = named(news).length > 0 ? named(olds) : olds
-        // Two short functions can be equal by chance, so an equal body with another name has to say something.
-        const enough = match?.local === one.local || one.parts.length > 2
+        const enough = isMoreThanChance(match?.local === one.local, one.parts.length)
         if (match && others.length === 0 && rivals.length === 1 && enough) {
           take({ before: one.node, after: match.node, basis: 'same_code' })
         }

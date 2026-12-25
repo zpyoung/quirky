@@ -28,7 +28,7 @@ import {
   type ExecutionLeaseMethod,
   type PluginExecutionLeaseRegistry
 } from './plugin-execution-leases'
-import type { ProjectIdentities } from './plugin-project-scopes'
+import type { ProjectGrantsSource, ProjectIdentities } from './plugin-project-scopes'
 import { rawWorkspaceId, sessionWorkspace } from './plugin-session-workspaces'
 import { hasSessionGrant, projectWorkspaces } from './plugin-sessions'
 
@@ -53,7 +53,7 @@ export type ChildSessionsPort = {
     projectKey: string,
     operationIds: string[]
   ): Promise<ChildSessionEvidence[]>
-  /** True only when the session is proven to have stopped. */
+  /** True only when the session is proven to have stopped, which an agent asleep in its pane hasn't. */
   stop(pluginKey: string, projectKey: string, operationId: string): Promise<boolean>
 }
 
@@ -63,6 +63,7 @@ export type ChildTaskPorts = {
   sessions: ChildSessionsPort | undefined
   leases: PluginExecutionLeaseRegistry
   catalog?: () => Promise<ProjectIdentities>
+  grants?: ProjectGrantsSource
   check: () => void
 }
 
@@ -172,7 +173,7 @@ export class PluginChildTasks {
     if (!usesChildTasks(this.plugin) || !this.ports.sessions) {
       throw new Error('unsupported_contract')
     }
-    if (!hasSessionGrant(this.plugin, projectKey)) {
+    if (!hasSessionGrant(this.plugin, projectKey, this.ports.grants)) {
       throw new Error('scope_denied')
     }
     return this.ports.sessions
@@ -232,8 +233,8 @@ export class PluginChildTasks {
 
   /** One spelling per workspace, so two children can't hold the same one under two names. */
   private async workspaceKey(projectKey: string, workspaceId: string): Promise<string> {
-    const { catalog, check } = this.ports
-    const scope = await projectWorkspaces(this.plugin, projectKey, catalog, check)
+    const { catalog, check, grants } = this.ports
+    const scope = await projectWorkspaces(this.plugin, projectKey, catalog, check, grants)
     const workspace = sessionWorkspace(this.plugin.pluginKey, workspaceId, scope)
     if (!workspace) {
       throw new Error('scope_denied')

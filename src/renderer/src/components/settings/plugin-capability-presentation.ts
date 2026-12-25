@@ -120,6 +120,16 @@ export function pluginCapabilityDescription(
         'auto.components.settings.PluginConsentDialog.capability.chatViewAppCode',
         'Add a chat view that runs as Quirky app code with full access, once you allow it'
       )
+    case 'approvedRequirements:read':
+      return translate(
+        'auto.components.settings.PluginConsentDialog.capability.approvedRequirementsRead',
+        'Read the requirements you approved for objectives in approved projects. They can contain the whole brief or plan you gave. It never sees a proposal you haven’t approved, and can’t change or approve anything'
+      )
+    case 'workspaceTabs:open':
+      return translate(
+        'auto.components.settings.PluginConsentDialog.capability.workspaceTabsOpen',
+        'Find and open files and pages, and start blank terminals, in the workspaces of approved projects when you ask. It can’t close tabs or run commands'
+      )
     case 'shell:openExternal':
       return translate(
         'auto.components.settings.PluginConsentDialog.capability.shellOpenExternal',

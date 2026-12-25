@@ -180,6 +180,27 @@ it('replaces a liaison that ended before its saved start was repeated', async ()
   expect(onlyWorkstream(host, projectKey).liaisonSessionId).toBe(agentIds(host)[1])
 })
 
+it('keeps a liaison that fell asleep before its saved start was repeated', async () => {
+  const { projectKey } = LOCAL_FOLDER
+  const host = await createWorkstream(projectKey)
+  void host.boundaries.arm('quirky.workstreams sessions.launch answered', 'reply')
+  await expect(toggle(host, projectKey, true)).rejects.toThrow()
+  const [first] = agentIds(host)
+  endAgent(host, first!)
+  host.intercepts.set('quirky.workstreams sessions.inspect', () => ({
+    found: true,
+    state: 'ended',
+    workspaceId: null,
+    hostId: 'local',
+    waitingReason: null,
+    asleep: true
+  }))
+
+  expect(await toggle(host, projectKey, true)).toMatchObject({ ok: true })
+  expect(agentIds(host)).toEqual([first])
+  expect(onlyWorkstream(host, projectKey).liaisonSessionId).toBe(first)
+})
+
 it('starts no second liaison while the first one only looks ended', async () => {
   const { projectKey } = LOCAL_FOLDER
   const host = await createWorkstream(projectKey)

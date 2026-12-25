@@ -11,10 +11,13 @@ import {
 import { checkRunsOwner } from './plugin-check-runs-owner'
 import { repositoryInspector } from './plugin-repository-owner'
 import { PinnedSourceTrees } from './pinned-source-trees'
+import { loopStartsOwner } from './plugin-loop-starts-owner'
 import { sessionsOwner } from './plugin-sessions-owner'
+import { approvedRequirementsOwner } from './plugin-approved-requirements-owner'
 import { reviewNotesOwner } from './plugin-review-notes-owner'
 import { snapshotWorkspaceResolver } from './plugin-snapshot-workspace'
 import { workspacesOwner } from './plugin-workspaces-owner'
+import { workspaceTabsOwner } from './plugin-workspace-tabs-owner'
 import { externalFileHandles } from './external-file-handle'
 import { fileSightings } from './file-sighting'
 import { sourceCitationSeals } from './source-citation-seal'
@@ -28,6 +31,8 @@ import { observedChatCollection } from '../trace-observation/observed-chat-colle
 import { getTraceObservation } from '../trace-observation/trace-observation-startup'
 import { readAgentSessionRecordStore } from '../runtime/orchestration/structured-session-lineage'
 import type { QuirkyRuntimeService } from '../runtime/quirky-runtime'
+import { requireHeimdallKernel } from '../runtime/rpc/methods/fork-heimdall/kernel-binding'
+import { requireHeimdallObjectiveStore } from '../runtime/rpc/methods/fork-heimdall-objective/objective-binding'
 import { setPluginServiceForRpc } from '../runtime/rpc/methods/plugins'
 import {
   applyPluginConsent,
@@ -35,7 +40,11 @@ import {
   applyPluginProjectGrants
 } from './plugin-enablement'
 import { normalizePluginApprovals } from './plugin-approval-settings'
-import { normalizeProjectGrants, readProjectGrants } from './plugin-project-scopes'
+import {
+  normalizeProjectGrants,
+  normalizeProjectWithdrawals,
+  readProjectGrants
+} from './plugin-project-scopes'
 import type { PluginService } from './plugin-service'
 import type { PluginServiceOptions } from './plugin-service-options'
 
@@ -58,6 +67,8 @@ export function pluginOwnerOptions(
       ...normalizeProjectGrants(store.getSettings().pluginProjectGrants),
       ...environmentProjectGrants
     }),
+    projectWithdrawals: () =>
+      normalizeProjectWithdrawals(store.getSettings().pluginProjectWithdrawals),
     environmentProjectGrants,
     botItems: (plugin, method, input, catalog, call, check) =>
       scopedBotItems(
@@ -94,8 +105,14 @@ export function pluginOwnerOptions(
       worktree: (selector) => runtime.showManagedWorktree(selector),
       updateWorktree: (selector, updates) => runtime.updateManagedWorktreeMeta(selector, updates)
     }),
+    approvedRequirements: approvedRequirementsOwner({
+      watchers: () => requireHeimdallKernel(runtime).list(),
+      requirements: () => requireHeimdallObjectiveStore(runtime).requirements
+    }),
+    workspaceTabs: workspaceTabsOwner(runtime, snapshotWorkspaceResolver(store, runtime)),
     workspaces: workspacesOwner(store, runtime, profileDirectory),
     sessions: sessionsOwner(store, runtime, profileDirectory),
+    loopStarts: loopStartsOwner(runtime),
     publishResourceViewCard: resourceViewChatCards(async () => {
       await runtime.ensureStructuredAgentSessionHost()
       return getStructuredAgentSessionHost()

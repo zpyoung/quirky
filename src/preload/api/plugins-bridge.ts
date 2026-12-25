@@ -16,6 +16,7 @@ import type {
   PreloadApi
 } from '../api-types'
 import type { CaptureWindowTarget } from '../../shared/plugins/capture-draft'
+import type { LoopDraftWindowTarget } from '../../shared/plugins/loop-draft-window-target'
 import type { ProjectActivityWindowTarget } from '../../shared/plugins/project-activity'
 import type { PluginHostService } from './plugin-host-api'
 
@@ -130,6 +131,14 @@ export const pluginsApi = {
     ipcRenderer.on('plugins:openProjectActivity', listener)
     return () => {
       ipcRenderer.removeListener('plugins:openProjectActivity', listener)
+    }
+  },
+  onOpenLoopDraft: (callback): (() => void) => {
+    const listener = (_event: Electron.IpcRendererEvent, target: LoopDraftWindowTarget): void =>
+      callback(target)
+    ipcRenderer.on('plugins:openLoopDraft', listener)
+    return () => {
+      ipcRenderer.removeListener('plugins:openLoopDraft', listener)
     }
   },
   onOpenCitedDiff: (callback): (() => void) => {

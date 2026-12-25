@@ -7,6 +7,8 @@ import { inspectTarget } from './file-reference-state'
 import { healthCommands } from './health-commands'
 import { homeCommands } from './home-commands'
 import { liveCommands } from './live-commands'
+import { presetCommands } from './preset-commands'
+import type { Stores } from './project-stores'
 import { ReferenceRefusal } from './reference-refusal'
 import { relinkCommand } from './relink-command'
 import { resolveTarget, resourceTargetSchema } from './resource-target'
@@ -21,8 +23,7 @@ import {
   readCommand,
   requireConfirmedUses,
   writeCommand,
-  type Command,
-  type Stores
+  type Command
 } from './scoped-command'
 import { visibilitySchema } from './resource-entry'
 import {
@@ -33,7 +34,8 @@ import {
   refuseCredentials,
   sourceRevisionSchema
 } from './user-text'
-import { searchCommands } from './search-commands'
+import { searchCommands, startedFor } from './search-commands'
+import { startCommands } from './start-commands'
 import { healthOfEntries, visibleTo } from './visible-entry'
 
 const listInput = z.strictObject({
@@ -80,9 +82,11 @@ export const resourceCommands: Readonly<Record<string, Command>> = {
   ...healthCommands,
   ...homeCommands,
   ...liveCommands,
+  ...presetCommands,
   ...searchCommands,
+  ...startCommands,
   'resources.list': readCommand(listInput, (call) => {
-    const { resources, memberships, associations, input, caller } = call
+    const { resources, memberships, associations, uses, input, caller } = call
     const { items, nextCursor } = input.only
       ? { items: [resources.require(input.only)], nextCursor: null }
       : resources.list(input)
@@ -92,6 +96,7 @@ export const resourceCommands: Readonly<Record<string, Command>> = {
       placements: memberships.placements(ids),
       associations: associations.placesOf(ids),
       inherited: associations.inheritedPlacesOf(ids),
+      starts: startedFor(caller, uses.startsOf(ids)),
       health: healthOfEntries(call, items),
       nextCursor
     }

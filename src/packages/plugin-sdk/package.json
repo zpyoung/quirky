@@ -51,6 +51,7 @@
     "./resource-view-composition": "./resource-view-composition.js",
     "./resource-views": "./resource-views.js",
     "./resource-views-fixtures": "./resource-views-fixtures.js",
+    "./scenario-text": "./scenario-text.js",
     "./test": "./test.js",
     "./trajectory": "./trajectory.js",
     "./trajectory-fingerprint": "./trajectory-fingerprint.js",

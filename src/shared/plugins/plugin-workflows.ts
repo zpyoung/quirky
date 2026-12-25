@@ -39,12 +39,18 @@ import {
 import {
   sessionAgentsParams,
   sessionAgentsResult,
+  sessionDraftLoopParams,
+  sessionDraftLoopResult,
   sessionInspectParams,
   sessionInspectResult,
   sessionLaunchParams,
   sessionLaunchResult,
   sessionListParams,
   sessionListResult,
+  sessionLoopStartParams,
+  sessionLoopStartResult,
+  sessionReceiptParams,
+  sessionReceiptResult,
   sessionSendParams,
   sessionSendResult,
   sessionSetTitleParams,
@@ -294,6 +300,21 @@ export const workflowMethods = [
   method('sessions.agents', 'sessions:manage', false, sessionAgentsParams, sessionAgentsResult),
   method('sessions.list', 'sessions:manage', false, sessionListParams, sessionListResult),
   method('sessions.send', 'sessions:manage', true, sessionSendParams, sessionSendResult),
+  method('sessions.receipt', 'sessions:manage', false, sessionReceiptParams, sessionReceiptResult),
+  method(
+    'sessions.draftLoop',
+    'sessions:manage',
+    true,
+    sessionDraftLoopParams,
+    sessionDraftLoopResult
+  ),
+  method(
+    'sessions.loopStart',
+    'sessions:manage',
+    true,
+    sessionLoopStartParams,
+    sessionLoopStartResult
+  ),
   ...sessionChildMethods.map(({ name, mutation, params, result }) =>
     method(name, 'sessions:manage', mutation, params, result)
   ),

@@ -13,7 +13,7 @@ const PROJECT = 'project:service'
 const PASS_MS = 60_000
 
 type Answer = Awaited<ReturnType<Context['sessions']['inspect']>>
-type State = Answer['state'] | 'unreachable' | 'silent'
+type State = Answer['state'] | 'asleep' | 'unreachable' | 'silent'
 
 let db: WorkstreamsDb
 beforeEach(() => {
@@ -41,7 +41,7 @@ async function openScope() {
     }
     return {
       found: state !== 'missing',
-      state,
+      ...(state === 'asleep' ? { state: 'ended' as const, asleep: true as const } : { state }),
       workspaceId: null,
       hostId: null,
       waitingReason: null
@@ -172,6 +172,8 @@ it('tells the consumer once, in exactly the published v1 form', async () => {
 it.each<{ answers: State[]; gapMs?: number }>([
   { answers: ['ended', 'idle', 'ended'] },
   { answers: ['ended', 'unreachable', 'ended'] },
+  { answers: ['ended', 'asleep', 'ended'] },
+  { answers: ['asleep', 'asleep', 'asleep'] },
   { answers: ['ended', 'missing', 'ended'] },
   { answers: ['missing', 'missing', 'missing'] },
   { answers: ['unreachable', 'unreachable', 'unreachable'] },

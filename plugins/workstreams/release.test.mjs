@@ -176,7 +176,7 @@ test('packed quirky.workstreams bundle prepares cleanly and serves scoped CRUD a
   )
 
   const launches = []
-  const providerContext = (consumer, name) => ({
+  const providerContext = (consumer, name, version = 1) => ({
     ...ctx,
     invocation: {
       kind: 'plugin',
@@ -190,7 +190,7 @@ test('packed quirky.workstreams bundle prepares cleanly and serves scoped CRUD a
           consumer,
           projectKey,
           name,
-          version: 1,
+          version,
           authority: `authority:${consumer}`
         })
         return true
@@ -346,6 +346,79 @@ test('packed quirky.workstreams bundle prepares cleanly and serves scoped CRUD a
         )
       }
       assert.equal(launches.length, 2)
+    }
+  )
+
+  await t.test(
+    'Project Resources starts one Workstream without a tracker and reads its launch back',
+    async () => {
+      const digest = '3'.repeat(64)
+      const operationId = `start:${digest}`
+      const coordinators = []
+      const caller = {
+        ...providerContext('quirky.project-resources', 'work.createFromResources'),
+        workspaces: {
+          createFolder: async () => ({
+            status: 'created',
+            workspaceId: 'folder:resources-home',
+            hostId: 'local',
+            path: join(dir, 'resources-home'),
+            createdFiles: []
+          })
+        },
+        sessions: {
+          launch: async (request) => {
+            coordinators.push(request)
+            return {
+              status: 'started',
+              sessionId: 'resources-coordinator',
+              agent: request.agent,
+              model: null,
+              surface: 'terminal',
+              startedAt: new Date().toISOString()
+            }
+          }
+        }
+      }
+      const request = {
+        operationId,
+        title: 'Compare exports',
+        prompt: 'Compare the two exports',
+        coordinator: { agent: 'claude', permissionMode: 'ask' },
+        source: {
+          namespace: 'quirky.project-resources',
+          startId: 'start-1',
+          digest,
+          resources: ['res-1']
+        },
+        approval: { subject: 'owner', digest, expiresAt: Date.now() + 60_000 }
+      }
+      const created = await invoke('provide.work.createFromResources', caller, request)
+      assert.equal(created.state, 'committed')
+      await setImmediate()
+      const settled = {
+        ...created,
+        launch: { state: 'confirmed', sessionId: 'resources-coordinator', promptDelivered: true }
+      }
+      assert.deepEqual(await invoke('provide.work.createFromResources', caller, request), settled)
+      assert.equal(coordinators.length, 1)
+      assert.equal(coordinators[0].prompt, request.prompt)
+      assert.deepEqual(coordinators[0].reviewed, { surface: 'terminal', permissionMode: 'ask' })
+      assert.deepEqual(
+        await invoke(
+          'provide.operations.get.v2',
+          providerContext('quirky.project-resources', 'operations.get', 2),
+          { operationId }
+        ),
+        settled
+      )
+      const detail = await invoke('panel.read', ctx, {
+        projectKey,
+        view: 'detail',
+        workstreamId: created.workstreamId
+      })
+      assert.equal(detail.workstream.tracker, null)
+      assert.equal(detail.workstream.workerCap, 4)
     }
   )
 

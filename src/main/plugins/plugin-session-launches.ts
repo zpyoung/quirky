@@ -23,3 +23,5 @@ export const launchRow = z.strictObject({
 
 export type LaunchRow = z.infer<typeof launchRow>
 export type StartedSession = z.infer<typeof startedSession>
+/** What it takes to find a session again. A lost launch reply leaves the rest unknown. */
+export type SessionAddress = Omit<StartedSession, 'agent' | 'model'>

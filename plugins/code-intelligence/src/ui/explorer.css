@@ -14,6 +14,7 @@ header,
 #search,
 #observe,
 #fail,
+.offer,
 .parameters,
 #context,
 .place,
@@ -54,7 +55,8 @@ h2 {
 }
 .parameters label,
 #observe label,
-#fail label {
+#fail label,
+#requirements form label {
   display: grid;
   flex: 1 1 9rem;
   grid-template-columns: minmax(0, 1fr);
@@ -201,7 +203,9 @@ nav {
 #observed li,
 #observed .about,
 #failure li,
-#failure .about {
+#failure .about,
+#requirements li,
+#requirements .about {
   font-size: 0.75rem;
   color: var(--muted-foreground);
   overflow-wrap: anywhere;
@@ -260,12 +264,14 @@ nav {
 .diagram .item .about {
   flex-basis: 100%;
 }
-#more {
+#more,
+.offer {
   margin-top: 0.75rem;
 }
 #observed,
 #failure,
 #failure .checks,
+#requirements,
 #source {
   display: grid;
   gap: 0.5rem;
@@ -275,6 +281,7 @@ nav {
 }
 #observed p,
 #failure p,
+#requirements p,
 #source p {
   margin: 0;
 }
@@ -284,7 +291,8 @@ h3 {
   font-weight: 500;
 }
 #observed ul,
-#failure ul {
+#failure ul,
+#requirements ul {
   display: grid;
   gap: 0.375rem;
   margin: 0;
@@ -292,7 +300,8 @@ h3 {
   list-style: none;
 }
 #observed .name,
-#failure .name {
+#failure .name,
+#requirements .name {
   margin-right: 0.5rem;
   font-size: 0.875rem;
   font-weight: 500;
@@ -312,6 +321,87 @@ h3 {
 }
 #failure li li {
   padding-left: 0.75rem;
+}
+#requirements h2:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+#requirements select {
+  min-width: 0;
+  max-width: 100%;
+}
+#requirements .hints,
+.detail,
+#requirements form,
+#requirements dl,
+fieldset {
+  display: grid;
+  gap: 0.5rem;
+  min-width: 0;
+}
+#requirements .hints {
+  font-size: 0.75rem;
+}
+.quirky-panel #requirements button.row {
+  display: block;
+  width: 100%;
+  height: auto;
+  padding: 0.375rem 0.5rem;
+  text-align: start;
+  white-space: normal;
+}
+.row::before {
+  content: '▸ ' / '';
+  color: var(--muted-foreground);
+}
+.row[aria-expanded='true']::before {
+  content: '▾ ' / '';
+}
+.detail {
+  padding: 0.5rem 0 0.5rem 1.25rem;
+}
+.detail > ul > li {
+  display: grid;
+  gap: 0.25rem;
+  padding: 0.5rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+.detail p,
+.detail dd {
+  color: var(--foreground);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+#requirements dl,
+#requirements dd {
+  margin: 0;
+}
+#requirements dt {
+  font-weight: 500;
+}
+#requirements dl {
+  gap: 0.125rem;
+}
+#requirements dd + dt {
+  margin-top: 0.375rem;
+}
+fieldset {
+  margin: 0;
+  padding: 0.5rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+.choice label {
+  display: flex;
+  align-items: baseline;
+  gap: 0.5rem;
+  color: var(--foreground);
+}
+#requirements textarea {
+  box-sizing: border-box;
+  width: 100%;
+  resize: vertical;
 }
 #source pre {
   max-height: 20rem;

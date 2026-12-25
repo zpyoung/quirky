@@ -56,7 +56,15 @@ const entry = (id: string, source: object, revision = 1) => ({
 })
 const listed = (...items: object[]) => ({
   ok: true,
-  value: { items, placements: [], associations: [], inherited: [], health: [], nextCursor: null }
+  value: {
+    items,
+    placements: [],
+    associations: [],
+    inherited: [],
+    starts: [],
+    health: [],
+    nextCursor: null
+  }
 })
 const ok = (value: object) => ({ ok: true, value })
 const found = (

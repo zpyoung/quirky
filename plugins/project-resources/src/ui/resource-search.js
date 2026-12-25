@@ -4,6 +4,7 @@ import { openLinkedWork } from './linked-work.js'
 import { button, element } from './panel-element.js'
 import { refusalMessage } from './refusal-messages.js'
 import { kindOf } from './resource-row.js'
+import { openStarted, startedUse } from './started-work.js'
 
 const TYPING_PAUSE_MS = 200
 export const LINK_GONE =
@@ -183,14 +184,24 @@ export function createResourceSearch(panel, main) {
     )
   }
 
-  /** Collections first, then the work it is linked to. */
+  const startView = (item) => ({
+    t,
+    canEdit: state.canEdit,
+    openStart: (start) => void openStarted(panel, item.projectKey, start)
+  })
+
+  /** Collections first, then the work it is linked to and the work that was started from it. */
   function usesOf(item) {
     const collections = item.uses.filter(({ kind }) => kind === 'collection')
-    const work = item.uses.filter(({ kind }) => kind !== 'collection')
+    const work = item.uses.filter(({ associationId }) => associationId)
+    const starts = item.uses.filter(
+      ({ kind, associationId }) => kind !== 'collection' && !associationId
+    )
     const named = (label, uses, place) =>
       uses.length > 0
         ? [element('span', {}, t(label)), ...uses.flatMap((use) => [' ', place(use)])]
         : []
+    const view = startView(item)
     return [
       ...named('In', collections, ({ id, name }) =>
         button(name, `use-${id}`, () => open(item, id), { class: 'quiet' })
@@ -205,7 +216,9 @@ export function createResourceSearch(panel, main) {
               { class: 'quiet' }
             )
           : element('strong', {}, name)
-      )
+      ),
+      starts.length > 0 && collections.length + work.length > 0 ? ' ' : null,
+      ...named('Used in', starts, (start) => startedUse(start, view))
     ]
   }
 

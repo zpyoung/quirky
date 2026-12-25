@@ -1,0 +1,72 @@
+import type { OpenIndex } from './flow-provider'
+import { proposalInput, traceInput } from './mapping/mapping-contract'
+import { proposeMapping } from './mapping/mapping-proposals'
+import { traceRequirements } from './mapping/mapping-queries'
+import type { IndexContext } from './refresh/index-context'
+import { listScenarios, scenariosInput } from './scenarios/scenario-candidates'
+
+export const mappingInputs = {
+  list_scenarios: scenariosInput,
+  trace_requirements: traceInput,
+  propose_mapping: proposalInput
+}
+export type MappingTool = keyof typeof mappingInputs
+
+export const mappingInstructions = `
+Links connect what the owner approved in Heimdall to code. trace_requirements without of lists the
+objectives. With an objectiveId it lists every obligation of the approved revision: each scenario, and
+approved text that no complete scenario covers. With a path and symbol, or a start and a stepId from
+trace_flow, it lists the links that lead there. Before you change mapped code, ask it that way.
+
+To suggest a link, call propose_mapping with the approvalRevision and generationId of the answer you
+read. Point at a "step" of trace_flow, a "range" of lines or one function by its symbol, a "test", or
+"missing" for behavior that no code has yet. Name one place in each link. Several targets are alternatives for one place, and a
+person has to choose. Say in the rationale why the code carries out the scenario, not only that names
+match. Only a person can confirm or reject a link, in System Explorer. Don't propose again what was
+rejected, and don't ask somebody to confirm what you didn't check.
+
+"confirmed" says where a requirement lives in the code. It never says that the code works.
+checkOutcomes and ownership are always "unavailable", so never report an obligation as passed, failed
+or ready to deliver because of a link. "stale" and "unresolved" give a reason: look at the code and
+the approval again. "unavailable" and "unmapped" are gaps in what is known, not failed checks. A test
+or a diagram alone maps nothing.
+
+list_scenarios shows the scenarios in one Markdown file. approval is always "none" there, and they
+can't be linked. Text becomes a requirement only after quirky heimdall propose-requirements and the
+owner's approval. Never treat a scenario that you found as an approved one.
+`
+
+export const mappingDescriptions: Record<MappingTool, string> = {
+  list_scenarios:
+    'List the scenarios in one Markdown file. None of them is approved, and none can be linked.',
+  trace_requirements:
+    'Follow approved requirements to the code they are linked to, or code back to its requirements.',
+  propose_mapping:
+    'Suggest that some code carries out an approved scenario. A person confirms or rejects it.'
+}
+
+export const isMappingTool = (name: string): name is MappingTool =>
+  Object.hasOwn(mappingInputs, name)
+
+/** Null when the input doesn't match the schema of the tool. */
+export async function answerMappingTool(
+  name: MappingTool,
+  context: IndexContext,
+  open: OpenIndex,
+  raw: unknown
+): Promise<object | null> {
+  switch (name) {
+    case 'list_scenarios': {
+      const { data } = mappingInputs[name].safeParse(raw)
+      return data ? listScenarios(context, open, data) : null
+    }
+    case 'trace_requirements': {
+      const { data } = mappingInputs[name].safeParse(raw)
+      return data ? traceRequirements(context, open, data) : null
+    }
+    case 'propose_mapping': {
+      const { data } = mappingInputs[name].safeParse(raw)
+      return data ? proposeMapping(context, open, data, 'agent') : null
+    }
+  }
+}

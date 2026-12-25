@@ -54,14 +54,16 @@ export function createRuntimeEditorFileOpener(
 
 export async function openEditorFileThroughLayoutOwner(
   host: EditorOpenHost,
-  open: EditorFileOpen
+  open: EditorFileOpen,
+  /** A caller that may ask twice names the tab, so the second ask finds it. */
+  requestedTabId: string = randomUUID()
 ): Promise<void> {
   const basename = open.relativePath.split(/[\\/]/).pop() || open.relativePath
   const runtimeEnvironmentId = open.runtimeEnvironmentId?.trim()
   const command: WindowLayoutCommand = {
     type: 'openEditorTab',
     workspace: open.worktreeId,
-    tabId: randomUUID(),
+    tabId: requestedTabId,
     contentType: 'editor',
     file: {
       filePath: open.filePath,

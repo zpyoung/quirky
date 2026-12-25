@@ -1,4 +1,7 @@
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { scenariosAcross } from '../../packages/plugin-sdk/scenario-text'
 import { makeAttemptFingerprint } from '../../shared/fork-heimdall/attempt-fingerprint'
 import type { ObjectiveAction } from '../../shared/fork-heimdall-objective/objective-actions'
 import {
@@ -574,6 +577,103 @@ describe('objective requirement tracking on the host', () => {
     })
     expect(withheld?.entries.slice(0, 4)).toEqual(REQUIREMENT_FIXTURE_WITHHELD_REFERENCES.entries)
     expect(JSON.stringify(withheld)).not.toMatch(/export command|objective-text|existing-plan/iu)
+  })
+
+  it('keeps a scenario that starts at a heading in one requirement, named by its heading', async () => {
+    const heading = [
+      '### Scenario: Undo one file',
+      '- **Given** Pi edited several files',
+      '- **When** you undo one',
+      '- **Then** only that file changes'
+    ].join('\n')
+    const sentence =
+      '### SC-2: Keep a later edit\n\nGiven you edited it, when you undo, then yours stays.'
+    const list = '### Tasks\n- **SC-9: Later**\n- Document it'
+    const host = await trackingHost({
+      workspace: 'folder',
+      contract: {
+        objectiveText: `Intro.\n\n${heading}\n\n${sentence}\n\n${list}`,
+        requirements: { version: 1, mode: 'advisory' }
+      },
+      answer: cooperativeWorkers({ plan: undefined })
+    })
+    await approveNext(host)
+    const approved = host.objectiveStore.requirements.approved(host.watcherId)
+    expect(approved?.requirements).toMatchObject([
+      {
+        text: heading,
+        source: { itemId: 'title:undo one file', range: { startLine: 3, endLine: 6 } }
+      },
+      { text: sentence, source: { itemId: 'id:SC-2', range: { startLine: 8, endLine: 10 } } },
+      { text: '**SC-9: Later**', source: { itemId: 'title:sc-9' } },
+      { text: 'Document it' }
+    ])
+    expect(
+      request(host, {
+        kind: 'source',
+        version: 1,
+        baseRevision: 1,
+        reason: 'Reordered',
+        source: { kind: 'brief', sourceId: 'objective-text', revision: null },
+        text: `${sentence}\n\n${heading}\n\n${list}`
+      })
+    ).toMatchObject({ status: 'proposed', reducedIds: [] })
+    await approveNext(host)
+    const reordered = host.objectiveStore.requirements.approved(host.watcherId)
+    expect(reordered?.requirements.map(({ id, digest }) => [id, digest])).toEqual(
+      approved?.requirements.map(({ id, digest }) => [id, digest])
+    )
+  })
+
+  it('keeps every scenario of an imported spec the same when its entries move', async () => {
+    const spec = readFileSync(
+      join(process.cwd(), 'docs/quirk/specs/2026-12-22-undo-turn-preview/logic.md'),
+      'utf8'
+    )
+    const lines = spec.split('\n')
+    const [second, third, fourth] = ['SC-2', 'SC-3', 'SC-4'].map((id) =>
+      lines.findIndex((line) => line.includes(`**${id}:`))
+    )
+    const swapped = [
+      ...lines.slice(0, second),
+      ...lines.slice(third, fourth),
+      ...lines.slice(second, third),
+      ...lines.slice(fourth)
+    ].join('\n')
+    const host = await trackingHost({
+      workspace: 'folder',
+      contract: {
+        objectiveText: 'Undo Turn',
+        existingPlan: spec,
+        requirements: { version: 1, mode: 'advisory' }
+      },
+      answer: cooperativeWorkers({ plan: undefined })
+    })
+    const approvedScenarios = () => {
+      const { requirements } = host.objectiveStore.requirements.approved(host.watcherId) ?? {}
+      return new Map(
+        scenariosAcross((requirements ?? []).map(({ text }) => text))
+          .flat()
+          .map(({ id, range: _range, ...content }) => [id, content])
+      )
+    }
+    await approveNext(host)
+    const before = approvedScenarios()
+    expect(before.size).toBe(23)
+    expect([...before.values()].every(({ complete }) => complete)).toBe(true)
+
+    request(host, {
+      kind: 'source',
+      version: 1,
+      baseRevision: 1,
+      reason: 'Reordered',
+      source: { kind: 'imported-plan', sourceId: 'existing-plan', revision: '2' },
+      text: swapped
+    })
+    await approveNext(host)
+
+    expect(host.objectiveStore.requirements.approved(host.watcherId)?.revision).toBe(2)
+    expect(approvedScenarios()).toEqual(before)
   })
 
   it('stores the published contract fixture for its brief', async () => {

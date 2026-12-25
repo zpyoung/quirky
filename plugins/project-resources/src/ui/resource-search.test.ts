@@ -99,6 +99,7 @@ beforeEach(() => {
         placements: [],
         associations: [],
         inherited: [],
+        starts: [],
         health: [],
         nextCursor: null
       }),
@@ -115,6 +116,7 @@ beforeEach(() => {
         placements: [],
         associations: [],
         inherited: [],
+        starts: [],
         health: [],
         nextCursor: null
       })
@@ -174,21 +176,24 @@ it('says why something matched and loads the rest of the results and uses', asyn
   expect(find('#more-results').hidden).toBe(true)
 })
 
-it('keeps linked work apart from collections and searches one Workstream', async () => {
+it('keeps linked and started work apart from collections and searches one Workstream', async () => {
   const cutover = { ...usedIn('Cutover'), kind: 'workstream', id: 'ws_one', associationId: 'lnk_a' }
   const checkout = { ...usedIn('app'), kind: 'worktree', id: 'lnk_b', associationId: 'lnk_b' }
-  const uses = [checkout, usedIn('Costs'), cutover]
+  const agent = { ...usedIn('main'), kind: 'session', id: 's1' }
+  const uses = [checkout, usedIn('Costs'), cutover, agent]
   answers['collections.list'] = () =>
     ok({ items: [], workstreams: [{ id: 'ws_one', name: 'Cutover' }], attention: 0 })
-  answers['resources.search'] = () => found([result('Guide', { uses, useCount: 3 })])
+  answers['resources.search'] = () => found([result('Guide', { uses, useCount: 4 })])
   answers['associations.open'] = () => ok({ opened: false, state: 'missing' })
   await openPanel()
   type('guide')
   await vi.waitFor(() => expect(titles()).toEqual(['Guide']))
-  expect(find('[data-uses]').textContent).toBe('In Costs Linked to app Cutover')
+  expect(find('[data-uses]').textContent).toBe(
+    'In Costs Linked to app Cutover Used in Agent in main'
+  )
   expect(
     [...document.querySelectorAll('[data-uses] button')].map((node) => node.textContent)
-  ).toEqual(['Costs', 'Cutover'])
+  ).toEqual(['Costs', 'Cutover', 'Agent in main'])
   press('Cutover')
   await vi.waitFor(() => expect(find('#feedback').getAttribute('role')).toBe('alert'))
   expect(sent('associations.open')).toEqual([{ projectKey: 'folder:two', id: 'lnk_a' }])

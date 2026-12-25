@@ -9,8 +9,7 @@ import type { PluginOwnerApprovalBroker } from '../../../src/main/plugins/plugin
 import { NEEDS_YOU_METHODS } from '../../../src/main/runtime/rpc/methods/needs-you'
 import { DESKTOP_RPC_CALLER } from '../../../src/main/runtime/rpc/rpc-caller-identity'
 import { holdKeyOf } from '../../../src/shared/avatar/avatar-hold-keys'
-
-export const PAIRED_DEVICE = 'paired-client'
+import { PAIRED_DEVICE } from './recovery-projects'
 
 type Folder = { id: string; name: string; folderPath: string }
 

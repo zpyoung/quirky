@@ -30,6 +30,20 @@ const MESSAGES = {
   target_unavailable:
     "Workstreams didn't answer. Check that it is on and has access to this project.",
   too_many_links: 'One resource or collection can have 50 links.',
+  start_changed: 'Something changed after you reviewed this. Preview it again.',
+  start_expired: 'This preview is too old to start. Preview it again.',
+  start_unavailable:
+    "This can't be started there now. Try again, or choose another place or agent.",
+  start_too_large:
+    'The goal and the saved text are too long to send together. Shorten the goal or include less.',
+  start_unresolved: "It isn't known whether this started. Check it before you cancel it.",
+  preset_changed: 'Something changed after you reviewed this. Preview it again.',
+  preset_blocked:
+    "A required entry isn't available now, so nothing was opened. Preview the preset again.",
+  workspace_not_opened: 'Open this workspace once first, so its setup and default tabs come first.',
+  people_only: 'Only people can use one of these. Choose Let agents use this first.',
+  other_workspace:
+    'One of these files is in another workspace. Start there, or save the project file.',
   unsupported_version: 'Update Project Resources to open this data.',
   read_only: 'Paired devices can view resources but not change them.'
 }

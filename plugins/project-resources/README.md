@@ -28,13 +28,17 @@ All steps run in one transaction, so a failed upgrade leaves the older store as 
 | 6       | Links from resources and collections to work                               |
 | 7       | Bindings, everything they replaced, and what the last check found          |
 | 8       | The order and shelf of pins, and each project's handoff note and layout    |
+| 9       | Work started from resources, and which ones it was started from            |
+| 10      | Workspace presets, what each step holds in a workspace, and their runs     |
 
 There is no downgrade. A plugin older than the file answers `unsupported_version` and writes nothing,
 so updating the plugin again brings everything back. To go back for good, restore a copy of the profile
 directory from before the upgrade. [`store-v1.sql`](./src/fixtures/store-v1.sql),
 [`store-v2.sql`](./src/fixtures/store-v2.sql), [`store-v3.sql`](./src/fixtures/store-v3.sql),
 [`store-v4.sql`](./src/fixtures/store-v4.sql), [`store-v5.sql`](./src/fixtures/store-v5.sql),
-[`store-v6.sql`](./src/fixtures/store-v6.sql) and [`store-v7.sql`](./src/fixtures/store-v7.sql) are the older files that the upgrade tests start from.
+[`store-v6.sql`](./src/fixtures/store-v6.sql), [`store-v7.sql`](./src/fixtures/store-v7.sql),
+[`store-v8.sql`](./src/fixtures/store-v8.sql) and [`store-v9.sql`](./src/fixtures/store-v9.sql) are the
+older files that the upgrade tests start from.
 
 ## Entry v5
 
@@ -51,8 +55,8 @@ directory from before the upgrade. [`store-v1.sql`](./src/fixtures/store-v1.sql)
 - `guidance` is the note that every collection shows: a description, an assumption, the source revision
   it describes, its author and when it was edited.
 - `excerpt` is text the user picked with the source and chose to keep, or null.
-- `visibility` is `people` or `agents`. Agents can't read saved resources yet, so it only records the
-  user's choice.
+- `visibility` is `people` or `agents`. Work can only be started from a resource that is for `agents`.
+  Agents can't read saved resources by themselves.
 - `provenance.capturedFrom` names the surface it was picked on: `page`, `chat`, `terminal`, `artifact` or
   `record`.
 - `pinnedAt` puts it at the top of the full list.
@@ -211,6 +215,143 @@ records observed use or verified input today. Workstreams sends `forPairedDevice
 when a paired device will read the answer, which then leaves out host paths and what was checked, as
 this plugin's own answers do.
 
+## Starting work
+
+Someone can start work from up to 20 resources: a task, a read-only investigation, a loop or a Workstream.
+Nothing starts without two steps on the computer that owns the project. `starts.plan` saves a draft and
+answers with exactly what would be sent. `starts.confirm` sends it, once, with the digest of that draft.
+
+| Target          | What confirming does                                        | It counts as started when                                    |
+| --------------- | ----------------------------------------------------------- | ------------------------------------------------------------ |
+| `task`          | Launches one agent with `sessions.launch`                   | The host's record of the launch holds a session              |
+| `investigation` | The same, with Claude in a terminal in Plan mode            | The same                                                     |
+| `loop`          | Fills in New loop with `sessions.draftLoop`. Nothing runs   | Someone pressed Start loop, and the host recorded the loop   |
+| `workstream`    | Asks Workstreams for one, with `work.createFromResources` 1 | Workstreams saved it. Its coordinator is reported on its own |
+
+Plan mode is Claude's own setting, and nothing here enforces it. Quirky can't tell the permissions of every
+agent, and shows `own-settings` for those.
+
+[`start-prompt.ts`](./src/start-prompt.ts) writes the prompt once, during the plan. After the goal comes one
+JSON line for each resource: its ID, title, kind, revision, address or relative path, and line numbers. Its
+saved text is only added when the user ticks it. A path on this computer, a worktree key, a handle, a line
+digest and a note are never sent, and neither is what a file or page holds. A prompt over 32,768 characters or a
+request over 64 KB is refused as `start_too_large`, and never cut.
+
+A resource that is only for people is refused as `people_only`, and an item outside the project as
+`start_unavailable`. A `workspace-path` only works in its own workspace. A `project-path` is looked at in the
+workspace where the agent would start, because another checkout can have another version of it.
+
+Confirming checks everything again: the grant, the workspace, the agent and its permissions, and each
+resource's revision, binding, visibility and health. A difference ends the draft with `start_changed`, so
+changing it back doesn't help. Taking the project back from this plugin ends every draft in it too, also when
+nobody pressed anything before it was given back. If nobody could tell, it answers `start_unavailable` and the
+draft stays. A draft lasts 10 minutes, or 30 for a loop. The host asks `loops.verifyDraft` version 1 for the same checks right before
+New loop starts its agent.
+
+The operation ID is `start:` and the digest, so every retry names the same request. When an answer is lost,
+the start is `unknown`, and `starts.check` only asks its owner what became of it. It can be sent again only when
+the owner says that it has nothing of it, between one minute and one day after it was sent, while the draft is
+still valid. That state is `not_found`. The others are `draft`, `sending`, `opened`, `applied`, `refused` and
+`canceled`. `applied` says that work was started, never that it still runs.
+
+A start that was confirmed shows up in the `uses` of its resources, as `session` or `loop` with the name of its
+place. A Workstream is linked with the purpose "Started from this" instead, or shown like the others when a
+resource already has 50 links. A start that the host stopped again is in no `uses`. What was sent is deleted
+once the start is settled. Drafts that ended are deleted after 30 days.
+
+### In the panel
+
+**Start work** in the toolbar takes the place of the list and holds three things:
+
+- The choices: resources, what to start, the goal, the workspace and the agent. Whatever can't be used says
+  why. **Let agents use this** shares a resource that is only for people, here or in its row.
+- The preview: everything that was frozen, the exact prompt, the permissions the agent would start with and
+  what confirming does. Codex gets its own text for `ask`, because its sandbox lets it change files in its
+  workspace without asking.
+- The history of what was planned or started, with **Check**, **Open again**, **Send again**, **Open** and
+  **Cancel** where they apply. **Send again** shows the frozen preview first.
+
+A lost answer to a confirm reads as "Asked to start. Waiting for an answer." While the panel shows a start that
+its owner may still answer about, it calls `starts.check` after 5, 10, 20, 40 and 60 seconds, and then every
+minute up to 10 minutes, or until its draft is too old for a loop that waits in New loop. An `unknown` start waits for **Check**. When something changed after the preview, the
+choices stay and the panel asks for a new one.
+
+A paired device has **Started work** instead. It lists the kind, the place, the time and the state of each
+start, and has no way to start, check or cancel one.
+
+This needs `sessions:manage`, so everyone who had the plugin before is asked to allow it again.
+
+## Workspace presets
+
+A preset is a named, ordered list of saved resources, blank terminals and agents that belong together, such as
+everything for a release review. It is opened in one workspace: the folder itself or any worktree of the
+project. Opening it never changes the layout, closes a tab, or runs a setup hook, a default tab or a command.
+
+[`workspace-preset.ts`](./src/workspace-preset.ts) defines what is saved: up to 20 steps, each `required` or
+not, with a resource's ID, a terminal's title, or an agent and its target. An unknown field is refused, so a
+command, a goal, an environment or a path never gets in. A project can have 50 presets.
+
+| Step                      | What opening does                                            |
+| ------------------------- | ------------------------------------------------------------ |
+| A file                    | Finds its tab in any split of the workspace, or adds one     |
+| A link or a tracker item  | Finds the page in the workspace, or adds a browser tab       |
+| A dashboard or saved view | Is shown in the panel, because it has no tab                 |
+| A terminal                | Waits. `presets.startTerminal` starts one blank shell        |
+| An agent                  | Waits. `starts.plan` and `starts.confirm` start it, as above |
+
+`presets.preview` changes nothing and says what each step would do now: `reuse`, `open`, `show`, `skipped`,
+`missing` or `permission`, with a reason. `presets.open` gets the `digest` of that preview and works everything
+out again. Any difference that the person hasn't seen answers `preset_changed`. A tab that was opened or closed
+in the meantime isn't one. A required step that is missing or skipped answers `preset_blocked`, and a workspace
+that was never opened `workspace_not_opened`. None of them opens or saves anything.
+
+**One tab, shell or agent for each step.** A _slot_ holds the one operation or start that a step stands for in
+one workspace, and every run reads it. It is saved before the host is asked, and the host makes the same tab for
+the same operation, so a double click, a second run and a retry after a lost answer all find what is there.
+Slots stay for 30 days after their preset was deleted. The newest 10 runs of a preset in a workspace are kept.
+
+**After an interruption** a step is `pending` when it was never tried and `unknown` when its answer was lost.
+`presets.resume` without a step opens the pending ones and only looks for the unknown ones. With a `stepId` it
+tries that one again: a tab under the same operation, a terminal only for a day after it was first asked for.
+Nothing goes on by itself after a restart. A command stops before its 30 seconds are over and answers
+`isComplete: false`, and only the panel that opened the preset then goes on.
+
+**Before anything is sent**, by `presets.open`, `presets.resume`, `presets.startTerminal` or `starts.confirm`,
+the preset, its revision, the workspace, the project's approval and every required step are checked again
+([`preset-gate.ts`](./src/preset-gate.ts)). A terminal or an agent also waits until every required tab is open.
+Each claim reads the store once more, so a required resource that was deleted or repointed in the meantime stops
+what is left. Tabs that opened before that stay, and are saved with the run.
+A start that was planned for a preset and fails this is `canceled` and sends nothing. The link to a preset
+approves nothing: the person still reviews the start.
+
+A page can redirect. Its tab is then known by its operation and reported as `elsewhere`, and a second one is
+only opened when someone asks for it with `choice: 'open'`.
+
+Presets are saved and opened on the computer that has the project. A paired device can list them, choose a place
+and preview, and gets a handle for each place in place of its key, which would hold a path. Terminals and agents
+aren't started on an SSH host, and its files are skipped. This needs `workspaceTabs:open`.
+
+### In the home
+
+**Presets** is above the pins ([`workspace-presets.js`](./src/ui/workspace-presets.js)). It shows one of these at
+a time, and a problem with the presets never hides the rest of the home:
+
+- The list, with **Open preset**, **Edit** and **Delete**. Deleting names each terminal and agent that may still
+  be open. An opening that was interrupted has **Continue**.
+- The form. An entry gets a new step ID when its agent or its way to start changes, because an earlier agent
+  would stand for it otherwise. A conflict keeps what was typed and saves over the newer revision only when
+  asked again.
+- The preview, for the workspace that the panel was opened from when that is known.
+- The results. The panel calls `presets.resume` by itself while `isComplete` is false, unless a call got no
+  further. Each terminal has its own question.
+
+**Review start** opens **Start work** for one agent. The preset gives the workspace, the agent and the way to
+start, which can't be changed there. Its resources that agents can use are chosen, without their saved text, and
+the goal is empty. `starts.plan` needs at least one resource, so an agent of a preset without one waits until
+someone chooses a resource.
+
+A paired device has the list and the preview, and no control that changes, opens or continues anything.
+
 ## Project home
 
 Each approved project or folder has one home. Its row in the sidebar opens this panel with the slot
@@ -297,7 +438,7 @@ one set of projects, so a lost grant makes it `invalid_cursor`.
 its target, such as `{kind: 'workstream', id}`. A search in one Workstream finds what is linked to it and
 what is in a collection linked to it. It never matches what another collection or link says.
 
-`uses` names the first three collections and linked places of a resource, and `resources.backlinks` pages
+`uses` names the first three collections, linked places and starts of a resource, and `resources.backlinks` pages
 through all of them. A place linked to the resource and to one of its collections counts once. Each has
 `basis: 'curated'`, because someone put the resource there. This plugin can't see what agents used, so it
 never reports an `observed` use. A worktree is named by its folder, and its `id` is that of the link,
@@ -305,59 +446,76 @@ because its key holds a path.
 
 A `route` is a link to copy, such as `quirky://resources/res_…` or `quirky://resources/mem_…`. It holds a
 random ID and no names. Following one is a search for it, which checks access at that moment, so a
-removed resource and one in a project that isn't shared answer the same.
+removed resource and one in a project that isn't shared answer the same. Work that was started from a resource
+has no route.
 
 ## Commands
 
 All commands except `resources.search` need a `projectKey` the caller can use. Each call checks the caller and the current grant.
 Every write also needs an `operationId`, and a change to an existing record needs its `id` and
-`expectedRevision`.
+`expectedRevision`. The `starts` commands need neither, because a draft already names one request. A
+preset is opened, continued and given its terminals by the `runId` of its preview.
 
-| Command                | Other input                                                        | Result                                                             |
-| ---------------------- | ------------------------------------------------------------------ | ------------------------------------------------------------------ |
-| `resources.list`       | `limit?`, `cursor?`, `only?`, `attention?`                         | `{items, placements, associations, inherited, health, nextCursor}` |
-| `resources.search`     | `query`, `projectKeys?`, `association?`, `limit?`, `cursor?`       | `{items, total, nextCursor}`                                       |
-| `resources.backlinks`  | `id`, `limit?`, `cursor?`                                          | `{items, total, nextCursor}`                                       |
-| `resources.save`       | `target`, `label?`, `addTo?`                                       | `{status, entry}`, `saved` or `exists`                             |
-| `resources.rename`     | `label`                                                            | `{status, entry}`                                                  |
-| `resources.annotate`   | `description`, `assumption`, `sourceRevision`                      | `{status, entry}`                                                  |
-| `resources.pin`        | `pinned`                                                           | `{status, entry}`                                                  |
-| `resources.share`      | `visibility`                                                       | `{status, entry}`                                                  |
-| `captures.review`      | `captureId`                                                        | `{draft}`                                                          |
-| `captures.save`        | `captureId`, `title`, `purpose`, `visibility`, `keepText`, `addTo` | `{status, entry}`, `saved` or `exists`                             |
-| `resources.unlink`     | `confirmedMemberships?`, `confirmedAssociations?`                  | `{status, id}`                                                     |
-| `resources.relink`     | `target`, `confirmedMemberships?`, `confirmedAssociations?`        | `{status, entry}`                                                  |
-| `resources.refresh`    | `limit?`, `cursor?`                                                | `{states, nextCursor, total}`                                      |
-| `resources.bindings`   | `id`                                                               | `{current, replaced}`                                              |
-| `resources.check`      | `ids`, up to 50, `retry?`                                          | `{states}`                                                         |
-| `resources.open`       | `id`, `workspaceKey?`                                              | `{opened, state, reason}`                                          |
-| `files.pick`           | `operationId`, `item`                                              | `{status, target?, checkout?}`                                     |
-| `files.describe`       | `workspaceKey`, `path`, `lines?`                                   | `{target, checkout}`                                               |
-| `collections.list`     |                                                                    | `{items, attention, workstreams}`                                  |
-| `collections.read`     | `id`, `limit?`, `cursor?`, `only?`                                 | the same as `resources.list`, and `collection`                     |
-| `collections.create`   | `name`                                                             | `{status, collection}`                                             |
-| `collections.rename`   | `name`                                                             | `{status, collection}`                                             |
-| `collections.delete`   | `confirmedAssociations?`                                           | `{status, id}`                                                     |
-| `collections.add`      | `members`                                                          | `{status, collection, memberships}`                                |
-| `memberships.update`   | `purpose`, `label`, `note`                                         | `{status, membership}`                                             |
-| `memberships.move`     | `after`, the collection's `expectedRevision`                       | `{status, collection}`                                             |
-| `memberships.remove`   |                                                                    | `{status, id}`                                                     |
-| `associations.list`    | `subject`, `limit?`, `cursor?`                                     | `{items, total, nextCursor}`                                       |
-| `associations.targets` |                                                                    | `{places, workstreams}`                                            |
-| `associations.link`    | `subject`, `target`, `purpose`, `note`                             | `{status, association}`, `linked` or `exists`                      |
-| `associations.update`  | `purpose`, `note`                                                  | `{status, association}`                                            |
-| `associations.unlink`  |                                                                    | `{status, id}`                                                     |
-| `associations.open`    | `id`, of a link to a Workstream                                    | `{opened, state}`                                                  |
-| `home.read`            | `limit?`, `cursor?`                                                | `{note, layout, order, pins}`                                      |
-| `home.section`         | `section`                                                          | `{state, checkedAt, items, total}`                                 |
-| `home.note`            | `lastOutcome`, `nextStep`, the note's `expectedRevision`           | `{status, note}`                                                   |
-| `home.layout`          | `layout`                                                           | `{status, layout}`                                                 |
-| `home.arrange`         | `id`, `shelf?`, `after?`, the order's `expectedRevision`           | `{status, order}`                                                  |
-| `home.open`            | `item`, as `{kind, id}`                                            | `{opened, state}`                                                  |
-| `live.follow`          | `resource`, `subscription?`, `since?`                              | `{status, subscription?, at?, frame?, reason?}`                    |
-| `live.release`         | `subscription`                                                     | `{status}`                                                         |
-| `live.read`            | `resource`                                                         | `{status, at, frame?, reason?}`                                    |
-| `live.view`            | `id`                                                               | what `resourceViews.open` answers, `at` and `expiresAt`            |
+| Command                 | Other input                                                                        | Result                                                                     |
+| ----------------------- | ---------------------------------------------------------------------------------- | -------------------------------------------------------------------------- |
+| `resources.list`        | `limit?`, `cursor?`, `only?`, `attention?`                                         | `{items, placements, associations, inherited, starts, health, nextCursor}` |
+| `resources.search`      | `query`, `projectKeys?`, `association?`, `limit?`, `cursor?`                       | `{items, total, nextCursor}`                                               |
+| `resources.backlinks`   | `id`, `limit?`, `cursor?`                                                          | `{items, total, nextCursor}`                                               |
+| `resources.save`        | `target`, `label?`, `addTo?`                                                       | `{status, entry}`, `saved` or `exists`                                     |
+| `resources.rename`      | `label`                                                                            | `{status, entry}`                                                          |
+| `resources.annotate`    | `description`, `assumption`, `sourceRevision`                                      | `{status, entry}`                                                          |
+| `resources.pin`         | `pinned`                                                                           | `{status, entry}`                                                          |
+| `resources.share`       | `visibility`                                                                       | `{status, entry}`                                                          |
+| `captures.review`       | `captureId`                                                                        | `{draft}`                                                                  |
+| `captures.save`         | `captureId`, `title`, `purpose`, `visibility`, `keepText`, `addTo`                 | `{status, entry}`, `saved` or `exists`                                     |
+| `resources.unlink`      | `confirmedMemberships?`, `confirmedAssociations?`                                  | `{status, id}`                                                             |
+| `resources.relink`      | `target`, `confirmedMemberships?`, `confirmedAssociations?`                        | `{status, entry}`                                                          |
+| `resources.refresh`     | `limit?`, `cursor?`                                                                | `{states, nextCursor, total}`                                              |
+| `resources.bindings`    | `id`                                                                               | `{current, replaced}`                                                      |
+| `resources.check`       | `ids`, up to 50, `retry?`                                                          | `{states}`                                                                 |
+| `resources.open`        | `id`, `workspaceKey?`                                                              | `{opened, state, reason}`                                                  |
+| `files.pick`            | `operationId`, `item`                                                              | `{status, target?, checkout?}`                                             |
+| `files.describe`        | `workspaceKey`, `path`, `lines?`                                                   | `{target, checkout}`                                                       |
+| `collections.list`      |                                                                                    | `{items, attention, workstreams}`                                          |
+| `collections.read`      | `id`, `limit?`, `cursor?`, `only?`                                                 | the same as `resources.list`, and `collection`                             |
+| `collections.create`    | `name`                                                                             | `{status, collection}`                                                     |
+| `collections.rename`    | `name`                                                                             | `{status, collection}`                                                     |
+| `collections.delete`    | `confirmedAssociations?`                                                           | `{status, id}`                                                             |
+| `collections.add`       | `members`                                                                          | `{status, collection, memberships}`                                        |
+| `memberships.update`    | `purpose`, `label`, `note`                                                         | `{status, membership}`                                                     |
+| `memberships.move`      | `after`, the collection's `expectedRevision`                                       | `{status, collection}`                                                     |
+| `memberships.remove`    |                                                                                    | `{status, id}`                                                             |
+| `associations.list`     | `subject`, `limit?`, `cursor?`                                                     | `{items, total, nextCursor}`                                               |
+| `associations.targets`  |                                                                                    | `{places, workstreams}`                                                    |
+| `associations.link`     | `subject`, `target`, `purpose`, `note`                                             | `{status, association}`, `linked` or `exists`                              |
+| `associations.update`   | `purpose`, `note`                                                                  | `{status, association}`                                                    |
+| `associations.unlink`   |                                                                                    | `{status, id}`                                                             |
+| `associations.open`     | `id`, of a link to a Workstream                                                    | `{opened, state}`                                                          |
+| `home.read`             | `limit?`, `cursor?`                                                                | `{note, layout, order, pins}`                                              |
+| `home.section`          | `section`                                                                          | `{state, checkedAt, items, total}`                                         |
+| `home.note`             | `lastOutcome`, `nextStep`, the note's `expectedRevision`                           | `{status, note}`                                                           |
+| `home.layout`           | `layout`                                                                           | `{status, layout}`                                                         |
+| `home.arrange`          | `id`, `shelf?`, `after?`, the order's `expectedRevision`                           | `{status, order}`                                                          |
+| `home.open`             | `item`, as `{kind, id}`                                                            | `{opened, state}`                                                          |
+| `live.follow`           | `resource`, `subscription?`, `since?`                                              | `{status, subscription?, at?, frame?, reason?}`                            |
+| `live.release`          | `subscription`                                                                     | `{status}`                                                                 |
+| `live.read`             | `resource`                                                                         | `{status, at, frame?, reason?}`                                            |
+| `live.view`             | `id`                                                                               | what `resourceViews.open` answers, `at` and `expiresAt`                    |
+| `starts.options`        | `workspaceId?`                                                                     | `{targets, workspaces, workspaceId, agents, coordinators, investigation}`  |
+| `starts.plan`           | `target`, `goal`, `resources`, `workspaceId?`, `agent?`, `workerLimit?`, `preset?` | the draft with its `digest` and `preview`                                  |
+| `starts.confirm`        | `id`, `digest`                                                                     | the start                                                                  |
+| `starts.check`          | `id`                                                                               | the start                                                                  |
+| `starts.cancel`         | `id`                                                                               | the start                                                                  |
+| `starts.list`           | `limit?`, `cursor?`                                                                | `{items, nextCursor}`, newest first                                        |
+| `presets.list`          |                                                                                    | `{items, places, unfinished?}`                                             |
+| `presets.read`          | `id`                                                                               | `{preset, entries, unresolved}`                                            |
+| `presets.save`          | `id?`, `name`, `definition`                                                        | `{status, preset}`                                                         |
+| `presets.delete`        | `id`                                                                               | `{status, id}`                                                             |
+| `presets.preview`       | `presetId`, `place`                                                                | what each step would do, and on the desktop its `digest` and `runId`       |
+| `presets.open`          | `runId`, `presetId`, `revision`, `place`, `digest`                                 | the run                                                                    |
+| `presets.resume`        | `runId`, `stepId?`, `choice?`                                                      | the run                                                                    |
+| `presets.startTerminal` | `runId`, `stepId`, `reviewed`                                                      | the run                                                                    |
+| `presets.run`           | `runId`                                                                            | the run, with the state of every step                                      |
 
 Results are `{ok: true, value}` or `{ok: false, code, message}`. A stale `expectedRevision` returns
 `revision_conflict` with the `current` record and writes nothing. Repeating an `operationId` applies
@@ -373,7 +531,8 @@ together or does neither.
 Paired devices can search, list, read and copy, and see links and the state of each source, with a reason only when it
 couldn't be checked or reached. Only the owning
 host's desktop app can write, choose and open files, or review something to save. The panel says so, and marks each
-resource that only that computer can open.
+resource that only that computer can open. A paired device can list what was started, with its target, place, state
+and times. It never gets the goal, the prompt, or the ID of a session or loop.
 
 A paired desktop or browser opens the panel from its New tab menu, and its command palette searches the resources that
 the device was granted. An older one, which doesn't announce `plugins.catalog.v2`, gets the panel but no palette results.

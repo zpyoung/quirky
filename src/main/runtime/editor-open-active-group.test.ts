@@ -1,5 +1,6 @@
 import './quirky-runtime-test-lifecycle.spec'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
+import type { RuntimeNotifier } from './runtime-notifier-contract'
 import type { RuntimeStore } from './runtime-store-contract'
 import { QuirkyRuntimeService } from './quirky-runtime-test-mocks.spec'
 import {
@@ -112,5 +113,34 @@ describe('a file main opens lands in the group a paired desktop shows', () => {
     await host.open()
 
     expect(host.groupOfFile()).toBe('g2')
+  })
+})
+
+describe('a file opened in the background under a chosen tab ID', () => {
+  const FILE = { filePath: '/tmp/worktree-a/a.ts', relativePath: 'a.ts' }
+  const editorTabs = ({ runtime }: ReturnType<typeof twoGroupHost>) =>
+    runtime
+      .workspaceTabRecords(TEST_WORKTREE_ID)
+      ?.layout.workspaces[TEST_WORKTREE_ID]?.tabs.filter(({ kind }) => kind === 'editor')
+
+  it('gets one tab however often it is asked for, and the window shows no other tab', async () => {
+    const host = twoGroupHost()
+    const notifier = { openFile: vi.fn(), revealEditorTab: vi.fn(), activateWorktree: vi.fn() }
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Only the calls that could move a window's view matter here.
+    host.runtime.setNotifier({ ...notifier, reposChanged: vi.fn() } as unknown as RuntimeNotifier)
+    const viewOf = () => {
+      const view = host.runtime.workspaceTabRecords(TEST_WORKTREE_ID)?.desktopView
+      return { groups: view?.groups, active: view?.activeTabIdByWorktree }
+    }
+    const before = viewOf()
+
+    await host.runtime.openEditorTabInBackground(TEST_WORKTREE_ID, FILE, 'asked-tab')
+    await host.runtime.openEditorTabInBackground(TEST_WORKTREE_ID, FILE, 'asked-tab')
+
+    expect(editorTabs(host)).toEqual([expect.objectContaining({ id: 'asked-tab' })])
+    expect(viewOf()).toEqual(before)
+    for (const call of Object.values(notifier)) {
+      expect(call).not.toHaveBeenCalled()
+    }
   })
 })

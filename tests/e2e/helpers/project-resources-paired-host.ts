@@ -2,11 +2,9 @@
 import { mkdir, readFile } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
-import { profileDataDirectory } from '../../../src/main/plugins/plugin-project-scopes'
-import { getQuirkyProfileDirectory } from '../../../src/main/quirky-profiles/profile-storage-paths'
-import { DEFAULT_LOCAL_QUIRKY_PROFILE_ID } from '../../../src/shared/quirky-profiles'
 import { launchHeadlessPairedRuntimeHost } from './headless-paired-runtime-host'
 import { folder, hostGrants, project, resources, seedProfile } from './project-resources-profile'
+import { inStore, newStepId, seedPreset, storeDirectory } from './project-resources-store'
 import { expect } from './quirky-app'
 
 export const savedPlan = 'Read before changing CI'
@@ -25,12 +23,66 @@ const insertLink = (() => {
   return `INSERT INTO resources VALUES ('local', 'project:app', '${id}', 3, ${identityText}, ${sourceText}, ${userText}, '{"savedFrom":"desktop"}', 1, 1790000001800, 1790000001800, NULL, NULL);`
 })()
 
+/** Its goal is only for the person who started it, so no paired device may read it. */
+export const startedTask = {
+  id: 'stt_00000000-0000-4000-8000-000000000001',
+  digest: 'a'.repeat(64),
+  goal: 'Ask why the July invoice doubled',
+  place: 'Release desk'
+}
+
+/** Leaves what this version saves for a started task, once the plugin has upgraded the store. */
+export function seedStartedTask(userDataDir: string) {
+  const { id, digest, goal, place } = startedTask
+  const at = 1790000002000
+  inStore(userDataDir, (db) => {
+    for (const key of [project, folder]) {
+      db.prepare(
+        `INSERT INTO starts (host_id, project_key, id, target, summary, place_name, subject, digest,
+           expires_at, status, sent_at, reference, worker, prompt, created_at, updated_at)
+         VALUES ('local', ?, ?, 'task', ?, ?, 'desktop', ?, ?, 'applied', ?, 'session-1', 'started',
+           'sent', ?, ?)`
+      ).run(key, id, goal, place, digest, at, at, at, at)
+      db.prepare(
+        `INSERT INTO start_resources
+           (host_id, project_key, start_id, resource_id, revision, binding_revision, listed)
+         VALUES ('local', ?, ?, ?, 3, 1, 1)`
+      ).run(key, id, savedLink.id)
+    }
+  })
+}
+
+export const savedPreset = {
+  id: 'pst_00000000-0000-4000-8000-000000000001',
+  name: 'Release day',
+  steps: [
+    {
+      kind: 'resource',
+      id: newStepId(),
+      required: false,
+      resourceId: savedLink.id,
+      bindingRevision: 1
+    },
+    {
+      kind: 'terminal',
+      id: newStepId(),
+      required: false,
+      profile: 'default',
+      title: 'Release shell'
+    }
+  ]
+}
+
+/** Leaves a preset in both, in a store that the plugin has upgraded. */
+export function seedSavedPreset(userDataDir: string) {
+  for (const projectKey of [project, folder]) {
+    seedPreset(userDataDir, { projectKey, ...savedPreset })
+  }
+}
+
 /** Leaves what an older version saved, in both the project and the folder. */
 async function seedOlderStore(userDataDir: string) {
-  const directory = profileDataDirectory(
-    getQuirkyProfileDirectory(DEFAULT_LOCAL_QUIRKY_PROFILE_ID, userDataDir),
-    resources
-  )
+  const directory = storeDirectory(userDataDir)
   await mkdir(directory, { recursive: true })
   const older = await readFile(
     resolve('plugins/project-resources/src/fixtures/store-v3.sql'),

@@ -126,6 +126,9 @@ file stays until a project is granted again or the plugin's data is deleted.
 Spans of test runs are in a file of their own, `code-observations.db`, with their own approval and
 retention. See [recorded spans](#recorded-spans).
 
+Links to approved requirements are in `code-mappings.db`, because the index can be thrown away and what a
+person decided can't. See [requirements and code](#requirements-and-code).
+
 ## Tools
 
 The caller needs access to the project. Use `quirky plugin tools quirky.code-intelligence`.
@@ -150,6 +153,9 @@ The caller needs access to the project. Use `quirky plugin tools quirky.code-int
 | `match_observations`   | `approvalId`, `index`, `start`, `files?`, `trace?`, `depth?`, `nodes?`, `requireCurrent?`, `cursor?` |
 | `stop_observations`    | `approvalId`                                                                                         |
 | `erase_observations`   | `approvalId`, or `all`                                                                               |
+| `list_scenarios`       | `workspaceId`, `path`, `cursor?`                                                                     |
+| `trace_requirements`   | `workspaceId`, `generationId?`, `of?`, `cursor?`                                                     |
+| `propose_mapping`      | an obligation, `targets`, `rationale`, `confidence`, `replaces?`                                     |
 
 A refresh works for up to about 15 seconds per call. While it answers `building`, call it again with
 the same input. Later calls and later refreshes reuse finished files.
@@ -508,6 +514,68 @@ recorder and copy what CI uploads as `recovery-observations`, with the build set
 The [System Explorer](#a-recorded-path) draws the answer over a flow by the step IDs, which are those of
 `trace_flow` for the same index. Other clients can do the same.
 
+### Requirements and code
+
+A link connects something the owner approved in Heimdall to the code that carries it out. It shows where
+a requirement lives. It doesn't show that the code works, so every answer has `checkOutcomes` and
+`ownership` set to `unavailable`, and no link starts, approves or passes anything.
+
+The requirements are read live through `approvedRequirements@1` and never stored. Each scenario with a
+Given, When and Then is one obligation, and so is approved text that no such scenario covers. A scenario
+is named by its ID, such as `SC-2`, or by a digest of its title. The position in the text never counts, so
+another order keeps every link. `list_scenarios` reads the scenarios in one Markdown file. Nobody approved
+those, so they can't be linked: `quirky heimdall propose-requirements` is the way in.
+
+`trace_requirements` answers in both directions:
+
+| `of`                                           | Answer                                                          |
+| ---------------------------------------------- | --------------------------------------------------------------- |
+| nothing                                        | The objectives and the state of their approval                  |
+| `{ objectiveId, requirementId?, scenarioId? }` | Every obligation with its links, and links whose text is gone   |
+| `{ linkId }`                                   | Every version of a link, with who suggested and who decided     |
+| `{ path, symbol? }`                            | The links that lead to a function, a test or anything in a file |
+| `{ start, stepId }`                            | The links that lead to one step of `trace_flow`                 |
+
+`propose_mapping` takes the obligation, the approval revision, the index and up to five targets. A target
+is a `step` of a flow, a `range` of lines or one function by its `symbol`, a `test`, or `missing` for
+behavior without code. Several targets are alternatives for one place. When another function does the same
+and could be meant as well, or a contract has several handlers, the plugin adds them, and a person has to
+choose.
+
+Anyone may suggest a link. Only somebody in a live [System Explorer](#system-explorer) panel can confirm or
+reject it, which the host vouches for with `panels.session@1`. A program that holds the credentials of a
+paired device can open a panel too, so the record says where a decision was made, not that a person was proven.
+
+The status of a link is worked out on every read, against the approval and the index as they are now:
+
+| Status        | When                                                                                                 |
+| ------------- | ---------------------------------------------------------------------------------------------------- |
+| `confirmed`   | A person confirmed it, and the scenario and the code are both the same                               |
+| `proposed`    | It holds, and nobody decided yet                                                                     |
+| `rejected`    | A person said no. An agent can't suggest the same again, with or without `replaces`                  |
+| `stale`       | The scenario, the function, the test or what the function calls changed or is gone                   |
+| `unresolved`  | Nobody can tell: several candidates, no code yet, a limit, an incomplete index, or another workspace |
+| `unavailable` | There is no index, approval or file of links to compare                                              |
+
+An edit elsewhere in the file, a renamed file or another handler above this one doesn't make a link stale.
+A function that went to another file keeps its link, with the notice `moved`, when it is the only one with
+this code in a complete index. Two states of a workspace can't tell a move from a copy whose original was
+deleted, so both look like a move. `source_advanced` says that the brief changed around the same words.
+
+An obligation is `confirmed` when a step or a range is. A test alone leaves it `unmapped` with the reason
+`tests_only`. A confirmed gap keeps it `unresolved` until a person confirms a link that names the gap in
+`replaces`, or rejects the gap. An edit to the scenario or to the function that the gap is near doesn't fill
+it: the obligation is then `stale`, also when another link holds. A link closes a gap only for as long as it
+is `confirmed` itself, and only a gap that was there before it.
+
+`code-mappings.db` holds IDs, digests, places, decisions and the words of whoever suggested or rejected a
+link. It holds no text of a requirement, a scenario, a title or source. It keeps up to 2,000 links for a
+project, 20 decided versions of one link and 100 events for each. Past a limit, a new one is refused with
+`too_many_mappings`, and no link that somebody ever decided about makes way. Links are deleted when the
+project's grant ends. A project that is detached keeps them, but nobody can read them until it is back. A
+file that is damaged or comes from a newer version stays as it is, and the answers then say
+`mappings_unavailable`.
+
 ### Cited answers for a prompt
 
 `cited_summary` answers a question for `trace_flow`, `change_impact` or `compare_behavior` in at most
@@ -631,6 +699,31 @@ of them among the review notes of the workspace, at the call that fails, through
 in a Git worktree you can edit it in the diff. A folder has no diff, so a note there opens its file.
 The panel adds a check once, and refuses when the file changed since it was indexed or is on another computer.
 Opening or closing any of this adds no note, builds no index and runs no check.
+
+### Requirements
+
+**Requirements** lists what you approved for an objective in Heimdall, with the code that
+[each scenario is linked to](#requirements-and-code). It works for a Git worktree and for a folder, and an
+objective whose workspace is gone keeps its list. The list starts with what **Needs attention**: a scenario
+without a link, a suggestion, a link that is out of date or one that nobody can settle. **All requirements**
+adds what is linked, and **For the selected step** shows only what leads to the item you selected in the tree.
+
+Open a line to read the approved words and the links below them. **Show source** opens the cited lines, and
+**Show path** opens the place in the tree. **Back** returns to what you had there. **Link the selected step**
+suggests a link for the step, handler or place that you selected, with your reason. Your own suggestion waits
+for **Confirm** like any other. When a link has several places, you choose one before you can confirm it, and
+none is chosen for you. **Reject** takes an optional reason. A rejected link stays in the list, and
+**History** says when and on what kind of device each decision was made.
+
+The list says why it is empty: the objective tracks no requirements, its first approval is still open,
+another version of Quirky wrote it, its record is damaged, or Heimdall isn't running. Without an index it
+still lists the approved words, and says that nobody can tell which links hold. It never shows a check as
+passed or failed.
+
+The panel reads the list again every 15 seconds while it is open, and keeps what you are writing. A decision
+names the version of the link on your screen, so it is refused when somebody else decided first.
+<kbd>Esc</kbd> closes the source, then the form, then the line, and then the list. A phone and a paired
+desktop get the same list and the same buttons.
 
 ### A recorded path
 

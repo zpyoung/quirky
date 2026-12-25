@@ -104,7 +104,17 @@ const run = (command: string, input: object) =>
       requests: { verify: notNeeded, send: notNeeded },
       liveResources: { open: notNeeded, subscribe: notNeeded, next: notNeeded, release: notNeeded },
       projectActivity: { sessions: notNeeded, decisions: notNeeded, open: notNeeded },
-      resourceViews: { open: notNeeded }
+      resourceViews: { open: notNeeded },
+      availability: { check: notNeeded },
+      sessions: {
+        agents: notNeeded,
+        launch: notNeeded,
+        receipt: notNeeded,
+        draftLoop: notNeeded,
+        loopStart: notNeeded,
+        inspect: notNeeded
+      },
+      workspaceTabs: { find: notNeeded, open: notNeeded, startTerminal: notNeeded }
     },
     { projectKey: PROJECT, ...input },
     () => {}

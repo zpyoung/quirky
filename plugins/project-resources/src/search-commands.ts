@@ -2,6 +2,7 @@ import type { Invocation } from '@quirky/plugin-sdk'
 import { createHash } from 'node:crypto'
 import { z } from 'zod'
 import { describeScopes } from './approved-projects'
+import type { Stores } from './project-stores'
 import { ReferenceRefusal } from './reference-refusal'
 import { readRoute, routeTo } from './resource-route'
 import { scopeOptions } from './scope-options'
@@ -12,12 +13,11 @@ import {
   readCommand,
   searchCommand,
   type Command,
-  type SearchCall,
-  type Stores
+  type SearchCall
 } from './scoped-command'
 import { readableBy } from './paired-text'
 import { excerptAround, fold, wordsOf } from './search-text'
-import type { ResourceUse } from './store/resource-uses'
+import type { ResourceUse, StartedUse } from './store/resource-uses'
 import type {
   IndexedResource,
   IndexedText,
@@ -102,16 +102,42 @@ function rankOf(texts: IndexedText[], words: string[], query: string): number | 
   return place === -1 ? null : place + 2
 }
 
-const backlink = ({ kind, id, placeId, name, membershipId, associationId }: ResourceUse) => ({
-  route: routeTo(membershipId ?? id),
-  kind,
-  /** A worktree is named by its path, so its link stands in for it. */
-  id: kind === 'worktree' ? id : placeId,
-  name,
-  /** Someone put it there. An agent's use that was only observed is never `curated`. */
-  basis: 'curated',
-  ...(associationId ? { associationId } : {})
-})
+/** What the desktop can open. A session or loop stays on the computer that runs it. */
+const startedIdFor = (
+  { kind: caller }: Pick<Invocation, 'kind'>,
+  { kind, id, placeId }: Pick<ResourceUse, 'kind' | 'id' | 'placeId'>
+): string => (caller === 'desktop' || kind === 'workstream' ? placeId : id)
+
+/** What was started from each resource on a page. */
+export const startedFor = (caller: Invocation, starts: StartedUse[]) =>
+  starts.map(({ resourceId, ...use }) => ({
+    resourceId,
+    kind: use.kind,
+    id: startedIdFor(caller, use),
+    name: use.name
+  }))
+
+const backlinkFor =
+  (caller: Invocation, resourceId: string) =>
+  ({ kind, id, placeId, name, membershipId, associationId }: ResourceUse) => {
+    const link = membershipId ?? associationId
+    return {
+      /** Nothing links to work that was started from here, so its resource stands in for it. */
+      route: routeTo(link ?? resourceId),
+      kind,
+      /** A worktree is named by its path, so its link stands in for it. */
+      id:
+        link === null
+          ? startedIdFor(caller, { kind, id, placeId })
+          : kind === 'worktree'
+            ? id
+            : placeId,
+      name,
+      /** Someone put it there. An agent's use that was only observed is never `curated`. */
+      basis: 'curated',
+      ...(associationId ? { associationId } : {})
+    }
+  }
 
 type Found = { projectKey: string; resourceId: string; membershipId: string | null }
 
@@ -144,7 +170,7 @@ function describe(
       ...match,
       use: useId && nameOfUse(useId)
     })),
-    uses: uses.items.map(backlink),
+    uses: uses.items.map(backlinkFor(caller, resourceId)),
     useCount: uses.total
   }
 }
@@ -268,9 +294,9 @@ export const searchCommands: Readonly<Record<string, Command>> = {
     }
   ),
   /** Every use of one resource that the caller can see, in an order that edits don't change. */
-  'resources.backlinks': readCommand(backlinksInput, ({ resources, uses, input }) => {
+  'resources.backlinks': readCommand(backlinksInput, ({ resources, uses, input, caller }) => {
     resources.require(input.id)
     const { items, total, nextCursor } = uses.list(input.id, input)
-    return { items: items.map(backlink), total, nextCursor }
+    return { items: items.map(backlinkFor(caller, input.id)), total, nextCursor }
   })
 }

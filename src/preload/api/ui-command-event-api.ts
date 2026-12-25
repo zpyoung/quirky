@@ -5,7 +5,10 @@ import type {
 } from '../../shared/runtime-file-contracts'
 import type { JiraQuickFilterState } from '../../shared/jira-quick-filters'
 import type { JiraSavedFilterState, JiraSavedFilterMutation } from '../../shared/jira-saved-filters'
-import type { BrowserTabCreateRequest } from '../../shared/browser-tab-create-request'
+import type {
+  BrowserTabCreateReply,
+  BrowserTabCreateRequest
+} from '../../shared/browser-tab-create-request'
 import type { MarkdownDocument } from '../../shared/filesystem-entry-types'
 import type { PersistedUIState } from '../../shared/persisted-ui-state-types'
 import type { TerminalDockPaneState } from '../../shared/fork-terminal-dock/terminal-dock-pane-state'
@@ -121,7 +124,7 @@ export type UiCommandEventApi = {
   onWorktreeHistoryNavigate: (callback: (direction: 'back' | 'forward') => void) => () => void
   onNewBrowserTabSplitRight?: (callback: (browserPageId: string) => void) => () => void
   onRequestTabCreate: (callback: (data: BrowserTabCreateRequest) => void) => () => void
-  replyTabCreate: (reply: { requestId: string; browserPageId?: string; error?: string }) => void
+  replyTabCreate: (reply: BrowserTabCreateReply) => void
   /** Main asks whether a paired environment owns a workspace before running that host's CLI command. */
   onRequestRemoteCliBrowserScope: (
     callback: (data: RemoteCliBrowserScopeQuery) => void

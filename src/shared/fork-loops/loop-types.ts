@@ -265,7 +265,9 @@ export const LoopCreateInputSchema = z
     preset: LoopPresetSchema,
     config: LoopConfigSchema,
     launchOverrides: LoopLaunchOverridesSchema.optional(),
-    queueItems: z.array(z.string().min(1)).optional()
+    queueItems: z.array(z.string().min(1)).optional(),
+    /** The draft this came from, as the host issued it. It starts at most one loop. */
+    operationId: z.string().min(1).max(64).optional()
   })
   .strict()
   .refine(

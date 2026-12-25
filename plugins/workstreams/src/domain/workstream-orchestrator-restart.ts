@@ -11,6 +11,18 @@ import { buildOrchestratorPreamble, type WorkstreamRecord } from './workstream-t
 const MAX_ORCHESTRATOR_RESTARTS = 3
 const restartOwnerId = randomUUID()
 
+/** Older hosts leave `asleep` out, so there a sleeping coordinator still reads as ended. */
+function refuseWhileAsleep(
+  ws: WorkstreamRecord,
+  { asleep }: Awaited<ReturnType<Context['sessions']['inspect']>>
+): void {
+  if (asleep) {
+    throw new Error(
+      `The coordinator is asleep. Opening its terminal, "${ws.name} · Orchestrator", resumes it. To replace it instead, close that terminal and restart again. Nothing was started.`
+    )
+  }
+}
+
 /** Makes a restart interrupted by a worker replacement retryable without assuming its agent exited. */
 export function recoverInterruptedOrchestratorRestarts(
   db: WorkstreamsDb,
@@ -117,6 +129,7 @@ export async function restartWorkstreamOrchestrator(
       }
       for (const sessionId of previous) {
         const checked = await sessions.inspect({ projectKey: ws.projectKey, sessionId })
+        refuseWhileAsleep(ws, checked)
         if (checked.state !== 'ended' && checked.state !== 'missing') {
           throw new Error(
             'The coordinator is still running or could not be checked. Nothing was started.'
@@ -206,12 +219,22 @@ export async function restartWorkstreamOrchestrator(
       )
     }
     for (const sessionId of previous) {
-      await sessions.stop({
-        operationId: `${operationId}:stop:${sha256Hex(sessionId).slice(0, 16)}`,
-        projectKey: ws.projectKey,
-        sessionId
-      })
+      const failure = await sessions
+        .stop({
+          operationId: `${operationId}:stop:${sha256Hex(sessionId).slice(0, 16)}`,
+          projectKey: ws.projectKey,
+          sessionId
+        })
+        .then(
+          () => null,
+          (error: unknown) => error
+        )
       const checked = await sessions.inspect({ projectKey: ws.projectKey, sessionId })
+      // the host refuses to stop a sleeping agent it can't close, and may not know its terminal's name.
+      refuseWhileAsleep(ws, checked)
+      if (failure) {
+        throw failure
+      }
       if (checked.state !== 'ended' && checked.state !== 'missing') {
         throw new Error(
           'The previous agent has not stopped yet. Nothing was started. Try again after it stops.'
