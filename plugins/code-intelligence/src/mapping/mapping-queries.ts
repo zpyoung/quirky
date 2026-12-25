@@ -335,7 +335,7 @@ async function tracePlace(asked: Asked, of: PlaceQuestion): Promise<MappingAnswe
     const { scope, approved } = await approvedNow(question, objectiveId)
     const compared = await evaluateLinks(mappings, approved, code)
     const leading = compared.flatMap((link) => {
-      const cited = wanted.cited && citedAt(link, wanted.cited, code)
+      const cited = wanted.cited && citedAt(link, wanted.cited)
       const leads = cited ? cited.length > 0 : leadsHere(link, wanted)
       return leads ? [{ link, cited }] : []
     })

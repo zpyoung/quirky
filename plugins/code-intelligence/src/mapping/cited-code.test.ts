@@ -8,6 +8,7 @@ import {
   UNDO_LINES
 } from '../fixtures/mapped-workspace'
 import { UNDO_WORKSPACE } from '../fixtures/undo-turn-workspace'
+import { readCheckScenarios } from '../ui/check-scenarios.js'
 
 const LATER_FILE = 'src/main/undo/later-edit.ts'
 const HANDLERS = 'src/main/undo/undo-handlers.ts'
@@ -22,6 +23,11 @@ const answered = z.object({
       link: z.object({ status: z.string() })
     })
   )
+})
+
+const suggested = z.object({
+  proposals: z.tuple([z.looseObject({})], z.looseObject({})),
+  generation: z.looseObject({})
 })
 
 /** Some text of a file as an answer would cite it. */
@@ -80,38 +86,80 @@ it('tells which cited lines are under a linked function or a linked step', async
       'undoFile(file)',
       'undoFile(file)'
     ],
-    // Only the linked call and what it leads to, and no other call of the same function.
-    'SC-3': ['confirmed', 'keepLaterEdit(file, now)', 'now.indexOf(file.after)']
+    // Only the linked call: no other call beside it, and not what it leads to.
+    'SC-3': ['confirmed', 'keepLaterEdit(file, now)']
   })
   expect(await scenariosOf([[NOTES, 'drafts.get(id)']])).toEqual({})
 })
 
-it('finds the links again after the code moved, and says when one no longer holds', async () => {
+it('finds the links again after the code moved', async () => {
   const { scenariosOf, host, index } = await linked()
-  const { [LATER_FILE]: later, ...rest } = UNDO_WORKSPACE
-  const moved = 'src/main/undo/kept-edit.ts'
+  const { [UNDO_FILE.path]: undo, ...rest } = UNDO_WORKSPACE
+  const moved = 'src/main/undo/undo-files.ts'
   const files = {
-    ...rest,
-    [moved]: later,
-    [UNDO_FILE.path]: UNDO_WORKSPACE[UNDO_FILE.path].replace('./later-edit', './kept-edit')
+    ...Object.fromEntries(
+      Object.entries(rest).map(([path, text]) => [
+        path,
+        text.replace('./undo-turn', './undo-files')
+      ])
+    ),
+    [moved]: undo
   }
-  host.state.disk.delete(LATER_FILE)
+  host.state.disk.delete(UNDO_FILE.path)
   for (const [path, text] of Object.entries(files)) {
     host.state.disk.set(path, text)
   }
   await index()
-  expect(await scenariosOf([[moved, 'now.indexOf(file.after)']], files)).toEqual({
-    'SC-3': ['confirmed', 'now.indexOf(file.after)']
+  const call = 'keepLaterEdit(file, now)'
+  expect(await scenariosOf([[moved, call]], files)).toEqual({
+    'SC-2': ['confirmed', call],
+    'SC-3': ['confirmed', call]
   })
+})
 
-  const edited = {
-    ...files,
-    [UNDO_FILE.path]: files[UNDO_FILE.path].replace("return 'undone'", "return 'done'")
-  }
-  host.state.disk.set(UNDO_FILE.path, edited[UNDO_FILE.path])
+it('says when a link no longer holds for the cited lines', async () => {
+  const { scenariosOf, host, index } = await linked()
+  const edited = UNDO_WORKSPACE[UNDO_FILE.path].replace("return 'undone'", "return 'done'")
+  host.state.disk.set(UNDO_FILE.path, edited)
   await index()
-  expect(await scenariosOf([[UNDO_FILE.path, 'keepLaterEdit(file, now)']], edited)).toEqual({
-    'SC-2': ['stale', 'keepLaterEdit(file, now)'],
-    'SC-3': ['stale', 'keepLaterEdit(file, now)']
-  })
+  const call = 'keepLaterEdit(file, now)'
+  expect(
+    await scenariosOf([[UNDO_FILE.path, call]], { ...UNDO_WORKSPACE, [UNDO_FILE.path]: edited })
+  ).toEqual({ 'SC-2': ['stale', call], 'SC-3': ['stale', call] })
+})
+
+it('names no scenario under a failure in a flow that nobody linked', async () => {
+  const saving = 'src/main/files/save-text.ts'
+  const putBack = { path: 'src/main/undo/put-back.ts', symbol: 'putBack' }
+  const saveInvoice = { path: 'src/main/billing/save-invoice.ts', symbol: 'saveInvoice' }
+  const caller = (name: string) => `import { saveText } from '../files/save-text'
+export async function ${name}(path: string, text: string) {
+  await saveText(path, text)
+}
+`
+  const files = {
+    [saving]: `import { writeFile } from 'node:fs/promises'
+export async function saveText(path: string, text: string) {
+  await writeFile(path, text)
+}
+`,
+    [putBack.path]: caller('putBack'),
+    [saveInvoice.path]: caller('saveInvoice')
+  }
+  const { index, link, stepTo, panel } = mappedWorkspace({ files })
+  const generationId = await index()
+  await link(await stepTo(putBack, 'saveText'), LATER_EDIT)
+  const { ask } = panel()
+  const scenariosUnder = async (start: object, target: object) => {
+    const question = { generationId, start, target, fault: 'rejection', depth: 4 }
+    const checks = suggested.parse(await ask('explorer.checks', question))
+    const read = (command: string, input: object) => ask(command, { generationId, ...input })
+    return Object.values(await readCheckScenarios(read, checks))
+  }
+  const theCall = { path: saving, symbol: 'saveText' }
+  expect(await scenariosUnder(putBack, theCall)).toMatchObject([[{ scenarioId: 'SC-3' }]])
+  expect(await scenariosUnder(saveInvoice, theCall)).toEqual([])
+  // Both flows get here, and the link is about only one of them.
+  const write = cited(files, saving, 'writeFile(path, text)')
+  expect(await scenariosUnder(saveInvoice, write)).toEqual([])
 })

@@ -2,7 +2,7 @@ import { functionsIn, nameOf, pathName } from '../behavior/function-matching'
 import type { SourceRange } from '../extraction/module-facts'
 import type { FlowNode, IndexedModule } from '../flow/indexed-modules'
 import { codeOf, type FunctionCall, type IndexedCode } from './indexed-code'
-import type { Alternative, CurrentPlace, Reached } from './mapping-contract'
+import type { Reached } from './mapping-contract'
 import type { EvaluatedLink } from './mapping-currency'
 
 type Place = { path: string; symbol: string }
@@ -65,34 +65,20 @@ export function citedCode(citations: readonly Cited[], code: IndexedCode): Cited
   })
 }
 
-/** Where a linked call leads now, which can have moved since the link was made. */
-function ledFrom(
-  { call, to }: Extract<Alternative, { is: 'call' }>,
-  now: CurrentPlace | null,
-  code: IndexedCode
-): Place[] {
-  const module = now && code.modules.at(now.path)
-  const node = module && code.functionAt(module, now.symbol)
-  const reached = node ? (code.callsOf(node, false)[call]?.to ?? []) : []
-  return reached.flatMap((one) => ('path' in one && code.leadsTo(to, one) ? [one] : []))
-}
-
 /**
- * The positions of the cited lines that a link covers: inside a linked function, a call of it, the
- * linked call itself, or code that this call leads to. Other calls beside a linked one don't count.
+ * The positions of the cited lines that a link covers: inside a linked function, a call of it, or the
+ * linked call itself. What a linked call leads to can have other callers, which nobody linked.
  */
 export function citedAt(
   { mapping, alternatives }: EvaluatedLink,
-  cited: readonly CitedCode[],
-  code: IndexedCode
+  cited: readonly CitedCode[]
 ): number[] {
   const chosen = mapping.alternatives.flatMap((stored, at) => {
     if (stored.is === 'nowhere' || (mapping.choice !== null && mapping.choice !== at)) {
       return []
     }
-    const now = alternatives[at]!.now
-    const led = stored.is === 'call' ? ledFrom(stored, now, code) : []
-    return [{ call: stored.is === 'call' ? stored.call : null, own: now ?? stored.at, led }]
+    const own = alternatives[at]!.now ?? stored.at
+    return [{ call: stored.is === 'call' ? stored.call : null, own }]
   })
   return cited.flatMap(({ at, place, call }) => {
     const leadsOnlyTo = (own: Place) =>
@@ -100,8 +86,7 @@ export function citedAt(
     const isCovered = chosen.some((link) =>
       link.call === null
         ? isIn(place, link.own) || leadsOnlyTo(link.own)
-        : (link.call === call?.at && isSame(place, link.own)) ||
-          link.led.some((one) => isIn(place, one))
+        : link.call === call?.at && isSame(place, link.own)
     )
     return isCovered ? [at] : []
   })
