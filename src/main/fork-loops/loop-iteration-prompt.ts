@@ -160,6 +160,8 @@ export async function deliverIterationPrompt(args: {
           restoreNotes(deps, loop.id, notes)
         } else if (typedOver || dialogOpen) {
           handoff.notSent()
+        } else {
+          handoff.releaseNotes()
         }
         if (!dialogOpen && !typedOver) {
           setNeedsYou(false)

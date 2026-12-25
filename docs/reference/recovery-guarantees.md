@@ -265,10 +265,10 @@ someone sets it, and with it off nothing here applies.
 - **Write order.** Policy and manifest saved as `prepared` → relaunch → pane saved on the loop, then
   `launched` → prompt and the notes it carries saved → `sending` → write → `sent`
   ([records](../../src/main/fork-loops/loop-handoff-records.ts)).
-- **After an exit.** A session in `launched` was sent nothing, so the next attempt uses it. From `sending` on it may
-  have the prompt, so it is closed and replaced, the user's notes go back in the queue, and the replacement is
-  told that the earlier attempt's outside effects are unresolved. An exit after the agent process starts and before
-  its pane is saved on the loop still leaves an agent with no loop.
+- **After an exit.** A session in `launched` was sent nothing, so the next attempt uses it, unless an
+  attempt crashed in it. From `sending` on it may have the prompt, so it is closed and replaced, the user's notes go
+  back in the queue, and the replacement is told that the earlier attempt's outside effects are unresolved. An exit
+  after the agent process starts and before its pane is saved on the loop still leaves an agent with no loop.
 - **Two sessions at once.** If the replaced session can't be closed, the loop pauses as `handoff` and nothing is
   sent to the new one until the old one is gone.
 - **When it pauses.** A withdrawn or changed checkpoint, a missing or changed required input, or a limit whose
