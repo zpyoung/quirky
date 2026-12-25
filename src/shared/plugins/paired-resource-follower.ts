@@ -53,7 +53,7 @@ export type PairedResourceState =
   | { status: 'connecting'; view: ResourceView | null; clockOffset: number }
   /** Add `clockOffset` to the local time before asking `resourceViewState`. */
   | { status: 'live'; view: ResourceView; clockOffset: number }
-  /** There is no stream. Use the read path that the host had before, such as an export. */
+  /** There is no stream for now. Use the read path that the host had before, such as an export. */
   | { status: 'unavailable'; reason: PairedResourceUnavailableReason | 'unsupported_host' }
   | { status: 'closed'; reason: ResourceCloseReason }
 
@@ -61,12 +61,8 @@ type Ready = Extract<PairedResourceMessage, { type: 'ready' }>
 type FrameMessage = Extract<PairedResourceMessage, { type: 'frame' }>
 type Settled = Extract<PairedResourceState, { status: 'unavailable' | 'closed' }>
 
-/** These can pass without anyone changing a plugin or a grant. */
-const PASSING_REASONS: readonly Settled['reason'][] = [
-  'provider_failed',
-  'too_many_subscriptions',
-  'expired'
-]
+/** Asking again can't help, or would open whatever took over the key. */
+const FINAL_REASONS: readonly Settled['reason'][] = ['replaced', 'too_large', 'unsupported_client']
 
 const accessDenied = z.union([
   z.object({ code: z.literal('unauthorized') }),
@@ -343,7 +339,7 @@ export class PairedResourceFollower {
       this.detach()
     }
     this.drop()
-    if (PASSING_REASONS.includes(state.reason)) {
+    if (!FINAL_REASONS.includes(state.reason)) {
       this.retryLater()
     }
     this.onState(state)

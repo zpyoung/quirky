@@ -269,7 +269,7 @@ describe('rights', () => {
     expect(phone.sent.slice(before)).toEqual([{ type: 'end' }])
     expect(JSON.stringify(phone.sent)).not.toContain('Secret plan')
     expect(view.last()).toEqual({ status: 'closed', reason: 'revoked' })
-    expect(vi.getTimerCount()).toBe(0)
+    expect(vi.getTimerCount()).toBe(1) // The device's own next question.
   })
 
   it('stops reading at once when an unpaired device disconnects', async () => {
@@ -329,7 +329,7 @@ describe('rights', () => {
     expect(view.last()).toEqual({ status: 'closed', reason: 'revoked' })
   })
 
-  it('drops what it held out of sight once it may not read it any more', async () => {
+  it('drops what it held out of sight without access, and starts over once that returns', async () => {
     const view = followPaired(phone)
     await settle()
     view.pause()
@@ -339,6 +339,14 @@ describe('rights', () => {
     await settle()
     expect(phone.sent.slice(before)).toEqual([])
     expect(view.last()).toEqual({ status: 'closed', reason: 'revoked' })
+
+    allow({ phone: [PROJECT] })
+    await settle(RECONNECT_MS)
+    expect(phone.sent.slice(before)).toMatchObject([
+      { type: 'ready', resumed: false },
+      { frame: { kind: 'snapshot' } }
+    ])
+    expect(view.last()).toMatchObject({ status: 'live' })
   })
 
   it('closes an open stream when the reader loses the project', async () => {

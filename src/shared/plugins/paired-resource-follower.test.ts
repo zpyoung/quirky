@@ -155,6 +155,14 @@ it('stays released when its listener lets go as the connection drops', async () 
   expect(subscribed).toHaveLength(1)
 })
 
+it('leaves a key that now names something else alone', async () => {
+  const { frame: body, ...message } = frame(2, 2, 1)
+  receive({ ...message, frame: { ...body, address: { ...body.address, keyspace: 99 } } })
+  expect(states.at(-1)).toEqual({ status: 'closed', reason: 'replaced' })
+  await vi.advanceTimersByTimeAsync(60_000)
+  expect(subscribed).toHaveLength(1)
+})
+
 it('stops showing a view at its expiry while the host is away, whatever its clock says', async () => {
   isReachable = false
   subscribed.at(-1)?.handlers.onClose()

@@ -234,13 +234,10 @@ test('a paired browser loses the costs once a new Pipelines version stops sharin
     await releaseWithout(host, provider, 'run-cost')
     await expect(dialog).not.toContainText('2.30', { timeout: 30_000 })
     await approvePlugin(host, pipelines)
-
-    await page.keyboard.press('Escape')
-    await expect(dialog).toHaveCount(0)
-    const reopened = await openDemoRun(page)
-    await expect(reopened).toContainText('Not shared with this device', { timeout: 30_000 })
-    await expect(reopened).toContainText('In progress')
-    await expect(reopened).not.toContainText('2.30')
+    // Nobody reopens it: the view asks again by itself.
+    await expect(dialog).toContainText('Not shared with this device', { timeout: 60_000 })
+    await expect(dialog).toContainText('In progress')
+    await expect(dialog).not.toContainText('2.30')
     await capture(page, testInfo, 'paired-live-run-costs-withheld')
 
     const onPhone = followDemoRun(phone, demo.id)
