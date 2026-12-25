@@ -2,7 +2,7 @@ import { afterEach, expect, it, vi } from 'vitest'
 import { pluginManifestSchema } from '../../shared/plugins/plugin-manifest'
 import type { ValidDiscoveredPlugin } from './plugin-discovery'
 import type { PluginWorkerHandle } from './plugin-host-process'
-import { createProviderReader } from './plugin-provider-read'
+import { createProviderReads } from './plugin-provider-read'
 import { buildPluginWorkerSpawnSpec } from './plugin-worker-spawn-spec'
 
 const projectKey = 'folder:notes'
@@ -55,12 +55,12 @@ function host() {
     kill: vi.fn(),
     onExit: vi.fn()
   }))
-  const read = createProviderReader(
+  const { check, read } = createProviderReads(
     async () => {},
     (key) => (key === state.current?.pluginKey ? state.current : null),
     ensure
   )
-  return { state, invokeCommand, ensure, read }
+  return { state, invokeCommand, ensure, check, read }
 }
 
 it('gives a provider the person who asks and the one project they asked about', async () => {
@@ -143,4 +143,19 @@ it('refuses an answer over 64 KiB', async () => {
 it('lets handlers for the host only read, and gives the key of the host to no plugin', () => {
   expect(buildPluginWorkerSpawnSpec(provider(), []).prepare?.readOnly).toEqual(['trace'])
   expect(() => provider('host', 'quirky')).toThrow('reserved for the host')
+})
+
+it('says who may be shown a kept answer without starting the provider', async () => {
+  const { state, check, ensure } = host()
+  const { input: _input, ...route } = request
+  const first = await check(route, desktop)
+  expect(first).toMatchObject({ available: true })
+  await expect(check(route, desktop)).resolves.toEqual(first)
+  vi.stubEnv('QUIRKY_PLUGIN_DEVICE_SCOPES', '{}')
+  await expect(check(route, phone)).rejects.toThrow('scope_denied')
+  state.current = { ...provider(), contentHash: 'other' }
+  await expect(check(route, desktop)).resolves.not.toEqual(first)
+  state.current = null
+  await expect(check(route, desktop)).resolves.toEqual({ available: false, reason: 'not_enabled' })
+  expect(ensure).not.toHaveBeenCalled()
 })
