@@ -91,8 +91,13 @@ export function createAgentChangeTerminals(deps: TerminalDeps): LoopAgentChangeP
     isLive,
     stop,
     closeUnused: async (pane) => {
-      if (!pane.ptyId || !isLive(pane)) {
+      if (!pane.ptyId) {
         return true
+      }
+      if (!isLive(pane)) {
+        // a terminal nobody has heard of since a restart counts as gone, a tracked one doesn't
+        const verdict = verdictOn(pane.ptyId)
+        return verdict === null || verdict === 'exited'
       }
       const wasTypedIn = inputAttribution.userInputSince?.(pane.ptyId, 0) ?? false
       return !wasTypedIn && !isInUse(pane) && (await stop(pane)) === 'gone'

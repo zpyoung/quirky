@@ -169,13 +169,24 @@ export class LoopAgentChanger {
     loopId: string,
     control: LoopAgentChangeControl
   ): Promise<LoopAgentChangeResult | null> {
-    const change = this.deps.agents.open(loopId)
+    const { agents, ports } = this.deps
+    agents.adoptPane(this.loop(loopId))
+    const change = agents.open(loopId)
     if (!change) {
       return null
     }
-    return change.state === 'launching' || change.state === 'launched'
-      ? this.drop(loopId, change, 'abandoned', 'interrupted', control)
-      : this.release(loopId, change, control, [])
+    if (agents.working(loopId)?.seq !== change.fromSession) {
+      return this.drop(loopId, change, 'abandoned', 'session-changed', control)
+    }
+    if (change.state === 'launching' || change.state === 'launched') {
+      return this.drop(loopId, change, 'abandoned', 'interrupted', control)
+    }
+    const old = agents.session(loopId, change.fromSession)
+    // nobody was told yet that this terminal would be closed
+    if (change.state === 'releasing' && old && ports.isLive(old) && ports.isInUse(old)) {
+      return this.block(loopId, change)
+    }
+    return this.release(loopId, change, control, [])
   }
 
   /** Drops an open change of a loop a person has stopped. The old agent is left as it is. */
@@ -243,8 +254,7 @@ export class LoopAgentChanger {
     }
     const isConfirmed = end === 'unknown' && change.isConfirmedByPerson
     if (end !== 'gone' && !isConfirmed) {
-      agents.blocked(loopId, change, AGENT_DID_NOT_STOP)
-      return { kind: 'blocked', detail: AGENT_DID_NOT_STOP }
+      return this.block(loopId, change)
     }
     const { tabId, paneKey, ptyId } = next
     agents.atomically(() => {
@@ -257,6 +267,11 @@ export class LoopAgentChanger {
       )
     })
     return { kind: 'changed', note }
+  }
+
+  private block(loopId: string, change: LoopAgentChange): LoopAgentChangeResult {
+    this.deps.agents.blocked(loopId, change, AGENT_DID_NOT_STOP)
+    return { kind: 'blocked', detail: AGENT_DID_NOT_STOP }
   }
 
   /** Ends a change that keeps the old agent, and the new one's terminal unless someone uses it. */

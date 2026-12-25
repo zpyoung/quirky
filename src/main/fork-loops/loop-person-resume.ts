@@ -29,7 +29,8 @@ export function settleByResuming(
     reviews: Pick<LoopCriticStore, 'reviews'>
   }
 ): void {
-  if (!loop.config.agents || !caller || isLoopsOwnAgent(caller, loop, runtime)) {
+  // a change can still be open after the agent plan was removed
+  if (!caller || isLoopsOwnAgent(caller, loop, runtime)) {
     return
   }
   stores.agents.clearFailedStarts(loop.id)

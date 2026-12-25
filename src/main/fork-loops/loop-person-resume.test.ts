@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest'
+import type { LoopConfig } from '../../shared/fork-loops/loop-types'
 import type { LoopCaller } from './loop-caller'
 import {
   createChangeWorld,
@@ -94,5 +95,24 @@ describe('settleByResuming', () => {
     })
     resume(world, caller)
     expect(await world.settle()).toMatchObject({ kind })
+  })
+
+  it.each<[string, Partial<LoopConfig>]>([
+    ['its agents were removed', { agents: undefined }],
+    ['it became a Standard loop', { agents: undefined, adaptive: undefined, budget: undefined }]
+  ])('can still settle a stuck change once %s', async (_name, removed) => {
+    const world = createChangeWorld()
+    const [old] = world.terminals
+    world.during.stop = () => {
+      if (old) {
+        old.state = 'lost'
+      }
+    }
+    await world.change()
+    const { loops } = world.host
+    loops.updateLoop('loop-1', { state: 'paused', pauseDetail: 'agent-did-not-stop' })
+    loops.updateLoop('loop-1', { config: { ...world.row().config, ...removed } })
+    resume(world, PERSON)
+    expect(await world.settle()).toMatchObject({ kind: 'changed' })
   })
 })

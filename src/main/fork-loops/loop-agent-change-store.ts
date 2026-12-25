@@ -8,12 +8,14 @@ import {
   readSession,
   readSessions,
   readWorkingSession,
+  recordOlderBuildsPane,
   setSessionPane,
   setSessionState,
   type LoopAgentSession,
   type LoopSessionBinding,
   type LoopSessionPane
 } from './loop-agent-sessions'
+import type { StoredLoop } from './loop-database'
 import { writeLoopRecords, type LoopRecordsDatabase } from './loop-database-write'
 
 const TriggerSchema = z.object({
@@ -37,7 +39,7 @@ const ChangeStateSchema = z.enum([
   'abandoned',
   'skipped'
 ])
-export type LoopChangeState = z.infer<typeof ChangeStateSchema>
+type LoopChangeState = z.infer<typeof ChangeStateSchema>
 
 const ChangeRowSchema = z.object({
   seq: z.number(),
@@ -168,6 +170,11 @@ export class LoopAgentChangeStore {
 
   open(loopId: string): LoopAgentChange | null {
     return this.changes(loopId).find(({ state }) => OPEN_STATES.has(state)) ?? null
+  }
+
+  /** Call before a loop decides anything: an older build may have started its agent again. */
+  adoptPane(loop: StoredLoop): void {
+    this.write((db) => recordOlderBuildsPane(db, loop, this.now()))
   }
 
   /** Files the intent to start a new agent, before anything is started. */

@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import { TESTS_PASS } from './loop-budget.test-support'
+import { countsAsChange } from './loop-agent-change-store'
 import {
   createChangeWorld,
   removeChangeWorlds,
@@ -68,6 +69,22 @@ describe('changing the agent of a loop', () => {
 
     world.host.agents.clearFailedStarts('loop-1')
     expect(world.host.agents.failedStarts('loop-1')).toEqual([])
+  })
+
+  it('uses up a change for one that was tried, and none for one that was dropped', async () => {
+    const world = createChangeWorld()
+    const used = () => world.host.agents.changes('loop-1').filter(countsAsChange).length
+    await world.change()
+    expect(used()).toBe(1)
+    world.during.launch = () => {
+      throw new Error('claude is not signed in')
+    }
+    await world.change(RESET)
+    expect(used()).toBe(2)
+    world.during.launch = undefined
+    world.during.ready = () => world.pauseNow()
+    expect(await world.change(RESET)).toMatchObject({ state: 'abandoned' })
+    expect(used()).toBe(2)
   })
 
   it('says why an agent could not be launched', async () => {
@@ -177,6 +194,7 @@ describe('what happens while the new agent starts', () => {
     await world.change({ ...RESET, trigger: { kind: 'settings', attempts: [], signals: [] } })
     expect(world.changes()).toEqual(['reset done'])
     expect(world.resets()).toBe(0)
+    expect(world.host.agents.changes('loop-1').filter(countsAsChange)).toEqual([])
   })
 })
 
@@ -267,6 +285,25 @@ describe('a restart in the middle of a change', () => {
     }
   })
 
+  it('asks before it ends an old agent that someone went back to meanwhile', async () => {
+    const world = createChangeWorld()
+    const died = world.dieAt('stop', 'before')
+    void world.change()
+    await died
+    world.restart()
+    const [old] = world.terminals
+    if (old) {
+      old.isInUse = true
+    }
+    expect(await world.settle()).toEqual({ kind: 'blocked', detail: 'agent-did-not-stop' })
+    expect(world.live()).toEqual(['pty-0', 'pty-1'])
+
+    // the pause named the agent, so resuming the loop is the answer
+    world.host.agents.confirmStopped('loop-1')
+    expect(await world.settle()).toMatchObject({ kind: 'changed' })
+    expect(world.live()).toEqual(['pty-1'])
+  })
+
   it('leaves the loop without a terminal when the chosen agent is gone too', async () => {
     const world = createChangeWorld()
     const died = world.dieAt('stop', 'after')
@@ -355,6 +392,66 @@ describe('an old agent that cannot be seen to stop', () => {
     expect(world.sessions()).toEqual(['1 main active', '2 second released loop-stopped'])
     expect(world.changes()).toEqual(['rotate abandoned loop-stopped'])
   })
+})
+
+describe('a loop that an older build ran in between', () => {
+  /** An older build starts the loop's own agent again and knows nothing of sessions. */
+  function relaunchedByOlderBuild(world: ChangeWorld): void {
+    const [old] = world.terminals
+    if (old) {
+      old.state = 'exited'
+    }
+    world.terminals.push({
+      tabId: 'tab-7',
+      paneKey: 'tab-7:a',
+      ptyId: 'pty-7',
+      agent: 'claude',
+      state: 'live'
+    })
+    world.host.database
+      .connection()
+      .prepare("UPDATE loops SET tab_id = 'tab-7', pane_key = 'tab-7:a', pty_id = 'pty-7'")
+      .run()
+  }
+
+  it('ends the agent that build started, not the one it replaced', async () => {
+    const world = createChangeWorld()
+    relaunchedByOlderBuild(world)
+    expect(await world.settle()).toBeNull()
+    expect(await world.change()).toMatchObject({ kind: 'changed' })
+    expect(world.live()).toEqual(['pty-2'])
+  })
+
+  it('knows its own agent works again after a rotation', async () => {
+    const world = createChangeWorld()
+    await world.change()
+    relaunchedByOlderBuild(world)
+    await world.settle()
+    expect(worksIn(world)).toEqual({ member: 'main', ptyId: 'pty-7' })
+    expect(world.sessions().at(-1)).toBe('3 main active')
+  })
+
+  it.each(['before', 'after'] as const)(
+    'drops a stuck change, also when Quirky dies %s closing its agent',
+    async (when) => {
+      const world = createChangeWorld()
+      const [old] = world.terminals
+      if (old) {
+        old.refusesClose = true
+      }
+      expect(await world.change()).toMatchObject({ kind: 'blocked' })
+      relaunchedByOlderBuild(world)
+      const died = world.dieAt('close', when)
+      void world.settle()
+      await died
+      world.restart()
+
+      expect(await world.settle()).toMatchObject({ kind: 'kept', detail: 'session-changed' })
+      expect(worksIn(world)).toEqual({ member: 'main', ptyId: 'pty-7' })
+      expect(world.live()).toEqual(['pty-7'])
+      expect(await world.settle()).toBeNull()
+    }
+  )
 })
 
 describe('one change at a time', () => {

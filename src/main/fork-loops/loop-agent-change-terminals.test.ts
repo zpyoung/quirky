@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import type { PtyLivenessVerdict } from '../../shared/pty-liveness-verdict'
 import { createAgentChangeTerminals } from './loop-agent-change-terminals'
 import { closeHarnessDatabases, createHarness, type Harness } from './loop-driver.test-support'
 
@@ -93,5 +94,14 @@ describe('closing a new agent that is not needed', () => {
     h.userInputSince.mockReturnValue(true)
     expect(await terminalsOf(h).closeUnused(OLD)).toBe(false)
     expect(h.runtime.closeTerminalTab).not.toHaveBeenCalled()
+  })
+  it.each<[PtyLivenessVerdict, boolean]>([
+    [{ status: 'live', ptyIds: ['pty-0'] }, false],
+    [{ status: 'exited' }, true]
+  ])('says what became of one it can no longer reach: %o', async (verdict, isClosed) => {
+    const h = createHarness({})
+    h.runtime.getTerminalHandleForPaneKey = () => null
+    h.runtime.getPtyLivenessVerdict.mockReturnValue(verdict)
+    expect(await terminalsOf(h).closeUnused(OLD)).toBe(isClosed)
   })
 })
