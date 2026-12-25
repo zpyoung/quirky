@@ -50,7 +50,9 @@ export const workspaceTabsFindResult = z.strictObject({
          */
         state: z.enum(['open', 'closed', 'absent', 'unknown']),
         /** The operation's own tab is there, but shows something else now. */
-        elsewhere: z.literal(true).optional()
+        elsewhere: z.literal(true).optional(),
+        /** It isn't open, and this host has no window to open it in. */
+        reason: z.literal('no_window').optional()
       })
     )
     .max(WORKSPACE_TABS_LIMITS.items)

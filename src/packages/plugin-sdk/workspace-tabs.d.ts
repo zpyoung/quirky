@@ -33,6 +33,8 @@ export type WorkspaceTabState = {
   state: 'open' | 'closed' | 'absent' | 'unknown'
   /** The tab your operation made is there, but shows something else now. */
   elsewhere?: true
+  /** It isn't open, and this host has no window to open it in. */
+  reason?: 'no_window'
 }
 
 /**

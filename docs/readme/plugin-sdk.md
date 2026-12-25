@@ -1923,7 +1923,8 @@ front, or changes which tab or workspace is shown.
 Only the desktop app can call `open` and `startTerminal`. An `operationId` is your own name for one tab, 8 to
 100 letters, digits, `_`, `:` or `-`. Store it before you call. If you lose the answer, ask again with the same
 one: it always means the same tab, also after a restart, so you never get a second one. Give it to `find` to
-look for that tab too. `elsewhere` says that the tab shows something else now.
+look for that tab too. `elsewhere` says that the tab shows something else now. `find` adds the reason
+`no_window` to an item that isn't open on a host without a window to open it in.
 
 | `find` state | Meaning                                                                                      |
 | ------------ | -------------------------------------------------------------------------------------------- |

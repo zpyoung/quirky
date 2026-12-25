@@ -457,6 +457,10 @@ it('looks for a page without opening it, and claims nothing when the window is s
   host.page.mockRejectedValue(new Error('Tab creation timed out'))
   expect(await host.find(PAGE)).toEqual({ state: 'unknown' })
   expect(await host.open(PAGE)).toEqual({ status: 'unavailable', reason: 'no_answer' })
+  // The window is closed, which a desktop app can do without quitting.
+  host.page.mockResolvedValue(null)
+  expect(await host.find(PAGE)).toEqual({ state: 'unknown', reason: 'no_window' })
+  expect(await host.find(file())).toEqual({ state: 'absent' })
 })
 
 it('answers unknown for an operation that still runs', async () => {
@@ -582,8 +586,13 @@ it('finds files and terminals on a host without a window, and opens nothing ther
   host = await tabHost({ headless: true })
   await host.userOpens('main/plan.md')
   expect(await host.find(file())).toEqual({ state: 'open' })
-  expect(await host.find(TERMINAL, { operationId: 'terminal-1' })).toEqual({ state: 'absent' })
-  expect(await host.find(PAGE)).toEqual({ state: 'unknown' })
+  const noWindow = { reason: 'no_window' }
+  expect(await host.find(file('notes.md'))).toEqual({ state: 'absent', ...noWindow })
+  expect(await host.find(TERMINAL, { operationId: 'terminal-1' })).toEqual({
+    state: 'absent',
+    ...noWindow
+  })
+  expect(await host.find(PAGE)).toEqual({ state: 'unknown', ...noWindow })
   const refused = { status: 'unavailable', reason: 'no_window' }
   expect(await host.open(file('notes.md'))).toEqual(refused)
   expect(await host.open(PAGE)).toEqual(refused)

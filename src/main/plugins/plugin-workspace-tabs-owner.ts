@@ -70,15 +70,17 @@ export function workspaceTabsOwner(
   return {
     async find(workspaceId, items) {
       const worktreeId = layoutKey(workspaceId)
-      const pages = new Map<(typeof items)[number], BrowserTabFound | null>()
+      const pages = new Map<(typeof items)[number], BrowserTabFound>()
+      let hasWindow = desktop !== undefined
       for (const item of items) {
         if (item.kind === 'page') {
           const { url, tabId } = item
           const found = await desktop
             ?.page({ worktreeId, url, browserPageId: tabId, create: false })
-            .catch(() => null)
+            .catch(() => 'silent' as const)
           // A window that didn't answer once would only use up the time for the rest.
-          if (!found) {
+          if (!found || found === 'silent') {
+            hasWindow &&= found === 'silent'
             break
           }
           pages.set(item, found)
@@ -93,16 +95,20 @@ export function workspaceTabsOwner(
             return { state: 'unknown' }
           }
           if (item.kind === 'page') {
-            return pageState(pages.get(item))
+            const page = pageState(pages.get(item))
+            return page.state === 'unknown' && !hasWindow ? { ...page, reason: 'no_window' } : page
           }
           if (!records) {
             return { state: 'unknown' }
           }
+          // The desktop app opens these through the tab layout, with or without a window.
+          const missing = desktop ? {} : { reason: 'no_window' as const }
           if (item.kind === 'file') {
             const tab = editorTab(records, worktreeId, item.file, item.tabId)
-            return tab ? { state: 'open', ...tab } : { state: 'absent' }
+            return tab ? { state: 'open', ...tab } : { state: 'absent', ...missing }
           }
-          return { state: item.pane ? terminalState(records, item.pane) : 'absent' }
+          const state = item.pane ? terminalState(records, item.pane) : 'absent'
+          return state === 'open' ? { state } : { state, ...missing }
         })
       }
     },
@@ -196,7 +202,7 @@ const layoutKey = (workspaceId: string) => workspaceId.replace(/^worktree:/, '')
 
 const messageOf = (error: unknown) => (error instanceof Error ? error.message : null)
 
-function pageState(found: BrowserTabFound | null | undefined): WorkspaceTabState {
+function pageState(found: BrowserTabFound | undefined): WorkspaceTabState {
   switch (found) {
     case 'reused':
     case 'opened':
