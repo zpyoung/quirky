@@ -2,7 +2,15 @@ import type { CaseBody } from './case-store'
 import type { CaseChange } from './evaluation-case'
 
 export type CaseDocument = {
-  id: 'requirements' | 'base' | 'change' | 'expected' | 'defects' | 'tests' | 'reference'
+  id:
+    | 'requirements'
+    | 'base'
+    | 'change'
+    | 'expected'
+    | 'defects'
+    | 'behavior'
+    | 'tests'
+    | 'reference'
   audience: 'participant' | 'evaluator'
   text: string
 }
@@ -43,6 +51,13 @@ export function caseDocuments({ participant, answers }: CaseBody): CaseDocument[
       id: 'defects',
       audience: 'evaluator',
       text: JSON.stringify(answers.defects, null, 2)
+    })
+  }
+  if (answers.behavior) {
+    documents.push({
+      id: 'behavior',
+      audience: 'evaluator',
+      text: JSON.stringify(answers.behavior, null, 2)
     })
   }
   documents.push({

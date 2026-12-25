@@ -43,7 +43,8 @@ function referenceTexts({ reference }: CaseAnswers): AnswerText[] {
 function answerTexts(answers: CaseAnswers): AnswerText[] {
   const prose = [
     answers.expected,
-    ...answers.defects.flatMap(({ expected, observed }) => [expected, observed])
+    ...answers.defects.flatMap(({ expected, observed }) => [expected, observed]),
+    ...(answers.behavior?.expected.map(({ statement }) => statement) ?? [])
   ]
   return [
     ...answers.tests.map(({ path, text }) => ({

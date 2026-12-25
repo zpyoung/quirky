@@ -1,6 +1,7 @@
 import { afterEach, expect, it } from 'vitest'
 import { openDatasetFixture } from '../contracts/dataset-fixture'
 import { verifyCase } from '../dataset/case-verification'
+import { caseDigest } from '../dataset/evaluation-case'
 import { runHiddenTests } from '../dataset/hidden-test-run'
 import { SEED_CASES } from './seed-cases'
 
@@ -28,6 +29,18 @@ it.each(SEED_CASES.map((seed) => [`${seed.facts.title} (${seed.facts.label})`, s
     )
   }
 )
+
+/** Projects hold these cases already, and another digest would add each of them once more. */
+it('keeps the digests that stored copies of the cases have', () => {
+  expect(SEED_CASES.map(caseDigest)).toEqual([
+    '3fcbec798fa83c78ee4cf6cb536a7b861d6d97281d7121bd496a7e08f66bbe0b',
+    '7144365f0c5aece7010dd588c150dcc2434585bbd813f10a40f17551492d0476',
+    '1b2ec90093ccbae353037da80f5d1aeea1a23c7aa0e7ff4d1a1fb5e1b21fc83f',
+    '13a9918eb1f6ad1ccacc9ba17d4d2b6407b5498de7b72a103f8966c353abd5b7',
+    '7e7808236550778bce14fffa8dc9167b5bb0c01edcb812c83e9a7ed533072687',
+    '936d0f7ad29cd7212da1bc8a776caaca97b09cb8cd14bc2da93fbdfd9764d250'
+  ])
+})
 
 it('accepts any fix of the stale completion that behaves, and nothing else', async () => {
   const { workspaces, repositories } = await open()
