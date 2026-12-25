@@ -23,6 +23,7 @@ import type {
 import { sessionBindingOf, type LoopAgentSession } from './loop-agent-sessions'
 import type { LoopAgentStanding, LoopAgentStandings } from './loop-agent-standing'
 import type { StoredLoop } from './loop-database'
+import type { ResetQuestion } from './loop-reset-approval'
 
 /** What the plan makes of a decision. The caller files `explanation` over the decision's own. */
 export type LoopAgentDirection =
@@ -38,6 +39,8 @@ export type LoopAgentDirection =
       detail: PauseDetail
       explanation: ObjectiveExplanation | null
     }
+  /** A person has to agree first. */
+  | (ResetQuestion & { explanation: ObjectiveExplanation | null })
   /** Carry it out before anything is reserved, claimed or sent, then decide again. */
   | {
       kind: 'change-worker'
@@ -47,7 +50,7 @@ export type LoopAgentDirection =
 
 type DirectorDeps = {
   agents: Pick<LoopAgentChangeStore, 'record' | 'working' | 'failedStarts'>
-  standings: Pick<LoopAgentStandings, 'of' | 'basisOf'>
+  standings: Pick<LoopAgentStandings, 'of' | 'basisOf' | 'resetAnswer' | 'askForReset'>
   /** Everyone who may work, with why one may not. Asked again before each change. */
   members(loop: StoredLoop, plan: LoopAgentPlan): Promise<LoopAgentMemberView[]>
   /** What the attempts show. It's filed with a change and causes none. */
@@ -165,6 +168,9 @@ export class LoopAgentDirector {
       attempts: evidenceOf(standing),
       signals: this.deps.signals(loop)
     }
+    if (trigger.isConsent && !(decision.kind === 'change' && decision.step === 'reset')) {
+      return PROCEED
+    }
     switch (decision.kind) {
       case 'keep':
         return PROCEED
@@ -193,6 +199,10 @@ export class LoopAgentDirector {
           this.record(loop, { step, toMember: to }, { ...filed, approaches }, skipped)
           return DECIDE_AGAIN
         }
+        const mustAsk = step === 'reset' && loop.config.resetApproval === 'ask'
+        if (mustAsk && this.deps.standings.resetAnswer(loop) !== 'approved') {
+          return this.askForReset(decided, action)
+        }
         return this.changeTo(decided, {
           step,
           to: {
@@ -211,13 +221,26 @@ export class LoopAgentDirector {
     loop: StoredLoop,
     plan: LoopAgentPlan,
     action: LoopAction
-  ): { trigger: LoopStrategyInput['trigger']; standing: LoopAgentStanding } | null {
+  ): {
+    trigger: LoopStrategyInput['trigger']
+    standing: LoopAgentStanding
+    /** Whether only a person's answer calls for a step, and no other than a fresh session. */
+    isConsent?: true
+  } | null {
     const { standings } = this.deps
     const stall = stallOf(action)
     if (stall) {
       return plan.exploration === 'keep-going'
         ? null
         : { trigger: { kind: stall }, standing: standings.of(loop) }
+    }
+    // resuming lets the loop work on, but the person resumed it for the session they agreed to
+    if (
+      action.kind === 'start-iteration' &&
+      loop.config.resetApproval === 'ask' &&
+      standings.resetAnswer(loop) === 'approved'
+    ) {
+      return { trigger: { kind: 'stalled' }, standing: standings.of(loop), isConsent: true }
     }
     if (
       plan.rotateEvery === undefined ||
@@ -229,6 +252,22 @@ export class LoopAgentDirector {
     const standing = standings.of(loop)
     const { settledSinceRotation } = standing
     return { trigger: { kind: 'scheduled', settledSinceRotation }, standing }
+  }
+
+  private askForReset({ loop, explanation }: Direct, action: LoopAction): LoopAgentDirection {
+    const detail = action.kind === 'pause' && action.detail
+    const why = detail && detail !== LOW_VALUE_PAUSE.detail ? `: ${detail}` : ''
+    return {
+      ...this.deps.standings.askForReset(
+        loop,
+        `Nothing got better in the last ${LOOP_NO_PROGRESS_ITERATIONS} iterations${why}`
+      ),
+      explanation: explanation && {
+        ...explanation,
+        outcome: 'paused',
+        reason: 'ask-before-next'
+      }
+    }
   }
 
   /** A person asked for this by editing, so it uses up none of the changes they allowed. */

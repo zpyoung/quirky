@@ -8,7 +8,7 @@ import {
   type RefereeRecord
 } from '../../packages/plugin-sdk/referee'
 import type { ObjectiveExplanation } from '../../shared/fork-loops/adaptive-observation'
-import { attemptName } from '../../shared/fork-loops/loop-checkpoint'
+import { attemptName, type LoopAttempt } from '../../shared/fork-loops/loop-checkpoint'
 import type { DecideNextInput, LoopAction } from '../../shared/fork-loops/loop-decision-rules'
 import { loopRefereePolicy } from '../../shared/fork-loops/loop-referee'
 import { UNMETERED_CALLS } from './loop-call-meter'
@@ -17,6 +17,7 @@ import type { LoopDriverDeps, LoopRefereeSources } from './loop-driver-types'
 import { loopProgressInput } from './loop-progress-input'
 import { consultLoopReferee } from './loop-referee-call'
 import type { LoopRefereeAdvice, LoopRefereeRecords } from './loop-referee-records'
+import type { ResetQuestion } from './loop-reset-approval'
 import type { LoopStore } from './loop-store'
 
 /** Every attempt an input can hold, advised about once more after a wait. */
@@ -27,6 +28,8 @@ export type RefereeOutcome =
   | { kind: 'overtaken' }
   | { kind: 'wait'; until: number }
   | { kind: 'escalate'; detail: string }
+  /** A person has to agree to the fresh start first. */
+  | { kind: 'ask'; question: ResetQuestion }
   | { kind: 'backtrack'; checkpoint: number; why: string }
 
 /** Any of them only says that a change of course is due; the loop's settings say which. */
@@ -90,6 +93,26 @@ export class LoopReferee {
     this.startedAt = this.now()
   }
 
+  /** What was advised is not done yet: a person has to agree to it first. */
+  holdForApproval(): void {
+    const advice = this.deps.referee.records.list(this.loopId, 1).at(-1)
+    if (advice?.record.effective && advice.record.effective.action !== 'escalate') {
+      this.deps.referee.records.update(this.loopId, advice.seq, {
+        ...advice.record,
+        veto: { reason: 'approval_missing', subject: null },
+        effective: null
+      })
+    }
+  }
+
+  /** The agent that was replaced may be what the last advice waited for. */
+  agentReplaced(): void {
+    const advice = this.deps.referee.records.list(this.loopId, 1).at(-1)
+    if (advice && this.deps.agents?.changes(this.loopId).at(-1)?.step === 'reset') {
+      this.approved(advice)
+    }
+  }
+
   async afterDecision(args: {
     loop: StoredLoop
     input: DecideNextInput & Required<Pick<DecideNextInput, 'adaptive'>>
@@ -112,6 +135,23 @@ export class LoopReferee {
     const pending = this.pendingWait(earlier.at(-1), attemptName(settled))
     if (action.kind === 'start-iteration' && pending !== null) {
       return { kind: 'wait', until: pending }
+    }
+    const held = earlier.at(-1)
+    if (
+      held?.record.veto?.reason === 'approval_missing' &&
+      held.record.basis.attempt === attemptName(settled) &&
+      action.kind === 'start-iteration' &&
+      handoffResets(loop) &&
+      this.deps.ledger?.resetsLeft(loop) !== 0
+    ) {
+      if (this.resetAnswer(loop) === 'approved') {
+        this.approved(held)
+        this.startsFresh(settled, held.record)
+        return PROCEED
+      }
+      if (held.record.at > this.startedAt) {
+        return this.askFirst(loop, describeAdvice(held.record))
+      }
     }
     const judged = JSON.stringify([
       loop.objective?.revision,
@@ -168,18 +208,60 @@ export class LoopReferee {
     const advised = decide(overtaken ? ['decision_overtaken'] : [])
     const resetRefused =
       advised.effective?.action === 'reset' && this.deps.ledger?.resetsLeft(loop) === 0
-    const record = resetRefused ? decide(['hard_cap']) : advised
+    const asksFirst =
+      !resetRefused &&
+      advised.effective?.action === 'reset' &&
+      handoffResets(loop) &&
+      loop.config.resetApproval === 'ask'
+    const record = resetRefused
+      ? decide(['hard_cap'])
+      : asksFirst
+        ? decide(['approval_missing'])
+        : advised
     records.add(this.loopId, settled, record)
     if (record.effective?.action === 'reset' && handoffResets(loop)) {
-      const { n, attempt } = settled
-      this.deps.ledger?.recordFreshStart(this.loopId, { n, attempt }, describeAdvice(record))
+      this.startsFresh(settled, record)
     }
     this.deps.changed(this.loopId)
     if (resetRefused && action.kind === 'start-iteration') {
       // the rules only ask for help after a reset, which this loop can no longer make
       return { kind: 'escalate', detail: `${describeAdvice(record)}; no fresh starts are left` }
     }
+    if (asksFirst && !overtaken && action.kind === 'start-iteration') {
+      return this.askFirst(loop, describeAdvice(record))
+    }
     return overtaken ? { kind: 'overtaken' } : outcomeOf(record, action, handoffResets(loop))
+  }
+
+  private resetAnswer(loop: StoredLoop): 'approved' | 'declined' | null {
+    return loop.config.resetApproval === 'ask'
+      ? (this.deps.agentServices?.standings.resetAnswer(loop) ?? null)
+      : null
+  }
+
+  private askFirst(loop: StoredLoop, why: string): RefereeOutcome {
+    const { standings } = this.deps.agentServices ?? {}
+    return standings && this.resetAnswer(loop) !== 'declined'
+      ? { kind: 'ask', question: standings.askForReset(loop, why) }
+      : { kind: 'escalate', detail: `${why}; a fresh start needs your approval` }
+  }
+
+  private approved({ seq, record }: LoopRefereeAdvice): void {
+    const { recommendation, veto } = record
+    if (recommendation && veto?.reason === 'approval_missing') {
+      const { action, checkpoint } = recommendation
+      this.deps.referee.records.update(this.loopId, seq, {
+        ...record,
+        veto: null,
+        effective: { action, checkpoint, wake: null }
+      })
+      this.deps.changed(this.loopId)
+    }
+  }
+
+  /** Charges the fresh start that the next handoff makes. */
+  private startsFresh({ n, attempt }: LoopAttempt, record: RefereeRecord): void {
+    this.deps.ledger?.recordFreshStart(this.loopId, { n, attempt }, describeAdvice(record))
   }
 
   private pendingWait(latest: LoopRefereeAdvice | undefined, attempt: string): number | null {

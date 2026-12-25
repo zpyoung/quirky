@@ -21,6 +21,7 @@ import { LoopCriticStore } from './loop-critic-store'
 import { LoopStoreError, type StoredLoop } from './loop-database'
 import type { LoopRecordsDatabase } from './loop-database-write'
 import type { LoopEvaluatorCli } from './loop-evaluator'
+import { resetAnswersIn } from './loop-reset-approval'
 import type { LoopStore } from './loop-store'
 
 /** Everything a host needs to act on a loop's agent plan. */
@@ -71,7 +72,14 @@ export function createLoopAgentServices({
 }): LoopAgentServices {
   const agents = new LoopAgentChangeStore(database, now)
   const reviews = new LoopCriticStore(database, loops, now)
-  const standings = new LoopAgentStandings({ loops, agents, reviews, attempts, ledger })
+  const standings = new LoopAgentStandings({
+    loops,
+    agents,
+    reviews,
+    attempts,
+    ledger,
+    resetAnswers: resetAnswersIn(database)
+  })
   const membersOf = (
     loop: Parameters<LoopAgentServices['assertSomeoneCanTakeOver']>[0],
     plan: Pick<LoopAgentPlan, 'pool'>

@@ -5,6 +5,7 @@ import { hasFullStallWindow } from '../../shared/fork-loops/loop-stall-window'
 import type { LoopConfig } from '../../shared/fork-loops/loop-types'
 import type { LoopStep } from './loop-between-iterations'
 import type { StoredLoop } from './loop-database'
+import type { LoopDecisionProposal } from './loop-owner-decisions'
 import type { LoopReferee } from './loop-referee'
 
 /** Takes a step in place of `due`, or answers null when the loop's settings allow none. */
@@ -25,6 +26,7 @@ type RefereedDecision = Omit<Parameters<LoopReferee['afterDecision']>[0], 'mayCh
   acts: { onPlan: boolean; onRaces: boolean }
   instead: StepInstead
   file(explanation: ObjectiveExplanation): void
+  propose(proposal: LoopDecisionProposal): void
   readHold(): DecideNextInput['hold']
   row(): StoredLoop
 }
@@ -55,9 +57,14 @@ export class LoopRefereeStep {
     this.adviceToStop = null
   }
 
+  agentReplaced(): void {
+    this.referee.agentReplaced()
+    this.forget()
+  }
+
   /** Null leaves the decision as it is. */
   async afterDecision(decided: RefereedDecision): Promise<RefereeStep> {
-    const { loop, action, explanation, gate, acts, instead, file, readHold, row } = decided
+    const { loop, action, explanation, gate, acts, instead, file, propose, readHold, row } = decided
     const { adviceToStop } = this
     const isWindowFull = hasFullStallWindow(gate?.settledInWindow)
     const advised =
@@ -72,6 +79,12 @@ export class LoopRefereeStep {
     }
     if (advised.kind === 'backtrack') {
       return advised
+    }
+    if (advised.kind === 'ask') {
+      const { proposal, reason, detail } = advised.question
+      file({ ...explanation, outcome: 'paused', reason, detail })
+      propose(proposal)
+      return advised.question
     }
     // a step of the plan answers the advice until it had its time to show something
     if (advised.kind !== 'escalate' || !isWindowFull) {
@@ -102,6 +115,9 @@ export class LoopRefereeStep {
       step === 'overtaken' ||
       (!isDeciding && (step?.kind === 'change-worker' || step?.kind === 'race'))
     this.adviceToStop = mayBeNeeded ? { detail, configRevision: loop.revisions.config } : null
+    if (!isDeciding && step && 'proposal' in step) {
+      this.referee.holdForApproval()
+    }
     if (step) {
       return isDeciding ? 'again' : step
     }

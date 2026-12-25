@@ -9,7 +9,9 @@ import type { LoopDriverPayment } from './loop-driver-payment'
 import type { LoopDriverDeps } from './loop-driver-types'
 import { LAUNCHED_SESSION, type LoopSessionUse } from './loop-iteration-handoff'
 import type { LoopObjectiveRunner } from './loop-objective-runner'
+import type { LoopDecisionProposal } from './loop-owner-decisions'
 import type { LoopRaceDirection, LoopRaceTurnEnd, LoopRaceTurns } from './loop-race-turn'
+import type { ResetQuestion } from './loop-reset-approval'
 
 type LoopRaceStep = Extract<LoopRaceDirection, { kind: 'race' }>
 
@@ -18,6 +20,7 @@ export type LoopStep =
   | LoopAction
   | Extract<LoopAgentDirection, { kind: 'change-worker' }>
   | LoopRaceStep
+  | ResetQuestion
 
 /** The step a loop's races take in place of a decision, or null when they leave it as it is. */
 export async function racedStep(
@@ -43,7 +46,8 @@ export async function racedStep(
 export async function directedStep(
   director: Pick<LoopAgentDirector, 'afterDecision'>,
   decided: Parameters<LoopAgentDirector['afterDecision']>[0],
-  file: (explanation: ObjectiveExplanation) => void
+  file: (explanation: ObjectiveExplanation) => void,
+  propose?: (proposal: LoopDecisionProposal) => void
 ): Promise<LoopStep | 'again' | 'overtaken' | null> {
   const direction = await director.afterDecision(decided)
   switch (direction.kind) {
@@ -57,6 +61,9 @@ export async function directedStep(
       const { explanation, ...paused } = direction
       if (explanation) {
         file(explanation)
+      }
+      if ('proposal' in paused) {
+        propose?.(paused.proposal)
       }
       return paused
     }

@@ -125,6 +125,22 @@ export function readLastAnsweredDecision(
   return row === undefined ? null : toDecision(db, row)
 }
 
+/** Newest first. */
+export function readSettledDecisions(
+  db: Database.Database,
+  loopId: string,
+  states: readonly SettledLoopDecision['state'][]
+): StoredLoopDecision[] {
+  return db
+    .prepare(
+      `SELECT * FROM loop_owner_decisions
+       WHERE loop_id = ? AND state IN (SELECT value FROM json_each(?))
+       ORDER BY settled_at DESC, rowid DESC`
+    )
+    .all(loopId, JSON.stringify(states))
+    .map((row) => toDecision(db, row))
+}
+
 /** Withdraws a proposal nobody has answered yet. */
 export function supersedePendingDecision(db: Database.Database, loopId: string, at: number): void {
   db.prepare(
@@ -169,8 +185,7 @@ export function hasInterruptedDecisions(db: Database.Database): boolean {
 
 /**
  * Ends approved changes nobody saw the end of. A restore files what it will write before it writes,
- * so one that filed nothing changed nothing.
- */
+ * so one that filed nothing changed nothing. */
 export function settleInterruptedDecisions(
   db: Database.Database,
   at: number,

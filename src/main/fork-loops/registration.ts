@@ -63,6 +63,7 @@ import { LoopBudgetStore } from './loop-budget-store'
 import { assertNotOwnAgent } from './loop-limit-guard'
 import { createObjectiveDrafter } from './loop-objective-draft'
 import { createLoopOwnerDecisions, proposeLoopDecision } from './loop-owner-decisions'
+import { RESET_EXECUTOR } from './loop-reset-approval'
 import { restoreExecutor } from './loop-restore-decision'
 import { createLoopRubricAssessor, type LoopRubricAssessor } from './loop-rubric-assessor'
 import { LoopService } from './loop-service'
@@ -184,7 +185,7 @@ export function startLoops(
   const rubricAssessor = createLoopRubricAssessor({ database })
   const ownerDecisions = createLoopOwnerDecisions({
     database,
-    executors: { restore: restoreExecutor(() => service.checkpoints()) }
+    executors: { restore: restoreExecutor(() => service.checkpoints()), reset: RESET_EXECUTOR }
   })
   const ledger = new LoopBudgetLedger(database, new LoopBudgetStore(database))
   const tools = createEvidenceTools(store, rubricAssessor)

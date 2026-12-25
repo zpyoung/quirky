@@ -39,6 +39,7 @@ import type { IterationContext, LoopDriverDeps, LoopTargets } from './loop-drive
 import { isLoopFile } from './loop-iteration-evidence'
 import { claimQueueItem } from './loop-queue-claim'
 import { readOutputs } from './loop-output-files'
+import type { LoopDecisionProposal } from './loop-owner-decisions'
 import { LoopReferee } from './loop-referee'
 import { LoopRefereeStep, type StepInstead } from './loop-referee-step'
 import { observeSignals } from './loop-signal-observer'
@@ -101,14 +102,14 @@ export class LoopObjectiveRunner {
     this.attemptsSince = this.now()
     this.referee?.begin()
     this.lastAssistantMessage = undefined
-    this.agentReplaced()
+    this.usageLimit = null
     this.workspaceMayHaveChanged(this.recorder?.restoredAfter(reviewed) ? null : reviewed)
   }
 
   /** Another agent works now: the last limit was its predecessor's, and so was the advice. */
   agentReplaced(): void {
     this.usageLimit = null
-    this.referee?.forget()
+    this.referee?.agentReplaced()
   }
 
   /** A race replaced the loop's files, so nothing measured or advised about the old ones holds. */
@@ -201,6 +202,8 @@ export class LoopObjectiveRunner {
       structuralValuesEqual(readInput().hold, base.hold) &&
       this.row().updatedAt === loop.updatedAt &&
       !raceTurns?.pauseAfterTakingBack(loop.id)
+    const propose = (proposal: LoopDecisionProposal): void =>
+      this.deps.propose?.(this.loopId, proposal)
     // a stall that may be raced is raced before the plan's steps
     const instead: StepInstead = async (due, explained, isCurrent) => {
       const raced =
@@ -218,7 +221,8 @@ export class LoopObjectiveRunner {
       const step = await directedStep(
         director,
         { loop: this.row(), action: due, explanation: explained, stands: isCurrent },
-        file
+        file,
+        propose
       )
       if (step === 'again') {
         this.deps.attempts?.recordStep(this.loopId, 'newApproach')
@@ -252,6 +256,7 @@ export class LoopObjectiveRunner {
         acts: { onPlan: director !== undefined, onRaces: raceTurns !== undefined },
         instead,
         file,
+        propose,
         readHold: () => readInput().hold,
         row: () => this.row()
       })
@@ -280,7 +285,7 @@ export class LoopObjectiveRunner {
       const reason = 'checkpoint-recovery'
       file({ ...explanation, outcome: 'paused', reason, detail: checked.detail })
       if (checked.proposal) {
-        this.deps.propose?.(this.loopId, checked.proposal)
+        propose(checked.proposal)
       }
       return { kind: 'pause', reason, detail: checked.detail }
     }

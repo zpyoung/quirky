@@ -29,7 +29,14 @@ import {
 import type { LoopAttemptStore } from './loop-attempt-store'
 import type { LoopBudgetLedger } from './loop-budget-ledger'
 import type { LoopCriticStore } from './loop-critic-store'
-import type { QueueItem, StoredLoop } from './loop-database'
+import type { QueueItem, StoredIteration, StoredLoop } from './loop-database'
+import {
+  isResetApproved,
+  resetQuestion,
+  type ResetAnswer,
+  type ResetQuestion,
+  wasResetDeclined
+} from './loop-reset-approval'
 import type { LoopStore } from './loop-store'
 
 type StandingSources = {
@@ -38,6 +45,8 @@ type StandingSources = {
   reviews: Pick<LoopCriticStore, 'reviews' | 'findings'>
   attempts: Pick<LoopAttemptStore, 'list'>
   ledger?: Pick<LoopBudgetLedger, 'resetsLeft'>
+  /** Newest first; absent on a host that can't ask. */
+  resetAnswers?(loopId: string): ResetAnswer[]
 }
 
 /** Where a loop stands: what its agents tried since the last gain, and what they may still do. */
@@ -98,6 +107,7 @@ export class LoopAgentStandings {
         trigger.kind === 'scheduled' && (state === 'done' || state === 'skipped')
     )
     const { maxIterations } = loop.config.caps
+    const current = agents.working(loop.id)?.member ?? MAIN_MEMBER_ID
     const memberOf = new Map(agents.sessions(loop.id).map(({ seq, member }) => [seq, member]))
     return {
       changes,
@@ -118,24 +128,29 @@ export class LoopAgentStandings {
       ),
       strategy: {
         startsFresh: startsFreshEachTime(loop.config),
-        current: agents.working(loop.id)?.member ?? MAIN_MEMBER_ID,
+        current,
         changesUsed: changes.filter(countsAsChange).length,
-        tried: changes.flatMap((change) =>
-          (change.state === 'done' || change.state === 'failed') &&
-          change.trigger.kind !== 'settings' &&
-          change.scope === scope &&
-          change.objectiveRevision === objectiveRevision &&
-          (lastGainN === null || lastGainN <= change.afterN)
-            ? [
-                {
-                  step: change.step,
-                  from: memberOf.get(change.fromSession) ?? MAIN_MEMBER_ID,
-                  to: change.toMember,
-                  failed: change.state === 'failed'
-                }
-              ]
-            : []
-        ),
+        tried: [
+          ...(wasResetDeclined(this.askedResets(loop, scope), lastGainN)
+            ? [{ step: 'reset' as const, from: current, to: current, failed: false }]
+            : []),
+          ...changes.flatMap((change) =>
+            (change.state === 'done' || change.state === 'failed') &&
+            change.trigger.kind !== 'settings' &&
+            change.scope === scope &&
+            change.objectiveRevision === objectiveRevision &&
+            (lastGainN === null || lastGainN <= change.afterN)
+              ? [
+                  {
+                    step: change.step,
+                    from: memberOf.get(change.fromSession) ?? MAIN_MEMBER_ID,
+                    to: change.toMember,
+                    failed: change.state === 'failed'
+                  }
+                ]
+              : []
+          )
+        ],
         iterationsLeft:
           maxIterations === undefined
             ? null
@@ -143,6 +158,30 @@ export class LoopAgentStandings {
         resetsLeft: ledger?.resetsLeft(loop) ?? null
       }
     }
+  }
+
+  /** Where a person stands on ending the session that works now; null while nobody was asked. */
+  resetAnswer(loop: StoredLoop): 'approved' | 'declined' | null {
+    const { agents } = this.sources
+    const working = agents.working(loop.id)
+    if (isResetApproved(this.askedResets(loop, LOOP_EVIDENCE_SCOPE), working?.seq ?? null)) {
+      return 'approved'
+    }
+    const { scope } = this.basisOf(loop)
+    const { lastGainN } = this.of(loop)
+    return wasResetDeclined(this.askedResets(loop, scope), lastGainN) ? 'declined' : null
+  }
+
+  /** Asks a person to end that session, for the reason `why`. */
+  askForReset(loop: StoredLoop, why: string): ResetQuestion {
+    const { ledger } = this.sources
+    const last = this.settledIn(loop, LOOP_EVIDENCE_SCOPE).at(-1)
+    return resetQuestion({
+      loop,
+      why,
+      iteration: last ? { n: last.n, attempt: last.attempt } : null,
+      resetsLeft: ledger?.resetsLeft(loop) ?? null
+    })
   }
 
   /** What the plan adds to a decision; undefined without one. */
@@ -200,6 +239,18 @@ export class LoopAgentStandings {
       ...(findings === null ? [] : [findings]),
       ...(approaches === null ? [] : newApproachLines(approaches))
     ]
+  }
+
+  private settledIn(loop: StoredLoop, scope: string): StoredIteration[] {
+    return settledIterationsOf(this.sources.loops.listIterations(loop.id), scope)
+  }
+
+  private askedResets(loop: StoredLoop, scope: string) {
+    return {
+      answers: loop.config.resetApproval ? (this.sources.resetAnswers?.(loop.id) ?? []) : [],
+      objectiveRevision: loop.objective?.revision ?? 1,
+      settled: this.settledIn(loop, scope)
+    }
   }
 
   private windowStart(loopId: string, changes: readonly LoopAgentChange[]): number | null {
