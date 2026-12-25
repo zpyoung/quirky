@@ -94,8 +94,8 @@ export function stageLaunchIdentity(
  * One left from an earlier attempt, round or scope epoch no longer speaks for the stage. A row that
  * can't be read holds the stage as unknown with no intent, so it is never sent again.
  *
- * A stage with a handoff names the launch its newest start waits on, because the agent can report,
- * and so end the attempt or round, before the start is answered.
+ * A stage with a handoff names the launch its newest start waits on, because one that was given up
+ * stays unknown in the same attempt and round.
  */
 export function unresolvedStageLaunch(
   runs: PipelineRunStore,
@@ -126,11 +126,26 @@ export function unresolvedStageLaunch(
   return readableLaunch(row)
 }
 
-function readableLaunch(row: StoredEffect): { status: string; intent: StageLaunchIntent | null } {
+export function readableLaunch(row: StoredEffect): {
+  status: string
+  intent: StageLaunchIntent | null
+} {
   const intent = stageLaunchIntent.safeParse(row.payload)
   return intent.success
     ? { status: row.status, intent: intent.data }
     : { status: 'unknown', intent: null }
+}
+
+const { role, memberKey } = scopeStartWorkerParams.shape
+const savedAuthor = z.object({
+  family: modelFamilySchema,
+  request: z.object({ role, memberKey })
+})
+
+/** Whose work a saved launch asked for, which outlives its text. */
+export function launchAuthor(launch: StoredEffect | null) {
+  const author = savedAuthor.safeParse(launch?.payload)
+  return author.success ? author.data : null
 }
 
 /** Whether a saved receipt lets this launch be sent. The Workstreams boundary has no lookup. */

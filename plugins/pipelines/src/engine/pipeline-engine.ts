@@ -25,6 +25,7 @@ import type { StageHandoffSources } from './stage-handoff'
 import { endedStageSession, wasReplaced } from './stage-handoff-late-results'
 import { launchStageWorkerForRun, type StageLaunchResult } from './stage-launch'
 import { unresolvedStageLaunch } from './stage-launch-intent'
+import { confirmReportedStart } from './stage-launch-repeat'
 import {
   advanceCurrentStage,
   type StageAdvanceInput,
@@ -257,6 +258,16 @@ export class PipelineEngine {
   hasUnresolvedLaunch(projectKey: string, runId: string, stageId: string): boolean {
     const run = this.deps.runs.getRun(projectKey, runId)
     return run !== null && unresolvedStageLaunch(this.deps.runs, run, stageId) !== null
+  }
+
+  /** Asks again for the current stage's start, when a stage with a handoff still waits on it. */
+  async confirmReportedStart(projectKey: string, runId: string, stageId: string): Promise<void> {
+    const run = this.deps.runs.getRun(projectKey, runId)
+    if (run?.status === 'running' && run.currentStageId === stageId) {
+      const { runs, scope } = this.deps
+      const deps = { runs, scope, nowIso: () => this.nowIso() }
+      await confirmReportedStart(deps, run, this.stageDef(run, stageId))
+    }
   }
 
   /** Records a reviewer verdict and enforces no-progress detection and round caps. */

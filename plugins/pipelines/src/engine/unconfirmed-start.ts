@@ -5,19 +5,12 @@ import type { PipelineRunRecord, StageRunState, StageSessionRole } from './run-s
 import type { EffectSettlement, PipelineRunStore } from './run-store'
 import { launchRound, STAGE_LAUNCH, type StageLaunchIntent } from './stage-launch-intent'
 
-/** Asks of one start, about a minute apart, before it is settled without an answer. */
+/** Asks of one start, about a minute apart, before the owner is asked. */
 export const START_ASK_LIMIT = 5
-
-const UNNAMED_SESSION = 'unconfirmed:'
 
 type StartingHandoff = NonNullable<StageRunState['startingHandoff']>
 /** What saving a start changes on its stage, to be put back if the start is refused. */
 type BeforeStart = Pick<StageRunState, 'round' | 'declaredTest' | 'lockedTest'>
-
-/** Whether an agent reported although no answer ever named its session. */
-export function isUnnamedSession(sessionId: string): boolean {
-  return sessionId.startsWith(UNNAMED_SESSION)
-}
 
 export function wasRoundJudged({ verdicts, gateResults, round }: StageRunState): boolean {
   return [...verdicts, ...gateResults].some((entry) => entry.round === round)
@@ -123,49 +116,42 @@ export function settleStart(start: StartingHandoff): void {
   delete start.ended
 }
 
-/** Gives the next start another ID, so it can ask for other settings and text. */
-export function abandonUnconfirmedStart(state: StageRunState): void {
-  if (state.startingHandoff?.unanswered) {
-    delete state.startingHandoff.unanswered
+/**
+ * Gives the next start another ID, so it can ask for other settings and text. The launch is kept to
+ * be asked for once more: Workstreams can only stop an agent that it has on record.
+ */
+export function abandonUnconfirmedStart(state: StageRunState, owner?: 'owner-told'): void {
+  const { startingHandoff } = state
+  if (startingHandoff?.unanswered && startingHandoff.launch) {
+    state.givenUpStart = {
+      launch: startingHandoff.launch,
+      ...(owner ? { ownerTold: true } : {})
+    }
+    delete startingHandoff.launch
+    settleStart(startingHandoff)
     state.abandonedStarts = (state.abandonedStarts ?? 0) + 1
   }
 }
 
-/** Notes who is at work when the agent of an unconfirmed start names it in a report. */
-export function noteReport({ startingHandoff }: StageRunState, startId: string | undefined): void {
-  if (startingHandoff?.unanswered && startingHandoff.id === startId) {
-    startingHandoff.reported = true
-  }
-}
+const EARLIER_AGENT =
+  'One may be at work there. Quirky asks once more before it starts another agent, and stops this one if it is found. Otherwise only you can close it, in Agent sessions.'
 
-/** The session of an agent that reported, although no answer ever named it. */
-export function sessionWithoutAnswer(
+export function unconfirmedStartBody(
   stage: PipelineStage,
-  { attempts }: StageRunState,
-  start: StartingHandoff,
-  { request }: StageLaunchIntent
-) {
-  return start.reported || start.awaitsReview || start.attempt <= attempts
-    ? {
-        sessionId: `${UNNAMED_SESSION}${start.id}`,
-        surface: stage.interactive ? ('terminal' as const) : ('chat' as const),
-        agent: request.agent,
-        model: null,
-        startedAt: start.askedAt
-      }
-    : null
-}
-
-export function unconfirmedStartBody(stage: PipelineStage, reason: string): string {
+  reason: string,
+  hasReported: boolean
+): string {
   return [
     `Quirky asked ${START_ASK_LIMIT} times and could not confirm that an agent started on ${stage.name}. The last answer: ${reason.slice(0, 300)}`,
-    'One may be at work there. Try again starts another agent in its place, with the current settings.'
+    ...(hasReported ? ['An agent there has reported, but Quirky could not find its session.'] : []),
+    EARLIER_AGENT,
+    'Try again starts another agent in its place, with the current settings.'
   ].join('\n')
 }
 
 export function unreadableStartBody(stage: PipelineStage): string {
   return [
     `Quirky could not read what it asked for when it started an agent on ${stage.name}, so it can't ask again.`,
-    'One may be at work there. Try again starts another agent in its place, with the current settings.'
+    'One may be at work there, and only you can close it, in Agent sessions. Try again starts another agent in its place, with the current settings.'
   ].join('\n')
 }

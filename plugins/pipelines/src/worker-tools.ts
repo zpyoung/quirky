@@ -6,7 +6,7 @@ import { withoutReportIds } from './engine/reviewer-report-id'
 import { withStageCompletions } from './history/stage-completion'
 import { LibraryError } from './library/library-error'
 import {
-  checkStageLaunch,
+  admitStageReport,
   launchedSessionId,
   oneOffLaunchState,
   presentOneOffStart
@@ -259,18 +259,13 @@ export async function dispatchPipelineTools(
   const opened = await deps.openContextDb(context)
   const { db, library, history, approved } = opened
   const actsForOwner = OWNER_CALLERS.has(context.invocation?.kind ?? '')
-  const launchCheck = (projectKey: string, runId: string, stageId: string, launch?: string) => {
+  const isStale = async (projectKey: string, runId: string, stageId: string, launch?: string) => {
     if (actsForOwner) {
-      return 'accepted'
+      return false
     }
-    const run = opened.runs.getRun(projectKey, runId)
-    const checked = checkStageLaunch(opened.runs, run, stageId, launch)
-    if (checked === 'unconfirmed') {
-      throw new Error(
-        'stage_worker_unconfirmed: Quirky has not confirmed this agent yet. Try again in a minute.'
-      )
-    }
-    return checked
+    const { engine } = buildRuntimeCoordinators(context, opened)
+    const claim = { runId, stageId, launch }
+    return (await admitStageReport(opened.runs, engine, projectKey, claim)) === 'stale'
   }
   try {
     const projectKey = deps.requireProject(approved, req.projectKey)
@@ -348,7 +343,7 @@ export async function dispatchPipelineTools(
         const runId = z.string().parse(args.runId)
         const stageId = z.string().parse(args.stageId)
         const launch = z.string().optional().parse(args.launch)
-        if (launchCheck(projectKey, runId, stageId, launch) === 'stale') {
+        if (await isStale(projectKey, runId, stageId, launch)) {
           const run = opened.runs.getRun(projectKey, runId)
           return { ok: true, value: { outcome: 'stale-discarded', run } }
         }
@@ -379,7 +374,7 @@ export async function dispatchPipelineTools(
           })
           .parse({ ...withoutReportIds(args), handoffId: args.handoffId })
         await syncScopeEventsBeforeAnswer(context, opened, projectKey)
-        if (launchCheck(projectKey, input.runId, input.stageId, input.launch) === 'stale') {
+        if (await isStale(projectKey, input.runId, input.stageId, input.launch)) {
           throw new Error(
             'stage_worker_mismatch: this launch is not the one bound to the stage, so no verdict was recorded.'
           )

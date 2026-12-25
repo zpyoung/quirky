@@ -13,6 +13,7 @@ import { resumeWaitingStages } from '../../../plugins/pipelines/src/engine/waiti
 import type { GateExecutionPorts } from '../../../plugins/pipelines/src/gates/gate-evaluator'
 import { DefinitionLibrary } from '../../../plugins/pipelines/src/library/definition-library'
 import { OneOffCoordinator } from '../../../plugins/pipelines/src/one-off/one-off-coordinator'
+import { admitStageReport } from '../../../plugins/pipelines/src/one-off/one-off-launch-state'
 import type { ReportedFinding } from '../../../plugins/pipelines/src/replay/reported-findings'
 import { PipelinesDb } from '../../../plugins/pipelines/src/store/pipelines-db'
 import { syncScopeEvents } from '../../../plugins/pipelines/src/worker-scope-events'
@@ -175,8 +176,18 @@ export class OneOffPipelineRun {
     await this.tick()
   }
 
+  /** What the tools check first. A report of a replaced agent goes on, for the engine to refuse. */
+  async admit(startIndex: number): Promise<void> {
+    await admitStageReport(this.runs, this.engine, projectKey, {
+      runId: this.runId,
+      stageId: this.stage.stageId,
+      launch: this.starts[startIndex]?.operationId
+    })
+  }
+
   /** What an agent sends back, with the ID its own instructions gave it. */
-  handOver(startIndex: number, handoffNote?: string) {
+  async handOver(startIndex: number, handoffNote?: string) {
+    await this.admit(startIndex)
     return this.engine.advanceStage(projectKey, {
       runId: this.runId,
       stageId: this.stage.stageId,
@@ -189,12 +200,15 @@ export class OneOffPipelineRun {
     return this.review(startIndex, 'fail', summary, findingKeys)
   }
 
-  review(
+  async review(
     startIndex: number | null,
     status: 'pass' | 'fail',
     summary = '',
     findingKeys?: readonly ReportedFinding[]
   ) {
+    if (startIndex !== null) {
+      await this.admit(startIndex)
+    }
     return this.engine.recordReviewerVerdict(projectKey, {
       runId: this.runId,
       stageId: this.stage.stageId,

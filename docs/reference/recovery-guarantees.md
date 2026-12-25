@@ -21,7 +21,7 @@ records it before the effect and refuses to repeat an effect whose answer it doe
   [loop-send-exits.unit.test.ts](../../tests/e2e/recovery/loop-send-exits.unit.test.ts).
 - **A one-off Pipeline binds its one stage agent, or says it couldn't confirm it.** An unanswered launch is
   saved, asked again under the same id and never reported as an agent at work, and its stage can't be advanced
-  meanwhile. On a stage with a handoff, the agent can move it by naming the start in its own report. **Fixture**:
+  meanwhile. On a stage with a handoff, a report from the agent sends the request again at once. **Fixture**:
   [worker-launch-exits.unit.test.ts](../../tests/e2e/recovery/worker-launch-exits.unit.test.ts).
 - **Stopping a one-off stops its agent before its workspace is freed.** While the host can't confirm the stop,
   the run stays stopped, the workspace stays held and the release is retried. **Fixture**:
@@ -387,12 +387,18 @@ one-off runs only.
   intent it waits on and what a handoff adds: the steering notes, the number of asks and what was reported meanwhile.
 - **After an exit.** The next tick sends the saved intent again without reading its inputs or settings again, and
   Workstreams answers with the same receipt. One session starts.
-- **No answer.** The fifth ask is the last ([limit](../../plugins/pipelines/src/engine/unconfirmed-start.ts)). If the
-  agent has named its start in a report, its session is saved without the host's ID and the stage goes on. Otherwise
-  the owner is asked, and **Try again** starts another agent under a new operation ID. Workstreams ends the earlier
-  one then, and its late reports are refused. In both cases the intent stays unknown, which is what happened.
+- **A report before the answer.** A hand-over or review that names an unanswered start shows that its agent is at
+  work, so the intent is sent again at once ([repeat](../../plugins/pipelines/src/engine/stage-launch-repeat.ts)).
+  The report counts only if that is answered. Otherwise the agent is told to try again, as on every other stage,
+  because an agent that Workstreams has no record of can't be stopped when the next one starts.
+- **No answer.** After the fifth ask ([limit](../../plugins/pipelines/src/engine/unconfirmed-start.ts)) the owner is
+  asked. **Try again** starts another agent under a new operation ID, and **Skip stage** goes on to the next stage.
+  Before either starts an agent, the given-up intent is sent one last time. If it is answered, Workstreams ends that
+  agent first. If not, it may go on running, and the card said that only the owner can close it. Its late reports are
+  refused, and the intent stays unknown, which is what happened. **Fixture**:
+  [handoff-launch-exits.unit.test.ts](../../tests/e2e/recovery/handoff-launch-exits.unit.test.ts).
 - **Saved text.** The intent is kept apart from the run, so no tool answers with its text. The text is deleted once
-  the start is answered or given up, or the stage or run ends.
+  the start is answered, was asked for that last time, or the run ends.
 - **Late results.** Once the start is saved, a hand-over or review naming an older handoff is refused
   ([check](../../plugins/pipelines/src/engine/stage-handoff-late-results.ts)). An agent that leaves its ID out is
   not recognized as late.
@@ -720,10 +726,12 @@ Observed by a fixture or test and left as they are:
   is then freed even if the agent can't be stopped, and Workstreams keeps asking the host once a tick. **Read**.
 - **The direct Workstream scope has no request to stop one worker.** An agent that starts after its stage moved
   on is not bound. Its Workstream closes it when a one-off is stopped, or before a one-off's next agent, only if
-  the launch was answered. Because of that a one-off stage can't be advanced while its launch is unanswered,
-  except by the agent of a stage with a handoff, whose earlier agents are ended before the next one starts. A
+  the launch was answered. Because of that a one-off stage can't be advanced while its launch is unanswered. A
   stage in an attached Workstream still can, and stopping its run leaves its agents running, since the
   Workstream owns them. **Read**.
+- **An agent the owner gave up on may go on running** if the last ask for its start got no answer either. This can
+  only happen on a stage with a handoff, and the owner's card says so. **Test**:
+  [pipeline-handoff-launch-receipts.unit.test.ts](../../tests/e2e/pipeline-handoff-launch-receipts.unit.test.ts).
 - **A finished run leaves its last agent open.** Only stopping a one-off, or detaching its workspace, stops its
   agents. **Fixture**: [one-off-stop.unit.test.ts](../../tests/e2e/recovery/one-off-stop.unit.test.ts).
 - **A saved stop is dropped once a Workstream takes the agent on.** An agent that could not be stopped, and was

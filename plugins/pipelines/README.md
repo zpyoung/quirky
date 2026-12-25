@@ -75,7 +75,7 @@ A stage with rounds can set it for each side (`rounds.check.handoff`, `rounds.fi
 - **Limits stay:** a new session doesn't reset attempts, relaunches, spending or approvals. A lost session uses one of `limits.relaunches`, unless the owner allowed another round, or it was a reviewer whose last verdict rejected the work: then the fixer starts. The limit covers every side of a stage where one side has a handoff.
 - **What counts as lost:** Workstreams found the agent's session gone in two checks a minute apart, so a replacement starts about two to three minutes after the agent ends. Closing its tab counts; stopping the run doesn't. A chat that is still open is not lost, even if its agent crashed or went quiet. See [When a worker is gone](../workstreams/README.md#when-a-worker-is-gone).
 - **When it pauses:** a required resource that is withdrawn, changed or can't be read asks the owner instead of starting. Nothing reads resources yet, so a required one always pauses. A start whose reply was lost is repeated as it was, because its agent may be at work.
-- **When no repeat is answered:** after five asks, about a minute apart, the stage goes on by itself if the agent has reported. Run History then shows its session as `unconfirmed:<id>`, without a cost. Otherwise the owner is asked, and **Try again** starts another agent in its place with the current settings.
+- **When no repeat is answered:** after five asks, about a minute apart, the owner is asked. **Try again** starts another agent in its place with the current settings. Pipelines asks for the earlier start once more first, so that agent is stopped if it is found. If it isn't, only the owner can close it, in Agent sessions, and the card says so.
 - **Late results:** the start is saved before the agent is launched, and from then on a hand-over or review with an older `handoffId` is refused. A reviewer's `handoffId` is described under [Which reviewer reported](#which-reviewer-reported).
 - **Workstreams:** a workstream's coordinator starts its own agents, so this applies to one-off runs.
 
@@ -161,8 +161,8 @@ A stage's launch is saved before it is sent and settled together with the sessio
 launch is sent again unchanged, under the same operation ID, and shows as unconfirmed until it is answered.
 A one-off agent passes the `launch` ID from its brief to `stage_advance` and `stage_verdict`. A verdict under
 the author's launch is refused.
-A stage with a handoff saves its launches the same way. It also passes its agent a `handoffId`, takes that
-agent's reports before its start is confirmed, and stops asking after five unanswered asks.
+A stage with a handoff saves its launches the same way. It also passes its agent a `handoffId`, asks again at
+once when that agent reports before its start is confirmed, and stops asking after five unanswered asks.
 `operations.get` version 2 adds `launch` to a committed run; version 1 is unchanged. See
 [recovery guarantees](../../docs/reference/recovery-guarantees.md).
 

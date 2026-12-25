@@ -1,17 +1,14 @@
 import { z } from 'zod'
 import type { LaunchState } from '../contracts/pipelines-exports-v2'
 import { stageUsesHandoffs } from '../domain/stage-sides'
+import type { PipelineEngine } from '../engine/pipeline-engine'
 import type { PipelineRunRecord } from '../engine/run-state'
 import type { PipelineRunStore } from '../engine/run-store'
 import { STAGE_LAUNCH, unresolvedStageLaunch } from '../engine/stage-launch-intent'
-import { isUnnamedSession } from '../engine/unconfirmed-start'
 import { oneOffStageAgentRole } from './one-off-stage-launch'
 
 export const UNCONFIRMED_LAUNCH =
   'Quirky could not confirm the agent started. Check Agent sessions, or stop this run.'
-
-const UNNAMED_LAUNCH =
-  'The agent reported, but Quirky never learned which session it runs in. Check Agent sessions.'
 
 const refusal = z.object({ reason: z.string() })
 
@@ -34,8 +31,7 @@ export function oneOffLaunchState(
   if (unresolved) {
     return unresolved.status === 'unknown'
       ? { state: 'unknown', reason: UNCONFIRMED_LAUNCH }
-      : // its agent's own report can raise the attempts before the launch is answered.
-        { state: 'pending', ...at, attempt: (unresolved.intent?.attempts ?? state.attempts) + 1 }
+      : { state: 'pending', ...at }
   }
   if (oneOffStageAgentRole(run, stage)) {
     const failed = runs.findStageEffect(run.projectKey, STAGE_LAUNCH, key, ['failed'])
@@ -46,9 +42,6 @@ export function oneOffLaunchState(
       : { state: 'pending', ...at }
   }
   const bound = state.sessions.at(-1)
-  if (bound && isUnnamedSession(bound.sessionId)) {
-    return { state: 'unknown', reason: UNNAMED_LAUNCH }
-  }
   return bound
     ? {
         state: 'confirmed',
@@ -77,7 +70,7 @@ export function presentOneOffStart<
 /**
  * Whether an agent's hand-over names the launch bound to the stage. It shows which launch the
  * caller claims, not who is calling. Runs saved without `launchFence` are not checked. A stage with a
- * handoff takes only its newest launch, even before that is confirmed.
+ * handoff takes only its newest launch.
  */
 export function checkStageLaunch(
   runs: PipelineRunStore,
@@ -92,10 +85,12 @@ export function checkStageLaunch(
   const stage = run.definition.stages.find((s) => s.id === stageId)
   const sessions = run.stages[stageId]?.sessions ?? []
   if (stage && stageUsesHandoffs(stage)) {
-    const newest =
-      (unresolved && run.stages[stageId]?.startingHandoff?.launch) ??
-      sessions.at(-1)?.launchOperationId
-    return launch !== undefined && launch === newest ? 'accepted' : 'stale'
+    const waiting = unresolved && run.stages[stageId]?.startingHandoff?.launch
+    const newest = waiting ?? sessions.at(-1)?.launchOperationId
+    if (launch === undefined || launch !== newest) {
+      return 'stale'
+    }
+    return waiting ? 'unconfirmed' : 'accepted'
   }
   if (launch && unresolved?.intent?.request.operationId === launch) {
     return 'unconfirmed'
@@ -117,4 +112,28 @@ export function launchedSessionId(
 ): string | null {
   const sessions = (launch && run?.stages[stageId]?.sessions) || []
   return sessions.find((s) => s.launchOperationId === launch)?.sessionId ?? null
+}
+
+/**
+ * Whether an agent's report counts. On a stage with a handoff the report proves that its agent is at
+ * work, so an unconfirmed launch is asked for again before the agent is told to wait.
+ */
+export async function admitStageReport(
+  runs: PipelineRunStore,
+  engine: PipelineEngine,
+  projectKey: string,
+  { runId, stageId, launch }: { runId: string; stageId: string; launch: string | undefined }
+): Promise<'accepted' | 'stale'> {
+  const check = () => checkStageLaunch(runs, runs.getRun(projectKey, runId), stageId, launch)
+  let checked = check()
+  if (checked === 'unconfirmed') {
+    await engine.confirmReportedStart(projectKey, runId, stageId)
+    checked = check()
+  }
+  if (checked === 'unconfirmed') {
+    throw new Error(
+      'stage_worker_unconfirmed: Quirky has not confirmed this agent yet. Try again in a minute.'
+    )
+  }
+  return checked
 }

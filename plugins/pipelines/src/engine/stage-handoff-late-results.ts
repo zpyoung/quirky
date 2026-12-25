@@ -12,18 +12,6 @@ export function wasReplaced(state: StageRunState | undefined, handoffId?: string
   return newest.reportKey ? newest.reportKey !== reportKey(handoffId) : newest.id !== handoffId
 }
 
-/** The agent of a start that is still unanswered named it, so that agent is at work. */
-export function provesUnansweredStart(
-  state: StageRunState | undefined,
-  handoffId: string | undefined
-): boolean {
-  return (
-    state?.startingHandoff?.unanswered === true &&
-    handoffId !== undefined &&
-    !wasReplaced(state, handoffId)
-  )
-}
-
 /** Notes that a session of the current stage ended, so a stage with a handoff can replace it. */
 export function endedStageSession(
   run: PipelineRunRecord,

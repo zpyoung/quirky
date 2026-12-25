@@ -278,23 +278,31 @@ export type StageRunState = {
     steering: string[]
     /** Set for a reviewer, which reports with this ID in place of `id`. */
     reportKey?: string
-    /** Its author handed the work over before the start was confirmed. */
-    awaitsReview?: true
     /** Read from that launch's receipt with the run, and never saved with it. */
     unanswered?: true
     asks: number
     askedAt: string
-    /** Its agent named this start in a report, so one is at work. */
+    /** Its agent named this launch in a report, so one is at work and no refusal proves otherwise. */
     reported?: true
     /** Sessions that ended while this was unanswered; one of them can be its own. */
     ended?: { sessionId: string; at: string; outcome: string }[]
   }
   /** Starts given up without an answer. */
   abandonedStarts?: number
+  /** The last of those, to be asked for once more before another agent starts beside it. */
+  givenUpStart?: GivenUpStart
   /** The failed attempt after which the running session was left to go on. */
   keptSession?: { attempts: number; requested: HandoffPolicy; reason: string }
   /** Progress advice after each failed attempt, oldest first; absent unless the stage asks for it. */
   referee?: RefereeRecord[]
+}
+
+export type GivenUpStart = {
+  launch: string
+  /** The owner's card said that its agent may have to be closed by hand. */
+  ownerTold?: true
+  /** The commit that sets this drops the start, so it is never saved. */
+  settled?: true
 }
 
 export type OneOffMetadata = {

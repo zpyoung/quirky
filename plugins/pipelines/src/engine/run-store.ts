@@ -393,28 +393,33 @@ export class PipelineRunStore {
   }
 
   /**
-   * A start that was answered or given up lets go of its launch. What that asked for can hold text
-   * that nothing else keeps, so it goes as soon as it can't be sent again.
+   * A start that was answered, or given up and asked for once more, lets go of its launch. What that
+   * asked for can hold text that nothing else keeps, so it goes as soon as it can't be sent again.
    */
   private releaseSettledStarts(run: PipelineRunRecord): void {
     for (const [stageId, state] of Object.entries(run.stages)) {
-      const { startingHandoff } = state
-      if (!startingHandoff?.launch) {
-        continue
-      }
       if (run.status !== 'running' || stageId !== run.currentStageId) {
         abandonUnconfirmedStart(state)
       }
-      if (!startingHandoff.unanswered) {
-        this.store.db
-          .prepare(
-            `UPDATE effect_receipts SET payload_json = json_remove(payload_json, '$.request.prompt')
-             WHERE project_key = ? AND operation_id = ? AND kind = ?`
-          )
-          .run(run.projectKey, startingHandoff.launch, STAGE_LAUNCH)
+      const { startingHandoff, givenUpStart } = state
+      if (startingHandoff?.launch && !startingHandoff.unanswered) {
+        this.dropLaunchText(run.projectKey, startingHandoff.launch)
         delete startingHandoff.launch
       }
+      if (givenUpStart && (givenUpStart.settled || run.status !== 'running')) {
+        this.dropLaunchText(run.projectKey, givenUpStart.launch)
+        delete state.givenUpStart
+      }
     }
+  }
+
+  private dropLaunchText(projectKey: string, launch: string): void {
+    this.store.db
+      .prepare(
+        `UPDATE effect_receipts SET payload_json = json_remove(payload_json, '$.request.prompt')
+         WHERE project_key = ? AND operation_id = ? AND kind = ?`
+      )
+      .run(projectKey, launch, STAGE_LAUNCH)
   }
 
   readEffect(projectKey: string, operationId: string, kind: string): StoredEffect | null {

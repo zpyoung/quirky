@@ -82,42 +82,130 @@ it('shows a refused start as refused, and makes it again under the same ID', asy
   expect(receipt(f, 1)).toMatchObject({ status: 'succeeded', payload: { attempts: 1 } })
 })
 
-it('moves an unconfirmed stage only for the agent that names its start', async () => {
+it('confirms the start that an agent names in its report before the report counts', async () => {
   const f = await startWithLostReply()
   await expect(
     f.engine.advanceStage(projectKey, { runId: f.runId, stageId: 'build' })
   ).rejects.toThrow('stage_worker_unconfirmed')
-  expect(accepts(f, 0)).toBe('accepted')
+  expect(accepts(f, 0)).toBe('unconfirmed')
   f.output = 'one failure'
   expect((await f.handOver(0)).outcome).toBe('failed')
-
-  // What it reported counts, and its start is still asked for until it is answered.
-  await f.tick()
   expect(f.starts[1]).toEqual(f.starts[0])
-  expect(f.stage.sessions).toMatchObject([{ attempt: 1 }])
+  expect(f.stage.sessions).toMatchObject([{ attempt: 1, launchOperationId: launchId(f, 0) }])
+
   await f.tick()
   expect(accepts(f, 0)).toBe('stale')
   expect(accepts(f, 2)).toBe('accepted')
 })
 
-it('does not name a session for an agent that only ever reported', async () => {
+it('has its work reviewed by another model family when its report confirmed the start', async () => {
   const f = new OneOffPipelineRun()
-  f.scope.startWorker = async (_, request) => {
-    f.starts.push(request)
-    throw new Error('outcome unknown')
+  f.workstreams.faults.failNextStartWorkerWithTimeout = true
+  await f.start(
+    {
+      gate: { kind: 'reviewer' },
+      rounds: {
+        mode: 'check-then-fix',
+        max: 3,
+        check: {
+          prompt: 'Review it.',
+          handoff: { policy: 'clean' },
+          cast: { primary: { kind: 'rule', rule: 'different-family' }, fallbacks: [] }
+        },
+        fix: {}
+      }
+    },
+    undefined,
+    [{ id: 'write', name: 'Write', prompt: 'Write it.', ...STAGE }]
+  )
+  expect((await f.handOver(0)).outcome).toBe('passed')
+  await f.tick()
+  expect(f.pendingDecision?.kind).toBe('cast-fallback')
+  expect(f.stage.sessions).toEqual([])
+})
+
+/** Every ask gets no answer until `answers` is set, although an agent started at the first one. */
+async function untilOwnerIsAsked(stage: Parameters<OneOffPipelineRun['start']>[0] = STAGE) {
+  const f = new OneOffPipelineRun()
+  const { startWorker } = f.scope
+  const host = { answers: false }
+  f.scope.startWorker = async (project, request) => {
+    const started = await startWorker(project, request)
+    if (!host.answers) {
+      throw new Error('outcome unknown')
+    }
+    return started
   }
-  await f.start({ ...STAGE, gate: { kind: 'reviewer' } })
-  await f.reject(0, 'Empty input still fails.')
+  await f.start(stage)
   for (let tick = 0; tick < 4; tick += 1) {
     await f.tick()
   }
+  expect(f.pendingDecision?.degradedReasons).toEqual(['start_not_confirmed'])
+  return { f, host }
+}
+
+it.each([true, false])(
+  'asks for a given-up start one last time and then drops its text, answered: %s',
+  async (answers) => {
+    const { f, host } = await untilOwnerIsAsked()
+    const given = f.starts[0]
+    expect(JSON.stringify(receipt(f, 0)?.payload)).toContain('Work only in')
+    host.answers = answers
+    await f.answer('try-again')
+    expect(f.starts[5]).toEqual(given)
+    expect(launchId(f, 6)).not.toBe(given?.operationId)
+    expect(f.starts).toHaveLength(7)
+    expect(receipt(f, 0)?.status).toBe(answers ? 'succeeded' : 'unknown')
+    expect(JSON.stringify(receipt(f, 0)?.payload)).not.toContain('Work only in')
+    expect(f.stage).not.toHaveProperty('givenUpStart')
+    expect(f.run.authorFamiliesByMember).toEqual({ [given?.memberKey ?? '']: ['claude'] })
+
+    host.answers = true
+    await f.tick()
+    expect(f.stage.sessions).toMatchObject([{ launchOperationId: launchId(f, 6) }])
+    expect(accepts(f, 0)).toBe('stale')
+  }
+)
+
+it('leaves an agent to the card that already asks whether to replace it', async () => {
+  const { f, host } = await untilOwnerIsAsked()
+  host.answers = true
+  await expect(f.handOver(0)).rejects.toThrow('stage_worker_unconfirmed')
+  expect(f.stage.sessions).toEqual([])
+  await f.answer('try-again')
+  expect(f.stage.sessions).toMatchObject([{ launchOperationId: launchId(f, 6) }])
+})
+
+it('holds the next stage while the owner was never told of an agent nobody can stop', async () => {
+  const f = new OneOffPipelineRun()
+  const { startWorker } = f.scope
+  const review = {
+    id: 'review',
+    name: 'Review',
+    gate: { kind: 'reviewer' },
+    rounds: {
+      mode: 'check-then-fix',
+      max: 1,
+      check: { prompt: 'Review it.', handoff: { policy: 'clean' } },
+      fix: {}
+    }
+  } as const
+  f.scope.startWorker = async (project, request) => {
+    await startWorker(project, request)
+    throw new Error('outcome unknown')
+  }
+  await f.start({}, undefined, [review])
+  // the owner's own verdict needs no agent, so it can move a stage on past one.
+  await f.reject(null, 'Not good enough.')
+  await f.answer('accept')
+  expect(f.run.currentStageId).toBe('build')
+  await f.tick()
+  expect(new Set(f.starts.map(({ operationId }) => operationId)).size).toBe(1)
+
+  f.scope.startWorker = startWorker
+  await f.tick()
+  expect(f.starts.at(-2)).toEqual(f.starts[0])
   expect(f.stage.sessions).toHaveLength(1)
-  expect(launchState(f)).toEqual({
-    state: 'unknown',
-    reason: expect.stringContaining('Check Agent sessions')
-  })
-  expect(receipt(f, 0)?.status).toBe('unknown')
-  expect(JSON.stringify(receipt(f, 0)?.payload)).not.toContain('Work only in')
 })
 
 it('asks the owner when the saved start cannot be read', async () => {
