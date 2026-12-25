@@ -33,13 +33,11 @@ import {
 } from '../../../src/main/plugins/plugin-workflow-store'
 import { PluginWorkflows } from '../../../src/main/plugins/plugin-workflows'
 import { workspacesOwner } from '../../../src/main/plugins/plugin-workspaces-owner'
-import { NEEDS_YOU_METHODS } from '../../../src/main/runtime/rpc/methods/needs-you'
-import { DESKTOP_RPC_CALLER } from '../../../src/main/runtime/rpc/rpc-caller-identity'
-import { holdKeyOf } from '../../../src/shared/avatar/avatar-hold-keys'
 import type { PluginCaller } from '../../../src/shared/plugins/plugin-host-protocol'
 import { CountedAgentRuntime } from './counted-agent-runtime'
 import { EXITED, ExitBoundaries } from './exit-boundaries'
 import { RecoveryLoops } from './recovery-loops'
+import { answerNeedsYouCard, workstreamQuestionCard } from './recovery-needs-you'
 import {
   FOLDER_PROJECT,
   GIT_PROJECT,
@@ -496,18 +494,7 @@ export class PluginRecoveryHost {
 
   /** The Needs you card of a Workstreams question, as a client still showing it names it. */
   questionCard(projectKey: string, correlationId: string): string {
-    const holdKey = holdKeyOf({
-      kind: 'plugin-approval',
-      hostId: 'local',
-      pluginKey: 'quirky.workstreams',
-      projectKey,
-      correlationId
-    })
-    const itemId = this.ledger.newestItemId(holdKey)
-    if (!itemId) {
-      throw new Error(`No card for ${correlationId}`)
-    }
-    return itemId
+    return workstreamQuestionCard(this.ledger, projectKey, correlationId)
   }
 
   /** Answers a card through `needsYou.answer`, as the desktop or the paired phone does. */
@@ -517,17 +504,7 @@ export class PluginRecoveryHost {
     from: 'desktop' | 'phone' = 'desktop',
     text?: string
   ): Promise<unknown> {
-    const method = NEEDS_YOU_METHODS.find(({ name }) => name === 'needsYou.answer')
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the handler reads only the caller and the runtime members given above.
-    const context = {
-      runtime: this.running().runtime,
-      ...(from === 'phone'
-        ? { caller: { kind: 'paired-device', deviceId: PAIRED_DEVICE }, clientKind: 'mobile' }
-        : { caller: DESKTOP_RPC_CALLER })
-    } as never
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the params match `needsYou.answer`, which a direct call does not parse.
-    const params = { itemId, optionId, surface: from, ...(text ? { text } : {}) } as never
-    return method?.handler(params, context, () => {})
+    return answerNeedsYouCard(this.running().runtime, { itemId, optionId, from, text })
   }
 
   /** The plugin's own durable folder, as `profile.directory` gives it. */
