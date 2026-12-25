@@ -161,7 +161,8 @@ const UNNAMED_CHECK = 'A check from an earlier goal'
 
 function formatIteration(
   iteration: IterationDetail,
-  goal: AdaptiveLoopConfig | undefined
+  goal: AdaptiveLoopConfig | undefined,
+  goalRevision: number | undefined
 ): string[] {
   const { n, attempt, endReason, check, adaptive } = iteration
   const head = `#${n}.${attempt}  ${endReason}`
@@ -171,7 +172,7 @@ function formatIteration(
   }
   const { observations, decision } = adaptive
   const explanation = decision && redactObjectiveExplanation(decision.explanation)
-  const reason = explanation ? iterationReason(goal, explanation, observations) : ''
+  const reason = explanation ? iterationReason(goal, explanation, observations, goalRevision) : ''
   return [
     head,
     ...(observations.length === 0
@@ -190,11 +191,12 @@ function formatIteration(
 /** `goal` names what was measured, and is absent when the loop no longer has one to read. */
 export function formatLoopIterations(
   iterations: readonly IterationDetail[],
-  goal?: AdaptiveLoopConfig
+  goal?: AdaptiveLoopConfig,
+  goalRevision?: number
 ): string {
   return iterations.length === 0
     ? 'No iterations finished yet.'
-    : iterations.flatMap((iteration) => formatIteration(iteration, goal)).join('\n')
+    : iterations.flatMap((iteration) => formatIteration(iteration, goal, goalRevision)).join('\n')
 }
 
 const DRAFT_FAILURE_TEXT: Record<Extract<LoopObjectiveDraft, { ok: false }>['reason'], string> = {

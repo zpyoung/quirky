@@ -143,7 +143,9 @@ export const LOOP_DECISION_HANDLERS: Record<string, CommandHandler> = {
       ? (await client.call<LoopSnapshot>(LOOPS_CHANNELS.get, { loopId })).result
       : undefined
     const goal = loop && !hasUnknownGoal(loop) ? loop.config.adaptive : undefined
-    printResult(response, json, (iterations) => formatLoopIterations(iterations, goal))
+    printResult(response, json, (iterations) =>
+      formatLoopIterations(iterations, goal, loop?.objective?.revision)
+    )
   },
   'loop draft': async (context) => {
     const { flags, client, json } = context

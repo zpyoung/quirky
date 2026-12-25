@@ -96,14 +96,21 @@ export function currentReason(
   )
 }
 
-/** The same for the reason of one iteration, whose own observations say what each id measured. */
+/**
+ * The same for the reason of one iteration, whose own observations say what each id measured. A
+ * check that never ran has none, and its id only means the same while the goal is unchanged.
+ */
 export function iterationReason(
   adaptive: AdaptiveLoopConfig | undefined,
-  explanation: Pick<ObjectiveExplanation, 'detail' | 'unmet'>,
-  observations: readonly Parameters<typeof observedSignalName>[1][]
+  explanation: Pick<ObjectiveExplanation, 'detail' | 'unmet' | 'objectiveRevision'>,
+  observations: readonly Parameters<typeof observedSignalName>[1][],
+  goalRevision: number | undefined
 ): string {
+  const isCurrentGoal = explanation.objectiveRevision === goalRevision
   return namedExplanationDetail(explanation, (id) => {
     const observation = observations.find(({ signalId }) => signalId === id)
-    return observation ? observedSignalName(adaptive, observation) : null
+    return observation || isCurrentGoal
+      ? observedSignalName(adaptive, observation ?? { signalId: id })
+      : null
   })
 }

@@ -328,6 +328,7 @@ function LoopRailPanel({
           host={host}
           iteration={detailIteration}
           adaptive={view ? adaptive : undefined}
+          goalRevision={revision}
           onBack={() => setOpenIteration(null)}
         />
       ) : (
