@@ -33,7 +33,8 @@ import { MercurySessionUnboundError } from './mercury-supervisor-sessions'
 import {
   MercuryRowRevisions,
   mercuryPromptRequestKey,
-  mercuryTimelineEvents
+  mercuryTimelineEvents,
+  mercuryTurnOver
 } from './mercury-supervisor-timeline'
 import {
   mercurySessionLink,
@@ -265,6 +266,9 @@ export class MercurySupervisorAdapter implements StructuredAgentRuntimeAdapter {
       release()
       throw error
     }
+    if (opened.origin.kind === 'owner') {
+      await this.resolveUnknownTurns(live)
+    }
     // the owner may call a tool before its receipt reaches Quirky, so the bridge waits for it
     const submitted = this.deps.toolTurns?.submitting(input.sessionId)
     live.admitting += 1
@@ -309,6 +313,24 @@ export class MercurySupervisorAdapter implements StructuredAgentRuntimeAdapter {
       if (live.admitting === 0) {
         this.apply(live, live.held.splice(0))
       }
+    }
+  }
+
+  /** Your next message settles the turns whose outcome Mercury lost, which refuse new work until
+   *  then. Only a person can have checked their effects, so unattended work never does this. */
+  private async resolveUnknownTurns(live: Live): Promise<void> {
+    for (const { state, submissionId } of live.chat.admissions()) {
+      if (state !== 'unknown') {
+        continue
+      }
+      // one still unresolved makes the owner refuse the message itself
+      await live.chat.resolveUnknown(submissionId).catch((error: unknown) =>
+        this.deps.logger.warn('an unknown Mercury turn could not be resolved', {
+          scope: 'mercury-supervisor',
+          sessionId: live.input.identity.sessionId,
+          error
+        })
+      )
     }
   }
 
@@ -476,10 +498,11 @@ export class MercurySupervisorAdapter implements StructuredAgentRuntimeAdapter {
     const now = this.now()
     live.lane.apply(updates.flatMap((update) => mercuryTimelineEvents(update, now)))
     for (const update of updates) {
-      if (update.kind === 'turn-ended') {
-        live.windows.get(update.admissionId)?.()
-        live.windows.delete(update.admissionId)
-        this.deps.toolTurns?.end(live.input.identity.sessionId, update.admissionId)
+      const turn = mercuryTurnOver(update)
+      if (turn !== null) {
+        live.windows.get(turn)?.()
+        live.windows.delete(turn)
+        this.deps.toolTurns?.end(live.input.identity.sessionId, turn)
       }
     }
   }

@@ -16,7 +16,11 @@ import {
 import { MercurySessionClient } from './mercury-session-client'
 import { MercurySessionService } from './mercury-session-service'
 import { MercuryStalePromptError } from './mercury-session-chat'
-import { MercurySessionStore, MercurySessionStoreUnreadableError } from './mercury-session-store'
+import {
+  countUnsettledAdmissions,
+  MercurySessionStore,
+  MercurySessionStoreUnreadableError
+} from './mercury-session-store'
 
 const REF = { executionHostId: 'local', quirkyProfileId: 'p1', role: 'avatar' } as const
 const cleanups: (() => Promise<void>)[] = []
@@ -440,6 +444,20 @@ describe('sessions, submissions and receipts', () => {
     })
     await until(() => endings(updates).length === 1, 'the resolved ending')
     expect(chat.admissions()[0]).toMatchObject({ state: 'terminal' })
+  })
+
+  it('settles an unknown turn the owner forgot from its own record, so the profile can be reset', async () => {
+    const r = await rig()
+    const chat = await r.client.chat('chat-1', { title: 'Avatar', cwd: null })
+    const sent = await chat.submit('Run the migration.')
+    r.fake.onlySession().admissions.splice(0)
+    await restartOwner(r)
+    await until(() => chat.admissions()[0]?.state === 'unknown', 'the unknown outcome')
+    await chat.flush()
+    expect(await countUnsettledAdmissions(r.root)).toBe(1)
+    await chat.resolveUnknown(sent.submissionId)
+    expect(r.fake.methods('prompt.resolve_unknown')).toHaveLength(0)
+    expect(await countUnsettledAdmissions(r.root)).toBe(0)
   })
 
   it('reattaches from the saved cursor in a fresh process and renders one terminal result', async () => {
