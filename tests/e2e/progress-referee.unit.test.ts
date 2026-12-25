@@ -1,4 +1,4 @@
-import type { RefereeProvider, RefereeRecord } from '@quirky/plugin-sdk/referee'
+import type { ProgressInput, RefereeProvider, RefereeRecord } from '@quirky/plugin-sdk/referee'
 import { REFEREE_SCENARIOS } from '@quirky/plugin-sdk/referee-fixtures'
 import { afterEach, describe, expect, it } from 'vitest'
 import { syncScopeEvents } from '../../plugins/pipelines/src/worker-scope-events'
@@ -47,6 +47,28 @@ async function failStage(
 }
 
 const records = (run: OneOffPipelineRun): RefereeRecord[] => run.stage.referee ?? []
+
+function askTheOwner(input: ProgressInput) {
+  return {
+    costUsd: 0.01,
+    recommendation: {
+      version: 1,
+      basis: {
+        subject: input.subject,
+        objective: input.objective,
+        attempt: input.attempts.at(-1)?.attempt ?? null
+      },
+      action: 'escalate',
+      reason: 'looks_done',
+      evidence: [],
+      confidence: 1,
+      checkpoint: null,
+      wake: null,
+      issuedAt: input.at,
+      expiresAt: input.at + 60_000
+    }
+  } as const
+}
 
 /** The advice without what each engine calls its attempts. */
 function explained({ recommendation }: RefereeRecord, attempts: string[]) {
@@ -184,6 +206,22 @@ describe('pipeline referee', () => {
     expect(paired.pendingDecision).toBeUndefined()
   })
 
+  it.each([{ handoff: { policy: 'continue' } }, {}] as const)(
+    'starts one agent that is told what the owner wrote with "Let it go on", with %o',
+    async (stage) => {
+      const run = await failStage(
+        stuck.slice(0, 1),
+        { ...stage, referee: { mode: 'act' } },
+        async ({ input }) => askTheOwner(input)
+      )
+      expect(run.pendingDecision?.kind).toBe('progress-stalled')
+      await run.answer('go-on', 'Try the lexer first')
+      await run.tick()
+      expect(run.starts).toHaveLength(2)
+      expect(run.starts[1]?.prompt).toContain('Try the lexer first')
+    }
+  )
+
   it('reports a reset as unsupported on a stage without an adaptive handoff', async () => {
     const run = await failStage(stuck, { referee: { mode: 'act' } })
     expect(records(run).at(-1)).toMatchObject({
@@ -241,25 +279,7 @@ describe('pipeline referee', () => {
     const provider: RefereeProvider = async ({ input }) => {
       calls += 1
       await run.engine.stopRun(projectKey, run.runId)
-      return {
-        costUsd: 0.01,
-        recommendation: {
-          version: 1,
-          basis: {
-            subject: input.subject,
-            objective: input.objective,
-            attempt: input.attempts.at(-1)?.attempt ?? null
-          },
-          action: 'escalate',
-          reason: 'looks_done',
-          evidence: [],
-          confidence: 1,
-          checkpoint: null,
-          wake: null,
-          issuedAt: input.at,
-          expiresAt: input.at + 60_000
-        }
-      }
+      return askTheOwner(input)
     }
     const run = new OneOffPipelineRun(provider)
     await run.start({

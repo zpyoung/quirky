@@ -80,7 +80,7 @@ export const PIPELINES_LOCALES = {
     handoffNotSetHint: 'The agent stays after a failed check, as before.',
     handoffContinue: 'Continue',
     handoffContinueHint:
-      'Keeps the same agent while it is running. If it is lost, a new one starts with a handoff.',
+      'Keeps the same agent while it is running. If Workstreams reports that it ended, a new one starts with a handoff.',
     handoffHandoff: 'Handoff',
     handoffHandoffHint: 'Passes on failures Quirky verified and short notes from the last agent.',
     handoffEvidence: 'Evidence only',
@@ -194,7 +194,7 @@ export const PIPELINES_LOCALES = {
     handoffNotSetHint: 'El agente sigue tras una comprobación fallida, como antes.',
     handoffContinue: 'Continuar',
     handoffContinueHint:
-      'Mantiene el mismo agente mientras está en ejecución. Si se pierde, empieza uno nuevo con un traspaso.',
+      'Mantiene el mismo agente mientras está en ejecución. Si Workstreams informa de que terminó, empieza uno nuevo con un traspaso.',
     handoffHandoff: 'Traspaso',
     handoffHandoffHint:
       'Transmite los fallos que Quirky verificó y notas breves del último agente.',
@@ -311,7 +311,7 @@ export const PIPELINES_LOCALES = {
     handoffNotSetHint: 'L’agent reste après une vérification échouée, comme avant.',
     handoffContinue: 'Continuer',
     handoffContinueHint:
-      'Garde le même agent tant qu’il est actif. S’il est perdu, un nouveau démarre avec un passage de relais.',
+      'Garde le même agent tant qu’il est actif. Si Workstreams signale qu’il s’est arrêté, un nouveau démarre avec un passage de relais.',
     handoffHandoff: 'Passage de relais',
     handoffHandoffHint:
       'Transmet les échecs vérifiés par Quirky et de courtes notes du dernier agent.',
@@ -428,7 +428,7 @@ export const PIPELINES_LOCALES = {
     handoffNotSetHint: 'これまでどおり、チェックに失敗してもエージェントはそのまま残ります。',
     handoffContinue: '継続',
     handoffContinueHint:
-      '実行中は同じエージェントを使い続けます。失われた場合は、新しいエージェントが引き継ぎで開始します。',
+      '実行中は同じエージェントを使い続けます。Workstreams が終了を報告した場合は、新しいエージェントが引き継ぎで開始します。',
     handoffHandoff: '引き継ぎ',
     handoffHandoffHint: 'Quirky が確認した失敗と、前のエージェントの短いメモを渡します。',
     handoffEvidence: '証拠のみ',
@@ -541,7 +541,7 @@ export const PIPELINES_LOCALES = {
     handoffNotSetHint: '이전과 같이 검사가 실패해도 에이전트가 그대로 남습니다.',
     handoffContinue: '계속',
     handoffContinueHint:
-      '실행 중에는 같은 에이전트를 유지합니다. 세션이 끊기면 새 에이전트가 인계를 받아 시작합니다.',
+      '실행 중에는 같은 에이전트를 유지합니다. Workstreams가 종료를 보고하면 새 에이전트가 인계를 받아 시작합니다.',
     handoffHandoff: '인계',
     handoffHandoffHint: 'Quirky가 확인한 실패와 이전 에이전트의 짧은 메모를 전달합니다.',
     handoffEvidence: '증거만',
@@ -647,7 +647,8 @@ export const PIPELINES_LOCALES = {
     handoffNotSet: '未设置',
     handoffNotSetHint: '与以前一样，检查失败后代理会继续留下。',
     handoffContinue: '继续',
-    handoffContinueHint: '在代理运行期间保留同一个代理。如果它丢失，新代理会以交接方式启动。',
+    handoffContinueHint:
+      '在代理运行期间保留同一个代理。如果 Workstreams 报告它已结束，新代理会以交接方式启动。',
     handoffHandoff: '交接',
     handoffHandoffHint: '传递 Quirky 已验证的失败以及上一个代理的简短备注。',
     handoffEvidence: '仅证据',

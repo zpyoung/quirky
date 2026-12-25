@@ -289,19 +289,26 @@ A stage with `handoff` replaces its agent after a failed check, a send-back or a
 contract. Without it, a one-off keeps the agent it has. Coordinators start a workstream's agents, so this covers
 one-off runs only.
 
-- **Write order.** Start and the attempt it belongs to saved on the stage → `scope.startWorker` → session and
+- **Write order.** Start with its attempt and round saved on the stage → `scope.startWorker` → session and
   manifest saved with the run ([start](../../plugins/pipelines/src/engine/stage-launch.ts)).
-- **After an exit.** The operation ID depends on the sessions already recorded, and the instructions are saved
-  with the start until it is answered, so the next tick repeats the same request word for word and Workstreams
-  answers with the same receipt. One session starts.
+- **After an exit.** The operation ID depends on the sessions already recorded, and the instructions, agent and
+  model are saved with the start until it is answered. The next tick repeats the same request without reading its
+  inputs or settings again, and Workstreams answers with the same receipt. One session starts.
+- **After an update.** Versions without report IDs told a reviewer something else, so its unconfirmed start isn't
+  repeated. Another reviewer is started instead, which can leave one extra until the stage moves on.
 - **Late results.** Once the start is saved, a hand-over or review naming an older handoff is refused
   ([check](../../plugins/pipelines/src/engine/stage-handoff-late-results.ts)). An agent that leaves its ID out is
   not recognized as late.
+- **Lost sessions.** A lost agent is replaced only once Workstreams reports its end with `scope.worker.ended`.
+  Workstreams doesn't send that yet, so a crashed agent stays in place. The tests use the contract's fake provider.
 - **Stop during a start.** The run is read again after the handoff is prepared, and a stopped run starts nothing.
 - **Unresolved effects.** A replacement is told about them and told not to repeat them. No provider reports them
   to Pipelines yet; the test uses the contract's fixture.
 
-**Test**: [pipeline-handoff.unit.test.ts](../../tests/e2e/pipeline-handoff.unit.test.ts).
+**Test**: [pipeline-handoff.unit.test.ts](../../tests/e2e/pipeline-handoff.unit.test.ts),
+[owner answers](../../tests/e2e/pipeline-handoff-owner-answers.unit.test.ts),
+[sides and rounds](../../tests/e2e/pipeline-handoff-sides.unit.test.ts) and
+[unconfirmed starts](../../tests/e2e/pipeline-handoff-unconfirmed-start.unit.test.ts).
 
 #### Progress advice
 

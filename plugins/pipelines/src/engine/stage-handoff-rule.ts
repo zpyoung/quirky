@@ -1,8 +1,13 @@
 import type { HandoffChoice } from '@quirky/plugin-sdk/handoff'
 import type { PipelineStage } from '../domain/pipeline-schema'
-import type { StageSide } from '../domain/stage-sides'
+import { authorSide, type StageSide } from '../domain/stage-sides'
 import type { PipelineRunRecord, StageRunState, StageSessionBinding } from './run-state'
-import { undeliveredSteering } from './stage-handoff-items'
+import {
+  answersForAnotherAgent,
+  answersSinceLastStart,
+  asksForAuthor,
+  isAboutTheWork
+} from './stage-owner-answers'
 
 /** Reviewers and authors never stand in for each other, so each has its own earlier sessions. */
 export function earlierSessions(
@@ -23,7 +28,16 @@ function wasHandedOver(state: StageRunState, session: StageSessionBinding): bool
 
 /** A session that ended before its work was handed over and checked. */
 export function wasLost(state: StageRunState, session: StageSessionBinding): boolean {
-  return session.endedAt !== null && !wasHandedOver(state, session)
+  return (
+    session.endedAt !== null &&
+    !wasHandedOver(state, session) &&
+    // a card about its work was filed for what it handed over.
+    !state.decisions.some(
+      (decision) =>
+        isAboutTheWork(decision) &&
+        decision.sessionsWhenSettled === state.sessions.indexOf(session) + 1
+    )
+  )
 }
 
 /** How an adaptive stage chooses when no advice applies. */
@@ -72,23 +86,12 @@ function hasRejected(state: StageRunState, session: StageSessionBinding): boolea
   )
 }
 
-/** The owner can allow another round before the reviewer that used up the last one hands over. */
-function isRoundOver({ decisions }: StageRunState, { role, round }: StageSessionBinding): boolean {
-  return (
-    role === 'check' &&
-    decisions.some(
-      (decision) =>
-        decision.optionId === 'more-rounds' && round !== null && (decision.round ?? -1) >= round
-    )
-  )
-}
-
 function sideAfter(
   stage: PipelineStage,
   state: StageRunState,
   last: StageSessionBinding
 ): StageSide {
-  const author = stage.rounds?.mode === 'check-then-fix' ? 'fix' : 'work'
+  const author = authorSide(stage)
   const hasReviewer = stage.gate.kind === 'reviewer' || author === 'fix'
   if (last.role !== 'check') {
     return hasReviewer ? 'check' : author
@@ -104,44 +107,41 @@ function sideAfter(
 
 /**
  * The session a one-off stage that uses handoffs needs in place of its last one: after a failed check,
- * an answer that sent it back or allowed another round, or a session that was lost. Null while the
- * last one is still at work.
+ * an answer about its work, or a session that was lost. Null while the last one is still at work.
  */
 export function nextStageSession(
   run: PipelineRunRecord,
   stage: PipelineStage
 ): { side: StageSide; relaunchOf: string | null; canKeep: boolean } | null {
   const state = run.stages[stage.id]
+  const starting = state?.startingHandoff
+  if (starting?.unanswered) {
+    // its agent may be at work already, so nothing else is decided before it is recorded.
+    return { side: starting.role, relaunchOf: starting.relaunchOf, canKeep: false }
+  }
   const last = state?.sessions.at(-1)
   if (!state || !last) {
     return null
   }
+  const answers = answersForAnotherAgent(state)
   const checked = wasHandedOver(state, last)
-  const author: StageSide = stage.rounds?.mode === 'check-then-fix' ? 'fix' : 'work'
-  const sentBack = undeliveredSteering(state, last.memberKey, author).some(
-    ({ optionId }) => optionId === 'send-back'
-  )
   const lost = wasLost(state, last)
-  const roundOver = isRoundOver(state, last)
   const kept = state.keptSession?.attempts === state.attempts && last.endedAt === null
-  if (!lost && !sentBack && !roundOver && (!checked || kept)) {
+  if (!lost && answers.length === 0 && (!checked || kept)) {
     return null
   }
-  const side =
-    checked || hasRejected(state, last)
+  const side = answers.some((decision) => asksForAuthor(state, decision))
+    ? authorSide(stage)
+    : checked || hasRejected(state, last)
       ? sideAfter(stage, state, last)
-      : sentBack
-        ? author
-        : last.role
+      : last.role
   return {
     side,
-    relaunchOf: lost && !sentBack && !roundOver && side === last.role ? last.sessionId : null,
+    relaunchOf: lost && answers.length === 0 && side === last.role ? last.sessionId : null,
     // a running agent is sent nothing more, so an answer needs a new one
     canKeep:
-      !sentBack &&
-      !roundOver &&
       last.endedAt === null &&
       (last.role === 'check') === (side === 'check') &&
-      undeliveredSteering(state, last.memberKey, side).length === 0
+      answersSinceLastStart(state).length === 0
   }
 }

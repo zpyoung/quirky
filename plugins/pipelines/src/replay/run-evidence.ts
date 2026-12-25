@@ -37,6 +37,7 @@ export type SuppliedResource = Omit<ResourceInput, 'content'> & {
 export type WorkerAttempt = {
   operationId: string
   member: ScopeMember
+  attempt: number
   round: number
   role: StageSessionRole
   cast: { agent: string; model: string | null; effort: string | null; family: string }
@@ -90,7 +91,12 @@ export class RunEvidence {
             state,
             artifacts: this.artifacts,
             requirements: 'unknown' in snapshot ? null : snapshot.requirements,
-            isNew: (key) => !written.has(key)
+            isNew: (key) => !written.has(key),
+            attemptRound: (key) =>
+              this.ledger
+                .records(run.projectKey, run.runId)
+                .filter((record) => record.record === 'attempt')
+                .find((record) => record.key === key)?.round
           })) {
             // One record that can't be saved must not take the ones after it along.
             this.withoutStoppingTheRun(run, () =>
@@ -139,12 +145,11 @@ export class RunEvidence {
   recordRefusedLaunch(
     run: PipelineRunRecord,
     stage: PipelineStage,
-    { member, round }: Pick<WorkerAttempt, 'member' | 'round'>,
+    { member, attempt, round }: Pick<WorkerAttempt, 'member' | 'attempt' | 'round'>,
     key: string,
     reason: string,
     at: string
   ): void {
-    const state = run.stages[stage.id]!
     this.withoutStoppingTheRun(run, () =>
       this.ledger.append(run.projectKey, run.runId, {
         record: 'launch',
@@ -152,7 +157,7 @@ export class RunEvidence {
         at,
         stageId: stage.id,
         member: { key: member.memberKey, host: member.hostId },
-        attempt: state.attempts + 1,
+        attempt,
         round,
         attemptKey: key,
         outcome: 'refused',
@@ -290,7 +295,7 @@ export class RunEvidence {
       at,
       stageId: stage.id,
       member: { key: member.memberKey, host: member.hostId },
-      attempt: state.attempts + 1,
+      attempt: worker.attempt,
       round: worker.round,
       role: worker.role,
       parent: previous.at(-1)?.key ?? null,

@@ -1,8 +1,7 @@
-import type { ExecutionSnapshotStateResult } from '@quirky/plugin-sdk'
 import type { HandoffManifest } from '@quirky/plugin-sdk/handoff'
 import type { ScopeMember } from '../contracts/workstreams-scope-v1'
 import type { PipelineStage } from '../domain/pipeline-schema'
-import { stageHandoff, stageSide } from '../domain/stage-sides'
+import { stageHandoff, stageSide, stageUsesHandoffs } from '../domain/stage-sides'
 import type { GateExecutionPorts } from '../gates/gate-evaluator'
 import { scopeGateExecution } from '../gates/scoped-gate-execution'
 import type { DefinitionLibrary } from '../library/definition-library'
@@ -17,8 +16,10 @@ import { HIDDEN_REPORT_ID, reportKey, savedReportId, startsReviewer } from './re
 import type {
   PipelineRunRecord,
   StageDecisionKind,
+  StageDecisionRecord,
   StageRunState,
-  StageSessionRole
+  StageSessionRole,
+  StageStartRequest
 } from './run-state'
 import type { PipelineRunStore } from './run-store'
 import type { WorkstreamsScopePort } from './scope-port'
@@ -29,8 +30,7 @@ import {
   resolveStageHandoff,
   type StageHandoffSources
 } from './stage-handoff'
-import { undeliveredSteering } from './stage-handoff-items'
-import { earlierSessions } from './stage-handoff-rule'
+import { undeliveredAnswers } from './stage-handoff-items'
 
 type StageLaunchDeps = {
   runs: PipelineRunStore
@@ -93,90 +93,62 @@ export async function launchStageWorkerForRun(
     throw new Error('member_not_in_scope')
   }
 
-  const { cast: roundCast, skill: stageSkill, continueSession } = stageSide(stage, input.role)
-  const handoff = await planHandoff(deps, run, stage, member, input)
-  if (handoff === 'kept') {
-    return { status: 'kept' }
+  const usesHandoffs = stageUsesHandoffs(stage)
+  const startId = startKey(run.runId, input.operationId)
+  const { startingHandoff } = stageState
+  // It may already have reached the agent, so it is repeated as it was saved.
+  const interrupted =
+    startingHandoff?.id === startId && startingHandoff.unanswered ? startingHandoff : null
+  const steering = undeliveredAnswers(stageState, member.memberKey, input.role)
+  const request =
+    interrupted?.unanswered ??
+    (await prepareStart(deps, run, stage, member, input, startId, steering))
+  if ('status' in request) {
+    return request
   }
-  if (handoff && 'decisionId' in handoff) {
-    return { status: 'decision-filed', decisionId: handoff.decisionId }
-  }
-
-  const cast = resolveStageCast({
-    cast: roundCast,
-    override: stageState.castOverrides.at(-1) ?? null,
-    role: input.role,
-    stageSkill,
-    allowPromptOnly: stageState.allowPromptOnly,
-    isRemoteMember: member.remote,
-    authorFamilies: run.authorFamiliesByMember[member.memberKey] ?? [],
-    enabledAgents: input.enabledAgents,
-    tierOverrides: deps.library.getTierOverrides(projectKey),
-    skillAvailability: input.skillAvailability
-  })
-
-  if (!cast.ok) {
-    const kind: StageDecisionKind =
-      cast.kind === 'missing-skill' ? 'missing-skill' : 'cast-fallback'
-    const decisionId = await fileLaunchDecision(
-      deps,
-      run,
-      stage,
-      kind,
-      cast.kind === 'missing-skill'
-        ? `Skill "${cast.skill}" is unavailable on this host.`
-        : 'No enabled agent satisfied stage cast rules.',
-      []
-    )
-    return { status: 'decision-filed', decisionId }
-  }
-
-  const prompt = handoff?.text ?? stageInstructions(stage, input)
-  const skill = stageState.allowPromptOnly ? null : stageSkill
-  // A start repeated from an older version keeps its text, which has no place for a report ID.
-  const reportId =
-    startsReviewer(stage, input.role) && prompt.includes(HIDDEN_REPORT_ID)
-      ? savedReportId(deps.runs, run, input.operationId, deps.nowIso())
-      : null
+  const { manifest, text: prompt, cast, skill, checkpoint } = request
+  const reportId = startsReviewer(stage, input.role)
+    ? savedReportId(deps.runs, run, input.operationId, deps.nowIso())
+    : null
   const reporting = reportId ? { reportKey: reportKey(reportId) } : {}
   const { replay } = deps.runs
   // what judged the work this agent is about to change must not decide its hand-over.
   const revisesJudgedWork =
-    run.oneOff !== null &&
-    input.role !== 'check' &&
-    [...stageState.verdicts, ...stageState.gateResults].some(
-      (entry) => entry.round === stageState.round
-    )
-  const round = (handoff?.round ?? stageState.round) + (revisesJudgedWork ? 1 : 0)
+    run.oneOff !== null && input.role !== 'check' && wasRoundJudged(stageState)
+  const round = interrupted?.round ?? stageState.round + (revisesJudgedWork ? 1 : 0)
+  const attempt = interrupted?.attempt ?? stageState.attempts + 1
   const worker = {
     operationId: input.operationId,
     member,
+    attempt,
     round,
     role: input.role,
     cast,
     skill,
     prompt,
-    continueRequested: continueSession ?? stage.continueSession,
+    continueRequested: stageSide(stage, input.role).continueSession ?? stage.continueSession,
     relaunchOf: input.relaunchOf ?? null,
-    checkpoint:
-      handoff?.workspace ??
-      (replay.keepsContent(projectKey) ? await readWorkspace(deps, run, member) : null),
-    resources: [...(handoff?.resources ?? []), ...(input.resources ?? [])],
-    ...(handoff ? { handoff: handoff.manifest } : {})
+    checkpoint,
+    resources: [...(manifest ? approvedResources(manifest) : []), ...(input.resources ?? [])],
+    ...(manifest ? { handoff: manifest } : {})
   }
-  const start =
-    handoff?.start ??
-    (stageState.startingHandoff && {
-      id: startKey(run.runId, input.operationId),
-      attempt: stageState.attempts + 1,
-      steering: []
-    })
-  const askedBefore = start !== undefined && start === stageState.startingHandoff
+  const start = usesHandoffs
+    ? (interrupted ?? {
+        id: startId,
+        role: input.role,
+        relaunchOf: input.relaunchOf ?? null,
+        attempt,
+        round,
+        steering: steering.map(({ decisionId }) => decisionId),
+        ...reporting,
+        unanswered: request
+      })
+    : null
   if (start) {
     // Saved before the start: from here on, the session this replaces can't report a result.
     run = updateStage(deps, run, stage, (state) => {
-      state.startingHandoff = { ...start, ...reporting }
-      state.round = handoff?.round ?? state.round
+      state.startingHandoff = start
+      state.round = interrupted ? state.round : round
     })
   }
   const expectedRevision = run.revision
@@ -199,13 +171,13 @@ export async function launchStageWorkerForRun(
     interactive: stage.interactive
   })
   if (started.status !== 'started') {
-    // an earlier ask may still have started one, so only a first refusal frees the text
-    if (!askedBefore && start?.unanswered) {
-      run = updateStage(deps, run, stage, (state) => {
-        delete state.startingHandoff?.unanswered
-      })
+    // an earlier ask may still have started one, so only a first refusal frees what was saved
+    if (!interrupted) {
+      if (start) {
+        releaseRefusedStart(deps, run, stage, start.id, stageState.round)
+      }
+      replay.recordRefusedLaunch(run, stage, worker, attemptKey, started.code, deps.nowIso())
     }
-    replay.recordRefusedLaunch(run, stage, worker, attemptKey, started.code, deps.nowIso())
     throw new Error(`worker_start_refused:${started.code}: ${started.reason}`)
   }
 
@@ -231,7 +203,7 @@ export async function launchStageWorkerForRun(
     family: cast.family,
     castReason: cast.reason,
     round: stage.rounds ? round : null,
-    attempt: start?.attempt ?? freshStage.attempts + 1,
+    attempt,
     relaunchOf: input.relaunchOf ?? null,
     taintedAsAuthor: false,
     startedAt: started.startedAt,
@@ -239,20 +211,15 @@ export async function launchStageWorkerForRun(
     outcome: 'running',
     attemptKey,
     ...reporting,
-    ...(handoff
-      ? {
-          handoff: {
-            id: handoff.manifest.id,
-            policy: handoff.manifest.policy,
-            steering: handoff.start.steering
-          }
-        }
-      : {})
+    ...(start?.awaitsReview ? { awaitsReview: true } : {}),
+    ...(start ? { handoff: { id: start.id, steering: start.steering } } : {})
   })
-  if (handoff && input.relaunchOf) {
+  if (usesHandoffs && input.relaunchOf) {
     freshStage.relaunches += 1
   }
-  freshStage.round = round
+  if (!start) {
+    freshStage.round = round
+  }
   if (fresh.oneOff && input.role !== 'check' && freshStage.declaredTest) {
     // an earlier agent chose this test, so it must not decide what this one makes.
     freshStage.declaredTest = null
@@ -292,19 +259,48 @@ function updateStage(
   return runs.commitRun(run, revision)
 }
 
+function wasRoundJudged({ verdicts, gateResults, round }: StageRunState): boolean {
+  return [...verdicts, ...gateResults].some((entry) => entry.round === round)
+}
+
+/** Takes the round back that a refused start opened, unless work was judged in it meanwhile. */
+function releaseRefusedStart(
+  { runs }: StageLaunchDeps,
+  { projectKey, runId }: PipelineRunRecord,
+  stage: PipelineStage,
+  startId: string,
+  roundBefore: number
+): void {
+  const run = runs.getRun(projectKey, runId)
+  const state = run?.stages[stage.id]
+  if (!run || !state || state.startingHandoff?.id !== startId) {
+    return
+  }
+  delete state.startingHandoff.unanswered
+  if (state.round === state.startingHandoff.round && !wasRoundJudged(state)) {
+    state.round = roundBefore
+  }
+  // The revision stays, because raising it would discard a check that is running.
+  runs.commitRun(run, run.revision)
+}
+
 /** Asks only about a run that hasn't moved, so a card can't discard a check that has started. */
-function fileLaunchDecision(
+async function fileLaunchDecision(
   { runs, scope, nowIso }: StageLaunchDeps,
   run: PipelineRunRecord,
   stage: PipelineStage,
   kind: StageDecisionKind,
   body: string,
   degradedReasons: string[]
-): Promise<string> {
+): Promise<StageLaunchResult> {
   if (runs.getRun(run.projectKey, run.runId)?.revision !== run.revision) {
     throw new Error('stale_run_revision')
   }
-  return fileStageDecision(runs, scope, run, stage, kind, body, degradedReasons, nowIso())
+  const at = nowIso()
+  return {
+    status: 'decision-filed',
+    decisionId: await fileStageDecision(runs, scope, run, stage, kind, body, degradedReasons, at)
+  }
 }
 
 function stageInstructions(stage: PipelineStage, input: StageLaunchInput): string {
@@ -322,23 +318,85 @@ function readWorkspace(deps: StageLaunchDeps, run: PipelineRunRecord, member: Sc
   })
 }
 
-type PlannedHandoff = {
-  manifest: HandoffManifest
-  text: string
-  workspace: ExecutionSnapshotStateResult
-  resources: SuppliedResource[]
-  round: number
-  start: NonNullable<StageRunState['startingHandoff']>
+/** What a new start asks for, or why none is made. */
+async function prepareStart(
+  deps: StageLaunchDeps,
+  run: PipelineRunRecord,
+  stage: PipelineStage,
+  member: ScopeMember,
+  input: StageLaunchInput,
+  startId: string,
+  steering: readonly StageDecisionRecord[]
+): Promise<StageStartRequest | StageLaunchResult> {
+  const { cast: roundCast, skill: stageSkill } = stageSide(stage, input.role)
+  const state = run.stages[stage.id]!
+  if (
+    stageUsesHandoffs(stage) &&
+    input.relaunchOf &&
+    state.relaunches >= stage.limits.relaunches + state.extraRelaunches
+  ) {
+    return fileLaunchDecision(
+      deps,
+      run,
+      stage,
+      'relaunches-exhausted',
+      `The agent on ${stage.name} ended before handing it over, and has been replaced ${state.relaunches} time(s).`,
+      []
+    )
+  }
+  const handoff = await planHandoff(deps, run, stage, member, input, startId, steering)
+  if (handoff && 'status' in handoff) {
+    return handoff
+  }
+  const cast = resolveStageCast({
+    cast: roundCast,
+    override: state.castOverrides.at(-1) ?? null,
+    role: input.role,
+    stageSkill,
+    allowPromptOnly: state.allowPromptOnly,
+    isRemoteMember: member.remote,
+    authorFamilies: run.authorFamiliesByMember[member.memberKey] ?? [],
+    enabledAgents: input.enabledAgents,
+    tierOverrides: deps.library.getTierOverrides(run.projectKey),
+    skillAvailability: input.skillAvailability
+  })
+  if (!cast.ok) {
+    const kind: StageDecisionKind =
+      cast.kind === 'missing-skill' ? 'missing-skill' : 'cast-fallback'
+    return fileLaunchDecision(
+      deps,
+      run,
+      stage,
+      kind,
+      cast.kind === 'missing-skill'
+        ? `Skill "${cast.skill}" is unavailable on this host.`
+        : 'No enabled agent satisfied stage cast rules.',
+      []
+    )
+  }
+  const skill = state.allowPromptOnly ? null : stageSkill
+  return handoff
+    ? { ...handoff, cast, skill }
+    : {
+        text: stageInstructions(stage, input),
+        cast,
+        skill,
+        checkpoint: deps.runs.replay.keepsContent(run.projectKey)
+          ? await readWorkspace(deps, run, member)
+          : null
+      }
 }
 
-/** Null for a stage without a handoff, which starts sessions as it always did. */
+/** Null for a side without a handoff, which starts sessions as it always did. */
 async function planHandoff(
   deps: StageLaunchDeps,
   run: PipelineRunRecord,
   stage: PipelineStage,
   member: ScopeMember,
-  input: StageLaunchInput
-): Promise<PlannedHandoff | { decisionId: string } | 'kept' | null> {
+  input: StageLaunchInput,
+  id: string,
+  steering: readonly StageDecisionRecord[]
+): Promise<Omit<StageStartRequest, 'cast' | 'skill'> | StageLaunchResult | null> {
   const config = stageHandoff(stage, input.role)
   if (!config) {
     return null
@@ -351,27 +409,8 @@ async function planHandoff(
     updateStage(deps, run, stage, (current) => {
       current.keptSession = { attempts: current.attempts, requested, reason }
     })
-    return 'kept'
+    return { status: 'kept' }
   }
-  const file = async (kind: StageDecisionKind, body: string, reasons: string[]) => ({
-    decisionId: await fileLaunchDecision(deps, run, stage, kind, body, reasons)
-  })
-  if (input.relaunchOf && state.relaunches >= stage.limits.relaunches + state.extraRelaunches) {
-    return file(
-      'relaunches-exhausted',
-      `The agent on ${stage.name} ended before handing it over, and has been replaced ${state.relaunches} time(s).`,
-      []
-    )
-  }
-  const id = startKey(run.runId, input.operationId)
-  const interrupted =
-    state.startingHandoff?.id === id && state.startingHandoff.unanswered
-      ? state.startingHandoff
-      : null
-  // An interrupted start may already have reached the agent, so it can't take in newer answers.
-  const steering = undeliveredSteering(state, member.memberKey, input.role).filter(
-    ({ decisionId }) => !interrupted || interrupted.steering.includes(decisionId)
-  )
   const workspace = await readWorkspace(deps, run, member)
   const handoff = await createStageHandoff(
     {
@@ -386,43 +425,29 @@ async function planHandoff(
     },
     deps.handoffs
   )
-  if (handoff.status === 'paused') {
-    return handoff.reason === 'allowance_spent'
-      ? file(
-          'attempts-exhausted',
-          `Stage failed verification after ${state.attempts} attempt(s).`,
-          []
-        )
-      : file('handoff-paused', handoffPausedBody(stage, config, handoff), [handoff.reason])
+  if (handoff.status === 'ready') {
+    return { manifest: handoff.manifest, text: handoff.text, checkpoint: workspace }
   }
-  const { manifest, text } = interrupted?.unanswered ?? handoff
-  return {
-    manifest,
-    text,
-    workspace,
-    resources: manifest.inputs.flatMap(({ kind, source, digest }): SuppliedResource[] =>
-      kind === 'resource' && source?.revision
-        ? [
-            {
-              source: { provider: source.provider, id: source.id },
-              role: 'approved-input',
-              revision: source.revision,
-              range: null,
-              manifestDigest: digest,
-              content: { state: 'held-by-provider', id: source.id, digest }
-            }
-          ]
-        : []
-    ),
-    round:
-      stage.rounds && input.role === 'check'
-        ? Math.max(state.round, earlierSessions(state, member.memberKey, 'check').length)
-        : state.round,
-    start: interrupted ?? {
-      id,
-      attempt: state.attempts + 1,
-      steering: steering.map(({ decisionId }) => decisionId),
-      unanswered: { manifest, text }
-    }
-  }
+  const [kind, body, reasons]: [StageDecisionKind, string, string[]] =
+    handoff.reason === 'allowance_spent'
+      ? ['attempts-exhausted', `Stage failed verification after ${state.attempts} attempt(s).`, []]
+      : ['handoff-paused', handoffPausedBody(stage, config, handoff), [handoff.reason]]
+  return fileLaunchDecision(deps, run, stage, kind, body, reasons)
+}
+
+function approvedResources({ inputs }: HandoffManifest): SuppliedResource[] {
+  return inputs.flatMap(({ kind, source, digest }): SuppliedResource[] =>
+    kind === 'resource' && source?.revision
+      ? [
+          {
+            source: { provider: source.provider, id: source.id },
+            role: 'approved-input',
+            revision: source.revision,
+            range: null,
+            manifestDigest: digest,
+            content: { state: 'held-by-provider', id: source.id, digest }
+          }
+        ]
+      : []
+  )
 }
