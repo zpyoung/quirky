@@ -892,6 +892,7 @@ import {
   TerminalUnsubscribe,
   TerminalUpdateViewport
 } from './terminal-viewport-schemas-params'
+import { TrajectoryStoreConfigureParams } from './trajectory-store-params'
 import {
   UnsavedTextAnswerParams,
   UnsavedTextOpenFilesParams,
@@ -1941,6 +1942,9 @@ export const RPC_PARAMS_BY_METHOD = {
   'terminalDaemon.restartSevered': TerminalDaemonRestartSeveredParams,
   'terminalDaemon.setLimit': TerminalLimitUpdateParams,
   'terminalDaemon.severedStatus': null,
+  'trajectoryStore.check': null,
+  'trajectoryStore.configure': TrajectoryStoreConfigureParams,
+  'trajectoryStore.status': null,
   'ui.get': null,
   'ui.getJiraQuickFilters': null,
   'ui.getJiraSavedFilters': null,

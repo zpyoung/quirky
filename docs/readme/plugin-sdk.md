@@ -900,8 +900,8 @@ while running reports `sourceChanged: true`.
 `@quirky/plugin-sdk/trajectory` is a portable event contract for what an agent run did: launches,
 model usage, tool calls, child work, edits, checks, compactions, interventions and settlements. It
 calls no host API and is bundled into your plugin, so it needs no contract, grant or minimum host.
-It collects and stores nothing. No Quirky host, desktop or phone app emits or reads these events
-yet. See the [types](../../src/packages/plugin-sdk/trajectory.d.ts).
+It collects and stores nothing. No Quirky host, desktop or phone app emits these events yet.
+See the [types](../../src/packages/plugin-sdk/trajectory.d.ts).
 
 ### Events
 
@@ -970,7 +970,12 @@ A `TrajectoryHistoryReader` is optional. Without one, everything before you subs
 your cursor. The cursor is always usable to continue, also at the end. On `reset`, read again from
 `null`.
 
-`createMemoryTrajectory()` implements both in memory, for tests and short-lived views.
+A `TrajectoryStore` has both and `purge({ project, host, run })`. A `null` run forgets everything held
+for that project on that host. Cursors stay usable after a purge.
+
+`createMemoryTrajectory()` is a store in memory, for tests and short-lived views. A Quirky host can also
+connect a [local TrajectDB](../reference/trajectory-store.md) that keeps the same contract. Plugins
+can't reach it.
 
 ### The causal graph
 

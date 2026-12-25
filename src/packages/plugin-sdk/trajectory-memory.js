@@ -1,4 +1,9 @@
-import { canonicalJson } from './trajectory-canonical-json.js'
+import {
+  createSequenceLedger,
+  eventPosition,
+  receipt,
+  settleDelivery
+} from './trajectory-delivery.js'
 import {
   readTrajectoryEvent,
   TRAJECTORY_BATCH_LIMIT,
@@ -6,72 +11,6 @@ import {
 } from './trajectory-event.js'
 
 const copy = (value) => JSON.parse(JSON.stringify(value))
-const receipt = (status, id, reason = null) => ({ status, id, reason })
-
-/** When, where and how an event was seen can differ between deliveries of one fact. */
-function factOf({ source: _source, observedAt: _observedAt, provenance: _provenance, ...fact }) {
-  return canonicalJson(fact)
-}
-
-function eventPosition({ id, scope, source }) {
-  return {
-    id,
-    project: scope.project,
-    host: scope.host,
-    source: source.id,
-    epoch: source.epoch,
-    sequence: source.sequence
-  }
-}
-
-function createSequenceLedger(limit) {
-  const streams = new Map()
-  let ranges = 0
-  let untracked = 0
-  return {
-    see({ project, host, source, epoch, sequence }) {
-      if (typeof sequence !== 'number') {
-        return
-      }
-      const key = JSON.stringify([project, host, source, epoch])
-      const seen = streams.get(key)?.seen ?? []
-      let at = seen.length
-      while (at > 0 && seen[at - 1][0] > sequence) {
-        at -= 1
-      }
-      const before = seen[at - 1]
-      const after = seen[at]
-      if (before && before[1] >= sequence) {
-        return
-      }
-      const joinsBefore = before?.[1] === sequence - 1
-      const joinsAfter = after?.[0] === sequence + 1
-      if (joinsBefore && joinsAfter) {
-        before[1] = after[1]
-        seen.splice(at, 1)
-        ranges -= 1
-      } else if (joinsBefore) {
-        before[1] = sequence
-      } else if (joinsAfter) {
-        after[0] = sequence
-      } else if (ranges >= limit) {
-        untracked += 1
-      } else {
-        seen.splice(at, 0, [sequence, sequence])
-        streams.set(key, { project, host, source, epoch, seen })
-        ranges += 1
-      }
-    },
-    untracked: () => untracked,
-    missing: () =>
-      [...streams.values()].flatMap(({ seen, ...stream }) =>
-        seen.flatMap(([from], index) => {
-          const next = index === 0 ? 1 : seen[index - 1][1] + 1
-          return from > next ? [{ ...stream, from: next, to: from - 1 }] : []
-        })
-      )
-  }
-}
 
 const newEpoch = () => Math.random().toString(36).slice(2)
 
@@ -111,18 +50,13 @@ export function createMemoryTrajectory({ maxEvents = 10_000, epoch = newEpoch() 
       return receipt('dropped', event.id, 'capacity')
     }
     ledger.see(position)
-    if (!current || event.revision > current.event.revision) {
+    const settled = settleDelivery(current?.event ?? null, event)
+    if (settled.status === 'accepted' || settled.status === 'revised') {
       hold(key, event)
-      return receipt(current ? 'revised' : 'accepted', event.id)
+    } else if (settled.reason === 'revision_conflict') {
+      counts.conflicts += 1
     }
-    if (event.revision < current.event.revision) {
-      return receipt('superseded', event.id)
-    }
-    if (factOf(event) === factOf(current.event)) {
-      return receipt('duplicate', event.id)
-    }
-    counts.conflicts += 1
-    return receipt('rejected', event.id, 'revision_conflict')
+    return settled
   }
 
   function readPosition(cursor) {
@@ -177,6 +111,21 @@ export function createMemoryTrajectory({ maxEvents = 10_000, epoch = newEpoch() 
         }
         return { status: 'page', events, cursor: `${epoch}.${more ? last : head}`, more }
       }
+    },
+    async purge({ project, host, run }) {
+      let purged = 0
+      for (const [key, { event }] of held) {
+        const { scope } = event
+        if (
+          scope.project === project &&
+          scope.host === host &&
+          (run === null || scope.run === run)
+        ) {
+          held.delete(key)
+          purged += 1
+        }
+      }
+      return { purged }
     }
   }
 }
