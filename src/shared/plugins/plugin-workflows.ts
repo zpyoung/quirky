@@ -77,14 +77,7 @@ import {
   workspaceWriteFileResult
 } from './workspace-operations'
 import * as checks from './plugin-check-contract'
-import { sessionAccessSupportParams, sessionAccessSupportResult } from './session-access'
-import { sessionContinueChatParams, sessionContinueChatResult } from './session-continuation'
-import {
-  sessionReadChatParams,
-  sessionReadChatResult,
-  sessionStartChatParams,
-  sessionStartChatResult
-} from './session-chats'
+import { sessionChatMethods } from './session-chat-methods'
 import { sessionChildMethods } from './session-children'
 import { repositoryQuery, repositoryResult } from './repository-reviews'
 import { projectCatalog, projectScope } from './project-catalog'
@@ -329,34 +322,7 @@ export const workflowMethods = [
   method('sessions.agents', 'sessions:manage', false, sessionAgentsParams, sessionAgentsResult),
   method('sessions.list', 'sessions:manage', false, sessionListParams, sessionListResult),
   method('sessions.send', 'sessions:manage', true, sessionSendParams, sessionSendResult),
-  method(
-    'sessions.startChat',
-    'sessions:manage',
-    true,
-    sessionStartChatParams,
-    sessionStartChatResult
-  ),
-  method(
-    'sessions.continueChat',
-    'sessions:manage',
-    true,
-    sessionContinueChatParams,
-    sessionContinueChatResult
-  ),
-  method(
-    'sessions.readChat',
-    'sessions:manage',
-    false,
-    sessionReadChatParams,
-    sessionReadChatResult
-  ),
-  method(
-    'sessions.accessSupport',
-    'sessions:manage',
-    false,
-    sessionAccessSupportParams,
-    sessionAccessSupportResult
-  ),
+  ...sessionChatMethods,
   ...sessionChildMethods.map(({ name, mutation, params, result }) =>
     method(name, 'sessions:manage', mutation, params, result)
   ),
