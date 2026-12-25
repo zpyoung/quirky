@@ -3,7 +3,7 @@ import type { Measurement } from '../evidence/evidence-records'
 import { configurationDigest, type EvaluationMetric } from '../evidence/evidence-records'
 import { toMeasurement } from '../evidence/mean-interval'
 import { metricMeanInterval } from '../evidence/metric-interval'
-import { averageRange, exactRange, UNKNOWN_RANGE, type UnitRange } from '../evidence/unit-range'
+import { exactRange, familyUnits, UNKNOWN_RANGE, type UnitRange } from '../evidence/unit-range'
 import type { AttemptRecording } from '../experiments/attempt-recording'
 import { HIDDEN_TESTS } from '../experiments/hidden-test-scorer'
 import { conditionStatus, statedCondition, type RecordedCase } from '../experiments/recorded-plan'
@@ -77,12 +77,11 @@ function measure(
   evidence: Measurement['evidence']
 ): Measurement {
   const { of, bounds } = judges(file)[metric.id]
-  // Cases of one family are alike, so together they count as one.
-  const families = Map.groupBy(attempts, ({ about }) => about.family)
-  const units = [...families.values()].map((family) =>
-    averageRange(
-      family.map((attempt) => (ranAsAgreed(file, attempt) ? of(attempt) : UNKNOWN_RANGE))
-    )
+  const units = familyUnits(
+    attempts.map((attempt) => ({
+      familyId: attempt.about.family,
+      range: ranAsAgreed(file, attempt) ? of(attempt) : UNKNOWN_RANGE
+    }))
   )
   const interval = metricMeanInterval(metric, units, (1 - file.confidence) / 2, bounds)
   return { ...toMeasurement(interval, metric.unit, evidence), samples: interval.exactUnits }
