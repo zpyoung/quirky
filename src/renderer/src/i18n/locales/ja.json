@@ -19829,6 +19829,7 @@
         "cancel": "キャンセル",
         "exportContextDraft": "{{lead}} と {{peer}} の議論: {{topic}}",
         "exportOpenPointsDraft": "未解決:",
+        "usageEstimatedCost": "約 {{cost}}",
         "usageThousands": "{{n}}k トークン",
         "usageTokens": "{{n}} トークン",
         "failRateLimited": "レート制限中",

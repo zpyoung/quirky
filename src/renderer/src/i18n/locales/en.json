@@ -22052,6 +22052,7 @@
         "cancel": "Cancel",
         "exportContextDraft": "{{lead}} and {{peer}} debated: {{topic}}",
         "exportOpenPointsDraft": "Still open:",
+        "usageEstimatedCost": "{{cost}} est.",
         "usageThousands": "{{n}}k tokens",
         "usageTokens": "{{n}} tokens",
         "failRateLimited": "Rate limited",

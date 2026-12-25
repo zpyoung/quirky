@@ -66,6 +66,7 @@ async function acceptRuntimeRegisteredLocalWorktreeRemoval(args: {
   allowFailedArchiveHook: boolean
   allowUnverifiedPtyStop: boolean
   deleteBranch: boolean
+  confirmBeforeTeardown?: () => Promise<void>
   acquireWatcherRemoval: (path: string) => Promise<{ finish: (removed: boolean) => Promise<void> }>
   stopPtys: () => Promise<void>
   closeWatchers: (path: string) => Promise<void>
@@ -185,6 +186,7 @@ async function acceptRuntimeRegisteredLocalWorktreeRemoval(args: {
   const gate = await args.acquireWatcherRemoval(canonicalPath)
   let accepted = false
   try {
+    await args.confirmBeforeTeardown?.()
     await args.stopPtys()
     if (force && args.mobileRemovalReview) {
       force = await preflightRegisteredWorktreeRemoval(preflight, refreshed, archiveHookRan)

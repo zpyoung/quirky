@@ -3,6 +3,7 @@ import { chmodSync, mkdtempSync, mkdirSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { delimiter, dirname, join } from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
+import type { AgentSessionProviderHandleLink } from '../../shared/agent-session-provider-handle'
 import type { AgentSessionRecord } from '../../shared/agent-session-record'
 import { LOCAL_EXECUTION_HOST_ID } from '../../shared/execution-host'
 import { FLOATING_TERMINAL_WORKTREE_ID } from '../../shared/constants'
@@ -188,6 +189,26 @@ describe('claude structured launch resolution', () => {
     // Claude owns where the conversation continues; a stored leaf would cut or branch it.
     expect(launch.options).not.toHaveProperty('resumeSessionAt')
     expect(launch.options.sessionId).toBeUndefined()
+  })
+
+  it.each<[string, AgentSessionProviderHandleLink['origin'][], true | undefined]>([
+    ['its own conversation, resumed', ['created', 'resumed'], undefined],
+    ['its own conversation, rewound', ['created', 'forked'], undefined],
+    ['a conversation from before it', ['adopted', 'resumed'], true],
+    ['a conversation from before it, rewound', ['adopted', 'forked'], true]
+  ])('knows whether the chat runs on %s', async (_name, origins, expected) => {
+    const launch = await resolverFor(
+      record({
+        providerHandleChain: origins.map((origin, index) => ({
+          linkId: `link-${index}`,
+          handle: claudeProviderHandle('provider-current', null),
+          origin,
+          mintedAtFence: 1,
+          observedAt: 1
+        }))
+      })
+    )({ identity: identityAt(null) })
+    expect(launch.startedFromEarlierConversation).toBe(expected)
   })
 
   it('names the child by the Quirky session id, over any id the configured overlay carries', async () => {
