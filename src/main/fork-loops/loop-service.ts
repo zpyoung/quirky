@@ -10,7 +10,7 @@ import type {
   QueueOp
 } from '../../shared/fork-loops/loop-types'
 import type { RuntimeTerminalFocus } from '../../shared/runtime-terminal-contracts'
-import { relaunchAgentInNewTab, requireLaunchedTabIdentity } from './agent-session-relaunch'
+import { requireLaunchedTabIdentity } from './agent-session-relaunch'
 import { LoopCheckpointControls } from './loop-checkpoint-controls'
 import { LoopStoreError, type LoopPatch, type StoredLoop } from './loop-database'
 import { resolvePane } from './loop-agent-session'
@@ -25,6 +25,7 @@ import { recordPauseRequest, resumePatch, reviewedAttempt } from './loop-pause-r
 import type { LoopOwnerDecisions } from './loop-owner-decisions'
 import { recoverGoneWork } from './loop-paid-iteration'
 import { finishedIterationsOf } from './loop-finished-iterations'
+import { LoopServiceAgents } from './loop-service-agents'
 import { loopSnapshotOf } from './loop-snapshot'
 import type { LoopStore } from './loop-store'
 
@@ -86,8 +87,10 @@ export class LoopService {
   private readonly pruned = new Set<string>()
 
   private readonly checkpointControls: LoopCheckpointControls | null
+  private readonly agents: LoopServiceAgents
 
   constructor(private readonly deps: LoopServiceDeps) {
+    this.agents = new LoopServiceAgents(deps)
     const { store, driverDeps } = deps
     this.checkpointControls = driverDeps.checkpoints
       ? new LoopCheckpointControls({
@@ -177,9 +180,10 @@ export class LoopService {
       fail('loop_runtime_unavailable', 'The runtime cannot launch an agent terminal')
     }
     const targets = await driverDeps.targets(input.worktreeId)
-    const { agent, config } = input
+    const { agent, config, worktreeId, launchOverrides = null } = input
     assertLoopSupported({ agent, config, workspaceKind: targets.workspace.kind }, this.deps)
     assertLoopJudgeable({ agent, config }, this.deps.isEvaluatorAvailable)
+    await this.agents.assertPlanFits({ id: null, agent, launchOverrides, worktreeId, config })
     const warnings = store
       .listLoops({ worktreeId: input.worktreeId })
       .some((loop) => loop.state === 'running' || loop.state === 'needs-you')
@@ -281,17 +285,25 @@ export class LoopService {
       endedAt: this.now(),
       closesIterations: loop.config.adaptive !== undefined
     })
-    this.applyToLoop(loopId, patch, caller)
+    this.agents.resuming(loop, caller, () => this.applyToLoop(loopId, patch, caller))
     this.driverFor(loopId).resume(reviewed)
     return this.publish(loopId)
   }
 
   async stop(loopId: string, mode: 'after-iteration' | 'now'): Promise<LoopSnapshot> {
-    const loop = this.getOrThrow(loopId)
+    let loop = this.getOrThrow(loopId)
     if (isEnded(loop)) {
       fail('loop_invalid_transition', `Loop ${loopId} has already ended`)
     }
     this.deps.ownerDecisions?.supersede(loopId)
+    if (loop.state === 'paused' && this.agents.hasOpenChange(loopId)) {
+      // first, so an exit part-way leaves a paused loop to stop again and no agent nobody ends
+      await this.agents.dropOpenChange(this.driverFor(loopId))
+      loop = this.getOrThrow(loopId)
+      if (isEnded(loop)) {
+        return this.snapshot(loop)
+      }
+    }
     if (loop.state === 'paused') {
       this.deps.store.updateLoop(loopId, {
         state: 'stopped',
@@ -319,16 +331,22 @@ export class LoopService {
     opts: { expectedRevision?: number } = {},
     caller?: LoopCaller
   ): Promise<LoopSnapshot> {
-    const loop = this.getOpenOrThrow(loopId)
+    let loop = this.getOpenOrThrow(loopId)
     assertExpectedRevision(loop.revisions.config, opts.expectedRevision)
     const config = editedLoopConfig(loop.config, patch)
     assertLoopSupported({ ...loop, config }, this.deps, loop.config)
-    if (patch.done || patch.adaptive) {
+    if (patch.done || patch.adaptive || patch.agents) {
       assertLoopJudgeable({ ...loop, config }, this.deps.isEvaluatorAvailable)
     }
     this.assertMayEdit(loop, config, caller, { isEdit: true })
+    const checked = await this.agents.withFittingPlan(loop, config)
+    if (checked !== loop) {
+      loop = checked
+      this.assertMayEdit(loop, config, caller, { isEdit: true })
+    }
+    const before = loop.revisions.config
     this.applyToLoop(loopId, { config, name: patch.name || loop.name }, caller, ({ revisions }) => {
-      if (revisions.config !== loop.revisions.config) {
+      if (revisions.config !== before) {
         this.deps.ownerDecisions?.supersede(loopId)
       }
     })
@@ -471,30 +489,10 @@ export class LoopService {
   }
 
   private async reopenAgentTab(loop: StoredLoop): Promise<LoopSnapshot> {
-    const { runtime, store } = this.deps
-    if (typeof runtime.launchAgentTerminal !== 'function') {
+    if (typeof this.deps.runtime.launchAgentTerminal !== 'function') {
       fail('loop_runtime_unavailable', 'The runtime cannot launch an agent terminal')
     }
-    const reopened = await this.driverFor(loop.id).reopenPane(async () => {
-      const tab = await relaunchAgentInNewTab(runtime, {
-        worktreeId: loop.worktreeId,
-        previousHandle: null,
-        agent: loop.agent,
-        title: loop.name,
-        ...(loop.launchOverrides ? { launchOverrides: loop.launchOverrides } : {})
-      })
-      try {
-        store.updateLoop(loop.id, {
-          tabId: tab.tabId,
-          paneKey: tab.paneKey,
-          ptyId: tab.ptyId,
-          detached: false
-        })
-      } catch (error) {
-        await runtime.closeTerminalTab?.(tab.handle).catch(() => undefined)
-        throw error
-      }
-    })
+    const reopened = await this.driverFor(loop.id).reopenPane(() => this.agents.reopenTab(loop))
     if (!reopened) {
       fail('loop_invalid_transition', `Loop ${loop.id} is mid-iteration; open it once it settles`)
     }
@@ -556,6 +554,7 @@ export class LoopService {
       warnings,
       ...(ownerDecisions ? { ownerDecisions } : {}),
       ...(budget ? { budget } : {}),
+      agents: this.agents.summary(loop),
       resultQuestion: this.deps.driverDeps.checkpoints?.checkpoints.openChoice(loop)
     })
   }

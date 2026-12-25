@@ -223,6 +223,7 @@ export function createHarness(options: Options = {}) {
   return {
     service,
     deps,
+    database,
     store,
     runtime,
     tools,
