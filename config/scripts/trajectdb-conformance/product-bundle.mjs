@@ -45,7 +45,7 @@ const viteQueries = {
     onResolve({ filter: /\?/ }, ({ path: id }) => ({ path: id, external: true }))
 }
 
-/** Files outside the store that import it, over everything the main process and the server load. */
+/** Imports of the store from outside it, over everything the main process and the server load. */
 export async function findStoreImporters() {
   const { metafile } = await build({
     ...OPTIONS,
@@ -59,10 +59,11 @@ export async function findStoreImporters() {
   })
   const store = 'src/main/trajectory-store/'
   return Object.entries(metafile.inputs)
-    .filter(
-      ([file, { imports }]) =>
-        !file.startsWith(store) && imports.some((entry) => entry.path.startsWith(store))
+    .filter(([file]) => !file.startsWith(store))
+    .flatMap(([file, { imports }]) =>
+      imports
+        .filter((entry) => entry.path.startsWith(store))
+        .map((entry) => `${file} -> ${entry.path.slice(store.length)}`)
     )
-    .map(([file]) => file)
     .sort()
 }

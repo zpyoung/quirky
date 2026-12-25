@@ -7,6 +7,7 @@ on:
       - '.github/workflows/trajectdb-conformance.yml'
       - 'config/scripts/trajectdb-conformance/**'
       - 'config/scripts/trajectdb-release.mjs'
+      - 'src/main/loopback-port-bind.ts'
       - 'src/main/native-chat/agent-session-journal/journal-*.ts'
       - 'src/main/provider-process/**'
       - 'src/main/trajectory-store/**'

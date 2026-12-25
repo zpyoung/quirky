@@ -286,6 +286,23 @@ await scenario('port conflict: unavailable, nothing launched', async () => {
   return status
 })
 
+await scenario(
+  'a port in use that nothing answers on: port conflict, nothing launched',
+  async () => {
+    const { owner, folder } = newOwner()
+    const other = await freePort()
+    await serveHttp(other, () => {})
+    const outgoing = connect(other, '127.0.0.1')
+    cleanups.push(() => outgoing.destroy())
+    await once(outgoing, 'connect')
+    const { program, launches } = countedProgram(folder)
+    const status = await connected(owner, { port: outgoing.localPort, program })
+    expectState(status, 'unavailable', 'port_conflict')
+    assert.equal(launches(), 0)
+    return status
+  }
+)
+
 await scenario('a port that never answers: status and chat writes do not wait', async () => {
   const { owner, folder } = newOwner()
   const port = await freePort()
@@ -327,6 +344,51 @@ await scenario('two clients and a second process: one launch', async () => {
   return { first, secondProcess: other.status, launches: launches() }
 })
 
+await scenario('quit and start again at once: the old server is gone first', async () => {
+  const { owner, folder } = newOwner()
+  const { program, launches } = countedProgram(folder)
+  const port = await freePort()
+  await connected(owner, { port, program })
+  await owner.close()
+  const quitting = await secondProcess(folder)
+  expectState(quitting.status, 'ready', null)
+  const { owner: next } = newOwner(folder)
+  expectState(await next.check(), 'unavailable', 'owned_elsewhere')
+  const from = performance.now()
+  quitting.child.disconnect()
+  await quitting.exited
+  const quitMs = milliseconds(from)
+  assert.equal(await listening(port), false)
+  expectState(await next.check(), 'ready', null)
+  assert.equal(launches(), 3)
+  return { quitMs, readyAgainMs: milliseconds(from) }
+})
+
+await scenario('a quit cut short: a new owner replaces the dying server by itself', async () => {
+  const { owner, folder } = newOwner()
+  const { program, launches } = countedProgram(folder)
+  const port = await freePort()
+  await connected(owner, { port, program })
+  await owner.store().accept([synthetic(1)])
+  await owner.close()
+  const quitting = await secondProcess(folder)
+  expectState(quitting.status, 'ready', null)
+  const from = performance.now()
+  quitting.child.send('exit')
+  await quitting.exited
+  const { owner: next } = newOwner(folder)
+  const first = await next.check()
+  // Only status is asked from here, because it never starts a check of a store that says ready.
+  await until(
+    async () => (await next.status()).state === 'ready' && launches() === 3,
+    'a new server runs',
+    45_000
+  )
+  const { project, host } = synthetic(1).scope
+  assert.deepEqual((await readAll(next.store(), { project, host })).events, [synthetic(1)])
+  return { first, launches: launches(), replacedMs: milliseconds(from) }
+})
+
 await scenario('Quirky killed: its server stops and a new owner starts one', async () => {
   const { owner, folder } = newOwner()
   const { program, launches } = countedProgram(folder)
@@ -340,7 +402,8 @@ await scenario('Quirky killed: its server stops and a new owner starts one', asy
   await until(async () => !(await listening(port)), 'the orphaned server stops')
   const serverGoneMs = milliseconds(from)
   // The dead process's lease has to go stale first.
-  await until(async () => (await owner.check()).state === 'ready', 'the lease is free', 30_000)
+  const { owner: next } = newOwner(folder)
+  await until(async () => (await next.check()).state === 'ready', 'the lease is free', 30_000)
   assert.equal(launches(), 3)
   return { serverGoneMs, readyAgainMs: milliseconds(from) }
 })
@@ -447,9 +510,16 @@ await scenario('your own server restarts: degraded, then ready with no loss', as
   await own.stop()
   await assert.rejects(store.accept([synthetic(2)]))
   expectState(await owner.status(), 'degraded', 'not_running')
-  await startOwnServer(port, dataFolder, product.apiKeyFile(dataFolder))
+  const again = await startOwnServer(port, dataFolder, product.apiKeyFile(dataFolder))
   assert.equal((await store.accept([synthetic(2)]))[0].status, 'accepted')
   expectState(await owner.status(), 'ready', null)
+
+  // Nothing uses the store now, so only the owner itself can notice.
+  await again.stop()
+  await until(async () => (await owner.status()).state === 'degraded', 'the stop is noticed')
+  expectState(await owner.status(), 'degraded', 'not_running')
+  await startOwnServer(port, dataFolder, product.apiKeyFile(dataFolder))
+  await until(async () => (await owner.status()).state === 'ready', 'the return is noticed')
   await owner.configure({ engine: 'none' })
   assert(await listening(port), 'Quirky stopped a server it did not start')
 })
@@ -504,9 +574,13 @@ await scenario('at the event limit: new events are dropped, memory is measured',
   }
 })
 
-await scenario('only the trajectoryStore methods import the store', async () => {
+await scenario('only the trajectoryStore methods and the quit paths import the store', async () => {
   const importers = await findStoreImporters()
-  assert.deepEqual(importers, ['src/main/runtime/rpc/methods/trajectory-store.ts'])
+  assert.deepEqual(importers, [
+    'src/main/quirkyd/quirkyd-entry.ts -> trajectory-store-shutdown.ts',
+    'src/main/runtime/rpc/methods/trajectory-store.ts -> trajectory-store-host.ts',
+    'src/main/startup/main-process-quit.ts -> trajectory-store-shutdown.ts'
+  ])
   return importers
 })
 
