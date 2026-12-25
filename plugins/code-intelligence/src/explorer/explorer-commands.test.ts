@@ -392,7 +392,10 @@ it('opens a review by ID, and forgets it with the grant', async () => {
   await expect(openContext(context(), { ...review, note: 'x' }, open)).rejects.toThrow(
     'invalid_argument'
   )
+  const job = { ...context(), invocation: { ...context().invocation!, kind: 'job' as const } }
+  await expect(openContext(job, review, open)).rejects.toThrow('scope_denied')
   host.state.granted = false
+  await expect(openContext(context(), review, open)).rejects.toThrow('scope_denied')
   await expect(ask('explorer.context', { contextId })).rejects.toThrow('scope_denied')
   host.state.granted = true
   expect(await ask('explorer.context', { contextId })).toEqual({

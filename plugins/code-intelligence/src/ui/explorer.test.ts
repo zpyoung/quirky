@@ -254,6 +254,23 @@ it('opens on the working files, not on a newer baseline that a comparison needed
   expect(find<HTMLSelectElement>('#index').value).toBe(options[0]!.getAttribute('value'))
 })
 
+it('opens a review of a workspace on its indexed folder, not on the baseline of the review', async () => {
+  const { context, open, refresh } = await openPanel(APP_WORKSPACE, { indexed: false })
+  await refresh({ within: 'src/main' })
+  await refresh({ tree: 'base', base: 'c'.repeat(40) })
+  const review = { kind: 'review', subject: 'review-8', index: { workspaceId: 'worktree:w1' } }
+  const { resourceId } = await openContext(context(), review, open)
+  panel.slot({ slotId: 'explorer-workspace', projectKey: 'project:p1', resourceId })
+  await vi.waitFor(() => expect(find('#context').textContent).toContain('Opened from a review.'))
+  await settled()
+  const { value } = find<HTMLSelectElement>('#index')
+  const chosen = [...document.querySelectorAll('#index option')].find(
+    (one) => one.getAttribute('value') === value
+  )
+  expect(chosen?.textContent).toBe('w1 · Working files · src/main')
+  expect(names()).toContain('plugins:list')
+})
+
 it('clears everything when the grant is gone', async () => {
   const { host } = await openPanel(APP_WORKSPACE)
   await search('plugins:list')

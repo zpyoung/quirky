@@ -2,8 +2,7 @@ import { z } from 'zod'
 import { digestOf, digestSchema } from '../content-digest'
 import { flowInput } from '../flow/flow-contract'
 import { lookUp } from '../flow/pinned-index'
-import type { OpenIndex } from '../flow-provider'
-import { approvalOf } from '../project-approval'
+import { grantedIndex, projectOf, questionOf, type OpenIndex } from '../flow-provider'
 import type { IndexContext } from '../refresh/index-context'
 import { indexView } from '../refresh/index-view'
 import { capabilityQuery } from './capability-list'
@@ -34,24 +33,18 @@ export async function openContext(
   raw: unknown,
   open: () => Promise<OpenIndex>
 ): Promise<{ resourceId: string }> {
-  const [project, ...others] = context.invocation?.projectKeys ?? []
-  if (project === undefined || others.length > 0) {
-    throw new Error('scope_denied')
-  }
+  const project = projectOf(context)
   const input = reviewContext.safeParse(raw)
   if (!input.success) {
     throw new Error('invalid_argument')
   }
-  const { store } = await open()
-  const approval = approvalOf(await context.projects.catalog())
-  store.purge(approval)
-  const workspaces = approval.get(project)
+  const granted = await grantedIndex(context, open)
   const { index } = input.data
-  if (!workspaces || ('workspaceId' in index && !workspaces.has(index.workspaceId))) {
-    throw new Error('scope_denied')
+  if ('workspaceId' in index) {
+    await questionOf(context, granted).index.confirm(index.workspaceId)
   }
   const id = digestOf([project, input.data])
-  store.contexts.save(project, id, JSON.stringify(input.data), Date.now())
+  granted.store.contexts.save(project, id, JSON.stringify(input.data), Date.now())
   return { resourceId: `context:${id}` }
 }
 

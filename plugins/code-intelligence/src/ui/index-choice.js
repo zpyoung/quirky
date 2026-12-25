@@ -11,6 +11,9 @@ const FAILED = "Couldn't build the index. Try again."
 const keyOf = ({ workspaceId, tree, baseCommit = null, within = null }) =>
   JSON.stringify([workspaceId, tree, tree === 'base' ? baseCommit : null, within])
 
+/** A base is there to be compared with, so it comes after every index of what a workspace holds. */
+const baseLast = ([, a], [, b]) => Number(a.view.tree === 'base') - Number(b.view.tree === 'base')
+
 /** Which version of which workspace is explored. It builds an index only when the user asks. */
 export function createIndexChoice({ select, button, freshness }, { t, ask, say, opened }) {
   let views = new Map()
@@ -156,18 +159,13 @@ export function createIndexChoice({ select, button, freshness }, { t, ask, say, 
       if (!listed) {
         return listed
       }
-      const all = [...views]
+      const all = [...views].sort(baseLast)
       const of = (workspaceId) =>
         all.find(([, one]) => one.index && one.view.workspaceId === workspaceId)
       const key = wanted ? keyOf(wanted) : null
       const newest = all
         .filter(([, one]) => one.index)
-        .sort(
-          ([, a], [, b]) =>
-            // A base is there to be compared with, so it comes after what the workspace holds.
-            Number(a.view.tree === 'base') - Number(b.view.tree === 'base') ||
-            b.index.publishedAt - a.index.publishedAt
-        )[0]
+        .sort((a, b) => baseLast(a, b) || b[1].index.publishedAt - a[1].index.publishedAt)[0]
       const [chosen = null] =
         (key !== null && views.get(key)?.index && [key]) ||
         (wanted && of(wanted.workspaceId)) ||
