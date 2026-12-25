@@ -1290,6 +1290,21 @@
       "artifacts": ["appearance-screenshots"]
     },
     {
+      "id": "restore-dialog-and-away-host-tags",
+      "sourceSha": "ac71474c18623fdb0bcdf6b1d4241185b8624f1b",
+      "runId": 51778499424,
+      "specs": [
+        "tests/e2e/loop-result-comparison.spec.ts",
+        "tests/e2e/workspace-view-sections.spec.ts",
+        "tests/e2e/workspace-view-sections-paired-host.spec.ts",
+        "tests/e2e/phone-workspace-tags-and-views.spec.ts",
+        "tests/e2e/native-chat-decision-card.spec.ts",
+        "tests/e2e/paired-decision-card.spec.ts",
+        "tests/e2e/headless-phone-decision-card.spec.ts"
+      ],
+      "artifacts": ["appearance-screenshots"]
+    },
+    {
       "id": "loop-verdict-and-approval-scope",
       "sourceSha": "5ebad93a27fb331707c6b0472883eab199854056",
       "runId": 51776532024,
