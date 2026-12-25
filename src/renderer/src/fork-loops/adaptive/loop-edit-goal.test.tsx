@@ -358,7 +358,7 @@ describe('editing the goal of a loop', () => {
       fireEvent.click(screen.getByRole('button', { name: 'Advanced' }))
       expect(screen.getByRole('note', { name: 'Independent critic' })).toBeInTheDocument()
     }
-    const recovery = () => screen.queryByRole('note', { name: 'Restore files or start over' })
+    const recovery = () => screen.queryByRole('note', { name: 'Go back to an earlier result' })
     openAdvanced({ checkpoints })
     expect(recovery()).not.toBeInTheDocument()
     cleanup()
