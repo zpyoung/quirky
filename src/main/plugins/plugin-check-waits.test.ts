@@ -43,6 +43,8 @@ const manifest = pluginManifestSchema.parse({
     jobs: [{ id: 'resume', version: 1, command: 'resume' }]
   }
 })
+const { checks: _checks, ...requires } = manifest.requires ?? {}
+const withoutChecks = { ...manifest, requires }
 
 /**
  * Two engines that keep their tasks differently: Pi-Bolt runs one job for a whole task, Pi Durable
@@ -494,8 +496,7 @@ it('refuses a check result that the plugin sends itself', async () => {
 })
 
 it('leaves the signal name free without checks@1, and never takes such a signal for a result', async () => {
-  const { checks: _checks, ...requires } = manifest.requires ?? {}
-  const before = follower(PI_BOLT, [PROJECT], { ...manifest, requires })
+  const before = follower(PI_BOLT, [PROJECT], withoutChecks)
   const signal = { name: 'checks.result', version: 1 }
   expect(
     store.run(before.identity, 'jobs.signal', { ...PI_BOLT.wait, signal, payload: { own: true } })
@@ -506,6 +507,38 @@ it('leaves the signal name free without checks@1, and never takes such a signal 
   expect(claim(who)).toBeNull()
   job = { ...job, status: 'passed' }
   expect(await run(who)).toMatchObject([{ payload: { result: { status: 'passed' } } }])
+})
+
+describe('an update that no longer asks for checks@1', () => {
+  const update = () => {
+    followers = [follower(PI_BOLT, [PROJECT], withoutChecks)]
+    return followers[0]!
+  }
+
+  it.each([
+    ['is still queued', false],
+    ['was cut off', true]
+  ])('gets a wake that %s once the workspace is verified again', async (_name, taken) => {
+    const { who } = await follow(PI_BOLT)
+    await saveEvidence(who)
+    await checks.pass(followers)
+    if (taken) {
+      expect(claim(who)?.wake).toBeDefined()
+    }
+    const updated = update()
+    now += 10 * MINUTE
+    expect(claim(updated)).toBeNull()
+    expect(await run(updated)).toMatchObject([{ payload: { result: { status: 'passed' } } }])
+  })
+
+  it('has the check read no more, and the wait closes when its time is up', async () => {
+    const { who } = await follow(PI_BOLT)
+    const updated = update()
+    job = { ...job, status: 'passed' }
+    expect(await run(updated, 61 * MINUTE)).toEqual([])
+    expect(providerReads).toBe(0)
+    expect(status(who, PI_BOLT)).toMatchObject({ state: 'closed', reason: 'wait_expired' })
+  })
 })
 
 const payload = z.object({

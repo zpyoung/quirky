@@ -36,7 +36,7 @@ export type IterationRunHost = Omit<IterationEndHost, 'objective' | 'signal'> & 
   loopId: string
   objective: Pick<
     LoopObjectiveRunner,
-    'workerStatus' | 'objectiveStatus' | 'iterationSending' | 'iterationEnded'
+    'workerStatus' | 'objectiveStatus' | 'iterationSending' | 'iterationRefused' | 'iterationEnded'
   >
   session: LoopSessionUse
   /** Settles when no pane is being reopened for the loop. */
@@ -175,6 +175,7 @@ export async function runIteration(
     history: () => readHistory(deps, loopId),
     stopped: () => host.disposed(),
     onSending: () => host.objective.iterationSending(ctx),
+    onRefused: () => host.objective.iterationRefused(ctx),
     handoff,
     ...paneWatch,
     onNeedsYou: () => host.enterNeedsYou('interactive-prompt'),

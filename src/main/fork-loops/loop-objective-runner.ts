@@ -23,7 +23,11 @@ import {
 } from '../../shared/fork-loops/loop-decision'
 import { structuralValuesEqual } from '../../shared/structural-value-equality'
 import type { StoredIteration, StoredLoop } from './loop-database'
-import { LoopCheckpointRecorder, type CheckpointDecision } from './loop-checkpoint-recorder'
+import {
+  LoopCheckpointRecorder,
+  type CheckpointDecision,
+  type IterationEnd
+} from './loop-checkpoint-recorder'
 import type { IterationContext, LoopDriverDeps, LoopTargets } from './loop-driver-types'
 import { isLoopFile } from './loop-iteration-evidence'
 import { claimQueueItem } from './loop-queue-claim'
@@ -85,14 +89,17 @@ export class LoopObjectiveRunner {
     await this.recorder?.iterationSending(ctx)
   }
 
+  iterationRefused(ctx: IterationContext): void {
+    this.recorder?.iterationRefused(ctx)
+  }
+
   async iterationEnded(
     ctx: IterationContext,
-    treeAfter: string | null,
-    lastAssistantMessage: string | undefined
+    end: IterationEnd & { lastAssistantMessage: string | undefined }
   ): Promise<void> {
-    this.lastAssistantMessage = lastAssistantMessage
+    this.lastAssistantMessage = end.lastAssistantMessage
     this.workspaceMayHaveChanged()
-    await this.recorder?.iterationEnded(ctx, treeAfter)
+    await this.recorder?.iterationEnded(ctx, end)
   }
 
   /** Decides, and files and publishes the explanation when it differs from the last one. */

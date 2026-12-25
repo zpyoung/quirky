@@ -100,9 +100,13 @@ export class CheckWaitReconciler {
     return this.store(identity, 'checkWaits.open', { request, binding })
   }
 
-  /** One pass over every plugin, so waits on the same run share one provider read. */
-  async pass(followers: Follower[]) {
+  /**
+   * One pass over every plugin, so waits on the same run share one provider read. A version that no
+   * longer asks for checks gets no more reads, but a wake it is already owed is still verified.
+   */
+  async pass(plugins: Follower[]) {
     const { port } = this
+    const followers = plugins.filter(({ identity }) => identity.handlers.length > 0)
     if (this.running || !port || !followers.length) {
       return
     }
@@ -128,15 +132,18 @@ export class CheckWaitReconciler {
           )
         }
       }
+      const readers = followers.filter(({ identity }) => identity.checks)
       const runs = new Map(
-        due.flatMap(({ work }) => work?.reads ?? []).map((run) => [JSON.stringify(run), run])
+        due
+          .flatMap(({ follower, work }) => (follower.identity.checks ? (work?.reads ?? []) : []))
+          .map((run) => [JSON.stringify(run), run])
       )
       for (const run of runs.values()) {
         const observation = await port.readRun(run).catch((): CheckRunObservation => ({
           state: 'unavailable',
           reason: 'provider_unavailable'
         }))
-        for (const { identity } of followers) {
+        for (const { identity } of readers) {
           await this.store(identity, 'checkWaits.observe', { run, observation }).catch(() =>
             this.store(identity, 'checkWaits.observe', {
               run,

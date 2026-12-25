@@ -314,6 +314,41 @@ describe('one replacement at a time', () => {
     expect(second.row().iterationsCompleted).toBe(2)
   })
 
+  it.each(['never gets ready', 'refuses every write'])(
+    'leaves a new session that %s for another one, also after a resume',
+    async (fault) => {
+      const harness = createHandoffHarness({ policy: 'clean' }, { checks: [FAIL] })
+      const { waitForTerminal } = harness.runtime
+      const send = harness.runtime.sendTerminalAgentPrompt.getMockImplementation() ?? vi.fn()
+      const tried: string[] = []
+      const isBroken = (handle: string) => handle === 'term-1' || handle === 'term-2'
+      harness.runtime.waitForTerminal = async (handle) => {
+        tried.push(handle)
+        if (fault === 'never gets ready' && isBroken(handle)) {
+          harness.state.clock += 60_000
+          throw new Error('timeout')
+        }
+        return waitForTerminal(handle)
+      }
+      harness.runtime.sendTerminalAgentPrompt.mockImplementation(async (handle, ...rest) => {
+        if (fault === 'refuses every write' && isBroken(handle)) {
+          throw new Error('terminal_not_writable')
+        }
+        return send(handle, ...rest)
+      })
+
+      await harness.run()
+      expect(harness.row()).toMatchObject({ state: 'paused', pauseReason: 'crashed' })
+      harness.store.updateLoop('loop-1', { state: 'running', pauseReason: null })
+      harness.driver.resume()
+      await harness.driver.whenIdle()
+
+      expect([...new Set(tried)]).toEqual(['term-1', 'term-2', 'term-3'])
+      expect(harness.prompts.map(({ handle }) => handle)).toEqual(['term-0', 'term-3'])
+      expect(harness.row().state).toBe('completed')
+    }
+  )
+
   it('replaces a session that may already have the prompt, warns about it, and repeats the notes', async () => {
     const first = createHandoffHarness({ policy: 'clean' })
     first.store.addSteerNote('loop-1', 'MARKER-STEERING')
@@ -433,6 +468,29 @@ describe('user notes', () => {
       expect(harness.store.takePendingSteerNotes('loop-1', 9)).toEqual([])
     }
   )
+
+  it('keeps a note for the next prompt when the policy is removed after an unconfirmed send', async () => {
+    const harness = createCheckpointHarness({
+      workspace: createWorkspace('git', { 'score.txt': '100\n' }),
+      config: { handoff: { version: 1, policy: 'clean' } }
+    })
+    harness.store.addSteerNote('loop-1', 'MARKER-STEERING')
+    harness.runtime.sendTerminalAgentPrompt.mockImplementationOnce(
+      async (_handle, _prompt, options) => {
+        await options.beforeWrite?.('pty')
+        throw new Error('connection lost')
+      }
+    )
+
+    await harness.run()
+    expect(harness.row().pauseReason).toBe('unverifiable')
+    await harness.service.edit('loop-1', { handoff: null })
+    await harness.run()
+
+    expect(harness.prompts.map(({ prompt }) => prompt)).toEqual([
+      expect.stringContaining('MARKER-STEERING')
+    ])
+  })
 })
 
 describe('a conversation that goes on after a restart', () => {

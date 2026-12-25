@@ -3,6 +3,7 @@ import type { ObjectiveExplanation } from '../../shared/fork-loops/adaptive-obse
 import type { DecideNextInput, LoopAction } from '../../shared/fork-loops/loop-decision-rules'
 import type { LoopAttempt } from '../../shared/fork-loops/loop-checkpoint'
 import { recoveryVerdict } from '../../shared/fork-loops/loop-checkpoint-judgement'
+import type { IterationEndReason } from '../../shared/fork-loops/loop-types'
 import type { LoopCheckpoints } from './loop-checkpoints'
 import type { LoopCheckpointStore, StoredCheckpoint, WorkspaceState } from './loop-checkpoint-store'
 import type { LoopRestores } from './loop-restores'
@@ -28,6 +29,8 @@ export type LoopCheckpointRecording = {
   >
   writers: LoopWorkspaceWriters
 }
+
+export type IterationEnd = { endReason: IterationEndReason; treeAfter: string | null }
 
 type OpenStep = { seq: number; n: number; attempt: number; others: string[] }
 
@@ -66,9 +69,6 @@ export class LoopCheckpointRecorder {
     if (!ctx.loop.config.checkpoints) {
       return
     }
-    if (this.step?.n === ctx.n && this.step.attempt === ctx.attempt) {
-      store.dropStep(this.loopId, this.step.seq)
-    }
     const before = { tree: ctx.before?.treeId ?? null, outputs: await this.outputsOf(ctx) }
     if (ctx.loop.paneKey) {
       this.panes.add(ctx.loop.paneKey)
@@ -82,10 +82,23 @@ export class LoopCheckpointRecorder {
     }
   }
 
-  async iterationEnded(ctx: IterationContext, treeAfter: string | null): Promise<void> {
-    const { step } = this
+  /** The agent was sent nothing, so what changes from here on is not the loop's work. */
+  iterationRefused(ctx: IterationContext): void {
+    const step = this.stepOf(ctx)
+    if (step) {
+      this.step = null
+      this.deps.checkpoints.store.dropStep(this.loopId, step.seq)
+    }
+  }
+
+  async iterationEnded(
+    ctx: IterationContext,
+    { endReason, treeAfter }: IterationEnd
+  ): Promise<void> {
+    const step = this.stepOf(ctx)
     const workspace = ctx.targets?.workspace
-    if (!step || !workspace || step.n !== ctx.n || step.attempt !== ctx.attempt) {
+    // after an unconfirmed send the agent may still be at work, so its step stays unfinished
+    if (!step || !workspace || endReason === 'interrupted') {
       return
     }
     this.step = null
@@ -247,6 +260,10 @@ export class LoopCheckpointRecorder {
           `Quirky restored files of checkpoint ${last.checkpoint} after the last iteration. Read them again before relying on earlier notes.`
         ]
       : []
+  }
+
+  private stepOf({ n, attempt }: IterationContext): OpenStep | null {
+    return this.step?.n === n && this.step.attempt === attempt ? this.step : null
   }
 
   private async outputsOf(ctx: IterationContext): Promise<WorkspaceState['outputs']> {

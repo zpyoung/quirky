@@ -57,6 +57,7 @@ export class LoopIterationHandoff {
   private readonly records: LoopHandoffRecord[]
   /** Earlier attempts whose worker may have acted, oldest first. */
   private readonly prompted: StoredIteration[]
+  private readonly earlier: StoredIteration[]
   private resolution: HandoffResolution = {
     status: 'paused',
     reason: 'not_prepared',
@@ -75,9 +76,8 @@ export class LoopIterationHandoff {
     private readonly objective: Pick<LoopObjectiveRunner, 'objectiveStatus'>
   ) {
     this.records = deps.handoffs.records.list(ctx.loop.id)
-    this.prompted = deps.store
-      .listIterations(ctx.loop.id)
-      .filter((row) => !isSameAttempt(row, ctx) && wasPrompted(row, this.records))
+    this.earlier = deps.store.listIterations(ctx.loop.id).filter((row) => !isSameAttempt(row, ctx))
+    this.prompted = this.earlier.filter((row) => wasPrompted(row, this.records))
   }
 
   /** Decides on the session before one is started. `held` means none may be. */
@@ -93,10 +93,11 @@ export class LoopIterationHandoff {
     const last = prompted.at(-1)
     const { runtime } = deps
     const live = pane !== null && runtime.getPtyLivenessVerdict?.(pane.ptyId)?.status !== 'exited'
-    const unused = live && this.isUnused(last)
+    const failed = isRetry || this.failedToStart()
+    const unused = live && !failed && this.isUnused(last)
     this.resolution = resolveHandoffPolicy({
       requested: config.policy,
-      session: !last ? 'none' : !live || unused || isRetry ? 'lost' : 'eligible',
+      session: !last ? 'none' : !live || unused || failed ? 'lost' : 'eligible',
       host: {
         freshSession:
           typeof (ctx.loop.detached ? runtime.createTerminal : runtime.launchAgentTerminal) ===
@@ -208,11 +209,16 @@ export class LoopIterationHandoff {
 
   /** Nothing was written, so the notes wait for the next try and the session is still unused. */
   notSent(): void {
-    this.deps.handoffs.records.releaseSteerNotes(this.ctx.loop.id, this.record?.steerNoteIds ?? [])
+    this.releaseNotes()
     this.update({
       state: this.record?.manifest.policy.effective === 'continue' ? 'prepared' : 'launched',
       steerNoteIds: []
     })
+  }
+
+  /** Returns this attempt's notes at once, because the next one may run without a handoff policy. */
+  releaseNotes(): void {
+    this.deps.handoffs.records.releaseSteerNotes(this.ctx.loop.id, this.record?.steerNoteIds ?? [])
   }
 
   private save(record: LoopHandoffRecord): void {
@@ -256,9 +262,23 @@ export class LoopIterationHandoff {
     }
   }
 
-  private isUnused(last: StoredIteration | undefined): boolean {
+  private paneRecord(): LoopHandoffRecord | undefined {
     const { paneKey } = this.ctx.loop
-    const record = this.records.findLast((entry) => entry.paneKey === paneKey)
+    return this.records.findLast((entry) => entry.paneKey === paneKey)
+  }
+
+  /** An attempt crashed before this pane took its prompt, so the next one there would too. */
+  private failedToStart(): boolean {
+    const record = this.paneRecord()
+    return (
+      record !== undefined &&
+      record.state !== 'sent' &&
+      this.earlier.some((row) => isSameAttempt(row, record) && row.endReason === 'crashed')
+    )
+  }
+
+  private isUnused(last: StoredIteration | undefined): boolean {
+    const record = this.paneRecord()
     const isLatest =
       record &&
       (!last || record.n > last.n || (record.n === last.n && record.attempt > last.attempt))
