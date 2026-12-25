@@ -85,13 +85,16 @@ function PreviewDetails({ preview }: { preview: LoopRestorePreview }): React.JSX
   return (
     <>
       {recovery.reasons.length === 0 ? null : (
-        <ul className="space-y-0.5 text-xs text-status-warning-foreground">
-          {recovery.reasons.map((reason) => (
-            <li key={reason} className="break-words">
-              {reason}
-            </li>
-          ))}
-        </ul>
+        <div className="space-y-0.5 text-xs text-status-warning-foreground">
+          <p>{translate('fork.loops.adaptive.restore.notSaved', 'Not everything was saved')}</p>
+          <ul className="list-disc pl-4">
+            {recovery.reasons.map((reason) => (
+              <li key={reason} className="break-words">
+                {reason}
+              </li>
+            ))}
+          </ul>
+        </div>
       )}
       {effects.length === 0 ? null : (
         <div className="space-y-0.5 text-xs text-status-warning-foreground">

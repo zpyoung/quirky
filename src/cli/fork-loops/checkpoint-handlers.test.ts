@@ -201,7 +201,7 @@ describe('quirky loop checkpoints and choose', () => {
     const lines = output().split('\n')
     expect(lines).toContain('Compared on Quality (higher is better), Duration (lower is better)')
     expect(lines).toContain(
-      '1  kept  Quality 90 points (90 to 90)  Duration 30 s (30 to 30)  at least $0.40 so far'
+      '1  kept  Quality 90 points, 2 of 2 readings  Duration 30 s, 2 of 2 readings  at least $0.40 so far'
     )
     expect(output()).toContain('Duration not measured: no number was printed')
     expect(output()).toContain(

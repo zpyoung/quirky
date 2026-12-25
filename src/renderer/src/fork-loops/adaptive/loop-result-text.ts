@@ -40,7 +40,7 @@ export function measureText(
   if (value === null) {
     return translate('fork.loops.adaptive.results.notMeasured', 'Not measured')
   }
-  return low === null || high === null
+  return low === null || high === null || low === high
     ? translate(
         'fork.loops.adaptive.results.tooFew',
         '{{value}} {{unit}}, {{taken}} of {{needed}} readings',

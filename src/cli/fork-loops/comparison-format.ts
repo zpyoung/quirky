@@ -38,7 +38,9 @@ function formatMeasure(name: string, unit: string, measure: LoopComparedMeasure)
     return `${name} not measured${reason === null ? '' : `: ${reason}`}`
   }
   const range =
-    low === null || high === null ? `, ${readings} of ${needed} readings` : ` (${low} to ${high})`
+    low === null || high === null || low === high
+      ? `, ${readings} of ${needed} readings`
+      : ` (${low} to ${high})`
   return `${name} ${value} ${unit}${range}`
 }
 

@@ -35,7 +35,7 @@ function filesText({ state }: LoopCheckpointView['recovery']): string | null {
     case 'partial':
       return translate(
         'fork.loops.adaptive.results.filesPartial',
-        "Some of its files can't be restored."
+        'Not every file was saved with this result.'
       )
     case 'none':
       return translate('fork.loops.adaptive.results.filesNone', "Its files can't be restored.")
