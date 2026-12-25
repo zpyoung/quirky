@@ -129,6 +129,16 @@ const RESOURCES = [
     text: 'evaluator-rubric-canary'
   }
 ]
+/** Pi-Bolt's other formats that need no account, with where each keeps what the check compares. */
+const FORMATS = {
+  'openai-completions': ({ messages, tools }) => ({ list: messages, tools }),
+  'openai-responses': ({ input, tools }) => ({ list: input, tools }),
+  'mistral-conversations': ({ messages, tools }) => ({ list: messages, tools }),
+  'google-generative-ai': ({ systemInstruction, contents, tools }) => ({
+    list: [{ role: 'system', systemInstruction }, ...contents],
+    tools: tools.flatMap(({ functionDeclarations }) => functionDeclarations)
+  })
+}
 const NEVER_FOR_AGENTS = /human-only|evaluator|on-demand-content-canary/
 
 /** `reply` is the shared stand-in script: one tool call, then an answer. */
@@ -202,6 +212,28 @@ export function pinnedContextCases({ reply, untestedVersion }) {
         assert.ok(!chat.savedSessions().includes('quirky-context'))
         const row = (await chat.statusRows()).find((text) => text.startsWith('Pinned context: '))
         assert.match(row, /The last request held 3 pinned items, about \d+ tokens\./)
+      }
+    },
+    {
+      title: 'a repeat that comes late brings back no pin and takes away no goal',
+      async run(chat) {
+        await chat.decide('extension', ON)
+        await chat.start()
+        const removed = pin('pin-1', 'pin: removed')
+        const cleared = { kind: 'goal', id: 'goal-none', text: null }
+        changed(chat, removed)
+        changed(chat, { kind: 'unpin', id: 'pin-1', revision: '1' })
+        changed(chat, { kind: 'goal', id: 'goal-1', text: 'goal: first' })
+        changed(chat, cleared)
+        changed(chat, { kind: 'goal', id: 'goal-2', text: 'goal: second' })
+        changed(chat, removed)
+        changed(chat, cleared)
+        await chat.send('one')
+        assert.deepEqual(
+          holds(lastReceived(chat), 'pin: removed', 'goal: first', 'goal: second'),
+          [0, 0, 1]
+        )
+        await inspectorMatches(chat)
       }
     },
     {
@@ -298,6 +330,7 @@ export function pinnedContextCases({ reply, untestedVersion }) {
         changed(chat, { kind: 'goal', id: 'goal-1', text: 'goal: shared' })
         changed(chat, pin('pin-chat', 'pin: in both chats'))
         changed(chat, pin('pin-goal', 'pin: for the goal', { scope: 'objective' }))
+        changed(chat, pin('pin-kept', 'pin: kept', { scope: 'objective', required: true }))
         await chat.send('one')
         const original = lastReceived(chat)
         const fork = await chat.fork('forked-chat')
@@ -306,6 +339,23 @@ export function pinnedContextCases({ reply, untestedVersion }) {
         await fork.send('two')
         assert.equal(lastReceived(chat), original)
         await inspectorMatches(fork)
+
+        // Both still have the same goal, and its pins are each chat's own all the same.
+        changed(fork, { kind: 'unpin', id: 'pin-goal', revision: '1' })
+        changed(fork, {
+          kind: 'revise',
+          id: 'pin-kept',
+          revision: '1',
+          text: 'pin: reworded',
+          required: false
+        })
+        const ofTheGoal = ['pin: for the goal', 'pin: kept', 'pin: reworded']
+        await fork.send('two and a half')
+        assert.deepEqual(holds(lastReceived(chat), ...ofTheGoal), [0, 0, 1])
+        await inspectorMatches(fork)
+        await chat.send('two and three quarters')
+        assert.equal(lastReceived(chat), original)
+        await inspectorMatches(chat)
 
         changed(chat, { kind: 'unpin', id: 'pin-chat', revision: '1' })
         changed(fork, { kind: 'goal', id: 'goal-2', text: 'goal: the branch' })
@@ -357,6 +407,72 @@ export function pinnedContextCases({ reply, untestedVersion }) {
         assert.ok((await chat.statusRows()).some((row) => /1 item left out to save room/.test(row)))
       }
     },
+    {
+      title: 'a required resource too large to send leaves every other required entry in place',
+      chat: {
+        contextResources: () => [
+          { ...RESOURCES[0], id: 'res-huge', text: 'huge-resource '.repeat(15_000) },
+          { ...RESOURCES[0], id: 'res-large', text: `large-resource ${'y'.repeat(40_000)}` }
+        ]
+      },
+      async run(chat) {
+        await chat.decide('extension', ON)
+        await chat.start()
+        // As much of what grows on the way as a person can pin, in every scope.
+        const quoted = (id) => `${id} ${'"'.repeat(1_900)}`
+        for (const [id, scope] of [
+          ['quoted-1', 'workspace'],
+          ['quoted-2', 'workspace'],
+          ['quoted-3', 'chat'],
+          ['quoted-4', 'chat']
+        ]) {
+          changed(chat, pin(id, quoted(id), { scope, required: true }))
+        }
+        await chat.send('one')
+        const context = await inspectorMatches(chat)
+        assert.deepEqual(reasons(context), {
+          'quoted-1': 'required',
+          'quoted-2': 'required',
+          'quoted-3': 'required',
+          'quoted-4': 'required',
+          'res-huge': 'too-large',
+          'res-large': 'required'
+        })
+        assert.equal(context.budget.overflow, 'too-large')
+        assert.ok(
+          (await chat.statusRows()).some((row) => /1 required resource too large/.test(row))
+        )
+      }
+    },
+    ...Object.entries(FORMATS).map(([api, read]) => ({
+      title: `the inspector tells the parts of a request in ${api} format apart`,
+      chat: { api, reply: () => ({ status: 400 }) },
+      async run(chat) {
+        await chat.decide('extension', ON)
+        await chat.start()
+        changed(chat, pin('pin-1', `pin: ${'p'.repeat(2_000)}`))
+        // The report and the request leave together, and either can arrive first.
+        await chat.send(
+          `said ${'s'.repeat(4_000)}`,
+          () => chat.inspect().lastRequest && chat.requests().length > 0
+        )
+        const { list, tools } = read(chat.requests().at(-1))
+        const instructions = list.filter(({ role }) => role === 'system')
+        assert.equal(instructions.length, 1)
+        const { lastRequest } = chat.inspect()
+        const { parts } = lastRequest
+        const about = (tokens, value) => {
+          const expected = JSON.stringify(value).length / 4
+          assert.ok(Math.abs(tokens - expected) < expected * 0.1, `${tokens}, not ${expected}`)
+        }
+        assert.equal(lastRequest.copies, 1)
+        assert.equal(lastRequest.tools, tools.length)
+        about(parts.system, instructions)
+        about(parts.tools, tools)
+        assert.ok(parts.conversation > 1_000 && parts.conversation < 1_400, parts.conversation)
+        assert.ok(parts.pinned > 500 && parts.pinned < 800, parts.pinned)
+      }
+    })),
     {
       title: 'resources reach the model by policy after a fork and a compaction, and no further',
       chat: { keepRecentTokens: 50, reply: orSummary, contextResources: () => RESOURCES },
@@ -428,7 +544,7 @@ export function pinnedContextCases({ reply, untestedVersion }) {
       }
     },
     {
-      title: 'what an agent pins waits for a person',
+      title: 'what an agent pins waits for a person, and nobody can pin a password',
       async run(chat) {
         const agent = { person: false }
         await chat.decide('extension', ON)
@@ -437,6 +553,16 @@ export function pinnedContextCases({ reply, untestedVersion }) {
         assert.equal(chat.change({ kind: 'goal', id: 'g', text: 'mine now' }, agent).ok, false)
         await chat.send('one')
         assert.equal(lastReceived(chat), null)
+        const withPassword = 'postgres://admin:hunter2secret@db.internal/prod'
+        for (const change of [
+          pin('dsn', `connect to ${withPassword}`),
+          pin('linked', 'see the page', {
+            source: { label: 'page', url: 'https://me:hunter2secret@example.com/a' }
+          })
+        ]) {
+          assert.deepEqual(chat.change(change), { ok: false, reason: 'looks-like-credential' })
+        }
+        assert.doesNotMatch(JSON.stringify(chat.inspect(agent)), /hunter2/)
         const [wish] = (await inspectorMatches(chat)).entries
         assert.deepEqual([wish.author, wish.reason], ['agent', 'suggested'])
         changed(chat, {

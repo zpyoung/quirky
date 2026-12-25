@@ -161,6 +161,7 @@ export default (pi) => {
  * `reportedVersion` makes the program name another version, as a release nobody tested would.
  * `released` is the manifest of an older Pi-Bolt plugin to use instead of this one.
  * `keepRecentTokens` is how much of the conversation a compaction leaves alone.
+ * `api` is the format of the model requests; in any but the default the model can only refuse them.
  * `contextResources` stands in for Project Resources: it answers a chat's resource entries.
  */
 export async function openHost(
@@ -173,6 +174,7 @@ export async function openHost(
     released,
     keepRecentTokens,
     contextResources,
+    api = 'anthropic-messages',
     contextWindow = 200_000,
     projectFiles = {}
   }
@@ -187,7 +189,7 @@ export async function openHost(
   const ownExtensions = folder('agent/extensions')
   const launchLog = path.join(root, 'launches')
   const program = path.join(bin, HARNESS_ID)
-  const standin = await startStandin(reply)
+  const standin = await startStandin(reply, { anyFormat: api !== 'anthropic-messages' })
   const extensionFile = path.join(rootDir, 'extension/index.mjs')
 
   writeFileSync(extensionFile, extension)
@@ -223,7 +225,7 @@ export async function openHost(
         standin: {
           baseUrl: standin.url,
           apiKey: STANDIN_KEY,
-          api: 'anthropic-messages',
+          api,
           models: [model]
         }
       }
