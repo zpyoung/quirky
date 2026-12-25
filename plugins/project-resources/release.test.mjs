@@ -407,6 +407,28 @@ test('the packed plugin keeps entries and collections per scope across a restart
   })
   assert.equal(refusedPreset.code, 'invalid_argument')
 
+  const { value: checks } = await call('resources.save', scopes[1], {
+    target: { kind: 'snippet', text: 'Run the checks' }
+  })
+  const source = { id: checks.entry.id, expectedBindingRevision: 1 }
+  assert.equal((await call('inputs.freeze', scopes[1], source)).code, 'people_only')
+  const shareChecks = { id: source.id, expectedRevision: 1, visibility: 'agents' }
+  assert.equal((await call('resources.share', scopes[1], shareChecks)).ok, true)
+  const { value: frozen } = await call('inputs.freeze', scopes[1], source)
+  assert.deepEqual([frozen.status, frozen.copy.state], ['saved', 'kept'])
+  const checksGone = { id: source.id, expectedRevision: 2 }
+  assert.equal((await call('resources.unlink', scopes[1], checksGone)).ok, true)
+  const copy = { id: frozen.copy.id }
+  assert.equal((await call('inputs.read', scopes[1], copy)).value.text, 'Run the checks')
+  assert.equal((await call('inputs.read', scopes[0], copy)).code, 'not_found')
+  assert.equal((await call('inputs.delete', scopes[1], copy)).value.status, 'deleted')
+  const { value: copies } = await call('inputs.list', scopes[1])
+  assert.deepEqual(
+    copies.items.map(({ id, state, hasResource }) => [id, state, hasResource]),
+    [[copy.id, 'deleted', false]]
+  )
+  assert.equal((await call('inputs.read', scopes[1], copy)).value.text, null)
+
   const { items, placements } = (await call('resources.list', scopes[0])).value
   const [entry] = items
   const change = { id: entry.id, expectedRevision: entry.revision }

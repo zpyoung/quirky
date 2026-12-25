@@ -9,6 +9,7 @@ export type ResourceContext = Pick<
   | 'fileReferences'
   | 'captures'
   | 'requests'
+  | 'sourceSnapshots'
   | 'projectActivity'
   | 'availability'
 > & {

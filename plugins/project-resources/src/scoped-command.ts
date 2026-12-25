@@ -33,12 +33,14 @@ export type CommandResult =
         | RefusalCode
         | 'revision_conflict'
         | 'placements_changed'
+        | 'partial_source'
         | 'read_only'
         | 'unsupported_version'
       message: string
       current?: Revised
       placements?: Placement[]
       associations?: LinkedPlace[]
+      omitted?: Record<string, number>
     }
 export const confirmedUses = {
   /** The memberships the user was shown. Any other one stops the change. */
@@ -78,6 +80,17 @@ export class PlacementsChanged extends Error {
     this.name = 'PlacementsChanged'
     this.placements = placements
     this.associations = associations
+  }
+}
+
+/** A folder can only be copied without some of its files, and nobody agreed to that yet. */
+export class CopyIsPartial extends Error {
+  readonly omitted: Record<string, number>
+
+  constructor(omitted: Record<string, number>) {
+    super('Some files of this folder cannot be copied.')
+    this.name = 'CopyIsPartial'
+    this.omitted = omitted
   }
 }
 
@@ -122,6 +135,10 @@ function refusalOf(error: unknown): CommandResult {
       placements: error.placements,
       associations: error.associations
     }
+  }
+  if (error instanceof CopyIsPartial) {
+    const { message, omitted } = error
+    return { ok: false, code: 'partial_source', message, omitted }
   }
   if (error instanceof UnsupportedStoreVersion) {
     return { ok: false, code: 'unsupported_version', message: error.message }

@@ -2,8 +2,9 @@
 
 First-party API 2 plugin that keeps links, tracker items, text snippets, files and folders with a
 project or folder after its temporary workspaces are gone, and organizes them into ordered collections.
-It stores references and the user's own text only. It never copies or changes the original, a
-workspace's linked items or the `quirky reference` commands.
+It stores references and the user's own text, and an [exact copy](#exact-copies) of an item only when
+the user asks for one. It never changes the original, a workspace's linked items or the
+`quirky reference` commands.
 
 ## Where records live
 
@@ -283,6 +284,41 @@ start, and has no way to start, check or cancel one.
 
 This needs `sessions:manage`, so everyone who had the plugin before is asked to allow it again.
 
+## Exact copies
+
+`inputs.freeze` copies the text of a resource as it is at that moment, for work that must get exactly
+that text. Only a resource that agents can use is copied, and only from the desktop app of the owning host.
+
+| Resource                                        | Text                                                                |
+| ----------------------------------------------- | ------------------------------------------------------------------- |
+| File, lines or folder in a project or workspace | What the host's source snapshot of the working files reads          |
+| Snippet, or a chat or artifact with kept text   | The text that is stored                                             |
+| Issue or decision of `quirky.issues`            | What that plugin's `captures.export` answers                        |
+| Anything else                                   | None. It answers `copy_reference_only`, and no other owner is asked |
+
+A copy holds up to 24,000 characters and 40,000 bytes, counted with the `| ` that marks each line for a
+worker. A larger one is refused and never cut. So is text that holds a known credential format, isn't plain
+text, or changed while it was read. A Git file also records its commit and whether it
+differed from it, or that nobody could tell.
+
+A folder becomes one text with a heading before each file, which gives its path and how many lines follow.
+When files can't be copied, the answer is `partial_source` with `omitted`, the count for each reason. Nothing
+is saved until the user agrees to that number in `accept`. Files that Git ignores don't count.
+
+Each copy has a `revision` and a `digest` over a random salt and the text, so a digest can't confirm a guess at
+a short text. The same content of the same source is one copy, and copying it again keeps it for longer. Any
+other content is a new copy, and the earlier one stays as it was.
+
+A copy lasts 90 days, and a project holds up to 200. It stays when its resource is removed. It is withdrawn for
+good when the resource is kept to people or the project is taken back from this plugin. After its last day
+nobody gets the text, and the next time the store is opened it is erased. Deleting a copy erases it at once.
+The digests stay in both cases.
+
+A paired device sees the name, dates and state of a copy, and how many loops and runs opened it. It never gets
+the text, a digest, a revision or where the copy came from.
+
+Copying files needs `sourceSnapshots:read`, so everyone who had the plugin before is asked to allow it again.
+
 ## Workspace presets
 
 A preset is a named, ordered list of saved resources, blank terminals and agents that belong together, such as
@@ -518,6 +554,10 @@ preset is opened, continued and given its terminals by the `runId` of its previe
 | `presets.resume`        | `runId`, `stepId?`, `choice?`                                                      | the run                                                                    |
 | `presets.startTerminal` | `runId`, `stepId`, `reviewed`                                                      | the run                                                                    |
 | `presets.run`           | `runId`                                                                            | the run, with the state of every step                                      |
+| `inputs.freeze`         | `id`, `expectedBindingRevision`, `workspaceId?`, `accept?`                         | `{status, copy}`, `saved` or `exists`                                      |
+| `inputs.list`           | `resourceId?`, `limit?`, `cursor?`                                                 | `{items, total, usable, nextCursor}`, newest first                         |
+| `inputs.read`           | `id`                                                                               | `{id, state, text}`, desktop only                                          |
+| `inputs.delete`         | `id`                                                                               | `{status, copy}`                                                           |
 
 Results are `{ok: true, value}` or `{ok: false, code, message}`. A stale `expectedRevision` returns
 `revision_conflict` with the `current` record and writes nothing. Repeating an `operationId` applies

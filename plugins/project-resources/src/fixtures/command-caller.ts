@@ -78,6 +78,12 @@ export function prepareResourceCommands() {
       verify: Mock<ResourceContext['requests']['verify']>
       send: Mock<ResourceContext['requests']['send']>
     }
+    snapshots: {
+      open: Mock<ResourceContext['sourceSnapshots']['open']>
+      list: Mock<ResourceContext['sourceSnapshots']['list']>
+      read: Mock<ResourceContext['sourceSnapshots']['read']>
+      close: Mock<ResourceContext['sourceSnapshots']['close']>
+    }
     liveResources: {
       open: Mock<ResourceContext['liveResources']['open']>
       subscribe: Mock<ResourceContext['liveResources']['subscribe']>
@@ -112,6 +118,7 @@ export function prepareResourceCommands() {
     files: { pick: vi.fn(), inspect: vi.fn(), open: vi.fn() },
     captures: { read: vi.fn(), confirm: vi.fn(), open: vi.fn() },
     requests: { verify: vi.fn(), send: vi.fn() },
+    snapshots: { open: vi.fn(), list: vi.fn(), read: vi.fn(), close: vi.fn() },
     liveResources: { open: vi.fn(), subscribe: vi.fn(), next: vi.fn(), release: vi.fn() },
     resourceViews: { open: vi.fn() },
     projectActivity: { sessions: vi.fn(), decisions: vi.fn(), open: vi.fn() },
@@ -140,6 +147,12 @@ export function prepareResourceCommands() {
     host.captures.confirm.mockReset().mockResolvedValue({ status: 'gone' })
     host.captures.open.mockReset().mockResolvedValue({ result: 'opened' })
     host.requests.send.mockReset()
+    host.snapshots.open
+      .mockReset()
+      .mockResolvedValue({ status: 'unavailable', reason: 'not_found' })
+    host.snapshots.list.mockReset()
+    host.snapshots.read.mockReset()
+    host.snapshots.close.mockReset().mockResolvedValue({ closed: true, usage: null })
     host.liveResources.open.mockReset()
     host.liveResources.subscribe.mockReset()
     host.liveResources.next.mockReset()
@@ -202,6 +215,7 @@ export function prepareResourceCommands() {
       fileReferences: { ...host.files, cite: vi.fn(), openCited: vi.fn() },
       captures: host.captures,
       requests: host.requests,
+      sourceSnapshots: host.snapshots,
       liveResources: host.liveResources,
       resourceViews: host.resourceViews,
       projectActivity: host.projectActivity,

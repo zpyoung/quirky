@@ -4,7 +4,7 @@ import { z } from 'zod'
 import type { RefusalCode } from './reference-refusal'
 
 /** As a worker gets it, so an answer and a stage brief both have room for more than the copy. */
-const MAX_CHARACTERS = 24_000
+export const MAX_COPY_CHARACTERS = 24_000
 export const MAX_COPY_BYTES = 40_000
 
 const count = z.int().nonnegative()
@@ -50,7 +50,8 @@ export const frozenSourceSchema = z.strictObject({
 export type FrozenSource = z.infer<typeof frozenSourceSchema>
 
 /** `revisionOf` names the source without a digest, because a plain one would confirm guesses. */
-export type CopiedText = { source: FrozenSource; revisionOf: string; label: string; text: string }
+export type CapturedText = { source: FrozenSource; revisionOf: string; text: string }
+export type CopiedText = CapturedText & { label: string }
 
 export type FrozenInputState = 'kept' | 'expired' | 'deleted' | 'withdrawn'
 export type FrozenInput = {
@@ -92,7 +93,7 @@ export function textProblem(text: string): RefusalCode | null {
     return 'copy_unreadable'
   }
   const delivered = asSavedData(text)
-  return delivered.length > MAX_CHARACTERS ||
+  return delivered.length > MAX_COPY_CHARACTERS ||
     Buffer.byteLength(JSON.stringify(delivered)) > MAX_COPY_BYTES
     ? 'copy_too_large'
     : null
