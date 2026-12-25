@@ -160,6 +160,30 @@ pipeline runs until the provider lists it. Both plugins need a grant for the pro
 not from that `null`. Late usage changes a run's cost without an event or a new revision, so list
 the runs again to see it. The [Evaluations plugin](../../plugins/evaluations/README.md) does both.
 
+To follow one run instead of polling, declare a `liveResourceReads` entry for
+`quirky.pipelines`. This is opt-in. The three routes above stay as they are, and starting or
+stopping work still goes through `runs.start`, `operations.get` and the other request routes.
+
+| Type         | Key                 | Holds                                        | Consumer                   |
+| ------------ | ------------------- | -------------------------------------------- | -------------------------- |
+| `run`        | the run ID          | The run and a summary of each stage, costs   | `lab.run-history`          |
+| `run-status` | the run ID          | The same without costs                       | `quirky.project-resources` |
+| `run-stage`  | `<runId>.<ordinal>` | One stage's gates, checks, sessions and cost | `lab.run-history`          |
+
+- `run` and `run-status` have one record named `run` and one `stage.<ordinal>` per stage. A
+  change carries only the records that changed. `totals` counts everything a stage has.
+- `run-stage` lists 50 checks, sessions and decisions and 100 gates a page, oldest first. Add
+  `.1` to the key for the second page, `.2` for the third and so on. A page past the end is `missing`.
+- `lastEventId` on the `run` record is a `runs.changes` cursor, so a reader can go back to polling
+  without missing an event.
+- A late cost moves `run` and `run-stage` even when the run ended long ago, and so does a later run
+  that resumes one of its agent sessions. Neither moves `run-status`, and nothing in that type says
+  that costs exist.
+- While costs are incomplete, `coverage.missing` names `cost.micros`. When usage hasn't been read
+  for five minutes, `health` is `degraded` with the reason `usage_late`.
+- Paired devices can read `run` and `run-status`. They can't read `run-stage`, because check
+  output can name files on the host.
+
 ### Reading ownership
 
 The optional [Ownership plugin](../../plugins/ownership/README.md) provides `lookup`, version 1, through
@@ -656,19 +680,147 @@ const runSummary = defineHarnessModule({
 export default harnessExtension([runSummary])
 ```
 
-| Call         | Delivery                                                                                                                                                       |
-| ------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `showStatus` | Display only. It uses Pi's own status, which [chat views read](#chat-views), and sends Quirky nothing.                                                         |
-| `request`    | A question with a deadline of up to 30 seconds. It rejects with a code such as `expired`, `module-off` or `disconnected`.                                      |
-| `report`     | A fact Quirky stores before it confirms it. It is sent again under the same id until then, and stored once. One that waits too long shows in the status strip. |
-| `onCommand`  | Something Quirky asks for. Quirky stores it before it sends it. Until it is answered, a row in the chat says so, after a restart too.                          |
+| Call         | Delivery                                                                                                                                                                                                                                 |
+| ------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `showStatus` | Display only. It uses Pi's own status, which [chat views read](#chat-views), and sends Quirky nothing.                                                                                                                                   |
+| `request`    | A question with a deadline of up to 30 seconds. It rejects with a code such as `expired`, `module-off` or `disconnected`.                                                                                                                |
+| `report`     | A fact Quirky stores before it confirms it. It is sent again under the same id until then, and stored once. One that waits too long shows in the status strip.                                                                           |
+| `hook`       | An answer to a Pi hook that waits for one, such as `context` or `tool_call`. Pi goes on without it if the module is off or fails. Only a module that can make changes uses it.                                                           |
+| `onCommand`  | Something Quirky asks for. Quirky stores it before it sends it. Until it is answered, a row in the chat says so, after a restart too.                                                                                                    |
+| `offerTool`  | A tool for the model, there from the next run while its module is on. A tool that already has the name keeps it, and `onNameTaken` runs instead. `isUseful` leaves it out of a run, and `isOptional` lets `tool-selection` hold it back. |
+
+`request` is answered afresh each time, so never treat an answer as a permission. `tools` is Pi's own
+way to register tools and commands and to choose which ones are on. It keeps working while the
+module is off, so undo your changes in `onTurnedOff`. `setActiveTools` is saved in Pi's session and
+outlasts the extension; to hide a tool only while the module runs, return it from a tool's
+`prepareLoadout`. Pi waits up to three seconds for a promise that `on` or `onConnected` returns,
+and holds a message no longer than that for all modules together.
+
+Quirky adds an offered tool as a run starts, so a tool other extensions add before that keeps its
+name. Pi runs the tool of the extension it loaded first, which is Quirky's, and reports no clash. A
+tool added under the same name later stays hidden until Pi starts without Quirky's.
 
 After a reconnect, Quirky sends an unanswered command again if its contract says `repeat: 'safe'`.
 Otherwise it only asks what became of it.
 
+`bridge.on` also passes Pi's read-only session tree and abort signal. `keep` holds one object across a
+reload of the extension, `runs()` is the number of the current agent run, and `toolNames()` lists the
+tools Pi has registered. `offeredTools()` lists the ones from the `offerTool` of each module that is on, and `optionalTools()` those of them that a task may do without.
+
+`pinned-context` is the module that adds text to requests. Quirky keeps the pins, picks what fits and hands
+over one block of text for each request; the module adds it through `context` and reports what it
+finds in `before_provider_request`: entry ids, counts, a SHA-256 of the block and estimated sizes, never
+the request itself. `src/shared/chat-context/chat-context.ts` holds its types. A host can give it
+[resources](../../src/shared/chat-context/chat-context.ts) through `contextResources`; Quirky doesn't
+yet, and a `human-only` one is shown to people and never reaches an agent. Text and entries travel in
+one bridge message, so a required resource that doesn't fit in it is left out and the inspector says so.
+
+#### What a chat may read
+
+`tool-selection` offers a chat the tools of other plugins. A tool is offered when its plugin is on and
+granted to the chat's project or folder, and the plugin's manifest lists it in both `avatarActions`
+and `avatarReadActions`. Quirky takes the project from the chat, never from the extension, and
+checks all of it again on every call. The extension asks what is granted before each message, so a
+change counts from the next one. A tool that isn't a declared read is named but never offered.
+
+#### Questions about code
+
+`language-tools` asks Quirky about TypeScript and JavaScript. It can send four fixed questions, never a
+language server's own messages, and the workspace comes from the chat. Chats use the same servers as
+plugins with [`languageNavigation`](#language-navigation), through leases of their own.
+
+- **`useful`** says whether the workspace has such code. The tools are offered only then.
+- **`before-edit`** keeps, in memory, what a file holds right before the agent's first edit of it, for up to 16 files.
+- **`ask`** answers for a name on a line: `symbol`, `definition`, `references` or `implementations`. The answer has
+  the file's SHA-256 as its `version`, the positions, how many were `omitted` and why it is `partial`.
+- **`check`** lists the compiler errors of up to 8 files, `introduced` apart from `existing`. `compared` says whether
+  the two could be told apart `fully`, `partly` or not at all. An `automatic` one checks nothing in a workspace
+  that is too much for a server.
+
+An answer has at most 100 locations and 24 KiB, which the files of a check share.
+
+An answer is about the text that is in the file when it arrives; an older one is asked again. `unavailable` comes
+with a `reason` and never means that there is nothing to find. Turning the module off, a cancel or the end
+of the process drops the questions under way and gives the servers back.
+
+#### Output a request leaves out
+
+`shorter-output` shortens tool output in `before_provider_request`, after it asked Quirky to `keep` the
+original. It puts new text only into the tool results it chose, checks that every other part of the
+conversation is the same and that each result still answers its call, and otherwise answers nothing,
+so Pi sends the request it built. It knows the formats of `request-parts.ts`.
+
+- **`keep`** takes an original in pieces and answers `kept: true` once Quirky has it whole and its SHA-256
+  matches. The chat and workspace come from the connection, never from the message.
+- **`recall`** answers `kept`, `expired`, `unknown` or a `list`. A `kept` answer names the lines it
+  holds, the revision, and the revision that superseded it.
+- **`terms`** says which compacted conversations the running build has been shown to handle. Without
+  `extension-signed-compaction` in its report, a request with a provider's own compaction is left alone.
+
+Its place in `harnessExtension([...])` is before `pinned-context`, whose report describes the
+request as it is sent. A module that changes requests goes before it too.
+
 To add a module, write its contract, its handlers in
 `src/main/pi/harness-bridge/host-modules.ts`, its message types in the SDK's `harness-bridge.d.ts`,
 and its code in the plugin's `src/extension/`.
+
+#### Reports from a tool
+
+The `present` module lets the model show one short report in its own chat. Its tool asks Quirky to
+`publish` a title, a plain summary and typed sections: `metrics`, `table`, `comparison`, `code`,
+`status` or `files`. Quirky checks every field, writes the summary as an ordinary reply and draws
+the sections with the same nodes as `quirky view`, in the built-in view and plugin views. A phone
+shows the summary and says to open the view on desktop, unless the report asks for a choice: that one
+it shows as a card. A report can't hold HTML, links, task boxes, fields, buttons of its own or
+anything that runs, and nothing is written to the workspace.
+
+- **Asked twice, shown once.** The view's id comes from the chat, the tool call and the report, in
+  the model's own form or as Pi changed it to fit the tool's schema. A report that is kept current is
+  named after the request instead of the call. A `publish` that got no answer
+  can be sent again, and `receipt` says whether it arrived.
+- **A receipt** names the chat, the view, its revision and its template. It holds in that chat only.
+- **Templates** such as `report.v1` keep their meaning. A new look gets a new id.
+- **Coding templates** take plain `data` instead of a summary and sections: `decision.v1`,
+  `review.v1`, `behavior-review.v1`, `plan.v1` and `benchmark.v1`. Quirky writes the summary from
+  the same rows, so both say the same: a word that Markdown would draw as something else, such as
+  `__init__.py` or `[x]`, goes in backticks. Each row keeps the id the model gave it. Unknown values,
+  partial or stale evidence and rows left out are said in words, and a comparison with a zero
+  baseline or different units gets no percentage.
+- **Kept current.** `progress.v1` takes only a title. Quirky fills it in from its own records of the
+  request: the checks, the work handed to other agents and how the agent's run stands. `benchmark.v1`
+  keeps the agent's numbers, and Quirky keeps the checks it names current. Each request has one card
+  of progress and one for each benchmark title, so showing it again changes it in place. Quirky
+  redraws a card at most twice a second, without a message to the agent, and goes on after a restart.
+  Your next message ends it, and so does turning the module off. `/compact` doesn't, nor does a
+  command that an extension answers without starting the agent, such as `/quirky-tools`, nor
+  Quirky's own request to continue after a restart. An ended card stays as it is, also after a
+  restart. A card you closed stays closed, and only the text above it says how the work ended. A fork
+  of the chat gets a copy that says it ended. Only Quirky writes in a card: `quirky view update` and
+  `patch` refuse one, and `close` works.
+- **Checks** in a report read as passed only when Quirky recorded that pass for the files as they
+  are now, and the agent isn't still correcting that check. Anything else is shown as what the agent
+  says, which includes a `status` section. Agent text that says "recorded by Quirky" is refused
+  anywhere but in quoted code.
+- **Choices.** For rows a person could choose from, `publish` also returns a `decision`: the
+  question and the ids of the rows shown. With `ask: true` beside the report, Quirky adds one form
+  under it: a single choice, or as many rows as wanted, with a box for changes or another answer.
+  Nothing is chosen at first, and choosing nothing is an answer too. The result then says
+  `asks: true`, and the agent ends its turn.
+- **The answer** is the person's next message, sent once by the same path as any other view's, also
+  after a restart or from two devices. When it reaches the model, the extension asks Quirky for its
+  record of it (`answer`) and puts that behind the message. Quirky reads the chosen ids from the
+  question it stored, and names the rows that weren't chosen. It has the agent ask first, in ordinary
+  text, when a chosen row needs one that wasn't chosen, when another agent asked, or when files or the
+  report changed since it was shown. Only a new order of the rows doesn't count as a change. Quirky
+  keeps what it said and repeats it for later requests, also after a restart. A tool's output or the agent's own words are never an answer.
+  A choice marks no check as passed and answers no permission request. Pi-Bolt's tools run with full
+  access and Quirky doesn't hold them to the choice, which the record says as well.
+- **Without a form**, the report stays as it is without `ask`, and the tool tells the model to ask
+  once in ordinary text. This is so in an older Quirky, in a chat that doesn't take answers from
+  cards, and for more rows than one form can hold.
+- **Where it can't be shown**, the tool tells the model to answer in text: the module is off, the
+  chat's host is older or doesn't answer, or another tool is already named `present`. Pi-Bolt's own
+  view shows the name clash in its status strip.
 
 ### Chat views
 
@@ -709,8 +861,8 @@ The [type declarations](../../src/packages/plugin-sdk/chat-view.d.ts) describe e
 - **Pieces** draw what the built-in view draws: `ChatHeader`, `ChatTimeline`,
   `ChatTimelineItem`, `ChatComposer`, `ChatRequestCard` and `ChatSubagentList`.
 
-The timeline answers approvals where they happened but only records a question, so draw a
-`ChatRequestCard` for each pending question, as the starter does.
+The timeline answers approvals and decision cards where they happened but only records a question,
+so draw a `ChatRequestCard` for each pending question, as the starter does.
 
 The kit doesn't say whether a chat is still loading its history, so an empty `items` list
 doesn't mean the chat is new. Don't draw an empty-chat message from it.
@@ -756,7 +908,7 @@ the view follows light and dark. Quirky's utility classes aren't part of the kit
 shared with the built-in view. A view that draws its own loses them when the chat switches
 views, including after a crash.
 
-- **Your own timeline** also loses turn folding, turn footers and the approval cards.
+- **Your own timeline** also loses turn folding, turn footers, and the approval and decision cards.
 - **Your own composer** has only `useChatSend`, which sends text. Attachments, commands and
   the model picker are part of `ChatComposer`.
 
@@ -1055,8 +1207,9 @@ again when asked. Your lease outlives it.
 `typescript` and `javascript` are supported and share a server. It uses the TypeScript that ships
 with Quirky, not the project's own, and never loads language service plugins or runs code from the
 workspace. `configuration` names a project file such as `packages/app/tsconfig.json`. Without it, the
-host uses `tsconfig.json` or `jsconfig.json` at the workspace root. If the root file only lists
-`references`, name the project you want.
+host uses `tsconfig.json` or `jsconfig.json` at the workspace root. If that file leaves the document
+out, the first project it lists in `references` that has it is used, and the answer's
+`configuration` names that one.
 
 `document` is `{ relativePath, contentDigest, overlayVersion? }`: the SHA-256 of the bytes you read
 and, for an unsaved buffer, its version. If the file or buffer no longer matches, the answer is
@@ -1077,9 +1230,10 @@ missing:
 - `unresolved_imports`: an import leads nowhere, often because dependencies aren't installed or are
   linked from outside the workspace.
 - `configuration_errors`: the project file has mistakes.
-- `outside_configuration`: the project file doesn't include the document.
+- `outside_configuration`: neither the project file nor one it refers to includes the document.
 - `overlay_omitted`: a buffer belongs to a file that is left out by design.
-- `unreadable_source` or `file_limit`: some source couldn't be listed or read.
+- `unreadable_source` or `file_limit`: some source couldn't be read, or there are over 20,000 script and
+  JSON files. The document and the project files are read even then.
 - `result_limit`: `omitted` results didn't fit. An answer holds up to 200 results or 48 KiB.
 
 A lease lasts 30 to 900 seconds (300 by default), and each query and update extends it by that time.
@@ -1214,7 +1368,8 @@ resource every two and a half minutes to renew the reader's access.
 - A `change` holds whole changed records and removed IDs since `base`. The revision may skip numbers,
   because several changes to one record can be sent as one. With nothing changed, it only
   refreshes the condition below.
-- `closed` ends a view. Only `next` returns it.
+- `closed` ends a view. It comes from `next`, or to a paired device, which also gets `released` when
+  the host lets go of its stream. It can then subscribe again.
 
 Send state this way, not events that must each be seen. Keep ordered history and command receipts in
 the provider's own requests.
@@ -1238,6 +1393,48 @@ the same handler. Dropping a version refuses those readers with `unsupported_ver
 `steps.name` covers each step. The host refuses the whole frame if a record has any other field, so a
 new field can't reach a reader of an older version. A new field needs a new schema version.
 
+#### Paired phones and desktops
+
+A paired device can follow the same resource over its existing connection to the host. No plugin
+code, asset or worker access goes with it. Mark each version that may leave the host:
+
+```json
+"versions": [
+  { "schema": 1, "fields": ["title", "status"], "paired": true },
+  { "schema": 2, "fields": ["title", "status", "cost.micros"] }
+]
+```
+
+The device also says which schema versions it can show, and gets the newest one that it, the reader
+and the provider share. Without a `paired` version it gets `no_paired_version` and no data, and with
+none it can show, `unsupported_version`. Put no local paths or
+secrets in one. The host replaces those it recognizes with `[redacted-path]` or `[redacted-secret]`,
+and lines over 4,096 characters with `[redacted-long-line]`, but it can't recognize all of them.
+
+The device names the reader plugin whose `liveResourceReads` it uses. Before each frame the host
+checks both plugins' access, that the device is still paired with the same credential, and that the
+owner gave it the project for that reader in `QUIRKY_PLUGIN_DEVICE_SCOPES`. A client can name a
+worktree or folder workspace instead of the project, and the host finds its project.
+
+Hosts that support this advertise `plugins.live-resources.v1`:
+
+| Method                              | Purpose                                                          |
+| ----------------------------------- | ---------------------------------------------------------------- |
+| `plugins.liveResources.subscribe`   | Opens or resumes a stream, and replaces one with the same handle |
+| `plugins.liveResources.acknowledge` | Asks for the next frame and renews the 45-second lease           |
+| `plugins.liveResources.release`     | Ends a stream                                                    |
+
+The host sends one frame at a time, so a slow link gets fewer frames and never a queue. A device can
+hold eight streams and a host 24, and a frame can have 768 KiB. After a disconnect the host keeps the
+view until the lease ends. A device then continues from its cursor only if its last frame's `grant`
+still matches, which covers the device, its credential, both plugins and their grants, the resource,
+version and fields. Otherwise it drops its view and gets a new snapshot. A cursor or `grant` never
+gives access.
+
+`PairedResourceFollower` in `src/shared/plugins/paired-resource-follower.ts` is the client side. It
+reports `unsupported_host` for an older host and the reason when there is no stream, so the client can
+use the read path it had before.
+
 #### Saving a reference
 
 Save `frame.address`, never the view or its cursor. It holds the host, provider, project, type,
@@ -1253,7 +1450,9 @@ keyspace, key and schema version. It grants nothing, and opening it checks today
 
 Keys must be opaque IDs that you never reuse within a keyspace, and never titles or paths. Two
 addresses name the same resource when `resourceIdentity` is equal, which ignores the schema version.
-Collections, labels and notes belong to the plugin that saved the reference.
+Collections, labels and notes belong to the plugin that saved the reference. To show a resource as a
+card in chat, and what to show when it can't be read, see
+[cards about a resource](chat-views.md#cards-about-a-resource-and-what-may-be-saved).
 
 A host without the contract refuses the manifest with `unsupported_contract: liveResources@1` before
 your worker starts. `@quirky/plugin-sdk/live-resources-fixtures` exports a saved address and data-only
@@ -1333,11 +1532,21 @@ An API 2 worker can also declare the following project-scoped contracts alongsid
   two-option questions. With a `floor`, only the owner at the desktop or on their
   phone can answer. `informational: true` (needs `ownerApprovals.updates@1`) posts a
   notice that nobody answers. When the host offers `ownerApprovals.occurredAt@1`, pass
-  `occurredAt` (epoch ms) so the row shows when the reported event happened. The host keeps pending approvals and resolutions in memory,
-  so resubmit every open `correlationId` when your worker activates: an item still shown
-  is re-attached without a second alert, and it can't be answered until you do. A cursor
-  from before a restart reads from the start, and only the newest 500 resolutions per
-  plugin are kept.
+  `occurredAt` (epoch ms) so the row shows when the reported event happened. The host keeps
+  unanswered approvals in memory, so resubmit every open `correlationId` when your worker
+  activates: an item still shown is re-attached without a second alert, and it can't be
+  answered until you do. A cursor from before a restart reads from the start. An accepted
+  answer is stored until you have it, including across a restart. When the host offers
+  `ownerApprovals.acknowledge@1` (check `context.contracts`; no `requires` entry is needed),
+  call `changes` with `acknowledges: true`, commit each answer to your own storage, then
+  `acknowledge` its `deliveryId`. Delivery is at least once: the same `deliveryId` comes back
+  until you acknowledge it, so applying it twice must change nothing. `reset: true` means
+  your cursor no longer applied and the page starts from the oldest answer. Without
+  `acknowledges`, reading past an answer confirms it. At 500 unconfirmed answers, a new
+  question fails with `owner_approvals_backlog`. Resubmitting an answered question with
+  different options or a different floor discards the answer and asks again. Disabling or
+  uninstalling your plugin, or removing the project, discards it too. Other resolutions are
+  kept in memory, newest 500 per plugin.
   When the owner goes to an item's source from Needs you on the same desktop, the host
   opens your plugin's first `main` panel and calls `onPanelSlot` with
   `slotId: 'quirky:approval'`, the approval's `projectKey` and its `correlationId` as
@@ -1457,6 +1666,47 @@ execution snapshot contract behave as before. A required check with no result is
 `@quirky/plugin-sdk/check-results-fixtures` exports `CHECK_RESULT_FIXTURES`, data-only cases with
 their expected answers. Run them in each consumer.
 
+### A chat's checklist
+
+Quirky plans and judges the checks of a chat whose repository lists some under
+[`checks:` in quirky.yaml](../site/content/docs/model/quirky-yaml.mdx#checks). It never starts one: it
+recognizes the permitted commands the agent runs and reads CI for the chat's pull request. It writes
+the outcome as one `status` row with `presentation: 'verification-checks'`, a text that names every
+open item, and a `checklist` field (`VerificationChecklist`). A chat view gets the same value as
+`ChatViewItem.checklist`. A host that writes these rows has the `agent-session.checklist.v1`
+capability. Without it, a missing checklist says nothing about the chat's checks.
+
+- Only a `passed` item is closed. `openCount` counts every other one, and a behavior no check covers
+  is an item of its own, so a chat whose checks all passed can still have open items.
+- Item IDs (`check:<id>`, `requirement:<id>`, `policy:<name>`, `suggested:<hash>`) stay the same
+  across restarts and on every client. `revision` changes when anything the list says does.
+- `requirements.coverage` is `none` when nothing gave Quirky approved requirements, and `last-known`
+  when their source can't answer. `impact` is `unknown` when Quirky can't tell what changed, and then
+  every check is listed.
+- `correction` says how the one automatic correction of the chat's last request went, once its turn
+  has ended. `passed` means that the checks it was for pass on the final files and no other fails. It
+  is missing when Quirky didn't decide about one, and on an older host.
+- It says nothing about whether to deliver. Whatever owns delivery reads the results and decides.
+
+An extension reads both through the `check-plan` module. `request('checklist', {})` returns the list,
+and `request('check-evidence', { checkId })` returns one check's `expected` bindings and recorded
+`results` for `assessCheckResult`. Its `tests-linked` report names test files the agent wrote. That
+can add a check the repository permits, never a command, a status or a permission.
+
+The `check-correction` module asks `request('decide', { calls })` as a run is about to end. `calls`
+holds when each of the chat's model calls ended and what it cost, and Quirky adds up those of the
+request. The answer is `correct`, with the `message` to continue on and an `operationId`, or `finish`
+with a `reason`. A `correct` answer uses up the request's allowance before it is sent, so asking again
+gives `finish` with that `operationId`. Never send a `message` twice. Pi saves what a run would go on
+with even when the person stops it or writes first, and an extension that is off can't take that back.
+So save only a neutral note, send the `message` in its place, and save the `message` over the note
+with a `context_edit` once the model has answered it.
+
+`budget` in a `correct` answer is the working time and cost the request has left. Once it is used up,
+end the run before its next model call. Report each `progress` of the operation: `started` once the
+model gets the message, `overtaken` if a message came first, `not-continued` if the run ended without
+it for any other reason, and `time-limit` or `cost-limit` if you ended it for the budget.
+
 ### Current producers
 
 Pipelines maps a gate result in `plugins/pipelines/src/gates/gate-check-result.ts`. A review
@@ -1468,8 +1718,14 @@ pass is `unavailable` with `reviewer_pass_relayed`. A `draft-pr-open` result is 
 the member's own latest recorded one, so another member's failure doesn't supersede it. The host
 reports no digest of uncommitted files or folder contents, so only a clean Git checkout, read
 before and after the check, gets a known input. A dirty worktree or a folder is `unavailable`.
-The caller supplies `environment` and `grant`. The engine doesn't store or enforce these values
-yet. `src/shared/required-check-assessment.ts` reads them without Pi or Pipelines.
+The caller supplies `environment` and `grant`. The engine derives the environment from the member's
+host and the grant from the run's lease, stores each accepted result beside its gate result, and
+reassesses `required` earlier stages before another required stage, the last stage or a Draft PR
+stage passes. It never edits the stored result, and `runs_get` reports each stage's `applicability`
+separately. Only `stale` blocks: the stage waits on one owner card that says what changed.
+`unavailable` is recorded and doesn't block. Nothing is re-run. The same comparison runs before an
+owner's approval is applied.
+`src/shared/required-check-assessment.ts` reads these values without Pi or Pipelines.
 
 `sourceChanged` on an isolated execution snapshot also covers the contents of untracked,
 non-ignored files, including when `status.showUntrackedFiles` hides them. An untracked symlink is copied into the snapshot as a link, and only its
@@ -1490,8 +1746,9 @@ contract or grant, and stores nothing. Each engine keeps its own receipts. See t
 Save an `EffectIdentity` before you act. It names the effect (`kind`, `operationId`,
 `hostId`, `workspaceId`, `taskId`), digests its input, and records who authorized it and
 under which `policy`. Put IDs and digests in it, never tokens, prompts, commands or logs.
-`canonicalEffectInput(value)` gives JSON with sorted keys for you to hash. A folder
-workspace has `observedRevision: null`.
+Hash `canonicalEffectInput(value)` for the input digest. It is
+[canonical JSON](#canonical-json) that leaves out keys set to `undefined`. A folder workspace
+has `observedRevision: null`.
 
 `decideEffect({ stored, current, observed })` answers what to do:
 
@@ -1621,6 +1878,7 @@ repeated `dispatch` answers `not-reserved`, so nothing is sent twice.
 
 `summarizeBudget(state, allowanceId)` returns what was spent, held and left. The state carries
 `version: 1`; any other version is refused as `unsupported-version` and has no summary.
+`isCompleteQuality(quality)` says whether a cost is all of it: `reported` and `estimated` are.
 `@quirky/plugin-sdk/budget-reservations-fixtures` exports `BUDGET_FIXTURES`, data-only event
 sequences with their expected outcomes. Run them in each owner, through its own storage. An
 adaptive loop stores its budget in a ledger on the host and enforces it before each attempt
@@ -1643,9 +1901,10 @@ is bundled into your plugin and needs no contract, grant or minimum host.
 `@quirky/plugin-sdk/trajectory` is a portable event contract for what an agent run did: launches,
 model usage, tool calls, child work, edits, checks, compactions, interventions and settlements. It
 calls no host API and is bundled into your plugin, so it needs no contract, grant or minimum host.
-It collects and stores nothing. A Quirky host can store these events for its own agent sessions once
-a person turns on [Observe](../reference/trace-observation.md), but nothing in the desktop or phone
-app emits them yet. See the [types](../../src/packages/plugin-sdk/trajectory.d.ts).
+It collects and stores nothing itself. Quirky's host can make these events from
+[Pi-Bolt chats](#capture-from-pi-bolt), and a host can store events for its own agent sessions once a
+person turns on [Observe](../reference/trace-observation.md). Nothing connects the two yet, so no chat
+is collected. See the [types](../../src/packages/plugin-sdk/trajectory.d.ts).
 
 ### Events
 
@@ -1744,8 +2003,59 @@ same events give the same graph in any delivery order.
 Recovery fields are evidence. They don't say whether an interrupted operation may run again. Its
 owner decides that.
 
+`@quirky/plugin-sdk/trajectory-fingerprint` makes the project-local fingerprints: `trajectoryFingerprint`
+for an identifier, `trajectoryCallDigest` for a provider's call ID, `trajectoryInputFingerprint` for a
+tool's input, `trajectoryFileFingerprint` for a file and `trajectoryKeyDigest` to say which key was
+used. Each takes the project's secret key and needs Node.
+
 `@quirky/plugin-sdk/trajectory-fixtures` exports `TRAJECTORY_SCENARIOS` and `TRAJECTORY_READ_CASES`,
 synthetic data-only cases with their expected receipts, graphs and reads. Run them in each adapter.
+
+### Capture from Pi-Bolt
+
+The `trajectory` module of the [Pi-Bolt extension](#agent-extensions) observes tool calls, model
+requests, children, edits, compactions, retries and settlements. It sends Quirky identifiers, counts,
+fixed error classes and keyed fingerprints. Prompts, arguments, output, paths and error text stay in Pi.
+
+**Quirky collects nothing yet.** `src/main/trajectory-capture/trace-collection-gate.ts` always answers no,
+and no setting changes that. While it does, the module reads no event and sends only the question
+whether it may, and the chat's status strip says that Quirky isn't collecting. To open the gate, the
+consent policy has to return a grant for a host, workspace, chat and agent with:
+
+- `project`, an opaque token for the project
+- `fingerprintKey`, a random secret of 32 to 256 characters for that project, replaced when its traces
+  are deleted
+- `consumer`, which delivers through the `ingest` of Observe (`src/main/trace-observation`). Observe owns
+  consent, redaction, retention and deletion
+- `recordToolDetails`, if it wants each call's error class and input fingerprint, which version 1 events
+  have no field for. Observe doesn't redact or delete these yet
+
+Observe refuses an event without the scope handles its `openCollection` gives. The grant can't carry
+those yet, so opening the gate starts with adding them.
+
+The host reads the grant again for every delivery. Without one it drops the delivery, and the module
+forgets everything unsent. It keeps only the identities of calls and children that are still open, so
+their endings count once if collection starts again under the same key. A running chat learns of a new
+grant when it next starts a run without one, or connects again.
+
+Each delivery says which key its facts were made with. The host refuses any but the current one, so a
+running chat learns of a replaced key from its next delivery. It then drops what it holds, asks for the
+new key and starts a trace of its own under it.
+
+| Case                         | What the trace shows                                                                                                                                        |
+| ---------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Delivery                     | Batches of up to 32, sent again unchanged until the host answers. IDs stay the same.                                                                        |
+| A slow or missing consumer   | Pi never waits. The module holds up to 512 facts, then drops the oldest. Each leaves a hole in `sequence`, and the status strip shows how many.             |
+| A call whose ending got lost | The chat's stored result, from the source `quirky-host`. The harness's own ending replaces it.                                                              |
+| Pi's process ends            | Open calls and children end as `interruption`, unless the chat stored a result. An open turn is settled as the chat stored it.                              |
+| Collection paused in a turn  | The turn's settlement is partial, with `capture_started_late`. Calls and children open at the pause keep their identity.                                    |
+| An `Agent` call              | A child starts once the call reports progress or has run. A refused call has none.                                                                          |
+| An edit                      | One for each finished call of Pi's own `edit` or `write`. `write` doesn't say whether the file was new. What commands or other tools change isn't reported. |
+| A repeated call              | `retryOf` names a failed call with the same tool and input in the same turn, if no other call ran beside or after it. Else unknown until one succeeds.      |
+| A resumed or forked chat     | A resume keeps its attempt, which is the Pi session. A fork is a new attempt that names its parent.                                                         |
+| What Pi doesn't report       | An unknown, listed for each tested build in `config/scripts/pi-bolt-probe/trajectory-gaps`                                                                  |
+
+`src/main/trajectory-capture/` knows no agent. An adapter for another one sends it the same facts.
 
 ## Ownership lookup
 

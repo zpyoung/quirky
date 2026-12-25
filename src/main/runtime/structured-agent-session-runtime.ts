@@ -21,6 +21,7 @@ import {
   tearDownRuntime,
   type InstalledRuntime
 } from './structured-agent-session-runtime-teardown'
+import type { ChatContextResources } from '../native-chat/chat-context/chat-context'
 import { AgentSessionRecoveryCapsule } from './agent-session-recovery-capsule'
 import type { StructuredAgentCommandSettings } from '../native-chat/structured-agent-command-resolution'
 import {
@@ -66,6 +67,7 @@ import {
 import type { ClaudeCliFlagSupport } from '../claude/claude-cli-flag-support'
 import { migrateLegacyNativeChatVisualsFolders } from '../native-chat/native-chat-scratch-folder-migration'
 import { scheduleNativeChatVisualsSweep } from '../native-chat/native-chat-visuals-sweep'
+import { startKeptOutputSweeps } from '../pi/harness-bridge/kept-output-sweep'
 import type { WorktreePortBlock } from '../../shared/worktree/port-block-types'
 import { piDurableHome, sweepPiDurableChatFolders } from '../pi-durable/durable-session-storage'
 import { sweepSharedSkillBundles } from '../native-chat/shared-skills/shared-skill-bundle'
@@ -92,6 +94,8 @@ export type StructuredAgentSessionRuntimeDeps = StructuredAgentSessionTransportO
   claimKeyId: string
   resolveWorkspacePath: (workspaceId: string) => Promise<string>
   hasWorkingTerminalAgent?: (workspaceId: string) => Promise<boolean>
+  /** See `StructuredAgentSessionHostDeps`. */
+  contextResources?: ChatContextResources
   /** Unsaved text and editor saves in open windows; see `StructuredAgentSessionHostDeps`. */
   unsavedText?: HostUnsavedTextGateway
   /** The workspace's reserved port block; see `StructuredAgentLaunchSources`. */
@@ -145,6 +149,8 @@ export type StructuredAgentSessionRuntimeDeps = StructuredAgentSessionTransportO
   /** The agent-status store; see `StructuredAgentSessionHostDeps.statusSink`. */
   statusSink?: StructuredAgentSessionHostDeps['statusSink']
   conversationNaming?: StructuredAgentSessionHostDeps['conversationNaming']
+  /** See `StructuredAgentSessionHostDeps.takesViewAnswers`. */
+  takesViewAnswers?: StructuredAgentSessionHostDeps['takesViewAnswers']
   /** See `StructuredAgentSessionHostDeps.hasOpenDispatch`. */
   hasOpenDispatch?: StructuredAgentSessionHostDeps['hasOpenDispatch']
   chatAccounts?: StructuredAgentSessionHostDeps['chatAccounts']
@@ -409,6 +415,7 @@ async function installOnJournal(
     agents,
     recoveryCapsule: new AgentSessionRecoveryCapsule(deps.stateDirectory),
     journalDatabase,
+    ...(deps.contextResources ? { contextResources: deps.contextResources } : {}),
     claimKeyId: deps.claimKeyId,
     probeOwner: createStructuredAgentSessionOwnerProbe(deps.hostId),
     probeOwners: createStructuredAgentSessionOwnerProbes(deps.hostId),
@@ -430,6 +437,7 @@ async function installOnJournal(
     ...(deps.onSessionStatusChanged ? { onSessionStatusChanged: deps.onSessionStatusChanged } : {}),
     ...(deps.statusSink ? { statusSink: deps.statusSink } : {}),
     ...(deps.conversationNaming ? { conversationNaming: deps.conversationNaming } : {}),
+    ...(deps.takesViewAnswers ? { takesViewAnswers: deps.takesViewAnswers } : {}),
     ...(deps.hasOpenDispatch ? { hasOpenDispatch: deps.hasOpenDispatch } : {}),
     ...(deps.startupLimits ? { startupLimits: deps.startupLimits } : {}),
     ...(deps.onSessionTabHidden ? { onSessionTabHidden: deps.onSessionTabHidden } : {}),
@@ -501,6 +509,7 @@ async function installOnJournal(
     mounted.stopAtRestCommands()
     throw error
   }
+  const stopKeptOutputSweeps = startKeptOutputSweeps(journalDatabase, deps.logger)
   for (const listener of hostInstalledListeners) {
     try {
       listener()
@@ -517,6 +526,7 @@ async function installOnJournal(
       detachRoster()
       mounted.stopAtRestCommands()
       stopVisualsSweep?.()
+      stopKeptOutputSweeps()
       modelCatalog?.stop()
     }
   }

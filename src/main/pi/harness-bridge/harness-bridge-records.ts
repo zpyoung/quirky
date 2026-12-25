@@ -4,6 +4,7 @@
 import { createHash } from 'node:crypto'
 import type Database from '../../sqlite/sync-database'
 import type { JournalHostDatabase } from '../../native-chat/agent-session-journal/journal-host-database'
+import { KeptOutputs } from './kept-outputs'
 
 const SCHEMA = `
 CREATE TABLE IF NOT EXISTS journal_harness_events (
@@ -29,6 +30,9 @@ CREATE TABLE IF NOT EXISTS journal_harness_commands (
 /** Far above any real chat; past it an event is refused aloud rather than an old one dropped. */
 export const HARNESS_EVENTS_PER_CHAT = 5_000
 
+/** Enough for every question of a chat that a person may still answer. */
+const REMEMBERED_PER_NAME = 50
+
 export type HarnessEventRecord = {
   id: string
   module: string
@@ -47,11 +51,15 @@ function eventDigest({ module, name, turnId, payload }: HarnessEventRecord): str
 
 export class HarnessBridgeRecords {
   private prepared: Database.Database | null = null
+  /** The tool output a chat's requests left out. */
+  readonly keptOutputs: KeptOutputs
 
   constructor(
     private readonly database: () => JournalHostDatabase,
     private readonly eventLimit = HARNESS_EVENTS_PER_CHAT
-  ) {}
+  ) {
+    this.keptOutputs = new KeptOutputs(database)
+  }
 
   private db(): Database.Database | null {
     const database = this.database()
@@ -66,10 +74,12 @@ export class HarnessBridgeRecords {
     return db
   }
 
-  /** `conflict`: the id already names something else. Only `stored` is news. */
+  /** `conflict`: the id already names something else. Only `stored` is news. With `keepLatest` the
+   *  oldest events of that name make way for it. */
   addEvent(
     sessionId: string,
-    event: HarnessEventRecord
+    event: HarnessEventRecord,
+    keepLatest?: number
   ): 'stored' | 'duplicate' | 'conflict' | 'full' | 'unavailable' {
     const db = this.db()
     if (!db) {
@@ -99,7 +109,20 @@ export class HarnessBridgeRecords {
       JSON.stringify(event.payload),
       digest
     )
+    if (keepLatest !== undefined) {
+      db.prepare(
+        `DELETE FROM journal_harness_events WHERE session_id=? AND module=? AND name=? AND rowid NOT IN (
+           SELECT rowid FROM journal_harness_events WHERE session_id=? AND module=? AND name=?
+           ORDER BY rowid DESC LIMIT ?)`
+      ).run(sessionId, event.module, event.name, sessionId, event.module, event.name, keepLatest)
+    }
     return 'stored'
+  }
+
+  /** Keeps a host module's own value, read back as its event of that name. The first one stays. */
+  remember(sessionId: string, module: string, name: string, id: string, payload: unknown): void {
+    const event = { id: `${module}:${name}:${id}`, module, name, turnId: null, payload }
+    this.addEvent(sessionId, event, REMEMBERED_PER_NAME)
   }
 
   /** Every payload a chat's module reported under `name`, oldest first. */
@@ -155,5 +178,6 @@ export class HarnessBridgeRecords {
     const db = this.db()
     db?.prepare('DELETE FROM journal_harness_events WHERE session_id=?').run(sessionId)
     db?.prepare('DELETE FROM journal_harness_commands WHERE session_id=?').run(sessionId)
+    this.keptOutputs.forget(sessionId)
   }
 }

@@ -4,6 +4,7 @@ An adapter turns what one agent recorded into the
 [trajectory events](../readme/plugin-sdk.md#agent-trajectories) every reader understands.
 `src/shared/agent-trajectory/` has the adapter for saved Codex and Claude chats, and a conformance
 check for any adapter. Nothing in the app calls it yet. It stores nothing and changes no chat.
+[Pi-Bolt](#pi-bolt) has an adapter of its own.
 
 ## Read a journal
 
@@ -113,4 +114,30 @@ Each finding is `match`, `mismatch` or `unknown`. `unknown` is a signal you list
 you list one and report it anyway, that is a `mismatch`. The check also delivers the reads again and
 backwards, and looks for the private text. It knows no provider.
 
+If your agent edits files or starts child agents through tool calls, as Claude does, pass
+`alsoCalls: ['edit', 'child-outcome']` so those calls are expected too.
+
 `journalConformanceReads` has the same stories as Codex and Claude journal rows.
+
+## Pi-Bolt
+
+The `trajectory` module of the Pi-Bolt extension
+[reports while the chat runs](../readme/plugin-sdk.md#capture-from-pi-bolt).
+`config/scripts/pi-bolt-probe/run-trajectory-conformance.mjs` acts out the stories with each supported
+build and a stand-in model, and checks what the host's consumer received. CI runs it in
+`pi-bolt-compatibility.yml`. `trajectory-signals.mjs`, in the same folder, lists each signal per build
+like `JOURNAL_COVERAGE`. Three parts of it have different proof:
+
+- **Claimed or `unknown`:** the conformance run fails unless the build claimed exactly the signals listed
+  as `supported` or `partial`.
+- **`supported` or `partial`:** `run-trajectory-checks.mjs` fails unless the partial signals are those
+  whose field the build left unknown at least once. `child-outcome` is the exception. A trace can't
+  show a child it never noticed, so its `partial` is written by hand.
+- **Reasons:** written by hand. No check reads them.
+
+What else to know when you read a Pi trace:
+
+- Pi's edit and child are tool calls too, so its `success` story has four calls where the suite expects
+  two. The script accepts that one difference and no other.
+- A call that was stopped while it ran is an `interruption`. One that never began is a `cancellation`.
+- Pi estimates a cost from the model's price. Without a price the cost is unknown.

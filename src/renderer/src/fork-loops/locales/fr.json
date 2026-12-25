@@ -371,7 +371,8 @@
             "unknown": "inconnu"
           },
           "noOperations": "Rien n’a encore été dépensé.",
-          "omitted": "{{count}} entrées plus anciennes non affichées",
+          "omitted_one": "1 entrée plus ancienne non affichée",
+          "omitted_other": "{{count}} entrées plus anciennes non affichées",
           "changes": "Modifications des limites",
           "refused": "Refusé : {{detail}} ({{by}})",
           "granted": "{{detail}} ({{by}})",
@@ -545,7 +546,8 @@
           "claimed": "L’agent a dit : {{approach}}",
           "advice": "Conseil de Quirky. Il ne modifie pas la boucle.",
           "empty": "Aucune tentative enregistrée pour l’instant",
-          "omitted": "{{count}} tentatives plus anciennes non affichées",
+          "omitted_one": "1 tentative plus ancienne non affichée",
+          "omitted_other": "{{count}} tentatives plus anciennes non affichées",
           "title": "Tentatives",
           "timeUnknown": "temps non mesuré",
           "action": {
@@ -626,7 +628,8 @@
           "nextIteration": "La prochaine itération démarre.",
           "none": "Rien. Cette boucle est terminée.",
           "checkChange": "Quirky ne peut pas confirmer que la modification approuvée est allée au bout. Vérifiez les fichiers avant de reprendre.",
-          "acceptUsage": "Indiquez ce qu’il faut compter pour l’utilisation non mesurée, puis reprenez."
+          "acceptUsage": "Indiquez ce qu’il faut compter pour l’utilisation non mesurée, puis reprenez.",
+          "chooseResult": "Choisissez le résultat que vous préférez."
         },
         "unknownGoal": "Cette boucle utilise des réglages que cette version de Quirky ne peut pas afficher. Mettez Quirky à jour.",
         "preview": {
@@ -660,7 +663,11 @@
           "iterations_one": "1 itération",
           "iterations_other": "{{count}} itérations",
           "minutes_one": "1 minute d’exécution",
-          "minutes_other": "{{count}} minutes d’exécution"
+          "minutes_other": "{{count}} minutes d’exécution",
+          "alsoMeasures_one": "Mesure aussi {{name}} : exécute {{command}} une fois après chaque itération. {{better}}",
+          "alsoMeasures_other": "Mesure aussi {{name}} : exécute {{command}} {{count}} fois après chaque itération. {{better}}",
+          "picksResult": "Préfère le meilleur résultat dans cet ordre : {{names}}. Vous demande quand cela ne tranche pas.",
+          "asksResult": "Vous demande quel résultat préférer quand un chiffre s’améliore aux dépens d’un autre."
         },
         "read": {
           "failed": "Impossible de charger ceci depuis l’hôte.",
@@ -671,7 +678,8 @@
           "restores_other": "Restaurera {{count}} fichiers",
           "removes_one": "Supprimera 1 fichier",
           "removes_other": "Supprimera {{count}} fichiers",
-          "moreFiles": "{{count}} autres non affichés",
+          "moreFiles_one": "1 autre non affiché",
+          "moreFiles_other": "{{count}} autres non affichés",
           "file": {
             "restore": "Restaurer",
             "remove": "Supprimer",
@@ -767,6 +775,122 @@
           "notLowValue": "Rien n’indique encore que ce travail est peu utile.",
           "start": "Démarrez une autre tentative.",
           "hold": "Ne démarrez pas d’autre tentative."
+        },
+        "results": {
+          "tooOld": "La version de Quirky de cet hôte ne peut pas comparer les résultats. Mettez Quirky à jour sur l’hôte.",
+          "empty": "Aucun résultat n’a encore été mesuré.",
+          "askExpires": "Les fichiers des résultats que vous ne choisissez pas sont conservés 30 jours après la fin de la boucle.",
+          "excluded": "Écartés",
+          "pauseFirst": "Mettez d’abord la boucle en pause.",
+          "title": "Résultats",
+          "checkpoint": "Point de contrôle {{checkpoint}}",
+          "notMeasured": "Non mesuré",
+          "tooFew": "{{value}} {{unit}}, {{taken}} mesures sur {{needed}}",
+          "range": "{{value}} {{unit}} (de {{low}} à {{high}}), {{taken}} mesures sur {{needed}}",
+          "spentUnknown": "Coût de la boucle à ce stade : inconnu",
+          "spent": "Coût de la boucle à ce stade : {{amount}}",
+          "spentAtLeast": "Coût de la boucle à ce stade : au moins {{amount}}",
+          "why": {
+            "user_choice": "Vous l’avez choisi.",
+            "only_candidate": "C’est le seul résultat restant.",
+            "configured_order": "Il arrive premier dans votre ordre.",
+            "equivalent": "Les résultats restants sont équivalents."
+          },
+          "none": "Aucun résultat ne peut être choisi. Les raisons sont ci-dessous.",
+          "askInvalidNone": "Votre choix précédent ne remplit plus les conditions, et aucun autre résultat ne les remplit.",
+          "askInvalid": "Votre choix précédent ne remplit plus les conditions. Choisissez à nouveau.",
+          "askOrder": "Votre ordre ne permet pas de trancher, car des valeurs se chevauchent ou n’ont pas été mesurées.",
+          "ask_one": "Il reste 1 résultat, mais une partie n’a pas été mesurée. Choisissez-le ou laissez la question ouverte.",
+          "ask_other": "{{count}} résultats sont chacun meilleurs sur un point. Choisissez celui que vous préférez.",
+          "reason": {
+            "protected": "Il a touché à des fichiers protégés.",
+            "protectedUnknown": "Les fichiers protégés n’ont pas été vérifiés.",
+            "workspace": "Ses fichiers n’ont pas pu être identifiés.",
+            "unfinished": "Sa dernière tentative ne s’est pas terminée.",
+            "objective": "Il a été mesuré autrement que l’objectif actuel.",
+            "environment": "Il a été mesuré sur un autre système.",
+            "environmentUnknown": "Le système sur lequel il a été mesuré n’a pas été enregistré.",
+            "result_withdrawn": "Il a été restauré, mais son résultat n’a pas été reproduit.",
+            "files_released": "Ses fichiers ne sont plus conservés.",
+            "files_missing": "Ses fichiers enregistrés sont manquants.",
+            "files_incomplete": "Tous ses fichiers n’ont pas pu être enregistrés.",
+            "tolerance_cycle": "Lui et d’autres se surpassent mutuellement, ils sont donc tous conservés.",
+            "dominated_by": "{{checkpoint}} est au moins aussi bon sur tout et meilleur sur {{metrics}}.",
+            "measured": "{{name}} n’a pas été mesuré assez de fois.",
+            "limit_failed": "{{name}} ne respecte pas sa limite.",
+            "limit_unknown": "{{name}} ne respecte peut-être pas sa limite.",
+            "constraint_failed": "{{name}} a échoué.",
+            "constraint_unknown": "{{name}} n’a pas été vérifié pour ce résultat.",
+            "metric_unknown": "{{name}} n’a pas été mesuré.",
+            "other": "Quirky n’a pas pu comparer ce résultat."
+          },
+          "beforeStart": "Avant la première itération",
+          "afterIteration": "Après l’itération {{n}}",
+          "filesPartial": "Tous les fichiers n'ont pas été enregistrés avec ce résultat.",
+          "filesNone": "Ses fichiers ne peuvent pas être restaurés.",
+          "chosenNote": "Ses fichiers sont conservés. Rien n’a changé dans l’espace de travail.",
+          "overlaps": "Trop proche pour être distingué de {{checkpoints}}",
+          "replaces": "Mesuré à nouveau. Remplace {{checkpoints}}.",
+          "preferred": "Préféré",
+          "baseline": "Référence",
+          "current": "Actuel",
+          "clear": "Effacer le choix",
+          "choose": "Choisir",
+          "preview": "Prévisualiser la restauration"
+        },
+        "restore": {
+          "change": {
+            "replace": "Remplacer",
+            "create": "Créer",
+            "remove": "Supprimer"
+          },
+          "owner": {
+            "loop": "Modifié par la boucle",
+            "other": "Modifié par quelqu’un d’autre",
+            "mixed": "Modifié par la boucle et quelqu’un d’autre",
+            "unknown": "On ne sait pas qui l’a modifié"
+          },
+          "diff": "Ce qui change",
+          "cannotUndo": "Ce que la restauration des fichiers n’annule pas",
+          "notSaved": "Tout n'a pas été enregistré",
+          "diffTruncated": "Le reste n’est pas affiché.",
+          "applied_one": "1 fichier restauré.",
+          "applied_other": "{{count}} fichiers restaurés.",
+          "rolledBack": "Rien n’a été restauré et chaque fichier a été remis en place.",
+          "conflict": "Rien n’a été restauré.",
+          "unfinished": "La restauration n’est pas terminée.",
+          "differs": "Laissés tels quels : {{files}}.",
+          "title": "Restaurer le point de contrôle {{checkpoint}}",
+          "description": "Rien ne change tant que vous ne restaurez pas. Les fichiers que la boucle n’a pas modifiés ne sont pas cochés.",
+          "nothing": "Ces fichiers correspondent déjà.",
+          "close": "Fermer",
+          "again": "Prévisualiser à nouveau",
+          "apply_one": "Restaurer 1 fichier",
+          "apply_other": "Restaurer {{count}} fichiers"
+        },
+        "tradeoffs": {
+          "problem": {
+            "needsCheckpoints": "La comparaison sur plusieurs chiffres utilise les points de contrôle, la boucle doit donc les conserver.",
+            "folderNeedsOutputs": "Un espace de travail de type dossier n’a pas d’historique : indiquez les fichiers à conserver pour chaque résultat.",
+            "folderProtectedPaths": "Dans un espace de travail de type dossier, la comparaison sur plusieurs chiffres est incompatible avec les chemins protégés, qui ne peuvent pas y être vérifiés."
+          },
+          "number": "Chiffre {{n}}",
+          "remove": "Retirer {{name}}",
+          "name": "Nom",
+          "limitHigher": "Au moins (facultatif)",
+          "limitLower": "Au plus (facultatif)",
+          "order": "Du plus important au moins important",
+          "pick": "Choisir un résultat pour moi",
+          "pickHint": "Si l’option est désactivée, Quirky demande quand un chiffre s’améliore aux dépens d’un autre.",
+          "moveUp": "Monter {{name}}",
+          "title": "Comparer aussi",
+          "hint": "D’autres chiffres qui comptent. Quirky conserve chaque résultat qui est le meilleur sur une combinaison d’entre eux.",
+          "incomplete": "Chaque chiffre nécessite une commande, une unité et un plus petit changement supérieur à 0.",
+          "add": "Ajouter un chiffre",
+          "goalNumber": "Le chiffre de l’objectif lui-même",
+          "outputs": "Fichiers à conserver",
+          "outputsHint": "Un chemin par ligne. Un dossier n’a pas d’historique, seuls ceux-ci peuvent donc être restaurés.",
+          "outputsError": "Indiquez chaque fichier par son chemin dans l’espace de travail."
         }
       }
     }

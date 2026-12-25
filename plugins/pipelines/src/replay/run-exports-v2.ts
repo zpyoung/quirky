@@ -65,7 +65,7 @@ export function runDetailPageV2(
   runId: string,
   cursor: string | undefined
 ): RunsGetResultV2 | null {
-  const detail = runs.history.getRunDetail(projectKey, runId, Number.POSITIVE_INFINITY)
+  const detail = runs.history.getRunDetail(projectKey, runId, { newest: Infinity })
   if (!detail) {
     return null
   }

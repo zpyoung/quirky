@@ -1,7 +1,7 @@
 // One chat's link to its approved Pi extension. It outlives connections: the extension connects
 // again after a reload, while what the host stored and is still owed stays here.
 
-import { createHash, randomUUID } from 'node:crypto'
+import { randomUUID } from 'node:crypto'
 import type { Socket } from 'node:net'
 import {
   HARNESS_BRIDGE_LIMITS,
@@ -15,11 +15,20 @@ import {
   type HarnessHostFrame,
   type HarnessReply
 } from '../../../shared/harness-bridge/harness-bridge-frames'
+import type { ChatReports } from '../../native-chat/agent-session-wire/structured-agent-session-view-publishing'
+import type { ChatCheckPlan } from '../../native-chat/check-plan/host-check-plan'
 import { JsonlRpcPeer, type JsonlRpcRecord } from '../../jsonl-rpc/peer'
+import type { ChatCapabilities } from './chat-capabilities'
 import type { HarnessBridgeRecords, HarnessCommandRecord } from './harness-bridge-records'
-import { HarnessCallReceipts } from './harness-call-receipts'
+import { callDigest, HarnessCallReceipts } from './harness-call-receipts'
 import { HarnessRunTurns } from './harness-run-turns'
-import { HarnessBridgeError, type HostHarnessModule, type HostModuleCall } from './host-module'
+import { HarnessToolStarts } from './harness-tool-starts'
+import {
+  HarnessBridgeError,
+  type HostHarnessModule,
+  type HostModuleCall,
+  type RunBoundary
+} from './host-module'
 
 const HELLO_TIMEOUT_MS = 10_000
 const CONNECT_DEADLINE_MS = 10_000
@@ -32,6 +41,11 @@ export type HarnessBridgeOptions = {
   enabled: () => ReadonlySet<string>
   modules: readonly HostHarnessModule[]
   records: HarnessBridgeRecords
+  checks?: () => ChatCheckPlan | null
+  runBoundary?: () => Promise<RunBoundary>
+  capabilities?: ChatCapabilities
+  /** Read for every call: the host can come later than its first chat. */
+  views?: () => ChatReports | null
   /** Whether the file Pi just loaded, or loaded again, still holds the approved code. */
   verifyExtension: () => boolean
   /** `reason` is Pi's own: `startup`, `reload` and so on. */
@@ -42,6 +56,7 @@ export type HarnessBridgeOptions = {
   /** How many of a module's commands nobody has confirmed, whenever that changes. */
   onUnconfirmed: (module: string, waiting: number) => void
   onCommandRefused: (module: string, code: string) => void
+  onNote?: (module: string, text: string | null) => void
   log: (message: string, error?: unknown) => void
   commandDeadlineMs?: number
   connectDeadlineMs?: number
@@ -56,14 +71,6 @@ type Connection = {
   modules: ReadonlySet<string> | null
 }
 
-function callDigest(frame: HarnessCall): string {
-  const { type, run, module, name } = frame
-  const body = frame.type === 'request' ? frame.params : frame.payload
-  return createHash('sha256')
-    .update(JSON.stringify([type, run, module, name, body]))
-    .digest('hex')
-}
-
 export class HarnessBridge {
   private connection: Connection | null = null
   private sessionFile: string | null = null
@@ -72,6 +79,7 @@ export class HarnessBridge {
   private absence: ReturnType<typeof setTimeout> | undefined
   private refused = false
   private readonly turns = new HarnessRunTurns()
+  private readonly tools = new HarnessToolStarts()
   private readonly receipts = new HarnessCallReceipts()
   /** Commands sent on this connection and still within their deadline. */
   private readonly awaiting = new Map<string, ReturnType<typeof setTimeout>>()
@@ -89,6 +97,8 @@ export class HarnessBridge {
 
   /** The person turned modules on or off. */
   modulesChanged(): void {
+    const enabled = this.options.enabled()
+    this.stopModules((id) => !enabled.has(id))
     const { connection } = this
     if (!connection?.hello || !connection.modules) {
       return
@@ -106,6 +116,16 @@ export class HarnessBridge {
   /** Pi began an agent run, which the host records under `turnId`. */
   runStarted(turnId: string | null): void {
     this.turns.started(turnId)
+  }
+
+  /** The agent run goes on under another turn. */
+  runContinuesIn(turnId: string): void {
+    this.turns.continuesIn(turnId)
+  }
+
+  /** Pi reported a tool call, whose row is on its way to the chat. */
+  toolStarted(toolCallId: string): void {
+    this.tools.start(toolCallId)
   }
 
   readonly accept = (socket: Socket): void => {
@@ -138,11 +158,20 @@ export class HarnessBridge {
       return
     }
     this.closed = true
+    this.stopModules(() => true)
     clearTimeout(this.absence)
     const { connection } = this
     if (connection) {
       connection.peer.close()
       this.disconnected(connection)
+    }
+  }
+
+  private stopModules(isOver: (id: string) => boolean): void {
+    for (const module of this.options.modules) {
+      if (isOver(module.contract.id)) {
+        module.stopped?.()
+      }
     }
   }
 
@@ -315,8 +344,13 @@ export class HarnessBridge {
     let answer: HarnessHostFrame
     try {
       const deadlineMs = frame.type === 'request' ? frame.deadlineMs : EVENT_DEADLINE_MS
-      const result = await this.receipts.answer(frame.id, callDigest(frame), deadlineMs, (signal) =>
-        this.work(modules, frame, signal)
+      const result = await this.receipts.answer(
+        frame.id,
+        callDigest(frame),
+        deadlineMs,
+        (signal) => this.work(modules, frame, signal),
+        // A question asked again is answered from what is allowed now, never from a kept answer.
+        frame.type === 'event'
       )
       answer =
         frame.type === 'event' ? { type: 'ack', ...to } : { type: 'reply', ...to, ok: true, result }
@@ -345,9 +379,11 @@ export class HarnessBridge {
     frame: HarnessCall,
     signal: AbortSignal
   ): Promise<unknown> {
-    const module = this.usableModule(modules, frame.module)
+    this.usableModule(modules, frame.module)
     const turnId = await this.turns.turnOf(frame.run, signal)
     signal.throwIfAborted()
+    // Asked again: turned off meanwhile, it would take back what `stopped` let go of.
+    const module = this.usableModule(modules, frame.module)
     const call = this.moduleCall(module, turnId, frame.run, signal)
     if (frame.type === 'request') {
       const request = Object.hasOwn(module.requests, frame.name)
@@ -364,13 +400,11 @@ export class HarnessBridge {
     }
     const { id, name } = frame
     const payload = event.parse(frame.payload)
-    const added = this.options.records.addEvent(this.options.scope.session, {
-      id,
-      module: module.contract.id,
-      name,
-      turnId,
-      payload
-    })
+    const added = this.options.records.addEvent(
+      this.options.scope.session,
+      { id, module: module.contract.id, name, turnId, payload },
+      module.contract.keepLatest?.[name]
+    )
     switch (added) {
       case 'stored':
         this.settleStored(() => event.stored(payload, call))
@@ -401,17 +435,26 @@ export class HarnessBridge {
     run: number | null,
     signal: AbortSignal
   ): HostModuleCall {
-    const { records, scope } = this.options
+    const { records, scope, capabilities, views, runBoundary } = this.options
     return {
       turnId,
+      scope,
       signal,
+      turnOf: (known) => this.turns.rememberedTurnOf(known, signal),
+      checks: this.options.checks?.() ?? null,
+      runBoundary: runBoundary ?? null,
+      capabilities: capabilities ?? null,
+      views: views?.() ?? null,
+      toolStarted: (toolCallId) => this.tools.whenStarted(toolCallId),
       reported: (name, schema) =>
         records.eventPayloads(scope.session, contract.id, name).map((value) => schema.parse(value)),
+      remember: (name, id, value) => records.remember(scope.session, contract.id, name, id, value),
       command: (name, command, params) =>
         this.command(
           { id: randomUUID(), module: contract.id, name, params: command.params.parse(params) },
           run
-        )
+        ),
+      note: (text) => this.options.onNote?.(contract.id, text)
     }
   }
 

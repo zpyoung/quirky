@@ -6,7 +6,8 @@ import { VisualItemCard } from '../panels/VisualItemCard'
 import { useChatTurnEnv } from './chat-turn-env'
 import { VisualChip } from './VisualChip'
 
-/** A visual in the turn: drawn in place when the agent asked for `inline`, a chip into the panel for `pane`. */
+/** A visual in the turn: drawn in place when the agent asked for `inline` or the view has no panel to
+ *  open, else a chip into the panel. */
 export function VisualBlock({ item }: { item: RenderItemOf<'visual'> }): React.JSX.Element {
   const {
     sessionId,
@@ -15,10 +16,11 @@ export function VisualBlock({ item }: { item: RenderItemOf<'visual'> }): React.J
     workspaceRoot,
     readWorkspaceImage,
     worktreeId,
+    viewReplies,
     markdown
   } = useChatTurnEnv()
-  if (item.body.placement !== 'inline') {
-    return <VisualChip item={item} />
+  if (item.body.placement !== 'inline' && onOpenVisual) {
+    return <VisualChip item={item} onOpen={onOpenVisual} />
   }
   return (
     <div data-chat-row="visual" className="flex min-w-0 flex-col gap-1">
@@ -30,6 +32,7 @@ export function VisualBlock({ item }: { item: RenderItemOf<'visual'> }): React.J
         worktreeId={worktreeId ?? null}
         onOpenLink={markdown.onOpenLink}
         {...(readWorkspaceImage ? { readWorkspaceImage } : {})}
+        {...(viewReplies ? { viewReplies } : {})}
       />
       {onOpenVisual && (
         <Button

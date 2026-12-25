@@ -27,7 +27,7 @@ The sidebar should answer two questions at a glance: which worktree needs me, an
 
 ### How the data moves
 
-A tag is created and assigned on the desktop or through the CLI, and the write goes to the host that owns the worktree. Each host reports its tags with its worktree rows, the desktop merges them by name, and the phone reads them from the host it's connected to. A rename or recolor made on the desktop goes to every connected host, and a host that was offline picks it up when it reconnects. Views that filter on a renamed tag follow it to the new name.
+A tag is created and assigned on the desktop, on the phone or through the CLI, and the write goes to the host that owns the worktree. Each host reports its tags with its worktree rows, the desktop merges them by name, and the phone reads them from the host it's connected to. A rename or recolor made on the desktop goes to every connected host, and a host that was offline picks it up when it reconnects. Views that filter on a renamed tag follow it to the new name.
 
 Saved views travel with today's synced Workspace options, so every window, paired desktop and phone sees the same list. Which view is showing is remembered separately for each window and phone.
 
@@ -86,7 +86,7 @@ Port blocks are allocated by the host that owns the worktree and handed to setup
 6. **SC-6: A view whose tag was deleted**
    - **Given** the view "Release 2.4" filters on the tag release-2.4
    - **When** release-2.4 is deleted, then you switch to Release 2.4
-   - **Then** ✓ the view opens without that filter; ✓ the filter line says the tag release-2.4 no longer exists; ✓ nothing errors
+   - **Then** ✓ the view opens without that filter; ✓ the filter line says the tag release-2.4 no longer exists; ✓ while a paired host is away the filter stays, as that host may still list the tag; ✓ nothing errors
 
 7. **SC-7: Built-in tabs**
    - **Given** the tab strip shows All, Needs you and two starred views
@@ -163,7 +163,7 @@ Port blocks are allocated by the host that owns the worktree and handed to setup
 15. **SC-15: Auto card layout fills by priority**
     - **Given** Display › Card layout is Auto, with ten worktrees: master, retry-queue and fix-e2e-tests-2 need you, sidebar-tags is working, and retry-queue is selected
     - **When** the sidebar is about 1000px*, then 700px*, then 480px* tall
-    - **Then** ✓ cards start compact and expand one by one in priority order (selected, then Needs you, then working, then top to bottom) while the whole list still fits without scrolling, with a 24px margin; ✓ card order never changes; ✓ the phone ignores Auto and keeps its own setting
+    - **Then** ✓ cards start compact and expand one by one in priority order (selected, then Needs you, then working, then top to bottom) while the whole list still fits without scrolling, with a 24px margin; ✓ card order never changes; ✓ the phone ignores the desktop's Auto and keeps its own setting (see [the phone evaluation](./phone-auto-card-layout.md))
     - **Data before:** **Card layout**: Auto; **Selected**: retry-queue
     - **Walkthrough:**
       1. At 1000px*, every card fits expanded.
@@ -235,7 +235,7 @@ Port blocks are allocated by the host that owns the worktree and handed to setup
 25. **SC-25: Phone**
     - **Given** the phone is connected to a host with tagged worktrees and a saved view Release 2.4
     - **When** you open the workspace list and Workspace options
-    - **Then** ✓ cards show tag chips and state shapes; ✓ Workspace options lists All, Needs you with its count, and Release 2.4 to switch between, plus a tag filter; ✓ the long-press sheet offers Archive; ✓ there's no tag editing or view saving, and the sheet says "Create and edit tags on desktop"; ✓ the phone keeps its own Detailed or Compact setting
+    - **Then** ✓ cards show tag chips and state shapes; ✓ Workspace options lists All, Needs you with its count, and Release 2.4 to switch between, plus a tag filter; ✓ the long-press sheet offers Archive; ✓ the long-press sheet offers Tags to create, color, assign and remove, and edits made while disconnected go out on reconnect; ✓ Workspace options saves what shows as a new view, or the open view's changes, without changing the view another device shows; ✓ on a host that takes no colors from a phone, assigning still works; ✓ the phone keeps its own Detailed or Compact setting
 
 26. **SC-26: CLI**
     - **Given** an agent in worktree retry-queue
@@ -249,6 +249,14 @@ Port blocks are allocated by the host that owns the worktree and handed to setup
       4. `quirky worktree show` lists the port block
       5. `quirky worktree set --archive`
     - **Data after:** **retry-queue**: ✓ tagged urgent (red); ✓ listed by the tag filter; ✓ archived and hidden in the sidebar
+
+27. **SC-27: Sections that fill from a saved view**
+    - **Given** the views "Urgent work" (tag urgent) and "Release 2.4" (tag release-2.4) are both shown as sections on All, and retry-queue has both tags
+    - **When** All is showing, under any Group by
+    - **Then** ✓ each section lists its view's matches below Pinned and above the groups, in the order the sections were added; ✓ retry-queue is listed in both sections and still sits in its own group, in its own order; ✓ a section row can't be dragged and nothing can be dropped on a section, so no filter ever places a worktree
+    - **Then, as things change** ✓ adding or removing a tag, or a host reconnecting with edits made while it was away, refills the sections at once and moves no worktree; ✓ a section uses the view as saved, not a window's unsaved changes, and only lists rows All itself shows
+    - **Then, with nothing to show** ✓ a section with no matches keeps its header and says No matches; ✓ if one of the view's tags was deleted, the section says which and matches only by the tags that remain, where the opened view drops the filter (SC-6); ✓ while a paired host is away no tag is called deleted, as that host may still list it; ✓ if the view was deleted, its header stays under the last name, says View deleted, and offers only Remove section
+    - **Reach** ✓ which views are sections is saved with the views, so other windows and paired clients show the same ones without switching view; ✓ a paired client whose host predates sections has no menu item for them; ✓ the phone lists the same sections, read-only
 
 ## Screens
 
@@ -312,7 +320,7 @@ These mocked elements have no matching component in the repo. My proposed answer
 - One shared view list for windows, paired desktops and the phone; each window and phone keeps its own active view.
 - Tags are grey unless one of 8 theme colors is picked.
 - Every workspace row can carry tags: git worktrees, folder workspaces, SSH and runtime hosts.
-- The phone shows tags, switches views and filters by tag; editing stays on desktop and CLI.
+- The phone creates, colors and assigns tags, and saves views. Renaming and deleting tags stay on desktop and CLI.
 
 **Cards**
 
@@ -320,7 +328,7 @@ These mocked elements have no matching component in the repo. My proposed answer
 - Tag chips go on the title line and fold into +N before they'd wrap; names are never cut off for chips.
 - Hover details gain tags, agent state in words, last activity and the port block.
 - Folded children and collapsed group counts tint amber, red on error.
-- Card layout gains Auto, which fills by priority with a 24px margin, re-fits only on list changes, never under the pointer. Desktop only.
+- Card layout gains Auto, which fills by priority with a 24px margin, re-fits only on list changes, never under the pointer. The phone has its own Auto, off by default and kept on the phone ([evaluation](./phone-auto-card-layout.md)).
 
 **Interaction**
 
@@ -368,8 +376,8 @@ Not in scope:
 
 - Changes to the New Workspace composer (no tag picker or port options at create).
 - The status board. Tag chips on its cards and following the active view shipped later.
-- Rule-based sections, and tags on projects or groups.
-- Tag editing and view saving on the phone.
+- Rule-based sections, and tags on projects or groups. Both shipped later; SC-27 covers the sections.
+- Tag editing and view saving on the phone. Both shipped later; SC-25 covers them.
 - Saving or deleting views from the CLI. Reading them shipped later as `quirky view list`, `quirky view show` and `quirky worktree list --view`.
 - Any change to Sleep.
 
@@ -378,11 +386,10 @@ Not in scope:
 Each product idea has a GitHub issue. The [tech-spec] items go to the tech spec.
 
 - Tag picker in the New Workspace composer, and `--tag` on `quirky worktree create` ([#761](https://github.com/zpyoung/quirky/issues/761)).
-- Rule-based sections that fill from a filter ([#763](https://github.com/zpyoung/quirky/issues/763)).
 - Tags on projects and project groups ([#764](https://github.com/zpyoung/quirky/issues/764)).
-- Tag editing and view saving on the phone ([#765](https://github.com/zpyoung/quirky/issues/765)).
+- Renaming and deleting tags on the phone; creating, coloring and assigning them and saving views shipped ([#765](https://github.com/zpyoung/quirky/issues/765)).
 - `quirky view` commands to save and delete views; the read commands shipped ([#766](https://github.com/zpyoung/quirky/issues/766)).
-- Auto card layout on the phone ([#767](https://github.com/zpyoung/quirky/issues/767)).
+- Auto as the phone's default card layout; [the evaluation](./phone-auto-card-layout.md) shipped it as an opt-in ([#767](https://github.com/zpyoung/quirky/issues/767)).
 - [tech-spec] Where each host stores its tag list and tag assignments, and how a desktop rename or recolor reaches hosts that were offline.
 - [tech-spec] How saved views and the per-window active view ride the synced Workspace options, and how phones and older desktops ignore fields they don't know.
 - [tech-spec] The capability flag older hosts lack, and where each surface checks it.
@@ -411,3 +418,4 @@ Each product idea has a GitHub issue. The [tech-spec] items go to the tech spec.
 - 2026-12-02, tech-spec survey: a terminal bell does set the unread flag today. Owner chose to keep bell unread as is and exclude it from Needs you (SC-10, Interaction).
 - 2026-12-02, tech-spec survey: All's saved state was ambiguous. Owner chose: Display changes on All persist as today, only filters are unsaved changes (The model, SC-2, Interaction).
 - 2026-12-02, tech-spec survey: older hosts already accept the archived flag. Owner chose: Archive on an older host hides the row everywhere without sleeping it (SC-24, Reach).
+- 2026-12-25, FAB-189: rule-based sections shipped as saved views shown on All (SC-27). A section is a filtered copy above the groups, not a new kind of group, so manual placement survives every rule edit.

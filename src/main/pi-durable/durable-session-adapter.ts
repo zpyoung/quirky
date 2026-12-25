@@ -66,6 +66,8 @@ export type PiDurableSessionAdapterDeps = Omit<
   explain: (sessionId: string, fence: number, why: string) => void
   /** Whether the chat may go on with nobody there. */
   mayGoOnUnattended: (sessionId: string) => boolean
+  /** The queued cards a message was made from; none for one sent directly. */
+  queuedCards: (sessionId: string, clientMessageId: string) => Promise<readonly string[]>
   readProcessStartTime?: (pid: number) => Promise<number | null>
 }
 
@@ -156,13 +158,14 @@ export class PiDurableSessionAdapter implements StructuredAgentRuntimeAdapter {
     if ('outcome' in chosen) {
       return this.rejected(this.modelRefusal(chosen.outcome))
     }
+    const queuedCards = await this.deps.queuedCards(input.sessionId, input.clientMessageId)
     input.signal?.throwIfAborted()
     input.onInputPreparation?.()
     this.noteWakes(input.sessionId, session.launch.storage, (wakes, chat) => wakes.settled(chat))
     return session.submit({
       clientMessageId: input.clientMessageId,
       choice: chosen.choice,
-      isPersons: piDurablePersonMessages.has(input.sessionId, input.clientMessageId),
+      isPersons: piDurablePersonMessages.has(input.sessionId, input.clientMessageId, queuedCards),
       text,
       requestedAt: input.requestedAt ?? Date.now(),
       ...(input.beforeDispatch ? { beforeWrite: input.beforeDispatch } : {})

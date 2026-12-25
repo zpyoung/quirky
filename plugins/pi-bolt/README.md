@@ -43,9 +43,25 @@ part of the Quirky app**. Until you allow it, Pi-Bolt chats use Quirky's built-i
 The plugin also brings an extension that Quirky can load into Pi-Bolt. Its modules are all off
 until you turn them on, and the agent works the same without them:
 
-| Module        | What it does                                              | Access |
-| ------------- | --------------------------------------------------------- | ------ |
-| `run-summary` | Counts each run's tool calls and shows the chat's totals. | Reads  |
+| Module             | What it does                                                                                                                                                                                      | Access        |
+| ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------- |
+| `run-summary`      | Counts each run's tool calls and shows the chat's totals.                                                                                                                                         | Reads         |
+| `check-plan`       | Shows how many checks are open, and names the test files a run wrote so Quirky can plan a check for them.                                                                                         | Reads         |
+| `check-correction` | [Sends the agent back once](#correct-a-failed-check) when a check it ran failed.                                                                                                                  | Makes changes |
+| `trajectory`       | Observes tool calls, model requests and children for an activity trace. Quirky [collects none yet](../../docs/readme/plugin-sdk.md#capture-from-pi-bolt), so for now it only asks whether it may. | Reads         |
+| `shorter-output`   | [Sends long build logs and outdated file reads shorter](#shorter-output).                                                                                                                         | Makes changes |
+| `pinned-context`   | Adds what you pin to each request, and checks what was sent.                                                                                                                                      | Makes changes |
+| `tool-selection`   | [Shows the model only the tools a task needs](#choose-tools-for-a-task).                                                                                                                          | Makes changes |
+| `present`          | Gives the agent a `present` tool that shows a short report with tables and numbers, or a decision, review, plan, benchmark or live progress card, and can ask you to choose from its items.       | Makes changes |
+| `language-tools`   | Gives the agent [definitions, uses, types and new compiler errors](#ask-about-code) in TypeScript and JavaScript.                                                                                 | Makes changes |
+
+The checklist itself is a row Quirky writes in every chat whose repository lists
+[checks](../../docs/site/content/docs/model/quirky-yaml.mdx#checks), so it stays when `check-plan` is
+off or the chat uses another agent.
+
+`present` changes no files, but it adds a tool to what the model is sent. If another of your extensions has a tool named `present` when the
+agent starts on a message, that one stays and this one isn't added. Pi doesn't tell Quirky about a
+tool that is added later: it stays hidden until you turn `present` off and the chat starts again.
 
 Choose **Review** on **Modules inside Pi-Bolt** in Settings → Plugins. On a server with no window,
 run this there:
@@ -58,7 +74,174 @@ quirky plugin approve quirky.pi-bolt --extension pi-bolt --off
 A module runs only on a Pi-Bolt version that Quirky tested on the same kind of computer. On any
 other version it stays off and the chat says so. **Allow untested versions** (`--allow-untested`)
 lets modules that only read run there anyway, and the chat keeps saying that the version is
-untested. Quirky has tested Linux on x64 so far, not macOS.
+untested. Quirky has tested Linux on x64 so far, not macOS, so the modules that make changes don't
+run on a Mac yet: a module that changes something never runs on an untested version, whatever you allow.
+
+### Pinned context
+
+**Context** in a chat's header holds the chat's goal, your pins and what the last request held:
+
+- A pin applies to this chat, to every chat in the workspace, or until the goal changes. A new goal
+  replaces the old one, along with the pins that belonged to it. A fork starts with copies,
+  and changing one copy leaves the other alone. Removing a workspace removes its pins.
+- Pins come after Pi-Bolt's own instructions and your project's `AGENTS.md`. Required ones are sent even
+  when they're over the limit; optional ones wait for room, and the sheet says which.
+- What an agent pins, with `quirky rpc agentSession.contextChange`, is a suggestion until you choose
+  **Pin it**.
+- **Last request** is read from the request Pi-Bolt was about to send. Token counts are estimates. Your own
+  extensions run after the check and can still change the request.
+- Text that looks like a password or key is refused, and so is a link with a user name in it. Pins are
+  stored on the computer that runs the chat, not in Pi's session files.
+
+On a phone, a line in the chat says how many pins the last request held.
+
+### Correct a failed check
+
+With `check-correction` on, Quirky reads the checklist as the agent is about to stop. If a check that ran
+for your message fails, the agent gets one message with the failure, its location, the expected
+outcome and the evidence, and continues once. The checklist then says how that went. It counts as
+passed only if the failed checks pass on the final files and no other check fails.
+
+- Each of your messages gets at most one correction. Quirky stores it before the agent hears of it, so
+  a reload, a second device or a restart can't start another. If the answer gets lost, Quirky doesn't send it again.
+- Your stop, or a message you send, comes before a correction. Pi's saved chat then keeps a line that
+  one was offered, not what it asked for, so it can't come back when you turn the module off.
+- The agent doesn't wait for a check that is still running or that only CI runs.
+- Quirky starts none if the same check already failed on the same files, or once your message took 30
+  minutes of work or cost $5. Runs the agent opened itself since your message count too.
+- A correction that reaches one of these limits ends before its next model call, and the checklist says
+  so. A model call or command that is under way finishes first, so it can go past the limit. The cost
+  covers the chat's own model calls, not those of subagents, and is unlimited when Pi doesn't know the
+  model's price.
+
+### Ask about code
+
+With `language-tools` on, the agent gets five tools for TypeScript and JavaScript, served by the language
+server that is part of Quirky. They only read files, but they add to what the model is sent, so like
+every module that does, this one runs only on tested versions:
+
+| Tool                     | What it answers                                                          |
+| ------------------------ | ------------------------------------------------------------------------ |
+| `quirky_symbol`          | The type, signature and documentation of a name                          |
+| `quirky_definition`      | Where a name is defined                                                  |
+| `quirky_references`      | Every use of a name                                                      |
+| `quirky_implementations` | What implements an interface, abstract class or method                   |
+| `quirky_diagnostics`     | Compiler errors, with the ones the agent's edits brought in listed apart |
+
+- Every answer names the files, lines and columns from 1, and the version of each file it was read from. It
+  says when it covers only part of the code or left something out. An answer about a text that changed
+  meanwhile is thrown away and asked again.
+- "New" means since the agent first used `edit` or `write` on a file, counted anew when Pi-Bolt starts again. What a shell command changed isn't
+  followed, so once one ran after an edit, a check says it can't be sure which errors are older. Half a
+  second after the agent stops editing, Pi-Bolt's strip shows how many new errors there are. Only
+  `quirky_diagnostics` tells the agent.
+- The settings come from the nearest `tsconfig.json` or `jsconfig.json`. If that one doesn't list the file, they
+  come from the first project it refers to that does. When none does, errors are listed but never called new.
+- Quirky looks through up to 20,000 script and JSON files of a workspace, plus the file asked about. Past that an
+  answer says that it is partial, and nothing is checked by itself. A project that is too much for the server's 3
+  GB of memory gets no answer. After a question that failed or took too long, checks wait until one works. In a
+  folder without git, a file past the first 100,000 may not be found, and the tool says so.
+- Chats share one server for each workspace and project file with each other and with plugins that ask through
+  `languageNavigation`, and none sees another's unsaved or earlier text. Code Intelligence keeps its own index
+  and uses no server, so the tools work with it turned off. A server stops after five minutes without a
+  question.
+- When there is no answer, the tool says why and tells the agent to use `grep`, `find` and `read`. That is so for
+  another language, for a server that stopped, and for a workspace on another computer.
+- The tools are there from the next message on once the workspace has such a file.
+
+### Choose tools for a task
+
+With `tool-selection` on, type one of these in a Pi-Bolt chat. The answer shows in the status strip of
+Pi-Bolt's chat view; Quirky's built-in view and the phone don't show it:
+
+| Command                    | Tools the model is shown                                                    |
+| -------------------------- | --------------------------------------------------------------------------- |
+| `/quirky-tools explore`    | `read`, `grep`, `find`, and the code tools without `quirky_diagnostics`     |
+| `/quirky-tools edit`       | `read`, `grep`, `find`, `edit`, `write` and all code tools                  |
+| `/quirky-tools verify`     | `read`, `grep`, `bash`, `quirky_diagnostics`                                |
+| `/quirky-tools review`     | `read`, `grep`, `find`, all code tools, and `bash` in a git worktree        |
+| `/quirky-tools all`        | Everything the chat started with, which is also what you get until you pick |
+| `/quirky-tools pin <tool>` | Keeps that tool in every task; `unpin` undoes it                            |
+| `/quirky-tools`            | Changes nothing and says what is held back, added and pinned                |
+
+The code tools are those of [`language-tools`](#ask-about-code), when that module is on.
+
+The model also gets `quirky_find_tools`. It brings back a tool that is held back, and it adds reads
+that plugins declare and that you granted to the chat's own project or folder. When its words match
+nothing, it names what there is, so the model can ask by name. It never adds a tool that makes
+changes: it only names it.
+
+A grant you give or take back counts from your next message. Quirky also checks it again on every
+call, so a tool found earlier stops working when you take the grant back. A pinned tool comes back
+when you grant it again. If a plugin doesn't answer, the chat keeps the tools it had from it.
+
+**This isn't a permission.** A tool that is held back still runs if the model calls it by name.
+Tools you or another extension turned on are never held back, nor are `present` and
+`quirky_recall_output`, and none is replaced: if a name is already taken, the chat says so.
+
+Pick a task before you start, not in the middle. Measured on the requests themselves, with a local
+stand-in for the model, exploring, verifying and reviewing sent about 28% fewer bytes and editing
+3% fewer. But each change in the middle of a chat makes the provider read the tools, the prompt and
+the messages again: a chat that explored, edited and then verified had more than twice as many
+bytes that a prompt cache couldn't reuse. Finding a tool that is held back costs as much: an edit
+that then had to find `bash` sent 37 to 49% more bytes, about twice as many of them not reusable,
+and 76 to 88% more when the first search missed. With no task picked, the extra tool adds about 5%.
+Whether a model picks better or worse with fewer tools isn't measured. The numbers are in
+[`tool-selection-measurements`](../../config/scripts/pi-bolt-probe/tool-selection-measurements).
+
+### Shorter output
+
+With `shorter-output` on, three kinds of tool output go to the model shorter. Only the request
+changes; Pi's saved chat keeps every output whole.
+
+| Output                                                       | What the model gets                                                                                   |
+| ------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------- |
+| A build, test or install log of more than 4,000 characters   | How it ended, its first and last lines, and the lines that name errors and places. Gaps are numbered. |
+| A file read again without a change                           | A note that it is the same as before                                                                  |
+| An earlier read of a file that was read again after a change | A note with the revision of the earlier text. The newer text stays whole.                             |
+
+Nothing else is shortened: not your messages, your pins, a failed read, or a command that shows
+content, such as `cat`, `grep` or `git diff`. That includes `head` or `tail` of a file beside a build,
+and a build tool asked to print its settings or a list. A command Quirky doesn't know counts as content.
+
+A shell can hide that a build failed, as in `npm run build | tail`, `npm test || true` or
+`make; echo done`. For such a command the model is told that the exit status can't be relied on, never
+that it succeeded. If any line names a problem, it gets as many lines as for a failed build.
+
+**Reading it back.** Quirky first stores the original on the computer that runs the chat; if it can't,
+the output goes out whole. The model gets `quirky_recall_output`, which returns the lines it asks
+for, by operation, or by file and revision. Only the chat that made an output can read it. An
+original expires after a week, or sooner when a chat has more than 4 million characters of them or
+the computer more than 64 million. Quirky deletes expired text when its chat host starts and every
+hour while it runs, even if you turned the module off. An expired original is called expired, never
+replaced by something else. An output over 262,144 characters, or with a line over 8,000, is never shortened.
+
+**When it steps back.** If the provider refuses a shortened request, Pi repeats it unchanged in the
+same turn. If that works, the chat sends everything whole until its process ends, and says so. The
+one trace in Pi's saved chat is a sentence added to the refused reply's error. If you turned off Pi's
+retries, your next message goes out whole instead. A request with a compaction that the provider made
+or signed is never touched, because no tested build has been shown to handle one.
+
+A prompt cache only repeats a request up to its first change. New logs are therefore short from
+their first request on, and an outdated read is replaced only once that saves twice what the
+provider has to read again, or when the chat fills half its context window.
+
+Replayed in the real program with a stand-in that acts only on what each request shows:
+
+| Replay, with whole and with shorter output       | All requests    | Bytes a cache can't reuse | Outcome                           |
+| ------------------------------------------------ | --------------- | ------------------------- | --------------------------------- |
+| A long successful build, then five questions     | 64% fewer bytes | 58 to 68% fewer           | Same                              |
+| The same, then a question about a line left out  | 53 to 54% fewer | 56 to 65% fewer           | Same, with one more request       |
+| A long failed build, fixed one error at a time   | 74% fewer       | 75 to 79% fewer           | Same: both errors found and fixed |
+| Eight edits of one file, each followed by a read | 49% fewer       | 19 to 24% **more**        | Same: all eight edits made        |
+
+With a cache write at 1.25 and a read at 0.1 of the price of plain input, the edits still come out 18 to
+20% cheaper. The extra tool makes a chat's first request 9 to 12% larger, so a chat with no long
+output costs slightly more. Whether a real model works as well this way, and how often it reads
+something back, isn't measured. The numbers are in
+[`shorter-output-measurements`](../../config/scripts/pi-bolt-probe/shorter-output-measurements).
+The [harness benchmark](../../docs/reference/harness-benchmark.md) can measure outcomes with a real
+model, but its Pi-Bolt arm runs Pi without Quirky, so it first needs an arm that turns this module on.
 
 Your own Pi installation, settings and extensions aren't changed: Quirky names its extension only
 when it starts a chat. [Agent extensions](../../docs/readme/plugin-sdk.md#agent-extensions)

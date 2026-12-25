@@ -182,25 +182,28 @@ describe('runSleepWorktree', () => {
     expect(requestAnimationFrame).toHaveBeenCalledTimes(1)
   })
 
-  it('anchors sleep restoration to the natural duplicate row when no primary row is marked', async () => {
+  it.each([
+    'pinned:wt-1',
+    'view-section:view-1:local|wt-1',
+    'folder-workspace:local|wt-1@view-section:view-1'
+  ])('anchors sleep restoration to the natural row over its copy %s', async (copyRowKey) => {
     const requestAnimationFrame = vi.fn(() => 1)
     const scroller = {
       dispatchEvent: vi.fn(),
       scrollHeight: 100,
       scrollTop: 0
     }
-    const pinnedGetBoundingClientRect = vi.fn(() => ({ top: 10 }))
+    const copyGetBoundingClientRect = vi.fn(() => ({ top: 10 }))
     const naturalGetBoundingClientRect = vi.fn(() => ({ top: 42 }))
-    const pinnedRow = {
-      getBoundingClientRect: pinnedGetBoundingClientRect
+    const copyRow = {
+      getBoundingClientRect: copyGetBoundingClientRect
     }
     const naturalRow = {
       getBoundingClientRect: naturalGetBoundingClientRect
     }
-    const pinnedOption = {
-      dataset: { worktreeId: 'wt-1', worktreeRowKey: 'pinned:wt-1' },
-      closest: (selector: string) =>
-        selector === '[data-worktree-virtual-row]' ? pinnedRow : null,
+    const copyOption = {
+      dataset: { worktreeId: 'wt-1', worktreeRowKey: copyRowKey },
+      closest: (selector: string) => (selector === '[data-worktree-virtual-row]' ? copyRow : null),
       querySelector: () => null
     }
     const naturalOption = {
@@ -213,7 +216,7 @@ describe('runSleepWorktree', () => {
       querySelector: (selector: string) =>
         selector === '[data-worktree-sidebar]' ? scroller : null,
       querySelectorAll: (selector: string) =>
-        selector === '[data-worktree-id]' ? [pinnedOption, naturalOption] : []
+        selector === '[data-worktree-id]' ? [copyOption, naturalOption] : []
     })
     vi.stubGlobal('window', { requestAnimationFrame })
     mocks.state.activeWorktreeId = 'wt-1'
@@ -221,7 +224,7 @@ describe('runSleepWorktree', () => {
     await runSleepWorktree('wt-1')
 
     expect(naturalGetBoundingClientRect).toHaveBeenCalled()
-    expect(pinnedGetBoundingClientRect).not.toHaveBeenCalled()
+    expect(copyGetBoundingClientRect).not.toHaveBeenCalled()
   })
 
   it('leaves activeWorktreeId alone and marks a background worktree slept', async () => {

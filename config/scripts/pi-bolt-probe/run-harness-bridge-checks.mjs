@@ -3,6 +3,8 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { pathToFileURL } from 'node:url'
+import { allModulesCases } from './all-modules-cases.mjs'
+import { allModulesRequestCases } from './all-modules-request-cases.mjs'
 import {
   buildExtension,
   eventually,
@@ -12,13 +14,29 @@ import {
   packPiBolt,
   releasedExtension
 } from './harness-bridge-host.mjs'
+import { checkCorrectionCases } from './check-correction-cases.mjs'
+import { checkPlanCases } from './check-plan-cases.mjs'
+import { decisionCases } from './decision-cases.mjs'
+import { readExpectedResults } from './expected-results.mjs'
+import { evidenceCardCases } from './evidence-card-cases.mjs'
+import { languageToolsCases, untestedLanguageToolsCase } from './language-tools-cases.mjs'
+import { pinnedContextCases } from './pinned-context-checks.mjs'
+import { codingReportCases } from './coding-report-checks.mjs'
+import { presentReportCases } from './present-report-checks.mjs'
+import { readVersions } from './probe-run.mjs'
 
-// Allowed throughout, so the cases also run on a platform with no committed report.
+// Allowed throughout, so modules that only read also run on a build with no committed report.
 const ON = { modules: ['run-summary'], allowUntested: true }
 const SUMMARY = 'status:quirky:run-summary'
 const UNTESTED_VERSION = '1.99.0'
 
-/** One tool call, then an answer that repeats the message it answers. */
+function toolCallsIn(text) {
+  return /^[{[]/.test(text)
+    ? [JSON.parse(text)].flat()
+    : [{ name: 'bash', input: { command: 'true' } }]
+}
+
+/** The tool calls a message spells out as JSON, or a bare one, then an answer that repeats it. */
 function reply({ body }) {
   const said = body.messages.flatMap(({ role, content }) =>
     role === 'user'
@@ -29,7 +47,7 @@ function reply({ body }) {
   )
   return said.at(-1).type === 'tool_result'
     ? { text: `answered: ${said.findLast(({ type }) => type === 'text').text}` }
-    : { toolCalls: [{ name: 'bash', input: { command: 'true' } }] }
+    : { toolCalls: toolCallsIn(said.at(-1).text) }
 }
 
 const SPEAKS_ANOTHER_VERSION = `
@@ -149,6 +167,7 @@ async function stillAnswers(chat) {
 }
 
 const cases = [
+  ...checkPlanCases,
   {
     title: 'the module reports each run, and its totals outlast the process',
     async run(chat) {
@@ -404,7 +423,11 @@ const cases = [
       await stillAnswers(chat)
       assert.deepEqual(await chat.statusRows(), [])
     }
-  }
+  },
+  ...pinnedContextCases({ reply, untestedVersion: UNTESTED_VERSION }),
+  untestedLanguageToolsCase(UNTESTED_VERSION),
+  ...allModulesCases,
+  ...allModulesRequestCases
 ]
 
 function versionAfter(version) {
@@ -431,7 +454,7 @@ async function checkReleasedHost(host, released, { plugin, next, folder }) {
 }
 
 /** Runs every case on the real program with a stand-in model, one chat each. */
-async function runHarnessBridgeChecks(command, releasedSource, print = console.log) {
+async function runHarnessBridgeChecks(command, releasedSource, only, print = console.log) {
   const folder = mkdtempSync(path.join(tmpdir(), 'quirky-bridge-host-'))
   let failures = 0
   try {
@@ -448,25 +471,61 @@ async function runHarnessBridgeChecks(command, releasedSource, print = console.l
       print(`✗ ${outdated}\n    ${error.message}`)
     }
     const shipped = releasedExtension(plugin)
-    for (const { title, run, reportedVersion, extension: other, releasedPlugin } of cases) {
+    const versions = await readVersions(command)
+    const tested =
+      versions !== null &&
+      readExpectedResults(path.join(import.meta.dirname, 'results'), versions).recorded !== null
+    if (!tested) {
+      print(
+        '– No report, correction or code tool cases: Quirky has no results for this build, so it keeps those modules off'
+      )
+    }
+    for (const { title, run, extension: other, releasedPlugin, chat: own, ...options } of [
+      ...cases,
+      ...(tested
+        ? [
+            ...presentReportCases,
+            ...codingReportCases,
+            ...decisionCases,
+            ...evidenceCardCases,
+            ...checkCorrectionCases,
+            ...languageToolsCases
+          ]
+        : [])
+    ]) {
+      if (only && !title.includes(only)) {
+        continue
+      }
       const extension = other ? await other() : shipped
-      const chat = await openHost(host, {
-        command,
-        extension,
-        reply,
-        reportedVersion,
-        ...(releasedPlugin ? { released: released.piBoltManifest } : {})
-      })
+      const open = (more) =>
+        openHost(host, {
+          command,
+          extension,
+          reply,
+          ...options,
+          ...own,
+          ...more,
+          ...(releasedPlugin ? { released: released.piBoltManifest } : {})
+        })
+      const chat = await open()
+      const others = []
+      const openAnother = async (more) => {
+        const another = await open(more)
+        others.push(another)
+        return another
+      }
       try {
-        await run(chat, { extension, released })
+        await run(chat, { extension, released, host, openAnother })
         print(`✓ ${title}`)
       } catch (error) {
         failures += 1
         print(
-          `✗ ${title}\n    ${error.message}\n    ${[...chat.log, ...(await chat.statusRows())].join('\n    ')}`
+          `✗ ${title}\n    ${error.stack}\n    ${[...chat.log, ...(await chat.statusRows())].join('\n    ')}`
         )
       } finally {
-        await chat.close()
+        for (const each of [...others, chat]) {
+          await each.close()
+        }
       }
     }
   } finally {
@@ -476,15 +535,16 @@ async function runHarnessBridgeChecks(command, releasedSource, print = console.l
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href) {
-  const [command, releasedSource] = process.argv.slice(2)
+  const [command, releasedSource, only] = process.argv.slice(2)
   if (!command || !releasedSource) {
     console.error(
-      'Usage: run-harness-bridge-checks.mjs <pi-bolt program> <source of the last Quirky with no extensions>'
+      'Usage: run-harness-bridge-checks.mjs <pi-bolt program> <source of the last Quirky with no extensions> [part of a title]'
     )
     process.exit(2)
   }
   process.exitCode = await runHarnessBridgeChecks(
     path.resolve(command),
-    path.resolve(releasedSource)
+    path.resolve(releasedSource),
+    only
   )
 }

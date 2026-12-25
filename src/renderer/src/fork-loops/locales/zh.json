@@ -371,7 +371,8 @@
             "unknown": "未知"
           },
           "noOperations": "尚未使用任何预算。",
-          "omitted": "未显示 {{count}} 条较早的记录",
+          "omitted_one": "未显示 1 条较早的记录",
+          "omitted_other": "未显示 {{count}} 条较早的记录",
           "changes": "上限更改",
           "refused": "已拒绝：{{detail}}（{{by}}）",
           "granted": "{{detail}}（{{by}}）",
@@ -545,7 +546,8 @@
           "claimed": "智能体说：{{approach}}",
           "advice": "这是 Quirky 的建议，不会更改循环。",
           "empty": "尚无尝试记录",
-          "omitted": "未显示 {{count}} 次较早的尝试",
+          "omitted_one": "未显示 1 次较早的尝试",
+          "omitted_other": "未显示 {{count}} 次较早的尝试",
           "title": "尝试",
           "timeUnknown": "时间未测量",
           "action": {
@@ -626,7 +628,8 @@
           "nextIteration": "下一次迭代即将开始。",
           "none": "无。此循环已结束。",
           "checkChange": "Quirky 无法确认已批准的更改是否完成。继续之前请检查文件。",
-          "acceptUsage": "请说明未测量的用量应计入多少，然后继续。"
+          "acceptUsage": "请说明未测量的用量应计入多少，然后继续。",
+          "chooseResult": "选择您偏好的结果。"
         },
         "unknownGoal": "此循环包含此版本 Quirky 无法显示的设置。请更新 Quirky。",
         "preview": {
@@ -660,7 +663,11 @@
           "iterations_one": "1 次迭代",
           "iterations_other": "{{count}} 次迭代",
           "minutes_one": "运行 1 分钟",
-          "minutes_other": "运行 {{count}} 分钟"
+          "minutes_other": "运行 {{count}} 分钟",
+          "alsoMeasures_one": "同时测量 {{name}}：每次迭代后运行 {{command}} 一次。{{better}}",
+          "alsoMeasures_other": "同时测量 {{name}}：每次迭代后运行 {{command}} {{count}} 次。{{better}}",
+          "picksResult": "按此顺序优先选择最好的结果：{{names}}。若仍无法决定，则会询问您。",
+          "asksResult": "当一个数值变好而另一个变差时，会询问您偏好哪个结果。"
         },
         "read": {
           "failed": "无法从主机加载此内容。",
@@ -671,7 +678,8 @@
           "restores_other": "将恢复 {{count}} 个文件",
           "removes_one": "将移除 1 个文件",
           "removes_other": "将移除 {{count}} 个文件",
-          "moreFiles": "另有 {{count}} 个未列出",
+          "moreFiles_one": "另有 1 个未列出",
+          "moreFiles_other": "另有 {{count}} 个未列出",
           "file": {
             "restore": "恢复",
             "remove": "移除",
@@ -767,6 +775,122 @@
           "notLowValue": "目前没有迹象表明这项工作价值低。",
           "start": "请开始新的尝试。",
           "hold": "不要开始新的尝试。"
+        },
+        "results": {
+          "tooOld": "此主机的 Quirky 版本无法比较结果。请在主机上更新 Quirky。",
+          "empty": "尚未测量任何结果。",
+          "askExpires": "您未选择的结果，其文件会在循环结束后保留 30 天。",
+          "excluded": "已排除",
+          "pauseFirst": "请先暂停循环。",
+          "title": "结果",
+          "checkpoint": "检查点 {{checkpoint}}",
+          "notMeasured": "未测量",
+          "tooFew": "{{value}} {{unit}}，读数 {{taken}}/{{needed}} 次",
+          "range": "{{value}} {{unit}}({{low}} 到 {{high}})，读数 {{taken}}/{{needed}} 次",
+          "spentUnknown": "到目前为止的循环费用：未知",
+          "spent": "到目前为止的循环费用：{{amount}}",
+          "spentAtLeast": "到目前为止的循环费用：至少 {{amount}}",
+          "why": {
+            "user_choice": "由您选择。",
+            "only_candidate": "这是仅剩的结果。",
+            "configured_order": "按您的顺序排在第一。",
+            "equivalent": "剩余的结果相同。"
+          },
+          "none": "没有可选择的结果。原因见下方。",
+          "askInvalidNone": "您之前的选择不再符合条件，也没有其他结果符合。",
+          "askInvalid": "您之前的选择不再符合条件。请重新选择。",
+          "askOrder": "由于数值重叠或未测量，您的顺序无法决定。",
+          "ask_one": "剩下 1 个结果，但其中一部分未测量。请选择它，或将问题留待处理。",
+          "ask_other": "{{count}} 个结果各有所长。请选择您偏好的一个。",
+          "reason": {
+            "protected": "它改动了受保护的文件。",
+            "protectedUnknown": "未检查受保护的文件。",
+            "workspace": "无法识别其文件。",
+            "unfinished": "其最后一次尝试未完成。",
+            "objective": "其测量方式与您当前的目标不同。",
+            "environment": "它是在另一个系统上测量的。",
+            "environmentUnknown": "未记录测量所用的系统。",
+            "result_withdrawn": "它已被恢复，但结果未能重现。",
+            "files_released": "其文件已不再保留。",
+            "files_missing": "其保存的文件缺失。",
+            "files_incomplete": "未能保存其全部文件。",
+            "tolerance_cycle": "它与其他结果互有胜负，因此全部保留。",
+            "dominated_by": "{{checkpoint}} 在所有方面都不逊色，且在 {{metrics}} 上更好。",
+            "measured": "{{name}} 的测量次数不足。",
+            "limit_failed": "{{name}} 未满足其限制。",
+            "limit_unknown": "{{name}} 可能未满足其限制。",
+            "constraint_failed": "{{name}} 未通过。",
+            "constraint_unknown": "未针对此结果检查 {{name}}。",
+            "metric_unknown": "未测量 {{name}}。",
+            "other": "Quirky 无法比较此结果。"
+          },
+          "beforeStart": "第一次迭代之前",
+          "afterIteration": "第 {{n}} 次迭代之后",
+          "filesPartial": "并非所有文件都随此结果一起保存。",
+          "filesNone": "其文件无法恢复。",
+          "chosenNote": "其文件会保留。工作区没有任何更改。",
+          "overlaps": "与 {{checkpoints}} 过于接近，无法区分",
+          "replaces": "已重新测量。取代 {{checkpoints}}。",
+          "preferred": "首选",
+          "baseline": "基线",
+          "current": "当前",
+          "clear": "清除选择",
+          "choose": "选择",
+          "preview": "预览恢复"
+        },
+        "restore": {
+          "change": {
+            "replace": "替换",
+            "create": "创建",
+            "remove": "移除"
+          },
+          "owner": {
+            "loop": "由循环更改",
+            "other": "由他人更改",
+            "mixed": "由循环和他人更改",
+            "unknown": "不清楚由谁更改"
+          },
+          "diff": "更改内容",
+          "cannotUndo": "恢复文件无法撤销的内容",
+          "notSaved": "并非所有内容都已保存",
+          "diffTruncated": "其余内容未显示。",
+          "applied_one": "已恢复 1 个文件。",
+          "applied_other": "已恢复 {{count}} 个文件。",
+          "rolledBack": "未恢复任何内容，所有文件均已还原。",
+          "conflict": "未恢复任何内容。",
+          "unfinished": "恢复尚未完成。",
+          "differs": "保持现状：{{files}}。",
+          "title": "恢复检查点 {{checkpoint}}",
+          "description": "在您恢复之前不会有任何更改。循环未更改的文件不会被勾选。",
+          "nothing": "这些文件已经一致。",
+          "close": "关闭",
+          "again": "重新预览",
+          "apply_one": "恢复 1 个文件",
+          "apply_other": "恢复 {{count}} 个文件"
+        },
+        "tradeoffs": {
+          "problem": {
+            "needsCheckpoints": "多个数值的比较基于检查点，因此循环必须保留它们。",
+            "folderNeedsOutputs": "文件夹工作区没有历史记录，请指定每个结果要保留的文件。",
+            "folderProtectedPaths": "文件夹工作区无法检查受保护的路径，因此不能与多个数值的比较同时使用。"
+          },
+          "number": "数值 {{n}}",
+          "remove": "移除 {{name}}",
+          "name": "名称",
+          "limitHigher": "至少(可选)",
+          "limitLower": "至多(可选)",
+          "order": "按重要性从高到低",
+          "pick": "替我选择结果",
+          "pickHint": "关闭后，当一个数值变好而另一个变差时，Quirky 会询问您。",
+          "moveUp": "上移 {{name}}",
+          "title": "同时比较",
+          "hint": "其他重要的数值。只要在某种组合上表现最好，Quirky 就会保留该结果。",
+          "incomplete": "每个数值都需要命令、单位和大于 0 的最小变化。",
+          "add": "添加数值",
+          "goalNumber": "目标自身的数值",
+          "outputs": "要保留的文件",
+          "outputsHint": "每行一个路径。文件夹没有历史记录，因此只能恢复这些文件。",
+          "outputsError": "请用工作区内的路径指定每个文件。"
         }
       }
     }

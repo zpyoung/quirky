@@ -2,7 +2,16 @@ import type { Context } from '@quirky/plugin-sdk'
 import { z } from 'zod'
 import { runsListParams } from './contracts/pipelines-exports-v1'
 import type { RunHistoryStore } from './history/run-history'
+import { withStageCompletions } from './history/stage-completion'
 import { LibraryError } from './library/library-error'
+import {
+  checkStageLaunch,
+  launchedSessionId,
+  oneOffLaunchState,
+  presentOneOffStart
+} from './one-off/one-off-launch-state'
+import { createRequestScopePort } from './engine/scope-port'
+import { readStageWait } from './engine/stage-wait-status'
 import {
   DEFINITION_CHANGE_TOOLS,
   mayUseTool,
@@ -13,6 +22,15 @@ import { advanceStageFromRequest } from './stage-advance-request'
 import { buildRuntimeCoordinators, type OpenedPluginContext } from './worker-providers'
 import { reportedFindingSchema } from './replay/reported-findings'
 import { syncScopeEventsBeforeAnswer } from './worker-scope-events'
+
+const LAUNCH_INPUT = {
+  type: 'string',
+  description:
+    'The launch ID from your brief, if it has one. A one-off stage agent cannot hand over without it.'
+}
+
+// these act for the owner, who is not held to a launch ID.
+const OWNER_CALLERS = new Set(['desktop', 'paired-device', 'avatar'])
 
 export const PIPELINE_TOOL_DEFINITIONS = [
   {
@@ -104,6 +122,7 @@ export const PIPELINE_TOOL_DEFINITIONS = [
       properties: {
         runId: { type: 'string' },
         stageId: { type: 'string' },
+        launch: LAUNCH_INPUT,
         handoffNote: {
           type: 'string',
           description:
@@ -136,6 +155,7 @@ export const PIPELINE_TOOL_DEFINITIONS = [
       properties: {
         runId: { type: 'string' },
         stageId: { type: 'string' },
+        launch: LAUNCH_INPUT,
         status: { type: 'string', enum: ['pass', 'fail'] },
         summary: { type: 'string', description: 'What the reviewer found, in a sentence or two.' },
         findings: {
@@ -172,6 +192,11 @@ export const PIPELINE_TOOL_DEFINITIONS = [
         memberKey: {
           type: 'string',
           description: 'Only this workspace of the workstream. Leave out to cover all of them.'
+        },
+        reviewedCommit: {
+          type: 'string',
+          description:
+            'The full ID of the commit you reviewed, for one Git workspace. A pass is void if the workspace has moved on from it.'
         }
       }
     }
@@ -223,6 +248,20 @@ export async function dispatchPipelineTools(
   }
   const opened = await deps.openContextDb(context)
   const { db, library, history, approved } = opened
+  const actsForOwner = OWNER_CALLERS.has(context.invocation?.kind ?? '')
+  const launchCheck = (projectKey: string, runId: string, stageId: string, launch?: string) => {
+    if (actsForOwner) {
+      return 'accepted'
+    }
+    const run = opened.runs.getRun(projectKey, runId)
+    const checked = checkStageLaunch(opened.runs, run, stageId, launch)
+    if (checked === 'unconfirmed') {
+      throw new Error(
+        'stage_worker_unconfirmed: Quirky has not confirmed this agent yet. Try again in a minute.'
+      )
+    }
+    return checked
+  }
   try {
     const projectKey = deps.requireProject(approved, req.projectKey)
     const args = (req.input ?? {}) as Record<string, unknown>
@@ -245,10 +284,21 @@ export async function dispatchPipelineTools(
       case 'runs_list':
         await deps.syncProjectUsage(context, history, projectKey)
         return { ok: true, value: history.listRuns(projectKey, runsListParams.parse(args)) }
-      case 'runs_get':
+      case 'runs_get': {
         await syncScopeEventsBeforeAnswer(context, opened, projectKey)
         await deps.syncProjectUsage(context, history, projectKey)
-        return { ok: true, value: history.getRunDetail(projectKey, z.string().parse(args.runId)) }
+        const runId = z.string().parse(args.runId)
+        const run = opened.runs.getRun(projectKey, runId)
+        const detail = withStageCompletions(history.getRunDetail(projectKey, runId), run)
+        return {
+          ok: true,
+          value: detail && {
+            ...detail,
+            launch: oneOffLaunchState(opened.runs, run),
+            wait: await readStageWait(createRequestScopePort(context), run)
+          }
+        }
+      }
       case 'runs_apply': {
         const input = z
           .strictObject({
@@ -272,21 +322,26 @@ export async function dispatchPipelineTools(
       }
       case 'one_off_start': {
         const { oneOff } = buildRuntimeCoordinators(context, opened)
-        return {
-          ok: true,
-          value: await oneOff.start(projectKey, {
-            operationId: z.string().parse(args.operationId),
-            workspaceId: z.string().parse(args.workspaceId),
-            workspaceLabel: z.string().parse(args.workspaceId),
-            hostId: z.string().optional().parse(args.hostId),
-            pipelineId: z.string().parse(args.pipelineId),
-            goal: z.string().parse(args.goal),
-            startedBy: 'agent'
-          })
-        }
+        const started = await oneOff.start(projectKey, {
+          operationId: z.string().parse(args.operationId),
+          workspaceId: z.string().parse(args.workspaceId),
+          workspaceLabel: z.string().parse(args.workspaceId),
+          hostId: z.string().optional().parse(args.hostId),
+          pipelineId: z.string().parse(args.pipelineId),
+          goal: z.string().parse(args.goal),
+          startedBy: 'agent'
+        })
+        return { ok: true, value: presentOneOffStart(opened.runs, started) }
       }
       case 'stage_advance': {
         await syncScopeEventsBeforeAnswer(context, opened, projectKey)
+        const runId = z.string().parse(args.runId)
+        const stageId = z.string().parse(args.stageId)
+        const launch = z.string().optional().parse(args.launch)
+        if (launchCheck(projectKey, runId, stageId, launch) === 'stale') {
+          const run = opened.runs.getRun(projectKey, runId)
+          return { ok: true, value: { outcome: 'stale-discarded', run } }
+        }
         const coordinators = buildRuntimeCoordinators(context, opened)
         return {
           ok: true,
@@ -298,24 +353,42 @@ export async function dispatchPipelineTools(
           .strictObject({
             runId: z.string().min(1),
             stageId: z.string().min(1),
+            launch: z.string().min(1).optional(),
             status: z.enum(['pass', 'fail']),
             summary: z.string().min(1),
             findings: z.array(reportedFindingSchema).optional(),
-            memberKey: z.string().min(1).optional()
+            memberKey: z.string().min(1).optional(),
+            reviewedCommit: z
+              .string()
+              .regex(/^(?:[0-9a-f]{40}|[0-9a-f]{64})$/)
+              .optional()
           })
           .parse(args)
         await syncScopeEventsBeforeAnswer(context, opened, projectKey)
+        if (launchCheck(projectKey, input.runId, input.stageId, input.launch) === 'stale') {
+          throw new Error(
+            'stage_worker_mismatch: this launch is not the one bound to the stage, so no verdict was recorded.'
+          )
+        }
         const { engine } = buildRuntimeCoordinators(context, opened)
+        const reviewer = actsForOwner
+          ? null
+          : launchedSessionId(
+              opened.runs.getRun(projectKey, input.runId),
+              input.stageId,
+              input.launch
+            )
         return {
           ok: true,
           value: await engine.recordReviewerVerdict(projectKey, {
             runId: input.runId,
             stageId: input.stageId,
-            bySessionId: `tool:${context.invocation?.subject ?? 'unknown'}`,
+            bySessionId: reviewer ?? `tool:${context.invocation?.subject ?? 'unknown'}`,
             status: input.status,
             summary: input.summary,
             findingKeys: input.findings,
-            memberKey: input.memberKey
+            memberKey: input.memberKey,
+            reviewedCommit: input.reviewedCommit
           })
         }
       }

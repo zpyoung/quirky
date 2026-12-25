@@ -1,3 +1,4 @@
+import { scopeStartWorkerParams } from '../contracts/workstreams-scope-v1'
 import type { PipelineStage } from '../domain/pipeline-schema'
 import type { EnabledAgentDescriptor } from '../engine/cast-resolver'
 import type { PipelineEngine } from '../engine/pipeline-engine'
@@ -8,14 +9,11 @@ import type {
   StageRunState,
   StageSessionRole
 } from '../engine/run-state'
-import type { PipelineRunStore } from '../engine/run-store'
-import type { WorkstreamsScopePort } from '../engine/scope-port'
-import { sendStageFiling } from '../engine/stage-decision-filing'
 import { needsDeclaredTest } from '../gates/declared-test'
 import { sha256Hex } from '../store/pipelines-db'
 
 // the plugin host exposes no agent catalog, so stages get the same default agent as a workstream's coordinator.
-const ONE_OFF_STAGE_AGENTS: readonly EnabledAgentDescriptor[] = [
+export const ONE_OFF_STAGE_AGENTS: readonly EnabledAgentDescriptor[] = [
   { agent: 'claude', defaultModel: null, isStructuredNativeChat: true }
 ]
 
@@ -42,18 +40,44 @@ function stageInstructions(stage: PipelineStage, role: StageSessionRole): string
   return stage.prompt ?? `Execute stage ${stage.name}`
 }
 
+type BriefRun = Pick<PipelineRunRecord, 'runId' | 'projectKey' | 'pipelineName'> &
+  Partial<Pick<PipelineRunRecord, 'stages' | 'definition'>> & {
+    oneOff?: Pick<
+      NonNullable<PipelineRunRecord['oneOff']>,
+      'goal' | 'workspaceId' | 'launchFence'
+    > | null
+  }
+
+const BRIEF_MAX = 32768
+
+/** Whether every brief this run could send stays within what an agent start accepts. */
+export function oneOffBriefsFit(run: BriefRun, stages: readonly PipelineStage[]): boolean {
+  // as long as a real launch ID, which isn't known before the run is.
+  const launch = `stage_${'0'.repeat(24)}`
+  return stages.every((stage) =>
+    (['work', 'check', 'fix'] as const).every(
+      (role) =>
+        scopeStartWorkerParams.shape.prompt.safeParse(oneOffStageBrief(run, stage, role, launch))
+          .success
+    )
+  )
+}
+
 const DECLARE_TEST_INSTRUCTION =
   'Declare your reproduction test in the hand-over: testCommand runs from the repository root in a clean checkout without installed dependencies, so include any install step, and testFile is the test file itself. Quirky runs the command and keeps a copy of the file.'
 
 /** Names the test the fix is held to or, for an agent that declares one, the last one declared. */
 function reproductionTestNote(
-  run: PipelineRunRecord,
+  { definition, stages }: BriefRun,
   stage: PipelineStage,
   declaresTest: boolean
 ): string | null {
-  const reached = run.definition.stages.slice(0, run.definition.stages.indexOf(stage) + 1)
+  if (!definition || !stages) {
+    return null
+  }
+  const reached = definition.stages.slice(0, definition.stages.indexOf(stage) + 1)
   const test = reached
-    .map(({ id }) => (declaresTest ? run.stages[id]?.declaredTest : run.stages[id]?.lockedTest))
+    .map(({ id }) => (declaresTest ? stages[id]?.declaredTest : stages[id]?.lockedTest))
     .findLast((candidate) => candidate)
   if (!test) {
     return null
@@ -96,16 +120,19 @@ function revisionContext(state: StageRunState, role: StageSessionRole): string |
 
 /** Builds the brief a one-off stage agent starts with: the stage's task, the owner's request, and how to hand the stage over. */
 export function oneOffStageBrief(
-  run: PipelineRunRecord,
+  run: BriefRun,
   stage: PipelineStage,
-  role: StageSessionRole
+  role: StageSessionRole,
+  launchOperationId?: string
 ): string {
   const goal = run.oneOff?.goal.trim()
-  const state = run.stages[stage.id]
+  const launch = run.oneOff?.launchFence ? launchOperationId : undefined
+  const state = run.stages?.[stage.id]
   const declaresTest = needsDeclaredTest(stage, state)
   const advanceInput = JSON.stringify({
     runId: run.runId,
     stageId: stage.id,
+    ...(launch ? { launch } : {}),
     handoffNote: 'What this stage produced, in a sentence or two.',
     ...(declaresTest
       ? {
@@ -117,23 +144,40 @@ export function oneOffStageBrief(
   const verdictInput = JSON.stringify({
     runId: run.runId,
     stageId: stage.id,
+    ...(launch ? { launch } : {}),
     status: 'pass or fail',
-    summary: 'What you found, in a sentence or two.'
+    summary: 'What you found, in a sentence or two.',
+    ...(run.oneOff?.workspaceId.startsWith('worktree:')
+      ? {
+          reviewedCommit:
+            'the full ID of the commit you reviewed; leave this out if the folder is not a Git worktree'
+        }
+      : {})
   })
-  const parts = [
+  const before = [
     `You are running the ${stage.name} stage of the ${run.pipelineName} pipeline.`,
     stageInstructions(stage, role),
-    goal ? `The owner wants:\n${goal}` : null,
-    state ? revisionContext(state, role) : null,
+    goal ? `The owner wants:\n${goal}` : null
+  ]
+  const after = [
     role === 'check' ? null : commitInstruction(stage),
     stage.gate.kind === 'reviewer' && role === 'check'
       ? `You are the reviewer. Record your verdict before handing the stage over:\nquirky plugin call quirky.pipelines stage_verdict --project ${JSON.stringify(run.projectKey)} --input '${verdictInput}' --json`
       : null,
-    reproductionTestNote(run, stage, declaresTest),
     declaresTest ? DECLARE_TEST_INSTRUCTION : null,
     `When this stage is done, hand it over so the pipeline can check it and move on:\nquirky plugin call quirky.pipelines stage_advance --project ${JSON.stringify(run.projectKey)} --input '${advanceInput}' --json`
   ]
-  return parts.filter((part): part is string => part !== null).join('\n\n')
+  const history = joinParts([
+    reproductionTestNote(run, stage, declaresTest),
+    state ? revisionContext(state, role) : null
+  ])
+  // what happened so far gives way first, so a long review can't stop the next agent from starting.
+  const room = BRIEF_MAX - joinParts([...before, ...after]).length - 2
+  return joinParts([...before, history.slice(0, Math.max(0, room)), ...after])
+}
+
+function joinParts(parts: readonly (string | null)[]): string {
+  return parts.filter(Boolean).join('\n\n')
 }
 
 function commitInstruction(stage: PipelineStage): string {
@@ -256,20 +300,25 @@ export async function launchOneOffStageAgent(
   // the owner can send a stage back twice in one attempt and round.
   const revision = isRevision(state, role) ? `:${state.sessions.length}` : ''
   const launchKey = `${run.runId}:${stage.id}:${state.attempts}:${state.round}:${role}${revision}`
+  const operationId = `stage_${sha256Hex(launchKey).slice(0, 24)}`
   try {
     const launched = await engine.launchStageWorker(run.projectKey, {
       runId: run.runId,
       stageId: stage.id,
       memberKey,
       role,
-      operationId: `stage_${sha256Hex(launchKey).slice(0, 24)}`,
+      operationId,
       enabledAgents: ONE_OFF_STAGE_AGENTS,
-      promptOverride: oneOffStageBrief(run, stage, role)
+      promptOverride: oneOffStageBrief(run, stage, role, operationId)
     })
-    return { status: launched.status }
+    return { status: launched.status === 'superseded' ? 'not-needed' : launched.status }
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error)
     console.error('Could not start the one-off stage agent', run.runId, stage.id, error)
+    // an unanswered launch may have started an agent, whatever stopped this attempt.
+    if (engine.hasUnresolvedLaunch(run.projectKey, run.runId, stage.id)) {
+      return { status: 'unknown' }
+    }
     if (REFUSED_BEFORE_START.some((prefix) => message.startsWith(prefix))) {
       return {
         status: 'refused',
@@ -277,57 +326,5 @@ export async function launchOneOffStageAgent(
       }
     }
     return { status: 'unknown' }
-  }
-}
-
-/**
- * Starts the agent each running one-off run's current stage is waiting for, after an approval or
- * a hand-over moved it on. Runs from the background tick only, because starting the next agent
- * ends the earlier one, which may be the caller of a tool request. A saved question is sent again
- * first, since a stage waiting on it may have no agent left to retry.
- */
-export async function startWaitingOneOffStageAgents(
-  projectKey: string,
-  deps: { runs: PipelineRunStore; engine: PipelineEngine; scope: WorkstreamsScopePort },
-  deadline: number
-): Promise<void> {
-  for (const run of deps.runs.listActiveOneOffs(projectKey)) {
-    if (Date.now() >= deadline) {
-      return
-    }
-    const stage = run.definition.stages.find((candidate) => candidate.id === run.currentStageId)
-    if (!stage) {
-      continue
-    }
-    const filing = run.stages[stage.id]?.filing
-    if (filing) {
-      const nowIso = new Date().toISOString()
-      await sendStageFiling(deps.runs, deps.scope, run, stage, filing, nowIso).catch(
-        (error: unknown) => {
-          console.error('Could not send the saved one-off stage question', run.runId, error)
-        }
-      )
-      continue
-    }
-    if (!oneOffStageAgentRole(run, stage)) {
-      continue
-    }
-    const fetched = await deps.scope.get(projectKey, run.scopeId).catch((error: unknown) => {
-      console.error('Could not read the one-off scope', run.runId, error)
-      return null
-    })
-    const memberKey = fetched?.found ? fetched.snapshot.members[0]?.memberKey : undefined
-    if (!memberKey) {
-      continue
-    }
-    const launch = await launchOneOffStageAgent(deps.engine, run, memberKey)
-    if (launch.status === 'refused') {
-      console.error(
-        'Could not start the next one-off stage agent',
-        run.runId,
-        stage.id,
-        launch.reason
-      )
-    }
   }
 }

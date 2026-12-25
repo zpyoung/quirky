@@ -11,9 +11,10 @@ import { WorkstreamsDb } from '../../plugins/workstreams/src/store/workstreams-d
 import { PipelineEngine } from '../../plugins/pipelines/src/engine/pipeline-engine'
 import { PipelineRunStore } from '../../plugins/pipelines/src/engine/run-store'
 import { createRequestScopePort } from '../../plugins/pipelines/src/engine/scope-port'
-import { startWaitingOneOffStageAgents } from '../../plugins/pipelines/src/one-off/one-off-stage-launch'
+import { resumeWaitingStages } from '../../plugins/pipelines/src/engine/waiting-stage-resume'
 import type { GateExecutionPorts } from '../../plugins/pipelines/src/gates/gate-evaluator'
 import { DefinitionLibrary } from '../../plugins/pipelines/src/library/definition-library'
+import { saveReplaySettings } from '../../plugins/pipelines/src/replay/replay-settings'
 import { PipelinesDb } from '../../plugins/pipelines/src/store/pipelines-db'
 import { syncScopeEvents } from '../../plugins/pipelines/src/worker-scope-events'
 
@@ -293,10 +294,11 @@ async function setup() {
   }
   const tick = async () => {
     await sync()
-    await startWaitingOneOffStageAgents(projectKey, { runs, engine, scope }, Date.now() + 5_000)
+    await resumeWaitingStages(projectKey, { runs, engine, scope }, Date.now() + 5_000)
   }
 
   return {
+    provider,
     applyOneOffNeedingSkill,
     tick,
     engine,
@@ -328,6 +330,13 @@ async function setup() {
         prUrl: null
       })
     },
+    keepContent: () =>
+      saveReplaySettings(
+        pipelinesDb,
+        projectKey,
+        { keepContent: true, retentionDays: 1 },
+        Date.now()
+      ),
     setExitCode: (code: number) => {
       exitCode = code
     }
@@ -620,10 +629,16 @@ describe('repeated commands and late launches', () => {
     }
   )
 
-  it('launches nothing for a stage that passed while the launch read the scope', async () => {
+  it.each([
+    ['scope', 'scope.get'],
+    ['workspace it keeps a record of', 'readState']
+  ] as const)('launches nothing for a stage that passed while it read the %s', async (_, read) => {
     const f = await setup()
+    if (read === 'readState') {
+      f.keepContent()
+    }
     const run = await f.apply('implement')
-    const held = f.hold('scope.get')
+    const held = f.hold(read)
     const launch = f.engine.launchStageWorker(projectKey, {
       runId: run.runId,
       stageId: 'implement',

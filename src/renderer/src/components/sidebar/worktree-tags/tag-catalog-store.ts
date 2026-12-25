@@ -33,10 +33,16 @@ function targetFor(hostKey: string): RuntimeClientTarget {
     : { kind: 'environment', environmentId: hostKey }
 }
 
+type TagHostState = {
+  runtimeEnvironments: readonly { id: string }[]
+  runtimeStatusByEnvironmentId: ReadonlyMap<
+    string,
+    { status: { capabilities?: readonly string[] } | null }
+  >
+}
+
 /** The hosts that can hold tags: this app, and each paired server that advertises tag support. */
-function tagCapableHostKeys(
-  state: Pick<AppState, 'runtimeEnvironments' | 'runtimeStatusByEnvironmentId'>
-): string[] {
+function tagCapableHostKeys(state: TagHostState): string[] {
   const keys = [LOCAL_TAG_HOST_KEY]
   for (const environment of state.runtimeEnvironments) {
     const capabilities = state.runtimeStatusByEnvironmentId.get(environment.id)?.status
@@ -228,14 +234,18 @@ export function useMergedTagCatalog(): MergedTag[] {
 }
 
 /**
- * Whether every connected tag-capable host's catalog has answered, so a view can tell a deleted
- * tag from one a pending or failed host has not listed yet.
+ * Whether every paired host is there and its catalog has answered, so a view can tell a deleted
+ * tag from one that a pending, failed or away host may still list.
  */
 export function isTagCatalogComplete(
   tagsByHost: TagCatalogState['tagsByHost'],
-  hostKeys: readonly string[]
+  hosts: TagHostState
 ): boolean {
-  return hostKeys.every((hostKey) => tagsByHost[hostKey] !== undefined)
+  return (
+    hosts.runtimeEnvironments.every(
+      ({ id }) => hosts.runtimeStatusByEnvironmentId.get(id)?.status != null
+    ) && tagCapableHostKeys(hosts).every((hostKey) => tagsByHost[hostKey] !== undefined)
+  )
 }
 
 export function useTagCatalogLoaded(): boolean {
@@ -243,11 +253,7 @@ export function useTagCatalogLoaded(): boolean {
   const runtimeEnvironments = useAppStore((state) => state.runtimeEnvironments)
   const runtimeStatusByEnvironmentId = useAppStore((state) => state.runtimeStatusByEnvironmentId)
   return useMemo(
-    () =>
-      isTagCatalogComplete(
-        tagsByHost,
-        tagCapableHostKeys({ runtimeEnvironments, runtimeStatusByEnvironmentId })
-      ),
+    () => isTagCatalogComplete(tagsByHost, { runtimeEnvironments, runtimeStatusByEnvironmentId }),
     [tagsByHost, runtimeEnvironments, runtimeStatusByEnvironmentId]
   )
 }

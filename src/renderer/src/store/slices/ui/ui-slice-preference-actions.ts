@@ -31,7 +31,8 @@ import {
   normalizeHiddenBuiltinViews,
   normalizePendingTagCatalogOps,
   normalizeSavedWorkspaceViews,
-  normalizeWorkspaceTagFilter
+  normalizeWorkspaceTagFilter,
+  normalizeWorkspaceViewSections
 } from '../../../../../shared/workspace-view/workspace-view-ui'
 import { sendUiUpdateToActiveHost } from './ui-update-host-compat'
 import {
@@ -188,6 +189,9 @@ export function createUiPreferenceActions(set: UISliceSet, get: UISliceGet): Par
     hiddenBuiltinViews: [],
     setHiddenBuiltinViews: (views) =>
       set({ hiddenBuiltinViews: normalizeHiddenBuiltinViews(views) }),
+    workspaceViewSections: [],
+    setWorkspaceViewSections: (sections) =>
+      set({ workspaceViewSections: normalizeWorkspaceViewSections(sections) }),
     pendingTagCatalogOps: [],
     setPendingTagCatalogOps: (ops) =>
       set({ pendingTagCatalogOps: normalizePendingTagCatalogOps(ops) }),

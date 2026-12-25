@@ -3,6 +3,7 @@ import { agentJournalItemKey } from '../../../../shared/agent-session-journal-it
 import { AGENT_JOURNAL_THREAD_SCOPE } from '../../../../shared/agent-session-journal-types'
 import { INTERACTIVE_VIEW_EXAMPLES } from '../../../../shared/view-spec/view-spec-catalog-interaction'
 import { codexProviderHandle } from '../../../../shared/agent-session-provider-handle-encoding'
+import { agentJournalTurnBody } from '../../../../shared/agent-session-turn-record'
 import {
   attach,
   attachParams,
@@ -177,6 +178,38 @@ describe('agentSession.view.* for a view that asks for nothing', () => {
     expect(await readView(viewId)).toMatchObject({ closed: true, version: 2, spec: SPEC })
     expect(await views()).toEqual(closed)
   })
+})
+
+it('lets an agent close a card that Quirky fills in, but not write in it', async () => {
+  const { host, store } = hostTestState()
+  const turn = agentJournalTurnBody({
+    turnId: 'turn-1',
+    state: 'running',
+    userItemId: 'quirky:asked',
+    startedAt: 1
+  })
+  await (
+    await host.conversationJournal(SESSION)
+  ).appendItem({ provider: 'quirky', clientMessageId: 'turn' }, turn, {
+    fence: store.getRecord(SESSION)?.lease.runtimeFence ?? 0,
+    turnScope: AGENT_JOURNAL_THREAD_SCOPE
+  })
+  const { cards } = host.views.reports(SESSION)
+  const report = { template: 'progress.v1', title: 'Fixing the retry' }
+  const shown = await cards.show({ callId: 'call', report }, new AbortController().signal)
+  const viewId = shown?.ok ? shown.viewId : ''
+  const before = await views()
+
+  for (const change of [
+    writeView('update', { viewId, spec: SPEC }),
+    writeView('patch', { viewId, patch: retitle('All checks passed') })
+  ]) {
+    expect((await viewFailure(change)).code).toBe('session-refused')
+  }
+  expect(await views()).toEqual(before)
+  expect(before).toHaveLength(1)
+
+  expect(await writeView('close', { viewId })).toMatchObject({ viewId, closed: true })
 })
 
 describe('agentSession.view.* authority', () => {

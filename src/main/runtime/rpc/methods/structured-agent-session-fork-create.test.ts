@@ -10,7 +10,9 @@ import { createStructuredAgentSessionOperationId } from '../../../../shared/stru
 import { agentJournalItemKey } from '../../../../shared/agent-session-journal-item-key'
 import { AGENT_JOURNAL_THREAD_SCOPE } from '../../../../shared/agent-session-journal-types'
 import { codexProviderHandle } from '../../../../shared/agent-session-provider-handle-encoding'
+import { agentJournalTurnBody } from '../../../../shared/agent-session-turn-record'
 import type { AgentSessionCompletedFork } from '../../../../shared/rpc-contract/structured-agent-session-params'
+import { INTERACTIVE_VIEW_EXAMPLES } from '../../../../shared/view-spec/view-spec-catalog-interaction'
 import { hostTestAttachParams } from '../../../native-chat/agent-session-wire/structured-agent-session-host-test-data'
 import { setStructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/structured-agent-session-registry'
 import {
@@ -23,6 +25,11 @@ import { QuirkyRuntimeService } from '../../quirky-runtime'
 import type { RpcResponse } from '../core'
 import { RpcDispatcher } from '../dispatcher'
 import { STRUCTURED_AGENT_SESSION_FORK_METHODS } from './structured-agent-session-fork'
+import {
+  journaledViews,
+  openView,
+  replyToView
+} from './structured-agent-session-view-calls.test-fixture'
 
 const CLIENT = {
   clientId: 'device-1',
@@ -99,30 +106,115 @@ afterEach(async () => {
   await rig.dispose()
 })
 
+async function attachSource() {
+  const attached = await rig.host.attach(
+    REST_TEST_CALLER,
+    hostTestAttachParams(null, {
+      envelope: {
+        sessionId: SESSION,
+        clientOperationId: operationIdNow(),
+        expectedRuntimeFence: null,
+        payloadFingerprint: ''
+      }
+    })
+  )
+  if (!attached.ok) {
+    throw new Error(attached.refusal.message)
+  }
+  return attached
+}
+
+function forkedSessionId(reply: RpcResponse | undefined): string {
+  const result = reply?.ok && 'result' in reply ? reply.result : null
+  if (
+    !result ||
+    typeof result !== 'object' ||
+    !('sessionId' in result) ||
+    typeof result.sessionId !== 'string'
+  ) {
+    throw new Error(`the fork made no chat: ${JSON.stringify(reply)}`)
+  }
+  return result.sessionId
+}
+
 describe('agentSession.fork through the real create', () => {
   it('creates a chat the host records and lists a tab for', async () => {
-    const attached = await rig.host.attach(
-      REST_TEST_CALLER,
-      hostTestAttachParams(null, {
-        envelope: {
-          sessionId: SESSION,
-          clientOperationId: operationIdNow(),
-          expectedRuntimeFence: null,
-          payloadFingerprint: ''
-        }
-      })
-    )
-    expect(attached).toMatchObject({ ok: true })
+    await attachSource()
 
     const reply = await fork()
 
     expect(reply).toMatchObject({ ok: true, result: { ok: true } })
-    const result = reply?.ok && 'result' in reply ? reply.result : null
-    const sessionId =
-      result && typeof result === 'object' && 'sessionId' in result ? result.sessionId : null
-    expect(typeof sessionId).toBe('string')
-    expect(rig.store.getRecord(String(sessionId))).toMatchObject({ provider: 'codex' })
+    const sessionId = forkedSessionId(reply)
+    expect(rig.store.getRecord(sessionId)).toMatchObject({ provider: 'codex' })
     expect(publishTab).toHaveBeenCalledWith(expect.objectContaining({ sessionId }))
+  })
+
+  it('copies decisions as history: neither copy takes an answer, and the original still does', async () => {
+    await attachSource()
+    const decision = INTERACTIVE_VIEW_EXAMPLES.action
+    const answer = (viewId: string, expectedVersion: number, sessionId = SESSION) =>
+      replyToView(
+        { viewId, expectedVersion, actionId: 'keep', values: {} },
+        { sessionId, operationId: operationIdNow() }
+      )
+    const answered = await openView(decision, {}, operationIdNow())
+    const accepted = await answer(answered, 1)
+    expect(accepted).toMatchObject({ ok: true })
+    await vi.waitFor(async () => expect(await rig.host.isWorking(SESSION)).toBe(false))
+    const open = await openView(decision, {}, operationIdNow())
+
+    const copy = forkedSessionId(await fork())
+
+    const copied = await rig.host.journalSnapshot(copy)
+    expect(await journaledViews(rig.host, copy)).toMatchObject([
+      { viewId: answered, version: 2, interaction: { reply: accepted.reply } },
+      { viewId: open, version: 2, closed: true }
+    ])
+    expect(await answer(answered, 2, copy)).toMatchObject({
+      reason: 'answered',
+      reply: accepted.reply
+    })
+    expect(await answer(open, 1, copy)).toEqual({ ok: false, reason: 'closed' })
+    expect(await answer(open, 2, copy)).toEqual({ ok: false, reason: 'closed' })
+    expect((await rig.host.journalSnapshot(copy)).items).toEqual(copied.items)
+    expect(await answer(open, 1)).toMatchObject({ ok: true })
+  })
+
+  it('copies a card that is kept current as one that ended, and leaves the original alone', async () => {
+    const attached = await attachSource()
+    const journal = await rig.host.conversationJournal(SESSION)
+    await journal.appendItem(
+      { provider: 'quirky', clientMessageId: 'turn' },
+      agentJournalTurnBody({
+        turnId: 'turn',
+        state: 'completed',
+        outcome: 'success',
+        userItemId: 'quirky:asked',
+        startedAt: 1,
+        completedAt: 2
+      }),
+      { fence: attached.fence, turnScope: AGENT_JOURNAL_THREAD_SCOPE }
+    )
+    const report = { template: 'progress.v1', title: 'Fixing the retry' }
+    const { cards } = rig.host.views.reports(SESSION)
+    const shown = await cards.show({ callId: 'call', report }, new AbortController().signal)
+    expect(shown).toMatchObject({ ok: true })
+    const rowsOf = async (sessionId: string) =>
+      (await rig.host.journalSnapshot(sessionId)).items
+        .filter(({ itemId }) => itemId.includes('visual'))
+        .map(({ body }) => JSON.stringify(body))
+    const original = await rowsOf(SESSION)
+
+    const copied = await rowsOf(forkedSessionId(await fork()))
+
+    expect(copied).toHaveLength(2)
+    for (const row of copied) {
+      expect(row).toContain('The agent finished its run')
+      expect(row).toContain('ended when this chat was forked')
+      expect(row).not.toContain('kept current')
+    }
+    expect(await rowsOf(SESSION)).toEqual(original)
+    expect(original.join()).toContain('kept current until your next message')
   })
 
   it.each(['accepted', 'unknown'] as const)(
@@ -154,20 +246,7 @@ describe('agentSession.fork through the real create', () => {
             }
           : { state: 'unknown', reason: 'Answer lost' }
       )
-      const attached = await rig.host.attach(
-        REST_TEST_CALLER,
-        hostTestAttachParams(null, {
-          envelope: {
-            sessionId: SESSION,
-            clientOperationId: operationIdNow(),
-            expectedRuntimeFence: null,
-            payloadFingerprint: ''
-          }
-        })
-      )
-      if (!attached.ok) {
-        throw new Error(attached.refusal.message)
-      }
+      const attached = await attachSource()
       const journal = await rig.host.conversationJournal(SESSION)
       const context = { fence: attached.fence, turnScope: AGENT_JOURNAL_THREAD_SCOPE }
       const question = { provider: 'quirky', clientMessageId: 'prior-question' } as const

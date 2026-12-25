@@ -15,7 +15,7 @@ import {
 import { appendSettledEvent } from './workstream-decision-event'
 import { discardRequest, returnToLiaison } from './workstream-decision-refusal'
 import { withdrawLeaseDecisions } from './workstream-decision-withdrawal'
-import { activeLiaisonSession, askLiaison, moveToOwner } from './workstream-liaison-routing'
+import { askLiaison, liaisonAnswersBy, moveToOwner } from './workstream-liaison-routing'
 import {
   LIAISON_ROUTING_POLICY,
   type DecisionFloor,
@@ -112,11 +112,10 @@ export class WorkstreamDecisions {
       )
       return this.requestDecision(input)
     }
+    const now = this.nowMs()
     const mustAskOwner = input.consultation
       ? input.consultation.answerBy === 'owner'
-      : !activeLiaisonSession(ws) ||
-        (floor !== null && LIAISON_ROUTING_POLICY.requireOwnerForFloors.includes(floor))
-    const now = this.nowMs()
+      : liaisonAnswersBy(ws, { floor, requestedAt: now }) === null
     const decisionId = `dec_${randomUUID().replace(/-/g, '').slice(0, 10)}`
     const decision: WorkstreamDecision = {
       id: decisionId,
@@ -246,9 +245,6 @@ export class WorkstreamDecisions {
 
   /** Sends saved questions the owner has not received and restores ones the host has forgotten. */
   async dispatchOpenQuestions(projectKey: string): Promise<void> {
-    if (!this.ports.ownerApprovals) {
-      return
-    }
     for (const ws of this.db.listWorkstreams(projectKey, { includeRestricted: true })) {
       for (const decision of ws.decisions) {
         if (decision.state === 'awaiting-liaison') {
@@ -480,6 +476,7 @@ export class WorkstreamDecisions {
       ws.revision += 1
       ws.updatedAt = now
       this.db.updateWorkstreamCas(ws, prevRev)
+      this.db.retractDecisionSettlements(ws.projectKey, ws.id, dec.id)
       return { ok: true as const, decision: dec, workstream: ws }
     })
   }

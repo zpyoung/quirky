@@ -38,7 +38,11 @@ export function reviewKey(runId: string, stageId: string, index: number): string
 const LET_PAST: Record<string, true> = { approve: true, accept: true, skip: true }
 
 function wasLetPast(decision: StageDecisionRecord): boolean {
-  return decision.state === 'settled' && Object.hasOwn(LET_PAST, decision.optionId ?? '')
+  return (
+    decision.state === 'settled' &&
+    !decision.notApplied &&
+    Object.hasOwn(LET_PAST, decision.optionId ?? '')
+  )
 }
 
 type StageContext = {
@@ -248,12 +252,12 @@ function portableResult(
     grant: null,
     observed: result.observed ?? { before: notRead, after: notRead }
   })
-  return result.observed
-    ? portable
-    : {
-        ...portable,
-        input: { kind: 'unavailable' as const, reason: 'workspace_not_observed' }
-      }
+  const input =
+    result.checkResult?.input ??
+    (result.observed
+      ? portable.input
+      : { kind: 'unavailable' as const, reason: 'workspace_not_observed' })
+  return { ...portable, input }
 }
 
 function reviewRecords(context: StageContext): WrittenRecord[] {

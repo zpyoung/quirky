@@ -132,7 +132,7 @@ describe('LoopBudgetPanel', () => {
           quality: 'partial'
         }
       ],
-      omittedOperations: 0,
+      omittedOperations: 1,
       events: []
     })
     renderPanel(summary())
@@ -141,5 +141,6 @@ describe('LoopBudgetPanel', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Spending history' }))
     expect(await screen.findByText('Not measured')).toBeInTheDocument()
     expect(screen.getByText('At least $0.70')).toBeInTheDocument()
+    expect(screen.getByText('1 older entry not shown')).toBeInTheDocument()
   })
 })

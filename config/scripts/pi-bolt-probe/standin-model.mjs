@@ -71,15 +71,17 @@ async function readBody(incoming) {
  *
  * Resolves to `{ url, requests, errors, stop() }`. `requests` holds every model request in arrival
  * order, without credential headers. `errors` holds whatever `script` threw.
+ *
+ * `anyFormat` takes requests in every provider's format; `script` can only fail those.
  */
-export async function startStandin(script) {
+export async function startStandin(script, { anyFormat = false } = {}) {
   const requests = []
   const errors = []
 
   async function answer(incoming, response) {
     const rawBody = await readBody(incoming)
     const { pathname } = new URL(incoming.url, 'http://127.0.0.1')
-    if (incoming.method !== 'POST' || !pathname.endsWith('/v1/messages')) {
+    if (incoming.method !== 'POST' || !(anyFormat || pathname.endsWith('/v1/messages'))) {
       sendError(response, { status: 404, errorType: 'not_found_error', message: 'not found' })
       return
     }

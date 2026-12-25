@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto'
 import type { Context } from '@quirky/plugin-sdk'
 import type { WorkstreamsDb } from '../store/workstreams-db'
 import { carryOpenQuestions } from './workstream-decision-dispatch'
+import { retireClosedConsultations } from './workstream-decision-withdrawal'
 import { memberProjectKey, workspaceIdentity } from './member-project'
 import type { WorkstreamMember, WorkstreamRecord } from './workstream-types'
 
@@ -292,6 +293,7 @@ export async function reopenWorkstreamRecord(
       }
     }
     const prevRev = ws.revision
+    retireClosedConsultations(ws, now)
     ws.status = 'active'
     ws.stopReason = null
     ws.archivedAt = null

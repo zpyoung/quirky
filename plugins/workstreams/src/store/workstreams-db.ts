@@ -15,6 +15,7 @@ import {
   type ScopeEventDraft,
   type WorkflowOriginRecord
 } from './workstreams-schema'
+import { clipScopeEventText } from './scope-event-text-limit'
 
 export type { OperationReceipt, ScopeEventDraft, WorkflowOriginRecord }
 
@@ -109,6 +110,21 @@ export class WorkstreamsDb {
       results.push(ws)
     }
     return results
+  }
+
+  /** Whether any unarchived Workstream, in any project, counts this session as a running worker. */
+  hasLiveWorker(sessionId: string): boolean {
+    return Boolean(
+      this.db
+        .prepare(
+          `SELECT 1 FROM workstreams, json_each(workstreams.data_json, '$.sessions') AS session
+           WHERE workstreams.status <> 'archived'
+             AND json_extract(session.value, '$.sessionId') = ?
+             AND json_extract(session.value, '$.role') = 'worker'
+             AND json_extract(session.value, '$.stoppedAt') IS NULL LIMIT 1`
+        )
+        .get(sessionId)
+    )
   }
 
   insertWorkstream(ws: WorkstreamRecord, docText = ''): void {
@@ -259,6 +275,16 @@ export class WorkstreamsDb {
       .run(projectKey, operationId)
   }
 
+  /** Oldest first. */
+  listReceipts(projectKey: string, kind: string): { result: unknown }[] {
+    return this.db
+      .prepare(
+        'SELECT result_json FROM operation_receipts WHERE project_key = ? AND kind = ? ORDER BY created_at, rowid'
+      )
+      .all(projectKey, kind)
+      .map((row) => ({ result: JSON.parse(String(row.result_json)) }))
+  }
+
   getLease(leaseId: string): ScopeLeaseRecord | null {
     const row = this.db
       .prepare('SELECT data_json FROM scope_leases WHERE lease_id = ?')
@@ -327,12 +353,32 @@ export class WorkstreamsDb {
     return full
   }
 
+  /** Drops a reopened decision's answer, so a reader that hasn't seen it never acts on it. */
+  retractDecisionSettlements(projectKey: string, scopeId: string, decisionId: string): void {
+    this.db
+      .prepare(
+        `DELETE FROM scope_events WHERE project_key = ? AND scope_id = ?
+         AND json_extract(data_json, '$.kind') = 'scope.decision.settled'
+         AND json_extract(data_json, '$.decisionId') = ?`
+      )
+      .run(projectKey, scopeId, decisionId)
+  }
+
   listScopeEvents(
     projectKey: string,
     options: { scopeId?: string; cursor?: string; limit?: number } = {}
   ): { events: ScopeEvent[]; cursor: string | null } {
     const afterSeq = options.cursor ? Number.parseInt(options.cursor, 10) : 0
-    const start = Number.isFinite(afterSeq) && afterSeq > 0 ? afterSeq : 0
+    let start = Number.isFinite(afterSeq) && afterSeq > 0 ? afterSeq : 0
+    // a cursor past every id ever issued is from a feed since reset or restored: read it again.
+    if (
+      start > 0 &&
+      !this.db
+        .prepare("SELECT 1 FROM sqlite_sequence WHERE name = 'scope_events' AND seq >= ?")
+        .get(start)
+    ) {
+      start = 0
+    }
     const limit = Math.min(Math.max(options.limit ?? 50, 1), 100)
     const rows = options.scopeId
       ? (this.db
@@ -348,7 +394,7 @@ export class WorkstreamsDb {
     const events = rows.map((r) => JSON.parse(r.data_json) as ScopeEvent)
     const last = rows.at(-1)
     return {
-      events,
+      events: events.map(clipScopeEventText),
       cursor: last ? String(last.seq) : (options.cursor ?? null)
     }
   }

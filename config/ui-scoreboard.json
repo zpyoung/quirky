@@ -1164,6 +1164,17 @@
       "artifacts": ["issue-workflows-screenshots"]
     },
     {
+      "id": "project-resources-secret-lines-and-palette-results",
+      "sourceSha": "07e7572053030c2fe89fa36250a66a681ec161cd",
+      "runId": 51759230774,
+      "specs": [
+        "tests/e2e/project-resources.spec.ts",
+        "tests/e2e/paired-cmd-j-host-qualified-tabs.spec.ts",
+        "tests/e2e/agent-dashboard-chat-navigation.spec.ts"
+      ],
+      "artifacts": ["appearance-screenshots"]
+    },
+    {
       "id": "evaluations-run-overview",
       "sourceSha": "d2bf7e68c8ba31ef7568b924ebd11d67e0df90e6",
       "runId": 51684641599,
@@ -1215,8 +1226,8 @@
     },
     {
       "id": "project-and-group-tags",
-      "sourceSha": "62ae4b292537e2ee4a39de27feeef9e00e8959ad",
-      "runId": 51729980652,
+      "sourceSha": "8381c8481b822deed0745f37e89f5f5cd26fc327",
+      "runId": 51746040821,
       "specs": ["tests/e2e/project-group-tags.spec.ts"],
       "artifacts": ["appearance-screenshots"]
     },
@@ -1235,6 +1246,47 @@
       "sourceSha": "a27337d98ef309929e253ddcab2ec222077b2e3f",
       "runId": 51705204993,
       "specs": ["tests/e2e/packaged-ownership.spec.ts"],
+      "artifacts": ["appearance-screenshots"]
+    },
+    {
+      "id": "pi-bolt-live-cards",
+      "sourceSha": "e98d1c0f5110b3c1c05897d6e38b10de8bd6f188",
+      "runId": 51780569364,
+      "specs": ["tests/e2e/plugin-agent-chat.spec.ts", "tests/e2e/plugin-agent-report.spec.ts"],
+      "artifacts": ["appearance-screenshots"]
+    },
+    {
+      "id": "progress-cards-shared-rules",
+      "sourceSha": "8591e6f0fbdd14db059023dcac3de68ccbfe4ff6",
+      "runId": 51787687500,
+      "specs": ["tests/e2e/plugin-agent-report.spec.ts", "tests/e2e/native-chat-checklist.spec.ts"],
+      "artifacts": ["appearance-screenshots"]
+    },
+    {
+      "id": "agent-reports-and-checklists-shared-rules",
+      "sourceSha": "7358629d5d1119356b8fbb1c2286c3dfb193398e",
+      "runId": 51783271891,
+      "specs": ["tests/e2e/plugin-agent-report.spec.ts", "tests/e2e/native-chat-checklist.spec.ts"],
+      "artifacts": ["appearance-screenshots"]
+    },
+    {
+      "id": "pi-bolt-module-screens-corrected",
+      "sourceSha": "96827eb8125e4ceac834b0eaba846534abbf7c27",
+      "runId": 51772129124,
+      "specs": ["tests/e2e/plugin-agent-chat.spec.ts", "tests/e2e/plugin-agent-report.spec.ts"],
+      "artifacts": ["appearance-screenshots"]
+    },
+    {
+      "id": "pi-bolt-module-screens",
+      "sourceSha": "009679bb6a21c90590caa1d1ca427d70b3b1e30e",
+      "runId": 51767440582,
+      "specs": [
+        "tests/e2e/plugin-agent-chat.spec.ts",
+        "tests/e2e/plugin-chat-view.spec.ts",
+        "tests/e2e/native-chat-checklist.spec.ts",
+        "tests/e2e/plugin-agent-turn-changes.spec.ts",
+        "tests/e2e/plugin-agent-report.spec.ts"
+      ],
       "artifacts": ["appearance-screenshots"]
     },
     {
@@ -1266,6 +1318,36 @@
       "artifacts": ["appearance-screenshots"]
     },
     {
+      "id": "restore-dialog-and-away-host-tags",
+      "sourceSha": "ac71474c18623fdb0bcdf6b1d4241185b8624f1b",
+      "runId": 51778499424,
+      "specs": [
+        "tests/e2e/loop-result-comparison.spec.ts",
+        "tests/e2e/workspace-view-sections.spec.ts",
+        "tests/e2e/workspace-view-sections-paired-host.spec.ts",
+        "tests/e2e/phone-workspace-tags-and-views.spec.ts",
+        "tests/e2e/native-chat-decision-card.spec.ts",
+        "tests/e2e/paired-decision-card.spec.ts",
+        "tests/e2e/headless-phone-decision-card.spec.ts"
+      ],
+      "artifacts": ["appearance-screenshots"]
+    },
+    {
+      "id": "loop-verdict-and-approval-scope",
+      "sourceSha": "5ebad93a27fb331707c6b0472883eab199854056",
+      "runId": 51776532024,
+      "specs": [
+        "tests/e2e/loop-adaptive-rail.spec.ts",
+        "tests/e2e/loop-adaptive-setup.spec.ts",
+        "tests/e2e/loop-owner-decision.spec.ts",
+        "tests/e2e/loop-older-paired-host.spec.ts",
+        "tests/e2e/paired-loop-controls.spec.ts",
+        "tests/e2e/objective-requirements-approval.spec.ts",
+        "tests/e2e/loop-result-comparison.spec.ts"
+      ],
+      "artifacts": ["appearance-screenshots"]
+    },
+    {
       "id": "adaptive-loops",
       "sourceSha": "ae4c1a4026475798af242018067f02d575b3922f",
       "runId": 51755536791,
@@ -1275,6 +1357,45 @@
         "tests/e2e/loop-owner-decision.spec.ts",
         "tests/e2e/loop-older-paired-host.spec.ts",
         "tests/e2e/paired-loop-controls.spec.ts"
+      ],
+      "artifacts": ["appearance-screenshots"]
+    },
+    {
+      "id": "pipeline-history-stage-proof",
+      "sourceSha": "46d3e7af60841190485751ae5a23d35d94a5553f",
+      "runId": 51759143055,
+      "specs": ["tests/e2e/pipeline-launch.spec.ts"],
+      "artifacts": ["appearance-screenshots"]
+    },
+    {
+      "id": "pipeline-launch-unconfirmed",
+      "sourceSha": "1503248d58f470ab6c6d494868eebe56de43faac",
+      "runId": 51771486060,
+      "specs": ["tests/e2e/pipeline-launch.spec.ts"],
+      "artifacts": ["appearance-screenshots"]
+    },
+    {
+      "id": "adaptive-loop-results",
+      "sourceSha": "31e089adf1855c6ec9158bae15024408217d37d4",
+      "runId": 51770634931,
+      "specs": [
+        "tests/e2e/loop-result-comparison.spec.ts",
+        "tests/e2e/loop-owner-decision.spec.ts",
+        "tests/e2e/loop-adaptive-setup.spec.ts",
+        "tests/e2e/paired-loop-controls.spec.ts",
+        "tests/e2e/loop-older-paired-host.spec.ts"
+      ],
+      "artifacts": ["appearance-screenshots"]
+    },
+    {
+      "id": "one-question-one-next-person",
+      "sourceSha": "10c35f36e3d14dc5eb97fbe843db5494554308a7",
+      "runId": 51783216381,
+      "specs": [
+        "tests/e2e/needs-you-answer-delivery.spec.ts",
+        "tests/e2e/pipeline-approval-lifecycle.spec.ts",
+        "tests/e2e/packaged-pipelines.spec.ts",
+        "tests/e2e/packaged-workstreams.spec.ts"
       ],
       "artifacts": ["appearance-screenshots"]
     }

@@ -46,6 +46,31 @@ it('knows a repeated event and an unanswered command after a restart', () => {
   expect(after.unconfirmedCommands('chat-1')).toEqual([])
 })
 
+it('keeps only the newest events of a kind when asked to, for one chat at a time', () => {
+  const records = openRecords()
+  const add = (chat: string, id: number) =>
+    records.addEvent(chat, { ...EVENT, id: `event-${id}`, payload: { toolCalls: id } }, 2)
+  add('chat-2', 0)
+  for (const id of [1, 2, 3]) {
+    add('chat-1', id)
+  }
+  expect(records.eventPayloads('chat-1', 'run-summary', 'run-finished')).toEqual([
+    { toolCalls: 2 },
+    { toolCalls: 3 }
+  ])
+  expect(records.eventPayloads('chat-2', 'run-summary', 'run-finished')).toHaveLength(1)
+})
+
+it('keeps what a host module remembers after a restart, as it was first written', () => {
+  const before = openRecords()
+  before.remember('chat-1', 'present', 'asked', 'view-1', { title: 'Plan' })
+  before.remember('chat-1', 'present', 'asked', 'view-1', { title: 'Another plan' })
+  before.remember('chat-2', 'present', 'asked', 'view-2', { title: 'Theirs' })
+  closeTestJournalHostDatabase(stateDirectory)
+
+  expect(openRecords().eventPayloads('chat-1', 'present', 'asked')).toEqual([{ title: 'Plan' }])
+})
+
 it('keeps chats apart, and forgets only the one that was purged', () => {
   const records = openRecords()
   for (const chat of ['chat-1', 'chat-2']) {

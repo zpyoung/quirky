@@ -19,6 +19,7 @@ import {
   sessionId,
   setup
 } from '../rpc-session-adapter.test-fixture'
+import { ChatContext } from '../../native-chat/chat-context/chat-context'
 import { extensionDigest } from './approved-extension-copy'
 import { HarnessBridgeRecords } from './harness-bridge-records'
 import { planHarnessExtension } from './harness-extension-plan'
@@ -75,8 +76,15 @@ const plan = () =>
 
 async function start(beforeSpawn: () => void = () => {}) {
   const harness = await plan()
+  const database = () => openTestJournalHostDatabase(stateDirectory)
   const chat = await setup({}, undefined, {
-    harnessRecords: new HarnessBridgeRecords(() => openTestJournalHostDatabase(stateDirectory)),
+    harness: {
+      records: new HarnessBridgeRecords(database),
+      chatContext: new ChatContext(database),
+      checkPlan: () => null,
+      capabilities: { plugins: null },
+      reportViews: () => null
+    },
     resolveLaunch: async () => ({
       command: '/host/bin/pi',
       cwd: '/host/folder',
@@ -87,7 +95,7 @@ async function start(beforeSpawn: () => void = () => {}) {
         beforeSpawn()
         return spawn()
       },
-      harness
+      harness: { plan: harness, workspaceKind: 'folder' }
     })
   })
   const launch = chat.openConnection.mock.calls[0]?.[0]
@@ -99,7 +107,10 @@ async function start(beforeSpawn: () => void = () => {}) {
 }
 
 /** Connects the way the approved extension does and waits for the host's welcome. */
-async function extensionOf({ launch }: Awaited<ReturnType<typeof start>>) {
+async function extensionOf(
+  { launch }: Awaited<ReturnType<typeof start>>,
+  modules = ['run-summary']
+) {
   const socket = connect(launch?.env?.[HARNESS_BRIDGE_SOCKET_ENV] ?? '')
   sockets.push(socket)
   const received: Record<string, unknown>[] = []
@@ -116,7 +127,7 @@ async function extensionOf({ launch }: Awaited<ReturnType<typeof start>>) {
   send({
     type: 'hello',
     versions: [1],
-    modules: ['run-summary'],
+    modules,
     sessionFile: file,
     reason: 'startup'
   })
@@ -137,6 +148,39 @@ it('adds the approved copy after the agent’s own arguments, and scopes the bri
   await expect(chat.notes()).resolves.toEqual([
     'Run summary is on, but Quirky hasn’t tested Pi-Bolt 99.0.0 on linux-x64.'
   ])
+})
+
+it('answers that nothing may be collected, whatever the trajectory module sends', async () => {
+  approved = approved && { ...approved, modules: ['trajectory'] }
+  const chat = await start()
+  const { next, send, scope } = await extensionOf(chat, ['trajectory'])
+  const call = { type: 'request', scope, run: null, module: 'trajectory', deadlineMs: 5_000 }
+  send({ ...call, id: 'ask', name: 'collection', params: {} })
+  await expect(next('reply')).resolves.toMatchObject({
+    id: 'ask',
+    ok: true,
+    result: { open: false }
+  })
+  const fact = {
+    name: 'settlement:entry-1',
+    revision: 1,
+    sequence: 1,
+    observedAt: '2026-01-02T03:04:05.000Z',
+    run: null,
+    branch: 'main',
+    actor: 'agent',
+    span: 'settlement-entry-1',
+    parentSpan: null,
+    missing: [],
+    body: { type: 'settlement', target: 'turn', outcome: 'success' }
+  }
+  const params = { epoch: 'epoch-1', key: '0'.repeat(24), lost: 0, facts: [fact] }
+  send({ ...call, id: 'send', name: 'capture', params })
+  await expect(next('reply')).resolves.toMatchObject({
+    id: 'send',
+    ok: true,
+    result: { open: false }
+  })
 })
 
 it.each([
@@ -209,12 +253,18 @@ async function openedAfter(earlier: string) {
     plan: await plan(),
     scope: { host: 'local', workspace: 'folder-1', session: sessionId, generation: 'process-2' },
     agentName: 'Pi',
+    lineage: { previous: null },
+    checks: () => null,
+    workspaceKind: 'folder',
+    views: () => null,
+    capabilities: { plugins: null },
     records: new HarnessBridgeRecords(() => openTestJournalHostDatabase(stateDirectory)),
+    chatContext: new ChatContext(() => openTestJournalHostDatabase(stateDirectory)),
     logger: { warn: () => {}, error: () => {} }
   })
   const chat = { latest: earlier, cleared: [] as string[] }
-  const open = () =>
-    session.opened(file, {
+  const open = () => {
+    const notes: Parameters<HarnessSession['opened']>[1] = {
       apply: (events) => {
         for (const event of events) {
           if (event.type === 'item.update' && event.body.kind === 'status') {
@@ -225,7 +275,14 @@ async function openedAfter(earlier: string) {
       visitItems: (visit) =>
         visit('row-1', 1, { kind: 'status', presentation: 'harness-modules', text: earlier }),
       clearStatus: (module) => chat.cleared.push(module)
-    })
+    }
+    session.opened(file, notes, async () => ({
+      turnId: 'turn-1',
+      stop: new AbortController().signal,
+      messageTakenAt: null,
+      messageWaiting: () => false
+    }))
+  }
   return { session, chat, open }
 }
 
@@ -233,7 +290,20 @@ it('takes back what an earlier process said once every module is off', async () 
   approved = null
   const { session, chat, open } = await openedAfter('Run summary is on.')
   open()
-  expect(chat).toEqual({ latest: 'Pi modules are off.', cleared: ['run-summary'] })
+  expect(chat).toEqual({
+    latest: 'Pi modules are off.',
+    cleared: [
+      'run-summary',
+      'check-plan',
+      'check-correction',
+      'trajectory',
+      'shorter-output',
+      'pinned-context',
+      'tool-selection',
+      'present',
+      'language-tools'
+    ]
+  })
   session.close()
 })
 
@@ -244,6 +314,23 @@ it('says that a decision made after the start waits for the next one', async () 
   expect(chat.latest).toContain('the extension changed since you allowed it')
   decide({ changed: undefined })
   expect(chat.latest).toBe('Pi modules are off. Your changes apply when this chat next starts.')
+  session.close()
+})
+
+it('never runs a module that changes requests on an untested build, and names the build', async () => {
+  approved = approved && { ...approved, modules: ['run-summary', 'pinned-context'] }
+  const { session, chat, open } = await openedAfter('')
+  open()
+  expect(session.standing('pinned-context')).toEqual({
+    state: 'off',
+    reason: 'not-tested',
+    build: 'Pi-Bolt 99.0.0 on linux-x64'
+  })
+  expect(chat.latest).toContain(
+    'Pinned context is off because Quirky hasn’t tested Pi-Bolt 99.0.0 on linux-x64.'
+  )
+  decide({ modules: ['run-summary'] })
+  expect(session.standing('pinned-context')).toEqual({ state: 'off', reason: 'turned-off' })
   session.close()
 })
 

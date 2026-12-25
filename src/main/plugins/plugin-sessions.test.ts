@@ -2,6 +2,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'nod
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { z } from 'zod'
 import { parsePluginManifest } from '../../shared/plugins/plugin-manifest'
 import { authorizeSource } from './plugin-source-identity'
 import type { ValidDiscoveredPlugin } from './plugin-discovery'
@@ -515,4 +516,194 @@ describe('plugin sessions', () => {
       dispatch(plugin(false), owner, 'sessions.list', { projectKey: 'project:a' })
     ).rejects.toThrow('unsupported_contract')
   })
+
+  it('replays a recorded launch past the worker cap, and only with the same settings', async () => {
+    const { host, call } = fakeHost()
+    const owner = sessionsOwner(store, runtime, profile(), host)
+    const subject = plugin()
+    const leases = new PluginExecutionLeaseRegistry()
+    leases.acquire(subject.pluginKey, subject.generation ?? '', {
+      operationId: 'lease-op',
+      leaseId: 'lease-1',
+      projectKey: 'project:a',
+      allowedWorkspaceIds: [WORKTREE_A],
+      maxConcurrentWorkers: 1,
+      allowExpansion: false,
+      ttlMs: 60_000
+    })
+    const send = (patch: Partial<typeof launch> & { model?: string } = {}) =>
+      dispatchScopedSessionOperation(
+        subject,
+        'sessions.launch',
+        { ...launch, leaseId: 'lease-1', ...patch },
+        catalog,
+        owner,
+        leases,
+        () => {}
+      )
+
+    const first = await send()
+
+    expect(await send()).toEqual(first)
+    expect(await send({ operationId: 'op-2' })).toMatchObject({ code: 'worker_cap_reached' })
+    for (const changed of [{ agent: 'codex' }, { model: 'other' }]) {
+      expect(await send(changed)).toMatchObject({ status: 'refused', code: 'launch_failed' })
+    }
+    expect(call).toHaveBeenCalledTimes(1)
+  })
+
+  it('asks for a chat whose tab is already hidden to be closed, and passes on a failure', async () => {
+    const directory = profile()
+    const { host } = fakeHost()
+    // a close still running has hidden the tab and not yet proved the exit.
+    host.chats = async () => [
+      {
+        sessionId: 'chat-new',
+        workspaceId: WORKTREE_A,
+        agent: 'claude',
+        name: null,
+        open: false,
+        state: 'idle'
+      }
+    ]
+    host.stopChat = async () => {
+      throw new Error('The session is still attached.')
+    }
+    const owner = sessionsOwner(store, runtime, directory, host)
+    await dispatch(plugin(), owner, 'sessions.launch', launch)
+
+    await expect(
+      dispatch(plugin(), owner, 'sessions.stop', {
+        operationId: 'stop-1',
+        projectKey: 'project:a',
+        sessionId: 'chat-new'
+      })
+    ).rejects.toThrow('still attached')
+  })
+
+  it('takes no terminal as stopped while the process listing cannot be read', async () => {
+    const directory = profile()
+    const { host, call } = fakeHost()
+    call.mockImplementation(async (method, params) => {
+      if (method === 'agent.launchReplay') {
+        return {
+          ok: true,
+          result: {
+            outcome: { kind: 'terminal', handle: 'term-1' },
+            worktreeId: WORKTREE_A,
+            receipt: { mode: 'terminal', preferred: 'terminal', reason: 'requested', detail: '.' }
+          }
+        }
+      }
+      return z.object({ requireFreshPtyLiveness: z.boolean().optional() }).parse(params)
+        .requireFreshPtyLiveness
+        ? { ok: false, code: 'runtime_error', message: 'terminal_liveness_unavailable' }
+        : { ok: true, result: { terminals: [] } }
+    })
+    const owner = sessionsOwner(store, runtime, directory, host)
+    await dispatch(plugin(), owner, 'sessions.launch', launch)
+
+    await expect(
+      dispatch(plugin(), owner, 'sessions.stop', {
+        operationId: 'stop-1',
+        projectKey: 'project:a',
+        sessionId: 'term-1'
+      })
+    ).rejects.toThrow('terminal_liveness_unavailable')
+  })
+
+  it.each([
+    { name: 'reads again when another listing overtakes the fresh one', overtaken: 1 },
+    { name: 'fails when no fresh one can be read', overtaken: Infinity }
+  ])('lists sessions beside an unconfirmed folder launch: $name', async ({ overtaken }) => {
+    const directory = profile()
+    const workspaceId = `${PLUGIN_KEY}:folder:home`
+    mkdirSync(join(directory, 'plugin-workspaces', PLUGIN_KEY, 'home'), { recursive: true })
+    const { host, call } = fakeHost()
+    let failures = 0
+    call.mockImplementation(async (method, params) => {
+      if (method === 'agent.launchReplay') {
+        return { ok: false, code: 'agent_session_operation_unknown', message: 'Not confirmed.' }
+      }
+      const { requireFreshPtyLiveness: fresh } = z
+        .object({ requireFreshPtyLiveness: z.boolean().optional() })
+        .parse(params)
+      if (fresh && failures < overtaken) {
+        failures += 1
+        return { ok: false, code: 'runtime_error', message: 'terminal_liveness_unavailable' }
+      }
+      return { ok: true, result: { terminals: [] } }
+    })
+    const owner = sessionsOwner(store, runtime, directory, host)
+    const list = () => dispatch(plugin(), owner, 'sessions.list', { projectKey: 'project:a' })
+    await expect(list()).resolves.toMatchObject({ sessions: [] })
+    expect(failures).toBe(0)
+    await expect(
+      dispatch(plugin(), owner, 'sessions.launch', { ...launch, workspaceId })
+    ).rejects.toThrow('Launch outcome unknown')
+
+    await (overtaken === 1
+      ? expect(list()).resolves.toMatchObject({ sessions: [] })
+      : expect(list()).rejects.toThrow('terminal_liveness_unavailable'))
+  })
+
+  it.each([
+    { left: 'still runs', survives: true },
+    { left: 'has gone', survives: false }
+  ])(
+    'settles a close that ended no process by whether that process $left',
+    async ({ survives }) => {
+      const { host, call } = fakeHost()
+      const terminal = {
+        handle: 'term-1',
+        tabId: 'tab-1',
+        worktreeId: WORKTREE_A,
+        worktreePath: '/work/a',
+        title: 'Claude',
+        writable: true
+      }
+      let terminals = [terminal]
+      call.mockImplementation(async (method) => {
+        if (method === 'agent.launchReplay') {
+          return {
+            ok: true,
+            result: {
+              outcome: { kind: 'terminal', handle: 'term-1' },
+              worktreeId: WORKTREE_A,
+              receipt: { mode: 'terminal', preferred: 'terminal', reason: 'requested', detail: '.' }
+            }
+          }
+        }
+        if (method === 'terminal.close') {
+          // the tab is gone either way; a surviving process stays listed without one.
+          terminals = survives ? [{ ...terminal, tabId: 'pty:pty-1' }] : []
+          return {
+            ok: true,
+            result: {
+              close: {
+                handle: 'term-1',
+                tabId: 'tab-1',
+                ptyKilled: false,
+                ptyStopVerdict: 'unverifiable',
+                ptyStopReason: 'the kill timed out'
+              }
+            }
+          }
+        }
+        return { ok: true, result: { terminals } }
+      })
+      const owner = sessionsOwner(store, runtime, profile(), host)
+      await dispatch(plugin(), owner, 'sessions.launch', launch)
+
+      const stopping = dispatch(plugin(), owner, 'sessions.stop', {
+        operationId: 'stop-1',
+        projectKey: 'project:a',
+        sessionId: 'term-1'
+      })
+
+      await (survives
+        ? expect(stopping).rejects.toThrow('could not be confirmed stopped: the kill timed out.')
+        : expect(stopping).resolves.toEqual({ status: 'stopped' }))
+    }
+  )
 })

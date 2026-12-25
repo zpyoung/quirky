@@ -1,12 +1,7 @@
-import type { BudgetQuality } from '@quirky/plugin-sdk/budget-reservations'
+import { isCompleteQuality, type BudgetQuality } from '@quirky/plugin-sdk/budget-reservations'
 import { canonicalDigest } from '../evidence/canonical-digest'
 import { toMeasuredEffect, type MeasuredEffect } from '../evidence/evaluation-verdict'
-import {
-  decisionReason,
-  isCompleteQuality,
-  type DecisionReason,
-  type Measurement
-} from '../evidence/evidence-records'
+import { decisionReason, type DecisionReason, type Measurement } from '../evidence/evidence-records'
 import type { MeanInterval, ValueBounds } from '../evidence/mean-interval'
 import {
   averageRange,
@@ -99,23 +94,22 @@ type Pair = {
 
 const isExact = ({ low, high }: UnitRange): boolean => low !== null && low === high
 
-/** More money, time or repairs than the other arm was allowed makes a success incomparable. */
+/** More repairs than the other arm was allowed makes a success incomparable. */
 function allowanceProblems(
   { plan }: FrozenPlan,
   { trial, result, usage }: TrialEvidence
 ): DecisionReason[] {
-  const { costMicros, activeMs } = plan.limits.perTrial
-  return result?.status !== 'completed'
-    ? []
-    : (
-        [
-          ['cost_over_allowance', usage.costMicros, costMicros],
-          ['time_over_allowance', usage.elapsedMs, activeMs],
-          ['repairs_over_allowance', result.repairs, plan.maximumRepairs]
-        ] as const
-      ).flatMap(([code, used, allowed]) =>
-        used !== null && used > allowed ? [decisionReason(code, trial.operationId)] : []
-      )
+  if (result?.status !== 'completed') {
+    return []
+  }
+  return (
+    [
+      ['repairs_over_allowance', result.repairs !== null && result.repairs > plan.maximumRepairs],
+      // it may have passed that limit
+      ['cost_unknown', !isCompleteQuality(usage.costQuality)],
+      ['time_unknown', usage.elapsedMs === null]
+    ] as const
+  ).flatMap(([code, isProblem]) => (isProblem ? [decisionReason(code, trial.operationId)] : []))
 }
 
 function sideOf(frozen: FrozenPlan, evidence: TrialEvidence | null): Side {

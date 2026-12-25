@@ -12,6 +12,7 @@ import { WORKSPACE_CLEANUP_HANDLER_GROUP } from './workspace-cleanup-handler-gro
 import { REVIEW_HANDLER_GROUP } from './review-handler-group'
 import { AVATAR_HANDLER_GROUP } from './avatar-handler-group'
 import { PAIR_HANDLER_GROUP } from './pair-handler-group'
+import { NEEDS_YOU_HANDLER_GROUP } from './needs-you-handler-group'
 import { ADMIN_HANDLER_GROUPS } from './handlers/admin-group'
 import { CHAT_HANDLER_GROUPS } from './handlers/chat-group'
 import { GENERATED_COMMANDS } from './specs'
@@ -43,6 +44,7 @@ export const HANDLER_GROUPS: readonly HandlerGroup[] = [
   REVIEW_HANDLER_GROUP,
   AVATAR_HANDLER_GROUP,
   PAIR_HANDLER_GROUP,
+  NEEDS_YOU_HANDLER_GROUP,
   {
     name: 'core',
     keys: ['claude-teams', 'open', 'serve', 'status'],
@@ -50,7 +52,7 @@ export const HANDLER_GROUPS: readonly HandlerGroup[] = [
   },
   {
     name: 'view',
-    keys: ['view open', 'view update', 'view patch', 'view get', 'view close'],
+    keys: ['view guide', 'view open', 'view update', 'view patch', 'view get', 'view close'],
     load: async () => (await import('./handlers/view.js')).VIEW_HANDLERS
   },
   {
@@ -130,7 +132,7 @@ export const HANDLER_GROUPS: readonly HandlerGroup[] = [
   },
   {
     name: 'loop checkpoints',
-    keys: ['loop checkpoints', 'loop restore', 'loop keep', 'loop effect'],
+    keys: ['loop checkpoints', 'loop choose', 'loop restore', 'loop keep', 'loop effect'],
     load: async () => (await import('./fork-loops/checkpoint-handlers.js')).LOOP_CHECKPOINT_HANDLERS
   },
   {

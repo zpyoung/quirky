@@ -138,7 +138,9 @@ export function settlePhase(frozen: FrozenPlan, ledger: TrialLedger, now: number
   if (planned.length === 0) {
     return { ...ledger, phase: 'complete' }
   }
-  return nextTrials(frozen, ledger, now).length > 0
+  const mayFreeMoney =
+    ledger.awaitedUsage.length > 0 && now < (frozen.plan.limits.deadlineAt ?? Infinity)
+  return mayFreeMoney || nextTrials(frozen, ledger, now).length > 0
     ? ledger
     : {
         ...cancelUnsent(ledger, planned, decisionReason('limits_exhausted')),

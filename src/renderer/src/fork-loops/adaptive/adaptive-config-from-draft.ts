@@ -2,6 +2,7 @@ import {
   ADAPTIVE_LOOP_VERSION,
   AdaptiveLoopConfigSchema,
   OBJECTIVE_METRIC_ID,
+  tradeoffMetrics,
   type AcceptanceSignal,
   type AdaptiveLoopConfig,
   type HardConstraint,
@@ -12,6 +13,7 @@ import {
   LoopBudgetConfigSchema,
   type LoopBudgetConfig
 } from '../../../../shared/fork-loops/loop-budget-config'
+import type { LoopCheckpointPolicy } from '../../../../shared/fork-loops/loop-checkpoint-policy'
 import { LoopRubricSchema, type LoopRubric } from '../../../../shared/fork-loops/loop-rubric'
 import {
   canProveQueueItems,
@@ -23,19 +25,57 @@ import {
   type RubricCriterionDraft,
   type RubricDraft
 } from './adaptive-draft-state'
+import { checkpointsFrom, tradeoffsFrom } from './tradeoffs-from-draft'
 
 const DEFAULT_TIMEOUT_SECONDS = 300
 const RUBRIC_ID = 'loop-rubric'
 
-type StoredGoal = { adaptive?: AdaptiveLoopConfig; budget?: LoopBudgetConfig }
+/** The field that a schema issue is shown beside; any other issue is about the goal as a whole. */
+const FIELD_ERROR_BY_PATH: Record<string, AdaptiveFieldError> = {
+  'objective.metric.command': 'metricCommand',
+  'objective.metric.unit': 'metricUnit',
+  'objective.metric.confirmReadings': 'confirmReadings',
+  'objective.minimumChange': 'minimumChange',
+  'objective.target': 'target',
+  'objective.healthy': 'healthy',
+  'objective.healthy.min': 'healthy',
+  'objective.healthy.max': 'healthy',
+  'objective.sampleEveryMinutes': 'sampleEveryMinutes',
+  'objective.recovery.consecutiveSamples': 'recoverySamples',
+  'finalChecks.costUsd': 'finalCheckCostUsd',
+  'finalChecks.activeMinutes': 'finalCheckMinutes'
+}
+
+type StoredGoal = {
+  adaptive?: AdaptiveLoopConfig
+  budget?: LoopBudgetConfig
+  checkpoints?: LoopCheckpointPolicy
+}
 
 export type AdaptiveBuild =
-  | { adaptive: AdaptiveLoopConfig; budget?: LoopBudgetConfig }
+  | {
+      adaptive: AdaptiveLoopConfig
+      budget?: LoopBudgetConfig
+      /** Only for a goal with trade-offs; any other leaves the loop's own policy as it is. */
+      checkpoints?: LoopCheckpointPolicy
+    }
   | { errors: ReadonlySet<AdaptiveFieldError> }
 
 /** Empty text means "unset"; other text that is not a number is left for the schema to reject. */
 function optionalNumber(text: string): number | undefined {
   return text.trim() === '' ? undefined : Number(text)
+}
+
+function addFieldErrors(
+  issues: readonly { path: readonly PropertyKey[] }[],
+  errors: Set<AdaptiveFieldError>
+): void {
+  for (const { path } of issues) {
+    const field = FIELD_ERROR_BY_PATH[path.join('.')]
+    if (field) {
+      errors.add(field)
+    }
+  }
 }
 
 function nextId(prefix: string, taken: Set<string>): string {
@@ -224,11 +264,7 @@ function signalsFrom(
   return [...checks, ...scripts, ...evaluators, ...rubrics]
 }
 
-function metricFrom(
-  draft: AdaptiveDraft,
-  stored: StoredGoal,
-  errors: Set<AdaptiveFieldError>
-): ObjectiveMetric {
+function metricFrom(draft: AdaptiveDraft, stored: StoredGoal): ObjectiveMetric {
   const objective = stored.adaptive?.objective
   const before = objective && objective.kind !== 'complete' ? objective.metric : undefined
   const {
@@ -238,26 +274,12 @@ function metricFrom(
   } = before ?? {
     timeoutSeconds: DEFAULT_TIMEOUT_SECONDS
   }
-  const command = draft.metricCommand.trim()
-  const unit = draft.metricUnit.trim()
   const field = draft.metricField.trim()
   const confirmReadings = optionalNumber(draft.confirmReadings)
-  if (command === '') {
-    errors.add('metricCommand')
-  }
-  if (unit === '' || unit.length > 40) {
-    errors.add('metricUnit')
-  }
-  if (
-    confirmReadings !== undefined &&
-    !(Number.isInteger(confirmReadings) && confirmReadings >= 1 && confirmReadings <= 10)
-  ) {
-    errors.add('confirmReadings')
-  }
   return {
     ...kept,
-    command,
-    unit,
+    command: draft.metricCommand.trim(),
+    unit: draft.metricUnit.trim(),
     ...(field === '' ? {} : { field }),
     ...(confirmReadings === undefined ? {} : { confirmReadings })
   }
@@ -279,64 +301,41 @@ function objectiveFrom(
       return { ...(before?.kind === 'complete' ? before : {}), kind: 'complete', signals }
     }
     case 'improve': {
-      const minimumChange = optionalNumber(draft.minimumChange) ?? Number.NaN
       const target = optionalNumber(draft.target)
-      if (!(Number.isFinite(minimumChange) && minimumChange > 0)) {
-        errors.add('minimumChange')
-      }
-      if (target !== undefined && !Number.isFinite(target)) {
-        errors.add('target')
-      }
       const comparison = rubricFrom(
         draft.rubric,
         before?.kind === 'improve' ? before.comparison : undefined,
         true,
         errors
       )
+      const tradeoffs = tradeoffsFrom(draft, before, () => nextId('tradeoff', taken))
+      if (tradeoffs === null) {
+        errors.add('tradeoffs')
+      }
       return {
         kind: 'improve',
-        metric: metricFrom(draft, stored, errors),
+        metric: metricFrom(draft, stored),
         direction: draft.better === 'higher' ? 'increase' : 'decrease',
-        minimumChange,
+        minimumChange: optionalNumber(draft.minimumChange) ?? Number.NaN,
         ...(target === undefined ? {} : { target }),
+        ...(tradeoffs ? { tradeoffs } : {}),
         ...(comparison ? { comparison } : {})
       }
     }
     case 'maintain': {
       const min = optionalNumber(draft.healthyMin)
       const max = optionalNumber(draft.healthyMax)
-      const sampleEveryMinutes = optionalNumber(draft.sampleEveryMinutes) ?? Number.NaN
-      const consecutiveSamples = optionalNumber(draft.recoverySamples) ?? Number.NaN
-      const isNumber = (value: number | undefined): boolean =>
-        value === undefined || Number.isFinite(value)
-      if (
-        (min === undefined && max === undefined) ||
-        !isNumber(min) ||
-        !isNumber(max) ||
-        (min ?? -Infinity) > (max ?? Infinity)
-      ) {
-        errors.add('healthy')
-      }
-      if (!(Number.isInteger(sampleEveryMinutes) && sampleEveryMinutes >= 1)) {
-        errors.add('sampleEveryMinutes')
-      }
-      if (
-        !(Number.isInteger(consecutiveSamples) && consecutiveSamples >= 1) ||
-        consecutiveSamples > 100
-      ) {
-        errors.add('recoverySamples')
-      }
       return {
         kind: 'maintain',
-        metric: metricFrom(draft, stored, errors),
+        metric: metricFrom(draft, stored),
         healthy: {
           ...(min === undefined ? {} : { min }),
           ...(max === undefined ? {} : { max })
         },
-        sampleEveryMinutes,
+        sampleEveryMinutes: optionalNumber(draft.sampleEveryMinutes) ?? Number.NaN,
         recovery: {
           ...(before?.kind === 'maintain' ? before.recovery : {}),
-          consecutiveSamples
+          consecutiveSamples: optionalNumber(draft.recoverySamples) ?? Number.NaN
         }
       }
     }
@@ -370,14 +369,6 @@ function budgetFrom(
 ): LoopBudgetConfig | undefined {
   const costUsd = optionalNumber(draft.finalCheckCostUsd)
   const activeMinutes = optionalNumber(draft.finalCheckMinutes)
-  const isAmount = (value: number | undefined): boolean =>
-    value === undefined || (Number.isFinite(value) && value > 0)
-  if (!isAmount(costUsd)) {
-    errors.add('finalCheckCostUsd')
-  }
-  if (!isAmount(activeMinutes)) {
-    errors.add('finalCheckMinutes')
-  }
   const { finalChecks: _finalChecks, ...kept } = stored ?? {}
   const budget: LoopBudgetConfig = {
     ...kept,
@@ -390,9 +381,9 @@ function budgetFrom(
           }
         })
   }
-  return Object.keys(budget).length > 0 && LoopBudgetConfigSchema.safeParse(budget).success
-    ? budget
-    : undefined
+  const issues = LoopBudgetConfigSchema.safeParse(budget).error?.issues ?? []
+  addFieldErrors(issues, errors)
+  return Object.keys(budget).length > 0 && issues.length === 0 ? budget : undefined
 }
 
 /** Lays the form over the stored goal, so anything the form can't show is kept as it is. */
@@ -404,6 +395,7 @@ export function adaptiveConfigFromDraft(
   const taken = new Set([
     OBJECTIVE_METRIC_ID,
     ...storedSignals(stored).map(({ id }) => id),
+    ...tradeoffMetrics(stored.adaptive?.objective).map(({ id }) => id),
     ...(stored.adaptive?.constraints ?? []).map(({ id }) => id)
   ])
   const objective = objectiveFrom(draft, stored, taken, errors)
@@ -419,11 +411,18 @@ export function adaptiveConfigFromDraft(
     ...(constraints.length > 0 ? { constraints } : {})
   }
   const budget = budgetFrom(draft, stored.budget, errors)
-  const issues =
-    errors.size === 0 ? AdaptiveLoopConfigSchema.safeParse(adaptive).error?.issues : undefined
-  if (issues) {
+  const checkpoints =
+    tradeoffMetrics(objective).length > 0 ? checkpointsFrom(draft, stored.checkpoints) : undefined
+  if (checkpoints === null) {
+    errors.add('keepOutputs')
+  }
+  const issues = AdaptiveLoopConfigSchema.safeParse(adaptive).error?.issues ?? []
+  addFieldErrors(issues, errors)
+  if (issues.length > 0 && errors.size === 0) {
     // only a test report with no command to print it is reported on a rubric's artifacts
     errors.add(issues.every(({ path }) => path.at(-1) === 'artifacts') ? 'rubricChecks' : 'goal')
   }
-  return errors.size > 0 ? { errors } : { adaptive, ...(budget ? { budget } : {}) }
+  return errors.size > 0
+    ? { errors }
+    : { adaptive, ...(budget ? { budget } : {}), ...(checkpoints ? { checkpoints } : {}) }
 }

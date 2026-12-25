@@ -10,11 +10,8 @@ import {
   ownerInterventionSubmissionSubject,
   recordDeviation
 } from './deviation-ledger'
-import {
-  driveOwnerDeviation,
-  rememberOwnerSubmissionRejection,
-  type DeviationRoutingDependencies
-} from './deviation-routing'
+import { driveOwnerDeviation, type DeviationRoutingDependencies } from './deviation-routing'
+import { rememberOwnerSubmissionRejection } from './owner-submission-rejection'
 import {
   appendAcceptedOwnerReady,
   baseDeps,
@@ -358,6 +355,26 @@ describe('driveOwnerDeviation: rejected reply is re-raised once then escalated',
     expect(sendOwnerTurn).toHaveBeenCalledTimes(2)
     expect(sentOwnerTurnText(1)).toContain(reason)
     expect(requireOpenOwnerDeviation(ledgerStore).foldCount).toBe(2)
+  })
+
+  it('keeps a rejected preflight cause for the re-wake when the brief is not sent again', async () => {
+    const ledgerStore = memoryLedgerStore()
+    recordDeviation({ ledgerStore, now: () => 1, createId: () => 'e1' }, 'watcher-1', deviation)
+    const runner = buildRunner({ paused: false, owner: { agent: 'claude' } })
+    const deps = baseDeps(ledgerStore)
+
+    sendOwnerTurn.mockRejectedValueOnce(new Error('operation_unknown'))
+    await expect(driveOwnerDeviation(deps, runner, snapshot)).rejects.toThrow('operation_unknown')
+    const reason = 'Heimdall rejected the owner intervention: rationale exceeds its bound.'
+    rememberOwnerSubmissionRejection(runner, requireOpenOwnerDeviation(ledgerStore), reason)
+
+    await driveOwnerDeviation(deps, runner, snapshot)
+    expect(sendOwnerTurn).toHaveBeenCalledTimes(1)
+
+    deps.ledgerRecord.now = () => 1_000_000_000
+    await driveOwnerDeviation(deps, runner, snapshot)
+    expect(sendOwnerTurn).toHaveBeenCalledTimes(2)
+    expect(sentOwnerTurnText(1)).toContain(reason)
   })
 })
 
@@ -806,7 +823,11 @@ describe('driveOwnerDeviation: message-worker', () => {
 
   it('delivers the reply and resolves the stall', async () => {
     const { deps, latest } = await ownerRepliesToStall(vi.fn(async () => {}))
-    expect(deps.messageWorker).toHaveBeenCalledWith('dispatch-1', 'Keep both.')
+    expect(deps.messageWorker).toHaveBeenCalledWith(
+      'dispatch-1',
+      'Keep both.',
+      expect.any(Function)
+    )
     expect(latest?.status).toBe('resolved')
     expect(deps.park).not.toHaveBeenCalled()
   })

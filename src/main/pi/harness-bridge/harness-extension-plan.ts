@@ -8,6 +8,7 @@ import {
   type ApprovedExtensionCopy
 } from './approved-extension-copy'
 import {
+  buildQualifies,
   harnessModuleStandings,
   readPiBoltBuild,
   type HarnessModuleStanding,
@@ -41,6 +42,8 @@ export type HarnessExtensionPlan = {
   turnedOn(): ReadonlySet<string>
   /** The modules that may act now, so turning one off reaches a running chat. */
   enabled(): ReadonlySet<string>
+  /** Whether the build that starts was shown to do this part of what the probe checks. */
+  qualifies(part: Parameters<typeof buildQualifies>[1]): boolean
   /** Whether the person decided something since this start, which the next one goes by. */
   decidedSince(): boolean
   onChanged: HarnessExtensionSource['onChanged']
@@ -78,11 +81,12 @@ export async function planHarnessExtension(
   const { source } = input
   const extension = source.approved()
   const build = readPiBoltBuild(input.versionOutput)
+  const reports = input.reports ?? PI_BOLT_COMPATIBILITY_REPORTS
   const atStart = harnessModuleStandings({
     enabled: extension?.modules ?? [],
     allowUntested: extension?.allowUntested ?? false,
     build,
-    reports: input.reports ?? PI_BOLT_COMPATIBILITY_REPORTS
+    reports
   })
   const standings = (): HarnessModuleStanding[] => {
     const allowUntested = source.approved()?.allowUntested ?? false
@@ -104,6 +108,7 @@ export async function planHarnessExtension(
     standings,
     turnedOn,
     enabled,
+    qualifies: (part: Parameters<typeof buildQualifies>[1]) => buildQualifies(build, part, reports),
     decidedSince: () => {
       const now = source.approved()
       return decision(now) !== decision(extension) || Boolean(extension?.changed && !now?.changed)

@@ -7934,6 +7934,7 @@
       "family": "host.view-settings",
       "sites": ["mobile/src/host-screen/use-host-view-settings.ts"],
       "schedules": [],
+      "deviceStore": {},
       "steps": [
         {
           "action": "mount",

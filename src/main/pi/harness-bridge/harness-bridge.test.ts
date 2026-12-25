@@ -11,11 +11,13 @@ import {
   closeTestJournalHostDatabases,
   openTestJournalHostDatabase
 } from '../../native-chat/agent-session-journal/journal-host-database-test-support'
+import { ChatCapabilities } from './chat-capabilities'
 import { HarnessBridge, type HarnessBridgeOptions } from './harness-bridge'
 import { HarnessBridgeRecords } from './harness-bridge-records'
 import { listenForHarnessExtension, type HarnessBridgeSocket } from './harness-bridge-socket'
 import { defineHostModule, hostEvent, hostRequest } from './host-module'
-import { HOST_HARNESS_MODULES } from './host-modules'
+import { runSummary } from './host-modules'
+import { toolSelection } from './tool-selection-host'
 
 const SCOPE = { host: 'local', workspace: 'folder-1', session: 'chat-1', generation: 'process-1' }
 const SESSION_FILE = '/pi/sessions/one.jsonl'
@@ -75,7 +77,7 @@ async function openBridge(options: Partial<HarnessBridgeOptions> = {}) {
   const bridge = new HarnessBridge({
     scope: SCOPE,
     enabled: () => new Set(['run-summary', 'slow']),
-    modules: [...HOST_HARNESS_MODULES, slowModule],
+    modules: [runSummary, toolSelection, slowModule],
     records,
     verifyExtension: () => true,
     onRefused: (reason) => refused.push(reason),
@@ -118,7 +120,7 @@ class Extension {
     this.send({
       type: 'hello',
       versions: [1],
-      modules: ['run-summary', 'slow'],
+      modules: ['run-summary', 'tool-selection', 'slow'],
       sessionFile: SESSION_FILE,
       reason: 'startup',
       ...overrides
@@ -322,6 +324,25 @@ describe('calls', () => {
     await expect(extension.next('ack', 'call-2')).resolves.toBeDefined()
   })
 
+  it('lets a module go of what it holds once it is off, and again at the end', async () => {
+    const on = new Set(['run-summary', 'slow'])
+    const stopped: string[] = []
+    const { bridge } = await openBridge({
+      enabled: () => on,
+      modules: [runSummary, slowModule].map((module) => ({
+        ...module,
+        stopped: () => stopped.push(module.contract.id)
+      }))
+    })
+    bridge.modulesChanged()
+    expect(stopped).toEqual([])
+    on.delete('slow')
+    bridge.modulesChanged()
+    expect(stopped).toEqual(['slow'])
+    bridge.close()
+    expect(stopped).toEqual(['slow', 'run-summary', 'slow'])
+  })
+
   it('files an event under the turn its run belongs to, waiting for a run just ahead', async () => {
     const { bridge, extension } = await connected()
     extension.call('event', { run: 1 })
@@ -332,6 +353,35 @@ describe('calls', () => {
     expect(db.prepare('SELECT turn_id FROM journal_harness_events').all()).toEqual([
       expect.objectContaining({ turn_id: 'turn-1' })
     ])
+  })
+
+  it('files what follows a person’s message under their turn, in the run it reached', async () => {
+    const { bridge, extension } = await connected()
+    bridge.runStarted('turn-1')
+    bridge.runContinuesIn('turn-2')
+    extension.call('event', { run: 1 })
+    await extension.next('ack')
+
+    const { db } = openTestJournalHostDatabase(stateDirectory)
+    expect(db.prepare('SELECT turn_id FROM journal_harness_events').all()).toEqual([
+      expect.objectContaining({ turn_id: 'turn-2' })
+    ])
+  })
+
+  it('lets no module act that was turned off while its call waited for a run', async () => {
+    const on = new Set(['run-summary'])
+    const { bridge, extension } = await connected({ enabled: () => on })
+    extension.call('event', { run: 1 })
+    extension.call('event', { id: 'event-2', run: 3 })
+    // Refused at once, so the one before it has arrived and waits.
+    await extension.next('nack', 'event-2')
+    on.clear()
+    bridge.modulesChanged()
+    bridge.runStarted('turn-1')
+    await expect(extension.next('nack', 'call-1')).resolves.toMatchObject({
+      error: { code: 'module-off' }
+    })
+    expect(records.eventPayloads('chat-1', 'run-summary', 'run-finished')).toEqual([])
   })
 
   it('stores and acts on a repeated event once, across connections too', async () => {
@@ -348,6 +398,42 @@ describe('calls', () => {
 
     expect(records.eventPayloads('chat-1', 'run-summary', 'run-finished')).toEqual([RUN_FINISHED])
     expect(records.unconfirmedCommands('chat-1')).toHaveLength(1)
+  })
+
+  it('authorizes a repeated question again instead of repeating its answer', async () => {
+    let granted = true
+    const capabilities = new ChatCapabilities(
+      { host: 'local', workspace: 'folder:notes', workspaceKind: 'folder', session: 'chat-1' },
+      {
+        plugins: {
+          findable: async () => granted,
+          list: async () => ({ capabilities: [], complete: true }),
+          read: async () =>
+            granted
+              ? { kind: 'result', text: 'private' }
+              : { kind: 'refused', reason: 'not-granted' }
+        }
+      },
+      () => {}
+    )
+    const { extension } = await connected({
+      enabled: () => new Set(['tool-selection']),
+      capabilities
+    })
+    const invoke = {
+      module: 'tool-selection',
+      name: 'invoke',
+      params: { id: 'plugin:show', input: {}, toolCallId: 'tool-1' }
+    }
+    extension.call('request', invoke)
+    await expect(extension.next('reply')).resolves.toMatchObject({ result: { text: 'private' } })
+    granted = false
+    extension.call('request', invoke)
+
+    await expect(extension.next('reply')).resolves.toMatchObject({
+      ok: true,
+      result: { kind: 'refused', reason: 'not-granted' }
+    })
   })
 
   it('refuses an id used again for something else', async () => {

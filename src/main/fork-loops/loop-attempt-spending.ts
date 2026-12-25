@@ -33,6 +33,7 @@ type OpenAttempt = {
   activeMs: number
   externalWaitMs: number
   isFreshPane: boolean
+  isTurnOver: boolean
   usageBefore: UsageTotals | null
   /** What each session this turn has used cost before it, by source key. */
   sessions: Map<string, ProviderSessionCost>
@@ -161,6 +162,7 @@ export class LoopAttemptSpending {
       activeMs: 0,
       externalWaitMs: 0,
       isFreshPane: false,
+      isTurnOver: false,
       usageBefore: null,
       sessions: new Map(),
       sessionTimer: null
@@ -287,11 +289,21 @@ export class LoopAttemptSpending {
     return filed
   }
 
+  /** The host saw the turn end, so its time is known even if its ending is never stored. */
+  turnOver(): void {
+    if (this.current) {
+      this.current.isTurnOver = true
+    }
+  }
+
   /** The driver is going away mid-attempt: what was sent stays open to a later reading. */
   abandon(file: (time: AttemptTime) => void = () => undefined): void {
     const attempt = this.current
     if (attempt) {
-      this.close(attempt, { total: null, isFinal: false, activeMs: attempt.activeMs }, file)
+      // an agent works on without Quirky, so a turn nobody saw end keeps its whole required time held
+      const mayRunOn = !attempt.isTurnOver && attempt.activeLimitMs !== null
+      const activeMs = mayRunOn ? null : attempt.activeMs
+      this.close(attempt, { total: null, isFinal: false, activeMs }, file)
     }
   }
 

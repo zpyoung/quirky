@@ -9,6 +9,14 @@ First-party API 2 plugin owning Pipeline definitions, visual and YAML editors, r
 - Existing native files and user workspaces are left untouched.
 - You may explicitly open/import a YAML file through the editor to validate it against the new schema. Imported text is never auto-executed.
 
+## Live Runs
+
+`run`, `run-status` and `run-stage` let a declared consumer follow a run through `liveResources@1`. They are opt-in next to the v1 `runs.*` routes, and they only read. [The SDK guide](../../docs/readme/plugin-sdk.md#reading-pipeline-runs) lists their keys and records.
+
+- SQLite triggers move a run's position in the commit that changes it. There is one position with costs and one without, so `run-status` shows no sign of a cost change.
+- A cost belongs to an agent session, so new usage moves every run that used the session. So does a later run that resumes it.
+- The background job reads new usage every minute, then one page of old usage, to find corrections to samples that were already read. Following a run never reads usage.
+
 ## Test commands
 
 A `tests-pass` gate runs the same command everywhere when its YAML has a `command`. Without one, each Git workspace uses its own command:
@@ -64,12 +72,25 @@ Version 2 of the run exports is beside version 1, which hasn't changed. Ask for 
 | `runs.evidence`     | The records in order, by stage or kind if asked                                                                     |
 | `artifacts.get`     | One body in parts, or why it is unavailable                                                                         |
 
-`runs.changes` and `operations.get` stay at version 1 and cover both. Requirement and mechanism references are opaque: Pipelines stores the revision and digest it was given and never looks them up. Acceptance criteria are recorded with the run and not added to any agent's instructions.
+`runs.changes` stays at version 1 and covers both. `operations.get` answers for a run started by either version. Requirement and mechanism references are opaque: Pipelines stores the revision and digest it was given and never looks them up. Acceptance criteria are recorded with the run and not added to any agent's instructions.
 
 - An `attempt` record is the manifest of one worker's start: parent attempt, checkpoint, input digests, session policy, reset reason and `allowedArtifacts`. Bodies marked `audit` are never in that list.
 - Sessions and reviews share a `chargeId`, so cost is counted once however many records mention it.
 - A finding reported again has the same `findingId`, and `firstReported` points at the first one.
 - Agents that a workstream's coordinator starts itself have no attempt record, and the snapshot says so.
+
+## Stage Agent Launches
+
+A stage's launch is saved before it is sent and settled together with the session it binds. An unanswered
+launch is sent again unchanged, under the same operation ID, and shows as unconfirmed until it is answered.
+A one-off agent passes the `launch` ID from its brief to `stage_advance` and `stage_verdict`. A verdict under
+the author's launch is refused.
+`operations.get` version 2 adds `launch` to a committed run; version 1 is unchanged. See
+[recovery guarantees](../../docs/reference/recovery-guarantees.md).
+
+## Who Answers Next
+
+In Run History, a running stage's open question shows who answers it next and its decision ID, plus the time it passes to you while the liaison has it, as of when the run was loaded. `runs_get` returns the same as `wait`. It comes from the Workstreams `scope.decisionStatus` request and changes nothing; if that can't be read, the line is left out. Upgrading to this release asks you to approve the plugin again.
 
 ## Independent Build & Verification
 

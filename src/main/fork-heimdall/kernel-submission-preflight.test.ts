@@ -4,10 +4,12 @@ import type { WatcherEnrollment } from '../../shared/fork-heimdall/watcher-types
 import type { RunnerLedgerStore, WatcherRunner } from './runner-state'
 import { preflightKernelSubmission } from './kernel-submission-preflight'
 import {
+  ownerDeviationWakeToken,
   ownerInterventionSubmissionSubject,
   recordDeviation,
   type DeviationRecordDependencies
 } from './owner/deviation-ledger'
+import { recordOwnerSendOnce } from './owner/owner-send-record'
 
 const WATCHER_ID = 'watcher-1'
 const RUN_ID = 'run-1'
@@ -94,6 +96,34 @@ describe('preflightKernelSubmission owner ready lifecycle', () => {
     expect(result).toMatchObject({
       status: 'rejected',
       code: 'heimdall_owner_turn_not_active'
+    })
+  })
+
+  it('checks who sent it, not the turn, once the brief may have reached the owner', async () => {
+    const { deps, ledgerRecord } = fixture()
+    const pending = recordDeviation(ledgerRecord, WATCHER_ID, {
+      kind: 'plan-failed',
+      reason: 'no-usable-plan'
+    })
+    recordOwnerSendOnce(ledgerRecord, WATCHER_ID, {
+      evidenceKind: 'owner-brief-sending',
+      wakeToken: ownerDeviationWakeToken(pending)
+    })
+
+    const result = await preflightKernelSubmission(
+      {
+        runId: RUN_ID,
+        from: 'unrelated-handle',
+        type: 'status',
+        subject: ownerInterventionSubmissionSubject(WATCHER_ID, pending),
+        body: 'ready'
+      },
+      deps
+    )
+
+    expect(result).toMatchObject({
+      status: 'rejected',
+      code: 'heimdall_owner_submission_unauthorized'
     })
   })
 

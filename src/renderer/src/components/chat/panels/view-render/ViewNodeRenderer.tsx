@@ -20,7 +20,11 @@ import { ImageNode } from './ImageNode'
 import { ColumnsNode, SectionNode, StackNode } from './LayoutNodes'
 import { LivePreviewNode } from './LivePreviewNode'
 import { SketchNode } from './SketchNode'
-import { asNumber, asString, type NodeProps } from './view-prop-readers'
+import {
+  asNumber,
+  asString,
+  type NodeProps
+} from '../../../../../../shared/view-spec/view-prop-readers'
 import { useViewRuntime } from './view-runtime'
 import {
   AnnotatedCodeNode,

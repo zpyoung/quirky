@@ -22,7 +22,8 @@ type DeliveryDeps = {
   /** Names the agent in refusals; absent, Pi. */
   agentName?: string
   send: (frame: JsonlRpcRecord) => Promise<void>
-  accepted: (id: string, at: number) => void
+  /** `commandOnly` when an extension's command answered the prompt without an agent run. */
+  accepted: (id: string, at: number, commandOnly?: true) => void
   commandOnly: () => void
   rejectedAfterAcceptance: (error: string) => void
   settled: (id: string, outcome: AgentSessionDispatchOutcome) => void
@@ -161,7 +162,7 @@ export class PiRpcPromptDelivery {
     }
     this.releaseFrame(submission)
     if (reply.data?.disposition === 'handled' || reply.data?.agentInvoked === false) {
-      this.accept(submission)
+      this.accept(submission, true)
       this.deps.commandOnly()
     }
     this.finishIfConsumed(submission)
@@ -196,7 +197,7 @@ export class PiRpcPromptDelivery {
     this.pending.clear()
   }
 
-  private accept(submission: Submission): void {
+  private accept(submission: Submission, ...command: [commandOnly?: true]): void {
     if (submission.accepted) {
       return
     }
@@ -204,7 +205,7 @@ export class PiRpcPromptDelivery {
     this.removeWaiting(submission)
     this.releaseFrame(submission)
     this.finishIfConsumed(submission)
-    this.deps.accepted(submission.id, submission.at)
+    this.deps.accepted(submission.id, submission.at, ...command)
   }
   private remove(submission: Submission): void {
     for (const list of [this.waiting, this.acknowledgements]) {

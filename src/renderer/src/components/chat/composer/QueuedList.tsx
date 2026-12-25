@@ -259,7 +259,7 @@ export function QueuedList({
                             : translate('components.chat.composer.queueSendNow', 'Send now')}
                         </Button>
                       )}
-                      {queue.editCapable && !card.command && !ping ? (
+                      {queue.editCapable && !card.command && !card.answersView && !ping ? (
                         <Button
                           type="button"
                           variant="ghost"

@@ -19,7 +19,7 @@ type AvatarAction = Omit<z.infer<typeof PluginRunActionParams>, 'input'> &
     previewAction?: string
   }
 
-type Host = Pick<
+export type PluginActionHost = Pick<
   PluginService,
   'whenReady' | 'getDiscovered' | 'findValidPlugin' | 'activationState' | 'invokeCommand'
 > & { options: Pick<PluginService['options'], 'projectId'> }
@@ -43,11 +43,20 @@ const listedBytes = (entries: ListedAction[]) =>
 /**
  * Lists approved project actions; paired devices receive only declared reads in their grants.
  * Every declared read is listed. Writes are listed per plugin and project, whole or not at all, and
- * each entry of a project whose actions are all listed carries `listedInFull`.
+ * each entry of a project whose actions are all listed carries `listedInFull`. `onlyProject` asks no
+ * plugin about any other project.
  */
-export async function listAvatarActions(host: Host, sessionId: string, reader?: PairedReader) {
+export async function listAvatarActions(
+  host: PluginActionHost,
+  sessionId: string,
+  reader?: PairedReader,
+  onlyProject?: string
+) {
   await host.whenReady('invocation')
-  const selectedProject = host.options.projectId
+  const selectedProject = host.options.projectId ?? onlyProject
+  if (onlyProject && selectedProject !== onlyProject) {
+    return []
+  }
   const reads: ListedAction[] = []
   const groups: { reads: ListedAction[]; writes: ListedAction[] }[] = []
   for (const plugin of host.getDiscovered()) {
@@ -142,7 +151,7 @@ export async function listAvatarActions(host: Host, sessionId: string, reader?: 
 
 /** Invokes an approved project action; read-only calls require a reviewed read declaration. */
 export async function runAvatarAction(
-  host: Host,
+  host: PluginActionHost,
   sessionId: string,
   params: z.infer<typeof PluginRunActionParams>,
   reader?: PairedReader

@@ -12,7 +12,16 @@ import {
 } from '../../../../../../shared/worktree/host-qualified-identity'
 import type { RenderRow } from '../listing/render-row'
 import type { PinnedWorktreeDisplayPolicy } from '../../../../../../shared/sidebar-list/row-types'
-import { isPinnedWorktreeRow, type WorktreeItemRow } from '../listing/renderable-rows'
+import type { FolderWorkspaceItemRow, WorktreeItemRow } from '../listing/renderable-rows'
+import { isDuplicateSidebarRow } from '../../worktree-sidebar-row-preference'
+import { isViewSectionKey } from '../../../../../../shared/sidebar-list/group-keys'
+
+/** A folder workspace row's key; a saved view's copy takes its own, so the pair never share a DOM id. */
+export function getFolderRowSidebarKey(row: FolderWorkspaceItemRow): string {
+  return isViewSectionKey(row.sectionKey)
+    ? row.key
+    : getFolderWorkspaceHostIdentity(row.folderWorkspace)
+}
 
 export function getRenderRowSidebarKey(row: RenderRow): string | null {
   if (row.type === 'header') {
@@ -22,7 +31,7 @@ export function getRenderRowSidebarKey(row: RenderRow): string | null {
     return row.rowKey
   }
   if (row.type === 'folder-workspace') {
-    return getFolderWorkspaceHostIdentity(row.folderWorkspace)
+    return getFolderRowSidebarKey(row)
   }
   if (row.type === 'pending-creation') {
     return `pending:${row.creationId}`
@@ -40,7 +49,11 @@ export function rowKeyMatchesRenderRow(row: RenderRow, rowKey: string): boolean 
   if (row.type === 'lineage-group') {
     return row.rows.some((item) => item.rowKey === rowKey)
   }
-  if (row.type === 'folder-workspace' && rowKey === folderWorkspaceKey(row.folderWorkspace.id)) {
+  if (
+    row.type === 'folder-workspace' &&
+    !isViewSectionKey(row.sectionKey) &&
+    rowKey === folderWorkspaceKey(row.folderWorkspace.id)
+  ) {
     return true
   }
   return getRenderRowSidebarKey(row) === rowKey
@@ -92,7 +105,7 @@ export function getRenderRowWorktreeItem(
   return row.type === 'item' && itemMatchesWorktree(row, worktreeId, executionHostId) ? row : null
 }
 
-// Prefer the worktree's natural group row over its pinned duplicate when both are rendered.
+// Prefer the workspace's own row over its pinned or saved-view duplicate when both are rendered.
 export function findPreferredRenderRowIndexForWorktree(
   renderRows: readonly RenderRow[],
   worktreeId: string,
@@ -107,8 +120,9 @@ export function findPreferredRenderRowIndexForWorktree(
     if (fallbackIndex === -1) {
       fallbackIndex = index
     }
-    const itemRow = getRenderRowWorktreeItem(row, worktreeId)
-    if (pinnedDisplayPolicy === 'duplicate-in-groups' && itemRow && !isPinnedWorktreeRow(itemRow)) {
+    const matchedRow =
+      row.type === 'folder-workspace' ? row : getRenderRowWorktreeItem(row, worktreeId)
+    if (matchedRow && !isDuplicateSidebarRow(matchedRow, pinnedDisplayPolicy)) {
       return index
     }
   }
@@ -132,7 +146,10 @@ export function findPreferredRenderRowIndexForWorktreeIdentity(
         (!worktree.hostId ||
           getWorktreeHostIdentity(folderWorkspaceToWorktree(row.folderWorkspace)) === identity)
       ) {
-        return index
+        if (!isDuplicateSidebarRow(row, pinnedDisplayPolicy)) {
+          return index
+        }
+        fallbackIndex = fallbackIndex === -1 ? index : fallbackIndex
       }
       continue
     }
@@ -146,7 +163,7 @@ export function findPreferredRenderRowIndexForWorktreeIdentity(
     if (fallbackIndex === -1) {
       fallbackIndex = index
     }
-    if (pinnedDisplayPolicy === 'duplicate-in-groups' && !isPinnedWorktreeRow(itemRow)) {
+    if (!isDuplicateSidebarRow(itemRow, pinnedDisplayPolicy)) {
       return index
     }
   }

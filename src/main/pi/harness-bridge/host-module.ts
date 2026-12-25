@@ -2,12 +2,19 @@
 // only ever sees values its contract allows.
 
 import type { z } from 'zod'
-import type { HarnessBridgeErrorCode } from '../../../shared/harness-bridge/harness-bridge-frames'
+import type {
+  HarnessBridgeErrorCode,
+  HarnessBridgeScope
+} from '../../../shared/harness-bridge/harness-bridge-frames'
+import type { CorrectionRun } from '../../native-chat/check-plan/check-corrections'
+import type { ChatCheckPlan } from '../../native-chat/check-plan/host-check-plan'
 import type {
   HarnessCommandContract,
   HarnessModuleContract,
   HarnessRequestContract
 } from '../../../shared/harness-bridge/harness-module-contracts'
+import type { ChatReports } from '../../native-chat/agent-session-wire/structured-agent-session-view-publishing'
+import type { ChatCapabilities } from './chat-capabilities'
 
 /** An answer the extension gets instead of a result. */
 export class HarnessBridgeError extends Error {
@@ -20,15 +27,40 @@ export class HarnessBridgeError extends Error {
   }
 }
 
+/** What the agent's own process says as a run is about to end. */
+export type RunBoundary = Pick<
+  CorrectionRun,
+  'turnId' | 'stop' | 'messageWaiting' | 'messageTakenAt'
+>
+
 /** What a handler may use, all of it bound to one chat and one module. */
 export type HostModuleCall = {
   turnId: string | null
+  scope: HarnessBridgeScope
   /** Aborted when the extension cancels, runs out of time or disconnects. */
   signal: AbortSignal
+  /** The turn of another agent run; undefined once the host no longer remembers it. */
+  turnOf(run: number): Promise<string | null | undefined>
+  /** What the chat's changes still need checked; null when this host can't tell. */
+  checks: ChatCheckPlan | null
+  /** Settles once the chat has every tool call the run made. Null while no agent runs. */
+  runBoundary: (() => Promise<RunBoundary>) | null
+  /** What the chat's own workspace is granted, asked again each time; null where nothing can be. */
+  capabilities: ChatCapabilities | null
+  /** Null where the chat has no host that can show one. */
+  views: ChatReports | null
+  /** Settles once the chat has the row of this tool call, or after a moment without it. */
+  toolStarted(toolCallId: string): Promise<void>
   /** The payloads this module reported under `name`, oldest first. */
   reported<T>(name: string, schema: z.ZodType<T>): T[]
+  /** Keeps something of the host's own under `name`, once per `id` and only the latest few. The
+   *  extension can't write it: no event of the module has that name. `reported` reads it back. */
+  remember(name: string, id: string, value: unknown): void
   /** Stores a command, then sends it. An answer that never comes stays visible in the chat. */
   command<P, R>(name: string, contract: HarnessCommandContract<P, R>, params: P): void
+  /** One row in the chat that says what the module did last. Every client shows it, phones too;
+   *  null adds none, and corrects one that is there. */
+  note(text: string | null): void
 }
 
 type HostRequest = (params: unknown, call: HostModuleCall) => Promise<unknown>
@@ -42,6 +74,8 @@ export type HostHarnessModule = {
   contract: HarnessModuleContract
   requests: Readonly<Record<string, HostRequest>>
   events: Readonly<Record<string, HostEvent>>
+  /** Lets go of what the module holds: a person turned it off, or its process is over. */
+  stopped?(): void
 }
 
 function parsed<T>(schema: z.ZodType<T>, value: unknown): T {

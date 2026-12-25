@@ -1,8 +1,6 @@
 // The writes behind `quirky view`: each is admitted by operation id like any other command, so a
 // retry after a lost reply answers from the first run's receipt instead of writing again.
 
-import { AGENT_SESSION_RUNTIME_CAPABILITIES } from '../../../shared/agent-session-runtime-capabilities'
-import { viewInteractionSupport } from '../../../shared/agent-session-view-reply-capabilities'
 import type {
   AgentSessionMutationEnvelope,
   AgentSessionWireRefusal
@@ -12,6 +10,7 @@ import type {
   AgentSessionViewReceipt,
   AgentSessionViewReport
 } from '../../../shared/rpc-contract/agent-session-view-results'
+import { isCardText } from '../../../shared/harness-bridge/report-templates/request-progress'
 import { listViewErrors } from '../../../shared/view-spec/view-error-listing'
 import {
   commandReceiptScope,
@@ -20,12 +19,28 @@ import {
 import type { ExistingCommandReceipt } from '../agent-session-journal/command-receipt-table'
 import { CommandReceiptExistsError } from '../agent-session-journal/command-receipt-transaction'
 import type { JournalRow } from '../agent-session-journal/journal-row-schema'
+import type { AgentSessionJournal } from '../agent-session-journal/journal-store'
+import {
+  EvidenceCards,
+  type ChatCards,
+  type EvidenceCardsDeps
+} from '../evidence-cards/evidence-cards'
 import { AgentSessionViewError } from './agent-session-view-error'
 import {
   runStructuredAgentSessionMutation,
   type StructuredAgentSessionMutationContext
 } from './structured-agent-session-mutation-context'
 import type { MutationPlan } from './structured-agent-session-mutation-plans'
+import { structuredAgentSessionConversationFence } from './structured-agent-session-provider-child'
+import {
+  createReportAnswers,
+  type SessionReportAnswers
+} from './structured-agent-session-report-answers'
+import {
+  createReportViews,
+  reportSummary,
+  type SessionReportViews
+} from './structured-agent-session-report-views'
 import { isViewSuperseded } from './structured-agent-session-view-superseded'
 import {
   createHostVisuals,
@@ -44,10 +59,36 @@ import {
 type ViewMutation<TInput> = TInput & { envelope: AgentSessionMutationEnvelope }
 
 export type StructuredAgentSessionViews = ReturnType<typeof createHostViews>
+/** One chat's reports, and those Quirky keeps current. */
+export type ChatReports = SessionReportViews & SessionReportAnswers & { cards: ChatCards }
 
 /** Takes the context fresh per call, as the host's other mutations do. */
-export function createHostViews(context: () => StructuredAgentSessionMutationContext) {
+export function createHostViews(
+  context: () => StructuredAgentSessionMutationContext,
+  checkPlan: EvidenceCardsDeps['checkPlan']
+) {
   const visuals = createHostVisuals(() => context().deps)
+  const takesAnswers = () => context().deps.takesViewAnswers?.() !== false
+  const journal = async (sessionId: string) => (await context().conversation(sessionId)).journal
+
+  const writer = (sessionId: string): SessionReportViews => {
+    const { store } = context().deps
+    return createReportViews({
+      fence: () => structuredAgentSessionConversationFence(store, sessionId),
+      canWrite: () => !store.readOnly,
+      journal: () => journal(sessionId)
+    })
+  }
+  const cards = new EvidenceCards({
+    writer,
+    journal,
+    checkPlan,
+    showsReports: (sessionId) => {
+      const { adapter, store } = context().deps
+      return adapter.showsReports?.(sessionId, store.getRecord(sessionId)?.provider) ?? null
+    },
+    logger: () => context().deps.logger
+  })
 
   async function publish(
     method: string,
@@ -84,7 +125,13 @@ export function createHostViews(context: () => StructuredAgentSessionMutationCon
           ...(ctx.operationReceipt ? { receipt: ctx.operationReceipt } : {})
         })
         if (!written.ok) {
-          throw viewRefusalError(written)
+          // never the view, the chat or its content: which command, and why it was refused
+          host.deps.logger.warn('a change to a view was refused', {
+            scope: 'view-publish',
+            method,
+            reason: written.reason
+          })
+          throw viewRefusalError(written, takesAnswers())
         }
         return { ok: true, value: written.view }
       },
@@ -97,7 +144,7 @@ export function createHostViews(context: () => StructuredAgentSessionMutationCon
     if (!result.ok) {
       throw operationRefusalError(result.refusal)
     }
-    return { ...viewReport(result.value), replayed: result.replayed }
+    return { ...viewReport(result.value, takesAnswers()), replayed: result.replayed }
   }
 
   return {
@@ -106,13 +153,15 @@ export function createHostViews(context: () => StructuredAgentSessionMutationCon
         visuals.open(params.envelope.sessionId, journal, params, operation)
       ),
     update: (params: ViewMutation<VisualUpdateInput>) =>
-      publish('agentSession.view.update', params, (journal, operation) =>
-        visuals.update(params.envelope.sessionId, journal, params, operation)
-      ),
+      publish('agentSession.view.update', params, (journal, operation) => {
+        refuseCard(journal, params.viewId)
+        return visuals.update(params.envelope.sessionId, journal, params, operation)
+      }),
     patch: (params: ViewMutation<VisualPatchInput>) =>
-      publish('agentSession.view.patch', params, (journal, operation) =>
-        visuals.patch(params.envelope.sessionId, journal, params, operation)
-      ),
+      publish('agentSession.view.patch', params, (journal, operation) => {
+        refuseCard(journal, params.viewId)
+        return visuals.patch(params.envelope.sessionId, journal, params, operation)
+      }),
     close: (params: ViewMutation<VisualViewInput>) =>
       publish('agentSession.view.close', params, (journal, operation) =>
         visuals.close(params.envelope.sessionId, journal, params, operation)
@@ -122,24 +171,47 @@ export function createHostViews(context: () => StructuredAgentSessionMutationCon
       const { journal } = await host.conversation(sessionId)
       const read = visuals.read(journal, { viewId })
       if (!read.ok) {
-        throw viewRefusalError(read)
+        throw viewRefusalError(read, takesAnswers())
       }
       const superseded = isViewSuperseded(journal, host.deps.store.getRecord(sessionId), viewId)
-      return { ...viewReport(read.view, superseded), spec: read.spec }
-    }
+      return { ...viewReport(read.view, takesAnswers() && !superseded), spec: read.spec }
+    },
+    /** One chat's reports, for the host's own modules; no client can reach them. */
+    reports: (sessionId: string): ChatReports => ({
+      ...writer(sessionId),
+      ...createReportAnswers({
+        takesAnswers,
+        record: () => context().deps.store.getRecord(sessionId),
+        journal: () => journal(sessionId)
+      }),
+      cards: cards.of(sessionId)
+    }),
+    /** One journal commit, or a journal that was just opened. */
+    observe: (sessionId: string, observed: AgentSessionJournal | undefined): void =>
+      cards.observe(sessionId, observed)
+  }
+}
+
+/** A card says what Quirky recorded, so an agent may close it but not write in it. */
+function refuseCard(journal: VisualJournal, viewId: string): void {
+  if (isCardText(reportSummary(journal, viewId) ?? '')) {
+    throw new AgentSessionViewError(
+      'session-refused',
+      `Quirky fills in view ${viewId} from its own records. Nothing was changed.`,
+      { nextSteps: ['Use the present tool again to bring the card up to date.'] }
+    )
   }
 }
 
 function viewReport(
   { viewId, version, closed, status }: VisualStanding,
-  superseded = false
+  takesAnswers: boolean
 ): AgentSessionViewReport {
-  const answers = viewInteractionSupport(AGENT_SESSION_RUNTIME_CAPABILITIES) === 'reply'
   return {
     viewId,
     version,
     closed,
-    interaction: status && { status, answerable: status === 'available' && answers && !superseded }
+    interaction: status && { status, answerable: status === 'available' && takesAnswers }
   }
 }
 
@@ -182,7 +254,7 @@ function receiptExists(
   )
 }
 
-function viewRefusalError(refusal: VisualRefusal): AgentSessionViewError {
+function viewRefusalError(refusal: VisualRefusal, takesAnswers: boolean): AgentSessionViewError {
   switch (refusal.reason) {
     case 'invalid-spec': {
       const errors = listViewErrors(refusal.errors)
@@ -196,7 +268,7 @@ function viewRefusalError(refusal: VisualRefusal): AgentSessionViewError {
       const { viewId, version } = refusal.view
       const { message, nextSteps } = standingRefusalWords(refusal.reason, viewId, version)
       return new AgentSessionViewError(refusal.reason, message, {
-        ...viewReport(refusal.view),
+        ...viewReport(refusal.view, takesAnswers),
         ...(nextSteps ? { nextSteps } : {})
       })
     }

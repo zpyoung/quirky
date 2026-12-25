@@ -32,7 +32,8 @@ const { contributes } = z
           handler: z.string(),
           consumers: z.array(z.string())
         })
-      )
+      ),
+      liveResources: z.array(z.object({ handler: z.string() }))
     })
   })
   .parse(JSON.parse(readFileSync('plugins/pipelines/quirky-plugin.json', 'utf8')))
@@ -72,7 +73,8 @@ async function open(keepContent: boolean) {
     }) as unknown as Context
   const invoke = await preparePlugin(plugin, [
     ...contributes.commands.map(({ id }) => id),
-    ...contributes.provides.map(({ handler }) => handler)
+    ...contributes.provides.map(({ handler }) => handler),
+    ...contributes.liveResources.map(({ handler }) => handler)
   ])
   const send =
     (newest: 1 | 2): Context['requests']['send'] =>

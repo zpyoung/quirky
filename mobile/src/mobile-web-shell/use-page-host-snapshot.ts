@@ -13,6 +13,7 @@ import {
   isPageStorageKeyForRoute,
   pageStorageEntriesForInit,
   pageStorageKeysForRoute,
+  separateLaterStorage,
   type PageStorageForInit
 } from './page-storage-keys'
 
@@ -167,14 +168,16 @@ export function usePageHostSnapshot(
       // refuses the whole frame and the screen never opens. The name of what was left out is
       // reported rather than swallowed, because a preference falling back to its default is a
       // degradation someone has to be able to read.
-      const held = readMirroredStorage(pageStorageKeysForRoute(hostId, routePathname))
-      const { entries, dropped, oversize } = pageStorageEntriesForInit(held)
+      const held = separateLaterStorage(
+        readMirroredStorage(pageStorageKeysForRoute(hostId, routePathname))
+      )
+      const { entries, dropped, oversize } = pageStorageEntriesForInit(held.storage)
       if (dropped.length > 0) {
         console.warn('[web-shell] a stored value is too large for the page', { keys: dropped })
       }
       // `oversize` crosses as well as being logged: a key the page holds no value for is one its
       // own write would replace rather than extend (ruling 33.6).
-      return { storage: entries, storageOversize: oversize }
+      return { storage: entries, storageOversize: oversize, laterStorage: held.laterStorage }
     }, [hostId, routePathname]),
     refreshStorage,
     writeStorage,

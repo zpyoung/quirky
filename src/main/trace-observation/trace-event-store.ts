@@ -1,11 +1,15 @@
-import { createHash } from 'node:crypto'
 import { z } from 'zod'
 import { readTrajectoryEvent, type TrajectoryEvent } from '../../packages/plugin-sdk/trajectory'
+import { settleDelivery } from '../../packages/plugin-sdk/trajectory-delivery'
 import type { TraceReceipt } from '../../shared/trace-observation'
 import { withReentrantImmediateTransaction } from '../fork-heimdall/transaction-scope'
 import type Database from '../sqlite/sync-database'
 import type { SqliteRow } from '../sqlite/sqlite-statement'
-import { discardDeletedBytes, openTraceDatabase } from './trace-database'
+import {
+  discardDeletedBytes,
+  openTraceDatabase,
+  rebuildWithoutDeletedBytes
+} from './trace-database'
 
 // Row, index and page overhead, so the byte limit follows the file and not just the JSON.
 const ROW_OVERHEAD_BYTES = 256
@@ -57,11 +61,12 @@ const EMPTY_TALLY: TraceTally = { events: 0, bytes: 0, refused: 0, removed: 0 }
 
 const integer = (row: SqliteRow, name: string): number => z.number().parse(row[name])
 
-/** When, where and how an event was seen can differ between deliveries of one fact. */
-function factOf(event: TrajectoryEvent): string {
-  const { source: _source, observedAt: _observedAt, provenance: _provenance, ...fact } = event
-  // The sanitizer writes every key in one order, so equal facts have equal text.
-  return createHash('sha256').update(JSON.stringify(fact)).digest('hex')
+function eventOf(row: SqliteRow): TrajectoryEvent {
+  const read = readTrajectoryEvent(JSON.parse(z.string().parse(row.body)))
+  if (read.status !== 'read') {
+    throw new Error('trace_event_unreadable')
+  }
+  return read.event
 }
 
 /** Sanitized events only. The export queue is a position in them, so it never copies a payload. */
@@ -83,16 +88,11 @@ export class TraceEventStore {
     receivedAt: number
   ): Pick<TraceReceipt, 'status' | 'reason'> {
     const current = this.db
-      .prepare('SELECT revision, fact, bytes FROM event WHERE collection = ? AND id = ?')
+      .prepare('SELECT body, bytes FROM event WHERE collection = ? AND id = ?')
       .get(collection, event.id)
-    const fact = factOf(event)
-    if (current && event.revision <= integer(current, 'revision')) {
-      if (event.revision < integer(current, 'revision')) {
-        return { status: 'superseded', reason: null }
-      }
-      return current.fact === fact
-        ? { status: 'duplicate', reason: null }
-        : { status: 'rejected', reason: 'revision_conflict' }
+    const { status } = settleDelivery(current ? eventOf(current) : null, event)
+    if (status !== 'accepted' && status !== 'revised') {
+      return { status, reason: status === 'rejected' ? 'revision_conflict' : null }
     }
     const body = JSON.stringify(event)
     const bytes = Buffer.byteLength(body) + ROW_OVERHEAD_BYTES
@@ -100,25 +100,16 @@ export class TraceEventStore {
     this.db.prepare('DELETE FROM event WHERE collection = ? AND id = ?').run(collection, event.id)
     this.db
       .prepare(
+        // `fact` is unused, but files at schema version 1 require it.
         `INSERT INTO event (collection, id, revision, run, tag, received_at, bytes, fact, body)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`
+         VALUES (?, ?, ?, ?, ?, ?, ?, '', ?)`
       )
-      .run(
-        collection,
-        event.id,
-        event.revision,
-        event.scope.run,
-        tag,
-        receivedAt,
-        bytes,
-        fact,
-        body
-      )
+      .run(collection, event.id, event.revision, event.scope.run, tag, receivedAt, bytes, body)
     this.add(collection, {
       events: current ? 0 : 1,
       bytes: bytes - (current ? integer(current, 'bytes') : 0)
     })
-    return { status: current ? 'revised' : 'accepted', reason: null }
+    return { status, reason: null }
   }
 
   countRefused(collection: string, refused: number): void {
@@ -155,17 +146,11 @@ export class TraceEventStore {
          ORDER BY position LIMIT ?5`
       )
       .all(collection, position, receivedSince, run, limit)
-      .map((row) => {
-        const read = readTrajectoryEvent(JSON.parse(z.string().parse(row.body)))
-        if (read.status !== 'read') {
-          throw new Error('trace_event_unreadable')
-        }
-        return {
-          position: integer(row, 'position'),
-          receivedAt: integer(row, 'received_at'),
-          event: read.event
-        }
-      })
+      .map((row) => ({
+        position: integer(row, 'position'),
+        receivedAt: integer(row, 'received_at'),
+        event: eventOf(row)
+      }))
   }
 
   /** The oldest events of these collections past either limit, one step at a time. */
@@ -230,6 +215,11 @@ export class TraceEventStore {
 
   /** Returns only when the bytes are gone from the file and its log. */
   purge(collections: readonly string[]): void {
+    this.forget(collections)
+    rebuildWithoutDeletedBytes(this.db)
+  }
+
+  forget(collections: readonly string[]): void {
     this.transact(() => {
       for (const id of collections) {
         this.db.prepare('DELETE FROM event WHERE collection = ?').run(id)
@@ -237,7 +227,6 @@ export class TraceEventStore {
         this.db.prepare('DELETE FROM export_position WHERE collection = ?').run(id)
       }
     })
-    this.discardDeletedBytes()
   }
 
   discardDeletedBytes(): void {

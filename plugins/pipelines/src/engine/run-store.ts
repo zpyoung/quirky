@@ -1,3 +1,4 @@
+import { z } from 'zod'
 import type { ScopeLease } from '../contracts/workstreams-scope-v1'
 import type { PipelineDefinition } from '../domain/pipeline-schema'
 import { RunHistoryStore } from '../history/run-history'
@@ -8,6 +9,39 @@ import type { OneOffMetadata, PipelineRunRecord } from './run-state'
 /** Identifies an applied run even when its operation receipt could not be saved. */
 export function pipelineRunId(projectKey: string, scopeId: string, operationId: string): string {
   return `run_${sha256Hex(`${projectKey}:${scopeId}:${operationId}`).slice(0, 16)}`
+}
+
+export type EffectSettlement = {
+  operationId: string
+  kind: string
+  status: 'succeeded' | 'failed' | 'unknown'
+  result: unknown
+}
+
+export type StoredEffect = {
+  operationId: string
+  status: string
+  payload: unknown
+  result: unknown
+}
+
+const rawEffectRow = z.object({
+  operation_id: z.string(),
+  status: z.string(),
+  payload_json: z.string(),
+  result_json: z.string().nullable()
+})
+
+function hydrateEffect(raw: unknown): StoredEffect | null {
+  const row = rawEffectRow.optional().parse(raw)
+  return row
+    ? {
+        operationId: row.operation_id,
+        status: row.status,
+        payload: JSON.parse(row.payload_json),
+        result: row.result_json ? JSON.parse(row.result_json) : null
+      }
+    : null
 }
 
 type RawRunRow = {
@@ -132,6 +166,13 @@ export class PipelineRunStore {
     return rows.map(hydrateRunRow)
   }
 
+  listRunningRunIds(projectKey: string): string[] {
+    return this.store.db
+      .prepare("SELECT run_id FROM runs WHERE project_key = ? AND status = 'running'")
+      .all(projectKey)
+      .flatMap((row) => (typeof row.run_id === 'string' ? [row.run_id] : []))
+  }
+
   /** Lists terminal runs whose scope release has not been acknowledged. */
   listPendingFinalizations(projectKey: string): PipelineRunRecord[] {
     const rows = this.store.db
@@ -157,7 +198,13 @@ export class PipelineRunStore {
   commitRun(
     run: PipelineRunRecord,
     expected?: number | 'absent',
-    launch?: Parameters<RunEvidence['recordLaunch']>[1]
+    {
+      settle,
+      launch
+    }: {
+      settle?: EffectSettlement
+      launch?: Parameters<RunEvidence['recordLaunch']>[1]
+    } = {}
   ): PipelineRunRecord {
     return this.store.transaction(() => {
       if (expected !== undefined) {
@@ -295,8 +342,82 @@ export class PipelineRunStore {
         run.status,
         run.updatedAt
       )
+      if (settle) {
+        this.settleEffect(run.projectKey, settle)
+      }
       return run
     })
+  }
+
+  readEffect(projectKey: string, operationId: string, kind: string): StoredEffect | null {
+    const row = this.store.db
+      .prepare(
+        'SELECT operation_id, status, payload_json, result_json FROM effect_receipts WHERE project_key = ? AND operation_id = ? AND kind = ?'
+      )
+      .get(projectKey, operationId, kind)
+    return hydrateEffect(row)
+  }
+
+  /** The newest effect of this kind for one run's stage, among those in `statuses`. */
+  findStageEffect(
+    projectKey: string,
+    kind: string,
+    stage: { runId: string; stageId: string },
+    statuses: readonly string[]
+  ): StoredEffect | null {
+    const row = this.store.db
+      .prepare(
+        `SELECT operation_id, status, payload_json, result_json FROM effect_receipts
+         WHERE project_key = ? AND kind = ? AND status IN (${statuses.map(() => '?').join(', ')})
+           AND json_extract(payload_json, '$.runId') = ? AND json_extract(payload_json, '$.stageId') = ?
+         ORDER BY updated_at DESC, rowid DESC LIMIT 1`
+      )
+      .get(projectKey, kind, ...statuses, stage.runId, stage.stageId)
+    return hydrateEffect(row)
+  }
+
+  /** Saves intent before the effect. Only a payload proven never to have started is replaced. */
+  beginEffect(projectKey: string, operationId: string, kind: string, payload: unknown): void {
+    const nowMs = Date.now()
+    this.store.db
+      .prepare(
+        `INSERT INTO effect_receipts(project_key, operation_id, kind, status, payload_json, result_json, created_at, updated_at)
+         VALUES (?, ?, ?, 'executing', ?, NULL, ?, ?)
+         ON CONFLICT(project_key, operation_id, kind) DO UPDATE SET
+           status = excluded.status,
+           payload_json = excluded.payload_json,
+           result_json = NULL,
+           updated_at = excluded.updated_at
+         WHERE effect_receipts.status = 'failed'`
+      )
+      .run(projectKey, operationId, kind, JSON.stringify(payload), nowMs, nowMs)
+  }
+
+  /**
+   * A settled effect drops its prompt; an unknown one keeps it, to be resent unchanged. A settled
+   * row stays settled, so a late answer to a second send cannot undo it. Only a success outranks
+   * a refusal.
+   */
+  settleEffect(projectKey: string, settlement: EffectSettlement): void {
+    const { operationId, kind, status, result } = settlement
+    this.store.db
+      .prepare(
+        `UPDATE effect_receipts SET status = ?, result_json = ?, updated_at = ?,
+           payload_json = CASE WHEN ? = 'unknown' THEN payload_json
+             ELSE json_remove(payload_json, '$.request.prompt') END
+         WHERE project_key = ? AND operation_id = ? AND kind = ?
+           AND (status IN ('executing', 'unknown') OR (status = 'failed' AND ? = 'succeeded'))`
+      )
+      .run(
+        status,
+        JSON.stringify(result),
+        Date.now(),
+        status,
+        projectKey,
+        operationId,
+        kind,
+        status
+      )
   }
 
   getReceipt<T>(

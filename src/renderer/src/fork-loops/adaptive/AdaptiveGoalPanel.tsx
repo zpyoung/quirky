@@ -6,8 +6,8 @@ import {
 } from '../../../../shared/fork-loops/adaptive-loop-view'
 import {
   DEFAULT_CONFIRM_READINGS,
-  type AdaptiveLoopConfig,
-  type LoopObjective
+  tradeoffMetrics,
+  type AdaptiveLoopConfig
 } from '../../../../shared/fork-loops/adaptive-objective'
 import { LOOPS_ATTEMPTS_RUNTIME_CAPABILITY } from '../../../../shared/fork-loops/capability'
 import { currentReason } from '../../../../shared/fork-loops/adaptive-signal-name'
@@ -18,26 +18,7 @@ import { AdaptiveNextStep, AdaptiveSummary } from './AdaptiveSummary'
 import { AdaptiveTrend } from './AdaptiveTrend'
 import { LoopAttemptTimeline } from './LoopAttemptTimeline'
 import { LoopBudgetPanel } from './LoopBudgetPanel'
-
-function MetricTrend({
-  iterations,
-  revision,
-  objective
-}: {
-  iterations: readonly IterationDetail[]
-  revision: number
-  objective: Exclude<LoopObjective, { kind: 'complete' }>
-}): React.JSX.Element {
-  const points = adaptiveTrend(
-    iterations.map(({ n, attempt, adaptive }) => ({
-      n,
-      attempt,
-      observations: adaptive?.observations ?? []
-    })),
-    revision
-  )
-  return <AdaptiveTrend points={points} objective={objective} />
-}
+import { LoopResults } from './LoopResults'
 
 export function AdaptiveGoalPanel({
   loop,
@@ -77,7 +58,10 @@ export function AdaptiveGoalPanel({
       />
       <AdaptiveNextStep next={view.next} reason={reason === '' ? null : reason} />
       {objective.kind === 'complete' || iterations === null || revision === undefined ? null : (
-        <MetricTrend iterations={iterations} revision={revision} objective={objective} />
+        <AdaptiveTrend
+          points={adaptiveTrend(iterations, objective.kind, revision)}
+          unit={objective.metric.unit}
+        />
       )}
       {loop.budget ? (
         <LoopBudgetPanel
@@ -88,6 +72,9 @@ export function AdaptiveGoalPanel({
           busy={busy}
           onAccept={onAccept}
         />
+      ) : null}
+      {tradeoffMetrics(objective).length > 0 ? (
+        <LoopResults loop={loop} adaptive={adaptive} host={host} capabilities={capabilities} />
       ) : null}
       {capabilities?.includes(LOOPS_ATTEMPTS_RUNTIME_CAPABILITY) ? (
         <LoopAttemptTimeline

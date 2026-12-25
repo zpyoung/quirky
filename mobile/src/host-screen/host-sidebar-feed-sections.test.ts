@@ -6,6 +6,7 @@ import {
 import type { ExecutionHostScope } from '../../../src/shared/execution-host'
 import type { SidebarFeedDomains } from '../../../src/shared/sidebar-list/sidebar-feed-domains'
 import { resolveVisibleWorkspaceHostIds } from '../../../src/shared/workspace-view/workspace-host-visibility'
+import { NO_WORKSPACE_ROW_FILTERS } from '../../../src/shared/workspace-view/workspace-row-filters'
 import { buildSidebarFeedCatalog } from '../../../src/shared/sidebar-list/sidebar-feed-catalog'
 import { buildHostFeedView } from './host-sidebar-feed-inputs'
 import { buildHostFeedSections, buildPreFeedSections } from './host-sidebar-feed-sections'
@@ -16,6 +17,7 @@ import {
   liveRow,
   phoneView
 } from './host-sidebar-feed.test-fixture'
+import { resolveMobileViewSections } from '../worktree/mobile-view-sections'
 import type { MobileViewState } from '../worktree/workspace-view-settings'
 
 const catalog = buildSidebarFeedCatalog(SERVED_SECTIONS, [], [])
@@ -291,6 +293,43 @@ describe('the phone list from the sidebar feed', () => {
     ])
     expect(sections.map((section) => section.title)).toEqual(['lab'])
   })
+})
+
+it('fills a saved view’s section from the feed, a local row that names no host included', () => {
+  const view = phoneView({
+    savedViews: [
+      {
+        id: 'urgent',
+        name: 'Urgent',
+        starred: false,
+        filters: { ...NO_WORKSPACE_ROW_FILTERS, tags: ['urgent'] },
+        groupBy: 'none',
+        sortBy: 'recent',
+        createdAt: 0
+      }
+    ],
+    viewSections: [{ viewId: 'urgent', name: 'Urgent' }]
+  })
+  const repoHostIdByRepoId = new Map([['lab', 'ssh:gpu' as const]])
+  const live = [
+    liveRow({ worktreeId: 'quirky::/w/parent', tags: [] }),
+    liveRow({ worktreeId: 'quirky::/w/child', tags: ['urgent'] }),
+    liveRow({ worktreeId: 'lab::/w/gpu', repoId: 'lab', tags: ['urgent'] })
+  ]
+  const built = buildSidebarFeedRows(feedDomains(), catalog, phoneFeedView(view), {
+    viewSections: resolveMobileViewSections(view, live, repoHostIdByRepoId)
+  })
+  const urgent = buildHostFeedSections({
+    rows: built.sectionRows,
+    activeRowKeys: built.activeRowKeys,
+    liveRows: live,
+    repoHostIdByRepoId,
+    search: ''
+  }).filter((section) => section.title === 'Urgent')
+  expect(urgent.flatMap((section) => section.data.map((row) => row.worktreeId)).sort()).toEqual([
+    'lab::/w/gpu',
+    'quirky::/w/child'
+  ])
 })
 
 describe('the phone list before the first feed read', () => {

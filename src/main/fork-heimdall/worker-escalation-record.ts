@@ -6,6 +6,17 @@ export function workerEscalationId(dispatchId: string | undefined, messageId: st
   return `worker-escalation:${encodeURIComponent(dispatchId ?? 'unknown')}:${encodeURIComponent(messageId)}`
 }
 
+/** Whether an escalation with this id was ever recorded, in any status. */
+export function workerEscalationRecorded(
+  ledgerStore: Pick<RunnerLedgerStore, 'read'>,
+  watcherId: string,
+  escalationId: string
+): boolean {
+  return getLatestEscalations(ledgerStore.read(watcherId)).some(
+    (entry) => entry.escalationId === escalationId
+  )
+}
+
 /**
  * Opens a worker escalation unless one with the same id was ever recorded, in any status, so a
  * redelivered or re-observed escalation never reopens one a human already settled. Returns the id,
@@ -21,11 +32,7 @@ export function appendWorkerEscalation(
   input: { messageId: string; dispatchId?: string; reason: string }
 ): string | null {
   const escalationId = workerEscalationId(input.dispatchId, input.messageId)
-  if (
-    getLatestEscalations(dependencies.ledgerStore.read(watcherId)).some(
-      (entry) => entry.escalationId === escalationId
-    )
-  ) {
+  if (workerEscalationRecorded(dependencies.ledgerStore, watcherId, escalationId)) {
     return null
   }
   dependencies.ledgerStore.append(watcherId, {

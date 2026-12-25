@@ -18,6 +18,7 @@ import { encodePairingOffer, parsePairingCode } from '../../../shared/pairing'
 import { createPairedE2EEClientHandshake } from '../../../shared/paired-e2ee-client-handshake'
 import { NODE_PAIRED_E2EE_PRIMITIVES } from '../../../shared/paired-e2ee-node-primitives'
 import { sendRemoteRuntimeRequest } from '../../../shared/remote-runtime-client'
+import { REMOTE_RUNTIME_CLIENT_CAPABILITIES_MAX } from '../../../shared/remote-runtime-client-capabilities'
 
 const mocks = vi.hoisted(() => ({ isWebClient: false }))
 vi.mock('@/lib/web-client-location', () => ({ isWebClientLocation: () => mocks.isWebClient }))
@@ -162,5 +163,9 @@ describe("this client's capabilities as a paired host receives them", () => {
       type: 'e2ee_auth',
       clientCapabilities: [...pairedHostClientCapabilities()]
     })
+    // a host drops a longer list whole
+    expect(pairedHostClientCapabilities().length).toBeLessThanOrEqual(
+      REMOTE_RUNTIME_CLIENT_CAPABILITIES_MAX
+    )
   })
 })

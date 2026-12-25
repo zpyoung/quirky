@@ -193,16 +193,53 @@ export function renameSavedView(id: string, name: string): void {
   const trimmed = name.trim().slice(0, SAVED_VIEW_NAME_MAX)
   if (trimmed) {
     updateSavedView(id, (saved) => ({ ...saved, name: trimmed }))
+    rememberSectionName(id, trimmed)
   }
+}
+
+/** The name a section falls back to once its view is deleted. */
+function rememberSectionName(viewId: string, name: string): void {
+  const store = useAppStore.getState()
+  if (store.workspaceViewSections.some((section) => section.viewId === viewId)) {
+    store.setWorkspaceViewSections(
+      store.workspaceViewSections.map((section) =>
+        section.viewId === viewId ? { viewId, name } : section
+      )
+    )
+  }
+}
+
+/** Lists a saved view's matches as a section on All, after the sections already there. */
+export function showSavedViewAsSection(id: string): void {
+  const store = useAppStore.getState()
+  const saved = store.savedWorkspaceViews.find((view) => view.id === id)
+  if (saved && !store.workspaceViewSections.some((section) => section.viewId === id)) {
+    store.setWorkspaceViewSections([
+      ...store.workspaceViewSections,
+      { viewId: id, name: saved.name }
+    ])
+  }
+}
+
+/** Takes a section off All; its view and every workspace's group stay as they are. */
+export function removeViewSection(viewId: string): void {
+  const store = useAppStore.getState()
+  store.setWorkspaceViewSections(
+    store.workspaceViewSections.filter((section) => section.viewId !== viewId)
+  )
 }
 
 export function setSavedViewStarred(id: string, starred: boolean): void {
   updateSavedView(id, (saved) => ({ ...saved, starred }))
 }
 
-/** Deletes a saved view; a window showing it returns to All. */
+/** Deletes a saved view; a window showing it returns to All, and its section stays, saying so. */
 export function deleteSavedView(id: string): void {
   const store = useAppStore.getState()
+  const deleted = store.savedWorkspaceViews.find((saved) => saved.id === id)
+  if (deleted) {
+    rememberSectionName(id, deleted.name)
+  }
   store.setSavedWorkspaceViews(store.savedWorkspaceViews.filter((saved) => saved.id !== id))
   windowStore().setDraft(id, undefined)
   if (windowStore().activeViewId === id) {

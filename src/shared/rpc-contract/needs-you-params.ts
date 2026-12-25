@@ -1,6 +1,9 @@
 import { z } from 'zod'
-import { inboxItemSchema } from '../avatar/avatar-schema'
-import { needsYouSurfaceParamSchema } from '../needs-you/needs-you-schema'
+import { inboxItemShape } from '../avatar/avatar-schema'
+import {
+  needsYouAnswerDeliverySchema,
+  needsYouSurfaceParamSchema
+} from '../needs-you/needs-you-schema'
 import { StructuredQuestionAnswers } from './structured-agent-session-params'
 import { openEnum } from '../zod-salvage'
 import type {
@@ -14,15 +17,14 @@ const Empty = z.object({}).strict()
 const Surface: z.ZodType<NeedsYouSurface> = needsYouSurfaceParamSchema
 
 /** An item as a host sends it: the stored item plus the fields every surface must agree on. */
-export const needsYouItemSchema: z.ZodType<NeedsYouItem, unknown> = z.intersection(
-  inboxItemSchema,
-  z.looseObject({
-    group: openEnum(['blocking', 'update'], 'blocking'),
-    answerShape: openEnum(['options', 'approve-reject', 'allow-deny', 'none'], 'none'),
-    counted: z.boolean(),
-    waitStartAt: z.number()
-  })
-)
+export const needsYouItemSchema: z.ZodType<NeedsYouItem, unknown> = z.looseObject({
+  ...inboxItemShape,
+  group: openEnum(['blocking', 'update'], 'blocking'),
+  answerShape: openEnum(['options', 'approve-reject', 'allow-deny', 'none'], 'none'),
+  counted: z.boolean(),
+  waitStartAt: z.number(),
+  answerDelivery: needsYouAnswerDeliverySchema
+})
 
 export const needsYouStreamFrameSchema: z.ZodType<NeedsYouStreamFrame, unknown> = z.union([
   z.looseObject({ type: z.literal('ready'), cursor: z.string() }),

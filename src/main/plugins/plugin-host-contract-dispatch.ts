@@ -16,10 +16,10 @@ import {
   type FileReferenceMethod,
   type FileReferencesPort
 } from './plugin-file-references'
+import type { LanguageServersPort } from '../language-navigation/language-lease'
 import {
   PluginLanguageNavigation,
-  type LanguageNavigationMethod,
-  type LanguageServersPort
+  type LanguageNavigationMethod
 } from './plugin-language-navigation'
 import type { ProjectGrantsSource, ProjectIdentities } from './plugin-project-scopes'
 import {
@@ -86,6 +86,7 @@ function asApprovalMethod(method: string): OwnerApprovalMethod | null {
     case 'ownerApprovals.submit':
     case 'ownerApprovals.withdraw':
     case 'ownerApprovals.changes':
+    case 'ownerApprovals.acknowledge':
       return method
     default:
       return null

@@ -1,13 +1,18 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type React from 'react'
 import { useAppStore } from '@/store'
+import {
+  AUTO_LAYOUT_SETTLE_MS,
+  AUTO_LAYOUT_VIEWPORT_MARGIN,
+  fitExpandedCards,
+  type AutoFitUnit
+} from '../../../../../../shared/sidebar-list/auto-card-fit'
 import { getWorktreeHostIdentity } from '../../../../../../shared/worktree/host-qualified-identity'
 import type { Worktree } from '../../../../../../shared/worktree/types'
 import { selectWorktreeAgentActivitySummary } from '../../worktree-agent-activity-summary'
 import { selectNeedsYouSet } from '../../workspace-attention/needs-you'
 import { getRenderRowKey } from '../listing/render-row'
 import type { RenderRow } from '../listing/render-row'
-import { fitExpandedCards, type AutoFitUnit } from './auto-card-fit'
 import type { WorktreeListVirtualizer } from './use-virtualizer'
 import {
   ESTIMATED_COMPACT_ITEM_ROW_HEIGHT,
@@ -16,8 +21,6 @@ import {
   estimateRenderRowSize
 } from './virtual-rows'
 
-const AUTO_LAYOUT_VIEWPORT_MARGIN = 24
-const RESIZE_SETTLE_MS = 150
 const NO_EXPANDED_CARDS: ReadonlySet<string> = new Set()
 
 type CardUnit = {
@@ -237,7 +240,7 @@ export function useAutoCardLayout(args: AutoCardLayoutArgs): ReadonlySet<string>
       }
       lastHeight = scrollElement.clientHeight
       window.clearTimeout(settleTimer)
-      settleTimer = window.setTimeout(requestRefit, RESIZE_SETTLE_MS)
+      settleTimer = window.setTimeout(requestRefit, AUTO_LAYOUT_SETTLE_MS)
     })
     observer.observe(scrollElement)
     return () => {

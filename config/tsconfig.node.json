@@ -14,6 +14,7 @@
     "./scripts/happy-dom-animation-cancel.ts",
     "./scripts/vitest-node-runtime-pool.ts",
     "./scripts/pi-bolt-probe/results/*-*.json",
+    "../plugins/pi-bolt/src/extension/**/*",
     "../src/main/**/*",
     "../src/renderer/src/lib/skill-freshness-display-status.ts",
     "../src/renderer/src/store/slices/worktrees/create/worktree-create-payload.ts",
@@ -23,6 +24,7 @@
     "../src/renderer/src/components/native-chat/structured-agent-session-queued-cards.ts",
     "../src/renderer/src/components/native-chat/structured-agent-session-pending-sends.ts",
     "../src/renderer/src/components/native-chat/native-chat-composer-primary-action.ts",
+    "../src/renderer/src/web/web-runtime-client-capabilities.ts",
     "../src/preload/**/*",
     "../src/shared/**/*",
     "../src/types/**/*"

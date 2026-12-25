@@ -4,6 +4,7 @@
  */
 
 import type { ComponentType, ReactNode } from 'react'
+import type { VerificationChecklist } from './check-results.js'
 
 export declare const CHAT_VIEW_KIT_MAJOR: 1
 
@@ -47,6 +48,8 @@ export type ChatViewItem = {
   tool?: ChatViewTool
   diff?: { path: string; patch: string; truncated: boolean }
   startedByAgent?: true
+  /** On the row that lists what the chat's changes need checked; `text` says the same. */
+  checklist?: VerificationChecklist
 }
 
 export type ChatViewTool = {

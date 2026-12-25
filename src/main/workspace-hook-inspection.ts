@@ -15,7 +15,8 @@ const RECOGNIZED_QUIRKY_YAML_KEYS = new Set([
   'issueCommand',
   'defaultTabs',
   'environmentRecipes',
-  'worktree'
+  'worktree',
+  'checks'
 ])
 
 /** True when `quirky.yaml` text has a top-level key this version of Quirky does not handle. */

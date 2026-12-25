@@ -57,7 +57,7 @@ export function currentReviewVerdict(
 export function isAuthorVerdict(
   stageState: StageRunState,
   authorSessionIds: readonly string[],
-  verdict: StageVerdict
+  verdict: Pick<StageVerdict, 'bySessionId'>
 ): boolean {
   return (
     authorSessionIds.includes(verdict.bySessionId) ||
@@ -163,4 +163,12 @@ export function checkCouldNotRunReason(
     `Quirky could not run ${command && commands.size === 1 ? `"${command}"` : 'the check'} in these projects, so it did not see their tests ${wanted}.`,
     ...perMember
   ].join(' ')
+}
+
+/** Names a member inside a snapshot operation id, which the host caps at a 128-character token. */
+export function snapshotOperationMember(memberKey: string): string {
+  // attached members get keys like "attached:0:<repo uuid>::/Users/.../worktree", too long and with slashes.
+  return /^[A-Za-z0-9:._-]{1,32}$/.test(memberKey)
+    ? memberKey
+    : `m${sha256Hex(memberKey).slice(0, 16)}`
 }

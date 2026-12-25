@@ -10,7 +10,7 @@ export function openTraceDatabase(path: string, version: number, schema: string)
   const db = new Database(path, { timeout: 5_000 })
   try {
     db.pragma('journal_mode = WAL')
-    // Freed pages are overwritten, so erased rows don't stay readable in the file.
+    // Overwrites freed bytes, except copies left when rows move between pages. An erase rebuilds the file for those.
     db.pragma('secure_delete = ON')
     const found = db.pragma('user_version', { simple: true })
     if (found === 0) {
@@ -24,6 +24,12 @@ export function openTraceDatabase(path: string, version: number, schema: string)
     db.close()
     throw error
   }
+}
+
+/** Writes the file again without the copies of deleted rows that `secure_delete` misses. */
+export function rebuildWithoutDeletedBytes(db: Database): void {
+  db.exec('VACUUM')
+  discardDeletedBytes(db)
 }
 
 /** Empties the write-ahead log, which still has the bytes of rows deleted since the last checkpoint. */

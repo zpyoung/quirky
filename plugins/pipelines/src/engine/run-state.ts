@@ -1,4 +1,5 @@
 import type { ExecutionSnapshotStateResult, ReviewIdentity } from '@quirky/plugin-sdk'
+import type { CheckApplicability, CheckResult } from '@quirky/plugin-sdk/check-results'
 import type { ArtifactRef } from '../contracts/replay-records-v2'
 import type { ScopeLease } from '../contracts/workstreams-scope-v1'
 import type {
@@ -44,6 +45,8 @@ export type StageSessionBinding = {
   startedAt: string
   endedAt: string | null
   outcome: string
+  /** The launch that bound this session; an agent names it when it hands its stage over. */
+  launchOperationId?: string
   /** Its attempt record; absent on sessions started before Pipelines kept one. */
   attemptKey?: string
 }
@@ -66,6 +69,8 @@ export type StageVerdict = {
   at: string
   /** Set when Quirky couldn't tell whether the reviewer is a different agent from the author. */
   independenceUnchecked?: boolean
+  /** Why a Git workspace's verdict has no reviewed commit. */
+  unpinnedReason?: 'dirty' | 'unreadable'
   /** Absent on verdicts recorded before Pipelines kept them. */
   attempt?: number
   findings?: VerdictFinding[]
@@ -109,6 +114,8 @@ export type MemberGateCheckResult = {
   /** The workspace around the check, read only while the project keeps replay content. */
   observed?: { before: ExecutionSnapshotStateResult; after: ExecutionSnapshotStateResult }
   at: string
+  /** What the result was bound to when accepted; absent on older runs, which read as unknown. */
+  checkResult?: CheckResult
 }
 
 /** What a member held when the stage was handed over. */
@@ -122,8 +129,6 @@ export type StageOutputSnapshot = {
   changes: 'clean' | 'uncommitted' | null
   at: string
 }
-
-export type DeclaredTest = { memberKey: string; command: string; testFilePath: string }
 
 export type LockedTest = {
   memberKey: string
@@ -158,6 +163,19 @@ export type StageDecisionRecord = {
   round: number | null
   optionId: string | null
   degradedReasons?: string[]
+  settledBy?: string
+  /** The commit of each Git workspace the card was asked about. */
+  inputs?: Record<string, string>
+  /** Earlier stages whose changed proof the card named, so approving it answers for them. */
+  covers?: string[]
+  /** Workspaces the card said had left the workstream while holding required proof. */
+  gone?: string[]
+  /** Replaces an answer of yours that could not be applied, so only you may answer it. */
+  ownerOnly?: boolean
+  /** Workspaces seen at another commit since; never cleared, so restoring one revives nothing. */
+  staleMembers?: string[]
+  /** The answer was refused because the work had changed; it covers nothing. */
+  notApplied?: boolean
   settledAt?: string
   /** What was written with the answer; absent when nothing was, and on older records. */
   reply?: string
@@ -176,7 +194,21 @@ export type StageDecisionFiling = {
     round: number | null
     at: string
     degradedReasons: string[]
+    inputs?: Record<string, string>
+    covers?: string[]
+    gone?: string[]
+    ownerOnly?: boolean
   }
+}
+
+/** Whether a stage's accepted proof still holds, kept beside the evidence and never over it. */
+export type StageApplicability = CheckApplicability & { at: string }
+
+export type DeclaredTest = {
+  memberKey: string
+  command: string
+  testFilePath: string
+  contents?: string
 }
 
 export type CastOverride = {
@@ -212,6 +244,7 @@ export type StageRunState = {
   handoffNote: string | null
   decisions: StageDecisionRecord[]
   filing?: StageDecisionFiling | null
+  applicability?: Record<string, StageApplicability>
   passedBy: 'gate' | 'approved' | 'accepted' | null
   skippedBy: 'condition' | 'liaison' | 'user' | null
   skipReason: string | null
@@ -228,6 +261,8 @@ export type OneOffMetadata = {
   outcome: 'finished' | 'stopped' | 'worktree-removed' | null
   prUrl: string | null
   trackerRef: Record<string, unknown> | null
+  /** Set on new runs: an agent's hand-over must name the launch that is bound to the stage. */
+  launchFence?: true
 }
 
 export type PipelineRunRecord = {
@@ -256,6 +291,9 @@ export type PipelineRunRecord = {
   finishedAt: string | null
   archivedAt: string | null
 }
+
+/** Why the stages before the one a run started at were skipped. */
+export const STARTED_LATER_SKIP_REASON = 'Started at later stage'
 
 export function createInitialStageState(stage: PipelineStage): StageRunState {
   return {

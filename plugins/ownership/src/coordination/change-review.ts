@@ -33,7 +33,7 @@ function assess(
   observation: Observation,
   ledger: ProjectLedger
 ) {
-  const { adopted, domains, member } = mapped
+  const { adopted, domains } = mapped
   const observed = observation.state === 'observed' ? observation.change : null
   const reading = change.phase === 'diff' ? observed : null
   return requirementsFor({
@@ -43,7 +43,7 @@ function assess(
     domains,
     planned: change.planned,
     files: reading ? (reading.candidate?.files ?? reading.plannedFiles) : null,
-    unlistedReason: reading && member.kind === 'folder' ? 'folder_has_no_history' : null,
+    unlistedReason: reading && !reading.candidate ? 'folder_has_no_history' : null,
     earlier: otherWork(ledger, change).filter((other) => wasFirst(other.change, change))
   })
 }

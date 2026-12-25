@@ -1,8 +1,8 @@
 {
   "version": 1,
   "id": "quirky-core-plugins",
-  "revision": 2,
-  "sourceRevision": "e177eaca4a19a439705275b3f929d29243f55fc4",
+  "revision": 9,
+  "sourceRevision": "7a3224656c2b138e17a3f37529b5e5f7b38a0728",
   "scope": {
     "project": "zpyoung/quirky",
     "member": {
@@ -60,7 +60,7 @@
     {
       "id": "pipelines.launch-receipt",
       "domain": "pipelines",
-      "revision": 1,
+      "revision": 2,
       "behavior": "Say whether a Pipeline launch already happened, by its operation ID",
       "aliases": ["launch", "lost-launch-recovery", "launch-receipt-reconciliation"],
       "authority": {
@@ -68,12 +68,12 @@
           {
             "path": "plugins/pipelines/src/engine/run-store.ts",
             "declares": ["getAppliedRun", "saveReceipt"],
-            "digest": "c127f0f185f1e186c9385cd12e71d8881abb1f0b1550d82db5e32ec31c98ccc7"
+            "digest": "7fa7466b61e23e8aefef9aea4f32ff975b0e9c882e408395075d8399e4206dc8"
           },
           {
             "path": "plugins/pipelines/src/worker-providers.ts",
             "declares": ["startOutcome", "provide.operations.get"],
-            "digest": "e205fdfd9032e7d5e0896702cfda82515454845b68e06a4e5a7c6159e7289ab7"
+            "digest": "bb0c0769d628dbe99f0b6c8eee03a31a7e15496938cacaacc057453316d1948b"
           },
           {
             "path": "plugins/pipelines/src/contracts/pipelines-exports-v1.ts",
@@ -101,14 +101,16 @@
           "domain": "pipelines",
           "paths": [
             "plugins/pipelines/src/engine/pipeline-engine.ts",
-            "plugins/pipelines/src/one-off/one-off-coordinator.ts",
-            "plugins/pipelines/src/engine/pipeline-apply-commit.ts"
+            "plugins/pipelines/src/engine/pipeline-apply-commit.ts",
+            "plugins/pipelines/src/one-off/one-off-coordinator.ts"
           ]
         }
       ],
       "constraints": [
         "After a lost answer, ask for the receipt under the same operation ID. Never launch again under a new one.",
-        "A missing receipt after a dispatch is an unknown outcome, not a failed launch."
+        "A missing receipt after a dispatch is an unknown outcome, not a failed launch.",
+        "One operation ID starts one input. Other input under it is refused.",
+        "A saved run does not say its agent started. Version 2 of operations.get reports that apart, as launch."
       ],
       "reviewRule": {
         "id": "rule:launch-receipt",
@@ -127,17 +129,17 @@
           {
             "path": "plugins/workstreams/src/providers/scope-lease-ops.ts",
             "declares": ["acquireScopeLease", "releaseScopeLease"],
-            "digest": "174f834883e66a5fb5226e6cfa2d19d16cd4812f49a606db0e91da52c914af8e"
+            "digest": "3e8e5887b3782266a28e950eb4d77b2ebee6ee7112bece9ea047ed01754dbe0a"
           },
           {
             "path": "plugins/workstreams/src/contracts/scope-v1.ts",
             "declares": ["scopeAcquireResult", "scopeReleaseResult"],
-            "digest": "d89d06f28b14e0e102178395ead8d863607050c61a9e07d718302bf1b864a4ed"
+            "digest": "3a2c718264a5efd03ee090a2df52b6d053d040f6dab8fa163d469df001f15813"
           },
           {
             "path": "src/main/plugins/plugin-execution-leases.ts",
             "declares": ["PluginExecutionLeaseRegistry"],
-            "digest": "16f845fd542629d6be24b85d74a2aa781bfe9c888f1890f5fa304e422bc9b97d"
+            "digest": "8a1304c2f6945ec8578bc370b4e23d4bc61802ec4e79bee1fb6f0fd55939f160"
           }
         ],
         "provider": {
@@ -163,6 +165,7 @@
           "domain": "workstreams",
           "paths": [
             "plugins/workstreams/src/providers/scope-provider.ts",
+            "plugins/workstreams/src/providers/scope-worker-start.ts",
             "plugins/workstreams/src/domain/workstream-close.ts",
             "plugins/workstreams/src/domain/workstream-completion.ts"
           ]
@@ -176,7 +179,8 @@
         "One active lease per scope.",
         "The host refuses a workspace that another active lease holds.",
         "A repeated operation ID returns the saved answer.",
-        "A lease that could not be saved is released on the host."
+        "A lease that could not be saved is released on the host.",
+        "A stopped one-off keeps its workspace until its agents are confirmed stopped."
       ],
       "reviewRule": {
         "id": "rule:workspace-lease",
@@ -187,7 +191,7 @@
     {
       "id": "workstreams.approval-settlement",
       "domain": "workstreams",
-      "revision": 2,
+      "revision": 5,
       "behavior": "Record one answer each time a Workstream decision is open",
       "aliases": ["approval-settlement", "decision-settlement"],
       "authority": {
@@ -195,28 +199,37 @@
           {
             "path": "plugins/workstreams/src/domain/workstream-decisions.ts",
             "declares": ["settleDecision"],
-            "digest": "9e9476b64f59a99054bb72a07c380376ebd99a4d5a26eb056af354b4375065b0"
+            "digest": "4e66b06252885e60aa803d862cd976bef14c73f8312ec57b55e3141f3a051d37"
           },
           {
             "path": "plugins/workstreams/src/domain/workstream-decision-withdrawal.ts",
-            "declares": ["withdrawDecisions", "withdrawLeaseDecisions"],
-            "digest": "ffdfb0c94ec6150d763bac5315d83dfbec577762067a629b9228cb14878da37a"
+            "declares": [
+              "withdrawDecisions",
+              "withdrawLeaseDecisions",
+              "retireClosedConsultations"
+            ],
+            "digest": "bc3819183a23dbabdee5b41d3567c07584f553eb8df0b3d33771567d266b4963"
+          },
+          {
+            "path": "plugins/workstreams/src/domain/workstream-decision-dispatch.ts",
+            "declares": ["carryOpenQuestions"],
+            "digest": "17e98ca29521dc3cbd52aee476011cfa5444405c6e590bdfb3e33806ef512b30"
           },
           {
             "path": "plugins/workstreams/src/domain/workstream-decision-event.ts",
             "declares": ["appendSettledEvent"],
-            "digest": "35da3d6a064e8a5c0cffdcd8038f5f1b33587eaafbfaee402a8a599d1e56ae79"
+            "digest": "2f28a0a7fe1a035872972d3a0f780bfb4f43d9beeda7a8e720ecf13e7be4445f"
           },
           {
             "path": "plugins/workstreams/src/contracts/scope-v1.ts",
             "declares": ["scope.decision.settled"],
-            "digest": "d89d06f28b14e0e102178395ead8d863607050c61a9e07d718302bf1b864a4ed"
+            "digest": "3a2c718264a5efd03ee090a2df52b6d053d040f6dab8fa163d469df001f15813"
           }
         ],
         "provider": {
           "plugin": "quirky.workstreams",
           "version": 1,
-          "operations": ["scope.requestDecision", "scope.changes"]
+          "operations": ["scope.requestDecision", "scope.changes", "scope.decisionStatus"]
         }
       },
       "readers": [
@@ -231,7 +244,10 @@
             "plugins/pipelines/src/engine/pipeline-engine.ts",
             "plugins/pipelines/src/engine/scope-port.ts",
             "plugins/pipelines/src/worker-scope-events.ts",
-            "plugins/pipelines/src/contracts/workstreams-scope-v1.ts"
+            "plugins/pipelines/src/engine/stage-decision-filing.ts",
+            "plugins/pipelines/src/engine/stage-answer-proof.ts",
+            "plugins/pipelines/src/contracts/workstreams-scope-v1.ts",
+            "plugins/pipelines/src/engine/stage-wait-status.ts"
           ]
         },
         {
@@ -242,14 +258,17 @@
             "plugins/workstreams/src/providers/consultation-provider.ts",
             "plugins/workstreams/src/worker-panel.ts",
             "plugins/workstreams/src/worker-tools.ts",
-            "plugins/workstreams/src/domain/workstream-decision-delivery.ts"
+            "plugins/workstreams/src/domain/workstream-decision-delivery.ts",
+            "plugins/workstreams/src/domain/workstream-liaison-routing.ts"
           ]
         }
       ],
       "constraints": [
-        "A settled decision takes another answer only after it is reopened. An owner approval sent for an earlier opening is refused.",
+        "A settled decision takes another answer only after its owner reopens it, which removes its unread settlement from the feed. An owner approval sent for an earlier opening is refused.",
         "A liaison needs a standing rule and cannot answer a question kept for the owner.",
-        "A domain owner answers only a consultation that names its domain, and never one that has gone to the owner."
+        "A domain owner answers only a consultation that names its domain, and never one that has gone to the owner.",
+        "An answer already accepted from Needs you is applied before a later one from the panel or a tool.",
+        "A question the liaison leaves for 3 minutes, passes on or can no longer answer, moves to the owner. A consultation does not."
       ],
       "reviewRule": {
         "id": "rule:approval-settlement",
@@ -268,7 +287,7 @@
           {
             "path": "plugins/pipelines/src/engine/stage-advance.ts",
             "declares": ["advanceCurrentStage"],
-            "digest": "daae391c774ff07953a4cd4d61da2745edfa209fbd82550ad7da6262cf0b8263"
+            "digest": "f85a90a83a517e3e980e2ef0e633517cd909c9a4b7d6ae065104ad350ad951c1"
           },
           {
             "path": "plugins/pipelines/src/engine/stage-transitions.ts",
@@ -277,7 +296,7 @@
               "applySettledDecisionToRun",
               "commitGateEvaluation"
             ],
-            "digest": "3b5d3c53d158b084742aa8528dd6aad64ad92a2c98f7e8728756e5dd2108d418"
+            "digest": "4814a1cc94a152f734d633e2cf6539c95f4745bd98f90b8acedb74c68c81a284"
           }
         ],
         "provider": {
@@ -295,13 +314,17 @@
           "domain": "pipelines",
           "paths": [
             "plugins/pipelines/src/engine/pipeline-engine.ts",
-            "plugins/pipelines/src/engine/pipeline-apply-commit.ts"
+            "plugins/pipelines/src/engine/pipeline-apply-commit.ts",
+            "plugins/pipelines/src/engine/stage-advance.ts",
+            "plugins/pipelines/src/engine/stage-proof.ts",
+            "plugins/pipelines/src/engine/stage-answer-proof.ts"
           ]
         }
       ],
       "constraints": [
         "Save the run under its expected revision before reporting the stage.",
-        "Only a passed gate, a settled decision, a met skip condition or a run started at a later stage closes a stage."
+        "Only a passed gate, a settled decision, a met skip condition or a run started at a later stage closes a stage.",
+        "A passed gate or an approval leaves the stage open when required proof or the approved commit has changed since."
       ],
       "reviewRule": {
         "id": "rule:stage-advance",

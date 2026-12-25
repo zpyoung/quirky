@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { execFileSync } from 'node:child_process'
 import {
   chmodSync,
   cpSync,
@@ -23,15 +24,19 @@ const ROOT = path.resolve(import.meta.dirname, '..', '..', '..')
 const PLUGIN_DIR = path.join(ROOT, 'plugins', 'pi-bolt')
 const SDK_ENTRY = path.join(ROOT, 'src/packages/plugin-sdk/harness-bridge.js')
 const HARNESS_ID = 'pi-bolt'
-const SESSION_ID = 'harness-bridge-session'
+const FIRST_CHAT = 'harness-bridge-session'
+/** The credential every request carries, for checks that it shows up nowhere else. */
+export const STANDIN_KEY = 'standin-credential-canary'
 const WAIT_LIMIT_MS = 20_000
+/** Which workspace a chat of each kind belongs to. */
+export const WORKSPACE_IDS = { folder: 'folder:folder-1', 'git-worktree': 'repo-1::/project' }
 
 // The parts a real chat start runs through, from the app's own source.
 const HOST_SOURCE = `
 export { createPluginApprovals } from './src/main/plugins/plugin-approvals'
 export { installPluginAgentRegistration } from './src/main/plugins/plugin-agent-registration'
 export { pluginPiRpcRuntimeRegistration } from './src/main/pi/rpc-runtime-registration'
-export { HarnessBridgeRecords } from './src/main/pi/harness-bridge/harness-bridge-records'
+export { createHostCheckPlan } from './src/main/native-chat/check-plan/host-check-plan'
 export { createStructuredAgentRoster } from './src/main/runtime/structured-agent-roster'
 export { createStructuredAgentEnvironmentResolvers } from './src/main/runtime/structured-agent-shell-environment'
 export { createStructuredAgentSessionDispatchFollowUps } from './src/main/runtime/structured-agent-session-dispatch-followups'
@@ -41,8 +46,33 @@ export { closeProviderTimelineRigs, openProviderTimelineRig } from './src/main/n
 export { fingerprintPluginConsent } from './src/shared/plugins/plugin-consent-fingerprint'
 export { pluginManifestSchema } from './src/shared/plugins/plugin-manifest'
 export { pluginAgentId } from './src/shared/plugins/plugin-agent-id'
+export { createHostChatContext } from './src/main/native-chat/chat-context/host-chat-context'
+export { HarnessBridgeRecords } from './src/main/pi/harness-bridge/harness-bridge-records'
 export { packPlugin } from './src/cli/plugin-build'
 export { discoverPlugins } from './src/main/plugins/plugin-discovery'
+export { HARNESS_MODULE_CONTRACTS } from './src/shared/harness-bridge/harness-module-contracts'
+export { invokePluginCommand } from './src/main/plugins/plugin-command-invocation'
+export { pluginHarnessCapabilities, pluginHarnessSources } from './src/main/plugins/plugin-harness-capabilities'
+export { forkLanguageServer, languageServerInstalled } from './src/main/language-navigation/language-server-fork'
+export { WorkspaceLanguageServers } from './src/main/language-navigation/workspace-language-servers'
+export { PluginLanguageNavigation } from './src/main/plugins/plugin-language-navigation'
+export { createHostViews } from './src/main/native-chat/agent-session-wire/structured-agent-session-view-publishing'
+export { projectChatTurns } from './src/renderer/src/components/chat/chat-turns'
+export { projectStructuredItemsToNativeChat } from './src/shared/structured-agent-session-projection'
+export { structuredAgentSessionCommandTurn } from './src/shared/structured-agent-session-command-turn-identity'
+export { agentJournalSubmissionKey } from './src/shared/agent-session-journal-item-key'
+export { AgentSessionRecoveryCapsule } from './src/main/runtime/agent-session-recovery-capsule'
+export { StructuredAgentRegistry } from './src/main/native-chat/agent-session-wire/structured-agent-registry'
+export { StructuredAgentSessionAdapterRouter } from './src/main/native-chat/agent-session-wire/structured-agent-session-adapter-router'
+export { StructuredAgentSessionHost } from './src/main/native-chat/agent-session-wire/structured-agent-session-host'
+export { claudeAndCodexAgents } from './src/main/native-chat/agent-session-wire/structured-agent-session-adapter-router-test-support'
+export { codexProviderHandle } from './src/shared/agent-session-provider-handle-encoding'
+export { createStructuredAgentSessionLifecycleDelivery } from './src/main/runtime/structured-agent-session-lifecycle-delivery'
+export { createStructuredAgentSessionOwnerProbe } from './src/main/runtime/structured-agent-session-owner-probe'
+export { createStructuredAgentSessionRosterHost } from './src/main/runtime/structured-agent-session-roster-host'
+export { hostTestAttachParams } from './src/main/native-chat/agent-session-wire/structured-agent-session-host-test-data'
+export { readAgentJournalTurn } from './src/shared/agent-session-turn-record'
+export { createStructuredAgentSessionOperationId, structuredAgentSessionPayloadFingerprint } from './src/shared/structured-agent-session-mutation'
 `
 
 // What an older Quirky does with a plugin folder, and how its clients read a chat.
@@ -52,7 +82,7 @@ export { AgentJournalRenderItemSchema } from './src/shared/agent-session-journal
 `
 
 /** Code from the Quirky source in `resolveDir` as one module, written to `outfile`. */
-async function loadQuirky(contents, resolveDir, outfile) {
+export async function loadQuirky(contents, resolveDir, outfile, plugins = []) {
   await build({
     stdin: { contents, resolveDir, loader: 'ts' },
     nodePaths: [path.join(ROOT, 'node_modules')],
@@ -64,13 +94,15 @@ async function loadQuirky(contents, resolveDir, outfile) {
     target: 'node22',
     external: ['electron'],
     logLevel: 'error',
+    plugins,
     outfile
   })
   return createRequire(import.meta.url)(outfile)
 }
 
-/** The host's own code, built in `folder`. */
-export const loadHost = (folder) => loadQuirky(HOST_SOURCE, ROOT, path.join(folder, 'host.cjs'))
+/** The host's own code, built in `folder`. A check can swap a file of it with `plugins`. */
+export const loadHost = (folder, plugins) =>
+  loadQuirky(HOST_SOURCE, ROOT, path.join(folder, 'host.cjs'), plugins)
 
 /** An older release of Quirky from its unpacked source: its code, version and Pi-Bolt manifest. */
 export async function loadReleasedQuirky(source, folder) {
@@ -104,11 +136,28 @@ export async function packPiBolt({ packPlugin }, version, folder) {
 export const releasedExtension = (release) =>
   readFileSync(path.join(release, 'extension/index.mjs'), 'utf8')
 
+/** The same for checks that need nothing else of the released plugin. */
+export async function shippedExtension(host) {
+  const folder = mkdtempSync(path.join(tmpdir(), 'quirky-shipped-extension-'))
+  try {
+    return releasedExtension(await packPiBolt(host, '2026.1.0', folder))
+  } finally {
+    rmSync(folder, { recursive: true, force: true })
+  }
+}
+
 /** An extension that misbehaves on purpose, over the plugin's own modules and SDK. */
 export async function buildExtension(source) {
   const { outputFiles } = await build({
     stdin: { contents: source, resolveDir: path.join(PLUGIN_DIR, 'src/extension') },
-    alias: { '@quirky/plugin-sdk/harness-bridge': SDK_ENTRY },
+    alias: {
+      '@quirky/plugin-sdk/harness-bridge': SDK_ENTRY,
+      '@quirky/plugin-sdk/trajectory-fingerprint': path.join(
+        path.dirname(SDK_ENTRY),
+        'trajectory-fingerprint.js'
+      ),
+      '@quirky/plugin-sdk/check-results': path.join(path.dirname(SDK_ENTRY), 'check-results.js')
+    },
     bundle: true,
     platform: 'neutral',
     external: ['node:*'],
@@ -144,6 +193,32 @@ function readTree(folder) {
   )
 }
 
+/** Commits every file in `folder`; `init` makes it a repository first. */
+export function commitAll(folder, init) {
+  const as = ['-c', 'user.name=Quirky Test', '-c', 'user.email=quirky@example.test']
+  for (const args of [
+    ...(init ? [['init', '--quiet']] : []),
+    ['add', '--all'],
+    [...as, 'commit', '--quiet', '--message', 'change']
+  ]) {
+    execFileSync('git', args, { cwd: folder })
+  }
+}
+
+/** A git worktree with one commit, beside the repository it belongs to. */
+function addWorktree(root) {
+  const repository = path.join(root, 'repository')
+  const worktree = path.join(root, 'project')
+  mkdirSync(repository)
+  writeFileSync(path.join(repository, 'README.md'), 'a repository\n')
+  commitAll(repository, 'init')
+  execFileSync('git', ['worktree', 'add', '--quiet', worktree], {
+    cwd: repository,
+    stdio: 'ignore'
+  })
+  return worktree
+}
+
 /** The user's own extension: it must keep working, and it gives a case two commands to use. */
 const USER_EXTENSION = `
 export default (pi) => {
@@ -153,29 +228,95 @@ export default (pi) => {
 }
 `
 
+/** One more extension of the user's, whose command goes back to an answer, the first unless told. */
+export const BRANCHES_BACK = `
+export default (pi) => {
+  pi.registerCommand('branch-back', { description: '', handler: async (reply, ctx) => {
+    const replies = ctx.sessionManager.getEntries().filter(({ message }) => message?.role === 'assistant')
+    await ctx.navigateTree(replies[Number(reply)].id)
+    ctx.ui.setStatus('branched', 'back at ' + Date.now())
+  } })
+}
+`
+export async function branchBack(chat, reply = 0) {
+  const returned = async () => (await chat.agentData('status:branched'))?.head
+  const before = await returned()
+  await chat.send(`/branch-back ${reply}`, async () => (await returned()) !== before)
+}
+
 /**
  * One chat of the Pi-Bolt plugin on a host of its own: real approvals, launch, session and
  * journal over the real program, with a local stand-in for the model.
  *
  * `reportedVersion` makes the program name another version, as a release nobody tested would.
+ * `files` are the workspace's files, by path, before the chat opens; `repository` commits them.
+ * Those in `bin` can be run.
  * `released` is the manifest of an older Pi-Bolt plugin to use instead of this one.
+ * `userExtension` is the code of the user's own extension, and `ownExtension` one more of theirs.
+ * `capabilities` is what the host lets the chat read, and `workspaceKind` is `folder` unless given.
+ * `worktree` runs the chat in a real git worktree. Without `showsViews` it has no host that can show
+ * a view.
+ * `keepRecentTokens` is how much of the conversation a compaction leaves alone.
+ * `api` is the format of the model requests; in any but the default the model can only refuse them.
+ * `anyFormat` lets a chat that starts in the default format go on in another with `speak`.
+ * `model` adds to what Pi knows of the stand-in.
+ * `contextResources` stands in for Project Resources: it answers a chat's resource entries.
+ * `openWith` opens the chat instead, over the same program, plugin, store and records.
  */
-export async function openHost(host, { command, extension, reply, reportedVersion, released }) {
+export async function openHost(
+  host,
+  {
+    command,
+    extension,
+    reply,
+    reportedVersion,
+    released,
+    userExtension = USER_EXTENSION,
+    ownExtension,
+    capabilities = { plugins: null },
+    worktree = false,
+    workspaceKind = worktree ? 'git-worktree' : 'folder',
+    showsViews = true,
+    sessionId: firstChat = FIRST_CHAT,
+    files = {},
+    repository,
+    keepRecentTokens,
+    contextResources,
+    api = 'anthropic-messages',
+    anyFormat = api !== 'anthropic-messages',
+    contextWindow = 200_000,
+    model: modelTraits,
+    openWith
+  }
+) {
   const root = realpathSync(mkdtempSync(path.join(tmpdir(), 'quirky-bridge-')))
   const folder = (name) => {
     mkdirSync(path.join(root, name), { recursive: true })
     return path.join(root, name)
   }
   const rootDir = folder('plugin/extension') && path.join(root, 'plugin')
-  const [agentDir, project, bin] = ['agent', 'project', 'bin'].map(folder)
+  const [agentDir, bin] = ['agent', 'bin'].map(folder)
+  const project = worktree ? addWorktree(root) : folder('project')
   const ownExtensions = folder('agent/extensions')
   const launchLog = path.join(root, 'launches')
   const program = path.join(bin, HARNESS_ID)
-  const standin = await startStandin(reply)
+  const standin = await startStandin(reply, { anyFormat })
   const extensionFile = path.join(rootDir, 'extension/index.mjs')
 
+  for (const [name, content] of Object.entries(files)) {
+    mkdirSync(path.dirname(path.join(project, name)), { recursive: true })
+    writeFileSync(path.join(project, name), content, {
+      mode: name.startsWith('bin/') ? 0o755 : 0o644
+    })
+  }
+  if (repository) {
+    commitAll(project, 'init')
+  }
   writeFileSync(extensionFile, extension)
-  writeFileSync(path.join(ownExtensions, 'mine.js'), USER_EXTENSION)
+  writeFileSync(path.join(ownExtensions, 'mine.js'), userExtension)
+  if (ownExtension) {
+    writeFileSync(path.join(ownExtensions, 'more.js'), ownExtension)
+  }
   writeFileSync(
     program,
     [
@@ -190,27 +331,40 @@ export async function openHost(host, { command, extension, reply, reportedVersio
     ].join('\n')
   )
   chmodSync(program, 0o755)
-  const model = { id: STANDIN_MODEL_ID, name: 'Stand-in', contextWindow: 200_000, maxTokens: 8192 }
-  const settings = { defaultProvider: 'standin', defaultModel: STANDIN_MODEL_ID }
+  const model = {
+    id: STANDIN_MODEL_ID,
+    name: 'Stand-in',
+    contextWindow,
+    maxTokens: 8192,
+    ...modelTraits
+  }
+  const settings = {
+    defaultProvider: 'standin',
+    defaultModel: STANDIN_MODEL_ID,
+    ...(keepRecentTokens ? { compaction: { keepRecentTokens } } : {})
+  }
   writeFileSync(path.join(agentDir, 'settings.json'), JSON.stringify(settings))
-  writeFileSync(
-    path.join(agentDir, 'models.json'),
-    JSON.stringify({
-      providers: {
-        standin: {
-          baseUrl: standin.url,
-          apiKey: 'standin',
-          api: 'anthropic-messages',
-          models: [model]
+  const speak = (format) =>
+    writeFileSync(
+      path.join(agentDir, 'models.json'),
+      JSON.stringify({
+        providers: {
+          standin: {
+            baseUrl: standin.url,
+            apiKey: STANDIN_KEY,
+            api: format,
+            models: [model]
+          }
         }
-      }
-    })
-  )
+      })
+    )
+  speak(api)
   const ownFiles = () => ({
     extensions: readTree(ownExtensions),
     settings: readFileSync(path.join(agentDir, 'settings.json'), 'utf8')
   })
   const before = ownFiles()
+  const projectBefore = JSON.stringify(readTree(project))
 
   const shipped =
     structuredClone(released) ??
@@ -263,7 +417,7 @@ export async function openHost(host, { command, extension, reply, reportedVersio
   const installed = host.installPluginAgentRegistration({
     approvals,
     roster,
-    createPiRpcRegistration: host.pluginPiRpcRuntimeRegistration
+    createPiRpcRegistration: (profile) => host.pluginPiRpcRuntimeRegistration(profile, capabilities)
   })
   await installed.reconcile()
   const agent = host.pluginAgentId(pluginKey, HARNESS_ID)
@@ -276,166 +430,291 @@ export async function openHost(host, { command, extension, reply, reportedVersio
   }
   const store = await host.openTestAgentSessionRecordStore(stateDirectory)
   const journalDatabase = host.openTestJournalHostDatabase(stateDirectory)
-  const records = new host.HarnessBridgeRecords(() => journalDatabase)
+  const harnessRecords = new host.HarnessBridgeRecords(() => journalDatabase)
   // The host makes its tables on first use, and the trigger needs them there.
-  records.unconfirmedCommands(SESSION_ID)
+  harnessRecords.unconfirmedCommands('')
   // Notes each command as the host stores it, which is before it is sent.
   journalDatabase.db.exec(`
     CREATE TABLE proof_commands (params TEXT NOT NULL);
     CREATE TRIGGER proof_command AFTER INSERT ON journal_harness_commands
       BEGIN INSERT INTO proof_commands VALUES (NEW.params); END;`)
-  await store.reserveOwner({
-    sessionId: SESSION_ID,
-    location: {
-      executionHostId: 'local',
-      wslDistro: null,
-      workspaceId: 'folder-1',
-      workspaceKind: 'folder'
-    },
-    provider: agent,
-    accountHome: { variable: 'PI_CODING_AGENT_DIR', path: agentDir },
-    expectedFence: null,
-    spawnToken: 'spawn-1',
-    claimKeyId: 'key-1',
-    handoffOperationId: null,
-    probe: { outcome: 'reservation-unused' },
-    operation: {
-      callerKey: 'client-1',
-      operationId: '1800000000000-00000000000000000000000000000001',
-      fingerprint: 'create'
-    },
-    now: 1_800_000_000_000
-  })
-  let chain = []
-  const context = {
-    deps: {
-      stateDirectory,
-      hostId: 'local',
-      claimKeyId: 'key-1',
-      resolveWorkspacePath: async () => project,
-      resolveLaunchArgs: () => [],
-      readProcessStartTime: async () => 1,
+  const chats = []
+  let workspace = project
+  const resolveWorkspacePath = async () => workspace
+  let checks
+  let views
+  const startObservers = () => {
+    checks = host.createHostCheckPlan(() => ({
+      store,
+      journalDatabase,
+      resolveWorkspacePath,
       logger
-    },
-    journalDatabase,
-    store: {
-      getRecord: (id) => ({ ...store.getRecord(id), providerHandleChain: chain }),
-      pinLaunchDirectory: (...args) => store.pinLaunchDirectory(...args)
-    },
-    environment: host.createStructuredAgentEnvironmentResolvers({
-      resolveEnvironment: async () => environment
-    }),
-    deliverLifecycle: () => {},
-    followUps: host.createStructuredAgentSessionDispatchFollowUps({ host: () => null, logger }),
-    host: () => null
-  }
-  const rig = await host.openProviderTimelineRig({ agent, sessionId: SESSION_ID })
-  const adapter = roster.find(agent).createAdapter(context)
-  let messages = 0
-
-  const statusRows = async () =>
-    (await rig.rows()).flatMap(({ body }) =>
-      body.kind === 'status' && body.presentation?.startsWith('harness-') ? [body.text] : []
+    }))
+    const chatOf = (id) => chats.find(({ sessionId }) => sessionId === id)
+    const adapter = { showsReports: (id) => chatOf(id).adapter.showsReports(id) }
+    views = host.createHostViews(
+      () => ({ deps: { store, logger, adapter }, conversation: async (id) => chatOf(id) }),
+      checks
     )
-  const agentData = async (key) => {
-    const row = (await rig.rows()).findLast(
-      ({ body }) => body.kind === 'agent-data' && body.key === key
-    )
-    return row?.body.removed ? undefined : row?.body.payload
+    chats.forEach(({ observe }) => observe())
   }
+  startObservers()
 
-  return {
-    log,
-    extensionFile,
-    decide,
-    statusRows,
-    agentData,
-    rows: () => rig.rows(),
-    approvalKinds: async () => (await approvals.rows()).map(({ subject }) => subject.kind),
-    async start() {
-      const acquired = await adapter.acquire({
-        identity: {
-          sessionId: SESSION_ID,
-          workspaceId: 'folder-1',
-          hostId: 'local',
-          agent,
-          providerHandle: null
-        },
-        fence: 1,
-        spawnToken: 'spawn-1',
-        options: {},
-        events: rig.eventSink
+  const openChat = async (sessionId) => {
+    await store.reserveOwner({
+      sessionId,
+      location: {
+        executionHostId: 'local',
+        wslDistro: null,
+        workspaceId: WORKSPACE_IDS[workspaceKind],
+        workspaceKind
+      },
+      provider: agent,
+      accountHome: { variable: 'PI_CODING_AGENT_DIR', path: agentDir },
+      expectedFence: null,
+      spawnToken: 'spawn-1',
+      claimKeyId: 'key-1',
+      handoffOperationId: null,
+      probe: { outcome: 'reservation-unused' },
+      operation: {
+        callerKey: 'client-1',
+        operationId: `1800000000000-${String(chats.length + 1).padStart(32, '0')}`,
+        fingerprint: 'create'
+      },
+      now: 1_800_000_000_000
+    })
+    let chain = []
+    const rig = await host.openProviderTimelineRig({ agent, sessionId })
+    const context = {
+      deps: {
+        ...(contextResources ? { contextResources } : {}),
+        stateDirectory,
+        hostId: 'local',
+        claimKeyId: 'key-1',
+        resolveWorkspacePath,
+        resolveLaunchArgs: () => [],
+        readProcessStartTime: async () => 1,
+        logger
+      },
+      journalDatabase,
+      store: {
+        getRecord: (id) => ({ ...store.getRecord(id), providerHandleChain: chain }),
+        pinLaunchDirectory: (...args) => store.pinLaunchDirectory(...args)
+      },
+      environment: host.createStructuredAgentEnvironmentResolvers({
+        resolveEnvironment: async () => environment
+      }),
+      deliverLifecycle: () => {},
+      followUps: host.createStructuredAgentSessionDispatchFollowUps({ host: () => null, logger }),
+      host: () => ({
+        checkPlan: checks,
+        views: { reports: () => (showsViews ? views.reports(sessionId) : null) },
+        publishChildWorkEvidence: () => {}
       })
-      const { link } = await adapter.open({
-        sessionId: SESSION_ID,
-        fence: 1,
-        acquisitionGeneration: acquired.acquisitionGeneration,
-        signal: new AbortController().signal
-      })
-      chain = [...chain, link]
-    },
-    async stop() {
-      // Linux can prove the program's exit but not its children's, which the host accepts too.
-      await adapter.closeSession(SESSION_ID).catch((error) => {
-        if (!/root exit observed/.test(error.message)) {
-          throw error
+    }
+    // As the real host does: told of every commit, whether or not a module is on.
+    const observe = () => {
+      checks.observe(sessionId, rig.journal)
+      views.observe(sessionId, rig.journal)
+    }
+    const adapter = roster.find(agent).createAdapter(context)
+    chats.push({ sessionId, journal: rig.journal, adapter, observe })
+    rig.journal.observeCommits(observe)
+    observe()
+    const chatContext = host.createHostChatContext(
+      () => ({ store, adapter, journalDatabase, contextResources }),
+      harnessRecords
+    )
+    let messages = 0
+
+    const statusRows = async () =>
+      (await rig.rows()).flatMap(({ body }) =>
+        body.kind === 'status' && body.presentation?.startsWith('harness-') ? [body.text] : []
+      )
+    const endedTurns = async () => (await rig.turns()).filter((turn) => turn.state !== 'running')
+    const agentData = async (key) => {
+      const row = (await rig.rows()).findLast(
+        ({ body }) => body.kind === 'agent-data' && body.key === key
+      )
+      return row?.body.removed ? undefined : row?.body.payload
+    }
+
+    return {
+      log,
+      sessionId,
+      views: () => views.reports(sessionId),
+      projectUnchanged: () => JSON.stringify(readTree(project)) === projectBefore,
+      /** Quirky's own reading of the chat's checks, which needs no module. */
+      checks: () => checks.of(sessionId),
+      /** What a restarted Quirky does: it knows only what the last one stored. */
+      restartChecks: startObservers,
+      extensionFile,
+      /** The format of the model requests from the next start on. */
+      speak,
+      /** The chat's records on this host. */
+      database: journalDatabase.db,
+      decide,
+      statusRows,
+      agentData,
+      rows: () => rig.rows(),
+      /** Writes one row beside what the agent does, as another part of the host would. */
+      append: (name, body) =>
+        rig.journal.appendItem({ provider: 'quirky', clientMessageId: name }, body, {
+          fence: 1,
+          turnScope: { kind: 'thread' }
+        }),
+      approvalKinds: async () => (await approvals.rows()).map(({ subject }) => subject.kind),
+      async start() {
+        const acquired = await adapter.acquire({
+          identity: {
+            sessionId,
+            workspaceId: WORKSPACE_IDS[workspaceKind],
+            hostId: 'local',
+            agent,
+            providerHandle: null
+          },
+          fence: 1,
+          spawnToken: 'spawn-1',
+          options: {},
+          events: rig.eventSink
+        })
+        const { link } = await adapter.open({
+          sessionId,
+          fence: 1,
+          acquisitionGeneration: acquired.acquisitionGeneration,
+          signal: new AbortController().signal
+        })
+        chain = [...chain, link]
+      },
+      async stop() {
+        // Linux can prove the program's exit but not its children's, which the host accepts too.
+        await adapter.closeSession(sessionId).catch((error) => {
+          if (!/root exit observed/.test(error.message)) {
+            throw error
+          }
+        })
+        await adapter.drainObservedExits()
+        adapter.acknowledgeSessionRelease(sessionId)
+      },
+      /** Sends one message and waits for the turn it opens to succeed, or for `until`. */
+      async send(text, until, id) {
+        messages += 1
+        const already = (await endedTurns()).length
+        await adapter.dispatch({
+          sessionId,
+          clientMessageId: id ?? `message-${messages}`,
+          fence: 1,
+          body: { role: 'user', blocks: [{ type: 'text', text }] }
+        })
+        const turn = await eventually(
+          `the end of "${text}"`,
+          until ?? (async () => (await endedTurns())[already])
+        )
+        if (!until) {
+          assert.equal(turn.outcome, 'success', `"${text}" ended in ${JSON.stringify(turn)}`)
         }
-      })
-      await adapter.drainObservedExits()
-      adapter.acknowledgeSessionRelease(SESSION_ID)
-    },
-    /** Sends one message and waits for the turn it opens to succeed, or for `until`. */
-    async send(text, until) {
-      messages += 1
-      const ended = async () => (await rig.turns()).filter((turn) => turn.state !== 'running')
-      const already = (await ended()).length
-      await adapter.dispatch({
-        sessionId: SESSION_ID,
-        clientMessageId: `message-${messages}`,
-        fence: 1,
-        body: { role: 'user', blocks: [{ type: 'text', text }] }
-      })
-      const turn = await eventually(
-        `the end of "${text}"`,
-        until ?? (async () => (await ended())[already])
-      )
-      if (!until) {
-        assert.equal(turn.outcome, 'success', `"${text}" ended in ${JSON.stringify(turn)}`)
+      },
+      /** The person's inspector, or what an agent's own call gets. */
+      inspect: (reader = { person: true }) => chatContext.read(sessionId, reader),
+      change: (change, reader = { person: true }) => chatContext.change(sessionId, change, reader),
+      /** Another chat on this host that starts with this one's pinned context, as a fork does. */
+      async fork(id) {
+        chatContext.carry(sessionId, id)
+        return openChat(id)
+      },
+      /** Compacts as a person's /compact does, on the turn the host opens for it. */
+      async compact() {
+        messages += 1
+        const clientMessageId = `message-${messages}`
+        const turn = host.structuredAgentSessionCommandTurn(clientMessageId)
+        const { turnId } = turn
+        const userItemId = host.agentJournalSubmissionKey(clientMessageId)
+        const running = { kind: 'turn', turnId, state: 'running', userItemId }
+        rig.journal.appendItem(turn.identity, running, {
+          fence: 1,
+          turnScope: { kind: 'thread' }
+        })
+        const outcome = await adapter.compact({
+          sessionId,
+          fence: 1,
+          command: { clientMessageId, ...turn, running }
+        })
+        assert.equal(outcome.state, 'accepted')
+        await eventually('the compaction to end', async () =>
+          (await endedTurns()).some((turn) => turn.turnId === turnId)
+        )
+      },
+      /** Every request the stand-in model received, oldest first. */
+      requests: () => standin.requests.map(({ body }) => body),
+      /** Moves the chat to another folder, which its next start forks the Pi session into. */
+      moveTo: (name) => (workspace = folder(name)),
+      cancel: () => adapter.cancelTurn({ sessionId, fence: 1 }),
+      turns: () => rig.turns(),
+      environment,
+      project,
+      async reply() {
+        const texts = (await rig.rows()).flatMap(({ body }) =>
+          body.kind === 'message' && body.role === 'assistant'
+            ? body.blocks.flatMap((block) => (block.type === 'text' ? [block.text] : []))
+            : []
+        )
+        return texts.at(-1)
+      },
+      /** The arguments of each chat process, oldest first. */
+      launches: () =>
+        existsSync(launchLog)
+          ? readFileSync(launchLog, 'utf8')
+              .split('\n')
+              .filter((line) => line.includes('--mode rpc') && !line.includes('--no-session'))
+          : [],
+      storedEvents: () =>
+        journalDatabase.db
+          .prepare('SELECT turn_id, payload FROM journal_harness_events ORDER BY rowid')
+          .all(),
+      commandsIssued: () => journalDatabase.db.prepare('SELECT params FROM proof_commands').all(),
+      commandsWaiting: () => harnessRecords.unconfirmedCommands(sessionId),
+      writeAgentFile: (name) => writeFileSync(path.join(agentDir, name), ''),
+      writeOwnExtension: (name, source) => writeFileSync(path.join(ownExtensions, name), source),
+      readAgentFile: (name) => readFileSync(path.join(agentDir, name), 'utf8'),
+      removeAgentFile: (name) => rmSync(path.join(agentDir, name)),
+      /** Everything Pi saved of its conversations. */
+      savedSessions: () => JSON.stringify(readTree(folder('agent/sessions'))),
+      ownFilesUnchanged: () => JSON.stringify(ownFiles()) === JSON.stringify(before),
+      async close() {
+        installed.dispose()
+        for (const opened of chats) {
+          await opened.adapter.closeAll().catch(() => {})
+          await opened.adapter.drainObservedExits()
+        }
+        await standin.stop()
+        await host.closeProviderTimelineRigs()
+        host.closeTestJournalHostDatabases()
+        rmSync(root, { recursive: true, force: true, maxRetries: 3 })
       }
-    },
-    async reply() {
-      const texts = (await rig.rows()).flatMap(({ body }) =>
-        body.kind === 'message' && body.role === 'assistant'
-          ? body.blocks.flatMap((block) => (block.type === 'text' ? [block.text] : []))
-          : []
-      )
-      return texts.at(-1)
-    },
-    /** The arguments of each chat process, oldest first. */
-    launches: () =>
-      existsSync(launchLog)
-        ? readFileSync(launchLog, 'utf8')
-            .split('\n')
-            .filter((line) => line.includes('--mode rpc') && !line.includes('--no-session'))
-        : [],
-    storedEvents: () =>
-      journalDatabase.db
-        .prepare('SELECT turn_id, payload FROM journal_harness_events ORDER BY rowid')
-        .all(),
-    commandsIssued: () => journalDatabase.db.prepare('SELECT params FROM proof_commands').all(),
-    commandsWaiting: () => records.unconfirmedCommands(SESSION_ID),
-    writeAgentFile: (name) => writeFileSync(path.join(agentDir, name), ''),
-    readAgentFile: (name) => readFileSync(path.join(agentDir, name), 'utf8'),
-    removeAgentFile: (name) => rmSync(path.join(agentDir, name)),
-    ownFilesUnchanged: () => JSON.stringify(ownFiles()) === JSON.stringify(before),
-    async close() {
-      installed.dispose()
-      await adapter.closeAll().catch(() => {})
-      await adapter.drainObservedExits()
-      await standin.stop()
-      await host.closeProviderTimelineRigs()
-      host.closeTestJournalHostDatabases()
-      rmSync(root, { recursive: true, force: true, maxRetries: 3 })
     }
   }
+  return openWith
+    ? openWith({
+        host,
+        roster,
+        agent,
+        agentDir,
+        environment,
+        project,
+        workspace: { workspaceId: WORKSPACE_IDS[workspaceKind], workspaceKind },
+        stateDirectory,
+        store,
+        journalDatabase,
+        logger,
+        log,
+        decide,
+        requests: () => standin.requests.map(({ body }) => body),
+        async release() {
+          installed.dispose()
+          await standin.stop()
+          host.closeTestJournalHostDatabases()
+          rmSync(root, { recursive: true, force: true, maxRetries: 3 })
+        }
+      })
+    : openChat(firstChat)
 }

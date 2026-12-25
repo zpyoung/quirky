@@ -19,7 +19,7 @@ export type LoopCheckpointRecording = {
   restores: LoopRestores
   store: Pick<
     LoopCheckpointStore,
-    'get' | 'openStep' | 'closeStep' | 'dropStep' | 'addEffect' | 'withdraw' | 'listRestores'
+    'get' | 'openStep' | 'closeStep' | 'dropStep' | 'addEffect' | 'listRestores'
   >
   writers: LoopWorkspaceWriters
 }
@@ -67,12 +67,13 @@ export class LoopCheckpointRecorder {
     if (ctx.loop.paneKey) {
       this.panes.add(ctx.loop.paneKey)
     }
+    // asked now as well, because an agent that closes meanwhile is not listed at the end
+    const others = await writers.othersSince(ctx.loop, this.panes, ctx.startedAt)
     this.step = {
       seq: store.openStep(this.loopId, before),
       n: ctx.n,
       attempt: ctx.attempt,
-      // asked now as well, because an agent that closes meanwhile is not listed at the end
-      others: writers.othersSince(ctx.loop, this.panes, ctx.startedAt)
+      others
     }
   }
 
@@ -97,7 +98,7 @@ export class LoopCheckpointRecorder {
     const saved = writers.editorSavesSince(workspace.workspacePath, ctx.startedAt)
     const others = [
       ...step.others,
-      ...writers.othersSince(ctx.loop, this.panes, ctx.startedAt),
+      ...(await writers.othersSince(ctx.loop, this.panes, ctx.startedAt)),
       ...(saved === null ? ['an editor, whose earlier saves are no longer known'] : [])
     ]
     store.closeStep(this.loopId, step.seq, {
@@ -130,7 +131,7 @@ export class LoopCheckpointRecorder {
     stands(): boolean
   }): Promise<CheckpointDecision> {
     const { loop, input, action, explanation, iteration, workspaceInput } = args
-    const { checkpoints, restores, store } = this.deps.checkpoints
+    const { checkpoints, restores } = this.deps.checkpoints
     const policy = loop.config.checkpoints
     const { scope } = explanation
     if (!policy || scope === null || action.kind === 'observe') {
@@ -144,6 +145,9 @@ export class LoopCheckpointRecorder {
       iteration,
       input: workspaceInput,
       explanation,
+      observations: (input.adaptive?.observations ?? []).filter(({ seq }) =>
+        explanation.evidence.includes(seq)
+      ),
       protectedPathHits,
       uncheckedAttempt: hasUncheckedAttempt(input)
     }
@@ -179,7 +183,7 @@ export class LoopCheckpointRecorder {
       if (!restored || !latest || !(await checkpoints.sameFiles(loop, restored, latest))) {
         return { kind: 'proceed' }
       }
-      store.withdraw(this.loopId, verdict.checkpoint, 'its result was not reproduced')
+      checkpoints.withdraw(this.loopId, verdict.checkpoint, 'its result was not reproduced')
       return {
         kind: 'pause',
         detail: `checkpoint ${verdict.checkpoint} was restored, but its result was not reproduced; it no longer counts as the best`
@@ -198,7 +202,9 @@ export class LoopCheckpointRecorder {
         detail: `${worse}, which cannot be restored: ${recovery.reasons.join('; ')}`
       }
     }
-    if (policy.recovery === 'ask') {
+    // going back by itself could undo the result the owner chose
+    const mayGoBack = (): boolean => !checkpoints.hasChoice(this.loopId)
+    if (policy.recovery === 'ask' || !mayGoBack()) {
       const preview =
         this.deps.propose &&
         (await restores.preview(loop, best.seq).catch((error: unknown) => {
@@ -211,12 +217,13 @@ export class LoopCheckpointRecorder {
       }
       return { kind: 'pause', detail: `${worse}; restore it, or resume to keep the current files` }
     }
+    const stands = (): boolean => args.stands() && mayGoBack()
     const restore = await restores.restore(this.loopId, {
       trigger: 'automatic',
-      stands: args.stands,
+      stands,
       reference: checkpoints.referenceTo(loop, best)
     })
-    if (restore.state !== 'applied' && !args.stands()) {
+    if (restore.state !== 'applied' && !stands()) {
       return { kind: 'overtaken' }
     }
     return restore.state === 'applied'

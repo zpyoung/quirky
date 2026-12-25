@@ -38,7 +38,10 @@ export type EffectQuestion = {
   observed?: EffectObservation
 }
 
-/** JSON with sorted object keys. The owner of the effect hashes it into `inputDigest`. */
+/**
+ * Canonical JSON for the owner of the effect to hash into `inputDigest`. A key left `undefined`
+ * counts as left out, which is how a request reads once it was sent.
+ */
 export function canonicalEffectInput(value: unknown): string
 
 export function decideEffect(question: EffectQuestion): EffectDecision

@@ -7,6 +7,10 @@ export type WorkspaceMember = {
   kind: 'git' | 'folder'
 }
 
+/** The ID that the host's file calls and catalog use. */
+export const bareWorkspaceId = (workspaceId: string) =>
+  workspaceId.replace(/^(worktree|folder):/, '')
+
 /** Null covers a workspace that is gone, in another project or not granted, without saying which. */
 export function resolveWorkspace(
   catalog: ProjectCatalog,
@@ -16,7 +20,7 @@ export function resolveWorkspace(
   if (!catalog.approved.includes(projectKey)) {
     return null
   }
-  const id = workspaceId.replace(/^(worktree|folder):/, '')
+  const id = bareWorkspaceId(workspaceId)
   if (projectKey.startsWith('folder:')) {
     return projectKey === `folder:${id}` && catalog.folders.some((folder) => folder.id === id)
       ? { workspaceId: projectKey, memberKey: id, kind: 'folder' }

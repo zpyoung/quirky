@@ -204,6 +204,13 @@ function success(agent: JournalTrajectoryAgent): AgentJournalRenderItem[][] {
   const early = journal.items
   journal.command('call-1', turn, 'success')
   journal.command('call-2', turn, 'success')
+  if (agent === 'claude') {
+    // Claude edits and starts children through tools. Codex has rows of their own for both.
+    const input = { file_path: FILE, old_string: OUTPUT, new_string: '' }
+    const end = { state: 'completed', output: payload(OUTPUT) } as const
+    journal.tool('call-3', turn, { name: 'Edit', input, ...end })
+    journal.tool('call-4', turn, { name: 'Agent', input: { prompt: CHILD_TASK }, ...end })
+  }
   journal.child('child-1', 'completed', turn)
   journal.write(
     quirky('turn-changes:turn-1'),

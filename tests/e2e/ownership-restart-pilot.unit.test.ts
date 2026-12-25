@@ -59,7 +59,8 @@ async function threeOwners() {
         key,
         await preparePlugin(plugin, [
           ...(contributes?.commands ?? []).map(({ id }) => id),
-          ...(contributes?.provides ?? []).map(({ handler }) => handler)
+          ...(contributes?.provides ?? []).map(({ handler }) => handler),
+          ...(contributes?.liveResources ?? []).map(({ handler }) => handler)
         ])
       )
     }

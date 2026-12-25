@@ -69,9 +69,15 @@ export function noteUndelivered<T extends { ok: boolean; decision?: WorkstreamDe
     : filed
 }
 
-/** A reopened workstream rejects answers from its old epoch, so open questions are asked anew. */
-export function carryOpenQuestions(ws: WorkstreamRecord): void {
+/**
+ * A reopened workstream rejects answers from its old epoch, so open questions are asked anew. A
+ * restart after a partly failed close passes `closedOnly`, leaving the cards still out alone.
+ */
+export function carryOpenQuestions(ws: WorkstreamRecord, closedOnly = false): void {
   for (const decision of ws.decisions) {
+    if (closedOnly && decision.withdrawnByCloseAt === undefined) {
+      continue
+    }
     if (
       decision.state !== 'waiting-on-you' ||
       !(decision.approvalId || decision.submitOperationId)
@@ -206,8 +212,8 @@ export type AskOwnerOutcome =
 
 /**
  * Puts a saved question in front of the owner. The host drops a repeat of a question it still holds,
- * so a question shows once. An answer the host had not yet handed to this plugin when it restarted
- * is lost with it, so that question is asked once more.
+ * so a question shows once. A host without ownerApprovals.acknowledge@1 loses an answer it had not
+ * yet handed over when it restarted, so that question is asked once more.
  */
 export async function askOwner(
   db: WorkstreamsDb,
@@ -275,7 +281,7 @@ export async function askOwner(
   }
   refusedAsks.delete(refusalKey(projectKey, decisionId, generation))
   const recorded = editOpenQuestion(db, nowMs, target, generation, (ws, open) => {
-    // v1 hosts acknowledge nothing durably, so a forgotten question is all the proof there is
+    // a durable host still knows an answered question, so a forgotten one has no answer to deliver
     const forgotten = delivered && submitted.status === 'pending'
     if (open.approvalId && open.submitOperationId && !forgotten) {
       return false

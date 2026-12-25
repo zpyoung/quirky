@@ -57,6 +57,8 @@ export class PiDurableChatTimeline {
   private readonly identity: ReturnType<typeof createLegacyProviderTimelineIdentityScheme>
   private readonly chosen = new Map<string, string>()
   private readonly streamed = new Map<string, string>()
+  /** A saved answer with less text than its row, until the next event says whether it was stopped. */
+  private shortened: { base: string; text: string } | null = null
   private open: OpenRun | null = null
 
   constructor(
@@ -83,6 +85,7 @@ export class PiDurableChatTimeline {
   apply({ events, more }: PiDurableChatFrame): void {
     events.forEach((event) => this.event(event))
     if (!more) {
+      this.writeShortened()
       this.openTurn()
     }
   }
@@ -158,12 +161,15 @@ export class PiDurableChatTimeline {
   }
 
   private event(event: PiDurableChatEvent): void {
+    if (event.kind !== 'run-ended' || event.reason !== 'aborted') {
+      this.writeShortened()
+    }
     switch (event.kind) {
       case 'run':
         this.run(event.run, event.requests)
         return
       case 'answer':
-        this.answer(this.key('answer', event.answer), event.text, event.done)
+        this.answerEvent(this.key('answer', event.answer), event)
         return
       case 'tool':
         this.tool(event)
@@ -227,6 +233,28 @@ export class PiDurableChatTimeline {
     if (this.open && !this.open.isOpen) {
       this.open.isOpen = true
       this.deps.lane.apply([{ type: 'turn.open', turn: this.open.turn, at: Date.now() }])
+    }
+  }
+
+  /** A worker can die with text it streamed but never saved, which the row still shows. */
+  private answerEvent(
+    base: string,
+    { text, done }: Extract<PiDurableChatEvent, { kind: 'answer' }>
+  ): void {
+    const shown = this.chosen.has(base) ? null : this.held(this.rowItemId(base))
+    const [block] = shown?.kind === 'message' ? shown.blocks : []
+    if (done && block?.type === 'text' && block.text !== text && block.text.startsWith(text)) {
+      this.shortened = { base, text }
+      return
+    }
+    this.answer(base, text, done)
+  }
+
+  private writeShortened(): void {
+    if (this.shortened) {
+      const { base, text } = this.shortened
+      this.shortened = null
+      this.answer(base, text, true)
     }
   }
 
@@ -341,6 +369,7 @@ export class PiDurableChatTimeline {
       this.deps.lane.apply([{ type: 'turn.end', at: Date.now(), state, outcome, requestsStayOpen }])
     }
     this.open = null
+    this.shortened = null
     this.chosen.clear()
     this.streamed.clear()
   }

@@ -1,0 +1,458 @@
+import assert from 'node:assert/strict'
+import { currentRow, FILES } from './check-plan-cases.mjs'
+import { BRANCHES_BACK, branchBack, buildExtension, eventually } from './harness-bridge-host.mjs'
+import { LANGUAGE_TOOLS } from './language-tools-cases.mjs'
+import { views } from './present-report-checks.mjs'
+import { withLanguageServers } from './shared-language-servers.mjs'
+import { blocks, call } from './told-tool-calls.mjs'
+
+/** In the order the manifest, the host and the extension have them. */
+export const ALL_MODULES = [
+  'run-summary',
+  'check-plan',
+  'check-correction',
+  'trajectory',
+  'shorter-output',
+  'pinned-context',
+  'tool-selection',
+  'present',
+  'language-tools'
+]
+export const RECALL = 'quirky_recall_output'
+export const FINDER = 'quirky_find_tools'
+export const PI_TOOLS = ['read', 'bash', 'edit', 'write', 'grep', 'find']
+const NARROWED = ['read', 'grep', 'find', FINDER]
+/** What is left of the language tools for exploring. */
+const NAVIGATION = LANGUAGE_TOOLS.filter((name) => name !== 'quirky_diagnostics')
+const CORRECTION = 'Quirky read the checks this change needs'
+const PIN = 'pin: with others'
+const REPORT = {
+  title: 'Retries',
+  summary: 'Retries now stop.',
+  sections: [{ status: [{ label: 'Retry', state: 'ok' }] }]
+}
+const EDITED = 'src/retry.js'
+
+/** The end of what the check below prints about a failure. A shorter log leaves these lines out. */
+const LEFT_OUT = '  attempt 7 waited 70 ms\n  attempt 8 waited 80 ms'
+/** The checklist's workspace with a check whose log is long enough to be sent shorter. */
+export const LOGGED_FILES = {
+  'quirky.yaml': FILES['quirky.yaml'].replace('sh check.sh', 'bin/vitest'),
+  [EDITED]: FILES[EDITED],
+  'bin/vitest': `#!${process.execPath}
+const fails = !require('node:fs').readFileSync(process.argv[2], 'utf8').includes('fixed')
+for (let step = 1; step <= 600; step += 1) {
+  console.log('module ' + step + ' of 600 ran in ' + (step % 90) + ' ms')
+  if (fails && step === 300) {
+    console.log('✖ retries twice')
+    for (let attempt = 1; attempt <= 8; attempt += 1) {
+      console.log('  attempt ' + attempt + ' waited ' + attempt * 10 + ' ms')
+    }
+    console.log('  at ${EDITED}:7:3')
+  }
+}
+setTimeout(() => process.exit(fails ? 1 : 0), 500)
+`
+}
+
+export const write = (content) => call('write', { path: EDITED, content: `${content}\n` })
+export const CHECK = call('bash', { command: `bin/vitest ${EDITED}` })
+const reviewing = (title) =>
+  call('present', {
+    template: 'review.v1',
+    title,
+    data: {
+      items: [{ id: 'r-1', severity: 'low', label: 'Retry stops', file: EDITED }],
+      checks: [{ id: 'retry-tests', claim: 'passed' }]
+    }
+  })
+
+const saidIn = (body) => blocks(body).flatMap(({ type, text }) => (type === 'text' ? [text] : []))
+export const resultsIn = (body) =>
+  blocks(body).flatMap(({ type, content }) =>
+    type === 'tool_result' ? [Array.isArray(content) ? content[0].text : content] : []
+  )
+const isShortened = (text) => text.startsWith('[Shortened: ')
+const holds = ({ content }, type) =>
+  typeof content === 'string' ? type === 'text' : content.some((block) => block.type === type)
+/** Whether this request is the first to carry a correction, or that one sent again. */
+const carriesCorrection = (body) =>
+  saidIn(body).at(-1).startsWith(CORRECTION) && !holds(body.messages.at(-1), 'tool_result')
+export const correctionsIn = (chat) => chat.requests().filter(carriesCorrection)
+export const toolsIn = ({ tools }) => tools.map(({ name }) => name).toSorted()
+const holdsShortened = (body) => resultsIn(body).some(isShortened)
+
+/** Plays the steps a message spells out, one reply each, and those of `correct` for a correction.
+ *  A message that spells out nothing gets one bare call. */
+export function playsSteps(correct) {
+  return ({ body }) => {
+    const { messages } = body
+    const said = saidIn(body).at(-1)
+    const at = messages.findLastIndex(
+      (message) => message.role === 'user' && holds(message, 'text')
+    )
+    const done = messages.slice(at + 1).filter(({ role }) => role === 'assistant').length
+    const steps = said.startsWith(CORRECTION)
+      ? correct(body)
+      : said.startsWith('[')
+        ? JSON.parse(said)
+        : [[call('bash', { command: 'true' })]]
+    return steps[done] ? { toolCalls: steps[done] } : { text: `answered: ${said}` }
+  }
+}
+
+const repair = (body) => {
+  const log = resultsIn(body).findLast(isShortened)
+  const recall = call(RECALL, { operation: /operation "([a-f0-9]{16})"/.exec(log)?.[1], from: 306 })
+  return [[...(log ? [recall] : []), write('fixed')], [CHECK], [reviewing('During the correction')]]
+}
+const LINES = {
+  'check-plan': 'Checks: ',
+  trajectory: 'Activity trace: Quirky isn’t collecting',
+  'tool-selection': 'Tools for: explore'
+}
+
+/** Plays along, but refuses the next shorter request with a correction once `once` is called. */
+function refusesCorrection() {
+  let refuses = false
+  const plays = playsSteps(repair)
+  return {
+    once: () => (refuses = true),
+    reply(request) {
+      if (refuses && carriesCorrection(request.body) && holdsShortened(request.body)) {
+        refuses = false
+        return { status: 400, message: 'tool_result: invalid content' }
+      }
+      return plays(request)
+    }
+  }
+}
+
+const everyModuleTogether = (title, options) => {
+  const { once: refuseOnce, reply } = refusesCorrection()
+  return {
+    ...options,
+    title,
+    run: (_chat, { host, openAnother }) =>
+      withLanguageServers(host, async (servers) => {
+        const chat = await servers.open(openAnother, {
+          files: LOGGED_FILES,
+          reply,
+          ownExtension: BRANCHES_BACK
+        })
+        await everyModuleWorks(chat, refuseOnce, options)
+      })
+  }
+}
+
+async function everyModuleWorks(chat, refuseOnce, options) {
+  const strip = async () =>
+    Object.fromEntries(
+      await Promise.all(
+        ALL_MODULES.map(async (id) => [id, (await chat.agentData(`status:quirky:${id}`))?.head])
+      )
+    )
+  let on = []
+  const totals = { runs: 0, calls: 0 }
+  const callRows = async () =>
+    (await chat.rows()).filter(({ body }) => body.kind === 'tool-call').length
+  /** Sends one message, and adds it to what the run summary has to say. */
+  const says = async (text) => {
+    const before = await callRows()
+    await chat.send(text)
+    if (on.includes('run-summary')) {
+      totals.runs += 1
+      totals.calls += (await callRows()) - before
+    }
+  }
+  const summary = () => ({
+    'run-summary': `${totals.runs} runs · ${totals.calls} tool calls`
+  })
+  const stripShows = (what, expected) =>
+    eventually(`the strip to show ${what}`, async () => {
+      const lines = await strip()
+      return ALL_MODULES.every((id) =>
+        expected[id] ? lines[id]?.startsWith(expected[id]) : lines[id] === undefined
+      )
+    })
+  const does = (...steps) => says(JSON.stringify(steps))
+  const edit = (content) => does([write(content)])
+  const last = () => chat.requests().at(-1)
+  const pinsIn = (body) => JSON.stringify(body).split(PIN).length - 1
+  const sends = async (tools, pins) => {
+    await says('Is the chat still working?')
+    assert.equal(await chat.reply(), 'answered: Is the chat still working?')
+    assert.deepEqual(toolsIn(last()), tools.toSorted())
+    assert.equal(pinsIn(last()), pins)
+  }
+  const chooses = (args, answer) =>
+    chat.send(`/quirky-tools ${args}`, async () =>
+      answer.test((await chat.agentData('notice:latest'))?.head ?? '')
+    )
+  const reports = async () => views(await chat.rows()).map((view) => view.title)
+  const correction = () =>
+    eventually('the end of a correction', async () => {
+      const row = await currentRow(chat)
+      return row?.checklist.correction
+    })
+  const corrections = () => correctionsIn(chat)
+  /** What a report shows of the check that is corrected. */
+  const checkIn = async (title) => {
+    const view = views(await chat.rows()).findLast((each) => each.title === title)
+    return JSON.stringify(JSON.parse(view.spec.head).root)
+  }
+  const turnOn = (modules) => {
+    on = modules
+    return chat.decide('extension', { modules, allowUntested: true })
+  }
+
+  await turnOn(ALL_MODULES)
+  await chat.start()
+  const pin = { kind: 'pin', id: 'pin-1', text: PIN, scope: 'chat' }
+  const pinned = chat.change({ ...pin, section: 'working', required: false })
+  assert.equal(pinned.ok, true)
+  await sends([...PI_TOOLS, 'present', RECALL, ...LANGUAGE_TOOLS], 1)
+  await chooses(
+    'explore',
+    /Tools for: explore\. Held back: bash, edit, write, quirky_diagnostics\./
+  )
+  await chooses('pin present', /present is one of Quirky’s own tools/)
+  await chooses(`pin ${RECALL}`, /quirky_recall_output is one of Quirky’s own tools/)
+  const presenting = call('present', REPORT)
+  await does([write('one'), presenting])
+  await stripShows('a line for each module that has one', {
+    ...LINES,
+    'check-plan': 'Checks: 0 of 2 passed',
+    'run-summary': '2 runs · 3 tool calls'
+  })
+  assert.deepEqual(await reports(), ['Retries'])
+  const own = [...NARROWED, 'present', RECALL, ...NAVIGATION]
+  await sends(own, 1)
+  await does([call(FINDER, { query: 'edit a file' })])
+  await sends([...own, 'edit'], 1)
+
+  // The log goes out shorter, but the correction quotes what the check itself printed.
+  const broken = JSON.stringify([[write('broken')], [CHECK]])
+  await says(broken)
+  assert.equal((await correction()).outcome, 'passed')
+  const [asked, ...again] = corrections()
+  assert.deepEqual(again, [])
+  const log = resultsIn(asked).findLast(isShortened)
+  assert.ok(log.includes('✖ retries twice') && !log.includes('attempt 8'))
+  assert.ok(saidIn(asked).at(-1).includes(LEFT_OUT.replaceAll('\n', '\n  > ')))
+  assert.ok(saidIn(asked).includes(broken), 'the user’s words are whole')
+  assert.equal(pinsIn(asked), 1)
+  assert.deepEqual(toolsIn(asked), [...own, 'edit'].toSorted())
+  const recalled = resultsIn(last()).findLast((text) => text.startsWith('Lines 306-'))
+  assert.ok(recalled.includes(LEFT_OUT))
+  const during = await checkIn('During the correction')
+  assert.match(during, /being corrected, so it has no final result yet; the agent says it passed/)
+  assert.ok(!during.includes('"state":"ok"'))
+  await does([reviewing('After the correction')])
+  assert.match(await checkIn('After the correction'), /passed for the files at/)
+
+  // Refused once, the correction goes out again with everything whole, and counts as one.
+  refuseOnce()
+  await does([write('broken again')], [CHECK])
+  assert.equal((await correction()).outcome, 'passed')
+  const [refused, repeated, ...rest] = corrections().slice(1)
+  assert.deepEqual(rest, [])
+  assert.ok(holdsShortened(refused) && !holdsShortened(repeated))
+  assert.ok(resultsIn(repeated).at(-1).includes(LEFT_OUT))
+  assert.deepEqual(saidIn(repeated), saidIn(refused))
+  assert.deepEqual(toolsIn(repeated), toolsIn(refused))
+  assert.equal(pinsIn(repeated), 1)
+  const { 'shorter-output': standing } = await strip()
+  assert.match(standing, /^Shorter output is off: the provider refused/)
+
+  const shown = await reports()
+  await chat.stop()
+  await chat.start()
+  await sends(own, 1)
+  await does([presenting])
+  assert.deepEqual(await reports(), [...shown, 'Retries'])
+
+  await branchBack(chat)
+  await does([CHECK])
+  await sends(own, 1)
+  assert.ok(isShortened(resultsIn(last()).at(-2)))
+  for (const off of ALL_MODULES) {
+    await turnOn(ALL_MODULES.filter((id) => id !== off))
+    const has = (id) => id !== off
+    await sends(
+      [
+        ...(has('tool-selection') ? NARROWED : PI_TOOLS),
+        ...(has('present') ? ['present'] : []),
+        ...(has('shorter-output') ? [RECALL] : []),
+        ...(has('language-tools') ? (has('tool-selection') ? NAVIGATION : LANGUAGE_TOOLS) : [])
+      ],
+      has('pinned-context') ? 1 : 0
+    )
+    assert.equal(holdsShortened(last()), has('shorter-output'))
+    await stripShows(`every module but ${off}`, {
+      ...Object.fromEntries(Object.entries(LINES).filter(([id]) => has(id))),
+      ...(has('run-summary') ? summary() : {})
+    })
+    if (off === 'check-correction') {
+      await does([write('broken once more')], [CHECK])
+      assert.equal((await currentRow(chat)).checklist.correction, undefined)
+      await edit('fixed')
+    }
+    await turnOn(ALL_MODULES)
+  }
+  assert.equal(corrections().length, 3)
+
+  await turnOn(['run-summary', 'pinned-context', 'present'])
+  await edit('two')
+  await stripShows('only the modules that are on', summary())
+  await sends([...PI_TOOLS, 'present'], 1)
+
+  await turnOn(['check-plan', 'trajectory', 'tool-selection'])
+  await edit('three')
+  await stripShows('the modules that came back', LINES)
+  await sends(NARROWED, 0)
+
+  await chat.decide('extension', {}, 'decline')
+  await edit('four')
+  await stripShows('nothing', {})
+  await sends(PI_TOOLS, 0)
+  await branchBack(chat)
+  await sends(PI_TOOLS, 0)
+  if (options) {
+    const sentAgain = new Set(chat.readAgentFile('sent-again').trim().split(' '))
+    assert.deepEqual([...sentAgain].toSorted(), ALL_MODULES.toSorted())
+  }
+}
+
+/** What a lost answer leads to: the same message at once, and again after Quirky answered it. */
+const SENDS_AGAIN = `
+import { appendFileSync } from 'node:fs'
+import { Socket } from 'node:net'
+import extension from './pi-bolt'
+const { write } = Socket.prototype
+Socket.prototype.write = function (chunk, ...rest) {
+  const [, module] = /^{"type":"(?:request|event)".*?"module":"([^"]+)"/.exec(String(chunk)) ?? []
+  if (module) {
+    write.call(this, chunk)
+    setTimeout(() => this.writable && write.call(this, chunk), 200)
+    appendFileSync(process.env.PI_CODING_AGENT_DIR + '/sent-again', module + ' ')
+  }
+  return write.call(this, chunk, ...rest)
+}
+export default extension
+`
+
+/** Hears Quirky's answers only once a message has started, and notes how long Pi held it for them. */
+const HEARS_ANSWERS_LATE = `
+import { appendFileSync } from 'node:fs'
+import { Socket } from 'node:net'
+import extension from './pi-bolt'
+const { on } = Socket.prototype
+let late = []
+Socket.prototype.on = function (name, listener) {
+  return on.call(this, name, name !== 'data' ? listener : (chunk) => {
+    if (late && String(chunk).includes('"type":"reply"')) {
+      late.push(() => listener(chunk))
+    } else {
+      listener(chunk)
+    }
+  })
+}
+export default (pi) => {
+  let since
+  pi.on('before_agent_start', () => {
+    since = Date.now()
+    late ??= []
+  })
+  extension(pi)
+  pi.on('before_agent_start', () => {
+    appendFileSync(process.env.PI_CODING_AGENT_DIR + '/held', Date.now() - since + ' ')
+    const answers = late
+    late = null
+    answers.forEach((hear) => hear())
+  })
+}
+`
+
+export const allModulesCases = [
+  everyModuleTogether(
+    'every module works in one chat, and turning some off leaves the others as they were'
+  ),
+  everyModuleTogether('no module does a thing twice when each message arrives again', {
+    extension: () => buildExtension(SENDS_AGAIN)
+  }),
+  {
+    title: 'all modules together hold a message for three seconds, not for three seconds each',
+    extension: () => buildExtension(HEARS_ANSWERS_LATE),
+    async run(chat) {
+      await chat.decide('extension', { modules: ALL_MODULES, allowUntested: true })
+      await chat.start()
+      await chat.send('one')
+      await chat.send('two')
+      const held = chat.readAgentFile('held').trim().split(' ').map(Number)
+      assert.equal(held.length, 2)
+      assert.ok(
+        held.every((ms) => ms >= 2900 && ms < 3500),
+        `held for ${held} ms`
+      )
+      assert.equal(await chat.reply(), 'answered: two')
+    }
+  }
+]
+
+/** For a host that collects the activity trace. */
+export const allModulesTraceCases = [
+  {
+    title: 'counts a correction once that was refused as shortened and sent again whole',
+    chat() {
+      const { once, reply } = refusesCorrection()
+      once()
+      return {
+        modules: ALL_MODULES,
+        files: LOGGED_FILES,
+        reply,
+        // Seven calls leave some of the five dollars a request may cost, and eight would not.
+        model: { cost: { input: 800_000, output: 0, cacheRead: 0, cacheWrite: 0 } }
+      }
+    },
+    async run(chat) {
+      await chat.start()
+      await chat.command(JSON.stringify([[write('broken')], [CHECK]]))
+      const { outcome } = await eventually(
+        'the end of the correction',
+        async () => (await currentRow(chat))?.checklist.correction
+      )
+      assert.equal(outcome, 'passed')
+      assert.equal(correctionsIn(chat).length, 2)
+      await chat.settled(1)
+
+      const requests = (await chat.events()).filter(({ type }) => type === 'usage')
+      assert.equal(requests.length, 8)
+      assert.equal(new Set(requests.map(({ inference }) => inference)).size, 8)
+      const [again, ...others] = requests.filter(({ retryOf }) => retryOf !== null)
+      assert.deepEqual(others, [])
+      const priced = requests.filter(({ cost }) => cost.micros !== undefined)
+      assert.deepEqual(
+        requests.filter((each) => !priced.includes(each)).map(({ inference }) => inference),
+        [again.retryOf]
+      )
+      const paid = priced.reduce((sum, { cost }) => sum + Number(cost.micros), 0)
+      assert.equal(paid, 7 * 800_000)
+      const settlements = (await chat.events()).filter(({ type }) => type === 'settlement')
+      assert.deepEqual(
+        settlements.map((each) => each.outcome),
+        ['success']
+      )
+
+      const asked = (name) =>
+        chat.frames().flatMap((frame) => (frame.name === name ? [frame.params] : []))
+      assert.deepEqual(
+        asked('decide').map(({ calls }) => calls.reduce((sum, call) => sum + call.costMicros, 0)),
+        [3 * 800_000, 7 * 800_000]
+      )
+      const reported = asked('plan').flatMap(({ tools }) => tools.map(({ name }) => name))
+      assert.ok(reported.includes('bash') && !reported.includes(RECALL))
+      assert.ok(!reported.includes('present'))
+    }
+  }
+]

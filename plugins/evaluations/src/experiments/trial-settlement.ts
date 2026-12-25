@@ -1,7 +1,7 @@
 import type { BudgetQuality } from '@quirky/plugin-sdk/budget-reservations'
 import { z } from 'zod'
 import { decisionReason, decisionReasonSchema } from '../evidence/evidence-records'
-import type { Send } from '../records/evaluation-records'
+import type { Send, SendChange } from '../records/evaluation-records'
 import type { ExperimentPlan, FrozenPlan } from './experiment-plan'
 import {
   CALL_WINDOW_MS,
@@ -13,8 +13,7 @@ import {
   workerNote,
   type ExperimentRun,
   type OpenTrial,
-  type Settled,
-  type WorkerNote
+  type Settled
 } from './experiment-run'
 import { foldTrialLedger, type TrialLedger } from './trial-ledger'
 import {
@@ -25,15 +24,15 @@ import {
   type TrialScorer,
   type TrialSend
 } from './trial-ports'
-import type { TrialResult } from './trial-result'
+import { brokenTrialLimit, limitedResult, type TrialResult } from './trial-result'
 import type { PlannedTrial } from './trial-schedule'
-import { haltReason } from './trial-stopping'
+import { currentOperation, haltReason } from './trial-stopping'
 
 const POLL_MS = 15_000
 const FIRST_RETRY_MS = 10_000
 const REFUSAL_LIMIT = 3
 const GIVE_UP_GRACE_MS = 600_000
-/** How long an ended trial may go without its final usage or its score. */
+/** How long an ended trial may go without its whole usage or its score. */
 const ENDED_WAIT_MS = 86_400_000
 /** After a night asleep the time is long over, and one failed look proves little. */
 const LOOKS_BEFORE_GIVING_UP = 3
@@ -274,18 +273,15 @@ function chargeUsage(
   })
 }
 
-function brokenLimit(
-  plan: ExperimentPlan,
-  progress: TrialProgress,
-  askedAt: number
-): WorkerNote['brokenLimit'] {
-  return progress.status !== 'running'
-    ? null
-    : askedAt - progress.startedAt >= plan.trialTimeoutMs
-      ? 'time_limit'
-      : (knownMicros(plan, progress) ?? 0) >= plan.limits.perTrial.costMicros
-        ? 'cost_limit'
-        : null
+const laterRow = ({ status }: Send, failures: number, now: number): SendChange => ({
+  status,
+  failures,
+  dueAt: now + retryAfter(failures)
+})
+
+/** A row stays open for usage that may still come, but no longer takes a slot. */
+function rowAfterEnd(send: Send, isAwaited: boolean, failures: number, now: number): SendChange {
+  return isAwaited ? laterRow(send, failures + 1, now) : { status: 'closed', failures, dueAt: now }
 }
 
 type WorkerStep = 'running' | 'stop' | 'score' | 'settled'
@@ -313,38 +309,43 @@ function settleProgress(
     ? chargeUsage(frozen, open.ledger, trial, progress, hasEnded, now)
     : open.ledger
   if (hasEnded) {
-    const endedAt = note.endedAt ?? now
-    const isUsageFinal = note.isUsageFinal || progress.status === 'ended'
-    const reply: WorkerNote = { ...note, endedAt, isUsageFinal }
-    const failures = isUsageFinal === note.isUsageFinal && note.endedAt !== null ? send.failures : 0
-    if (!isUsageFinal && !isGivenUp(now, endedAt + ENDED_WAIT_MS, failures + 1)) {
-      return {
-        ledger,
-        row: {
-          status: send.status,
-          reply,
-          failures: failures + 1,
-          dueAt: now + retryAfter(failures + 1)
-        },
-        result: 'running'
-      }
-    }
-    const isOver = isAbandoned({ ...open, ledger })
-    const isCancelled = isOver && isDispatched(ledger, trial)
-    // held while the scorer works, or a second step would ask it too
-    const dueAt = isOver ? now : now + CALL_WINDOW_MS
+    const { operationId } = trial
+    // an end that lies ahead was noted before the clock went back
+    const endedAt = Math.min(note.endedAt ?? now, now)
+    const failures = note.endedAt === null ? 0 : send.failures
+    const { state, readings } = ledger.budget.operations[currentOperation(ledger, operationId)]
+    const isMeasured =
+      state === 'settled' && Object.values(readings).every(({ quality }) => quality === 'reported')
+    // a lost look takes nothing back that the launcher said before
+    const isLastWord =
+      progress.status === 'ended'
+        ? progress.isFinal
+        : note.endedAt !== null && !ledger.awaitedUsage.includes(operationId)
+    const isAwaited =
+      !isMeasured && !isLastWord && !isGivenUp(now, endedAt + ENDED_WAIT_MS, failures + 1)
+    const next = foldOrThrow(frozen, ledger, { type: 'await-usage', operationId, isAwaited, now })
+    const isOver = isAbandoned({ ...open, ledger: next })
+    const isCancelled = isOver && isDispatched(next, trial)
     return {
-      ledger: isCancelled ? omit(run, ledger, trial, 'experiment_cancelled', now) : ledger,
+      ledger: isCancelled ? omit(run, next, trial, 'experiment_cancelled', now) : next,
       row: {
-        status: isOver ? 'closed' : send.status,
-        reply,
-        dueAt,
-        failures
+        // held while the scorer works, or a second step would ask it too
+        ...(isOver
+          ? rowAfterEnd(send, isAwaited, failures, now)
+          : { status: send.status, failures, dueAt: now + CALL_WINDOW_MS }),
+        reply: { ...note, endedAt }
       },
       result: isOver ? 'settled' : 'score'
     }
   }
-  const limit = note.brokenLimit ?? brokenLimit(frozen.plan, progress, askedAt)
+  const limit =
+    note.brokenLimit ??
+    (progress.status === 'running'
+      ? brokenTrialLimit(frozen.plan, {
+          elapsedMs: askedAt - progress.startedAt,
+          costMicros: knownMicros(frozen.plan, progress)
+        })
+      : null)
   const isQuiet = progress.status === 'unknown' || send.status === 'stopping'
   const failures = isQuiet ? send.failures + 1 : 0
   const isLeftOut =
@@ -364,13 +365,6 @@ function settleProgress(
   }
 }
 
-/** Whatever the scorer finds in the workspace, a trial that had to be stopped didn't complete. */
-function stoppedResult(result: TrialResult, { brokenLimit: limit }: WorkerNote): TrialResult {
-  return limit !== null && result.status === 'completed'
-    ? { ...result, status: 'timeout', failureReason: limit }
-    : result
-}
-
 function settleScore(
   run: ExperimentRun,
   { ledger, send, trial }: OpenTrial,
@@ -378,24 +372,25 @@ function settleScore(
   now: number
 ): Settled {
   const note = workerNote(send)
-  const closed = { status: 'closed' as const, dueAt: now }
+  const isAwaited = ledger.awaitedUsage.includes(trial.operationId)
+  const settledRow = rowAfterEnd(send, isAwaited, send.failures, now)
   if (!isDispatched(ledger, trial)) {
-    return { ledger, row: closed }
+    return { ledger, row: settledRow }
   }
   if (result !== null && result.operationId === trial.operationId) {
     const step = foldTrialLedger(run.frozen, ledger, {
       type: 'record',
-      result: stoppedResult(result, note),
+      result: limitedResult(result, note.brokenLimit),
       now
     })
     if (step.outcome.ok) {
-      return { ledger: step.ledger, row: closed }
+      return { ledger: step.ledger, row: settledRow }
     }
   }
   const failures = send.failures + 1
   return isGivenUp(now, (note.endedAt ?? now) + ENDED_WAIT_MS, failures)
-    ? { ledger: omit(run, ledger, trial, 'score_missing', now), row: closed }
-    : { ledger, row: { status: send.status, failures, dueAt: now + retryAfter(failures) } }
+    ? { ledger: omit(run, ledger, trial, 'score_missing', now), row: settledRow }
+    : { ledger, row: laterRow(send, failures, now) }
 }
 
 async function settleWorker(

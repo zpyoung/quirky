@@ -9,6 +9,7 @@ export type RpcDispatchStreamingOptions = Pick<
   RpcContext,
   | 'authenticatedCallerFingerprint'
   | 'authenticatedCredential'
+  | 'pairedAccess'
   | 'connectionId'
   | 'signal'
   | 'clientId'
@@ -58,6 +59,7 @@ export function rpcContextFromTransport(
     updateClientCapabilities: options?.updateClientCapabilities,
     authenticatedCallerFingerprint: options?.authenticatedCallerFingerprint,
     authenticatedCredential: options?.authenticatedCredential,
+    pairedAccess: options?.pairedAccess,
     pairingOffers: options?.pairingOffers,
     deviceSelf: options?.deviceSelf,
     delegatedMobileDevices: options?.delegatedMobileDevices,

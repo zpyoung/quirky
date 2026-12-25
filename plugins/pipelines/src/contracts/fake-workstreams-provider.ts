@@ -32,6 +32,10 @@ import {
   scopeTestMetadataResult,
   type ScopeTestMetadataResult
 } from './workstreams-test-metadata-v1'
+import {
+  scopeDecisionStatusParams,
+  type ScopeDecisionStatusResult
+} from './workstreams-decision-status-v1'
 
 const PNPM_PROJECT: ScopeTestMetadataResult = {
   status: 'read',
@@ -246,6 +250,8 @@ export class FakeWorkstreamsProvider {
         return this.scopeRequestDecision(projectKey, rawInput)
       case 'scope.testMetadata':
         return this.scopeTestMetadata(projectKey, rawInput)
+      case 'scope.decisionStatus':
+        return this.scopeDecisionStatus(projectKey, rawInput)
       default:
         throw new Error(`unknown_method:${name}`)
     }
@@ -280,6 +286,28 @@ export class FakeWorkstreamsProvider {
     return scopeTestMetadataResult.parse(this.testMetadata.get(workspaceId) ?? PNPM_PROJECT)
   }
 
+  /** Every question the fake holds is the owner's; it has no liaison. */
+  private scopeDecisionStatus(projectKey: string, rawInput: unknown): ScopeDecisionStatusResult {
+    const { scopeId, correlationIds } = scopeDecisionStatusParams.parse(rawInput)
+    const stored = this.scopes.get(scopeId)
+    if (!stored || stored.snapshot.projectKey !== projectKey) {
+      return { status: 'unavailable', reason: 'not_found' }
+    }
+    const decisions = [...stored.decisions]
+      .filter(([, entry]) => correlationIds.includes(entry.correlationId))
+      .map(([decisionId, entry]) => ({
+        correlationId: entry.correlationId,
+        decisionId,
+        lifecycleEpoch: stored.snapshot.lifecycleEpoch,
+        occurrence: 0,
+        state: entry.settled ? ('settled' as const) : ('waiting-on-you' as const),
+        responder: entry.settled ? null : ('owner' as const),
+        respondBy: null,
+        delivery: entry.settled ? null : ('sent' as const)
+      }))
+    return { status: 'read', decisions }
+  }
+
   private scopeChanges(projectKey: string, rawInput: unknown): ScopeChangesResult {
     const query = scopeChangesParams.parse(rawInput)
     const visible = this.events.filter((event) => {
@@ -289,15 +317,12 @@ export class FakeWorkstreamsProvider {
         (!query.scopeId || event.scopeId === query.scopeId)
       )
     })
-    const offset =
-      query.cursor === undefined ? 0 : visible.findIndex((e) => e.cursor === query.cursor) + 1
-    if (query.cursor !== undefined && offset === 0) {
-      throw new Error('cursor_expired')
-    }
+    // like the real feed, an unknown cursor reads from the start and the end echoes the cursor.
+    const offset = visible.findIndex((e) => e.cursor === query.cursor) + 1
     const page = visible.slice(offset, offset + query.limit)
     return scopeChangesResult.parse({
       events: page,
-      cursor: offset + page.length < visible.length ? (page.at(-1)?.cursor ?? null) : null
+      cursor: page.at(-1)?.cursor ?? query.cursor ?? null
     })
   }
 

@@ -1,7 +1,8 @@
 import * as electron from 'electron'
 import type { WatcherDetail } from '../../shared/fork-heimdall/fleet-types'
-import type { TerminalEntry } from '../../shared/fork-heimdall/ledger-types'
+import type { KernelAction, TerminalEntry } from '../../shared/fork-heimdall/ledger-types'
 import type { WatcherEnrollment } from '../../shared/fork-heimdall/watcher-types'
+import { ObjectiveActionSchema } from '../../shared/fork-heimdall-objective/objective-actions'
 import { OBJECTIVE_BAR_REACHED_PREDICATE_ID } from '../../shared/fork-heimdall-objective/stop-policy'
 import {
   HOSTED_REVIEW_LIFECYCLE_CLOSED_PREDICATE_ID,
@@ -157,16 +158,32 @@ function watcherNotificationRequest(
   }
 }
 
+/** What an approval accepts, because Needs you and the phone approve from the item alone. */
+function approvalContext(action: KernelAction): string | undefined {
+  const { data } = ObjectiveActionSchema.safeParse(action)
+  switch (data?.kind) {
+    case 'approve-requirements':
+      return data.summary
+    case 'activate-plan':
+    case 'apply-plan-patch':
+      return data.uncoveredRequirementIds?.length
+        ? `No task is planned for ${data.uncoveredRequirementIds.join(', ')}.`
+        : undefined
+    default:
+      return undefined
+  }
+}
+
 /** Offers a watcher's approval request to this host's avatar hold, and notifies only when it comes back direct. */
 export function notifyWatcherApproval(
   store: Pick<Store, 'getSettings'>,
   enrollment: WatcherEnrollment,
-  actionKind: string,
+  action: KernelAction,
   escalationId: string
 ): void {
   const title = 'Watcher approval requested'
-  const body = `${actionKind} is waiting for approval`
-  const notificationId = `approval:${enrollment.watcherId}:${actionKind}`
+  const body = `${action.kind} is waiting for approval`
+  const notificationId = `approval:${enrollment.watcherId}:${action.kind}`
   const offered = offerToAvatar(
     heimdallApprovalOfferInput(
       {
@@ -175,7 +192,7 @@ export function notifyWatcherApproval(
         repoId: enrollment.repoId,
         worktreeId: enrollment.worktreeId
       },
-      { title, body },
+      { title, body, context: approvalContext(action) },
       watcherNotificationRequest(enrollment, notificationId)
     )
   )

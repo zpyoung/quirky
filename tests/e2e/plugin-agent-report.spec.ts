@@ -1,0 +1,361 @@
+/**
+ * A report from Pi-Bolt's `present` tool, end to end: turn its module on, ask for a report, and read
+ * it in the built-in view, after a restart and in Pi-Bolt's own view. The extension is the real one,
+ * packed; the program that loads it is a stand-in.
+ */
+
+import type { Locator, Page } from '@stablyai/playwright-test'
+import { answerRows } from './helpers/decision-card-chat'
+import {
+  allowAgent,
+  allowView,
+  capture,
+  closeSettings,
+  expectReply,
+  linkPlugin,
+  openNewChat,
+  openPluginSettings,
+  packPlugin,
+  readChatTab,
+  send,
+  startQuirky,
+  visibleChat,
+  type Quirky
+} from './helpers/plugin-agent-chat-steps'
+import { createPiBoltStandIn } from './helpers/plugin-agent-stub'
+import { expect, test } from './helpers/quirky-app'
+
+const SUMMARY = 'The bundle grew by 38 KB, mostly from one new dependency.'
+
+/** One summary as a reply, one report with its cells, and nothing said twice. */
+async function expectOneReport(chat: Locator): Promise<void> {
+  const report = chat.locator('[data-chat-row="visual"]')
+  await expect(report).toHaveCount(1, { timeout: 30_000 })
+  await expect(report).toContainText('Bundle size')
+  await expect(report).toContainText('412 KB')
+  await expect(report.getByRole('cell', { name: 'date-fns-tz' })).toBeVisible()
+  await expect(report).not.toContainText(SUMMARY)
+  await expect(chat.getByText(SUMMARY, { exact: true })).toHaveCount(1)
+}
+
+async function turnReportsOn(page: Page): Promise<void> {
+  const row = page.locator('[data-approval="extension:pi-bolt"]')
+  await row.getByRole('button', { name: 'Review Modules inside Pi-Bolt' }).click()
+  const dialog = page.getByRole('dialog', { name: 'Turn on modules inside Pi-Bolt?' })
+  await dialog.getByRole('checkbox', { name: /^Reports/ }).click()
+  await dialog.getByRole('button', { name: 'Allow modules' }).click()
+  await expect(dialog).toBeHidden()
+  await expect(row).toContainText('Allowed')
+}
+
+/** What a person can read of each coding report without opening or choosing anything. */
+const CODING_REPORTS = [
+  {
+    name: 'decision',
+    title: 'Where to keep build results',
+    shows: ['remote · The shared remote cache (recommended)', 'Adds 300 ms to a miss']
+  },
+  {
+    name: 'review',
+    title: 'Review of the retry change',
+    shows: [
+      'r-1 · high · A permanent error keeps the list polling',
+      '[x] Security review passed',
+      'the agent says it passed'
+    ]
+  },
+  {
+    name: 'behavior',
+    title: 'What the plugin retry change does',
+    shows: ['If the error is permanent, this could poll for as long as the app is open']
+  },
+  {
+    name: 'plan',
+    title: 'Move the plugin list to the host',
+    shows: ['client · Ask the host first', 'after contract, host', 'Removing the old store']
+  },
+  {
+    name: 'benchmark',
+    title: 'Cold start before and after',
+    shows: [
+      'cold · Cold start',
+      '-27.3%',
+      'no percentage: the baseline is 0',
+      'not compared: the units differ'
+    ]
+  }
+]
+const CONTROLS = ['button', 'a', 'input', 'select', 'textarea', '[role="button"]', ':disabled']
+
+/** Everything the report says is there to read, and nothing in it asks to be used. */
+async function expectCodingReport(
+  chat: Locator,
+  { title, shows }: { title: string; shows: string[] }
+): Promise<Locator> {
+  const report = chat.locator('[data-chat-row="visual"]', { hasText: title })
+  await expect(report).toHaveCount(1, { timeout: 30_000 })
+  for (const text of [...shows, 'the agent; ']) {
+    await expect(report.getByText(text).first()).toBeVisible()
+  }
+  const controls = CONTROLS.map((control) => `[data-view-node] ${control}`).join(', ')
+  await expect(report.locator(controls)).toHaveCount(0)
+  // The summary is a reply of its own, where Markdown could draw a box that looks ticked.
+  await expect(chat.locator('.qmd input, .qmd :disabled')).toHaveCount(0)
+  await expect
+    .poll(() => report.evaluate((element) => element.scrollWidth - element.clientWidth))
+    .toBeLessThanOrEqual(1)
+  return report
+}
+
+// oxlint-disable-next-line no-empty-pattern -- This computer has no Claude stand-in fixture.
+test('a report shows once in the built-in view and in Pi-Bolt’s own', async ({}, testInfo) => {
+  test.setTimeout(240_000)
+  // The module only runs on a build with a committed report, and only Linux has one so far.
+  const standIn = createPiBoltStandIn({ platform: 'linux-x64', chatView: true })
+  let quirky: Quirky | undefined
+  try {
+    await packPlugin(standIn)
+    quirky = await startQuirky(testInfo, standIn)
+    let { page } = quirky
+    await linkPlugin(page, standIn.pluginDir)
+    await allowAgent(page, standIn)
+    await turnReportsOn(page)
+    await closeSettings(page)
+
+    let chat = await openNewChat(page)
+    await send(page, chat, 'show the report')
+    await expectReply(chat, 'The report is above.')
+    await expectOneReport(chat)
+    await chat.getByText(SUMMARY, { exact: true }).scrollIntoViewIfNeeded()
+    await capture(page, testInfo, 'report-built-in-view')
+
+    const { worktreeId } = quirky
+    page = await quirky.restart()
+    const restored = await readChatTab(page, worktreeId)
+    await page.locator(`[data-testid="sortable-tab"][data-tab-id="${restored?.id}"]`).click()
+    chat = visibleChat(page)
+    await expectOneReport(chat)
+
+    await openPluginSettings(page)
+    await allowView(page)
+    await closeSettings(page)
+    const slot = page.locator('[data-chat-view-surface="tab"]:visible')
+    await expect(slot).toHaveAttribute('data-plugin-chat-view', /\/pi-bolt$/, { timeout: 30_000 })
+    chat = visibleChat(page)
+    await expectOneReport(chat)
+    await chat.getByText(SUMMARY, { exact: true }).scrollIntoViewIfNeeded()
+    await capture(page, testInfo, 'report-pi-bolt-view')
+  } finally {
+    await quirky?.dispose()
+    standIn.dispose()
+  }
+})
+
+// oxlint-disable-next-line no-empty-pattern -- This computer has no Claude stand-in fixture.
+test('coding reports read whole at any width and leave review notes alone', async ({}, testInfo) => {
+  test.setTimeout(240_000)
+  const standIn = createPiBoltStandIn({ platform: 'linux-x64', chatView: true })
+  let quirky: Quirky | undefined
+  try {
+    await packPlugin(standIn)
+    quirky = await startQuirky(testInfo, standIn)
+    const { page, worktreeId } = quirky
+    await linkPlugin(page, standIn.pluginDir)
+    await allowAgent(page, standIn)
+    await turnReportsOn(page)
+    await closeSettings(page)
+    const notes = () =>
+      page.evaluate((id) => window.__store?.getState().getDiffComments(id), worktreeId)
+    await page.evaluate(
+      (id) =>
+        window.__store?.getState().addDiffComment({
+          worktreeId: id,
+          filePath: 'README.md',
+          lineNumber: 1,
+          body: 'Keep this note',
+          side: 'modified'
+        }),
+      worktreeId
+    )
+    const written = await notes()
+    expect(written).toHaveLength(1)
+
+    const chat = await openNewChat(page)
+    for (const coding of CODING_REPORTS) {
+      await page.setViewportSize({ width: 1200, height: 900 })
+      await send(page, chat, `show the coding ${coding.name}`)
+      await expectReply(chat, `The coding ${coding.name} is above.`)
+      const report = await expectCodingReport(chat, coding)
+      await report.scrollIntoViewIfNeeded()
+      await capture(page, testInfo, `report-${coding.name}`)
+      await page.setViewportSize({ width: 640, height: 900 })
+      await expectCodingReport(chat, coding)
+      await report.scrollIntoViewIfNeeded()
+      await capture(page, testInfo, `report-${coding.name}-narrow`)
+    }
+    expect(await notes()).toEqual(written)
+  } finally {
+    await quirky?.dispose()
+    standIn.dispose()
+  }
+})
+
+// oxlint-disable-next-line no-empty-pattern -- This computer has no Claude stand-in fixture.
+test('a progress card changes in place and ends with its request', async ({}, testInfo) => {
+  test.setTimeout(240_000)
+  const standIn = createPiBoltStandIn({ platform: 'linux-x64', chatView: true })
+  let quirky: Quirky | undefined
+  try {
+    await packPlugin(standIn)
+    quirky = await startQuirky(testInfo, standIn)
+    let { page } = quirky
+    await linkPlugin(page, standIn.pluginDir)
+    await allowAgent(page, standIn)
+    await turnReportsOn(page)
+    await closeSettings(page)
+
+    let chat = await openNewChat(page)
+    const card = () => chat.locator('[data-chat-row="visual"]', { hasText: 'Fixing the retry' })
+    const expectCard = async (...texts: string[]) => {
+      await expect(card()).toHaveCount(1, { timeout: 30_000 })
+      for (const text of texts) {
+        await expect(card()).toContainText(text)
+        // The text above the card, which is all a phone shows, says the same.
+        await expect(chat.locator('.qmd', { hasText: text })).toHaveCount(1)
+      }
+    }
+    await send(page, chat, 'show the progress')
+    await expectReply(chat, 'The progress is above.')
+    // The agent said nothing after it opened the card, so only Quirky can have changed it.
+    await expectCard('The agent finished its run', 'kept current until your next message')
+    await capture(page, testInfo, 'progress-current')
+
+    await send(page, chat, 'hello there')
+    await expectReply(chat, 'Stand-in reply to: hello there')
+    await expectCard('ended when you sent another message')
+    expect(standIn.prompts()).toHaveLength(2)
+    await card().scrollIntoViewIfNeeded()
+    await capture(page, testInfo, 'progress-ended')
+
+    const { worktreeId } = quirky
+    page = await quirky.restart()
+    const restored = await readChatTab(page, worktreeId)
+    await page.locator(`[data-testid="sortable-tab"][data-tab-id="${restored?.id}"]`).click()
+    chat = visibleChat(page)
+    await expectCard('The agent finished its run', 'ended when you sent another message')
+  } finally {
+    await quirky?.dispose()
+    standIn.dispose()
+  }
+})
+
+/** A single choice, several at once, and a plan with changes: what a person picks and writes. */
+const CHOICES = [
+  {
+    name: 'decision',
+    title: 'Where to keep build results',
+    role: 'radio',
+    rows: 4,
+    picks: ['disk · A folder on the runner'],
+    told: 'Chosen: disk. Not chosen: remote, none.'
+  },
+  {
+    name: 'review',
+    title: 'Review of the retry change',
+    role: 'checkbox',
+    rows: 4,
+    picks: ['r-1 · A permanent error keeps the list polling', 'r-3 · The timer name'],
+    told: 'Chosen: r-1, r-3. Not chosen: r-2, r-4.'
+  },
+  {
+    name: 'plan',
+    title: 'Move the plugin list to the host',
+    role: 'checkbox',
+    rows: 4,
+    picks: ['contract · Write the message contract', 'host · Answer it on the host'],
+    note: 'Keep the old store until the next release',
+    told: 'Chosen: contract, host. Not chosen: docs, client.'
+  }
+] as const
+
+async function chooseOnce(
+  page: Page,
+  chat: Locator,
+  choice: (typeof CHOICES)[number],
+  capturedAs: (state: string) => Promise<void>
+): Promise<void> {
+  await send(page, chat, `let me choose from the coding ${choice.name}`)
+  await expectReply(chat, `Waiting for your choice from the ${choice.name}.`)
+  const card = chat.locator('[data-view-card]', { hasText: choice.title })
+  const options = card.getByRole(choice.role)
+  await expect(options).toHaveCount(choice.rows)
+  await expect(card.getByRole(choice.role, { checked: true })).toHaveCount(0)
+  for (const pick of choice.picks) {
+    await card.getByRole(choice.role, { name: pick }).click()
+  }
+  if ('note' in choice) {
+    await card.getByRole('textbox', { name: 'Changes, or another answer' }).fill(choice.note)
+  }
+  const submit = card.getByRole('button', { name: 'Send this choice' })
+  await submit.scrollIntoViewIfNeeded()
+  await capturedAs('open')
+  await submit.dblclick()
+
+  await expectReply(chat, choice.told)
+  const sent = answerRows(chat).filter({ hasText: `My answer to "${choice.title}"` })
+  await expect(sent).toHaveCount(1)
+  if ('note' in choice) {
+    await expect(sent).toContainText(choice.note)
+  }
+  await expect(card.locator('[data-view-answer="answered"]')).toBeVisible()
+  await expect(card.locator('[data-view-control]')).toHaveCount(0)
+  await card.locator('[data-view-answer="answered"]').scrollIntoViewIfNeeded()
+  await capturedAs('answered')
+}
+
+// oxlint-disable-next-line no-empty-pattern -- This computer has no Claude stand-in fixture.
+test('a choice from a coding report is one follow-up, in the built-in view and in Pi-Bolt’s own', async ({}, testInfo) => {
+  test.setTimeout(300_000)
+  const standIn = createPiBoltStandIn({ platform: 'linux-x64', chatView: true })
+  let quirky: Quirky | undefined
+  try {
+    await packPlugin(standIn)
+    quirky = await startQuirky(testInfo, standIn)
+    const { page } = quirky
+    await linkPlugin(page, standIn.pluginDir)
+    await allowAgent(page, standIn)
+    await turnReportsOn(page)
+    await closeSettings(page)
+    const expectPiBoltView = () =>
+      expect(page.locator('[data-chat-view-surface="tab"]:visible')).toHaveAttribute(
+        'data-plugin-chat-view',
+        /\/pi-bolt$/,
+        { timeout: 30_000 }
+      )
+    const chooseFromEach = async (view: string) => {
+      const chat = await openNewChat(page)
+      if (view === 'pi-bolt-view') {
+        await expectPiBoltView()
+      }
+      for (const choice of CHOICES) {
+        await chooseOnce(page, chat, choice, (state) =>
+          capture(page, testInfo, `choice-${choice.name}-${state}-${view}`)
+        )
+      }
+    }
+    await chooseFromEach('built-in-view')
+
+    await openPluginSettings(page)
+    await allowView(page)
+    await closeSettings(page)
+    // The open chat takes focus as it changes view, which would close the launcher.
+    await expectPiBoltView()
+    await chooseFromEach('pi-bolt-view')
+
+    const answers = standIn.prompts().filter((prompt) => prompt.includes('My answer to "'))
+    expect(answers).toHaveLength(2 * CHOICES.length)
+  } finally {
+    await quirky?.dispose()
+    standIn.dispose()
+  }
+})

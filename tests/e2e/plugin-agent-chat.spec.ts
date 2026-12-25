@@ -193,6 +193,7 @@ test.describe('plugin agent chats', () => {
       const allow = dialog.getByRole('button', { name: 'Allow modules' })
       const module = dialog.getByRole('checkbox', { name: /^Run summary/ })
       await expect(dialog).toContainText('This plugin’s code runs inside Pi-Bolt.')
+      await expect(dialog).toContainText('Shows the model only the tools for the task you pick')
       await expect(module).not.toBeChecked()
       await expect(allow).toBeDisabled()
       await capture(page, testInfo, 'turn-on-modules-default')
@@ -228,6 +229,85 @@ test.describe('plugin agent chats', () => {
       await closeSettings(page)
       await expect(chat.getByText(/^Pi-Bolt modules are off\.$/)).toBeVisible({ timeout: 30_000 })
       await capture(page, testInfo, 'built-in-view-modules-off')
+    } finally {
+      await quirky?.dispose()
+      standIn.dispose()
+    }
+  })
+
+  test('pin context for Pi-Bolt, and see that an untested version sends none of it', async ({
+    claudeStub
+  }, testInfo) => {
+    test.setTimeout(180_000)
+    const standIn = createPiBoltStandIn({ version: '1.99.0' })
+    mkdirSync(path.join(standIn.pluginDir, 'extension'))
+    writeFileSync(
+      path.join(standIn.pluginDir, 'extension', 'index.mjs'),
+      'export default () => {}\n'
+    )
+    let quirky: Quirky | undefined
+    try {
+      quirky = await startQuirky(testInfo, standIn, claudeStub.command)
+      const { page } = quirky
+      await linkPlugin(page, standIn.pluginDir)
+      await allowAgent(page, standIn)
+      const row = page.locator('[data-approval="extension:pi-bolt"]')
+      await row.getByRole('button', { name: 'Review Modules inside Pi-Bolt' }).click()
+      const dialog = page.getByRole('dialog', { name: 'Turn on modules inside Pi-Bolt?' })
+      await dialog.getByRole('checkbox', { name: /^Pinned context/ }).click()
+      await dialog.getByRole('checkbox', { name: /^Allow untested versions/ }).click()
+      await dialog.getByRole('button', { name: 'Allow modules' }).click()
+      await expect(dialog).toBeHidden()
+      await closeSettings(page)
+
+      const chat = await openNewChat(page)
+      await expect(chat.getByRole('button', { name: 'Context', exact: true })).toHaveCount(0)
+      const picker = await lookAtPiBolt(page, chat, async (open) => {
+        await expect(open.getByText('Stub Large').first()).toBeVisible()
+      })
+      await page.keyboard.press('Escape')
+      await expect(picker).toBeHidden()
+      await send(page, chat, 'hello from quirky')
+      await expectReply(chat, 'Stand-in reply to: hello from quirky')
+      await expect(chat.getByText(/^Pinned context is off because Quirky hasn’t/)).toBeVisible({
+        timeout: 30_000
+      })
+
+      await chat.getByRole('button', { name: 'Context', exact: true }).click()
+      const context = page.getByRole('dialog', { name: 'Pinned context' })
+      await expect(context).toContainText('Quirky hasn’t tested it with Pi-Bolt 1.99.0')
+      await expect(context).toContainText('Nothing is pinned.')
+      await capture(page, testInfo, 'pinned-context-empty')
+
+      await context.getByLabel('Goal and acceptance criteria').fill('Ship the importer')
+      await context.getByRole('button', { name: 'Save goal' }).click()
+      await expect(context.getByRole('region', { name: 'Goal and acceptance' })).toContainText(
+        'Ship the importer'
+      )
+      const pin = context.getByLabel('New pin')
+      await pin.fill('Never edit the lockfile')
+      await context.getByRole('checkbox', { name: /^Required/ }).click()
+      await context.getByRole('button', { name: 'Pin', exact: true }).click()
+      const entry = context
+        .locator('[data-chat-context-entry]')
+        .filter({ hasText: 'Never edit the lockfile' })
+      await expect(entry).toContainText('It’s required')
+      await expect(entry).toContainText('Not checked in a request yet')
+      await expect(pin).toHaveValue('')
+      await capture(page, testInfo, 'pinned-context-untested')
+
+      await pin.fill(`token ghp_${'a1B2'.repeat(9)}`)
+      await context.getByRole('button', { name: 'Pin', exact: true }).click()
+      await expect(context.getByRole('alert')).toContainText('looks like a password or key')
+      await capture(page, testInfo, 'pinned-context-error')
+
+      await entry.getByRole('button', { name: 'Unpin' }).click()
+      await expect(entry).toHaveCount(0)
+      await page.keyboard.press('Escape')
+      await expect(context).toBeHidden()
+      await send(page, chat, 'what did you get')
+      await expectReply(chat, 'Stand-in reply to: what did you get')
+      expect(standIn.prompts().at(-1)).toBe('what did you get')
     } finally {
       await quirky?.dispose()
       standIn.dispose()

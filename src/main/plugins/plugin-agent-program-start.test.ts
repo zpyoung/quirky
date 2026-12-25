@@ -177,7 +177,7 @@ async function approvedAgent(
       }
     },
     roster,
-    createPiRpcRegistration: pluginPiRpcRuntimeRegistration
+    createPiRpcRegistration: (profile) => pluginPiRpcRuntimeRegistration(profile, { plugins: null })
   })
   cleanups.push(installed.dispose)
   await installed.reconcile()

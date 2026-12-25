@@ -43,6 +43,20 @@ export const PAGE_STORAGE_EXACT_KEYS = [
   'quirky:terminalLinkOpenMode'
 ] as const
 
+/**
+ * Keys added since pages shipped with the list above. An older page refuses the whole `init` over
+ * a `storage` key it does not know, so these cross in `laterStorage`, a field it strips instead.
+ * A new key goes here, not above.
+ */
+export const PAGE_STORAGE_LATER_KEYS = [
+  /** Whether this phone fits its workspace cards to the screen. */
+  'quirky:autoCardLayout'
+] as const
+
+export function isLaterPageStorageKey(key: string): boolean {
+  return PAGE_STORAGE_LATER_KEYS.some((later) => later === key)
+}
+
 export const PAGE_STORAGE_KEY_PREFIXES = [
   /** `quirky:pins:<hostId>`: the pinned worktrees of the host whose list the page is showing. */
   'quirky:pins:',
@@ -66,6 +80,7 @@ export function isPageStorageKey(key: string): boolean {
   }
   return (
     PAGE_STORAGE_EXACT_KEYS.some((allowed) => allowed === key) ||
+    isLaterPageStorageKey(key) ||
     PAGE_STORAGE_KEY_PREFIXES.some((prefix) => key.startsWith(prefix) && key.length > prefix.length)
   )
 }
@@ -142,7 +157,12 @@ export function pageStorageKeysForRoute(hostId: string, routePathname: string): 
       : WORKSPACE_KEY_PREFIXES.map((prefix) =>
           workspaceScopedKey(prefix, hostId, workspace.worktreeId)
         )
-  return [...PAGE_STORAGE_EXACT_KEYS, `quirky:pins:${hostId}`, ...scoped].filter(isPageStorageKey)
+  return [
+    ...PAGE_STORAGE_EXACT_KEYS,
+    ...PAGE_STORAGE_LATER_KEYS,
+    `quirky:pins:${hostId}`,
+    ...scoped
+  ].filter(isPageStorageKey)
 }
 
 /**
@@ -194,6 +214,8 @@ export function pageMayWriteStorageKey(
 export type PageStorageForInit = {
   storage: Readonly<Record<string, string>>
   storageOversize: readonly string[]
+  /** The later keys this shell holds. Present, even empty, only from a shell that keeps them. */
+  laterStorage?: Readonly<Record<string, string>>
 }
 
 /**
@@ -239,4 +261,16 @@ export function pageStorageEntriesForInit(held: Readonly<Record<string, string>>
     entries[key] = value
   }
   return { entries, dropped, oversize }
+}
+
+/** The held values with the later keys kept out of the fields an older page's schema refines. */
+export function separateLaterStorage(held: Readonly<Record<string, string>>): {
+  storage: Record<string, string>
+  laterStorage: Record<string, string>
+} {
+  const entries = Object.entries(held)
+  return {
+    storage: Object.fromEntries(entries.filter(([key]) => !isLaterPageStorageKey(key))),
+    laterStorage: Object.fromEntries(entries.filter(([key]) => isLaterPageStorageKey(key)))
+  }
 }

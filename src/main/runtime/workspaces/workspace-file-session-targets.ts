@@ -284,7 +284,10 @@ export abstract class QuirkyRuntimeWithPersistHeadlessTerminalTitle extends Runt
     })
   }
 
-  protected abstract hasWorkingTerminalAgent(workspaceId: string): Promise<boolean>
+  abstract hasWorkingTerminalAgent(
+    workspaceId: string,
+    exceptPanes?: ReadonlySet<string>
+  ): Promise<boolean>
 
   protected async assertRuntimeCheckoutIdle(workspaceId: string): Promise<void> {
     const workingChat = this.getAgentStatusSnapshotFn?.().some(

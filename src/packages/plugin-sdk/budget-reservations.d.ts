@@ -220,6 +220,9 @@ export type BudgetSummary = {
 
 export function emptyBudget(): BudgetState
 
+/** Whether a cost of this quality is all of it. A partial or unknown one never is. */
+export function isCompleteQuality(quality: string): boolean
+
 /** Never mutates `state`. A refused event returns it unchanged. */
 export function foldBudget(
   state: BudgetState,

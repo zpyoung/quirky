@@ -1,3 +1,4 @@
+import { AGENT_SESSION_VIEW_CONTROLS_CLIENT_CAPABILITY } from '../../../src/shared/agent-session-view-reply-capabilities'
 import { AGENT_SESSION_AGENT_DATA_CLIENT_CAPABILITY } from '../../../src/shared/agent-session-agent-data'
 import { AGENT_SESSION_CURRENT_REQUESTS_CLIENT_CAPABILITY } from '../../../src/shared/agent-session-current-requests-capability'
 import { AGENT_SESSION_PROMPT_SUGGESTION_CLIENT_CAPABILITY } from '../../../src/shared/agent-session-prompt-suggestion'
@@ -97,7 +98,9 @@ export const MOBILE_RUNTIME_CLIENT_CAPABILITIES = remoteRuntimeClientCapabilitie
   // Reads a plugin agent's icon and why it can't start.
   PLUGIN_AGENTS_CLIENT_CAPABILITY,
   // Takes the values an agent publishes beside its chat.
-  AGENT_SESSION_AGENT_DATA_CLIENT_CAPABILITY
+  AGENT_SESSION_AGENT_DATA_CLIENT_CAPABILITY,
+  // Draws a decision card's buttons and fields, so it reads the card itself.
+  AGENT_SESSION_VIEW_CONTROLS_CLIENT_CAPABILITY
 ])
 
 export const MOBILE_RUNTIME_CLIENT_CAPABILITY_UPDATE_METHOD =

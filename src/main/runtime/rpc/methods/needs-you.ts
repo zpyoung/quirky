@@ -1,4 +1,7 @@
-import { AVATAR_UNSETTLEABLE_KINDS } from '../../../../shared/avatar/avatar-types'
+import {
+  AVATAR_UNSETTLEABLE_KINDS,
+  type PendingOwnerAnswer
+} from '../../../../shared/avatar/avatar-types'
 import {
   holdKeyOf,
   parseHoldKey,
@@ -161,7 +164,7 @@ function preparePluginApprovalAnswer(
   item: NeedsYouItem,
   key: Extract<ParsedHoldKey, { kind: 'plugin-approval' }>,
   answer: AvatarItemAnswer
-): () => void {
+): { stored: PendingOwnerAnswer; carryOut: () => void } {
   if (!isLocalAvatarHost(item.hostId)) {
     throw needsYouError('item_answer_on_source', 'Answer this on the host it came from.', {
       hostId: item.hostId
@@ -171,6 +174,7 @@ function preparePluginApprovalAnswer(
     throw needsYouError('caller_not_allowed', 'Only a person can decide this.')
   }
   const broker = pluginApprovalBrokerFor(context.runtime)
+  const current = () => ({ item: getNeedsYouLedger()?.get(item.id) ?? item })
   const options = item.answerOptions ?? []
   const { optionId, text } = answer
   const fits =
@@ -186,7 +190,7 @@ function preparePluginApprovalAnswer(
   const status = broker?.status(key) ?? 'unknown'
   if (status === 'resolved') {
     getNeedsYouLedger()?.resolve(item.holdKey)
-    throw needsYouError('item_already_resolved', 'That approval was already decided.', { item })
+    throw needsYouError('item_already_resolved', 'That approval was already decided.', current())
   }
   if (!broker || status === 'unknown') {
     throw needsYouError(
@@ -199,10 +203,21 @@ function preparePluginApprovalAnswer(
     : context.clientKind === 'mobile'
       ? 'phone'
       : 'desktop'
-  return () => {
-    const resolved = broker.resolve({ ...key, ...answer, actor })
-    if (!resolved.ok) {
-      throw needsYouError('item_already_resolved', 'That approval is no longer waiting.')
+  const stored = broker.prepareAnswer({ ...key, ...answer, actor })
+  if (!stored) {
+    throw needsYouError('item_already_resolved', 'That approval is no longer waiting.', current())
+  }
+  return {
+    stored,
+    carryOut: () => {
+      const resolved = broker.resolve({ ...key, ...answer, actor, stored })
+      if (!resolved.ok) {
+        throw needsYouError(
+          'item_already_resolved',
+          'That approval is no longer waiting.',
+          current()
+        )
+      }
     }
   }
 }
@@ -391,7 +406,9 @@ export const NEEDS_YOU_METHODS = [
         ...(params.optionId === undefined ? {} : { optionId: params.optionId }),
         ...(params.text === undefined ? {} : { text: params.text })
       }
-      const answerLabel = answerLabelFor(item, answer)
+      const label = answerLabelFor(item, answer)
+      // a plugin's item reaches every client and Recent, so it never carries the words you typed
+      const answerLabel = pluginKey && label === params.text ? undefined : label
       const resolution: NeedsYouResolution = {
         by: 'you',
         surface: isChatPrompt && context.clientKind === 'mobile' ? 'phone' : params.surface,
@@ -399,10 +416,11 @@ export const NEEDS_YOU_METHODS = [
         reason: isWatcherDismissal(item, answer) ? 'cleared' : 'answered',
         at: Date.now()
       }
-      const carryOut = pluginKey
+      const plugin = pluginKey
         ? preparePluginApprovalAnswer(context, item, pluginKey, answer)
         : null
-      const claim = ledger.claim(item.id, resolution)
+      // one write claims the item and keeps a plugin's answer: this is the acceptance
+      const claim = ledger.claim(item.id, resolution, plugin?.stored)
       if (claim.status === 'not-found') {
         throw needsYouError('item_not_found', `No item ${item.id}.`)
       }
@@ -423,10 +441,11 @@ export const NEEDS_YOU_METHODS = [
           await answerTerminalQuestion(context, claim.item, answer)
           ledger.resolve(item.holdKey)
           recordAvatarUserAnswer(context.runtime, item.id, answer)
-        } else if (carryOut !== null) {
-          carryOut()
+        } else if (plugin !== null) {
+          plugin.carryOut()
           ledger.resolve(item.holdKey)
-          recordAvatarUserAnswer(context.runtime, item.id, answer)
+          // the avatar's log and prompt are readable by others, so typed words stay out
+          recordAvatarUserAnswer(context.runtime, item.id, { optionId: answer.optionId })
         } else {
           const binding = requireAnswers(context.runtime)
           const run = binding.userRunner(context)
