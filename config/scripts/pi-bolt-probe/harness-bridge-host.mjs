@@ -31,6 +31,7 @@ const HOST_SOURCE = `
 export { createPluginApprovals } from './src/main/plugins/plugin-approvals'
 export { installPluginAgentRegistration } from './src/main/plugins/plugin-agent-registration'
 export { pluginPiRpcRuntimeRegistration } from './src/main/pi/rpc-runtime-registration'
+export { HarnessBridgeRecords } from './src/main/pi/harness-bridge/harness-bridge-records'
 export { createStructuredAgentRoster } from './src/main/runtime/structured-agent-roster'
 export { createStructuredAgentEnvironmentResolvers } from './src/main/runtime/structured-agent-shell-environment'
 export { createStructuredAgentSessionDispatchFollowUps } from './src/main/runtime/structured-agent-session-dispatch-followups'
@@ -273,12 +274,11 @@ export async function openHost(host, { command, extension, reply, reportedVersio
   }
   const store = await host.openTestAgentSessionRecordStore(stateDirectory)
   const journalDatabase = host.openTestJournalHostDatabase(stateDirectory)
+  const records = new host.HarnessBridgeRecords(() => journalDatabase)
+  // The host makes its tables on first use, and the trigger needs them there.
+  records.unconfirmedCommands(SESSION_ID)
   // Notes each command as the host stores it, which is before it is sent.
   journalDatabase.db.exec(`
-    CREATE TABLE IF NOT EXISTS journal_harness_commands (
-      session_id TEXT NOT NULL, command_id TEXT NOT NULL, module TEXT NOT NULL, name TEXT NOT NULL,
-      params TEXT NOT NULL, PRIMARY KEY (session_id, command_id)
-    );
     CREATE TABLE proof_commands (params TEXT NOT NULL);
     CREATE TRIGGER proof_command AFTER INSERT ON journal_harness_commands
       BEGIN INSERT INTO proof_commands VALUES (NEW.params); END;`)
@@ -421,8 +421,7 @@ export async function openHost(host, { command, extension, reply, reportedVersio
         .prepare('SELECT turn_id, payload FROM journal_harness_events ORDER BY rowid')
         .all(),
     commandsIssued: () => journalDatabase.db.prepare('SELECT params FROM proof_commands').all(),
-    commandsWaiting: () =>
-      journalDatabase.db.prepare('SELECT command_id FROM journal_harness_commands').all(),
+    commandsWaiting: () => records.unconfirmedCommands(SESSION_ID),
     writeAgentFile: (name) => writeFileSync(path.join(agentDir, name), ''),
     readAgentFile: (name) => readFileSync(path.join(agentDir, name), 'utf8'),
     removeAgentFile: (name) => rmSync(path.join(agentDir, name)),
