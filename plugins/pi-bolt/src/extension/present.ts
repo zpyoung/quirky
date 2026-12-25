@@ -18,6 +18,12 @@ const NOTHING_SHOWN = ['module-off', 'unknown-message', 'invalid', 'too-large']
 const IN_TEXT =
   'Give the user the answer in ordinary text instead, and don’t call present again now.'
 
+const KEPT_CURRENT: Partial<Record<ViewReceipt['template'], string>> = {
+  'progress.v1': ' Quirky keeps it current from here, so don’t call present to update it.',
+  'benchmark.v1':
+    ' Quirky keeps the checks it names current. For new measurements, call present with the same title; it updates this report.'
+}
+
 type Bridge = HarnessModuleBridge<'present'>
 type Call = { callId: string; report: unknown }
 /** What a call keeps for the next one. Only `unconfirmed` leaves something to find out. */
@@ -154,10 +160,11 @@ async function publish(
       true
     )
   }
+  const { receipt, decision } = outcome
   return shown(
-    outcome.receipt,
-    'The user now sees the summary and the report. Don’t repeat either.',
-    outcome.decision
+    receipt,
+    `The user now sees the summary and the report. Don’t repeat either.${KEPT_CURRENT[receipt.template] ?? ''}`,
+    decision
   )
 }
 
@@ -180,11 +187,12 @@ export const present = defineHarnessModule({
       name: 'present',
       label: 'Present a report',
       description:
-        'Show the user a short report in this chat: a summary, then metrics, tables, comparisons, code, status lists or file maps. For a coding decision, review, plan or benchmark, pick its template. It only displays. It writes no files and brings back no reply.',
+        'Show the user a short report in this chat: a summary, then metrics, tables, comparisons, code, status lists or file maps. For a coding decision, review, plan or benchmark, pick its template. progress.v1 is a card of this request’s checks and delegated work that Quirky fills in and keeps current by itself. It only displays. It writes no files and brings back no reply.',
       promptSnippet: 'Show a short report with tables, metrics or comparisons in the chat',
       promptGuidelines: [
         'Use present once, when a table, comparison or set of numbers answers better than prose; use ordinary text otherwise.',
-        'After present succeeds, do not repeat its summary or its contents.'
+        'After present succeeds, do not repeat its summary or its contents.',
+        'Show progress.v1 at most once per request, when checks or other agents will run for a while. Never call present or wait only to refresh it.'
       ],
       parameters: PRESENT_PARAMETERS,
       prepareArguments: withinLimit,

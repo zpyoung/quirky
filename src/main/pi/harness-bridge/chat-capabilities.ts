@@ -11,6 +11,7 @@ import {
   type ToolSelectionTask,
   type WithheldCapability
 } from '../../../shared/harness-bridge/tool-selection-contract'
+import type { LanguageHost } from '../../language-navigation/language-lease'
 import { authorizedResourceSource, type AuthorizedResourceCatalog } from './authorized-resources'
 import { rankByWords } from './capability-search-rank'
 
@@ -62,6 +63,8 @@ export type HarnessCapabilitySource = {
 export type HarnessCapabilitySources = {
   plugins: HarnessCapabilitySource | null
   resources?: AuthorizedResourceCatalog
+  /** The language servers this host's plugins use too. */
+  languages?: LanguageHost
 }
 
 type Named = OfferedCapability & Pick<GrantedCapability, 'access'>

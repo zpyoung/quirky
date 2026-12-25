@@ -155,6 +155,9 @@ export function createHostCheckPlan(deps: () => HostDeps) {
       }
     },
     forget: (sessionId: string) => records.forget(sessionId),
+    /** Settles once the checklist row in the chat says what holds now. */
+    refresh: (sessionId: string) => observer.refreshed(sessionId),
+    correctionIds: (sessionId: string) => records.correctionIds(sessionId),
     of: (sessionId: string): ChatCheckPlan =>
       chatCheckPlan({ service, directory, logger: deps().logger, observer, corrections }, sessionId)
   }

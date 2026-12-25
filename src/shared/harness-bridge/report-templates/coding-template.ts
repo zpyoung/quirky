@@ -5,7 +5,8 @@ import type { z } from 'zod'
 import { isPlainObject } from '../../view-spec/view-spec-check-state'
 import type { ViewNode } from '../../view-spec/view-spec-types'
 import { plainTextMarkdown } from '../report-plain-text'
-import { checkRows, type RecordedChecks } from './recorded-checks'
+import { anyOutOfDate, checkRows, type RecordedChecks } from './recorded-checks'
+import { updatesRow, type RequestStanding } from './request-progress'
 import { calloutNodes, listNode, type TemplateEvidence } from './template-fields'
 
 /** One question the shown rows answer, for a surface that can take a reply. */
@@ -42,13 +43,20 @@ export type DrawnTemplate =
     }
   | { ok: false; issues: { path: PropertyKey[]; message: string }[] }
 
-export type CodingTemplate = (data: unknown, recorded: RecordedChecks) => DrawnTemplate
+/** `standing` is there for a card that Quirky keeps current, and null for a report that stays. */
+export type CodingTemplate = (
+  data: unknown,
+  recorded: RecordedChecks,
+  standing: RequestStanding | null
+) => DrawnTemplate
 
 const CAUTIONS = {
   partial: 'Partial: not everything could be read, so something may be missing here.',
   stale: 'Out of date: this describes an earlier version of the code.',
   unavailable: 'Not available: the evidence this needs can’t be read any more.'
 } as const
+const CHECKED_OTHER_FILES =
+  'Out of date: a check named here last ran on other files than the ones there are now.'
 
 const bullets = (texts: readonly string[]): string[] =>
   texts.length === 0 ? [] : [texts.map((text) => `- ${plainTextMarkdown(text)}`).join('\n')]
@@ -85,16 +93,21 @@ export function codingTemplate<T extends TemplateEvidence>(
   schema: z.ZodType<T>,
   drawRows: (data: T) => TemplateRows
 ): CodingTemplate {
-  return (raw, recorded) => {
+  return (raw, recorded, standing) => {
     const read = schema.safeParse(withoutNulls(raw))
     if (!read.success) {
       return { ok: false, issues: read.error.issues }
     }
     const { coverage, risks, gaps, checks, revision } = read.data
     const rows = drawRows(read.data)
-    const caution = coverage && coverage !== 'complete' ? [CAUTIONS[coverage]] : []
+    const caution =
+      coverage && coverage !== 'complete'
+        ? [CAUTIONS[coverage]]
+        : standing && anyOutOfDate(checks, recorded)
+          ? [CHECKED_OTHER_FILES]
+          : []
     const judged = checkRows(checks, recorded)
-    const source = sourceRows(read.data)
+    const source = [...sourceRows(read.data), ...(standing ? [updatesRow(standing)] : [])]
     return {
       ok: true,
       asksForChecks: checks.length > 0,
