@@ -9,6 +9,7 @@ import {
   FILES,
   filesIn,
   LOOP,
+  onceAllWork,
   removeCheckpointDirectories,
   scores,
   scoring,
@@ -84,10 +85,10 @@ describe('a result a race did not apply', () => {
         world.skippedMs += config.wallMinutes * MINUTE
       }
     }
-    world.scripts[1] = (hands) => {
+    world.scripts[1] = onceAllWork(world, (hands) => {
       world.skippedMs += config.wallMinutes * MINUTE
       return scores(80)(hands)
-    }
+    })
     const waiting = await host.drive(id)
     expect(waiting).toMatchObject({ state: 'interrupted', reason: RACE_REASONS['out-of-time'] })
     expect(host.workers(id).map(({ state }) => state)).toEqual(['submitted', 'submitted'])

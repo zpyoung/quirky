@@ -1,6 +1,7 @@
 import { execFileSync } from 'node:child_process'
 import { mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
+import { expect, vi } from 'vitest'
 import { raceOf } from '../../shared/fork-loops/adaptive-loop.test-fixture'
 import type { AdaptiveLoopConfig } from '../../shared/fork-loops/adaptive-objective'
 import type { HandoffResourceFound, HandoffResourceRef } from '../../packages/plugin-sdk/handoff'
@@ -224,6 +225,14 @@ export function createRaceWorld(options: {
 }
 
 export type RaceWorld = ReturnType<typeof createRaceWorld>
+
+/** Git decides which worker is ready first, so what stops a later one waits for all of them. */
+export const onceAllWork =
+  ({ prompts, scripts }: RaceWorld, script: WorkerScript): WorkerScript =>
+  async (hands) => {
+    await vi.waitFor(() => expect(prompts).toHaveLength(scripts.length), { timeout: 20_000 })
+    return script(hands)
+  }
 
 const targetsOf = (world: RaceWorld, worktreeId: string): LoopTargets => {
   const root = worktreeId === HOME ? world.workspace.root : world.worktrees.get(worktreeId)?.path

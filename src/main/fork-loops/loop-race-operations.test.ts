@@ -11,6 +11,7 @@ import {
   createRaceWorld,
   FILES,
   LOOP,
+  onceAllWork,
   removeCheckpointDirectories,
   scores,
   scoring
@@ -56,10 +57,10 @@ function serving(scripts = [scores(60), scores(80)]) {
 /** A race that found two results while someone paused the loop, so a person has to answer. */
 async function waiting() {
   const h = serving()
-  h.world.scripts[1] = (hands) => {
+  h.world.scripts[1] = onceAllWork(h.world, (hands) => {
     h.host.steering.isPausing = true
     return scores(80)(hands)
-  }
+  })
   const race = await h.start()
   h.host.steering.isPausing = false
   expect(race.state).toBe('needs-choice')
