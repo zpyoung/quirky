@@ -213,6 +213,26 @@ const killAfterJournal = (who) => ({
   }
 })
 
+/** Its output ends a moment before its exit is seen, and the second message comes in between. */
+const sentAfterDeath = {
+  name: 'worker killed with two messages waiting for it',
+  async run(context) {
+    const { profile, check } = context
+    const host = await profile.startHost()
+    await host.openChat()
+    await host.send('one')
+    const { worker } = await host.until((chat) => said(chat, 1), 'the first answer')
+    process.kill(worker, 'SIGSTOP')
+    await host.send('given to it', 'first')
+    await host.until((chat) => chat.submissions.length === 2, 'the first message')
+    await host.send('still waiting', 'second')
+    process.kill(worker, 'SIGKILL')
+    const chat = await host.until((now) => said(now, 2), 'the next worker to answer')
+    // The next worker can tell that the first message was never saved.
+    check('each message has its answer', statesOf(chat), ['accepted', 'rejected', 'accepted'])
+  }
+}
+
 /**
  * A worker no lease names, as one whose host died before it saved the process id. Its own note of
  * who runs the session is all the next host has.
@@ -531,6 +551,7 @@ export const OWNERSHIP_CASES = [
   ...BOUNDARIES.flatMap((boundary) => [kill('worker', boundary), kill('host', boundary)]),
   ...CUT_OFF_ANSWER_CASES,
   ...TWO_HOST_CASES,
+  sentAfterDeath,
   unnamedWorker,
   expiredLease,
   unreachable,

@@ -143,6 +143,12 @@ export class PiDurableSessionAdapter implements StructuredAgentRuntimeAdapter {
   }
 
   dispatch: StructuredAgentSessionAdapter['dispatch'] = async (input) => {
+    const dead = this.sessions.get(input.sessionId)
+    if (dead?.input.fence === input.fence && dead.openedLink && dead.connection.closed) {
+      await dead.exitSeen()
+      // Nothing was written, so the message is not in doubt.
+      return this.rejected(agentSessionFailureFact('providerExited'))
+    }
     const session = this.live(input.sessionId, input.fence)
     const { blocks } = input.body
     if (blocks.some(({ type }) => type === 'image-ref')) {
