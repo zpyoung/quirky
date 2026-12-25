@@ -89,7 +89,8 @@ describe('following over a paired connection', () => {
     await commit(PASSED, projectKey)
     expect(view.build()).toEqual(PASSED)
     expect(phone.frames().map(({ frame }) => frame.kind)).toEqual(['snapshot', 'change'])
-    expect(JSON.stringify(phone.sent)).not.toMatch(/srv|checkout|cost|reviewer/)
+    // the frames hold a random base64url grant, which can spell a short word but not a slash or quote
+    expect(JSON.stringify(phone.sent)).not.toMatch(/\/srv|checkout|"cost|reviewer/)
   })
 
   it('ends the view when its workspace moves to another project', async () => {
