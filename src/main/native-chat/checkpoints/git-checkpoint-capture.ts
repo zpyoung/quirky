@@ -34,7 +34,8 @@ import {
 import { attributesChangedBetweenTrees } from './git-checkpoint-index-staleness'
 import { formatCheckpointCommitMessage } from './git-checkpoint-commit-metadata'
 import { disableLfsFilterConfigArgs, listLfsFilterNames } from './git-checkpoint-lfs-filters'
-import { stageCheckpointFilesLfsSafe } from './git-checkpoint-lfs-stage'
+import { stageCheckpointFilesLfsSafe, stageIgnoredFilesLfsSafe } from './git-checkpoint-lfs-stage'
+import { listNewlyIgnoredCheckpointPaths } from './git-checkpoint-newly-ignored-paths'
 import { publishPrivateGitObjects } from './git-checkpoint-objects'
 import { captureHeadCheckpoint, resolveCleanHead, seedFromUserIndex } from './git-checkpoint-seed'
 
@@ -43,6 +44,8 @@ const CHECKPOINT_RECOVERY_MAX_CANDIDATES = 128
 
 export type CaptureGitCheckpointOptions = {
   includeSubmodules?: boolean
+  /** Checkpoint about to be restored over this workspace: its files are captured even if ignored since. */
+  restoringRef?: string
 }
 
 export type CaptureGitCheckpointResult = {
@@ -78,6 +81,7 @@ async function captureOnce(
   target: CheckpointGitTarget,
   checkpointRef: string,
   rebuildIndex: boolean,
+  newlyIgnoredPaths: readonly string[],
   options: CaptureGitCheckpointOptions
 ): Promise<CaptureGitCheckpointResult> {
   const { gitCommonDir, indexPath, topLevel, prefix, headExists, head } =
@@ -196,6 +200,16 @@ async function captureOnce(
       }
       await stageFiles(exclusions)
     }
+    if (newlyIgnoredPaths.length > 0) {
+      await stageIgnoredFilesLfsSafe({
+        target,
+        topLevel: topLevel ?? target.cwd,
+        privateLfs,
+        paths: newlyIgnoredPaths,
+        lfsFilters,
+        env: commitEnv
+      })
+    }
     const treeOid = (
       await runCheckpointGit(
         target,
@@ -255,7 +269,11 @@ export async function captureGitCheckpoint(
   checkpointRef: string,
   options: CaptureGitCheckpointOptions = {}
 ): Promise<CaptureGitCheckpointResult> {
-  const cleanHead = await resolveCleanHead(target)
+  const newlyIgnoredPaths = options.restoringRef
+    ? await listNewlyIgnoredCheckpointPaths(target, options.restoringRef)
+    : []
+  // `git status` hides ignored files, so a clean status does not mean HEAD holds them.
+  const cleanHead = newlyIgnoredPaths.length > 0 ? null : await resolveCleanHead(target)
   if (cleanHead !== null) {
     const commitOid = await captureHeadCheckpoint(
       target,
@@ -268,10 +286,10 @@ export async function captureGitCheckpoint(
     return { commitOid, gitCommonDir }
   }
   try {
-    return await captureOnce(target, checkpointRef, false, options)
+    return await captureOnce(target, checkpointRef, false, newlyIgnoredPaths, options)
   } catch (error) {
     if (error instanceof StaleCaptureIndexError) {
-      return captureOnce(target, checkpointRef, true, options)
+      return captureOnce(target, checkpointRef, true, newlyIgnoredPaths, options)
     }
     throw error
   }

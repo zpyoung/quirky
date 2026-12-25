@@ -10,6 +10,7 @@ import {
   type AgentSessionInteractionMode
 } from '../../../../../shared/agent-session-interaction-mode'
 import {
+  loneConversationCommand,
   parsePickerCommand,
   type ComposerCommand,
   type PickerCommandName
@@ -37,6 +38,7 @@ type ComposerSendInput = {
   queue: ComposerProps['queue']
   submitFork: (value: string) => Promise<void> | null
   runPickerCommand: (command: PickerCommandName, argument: string | null) => void
+  onRunCommand: ComposerProps['onRunCommand']
   setTrigger: (value: null) => void
   setNotice: (notice: string | null) => void
   onSubmit: ComposerProps['onSubmit']
@@ -58,6 +60,7 @@ export function useComposerSend({
   queue,
   submitFork,
   runPickerCommand,
+  onRunCommand,
   setTrigger,
   setNotice,
   onSubmit,
@@ -146,6 +149,18 @@ export function useComposerSend({
           .finally(() => {
             submitting.current = false
           })
+      }
+      const conversationCommand =
+        chat && onRunCommand && images.length === 0
+          ? loneConversationCommand(value, commands, workspace?.agent)
+          : undefined
+      if (conversationCommand) {
+        // Cleared first: a /clear hands the draft to the chat that replaces this one.
+        updateNativeChatComposerDraft(draftScopeKey, { text: '' }, 'immediate')
+        setNotice(null)
+        setTrigger(null)
+        onRunCommand?.(conversationCommand)
+        return true
       }
       const pickerCommand = chat && settings ? parsePickerCommand(value) : null
       if (!pickerCommand) {

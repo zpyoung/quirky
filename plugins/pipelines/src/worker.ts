@@ -5,7 +5,8 @@ import { PipelineRunStore } from './engine/run-store'
 import type { RunHistoryStore } from './history/run-history'
 import { withStageCompletions } from './history/stage-completion'
 import { declaredTestInput } from './gates/declared-test'
-import { DefinitionLibrary } from './library/definition-library'
+import { syncProjectUsage } from './history/usage-sync'
+import { DefinitionLibrary, LibraryError } from './library/definition-library'
 import { PipelinesDb } from './store/pipelines-db'
 import {
   buildRuntimeCoordinators,
@@ -13,6 +14,7 @@ import {
   type OpenedPluginContext
 } from './worker-providers'
 import { dispatchPipelineTools } from './worker-tools'
+import { readTestCommandPreview, saveTestCommand } from './worker-test-commands'
 import { syncScopeEvents, syncScopeEventsBeforeAnswer } from './worker-scope-events'
 import { withinScopeSyncDeadline } from './scope-sync-deadline'
 import { resumeWaitingStages } from './engine/waiting-stage-resume'
@@ -78,40 +80,6 @@ async function checkWorkstreamsAvailable(
   }
 }
 
-async function syncProjectUsage(
-  context: Context,
-  history: RunHistoryStore,
-  projectKey: string,
-  deadline = Number.POSITIVE_INFINITY
-): Promise<void> {
-  if (!context.agentUsage) {
-    return
-  }
-  let cursor = history.getUsageCursor(projectKey) ?? undefined
-  for (let pageCount = 0; pageCount < 10; pageCount++) {
-    if (Date.now() >= deadline) {
-      break
-    }
-    let page
-    try {
-      page = await context.agentUsage.changes({ projectKey, cursor, limit: 100 })
-    } catch {
-      break
-    }
-    if (page.items.length > 0) {
-      history.ingestUsageSamples(projectKey, page.items)
-      const last = page.items.at(-1)?.cursor
-      if (last) {
-        history.setUsageCursor(projectKey, last)
-      }
-    }
-    if (!page.cursor) {
-      break
-    }
-    cursor = page.cursor
-  }
-}
-
 async function handlePanelRead(context: Context, rawInput: unknown) {
   const input = z
     .strictObject({
@@ -121,11 +89,15 @@ async function handlePanelRead(context: Context, rawInput: unknown) {
         'definition',
         'revisions',
         'diff',
+        'external-edit',
         'runs',
         'run-detail',
-        'settings'
+        'settings',
+        'test-commands'
       ]),
       id: z.string().optional(),
+      scopeId: z.string().optional(),
+      workspaceId: z.string().optional(),
       runId: z.string().optional(),
       fromRevision: z.number().int().positive().optional(),
       toRevision: z.number().int().positive().optional(),
@@ -134,9 +106,17 @@ async function handlePanelRead(context: Context, rawInput: unknown) {
       cursor: z.string().optional()
     })
     .parse(rawInput)
-  const { db, library, history, runs, approved } = await openContextDb(context)
+  const opened = await openContextDb(context)
+  const { db, library, history, runs, approved } = opened
   try {
     const projectKey = requireProject(approved, input.projectKey)
+    if (input.view === 'test-commands') {
+      return await readTestCommandPreview(context, opened, projectKey, {
+        pipelineId: z.string().parse(input.id),
+        scopeId: input.scopeId,
+        workspaceId: input.workspaceId
+      })
+    }
     if (input.view === 'overview') {
       const workstreams = await checkWorkstreamsAvailable(context, projectKey)
       const scopes = workstreams.available
@@ -174,6 +154,9 @@ async function handlePanelRead(context: Context, rawInput: unknown) {
       }
       return library.diffRevisions(projectKey, input.id, input.fromRevision, input.toRevision)
     }
+    if (input.view === 'external-edit') {
+      return { edit: library.readExternalEdit(projectKey, z.string().parse(input.id)) }
+    }
     if (input.view === 'runs') {
       await syncProjectUsage(context, history, projectKey)
       return history.listRuns(projectKey, {
@@ -209,6 +192,7 @@ async function handlePanelAction(context: Context, rawInput: unknown) {
         'definition.restore',
         'definition.validateImport',
         'settings.saveTiers',
+        'settings.saveTestCommand',
         'oneOff.preflight',
         'oneOff.start',
         'oneOff.stop',
@@ -252,7 +236,7 @@ async function handlePanelAction(context: Context, rawInput: unknown) {
           expectedRevision: z.number().int().positive().parse(p.expectedRevision),
           actor: caller.subject,
           summary: z.string().optional().parse(p.summary),
-          forceOverwriteExternal: z.boolean().optional().parse(p.forceOverwriteExternal)
+          reviewedFileDigest: z.string().optional().parse(p.reviewedFileDigest)
         })
       case 'definition.saveDefinition':
         return library.saveDefinition(projectKey, {
@@ -278,6 +262,8 @@ async function handlePanelAction(context: Context, rawInput: unknown) {
         return library.validateImportYaml(z.string().parse(p.id), z.string().parse(p.rawYaml))
       case 'settings.saveTiers':
         return library.setTierOverrides(projectKey, p.overrides as Record<string, never>)
+      case 'settings.saveTestCommand':
+        return saveTestCommand(opened, projectKey, p)
       case 'oneOff.preflight': {
         const { oneOff } = buildRuntimeCoordinators(context, opened)
         return await oneOff.preflight(projectKey, {
@@ -337,6 +323,9 @@ async function handlePanelAction(context: Context, rawInput: unknown) {
         return await engine.stopRun(projectKey, z.string().parse(p.runId), 'stopped')
       }
     }
+  } catch (error) {
+    // Only an error's message reaches the panel.
+    throw error instanceof LibraryError ? new Error(`${error.code}: ${error.message}`) : error
   } finally {
     db.close()
   }

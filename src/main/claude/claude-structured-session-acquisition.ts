@@ -23,6 +23,7 @@ import { claudeConfigDirEnvPatch } from './claude-config-dir-pin'
 import { claudeProcessIdentity } from './claude-structured-owner-identity'
 import { ClaudePromptRegistry } from './claude-structured-prompt-replies'
 import { adoptClaudeStructuredSpawnOptions } from './claude-structured-spawn-options'
+import { claudeContextResetKind } from './claude-context-usage'
 import { observeClaudeExecutionModel } from './claude-structured-execution-observations'
 import { observeClaudeFastModeFacts } from './claude-structured-session-options'
 import { createClaudeSessionPublication } from './claude-structured-session-publication'
@@ -71,6 +72,7 @@ export async function acquireClaudeSession({
     launched: { providerSessionId: string; resumesTranscript: boolean } | null = null
   // The CLI's own account of why it ended (stderr included): the only reason a user can act on.
   let childEnded: Error | null = null
+  let conversationReset = false
   // Frames are admitted only after launch resolution proves the provider session
   // this acquisition owns. Keep the check ahead of every stateful consumer.
   const initProof = createClaudeInitProof()
@@ -86,10 +88,22 @@ export async function acquireClaudeSession({
       // An init proof for another (or unnamed) provider must fail the start or end the session
       // promptly, while ordinary foreign frames stay quarantined silently.
       if (launched && claudeForeignFrameRefusesStartup(message, launched)) {
-        initProof.refuse()
+        if (conversationReset) {
+          // The CLI moved on: nothing it does from here would show, so the chat ends visibly.
+          callbacks.deliver(attempt, sessionId, () =>
+            callbacks.handleExit(
+              sessionId,
+              attempt,
+              new Error('claude moved to a new session after resetting its conversation')
+            )
+          )
+        } else {
+          initProof.refuse()
+        }
       }
       return
     }
+    conversationReset ||= claudeContextResetKind(message) === 'conversation'
     observeAvatarInitFrame(sessionId, message)
     const modelChanged =
       liveSession && init?.model ? observeClaudeExecutionModel(liveSession, init.model) : false

@@ -492,6 +492,22 @@ describe('createWorktreeCopiedPaths', () => {
     expect(readFileSync(join(worktree, '.vscode', 'settings.json'), 'utf8')).toBe('{}')
   })
 
+  it('keeps nested relative symlinks resolving inside the worktree', async () => {
+    for (const checkout of [primary, worktree]) {
+      mkdirSync(join(checkout, 'packages', 'shared'), { recursive: true })
+      writeFileSync(join(checkout, 'packages', 'shared', 'index.js'), checkout)
+    }
+    mkdirSync(join(primary, 'node_modules', '@app'), { recursive: true })
+    const linkTarget = join('..', '..', 'packages', 'shared')
+    symlinkSync(linkTarget, join(primary, 'node_modules', '@app', 'shared'), 'dir')
+
+    await createWorktreeCopiedPaths(primary, worktree, ['node_modules'], { platform: 'linux' })
+
+    const copiedLink = join(worktree, 'node_modules', '@app', 'shared')
+    expect(readlinkSync(copiedLink)).toBe(linkTarget)
+    expect(readFileSync(join(copiedLink, 'index.js'), 'utf8')).toBe(worktree)
+  })
+
   it('creates parent directories lazily for nested paths', async () => {
     mkdirSync(join(primary, 'apps', 'web'), { recursive: true })
     writeFileSync(join(primary, 'apps', 'web', '.env'), 'A=1')

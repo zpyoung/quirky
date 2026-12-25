@@ -56,7 +56,8 @@ export class WorkstreamsScopeProvider {
     token: string,
     scopeId: string,
     expectedEpoch?: number,
-    expectedMembershipRevision?: number
+    expectedMembershipRevision?: number,
+    followUp = false
   ):
     | { ok: true; lease: ScopeLeaseRecord; ws: WorkstreamRecord }
     | {
@@ -84,7 +85,10 @@ export class WorkstreamsScopeProvider {
       code: 'scope_inactive' as const,
       reason: 'Scope lease has been released or expired.'
     }
-    if (lease.releasedAt !== null || (lease.expiresAt <= now && !lease.restricted)) {
+    if (
+      lease.releasedAt !== null ||
+      (lease.expiresAt <= now && !lease.restricted && !(followUp && this.mayFollowUp(lease)))
+    ) {
       return gone
     }
     const ws = this.db.getWorkstream(projectKey, scopeId)
@@ -106,11 +110,30 @@ export class WorkstreamsScopeProvider {
     ) {
       return { ok: false, code: 'membership_mismatch', reason: 'Stale membership revision.' }
     }
-    if (lease.expiresAt > now) {
+    // an attached lease past its time only gets here to follow up.
+    if (lease.expiresAt > now || !lease.restricted) {
       return { ok: true, lease, ws }
     }
     const renewed = renewRestrictedLease(this.db, ws, lease, now)
     return renewed ? { ok: true, lease: renewed, ws } : gone
+  }
+
+  /**
+   * An expired lease no longer runs anything, but its holder may still ask again about a question
+   * the owner already answered, as long as nobody has leased the scope since.
+   */
+  private mayFollowUp({ projectKey, scopeId, leaseId }: ScopeLeaseRecord): boolean {
+    if (this.db.hasNewerLease(scopeId, leaseId)) {
+      return false
+    }
+    return !!this.db
+      .getWorkstream(projectKey, scopeId)
+      ?.decisions.some(
+        (decision) =>
+          decision.state === 'settled' &&
+          decision.answeredBy !== 'system' &&
+          this.db.getReceipt(projectKey, `scope.decision-owner:${decision.id}`)?.result === leaseId
+      )
   }
 
   get(projectKey: string, rawInput: unknown): ScopeGetResult {
@@ -272,7 +295,9 @@ export class WorkstreamsScopeProvider {
       params.leaseId,
       params.token,
       params.scopeId,
-      params.expectedEpoch
+      params.expectedEpoch,
+      undefined,
+      true
     )
     if (!check.ok) {
       // a card saved before the lease ran out stays filed, or its answer would match nothing.
@@ -322,7 +347,9 @@ export class WorkstreamsScopeProvider {
       params.leaseId,
       params.token,
       params.scopeId,
-      params.expectedEpoch
+      params.expectedEpoch,
+      undefined,
+      true
     )
     if (!current.ok) {
       await this.decisions.withdrawRequestedDecisions(projectKey, params.scopeId, check.lease)

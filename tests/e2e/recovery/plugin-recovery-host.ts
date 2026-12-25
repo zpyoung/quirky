@@ -91,6 +91,8 @@ export class PluginRecoveryHost {
   )
   readonly agents: CountedAgentRuntime
   readonly logs: string[] = []
+  /** The commit the Git workspace is at; a test moves it. */
+  headOid = 'a'.repeat(40)
   /** Answers a host call in place of the real host, keyed `<plugin key> <method or request>`. */
   readonly intercepts = new Map<string, () => unknown>()
   private live: Processes | null = null
@@ -213,7 +215,7 @@ export class PluginRecoveryHost {
             ? { state: 'folder', activeSessions: 0 }
             : {
                 state: 'git',
-                headOid: 'a'.repeat(40),
+                headOid: this.headOid,
                 dirty: false,
                 dirtyPaths: [],
                 branch: 'feature',

@@ -100,7 +100,7 @@ it('delivers an answer given after a restart but before bot asks start, and leav
   asks.dispose()
 })
 
-it('unblocks an item whose lost answer is past the ask history retention', async () => {
+it('frees an item and wakes its bot when the lost answer is past the ask history retention', async () => {
   const item = needsYouItem(1)
   const before = appRun()
   const { askId } = await askColor(before.asks, item)
@@ -112,7 +112,9 @@ it('unblocks an item whose lost answer is past the ask history retention', async
   await settle()
 
   expect(asks.openAsks(item.id)).toEqual([])
-  expect(delivered()).toEqual([])
+  expect(delivered()).toEqual([`answer:${askId}`])
+  expect(world.runtime.deliveries.list(bot.id)[0]?.trigger?.text).toContain('no answer reached you')
+  expect(world.store.getItem(item.id)?.status).toBe('working')
   expect(warnings).toEqual([])
   asks.dispose()
 })

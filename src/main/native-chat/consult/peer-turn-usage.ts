@@ -4,7 +4,7 @@
 import type { AgentSessionContextUsage } from '../../../shared/agent-session-context-usage'
 import type { AgentJournalRenderItem } from '../../../shared/agent-session-journal-types'
 import { readAgentJournalTurn } from '../../../shared/agent-session-turn-record'
-import type { PeerUsage } from './peer-turn-runner'
+import type { PeerUsage } from './peer-turn-result'
 
 /** The session's reported cost as of the newest earlier turn that carried one. */
 export function sessionCostBefore(

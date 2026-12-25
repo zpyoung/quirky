@@ -12,6 +12,7 @@ import {
 import type { IterationSettlement } from './iteration-observer'
 import type { QueueItem, StoredLoop } from './loop-database'
 import type { IterationContext, LoopDriverDeps, PaneRef } from './loop-driver-types'
+import { uncheckedSince } from './loop-iteration-evidence'
 import { loopNotesPath } from './loop-notes-file'
 
 /** The prompt for one iteration: the queue item or repeated body plus the carried-over evidence. */
@@ -31,6 +32,7 @@ export function composeLoopPrompt(args: {
     iteration: ctx.n,
     maxIterations: config.caps.maxIterations ?? null,
     previousCheck: history.at(-1)?.check ?? null,
+    ...(ctx.objectiveStatus ? { objectiveStatus: ctx.objectiveStatus } : {}),
     steerNotes: notes,
     body,
     notesPath: ctx.targets
@@ -95,7 +97,13 @@ export async function deliverIterationPrompt(args: {
       })
       ctx.promptSent = prompt
       const sentAt = now()
-      deps.store.updateIteration(loop.id, ctx.n, ctx.attempt, { promptSent: prompt })
+      deps.store.updateIteration(loop.id, ctx.n, ctx.attempt, {
+        promptSent: prompt,
+        treeBefore: ctx.before?.treeId ?? null
+      })
+      if (loop.config.adaptive) {
+        ctx.uncheckedSince = uncheckedSince(deps.store.listIterations(loop.id))
+      }
       try {
         await sendAgentPrompt(deps.runtime, deps.inputAttribution, pane, prompt, now, idleAt)
         return { kind: 'sent', sentAt }

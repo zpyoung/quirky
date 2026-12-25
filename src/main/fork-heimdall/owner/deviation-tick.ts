@@ -2,8 +2,8 @@ import { randomUUID } from 'node:crypto'
 import type { Snapshot } from '../../../shared/fork-heimdall/snapshot'
 import { OWNER_INTERVENTION_CAPABILITY } from '../../../shared/fork-heimdall/owner/owner-capability'
 import { decodeOwnerDeviation, findOldestOpenOwnerDeviation } from './deviation-ledger'
-import type { WatcherParkReason } from '../../../shared/fork-heimdall/watcher-types'
 import type { WatcherRunnerActions } from '../runner-actions'
+import type { WatcherRunnerStatusLifecycle } from '../runner-status'
 import type { WatcherRunner, WatcherRunnerDependencies } from '../runner-state'
 import { driveOwnerDeviation } from './deviation-routing'
 import { deviationIsDispatchScoped } from './deviation-scope'
@@ -17,7 +17,7 @@ type OwnedDependencies = Pick<
 export async function runOwnerDeviationTick(args: {
   dependencies: OwnedDependencies
   actions: Pick<WatcherRunnerActions, 'execute' | 'recordGateRejection'>
-  statusLifecycle: { park(runner: WatcherRunner, reason: WatcherParkReason): void }
+  statusLifecycle: Pick<WatcherRunnerStatusLifecycle, 'park' | 'readyToResume'>
   runner: WatcherRunner
   snapshot: Snapshot<unknown>
 }): Promise<boolean> {
@@ -51,7 +51,8 @@ export async function runOwnerDeviationTick(args: {
           message,
           beforeWrite
         ),
-      park: (reason) => args.statusLifecycle.park(args.runner, reason)
+      park: (reason) => args.statusLifecycle.park(args.runner, reason),
+      readyToResume: (parkKind) => args.statusLifecycle.readyToResume(args.runner, parkKind)
     },
     args.runner,
     args.snapshot

@@ -280,7 +280,10 @@ export class PipelineRunStore {
             attempt: g.attempt,
             round: g.round,
             at: g.at,
-            diagnostic: g.diagnostic
+            diagnostic: g.diagnostic,
+            reason: g.reason,
+            command: g.command,
+            cwd: g.cwd ?? null
           })),
           sessions: s.sessions.map((sess) => ({
             sessionId: sess.sessionId,

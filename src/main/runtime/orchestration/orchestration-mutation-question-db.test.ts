@@ -125,6 +125,62 @@ describe('OrchestrationDb mutation and question state', () => {
       ).toThrow(/different answer/)
     })
 
+    it('keeps a federated question pending while its relay queue is full', () => {
+      const d = createDb()
+      const run = d.createRun({
+        objective: 'Full relay queue',
+        coordinatorHandle: 'term_coord',
+        coordinatorPaneKey: 'tab_coord:11111111-1111-4111-8111-111111111111'
+      })
+      const task = d.createTask({ spec: 'ask', runId: run.id })
+      const { dispatch } = d.createStartingWorkerDispatch({
+        creator: { kind: 'system' },
+        maxDepth: Number.MAX_SAFE_INTEGER,
+        taskId: task.id,
+        startOptions: {},
+        federation: {
+          environmentId: 'server-1',
+          environmentName: 'worker server',
+          peerFingerprint: 'peer-1',
+          protocolVersion: 3
+        }
+      })
+      const { message: question } = d.createQuestion({
+        runId: run.id,
+        dispatchId: dispatch.id,
+        askerHandle: 'term_worker',
+        question: 'Which format?'
+      })
+      for (let index = 0; index < 256; index += 1) {
+        d.enqueueFederationRelay({
+          dispatchId: dispatch.id,
+          direction: 'to_worker',
+          kind: 'control_message',
+          payload: '{}'
+        })
+      }
+      const answer = (body: string) =>
+        d.answerQuestion({
+          messageId: question.id,
+          runId: run.id,
+          consumerGeneration: run.consumer_generation,
+          body
+        })
+
+      expect(() => answer('old')).toThrow(/no relay capacity/)
+      expect(d.getQuestion(question.id)?.status).toBe('pending')
+
+      d.acknowledgeFederationRelay({
+        dispatchId: dispatch.id,
+        direction: 'to_worker',
+        throughSequence: 256
+      })
+      expect(answer('new').duplicate).toBe(false)
+      expect(d.listPendingFederationRelay(dispatch.id, 'to_worker')).toMatchObject([
+        { kind: 'reply' }
+      ])
+    })
+
     it('closes pending questions with their Dispatch', () => {
       const d = createDb()
       const run = d.createRun({

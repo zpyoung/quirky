@@ -1,5 +1,9 @@
 import type { PipelineStage } from '../domain/pipeline-schema'
 import type { GateExecutionPorts } from '../gates/gate-evaluator'
+import { usesMemberTestCommands } from '../gates/gate-member-results'
+import { resolveMemberTestCommands } from '../gates/member-test-commands'
+import { scopeGateExecution } from '../gates/scoped-gate-execution'
+import type { TestCommandOverrides } from '../library/test-command-overrides'
 import type { DeclaredTest, PipelineRunRecord } from './run-state'
 import type { PipelineRunStore } from './run-store'
 import type { WorkstreamsScopePort } from './scope-port'
@@ -62,6 +66,7 @@ export async function advanceCurrentStage(
     runs: PipelineRunStore
     scope: WorkstreamsScopePort
     gates: GateExecutionPorts
+    testCommands: Pick<TestCommandOverrides, 'list'>
     nowIso: () => string
   },
   initial: PipelineRunRecord,
@@ -89,6 +94,19 @@ export async function advanceCurrentStage(
   }
 
   const fetched = await scope.get(projectKey, initial.scopeId)
+  const testCommands =
+    fetched.found && usesMemberTestCommands(stage.gate)
+      ? await resolveMemberTestCommands(
+          {
+            scope,
+            overrides: deps.testCommands,
+            readWorkspaceState: scopeGateExecution(initial, deps.gates).readWorkspaceState
+          },
+          projectKey,
+          fetched.snapshot.members,
+          (member) => ({ kind: 'member', scopeId: initial.scopeId, memberKey: member.memberKey })
+        )
+      : null
   const run = current()
   if (!run || run.status !== 'running' || run.revision !== initial.revision) {
     if (run?.status === 'running' && run.stages[stage.id]?.status === 'checking-gate') {
@@ -113,6 +131,9 @@ export async function advanceCurrentStage(
   if (input.lockedTestContents !== undefined && state.declaredTest) {
     state.declaredTest = { ...state.declaredTest, contents: input.lockedTestContents }
   }
+  if (testCommands) {
+    state.testCommands = testCommands
+  }
   state.handoffNote = input.handoffNote ?? null
   state.status = 'checking-gate'
   run.revision += 1
@@ -128,6 +149,7 @@ export async function advanceCurrentStage(
   }
   runningChecks.add(checkKey)
   let checking = true
+  let seen: StageObservations | undefined
   try {
     const { evaluation, observed } = await observeStageProof(
       run,
@@ -135,6 +157,7 @@ export async function advanceCurrentStage(
       fetched.snapshot.members,
       deps.gates
     )
+    seen = observed
     const postScope = await scope.get(projectKey, run.scopeId)
     // no await from this read to the commit, so nothing can move the run in between.
     const latest = current()
@@ -180,7 +203,7 @@ export async function advanceCurrentStage(
   } catch (error) {
     if (checking) {
       try {
-        releaseGate(runs, run, stage, deps.nowIso())
+        releaseGate(runs, run, stage, deps.nowIso(), seen)
       } catch {
         // the caller needs the original error; the next advance reopens the stage.
       }

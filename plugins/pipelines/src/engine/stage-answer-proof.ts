@@ -8,6 +8,7 @@ import {
   markMovedApprovals,
   movedMembers,
   observedHeads,
+  recordedHead,
   requiredProofStages,
   type MemberObservations
 } from '../gates/accepted-proof'
@@ -43,12 +44,13 @@ export async function observeAnsweredInputs(
   ) {
     return UNREAD
   }
+  // a failed scope read leaves the answer unconsumed, so the next sync applies it checked.
+  const fetched = await deps.scope.get(run.projectKey, run.scopeId)
+  if (!fetched.found) {
+    return UNREAD
+  }
+  const { members } = fetched.snapshot
   try {
-    const fetched = await deps.scope.get(run.projectKey, run.scopeId)
-    if (!fetched.found) {
-      return UNREAD
-    }
-    const { members } = fetched.snapshot
     return { members, reads: await readMembers(run, deps.gates, members) }
   } catch (error) {
     console.error('Could not read the workspaces an answer applies to', run.runId, error)
@@ -66,19 +68,26 @@ function unconfirmedReason(state: ExecutionSnapshotStateResult) {
   return state.dirty === false && state.headOid ? null : 'dirty_content_unknown'
 }
 
-/** Proof that this answer passes through without a clean read is no longer shown as confirmed. */
+/** Proof this answer passes on another commit, or without a clean read, is no longer confirmed. */
 function withdrawUnconfirmed(
   run: PipelineRunRecord,
   stage: PipelineStage,
   { reads }: AnsweredInputs,
   nowIso: string
 ): void {
+  const heads = observedHeads(reads)
   for (const { id } of [stage, ...requiredProofStages(run, stage)]) {
     const entries = run.stages[id]!.applicability ?? {}
     for (const [memberKey, entry] of Object.entries(entries)) {
       const state = reads.get(memberKey)
       const reason = state ? unconfirmedReason(state) : 'git_unreadable'
-      if (entry.applicability === 'applies' && reason) {
+      if (entry.applicability !== 'applies') {
+        continue
+      }
+      const checked = recordedHead(run.stages[id]!.gateResults, memberKey)
+      if (checked && heads[memberKey] && heads[memberKey] !== checked) {
+        entries[memberKey] = { applicability: 'stale', reasons: ['input_changed'], at: nowIso }
+      } else if (reason) {
         entries[memberKey] = { applicability: 'unavailable', reasons: [reason], at: nowIso }
       }
     }
@@ -100,22 +109,30 @@ export function applyAnsweredProof(
   const { members, reads } = answered
   const heads = observedHeads(reads)
   markMovedApprovals(run, heads)
-  const proofs = assessAcceptedProof(run, stage, members, reads)
-  storeProofs(run, proofs, nowIso)
-  withdrawUnconfirmed(run, stage, answered, nowIso)
-  // a skip accepts nothing, and a card filed by an older release named no commit to hold it to.
-  if (decision.optionId === 'skip' || !decision.inputs) {
-    return 'applies'
-  }
-  const moved = movedMembers(decision.inputs, heads)
+  // a skip accepts nothing.
+  const accepts = decision.optionId !== 'skip'
+  const moved = accepts ? movedMembers(decision.inputs, heads) : []
   if (moved.length > 0) {
     decision.staleMembers = [...new Set([...(decision.staleMembers ?? []), ...moved])]
   }
-  // an unreadable workspace proves nothing, so it never voids an answer.
-  const uncovered = proofs.filter(
-    (p) => p.change && (heads[p.memberKey] || p.reasons.includes('member_missing'))
-  )
-  if (moved.length === 0 && uncovered.length === 0) {
+  const assess = () => {
+    const proofs = assessAcceptedProof(run, stage, members, reads)
+    // an unreadable workspace proves nothing, so it never voids an answer.
+    const uncovered = proofs.filter(
+      (p) => p.change && (heads[p.memberKey] || p.reasons.includes('member_missing'))
+    )
+    return { proofs, uncovered }
+  }
+  let { proofs, uncovered } = assess()
+  const refused = accepts && (moved.length > 0 || uncovered.length > 0)
+  if (refused) {
+    // a refused answer covers nothing, so the replacement repeats everything it was asked about.
+    decision.notApplied = true
+    ;({ proofs, uncovered } = assess())
+  }
+  storeProofs(run, proofs, nowIso)
+  withdrawUnconfirmed(run, stage, answered, nowIso)
+  if (!refused) {
     return 'applies'
   }
   const notApplied = moved.map((memberKey) => {

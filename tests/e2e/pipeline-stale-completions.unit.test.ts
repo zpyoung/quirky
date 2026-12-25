@@ -1,5 +1,5 @@
 import type { Context } from '@quirky/plugin-sdk'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { z } from 'zod'
 import { requestSchema } from '../../src/shared/plugins/plugin-workflows'
 import { WorkstreamClose } from '../../plugins/workstreams/src/domain/workstream-close'
@@ -27,7 +27,12 @@ afterEach(() => {
   }
 })
 
-type Boundary = 'scope.get' | 'scope.requestDecision' | 'readState' | 'snapshot'
+type Boundary =
+  | 'scope.get'
+  | 'scope.requestDecision'
+  | 'scope.testMetadata'
+  | 'readState'
+  | 'snapshot'
 
 async function setup() {
   const db = new WorkstreamsDb(':memory:')
@@ -120,10 +125,22 @@ async function setup() {
         filedIds.push(z.object({ operationId: z.string() }).parse(input).operationId)
         result = await provider.requestDecision(key, input)
         break
+      case 'scope.testMetadata':
+        result = {
+          status: 'read',
+          facts: {
+            node: { hasTestScript: true, packageManager: 'pnpm@10' },
+            python: null,
+            cargo: null,
+            lockfiles: ['pnpm-lock.yaml'],
+            unreadable: []
+          }
+        }
+        break
       default:
         throw new Error(`Unexpected request: ${name}`)
     }
-    if (name === 'scope.get' || name === 'scope.requestDecision') {
+    if (name === 'scope.get' || name === 'scope.requestDecision' || name === 'scope.testMetadata') {
       await cross(name)
     }
     lose(name, true)
@@ -280,6 +297,7 @@ async function setup() {
   }
 
   return {
+    provider,
     applyOneOffNeedingSkill,
     tick,
     engine,
@@ -333,10 +351,11 @@ const replace: Record<string, (f: Fixture, runId: string) => Promise<string>> = 
 
 describe('a gate check that finishes late', () => {
   it.each(Object.keys(replace))(
-    'changes nothing after a %s during the check or either scope read',
+    'changes nothing after a %s during the check, the test command lookup or either scope read',
     async (change) => {
       for (const [boundary, skip] of [
         ['snapshot', 0],
+        ['scope.testMetadata', 0],
         ['scope.get', 0],
         ['scope.get', 1]
       ] as const) {
@@ -572,6 +591,47 @@ describe('a decision request with a late or lost reply', () => {
       expect(f.stage(run.runId, 'discovery')).toMatchObject({ status: 'open', filing: null })
     }
     expect(new Set(f.filedIds).size).toBe(2)
+  })
+})
+
+describe('a follow-up question after the scope lease expired', () => {
+  it('is refused once somebody else has leased the scope, even if they have finished', async () => {
+    const f = await setup()
+    const run = await f.apply('discovery')
+    await f.advance(run.runId, 'discovery')
+    await f.answer('approve')
+    const lease = f.readRun(run.runId).lease!
+    const { membershipRevision, lifecycleEpoch } = f.workstream()
+    const ask = (operationId: string) =>
+      f.provider.requestDecision(projectKey, {
+        operationId,
+        leaseId: lease.leaseId,
+        token: lease.token,
+        scopeId: f.scopeId,
+        expectedEpoch: lifecycleEpoch,
+        correlationId: operationId,
+        kind: 'stage-approval',
+        floor: 'advisory',
+        title: 'Again',
+        body: 'The commit changed.',
+        options: [{ id: 'approve', label: 'Approve' }]
+      })
+    vi.useFakeTimers({ toFake: ['Date'], now: Date.now() + 2 * 60 * 60_000 })
+    try {
+      await expect(ask('follow-up')).resolves.toMatchObject({ status: 'filed' })
+      const other = await f.provider.acquire(projectKey, 'quirky.other', {
+        mode: 'attach',
+        operationId: 'other',
+        scopeId: f.scopeId,
+        expectedEpoch: lifecycleEpoch,
+        expectedMembershipRevision: membershipRevision
+      })
+      expect(other.status).toBe('acquired')
+
+      await expect(ask('after-other')).resolves.toMatchObject({ code: 'scope_inactive' })
+    } finally {
+      vi.useRealTimers()
+    }
   })
 })
 

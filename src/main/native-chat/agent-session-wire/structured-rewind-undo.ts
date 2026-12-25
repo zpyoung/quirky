@@ -76,7 +76,7 @@ export function undoStructuredAgentSessionRewind(
     ) {
       return { ok: false, reason: 'busy' }
     }
-    const { record, items } = archived
+    const { record, items, submissions } = archived
     const segmentId = record.liveSegmentId ?? newSegmentId()
     const identity: AgentJournalItemIdentity = {
       provider: 'quirky',
@@ -121,6 +121,7 @@ export function undoStructuredAgentSessionRewind(
       const fence = store.getRecord(sessionId)!.lease.runtimeFence
       await journal.replaceEpochItems('handle_forked', fence, items, () =>
         journal.consumeRewindUndo(
+          submissions,
           store.conversationReceipts.undoRewind(sessionId, record, {
             outgoingSegmentId: segmentId,
             endedAfterItemId: null,

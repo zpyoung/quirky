@@ -36,7 +36,7 @@ import {
 import { avatarHoldFor, createAvatarAuthority, onAvatarItemResolved } from './avatar-authority'
 import { dismissAvatarNotification, dispatchAvatarBatchNotice } from './avatar-batch-notice'
 import { bindAvatarEnabledSetting } from './avatar-enabled-setting'
-import { holdForYou } from './avatar-floor-hold'
+import { closeFloorCard, holdForYou } from './avatar-floor-hold'
 import { AvatarGateHoldIds } from './avatar-gate-hold-ids'
 import type { AvatarGate } from './avatar-gate'
 import { getAvatarHold } from './avatar-hold'
@@ -279,7 +279,7 @@ export function startAvatar(
     host: () => installedHost(runtime),
     launcher: createAvatarLauncher(runtime, store),
     gate: {
-      invoke: (sessionId, call) => requireGate(gate).invoke(sessionId, call),
+      invoke: (sessionId, call, signal) => requireGate(gate).invoke(sessionId, call, signal),
       endTurn: (turnId) => gate?.endTurn(turnId)
     },
     presence,
@@ -317,8 +317,9 @@ export function startAvatar(
       await runtime.deleteAutomation(id)
     }
   })
-  bindMercuryProposalHolds((input, signal) =>
-    holdForYou(runtime.getAskServices().registry, input, signal)
+  bindMercuryProposalHolds(
+    (input, signal) => holdForYou(runtime.getAskServices().registry, input, signal),
+    (requestKey) => closeFloorCard(runtime.getAskServices().registry, requestKey)
   )
   onAvatarItemResolved(runtime, () => pass.dismissResolved())
   const userActions = new AvatarUserActions({

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { Store } from '../persistence'
 import type { Automation } from '../../shared/automations-types'
+import type { FolderWorkspace } from '../../shared/folder-workspace-types'
 import type { WorkspaceRunContext } from '../../shared/task-source-context'
 import type { ProjectHostSetup } from '../../shared/project-types'
 import type { Repo } from '../../shared/repo-types'
@@ -85,7 +86,8 @@ function makeAutomation(
 function makeStore(
   setups: ProjectHostSetup[],
   repos: Repo[],
-  projectedAutomation?: Automation
+  projectedAutomation?: Automation,
+  folderWorkspaces: Pick<FolderWorkspace, 'id' | 'folderPath'>[] = []
 ): Store {
   const projectionContext: AutomationProjectionContext = {
     storageAuthority: 'desktop',
@@ -100,6 +102,7 @@ function makeStore(
     getProjectHostSetups: () => setups,
     getRepo: (id: string) => repos.find((repo) => repo.id === id),
     getRepos: () => repos,
+    getFolderWorkspace: (id: string) => folderWorkspaces.find((entry) => entry.id === id),
     automationOwnerPrecondition: () =>
       projectedAutomation
         ? toAutomationOwnerPrecondition(
@@ -133,6 +136,34 @@ describe('resolveAutomationRunTarget owner projection', () => {
     expect(resolveAutomationRunTarget(store, automation)).toMatchObject({
       ok: true,
       cwd: '/repo'
+    })
+  })
+})
+
+describe('resolveAutomationRunTarget for an existing folder workspace', () => {
+  const folderAutomation = (runContext: WorkspaceRunContext | null): Automation =>
+    makeAutomation(runContext, { workspaceMode: 'existing', workspaceId: 'folder:fw-1' })
+
+  it.each([
+    ['captured', makeRunContext()],
+    ['legacy', null]
+  ])('runs a %s record in the folder instead of the project checkout', (_label, runContext) => {
+    const store = makeStore([makeSetup()], [makeRepo()], undefined, [
+      { id: 'fw-1', folderPath: '/work/app' }
+    ])
+
+    expect(resolveAutomationRunTarget(store, folderAutomation(runContext))).toMatchObject({
+      ok: true,
+      cwd: '/work/app'
+    })
+  })
+
+  it('refuses rather than falling back to the project checkout when the folder is gone', () => {
+    const store = makeStore([makeSetup()], [makeRepo()])
+
+    expect(resolveAutomationRunTarget(store, folderAutomation(makeRunContext()))).toEqual({
+      ok: false,
+      error: 'The automation workspace is no longer available.'
     })
   })
 })

@@ -5,17 +5,18 @@ import type { AvatarHoldCard, CallFrame } from './avatar-gate-services'
 const REMEMBERED_HOLDS = 256
 
 /**
- * The asks the avatar's own gate put up for you, and the target each card was about, held only in
- * this process. An approval grants standing-rule authority only when its ask id is found here, so a
- * row an agent, bot or outsider raised can never grant it, whatever its id, kind or text says.
+ * The asks the avatar's own gate put up for you, and the target each card was about, if any, held
+ * only in this process. An approval grants standing-rule authority only when its ask id is found
+ * here with a target, so a row an agent, bot or outsider raised can never grant it, whatever its
+ * id, kind or text says.
  */
 export class AvatarGateHoldIds {
   private readonly targets = new Map<
     string,
-    { targetKey: string; approved: boolean; released: boolean }
+    { targetKey: string | null; approved: boolean; released: boolean }
   >()
 
-  remember(askId: string, targetKey: string): void {
+  remember(askId: string, targetKey: string | null): void {
     this.targets.delete(askId)
     this.targets.set(askId, { targetKey, approved: false, released: false })
     if (this.targets.size > REMEMBERED_HOLDS) {
@@ -47,7 +48,7 @@ export class AvatarGateHoldIds {
     return this.targets.get(askId)?.released === true
   }
 
-  /** The `avatarTargetKey` of the card the gate raised under this ask, or null for any other ask. */
+  /** The `avatarTargetKey` of the card the gate raised under this ask; null without a target or for any other ask. */
   targetKeyOf(askId: string): string | null {
     return this.targets.get(askId)?.targetKey ?? null
   }
@@ -81,10 +82,7 @@ export function ownHoldRegistration(
           hostId: frame.target?.hostId ?? frame.hostId,
           repoId: null
         }
-  if (target === null) {
-    return {}
-  }
-  const targetKey = avatarTargetKey(target)
+  const targetKey = target === null ? null : avatarTargetKey(target)
   return {
     onRegistered: (askId) => {
       ownHolds.remember(askId, targetKey)

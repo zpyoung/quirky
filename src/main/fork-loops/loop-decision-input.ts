@@ -1,0 +1,51 @@
+import type { DecideNextInput } from '../../shared/fork-loops/loop-decision'
+import type {
+  HoldSignals,
+  IterationEvidence,
+  IterationRecord,
+  LoopConfig
+} from '../../shared/fork-loops/loop-types'
+import { isAgentBusy, isUserTyping, loopConnection } from './loop-agent-session'
+import type { StoredLoop } from './loop-database'
+import type { LoopDriverDeps } from './loop-driver-types'
+import { buildRuntimeState, toRecord } from './loop-iteration-evidence'
+
+/** Every ended attempt of the loop, oldest first. */
+export function readHistory(
+  deps: Pick<LoopDriverDeps, 'store'>,
+  loopId: string
+): IterationRecord[] {
+  return deps.store
+    .listIterations(loopId)
+    .map(toRecord)
+    .filter((record): record is IterationRecord => record !== null)
+}
+
+/** Everything a decision reads that both Standard and adaptive loops share. */
+export function readDecisionInput(args: {
+  deps: LoopDriverDeps
+  loop: StoredLoop
+  latest: IterationEvidence | null
+  latestDone: LoopConfig['done'] | null
+  requested: Pick<HoldSignals, 'userPaused' | 'stopRequested'>
+  now: number
+}): DecideNextInput {
+  const { deps, loop, latest, latestDone } = args
+  const history = readHistory(deps, loop.id)
+  const last = history.at(-1) ?? null
+  return {
+    loop: loop.config,
+    state: buildRuntimeState(loop, last, history),
+    history,
+    latest,
+    ...(latest && latestDone ? { latestDone } : {}),
+    now: args.now,
+    hold: {
+      ...args.requested,
+      awaitingApproval: isAgentBusy(deps.runtime, loop.paneKey),
+      connection: last ? loopConnection(deps.runtime, loop) : 'live',
+      userTyping: isUserTyping(deps, loop.paneKey)
+    },
+    ...(loop.config.promptSource.kind === 'queue' ? { queue: deps.store.listQueue(loop.id) } : {})
+  }
+}

@@ -254,6 +254,7 @@ const ComposerPane = forwardRef<ComposerHandle, ComposerProps>(function Composer
     queue,
     submitFork: forkCommand.submit,
     runPickerCommand,
+    onRunCommand,
     setTrigger,
     setNotice,
     onSubmit: submitWithOrigin,

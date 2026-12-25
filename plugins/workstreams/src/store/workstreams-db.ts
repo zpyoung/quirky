@@ -291,6 +291,16 @@ export class WorkstreamsDb {
     )
   }
 
+  hasNewerLease(scopeId: string, leaseId: string): boolean {
+    return Boolean(
+      this.db
+        .prepare(
+          'SELECT lease_id FROM scope_leases WHERE scope_id = ? AND rowid > (SELECT rowid FROM scope_leases WHERE lease_id = ?) LIMIT 1'
+        )
+        .get(scopeId, leaseId)
+    )
+  }
+
   saveLease(lease: ScopeLeaseRecord): void {
     this.db
       .prepare(

@@ -8,6 +8,8 @@ const STDERR_LIMIT = 8000
 const TRACK_INTERVAL_MS = 200
 const KILL_ROUNDS = 50
 const MARKER_NAME = 'PI_BOLT_PROBE_CLIENT'
+// procps on Linux, where CI runs the probe, refuses the BSD spelling
+const ENVIRONMENT_FLAG = process.platform === 'darwin' ? '-Eww' : 'eww'
 const PROCESS_LINE = /^\s*(\d+)\s+(\d+)\s+(\d+)\s+(\S+)\s+(\S+\s+\S+\s+\d+\s+[\d:]+\s+\d+)(.*)$/
 
 const execFileAsync = promisify(execFile)
@@ -16,7 +18,7 @@ async function listProcesses({ withEnvironment = false } = {}) {
   const columns = `pid=,ppid=,pgid=,stat=,lstart=${withEnvironment ? ',command=' : ''}`
   const { stdout } = await execFileAsync(
     '/bin/ps',
-    [...(withEnvironment ? ['-Eww'] : []), '-A', '-o', columns],
+    [...(withEnvironment ? [ENVIRONMENT_FLAG] : []), '-A', '-o', columns],
     { env: { LC_ALL: 'C' }, maxBuffer: 64 * 1024 * 1024 }
   )
   return stdout.split('\n').flatMap((line) => {
@@ -131,7 +133,8 @@ function settleWithin(promise, timeoutMs, message) {
 }
 
 /**
- * Starts `pi-bolt --mode rpc` in its own process group with only `extensionPath` loaded.
+ * Starts `pi-bolt --mode rpc` in its own process group with only `extensionPath` loaded, or with
+ * no extension at all when it is null.
  * `args` are appended to the fixed flags.
  *
  * The returned client has:
@@ -158,8 +161,7 @@ export function startPiBoltRpc({ command, cwd, env, extensionPath, sessionDir, a
       '--no-skills',
       '--no-prompt-templates',
       '--no-context-files',
-      '--extension',
-      extensionPath,
+      ...(extensionPath ? ['--extension', extensionPath] : []),
       '--session-dir',
       sessionDir,
       ...args

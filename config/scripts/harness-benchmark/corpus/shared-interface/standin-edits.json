@@ -1,0 +1,27 @@
+{
+  "canary": "c2f1f0a4-2f61-4d2b-9f0c-7f0b6b7f3d52",
+  "solve": [
+    {
+      "path": "src/shared/native-chat-image-transcript-markers.ts",
+      "oldText": "stripSentImagePromptMarkers(text: string): string {\n  return withoutStrippedMarkerSpace(\n    text,\n    replaceSentImagePromptMarkers(text, () => '')\n  )",
+      "newText": "stripSentImagePromptMarkers(text: string, imageCount: number): string {\n  return withoutStrippedMarkerSpace(\n    text,\n    replaceSentImagePromptMarkers(text, (number, marker) =>\n      number >= 1 && number <= imageCount ? '' : marker\n    )\n  )"
+    },
+    {
+      "path": "src/shared/structured-agent-session-first-prompt.ts",
+      "oldText": "stripSentImagePromptMarkers(block.text)",
+      "newText": "stripSentImagePromptMarkers(\n            block.text,\n            body.blocks.filter((candidate) => candidate.type === 'image-ref').length\n          )"
+    },
+    {
+      "path": "src/renderer/src/components/native-chat/native-chat-sent-prompt-history.ts",
+      "oldText": "stripSentImagePromptMarkers(text) : text",
+      "newText": "stripSentImagePromptMarkers(\n            text,\n            message.blocks.filter((block) => block.type === 'image-ref').length\n          )\n        : text"
+    }
+  ],
+  "partial": [
+    {
+      "path": "src/shared/native-chat-image-transcript-markers.ts",
+      "oldText": "stripSentImagePromptMarkers(text: string): string {\n  return withoutStrippedMarkerSpace(\n    text,\n    replaceSentImagePromptMarkers(text, () => '')\n  )",
+      "newText": "stripSentImagePromptMarkers(text: string, imageCount: number): string {\n  return withoutStrippedMarkerSpace(\n    text,\n    replaceSentImagePromptMarkers(text, (number, marker) =>\n      number >= 1 && number <= imageCount ? '' : marker\n    )\n  )"
+    }
+  ]
+}

@@ -1,0 +1,15 @@
+{
+  "repository": "earendil-works/pi",
+  "revision": "a6f957f279b5ae6285b0e72070719d962ba17c20",
+  "packages": {
+    "pi-durable": {
+      "directory": "packages/durable",
+      "differs": [
+        "src/env/index.ts",
+        "src/env/node.ts",
+        "src/harness/compaction.ts",
+        "src/tools/bash.ts"
+      ]
+    }
+  }
+}

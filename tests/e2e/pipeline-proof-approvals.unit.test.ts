@@ -1,8 +1,11 @@
 import { describe, expect, it, vi } from 'vitest'
 import { resumeWaitingStages } from '../../plugins/pipelines/src/engine/waiting-stage-resume'
 import type { GateExecutionPorts } from '../../plugins/pipelines/src/gates/gate-evaluator'
+import { syncScopeEvents } from '../../plugins/pipelines/src/worker-scope-events'
 import { cleanState, project, ran, queriedHead } from './pipeline-gate-fixtures'
 import { A, B, setup, WORKTREE } from './pipeline-proof-fixtures'
+
+const C = 'c'.repeat(40)
 
 const TWO = [
   ['service', 'git'],
@@ -528,6 +531,209 @@ describe('stored proof that no longer fits', () => {
     await f.answer(runId, 'review', 'approve')
     expect((await f.advance(runId, 'draft-pr')).outcome).toBe('passed')
     expect(f.cards(runId)).toHaveLength(1)
+    f.db.close()
+  })
+})
+
+/** Fails review rounds until the stage's card is filed. */
+async function failUntilAsked(f: Proof, runId: string) {
+  while (f.read(runId).stages.review!.decisions.every((card) => card.state !== 'pending')) {
+    await f.engine.recordReviewerVerdict(project, {
+      runId,
+      stageId: 'review',
+      bySessionId: 'tool:reviewer',
+      status: 'fail',
+      summary: 'Still wrong.',
+      findingKeys: ['k']
+    })
+  }
+}
+
+describe('accepting a review at the round cap', () => {
+  it('does not carry the accept over to a later commit', async () => {
+    const f = setup()
+    const runId = await f.apply('feature', 'review')
+    await failUntilAsked(f, runId)
+    await f.answer(runId, 'review', 'accept')
+    f.moveTo(B)
+
+    expect((await f.advance(runId, 'draft-pr')).outcome).toBe('needs-approval')
+    expect(f.lastBody()).toContain(
+      'Review was accepted at aaaaaaaa, but service is now at bbbbbbbb.'
+    )
+    f.db.close()
+  })
+
+  it('does not apply an accept when the commit moved while the card waited', async () => {
+    const f = setup()
+    const runId = await f.apply('feature', 'review')
+    await failUntilAsked(f, runId)
+    f.moveTo(B)
+    await f.answer(runId, 'review', 'accept')
+
+    expect(f.read(runId).currentStageId).toBe('review')
+    expect(f.lastBody()).toContain('your approval was not applied')
+    f.db.close()
+  })
+
+  it('names the earlier proof that changed, so the accept answers for it', async () => {
+    const f = setup()
+    const runId = await f.fixedOnA()
+    f.moveTo(B)
+    await failUntilAsked(f, runId)
+
+    expect(f.lastBody()).toContain('Fix was accepted at aaaaaaaa, but service is now at bbbbbbbb.')
+    expect(f.cards(runId).at(-1)).toMatchObject({ kind: 'round-cap', covers: ['fix'] })
+    await f.answer(runId, 'review', 'accept')
+    expect(f.read(runId).currentStageId).toBe('draft-pr')
+    f.db.close()
+  })
+
+  it('refuses a card that named no commit while required proof is stale', async () => {
+    const f = setup()
+    const runId = await f.fixedOnA()
+    await failUntilAsked(f, runId)
+    const run = f.read(runId)
+    delete run.stages.review!.decisions.at(-1)!.inputs
+    f.runs.commitRun(run)
+    f.moveTo(B)
+    await f.answer(runId, 'review', 'accept')
+
+    expect(f.read(runId).currentStageId).toBe('review')
+    expect(f.lastBody()).toContain('Fix was accepted at aaaaaaaa, but service is now at bbbbbbbb.')
+    f.db.close()
+  })
+})
+
+describe('an approval that was not applied', () => {
+  it('covers nothing once its replacement is sent back', async () => {
+    const f = setup([...TWO])
+    const runId = await f.fixedOnA()
+    f.moveTo(B)
+    await f.review(runId)
+    await f.advance(runId, 'review')
+    f.moveTo(C, 'web')
+    await f.answer(runId, 'review', 'approve')
+    expect(f.lastBody()).toContain('Fix was accepted at aaaaaaaa, but service is now at bbbbbbbb.')
+    await f.answer(runId, 'review', 'send-back')
+    await f.review(runId)
+
+    expect((await f.advance(runId, 'review')).outcome).toBe('needs-approval')
+    expect(f.lastBody()).toContain('Fix was accepted at aaaaaaaa, but service is now at bbbbbbbb.')
+    f.db.close()
+  })
+})
+
+describe('what a stage says about its own proof', () => {
+  it('stops saying it applies when the owner approves a later commit', async () => {
+    const f = setup()
+    const runId = await f.apply('feature', 'tech-spec')
+    await f.review(runId, 'tech-spec')
+    await f.advance(runId, 'tech-spec')
+    f.moveTo(B)
+    await f.answer(runId, 'tech-spec', 'approve')
+    await f.answer(runId, 'tech-spec', 'approve')
+
+    expect(f.read(runId).currentStageId).toBe('implement')
+    expect(f.read(runId).stages['tech-spec']!.applicability?.service).toMatchObject({
+      applicability: 'stale',
+      reasons: ['input_changed']
+    })
+    f.db.close()
+  })
+
+  it('drops what an earlier check said once a later one cannot verify', async () => {
+    const f = setup()
+    const runId = await f.apply('feature', 'tech-spec')
+    await f.review(runId, 'tech-spec')
+    await f.advance(runId, 'tech-spec')
+    await f.answer(runId, 'tech-spec', 'send-back')
+    f.moveTo(B)
+    await f.engine.recordVerdict(project, {
+      runId,
+      stageId: 'tech-spec',
+      memberKey: 'service',
+      bySessionId: 'peer',
+      status: 'pass',
+      reviewedHeadOid: B,
+      relayed: true
+    })
+    await f.advance(runId, 'tech-spec')
+
+    expect(f.read(runId).stages['tech-spec']!.applicability?.service).toBeUndefined()
+    f.db.close()
+  })
+})
+
+describe('a commit the gate read before the closing scope read failed', () => {
+  it('still retires the approval given on the earlier one', async () => {
+    const f = setup()
+    const runId = await approvedReviewOnA(f)
+    f.moveTo(B)
+    const get = f.scope.get.bind(f.scope)
+    let calls = 0
+    const spy = vi.spyOn(f.scope, 'get').mockImplementation(async (...args) => {
+      if (++calls === 2) {
+        throw new Error('request timed out')
+      }
+      return get(...args)
+    })
+    await expect(f.advance(runId, 'draft-pr')).rejects.toThrow('request timed out')
+    spy.mockRestore()
+    f.moveTo(A)
+
+    expect((await f.advance(runId, 'draft-pr')).outcome).toBe('needs-approval')
+    f.db.close()
+  })
+})
+
+describe('a pull request that stays behind a moving workspace', () => {
+  it('still asks the owner', async () => {
+    const clock = { ms: Date.parse('2026-01-01T00:00:00Z') }
+    const f = setup(WORKTREE, {
+      ...pullRequestAt(() => A),
+      nowIso: () => new Date(clock.ms).toISOString()
+    })
+    const runId = await f.apply('feature', 'draft-pr')
+    for (const local of ['1', '2', '3', '4']) {
+      f.moveTo(local.repeat(40))
+      await f.advance(runId, 'draft-pr')
+      clock.ms += 120_000
+    }
+
+    expect(f.cards(runId)).toMatchObject([{ kind: 'check-errors', state: 'pending' }])
+    f.db.close()
+  })
+})
+
+describe('an answer whose workspaces could not be listed', () => {
+  it('waits for the next sync, which holds it to the commit it was given on', async () => {
+    const f = setup(WORKTREE, noSnapshots)
+    const runId = await f.apply('bug-fix', 'reproduce')
+    await f.advance(runId, 'reproduce')
+    await f.advance(runId, 'fix')
+    const sync = () =>
+      syncScopeEvents(project, { runs: f.runs, engine: f.engine, scope: f.scope }, Infinity)
+    await sync()
+    f.moveTo(B)
+    f.ws.settleDecision({
+      scopeId: 'ws_1',
+      decisionId: f.cards(runId).at(-1)!.decisionId,
+      optionId: 'approve',
+      text: null,
+      settledBy: 'owner'
+    })
+    const spy = vi.spyOn(f.scope, 'get').mockRejectedValueOnce(new Error('request timed out'))
+    await expect(sync()).rejects.toThrow('request timed out')
+    expect(f.cards(runId).at(-1)!.state).toBe('pending')
+    spy.mockRestore()
+
+    await sync()
+    expect(f.cards(runId)).toMatchObject([
+      { state: 'settled', notApplied: true },
+      { state: 'pending' }
+    ])
+    expect(f.read(runId).currentStageId).toBe('fix')
     f.db.close()
   })
 })

@@ -1,6 +1,7 @@
 import { join } from 'node:path'
 import { expect, it } from 'vitest'
 import { z } from 'zod'
+import { decisionCorrelationId } from '../../../plugins/workstreams/src/domain/workstream-decision-dispatch'
 import { WorkstreamsDb } from '../../../plugins/workstreams/src/store/workstreams-db'
 import type { Loss } from './exit-boundaries'
 import { FOLDER_PROJECT, recoveryHosts, type PluginRecoveryHost } from './plugin-recovery-host'
@@ -532,6 +533,43 @@ it('applies an answer given hours later, and starts the next agent on a renewed 
 
   expectMovedOnce(host)
   expect(countWork(host, projectKey)).toMatchObject({ sessionsStarted: 2 })
+})
+
+it('replaces an approval given after the lease expired on a commit that has moved', async () => {
+  const host = await openHost()
+  const { runId, scopeId } = await gatedOneOff(host, LOCAL_WORKTREE, 'feature')
+  const newest = () => onlyWorkstream(host, projectKey).decisions.at(-1)!
+  /** The owner answers the newest card and both background jobs run. */
+  const answerNewest = async () => {
+    await host.answer(host.questionCard(projectKey, decisionCorrelationId(newest())), 'approve')
+    await runDueJob(host, 'workstreams')
+    await runDueJob(host)
+  }
+  await answerNewest()
+  await host.invoke(
+    'pipelines',
+    'tools.dispatch',
+    {
+      method: 'call',
+      projectKey,
+      name: 'stage_verdict',
+      input: { runId, stageId: 'tech-spec', status: 'pass', summary: 'Looks right.' }
+    },
+    LOCAL_WORKTREE.caller
+  )
+  await advanceStage(host, LOCAL_WORKTREE, runId, 'tech-spec')
+  host.advance(3 * 60 * 60_000)
+  host.headOid = 'b'.repeat(40)
+
+  await answerNewest()
+  expect(runById(host, runId).currentStageId).toBe('tech-spec')
+  expect(newest()).toMatchObject({ state: 'waiting-on-you' })
+  expect(newest().question).toContain('your approval was not applied')
+
+  await answerNewest()
+
+  expect(runById(host, runId).currentStageId).toBe('implement')
+  expect(onlyWorkstream(host, projectKey, scopeId).decisions).toHaveLength(3)
 })
 
 it('still asks for usage when the Workstreams feed uses up the scope time', async () => {

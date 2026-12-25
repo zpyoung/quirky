@@ -77,9 +77,47 @@ describe('evaluateOwnerIntervention', () => {
       owner: fakeOwner({ gate: 'write-territory', reason: 'should never be reached' }),
       snapshot,
       ledger,
-      enrollment
+      enrollment,
+      deviation: null
     })
     expect(outcome).toEqual({ status: 'agnostic', move: { kind: 'continue' } })
+  })
+
+  it.each([
+    ['refuses continue while the question is open', 'open', 'malformed'],
+    ['accepts continue once the question was answered', 'resolved', 'agnostic']
+  ] as const)('%s', (_label, status, expected) => {
+    const outcome = evaluateOwnerIntervention({
+      read: readOk({ kind: 'continue' }),
+      owner: fakeOwner(null),
+      snapshot,
+      ledger: {
+        watcherId: 'watcher-1',
+        entries: [
+          {
+            eventId: 'question-1',
+            watcherId: 'watcher-1',
+            atMs: 1,
+            origin: 'owner',
+            class: 'fact',
+            kind: 'escalation',
+            escalationId: 'worker-question:dispatch-1:message-1',
+            escalationKind: 'worker-question',
+            status,
+            foldCount: 1,
+            reason: 'message-1: Which branch?'
+          }
+        ]
+      },
+      enrollment,
+      deviation: {
+        kind: 'worker-question',
+        messageId: 'message-1',
+        dispatchId: 'dispatch-1',
+        question: 'Which branch?'
+      }
+    })
+    expect(outcome.status).toBe(expected)
   })
 
   it('propagates a read failure as malformed', () => {
@@ -88,7 +126,8 @@ describe('evaluateOwnerIntervention', () => {
       owner: fakeOwner(null),
       snapshot,
       ledger,
-      enrollment
+      enrollment,
+      deviation: null
     })
     expect(outcome.status).toBe('malformed')
   })
@@ -99,7 +138,8 @@ describe('evaluateOwnerIntervention', () => {
       owner: fakeOwner(null),
       snapshot,
       ledger,
-      enrollment
+      enrollment,
+      deviation: null
     })
     expect(outcome.status).toBe('malformed')
   })
@@ -111,7 +151,8 @@ describe('evaluateOwnerIntervention', () => {
       owner: fakeOwner(null),
       snapshot,
       ledger,
-      enrollment
+      enrollment,
+      deviation: null
     })
     if (outcome.status !== 'malformed') {
       throw new Error(`expected malformed, got ${outcome.status}`)
@@ -125,7 +166,7 @@ describe('evaluateOwnerIntervention', () => {
   it.each([
     ['another dispatch', { kind: 'stall', dispatchId: 'dispatch-2' }],
     ['a non-stall deviation', { kind: 'worker-exited', dispatchId: 'dispatch-1', exitTail: null }],
-    ['no deviation', undefined]
+    ['no decodable deviation', null]
   ] as const)('rejects a message-worker move aimed at %s', (_label, partial) => {
     const deviation =
       partial?.kind === 'stall'
@@ -137,7 +178,7 @@ describe('evaluateOwnerIntervention', () => {
       snapshot,
       ledger,
       enrollment,
-      ...(deviation ? { deviation } : {})
+      deviation
     })
     expect(outcome.status).toBe('malformed')
   })

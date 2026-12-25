@@ -15,12 +15,15 @@ import {
   checkCouldNotRun,
   checkCouldNotRunReason,
   evidenceGateCommand,
+  failedCheckOutput,
+  FOLDER_CHECK_UNAVAILABLE,
   makeResult
 } from './gate-member-results'
 import { declaredTestProblem } from './declared-test'
 import { evaluateDraftPrMember } from './draft-pr-member-result'
 import { gateExpectedMembers } from './gate-expected-members'
 import { reproductionWaivedWithoutTest } from './locked-test'
+import { unresolvedTestCommands } from './member-test-commands'
 import { scopeGateExecution } from './scoped-gate-execution'
 
 export type GateExecutionPorts = {
@@ -113,6 +116,10 @@ async function evaluateEvidenceGate(
     return { outcome: 'failed', results: [], degradedReasons: [], reason: 'Invalid gate kind' }
   }
   const gate = stage.gate
+  const unresolved = unresolvedTestCommands(stage, stageState, members, at)
+  if (unresolved) {
+    return unresolved
+  }
   const results: MemberGateCheckResult[] = []
   const degradedReasons: string[] = []
   let prUrl: string | null = null
@@ -228,10 +235,10 @@ async function evaluateEvidenceGate(
         makeResult(
           member,
           gate.check,
-          gate.command ?? null,
+          gate.command ? { command: gate.command, cwd: null } : null,
           'unavailable',
           'folder_workspace',
-          'Isolated Git snapshot checks are unavailable on folder workspaces.',
+          FOLDER_CHECK_UNAVAILABLE,
           null,
           stageState,
           at
@@ -240,9 +247,9 @@ async function evaluateEvidenceGate(
       continue
     }
 
-    const command = evidenceGateCommand(gate, stageState)
+    const command = evidenceGateCommand(gate, stageState, member.memberKey)
 
-    if (!command.trim()) {
+    if (!command.command.trim()) {
       results.push(
         makeResult(
           member,
@@ -287,6 +294,10 @@ async function evaluateEvidenceGate(
       testGate && test?.contents !== undefined
         ? [{ relativePath: test.testFilePath, content: test.contents }]
         : undefined
+    const snapshotCommand = {
+      command: command.command,
+      ...(command.cwd ? { cwdRelative: command.cwd } : {})
+    }
 
     // Base check for fails-at-base-passes-now using isolated baseRef snapshot + locked test overlay.
     if (gate.check === 'fails-at-base-passes-now') {
@@ -299,7 +310,7 @@ async function evaluateEvidenceGate(
         hostId: member.hostId,
         baseRef,
         overlays,
-        command,
+        ...snapshotCommand,
         timeoutSeconds: gate.timeoutSeconds
       })
       if (baseRun.status === 'unavailable') {
@@ -370,7 +381,7 @@ async function evaluateEvidenceGate(
       workspaceId: member.workspaceId,
       hostId: member.hostId,
       overlays,
-      command,
+      ...snapshotCommand,
       timeoutSeconds: gate.timeoutSeconds
     })
 
@@ -418,7 +429,7 @@ async function evaluateEvidenceGate(
           command,
           'check-error',
           currentRun.timedOut ? 'timeout' : 'spawn_error',
-          currentRun.stderr || currentRun.stdout || 'Check timed out or failed to execute.',
+          failedCheckOutput(currentRun) || 'Check timed out or failed to execute.',
           currentRun.headBefore,
           stageState,
           at
@@ -477,7 +488,8 @@ async function evaluateEvidenceGate(
         command,
         ok ? 'verified' : 'failed',
         ok ? 'check_verified' : expectedFail ? 'test_passed_unexpectedly' : 'check_failed',
-        currentRun.stderr || currentRun.stdout || `exit ${currentRun.exitCode}`,
+        (ok ? currentRun.stderr || currentRun.stdout : failedCheckOutput(currentRun)) ||
+          `exit ${currentRun.exitCode}`,
         currentRun.headBefore,
         stageState,
         at
@@ -507,7 +519,7 @@ async function evaluateEvidenceGate(
       results,
       degradedReasons,
       reason: results.some((r) => r.reason === 'check_cannot_run')
-        ? checkCouldNotRunReason(gate.command ?? '', members, results)
+        ? checkCouldNotRunReason(members, results)
         : `Verification unavailable (${degradedReasons.join(', ')}); explicit approval required.`
     }
   }

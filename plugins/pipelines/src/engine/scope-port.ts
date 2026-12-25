@@ -20,6 +20,11 @@ import {
   type ScopeStartWorkerRequest,
   type ScopeStartWorkerResult
 } from '../contracts/workstreams-scope-v1'
+import {
+  scopeTestMetadataResult,
+  type ScopeTestMetadataRequest,
+  type ScopeTestMetadataResult
+} from '../contracts/workstreams-test-metadata-v1'
 import type { FakeWorkstreamsProvider } from '../contracts/fake-workstreams-provider'
 
 export type WorkstreamsScopePort = {
@@ -36,6 +41,7 @@ export type WorkstreamsScopePort = {
     projectKey: string,
     req: ScopeRequestDecisionRequest
   ): Promise<ScopeRequestDecisionResult>
+  testMetadata(projectKey: string, req: ScopeTestMetadataRequest): Promise<ScopeTestMetadataResult>
 }
 
 export class ProviderUnavailableError extends Error {
@@ -82,6 +88,9 @@ export function createRequestScopePort(context: Pick<Context, 'requests'>): Work
     },
     async requestDecision(projectKey, req) {
       return scopeRequestDecisionResult.parse(await send(projectKey, 'scope.requestDecision', req))
+    },
+    async testMetadata(projectKey, req) {
+      return scopeTestMetadataResult.parse(await send(projectKey, 'scope.testMetadata', req))
     }
   }
 }
@@ -111,6 +120,9 @@ export function createFakeScopePort(provider: FakeWorkstreamsProvider): Workstre
       return scopeRequestDecisionResult.parse(
         provider.handle(projectKey, 'scope.requestDecision', req)
       )
+    },
+    async testMetadata(projectKey, req) {
+      return scopeTestMetadataResult.parse(provider.handle(projectKey, 'scope.testMetadata', req))
     }
   }
 }

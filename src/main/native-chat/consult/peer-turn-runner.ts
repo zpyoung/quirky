@@ -1,6 +1,6 @@
-// One brief to one peer session: send it, follow the turn it opens, and read back the peer's final
-// reply, its usage, or why it failed. Never more than one brief per peer session at a time, so the
-// turn a brief opens is always the one keyed by its own submission.
+// One brief to one peer session: send it, follow the turn it opens or is steered into, and read back
+// the peer's final reply, its usage, or why it failed. Never more than one brief per peer session at
+// a time, so the turn a brief opens is always the one keyed by its own submission.
 
 import { isRootAgentJournalItem } from '../../../shared/agent-session-journal-producer'
 import { agentJournalSubmissionKey } from '../../../shared/agent-session-journal-item-key'
@@ -14,13 +14,17 @@ import type {
 } from '../../../shared/agent-session-journal-types'
 import type { AgentSessionContextUsage } from '../../../shared/agent-session-context-usage'
 import type { AgentSessionTurnCompletionEvent } from '../../../shared/agent-session-turn-completion-wire'
-import { readAgentJournalTurn } from '../../../shared/agent-session-turn-record'
 import { finalReply, turnItems } from '../../../shared/agent-journal-turn-reply'
-import { classifyDispatchRejection } from '../../../shared/structured-agent-session-dispatch-rejection'
-import type { SubmissionRejectionKind } from '../../../shared/agent-session-failure'
 import { readAgentSessionUsageLimit } from '../../../shared/agent-session-usage-limit'
+import { turnBriefWasSteeredInto, turnOpenedByBrief, type BriefTurn } from './brief-turn-lookup'
+import {
+  failed,
+  rejectedResult,
+  type PeerFailure,
+  type PeerTurnResult,
+  type PeerUsage
+} from './peer-turn-result'
 import { peerUsage, sessionCostBefore } from './peer-turn-usage'
-import type { AgentJournalPeerCardItem } from '../../../shared/consult/consult-journal-items'
 import type { QueuedMessageState } from '../agent-session-journal/queued-message-table'
 import {
   NATIVE_CHAT_TOOL_ROW_VERB_COPY,
@@ -30,24 +34,6 @@ import type {
   StructuredSessionTurn,
   StructuredSessionTurnOutcome
 } from '../../runtime/orchestration/send-agent-turn'
-
-export type PeerUsage = NonNullable<AgentJournalPeerCardItem['usage']>
-export type PeerFailure = NonNullable<AgentJournalPeerCardItem['failure']>
-
-export type PeerTurnResult =
-  | { state: 'replied'; reply: string; usage: PeerUsage | null }
-  | {
-      state: 'incomplete'
-      reply: string
-      usage: PeerUsage | null
-      failure: PeerFailure
-    }
-  | {
-      state: 'failed'
-      reply: null
-      usage: PeerUsage | null
-      failure: PeerFailure
-    }
 
 /** What a peer turn reads of the host. */
 /** Sends one message into a chat the way `sendAgentTurn` does, and answers its outcome. */
@@ -100,6 +86,9 @@ const CONTEXT_LIMIT_SHARE = 0.95
 const DEFAULT_ACTIVITY_INTERVAL_MS = 1_000
 /** How long a stopped brief's turn may take to open before the stop is taken as final. */
 const STOPPED_TURN_OPEN_GRACE_MS = 30_000
+/** A brief's own turn is journaled just after the agent takes it, so one steered into a turn that
+ *  ended waits this long before that turn is read as its answer. */
+const OWN_TURN_OPEN_GRACE_MS = 1_000
 
 let subscriptionSequence = 0
 
@@ -143,39 +132,6 @@ export async function runPeerTurn(request: PeerTurnRequest): Promise<PeerTurnRes
   }
 }
 
-/** Rejections that mean the installed harness died starting, not that it can't run here. */
-const START_CRASH_KINDS: ReadonlySet<SubmissionRejectionKind> = new Set<SubmissionRejectionKind>([
-  'providerStartFailed',
-  'startFailed',
-  'restartFailed',
-  'providerExited'
-])
-
-function rejectionFailureReason(submission: AgentJournalSubmission): PeerFailure['reason'] {
-  const { kind } = classifyDispatchRejection(submission)
-  return kind !== undefined && START_CRASH_KINDS.has(kind) ? 'crashed' : 'unavailable'
-}
-
-function rejectedResult(submission: AgentJournalSubmission | undefined): PeerTurnResult {
-  return failed(
-    submission ? rejectionFailureReason(submission) : 'unavailable',
-    submission?.reason ?? 'The peer could not take the brief.'
-  )
-}
-
-function failed(
-  reason: PeerFailure['reason'],
-  detail: string,
-  extra: { usage?: PeerUsage | null; resetsAt?: number | null } = {}
-): PeerTurnResult {
-  return {
-    state: 'failed',
-    reply: null,
-    usage: extra.usage ?? null,
-    failure: { reason, detail, resetsAt: extra.resetsAt ?? null }
-  }
-}
-
 class PeerTurnWatch {
   /** Null while a queued brief has not gone out. */
   private submissionKey: string | null = null
@@ -189,6 +145,10 @@ class PeerTurnWatch {
   /** Stopped before its turn opened: cancel the turn as soon as it does. */
   private cancelWhenOpened = false
   private openGrace: ReturnType<typeof setTimeout> | null = null
+  private ownTurnGrace: ReturnType<typeof setTimeout> | null = null
+  private ownTurnGraceOver = false
+  private cancelledSteeredTurnId: string | null = null
+  private withdrawnAfterRefusalOf: string | null = null
   private timedOut = false
   private evaluating: Promise<void> | null = null
   private reevaluate = false
@@ -282,6 +242,9 @@ class PeerTurnWatch {
     if (this.openGrace) {
       clearTimeout(this.openGrace)
     }
+    if (this.ownTurnGrace) {
+      clearTimeout(this.ownTurnGrace)
+    }
     this.disposers.forEach((dispose) => dispose())
     this.disposers = []
   }
@@ -299,15 +262,21 @@ class PeerTurnWatch {
       this.openGrace ??= setTimeout(() => {
         this.finish(this.interruptedResult(null, null))
       }, STOPPED_TURN_OPEN_GRACE_MS)
-      if (this.queuedCardId !== null) {
-        await this.request.host
-          .withdrawQueuedCard(this.request.sessionId, this.queuedCardId)
-          .catch(() => undefined)
+      if (this.queuedCardId === null) {
         this.poke()
+      } else {
+        await this.withdrawCard(this.queuedCardId)
       }
       return
     }
     await this.cancelOpenedTurn(this.turnId)
+  }
+
+  private async withdrawCard(cardId: string): Promise<void> {
+    await this.request.host
+      .withdrawQueuedCard(this.request.sessionId, cardId)
+      .catch(() => undefined)
+    this.poke()
   }
 
   private async cancelOpenedTurn(turnId: string): Promise<void> {
@@ -354,6 +323,14 @@ class PeerTurnWatch {
         this.finish(
           cardState === 'returned' ? rejectedResult(submission) : this.interruptedResult(null, null)
         )
+      } else if (
+        this.cancelWhenOpened &&
+        submission &&
+        this.withdrawnAfterRefusalOf !== submission.clientMessageId
+      ) {
+        // cancelling the turn it was steered into put the card back on the queue
+        this.withdrawnAfterRefusalOf = submission.clientMessageId
+        void this.withdrawCard(this.queuedCardId)
       }
       return
     }
@@ -368,10 +345,15 @@ class PeerTurnWatch {
     if (key === null) {
       return
     }
-    const found = findTurn(snapshot.items, snapshot.submissions, key)
+    const found = turnOpenedByBrief(snapshot.items, snapshot.submissions, key)
     if (!found) {
       if (this.completions.has(key)) {
         this.finish(failed('crashed', 'The peer ended without starting a turn.'))
+        return
+      }
+      const steeredInto = turnBriefWasSteeredInto(snapshot.items, key)
+      if (steeredInto) {
+        this.followSteeredTurn(steeredInto, submission, snapshot.items)
       }
       return
     }
@@ -391,6 +373,47 @@ class PeerTurnWatch {
     }
     this.finish(
       this.classify(found.turn, items, sessionCostBefore(snapshot.items, found.item.sequence))
+    )
+  }
+
+  /** Reads a steered brief's answer from the turn it joined, once that turn ended and no turn of the
+   *  brief's own opened, as one does when the agent refuses the steer or runs it later. */
+  private followSteeredTurn(
+    { item, turn, briefSequence }: BriefTurn & { briefSequence: number },
+    submission: AgentJournalSubmission | undefined,
+    items: readonly AgentJournalRenderItem[]
+  ): void {
+    if (turn.state === 'running' && !this.completions.has(turn.turnId)) {
+      if (this.cancelWhenOpened && this.cancelledSteeredTurnId !== turn.turnId) {
+        this.cancelledSteeredTurnId = turn.turnId
+        void this.cancelOpenedTurn(turn.turnId)
+      }
+      return
+    }
+    if (submission?.dispatchState !== 'accepted' && submission?.dispatchState !== 'unknown') {
+      return
+    }
+    if (!this.ownTurnGraceOver) {
+      this.ownTurnGrace ??= setTimeout(() => {
+        this.ownTurnGraceOver = true
+        this.poke()
+      }, OWN_TURN_OPEN_GRACE_MS)
+      return
+    }
+    if (submission.dispatchState === 'unknown') {
+      this.finish(failed('crashed', 'The peer ended its turn without confirming the brief.'))
+      return
+    }
+    this.turnId = turn.turnId
+    // text from before the brief landed answers something else
+    const answer = turnItems(items, item.itemId).filter(({ sequence }) => sequence > briefSequence)
+    const result = this.classify(turn, answer, sessionCostBefore(items, item.sequence))
+    this.finish(
+      result.state === 'replied' && result.reply === ''
+        ? failed('crashed', 'The peer ended its turn without answering the brief.', {
+            usage: result.usage
+          })
+        : result
     )
   }
 
@@ -493,36 +516,6 @@ class PeerTurnWatch {
     }
     this.resolve?.(result)
   }
-}
-
-function findTurn(
-  items: readonly AgentJournalRenderItem[],
-  submissions: readonly AgentJournalSubmission[],
-  submissionKey: string
-): { item: AgentJournalRenderItem; turn: AgentJournalTurnLifecycle } | null {
-  const turns = items.flatMap((item) => {
-    const turn = readAgentJournalTurn(item.body)
-    return turn ? [{ item, turn }] : []
-  })
-  const keyed = turns.find(({ turn }) => turn.userItemId === submissionKey)
-  if (keyed) {
-    return keyed
-  }
-  // Claude can open a turn before the CLI echoes the send, anchoring it to no submission; sends run
-  // one at a time, so the first such turn after this brief is the brief's own
-  const briefSequence = items.find((item) => item.itemId === submissionKey)?.sequence
-  if (briefSequence === undefined) {
-    return null
-  }
-  const submissionKeys = new Set(
-    submissions.map((submission) => agentJournalSubmissionKey(submission.clientMessageId))
-  )
-  return (
-    turns.find(
-      ({ item, turn }) =>
-        item.sequence > briefSequence && !submissionKeys.has(turn.userItemId ?? '')
-    ) ?? null
-  )
 }
 
 /** One line for what the peer does now, from its newest root tool call: "reading reattach.ts". */

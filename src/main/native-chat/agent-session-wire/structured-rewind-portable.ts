@@ -28,7 +28,8 @@ import {
   type RewindSwitchRow
 } from './structured-rewind-segments'
 
-// An adapter with no native rewind never receives a request to discard provider history.
+// An adapter with no native rewind, or whose conversation never held the target, never receives a
+// request to discard provider history.
 // Retire its lease, then commit the new provider boundary and the retained journal together.
 export async function rewindPortableStructuredAgentSession(input: {
   context: StructuredAgentSessionMutationContext

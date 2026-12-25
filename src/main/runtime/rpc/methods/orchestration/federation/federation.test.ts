@@ -401,6 +401,151 @@ describe('orchestration federation', () => {
     ).toMatchObject({ acked_at: expect.any(String) })
   })
 
+  it('refuses an answer too large to relay without settling the question', async () => {
+    const task = createHomeTask()
+    await homeDispatcher.dispatch(startRequest(task.id))
+    const dispatch = homeDb.getDispatchContext(task.id)!
+    const asked = await workerDispatcher.dispatch({
+      id: 'rpc_remote_ask_oversized',
+      authToken: 'worker-local-token',
+      orchestrationContractVersion: ORCHESTRATION_CONTRACT_VERSION,
+      orchestrationRequestId: 'remote_question_oversized_request',
+      method: 'orchestration.ask',
+      params: { from: 'term_linux_worker', question: 'Which spec applies?', timeoutMs: 1 }
+    })
+    const questionId = (asked as { result: { messageId: string } }).result.messageId
+    await syncFederationBarrier(homeRuntime, homeDb)
+    const reply = (requestId: string, body: string) =>
+      homeDispatcher.dispatch({
+        id: `rpc_${requestId}`,
+        authToken: 'coordinator-token',
+        orchestrationContractVersion: ORCHESTRATION_CONTRACT_VERSION,
+        orchestrationRequestId: requestId,
+        method: 'orchestration.reply',
+        params: { id: questionId, body, from: 'term_coord' }
+      })
+
+    await expect(reply('oversized_reply', 'x'.repeat(64 * 1024))).resolves.toMatchObject({
+      ok: false,
+      error: { code: 'relay_quota_exceeded' }
+    })
+    expect(homeDb.getQuestion(questionId)?.status).toBe('pending')
+
+    await expect(reply('shorter_reply', 'The short one')).resolves.toMatchObject({
+      ok: true,
+      result: { duplicate: false, question: { status: 'answered' } }
+    })
+    expect(
+      homeDb.listFederationRelay({
+        dispatchId: dispatch.id,
+        direction: 'to_worker',
+        afterSequence: 0
+      })
+    ).toHaveLength(1)
+    await syncFederationBarrier(homeRuntime, homeDb)
+    expect(workerDb.getRemoteQuestion(questionId)).toMatchObject({
+      status: 'answered',
+      answer_body: 'The short one'
+    })
+  })
+
+  async function askFromWorker(dispatchId: string) {
+    const answer = workerDispatcher.dispatch({
+      id: 'rpc_unconfirmed_ask',
+      authToken: 'worker-local-token',
+      orchestrationContractVersion: ORCHESTRATION_CONTRACT_VERSION,
+      orchestrationRequestId: 'unconfirmed_question_request',
+      method: 'orchestration.ask',
+      params: { from: 'term_linux_worker', question: 'Proceed?', timeoutMs: 60_000 }
+    })
+    await vi.waitFor(() =>
+      expect(workerDb.listPendingFederationRelay(dispatchId, 'to_home')).toHaveLength(1)
+    )
+    return { answer }
+  }
+
+  async function answerFromCoordinator(runId: string): Promise<void> {
+    const question = homeDb
+      .getRunMailboxHistory(runId, 10)
+      .find((message) => message.type === 'question')
+    const reply = await homeDispatcher.dispatch({
+      id: 'rpc_unconfirmed_reply',
+      authToken: 'coordinator-token',
+      orchestrationContractVersion: ORCHESTRATION_CONTRACT_VERSION,
+      orchestrationRequestId: 'unconfirmed_reply_request',
+      method: 'orchestration.reply',
+      params: { id: question!.id, body: 'yes', from: 'term_coord' }
+    })
+    expect(reply).toMatchObject({ ok: true, result: { question: { status: 'answered' } } })
+  }
+
+  it('answers a worker whose start outlived the home connection once its host is ready', async () => {
+    let acceptBrief!: () => void
+    let dropConnection!: () => void
+    const connectionDropped = new Promise<void>((resolve) => {
+      dropConnection = resolve
+    })
+    vi.mocked(workerRuntime.sendTerminalAgentPrompt).mockImplementationOnce((handle) => {
+      dropConnection()
+      return new Promise((resolve) => {
+        acceptBrief = () => resolve({ handle, accepted: true, bytesWritten: 1 })
+      })
+    })
+    const relay = homeRuntime.callOrchestrationWorkerServer.bind(homeRuntime)
+    vi.spyOn(homeRuntime, 'callOrchestrationWorkerServer').mockImplementation(
+      async (...args: Parameters<typeof relay>) => {
+        const response = relay(...args)
+        if (args[1] === 'orchestration.federationAttachStart') {
+          await connectionDropped
+          throw new Error('connection lost')
+        }
+        return response
+      }
+    )
+    const task = createHomeTask()
+    await homeDispatcher.dispatch(startRequest(task.id))
+    const dispatchId = homeDb.getDispatchContext(task.id)!.id
+    expect(homeDb.getWorkerDispatch(dispatchId)?.state).toBe('start_unknown')
+
+    const { answer } = await askFromWorker(dispatchId)
+    await syncFederationBarrier(homeRuntime, homeDb)
+    await answerFromCoordinator(task.run_id)
+
+    expect(workerDb.getRemoteDispatchAttachment(dispatchId)?.state).toBe('starting')
+    await expect(
+      homeRuntime.syncOrchestrationFederatedDispatchAfterCurrent(dispatchId)
+    ).resolves.toBeUndefined()
+    expect(homeDb.listPendingFederationRelay(dispatchId, 'to_worker')).toHaveLength(1)
+
+    acceptBrief()
+    await vi.waitFor(() =>
+      expect(workerDb.getRemoteDispatchAttachment(dispatchId)?.state).toBe('ready')
+    )
+    await syncFederationBarrier(homeRuntime, homeDb)
+
+    expect(homeDb.listPendingFederationRelay(dispatchId, 'to_worker')).toHaveLength(0)
+    await expect(answer).resolves.toMatchObject({ ok: true, result: { answer: 'yes' } })
+  })
+
+  it('answers a worker whose own host could not confirm its start', async () => {
+    vi.mocked(workerRuntime.sendTerminalAgentPrompt).mockRejectedValueOnce(
+      new Error('connection lost')
+    )
+    const task = createHomeTask()
+    await homeDispatcher.dispatch(startRequest(task.id))
+    const dispatchId = homeDb.getDispatchContext(task.id)!.id
+    expect(homeDb.getWorkerDispatch(dispatchId)?.state).toBe('start_unknown')
+    expect(workerDb.getRemoteDispatchAttachment(dispatchId)?.state).toBe('start_unknown')
+
+    const { answer } = await askFromWorker(dispatchId)
+    await syncFederationBarrier(homeRuntime, homeDb)
+    await answerFromCoordinator(task.run_id)
+    await syncFederationBarrier(homeRuntime, homeDb)
+
+    expect(homeDb.listPendingFederationRelay(dispatchId, 'to_worker')).toHaveLength(0)
+    await expect(answer).resolves.toMatchObject({ ok: true, result: { answer: 'yes' } })
+  })
+
   it('keeps a timed-out remote question resumable', async () => {
     const task = createHomeTask()
     await homeDispatcher.dispatch(startRequest(task.id))

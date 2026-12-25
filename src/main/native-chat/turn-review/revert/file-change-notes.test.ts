@@ -57,6 +57,17 @@ describe('the note about reverted files', () => {
     expect(notes.attach('chat', message)).toBeNull()
   })
 
+  it('is owed again when the send that carried it is refused after all', async () => {
+    const notes = open()
+    notes.add('chat', 'one', ['src/a.ts'])
+    const oweAgain = await notes.attach('chat', message)?.markSent()
+    expect(notes.attach('chat', message)).toBeNull()
+
+    await oweAgain?.(1)
+
+    expect(textOf(notes.attach('chat', message)?.body)).toContain('"src/a.ts"')
+  })
+
   it('survives a restart', () => {
     open().add('chat', 'one', ['src/a.ts'])
     closeTestJournalHostDatabases()

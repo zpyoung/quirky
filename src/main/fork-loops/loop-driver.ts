@@ -1,8 +1,8 @@
+import { isQueueItemScoped, queueClaimKey } from '../../shared/fork-loops/adaptive-evidence-groups'
 import { decideNext, type LoopAction } from '../../shared/fork-loops/loop-decision'
 import type {
   IterationEvidence,
   IterationPhase,
-  IterationRecord,
   LoopConfig,
   NeedsYouReason,
   PauseReason
@@ -12,30 +12,27 @@ import {
   awaitLaunchedAgent,
   errorMessage,
   interruptForStop,
-  isAgentBusy,
-  isUserTyping,
-  loopConnection,
   nextIterationSlot,
   observeUntilSettled,
   relaunchLoopAgent,
   resolvePane
 } from './loop-agent-session'
 import type { StoredLoop, LoopPatch } from './loop-database'
+import { readDecisionInput, readHistory } from './loop-decision-input'
 import type { IterationContext, LoopDriverDeps } from './loop-driver-types'
 import {
-  buildRuntimeState,
   gatherIterationEvidence,
   iterationEndReason,
   iterationEvidenceOf,
-  skippedWallClockTicks,
-  toRecord
+  logIteration,
+  skippedWallClockTicks
 } from './loop-iteration-evidence'
-import { appendLoopLogLine } from './loop-notes-file'
 import {
   deliverIterationPrompt,
   unsentOutcome,
   type IterationOutcome
 } from './loop-iteration-prompt'
+import { LoopObjectiveRunner } from './loop-objective-runner'
 import { claimQueueItem } from './loop-queue-claim'
 
 export type {
@@ -68,11 +65,14 @@ export class LoopDriver {
   private wake = new AbortController()
   private finished: Promise<void> = Promise.resolve()
   private reopening: Promise<void> | null = null
+  private readonly objective: LoopObjectiveRunner
 
   constructor(
     private readonly loopId: string,
     private readonly deps: LoopDriverDeps
-  ) {}
+  ) {
+    this.objective = new LoopObjectiveRunner(loopId, deps, this.now)
+  }
 
   current(): { n: number; startedAt: number; phase: IterationPhase } | null {
     return this.iteration
@@ -90,6 +90,7 @@ export class LoopDriver {
     }
     this.running = true
     this.runningSince = this.now()
+    this.objective.begin()
     this.finished = this.run()
       .catch((error: unknown) => this.crashLoop(error))
       .finally(() => {
@@ -156,9 +157,7 @@ export class LoopDriver {
     return this.finished
   }
 
-  private now(): number {
-    return this.deps.now?.() ?? Date.now()
-  }
+  private readonly now = (): number => this.deps.now?.() ?? Date.now()
 
   private poke(): void {
     this.wake.abort()
@@ -173,17 +172,15 @@ export class LoopDriver {
     return row
   }
 
-  private history(): IterationRecord[] {
-    return this.deps.store
-      .listIterations(this.loopId)
-      .map(toRecord)
-      .filter((record): record is IterationRecord => record !== null)
-  }
-
   private async run(): Promise<void> {
     await Promise.resolve()
     while (!this.disposed) {
-      const action = this.decide()
+      const action = this.row().config.adaptive
+        ? await this.objective.decide(() => this.decisionInput())
+        : decideNext(this.decisionInput())
+      if (this.disposed) {
+        return
+      }
       this.syncHold(action)
       switch (action.kind) {
         case 'start-iteration':
@@ -194,6 +191,14 @@ export class LoopDriver {
           break
         case 'wait':
           await this.waitFor(action)
+          break
+        case 'observe':
+          await this.objective.observe(action, this.renewAbort())
+          this.accrue()
+          break
+        case 'finish-item':
+          this.deps.store.setQueueItemState(this.loopId, action.queueItemId, 'done')
+          this.commit({})
           break
         case 'complete':
           this.conclude('completed')
@@ -209,33 +214,42 @@ export class LoopDriver {
     }
   }
 
-  private decide(): LoopAction {
-    const loop = this.row()
-    const history = this.history()
-    const last = history.at(-1) ?? null
-    const promptSource = loop.config.promptSource
-    return decideNext({
-      loop: loop.config,
-      state: buildRuntimeState(loop, last, history),
-      history,
+  private decisionInput() {
+    return readDecisionInput({
+      deps: this.deps,
+      loop: this.row(),
       latest: this.latest,
-      ...(this.latest && this.latestDone ? { latestDone: this.latestDone } : {}),
-      now: this.now(),
-      hold: {
-        userPaused: this.userPaused,
-        stopRequested: this.stopRequested,
-        awaitingApproval: isAgentBusy(this.deps.runtime, loop.paneKey),
-        connection: last ? loopConnection(this.deps.runtime, loop) : 'live',
-        userTyping: isUserTyping(this.deps, loop.paneKey)
-      },
-      ...(promptSource.kind === 'queue' ? { queue: this.deps.store.listQueue(this.loopId) } : {})
+      latestDone: this.latestDone,
+      requested: { userPaused: this.userPaused, stopRequested: this.stopRequested },
+      now: this.now()
     })
+  }
+
+  /** How every wait on the loop's pane ends, polls and reports. */
+  private paneWatch() {
+    return {
+      runtime: this.deps.runtime,
+      signal: this.abort.signal,
+      pollMs: this.deps.pollMs,
+      sleep: this.deps.sleep,
+      onPhase: (phase: IterationPhase) => this.commit({}, phase),
+      onHoldStart: () => this.startHold(),
+      onHoldEnd: () => this.endHold()
+    }
+  }
+
+  private renewAbort(): AbortSignal {
+    this.abort = new AbortController()
+    if (this.stopRequested === 'now') {
+      this.abort.abort()
+    }
+    return this.abort.signal
   }
 
   private async waitFor(action: Extract<LoopAction, { kind: 'wait' }>): Promise<void> {
     const until = typeof action.until === 'number' ? action.until : null
     this.accrue()
-    if (until !== null && this.row().nextIterationAt !== until) {
+    if (until !== null && action.reason !== 'sampling' && this.row().nextIterationAt !== until) {
       this.commit({ nextIterationAt: until })
     }
     const ms = until === null ? (this.deps.pollMs ?? 1000) : until - this.now()
@@ -356,11 +370,14 @@ export class LoopDriver {
     await this.reopening
     loop = this.row()
     const startedAt = this.now()
-    store.insertIteration(this.loopId, { n, attempt, promptSent: '', startedAt })
-    this.abort = new AbortController()
-    if (this.stopRequested === 'now') {
-      this.abort.abort()
-    }
+    store.insertIteration(this.loopId, {
+      n,
+      attempt,
+      promptSent: '',
+      startedAt,
+      queueClaim: item && queueClaimKey(item)
+    })
+    this.renewAbort()
     this.iteration = { n, startedAt, phase: 'sending' }
     this.accrue()
     this.commit({})
@@ -373,7 +390,8 @@ export class LoopDriver {
       targets,
       before: null,
       usageBefore: null,
-      error: null
+      error: null,
+      objectiveStatus: this.objective.workerStatus()
     }
 
     let pane = resolvePane(this.deps.runtime, loop.paneKey)
@@ -395,17 +413,11 @@ export class LoopDriver {
         return this.endIteration(ctx, { kind: 'crashed', exitCode: null }, errorMessage(error))
       }
       const ready = await awaitLaunchedAgent({
-        runtime: this.deps.runtime,
         pane,
-        signal: this.abort.signal,
-        pollMs: this.deps.pollMs,
-        sleep: this.deps.sleep,
-        now: () => this.now(),
+        ...this.paneWatch(),
+        now: this.now,
         onBlocked: (reason) => this.enterNeedsYou(reason),
-        onUnblocked: () => this.leaveNeedsYou('sending'),
-        onPhase: (phase) => this.commit({}, phase),
-        onHoldStart: () => this.startHold(),
-        onHoldEnd: () => this.endHold()
+        onUnblocked: () => this.leaveNeedsYou('sending')
       })
       if (ready !== 'ready') {
         return this.endIteration(ctx, {
@@ -422,10 +434,9 @@ export class LoopDriver {
       item,
       pane,
       includePreamble: !this.preambleSent,
-      history: () => this.history(),
-      signal: this.abort.signal,
+      history: () => readHistory(this.deps, this.loopId),
       stopped: () => this.disposed,
-      onPhase: (phase) => this.commit({}, phase)
+      ...this.paneWatch()
     })
     if (delivery.kind !== 'sent') {
       // an unconfirmed prompt may be running, so a fresh-session policy must relaunch on resume
@@ -439,19 +450,13 @@ export class LoopDriver {
     this.commit({}, 'working')
 
     const settlement = await observeUntilSettled({
-      runtime: this.deps.runtime,
       observer: this.deps.observer,
       pane,
       paneKey: () => this.row().paneKey ?? loop.paneKey ?? '',
       sentAt,
-      signal: this.abort.signal,
-      pollMs: this.deps.pollMs,
-      sleep: this.deps.sleep,
+      ...this.paneWatch(),
       onNeedsYou: (reason) => this.enterNeedsYou(reason),
-      onResumed: () => this.leaveNeedsYou('working'),
-      onPhase: (phase) => this.commit({}, phase),
-      onHoldStart: () => this.startHold(),
-      onHoldEnd: () => this.endHold()
+      onResumed: () => this.leaveNeedsYou('working')
     })
     if (this.disposed) {
       return
@@ -460,7 +465,8 @@ export class LoopDriver {
       ctx.usageBefore = { providerSessionId: '', costUsd: 0, totalTokens: 0 }
     }
     await this.endIteration(ctx, settlement, undefined, pane.handle)
-    if (item && settlement.kind === 'settled') {
+    // an item whose evidence is its own stays in flight until that evidence passes
+    if (item && settlement.kind === 'settled' && !isQueueItemScoped(this.row().config)) {
       store.setQueueItemState(this.loopId, item.id, 'done')
     }
   }
@@ -477,8 +483,11 @@ export class LoopDriver {
     const { store, tools } = this.deps
     const interruptError =
       settlement.kind === 'aborted' && this.stopRequested === 'now' && paneHandle
-        ? await interruptForStop(this.deps.runtime, this.deps.inputAttribution, paneHandle, () =>
-            this.now()
+        ? await interruptForStop(
+            this.deps.runtime,
+            this.deps.inputAttribution,
+            paneHandle,
+            this.now
           )
         : null
     if (this.disposed) {
@@ -513,6 +522,9 @@ export class LoopDriver {
       ...(gathered ? { outputTail: gathered.outputTail } : {}),
       error
     })
+    this.objective.iterationEnded(
+      settlement.kind === 'settled' ? settlement.lastAssistantMessage : undefined
+    )
     const usageLimit = stopped ? null : tools.readUsageLimit(ctx.loop.agent)
     this.latestDone = ctx.loop.config.done
     this.latest = {
@@ -537,16 +549,6 @@ export class LoopDriver {
       },
       null
     )
-    if (ctx.targets) {
-      await appendLoopLogLine(ctx.targets.workspace, ctx.loop.slug, {
-        n: ctx.n,
-        endReason,
-        checkPass: evidence.check ? evidence.check.pass : null,
-        added: evidence.diff?.added ?? null,
-        removed: evidence.diff?.removed ?? null,
-        costUsd: evidence.costUsd,
-        skippedTicks
-      })
-    }
+    await logIteration(ctx, evidence, endReason, skippedTicks)
   }
 }

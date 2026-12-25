@@ -28,7 +28,7 @@ function runDidEarlierWork(run: PipelineRunRecord, stage: PipelineStage): boolea
 // the host's review cache keeps a found review this long.
 const REVIEW_CACHE_MS = 60_000
 
-/** A head mismatch counts only once it has outlasted the cache with both heads unchanged. */
+/** A head mismatch counts only once the pull request's head has outlasted the cache. */
 export function isUnconfirmedHeadMismatch(
   history: readonly MemberGateCheckResult[],
   result: MemberGateCheckResult
@@ -39,7 +39,7 @@ export function isUnconfirmedHeadMismatch(
       (earlier) =>
         earlier.reason === result.reason &&
         earlier.memberKey === result.memberKey &&
-        earlier.diagnostic === result.diagnostic &&
+        earlier.inputFingerprint === result.inputFingerprint &&
         Date.parse(result.at) - Date.parse(earlier.at) > REVIEW_CACHE_MS
     )
   )
