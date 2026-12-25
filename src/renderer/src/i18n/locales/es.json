@@ -19835,6 +19835,8 @@
       "consult": {
         "peerSessionNotice": "Sesión de par de solo lectura. Para preguntarle algo a {{peer}}, usa @@{{peer}} en el chat principal. Cerrar esta pestaña la oculta y conserva la sesión.",
         "peerSessionEnded": "La sesión de {{peer}} terminó. La próxima consulta a {{peer}} inicia una sesión nueva.",
+        "taskSessionNotice": "Solo lectura: un especialista trabaja aquí en una tarea del chat principal. Puedes detenerlo en su tarjeta de ese chat.",
+        "taskSessionEnded": "La sesión de este especialista terminó. Lo que respondió está en su tarjeta del chat principal.",
         "startFresh": "Empezar de nuevo",
         "exportTitle": "Título",
         "exportContext": "Contexto",

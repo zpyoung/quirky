@@ -4701,7 +4701,21 @@
     "fr": "Réponses de spécialistes : {{count}}",
     "ja": "担当 Agent の回答: {{count}}",
     "ko": "전문 에이전트의 답변: {{count}}",
-    "zh": "专职智能体的回答：{{count}}"
+    "zh": "专员的回答：{{count}}"
+  },
+  "session.taskSession.ended": {
+    "es": "La sesión de este especialista terminó. Lo que respondió está en su tarjeta del chat principal.",
+    "fr": "La session de ce spécialiste est terminée. Sa réponse se trouve sur sa carte dans la discussion principale.",
+    "ja": "この担当 Agent のセッションは終了しました。回答はメインのチャットのカードにあります。",
+    "ko": "이 전문 에이전트의 세션이 종료되었습니다. 답변은 메인 채팅의 카드에 있습니다.",
+    "zh": "此专员的会话已结束。它的回答在主聊天的卡片上。"
+  },
+  "session.taskSession.running": {
+    "es": "Solo lectura: un especialista trabaja aquí en una tarea del chat principal. Puedes detenerlo en su tarjeta de ese chat.",
+    "fr": "Lecture seule : un spécialiste travaille ici sur une tâche de la discussion principale. Vous pouvez l’arrêter depuis sa carte dans cette discussion.",
+    "ja": "読み取り専用です。担当 Agent がメインのチャットのタスクを 1 つ、ここで進めています。停止はメインのチャットのカードから行えます。",
+    "ko": "읽기 전용입니다. 전문 에이전트가 메인 채팅의 작업 하나를 여기서 처리하고 있습니다. 메인 채팅의 카드에서 중지할 수 있습니다.",
+    "zh": "只读：专员正在这里处理主聊天中的一项任务。你可以在主聊天的卡片上停止它。"
   },
   "session.freshStart.stop.changed": {
     "es": "El chat o un archivo que nombraste cambió desde que se mostró esto. Compruébalo de nuevo.",

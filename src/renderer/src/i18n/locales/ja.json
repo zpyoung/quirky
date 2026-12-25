@@ -19834,6 +19834,8 @@
       "consult": {
         "peerSessionNotice": "読み取り専用のピアセッションです。{{peer}} に質問するには、メインのチャットで @@{{peer}} を使ってください。このタブを閉じると非表示になり、セッションは保持されます。",
         "peerSessionEnded": "{{peer}} のセッションは終了しました。次に {{peer}} に相談すると新しいセッションが始まります。",
+        "taskSessionNotice": "読み取り専用です。担当 Agent がメインのチャットのタスクを 1 つ、ここで進めています。停止はメインのチャットのカードから行えます。",
+        "taskSessionEnded": "この担当 Agent のセッションは終了しました。回答はメインのチャットのカードにあります。",
         "startFresh": "新しく始める",
         "exportTitle": "タイトル",
         "exportContext": "背景",

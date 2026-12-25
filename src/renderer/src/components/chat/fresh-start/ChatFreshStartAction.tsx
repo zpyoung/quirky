@@ -52,7 +52,7 @@ function FreshStart({
         onClick={flow.open}
       >
         <RotateCcw aria-hidden="true" />
-        {startFreshWords()}
+        <span className="sr-only @2xl/header:not-sr-only">{startFreshWords()}</span>
       </Button>
       <FreshStartDialog
         step={step}

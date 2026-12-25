@@ -116,7 +116,7 @@ function TitleField({
 /**
  * The row above the transcript: the chat's title (click to rename when a setter is wired), its
  * ping handle, the harness and model it runs, its status, the context window in use, Claude's cache
- * timer, its pinned context, and Fork. It draws what it is given; `handle`, `context`, `undoRewind`
+ * timer, its pinned context, and Fork. In a narrow pane its actions are icons. It draws what it is given; `handle`, `context`, `undoRewind`
  * and `fork` are absent where a chat offers none.
  */
 export function ChatHeader({
@@ -173,7 +173,7 @@ export function ChatHeader({
   }, [cacheTicking])
   const turnBusy = status.kind === 'working' || status.kind === 'waiting'
   return (
-    <header className="flex min-h-10 min-w-0 items-center gap-3 border-b border-border px-3 text-xs text-muted-foreground">
+    <header className="@container/header flex min-h-10 min-w-0 items-center gap-3 border-b border-border px-3 text-xs text-muted-foreground">
       <h2 className="min-w-0 flex-1 text-sm font-semibold text-foreground">
         <TitleField title={title || agentLabel} onRename={onRename} />
       </h2>
@@ -253,7 +253,9 @@ export function ChatHeader({
           onClick={fork.run}
         >
           <GitFork aria-hidden="true" />
-          {translate('components.chat.header.fork', 'Fork')}
+          <span className="sr-only @2xl/header:not-sr-only">
+            {translate('components.chat.header.fork', 'Fork')}
+          </span>
         </Button>
       )}
       {trailing}

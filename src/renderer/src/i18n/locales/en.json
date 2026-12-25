@@ -22059,6 +22059,8 @@
       "consult": {
         "peerSessionNotice": "Read-only peer session. To ask {{peer}} something, use @@{{peer}} in the main chat. Closing this tab hides it and keeps the session.",
         "peerSessionEnded": "{{peer}}'s session ended. The next consult to {{peer}} starts a fresh session.",
+        "taskSessionNotice": "Read-only: a specialist works here on one task of the main chat. You can stop it on its card there.",
+        "taskSessionEnded": "This specialist’s session ended. What it answered is on its card in the main chat.",
         "startFresh": "Start fresh",
         "exportTitle": "Title",
         "exportContext": "Context",

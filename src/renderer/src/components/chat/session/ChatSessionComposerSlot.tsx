@@ -72,8 +72,9 @@ export function ChatSessionComposerSlot({
         notices={notices}
         peerName={peer.name}
         retired={peer.retired}
+        delegated={peer.delegated === true}
         onStartFresh={
-          consult.served && !peer.retired
+          consult.served && !peer.retired && !peer.delegated
             ? async () => {
                 if (await consult.actions.startFresh(peer.peerKey)) {
                   refreshPeer()

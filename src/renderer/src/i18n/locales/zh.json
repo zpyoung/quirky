@@ -19834,6 +19834,8 @@
       "consult": {
         "peerSessionNotice": "只读的对等方会话。要向 {{peer}} 提问,请在主聊天中使用 @@{{peer}}。关闭此标签页只会将其隐藏,会话会保留。",
         "peerSessionEnded": "{{peer}} 的会话已结束。下次咨询 {{peer}} 时会开始新的会话。",
+        "taskSessionNotice": "只读：专员正在这里处理主聊天中的一项任务。你可以在主聊天的卡片上停止它。",
+        "taskSessionEnded": "此专员的会话已结束。它的回答在主聊天的卡片上。",
         "startFresh": "重新开始",
         "exportTitle": "标题",
         "exportContext": "背景",
@@ -20125,7 +20127,7 @@
         "showLess": "收起",
         "suggested": "智能体建议的固定项：{{count}}",
         "unfinished": "未完成的工具调用：{{count}}",
-        "specialistAnswers": "专职智能体的回答：{{count}}",
+        "specialistAnswers": "专员的回答：{{count}}",
         "stop": {
           "changed": "显示此内容后，聊天或你提到的文件已更改。请重新检查。",
           "nothingAsked": "此聊天没有可继续的请求。",

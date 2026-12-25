@@ -23,6 +23,12 @@ describe('readMobilePeerSession', () => {
     })
   })
 
+  it('knows a specialist, which takes no consults', () => {
+    expect(
+      readMobilePeerSession({ leadSessionId: 'lead', name: 'Review: the limit', delegated: true })
+    ).toMatchObject({ delegated: true, retired: false })
+  })
+
   it('reads an older host, an ordinary chat or a malformed answer as not a peer', () => {
     expect(readMobilePeerSession(undefined)).toBeNull()
     expect(readMobilePeerSession(null)).toBeNull()

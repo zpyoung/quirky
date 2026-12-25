@@ -19968,6 +19968,8 @@
       "consult": {
         "peerSessionNotice": "Session de pair en lecture seule. Pour interroger {{peer}}, utilisez @@{{peer}} dans le chat principal. Fermer cet onglet le masque et conserve la session.",
         "peerSessionEnded": "La session de {{peer}} est terminée. La prochaine consultation de {{peer}} démarre une nouvelle session.",
+        "taskSessionNotice": "Lecture seule : un spécialiste travaille ici sur une tâche du chat principal. Vous pouvez l’arrêter depuis sa carte dans ce chat.",
+        "taskSessionEnded": "La session de ce spécialiste est terminée. Sa réponse se trouve sur sa carte dans le chat principal.",
         "startFresh": "Repartir de zéro",
         "exportTitle": "Titre",
         "exportContext": "Contexte",

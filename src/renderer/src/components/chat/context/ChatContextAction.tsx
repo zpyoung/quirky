@@ -110,7 +110,9 @@ export function ChatContextAction({
           title={translate('components.chat.context.open', 'Pin context and see what was sent')}
         >
           <Pin aria-hidden="true" />
-          {translate('components.chat.context.button', 'Context')}
+          <span className="sr-only @2xl/header:not-sr-only">
+            {translate('components.chat.context.button', 'Context')}
+          </span>
         </Button>
       </SheetTrigger>
       <SheetContent side="right" className="sm:max-w-md">
