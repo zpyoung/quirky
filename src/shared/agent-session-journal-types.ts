@@ -132,6 +132,9 @@ export type AgentJournalMessageItem = {
   /** Present on a message another agent sent through Quirky; absent, the person's. Host-written,
    *  outside every fingerprint, never sent to the provider. */
   from?: AgentMessageSource
+  /** Present on the message that carries a person's answer to a view. Host-written and outside
+   *  every fingerprint, like `from`. */
+  answersView?: { viewId: string }
   /** Written on reasoning rows. ABSENT MEANS UNKNOWN — an older host, or a row from before the
    *  field — and never reads as live. The row's `observedAt` is when it started. */
   state?: AgentJournalMessageState
@@ -166,6 +169,8 @@ export type AgentJournalToolCallItem = NativeChatToolMetadata & {
 export type AgentJournalDiffItem = {
   kind: 'diff'
   path: string
+  /** Every file of a change to several, whose `path` may be only their count. */
+  paths?: string[]
   patch: AgentJournalBoundedPayload
 }
 

@@ -16,13 +16,10 @@ import { getStructuredAgentSessionHost } from '../../../native-chat/agent-sessio
 import type { ChatAuthority } from '../../../native-chat/workflows/chat-engine'
 import { scratch } from '../../../native-chat/workflows/chat-host'
 import { readWorkflowScratchText } from '../../../native-chat/workflows/workflow-scratch'
-import {
-  hasRuntimePairedProvenance,
-  hasUserTransportProvenance
-} from '../user-transport-provenance'
 import { AgentLaunch } from '../../../../shared/rpc-contract/agent-launch-params'
 import { getRepoIdFromWorktreeId } from '../../../../shared/worktree/id'
 import { defineMethod, type RpcContext } from '../core'
+import { requireChatOwner } from './chat-owner-caller'
 import { refuseStaleOwnerFence } from './structured-agent-session-owner-fence'
 import { requireInstalledStructuredHost } from './structured-agent-session-gate'
 
@@ -69,13 +66,7 @@ function agentLaunchFor(ctx: RpcContext): WorkflowLaunch {
 }
 
 export function verifyWorkflowOwner(ctx: RpcContext) {
-  if (
-    ctx.orchestrationCaller ||
-    (!hasUserTransportProvenance(ctx.caller, ctx.clientKind) &&
-      !hasRuntimePairedProvenance(ctx.caller, ctx.clientKind))
-  ) {
-    throw new LedgerError('unauthorized', 'Only the owner can do this')
-  }
+  requireChatOwner(ctx)
   if (ctx.clientKind !== undefined && !ctx.clientCapabilities?.includes(CHAT_WORKFLOW_CAPABILITY)) {
     throw new LedgerError('unsupported', 'Update your client to access chat workflows')
   }

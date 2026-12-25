@@ -7,6 +7,7 @@ import { AGENT_JOURNAL_THREAD_SCOPE } from '../../../shared/agent-session-journa
 import { codexProviderHandle } from '../../../shared/agent-session-provider-handle-encoding'
 import { createTrackedJournalOpener } from '../agent-session-journal/journal-host-database-test-support'
 import type { AgentSessionJournal } from '../agent-session-journal/journal-store'
+import { createReportViews } from './structured-agent-session-report-views'
 import { StructuredAgentSessionVisuals, visualIdentity } from './structured-agent-session-visuals'
 
 const VIEW = 'view-1'
@@ -44,8 +45,7 @@ const openJournal = (sessionId: string): Promise<AgentSessionJournal> =>
   })
 
 function reportsOf(journal: AgentSessionJournal, canWrite = () => true) {
-  const visuals = new StructuredAgentSessionVisuals({ fence: () => 1, canWrite })
-  const views = visuals.reportViews('chat', async () => journal)
+  const views = createReportViews({ fence: () => 1, canWrite, journal: async () => journal })
   return {
     ...views,
     show: (signal = new AbortController().signal, viewId = VIEW) =>

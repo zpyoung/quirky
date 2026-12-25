@@ -26,7 +26,7 @@ import {
   createTrackedJournalOpener,
   openTestJournalHostDatabase
 } from '../../native-chat/agent-session-journal/journal-host-database-test-support'
-import { StructuredAgentSessionVisuals } from '../../native-chat/agent-session-wire/structured-agent-session-visuals'
+import { createReportViews } from '../../native-chat/agent-session-wire/structured-agent-session-report-views'
 import { HarnessBridge } from './harness-bridge'
 import { HarnessBridgeRecords } from './harness-bridge-records'
 import { listenForHarnessExtension } from './harness-bridge-socket'
@@ -132,14 +132,14 @@ async function openHost(modules = ['run-summary']) {
     now: () => 1,
     mintEpoch: () => 'epoch-1'
   })
-  const visuals = new StructuredAgentSessionVisuals({ fence: () => 1 })
   const records = new HarnessBridgeRecords(() => database)
   const bridge = new HarnessBridge({
     scope: { host: 'local', workspace: 'folder-1', session: 'chat-1', generation: 'process-1' },
     enabled: () => on,
     modules: [runSummary, present],
     records,
-    views: () => visuals.reportViews('chat-1', async () => journal),
+    views: () =>
+      createReportViews({ fence: () => 1, canWrite: () => true, journal: async () => journal }),
     verifyExtension: () => true,
     onRefused: () => {},
     onAbsent: () => {},

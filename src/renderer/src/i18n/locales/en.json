@@ -1372,7 +1372,21 @@
     "taskCreate": "Create workspace",
     "taskSearchLoading": "Searching tasks…",
     "taskSearchFailed": "Some task sources could not be searched",
-    "taskSearchRetry": "Retry"
+    "taskSearchRetry": "Retry",
+    "pluginSearchLoading": "Searching plugins…",
+    "pluginSearchFailed": "Some hosts could not be searched",
+    "pluginSearchNeedsWorkspace": "Open a workspace on {{value0}} first, then try again.",
+    "pluginSearchUnavailable": "{{value0}} can no longer open this result.",
+    "pluginMatch": {
+      "use": "In “{{value0}}”: {{value1}}",
+      "address": "Address: {{value0}}",
+      "text": "Text: {{value0}}",
+      "note": "Note: {{value0}}"
+    },
+    "pluginUse": {
+      "curated": "In {{value0}}",
+      "observed": "Used by {{value0}}"
+    }
   },
   "auto": {
     "githubDraftImages": {

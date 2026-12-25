@@ -39,7 +39,7 @@ function createPiRpcAdapter(
       chatContext: new ChatContext(() => context.journalDatabase, deps.contextResources),
       checkPlan: (sessionId) => context.host()?.checkPlan.of(sessionId) ?? null,
       capabilities,
-      reportViews: (sessionId) => context.host()?.reportViews(sessionId) ?? null
+      reportViews: (sessionId) => context.host()?.views.reports(sessionId) ?? null
     },
     ...(profile ? { profile } : {}),
     ...(deps.openPiConnection ? { openConnection: deps.openPiConnection } : {}),

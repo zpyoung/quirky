@@ -5,7 +5,7 @@ import { createRichMarkdownEditorScope } from './document-scope'
 import { listMarkdown } from './html-list-markdown'
 import { markdownToHtml } from './markdown-to-html'
 import { RICH_MARKDOWN_EDITOR_MARKUP } from './document-markup'
-import { currentMarkdown } from './editor-content'
+import { currentMarkdown, setMarkdown } from './editor-content'
 import { startEditorSurface } from './editor-surface'
 
 /** Renders into a real surface; the serializer reads DOM a shaped stand-in could not fake. */
@@ -34,6 +34,25 @@ const webkitItem = (text: string) =>
   `<li><span style="font-family: var(--font-sans);">${text}</span><br></li>`
 
 const lines = (...rows: string[]) => rows.join('\n')
+
+/** Loads a note the way the host does, which is what lets untouched blocks save as they were. */
+function loaded(markdown: string) {
+  const { scope, editor } = surface('')
+  setMarkdown(scope, markdown, 1)
+  return { scope, editor }
+}
+
+function retype(editor: HTMLElement, from: string, to: string) {
+  const walker = document.createTreeWalker(editor, NodeFilter.SHOW_TEXT)
+  while (walker.nextNode()) {
+    const text = walker.currentNode
+    if (text.textContent?.includes(from)) {
+      text.textContent = text.textContent.replace(from, to)
+      return
+    }
+  }
+  throw new Error(`The surface does not show ${from}`)
+}
 
 describe('the editor document, from markdown and back', () => {
   it('preserves backslash-escaped emphasis markers and recognizes marks after an even escape', () => {
@@ -242,5 +261,107 @@ describe('the editor document, from markdown and back', () => {
     expect(editor.querySelector('blockquote pre code')?.textContent).toBe('a < b && c > d')
     expect(editor.querySelector('a[title]')?.getAttribute('href')).toBe('https://example.com/doc')
     expect(currentMarkdown(scope)).toBe(markdown)
+  })
+})
+
+describe('a note edited in one place', () => {
+  const note = lines(
+    '',
+    'Setext title',
+    '===',
+    '',
+    '',
+    '* wrapped item',
+    '  goes on here',
+    '* next item',
+    '',
+    '1) step',
+    '',
+    '   second paragraph',
+    '2) last step',
+    'lazy line',
+    '',
+    '    def a():',
+    '',
+    '        return 1',
+    '',
+    'Middle _text_',
+    '',
+    '~~~py',
+    'first',
+    '',
+    '',
+    '    indented',
+    '~~~',
+    '| left | right |',
+    '|:-----|------:|',
+    '| 1    |     2 |',
+    '',
+    ''
+  )
+
+  it.each(['\n', '\r\n'])(
+    'saves every other block as the file had it, with %j line ends',
+    (eol) => {
+      const markdown = note.replaceAll('\n', eol)
+      const { scope, editor } = loaded(markdown)
+      expect(currentMarkdown(scope)).toBe(markdown)
+      retype(editor, 'Middle', 'Edited')
+      expect(currentMarkdown(scope)).toBe(markdown.replace('Middle _text_', 'Edited *text*'))
+    }
+  )
+
+  it('keeps wrapped lines and paragraphs inside the items of the list being edited', () => {
+    const markdown = lines(
+      '1. wrapped step',
+      '   goes on **here',
+      '   and here**<br />after a break',
+      '',
+      '   second paragraph',
+      '   - child',
+      '     goes on too',
+      '2. next step'
+    )
+    const { scope, editor } = loaded(markdown)
+    expect(editor.children).toHaveLength(1)
+    retype(editor, 'next step', 'edited step')
+    expect(currentMarkdown(scope)).toBe(markdown.replace('next step', 'edited step'))
+  })
+
+  it('saves a ticked task without changing the wrapped task beside it', () => {
+    const { scope, editor } = loaded(lines('- [ ] wrapped task', '  goes on here', '- [ ] next'))
+    editor.querySelectorAll('input')[1]!.checked = true
+    expect(currentMarkdown(scope)).toBe(lines('- [ ] wrapped task', '  goes on here', '- [x] next'))
+  })
+
+  it('shows indented and tilde-fenced code as code, and saves an edit to it as code', () => {
+    const { scope, editor } = loaded(
+      lines('    def a():', '        return 1', '', '~~~py', 'x', '~~~', '', 'end')
+    )
+    expect(Array.from(editor.querySelectorAll('pre'), (block) => block.textContent)).toEqual([
+      'def a():\n    return 1',
+      'x'
+    ])
+    retype(editor, 'return 1', 'return 2')
+    expect(currentMarkdown(scope)).toBe(
+      lines('```', 'def a():', '    return 2', '```', '', '~~~py', 'x', '~~~', '', 'end')
+    )
+  })
+
+  it('does not turn the text of a nested item into code when its list is deleted', () => {
+    const markdown = lines('- a', '  - b', '    - c', '', '  under a', '', '    under b', '', 'end')
+    const { scope, editor } = loaded(markdown)
+    expect(editor.querySelector('pre')).toBeNull()
+    expect(currentMarkdown(scope)).toBe(markdown)
+    editor.querySelector('ul')!.remove()
+    editor.querySelector('p')!.remove()
+    expect(currentMarkdown(scope)).toBe(lines('under b', '', 'end'))
+  })
+
+  it('keeps an edited paragraph apart from the table right above it', () => {
+    const table = lines('| a |', '| --- |', '| 1 |')
+    const { scope, editor } = loaded(lines(table, 'tail'))
+    retype(editor, 'tail', 'one | two')
+    expect(currentMarkdown(scope)).toBe(lines(table, '', 'one | two'))
   })
 })

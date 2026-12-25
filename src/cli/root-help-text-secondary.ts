@@ -113,7 +113,7 @@ export const ROOT_HELP_TEXT_SECONDARY = [
   '  quirky repo list [--json]',
   '  quirky repo add --path <path> [--json]',
   '  quirky repo show --repo <selector> [--json]',
-  '  quirky repo set --repo <selector> --external-worktree-visibility show|hide|inherit [--json]',
+  '  quirky repo set --repo <selector> [--external-worktree-visibility show|hide|inherit] [--tag <name>]... [--untag <name>]... [--json]',
   '  quirky repo set-base-ref --repo <selector> --ref <ref> [--json]',
   '  quirky repo search-refs --repo <selector> --query <text> [--limit <n>] [--json]',
   '',

@@ -150,6 +150,16 @@ export const WORK_METHODS = [
   },
   { method: 'agentSession.view.close', params: { envelope: envelope(), viewId: 'view-1' } },
   {
+    method: 'agentSession.view.reply',
+    params: {
+      envelope: envelope(),
+      viewId: 'view-1',
+      expectedVersion: 1,
+      actionId: 'keep',
+      values: {}
+    }
+  },
+  {
     method: 'agentSession.workflow.act',
     params: {
       envelope: envelope(),

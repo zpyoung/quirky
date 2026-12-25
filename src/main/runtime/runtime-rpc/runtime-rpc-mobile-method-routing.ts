@@ -201,6 +201,8 @@ export const EXECUTION_HOST_METHODS = [
   'orchestration.workerChatTouch',
   'orchestration.workerAutoClose',
   'orchestration.workerKeepOpen',
+  // The plugin runs beside the project it reads, and the host checks this phone's grant for both.
+  'plugins.readProvider',
   'plugins.workflowCatalog',
   'plugins.workflowChanges',
   'plugins.mobile.catalog',

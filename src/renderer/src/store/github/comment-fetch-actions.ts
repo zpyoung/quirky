@@ -43,6 +43,9 @@ export const createCommentFetchActions = (
     if (!options?.force && isFresh(cached)) {
       return cached.data ?? []
     }
+    if (cached?.data) {
+      options?.onStaleCache?.(cached.data)
+    }
 
     const inflightRequest = inflightCommentsRequests.get(cacheKey)
     if (inflightRequest) {
@@ -51,49 +54,44 @@ export const createCommentFetchActions = (
 
     const postedComments: PRComment[] = []
     const request = (async () => {
-      try {
-        const requestContext = getGitHubWorkItemRequestContext(
-          get(),
-          getGitHubSourceTarget(get(), repo, options?.sourceContext),
-          repoId ?? repoPath,
-          repoPath,
-          options?.sourceContext,
-          repo
+      const requestContext = getGitHubWorkItemRequestContext(
+        get(),
+        getGitHubSourceTarget(get(), repo, options?.sourceContext),
+        repoId ?? repoPath,
+        repoPath,
+        options?.sourceContext,
+        repo
+      )
+      const route = gitHubRequestRoute(requestContext, options?.sourceContext)
+      let comments: PRComment[] = await callRuntimeRpc<PRComment[]>(
+        route.target,
+        'github.prComments',
+        {
+          ...route.repoParams,
+          prNumber,
+          prRepo: options?.prRepo ?? null,
+          noCache: options?.force
+        },
+        { timeoutMs: 30_000 }
+      )
+      if (postedComments.length > 0) {
+        const currentById = new Map(
+          (get().commentsCache[cacheKey]?.data ?? []).map((comment) => [comment.id, comment])
         )
-        const route = gitHubRequestRoute(requestContext, options?.sourceContext)
-        let comments: PRComment[] = await callRuntimeRpc<PRComment[]>(
-          route.target,
-          'github.prComments',
-          {
-            ...route.repoParams,
-            prNumber,
-            prRepo: options?.prRepo ?? null,
-            noCache: options?.force
-          },
-          { timeoutMs: 30_000 }
-        )
-        if (postedComments.length > 0) {
-          const currentById = new Map(
-            (get().commentsCache[cacheKey]?.data ?? []).map((comment) => [comment.id, comment])
-          )
-          for (const posted of postedComments) {
-            comments = mergePRCommentIntoList(comments, currentById.get(posted.id) ?? posted)
-          }
+        for (const posted of postedComments) {
+          comments = mergePRCommentIntoList(comments, currentById.get(posted.id) ?? posted)
         }
-        set((s) => ({
-          commentsCache: withBoundedCacheEntry(s.commentsCache, cacheKey, {
-            data: comments,
-            fetchedAt: Date.now()
-          })
-        }))
-        return comments
-      } catch (err) {
-        console.error('Failed to fetch PR comments:', err)
-        return get().commentsCache[cacheKey]?.data ?? []
-      } finally {
-        inflightCommentsRequests.delete(cacheKey)
       }
-    })()
+      set((s) => ({
+        commentsCache: withBoundedCacheEntry(s.commentsCache, cacheKey, {
+          data: comments,
+          fetchedAt: Date.now()
+        })
+      }))
+      return comments
+    })().finally(() => {
+      inflightCommentsRequests.delete(cacheKey)
+    })
 
     inflightCommentsRequests.set(cacheKey, { promise: request, postedComments })
     return request

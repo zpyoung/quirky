@@ -2,7 +2,12 @@ import { mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { createPluginExtensionRegistry } from '../../shared/plugins/plugin-extension-registry'
+import { BUILD_RESOURCE_DECLARATION } from '../../packages/plugin-sdk/live-resources-fixtures'
+import {
+  createPluginExtensionRegistry,
+  PLUGIN_COMMAND_EXTENSION_POINT,
+  type PluginExtensionRegistry
+} from '../../shared/plugins/plugin-extension-registry'
 import { pluginManifestSchema } from '../../shared/plugins/plugin-manifest'
 import type { PluginContentVerifier } from './plugin-content-integrity'
 import type { ValidDiscoveredPlugin } from './plugin-discovery'
@@ -64,13 +69,14 @@ function controller(options: {
   verify: () => Promise<void>
   isApproved: () => boolean
   logs?: PluginLogBuffer
+  registry?: PluginExtensionRegistry
   onStateChanged?: (pluginKey: string) => void
 }): PluginWorkerController {
   return new PluginWorkerController({
     entryPath: '/host-entry.js',
     profileDirectory: '/profile',
     workerFactory: options.factory,
-    registry: createPluginExtensionRegistry(),
+    registry: options.registry ?? createPluginExtensionRegistry(),
     contentVerifier: { verify: options.verify } as unknown as PluginContentVerifier,
     capabilities: () => (options.isApproved() ? [] : null),
     isCurrentApproved: () => options.isApproved(),
@@ -260,6 +266,42 @@ describe('PluginWorkerController activation authority', () => {
       'registered undeclared command tasks'
     )
     expect(startedWorker.dispose).toHaveBeenCalledOnce()
+    await subject.dispose()
+  })
+
+  it('runs a live resource handler read-only and never offers it as a command', async () => {
+    const base = await plugin()
+    const { handler } = BUILD_RESOURCE_DECLARATION
+    const subjectPlugin: ValidDiscoveredPlugin = {
+      ...base,
+      manifest: pluginManifestSchema.parse({
+        ...base.manifest,
+        pluginApi: 2,
+        requires: { commands: 1, projects: 1, invocation: 1, liveResources: 1 },
+        capabilities: [{ kind: 'projects:read' }, { kind: 'liveResources:provide' }],
+        contributes: {
+          commands: [{ id: 'run', title: 'Run' }],
+          liveResources: [BUILD_RESOURCE_DECLARATION]
+        }
+      })
+    }
+    const registry = createPluginExtensionRegistry()
+    const factory = vi.fn<PluginWorkerFactory>().mockResolvedValue(worker(['run', handler]))
+    const subject = controller({
+      factory,
+      registry,
+      verify: async () => undefined,
+      isApproved: () => true
+    })
+
+    await subject.ensure(subjectPlugin)
+    expect(factory.mock.calls[0]?.[0].prepare).toMatchObject({
+      commands: [handler, 'run'],
+      readOnly: [handler]
+    })
+    expect(
+      registry.resolveAll(PLUGIN_COMMAND_EXTENSION_POINT).map(({ providerId }) => providerId)
+    ).toEqual(['run'])
     await subject.dispose()
   })
 })

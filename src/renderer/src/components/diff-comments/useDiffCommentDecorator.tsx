@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { editor as monacoEditor } from 'monaco-editor'
 import { createRoot, type Root } from 'react-dom/client'
 import { getCommentBodyLayoutLineCount } from '@/lib/comment-body-line-count'
@@ -11,6 +11,7 @@ import { installDiffCommentAddNoteShortcut } from './diff-comment-add-note-short
 import { installDiffCommentZoneMouseDownStopper } from './diff-comment-zone-mouse-events'
 import { getRenderSignature, renderDiffCommentZoneCard } from './diff-comment-zone-card'
 import type { DecoratedDiffComment } from './decorated-diff-comment'
+import { DiffCommentOpenEdits } from './diff-comment-open-edits'
 import {
   resizeDiffCommentZone,
   ZONE_CHROME_PX,
@@ -19,6 +20,7 @@ import {
   type ZoneEntry
 } from './diff-comment-view-zone-entry'
 import type { DiffCommentLineRange, DiffCommentLineTarget } from './diff-comment-line-range'
+import type { DiffCommentDraftSlot } from './diff-comment-draft-slot'
 import { useDiffCommentDraftZone, type DiffCommentDraft } from './diff-comment-draft-zone'
 
 export type { DiffCommentDraft }
@@ -45,9 +47,13 @@ type DecoratorArgs = {
   draftSubmitLabel?: string
   canOpenDraft?: boolean
   onAddCommentClick?: (args: { lineNumber: number; startLine?: number; top: number }) => void
+  // Held above a diff that remounts, so an unsaved new note survives it.
+  draftSlot?: DiffCommentDraftSlot
   onDeleteComment: (commentId: string) => void
   // Present only on surfaces that allow editing (local diffs); PR review notes are remote and can't be edited here.
   onUpdateComment?: (commentId: string, body: string) => Promise<boolean>
+  // Pass one from above when the surface remounts this hook on a content change.
+  openEdits?: DiffCommentOpenEdits
   formatCommentPrompt?: (comment: DecoratedDiffComment) => string
   // Pending scroll-to-note id from the sidebar; decorator reveals the line and acks so the same id can be re-requested later.
   pendingScrollCommentId?: string | null
@@ -69,8 +75,10 @@ export function useDiffCommentDecorator({
   draftSubmitLabel,
   canOpenDraft,
   onAddCommentClick,
+  draftSlot,
   onDeleteComment,
   onUpdateComment,
+  openEdits: callerOpenEdits,
   formatCommentPrompt,
   pendingScrollCommentId,
   onPendingScrollConsumed
@@ -87,6 +95,8 @@ export function useDiffCommentDecorator({
   }, [])
   // One React root per view zone: body updates re-render into it so Monaco's zone DOM stays put and only the card contents change.
   const zonesRef = useRef<Map<string, ZoneEntry>>(new Map())
+  const [ownOpenEdits] = useState(() => new DiffCommentOpenEdits())
+  const openEdits = callerOpenEdits ?? ownOpenEdits
   // Pending scroll-to-note comment id; a ref (not state) so the request survives renders while we wait for layout.
   const pendingScrollRef = useRef<string | null>(null)
   // Stash the diff-zones effect's scrollToZone closure so the request-effect can invoke the latest version.
@@ -108,7 +118,8 @@ export function useDiffCommentDecorator({
     draftPlaceholder,
     draftSubmitLabel,
     canOpenDraft,
-    onAddCommentClick
+    onAddCommentClick,
+    draftSlot
   })
 
   const cancelScrollToZoneFrame = useCallback((): void => {
@@ -301,6 +312,7 @@ export function useDiffCommentDecorator({
         activeGroupId,
         formatCommentPrompt,
         resizeZone,
+        openEdits,
         onDeleteCommentRef,
         onUpdateCommentRef
       })
@@ -314,6 +326,7 @@ export function useDiffCommentDecorator({
           entry.disposeMouseDownStopper()
           rootsToUnmount.push(entry.root)
           zones.delete(commentId)
+          openEdits.discard(commentId)
           // Comment deleted: drop any pending scroll request so a future zone reusing the id can't pick up a stale request.
           if (pendingScrollRef.current === commentId) {
             pendingScrollRef.current = null
@@ -401,6 +414,7 @@ export function useDiffCommentDecorator({
     filePath,
     formatCommentPrompt,
     monacoModelIdentity,
+    openEdits,
     worktreeId
   ])
 

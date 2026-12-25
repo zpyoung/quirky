@@ -10,6 +10,10 @@ import {
 } from '../../../../shared/worktree/workspace-kinds'
 import { isWorkspaceOwnedBySomeoneElse } from '../../../../shared/workspace-creator-visibility'
 import { parseWorkspaceKey } from '../../../../shared/workspace-scope'
+import {
+  DIRECT_TAGS_ONLY,
+  type WorkspaceTagReader
+} from '../../../../shared/worktree-tags/inherited-tags'
 import type { Worktree } from '../../../../shared/worktree/types'
 import { getWorktreeHostIdentity } from '../../../../shared/worktree/host-qualified-identity'
 import { isInactiveWorkspace } from '@/lib/worktree-activity-state'
@@ -29,6 +33,8 @@ export type DesktopWorkspaceRowFactInputs = {
   showArchivedWorkspaces?: boolean
   /** Host-qualified keys the list is limited to; the Needs you view's members. Null means no limit. */
   onlyWorktreeKeys?: ReadonlySet<string> | null
+  /** Reads own and inherited tags; without it a row matches only its own. */
+  workspaceTags?: WorkspaceTagReader
 }
 
 /** The desktop's answers to the Workspace options filters, read off its own worktrees and tabs. */
@@ -40,7 +46,7 @@ export function buildDesktopWorkspaceRowFactReader(
       (worktree.isArchived && inputs.showArchivedWorkspaces !== true) ||
       (inputs.onlyWorktreeKeys != null &&
         !inputs.onlyWorktreeKeys.has(getWorktreeHostIdentity(worktree))),
-    tags: (worktree) => worktree.tags,
+    tags: (inputs.workspaceTags ?? DIRECT_TAGS_ONLY).tagsOfWorktree,
     isFolderWorkspace: (worktree) => parseWorkspaceKey(worktree.id)?.type === 'folder',
     repoId: (worktree) => worktree.repoId,
     hostId: (worktree) => {

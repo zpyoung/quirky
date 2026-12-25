@@ -25,7 +25,10 @@ import {
   retentionTitle
 } from '../ledger/ledger-retention-notice-copy'
 import { countOpenRepoTerminalTabs } from '@/store/repos/repo-removal'
-import { getRecipeVmSshTargetForHost } from '@/lib/recipe-vm-managed-host'
+import {
+  getPairedRecipeVmEnvironmentId,
+  getRecipeVmSshTargetForHost
+} from '@/lib/recipe-vm-managed-host'
 
 // Why: interpolated into the sentence so locales control where the name sits;
 // U+0000 cannot appear in a real project name, so the split is unambiguous.
@@ -77,6 +80,7 @@ const RemoveFolderDialog = React.memo(function RemoveFolderDialog() {
   const onRecipeVmServer = useAppStore(
     (s) =>
       getRecipeVmSshTargetForHost(s.runtimeEnvironments, hostId) !== null ||
+      getPairedRecipeVmEnvironmentId(s.runtimeEnvironments, hostId) !== null ||
       (s.worktreesByRepo[repoId] ?? []).some(
         (worktree) =>
           worktree.hostId === hostId && worktree.ephemeralVmCheckoutMode === 'provisioned-root'

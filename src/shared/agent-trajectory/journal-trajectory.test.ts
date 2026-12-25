@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest'
 import { claudeApiRetryRowBody } from '../../main/claude/claude-api-retry-row'
 import { codexProviderRetryRowBody } from '../../main/codex/codex-provider-retry-row'
 import { codexStreamingJournalItem } from '../../main/codex/codex-structured-item-translation'
+import { codexApprovalItem } from '../../main/codex/codex-structured-prompt-items'
+import { CODEX_COMMAND_APPROVAL_METHOD } from '../../main/codex/codex-structured-prompt-replies'
 import { interruptedCodexItemBody } from '../../main/codex/codex-unfinished-item-body'
 import {
   createMemoryTrajectory,
@@ -9,7 +11,7 @@ import {
   type TrajectoryEvent
 } from '../../packages/plugin-sdk/trajectory'
 import type { AgentJournalItemBody, AgentJournalRenderItem } from '../agent-session-journal-types'
-import type { AgentJournalSwitchItem } from '../agent-session-switch-item'
+import { rewindUndoItemIdentity, type AgentJournalSwitchItem } from '../agent-session-switch-item'
 import { FIXTURE_CHAT, FixtureJournal } from './journal-conformance-fixtures'
 import { firstJournalAttempt, journalAttemptAt, readJournalTrajectory } from './journal-trajectory'
 import {
@@ -220,6 +222,29 @@ describe('lineage', () => {
     expect(attemptsOfTurns(later)).not.toContain(FIRST)
   })
 
+  it('forgets a switch whose row became the reason it failed', () => {
+    const journal = new FixtureJournal('codex')
+    workedTurn(journal, 'turn-1', 'call-1')
+    const row = own('switch:1')
+    journal.write(row, switchBody('codex', 'claude'))
+    const before = journal.items
+    const { lineage } = read(before)
+    journal.write(row, {
+      kind: 'status',
+      text: "Couldn't start Claude: not signed in. The chat stays on Codex.",
+      tone: 'error'
+    })
+    workedTurn(journal, 'turn-2', 'call-2')
+
+    const later = read(revisedSince(journal, before), { history: { from: 'lineage', lineage } })
+    const whole = read(journal.items)
+    expect(attemptsOfTurns(later)).toEqual([FIRST])
+    expect(whole.events).toEqual(expect.arrayContaining(later.events))
+    expect(later.lineage.stretches.map(({ key }) => key)).toEqual(
+      whole.lineage.stretches.map(({ key }) => key)
+    )
+  })
+
   it('places a late row where it began, not where the chat is now', () => {
     const journal = new FixtureJournal('codex')
     const turn = journal.turn('turn-1', { state: 'running' })
@@ -369,7 +394,7 @@ describe('lineage', () => {
     const kept = workedTurn(journal, 'turn-1', 'call-1')
     workedTurn(journal, 'turn-2', 'call-2')
     const undone = journal.write(
-      own('rewind-undo:operation-1'),
+      rewindUndoItemIdentity('operation-1'),
       switchBody('codex', 'codex', { origin: 'rewind' })
     )
     workedTurn(journal, 'turn-3', 'call-3')
@@ -767,6 +792,40 @@ describe('what a row proves', () => {
       { type: 'intervention', action: 'approve' }
     ])
     expect(result.gaps).toEqual([{ reason: 'unplaced_answer', count: 1 }])
+  })
+})
+
+describe('answers to a Codex approval', () => {
+  it('tells a stop, which ends the turn, from a denial', () => {
+    const journal = new FixtureJournal('codex')
+    const turn = journal.turn('turn-1', { state: 'running' })
+    const approval = codexApprovalItem({
+      method: CODEX_COMMAND_APPROVAL_METHOD,
+      params: {},
+      detail: null
+    })
+    for (const { id } of approval.options) {
+      journal.write(
+        own(id),
+        {
+          ...approval,
+          resolution: {
+            state: 'resolved',
+            selectedOptionId: id,
+            resolvedBy: 'client',
+            resolvedAt: 1
+          }
+        },
+        inTurn(turn)
+      )
+    }
+    journal.turn('turn-1', { state: 'interrupted', outcome: 'cancellation' })
+    const { events, gaps } = read(journal.items)
+    const answers = events.filter((event) => event.type === 'intervention')
+    expect(answers.map(({ action }) => action)).toEqual(['approve', 'approve', 'deny', 'stop'])
+    const end = events.find(({ type }) => type === 'settlement')
+    expect(answers.at(-1)?.scope).toEqual(end?.scope)
+    expect(gaps).toEqual([])
   })
 })
 

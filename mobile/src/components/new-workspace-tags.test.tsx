@@ -5,7 +5,10 @@ import { setCachedRepos } from '../cache/repo-cache'
 import { mountTreeAsync } from '../test-support/mounted-react'
 import { rpcOk, rpcTestClient } from '../test-support/rpc-test-client'
 import type { HostStatusGates } from '../transport/host-status-gates'
-import { WORKTREE_TAGS_RUNTIME_CAPABILITY } from '../../../src/shared/worktree-runtime-capabilities'
+import {
+  PROJECT_TAGS_RUNTIME_CAPABILITY,
+  WORKTREE_TAGS_RUNTIME_CAPABILITY
+} from '../../../src/shared/worktree-runtime-capabilities'
 import { HostStatusGatesContext } from './host-protocol-gates-context'
 import { NewFolderWorkspaceForm } from './NewFolderWorkspaceForm'
 import { NewWorktreeModal } from './NewWorktreeModal'
@@ -113,6 +116,12 @@ const gitHost = {
   'worktree.create': { worktree: { id: 'wt-1', tags: ['Backend', 'Phone'] } }
 }
 
+const inheritedLines = (renderer: ReactTestRenderer) =>
+  renderer.root
+    .findAll((node) => String(node.type) === 'Text')
+    .flatMap((node) => node.props.children)
+    .filter((text) => typeof text === 'string' && text.startsWith('Inherited from'))
+
 describe('tags on the phone’s create forms', () => {
   beforeEach(() => {
     setCachedRepos('host-1', [repo])
@@ -150,6 +159,61 @@ describe('tags on the phone’s create forms', () => {
     })
     expect(requests(client, 'worktree.set')).toHaveLength(0)
     expect(onCreated).toHaveBeenCalledWith('wt-1', expect.any(String), undefined)
+  })
+
+  it('names the tags a worktree inherits from its project and every group around it', async () => {
+    const tagged = { ...repo, tags: ['Service'], projectGroupId: 'group-1' }
+    const client = hostClient({
+      ...gitHost,
+      'repo.list': { repos: [tagged] },
+      'projectGroup.list': {
+        groups: [
+          { ...group, tags: ['Backend'], parentGroupId: 'org' },
+          { ...group, id: 'org', name: 'Org', parentPath: null, tags: ['Company'] }
+        ]
+      }
+    })
+    const renderer = await open(
+      modal(client, [WORKTREE_TAGS_RUNTIME_CAPABILITY, PROJECT_TAGS_RUNTIME_CAPABILITY]).element
+    )
+    await press(renderer, 'Advanced')
+    expect(inheritedLines(renderer)).toEqual([
+      'Inherited from its project or group: Service, Backend, Company'
+    ])
+
+    await press(renderer, 'Backend')
+    expect(inheritedLines(renderer)).toEqual([
+      'Inherited from its project or group: Service, Company'
+    ])
+    await press(renderer, 'Create worktree')
+    expect(requests(client, 'worktree.create')[0]?.[1]).toMatchObject({ tags: ['Backend'] })
+  })
+
+  it('names the tags a folder workspace inherits, a parent group without a folder included', async () => {
+    const client = hostClient({
+      'projectGroup.list': {
+        groups: [
+          { ...group, parentGroupId: 'org' },
+          { ...group, id: 'org', name: 'Org', parentPath: null, tags: ['Company'] }
+        ]
+      },
+      'worktreeTag.list': { tags: [{ name: 'Company' }] }
+    })
+    const renderer = await open(
+      createElement(NewFolderWorkspaceForm, {
+        client,
+        capabilities: [WORKTREE_TAGS_RUNTIME_CAPABILITY],
+        onClose: () => {},
+        onCreated: () => {},
+        onBusyChange: () => {}
+      })
+    )
+    const radios = pressables(renderer).filter((node) => node.props.accessibilityRole === 'radio')
+    expect(radios).toHaveLength(1)
+    expect(inheritedLines(renderer)).toEqual([])
+    act(() => radios[0]!.props.onPress())
+    await settle()
+    expect(inheritedLines(renderer)).toEqual(['Inherited from its project or group: Company'])
   })
 
   it('neither offers nor asks for tags on a host that has none', async () => {

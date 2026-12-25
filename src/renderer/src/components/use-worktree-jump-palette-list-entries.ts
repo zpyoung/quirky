@@ -17,9 +17,11 @@ import type { WorktreeJumpPaletteWorktrees } from './use-worktree-jump-palette-w
 import type { WorktreeJumpPaletteLocalState } from './use-worktree-jump-palette-local-state'
 
 import type { WorktreeJumpPaletteTaskSearch } from './use-worktree-jump-palette-task-search'
+import type { WorktreeJumpPalettePluginSearch } from './use-worktree-jump-palette-plugin-search'
 
 type WorktreeJumpPaletteListEntriesInput = WorktreeJumpPaletteSections &
   Pick<WorktreeJumpPaletteTaskSearch, 'taskItems'> &
+  Pick<WorktreeJumpPalettePluginSearch, 'pluginSearchSections'> &
   Pick<WorktreeJumpPaletteWorktrees, 'hasQuery'> &
   Pick<WorktreeJumpPaletteLocalState, 'autoSelectedItemIdRef' | 'taskSourceUrl'> &
   Pick<WorktreeJumpPaletteSections, 'middleLeadsSections' | 'handleExpandSection'>
@@ -33,7 +35,8 @@ export function useWorktreeJumpPaletteListEntries({
   taskSourceUrl,
   handleExpandSection,
   middleLeadsSections,
-  taskItems
+  taskItems,
+  pluginSearchSections
 }: WorktreeJumpPaletteListEntriesInput) {
   const listEntries = useMemo<PaletteListEntry[]>(() => {
     const entries: PaletteListEntry[] = []
@@ -78,6 +81,13 @@ export function useWorktreeJumpPaletteListEntries({
           }),
           onSeeMore
         })
+      }
+    }
+    const pushPluginResults = (): void => {
+      for (const { pluginKey, label, items, more, onSeeMore } of pluginSearchSections) {
+        entries.push({ id: `__header_plugin_${pluginKey}__`, type: 'section-header', label })
+        appendPaletteListEntries(entries, items)
+        pushOverflowHint(`__hint_plugin_${pluginKey}_overflow__`, more, onSeeMore)
       }
     }
     const showWorktreeHeader = visibleWorktreeItems.length > 0
@@ -177,6 +187,7 @@ export function useWorktreeJumpPaletteListEntries({
       if (browserNavigationItem) {
         entries.push(browserNavigationItem)
       }
+      pushPluginResults()
       return entries
     }
     if (!hasQuery) {
@@ -236,6 +247,7 @@ export function useWorktreeJumpPaletteListEntries({
       )
       pushProjectAndMiddleSections()
       pushTasks()
+      pushPluginResults()
       if (showCreateAction) {
         entries.push({ id: CREATE_WORKTREE_ITEM_ID, type: 'create-worktree' })
       }
@@ -255,6 +267,7 @@ export function useWorktreeJumpPaletteListEntries({
       pushOpenTabSection()
     }
     pushTasks()
+    pushPluginResults()
     if (showCreateAction) {
       entries.push({ id: CREATE_WORKTREE_ITEM_ID, type: 'create-worktree' })
     }
@@ -267,7 +280,8 @@ export function useWorktreeJumpPaletteListEntries({
     paletteSections,
     showCreateAction,
     taskSourceUrl,
-    taskItems
+    taskItems,
+    pluginSearchSections
   ])
   const selectableItems = useMemo<PaletteItem[]>(
     () =>

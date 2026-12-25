@@ -85,7 +85,7 @@ export function fixturePlan(change: Partial<ExperimentPlan> = {}): ExperimentPla
       scoring: revision('scoring'),
       environment: fixtureDigest('environment'),
       providers: fixtureDigest('providers'),
-      resourceLimits: fixtureDigest('limits')
+      resourceLimits: null
     },
     shortlistDigest: null,
     baseline: fixtureArm('baseline'),

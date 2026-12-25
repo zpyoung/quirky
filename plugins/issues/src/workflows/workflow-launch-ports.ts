@@ -78,6 +78,8 @@ export type ReviewProbe = {
     commit: string
     baseRef: string
   }): Promise<'yes' | 'no' | 'unknown'>
+  /** The ref of the branch the repo's new work starts from, or null when the host can't name it. */
+  defaultBase(input: { repoId: string }): Promise<string | null>
   branchHead(input: {
     repoId: string
     branch: string

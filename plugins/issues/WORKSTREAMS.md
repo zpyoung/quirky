@@ -33,13 +33,17 @@ a different payload. No cross-plugin call runs inside an Issues write transactio
 - `workflows.find({stepKey})` looks up the last allocated attempt. Return
   `{state: "none"}` only when no attempt exists, `{state: "unknown", reason}` when
   uncertain, or `{state, attempt, resource}` for `incomplete`, `live` or `ended`.
-  Ended results also include `status` in the format below.
-- `workflows.launch` receives `{operationId, origin, plan, intent, brief, tracker}`
-  plus the pinned definition when a pipeline was selected. The origin contains
+  Ended results also include `status` in the format below. Issues accepts and ignores
+  a `status` on the other two.
+- `workflows.launch` receives `{operationId, origin, plan, intent, brief, tracker}`. The
+  provider's schema is strict. The plan has `action` and, when they are set,
+  `workstreamId`, `orchestratorAgent`, `orchestratorModel`, `repoId` and `baseRef`,
+  never null. Without a `baseRef`, start from the repository's default branch. The
+  intent is `{title}`, at most 180 characters. A Workstream can't run a
+  pipeline, so Issues refuses a new Workstream that selects one. The origin contains
   `{stepKey, attempt, lineage}`. The step key is the run ID and step ID separated by
   a slash. Attempts start at one. The operation ID is stable for the project, step
-  key and attempt. Use the approved plan and launch intent from the schemas in
-  `src/workflows/workflow-row-schemas.ts`.
+  key and attempt.
 - `workflows.resume` receives `{operationId, origin, plan, resource}` for the same
   incomplete allocation. Resume that allocation only. Launch and resume return
   `{status: "started", resource}` or `{status: "refused", code, reason}` before effects.

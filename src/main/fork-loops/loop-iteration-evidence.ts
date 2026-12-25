@@ -1,5 +1,8 @@
 import { parseAgentTailMarkers, parseLoopMarkers } from '../../shared/fork-loops/loop-markers'
-import { protectedPathHits } from '../../shared/fork-loops/loop-progress'
+import {
+  PROTECTED_PATHS_UNVERIFIED,
+  protectedPathHits
+} from '../../shared/fork-loops/loop-progress'
 import type {
   CheckOutcome,
   EvaluatorVerdict,
@@ -9,6 +12,7 @@ import type {
   LoopRuntimeState,
   TreeSnapshot
 } from '../../shared/fork-loops/loop-types'
+import { parsePorcelainV1Records } from '../git/porcelain-v1-records'
 import { errorMessage } from './loop-agent-session'
 import type { StoredIteration, StoredLoop } from './loop-database'
 import type { IterationContext, LoopDriverRuntime, LoopEvidenceTools } from './loop-driver-types'
@@ -116,20 +120,39 @@ export function isLoopFile(path: string): boolean {
   return path === LOOP_FILES_DIRECTORY || path.startsWith(`${LOOP_FILES_DIRECTORY}/`)
 }
 
+const topLiteral = (file: string): string => `:(top,literal)${file}`
+
 async function checkpointCommit(
   ws: LoopWorkspaceTarget,
   ctx: IterationContext,
   changedFiles: string[]
 ): Promise<{ sha: string | null; error?: string }> {
-  const paths = changedFiles
-    .filter((file) => !isLoopFile(file))
-    .map((file) => `:(top,literal)${file}`)
-  if (!ws.runGit || paths.length === 0) {
+  const changed = changedFiles.filter((file) => !isLoopFile(file)).map(topLiteral)
+  if (!ws.runGit || changed.length === 0) {
     return { sha: null }
   }
   try {
     // limited to the iteration's own paths so the user's other staged, modified and untracked work stays out
-    await ws.runGit(['add', '-A', '--', ...paths])
+    const status = await ws.runGit([
+      'status',
+      '--porcelain',
+      '-z',
+      '--no-renames',
+      '--untracked-files=all',
+      '--',
+      ...changed
+    ])
+    // git rejects paths it cannot match: ones the agent committed itself, or added then deleted (AD)
+    const records = parsePorcelainV1Records(status.stdout).filter(({ xy }) => xy !== 'AD')
+    const paths = [...new Set(records.map(({ path }) => topLiteral(path)))]
+    if (paths.length === 0) {
+      return { sha: null }
+    }
+    // a staged deletion is in neither the index nor the working tree, so `git add` would reject it
+    const unstaged = records.filter(({ xy }) => xy !== 'D ').map(({ path }) => topLiteral(path))
+    if (unstaged.length > 0) {
+      await ws.runGit(['add', '-A', '--', ...unstaged])
+    }
     await ws.runGit([
       'commit',
       '--only',
@@ -200,9 +223,6 @@ export type GatherArgs = {
   signal: AbortSignal
   onPhase(phase: IterationPhase): void
 }
-
-export const PROTECTED_PATHS_UNVERIFIED =
-  'protected paths unverified: working tree snapshot unavailable'
 
 /**
  * Collects the evidence of a settled iteration: markers, tree diff, protected-path hits, the

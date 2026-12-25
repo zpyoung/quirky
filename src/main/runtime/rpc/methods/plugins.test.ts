@@ -4,7 +4,7 @@ import type { PluginService } from '../../../plugins/plugin-service'
 import { PLUGIN_METHODS, setPluginServiceForRpc } from './plugins'
 import { MOBILE_PANEL_CHUNK_CHARS } from '../../../../shared/plugins/mobile-plugin-panel-wire'
 
-import { PLUGIN_CATALOG_V2_CAPABILITY } from '../../../../shared/host-runtime-capabilities'
+import { ELECTRON_REMOTE_RUNTIME_CLIENT_CAPABILITIES } from '../../../../shared/electron-remote-runtime-client-capabilities'
 import { peerCatalog, protocolForHost } from '../../../plugins/plugin-client-protocol'
 import type { PluginListEntry } from '../../../plugins/plugin-list-projection'
 
@@ -41,6 +41,32 @@ it('rejects paired clients on Avatar action routes before starting a plugin', as
   }
 })
 
+it('reads a provider for the client that the transport named, never for the Avatar', async () => {
+  const readProvider = vi.fn().mockResolvedValue({ available: false, reason: 'not_enabled' })
+  setPluginServiceForRpc({ readProvider } as unknown as PluginService)
+  const { params, handler } = method('plugins.readProvider')
+  const request = {
+    pluginKey: 'lab.index',
+    name: 'trace',
+    version: 1,
+    projectKey: 'folder:notes',
+    input: {}
+  }
+  expect(params?.safeParse({ ...request, pluginKey: 'index' }).success).toBe(false)
+  const parsed = params?.parse(request)
+  for (const caller of [undefined, { kind: 'avatar' as const, sessionId: 'one' }]) {
+    await expect(handler(parsed, { ...context(), caller })).rejects.toThrow('scope_denied')
+  }
+  expect(readProvider).not.toHaveBeenCalled()
+  await expect(
+    handler(parsed, { ...context(), caller: { kind: 'paired-device', deviceId: 'phone' } })
+  ).resolves.toEqual({ available: false, reason: 'not_enabled' })
+  expect(readProvider).toHaveBeenCalledExactlyOnceWith(request, {
+    kind: 'paired-device',
+    subject: 'phone'
+  })
+})
+
 it('renegotiates safe panels on reconnect without exposing host-only catalog fields', () => {
   const row = {
     pluginApi: 2,
@@ -53,7 +79,10 @@ it('renegotiates safe panels on reconnect without exposing host-only catalog fie
     consentFingerprint: 'private',
     error: 'private'
   } as unknown as PluginListEntry
-  const modern = { ...context('first'), clientCapabilities: [PLUGIN_CATALOG_V2_CAPABILITY] }
+  const modern = {
+    ...context('first'),
+    clientCapabilities: [...ELECTRON_REMOTE_RUNTIME_CLIENT_CAPABILITIES]
+  }
   const [full] = peerCatalog([row], modern)
   expect(full.panels).toHaveLength(2)
   expect(full.slots).toHaveLength(1)

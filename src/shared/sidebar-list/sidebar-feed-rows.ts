@@ -7,6 +7,7 @@ import {
   type ExecutionHostScope
 } from '../execution-host'
 import type { ProjectGroup } from '../project-group-types'
+import { buildInheritedTagIndex } from '../worktree-tags/inherited-tags'
 import { getLogicalRepoOrderRankById } from '../project-section-order'
 import type { ProjectSectionModel } from '../project-section-grouping'
 import type { Repo } from '../repo-types'
@@ -16,7 +17,7 @@ import {
   filterFolderWorkspacesFromOtherDevices,
   isWorkspaceOwnedBySomeoneElse
 } from '../workspace-creator-visibility'
-import type { WorkspaceRowFilters } from '../workspace-view/workspace-row-filters'
+import { matchesTagFilter, type WorkspaceRowFilters } from '../workspace-view/workspace-row-filters'
 import { getWorktreeHostIdentity } from '../worktree/host-qualified-identity'
 import { collectActiveRowKeys } from './active-workspace'
 import {
@@ -157,6 +158,7 @@ export function planSidebarFeedRows(
   )
 
   const hiddenProjects = indexHiddenProjects(repos, defaultHostId)
+  const workspaceTags = buildInheritedTagIndex(repos, projectGroups)
   const filterRepoIds = hiddenProjects.filterIds(view.filters.filterRepoIds)
   const visibleWorktrees = selectVisibleSidebarWorktrees({
     rows: allWorktrees,
@@ -179,7 +181,7 @@ export function planSidebarFeedRows(
       isCliCreated: (worktree) => factsOf(worktree)?.cliCreated === true,
       isDetachedHead: (worktree) => factsOf(worktree)?.detachedHead === true,
       isMainWorktree: (worktree) => worktree.isMainWorktree,
-      tags: (worktree) => worktree.tags,
+      tags: workspaceTags.tagsOfWorktree,
       isSleeping: (worktree) => {
         const activity = domains.activity.get(worktree.id)
         return (
@@ -207,12 +209,15 @@ export function planSidebarFeedRows(
     visibleHostIdSet,
     defaultHostId
   )
-  const visibleFolderWorkspaces = view.filters.hideWorkspacesFromOtherDevices
+  const deviceVisibleFolderWorkspaces = view.filters.hideWorkspacesFromOtherDevices
     ? filterFolderWorkspacesFromOtherDevices(
         hostVisibleFolderWorkspaces,
         pairedDeviceIdsByEnvironment
       )
     : hostVisibleFolderWorkspaces
+  const visibleFolderWorkspaces = deviceVisibleFolderWorkspaces.filter((folder) =>
+    matchesTagFilter(workspaceTags.tagsOfFolderWorkspace(folder), view.filters.tags)
+  )
   const visibleProjectGroups = filterProjectGroupsForVisibleHosts(
     projectGroups,
     visibleHostIdSet,
@@ -256,7 +261,8 @@ export function planSidebarFeedRows(
     hostLabelById: new Map(hostOptions.map((host) => [host.id, host.label])),
     defaultHostId,
     pinnedDisplayPolicy: view.pinnedDisplayPolicy,
-    filterRepoIds
+    filterRepoIds,
+    workspaceTags
   })
   return {
     visibleWorktrees,

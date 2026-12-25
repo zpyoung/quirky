@@ -23,6 +23,17 @@ function tagFilterValueLabel(names: readonly string[]): string {
   })
 }
 
+/** The status board's menu has a search box, and a passing pointer would take the focus out of it. */
+function keepFocusWhileTyping(event: React.PointerEvent<HTMLElement>): void {
+  const focused = document.activeElement
+  if (
+    focused instanceof HTMLInputElement &&
+    event.currentTarget.closest('[role="menu"]')?.contains(focused)
+  ) {
+    event.preventDefault()
+  }
+}
+
 /** Filter › Tags: every tag across connected hosts; a row passes when it carries any checked one. */
 export function TagsFilterMenuItem({
   editor,
@@ -53,7 +64,10 @@ export function TagsFilterMenuItem({
         }
       }}
     >
-      <DropdownMenuSubTrigger>
+      <DropdownMenuSubTrigger
+        onPointerMove={keepFocusWhileTyping}
+        onPointerLeave={keepFocusWhileTyping}
+      >
         <span className="flex flex-1 items-center justify-between gap-3">
           <span>{translate('auto.components.sidebar.TagsFilterMenuItem.tags', 'Tags')}</span>
           <span className="min-w-0 truncate text-[11px] font-medium text-muted-foreground">

@@ -13,7 +13,7 @@ import type {
   HarnessModuleContract,
   HarnessRequestContract
 } from '../../../shared/harness-bridge/harness-module-contracts'
-import type { SessionReportViews } from '../../native-chat/agent-session-wire/structured-agent-session-visuals'
+import type { SessionReportViews } from '../../native-chat/agent-session-wire/structured-agent-session-report-views'
 import type { ChatCapabilities } from './chat-capabilities'
 
 /** An answer the extension gets instead of a result. */

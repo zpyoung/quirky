@@ -66,7 +66,11 @@
           "skippedHosts_one": "{{count}} workspace is on a host without tag support and is left out.",
           "skippedHosts_other": "{{count}} workspaces are on hosts without tag support and are left out.",
           "renameLabel": "New name for {{name}}",
-          "renameMerges": "Matches an existing tag, so the two merge and keep that tag’s color."
+          "renameMerges": "Matches an existing tag, so the two merge and keep that tag’s color.",
+          "skippedProjectHosts_one": "{{count}} host can’t tag projects or groups yet and is left out. Update Quirky there.",
+          "skippedProjectHosts_other": "{{count}} hosts can’t tag projects or groups yet and are left out. Update Quirky there.",
+          "inheritedFrom": "From {{name}}",
+          "inherited": "Inherited"
         },
         "worktreeTagActions": {
           "invalidName": "Tag names need 1 to {{max}} characters.",
@@ -82,7 +86,7 @@
         },
         "TagDeleteDialog": {
           "title": "Delete “{{name}}”?",
-          "description": "This removes the tag from every workspace on every connected host. A host that is offline loses it when it reconnects. This can’t be undone.",
+          "description": "This removes the tag from every workspace, project and group on every connected host. A host that is offline loses it when it reconnects. This can’t be undone.",
           "cancel": "Cancel",
           "confirm": "Delete tag"
         },
@@ -112,7 +116,8 @@
         "label": "Tags",
         "none": "No tags",
         "clear": "Clear tags",
-        "chosen": "Selected"
+        "chosen": "Selected",
+        "inherited": "Inherited from its project or group:"
       }
     },
     "store": {

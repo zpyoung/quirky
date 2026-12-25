@@ -1,4 +1,5 @@
 import { WorktreeJumpPaletteTaskRow } from './worktree-jump-palette-task-row'
+import { WorktreeJumpPalettePluginRow } from './worktree-jump-palette-plugin-row'
 import type React from 'react'
 import { flushSync } from 'react-dom'
 import { CommandItem } from '@/components/ui/command'
@@ -86,6 +87,11 @@ export function WorktreeJumpPaletteEntry({
   if (entry.type === 'task') {
     return (
       <WorktreeJumpPaletteTaskRow entry={entry} renderKey={renderKey} controller={controller} />
+    )
+  }
+  if (entry.type === 'plugin-search') {
+    return (
+      <WorktreeJumpPalettePluginRow entry={entry} renderKey={renderKey} controller={controller} />
     )
   }
   if (entry.type === 'project-target') {

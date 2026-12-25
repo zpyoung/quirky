@@ -127,8 +127,11 @@ function lease(assertHeld = vi.fn(async () => undefined), epoch = 23): LeaseGuar
   }
 }
 
-async function committedRecoveryFixture() {
+async function committedRecoveryFixture(options: { leftBehindPath?: string } = {}) {
   const fixture = await recoveryFixture()
+  if (options.leftBehindPath) {
+    await writeFile(join(fixture.root, options.leftBehindPath), 'never committed\n')
+  }
   await writeFile(join(fixture.root, 'src', 'result.txt'), 'committed effect\n')
   const beforeIdentity = await computeWorkspaceContentIdentity(fixture.target)
   const beforeHead = await gitText(fixture.root, ['rev-parse', 'HEAD'])
@@ -284,6 +287,24 @@ describe('landing recovery probes', () => {
       expect(fixture.store.project(WATCHER_ID).landing).toEqual([])
     }
   )
+
+  it('does not record a commit that left territory changes behind', async () => {
+    const { fixture, action } = await committedRecoveryFixture({
+      leftBehindPath: 'src/left-behind.txt'
+    })
+
+    await expect(
+      probeCommittedLocalBranch({
+        action,
+        attempt: attempt(action),
+        binding: fixture.binding,
+        lease: lease(),
+        objectiveStore: fixture.store,
+        forge: noForge
+      })
+    ).resolves.toBe('landed')
+    expect(fixture.store.project(WATCHER_ID).landing).toEqual([])
+  })
 
   it('does not claim an unchanged HEAD whose message lacks the attempt trailer', async () => {
     const fixture = await recoveryFixture()

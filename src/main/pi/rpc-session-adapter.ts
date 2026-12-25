@@ -9,7 +9,7 @@ import {
   type StructuredAgentSessionAcquireInput,
   type StructuredAgentSessionAdapter
 } from '../native-chat/agent-session-wire/structured-agent-session-adapter'
-import type { SessionReportViews } from '../native-chat/agent-session-wire/structured-agent-session-visuals'
+import type { SessionReportViews } from '../native-chat/agent-session-wire/structured-agent-session-report-views'
 import { providerSpawnedProcessIdentity } from '../provider-process/provider-spawned-process-identity'
 import { ProviderAcquisitionStarts } from '../provider-process/provider-acquisition-starts'
 import type { ChatCheckPlan } from '../native-chat/check-plan/host-check-plan'
