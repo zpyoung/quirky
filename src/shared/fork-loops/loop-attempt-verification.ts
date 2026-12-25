@@ -1,10 +1,10 @@
+import { assessImprove } from './adaptive-assessment'
 import {
   DEFAULT_CONFIRM_READINGS,
-  OBJECTIVE_COMPARISON_ID,
   OBJECTIVE_METRIC_ID,
   type AdaptiveLoopConfig
 } from './adaptive-objective'
-import { median, withinBounds } from './adaptive-evidence-groups'
+import { median, withinBounds, type ScopeEvidence } from './adaptive-evidence-groups'
 import type { LoopObservation } from './adaptive-observation'
 import {
   checkFailureSignature,
@@ -12,7 +12,6 @@ import {
   type LoopAttemptMeasurement,
   type LoopAttemptObservation
 } from './loop-attempt'
-import { improvement, isAtLeast, meetsTarget } from './loop-attempt-progress'
 
 type Verified = Pick<
   LoopAttempt['verified'],
@@ -147,37 +146,33 @@ function passes(observations: readonly LoopAttemptObservation[]): number {
   return observations.filter(({ outcome }) => outcome === 'passed').length
 }
 
-function dispositionOf(
-  { objective }: AdaptiveLoopConfig,
-  { observations, measurement }: Pick<Verified, 'observations' | 'measurement'>,
-  anchor: LoopAttemptMeasurement | null,
-  startedFrom: LoopAttempt | null
-): LoopAttemptVerification['disposition'] {
-  const constraints = observations.filter(({ source }) => source === 'constraint')
-  if (constraints.some(({ outcome }) => outcome === 'unknown')) {
+/** The decision's own verdict, so an attempt is never called a gain that the loop did not count. */
+function improveDisposition({
+  advanced,
+  next,
+  progress,
+  unmet
+}: ReturnType<typeof assessImprove>): LoopAttemptVerification['disposition'] {
+  if (unmet.some(({ kind, status }) => kind === 'constraint' && status !== 'failed')) {
     return 'unverified'
   }
-  const isBlocked = constraints.some(({ outcome }) => outcome === 'failed')
-  if (objective.kind === 'improve') {
-    if (!measurement) {
-      return 'unverified'
-    }
-    const change = anchor ? improvement(anchor, measurement) : 0
-    if (anchor && isAtLeast(-change, measurement.minimumChange, anchor)) {
-      return 'regressed'
-    }
-    const isGain =
-      (anchor !== null && isAtLeast(change, measurement.minimumChange, anchor)) ||
-      (meetsTarget(measurement) && !(anchor && meetsTarget(anchor)))
-    if (isGain && !isBlocked) {
-      return 'advanced'
-    }
-    // asked only where the metric shows no change and every constraint holds
-    const compared = observations.find(({ id }) => id === OBJECTIVE_COMPARISON_ID)?.outcome
-    return compared === 'passed' ? 'advanced' : compared === 'failed' ? 'regressed' : 'unchanged'
+  if (advanced) {
+    return 'advanced'
   }
-  const isUnmeasured = observations.some(({ outcome }) => outcome === 'unknown')
-  if (observations.length === 0 || isUnmeasured) {
+  if (progress === 'regression') {
+    return 'regressed'
+  }
+  if (next.kind === 'accept') {
+    return 'advanced'
+  }
+  return progress === null || progress === 'unknown' ? 'unverified' : 'unchanged'
+}
+
+function outcomeDisposition(
+  observations: readonly LoopAttemptObservation[],
+  startedFrom: LoopAttempt | null
+): LoopAttemptVerification['disposition'] {
+  if (observations.length === 0 || observations.some(({ outcome }) => outcome === 'unknown')) {
     return 'unverified'
   }
   const passed = passes(observations)
@@ -190,50 +185,38 @@ function dispositionOf(
 }
 
 /**
- * What the host's own measurements say about an attempt. `earlier` are the attempts of the same
- * scope that were verified before it, and `baseline` what was measured before the first.
- * `startedFrom` left behind the files it began with, null when none of them did.
+ * What the host's own measurements say about an attempt. `evidence` is what the loop decides from,
+ * with the attempt's result as its current state. `startedFrom` left behind the files the attempt
+ * began with, null when none did.
  */
 export function verifyLoopAttempt(args: {
   adaptive: AdaptiveLoopConfig
   observations: readonly LoopObservation[]
-  baseline: readonly LoopObservation[]
-  earlier: readonly LoopAttempt[]
-  startedFrom?: LoopAttempt | null
+  evidence: ScopeEvidence
+  startedFrom: LoopAttempt | null
 }): LoopAttemptVerification {
-  const { adaptive, observations, baseline, earlier } = args
-  const { startedFrom = earlier.at(-1) ?? null } = args
+  const { adaptive, observations, evidence, startedFrom } = args
+  const { objective, constraints = [] } = adaptive
   const latest = new Map(observations.map((observation) => [observation.signalId, observation]))
   const measurement = measurementOf(adaptive, observations)
-  // the last gain, not the last reading, so that small steps add up
-  const anchor = earlier.reduce<LoopAttemptMeasurement | null>(
-    (last, { verified }) =>
-      verified.measurement &&
-      (last === null ||
-        isAtLeast(
-          improvement(last, verified.measurement),
-          verified.measurement.minimumChange,
-          last
-        ))
-        ? verified.measurement
-        : last,
-    measurementOf(adaptive, baseline)
-  )
+  const improved =
+    objective.kind === 'improve' ? assessImprove(objective, constraints, evidence) : null
+  const reference = improved?.reference
   const seen = [...latest.values()].map((observation) => observationOf(adaptive, observation))
   return {
     verified: {
       observations: seen,
       measurement,
       delta:
-        measurement && anchor
+        measurement && reference
           ? {
-              value: measurement.value - anchor.value,
+              value: measurement.value - reference.value,
               unit: measurement.unit,
               reliability: measurement.reliability
             }
           : null,
       failureSignature: failureSignatureOf([...latest.values()])
     },
-    disposition: dispositionOf(adaptive, { observations: seen, measurement }, anchor, startedFrom)
+    disposition: improved ? improveDisposition(improved) : outcomeDisposition(seen, startedFrom)
   }
 }
