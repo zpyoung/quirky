@@ -150,6 +150,19 @@
       "error": {
         "unavailable": "Heimdallコントロールプレーンを利用できません。",
         "ownerUnavailable": "オーナーランタイムを利用できないため、登録は送信されませんでした。"
+      },
+      "approval": {
+        "action": {
+          "approveRequirements": "要件を承認"
+        },
+        "explanation": {
+          "approveRequirements": "この目標の承認済みスコープを、これらの要件のとおりに設定します。"
+        },
+        "detail": {
+          "requirements": "要件",
+          "reducedRequirements": "承認済みスコープの縮小",
+          "uncoveredRequirements": "タスクが計画されていない要件"
+        }
       }
     }
   }

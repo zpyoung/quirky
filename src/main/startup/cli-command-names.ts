@@ -59,6 +59,7 @@ export const CLI_COMMAND_NAMES = [
   'mouse',
   'network',
   'notifications',
+  'observe',
   'open',
   'open-url',
   'orchestration',

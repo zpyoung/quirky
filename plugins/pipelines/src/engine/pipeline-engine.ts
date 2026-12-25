@@ -1,10 +1,10 @@
 import type { ScopeEvent, ScopeLease, ScopeSnapshot } from '../contracts/workstreams-scope-v1'
 import type { PipelineStage } from '../domain/pipeline-schema'
-import { evaluateStageGate, type GateExecutionPorts } from '../gates/gate-evaluator'
-import { usesMemberTestCommands } from '../gates/gate-member-results'
-import { resolveMemberTestCommands } from '../gates/member-test-commands'
+import type { GateExecutionPorts } from '../gates/gate-evaluator'
 import { scopeGateExecution } from '../gates/scoped-gate-execution'
 import type { DefinitionLibrary } from '../library/definition-library'
+import type { ReportedFinding } from '../replay/reported-findings'
+import type { SuppliedResource } from '../replay/run-evidence'
 import { sha256Hex } from '../store/pipelines-db'
 import type { EnabledAgentDescriptor, SkillAvailabilityLookup } from './cast-resolver'
 import type { PipelineRunRecord, StageSessionRole } from './run-state'
@@ -16,8 +16,12 @@ import { stopPipelineRun } from './pipeline-stop'
 import type { WorkstreamsScopePort } from './scope-port'
 import { launchStageWorkerForRun } from './stage-launch'
 import {
+  advanceCurrentStage,
+  type StageAdvanceInput,
+  type StageAdvanceResult
+} from './stage-advance'
+import {
   applySettledDecisionToRun,
-  commitGateEvaluation,
   finalizeTerminalRun,
   reportRunMilestone
 } from './stage-transitions'
@@ -156,6 +160,11 @@ export class PipelineEngine {
     projectKey: string,
     input: { scopeId: string; pipelineId: string; operationId: string; startStageId?: string }
   ): Promise<PipelineRunRecord> {
+    // a repeated delivery must not stop the run the first one started.
+    const prior = this.deps.runs.getAppliedRun(projectKey, input.operationId)
+    if (prior) {
+      return prior
+    }
     const active = this.deps.runs.getActiveRunByScope(projectKey, input.scopeId)
     if (active) {
       await this.stopRun(projectKey, active.runId, 'switched')
@@ -188,6 +197,7 @@ export class PipelineEngine {
       skillAvailability?: SkillAvailabilityLookup | null
       promptOverride?: string
       relaunchOf?: string | null
+      resources?: readonly SuppliedResource[]
     }
   ): Promise<
     { status: 'started'; sessionId: string } | { status: 'decision-filed'; decisionId: string }
@@ -199,6 +209,7 @@ export class PipelineEngine {
         runs: this.deps.runs,
         library: this.deps.library,
         scope: this.deps.scope,
+        gates: this.deps.gates,
         nowIso: () => this.nowIso()
       },
       projectKey,
@@ -218,7 +229,7 @@ export class PipelineEngine {
       bySessionId: string
       status: 'pass' | 'fail'
       reviewedHeadOid: string | null
-      findingKeys?: string[]
+      findingKeys?: readonly ReportedFinding[]
       summary?: string
       relayed?: boolean
       touchedFiles?: boolean
@@ -253,7 +264,7 @@ export class PipelineEngine {
       bySessionId: string
       status: 'pass' | 'fail'
       summary: string
-      findingKeys?: string[]
+      findingKeys?: readonly ReportedFinding[]
       memberKey?: string
     }
   ): Promise<{ recordedFor: string[]; roundEnded: boolean; decisionId: string | null }> {
@@ -291,6 +302,11 @@ export class PipelineEngine {
       })
     }
     const run = this.requireRunning(projectKey, input.runId)
+    const before = initial.stages[input.stageId]!
+    const after = run.stages[input.stageId]!
+    if (after.round !== before.round || after.attempts !== before.attempts) {
+      throw new Error('review_round_changed: review the current work and record your verdict again')
+    }
     const recorded = await commitStageVerdicts(this.verdictDeps(), run, {
       ...input,
       members: pinned,
@@ -299,132 +315,24 @@ export class PipelineEngine {
     return { recordedFor: pinned.map((member) => member.memberKey), ...recorded }
   }
 
-  /**
-   * Advances stage via isolated gate checks with strict #1012 originating identity validation
-   * before and after async verification.
-   */
-  async advanceStage(
-    projectKey: string,
-    input: {
-      runId: string
-      stageId: string
-      declaredTest?: { memberKey: string; command: string; testFilePath: string }
-      lockedTestContents?: string
-      handoffNote?: string
-    }
-  ): Promise<{
-    outcome: 'passed' | 'failed' | 'needs-approval' | 'check-error' | 'stale-discarded'
-    run: PipelineRunRecord | null
-  }> {
+  /** Checks the current stage's gate and moves the run on when it passes. */
+  async advanceStage(projectKey: string, input: StageAdvanceInput): Promise<StageAdvanceResult> {
     const initial = this.requireRunning(projectKey, input.runId)
     if (initial.currentStageId !== input.stageId) {
       return { outcome: 'stale-discarded', run: initial }
     }
-    const stage = this.stageDef(initial, input.stageId)
-    const initialStage = initial.stages[input.stageId]!
-    if (initialStage.decisions.some((decision) => decision.state === 'pending')) {
-      return { outcome: 'needs-approval', run: initial }
-    }
-    if (initialStage.status === 'checking-gate') {
-      throw new Error('stage_gate_in_progress')
-    }
-
-    const fetched = await this.deps.scope.get(projectKey, initial.scopeId)
-    if (
-      !fetched.found ||
-      !fetched.snapshot.active ||
-      fetched.snapshot.lifecycleEpoch !== initial.scopeEpoch
-    ) {
-      return { outcome: 'stale-discarded', run: initial }
-    }
-
-    const preRevision = initial.revision
-    if (usesMemberTestCommands(stage.gate)) {
-      initialStage.testCommands = await resolveMemberTestCommands(
-        {
-          scope: this.deps.scope,
-          overrides: this.deps.library.testCommands,
-          readWorkspaceState: scopeGateExecution(initial, this.deps.gates).readWorkspaceState
-        },
-        projectKey,
-        fetched.snapshot.members,
-        (member) => ({ kind: 'member', scopeId: initial.scopeId, memberKey: member.memberKey })
-      )
-      const current = this.deps.runs.getRun(projectKey, initial.runId)
-      if (current?.revision !== preRevision) {
-        return { outcome: 'stale-discarded', run: current }
-      }
-    }
-    initial.membershipRevision = fetched.snapshot.membershipRevision
-    if (input.declaredTest) {
-      initialStage.declaredTest = input.declaredTest
-    }
-    initialStage.handoffNote = input.handoffNote ?? null
-    initialStage.status = 'checking-gate'
-    initial.revision += 1
-    initial.updatedAt = this.nowIso()
-    this.deps.runs.commitRun(initial, preRevision)
-
-    const origin = {
-      runId: initial.runId,
-      runRevision: initial.revision,
-      scopeEpoch: initial.scopeEpoch,
-      membershipRevision: initial.membershipRevision,
-      stageId: stage.id,
-      attempt: initialStage.attempts,
-      round: initialStage.round
-    }
-
-    const evaluation = await evaluateStageGate(
+    return advanceCurrentStage(
+      {
+        runs: this.deps.runs,
+        scope: this.deps.scope,
+        gates: this.deps.gates,
+        testCommands: this.deps.library.testCommands,
+        nowIso: () => this.nowIso()
+      },
       initial,
-      stage,
-      initialStage,
-      fetched.snapshot.members,
-      this.deps.gates
+      this.stageDef(initial, input.stageId),
+      input
     )
-
-    // #1012: Validate originating run, revision, epoch, membership, stage, attempt, and round.
-    const latest = this.deps.runs.getRun(projectKey, origin.runId)
-    const latestStage = latest?.stages[origin.stageId]
-    if (
-      !latest ||
-      latest.status !== 'running' ||
-      latest.revision !== origin.runRevision ||
-      latest.scopeEpoch !== origin.scopeEpoch ||
-      latest.membershipRevision !== origin.membershipRevision ||
-      latest.currentStageId !== origin.stageId ||
-      !latestStage ||
-      latestStage.status !== 'checking-gate' ||
-      latestStage.attempts !== origin.attempt ||
-      latestStage.round !== origin.round
-    ) {
-      return { outcome: 'stale-discarded', run: latest }
-    }
-    const postScope = await this.deps.scope.get(projectKey, latest.scopeId)
-    if (
-      !postScope.found ||
-      !postScope.snapshot.active ||
-      postScope.snapshot.lifecycleEpoch !== origin.scopeEpoch ||
-      postScope.snapshot.membershipRevision !== origin.membershipRevision
-    ) {
-      latestStage.status = 'open'
-      latest.revision += 1
-      latest.updatedAt = this.nowIso()
-      this.deps.runs.commitRun(latest, origin.runRevision)
-      return { outcome: 'stale-discarded', run: latest }
-    }
-
-    return commitGateEvaluation({
-      runs: this.deps.runs,
-      scope: this.deps.scope,
-      run: latest,
-      stage,
-      evaluation,
-      expectedRevision: origin.runRevision,
-      defaultHostId: fetched.snapshot.members[0]?.hostId ?? 'local',
-      lockedTestContents: input.lockedTestContents,
-      nowIso: this.nowIso()
-    })
   }
 
   /** Consumes scope lifecycle and decision settlement events idempotently. */

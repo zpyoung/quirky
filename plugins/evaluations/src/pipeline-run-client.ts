@@ -14,7 +14,7 @@ const costSchema = z.object({
   quality: z.enum(['reported', 'estimated', 'partial', 'unavailable'])
 })
 
-// v1 sends none of these. They are optional so a provider that adds them needs no new consumer.
+// Only version 2 sends these, and only for runs whose caller gave them.
 const lineageSchema = z.object({
   purpose: z.string().min(1).max(64).nullish(),
   parentRunId: token.nullish(),
@@ -80,6 +80,8 @@ export const stageSchema = z.object({
       cost: costSchema
     })
   ),
+  /** Set here, not by Pipelines: no record was left out. */
+  allRecords: z.boolean().optional(),
   decisions: z.array(
     z.object({
       id: token,
@@ -93,10 +95,15 @@ export const stageSchema = z.object({
   )
 })
 
+const partStageSchema = stageSchema.extend({
+  /** Version 2 only: the next records of the stage that ended the page before. */
+  continued: z.boolean().optional()
+})
+
 const listSchema = z.object({ runs: z.array(runSchema), cursor: token.nullable() })
 const detailSchema = z.object({
   run: runSchema,
-  stages: z.array(stageSchema),
+  stages: z.array(partStageSchema),
   cursor: token.nullable()
 })
 const changesSchema = z.object({
@@ -170,14 +177,53 @@ function requestFailure(error: unknown): Error {
   return new ProviderUnavailable(message.includes('scope_denied') ? 'access_denied' : 'unreachable')
 }
 
+function addStages(stages: ProviderStage[], page: z.infer<typeof partStageSchema>[]): void {
+  for (const { continued, ...part } of page) {
+    const open = continued ? stages.at(-1) : undefined
+    if (!open) {
+      stages.push(part)
+      continue
+    }
+    if (open.stageId !== part.stageId) {
+      throw new ProviderUnavailable('unexpected_response')
+    }
+    open.checks.push(...part.checks)
+    open.sessions.push(...part.sessions)
+    open.decisions.push(...part.decisions)
+  }
+}
+
 /** The only module that knows the Pipelines run contract. */
 export function createPipelineRunClient(
   requests: Pick<Context['requests'], 'send'>,
   deadline: number
 ): PipelineRunClient {
+  let runsVersion: 1 | 2 = 2
+
+  /** Asks for version 2, and for version 1 from a Pipelines that doesn't have it yet. */
+  async function requestRuns<T>(
+    projectKey: string,
+    name: 'runs.list' | 'runs.get',
+    input: Record<string, string | number>,
+    schema: z.ZodType<T>
+  ): Promise<T> {
+    if (runsVersion === 2) {
+      try {
+        return await request(projectKey, name, 2, input, schema)
+      } catch (error) {
+        if (!(error instanceof ProviderUnavailable) || error.problem !== 'incompatible') {
+          throw error
+        }
+        runsVersion = 1
+      }
+    }
+    return request(projectKey, name, 1, input, schema)
+  }
+
   async function request<T>(
     projectKey: string,
     name: 'runs.list' | 'runs.get' | 'runs.changes',
+    version: 1 | 2,
     input: Record<string, string | number>,
     schema: z.ZodType<T>
   ): Promise<T> {
@@ -185,7 +231,7 @@ export function createPipelineRunClient(
     let response: Awaited<ReturnType<Context['requests']['send']>>
     try {
       response = await Promise.race([
-        requests.send({ pluginKey: 'quirky.pipelines', name, version: 1, projectKey, input }),
+        requests.send({ pluginKey: 'quirky.pipelines', name, version, projectKey, input }),
         new Promise<never>((_resolve, reject) => {
           timer = setTimeout(
             () => reject(new ObservationDeadline('observation_deadline')),
@@ -216,7 +262,7 @@ export function createPipelineRunClient(
     let first: ProviderRun | undefined
     let cursor: string | null = null
     for (let page = 0; page < MAX_DETAIL_PAGES; page += 1) {
-      const detail: z.infer<typeof detailSchema> = await request(
+      const detail: z.infer<typeof detailSchema> = await requestRuns(
         projectKey,
         'runs.get',
         { runId, ...after(cursor) },
@@ -229,7 +275,11 @@ export function createPipelineRunClient(
       if (detail.run.revision !== first.revision) {
         return null
       }
-      stages.push(...detail.stages)
+      addStages(stages, detail.stages)
+      if (detail.cursor === null && runsVersion === 2) {
+        const whole = stages.map((stage) => ({ ...stage, allRecords: true }))
+        return { run: detail.run, stages: whole, truncated: false }
+      }
       if (detail.cursor === null || detail.cursor === cursor) {
         return { run: detail.run, stages, truncated: detail.cursor !== null }
       }
@@ -240,9 +290,15 @@ export function createPipelineRunClient(
 
   return {
     list: (projectKey, cursor) =>
-      request(projectKey, 'runs.list', { limit: LIST_PAGE, ...after(cursor) }, listSchema),
+      requestRuns(projectKey, 'runs.list', { limit: LIST_PAGE, ...after(cursor) }, listSchema),
     changes: (projectKey, cursor) =>
-      request(projectKey, 'runs.changes', { limit: CHANGES_PAGE, ...after(cursor) }, changesSchema),
+      request(
+        projectKey,
+        'runs.changes',
+        1,
+        { limit: CHANGES_PAGE, ...after(cursor) },
+        changesSchema
+      ),
     detail: async (projectKey, runId) => {
       for (let restart = 0; restart < MAX_DETAIL_RESTARTS; restart += 1) {
         const detail = await readDetail(projectKey, runId)

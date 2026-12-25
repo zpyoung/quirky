@@ -3,6 +3,7 @@ import { specPaths, type CommandSpec } from '../args'
 import { ASK_COMMAND_SPECS } from '../fork-ask-question-tool/specs'
 import { CONSULT_COMMAND_SPECS } from '../consult/specs'
 import { HEIMDALL_COMMAND_SPECS } from '../fork-heimdall/specs'
+import { LOOP_CHECKPOINT_COMMAND_SPECS } from '../fork-loops/checkpoint-specs'
 import { LOOP_COMMAND_SPECS } from '../fork-loops/specs'
 import { ACCOUNT_COMMAND_SPECS } from './account'
 import { BROWSER_ADVANCED_COMMAND_SPECS } from './browser-advanced'
@@ -33,6 +34,7 @@ import { AGENT_SESSION_COMMAND_SPECS } from './agent-sessions'
 import { SEARCH_COMMAND_SPECS } from './search'
 import { PROFILE_STATE_COMMAND_SPECS } from './profile-state'
 import { REFERENCE_COMMAND_SPECS } from './reference'
+import { OBSERVE_COMMAND_SPECS } from './observe'
 import { SAVED_VIEW_COMMAND_SPECS } from './saved-view'
 import { TAG_COMMAND_SPECS } from './tag'
 import { MCP_COMMAND_SPECS } from './mcp'
@@ -54,6 +56,7 @@ const HAND_WRITTEN_COMMAND_SPECS: CommandSpec[] = [
   ...DEV_COMMAND_SPECS,
   ...PLUGIN_COMMAND_SPECS,
   ...REFERENCE_COMMAND_SPECS,
+  ...OBSERVE_COMMAND_SPECS,
   ...TAG_COMMAND_SPECS,
   ...SAVED_VIEW_COMMAND_SPECS,
   ...MCP_COMMAND_SPECS,
@@ -65,6 +68,7 @@ const HAND_WRITTEN_COMMAND_SPECS: CommandSpec[] = [
   ...CONSULT_COMMAND_SPECS,
   ...HEIMDALL_COMMAND_SPECS,
   ...LOOP_COMMAND_SPECS,
+  ...LOOP_CHECKPOINT_COMMAND_SPECS,
   ...ACCOUNT_COMMAND_SPECS,
 
   ...PROJECT_COMMAND_SPECS,

@@ -1,0 +1,136 @@
+{
+  "ownedFile": {
+    "query": {
+      "version": 1,
+      "memberKey": "notes-repo",
+      "commit": "cccccccccccccccccccccccccccccccccccccccc",
+      "changes": [
+        {
+          "id": "resource",
+          "behavior": null,
+          "paths": ["plugins/notes/src/save.ts"],
+          "contracts": [],
+          "newMechanism": null
+        }
+      ]
+    },
+    "result": {
+      "version": 1,
+      "status": "answered",
+      "basis": {
+        "map": {
+          "id": "notes-map",
+          "revision": 3,
+          "sourceRevision": "cccccccccccccccccccccccccccccccccccccccc"
+        },
+        "commit": "cccccccccccccccccccccccccccccccccccccccc",
+        "grant": "819e9f29193e1aeb178540550b68f20be8a8ba82293b326e671d223119c2ffce",
+        "records": "e21ab3ac3bec9d36165b49a5cf9f9c93b2a5a4b7bdb6391a99632f384dd9de0d"
+      },
+      "changes": [
+        {
+          "id": "resource",
+          "status": "mapped",
+          "owners": [
+            {
+              "domain": "notes",
+              "label": "Notes"
+            }
+          ],
+          "matches": [
+            {
+              "mechanism": "notes.save",
+              "via": ["path"],
+              "reasons": [],
+              "exception": null,
+              "relation": "writer"
+            }
+          ]
+        }
+      ],
+      "mechanisms": [
+        {
+          "id": "notes.save",
+          "domain": "notes",
+          "revision": 1,
+          "behavior": "Save a note once",
+          "aliases": ["save-note"],
+          "authority": {
+            "modules": [
+              {
+                "path": "plugins/notes/src/save.ts",
+                "declares": ["saveNote"],
+                "digest": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"
+              }
+            ],
+            "provider": {
+              "plugin": "lab.notes",
+              "version": 1,
+              "operations": ["notes.save"]
+            }
+          },
+          "readers": [],
+          "constraints": ["Reuse the operation ID after a lost reply."],
+          "reviewRule": {
+            "id": "rule:notes-save",
+            "text": "Confirm that a retry saves one note."
+          },
+          "exceptions": [],
+          "freshness": {
+            "state": "current",
+            "reasons": []
+          }
+        }
+      ],
+      "references": [
+        {
+          "kind": "review-rule",
+          "id": "rule:notes-save",
+          "domain": "notes",
+          "text": "Confirm that a retry saves one note."
+        }
+      ]
+    }
+  },
+  "otherMember": {
+    "query": {
+      "version": 1,
+      "memberKey": "another-repo",
+      "commit": "cccccccccccccccccccccccccccccccccccccccc",
+      "changes": [
+        {
+          "id": "resource",
+          "behavior": null,
+          "paths": ["plugins/notes/src/save.ts"],
+          "contracts": [],
+          "newMechanism": null
+        }
+      ]
+    },
+    "result": {
+      "version": 1,
+      "status": "denied"
+    }
+  },
+  "unreadCommit": {
+    "query": {
+      "version": 1,
+      "memberKey": "notes-repo",
+      "commit": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+      "changes": [
+        {
+          "id": "resource",
+          "behavior": null,
+          "paths": ["plugins/notes/src/save.ts"],
+          "contracts": [],
+          "newMechanism": null
+        }
+      ]
+    },
+    "result": {
+      "version": 1,
+      "status": "unavailable",
+      "reason": "baseline_unread"
+    }
+  }
+}

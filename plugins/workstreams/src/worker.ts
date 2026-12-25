@@ -12,6 +12,7 @@ import { WorkstreamLifecycle } from './domain/workstream-lifecycle'
 import { withinSyncDeadline } from './domain/workstream-sync-deadline'
 import { recoverInterruptedOrchestratorRestarts } from './domain/workstream-orchestrator-restart'
 import { publishWorkstreamUpdates } from './domain/workstream-updates'
+import { WorkstreamsConsultationProvider } from './providers/consultation-provider'
 import { WorkstreamsScopeProvider } from './providers/scope-provider'
 import { readScopeTestMetadata } from './providers/test-metadata-provider'
 import {
@@ -359,6 +360,35 @@ export default definePlugin({
           )
           return fn(provider, req.projectKey, req.consumer, req.input)
         })
+      })
+    }
+
+    const consultationHandlers: [
+      string,
+      (
+        provider: WorkstreamsConsultationProvider,
+        projectKey: string,
+        consumer: string,
+        input: unknown
+      ) => unknown
+    ][] = [
+      ['scope.consult', (p, pk, c, input) => p.consult(pk, c, input)],
+      ['scope.consultations', (p, pk, c, input) => p.read(pk, c, input)],
+      ['scope.answerConsultation', (p, pk, c, input) => p.answer(pk, c, input)],
+      ['scope.escalateConsultation', (p, pk, c, input) => p.escalate(pk, c, input)],
+      ['scope.withdrawConsultation', (p, pk, c, input) => p.withdraw(pk, c, input)]
+    ]
+    for (const [name, fn] of consultationHandlers) {
+      registry.command(`provide.${name}`, async (context, raw) => {
+        const req = await verifyConsumerRequest(context, name, 2, raw)
+        return withServices(context, ({ db, decisions }) =>
+          fn(
+            new WorkstreamsConsultationProvider(db, decisions),
+            req.projectKey,
+            req.consumer,
+            req.input
+          )
+        )
       })
     }
 
