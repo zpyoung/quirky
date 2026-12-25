@@ -34,3 +34,12 @@ export function subtractRanges(left: UnitRange, right: UnitRange): UnitRange {
     high: left.high === null || right.low === null ? null : left.high - right.low
   }
 }
+
+/** One value per issue family, so repeats and sibling cases add precision but no independence. */
+export function familyUnits(
+  entries: readonly { familyId: string; range: UnitRange }[]
+): UnitRange[] {
+  return [...Map.groupBy(entries, ({ familyId }) => familyId).values()].map((family) =>
+    averageRange(family.map(({ range }) => range))
+  )
+}
