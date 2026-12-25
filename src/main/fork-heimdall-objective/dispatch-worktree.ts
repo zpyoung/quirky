@@ -310,10 +310,6 @@ export async function prepareObjectiveDispatchWorkspace(args: {
   await retireUnlaunchedDispatches({
     objectiveStore: args.objectiveStore,
     ledger: args.context.ledger,
-    watcherId: args.binding.enrollment.watcherId,
-    revisionId: args.action.revisionId,
-    taskKey: args.action.taskKey,
-    attemptFingerprint: args.attemptFingerprint,
     lease: args.context.lease
   })
   const tasks = laneTaskKeys(args)

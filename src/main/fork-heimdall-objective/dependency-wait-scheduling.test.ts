@@ -282,6 +282,22 @@ describe('suspending a running objective task', () => {
     expect(host.worker('c').target.workspacePath).toBe(host.root)
   })
 
+  it('starts a task again at cap 1 after the host stopped before its launch', async () => {
+    const host = await parallelHost(['a', 'x', 'b'].map((key) => planTask(key)))
+    await host.run()
+    await host.finish('a', { files: HALF, dependencyRequest: dependencyRequest('b', ['src/b.ts']) })
+    host.payload.maxConcurrency = 1
+    await host.finish('x', { files: { 'src/x.ts': 'x\n' } })
+    let result = await host.tick({ crash: true })
+    while (result.action?.kind !== 'dispatch-node') {
+      result = await host.tick({ crash: true })
+    }
+    host.restart()
+    await host.run()
+    expect(host.runningTasks()).toEqual(['b'])
+    expect(host.dispatchesOf('b')).toHaveLength(1)
+  })
+
   it('changes nothing for an objective that did not opt in', async () => {
     const host = await parallelHost([planTask('a'), planTask('b')], {
       contract: { runtimeDependencies: undefined }
