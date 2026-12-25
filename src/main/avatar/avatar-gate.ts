@@ -100,7 +100,7 @@ export class AvatarGate implements AvatarGateServices {
     signal?: AbortSignal
   ): Promise<AvatarGateResult> {
     if (this.deps.bots !== undefined) {
-      return this.invokeBot(sessionId, call)
+      return this.invokeBot(sessionId, call, signal)
     }
     const turn = this.deps.session.currentTurn()
     const current = this.deps.session.currentSessionId()
@@ -136,7 +136,11 @@ export class AvatarGate implements AvatarGateServices {
    * verb must be in the bot catalog. RPC verbs then take the avatar's checks with the bot's rule
    * scope and floor; `bot_*` verbs run against the bot's own items, waits and memory.
    */
-  private async invokeBot(sessionId: string, call: AvatarToolCall): Promise<AvatarGateResult> {
+  private async invokeBot(
+    sessionId: string,
+    call: AvatarToolCall,
+    signal?: AbortSignal
+  ): Promise<AvatarGateResult> {
     const bots = this.deps.bots
     const role = bots?.roleOf(sessionId) ?? null
     if (bots === undefined || role === null) {
@@ -144,15 +148,17 @@ export class AvatarGate implements AvatarGateServices {
         verb: call.verb
       })
     }
-    return runAsBotSession(sessionId, () => this.invokeAsBot(bots, sessionId, role, call))
+    return runAsBotSession(sessionId, () =>
+      this.invokeAsBot(bots, { sessionId, signal, bot: role }, call)
+    )
   }
 
   private async invokeAsBot(
     bots: GateBotPort,
-    sessionId: string,
-    role: BotSessionRole,
+    caller: Pick<CallFrame, 'sessionId' | 'signal'> & { bot: BotSessionRole },
     call: AvatarToolCall
   ): Promise<AvatarGateResult> {
+    const role = caller.bot
     const verb = findBotVerb(call.verb)
     if (verb === undefined) {
       const hint =
@@ -165,15 +171,7 @@ export class AvatarGate implements AvatarGateServices {
       })
     }
     const hostId = hostIdFrom(call.host)
-    const frame: CallFrame = {
-      sessionId,
-      turn: null,
-      verb,
-      hostId,
-      target: null,
-      dryRun: false,
-      bot: role
-    }
+    const frame: CallFrame = { ...caller, turn: null, verb, hostId, target: null, dryRun: false }
     if (!bots.isRunnable(role.botId)) {
       throw this.refuse(frame, 'avatar_verb_refused', 'This bot is paused, so nothing runs for it.')
     }

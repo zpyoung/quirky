@@ -8,9 +8,11 @@ import {
   type AgentJournalItemBody
 } from '../../../shared/agent-session-journal-types'
 import { AgentSessionJournal } from '../agent-session-journal/journal-store'
-import { mkdtemp, rm } from 'node:fs/promises'
+import { execFile } from 'node:child_process'
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { promisify } from 'node:util'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   agentJournalItemKey,
@@ -135,6 +137,43 @@ function startedChild() {
   return host.collaboratorsForTests().sessions.get(HOST_TEST_SESSION)?.child ?? null
 }
 
+async function sendAccepted(
+  identity: typeof LATE,
+  body: ReturnType<typeof hostTestMessage>
+): Promise<string> {
+  const clientOperationId = hostTestOperationId()
+  vi.mocked(adapter.dispatch).mockResolvedValueOnce({
+    state: 'accepted',
+    providerIdentity: identity
+  })
+  expect(
+    await host.send(caller, {
+      body,
+      envelope: {
+        sessionId: HOST_TEST_SESSION,
+        clientOperationId,
+        expectedRuntimeFence: store.getRecord(HOST_TEST_SESSION)!.lease.runtimeFence,
+        payloadFingerprint: computeAgentSessionPayloadFingerprint({
+          method: 'agentSession.send',
+          sessionId: HOST_TEST_SESSION,
+          fields: { body }
+        })
+      }
+    })
+  ).toMatchObject({ ok: true })
+  // Accepted into the conversation first; the delivery loop hands it over after.
+  await vi.waitFor(
+    async () =>
+      expect(
+        (await host.journalSnapshot(HOST_TEST_SESSION)).submissions.find(
+          (entry) => entry.clientMessageId === clientOperationId
+        )?.dispatchState
+      ).toBe('accepted'),
+    { timeout: 10_000 }
+  )
+  return clientOperationId
+}
+
 async function seed(acceptedSubmissions = false) {
   expect(await host.attach(caller, hostTestAttachParams(null))).toMatchObject({ ok: true })
   const keys = ['kept', 'drop', 'tip'].map((turnId) => ({
@@ -150,34 +189,7 @@ async function seed(acceptedSubmissions = false) {
       role: i === 2 ? ('assistant' as const) : ('user' as const)
     }
     if (acceptedSubmissions && i !== 2) {
-      const clientOperationId = hostTestOperationId()
-      vi.mocked(adapter.dispatch).mockResolvedValueOnce({
-        state: 'accepted',
-        providerIdentity: identity
-      })
-      expect(
-        await host.send(caller, {
-          body,
-          envelope: {
-            sessionId: HOST_TEST_SESSION,
-            clientOperationId,
-            expectedRuntimeFence: store.getRecord(HOST_TEST_SESSION)!.lease.runtimeFence,
-            payloadFingerprint: computeAgentSessionPayloadFingerprint({
-              method: 'agentSession.send',
-              sessionId: HOST_TEST_SESSION,
-              fields: { body }
-            })
-          }
-        })
-      ).toMatchObject({ ok: true })
-      // Accepted into the conversation first; the delivery loop hands it over after.
-      await vi.waitFor(async () =>
-        expect(
-          (await host.journalSnapshot(HOST_TEST_SESSION)).submissions.find(
-            (entry) => entry.clientMessageId === clientOperationId
-          )?.dispatchState
-        ).toBe('accepted')
-      )
+      const clientOperationId = await sendAccepted(identity, hostTestMessage(String(i)))
       if (i === 1) {
         selectedItemId = agentJournalSubmissionKey(clientOperationId)
       }
@@ -188,11 +200,11 @@ async function seed(acceptedSubmissions = false) {
   await host.flushStreamedEvents(HOST_TEST_SESSION)
   return selectedItemId
 }
-async function params(itemId: string, epoch?: string) {
+async function params(itemId: string, epoch?: string, restoreFiles = false) {
   const expectedEpoch = epoch ?? (await host.journalSnapshot(HOST_TEST_SESSION)).cursor.epoch
+  const fields = { itemId, expectedEpoch, ...(restoreFiles ? { restoreFiles } : {}) }
   return {
-    itemId,
-    expectedEpoch,
+    ...fields,
     envelope: {
       sessionId: HOST_TEST_SESSION,
       clientOperationId: hostTestOperationId(),
@@ -200,13 +212,36 @@ async function params(itemId: string, epoch?: string) {
       payloadFingerprint: computeAgentSessionPayloadFingerprint({
         method: 'agentSession.rewind',
         sessionId: HOST_TEST_SESSION,
-        fields: { itemId, expectedEpoch }
+        fields
       })
     }
   }
 }
 
 const LATE = { provider: 'codex' as const, threadId: HOST_TEST_THREAD, turnId: 'late', ordinal: 0 }
+const turnKey = (turnId: string) => agentJournalItemKey({ ...LATE, turnId })
+
+/** Three accepted sends, each with a snapshot of `work.txt` as it stood before that send. */
+async function seedFileSnapshots() {
+  const cwd = join(directory, 'workspace')
+  await mkdir(cwd)
+  const git = (...args: string[]) => promisify(execFile)('git', args, { cwd })
+  await git('init', '-b', 'main')
+  await git('config', 'user.name', 'Test')
+  await git('config', 'user.email', 'test@example.com')
+  await git('commit', '--allow-empty', '-m', 'initial')
+  expect(await host.attach(caller, hostTestAttachParams(null))).toMatchObject({ ok: true })
+  await store.pinLaunchDirectory(HOST_TEST_SESSION, cwd)
+  const file = join(cwd, 'work.txt')
+  let last = ''
+  for (const turnId of ['first', 'second', 'third']) {
+    clock += 1
+    await writeFile(file, `before the ${turnId} turn`)
+    last = await sendAccepted({ ...LATE, turnId }, hostTestMessage(turnId))
+  }
+  await writeFile(file, 'after every turn')
+  return { file, thirdItemId: agentJournalSubmissionKey(last) }
+}
 
 describe('host rewind', () => {
   it('replays the original ordinary rewind after another rewind replaces its record', () =>
@@ -222,6 +257,45 @@ describe('host rewind', () => {
     expect(await host.rewind(caller, await params(target))).toMatchObject({ ok: true })
     expect((await host.journalSnapshot(HOST_TEST_SESSION)).items).toHaveLength(1)
     expect(rewind).toHaveBeenCalledWith(expect.objectContaining({ beforeTurnId: 'drop' }))
+  })
+
+  it('keeps the file snapshots of the messages a rewind keeps', async () => {
+    const { file, thirdItemId } = await seedFileSnapshots()
+    expect(await host.rewind(caller, await params(thirdItemId))).toMatchObject({ ok: true })
+    for (const turnId of ['first', 'second']) {
+      expect(
+        await host.rewindCheckpoints.checkRewindCheckpoint(HOST_TEST_SESSION, turnKey(turnId))
+      ).toEqual({ canRestoreFiles: true })
+    }
+    expect(
+      await host.rewind(caller, await params(turnKey('first'), undefined, true))
+    ).toMatchObject({ ok: true, value: { filesRestored: true } })
+    expect(await readFile(file, 'utf8')).toBe('before the first turn')
+  })
+
+  it('keeps every file snapshot when a rewind is undone', async () => {
+    const { thirdItemId } = await seedFileSnapshots()
+    const request = await params(thirdItemId)
+    expect(await host.rewind(caller, request)).toMatchObject({ ok: true })
+    expect(
+      await host.undoRewind({
+        sessionId: HOST_TEST_SESSION,
+        action: 'restore',
+        operationId: request.envelope.clientOperationId
+      })
+    ).toMatchObject({ ok: true })
+    const messages = (await host.journalSnapshot(HOST_TEST_SESSION)).items.filter(
+      ({ body }) => body.kind === 'message'
+    )
+    expect(messages).toHaveLength(3)
+    for (const itemId of [
+      ...messages.map((message) => message.itemId),
+      ...['first', 'second', 'third'].map(turnKey)
+    ]) {
+      expect(await host.rewindCheckpoints.checkRewindCheckpoint(HOST_TEST_SESSION, itemId)).toEqual(
+        { canRestoreFiles: true }
+      )
+    }
   })
 
   it('omits a stopped submission between the kept turn and the rewind target', async () => {

@@ -2,13 +2,14 @@
 // conversational send for the adapter only. The journal keeps the person's words.
 
 import type { AgentJournalMessageItem } from '../../../../shared/agent-session-journal-types'
+import type { OweCarriedContextAgain } from '../../agent-session-wire/structured-agent-session-carried-context'
 import { isConversationalHandoffSend } from '../../harness-switch/harness-switch-handoff-delivery'
 
 export type AttachedFileChangeNote = {
   /** What the adapter is handed in place of `body`. */
   body: AgentJournalMessageItem
   /** Records the note as delivered; for a dispatch the adapter took. */
-  markSent: () => Promise<void>
+  markSent: () => Promise<OweCarriedContextAgain | void>
 }
 
 /** Null when the chat owes no note. `body` may already carry other context ahead of the words. */

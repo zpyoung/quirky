@@ -136,6 +136,33 @@ describe('AutomationService prechecks', () => {
     })
   })
 
+  it('runs scheduled prechecks in the existing worktree the automation targets', async () => {
+    vi.setSystemTime(new Date('2026-05-13T08:00:00Z'))
+    const store = await createStore()
+    store.addRepo(makeRepo())
+    const automation = store.createAutomation({
+      name: 'Worktree check',
+      prompt: 'Check the worktree',
+      precheck: { command: 'test -f ready', timeoutSeconds: 30 },
+      agentId: 'claude',
+      projectId: 'r1',
+      workspaceMode: 'existing',
+      workspaceId: 'r1::/worktrees/feature',
+      timezone: 'UTC',
+      rrule: 'FREQ=DAILY;BYHOUR=9;BYMINUTE=0',
+      dtstart: new Date('2026-05-14T00:00:00Z').getTime()
+    })
+    const run = store.createAutomationRun(automation, Date.now(), 'scheduled')
+    const service = new AutomationService(store, { tickMs: 60_000 })
+
+    await service.runPrecheck(automation.id, run.id)
+
+    expect(automation.runContext).toMatchObject({ path: '/repo' })
+    expect(runAutomationPrecheckMock).toHaveBeenCalledWith(
+      expect.objectContaining({ target: { type: 'local', cwd: '/worktrees/feature' } })
+    )
+  })
+
   it('does not run scheduled prechecks when the selected host setup is stale', async () => {
     vi.setSystemTime(new Date('2026-05-13T08:00:00Z'))
     const store = await createStore()

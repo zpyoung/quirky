@@ -472,6 +472,10 @@ export class FakeMercuryNativeGateway {
     if (session.binding?.state !== 'active' || session.binding.connection !== connection) {
       throw new FakeRefusal(4403, session.binding ? 'policy_invalidated' : 'policy_required')
     }
+    // as the pinned gateway (M12): a turn lost in a crash blocks new work until it is resolved
+    if (session.admissions.some((admission) => admission.status === 'unknown')) {
+      throw new FakeRefusal(4001, 'session_busy')
+    }
     const busy = session.admissions.some((admission) => admission.status === 'started')
     if (busy && params.queued !== true) {
       throw new FakeRefusal(4009, 'session_busy')
