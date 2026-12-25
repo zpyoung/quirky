@@ -1,3 +1,4 @@
+import { answerInTime } from './answer-in-time'
 import type { ResourceContext } from './approved-projects'
 import { askForRecord, type HeldRecord, type RecordAnswer } from './record-provider'
 import type { ResourceEntry, ResourceSource } from './resource-entry'
@@ -44,15 +45,7 @@ async function readRecord(
   const answer = askForRecord(context, projectKey, { pluginKey, type, id }).finally(() =>
     openReads.set(pluginKey, (openReads.get(pluginKey) ?? 1) - 1)
   )
-  let timer: ReturnType<typeof setTimeout> | undefined
-  const late = new Promise<RecordAnswer>((resolve) => {
-    timer = setTimeout(() => resolve({ state: 'failed' }), READ_MS)
-  })
-  try {
-    return await Promise.race([answer, late])
-  } finally {
-    clearTimeout(timer)
-  }
+  return answerInTime(answer, READ_MS, { state: 'failed' as const })
 }
 
 async function readFromProvider(

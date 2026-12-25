@@ -8,6 +8,7 @@ import {
   liveResourceOpenParams,
   type LiveResourceOpenResult
 } from '../../shared/plugins/live-resources'
+import { withTimeout } from '../../shared/promise-timeout-fallback'
 import { deriveLiveResource, type SourceAnswer } from './derived-live-resource'
 import {
   authorizeLiveResource,
@@ -83,22 +84,13 @@ async function readDerivedOnce(
   ports: LiveResourcePorts,
   checkCaller: () => void
 ): Promise<LiveResourceOpenResult> {
-  const limit = Promise.withResolvers<'unavailable'>()
-  const timer = setTimeout(() => limit.resolve('unavailable'), SOURCE_READ_LIMIT_MS)
-  try {
-    const answers = await Promise.all(
-      grantedSources(grant).map(async ({ id, grant: source }) => {
-        const answer = await Promise.race([
-          readSourceOnce(source, ports, checkCaller),
-          limit.promise
-        ])
-        return [id, answer] as const
-      })
-    )
-    return await deriveLiveResource(grant, new Map(answers), null, ports, checkCaller)
-  } finally {
-    clearTimeout(timer)
-  }
+  const answers = await Promise.all(
+    grantedSources(grant).map(async ({ id, grant: source }) => {
+      const reading = readSourceOnce(source, ports, checkCaller)
+      return [id, await withTimeout(reading, SOURCE_READ_LIMIT_MS, 'unavailable')] as const
+    })
+  )
+  return deriveLiveResource(grant, new Map(answers), null, ports, checkCaller)
 }
 
 /** Reads a resource that was just authorized, from its own data or from its sources. */

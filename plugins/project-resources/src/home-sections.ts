@@ -1,3 +1,4 @@
+import { answerInTime } from './answer-in-time'
 import type { ResourceContext } from './approved-projects'
 import { openWorkstreams } from './association-target'
 import type { HomeSection } from './project-home'
@@ -58,13 +59,8 @@ export async function readSection(
   section: HomeSection
 ): Promise<SectionAnswer> {
   const checkedAt = Date.now()
-  let timer: ReturnType<typeof setTimeout> | undefined
-  const late = new Promise<null>((resolve) => {
-    timer = setTimeout(() => resolve(null), SECTION_MS)
-  })
   const reading = readers[section](context, projectKey).catch(() => null)
-  const listed = await Promise.race([reading, late])
-  clearTimeout(timer)
+  const listed = await answerInTime(reading, SECTION_MS, null)
   return listed
     ? {
         state: listed.isComplete ? 'ready' : 'partial',

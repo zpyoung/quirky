@@ -1,3 +1,4 @@
+import { answerInTime } from './answer-in-time'
 import type { ResourceContext } from './approved-projects'
 import { WORKSTREAMS } from './association'
 import type { ResourceEntry } from './resource-entry'
@@ -72,7 +73,7 @@ export async function tellOwners(
   for (const notice of linked.slice(0, MAX_NOTICES)) {
     const { noticeId, workstreamIds, input } = notice
     for (let index = 0; index < workstreamIds.length; index += MAX_WORKSTREAMS) {
-      const answer = await beforeDeadline(
+      const answer = await answerInTime(
         requests
           .send({
             pluginKey: WORKSTREAMS,
@@ -86,7 +87,8 @@ export async function tellOwners(
             }
           })
           .catch(() => null),
-        deadline
+        deadline - Date.now(),
+        null
       )
       if (!answer?.available) {
         return taken
@@ -95,16 +97,4 @@ export async function tellOwners(
     taken.push(notice)
   }
   return taken
-}
-
-async function beforeDeadline<T>(work: Promise<T>, deadline: number): Promise<T | null> {
-  let timer: ReturnType<typeof setTimeout> | undefined
-  const late = new Promise<null>((resolve) => {
-    timer = setTimeout(() => resolve(null), Math.max(0, deadline - Date.now()))
-  })
-  try {
-    return await Promise.race([work, late])
-  } finally {
-    clearTimeout(timer)
-  }
 }
