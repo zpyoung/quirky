@@ -139,7 +139,8 @@ async function syncProject(
   }
   const client = createPipelineRunClient(context.requests, deadline)
   const pass = syncRunHistory({ observations, client, projectKey }).then(async (outcome) => {
-    if (outcome.state === 'ok') {
+    // With no time left, a run would be put off without having had its turn.
+    if (outcome.complete) {
       await outcomeCollector(db, projectKey).readRuns(client)
     }
     return outcome
