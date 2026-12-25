@@ -8,6 +8,7 @@ import {
   createPipeline,
   LOCAL_WORKTREE,
   offerIssueWork,
+  orchestratorSaved,
   readIssueRun,
   runBackgroundWork,
   runIssuesJob,
@@ -55,21 +56,10 @@ function answer(host: PluginRecoveryHost, optionId: string) {
   })
 }
 
-/** Creation answers before its orchestrator starts, so wait for the saved outcome. */
-async function orchestratorSaved(host: PluginRecoveryHost): Promise<void> {
-  const deadline = performance.now() + 10_000
-  while (onlyWorkstream(host).revision === 1) {
-    if (performance.now() > deadline) {
-      throw new Error('The orchestrator outcome was never saved')
-    }
-    await new Promise((resolve) => setImmediate(resolve))
-  }
-}
-
 it('starts one bound orchestrator, and no Pipeline run, for a direct Workstream', async () => {
   const host = await openHost()
   await createWorkstream(host)
-  await orchestratorSaved(host)
+  await orchestratorSaved(host, projectKey)
   await createWorkstream(host)
   await runBackgroundWork(host)
 
@@ -184,7 +174,7 @@ it('stops a direct Workstream whose launch answer is lost, and names the doubt',
   const lost = host.boundaries.arm('agent.launchReplay performed', 'reply')
   await createWorkstream(host)
   await lost
-  await orchestratorSaved(host)
+  await orchestratorSaved(host, projectKey)
   await runBackgroundWork(host)
 
   expect(onlyWorkstream(host)).toMatchObject({
@@ -206,7 +196,7 @@ it('stops a direct Workstream whose launch answer is lost, and names the doubt',
 async function askedWorkstream(): Promise<PluginRecoveryHost> {
   const host = await openHost()
   await createWorkstream(host)
-  await orchestratorSaved(host)
+  await orchestratorSaved(host, projectKey)
   await callWorkstreams(host, projectKey, 'workstreams_decision_request', {
     id: onlyWorkstream(host).id,
     question: 'Ship it?',

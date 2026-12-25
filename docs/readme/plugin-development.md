@@ -5,6 +5,8 @@ SDK ships in the CLI as `@quirky/plugin-sdk` version `2.0.0-alpha.1`. The scaffo
 it into your project, so you can develop in an independent repository without importing
 Quirky source or using a package registry for the SDK.
 
+To change one of Quirky's own plugins, read [who owns what](../../plugins/README.md) first.
+
 ## Start a project
 
 Use Node 24, a CLI and host from the same build, and a separate directory for the
