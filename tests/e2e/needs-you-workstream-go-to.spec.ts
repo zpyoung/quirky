@@ -130,7 +130,7 @@ test('a paired agent asking to close a workstream names what would be deleted', 
   const detail = panel.locator('[data-needs-you-floor-detail]')
   await expect(detail).toContainText("3 commits aren't pushed.")
   await expect(detail.getByRole('button', { name: 'Close and delete 2 checkouts' })).toBeVisible()
-  await expect(detail.getByRole('button', { name: 'Reject…' })).toBeVisible()
+  await expect(detail.getByRole('button', { name: 'Keep it open' })).toBeVisible()
   await page.screenshot({
     path: testInfo.outputPath('appearance-screenshots/needs-you-workstream-close-request.png'),
     animations: 'disabled'
