@@ -20728,6 +20728,9 @@
     }
   },
   "sourceControl": {
+    "commit": {
+      "unconfirmed": "El host no ha confirmado este commit. Revisa el historial de la rama antes de volver a hacer commit."
+    },
     "discard": {
       "restoreStagedVersionDescription": "Esto restaurará la última versión preparada y descartará la eliminación. No se puede deshacer.",
       "unstagedChangesDescription": "Esto revertirá los cambios no preparados de este archivo. No se puede deshacer.",

@@ -20328,6 +20328,9 @@
     }
   },
   "sourceControl": {
+    "commit": {
+      "unconfirmed": "主机尚未确认此提交。再次提交前，请先检查分支历史记录。"
+    },
     "unlinkedPr": {
       "status": "PR #{{number}} 未链接"
     },

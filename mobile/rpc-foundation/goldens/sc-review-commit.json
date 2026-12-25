@@ -4,13 +4,7 @@
   "family": "git.review-preparation",
   "namedDeltas": [],
   "values": {
-    "17bb401abe83": {
-      "committed": {
-        "ok": true
-      },
-      "status": "unread"
-    },
-    "2a7ee2985949": {
+    "0bb0893fac5e": {
       "name": "git.commit#1",
       "ordinal": 1,
       "args": [
@@ -28,7 +22,7 @@
         {
           "name": "options",
           "value": {
-            "$rpc": "absent"
+            "timeoutMs": 600000
           }
         }
       ],
@@ -45,6 +39,12 @@
           }
         }
       }
+    },
+    "17bb401abe83": {
+      "committed": {
+        "ok": true
+      },
+      "status": "unread"
     },
     "342343f97688": {
       "name": "git.commit#1",
@@ -66,7 +66,7 @@
       {
         "id": "settled",
         "observation": {
-          "sender": ["2a7ee2985949"],
+          "sender": ["0bb0893fac5e"],
           "payloads": ["342343f97688"],
           "settlements": {
             "commit": "fbc958e4d46e"

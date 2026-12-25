@@ -20341,6 +20341,9 @@
     }
   },
   "sourceControl": {
+    "commit": {
+      "unconfirmed": "호스트가 이 커밋을 확인하지 않았습니다. 다시 커밋하기 전에 브랜치 기록을 확인하세요."
+    },
     "unlinkedPr": {
       "status": "PR #{{number}} 연결 해제됨"
     },

@@ -1,3 +1,4 @@
+import { GIT_WRITE_RPC_TIMEOUT_MS } from '../../../src/shared/git-write-rpc-timeout'
 import type { RpcSendParams } from '../transport/rpc-params-contract'
 import {
   hostReplyErrorTextOrFallback,
@@ -68,7 +69,7 @@ export function pushMobileHostedReviewBranch(
   fallback: string
 ): Promise<MobileHostedReviewMutationResult> {
   return settleMobileHostedReviewMutation(
-    () => gitPushRun.request(client, params),
+    () => gitPushRun.request(client, params, { timeoutMs: GIT_WRITE_RPC_TIMEOUT_MS }),
     (reply) => gitPushRun.interpret(reply),
     fallback
   )
@@ -93,7 +94,11 @@ export async function commitMobileHostedReviewStagedChanges(
 ): Promise<MobileHostedReviewMutationResult> {
   let reply: RpcResponse
   try {
-    reply = await gitCommitRun.request(client, { worktree: `id:${worktreeId}`, message })
+    reply = await gitCommitRun.request(
+      client,
+      { worktree: `id:${worktreeId}`, message },
+      { timeoutMs: GIT_WRITE_RPC_TIMEOUT_MS }
+    )
   } catch (error) {
     return { ok: false, error: error instanceof Error ? error.message : 'Commit failed' }
   }

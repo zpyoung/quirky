@@ -20328,6 +20328,9 @@
     }
   },
   "sourceControl": {
+    "commit": {
+      "unconfirmed": "ホストはこのコミットを確認していません。もう一度コミットする前に、ブランチの履歴を確認してください。"
+    },
     "unlinkedPr": {
       "status": "PR #{{number}} のリンクが解除されました"
     },
