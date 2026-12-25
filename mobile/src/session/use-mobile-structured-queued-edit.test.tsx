@@ -13,6 +13,7 @@ import { structuredSessionHost } from './mobile-structured-session.test-fixture'
 import {
   CAPABLE,
   SESSION_ID,
+  acceptedSubmission,
   batchEvent,
   fieldsOf,
   mutationOk,
@@ -31,6 +32,25 @@ function withText(body: AgentSessionQueuedMessage['body'], text: string) {
 const HOLD = 'agentSession.queuedMessageEditHold'
 const UPDATE = 'agentSession.queuedMessageUpdate'
 const DELETE = 'agentSession.queuedMessageDelete'
+const GONE_NOTICE = 'This message was already sent or removed. Your edit is in the chat box.'
+const SCREEN_CONTEXT = `${formatScreenContextEnvelope({
+  windowId: 'mobile',
+  label: 'Folder workspace',
+  view: 'terminal',
+  worktreeId: 'folder-1',
+  hostId: 'remote-host',
+  tab: null,
+  file: null
+})}\n`
+const avatarDraft = () =>
+  queuedDraft({
+    messageId: 'avatar-card',
+    body: {
+      kind: 'message',
+      role: 'user',
+      blocks: [{ type: 'text', text: `${SCREEN_CONTEXT}original` }]
+    }
+  })
 
 describe('mobile in-place queued Edit', () => {
   const append = vi.fn(() => true)
@@ -142,23 +162,7 @@ describe('mobile in-place queued Edit', () => {
   })
 
   it('shows and edits only the words of an avatar message, keeping its screen context', async () => {
-    const context = `${formatScreenContextEnvelope({
-      windowId: 'mobile',
-      label: 'Folder workspace',
-      view: 'terminal',
-      worktreeId: 'folder-1',
-      hostId: 'remote-host',
-      tab: null,
-      file: null
-    })}\n`
-    const message = queuedDraft({
-      messageId: 'avatar-card',
-      body: {
-        kind: 'message',
-        role: 'user',
-        blocks: [{ type: 'text', text: `${context}original` }]
-      }
-    })
+    const message = avatarDraft()
     await mount(message)
     expect(hook.current.queued.cards[0]?.text).toBe('original')
     expect(hook.current.queued.editor?.text).toBe('original')
@@ -170,7 +174,7 @@ describe('mobile in-place queued Edit', () => {
     })
     expect(fieldsOf(host.calls(UPDATE)[0]?.[1])).toMatchObject({
       messageId: 'avatar-card',
-      text: `${context}edited`
+      text: `${SCREEN_CONTEXT}edited`
     })
   })
 
@@ -228,7 +232,7 @@ describe('mobile in-place queued Edit', () => {
     expect(actions()).toEqual(['acquire', 'release'])
   })
 
-  it.each(['updated', 'changed'] as const)(
+  it.each(['updated', 'changed', 'gone'] as const)(
     'ignores a deferred %s reply after leaving the chat',
     async (status) => {
       const message = queuedDraft({ messageId: 'deferred-card' })
@@ -329,6 +333,137 @@ describe('mobile in-place queued Edit', () => {
     expect(append).not.toHaveBeenCalled()
     host.emit(batchEvent([]))
     expect(hook.current.queued.editor).toBeUndefined()
+  })
+
+  /** The host's hand-off of `message`, holding `body`. */
+  const sentHolding = (
+    message: AgentSessionQueuedMessage,
+    body: AgentSessionQueuedMessage['body']
+  ) => ({
+    ...acceptedSubmission('sent-1', message.messageId),
+    payloadFingerprint: agentSessionSendBodyFingerprint(SESSION_ID, body)
+  })
+
+  it.each(['sent', 'removed'] as const)(
+    'moves typing to the composer when its card was %s meanwhile',
+    async (outcome) => {
+      const message = queuedDraft({ messageId: 'draft-1' })
+      await mount(message)
+      act(() => hook.current.queued.editor!.change('a longer version'))
+      host.emit(batchEvent([], outcome === 'sent' ? [sentHolding(message, message.body)] : []))
+      expect(hook.current.queued.editor).toBeUndefined()
+      expect(append).toHaveBeenCalledExactlyOnceWith('a longer version')
+      expect(host.onSendError).toHaveBeenCalledExactlyOnceWith(GONE_NOTICE)
+    }
+  )
+
+  it('closes an untouched editor quietly when its card leaves', async () => {
+    await mount(queuedDraft({ messageId: 'draft-1' }))
+    host.emit(batchEvent([]))
+    expect(hook.current.queued.editor).toBeUndefined()
+    expect(append).not.toHaveBeenCalled()
+    expect(host.onSendError).not.toHaveBeenCalled()
+  })
+
+  it('moves only the words typed over an avatar message, not its screen context', async () => {
+    const message = avatarDraft()
+    await mount(message)
+    act(() => hook.current.queued.editor!.change('edited'))
+    host.emit(batchEvent([], [sentHolding(message, message.body)]))
+    expect(hook.current.queued.editor).toBeUndefined()
+    expect(append).toHaveBeenCalledExactlyOnceWith('edited')
+    expect(host.onSendError).toHaveBeenCalledExactlyOnceWith(GONE_NOTICE)
+  })
+
+  it.each(['original', 'edited'])(
+    'copies nothing when an avatar message leaves already holding "%s"',
+    async (words) => {
+      const message = avatarDraft()
+      await mount(message)
+      act(() => hook.current.queued.editor!.change(words))
+      const sent = withText(message.body, `${SCREEN_CONTEXT}${words}`)
+      // The unedited card is removed, so only the words comparison can keep it quiet.
+      host.emit(batchEvent([], words === 'original' ? [] : [sentHolding(message, sent)]))
+      expect(hook.current.queued.editor).toBeUndefined()
+      expect(append).not.toHaveBeenCalled()
+      expect(host.onSendError).not.toHaveBeenCalled()
+    }
+  )
+
+  it('does not copy text the card went out holding after a Save whose reply was lost', async () => {
+    const message = queuedDraft({ messageId: 'draft-1' })
+    await mount(message)
+    host.sendRequest.mockImplementation(async (method) => {
+      if (method === UPDATE) {
+        throw markRpcDeliveryUnknown(new Error('reply lost'))
+      }
+      return rpcOk({ status: 'held' })
+    })
+    act(() => hook.current.queued.editor!.change('saved text'))
+    await act(async () => {
+      expect(await hook.current.queued.editor!.save()).toBe(false)
+    })
+    expect(hook.current.queued.editor?.text).toBe('saved text')
+    host.emit(batchEvent([], [sentHolding(message, withText(message.body, 'saved text'))]))
+    expect(hook.current.queued.editor).toBeUndefined()
+    expect(append).not.toHaveBeenCalled()
+    expect(host.onSendError).not.toHaveBeenCalled()
+  })
+
+  it.each(['before', 'after'] as const)(
+    'moves typing to the composer when Save answers gone %s the list drops the card',
+    async (order) => {
+      const message = queuedDraft({ messageId: 'draft-1' })
+      await mount(message)
+      let answer: ((response: RpcResponse) => void) | undefined
+      host.sendRequest.mockImplementation((method) =>
+        method === UPDATE
+          ? new Promise<RpcResponse>((resolve) => {
+              answer = resolve
+            })
+          : Promise.resolve(rpcOk({ status: 'held' }))
+      )
+      act(() => hook.current.queued.editor!.change('a longer version'))
+      let save: Promise<boolean> | undefined
+      act(() => {
+        save = hook.current.queued.editor!.save()
+      })
+      if (order === 'after') {
+        host.emit(batchEvent([], [sentHolding(message, message.body)]))
+        expect(hook.current.queued.editor).toBeUndefined()
+        expect(append).not.toHaveBeenCalled()
+      }
+      await act(async () => {
+        answer?.(mutationOk({ status: 'gone', messageId: 'draft-1', disposition: 'dispatched' }))
+        expect(await save).toBe(false)
+      })
+      host.emit(batchEvent([]))
+      expect(hook.current.queued.editor).toBeUndefined()
+      expect(append).toHaveBeenCalledExactlyOnceWith('a longer version')
+      expect(host.onSendError).toHaveBeenCalledExactlyOnceWith(GONE_NOTICE)
+      expect(resolved).not.toHaveBeenCalled()
+    }
+  )
+
+  it('moves typing to the composer when the hold answers that the card is gone', async () => {
+    await mount(queuedDraft({ messageId: 'draft-1' }))
+    act(() => hook.current.queued.editor!.cancel())
+    let answerHold: ((response: RpcResponse) => void) | undefined
+    host.sendRequest.mockImplementation((method, params) =>
+      method === HOLD && fieldsOf(params).action === 'acquire'
+        ? new Promise<RpcResponse>((resolve) => {
+            answerHold = resolve
+          })
+        : Promise.resolve(rpcOk({ status: 'held' }))
+    )
+    await act(async () => {
+      await hook.current.queued.edit!('draft-1')
+    })
+    act(() => hook.current.queued.editor!.change('a longer version'))
+    await act(async () => answerHold?.(rpcOk({ status: 'gone' })))
+    expect(hook.current.queued.editor).toBeUndefined()
+    expect(append).toHaveBeenCalledExactlyOnceWith('a longer version')
+    expect(host.onSendError).toHaveBeenCalledExactlyOnceWith(GONE_NOTICE)
   })
 
   it('keeps exact typing through disconnect and reacquires the hold on the replacement transport', async () => {

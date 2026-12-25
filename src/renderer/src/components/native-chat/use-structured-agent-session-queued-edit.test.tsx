@@ -66,6 +66,15 @@ const message: AgentSessionQueuedMessage = {
   }
 }
 const BASE = agentSessionSendBodyFingerprint(SESSION, message.body)
+const SCREEN_CONTEXT = `${formatScreenContextEnvelope({
+  windowId: 'window-1',
+  label: 'Folder workspace',
+  view: 'terminal',
+  worktreeId: 'folder-1',
+  hostId: 'remote-host',
+  tab: null,
+  file: null
+})}\n`
 
 type Outcome = StructuredAgentSessionWriteOutcome<AgentSessionQueuedMessageUpdateResult>
 let answer: () => Promise<Outcome>
@@ -196,16 +205,7 @@ describe('inline queued editor', () => {
   })
 
   it('edits only the words of an avatar message and saves them behind its screen context', async () => {
-    const context = `${formatScreenContextEnvelope({
-      windowId: 'window-1',
-      label: 'Folder workspace',
-      view: 'terminal',
-      worktreeId: 'folder-1',
-      hostId: 'remote-host',
-      tab: null,
-      file: null
-    })}\n`
-    const queued = withText(`${context}original`)
+    const queued = withText(`${SCREEN_CONTEXT}original`)
     const hook = harness(true, { messages: [queued] })
     await begin(hook)
     expect(hook.result.current.editor?.text).toBe('original')
@@ -225,7 +225,7 @@ describe('inline queued editor', () => {
       {
         messageId: 'card',
         expectedBodyFingerprint: agentSessionSendBodyFingerprint(SESSION, queued.body),
-        text: `${context}edited`
+        text: `${SCREEN_CONTEXT}edited`
       }
     )
   })
@@ -266,6 +266,23 @@ describe('inline queued editor', () => {
     expect(toast.error).toHaveBeenCalledTimes(1)
     hook.rerender({ messages: [] })
     expect(toast.error).toHaveBeenCalledTimes(1)
+  })
+
+  it('moves only the words of an avatar message into the chat box, unless it went out holding them', async () => {
+    const original = `${SCREEN_CONTEXT}original`
+    const hook = harness(true, { messages: [withText(original)] })
+    await begin(hook)
+    act(() => hook.result.current.editor?.change('edited'))
+    hook.rerender({ messages: [], submissions: [submittedAs(`${SCREEN_CONTEXT}edited`)] })
+    expect(hook.result.current.editor).toBeUndefined()
+    expect(readNativeChatDraftCache(SCOPE)).toBe('')
+
+    hook.rerender({ messages: [withText(original)] })
+    await begin(hook)
+    act(() => hook.result.current.editor?.change('edited'))
+    hook.rerender({ messages: [], submissions: [submittedAs(original)] })
+    expect(hook.result.current.editor).toBeUndefined()
+    expect(readNativeChatDraftCache(SCOPE)).toBe('edited')
   })
 
   it('moves typing into the chat box without image markers, since the card keeps its images', async () => {

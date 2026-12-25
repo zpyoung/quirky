@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import type { AgentJournalSubmission } from '../../../src/shared/agent-session-journal-types'
 import type {
   AgentSessionQueuedMessage,
   AgentSessionQueuedMessageUpdateResult
@@ -9,6 +10,7 @@ import {
   queuedEditWords,
   queuedMessageWithEdit
 } from '../../../src/shared/queued-message-edit'
+import { queuedEditStanding } from '../../../src/shared/queued-message-edit-standing'
 import type { RpcClient } from '../transport/rpc-client'
 import {
   startMobileQueuedEditLease,
@@ -34,6 +36,8 @@ type Edit = {
   text: string
   fingerprint: string
   saving: boolean
+  /** The card left the list while Save was out: a `gone` answer still hands the typing over. */
+  leftWhileSaving?: true
   lease: MobileQueuedEditLease
 }
 
@@ -45,16 +49,22 @@ export function useMobileStructuredQueuedEdit(args: {
   enabled: boolean
   messages: readonly AgentSessionQueuedMessage[] | null
   cards: readonly MobileQueuedMessageCard[]
+  submissions: readonly AgentJournalSubmission[]
   mutate: MobileStructuredAgentMutate
   appendComposerText: ((text: string) => boolean) | undefined
   onSendError: (text: string) => void
   onActionResolved?: () => void
 }) {
   const { sessionKey, sessionId, client, enabled, mutate, onSendError, onActionResolved } = args
+  const { messages, cards, submissions, appendComposerText } = args
   const clientRef = useRef({ sessionKey, client })
   useLayoutEffect(() => {
     clientRef.current = { sessionKey, client }
   }, [client, sessionKey])
+  const latest = useRef({ messages, cards, submissions })
+  useLayoutEffect(() => {
+    latest.current = { messages, cards, submissions }
+  }, [messages, cards, submissions])
   const active = useRef<Edit | null>(null)
   /** Save answered `changed`: the editor reopens on the newer text once the card shows it. */
   const reopen = useRef<{ scope: string; messageId: string; stale: string } | null>(null)
@@ -68,6 +78,32 @@ export function useMobileStructuredQueuedEdit(args: {
     render(null)
     edit?.lease.end()
   }, [render])
+  /** The card left the queue under the editor: typing goes to the chat box, unless the card
+   *  went out holding it, as after a Save whose answer was lost. */
+  const gone = useCallback(
+    (edit: Edit) => {
+      const typed = queuedMessageWithEdit(edit.body, {
+        text: queuedEditTextWithContext(edit.body, edit.text)
+      })
+      const desired =
+        typed.ok && sessionId ? agentSessionSendBodyFingerprint(sessionId, typed.body) : null
+      const sent =
+        sessionId !== null &&
+        queuedEditStanding(latest.current, sessionId, edit.messageId, desired) === 'sent'
+      if (
+        !sent &&
+        edit.text.trim() !== '' &&
+        edit.text !== queuedEditWords(edit.body) &&
+        appendComposerText?.(edit.text)
+      ) {
+        onSendError('This message was already sent or removed. Your edit is in the chat box.')
+      }
+      if (isOpen(active, edit)) {
+        close()
+      }
+    },
+    [appendComposerText, close, onSendError, sessionId]
+  )
 
   useEffect(() => {
     return () => {
@@ -85,7 +121,7 @@ export function useMobileStructuredQueuedEdit(args: {
       if (active.current || !enabled || !client || !sessionId) {
         return false
       }
-      const message = args.messages?.find((entry) => entry.messageId === messageId)
+      const message = messages?.find((entry) => entry.messageId === messageId)
       const text = message ? queuedEditWords(message.body) : null
       if (!message || text === null) {
         return false
@@ -113,7 +149,7 @@ export function useMobileStructuredQueuedEdit(args: {
             return
           }
           if (answer.status === 'gone') {
-            close()
+            gone(edit)
           } else if (answer.status === 'changed') {
             onSendError('This message changed while you were editing.')
           } else if (answer.status === 'not-editable') {
@@ -124,7 +160,7 @@ export function useMobileStructuredQueuedEdit(args: {
       )
       return true
     },
-    [args.messages, client, close, enabled, onSendError, render, sessionId, sessionKey]
+    [client, enabled, gone, messages, onSendError, render, sessionId, sessionKey]
   )
   const change = useCallback(
     (text: string) => {
@@ -158,7 +194,17 @@ export function useMobileStructuredQueuedEdit(args: {
       () => isOpen(active, edit)
     )
     // A reply landing mid chat switch belongs to the chat being left.
-    if (!isOpen(active, edit) || clientRef.current.sessionKey !== edit.scope) {
+    if (
+      (!isOpen(active, edit) && !edit.leftWhileSaving) ||
+      clientRef.current.sessionKey !== edit.scope
+    ) {
+      return false
+    }
+    if (result.status === 'accepted' && result.value.status === 'gone') {
+      gone(edit)
+      return false
+    }
+    if (edit.leftWhileSaving) {
       return false
     }
     edit.saving = false
@@ -168,14 +214,10 @@ export function useMobileStructuredQueuedEdit(args: {
         onActionResolved?.()
         return true
       }
-      if (result.value.status === 'gone') {
-        close()
-        return false
-      }
       // Someone else's edit landed first: the typing goes to the chat box, and the editor
       // opens again on the newer text.
       const typed = edit.text.trim() !== ''
-      if (result.value.status === 'changed' && (!typed || args.appendComposerText?.(edit.text))) {
+      if (result.value.status === 'changed' && (!typed || appendComposerText?.(edit.text))) {
         onSendError(
           typed
             ? 'This message changed while you were editing. Your edit is in the chat box.'
@@ -193,27 +235,32 @@ export function useMobileStructuredQueuedEdit(args: {
     }
     render(edit)
     return false
-  }, [args.appendComposerText, close, mutate, onActionResolved, onSendError, render, sessionId])
+  }, [appendComposerText, close, gone, mutate, onActionResolved, onSendError, render, sessionId])
 
   useEffect(() => {
     const edit = active.current
     const listed = (messageId: string): boolean =>
-      args.messages?.some((message) => message.messageId === messageId) === true &&
-      args.cards.some((card) => card.messageId === messageId)
-    if (edit && edit.scope === sessionKey && args.messages !== null && !listed(edit.messageId)) {
-      close()
+      messages?.some((message) => message.messageId === messageId) === true &&
+      cards.some((card) => card.messageId === messageId)
+    if (edit && edit.scope === sessionKey && messages !== null && !listed(edit.messageId)) {
+      if (edit.saving) {
+        edit.leftWhileSaving = true
+        close()
+      } else {
+        gone(edit)
+      }
     }
     const pending = reopen.current
-    if (!pending || active.current || args.messages === null || !sessionId) {
+    if (!pending || active.current || messages === null || !sessionId) {
       return
     }
-    const message = args.messages.find((entry) => entry.messageId === pending.messageId)
+    const message = messages.find((entry) => entry.messageId === pending.messageId)
     if (pending.scope !== sessionKey || !message || !listed(pending.messageId)) {
       reopen.current = null
     } else if (agentSessionSendBodyFingerprint(sessionId, message.body) !== pending.stale) {
       void begin(pending.messageId)
     }
-  }, [args.cards, args.messages, begin, close, sessionId, sessionKey, shown])
+  }, [begin, cards, close, gone, messages, sessionId, sessionKey, shown])
 
   const editor: MobileQueuedMessageInlineEditor | undefined =
     shown?.scope === sessionKey
