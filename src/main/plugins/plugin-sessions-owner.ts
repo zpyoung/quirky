@@ -386,10 +386,12 @@ export function sessionsOwner(
         return { status: 'not_found' }
       }
       if (session.surface === 'chat') {
-        // a hidden tab is no proof: a close hides it before the process has exited.
-        if ((await host.chats()).some((c) => c.sessionId === session.sessionId)) {
-          await host.stopChat(session.sessionId)
-        }
+        await continues.betweenMessages(session.sessionId, async () => {
+          // a hidden tab is no proof: a close hides it before the process has exited.
+          if ((await host.chats()).some((c) => c.sessionId === session.sessionId)) {
+            await host.stopChat(session.sessionId)
+          }
+        })
         return { status: 'stopped' }
       }
       // absent only counts from a fresh process listing; this throws without one.

@@ -140,6 +140,31 @@ describe('continuing a chat', () => {
     expect(rig.adapter.acquire.mock.calls[1]?.[0].identity.sessionId).toBe(sessionId)
   })
 
+  it('starts no agent after a stop that came while the message was sent', async () => {
+    const sessionId = await idle()
+    const sending = Promise.withResolvers<void>()
+    const maySend = Promise.withResolvers<void>()
+    const { send } = rig.host
+    vi.spyOn(rig.host, 'send').mockImplementation(async (...sent) => {
+      sending.resolve()
+      await maySend.promise
+      return send(...sent)
+    })
+    const continued = goOn(sessionId)
+    await sending.promise
+    const stopped = dispatch('sessions.stop', {
+      operationId: 'stop-1',
+      projectKey: 'project:a',
+      sessionId
+    })
+    await new Promise((resolve) => setTimeout(resolve, 50))
+    maySend.resolve()
+
+    await Promise.all([continued, stopped])
+
+    expect((await read(sessionId)).agentEnded).toBe(true)
+  })
+
   it('says when the agent never got the message', async () => {
     const sessionId = await idle()
     await rest(sessionId)
@@ -311,6 +336,31 @@ describe('the limits of a continued chat', () => {
 
     expect((await read(sessionId)).limits).toMatchObject({ costMicros: 1_000_000 })
     expect(await sentTexts(sessionId)).toEqual(['Fix it'])
+  })
+
+  it('leaves the old limit to an agent that a person started meanwhile', async () => {
+    const sessionId = await idle({ costMicros: 1_000_000 })
+    const close = rig.host.close.bind(rig.host)
+    vi.spyOn(rig.host, 'close').mockImplementationOnce(async (...closing) => {
+      await close(...closing)
+      await write(sessionId, 'Me first')
+      await vi.waitFor(() => expect(rig.adapter.acquire).toHaveBeenCalledTimes(2))
+    })
+
+    expect(await goOn(sessionId, { costMicros: 700_000 })).toMatchObject({ code: 'not_ready' })
+
+    expect((await read(sessionId)).limits).toMatchObject({ costMicros: 1_000_000 })
+    expect(await sentTexts(sessionId)).toEqual(['Fix it', 'Me first'])
+  })
+
+  it('lowers the cost limit of a chat whose agent has ended', async () => {
+    const sessionId = await idle({ costMicros: 1_000_000 })
+    await rest(sessionId)
+
+    expect(await goOn(sessionId, { costMicros: 700_000 })).toMatchObject({ status: 'continued' })
+
+    await vi.waitFor(() => expect(rig.adapter.acquire).toHaveBeenCalledTimes(2))
+    expect(budgets()).toEqual([1, expect.closeTo(0.3)])
   })
 
   it.each([

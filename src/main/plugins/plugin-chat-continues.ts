@@ -5,6 +5,7 @@ import {
   type AgentSessionLaunchBounds
 } from '../../shared/agent-session-launch-bounds'
 import type { AgentJournalMessageItem } from '../../shared/agent-session-journal-types'
+import { agentSessionLeaseOwnerVerdict } from '../../shared/agent-session-lease-adjudication'
 import type { AgentSessionRecord } from '../../shared/agent-session-record'
 import { FLOATING_TERMINAL_WORKTREE_ID } from '../../shared/constants'
 import { isSlashCommandDraft } from '../../shared/native-chat-slash-commands'
@@ -172,17 +173,20 @@ export function chatContinuer(
   ): Promise<ContinueRefusal | null> => {
     if (!structuredSessionCloseSettled(sessionId)) {
       await host.close(sessionId, 'evict')
-      if (!structuredSessionCloseSettled(sessionId)) {
-        return refused('not_ready', 'Quirky could not end the agent to lower its cost limit.')
-      }
     }
-    await host.deps.store.transitionHandoff(sessionId, (record) => {
+    const saved = await host.deps.store.transitionHandoff(sessionId, (record) => {
       const bounds = readAgentSessionLaunchBounds(record)
-      return bounds && bounds !== 'unreadable'
+      // A start holds the lease before it reads its allowance, so none can run with the old one.
+      return bounds &&
+        bounds !== 'unreadable' &&
+        agentSessionLeaseOwnerVerdict(record.lease) === 'exited'
         ? { ...record, launchBounds: { ...bounds, costMicros } }
         : record
     })
-    return null
+    const bounds = readAgentSessionLaunchBounds(saved)
+    return bounds && bounds !== 'unreadable' && bounds.costMicros === costMicros
+      ? null
+      : refused('not_ready', 'Quirky could not end the agent to lower its cost limit.')
   }
 
   const send = (
@@ -288,5 +292,10 @@ export function chatContinuer(
     )
   }
 
-  return { messageIds, continueChat }
+  return {
+    messageIds,
+    continueChat,
+    /** Runs once no message is being sent in the chat, so none starts its agent again after a stop. */
+    betweenMessages: inTurn
+  }
 }

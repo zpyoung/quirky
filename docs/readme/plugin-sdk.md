@@ -602,6 +602,7 @@ sends one more message in a chat that your plugin started in that project with `
 - `costMicros` needs `sessions.limits@1`. It is a new, lower total for the whole chat. A higher one
   is refused with `limit_raised`, and the deadline never moves. To lower it, Quirky first ends an
   agent that still runs. `limit_reached` and `spend_unknown` say why a limited chat can't go on.
+- `stop` waits for a message that is being sent, so that message can't start the agent again.
 - The same `operationId` sends one message, also after a restart, and is refused with another
   message. On a repeat, `promptDelivered: false` means that the agent never received it. Quirky
   doesn't send it again.
