@@ -2,6 +2,7 @@ import { useId, useState } from 'react'
 import { ChevronDown } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
+import { useMountedRef } from '@/hooks/useMountedRef'
 import { translate } from '@/i18n/i18n'
 import {
   LoopEditPatchSchema,
@@ -204,6 +205,7 @@ export function LoopEditForm({
   const [draft, setDraft] = useState<EditDraft>(() => draftFromLoop(loop))
   const [checking, setChecking] = useState(false)
   const [refusal, setRefusal] = useState<string | null>(null)
+  const openRef = useMountedRef()
   const isFolderWorkspace = useIsFolderWorkspace(loop.worktreeId)
   const update = (patch: Partial<EditDraft>): void => setDraft((d) => ({ ...d, ...patch }))
   const outcome = buildEditPatch(draft, loop)
@@ -229,7 +231,10 @@ export function LoopEditForm({
           await requireRefereeHost(environmentId)
         }
       }
-      onSave(patch)
+      // cancelled while the host was asked
+      if (openRef.current) {
+        onSave(patch)
+      }
     } catch (error) {
       setRefusal(errorMessage(error))
     } finally {

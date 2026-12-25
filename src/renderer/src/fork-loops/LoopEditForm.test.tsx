@@ -252,6 +252,21 @@ describe('LoopEditForm', () => {
     expect(screen.queryByRole('alert')).not.toBeInTheDocument()
   })
 
+  it('saves nothing once it is closed, even when the host answers afterwards', async () => {
+    mocks.state.repos = [{ id: 'wt-1', executionHostId: 'runtime:env-1' }]
+    const host = Promise.withResolvers<boolean>()
+    mocks.supportsCapability.mockReturnValueOnce(host.promise)
+    const onSave = renderForm(makeLoop())
+    openAdvanced()
+    fireEvent.change(selectWithOption('evidence-only'), { target: { value: 'clean' } })
+    save()
+    cleanup()
+    host.resolve(true)
+    await host.promise
+    await new Promise((resolve) => setTimeout(resolve))
+    expect(onSave).not.toHaveBeenCalled()
+  })
+
   it('offers progress advice only to a loop with an objective, and only on a host that has it', async () => {
     renderForm(makeLoop())
     openAdvanced()
