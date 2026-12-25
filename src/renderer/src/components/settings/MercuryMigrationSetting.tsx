@@ -224,15 +224,29 @@ function heldSpendLines(run: MercuryMigrationRun): string[] {
   const known = left.flatMap((slot) => (slot.unresolved ? [slot.unresolved] : []))
   const calls = known.reduce((sum, held) => sum + held.inFlightCalls + held.uncertainCalls, 0)
   const micros = known.reduce((sum, held) => sum + held.heldMicros, 0)
+  const unknownCost = known.some((held) => held.unknownCost)
   const unknown = left.length - known.length
   const lines: string[] = []
   if (calls > 0) {
+    const amount = formatMercuryMicros(micros)
     lines.push(
-      translate(
-        'components.mercury-migration.heldSpend',
-        '{{calls}} Mercury calls had not settled and still hold {{amount}} against your limits.',
-        { calls, amount: formatMercuryMicros(micros) }
-      )
+      !unknownCost
+        ? translate(
+            'components.mercury-migration.heldSpend',
+            '{{calls}} Mercury calls had not settled and still hold {{amount}} against your limits.',
+            { calls, amount }
+          )
+        : micros === 0
+          ? translate(
+              'components.mercury-migration.heldCostUnknown',
+              '{{calls}} Mercury calls had not settled. Cost unknown.',
+              { calls }
+            )
+          : translate(
+              'components.mercury-migration.heldSpendWithUnknown',
+              '{{calls}} Mercury calls had not settled and still hold {{amount}} against your limits. Some have an unknown cost.',
+              { calls, amount }
+            )
     )
   }
   const unstopped = left.filter((slot) => slot.stopConfirmed === false).length
