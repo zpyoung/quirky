@@ -297,7 +297,6 @@ async function savePipeline(
       '      kind: evidence',
       '      check: tests-pass',
       '      command: pnpm test',
-      ...build,
       '  - id: polish',
       '    name: Polish',
       '    prompt: Polish it.',
