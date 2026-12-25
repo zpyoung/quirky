@@ -170,6 +170,9 @@
     "unsupportedHost": "Cet hôte ne prend pas en charge cette action. Utilisez Git dans le terminal de l’espace de travail."
   },
   "app": {
+    "reload": {
+      "unsavedCombinedDiff": "Rechargement annulé : enregistrez ou abandonnez d'abord les modifications non enregistrées dans Afficher toutes les modifications."
+    },
     "saving": {
       "delayedTitle": "Le stockage du profil prend plus de temps que d’habitude",
       "delayedDescription": "Les prochains enregistrements peuvent être retardés jusqu’à la fin de cette opération."
@@ -20348,6 +20351,9 @@
     }
   },
   "sourceControl": {
+    "commit": {
+      "unconfirmed": "L’hôte n’a pas confirmé ce commit. Consultez l’historique de la branche avant de recommencer."
+    },
     "unlinkedPr": {
       "status": "PR #{{number}} non lié"
     },

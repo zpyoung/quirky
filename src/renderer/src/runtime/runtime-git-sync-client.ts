@@ -1,17 +1,19 @@
 import type { GitForkSyncExpectedUpstream, GitForkSyncResult } from '../../../shared/git-fork-sync'
 import type { GitUpstreamStatus } from '../../../shared/git-status-types'
+import { GIT_WRITE_RPC_TIMEOUT_MS } from '../../../shared/git-write-rpc-timeout'
 import { REBASE_FROM_BASE_RPC_TIMEOUT_MS } from '../../../shared/git-rebase-source'
 import type { GitPushTarget } from '../../../shared/worktree/types'
 import { callRuntimeGit, type RuntimeGitContext } from './runtime-git-client-context'
 
-const SYNC_TIMEOUT = { timeoutMs: 30_000 }
+const ABORT_TIMEOUT = { timeoutMs: 30_000 }
+const WRITE_TIMEOUT = { timeoutMs: GIT_WRITE_RPC_TIMEOUT_MS }
 
 export async function abortRuntimeGitMerge(context: RuntimeGitContext): Promise<void> {
-  await callRuntimeGit(context, 'git.abortMerge', {}, SYNC_TIMEOUT)
+  await callRuntimeGit(context, 'git.abortMerge', {}, ABORT_TIMEOUT)
 }
 
 export async function abortRuntimeGitRebase(context: RuntimeGitContext): Promise<void> {
-  await callRuntimeGit(context, 'git.abortRebase', {}, SYNC_TIMEOUT)
+  await callRuntimeGit(context, 'git.abortRebase', {}, ABORT_TIMEOUT)
 }
 
 export function getRuntimeGitUpstreamStatus(
@@ -27,7 +29,7 @@ export async function fetchRuntimeGit(
   context: RuntimeGitContext,
   pushTarget?: GitPushTarget
 ): Promise<void> {
-  await callRuntimeGit(context, 'git.fetch', pushTarget ? { pushTarget } : {}, SYNC_TIMEOUT)
+  await callRuntimeGit(context, 'git.fetch', pushTarget ? { pushTarget } : {}, WRITE_TIMEOUT)
 }
 
 export function syncRuntimeGitForkDefaultBranch(
@@ -41,14 +43,14 @@ export async function pullRuntimeGit(
   context: RuntimeGitContext,
   pushTarget?: GitPushTarget
 ): Promise<void> {
-  await callRuntimeGit(context, 'git.pull', pushTarget ? { pushTarget } : {}, SYNC_TIMEOUT)
+  await callRuntimeGit(context, 'git.pull', pushTarget ? { pushTarget } : {}, WRITE_TIMEOUT)
 }
 
 export async function fastForwardRuntimeGit(
   context: RuntimeGitContext,
   pushTarget?: GitPushTarget
 ): Promise<void> {
-  await callRuntimeGit(context, 'git.fastForward', pushTarget ? { pushTarget } : {}, SYNC_TIMEOUT)
+  await callRuntimeGit(context, 'git.fastForward', pushTarget ? { pushTarget } : {}, WRITE_TIMEOUT)
 }
 
 export async function rebaseRuntimeGitFromBase(
@@ -75,7 +77,7 @@ export async function pushRuntimeGit(
       ...(args.pushTarget !== undefined ? { pushTarget: args.pushTarget } : {}),
       ...(args.forceWithLease !== undefined ? { forceWithLease: args.forceWithLease } : {})
     },
-    SYNC_TIMEOUT
+    WRITE_TIMEOUT
   )
 }
 
@@ -83,5 +85,5 @@ export function commitRuntimeGit(
   context: RuntimeGitContext,
   message: string
 ): Promise<{ success: boolean; error?: string }> {
-  return callRuntimeGit(context, 'git.commit', { message }, SYNC_TIMEOUT)
+  return callRuntimeGit(context, 'git.commit', { message }, WRITE_TIMEOUT)
 }

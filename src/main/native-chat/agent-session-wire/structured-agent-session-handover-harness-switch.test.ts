@@ -525,6 +525,34 @@ describe('the handoff a harness switch owes the next send', () => {
     expect(sent.dispatched).not.toContain('the retry loop gives up')
     expect(sent.dispatched.endsWith(`\n\n${WORDS}`)).toBe(true)
   })
+
+  it('hands a resumed harness only the turns it missed when its record ends at a send never handed over', async () => {
+    const { journal, queue, send } = await switchedChat({
+      pending: {
+        ...PENDING,
+        kind: 'catch-up',
+        sinceItemId: agentJournalSubmissionKey('send-1'),
+        carriedPrompts: []
+      }
+    })
+    await journal.resolveDispatch({
+      clientMessageId: await queue('taken back before the start'),
+      state: 'rejected',
+      ...agentSessionFailureWords(agentSessionFailureFact('cancelled'), { surface: 'rejection' }),
+      fence: 1
+    })
+    await journal.appendItem(
+      { provider: 'quirky', clientMessageId: 'seed:missed-1' },
+      { kind: 'message', role: 'assistant', blocks: [{ type: 'text', text: 'Raised the cap' }] },
+      { fence: 1, turnScope: AGENT_JOURNAL_THREAD_SCOPE }
+    )
+
+    const sent = await send(WORDS)
+
+    expect(sent.dispatched).toContain('Raised the cap')
+    expect(sent.dispatched).not.toContain('the retry loop gives up')
+    expect(sent.dispatched).not.toContain('taken back before the start')
+  })
 })
 
 describe('the handoff and a picked skill', () => {

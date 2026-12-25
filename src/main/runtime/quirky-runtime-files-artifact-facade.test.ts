@@ -71,8 +71,8 @@ it('preserves artifact optional slots and the same artifact receiver', () => {
     commands.writeTerminalArtifactFile('worktree', 'grant', '/artifact', 'text', undefined)
   ).toThrow('artifact_owner_reached')
   expect(write.mock.calls).toEqual([
-    ['worktree', 'grant', '/artifact', 'text', undefined],
-    ['worktree', 'grant', '/artifact', 'text', undefined]
+    ['worktree', 'grant', '/artifact', 'text', undefined, undefined],
+    ['worktree', 'grant', '/artifact', 'text', undefined, undefined]
   ])
 
   expect(() => commands.revokeTerminalFileGrantsForClient('client')).toThrow(

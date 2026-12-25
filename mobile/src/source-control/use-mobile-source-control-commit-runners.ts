@@ -1,5 +1,6 @@
 import { useCallback, type Dispatch, type MutableRefObject, type SetStateAction } from 'react'
 import { triggerError, triggerSuccess } from '../platform/haptics'
+import { isRpcDeliveryUnknown } from '../transport/rpc-delivery-ambiguity'
 import type { LoadStatusOptions } from './mobile-source-control-screen-state'
 import type {
   MobileCommitFailureRecovery,
@@ -71,11 +72,13 @@ export function useMobileSourceControlCommitRunners(params: Params) {
         try {
           await sendCommitRequest(message)
         } catch (err) {
-          recordCommitFailure({
-            error: err instanceof Error ? err.message : 'Commit failed',
-            commitMessage: message,
-            stagedEntries
-          })
+          if (!isRpcDeliveryUnknown(err)) {
+            recordCommitFailure({
+              error: err instanceof Error ? err.message : 'Commit failed',
+              commitMessage: message,
+              stagedEntries
+            })
+          }
           throw err
         }
       },
@@ -114,11 +117,14 @@ export function useMobileSourceControlCommitRunners(params: Params) {
         }
         triggerError()
         const errorMessage = err instanceof Error ? err.message : 'Source control action failed'
-        if (!didCommit) {
+        const commitUnconfirmed = !didCommit && isRpcDeliveryUnknown(err)
+        if (!didCommit && !commitUnconfirmed) {
           recordCommitFailure({ error: errorMessage, commitMessage: message, stagedEntries })
         }
         if (didCommit) {
           setCommitMessage((current) => (current === commitMessage ? '' : current))
+        }
+        if (didCommit || commitUnconfirmed) {
           await loadStatus({
             preserveReadyOnFailure: true,
             clearActionErrorOnSuccess: false,

@@ -14,7 +14,9 @@ export function isEditableMobileTerminalArtifactPreview(
     (preview.status === 'ready' &&
       preview.kind !== 'image' &&
       preview.kind !== 'media' &&
-      !preview.truncated) ||
+      !preview.truncated &&
+      // Saving would replace the undecodable bytes this stands for.
+      !preview.content.includes('\uFFFD')) ||
     preview.status === 'empty'
   )
 }

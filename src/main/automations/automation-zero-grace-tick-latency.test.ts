@@ -50,7 +50,7 @@ describe('AutomationService zero-grace tick latency', () => {
       // Why a separator: without one resolveAutomationRunTarget refuses and the run records
       // skipped_unavailable, which would make a "not skipped_missed" assertion pass vacuously.
       workspaceId: 'r1::wt1',
-      timezone: 'UTC',
+      timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
       rrule: 'FREQ=DAILY;BYHOUR=9;BYMINUTE=0',
       dtstart: new Date('2026-05-12T00:00:00').getTime(),
       missedRunGraceMinutes: 0

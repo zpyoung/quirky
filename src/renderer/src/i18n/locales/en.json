@@ -249,6 +249,9 @@
     }
   },
   "app": {
+    "reload": {
+      "unsavedCombinedDiff": "Reload canceled: save or discard the unsaved edits in View all changes first."
+    },
     "saving": {
       "delayedTitle": "Profile storage is taking longer than usual",
       "delayedDescription": "Further saves may be delayed while this operation finishes."
@@ -23072,6 +23075,9 @@
     }
   },
   "sourceControl": {
+    "commit": {
+      "unconfirmed": "The host has not confirmed this commit. Check the branch history before you commit again."
+    },
     "autoName": {
       "retry": "Retry rename",
       "retryFailed": "The branch could not be renamed.",

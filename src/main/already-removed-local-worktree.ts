@@ -36,11 +36,10 @@ export async function finishAlreadyRemovedLocalWorktree(args: {
   let removed = false
   try {
     await args.teardown()
-    const branchName = normalizeLocalBranchRef(branch)
     const result = await deleteBranchOfUnregisteredWorktree(
       args.repoPath,
       path,
-      branchName ? { name: branchName, head } : null,
+      { name: normalizeLocalBranchRef(branch), head },
       { deleteBranch: args.deleteBranch }
     )
     removed = true
