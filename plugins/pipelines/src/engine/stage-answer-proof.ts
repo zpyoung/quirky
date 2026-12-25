@@ -152,8 +152,10 @@ export function applyAnsweredProof(
       ...binding,
       inputs: cardInputs(run, stage, members, reads, uncovered),
       ...(covers.length > 0 ? { covers } : {}),
-      // the liaison can't answer about an approval of yours that was refused
-      ...(decision.settledBy === 'liaison' ? {} : { ownerOnly: true })
+      // Why not a paired desktop: an owner-only card refuses it, and it gave this answer.
+      ...(decision.settledBy === 'liaison' || decision.by === 'paired-desktop'
+        ? {}
+        : { ownerOnly: true })
     },
     // the commit that settles this answer takes the next revision.
     run.revision + 1

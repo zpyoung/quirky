@@ -43,7 +43,9 @@ async function liaisonFixture({ session = true } = {}) {
   const current = () => f.db.getWorkstream(f.projectKey, ws.id)!
   const fallbacks = () =>
     current().activity.filter((entry) =>
-      entry.summary.startsWith(LIAISON_ROUTING_POLICY.fallbackToOwnerNotice)
+      [LIAISON_ROUTING_POLICY.fallbackToOwnerNotice, LIAISON_ROUTING_POLICY.timedOutNotice].some(
+        (notice) => entry.summary.startsWith(notice)
+      )
     )
   const ruleId = added.ok ? added.rule.id : null
   return { ...f, broker, decisions, file, current, fallbacks, ruleId }

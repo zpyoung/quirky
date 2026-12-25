@@ -430,14 +430,16 @@ the avatar is told only which option you chose.
 A question goes to you at once when the liaison is off, has no session or its session has ended, and always
 for irreversible and scope-change questions. Otherwise the liaison is sent the question once and can settle
 it by citing a standing rule or pass it to you. It has 3 minutes; the next `job.tick` after that moves the
-question to Needs you, once. A question already waiting on the liaison moves
-on the next tick if one of those becomes true. Nothing answers it for you, and an advisory question can still
+question to Needs you, once. A question already sent to the liaison moves
+on the next tick if you turn the liaison off. If its session ends after the question was sent, the question
+moves when the 3 minutes are up. Nothing answers it for you, and an advisory question can still
 be settled by an agent citing a standing rule. The same holds in a stopped workstream and after a closed one
 is reopened, with one exception: after a partly failed close, its questions wait until the workstream is
 restarted, reopened or closed and reopened.
 
 An approval of yours that Pipelines refused, because a commit landed first, is replaced by a question only you
-can answer.
+can answer. One given from a paired desktop is replaced by an ordinary question, so that desktop can answer it,
+and a liaison that is on is asked first.
 
 A consultation is different: it waits for its domain owner, and only the plugin that asked passes it to you,
 so nothing passes it on while that plugin is disabled. Reopening a closed workstream, or restarting one after

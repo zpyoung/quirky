@@ -104,7 +104,7 @@ it.each([
     expect(onlyWorkstream(host, projectKey).activity).toEqual(
       expect.arrayContaining([
         expect.objectContaining({
-          summary: expect.stringContaining(LIAISON_ROUTING_POLICY.fallbackToOwnerNotice)
+          summary: expect.stringContaining(LIAISON_ROUTING_POLICY.timedOutNotice)
         })
       ])
     )
