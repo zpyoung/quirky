@@ -23,7 +23,9 @@ const ROOT = path.resolve(import.meta.dirname, '..', '..', '..')
 const PLUGIN_DIR = path.join(ROOT, 'plugins', 'pi-bolt')
 const SDK_ENTRY = path.join(ROOT, 'src/packages/plugin-sdk/harness-bridge.js')
 const HARNESS_ID = 'pi-bolt'
-const SESSION_ID = 'harness-bridge-session'
+const FIRST_CHAT = 'harness-bridge-session'
+/** The credential every request carries, for checks that it shows up nowhere else. */
+export const STANDIN_KEY = 'standin-credential-canary'
 const WAIT_LIMIT_MS = 20_000
 
 // The parts a real chat start runs through, from the app's own source.
@@ -40,6 +42,8 @@ export { closeProviderTimelineRigs, openProviderTimelineRig } from './src/main/n
 export { fingerprintPluginConsent } from './src/shared/plugins/plugin-consent-fingerprint'
 export { pluginManifestSchema } from './src/shared/plugins/plugin-manifest'
 export { pluginAgentId } from './src/shared/plugins/plugin-agent-id'
+export { createHostChatContext } from './src/main/native-chat/chat-context/host-chat-context'
+export { HarnessBridgeRecords } from './src/main/pi/harness-bridge/harness-bridge-records'
 export { packPlugin } from './src/cli/plugin-build'
 export { discoverPlugins } from './src/main/plugins/plugin-discovery'
 `
@@ -156,8 +160,23 @@ export default (pi) => {
  *
  * `reportedVersion` makes the program name another version, as a release nobody tested would.
  * `released` is the manifest of an older Pi-Bolt plugin to use instead of this one.
+ * `keepRecentTokens` is how much of the conversation a compaction leaves alone.
+ * `contextResources` stands in for Project Resources: it answers a chat's resource entries.
  */
-export async function openHost(host, { command, extension, reply, reportedVersion, released }) {
+export async function openHost(
+  host,
+  {
+    command,
+    extension,
+    reply,
+    reportedVersion,
+    released,
+    keepRecentTokens,
+    contextResources,
+    contextWindow = 200_000,
+    projectFiles = {}
+  }
+) {
   const root = realpathSync(mkdtempSync(path.join(tmpdir(), 'quirky-bridge-')))
   const folder = (name) => {
     mkdirSync(path.join(root, name), { recursive: true })
@@ -173,6 +192,9 @@ export async function openHost(host, { command, extension, reply, reportedVersio
 
   writeFileSync(extensionFile, extension)
   writeFileSync(path.join(ownExtensions, 'mine.js'), USER_EXTENSION)
+  for (const [name, text] of Object.entries(projectFiles)) {
+    writeFileSync(path.join(project, name), text)
+  }
   writeFileSync(
     program,
     [
@@ -187,8 +209,12 @@ export async function openHost(host, { command, extension, reply, reportedVersio
     ].join('\n')
   )
   chmodSync(program, 0o755)
-  const model = { id: STANDIN_MODEL_ID, name: 'Stand-in', contextWindow: 200_000, maxTokens: 8192 }
-  const settings = { defaultProvider: 'standin', defaultModel: STANDIN_MODEL_ID }
+  const model = { id: STANDIN_MODEL_ID, name: 'Stand-in', contextWindow, maxTokens: 8192 }
+  const settings = {
+    defaultProvider: 'standin',
+    defaultModel: STANDIN_MODEL_ID,
+    ...(keepRecentTokens ? { compaction: { keepRecentTokens } } : {})
+  }
   writeFileSync(path.join(agentDir, 'settings.json'), JSON.stringify(settings))
   writeFileSync(
     path.join(agentDir, 'models.json'),
@@ -196,7 +222,7 @@ export async function openHost(host, { command, extension, reply, reportedVersio
       providers: {
         standin: {
           baseUrl: standin.url,
-          apiKey: 'standin',
+          apiKey: STANDIN_KEY,
           api: 'anthropic-messages',
           models: [model]
         }
@@ -282,159 +308,212 @@ export async function openHost(host, { command, extension, reply, reportedVersio
     CREATE TABLE proof_commands (params TEXT NOT NULL);
     CREATE TRIGGER proof_command AFTER INSERT ON journal_harness_commands
       BEGIN INSERT INTO proof_commands VALUES (NEW.params); END;`)
-  await store.reserveOwner({
-    sessionId: SESSION_ID,
-    location: {
-      executionHostId: 'local',
-      wslDistro: null,
-      workspaceId: 'folder-1',
-      workspaceKind: 'folder'
-    },
-    provider: agent,
-    accountHome: { variable: 'PI_CODING_AGENT_DIR', path: agentDir },
-    expectedFence: null,
-    spawnToken: 'spawn-1',
-    claimKeyId: 'key-1',
-    handoffOperationId: null,
-    probe: { outcome: 'reservation-unused' },
-    operation: {
-      callerKey: 'client-1',
-      operationId: '1800000000000-00000000000000000000000000000001',
-      fingerprint: 'create'
-    },
-    now: 1_800_000_000_000
-  })
-  let chain = []
-  const context = {
-    deps: {
-      stateDirectory,
-      hostId: 'local',
+  const harnessRecords = new host.HarnessBridgeRecords(() => journalDatabase)
+  const chats = []
+
+  const openChat = async (sessionId) => {
+    await store.reserveOwner({
+      sessionId,
+      location: {
+        executionHostId: 'local',
+        wslDistro: null,
+        workspaceId: 'folder-1',
+        workspaceKind: 'folder'
+      },
+      provider: agent,
+      accountHome: { variable: 'PI_CODING_AGENT_DIR', path: agentDir },
+      expectedFence: null,
+      spawnToken: 'spawn-1',
       claimKeyId: 'key-1',
-      resolveWorkspacePath: async () => project,
-      resolveLaunchArgs: () => [],
-      readProcessStartTime: async () => 1,
-      logger
-    },
-    journalDatabase,
-    store: {
-      getRecord: (id) => ({ ...store.getRecord(id), providerHandleChain: chain }),
-      pinLaunchDirectory: (...args) => store.pinLaunchDirectory(...args)
-    },
-    environment: host.createStructuredAgentEnvironmentResolvers({
-      resolveEnvironment: async () => environment
-    }),
-    deliverLifecycle: () => {},
-    followUps: host.createStructuredAgentSessionDispatchFollowUps({ host: () => null, logger }),
-    host: () => null
-  }
-  const rig = await host.openProviderTimelineRig({ agent, sessionId: SESSION_ID })
-  const adapter = roster.find(agent).createAdapter(context)
-  let messages = 0
-
-  const statusRows = async () =>
-    (await rig.rows()).flatMap(({ body }) =>
-      body.kind === 'status' && body.presentation?.startsWith('harness-') ? [body.text] : []
+      handoffOperationId: null,
+      probe: { outcome: 'reservation-unused' },
+      operation: {
+        callerKey: 'client-1',
+        operationId: `1800000000000-${String(chats.length + 1).padStart(32, '0')}`,
+        fingerprint: 'create'
+      },
+      now: 1_800_000_000_000
+    })
+    let chain = []
+    const context = {
+      deps: {
+        ...(contextResources ? { contextResources } : {}),
+        stateDirectory,
+        hostId: 'local',
+        claimKeyId: 'key-1',
+        resolveWorkspacePath: async () => project,
+        resolveLaunchArgs: () => [],
+        readProcessStartTime: async () => 1,
+        logger
+      },
+      journalDatabase,
+      store: {
+        getRecord: (id) => ({ ...store.getRecord(id), providerHandleChain: chain }),
+        pinLaunchDirectory: (...args) => store.pinLaunchDirectory(...args)
+      },
+      environment: host.createStructuredAgentEnvironmentResolvers({
+        resolveEnvironment: async () => environment
+      }),
+      deliverLifecycle: () => {},
+      followUps: host.createStructuredAgentSessionDispatchFollowUps({ host: () => null, logger }),
+      host: () => null
+    }
+    const rig = await host.openProviderTimelineRig({ agent, sessionId })
+    const adapter = roster.find(agent).createAdapter(context)
+    chats.push(adapter)
+    const chatContext = host.createHostChatContext(
+      () => ({ store, adapter, journalDatabase, contextResources }),
+      harnessRecords
     )
-  const agentData = async (key) => {
-    const row = (await rig.rows()).findLast(
-      ({ body }) => body.kind === 'agent-data' && body.key === key
-    )
-    return row?.body.removed ? undefined : row?.body.payload
-  }
+    let messages = 0
 
-  return {
-    log,
-    extensionFile,
-    decide,
-    statusRows,
-    agentData,
-    rows: () => rig.rows(),
-    approvalKinds: async () => (await approvals.rows()).map(({ subject }) => subject.kind),
-    async start() {
-      const acquired = await adapter.acquire({
-        identity: {
-          sessionId: SESSION_ID,
-          workspaceId: 'folder-1',
-          hostId: 'local',
-          agent,
-          providerHandle: null
-        },
-        fence: 1,
-        spawnToken: 'spawn-1',
-        options: {},
-        events: rig.eventSink
-      })
-      const { link } = await adapter.open({
-        sessionId: SESSION_ID,
-        fence: 1,
-        acquisitionGeneration: acquired.acquisitionGeneration,
-        signal: new AbortController().signal
-      })
-      chain = [...chain, link]
-    },
-    async stop() {
-      // Linux can prove the program's exit but not its children's, which the host accepts too.
-      await adapter.closeSession(SESSION_ID).catch((error) => {
-        if (!/root exit observed/.test(error.message)) {
-          throw error
+    const statusRows = async () =>
+      (await rig.rows()).flatMap(({ body }) =>
+        body.kind === 'status' && body.presentation?.startsWith('harness-') ? [body.text] : []
+      )
+    const endedTurns = async () => (await rig.turns()).filter((turn) => turn.state !== 'running')
+    const agentData = async (key) => {
+      const row = (await rig.rows()).findLast(
+        ({ body }) => body.kind === 'agent-data' && body.key === key
+      )
+      return row?.body.removed ? undefined : row?.body.payload
+    }
+
+    return {
+      log,
+      extensionFile,
+      decide,
+      statusRows,
+      agentData,
+      rows: () => rig.rows(),
+      approvalKinds: async () => (await approvals.rows()).map(({ subject }) => subject.kind),
+      async start() {
+        const acquired = await adapter.acquire({
+          identity: {
+            sessionId,
+            workspaceId: 'folder-1',
+            hostId: 'local',
+            agent,
+            providerHandle: null
+          },
+          fence: 1,
+          spawnToken: 'spawn-1',
+          options: {},
+          events: rig.eventSink
+        })
+        const { link } = await adapter.open({
+          sessionId,
+          fence: 1,
+          acquisitionGeneration: acquired.acquisitionGeneration,
+          signal: new AbortController().signal
+        })
+        chain = [...chain, link]
+      },
+      async stop() {
+        // Linux can prove the program's exit but not its children's, which the host accepts too.
+        await adapter.closeSession(sessionId).catch((error) => {
+          if (!/root exit observed/.test(error.message)) {
+            throw error
+          }
+        })
+        await adapter.drainObservedExits()
+        adapter.acknowledgeSessionRelease(sessionId)
+      },
+      /** Sends one message and waits for the turn it opens to succeed, or for `until`. */
+      async send(text, until) {
+        messages += 1
+        const already = (await endedTurns()).length
+        await adapter.dispatch({
+          sessionId,
+          clientMessageId: `message-${messages}`,
+          fence: 1,
+          body: { role: 'user', blocks: [{ type: 'text', text }] }
+        })
+        const turn = await eventually(
+          `the end of "${text}"`,
+          until ?? (async () => (await endedTurns())[already])
+        )
+        if (!until) {
+          assert.equal(turn.outcome, 'success', `"${text}" ended in ${JSON.stringify(turn)}`)
         }
-      })
-      await adapter.drainObservedExits()
-      adapter.acknowledgeSessionRelease(SESSION_ID)
-    },
-    /** Sends one message and waits for the turn it opens to succeed, or for `until`. */
-    async send(text, until) {
-      messages += 1
-      const ended = async () => (await rig.turns()).filter((turn) => turn.state !== 'running')
-      const already = (await ended()).length
-      await adapter.dispatch({
-        sessionId: SESSION_ID,
-        clientMessageId: `message-${messages}`,
-        fence: 1,
-        body: { role: 'user', blocks: [{ type: 'text', text }] }
-      })
-      const turn = await eventually(
-        `the end of "${text}"`,
-        until ?? (async () => (await ended())[already])
-      )
-      if (!until) {
-        assert.equal(turn.outcome, 'success', `"${text}" ended in ${JSON.stringify(turn)}`)
+      },
+      /** The person's inspector, or what an agent's own call gets. */
+      inspect: (reader = { person: true }) => chatContext.read(sessionId, reader),
+      change: (change, reader = { person: true }) => chatContext.change(sessionId, change, reader),
+      /** Another chat on this host that starts with this one's pinned context, as a fork does. */
+      async fork(id) {
+        chatContext.carry(sessionId, id)
+        return openChat(id)
+      },
+      /** Compacts as a person's /compact does, on the turn the host opens for it. */
+      async compact() {
+        messages += 1
+        const turnId = `compact-${messages}`
+        const identity = (id) => ({ provider: 'quirky', clientMessageId: id })
+        const running = { kind: 'turn', turnId, state: 'running' }
+        rig.journal.appendItem(identity(turnId), running, {
+          fence: 1,
+          turnScope: { kind: 'thread' }
+        })
+        const outcome = await adapter.compact({
+          sessionId,
+          fence: 1,
+          command: {
+            clientMessageId: turnId,
+            turnId,
+            identity: identity(turnId),
+            resultIdentity: identity(`${turnId}-result`),
+            running
+          }
+        })
+        assert.equal(outcome.state, 'accepted')
+        await eventually('the compaction to end', async () =>
+          (await endedTurns()).some((turn) => turn.turnId === turnId)
+        )
+      },
+      /** Every request the stand-in model received, oldest first. */
+      requests: () => standin.requests.map(({ body }) => body),
+      async reply() {
+        const texts = (await rig.rows()).flatMap(({ body }) =>
+          body.kind === 'message' && body.role === 'assistant'
+            ? body.blocks.flatMap((block) => (block.type === 'text' ? [block.text] : []))
+            : []
+        )
+        return texts.at(-1)
+      },
+      /** The arguments of each chat process, oldest first. */
+      launches: () =>
+        existsSync(launchLog)
+          ? readFileSync(launchLog, 'utf8')
+              .split('\n')
+              .filter((line) => line.includes('--mode rpc') && !line.includes('--no-session'))
+          : [],
+      storedEvents: () =>
+        journalDatabase.db
+          .prepare('SELECT turn_id, payload FROM journal_harness_events ORDER BY rowid')
+          .all(),
+      commandsIssued: () => journalDatabase.db.prepare('SELECT params FROM proof_commands').all(),
+      commandsWaiting: () =>
+        journalDatabase.db.prepare('SELECT command_id FROM journal_harness_commands').all(),
+      writeAgentFile: (name) => writeFileSync(path.join(agentDir, name), ''),
+      writeOwnExtension: (name, source) => writeFileSync(path.join(ownExtensions, name), source),
+      readAgentFile: (name) => readFileSync(path.join(agentDir, name), 'utf8'),
+      removeAgentFile: (name) => rmSync(path.join(agentDir, name)),
+      /** Everything Pi saved of its conversations. */
+      savedSessions: () => JSON.stringify(readTree(folder('agent/sessions'))),
+      ownFilesUnchanged: () => JSON.stringify(ownFiles()) === JSON.stringify(before),
+      async close() {
+        installed.dispose()
+        for (const opened of chats) {
+          await opened.closeAll().catch(() => {})
+          await opened.drainObservedExits()
+        }
+        await standin.stop()
+        await host.closeProviderTimelineRigs()
+        host.closeTestJournalHostDatabases()
+        rmSync(root, { recursive: true, force: true, maxRetries: 3 })
       }
-    },
-    async reply() {
-      const texts = (await rig.rows()).flatMap(({ body }) =>
-        body.kind === 'message' && body.role === 'assistant'
-          ? body.blocks.flatMap((block) => (block.type === 'text' ? [block.text] : []))
-          : []
-      )
-      return texts.at(-1)
-    },
-    /** The arguments of each chat process, oldest first. */
-    launches: () =>
-      existsSync(launchLog)
-        ? readFileSync(launchLog, 'utf8')
-            .split('\n')
-            .filter((line) => line.includes('--mode rpc') && !line.includes('--no-session'))
-        : [],
-    storedEvents: () =>
-      journalDatabase.db
-        .prepare('SELECT turn_id, payload FROM journal_harness_events ORDER BY rowid')
-        .all(),
-    commandsIssued: () => journalDatabase.db.prepare('SELECT params FROM proof_commands').all(),
-    commandsWaiting: () =>
-      journalDatabase.db.prepare('SELECT command_id FROM journal_harness_commands').all(),
-    writeAgentFile: (name) => writeFileSync(path.join(agentDir, name), ''),
-    readAgentFile: (name) => readFileSync(path.join(agentDir, name), 'utf8'),
-    removeAgentFile: (name) => rmSync(path.join(agentDir, name)),
-    ownFilesUnchanged: () => JSON.stringify(ownFiles()) === JSON.stringify(before),
-    async close() {
-      installed.dispose()
-      await adapter.closeAll().catch(() => {})
-      await adapter.drainObservedExits()
-      await standin.stop()
-      await host.closeProviderTimelineRigs()
-      host.closeTestJournalHostDatabases()
-      rmSync(root, { recursive: true, force: true, maxRetries: 3 })
     }
   }
+  return openChat(FIRST_CHAT)
 }
