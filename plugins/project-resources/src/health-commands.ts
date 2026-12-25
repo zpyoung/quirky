@@ -21,7 +21,7 @@ import {
 } from './scoped-command'
 import { checkSources, type Finding, type Repair, type Subject } from './source-check'
 import { assumedHealth, healthForReader, healthOf, isAnswered, type Health } from './source-health'
-import { sourceFor } from './visible-entry'
+import { bindingFor } from './visible-entry'
 
 const MAX_CHECKED = 50
 
@@ -277,11 +277,13 @@ export const healthCommands: Readonly<Record<string, Command>> = {
   /** Every source a resource has pointed to. Work that was pinned to one names its revision. */
   'resources.bindings': readCommand(bindingsInput, ({ resources, bindings, input, caller }) => {
     const { binding, source } = resources.require(input.id)
+    const current = bindingFor(caller, binding, source)
     return {
-      current: { ...binding, source: sourceFor(caller, source) },
-      replaced: bindings
-        .replaced(input.id)
-        .map((earlier) => ({ ...earlier, source: sourceFor(caller, earlier.source) }))
+      current: { ...current.binding, source: current.source },
+      replaced: bindings.replaced(input.id).map((earlier) => {
+        const shown = bindingFor(caller, earlier, earlier.source)
+        return { ...shown.binding, source: shown.source }
+      })
     }
   })
 }

@@ -285,6 +285,31 @@ it('tells a paired device whether files are there and nothing it could act on', 
   expect(host.files.open).not.toHaveBeenCalled()
 })
 
+it('gives a paired device no digest of a file, now or from an earlier place', async () => {
+  answer({ state: 'available', lines })
+  const { id } = await saveFile({ ...exact, lines })
+  answer({ state: 'available', lines: { ...lines, digest: later } })
+  expect(
+    await call('resources.relink', {
+      ...request({ ...exact, lines: { ...lines, digest: later } }),
+      id,
+      expectedRevision: 1
+    })
+  ).toMatchObject({ value: { entry: { binding: { revision: 2, sourceRevision: later } } } })
+
+  const read = { projectKey: APP, id }
+  expect(JSON.stringify(await call('resources.bindings', read))).toContain(digest)
+  const answers = [
+    await call('resources.bindings', read, PAIRED),
+    await call('resources.list', { projectKey: APP, only: id }, PAIRED)
+  ]
+  expect(answers).toMatchObject([
+    { value: { replaced: [{ source: { lines: { start: 3, end: 6 } }, sourceRevision: null }] } },
+    { value: { items: [{ source: { lines: { start: 3, end: 6 } } }] } }
+  ])
+  expect(JSON.stringify(answers)).not.toMatch(new RegExp(`${digest}|${later}`))
+})
+
 it('returns nothing about a file once the host refuses the project', async () => {
   const { id } = await saveFile(exact)
   host.files.inspect.mockRejectedValue(new Error('scope_denied'))
