@@ -58,6 +58,7 @@ import {
   createHostPlanObserver,
   observePlanPermissionOption
 } from './structured-agent-session-plan-observer'
+import { createHostCheckPlan } from '../check-plan/host-check-plan'
 import { AGENT_CHAT_PERMISSION_MODE_OPTION_ID } from '../../../shared/agent-chat-permission-mode'
 import { sleepStructuredAgentSessionWorkspace } from './structured-agent-session-workspace-sleep'
 import {
@@ -101,10 +102,8 @@ export class StructuredAgentSessionHost {
     (cwd, sessionId) => this.rewindCheckpoints.listActiveWriters(cwd, sessionId),
     {
       openJournal: (sessionId) => this.sessions.get(sessionId)?.journal,
-      forgetNotes: (sessionId) => {
-        this.fileChangeNotes.forget(sessionId)
-        this.harnessRecords.forget(sessionId)
-      }
+      forgetNotes: (id) =>
+        [this.fileChangeNotes, this.harnessRecords, this.checkPlan].forEach((n) => n.forget(id))
     }
   )
   private readonly harnessRecords = new HarnessBridgeRecords(() => this.deps.journalDatabase)
@@ -118,6 +117,8 @@ export class StructuredAgentSessionHost {
   })
   private readonly turnObserver = createHostTurnObserver(() => this.deps, this.turnReview)
   private readonly planObserver = createHostPlanObserver(() => this.deps)
+  /** What each chat's changes still need checked. */
+  readonly checkPlan = createHostCheckPlan(() => this.deps)
   private readonly visuals = createHostVisuals(() => this.deps)
   readonly workflows = createHostWorkflows({
     deps: () => this.deps,
@@ -139,12 +140,14 @@ export class StructuredAgentSessionHost {
       this.conversationDelivery.afterCommit(sessionId, journal)
       this.turnObserver.observe(sessionId, journal)
       this.planObserver.observe(sessionId, journal)
+      this.checkPlan.observe(sessionId, journal)
     },
     deliverSettleEdge: (id, journal) => this.conversationDelivery.afterSettleEdge(id, journal),
     logger: sessionLogger.deferredStructuredAgentSessionLogger(() => this.deps.logger),
     onOpened: (sessionId) => {
       this.queued.onOpened(sessionId)
       void this.turnReview.settleExpiredCards(sessionId)
+      this.checkPlan.observe(sessionId, this.sessions.get(sessionId)?.journal)
     },
     now: () => this.now()
   })

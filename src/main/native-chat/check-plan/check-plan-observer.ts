@@ -1,0 +1,343 @@
+// Keeps a chat's checklist row true. It reads journal commits for what may change it (a turn, a
+// check's run, a CI verdict) and writes one row, moved to the turn that changed what it says.
+
+import {
+  AGENT_JOURNAL_THREAD_SCOPE,
+  type AgentJournalItemBody,
+  type AgentJournalItemIdentity,
+  type AgentJournalTurnScope
+} from '../../../shared/agent-session-journal-types'
+import { isRootAgentJournalItem } from '../../../shared/agent-session-journal-producer'
+import { isRecord } from '../../../shared/agent-status-child-work-value-guards'
+import { readAgentJournalTurn } from '../../../shared/agent-session-turn-record'
+import { readChatReviewNotice } from '../../../shared/native-chat-review'
+import {
+  readVerificationChecklist,
+  VERIFICATION_CHECKS_PRESENTATION,
+  verificationChecklistBody,
+  type VerificationChecklist
+} from '../../../shared/verification-checklist'
+import type { TurnObserverJournal } from '../agent-session-wire/structured-agent-session-turn-observer'
+import type { StructuredAgentSessionLogger } from '../agent-session-wire/structured-agent-session-logger'
+import { shellCommandOf } from '../agent-session-timeline/test-result-derivation'
+import type { CheckPlanService } from './check-plan-service'
+import type { GitHubReview } from './ci-check-evidence'
+
+export type CheckPlanObserverDeps = {
+  service: CheckPlanService
+  fence: (sessionId: string) => number
+  logger: StructuredAgentSessionLogger
+  /** False when this process may not write the journal. */
+  canWrite?: () => boolean
+}
+
+type Turn = { turnId: string; itemId: string }
+type PublishedRow = { turn: Turn; checklist: VerificationChecklist }
+
+// weak so an idle-released journal is not kept alive by the observer
+type SessionState = {
+  journalRef: WeakRef<TurnObserverJournal>
+  epoch: string
+  sequence: number
+  turn: Turn | null
+  running: boolean
+  /** Shell calls seen running, until their end is seen. */
+  calls: Set<string>
+  row: PublishedRow | null
+  review: GitHubReview | null
+  work: Promise<void>
+  /** The refresh that is last in line and has read nothing yet, so another would say the same. */
+  lastRefresh: symbol | null
+}
+
+const MAX_OBSERVED_SESSIONS = 64
+const MOVES_SHELL = /(?:^|[;&|(\n])\s*(?:cd|pushd|popd)\b/
+
+function identityOf(turnId: string): AgentJournalItemIdentity {
+  return { provider: 'quirky', clientMessageId: `verification-checks:${turnId}` }
+}
+
+function callFolder(input: unknown): string | undefined {
+  const folder = isRecord(input) ? (input.cwd ?? input.workdir) : undefined
+  return typeof folder === 'string' ? folder : undefined
+}
+
+export class CheckPlanObserver {
+  private readonly states = new Map<string, SessionState>()
+  private readonly pending = new Set<Promise<void>>()
+
+  constructor(private readonly deps: CheckPlanObserverDeps) {}
+
+  /** Resolves once everything started so far has finished. */
+  async idle(): Promise<void> {
+    while (this.pending.size > 0) {
+      await Promise.all(this.pending)
+    }
+  }
+
+  /** One journal commit, or a journal that was just opened. */
+  observe(sessionId: string, journal: TurnObserverJournal): void {
+    try {
+      this.scan(sessionId, journal)
+    } catch (error) {
+      // The checklist is an extra: a commit's own delivery must never fail for it.
+      this.warn('scanning a journal commit for checks failed', sessionId, error)
+    }
+  }
+
+  private scan(sessionId: string, journal: TurnObserverJournal): void {
+    const cursor = journal.cursor()
+    const known = this.states.get(sessionId)
+    if (
+      !known ||
+      known.journalRef.deref() !== journal ||
+      known.epoch !== cursor.epoch ||
+      cursor.sequence < known.sequence
+    ) {
+      this.adopt(sessionId, journal)
+      return
+    }
+    this.settleCalls(sessionId, known, journal)
+    this.settleTurn(sessionId, known, journal)
+    if (cursor.sequence > known.sequence) {
+      const floor = known.sequence
+      known.sequence = cursor.sequence
+      journal.visitItemsWithLinkage((itemId, sequence, body, attribution) => {
+        if (sequence > floor && isRootAgentJournalItem(attribution)) {
+          this.observeNewItem(sessionId, known, itemId, body)
+        }
+      })
+    }
+  }
+
+  /** A journal seen for the first time: whatever its last checklist said is judged again. */
+  private adopt(sessionId: string, journal: TurnObserverJournal): void {
+    const cursor = journal.cursor()
+    const state: SessionState = {
+      journalRef: new WeakRef(journal),
+      epoch: cursor.epoch,
+      sequence: cursor.sequence,
+      turn: null,
+      running: false,
+      calls: new Set(),
+      row: null,
+      review: null,
+      work: Promise.resolve(),
+      lastRefresh: null
+    }
+    const turnIds = new Map<string, string>()
+    journal.visitItemsWithLinkage((itemId, _sequence, body, attribution) => {
+      if (!isRootAgentJournalItem(attribution)) {
+        return
+      }
+      const turn = readAgentJournalTurn(body)
+      if (turn) {
+        turnIds.set(itemId, turn.turnId)
+        state.turn = { turnId: turn.turnId, itemId }
+        state.running = turn.state === 'running'
+      } else if (body.kind === 'status') {
+        state.review = this.reviewOf(body) ?? state.review
+        const scope = attribution.turnScope
+        const turnId = scope?.kind === 'turn' ? turnIds.get(scope.turnItemId) : undefined
+        const checklist =
+          body.presentation === VERIFICATION_CHECKS_PRESENTATION
+            ? readVerificationChecklist(body.checklist)
+            : null
+        if (checklist && !checklist.superseded && scope?.kind === 'turn' && turnId) {
+          state.row = { turn: { turnId, itemId: scope.turnItemId }, checklist }
+        }
+      }
+    })
+    this.remember(sessionId, state)
+    if (state.row === null && !state.running) {
+      return
+    }
+    this.enqueue(sessionId, state, async () => {
+      const { service } = this.deps
+      service.settleLostRuns(sessionId)
+      const head = service.waitingCiHead(sessionId)
+      if (head && state.review) {
+        await service.readCi(sessionId, state.review, head)
+      }
+    })
+    this.refresh(sessionId, state)
+  }
+
+  private remember(sessionId: string, state: SessionState): void {
+    this.states.delete(sessionId)
+    this.states.set(sessionId, state)
+    for (const oldest of [...this.states.keys()].slice(
+      0,
+      Math.max(0, this.states.size - MAX_OBSERVED_SESSIONS)
+    )) {
+      this.states.delete(oldest)
+    }
+  }
+
+  private settleCalls(sessionId: string, state: SessionState, journal: TurnObserverJournal): void {
+    for (const itemId of state.calls) {
+      const call = journal.itemBody(itemId)
+      if (call?.kind !== 'tool-call') {
+        state.calls.delete(itemId)
+      } else if (call.state !== 'running') {
+        state.calls.delete(itemId)
+        const ended = this.deps.service.runEnded(sessionId, itemId, call)
+        this.track(ended.then((counted) => (counted ? this.refresh(sessionId, state) : undefined)))
+      }
+    }
+  }
+
+  private settleTurn(sessionId: string, state: SessionState, journal: TurnObserverJournal): void {
+    if (!state.running || !state.turn) {
+      return
+    }
+    const turn = readAgentJournalTurn(journal.itemBody(state.turn.itemId) ?? undefined)
+    if (turn?.state !== 'running') {
+      state.running = false
+      this.refresh(sessionId, state)
+    }
+  }
+
+  private observeNewItem(
+    sessionId: string,
+    state: SessionState,
+    itemId: string,
+    body: AgentJournalItemBody
+  ): void {
+    const { service } = this.deps
+    const turn = readAgentJournalTurn(body)
+    if (turn) {
+      state.turn = { turnId: turn.turnId, itemId }
+      state.running = turn.state === 'running'
+      this.enqueue(sessionId, state, () => service.begin(sessionId))
+      // Someone may have edited the files since the last turn, so its checklist is judged again.
+      if (state.row || !state.running) {
+        this.refresh(sessionId, state)
+      }
+      return
+    }
+    if (body.kind === 'tool-call') {
+      const command = shellCommandOf(body)
+      if (command !== null) {
+        const cwd = callFolder(body.input)
+        service.runStarted(sessionId, {
+          itemId,
+          command,
+          ...(cwd === undefined ? {} : { cwd }),
+          mayHaveMoved: () => this.shellMoved(state, itemId)
+        })
+        state.calls.add(itemId)
+        const journal = state.journalRef.deref()
+        if (journal && body.state !== 'running') {
+          this.settleCalls(sessionId, state, journal)
+        }
+      }
+      return
+    }
+    if (body.kind === 'status') {
+      const review = this.reviewOf(body)
+      const notice = review && readChatReviewNotice(body)
+      if (review && notice) {
+        state.review = review
+        const head = notice.kind === 'checks' ? notice.head : null
+        this.enqueue(sessionId, state, () => service.readCi(sessionId, review, head))
+        this.refresh(sessionId, state)
+      }
+    }
+  }
+
+  private reviewOf(row: { presentation?: string; text: string }): GitHubReview | null {
+    const review = readChatReviewNotice(row)?.review
+    return review?.provider === 'github' ? review : null
+  }
+
+  /** Some agents keep one shell, so an earlier `cd` decides where a bare command runs. */
+  private shellMoved(state: SessionState, runItemId: string): boolean {
+    let moved = false
+    state.journalRef.deref()?.visitItemsWithLinkage((itemId, _sequence, body) => {
+      const command =
+        body.kind === 'tool-call' && itemId !== runItemId ? shellCommandOf(body) : null
+      moved ||= command !== null && MOVES_SHELL.test(command)
+    })
+    return moved
+  }
+
+  /** Judges the chat again and shows the answer, once for any number of asks before it starts. */
+  private refresh(sessionId: string, state: SessionState): void {
+    if (state.lastRefresh) {
+      return
+    }
+    const own = Symbol('refresh')
+    this.enqueue(sessionId, state, async () => {
+      if (state.lastRefresh === own) {
+        state.lastRefresh = null
+      }
+      const judged = await this.deps.service.judge(sessionId)
+      if (judged) {
+        await this.publish(sessionId, state, judged.checklist)
+      }
+    })
+    state.lastRefresh = own
+  }
+
+  private async publish(
+    sessionId: string,
+    state: SessionState,
+    checklist: VerificationChecklist
+  ): Promise<void> {
+    const { row, turn } = state
+    if (!turn || row?.checklist.revision === checklist.revision) {
+      return
+    }
+    if (!row && checklist.items.length === 0) {
+      return
+    }
+    if (row && row.turn.itemId !== turn.itemId) {
+      await this.append(sessionId, state, row.turn, { ...row.checklist, superseded: true })
+    }
+    if (await this.append(sessionId, state, turn, checklist)) {
+      state.row = { turn, checklist }
+    }
+  }
+
+  private async append(
+    sessionId: string,
+    state: SessionState,
+    turn: Turn,
+    checklist: VerificationChecklist
+  ): Promise<boolean> {
+    // A rewind or restore replaced the rows this was derived from.
+    const journal = state.journalRef.deref()
+    if (!journal || this.deps.canWrite?.() === false || journal.cursor().epoch !== state.epoch) {
+      return false
+    }
+    const turnScope: AgentJournalTurnScope =
+      journal.itemBody(turn.itemId) === null
+        ? AGENT_JOURNAL_THREAD_SCOPE
+        : { kind: 'turn', turnItemId: turn.itemId }
+    await journal.appendItem(identityOf(turn.turnId), verificationChecklistBody(checklist), {
+      fence: this.deps.fence(sessionId),
+      turnScope
+    })
+    return true
+  }
+
+  /** Work for one chat runs in order, so an older judgement can't land over a newer one. */
+  private enqueue(sessionId: string, state: SessionState, work: () => Promise<void>): void {
+    state.lastRefresh = null
+    const done = state.work.then(work).catch((error: unknown) => {
+      this.warn('bringing a chat’s checks up to date failed', sessionId, error)
+    })
+    state.work = done
+    this.track(done)
+  }
+
+  private track(work: Promise<void>): void {
+    this.pending.add(work)
+    void work.finally(() => this.pending.delete(work))
+  }
+
+  private warn(message: string, sessionId: string, error: unknown): void {
+    this.deps.logger.warn(message, { scope: 'check-plan', sessionId, error })
+  }
+}

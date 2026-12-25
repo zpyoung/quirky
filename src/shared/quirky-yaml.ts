@@ -1,5 +1,4 @@
-import { parseDocument } from 'yaml'
-import { isQuirkyYamlConversionWithinLimit } from './quirky-yaml-merge-expansion'
+import { asRecord, readQuirkyYamlRecord } from './quirky-yaml-record'
 import type {
   QuirkyDefaultTabTemplate,
   QuirkyHooks,
@@ -8,16 +7,8 @@ import type {
 } from './quirky-yaml-hook-types'
 import {
   isQuirkyYamlFieldWithinLimit,
-  isQuirkyYamlTextWithinLimit,
-  MAX_QUIRKY_YAML_ALIAS_COUNT,
   MAX_QUIRKY_YAML_COLLECTION_ENTRIES
 } from './quirky-yaml-file-limit'
-
-function asRecord(value: unknown): Record<string, unknown> | null {
-  return value !== null && typeof value === 'object' && !Array.isArray(value)
-    ? (value as Record<string, unknown>)
-    : null
-}
 
 function asTrimmedString(value: unknown): string | undefined {
   if (typeof value !== 'string' || !isQuirkyYamlFieldWithinLimit(value)) {
@@ -202,28 +193,7 @@ function normalizeVmRecipes(value: unknown): VmRecipeParseResult {
  * Parse the supported project defaults from `quirky.yaml`.
  */
 export function parseQuirkyYaml(content: string): QuirkyHooks | null {
-  if (!isQuirkyYamlTextWithinLimit(content)) {
-    return null
-  }
-
-  let root: unknown
-  try {
-    const document = parseDocument(content, {
-      keepSourceTokens: false,
-      merge: true,
-      logLevel: 'silent',
-      prettyErrors: false,
-      uniqueKeys: true
-    })
-    if (document.errors.length > 0 || !isQuirkyYamlConversionWithinLimit(document)) {
-      return null
-    }
-    root = document.toJS({ maxAliasCount: MAX_QUIRKY_YAML_ALIAS_COUNT })
-  } catch {
-    return null
-  }
-
-  const record = asRecord(root)
+  const record = readQuirkyYamlRecord(content)
   if (!record) {
     return null
   }
