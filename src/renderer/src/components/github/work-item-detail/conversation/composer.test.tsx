@@ -2,7 +2,7 @@
 
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import type { TiptapEditorHTMLElement } from '@tiptap/react'
-import { afterEach, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type { GitHubCommentResult } from '../../../../../../shared/github/comment-types'
 
 vi.mock('@/store', () => ({
@@ -15,6 +15,18 @@ vi.mock('@/components/github/github-work-item-comment-mutations', () => ({
 import { addIssueCommentForRepo } from '@/components/github/github-work-item-comment-mutations'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { GHCommentComposer } from './composer'
+
+beforeEach(() => {
+  Object.defineProperty(window, 'api', {
+    configurable: true,
+    value: {
+      ui: {
+        onRichMarkdownContextCommand: vi.fn(() => vi.fn()),
+        setRichMarkdownContextMenuTarget: vi.fn()
+      }
+    }
+  })
+})
 
 afterEach(cleanup)
 
