@@ -352,7 +352,8 @@ it('opens nothing for a file handle or a sighting, sealed with the same key', as
       identity: '1:1',
       bytes: '4',
       revision: digest(NEW),
-      checkedOut: null
+      checkedOut: null,
+      secretPlace: null
     })
   ]
   for (const reference of others) {

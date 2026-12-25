@@ -630,6 +630,31 @@ it('says that a file that may hold secrets changed or moved, but gives no digest
   expect(moved).not.toHaveProperty('revision')
 })
 
+it('never says whether another file equals one that may hold secrets', async () => {
+  const { library, at } = host
+  await writeTree(at('main'), {
+    '.env': 'PIN=1234\n',
+    'right.txt': 'PIN=1234\n',
+    'wrong.txt': 'PIN=9999\n'
+  })
+  const saw = async (path: string) => (await sighted(inCheckout(path, { item: 'file' }))).known
+  const compare = async (path: string, known?: string) => {
+    const { seen: _seen, ...answer } = await library.inspect(
+      inCheckout(path, { item: 'file', known })
+    )
+    return answer
+  }
+  const [right, wrong, env] = [await saw('right.txt'), await saw('wrong.txt'), await saw('.env')]
+  await rm(at('main/right.txt'))
+  await rm(at('main/wrong.txt'))
+  expect(await compare('.env', right)).toMatchObject({ state: 'changed' })
+  expect(await compare('.env', right)).toEqual(await compare('.env', wrong))
+
+  await writeTree(at('main'), { 'right.txt': 'PIN=1234\n' })
+  expect(await compare('right.txt', env)).toMatchObject({ state: 'changed' })
+  expect(await compare('.env', env)).toMatchObject({ state: 'available' })
+})
+
 it('compares contents with what was seen, and ignores a note made for someone else', async () => {
   const { library, rival, at } = host
   const plan = await sighted(inCheckout('docs/plan.md', { item: 'file' }))

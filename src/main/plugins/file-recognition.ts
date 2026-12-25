@@ -6,6 +6,7 @@ import { addedPaths, relocated } from './file-relocation'
 import {
   hasChanged,
   isSameItem,
+  secretPlaceAt,
   sight,
   type CheckedOut,
   type FileSighting,
@@ -13,7 +14,6 @@ import {
 } from './file-sighting'
 import type { Inspected, LocalWorkspaces, Project, Workspace } from './plugin-file-references'
 import { gitCheckedOut } from './source-git-objects'
-import { sourcePathExclusion } from './source-path-exclusion'
 
 /** Recognizing is an extra, so a slow repository must not use up the time for the answer itself. */
 const RECOGNIZE_MS = 4000
@@ -56,14 +56,12 @@ export class FileRecognition {
       result.item ?? 'file',
       {
         workspaceId: at.workspaceId ?? null,
-        checkedOut: isLocal(workspace) ? await this.checkout(workspace).checkedOut : null
+        checkedOut: isLocal(workspace) ? await this.checkout(workspace).checkedOut : null,
+        secretPlace: secretPlaceAt(at.workspaceId === undefined ? at.absolutePath : at.path)
       },
       this.signal
     )
-    const sighted = {
-      ...result,
-      ...(await this.seen(now, at.workspaceId === undefined ? at.absolutePath : at.path))
-    }
+    const sighted = { ...result, ...(await this.seen(now)) }
     const differs = reference.lines ? result.state === 'changed' : known && hasChanged(known, now)
     if (!known || !differs) {
       return { at, result: sighted }
@@ -130,12 +128,12 @@ export class FileRecognition {
       return undefined
     }
     const checkedOut = await this.checkout(workspace).checkedOut
-    const from = { workspaceId: workspace.id, checkedOut }
+    const from = { workspaceId: workspace.id, checkedOut, secretPlace: secretPlaceAt(path) }
     const now = await sight(join(workspace.root, path), item, from, this.signal)
     if (!isSameItem(known, now)) {
       return undefined
     }
-    const seen = { workspaceId: workspace.id, path, ...(await this.seen(now, path)) }
+    const seen = { workspaceId: workspace.id, path, ...(await this.seen(now)) }
     if (!lines) {
       return hasChanged(known, now)
         ? { ...seen, state: 'changed', reason: 'edited' }
@@ -155,12 +153,10 @@ export class FileRecognition {
     }
   }
 
-  private async seen(now: FileSighting, path: string) {
+  private async seen(now: FileSighting) {
     // The seal hides a digest that would let a plugin check its guesses at a short secret.
     const seen = await this.sightings.issue(this.project, now)
-    return now.revision && sourcePathExclusion(path) !== 'secret'
-      ? { seen, revision: now.revision }
-      : { seen }
+    return now.revision && now.secretPlace === null ? { seen, revision: now.revision } : { seen }
   }
 
   /** The grant can have changed since the sighting, so only a workspace it covers now counts. */
