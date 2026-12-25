@@ -77,6 +77,7 @@ Do not keep an invocation context in module state. Optional `dispose()` runs on 
 | `plugins`      | `call`                                        | `plugins:call`, an exact declared target, name and version, and an export allowing this consumer in the same project                                |
 | `ui.slots`     | Workspace, status and Settings actions        | Declare localized titles, built-in icons, a predicate and a command.                                                                                |
 | `sidebar`      | Desktop workspace links and resource lists    | `sidebar:contribute` and a workspace slot with a main panel. Up to 500 items per slot.                                                              |
+| `search`       | Results in the command palette                | `search:contribute` and a workspace slot with a main panel. Up to 50 items per reply. See [Search results](#search-results).                        |
 | `services`     | `window.quirky.service.fetch(id, path, init)` | `service` plus a declared port and health check. Use a loopback listener and verify the injected service token.                                     |
 | `agentHarness` | `contributes.agentHarnesses`, no worker calls | `agentHarness:run`, then the owner allows each agent. See [Agent harnesses](#agent-harnesses).                                                      |
 | `chatView`     | `contributes.chatViews`, no worker calls      | `chatView:appCode`, then the owner allows each view. See [Chat views](#chat-views).                                                                 |
@@ -153,6 +154,57 @@ items can bind only their own folder. A workspace key takes precedence over a pa
 When multiple items claim one row, that row keeps its normal behavior and the
 resources remain separate. The sidebar refreshes on plugin changes and every
 30 seconds while visible. Older hosts need an update before accepting this contract.
+
+### Search results
+
+To answer searches in the command palette, add `search: 1` to `requires` and request
+`search:contribute`. Add `"search": {"command": "notes.search"}` to a workspace slot that opens a main
+panel. The named command must be an internal panel command with `access: "search"`, and the plugin's own
+panel can call it too.
+
+Quirky calls it with `query` (up to 200 characters), an optional `limit` (up to 50), and `projectKeys`
+when the user filtered the palette by project. The command can accept more fields, such as a `cursor`,
+for its panel. `context.invocation.projectKeys` already holds only the projects that this caller can use
+and asked for. Filter on it before you match, rank or count anything. It can be empty, and then the reply
+is empty too. Quirky rejects a reply that names any other project.
+
+```json
+{
+  "ok": true,
+  "value": {
+    "items": [
+      {
+        "route": "quirky://notes/4f0c",
+        "projectKey": "project:example",
+        "project": "Example",
+        "title": "Runner costs",
+        "matches": [{ "field": "note", "excerpt": "The July baseline", "use": null }],
+        "uses": [
+          {
+            "route": "quirky://notes/91ab",
+            "kind": "collection",
+            "name": "Costs",
+            "basis": "curated"
+          }
+        ],
+        "useCount": 1
+      }
+    ],
+    "total": 1,
+    "nextCursor": null
+  }
+}
+```
+
+- `route` comes back as `resourceId` in `onPanelSlot`. It must name nothing by itself, because a user can
+  copy it. Check access again when it is opened, and answer a missing item and a forbidden one the same way.
+- `field` says why it matched: `name`, `address`, `text`, `note` or `use`. For `use`, the match is in what
+  one use says about the item, and `use` names it.
+- `basis` is `curated` when a person put the item there and `observed` when an agent was only seen using it.
+- `{"ok": false, "code": "…"}` shows that this plugin couldn't be searched, next to the other results.
+
+Paired desktops search a host's plugins with the device's own grants. Older hosts refuse a plugin that
+requires this contract, and older clients don't ask.
 
 ### Pull request observations
 

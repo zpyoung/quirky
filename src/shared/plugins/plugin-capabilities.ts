@@ -50,6 +50,7 @@ export const PLUGIN_CAPABILITY_KINDS = [
   'settings:own',
   'panel:invoke',
   'sidebar:contribute',
+  'search:contribute',
   'service',
   'browser:open',
   'shell:openExternal',
@@ -99,6 +100,18 @@ export const workflowCapabilities = {
   'plugins:call': 'Call approved read-only exports of other plugins'
 }
 
+/** The other kinds an API 2 plugin can ask for. */
+export const hostCapabilities: ReadonlySet<string> = new Set<
+  (typeof PLUGIN_CAPABILITY_KINDS)[number]
+>([
+  'events:subscribe',
+  'panel:invoke',
+  'sidebar:contribute',
+  'search:contribute',
+  'storage',
+  'service'
+])
+
 export type PluginCapabilityKind = (typeof PLUGIN_CAPABILITY_KINDS)[number]
 
 // Strict object (not a bare enum) so scoped fields can be added per-kind later
@@ -125,6 +138,8 @@ export const PLUGIN_CAPABILITY_DESCRIPTIONS: Record<PluginCapabilityKind, string
     "Let the plugin's panels run its own commands, open its panels, and receive its updates",
   'sidebar:contribute':
     "Show resources for approved projects in the sidebar and open the plugin's panel when you select a linked workspace",
+  'search:contribute':
+    'Receive what you type in the command palette and show matching items from approved projects there',
   service: 'Run its declared background programs on your computer and talk to them',
   'browser:open': 'Open web pages in browser tabs in Quirky',
   'shell:openExternal': 'Open links in your default browser or other apps',

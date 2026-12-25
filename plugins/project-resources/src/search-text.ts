@@ -22,11 +22,13 @@ export const wordsOf = (query: string): string[] => [
 export function excerptAround(text: string, word: string): string {
   const points = [...oneLine(text)]
   let folded = ''
-  const at = points.findIndex((point) => {
+  const last = points.findIndex((point) => {
+    const from = Math.max(0, folded.length - word.length)
     folded += point === ' ' ? ' ' : fold(point)
-    return folded.includes(word)
+    return folded.includes(word, from)
   })
-  const start = points.length > MAX_EXCERPT ? Math.max(0, at - CONTEXT_BEFORE) : 0
+  const before = last - word.length - CONTEXT_BEFORE
+  const start = points.length > MAX_EXCERPT ? Math.max(0, before) : 0
   const end = start + MAX_EXCERPT
   return `${start > 0 ? '…' : ''}${points.slice(start, end).join('')}${end < points.length ? '…' : ''}`
 }
