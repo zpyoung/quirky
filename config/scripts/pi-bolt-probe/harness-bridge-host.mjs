@@ -543,12 +543,12 @@ export async function openHost(
         adapter.acknowledgeSessionRelease(sessionId)
       },
       /** Sends one message and waits for the turn it opens to succeed, or for `until`. */
-      async send(text, until) {
+      async send(text, until, id) {
         messages += 1
         const already = (await endedTurns()).length
         await adapter.dispatch({
           sessionId,
-          clientMessageId: `message-${messages}`,
+          clientMessageId: id ?? `message-${messages}`,
           fence: 1,
           body: { role: 'user', blocks: [{ type: 'text', text }] }
         })

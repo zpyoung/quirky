@@ -11,6 +11,7 @@ import {
   openHost,
   packPiBolt
 } from './harness-bridge-host.mjs'
+import { checkCorrectionCases } from './check-correction-cases.mjs'
 import { checkPlanCases, FILES } from './check-plan-cases.mjs'
 import { readExpectedResults } from './expected-results.mjs'
 import { pinnedContextCases } from './pinned-context-checks.mjs'
@@ -22,6 +23,7 @@ const ON = { modules: ['run-summary'], allowUntested: true }
 const ALL_MODULES = [
   'run-summary',
   'check-plan',
+  'check-correction',
   'trajectory',
   'pinned-context',
   'tool-selection',
@@ -593,11 +595,13 @@ async function runHarnessBridgeChecks(command, releasedSource, print = console.l
       versions !== null &&
       readExpectedResults(path.join(import.meta.dirname, 'results'), versions).recorded !== null
     if (!tested) {
-      print('– No report cases: Quirky has no results for this build, so it keeps `present` off')
+      print(
+        '– No report or correction cases: Quirky has no results for this build, so it keeps those modules off'
+      )
     }
     for (const { title, run, extension: other, releasedPlugin, chat: own, ...options } of [
       ...cases,
-      ...(tested ? presentReportCases : [])
+      ...(tested ? [...presentReportCases, ...checkCorrectionCases] : [])
     ]) {
       const extension = other ? await other() : shipped
       const open = (more) =>
