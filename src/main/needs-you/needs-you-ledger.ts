@@ -6,8 +6,12 @@ import {
   REVIEWED_CHANGE_TEXT_MAX,
   type InboxItem,
   type InboxItemInput,
-  type InboxItemState
+  type InboxItemState,
+  type OwnerAnswerDelivery,
+  type PendingOwnerAnswer,
+  INBOX_ITEM_STATE_VALUES
 } from '../../shared/avatar/avatar-types'
+import { withoutOwnerAnswer } from '../../shared/avatar/avatar-owner-answer'
 import {
   CHAT_PROSE_QUESTION_SOURCE_KIND,
   needsYouGroupOf,
@@ -21,6 +25,7 @@ import { isJudgmentKind, type AvatarHold, type AvatarHoldPersistence } from '../
 import { isAvatarPullRequestReport } from '../avatar/avatar-follow-up-report'
 import { clippedForNeedsYou } from '../../shared/needs-you/needs-you-text-clip'
 import { createTimeOrderedId } from '../time-ordered-id'
+import { answerDeliveryOf, scrubbedOwnerAnswer } from './owner-answer-delivery'
 
 const OPEN_STATES: readonly InboxItemState[] = ['direct', 'held', 'batched', 'delivered-direct']
 const SETTLED_STATES: readonly InboxItemState[] = ['settled', 'resolved']
@@ -157,7 +162,7 @@ export class NeedsYouLedger {
 
   openItemForHoldKey(holdKey: string): NeedsYouItem | null {
     const item = this.deps.persistence.findByHoldKey(holdKey, OPEN_STATES)
-    return item?.hostId === this.deps.hostId ? toView(item) : null
+    return item?.hostId === this.deps.hostId ? this.view(item) : null
   }
 
   /** A chat can publish a replacement under the same hold key while an older answer is in flight. */
@@ -207,7 +212,7 @@ export class NeedsYouLedger {
 
   /** Open items of this host, blocking and updates, held ones included, oldest first. */
   snapshot(): NeedsYouItem[] {
-    return this.ownItems(OPEN_STATES).map(toView)
+    return this.ownItems(OPEN_STATES).map((item) => this.view(item))
   }
 
   /** Items that ended within the retention window, newest first. */
@@ -216,38 +221,48 @@ export class NeedsYouLedger {
     return this.ownItems(SETTLED_STATES)
       .filter((item) => item.updatedAt >= since)
       .sort((a, b) => b.updatedAt - a.updatedAt)
-      .map(toView)
+      .map((item) => this.view(item))
   }
 
   /** Any item by id, open or ended, including one mirrored here from a paired host. */
   get(itemId: string): NeedsYouItem | null {
     const item = this.deps.persistence.get(itemId)
-    return item === null ? null : toView(item)
+    return item === null ? null : this.view(item)
   }
 
   /**
    * Takes the item for your answer before its action runs, so a source that resolves it meanwhile
    * cannot overwrite who answered. A second answer finds the first one's resolution and loses.
    */
-  claim(itemId: string, resolution: NeedsYouResolution): NeedsYouClaim {
+  claim(
+    itemId: string,
+    resolution: NeedsYouResolution,
+    ownerAnswer?: PendingOwnerAnswer
+  ): NeedsYouClaim {
     const current = this.deps.persistence.get(itemId)
     if (current === null) {
       return { status: 'not-found' }
     }
     if (!OPEN_STATES.includes(current.state) || (current.resolution ?? null) !== null) {
-      return { status: 'resolved', item: toView(current) }
+      return { status: 'resolved', item: this.view(current) }
     }
-    const [claimed] = this.deps.persistence.transition([itemId], OPEN_STATES, (open) => ({
-      ...open,
-      resolution
-    }))
+    const [claimed] = this.deps.persistence.transition(
+      [itemId],
+      OPEN_STATES,
+      (open) => ({ ...open, resolution }),
+      ownerAnswer
+    )
     return claimed === undefined
-      ? { status: 'resolved', item: toView(this.deps.persistence.get(itemId) ?? current) }
-      : { status: 'claimed', item: toView(claimed) }
+      ? { status: 'resolved', item: this.view(this.deps.persistence.get(itemId) ?? current) }
+      : { status: 'claimed', item: this.view(claimed) }
   }
 
   /** Gives back a claim whose action failed, so the item can be answered again. */
   unclaim(itemId: string, resolution: NeedsYouResolution): void {
+    // an accepted owner answer is delivered even when a later step fails
+    if (this.deps.persistence.ownerAnswer(itemId)?.state === 'pending') {
+      return
+    }
     const [changed] = this.deps.persistence.transition(
       [itemId],
       [...OPEN_STATES, 'resolved'],
@@ -256,6 +271,63 @@ export class NeedsYouLedger {
     // listeners already heard it end as answered
     if (changed?.state === 'resolved') {
       this.publish(itemId)
+    }
+  }
+
+  /** Every accepted owner answer this host still keeps, settled ones included. */
+  ownerAnswers(): { item: InboxItem; ownerAnswer: OwnerAnswerDelivery }[] {
+    return this.deps.persistence
+      .ownerAnswers()
+      .filter(({ item }) => item.hostId === this.deps.hostId)
+  }
+
+  /** This host's accepted owner answers that no plugin has confirmed, oldest first. */
+  pendingOwnerAnswers(): { item: InboxItem; ownerAnswer: PendingOwnerAnswer }[] {
+    return this.ownerAnswers()
+      .flatMap(({ item, ownerAnswer }) =>
+        ownerAnswer.state === 'pending' ? [{ item, ownerAnswer }] : []
+      )
+      .sort((a, b) => a.ownerAnswer.decidedAt - b.ownerAnswer.decidedAt)
+  }
+
+  /** Ends the wait for the listed deliveries and drops their content, in one write. */
+  settleOwnerAnswers(
+    deliveryIds: readonly string[],
+    state: Exclude<OwnerAnswerDelivery['state'], 'pending'>
+  ): void {
+    const wanted = new Set(deliveryIds)
+    const ids = this.pendingOwnerAnswers()
+      .filter(({ ownerAnswer }) => wanted.has(ownerAnswer.deliveryId))
+      .map(({ item }) => item.id)
+    if (ids.length > 0) {
+      const at = this.now()
+      this.deps.persistence.changeOwnerAnswers(ids, (current) =>
+        scrubbedOwnerAnswer(current, state, at)
+      )
+    }
+  }
+
+  /** The id of the newest item recorded under `holdKey`, open or ended. */
+  newestItemId(holdKey: string): string | null {
+    return this.deps.persistence.findByHoldKey(holdKey, INBOX_ITEM_STATE_VALUES)?.id ?? null
+  }
+
+  /**
+   * Reopens open items you answered that carry no accepted answer, as an older release left them.
+   * The choice is never inferred from the claim, so you answer again.
+   */
+  releaseUnprovenClaims(matches: (holdKey: string) => boolean): void {
+    const ids = this.ownItems(OPEN_STATES)
+      .filter(
+        (item) =>
+          item.resolution?.by === 'you' &&
+          matches(item.holdKey) &&
+          this.deps.persistence.ownerAnswer(item.id) === undefined
+      )
+      .map((item) => item.id)
+    // even an empty write fails on a read-only database
+    if (ids.length > 0) {
+      this.deps.persistence.transition(ids, OPEN_STATES, (item) => ({ ...item, resolution: null }))
     }
   }
 
@@ -376,7 +448,7 @@ export class NeedsYouLedger {
     if (item.hostId !== this.deps.hostId || isAvatarPullRequestReport(item)) {
       return
     }
-    const view = toView(item)
+    const view = this.view(item)
     for (const listener of this.listeners) {
       try {
         listener(view)
@@ -386,6 +458,15 @@ export class NeedsYouLedger {
     }
   }
 
+  private view(item: InboxItem): NeedsYouItem {
+    const view = needsYouItemView(withDerivedResolution(withoutOwnerAnswer(item)))
+    const delivery =
+      item.hostId === this.deps.hostId
+        ? answerDeliveryOf(view, () => this.deps.persistence.ownerAnswer(item.id))
+        : undefined
+    return delivery === undefined ? view : { ...view, answerDelivery: delivery }
+  }
+
   private warn(message: string, fields: Record<string, unknown>): void {
     if (this.deps.warn) {
       this.deps.warn(message, fields)
@@ -393,10 +474,6 @@ export class NeedsYouLedger {
       console.warn(`[needs-you] ${message}`, fields)
     }
   }
-}
-
-function toView(item: InboxItem): NeedsYouItem {
-  return needsYouItemView(withDerivedResolution(item))
 }
 
 let activeLedger: NeedsYouLedger | null = null

@@ -11,7 +11,7 @@ import { WorkstreamsDb } from '../../plugins/workstreams/src/store/workstreams-d
 import { PipelineEngine } from '../../plugins/pipelines/src/engine/pipeline-engine'
 import { PipelineRunStore } from '../../plugins/pipelines/src/engine/run-store'
 import { createRequestScopePort } from '../../plugins/pipelines/src/engine/scope-port'
-import { startWaitingOneOffStageAgents } from '../../plugins/pipelines/src/one-off/one-off-stage-launch'
+import { resumeWaitingStages } from '../../plugins/pipelines/src/engine/waiting-stage-resume'
 import type { GateExecutionPorts } from '../../plugins/pipelines/src/gates/gate-evaluator'
 import { DefinitionLibrary } from '../../plugins/pipelines/src/library/definition-library'
 import { saveReplaySettings } from '../../plugins/pipelines/src/replay/replay-settings'
@@ -294,10 +294,11 @@ async function setup() {
   }
   const tick = async () => {
     await sync()
-    await startWaitingOneOffStageAgents(projectKey, { runs, engine, scope }, Date.now() + 5_000)
+    await resumeWaitingStages(projectKey, { runs, engine, scope }, Date.now() + 5_000)
   }
 
   return {
+    provider,
     applyOneOffNeedingSkill,
     tick,
     engine,

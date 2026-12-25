@@ -1288,6 +1288,13 @@
         "tests/e2e/paired-loop-controls.spec.ts"
       ],
       "artifacts": ["appearance-screenshots"]
+    },
+    {
+      "id": "pipeline-history-stage-proof",
+      "sourceSha": "46d3e7af60841190485751ae5a23d35d94a5553f",
+      "runId": 51759143055,
+      "specs": ["tests/e2e/pipeline-launch.spec.ts"],
+      "artifacts": ["appearance-screenshots"]
     }
   ]
 }

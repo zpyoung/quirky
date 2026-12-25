@@ -41,7 +41,7 @@ describe('applyOwnerWorkerMessage', () => {
       applyOwnerWorkerMessage({ ledgerRecord, messageWorker }, 'watcher-1', pending, move)
     ).resolves.toBeNull()
 
-    expect(messageWorker).toHaveBeenCalledWith('dispatch-1', 'Keep both.')
+    expect(messageWorker).toHaveBeenCalledWith('dispatch-1', 'Keep both.', expect.any(Function))
     expect(findOldestOpenOwnerDeviation({ watcherId: 'watcher-1', entries })).toBeNull()
   })
 

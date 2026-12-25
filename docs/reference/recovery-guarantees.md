@@ -53,6 +53,10 @@ with no answer becomes `unknown` and isn't sent again. **Test**: W4′b and W4�
 [accept-then-deliver](../../src/main/native-chat/agent-session-wire/structured-agent-session-accept-then-deliver.test.ts),
 and [restart reconciliation](../../src/main/native-chat/agent-session-journal/journal-restart-reconciliation.spec.ts).
 
+**Fixture**: in [chat-send-exits.unit.test.ts](../../tests/e2e/recovery/chat-send-exits.unit.test.ts), a message
+and a queued card each lose the answer after the provider has the text, to a host restart or a timeout. The
+provider gets the text once, the chat keeps it as `unknown`, and replaying the same request sends nothing.
+
 Two paths can send the same text under a new id. A queued card that is later proven undelivered goes back
 to the queue, and a person can resend an unknown message after a hold
 ([send attempt](../../src/renderer/src/components/native-chat/structured-agent-session-send-attempt.ts)). **Read**
@@ -106,7 +110,7 @@ A manual start is sent again under the same id only when the provider answers `m
 | Stable key          | `(project_key, operation_id, kind)`. A stage's agent launches under an id hashed from its run, stage, attempt, round and role, plus the stage's session count when it revises earlier work                                                                                                                                                                                                                                                                    |
 | Write order         | One-off receipt lookup → validation → Workstreams scope → run applied → stage agent launched → session saved on the run → receipt ([coordinator](../../plugins/pipelines/src/one-off/one-off-coordinator.ts), [stage launch](../../plugins/pipelines/src/one-off/one-off-stage-launch.ts)). For an answer: run saved → scope report and release if it finished → cursor saved. For a decision: request saved on the run → Workstreams → card saved on the run |
 | Lease or generation | Run revision, and the Workstreams scope lease                                                                                                                                                                                                                                                                                                                                                                                                                 |
-| Recovery entry      | `job.tick` in the [worker](../../plugins/pipelines/src/worker.ts). It starts the agent a running one-off still lacks, under the same launch id, sends a one-off's saved decision request again, and reads new answers                                                                                                                                                                                                                                         |
+| Recovery entry      | `job.tick` in the [worker](../../plugins/pipelines/src/worker.ts). It starts the agent a running one-off still lacks, under the same launch id, sends any running run's saved decision request again, and reads new answers                                                                                                                                                                                                                                   |
 | Observations        | [Scope events](../../plugins/pipelines/src/worker-scope-events.ts) from Workstreams, read from a saved cursor. Nothing looks up a launch whose answer was lost except by asking again                                                                                                                                                                                                                                                                         |
 | Terminal states     | Completed, stopped                                                                                                                                                                                                                                                                                                                                                                                                                                            |
 
@@ -118,8 +122,8 @@ A manual start is sent again under the same id only when the provider answers `m
 | Stable key          | The operation id. A stage worker launches as `scope-worker:<operation>` and an orchestrator as `<operation>:orchestrator`                                                                                                                                            |
 | Write order         | For a stage worker: receipt lookup → lease and worker limit → launch → session saved → receipt ([scope provider](../../plugins/workstreams/src/providers/scope-provider.ts)). For a new Workstream: the row and receipt commit first, then the orchestrator launches |
 | Lease or generation | 60-minute [scope lease](../../plugins/workstreams/src/providers/scope-lease-ops.ts), renewed each time the run uses it, and the host's execution lease, which is only in memory and is renewed or taken again before a worker starts or a stage check reads          |
-| Recovery entry      | `job.tick`, which delivers settled answers again under a stable delivery id and asks open questions again after a restart                                                                                                                                            |
-| Observations        | The host's session records and the approval broker's events                                                                                                                                                                                                          |
+| Recovery entry      | `job.tick`, which delivers settled answers again under a stable delivery id, asks open questions again after a restart and acknowledges each owner answer it has saved                                                                                               |
+| Observations        | The host's session records and the approval broker's events. An accepted owner answer stays on the host's Needs you item until it is acknowledged                                                                                                                    |
 | Terminal states     | Closed. A decision ends as `settled`                                                                                                                                                                                                                                 |
 
 ### Bots
@@ -137,7 +141,10 @@ A manual start is sent again under the same id only when the provider answers `m
 **Test**: in [bot-delivery-drain.test.ts](../../src/main/bots/bot-delivery-drain.test.ts), before intent is
 "sends once a delivery claimed by a process that died before submitting", after the effect is "adopts its
 receipt once", no evidence is "holds a send no receipt can prove as unknown until you decide", and after
-acknowledgement is "leaves an accepted delivery alone after a restart".
+acknowledgement is "leaves an accepted delivery alone after a restart". Those start a new chat. **Fixture**: a
+send into an existing chat that loses its answer, to a host exit or an error, is sent once, then accepted from
+the chat's journal or held as `unknown`
+([bot-send-exits.unit.test.ts](../../tests/e2e/recovery/bot-send-exits.unit.test.ts)).
 
 ### Heimdall
 
@@ -155,6 +162,16 @@ acknowledgement is "leaves an accepted delivery alone after a restart".
 with the same request identity and charges exactly one turn" in
 [dispatch-write-ahead.test.ts](../../src/main/fork-heimdall/orchestration/dispatch-write-ahead.test.ts).
 Lease takeover: [lease-store.test.ts](../../src/main/fork-heimdall/lease-store.test.ts).
+
+**Fixture**, with the real orchestration database and a counted terminal:
+
+| What is interrupted                                                                                                                          | Result                                                    |
+| -------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------- |
+| [Host exit after a worker starts](../../tests/e2e/recovery/heimdall-dispatch-exits.unit.test.ts): named model or not, new or reused terminal | 1 worker and 1 prompt. The saved start receipt is adopted |
+| Pause or disarm while a worker is starting                                                                                                   | 1 worker and 1 prompt. The finished start is recorded     |
+| [Host exit while a worker's question or escalation is saved](../../tests/e2e/recovery/heimdall-worker-request-exits.unit.test.ts)            | It is still raised                                        |
+| [Host exit or lost reply after an owner's reply is typed](../../tests/e2e/recovery/heimdall-owner-exits.unit.test.ts)                        | Typed once. The stall is handed to you                    |
+| [Host exit or lost reply after the owner's brief is delivered](../../tests/e2e/recovery/heimdall-owner-exits.unit.test.ts)                   | Sent once. Waited for as sent, then the usual re-wake     |
 
 ### Native Loops
 
@@ -361,27 +378,66 @@ Two results sit outside the table:
 
 ### An owner's answer
 
-| Lost                                                                                  | What happens                                                                                 |
-| ------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------- |
-| Host, after it accepts the answer and before Workstreams reads it                     | The answer is gone. The question comes back by itself, and the next answer is delivered once |
-| Host, while a Pipeline gate is waiting                                                | The next answer moves the run once                                                           |
-| Worker or host, after Pipelines saves the finished run and before it saves its cursor | The answer is read again and the run doesn't move twice                                      |
+| Lost                                                                                            | What happens                                                                                                                                                                                                                             |
+| ----------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Host, before it accepts the answer                                                              | Nothing was accepted. The card stays open and either client can answer                                                                                                                                                                   |
+| Host, after it accepts the answer and before Workstreams acknowledges it                        | The answer is delivered again under the same delivery id until Workstreams has saved and acknowledged it. A second answer is refused. **Fixture** and [recovery test](../../src/main/needs-you/sources/plugin-approval-recovery.test.ts) |
+| Host, while a Pipeline gate is waiting                                                          | The next answer moves the run once                                                                                                                                                                                                       |
+| Worker or host, after Pipelines saves the finished run and before it saves its cursor           | The answer is read again and the run doesn't move twice                                                                                                                                                                                  |
+| Worker or host, after Pipelines moves to the next stage and before it saves its cursor          | The answer is read again and the run doesn't move twice                                                                                                                                                                                  |
+| Worker or host, after Pipelines reads the answer and before it applies it                       | The next `job.tick` reads it again and moves the run once                                                                                                                                                                                |
+| Worker, host or reply, after Workstreams files the question and before Pipelines saves the card | The answer moves the run once, with one question, even if the lease has expired by then                                                                                                                                                  |
+| Saved cursor, now ahead of the Workstreams feed                                                 | Workstreams reads the feed again from the start, and replayed answers change nothing                                                                                                                                                     |
+| Scope lease, expired before the answer                                                          | The answer moves the run once. The lease is renewed, so the next agent starts too, unless something else has leased the scope since. If a commit landed since the card, the run asks again instead                                       |
+| Workstreams or Pipelines, removed and restored                                                  | The answer waits on the feed and is applied once                                                                                                                                                                                         |
+
+An answer a plugin has not acknowledged has no time limit while the plugin stays approved. It is discarded when you disable or uninstall the plugin or remove the project from it, and when the question's options or floor change. A plugin with 500 waiting can't ask a new question. A plugin without `ownerApprovals.acknowledge@1` confirms an answer by reading past it. **Test**: the recovery test above. After a downgrade the older release ignores the stored answer and asks again. **Read**.
 
 ### A Pipeline gate check or decision request
 
 All rows are **Test**:
 [pipeline-stale-completions.unit.test.ts](../../tests/e2e/pipeline-stale-completions.unit.test.ts). It runs
-the engine and the Workstreams provider in one process, so the exit is simulated by the state it leaves.
+the engine and the Workstreams provider in one process, so the exit is simulated by the state it leaves. The
+decision request rows also run against the packaged plugins in
+[pipeline-answer-consumption.unit.test.ts](../../tests/e2e/recovery/pipeline-answer-consumption.unit.test.ts).
 
-| Lost                                                   | What happens                                                                                               |
-| ------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------- |
-| Plugin worker, during a gate check                     | The stage stays in `checking-gate` until the next advance, which reopens it and checks again               |
-| The scope read after a check                           | The stage reopens and the caller gets the error                                                            |
-| Reply to a decision request, or the request itself     | The next advance, or a one-off run's `job.tick`, sends the saved request again under the same operation id |
-| Reply to a decision request the owner already answered | The answer is matched by correlation id and applied, with no second card                                   |
+| Lost                                                   | What happens                                                                                 |
+| ------------------------------------------------------ | -------------------------------------------------------------------------------------------- |
+| Plugin worker, during a gate check                     | The stage stays in `checking-gate` until the next advance, which reopens it and checks again |
+| The scope read after a check                           | The stage reopens and the caller gets the error                                              |
+| Reply to a decision request, or the request itself     | The next advance, or `job.tick`, sends the saved request again under the same operation id   |
+| Reply to a decision request the owner already answered | The answer is matched by correlation id and applied, with no second card                     |
 
-For a one-off run, `job.tick` also sends a saved request again. It doesn't for other runs: if a request
-never reached Workstreams and nobody advances the stage, it waits without a card.
+`job.tick` sends at most one saved request per running run, so a question reaches the owner without anyone
+advancing the stage.
+
+Reopening a decision removes its answer from the feed if Pipelines hasn't read it. An answer Pipelines has
+already applied stays applied. Event text over the 4096 characters v1 allows is shortened on the feed, and
+the Workstreams decision keeps all of it.
+
+### Proof accepted before an input changed
+
+**Tests**: [pipeline-proof-invalidation.unit.test.ts](../../tests/e2e/pipeline-proof-invalidation.unit.test.ts) and
+[pipeline-proof-approvals.unit.test.ts](../../tests/e2e/pipeline-proof-approvals.unit.test.ts), in one process
+with a simulated remote host.
+
+| Changed                                                             | What happens                                                                                                                                     |
+| ------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
+| A workspace, while another workspace of the same gate is checked    | Its result is discarded as `member_changed` and the stage can be checked again                                                                   |
+| A commit after a `required` stage passed                            | The next required, last or Draft PR stage files one card naming what changed                                                                     |
+| The same, on a check that fails or errors                           | The stored proof is marked, and a card asking to skip or retry says what changed                                                                 |
+| A commit between an approval card and its answer                    | The approval isn't applied and covers nothing, and one new card says what changed, even after the scope lease expired                            |
+| The same commit restored after Pipelines read another               | A machine result holds again. An owner's approval given before the change doesn't                                                                |
+| A commit in a workspace the card's stage doesn't check              | Nothing. The approval applies                                                                                                                    |
+| Uncommitted files approved, then committed                          | Nothing. An approval on an uncommitted tree isn't tied to a commit, unless the card answers for changed proof                                    |
+| The process exits while replacing an approval                       | The new card is saved in the same write that settles the old answer, so `job.tick` sends it                                                      |
+| The workspace holding the required proof leaves the workstream      | The next required, last or Draft PR stage asks the owner                                                                                         |
+| Pull request head differs from the workspace                        | The Draft PR check errors and spends no attempt. It counts towards asking the owner once the pull request has stayed at that commit for a minute |
+| A folder, uncommitted files, an unreadable or unsupported workspace | The proof is recorded `unavailable`, isn't shown as verified, and doesn't block                                                                  |
+| A run saved before results recorded their inputs                    | Read as `unavailable`, so it doesn't block                                                                                                       |
+
+Nothing is re-run and no agent starts. A change that's undone before Pipelines next reads the workspace
+is never seen.
 
 ### The installed Issues to Pipeline to Workstreams path
 
@@ -403,15 +459,14 @@ and accepts the first row.
 
 ### Reusing the counters
 
-FAB-123, FAB-126, FAB-168 and FAB-169 can use the same fixture. `countWork` returns runs created, launch
+FAB-123, FAB-126 and FAB-168 can use the same fixture. `countWork` returns runs created, launch
 requests, sessions started, sessions bound to a run or a Workstream, and prompts delivered. Sessions are counted
 by distinct id. `readAnswerCursor` returns how far Pipelines has read.
 
 - FAB-168 is done when every row that says "not bound" passes `assertStartedWorkHasOneSession`, or its start stops
   reporting `started`.
-- FAB-169 can add its cases beside "moves the run once when the worker exits after the run is saved and before
-  its cursor is". That test covers a run that finishes. A run that moves to another stage makes no host call
-  between the two writes, so these fixtures can't interrupt it there.
+- A run that moves to another stage makes no host call between saving the run and saving its cursor.
+  `blockAnswerCursor` fails the second write, so an exit can be placed there.
 
 ## What the fixtures simulate
 
@@ -448,18 +503,18 @@ Observed by a fixture or test and left as they are:
 - **A one-off can report `started` with no bound worker** (FAB-168). After a lost launch answer the worker limit
   refuses the job's retry before the recorded launch is looked up. After a host exit it binds the session, unless
   the launch is still held as unknown.
-- **An owner's answer is lost** if the host exits after accepting it and before Workstreams reads it. The owner has
-  to answer again.
 - **A Workstream whose host exits during startup** reads as active, with no session and no reason, until its owner
   restarts it. That restart can start a second session, as described above.
 - **A saved Issues workflow can't start a one-off for a Git project.** The plan carries no workspace.
-
 - **A grant change does not move a parked job.** Its signals are kept, but the plugin has to register the wait
   again from a job in the new scope. **Test**:
   [plugin-job-waits.test.ts](../../src/main/plugins/plugin-job-waits.test.ts).
 - **A grant change forgets job effect receipts.** They belong to one set of project grants, so under a
   changed set the same operation ID runs again, even if the earlier effect is unresolved, and the launch limit
   starts over. **Read**.
+- **A Heimdall brief that never left is not sent again at once.** The host saves the brief before sending it, so
+  even a proven refusal waits out the stall threshold. The one re-wake then sends a new brief, and after that
+  it is handed to you. **Read**.
 - **A woken job that fails five times stays paused** with its signal kept, and no surface shows it.
 - **After a host downgrade, a woken job can run without its wake.** The plugin has to read its own state again.
   **Read**.
@@ -473,13 +528,8 @@ Nobody has shown these either way. Don't build on them.
 - Structured chat: what a headless server restart leaves in the middle of a dispatch.
 - Providers: whether Claude, Codex, Pi, OpenCode, Grok or another ACP agent refuses a repeated message id.
 - Providers: whether OpenCode and each ACP agent other than Grok resumes a conversation after a restart.
-- Heimdall: whether pausing or disarming during a worker start can record a false failure and later start a second worker.
-- Heimdall: whether a dispatch that names a model or effort is refused on replay because the saved request omits them.
-- Heimdall: whether an owner brief, or a message to a worker, is sent twice when the host exits before recording it.
-- Heimdall: whether a worker's question can be lost when the host exits while saving it.
 - Native Loops: whether an agent acted on a prompt whose send failed. The loop only knows the bytes may have arrived.
 - Native Loops: what a kill between two steps of an iteration leaves, including lost steering notes and an agent with no loop.
 - Pipelines: whether a changed run revision after a launch leaves the session unbound.
-- Pipelines: what an exit leaves between saving a run that moves to another stage and saving its cursor.
 - Remote owners: what a dropped connection between two real hosts leaves. The fixtures call a second host directly.
 - All plugin stores: whether a power loss, rather than a process exit, keeps the last committed write.

@@ -1,8 +1,8 @@
 {
   "version": 1,
   "id": "quirky-core-plugins",
-  "revision": 3,
-  "sourceRevision": "e177eaca4a19a439705275b3f929d29243f55fc4",
+  "revision": 5,
+  "sourceRevision": "f23b940efb0f5b3507bd9382658623a5991ae435",
   "scope": {
     "project": "zpyoung/quirky",
     "member": {
@@ -68,7 +68,7 @@
           {
             "path": "plugins/pipelines/src/engine/run-store.ts",
             "declares": ["getAppliedRun", "saveReceipt"],
-            "digest": "c127f0f185f1e186c9385cd12e71d8881abb1f0b1550d82db5e32ec31c98ccc7"
+            "digest": "5ea63c45d0b199785d79c00f9cc710d48c183896f99fe52d72b8ef33914b1255"
           },
           {
             "path": "plugins/pipelines/src/worker-providers.ts",
@@ -101,8 +101,8 @@
           "domain": "pipelines",
           "paths": [
             "plugins/pipelines/src/engine/pipeline-engine.ts",
-            "plugins/pipelines/src/one-off/one-off-coordinator.ts",
-            "plugins/pipelines/src/engine/pipeline-apply-commit.ts"
+            "plugins/pipelines/src/engine/pipeline-apply-commit.ts",
+            "plugins/pipelines/src/one-off/one-off-coordinator.ts"
           ]
         }
       ],
@@ -132,7 +132,7 @@
           {
             "path": "plugins/workstreams/src/contracts/scope-v1.ts",
             "declares": ["scopeAcquireResult", "scopeReleaseResult"],
-            "digest": "d89d06f28b14e0e102178395ead8d863607050c61a9e07d718302bf1b864a4ed"
+            "digest": "3a2c718264a5efd03ee090a2df52b6d053d040f6dab8fa163d469df001f15813"
           },
           {
             "path": "src/main/plugins/plugin-execution-leases.ts",
@@ -187,7 +187,7 @@
     {
       "id": "workstreams.approval-settlement",
       "domain": "workstreams",
-      "revision": 3,
+      "revision": 4,
       "behavior": "Record one answer each time a Workstream decision is open",
       "aliases": ["approval-settlement", "decision-settlement"],
       "authority": {
@@ -195,7 +195,7 @@
           {
             "path": "plugins/workstreams/src/domain/workstream-decisions.ts",
             "declares": ["settleDecision"],
-            "digest": "9e9476b64f59a99054bb72a07c380376ebd99a4d5a26eb056af354b4375065b0"
+            "digest": "7f5ae0cd8b3bd9492fd2599a8057dbb360c5c1a318f6fae850c8c4460d80eda6"
           },
           {
             "path": "plugins/workstreams/src/domain/workstream-decision-withdrawal.ts",
@@ -210,7 +210,7 @@
           {
             "path": "plugins/workstreams/src/contracts/scope-v1.ts",
             "declares": ["scope.decision.settled"],
-            "digest": "d89d06f28b14e0e102178395ead8d863607050c61a9e07d718302bf1b864a4ed"
+            "digest": "3a2c718264a5efd03ee090a2df52b6d053d040f6dab8fa163d469df001f15813"
           }
         ],
         "provider": {
@@ -231,6 +231,8 @@
             "plugins/pipelines/src/engine/pipeline-engine.ts",
             "plugins/pipelines/src/engine/scope-port.ts",
             "plugins/pipelines/src/worker-scope-events.ts",
+            "plugins/pipelines/src/engine/stage-decision-filing.ts",
+            "plugins/pipelines/src/engine/stage-answer-proof.ts",
             "plugins/pipelines/src/contracts/workstreams-scope-v1.ts"
           ]
         },
@@ -247,7 +249,7 @@
         }
       ],
       "constraints": [
-        "A settled decision takes another answer only after it is reopened. An owner approval sent for an earlier opening is refused.",
+        "A settled decision takes another answer only after its owner reopens it, which removes its unread settlement from the feed. An owner approval sent for an earlier opening is refused.",
         "A liaison needs a standing rule and cannot answer a question kept for the owner.",
         "A domain owner answers only a consultation that names its domain, and never one that has gone to the owner."
       ],
@@ -268,7 +270,7 @@
           {
             "path": "plugins/pipelines/src/engine/stage-advance.ts",
             "declares": ["advanceCurrentStage"],
-            "digest": "daae391c774ff07953a4cd4d61da2745edfa209fbd82550ad7da6262cf0b8263"
+            "digest": "1effc3e8487816afefab46f743f9c806658a89389c42ecdff422f255a6743d46"
           },
           {
             "path": "plugins/pipelines/src/engine/stage-transitions.ts",
@@ -277,7 +279,7 @@
               "applySettledDecisionToRun",
               "commitGateEvaluation"
             ],
-            "digest": "3b5d3c53d158b084742aa8528dd6aad64ad92a2c98f7e8728756e5dd2108d418"
+            "digest": "4b9dd527ee010f9074a215e57ed4ec7804ddaabd730f63943de5df9d68060519"
           }
         ],
         "provider": {
@@ -295,13 +297,17 @@
           "domain": "pipelines",
           "paths": [
             "plugins/pipelines/src/engine/pipeline-engine.ts",
-            "plugins/pipelines/src/engine/pipeline-apply-commit.ts"
+            "plugins/pipelines/src/engine/pipeline-apply-commit.ts",
+            "plugins/pipelines/src/engine/stage-advance.ts",
+            "plugins/pipelines/src/engine/stage-proof.ts",
+            "plugins/pipelines/src/engine/stage-answer-proof.ts"
           ]
         }
       ],
       "constraints": [
         "Save the run under its expected revision before reporting the stage.",
-        "Only a passed gate, a settled decision, a met skip condition or a run started at a later stage closes a stage."
+        "Only a passed gate, a settled decision, a met skip condition or a run started at a later stage closes a stage.",
+        "A passed gate or an approval leaves the stage open when required proof or the approved commit has changed since."
       ],
       "reviewRule": {
         "id": "rule:stage-advance",

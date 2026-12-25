@@ -285,6 +285,82 @@ describe('plugin approvals in Needs you', () => {
     ])
   })
 
+  it.each([
+    ['disabled', { disabled: true }, true],
+    ['uninstalled', { uninstalled: true }, true],
+    ['taken off the project', { projects: ['project:p2'] }, true],
+    ['waiting for re-consent', { consent: 'older' }, false],
+    ['off with the plugin system', { systemOff: true }, false],
+    ['a development build that is broken', { broken: 'lab.probe' }, false],
+    ['a development build whose manifest is unreadable', { broken: 'unreadable' }, false]
+  ])('expires an accepted answer only when the plugin is %s', async (_name, change, expired) => {
+    const { ledger, runtime, port } = host()
+    const broker = new PluginOwnerApprovalBroker()
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: binding only keys a map by this object.
+    bindNeedsYouPluginApprovals(
+      runtime as unknown as Parameters<typeof bindNeedsYouPluginApprovals>[0],
+      broker
+    )
+    await broker.submit('lab.probe', ASK, port(broker))
+    const stored = broker.prepareAnswer({ pluginKey: 'lab.probe', ...ASK, actor: 'desktop' })
+    const itemId = ledger.snapshot()[0]?.id ?? ''
+    ledger.claim(itemId, { by: 'you', reason: 'answered', at: Date.now() }, stored ?? undefined)
+    broker.resolve({
+      pluginKey: 'lab.probe',
+      ...ASK,
+      actor: 'desktop',
+      stored: stored ?? undefined
+    })
+    ledger.resolveItem(itemId)
+
+    const state: {
+      disabled?: boolean
+      uninstalled?: boolean
+      projects?: string[]
+      consent?: string
+      systemOff?: boolean
+      broken?: string
+    } = change
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the follower reads only the key, scope and consent fields.
+    const plugin = {
+      pluginKey: 'lab.probe',
+      consentFingerprint: 'f1',
+      projectScopes: state.projects ?? ['project:p1'],
+      manifest: {}
+    } as NonNullable<ReturnType<PluginApprovalOwners['findValidPlugin']>>
+    const broken = {
+      rootDir: '/dev/probe',
+      isDev: true,
+      error: 'invalid build',
+      ...(state.broken === 'unreadable' ? {} : { pluginKey: 'lab.probe' })
+    }
+    // discovery still lists the others, so an uninstall does not look like discovery not having run
+    const discovered = state.broken
+      ? [broken]
+      : state.uninstalled
+        ? [{ ...plugin, pluginKey: 'lab.other' }]
+        : [plugin]
+    followPluginApprovalOwners(broker, {
+      onChanged: () => () => {},
+      findValidPlugin: () => (state.uninstalled || state.broken ? null : plugin),
+      getDiscovered: () => discovered,
+      options: {
+        isPluginSystemEnabled: () => !state.systemOff,
+        getDisabledPlugins: () => (state.disabled ? ['lab.probe'] : []),
+        getPluginConsents: (): Record<string, string> =>
+          state.uninstalled
+            ? {}
+            : state.broken
+              ? { 'dev.abc123': 'f1' }
+              : { 'lab.probe': state.consent ?? 'f1' }
+      }
+    })
+
+    expect(ledger.pendingOwnerAnswers()).toHaveLength(expired ? 0 : 1)
+    const page = broker.changes('lab.probe', { projectKey: 'project:p1', acknowledges: true })
+    expect(page.items).toHaveLength(expired ? 0 : 1)
+  })
+
   it('ends a persisted approval whose hold key no longer parses', () => {
     const { ledger, runtime } = host()
     ledger.record({

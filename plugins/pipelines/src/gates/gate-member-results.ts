@@ -164,3 +164,11 @@ export function checkCouldNotRunReason(
     ...perMember
   ].join(' ')
 }
+
+/** Names a member inside a snapshot operation id, which the host caps at a 128-character token. */
+export function snapshotOperationMember(memberKey: string): string {
+  // attached members get keys like "attached:0:<repo uuid>::/Users/.../worktree", too long and with slashes.
+  return /^[A-Za-z0-9:._-]{1,32}$/.test(memberKey)
+    ? memberKey
+    : `m${sha256Hex(memberKey).slice(0, 16)}`
+}

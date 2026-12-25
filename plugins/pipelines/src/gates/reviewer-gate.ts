@@ -89,15 +89,20 @@ export async function evaluateReviewerGateMembers(
         push(member, 'unavailable', state.reason, `Git unreadable: ${state.reason}.`, null)
         continue
       }
-      if (state.state !== 'git' || !state.headOid || !verdict.reviewedHeadOid) {
-        degradedReasons.push(`missing-head:${member.memberKey}`)
+      if (state.state !== 'git') {
+        degradedReasons.push(`git-unverifiable:${member.memberKey}`)
         push(
           member,
           'unavailable',
-          'unverifiable_head',
-          'Reviewed commit or current HEAD OID is null; cannot verify pass.',
-          state.state === 'git' ? state.headOid : null
+          'workspace_kind_mismatch',
+          'Expected a Git worktree, but the workspace now reads as a folder.',
+          null
         )
+        continue
+      }
+      if (!state.headOid) {
+        degradedReasons.push(`missing-head:${member.memberKey}`)
+        push(member, 'unavailable', 'current_head_unknown', 'The current commit is unknown.', null)
         continue
       }
       if (state.dirty) {
@@ -106,6 +111,39 @@ export async function evaluateReviewerGateMembers(
           'failed',
           'workspace_dirty',
           `Workspace has ${state.dirtyPaths.length} uncommitted file(s).`,
+          state.headOid
+        )
+        continue
+      }
+      if (state.dirty !== false) {
+        degradedReasons.push(`git-unverifiable:${member.memberKey}`)
+        push(
+          member,
+          'unavailable',
+          'dirty_unknown',
+          'Could not tell whether the workspace has uncommitted files.',
+          state.headOid
+        )
+        continue
+      }
+      // the agent can fix this itself, so it is a failure and not a card for the owner.
+      if (verdict.unpinnedReason === 'dirty') {
+        push(
+          member,
+          'failed',
+          'reviewed_on_dirty_tree',
+          'The verdict was recorded with uncommitted files. Commit the work, then record the verdict again.',
+          state.headOid
+        )
+        continue
+      }
+      if (!verdict.reviewedHeadOid) {
+        degradedReasons.push(`missing-head:${member.memberKey}`)
+        push(
+          member,
+          'unavailable',
+          'reviewed_commit_unknown',
+          'The reviewed commit is unknown. Ask the reviewer to record the verdict again.',
           state.headOid
         )
         continue
@@ -127,15 +165,26 @@ export async function evaluateReviewerGateMembers(
     if (verdict.relayed) {
       degradedReasons.push(`remote-check:${member.memberKey}`)
     }
+    // the owner has to approve these, so they are never stored as verified.
+    if (member.kind !== 'git' || verdict.relayed) {
+      push(
+        member,
+        'unavailable',
+        member.kind !== 'git' ? 'folder_unverifiable' : 'reviewer_pass_relayed',
+        `Reviewer passed, but Quirky could not verify it${verdict.summary ? `: ${verdict.summary}` : '.'}`,
+        verdict.reviewedHeadOid
+      )
+      continue
+    }
     if (verdict.independenceUnchecked) {
       independenceUnchecked = true
     }
     push(
       member,
       'verified',
-      verdict.relayed ? 'reviewer_pass_relayed' : 'reviewer_passed',
+      verdict.independenceUnchecked ? 'reviewer_independence_unavailable' : 'reviewer_passed',
       verdict.independenceUnchecked
-        ? `Reviewer passed (Quirky did not check that the reviewer is a different agent)${verdict.summary ? `: ${verdict.summary}` : '.'}`
+        ? `Reviewer passed (independence not checked: Quirky did not check that the reviewer is a different agent)${verdict.summary ? `: ${verdict.summary}` : '.'}`
         : verdict.summary || 'Independent reviewer passed.',
       verdict.reviewedHeadOid
     )

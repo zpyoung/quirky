@@ -4,12 +4,44 @@ import type {
   PipelineRunRecord,
   StageDecisionFiling,
   StageDecisionKind,
+  StageDecisionRecord,
   StageRunState
 } from './run-state'
 import type { PipelineRunStore } from './run-store'
 import type { WorkstreamsScopePort } from './scope-port'
 import { decisionOptionsFor } from './skip-evaluator'
 import { stageDecisionTitle } from './stage-approval-text'
+
+type DecisionBinding = Pick<StageDecisionRecord, 'inputs' | 'covers' | 'gone'>
+
+/** Puts the question on the run, for the caller to commit before anything is sent. */
+export function prepareStageFiling(
+  run: PipelineRunRecord,
+  stage: PipelineStage,
+  kind: StageDecisionKind,
+  body: string,
+  degradedReasons: string[],
+  nowIso: string,
+  binding: DecisionBinding,
+  revision: number
+): void {
+  const state = run.stages[stage.id]!
+  state.status = 'waiting-on-you'
+  state.filing = {
+    // the revision makes the id new, so a refused id is never asked again.
+    operationId: `dec_${run.runId}_${stage.id}_${revision}_${kind}`,
+    title: stageDecisionTitle(stage, kind),
+    body,
+    decision: {
+      correlationId: `corr_${randomUUID().replace(/-/g, '').slice(0, 16)}`,
+      kind,
+      round: stage.rounds ? state.round : null,
+      at: nowIso,
+      degradedReasons,
+      ...binding
+    }
+  }
+}
 
 /**
  * Asks for a stage decision. The request is saved on the run before it is sent, and an unresolved
@@ -23,7 +55,8 @@ export async function fileStageDecision(
   kind: StageDecisionKind,
   body: string,
   degradedReasons: string[],
-  nowIso: string
+  nowIso: string,
+  binding: DecisionBinding = {}
 ): Promise<string> {
   const latest = runs.getRun(run.projectKey, run.runId)
   const state = latest?.stages[stage.id]
@@ -41,23 +74,10 @@ export async function fileStageDecision(
     const expected = latest.revision
     latest.revision += 1
     latest.updatedAt = nowIso
-    state.status = 'waiting-on-you'
-    state.filing = {
-      // the revision makes the id new, so a refused id is never asked again.
-      operationId: `dec_${run.runId}_${stage.id}_${latest.revision}_${kind}`,
-      title: stageDecisionTitle(stage, kind),
-      body,
-      decision: {
-        correlationId: `corr_${randomUUID().replace(/-/g, '').slice(0, 16)}`,
-        kind,
-        round: stage.rounds ? state.round : null,
-        at: nowIso,
-        degradedReasons
-      }
-    }
+    prepareStageFiling(latest, stage, kind, body, degradedReasons, nowIso, binding, latest.revision)
     runs.commitRun(latest, expected)
   }
-  return sendStageFiling(runs, scope, latest, stage, state.filing, nowIso)
+  return sendStageFiling(runs, scope, latest, stage, state.filing!, nowIso)
 }
 
 /** Turns the saved request into the run's pending decision, once Workstreams has its card. */
@@ -95,7 +115,8 @@ export async function sendStageFiling(
     expectedEpoch: run.scopeEpoch,
     correlationId,
     kind,
-    floor: stage.required ? 'required-stage' : 'advisory',
+    // a card that answers for a required stage's changed proof is the owner's, like that stage.
+    floor: stage.required || filing.decision.covers?.length ? 'required-stage' : 'advisory',
     title: filing.title,
     body: filing.body,
     options: decisionOptionsFor(kind)

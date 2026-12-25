@@ -1,3 +1,4 @@
+import type { ExecutionSnapshotStateResult } from '@quirky/plugin-sdk'
 import type { ScopeEvent, ScopeLease, ScopeSnapshot } from '../contracts/workstreams-scope-v1'
 import type { PipelineStage } from '../domain/pipeline-schema'
 import type { GateExecutionPorts } from '../gates/gate-evaluator'
@@ -11,6 +12,9 @@ import type { PipelineRunRecord, StageSessionRole } from './run-state'
 import type { PipelineRunStore } from './run-store'
 import { commitAppliedPipelineRun, type PipelineApplyInput } from './pipeline-apply-commit'
 import { releaseFailedPipelineStart } from './pipeline-startup'
+import { observeAnsweredInputs } from './stage-answer-proof'
+import { sendStageFiling } from './stage-decision-filing'
+import { readMembers, retireSeenApprovals } from './stage-proof'
 import { commitStageVerdicts, type StageVerdictDeps } from './stage-verdicts'
 import { stopPipelineRun } from './pipeline-stop'
 import type { WorkstreamsScopePort } from './scope-port'
@@ -25,6 +29,27 @@ import {
   finalizeTerminalRun,
   reportRunMilestone
 } from './stage-transitions'
+
+type ReviewedMember = {
+  memberKey: string
+  reviewedHeadOid: string | null
+  unpinnedReason?: 'dirty' | 'unreadable'
+}
+
+/** A commit is reviewed only when the tree was read and held nothing uncommitted; null is a folder. */
+function reviewedMember(
+  memberKey: string,
+  state: ExecutionSnapshotStateResult | null
+): ReviewedMember {
+  if (!state) {
+    return { memberKey, reviewedHeadOid: null }
+  }
+  if (state.state === 'git' && state.dirty === false && state.headOid) {
+    return { memberKey, reviewedHeadOid: state.headOid }
+  }
+  const unpinnedReason = state.state === 'git' && state.dirty ? 'dirty' : 'unreadable'
+  return { memberKey, reviewedHeadOid: null, unpinnedReason }
+}
 
 export type PipelineEngineDeps = {
   runs: PipelineRunStore
@@ -266,8 +291,14 @@ export class PipelineEngine {
       summary: string
       findingKeys?: readonly ReportedFinding[]
       memberKey?: string
+      reviewedCommit?: string
     }
-  ): Promise<{ recordedFor: string[]; roundEnded: boolean; decisionId: string | null }> {
+  ): Promise<{
+    recordedFor: string[]
+    roundEnded: boolean
+    decisionId: string | null
+    unpinned?: { memberKey: string; reason: 'dirty' | 'unreadable' }[]
+  }> {
     const initial = this.requireRunning(projectKey, input.runId)
     if (initial.currentStageId !== input.stageId) {
       throw new Error('stage_not_current')
@@ -285,8 +316,12 @@ export class PipelineEngine {
     if (input.memberKey !== undefined && members.length === 0) {
       throw new Error('member_not_in_scope')
     }
+    if (input.reviewedCommit && members.length !== 1) {
+      throw new Error('reviewed_commit_needs_member_key')
+    }
     const ports = scopeGateExecution(initial, this.deps.gates)
-    const pinned: { memberKey: string; reviewedHeadOid: string | null }[] = []
+    const pinned: ReviewedMember[] = []
+    const reads = new Map<string, ExecutionSnapshotStateResult>()
     for (const member of members) {
       const state =
         member.kind === 'git'
@@ -296,11 +331,32 @@ export class PipelineEngine {
               hostId: member.hostId
             })
           : null
-      pinned.push({
-        memberKey: member.memberKey,
-        reviewedHeadOid: state?.state === 'git' ? state.headOid : null
-      })
+      if (state) {
+        reads.set(member.memberKey, state)
+      }
+      const current = reviewedMember(member.memberKey, state)
+      // the gate compares it with HEAD, so a late pass for an older commit doesn't count.
+      pinned.push(
+        current.reviewedHeadOid && input.reviewedCommit
+          ? { ...current, reviewedHeadOid: input.reviewedCommit }
+          : current
+      )
     }
+    // a failed verdict can reach the round cap, whose card is bound to every workspace.
+    const observed =
+      input.status === 'fail' && this.stageDef(initial, input.stageId).rounds
+        ? await readMembers(initial, this.deps.gates, fetched.snapshot.members, reads).catch(
+            (error: unknown) => {
+              console.error(
+                'Could not read every workspace for the review card',
+                input.runId,
+                error
+              )
+              return reads
+            }
+          )
+        : reads
+    retireSeenApprovals(this.deps.runs, projectKey, input.runId, observed, this.nowIso())
     const run = this.requireRunning(projectKey, input.runId)
     const before = initial.stages[input.stageId]!
     const after = run.stages[input.stageId]!
@@ -310,9 +366,17 @@ export class PipelineEngine {
     const recorded = await commitStageVerdicts(this.verdictDeps(), run, {
       ...input,
       members: pinned,
-      independenceUnchecked: true
+      independenceUnchecked: true,
+      observed: { members: fetched.snapshot.members, reads: observed }
     })
-    return { recordedFor: pinned.map((member) => member.memberKey), ...recorded }
+    const unpinned = pinned.flatMap((member) =>
+      member.unpinnedReason ? [{ memberKey: member.memberKey, reason: member.unpinnedReason }] : []
+    )
+    return {
+      recordedFor: pinned.map((member) => member.memberKey),
+      ...recorded,
+      ...(unpinned.length > 0 ? { unpinned } : {})
+    }
   }
 
   /** Checks the current stage's gate and moves the run on when it passes. */
@@ -337,7 +401,7 @@ export class PipelineEngine {
 
   /** Consumes scope lifecycle and decision settlement events idempotently. */
   async handleScopeEvent(projectKey: string, event: ScopeEvent): Promise<boolean> {
-    const run = this.deps.runs.getActiveRunByScope(projectKey, event.scopeId)
+    let run = this.deps.runs.getActiveRunByScope(projectKey, event.scopeId)
     if (!run || event.lifecycleEpoch < run.scopeEpoch) {
       return false
     }
@@ -356,15 +420,32 @@ export class PipelineEngine {
     if (event.kind !== 'scope.decision.settled' || !run.currentStageId) {
       return false
     }
-    const stage = this.stageDef(run, run.currentStageId)
+    const observed = await observeAnsweredInputs(this.deps, run, event)
+    // the reads gave other callers time to move or stop the run.
+    const latest = this.deps.runs.getActiveRunByScope(projectKey, event.scopeId)
+    if (!latest?.currentStageId || latest.runId !== run.runId) {
+      return false
+    }
+    run = latest
+    const stage = this.stageDef(run, latest.currentStageId)
     const expectedRevision = run.revision
     const nowIso = this.nowIso()
-    if (applySettledDecisionToRun(run, stage, event, nowIso) === 'ignored') {
+    const applied = applySettledDecisionToRun(run, stage, event, nowIso, observed)
+    if (applied === 'ignored') {
       return false
     }
     run.revision += 1
     run.updatedAt = nowIso
     this.deps.runs.commitRun(run, expectedRevision)
+    const replacement = run.stages[stage.id]!.filing
+    if (applied === 'input-changed' && replacement) {
+      // saved with the answer it replaces, so the tick sends it again if this doesn't.
+      await sendStageFiling(this.deps.runs, this.deps.scope, run, stage, replacement, nowIso).catch(
+        (error: unknown) => {
+          console.error('Could not ask again after the workspace changed', run.runId, error)
+        }
+      )
+    }
     if (run.status === 'completed' || run.status === 'stopped') {
       await finalizeTerminalRun(this.deps.scope, run, this.deps.runs)
     }
