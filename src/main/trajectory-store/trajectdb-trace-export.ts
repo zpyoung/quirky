@@ -6,7 +6,7 @@ import {
 } from '../trace-observation/trace-store-adapter'
 import { observedSpans, type ObservedSpan } from './observed-span-rows'
 import { literal, numberIn, resourceSpans } from './otlp-span-values'
-import { TrajectoryStoreError, type TrajectdbClient } from './trajectdb-client'
+import { isOverloaded, TrajectoryStoreError, type TrajectdbClient } from './trajectdb-client'
 import { TRAJECTDB_MAX_EVENTS } from './trajectdb-trajectory-store'
 import type { TrajectoryStoreOwner } from './trajectory-store-owner'
 
@@ -22,7 +22,6 @@ const DELETE_TIMEOUT_MS = 15_000
 const LATE_WRITE_MS = 10_000
 /** Answers that say the spans themselves are wrong, so sending them again can't help. */
 const UNACCEPTABLE = [400, 413, 422]
-const OVERLOADED = [429, 503]
 
 const keyOf = ({ traceId, spanId }: Pick<ObservedSpan, 'traceId' | 'spanId'>) =>
   `${traceId}.${spanId}`
@@ -35,7 +34,7 @@ function storeFailure(error: unknown): unknown {
   if (!(error instanceof TrajectoryStoreError)) {
     return error
   }
-  if (OVERLOADED.includes(answered(error))) {
+  if (isOverloaded(error)) {
     return new TraceStoreError('busy', error.reply?.retryAfterMs ?? null)
   }
   if (error.reason === 'request_timeout') {
@@ -59,7 +58,9 @@ export function trajectdbTraceExport(
   let isWatching = false
   // Null after anything that may have changed it without an answer.
   let held: number | null = null
-  let mayStillLandUntil = 0
+  const writeFromNow = () => ({ mayLandUntil: Date.now() + REQUEST_TIMEOUT_MS + LATE_WRITE_MS })
+  // An answer to one says nothing about the others. The first stands for the process before this one.
+  const unanswered = new Set([writeFromNow()])
 
   async function connected<T>(run: (client: TrajectdbClient) => Promise<T>): Promise<T> {
     const store = owner()
@@ -111,6 +112,16 @@ export function trajectdbTraceExport(
     )
   }
 
+  function untilNoneCanLand(): number {
+    const now = Date.now()
+    for (const sent of unanswered) {
+      if (sent.mayLandUntil <= now) {
+        unanswered.delete(sent)
+      }
+    }
+    return Math.max(0, ...Array.from(unanswered, ({ mayLandUntil }) => mayLandUntil - now))
+  }
+
   /** Returns how many spans the store refused for good. */
   async function write(
     client: TrajectdbClient,
@@ -122,14 +133,15 @@ export function trajectdbTraceExport(
       return 0
     }
     held = null
-    mayStillLandUntil = Date.now() + REQUEST_TIMEOUT_MS + LATE_WRITE_MS
+    const sent = writeFromNow()
+    unanswered.add(sent)
     try {
       const payload = resourceSpans(
         SERVICE,
         spans.map(({ span }) => span)
       )
       const { accepted, rejected } = await client.ingest(payload, REQUEST_TIMEOUT_MS, signal)
-      mayStillLandUntil = 0
+      unanswered.delete(sent)
       if (rejected === 0 && (accepted ?? spans.length) === spans.length) {
         return 0
       }
@@ -138,7 +150,7 @@ export function trajectdbTraceExport(
       return spans.filter((span) => (kept.get(keyOf(span)) ?? 0) < span.version).length
     } catch (error) {
       if (answered(error) !== 0) {
-        mayStillLandUntil = 0
+        unanswered.delete(sent)
       }
       if (!UNACCEPTABLE.includes(answered(error))) {
         throw error
@@ -200,7 +212,7 @@ export function trajectdbTraceExport(
         })
       }
       // A write cut off by this erase can land after the delete, so delete once more when it can't.
-      const wait = mayStillLandUntil - Date.now()
+      const wait = untilNoneCanLand()
       if (wait > 0) {
         throw new TraceStoreError('busy', wait)
       }

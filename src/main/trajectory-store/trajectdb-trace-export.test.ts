@@ -1,4 +1,4 @@
-import { expect, it } from 'vitest'
+import { afterEach, expect, it, vi } from 'vitest'
 import type { TrajectoryEvent } from '../../packages/plugin-sdk/trajectory'
 import { TRAJECTORY_SCENARIOS } from '../../packages/plugin-sdk/trajectory-fixtures'
 import type { TraceDelivery, TracePurgeNotice } from '../trace-observation/trace-store-adapter'
@@ -70,6 +70,10 @@ function fakeStore(ingest: (spans: ObservedSpan[], keep: (kept: ObservedSpan[]) 
   return { rows, sent, owner: () => owner }
 }
 
+afterEach(() => {
+  vi.useRealTimers()
+})
+
 const answers = (status: number, retryAfterMs: number | null = null) =>
   new TrajectoryStoreError('request_failed', 'refused', { status, retryAfterMs })
 
@@ -124,18 +128,59 @@ it('finds the one span that makes a whole request unacceptable', async () => {
   expect(store.rows.size).toBe(5)
 })
 
+const pass = (ms: number) => vi.setSystemTime(Date.now() + ms)
+
 it('confirms an erase only when a write it cut off can no longer land', async () => {
+  vi.useFakeTimers({ toFake: ['Date'] })
   const store = fakeStore((spans, keep) => {
     keep(spans)
     throw new TrajectoryStoreError('request_timeout', 'late')
   })
   const exporter = trajectdbTraceExport(store.owner)
+  pass(60_000)
   await exporter.deliver(delivery(2), SIGNAL).catch(() => {})
 
   await expect(exporter.purge(NOTICE, SIGNAL)).rejects.toMatchObject({ failure: 'busy' })
   expect(store.rows.size).toBe(0)
   await exporter.deliver(delivery(2), SIGNAL)
   expect(store.sent).toHaveLength(1)
+  pass(15_000)
+  await exporter.purge(NOTICE, SIGNAL)
+})
+
+it('waits for a write without an answer even after its retry was answered', async () => {
+  vi.useFakeTimers({ toFake: ['Date'] })
+  let isFirst = true
+  const store = fakeStore((spans, keep) => {
+    if (isFirst) {
+      isFirst = false
+      throw new TrajectoryStoreError('request_timeout', 'late')
+    }
+    keep(spans)
+    return { accepted: spans.length, rejected: 0 }
+  })
+  const exporter = trajectdbTraceExport(store.owner)
+  pass(60_000)
+  await exporter.deliver(delivery(2), SIGNAL).catch(() => {})
+  pass(5_000)
+  await exporter.deliver(delivery(2), SIGNAL)
+  expect(store.rows.size).toBe(2)
+
+  await expect(exporter.purge(NOTICE, SIGNAL)).rejects.toMatchObject({
+    failure: 'busy',
+    retryAfterMs: 10_000
+  })
+  pass(10_000)
+  await exporter.purge(NOTICE, SIGNAL)
+})
+
+it('waits for what the process before it may have sent', async () => {
+  vi.useFakeTimers({ toFake: ['Date'] })
+  const exporter = trajectdbTraceExport(fakeStore(() => ({ accepted: 0, rejected: 0 })).owner)
+
+  await expect(exporter.purge(NOTICE, SIGNAL)).rejects.toMatchObject({ failure: 'busy' })
+  pass(15_000)
+  await exporter.purge(NOTICE, SIGNAL)
 })
 
 it('is offline while no store is connected', async () => {
