@@ -68,6 +68,13 @@ explains approval, the connection to Quirky and how to add a module.
 [Chat views](../../docs/readme/plugin-sdk.md#chat-views) explain approval, server limits and
 where plugin agents are offered.
 
+## Publish a release
+
+Pack it with the `quirky` command of the oldest released Quirky it should run on. `quirky plugin pack`
+writes that version into `engines.quirky`, so an older Quirky asks for an update instead of failing on
+a manifest it can't read. Quirky 2026.1224.0 and earlier can't read the `extension` field, and a build
+from source still carries the last release's number, so don't publish what one of those packed.
+
 ## Test the plugin
 
 With `sdk/` in place:

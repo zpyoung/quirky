@@ -8,7 +8,7 @@
   "description": "Chat with Pi-Bolt, a compiled build of the Pi coding agent, inside Quirky.",
   "icon": "icon.png",
   "engines": {
-    "quirky": ">=2026.1224.0"
+    "quirky": ">=__FIRST_V2_HOST__"
   },
   "requires": {
     "agentHarness": 1,

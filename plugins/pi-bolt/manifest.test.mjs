@@ -32,6 +32,12 @@ test('the manifest declares the Pi-Bolt agent, its extension and its view, and n
   ])
 })
 
+// `quirky plugin pack` fills in its own version. One typed here could name a Quirky that can't read
+// the extension, and would then fail on the manifest instead of asking for an update.
+test('the oldest Quirky it asks for is the one that packs it', () => {
+  assert.equal(manifest.engines.quirky, '>=__FIRST_V2_HOST__')
+})
+
 // The phone can't draw an SVG, and the host refuses an agent icon over 32 KiB.
 test('the agent icon is a small PNG', () => {
   const icon = read(`./${manifest.contributes.agentHarnesses[0].icon}`)
