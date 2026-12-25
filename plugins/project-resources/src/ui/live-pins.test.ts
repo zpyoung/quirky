@@ -16,7 +16,11 @@ type Target = { slotId: string; projectKey: string; resourceId?: string }
 const host = vi.hoisted(() => ({
   slot: (_target: Target) => {},
   /** The SDK tells every handler. */
-  handlers: { hidden: new Set<() => void>(), shown: new Set<() => void>() },
+  handlers: {
+    hidden: new Set<() => void>(),
+    shown: new Set<() => void>(),
+    resync: new Set<() => void>()
+  },
   invoke: vi.fn<(command: string, input: Input) => Promise<unknown>>()
 }))
 vi.mock('@quirky/plugin-sdk/panel', () => ({
@@ -24,7 +28,7 @@ vi.mock('@quirky/plugin-sdk/panel', () => ({
   invoke: host.invoke,
   onCaptureReview: () => {},
   onPanelCommand: () => {},
-  onPanelResync: () => {},
+  onPanelResync: (handler: () => void) => host.handlers.resync.add(handler),
   onPanelHidden: (handler: () => void) => host.handlers.hidden.add(handler),
   onPanelShown: (handler: () => void) => host.handlers.shown.add(handler),
   onPanelSlot: (handler: typeof host.slot) => {
@@ -141,7 +145,8 @@ class Screen {
     this.tell([...this.nodes].map((target) => ({ target, isIntersecting })))
   }
 }
-const tellPanel = (topic: 'hidden' | 'shown') => host.handlers[topic].forEach((tell) => tell())
+const tellPanel = (topic: keyof typeof host.handlers) =>
+  host.handlers[topic].forEach((tell) => tell())
 const scroll = (isSeen: boolean) => Screen.open.at(-1)!.scroll(isSeen)
 
 const find = <T extends HTMLElement>(selector: string) => document.querySelector<T>(selector)!
@@ -205,8 +210,7 @@ beforeEach(() => {
 afterEach(() => {
   // Ends what the panel still follows.
   tellPanel('hidden')
-  host.handlers.hidden.clear()
-  host.handlers.shown.clear()
+  Object.values(host.handlers).forEach((handlers) => handlers.clear())
   vi.useRealTimers()
   vi.unstubAllGlobals()
 })
@@ -317,6 +321,19 @@ it('reads once where it can’t follow, and says that a refresh is needed', asyn
   expect(livePart().textContent).toContain('Stopped')
 })
 
+it('drops what it read once when the source may not be read any more', async () => {
+  await openHome()
+  scroll(true)
+  refuse('too_many_subscriptions')
+  await phase('once')
+  scroll(false)
+  answers['live.read'] = () => ok({ status: 'unavailable', reason: 'not_enabled', at: NOW })
+  scroll(true)
+  refuse('not_enabled')
+  await phase('unavailable')
+  expect(livePart().textContent).not.toMatch(/Running|stages done/)
+})
+
 it('shows no state for a version that it can’t read', async () => {
   answers['live.read'] = () => ok({ status: 'unavailable', reason: 'unsupported_version', at: NOW })
   await openHome()
@@ -351,9 +368,10 @@ it('stops updating when the user turns it off, and still reads when asked', asyn
   expect(turns).toHaveLength(asked)
 })
 
+const opened = (answer: object) => () => ok({ ...answer, at: NOW, expiresAt: NOW + 300_000 })
+
 it('draws a reviewed view, reads it again when its source changes and drops what is denied', async () => {
   pins = [pin('Release', view)]
-  const opened = (answer: object) => () => ok({ ...answer, at: NOW, expiresAt: NOW + 300_000 })
   answers['live.view'] = opened(PINNED_VIEW.granted)
   await openHome()
   scroll(true)
@@ -375,4 +393,49 @@ it('draws a reviewed view, reads it again when its source changes and drops what
   expect(livePart().textContent).not.toContain('1 / 2')
   expect(row('Release').textContent).toContain('Why it is pinned')
   expect(sent('live.release')).toHaveLength(1)
+})
+
+it('finds out that a live view was removed when the home is refreshed', async () => {
+  pins = [pin('Release', view)]
+  answers['live.view'] = opened(PINNED_VIEW.granted)
+  await openHome()
+  scroll(true)
+  await vi.waitFor(() => expect(turns).toHaveLength(1))
+  give({ delivery: 'running' })
+  // Its source just told that it is there, which opens the view one more time.
+  await vi.waitFor(() => expect(sent('live.view')).toHaveLength(2), 3_000)
+  await phase('live')
+
+  answers['live.view'] = opened(PINNED_VIEW.removed)
+  press('Refresh')
+  await phase('unavailable')
+  expect(livePart().textContent).toContain('This view was removed')
+  expect(livePart().textContent).not.toContain('$1.20')
+  expect(row('Release').textContent).toContain('Why it is pinned')
+})
+
+it('opens a view again when a new session loses the answer', async () => {
+  pins = [pin('Release', view)]
+  answers['live.view'] = () => new Promise(() => {})
+  await openHome()
+  scroll(true)
+  expect(sent('live.view')).toHaveLength(1)
+  answers['live.view'] = opened(PINNED_VIEW.granted)
+  tellPanel('resync')
+  await vi.waitFor(() => expect(livePart().textContent).toContain('$1.20'))
+})
+
+it('says in the compact layout that the source of a view may be out of date', async () => {
+  pins = [pin('Release', view)]
+  layout = { compact: true, collapsed: [], updates: 'off' }
+  const { sources } = PINNED_VIEW.granted
+  answers['live.view'] = opened({
+    ...PINNED_VIEW.granted,
+    sources: sources.map((source) => ({ ...source, state: 'stale' }))
+  })
+  await openHome()
+  scroll(true)
+  await phase('once')
+  // The compact layout hides the other notes.
+  expect(livePart().querySelector('[data-coverage]')?.textContent).toContain('May be out of date')
 })

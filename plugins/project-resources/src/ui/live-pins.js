@@ -19,7 +19,7 @@ const KINDS = {
  */
 export function createLivePins({ t, language, state }, { at, isOn }) {
   const words = { t, language, at }
-  /** `{key, node, source, isSeen, isRunning, draw}` by the pin's ID. */
+  /** `{kind, key, node, source, isSeen, isRunning, draw}` by the pin's ID. */
   const held = new Map()
   let isPanelShown = true
 
@@ -84,7 +84,15 @@ export function createLivePins({ t, language, state }, { at, isOn }) {
       { class: 'quiet', 'aria-label': t('Refresh {name}', { name: nameOf(entry) }) }
     )
     const node = element('div', { class: 'live' }, content, notes, again)
-    const pin = { key, node, source: null, isSeen: false, isRunning: false, draw: () => {} }
+    const pin = {
+      kind: binding.kind,
+      key,
+      node,
+      source: null,
+      isSeen: false,
+      isRunning: false,
+      draw: () => {}
+    }
     held.set(entry.id, pin)
     if (binding.kind === 'unsupported') {
       node.setAttribute('data-live', 'unavailable')
@@ -142,10 +150,13 @@ export function createLivePins({ t, language, state }, { at, isOn }) {
       }
       return (held.get(entry.id) ?? add(entry, binding, key)).node
     },
-    /** Asks again about everything that isn't live already. */
+    /** Asks again about everything that isn't live. Nothing tells when a view itself was removed. */
     refresh: () =>
       running()
-        .filter(({ source }) => !SETTLED.includes(source.shown().phase))
+        .filter(({ kind, source }) => {
+          const { phase } = source.shown()
+          return !SETTLED.includes(phase) || (kind === 'view' && phase === 'live')
+        })
         .forEach(({ source }) => source.refresh(isOn())),
     /** After someone turned the updates on or off. */
     restart: () => running().forEach(({ source }) => source.start(isOn()))

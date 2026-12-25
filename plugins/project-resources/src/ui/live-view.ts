@@ -158,6 +158,8 @@ export function createLiveView({
         leave(name)
       }
     }
+    // After a new session, the answer to the running read may never come.
+    reading = null
     sources.forEach(({ follower }) => follower.start())
     if (on || !answer?.view) {
       void read()

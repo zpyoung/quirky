@@ -74,9 +74,11 @@ export function createLiveRun({
 
   function accept(state: ResourceFollowState) {
     live = state
+    // The host just refused to go on, which can also mean that an earlier read may not be shown.
+    const isRefused = state.phase === 'fallback'
     if (state.view || state.phase === 'unavailable') {
       forgetRead()
-    } else if (isRunning && state.phase !== 'loading' && !once && !reading) {
+    } else if (isRunning && !reading && (isRefused || (state.phase !== 'loading' && !once))) {
       void read()
       return
     }

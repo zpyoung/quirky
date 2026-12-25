@@ -98,7 +98,8 @@ export function viewNotes({ revision, sources }, { t, at, language }) {
     state === 'unavailable'
       ? note('coverage', `${type}: ${t(reasonText(reason))}`)
       : note(
-          'source',
+          // The compact layout leaves out what only says where it came from.
+          state === 'stale' ? 'coverage' : 'source',
           [
             type,
             observedAt === null ? null : t('Read from its source {time}', { time: at(observedAt) }),

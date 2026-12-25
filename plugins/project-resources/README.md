@@ -268,6 +268,8 @@ hidden, or the project changes. Two homes with the same run share one read of it
 
 - When a pin can't be followed, or someone turned "Keep pins updated" off, the panel reads it once with
   `live.read` or `live.view`, says so and offers Refresh. What was read is dropped after 5 minutes.
+- Refresh, and opening the home again, open every pinned view on screen again. Otherwise a view that was
+  changed or removed in Saved views stays for up to 5 minutes, unless its sources change first.
 - While the connection is down, the last state stays with "Reconnecting" until it expires. Lost access clears it at once.
 - Each pin says when it was checked, the revision of each source, and what was withheld or missing. As shipped,
   Pipelines doesn't share costs with this plugin. A state this version doesn't know reads "Can't tell how this
