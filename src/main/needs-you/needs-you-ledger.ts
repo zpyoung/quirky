@@ -8,6 +8,7 @@ import {
   type InboxItemState
 } from '../../shared/avatar/avatar-types'
 import {
+  CHAT_PROSE_QUESTION_SOURCE_KIND,
   needsYouGroupOf,
   needsYouItemView,
   type NeedsYouAnswerer,
@@ -61,6 +62,21 @@ function bounded(input: InboxItemInput): InboxItemInput {
       ? {}
       : { permissionWarning: clippedForNeedsYou(input.permissionWarning) })
   }
+}
+
+/** Stopping an idle agent leaves these waiting, so their source keeps reporting the wait you ended. */
+function outlivesStop({ kind, source }: InboxItemInput): boolean {
+  return kind === 'permission' || source.kind === CHAT_PROSE_QUESTION_SOURCE_KIND
+}
+
+/** One hold key can move on to another request: a terminal's next ask, or a chat's revised reply. */
+function isSameRequest(ended: InboxItem, input: InboxItemInput): boolean {
+  if (input.kind === 'permission') {
+    return ended.originalText === input.originalText
+  }
+  const asked = input.source.chatPrompt
+  const seen = ended.source.chatPrompt
+  return asked !== undefined && seen?.epoch === asked.epoch && seen.revision === asked.revision
 }
 
 /** `item` without the claim `claim` made on it, for an action that failed. */
@@ -284,7 +300,7 @@ export class NeedsYouLedger {
       }
       return 'direct'
     }
-    if (input.kind === 'permission' && this.youWithdrew(input)) {
+    if (outlivesStop(input) && this.youWithdrew(input)) {
       return 'direct'
     }
     const at = this.now()
@@ -305,15 +321,13 @@ export class NeedsYouLedger {
     return 'direct'
   }
 
-  /** Stopping an idle agent leaves its row waiting, so its source keeps reporting the wait you ended. */
-  private youWithdrew({ holdKey, originalText }: InboxItemInput): boolean {
-    const ended = this.deps.persistence.findByHoldKey(holdKey, ['resolved'])
+  private youWithdrew(input: InboxItemInput): boolean {
+    const ended = this.deps.persistence.findByHoldKey(input.holdKey, ['resolved'])
     return (
       ended?.hostId === this.deps.hostId &&
       ended.resolution?.by === 'you' &&
       ended.resolution.reason === 'withdrawn' &&
-      // one waiting episode can move on to another request under the same key
-      ended.originalText === originalText
+      isSameRequest(ended, input)
     )
   }
 
