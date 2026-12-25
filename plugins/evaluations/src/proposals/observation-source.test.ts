@@ -20,12 +20,14 @@ function observe() {
 }
 const presenceOf = ({ signals }: RunObservation, pattern: string) =>
   signals.find((signal) => signal.pattern.id === pattern)?.presence
+/** Nothing in these is missing from the records, so the runs count as read. */
+const wholeStages = () => [fixtureStage({ checks: [] })]
 
 it('observes work without a pull request, such as in a folder, that a person marked as delivered', async () => {
   fixture.commit(
     'SHOP-1',
     { runId: 'run-folder', scopeId: 'folder:/work/shop', cost: usd('3000000') },
-    { reviews: [], stages: [fixtureStage({ checks: [] })] }
+    { reviews: [], stages: wholeStages() }
   )
   await fixture.sync()
   const deliveredAt = fixture.clock
@@ -170,8 +172,9 @@ it('dates a failure by the reopening that only the tracker showed, or by when th
 it('counts the same reviews as the outcome does: none from before the attempt that was delivered', async () => {
   const pullRequest = { provider: 'github' as const, repo: 'shop/app', number: 1 }
   const later = { startedAt: '2026-08-01T11:00:00.000Z', finishedAt: '2026-08-01T11:30:00.000Z' }
-  fixture.commit('SHOP-1', { runId: 'run-reviewed', status: 'stopped' })
-  fixture.commit('SHOP-1', { runId: 'run-merged', ...later }, { pullRequest, reviews: [] })
+  const stages = wholeStages()
+  fixture.commit('SHOP-1', { runId: 'run-reviewed', status: 'stopped' }, { stages })
+  fixture.commit('SHOP-1', { runId: 'run-merged', ...later }, { pullRequest, stages, reviews: [] })
   await fixture.sync()
   fixture.pullRequest(1, { state: 'merged' })
   expect(fixture.issue('SHOP-1').review).toBe('unknown')
@@ -182,6 +185,7 @@ it('counts the same reviews as the outcome does: none from before the attempt th
 
 it('still counts the review of the first delivery after another part was delivered', async () => {
   const pullRequest = (number: number) => ({
+    stages: wholeStages(),
     pullRequest: { provider: 'github' as const, repo: 'shop/app', number }
   })
   fixture.commit('SHOP-1', { runId: 'run-first' }, pullRequest(1))
