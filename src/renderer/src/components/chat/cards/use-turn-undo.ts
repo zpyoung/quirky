@@ -1,12 +1,15 @@
-import { useEffect, useMemo, useState, useSyncExternalStore } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { structuredAgentSessionTurnUndoCaller } from '@/runtime/structured-agent-session-v1-chat-client'
 import type { RuntimeClientTarget } from '../../../../../shared/runtime-client-target'
 import { TurnUndoFlow, type TurnUndoStep } from '../../../../../shared/turn-undo-flow'
 
 const SLOW_MS = 200
 
-export type TurnUndoControls = Pick<TurnUndoFlow, 'start' | 'confirm' | 'again' | 'close'> & {
+export type TurnUndoControls = Pick<TurnUndoFlow, 'confirm' | 'again' | 'close'> & {
   step: TurnUndoStep
+  /** `pressed` gets the focus back once the dialog closes. */
+  start: (paths: string[] | undefined, pressed: HTMLElement) => void
+  returnFocus: () => void
   /** The step has taken long enough to say so. */
   isSlow: boolean
 }
@@ -29,6 +32,15 @@ export function useTurnUndo(
     const timer = setTimeout(() => setSlowStep(step), SLOW_MS)
     return () => clearTimeout(timer)
   }, [step])
-  const { start, confirm, again, close } = flow
-  return { step, isSlow: slowStep === step, start, confirm, again, close }
+  const pressedButton = useRef<HTMLElement | null>(null)
+  const start = useCallback(
+    (paths: string[] | undefined, pressed: HTMLElement) => {
+      pressedButton.current = pressed
+      flow.start(paths)
+    },
+    [flow]
+  )
+  const returnFocus = useCallback(() => pressedButton.current?.focus({ preventScroll: true }), [])
+  const { confirm, again, close } = flow
+  return { step, isSlow: slowStep === step, start, returnFocus, confirm, again, close }
 }

@@ -6,7 +6,8 @@ import {
   SheetContent,
   SheetDescription,
   SheetHeader,
-  SheetTitle
+  SheetTitle,
+  SheetTrigger
 } from '@/components/ui/sheet'
 import { translate } from '@/i18n/i18n'
 import { useStructuredAgentSessionLaunchDraft } from '@/lib/structured-agent-session-launch-registry'
@@ -107,16 +108,17 @@ export function ChatContextAction({
   }
   return (
     <Sheet open={open} onOpenChange={setOpen}>
-      <Button
-        type="button"
-        variant="ghost"
-        size="xs"
-        title={translate('components.chat.context.open', 'Pin context and see what was sent')}
-        onClick={() => setOpen(true)}
-      >
-        <Pin aria-hidden="true" />
-        {translate('components.chat.context.button', 'Context')}
-      </Button>
+      <SheetTrigger asChild>
+        <Button
+          type="button"
+          variant="ghost"
+          size="xs"
+          title={translate('components.chat.context.open', 'Pin context and see what was sent')}
+        >
+          <Pin aria-hidden="true" />
+          {translate('components.chat.context.button', 'Context')}
+        </Button>
+      </SheetTrigger>
       <SheetContent side="right" className="sm:max-w-md">
         <SheetHeader>
           <SheetTitle>{translate('components.chat.context.title', 'Pinned context')}</SheetTitle>

@@ -37,7 +37,9 @@ export function TurnUndoButton({
               file: path
             })
           })}
-      onClick={() => flow.start(path === undefined ? undefined : [path])}
+      onClick={({ currentTarget }) =>
+        flow.start(path === undefined ? undefined : [path], currentTarget)
+      }
     >
       {label}
     </Button>
