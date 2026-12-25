@@ -1,0 +1,36 @@
+[
+  {
+    "expect": [
+      "Investigate: The retry limit",
+      "1.2k tokens · $0.08",
+      "Open session",
+      "Investigate: The import queue",
+      "Thinking…",
+      "Watch",
+      "Stop"
+    ],
+    "capture": "delegation-phone-working"
+  },
+  {
+    "expect": [
+      "Read-only: a specialist works here on one task of the main chat. You can stop it on its card there."
+    ],
+    "expectScrolls": 2,
+    "absent": ["Start fresh"],
+    "capture": "delegation-phone-specialist"
+  },
+  {
+    "scrollUp": 2,
+    "tap": "Stop",
+    "expect": ["Incomplete: you stopped it", "460 tokens · $0.04"],
+    "absent": ["Thinking…", "Stop", "Watch", "Start fresh"],
+    "capture": "delegation-phone-stopped"
+  },
+  {
+    "expect": [
+      "This specialist’s session ended. What it answered is on its card in the main chat."
+    ],
+    "expectScrolls": 2,
+    "capture": "delegation-phone-specialist-ended"
+  }
+]
