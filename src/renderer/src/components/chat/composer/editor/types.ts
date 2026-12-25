@@ -132,8 +132,9 @@ export type ComposerEditorHandle = {
   /** Inserts `text` over `range`, or over the selection when omitted. */
   insertText(text: string, range?: { from: number; to: number }): void
   wrapSelection(marker: string): void
-  /** Swaps the whole document for text that came from outside the editor, without reporting a change. */
-  setValue(value: string): void
+  /** Swaps the whole document for text that came from outside the editor, without reporting a change.
+   *  False when a live composition kept the document as it was. */
+  setValue(value: string): boolean
   getValue(): string
   leadingSkillPicked(): boolean
   selection(): { from: number; to: number }

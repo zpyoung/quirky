@@ -17859,6 +17859,7 @@
         "attachmentUnreadable": "このメッセージの添付ファイルを読み取れなかったため、メッセージは送信されませんでした。",
         "emptyMessage": "このメッセージは空のため、送信されませんでした。",
         "commandUnavailable": "このコマンドは {{agent}} のチャットでは使用できないため、送信されませんでした。",
+        "commandRunsAlone": "{{agent}} のチャットではこのコマンドをメッセージとして実行できないため、送信されませんでした。代わりに /{{command}} を単独で実行してください。",
         "queueFull": "Agent を待っているメッセージが多すぎたため、このメッセージは送信されませんでした。",
         "writeFailed": "Quirky はこのメッセージを Agent に渡せなかったため、送信されませんでした。",
         "cancelled": "このメッセージは Agent が処理を始める前に取り消されました。",
@@ -18593,6 +18594,13 @@
           "description": "選択したタブを閉じます。ピン留めしたタブは開いたままになります。",
           "confirm": "タブを閉じる"
         }
+      }
+    },
+    "editor": {
+      "unsavedCombinedDiff": {
+        "closeTitle": "保存せずに閉じますか？",
+        "closeDescription": "次のファイルには「すべての変更を表示」で編集した未保存の内容があります。ウィンドウを閉じると破棄されます。",
+        "discardEdits": "編集内容を破棄"
       }
     },
     "workspace": {

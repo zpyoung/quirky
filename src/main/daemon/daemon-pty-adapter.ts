@@ -249,6 +249,7 @@ export class DaemonPtyAdapter extends DaemonPtyDaemonRecovery implements IPtyPro
     this.sessionsNeedingFullCheckpoint.delete(sessionId)
     this.sessionsNeedingLiveCheckpoint.delete(sessionId)
     this.sessionsNeedingContinuityCheckpoint.delete(sessionId)
+    this.unloggedTakes.delete(sessionId)
     this.overlayDeadlineWarnedSessionIds.delete(sessionId)
     this.periodicDeadlineWarnedSessionIds.delete(sessionId)
     this.nonFinalAdmissionDeniedSessionIds.delete(sessionId)

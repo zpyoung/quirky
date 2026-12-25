@@ -11,7 +11,10 @@ import { useMobileNativeChatMessageSend } from './use-mobile-native-chat-message
 import { mobileNativeChatStreamPreview } from './mobile-native-chat-streaming-gate'
 import { useMobileNativeChatSessionOptionController } from './use-mobile-native-chat-session-option-controller'
 import { useMobileNativeChatSessionLane } from './use-mobile-native-chat-session-lane'
-import { useMobileStructuredNativeChatSendBridge } from './use-mobile-structured-native-chat-send-bridge'
+import {
+  prefixedNativeChatText,
+  useMobileStructuredNativeChatSendBridge
+} from './use-mobile-structured-native-chat-send-bridge'
 import { useMobileNativeChatPrompts } from './use-mobile-native-chat-prompts'
 import { useNativeChatAcceptedAction } from './use-native-chat-action-outcomes'
 import { useThrottledLatestValue } from './use-throttled-latest-value'
@@ -307,7 +310,7 @@ export function useMobileNativeChatController(args: {
     replay: (entry) =>
       activeChatStructured
         ? structuredNativeChat.sendWithOutcome(
-            entry.text,
+            prefixedNativeChatText(entry.text, entry.prefix),
             entry.attachments?.flatMap((item) => (item.kind === 'file' ? [] : [item.previewUri])),
             undefined,
             entry.attachments

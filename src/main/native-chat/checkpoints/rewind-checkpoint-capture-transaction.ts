@@ -50,6 +50,8 @@ export async function executeRewindCheckpointCapture(input: {
   checkpointRef: string
   lockKey: string
   baseRow: Omit<RewindCheckpointRow, 'status'>
+  /** Checkpoint about to be restored over this workspace, when capturing its undo snapshot. */
+  restoringRef?: string
   signal: AbortSignal
 }): Promise<void> {
   const { storage, logger, timeouts, sessionId, cwd, checkpointRef, lockKey, baseRow } = input
@@ -72,9 +74,10 @@ export async function executeRewindCheckpointCapture(input: {
   if (!(await saveRow({ ...baseRow, status: 'capturing' }, input.signal))) {
     return
   }
-  const latest = await storage
-    .read({ kind: 'latest-ready', sessionId, cwd }, input.signal)
-    .catch(() => null)
+  // An earlier snapshot can lack files that `restoringRef` overwrites, so undo always captures afresh.
+  const latest = input.restoringRef
+    ? null
+    : await storage.read({ kind: 'latest-ready', sessionId, cwd }, input.signal).catch(() => null)
   if (
     latest &&
     latest.checkpointRef !== checkpointRef &&
@@ -93,7 +96,9 @@ export async function executeRewindCheckpointCapture(input: {
     )
     return
   }
-  const captured = await captureGitCheckpoint(target, checkpointRef)
+  const captured = await captureGitCheckpoint(target, checkpointRef, {
+    restoringRef: input.restoringRef
+  })
   timeouts.clear(lockKey)
   await saveRow(
     {

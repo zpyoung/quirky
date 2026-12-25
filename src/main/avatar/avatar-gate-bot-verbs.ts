@@ -23,6 +23,7 @@ export function assertBotStillAuthorized(svc: AvatarGateServices, frame: CallFra
   const bots = svc.deps.bots
   const live = bots?.roleOf(frame.sessionId)
   if (
+    frame.signal?.aborted === true ||
     live?.botId !== role.botId ||
     live.chatId !== role.chatId ||
     live.origin !== role.origin ||

@@ -167,7 +167,7 @@ export function structuredAgentSessionCommandChangesConversation(text: string): 
 function unavailable(name: string): StructuredAgentSessionCommandOutcome {
   return {
     handled: true,
-    accepted: true,
+    accepted: false,
     error: `/${name} is not available in chat sessions. Use the slash menu to see available commands.`
   }
 }
@@ -203,7 +203,7 @@ export async function dispatchStructuredAgentSessionComposerCommand(
   if (!descriptor || descriptor.kind.type !== 'select') {
     return {
       handled: true,
-      accepted: true,
+      accepted: false,
       error: `${command.name === 'model' ? 'Models' : 'Reasoning effort'} are unavailable for this chat session.`
     }
   }

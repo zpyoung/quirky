@@ -4,7 +4,7 @@ import { needsSavePromptOnClose } from '@/store/slices/editor/buffers/editor-buf
 import { requestEditorFileClose } from '../editor/editor-autosave'
 import { closeTerminalTab } from '../terminal/terminal-tab-actions'
 import { closeWorkspaceBrowserTab } from '@/lib/workspace-browser-tab-close'
-import { isEditorTabContentType } from '@/store/slices/editor/tabs/editor-tab-content-type'
+import { isEditorFileShownInAnotherTab } from '@/store/slices/editor/tabs/editor-tab-content-type'
 import { notifyHostOfMirroredEditorClose } from '@/runtime/close-mirrored-editor-tab'
 
 export function createWorkspaceTabCloseCommands({
@@ -21,13 +21,13 @@ export function createWorkspaceTabCloseCommands({
     closingTabId: string,
     whenEmptied: (() => void) | null
   ) => {
-    const otherReference = (useAppStore.getState().unifiedTabsByWorktree[worktreeId] ?? []).some(
-      (item) =>
-        item.id !== closingTabId &&
-        item.entityId === entityId &&
-        isEditorTabContentType(item.contentType)
-    )
-    if (otherReference) {
+    if (
+      isEditorFileShownInAnotherTab(
+        useAppStore.getState().unifiedTabsByWorktree[worktreeId],
+        entityId,
+        closingTabId
+      )
+    ) {
       // The file stays open, so closeFile never runs; the host must still drop this view's tab.
       notifyHostOfMirroredEditorClose(useAppStore.getState(), worktreeId, entityId, closingTabId)
     } else {

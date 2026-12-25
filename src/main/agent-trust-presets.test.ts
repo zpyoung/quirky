@@ -1,5 +1,6 @@
 import {
   existsSync,
+  lstatSync,
   mkdirSync,
   mkdtempSync,
   readdirSync,
@@ -11,7 +12,7 @@ import {
   writeFileSync
 } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { runProcessSync } from '@quirky/process-host'
 import { runCodexAppServerSession } from './codex/codex-app-server-session'
@@ -211,6 +212,25 @@ describe('markCopilotFolderTrusted', () => {
       rmSync(workspace, { recursive: true, force: true })
     }
   })
+
+  it('writes through a symlinked config.json', () => {
+    const workspace = join(testState.fakeHomeDir, 'workspace')
+    const target = join(testState.fakeHomeDir, 'dotfiles', 'copilot.json')
+    const configPath = join(testState.fakeHomeDir, '.copilot', 'config.json')
+    for (const dir of [workspace, dirname(target), dirname(configPath)]) {
+      mkdirSync(dir, { recursive: true })
+    }
+    writeFileSync(target, JSON.stringify({ firstLaunchAt: '2026-01-01T00:00:00.000Z' }))
+    symlinkSync(target, configPath)
+
+    markCopilotFolderTrusted(workspace, testState.fakeHomeDir)
+
+    expect(lstatSync(configPath).isSymbolicLink()).toBe(true)
+    expect(JSON.parse(readFileSync(target, 'utf-8'))).toEqual({
+      firstLaunchAt: '2026-01-01T00:00:00.000Z',
+      trustedFolders: [realpathSync.native(workspace)]
+    })
+  })
 })
 
 describe('markAntigravityWorkspaceTrusted', () => {
@@ -279,6 +299,40 @@ describe('markAntigravityWorkspaceTrusted', () => {
     } finally {
       rmSync(parent, { recursive: true, force: true })
     }
+  })
+
+  describe('with settings.json symlinked into a dotfiles folder', () => {
+    let workspace = ''
+    let target = ''
+    let configPath = ''
+    beforeEach(() => {
+      workspace = join(testState.fakeHomeDir, 'workspace')
+      target = join(testState.fakeHomeDir, 'dotfiles', 'antigravity.json')
+      configPath = join(testState.fakeHomeDir, '.gemini', 'antigravity-cli', 'settings.json')
+      for (const dir of [workspace, dirname(target), dirname(configPath)]) {
+        mkdirSync(dir, { recursive: true })
+      }
+      symlinkSync(target, configPath)
+    })
+
+    it('updates the linked file and keeps the link', () => {
+      writeFileSync(target, JSON.stringify({ model: 'gemini-3.8-flash' }))
+
+      markAntigravityWorkspaceTrusted(workspace, testState.fakeHomeDir)
+
+      expect(lstatSync(configPath).isSymbolicLink()).toBe(true)
+      expect(JSON.parse(readFileSync(target, 'utf-8'))).toEqual({
+        model: 'gemini-3.8-flash',
+        trustedWorkspaces: [realpathSync.native(workspace)]
+      })
+    })
+
+    it('leaves a dangling link alone', () => {
+      markAntigravityWorkspaceTrusted(workspace, testState.fakeHomeDir)
+
+      expect(lstatSync(configPath).isSymbolicLink()).toBe(true)
+      expect(existsSync(target)).toBe(false)
+    })
   })
 })
 

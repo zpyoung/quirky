@@ -52,24 +52,27 @@ export function readAgentChatSendVerdict(
     return { status: 'unproven', reason: 'edited' }
   }
   const userItemId = journal.canonicalItemId(agentJournalSubmissionKey(submission.clientMessageId))
-  const messageScope = journal.item(userItemId)?.turnScope
-  let turnItemId = messageScope?.kind === 'turn' ? messageScope.turnItemId : undefined
-  let turn = turnItemId ? readAgentJournalTurn(journal.item(turnItemId)?.body) : null
-  if (!turn) {
-    const opened: { turn: AgentJournalTurnLifecycle | null; ambiguous: boolean } = {
-      turn: null,
-      ambiguous: false
+  const opened: {
+    turn: AgentJournalTurnLifecycle | null
+    turnItemId?: string
+    ambiguous: boolean
+  } = { turn: null, ambiguous: false }
+  journal.visitItems((itemId, _sequence, body) => {
+    const candidate = readAgentJournalTurn(body)
+    if (candidate?.userItemId && journal.canonicalItemId(candidate.userItemId) === userItemId) {
+      opened.ambiguous ||= opened.turn !== null
+      opened.turn = candidate
+      opened.turnItemId = itemId
     }
-    journal.visitItems((itemId, _sequence, body) => {
-      const candidate = readAgentJournalTurn(body)
-      if (candidate?.userItemId && journal.canonicalItemId(candidate.userItemId) === userItemId) {
-        opened.ambiguous ||= opened.turn !== null
-        opened.turn = candidate
-        turnItemId = itemId
-      }
-    })
-    turn = opened.ambiguous ? null : opened.turn
-  }
+  })
+  // The handover's scope only predicts the turn: a steer sent too late to fold opens its own.
+  const messageScope = opened.turn ? undefined : journal.item(userItemId)?.turnScope
+  const sharedTurnItemId = messageScope?.kind === 'turn' ? messageScope.turnItemId : undefined
+  const sharedTurn = sharedTurnItemId
+    ? readAgentJournalTurn(journal.item(sharedTurnItemId)?.body)
+    : null
+  const turn = opened.ambiguous ? null : (opened.turn ?? sharedTurn)
+  const turnItemId = opened.turnItemId ?? sharedTurnItemId
   if (submission.dispatchState === 'rejected') {
     return {
       status: 'refused',
@@ -100,9 +103,11 @@ export function readAgentChatSendVerdict(
       return { status: 'timed_out', stage: 'turn_running', ...(blockedOn ? { blockedOn } : {}) }
     }
   }
+  if (sharedTurn && submission.dispatchState === 'pending') {
+    return { status: 'timed_out', stage: 'submitted' }
+  }
   if (outcome === 'success' || outcome === 'failure' || outcome === 'cancellation') {
-    const ownsTurn = turn.userItemId && journal.canonicalItemId(turn.userItemId) === userItemId
-    return { status: 'done', turn: ownsTurn ? 'own' : 'shared', outcome }
+    return { status: 'done', turn: sharedTurn ? 'shared' : 'own', outcome }
   }
   return { status: 'unproven', reason: outcome ?? 'turn_outcome_unknown' }
 }

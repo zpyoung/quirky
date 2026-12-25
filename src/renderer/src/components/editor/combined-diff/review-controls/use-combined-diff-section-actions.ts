@@ -1,6 +1,9 @@
-import { useCallback, useRef } from 'react'
+import { useCallback, useContext, useRef } from 'react'
 import type React from 'react'
 import type { editor as monacoEditor } from 'monaco-editor'
+import { toast } from 'sonner'
+import { ConfirmationDialogContext } from '@/components/confirmation-dialog-context'
+import { translate } from '@/i18n/i18n'
 import { useAppStore } from '@/store'
 import { detectLanguage } from '@/lib/language-detect'
 import { joinPath } from '@/lib/path'
@@ -20,7 +23,12 @@ import { removeDiffSectionMeasuredHeight } from '../../diff-section-height-cache
 import type { DiffSection } from '../../diff-section-types'
 import type { DiffSectionItemProps } from '../../diff-section-item-props'
 import { getDiskBaselineSignature } from '../../../../../../shared/disk-baseline-signature'
-import { writeEditorSave } from '../../editor-save-disk-precondition'
+import { confirmEditorUtf8Conversion } from '../../editor-file-save-attempt'
+import {
+  EDITOR_NOT_UTF8_SAVE_MESSAGE,
+  writeEditorSave,
+  type EditorSaveWrite
+} from '../../editor-save-disk-precondition'
 import { withEditorFileWriteLock } from '../../editor-file-write-lock'
 import { editorPathHoldKey } from '../../editor-autosave-holds'
 import { withByteOrderMarkOf } from '../../../../../../shared/text/byte-order-mark'
@@ -61,6 +69,8 @@ export function useCombinedDiffSectionActions({
   const openFile = useAppStore((s) => s.openFile)
   const openBranchDiff = useAppStore((s) => s.openBranchDiff)
   const openCommitDiff = useAppStore((s) => s.openCommitDiff)
+  // Why the bare context: without a provider a non-UTF-8 save is refused instead of confirmed.
+  const confirm = useContext(ConfirmationDialogContext)
   const modifiedEditorsRef = useRef<Map<number, monacoEditor.IStandaloneCodeEditor>>(new Map())
 
   const openSection = useCallback(
@@ -205,23 +215,40 @@ export function useCombinedDiffSectionActions({
         }
         const context = getEditorFileOperationContext(state, owner, worktree?.path ?? null)
         // Why: shares the file's write lock with editor tabs saving the same path.
-        const writeResult = await withEditorFileWriteLock(
-          editorPathHoldKey(state, owner, absolutePath),
-          () =>
-            writeEditorSave(
-              context,
-              absolutePath,
-              content,
-              undefined,
-              mode === 'overwrite' || loaded === undefined
-                ? { kind: 'explicit-overwrite' }
-                : {
-                    kind: 'guarded',
-                    signature: getDiskBaselineSignature(loaded),
-                    allowMissing: false
-                  }
+        const save = (write: EditorSaveWrite) =>
+          withEditorFileWriteLock(editorPathHoldKey(state, owner, absolutePath), () =>
+            writeEditorSave(context, absolutePath, content, undefined, write)
+          )
+        const write: EditorSaveWrite =
+          mode === 'overwrite' || loaded === undefined
+            ? { kind: 'explicit-overwrite' }
+            : {
+                kind: 'guarded',
+                signature: getDiskBaselineSignature(loaded),
+                allowMissing: false,
+                requireLosslessUtf8: true
+              }
+        let writeResult = await save(write)
+        if (
+          !writeResult.ok &&
+          writeResult.diskConflict === 'not-utf8' &&
+          write.kind === 'guarded'
+        ) {
+          if (!confirm) {
+            toast.error(
+              translate(
+                'auto.components.editor.editor.save.notUtf8.refused',
+                EDITOR_NOT_UTF8_SAVE_MESSAGE
+              )
             )
-        )
+            return
+          }
+          // Why outside the lock: an open dialog must not hold up other saves of this file.
+          if (!(await confirmEditorUtf8Conversion(confirm, absolutePath))) {
+            return
+          }
+          writeResult = await save({ ...write, requireLosslessUtf8: false })
+        }
         if (!writeResult.ok) {
           markConflict()
           return
@@ -269,6 +296,7 @@ export function useCombinedDiffSectionActions({
       }
     },
     [
+      confirm,
       file.filePath,
       file.operationProvenance,
       file.runtimeEnvironmentId,

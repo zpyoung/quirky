@@ -16,9 +16,13 @@ import {
   queuedEditDirty,
   queuedEditInput,
   queuedEditSaveHeld,
-  queuedMessageEditableText,
+  queuedEditWords,
   queuedMessageWithEdit
 } from '../../../../shared/queued-message-edit'
+import {
+  queuedCardOnScreen,
+  queuedEditStanding
+} from '../../../../shared/queued-message-edit-standing'
 import { queuedEditChangedNotice, queuedEditNotice } from './queued-message-edit-notices'
 import {
   handOffQueuedEdit,
@@ -34,10 +38,6 @@ import {
   type QueuedEditLease
 } from './structured-agent-session-queued-edit-lease'
 import type { QueuedMessageCard } from './structured-agent-session-queued-cards'
-import {
-  queuedCardOnScreen,
-  queuedEditStanding
-} from './structured-agent-session-queued-edit-standing'
 import type { StructuredAgentSessionWrite } from './use-structured-agent-session-mutate'
 
 export type QueuedEditTransport = {
@@ -156,7 +156,7 @@ export function useStructuredAgentSessionQueuedEdit(args: {
         return
       }
       const message = messages?.find((entry) => entry.messageId === messageId)
-      const text = message ? queuedMessageEditableText(message.body) : null
+      const text = message ? queuedEditWords(message.body) : null
       if (!message || text === null) {
         return
       }

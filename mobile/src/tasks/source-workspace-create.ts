@@ -119,7 +119,8 @@ async function createWorkItemWorkspace(
   const taskItem = toTaskItem(item, targetRepoId)
 
   // The composer resolves PR/MR base at select time; only re-resolve as a
-  // fallback when a linked PR/MR reached create without one.
+  // fallback when a linked PR/MR reached create without one. Let a failure stop
+  // the create: without a base the host would branch from the repo default.
   let baseBranch = selection.baseBranch
   let compareBaseRef = selection.compareBaseRef
   let pushTarget = selection.pushTarget
@@ -128,14 +129,12 @@ async function createWorkItemWorkspace(
     const repoId = item.repoId ?? targetRepoId
     const resolved =
       item.type === 'pr'
-        ? await resolveComposerPrBase({ client, repoId, prNumber: item.number }).catch(() => null)
-        : await resolveComposerMrBase({ client, repoId, mrIid: item.number }).catch(() => null)
-    if (resolved) {
-      baseBranch = resolved.baseBranch
-      compareBaseRef = resolved.compareBaseRef
-      pushTarget = resolved.pushTarget
-      branchNameOverride = resolved.branchNameOverride ?? branchNameOverride
-    }
+        ? await resolveComposerPrBase({ client, repoId, prNumber: item.number })
+        : await resolveComposerMrBase({ client, repoId, mrIid: item.number })
+    baseBranch = resolved.baseBranch
+    compareBaseRef = resolved.compareBaseRef
+    pushTarget = resolved.pushTarget
+    branchNameOverride = resolved.branchNameOverride ?? branchNameOverride
   }
 
   const params = buildTaskWorkspaceCreateParams({
