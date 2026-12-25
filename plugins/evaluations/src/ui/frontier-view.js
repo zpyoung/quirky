@@ -356,7 +356,7 @@ function resultSection(context, data, result) {
   const { metrics, row } = data
   const { experimentId, coverage, constraints, reasons, intendedChange } = result
   return el(
-    'div',
+    'section',
     { class: 'stage' },
     facts([
       [t('time'), values.time(result.decidedAt)],
