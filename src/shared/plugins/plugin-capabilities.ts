@@ -98,7 +98,7 @@ export const workflowCapabilities = {
   'reviewNotes:add':
     'Add review notes to workspaces of approved projects when you choose one, and check whether you kept or sent them. It can’t read, change or send your notes',
   'approvedRequirements:read':
-    'Read the requirements you approved for objectives in approved projects. They can contain the whole brief or plan you gave. It never sees a proposal you haven’t approved, and can’t change or approve anything',
+    'Read the requirements you approved for objectives in approved projects. They can contain the whole brief or plan you gave. It also sees what independent reviews said about them, but not their evidence. It never sees a proposal you haven’t approved, and can’t change or approve anything',
   'workspaceTabs:open':
     'Find and open files and pages, and start blank terminals, in the workspaces of approved projects when you ask. It can’t close tabs or run commands',
   'agentUsage:read': 'Read session usage and cost metrics for approved projects',

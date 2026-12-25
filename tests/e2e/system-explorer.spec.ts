@@ -37,6 +37,7 @@ import {
   capture,
   expectKeyboardOn,
   expectNoSidewaysScroll,
+  failureView,
   goTo,
   item,
   key,
@@ -212,8 +213,6 @@ async function openFromWorkspace(page: Page, worktreeId: string): Promise<FrameL
   return frame
 }
 
-const failureView = (frame: FrameLocator) =>
-  frame.getByRole('region', { name: 'What if a step fails' })
 const addCheck = (frame: FrameLocator, name: string | RegExp = /^Add to review notes: /) =>
   failureView(frame).getByRole('button', { name })
 
@@ -863,9 +862,10 @@ async function examineFailure(testInfo: TestInfo, repository: string) {
     await expect(shown).toBeHidden()
     await expectKeyboardOn(item(frame, 'workers.start'))
 
-    // Three questions and no change, besides the open panel's regular look at its indexes.
+    // Three questions and no change, besides the open panel's regular look at its indexes and links.
+    const looks = ['explorer.indexes', 'explorer.requirements', 'explorer.cancel']
     const asked = (await commandsOf(calls)).slice(before).map(({ command }) => command)
-    expect(asked.filter((command) => command !== 'explorer.indexes')).toEqual([
+    expect(asked.filter((command) => !looks.includes(command))).toEqual([
       'explorer.failure',
       'explorer.checks',
       'explorer.source'

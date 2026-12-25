@@ -2,6 +2,7 @@ import { z } from 'zod'
 import { digestSchema } from '../content-digest'
 import type { SourceRange } from '../extraction/module-facts'
 import { flowInput } from '../flow/flow-contract'
+import { identifier } from '../observation/run-binding'
 import { indexView, relativePath } from '../refresh/index-view'
 
 /** Raise this when a digest in the evidence is made another way, `functionDigest` included. */
@@ -17,6 +18,8 @@ export const MAPPING_LIMITS = {
   words: 1000,
   /** Obligations, links or objectives on one page. */
   page: 25,
+  /** As many as the checks of one failure can cite. */
+  citations: 128,
   /** Links listed beside one obligation. */
   shownLinks: 20
 } as const
@@ -30,6 +33,7 @@ const words = z.string().min(1).max(MAPPING_LIMITS.words).regex(/\S/)
 const title = z.string().min(1).max(400)
 const line = z.int().min(1).max(100_000_000)
 const count = z.int().nonnegative()
+const citedRange = z.tuple([count, count, count, count])
 
 const targetInput = z.union([
   z.strictObject({ kind: z.literal('step'), start: flowInput.shape.start, stepId: digestSchema }),
@@ -63,6 +67,16 @@ const obligation = {
   scenarioId: scenarioId.nullable()
 }
 
+/** What recorded runs are held against. Only a person can say that the scenario means it. */
+export const runRule = z.strictObject({
+  /** Each operation completes at most once in the linked function. */
+  rule: z.literal('once'),
+  /** `deployment.environment.name` of the runs this may be held against. */
+  environments: z.array(identifier).min(1).max(5),
+  /** Step manifest in the workspace. Used only when a run recorded its digest. */
+  steps: relativePath.optional()
+})
+
 export const proposalInput = z.strictObject({
   workspaceId: indexView.workspaceId,
   generationId: digestSchema,
@@ -81,7 +95,16 @@ export const proposalInput = z.strictObject({
   rationale: words,
   confidence: z.enum(['low', 'medium', 'high']),
   /** The gap that this link closes once a person confirms it. */
-  replaces: digestSchema.optional()
+  replaces: digestSchema.optional(),
+  /** Needs one function without a twin, and a scenario. */
+  expects: runRule.optional()
+})
+
+/** Everything approved for one objective, or one requirement or scenario of it. */
+export const obligationQuestion = z.strictObject({
+  objectiveId,
+  requirementId: requirementId.optional(),
+  scenarioId: scenarioId.optional()
 })
 
 export const traceInput = z.strictObject({
@@ -91,14 +114,30 @@ export const traceInput = z.strictObject({
   /** Leave it out to list the objectives. */
   of: z
     .union([
-      z.strictObject({
-        objectiveId,
-        requirementId: requirementId.optional(),
-        scenarioId: scenarioId.optional()
-      }),
+      obligationQuestion,
       z.strictObject({ linkId: digestSchema }),
-      z.strictObject({ path: relativePath, symbol: symbol.optional() }),
-      z.strictObject({ start: flowInput.shape.start, stepId: digestSchema })
+      z.strictObject({
+        path: relativePath,
+        symbol: symbol.optional(),
+        /**
+         * Asks about a change instead of a place, so a function around it counts too. These are the
+         * other places it can stand for, such as the one a function had before.
+         */
+        was: z
+          .array(z.strictObject({ path: relativePath, symbol: symbol.optional() }))
+          .max(8)
+          .optional(),
+        /** The function itself came, went or moved, with everything written inside it. */
+        whole: z.boolean().optional()
+      }),
+      z.strictObject({ start: flowInput.shape.start, stepId: digestSchema }),
+      /** Lines as another answer about the same index cited them, such as those of one check. */
+      z.strictObject({
+        citations: z
+          .array(z.strictObject({ path: relativePath, range: citedRange }))
+          .min(1)
+          .max(MAPPING_LIMITS.citations)
+      })
     ])
     .optional(),
   cursor: z
@@ -177,8 +216,10 @@ export const storedTargets = z.strictObject({
   alternatives: z.array(alternative).min(1).max(MAPPING_LIMITS.alternatives)
 })
 
+export type RunRule = z.output<typeof runRule>
 export type TargetInput = z.output<typeof targetInput>
 export type ProposalInput = z.output<typeof proposalInput>
+export type ObligationQuestion = z.output<typeof obligationQuestion>
 export type TraceInput = z.output<typeof traceInput>
 export type DecisionInput = z.output<typeof decisionInput>
 export type MappingKind = z.infer<typeof mappingKind>
@@ -212,7 +253,12 @@ export type LinkStatus =
   | { status: 'stale'; reason: StaleReason }
   | { status: 'unresolved'; reason: UnresolvedReason }
   | { status: 'unavailable'; reason: UnavailableReason }
-export type LinkNotice = 'source_advanced' | 'requirement_changed' | 'moved'
+export type LinkNotice =
+  | 'source_advanced'
+  | 'requirement_changed'
+  | 'moved'
+  /** Confirming this version ends the rule that counts now. */
+  | 'rule_left_out'
 
 export type ObligationStatus =
   | { status: 'confirmed' | 'proposed' }
@@ -249,6 +295,7 @@ export type LinkView = {
   choice: number | null
   rationale: string
   confidence: ProposalInput['confidence']
+  expects: RunRule | null
   proposer: Proposer
   decidedOn: Exclude<Proposer, 'agent'> | null
   rejectionReason: string | null

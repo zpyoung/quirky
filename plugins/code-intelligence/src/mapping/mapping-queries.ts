@@ -1,14 +1,14 @@
 import { functionsIn, nameOf } from '../behavior/function-matching'
 import { digestOf } from '../content-digest'
-import { pageOf } from '../flow/pinned-answer'
 import { described, type PinnedIndex } from '../flow/pinned-index'
 import type { OpenIndex } from '../flow-provider'
 import type { IndexContext } from '../refresh/index-context'
+import { isAtLink, placesOfAlternative } from '../verification/changed-links'
+import { citedAt, citedCode, type CitedCode } from './cited-code'
 import { codeOf, type IndexedCode } from './indexed-code'
 import {
   answerMapping,
   confirmWorkspace,
-  hostRefusal,
   indexOf,
   mappingsOf,
   readCode,
@@ -17,16 +17,26 @@ import {
   type MappingAnswer,
   type MappingQuestion
 } from './mapping-answer'
+import { ADVISORY, type Alternative, type LinkView, type TraceInput } from './mapping-contract'
 import {
-  ADVISORY,
-  MAPPING_LIMITS,
-  type Alternative,
-  type LinkView,
-  type TraceInput
-} from './mapping-contract'
-import { closersIn, linkView, type Approved, type EvaluatedLink } from './mapping-currency'
-import { MappingsUnavailable, type StoredMapping } from './mapping-store'
+  linkView,
+  otherLinks,
+  type Approved,
+  type EvaluatedLink,
+  type OtherLinks
+} from './mapping-currency'
 import { findStep, type StepPlace } from './mapping-targets'
+import {
+  answerChanged,
+  approvalOfScope,
+  askedRows,
+  countsOf,
+  cursorOf,
+  pageRows,
+  scopeOfPage,
+  storedLinks,
+  whenApproved
+} from './objective-page'
 import { ApprovedObligations } from './obligations'
 import {
   approvalGap,
@@ -34,9 +44,8 @@ import {
   readApprovedScope,
   type ApprovedScope
 } from './requirement-provider'
-import { evaluateLinks, requirementRows, type RequirementRow } from './requirement-rows'
+import { evaluateLinks, requirementRows } from './requirement-rows'
 
-const PAGE_BYTES = 40 * 1024
 /** Objectives whose approval one reverse question reads. */
 const MAX_OBJECTIVES = 20
 /** Events of one version, newest first in what is kept. */
@@ -57,41 +66,6 @@ type Asked = {
   page: string
   /** Where the page before this one ended, and the approval it was read from. */
   after: { revision: number | undefined; last: string } | null
-}
-
-function cursorOf(cursor: string | undefined) {
-  const [, revision, page, last] = /^(?:r(\d+)\.)?([^.]+)\.(.+)$/.exec(cursor ?? '') ?? []
-  return page === undefined || last === undefined
-    ? null
-    : { page, last, revision: revision === undefined ? undefined : Number(revision) }
-}
-
-function pageRows<Row extends { id: string }>(
-  { page, after }: Asked,
-  rows: readonly Row[],
-  revision?: number | null
-): { rows: Row[]; cursor: string | null } | null {
-  const from = after ? rows.findIndex(({ id }) => id === after.last) + 1 : 0
-  if (after && from === 0) {
-    return null
-  }
-  const shown = pageOf(rows.slice(from, from + MAPPING_LIMITS.page), undefined, PAGE_BYTES)!.rows
-  const last = shown.at(-1)
-  const more = last !== undefined && from + shown.length < rows.length
-  const pinned = revision ? `r${revision}.` : ''
-  return { rows: shown, cursor: more ? `${pinned}${page}.${last.id}` : null }
-}
-
-const CHANGED = () => unanswered('stale', 'answer_changed')
-
-function approvalOfScope({
-  revision,
-  current,
-  changePending,
-  sourceChanged,
-  complete
-}: ApprovedScope) {
-  return { approvalRevision: revision, current, changePending, sourceChanged, complete }
 }
 
 async function traceObjectives(asked: Asked): Promise<MappingAnswer> {
@@ -115,85 +89,25 @@ async function traceObjectives(asked: Asked): Promise<MappingAnswer> {
         complete: listed.complete,
         ...ADVISORY
       }
-    : CHANGED()
+    : answerChanged()
 }
 
-/** Links that can't be read must not hide what the owner approved. */
-function storedLinks(question: MappingQuestion, objectiveId: string): StoredMapping[] | null {
-  try {
-    return mappingsOf(question).ofObjective(question.projectKey, objectiveId)
-  } catch (error) {
-    if (error instanceof MappingsUnavailable) {
-      return null
-    }
-    throw error
-  }
-}
-
-function countsOf(rows: readonly RequirementRow[]) {
-  const counts: Record<RequirementRow['status'], number> = {
-    confirmed: 0,
-    proposed: 0,
-    unresolved: 0,
-    stale: 0,
-    unmapped: 0,
-    unavailable: 0
-  }
-  let orphans = 0
-  for (const { is, status } of rows) {
-    if (is === 'orphan') {
-      orphans += 1
-    } else {
-      counts[status] += 1
-    }
-  }
-  return { ...counts, orphans }
-}
-
-async function scopeOfPage(
-  { question, after }: Asked,
-  objectiveId: string
-): Promise<ApprovedScope | null | 'revision_gone'> {
-  try {
-    return await readApprovedScope(
-      question.context,
-      question.projectKey,
-      objectiveId,
-      after?.revision
-    )
-  } catch (error) {
-    if (after?.revision !== undefined && hostRefusal(error) === null) {
-      return 'revision_gone'
-    }
-    throw error
-  }
-}
-
-async function traceObjective(
-  asked: Asked,
-  { objectiveId, requirementId, scenarioId }: Named<'objectiveId'>
-): Promise<MappingAnswer> {
+async function traceObjective(asked: Asked, of: Named<'objectiveId'>): Promise<MappingAnswer> {
   const { question, code, show } = asked
-  const scope = await scopeOfPage(asked, objectiveId)
-  if (scope === 'revision_gone') {
-    return CHANGED()
+  const { objectiveId } = of
+  const read = await scopeOfPage(asked, objectiveId)
+  if (read === 'revision_gone') {
+    return answerChanged()
   }
-  const gap = approvalGap(scope)
-  if (gap || !scope) {
-    return unanswered('unavailable', gap ?? 'requirements_unavailable', {
-      objectiveId,
-      ...(scope?.unsupportedReason ? { unsupportedReason: scope.unsupportedReason } : {})
-    })
+  const approved = whenApproved(read, objectiveId)
+  if ('refusal' in approved) {
+    return approved.refusal
   }
+  const { scope } = approved
   const all = await requirementRows(scope, storedLinks(question, objectiveId), code)
-  const named = all.filter(
-    (row) =>
-      (requirementId === undefined || row.requirementId === requirementId) &&
-      (scenarioId === undefined || row.scenarioId === scenarioId)
-  )
-  if (named.length === 0 && (requirementId !== undefined || scenarioId !== undefined)) {
-    const unknown = scenarioId === undefined ? 'requirement_unknown' : 'scenario_unknown'
-    return unanswered('refused', scope.complete ? unknown : 'limit_reached', { objectiveId })
+  const named = askedRows(all, of, scope)
+  if (!Array.isArray(named)) {
+    return named
   }
   const rows = named.filter(({ status }) => show === 'all' || status !== 'confirmed')
   const shown = pageRows(asked, rows, scope.revision)
@@ -208,7 +122,7 @@ async function traceObjective(
         cursor: shown.cursor,
         ...ADVISORY
       }
-    : CHANGED()
+    : answerChanged()
 }
 
 async function approvedNow(
@@ -234,19 +148,23 @@ function eventsOf(question: MappingQuestion, { mappingId }: LinkView) {
   }
 }
 
-/** The links that close one of these gaps now. Only the code can tell, so they are compared too. */
-async function closersFor(
+/** What closes one of these gaps or gives one a rule now. Only the code can tell, so it is compared too. */
+async function othersFor(
   question: MappingQuestion,
   objectiveId: string,
   links: readonly EvaluatedLink[],
   approved: Approved,
   code: IndexedCode | null
-): Promise<StoredMapping[]> {
+): Promise<OtherLinks> {
   const asked = new Set(links.map(({ mapping }) => mapping.linkId))
-  const naming = mappingsOf(question)
+  const confirmed = mappingsOf(question)
     .ofObjective(question.projectKey, objectiveId)
-    .filter(({ replaces }) => replaces !== null && asked.has(replaces))
-  return closersIn(await evaluateLinks(naming, approved, code))
+    .filter(
+      ({ decision, linkId, replaces }) =>
+        decision === 'confirmed' &&
+        (asked.has(linkId) || (replaces !== null && asked.has(replaces)))
+    )
+  return otherLinks(await evaluateLinks(confirmed, approved, code))
 }
 
 async function traceLink(asked: Asked, { linkId }: Named<'linkId'>): Promise<MappingAnswer> {
@@ -263,7 +181,7 @@ async function traceLink(asked: Asked, { linkId }: Named<'linkId'>): Promise<Map
   const { objectiveId } = first
   const { scope, approved } = await approvedNow(question, objectiveId)
   const links = await evaluateLinks(versions, approved, code)
-  const closers = await closersFor(question, objectiveId, links, approved, code)
+  const others = await othersFor(question, objectiveId, links, approved, code)
   const { requirementId, scenarioId } = first
   const obligation = approved.obligations?.find(first)
   return {
@@ -274,7 +192,7 @@ async function traceLink(asked: Asked, { linkId }: Named<'linkId'>): Promise<Map
     title: obligation?.scenario?.title ?? null,
     ...(scope ? approvalOfScope(scope) : {}),
     versions: links
-      .map((link) => linkView(link, closers))
+      .map((link) => linkView(link, others))
       .map((view) => ({ ...view, ...eventsOf(question, view) })),
     ...ADVISORY
   }
@@ -283,7 +201,15 @@ async function traceLink(asked: Asked, { linkId }: Named<'linkId'>): Promise<Map
 type Place = { path: string; symbol?: string | undefined }
 
 /** What one reverse question looks for, by the places that can carry a link to it. */
-type Wanted = { places: Place[]; step: StepPlace | null; codes: ReadonlySet<string> }
+type Wanted = {
+  places: Place[]
+  step: StepPlace | null
+  codes: ReadonlySet<string>
+  /** Set for a change, which can be inside linked code or have moved it. */
+  change: { whole: boolean } | null
+  /** Set for lines that another answer cited. */
+  cited: CitedCode[] | null
+}
 
 function isAt({ path, symbol }: Place, at: Place): boolean {
   return at.path === path && (symbol === undefined || at.symbol === symbol)
@@ -292,14 +218,15 @@ function isAt({ path, symbol }: Place, at: Place): boolean {
 /** Whether a link leads to what was asked about, where it was made or where it lives now. */
 function leadsHere(
   { mapping, alternatives, status }: EvaluatedLink,
-  { places, step, codes }: Wanted
+  { places, step, codes, change }: Wanted
 ): boolean {
   return mapping.alternatives.some((stored: Alternative, at) => {
     if (stored.is === 'nowhere' || (mapping.choice !== null && mapping.choice !== at)) {
       return false
     }
+    const view = alternatives[at]!
     // A link that moved away belongs to the place it has now.
-    const own = alternatives[at]!.now ?? stored.at
+    const own = view.now ?? stored.at
     if (!step) {
       const led = stored.is === 'call' && 'path' in stored.to ? stored.to : null
       // Nobody can say yet where this one went, and here is code that it can have meant.
@@ -307,7 +234,13 @@ function leadsHere(
         status.status === 'unresolved' &&
         status.reason !== 'missing_code' &&
         codes.has(stored.at.code)
-      return possible || places.some((place) => isAt(place, own) || (led && isAt(place, led)))
+      const isHere = change
+        ? ({ path, symbol }: Place) =>
+            placesOfAlternative(view).some((link) =>
+              isAtLink({ path, symbol: symbol ?? null }, link, change.whole)
+            )
+        : (place: Place) => isAt(place, own) || (led !== null && isAt(place, led))
+      return possible || places.some(isHere)
     }
     const [from, to] = places
     if (stored.is === 'call') {
@@ -331,17 +264,28 @@ function codesAt(code: IndexedCode, { path, symbol }: Place): string[] {
     .map(codeOf)
 }
 
+type PlaceQuestion = Named<'path'> | Named<'stepId'> | Named<'citations'>
+
 async function wantedBy(
   { question, found }: Asked,
   code: IndexedCode,
-  of: Named<'path'> | Named<'stepId'>
+  of: PlaceQuestion
 ): Promise<Wanted | string> {
+  if ('citations' in of) {
+    const cited = citedCode(of.citations, code)
+    // The function around cited lines can be the one that is linked, so whole files are looked up.
+    const places = [...new Set(cited.flatMap((one) => one.paths))].map((path) => ({ path }))
+    const codes = new Set(cited.flatMap((one) => one.codes))
+    return { places, step: null, codes, change: null, cited }
+  }
   const step = 'path' in of ? null : await findStep(of, found!, question.open, code)
   if (typeof step === 'string') {
     return step
   }
-  const places = 'path' in of ? [of] : placesOfStep(step!)
-  return { places, step, codes: new Set(places.flatMap((place) => codesAt(code, place))) }
+  const places = 'path' in of ? [of, ...(of.was ?? [])] : placesOfStep(step!)
+  const codes = new Set(places.flatMap((place) => codesAt(code, place)))
+  const change = 'path' in of && of.was ? { whole: of.whole ?? false } : null
+  return { places, step, codes, change, cited: null }
 }
 
 /** One link that leads to the place, with the obligation it was made for. */
@@ -353,12 +297,11 @@ type ReverseRow = {
   title: string | null
   approvalRevision: number | null
   link: LinkView
+  /** Which of the cited lines the link covers, by their position in the question. */
+  cited?: number[]
 }
 
-async function tracePlace(
-  asked: Asked,
-  of: Named<'path'> | Named<'stepId'>
-): Promise<MappingAnswer> {
+async function tracePlace(asked: Asked, of: PlaceQuestion): Promise<MappingAnswer> {
   const { question, code } = asked
   if (!code) {
     return unanswered('unavailable', 'not_indexed')
@@ -375,7 +318,14 @@ async function tracePlace(
   const codes = [...wanted.codes]
   const candidates = new Map(
     wanted.places
-      .flatMap((place) => mappingsOf(question).atPlace(projectKey, { ...place, codes }))
+      .flatMap(({ path, symbol }) =>
+        mappingsOf(question).atPlace(projectKey, {
+          path,
+          // The function around a change can be the one that is linked.
+          symbol: wanted.change ? undefined : symbol,
+          codes
+        })
+      )
       .filter(({ objectiveId }) => named.has(objectiveId))
       .map((mapping) => [mapping.id, mapping])
   )
@@ -384,9 +334,14 @@ async function tracePlace(
   for (const [objectiveId, mappings] of [...byObjective].slice(0, MAX_OBJECTIVES)) {
     const { scope, approved } = await approvedNow(question, objectiveId)
     const compared = await evaluateLinks(mappings, approved, code)
-    const links = compared.filter((one) => leadsHere(one, wanted))
-    const closers = await closersFor(question, objectiveId, links, approved, code)
-    for (const link of links) {
+    const leading = compared.flatMap((link) => {
+      const cited = wanted.cited && citedAt(link, wanted.cited)
+      const leads = cited ? cited.length > 0 : leadsHere(link, wanted)
+      return leads ? [{ link, cited }] : []
+    })
+    const links = leading.map(({ link }) => link)
+    const others = await othersFor(question, objectiveId, links, approved, code)
+    for (const { link, cited } of leading) {
       const { mapping } = link
       const obligation = approved.obligations?.find(mapping)
       rows.push({
@@ -396,7 +351,8 @@ async function tracePlace(
         scenarioId: mapping.scenarioId,
         title: obligation?.scenario?.title ?? null,
         approvalRevision: scope?.revision ?? null,
-        link: linkView(link, closers)
+        link: linkView(link, others),
+        ...(cited ? { cited } : {})
       })
     }
   }
@@ -409,7 +365,7 @@ async function tracePlace(
         objectivesOmitted: Math.max(0, byObjective.size - MAX_OBJECTIVES),
         ...ADVISORY
       }
-    : CHANGED()
+    : answerChanged()
 }
 
 function answerOf(asked: Asked, of: TraceInput['of']): Promise<MappingAnswer> {

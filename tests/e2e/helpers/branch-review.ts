@@ -1,13 +1,18 @@
 import { execFileSync } from 'node:child_process'
-import type { Locator, Page } from '@stablyai/playwright-test'
+import type { FrameLocator, Locator, Page } from '@stablyai/playwright-test'
 import type {} from '../../../src/preload/api-types'
 import type {
   GitBranchCompareResult,
   GitBranchCompareSummary
 } from '../../../src/shared/git-diff-compare-types'
+import {
+  GIT_REVIEW_BEHAVIOR_METHOD,
+  GitReviewBehaviorResultSchema
+} from '../../../src/shared/rpc-contract/review-behavior-params'
 import { expect } from './quirky-app'
 import { attachRepoAndOpenTerminal } from './quirky-restart'
 import { waitForSessionReady } from './store'
+import { explorerFrame, type PhoneRequest } from './system-explorer-panel'
 import { createTurnChangesRepo, numberedLines, type TurnChangesRepo } from './turn-changes-repo'
 
 export const RETRY_FILE = 'src/reconnect.ts'
@@ -97,3 +102,29 @@ export const behaviorToggle = (scope: Page | Locator): Locator =>
 /** The list beside a diff. */
 export const behaviorList = (page: Page): Locator =>
   page.getByRole('complementary', { name: 'Behavioral changes', exact: true })
+
+/** Goes on from the list beside a diff to the explorer. */
+export async function showInExplorer(page: Page): Promise<FrameLocator> {
+  const open = behaviorList(page).getByRole('button', { name: 'Show in System Explorer' })
+  await expect(open).toBeVisible(COMPARED)
+  await open.click()
+  return explorerFrame(page)
+}
+
+/** What a phone is told about the branch of a review repository. */
+export async function askAboutBranch(
+  request: PhoneRequest,
+  repo: TurnChangesRepo,
+  workspaceId: string
+) {
+  const answer = await request(GIT_REVIEW_BEHAVIOR_METHOD, {
+    member: { workspaceId },
+    provider: 'git',
+    comparison: {
+      mode: 'merge-base',
+      base: gitIn(repo, 'rev-parse', 'main'),
+      head: gitIn(repo, 'rev-parse', 'feature')
+    }
+  })
+  return GitReviewBehaviorResultSchema.parse(answer).behavior
+}

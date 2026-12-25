@@ -319,6 +319,7 @@ export function validateApi2HostContracts(
     ['workspaces.discard', 'workspaces'],
     ['fileReferences.source', 'fileReferences'],
     ['sourceSnapshots.pinned', 'sourceSnapshots'],
+    ['approvedRequirements.verdicts', 'approvedRequirements'],
     ['sessions.directory', 'sessions'],
     ['sessions.reviewedStart', 'sessions'],
     ['sessions.children', 'sessions'],

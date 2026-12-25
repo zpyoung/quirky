@@ -133,29 +133,30 @@ person decided can't. See [requirements and code](#requirements-and-code).
 
 The caller needs access to the project. Use `quirky plugin tools quirky.code-intelligence`.
 
-| Tool                   | Input                                                                                                |
-| ---------------------- | ---------------------------------------------------------------------------------------------------- |
-| `refresh_index`        | `operationId`, `workspaceId`, `tree?`, `base?`, `within?`, `overlays?`                               |
-| `index_status`         | the same without `operationId`                                                                       |
-| `cancel_refresh`       | `operationId`                                                                                        |
-| `list_modules`         | `generationId`, `cursor?`, `limit?`                                                                  |
-| `read_module`          | `generationId`, `path`, `section`, `cursor?`                                                         |
-| `trace_flow`           | `index`, `start`, `depth?`, `nodes?`, `requireCurrent?`, `cursor?`                                   |
-| `change_impact`        | the same                                                                                             |
-| `compare_behavior`     | `before`, `after`, `paths?`, `depth?`, `changes?`, `quotes?`, `requireCurrent?`, `cursor?`           |
-| `cited_summary`        | `question`, `maxBytes?`, `requestId?`, `cancel?`                                                     |
-| `analyze_failure`      | `index`, `start`, `target`, `fault`, `depth?`, `steps?`, `requireCurrent?`, `cursor?`                |
-| `suggest_checks`       | `index`, `start`, `target`, `fault`, `results?`, `depth?`, `requireCurrent?`                         |
-| `request_observations` | `binding`, `pipelineAttempt?`, `keepDays?`                                                           |
-| `import_observations`  | `approvalId`, `export`                                                                               |
-| `observation_status`   | `approvalId?`                                                                                        |
-| `read_observations`    | `approvalId`, `ids?`, `limit?`, `cursor?`                                                            |
-| `match_observations`   | `approvalId`, `index`, `start`, `files?`, `trace?`, `depth?`, `nodes?`, `requireCurrent?`, `cursor?` |
-| `stop_observations`    | `approvalId`                                                                                         |
-| `erase_observations`   | `approvalId`, or `all`                                                                               |
-| `list_scenarios`       | `workspaceId`, `path`, `cursor?`                                                                     |
-| `trace_requirements`   | `workspaceId`, `generationId?`, `of?`, `cursor?`                                                     |
-| `propose_mapping`      | an obligation, `targets`, `rationale`, `confidence`, `replaces?`                                     |
+| Tool                     | Input                                                                                                |
+| ------------------------ | ---------------------------------------------------------------------------------------------------- |
+| `refresh_index`          | `operationId`, `workspaceId`, `tree?`, `base?`, `within?`, `overlays?`                               |
+| `index_status`           | the same without `operationId`                                                                       |
+| `cancel_refresh`         | `operationId`                                                                                        |
+| `list_modules`           | `generationId`, `cursor?`, `limit?`                                                                  |
+| `read_module`            | `generationId`, `path`, `section`, `cursor?`                                                         |
+| `trace_flow`             | `index`, `start`, `depth?`, `nodes?`, `requireCurrent?`, `cursor?`                                   |
+| `change_impact`          | the same                                                                                             |
+| `compare_behavior`       | `before`, `after`, `paths?`, `depth?`, `changes?`, `quotes?`, `requireCurrent?`, `cursor?`           |
+| `cited_summary`          | `question`, `maxBytes?`, `requestId?`, `cancel?`                                                     |
+| `analyze_failure`        | `index`, `start`, `target`, `fault`, `depth?`, `steps?`, `requireCurrent?`, `cursor?`                |
+| `suggest_checks`         | `index`, `start`, `target`, `fault`, `results?`, `depth?`, `requireCurrent?`                         |
+| `request_observations`   | `binding`, `pipelineAttempt?`, `keepDays?`                                                           |
+| `import_observations`    | `approvalId`, `export`                                                                               |
+| `observation_status`     | `approvalId?`                                                                                        |
+| `read_observations`      | `approvalId`, `ids?`, `limit?`, `cursor?`                                                            |
+| `match_observations`     | `approvalId`, `index`, `start`, `files?`, `trace?`, `depth?`, `nodes?`, `requireCurrent?`, `cursor?` |
+| `stop_observations`      | `approvalId`                                                                                         |
+| `erase_observations`     | `approvalId`, or `all`                                                                               |
+| `list_scenarios`         | `workspaceId`, `path`, `cursor?`                                                                     |
+| `trace_requirements`     | `workspaceId`, `generationId?`, `of?`, `cursor?`                                                     |
+| `propose_mapping`        | an obligation, `targets`, `rationale`, `confidence`, `replaces?`, `expects?`                         |
+| `find_verification_gaps` | `workspaceId`, `generationId?`, `of?`, `before?`, `paths?`, `requireCurrent?`, `show?`, `cursor?`    |
 
 A refresh works for up to about 15 seconds per call. While it answers `building`, call it again with
 the same input. Later calls and later refreshes reuse finished files.
@@ -366,7 +367,13 @@ and "Before intent" is an `unavailable`. The tool doesn't read that matrix.
 - `runs` lists [recorded runs](#recorded-spans) of the workspace and whether they are of this build.
 
 When a `base` index of the same workspace exists, `changed` lists what
-[`compare_behavior`](#comparing-two-sources) finds in these functions.
+[`compare_behavior`](#comparing-two-sources) finds in these functions. It holds the 8 most material changes,
+`omitted` counts the others, and `partial` is true when the comparison was cut short.
+
+The answer names no approved scenario, because an approval or a link can change while the index stays the
+same. To see what the owner approved for the code of a check, pass the `path` and `range` of its citations to
+[`trace_requirements`](#requirements-and-code) as `citations`. A scenario on a confirmed link was approved for
+that code. It doesn't ask for the check, and the check is still a hypothesis.
 
 ### Recorded spans
 
@@ -517,8 +524,9 @@ The [System Explorer](#a-recorded-path) draws the answer over a flow by the step
 ### Requirements and code
 
 A link connects something the owner approved in Heimdall to the code that carries it out. It shows where
-a requirement lives. It doesn't show that the code works, so every answer has `checkOutcomes` and
-`ownership` set to `unavailable`, and no link starts, approves or passes anything.
+a requirement lives. It doesn't show that the code works, so every answer about links has `checkOutcomes`
+and `ownership` set to `unavailable`, and no link starts, approves or passes anything. What an independent
+review said is in [`find_verification_gaps`](#what-is-not-verified).
 
 The requirements are read live through `approvedRequirements@1` and never stored. Each scenario with a
 Given, When and Then is one obligation, and so is approved text that no such scenario covers. A scenario
@@ -533,14 +541,41 @@ those, so they can't be linked: `quirky heimdall propose-requirements` is the wa
 | nothing                                        | The objectives and the state of their approval                  |
 | `{ objectiveId, requirementId?, scenarioId? }` | Every obligation with its links, and links whose text is gone   |
 | `{ linkId }`                                   | Every version of a link, with who suggested and who decided     |
-| `{ path, symbol? }`                            | The links that lead to a function, a test or anything in a file |
+| `{ path, symbol?, was?, whole? }`              | The links that lead to a function, a test or anything in a file |
 | `{ start, stepId }`                            | The links that lead to one step of `trace_flow`                 |
+| `{ citations }`                                | The links that cover lines another answer cited                 |
+
+`was` asks about a change instead of a place. It holds up to 8 other places that the change can stand for,
+such as where a function was before it moved, or every function it may have become. Links on the code around
+the changed place then count too. With `whole`, a function came, went or moved as a whole, so links on code
+inside it count as well.
+
+`citations` takes up to 128 pairs of `path` and `range` from an answer about the same index, such as those of
+a suggested check. Each link then has `cited`, the positions of the lines it covers. A link on a function
+covers the lines in it and the calls of it. A link on a step covers that one call, and neither another call of
+the same function nor the code it leads to, which can have other callers. Read the `status` too, since links
+that are only suggested, rejected or out of date are listed as well.
 
 `propose_mapping` takes the obligation, the approval revision, the index and up to five targets. A target
 is a `step` of a flow, a `range` of lines or one function by its `symbol`, a `test`, or `missing` for
 behavior without code. Several targets are alternatives for one place. When another function does the same
 and could be meant as well, or a contract has several handlers, the plugin adds them, and a person has to
 choose.
+
+`expects` adds a rule for recorded runs, because the text of a scenario is prose and nothing guesses
+"exactly once" from its words:
+
+```json
+{ "rule": "once", "environments": ["ci"], "steps": "traces/steps.json" }
+```
+
+`once` says that each operation completes at most once in the linked function, in runs of one of these
+environments. `steps` names a [step manifest](#observed-paths) of the workspace, and it counts only for a
+run that recorded its digest. A rule needs a scenario and one function: it is refused with
+`rule_needs_scenario` for other approved text, and with `rule_needs_one_function` for a step, a test, a gap
+or several places. It is a part of the version that a person confirms, so another rule is another version.
+The version that is still `confirmed` counts, the last decision first, or else the last one that a person
+confirmed. A suggestion without a rule carries the notice `rule_left_out` when it would end one.
 
 Anyone may suggest a link. Only somebody in a live [System Explorer](#system-explorer) panel can confirm or
 reject it, which the host vouches for with `panels.session@1`. A program that holds the credentials of a
@@ -552,7 +587,7 @@ The status of a link is worked out on every read, against the approval and the i
 | ------------- | ---------------------------------------------------------------------------------------------------- |
 | `confirmed`   | A person confirmed it, and the scenario and the code are both the same                               |
 | `proposed`    | It holds, and nobody decided yet                                                                     |
-| `rejected`    | A person said no. An agent can't suggest the same again, with or without `replaces`                  |
+| `rejected`    | A person said no. An agent can't suggest the same again, with or without `replaces` or a rule        |
 | `stale`       | The scenario, the function, the test or what the function calls changed or is gone                   |
 | `unresolved`  | Nobody can tell: several candidates, no code yet, a limit, an incomplete index, or another workspace |
 | `unavailable` | There is no index, approval or file of links to compare                                              |
@@ -562,19 +597,61 @@ A function that went to another file keeps its link, with the notice `moved`, wh
 this code in a complete index. Two states of a workspace can't tell a move from a copy whose original was
 deleted, so both look like a move. `source_advanced` says that the brief changed around the same words.
 
+A rejected version with a rule blocks that rule there, also for other environments. The link without a rule
+can still be suggested.
+
 An obligation is `confirmed` when a step or a range is. A test alone leaves it `unmapped` with the reason
 `tests_only`. A confirmed gap keeps it `unresolved` until a person confirms a link that names the gap in
 `replaces`, or rejects the gap. An edit to the scenario or to the function that the gap is near doesn't fill
 it: the obligation is then `stale`, also when another link holds. A link closes a gap only for as long as it
 is `confirmed` itself, and only a gap that was there before it.
 
-`code-mappings.db` holds IDs, digests, places, decisions and the words of whoever suggested or rejected a
+`code-mappings.db` holds IDs, digests, places, rules, decisions and the words of whoever suggested or rejected a
 link. It holds no text of a requirement, a scenario, a title or source. It keeps up to 2,000 links for a
 project, 20 decided versions of one link and 100 events for each. Past a limit, a new one is refused with
 `too_many_mappings`, and no link that somebody ever decided about makes way. Links are deleted when the
 project's grant ends. A project that is detached keeps them, but nobody can read them until it is back. A
 file that is damaged or comes from a newer version stays as it is, and the answers then say
 `mappings_unavailable`.
+
+### What is not verified
+
+`find_verification_gaps` puts four facts beside each other and never derives one from another:
+
+- `planned`: whether a task of the active plan names the requirement
+- the links of each obligation, as in `trace_requirements`
+- with `before`, the changes between that index and this one: `changeIds` are in linked code, and
+  `unresolvedChangeIds` are near it, but nobody can say that they are the linked code, such as after a
+  function was split
+- the verdict of Heimdall's independent verifier, read live through `approvedRequirements.verdicts@1`
+
+`verified` is true only when an independent review passed and the verifier says that it applies to the files
+as they are at `asOfMs`. `contradicted` is set only when such a review found the requirement partly met or not
+met. The plugin compares no test, configuration or environment itself, and shows a verdict only beside the
+objective, revision, requirement, approved words and workspace it was made for. Otherwise `coverage` says what
+is missing, and `why` gives the reasons, the most important first:
+
+| `coverage`                 | When                                                                       |
+| -------------------------- | -------------------------------------------------------------------------- |
+| `no_result`                | Nobody reviewed the requirement                                            |
+| `result_stale`             | The files, the approved words, the check or the review setup changed since |
+| `result_unavailable`       | The review can't settle it, or files changed while it ran                  |
+| `verification_unavailable` | The workspace or Heimdall couldn't be read, or it is another workspace     |
+| `contradicted`             | The review of the current files found that it isn't met                    |
+
+A verdict belongs to a requirement, not to one of its scenarios, so `requirements` has each one once. A
+`findingId` stays the same after an edit that has nothing to do with it. `compared.unlinked` counts changes
+that no link leads to. Without `of`, the answer is about the only objective that runs in the workspace, and
+`objective_needed` lists them when there are several.
+
+`show` picks the obligations: `gaps` (the default), `attention`, which leaves out a missing pass when the whole
+answer already explains it, `changed` or `all`. The counts are always about the whole objective. Later pages
+come from the first reading, for one minute, after the grant, the approval and the indexes were checked again.
+`find_verification_gaps@1` gives the host the same answer, and it starts no review and no repair.
+The host asks it with `show: "changed"` for each comparison of a turn or a review, and says below the changes
+which approved requirements they touch and whether each one is verified. That verdict is about the workspace
+now, not about the two versions. The phone app gets it as the last lines of the summary. Without an approved
+objective, or with a version of this plugin from before this operation, the comparison stays as it was.
 
 ### Cited answers for a prompt
 
@@ -620,8 +697,8 @@ same question, beside reading the cited files again.
 ### Native clients
 
 The plugin provides `trace_flow@1`, `change_impact@1`, `compare_behavior@1`, `cited_summary@1`,
-`analyze_failure@1`, `observation_status@1`, `read_observations@1` and `match_observations@1` to the
-host itself (`quirky.host`). A window, the CLI or a paired device calls `plugins.readProvider` with the input of
+`analyze_failure@1`, `observation_status@1`, `read_observations@1`, `match_observations@1` and
+`find_verification_gaps@1` to the host itself (`quirky.host`). A window, the CLI or a paired device calls `plugins.readProvider` with the input of
 the tool and gets the same answer. See [plugin development](../../docs/readme/plugin-development.md#reads-by-the-app-itself).
 
 Two more operations are only for the host, which uses them to review a turn or another pair of trees:
@@ -700,13 +777,26 @@ in a Git worktree you can edit it in the diff. A folder has no diff, so a note t
 The panel adds a check once, and refuses when the file changed since it was indexed or is on another computer.
 Opening or closing any of this adds no note, builds no index and runs no check.
 
+When a confirmed link that still holds ties the code of a check to a scenario, the check names it under **Approved for
+this code**, and the name opens it in [**Requirements**](#requirements). The first <kbd>Esc</kbd> there closes the
+requirement, and the next one returns to the check. The scenario was approved for the code and not for the check, whose
+expectations stay guesses. Suggested, rejected, unresolved and outdated links aren't shown. The line is read again with
+the links every 15 seconds and is stored nowhere, also not in a review note. Without Heimdall or its grant, the checks
+read as they do without links.
+
+While you compare two versions, **Changed in this comparison** lists what is different in the functions that the failure
+goes through, and **Show change** selects it in the tree. It says when it leaves something out. Without a comparison,
+the panel lists what changed since a `base` index of the workspace, if there is one.
+
 ### Requirements
 
 **Requirements** lists what you approved for an objective in Heimdall, with the code that
 [each scenario is linked to](#requirements-and-code). It works for a Git worktree and for a folder, and an
 objective whose workspace is gone keeps its list. The list starts with what **Needs attention**: a scenario
-without a link, a suggestion, a link that is out of date or one that nobody can settle. **All requirements**
-adds what is linked, and **For the selected step** shows only what leads to the item you selected in the tree.
+without a link, a suggestion, a link that is out of date, one that nobody can settle, or a requirement that no
+current review verifies. **All requirements** adds the rest, and **For the selected step** shows only what leads
+to the item you selected in the tree. When you compare two versions, that can be a change, also of a function
+that moved or is gone.
 
 Open a line to read the approved words and the links below them. **Show source** opens the cited lines, and
 **Show path** opens the place in the tree. **Back** returns to what you had there. **Link the selected step**
@@ -715,13 +805,29 @@ for **Confirm** like any other. When a link has several places, you choose one b
 none is chosen for you. **Reject** takes an optional reason. A rejected link stays in the list, and
 **History** says when and on what kind of device each decision was made.
 
+**Proof** in an open line has the answer of [`find_verification_gaps`](#what-is-not-verified) for its requirement:
+
+- **Planned** says whether a task covers it, and never that the task did it.
+- **Verified** and **Contradicted** are only true while an independent review of the current files says so. Else
+  the line gives the reason, such as files that changed after the review or while it ran.
+- **Review** has the time, the machine and the evidence ID of that review, which you can copy and find in
+  Heimdall. **Other reviews** lists up to 10 more when you open it.
+- **Tests linked** names the tests, and says that no result is known for one of them alone.
+- **Changed here** is there while you compare two versions. It names each change in the linked code, and
+  **Show change** selects it in the tree. When more than one function fits, it says that nobody can tell which.
+  The verdict is always about the workspace as it is now, and not about the versions you compare.
+
+Lines above the list count the requirements and say when they were checked, what couldn't be read or compared,
+and how many changes no requirement is linked to.
+
 The list says why it is empty: the objective tracks no requirements, its first approval is still open,
 another version of Quirky wrote it, its record is damaged, or Heimdall isn't running. Without an index it
-still lists the approved words, and says that nobody can tell which links hold. It never shows a check as
-passed or failed.
+still lists the approved words, and says that nobody can tell which links hold. It says that nothing needs
+attention only when everything was read, and the index is of the files as they are now.
 
-The panel reads the list again every 15 seconds while it is open, and keeps what you are writing. A decision
-names the version of the link on your screen, so it is refused when somebody else decided first.
+The panel looks at the list again every 15 seconds while it is open, and keeps what you are writing. In a large
+workspace, where checking the files takes long, it waits up to 2 minutes, and still checks the grant every time.
+A decision names the version of the link on your screen, so it is refused when somebody else decided first.
 <kbd>Esc</kbd> closes the source, then the form, then the line, and then the list. A phone and a paired
 desktop get the same list and the same buttons.
 

@@ -1,3 +1,5 @@
+import { proofWord } from './proof-wording.js'
+
 /** What `confirmed` means here is where the code is, and never that it works. */
 const STATUSES = {
   confirmed: 'Linked',
@@ -34,7 +36,8 @@ const REASONS = {
 const NOTICES = {
   source_advanced: 'The requirements were approved again after this link was made',
   requirement_changed: 'Something else in this requirement changed',
-  moved: 'The code moved to {path}'
+  moved: 'The code moved to {path}',
+  rule_left_out: 'This version has no rule. Confirming it stops the check against recorded runs.'
 }
 
 const KINDS = { step: 'Step', range: 'Function', test: 'Test', missing: 'Missing code' }
@@ -95,6 +98,9 @@ const GAPS = {
   mappings_unavailable:
     "The links can't be read, so only the approved requirements are shown. No link was deleted.",
   nothing_selected: SELECT_CODE,
+  selection_gone:
+    'This code is gone in the version you are looking at, so nothing can be linked to it. Choose another step.',
+  context_unavailable: 'This comparison is no longer available.',
   step_not_found: NOT_IN_INDEX,
   place_not_indexed: NOT_IN_INDEX,
   step_outside_function:
@@ -136,7 +142,11 @@ const folderOf = (workspaceId) =>
     ? null
     : workspaceId.slice(workspaceId.lastIndexOf('/') + 1).replace(/^worktree:/, '')
 
+/** One that wasn't in the pages of the list is only known by its ID. */
 export function objectiveText({ objectiveId, workspaceId, status, revision, ended }, t) {
+  if (status === undefined) {
+    return objectiveName(objectiveId, t)
+  }
   return [
     shortId(objectiveId),
     workspaceId === null ? t('Workspace not available') : folderOf(workspaceId),
@@ -170,8 +180,11 @@ export const statusWords = ({ status, reason }, t) => [
 
 export function rowWords(row, t) {
   const count = row.links.length + row.linksOmitted
+  const { evidence = row.whole?.evidence } = row
+  const verdict = evidence ? proofWord(evidence, t) : null
   return [
     ...statusWords(row, t),
+    ...(verdict ? [verdict] : []),
     ...(row.is === 'link' ? [objectiveName(row.objectiveId, t)] : []),
     ...(count > 0 ? [t('Links: {count}', { count })] : [])
   ]

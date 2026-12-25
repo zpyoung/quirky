@@ -1,19 +1,22 @@
 import type { Page } from '@stablyai/playwright-test'
+import type {} from '../../../src/preload/api-types'
+import type { WatcherEnrollment } from '../../../src/shared/fork-heimdall/watcher-types'
 
-/** Enrolls an enforced objective on the seeded worktree and opens it. Every capability is gated. */
-export async function openEnforcedObjective(
+/** Enrolls an enforced objective on a worktree and opens it. Every capability is gated. */
+export function openEnforcedObjective(
   page: Page,
   worktreeId: string,
-  objectiveText: string
-): Promise<void> {
-  await page.evaluate(
-    async ({ worktreeId, objectiveText }) => {
+  objectiveText: string,
+  existingPlan?: string
+): Promise<WatcherEnrollment> {
+  return page.evaluate(
+    async ({ worktreeId, objectiveText, existingPlan }) => {
       const store = window.__store!
       const worktree = Object.values(store.getState().worktreesByRepo)
         .flat()
         .find((entry) => entry.id === worktreeId)
       if (!worktree) {
-        throw new Error('Expected the seeded worktree')
+        throw new Error('Expected the worktree in the store')
       }
       const { entry } = await window.api.heimdall.enroll({
         kind: 'objective',
@@ -29,6 +32,7 @@ export async function openEnforcedObjective(
         budget: { wallClockActiveMs: 3_600_000, turns: 4 },
         kindPayload: {
           objectiveText,
+          ...(existingPlan === undefined ? {} : { existingPlan }),
           tier: 'standard',
           landingBar: 'files-on-disk',
           maxConcurrency: 1,
@@ -45,7 +49,8 @@ export async function openEnforcedObjective(
         connectionId: null,
         pairingRevision: null
       })
+      return entry.enrollment
     },
-    { worktreeId, objectiveText }
+    { worktreeId, objectiveText, existingPlan }
   )
 }

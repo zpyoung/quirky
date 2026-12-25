@@ -1,78 +1,51 @@
+import { copyText } from './copy-text.js'
+import {
+  clockText,
+  comparisonHints,
+  requirementCountsText,
+  verificationHint
+} from './proof-wording.js'
+import { noWorkspace, readDetails, readPage } from './requirement-pages.js'
 import { createRequirementView } from './requirement-view.js'
 import { changeRefusalText, countsText, gapText } from './requirement-wording.js'
 
-const COMMAND = 'explorer.requirements'
-/** Pages of 25 objectives, which come newest first. */
-const OBJECTIVE_PAGES = 4
 const SELECTION_DELAY_MS = 300
 /** Rows that a saved view remembers as open. */
 const MAX_SAVED_ROWS = 20
 const SHOWN = ['attention', 'all', 'step']
+/** A verdict reads every file of the workspace, so looking again takes at most this share of the time. */
+const REST_FACTOR = 10
+const MIN_REST_MS = 15_000
+const MAX_REST_MS = 120_000
 
-/** Turns one member of a set on or off, and says which it is now. */
 function flip(members, one) {
-  if (members.delete(one)) {
-    return false
+  if (!members.delete(one)) {
+    members.add(one)
   }
-  members.add(one)
-  return true
-}
-
-const obligationIn = ({ obligations }, { requirementId, scenarioId }) =>
-  obligations.find(
-    (one) =>
-      one.scenarioId === scenarioId && (scenarioId !== null || one.requirementId === requirementId)
-  )
-
-/** The objective of this workspace that says most, or else one that still runs. */
-function preferred(objectives, workspaceId) {
-  const here = objectives.filter((one) => one.workspaceId === workspaceId)
-  return (
-    here.find(({ status, ended }) => status === 'approved' && !ended) ??
-    here.find(({ ended }) => !ended) ??
-    here[0] ??
-    objectives.find(({ ended }) => !ended) ??
-    objectives[0]
-  ).objectiveId
-}
-
-/** One row for each scenario that the links of a step belong to. */
-function rowsOfStep(links) {
-  const groups = new Map()
-  for (const one of links) {
-    const id = JSON.stringify([one.objectiveId, one.scenarioId ?? one.requirementId])
-    groups.set(id, [...(groups.get(id) ?? []), one])
-  }
-  return [...groups].map(([id, own]) => {
-    const [{ objectiveId, requirementId, scenarioId, title }] = own
-    // One step can have a link that holds beside one that was rejected.
-    const best = ['confirmed', 'proposed'].map((status) =>
-      own.find(({ link }) => link.status === status)
-    )
-    const { status, reason } = (best.find(Boolean) ?? own[0]).link
-    return {
-      is: 'link',
-      id,
-      objectiveId,
-      requirementId,
-      scenarioId,
-      title,
-      status,
-      reason,
-      links: own.map((one) => one.link),
-      linksOmitted: 0,
-      whole: null
-    }
-  })
 }
 
 /**
- * What the owner approved with the code it is linked to, read again each time it is shown. Reading
- * changes nothing. A decision is only made with a button here, against the version on the screen.
+ * What the owner approved with the code it is linked to and what an independent review said, read
+ * again each time it is shown. Reading changes nothing. Only a link is decided about with a button
+ * here, against the version on the screen, and never whether a requirement is met.
  */
 export function createRequirementList(
   { offer, root },
-  { t, language, ask, askPlain, say, sources, place, selected, showPath }
+  {
+    t,
+    language,
+    ask,
+    askPlain,
+    say,
+    sources,
+    place,
+    comparison,
+    checkIndex,
+    selected,
+    showPath,
+    showChange,
+    linksChanged
+  }
 ) {
   const toggle = offer.querySelector('button')
   let isOpen = false
@@ -88,10 +61,20 @@ export function createRequirementList(
   let show = SHOWN[0]
   let opened = new Set()
   let openHistories = new Set()
+  /** Rows whose other reviews are open. */
+  let openReviews = new Set()
+  /** Changes that the comparison beside this doesn't list, so nothing can be shown for them. */
+  let unlisted = new Set()
   let choices = new Map()
   let form = null
-  /** The code that the links on the screen were asked for. */
-  let askedOf
+  /** What the list was last asked for, or null before the first time. */
+  let question = null
+  /** The turn that reads the list, until it is done. */
+  let listing = null
+  /** Nobody looks again on their own before this time. */
+  let restUntil = 0
+  /** Puts the keyboard back on what led here from another view. False when that is gone. */
+  let returnFocus = null
 
   const view = createRequirementView(root, {
     t,
@@ -110,20 +93,34 @@ export function createRequirementList(
       more: () => void loadMore(),
       close: leave,
       toggle(row) {
-        const isOpened = flip(opened, row.id)
-        if (!isOpened && form?.rowId === row.id) {
-          form = null
+        if (opened.has(row.id)) {
+          closeRow(row.id)
+          return
         }
-        render()
-        if (row.is === 'link' && isOpened) {
-          void load()
+        opened.add(row.id)
+        if (row.is === 'link') {
+          void loadDetails()
+        } else {
+          render()
         }
       },
       toggleHistory({ linkId }) {
-        if (flip(openHistories, linkId)) {
-          void load()
-        } else {
+        flip(openHistories, linkId)
+        void loadDetails()
+      },
+      toggleReviews(row) {
+        flip(openReviews, row.id)
+        void loadDetails()
+      },
+      copyEvidence(id) {
+        const copied = copyText(id)
+        say(t(copied ? 'Copied.' : "Couldn't copy it. The evidence ID is {id}.", { id }), !copied)
+      },
+      async showChange(id) {
+        if ((await showChange(id)) === false && page) {
+          unlisted.add(id)
           render()
+          say(t("This change isn't in the list of the comparison."), true)
         }
       },
       showSource({ path, range, contentDigest }, key) {
@@ -134,7 +131,7 @@ export function createRequirementList(
       startLink(row) {
         const code = selected()
         if (!code?.target) {
-          say(gapText('nothing_selected', t), true)
+          say(gapText(code?.isGone ? 'selection_gone' : 'nothing_selected', t), true)
           return
         }
         const values = { rationale: '', confidence: 'medium', replaces: '' }
@@ -154,6 +151,15 @@ export function createRequirementList(
     }
   })
 
+  function closeRow(id) {
+    opened.delete(id)
+    openReviews.delete(id)
+    if (form?.rowId === id) {
+      form = null
+    }
+    render()
+  }
+
   function render() {
     if (!page) {
       return
@@ -168,13 +174,27 @@ export function createRequirementList(
       hints: hintsOf(page),
       more: page.cursor !== null,
       histories: new Map(page.histories.filter(([linkId]) => openHistories.has(linkId))),
+      openReviews,
+      otherReviews: new Map(page.otherReviews),
+      /** Whether the changes can be selected in the tree. */
+      canShow: (id) =>
+        question.comparison !== null && question.comparison === comparison() && !unlisted.has(id),
       canLink: place().index !== null,
       canDecide: page.generationId !== null
     })
   }
 
+  /** Whether every single thing was read that could still need attention. */
+  const isWhole = ({ approval, verification, compared, limits, isCurrent }) =>
+    isCurrent &&
+    approval.complete &&
+    limits.length === 0 &&
+    (compared === null || compared.complete) &&
+    verificationHint(verification, t) === null
+
   /** Why the list is empty, or null when it isn't. */
-  function emptyText({ gap, approval, rows }) {
+  function emptyText(shown) {
+    const { gap, rows, verification } = shown
     if (gap) {
       return gapText(gap, t)
     }
@@ -184,15 +204,19 @@ export function createRequirementList(
     if (show === 'step') {
       return t('No requirement is linked to the selected step.')
     }
-    return t(
-      show === 'attention' && approval?.complete
-        ? 'Nothing needs attention. Every approved requirement of this objective is linked.'
-        : 'Nothing to show in the part that was read.'
-    )
+    if (show === 'all') {
+      return t('Nothing to show in the part that was read.')
+    }
+    return isWhole(shown)
+      ? t(
+          'Nothing needs attention. Every approved requirement is linked, and verified when checked at {time}.',
+          { time: clockText(verification.asOfMs, language) }
+        )
+      : t('No gaps were found in what could be checked.')
   }
 
   function hintsOf(shown) {
-    const { approval, counts, rows, objectivesOmitted } = shown
+    const { approval, verification, compared, counts, rows, limits, objectivesOmitted } = shown
     const unread = rows.find(({ status }) => status === 'unavailable')?.reason
     return [
       shown.objectivesLeft && t('Only the newest objectives are listed.'),
@@ -203,10 +227,14 @@ export function createRequirementList(
       shown.otherIndex &&
         t('This version has no index, so links are compared with the working files.'),
       unread && gapText(unread, t),
-      shown.limited && t('This took too long, so something can be missing.'),
+      limits.some((limit) => limit === 'time' || limit === 'source_bytes') &&
+        t('This took too long, so something can be missing.'),
+      verification && verificationHint(verification, t),
+      ...(compared ? comparisonHints(compared, t) : []),
       objectivesOmitted > 0 &&
         t("Objectives that weren't read: {count}", { count: objectivesOmitted }),
-      counts && countsText(counts, t),
+      counts && countsText(counts.links, t),
+      counts && requirementCountsText(counts.requirements, verification, language, t),
       emptyText(shown)
     ].filter(Boolean)
   }
@@ -215,36 +243,46 @@ export function createRequirementList(
   function forget() {
     opened = new Set()
     openHistories = new Set()
+    openReviews = new Set()
+    unlisted = new Set()
     choices = new Map()
     form = null
   }
 
-  function stop() {
+  /** Starts a turn, and stops the question that the last one still waits for. */
+  function nextTurn() {
     turns += 1
-    clearTimeout(moved)
     if (request) {
       void askPlain('explorer.cancel', { target: request })
       request = null
     }
+    return turns
   }
 
   function clear() {
     epoch += 1
-    stop()
+    clearTimeout(moved)
+    nextTurn()
     forget()
     isOpen = false
     isSaving = false
     page = null
     chosen = null
+    question = null
+    returnFocus = null
+    restUntil = 0
     show = SHOWN[0]
     toggle.setAttribute('aria-expanded', 'false')
     view.clear()
   }
 
   function leave() {
+    const returned = returnFocus
     clear()
     say('')
-    toggle.focus()
+    if (!returned?.()) {
+      toggle.focus()
+    }
   }
 
   function closeForm() {
@@ -254,12 +292,13 @@ export function createRequirementList(
     view.focusOn(kind === 'link' ? `link:${rowId}` : `reject:${mappingId}`, `row:${rowId}`)
   }
 
-  /** Null when nobody waits for the answer any more. */
-  async function read(turn, input) {
+  /** Reads for one turn, and answers null when nobody waits for it any more. */
+  const readFor = (turn) => async (command, input) => {
     const id = crypto.randomUUID()
     request = id
-    const { workspaceId } = place().view
-    const answer = await ask(COMMAND, { requestId: id, workspaceId, ...input })
+    // A comparison names its own two versions, so nothing says which index is chosen here.
+    const send = input.contextId ? askPlain : ask
+    const answer = await send(command, { requestId: id, ...input })
     if (turn !== turns) {
       return null
     }
@@ -267,185 +306,51 @@ export function createRequirementList(
     return answer ?? { status: 'unavailable', reason: 'offline' }
   }
 
-  const empty = (gap) => ({
-    objectives: [],
-    objectivesLeft: false,
-    gap,
-    approval: null,
-    counts: null,
-    rows: [],
-    cursor: null,
-    histories: [],
-    generationId: null,
-    otherIndex: false,
-    limited: false,
-    objectivesOmitted: 0
-  })
-
-  async function readObjectives(turn) {
-    const objectives = []
-    let cursor = null
-    let complete = true
-    for (let at = 0; at < OBJECTIVE_PAGES; at += 1) {
-      const answer = await read(turn, cursor ? { cursor } : {})
-      if (!answer) {
-        return null
-      }
-      if (answer.status !== 'ok') {
-        return { objectives: [], gap: answer.reason }
-      }
-      objectives.push(...answer.objectives)
-      ;({ cursor, complete } = answer)
-      if (cursor === null) {
-        break
-      }
+  async function readList(turn, wanted, sought) {
+    const { view: shown, index } = place()
+    const of = show === 'step' ? selected()?.of : null
+    question = {
+      chosen,
+      show,
+      of,
+      workspaceId: shown?.workspaceId,
+      index,
+      comparison: comparison()
     }
-    return { objectives, gap: null, objectivesLeft: cursor !== null || !complete }
+    if (!shown) {
+      return noWorkspace()
+    }
+    const read = readFor(turn)
+    const next = await readPage(read, { ...question, wanted, sought }, checkIndex)
+    return next && readOpened(read, { ...next, otherReviews: page?.otherReviews ?? [] })
   }
 
-  /** What to ask for the list, or null while no code is selected. */
-  function question() {
-    if (show !== 'step') {
-      return { of: { objectiveId: chosen }, show }
-    }
-    const of = selected()?.of
-    askedOf = JSON.stringify(of)
-    return of ? { of } : null
-  }
-
-  function pageFrom(answer, before) {
-    const { approvalRevision, changePending, sourceChanged, complete, generation, limits } = answer
-    const approval =
-      show === 'step' ? null : { approvalRevision, changePending, sourceChanged, complete }
-    const scope = { objectiveId: chosen, approvalRevision }
-    const rows =
-      show === 'step'
-        ? rowsOfStep([...(before?.links ?? []), ...answer.links])
-        : [...(before?.rows ?? []), ...answer.obligations.map((row) => ({ ...row, scope }))]
-    return {
-      gap: null,
-      approval,
-      counts: answer.counts ?? null,
-      rows,
-      links: [...(before?.links ?? []), ...(answer.links ?? [])],
-      cursor: answer.cursor,
-      generationId: generation?.id ?? null,
-      otherIndex: generation !== null && place().index === null,
-      limited: limits.some((limit) => limit === 'time' || limit === 'source_bytes'),
-      objectivesOmitted: answer.objectivesOmitted ?? 0
-    }
-  }
-
-  /** Reads as many rows as are on the screen, or one page more. Null when it was replaced. */
-  async function readRows(turn, wanted) {
-    const asked = question()
-    if (!asked) {
-      return empty('nothing_selected')
-    }
-    let found = null
-    let hasRestarted = false
-    for (;;) {
-      const cursor = found?.cursor
-      const answer = await read(turn, { ...asked, ...(cursor ? { cursor } : {}) })
-      if (!answer) {
-        return null
-      }
-      const isOld = answer.status === 'stale' || (cursor && answer.current === false)
-      if (isOld && !hasRestarted) {
-        // Pages of two approvals or two indexes don't fit together, so the list starts over once.
-        hasRestarted = true
-        found = null
-        continue
-      }
-      if (answer.status !== 'ok') {
-        return empty(answer.reason)
-      }
-      found = pageFrom(answer, found)
-      if (found.cursor === null || found.rows.length >= wanted) {
-        return found
-      }
-    }
-  }
-
-  /** Reads the requirement behind each open row of a step. */
-  async function readWhole(turn, rows) {
-    const whole = []
-    for (const row of rows) {
-      if (!opened.has(row.id)) {
-        whole.push(row)
-        continue
-      }
-      const { objectiveId, requirementId, scenarioId } = row
-      const answer = await read(turn, {
-        of: { objectiveId, requirementId, ...(scenarioId === null ? {} : { scenarioId }) }
-      })
-      if (!answer) {
-        return null
-      }
-      const found = answer.status === 'ok' ? obligationIn(answer, row) : null
-      const scope = { objectiveId, approvalRevision: answer.approvalRevision }
-      whole.push(
-        found
-          ? { ...row, whole: { ...found, scope } }
-          : { ...row, problem: gapText(answer.reason ?? 'requirement_unknown', t) }
-      )
-    }
-    return whole
-  }
-
-  async function readHistories(turn, rows) {
-    const known = new Set(
-      rows.flatMap((row) => (row.whole ?? row).links).map(({ linkId }) => linkId)
-    )
-    const histories = []
-    for (const linkId of openHistories) {
-      if (known.has(linkId)) {
-        const answer = await read(turn, { of: { linkId } })
-        if (!answer) {
-          return null
-        }
-        histories.push([linkId, answer.status === 'ok' ? answer.versions : []])
-      }
-    }
-    return histories
-  }
-
-  async function readPage(turn, wanted) {
-    if (!place().view) {
-      return empty('no_workspace')
-    }
-    const listed = await readObjectives(turn)
-    if (!listed) {
-      return null
-    }
-    const { objectives, objectivesLeft, gap } = listed
-    if (gap !== null || objectives.length === 0) {
-      return { ...empty(gap === null ? 'no_objectives' : gap), objectives }
-    }
-    if (!objectives.some(({ objectiveId }) => objectiveId === chosen)) {
-      chosen = preferred(objectives, place().view.workspaceId)
-    }
-    const found = await readRows(turn, wanted)
-    const rows = found && show === 'step' ? await readWhole(turn, found.rows) : found?.rows
-    const histories = rows ? await readHistories(turn, rows) : null
-    return histories && { ...found, rows, histories, objectives, objectivesLeft }
-  }
+  const readOpened = (read, shown) =>
+    readDetails(read, shown, { ...question, opened, openHistories, openReviews }, t)
 
   /** Reads everything on the screen again. False when a later request took over. */
-  async function load({ told = false, quiet = false, more = 0 } = {}) {
-    stop()
-    const turn = turns
+  async function load({ told = false, quiet = false, more = 0, sought = null } = {}) {
+    clearTimeout(moved)
+    const turn = nextTurn()
+    listing = turn
     if (!quiet) {
       view.busy(true)
     }
     if (told) {
       say(t('Loading…'))
     }
-    const next = await readPage(turn, (page?.rows.length ?? 0) + more)
+    const began = performance.now()
+    const next = await readList(turn, (page?.rows.length ?? 0) + more, sought)
     if (!next || turn !== turns) {
       return false
     }
+    listing = null
     view.busy(false)
+    ;({ chosen } = next)
+    const ended = performance.now()
+    const rest = Math.min(REST_FACTOR * (ended - began), MAX_REST_MS)
+    // What couldn't be read is worth another try as soon as anyone looks again.
+    restUntil = rest > MIN_REST_MS && next.gap === null ? ended + rest : 0
     if (!quiet || JSON.stringify(next) !== JSON.stringify(page)) {
       page = next
       render()
@@ -458,6 +363,24 @@ export function createRequirementList(
       say(emptyText(page) ?? t(text, { count: rows.length }))
     }
     return true
+  }
+
+  /** Reads only what was just opened. The rest of the screen stays as it was read. */
+  async function loadDetails() {
+    render()
+    if (listing === turns) {
+      // The list on its way was asked for without this.
+      void load()
+      return
+    }
+    const turn = nextTurn()
+    view.busy(true)
+    const next = await readOpened(readFor(turn), page)
+    if (next && turn === turns) {
+      view.busy(false)
+      page = next
+      render()
+    }
   }
 
   async function loadMore() {
@@ -484,6 +407,7 @@ export function createRequirementList(
     if (saved) {
       form = null
       opened.add(row.id)
+      linksChanged()
     }
     if (answer) {
       await load()
@@ -563,15 +487,35 @@ export function createRequirementList(
     )
   }
 
-  async function open({ focus }) {
+  async function open({ focus, sought = null }) {
     isOpen = true
     toggle.setAttribute('aria-expanded', 'true')
-    const loaded = load({ told: focus })
+    const loaded = load({ told: focus, sought })
     root.hidden = false
     if (focus) {
       root.querySelector('h2').focus()
     }
-    await loaded
+    return loaded
+  }
+
+  /** Opens the list at one approved scenario that another view names. */
+  async function reveal(scenario, back) {
+    const { objectiveId, scenarioId } = scenario
+    forget()
+    chosen = objectiveId
+    show = 'all'
+    returnFocus = back
+    if (!(await open({ focus: true, sought: scenario })) || page.gap !== null) {
+      return
+    }
+    const row = page.rows.find((one) => one.scenarioId === scenarioId)
+    if (chosen !== objectiveId || !row) {
+      say(gapText('scenario_unknown', t), true)
+      return
+    }
+    opened.add(row.id)
+    render()
+    view.focusOn(`row:${row.id}`)
   }
 
   toggle.addEventListener('click', () => (isOpen ? leave() : void open({ focus: true })))
@@ -588,8 +532,7 @@ export function createRequirementList(
     } else if (form) {
       closeForm()
     } else if (opened.has(row)) {
-      opened.delete(row)
-      render()
+      closeRow(row)
       view.focusOn(`row:${row}`)
     } else {
       leave()
@@ -598,6 +541,7 @@ export function createRequirementList(
 
   return {
     clear,
+    reveal: (scenario, back) => void reveal(scenario, back),
     /** Whether a project is open to ask about. */
     offer(is) {
       offer.hidden = !is
@@ -609,9 +553,17 @@ export function createRequirementList(
         void load()
       }
     },
+    /** The tree shows another comparison, or none any more. What was read about it isn't true here. */
+    comparisonMoved() {
+      if (isOpen && question && comparison() !== question.comparison) {
+        unlisted = new Set()
+        void load()
+      }
+    },
     /** Looks for a change without a word, and leaves a question alone that is still on its way. */
     recheck() {
-      if (isOpen && !request && !isSaving) {
+      const isReading = request !== null || listing === turns
+      if (isOpen && !isReading && !isSaving && performance.now() >= restUntil) {
         void load({ quiet: true })
       }
     },
@@ -623,7 +575,7 @@ export function createRequirementList(
       }
       moved = setTimeout(() => {
         // Someone who is writing keeps what they write, and the step that it is about.
-        if (!form && JSON.stringify(selected()?.of) !== askedOf) {
+        if (!form && JSON.stringify(selected()?.of) !== JSON.stringify(question.of)) {
           forget()
           void load()
         }

@@ -27,6 +27,7 @@
     "fileReferences.source": 1,
     "reviewNotes": 1,
     "approvedRequirements": 1,
+    "approvedRequirements.verdicts": 1,
     "panels.session": 1
   },
   "capabilities": [
@@ -96,6 +97,12 @@
         "version": 1,
         "handler": "consumers.read",
         "consumers": ["quirky.host", "quirky.ownership"]
+      },
+      {
+        "name": "find_verification_gaps",
+        "version": 1,
+        "handler": "verification.gaps",
+        "consumers": ["quirky.host"]
       },
       {
         "name": "index_pinned_tree",
@@ -172,6 +179,7 @@
         "title": "Read requirements and their links",
         "internal": true
       },
+      { "id": "explorer.gaps", "title": "Read what is not verified", "internal": true },
       { "id": "explorer.mapping", "title": "Suggest or decide a link", "internal": true }
     ],
     "panelCommands": [
@@ -194,6 +202,7 @@
       { "id": "explorer.context", "access": "project" },
       { "id": "explorer.changes", "access": "project" },
       { "id": "explorer.requirements", "access": "project" },
+      { "id": "explorer.gaps", "access": "project" },
       { "id": "explorer.mapping", "access": "project" }
     ]
   }

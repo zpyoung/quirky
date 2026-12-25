@@ -2,6 +2,7 @@ import type {
   BehaviorReviewState,
   BehaviorReviewUnavailable
 } from '../../shared/behavior-review/behavior-review'
+import { withRequirementText } from '../../shared/behavior-review/requirement-text'
 import type { SourceExcerpt } from '../../shared/behavior-review/source-excerpt'
 import type {
   GitReviewBehaviorParams,
@@ -104,7 +105,7 @@ export async function readReviewBehavior(
     version: 1,
     pinned: { provider: versions.provider, repoId, workspaceId, mode: comparison.mode, base, head },
     moved,
-    behavior: await host.reviews.read(request, host.reader, { start, retry })
+    behavior: withRequirementText(await host.reviews.read(request, host.reader, { start, retry }))
   }
 }
 

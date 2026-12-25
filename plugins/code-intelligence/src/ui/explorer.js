@@ -160,6 +160,9 @@ const failures = createFailureRun(
       const item = view.selected()
       return item ? failureQuestion(tree.ancestors(item), t) : null
     },
+    comparison: comparedHere,
+    showChange: (id) => void showListedChange(id),
+    showScenario: (scenario, back) => requirements.reveal(scenario, back),
     back: () => view.focusFirst()
   }
 )
@@ -174,13 +177,24 @@ const requirements = createRequirementList(
     say,
     sources,
     place: () => choice.current(),
+    comparison: comparedHere,
+    checkIndex: () => choice.check(),
     selected: () => {
       const item = view.selected()
       return item ? selectedCode(tree.ancestors(item), t) : null
     },
-    showPath: (start) => void showLinked(start)
+    showPath: (start) => void showLinked(start),
+    showChange,
+    linksChanged: () => failures.linksChanged()
   }
 )
+
+/** The comparison on the screen, whose later version is the chosen index. Null when there is none. */
+function comparedHere() {
+  const { context } = state
+  const { index } = choice.current()
+  return context?.compares && context.index.generationId === index?.generationId ? context.id : null
+}
 
 /** Where the selected path starts in the code, or the contract itself when nothing answers it. */
 function chosenPlace() {
@@ -258,6 +272,7 @@ async function recheck({ loading = false } = {}) {
       await readAgain()
     } else if (!gone) {
       requirements.recheck()
+      failures.recheck()
     }
   } finally {
     checking = false
@@ -534,6 +549,8 @@ function showQuery(query, { contextId = null, linked = null, place = null } = {}
       context = null
     }
     Object.assign(state, { query, cursor: null, context: context || null })
+    requirements.comparisonMoved()
+    failures.comparisonMoved()
     tree.follow(query.direction)
     clearResults()
     showParameters()
@@ -616,6 +633,31 @@ async function showLinked(start) {
     view.focusFirst()
     const [{ item }] = tree.visible()
     void tree.open(item)
+  }
+}
+
+/** Selects a change of the comparison. False when its list ends without it, and null when it can't tell. */
+async function showChange(id) {
+  const item = `change:${id}`
+  remember()
+  sources.close()
+  const isListed = await latest(async (isLatest) => {
+    while (!tree.get(item) && state.cursor) {
+      if (!(await loadPage(isLatest))) {
+        return null
+      }
+    }
+    return tree.get(item) !== null
+  })
+  if (isListed) {
+    view.select(item, { focus: true })
+  }
+  return isListed
+}
+
+async function showListedChange(id) {
+  if ((await showChange(id)) === false) {
+    say(t("This change isn't in the list of the comparison."), true)
   }
 }
 

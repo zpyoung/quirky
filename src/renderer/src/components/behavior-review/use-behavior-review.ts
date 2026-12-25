@@ -4,6 +4,7 @@ import {
   followBehaviorReview,
   type BehaviorReviewReader
 } from '../../../../shared/behavior-review/follow-behavior-review'
+import { withoutRequirements } from '../../../../shared/behavior-review/requirement-text'
 
 /**
  * Follows a comparison on its host. `key` names the versions on screen: an answer that comes back
@@ -27,8 +28,12 @@ export function useBehaviorReview<State extends BehaviorReviewState>({
     () =>
       key === null
         ? undefined
-        : followBehaviorReview(read, { start, retry: wanted }, (state) =>
-            setAnswer({ key, state })
+        : followBehaviorReview(
+            read,
+            { start, retry: wanted },
+            (state) => setAnswer({ key, state }),
+            () =>
+              setAnswer((known) => known && { ...known, state: withoutRequirements(known.state) })
           ),
     [asked.times, key, read, start, wanted]
   )

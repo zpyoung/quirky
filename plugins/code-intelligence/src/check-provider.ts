@@ -1,4 +1,8 @@
-import { behaviorInput } from './behavior/behavior-contract'
+import {
+  behaviorInput,
+  type BehaviorChange,
+  type BehaviorResult
+} from './behavior/behavior-contract'
 import { answerBehavior } from './behavior-provider'
 import {
   PROPOSER,
@@ -22,44 +26,67 @@ const COMPARE_MS = 4000
 
 type Functions = readonly FailureFrame['function'][]
 
-/** What an indexed baseline of the same workspace had otherwise in these functions. */
-async function changedSince(
-  context: IndexContext,
-  open: OpenIndex,
+/** The version that the caller already compares the index with, and the only files it compares. */
+export type ComparedWith = { generationId: string; paths?: readonly string[] | undefined }
+
+/** The base index of the same workspace, which nobody has to choose. */
+function baselineOf(
+  { store }: OpenIndex,
   projectKey: string,
-  { record }: PinnedIndex,
-  functions: Functions
-): Promise<CheckAnswer['changed']> {
-  const { source, within, id } = record
-  const [baseline] =
+  { source, within }: PinnedIndex['record']
+): ComparedWith | null {
+  const baseline =
     source.tree === 'base'
-      ? []
-      : open.store
+      ? undefined
+      : store
           .generationsOf(THIS_HOST, projectKey)
-          .filter(
+          .find(
             (one) =>
               one.source.tree === 'base' &&
               one.source.workspaceId === source.workspaceId &&
               one.within === within
           )
-  if (!baseline || functions.length === 0) {
-    return null
-  }
-  const compared = await answerBehavior(
-    context,
-    { ...open, budget: { elapsedMs: COMPARE_MS, ...open.budget } },
-    behaviorInput.parse({
-      before: { generationId: baseline.id },
-      after: { generationId: id },
-      paths: [...new Set(functions.map(({ path }) => path))],
-      depth: 1
-    })
+  return baseline ? { generationId: baseline.id } : null
+}
+
+/** What an earlier version had otherwise in these functions. */
+async function changedSince(
+  context: IndexContext,
+  open: OpenIndex,
+  { generationId, paths }: ComparedWith,
+  { record }: PinnedIndex,
+  functions: Functions
+): Promise<CheckAnswer['changed']> {
+  const compares = [...new Set(functions.map(({ path }) => path))].filter(
+    (path) => paths?.includes(path) ?? true
   )
-  if (!compared.before || compared.status === 'stale' || compared.status === 'unavailable') {
+  if (compares.length === 0) {
     return null
   }
+  const found: BehaviorChange[] = []
+  let compared: BehaviorResult
+  let cursor: string | null = null
+  // What is left out is counted, so every page is read. A comparison has 60 changes at most.
+  do {
+    compared = await answerBehavior(
+      context,
+      { ...open, budget: { elapsedMs: COMPARE_MS, ...open.budget } },
+      behaviorInput.parse({
+        before: { generationId },
+        after: { generationId: record.id },
+        paths: compares,
+        depth: 1,
+        ...(cursor === null ? {} : { cursor })
+      })
+    )
+    if (!compared.before || compared.status === 'stale' || compared.status === 'unavailable') {
+      return null
+    }
+    found.push(...compared.changes)
+    ;({ cursor } = compared)
+  } while (cursor !== null)
   const places = new Set(functions.map(({ path, symbol }) => `${path}#${symbol ?? ''}`))
-  const changes = compared.changes.flatMap((change): RelatedChange[] => {
+  const changes = found.flatMap((change): RelatedChange[] => {
     const { path, symbol } = change.capability
     const [cited] = change.after?.citations ?? []
     return places.has(`${path}#${symbol ?? ''}`)
@@ -79,7 +106,9 @@ async function changedSince(
   const { id: before, source: from, complete } = compared.before
   return {
     baseline: { id: before, source: from, complete },
-    changes: changes.slice(0, MAX_CHANGES)
+    changes: changes.slice(0, MAX_CHANGES),
+    omitted: Math.max(0, changes.length - MAX_CHANGES),
+    partial: compared.limits.length > 0
   }
 }
 
@@ -106,7 +135,8 @@ async function recordedRuns(
 export async function answerChecks(
   context: IndexContext,
   open: OpenIndex,
-  { results, ...question }: CheckInput
+  { results, ...question }: CheckInput,
+  comparedWith: ComparedWith | null = null
 ): Promise<CheckAnswer> {
   const { projectKey, index } = questionOf(context, open)
   const failure = await readWholeFailure(projectKey, failureInput.parse(question), index)
@@ -133,7 +163,8 @@ export async function answerChecks(
   const functions = failure.frames.map((frame) => frame.function)
   const tests = await relatedTests(functions, found, open)
   const runs = await recordedRuns(context, open, projectKey, found)
-  const changed = await changedSince(context, open, projectKey, found, functions)
+  const before = comparedWith ?? baselineOf(open, projectKey, found.record)
+  const changed = before && (await changedSince(context, open, before, found, functions))
   const coverage = coverageOf(tests, {
     results,
     runs,

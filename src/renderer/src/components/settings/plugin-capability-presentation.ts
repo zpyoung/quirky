@@ -123,7 +123,7 @@ export function pluginCapabilityDescription(
     case 'approvedRequirements:read':
       return translate(
         'auto.components.settings.PluginConsentDialog.capability.approvedRequirementsRead',
-        'Read the requirements you approved for objectives in approved projects. They can contain the whole brief or plan you gave. It never sees a proposal you haven’t approved, and can’t change or approve anything'
+        'Read the requirements you approved for objectives in approved projects. They can contain the whole brief or plan you gave. It also sees what independent reviews said about them, but not their evidence. It never sees a proposal you haven’t approved, and can’t change or approve anything'
       )
     case 'workspaceTabs:open':
       return translate(

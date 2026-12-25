@@ -2012,7 +2012,7 @@ One plugin can keep up to 100 notes in a workspace. Adding a note starts no agen
 
 `approvedRequirements@1` lets an API 2 worker read the requirements the owner approved for Heimdall
 objectives. Declare `approvedRequirements@1`, `projects@1` and `invocation@1` with
-`approvedRequirements:read` and `projects:read`. The two calls only read, so a read-only command can make
+`approvedRequirements:read` and `projects:read`. The calls only read, so a read-only command can make
 them. Nothing here approves, changes or starts anything.
 
 - `ctx.approvedRequirements.list({ projectKey, cursor })` returns up to 100 objectives, newest first, each
@@ -2035,6 +2035,31 @@ text or a path arrives as null.
 An unknown objective and one outside the grant fail alike, with `scope_denied`. In a repository that several
 projects use, only objectives that haven't ended and whose workspace still exists are listed. Each host
 answers for its own objectives.
+
+#### Verdicts
+
+`approvedRequirements.verdicts@1` extends `approvedRequirements@1`. It tells what Heimdall's independent
+reviews show about the workspace as it is now. A host without it refuses the manifest with
+`unsupported_contract`, and a call from a plugin that doesn't declare it fails the same way.
+
+`ctx.approvedRequirements.verdicts({ projectKey, objectiveId, requirementId })` returns one entry for each
+requirement of the approved revision, never paged. Leave out `requirementId` for all of them. With it, you
+get that one and `history`: up to 10 other reviews of it, newest first, and how many more there are.
+
+- `verdict` is `met`, `partial`, `missing` or `unverified`. Only `met` with `applicability: 'applies'` is a
+  current pass. Everything else is unproven, and `reasons` holds the verifier's codes for why.
+- `recorded` is what the review behind `evidenceId` said. Don't show it as a current result. When `late` is
+  true, files changed while that review ran, so it covers no version of them.
+- `planned` says whether a task covers the requirement. A task, a link or an unrelated green check never
+  shows that it is met.
+- `asOfMs` is when Heimdall began to read the files. Show it with every claim. `workspaceRead` is
+  `not_needed` when no review was ever recorded. After `timed_out` (12 seconds) or `failed`, nobody knows
+  whether a review still applies.
+
+Compare no digests yourself: `applicability` already covers the files, the approved text, the planned check,
+the reviewer's setup and the machine. The answer never holds the reviewer's words or evidence. The user can
+open those in Heimdall with the `evidenceId`. The call changes nothing, starts no review and asks for no
+correction.
 
 ### Workspace tabs
 
