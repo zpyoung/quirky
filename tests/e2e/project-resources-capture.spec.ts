@@ -9,6 +9,7 @@ import { getQuirkyProfileDirectory } from '../../src/main/quirky-profiles/profil
 import { DEFAULT_LOCAL_QUIRKY_PROFILE_ID } from '../../src/shared/quirky-profiles'
 import { runCompiledQuirkyCli } from './helpers/compiled-quirky-cli'
 import { buildFakeAgentCommandOverride } from './helpers/fake-agent-command-override'
+import { paintHiddenWindow } from './helpers/hidden-window-paint'
 import { chatComposer, chatSendButton, chatStopButton, chatView } from './helpers/native-chat-view'
 import {
   acceptInput,
@@ -156,9 +157,12 @@ async function openPageMenu(app: ElectronApplication, page: Page, worktreeId: st
     await expect
       .poll(async () => {
         if (!(await item.isVisible())) {
+          await paintHiddenWindow(page)
           await page
             .locator('webview:visible')
             .click({ button: 'right', position: { x: 80, y: 160 } })
+          // The open menu covers the page, so a second click before it shows would never land.
+          await item.waitFor({ timeout: 2_000 }).catch(() => undefined)
         }
         return item.isVisible()
       })
@@ -240,7 +244,9 @@ async function saveFromWorkspace(
     await expect(frame.locator('#review [role="alert"]')).toHaveText(
       'Tick the box to save a copy of this text.'
     )
-    await frame.getByLabel('Keep a copy of this text').setChecked(true)
+    const keep = frame.getByLabel('Keep a copy of this text')
+    await keep.dispatchEvent('click')
+    await expect(keep).toBeChecked()
     await frame.locator(nameField).fill('Cart failure')
     await frame.locator('#review [name="purpose"]').fill('Shows the wrong total')
     await capturePanel(page, frame, 'project-resources-capture-terminal')
