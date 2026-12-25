@@ -20,6 +20,7 @@ import {
   type OpenEvidence,
   type UserRequest
 } from './correction-request'
+import { journalAtTurnEnd } from './journal-at-turn-end'
 
 export type CheckPlanJournal = TurnObserverJournal &
   Pick<AgentSessionJournal, 'queuedMessages' | 'pendingSubmissions'>
@@ -211,10 +212,18 @@ export class CheckCorrections {
     return this.deps.records.settleCorrection(sessionId, operationId, state)
   }
 
-  /** `checklist` with how its request's correction went, or as `whileRunning` until its turn ends. */
-  withOutcome(sessionId: string, checklist: VerificationChecklist): VerificationChecklist {
+  /** `checklist` with how its request's correction went, or as `whileRunning` until its turn ends.
+   *  The request is the one that `turnItemId` worked on, or the newest. */
+  withOutcome(
+    sessionId: string,
+    checklist: VerificationChecklist,
+    turnItemId: string | null = null
+  ): VerificationChecklist {
     const journal = this.deps.journal(sessionId)
-    const request = journal && this.request(sessionId, journal)
+    const newest = journal && this.request(sessionId, journal)
+    const own = journal && this.request(sessionId, journalAtTurnEnd(journal, turnItemId))
+    // A later turn of the same request is its correction at work.
+    const request = own?.id === newest?.id ? newest : own
     if (!request) {
       return checklist
     }
@@ -268,7 +277,10 @@ export class CheckCorrections {
     }
   }
 
-  private request(sessionId: string, journal: CheckPlanJournal): UserRequest | null {
+  private request(
+    sessionId: string,
+    journal: Pick<CheckPlanJournal, 'visitItemsWithLinkage'>
+  ): UserRequest | null {
     return latestUserRequest(
       journal,
       this.deps.records.correctionIds(sessionId),

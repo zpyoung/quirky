@@ -59,6 +59,30 @@ async function claimSays(chat, ...expected) {
   })
 }
 
+/** The claim `id` in whichever row carries it. */
+const claimOf = (chat, id) =>
+  eventually(`the row of ${id}`, async () =>
+    (await checklists(chat)).map(({ claim }) => claim).find((claim) => claim?.id === id)
+  )
+/** The first request's claim of a pass that wasn't one, once the second request's check passed. */
+async function answeredClaim(chat) {
+  const [first] = await rowsOf(chat, 'turn')
+  const [failure, pass] = (await rowsOf(chat, 'tool-call'))
+    .filter(({ body }) => body.input?.command === CHECK.input.command)
+    .map((row) => idOf('run', row))
+  await claimSays(chat)
+  const claim = await claimOf(chat, idOf('turn', first))
+  const said = idOf('report', await lastCall(chat, 'present'))
+  assert.deepEqual(claim.reported, [{ item: UNIT, said: 'passed', evidence: said }])
+  const { to, evidence } = claim.later.at(-1)
+  assert.deepEqual([to, evidence], ['passed', [pass]])
+  return { claim, failure }
+}
+const stored = (chat, id) =>
+  eventually(`the record of ${id}`, async () =>
+    chat.database.prepare('SELECT 1 FROM journal_check_claims WHERE claim_id = ?').get(id)
+  )
+
 function stepsOf({ body }) {
   const at = body.messages.findLastIndex(
     ({ role, content }) =>
@@ -265,6 +289,98 @@ export const completionClaimCases = [
     }
   },
   {
+    title: 'a turn that adds nothing cuts no claim off from what comes after it',
+    files: LOCAL_ONLY,
+    async run(chat) {
+      const quiet = async () => {
+        const { checklist } = await currentRow(chat)
+        await ask(chat, bash('true'))
+        await stored(chat, await lastTurn(chat))
+        assert.deepEqual((await currentRow(chat)).checklist, checklist)
+      }
+      await ask(chat, write('fixed\n'), CHECK)
+      const passed = await claimSays(chat)
+      const pass = await lastRun(chat)
+      await quiet()
+      await ask(chat, write('broken\n'))
+      await claimSays(chat, `${UNIT} stale`)
+      const outdated = await claimOf(chat, passed.id)
+      assert.deepEqual(changes(outdated), [`${UNIT} passed stale`])
+      assert.deepEqual(outdated.later[0].evidence, [pass])
+
+      await ask(chat, CHECK)
+      const wrong = await claimSays(chat, `${UNIT} contradicted`)
+      const failure = await lastRun(chat)
+      await quiet()
+      await quiet()
+      await ask(chat, write('fixed again\n'), CHECK)
+      await claimSays(chat)
+      const answered = await claimOf(chat, wrong.id)
+      assert.deepEqual(answered.warnings, wrong.warnings)
+      assert.deepEqual(answered.warnings[0].verified, [failure])
+      assert.equal(answered.later[0].from, 'failed')
+      const { to, evidence } = answered.later.at(-1)
+      assert.deepEqual([to, evidence], ['passed', [await lastRun(chat)]])
+    }
+  },
+  {
+    title: 'a claim isn’t lost when the next request follows at once',
+    files: LOCAL_ONLY,
+    async run(chat) {
+      await ask(chat, write('broken\n'), CHECK, report('passed'))
+      await ask(chat, write('fixed\n'), CHECK)
+      const { claim, failure } = await answeredClaim(chat)
+      // A slow machine can't say any more whether the failure still held.
+      const known = claim.warnings[0].kind === 'contradicted'
+      assert.deepEqual(claim.warnings, [
+        {
+          item: UNIT,
+          kind: known ? 'contradicted' : 'unsupported',
+          reported: [claim.id, claim.reported[0].evidence],
+          observed: known ? [] : [failure],
+          verified: known ? [failure] : []
+        }
+      ])
+    }
+  },
+  {
+    title: 'a claim whose files the next request already changed is kept, and vouches for nothing',
+    files: LOCAL_ONLY,
+    async run(chat) {
+      const failed = chat.database.prepare(
+        `SELECT 1 FROM journal_check_results WHERE record LIKE '%"failed"%'`
+      )
+      const ended = async (count) =>
+        (await chat.turns()).filter(({ state }) => state === 'completed').length === count
+      await chat.send(
+        JSON.stringify({
+          steps: [write('broken\n'), CHECK, report('passed'), bash('sleep 0.5')]
+        }),
+        async () => failed.get() !== undefined
+      )
+      const release = chat.holdWorkspace()
+      await eventually('the end of the first request', () => ended(1))
+      await chat.send(JSON.stringify({ steps: [write('fixed\n'), CHECK] }), async () =>
+        (await rowsOf(chat, 'tool-call')).some(({ body }) => body.input?.content === 'fixed\n')
+      )
+      release()
+      await eventually('the end of the second request', () => ended(2))
+      const { claim, failure } = await answeredClaim(chat)
+      assert.deepEqual(claim.warnings, [
+        {
+          item: UNIT,
+          kind: 'unsupported',
+          reported: [claim.id, claim.reported[0].evidence],
+          observed: [failure],
+          verified: []
+        }
+      ])
+      const row = (await checklists(chat)).find((list) => list.claim?.id === claim.id)
+      assert.equal(row.items[0].reason, 'files_moved_on')
+      assert.equal(claim.later[0].from, 'unavailable')
+    }
+  },
+  {
     title: 'neither an unrelated pass, a lost record nor a new host clears a warning',
     files: { ...LOCAL_ONLY, 'bin/pnpm': '#!/bin/sh\necho 1 passed\n' },
     async run(chat) {
@@ -321,9 +437,10 @@ export const completionClaimCases = [
         bash('exit 3'),
         report('passed')
       )
+      const edited = await lastTurn(chat)
       const recorded = await eventually('the trace of the turn', async () => {
         const claim = (await currentRow(chat))?.checklist.claim
-        return claim?.trace.state === 'recorded' && claim
+        return claim?.id === edited && claim.trace.state === 'recorded' && claim
       })
       assert.deepEqual(kinds(recorded), [`${UNIT} stale`])
       assert.deepEqual(warned(recorded)[UNIT].observed, [first])

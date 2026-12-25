@@ -436,7 +436,11 @@ export async function openHost(
       BEGIN INSERT INTO proof_commands VALUES (NEW.params); END;`)
   const chats = []
   let workspace = project
-  const resolveWorkspacePath = async () => workspace
+  let workspaceHeld = Promise.resolve()
+  const resolveWorkspacePath = async () => {
+    await workspaceHeld
+    return workspace
+  }
   let checks
   let views
   const startObservers = () => {
@@ -547,6 +551,13 @@ export async function openHost(
       /** What a restarted Quirky does: it knows only what the last one stored. */
       restartChecks: startObservers,
       extensionFile,
+      /** Keeps this Quirky from reaching the workspace until the answer is called, as a slow disk
+       *  would. The program isn't held. */
+      holdWorkspace() {
+        const { promise, resolve } = Promise.withResolvers()
+        workspaceHeld = promise
+        return resolve
+      },
       /** The format of the model requests from the next start on. */
       speak,
       /** The chat's records on this host. */

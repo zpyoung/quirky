@@ -56,9 +56,9 @@ export async function openObservedChat(
       })
     observer = new CheckPlanObserver({
       service: chat.service,
-      withOutcome: (sessionId, checklist) => {
-        const shown = corrections.withOutcome(sessionId, checklist)
-        return claims?.follow(sessionId, checklist, shown) ?? shown
+      withOutcome: (sessionId, checklist, moment) => {
+        const shown = corrections.withOutcome(sessionId, checklist, moment.turnItemId)
+        return claims?.follow(sessionId, checklist, shown, moment) ?? shown
       },
       replaced: claims && ((sessionId, checklist) => claims.replaced(sessionId, checklist)),
       fence: () => 1,
@@ -161,6 +161,11 @@ export async function openObservedChat(
     /** What the journal is told from here on, no host sees. */
     hostGone: () => {
       hostGone = true
+    },
+    /** The same host is told of everything since in one go. */
+    hostBack: () => {
+      hostGone = false
+      observer.observe(CHAT, journal)
     },
     restart: async () => {
       hostGone = false

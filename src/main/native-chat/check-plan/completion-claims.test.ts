@@ -1,7 +1,7 @@
 import { afterEach, expect, it, vi } from 'vitest'
 import type { CompletionClaim } from '../../../shared/verification-checklist'
 import { closeProviderTimelineRigs } from '../agent-session-timeline/provider-timeline-assembler-test-support'
-import { CHAT, removeCheckPlanChats } from './check-plan-chat-test-support'
+import { CHAT, openCheckPlanChat, removeCheckPlanChats } from './check-plan-chat-test-support'
 import { evidenceId } from './evidence-id'
 import { itemIdOf, openObservedChat } from './observed-check-plan-chat-test-support'
 
@@ -115,6 +115,116 @@ it('keeps a claim as it was made and adds what became of its checks, also after 
     to: 'passed',
     evidence: [runId('check-3')]
   })
+})
+
+it('goes on linking changes to the claim that is shown while later turns add nothing', async () => {
+  const { work, claim, lists, chat } = await openClaimingChat()
+  const passed = await work({ write: 'edited\n', check: 'completed' })
+  const quiet = await work({})
+  expect(claim().id).toBe(passed)
+  const wrong = await work({ write: 'broken\n', check: 'failed' })
+  await work({})
+  await work({})
+  expect(claim().id).toBe(wrong)
+  await work({ write: 'fixed\n', check: 'completed' })
+
+  const changes = (id: string) =>
+    lists()
+      .find((list) => list.claim?.id === id)
+      ?.claim?.later.map(({ from, to, evidence }) => [from, to, ...evidence])
+  expect(changes(passed)).toEqual([['passed', 'failed', runId('check-3')]])
+  expect(changes(wrong)).toEqual([['failed', 'passed', runId('check-6')]])
+  // The turn without a row of its own is followed as well, in case CI answers for it.
+  expect(chat.records.claimUpdates(CHAT, quiet)).toMatchObject([{ from: 'passed', to: 'failed' }])
+})
+
+it('keeps a claim that is still shown, however many came since', async () => {
+  const { records } = openCheckPlanChat('folder')
+  const save = (id: string) =>
+    records.saveClaim(
+      CHAT,
+      {
+        id,
+        at: 1,
+        input: { kind: 'folder-manifest', id: 'files' },
+        requirements: { coverage: 'none', revision: null },
+        reported: [],
+        standings: []
+      },
+      ['turn:shown']
+    )
+  for (const id of [
+    'turn:shown',
+    'turn:quiet',
+    ...Array.from({ length: 60 }, (_, at) => `turn:${at}`)
+  ]) {
+    save(id)
+  }
+  expect(records.claim(CHAT, 'turn:shown')).not.toBeNull()
+  expect(records.claim(CHAT, 'turn:quiet')).toBeNull()
+})
+
+it('judges finished turns though later requests already changed what they left', async () => {
+  const { chat, append, turn, run, idle, lists, claim, hostGone, hostBack } =
+    await openClaimingChat()
+  const edit = (content: string, turnId: string) => {
+    chat.write('src/retry.ts', content)
+    const input = { path: 'src/retry.ts', content }
+    return append(
+      `edit-${turnId}`,
+      { kind: 'tool-call', name: 'write', input, state: 'completed' },
+      turnId
+    )
+  }
+  await turn('turn-1', 'running')
+  await edit('broken\n', 'turn-1')
+  await run('check-1', 'turn-1', undefined, 'failed')
+  await append(
+    'report-1',
+    {
+      kind: 'tool-call',
+      name: 'present',
+      input: { data: { checks: [{ id: 'unit', claim: 'passed' }] } },
+      state: 'completed'
+    },
+    'turn-1'
+  )
+  // The host learns of both ends and of what came after them all at once.
+  hostGone()
+  await turn('turn-1', 'completed')
+  await turn('turn-2', 'running')
+  await edit('broken again\n', 'turn-2')
+  await turn('turn-2', 'completed')
+  await turn('turn-3', 'running')
+  await edit('fixed\n', 'turn-3')
+  hostBack()
+  await idle()
+  const claimId = (turnId: string) => evidenceId('turn', itemIdOf(turnId))
+  const listOf = (turnId: string) => lists().find((list) => list.claim?.id === claimId(turnId))
+  for (const turnId of ['turn-1', 'turn-2']) {
+    expect(listOf(turnId)?.items[0]).toMatchObject({
+      status: 'unavailable',
+      reason: 'files_moved_on'
+    })
+    expect(listOf(turnId)?.claim?.warnings[0]).toMatchObject({
+      item: 'check:unit',
+      kind: 'unsupported',
+      observed: [runId('check-1')]
+    })
+  }
+  expect(listOf('turn-1')?.claim?.reported).toMatchObject([{ item: 'check:unit', said: 'passed' }])
+
+  await run('check-3', 'turn-3')
+  await turn('turn-3', 'completed')
+  expect(claim().id).toBe(claimId('turn-3'))
+  expect(kinds(claim())).toEqual(ALWAYS_OPEN)
+  for (const turnId of ['turn-1', 'turn-2']) {
+    const later = listOf(turnId)?.claim?.later
+    expect(later?.findLast(({ item }) => item === 'check:unit')).toMatchObject({
+      to: 'passed',
+      evidence: [runId('check-3')]
+    })
+  }
 })
 
 it('does not let another passing test, the agent’s report or its words clear a warning', async () => {

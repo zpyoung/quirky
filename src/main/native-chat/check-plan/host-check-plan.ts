@@ -151,8 +151,13 @@ export function createHostCheckPlan(deps: () => HostDeps) {
   })
   const observer = new CheckPlanObserver({
     service,
-    withOutcome: (sessionId, checklist) =>
-      claims.follow(sessionId, checklist, corrections.withOutcome(sessionId, checklist)),
+    withOutcome: (sessionId, checklist, moment) =>
+      claims.follow(
+        sessionId,
+        checklist,
+        corrections.withOutcome(sessionId, checklist, moment.turnItemId),
+        moment
+      ),
     replaced: (sessionId, checklist) => claims.replaced(sessionId, checklist),
     fence: (sessionId) => structuredAgentSessionConversationFence(deps().store, sessionId),
     canWrite: () => !deps().store.readOnly,

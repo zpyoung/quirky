@@ -14,6 +14,8 @@ import type { CheckPlanRecords } from './check-plan-records'
 import { claimWarnings } from './claim-warnings'
 import { saidBeside } from './checklist-revision'
 import { claimedWork, type ClaimedWork } from './completion-claim'
+import { journalAtTurnEnd } from './journal-at-turn-end'
+import { FILES_MOVED_ON } from './workspace-check-input'
 
 type CompletionClaimsDeps = {
   records: CheckPlanRecords
@@ -28,6 +30,9 @@ type CompletionClaimsDeps = {
   traceRetryMs?: number
 }
 
+/** Which turn a judgement is about, and the claims whose rows still say what becomes of them. */
+export type JudgedMoment = { turnItemId: string; shownClaims: string[] }
+
 const OFF: CompletionTrace = { state: 'off', evidence: [] }
 const TRACE_RETRIES = 5
 const TRACE_RETRY_MS = 2_000
@@ -38,26 +43,35 @@ export class CompletionClaims {
 
   constructor(private readonly deps: CompletionClaimsDeps) {}
 
-  /** What the chat's row says: `shown`, with the claim it stands against. `judged` holds what every
-   *  item really says, which `shown` can hold back. */
+  /** What the row of `turnItemId` says: `shown`, with the claim it stands against. `judged` holds
+   *  what every item really says, which `shown` can hold back. */
   async follow(
     sessionId: string,
     judged: VerificationChecklist,
-    shown: VerificationChecklist
+    shown: VerificationChecklist,
+    { turnItemId, shownClaims }: JudgedMoment
   ): Promise<VerificationChecklist> {
-    this.noteChanges(sessionId, judged)
-    const work = this.work(sessionId)
+    // A turn that adds nothing gets no row, so the claim that is shown can be older than the newest.
+    const newest = this.deps.records.newestClaim(sessionId)
+    for (const id of new Set([...shownClaims, ...(newest ? [newest.id] : [])])) {
+      this.noteChanges(sessionId, id, judged)
+    }
+    const work = this.work(sessionId, turnItemId)
     if (!work) {
       return shown
     }
-    this.deps.records.saveClaim(sessionId, {
-      id: work.id,
-      at: this.now(),
-      input: judged.input,
-      requirements: judged.requirements,
-      reported: work.reported,
-      standings: judged.items.map(({ id, status, reason }) => ({ item: id, status, reason }))
-    })
+    this.deps.records.saveClaim(
+      sessionId,
+      {
+        id: work.id,
+        at: this.now(),
+        input: judged.input,
+        requirements: judged.requirements,
+        reported: work.reported,
+        standings: judged.items.map(({ id, status, reason }) => ({ item: id, status, reason }))
+      },
+      shownClaims
+    )
     const said = await this.withWork(sessionId, work, shown)
     if (said.claim?.trace.state === 'incomplete') {
       this.askAgain(sessionId, work.id)
@@ -67,7 +81,7 @@ export class CompletionClaims {
 
   /** The same for a reader that must not leave anything behind. */
   async read(sessionId: string, shown: VerificationChecklist): Promise<VerificationChecklist> {
-    const work = this.work(sessionId)
+    const work = this.work(sessionId, null)
     return work ? this.withWork(sessionId, work, shown) : shown
   }
 
@@ -81,12 +95,16 @@ export class CompletionClaims {
     }
   }
 
-  private work(sessionId: string): ClaimedWork | null {
+  private work(sessionId: string, turnItemId: string | null): ClaimedWork | null {
     const journal = this.deps.journal(sessionId)
     const { records } = this.deps
     return (
       journal &&
-      claimedWork(journal, records.correctionIds(sessionId), records.localRunItems(sessionId))
+      claimedWork(
+        journalAtTurnEnd(journal, turnItemId),
+        records.correctionIds(sessionId),
+        records.localRunItems(sessionId)
+      )
     )
   }
 
@@ -112,10 +130,10 @@ export class CompletionClaims {
     return this.deps.records.claimUpdates(sessionId, claimId).slice(-CLAIM_LIST_LIMIT)
   }
 
-  /** A pass that went out of date, a late CI result or a recovery is added to the newest claim. */
-  private noteChanges(sessionId: string, { items }: VerificationChecklist): void {
+  /** A pass that went out of date, a late CI result or a recovery is added to the claim. */
+  private noteChanges(sessionId: string, claimId: string, { items }: VerificationChecklist): void {
     const { records } = this.deps
-    const claim = records.newestClaim(sessionId)
+    const claim = records.claim(sessionId, claimId)
     if (!claim) {
       return
     }
@@ -125,8 +143,11 @@ export class CompletionClaims {
     }
     const changed = items.flatMap((item: VerificationItem): CompletionUpdate[] => {
       const from = standing.get(item.id)
-      // A run in between is no result.
-      return from === undefined || from === item.status || item.status === 'pending'
+      // A run in between is no result, and neither are files that couldn't be read in time.
+      return from === undefined ||
+        from === item.status ||
+        item.status === 'pending' ||
+        item.reason === FILES_MOVED_ON
         ? []
         : [
             {

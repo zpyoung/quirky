@@ -56,7 +56,7 @@ type CheckPlanBaseline = {
   policyText: string | null
   workspace: WorkspaceCheckInput
 }
-export type StoredCheckPlan = {
+type StoredCheckPlan = {
   baseline: CheckPlanBaseline
   /** The last approved requirements a source gave, and when that revision first came. */
   requirements: ApprovedRequirements | null
@@ -91,7 +91,7 @@ export type StoredCorrection = {
 }
 
 /** What an agent claimed by finishing a turn, and how each check stood then. Never rewritten. */
-export type StoredClaim = Pick<CompletionClaim, 'id' | 'reported'> & {
+type StoredClaim = Pick<CompletionClaim, 'id' | 'reported'> & {
   at: number
   input: VerificationChecklist['input']
   requirements: VerificationChecklist['requirements']
@@ -178,8 +178,16 @@ export class CheckPlanRecords {
     return row ? JSON.parse(String(row.claim)) : null
   }
 
-  /** Keeps the first record of a claim, whatever is known later. */
-  saveClaim(sessionId: string, claim: StoredClaim): void {
+  claim(sessionId: string, claimId: string): StoredClaim | null {
+    const row = this.db()
+      ?.prepare('SELECT claim FROM journal_check_claims WHERE session_id=? AND claim_id=?')
+      .get(sessionId, claimId)
+    return row ? JSON.parse(String(row.claim)) : null
+  }
+
+  /** Keeps the first record of a claim, whatever is known later. Those in `shown` stay however
+   *  many came since, because their rows still say what becomes of them. */
+  saveClaim(sessionId: string, claim: StoredClaim, shown: readonly string[]): void {
     const db = this.db()
     const isNew = db
       ?.prepare(
@@ -191,8 +199,9 @@ export class CheckPlanRecords {
     }
     db?.prepare(
       `DELETE FROM journal_check_claims WHERE session_id=? AND rowid NOT IN
-       (SELECT rowid FROM journal_check_claims WHERE session_id=? ORDER BY rowid DESC LIMIT ?)`
-    ).run(sessionId, sessionId, CLAIMS_PER_CHAT)
+       (SELECT rowid FROM journal_check_claims WHERE session_id=? ORDER BY rowid DESC LIMIT ?)
+       AND claim_id NOT IN (SELECT value FROM json_each(?))`
+    ).run(sessionId, sessionId, CLAIMS_PER_CHAT, JSON.stringify(shown))
     db?.prepare(
       `DELETE FROM journal_check_claim_updates WHERE session_id=? AND claim_id NOT IN
        (SELECT claim_id FROM journal_check_claims WHERE session_id=?)`
