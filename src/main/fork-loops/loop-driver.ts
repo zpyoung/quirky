@@ -520,6 +520,7 @@ export class LoopDriver {
       error
     })
     this.objective.iterationEnded(
+      { n: ctx.n, attempt: ctx.attempt },
       settlement.kind === 'settled' ? settlement.lastAssistantMessage : undefined
     )
     const usageLimit = stopped ? null : tools.readUsageLimit(ctx.loop.agent)

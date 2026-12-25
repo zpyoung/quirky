@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { decideAdaptive } from '../../shared/fork-loops/adaptive-decision'
 import { decisionInputFromBasis } from '../../shared/fork-loops/adaptive-decision-record'
 import type { AdaptiveLoopConfig, LoopObjective } from '../../shared/fork-loops/adaptive-objective'
-import type { CheckOutcome, LoopConfig } from '../../shared/fork-loops/loop-types'
+import type { CheckOutcome, EvaluatorVerdict, LoopConfig } from '../../shared/fork-loops/loop-types'
 import {
   closeHarnessDatabases,
   createHarness,
@@ -293,6 +293,190 @@ describe('adaptive loops on the host', () => {
       value: { kind: 'fail' }
     })
     expect(replay(after)).toEqual(decisions(after).map(({ explanation }) => explanation))
+  })
+})
+
+// a loop that never settles must fail its test, not hang it
+const BOUNDED = { maxIterations: 8 }
+
+/** What the service does when a person resumes a paused loop. */
+async function resume(h: Harness, caps: LoopConfig['caps'] = BOUNDED) {
+  const { config } = h.row()
+  // attempts made before the resume must not count after it
+  h.state.clock += 1000
+  h.store.updateLoop('loop-1', { state: 'running', pauseReason: null, config: { ...config, caps } })
+  h.driver.resume()
+  await h.driver.whenIdle()
+}
+
+describe('an evaluator signal', () => {
+  const MET: EvaluatorVerdict = { verdict: 'met', reason: 'ok' }
+  const NOT_MET: EvaluatorVerdict = { verdict: 'not-met', reason: 'no docs' }
+  const docs = {
+    id: 'docs',
+    required: true,
+    runWhen: 'every-iteration' as const,
+    probe: { kind: 'evaluator' as const, condition: 'the docs are written' }
+  }
+  const judged = adaptiveConfig(
+    adaptive({ kind: 'complete', signals: [...complete.signals, docs] }),
+    { caps: { maxIterations: 1 } }
+  )
+
+  function judgedHarness(options: Parameters<typeof createHarness>[0] = {}) {
+    const workspace = { tree: 'zero' }
+    const h = createHarness({ config: judged, tree: () => workspace.tree, ...options })
+    const work = (tree: string) => () => {
+      workspace.tree = tree
+      return { kind: 'settled' as const, settledAt: h.state.clock }
+    }
+    return { h, workspace, work }
+  }
+
+  const docsObservations = (h: Harness) =>
+    h.store.listObservations('loop-1').filter(({ signalId }) => signalId === 'docs')
+
+  it('does not judge a workspace edited since the iteration, and asks for another one', async () => {
+    const { h, workspace, work } = judgedHarness({ checks: [FAIL, PASS, PASS] })
+    h.steps.push(work('one'), work('two'))
+    await h.run()
+    expect(h.row().pauseReason).toBe('cap-iterations')
+    expect(h.tools.evaluate).toHaveBeenCalledTimes(1)
+
+    workspace.tree = 'tests fixed, docs reverted'
+    await resume(h, { maxIterations: 1 })
+    expect(h.row()).toMatchObject({ state: 'paused', pauseReason: 'cap-iterations' })
+    expect(h.row().pauseDetail).toContain('docs unavailable (the workspace may have changed')
+    expect(h.tools.evaluate).toHaveBeenCalledTimes(1)
+    expect(docsObservations(h).at(-1)).toMatchObject({
+      input: 'tree:tests fixed, docs reverted',
+      value: { kind: 'unknown' },
+      reliability: 'unavailable'
+    })
+
+    await resume(h)
+    expect(h.prompts).toHaveLength(2)
+    expect(h.row().state).toBe('completed')
+    expect(h.tools.evaluate).toHaveBeenCalledTimes(2)
+  })
+
+  it.each(['git', 'folder'] as const)(
+    'gives a person another iteration after every edit of a %s workspace',
+    async (workspaceKind) => {
+      const { h, workspace, work } = judgedHarness({ workspace: workspaceKind })
+      h.tools.evaluate.mockResolvedValue(NOT_MET)
+      h.steps.push(...[1, 2, 3, 4, 5].map((n) => work(`iteration ${n}`)))
+      await h.run()
+      for (const n of [2, 3, 4, 5]) {
+        workspace.tree = `edit ${n}`
+        await resume(h, { maxIterations: n })
+        expect(h.row().pauseReason).toBe('cap-iterations')
+        expect(h.prompts).toHaveLength(n)
+      }
+      expect(h.tools.evaluate).toHaveBeenCalledTimes(5)
+    }
+  )
+
+  it('gives another iteration when nothing was ever judged before the edits', async () => {
+    const { h, workspace, work } = judgedHarness({ config: { ...judged, caps: BOUNDED } })
+    for (const n of [1, 2, 3, 4]) {
+      h.steps.push(() => {
+        // the person answers by editing, so no iteration is measured as it was left
+        h.driver.requestPause()
+        return work(`iteration ${n}`)()
+      })
+    }
+    await h.run()
+    for (const n of [2, 3, 4]) {
+      workspace.tree = `edit ${n}`
+      await resume(h)
+      expect(h.row().pauseReason).toBe('user')
+      expect(h.prompts).toHaveLength(n)
+    }
+    expect(h.tools.evaluate).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    ['is unchanged', 'one'],
+    ['differs only in the notes and log of the loop', 'one, logged']
+  ])('still judges after a restart when the workspace %s', async (_, treeAtRestart) => {
+    const before = judgedHarness()
+    before.h.steps.push(() => {
+      before.h.driver.requestPause()
+      return before.work('one')()
+    })
+    await before.h.run()
+    expect(before.h.tools.evaluate).not.toHaveBeenCalled()
+
+    const after = judgedHarness({
+      database: before.h.database,
+      diffFiles: ['.quirky/loops/fix-tests-1/log.md']
+    })
+    after.workspace.tree = treeAtRestart
+    await resume(after.h)
+    expect(after.h.tools.evaluate).toHaveBeenCalledTimes(1)
+    expect(after.h.prompts).toEqual([])
+    expect(after.h.row().state).toBe('completed')
+  })
+
+  it('is not asked when a check of the same round rewrote the workspace', async () => {
+    const { h, workspace, work } = judgedHarness({ config: { ...judged, caps: BOUNDED } })
+    h.steps.push(work('one'), () => ({ kind: 'settled', settledAt: h.state.clock }))
+    h.tools.runCheck.mockImplementation(async () => {
+      workspace.tree = 'one, formatted'
+      return PASS
+    })
+    await h.run()
+    expect(h.row().state).toBe('completed')
+    expect(h.prompts).toHaveLength(2)
+    expect(h.tools.evaluate).toHaveBeenCalledTimes(1)
+  })
+
+  it('judges a folder only for the session its iteration ended in', async () => {
+    const { h } = judgedHarness({ workspace: 'folder', checks: [FAIL, PASS, PASS] })
+    h.tools.evaluate.mockResolvedValue(MET)
+    await h.run()
+    expect(docsObservations(h).map(({ value }) => value.kind)).toEqual(['pass'])
+
+    await resume(h)
+    expect(docsObservations(h).map(({ value }) => value.kind)).toEqual([
+      'pass',
+      'unknown',
+      'unknown',
+      'pass'
+    ])
+    expect(h.prompts).toHaveLength(2)
+    expect(h.tools.evaluate).toHaveBeenCalledTimes(2)
+    expect(h.row().state).toBe('completed')
+  })
+
+  it('pauses for a constraint it cannot measure even while the evaluator awaits an iteration', async () => {
+    const { h, workspace, work } = judgedHarness({
+      config: adaptiveConfig(
+        adaptive(
+          { kind: 'complete', signals: [docs] },
+          {
+            constraints: [
+              { id: 'smoke', probe: { kind: 'command', command: 'smoke', timeoutSeconds: 60 } }
+            ]
+          }
+        ),
+        { caps: { maxIterations: 2 } }
+      )
+    })
+    h.tools.runCheck.mockResolvedValue({ ...FAIL, exitCode: 127 })
+    h.steps.push(work('one'), work('two'), work('three'))
+    await h.run()
+    expect(h.row().pauseReason).toBe('cap-iterations')
+    await resume(h)
+    expect(h.prompts).toHaveLength(3)
+    expect(h.row().pauseReason).toBe('measurement-unavailable')
+
+    workspace.tree = 'edited'
+    await resume(h)
+    expect(h.row().pauseReason).toBe('measurement-unavailable')
+    expect(h.row().pauseDetail).toContain('smoke unavailable')
+    expect(h.prompts).toHaveLength(3)
   })
 })
 

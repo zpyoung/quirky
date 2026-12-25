@@ -18,7 +18,7 @@ import {
 import { LIMIT_RESET_GRACE_MS } from '../../shared/fork-loops/loop-decision-rules'
 import type { IterationEvidence } from '../../shared/fork-loops/loop-types'
 import { structuralValuesEqual } from '../../shared/structural-value-equality'
-import type { StoredLoop } from './loop-database'
+import type { StoredIteration, StoredLoop } from './loop-database'
 import type { LoopDriverDeps, LoopTargets } from './loop-driver-types'
 import { isLoopFile } from './loop-iteration-evidence'
 import { claimQueueItem } from './loop-queue-claim'
@@ -28,6 +28,7 @@ const TREE_INPUT = 'tree:'
 const WORKSPACE_UNREADABLE = 'the workspace state could not be read'
 const CHANGED_FILES_SHOWN = 3
 
+type Attempt = Pick<StoredIteration, 'n' | 'attempt'>
 type InputIdentity = { id: string | null; changedFiles: string[] }
 
 /**
@@ -41,6 +42,8 @@ export class LoopObjectiveRunner {
   private input: string | null | undefined = undefined
   /** Stands in for a tree id in a folder, where nothing can prove a later state is the same. */
   private folderInput = ''
+  /** The attempt that left `folderInput` behind; null when a start or resume renewed it. */
+  private folderLeftBy: Attempt | null = null
   private lastAssistantMessage: string | undefined = undefined
   /** Read once per round: a waiting loop decides every second, and only this runner adds any. */
   private recorded: LoopObservation[] | null = null
@@ -57,12 +60,12 @@ export class LoopObjectiveRunner {
     this.attemptsSince = this.now()
     this.lastAssistantMessage = undefined
     this.usageLimit = null
-    this.workspaceMayHaveChanged()
+    this.workspaceMayHaveChanged(null)
   }
 
-  iterationEnded(lastAssistantMessage: string | undefined): void {
+  iterationEnded(attempt: Attempt, lastAssistantMessage: string | undefined): void {
     this.lastAssistantMessage = lastAssistantMessage
-    this.workspaceMayHaveChanged()
+    this.workspaceMayHaveChanged(attempt)
   }
 
   /** Decides, and files and publishes the explanation when it differs from the last one. */
@@ -128,6 +131,10 @@ export class LoopObjectiveRunner {
       objectiveRevision: loop.objective.revision,
       iteration: settledIterationsOf(store.listIterations(this.loopId), scope).at(-1) ?? null,
       lastAssistantMessage: this.lastAssistantMessage,
+      isAsLeftBy: async (iteration) =>
+        (await this.isAsLeftBy(iteration, before.id, targets)) &&
+        // an earlier check of this round may have written files, which would discard the verdict
+        (await this.readInput(targets, before.id)).id === before.id,
       input: before.id,
       targets,
       tools,
@@ -203,9 +210,10 @@ export class LoopObjectiveRunner {
     return this.deps.targets(loop.worktreeId).catch(() => null)
   }
 
-  private workspaceMayHaveChanged(): void {
+  private workspaceMayHaveChanged(leftBy: Attempt | null): void {
     this.input = undefined
     this.folderInput = `session:${randomUUID()}`
+    this.folderLeftBy = leftBy
   }
 
   private async measureInput(): Promise<string | null> {
@@ -230,16 +238,56 @@ export class LoopObjectiveRunner {
       return { id: null, changedFiles: [] }
     }
     const id = `${TREE_INPUT}${tree.treeId}`
-    if (known === null || known === id || !known.startsWith(TREE_INPUT)) {
+    if (known === null || !known.startsWith(TREE_INPUT)) {
       return { id, changedFiles: [] }
     }
-    const diff = await this.deps.tools.diffTrees(
-      { treeId: known.slice(TREE_INPUT.length), headSha: null },
-      tree,
+    const changedFiles = await this.changedFiles(
+      known.slice(TREE_INPUT.length),
+      tree.treeId,
       workspace
     )
-    const changedFiles = diff?.files.filter((file) => !isLoopFile(file)) ?? []
-    return { id: diff && changedFiles.length === 0 ? known : id, changedFiles }
+    return { id: changedFiles?.length === 0 ? known : id, changedFiles: changedFiles ?? [] }
+  }
+
+  /** Whether `input` is the workspace as `iteration` left it, as far as this host can tell. */
+  private async isAsLeftBy(
+    iteration: StoredIteration,
+    input: string | null,
+    targets: LoopTargets | null
+  ): Promise<boolean> {
+    if (!targets || input === null) {
+      return false
+    }
+    if (!input.startsWith(TREE_INPUT)) {
+      const leftBy = this.folderLeftBy
+      return leftBy?.n === iteration.n && leftBy.attempt === iteration.attempt
+    }
+    const changedFiles =
+      iteration.treeAfter === null
+        ? null
+        : await this.changedFiles(
+            iteration.treeAfter,
+            input.slice(TREE_INPUT.length),
+            targets.workspace
+          )
+    return changedFiles?.length === 0
+  }
+
+  /** What differs between two trees besides the loop's own notes and log; null when unmeasured. */
+  private async changedFiles(
+    before: string,
+    after: string,
+    workspace: LoopTargets['workspace']
+  ): Promise<string[] | null> {
+    if (before === after) {
+      return []
+    }
+    const diff = await this.deps.tools.diffTrees(
+      { treeId: before, headSha: null },
+      { treeId: after, headSha: null },
+      workspace
+    )
+    return diff && diff.files.filter((file) => !isLoopFile(file))
   }
 }
 

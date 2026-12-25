@@ -763,6 +763,7 @@ describe('LoopService adaptive objectives', () => {
     h.store.updateIteration('loop-seed', 1, 0, {
       endedAt: 2,
       endReason: 'settled',
+      treeAfter: 'same',
       protectedPathHits: ['.env']
     })
     await h.service.resume('loop-seed')

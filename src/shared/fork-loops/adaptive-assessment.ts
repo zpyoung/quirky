@@ -5,7 +5,12 @@ import type {
   ImproveObjective
 } from './adaptive-objective'
 import { DEFAULT_CONFIRM_READINGS, OBJECTIVE_METRIC_ID } from './adaptive-objective'
-import type { ObjectiveReading, ProgressVerdict, UnmetItem } from './adaptive-observation'
+import {
+  JUDGED_WORKSPACE_CHANGED,
+  type ObjectiveReading,
+  type ProgressVerdict,
+  type UnmetItem
+} from './adaptive-observation'
 import {
   canRetry,
   constraintEvidence,
@@ -75,16 +80,20 @@ export function describeUnmet(unmet: readonly UnmetItem[]): string {
     .join('; ')
 }
 
-/** Something could not be measured and nothing failed, so the agent has nothing to fix. */
-function isUnreadable(statuses: readonly EvidenceStatus[]): boolean {
-  return statuses.includes('unavailable') && !statuses.includes('failed')
-}
+type SignalEvidence = { status: EvidenceStatus; detail?: string }
 
-function constraintStatuses(
-  group: EvidenceGroup,
-  constraints: readonly HardConstraint[]
-): EvidenceStatus[] {
-  return constraints.map((constraint) => constraintEvidence(group, constraint).status)
+/**
+ * Why evidence without a failure settles nothing: it could not be measured, or only an evaluator is
+ * missing and another iteration gives it something to judge.
+ */
+function evidenceGap(evidence: readonly SignalEvidence[]): 'unreadable' | 'unjudged' | null {
+  const missing = evidence.filter(({ status }) => status === 'unavailable')
+  if (missing.length === 0 || evidence.some(({ status }) => status === 'failed')) {
+    return null
+  }
+  return missing.every(({ detail }) => detail === JUDGED_WORKSPACE_CHANGED)
+    ? 'unjudged'
+    : 'unreadable'
 }
 
 /**
@@ -95,20 +104,19 @@ function constraintStatuses(
 function recentRun(
   evidence: ScopeEvidence,
   outcomes: ReadonlyMap<EvidenceGroup, GroupOutcome>,
-  statusesOf: (group: EvidenceGroup) => EvidenceStatus[]
+  evidenceIn: (group: EvidenceGroup) => SignalEvidence[]
 ): { stalled: boolean; unreadable: boolean } {
   const recent = latestIterationGroups(evidence, LOOP_NO_PROGRESS_ITERATIONS).map((group) => ({
     outcome: group ? outcomes.get(group) : undefined,
-    unreadable: group !== null && isUnreadable(statusesOf(group))
+    gap: group && evidenceGap(evidenceIn(group))
   }))
   const full = recent.length === LOOP_NO_PROGRESS_ITERATIONS
   return {
     stalled:
-      (full &&
-        recent.every(({ outcome, unreadable }) => outcome?.advanced === false && !unreadable)) ||
+      (full && recent.every(({ outcome, gap }) => outcome?.advanced === false && gap === null)) ||
       (recent.every(({ outcome }) => outcome === undefined) &&
         isNoProgress(evidence.settled, null)),
-    unreadable: full && recent.every(({ unreadable }) => unreadable)
+    unreadable: full && recent.every(({ gap }) => gap === 'unreadable')
   }
 }
 
@@ -176,8 +184,8 @@ export function assessComplete(
   ]
   const outcomes = completeOutcomes(evidence.groups, required)
   const { stalled, unreadable } = recentRun(evidence, outcomes, (group) => [
-    ...required.map(({ id }) => signalEvidence(group, id).status),
-    ...constraintStatuses(group, constraints)
+    ...required.map(({ id }) => signalEvidence(group, id)),
+    ...constraints.map((constraint) => constraintEvidence(group, constraint))
   ])
   const passing = required.length - unmetSignals.length
   const summary = `${passing} of ${required.length} required signals pass`
@@ -302,8 +310,8 @@ export function assessImprove(
     ...unmetConstraints(current, constraints)
   ]
   const { stalled, unreadable } = recentRun(evidence, outcomes, (group) => [
-    ...(outcomes.get(group)?.verdict === 'unknown' ? (['unavailable'] as const) : []),
-    ...constraintStatuses(group, constraints)
+    ...(outcomes.get(group)?.verdict === 'unknown' ? [{ status: 'unavailable' as const }] : []),
+    ...constraints.map((constraint) => constraintEvidence(group, constraint))
   ])
   const describe = (name: string, reading: ObjectiveReading | null): string =>
     reading ? `${name} ${reading.value} ${unit}` : `${name} unknown`

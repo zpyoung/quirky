@@ -2,7 +2,11 @@ import { describe, expect, it } from 'vitest'
 import { decideAdaptive } from './adaptive-decision'
 import type { AdaptiveLoopConfig, HardConstraint, LoopObjective } from './adaptive-objective'
 import { reviseObjective } from './adaptive-objective'
-import type { LoopObservation, ObservationValue } from './adaptive-observation'
+import {
+  JUDGED_WORKSPACE_CHANGED,
+  type LoopObservation,
+  type ObservationValue
+} from './adaptive-observation'
 import type { AdaptiveDecisionContext, DecideNextInput } from './loop-decision-rules'
 import type { IterationRecord, LoopConfig, ParsedMarker } from './loop-types'
 
@@ -376,6 +380,29 @@ describe('a constraint that cannot be measured', () => {
       w.iterate(input).observe(values).observe(values)
     }
     expect(w.decide().action).toMatchObject(START_ITERATION)
+  })
+})
+
+describe('an evaluator whose workspace moved on', () => {
+  const unjudged: ObservationValue = { kind: 'unknown', reason: JUDGED_WORKSPACE_CHANGED }
+
+  it.each([
+    ['is all that is missing', PASS, START_ITERATION],
+    ['is missing beside a failed constraint', FAIL, { kind: 'pause', reason: 'no-progress' }],
+    [
+      'is missing beside an unmeasurable constraint',
+      UNKNOWN,
+      { kind: 'pause', reason: 'measurement-unavailable' }
+    ]
+  ])('decides what follows when it %s', (_, constraint, action) => {
+    const w = world(complete, { constraints: [smoke] })
+      .iterate('tree:0')
+      .observe({ ...allPass, docs: FAIL, smoke: PASS })
+    for (const input of ['tree:1', 'tree:2', 'tree:3']) {
+      const values = { ...allPass, docs: unjudged, smoke: constraint }
+      w.iterate(input).observe(values).observe(values)
+    }
+    expect(w.decide().action).toMatchObject(action)
   })
 })
 
