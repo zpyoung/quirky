@@ -1,6 +1,7 @@
 import { mkdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
+import { PRESETS_V10 } from './preset-schema'
 
 const SCHEMA_V1 = `
 CREATE TABLE IF NOT EXISTS resources (
@@ -293,6 +294,50 @@ CREATE TABLE homes (
 ) STRICT;
 `
 
+const STARTS_V9 = `
+CREATE TABLE starts (
+  host_id TEXT NOT NULL,
+  project_key TEXT NOT NULL,
+  id TEXT NOT NULL,
+  target TEXT NOT NULL CHECK (target IN ('task', 'investigation', 'loop', 'workstream')),
+  summary TEXT NOT NULL,
+  place_name TEXT NOT NULL,
+  subject TEXT NOT NULL,
+  payload TEXT,
+  digest TEXT NOT NULL,
+  expires_at INTEGER NOT NULL,
+  status TEXT NOT NULL CHECK (status IN
+    ('draft', 'sending', 'unknown', 'opened', 'applied', 'refused', 'canceled')),
+  sent_at INTEGER,
+  reference TEXT,
+  worker TEXT CHECK (worker IN ('pending', 'started', 'not_started', 'stopped', 'unknown')),
+  prompt TEXT CHECK (prompt IN ('sent', 'missed', 'unconfirmed')),
+  reason TEXT,
+  created_at INTEGER NOT NULL,
+  updated_at INTEGER NOT NULL,
+  PRIMARY KEY (host_id, project_key, id),
+  UNIQUE (host_id, project_key, digest)
+) STRICT;
+CREATE INDEX starts_newest ON starts(host_id, project_key, created_at DESC, id DESC);
+
+CREATE TABLE start_resources (
+  host_id TEXT NOT NULL,
+  project_key TEXT NOT NULL,
+  start_id TEXT NOT NULL,
+  resource_id TEXT NOT NULL,
+  revision INTEGER NOT NULL,
+  binding_revision INTEGER NOT NULL,
+  listed INTEGER NOT NULL DEFAULT 0,
+  PRIMARY KEY (host_id, project_key, start_id, resource_id),
+  FOREIGN KEY (host_id, project_key, start_id)
+    REFERENCES starts(host_id, project_key, id) ON DELETE CASCADE,
+  FOREIGN KEY (host_id, project_key, resource_id)
+    REFERENCES resources(host_id, project_key, id) ON DELETE CASCADE
+) STRICT;
+CREATE INDEX start_resources_of_resource
+  ON start_resources(host_id, project_key, resource_id);
+`
+
 /** Step `n` upgrades version `n`. A released step never changes, because it has already run. */
 const UPGRADES = [
   SCHEMA_V1,
@@ -302,7 +347,9 @@ const UPGRADES = [
   CAPTURES_V5,
   ASSOCIATIONS_V6,
   BINDINGS_V7,
-  HOMES_V8
+  HOMES_V8,
+  STARTS_V9,
+  PRESETS_V10
 ]
 
 export type StoreScope = { db: DatabaseSync; projectKey: string; now: () => number }

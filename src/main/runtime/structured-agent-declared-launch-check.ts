@@ -100,6 +100,7 @@ export async function checkDeclaredAgentLaunch(input: {
   startUnder: (approved: ApprovedPluginAgent) => DeclaredProgramStart
   /** How a program that runs on a runtime of the host's is started; absent, it starts itself. */
   command?: (path: string, args: readonly string[]) => { program: string; args: string[] }
+  onSupported?: (version: string) => void
 }): Promise<DeclaredLaunchRefusal | null> {
   const declared = checkDeclaredProgram(input.approved)
   if ('refusal' in declared) {
@@ -129,6 +130,7 @@ export async function checkDeclaredAgentLaunch(input: {
   }
   const found = readDeclaredAgentVersion(`${result.stdout}\n${result.stderr}`, version.label)
   if (found !== null && satisfiesDeclaredVersionRange(found, version.supported)) {
+    input.onSupported?.(found)
     return null
   }
   if (found === null && result.code !== 0 && !result.outputTruncated) {

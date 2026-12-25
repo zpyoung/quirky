@@ -3,6 +3,7 @@ import { subjectReferenceSchema, type Association, type AssociationTarget } from
 import { requireSubject } from './association-commands'
 import type { Collection } from './collection'
 import { forPairedReader, readableBy } from './paired-text'
+import type { Stores } from './project-stores'
 import { ReferenceRefusal } from './reference-refusal'
 import type { ResourceEntry } from './resource-entry'
 import {
@@ -12,8 +13,7 @@ import {
   pageInput,
   providedRead,
   providedWrite,
-  type Command,
-  type Stores
+  type Command
 } from './scoped-command'
 import { fold, wordsOf } from './search-text'
 import { healthForReader } from './source-health'

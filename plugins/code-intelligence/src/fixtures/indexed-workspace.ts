@@ -5,6 +5,7 @@ import { onTestFinished } from 'vitest'
 import { z } from 'zod'
 import type { FlowBudgetOptions } from '../flow/flow-budget'
 import { runTool } from '../index-tools'
+import { openMappings } from '../mapping/mapping-store'
 import { openObservations } from '../observation/observations'
 import type { IndexContext } from '../refresh/index-context'
 import { RefreshSessions } from '../refresh/refresh-sessions'
@@ -26,14 +27,16 @@ export function indexedWorkspace(
   const directory = mkdtempSync(join(tmpdir(), 'code-intelligence-tools-'))
   const store = new IndexStore(openIndexDb(directory))
   const observations = openObservations(directory)
+  const mappings = openMappings(directory)
   onTestFinished(() => {
     store.close()
     observations.close()
+    mappings?.close()
     rmSync(directory, { recursive: true, force: true })
   })
   const sessions = new RefreshSessions(store)
   const host = sourceHost(files, options)
-  const open = async () => ({ store, sessions, observations, budget })
+  const open = async () => ({ store, sessions, observations, mappings, budget })
   const run = (input: unknown, context: IndexContext = host.context(directory)) =>
     runTool(context, input, open)
   const call = (name: string, input: Record<string, unknown>) =>

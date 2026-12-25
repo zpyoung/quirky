@@ -245,6 +245,18 @@
         "consumers": ["quirky.issues"]
       },
       {
+        "name": "work.createFromResources",
+        "version": 1,
+        "handler": "provide.work.createFromResources",
+        "consumers": ["quirky.project-resources"]
+      },
+      {
+        "name": "operations.get",
+        "version": 2,
+        "handler": "provide.operations.get.v2",
+        "consumers": ["quirky.project-resources"]
+      },
+      {
         "name": "workflows.catalog",
         "version": 1,
         "handler": "provide.workflows.catalog",

@@ -48,6 +48,7 @@ export function bindWorkflows(
     {
       workspaces: options.workspaces,
       sessions: options.sessions,
+      loopStarts: options.loopStarts,
       executionLeases: options.executionLeases,
       ownerApprovals: options.ownerApprovals,
       ownerApprovalsPort: options.ownerApprovalsPort,
@@ -57,7 +58,10 @@ export function bindWorkflows(
       captures: options.captures,
       projectActivity: options.projectActivity,
       reviewNotes: options.reviewNotes,
+      approvedRequirements: options.approvedRequirements,
+      workspaceTabs: options.workspaceTabs,
       projectGrants: options.projectGrants,
+      projectWithdrawals: options.projectWithdrawals,
       publishResourceViewCard: options.publishResourceViewCard,
       audit
     },

@@ -1,10 +1,25 @@
 // @vitest-environment happy-dom
-import { readFileSync } from 'node:fs'
-import { join } from 'node:path'
 import { beforeEach, expect, it, vi } from 'vitest'
-import { listProjects } from '../explorer/explorer-indexes'
 import { openContext } from '../explorer/review-context'
 import { comparedCommits } from '../fixtures/compared-sources'
+import {
+  button,
+  calls,
+  feedback,
+  find,
+  focused,
+  itemNamed,
+  items,
+  loadPanel,
+  nameOf,
+  names,
+  openPanel,
+  openPanelOver,
+  panel,
+  press,
+  search,
+  settled
+} from '../fixtures/explorer-panel'
 import { explorerCaller } from '../fixtures/explorer-caller'
 import { cyclicWorkspace, TWIN_WORKSPACE } from '../fixtures/explorer-workspace'
 import { LAUNCH_APP } from '../fixtures/failing-flows'
@@ -14,93 +29,6 @@ import { indexedWorkspace } from '../fixtures/indexed-workspace'
 import { LOOP_RUNS, LOOP_STEPS, loopBinding } from '../fixtures/interrupted-loop'
 import { LOOP_RETRY, LOOP_WORKSPACE } from '../fixtures/interrupted-loop-workspace'
 import { matchedWorkspace } from '../fixtures/matched-run'
-
-type Input = Record<string, unknown>
-type Slot = { slotId: string; projectKey: string; workspaceKey?: string; resourceId?: string }
-
-const panel = vi.hoisted(() => ({
-  slot: (_target: Slot) => {},
-  capture: (): unknown => null,
-  /** What the panel does every few seconds while it is open. */
-  recheck: () => {},
-  restore: (_saved: unknown) => {},
-  invoke: vi.fn<(command: string, input: Input) => Promise<unknown>>()
-}))
-vi.mock('@quirky/plugin-sdk/panel', async (importOriginal) => ({
-  ...(await importOriginal<object>()),
-  invoke: panel.invoke,
-  onPanelShown: () => {},
-  onPanelSlot: (handler: typeof panel.slot) => {
-    panel.slot = handler
-  },
-  registerView: (_version: number, capture: () => unknown, restore: typeof panel.restore) => {
-    panel.capture = capture
-    panel.restore = restore
-  }
-}))
-
-const find = <T extends Element>(selector: string) => document.querySelector<T>(selector)!
-const items = () => [...document.querySelectorAll<HTMLElement>('[role="treeitem"]')]
-const nameOf = (node: Element | null) => node?.querySelector('.name')?.textContent
-const names = () => items().map(nameOf)
-const itemNamed = (name: string) => items().find((node) => nameOf(node) === name)!
-const focused = () => nameOf(document.activeElement)
-const feedback = () => find('#feedback').textContent
-const calls = (command: string) => panel.invoke.mock.calls.filter(([name]) => name === command)
-const button = (name: string) =>
-  [...document.querySelectorAll('button')].find(({ textContent }) => textContent === name)!
-
-function press(key: string, options: KeyboardEventInit = {}) {
-  const event = new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true, ...options })
-  document.activeElement!.dispatchEvent(event)
-}
-
-const settled = () =>
-  vi.waitFor(() => {
-    expect(document.querySelector('[aria-busy]')).toBeNull()
-  })
-
-async function search(question: string) {
-  find<HTMLInputElement>('#question').value = question
-  find<HTMLFormElement>('#search').dispatchEvent(new Event('submit', { cancelable: true }))
-  await settled()
-}
-
-async function loadPanel(saved?: unknown) {
-  const html = readFileSync(join(import.meta.dirname, 'explorer.html'), 'utf8')
-  document.body.innerHTML = html.replace(/<!--[^]*?-->/g, '')
-  vi.resetModules()
-  // The panel of an earlier test would go on asking about a document that is gone.
-  const timer = vi.spyOn(globalThis, 'setInterval').mockImplementationOnce((handler) => {
-    panel.recheck = handler
-    return setTimeout(() => {}, 0)
-  })
-  await import('./explorer.js')
-  timer.mockRestore()
-  if (saved !== undefined) {
-    panel.restore(saved)
-  }
-  await settled()
-}
-
-async function openPanelOver(
-  workspace: Parameters<typeof explorerCaller>[0],
-  kind?: Parameters<typeof explorerCaller>[1]
-) {
-  const caller = explorerCaller(workspace, kind)
-  panel.invoke.mockImplementation(async (command, input) =>
-    command === 'explorer.projects' ? listProjects(caller.context()) : caller.ask(command, input)
-  )
-  await loadPanel()
-  return caller
-}
-
-/** The panel over the real commands, which read an index of these files. */
-async function openPanel(files: Record<string, string>, { indexed = true } = {}) {
-  const workspace = indexedWorkspace(files)
-  const generationId = indexed ? await workspace.refresh() : null
-  return { ...workspace, ...(await openPanelOver(workspace)), generationId }
-}
 
 beforeEach(() => {
   panel.invoke.mockReset()

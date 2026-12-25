@@ -101,18 +101,26 @@ async function lostLaunch(call, index) {
 }
 
 async function trace() {
-  const { sourceHost, runTool, RefreshSessions, openIndexDb, openObservations, IndexStore } =
-    await loadIndex(scratch)
+  const {
+    sourceHost,
+    runTool,
+    RefreshSessions,
+    openIndexDb,
+    openObservations,
+    openMappings,
+    IndexStore
+  } = await loadIndex(scratch)
   const host = sourceHost(sliceFiles(repository, FOLDERS))
   const store = new IndexStore(openIndexDb(scratch))
   const sessions = new RefreshSessions(store)
   const observations = openObservations(scratch)
+  const mappings = openMappings(scratch)
   const { projectKey, workspaceId } = host
   const call = async (name, input) => {
     const answer = await runTool(
       host.context(scratch),
       { method: 'call', projectKey, name, input },
-      async () => ({ store, sessions, observations })
+      async () => ({ store, sessions, observations, mappings })
     )
     assert.ok(answer.ok, JSON.stringify(answer))
     return answer.value
@@ -163,6 +171,7 @@ async function trace() {
   } finally {
     store.close()
     observations.close()
+    mappings?.close()
   }
 }
 

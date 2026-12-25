@@ -155,9 +155,11 @@ describe('a Pi Durable chat', () => {
       'completed',
       'completed'
     ])
-    expect(
-      (await host.conversation(SESSION)).filter(([, text]) => text === 'plan: stream')
-    ).toHaveLength(1)
+    const chat = await host.conversation(SESSION)
+    expect(chat.filter(([, text]) => text === 'plan: stream')).toHaveLength(1)
+    // The words it had written when it was killed are not left beside the whole answer.
+    expect(chat.filter(([, text]) => text.startsWith('A long answer'))).toHaveLength(1)
+    expect(chat).toContainEqual(['status', expect.stringContaining('The whole answer follows')])
   }, 90_000)
 
   it('ends an answer that was stopped while its worker could not hear it', async () => {

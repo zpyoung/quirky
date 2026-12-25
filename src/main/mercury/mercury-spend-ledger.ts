@@ -4,6 +4,7 @@
 // can never both spend the last of a limit.
 
 import { randomBytes, randomUUID } from 'node:crypto'
+import { namesSpendHolderProcess } from './mercury-spend-holder-process'
 import type { MercuryBilling, MercuryProvider } from '../../shared/mercury-connections'
 import {
   MERCURY_SPEND_PERIOD_VALUES,
@@ -68,11 +69,15 @@ export {
 } from './mercury-spend-schema'
 
 const BUSY_TIMEOUT_MS = 5_000
+/** The wait holds up the whole app, so what a later heartbeat can finish waits only this long. */
+const CLOSING_BUSY_TIMEOUT_MS = 250
 
 export type MercurySpendLedgerOptions = {
   /** The Mercury root; ':memory:' for tests. */
   directory: string
   now?: () => number
+  /** Names the process that spends; one without a process in it is judged by lateness alone. */
+  holder?: string
   /** The prices new grants take; the shipped list prices unless a test names others. */
   priceBook?: MercuryPriceBook
   /** Earlier price books, so admissions granted before a price change settle at their own prices. */
@@ -80,7 +85,7 @@ export type MercurySpendLedgerOptions = {
 }
 
 export class MercurySpendLedger {
-  readonly holder = randomUUID()
+  readonly holder: string
   private readonly database: ScopedSqliteDatabase
   private readonly now: () => number
   private readonly current: MercuryPriceBook
@@ -90,6 +95,7 @@ export class MercurySpendLedger {
 
   constructor(options: MercurySpendLedgerOptions) {
     this.now = options.now ?? Date.now
+    this.holder = options.holder ?? randomUUID()
     this.current = options.priceBook ?? MERCURY_PRICE_BOOK
     this.books = [this.current, ...(options.priceBooks ?? [])]
     this.database = new ScopedSqliteDatabase({
@@ -119,8 +125,21 @@ export class MercurySpendLedger {
     return this.current.version
   }
 
-  /** Registers this process and turns every reservation a vanished holder left into uncertainty. */
-  heartbeat(): number {
+  /** Holders too late to be sure of that name their process, so somebody can ask whether it runs. */
+  lateProcessHolders(): string[] {
+    return this.lateHolders().filter(namesSpendHolderProcess)
+  }
+
+  private lateHolders(): string[] {
+    return this.sql()
+      .prepare('SELECT holder FROM spend_holders WHERE heartbeat_ms < ?')
+      .all(this.now() - MERCURY_SPEND_HOLDER_STALE_MS)
+      .map((row) => String(row.holder))
+  }
+
+  /** Registers this process and turns every reservation a vanished holder left into uncertainty.
+   *  A late holder that names its process counts as vanished only when `vanished` has it. */
+  heartbeat(vanished: ReadonlySet<string> = new Set()): number {
     return this.write(() => {
       const now = this.now()
       this.sql()
@@ -129,8 +148,10 @@ export class MercurySpendLedger {
             'ON CONFLICT (holder) DO UPDATE SET heartbeat_ms = excluded.heartbeat_ms'
         )
         .run(this.holder, now)
-      const stale = now - MERCURY_SPEND_HOLDER_STALE_MS
-      this.sql().prepare('DELETE FROM spend_holders WHERE heartbeat_ms < ?').run(stale)
+      const drop = this.sql().prepare('DELETE FROM spend_holders WHERE holder = ?')
+      this.lateHolders()
+        .filter((holder) => vanished.has(holder) || !namesSpendHolderProcess(holder))
+        .forEach((holder) => drop.run(holder))
       // a vanished holder's grants died with its memory, and its calls may still have billed
       this.sql()
         .prepare(
@@ -164,7 +185,7 @@ export class MercurySpendLedger {
           )
           .run(this.holder)
         this.sql().prepare('DELETE FROM spend_holders WHERE holder = ?').run(this.holder)
-      })
+      }, CLOSING_BUSY_TIMEOUT_MS)
     } finally {
       this.database.close()
     }
@@ -419,7 +440,7 @@ export class MercurySpendLedger {
           "UPDATE spend_grants SET state = 'closed', closed_ms = ? WHERE launch_id = ? AND state = 'open'"
         )
         .run(this.now(), launchId)
-    })
+    }, CLOSING_BUSY_TIMEOUT_MS)
   }
 
   /** Reserves one attempt's worst-case cost against every limit it falls under, or refuses it. An
@@ -545,8 +566,9 @@ export class MercurySpendLedger {
     return this.database.connection()
   }
 
-  private write<T>(operation: () => T): T {
+  private write<T>(operation: () => T, busyTimeoutMs = BUSY_TIMEOUT_MS): T {
     this.database.assertWritable()
+    this.sql().pragma(`busy_timeout = ${busyTimeoutMs}`)
     return withImmediateTransaction(this.sql(), operation)
   }
 }

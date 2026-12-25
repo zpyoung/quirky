@@ -107,6 +107,9 @@ export class StructuredAgentSessionAdapterRouter implements StructuredAgentSessi
   holdsDispatch = (sessionId: string): boolean =>
     this.liveOwnerOrNull(sessionId)?.holdsDispatch?.(sessionId) ?? false
 
+  parkedChild = (sessionId: string): (() => Promise<void>) | null =>
+    this.liveOwnerOrNull(sessionId)?.parkedChild?.(sessionId) ?? null
+
   heldSends = (sessionId: string): ReadonlySet<string> | undefined =>
     this.liveOwnerOrNull(sessionId)?.heldSends?.(sessionId)
 
