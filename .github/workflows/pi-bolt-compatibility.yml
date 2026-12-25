@@ -28,6 +28,7 @@ on:
       - 'src/packages/plugin-sdk/harness-bridge.*'
       - 'src/packages/plugin-sdk/trajectory*'
       - 'src/shared/chat-context/**'
+      - 'src/shared/credential-like-text.ts'
       - 'src/shared/harness-bridge/**'
       - 'src/shared/pi-bolt-harness-compatibility.ts'
       - 'src/shared/plugins/plugin-a*.ts'

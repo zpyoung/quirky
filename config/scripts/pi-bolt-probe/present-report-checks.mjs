@@ -18,7 +18,9 @@ const REPORT = {
   ]
 }
 const OTHER_REPORT = { ...REPORT, title: 'Another report', summary: 'Something else.' }
-const INERT_NODES = [
+export const INERT_NODES = [
+  'callout',
+  'kv',
   'stack',
   'columns',
   'section',
@@ -31,7 +33,7 @@ const INERT_NODES = [
 ]
 
 /** Calls `present` as each message says, then answers `answered: <the message>`. */
-function presenting(script) {
+export function presenting(script) {
   return ({ body }) => {
     const said = body.messages.flatMap(({ role, content }) =>
       role === 'user'
@@ -112,23 +114,23 @@ const AS_A_RUN_STARTS = usersOwnPresent(`let added = false
   })`)
 
 const offered = (body) => body.tools.some(({ name }) => name === 'present')
-const texts = (rows, role) =>
+export const texts = (rows, role) =>
   rows.flatMap(({ body }) =>
     body.kind === 'message' && body.role === role
       ? body.blocks.flatMap((block) => (block.type === 'text' ? [block.text] : []))
       : []
   )
-const views = (rows) => rows.flatMap(({ body }) => (body.kind === 'visual' ? [body] : []))
-const nodeTypes = ({ type, children = [] }) => [type, ...children.flatMap(nodeTypes)]
+export const views = (rows) => rows.flatMap(({ body }) => (body.kind === 'visual' ? [body] : []))
+export const nodeTypes = ({ type, children = [] }) => [type, ...children.flatMap(nodeTypes)]
 /** What the model was told about the call `id`. */
-const told = (chat, id) => {
+export const told = (chat, id) => {
   const result = toolResults({ body: chat.requests().at(-1) }).findLast(
     (each) => each.tool_use_id === id
   )
   const text = typeof result.content === 'string' ? result.content : result.content[0].text
   return { text, isError: result.is_error === true }
 }
-const receiptIn = ({ text }) => JSON.parse(text.slice(text.indexOf('{')))
+export const receiptIn = ({ text }) => JSON.parse(text.slice(text.indexOf('{')))
 
 async function showsOnce(chat, reports) {
   const rows = await chat.rows()
@@ -142,12 +144,12 @@ async function showsOnce(chat, reports) {
   }
   return rows
 }
-async function leftNothing(chat) {
+export async function leftNothing(chat) {
   assert.deepEqual(views(await chat.rows()), [])
   assert.ok(chat.projectUnchanged())
   assert.ok(chat.ownFilesUnchanged())
 }
-async function answers(chat, text = 'still there?') {
+export async function answers(chat, text = 'still there?') {
   await chat.send(text)
   assert.equal(await chat.reply(), `answered: ${text}`)
 }
