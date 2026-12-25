@@ -1,4 +1,4 @@
-import { afterEach, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { HandoffPolicy } from '@quirky/plugin-sdk/handoff'
 import { recheckReport } from '../../plugins/pipelines/src/replay/recheck-report'
 import {
@@ -163,4 +163,96 @@ it('keeps one more recheck and a lost start apart', async () => {
   await f.review(f.starts.length - 1, 'pass')
   expect((await f.handOver(f.starts.length - 1)).outcome).toBe('passed')
   expect(f.run.stages.tests!.rechecks!.map(({ outcome }) => outcome)).toEqual(['failed', 'passed'])
+})
+
+describe('what a repair agent is told about the checks before its stage', () => {
+  it('is not pointed at a commit that an earlier required check failed on', async () => {
+    const f = new OneOffPipelineRun()
+    const checked = { prompt: 'Fix it.', required: true, recheck: {}, gate: shellGate }
+    await f.start({ gate: { kind: 'reviewer' }, required: true, ...EVIDENCE }, 'Fix the parser.', [
+      { id: 'tests', name: 'Tests', ...checked },
+      { id: 'lint', name: 'Lint', ...checked }
+    ])
+    await f.handOver(0)
+    await f.tick()
+    await f.handOver(1)
+    await f.tick()
+    const passedAt = f.run.stages.tests!.gateResults[0]!.inputFingerprint
+    f.commit = 2
+    await f.handOver(2)
+    await f.tick()
+    await f.review(3, 'pass')
+    const outputs = ['FAIL empty input', '']
+    f.beforeCheck = () => {
+      f.output = outputs.shift() ?? ''
+    }
+    expect((await f.handOver(3)).outcome).toBe('failed')
+    expect(f.run.stages.lint!.rechecks).toMatchObject([{ outcome: 'passed' }])
+
+    await f.tick()
+    expect(f.starts[4]?.prompt).toContain('FAIL empty input')
+    expect(f.attempts.at(-1)?.handoff?.checkpoint).toMatchObject({ id: `commit:${passedAt}` })
+  })
+
+  /** Uncommitted work under a policy that fails the stage, so no check runs again. */
+  const leftUncommitted = async (build: Partial<Stage>) => {
+    const f = new OneOffPipelineRun()
+    await f.start({ required: true, ...build }, 'Fix the parser.', [
+      {
+        id: 'tests',
+        name: 'Tests',
+        prompt: 'Fix it.',
+        required: true,
+        recheck: { unavailable: 'fail' },
+        gate: shellGate
+      }
+    ])
+    await f.handOver(0)
+    await f.tick()
+    f.uncommitted = ['notes.md']
+    expect((await f.handOver(1)).outcome).toBe('failed')
+    expect(f.run.stages.tests!.rechecks).toBeUndefined()
+    return f
+  }
+  const WHY = "Quirky can't confirm that Tests still passes on fix/parser"
+
+  it('never calls a check that did not run again a verified failure', async () => {
+    const f = await leftUncommitted({ gate: { ...shellGate, attempts: 3 }, ...EVIDENCE })
+    await f.tick()
+    const prompt = f.starts[2]?.prompt
+    expect(prompt).toContain(WHY)
+    expect(prompt).not.toContain('Failures the host verified')
+    expect(prompt).not.toContain('no longer passes')
+  })
+
+  it('never says that work broke a check that did not run again', async () => {
+    const f = await leftUncommitted({})
+    await f.answer('keep-trying')
+    const prompt = f.starts[2]?.prompt
+    expect(prompt).toContain(WHY)
+    expect(prompt).not.toContain('It broke')
+  })
+})
+
+it('leaves an optional stage that lost its agents to the owner while a required check fails', async () => {
+  const f = await brokenByReview({
+    ...EVIDENCE,
+    required: false,
+    limits: {
+      softMinutes: 30,
+      hardMinutes: 90,
+      idleMinutes: 20,
+      noProgressMinutes: 20,
+      relaunches: 0
+    }
+  })
+  await f.tick()
+  const asked = vi.spyOn(f.scope, 'requestDecision')
+  f.loseSession()
+  await f.tick()
+  expect(f.pendingDecision).toMatchObject({ kind: 'relaunches-exhausted', covers: ['tests'] })
+  expect(asked.mock.lastCall?.[1]).toMatchObject({
+    floor: 'required-stage',
+    body: expect.stringContaining('Tests no longer passes on')
+  })
 })

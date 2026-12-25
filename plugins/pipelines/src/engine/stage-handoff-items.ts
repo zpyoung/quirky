@@ -85,20 +85,25 @@ export function undeliveredAnswers(
 function failedChecks(state: StageRunState, memberKey: string): HandoffItem[] {
   const broken = currentBrokenProof(state)
     .filter((proof) => proof.memberKey === memberKey)
-    .map((proof) =>
-      textItem(
-        `broken-${proof.stageId}`,
-        'verified-failure',
-        `${proof.stageId} no longer passes`,
-        [
-          proof.diagnostic || proof.reason,
-          ...(proof.requirements.length > 0
-            ? [`Requirements it affects: ${proof.requirements.join(', ')}`]
-            : [])
-        ].join('\n'),
-        { verifiedBy: 'pipeline-gate', appliesTo: commitInput(proof.inputFingerprint) }
-      )
-    )
+    .map((proof) => {
+      const text = [
+        proof.diagnostic || proof.reason,
+        ...(proof.requirements.length > 0
+          ? [`Requirements it affects: ${proof.requirements.join(', ')}`]
+          : [])
+      ].join('\n')
+      const appliesTo = commitInput(proof.inputFingerprint)
+      const id = `broken-${proof.stageId}`
+      // nothing ran for it, so it is a check still to satisfy and no failure anyone saw.
+      return proof.reason === 'proof_unconfirmed'
+        ? textItem(id, 'test-reference', `${proof.stageId} could not be confirmed`, text, {
+            appliesTo
+          })
+        : textItem(id, 'verified-failure', `${proof.stageId} no longer passes`, text, {
+            verifiedBy: 'pipeline-gate',
+            appliesTo
+          })
+    })
   const failed = state.gateResults.flatMap((result, index) =>
     result.memberKey === memberKey &&
     result.attempt === state.attempts &&

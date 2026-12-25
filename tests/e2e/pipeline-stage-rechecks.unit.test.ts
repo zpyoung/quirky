@@ -8,7 +8,7 @@ import {
 import type { PipelineEngine } from '../../plugins/pipelines/src/engine/pipeline-engine'
 import { recheckPage } from '../../plugins/pipelines/src/replay/recheck-records'
 import { recheckReport } from '../../plugins/pipelines/src/replay/recheck-report'
-import { project, ran } from './pipeline-gate-fixtures'
+import { cleanState, project, ran } from './pipeline-gate-fixtures'
 import { A, B, REMOTE, setup, WORKTREE, type Members } from './pipeline-proof-fixtures'
 
 const C = 'c'.repeat(40)
@@ -33,9 +33,13 @@ const TWO: Members = [
 ]
 
 /** Bug fix over a host whose test fails wherever `broken` says it does. */
-function setupRechecks(members: Members = WORKTREE, recheck: Recheck | null = {}) {
+function setupRechecks(
+  members: Members = WORKTREE,
+  recheck: Recheck | null = {},
+  gates: Parameters<typeof setup>[1] = {}
+) {
   const broken = new Set<string>()
-  const f = setup([...members])
+  const f = setup([...members], gates)
   const run = f.runSnapshot.getMockImplementation()!
   const ranFor: string[] = []
   const hooks: { onCheck: () => Promise<void> } = { onCheck: async () => {} }
@@ -97,6 +101,8 @@ function setupRechecks(members: Members = WORKTREE, recheck: Recheck | null = {}
     hooks
   }
 }
+
+type Rechecks = ReturnType<typeof setupRechecks>
 
 describe.each([
   ['a worktree', WORKTREE],
@@ -314,6 +320,53 @@ it('names the broken check when the owner is asked to accept the review as it is
   f.db.close()
 })
 
+describe('skipping an optional delivery', () => {
+  const giveUpAt = async (unavailable: 'ask' | 'fail', spoil: (f: Rechecks) => void) => {
+    const f = setupRechecks(WORKTREE, { unavailable })
+    const { definition, revision } = f.library.get(project, 'bug-fix')!
+    f.library.saveDefinition(project, {
+      definition: {
+        ...definition!,
+        stages: definition!.stages.filter(({ id }) => id !== 'review')
+      },
+      expectedRevision: revision,
+      actor: 'owner'
+    })
+    const runId = await f.start()
+    spoil(f)
+    for (const _ of [1, 2, 3]) {
+      expect((await f.advance(runId, 'draft-pr')).outcome).toBe('failed')
+    }
+    expect(f.cards(runId)).toMatchObject([{ kind: 'attempts-exhausted', covers: ['fix'] }])
+    expect(f.asked.mock.lastCall?.[1].floor).toBe('required-stage')
+    return { f, runId }
+  }
+
+  it.each([
+    [
+      'fails its check',
+      'ask',
+      (f: Rechecks) => {
+        f.moveTo(B)
+        f.broken.add(B)
+      }
+    ],
+    ['cannot be confirmed', 'fail', (f: Rechecks) => f.dirty.add('service')]
+  ] as const)("is the owner's call while the required fix %s", async (_why, policy, spoil) => {
+    const { f, runId } = await giveUpAt(policy, spoil)
+    await f.answer(runId, 'draft-pr', 'skip', 'liaison')
+    expect(f.read(runId)).toMatchObject({ status: 'running', currentStageId: 'draft-pr' })
+    f.db.close()
+  })
+
+  it('completes the run once the owner chooses it', async () => {
+    const { f, runId } = await giveUpAt('fail', (rechecks) => rechecks.dirty.add('service'))
+    await f.answer(runId, 'draft-pr', 'skip')
+    expect(f.read(runId)).toMatchObject({ status: 'completed' })
+    f.db.close()
+  })
+})
+
 describe('a result that comes back after things moved on', () => {
   it('never carries over to the commit that replaced the one it checked', async () => {
     const f = setupRechecks()
@@ -451,6 +504,38 @@ describe('work whose commit cannot be confirmed', () => {
     await f.answer(runId, 'draft-pr', 'approve')
 
     expect(f.read(runId).status).toBe('completed')
+    expect(f.of(runId, 'requirement')[0]).toMatchObject({ state: 'unverified' })
+    f.db.close()
+  })
+
+  it('never says that a check which passed could not run', async () => {
+    let head = A
+    let isUnreadable = false
+    const f = setupRechecks(
+      WORKTREE,
+      { max: 1 },
+      {
+        readWorkspaceState: async () => {
+          if (!isUnreadable) {
+            return cleanState(head)
+          }
+          isUnreadable = false
+          return { state: 'unavailable', reason: 'git_unreadable' }
+        }
+      }
+    )
+    const runId = await f.start()
+    head = B
+    f.moveTo(B)
+    f.hooks.onCheck = async () => {
+      isUnreadable = true
+    }
+
+    expect((await f.reviewAt(runId)).outcome).toBe('needs-approval')
+    expect(f.lastBody()).toContain(
+      "Quirky can't confirm that Fix still passes on service, because its check passed, but the commit it ran on could not be confirmed."
+    )
+    expect(f.of(runId, 'recheck')).toMatchObject([{ to: B, outcome: 'unavailable' }])
     expect(f.of(runId, 'requirement')[0]).toMatchObject({ state: 'unverified' })
     f.db.close()
   })

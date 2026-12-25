@@ -98,16 +98,28 @@ function verifiedCheckpoint(
 ) {
   const index = run.definition.stages.findIndex(({ id }) => id === stage.id)
   const current = workspace.state === 'git' ? workspace.headOid : null
+  const proofAt = (prior: PipelineStage, at: string) =>
+    machineProof(run, prior, member, cleanAt(at))
+  // a commit that one stage passed is not verified while a repeat of another says otherwise.
+  const isRefuted = (at: string) =>
+    run.definition.stages
+      .slice(0, index)
+      .some(
+        (prior) =>
+          prior.recheck &&
+          run.stages[prior.id]?.status === 'passed' &&
+          proofAt(prior, at).reasons[0]?.startsWith('status_')
+      )
   for (const prior of run.definition.stages.slice(0, index).toReversed()) {
     const state = run.stages[prior.id]
     if (state?.passedBy !== 'gate' || !bindsMemberContent(prior)) {
       continue
     }
-    const proves = (at: string) =>
-      machineProof(run, prior, member, cleanAt(at)).applicability === 'applies'
     const heads = recordedHeads(state.gateResults, member.memberKey).toReversed()
     // a stage that rechecks its work can prove several commits, or an older one than it checked last.
-    const head = [...heads.filter((at) => at === current), ...heads].find(proves)
+    const head = [...heads.filter((at) => at === current), ...heads].find(
+      (at) => proofAt(prior, at).applicability === 'applies' && !isRefuted(at)
+    )
     if (head) {
       return {
         owner: 'quirky.pipelines',

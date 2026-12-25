@@ -5,6 +5,20 @@ export function currentBrokenProof({ brokenProof, attempts }: StageRunState): Br
   return (brokenProof ?? []).filter(({ attempt }) => attempt === attempts)
 }
 
+/** The last reason each earlier stage gave to fail this one, unless its proof has counted again since. */
+export function unresolvedBrokenProof(
+  { stages }: PipelineRunRecord,
+  { brokenProof }: StageRunState
+): BrokenProof[] {
+  const latest = new Map(
+    (brokenProof ?? []).map((proof) => [JSON.stringify([proof.stageId, proof.memberKey]), proof])
+  )
+  return [...latest.values()].filter(
+    ({ stageId, memberKey }) =>
+      stages[stageId]?.applicability?.[memberKey]?.applicability !== 'applies'
+  )
+}
+
 export function affectedRequirements(ids: readonly string[]): string {
   return ids.length > 0 ? ` This affects ${ids.join(', ')}.` : ''
 }

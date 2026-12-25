@@ -180,7 +180,7 @@ export type StageDecisionRecord = {
   degradedReasons?: string[]
   /** The commit of each Git workspace the card was asked about. */
   inputs?: Record<string, string>
-  /** Earlier stages whose changed proof the card named, so approving it answers for them. */
+  /** Earlier stages whose changed or broken proof the card named, so approving it answers for them. */
   covers?: string[]
   /** Workspaces the card said had left the workstream while holding required proof. */
   gone?: string[]

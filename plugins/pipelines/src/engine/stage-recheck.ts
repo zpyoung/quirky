@@ -50,6 +50,9 @@ export type RecheckedProof = {
   isExhausted: boolean
 }
 
+/** The check passed, on a workspace that could not be read around it. */
+const COMMIT_UNCONFIRMED = 'commit_unconfirmed'
+
 const REASONS: Record<string, string> = {
   folder_manifest_unknown: 'a folder has no commit to compare',
   dirty_content_unknown: 'it has uncommitted changes',
@@ -240,15 +243,7 @@ async function runAgain(
     runs.commitRun(ended, ended.revision)
     return isLate ? 'late' : null
   }
-  const read = changedDuringCheck(found, before, after)
-    ? {
-        ...found,
-        outcome: 'check-error' as const,
-        reason: 'member_changed',
-        diagnostic: 'The workspace changed before the check was accepted; discarded its result.'
-      }
-    : found
-  const result: MemberGateCheckResult = {
+  const bind = (read: MemberGateCheckResult): MemberGateCheckResult => ({
     ...read,
     checkResult: gateCheckResult({
       ...bindings,
@@ -258,7 +253,26 @@ async function runAgain(
       result: read,
       observed: { before, after }
     })
-  }
+  })
+  const read = bind(
+    changedDuringCheck(found, before, after)
+      ? {
+          ...found,
+          outcome: 'check-error',
+          reason: 'member_changed',
+          diagnostic: 'The workspace changed before the check was accepted; discarded its result.'
+        }
+      : found
+  )
+  const result =
+    read.outcome === 'verified' && read.checkResult?.input.kind !== 'git-worktree'
+      ? bind({
+          ...found,
+          outcome: 'check-error',
+          reason: COMMIT_UNCONFIRMED,
+          diagnostic: `The check passed, but the commit it ran on could not be confirmed.\n${found.diagnostic}`
+        })
+      : read
   const { gateResults } = ended.stages[stage.id]!
   gateResults.push(result)
   own.result = gateResults.length - 1
@@ -435,7 +449,9 @@ export async function recheckAcceptedProof(
     } else if (result.reason === 'member_changed') {
       found.moved = true
       break
-    } else if (result.outcome !== 'verified' || result.checkResult?.input.kind !== 'git-worktree') {
+    } else if (result.reason === COMMIT_UNCONFIRMED) {
+      unconfirmed('its check passed, but the commit it ran on could not be confirmed')
+    } else if (result.outcome !== 'verified') {
       const [why = result.reason] = result.diagnostic.trim().split('\n')
       unconfirmed(`its check could not run again: ${why.replace(/\.$/, '')}`)
     }

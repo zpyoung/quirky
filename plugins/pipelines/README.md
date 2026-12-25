@@ -123,7 +123,7 @@ stages:
 
 - **When:** a later stage is about to pass. The check runs in the same isolated copy as before, once for each workspace whose commit, base, command or settings changed. Other workspaces keep their result.
 - **Reuse:** if a workspace is back at a commit that passed with the same inputs, that result counts and nothing runs. A new session doesn't matter. For `fails-at-base-passes-now`, a proven failure at an unchanged base is kept and only the pass is checked.
-- **It fails:** the later stage fails too, and the message names the earlier stage, the commit and the requirements it affects. A failure at an unchanged commit stands and is not run again.
+- **It fails:** the later stage fails too, and the message names the earlier stage, the commit and the requirements it affects. A failure at an unchanged commit stands and is not run again. Only the owner can skip the later stage while the earlier one has not passed again.
 - **No result:** `ask` files a card and `fail` fails the stage. This covers uncommitted changes and a command that can't run. A folder workspace has no commit to check, so the owner's answer for its stage stands.
 - **The work keeps changing:** after `max` repeats the owner chooses: accept without it, allow one more recheck, send the work back or stop. An answer never runs a check itself. The next hand-over does.
 - **Late results:** a result is thrown away if the workspace, attempt, workstream or run changed meanwhile.
