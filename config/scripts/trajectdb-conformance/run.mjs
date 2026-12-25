@@ -73,6 +73,22 @@ async function freePort() {
   return port
 }
 
+/** A port another program holds without listening. Node can only bind a port by listening on it. */
+async function boundPort() {
+  const bind =
+    '$| = 1; my $s = IO::Socket::INET->new(LocalAddr => "127.0.0.1", Proto => "tcp") or die $@; print $s->sockport, "\\n"; <STDIN>'
+  const holder = spawn('/usr/bin/perl', ['-MIO::Socket::INET', '-e', bind], {
+    stdio: ['pipe', 'pipe', 'inherit']
+  })
+  const exited = once(holder, 'exit')
+  cleanups.push(() => {
+    holder.stdin.end()
+    return exited
+  })
+  const [line] = await once(holder.stdout, 'data')
+  return Number(line)
+}
+
 const listening = (port) =>
   new Promise((resolve) => {
     const socket = connect(port, '127.0.0.1')
@@ -290,13 +306,10 @@ await scenario(
   'a port in use that nothing answers on: port conflict, nothing launched',
   async () => {
     const { owner, folder } = newOwner()
-    const other = await freePort()
-    await serveHttp(other, () => {})
-    const outgoing = connect(other, '127.0.0.1')
-    cleanups.push(() => outgoing.destroy())
-    await once(outgoing, 'connect')
+    const port = await boundPort()
+    assert.equal(await listening(port), false)
     const { program, launches } = countedProgram(folder)
-    const status = await connected(owner, { port: outgoing.localPort, program })
+    const status = await connected(owner, { port, program })
     expectState(status, 'unavailable', 'port_conflict')
     assert.equal(launches(), 0)
     return status
