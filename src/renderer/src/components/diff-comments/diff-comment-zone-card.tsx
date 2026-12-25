@@ -119,6 +119,7 @@ export type DiffCommentDraftCardContext = {
   submitLabel?: string
   submittingLabel?: string
   initialBody?: string
+  takesFocus?: boolean
   onBodyChange?: (body: string) => void
   resizeZone: () => void
   onCancel: () => void
@@ -133,6 +134,7 @@ export function renderDiffCommentDraftCard(
     submitLabel,
     submittingLabel,
     initialBody,
+    takesFocus,
     onBodyChange,
     resizeZone,
     onCancel,
@@ -148,6 +150,7 @@ export function renderDiffCommentDraftCard(
         submitLabel={submitLabel}
         submittingLabel={submittingLabel}
         initialBody={initialBody}
+        takesFocus={takesFocus}
         onBodyChange={onBodyChange}
         onCancel={onCancel}
         onSubmit={onSubmit}

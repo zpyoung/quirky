@@ -12,6 +12,8 @@ export type DiffSectionItemProps = {
   isDark: boolean
   sectionHeight: number | undefined
   worktreeId?: string
+  /** Names the diff these sections belong to, so that a draft comes back to this one only. */
+  draftScope?: string
   loadSection: (index: number) => void
   loadDeferredSection?: (index: number) => void
   retrySection: (index: number) => void

@@ -31,6 +31,7 @@ export function DiffSectionItem({
   isDark,
   sectionHeight,
   worktreeId,
+  draftScope,
   loadSection,
   loadDeferredSection,
   retrySection,
@@ -125,6 +126,7 @@ export function DiffSectionItem({
   useDiffCommentDecorator({
     editor: hasLineCommentAction ? modifiedEditor : null,
     monacoModelIdentity: `${modelPathBase}:modified`,
+    draftKey: draftScope && `${draftScope}:${section.key}`,
     filePath: section.path,
     worktreeId: worktreeId ?? '',
     comments: inlineComments ?? (worktreeId ? diffComments : []),

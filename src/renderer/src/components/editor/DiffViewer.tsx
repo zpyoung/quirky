@@ -144,6 +144,7 @@ export default function DiffViewer({
   useDiffCommentDecorator({
     editor: hasLineCommentAction ? modifiedEditor : null,
     monacoModelIdentity: modifiedModelKey ?? modelKey,
+    draftKey: worktreeId ? modelOwnerKey : undefined,
     filePath: relativePath,
     worktreeId: worktreeId ?? '',
     comments: worktreeId ? diffComments : [],

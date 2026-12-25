@@ -8,17 +8,25 @@ import {
   DRAFT_ZONE_DEFAULT_HEIGHT,
   type DraftZoneEntry
 } from './diff-comment-view-zone-entry'
+import {
+  parkDiffCommentDraft,
+  takeParkedDiffCommentDraft,
+  type ParkedDraft
+} from './parked-diff-comment-drafts'
 
 export type DiffCommentDraft = {
   lineNumber: number
   startLine?: number
 }
 
-type CarriedDraft = { draft: DiffCommentDraft; body: string }
+/** `quiet` for a draft that comes back without anybody asking, so it leaves the keyboard alone. */
+type CarriedDraft = ParkedDraft & { quiet?: boolean }
 
 export type UseDiffCommentDraftZoneArgs = {
   editor: monacoEditor.ICodeEditor | null
   monacoModelIdentity?: string
+  /** Names this file of this diff. With it, an open draft outlives the view it was written in. */
+  draftKey?: string
   canOpenDraft?: boolean
   onCreateComment?: (args: {
     lineNumber: number
@@ -41,6 +49,7 @@ export type DiffCommentDraftZoneHandle = {
 export function useDiffCommentDraftZone({
   editor,
   monacoModelIdentity,
+  draftKey,
   canOpenDraft = true,
   onCreateComment,
   draftPlaceholder,
@@ -61,10 +70,26 @@ export function useDiffCommentDraftZone({
   const onCreateCommentRef = useRef(onCreateComment)
   const onLegacyAddCommentClickRef = useRef(onAddCommentClick)
 
+  const draftKeyRef = useRef(draftKey)
+
+  useEffect(() => {
+    draftKeyRef.current = draftKey
+  }, [draftKey])
+
   useEffect(() => {
     unmountedRef.current = false
+    const parked = draftKeyRef.current ? takeParkedDiffCommentDraft(draftKeyRef.current) : null
+    if (parked) {
+      pendingDraftRef.current = { ...parked, quiet: true }
+    }
     return () => {
       unmountedRef.current = true
+      const open = draftZoneRef.current
+      const { draft, body } = open ?? pendingDraftRef.current ?? {}
+      // A submitting card's text is already on its way to the store.
+      if (draftKeyRef.current && draft && body?.trim() && !open?.submitting) {
+        parkDiffCommentDraft(draftKeyRef.current, { draft, body })
+      }
     }
   }, [])
 
@@ -100,21 +125,27 @@ export function useDiffCommentDraftZone({
   }, [])
 
   // Latest openDraft for callers that outlive a render: the re-anchor frame and a settling submit.
-  const openDraftRef = useRef<(draft: DiffCommentDraft, initialBody?: string) => boolean>(
-    () => false
-  )
+  const openDraftRef = useRef<
+    (draft: DiffCommentDraft, initialBody?: string, quiet?: boolean) => boolean
+  >(() => false)
 
   // A save that failed after its card was torn down (model swap, editor refresh) brings the text
   // back for a retry; an open card means the user already moved on, and the failure toast covers it.
   const restoreFailedSubmit = useCallback((draft: DiffCommentDraft, body: string): void => {
-    if (unmountedRef.current || draftZoneRef.current || openDraftRef.current(draft, body)) {
+    if (unmountedRef.current) {
+      if (draftKeyRef.current) {
+        parkDiffCommentDraft(draftKeyRef.current, { draft, body })
+      }
+      return
+    }
+    if (draftZoneRef.current || openDraftRef.current(draft, body)) {
       return
     }
     pendingDraftRef.current = { draft, body }
   }, [])
 
   const openDraft = useCallback(
-    (draft: DiffCommentDraft, initialBody = ''): boolean => {
+    (draft: DiffCommentDraft, initialBody = '', quiet = false): boolean => {
       if (!editor || !editor.getModel() || !onCreateCommentRef.current || !canOpenDraft) {
         return false
       }
@@ -128,7 +159,7 @@ export function useDiffCommentDraftZone({
         const disposeDomMouseDownStopper = installDiffCommentZoneMouseDownStopper(dom)
         const disposeMarginMouseDownStopper = installDiffCommentZoneMouseDownStopper(marginDom)
         const root = createRoot(dom)
-        let didFocus = false
+        let didFocus = quiet
         const delegate: monacoEditor.IViewZone = {
           afterLineNumber: draft.lineNumber,
           heightInPx: DRAFT_ZONE_DEFAULT_HEIGHT,
@@ -169,6 +200,7 @@ export function useDiffCommentDraftZone({
           placeholder: draftPlaceholder,
           submitLabel: draftSubmitLabel,
           initialBody,
+          takesFocus: !quiet,
           onBodyChange: (body) => {
             if (draftZoneRef.current === entry) {
               entry.body = body
@@ -236,7 +268,7 @@ export function useDiffCommentDraftZone({
     reanchorFrameRef.current = requestAnimationFrame(() => {
       reanchorFrameRef.current = null
       const pending = pendingDraftRef.current
-      if (pending && openDraftRef.current(pending.draft, pending.body)) {
+      if (pending && openDraftRef.current(pending.draft, pending.body, pending.quiet)) {
         pendingDraftRef.current = null
       }
     })
