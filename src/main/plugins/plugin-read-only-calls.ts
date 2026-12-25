@@ -6,6 +6,7 @@ export const READ_ONLY_HOST_CALLS: readonly string[] = [
   'storage.keys',
   'secrets.get',
   'availability.check',
+  'requests.verify',
   'botItems.list',
   'repositoryReviews.inspect',
   'executionSnapshots.readState',
