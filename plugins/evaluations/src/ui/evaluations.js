@@ -357,7 +357,8 @@ const ready = invoke('panel.projects', {}).then(({ projects, canManage }) => {
     return
   }
   if (!state.projectKey) {
-    select(projects[0].key)
+    // Someone may have opened a section while the projects were loading.
+    select(projects[0].key, { section: state.section })
   }
 }, explain)
 
@@ -381,7 +382,9 @@ document.addEventListener('visibilitychange', () => {
   }
 })
 onPanelShown(() => follow())
-onPanelSlot(({ projectKey }) => ready.then(() => projectKey && select(projectKey)))
+onPanelSlot(({ projectKey }) =>
+  ready.then(() => projectKey && select(projectKey, { section: state.section }))
+)
 registerView(
   1,
   () => ({
