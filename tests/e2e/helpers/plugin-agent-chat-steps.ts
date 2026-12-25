@@ -223,16 +223,18 @@ export async function openNewChat(
   beforeDone?: (launcher: Locator) => Promise<void>
 ): Promise<Locator> {
   await page.getByRole('button', { name: 'New tab' }).click({ force: true })
-  await page.getByRole('menuitem', { name: 'New agent', exact: true }).click()
+  const trigger = page.getByRole('menuitem', { name: 'New agent', exact: true })
+  await trigger.click()
   const launcher = page.locator('[data-agent-launch-picker]')
   const chatChoice = launcher.getByRole('button', { name: 'Chat', exact: true })
   await expect(chatChoice).toBeVisible()
-  const box = await chatChoice.boundingBox()
-  if (!box) {
-    throw new Error('the launcher has no Chat button to point at')
+  const [from, to] = [await trigger.boundingBox(), await launcher.boundingBox()]
+  if (!from || !to) {
+    throw new Error('the New agent launcher is not on screen')
   }
-  // A menu near the right edge opens its launcher to the left, and closes it unless it sees the pointer move there.
-  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2, { steps: 20 })
+  // The menu closes its launcher unless the pointer left the item on the launcher's side, which can be either.
+  const side = to.x < from.x ? from.x + 8 : from.x + from.width - 8
+  await page.mouse.move(side, from.y + from.height / 2)
   await chatChoice.click()
   await beforeDone?.(launcher)
   await launcher.getByRole('button', { name: 'Done', exact: true }).click()
