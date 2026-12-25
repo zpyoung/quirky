@@ -1,8 +1,10 @@
 import { randomUUID } from 'node:crypto'
 import { z } from 'zod'
 import { DatasetProblem, type CaseStore } from './case-store'
-import { contentDigest, type CaseChange, type ParticipantInputs } from './evaluation-case'
+import type { RevisionRef } from '../evidence/evidence-records'
+import type { CaseChange, ParticipantInputs } from './evaluation-case'
 import type { EvaluationWorkspaces } from './evaluation-workspaces'
+import { datasetDigest, experimentDataset } from './experiment-basis'
 import type { FamilyPartitions, Freeze, Partition } from './family-partitions'
 import { runHiddenTests, type TestOutcome } from './hidden-test-run'
 import type { RepositoryBases } from './participant-repository'
@@ -73,6 +75,13 @@ export type SearchFeedback = {
   unavailable: number
 }
 
+/** Two calls for one attempt share these tests. A worker that starts again has none running. */
+const running = new Map<string, Promise<void>>()
+
+export function forgetRunningTests(): void {
+  running.clear()
+}
+
 export class DatasetExperiments {
   constructor(
     private readonly cases: CaseStore,
@@ -82,8 +91,16 @@ export class DatasetExperiments {
     private readonly repositories: RepositoryBases
   ) {}
 
-  /** Records what will be compared, and on which cases, before anything runs. */
-  register(freezeId: string, purpose: ExperimentPurpose, subjects: readonly string[]): Experiment {
+  /**
+   * Records what will be compared, and on which cases, before anything runs. A baseline is measured
+   * beside the candidates without being one. It is stored last, so the candidate stays first.
+   */
+  register(
+    freezeId: string,
+    purpose: ExperimentPurpose,
+    subjects: readonly string[],
+    baseline: string | null = null
+  ): Experiment {
     const { store, projectKey } = this.cases
     return store.transaction(() => {
       const freeze = this.partitions.get(freezeId)
@@ -91,11 +108,12 @@ export class DatasetExperiments {
       if (this.partitions.list()[0]?.freezeId !== freezeId) {
         throw new DatasetProblem('freeze_superseded')
       }
-      const chosen = [...new Set(subjects)]
-      if (chosen.length === 0) {
+      const candidates = [...new Set(subjects)].filter((subject) => subject !== baseline)
+      if (candidates.length === 0) {
         throw new DatasetProblem('no_candidates')
       }
-      this.assertAllowed(freeze, purpose, chosen)
+      const chosen = baseline === null ? candidates : [...candidates, baseline]
+      this.assertAllowed(freeze, purpose, chosen, candidates.length)
       const members = freeze.members.filter(
         ({ partition }) => partition === EXPERIMENT_PARTITIONS[purpose]
       )
@@ -164,11 +182,17 @@ export class DatasetExperiments {
   /** Covers the cases a search can see and nothing about the others, not even that they exist. */
   searchDatasetDigest(experimentId: string): string {
     this.assertSearch(experimentId)
-    return contentDigest(
-      this.taskRows(experimentId)
-        .map(({ digest }) => digest)
-        .sort()
-    )
+    return datasetDigest('search', this.caseDigests(experimentId))
+  }
+
+  /** For `basis.dataset` of a plan or an objective. */
+  dataset(experimentId: string): RevisionRef {
+    const { freezeId, purpose } = this.get(experimentId)
+    return experimentDataset(purpose, this.partitions.get(freezeId), this.caseDigests(experimentId))
+  }
+
+  private caseDigests(experimentId: string): string[] {
+    return this.taskRows(experimentId).map(({ digest }) => digest)
   }
 
   async openWorkspace(experimentId: string, taskId: string, workspaceId?: string) {
@@ -229,19 +253,68 @@ export class DatasetExperiments {
     await this.score(experimentId, taskId, subject, submission)
   }
 
-  /** Returns nothing: who may see the result depends on the experiment. */
+  /**
+   * Returns nothing: who may see the result depends on the experiment. A named `attempt` is tested
+   * and stored once, however often it is asked for. Without one, every call adds an attempt.
+   */
   async score(
     experimentId: string,
     taskId: string,
     subject: string,
-    submission: CaseChange | null
+    submission: CaseChange | null,
+    attempt: number | null = null
   ): Promise<void> {
     this.assertSubject(experimentId, subject)
+    if (attempt === null) {
+      return this.test(experimentId, taskId, subject, submission, null)
+    }
+    if (this.hasResult(experimentId, taskId, subject, attempt)) {
+      return
+    }
+    const key = JSON.stringify([this.cases.projectKey, experimentId, taskId, subject, attempt])
+    const known = running.get(key)
+    if (known) {
+      return known
+    }
+    const work = this.test(experimentId, taskId, subject, submission, attempt)
+    running.set(key, work)
+    try {
+      await work
+    } finally {
+      if (running.get(key) === work) {
+        running.delete(key)
+      }
+    }
+  }
+
+  private async test(
+    experimentId: string,
+    taskId: string,
+    subject: string,
+    submission: CaseChange | null,
+    attempt: number | null
+  ): Promise<void> {
     const { participant, answers } = this.body(this.task(experimentId, taskId))
     const outcome = await this.workspaces.withEvaluatorDirectory((directory) =>
       runHiddenTests(directory, participant, answers, submission, this.repositories)
     )
-    this.save(experimentId, taskId, subject, outcome)
+    this.save(experimentId, taskId, subject, outcome, attempt)
+  }
+
+  private hasResult(
+    experimentId: string,
+    taskId: string,
+    subject: string,
+    attempt: number
+  ): boolean {
+    return (
+      this.cases.store.db
+        .prepare(
+          `SELECT 1 FROM dataset_results WHERE project_key = ? AND experiment_id = ?
+             AND task_id = ? AND subject = ? AND attempt = ?`
+        )
+        .get(this.cases.projectKey, experimentId, taskId, subject, attempt) !== undefined
+    )
   }
 
   /** The only results a proposer, search worker or referee may be given. */
@@ -305,15 +378,27 @@ export class DatasetExperiments {
       })
   }
 
-  private save(experimentId: string, taskId: string, subject: string, result: TestOutcome): void {
+  private save(
+    experimentId: string,
+    taskId: string,
+    subject: string,
+    result: TestOutcome,
+    attempt: number | null = null
+  ): void {
     const { store, projectKey } = this.cases
-    const { case_key: caseKey, revision } = this.task(experimentId, taskId)
+    const task = this.task(experimentId, taskId)
+    const { case_key: caseKey, revision } = task
     const detail =
       result.outcome === 'unavailable'
         ? { failedChecks: [], note: `${result.reason}\n${result.output}` }
         : { failedChecks: result.failedChecks, note: result.output }
     const isPublic = this.cases.answersArePublic(caseKey, revision)
     store.transaction(() => {
+      // Its case may have been erased while the tests ran, and their output can quote it.
+      this.body(task)
+      if (attempt !== null && this.hasResult(experimentId, taskId, subject, attempt)) {
+        return
+      }
       const attempts = this.results(experimentId).filter(
         (earlier) => earlier.taskId === taskId && earlier.subject === subject
       ).length
@@ -327,7 +412,7 @@ export class DatasetExperiments {
           experimentId,
           taskId,
           subject,
-          attempts + 1,
+          attempt ?? attempts + 1,
           this.vault.seal(result.outcome, `${experimentId}/${taskId}/outcome`, isPublic),
           this.vault.seal(JSON.stringify(detail), `${experimentId}/${taskId}`, isPublic),
           Date.now()
@@ -384,7 +469,8 @@ export class DatasetExperiments {
   private assertAllowed(
     freeze: Freeze,
     purpose: ExperimentPurpose,
-    subjects: readonly string[]
+    subjects: readonly string[],
+    candidateCount: number
   ): void {
     if (purpose === 'search') {
       return
@@ -412,8 +498,8 @@ export class DatasetExperiments {
       }
       return
     }
-    const [subject = ''] = subjects
-    if (subjects.length !== 1) {
+    const [subject = '', baseline] = subjects
+    if (candidateCount !== 1) {
       throw new DatasetProblem('one_candidate_only')
     }
     const shortlisted = this.list().some(
@@ -425,7 +511,9 @@ export class DatasetExperiments {
     if (!shortlisted) {
       throw new DatasetProblem('candidate_not_shortlisted')
     }
-    if (earlier.some((other) => other.subjects[0] !== subject)) {
+    const isAnother = ([first, second]: readonly string[]) =>
+      first !== subject || (second ?? baseline) !== (baseline ?? second)
+    if (earlier.some((other) => isAnother(other.subjects))) {
       throw new DatasetProblem('holdout_already_used')
     }
   }

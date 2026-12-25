@@ -63,6 +63,13 @@ function ChangeRow({
     }
   }, [inGroup, shown])
   const { triggers, risks, unknowns, tests } = change
+  const before = behaviorSideText(change, 'before', words)
+  const after = behaviorSideText(change, 'after', words)
+  const unclear = new Set(
+    unknowns.map(({ reason, name }) =>
+      name ? `${words.unknowns[reason]} (${name})` : words.unknowns[reason]
+    )
+  )
   return (
     <li
       ref={row}
@@ -111,12 +118,12 @@ function ChangeRow({
         )}
       </div>
       <dl className="grid grid-cols-[max-content_minmax(0,1fr)] gap-x-3 gap-y-1 text-xs">
-        <Fact name={translate('components.behaviorReview.list.before', 'Before')}>
-          {behaviorSideText(change, 'before', words)}
-        </Fact>
-        <Fact name={translate('components.behaviorReview.list.after', 'After')}>
-          {behaviorSideText(change, 'after', words)}
-        </Fact>
+        {before && (
+          <Fact name={translate('components.behaviorReview.list.before', 'Before')}>{before}</Fact>
+        )}
+        {after && (
+          <Fact name={translate('components.behaviorReview.list.after', 'After')}>{after}</Fact>
+        )}
         {triggers.length > 0 && (
           <Fact name={translate('components.behaviorReview.list.startedBy', 'Started by')}>
             {triggers.map(behaviorPlaceWords).join(', ')}
@@ -127,13 +134,9 @@ function ChangeRow({
             {risks.map(({ claim }) => words.risks[claim]).join('. ')}
           </Fact>
         )}
-        {unknowns.length > 0 && (
+        {unclear.size > 0 && (
           <Fact name={translate('components.behaviorReview.list.unclear', 'Unclear')}>
-            {unknowns
-              .map(({ reason, name }) =>
-                name ? `${words.unknowns[reason]} (${name})` : words.unknowns[reason]
-              )
-              .join('. ')}
+            {[...unclear].join('. ')}
           </Fact>
         )}
         {tests.length > 0 && (

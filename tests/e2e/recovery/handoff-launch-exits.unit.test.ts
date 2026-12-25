@@ -60,9 +60,9 @@ async function pass(host: PluginRecoveryHost, times = 1): Promise<void> {
 }
 
 /** What the newest agent sends, with the IDs its own instructions gave it. */
-function handOver(host: PluginRecoveryHost, agent = host.agents.prompts.length - 1) {
+function handOver(host: PluginRecoveryHost, agent = host.agents.started.length - 1) {
   const named = (id: string) =>
-    new RegExp(`"${id}":"([^"]+)"`).exec(host.agents.prompts[agent] ?? '')?.[1]
+    new RegExp(`"${id}":"([^"]+)"`).exec(host.agents.started[agent]?.prompt ?? '')?.[1]
   const { runId, currentStageId } = onlyRun(host, projectKey)
   const input = {
     runId,

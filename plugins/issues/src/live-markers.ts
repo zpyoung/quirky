@@ -119,7 +119,8 @@ export async function refreshSessions(
         projectKey,
         sessionId: String(row.session_id)
       })
-      ended = session.state === 'ended' || session.state === 'missing'
+      // an ended session is never asked about again, and opening its terminal resumes a sleeping one.
+      ended = (session.state === 'ended' && !session.asleep) || session.state === 'missing'
     } catch {
       failures++
     }

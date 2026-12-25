@@ -42,7 +42,9 @@ function findBrowserPageWorktreeId(store: AppState, browserPageId: string): stri
 
 export function acquireBrowserAutomationBootstrapLease(
   worktreeId: string | null | undefined,
-  browserPageId?: string | null
+  browserPageId?: string | null,
+  /** The terminal tabs to mount with it, which starts the shell of each. Every one when left out. */
+  terminalTabIds?: readonly string[]
 ): void {
   const store = useAppStore.getState()
   const targetWorktreeId =
@@ -52,7 +54,10 @@ export function acquireBrowserAutomationBootstrapLease(
   if (!targetWorktreeId) {
     return
   }
-  requestBackgroundTerminalWorktreeMount({ worktreeId: targetWorktreeId })
+  requestBackgroundTerminalWorktreeMount({
+    worktreeId: targetWorktreeId,
+    ...(terminalTabIds ? { tabIds: terminalTabIds } : {})
+  })
   let targetBrowserPageId = browserPageId ?? null
   if (!targetBrowserPageId) {
     const browserTabs = store.browserTabsByWorktree[targetWorktreeId] ?? []

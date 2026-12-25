@@ -1,11 +1,22 @@
 import { execFileSync } from 'node:child_process'
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import {
+  chmodSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync
+} from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, expect, it } from 'vitest'
 import { openDatasetFixture, smallCase } from '../contracts/dataset-fixture'
+import { ATTEMPT_FOLDER } from '../experiments/attempt-folder-record'
+import { readableRecords } from '../records/readable-records.fixture'
 import { STALE_COMPLETION } from '../seeds/stale-completion'
 import { verifyCase } from './case-verification'
+import { EvaluationWorkspaces } from './evaluation-workspaces'
 
 const cleanups: (() => void)[] = []
 afterEach(() => cleanups.splice(0).forEach((cleanup) => cleanup()))
@@ -17,6 +28,19 @@ async function open() {
 }
 
 const git = (cwd: string, ...args: string[]) => execFileSync('git', args, { cwd, encoding: 'utf8' })
+
+it('deletes a workspace in which a tool left a folder that nobody may change', async () => {
+  const { workspaces } = await open()
+  const { id, path } = await workspaces.openForParticipant(smallCase('sum', 'defect').participant)
+  const cache = join(path, 'cache', 'module')
+  mkdirSync(cache, { recursive: true })
+  writeFileSync(join(cache, 'code.js'), '')
+  chmodSync(cache, 0o555)
+  chmodSync(join(path, 'cache'), 0o555)
+  await workspaces.close(id)
+  expect(existsSync(path)).toBe(false)
+  await workspaces.withEvaluatorDirectory(async () => {})
+})
 
 it('gives a participant the work and its history, and none of the evaluator’s material', async () => {
   const { workspaces } = await open()
@@ -73,6 +97,79 @@ it('reads a submission without running anything the participant put in its Git d
   })
   expect(existsSync(join(outside, 'ran'))).toBe(false)
   expect(existsSync(path)).toBe(false)
+})
+
+it('keeps the folder while its change is taken, also when the change is too large', async () => {
+  const { workspaces } = await open()
+  const { participant } = smallCase('sum', 'defect')
+  const { id, path } = await workspaces.openForParticipant(participant)
+  writeFileSync(join(path, 'answer.js'), 'export const sum = () => 1\n')
+  const first = await workspaces.collect(id, participant)
+  expect(first).toMatchObject({ patch: expect.stringContaining('+export const sum = () => 1') })
+  // A crash before the change was saved asks for it again.
+  expect(await workspaces.collect(id, participant)).toEqual(first)
+
+  writeFileSync(join(path, 'large.txt'), `${'x'.repeat(300 * 1024)}\n`)
+  await expect(workspaces.collect(id, participant)).rejects.toThrow('submission_too_large')
+  expect(existsSync(join(path, 'answer.js'))).toBe(true)
+  await workspaces.close(id)
+  expect(existsSync(path)).toBe(false)
+})
+
+it('reads the same change when it is asked for twice at once', async () => {
+  const { workspaces } = await open()
+  const { participant } = smallCase('sum', 'defect')
+  const { id, path } = await workspaces.openForParticipant(participant)
+  writeFileSync(join(path, 'answer.js'), 'export const sum = () => 1\n')
+  const [first, second, lines] = await Promise.all([
+    workspaces.collect(id, participant),
+    workspaces.collect(id, participant),
+    workspaces.givenLines(id, participant, ['answer.js'])
+  ])
+  expect(first).toMatchObject({ patch: expect.stringContaining('+export const sum = () => 1') })
+  expect(second).toEqual(first)
+  expect(lines.get('answer.js')).toBe(1)
+  await workspaces.close(id)
+})
+
+it('leaves no folder when its attempt ends while it is still being made', async () => {
+  const { db, repositories } = await open()
+  const parent = mkdtempSync(join(tmpdir(), 'host-folder-'))
+  cleanups.push(() => rmSync(parent, { recursive: true, force: true }))
+  const path = join(parent, 'workspace')
+  const records = readableRecords(db)
+  const workspaces = new EvaluationWorkspaces(db, 'project:shop', repositories, {
+    create: async (stateId) => {
+      const key = { projectKey: 'project:shop', kind: ATTEMPT_FOLDER, stateId }
+      records.openState(key, { documentDigest: null, state: {}, at: 1 })
+      records.saveState(key, 1, { state: {}, isOpen: false, at: 2 })
+      await workspaces.closeEndedAttempts()
+      mkdirSync(path)
+      return { path, hostWorkspaceId: 'host-1' }
+    }
+  })
+  const opening = workspaces.openForParticipant(smallCase('sum', 'defect').participant)
+  await expect(opening).rejects.toThrow('workspace_closed')
+  expect(existsSync(path)).toBe(false)
+})
+
+it('keeps the folder of an open attempt over a restart and deletes the others', async () => {
+  const { db, workspaces } = await open()
+  const { participant } = smallCase('sum', 'defect')
+  const [attempt, abandoned] = [
+    await workspaces.openForParticipant(participant),
+    await workspaces.openForParticipant(participant)
+  ]
+  const records = readableRecords(db)
+  const key = { projectKey: 'project:shop', kind: ATTEMPT_FOLDER, stateId: attempt.id }
+  records.openState(key, { documentDigest: null, state: {}, at: 1 })
+  await workspaces.removeAbandoned()
+  await workspaces.closeEndedAttempts()
+  expect([existsSync(attempt.path), existsSync(abandoned.path)]).toEqual([true, false])
+
+  records.saveState(key, 1, { state: {}, isOpen: false, at: 2 })
+  await workspaces.closeEndedAttempts()
+  expect(existsSync(attempt.path)).toBe(false)
 })
 
 it('finds answers that the base or its history already holds', async () => {

@@ -39,6 +39,17 @@ test('the packed plugin reads runs from a Pipelines with only version 1, proves 
     'workspaces:manage'
   ])
 
+  // Tests go on by themselves only when the job and its command are both in the packed manifest.
+  const { commands, jobs, panelCommands } = manifest.contributes
+  assert.ok(jobs.some(({ id, command }) => id === 'evaluations.work' && command === 'work.tick'))
+  const forPanel = ['experiments.read', 'experiments.act', 'frontiers.read', 'frontiers.act']
+  for (const id of [...forPanel, 'work.tick']) {
+    assert.ok(commands.some((command) => command.id === id))
+  }
+  for (const id of forPanel) {
+    assert.ok(panelCommands.some((command) => command.id === id))
+  }
+
   const run = {
     runId: 'run-1',
     scopeId: 'ws-1',
@@ -186,6 +197,15 @@ test('the packed plugin reads runs from a Pipelines with only version 1, proves 
   })
   const refused = await invoke('reviews.read', context, { ...read, reviewId: live.reviewId })
   assert.equal(refused.experiment.state, 'refused')
+
+  // So does the simulated experiment.
+  const added = await invoke('experiments.act', context, { projectKey, action: 'add-sample' })
+  const simulated = await invoke('experiments.read', context, {
+    projectKey,
+    view: 'experiment',
+    experimentId: added.experimentId
+  })
+  assert.equal(simulated.results.candidates.length, 4)
 
   await invoke('panel.action', context, { projectKey, action: 'delete' })
   assert.equal((await overview()).observedRuns, 0)

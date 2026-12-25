@@ -15,6 +15,7 @@ import { liveResourceMethods } from './live-resources'
 import { resourceCatalogMethods } from './resource-catalog'
 import { resourceViewMethods } from './resource-views'
 import { hostMethod as method } from './host-method-definition'
+import { workspaceMethods } from './workspace-methods'
 import { workspaceSourceMethods } from './workspace-source-methods'
 import {
   executionLeaseAcquireParams,
@@ -39,12 +40,18 @@ import {
 import {
   sessionAgentsParams,
   sessionAgentsResult,
+  sessionDraftLoopParams,
+  sessionDraftLoopResult,
   sessionInspectParams,
   sessionInspectResult,
   sessionLaunchParams,
   sessionLaunchResult,
   sessionListParams,
   sessionListResult,
+  sessionLoopStartParams,
+  sessionLoopStartResult,
+  sessionReceiptParams,
+  sessionReceiptResult,
   sessionSendParams,
   sessionSendResult,
   sessionSetTitleParams,
@@ -52,30 +59,6 @@ import {
   sessionStopParams,
   sessionStopResult
 } from './session-operations'
-import {
-  workspaceDiscardParams,
-  workspaceDiscardPreviewParams,
-  workspaceDiscardPreviewResult,
-  workspaceDiscardResult
-} from './workspace-discard'
-import {
-  workspaceCopyFileParams,
-  workspaceCopyFileResult,
-  workspaceCreateFolderParams,
-  workspaceCreateFolderResult,
-  workspaceCreateWorktreeParams,
-  workspaceCreateWorktreeResult,
-  workspaceDeleteFolderParams,
-  workspaceDeleteFolderResult,
-  workspaceInspectParams,
-  workspaceInspectResult,
-  workspaceReadFileParams,
-  workspaceReadFileResult,
-  workspaceRemoveWorktreeParams,
-  workspaceRemoveWorktreeResult,
-  workspaceWriteFileParams,
-  workspaceWriteFileResult
-} from './workspace-operations'
 import * as checks from './plugin-check-contract'
 import { sessionChildMethods } from './session-children'
 import { repositoryQuery, repositoryResult } from './repository-reviews'
@@ -231,83 +214,7 @@ export const workflowMethods = [
     agentUsageSessionParams,
     agentUsageSessionResult
   ),
-  method(
-    'workspaces.createWorktree',
-    'workspaces:manage',
-    true,
-    workspaceCreateWorktreeParams,
-    workspaceCreateWorktreeResult
-  ),
-  method(
-    'workspaces.removeWorktree',
-    'workspaces:manage',
-    true,
-    workspaceRemoveWorktreeParams,
-    workspaceRemoveWorktreeResult
-  ),
-  method(
-    'workspaces.createBareWorktree',
-    'workspaces:manage',
-    true,
-    workspaceCreateWorktreeParams,
-    workspaceCreateWorktreeResult
-  ),
-  method(
-    'workspaces.discardPreview',
-    'workspaces:manage',
-    false,
-    workspaceDiscardPreviewParams,
-    workspaceDiscardPreviewResult
-  ),
-  method(
-    'workspaces.discardWorktree',
-    'workspaces:manage',
-    true,
-    workspaceDiscardParams,
-    workspaceDiscardResult
-  ),
-  method(
-    'workspaces.createFolder',
-    'workspaces:manage',
-    true,
-    workspaceCreateFolderParams,
-    workspaceCreateFolderResult
-  ),
-  method(
-    'workspaces.deleteFolder',
-    'workspaces:manage',
-    true,
-    workspaceDeleteFolderParams,
-    workspaceDeleteFolderResult
-  ),
-  method(
-    'workspaces.inspect',
-    'workspaces:manage',
-    false,
-    workspaceInspectParams,
-    workspaceInspectResult
-  ),
-  method(
-    'workspaces.readFile',
-    'workspaces:manage',
-    false,
-    workspaceReadFileParams,
-    workspaceReadFileResult
-  ),
-  method(
-    'workspaces.writeFile',
-    'workspaces:manage',
-    true,
-    workspaceWriteFileParams,
-    workspaceWriteFileResult
-  ),
-  method(
-    'workspaces.copyFile',
-    'workspaces:manage',
-    true,
-    workspaceCopyFileParams,
-    workspaceCopyFileResult
-  ),
+  ...workspaceMethods,
   method('sessions.launch', 'sessions:manage', true, sessionLaunchParams, sessionLaunchResult),
   method('sessions.stop', 'sessions:manage', true, sessionStopParams, sessionStopResult),
   method('sessions.inspect', 'sessions:manage', false, sessionInspectParams, sessionInspectResult),
@@ -321,6 +228,21 @@ export const workflowMethods = [
   method('sessions.agents', 'sessions:manage', false, sessionAgentsParams, sessionAgentsResult),
   method('sessions.list', 'sessions:manage', false, sessionListParams, sessionListResult),
   method('sessions.send', 'sessions:manage', true, sessionSendParams, sessionSendResult),
+  method('sessions.receipt', 'sessions:manage', false, sessionReceiptParams, sessionReceiptResult),
+  method(
+    'sessions.draftLoop',
+    'sessions:manage',
+    true,
+    sessionDraftLoopParams,
+    sessionDraftLoopResult
+  ),
+  method(
+    'sessions.loopStart',
+    'sessions:manage',
+    true,
+    sessionLoopStartParams,
+    sessionLoopStartResult
+  ),
   ...sessionChildMethods.map(({ name, mutation, params, result }) =>
     method(name, 'sessions:manage', mutation, params, result)
   ),

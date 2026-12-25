@@ -5,7 +5,6 @@ import { purgeUngranted, type OpenIndex } from '../flow-provider'
 import { GenerationGone } from '../flow/indexed-modules'
 import type { PinnedIndex } from '../flow/pinned-index'
 import { withPairedWorkspaceIds } from '../paired-workspace-ids'
-import { approvalOf } from '../project-approval'
 import type { IndexContext } from '../refresh/index-context'
 import { THIS_HOST } from '../refresh/index-request'
 import type { Approval } from '../store/index-store'
@@ -62,10 +61,10 @@ export function explorerCommand<T extends { projectKey: string; requestId?: stri
     if (granted !== input.projectKey || others.length > 0) {
       throw new Error('scope_denied')
     }
-    const approval = approvalOf(await context.projects.catalog())
+    const catalog = await context.projects.catalog()
     const index = await open()
     // Before the check, so a call that comes too late still removes what it can't read any more.
-    purgeUngranted(index, approval)
+    const approval = purgeUngranted(index, catalog)
     if (!approval.has(input.projectKey)) {
       throw new Error('scope_denied')
     }
