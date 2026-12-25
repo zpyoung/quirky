@@ -30,15 +30,23 @@ function editorWorkspace(session: WorkspaceSessionState, worktreeId: string) {
   }
 }
 
+function editorUnifiedTabs(
+  session: WorkspaceSessionState,
+  worktreeId: string,
+  file: PersistedOpenFile
+): Tab[] {
+  const workspace = editorWorkspace(session, worktreeId)
+  return workspace.tabs.filter(
+    (tab) => tab.contentType === 'editor' && editorTabNamesFile(workspace, tab.entityId, file)
+  )
+}
+
 function editorUnifiedTab(
   session: WorkspaceSessionState,
   worktreeId: string,
   file: PersistedOpenFile
 ): Tab | undefined {
-  const workspace = editorWorkspace(session, worktreeId)
-  return workspace.tabs.find(
-    (tab) => tab.contentType === 'editor' && editorTabNamesFile(workspace, tab.entityId, file)
-  )
+  return editorUnifiedTabs(session, worktreeId, file)[0]
 }
 
 /** A file's phone tab id: its unified tab's, else its path. */
@@ -122,39 +130,50 @@ export function retireHeadlessEditorTab(
   if (!file) {
     return null
   }
+  const views = editorUnifiedTabs(session, worktreeId, file)
+  // Another split still shows the file, so its record and draft stay.
+  const keepsFile = views.length > 1 && views.some((view) => view.id === tab.id)
   // No window here can prompt to save, and the draft lives nowhere else.
-  if (file.dirtyDraftContent !== undefined && !force) {
+  if (!keepsFile && file.dirtyDraftContent !== undefined && !force) {
     throw new Error(EDITOR_TAB_UNSAVED_DRAFT_ERROR)
   }
-  const unifiedTabId = editorUnifiedTab(session, worktreeId, file)?.id ?? tab.id
+  const closedTabIds = new Set([tab.id, ...(keepsFile ? [] : views.map((view) => view.id))])
   const withoutTab = (ids: readonly string[] | undefined): string[] | undefined =>
-    ids?.filter((id) => id !== unifiedTabId)
+    ids?.filter((id) => !closedTabIds.has(id))
   const groups = (session.tabGroups?.[worktreeId] ?? []).map((group) => ({
     ...group,
-    activeTabId: group.activeTabId === unifiedTabId ? null : group.activeTabId,
+    activeTabId:
+      group.activeTabId && closedTabIds.has(group.activeTabId) ? null : group.activeTabId,
     tabOrder: withoutTab(group.tabOrder) ?? [],
     ...(group.recentTabIds ? { recentTabIds: withoutTab(group.recentTabIds) } : {})
   }))
   const activeFileId = session.activeFileIdByWorktree?.[worktreeId]
-  const wasActiveFile =
-    !!activeFileId && editorTabNamesFile(editorWorkspace(session, worktreeId), activeFileId, file)
+  const activeTabId = session.activeTabIdByWorktree?.[worktreeId]
+  const closesActiveFile =
+    !keepsFile &&
+    !!activeFileId &&
+    editorTabNamesFile(editorWorkspace(session, worktreeId), activeFileId, file)
   return {
     ...session,
-    openFilesByWorktree: {
-      ...session.openFilesByWorktree,
-      [worktreeId]: files.filter((candidate) => !sameEditorFile(candidate, file))
-    },
+    ...(keepsFile
+      ? {}
+      : {
+          openFilesByWorktree: {
+            ...session.openFilesByWorktree,
+            [worktreeId]: files.filter((candidate) => !sameEditorFile(candidate, file))
+          }
+        }),
     unifiedTabs: {
       ...session.unifiedTabs,
       [worktreeId]: (session.unifiedTabs?.[worktreeId] ?? []).filter(
-        (candidate) => candidate.id !== unifiedTabId
+        (candidate) => !closedTabIds.has(candidate.id)
       )
     },
     ...(session.tabGroups ? { tabGroups: { ...session.tabGroups, [worktreeId]: groups } } : {}),
-    ...(wasActiveFile
+    ...(closesActiveFile
       ? { activeFileIdByWorktree: { ...session.activeFileIdByWorktree, [worktreeId]: null } }
       : {}),
-    ...(session.activeTabIdByWorktree?.[worktreeId] === unifiedTabId
+    ...(activeTabId && closedTabIds.has(activeTabId)
       ? { activeTabIdByWorktree: { ...session.activeTabIdByWorktree, [worktreeId]: null } }
       : {})
   }
