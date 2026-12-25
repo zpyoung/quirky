@@ -2,7 +2,7 @@
   "version": 1,
   "id": "quirky-core-plugins",
   "revision": 9,
-  "sourceRevision": "c47f2d0f387b5eaff0532257a62ab18aa58cc8f8",
+  "sourceRevision": "282cdba23d1310977183eb75135d59b7432d0202",
   "scope": {
     "project": "zpyoung/quirky",
     "member": {
@@ -208,12 +208,12 @@
               "withdrawLeaseDecisions",
               "retireClosedConsultations"
             ],
-            "digest": "121869e136ead0a39d3f9fd6df3c7b584f3b173d74979d9df45c2e3df42399c7"
+            "digest": "bc3819183a23dbabdee5b41d3567c07584f553eb8df0b3d33771567d266b4963"
           },
           {
             "path": "plugins/workstreams/src/domain/workstream-decision-dispatch.ts",
             "declares": ["carryOpenQuestions"],
-            "digest": "38e5fbfef990c8813172be093b1a9bed260711c18bdba3f6015e4eed86c26368"
+            "digest": "17e98ca29521dc3cbd52aee476011cfa5444405c6e590bdfb3e33806ef512b30"
           },
           {
             "path": "plugins/workstreams/src/domain/workstream-decision-event.ts",
