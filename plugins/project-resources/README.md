@@ -430,7 +430,8 @@ has no route.
 
 All commands except `resources.search` need a `projectKey` the caller can use. Each call checks the caller and the current grant.
 Every write also needs an `operationId`, and a change to an existing record needs its `id` and
-`expectedRevision`. The `starts` commands need neither, because a draft already names one request.
+`expectedRevision`. The `starts` commands need neither, because a draft already names one request. A
+preset is opened, continued and given its terminals by the `runId` of its preview.
 
 | Command                 | Other input                                                                        | Result                                                                     |
 | ----------------------- | ---------------------------------------------------------------------------------- | -------------------------------------------------------------------------- |
