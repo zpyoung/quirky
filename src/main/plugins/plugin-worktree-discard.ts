@@ -17,6 +17,7 @@ import { normalizeLocalBranchRef } from '../git/worktree-operation-options'
 import { areWorktreePathsEqual } from '../git/worktree-path-comparison'
 import type { Store } from '../persistence'
 import type { QuirkyRuntimeService } from '../runtime/quirky-runtime'
+import { waitForPendingWorktreeRemoval } from '../worktree-background-removal'
 import { operationFile, operationKey } from './plugin-operation-file'
 import { rawWorkspaceId } from './plugin-session-workspaces'
 import type { WorkspacesPort } from './plugin-workspaces'
@@ -40,6 +41,13 @@ type DiscardRow = z.infer<typeof discardRow>
 
 function refused(code: WorkspaceDiscardRefusal['code'], reason: string): WorkspaceDiscardRefusal {
   return { status: 'refused', code, reason: reason.slice(0, 1000) || code }
+}
+
+function inUse(): WorkspaceDiscardRefusal {
+  return refused(
+    'active_sessions',
+    'An agent, chat or terminal runs in this worktree, or Quirky could not rule it out.'
+  )
 }
 
 function failure(error: unknown): string {
@@ -145,13 +153,8 @@ export function pluginWorktreeDiscard(
         refusal: refused('not_owned', `The worktree is no longer on its branch ${record.branch}.`)
       }
     }
-    if (await worktreeMayBeInUse(runtime, worktreeId)) {
-      return {
-        refusal: refused(
-          'active_sessions',
-          'An agent, chat or terminal runs in this worktree, or Quirky could not rule it out.'
-        )
-      }
+    if (await worktreeMayBeInUse(runtime, worktreeId, tree.path)) {
+      return { refusal: inUse() }
     }
     const meta = store.getWorktreeMeta(worktreeId)
     const pushed = (await readBranch(repo, record.branch))?.pushed
@@ -191,10 +194,11 @@ export function pluginWorktreeDiscard(
     return { status: 'discarded', branchKept }
   }
 
-  const remove = (worktreeId: string) =>
+  const remove = (worktreeId: string, confirmBeforeTeardown?: () => Promise<void>) =>
     runtime.removeManagedWorktree(`id:${worktreeId}`, {
       force: true,
-      waitForBackgroundRemoval: true
+      waitForBackgroundRemoval: true,
+      ...(confirmBeforeTeardown ? { confirmBeforeTeardown } : {})
     })
 
   const resume = async (
@@ -208,10 +212,15 @@ export function pluginWorktreeDiscard(
     if (!repo || !path) {
       return refused('not_found', 'The repository of this worktree was not found on this host.')
     }
+    // At the next start Quirky finishes a delete that a crash cut short.
+    await waitForPendingWorktreeRemoval(row.workspaceId)?.catch(() => undefined)
     // Quirky forgets a worktree once its removal is done; anything there now is someone else's.
     if (await ownRecord(pluginKey, projectKey, row.workspaceId)) {
       if (await registeredWorktree(repo, path)) {
         return null
+      }
+      if (await worktreeMayBeInUse(runtime, row.workspaceId, path)) {
+        return inUse()
       }
       await remove(row.workspaceId)
     }
@@ -242,39 +251,45 @@ export function pluginWorktreeDiscard(
         return resumed
       }
     }
-    const found = await inspect(pluginKey, params)
+    const inspectExpected = async () => {
+      const found = await inspect(pluginKey, params)
+      const isExpected =
+        found.refusal ||
+        (found.ready.headOid === params.expectedHeadOid &&
+          found.ready.changeDigest === params.expectedChangeDigest)
+      return isExpected
+        ? found
+        : { refusal: refused('changed', 'The worktree changed since it was previewed.') }
+    }
+    const found = await inspectExpected()
     if (found.refusal) {
       return found.refusal
     }
-    const { repo, branch, ready } = found
-    if (
-      ready.headOid !== params.expectedHeadOid ||
-      ready.changeDigest !== params.expectedChangeDigest
-    ) {
-      return refused('changed', 'The worktree changed since it was previewed.')
-    }
+    const { repo, branch } = found
     const row: DiscardRow = {
       workspaceId: worktreeId,
-      headOid: ready.headOid,
-      changeDigest: ready.changeDigest,
+      headOid: params.expectedHeadOid,
+      changeDigest: params.expectedChangeDigest,
       deleteBranch: params.deleteBranch,
       branch,
       state: 'removing',
       branchKept: null
     }
     await discards.set(key, row)
-    // Reading a large worktree takes long enough for someone to open a terminal in it.
-    if (await worktreeMayBeInUse(runtime, worktreeId)) {
-      await discards.delete(key)
-      return refused('active_sessions', 'Something started in this worktree during the check.')
-    }
+    let late: WorkspaceDiscardRefusal | null = null
     try {
-      await remove(worktreeId)
+      // Removals of one repository queue, so someone can start work here after the check above.
+      await remove(worktreeId, async () => {
+        late = (await inspectExpected()).refusal
+        if (late) {
+          throw new Error(late.reason)
+        }
+      })
     } catch (error) {
       if (await registeredWorktree(repo, splitWorktreeId(worktreeId)?.worktreePath ?? '')) {
         await discards.delete(key)
       }
-      return refused('removal_failed', failure(error))
+      return late ?? refused('removal_failed', failure(error))
     }
     return finish(key, repo, row)
   }

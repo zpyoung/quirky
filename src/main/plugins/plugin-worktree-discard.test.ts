@@ -1,15 +1,16 @@
 import { existsSync } from 'node:fs'
-import { appendFile, mkdir, readFile, realpath, symlink, writeFile } from 'node:fs/promises'
+import { appendFile, mkdir, readFile, realpath, rm, symlink, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { WorkspaceDiscardParams } from '../../shared/plugins/workspace-discard'
 import { hostWorktreeTarget } from '../../shared/worktree/host-qualified-identity'
 import { closeTestStores, createStore, testState } from '../persistence-test-harness'
+import { writeWorktreeRemovalRecords } from '../worktree-removal-records'
 import { createRepo, git, makeTempDir, removeTempDirs } from './snapshot-repo-fixtures'
 
 const running = vi.hoisted(() => ({
   chats: [] as { sessionId: string; workspaceId: string; ended: boolean }[],
-  terminals: [] as { id: string; worktreeId: string }[],
+  terminals: [] as { id: string; worktreeId: string; cwd?: string }[],
   terminalsKnown: true
 }))
 
@@ -49,6 +50,8 @@ vi.mock(
 )
 
 const { QuirkyRuntimeService } = await import('../runtime/quirky-runtime')
+const { _resetPendingWorktreeRemovalsForTests, loadWorktreeRemovalRecords } =
+  await import('../worktree-background-removal')
 const { workspacesOwner } = await import('./plugin-workspaces-owner')
 
 const PLUGIN = 'lab.trials'
@@ -62,10 +65,10 @@ function startHost() {
     if (!running.terminalsKnown) {
       throw new Error('daemon unreachable')
     }
-    return running.terminals.map(({ id, worktreeId }) => ({
+    return running.terminals.map(({ id, worktreeId, cwd = '/' }) => ({
       id,
       worktreeId,
-      cwd: '/',
+      cwd,
       title: 'zsh'
     }))
   }
@@ -99,17 +102,18 @@ beforeEach(async () => {
 })
 
 afterEach(async () => {
+  _resetPendingWorktreeRemovalsForTests()
   await closeTestStores()
   await removeTempDirs()
 })
 
-async function makeTrial(branch = 'trial-1', pluginKey = PLUGIN) {
+async function makeTrial(branch = 'trial-1', pluginKey = PLUGIN, baseRef = 'main') {
   const made = await host.owner.createBareWorktree(pluginKey, {
     operationId: `make-${branch}`,
     projectKey: PROJECT,
     repoId: 'repo-1',
     branch,
-    baseRef: 'main'
+    baseRef
   })
   if (made.status !== 'created') {
     throw new Error(made.reason)
@@ -197,6 +201,55 @@ describe('workspaces.createBareWorktree', () => {
   })
 })
 
+describe('a create that a crash stopped', () => {
+  const params = {
+    operationId: 'make-1',
+    projectKey: PROJECT,
+    repoId: 'repo-1',
+    branch: 'trial-1',
+    baseRef: 'main'
+  }
+  const crashDuringCreate = async (didCreate: boolean) => {
+    const create = host.runtime.createManagedWorktree.bind(host.runtime)
+    const called = vi.fn()
+    vi.spyOn(host.runtime, 'createManagedWorktree').mockImplementation(async (args) => {
+      if (didCreate) {
+        await create(args)
+      }
+      called()
+      return new Promise(() => {})
+    })
+    void host.owner.createBareWorktree(PLUGIN, params)
+    await vi.waitFor(() => expect(called).toHaveBeenCalled())
+    host = startHost()
+  }
+
+  it('is found by the repeat, which can then discard it', async () => {
+    await crashDuringCreate(true)
+    const made = await host.owner.createBareWorktree(PLUGIN, params)
+    expect(made.status).toBe('created')
+    await expect(preview(made.status === 'created' ? made.workspaceId : '')).resolves.toMatchObject(
+      { status: 'ready' }
+    )
+  })
+
+  it('does not hand over a worktree the person made on that branch meanwhile', async () => {
+    await crashDuringCreate(false)
+    const mine = await host.runtime.createManagedWorktree({
+      repoSelector: 'id:repo-1',
+      name: 'trial-1',
+      branchNameOverride: 'trial-1',
+      baseBranch: 'main'
+    })
+
+    await expect(host.owner.createBareWorktree(PLUGIN, params)).resolves.toMatchObject({
+      status: 'refused',
+      code: 'branch_exists'
+    })
+    await expect(preview(mine.worktree.id)).resolves.toMatchObject({ code: 'not_owned' })
+  })
+})
+
 describe('workspaces.discardWorktree', () => {
   it('removes a worktree with staged, unstaged, deleted and untracked changes', async () => {
     const trial = await makeTrial()
@@ -246,6 +299,19 @@ describe('workspaces.discardWorktree', () => {
     await git(repoDir, ['branch', 'trial-1', head])
     await expect(host.owner.discardWorktree(PLUGIN, input)).resolves.toEqual(discarded)
     await expect(branches()).resolves.toContain('trial-1')
+  })
+
+  it('does not take a trial made from a remote branch for a pushed one', async () => {
+    const remote = (await createRepo()).repoDir
+    await git(repoDir, ['remote', 'add', 'origin', remote])
+    await git(repoDir, ['fetch', 'origin'])
+    const trial = await makeTrial('trial-1', PLUGIN, 'origin/main')
+    await commitTrial(trial.path)
+
+    await expect(
+      host.owner.discardWorktree(PLUGIN, await discardInput(trial.workspaceId, true))
+    ).resolves.toEqual({ status: 'discarded', branchKept: null })
+    await expect(branches()).resolves.toBe('main')
   })
 
   it('keeps a branch that moved past the expected commit while the worktree was removed', async () => {
@@ -309,6 +375,61 @@ describe('workspaces.discardWorktree', () => {
     await expect(preview(trial.workspaceId)).resolves.toMatchObject({ code: 'unreadable' })
   })
 
+  it('refuses a file that Git was told not to look at, but not one that sparse checkout left out', async () => {
+    await git(repoDir, ['checkout', '-b', 'more'])
+    await writeFile(join(repoDir, 'left-out.txt'), 'x\n')
+    await git(repoDir, ['add', '.'])
+    await git(repoDir, ['commit', '-m', 'more'])
+    await git(repoDir, ['checkout', 'main'])
+    await git(repoDir, ['merge', 'more'])
+    const trial = await makeTrial()
+    await git(trial.path, ['update-index', '--skip-worktree', 'left-out.txt'])
+    await rm(join(trial.path, 'left-out.txt'))
+    await expect(preview(trial.workspaceId)).resolves.toMatchObject({ status: 'ready' })
+
+    await git(trial.path, ['update-index', '--assume-unchanged', 'app.txt'])
+    await writeFile(join(trial.path, 'app.txt'), 'hidden work\n')
+    await expect(preview(trial.workspaceId)).resolves.toMatchObject({ code: 'unreadable' })
+  })
+
+  it('discards a checked-out submodule, but not one with commits that no remote has', async () => {
+    const library = (await createRepo()).repoDir
+    const allowFile = ['-c', 'protocol.file.allow=always']
+    await git(repoDir, [...allowFile, 'submodule', 'add', library, 'library'])
+    await git(repoDir, ['commit', '-m', 'library'])
+    const trial = await makeTrial()
+    await git(trial.path, [...allowFile, 'submodule', 'update', '--init'])
+    const input = await discardInput(trial.workspaceId)
+
+    const submodule = join(trial.path, 'library')
+    const recorded = await git(submodule, ['rev-parse', 'HEAD'])
+    await git(submodule, ['checkout', '-b', 'fix'])
+    await commitTrial(submodule)
+    await git(submodule, ['checkout', '--detach', recorded])
+    await expect(host.owner.discardWorktree(PLUGIN, input)).resolves.toMatchObject({
+      code: 'unreadable'
+    })
+
+    await git(submodule, ['branch', '-D', 'fix'])
+    await expect(host.owner.discardWorktree(PLUGIN, input)).resolves.toMatchObject({
+      status: 'discarded'
+    })
+    expect(existsSync(trial.path)).toBe(false)
+  })
+
+  it('leaves a worktree of the trial alone when it sits in an ignored folder', async () => {
+    const trial = await makeTrial()
+    const nested = join(trial.path, 'out', 'nested')
+    await writeFile(join(trial.path, '.gitignore'), 'out\n')
+    await git(trial.path, ['worktree', 'add', nested, '-b', 'nested'])
+    await writeFile(join(nested, 'work.txt'), 'unsaved\n')
+
+    await expect(
+      host.owner.discardWorktree(PLUGIN, await discardInput(trial.workspaceId))
+    ).resolves.toMatchObject({ code: 'removal_failed' })
+    expect(existsSync(join(nested, 'work.txt'))).toBe(true)
+  })
+
   it("refuses another plugin's worktree, one the person made and the main checkout", async () => {
     const other = await makeTrial('other', 'lab.other')
     const byHand = await host.runtime.createManagedWorktree({
@@ -348,6 +469,8 @@ describe('workspaces.discardWorktree', () => {
 
     running.terminals = [{ id: 'pty-1', worktreeId: trial.workspaceId }]
     await refusedAsRunning()
+    running.terminals = [{ id: 'pty-2', worktreeId: 'elsewhere', cwd: join(trial.path, 'src') }]
+    await refusedAsRunning()
     running.terminals = []
     running.terminalsKnown = false
     await refusedAsRunning()
@@ -360,6 +483,41 @@ describe('workspaces.discardWorktree', () => {
     await expect(host.owner.discardWorktree(PLUGIN, input)).resolves.toMatchObject({
       status: 'discarded'
     })
+  })
+
+  it.each([
+    [
+      'a terminal opens',
+      'active_sessions',
+      (id: string) => {
+        running.terminals = [{ id: 'pty-late', worktreeId: id }]
+      }
+    ],
+    [
+      'a file changes',
+      'changed',
+      (id: string) => writeFile(join(id.slice(id.indexOf('::') + 2), 'late.txt'), 'late\n')
+    ]
+  ])('refuses when %s while the removal waits its turn', async (_what, code, act) => {
+    const trial = await makeTrial()
+    const input = await discardInput(trial.workspaceId)
+    const acquire = host.runtime.acquireFileWatcherRemoval
+    vi.spyOn(host.runtime, 'acquireFileWatcherRemoval').mockImplementation(async (...args) => {
+      await act(trial.workspaceId)
+      return acquire(...args)
+    })
+
+    await expect(host.owner.discardWorktree(PLUGIN, input)).resolves.toMatchObject({ code })
+    expect(existsSync(trial.path)).toBe(true)
+    // The refusal leaves nothing behind that would block a later try.
+    vi.mocked(host.runtime.acquireFileWatcherRemoval).mockImplementation(acquire)
+    running.terminals = []
+    await expect(
+      host.owner.discardWorktree(PLUGIN, {
+        ...(await discardInput(trial.workspaceId)),
+        operationId: 'discard-2'
+      })
+    ).resolves.toMatchObject({ status: 'discarded' })
   })
 
   it.each([
@@ -414,6 +572,39 @@ describe('workspaces.discardWorktree', () => {
     })
     expect(existsSync(trial.path)).toBe(false)
     await expect(branches()).resolves.toBe('main')
+  })
+
+  it('waits for the delete that a restart finishes, instead of judging half a worktree', async () => {
+    const trial = await makeTrial()
+    const input = await discardInput(trial.workspaceId)
+    vi.spyOn(host.runtime, 'removeManagedWorktree').mockReturnValue(new Promise(() => {}))
+    void host.owner.discardWorktree(PLUGIN, input)
+    await vi.waitFor(async () =>
+      expect(
+        await readFile(join(testState.dir, 'plugin-worktree-discards.json'), 'utf8')
+      ).toContain('removing')
+    )
+    await rm(join(trial.path, 'app.txt'))
+    await writeWorktreeRemovalRecords(testState.dir, () => [
+      {
+        worktreeId: trial.workspaceId,
+        repoId: 'repo-1',
+        repoPath: repoDir,
+        worktreePath: trial.path,
+        branch: 'trial-1',
+        head: input.expectedHeadOid,
+        deleteBranch: true,
+        force: true,
+        requestedAt: 1
+      }
+    ])
+
+    host = startHost()
+    await loadWorktreeRemovalRecords(testState.dir)
+    const repeat = host.owner.discardWorktree(PLUGIN, input)
+    host.runtime.finishInterruptedWorktreeRemovals()
+    await expect(repeat).resolves.toEqual({ status: 'discarded', branchKept: null })
+    expect(existsSync(trial.path)).toBe(false)
   })
 
   it('leaves a worktree made at the same path after a crash alone', async () => {

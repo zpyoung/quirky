@@ -54,6 +54,8 @@ export type RuntimeManagedWorktreeCreateArgs = {
   setupOnly?: boolean
   /** Main-internal: only Git's files. No links, copied files, setup script or first terminals. */
   bare?: boolean
+  /** Main-internal: the new worktree's identity, for a caller that must know it before the create. */
+  instanceId?: string
   awaitTerminalProvisioning?: boolean
   observeSetupCompletion?: boolean
   createdWithAgent?: TuiAgent

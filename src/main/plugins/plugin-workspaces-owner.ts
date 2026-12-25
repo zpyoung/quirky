@@ -1,9 +1,10 @@
-import { createHash } from 'node:crypto'
+import { createHash, randomUUID } from 'node:crypto'
 import { existsSync } from 'node:fs'
 import { mkdir, readFile, realpath, rm, stat, writeFile } from 'node:fs/promises'
 import { dirname, join, resolve, sep } from 'node:path'
 import { runProcess } from '@quirky/process-host'
 import { getRepoExecutionHostId, parseExecutionHostId } from '../../shared/execution-host'
+import { isFolderRepo } from '../../shared/repo-kind'
 import type { Store } from '../persistence'
 import type { QuirkyRuntimeService } from '../runtime/quirky-runtime'
 import { operationKey } from './plugin-operation-file'
@@ -114,11 +115,12 @@ export function workspacesOwner(
       path: created.path
     })
     const recorded = await worktrees.get(key)
+    const origin = await origins.get(key)
     if (
       recorded &&
       (recorded.repoId !== params.repoId ||
         recorded.branch !== params.branch ||
-        ((await origins.get(key))?.bare ?? false) !== bare)
+        (origin?.bare ?? false) !== bare)
     ) {
       return {
         status: 'refused',
@@ -144,10 +146,15 @@ export function workspacesOwner(
         reason: `${repo.displayName} is on another host, so worktrees cannot be created for it here.`
       }
     }
+    if (bare && isFolderRepo(repo)) {
+      return {
+        status: 'refused',
+        code: 'creation_failed',
+        reason: `${repo.displayName} is a folder, so it has no Git worktrees.`
+      }
+    }
     const intent = { repoId: params.repoId, branch: params.branch }
     const recordCreated = async (created: { workspaceId: string; path: string }) => {
-      const instanceId = store.getWorktreeMeta(created.workspaceId)?.instanceId
-      await origins.set(key, { bare, ...(instanceId ? { instanceId } : {}) })
       await worktrees.set(key, { ...intent, created })
       return answer(created)
     }
@@ -157,7 +164,10 @@ export function workspacesOwner(
         (tree) =>
           tree.repoId === repo.id && tree.branch?.replace(/^refs\/heads\//, '') === params.branch
       )
-      if (existing) {
+      // One the person made on this branch meanwhile is not bare, nor this plugin's to discard.
+      const isOurs =
+        existing && store.getWorktreeMeta(existing.id)?.instanceId === origin?.instanceId
+      if (existing && (isOurs || !bare)) {
         return await recordCreated({
           workspaceId: existing.id,
           path: existing.id.slice(existing.id.indexOf('::') + 2)
@@ -176,7 +186,8 @@ export function workspacesOwner(
         reason: `Branch ${params.branch} already exists in ${repo.displayName}.`
       }
     }
-    await origins.set(key, { bare })
+    const instanceId = randomUUID()
+    await origins.set(key, { bare, instanceId })
     await worktrees.set(key, intent)
     try {
       const result = await runtime.createManagedWorktree({
@@ -184,6 +195,7 @@ export function workspacesOwner(
         name: params.branch,
         branchNameOverride: params.branch,
         baseBranch: params.baseRef,
+        instanceId,
         ...(bare ? { bare } : {})
       })
       return await recordCreated({ workspaceId: result.worktree.id, path: result.worktree.path })

@@ -73,6 +73,7 @@ export abstract class QuirkyRuntimeWithRemoveManagedWorktree extends QuirkyRunti
       approvedFolderArchiveHash,
       allowUnverifiedPtyStop = false,
       allowFailedArchiveHook = false,
+      confirmBeforeTeardown,
       hostId
     } = options
     if (!this.store) {
@@ -105,7 +106,8 @@ export abstract class QuirkyRuntimeWithRemoveManagedWorktree extends QuirkyRunti
       requireArchiveApproval: options.requireArchiveApproval,
       approvedFolderArchiveHash,
       allowUnverifiedPtyStop,
-      allowFailedArchiveHook
+      allowFailedArchiveHook,
+      confirmBeforeTeardown
     })
     const inFlightRemoval = this.removeManagedWorktreeInFlight.get(
       cleanupScopeKey,
@@ -169,6 +171,7 @@ export abstract class QuirkyRuntimeWithRemoveManagedWorktree extends QuirkyRunti
           return { removing: true }
         }
         if (!registeredWorktree) {
+          await confirmBeforeTeardown?.()
           return removeRuntimeUnregisteredWorktree({
             repo: repo!,
             target: removalTarget,
@@ -242,6 +245,7 @@ export abstract class QuirkyRuntimeWithRemoveManagedWorktree extends QuirkyRunti
           allowFailedArchiveHook,
           allowUnverifiedPtyStop,
           deleteBranch,
+          confirmBeforeTeardown,
           acquireWatcherRemoval: this.acquireFileWatcherRemoval,
           stopPtys: () =>
             this.stopPtysForDestructiveWorktreeRemoval(removalTarget.id, {

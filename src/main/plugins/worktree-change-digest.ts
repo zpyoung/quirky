@@ -9,6 +9,7 @@ import { digestWorkingFiles } from './working-file-digest'
 const MAX_CHANGED_FILES = 2_000
 const MAX_CHANGED_BYTES = 200 * 1024 * 1024
 const GIT_TIMEOUT_MS = 30_000
+const MAX_INDEX_LISTING_BYTES = 128 * 1024 * 1024
 
 export type WorktreeChanges =
   | { status: 'read'; changeDigest: string; changedFiles: number; ignoredFiles: number }
@@ -26,19 +27,53 @@ async function isMissing(file: string): Promise<boolean> {
   }
 }
 
+async function git(root: string, args: string[]): Promise<string> {
+  const { stdout } = await gitExecFileAsync(args, {
+    cwd: root,
+    timeout: GIT_TIMEOUT_MS,
+    env: gitOptionalLocksDisabledEnv(),
+    maxBuffer: MAX_INDEX_LISTING_BYTES
+  })
+  return stdout
+}
+
+/**
+ * Whether the checkout holds work that `git status` doesn't show: a file marked assume-unchanged or
+ * skip-worktree, or a submodule's commits or stashes that no remote has.
+ */
+async function hidesChanges(root: string): Promise<boolean> {
+  const listing = await git(root, ['ls-files', '-v', '--stage', '-z'])
+  for (const entry of listing.split('\0').filter(Boolean)) {
+    const file = join(root, entry.slice(entry.indexOf('\t') + 1))
+    if (entry.startsWith('160000 ', 2)) {
+      if (await isMissing(join(file, '.git'))) {
+        continue
+      }
+      const unpushed = await git(file, [
+        'rev-list',
+        '--max-count=1',
+        'HEAD',
+        '--branches',
+        '--glob=refs/stas[h]',
+        '--not',
+        '--remotes',
+        '--tags'
+      ])
+      if (unpushed || (await hidesChanges(file))) {
+        return true
+      }
+    } else if (/^[a-zS]/.test(entry) && !(await isMissing(file))) {
+      return true
+    }
+  }
+  return false
+}
+
 /** What removing this worktree would lose: its index and the contents of changed and untracked files. */
 export async function readWorktreeChanges(root: string, headOid: string): Promise<WorktreeChanges> {
-  const git = async (args: string[]): Promise<string> =>
-    (
-      await gitExecFileAsync(args, {
-        cwd: root,
-        timeout: GIT_TIMEOUT_MS,
-        env: gitOptionalLocksDisabledEnv()
-      })
-    ).stdout
   try {
-    const [status, index] = await Promise.all([
-      git([
+    const [status, index, isHiding] = await Promise.all([
+      git(root, [
         'status',
         '--porcelain=v1',
         '-z',
@@ -47,8 +82,12 @@ export async function readWorktreeChanges(root: string, headOid: string): Promis
         '--ignored=matching',
         '--ignore-submodules=none'
       ]),
-      git(['diff-index', '--cached', '--raw', '-z', '--no-renames', 'HEAD'])
+      git(root, ['diff-index', '--cached', '--raw', '-z', '--no-renames', 'HEAD']),
+      hidesChanges(root)
     ])
+    if (isHiding) {
+      return { status: 'unreadable' }
+    }
     const records = parsePorcelainV1Records(status)
     const changed = records.filter((record) => record.xy !== '!!')
     if (changed.length > MAX_CHANGED_FILES) {

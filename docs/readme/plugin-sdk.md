@@ -457,21 +457,25 @@ changed or not:
   changed and untracked files. Ignored files are only counted.
 - `ctx.workspaces.discardWorktree({ operationId, projectKey, workspaceId, expectedHeadOid,
   expectedChangeDigest, deleteBranch })` removes the worktree for good. Quirky keeps no copy, so
-  save the patch before you call it. An unmerged branch stays, and `branchKept` names it, unless
-  `deleteBranch` is true and the branch is still at `expectedHeadOid` and was never pushed.
+  save the patch before you call it. A merged branch goes with it. An unmerged branch stays, and
+  `branchKept` names it, unless `deleteBranch` is true and the branch is still at
+  `expectedHeadOid` and was never pushed.
 
 A refusal has a `code`:
 
-| Code              | Meaning                                                                           |
-| ----------------- | --------------------------------------------------------------------------------- |
-| `not_found`       | The worktree isn't on this host                                                   |
-| `not_owned`       | This plugin didn't make it, or it is on another branch now                        |
-| `active_sessions` | An agent, chat or terminal runs in it, or Quirky can't rule that out              |
-| `shared`          | It is locked or pinned, or its branch was pushed or has a pull request            |
-| `changed`         | The commit or the digest differs from the ones you passed                         |
-| `too_large`       | More than 2,000 files or 200 MB changed                                           |
-| `unreadable`      | Quirky can't compare a change, such as a nested repository or a changed submodule |
-| `removal_failed`  | The removal failed, or the `operationId` was used for another discard             |
+| Code              | Meaning                                                                |
+| ----------------- | ---------------------------------------------------------------------- |
+| `not_found`       | The worktree isn't on this host                                        |
+| `not_owned`       | This plugin didn't make it, or it is on another branch now             |
+| `active_sessions` | An agent, chat or terminal runs in it, or Quirky can't rule that out   |
+| `shared`          | It is locked or pinned, or its branch was pushed or has a pull request |
+| `changed`         | The commit or the digest differs from the ones you passed              |
+| `too_large`       | More than 2,000 files or 200 MB changed                                |
+| `unreadable`      | Quirky can't compare every change, see below                           |
+| `removal_failed`  | The removal failed, or the `operationId` was used for another discard  |
+
+`unreadable` covers a nested repository, a submodule that changed or has commits no remote has,
+and a file marked assume-unchanged or skip-worktree, because your patch would miss them too.
 
 After a crash, call `discardWorktree` again with the same input: it finishes the removal and
 returns `discarded`. Worktrees made before the host offered this contract are `not_owned`.

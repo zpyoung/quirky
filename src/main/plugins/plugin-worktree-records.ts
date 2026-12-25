@@ -11,8 +11,8 @@ const worktreeRow = z.strictObject({
 
 const originRow = z.strictObject({
   bare: z.boolean(),
-  /** Tells this worktree from a later one with the same path and branch. */
-  instanceId: z.string().optional()
+  /** Chosen before the create, so it tells this worktree from any other on the same path and branch. */
+  instanceId: z.string()
 })
 
 export type PluginWorktreeRecords = ReturnType<typeof pluginWorktreeRecords>
