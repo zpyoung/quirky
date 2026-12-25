@@ -228,6 +228,7 @@ export class PipelinesDb {
     this.db.exec('PRAGMA journal_mode = WAL;')
     this.db.exec('PRAGMA busy_timeout = 2000;')
     this.db.exec('PRAGMA foreign_keys = ON;')
+    this.db.exec('PRAGMA secure_delete = ON;')
     const versionRow = this.db.prepare('PRAGMA user_version').get() as { user_version: number }
     if (versionRow.user_version > PIPELINES_DB_VERSION) {
       this.db.close()

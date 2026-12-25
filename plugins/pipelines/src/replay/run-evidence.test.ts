@@ -1,4 +1,6 @@
 import { randomBytes } from 'node:crypto'
+import { readdirSync, readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { EvidenceRecord } from '../contracts/replay-records-v2'
 import { createFakeScopePort } from '../engine/scope-port'
@@ -254,7 +256,13 @@ describe('replay evidence of a two-repository run', () => {
     saveReplaySettings(f.db, FIXTURE_PROJECT, { keepContent: true, retentionDays: 7 }, Date.now())
     expect(reason(first.instructions.id)).toBe('expired')
     saveReplaySettings(f.db, FIXTURE_PROJECT, { keepContent: true, retentionDays: 30 }, Date.now())
+    const diffLineOnDisk = () =>
+      readdirSync(f.db.profileDir).some((file) =>
+        readFileSync(join(f.db.profileDir, file)).includes('+service first change')
+      )
+    expect(diffLineOnDisk()).toBe(true)
     artifacts.deleteContent(FIXTURE_PROJECT)
+    expect(diffLineOnDisk()).toBe(false)
     expect(reason(first.instructions.id)).toBe('deleted')
     expect(artifacts.usage(FIXTURE_PROJECT)).toEqual({ count: 0, bytes: 0 })
     expect(recordsOf(f, 'attempt')[0]).toEqual(first)

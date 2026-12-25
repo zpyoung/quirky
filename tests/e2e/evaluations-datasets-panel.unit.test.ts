@@ -307,7 +307,7 @@ it('deletes only what a lost key sealed, and never because the secret store canâ
   await act({ action: 'freeze', partitions: { ...publicOnly, total: 'development' } })
   const sealedReview = await compare()
   const draftKey = caseKeyOf(await importPrivate(2))
-  const sealed = withDb((db) => {
+  withDb((db) => {
     db.exec(`INSERT INTO observed_events VALUES ('${PROJECT}', 'event-1', 'run-1', 1, 'completed', '');
       INSERT INTO outcome_issues VALUES ('${PROJECT}', 'issue-1', 'quirky', 'SHOP-1', NULL, 1)`)
     // As if the app had closed during its last review.
@@ -315,10 +315,8 @@ it('deletes only what a lost key sealed, and never because the secret store canâ
       `UPDATE dataset_workspaces SET removed_at = NULL WHERE workspace_id IN
          (SELECT workspace_id FROM reviewer_reviews WHERE review_id = ? AND position = 0)`
     ).run(sealedReview)
-    const draft = db.prepare('SELECT participant FROM dataset_cases WHERE case_key = ?')
-    return z.object({ participant: z.string() }).parse(draft.get(draftKey)).participant
   })
-  expect(files()).toContain(sealed.slice(0, 300))
+  expect(files()).toContain('"kind":"sealed"')
   const before = tables()
   const remove = { action: 'delete-unreadable' }
 
@@ -357,7 +355,7 @@ it('deletes only what a lost key sealed, and never because the secret store canâ
     expect(JSON.stringify(before)).toContain(gone)
     expect(JSON.stringify(after)).not.toContain(gone)
   }
-  expect(files()).not.toContain(sealed.slice(0, 300))
+  expect(files()).not.toContain('"kind":"sealed"')
   expect(after.dataset_workspaces.filter((row) => row.removed_at === null)).toEqual([])
   expect((await list()).cases).toEqual(seeds)
   expect(await list(OTHER_PROJECT)).toMatchObject({ keyIsLost: false, total: 6 })
