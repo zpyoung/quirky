@@ -27,13 +27,19 @@ function termCode({ op, negated, left, right }: ConditionView['terms'][number]):
 }
 
 /** A condition as code. `if (a) return` before a step reads `!a`, because that is when it runs. */
-export function conditionCode({ kind, runsWhen, join, terms }: ConditionView): string {
+export function conditionCode({
+  kind,
+  runsWhen,
+  join,
+  terms,
+  termsOmitted
+}: ConditionView): string {
   const [only, ...others] = terms
   if (!only) {
     return kind
   }
   const joiner = join === 'any' ? ' || ' : join === 'mixed' ? ' … ' : ' && '
-  const joined = terms.map(termCode).join(joiner)
+  const joined = [...terms.map(termCode), ...(termsOmitted ? ['…'] : [])].join(joiner)
   if (runsWhen === 'fails') {
     const { negated, ...term } = only
     return others.length === 0

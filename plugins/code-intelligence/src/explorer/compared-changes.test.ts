@@ -27,6 +27,7 @@ const page = z.object({
   ),
   total: z.number(),
   omitted: z.number(),
+  partial: z.boolean(),
   cursor: z.string().nullable()
 })
 /** Fills a page before the comparison ends. */
@@ -147,6 +148,24 @@ it('writes the condition of an early return as what lets the step run', async ()
     before: { conditions: [] },
     after: { conditions: ['!user.draft'] }
   })
+})
+
+it('counts the steps it leaves out, and calls no comparison partial for a file no index reads', async () => {
+  const calls = Array.from({ length: 20 }, () => '  send(user)\n').join('')
+  const save = (body: string) => ({
+    'notes.md': '# Notes',
+    'src/a.ts': `import { send } from 'net-kit'\nexport function save(user) {\n${body}${calls}}`
+  })
+  const { contextId, desktop, result } = await compared(
+    save(''),
+    save('  if (user.draft) return\n')
+  )
+  const [change] = result.changes
+  expect(change?.outcomesOmitted).toBeGreaterThan(0)
+  expect(result.gaps.map(({ reason }) => reason)).toContain('unsupported_files')
+  const shown = page.parse(await desktop.ask('explorer.changes', { contextId }))
+  expect(shown.changes[0]).toMatchObject({ outcomesOmitted: change?.outcomesOmitted })
+  expect([result.status, shown.partial]).toEqual(['ok', false])
 })
 
 it('pages a large comparison, and refuses a cursor of another one', async () => {

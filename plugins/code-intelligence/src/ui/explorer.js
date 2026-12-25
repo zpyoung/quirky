@@ -82,7 +82,7 @@ async function ask(command, input = {}) {
       return null
     }
     if (answer?.reason === 'generation_unavailable') {
-      void recheck()
+      void recheck({ loading: true })
     }
     return answer
   } catch {
@@ -186,6 +186,10 @@ async function confirmGrant() {
 async function readAgain() {
   const focused = document.activeElement !== document.body
   const place = { ...capture(), observed: null, failure: null, focused, notice: t(REPLACED) }
+  if (tree.visible().length === 0) {
+    // Nothing was on screen yet, so there is no choice of open items to repeat.
+    place.open = null
+  }
   state.wanted = place
   await openProject(place.key)
 }
@@ -193,8 +197,8 @@ async function readAgain() {
 let checking = false
 
 /** Asks whether what is on screen may still be shown, and takes it away when it may not. */
-async function recheck() {
-  if (checking || (state.key !== null && main.hasAttribute('aria-busy'))) {
+async function recheck({ loading = false } = {}) {
+  if (checking || (!loading && state.key !== null && main.hasAttribute('aria-busy'))) {
     return
   }
   checking = true
@@ -438,19 +442,15 @@ async function loadPage(isLatest) {
     return null
   }
   if (answer?.status !== 'ok') {
-    say(
-      t(
-        answer?.reason === 'generation_unavailable'
-          ? 'This index was replaced. Search again to use the current one.'
-          : UNREACHABLE
-      ),
-      true
-    )
-    if (answer?.reason === 'generation_unavailable') {
+    const gone = answer?.reason === 'generation_unavailable'
+    if (gone) {
       observed.clear()
       failures.clear()
-      void choice.reload()
     }
+    say(
+      t(gone ? 'This index was replaced. Search again to use the current one.' : UNREACHABLE),
+      true
+    )
     return false
   }
   Object.assign(state, { cursor: answer.cursor, plugins: answer.plugins })
@@ -510,7 +510,9 @@ function showQuery(query, { contextId = null, place = null } = {}) {
           return false
         }
       }
-      await tree.restore(place.open)
+      if (place.open) {
+        await tree.restore(place.open)
+      }
       if (!isLatest()) {
         return false
       }

@@ -41,14 +41,14 @@ function sideOf(side: ObservedSide | null, generationId: string) {
   if (!side) {
     return null
   }
-  const { limit, delay, handling, order, value, conditions, citations } = side
+  const { limit, delay, handling, order, value, conditions, conditionsOmitted, citations } = side
   return {
     limit,
     delay,
     handling,
     order,
     value: value && valueOf(value),
-    conditions: conditions.map(conditionCode),
+    conditions: [...conditions.map(conditionCode), ...(conditionsOmitted ? ['…'] : [])],
     citations: citations.map(({ path, contentDigest, range }) => ({
       path,
       contentDigest,
@@ -72,6 +72,7 @@ function changeOf(change: BehaviorChange, { before, after }: Generations) {
     before: sideOf(change.before, before),
     after: sideOf(change.after, after),
     outcomes: outcomes.map(({ name, change: outcome }) => ({ name, change: outcome })),
+    outcomesOmitted: change.outcomesOmitted ?? 0,
     risks: inferred.map(({ claim }) => claim),
     unknowns: unknowns.map(({ side, reason, name = null }) => ({ side, reason, name })),
     unknownsOmitted: change.unknownsOmitted ?? 0,
@@ -122,7 +123,10 @@ export const readChanges = explorerCommand(
       notCompared: result.gaps
         .filter((gap) => NOT_COMPARED.has(gap.reason))
         .reduce((total, { count = 1 }) => total + count, 0),
-      partial: result.gaps.length > 0 || result.limits.some((limit) => limit !== 'changes'),
+      // Files that no index reads are outside what is compared, so they make nothing partial.
+      partial:
+        result.gaps.some((gap) => gap.reason !== 'unsupported_files') ||
+        result.limits.some((limit) => limit !== 'changes'),
       capturedAt: capturedAt(result, {
         before: publishedAt('before'),
         after: publishedAt('after')

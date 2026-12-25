@@ -181,7 +181,7 @@ test('one comparison reads the same from a review, a paired browser and a phone,
       const [change] = review.changes
       expect(shown[0]).toMatchObject({ id: `change:${change?.id}` })
       expect(shown.filter(({ id }) => id?.includes('/unknown:'))).toHaveLength(
-        change?.unknowns.length ?? 0
+        review.changes.flatMap(({ unknowns }) => unknowns).length
       )
 
       const mobile = await openExplorerOnPhone(app, phone.request, explorer)

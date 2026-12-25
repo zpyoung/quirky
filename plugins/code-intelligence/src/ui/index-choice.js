@@ -142,7 +142,6 @@ export function createIndexChoice({ select, button, freshness }, { t, ask, say, 
 
   return {
     current: () => ({ view: null, index: null, ...views.get(current) }),
-    reload,
     clear() {
       turns += 1
       building = null

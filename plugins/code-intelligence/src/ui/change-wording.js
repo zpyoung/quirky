@@ -134,6 +134,8 @@ function evidenceText({ label, code, name, count }, t) {
       return { name: t(RISKS[code]), about: [t('Could follow')] }
     case 'unknown':
       return { name: t(UNKNOWNS[code]), about: [t('Unclear'), ...(name ? [name] : [])] }
+    case 'outcomes_omitted':
+      return { name: t('More steps that aren’t listed: {count}', { count }), about: [] }
     case 'unknowns_omitted':
       return { name: t('More that isn’t clear: {count}', { count }), about: [] }
     default:

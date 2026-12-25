@@ -846,6 +846,16 @@ it('reads the same place from the index that replaced the one on screen', async 
   expect(calls('explorer.capabilities')).toHaveLength(read)
 })
 
+it('answers a search from the index that replaced the one on screen', async () => {
+  const { host, refresh } = await openPanel(APP_WORKSPACE)
+  host.state.disk.set('src/shared/later.ts', 'export const later = 1\n')
+  await refresh()
+  await search('plugins:list')
+  await vi.waitFor(() => expect(feedback()).toContain('The index was replaced'))
+  expect(names()).toEqual(['src/main/ipc', 'plugins:list'])
+  expect(find<HTMLInputElement>('#question').value).toBe('plugins:list')
+})
+
 it('hides everything while the host is offline, and comes back to the same place', async () => {
   await openPanel(APP_WORKSPACE)
   await search('plugins:list')

@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import { Pressable, Text } from 'react-native'
 import {
   SYSTEM_EXPLORER,
@@ -18,6 +18,8 @@ export function MobileSystemExplorerLink({
 }): React.JSX.Element | null {
   const t = useMobileTranslation()
   const [visible, setVisible] = useState(false)
+  // A new object would load the panel again.
+  const panel = useMemo(() => ({ ...SYSTEM_EXPLORER, ...place }), [place])
   return (
     <>
       <Pressable
@@ -33,7 +35,7 @@ export function MobileSystemExplorerLink({
         <LazyMobileHostToolSheet
           hostId={hostId}
           tool="plugins"
-          panel={{ ...SYSTEM_EXPLORER, ...place }}
+          panel={panel}
           dismiss={() => setVisible(false)}
         />
       ) : null}
