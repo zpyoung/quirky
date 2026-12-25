@@ -5,6 +5,11 @@ import { isQualifiedPluginKey } from '../plugins/plugin-tab-key'
 import { isPluginManifestId } from '../plugins/plugin-id-format'
 import { mobilePluginActions, panelSessionTokenSchema } from '../plugins/plugin-panel-session-wire'
 import { pluginApprovalDecisionSchema } from '../plugins/plugin-approval'
+import {
+  pluginAgentModelApprovalSchema,
+  pluginAgentModelRemovalSchema,
+  pluginAgentModelsRequestSchema
+} from '../plugins/plugin-agent-model'
 import { pluginConsentRequestSchema } from '../plugins/plugin-consent-request'
 
 /** Stops the turns a plugin's agents are running; without it such a change is refused. */
@@ -60,6 +65,10 @@ export const PluginConsentParams = pluginConsentRequestSchema.extend({ stopRunni
  *  can't describe. */
 export const PluginApprovalsParams = z.object({ extensions: z.boolean().optional() }).optional()
 export const PluginDecideApprovalParams = pluginApprovalDecisionSchema.extend({ stopRunning })
+
+export const PluginAgentModelsParams = pluginAgentModelsRequestSchema
+export const PluginApproveAgentModelParams = pluginAgentModelApprovalSchema
+export const PluginRemoveAgentModelParams = pluginAgentModelRemovalSchema
 
 export const PluginReadPanelEntryParams = z.object({
   pluginKey: z.string().min(1),
