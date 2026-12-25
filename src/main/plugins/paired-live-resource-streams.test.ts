@@ -136,6 +136,18 @@ describe('following over a paired connection', () => {
     })
   })
 
+  it.each([
+    ['GITHUB_TOKEN=abc123', 'GITHUB_TOKEN=[redacted]'],
+    ['deploy --token abc123', 'deploy --token [redacted]'],
+    ['Authorization: Basic YTpi', 'Authorization: [redacted]'],
+    ['from https://abc123@git.example.com/x', 'from https://git.example.com/x']
+  ])('redacts the credential in %j', async (status, shown) => {
+    host.source.set(BUILD.key, { title: 'build', status })
+    const view = followPaired(phone)
+    await settle()
+    expect(view.build()).toMatchObject({ status: shown })
+  })
+
   it('refuses a frame that grows past the limit', async () => {
     host.source.set(BUILD.key, { title: '/a/\n'.repeat(60_000), status: 'running' })
     const view = followPaired(phone)
