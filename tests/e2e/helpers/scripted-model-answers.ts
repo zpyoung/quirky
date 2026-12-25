@@ -33,12 +33,41 @@ const PROMPT_OPENINGS = {
   critic: 'You are reviewing finished work for defects.'
 }
 
+// what \`claude -p --input-format stream-json\` reads: one user message, pictures before the prompt
+function readStreamedMessage(input) {
+  const { type, message } = JSON.parse(input)
+  const content = type === 'user' && message.role === 'user' ? message.content : []
+  return {
+    prompt: content.at(-1).text,
+    pictures: content.slice(0, -1).map(({ source }) => Buffer.from(source.data, 'base64'))
+  }
+}
+
+/** The colours of the squares in the host's control picture, read from its pixels. */
+function squaresOf(png) {
+  const data = png.indexOf('IDAT')
+  const rows = require('node:zlib').inflateSync(
+    png.subarray(data + 4, data + 4 + png.readUInt32BE(data - 4))
+  )
+  const side = png.readUInt32BE(20)
+  const names = { 100: 'red', '010': 'green', '001': 'blue', 110: 'yellow', '000': 'black', 111: 'white' }
+  return Array.from({ length: png.readUInt32BE(16) / side }, (_, square) => {
+    const at = 1 + (square * side + side / 2) * 3
+    return names[[...rows.subarray(at, at + 3)].map((value) => (value > 128 ? 1 : 0)).join('')]
+  })
+}
+
 function answerPrintedPrompt() {
   const fs = require('node:fs')
   const path = require('node:path')
   const answers = ${JSON.stringify(answers)}
   const askedLog = path.join(__dirname, ${JSON.stringify(ASKED_LOG)})
-  const prompt = fs.readFileSync(0, 'utf8')
+  const input = fs.readFileSync(0, 'utf8')
+  const isStreamed = process.argv[process.argv.indexOf('--input-format') + 1] === 'stream-json'
+  const { prompt, pictures } = isStreamed
+    ? readStreamedMessage(input)
+    : { prompt: input, pictures: [] }
+  const control = pictures.length === 0 ? {} : { _control: squaresOf(pictures.at(-1)) }
   const kind = Object.keys(PROMPT_OPENINGS).find((name) => prompt.startsWith(PROMPT_OPENINGS[name]))
   const script = answers[kind]
   if (!script?.length) {
@@ -60,12 +89,15 @@ function answerPrintedPrompt() {
     evaluator: () => 'VERDICT: ' + answer.verdict + '\\nREASON: ' + answer.reason,
     rubric: () =>
       resultLine(
-        Object.fromEntries(
-          Object.entries(answer).map(([id, { score, artifact, quote, rationale }]) => [
-            id,
-            { score, evidence: [{ artifactId: artifact, quote }], rationale }
-          ])
-        )
+        {
+          ...Object.fromEntries(
+            Object.entries(answer).map(([id, { score, artifact, quote, rationale }]) => [
+              id,
+              { score, evidence: [{ artifactId: artifact, quote }], rationale }
+            ])
+          ),
+          ...control
+        }
       ),
     critic: () =>
       resultLine({
@@ -75,9 +107,12 @@ function answerPrintedPrompt() {
         )
       })
   }[kind]()
-  const isJson = process.argv[process.argv.indexOf('--output-format') + 1] === 'json'
+  const format = process.argv[process.argv.indexOf('--output-format') + 1]
+  if (format === 'stream-json') {
+    process.stdout.write(JSON.stringify({ type: 'system', subtype: 'init' }) + '\\n')
+  }
   process.stdout.write(
-    isJson
+    format === 'json' || format === 'stream-json'
       ? JSON.stringify({
           type: 'result',
           subtype: 'success',

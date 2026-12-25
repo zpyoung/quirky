@@ -103,9 +103,17 @@ what happens next. Without it, nothing about a loop changes.
   or another agent.
 
 A rubric names its criteria and the evidence they are judged on. `role` is `mandatory`, `scored` or
-`preference`. An artifact's `kind` is `diff`, `test-report` (output of the checks) or `text` with a
-`path`. A criterion reads every artifact of the kinds in its `evidence`, or only those it lists in
-`artifacts`. `maxSamples` is 1 or 3.
+`preference`, and `minimumScored` is how many `scored` criteria must pass. An artifact's `kind` is
+`diff`, `test-report` (output of the checks), or `text` or `screenshot` with a `path`. A criterion
+reads every artifact of the kinds in its `evidence`, or only those it lists in `artifacts`.
+`maxSamples` is 1 or 3. The app's form can make and edit all of this too.
+
+A screenshot is a PNG, JPEG or WebP file in the workspace that the work leaves there: at most 4 for
+each rubric, 3 MB each, 6 MB together and 8,000 pixels a side. It goes to the reviewer model as it
+is, so it must show no secrets. A comparison reads the ones Git keeps, so don't ignore them. A
+missing screenshot counts as not judged, and the agent is told its path. One that is damaged or too
+large, or that the reviewer didn't see, pauses the loop for a person. A screenshot can be old or
+staged, so check what matters with a command as well.
 
 ```json
 {

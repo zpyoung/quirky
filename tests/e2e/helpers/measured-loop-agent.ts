@@ -7,7 +7,9 @@ import {
   type ScriptedModelAnswers
 } from './scripted-model-answers'
 
-type FileContents = Readonly<Record<string, string>>
+/** Text, or the bytes of a file that isn't text. */
+type FileContent = string | { readonly base64: string }
+type FileContents = Readonly<Record<string, FileContent>>
 
 type MeasuredLoopAgentOptions = {
   /** What iteration `n` cost, written to Claude's transcript where the usage scan finds it. */
@@ -124,7 +126,12 @@ async function work() {
   finished = n
   await report('UserPromptSubmit', approach ?? 'iteration ' + n)
   const files = approach ? approachFiles(approach) : results[n - 1]
-  for (const [file, content] of Object.entries(files ?? {})) fs.writeFileSync(file, content)
+  for (const [file, content] of Object.entries(files ?? {})) {
+    fs.writeFileSync(
+      file,
+      typeof content === 'string' ? content : Buffer.from(content.base64, 'base64')
+    )
+  }
   if (!approach && costsUsd[n - 1] !== undefined) recordCost(costsUsd[n - 1])
   await report('Stop')
 }
