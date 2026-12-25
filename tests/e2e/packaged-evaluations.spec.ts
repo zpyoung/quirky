@@ -168,6 +168,44 @@ test('the packed Evaluations plugin shows real runs, and pipelines run the same 
     await expect(frame.getByRole('region', { name: 'Discovery', exact: true })).toBeVisible()
     await capture('evaluations-run')
 
+    const press = (name: string) =>
+      frame.getByRole('button', { name, exact: true }).dispatchEvent('click')
+    await press('Datasets')
+    await press('Add the built-in cases')
+    const cases = frame.getByRole('region', { name: 'Cases' }).locator('tbody tr')
+    await expect(cases).toHaveCount(6)
+    const staleCompletion = cases.filter({ hasText: '#1012 stale completion' })
+    const status = frame.locator('#status-line')
+    for (const label of ['Faulty', 'Clean control']) {
+      await staleCompletion.filter({ hasText: label }).getByRole('button').dispatchEvent('click')
+      await expect(frame.getByRole('region', { name: 'Evaluators only' })).toBeVisible()
+      await frame.getByLabel('What did you check, or why?').fill('Read the whole case.')
+      await press('Run checks')
+      const checks = frame.getByRole('region', { name: 'Checks' }).locator('tbody tr')
+      await expect(status).toHaveText('Done.', { timeout: 60000 })
+      await expect(checks.filter({ hasText: 'Passed' })).toHaveCount(label === 'Faulty' ? 4 : 3)
+      if (label === 'Faulty') {
+        await press('Hidden tests')
+        await expect(frame.getByLabel('Hidden tests')).toContainText('replacement-untouched')
+        await capture('evaluations-dataset-case')
+      }
+      await press('Admit')
+      await expect(frame.getByRole('region', { name: 'History' })).toContainText('Admitted')
+      await press('Back to datasets')
+    }
+    await frame.getByLabel('issue-1012-stale-completion').selectOption('holdout')
+    await press('Freeze partitions')
+    await expect(frame.getByRole('region', { name: 'Partitions' })).toContainText(
+      'Exploratory only'
+    )
+    await expect(frame.getByRole('region', { name: 'Use for a release claim' })).toContainText(
+      'Answers to holdout cases are published.'
+    )
+    for (const theme of ['light', 'dark'] as const) {
+      await page.evaluate((theme) => window.__store?.getState().updateSettings({ theme }), theme)
+      await capture(`evaluations-datasets-${theme}`)
+    }
+
     await page.evaluate(
       (pluginKey) => window.api.plugins.setEnabled({ pluginKey, enabled: false }),
       evaluations

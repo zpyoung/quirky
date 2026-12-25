@@ -326,6 +326,7 @@ export async function startPluginWorker(
                 ![
                   'storage.get',
                   'storage.keys',
+                  'secrets.get',
                   'availability.check',
                   'botItems.list',
                   'repositoryReviews.inspect',

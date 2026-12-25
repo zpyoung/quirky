@@ -7,6 +7,13 @@ import {
   runDurationMs,
   runPurpose
 } from './overview/run-overview'
+import {
+  changeDatasets,
+  readDatasets,
+  resetDatasets,
+  uploadCasePart,
+  type WithProjectDb
+} from './dataset/dataset-commands'
 import { createPipelineRunClient } from './pipeline-run-client'
 import { EvaluationsDb } from './store/evaluations-db'
 import { RunObservations, stageMayBeTruncated } from './store/run-observations'
@@ -56,9 +63,9 @@ async function approvedProjects(context: Context): Promise<string[]> {
   return approved.filter((key) => caller.projectKeys.includes(key))
 }
 
-async function withObservations<T>(
+async function withDb<T>(
   context: Context,
-  work: (observations: RunObservations) => T | Promise<T>
+  work: (db: EvaluationsDb) => T | Promise<T>
 ): Promise<T> {
   checkFence()
   const { path, generation } = await context.profile.directory()
@@ -68,9 +75,22 @@ async function withObservations<T>(
   }
   const db = new EvaluationsDb(path, checkFence)
   try {
-    return await work(new RunObservations(db))
+    return await work(db)
   } finally {
     db.close()
+  }
+}
+
+function withObservations<T>(
+  context: Context,
+  work: (observations: RunObservations) => T | Promise<T>
+): Promise<T> {
+  return withDb(context, (db) => work(new RunObservations(db)))
+}
+
+async function checkScope(context: Context, projectKey: string): Promise<void> {
+  if (!(await approvedProjects(context)).includes(projectKey)) {
+    throw new Error('scope_denied')
   }
 }
 
@@ -79,10 +99,15 @@ async function withProject<T>(
   projectKey: string,
   work: (observations: RunObservations) => T | Promise<T>
 ): Promise<T> {
-  if (!(await approvedProjects(context)).includes(projectKey)) {
-    throw new Error('scope_denied')
-  }
+  await checkScope(context, projectKey)
   return withObservations(context, work)
+}
+
+function projectDb(context: Context): WithProjectDb {
+  return async (projectKey, work) => {
+    await checkScope(context, projectKey)
+    return withDb(context, work)
+  }
 }
 
 const syncing = new Map<string, Promise<SyncOutcome>>()
@@ -199,6 +224,7 @@ async function followApprovedProjects(context: Context): Promise<void> {
 export default definePlugin({
   prepare(registry) {
     disposed = false
+    resetDatasets()
     registry.command('open', () => ({ panelId: 'overview' }))
     registry.command('panel.projects', listProjects)
     registry.command('panel.read', readPanel)
@@ -225,6 +251,15 @@ export default definePlugin({
         return { observing: action === 'resume' }
       })
     })
+    registry.command('datasets.read', (context, input) =>
+      readDatasets(context, input, projectDb(context))
+    )
+    registry.command('datasets.upload', (context, input) =>
+      uploadCasePart(context, input, projectDb(context))
+    )
+    registry.command('datasets.act', (context, input) =>
+      changeDatasets(context, input, projectDb(context))
+    )
     registry.command('job.tick', async (context, rawInput) => {
       const { lease } = jobInput.parse(rawInput)
       await context.jobs.checkpoint({

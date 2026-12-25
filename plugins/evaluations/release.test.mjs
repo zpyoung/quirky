@@ -9,7 +9,7 @@ import { preparePlugin } from '@quirky/plugin-sdk/test'
 const { path, hash } = JSON.parse(readFileSync('release.json', 'utf8'))
 const manifest = JSON.parse(readFileSync(join(path, 'quirky-plugin.json'), 'utf8'))
 
-test('the packed plugin reads runs from a Pipelines with only version 1 and works without Pipelines', async (t) => {
+test('the packed plugin reads runs from a Pipelines with only version 1, proves a case and works without Pipelines', async (t) => {
   const profile = mkdtempSync(join(tmpdir(), 'evaluations-release-'))
   t.after(() => rmSync(profile, { recursive: true, force: true }))
   const projectKey = 'project:p1'
@@ -19,14 +19,19 @@ test('the packed plugin reads runs from a Pipelines with only version 1 and work
     'runs.get@1',
     'runs.changes@1',
     'runs.list@2',
-    'runs.get@2'
+    'runs.get@2',
+    'runs.snapshot@2',
+    'runs.evidence@2',
+    'artifacts.get@2'
   ])
   assert.deepEqual(manifest.capabilities.map(({ kind }) => kind).toSorted(), [
+    'executionSnapshots:run',
     'jobs:own',
     'panel:invoke',
     'profile:own',
     'projects:read',
-    'requests:send'
+    'requests:send',
+    'secrets'
   ])
 
   const run = {
@@ -111,6 +116,15 @@ test('the packed plugin reads runs from a Pipelines with only version 1 and work
   assert.equal(stored.observation.provider, 'not_enabled')
   assert.equal(stored.measures.runs, 1)
   assert.equal(stored.measures.cost.quality, 'unavailable')
+
+  // Without a secret store, only cases whose answers are public can be kept.
+  const act = (input) => invoke('datasets.act', context, { projectKey, ...input })
+  assert.deepEqual(await act({ action: 'add-seeds' }), { added: 6 })
+  const { cases } = await invoke('datasets.read', context, { projectKey, view: 'list' })
+  const { caseKey, revision } = cases[0]
+  assert.deepEqual(await act({ action: 'verify', caseKey, revision }), { running: false })
+  const verified = await invoke('datasets.read', context, { projectKey, view: 'case', caseKey })
+  assert.equal(verified.verified, 'passed')
 
   await invoke('panel.action', context, { projectKey, action: 'delete' })
   assert.equal((await overview()).observedRuns, 0)
