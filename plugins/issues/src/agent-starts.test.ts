@@ -48,6 +48,8 @@ function fakeHost() {
     inspect,
     stop: unused,
     setTitle: unused,
+    startChat: unused,
+    readChat: unused,
     agents: async () => ({ agents: [{ id: 'claude', label: 'Claude', isDefault: true }] }),
     list
   }

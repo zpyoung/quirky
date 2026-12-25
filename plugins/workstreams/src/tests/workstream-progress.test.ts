@@ -398,6 +398,8 @@ describe('Workstream progress reads', () => {
         }
       },
       setTitle: vi.fn(),
+      startChat: vi.fn(),
+      readChat: vi.fn(),
       agents: vi.fn(),
       async list() {
         return directory

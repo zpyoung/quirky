@@ -41,6 +41,8 @@ export function workstreamScopeCommands(
         stop: vi.fn(),
         inspect: vi.fn(),
         setTitle: vi.fn(),
+        startChat: vi.fn(),
+        readChat: vi.fn(),
         agents: vi.fn(),
         list: vi.fn(),
         send: vi.fn()

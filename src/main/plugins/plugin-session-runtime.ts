@@ -84,10 +84,8 @@ export function pluginSessionRuntime(runtime: QuirkyRuntimeService): PluginSessi
             agent: record.provider,
             name: record.conversationName ?? null,
             open: !visible?.present || visible.sessionIds.includes(record.sessionId),
-            running:
-              status === 'working' ||
-              status === 'attention' ||
-              !agentSessionLeaseIsReleased(record.lease),
+            // Not `attention`: a last reply that asks something does so long after its agent ended.
+            running: status === 'working' || !agentSessionLeaseIsReleased(record.lease),
             state: status === 'working' ? 'active' : status === 'attention' ? 'waiting' : 'idle'
           }
         })

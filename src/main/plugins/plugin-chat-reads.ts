@@ -2,7 +2,7 @@ import type { AgentJournalSnapshot } from '../../shared/agent-session-journal-ty
 import { readAgentSessionLaunchBounds } from '../../shared/agent-session-launch-bounds'
 import type { AgentSessionRecord } from '../../shared/agent-session-record'
 import { agentSessionSpend, type AgentSessionSpend } from '../../shared/agent-session-spend'
-import { isLiveChildWork } from '../../shared/agent-status-child-work-liveness'
+import { leavesWorkRunning } from '../../shared/agent-status-child-work-liveness'
 import type { AgentSessionStatusSummary } from '../../shared/agent-session-wire'
 import type { SessionReadChatResult } from '../../shared/plugins/session-chats'
 import { structuredAgentSessionLaunchPermission } from '../native-chat/agent-session-wire/structured-agent-session-launch-permission'
@@ -46,7 +46,7 @@ export async function readPluginChat(
   const cost = chatCost(
     agentSessionSpend(journal.items),
     journal,
-    state === 'idle' || state === 'ended'
+    !isWorking && ['idle', 'waiting', 'ended'].includes(state)
   )
   return {
     found: true,
@@ -76,7 +76,11 @@ function chatState(
   status: AgentSessionStatusSummary | undefined,
   isWorking: boolean
 ): ReadChat['state'] {
-  if (status?.status === 'attention') {
+  // A last reply that asks something keeps asking after its agent is gone.
+  if (!isWorking && observeStructuredSession(sessionId).status === 'exited') {
+    return 'ended'
+  }
+  if (status?.status === 'attention' && status.hostExecutionOwned) {
     return 'waiting'
   }
   if (isWorking || status?.status === 'working') {
@@ -84,18 +88,10 @@ function chatState(
       ? 'working'
       : 'starting'
   }
-  if (observeStructuredSession(sessionId).status === 'exited') {
-    return 'ended'
-  }
   if (!status?.hostExecutionOwned) {
     return 'unverifiable'
   }
-  // A monitor may run forever, so it doesn't count as work.
-  return (status.children ?? []).some(
-    (child) => child.membership === 'live' && child.kind !== 'monitor' && isLiveChildWork(child)
-  )
-    ? 'working'
-    : 'idle'
+  return leavesWorkRunning(status.children) ? 'working' : 'idle'
 }
 
 function chatCost(

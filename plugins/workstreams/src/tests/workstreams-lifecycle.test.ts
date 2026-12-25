@@ -105,6 +105,8 @@ function sessionPorts(launch: Context['sessions']['launch']): Context['sessions'
     stop: vi.fn(),
     inspect: vi.fn(),
     setTitle: vi.fn(),
+    startChat: vi.fn(),
+    readChat: vi.fn(),
     agents: vi.fn(),
     list: vi.fn(),
     send: vi.fn()

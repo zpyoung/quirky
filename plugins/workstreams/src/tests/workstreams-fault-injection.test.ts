@@ -46,6 +46,12 @@ describe('Workstreams fault injection: idempotency, races, stale answers, crashe
       async setTitle() {
         return { ok: true }
       },
+      async startChat() {
+        return { status: 'refused', code: 'chat_unsupported', reason: 'unused' }
+      },
+      async readChat() {
+        return { found: false }
+      },
       async agents() {
         return { agents: [] }
       },

@@ -430,6 +430,36 @@ describe('sessions.readChat', () => {
     expect(await read(sessionId)).toMatchObject({ state: 'ended', cost: { micros: 500_000 } })
   })
 
+  it('has ended once its agent is gone, though its last reply asked something', async () => {
+    const { sessionId } = await started()
+    await promptTaken()
+    await turn(sessionId, 'turn-1', { state: 'running', completedAt: undefined })
+    rig.adapter.acquire.mock.calls.at(-1)?.[0].events?.appendItem(
+      { provider: 'codex', threadId: THREAD, turnId: 'turn-1', ordinal: 0 },
+      {
+        kind: 'message',
+        role: 'assistant',
+        blocks: [{ type: 'text', text: 'Fixed. Should I also add a test?' }]
+      },
+      { turnScope: AGENT_JOURNAL_THREAD_SCOPE }
+    )
+    await turn(sessionId, 'turn-1', { outcome: 'success', ...costs(0.5) })
+    const target = { projectKey: 'project:a', sessionId }
+    expect(await read(sessionId)).toMatchObject({
+      state: 'waiting',
+      agentEnded: false,
+      cost: { isComplete: true }
+    })
+
+    rig.clock.now += IDLE_MS + 1
+    await sweepOnce(rig.host)
+
+    await vi.waitFor(async () =>
+      expect(await read(sessionId)).toMatchObject({ state: 'ended', agentEnded: true })
+    )
+    expect(await dispatch('sessions.inspect', target)).toMatchObject({ state: 'ended' })
+  })
+
   it('has ended, with its prompt given up, when the agent could not start', async () => {
     rig.adapter.acquire.mockRejectedValue(new Error('No such program.'))
     const { sessionId } = await started()
