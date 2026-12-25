@@ -43,9 +43,10 @@ part of the Quirky app**. Until you allow it, Pi-Bolt chats use Quirky's built-i
 The plugin also brings an extension that Quirky can load into Pi-Bolt. Its modules are all off
 until you turn them on, and the agent works the same without them:
 
-| Module        | What it does                                              | Access |
-| ------------- | --------------------------------------------------------- | ------ |
-| `run-summary` | Counts each run's tool calls and shows the chat's totals. | Reads  |
+| Module           | What it does                                                             | Access                      |
+| ---------------- | ------------------------------------------------------------------------ | --------------------------- |
+| `run-summary`    | Counts each run's tool calls and shows the chat's totals.                | Reads                       |
+| `tool-selection` | [Shows the model only the tools a task needs](#choose-tools-for-a-task). | Changes what the model gets |
 
 Choose **Review** on **Modules inside Pi-Bolt** in Settings → Plugins. On a server with no window,
 run this there:
@@ -59,6 +60,40 @@ A module runs only on a Pi-Bolt version that Quirky tested on the same kind of c
 other version it stays off and the chat says so. **Allow untested versions** (`--allow-untested`)
 lets modules that only read run there anyway, and the chat keeps saying that the version is
 untested. Quirky has tested Linux on x64 so far, not macOS.
+
+A module that changes something never runs on an untested version, whatever you allow.
+
+### Choose tools for a task
+
+With `tool-selection` on, type one of these in a Pi-Bolt chat. The answer shows in the status strip of
+Pi-Bolt's chat view; Quirky's built-in view and the phone don't show it:
+
+| Command                    | Tools the model is shown                                                    |
+| -------------------------- | --------------------------------------------------------------------------- |
+| `/quirky-tools explore`    | `read`, `grep`, `find`                                                      |
+| `/quirky-tools edit`       | `read`, `grep`, `find`, `edit`, `write`                                     |
+| `/quirky-tools verify`     | `read`, `grep`, `bash`                                                      |
+| `/quirky-tools review`     | `read`, `grep`, `find`, and `bash` in a git worktree                        |
+| `/quirky-tools all`        | Everything the chat started with, which is also what you get until you pick |
+| `/quirky-tools pin <tool>` | Keeps that tool in every task; `unpin` undoes it                            |
+| `/quirky-tools`            | Changes nothing and says what is held back, added and pinned                |
+
+The model also gets `quirky_find_tools`. It brings back a tool that is held back, and it adds reads
+that plugins declare and that you granted to the chat's own project or folder. It never adds one
+that makes changes: it only names it. Quirky checks the grant again on every call, so a tool found
+earlier stops working when you take the grant back.
+
+**This isn't a permission.** A tool that is held back still runs if the model calls it by name.
+Tools you or another extension turned on are never held back, and none is replaced: if a name is
+already taken, the chat says so.
+
+Pick a task before you start, not in the middle. Measured on the requests themselves, with a local
+stand-in for the model, exploring, verifying and reviewing sent about 28% fewer bytes and editing
+3% fewer. But each change in the middle of a chat makes the provider read the tools, the prompt and
+the messages again: a chat that explored, edited and then verified had more than twice as many
+bytes that a prompt cache couldn't reuse. With no task picked, the extra tool adds about 5%.
+Whether a model picks better or worse with fewer tools isn't measured. The numbers are in
+[`tool-selection-measurements`](../../config/scripts/pi-bolt-probe/tool-selection-measurements).
 
 Your own Pi installation, settings and extensions aren't changed: Quirky names its extension only
 when it starts a chat. [Agent extensions](../../docs/readme/plugin-sdk.md#agent-extensions)

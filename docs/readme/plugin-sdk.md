@@ -517,8 +517,21 @@ export default harnessExtension([runSummary])
 | `report`     | A fact Quirky stores before it confirms it. It is sent again under the same id until then, and stored once. One that waits too long shows in the status strip. |
 | `onCommand`  | Something Quirky asks for. Quirky stores it before it sends it. Until it is answered, a row in the chat says so, after a restart too.                          |
 
+`request` is answered afresh each time, so never treat an answer as a permission. `tools` is Pi's own
+way to register tools and commands and to choose which ones are on. It keeps working while the
+module is off, so undo your changes in `onTurnedOff`. `setActiveTools` is saved in Pi's session and
+outlasts the extension; to hide a tool only while the module runs, return it from a tool's
+`prepareLoadout`. Pi waits up to three seconds for a promise that `on` or `onConnected` returns.
+
 After a reconnect, Quirky sends an unanswered command again if its contract says `repeat: 'safe'`.
 Otherwise it only asks what became of it.
+
+#### What a chat may read
+
+`tool-selection` offers a chat the tools of other plugins. A tool is offered when its plugin is on and
+granted to the chat's project or folder, and the plugin's manifest lists it in both `avatarActions`
+and `avatarReadActions`. Quirky takes the project from the chat, never from the extension, and
+checks all of it again on every call. A tool that isn't a declared read is named but never offered.
 
 To add a module, write its contract, its handlers in
 `src/main/pi/harness-bridge/host-modules.ts`, its message types in the SDK's `harness-bridge.d.ts`,
