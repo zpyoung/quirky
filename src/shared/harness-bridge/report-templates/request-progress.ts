@@ -59,6 +59,10 @@ export const updatesRow = ({ ended }: Pick<RequestStanding, 'ended'>) => ({
 export const saysEnded = (summary: string): boolean =>
   Object.values(ENDED_WORDS).some((words) => summary.endsWith(words))
 
+/** Whether a stored text stands above a card that Quirky fills in, still followed or not. */
+export const isCardText = (summary: string): boolean =>
+  saysEnded(summary) || summary.endsWith(updatesRow({ ended: null }).value)
+
 /** In the order a reader needs them. */
 const OPEN_CHECKS = [
   'failed',
