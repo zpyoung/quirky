@@ -250,6 +250,14 @@ Port blocks are allocated by the host that owns the worktree and handed to setup
       5. `quirky worktree set --archive`
     - **Data after:** **retry-queue**: ✓ tagged urgent (red); ✓ listed by the tag filter; ✓ archived and hidden in the sidebar
 
+27. **SC-27: Sections that fill from a saved view**
+    - **Given** the views "Urgent work" (tag urgent) and "Release 2.4" (tag release-2.4) are both shown as sections on All, and retry-queue has both tags
+    - **When** All is showing, under any Group by
+    - **Then** ✓ each section lists its view's matches below Pinned and above the groups, in the order the sections were added; ✓ retry-queue is listed in both sections and still sits in its own group, in its own order; ✓ a section row can't be dragged and nothing can be dropped on a section, so no filter ever places a worktree
+    - **Then, as things change** ✓ adding or removing a tag, or a host reconnecting with edits made while it was away, refills the sections at once and moves no worktree; ✓ a section uses the view as saved, not a window's unsaved changes, and only lists rows All itself shows
+    - **Then, with nothing to show** ✓ a section with no matches keeps its header and says No matches; ✓ if one of the view's tags was deleted, the section says which and matches only by the tags that remain, where the opened view drops the filter (SC-6); ✓ if the view was deleted, its header stays under the last name, says View deleted, and offers only Remove section
+    - **Reach** ✓ which views are sections is saved with the views, so other windows and paired clients show the same ones without switching view; ✓ a paired client whose host predates sections has no menu item for them; ✓ the phone lists the same sections, read-only
+
 ## Screens
 
 The signed-off mock is [mock/mock.html](mock/mock.html) (v3, Looks right, all 8 screens visited, no pins), with its inventory in [mock/screens.md](mock/screens.md). Each item passes when the built screen matches the mock in that state, in dark and light.
@@ -368,7 +376,7 @@ Not in scope:
 
 - Changes to the New Workspace composer (no tag picker or port options at create).
 - The status board. Tag chips on its cards and following the active view shipped later.
-- Rule-based sections, and tags on projects or groups.
+- Rule-based sections, and tags on projects or groups. Both shipped later; SC-27 covers the sections.
 - Tag editing and view saving on the phone.
 - Saving or deleting views from the CLI. Reading them shipped later as `quirky view list`, `quirky view show` and `quirky worktree list --view`.
 - Any change to Sleep.
@@ -378,7 +386,6 @@ Not in scope:
 Each product idea has a GitHub issue. The [tech-spec] items go to the tech spec.
 
 - Tag picker in the New Workspace composer, and `--tag` on `quirky worktree create` ([#761](https://github.com/zpyoung/quirky/issues/761)).
-- Rule-based sections that fill from a filter ([#763](https://github.com/zpyoung/quirky/issues/763)).
 - Tags on projects and project groups ([#764](https://github.com/zpyoung/quirky/issues/764)).
 - Tag editing and view saving on the phone ([#765](https://github.com/zpyoung/quirky/issues/765)).
 - `quirky view` commands to save and delete views; the read commands shipped ([#766](https://github.com/zpyoung/quirky/issues/766)).
@@ -411,3 +418,4 @@ Each product idea has a GitHub issue. The [tech-spec] items go to the tech spec.
 - 2026-12-02, tech-spec survey: a terminal bell does set the unread flag today. Owner chose to keep bell unread as is and exclude it from Needs you (SC-10, Interaction).
 - 2026-12-02, tech-spec survey: All's saved state was ambiguous. Owner chose: Display changes on All persist as today, only filters are unsaved changes (The model, SC-2, Interaction).
 - 2026-12-02, tech-spec survey: older hosts already accept the archived flag. Owner chose: Archive on an older host hides the row everywhere without sleeping it (SC-24, Reach).
+- 2026-12-25, FAB-189: rule-based sections shipped as saved views shown on All (SC-27). A section is a filtered copy above the groups, not a new kind of group, so manual placement survives every rule edit.

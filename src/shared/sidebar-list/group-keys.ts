@@ -14,8 +14,21 @@ export function getProjectGroupHeaderKey(groupId: string | null): string {
 
 export const PINNED_GROUP_KEY = 'pinned'
 
-export function isProjectOrPinnedSectionKey(key: string): boolean {
+const VIEW_SECTION_KEY_PREFIX = 'view-section:'
+
+/** A section a saved view fills. Its rows are copies: never a drag source, slot or stored place. */
+export function getViewSectionKey(viewId: string): string {
+  return `${VIEW_SECTION_KEY_PREFIX}${viewId}`
+}
+
+export function isViewSectionKey(key: string | undefined): boolean {
+  return key?.startsWith(VIEW_SECTION_KEY_PREFIX) === true
+}
+
+/** The sections Collapse all folds. */
+export function isCollapseAllSectionKey(key: string): boolean {
   return (
+    isViewSectionKey(key) ||
     key === PINNED_GROUP_KEY ||
     key.startsWith('pinned:host:') ||
     key.startsWith('repo:') ||

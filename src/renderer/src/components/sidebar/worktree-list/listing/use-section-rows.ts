@@ -16,6 +16,7 @@ import { getHostDisplayLabelOverrides } from '../../../../../../shared/host-sett
 import { planSidebarRows } from '../../../../../../shared/sidebar-list/sidebar-row-plan'
 import { createSidebarPRGroupReader } from '../grouping/pr-group-key'
 import { useEffectiveCollapsedGroups } from './use-collapsed-groups'
+import type { SidebarViewSection } from '../../../../../../shared/sidebar-list/view-section-rows'
 import type { ProjectGroupingModel } from '../../../../../../shared/project-section-grouping'
 import type {
   ImportedWorktreesCardCandidate,
@@ -65,6 +66,7 @@ type SectionRowsArgs = {
   filterRepoIds: readonly string[]
   visibleWorkspaceHostIds: readonly ExecutionHostId[] | null
   workspaceHostScope: AppState['workspaceHostScope']
+  viewSections: readonly SidebarViewSection[]
 }
 
 // Builds the full sidebar row model: grouped worktree rows first, then the host-section
@@ -182,7 +184,8 @@ export function useSidebarSectionRows(args: SectionRowsArgs) {
         hostLabelById,
         defaultHostId,
         pinnedDisplayPolicy: args.pinnedDisplayPolicy,
-        filterRepoIds: args.filterRepoIds
+        filterRepoIds: args.filterRepoIds,
+        viewSections: args.viewSections
       }),
     [
       args.groupBy,
@@ -205,7 +208,8 @@ export function useSidebarSectionRows(args: SectionRowsArgs) {
       pendingCreations,
       hostLabelById,
       args.pinnedDisplayPolicy,
-      args.filterRepoIds
+      args.filterRepoIds,
+      args.viewSections
     ]
   )
   const effectiveCollapsedGroups = useEffectiveCollapsedGroups({

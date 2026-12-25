@@ -5,12 +5,17 @@ export type OccurrenceSectionPath = {
   parent?: OccurrenceSectionPath
 }
 
+/** `rule` rows are extra copies a filter lists; the pinned or natural copy is where the row lives. */
+export type OccurrencePlacement = 'pinned' | 'natural' | 'rule'
+
+const PLACEMENT_PREFERENCE: Record<OccurrencePlacement, number> = { natural: 2, pinned: 1, rule: 0 }
+
 export type WorktreeOccurrence<Row> = {
   key: string
   row: Row
   owningSectionKey?: string
   sectionKey: string
-  placement: 'pinned' | 'natural'
+  placement: OccurrencePlacement
   sectionPath: OccurrenceSectionPath
   parent?: WorktreeOccurrence<Row>
   depth: number
@@ -23,7 +28,7 @@ export type WorktreeOccurrenceSection<Row> = {
   key: string
   items: readonly Row[]
   revealPath?: OccurrenceSectionPath
-  placement?: 'pinned' | 'natural'
+  placement?: OccurrencePlacement
 }
 
 export type WorktreeOccurrencePlan<Row> = {
@@ -140,7 +145,10 @@ export function buildWorktreeOccurrencePlan<
         occurrences.push(occurrence)
         // Why first natural wins: a row listed under several sections (tag grouping) reveals in the first.
         const preferred = preferredByIdentity.get(identity)
-        if (!preferred || (preferred.placement === 'pinned' && section.placement !== 'pinned')) {
+        if (
+          !preferred ||
+          PLACEMENT_PREFERENCE[occurrence.placement] > PLACEMENT_PREFERENCE[preferred.placement]
+        ) {
           preferredByIdentity.set(identity, occurrence)
         }
         for (let i = descendants.length - 1; i >= 0; i -= 1) {

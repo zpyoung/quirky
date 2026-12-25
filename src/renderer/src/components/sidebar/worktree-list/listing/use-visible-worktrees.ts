@@ -1,8 +1,6 @@
 import { useMemo } from 'react'
 import { QUIRKY_SIDEBAR_INPUTS_IS_MAIN } from '../../../../../../shared/sidebar-inputs-switch'
 import { useAppStore } from '@/store'
-import { getAgentStatusEpochNow } from '@/lib/agent-status-epoch-clock'
-import { getWorktreeIdsWithLiveAgent } from '@/lib/worktree-activity-state'
 import type { Repo } from '../../../../../../shared/repo-types'
 import type { WorktreeLineage } from '../../../../../../shared/worktree/lineage-types'
 import type { ExecutionHostId } from '../../../../../../shared/execution-host'
@@ -14,18 +12,11 @@ import {
   EMPTY_PAIRED_DEVICE_IDS_BY_ENVIRONMENT,
   getPairedDeviceIdsByEnvironment
 } from '../../../../../../shared/workspace-creator-visibility'
-import {
-  getVisibleWorktreeBrowserActivityTabs,
-  getVisibleWorktreeTerminalActivityTabs,
-  getStructuredChatWorktreeIds
-} from '../../visible-worktree-activity-inputs'
 import type { SortBy } from '../../../../../../shared/sidebar-list/smart-sort'
 import type { SidebarWorktreeFilters } from './use-filters'
 import { useInheritedTagIndex } from '../../worktree-tags/inherited-tag-index'
 import { useReusedArrayIdentity } from './use-reused-array-identity'
-import { useSleepingSweepRetention } from './use-sleeping-sweep-retention'
-
-const EMPTY_WORKTREE_ID_SET: ReadonlySet<string> = new Set()
+import { useSleepingSweepInputs } from './use-sleeping-sweep-inputs'
 
 // Applies every sidebar filter to the sorted id stream. Flatten/filter/sort goes through the
 // shared utility so card order matches Cmd+1–9 numbering.
@@ -61,12 +52,8 @@ export function useVisibleSidebarWorktrees(args: {
   const workspaceActivity = useWorkspaceActivityFilter(filterState)
   const workspaceReview = useWorkspaceReviewFilter(filterState)
   const worktreesByRepo = useAppStore((s) => s.worktreesByRepo)
-  const agentStatusEpoch = useAppStore((s) => (!showSleepingWorkspaces ? s.agentStatusEpoch : 0))
   const repos = useAppStore((s) => s.repos)
   const workspaceTags = useInheritedTagIndex()
-  // Why: skip the clock entirely when the epoch is the opt-out sentinel, so a
-  // sleeping-workspaces list cannot evict the sample the live lists share.
-  const agentStatusNow = showSleepingWorkspaces ? 0 : getAgentStatusEpochNow(agentStatusEpoch)
   const runtimeEnvironments = useAppStore((s) => s.runtimeEnvironments)
   const runtimeStatusByEnvironmentId = useAppStore((s) => s.runtimeStatusByEnvironmentId)
   const pairedDeviceIdsByEnvironment = useMemo(
@@ -77,56 +64,16 @@ export function useVisibleSidebarWorktrees(args: {
     [hideWorkspacesFromOtherDevices, runtimeEnvironments, runtimeStatusByEnvironmentId]
   )
 
-  // Read tabsByWorktree when needed for filtering or sorting
-  const needsActivityMaps = !showSleepingWorkspaces || sortBy === 'smart'
-  const tabsByWorktree = useAppStore((s) =>
-    needsActivityMaps ? getVisibleWorktreeTerminalActivityTabs(s.tabsByWorktree) : null
-  )
-  const ptyIdsByTabId = useAppStore((s) => (needsActivityMaps ? s.ptyIdsByTabId : null))
-  const browserTabsByWorktree = useAppStore((s) =>
-    !showSleepingWorkspaces ? getVisibleWorktreeBrowserActivityTabs(s.browserTabsByWorktree) : null
-  )
-  const worktreeIdsWithStructuredChat = useAppStore((s) =>
-    getStructuredChatWorktreeIds(
-      showSleepingWorkspaces,
-      s.unifiedTabsByWorktree,
-      s.structuredChatSleptAtByPaneKey
-    )
-  )
-
-  // Why snapshot on agentStatusEpoch: update membership immediately without repainting on every hook ping.
-  const worktreeIdsWithLiveAgent = useMemo(() => {
-    // Keyed on the epoch, not `agentStatusNow`: two bumps in one millisecond
-    // share a sample, so the timestamp alone would not re-key this memo.
-    void agentStatusEpoch
-    return showSleepingWorkspaces
-      ? EMPTY_WORKTREE_ID_SET
-      : getWorktreeIdsWithLiveAgent(
-          useAppStore.getState().agentStatusByPaneKey,
-          tabsByWorktree,
-          agentStatusNow
-        )
-  }, [agentStatusEpoch, agentStatusNow, showSleepingWorkspaces, tabsByWorktree])
-  const sleepingSweepExemptWorktreeIds = useSleepingSweepRetention({
+  const sleepingSweepInputs = useSleepingSweepInputs({
     enabled: !showSleepingWorkspaces,
-    worktreesByRepo,
-    tabsByWorktree,
-    ptyIdsByTabId,
-    browserTabsByWorktree,
-    worktreeIdsWithLiveAgent,
-    worktreeIdsWithStructuredChat
+    readTabMaps: !showSleepingWorkspaces || sortBy === 'smart'
   })
 
   const recomputedVisibleWorktrees = useMemo(() => {
     const options: VisibleWorktreeOptions = {
       filterRepoIds,
       showSleepingWorkspaces,
-      tabsByWorktree,
-      ptyIdsByTabId,
-      browserTabsByWorktree,
-      worktreeIdsWithStructuredChat,
-      worktreeIdsWithLiveAgent,
-      sleepingSweepExemptWorktreeIds,
+      ...sleepingSweepInputs,
       hideDefaultBranchWorkspace,
       hideAutomationGeneratedWorkspaces,
       hideCliCreatedWorkspaces,
@@ -160,8 +107,7 @@ export function useVisibleSidebarWorktrees(args: {
   }, [
     args.agentSendTargetWorktreeId,
     args.injectLineageAncestors,
-    worktreeIdsWithLiveAgent,
-    sleepingSweepExemptWorktreeIds,
+    sleepingSweepInputs,
     filterRepoIds,
     showSleepingWorkspaces,
     hideDefaultBranchWorkspace,
@@ -179,17 +125,13 @@ export function useVisibleSidebarWorktrees(args: {
     defaultHostId,
     repoMap,
     repos,
-    tabsByWorktree,
-    ptyIdsByTabId,
-    browserTabsByWorktree,
     workspaceActivity,
     workspaceReview,
     sortedIds,
     sortBy,
     worktreeLineageById,
     worktreesByRepo,
-    pairedDeviceIdsByEnvironment,
-    worktreeIdsWithStructuredChat
+    pairedDeviceIdsByEnvironment
   ])
   // Why: agentStatusEpoch bumps recompute this memo even when membership and
   // order are unchanged; keeping the previous identity stops the whole
