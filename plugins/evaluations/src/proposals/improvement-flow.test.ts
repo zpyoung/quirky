@@ -3,15 +3,20 @@ import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { z } from 'zod'
 import { openRegisteredWorker, type RegisteredWorker } from '../contracts/registered-worker.fixture'
+import { EvaluationWorkspaces } from '../dataset/evaluation-workspaces'
 import type { JsonValue } from '../evidence/canonical-digest'
 import { statement } from '../experiments/recorded-experiment.fixture'
 import { DRAFT_TEMPLATE } from '../search/search-file'
+import { EvaluationsDb } from '../store/evaluations-db'
 import { AGENT, repeatedFailures } from './improvement-scene.fixture'
 import { PARENT, PARENT_ARTIFACT } from './proposal-fixtures'
 import type * as Settlement from './proposal-work-settlement'
 
 type Crash = 'before-start' | 'after-start' | null
-const crash = vi.hoisted((): { next: Crash } => ({ next: null }))
+const crash = vi.hoisted((): { next: Crash; everywhere: boolean } => ({
+  next: null,
+  everywhere: false
+}))
 vi.mock('./observation-source', () => ({ observeProject: () => repeatedFailures() }))
 vi.mock('./proposal-work-settlement', async (original) => {
   const actual = await original<typeof Settlement>()
@@ -84,11 +89,77 @@ beforeEach(async () => {
     ...Object.fromEntries([...COMPARE, 'xi'].map((family) => [family, 'validation']))
   })
 }, MINUTES)
-afterEach(() => worker.close())
+afterEach(() => {
+  worker.close()
+  crash.everywhere = false
+  vi.restoreAllMocks()
+})
+
+/** `savesLeft` is null while nothing crashes. After a crash the dead worker can do no more. */
+const ending: { savesLeft: number | null; isDead: boolean } = { savesLeft: null, isDead: false }
+
+/** Ends the worker right after something was saved, as a crash of the app would. */
+function endAfterEverySave() {
+  crash.everywhere = true
+  const { transaction } = EvaluationsDb.prototype
+  vi.spyOn(EvaluationsDb.prototype, 'transaction').mockImplementation(function (
+    this: EvaluationsDb,
+    work
+  ) {
+    if (ending.isDead) {
+      throw new Error('crashed')
+    }
+    const saves = () => Object.values(this.db.prepare('SELECT total_changes()').get() ?? {})[0]
+    const before = saves()
+    const isNested = this.db.isTransaction
+    const answer = transaction.call(this, work)
+    if (!isNested && ending.savesLeft !== null && saves() !== before) {
+      ending.isDead = ending.savesLeft === 0
+      ending.savesLeft -= 1
+      if (ending.isDead) {
+        throw new Error('crashed')
+      }
+    }
+    return answer
+  })
+  const { close } = EvaluationWorkspaces.prototype
+  vi.spyOn(EvaluationWorkspaces.prototype, 'close').mockImplementation(async function (
+    this: EvaluationWorkspaces,
+    id
+  ) {
+    if (ending.isDead) {
+      throw new Error('crashed')
+    }
+    await close.call(this, id)
+  })
+}
+
+/** Sends it again after each crash. Each time the worker saves once more before it ends. */
+async function despiteCrashes(send: () => Promise<unknown>, first = 0): Promise<unknown> {
+  if (!crash.everywhere) {
+    return send()
+  }
+  for (let saves = first; ; saves += 1) {
+    ending.savesLeft = saves
+    const answer = await send().then(
+      (value) => ({ value }),
+      (error) => ({ error })
+    )
+    const { isDead } = ending
+    Object.assign(ending, { savesLeft: null, isDead: false })
+    if (!isDead) {
+      if ('error' in answer) {
+        throw answer.error
+      }
+      return answer.value
+    }
+    await worker.restart()
+  }
+}
 
 const fine = { problem: undefined, reasons: undefined }
 async function act(command: string, input: Record<string, unknown>) {
-  const outcome = z.looseObject({}).parse(await worker.send(command, input))
+  const outcome = z.looseObject({}).parse(await despiteCrashes(() => worker.send(command, input)))
   expect({ ...fine, ...outcome }).toMatchObject(fine)
   return outcome
 }
@@ -110,10 +181,12 @@ async function step(proposalId: string, action: string, input: Record<string, un
 async function draft(): Promise<string> {
   await act('proposals.act', { action: 'analyze', from: 0, to: 5_000 })
   const tool = (name: string, input: Record<string, unknown>) =>
-    worker.send(
-      'proposals.tools',
-      { method: 'call', name, input },
-      { kind: 'local-cli', source: AGENT }
+    despiteCrashes(() =>
+      worker.send(
+        'proposals.tools',
+        { method: 'call', name, input },
+        { kind: 'local-cli', source: AGENT }
+      )
     )
   const { value } = z
     .object({ value: z.object({ items: z.array(z.object({ id: z.string() })) }) })
@@ -186,17 +259,20 @@ async function attempts(
 
 /** The worker ends once the request is saved, and before its answer is. The person asks again. */
 async function crashAndRepeat(when: Crash, input: Record<string, unknown>) {
-  crash.next = when
-  await expect(worker.send('proposals.act', input)).rejects.toThrow('crashed')
-  await worker.restart()
+  if (!crash.everywhere) {
+    crash.next = when
+    await expect(worker.send('proposals.act', input)).rejects.toThrow('crashed')
+    await worker.restart()
+  }
   await act('proposals.act', input)
   await settle()
 }
 
 const settle = async () => {
-  await worker.tick()
-  await worker.tick()
-  await worker.tick()
+  // One that always ends after its first save gets nowhere, so each pass starts with one more.
+  for (let pass = 0; pass < (crash.everywhere ? 16 : 3); pass += 1) {
+    await despiteCrashes(worker.tick, pass % 6)
+  }
 }
 
 const changed = (prompt: string): JsonValue => ({
@@ -210,16 +286,20 @@ async function reachShortlist(searchId: string): Promise<string> {
   const { brief } = z
     .object({ brief: z.object({ attemptId: z.string() }) })
     .parse(await worker.send('searches.read', { view: 'search', searchId }))
-  await act('searches.act', {
-    action: 'add-draft',
-    searchId,
-    attemptId: brief.attemptId,
-    uploadId: await worker.upload({
-      ...DRAFT_TEMPLATE,
-      name: 'Names the cause',
-      artifact: changed('Review the change. Name the cause.')
+  // An upload is lost with the worker, and once the draft was saved this brief has served.
+  await despiteCrashes(async () =>
+    worker.send('searches.act', {
+      action: 'add-draft',
+      searchId,
+      attemptId: brief.attemptId,
+      uploadId: await worker.upload({
+        ...DRAFT_TEMPLATE,
+        name: 'Names the cause',
+        artifact: changed('Review the change. Name the cause.')
+      })
     })
-  })
+  )
+  await settle()
   await attempts('searches', { searchId }, () => 1)
   await settle()
   const { progress } = z
@@ -228,9 +308,13 @@ async function reachShortlist(searchId: string): Promise<string> {
   return progress.shortlist.digest
 }
 
-it(
-  'brings the verdict back to the proposal, with one search and one comparison despite two crashes',
-  async () => {
+it.each([
+  ['a crash around each start', () => {}],
+  ['a crash after everything that is saved', endAfterEverySave]
+])(
+  'brings the verdict back to the proposal, with one search and one comparison despite %s',
+  async (_case, prepare) => {
+    prepare()
     const proposalId = await draft()
     expect((await read(proposalId)).searchPreview).toMatchObject({
       cases: 7,
