@@ -186,7 +186,8 @@ What had to be true first, and where it stands:
    the workflow can show it.
 2. **A new driver beside `pi-rpc` and `acp`**, negotiated by capability. Done: `pi-durable` needs the
    `agentHarness.durable` contract. The 2026.1224.0 release's own manifest code refused the plugin and named the
-   driver, and refused the contract too when the driver was changed to `acp`. **Observed**
+   driver, and refused the contract too when the driver was changed to `acp`. **Observed**, and checked again in the
+   [plugin workflow](../../.github/workflows/plugin-kit.yml).
 3. **All five guards ship in the worker**, with this suite running against it. Done. The prototype's worker is gone.
    Only the library-alone column still uses a test-only worker, which turns the guards off.
 4. **Every tool that can change something records an intent.** Done for the one edit tool there is. A shell command

@@ -20,8 +20,9 @@ chats allows its agent:
 3. Choose **Review** on the agent and allow it. On a server with no window, run
    `quirky plugin approve quirky.pi-durable` there.
 
-The host needs the `agentHarness.durable` contract. A host without it refuses the plugin and names
-what is missing. It never runs the agent some other way.
+The host needs the `pi-durable` driver and its `agentHarness.durable` contract. A host from before the
+driver refuses the plugin, and its message names `driver` and the ones it does know. It never runs the agent
+some other way.
 
 ## Try it
 

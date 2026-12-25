@@ -369,8 +369,9 @@ code and leaves two records of every turn. `pi-rpc` runs a Pi program with Pi's 
 sign-ins, settings and sessions, and this agent never reads those. [The comparison](../reference/pi-durable-decision.md) has the evidence.
 
 **What an older host does.** The manifest needs `"agentHarness.durable": 1` in `requires` beside
-`"agentHarness": 1`. A host without that contract refuses the plugin and names what it doesn't support. No
-host runs the agent through ACP or `pi-rpc` instead. If the driver goes away, turn the plugin off: its chats
+`"agentHarness": 1`. A host from before the driver refuses the plugin, and its message names `driver` and the
+ones it does know. The contract is what a host that knows the driver, but not this version of it, refuses by
+name. No host runs the agent through ACP or `pi-rpc` instead. If the driver goes away, turn the plugin off: its chats
 stay readable, and any of them can continue with another agent.
 
 **Why one file.** The library installs 92 packages, 105 MB, over the 50 MB limit for a plugin's files. The plugin
