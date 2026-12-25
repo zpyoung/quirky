@@ -9,7 +9,12 @@ import type {
   PiTools,
   TrajectoryFact
 } from '@quirky/plugin-sdk/harness-bridge'
-import type { Known, TrajectoryBody, TrajectoryOutcome } from '@quirky/plugin-sdk/trajectory'
+import type {
+  Known,
+  TrajectoryBody,
+  TrajectoryContext,
+  TrajectoryOutcome
+} from '@quirky/plugin-sdk/trajectory'
 import {
   trajectoryCallDigest,
   trajectoryInputFingerprint
@@ -17,10 +22,12 @@ import {
 import { PiCallRepeats } from './pi-call-repeats'
 import { amount, matching, member, text } from './pi-event-values'
 import { piFileEdit } from './pi-file-edits'
+import { piReadContent, piReadSource } from './pi-file-reads'
 import { PiSessionBranch } from './pi-session-branch'
 import { CHILD_TOOL, PiSubagentWork } from './pi-subagent-work'
 import { piToolEnding } from './pi-tool-endings'
 import { piRequestUsage, usageIdentity } from './pi-usage'
+import { PiRequestFingerprints } from './request-fingerprints'
 
 const ENTRY = /^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/
 const TOOL_NAME = /^[A-Za-z0-9][A-Za-z0-9:._-]{0,127}$/
@@ -37,9 +44,17 @@ type OpenCall = TraceWork & {
   startedAt: string
   /** Whether a child is known to run for it. */
   hasChild: boolean
+  /** The file lines it reads, or null for a call that reads none. */
+  reads: Known<string> | null
   progress: { fact: Omit<TrajectoryFact, 'sequence'>; at: number }
 }
-type Request = { inference: string; retryOf: string | null; revision: number; reported: string }
+type Request = {
+  inference: string
+  retryOf: string | null
+  revision: number
+  reported: string
+  sent: TrajectoryContext['request']
+}
 type Placed = Partial<
   Pick<TrajectoryFact, 'revision' | 'observedAt' | 'parentSpan' | 'missing' | 'actor' | 'tool'>
 >
@@ -60,6 +75,8 @@ export class PiTraceFacts {
   private requests = 0
   private failedCompactions = 0
   private readonly calls = new Map<string, OpenCall>()
+  /** Null for a Quirky whose events have no room for them. */
+  private readonly requestPrints: PiRequestFingerprints | null
   private readonly branch = new PiSessionBranch()
   private readonly repeats = new PiCallRepeats()
   private readonly children = new PiSubagentWork((work, name, span, body, observedAt) =>
@@ -74,8 +91,11 @@ export class PiTraceFacts {
     /** Tells apart what Pi gives no identity, and only that. */
     private readonly process: string,
     private source: PiTraceSource,
-    private readonly add: (fact: Omit<TrajectoryFact, 'sequence'>) => void
-  ) {}
+    private readonly add: (fact: Omit<TrajectoryFact, 'sequence'>) => void,
+    { withContext = false } = {}
+  ) {
+    this.requestPrints = withContext ? new PiRequestFingerprints(fingerprintKey) : null
+  }
 
   /** A reload replaces the Pi it was reading. */
   readFrom(source: PiTraceSource): void {
@@ -93,7 +113,16 @@ export class PiTraceFacts {
     this.answered = null
     this.retryOf = null
     this.repeats.forget()
+    this.requestPrints?.forget()
     this.branch.moved()
+  }
+
+  conversationChosen({ messages }: PiHookEvents['context']): void {
+    this.requestPrints?.conversation(messages)
+  }
+
+  requestSending({ payload }: PiHookEvents['before_provider_request']): void {
+    this.requestPrints?.sending(payload)
   }
 
   /** `partial` when some of its turn went by unobserved. */
@@ -144,7 +173,8 @@ export class PiTraceFacts {
         inference: this.entry(sessionManager) ?? this.unidentified(`request-${this.requests}`),
         retryOf: this.retryOf,
         revision: 0,
-        reported: ''
+        reported: '',
+        sent: this.requestPrints?.answered()
       }
       this.retryOf = null
       this.reportUsage(message, false)
@@ -168,6 +198,13 @@ export class PiTraceFacts {
     }
   }
 
+  private readSource(
+    event: PiHookEvents['tool_execution_start'],
+    { cwd }: PiHookContext
+  ): Known<string> | null {
+    return piReadSource(this.fingerprintKey, event, cwd, this.source.tools.getAllTools())
+  }
+
   toolStarted(event: PiHookEvents['tool_execution_start'], context: PiHookContext): void {
     const work = this.placeCall(event, context)
     const { call, inference, toolSpan, parentSpan, name, run } = work
@@ -185,6 +222,7 @@ export class PiTraceFacts {
       ...work,
       startedAt: fact.observedAt,
       hasChild: false,
+      reads: this.requestPrints && this.readSource(event, context),
       progress: { fact, at: Date.now() }
     })
     const [oldest] = this.calls.keys()
@@ -227,13 +265,18 @@ export class PiTraceFacts {
     const { outcome, errorClass } = ending
     this.repeats.ended(call, outcome)
     const durationMs = amount(event.durationMs)
+    const content =
+      this.requestPrints && outcome === 'success'
+        ? piReadContent(this.fingerprintKey, event, open?.reads ?? null)
+        : null
     const body = {
       type: 'tool',
       phase: 'ended',
       call,
       name,
       outcome,
-      durationMs: durationMs === undefined ? { unknown: 'never_ran' } : Math.round(durationMs)
+      durationMs: durationMs === undefined ? { unknown: 'never_ran' } : Math.round(durationMs),
+      ...(content ? { context: { version: 1, result: content } } : {})
     } as const
     this.emit(work, `tool-end:${call}`, toolSpan, body, {
       parentSpan,
@@ -344,9 +387,15 @@ export class PiTraceFacts {
     }
     request.revision += 1
     request.reported = usageIdentity(message)
-    const { inference, retryOf, revision } = request
+    const { inference, retryOf, revision, sent } = request
     const stage = finished ? 'finished' : 'streaming'
-    const body = { type: 'usage', inference, retryOf, ...piRequestUsage(message, stage) } as const
+    const body = {
+      type: 'usage',
+      inference,
+      retryOf,
+      ...piRequestUsage(message, stage),
+      ...(finished && sent ? { context: { version: 1, request: sent } } : {})
+    } as const
     this.emit(this.here(), `usage:${inference}`, `request-${inference}`, body, {
       revision,
       missing: finished ? [] : ['request_in_progress']
@@ -367,7 +416,7 @@ export class PiTraceFacts {
   private placeCall(
     event: PiToolCall,
     { sessionManager }: PiHookContext
-  ): Omit<OpenCall, 'startedAt' | 'hasChild' | 'progress'> {
+  ): Omit<OpenCall, 'startedAt' | 'hasChild' | 'reads' | 'progress'> {
     this.run ??= this.enterRun(true)
     this.branch.follow(sessionManager)
     const { toolCallId, toolName, parentToolCallId } = event
