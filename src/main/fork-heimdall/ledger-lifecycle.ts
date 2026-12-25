@@ -35,6 +35,7 @@ export type DispatchLifecycleInput = {
   deps?: readonly string[]
   workspaceId?: string
   reuseTerminal?: string
+  /** Undefined when the kind declares no concurrency policy, false when its policy said no. */
   allowConcurrent?: boolean
   allowBudgetExhausted?: boolean
   lease?: LeaseGuard
@@ -117,7 +118,17 @@ export class WatcherLedgerLifecycle {
         detail: `budget-${budget.exhausted.kind}`
       }
     }
-    if (!input.allowConcurrent && getUnresolvedAttempts(ledger).length > 0) {
+    if (
+      !input.allowConcurrent &&
+      getUnresolvedAttempts(ledger).some(
+        (unresolved) =>
+          input.allowConcurrent === false ||
+          // only a settlement without a dispatch id can still have a live worker behind it
+          unresolved.dispatchId === undefined ||
+          // the orchestration request is keyed by fingerprint, so this would replay the old dispatch
+          unresolved.fingerprint === input.fingerprint
+      )
+    ) {
       return {
         status: 'refused',
         reason: 'capability-invalid',

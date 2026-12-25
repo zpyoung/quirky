@@ -152,17 +152,24 @@ export async function executeHostedReviewSitterAction(
   }
 }
 
+const PREPARATION_NOT_LANDED = 'worker-dispatch-definitely-not-landed'
+
 function observedStateForPreparation(
   attempt: AttemptEntry,
   snapshot: LiveSnapshot<HostedReviewWorld>
 ): string {
-  if (snapshot.world.preparedCommit?.preparationAttemptFingerprint === attempt.fingerprint) {
+  const { preparedCommit, review } = snapshot.world
+  if (preparedCommit?.preparationAttemptFingerprint === attempt.fingerprint) {
     return attempt.fingerprint
   }
-  // `dispatch` is written ahead of every worker request, so its absence proves none was made
-  return attempt.dispatch || attempt.dispatchId
-    ? 'worker-dispatch-unresolved'
-    : 'worker-dispatch-definitely-not-landed'
+  if (attempt.dispatchId === undefined) {
+    // `dispatch` is written ahead of every worker request, so its absence proves none was made
+    return attempt.dispatch === undefined ? PREPARATION_NOT_LANDED : 'worker-dispatch-unresolved'
+  }
+  // another attempt's commit sits directly on the review head, so this finished worker left none
+  return preparedCommit?.sourceHeadSha === review.headSha
+    ? PREPARATION_NOT_LANDED
+    : 'worker-dispatch-unresolved'
 }
 
 function observedStateForLiveAction(
@@ -261,7 +268,7 @@ export async function resolveHostedReviewSitterOutcome(
   if (action.kind === 'prepare-fix' || action.kind === 'prepare-conflict-resolution') {
     return resolveByExpectedState(
       observedStateForPreparation(attempt, snapshot),
-      'worker-dispatch-definitely-not-landed',
+      PREPARATION_NOT_LANDED,
       attempt.fingerprint
     )
   }

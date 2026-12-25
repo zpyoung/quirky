@@ -31,6 +31,10 @@ export type WatcherRunnerActionDependencies = {
   now(): number
   createId(): string
 }
+
+/** `false` when the watcher was fenced before running; `refused` when the action never took effect. */
+export type ActionExecution = boolean | { refused: string }
+
 export function errorText(error: unknown): string {
   return error instanceof Error ? error.message : String(error)
 }
@@ -74,7 +78,7 @@ export class WatcherRunnerActions {
     snapshot: Snapshot<unknown>,
     action: KernelAction,
     recoveredAttempt?: AttemptEntry
-  ): Promise<boolean> {
+  ): Promise<ActionExecution> {
     if (!this.executionAllowed(runner)) {
       if (recoveredAttempt) {
         this.attemptRecovery.settleRecoveredNotRun(runner, recoveredAttempt)
@@ -129,6 +133,9 @@ export class WatcherRunnerActions {
       'action-in-flight'
     )
     let dispatched = false
+    const dispatch: { refusal?: string } = {}
+    const execution = (): ActionExecution =>
+      dispatch.refusal === undefined ? true : { refused: dispatch.refusal }
     try {
       const outcome = await runner.kind.execute(action, {
         snapshot,
@@ -149,13 +156,19 @@ export class WatcherRunnerActions {
             fingerprint,
             dispatchKind: 'child',
             ...request,
-            allowConcurrent:
-              concurrency?.canRunAlongside(action, activeActions, snapshot, dispatchLedger) ??
-              false,
+            allowConcurrent: concurrency?.canRunAlongside(
+              action,
+              activeActions,
+              snapshot,
+              dispatchLedger
+            ),
             allowBudgetExhausted:
               concurrency?.canRunWhenBudgetExhausted(action, snapshot, dispatchLedger) ?? false
           })
           dispatched = result.status === 'dispatched'
+          if (result.status === 'refused') {
+            dispatch.refusal = `${result.reason}: ${result.detail}`
+          }
           if (runner.stopped || runner.suspended) {
             // suspend and stop closed the worker intervals before this start could open one
             this.dependencies.dispatchLifecycle.closeForContactLoss(runner.enrollment.watcherId)
@@ -168,7 +181,7 @@ export class WatcherRunnerActions {
         this.dependencies.ledgerStore.read(runner.enrollment.watcherId)
       ).find((entry) => entry.attemptId === attempt.attemptId)
       if (latest?.state === 'settled') {
-        return true
+        return execution()
       }
       if (latest?.state === 'running' || dispatched) {
         return true
@@ -180,7 +193,7 @@ export class WatcherRunnerActions {
         state: 'settled',
         ...outcome
       })
-      return true
+      return execution()
     } catch (error) {
       const latest = getLatestAttempts(
         this.dependencies.ledgerStore.read(runner.enrollment.watcherId)
@@ -206,7 +219,7 @@ export class WatcherRunnerActions {
         })
       }
       if (knownNotLanded) {
-        return this.executionAllowed(runner)
+        return this.executionAllowed(runner) && { refused: knownNotLanded.reason }
       }
       throw error
     } finally {
