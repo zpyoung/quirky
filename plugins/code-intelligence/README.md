@@ -119,7 +119,11 @@ The caller needs access to the project. Use `quirky plugin tools quirky.code-int
 | `list_modules`   | `generationId`, `cursor?`, `limit?`                                    |
 | `read_module`    | `generationId`, `path`, `section`, `cursor?`                           |
 | `trace_flow`     | `index`, `start`, `depth?`, `nodes?`, `requireCurrent?`, `cursor?`     |
-| `change_impact`  | the same                                                               |
+| `change_impact`  | the same and `relatedTests?`                                           |
+
+The Avatar and Pi-Bolt chats can use all of them in a project you granted. `refresh_index` and
+`cancel_refresh` change only the index, never the workspace, and count as actions that change something.
+The others are declared reads. 1.1.0 added this, so approve the plugin again after the update.
 
 A refresh works for up to about 15 seconds per call. While it answers `building`, call it again with
 the same input. Later calls and later refreshes reuse finished files.
@@ -150,6 +154,12 @@ Each step has an ID, the step before it, its branches, its effects and citations
 and a range. IDs depend on the generation and the claim, so every client gets the same ones.
 `status` tells how sure a step is, from `resolved` to `unresolved`, and `reason` says why. `kind`
 tells a `call` from `may_dispatch`, `callback` and `queued`. No step says that code ran.
+
+With `relatedTests: true` (since 1.1.0), `change_impact` also names tests of files that only import
+what you asked about, such as one that implements a changed interface. The walk stops at such a file,
+since the index doesn't know which of its functions use the name, so these are always `candidate`.
+Without the flag the answer has no such field. An ambiguous caller lists its other targets in
+`candidates`.
 
 `evidence` keeps three facts apart: whether a manifest declares the operation, whether code registers
 a handler, and whether code outside tests sends to it. A test that calls the function behind a
