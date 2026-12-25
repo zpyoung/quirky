@@ -21,17 +21,7 @@
         "success": false
       }
     },
-    "9971630c4d20": {
-      "status": "fulfilled",
-      "startedAt": 0,
-      "settledAt": 0,
-      "value": {
-        "canceled": true,
-        "error": "No commit message generated",
-        "success": false
-      }
-    },
-    "9bd3d8a44a3b": {
+    "93a9035fb792": {
       "name": "git.generateCommitMessage#1",
       "ordinal": 1,
       "args": [
@@ -48,7 +38,7 @@
         {
           "name": "options",
           "value": {
-            "$rpc": "absent"
+            "timeoutMs": 75000
           }
         }
       ],
@@ -65,6 +55,16 @@
             "success": false
           }
         }
+      }
+    },
+    "9971630c4d20": {
+      "status": "fulfilled",
+      "startedAt": 0,
+      "settledAt": 0,
+      "value": {
+        "canceled": true,
+        "error": "No commit message generated",
+        "success": false
       }
     },
     "e43cb0f282f8": {
@@ -117,7 +117,7 @@
       {
         "id": "generate-settled",
         "observation": {
-          "sender": ["9bd3d8a44a3b"],
+          "sender": ["93a9035fb792"],
           "payloads": ["5be6b62a713f"],
           "settlements": {
             "generate": "9971630c4d20"
@@ -129,7 +129,7 @@
       {
         "id": "cancel-settled",
         "observation": {
-          "sender": ["9bd3d8a44a3b", "e43cb0f282f8"],
+          "sender": ["93a9035fb792", "e43cb0f282f8"],
           "payloads": ["5be6b62a713f", "3081187d26cd"],
           "settlements": {
             "generate": "9971630c4d20",
