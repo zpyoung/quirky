@@ -145,7 +145,7 @@ export function childSessions(
         const chat = (await host.chats()).find((each) => each.sessionId === session.sessionId)
         if (chat?.open) {
           await host.stopChat(session.sessionId)
-          return true
+          return evidence.chatExited(session.sessionId)
         }
         return (await observeChat(session.sessionId)).state === 'exited'
       }

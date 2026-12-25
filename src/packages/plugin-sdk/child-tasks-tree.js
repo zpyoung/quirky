@@ -103,8 +103,16 @@ function worstOutcome(children) {
   }, 'succeeded')
 }
 
-function stoppable(tree) {
-  return bottomUp(tree, tree.rootId, ({ relation }) => relation.cancelWithParent)
+/** What is owed below a stop: proof wherever a cancel reaches, a finish from required work it can't. */
+function owedBlockers(tree, child) {
+  const { blocksCompletion, cancelWithParent } = child.relation
+  if (!cancelWithParent) {
+    return blocksCompletion ? settleBlockers(tree, child) : []
+  }
+  return [
+    ...childrenOf(tree, child.id).flatMap((each) => owedBlockers(tree, each)),
+    ...stopBlockers(child)
+  ]
 }
 
 export function completionOf(tree) {
@@ -112,16 +120,12 @@ export function completionOf(tree) {
   const winner = tree.decidedBy === null ? undefined : childOf(tree, tree.decidedBy)
   const decided = winner !== undefined && isSettled(tree, winner)
   const cancelling = tree.state === 'cancelling'
-  const reached = cancelling ? stoppable(tree) : []
-  const blockers = []
-  for (const child of reached) {
-    blockers.push(...stopBlockers(child))
-  }
-  for (const child of required.filter((each) => !reached.includes(each))) {
-    // The parent still owns the work a first result left behind: it stops it or waits for it.
-    const owes = decided && child !== winner && child.relation.cancelWithParent
-    blockers.push(...(owes ? stopBlockers(child) : settleBlockers(tree, child)))
-  }
+  // The parent still owns the work a first result left behind: it stops it or waits for it.
+  const blockers = cancelling
+    ? childrenOf(tree, tree.rootId).flatMap((child) => owedBlockers(tree, child))
+    : required.flatMap((child) =>
+        decided && child !== winner ? owedBlockers(tree, child) : settleBlockers(tree, child)
+      )
   const known = decided || cancelling || blockers.length === 0
   const result = decided
     ? latest(winner).outcome

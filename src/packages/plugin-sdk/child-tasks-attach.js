@@ -77,8 +77,8 @@ function acceptsWork(tree, ancestors) {
     tree.state === 'open' &&
     tree.decidedBy === null &&
     ancestors.every((ancestor) => {
-      const { proof, state, cancelRequestedAt } = latest(ancestor)
-      return !proof && RUNNING.includes(state) && cancelRequestedAt === null
+      const { proof, state, outcome, cancelRequestedAt } = latest(ancestor)
+      return !proof && outcome === null && RUNNING.includes(state) && cancelRequestedAt === null
     })
   )
 }

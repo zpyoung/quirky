@@ -376,7 +376,8 @@ Observed by a fixture or test and left as they are:
   again from a job in the new scope. **Test**:
   [plugin-job-waits.test.ts](../../src/main/plugins/plugin-job-waits.test.ts).
 - **A child that nobody can prove stopped holds its workspace until its plugin's data is deleted.** An example is
-  a terminal that was closed before the app restarted. No surface lets an owner confirm it. **Read**.
+  a terminal that was closed before the app restarted, or a chat whose agent couldn't be proven to have
+  stopped. No surface lets an owner confirm it. **Read**.
 - **A child's workspace is only held while a plugin with `sessions.children@1` is on.** With every such plugin
   off, leases work as they did before. **Read**.
 - **A grant change forgets job effect receipts.** They belong to one set of project grants, so under a

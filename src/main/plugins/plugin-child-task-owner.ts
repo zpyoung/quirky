@@ -102,7 +102,8 @@ function evidenceEvents(
       type: 'observe',
       ...on,
       state: isElsewhere ? 'unverifiable' : seen.state,
-      delegated: seen.delegated
+      // A session nobody can see has not said that its own work ended.
+      ...(seen.state === 'unverifiable' ? {} : { delegated: seen.delegated })
     }
   ]
 }
@@ -129,6 +130,11 @@ export class PluginChildTasks {
       root.projectKey,
       open.map(({ opId }) => opId)
     )
+    for (const each of seen) {
+      if (each.status === 'launched' && each.state === 'exited') {
+        this.ports.leases.untrackWorkerSession(each.sessionId)
+      }
+    }
     const at = Date.now()
     const events = open.flatMap((attempt, index) => evidenceEvents(attempt, seen[index], at))
     return events.length > 0 ? this.fold(root, events) : current
@@ -164,7 +170,7 @@ export class PluginChildTasks {
     const folded = await this.fold(root, [await this.stamped(event, root)])
     const [outcome] = folded.outcomes
     if (event.type === 'cancel' && outcome.ok) {
-      await this.stopRequested(root, folded, sessions)
+      await this.stopRequested(root, await this.reconcile(root), sessions)
     }
     const { children } = outcome.ok ? await this.reconcile(root) : folded
     this.ports.check()
@@ -359,7 +365,10 @@ export class PluginChildTasks {
     const [blocking] = await this.holdersOf(
       [...allowedWorkspaceIds, ...(held?.allowedWorkspaceIds ?? [])],
       (holder) => {
-        const isOwn = holder.pluginKey === pluginKey && holder.leaseId === leaseId
+        const isOwn =
+          holder.pluginKey === pluginKey &&
+          holder.projectKey === projectKey &&
+          holder.leaseId === leaseId
         return isOwn !== given.has(holder.workspaceId)
       }
     )

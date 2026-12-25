@@ -2,7 +2,7 @@ import type { DelegatedWork } from '../../packages/plugin-sdk/child-tasks'
 import { isLiveChildWork } from '../../shared/agent-status-child-work-liveness'
 import { getStructuredAgentSessionHost } from '../native-chat/agent-session-wire/structured-agent-session-registry'
 import type { QuirkyRuntimeService } from '../runtime/quirky-runtime'
-import { structuredSessionCloseSettled } from '../runtime/structured-worker-authority'
+import { observeStructuredSession } from '../runtime/structured-worker-authority'
 
 /** Facts the ordinary session states round off: what is unknown, and what is proven gone. */
 export type PluginSessionEvidence = {
@@ -20,7 +20,8 @@ export function pluginSessionEvidence(runtime: QuirkyRuntimeService): PluginSess
     getStructuredAgentSessionHost()?.readStatusSummary(sessionId)
   return {
     chatObserved: (sessionId) => summary(sessionId) !== undefined,
-    chatExited: structuredSessionCloseSettled,
+    // A released lease alone isn't proof: its agent may have survived the stop.
+    chatExited: (sessionId) => observeStructuredSession(sessionId).status === 'exited',
     chatDelegated: (sessionId) =>
       (summary(sessionId)?.children ?? [])
         .filter((child) => child.membership === 'live' && isLiveChildWork(child))

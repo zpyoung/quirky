@@ -20,6 +20,7 @@ import { workflowIdentity } from './plugin-workflow-identity'
 import { PluginWorkflowStore } from './plugin-workflow-store'
 
 const PROJECT = 'project:a'
+const OTHER_PROJECT = 'project:b'
 const WORKTREE = 'repo-a::/work/a'
 const OTHER_WORKTREE = 'repo-a::/work/b'
 const RUN = 'run-1'
@@ -60,7 +61,7 @@ function plugin(id: string, keepsChildren = true): ValidDiscoveredPlugin {
       isDev: false
     },
     'installed',
-    { projectId: PROJECT, projectGrants: { [pluginKey]: [PROJECT] } }
+    { projectId: PROJECT, projectGrants: { [pluginKey]: [PROJECT, OTHER_PROJECT] } }
   )
   if ('error' in authorized) {
     throw new Error(authorized.error)
@@ -96,6 +97,7 @@ class Agents implements PluginSessionRuntime, PluginSessionEvidence {
   readonly terminals = new Map<string, Record<string, unknown>>()
   readonly stopped: string[] = []
   readonly refusesToStop = new Set<string>()
+  readonly unprovenExits = new Set<string>()
   losesReply = false
   private readonly ledger = new Map<string, string>()
 
@@ -174,7 +176,8 @@ class Agents implements PluginSessionRuntime, PluginSessionEvidence {
     return chat
   }
   chatObserved = (sessionId: string) => this.chat(sessionId).observed
-  chatExited = (sessionId: string) => !this.chat(sessionId).open
+  chatExited = (sessionId: string) =>
+    !this.chat(sessionId).open && !this.unprovenExits.has(sessionId)
   chatDelegated = (sessionId: string) => this.chat(sessionId).delegated
   terminalExited = () => false
   terminalDelegated = () => []
@@ -241,14 +244,15 @@ function startHost() {
       await record({ type: 'dispatch', generation: 1, childId, attempt: 1 })
       return launch(childId, launchOverrides)
     }
-    const acquire = (leaseId: string, workspaceId = WORKTREE) =>
+    const acquire = (leaseId: string, workspaceId = WORKTREE, overrides = {}) =>
       call('executionLeases.acquire', {
         operationId: `acquire-${leaseId}`,
         leaseId,
         allowedWorkspaceIds: [workspaceId],
         maxConcurrentWorkers: 4,
         ttlMs: 60_000,
-        allowExpansion: false
+        allowExpansion: false,
+        ...overrides
       })
     const release = (leaseId: string) => call('executionLeases.release', { leaseId })
     return { call, record, read, launch, start, acquire, release }
@@ -293,13 +297,16 @@ describe('sessions.children@1', () => {
     await run.start('review')
     const chat = agents.chat('agent-1')
     chat.state = 'waiting'
+    await run.record({ type: 'end', childId: 'review', attempt: 1, outcome: 'succeeded' })
     expect((await run.read()).completion.blockers).toEqual([blocker('review', 'waiting')])
 
     chat.state = 'idle'
     chat.delegated = [{ id: 'build', kind: 'command', state: 'working' }]
-    await run.record({ type: 'end', childId: 'review', attempt: 1, outcome: 'succeeded' })
+    expect((await run.read()).completion.blockers).toEqual([blocker('review', 'delegated-work')])
+    chat.observed = false
     expect((await run.read()).completion.blockers).toEqual([blocker('review', 'delegated-work')])
 
+    chat.observed = true
     chat.delegated = [{ id: 'tail', kind: 'monitor', state: 'monitoring' }]
     expect((await run.read()).completion).toMatchObject({ status: 'complete', result: 'succeeded' })
   })
@@ -326,6 +333,12 @@ describe('sessions.children@1', () => {
     })
 
     agents.refusesToStop.clear()
+    agents.unprovenExits.add('agent-1')
+    const unproven = await run.record(cancel)
+    expect(unproven.children?.pendingStops).toEqual([blocker('writer', 'not-stopped')])
+    expect(await run.release('lease-1')).toEqual({ released: false })
+
+    agents.unprovenExits.clear()
     const second = await run.record(cancel)
     expect(agents.stopped).toEqual(['agent-2', 'agent-1', 'agent-1'])
     expect(second.children?.completion).toMatchObject({ status: 'complete', result: 'cancelled' })
@@ -405,11 +418,28 @@ describe('sessions.children@1', () => {
     )
     const claimed = { status: 'refused', code: 'workspace_claimed' }
     expect(await other.acquire('lease-2')).toMatchObject(claimed)
+    const sameName = { projectKey: OTHER_PROJECT }
+    expect(await run.acquire('lease-1', WORKTREE, sameName)).toMatchObject(claimed)
     expect(await other.acquire('lease-3', OTHER_WORKTREE)).toMatchObject({ status: 'acquired' })
 
     agents.chat('agent-1').open = false
     expect(await other.acquire('lease-2')).toMatchObject({ status: 'acquired' })
     expect((await run.read()).completion.blockers).toEqual([blocker('writer', 'outcome-unknown')])
+  })
+
+  it('gives a worker slot back whether its child exits or is stopped before anyone looks', async () => {
+    const run = startHost()()
+    await run.acquire('lease-1', WORKTREE, { maxConcurrentWorkers: 1 })
+    await run.record(open)
+    const leased = { leaseId: 'lease-1' }
+    await run.start('first', leased, leased)
+    expect(await run.record(attach('second', leased))).toMatchObject(refused('worker-cap-reached'))
+    agents.chat('agent-1').open = false
+    await run.read()
+
+    expect(await run.start('second', leased, leased)).toMatchObject({ status: 'started' })
+    await run.record({ ...cancel, childId: 'second' })
+    expect(await run.start('third', leased, leased)).toMatchObject({ status: 'started' })
   })
 
   it('launches only the attempt that was dispatched, where it was reserved', async () => {

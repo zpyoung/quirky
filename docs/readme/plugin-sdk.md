@@ -926,8 +926,9 @@ After a first result the run is `settling`: it accepts no new children and still
 has to stop those it may cancel and wait for the rest.
 
 `blockers` says what is missing. A child that waits for permission, whose own build still runs,
-whose host can't be reached, or that exited without a result keeps the run open. `unverifiable` is
-never read as finished. `result: 'none'` means that nothing was required, which isn't a success.
+whose host can't be reached, or that exited without a result keeps the run open. So does one that is
+seen working or waiting after you sent its `end`: cancel it if you don't need the rest. `unverifiable`
+is never read as finished. `result: 'none'` means that nothing was required, which isn't a success.
 
 `proof` says that an attempt can't write any more: `exited` or `not-sent`. A result is not proof, so
 `heldWorkspaces` can still list a finished child. Only the host can say that a session exited.

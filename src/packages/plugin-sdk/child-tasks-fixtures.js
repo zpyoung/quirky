@@ -152,6 +152,18 @@ export const CHILD_TASK_FIXTURES = [
     waitingFor(blocker('review', 'delegated-work'))
   ),
   fixture(
+    'a reported result does not finish a child that is seen waiting afterwards',
+    [
+      open(),
+      ...start('review'),
+      end('review', 6, 'succeeded'),
+      observe('review', 7, 'waiting'),
+      end('review', 6, 'succeeded', {}, replayed('waiting')),
+      observe('review', 8, 'unverifiable')
+    ],
+    waitingFor(blocker('review', 'unverifiable'))
+  ),
+  fixture(
     'a monitor inside a child does not hold it open',
     [
       open(),
@@ -199,6 +211,17 @@ export const CHILD_TASK_FIXTURES = [
       pendingStops: [blocker('w.review', 'not-stopped'), blocker('w', 'not-stopped')],
       heldWorkspaces: [{ workspaceId: 'folder:notes', childId: 'w', attempt: 1 }]
     }
+  ),
+  fixture(
+    'a cancelled parent waits for required work its cancel could not reach',
+    [
+      open(),
+      ...start('w'),
+      ...start('w.release', { parentId: 'w', relation: { ...REQUIRED, cancelWithParent: false } }),
+      cancel(),
+      stopped('w', 51)
+    ],
+    settling('cancelled', null, blocker('w.release', 'running'))
   ),
   fixture(
     'a cancelled child is settled by its proof, and its own later result wins',
@@ -310,6 +333,18 @@ export const CHILD_TASK_FIXTURES = [
       stopped('a', 51)
     ],
     settling('succeeded', 'b', blocker('kept', 'running'))
+  ),
+  fixture(
+    'after a first result the parent also owes a stop to what the others started',
+    [
+      open({ policy: 'first-settled' }),
+      ...start('a'),
+      ...start('b'),
+      ...start('b.helper', writer('folder:notes', { parentId: 'b' })),
+      exited('a', 6, 'succeeded'),
+      exited('b', 7, 'failed')
+    ],
+    settling('succeeded', 'a', blocker('b.helper', 'not-stopped'))
   ),
   fixture(
     'a failed sibling does not cut short a parent that waits for all',

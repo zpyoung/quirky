@@ -9,7 +9,8 @@ import {
 } from './child-tasks-budget.js'
 import { accept, refuse, sameJson, withAttempt } from './child-tasks-changes.js'
 
-const RUNNING = ['working', 'waiting', 'idle']
+const BUSY = ['working', 'waiting']
+const RUNNING = [...BUSY, 'idle']
 const DELEGATED_LIMIT = 64
 
 /** Evidence of a run beats an earlier report that nothing was sent. */
@@ -87,11 +88,13 @@ export function observe(tree, event, child, attempt) {
     return accept(tree, { replayed: true, attemptState: attempt.state })
   }
   const seen = RUNNING.includes(state) ? reopened(attempt, at) : attempt
+  // A result was reported, but work seen since then says that the child isn't finished.
+  const isDone = seen.state === 'done' || (seen.outcome !== null && state === 'idle')
   const next = {
     ...seen,
     observedAt: at,
     delegated,
-    state: seen.state === 'done' ? 'done' : state
+    state: isDone && !BUSY.includes(state) ? 'done' : state
   }
   return accept(withAttempt(tree, child, next), { attemptState: next.state })
 }
@@ -124,10 +127,12 @@ export function end(tree, event, child, attempt) {
   const ending = { outcome, basis }
   const better = endingRank(ending) > endingRank(seen) ? ending : null
   const proven = seen.proof ?? proof
+  const isStillBusy = !proven && BUSY.includes(seen.state) && at <= (seen.observedAt ?? 0)
+  const state = isStillBusy ? seen.state : 'done'
   const next = {
     ...seen,
     ...better,
-    state: 'done',
+    state,
     proof: proven,
     delegated: proven ? [] : seen.delegated,
     observedAt: Math.max(seen.observedAt ?? 0, at),
@@ -135,8 +140,8 @@ export function end(tree, event, child, attempt) {
     budget: proven ? settledBudget(seen.budget, proven) : seen.budget
   }
   return sameJson(next, attempt)
-    ? accept(tree, { replayed: true, attemptState: 'done' })
-    : accept(withAttempt(tree, child, next), { attemptState: 'done' })
+    ? accept(tree, { replayed: true, attemptState: state })
+    : accept(withAttempt(tree, child, next), { attemptState: state })
 }
 
 export function usage(tree, event, child, attempt) {

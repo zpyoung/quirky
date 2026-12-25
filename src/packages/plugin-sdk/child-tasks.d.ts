@@ -30,6 +30,7 @@ export type ChildAttemptState =
   | 'idle'
   /** Nobody can say whether it still runs. Never treated as finished or detached. */
   | 'unverifiable'
+  /** Ended or reported. Seen busy later, it is `working` or `waiting` again and keeps its outcome. */
   | 'done'
 
 /** Shows that an attempt can't write any more. A reported result isn't proof of that. */
