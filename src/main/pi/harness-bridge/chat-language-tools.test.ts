@@ -5,10 +5,10 @@ import { mkdir, mkdtemp, realpath, rm, symlink, writeFile } from 'node:fs/promis
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { promisify } from 'node:util'
-import { afterEach, beforeEach, expect, it } from 'vitest'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { inProcessLanguageServers } from '../../language-navigation/in-process-language-servers.test-fixture'
 import type { ResolvedSnapshotWorkspace } from '../../plugins/plugin-source-snapshots'
-import { ChatLanguageTools } from './chat-language-tools'
+import { ChatLanguageTools, type LanguageToolsShare } from './chat-language-tools'
 
 const run = promisify(execFile)
 const MAIN = 'worktree:main'
@@ -25,7 +25,7 @@ const FILES = {
 let directory: string
 let workspaces: Map<string, ResolvedSnapshotWorkspace>
 let language: ReturnType<typeof inProcessLanguageServers>
-const opened: ChatLanguageTools[] = []
+const opened: LanguageToolsShare[] = []
 const never = new AbortController().signal
 
 beforeEach(async () => {
@@ -34,8 +34,8 @@ beforeEach(async () => {
   workspaces = new Map([[FOLDER, { kind: 'folder', path: directory, remote: false }]])
 })
 afterEach(async () => {
-  for (const chat of opened.splice(0)) {
-    chat.stop(new Error('closed'))
+  for (const share of opened.splice(0)) {
+    share.stop(new Error('closed'))
   }
   await rm(directory, { recursive: true, force: true })
 })
@@ -56,22 +56,36 @@ function chatIn(workspaceId = FOLDER, root = directory) {
     },
     workspaceId
   )
-  opened.push(tools)
+  const newShare = () => {
+    const share = tools.share()
+    opened.push(share)
+    return share
+  }
+  const own = newShare()
   const full = (path: string) => join(root, path)
   return {
     tools,
+    own,
+    newShare,
     edit: async (path: string, content: string) => {
       const kept = await tools.beforeEdit(full(path), never)
       await write({ [path]: content }, root)
       return kept
     },
-    ask: (path = 'src/app.ts', more: { line?: number; symbol?: string; version?: string } = {}) =>
-      tools.ask({ kind: 'definition', path: full(path), line: 2, symbol: 'build', ...more }, never),
+    ask: (
+      path = 'src/app.ts',
+      more: { line?: number; symbol?: string; version?: string } = {},
+      share = own
+    ) =>
+      tools.ask(
+        { kind: 'definition', path: full(path), line: 2, symbol: 'build', ...more },
+        share.until(never)
+      ),
     /** What each checked file came to, as lines. */
     check: async (paths: string[] = [], { missedEdits = false, automatic = false } = {}) => {
       const { files, unchecked } = await tools.check(
         { paths: paths.map(full), missedEdits, automatic },
-        never
+        own.until(never)
       )
       return {
         unchecked,
@@ -115,6 +129,23 @@ it('tells what this chat’s edits brought in from what was there, in files it d
     files: [{ compared: 'none', introduced: [], existing: [1] }]
   })
   expect(language.running).toHaveLength(1)
+})
+
+it('leaves out a file its agent created once an undo removed it, not one that was there', async () => {
+  await write(FILES)
+  const chat = chatIn()
+  const edited = async () => (await chat.tools.edits(never)).map(({ path }) => path)
+  await chat.edit('src/lib.ts', `${LIB}const mine: string = 1\n`)
+  await chat.edit('src/new.ts', 'export const added = 1\n')
+  await expect(edited()).resolves.toEqual(['src/new.ts', 'src/lib.ts'])
+  await rm(join(directory, 'src/new.ts'))
+  await expect(edited()).resolves.toEqual(['src/lib.ts'])
+  await expect(chat.check()).resolves.toMatchObject({
+    unchecked: 0,
+    files: [{ path: 'src/lib.ts' }]
+  })
+  await rm(join(directory, 'src/lib.ts'))
+  await expect(edited()).resolves.toEqual(['src/lib.ts'])
 })
 
 it('says when an original is missing instead of vouching for the difference', async () => {
@@ -321,12 +352,39 @@ it('drops what is under way when it is stopped, and leaves another chat’s ques
   const kept = other.ask()
   const outcome = expect(lost).rejects.toThrow('module-off')
   await held.reached
-  chat.tools.stop(new Error('module-off'))
+  chat.own.stop(new Error('module-off'))
   await outcome
   held.release()
   await expect(kept).resolves.toMatchObject({ status: 'ok' })
   await expect(chat.ask()).resolves.toMatchObject({ status: 'ok' })
   expect(language.running).toHaveLength(1)
+})
+
+it('ends only one module’s questions with it, and keeps the server until the last is stopped', async () => {
+  await write(FILES)
+  const chat = chatIn()
+  const other = chat.newShare()
+  const letGo = vi.fn()
+  const { hold } = language.servers
+  vi.spyOn(language.servers, 'hold').mockImplementation((target) => {
+    const release = hold.call(language.servers, target)
+    return (now) => {
+      letGo()
+      release(now)
+    }
+  })
+  const held = language.holdAnswers()
+  const kept = chat.ask()
+  const lost = chat.ask('src/app.ts', {}, other)
+  const outcome = expect(lost).rejects.toThrow('module-off')
+  await held.reached
+  other.stop(new Error('module-off'))
+  await outcome
+  expect(letGo).not.toHaveBeenCalled()
+  held.release()
+  await expect(kept).resolves.toMatchObject({ status: 'ok' })
+  chat.own.stop(new Error('module-off'))
+  expect(letGo).toHaveBeenCalled()
 })
 
 it('takes no server back for a check that had not reached one when it was stopped', async () => {
@@ -335,7 +393,7 @@ it('takes no server back for a check that had not reached one when it was stoppe
   await chat.edit('src/app.ts', `${APP}const mine: string = 1\n`)
   // Still finding out how large the workspace is.
   const checking = chat.check([], { automatic: true })
-  chat.tools.stop(new Error('module-off'))
+  chat.own.stop(new Error('module-off'))
   await expect(checking).rejects.toThrow('module-off')
   expect(language.running).toHaveLength(0)
 })

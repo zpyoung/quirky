@@ -13753,6 +13753,14 @@
           "waiting": "Waiting",
           "viewKitNeeded": "This view needs chat-view@{{value0}}. This Quirky has chat-view@{{value1}}. {{value2}} will use the built-in view until you update Quirky.",
           "modulePresent": "Lets the agent show a short report with tables and numbers in the chat, and ask you to choose from it.",
+          "cardsLabel": "When to show reports",
+          "cardsText": "Text only",
+          "cardsTextDetail": "The agent answers in text. Reports already in a chat stay, and you can still answer them.",
+          "cardsOnRequest": "When you ask",
+          "cardsOnRequestDetail": "The agent is told to show a report only when you ask for one.",
+          "cardsAutomatic": "Automatic",
+          "cardsAutomaticDetail": "The agent may also show a report by itself, one at most for each message you send.",
+          "cardsAtOnce": "Open chats follow a change at once.",
           "moduleLanguageTools": "Lets the agent look up types, definitions, uses and compiler errors in TypeScript and JavaScript, and shows you new errors after its edits.",
           "moduleEditVersions": "Saves what a file held before and after each edit by the agent, on the computer that runs the chat, and says when it can’t. Undo needs these to take back only the agent’s edits.",
           "moduleShorterOutput": "Sends long build logs and outdated file reads shorter. Quirky keeps the originals for a week, and the model can read them back.",
@@ -13780,7 +13788,9 @@
           "extensionRow": "Modules inside {{value0}}",
           "moduleCheckPlan": "Shows which checks are open, and tells Quirky which test files a run wrote.",
           "moduleCheckCorrection": "Sends the agent back once when a check it ran for your message failed. That uses more of your model budget.",
-          "moduleTrajectory": "Follows tool calls, model requests and subagents for an activity trace. Quirky keeps one only for projects you allow with quirky observe, and works out what a chat cost from it."
+          "moduleTrajectory": "Follows tool calls, model requests and subagents for an activity trace. Quirky keeps one only for projects you allow with quirky observe, and works out what a chat cost from it.",
+          "moduleChangeImpact": "Lets the agent find the code, tests and checks that depend on a change. It needs the Code Intelligence plugin in the chat’s project.",
+          "moduleProjectKnowledge": "Lets the agent propose what later chats should know, and sends the approved entries that fit the work with your pins. It needs pinned context."
         },
         "PluginStopChatsDialog": {
           "title": "Stop running chats?",
