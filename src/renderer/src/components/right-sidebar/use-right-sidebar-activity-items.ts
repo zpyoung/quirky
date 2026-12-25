@@ -101,8 +101,9 @@ export function useRightSidebarActivityItems({
         openPluginPanelFromHost(pluginKey, panelId, { slotId, projectKey })
         return true
       }
-      const worktreeId = useAppStore.getState().activeWorktreeId
+      const { activeWorktreeId: worktreeId, setActiveView } = useAppStore.getState()
       if (worktreeId) {
+        setActiveView('terminal')
         ensurePluginTab(worktreeId, tabKey)
       }
       return true

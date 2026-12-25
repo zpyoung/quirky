@@ -179,6 +179,7 @@ export function openPluginPanelCommand(
   if (!worktreeId) {
     return
   }
+  useAppStore.getState().setActiveView('terminal')
   const tabId = ensurePluginTab(worktreeId, panel.tabKey)
   navigatePluginPanel(
     { tabId, generation },
