@@ -189,6 +189,8 @@ export function handoffResourceItem(
   ref: HandoffResourceRef,
   found: HandoffResourceFound | null
 ): HandoffItem
+/** Why an item can't be passed on under any policy, as `createHandoff` decides it. Null when it can. */
+export function handoffItemProblem(item: HandoffItem, input: string | null): string | null
 /** Marks every line, so no saved text can read as something Quirky says. */
 export function asSavedData(text: string): string
 /** A name as one line of at most 200 characters, or null when nothing of it is left. */

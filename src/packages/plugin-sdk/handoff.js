@@ -270,7 +270,7 @@ function isRequest(request) {
 }
 
 /** Why an item can't be passed on whatever the policy says, or null when it can. */
-function itemProblem(item, input) {
+export function handoffItemProblem(item, input) {
   if (item.audience !== 'worker') {
     return 'not_for_workers'
   }
@@ -346,7 +346,7 @@ export function createHandoff(request) {
   for (const item of items) {
     const kind = KINDS[item.kind]
     const required = item.required || kind?.group === 'mandatory'
-    const problem = itemProblem(item, input)
+    const problem = handoffItemProblem(item, input)
     if (problem && required) {
       return paused(`required_${problem}`, item.id)
     }
