@@ -1,4 +1,3 @@
-import { isQueueItemScoped, queueClaimKey } from '../../shared/fork-loops/adaptive-evidence-groups'
 import { decideNext, type LoopAction } from '../../shared/fork-loops/loop-decision'
 import type {
   IterationEvidence,
@@ -7,23 +6,12 @@ import type {
   NeedsYouReason,
   PauseReason
 } from '../../shared/fork-loops/loop-types'
-import type { IterationSettlement } from './iteration-observer'
-import {
-  abortableSleep,
-  awaitLaunchedAgent,
-  errorMessage,
-  nextIterationSlot,
-  observeUntilSettled,
-  relaunchLoopAgent,
-  resolvePane
-} from './loop-agent-session'
+import { abortableSleep, errorMessage } from './loop-agent-session'
 import type { StoredLoop, LoopPatch } from './loop-database'
-import { readDecisionInput, readHistory } from './loop-decision-input'
-import type { IterationContext, LoopDriverDeps } from './loop-driver-types'
-import { endIteration } from './loop-iteration-end'
-import { deliverIterationPrompt } from './loop-iteration-prompt'
+import { readDecisionInput } from './loop-decision-input'
+import type { LoopDriverDeps } from './loop-driver-types'
+import { runIteration, type IterationRequest, type LoopSessionUse } from './loop-iteration-run'
 import { LoopObjectiveRunner } from './loop-objective-runner'
-import { claimQueueItem } from './loop-queue-claim'
 
 export type {
   LoopDriverDeps,
@@ -46,8 +34,7 @@ export class LoopDriver {
   private stopRequested: 'after-iteration' | 'now' | null = null
   private latest: IterationEvidence | null = null
   private latestDone: LoopConfig['done'] | null = null
-  private sessionUsed = false
-  private preambleSent = false
+  private readonly session: LoopSessionUse = { used: false, preambleSent: false }
   private iteration: { n: number; startedAt: number; phase: IterationPhase } | null = null
   private runningSince: number | null = null
   private unverifiableSinceMs: number | null = null
@@ -135,8 +122,8 @@ export class LoopDriver {
       return false
     }
     const pending = launch().then(() => {
-      this.sessionUsed = false
-      this.preambleSent = false
+      this.session.used = false
+      this.session.preambleSent = false
     })
     this.reopening = pending.catch(() => undefined)
     try {
@@ -178,10 +165,14 @@ export class LoopDriver {
       this.syncHold(action)
       switch (action.kind) {
         case 'start-iteration':
-          await this.runIteration(action.freshSession, action.promptSource, false)
+          await this.runIteration({
+            freshSession: action.freshSession,
+            source: action.promptSource,
+            isRetry: false
+          })
           break
         case 'retry-crashed':
-          await this.runIteration(true, 'repeat', true)
+          await this.runIteration({ freshSession: true, source: 'repeat', isRetry: true })
           break
         case 'wait':
           await this.waitFor(action)
@@ -217,19 +208,6 @@ export class LoopDriver {
       requested: { userPaused: this.userPaused, stopRequested: this.stopRequested },
       now: this.now()
     })
-  }
-
-  /** How every wait on the loop's pane ends, polls and reports. */
-  private paneWatch() {
-    return {
-      runtime: this.deps.runtime,
-      signal: this.abort.signal,
-      pollMs: this.deps.pollMs,
-      sleep: this.deps.sleep,
-      onPhase: (phase: IterationPhase) => this.commit({}, phase),
-      onHoldStart: () => this.startHold(),
-      onHoldEnd: () => this.endHold()
-    }
   }
 
   private renewAbort(): AbortSignal {
@@ -347,149 +325,40 @@ export class LoopDriver {
     this.commit({ state: 'running' }, phase)
   }
 
-  private async runIteration(
-    freshSession: boolean,
-    source: 'repeat' | { queueItemId: string },
-    isRetry: boolean
-  ): Promise<void> {
-    const { store } = this.deps
-    let loop = this.row()
-    const { n, attempt, reRun } = nextIterationSlot(store, this.loopId, loop, isRetry)
-    // claimed before the first await so a queue edit cannot land between the decision and the claim
-    const item = claimQueueItem(store, this.loopId, source, isRetry || reRun)
-    if (loop.config.promptSource.kind === 'queue' && item === null) {
-      await (this.deps.sleep ?? abortableSleep)(this.deps.pollMs ?? 1000, this.wake.signal)
-      return
-    }
-    await this.reopening
-    loop = this.row()
-    const startedAt = this.now()
-    store.insertIteration(this.loopId, {
-      n,
-      attempt,
-      promptSent: '',
-      startedAt,
-      queueClaim: item && queueClaimKey(item)
-    })
-    this.renewAbort()
-    this.iteration = { n, startedAt, phase: 'sending' }
-    this.accrue()
-    this.commit({})
-    const targets = await this.deps.targets(loop.worktreeId).catch(() => null)
-    const ctx: IterationContext = {
-      n,
-      attempt,
-      startedAt,
-      loop,
-      targets,
-      before: null,
-      usageBefore: null,
-      error: null,
-      objectiveStatus: this.objective.workerStatus()
-    }
-
-    let pane = resolvePane(this.deps.runtime, loop.paneKey)
-    if (!pane || isRetry || (freshSession && this.sessionUsed)) {
-      this.commit({}, 'relaunching')
-      try {
-        const launched = await relaunchLoopAgent(this.deps.runtime, loop, pane)
-        this.commit(
-          { tabId: launched.tabId, paneKey: launched.paneKey, ptyId: launched.ptyId },
-          'sending'
-        )
-        pane = { handle: launched.handle, ptyId: launched.ptyId }
-        ctx.error = launched.closeError
-        loop = this.row()
-        ctx.loop = loop
-        this.sessionUsed = false
-        this.preambleSent = false
-      } catch (error) {
-        return this.endIteration(ctx, { kind: 'crashed', exitCode: null }, errorMessage(error))
-      }
-      const ready = await awaitLaunchedAgent({
-        pane,
-        ...this.paneWatch(),
-        now: this.now,
-        onBlocked: (reason) => this.enterNeedsYou(reason),
-        onUnblocked: () => this.leaveNeedsYou('sending')
-      })
-      if (ready !== 'ready') {
-        return this.endIteration(ctx, {
-          kind: ready === 'aborted' ? 'aborted' : 'crashed',
-          exitCode: null
-        })
-      }
-    }
-
-    const freshForUsage = !this.sessionUsed
-    const delivery = await deliverIterationPrompt({
-      deps: this.deps,
-      ctx,
-      item,
-      pane,
-      includePreamble: !this.preambleSent,
-      history: () => readHistory(this.deps, this.loopId),
-      stopped: () => this.disposed,
-      onSending: () => this.objective.iterationSending(ctx),
-      ...this.paneWatch()
-    })
-    if (delivery.kind !== 'sent') {
-      return this.endIteration(
-        ctx,
-        delivery.kind === 'aborted' ? { kind: 'aborted' } : { kind: 'crashed', exitCode: null },
-        delivery.kind === 'failed' ? delivery.message : undefined
-      )
-    }
-    const { sentAt } = delivery
-    this.sessionUsed = true
-    this.preambleSent = true
-    this.commit({}, 'working')
-
-    const settlement = await observeUntilSettled({
-      observer: this.deps.observer,
-      pane,
-      paneKey: () => this.row().paneKey ?? loop.paneKey ?? '',
-      sentAt,
-      ...this.paneWatch(),
-      onNeedsYou: (reason) => this.enterNeedsYou(reason),
-      onResumed: () => this.leaveNeedsYou('working')
-    })
-    if (this.disposed) {
-      return
-    }
-    if (freshForUsage && !ctx.usageBefore) {
-      ctx.usageBefore = { providerSessionId: '', costUsd: 0, totalTokens: 0 }
-    }
-    await this.endIteration(ctx, settlement, undefined, pane.handle)
-    // an item whose evidence is its own stays in flight until that evidence passes
-    if (item && settlement.kind === 'settled' && !isQueueItemScoped(this.row().config)) {
-      store.setQueueItemState(this.loopId, item.id, 'done')
-    }
-  }
-
-  private endIteration(
-    ctx: IterationContext,
-    settlement: IterationSettlement,
-    failure?: string,
-    paneHandle?: string
-  ): Promise<void> {
-    return endIteration(
+  private runIteration(request: IterationRequest): Promise<void> {
+    return runIteration(
       {
+        loopId: this.loopId,
         deps: this.deps,
         objective: this.objective,
-        signal: this.abort.signal,
+        session: this.session,
         disposed: () => this.disposed,
         stopsNow: () => this.stopRequested === 'now',
         now: this.now,
         row: () => this.row(),
         accrue: () => this.accrue(),
         commit: (patch, phase) => this.commit(patch, phase),
+        reopened: async () => {
+          await this.reopening
+        },
+        idle: () => (this.deps.sleep ?? abortableSleep)(this.deps.pollMs ?? 1000, this.wake.signal),
+        begin: (iteration) => {
+          const signal = this.renewAbort()
+          this.iteration = { ...iteration, phase: 'sending' }
+          this.accrue()
+          this.commit({})
+          return signal
+        },
+        startHold: () => this.startHold(),
+        endHold: () => this.endHold(),
+        enterNeedsYou: (reason) => this.enterNeedsYou(reason),
+        leaveNeedsYou: (phase) => this.leaveNeedsYou(phase),
         judgeNext: (latest, done) => {
           this.latest = latest
           this.latestDone = done
         }
       },
-      { ctx, settlement, failure, paneHandle }
+      request
     )
   }
 }
