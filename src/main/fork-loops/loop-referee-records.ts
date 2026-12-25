@@ -3,7 +3,8 @@ import type { RefereeRecord } from '../../packages/plugin-sdk/referee'
 import type { LoopAttempt } from '../../shared/fork-loops/loop-checkpoint'
 import { RefereeRecordSchema } from '../../shared/fork-loops/loop-referee'
 import type Database from '../sqlite/sync-database'
-import { parseJson, type LoopDatabase } from './loop-database'
+import type { LoopDatabase } from './loop-database'
+import { parseJson } from './loop-json-columns'
 import { writeLoopRecords } from './loop-database-write'
 
 /** What was advised after one attempt, and what became of it. */

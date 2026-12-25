@@ -1,5 +1,6 @@
 export const PIPELINES_LOCALES = {
   en: {
+    saveFailed: "Couldn't open this to save it. Refresh and try again.",
     title: 'Pipelines',
     library: 'Library',
     history: 'Run History',
@@ -126,6 +127,7 @@ export const PIPELINES_LOCALES = {
     adviceTerminate: 'stop'
   },
   es: {
+    saveFailed: 'No se pudo abrir para guardarlo. Actualiza e inténtalo de nuevo.',
     title: 'Pipelines',
     library: 'Biblioteca',
     history: 'Historial',
@@ -257,6 +259,7 @@ export const PIPELINES_LOCALES = {
     adviceTerminate: 'detenerse'
   },
   fr: {
+    saveFailed: 'Impossible d’ouvrir cet élément pour l’enregistrer. Actualisez et réessayez.',
     title: 'Pipelines',
     library: 'Bibliothèque',
     history: 'Historique',
@@ -392,6 +395,7 @@ export const PIPELINES_LOCALES = {
     adviceTerminate: 's’arrêter'
   },
   ja: {
+    saveFailed: '保存するために開けませんでした。更新してもう一度お試しください。',
     title: 'パイプライン',
     library: 'ライブラリ',
     history: '実行履歴',
@@ -522,6 +526,7 @@ export const PIPELINES_LOCALES = {
     adviceTerminate: 'やめる'
   },
   ko: {
+    saveFailed: '저장하기 위해 열지 못했습니다. 새로 고친 후 다시 시도하세요.',
     title: '파이프라인',
     library: '라이브러리',
     history: '실행 기록',
@@ -651,6 +656,7 @@ export const PIPELINES_LOCALES = {
     adviceTerminate: '그만두기'
   },
   zh: {
+    saveFailed: '无法打开以进行保存。请刷新后重试。',
     title: '流水线',
     library: '定义库',
     history: '运行历史',

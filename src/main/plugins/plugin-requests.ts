@@ -17,11 +17,14 @@ export type RequestDependency = (target: {
   version: number
   projectKey: string
 }) => void
+export type AgentChat = { sessionId: string; workspaceId: string }
 export type RequestScope = {
   check: () => void
   /** Who the running command is for, as the host authenticated it. */
   caller?: PluginInvocation
   dependency?: RequestDependency
+  /** The chat whose agent runs the command. The plugin never learns it. */
+  chat?: AgentChat
   authorizeSessionLaunch?: (params: SessionLaunchParams) => Promise<SessionLaunchParams>
 }
 

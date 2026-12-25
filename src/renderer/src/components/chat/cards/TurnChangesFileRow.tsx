@@ -10,7 +10,8 @@ import { useChatTurnEnv } from '../turn/chat-turn-env'
 import { Delta } from './Card'
 import { DiffPane } from './DiffPane'
 import { commentCountLabel } from './turn-changes-card-labels'
-import { useTurnComments } from './turn-comment-store'
+import type { CitedPassages } from './cited-patch-lines'
+import { readTurnDrafts, useTurnComments } from './turn-comment-store'
 
 const STATUS_LETTERS: Record<TurnChangesFile['status'], string> = {
   added: 'A',
@@ -60,6 +61,7 @@ export function TurnChangesFileRow({
   expandable,
   commentKey,
   reverted = false,
+  cited = null,
   onPatchRead
 }: {
   file: TurnChangesFile
@@ -67,12 +69,16 @@ export function TurnChangesFileRow({
   expandable: boolean
   commentKey: string
   reverted?: boolean
+  /** Lines of this file to open the diff at. */
+  cited?: CitedPassages | null
   /** Told each patch the row reads. */
   onPatchRead?: (path: string, patch: string, truncated: boolean) => void
 }): React.JSX.Element {
   const { sessionId, target } = useChatTurnEnv()
   const comments = useTurnComments(commentKey)
-  const [open, setOpen] = useState(false)
+  const [open, setOpen] = useState(() =>
+    readTurnDrafts(commentKey).some((draft) => draft.path === file.path)
+  )
   const [loaded, setLoaded] = useState<Loaded | null>(null)
   const load = useCallback(() => {
     setLoaded({ state: 'loading' })
@@ -94,6 +100,17 @@ export function TurnChangesFileRow({
       load()
     }
   }, [load, loaded, open])
+  useEffect(() => {
+    if (cited) {
+      setOpen(true)
+    }
+  }, [cited])
+  const unreadable = loaded?.state === 'unavailable'
+  useEffect(() => {
+    if (cited && unreadable) {
+      cited.onMissing()
+    }
+  }, [cited, unreadable])
   const shown = expandable && open
   const count = comments.filter((comment) => comment.path === file.path).length
   const label = (
@@ -168,6 +185,7 @@ export function TurnChangesFileRow({
             path={file.path}
             commentKey={commentKey}
             comments={comments}
+            cited={cited}
           />
           {loaded.truncated && (
             <p className="px-6 py-1 text-xs text-muted-foreground">

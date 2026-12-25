@@ -190,3 +190,47 @@ describe('WorktreeContextMenu Copy Worktree Name', () => {
     expect(writeClipboardText).toHaveBeenCalledExactlyOnceWith(expected)
   })
 })
+
+describe('focus after the menu closes', () => {
+  const settled = () =>
+    act(async () => {
+      await new Promise((resolve) => {
+        setTimeout(resolve, 10)
+      })
+    })
+  const sidebarOfMenu = () => {
+    const sidebar = mounted[0].container
+    sidebar.dataset.worktreeSidebar = ''
+    sidebar.tabIndex = -1
+    return sidebar
+  }
+
+  it('goes back to the sidebar when nothing else has it', async () => {
+    openMenu(worktreeFixture())
+    const sidebar = sidebarOfMenu()
+
+    act(() => {
+      getMenuItem('Copy').dispatchEvent(
+        new KeyboardEvent('keydown', { bubbles: true, cancelable: true, key: 'Escape' })
+      )
+    })
+    await settled()
+
+    expect(document.activeElement).toBe(sidebar)
+  })
+
+  it('stays with what the chosen item opened', async () => {
+    openMenu(worktreeFixture())
+    sidebarOfMenu()
+    const opened = document.createElement('input')
+    document.body.append(opened)
+
+    await copyWorktreeName()
+    opened.focus()
+    await settled()
+
+    expect(document.querySelector('[role="menu"]')).toBeNull()
+    expect(document.activeElement).toBe(opened)
+    opened.remove()
+  })
+})

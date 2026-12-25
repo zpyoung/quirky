@@ -56,6 +56,7 @@ export default function GitLabItemDialog({
   return (
     <GitLabItemDialogView
       item={item}
+      repoSelector={repoSelector}
       onClose={onClose}
       onCreateWorkspace={onCreateWorkspace}
       state={state}

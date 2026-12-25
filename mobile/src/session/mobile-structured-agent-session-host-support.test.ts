@@ -18,7 +18,8 @@ import {
   AGENT_SESSION_QUEUE_SEND_ALL_RUNTIME_CAPABILITY,
   AGENT_SESSION_QUEUED_AGENT_RUNTIME_CAPABILITY,
   AGENT_SESSION_REWIND_UNDO_RUNTIME_CAPABILITY,
-  AGENT_SESSION_SWITCH_HARNESS_RUNTIME_CAPABILITY
+  AGENT_SESSION_SWITCH_HARNESS_RUNTIME_CAPABILITY,
+  AGENT_SESSION_TURN_BEHAVIOR_RUNTIME_CAPABILITY
 } from '../../../src/shared/agent-session-runtime-capabilities'
 import {
   AGENT_SESSION_SEND_OPTIONS_RUNTIME_CAPABILITY,
@@ -63,6 +64,7 @@ describe('structuredAgentSessionHostSupport', () => {
     expect(structuredAgentSessionHostSupport([])).toEqual(none)
     for (const [capability, feature] of [
       [AGENT_SESSION_CONSULT_RUNTIME_CAPABILITY, 'consult'],
+      [AGENT_SESSION_TURN_BEHAVIOR_RUNTIME_CAPABILITY, 'turnBehavior'],
       [AGENT_SESSION_QUESTION_ANSWERS_RUNTIME_CAPABILITY, 'questionAnswers'],
       [AGENT_SESSION_PROMPT_CANCEL_RUNTIME_CAPABILITY, 'promptCancel'],
       [AGENT_SESSION_QUEUED_MESSAGES_RUNTIME_CAPABILITY, 'queuedMessages'],
@@ -120,6 +122,7 @@ describe('structuredAgentSessionHostSupport', () => {
     const server = structuredAgentSessionHostSupport([
       ...answers,
       AGENT_SESSION_PHONE_CONVERSATION_CONTROL_CAPABILITY,
+      AGENT_SESSION_TURN_BEHAVIOR_RUNTIME_CAPABILITY,
       AGENT_SESSION_STATUS_FEED_RUNTIME_CAPABILITY
     ])
     expect(relayedAgentSessionHostSupport(server, [])).toEqual(
@@ -134,5 +137,12 @@ describe('structuredAgentSessionHostSupport', () => {
         ])
       )
     }
+    const comparing = [
+      AGENT_SESSION_TURN_BEHAVIOR_RUNTIME_CAPABILITY,
+      AGENT_SESSION_STATUS_FEED_RUNTIME_CAPABILITY
+    ]
+    expect(relayedAgentSessionHostSupport(server, comparing)).toEqual(
+      structuredAgentSessionHostSupport(comparing)
+    )
   })
 })

@@ -541,6 +541,21 @@ describe('adaptive objectives', () => {
     expect(store.updateLoop('a', { pauseReason: null }).pauseReason).toBeNull()
   })
 
+  it('keeps flow queries and their baseline where an older build can still read the row', () => {
+    const asking = { ...CONFIG, flowQueries: true }
+    expect(store.insertLoop(loopInput('a', { config: asking }))).toMatchObject({
+      config: asking,
+      flowBaseline: null
+    })
+    store.updateLoop('a', { flowBaseline: 'c'.repeat(40) })
+    const row = database.connection().prepare('SELECT config_json FROM loops').get()
+    expect(JSON.stringify(row)).not.toContain('flowQueries')
+    expect(store.updateLoop('a', { state: 'paused' })).toMatchObject({ config: asking })
+    const off = store.updateLoop('a', { config: { ...CONFIG, flowQueries: false } })
+    expect(off).toMatchObject({ flowBaseline: 'c'.repeat(40) })
+    expect(off.config).toEqual(CONFIG)
+  })
+
   const signal = { required: true, runWhen: 'every-iteration' } as const
   it.each<[string, AdaptiveLoopConfig['objective']]>([
     [
@@ -737,15 +752,20 @@ describe('adaptive objectives', () => {
             iterationsCompleted: 4,
             objective: null,
             exploredThrough: 0,
+            flowBaseline: null,
             revisions: { action: 0, config: 0 }
           })
           const added = {
             budget: { maxResets: 1 },
             handoff: { version: 1, policy: 'handoff' },
-            referee: { version: 1, mode: 'advise' }
+            referee: { version: 1, mode: 'advise' },
+            flowQueries: true
           } as const
-          expect(loops.updateLoop('old', { config: { ...config, ...added } })).toMatchObject({
+          expect(
+            loops.updateLoop('old', { config: { ...config, ...added }, flowBaseline: 'start' })
+          ).toMatchObject({
             config: added,
+            flowBaseline: 'start',
             revisions: { config: 1 }
           })
           const choices = new LoopCheckpointChoiceStore(upgraded)

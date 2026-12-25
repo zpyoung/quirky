@@ -6,6 +6,146 @@
         "updateBody": "前回承認してから更新されました。このタブを表示するには更新内容を確認してください。",
         "firstBody": "有効にしてこのタブを表示するには、要求内容を確認してください。",
         "action": "確認"
+      },
+      "liveRun": {
+        "delivery": {
+          "running": "進行中",
+          "stopped": "納品前に停止しました",
+          "verified": "完了し、必須チェックはすべて合格しました",
+          "unverified": "完了しましたが、最終成果物で合格していない必須チェックがあります",
+          "unknown": "納品されたかどうかはまだ分かりません"
+        },
+        "status": {
+          "completed": "完了",
+          "stopped": "停止",
+          "unknown": "状態不明"
+        },
+        "pending": {
+          "stageApproval": "このステージの作業を承認",
+          "handoffApproval": "引き継ぎを承認",
+          "roundCap": "レビュー回数の上限に達しました",
+          "attemptsExhausted": "試行回数の上限に達しました",
+          "checkErrors": "チェックを実行できませんでした",
+          "relaunchesExhausted": "Agent が何度も停止します",
+          "stageSkip": "このステージをスキップするか決定",
+          "castFallback": "代わりの Agent を選択",
+          "other": "決定待ち"
+        },
+        "stagesDone": "{{total}} ステージ中 {{done}} 完了",
+        "gap": {
+          "stale": "最新でない可能性があります",
+          "withheld": "このデバイスには共有されていません",
+          "missing": "記録されていません",
+          "unavailable": "読み取れませんでした"
+        },
+        "cost": {
+          "unavailable": "単一の合計はありません",
+          "estimated": "{{amount}}（推定）",
+          "partial": "{{amount}}（一部の費用は不明）"
+        },
+        "unknown": "不明",
+        "row": {
+          "delivery": "納品",
+          "pending": "あなたの対応待ち",
+          "stage": "ステージ",
+          "progress": "進捗",
+          "checks": "必須チェック",
+          "verified": "最後に検証されたコミット",
+          "cost": "費用"
+        },
+        "attempt": "試行 {{attempt}}",
+        "checksPassed": "{{required}} 件中 {{verified}} 件合格",
+        "noChecks": "必須のものはありません",
+        "noneVerified": "まだありません",
+        "state": {
+          "loading": "コンピューターを待っています…",
+          "reconnecting": "再接続中です。最新でない可能性があります。",
+          "stale": "最新でない可能性があります。",
+          "unsupportedHost": "ここで実行を確認するには、コンピューターの Quirky を更新してください。",
+          "unsupportedClient": "ここで実行を確認するには、このデバイスの Quirky を更新してください。",
+          "unsupportedVersion": "コンピューターの Pipelines のバージョンでは、このデバイスと共有できません。",
+          "missing": "これはもうコンピューターにありません。",
+          "notShared": "コンピューターはこのプロジェクトの実行をこのデバイスと共有していません。コンピューターで Pipelines と Run History をオンにし、このデバイスに Run History の使用を許可してください。",
+          "unavailable": "現在コンピューターから読み取れません。"
+        },
+        "readAt": "{{time}} に読み取り",
+        "revision": "更新 {{revision}}、{{time}} に読み取り",
+        "title": "パイプラインの実行",
+        "empty": "このプロジェクトにはまだ実行がありません。",
+        "openNeedsYou": "「あなたを待っています」を開く",
+        "back": "すべての実行",
+        "description": "コンピューターからのライブ表示（読み取り専用）。"
+      },
+      "resourceView": {
+        "value": {
+          "missing": "利用できません",
+          "sample": "サンプル",
+          "yes": "はい",
+          "no": "いいえ",
+          "hiddenRows": "表示されていない行: {{count}}"
+        },
+        "trouble": {
+          "unsupportedHost": "保存済みビューを使うには、コンピューターの Quirky を更新してください。",
+          "unsupportedClient": "このビューを表示するには、このデバイスの Quirky を更新してください。",
+          "unreachable": "現在コンピューターに確認できないため、何も表示していません。"
+        },
+        "unavailable": {
+          "missing": "このビューはもう利用できません。削除または却下されたか、保存されていません。",
+          "storage": "コンピューターは現在、保存済みビューを読み書きできません。"
+        },
+        "source": {
+          "notPermitted": "許可されていないため、この内容は表示されません。",
+          "notEnabled": "必要なプラグインがオフのため、この内容は表示されません。",
+          "missing": "もう存在しません。",
+          "changed": "提供元のプラグインが変更され、このビューと合わなくなりました。",
+          "failed": "現在読み取れないため、この内容は表示されません。",
+          "withheld": "許可されなくなった項目: {{fields}}",
+          "stale": "最新でない可能性があります。",
+          "fields": "読み取る項目: {{fields}}"
+        },
+        "status": {
+          "saved": "保存済みビュー、バージョン {{revision}}、{{plugin}} 経由の提案",
+          "waiting": "{{plugin}} 経由で提案されたプレビューです。まだ何も保存されていません。",
+          "waitingChange": "{{plugin}} 経由で提案されたプレビューです。保存するとバージョン {{revision}} を置き換えます。"
+        },
+        "entry": {
+          "waiting": "確認待ち",
+          "version": "バージョン {{revision}}"
+        },
+        "done": {
+          "saved": "このプロジェクトに保存しました。",
+          "declined": "却下しました。何も保存されていません。",
+          "removed": "削除しました。実行、チャット、プラグインはそのままです。",
+          "restored": "以前のバージョンに戻しました。"
+        },
+        "failed": {
+          "unreachable": "コンピューターが応答しませんでした。再試行する前にビューを確認してください。",
+          "gone": "もうありません。",
+          "changed": "開いた後に変更されました。もう一度確認してから決めてください。",
+          "notPermitted": "使用する項目に許可されていないものがあるため、保存できません。",
+          "tooMany": "このプロジェクトのビューは上限に達しています。先に 1 つ削除してください。"
+        },
+        "title": "保存済みビュー",
+        "description": "Agent がこのプロジェクト用に作成した読み取り専用のビューです。保存、変更、削除できるのはあなただけです。",
+        "back": "すべてのビュー",
+        "loadingList": "ビューを読み込んでいます…",
+        "empty": "ビューはまだありません。対応するプラグインを持つ Agent が、チャットで提案できます。",
+        "earlier": "以前のバージョン",
+        "earlierVersion": "バージョン {{revision}}: {{title}}、{{time}} に保存",
+        "restoreVersion": "バージョン {{revision}} に戻す",
+        "restore": "元に戻す",
+        "removeExplain": "このビューと以前のバージョンを削除しますか？実行、チャット、プラグインはそのまま残ります。",
+        "remove": "ビューを削除",
+        "keep": "残す",
+        "loading": "ビューを開いています…",
+        "sample": "サンプルです。実際のデータではありません",
+        "sources": "読み取る内容",
+        "review": {
+          "explain": "保存すると、このレイアウトと読み取る対象の名前がプロジェクトに残ります。データは保存されず、新しいアクセス権も与えられません。",
+          "cannotSave": "読み取る内容に許可されていないものがある間は保存できません。",
+          "save": "ビューを保存",
+          "decline": "却下"
+        }
       }
     }
   }

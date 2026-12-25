@@ -198,6 +198,42 @@ describe('a code this page has never heard of', () => {
   })
 })
 
+describe('a plugin panel an older app can’t open directly', () => {
+  const panel = {
+    pluginKey: 'quirky.code-intelligence',
+    panelId: 'explorer',
+    slotId: 'explorer-workspace',
+    projectKey: 'project:app',
+    resourceId: 'context:1'
+  }
+
+  it('opens the list of panels instead', async () => {
+    const serveNativeVerb = vi.fn(async (_verb: string, params: unknown) => {
+      if (JSON.stringify(params).includes('panelId')) {
+        throw Object.assign(new Error('unknown key'), { code: 'native_verb_params' })
+      }
+      return { opened: true }
+    })
+    const { pair, verbs } = await mounted({ serveNativeVerb })
+    const opened = verbs.openHostTool('plugins', panel)
+    await pair.flush()
+    await expect(opened).resolves.toBeUndefined()
+    expect(serveNativeVerb.mock.calls.map(([, params]) => params)).toEqual([
+      { tool: 'plugins', panel },
+      { tool: 'plugins' }
+    ])
+  })
+
+  it('opens nothing twice when the panel itself failed', async () => {
+    const serveNativeVerb = vi.fn(() => Promise.reject(new Error('no sheet')))
+    const { pair, verbs } = await mounted({ serveNativeVerb })
+    const opened = verbs.openHostTool('plugins', panel).catch((error: unknown) => error)
+    await pair.flush()
+    await expect(opened).resolves.toMatchObject({ reason: 'native_verb_failed' })
+    expect(serveNativeVerb).toHaveBeenCalledOnce()
+  })
+})
+
 // pinned so a capability flag no screen reads has to be added here on purpose
 describe('what the surface offers a screen', () => {
   it('carries no capability flag with nothing behind it', async () => {

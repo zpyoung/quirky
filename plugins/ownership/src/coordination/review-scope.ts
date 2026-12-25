@@ -7,7 +7,7 @@ import type { ProjectLedger } from '../store/project-ledger'
 export type Caller = { subject: string; session: string | null; workspaceId: string | null }
 export type ReviewScope = {
   ledger: ProjectLedger
-  context: Pick<Context, 'executionSnapshots' | 'workspaces'>
+  context: Pick<Context, 'executionSnapshots' | 'workspaces' | 'requests'>
   catalog: ProjectCatalog
   caller: Caller
   ports: ConsultationPorts

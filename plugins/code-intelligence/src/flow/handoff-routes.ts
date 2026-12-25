@@ -223,7 +223,9 @@ export class HandoffRoutes {
       return this.registered(fitting, false, declared).map((route) =>
         route.status === 'resolved'
           ? { ...route, status: 'candidate', reason: 'computed_name' }
-          : route
+          : route.status === 'ambiguous'
+            ? { ...route, reason: 'computed_name' }
+            : route
       )
     }
     const dynamic = usable.filter((endpoint) => handoffOf(endpoint).name.to !== 'pattern')

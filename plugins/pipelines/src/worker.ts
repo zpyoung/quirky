@@ -1,8 +1,10 @@
 import { definePlugin, type Context } from '@quirky/plugin-sdk'
+import { forPairedDevice } from '@quirky/plugin-sdk/paired-text'
 import { z } from 'zod'
 import { pipelineDefinitionSchema, stageHandoffPolicySchema } from './domain/pipeline-schema'
 import { PipelineRunStore } from './engine/run-store'
 import { stageAdviceSummary } from './engine/stage-referee'
+import { runOutputs } from './history/captured-records'
 import { withStageCompletions } from './history/stage-completion'
 import { createRequestScopePort } from './engine/scope-port'
 import { readStageWait } from './engine/stage-wait-status'
@@ -186,6 +188,7 @@ async function handlePanelRead(context: Context, rawInput: unknown) {
           ...detail,
           launch: oneOffLaunchState(runs, run),
           handoffs: runs.replay.handoffs(projectKey, input.runId),
+          ...(run ? { outputs: runOutputs(run) } : {}),
           wait: await readStageWait(createRequestScopePort(context), run),
           stages: detail.stages.map((stage) => ({
             ...stage,
@@ -367,6 +370,14 @@ async function handleTools(context: Context, rawInput: unknown) {
   })
 }
 
+/** Check output, member keys and workspace IDs can name a path on the host. */
+function forCaller(handle: (context: Context, input: unknown) => Promise<unknown>) {
+  return async (context: Context, input: unknown) => {
+    const answer = await handle(context, input)
+    return context.invocation?.kind === 'paired-device' ? forPairedDevice(answer) : answer
+  }
+}
+
 export default definePlugin({
   prepare(registry) {
     disposed = false
@@ -375,9 +386,9 @@ export default definePlugin({
     registry.command('slot.history', async () => ({ panelId: 'pipelines', tab: 'history' }))
     registry.command('slot.badge', async () => ({ panelId: 'pipelines' }))
     registry.command('panel.projects', readPanelProjects)
-    registry.command('panel.read', handlePanelRead)
-    registry.command('panel.action', handlePanelAction)
-    registry.command('tools.dispatch', handleTools)
+    registry.command('panel.read', forCaller(handlePanelRead))
+    registry.command('panel.action', forCaller(handlePanelAction))
+    registry.command('tools.dispatch', forCaller(handleTools))
     // when this worker last finished trying the running stages again.
     let resumedAt: number | null = null
     registry.command('job.tick', async (context, rawInput) => {

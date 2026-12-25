@@ -14,11 +14,13 @@ import type { DiffSectionItemProps } from '../../diff-section-item-props'
 import { DiffNotesSendMenu } from '../../DiffNotesSendMenu'
 import { canOpenDiffSectionPreviewToSide } from '../../diff-section-preview'
 import type { DiffSection } from '../../diff-section-types'
+import type { CitedSection } from '../compare-behavior/use-combined-diff-behavior'
 import type { CombinedDiffScrollThumb } from './use-combined-diff-scrollbar'
 
 export function CombinedDiffSectionList({
   activeGroupId,
   canOpenWorkspaceFileBrowserForPath,
+  cited,
   diffCommentsForWorktree,
   file,
   handleSectionSaveRef,
@@ -47,6 +49,7 @@ export function CombinedDiffSectionList({
 }: {
   activeGroupId: string | undefined
   canOpenWorkspaceFileBrowserForPath: (path: string) => boolean
+  cited: CitedSection | null
   diffCommentsForWorktree: DiffComment[]
   file: OpenFile
   handleSectionSaveRef: DiffSectionItemProps['handleSectionSaveRef']
@@ -139,6 +142,7 @@ export function CombinedDiffSectionList({
                       ? openSectionPreview
                       : undefined
                   }
+                  cited={cited?.sectionKey === section.key ? cited.passages : null}
                   setSectionHeights={setSectionHeights}
                   setSections={setSections}
                   modifiedEditorsRef={modifiedEditorsRef}

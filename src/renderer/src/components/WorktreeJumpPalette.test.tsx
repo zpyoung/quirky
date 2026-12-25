@@ -71,8 +71,8 @@ vi.mock('@/lib/workspace-tab-palette-activation', () => ({
   activateWorkspaceTabPaletteResult: (result: unknown) => activateWorkspaceTabPaletteResult(result)
 }))
 
-const { ensurePluginTab, workstreamsPanels } = vi.hoisted(() => ({
-  ensurePluginTab: vi.fn(),
+const { showMainPluginPanel, workstreamsPanels } = vi.hoisted(() => ({
+  showMainPluginPanel: vi.fn(),
   workstreamsPanels: [
     {
       id: 'workstreams',
@@ -84,7 +84,7 @@ const { ensurePluginTab, workstreamsPanels } = vi.hoisted(() => ({
     }
   ]
 }))
-vi.mock('@/lib/ensure-plugin-tab', () => ({ ensurePluginTab }))
+vi.mock('@/lib/ensure-plugin-tab', () => ({ showMainPluginPanel }))
 vi.mock('@/store/plugin-panels', async (importOriginal) => {
   const actual = await importOriginal<typeof PluginPanelsModule>()
   return { ...actual, usePluginPanels: () => workstreamsPanels }
@@ -223,7 +223,7 @@ describe('WorktreeJumpPalette', () => {
     setCommandQuery = null
     activateAndRevealWorkspace.mockReset().mockReturnValue({ primaryTabId: null })
     activateWorkspaceTabPaletteResult.mockReset().mockReturnValue({ status: 'activated' })
-    ensurePluginTab.mockReset()
+    showMainPluginPanel.mockReset()
     vi.mocked(toast.error).mockClear()
     useAppStore.setState(initialAppState, true)
     testContainer = document.createElement('div')
@@ -440,10 +440,7 @@ describe('WorktreeJumpPalette', () => {
     await act(async () => fireEvent.click(row!))
     await flushEffects()
 
-    expect(ensurePluginTab).toHaveBeenCalledWith(
-      'folder:folder-1',
-      'plugin:quirky.workstreams/workstreams'
-    )
+    expect(showMainPluginPanel).toHaveBeenCalledWith('plugin:quirky.workstreams/workstreams')
     expect(useAppStore.getState().activeModal).toBe('none')
     expect(useAppStore.getState().agentDashboardDrawerOpen).toBe(false)
   })

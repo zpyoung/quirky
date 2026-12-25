@@ -75,19 +75,23 @@ export function useChatViewKitSession(props: ChatViewProps) {
     setComposers((held) => held + 1)
     return () => setComposers((held) => held - 1)
   }, [])
-  const sharedTurnEnv = useChatViewTurnEnv(controller, {
-    sessionId,
-    target,
-    markdown,
-    onOpenPlan: undefined,
-    onOpenVisual: undefined,
-    workspaceRoot: imageRuntimeContext?.worktreePath ?? null,
-    worktreeId: ownerWorktreeId,
-    readWorkspaceImage,
-    liveAgent: agent,
-    ...(wiring.composerReady && !avatar && composers > 0 ? { onReply: reply.startReply } : {}),
-    ...(wiring.peer || avatar ? {} : { consult: consultTurnEnv })
-  })
+  const sharedTurnEnv = useChatViewTurnEnv(
+    controller,
+    {
+      sessionId,
+      target,
+      markdown,
+      onOpenPlan: undefined,
+      onOpenVisual: undefined,
+      workspaceRoot: imageRuntimeContext?.worktreePath ?? null,
+      worktreeId: ownerWorktreeId,
+      readWorkspaceImage,
+      liveAgent: agent,
+      ...(wiring.composerReady && !avatar && composers > 0 ? { onReply: reply.startReply } : {}),
+      ...(wiring.peer || avatar ? {} : { consult: consultTurnEnv })
+    },
+    tabTitle
+  )
   // Rewind, like fork, is offered only in the built-in Chat.
   const turnEnv = useMemo(
     () => ({ ...sharedTurnEnv, rewind: undefined, hostSentItemIds: undefined }),

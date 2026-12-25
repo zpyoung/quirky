@@ -19,7 +19,8 @@ import { LoopBudgetGateSchema } from '../../shared/fork-loops/loop-budget-gate'
 import type { LoopConfig } from '../../shared/fork-loops/loop-types'
 import { structuralValuesEqualIgnoringUndefined } from '../../shared/structural-value-equality'
 import type Database from '../sqlite/sync-database'
-import { CHECK_OUTPUT_TAIL_LIMIT, parseJson, tail, type StoredLoop } from './loop-database'
+import { CHECK_OUTPUT_TAIL_LIMIT, tail, type StoredLoop } from './loop-database'
+import { parseJson } from './loop-json-columns'
 import { readableByOlderBuilds, splitTradeoffs, STORED_GOAL } from './loop-objective-schema'
 
 /** A watch never ends, so only its newest rounds are kept; any drift still open is among them. */

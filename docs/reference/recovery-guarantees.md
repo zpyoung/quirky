@@ -537,7 +537,9 @@ and no agent started. A branch force-pushed while the host was off got no wake. 
 Two results sit outside the table:
 
 - **Loops.** A send that fails after writing delivers one prompt and pauses the loop. One that fails before writing
-  is retried and delivers one.
+  is retried and delivers one. Both also [record spans](../../tests/e2e/recovery/loop-send-spans.unit.test.ts),
+  including those after the paused loop is resumed. The
+  [Code Intelligence plugin](../../plugins/code-intelligence/README.md#observed-paths) matches them to the source.
 - **Restart, pressed by the owner.** If the host exits before a direct Workstream's first session is titled,
   Restart starts a second one. Once it has its title, Restart finds it and refuses.
 

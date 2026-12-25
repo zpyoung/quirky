@@ -3,7 +3,7 @@ import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 
 /** Raise this when stored rows change shape. An index can be rebuilt, so old ones are dropped. */
-export const INDEX_SCHEMA_VERSION = 2
+export const INDEX_SCHEMA_VERSION = 3
 
 /** IDs are never used twice, so a refresh can't publish into rows that replaced the ones it knew. */
 const SCHEMA_SQL = `
@@ -56,7 +56,48 @@ CREATE TABLE link_keys (
   PRIMARY KEY (shard, key)
 ) STRICT, WITHOUT ROWID;
 CREATE INDEX link_keys_key ON link_keys(key);
+
+CREATE TABLE contracts (
+  shard INTEGER NOT NULL REFERENCES shards(id) ON DELETE CASCADE,
+  at INTEGER NOT NULL,
+  role TEXT NOT NULL,
+  transport TEXT NOT NULL,
+  name TEXT NOT NULL,
+  literal INTEGER NOT NULL,
+  digest TEXT,
+  provider TEXT,
+  version INTEGER,
+  path TEXT,
+  symbol TEXT,
+  line INTEGER NOT NULL,
+  PRIMARY KEY (shard, at)
+) STRICT, WITHOUT ROWID;
+CREATE INDEX contracts_digest ON contracts(digest, role);
+
+CREATE TABLE review_contexts (
+  id TEXT NOT NULL,
+  project_key TEXT NOT NULL,
+  body TEXT NOT NULL,
+  used_at INTEGER NOT NULL,
+  PRIMARY KEY (project_key, id)
+) STRICT;
 `
+
+/** One database file. Data of an older version is dropped, and a damaged file starts over empty. */
+export type DatabaseFormat = {
+  file: string
+  version: number
+  schema: string
+  /** Children before their parents. */
+  tables: readonly string[]
+}
+
+const INDEX_FORMAT: DatabaseFormat = {
+  file: 'code-intelligence.db',
+  version: INDEX_SCHEMA_VERSION,
+  schema: SCHEMA_SQL,
+  tables: ['review_contexts', 'contracts', 'link_keys', 'modules', 'shards', 'partitions']
+}
 
 export class UnsupportedIndexVersion extends Error {
   constructor(version: number) {
@@ -76,28 +117,32 @@ function isDamaged(error: unknown): boolean {
 }
 
 export function openIndexDb(profileDirectory: string): DatabaseSync {
+  // Every index can be built again, so a damaged file must not disable the plugin for good.
+  return openDatabase(profileDirectory, INDEX_FORMAT)
+}
+
+export function openDatabase(profileDirectory: string, format: DatabaseFormat): DatabaseSync {
   mkdirSync(profileDirectory, { recursive: true, mode: 0o700 })
-  const file = join(profileDirectory, 'code-intelligence.db')
+  const file = join(profileDirectory, format.file)
   try {
-    return openFile(file)
+    return openFile(file, format)
   } catch (error) {
     if (!isDamaged(error)) {
       throw error
     }
-    // Every index can be built again, so a damaged file must not disable the plugin for good.
     for (const suffix of ['', '-wal', '-shm']) {
       rmSync(`${file}${suffix}`, { force: true })
     }
-    return openFile(file)
+    return openFile(file, format)
   }
 }
 
-function openFile(file: string): DatabaseSync {
+function openFile(file: string, format: DatabaseFormat): DatabaseSync {
   const db = new DatabaseSync(file)
   try {
     db.exec('PRAGMA busy_timeout = 2000')
     const version = Number(db.prepare('PRAGMA user_version').get()?.user_version)
-    if (version > INDEX_SCHEMA_VERSION) {
+    if (version > format.version) {
       throw new UnsupportedIndexVersion(version)
     }
     if (db.prepare('PRAGMA quick_check(1)').get()?.quick_check !== 'ok') {
@@ -107,16 +152,16 @@ function openFile(file: string): DatabaseSync {
     db.exec('PRAGMA secure_delete = ON')
     // Losing the last writes in a power cut costs a rebuild, never a wrong index.
     db.exec('PRAGMA synchronous = NORMAL')
-    if (version < INDEX_SCHEMA_VERSION) {
+    if (version < format.version) {
       db.exec('PRAGMA auto_vacuum = INCREMENTAL')
       db.exec('PRAGMA journal_mode = WAL')
       db.exec('PRAGMA foreign_keys = OFF')
       inTransaction(db, () => {
-        for (const table of ['link_keys', 'modules', 'shards', 'partitions']) {
+        for (const table of format.tables) {
           db.exec(`DROP TABLE IF EXISTS ${table}`)
         }
-        db.exec(SCHEMA_SQL)
-        db.exec(`PRAGMA user_version = ${INDEX_SCHEMA_VERSION}`)
+        db.exec(format.schema)
+        db.exec(`PRAGMA user_version = ${format.version}`)
       })
     }
     db.exec('PRAGMA foreign_keys = ON')

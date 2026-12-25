@@ -48,15 +48,17 @@ export class UpstreamEdges {
     const symbol = kind === 'constructor' && parent !== null ? parent : found.symbol
     const node = { module, symbol }
     const { name, member } = module.facts.symbols[symbol]!
-    const others = this.modules
-      .with(linkKey.uses(module.path, name))
-      .filter((one) => one !== module)
-    for (const user of [module, ...others]) {
+    yield* this.calls(module, node)
+    yield* this.registrations(module, node)
+    for (const user of this.modules.each(linkKey.uses(module.path, name))) {
+      if (user === module) {
+        continue
+      }
       const direct = [...this.calls(user, node)]
       yield* direct
       const bridged = [...this.registrations(user, node)]
       yield* bridged
-      if (user !== module && direct.length + bridged.length === 0) {
+      if (direct.length + bridged.length === 0) {
         yield* this.imports(user, node)
       }
     }
@@ -110,7 +112,10 @@ export class UpstreamEdges {
         manifest,
         declaration
       })) {
-        const { status, reason } = route
+        const { reason } = route
+        // The provider still gets the request when only its handler is in doubt.
+        const reaches = reason === 'multiple_handlers' || reason === 'computed_name'
+        const status = reaches && route.status === 'ambiguous' ? 'candidate' : route.status
         const edge = this.sender(endpoint, handler, { status, reason })
         yield {
           ...edge,

@@ -6,14 +6,24 @@ import type {
   RunCost
 } from '../contracts/pipelines-exports-v1'
 import { readRunPositions } from '../store/run-live-positions'
-import { sha256Hex, type PipelinesDb } from '../store/pipelines-db'
+import type { PipelinesDb } from '../store/pipelines-db'
+import { readRecentRuns } from './live-recent-runs'
+import { readLiveRunCost } from './live-run-cost'
+import { liveMemberId, readLiveVerification } from './live-run-verification'
 import { STAGE_PAGE_SIZE, type RunHistoryStore } from './run-history'
 
 /**
- * `run` and `run-stage` carry costs. `run-status` is a type of its own, not a version of `run`,
+ * `run` and `run-stage` carry costs. The others are types of their own, not versions of `run`,
  * because a reader picks its versions but the provider picks the consumers of a type.
  */
-export const LIVE_RUN_TYPES = ['run', 'run-status', 'run-stage'] as const
+export const LIVE_RUN_TYPES = [
+  'run',
+  'run-status',
+  'run-stage',
+  'run-cost',
+  'run-verification',
+  'recent-runs'
+] as const
 export type LiveRunType = (typeof LIVE_RUN_TYPES)[number]
 
 /** Names one page of one stage, so a reader loads the checks and sessions that it shows. */
@@ -32,7 +42,8 @@ export type LiveRunRecords = {
   records: (ResourceRecord & { position: number })[]
   /** Null when this type has no costs, so nothing else about the answer may depend on them. */
   cost: RunCost | null
-  startedAt: string
+  /** Tells how long a cost may be missing. Null for a list of runs. */
+  startedAt: string | null
 }
 
 const stageRows = z.array(
@@ -116,9 +127,7 @@ function stageSummary(stage: ExportedStageDetail, row: StageRow) {
 }
 
 function stageDetail(runId: string, stage: ExportedStageDetail) {
-  // A member key can hold a workspace path.
-  const memberId = (key: string | null) =>
-    key === null ? null : sha256Hex(`${runId}\0${key}`).slice(0, 16)
+  const memberId = (key: string | null) => (key === null ? null : liveMemberId(runId, key))
   return {
     gates: stage.gates,
     checks: stage.checks.map(({ memberKey, outcome, attempt, round, at, diagnostic }) => ({
@@ -166,6 +175,15 @@ export function readLiveRunRecords(
   type: LiveRunType,
   key: string
 ): LiveRunRecords | null {
+  if (type === 'run-cost') {
+    return readLiveRunCost(store, history, projectKey, key)
+  }
+  if (type === 'run-verification') {
+    return readLiveVerification(store, projectKey, key)
+  }
+  if (type === 'recent-runs') {
+    return readRecentRuns(store, projectKey, key)
+  }
   // A run ID has no dot.
   const [runId = '', , pageText = '0'] = type === 'run-stage' ? key.split('.') : [key]
   const page = Number(pageText)

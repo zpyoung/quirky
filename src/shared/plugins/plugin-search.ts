@@ -65,9 +65,8 @@ const listedPlugin = z.object({
   slots: z.array(z.unknown()),
   panels: z.array(z.object({ id: z.string(), title: z.string(), location: z.string().optional() }))
 })
-const listedSearch = z.object({
-  id: z.string(),
-  panel: z.string(),
+const listedSlot = z.object({ id: z.string(), panel: z.string() })
+const listedSearch = listedSlot.extend({
   search: z.object({ command: z.string() })
 })
 
@@ -81,6 +80,34 @@ export type PluginSearchSource = {
   panelId: string
   panelTitle: string
   tabKey: `plugin:${string}`
+}
+
+/** What it takes to send a panel somewhere. */
+export type PluginPanelSource = Omit<PluginSearchSource, 'command'>
+
+/** Finds one slot and the panel it opens in any host's `plugins.list`. */
+export function readPluginPanelSource(
+  plugins: readonly unknown[],
+  wanted: { pluginKey: string; panelId: string; slotId: string }
+): PluginPanelSource | null {
+  const found = plugins
+    .map((entry) => listedPlugin.safeParse(entry).data)
+    .find((plugin) => plugin?.pluginKey === wanted.pluginKey)
+  const slot = found?.slots
+    .map((item) => listedSlot.safeParse(item).data)
+    .find((one) => one?.id === wanted.slotId && one.panel === wanted.panelId)
+  const panel = found?.panels.find(
+    ({ id, location }) => id === wanted.panelId && location === 'main'
+  )
+  return found && slot && panel
+    ? {
+        ...wanted,
+        pluginName: found.name,
+        generation: found.generation,
+        panelTitle: panel.title,
+        tabKey: pluginPanelTabKey(found.pluginKey, panel.id)
+      }
+    : null
 }
 
 /** Reads any host's `plugins.list`. Older hosts list no slot that searches. */

@@ -52,8 +52,30 @@ export declare function onPanelCommand(
   ) => void
 ): () => void
 
+/** Runs in the panel named by `contributes.captureReview`, with the ID that `ctx.captures` takes. */
+export declare function onCaptureReview(handler: (captureId: string) => void): () => void
+
+/** Where a record of yours can be saved, or null when nothing can save one. Then show no button. */
+export declare function captureDestination(): Promise<{ title: string } | null>
+
+/**
+ * Opens that review for one of your records. Call it from the user's own click. It answers false
+ * when the review could not be opened. Your plugin must provide `captures.resolve` version 1.
+ */
+export declare function offerCapture(offer: {
+  projectKey: string
+  title: string
+  record: { type: string; id: string; revision?: string }
+}): Promise<boolean>
+
 /** Runs when the panel's tab is shown again after being hidden. Older hosts never call it. */
 export declare function onPanelShown(handler: () => void): () => void
+
+/** Runs when the panel's tab is hidden. It never runs when a tab closes or on an older host. */
+export declare function onPanelHidden(handler: () => void): () => void
+
+/** Runs when the panel gets a new session. Calls that were waiting for an answer may never get one. */
+export declare function onPanelResync(handler: () => void): () => void
 
 /** Closes the dialog showing this panel. Does nothing when the panel is a tab. */
 export declare function closePanel(): void

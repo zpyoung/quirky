@@ -1,5 +1,6 @@
 import {
   HEIMDALL_HOSTED_REVIEW_CHECK_SCOPE_UPDATE_REQUIRED_MESSAGE,
+  HEIMDALL_OBJECTIVE_FLOW_QUERIES_RUNTIME_CAPABILITY,
   HEIMDALL_OBJECTIVE_HOSTED_REVIEW_CHECK_SCOPE_UPDATE_REQUIRED_MESSAGE,
   HEIMDALL_OBJECTIVE_NEW_WORKTREE_RUNTIME_CAPABILITY,
   HEIMDALL_OBJECTIVE_REQUIREMENTS_RUNTIME_CAPABILITY,
@@ -14,7 +15,10 @@ export function assertObjectiveEnrollmentSupported(
   input: EnrollInput,
   support: Readonly<
     Record<
-      'newWorktreeSupport' | 'requirementSupport' | 'runtimeDependencySupport',
+      | 'newWorktreeSupport'
+      | 'requirementSupport'
+      | 'runtimeDependencySupport'
+      | 'flowQueriesSupport',
       HeimdallCommandSupport
     >
   >
@@ -33,6 +37,9 @@ export function assertObjectiveEnrollmentSupported(
     throw new HeimdallCommandCapabilityError(
       HEIMDALL_OBJECTIVE_RUNTIME_DEPENDENCIES_RUNTIME_CAPABILITY
     )
+  }
+  if ('flowQueries' in kindPayload && support.flowQueriesSupport !== 'supported') {
+    throw new HeimdallCommandCapabilityError(HEIMDALL_OBJECTIVE_FLOW_QUERIES_RUNTIME_CAPABILITY)
   }
 }
 

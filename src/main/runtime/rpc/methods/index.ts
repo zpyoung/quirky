@@ -44,6 +44,7 @@ import { GITHUB_METHODS } from './github'
 import { GITLAB_METHODS } from './gitlab'
 import { HOSTED_REVIEW_METHODS } from './hosted-review'
 import { HOSTED_REVIEW_VERB_METHODS } from './hosted-review-verbs'
+import { REVIEW_BEHAVIOR_METHODS } from './review-behavior'
 import { LINEAR_METHODS } from './linear'
 import { LINEAR_AGENT_ACCESS_METHODS } from './linear-agent-access'
 import { JIRA_METHODS } from './jira'
@@ -193,6 +194,7 @@ const WORKSPACE_AND_CLIENT_METHOD_GROUPS = [
   FILE_METHODS,
   GIT_METHODS,
   GIT_SCM_METHODS,
+  REVIEW_BEHAVIOR_METHODS,
   GITHUB_METHODS,
   GITLAB_METHODS,
   HOSTED_REVIEW_METHODS,
