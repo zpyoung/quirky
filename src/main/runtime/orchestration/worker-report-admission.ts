@@ -13,6 +13,12 @@ export const SETTLEABLE_WORKER_STATES = [
   ...UNPROVEN_WORKER_STATES
 ] as const satisfies readonly WorkerDispatchState[]
 
+// A stop_unknown worker may still have control mail queued ahead of an answer, so it is left out.
+export const ANSWERABLE_FEDERATED_WORKER_STATES = [
+  'ready',
+  'start_unknown'
+] as const satisfies readonly WorkerDispatchState[]
+
 export function isWorkerStateIn(
   states: readonly WorkerDispatchState[],
   state: WorkerDispatchState | undefined

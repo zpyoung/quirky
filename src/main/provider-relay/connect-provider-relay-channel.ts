@@ -96,10 +96,9 @@ async function connectAtEndpoint(
     if (!identity) {
       throw new DaemonProtocolError('Provider relay requires an authenticated daemon identity')
     }
-    if (expectedDaemonInstance && identity.launchNonce !== expectedDaemonInstance) {
-      throw new DaemonProtocolError('Provider relay daemon no longer matches the recorded start')
-    }
-    if (identity.providerRelay) {
+    // A different start proves this endpoint lacks the recorded relay, as a dead one does.
+    const replaced = expectedDaemonInstance && identity.launchNonce !== expectedDaemonInstance
+    if (identity.providerRelay && !replaced) {
       return new ProviderRelayChannel(
         client,
         protocolVersion,

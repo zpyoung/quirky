@@ -202,9 +202,12 @@ export async function isWorkspaceIgnored(
   if (!segment) {
     return false
   }
-  const result = await runCheckpointGit(target, ['check-ignore', '-q', '--', `../${segment}`], {
-    allowNonZeroExit: true
-  })
+  // Without `--no-index`, one force-added file inside makes Git report the directory as not ignored.
+  const result = await runCheckpointGit(
+    target,
+    ['check-ignore', '-q', '--no-index', '--', `../${segment}`],
+    { allowNonZeroExit: true }
+  )
   return result.exitCode === 0
 }
 

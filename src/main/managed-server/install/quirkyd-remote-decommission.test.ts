@@ -98,7 +98,9 @@ describe('decommissioning a managed quirkyd', () => {
 
   it.each([
     [{ ...idle, liveSessions: null }, 'unverifiable', 'quirkyd_decommission_census_unavailable'],
-    [{ ...idle, liveSessions: 2 }, 'live', 'quirkyd_decommission_terminals_running']
+    [{ ...idle, liveSessions: 2 }, 'live', 'quirkyd_decommission_terminals_running'],
+    [{ ...idle, workingChats: 1 }, 'live', 'quirkyd_decommission_chats_working'],
+    [{ ...idle, workingChats: null }, 'unverifiable', 'quirkyd_decommission_census_unavailable']
   ] as const)('refuses while the census says %j', async (census, verdict, code) => {
     expect(await decommission(census)).toMatchObject({ outcome: 'refused', verdict, code })
     expect(host.alive.has(OLD)).toBe(true)

@@ -55,6 +55,7 @@ export function wireStructuredAgentSessionQueuedMessages(
         : { status: 'refused', reason: 'This host cannot switch queued agents.' }
     },
     getRecord: (sessionId) => context().deps.store.getRecord(sessionId),
+    agents: () => context().deps.agents,
     serialize: (sessionId, task) => context().serialize(sessionId, task),
     conversationFence: (sessionId) =>
       structuredAgentSessionConversationFence(context().deps.store, sessionId),

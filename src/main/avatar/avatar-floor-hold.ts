@@ -87,6 +87,9 @@ export type AvatarFloorOutcome = 'approved' | 'declined' | 'cancelled' | 'timed-
 export type AvatarFloorRegistry = Pick<AskRegistry, 'register' | 'waitChunk' | 'cancel'>
 
 const BOT_HOLD_MARKER = 'bot-'
+const SINGLE_CALL_REQUEST_ID = new RegExp(
+  `^(?:${AVATAR_FLOOR_VERIFIED_REQUEST_ID_PREFIX}|${AVATAR_FLOOR_REQUEST_ID_PREFIX})(?:${BOT_HOLD_MARKER})?[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$`
+)
 
 /** True for an ask the floor registered, so ask listeners can skip it. */
 export function isAvatarFloorRequestId(requestId: string): boolean {
@@ -99,6 +102,11 @@ export function isBotFloorRequestId(requestId: string): boolean {
     requestId.startsWith(`${AVATAR_FLOOR_REQUEST_ID_PREFIX}${BOT_HOLD_MARKER}`) ||
     requestId.startsWith(`${AVATAR_FLOOR_VERIFIED_REQUEST_ID_PREFIX}${BOT_HOLD_MARKER}`)
   )
+}
+
+/** True for a hold only its waiting call can act on; one named by a `requestKey` is reopened after a restart. */
+export function isSingleCallFloorRequestId(requestId: string): boolean {
+  return SINGLE_CALL_REQUEST_ID.test(requestId)
 }
 
 function describeHold(input: AvatarFloorHoldInput): string {

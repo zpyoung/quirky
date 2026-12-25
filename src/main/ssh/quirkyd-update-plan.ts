@@ -24,6 +24,7 @@ import {
   assessQuirkydLiveDaemonCrossing,
   type QuirkydDaemonProtocolFacts
 } from './quirkyd-daemon-protocol-crossing'
+import { quirkydWorkingChatsBlocker } from './quirkyd-working-chats-blocker'
 
 export type QuirkydUpdateDecision =
   | { action: 'noop'; reason: string }
@@ -44,6 +45,7 @@ export type QuirkydUpdateDeferCode =
   | 'quirkyd_update_strands_live_terminals'
   | 'quirkyd_update_daemon_protocol_unverifiable'
   | 'quirkyd_update_ends_in_process_terminals'
+  | 'quirkyd_update_chats_working'
 
 /**
  * Decide whether to restart quirkyd onto `candidateVersion`.
@@ -80,6 +82,18 @@ export function planQuirkydUpdate(input: {
         `${inProcess === 1 ? 'it' : 'them'}, and forcing the update cannot keep ` +
         `${inProcess === 1 ? 'it' : 'them'} alive. Close ${inProcess === 1 ? 'it' : 'them'}, ` +
         'then update.'
+    }
+  }
+  // Ahead of the live-terminal deferral, whose force promises that running work survives.
+  const chats = quirkydWorkingChatsBlocker(input.census)
+  if (chats) {
+    return {
+      action: 'defer',
+      code:
+        chats.verdict === 'live'
+          ? 'quirkyd_update_chats_working'
+          : 'quirkyd_update_terminal_census_unavailable',
+      reason: chats.reason
     }
   }
   const crossing = assessQuirkydLiveDaemonCrossing(input.census, input.candidateDaemonProtocol)

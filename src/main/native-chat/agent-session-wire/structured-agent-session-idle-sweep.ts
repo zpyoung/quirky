@@ -99,6 +99,18 @@ export class StructuredAgentSessionIdleSweep {
     }
   }
 
+  /** Open conversations with work this process's exit would cut off. An idle child owes none, and a
+   *  send an earlier process left is a card, not work. */
+  workingSessionIds(): string[] {
+    return [...this.deps.sessions].flatMap(([sessionId, session]) =>
+      this.deps.deliveryActive(sessionId) ||
+      this.currentWork(sessionId, session).owesAnySend() ||
+      (session.child && this.childHasOpenWork(sessionId, session))
+        ? [sessionId]
+        : []
+    )
+  }
+
   /** One pass over every open conversation. Sessions run concurrently, so one waiting behind a
    *  locked start does not hold up the rest; a pass still running skips the next. */
   async tick(): Promise<void> {
@@ -162,20 +174,24 @@ export class StructuredAgentSessionIdleSweep {
   /** Work the running child still owes. Scoped to the child: with none, nothing here can pin the
    *  handle, and a leftover prompt or turn row is only history. */
   private owesWork(sessionId: string, session: StructuredAgentSessionHostSession): boolean {
-    return (
-      this.queuedOrDelivering(sessionId, session) ||
-      structuredAgentSessionChildHasOpenWork({
-        currentWork: () =>
-          heldStructuredAgentSessionCurrentWork(
-            this.deps.store,
-            sessionId,
-            session.journal,
-            session
-          ),
-        childWorkOpen: () => this.deps.childWorkOpen(sessionId),
-        hasOpenDispatch: () => this.deps.hasOpenDispatch(sessionId),
-        providerHoldsDispatch: () => this.deps.providerHoldsDispatch(sessionId)
-      })
+    return this.queuedOrDelivering(sessionId, session) || this.childHasOpenWork(sessionId, session)
+  }
+
+  private childHasOpenWork(sessionId: string, session: StructuredAgentSessionHostSession): boolean {
+    return structuredAgentSessionChildHasOpenWork({
+      currentWork: () => this.currentWork(sessionId, session),
+      childWorkOpen: () => this.deps.childWorkOpen(sessionId),
+      hasOpenDispatch: () => this.deps.hasOpenDispatch(sessionId),
+      providerHoldsDispatch: () => this.deps.providerHoldsDispatch(sessionId)
+    })
+  }
+
+  private currentWork(sessionId: string, session: StructuredAgentSessionHostSession) {
+    return heldStructuredAgentSessionCurrentWork(
+      this.deps.store,
+      sessionId,
+      session.journal,
+      session
     )
   }
 }
