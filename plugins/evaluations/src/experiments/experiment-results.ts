@@ -117,16 +117,14 @@ export function repairResults(
         ]
       : []
   })
-  return repairStrategyReport(frozen, trials, { stalls: [], approaches: [] }).map(
-    ({ armId, solvedAlone }) => {
-      const own = trials.filter((trial) => trial.armId === armId)
-      return {
-        armId,
-        solvedAlone,
-        reported: own.length,
-        failedChecks: own.reduce((sum, trial) => sum + trial.failedChecks, 0),
-        resets: own.reduce((sum, trial) => sum + trial.resetSteps.length, 0)
-      }
+  return repairStrategyReport(frozen, trials, []).map(({ armId, solvedAlone }) => {
+    const own = trials.filter((trial) => trial.armId === armId)
+    return {
+      armId,
+      solvedAlone,
+      reported: own.length,
+      failedChecks: own.reduce((sum, trial) => sum + trial.failedChecks, 0),
+      resets: own.reduce((sum, trial) => sum + trial.resetSteps.length, 0)
     }
-  )
+  })
 }

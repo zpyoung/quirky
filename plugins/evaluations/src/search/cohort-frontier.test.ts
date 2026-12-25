@@ -3,7 +3,6 @@ import { buildCohortFrontier, intendedCandidate, invalidateFrontier } from './co
 import {
   frontierDigest,
   frontierEntriesFrom,
-  groupByConditions,
   type FrontierEntry,
   type FrontierRecord,
   type FrontierRules
@@ -276,15 +275,4 @@ it('keeps the baseline settled when only its comparison with one candidate was n
   ])
   expect(standings(record)).toEqual({ A: 'inconclusive', C: 'dominated', baseline: 'frontier' })
   expect(intend(record, null)).not.toBe('C')
-})
-
-it('groups verdicts by their conditions and leaves unrecorded ones out', () => {
-  const unrecorded = { ...verdict, basis: { ...rules.basis, providers: null } }
-  const { groups, ungrouped } = groupByConditions([
-    ...frontierEntriesFrom(verdict, null),
-    ...frontierEntriesFrom(unrecorded, null)
-  ])
-  expect(groups.map(({ entries }) => entries.length)).toEqual([2])
-  expect(ungrouped).toHaveLength(2)
-  expect(standings(build(groups[0].entries))).toEqual({ B: 'frontier', baseline: 'dominated' })
 })

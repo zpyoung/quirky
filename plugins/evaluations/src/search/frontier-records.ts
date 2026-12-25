@@ -1,5 +1,4 @@
 import { z } from 'zod'
-import { comparisonBasisKey } from '@quirky/plugin-sdk/objective-comparison'
 import { canonicalDigest } from '../evidence/canonical-digest'
 import {
   armResultSchema,
@@ -191,32 +190,6 @@ export function frontierEntriesFrom(
       parentDigest: null
     }
   ]
-}
-
-/** Results that may share a frontier. Any unrecorded condition leaves a result `ungrouped`. */
-export function groupByConditions(entries: readonly FrontierEntry[]): {
-  groups: (Pick<FrontierEntry, 'basis' | 'nature' | 'origin'> & { entries: FrontierEntry[] })[]
-  ungrouped: FrontierEntry[]
-} {
-  const groups = new Map<string, FrontierEntry[]>()
-  const ungrouped: FrontierEntry[] = []
-  for (const entry of entries) {
-    const key = comparisonBasisKey(basisOf(entry))
-    if (key === null) {
-      ungrouped.push(entry)
-    } else {
-      groups.set(key, [...(groups.get(key) ?? []), entry])
-    }
-  }
-  return {
-    groups: [...groups.values()].map((group) => ({
-      basis: group[0].basis,
-      nature: group[0].nature,
-      origin: group[0].origin,
-      entries: group
-    })),
-    ungrouped
-  }
 }
 
 export function basisOf({

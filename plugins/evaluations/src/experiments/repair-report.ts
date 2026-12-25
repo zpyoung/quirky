@@ -1,9 +1,3 @@
-import type { EvaluationVerdict } from '../evidence/evaluation-verdict'
-import {
-  configurationDigest,
-  decisionReason,
-  type DecisionReason
-} from '../evidence/evidence-records'
 import { experimentArms, type FrozenPlan, type RepairStrategy } from './experiment-plan'
 import { buildTrialSchedule, type PlannedTrial } from './trial-schedule'
 
@@ -17,11 +11,7 @@ export type RepairTrial = {
 }
 
 /** Written by the evaluator after the arm has ended. */
-export type RepairLabels = {
-  stalls: { operationId: string; step: number; stalled: boolean }[]
-  /** `rubricDigest` has to be the scoring revision the plan froze. */
-  approaches: { operationId: string; rubricDigest: string; blinded: boolean; approach: string }[]
-}
+export type StallLabel = { operationId: string; step: number; stalled: boolean }
 
 export type RepairStrategyReport = {
   armId: string
@@ -33,19 +23,12 @@ export type RepairStrategyReport = {
   unknown: number
   /** Cases it solved while every other strategy is known to have failed on each repeat. */
   solvedAlone: number
-  diversity: {
-    approaches: number
-    /** Trials whose approach another strategy didn't take on the same case and repeat. */
-    unlikeOthers: number
-    rated: number
-    unrated: number
-  }
 }
 
 export function repairStrategyReport(
   frozen: FrozenPlan,
   trials: readonly RepairTrial[],
-  labels: RepairLabels
+  stalls: readonly StallLabel[]
 ): RepairStrategyReport[] {
   const { plan } = frozen
   const schedule = buildTrialSchedule(frozen)
@@ -67,23 +50,8 @@ export function repairStrategyReport(
       .map(({ blockId }) => outcomeOf(blockId, armId))
     return outcomes.includes(true) ? true : outcomes.includes(null) ? null : false
   }
-  const approachOf = (operationId: string | undefined): string | null => {
-    const ratings = new Set(
-      labels.approaches
-        .filter(
-          (label) =>
-            label.operationId === operationId &&
-            label.blinded &&
-            label.rubricDigest === plan.basis.scoring.digest
-        )
-        .map(({ approach }) => approach)
-    )
-    return ratings.size === 1 ? [...ratings][0] : null
-  }
   const stalledAt = (operationId: string, step: number): boolean | null => {
-    const found = labels.stalls.filter(
-      (label) => label.operationId === operationId && label.step === step
-    )
+    const found = stalls.filter((label) => label.operationId === operationId && label.step === step)
     // two labels that disagree settle nothing
     return new Set(found.map(({ stalled }) => stalled)).size === 1 ? found[0].stalled : null
   }
@@ -97,20 +65,6 @@ export function repairStrategyReport(
     const total = (key: keyof (typeof judged)[number]): number =>
       judged.reduce((sum, row) => sum + row[key], 0)
     const others = experimentArms(plan).filter((arm) => arm.armId !== armId)
-    const rated = own.flatMap(({ operationId, blockId }) => {
-      const approach = approachOf(operationId)
-      return approach === null
-        ? []
-        : [
-            {
-              approach,
-              isUnlike: others.some((arm) => {
-                const other = approachOf(trialIn(blockId, arm.armId)?.operationId)
-                return other !== null && other !== approach
-              })
-            }
-          ]
-    })
     return [
       {
         armId,
@@ -123,13 +77,7 @@ export function repairStrategyReport(
           ({ caseId }) =>
             solves(caseId, armId) === true &&
             others.every((arm) => solves(caseId, arm.armId) === false)
-        ).length,
-        diversity: {
-          approaches: new Set(rated.map(({ approach }) => approach)).size,
-          unlikeOthers: rated.filter(({ isUnlike }) => isUnlike).length,
-          rated: rated.length,
-          unrated: own.length - rated.length
-        }
+        ).length
       }
     ]
   })
@@ -170,80 +118,4 @@ function judgeTrial(
     helpful: credit === true ? 1 : 0,
     unknown: count(({ stalled }) => stalled === null) + (credit === null ? 1 : 0)
   }
-}
-
-export type StrategyRecommendation = {
-  armId: string
-  /** Null when the evidence supports none of the three. */
-  recommendation: 'retain' | 'trial' | 'reject' | null
-  reasons: DecisionReason[]
-}
-
-/** The baseline stays the default until a live trial says otherwise. This only recommends. */
-export function recommendStrategies(
-  { plan, digest }: FrozenPlan,
-  verdicts: readonly EvaluationVerdict[]
-): StrategyRecommendation[] {
-  // a rejection in a simulation says as little about the real strategy as a win does
-  const rows = plan.candidates.map(({ armId, candidate }): StrategyRecommendation => {
-    const id = configurationDigest(candidate.configuration)
-    const matching = verdicts.filter(
-      (verdict) => verdict.planDigest === digest && verdict.candidate.configurationDigest === id
-    )
-    if (matching.length !== 1) {
-      const code = matching.length === 0 ? 'verdict_missing' : 'verdicts_conflict'
-      return { armId, recommendation: null, reasons: [decisionReason(code, armId)] }
-    }
-    const [{ outcome, nature, reasons }] = matching
-    return {
-      armId,
-      recommendation:
-        nature === 'simulated' || outcome === 'inconclusive'
-          ? null
-          : outcome === 'rejected'
-            ? 'reject'
-            : 'trial',
-      reasons
-    }
-  })
-  const hasTrial = rows.some(({ recommendation }) => recommendation === 'trial')
-  return [
-    {
-      armId: plan.baseline.armId,
-      recommendation: 'retain',
-      reasons: [decisionReason(hasTrial ? 'default_until_trial_ends' : 'no_supported_improvement')]
-    },
-    ...rows
-  ]
-}
-
-/** Parallel exploration can only pay off when strategies solve different cases in different ways. */
-export function parallelExplorationValue(report: readonly RepairStrategyReport[]): {
-  worthInvestigating: boolean | null
-  reasons: DecisionReason[]
-} {
-  const complementary = report.filter(({ solvedAlone }) => solvedAlone > 0)
-  const isDiverse = report.some(({ diversity }) => diversity.unlikeOthers > 0)
-  if (complementary.length > 1 && isDiverse) {
-    return {
-      worthInvestigating: true,
-      reasons: complementary.map(({ armId }) => decisionReason('solves_cases_alone', armId))
-    }
-  }
-  const open = report.filter(({ unknown, diversity }) => unknown > 0 || diversity.unrated > 0)
-  return open.length > 0 || report.length === 0
-    ? {
-        worthInvestigating: null,
-        reasons: open.map(({ armId }) => decisionReason('strategy_not_fully_judged', armId))
-      }
-    : {
-        worthInvestigating: false,
-        reasons: [
-          decisionReason(
-            complementary.length > 1
-              ? 'strategies_take_the_same_approach'
-              : 'strategies_solve_the_same_cases'
-          )
-        ]
-      }
 }
