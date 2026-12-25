@@ -9,6 +9,7 @@ on:
       # The live-run arm runs this shipped code.
       - 'examples/plugins/run-history/quirky-plugin.json'
       - 'examples/plugins/run-history/src/run-following.ts'
+      - 'examples/plugins/run-history/src/ui/resource-follower.ts'
       - 'examples/plugins/run-history/src/ui/run-follower.ts'
       - 'plugins/pipelines/quirky-plugin.json'
       - 'plugins/pipelines/src/history/**'

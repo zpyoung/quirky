@@ -123,11 +123,14 @@ To follow one run instead of polling, declare a `liveResourceReads` entry for
 `quirky.pipelines`. This is opt-in. The three routes above stay as they are, and starting or
 stopping work still goes through `runs.start`, `operations.get` and the other request routes.
 
-| Type         | Key                 | Holds                                        | Consumer                   |
-| ------------ | ------------------- | -------------------------------------------- | -------------------------- |
-| `run`        | the run ID          | The run and a summary of each stage, costs   | `lab.run-history`          |
-| `run-status` | the run ID          | The same without costs                       | `quirky.project-resources` |
-| `run-stage`  | `<runId>.<ordinal>` | One stage's gates, checks, sessions and cost | `lab.run-history`          |
+| Type               | Key                 | Holds                                                                     | Consumer                                      |
+| ------------------ | ------------------- | ------------------------------------------------------------------------- | --------------------------------------------- |
+| `run`              | the run ID          | The run and a summary of each stage, costs                                | `lab.run-history`                             |
+| `run-status`       | the run ID          | The same without costs                                                    | `lab.run-history`, `quirky.project-resources` |
+| `run-stage`        | `<runId>.<ordinal>` | One stage's gates, checks, sessions and cost                              | `lab.run-history`                             |
+| `run-cost`         | the run ID          | The run's cost and how it splits between stages                           | `lab.run-history`                             |
+| `run-verification` | the run ID          | Each stage's required check and what it found on which commit             | `lab.run-history`                             |
+| `run-delivery`     | the run ID          | One summary, derived from `run-status`, `run-cost` and `run-verification` | `lab.run-history`, `quirky.project-resources` |
 
 - `run` and `run-status` have one record named `run` and one `stage.<ordinal>` per stage. A
   change carries only the records that changed. `totals` counts everything a stage has.
@@ -140,8 +143,13 @@ stopping work still goes through `runs.start`, `operations.get` and the other re
   that costs exist.
 - While costs are incomplete, `coverage.missing` names `cost.micros`. When usage hasn't been read
   for five minutes, `health` is `degraded` with the reason `usage_late`.
-- Paired devices can read `run` and `run-status`. They can't read `run-stage`, because check
-  output can name files on the host.
+- `run-delivery` has a `summary` record and one `stage.<ordinal>` per stage. `delivery` is `running`,
+  `stopped`, `verified`, `unverified` or `unknown`. Only `verified` means that the run completed and
+  every required check passed on the attempt, round and newest commit of its stage. An owner's
+  approval is `unverified`. Anything missing, stale, withheld or read from another revision of the run
+  makes it `unknown`. `sources` gives the state and revision behind each part.
+- Paired devices can read all of these except `run-stage`, because check output can name files on
+  the host.
 
 A service may opt into `prepareSafe: true` only on an automatic port. The old and
 new process can overlap. Avoid shared writers during preparation. For a fixed port,
@@ -1022,6 +1030,58 @@ the same handler. Dropping a version refuses those readers with `unsupported_ver
 `steps.name` covers each step. The host refuses the whole frame if a record has any other field, so a
 new field can't reach a reader of an older version. A new field needs a new schema version.
 
+#### Deriving from other resources
+
+A resource can combine up to four others instead of reading its own data, such as one summary from a
+run's progress, cost and checks. Declare what it reads in `sources`:
+
+```json
+{
+  "type": "run-summary",
+  "keyspace": 1,
+  "handler": "live.run-summary",
+  "versions": [{ "schema": 1, "fields": ["status", "cost.currency", "cost.micros"] }],
+  "sources": [
+    { "id": "run", "pluginKey": "lab.runs", "type": "run", "schemas": [1], "fields": ["status"] },
+    { "id": "cost", "pluginKey": "lab.runs", "type": "cost", "schemas": [1], "fields": ["cost"] }
+  ],
+  "consumers": ["lab.board"]
+}
+```
+
+A source has the same key and project as the derived resource. It is another type of your own, or one
+of another plugin that you name in `liveResourceReads`. `fields` lists the derived paths that take data
+from it. A source can't be derived itself, so there are no cycles.
+
+The host reads the sources for one reader at a time, with **that reader's own rights**. The reader needs
+its own `liveResourceReads` entry, a place in each source's `consumers` and the project. For another
+plugin's source, you need all three as well. Your handler gets a `ResourceDerivationRequest`, which
+`readDerivationRequest` checks, with one state per source:
+
+| State         | What it means                                                                    |
+| ------------- | -------------------------------------------------------------------------------- |
+| `current`     | Has `records`, `revision`, `coverage` and `freshness`                            |
+| `stale`       | The same, but its provider can't vouch for the data now                          |
+| `withheld`    | The reader or your plugin may not read it. It doesn't say if there is anything   |
+| `missing`     | Its provider has no such resource                                                |
+| `unavailable` | Its plugin is off, failed or offers no version you know. The host tries it again |
+
+Return `{ records, missing }`, built from the request alone. Never turn a gap into a result: say
+`unknown` instead of success, and add costs up only in one currency. The host does the rest:
+
+- It refuses a field whose source is withheld, and names the fields of every unread source in
+  `coverage.missing`. The view is `complete` only when every source is.
+- `health` is `degraded` with `source_not_current` while a source is stale or unavailable. The view
+  expires with the first of its sources.
+- It counts the revisions, so a reader without a source sees no sign of its changes.
+- When a right is lost, nothing from before goes out any more. The next frame is a snapshot without
+  that source. If a reader loses all of them, it gets `scope_denied`.
+- Your own `changed` calls for a derived type aren't needed. A change to a source is enough, and a burst
+  across several sources becomes one derivation.
+
+Readers with equal rights and the same caller share the source reads. They end with the last reader.
+Each source counts as one of the reader's 32 subscriptions. A single `open` reads every source once.
+
 #### Paired phones and desktops
 
 A paired device can follow the same resource over its existing connection to the host. No plugin
@@ -1094,10 +1154,12 @@ keeps its older reads. Copy these parts:
 - **Worker.** [`run-following.ts`](../../examples/plugins/run-history/src/run-following.ts) answers one
   turn for each call and keeps nothing between calls, so any number of panels can use it. It asks for
   `waitMs: 12_000`, because a paired desktop gives up on a panel command after 15 seconds.
-- **Panel.** [`run-follower.ts`](../../examples/plugins/run-history/src/ui/run-follower.ts) holds the
-  view, resumes from its cursor and reports one phase to show: loading, live, stale, reconnecting,
+- **Panel.** [`resource-follower.ts`](../../examples/plugins/run-history/src/ui/resource-follower.ts)
+  holds the view of any one resource, resumes from its cursor and reports one phase to show: loading, live, stale, reconnecting,
   fallback or unavailable. Start it again on `quirky.resync`, because the host drops the answer to a
   running call when it gives the panel a new session.
+- **Agents.** [`run-delivery-tool.ts`](../../examples/plugins/run-history/src/run-delivery-tool.ts)
+  opens the resource that the panel follows, so both show the same facts, coverage and revisions.
 - **Fallback.** Read with `requests` as before when the provider answers `not_provided`,
   `not_enabled` or `unsupported_version`. Tell the user that the view no longer updates by itself.
 - **Expiry.** Compare `expiresAt` with a time from the host, not with the device's clock. The worker

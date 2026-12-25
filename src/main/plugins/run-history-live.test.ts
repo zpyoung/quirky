@@ -6,6 +6,10 @@ import {
   unfollowRun
 } from '../../../examples/plugins/run-history/src/run-following'
 import {
+  ResourceFollower,
+  type ResourceState
+} from '../../../examples/plugins/run-history/src/ui/resource-follower'
+import {
   RunFollower,
   type RunState
 } from '../../../examples/plugins/run-history/src/ui/run-follower'
@@ -31,12 +35,13 @@ const ONE_WAIT_MS = 15_000
 
 let host: LiveResourceHost
 let recorded: RecordedRuns
+let installPipelines: (manifest: object) => void
 let history: LiveResourceReader
 
 beforeEach(() => {
   vi.useFakeTimers({ now: STARTED_AT })
   vi.spyOn(console, 'warn').mockImplementation(() => {})
-  ;({ host, recorded } = livePipelineHost())
+  ;({ host, recorded, installPipelines } = livePipelineHost())
   history = host.install(shippedManifest('examples/plugins/run-history'), [PROJECT, OTHER_PROJECT])
 })
 afterEach(() => {
@@ -222,6 +227,41 @@ it('drops the run when the grant goes, and shows nothing of it in another projec
     run: null,
     stages: []
   })
+})
+
+it('shows the delivery without its costs from the moment they are no longer shared', async () => {
+  const cost = '120034560078'
+  recorded.usage(cost, 1)
+  const states: ResourceState[] = []
+  const follower = new ResourceFollower(
+    { projectKey: PROJECT, type: 'run-delivery', key: RUN },
+    (command, input) => commands[command](PROJECT, structuredClone(input)),
+    (state) => states.push(state)
+  )
+  const shown = () => JSON.stringify([...(states.at(-1)?.view?.records ?? [])])
+  follower.start()
+  await vi.advanceTimersByTimeAsync(1_000)
+  expect(shown()).toContain(cost)
+
+  const manifest = shippedManifest('plugins/pipelines')
+  const { liveResources, ...contributes } = z
+    .looseObject({ liveResources: z.array(z.looseObject({ type: z.string() })) })
+    .parse(manifest.contributes)
+  const consumers = ['lab.nobody']
+  installPipelines({
+    ...manifest,
+    contributes: {
+      ...contributes,
+      liveResources: liveResources.map((resource) =>
+        resource.type === 'run-cost' ? { ...resource, consumers } : resource
+      )
+    }
+  })
+  await vi.advanceTimersByTimeAsync(1_000)
+  expect(states.at(-1)).toMatchObject({ phase: 'live', view: { coverage: { missing: ['cost'] } } })
+  expect(shown()).toContain('withheld')
+  expect(shown()).not.toContain(cost)
+  follower.close()
 })
 
 it('stops reading while hidden and leaves nothing behind once both panels are closed', async () => {

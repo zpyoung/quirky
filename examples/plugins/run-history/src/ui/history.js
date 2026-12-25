@@ -1,6 +1,8 @@
 import { invoke, onPanelHidden, onPanelShown } from '@quirky/plugin-sdk/panel'
+import { showDelivery } from './delivery-summary.js'
 import { liveText, revisionText } from './live-status.js'
 import { cost, label, showRunHeader, showStages } from './run-detail.js'
+import { ResourceFollower } from './resource-follower.ts'
 import { RunFollower } from './run-follower.ts'
 
 const element = (id) => document.getElementById(id)
@@ -10,6 +12,8 @@ let rows = []
 let selected
 /** Follows the selected run, and only that one. */
 let follower = null
+/** Follows that run's delivery summary, whose rights can change on their own. */
+let deliveryFollower = null
 let isHidden = false
 let listVersion = 0
 let detailVersion = 0
@@ -51,6 +55,9 @@ function closeRun() {
   ++detailVersion
   follower?.close()
   follower = null
+  deliveryFollower?.close()
+  deliveryFollower = null
+  showDelivery(element('delivery'), { view: null })
   setText('live', '')
   clearDetail()
 }
@@ -159,9 +166,15 @@ function inspect(runId, isRefresh = true) {
     selected = runId
     showRunHeader(element('run'), { runId })
     follower = new RunFollower({ projectKey, runId }, invoke, (state) => showRun(runId, state))
+    deliveryFollower = new ResourceFollower(
+      { projectKey, type: 'run-delivery', key: runId },
+      invoke,
+      (state) => showDelivery(element('delivery'), state)
+    )
   }
   if (!isHidden && (isNew || isRefresh)) {
     follower.start()
+    deliveryFollower.start()
   }
 }
 
@@ -317,10 +330,12 @@ element('filter').onchange = () => {
 onPanelHidden(() => {
   isHidden = true
   follower?.pause()
+  deliveryFollower?.pause()
 })
 onPanelShown(() => {
   isHidden = false
   follower?.start()
+  deliveryFollower?.start()
 })
 let resyncTimer
 window.quirky.on('publish', ({ topic }) => {

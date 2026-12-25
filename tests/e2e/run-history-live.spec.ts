@@ -102,7 +102,7 @@ async function attachLogs(page: Page) {
   }
 }
 
-test('shows a delayed cost in two open Run History panels and leaves nothing behind on a project switch', async ({
+test('shows a delayed cost and the delivery summary in two open Run History panels and leaves nothing behind on a project switch', async ({
   quirkyPage: page,
   registerPostElectronShutdownCleanup
 }) => {
@@ -116,18 +116,25 @@ test('shows a delayed cost in two open Run History panels and leaves nothing beh
     for (const panel of panels) {
       await expect(panel.locator('#live')).toHaveText('Live', { timeout: 30_000 })
       await expect(panel.locator('#stage-list')).toContainText('1.20')
+      await expect(panel.locator('#delivery')).toContainText('In progress')
+      await expect(panel.locator('#delivery')).toContainText('0 of 1 required checks passed')
     }
 
     await adjust(page, { finished: true })
     for (const panel of panels) {
       await expect(panel.locator('#live')).toHaveText('Archived · late costs still appear here')
       await expect(panel.locator('#runs')).toContainText('completed')
+      const delivery = panel.locator('#delivery')
+      await expect(delivery).toContainText('Completed, and every required check passed')
+      await expect(delivery).toContainText('Build · tests-pass · passed · attempt 2')
+      await expect(delivery).toContainText('tested c0ffee12')
     }
     // Nobody refreshes: the adjustment has to arrive by itself.
     await adjust(page, { micros: '4500000' })
     for (const panel of panels) {
       await expect(panel.locator('#stage-list')).toContainText('4.50')
       await expect(panel.locator('#runs')).toContainText('4.50')
+      await expect(panel.locator('#delivery')).toContainText('4.50')
       await expect(panel.locator('main')).not.toContainText('1.20')
     }
     for (const theme of ['light', 'dark'] as const) {
@@ -144,6 +151,7 @@ test('shows a delayed cost in two open Run History panels and leaves nothing beh
     await first.getByLabel('Project or folder').selectOption(beta)
     await expect(first.locator('#run')).toContainText('run_beta', { timeout: 15_000 })
     await expect(first.locator('#live')).toHaveText('Live')
+    await expect(first.locator('#delivery')).toContainText('In progress')
     await expect(first.locator('main')).not.toContainText('run_alpha')
     await expect(first.locator('main')).not.toContainText('4.50')
     await adjust(page, { micros: '5100000' })
@@ -171,6 +179,7 @@ test('keeps the older reads when Pipelines has no live runs', async ({
       { timeout: 30_000 }
     )
     await expect(panel.locator('#stage-list')).toContainText('1.20')
+    await expect(panel.locator('#delivery')).toBeHidden()
     await adjust(page, { micros: '4500000' })
     await panel.getByRole('button', { name: 'Refresh' }).dispatchEvent('click')
     await expect(panel.locator('#stage-list')).toContainText('4.50')

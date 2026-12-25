@@ -5,6 +5,8 @@ type LiveReads = {
 }
 
 const PIPELINES = 'quirky.pipelines'
+/** What the panel may follow. Each has the run's ID as its key. */
+const FOLLOWED_TYPES = ['run', 'run-delivery']
 /** A paired desktop gives up on a command after 15 seconds. */
 const WAIT_MS = 12_000
 
@@ -28,16 +30,19 @@ function readCursor(value: unknown): ResourceCursor {
 }
 
 /**
- * One turn of a live run. The panel holds the view and calls again after each answer, so the worker
+ * One turn of a live resource. The panel holds the view and calls again after each answer, so the worker
  * keeps nothing for it. Two panels get a subscription each, and the host shares their reads.
  */
 export async function followRun(ctx: LiveReads, projectKey: string, input: unknown) {
-  const { runId, subscription: held, since } = fields(input)
+  const { type, key, subscription: held, since } = fields(input)
   let subscription: string
   if (held === undefined) {
+    if (!FOLLOWED_TYPES.includes(text(type))) {
+      throw new Error('Unknown resource')
+    }
     const opened = await ctx.liveResources.subscribe({
       projectKey,
-      resource: { provider: PIPELINES, type: 'run', key: text(runId) },
+      resource: { provider: PIPELINES, type: text(type), key: text(key) },
       ...(since === undefined ? {} : { since: readCursor(since) })
     })
     if (opened.status !== 'subscribed') {

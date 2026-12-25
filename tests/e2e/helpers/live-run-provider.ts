@@ -1,10 +1,17 @@
-import { mkdir, readFile, symlink, writeFile } from 'node:fs/promises'
-import { join, resolve } from 'node:path'
+import { cp, mkdir, readFile, realpath, symlink, writeFile } from 'node:fs/promises'
+import { dirname, join, resolve } from 'node:path'
 import { z } from 'zod'
 import { buildPlugin, createPlugin } from '../../../src/cli/plugin-build'
 import { pilotVersion } from './run-history-pilot'
 
 const CONSUMER = 'lab.run-history'
+const LIVE_TYPES = ['run', 'run-status', 'run-cost', 'run-verification', 'run-delivery']
+/** The shipped derivation, which reads nothing but what the host hands it. */
+const DERIVATION = [
+  'contracts/pipelines-exports-v1.ts',
+  'history/run-delivery-sources.ts',
+  'history/run-delivery.ts'
+]
 const shippedManifest = z.object({
   contributes: z.object({ liveResources: z.array(z.looseObject({ type: z.string() })) })
 })
@@ -12,7 +19,8 @@ const shippedManifest = z.object({
 /** One run per project, whose cost only a command can change, as a delayed adjustment does. */
 const workerSource = (isLive: boolean) => `
 import {definePlugin} from '@quirky/plugin-sdk'
-import {readResourceRequest} from '@quirky/plugin-sdk/live-resources'
+import {readDerivationRequest, readResourceRequest} from '@quirky/plugin-sdk/live-resources'
+${isLive ? `import {deriveRunDelivery} from './history/run-delivery'` : ''}
 
 const runs = new Map(['alpha', 'beta'].map((name) => ['folder:' + name + '-history', {
   runId: 'run_' + name, finished: false, micros: name === 'alpha' ? '1200000' : '7300000', revision: 1
@@ -54,12 +62,32 @@ function detail(run) {
     }]
   }
 }
-function live(run, {schema, since}) {
+function recordsOf(type, run) {
+  if (type === 'run-cost') {
+    const cost = costOf(run)
+    return [{id: 'cost', value: {runId: run.runId, cost, stages: [{stageId: 'build', cost}]}}]
+  }
+  if (type === 'run-verification') {
+    const check = {
+      memberId: 'member', hostId: 'local', outcome: 'verified', attempt: 2, round: 1,
+      digest: 'c0ffee12'.repeat(5), at: FINISHED
+    }
+    return [{id: 'stage.0', value: {
+      stageId: 'build', ordinal: 0, check: 'tests-pass', testsBaseline: false,
+      passedBy: run.finished ? 'gate' : null, checks: run.finished ? [check] : []
+    }}]
+  }
   const totals = {gates: 1, checks: 0, sessions: 1, decisions: 0}
   const records = [
     {id: 'run', value: {...summary(run), lastEventId: null}},
     {id: 'stage.0', value: {...stage(run), ordinal: 0, pendingDecision: null, totals}}
   ]
+  return type === 'run'
+    ? records
+    : records.map(({id, value: {cost: _cost, ...value}}) => ({id, value}))
+}
+function live(run, {type, schema, since}) {
+  const records = recordsOf(type, run)
   const shared = {
     cursor: {schema, epoch: 'fixture', revision: run.revision},
     freshness: {observedAt: Date.now(), staleAt: null},
@@ -80,19 +108,32 @@ export default definePlugin({
       run: {...summary(runOf(ctx)), coverage: 'complete'}, stages: [detail(runOf(ctx))], cursor: null
     }))
     registry.command('provide.runs.changes', () => ({events: [], cursor: null}))
-    ${isLive ? `registry.command('live.run', (ctx, input) => live(runOf(ctx), readResourceRequest(input)))` : ''}
+    ${
+      isLive
+        ? `for (const type of ['run', 'run-status', 'run-cost', 'run-verification']) {
+      registry.command('live.' + type, (ctx, input) => live(runOf(ctx), readResourceRequest(input)))
+    }
+    registry.command('live.run-delivery', (_ctx, input) => deriveRunDelivery(readDerivationRequest(input)))`
+        : ''
+    }
     registry.command('adjust', async (ctx, {projectKey, finished, micros}) => {
       const run = runs.get(projectKey)
       Object.assign(run, {finished: finished ?? run.finished, micros: micros ?? run.micros})
       run.revision += 1
-      ${isLive ? `await ctx.liveResources.changed({projectKey, type: 'run', key: run.runId})` : ''}
+      ${
+        isLive
+          ? `for (const type of ['run', 'run-status', 'run-cost', 'run-verification']) {
+        await ctx.liveResources.changed({projectKey, type, key: run.runId})
+      }`
+          : ''
+      }
       return run.revision
     })
   }
 })
 `
 
-/** Stands in for Pipelines, with or without live runs. Only the shipped field list is shared. */
+/** Stands in for Pipelines, with or without live runs. The declarations and derivation are shipped. */
 export async function buildLiveRunProvider(base: string, isLive: boolean): Promise<string> {
   const root = await createPlugin(base, 'pipelines', 'quirky')
   const modules = join(root, 'node_modules')
@@ -128,12 +169,22 @@ export async function buildLiveRunProvider(base: string, isLive: boolean): Promi
         })),
         ...(isLive
           ? {
-              liveResources: shipped.contributes.liveResources.filter(({ type }) => type === 'run')
+              liveResources: shipped.contributes.liveResources.filter(({ type }) =>
+                LIVE_TYPES.includes(type)
+              )
             }
           : {})
       }
     })
   )
+  if (isLive) {
+    // Copied, because a release may only bundle files that are inside the plugin.
+    await cp(await realpath(resolve('node_modules/zod')), join(modules, 'zod'), { recursive: true })
+    for (const file of DERIVATION) {
+      await mkdir(dirname(join(root, 'src', file)), { recursive: true })
+      await cp(resolve('plugins/pipelines/src', file), join(root, 'src', file))
+    }
+  }
   await writeFile(join(root, 'src', 'worker.ts'), workerSource(isLive))
   await buildPlugin(root, pilotVersion)
   return root

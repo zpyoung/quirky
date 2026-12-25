@@ -1,6 +1,7 @@
 import { test } from 'node:test'
 import { strict as assert } from 'node:assert'
 import { preparePlugin } from '@quirky/plugin-sdk/test'
+import { deliveryLines } from './src/ui/delivery-summary.js'
 import { RunFollower } from './src/ui/run-follower.ts'
 import plugin from './src/worker.ts'
 
@@ -15,6 +16,7 @@ const COMMANDS = [
   'panel.follow',
   'panel.stages',
   'panel.unfollow',
+  'tools.dispatch',
   'history.filter',
   'history.save'
 ]
@@ -49,6 +51,82 @@ test('queries quirky.pipelines v1 exports with scoped project grants', async () 
   await assert.rejects(invoke('history.list', ctx, { projectKey: 'project:other' }), /scope_denied/)
   assert.equal(sent.length, 3)
   assert.equal(sent[0].pluginKey, 'quirky.pipelines')
+})
+
+/** A delivery summary for a reader that may not see costs, whose checks are out of date. */
+const DELIVERY = [
+  {
+    id: 'summary',
+    value: {
+      runId: 'r1',
+      delivery: 'unknown',
+      progress: { done: 2, total: 2 },
+      verification: { state: 'stale', verified: 0, required: 1 },
+      sources: [
+        { id: 'run', state: 'current', revision: 9 },
+        { id: 'cost', state: 'withheld', revision: null },
+        { id: 'verification', state: 'stale', revision: 8 }
+      ]
+    }
+  },
+  {
+    id: 'stage.0',
+    value: {
+      stageId: 'build',
+      ordinal: 0,
+      name: 'Build',
+      attempt: 2,
+      verification: { state: 'stale', check: 'tests-pass', checks: [{ digest: 'c0ffee1234' }] }
+    }
+  }
+]
+
+test('names every gap in a delivery and claims no pass for it', () => {
+  const lines = deliveryLines(new Map(DELIVERY.map(({ id, value }) => [id, value])))
+  assert.deepEqual(lines, [
+    'Can’t tell yet whether this was delivered',
+    '2 of 2 stages done',
+    '0 of 1 required checks passed',
+    'Build · tests-pass · passed on older work · attempt 2 · tested c0ffee12',
+    'Costs aren’t shared with this panel.',
+    'Checks may be out of date.',
+    'Read from run 9 · verification 8'
+  ])
+})
+
+test('gives an agent the followed summary with its gaps, or the reason that there is none', async () => {
+  const invoke = await preparePlugin(plugin, COMMANDS)
+  const answers = [
+    {
+      status: 'open',
+      frame: {
+        ...frame('snapshot', 0, DELIVERY),
+        coverage: { state: 'partial', missing: ['cost'] }
+      }
+    },
+    { status: 'unavailable', reason: 'missing' }
+  ]
+  const opened = []
+  const open = async (input) => {
+    opened.push(input)
+    return answers.shift()
+  }
+  const call = (input) => {
+    const request = { method: 'call', projectKey: PROJECT, name: 'run_delivery', input }
+    return invoke('tools.dispatch', { invocation, liveResources: { open } }, request)
+  }
+  const { ok, value } = await call({ runId: 'r1' })
+  assert.equal(ok, true)
+  assert.deepEqual(value.summary, DELIVERY[0].value)
+  assert.deepEqual(value.stages, [DELIVERY[1].value])
+  assert.deepEqual(value.coverage, { state: 'partial', missing: ['cost'] })
+  assert.deepEqual(opened[0], {
+    projectKey: PROJECT,
+    resource: { provider: 'quirky.pipelines', type: 'run-delivery', key: 'r1' }
+  })
+  assert.equal((await call({ runId: 'r2' })).code, 'missing')
+  assert.equal((await call({})).code, 'invalid_input')
+  assert.equal(opened.length, 2)
 })
 
 const summary = (stageId, ordinal, sessions) => ({

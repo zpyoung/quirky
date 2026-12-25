@@ -5,7 +5,7 @@
   "id": "run-history",
   "name": "Run History",
   "description": "Compare pipeline attempts, gate results and costs across runs in approved projects.",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "engines": { "quirky": ">=__FIRST_V2_HOST__" },
   "main": "worker.mjs",
   "requires": {
@@ -15,7 +15,8 @@
     "requests": 1,
     "liveResources": 1,
     "panels.project": 1,
-    "storage": 1
+    "storage": 1,
+    "tools": 1
   },
   "capabilities": [
     { "kind": "projects:read" },
@@ -46,7 +47,8 @@
       { "id": "panel.changes", "title": "Read pipeline run changes in panel" },
       { "id": "panel.follow", "title": "Follow a pipeline run in panel" },
       { "id": "panel.stages", "title": "Read changed stages in panel" },
-      { "id": "panel.unfollow", "title": "Stop following a pipeline run in panel" }
+      { "id": "panel.unfollow", "title": "Stop following a pipeline run in panel" },
+      { "id": "tools.dispatch", "title": "Run History tools" }
     ],
     "panelCommands": [
       { "id": "history.projects", "access": "projects" },
@@ -64,6 +66,13 @@
       { "pluginKey": "quirky.pipelines", "name": "runs.get", "version": 1 },
       { "pluginKey": "quirky.pipelines", "name": "runs.changes", "version": 1 }
     ],
-    "liveResourceReads": [{ "pluginKey": "quirky.pipelines", "type": "run", "schemas": [1] }]
+    "tools": "tools.dispatch",
+    "liveResourceReads": [
+      { "pluginKey": "quirky.pipelines", "type": "run", "schemas": [1] },
+      { "pluginKey": "quirky.pipelines", "type": "run-delivery", "schemas": [1] },
+      { "pluginKey": "quirky.pipelines", "type": "run-status", "schemas": [1] },
+      { "pluginKey": "quirky.pipelines", "type": "run-cost", "schemas": [1] },
+      { "pluginKey": "quirky.pipelines", "type": "run-verification", "schemas": [1] }
+    ]
   }
 }
