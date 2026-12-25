@@ -1,7 +1,7 @@
 // `progress.v1`: how one request of the person stands. Everything in it is what Quirky recorded, so
 // an agent can open it but can't say anything in it.
 
-import type { VerificationStatus } from '../../verification-checklist'
+import { VERIFICATION_STATUS_WORDS } from '../../verification-checklist'
 import type { NativeChatSubagentState } from '../../native-chat-types'
 import type { CalloutProps, StatusListProps, ViewNode } from '../../view-spec/view-spec-types'
 import { lineProblems, plainTextMarkdown } from '../report-plain-text'
@@ -57,16 +57,16 @@ export const updatesRow = ({ ended }: Pick<RequestStanding, 'ended'>) => ({
 export const saysEnded = (summary: string): boolean =>
   Object.values(ENDED_WORDS).some((words) => summary.endsWith(words))
 
-/** Running, finished and so on, in the order a reader needs them. */
-const CHECK_GROUPS: [VerificationStatus, string][] = [
-  ['failed', 'failed'],
-  ['pending', 'running'],
-  ['stale', 'out of date'],
-  ['canceled', 'canceled'],
-  ['unavailable', 'unavailable'],
-  ['skipped', 'skipped'],
-  ['unverified', 'not verified']
-]
+/** In the order a reader needs them. */
+const OPEN_CHECKS = [
+  'failed',
+  'pending',
+  'stale',
+  'canceled',
+  'unavailable',
+  'skipped',
+  'unverified'
+] as const
 const TASK_STATES = {
   failed: { group: 'failed', state: 'bad' },
   working: { group: 'running', state: 'pending' },
@@ -104,9 +104,12 @@ function checksLine(checks: RecordedChecks): string {
     return 'Checks: none recorded'
   }
   const total = checks.items.length + checks.omitted
-  const open = CHECK_GROUPS.map(
-    ([status, words]) =>
-      [checks.items.filter((item) => item.status === status).length, words] as const
+  const open = OPEN_CHECKS.map(
+    (status) =>
+      [
+        checks.items.filter((item) => item.status === status).length,
+        VERIFICATION_STATUS_WORDS[status]
+      ] as const
   )
   return [`Checks: ${total - checks.openCount} of ${total} passed`, ...amounts(open)].join(', ')
 }
