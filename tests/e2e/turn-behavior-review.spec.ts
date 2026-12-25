@@ -33,7 +33,8 @@ const RETRY_FILE = 'src/reconnect.ts'
 const OTHER_FILE = 'src/queue.ts'
 const LIMIT_LINE = 'if (attempts >= MAX_ATTEMPTS) return'
 const SHOW_RETRY = `Show change: Retry limit changed, reconnect in ${RETRY_FILE}`
-const DRAFT = 'Why may this go on forever?'
+// The stand-in repeats it, and a reply that asks something is resumed after a restart.
+const DRAFT = 'Keep a limit here.'
 const COMPARED = { timeout: 180_000 }
 
 const cardOf = (page: Page, words: string): Locator =>
