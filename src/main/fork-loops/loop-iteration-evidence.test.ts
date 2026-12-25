@@ -127,6 +127,7 @@ async function gather(
     tools,
     runtime: {},
     paneHandle: undefined,
+    usageAgent: 'claude',
     settlement: { kind: 'settled', settledAt: 1 },
     signal: new AbortController().signal,
     onPhase: () => undefined
@@ -176,6 +177,7 @@ describe('gatherIterationEvidence protected paths', () => {
       tools: toolsWith(PASSED_CHECK),
       runtime: {},
       paneHandle: undefined,
+      usageAgent: 'claude',
       settlement: { kind: 'settled', settledAt: 1 },
       signal: new AbortController().signal,
       onPhase: () => undefined
@@ -191,6 +193,7 @@ describe('gatherIterationEvidence protected paths', () => {
       tools: toolsWith(PASSED_CHECK),
       runtime: {},
       paneHandle: undefined,
+      usageAgent: 'claude',
       settlement: { kind: 'settled', settledAt: 1 },
       signal: new AbortController().signal,
       onPhase: () => undefined
@@ -217,6 +220,7 @@ describe('gatherIterationEvidence markers', () => {
       tools: toolsWith(FAILED_CHECK),
       runtime: { readTerminal: async () => ({ tail }) },
       paneHandle: 'term-1',
+      usageAgent: 'claude',
       settlement: { kind: 'settled', settledAt: 1, ...settlement },
       signal: new AbortController().signal,
       onPhase: () => undefined
@@ -291,6 +295,7 @@ describe('gatherIterationEvidence checkpoint commits', () => {
       tools,
       runtime: {},
       paneHandle: undefined,
+      usageAgent: 'claude',
       settlement: { kind: 'settled', settledAt: 1 },
       signal,
       onPhase: () => undefined

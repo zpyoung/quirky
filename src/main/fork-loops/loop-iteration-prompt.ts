@@ -9,7 +9,7 @@ import {
   LoopUserInputDuringSendError,
   sendAgentPrompt
 } from './loop-agent-session'
-import { actingLoop } from './loop-agent-sessions'
+import { workingLoop } from './loop-agent-sessions'
 import type { IterationSettlement } from './iteration-observer'
 import type { QueueItem, SteerNote, StoredLoop } from './loop-database'
 import type { IterationContext, LoopDriverDeps, PaneRef } from './loop-driver-types'
@@ -131,7 +131,7 @@ export async function deliverIterationPrompt(args: {
       ? await deps.tools.readUsage(
           loop.paneKey,
           loop.worktreeId,
-          actingLoop(loop, deps.agents?.working(loop.id) ?? null).agent
+          workingLoop(loop, deps.agents).agent
         )
       : null
     await handoff?.refresh()

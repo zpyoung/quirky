@@ -12,6 +12,7 @@ import type {
   LoopRuntimeState,
   TreeSnapshot
 } from '../../shared/fork-loops/loop-types'
+import type { TuiAgent } from '../../shared/tui-agent'
 import { parsePorcelainV1Records } from '../git/porcelain-v1-records'
 import { errorMessage } from './loop-agent-session'
 import type { StoredIteration, StoredLoop } from './loop-database'
@@ -235,6 +236,8 @@ export type GatherArgs = {
   tools: LoopEvidenceTools
   runtime: LoopDriverRuntime
   paneHandle: string | undefined
+  /** Whose session to read: the agent that worked, who needn't be the loop's own. */
+  usageAgent: TuiAgent
   settlement: Extract<IterationSettlement, { kind: 'settled' }>
   signal: AbortSignal
   onPhase(phase: IterationPhase): void
@@ -308,7 +311,7 @@ export async function gatherIterationEvidence(args: GatherArgs): Promise<Gathere
     error = committed.error ?? error
   }
   const usageAfter = ctx.loop.paneKey
-    ? await tools.readUsage(ctx.loop.paneKey, ctx.loop.worktreeId, agent)
+    ? await tools.readUsage(ctx.loop.paneKey, ctx.loop.worktreeId, args.usageAgent)
     : null
   ctx.usageAfter = usageAfter
   return {

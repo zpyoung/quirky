@@ -68,6 +68,12 @@ describe('a loop that stalls', () => {
     ])
   })
 
+  it('asks for a new approach at once when its handoff opens a new session every time', async () => {
+    const world = createPlanWorld({ config: { handoff: { version: 1, policy: 'clean' } } })
+    turns(world, 3)
+    expect((await world.settleOn()).steps).toEqual(['new-approach main'])
+  })
+
   it('starts over after a gain', async () => {
     const world = createPlanWorld({ plan: { exploration: 'new-approach', pool: [] } })
     turns(world, 3)

@@ -15,6 +15,7 @@ import type { ProgressVerdict } from '../../shared/fork-loops/adaptive-observati
 import type { LoopHandoffConfig } from '../../shared/fork-loops/loop-handoff'
 import { loopHandoffRule } from '../../shared/fork-loops/loop-handoff-rule'
 import { errorMessage, resolvePane } from './loop-agent-session'
+import { workingLoop } from './loop-agent-sessions'
 import { loopAllowance } from './loop-allowance'
 import { sha256Of } from './loop-artifact-store'
 import type { QueueItem, SteerNote, StoredIteration } from './loop-database'
@@ -187,7 +188,7 @@ export class LoopIterationHandoff {
         (await deps.handoffs.readResource?.(ref, {
           loopId: ctx.loop.id,
           worktreeId: ctx.loop.worktreeId,
-          agent: ctx.loop.agent
+          agent: workingLoop(ctx.loop, deps.agents).agent
         })) ?? null
     })
   }
@@ -340,6 +341,7 @@ export class LoopIterationHandoff {
   private create(notes: readonly SteerNote[]) {
     const { ctx, prompted, resolution } = this
     const { loop } = ctx
+    const working = workingLoop(loop, this.deps.agents)
     const effective = resolution.status === 'ready' ? resolution.effective : null
     const continues = effective === 'continue'
     const previousAttempts = prompted.slice(-ATTEMPTS_NAMED).map(attemptName)
@@ -361,8 +363,8 @@ export class LoopIterationHandoff {
       ],
       authority: {
         permissions: [
-          `agent:${loop.agent}`,
-          `launch-options:${sha256Of(JSON.stringify(loop.launchOverrides)).slice(0, 16)}`
+          `agent:${working.agent}`,
+          `launch-options:${sha256Of(JSON.stringify(working.launchOverrides)).slice(0, 16)}`
         ],
         approvals: loop.objective ? [`objective:${loop.objective.revision}`] : [],
         authors: previousAttempts

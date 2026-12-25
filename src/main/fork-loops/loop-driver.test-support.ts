@@ -8,6 +8,7 @@ import type {
 } from '../../shared/fork-loops/loop-types'
 import type { RuntimeTerminalCreate } from '../../shared/runtime-terminal-contracts'
 import type { PtyLivenessVerdict } from '../../shared/pty-liveness-verdict'
+import { LoopAgentChangeStore } from './loop-agent-change-store'
 import { LoopAttemptRecorder } from './loop-attempt-recording'
 import { LoopAttemptStore } from './loop-attempt-store'
 import { createLoopCallMeter } from './loop-budget-call-meter'
@@ -264,6 +265,7 @@ export function createHarness(options: {
     ...(options.paid
       ? { ledger, attempts, meterFor: (round) => createLoopCallMeter(ledger, round, now) }
       : {}),
+    ...(options.config?.agents ? { agents: new LoopAgentChangeStore(database, now) } : {}),
     store,
     runtime,
     observer: { observeIteration },

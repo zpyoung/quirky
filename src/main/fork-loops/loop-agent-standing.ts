@@ -16,7 +16,10 @@ import {
 } from '../../shared/fork-loops/loop-finding'
 import { newApproachLines, standingApproaches } from '../../shared/fork-loops/loop-new-approach'
 import { settledSince, stallWindowStart } from '../../shared/fork-loops/loop-stall-window'
-import type { LoopStrategyInput } from '../../shared/fork-loops/loop-strategy-decision'
+import {
+  startsFreshEachTime,
+  type LoopStrategyInput
+} from '../../shared/fork-loops/loop-strategy-decision'
 import {
   countsAsChange,
   type LoopAgentChange,
@@ -114,7 +117,7 @@ export class LoopAgentStandings {
         lastRotation?.afterN ?? null
       ),
       strategy: {
-        sessionPolicy: loop.config.sessionPolicy,
+        startsFresh: startsFreshEachTime(loop.config),
         current: agents.working(loop.id)?.member ?? MAIN_MEMBER_ID,
         changesUsed: changes.filter(countsAsChange).length,
         tried: changes.flatMap((change) =>

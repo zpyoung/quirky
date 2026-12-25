@@ -1,10 +1,9 @@
 import { afterEach, describe, expect, it } from 'vitest'
-import { LoopAgentChangeStore } from './loop-agent-change-store'
-import { TO_SECOND } from './loop-agent-change.test-support'
-import { launchLoopAgent } from './loop-agent-launch'
+import { replaceAgent } from './loop-agent-change.test-support'
 import { TWO_AGENTS } from './loop-agent-plan.test-support'
 import { sessionReaderOf } from './loop-attempt-spending'
 import { adaptiveLoop, budgetOf, scriptTurns } from './loop-budget.test-support'
+import { LoopDriverPayment } from './loop-driver-payment'
 import {
   closeHarnessDatabases,
   createHarness,
@@ -15,48 +14,27 @@ import {
 afterEach(closeHarnessDatabases)
 
 function loopWithPool(maxIterations: number): Harness {
-  const h = createHarness({
+  return createHarness({
     paid: true,
     tree: () => 'same',
     config: adaptiveLoop({ agents: TWO_AGENTS, caps: { maxIterations } }),
     checks: Array(maxIterations).fill(FAIL)
   })
-  h.deps.agents = new LoopAgentChangeStore(h.database)
-  return h
 }
 
-/** Codex takes over in a tab of its own, as a finished rotation leaves it. */
-async function rotate(h: Harness): Promise<void> {
-  const agents = new LoopAgentChangeStore(h.database)
-  const pane = await launchLoopAgent(h.runtime, h.row())
-  const change = agents.begin(
-    'loop-1',
-    {
-      ...TO_SECOND,
-      toMember: 'second',
-      scope: 'loop',
-      claim: null,
-      objectiveRevision: 1,
-      configRevision: 1,
-      restoreEpoch: 0,
-      afterN: 1
-    },
-    { agent: 'codex', model: 'gpt-5.5-codex', effort: null, permission: 'ask', argsDigest: null }
-  )
-  agents.launched('loop-1', change, pane)
-  agents.releasing('loop-1', change)
-  agents.done('loop-1', change, 'exited')
-  const { tabId, paneKey, ptyId } = pane
-  h.store.updateLoop('loop-1', { tabId, paneKey, ptyId })
+/** Every agent whose session file the driver looked for. */
+function agentsRead(h: Harness): unknown[] {
+  const calls: unknown[][] = h.tools.readUsage.mock.calls
+  return [...new Set(calls.map((call) => call[2]))]
 }
 
 describe('what each agent of a loop has used', () => {
   it('is read from the session of the agent that works', async () => {
     const h = loopWithPool(1)
-    await rotate(h)
+    await replaceAgent(h)
     scriptTurns(h, [{ ms: 1000, costUsd: 0.25 }])
     await h.run()
-    expect(h.tools.readUsage).toHaveBeenCalledWith('tab-1:leaf-1', 'wt-1', 'codex')
+    expect(agentsRead(h)).toEqual(['codex'])
     expect(Object.keys(h.ledger.read(h.row()).state.sources)).toEqual(['codex:session-1'])
     expect(budgetOf(h).costMicros.spent).toBe(250_000)
   })
@@ -68,7 +46,7 @@ describe('what each agent of a loop has used', () => {
     await h.run()
     expect(h.row().costUsd).toBeNull()
 
-    await rotate(h)
+    await replaceAgent(h)
     const runtime = {
       ...h.runtime,
       getAgentStatusRowsForPane: () => [{ paneKey: 'tab-1:leaf-1', state: 'working' as const }]
@@ -82,5 +60,45 @@ describe('what each agent of a loop has used', () => {
     })
     const [work] = Object.values(h.ledger.read(h.row()).state.operations)
     expect(Object.values(work?.readings ?? {})).toMatchObject([{ final: true }])
+  })
+  it('is read from that session too when its turn ends in a crash', async () => {
+    const h = loopWithPool(1)
+    await replaceAgent(h)
+    h.deps.sleep = async () => undefined
+    const crash = { ending: { kind: 'crashed' as const, exitCode: 1 } }
+    scriptTurns(h, [crash, crash, crash])
+    await h.run()
+    expect(h.tools.readUsage.mock.calls.length).toBeGreaterThan(1)
+    expect(agentsRead(h)).toEqual(['codex'])
+  })
+
+  it('is looked for once more when the change is done, and not again after that', async () => {
+    const h = loopWithPool(1)
+    h.tools.readSession.mockReturnValue('session-0')
+    await h.run()
+    const payment = new LoopDriverPayment(
+      'loop-1',
+      h.deps,
+      {
+        row: h.row,
+        phase: () => null,
+        isClockRunning: () => true,
+        accrue: () => undefined,
+        forgetIteration: () => undefined
+      },
+      h.deps.now ?? Date.now
+    )
+    payment.begin()
+    await payment.readLateUsage()
+    await replaceAgent(h)
+    h.tools.readSessionUsage.mockResolvedValue({ costUsd: 0.5, totalTokens: 10 })
+    await payment.readLateUsage()
+    expect(budgetOf(h).costMicros.spent).not.toBe(500_000)
+
+    payment.agentReplaced()
+    await payment.readLateUsage()
+    expect(budgetOf(h).costMicros.spent).toBe(500_000)
+    await payment.readLateUsage()
+    expect(budgetOf(h).costMicros.spent).toBe(500_000)
   })
 })

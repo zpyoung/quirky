@@ -34,11 +34,18 @@ const PROCEED: RefereeOutcome = { kind: 'proceed' }
 /** What this loop can really do. The rest is reported as unsupported, never approximated. */
 function supportedActions(loop: StoredLoop, deps: LoopDriverDeps): RefereeAction[] {
   const { config } = loop
+  // a change of agent has already given the work after this attempt to a new session, and paid for it
+  const isReplaced = deps.agents
+    ?.changes(loop.id)
+    .some(
+      ({ state, step, afterN }) =>
+        state === 'done' && step !== 'new-approach' && afterN >= loop.iterationsCompleted
+    )
   return [
     'continue',
     'wait',
     'escalate',
-    ...(config.handoff?.policy === 'adaptive' ? (['reset'] as const) : []),
+    ...(config.handoff?.policy === 'adaptive' && !isReplaced ? (['reset'] as const) : []),
     ...(deps.checkpoints && config.checkpoints?.recovery === 'automatic'
       ? (['backtrack'] as const)
       : [])

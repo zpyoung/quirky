@@ -192,6 +192,14 @@ export function actingLoop<T extends Pick<StoredLoop, 'agent' | 'launchOverrides
   return { ...loop, agent, launchOverrides: memberLaunchOverrides(binding, permission) }
 }
 
+/** The loop as whoever works now sees it; without an agent plan that is its own agent. */
+export function workingLoop<T extends Pick<StoredLoop, 'id' | 'agent' | 'launchOverrides'>>(
+  loop: T,
+  agents: { working(loopId: string): LoopAgentSession | null } | undefined
+): T {
+  return actingLoop(loop, agents?.working(loop.id) ?? null)
+}
+
 /**
  * Keeps the session rows in step with the terminal a loop is bound to, whichever way it got there: a
  * fresh session, a retry after a crash or a reopened tab. Only `updateLoop` and `insertLoop` call it.

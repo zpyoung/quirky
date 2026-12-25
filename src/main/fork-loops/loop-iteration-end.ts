@@ -7,6 +7,7 @@ import type {
   LoopConfig
 } from '../../shared/fork-loops/loop-types'
 import { interruptForStop } from './loop-agent-session'
+import { workingLoop } from './loop-agent-sessions'
 import type { LoopPatch, QueueItem, StoredLoop } from './loop-database'
 import type { LoopDriverPayment } from './loop-driver-payment'
 import type { IterationContext, LoopDriverDeps } from './loop-driver-types'
@@ -119,6 +120,7 @@ export async function endIteration(
           tools,
           runtime: deps.runtime,
           paneHandle,
+          usageAgent: workingLoop(ctx.loop, deps.agents).agent,
           settlement,
           signal,
           onPhase: (phase) => host.commit({}, phase)

@@ -24,7 +24,7 @@ function next(
       maxChanges: 4,
       ...plan
     }),
-    sessionPolicy: 'continue',
+    startsFresh: false,
     current: 'main',
     members: MEMBERS,
     changesUsed: 0,

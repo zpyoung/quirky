@@ -41,6 +41,11 @@ export class LoopCheckpointControls {
       .catch((error: unknown) => console.warn('[loops] checkpoint retention failed:', error))
   }
 
+  /** Resolves once what `start` finishes is over; it never rejects. */
+  settled(): Promise<void> {
+    return this.settling
+  }
+
   /** Whether `readyToRun` has anything to do; a loop without restores resumes at once. */
   mustSettle(loopId: string): boolean {
     return this.restoring.has(loopId) || this.deps.recording.restores.isInterrupted(loopId)

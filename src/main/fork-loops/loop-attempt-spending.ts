@@ -8,7 +8,7 @@ import type {
 } from '../../shared/fork-loops/loop-types'
 import type { TuiAgent } from '../../shared/tui-agent'
 import { nextIterationSlot } from './loop-agent-session'
-import { actingLoop } from './loop-agent-sessions'
+import { workingLoop } from './loop-agent-sessions'
 import type { AttemptSlot } from './loop-budget-requests'
 import type {
   LoopBudgetLedger,
@@ -56,10 +56,6 @@ export function sourceKeyOf(agent: TuiAgent, sessionId: string): string {
   return `${agent}:${sessionId}`
 }
 
-function actingAgentOf(loop: StoredLoop, agents: LoopDriverDeps['agents']): TuiAgent {
-  return actingLoop(loop, agents?.working(loop.id) ?? null).agent
-}
-
 /** Reads a session's total by its source key, also once the loop has stopped using it. */
 export function sessionReaderOf(
   deps: Pick<LoopDriverDeps, 'tools' | 'runtime' | 'inputAttribution' | 'agents' | 'raceWorker'>
@@ -70,7 +66,7 @@ export function sessionReaderOf(
     if (worker === null) {
       return null
     }
-    const acting = actingAgentOf(loop, deps.agents)
+    const acting = workingLoop(loop, deps.agents).agent
     const ran = worker
       ? [worker.agent]
       : [acting, ...(deps.agents?.sessions(loop.id).map(({ binding }) => binding.agent) ?? [])]
@@ -255,7 +251,7 @@ export class LoopAttemptSpending {
       const loop = this.deps.store.getLoop(this.loopId)
       const sessionId =
         loop?.paneKey &&
-        readSession(loop.paneKey, loop.worktreeId, actingAgentOf(loop, this.deps.agents))
+        readSession(loop.paneKey, loop.worktreeId, workingLoop(loop, this.deps.agents).agent)
       if (loop && sessionId && this.current === attempt) {
         this.bindSession(loop, attempt, sessionId)
       }
@@ -391,7 +387,7 @@ export class LoopAttemptSpending {
   }
 
   private bindSession(loop: StoredLoop, attempt: OpenAttempt, sessionId: string): void {
-    const sourceKey = sourceKeyOf(actingAgentOf(loop, this.deps.agents), sessionId)
+    const sourceKey = sourceKeyOf(workingLoop(loop, this.deps.agents).agent, sessionId)
     if (attempt.sessions.has(sourceKey)) {
       return
     }
@@ -413,7 +409,10 @@ export class LoopAttemptSpending {
     usage: UsageTotals
   ): LoopSessionTotal | null {
     this.bindSession(loop, attempt, usage.providerSessionId)
-    const sourceKey = sourceKeyOf(actingAgentOf(loop, this.deps.agents), usage.providerSessionId)
+    const sourceKey = sourceKeyOf(
+      workingLoop(loop, this.deps.agents).agent,
+      usage.providerSessionId
+    )
     const baseline = attempt.sessions.get(sourceKey)?.costUsd ?? null
     const { costUsd, isPartial } = sessionCostOf(usage)
     return costUsd === null || (baseline !== null && costUsd <= baseline)

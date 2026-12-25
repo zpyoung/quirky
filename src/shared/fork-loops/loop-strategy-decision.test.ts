@@ -1,7 +1,11 @@
 import { describe, expect, it } from 'vitest'
 import type { PoolMemberEligibility } from './loop-agent-eligibility'
 import type { LoopAgentStep } from './loop-agent-plan'
-import { chooseLoopStrategy, type LoopStrategyInput } from './loop-strategy-decision'
+import {
+  chooseLoopStrategy,
+  startsFreshEachTime,
+  type LoopStrategyInput
+} from './loop-strategy-decision'
 
 const READY: PoolMemberEligibility = { eligible: true, notes: [] }
 const LIMITED: PoolMemberEligibility = { eligible: false, reasons: ['usage-limit'] }
@@ -17,7 +21,7 @@ const MAIN_TRIED = [step('reset', 'main', 'main'), step('new-approach', 'main', 
 function input(change: Partial<LoopStrategyInput> = {}): LoopStrategyInput {
   return {
     plan: { exploration: 'other-agents', maxChanges: 20 },
-    sessionPolicy: 'continue',
+    startsFresh: false,
     trigger: { kind: 'stalled' },
     current: 'main',
     members: ['main', 'a', 'b'].map((id) => ({ id, eligibility: READY })),
@@ -107,7 +111,7 @@ describe('chooseLoopStrategy when progress stalls', () => {
   })
 
   it.each<[string, Partial<LoopStrategyInput>]>([
-    ['every iteration already starts fresh', { sessionPolicy: 'fresh' }],
+    ['every iteration already starts fresh', { startsFresh: true }],
     ['no resets are left', { resetsLeft: 0 }],
     ['a reset already failed', { tried: [step('reset', 'main', 'main', true)] }]
   ])('asks for a new approach when %s', (_name, change) => {
@@ -209,5 +213,24 @@ describe('chooseLoopStrategy for a fixed rotation', () => {
       { id: 'a', eligibility: LIMITED }
     ]
     expect(summary(scheduled(2, { members }))).toBe('no-eligible-agent')
+  })
+})
+
+describe('startsFreshEachTime', () => {
+  it.each([
+    ['continue', false],
+    ['adaptive', false],
+    ['handoff', true],
+    ['evidence-only', true],
+    ['clean', true]
+  ] as const)('goes by a %s handoff, whatever the session setting says', (policy, expected) => {
+    for (const sessionPolicy of ['fresh', 'continue'] as const) {
+      expect(startsFreshEachTime({ sessionPolicy, handoff: { version: 1, policy } })).toBe(expected)
+    }
+  })
+
+  it('goes by the session setting of a loop without a handoff', () => {
+    expect(startsFreshEachTime({ sessionPolicy: 'fresh' })).toBe(true)
+    expect(startsFreshEachTime({ sessionPolicy: 'continue' })).toBe(false)
   })
 })

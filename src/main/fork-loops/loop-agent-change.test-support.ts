@@ -10,11 +10,13 @@ import {
   type LoopAgentChangeRequest
 } from './loop-agent-change'
 import { LoopAgentChangeStore } from './loop-agent-change-store'
-import type { LoopSessionPane } from './loop-agent-sessions'
+import { launchLoopAgent } from './loop-agent-launch'
+import { sessionBindingOf, type LoopSessionPane } from './loop-agent-sessions'
 import { LoopBudgetLedger } from './loop-budget-ledger'
 import { LoopBudgetStore } from './loop-budget-store'
 import { adaptiveLoop } from './loop-budget.test-support'
 import { LoopDatabase, type LoopInsert, type StoredLoop } from './loop-database'
+import type { Harness } from './loop-driver.test-support'
 import { LoopStore } from './loop-store'
 import { FRESH_SESSION_HANDOFF, type LoopWorkerHandoffPort } from './loop-worker-handoff'
 
@@ -45,6 +47,39 @@ export const RESET: LoopAgentChangeRequest = {
 
 const directories: string[] = []
 const databases: LoopDatabase[] = []
+
+/** Another session takes over the loop of a driver harness, as a finished change leaves it. */
+export async function replaceAgent(
+  h: Harness,
+  { to, ...request }: LoopAgentChangeRequest = TO_SECOND,
+  afterN = 1
+): Promise<void> {
+  const agents = new LoopAgentChangeStore(h.database)
+  const pane = await launchLoopAgent(h.runtime, h.row())
+  const change = agents.begin(
+    'loop-1',
+    {
+      ...request,
+      toMember: to.member,
+      scope: 'loop',
+      claim: null,
+      objectiveRevision: 1,
+      configRevision: 1,
+      restoreEpoch: 0,
+      afterN
+    },
+    sessionBindingOf(
+      h.row(),
+      to.member,
+      to.binding && { binding: to.binding, permission: to.permission }
+    )
+  )
+  agents.launched('loop-1', change, pane)
+  agents.releasing('loop-1', change)
+  agents.done('loop-1', change, 'exited')
+  const { tabId, paneKey, ptyId } = pane
+  h.store.updateLoop('loop-1', { tabId, paneKey, ptyId })
+}
 
 export function removeChangeWorlds(): void {
   databases.splice(0).forEach((database) => database.close())

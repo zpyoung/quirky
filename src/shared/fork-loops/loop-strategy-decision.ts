@@ -1,7 +1,7 @@
 import { z } from 'zod'
 import { AgentIneligibleReasonSchema, type PoolMemberEligibility } from './loop-agent-eligibility'
 import { LoopAgentStepSchema, type LoopAgentPlan, type LoopAgentStep } from './loop-agent-plan'
-import { LOOP_NO_PROGRESS_ITERATIONS, type LoopSessionPolicy } from './loop-types'
+import { LOOP_NO_PROGRESS_ITERATIONS, type LoopConfig } from './loop-types'
 
 /** An option that was passed over. `member` is set when it is about one agent. */
 export const LoopStrategySkipSchema = z.object({
@@ -22,7 +22,8 @@ export type LoopStrategyPauseDetail = 'changes-used-up' | 'approaches-tried' | '
 
 export type LoopStrategyInput = {
   plan: Pick<LoopAgentPlan, 'exploration' | 'rotateEvery' | 'maxChanges'>
-  sessionPolicy: LoopSessionPolicy
+  /** See `startsFreshEachTime`. */
+  startsFresh: boolean
   trigger: { kind: 'stalled' | 'low-value' } | { kind: 'scheduled'; settledSinceRotation: number }
   /** The member that works now. */
   current: string
@@ -42,6 +43,19 @@ export type LoopStrategyDecision =
   | { kind: 'keep'; reason: 'level' | 'not-due' | 'changes-used-up' | 'reset-limit' }
   | { kind: 'change'; step: LoopAgentStep; to: string; skipped: LoopStrategySkip[] }
   | { kind: 'pause'; detail: LoopStrategyPauseDetail; skipped: LoopStrategySkip[] }
+
+/**
+ * Whether each iteration gets a new session anyway, so ending one early changes nothing. An adaptive
+ * handoff may keep a session, so there it does.
+ */
+export function startsFreshEachTime({
+  handoff,
+  sessionPolicy
+}: Pick<LoopConfig, 'handoff' | 'sessionPolicy'>): boolean {
+  return handoff
+    ? handoff.policy !== 'continue' && handoff.policy !== 'adaptive'
+    : sessionPolicy === 'fresh'
+}
 
 /** Every other member in list order, starting after `current` and wrapping round. */
 function membersAfter({ members, current }: LoopStrategyInput): LoopStrategyInput['members'] {
@@ -94,7 +108,7 @@ function scheduledRotation(
 
 /** Why the same agent can't get a new session now, or null. */
 function resetSkip(input: LoopStrategyInput): LoopStrategySkip['reason'] | null {
-  if (input.sessionPolicy === 'fresh') {
+  if (input.startsFresh) {
     return 'always-fresh'
   }
   if (input.tried.some(({ step, to }) => step === 'reset' && to === input.current)) {
