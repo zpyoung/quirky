@@ -7,7 +7,7 @@ import type {
 } from '../contracts/pipelines-exports-v1'
 import { readRunPositions } from '../store/run-live-positions'
 import { sha256Hex, type PipelinesDb } from '../store/pipelines-db'
-import type { RunHistoryStore } from './run-history'
+import { STAGE_PAGE_SIZE, type RunHistoryStore } from './run-history'
 
 /**
  * `run` and `run-stage` carry costs. `run-status` is a type of its own, not a version of `run`,
@@ -16,9 +16,14 @@ import type { RunHistoryStore } from './run-history'
 export const LIVE_RUN_TYPES = ['run', 'run-status', 'run-stage'] as const
 export type LiveRunType = (typeof LIVE_RUN_TYPES)[number]
 
-/** Names one stage of one run, so a reader loads the checks and sessions of the open stage only. */
-export function liveStageKey(runId: string, ordinal: number): string {
-  return `${runId}.${ordinal}`
+/** Names one page of one stage, so a reader loads the checks and sessions that it shows. */
+export function liveStageKey(runId: string, ordinal: number, page = 0): string {
+  return `${runId}.${ordinal}${page > 0 ? `.${page}` : ''}`
+}
+
+/** `items` is the length of the stage's longest list. An empty stage still has one page. */
+export function liveStagePages(items: number): number {
+  return Math.max(1, Math.ceil(items / STAGE_PAGE_SIZE))
 }
 
 export type LiveRunRecords = {
@@ -161,8 +166,10 @@ export function readLiveRunRecords(
   type: LiveRunType,
   key: string
 ): LiveRunRecords | null {
-  const runId = type === 'run-stage' ? key.slice(0, key.lastIndexOf('.')) : key
-  const detail = history.getRunDetail(projectKey, runId)
+  // A run ID has no dot.
+  const [runId = '', , pageText = '0'] = type === 'run-stage' ? key.split('.') : [key]
+  const page = Number(pageText)
+  const detail = history.getRunDetail(projectKey, runId, page)
   if (!detail) {
     return null
   }
@@ -177,10 +184,13 @@ export function readLiveRunRecords(
     }
     const summary = stageSummary(stage, row)
     const value = hasCost ? { ...summary, cost: stage.cost } : summary
-    return [{ stage, ordinal: row.ordinal, value, position: positions.stage(stage.stageId) }]
+    const pages = liveStagePages(Math.max(row.checks, row.sessions, row.decisions))
+    return [{ stage, pages, ordinal: row.ordinal, value, position: positions.stage(stage.stageId) }]
   })
   if (type === 'run-stage') {
-    const open = stages.find(({ ordinal }) => key === liveStageKey(runId, ordinal))
+    const open = stages.find(
+      ({ ordinal, pages }) => page < pages && key === liveStageKey(runId, ordinal, page)
+    )
     return open
       ? {
           revision: open.position,

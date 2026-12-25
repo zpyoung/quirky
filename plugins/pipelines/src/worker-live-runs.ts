@@ -1,18 +1,26 @@
 import type { Context, Registry } from '@quirky/plugin-sdk'
 import { readResourceRequest } from '@quirky/plugin-sdk/live-resources'
 import { readLiveRun } from './history/live-run-frames'
-import { LIVE_RUN_TYPES, liveStageKey, type LiveRunType } from './history/live-run-records'
+import {
+  LIVE_RUN_TYPES,
+  liveStageKey,
+  liveStagePages,
+  type LiveRunType
+} from './history/live-run-records'
+import type { RunHistoryStore } from './history/run-history'
 import type { RunLiveChange } from './store/run-live-positions'
-import type { OpenedPluginContext } from './worker-providers'
+import type { PipelinesDb } from './store/pipelines-db'
 
 /** The resources that a commit changed. A change that is only about cost never names `run-status`. */
-function changedResources({ runId, ordinal, hasProgress }: RunLiveChange) {
+function changedResources({ runId, ordinal, items, hasProgress }: RunLiveChange) {
   const resources: { type: LiveRunType; key: string }[] = [{ type: 'run', key: runId }]
   if (hasProgress) {
     resources.push({ type: 'run-status', key: runId })
   }
   if (ordinal !== null) {
-    resources.push({ type: 'run-stage', key: liveStageKey(runId, ordinal) })
+    for (let page = 0; page < liveStagePages(items ?? 0); page += 1) {
+      resources.push({ type: 'run-stage', key: liveStageKey(runId, ordinal, page) })
+    }
   }
   return resources
 }
@@ -42,7 +50,11 @@ export function reportRunChanges(
 export function registerLiveRunCommands(
   registry: Registry,
   deps: {
-    openContextDb: (context: Context) => Promise<OpenedPluginContext>
+    openContextDb: (context: Context) => Promise<{
+      db: PipelinesDb
+      history: RunHistoryStore
+      approved: Set<string>
+    }>
     /** The one project the host checked for this read. */
     singleProject: (context: Context, approved: Set<string>) => string
   }

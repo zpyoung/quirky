@@ -120,8 +120,9 @@ stopping work still goes through `runs.start`, `operations.get` and the other re
 | `run-stage`  | `<runId>.<ordinal>` | One stage's gates, checks, sessions and cost | `lab.run-history`          |
 
 - `run` and `run-status` have one record named `run` and one `stage.<ordinal>` per stage. A
-  change carries only the records that changed. `totals` counts everything a stage has, while
-  `run-stage` lists at most 50 checks, sessions and decisions and 100 gates.
+  change carries only the records that changed. `totals` counts everything a stage has.
+- `run-stage` lists 50 checks, sessions and decisions and 100 gates a page, oldest first. Add
+  `.1` to the key for the second page, `.2` for the third and so on. A page past the end is `missing`.
 - `lastEventId` on the `run` record is a `runs.changes` cursor, so a reader can go back to polling
   without missing an event.
 - A late cost moves `run` and `run-stage` even when the run ended long ago. It doesn't move

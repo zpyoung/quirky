@@ -9,7 +9,7 @@ import { LIVE_RUN_TYPES } from './live-run-records'
 
 export const PROJECT = 'project:p1'
 export const RUN = 'run_followed'
-export const SESSION = 'session_build'
+const SESSION = 'session_build'
 export const STARTED_AT = Date.parse('2026-12-14T00:00:00.000Z')
 
 const definition = pipelineDefinitionSchema.parse({

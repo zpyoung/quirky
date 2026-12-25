@@ -52,7 +52,14 @@ async function setup() {
       },
       executionSnapshots: {},
       jobs: { checkpoint: async () => ({}) },
-      agentUsage: { changes: async () => ({ items: usage.items, cursor: null }) },
+      agentUsage: {
+        changes: async ({ cursor }: { cursor?: string }) => {
+          if (cursor && !usage.items.some((item) => item.cursor === cursor)) {
+            throw new Error('cursor_expired')
+          }
+          return { items: usage.items, cursor: null }
+        }
+      },
       liveResources: { changed: async (signal: object) => void signals.push(signal) }
     }) as unknown as Context
   const { commands, provides, liveResources } = manifest.contributes
@@ -91,6 +98,16 @@ it('reports a cost found in the background to cost readers only, and answers it 
   await expect(invoke('live.run-status', reader, request)).rejects.toThrow(
     'invalid_resource_request'
   )
+})
+
+it('reads new usage at once after the host dropped the sample it stopped at', async () => {
+  const { usage, contextFor, invoke, tick } = await setup()
+  await tick()
+  usage.items = [usageSample('7000', 1, { sampleId: 'usage_2', cursor: 'usage_2' })]
+  const caller = contextFor({ kind: 'plugin', subject: 'quirky.issues', projectKeys: [PROJECT] })
+  expect(await invoke('provide.runs.get', caller, { runId: RUN })).toMatchObject({
+    run: { cost: { micros: '7000' } }
+  })
 })
 
 it.each([

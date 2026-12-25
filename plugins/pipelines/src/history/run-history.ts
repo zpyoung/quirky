@@ -5,6 +5,9 @@ import { redactDiagnostic, rollupUsageCosts, type UsageRow } from './usage-cost-
 
 export { redactDiagnostic, rollupUsageCosts } from './usage-cost-rollup'
 
+/** Checks, sessions and decisions in one page of a stage. */
+export const STAGE_PAGE_SIZE = 50
+
 type RunRow = {
   project_key: string
   run_id: string
@@ -282,9 +285,11 @@ export class RunHistoryStore {
     return { runs, cursor: nextCursor, coverage }
   }
 
+  /** `page` counts from zero. Page 0 is the only one that v1 shows. */
   getRunDetail(
     projectKey: string,
-    runId: string
+    runId: string,
+    page = 0
   ): { run: ExportedRunSummary; stages: ExportedStageDetail[]; cursor: null } | null {
     const row = this.store.db
       .prepare(
@@ -314,6 +319,7 @@ export class RunHistoryStore {
       )
       .all(projectKey, runId) as StageHistoryRow[]
 
+    const pageOf = <T>(items: T[], size: number) => items.slice(page * size, (page + 1) * size)
     const stages: ExportedStageDetail[] = stageRows.map((s) => {
       const stageSamples = usageRows.filter((u) => u.stage_id === s.stage_id)
       const sessions = (JSON.parse(s.sessions_json) as StageSessionRecord[]).map((sess) => ({
@@ -330,11 +336,11 @@ export class RunHistoryStore {
         openedAt: s.opened_at,
         finishedAt: s.finished_at,
         cost: rollupUsageCosts(stageSamples),
-        gates: gates.slice(0, 100),
-        moreGates: gates.length > 100,
-        checks: (JSON.parse(s.checks_json) as StageCheckRecord[]).slice(0, 50),
-        sessions: sessions.slice(0, 50),
-        decisions: (JSON.parse(s.decisions_json) as StageDecisionRecord[]).slice(0, 50)
+        gates: pageOf(gates, 100),
+        moreGates: gates.length > (page + 1) * 100,
+        checks: pageOf(JSON.parse(s.checks_json) as StageCheckRecord[], STAGE_PAGE_SIZE),
+        sessions: pageOf(sessions, STAGE_PAGE_SIZE),
+        decisions: pageOf(JSON.parse(s.decisions_json) as StageDecisionRecord[], STAGE_PAGE_SIZE)
       }
     })
 

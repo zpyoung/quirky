@@ -114,6 +114,8 @@ const changeRows = z.array(
     runId: z.string(),
     /** Null for a change to the run itself. */
     ordinal: z.number().nullable(),
+    /** The length of the stage's longest list of checks, sessions or decisions. */
+    items: z.number().nullable(),
     hasProgress: z.number().transform(Boolean)
   })
 )
@@ -125,6 +127,8 @@ export function takeRunLiveChanges(db: DatabaseSync): RunLiveChange[] {
     db
       .prepare(
         `SELECT project_key AS projectKey, run_id AS runId, stage.ordinal AS ordinal,
+                MAX(json_array_length(checks_json), json_array_length(sessions_json),
+                    json_array_length(decisions_json)) AS items,
                 has_progress AS hasProgress
          FROM run_live_changes
          LEFT JOIN run_history_stages AS stage USING (project_key, run_id, stage_id)`

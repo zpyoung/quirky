@@ -3,7 +3,7 @@ import { z } from 'zod'
 import { pipelineDefinitionSchema } from './domain/pipeline-schema'
 import { PipelineRunStore } from './engine/run-store'
 import type { RunHistoryStore } from './history/run-history'
-import { recheckProjectUsage } from './history/usage-recheck'
+import { isUsageCursorExpired, recheckProjectUsage } from './history/usage-recheck'
 import { DefinitionLibrary } from './library/definition-library'
 import { PipelinesDb } from './store/pipelines-db'
 import {
@@ -95,7 +95,11 @@ async function syncProjectUsage(
     let page
     try {
       page = await context.agentUsage.changes({ projectKey, cursor, limit: 100 })
-    } catch {
+    } catch (error) {
+      if (cursor && isUsageCursorExpired(error)) {
+        cursor = undefined
+        continue
+      }
       break
     }
     if (page.items.length > 0) {

@@ -4,6 +4,7 @@ import { applyResourceFrame, readProviderFrame } from '@quirky/plugin-sdk/live-r
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { z } from 'zod'
 import { runsChangesResult, runsGetResult, runsListResult } from '../contracts/pipelines-exports-v1'
+import { reportRunChanges } from '../worker-live-runs'
 import { USAGE_LATE_MS } from './live-run-frames'
 import { liveStageKey } from './live-run-records'
 import { PROJECT, recordedRuns, RUN, STARTED_AT, type RecordedRuns } from './recorded-run-fixture'
@@ -159,6 +160,46 @@ describe('following a run', () => {
       kind: 'snapshot',
       reset: 'cursor_ahead'
     })
+  })
+
+  it('pages a long stage, and reports each page', () => {
+    recorded.changes.length = 0
+    recorded.update((run) => {
+      const { sessions } = run.stages.build!
+      const [first] = sessions
+      for (let index = 1; index <= 60; index += 1) {
+        sessions.push({ ...first!, sessionId: `session_${index}` })
+      }
+    })
+    const sessionIds = (page: number) => {
+      const held = reader('run-stage', liveStageKey(RUN, 0, page))
+      held.read()
+      return z
+        .object({
+          totals: z.object({ sessions: z.literal(61) }),
+          sessions: z.array(z.looseObject({ sessionId: z.string() }))
+        })
+        .parse(held.view().records.get('stage'))
+        .sessions.map(({ sessionId }) => sessionId)
+    }
+    expect(sessionIds(0)).toHaveLength(50)
+    expect(sessionIds(1)).toHaveLength(11)
+    expect(sessionIds(1).at(-1)).toBe('session_60')
+    expect(new Set([...sessionIds(0), ...sessionIds(1)]).size).toBe(61)
+    for (const key of [liveStageKey(RUN, 0, 2), `${STAGE}.0`, `${STAGE}.01`, `${STAGE}.x`]) {
+      expect(recorded.read('run-stage', key, null), key).toEqual({ kind: 'missing' })
+    }
+
+    const reported: string[] = []
+    const changed = async ({ type, key }: { type: string; key: string }) => {
+      reported.push(`${type}:${key}`)
+      return null
+    }
+    reportRunChanges({ liveResources: { changed } }, recorded.changes)
+    expect(reported.filter((signal) => signal.startsWith('run-stage'))).toEqual([
+      `run-stage:${STAGE}`,
+      `run-stage:${STAGE}.1`
+    ])
   })
 
   it('leaves the position and the report alone when a commit rolls back', () => {
