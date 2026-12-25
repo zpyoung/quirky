@@ -1,14 +1,19 @@
 import { button, element } from './panel-element.js'
-import { editorKeys } from './row-prompts.js'
+import { editorKeys, linksLost } from './row-prompts.js'
 
 /** Names a collection, or asks before one is deleted. */
-export function collectionForm(naming, { t, collection, save, cancel }) {
+export function collectionForm(naming, { t, language, collection, save, cancel }) {
   if (naming.kind === 'delete') {
     const { name, size } = collection
-    const question = t(
-      'Delete “{name}” ({size})? What it says about each resource is deleted. The resources stay saved.',
-      { name, size }
-    )
+    const question = [
+      t(
+        'Delete “{name}” ({size})? What it says about each resource is deleted. The resources stay saved.',
+        { name, size }
+      ),
+      linksLost(collection.associations, { t, language })
+    ]
+      .filter(Boolean)
+      .join(' ')
     return element(
       'div',
       { class: 'actions', role: 'group', 'aria-label': question },

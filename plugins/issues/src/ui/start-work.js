@@ -29,7 +29,7 @@ export function openStartWork(ctx, model) {
       return
     }
     const flow = providerStart(ctx, issue)
-    provider.replaceChildren(heading(t('Workstream')), flow.node)
+    provider.replaceChildren(heading(t('Workstream or pipeline')), flow.node)
     try {
       await flow.load()
     } catch (error) {

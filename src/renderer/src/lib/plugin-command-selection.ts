@@ -4,7 +4,7 @@ import { LOCAL_EXECUTION_HOST_ID } from '../../../shared/execution-host'
 import { getActiveSidebarWorkspaceId } from '../../../shared/workspace-scope'
 import { assertEditorFileOperationCurrent } from './editor-file-operation-owner'
 import { selectedEditorLines } from './editor-line-selection'
-import { localProjectKey } from './plugin-project-menu'
+import { localWorkspaceProject } from './local-workspace-project'
 
 export type PanelSelection = {
   projectKey: string
@@ -59,20 +59,12 @@ export function pluginCommandSelection(
   ) {
     return
   }
-  const folder = id.startsWith('folder:')
-    ? state.folderWorkspaces.find((f) => `folder:${f.id}` === id)
-    : undefined
-  if (folder?.executionHostId && folder.executionHostId !== LOCAL_EXECUTION_HOST_ID) {
+  const workspace = localWorkspaceProject(state, id)
+  if (!workspace || !plugin.projectScopes.includes(workspace.projectKey)) {
     return
   }
-  const tree = folder ? undefined : state.getKnownWorktreeById(id, LOCAL_EXECUTION_HOST_ID)
-  const repo = tree && state.repos.find((r) => r.id === tree.repoId)
-  const projectKey = folder ? id : repo ? localProjectKey(repo) : undefined
-  if (!projectKey || !plugin.projectScopes.includes(projectKey)) {
-    return
-  }
-  const result: PanelSelection = { projectKey }
-  const root = folder?.folderPath ?? tree?.path
+  const result: PanelSelection = { projectKey: workspace.projectKey }
+  const { root } = workspace
   if (
     selection === 'project' ||
     !root ||
@@ -106,7 +98,7 @@ export function pluginCommandSelection(
       if (result.editor && selection === 'editorRange') {
         const lines = selectedEditorLines(file.id)
         Object.assign(result.editor, {
-          workspaceId: folder ? id : `worktree:${id}`,
+          workspaceId: workspace.workspaceId,
           unsaved: file.isDirty,
           ...(lines ? { lines } : {})
         } satisfies EditorRange)

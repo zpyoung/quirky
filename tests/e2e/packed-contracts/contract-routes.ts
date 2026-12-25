@@ -4,7 +4,7 @@ import {
   qualifiedPluginKey,
   type PluginManifest
 } from '../../../src/shared/plugins/plugin-manifest'
-import type { ObservedRequest } from '../recovery/plugin-recovery-host'
+import type { ObservedRequest } from '../recovery/observed-requests'
 
 /** A route kept with no caller. It goes when a caller arrives or the route does. */
 export type UncalledRoute = { route: string; reason: string }
@@ -22,23 +22,23 @@ export const UNCALLED_ROUTES: readonly UncalledRoute[] = [
   ...uncalled(
     'quirky.pipelines',
     'Published when Pipelines left the host, for Run History, Workstreams and Avatar.',
-    [
-      'definitions.get@1',
-      'definitions.revisions@1',
-      'definitions.proposeEdit@1',
-      'runs.preflight@1',
-      'runs.stop@1'
-    ]
+    ['definitions.get@1', 'definitions.revisions@1', 'definitions.proposeEdit@1', 'runs.stop@1']
   ),
-  ...uncalled('quirky.pipelines', 'Issues and Workstreams still start runs with version 1.', [
-    'runs.start@2'
-  ]),
-  ...uncalled('quirky.pipelines', 'Issues and Workstreams still read operations with version 1.', [
-    'operations.get@2'
-  ]),
-  ...uncalled('quirky.code-intelligence', 'Answers people through the host, not another plugin.', [
+  ...uncalled('quirky.code-intelligence', 'Answers the host and its people, not another plugin.', [
     'trace_flow@1',
-    'change_impact@1'
+    'change_impact@1',
+    'compare_behavior@1',
+    'analyze_failure@1',
+    'observation_status@1',
+    'read_observations@1',
+    'match_observations@1',
+    'index_pinned_tree@1',
+    'saved_indexes@1',
+    'open_context@1'
+  ]),
+  ...uncalled('quirky.project-resources', 'Read by the phone, through the host.', [
+    'resources.summaries@1',
+    'resources.detail@1'
   ]),
   ...uncalled('quirky.ownership', 'The lookup pilot names consumers that do not ask yet.', [
     'lookup@1'

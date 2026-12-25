@@ -10,6 +10,7 @@ import { themedStyleSheet } from '../theme/themed-styles'
 import { useMobileColorScheme } from '../theme/use-mobile-color-scheme'
 import { useMobileNativeChatDisclosure } from './mobile-native-chat-disclosure-store'
 import { scaledType } from './mobile-native-chat-message-styles'
+import { MobileNativeChatTurnBehavior } from './MobileNativeChatTurnBehavior'
 import type { MobileTurnChanges } from './mobile-native-chat-turn-changes'
 
 const FILES_SHOWN_FIRST = 4
@@ -107,6 +108,13 @@ export function MobileNativeChatTurnChangesCard({
           </Text>
         </Pressable>
       ) : null}
+      {files.length > 0 && review.viewOnly !== 'expired' ? (
+        <MobileNativeChatTurnBehavior
+          changes={changes}
+          disclosureKey={`${disclosureKey}:behavior`}
+          fontScale={fontScale}
+        />
+      ) : null}
       {review.viewOnly === 'not-git' && review.commandRan ? (
         <Text style={note}>
           {t('session.turnChanges.commandUnlisted', "Quirky can't list what the command changed.")}
@@ -124,7 +132,8 @@ export function MobileNativeChatTurnChangesCard({
           {t('session.turnChanges.reviewOnMac', 'Review these on your Mac.')}
         </Text>
       ) : null}
-      {gates?.statusReadable &&
+      {files.length > 0 &&
+      gates?.statusReadable &&
       !gates.hostCapabilities.includes(AGENT_SESSION_CHECKLIST_CAPABILITY) ? (
         <Text style={note}>
           {t(

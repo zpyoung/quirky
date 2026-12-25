@@ -14,7 +14,7 @@ import {
 } from './plugin-host-contract-dispatch'
 import { dispatchScopedLoopHistory } from './plugin-loop-history'
 import { PluginOwnerApprovalBroker } from './plugin-owner-approvals'
-import { PluginLiveResourceHost } from './plugin-live-resource-host'
+import { isLiveResourceMethod, PluginLiveResourceHost } from './plugin-live-resource-host'
 import { runJobEffect } from './plugin-job-effects'
 import { sendProjectAlert, type DispatchProjectAlert } from './plugin-project-alerts'
 import { inspectScopedRepository, type InspectRepository } from './plugin-repository-reviews'
@@ -95,15 +95,15 @@ export class PluginWorkflows {
     this.leases = genericHostPorts?.executionLeases ?? new PluginExecutionLeaseRegistry()
     this.approvals = genericHostPorts?.ownerApprovals ?? new PluginOwnerApprovalBroker()
     this.sourceOwners = workspaceSourceOwners(catalog, genericHostPorts)
-    this.liveResources = new PluginLiveResourceHost(
-      {
-        find: (key) => this.active.get(key)?.plugin,
-        approved,
-        ensure,
-        projectGrants: genericHostPorts?.projectGrants
-      },
-      catalog
-    )
+    this.liveResources = new PluginLiveResourceHost(directory, {
+      find: (key) => this.active.get(key)?.plugin,
+      approved,
+      ensure,
+      projectGrants: genericHostPorts?.projectGrants,
+      projects: catalog,
+      audit: genericHostPorts?.audit,
+      publishCard: genericHostPorts?.publishResourceViewCard
+    })
     this.workstreamReads = new PluginWorkstreamReads(this.leases, {
       catalog,
       executionSnapshots,
@@ -116,6 +116,7 @@ export class PluginWorkflows {
     if (this.active.has(plugin.pluginKey)) {
       throw new Error('busy')
     }
+    await this.liveResources.views.forget(plugin.pluginKey)
     if (plugin.projectId) {
       const identity = workflowIdentity(plugin, plugin.projectId, 'purge')
       try {
@@ -319,6 +320,10 @@ export class PluginWorkflows {
           check
         )
       }
+      if (isLiveResourceMethod(method)) {
+        const { caller, chat } = scope ?? {}
+        return this.liveResources.dispatch(active.plugin, method, input, { check, caller, chat })
+      }
       switch (method) {
         case 'botItems.list':
         case 'botItems.execute':
@@ -339,15 +344,6 @@ export class PluginWorkflows {
             check,
             active.abort.signal
           )
-        case 'liveResources.open':
-        case 'liveResources.subscribe':
-        case 'liveResources.next':
-        case 'liveResources.release':
-        case 'liveResources.changed':
-          return this.liveResources.leases.dispatch(active.plugin, method, input, {
-            check,
-            caller: scope?.caller
-          })
         case 'agentUsage.changes':
         case 'agentUsage.session':
           return dispatchScopedAgentUsage(active.plugin, method, input, this.agentUsage, check)

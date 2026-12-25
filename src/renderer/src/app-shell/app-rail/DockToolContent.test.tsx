@@ -13,6 +13,8 @@ const { invoke, receiveSlot } = vi.hoisted(() => ({
 }))
 vi.mock('@quirky/plugin-sdk/panel', () => ({
   invoke,
+  captureDestination: async () => null,
+  offerCapture: vi.fn(),
   closePanel: vi.fn(),
   onPanelCommand: vi.fn(),
   onPanelSlot: (handler: (target: unknown) => void) => {

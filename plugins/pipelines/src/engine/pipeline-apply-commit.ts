@@ -19,6 +19,8 @@ import { openNextEligibleStage, reportRunMilestone } from './stage-transitions'
 export type PipelineApplyInput = {
   scopeId: string
   pipelineId: string
+  /** A version of the pipeline already checked, used instead of reading the library again. */
+  definition?: StoredDefinition
   operationId: string
   startStageId?: string
   goal?: string

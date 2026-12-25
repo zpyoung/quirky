@@ -1,4 +1,5 @@
 import {
+  HEIMDALL_OBJECTIVE_FLOW_QUERIES_RUNTIME_CAPABILITY,
   HEIMDALL_OBJECTIVE_REQUIREMENTS_RUNTIME_CAPABILITY,
   HEIMDALL_OBJECTIVE_RUNTIME_DEPENDENCIES_RUNTIME_CAPABILITY,
   HEIMDALL_PARALLEL_EXECUTION_RUNTIME_CAPABILITY,
@@ -36,10 +37,11 @@ const READER_SUPPORTED_PARK_REASON_KINDS = new Set<WatcherParkReason['kind']>([
 
 const OPT_IN_CAPABILITIES = {
   requirements: HEIMDALL_OBJECTIVE_REQUIREMENTS_RUNTIME_CAPABILITY,
-  runtimeDependencies: HEIMDALL_OBJECTIVE_RUNTIME_DEPENDENCIES_RUNTIME_CAPABILITY
+  runtimeDependencies: HEIMDALL_OBJECTIVE_RUNTIME_DEPENDENCIES_RUNTIME_CAPABILITY,
+  flowQueries: HEIMDALL_OBJECTIVE_FLOW_QUERIES_RUNTIME_CAPABILITY
 } as const
 type OptInField = keyof typeof OPT_IN_CAPABILITIES
-const OPT_IN_FIELDS: readonly OptInField[] = ['requirements', 'runtimeDependencies']
+const OPT_IN_FIELDS: readonly OptInField[] = ['requirements', 'runtimeDependencies', 'flowQueries']
 
 function negotiatedTypedParkReason(context: HeimdallWireProjectionContext): boolean {
   return (
@@ -227,9 +229,14 @@ export function projectObjectiveDetailForClient(
 }
 
 export function projectObjectiveDetailParallelForClient(
-  detail: ObjectiveDetail,
+  source: ObjectiveDetail,
   context: HeimdallWireProjectionContext
 ): ObjectiveDetail {
+  const { flowQueries, ...olderContract } = source.contract
+  const detail =
+    flowQueries === undefined || !undecodedOptIns(context).includes('flowQueries')
+      ? source
+      : { ...source, contract: olderContract }
   if (negotiatedParallelExecution(context)) {
     return detail
   }

@@ -156,10 +156,32 @@ export function createPluginWorkerRuntime(
             release: method('liveResources.release'),
             changed: method('liveResources.changed')
           },
+          resourceCatalog: {
+            list: method('resourceCatalog.list'),
+            describe: method('resourceCatalog.describe'),
+            read: method('resourceCatalog.read')
+          },
+          resourceViews: {
+            preview: method('resourceViews.preview'),
+            list: method('resourceViews.list'),
+            open: method('resourceViews.open')
+          },
           fileReferences: {
             pick: method('fileReferences.pick'),
             inspect: method('fileReferences.inspect'),
-            open: method('fileReferences.open')
+            open: method('fileReferences.open'),
+            cite: method('fileReferences.cite'),
+            openCited: method('fileReferences.openCited')
+          },
+          captures: {
+            read: method('captures.read'),
+            confirm: method('captures.confirm'),
+            open: method('captures.open')
+          },
+          projectActivity: {
+            sessions: method('projectActivity.sessions'),
+            decisions: method('projectActivity.decisions'),
+            open: method('projectActivity.open')
           },
           languageNavigation: {
             open: method('languageNavigation.open'),
@@ -167,6 +189,10 @@ export function createPluginWorkerRuntime(
             update: method('languageNavigation.update'),
             cancel: method('languageNavigation.cancel'),
             close: method('languageNavigation.close')
+          },
+          reviewNotes: {
+            add: method('reviewNotes.add'),
+            status: method('reviewNotes.status')
           },
           agentUsage: {
             changes: method('agentUsage.changes'),

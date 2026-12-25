@@ -31,6 +31,20 @@ export function authoritativeView(
   return overWire({ runs, detail: reads.detail(projectKey, selectedRunId) })
 }
 
+/** An arm that follows one run promises the rest of the list only as it was when it was read. */
+export function viewProblem(
+  view: RunView,
+  truth: RunView,
+  followsVisibleRun: boolean | undefined
+): string | null {
+  const shown = overWire(view)
+  if (!isDeepStrictEqual(shown.detail, truth.detail)) {
+    return 'shows another state of its run'
+  }
+  const rows = ({ runs }: RunView) => (followsVisibleRun ? Object.keys(runs).sort() : runs)
+  return isDeepStrictEqual(rows(shown), rows(truth)) ? null : 'shows another list'
+}
+
 function storeMismatches(workload: RunHistoryWorkload, store: CommittedRunStore): string[] {
   return Object.entries(workload.expected).flatMap(([projectKey, expected]) => {
     const { runs } = authoritativeView(store, projectKey, Object.keys(expected)[0])
@@ -51,7 +65,7 @@ function storeMismatches(workload: RunHistoryWorkload, store: CommittedRunStore)
   })
 }
 
-function viewMismatches({ store, records }: ReplayEnd): string[] {
+function viewMismatches({ arm, store, records }: ReplayEnd): string[] {
   const views = new Map<string, RunView>()
   return records
     .filter((record) => record.definition.observerId !== 'revoked')
@@ -59,7 +73,8 @@ function viewMismatches({ store, records }: ReplayEnd): string[] {
       const { projectKey, selectedRunId, observerId } = definition
       const truth = views.get(projectKey) ?? authoritativeView(store, projectKey, selectedRunId)
       views.set(projectKey, truth)
-      return isDeepStrictEqual(overWire(observer.view()), truth) ? [] : [`${observerId} differs`]
+      const problem = viewProblem(observer.view(), truth, arm.followsVisibleRun)
+      return problem ? [`${observerId} ${problem}`] : []
     })
 }
 
@@ -140,6 +155,10 @@ export async function checkReplay(
     check(
       'closing leaves no subscription',
       measurement.leakedSubscriptions === 0 ? [] : [`${measurement.leakedSubscriptions} left`]
+    ),
+    check(
+      'closing leaves no timer',
+      measurement.leakedTimers === 0 ? [] : [`${measurement.leakedTimers} left`]
     )
   )
   return { checks, measurement, deepestQueue }

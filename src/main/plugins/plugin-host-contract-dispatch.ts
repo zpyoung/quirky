@@ -1,3 +1,5 @@
+import type { PluginAuditLog } from './plugin-audit-log'
+import { type CaptureMethod, PluginCaptures } from './plugin-captures'
 import { PluginChildTasks } from './plugin-child-task-owner'
 import type { RequestScope } from './plugin-requests'
 import type { ValidDiscoveredPlugin } from './plugin-discovery'
@@ -23,7 +25,14 @@ import {
   PluginLanguageNavigation,
   type LanguageNavigationMethod
 } from './plugin-language-navigation'
+import { type ProjectActivityMethod, PluginProjectActivity } from './plugin-project-activity'
 import type { ProjectGrantsSource, ProjectIdentities } from './plugin-project-scopes'
+import type { PublishResourceViewCard } from './plugin-resource-views'
+import {
+  PluginReviewNotes,
+  type ReviewNoteMethod,
+  type ReviewNotesPort
+} from './plugin-review-notes'
 import {
   dispatchScopedSessionOperation,
   type SessionOperationMethod,
@@ -118,6 +127,8 @@ function asFileReferenceMethod(method: string): FileReferenceMethod | null {
     case 'fileReferences.pick':
     case 'fileReferences.inspect':
     case 'fileReferences.open':
+    case 'fileReferences.cite':
+    case 'fileReferences.openCited':
       return method
     default:
       return null
@@ -137,6 +148,38 @@ function asLanguageMethod(method: string): LanguageNavigationMethod | null {
   }
 }
 
+function asCaptureMethod(method: string): CaptureMethod | null {
+  switch (method) {
+    case 'captures.read':
+    case 'captures.confirm':
+    case 'captures.open':
+      return method
+    default:
+      return null
+  }
+}
+
+function asProjectActivityMethod(method: string): ProjectActivityMethod | null {
+  switch (method) {
+    case 'projectActivity.sessions':
+    case 'projectActivity.decisions':
+    case 'projectActivity.open':
+      return method
+    default:
+      return null
+  }
+}
+
+function asReviewNoteMethod(method: string): ReviewNoteMethod | null {
+  switch (method) {
+    case 'reviewNotes.add':
+    case 'reviewNotes.status':
+      return method
+    default:
+      return null
+  }
+}
+
 export type GenericHostPorts = {
   workspaces?: WorkspacesPort
   sessions?: SessionsPort
@@ -147,7 +190,12 @@ export type GenericHostPorts = {
   sourceSnapshots?: SourceSnapshotsPort
   fileReferences?: FileReferencesPort
   languageServers?: LanguageServersPort
+  captures?: PluginCaptures
+  projectActivity?: PluginProjectActivity
+  reviewNotes?: ReviewNotesPort
   projectGrants?: ProjectGrantsSource
+  audit?: Pick<PluginAuditLog, 'record'>
+  publishResourceViewCard?: PublishResourceViewCard
 }
 
 export type GenericHostContractDeps = {
@@ -167,6 +215,9 @@ export type WorkspaceSourceOwners = {
   sources: PluginSourceSnapshots
   files: PluginFileReferences
   languages: PluginLanguageNavigation
+  captures: PluginCaptures
+  activity: PluginProjectActivity
+  notes: PluginReviewNotes
 }
 
 export const workspaceSourceOwners = (
@@ -175,14 +226,25 @@ export const workspaceSourceOwners = (
 ): WorkspaceSourceOwners => ({
   sources: new PluginSourceSnapshots(catalog, ports),
   files: new PluginFileReferences(catalog, ports),
-  languages: new PluginLanguageNavigation(catalog, ports)
+  languages: new PluginLanguageNavigation(catalog, ports),
+  captures: ports?.captures ?? new PluginCaptures(),
+  activity: ports?.projectActivity ?? new PluginProjectActivity(),
+  notes: new PluginReviewNotes(catalog, ports)
 })
 
 /** These act on this Mac's screen, so only the person at it may ask for them. */
 export const DESKTOP_HOST_METHODS: ReadonlySet<string> = new Set([
   'fileReferences.pick',
-  'fileReferences.open'
+  'fileReferences.open',
+  'fileReferences.openCited',
+  'captures.read',
+  'captures.confirm',
+  'captures.open',
+  'projectActivity.open'
 ])
+
+/** Only someone who asked for it in the app gets a new note, never a job or another plugin. */
+export const PERSON_HOST_METHODS: ReadonlySet<string> = new Set(['reviewNotes.add'])
 
 export function isGenericHostContractMethod(method: string): boolean {
   return (
@@ -193,7 +255,10 @@ export function isGenericHostContractMethod(method: string): boolean {
     asApprovalMethod(method) !== null ||
     asSourceMethod(method) !== null ||
     asFileReferenceMethod(method) !== null ||
-    asLanguageMethod(method) !== null
+    asCaptureMethod(method) !== null ||
+    asProjectActivityMethod(method) !== null ||
+    asLanguageMethod(method) !== null ||
+    asReviewNoteMethod(method) !== null
   )
 }
 
@@ -269,9 +334,21 @@ export function dispatchGenericHostContractMethod(
   if (fileMethod) {
     return deps.files.dispatch(plugin, fileMethod, input, check)
   }
+  const captureMethod = asCaptureMethod(method)
+  if (captureMethod) {
+    return deps.captures.dispatch(plugin, captureMethod, input, check)
+  }
+  const activityMethod = asProjectActivityMethod(method)
+  if (activityMethod) {
+    return deps.activity.dispatch(plugin, activityMethod, input, check)
+  }
   const languageMethod = asLanguageMethod(method)
   if (languageMethod) {
     return deps.languages.dispatch(plugin, languageMethod, input, check)
+  }
+  const noteMethod = asReviewNoteMethod(method)
+  if (noteMethod) {
+    return deps.notes.dispatch(plugin, noteMethod, input, check)
   }
   throw new Error('unsupported_contract')
 }

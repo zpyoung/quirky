@@ -1,0 +1,54 @@
+[
+  {
+    "expect": [
+      "Project resources",
+      "Release app",
+      "Move the runners.",
+      "2 of 3 shown",
+      "The plan",
+      "This changed after it was saved.",
+      "Runner guide",
+      "Load more"
+    ],
+    "absent": ["Budget", "https://example.com/runner-guide"],
+    "expectScrolls": 1,
+    "capture": "project-resources-phone-list"
+  },
+  {
+    "tap": "Load more",
+    "scrolls": 2,
+    "expect": ["3 of 3 shown", "Budget", "This isn't there any more."],
+    "absent": ["Load more"],
+    "expectScrolls": 1
+  },
+  {
+    "tap": "The plan",
+    "expect": [
+      "All project resources",
+      "Open this in Quirky on the computer that has the project.",
+      "Read before changing CI",
+      "Why costs rose"
+    ],
+    "absent": ["Open in browser"],
+    "capture": "project-resources-phone-desktop-only"
+  },
+  {
+    "tap": "All project resources",
+    "expect": ["2 of 3 shown"]
+  },
+  {
+    "tap": "Runner guide",
+    "expect": ["https://example.com/runner-guide", "Open in browser"],
+    "capture": "project-resources-phone-link"
+  },
+  {
+    "tap": "End the grant",
+    "expect": ["Runner guide"]
+  },
+  {
+    "tap": "Open in browser",
+    "expect": ["This project's resources aren't shared with this phone any more."],
+    "absent": ["Runner guide", "Release app", "Open in browser"],
+    "capture": "project-resources-phone-revoked"
+  }
+]

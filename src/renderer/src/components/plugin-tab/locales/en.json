@@ -6,6 +6,146 @@
         "updateBody": "It was updated since you last approved it. Review the update to show this tab.",
         "firstBody": "Review what it asks for to turn it on and show this tab.",
         "action": "Review"
+      },
+      "liveRun": {
+        "delivery": {
+          "running": "In progress",
+          "stopped": "Stopped before it was delivered",
+          "verified": "Completed, and every required check passed",
+          "unverified": "Completed, but not every required check passed on the final work",
+          "unknown": "Can’t tell yet whether this was delivered"
+        },
+        "status": {
+          "completed": "Completed",
+          "stopped": "Stopped",
+          "unknown": "State unknown"
+        },
+        "pending": {
+          "stageApproval": "Approve this stage’s work",
+          "handoffApproval": "Approve the hand-off",
+          "roundCap": "All review rounds are used",
+          "attemptsExhausted": "All attempts are used",
+          "checkErrors": "A check couldn’t run",
+          "relaunchesExhausted": "The agent keeps stopping",
+          "stageSkip": "Decide whether to skip this stage",
+          "castFallback": "Choose a replacement agent",
+          "other": "Waiting for a decision"
+        },
+        "stagesDone": "{{done}} of {{total}} stages done",
+        "gap": {
+          "stale": "May be out of date",
+          "withheld": "Not shared with this device",
+          "missing": "Not recorded",
+          "unavailable": "Couldn’t be read"
+        },
+        "cost": {
+          "unavailable": "No single total is available",
+          "estimated": "{{amount}}, estimated",
+          "partial": "{{amount}}, some costs are missing"
+        },
+        "unknown": "Unknown",
+        "row": {
+          "delivery": "Delivery",
+          "pending": "Waiting for you",
+          "stage": "Stage",
+          "progress": "Progress",
+          "checks": "Required checks",
+          "verified": "Last verified commit",
+          "cost": "Cost"
+        },
+        "attempt": "Attempt {{attempt}}",
+        "checksPassed": "{{verified}} of {{required}} passed",
+        "noChecks": "None required",
+        "noneVerified": "None yet",
+        "state": {
+          "loading": "Waiting for the computer…",
+          "reconnecting": "Reconnecting. This may be out of date.",
+          "stale": "This may be out of date.",
+          "unsupportedHost": "Update Quirky on the computer to follow its runs here.",
+          "unsupportedClient": "Update Quirky on this device to follow runs here.",
+          "unsupportedVersion": "The Pipelines version on the computer can’t share this with your device.",
+          "missing": "This isn’t on the computer any more.",
+          "notShared": "The computer isn’t sharing this project’s runs with your device. Turn on Pipelines and Run History there, and allow this device to use Run History.",
+          "unavailable": "Can’t read this from the computer right now."
+        },
+        "readAt": "Read at {{time}}",
+        "revision": "Update {{revision}}, read at {{time}}",
+        "title": "Pipeline runs",
+        "empty": "No runs in this project yet.",
+        "openNeedsYou": "Open Needs you",
+        "back": "All runs",
+        "description": "Live from the computer, read-only."
+      },
+      "resourceView": {
+        "value": {
+          "missing": "Not available",
+          "sample": "Sample",
+          "yes": "Yes",
+          "no": "No",
+          "hiddenRows": "Rows not shown: {{count}}"
+        },
+        "trouble": {
+          "unsupportedHost": "Update Quirky on the computer to use saved views.",
+          "unsupportedClient": "Update Quirky on this device to show this view.",
+          "unreachable": "Can’t check this with the computer right now, so nothing is shown."
+        },
+        "unavailable": {
+          "missing": "This view isn’t available any more. It was removed, declined or never saved.",
+          "storage": "The computer can’t read or write its saved views right now."
+        },
+        "source": {
+          "notPermitted": "Not permitted, so nothing from it is shown.",
+          "notEnabled": "A plugin that it needs is off, so nothing from it is shown.",
+          "missing": "It doesn’t exist any more.",
+          "changed": "The plugin that provides it changed, and this view doesn’t fit it any more.",
+          "failed": "It can’t be read right now, so nothing from it is shown.",
+          "withheld": "Not permitted any more: {{fields}}",
+          "stale": "This may be out of date.",
+          "fields": "Reads {{fields}}"
+        },
+        "status": {
+          "saved": "Saved view, version {{revision}}, proposed through {{plugin}}",
+          "waiting": "Preview proposed through {{plugin}}. Nothing is saved yet.",
+          "waitingChange": "Preview proposed through {{plugin}}. It would replace version {{revision}}."
+        },
+        "entry": {
+          "waiting": "Waiting for your review",
+          "version": "Version {{revision}}"
+        },
+        "done": {
+          "saved": "Saved for this project.",
+          "declined": "Declined. Nothing was saved.",
+          "removed": "Removed. Its runs, chat and plugins are unchanged.",
+          "restored": "The earlier version is back."
+        },
+        "failed": {
+          "unreachable": "The computer didn’t answer. Check the view before you try again.",
+          "gone": "It isn’t there any more.",
+          "changed": "It changed since you opened it. Look at it again, then decide.",
+          "notPermitted": "Something that it uses isn’t permitted, so it can’t be saved.",
+          "tooMany": "This project has the most views it can keep. Remove one first."
+        },
+        "title": "Saved views",
+        "description": "Read-only views that agents composed for this project. Only you can save, change or remove one.",
+        "back": "All views",
+        "loadingList": "Loading views…",
+        "empty": "No views yet. An agent with a plugin that offers them can propose one in its chat.",
+        "earlier": "Earlier versions",
+        "earlierVersion": "Version {{revision}}: {{title}}, saved {{time}}",
+        "restoreVersion": "Bring back version {{revision}}",
+        "restore": "Bring back",
+        "removeExplain": "Remove this view and its earlier versions? Its runs, chat and plugins stay as they are.",
+        "remove": "Remove view",
+        "keep": "Keep it",
+        "loading": "Opening the view…",
+        "sample": "Sample, not real data",
+        "sources": "What it reads",
+        "review": {
+          "explain": "Saving keeps this layout and the names of what it reads for the project. It keeps none of the data and gives no new access.",
+          "cannotSave": "It can’t be saved while something that it reads isn’t permitted.",
+          "save": "Save view",
+          "decline": "Decline"
+        }
       }
     }
   }

@@ -48,6 +48,7 @@ export { pluginManifestSchema } from './src/shared/plugins/plugin-manifest'
 export { pluginAgentId } from './src/shared/plugins/plugin-agent-id'
 export { createHostChatContext } from './src/main/native-chat/chat-context/host-chat-context'
 export { HarnessBridgeRecords } from './src/main/pi/harness-bridge/harness-bridge-records'
+export { replayableEdits } from './src/main/pi/harness-bridge/edit-replay'
 export { packPlugin } from './src/cli/plugin-build'
 export { discoverPlugins } from './src/main/plugins/plugin-discovery'
 export { HARNESS_MODULE_CONTRACTS } from './src/shared/harness-bridge/harness-module-contracts'
@@ -56,11 +57,28 @@ export { pluginHarnessCapabilities, pluginHarnessSources } from './src/main/plug
 export { forkLanguageServer, languageServerInstalled } from './src/main/language-navigation/language-server-fork'
 export { WorkspaceLanguageServers } from './src/main/language-navigation/workspace-language-servers'
 export { PluginLanguageNavigation } from './src/main/plugins/plugin-language-navigation'
+export { observedChatCollection } from './src/main/trace-observation/observed-chat-collection'
+export { TraceObservationService } from './src/main/trace-observation/trace-observation-service'
+export { trajectdbTraceExport } from './src/main/trajectory-store/trajectdb-trace-export'
+export { createTrajectoryStoreOwner } from './src/main/trajectory-store/trajectory-store-owner'
+export { apiKeyFile, ensureApiKey } from './src/main/trajectory-store/trajectory-store-settings'
 export { createHostViews } from './src/main/native-chat/agent-session-wire/structured-agent-session-view-publishing'
 export { projectChatTurns } from './src/renderer/src/components/chat/chat-turns'
 export { projectStructuredItemsToNativeChat } from './src/shared/structured-agent-session-projection'
 export { structuredAgentSessionCommandTurn } from './src/shared/structured-agent-session-command-turn-identity'
 export { agentJournalSubmissionKey } from './src/shared/agent-session-journal-item-key'
+export { AgentSessionRecoveryCapsule } from './src/main/runtime/agent-session-recovery-capsule'
+export { StructuredAgentRegistry } from './src/main/native-chat/agent-session-wire/structured-agent-registry'
+export { StructuredAgentSessionAdapterRouter } from './src/main/native-chat/agent-session-wire/structured-agent-session-adapter-router'
+export { StructuredAgentSessionHost } from './src/main/native-chat/agent-session-wire/structured-agent-session-host'
+export { claudeAndCodexAgents } from './src/main/native-chat/agent-session-wire/structured-agent-session-adapter-router-test-support'
+export { codexProviderHandle } from './src/shared/agent-session-provider-handle-encoding'
+export { createStructuredAgentSessionLifecycleDelivery } from './src/main/runtime/structured-agent-session-lifecycle-delivery'
+export { createStructuredAgentSessionOwnerProbe } from './src/main/runtime/structured-agent-session-owner-probe'
+export { createStructuredAgentSessionRosterHost } from './src/main/runtime/structured-agent-session-roster-host'
+export { hostTestAttachParams } from './src/main/native-chat/agent-session-wire/structured-agent-session-host-test-data'
+export { readAgentJournalTurn } from './src/shared/agent-session-turn-record'
+export { createStructuredAgentSessionOperationId, structuredAgentSessionPayloadFingerprint } from './src/shared/structured-agent-session-mutation'
 `
 
 // What an older Quirky does with a plugin folder, and how its clients read a chat.
@@ -249,6 +267,7 @@ export async function branchBack(chat, reply = 0) {
  * `anyFormat` lets a chat that starts in the default format go on in another with `speak`.
  * `model` adds to what Pi knows of the stand-in.
  * `contextResources` stands in for Project Resources: it answers a chat's resource entries.
+ * `openWith` opens the chat instead, over the same program, plugin, store and records.
  */
 export async function openHost(
   host,
@@ -272,7 +291,8 @@ export async function openHost(
     api = 'anthropic-messages',
     anyFormat = api !== 'anthropic-messages',
     contextWindow = 200_000,
-    model: modelTraits
+    model: modelTraits,
+    openWith
   }
 ) {
   const root = realpathSync(mkdtempSync(path.join(tmpdir(), 'quirky-bridge-')))
@@ -528,6 +548,7 @@ export async function openHost(
     return {
       log,
       sessionId,
+      record: () => store.getRecord(sessionId),
       views: () => views.reports(sessionId),
       projectUnchanged: () => JSON.stringify(readTree(project)) === projectBefore,
       /** Quirky's own reading of the chat's checks, which needs no module. */
@@ -658,6 +679,10 @@ export async function openHost(
           .prepare('SELECT turn_id, payload FROM journal_harness_events ORDER BY rowid')
           .all(),
       commandsIssued: () => journalDatabase.db.prepare('SELECT params FROM proof_commands').all(),
+      /** What the host saved of the chat's edits. */
+      editVersions: harnessRecords.editVersions,
+      /** What deleting the chat does to these records. */
+      forget: () => harnessRecords.forget(sessionId),
       commandsWaiting: () => harnessRecords.unconfirmedCommands(sessionId),
       writeAgentFile: (name) => writeFileSync(path.join(agentDir, name), ''),
       writeOwnExtension: (name, source) => writeFileSync(path.join(ownExtensions, name), source),
@@ -679,5 +704,28 @@ export async function openHost(
       }
     }
   }
-  return openChat(firstChat)
+  return openWith
+    ? openWith({
+        host,
+        roster,
+        agent,
+        agentDir,
+        environment,
+        project,
+        workspace: { workspaceId: WORKSPACE_IDS[workspaceKind], workspaceKind },
+        stateDirectory,
+        store,
+        journalDatabase,
+        logger,
+        log,
+        decide,
+        requests: () => standin.requests.map(({ body }) => body),
+        async release() {
+          installed.dispose()
+          await standin.stop()
+          host.closeTestJournalHostDatabases()
+          rmSync(root, { recursive: true, force: true, maxRetries: 3 })
+        }
+      })
+    : openChat(firstChat)
 }

@@ -139,6 +139,11 @@ export const nativeSlot = z.strictObject({
   search: z.strictObject({ command: pluginCommandIdSchema }).optional()
 })
 
+/** The panel that reviews what the user picked to save, shown in a dialog. */
+export const captureReview = nativeSlot
+  .pick({ title: true, translations: true })
+  .extend({ panel: pluginIdSchema })
+
 export const PLUGIN_V2_CONTRACTS = new Map([
   ['commands', 1],
   ['tools', 1],
@@ -155,9 +160,16 @@ export const PLUGIN_V2_CONTRACTS = new Map([
   ['editorLocation.range', 1],
   ['executionSnapshots', 1],
   ['sourceSnapshots', 1],
+  ['sourceSnapshots.pinned', 1],
   ['liveResources', 1],
+  ['resourceCatalog', 1],
+  ['resourceViews', 1],
   ['fileReferences', 1],
+  ['fileReferences.source', 1],
+  ['captures', 1],
+  ['projectActivity', 1],
   ['languageNavigation', 1],
+  ['reviewNotes', 1],
   ['agentUsage', 1],
   ['loopHistory', 1],
   ['workspaces', 1],

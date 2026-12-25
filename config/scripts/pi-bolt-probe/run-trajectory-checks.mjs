@@ -6,6 +6,7 @@ import { pathToFileURL } from 'node:url'
 import { trajectoryInputFingerprint } from '../../../src/packages/plugin-sdk/trajectory-fingerprint.js'
 import { allModulesTraceCases } from './all-modules-cases.mjs'
 import { buildExtension, eventually, loadHost, shippedExtension } from './harness-bridge-host.mjs'
+import { checkObservedChat, checkWithoutGrant } from './observe-collection-cases.mjs'
 import { startPiBoltRpc } from './pi-bolt-rpc.mjs'
 import { readVersions, STANDIN_MODEL_ID } from './probe-run.mjs'
 import {
@@ -15,7 +16,6 @@ import {
   endings,
   isEnd,
   MARKER,
-  openGate,
   openTracedChat,
   over,
   TRACE_STATUS,
@@ -328,10 +328,10 @@ const cases = [
     timed: true,
     title: 'goes on at full speed past a stuck consumer, and counts what it had to drop',
     replies: [
-      { toolCalls: Array.from({ length: 400 }, () => bash('true')) },
-      { text: MARKER },
-      { toolCalls: Array.from({ length: 400 }, () => bash('true')) },
-      { text: MARKER },
+      ...Array.from({ length: 3 }, () => [
+        { toolCalls: Array.from({ length: 400 }, () => bash('true')) },
+        { text: MARKER }
+      ]).flat(),
       { text: MARKER }
     ],
     async run(chat, { note }) {
@@ -348,7 +348,8 @@ const cases = [
         open: true,
         hold: new Promise((resolve) => (release = resolve))
       })
-      const stuck = await timed('hurry again')
+      // One reading can catch the machine in a slow second; a consumer that is waited for slows both.
+      const stuck = Math.min(await timed('hurry again'), await timed('and once more'))
       note(`400 calls took ${alone} ms uncollected and ${stuck} ms with a consumer that hangs`)
       assert.ok(stuck < alone * 2 + 1000)
       assert.equal((await chat.events()).length, 0)
@@ -626,34 +627,6 @@ async function talkToUnrelatedPi(where, extensionPath) {
   }
 }
 
-/** The host as it ships: its gate is closed, and nothing here opens it. */
-async function checkClosedGate(host, command) {
-  const chat = await openTracedChat(host, {
-    command,
-    replies: [
-      { toolCalls: [bash(`echo ${MARKER}`), bash('exit 3')] },
-      { text: MARKER },
-      { text: MARKER }
-    ]
-  })
-  try {
-    chat.trace.open = true
-    await chat.start()
-    await chat.send('work')
-    await chat.send('more work')
-    const status = await eventually('the notice', () => chat.agentData(TRACE_STATUS))
-    assert.equal(status.head, 'Activity trace: Quirky isn’t collecting')
-    const said = chat.frames().filter(({ module }) => module === 'trajectory')
-    assert.ok(said.length > 0, 'the module was on')
-    assert.deepEqual([...new Set(said.map(({ name }) => name))], ['collection'])
-    assert.ok(said.every(({ params }) => JSON.stringify(params) === '{}'))
-    assert.equal(chat.receipts.length + chat.details.length, 0)
-    assert.equal(chat.storedEvents().length, 2, 'only the run summary reports')
-  } finally {
-    await chat.close()
-  }
-}
-
 /** The same conversation with the module on and off must leave the same rows. */
 async function checkUnchangedChat(host, command, replies) {
   const conversations = []
@@ -699,16 +672,14 @@ async function runTrajectoryChecks(command, { write, only }, print = console.log
       print(`✗ ${title}\n    ${[error.stack, ...(await log())].join('\n    ')}`)
     }
   }
-  const hostIn = (name, plugins) => {
-    mkdirSync(path.join(folder, name))
-    return loadHost(path.join(folder, name), plugins)
-  }
   try {
-    const shipped = await hostIn('shipped')
-    await check('writes no trace at all while the shipped gate is closed', () =>
-      checkClosedGate(shipped, command)
+    const host = await loadHost(folder)
+    await check('writes no trace at all until a person turns Observe on', () =>
+      checkWithoutGrant(host, command, path.join(folder, 'observe-off'))
     )
-    const host = await hostIn('answered', [openGate])
+    await check('gives Observe what happens between a grant and its end, and nothing else', () =>
+      checkObservedChat(host, command, path.join(folder, 'observe-on'))
+    )
     for (const { title, replies, files, run, compare, timed, chat: options } of cases) {
       if (compare) {
         await check(title, () => checkUnchangedChat(host, command, replies))

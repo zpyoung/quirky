@@ -3,7 +3,8 @@
 import { act, cleanup, renderHook } from '@testing-library/react'
 import { afterEach, expect, it } from 'vitest'
 import { useAppStore } from '@/store'
-import { useWorktreeRuntimeTarget } from './use-worktree-runtime-target'
+import { makeWorktree, TEST_REPO } from '@/store/slices/worktrees-slice-test-fixtures'
+import { useWorktreeProjectTarget, useWorktreeRuntimeTarget } from './use-worktree-runtime-target'
 
 const initialState = useAppStore.getInitialState()
 
@@ -31,4 +32,30 @@ it('keeps the runtime target identity stable across unrelated store writes', () 
   // A selector that built the target object inline re-rendered on every write.
   expect(renders).toBe(rendersAfterMount)
   expect(result.current).toBe(first)
+})
+
+it.each([
+  ['this app for a direct SSH worktree', undefined, { kind: 'local' }],
+  [
+    'the server that reaches the SSH host',
+    'owner-hub',
+    { kind: 'environment', environmentId: 'owner-hub' }
+  ]
+])('asks %s about its project', (_case, runtimeOwnerEnvironmentId, target) => {
+  const worktreeId = 'repo::/srv/checkout'
+  useAppStore.setState({
+    repos: [{ ...TEST_REPO, id: 'repo', executionHostId: 'ssh:box' }],
+    worktreesByRepo: {
+      repo: [
+        makeWorktree({
+          id: worktreeId,
+          repoId: 'repo',
+          hostId: 'ssh:box',
+          runtimeOwnerEnvironmentId
+        })
+      ]
+    }
+  })
+  expect(renderHook(() => useWorktreeRuntimeTarget(worktreeId)).result.current).toBeNull()
+  expect(renderHook(() => useWorktreeProjectTarget(worktreeId)).result.current).toEqual(target)
 })

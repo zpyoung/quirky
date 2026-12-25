@@ -9,6 +9,7 @@ import {
 import { groupOutcomes } from '../../shared/fork-loops/adaptive-assessment'
 import {
   collectScopeEvidence,
+  constraintEvidence,
   latestIterationGroups,
   signalEvidence,
   type EvidenceGroup
@@ -16,7 +17,8 @@ import {
 import type { AdaptiveLoopConfig } from '../../shared/fork-loops/adaptive-objective'
 import type {
   LoopObservation,
-  ObjectiveExplanation
+  ObjectiveExplanation,
+  ProgressVerdict
 } from '../../shared/fork-loops/adaptive-observation'
 import { attemptName } from '../../shared/fork-loops/loop-checkpoint'
 import { checkpointRoles } from '../../shared/fork-loops/loop-checkpoint-judgement'
@@ -38,6 +40,13 @@ type Decided = {
   action: LoopAction
   explanation: ObjectiveExplanation
 }
+
+const REFEREE_PROGRESS = {
+  progress: 'gain',
+  'no-material-change': 'none',
+  regression: 'worse',
+  unknown: 'unknown'
+} as const satisfies Record<ProgressVerdict, RefereeProgress>
 
 function failureText({ signalId, value, reliability, outputTail }: LoopObservation): string {
   const detail = value.kind === 'fail' ? (value.detail ?? '') : ''
@@ -71,6 +80,26 @@ function changeOf({ treeBefore, treeAfter, diff }: IterationRecord) {
   }
 }
 
+/** A goal with every signal passing still isn't met while a constraint is broken. */
+function checksOf(
+  { objective, constraints = [] }: AdaptiveLoopConfig,
+  group: EvidenceGroup
+): RefereeAttempt['checks'] {
+  if (objective.kind !== 'complete') {
+    return null
+  }
+  const statuses = [
+    ...objective.signals
+      .filter(({ required }) => required)
+      .map(({ id }) => signalEvidence(group, id)),
+    ...constraints.map((constraint) => constraintEvidence(group, constraint))
+  ]
+  return {
+    passed: statuses.filter(({ status }) => status === 'passed').length,
+    total: statuses.length
+  }
+}
+
 function progressAttempts(
   { input }: Decided,
   adaptive: AdaptiveLoopConfig,
@@ -81,26 +110,12 @@ function progressAttempts(
   const evidence = collectScopeEvidence(input.adaptive, input.history, scope)
   const outcomes = groupOutcomes(adaptive, evidence)
   const groups = latestIterationGroups(evidence, REFEREE_ATTEMPT_LIMIT)
-  const { objective } = adaptive
-  const required =
-    objective.kind === 'complete' ? objective.signals.filter((signal) => signal.required) : []
   return evidence.settled.slice(-REFEREE_ATTEMPT_LIMIT).map((record, index) => {
     const group = groups[index] ?? null
     const outcome = group && outcomes.get(group)
     const ranked = compared?.after(record)
-    const measured = group !== null && (ranked ? ranked !== 'unknown' : outcome?.measured === true)
-    const progress = ((): RefereeProgress => {
-      if (!measured) {
-        return 'unknown'
-      }
-      if (ranked ? ranked === 'progress' : outcome?.verdict === 'progress' && outcome.advanced) {
-        return 'gain'
-      }
-      if ((ranked ?? outcome?.verdict) === 'regression') {
-        return 'worse'
-      }
-      return outcome?.nudged ? 'small-gain' : 'none'
-    })()
+    const verdict = (group && (ranked ?? outcome?.known)) ?? 'unknown'
+    const isKnown = group !== null && verdict !== 'unknown'
     const kept = checkpoints.findLast(
       ({ iteration }) => iteration?.n === record.n && iteration.attempt === record.attempt
     )
@@ -108,16 +123,14 @@ function progressAttempts(
       attempt: attemptName(record),
       input: group?.input ?? null,
       ...changeOf(record),
-      progress,
-      failure: measured ? failureOf(adaptive, group) : null,
-      checks:
-        measured && required.length > 0
-          ? {
-              passed: required.filter(({ id }) => signalEvidence(group, id).status === 'passed')
-                .length,
-              total: required.length
-            }
-          : null,
+      progress:
+        verdict === 'no-material-change' && outcome?.nudged
+          ? 'small-gain'
+          : verdict === 'progress' && !ranked && !outcome?.advanced
+            ? 'none'
+            : REFEREE_PROGRESS[verdict],
+      failure: isKnown ? failureOf(adaptive, group) : null,
+      checks: isKnown ? checksOf(adaptive, group) : null,
       checkpoint: kept ? String(kept.seq) : null
     }
   })

@@ -41,6 +41,15 @@ export function useFileOwnerRuntimeTarget(
   )
 }
 
+/** The app or server that holds the worktree's project and plugins: for direct SSH, this app. */
+export function useWorktreeProjectTarget(
+  worktreeId: string | null | undefined
+): RuntimeClientTarget | null {
+  const runtimeTarget = useWorktreeRuntimeTarget(worktreeId)
+  const ownerTarget = useFileOwnerRuntimeTarget(worktreeId, undefined)
+  return runtimeTarget ?? ownerTarget
+}
+
 /** {@link getActiveWorkspaceOwnerTarget}, else `fallback`; stable across renders. */
 export function useActiveWorkspaceOwnerTarget(fallback: RuntimeClientTarget): RuntimeClientTarget {
   // Why a string: a fresh target object per store write would re-render on every change.

@@ -18,6 +18,16 @@ export type RefusalCode =
   | 'lines_secret'
   | 'file_unavailable'
   | 'already_saved'
+  | 'capture_gone'
+  | 'capture_unreadable'
+  | 'other_project'
+  | 'source_missing'
+  | 'source_changed'
+  | 'source_unavailable'
+  | 'target_missing'
+  | 'target_closed'
+  | 'target_unavailable'
+  | 'too_many_links'
 
 /** Messages never repeat the refused value, because it can hold a secret. */
 const MESSAGES: Record<RefusalCode, string> = {
@@ -39,7 +49,17 @@ const MESSAGES: Record<RefusalCode, string> = {
   lines_too_large: 'The file is too large to save some of its lines.',
   lines_secret: 'The file may hold secrets, so its lines cannot be saved.',
   file_unavailable: 'The chosen file or folder is not there now.',
-  already_saved: 'The project already has this resource.'
+  already_saved: 'The project already has this resource.',
+  capture_gone: 'This review has ended. Pick the item again.',
+  capture_unreadable: 'This version of the plugin cannot read what was picked.',
+  other_project: 'This item belongs to a different project.',
+  source_missing: 'The item is not there now.',
+  source_changed: 'The item changed after it was picked.',
+  source_unavailable: 'The plugin that holds the item did not answer for this project.',
+  target_missing: 'What this should link to is not there now.',
+  target_closed: 'This Workstream is closed. Reopen it before linking anything to it.',
+  target_unavailable: 'Workstreams did not answer for this project.',
+  too_many_links: 'One resource or collection can have 50 links.'
 }
 
 export class ReferenceRefusal extends Error {

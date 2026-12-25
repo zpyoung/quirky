@@ -1,6 +1,7 @@
 // The writes behind `quirky view`: each is admitted by operation id like any other command, so a
 // retry after a lost reply answers from the first run's receipt instead of writing again.
 
+import { agentJournalItemKey } from '../../../shared/agent-session-journal-item-key'
 import type {
   AgentSessionMutationEnvelope,
   AgentSessionWireRefusal
@@ -33,6 +34,10 @@ import {
 import type { MutationPlan } from './structured-agent-session-mutation-plans'
 import { structuredAgentSessionConversationFence } from './structured-agent-session-provider-child'
 import {
+  createReportAnswers,
+  type SessionReportAnswers
+} from './structured-agent-session-report-answers'
+import {
   createReportViews,
   reportSummary,
   type SessionReportViews
@@ -40,6 +45,8 @@ import {
 import { isViewSuperseded } from './structured-agent-session-view-superseded'
 import {
   createHostVisuals,
+  isVisual,
+  visualIdentity,
   visualStanding,
   type VisualJournal,
   type VisualOpenInput,
@@ -56,7 +63,7 @@ type ViewMutation<TInput> = TInput & { envelope: AgentSessionMutationEnvelope }
 
 export type StructuredAgentSessionViews = ReturnType<typeof createHostViews>
 /** One chat's reports, and those Quirky keeps current. */
-export type ChatReports = SessionReportViews & { cards: ChatCards }
+export type ChatReports = SessionReportViews & SessionReportAnswers & { cards: ChatCards }
 
 /** Takes the context fresh per call, as the host's other mutations do. */
 export function createHostViews(
@@ -175,6 +182,11 @@ export function createHostViews(
     /** One chat's reports, for the host's own modules; no client can reach them. */
     reports: (sessionId: string): ChatReports => ({
       ...writer(sessionId),
+      ...createReportAnswers({
+        takesAnswers,
+        record: () => context().deps.store.getRecord(sessionId),
+        journal: () => journal(sessionId)
+      }),
       cards: cards.of(sessionId)
     }),
     /** One journal commit, or a journal that was just opened. */
@@ -183,13 +195,22 @@ export function createHostViews(
   }
 }
 
-/** A card says what Quirky recorded, so an agent may close it but not write in it. */
+/** What Quirky put in the chat, an agent may close but not write in. */
 function refuseCard(journal: VisualJournal, viewId: string): void {
-  if (isCardText(reportSummary(journal, viewId) ?? '')) {
-    throw new AgentSessionViewError(
+  const refused = (source: string, nextStep: string) =>
+    new AgentSessionViewError(
       'session-refused',
-      `Quirky fills in view ${viewId} from its own records. Nothing was changed.`,
-      { nextSteps: ['Use the present tool again to bring the card up to date.'] }
+      `Quirky fills in view ${viewId} from ${source}. Nothing was changed.`,
+      { nextSteps: [nextStep] }
+    )
+  if (isCardText(reportSummary(journal, viewId) ?? '')) {
+    throw refused('its own records', 'Use the present tool again to bring the card up to date.')
+  }
+  const body = journal.itemBody(agentJournalItemKey(visualIdentity(viewId)))
+  if (isVisual(body) && body.resourceView) {
+    throw refused(
+      'a view that waits for its owner',
+      'Propose the changed view with the tool that proposed this one.'
     )
   }
 }

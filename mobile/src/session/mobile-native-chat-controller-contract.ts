@@ -65,6 +65,8 @@ export type MobileNativeChatController = {
   nativeChatAttachmentSource?: MobileNativeChatVisualSource | null
   /** The same chat, where its host serves whole items; null before that host. */
   nativeChatItemSource: MobileNativeChatVisualSource | null
+  /** The host says how a turn's changes behave. */
+  nativeChatTurnBehavior?: boolean
   nativeChatRewindUndoSource?: MobileNativeChatVisualSource & { epoch: string }
   nativeChatRewind?: MobileChatRewind
   nativeChatInterruptedContinue?: MobileInterruptedContinue

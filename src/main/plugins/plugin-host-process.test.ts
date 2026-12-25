@@ -831,14 +831,37 @@ describe('startPluginWorker', () => {
       { invocationId: 3, method: 'liveResources.open' },
       { eventId: 0, method: 'liveResources.open' },
       { invocationId: 0, method: 'liveResources.next' },
+      // Another plugin can't use this one's catalog, and neither can a call that has ended.
+      { invocationId: 0, method: 'resourceCatalog.list' },
+      { invocationId: 4, method: 'resourceCatalog.read' },
+      { eventId: 0, method: 'resourceCatalog.describe' },
+      // It may still list this one's saved views, as `captures.resolve` does.
+      { invocationId: 0, method: 'resourceViews.preview' },
+      { invocationId: 0, method: 'resourceViews.open' },
+      { eventId: 0, method: 'resourceViews.list' },
       { eventId: 0, method: 'liveResources.subscribe' },
       { invocationId: 1, method: 'liveResources.changed' },
       { method: 'liveResources.changed' },
       // Another plugin acting for someone never reaches this Mac's screen.
       { invocationId: 0, method: 'fileReferences.open' },
       { invocationId: 0, method: 'fileReferences.pick' },
+      { invocationId: 0, method: 'fileReferences.openCited' },
+      { invocationId: 0, method: 'captures.read' },
+      { invocationId: 0, method: 'captures.confirm' },
+      { invocationId: 0, method: 'captures.open' },
+      { invocationId: 0, method: 'projectActivity.open' },
+      {
+        invocationId: 0,
+        method: 'projectActivity.sessions',
+        params: { projectKey: 'folder:other' }
+      },
+      { invocationId: 3, method: 'projectActivity.decisions' },
+      { eventId: 0, method: 'projectActivity.open' },
       { invocationId: 0, method: 'fileReferences.inspect', params: { projectKey: 'folder:other' } },
       { invocationId: 0, method: 'languageNavigation.unknown' },
+      // Only a person adds a review note.
+      { invocationId: 0, method: 'reviewNotes.add' },
+      { invocationId: 3, method: 'reviewNotes.add' },
       {
         invocationId: 0,
         method: 'languageNavigation.query',

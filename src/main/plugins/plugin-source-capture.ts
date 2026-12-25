@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto'
 import { lstat, realpath } from 'node:fs/promises'
 import { isUtf8 } from 'node:buffer'
+import { join } from 'node:path'
 import { isBinaryBuffer } from '../../shared/binary-buffer'
 import { mapWithConcurrency } from '../../shared/map-with-concurrency'
 import {
@@ -14,7 +15,13 @@ import {
   readContainedSource,
   sourceDirectoryCheck
 } from './contained-source-file'
-import { readGitBlobs, sourceBaseCommit, sourceHeadCommit } from './source-git-objects'
+import {
+  findGitObjects,
+  readGitBlobs,
+  sourceBaseCommit,
+  sourceHeadCommit
+} from './source-git-objects'
+import type { PinnedSourceTree } from './pinned-source-trees'
 import { exclusionByName } from './source-path-exclusion'
 import { sourceLineCount } from './source-text-range'
 import {
@@ -45,6 +52,8 @@ export type SourceCapture = {
   kind: 'git' | 'folder'
   root: string
   rootIdentity: string
+  /** Where Git finds the captured blobs: the root, or a repository inside it. */
+  blobRoot: string
   tree: SourceSnapshotOpenRequest['tree']
   headCommit: string | null
   baseCommit: string | null
@@ -56,7 +65,9 @@ export type SourceCapture = {
 }
 
 export class SourceUnavailable extends Error {
-  constructor(readonly reason: 'git_unreadable' | 'no_revisions' | 'base_unavailable') {
+  constructor(
+    readonly reason: 'git_unreadable' | 'no_revisions' | 'base_unavailable' | 'pin_unavailable'
+  ) {
     super(reason)
   }
 }
@@ -213,7 +224,7 @@ async function captureWorkingFiles(
 }
 
 async function captureCommittedFiles(
-  root: string,
+  blobRoot: string,
   candidates: readonly ListedSource[],
   tally: CoverageTally,
   { signal, admit }: CaptureContext
@@ -239,7 +250,7 @@ async function captureCommittedFiles(
     }
   }
   const files: CapturedSource[] = []
-  for await (const blobs of readGitBlobs(root, objects, signal)) {
+  for await (const blobs of readGitBlobs(blobRoot, objects, signal)) {
     admit()
     for (const [oid, bytes] of blobs) {
       for (const relativePath of pathsByOid.get(oid) ?? []) {
@@ -380,22 +391,35 @@ function dropUnexpected(
 export async function captureSource(
   workspace: { kind: 'git' | 'folder'; path: string },
   request: SourceSnapshotOpenRequest,
-  context: CaptureContext
+  context: CaptureContext,
+  /** The tree behind `request.pin`, which the host resolved. */
+  pinned?: Pick<PinnedSourceTree, 'tree' | 'repository'>
 ): Promise<SourceCapture> {
   const { signal, admit } = context
   const { kind } = workspace
   const { tree } = request
-  if (kind === 'folder' && (tree !== 'working' || request.base)) {
+  if (kind === 'folder' && !pinned && (tree !== 'working' || request.base)) {
     throw new SourceUnavailable('no_revisions')
   }
   const root = await realpath(workspace.path)
   const identity = await sourceRootIdentity(root)
+  const repository = pinned?.repository ?? ''
+  const blobRoot = join(root, repository)
   const tally = new CoverageTally()
   let headCommit: string | null = null
   let baseCommit: string | null = null
   let files: CapturedSource[]
   try {
-    if (kind === 'git') {
+    if (pinned) {
+      if ((await sourceDirectoryCheck(root)(repository)) !== 'directory') {
+        throw new SourceUnavailable('pin_unavailable')
+      }
+      // HEAD stays out of the identity: it moves while a pinned tree never does.
+      const [object] = await findGitObjects(blobRoot, [pinned.tree], signal)
+      if (object?.type !== 'tree') {
+        throw new SourceUnavailable('pin_unavailable')
+      }
+    } else if (kind === 'git') {
       headCommit = await sourceHeadCommit(root, signal)
       if (!headCommit && (tree !== 'working' || request.base)) {
         throw new SourceUnavailable('no_revisions')
@@ -407,14 +431,15 @@ export async function captureSource(
         }
       }
     }
-    const commit = tree === 'base' ? baseCommit : tree === 'head' ? headCommit : null
-    const listed = commit
-      ? await listCommittedSources(root, commit, signal)
+    const revision =
+      pinned?.tree ?? (tree === 'base' ? baseCommit : tree === 'head' ? headCommit : null)
+    const listed = revision
+      ? await listCommittedSources(root, revision, signal, repository)
       : await listWorkingSources(kind, root, signal)
     admit()
     const candidates = chooseCandidates(request, kind, listed, tally)
-    if (commit) {
-      files = await captureCommittedFiles(root, candidates, tally, context)
+    if (revision) {
+      files = await captureCommittedFiles(blobRoot, candidates, tally, context)
     } else {
       const selected = selectedFiles(request) !== null
       const working = await captureWorkingFiles(root, candidates, selected, tally, context)
@@ -425,7 +450,7 @@ export async function captureSource(
     }
   } catch (error) {
     signal.throwIfAborted()
-    throw kind === 'git' && !(error instanceof SourceUnavailable)
+    throw (kind === 'git' || pinned) && !(error instanceof SourceUnavailable)
       ? new SourceUnavailable('git_unreadable')
       : error
   }
@@ -435,6 +460,7 @@ export async function captureSource(
     kind,
     root,
     rootIdentity: identity,
+    blobRoot,
     tree,
     headCommit,
     baseCommit,

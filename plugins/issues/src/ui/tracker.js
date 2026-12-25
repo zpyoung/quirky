@@ -10,6 +10,7 @@ import {
 import { autoRefresh } from './auto-refresh.js'
 import { issueDetail } from './issue-detail.js'
 import { createListPane, loadList } from './list-pane.js'
+import { findCaptureDestination } from './capture-button.js'
 import { closeModal, modalStatus } from './modal.js'
 import { quickCreate } from './quick-create.js'
 import { triagePage } from './triage-page.js'
@@ -122,7 +123,7 @@ function followNavigation() {
     navigation = undefined
     return
   }
-  const { page, projectKey, editor, dialog, keepChosen } = navigation
+  const { page, projectKey, editor, dialog, keepChosen, record } = navigation
   // the status bar only brings the tracker back; it never swaps the project the user picked
   if (keepChosen && state.key) {
     navigation = undefined
@@ -135,6 +136,11 @@ function followNavigation() {
     return
   }
   leaveQuickCreate()
+  if (record) {
+    navigation = undefined
+    showRecord(projectKey, record)
+    return
+  }
   if (page === 'Edit' && editor && session.projects.some((project) => project.key === projectKey)) {
     // Seed a new draft once. Switching editors never overwrites unsent changes.
     const key = JSON.stringify([projectKey, 'Edit', ''])
@@ -155,6 +161,22 @@ function followNavigation() {
   navigation = undefined
   go(page)
 }
+/** Opens a record that was saved in another plugin. */
+function showRecord(projectKey, { type, id }) {
+  perform(async () => {
+    selectProject(projectKey)
+    if (type === 'view') {
+      const saved = (await call('views')).find((view) => view.id === id)
+      if (!saved) {
+        throw new Error(t('This saved view was removed.'))
+      }
+      state.filters = saved.filter
+    } else {
+      Object.assign(state, { page: type === 'issue' ? 'Detail' : 'Decision', id })
+    }
+    await load()
+  })
+}
 async function call(name, input = {}, projectKey = state.key) {
   const result =
     name === 'workflow.settings'
@@ -165,7 +187,8 @@ async function call(name, input = {}, projectKey = state.key) {
           input: JSON.parse(JSON.stringify(input))
         })
   if (!result.ok) {
-    throw Object.assign(new Error(result.message), { code: result.code })
+    const { message: text, code, details } = result
+    throw Object.assign(new Error(text), { code, reason: details?.reason })
   }
   return result.value
 }
@@ -208,6 +231,7 @@ const listPane = createListPane({
     call,
     perform,
     render,
+    message,
     drafts: state.drafts
   })
 })
@@ -432,7 +456,8 @@ async function load() {
   nav.replaceChildren()
   scope.removeAttribute('title')
   scope.replaceChildren()
-  session = await invoke('panel.projects', {})
+  const [projects] = await Promise.all([invoke('panel.projects', {}), findCaptureDestination()])
+  session = projects
   // Before the first import the setup screen says it; this is a later one that failed.
   lateImport.replaceChildren(...(session.ready ? importFailureNotes(session.importFailure) : []))
   const granted = new Set(session.projects.map((project) => project.key))
@@ -575,13 +600,16 @@ document.addEventListener('keydown', (event) => {
     }
   }
 })
-onPanelSlot(({ slotId, projectKey, groupId }) => {
+onPanelSlot(({ slotId, projectKey, groupId, resourceId }) => {
+  const [, type, id] = /^(issue|decision|view):(.+)$/.exec(resourceId ?? '') ?? []
   if (slotId === 'issues.settings') {
     navigation = { page: 'Settings' }
   } else if (slotId === 'issues.projectSettings' && projectKey) {
     navigation = { page: 'Settings', projectKey }
   } else if (slotId === 'issues.group' && groupId) {
     navigation = { page: 'Issues', projectKey: `group:${groupId}` }
+  } else if (projectKey && type) {
+    navigation = { record: { type, id }, projectKey }
   } else if (
     projectKey &&
     ['issues.workspace', 'issues.status', 'issues.project'].includes(slotId)

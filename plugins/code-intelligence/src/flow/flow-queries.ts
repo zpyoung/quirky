@@ -1,15 +1,12 @@
-import { digestOf } from '../content-digest'
-import type { IndexStatus } from '../refresh/refresh-sessions'
-import { THIS_HOST, partitionKey, requestOf, type IndexRequest } from '../refresh/index-request'
-import type { GenerationRecord } from '../store/index-generation'
-import type { IndexStore, PublishedIndex } from '../store/index-store'
 import { DownstreamEdges } from './downstream-edges'
-import { FlowBudget, FlowCancelled, type FlowBudgetOptions } from './flow-budget'
+import { FlowBudget } from './flow-budget'
 import type { FlowInput, FlowResult, FlowStep } from './flow-contract'
 import { entriesOf, type Entry } from './flow-start'
 import { FlowWalk } from './flow-walk'
 import { HandoffRoutes } from './handoff-routes'
-import { GenerationGone, IndexedModules } from './indexed-modules'
+import { IndexedModules } from './indexed-modules'
+import { answerPinned, pageOf, type AnswerSource } from './pinned-answer'
+import type { PinnedIndex } from './pinned-index'
 import { PluginRoutes } from './plugin-routes'
 import { UpstreamEdges } from './upstream-edges'
 
@@ -34,37 +31,7 @@ const NOTHING = {
   ownership: 'unavailable'
 } as const satisfies Omit<FlowResult, 'status'>
 
-type FlowIndex = {
-  store: IndexStore
-  /** Compares an index with the workspace, for a caller that asks for a current one. */
-  status: (request: IndexRequest) => Promise<IndexStatus>
-  /** Refuses when a grant ended while the answer was put together. */
-  confirm: (workspaceId: string) => Promise<void>
-  budget?: FlowBudgetOptions
-}
 type Answer = Omit<FlowResult, 'cursor' | 'generation'>
-
-function without(status: 'stale' | 'unavailable', reason: string): FlowResult {
-  return { status, reason, ...NOTHING }
-}
-
-function described({ id, source, coverage }: GenerationRecord): FlowResult['generation'] {
-  return { id, source, complete: coverage.complete }
-}
-
-function lookUp(
-  store: IndexStore,
-  projectKey: string,
-  index: FlowInput['index']
-): PublishedIndex | null {
-  if ('generationId' in index) {
-    return store.generation(THIS_HOST, projectKey, index.generationId)
-  }
-  const { workspaceId, tree, base, within } = index
-  return store.published(
-    partitionKey({ projectKey, workspaceId, tree, base, within, overlays: [] })
-  )
-}
 
 function evidenceOf(steps: readonly FlowStep[]): FlowResult['evidence'] {
   const entries = steps.filter(({ direction }) => direction === 'start')
@@ -132,14 +99,14 @@ function surfacesOf(steps: readonly FlowStep[]): FlowResult['surfaces'] {
     }))
 }
 
-async function answer(
+/** The whole answer for one index. Who reads more of the same index passes its modules and budget. */
+export async function walkFlow(
   operation: FlowOperation,
-  { start, depth, nodes }: FlowInput,
-  { partition, record }: PublishedIndex,
-  { store, budget: options }: FlowIndex
+  { start, depth, nodes }: Pick<FlowInput, 'start' | 'depth' | 'nodes'>,
+  record: PinnedIndex['record'],
+  modules: IndexedModules,
+  budget: FlowBudget
 ): Promise<Answer> {
-  const budget = new FlowBudget(options)
-  const modules = new IndexedModules(store, partition, budget)
   const handoffs = new HandoffRoutes(modules)
   const plugins = new PluginRoutes(modules, handoffs)
   const upstream = new UpstreamEdges(modules, handoffs, plugins)
@@ -227,69 +194,25 @@ export async function readFlow(
   operation: FlowOperation,
   projectKey: string,
   input: FlowInput,
-  index: FlowIndex
+  index: AnswerSource
 ): Promise<FlowResult> {
-  const { cursor, ...query } = input
-  const { store } = index
-  const found = lookUp(store, projectKey, input.index)
-  if (!found) {
-    return without(
-      'unavailable',
-      'generationId' in input.index ? 'generation_unavailable' : 'not_indexed'
-    )
+  const answered = await answerPinned(operation, projectKey, input, index, (found) => {
+    const budget = new FlowBudget(index.budget)
+    const modules = new IndexedModules(index.store, found.partition, budget)
+    return walkFlow(operation, input, found.record, modules, budget)
+  })
+  if ('reason' in answered) {
+    return { ...NOTHING, ...answered }
   }
-  const { key, partition, record } = found
-  const generation = described(record)
-  const page = digestOf([operation, record.id, query])
-  const [asked = page, last] = cursor?.split('.') ?? []
-  if (asked !== page) {
-    return { ...without('stale', 'cursor_of_another_question'), generation }
-  }
-  if (input.requireCurrent) {
-    const now = await index.status(requestOf(key))
-    if (now.status === 'unavailable' || now.status === 'cancelled') {
-      const reason = now.status === 'cancelled' ? 'cancelled' : now.reason
-      return { ...without('unavailable', reason), generation }
-    }
-    if (now.status !== 'current' || now.generation.id !== record.id) {
-      return { ...without('stale', 'workspace_changed'), generation }
-    }
-  }
-  let whole: Answer
-  try {
-    whole = await answer(operation, input, found, index)
-  } catch (error) {
-    if (error instanceof GenerationGone) {
-      return without('unavailable', 'generation_unavailable')
-    }
-    if (error instanceof FlowCancelled) {
-      return without('unavailable', 'cancelled')
-    }
-    throw error
-  }
-  // A grant can end, or a refresh can replace the index, while the walk lets other commands run.
-  await index.confirm(record.source.workspaceId)
-  const still = store.published(key)
-  if (still?.partition !== partition || still.record.id !== record.id) {
-    return without('unavailable', 'generation_unavailable')
-  }
-  const { steps } = whole
-  const from = last === undefined ? 0 : steps.findIndex(({ id }) => id === last) + 1
+  const { whole, generation, page, last } = answered
+  const shown = pageOf(whole.steps, last, PAGE_BYTES)
   // A slower walk can end before the step this cursor continues from.
-  if (last !== undefined && from === 0) {
-    return { ...without('stale', 'answer_changed'), generation }
-  }
-  let end = from
-  for (let size = 0; end < steps.length; end += 1) {
-    size += Buffer.byteLength(JSON.stringify(steps[end]))
-    if (size > PAGE_BYTES && end > from) {
-      break
-    }
-  }
-  return {
-    ...whole,
-    generation,
-    steps: steps.slice(from, end),
-    cursor: end < steps.length ? `${page}.${steps[end - 1]!.id}` : null
-  }
+  return shown
+    ? {
+        ...whole,
+        generation,
+        steps: shown.rows,
+        cursor: shown.last && `${page}.${shown.last}`
+      }
+    : { ...NOTHING, status: 'stale', reason: 'answer_changed', generation }
 }

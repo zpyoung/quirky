@@ -17,14 +17,12 @@ import { encodeHandoffPauseReason } from './loop-handoff-schema'
 import { pruneRefereeAdvice } from './loop-referee-records'
 import {
   boundCheck,
-  encodeConfig,
   ENDED_LOOP_ITERATIONS_KEPT,
   ITERATION_COLUMNS,
   ITERATION_OUTPUT_TAIL_LIMIT,
   LOOP_COLUMNS,
   LOOP_READ_COLUMNS,
   LoopStoreError,
-  nullableJson,
   patchAssignments,
   pick,
   QUEUE_COLUMNS,
@@ -45,6 +43,8 @@ import {
   type StoredIteration,
   type StoredLoop
 } from './loop-database'
+import { encodeConfig, nullableJson } from './loop-json-columns'
+import { encodeFlowQueries } from './loop-flow-schema'
 import { writeLoopRecords } from './loop-database-write'
 import {
   appendDecision,
@@ -81,7 +81,7 @@ export class LoopStore {
     return this.write((db) => {
       const timestamp = this.now()
       db.prepare(
-        `INSERT INTO loops (${LOOP_COLUMNS}) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+        `INSERT INTO loops (${LOOP_COLUMNS}) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
       ).run(
         input.id,
         input.worktreeId,
@@ -111,6 +111,7 @@ export class LoopStore {
         encodeAdaptivePauseReason(input.pauseReason ?? null),
         encodeCheckpointPauseReason(input.pauseReason ?? null),
         nullableJson(input.config.checkpoints),
+        encodeFlowQueries(input.config),
         encodeHandoffPauseReason(input.pauseReason ?? null),
         nullableJson(input.config.handoff),
         nullableJson(input.config.referee)

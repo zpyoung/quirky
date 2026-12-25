@@ -26,7 +26,7 @@ export function seedSearchFixture(directory: string, hostName: string): string[]
         const { subjectId } = new ResourceStore(scope).save({
           source: sourceOf(index, hidden),
           label: hidden ? `Runner ${HIDDEN} ${hostName}` : matches ? 'Runner log' : 'Other page',
-          savedFrom: 'desktop'
+          provenance: { savedFrom: 'desktop' }
         })
         if (matches && !hidden) {
           found.push({ id: subjectId, at })

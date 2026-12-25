@@ -10,6 +10,9 @@ import { oneOffStageAgentRole } from './one-off-stage-launch'
 export const UNCONFIRMED_LAUNCH =
   'Quirky could not confirm the agent started. Check Agent sessions, or stop this run.'
 
+export const STOPPED_UNCONFIRMED =
+  'This run was stopped before its agent was confirmed. Check Agent sessions.'
+
 const refusal = z.object({ reason: z.string() })
 
 /** Whether a one-off's current stage has a confirmed agent. A history row alone never says so. */
@@ -23,7 +26,9 @@ export function oneOffLaunchState(
     return null
   }
   if (run.status !== 'running' || !stage || !state) {
-    return { state: 'saved' }
+    return run.status === 'stopped' && stage && unresolvedStageLaunch(runs, run, stage.id)
+      ? { state: 'saved', reason: STOPPED_UNCONFIRMED }
+      : { state: 'saved' }
   }
   const key = { runId: run.runId, stageId: stage.id }
   const at = { stageId: stage.id, attempt: state.attempts + 1 }

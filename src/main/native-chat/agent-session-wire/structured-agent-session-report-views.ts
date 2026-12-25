@@ -213,7 +213,7 @@ function summaryBody(text: string): AgentJournalItemBody {
 
 const SUMMARY_PREFIX = 'visual-summary:'
 
-function summaryIdentity(viewId: string): AgentJournalItemIdentity {
+export function summaryIdentity(viewId: string): AgentJournalItemIdentity {
   return { provider: 'quirky', clientMessageId: `${SUMMARY_PREFIX}${viewId}` }
 }
 

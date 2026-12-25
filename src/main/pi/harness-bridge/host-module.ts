@@ -53,6 +53,9 @@ export type HostModuleCall = {
   toolStarted(toolCallId: string): Promise<void>
   /** The payloads this module reported under `name`, oldest first. */
   reported<T>(name: string, schema: z.ZodType<T>): T[]
+  /** Keeps something of the host's own under `name`, once per `id` and only the latest few. The
+   *  extension can't write it: no event of the module has that name. `reported` reads it back. */
+  remember(name: string, id: string, value: unknown): void
   /** Stores a command, then sends it. An answer that never comes stays visible in the chat. */
   command<P, R>(name: string, contract: HarnessCommandContract<P, R>, params: P): void
   /** One row in the chat that says what the module did last. Every client shows it, phones too;
@@ -67,10 +70,23 @@ type HostEvent = {
   stored(payload: unknown, call: HostModuleCall): void
 }
 
+/** A tool call as Pi's own output tells of it, whatever the extension says. */
+export type PiToolReport = {
+  phase: 'start' | 'end'
+  toolCallId: string
+  toolName: string
+  /** With `start`: what the model asked for. */
+  args?: unknown
+  /** With `end`: it failed, or it never ran. */
+  isError?: boolean
+}
+
 export type HostHarnessModule = {
   contract: HarnessModuleContract
   requests: Readonly<Record<string, HostRequest>>
   events: Readonly<Record<string, HostEvent>>
+  /** Told only while the module is on. */
+  toolReported?(report: PiToolReport, call: Pick<HostModuleCall, 'turnId' | 'note'>): void
   /** Lets go of what the module holds: a person turned it off, or its process is over. */
   stopped?(): void
 }

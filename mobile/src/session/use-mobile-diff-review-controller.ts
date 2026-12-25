@@ -320,6 +320,7 @@ export function useMobileDiffReviewController(input: ControllerInput) {
     // sidebar's lazy check-detail fetches (U5) and mutation actions (U6).
     client,
     connState,
+    hostCapabilities,
     worktreeId,
     prSidebarBranch,
     prSidebarHeadSha,

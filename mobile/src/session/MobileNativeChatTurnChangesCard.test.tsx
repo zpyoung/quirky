@@ -177,7 +177,8 @@ describe('the phone card for a turn that can be reviewed', () => {
   })
 
   it('admits it cannot list what a command changed outside Git, even with no files', () => {
-    const renderer = draw([], { viewOnly: 'not-git', commandRan: true })
+    // GATES is an older host, which has no files to check here.
+    const renderer = draw([], { viewOnly: 'not-git', commandRan: true }, GATES)
     expect(words(renderer)).toEqual([
       'Changed during this turn',
       "Quirky can't list what the command changed."

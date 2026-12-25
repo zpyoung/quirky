@@ -47,6 +47,8 @@ export async function inspectHeimdallWorkerTerminal(
   return await inspectWorkerTerminal(runtime, runtime.getOrchestrationDb(), dispatchId)
 }
 
-export function workspaceRuntimeId(enrollment: WatcherEnrollment): string {
+export function workspaceRuntimeId(
+  enrollment: Pick<WatcherEnrollment, 'worktreeId' | 'repoId' | 'workspacePath'>
+): string {
   return enrollment.worktreeId ?? composeWorktreeId(enrollment.repoId, enrollment.workspacePath)
 }

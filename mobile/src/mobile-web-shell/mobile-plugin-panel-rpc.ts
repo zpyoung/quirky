@@ -57,7 +57,7 @@ export function subscribeMobilePluginPanel(
     handle: string
   },
   handlers: {
-    onReady: (value: { html: string; sessionToken: string }) => void
+    onReady: (value: { html: string; sessionToken: string; opensLinks: boolean }) => void
     onPush: (event: PluginPanelPush) => void
     onClosed: () => void
   }
@@ -106,7 +106,11 @@ export function subscribeMobilePluginPanel(
           if (!closed) {
             ready = true
             clearTimeout(timeout)
-            handlers.onReady({ html: sections.join(''), sessionToken: frame.sessionToken })
+            handlers.onReady({
+              html: sections.join(''),
+              sessionToken: frame.sessionToken,
+              opensLinks: frame.opensLinks === true
+            })
           }
         })().catch(fail)
         break

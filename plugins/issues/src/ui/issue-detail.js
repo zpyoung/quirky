@@ -1,3 +1,4 @@
+import { captureButton } from './capture-button.js'
 import {
   button,
   element,
@@ -77,7 +78,8 @@ export async function issueDetail(ctx) {
           button(t('Back to issues'), () => go('Issues')),
           button(t('Edit'), () => go('Edit', id)),
           issue.status === 'triage' && move(t('Accept into backlog'), 'backlog'),
-          !['done', 'canceled'].includes(issue.status) && move(t('Mark done'), 'done')
+          !['done', 'canceled'].includes(issue.status) && move(t('Mark done'), 'done'),
+          captureButton(ctx, { type: 'issue', id, title: issue.title })
         ].filter(Boolean)
       )
       const open = !['done', 'canceled'].includes(issue.status)

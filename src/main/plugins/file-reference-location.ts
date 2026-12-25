@@ -93,13 +93,12 @@ export async function locateInWorkspace(root: string, path: string): Promise<Loc
   }
 }
 
-/** What the lines of a file say now, as a digest. Its text stays here. */
-export async function linesAt(
+/** The bytes of a file in a workspace now. They stay here. */
+export async function workspaceFileBytes(
   root: string,
   path: string,
-  range: { start: number; end: number },
   signal: AbortSignal
-): Promise<{ lines: FileReferenceInspection['lines'] | null } | { refusal: Refusal }> {
+): Promise<{ bytes: Buffer } | { refusal: Refusal }> {
   if (sourcePathExclusion(path) === 'secret') {
     return { refusal: { state: 'unsupported', reason: 'secret' } }
   }
@@ -107,7 +106,7 @@ export async function linesAt(
   const read = await readContainedSource(realRoot, path, sourceDirectoryCheck(realRoot), signal)
   switch (read.kind) {
     case 'file':
-      return { lines: sourceLines(read.bytes, range) }
+      return { bytes: read.bytes }
     case 'absent':
       return MISSING
     case 'link':
@@ -120,4 +119,15 @@ export async function linesAt(
     case 'unreadable':
       return OFFLINE
   }
+}
+
+/** What the lines of a file say now, as a digest. */
+export async function linesAt(
+  root: string,
+  path: string,
+  range: { start: number; end: number },
+  signal: AbortSignal
+): Promise<{ lines: FileReferenceInspection['lines'] | null } | { refusal: Refusal }> {
+  const read = await workspaceFileBytes(root, path, signal)
+  return 'refusal' in read ? read : { lines: sourceLines(read.bytes, range) }
 }

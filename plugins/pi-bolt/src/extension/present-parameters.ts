@@ -146,7 +146,8 @@ export const PRESENT_PARAMETERS = object(
       object({ title: text(120), ...content }),
       'Only report.v1: each has an optional title and exactly one other field.'
     ),
-    data
+    data,
+    ask: { type: 'boolean', description: 'Coding templates: let the user choose items.' }
   },
   'title'
 )

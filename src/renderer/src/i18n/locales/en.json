@@ -13750,8 +13750,9 @@
           "viewWhere": "Where it shows",
           "waiting": "Waiting",
           "viewKitNeeded": "This view needs chat-view@{{value0}}. This Quirky has chat-view@{{value1}}. {{value2}} will use the built-in view until you update Quirky.",
-          "modulePresent": "Lets the agent show a short report with tables and numbers in the chat.",
+          "modulePresent": "Lets the agent show a short report with tables and numbers in the chat, and ask you to choose from it.",
           "moduleLanguageTools": "Lets the agent look up types, definitions, uses and compiler errors in TypeScript and JavaScript, and shows you new errors after its edits.",
+          "moduleEditVersions": "Saves what a file held before and after each edit by the agent, on the computer that runs the chat, and says when it can’t. Undo can’t use this yet.",
           "moduleShorterOutput": "Sends long build logs and outdated file reads shorter. Quirky keeps the originals for a week, and the model can read them back.",
           "moduleRunSummary": "Counts each run’s tool calls and shows the chat’s totals.",
           "modulePinnedContext": "Adds what you pin to each request, and checks what was sent.",
@@ -13777,7 +13778,7 @@
           "extensionRow": "Modules inside {{value0}}",
           "moduleCheckPlan": "Shows which checks are open, and tells Quirky which test files a run wrote.",
           "moduleCheckCorrection": "Sends the agent back once when a check it ran for your message failed. That uses more of your model budget.",
-          "moduleTrajectory": "Follows tool calls, model requests and subagents for an activity trace. Quirky doesn’t collect traces yet."
+          "moduleTrajectory": "Follows tool calls, model requests and subagents for an activity trace. Quirky keeps one only for projects you allow with quirky observe."
         },
         "PluginStopChatsDialog": {
           "title": "Stop running chats?",
@@ -24175,6 +24176,16 @@
     "update": "Update"
   },
   "plugins": {
+    "capture": {
+      "terminalTitle": "Terminal output",
+      "offerFailed": "Couldn't open this to save it. It may be gone, or its project may not be shared with the plugin.",
+      "chatClosed": "This chat isn't open in a tab. Open it from the workspace's session history.",
+      "openFailed": "Couldn't open this. Check that its plugin is on."
+    },
+    "activity": {
+      "decisionGone": "Couldn't open this decision. It may have been answered already.",
+      "sessionGone": "Couldn't open this session. Its workspace may be gone."
+    },
     "runtimePanel": {
       "menu": "Host plugin: {{name}}",
       "loading": "Loading the host’s plugin panel…",

@@ -16,7 +16,7 @@ test('the packed plugin adopts a map without Workstreams, and starts with everyt
   const projectKey = 'folder:notes'
   assert.deepEqual(
     manifest.contributes.requests.map(({ pluginKey, version }) => `${pluginKey}@${version}`),
-    Array.from({ length: 5 }, () => 'quirky.workstreams@2')
+    [...Array.from({ length: 5 }, () => 'quirky.workstreams@2'), 'quirky.code-intelligence@1']
   )
   assert.deepEqual(manifest.capabilities.map(({ kind }) => kind).toSorted(), [
     'agentUsage:read',

@@ -33,6 +33,7 @@ export declare function parsePluginManifest(raw: unknown):
           }[]
           liveResources?: LiveResourceDeclaration[]
           liveResourceReads?: LiveResourceRead[]
+          resourceViews?: { consumers: string[] }
         }
       }
     }
