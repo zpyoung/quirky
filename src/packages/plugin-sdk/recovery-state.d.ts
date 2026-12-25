@@ -26,6 +26,7 @@ export type RecoveryCause =
   | 'question_unreadable'
   | 'check_running'
   | 'check_interrupted'
+  | 'check_unreported'
   | 'workspace_release_pending'
   | 'child_not_started'
   | 'child_running'
@@ -183,9 +184,19 @@ export function judgeRecoveryAction(
   command: RecoveryCommand
 ): { ok: true; item: RecoveryItem } | { ok: false; reason: RecoveryRefusal }
 
+/** What a check said when a retry ran it again. */
+export type RecoveryCheckResult =
+  | 'passed'
+  | 'failed'
+  | 'needs-approval'
+  | 'check-error'
+  | 'stale-discarded'
+
 export type RecoveryOutcome = {
   status: 'applied' | 'refused'
   reason?: RecoveryRefusal
+  /** Set when a retry ran a check: applied only means that it ran. */
+  checkResult?: RecoveryCheckResult
   text: string
   /** Always read after the attempt. Null when the run is gone. */
   recovery: RecoveryState | null

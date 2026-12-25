@@ -14,6 +14,8 @@ const { nothingWaiting, waiting } = RECOVERY_STATE_DRAFTS
 const [launch] = waiting.items
 const invoke = vi.fn()
 let recovery: RecoveryState | undefined
+let stopBlock: string | null = null
+let runStatus = 'running'
 let readFailure: string | null = null
 let actionResult: () => unknown = () => null
 
@@ -34,6 +36,8 @@ const lostLaunch: Partial<RecoveryItemDraft> = {
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
   recovery = undefined
+  stopBlock = null
+  runStatus = 'running'
   readFailure = null
   actionResult = () => null
   invoke.mockReset().mockImplementation(async (command, input) => {
@@ -50,9 +54,11 @@ beforeEach(() => {
     if (readFailure) {
       throw new Error(readFailure)
     }
-    const run = { runId: 'run-1', pipelineName: 'Feature', status: 'running', oneOff: null }
+    const run = { runId: 'run-1', pipelineName: 'Feature', status: runStatus, oneOff: null }
     const stage = { stageId: 'build', name: 'Build', status: 'running', attempts: 0, checks: [] }
-    return input.view === 'run-recovery' ? { recovery } : { run, stages: [stage], recovery }
+    return input.view === 'run-recovery'
+      ? { recovery }
+      : { run, stages: [stage], recovery, stopBlock }
   })
 })
 afterEach(() => {
@@ -168,14 +174,64 @@ it('shows nothing new for a run that waits on nothing, and stops only the run it
   expect(actions()[0]![1].payload).toEqual({ runId: 'run-1', expectedRevision: 7 })
 })
 
-it('uses the words of a newer host, and leaves stopping to the computer that runs the work', async () => {
+it.each([
+  ['running', 'work goes on'],
+  ['completed', 'the work is done'],
+  ['stopped', 'someone ended it']
+])('never calls a %s run waiting over a request nobody answered, as %s', async (status) => {
+  runStatus = status
+  const unknownEffects = { state: 'counted' as const, value: 1 }
+  recovery = describeRecoveryState({
+    ...nothingWaiting,
+    status,
+    counters: { ...nothingWaiting.counters, unknownEffects }
+  })
+  await openRun()
+  expect(document.querySelector('.run-recovery')?.textContent).toBe(
+    'Requests with an unknown result: 1'
+  )
+})
+
+it('names a workspace by its folder or its project, never by an ID', async () => {
+  const inFolder = { workspaceIds: ['folder:5f0c1f0e-7a54-4e0b-9d58-0c0b0f5b8a11'], held: true }
+  const inWorktree = { workspaceIds: ['worktree:host::/work/fix-parser'], held: true }
   recovery = state([
-    { cause: 'from_a_newer_host', text: 'A lock is held.', blocked: waiting.items[2]!.blocked }
+    { id: 'one', scope: inFolder },
+    { id: 'two', scope: inWorktree }
   ])
   await openRun()
-  expect(shown()).toContain('A lock is held.')
+  expect(shown()).toContain('Other work is kept out of Service.')
+  expect(shown()).toContain('Other work is kept out of fix-parser.')
+  expect(shown()).not.toContain('5f0c1f0e')
+})
+
+it('says how a retried check ended, in place of what waited', async () => {
+  const cutOff = { cause: 'check_interrupted', blocked: {} }
+  recovery = state([cutOff])
+  await openRun()
+  recovery = state([{ ...cutOff, cause: 'check_unreported' }], 5)
+  const text = 'The check ran again and did not pass.'
+  actionResult = () => ({ status: 'applied', checkResult: 'failed', text, recovery })
+  button('Run the check again').click()
+
+  await vi.waitFor(() => expect(shown()).toContain(text))
+  expect(shown()).toContain("The stage's agent has not been told.")
+  expect(button('Run the check again').disabled).toBe(false)
+})
+
+it('leaves stopping to the computer that runs the work, also while nothing waits', async () => {
+  recovery = state([])
+  stopBlock = 'owner-computer-only'
+  await openRun()
   expect(shown()).toContain('Stop this run from the computer it runs on.')
   expect(find('Stop pipeline')).toBeUndefined()
+})
+
+it('uses the words of a newer host', async () => {
+  recovery = state([{ cause: 'from_a_newer_host', text: 'A lock is held.' }])
+  await openRun()
+  expect(shown()).toContain('A lock is held.')
+  expect(find('Stop pipeline')).toBeDefined()
 })
 
 it('says when the host cannot explain a waiting run, and never asks it to', async () => {

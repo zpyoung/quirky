@@ -330,7 +330,8 @@ export async function dispatchPipelineTools(
           opened.runs,
           projectKey,
           runId,
-          deps.recovery
+          deps.recovery,
+          'tool'
         )
         const detail = withStageCompletions(history.getRunDetail(projectKey, runId), run)
         return {
@@ -458,7 +459,14 @@ export async function dispatchPipelineTools(
           ? { ok: false, code: 'use_runs_stop', message: 'Use runs_stop to stop this run.' }
           : {
               ok: true,
-              value: await recoverRunFromRequest(context, opened, projectKey, args, deps.recovery)
+              value: await recoverRunFromRequest(
+                context,
+                opened,
+                projectKey,
+                args,
+                deps.recovery,
+                'tool'
+              )
             }
       default:
         return { ok: false, code: 'unknown_tool', message: `Unknown tool: ${String(req.name)}` }

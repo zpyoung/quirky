@@ -65,12 +65,17 @@ type Press = {
   item: RecoveryItem
   action?: 'reconcile' | 'cancel' | 'retry'
   caller?: PluginCaller
+  /** A command line on a paired computer, which the host sees as that paired device. */
+  viaTool?: boolean
 }
 
-async function press(host: PluginRecoveryHost, { item, action = 'reconcile', caller }: Press) {
+async function press(
+  host: PluginRecoveryHost,
+  { item, action = 'reconcile', caller, viaTool = caller?.kind === 'local-cli' }: Press
+) {
   const payload = { runId: runIdOf(host), itemId: item.id, version: item.version, action }
   return outcome.parse(
-    caller?.kind === 'local-cli'
+    viaTool
       ? await callTool(host, 'runs_recover', payload, caller)
       : await host.invoke(
           'pipelines',
@@ -237,15 +242,25 @@ it('lets a person retry a check the host cut off, and nobody else', async () => 
   expect(item).toMatchObject({ cause: 'check_interrupted', uncertainty: 'outcome-unknown' })
   const before = onlyRun(host, projectKey)
 
-  for (const [action, caller] of [
-    ['retry', CLI],
-    ['cancel', PHONE]
+  for (const refused of [
+    { action: 'retry', caller: CLI },
+    { action: 'retry', caller: PHONE, viaTool: true },
+    { action: 'cancel', caller: PHONE }
   ] as const) {
-    expect(await press(host, { item, action, caller })).toMatchObject({
+    expect(await press(host, { item, ...refused })).toMatchObject({
       status: 'refused',
       reason: 'not-permitted'
     })
   }
+  const seenByPairedTool = z
+    .object({ recovery: recoveryState })
+    .parse(await callTool(host, 'runs_get', { runId: before.runId }, PHONE)).recovery
+  expect(seenByPairedTool.items[0]?.actions).toMatchObject([
+    { action: 'inspect', available: true },
+    { action: 'reconcile', reason: 'nothing-to-check' },
+    { action: 'cancel', available: true, reason: 'use-runs-stop' },
+    { action: 'retry', available: false, reason: 'person-only' }
+  ])
   const avatar: PluginCaller = { kind: 'avatar', subject: 'avatar' }
   await expect(callTool(host, 'runs_recover', {}, avatar)).rejects.toThrow('scope_denied')
   const { recovery } = z

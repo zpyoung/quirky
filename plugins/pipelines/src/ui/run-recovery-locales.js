@@ -9,6 +9,7 @@ const RECOVERY_LOCALES = {
     reconcile: 'Check again',
     retry: 'Run the check again',
     changed: 'This has already changed. Showing the current state.',
+    stopElsewhere: 'Stop this run from the computer it runs on.',
     unheard: "Quirky didn't hear whether that worked. Check the state shown here.",
     stale: 'Last updated {time}. This may be out of date.',
     noAccess: 'You no longer have access to this run.',
@@ -75,18 +76,24 @@ const RECOVERY_LOCALES = {
         'Esta etapa espera una respuesta y Quirky no puede leer quién tiene la pregunta.',
       check_running: 'La comprobación de esta etapa está en curso.',
       check_interrupted: 'La comprobación de esta etapa se detuvo antes de guardar un resultado.',
+      check_unreported:
+        'Una persona repitió la comprobación de esta etapa y no se superó. Su agente no lo sabe.',
       workspace_release_pending:
         'Esta ejecución terminó, pero su espacio de trabajo sigue reservado.'
     },
     reasons: {
       'needs-proof':
         'Podría iniciarse un segundo agente. Quirky necesita pruebas de que el primero no está trabajando.',
-      'nothing-to-check': 'No hay nada que Quirky pueda volver a comprobar.',
-      'owner-computer-only': 'Detén esta ejecución desde el ordenador donde se ejecuta.'
+      'nothing-to-check': 'No hay nada que Quirky pueda volver a comprobar.'
     },
     applied: {
       reconcile: 'Quirky lo comprobó de nuevo. Se muestra el estado actual.',
-      retry: 'Quirky repitió la comprobación. Se muestra el estado actual.'
+      retry: 'Quirky repitió la comprobación. Se muestra el estado actual.',
+      passed: 'La comprobación se superó. Se muestra el estado actual.',
+      failed: 'La comprobación se repitió y no se superó.',
+      'check-error': 'La comprobación se repitió y no pudo terminar.',
+      'stale-discarded':
+        'La ejecución o su workstream cambió, así que no se guardó ningún resultado.'
     },
     refused: {
       'wrong-scope': 'Este trabajo no está en este proyecto.',
@@ -100,6 +107,7 @@ const RECOVERY_LOCALES = {
     reconcile: 'Comprobar de nuevo',
     retry: 'Repetir la comprobación',
     changed: 'Esto ya ha cambiado. Se muestra el estado actual.',
+    stopElsewhere: 'Detén esta ejecución desde el ordenador donde se ejecuta.',
     unheard: 'Quirky no supo si funcionó. Revisa el estado que se muestra aquí.',
     stale: 'Última actualización: {time}. Puede no estar al día.',
     noAccess: 'Ya no tienes acceso a esta ejecución.',
@@ -167,18 +175,24 @@ const RECOVERY_LOCALES = {
       check_running: 'La vérification de cette étape est en cours.',
       check_interrupted:
         "La vérification de cette étape s'est arrêtée avant d'enregistrer un résultat.",
+      check_unreported:
+        "Une personne a relancé la vérification de cette étape, sans succès. L'agent de l'étape n'en a pas été informé.",
       workspace_release_pending:
         'Cette exécution est terminée, mais son espace de travail est toujours réservé.'
     },
     reasons: {
       'needs-proof':
         "Un second agent pourrait démarrer. Quirky a besoin d'une preuve que le premier n'est pas au travail.",
-      'nothing-to-check': "Il n'y a rien que Quirky puisse vérifier à nouveau.",
-      'owner-computer-only': "Arrêtez cette exécution depuis l'ordinateur où elle tourne."
+      'nothing-to-check': "Il n'y a rien que Quirky puisse vérifier à nouveau."
     },
     applied: {
       reconcile: "Quirky a vérifié à nouveau. Voici l'état actuel.",
-      retry: "Quirky a relancé la vérification. Voici l'état actuel."
+      retry: "Quirky a relancé la vérification. Voici l'état actuel.",
+      passed: "La vérification a réussi. Voici l'état actuel.",
+      failed: 'La vérification a été relancée et a échoué.',
+      'check-error': "La vérification a été relancée et n'a pas pu se terminer.",
+      'stale-discarded':
+        "L'exécution ou son workstream a changé, donc aucun résultat n'a été enregistré."
     },
     refused: {
       'wrong-scope': "Ce travail n'est pas dans ce projet.",
@@ -192,6 +206,7 @@ const RECOVERY_LOCALES = {
     reconcile: 'Vérifier à nouveau',
     retry: 'Relancer la vérification',
     changed: "Cela a déjà changé. Voici l'état actuel.",
+    stopElsewhere: "Arrêtez cette exécution depuis l'ordinateur où elle tourne.",
     unheard: "Quirky ne sait pas si cela a fonctionné. Vérifiez l'état affiché ici.",
     stale: 'Dernière mise à jour : {time}. Ces informations sont peut-être dépassées.',
     noAccess: "Vous n'avez plus accès à cette exécution.",
@@ -256,17 +271,22 @@ const RECOVERY_LOCALES = {
         'このステージは回答を待っていますが、質問が誰にあるか Quirky は読み取れません。',
       check_running: 'このステージのチェックを実行中です。',
       check_interrupted: 'このステージのチェックは結果を保存する前に止まりました。',
+      check_unreported:
+        'このステージのチェックは人が再実行しましたが、合格しませんでした。担当エージェントには伝わっていません。',
       workspace_release_pending: 'この実行は終了しましたが、ワークスペースはまだ確保されています。'
     },
     reasons: {
       'needs-proof':
         '2 つ目のエージェントが開始する可能性があります。最初のエージェントが作業中でないという証拠が必要です。',
-      'nothing-to-check': 'Quirky が再確認できるものはありません。',
-      'owner-computer-only': 'この実行は、実行しているコンピューターから停止してください。'
+      'nothing-to-check': 'Quirky が再確認できるものはありません。'
     },
     applied: {
       reconcile: 'Quirky が再確認しました。現在の状態を表示しています。',
-      retry: 'Quirky がチェックを再実行しました。現在の状態を表示しています。'
+      retry: 'Quirky がチェックを再実行しました。現在の状態を表示しています。',
+      passed: 'チェックに合格しました。現在の状態を表示しています。',
+      failed: 'チェックを再実行しましたが、合格しませんでした。',
+      'check-error': 'チェックを再実行しましたが、完了できませんでした。',
+      'stale-discarded': '実行またはその workstream が変わったため、結果は保存されませんでした。'
     },
     refused: {
       'wrong-scope': 'この作業はこのプロジェクトにありません。',
@@ -280,6 +300,7 @@ const RECOVERY_LOCALES = {
     reconcile: '再確認',
     retry: 'チェックを再実行',
     changed: 'すでに変更されています。現在の状態を表示しています。',
+    stopElsewhere: 'この実行は、実行しているコンピューターから停止してください。',
     unheard: '実行できたか確認できませんでした。ここに表示されている状態を確認してください。',
     stale: '最終更新 {time}。最新でない可能性があります。',
     noAccess: 'この実行にアクセスできなくなりました。',
@@ -345,17 +366,22 @@ const RECOVERY_LOCALES = {
         '이 단계는 답변을 기다리고 있지만, 누가 질문을 가지고 있는지 읽을 수 없습니다.',
       check_running: '이 단계의 검사가 실행 중입니다.',
       check_interrupted: '이 단계의 검사가 결과를 저장하기 전에 중단되었습니다.',
+      check_unreported:
+        '사람이 이 단계의 검사를 다시 실행했지만 통과하지 못했습니다. 이 단계의 에이전트는 아직 이를 모릅니다.',
       workspace_release_pending: '이 실행은 끝났지만 작업 공간이 아직 점유되어 있습니다.'
     },
     reasons: {
       'needs-proof':
         '두 번째 에이전트가 시작될 수 있습니다. 첫 번째 에이전트가 작업 중이 아니라는 증거가 필요합니다.',
-      'nothing-to-check': 'Quirky가 다시 확인할 것이 없습니다.',
-      'owner-computer-only': '이 실행은 실행 중인 컴퓨터에서 중지하세요.'
+      'nothing-to-check': 'Quirky가 다시 확인할 것이 없습니다.'
     },
     applied: {
       reconcile: 'Quirky가 다시 확인했습니다. 현재 상태를 표시합니다.',
-      retry: 'Quirky가 검사를 다시 실행했습니다. 현재 상태를 표시합니다.'
+      retry: 'Quirky가 검사를 다시 실행했습니다. 현재 상태를 표시합니다.',
+      passed: '검사를 통과했습니다. 현재 상태를 표시합니다.',
+      failed: '검사를 다시 실행했지만 통과하지 못했습니다.',
+      'check-error': '검사를 다시 실행했지만 완료하지 못했습니다.',
+      'stale-discarded': '실행 또는 해당 workstream이 변경되어 결과가 저장되지 않았습니다.'
     },
     refused: {
       'wrong-scope': '이 작업은 이 프로젝트에 없습니다.',
@@ -369,6 +395,7 @@ const RECOVERY_LOCALES = {
     reconcile: '다시 확인',
     retry: '검사 다시 실행',
     changed: '이미 변경되었습니다. 현재 상태를 표시합니다.',
+    stopElsewhere: '이 실행은 실행 중인 컴퓨터에서 중지하세요.',
     unheard: '처리되었는지 확인하지 못했습니다. 여기에 표시된 상태를 확인하세요.',
     stale: '마지막 업데이트 {time}. 최신 상태가 아닐 수 있습니다.',
     noAccess: '이 실행에 더 이상 접근할 수 없습니다.',
@@ -428,16 +455,20 @@ const RECOVERY_LOCALES = {
       question_unreadable: '此阶段正在等待回答，但 Quirky 无法读取问题在谁手中。',
       check_running: '此阶段的检查正在运行。',
       check_interrupted: '此阶段的检查在保存结果之前停止了。',
+      check_unreported: '有人重新运行了此阶段的检查，但未通过。此阶段的代理尚未得知。',
       workspace_release_pending: '此次运行已结束，但其工作区仍被占用。'
     },
     reasons: {
       'needs-proof': '可能会启动第二个代理。Quirky 需要证据证明第一个代理没有在工作。',
-      'nothing-to-check': 'Quirky 没有可再次检查的内容。',
-      'owner-computer-only': '请在运行它的电脑上停止此次运行。'
+      'nothing-to-check': 'Quirky 没有可再次检查的内容。'
     },
     applied: {
       reconcile: 'Quirky 已再次检查。正在显示当前状态。',
-      retry: 'Quirky 已重新运行检查。正在显示当前状态。'
+      retry: 'Quirky 已重新运行检查。正在显示当前状态。',
+      passed: '检查已通过。正在显示当前状态。',
+      failed: '检查已重新运行，但未通过。',
+      'check-error': '检查已重新运行，但未能完成。',
+      'stale-discarded': '运行或其 workstream 已更改，因此未保存结果。'
     },
     refused: {
       'wrong-scope': '此工作不在此项目中。',
@@ -451,6 +482,7 @@ const RECOVERY_LOCALES = {
     reconcile: '再次检查',
     retry: '重新运行检查',
     changed: '此内容已更改。正在显示当前状态。',
+    stopElsewhere: '请在运行它的电脑上停止此次运行。',
     unheard: 'Quirky 未得知操作是否成功。请查看此处显示的状态。',
     stale: '上次更新于 {time}。内容可能已过时。',
     noAccess: '你已无权访问此次运行。',

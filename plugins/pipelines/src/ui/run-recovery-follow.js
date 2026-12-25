@@ -1,5 +1,5 @@
 import { pickRecoveryLocale } from './run-recovery-locales.js'
-import { recoveryOutcomeText, renderRunRecovery, stopElsewhereText } from './run-recovery-view.js'
+import { recoveryOutcomeText, renderRunRecovery } from './run-recovery-view.js'
 
 const RECOVERY_FOLLOW_MS = 10_000
 
@@ -29,6 +29,7 @@ export function followRunRecovery(panel) {
         el,
         lang,
         stageName: open.stageName,
+        workspaceName: panel.workspaceName,
         isBusy: isBusy(),
         onAct: (...args) => void act(...args)
       },
@@ -80,7 +81,7 @@ export function followRunRecovery(panel) {
   }
 
   /** Takes the state that came with the run's own detail. */
-  function accept({ projectKey, runId, recovery, stageName }) {
+  function accept({ projectKey, runId, recovery, stageName, stopBlock }) {
     const isSame = open?.runId === runId && open.projectKey === projectKey
     pass = null
     open = {
@@ -92,6 +93,7 @@ export function followRunRecovery(panel) {
       runId,
       recovery: recovery ?? null,
       stageName,
+      stopBlock,
       readAt: Date.now(),
       staleSince: null
     }
@@ -195,7 +197,8 @@ export function followRunRecovery(panel) {
     blocksControls: () => Boolean(open && (open.staleSince !== null || open.isActing)),
     /** Lets the host refuse a stop that was pressed on an older state. */
     seenRevision: () => (open?.recovery ? { expectedRevision: open.recovery.revision } : {}),
-    stopElsewhere: () => stopElsewhereText(lang, open?.recovery),
+    /** What a device reads in place of Stop, when only the computer that runs the work may stop it. */
+    stopElsewhere: () => (open?.stopBlock ? text.stopElsewhere : null),
     render: (status) =>
       !open
         ? null

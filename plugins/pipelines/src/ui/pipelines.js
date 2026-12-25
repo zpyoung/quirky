@@ -91,6 +91,7 @@ const runRecovery = followRunRecovery({
   invoke,
   isOpen: () => state.tab === 'history',
   isBusy: () => state.busy,
+  workspaceName,
   render,
   reload: async (runId) => {
     if (runId === state.selectedRunId) {
@@ -347,6 +348,7 @@ async function loadRunDetail(runId) {
     projectKey,
     runId,
     recovery: detail.recovery,
+    stopBlock: detail.stopBlock,
     stageName: (stageId) =>
       detail.stages.find((stage) => stage.stageId === stageId)?.name ?? stageId
   })
@@ -367,9 +369,10 @@ function closeRun(reason) {
   render()
 }
 
-function workspaceName() {
-  if (state.workspaceId.startsWith('worktree:')) {
-    return state.workspaceId.split('::').at(-1)?.split('/').findLast(Boolean) || 'Workspace'
+function workspaceName(workspaceId = state.workspaceId) {
+  // a long ID keeps only its end, so a folder is the kind to look for.
+  if (workspaceId && !workspaceId.startsWith('folder:')) {
+    return workspaceId.split('::').at(-1)?.split('/').findLast(Boolean) || 'Workspace'
   }
   return state.projects.find((p) => p.key === state.projectKey)?.label || 'Workspace'
 }

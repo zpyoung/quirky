@@ -174,6 +174,8 @@ In Run History, a running stage's open question shows who answers it next and it
 
 When a running run waits on a launch, a check, a question or a workspace release, Run History says why, when Quirky looks again and what is safe to do. `runs_get` returns the same as `recovery`, and `runs_recover` checks one item again. Who may do what is in [recovery guarantees](../../docs/reference/recovery-guarantees.md#what-an-operator-can-do).
 
+A check that a person ran again and that did not pass is one of those waits, because the stage's agent never hears its result. A run that isn't waiting shows at most how many of its requests were never answered.
+
 Task progress, saved commits and the conversation are listed apart, because recovering one says nothing about the others. A panel on a host with an older Pipelines says it can't explain the wait.
 
 ## Independent Build & Verification

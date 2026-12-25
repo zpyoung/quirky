@@ -187,7 +187,7 @@ export async function handlePanelAction(
         )
       }
       case 'run.recover':
-        return await recoverRunFromRequest(context, opened, projectKey, p, recovery)
+        return await recoverRunFromRequest(context, opened, projectKey, p, recovery, 'panel')
     }
   } catch (error) {
     // Only an error's message reaches the panel.

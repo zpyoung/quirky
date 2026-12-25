@@ -3,6 +3,7 @@ import { afterEach, expect, it } from 'vitest'
 import { BackgroundTickClock } from '../../plugins/pipelines/src/engine/background-tick-clock'
 import { describeRunRecovery } from '../../plugins/pipelines/src/engine/run-recovery-state'
 import { readStageWaitStatus } from '../../plugins/pipelines/src/engine/stage-wait-status'
+import { syncScopeEvents } from '../../plugins/pipelines/src/worker-scope-events'
 import {
   closeOneOffPipelineRuns,
   OneOffPipelineRun,
@@ -49,6 +50,15 @@ async function askedOwner() {
   return f
 }
 
+async function askedAboutPlan() {
+  const f = new OneOffPipelineRun()
+  await f.start({ gate: approval }, undefined, [
+    { id: 'plan', name: 'Plan', prompt: 'Plan it.', gate: approval }
+  ])
+  await f.engine.advanceStage(projectKey, { runId: f.runId, stageId: 'plan' })
+  return f
+}
+
 it('says nothing is waiting while the confirmed agent works', async () => {
   const f = new OneOffPipelineRun()
   await f.start({})
@@ -91,6 +101,18 @@ it('keeps a lost launch uncertain until the same launch is answered', async () =
 
   await f.tick()
   expect((await recoveryOf(f)).items).toEqual([])
+})
+
+it('keeps saying an agent may be at work after the run is stopped', async () => {
+  const f = await lostStart()
+  await f.engine.stopRun(projectKey, f.runId)
+
+  expect(await recoveryOf(f)).toMatchObject({
+    status: 'stopped',
+    items: [],
+    conversation: { state: 'unconfirmed', sessionId: null },
+    counters: { unknownEffects: { state: 'counted', value: 1 } }
+  })
 })
 
 it('reports a check that a restart cut off, and one still running, differently', async () => {
@@ -143,11 +165,7 @@ it.each([
 })
 
 it('counts an answer that arrives twice without moving the run, and never guesses for an old run', async () => {
-  const f = new OneOffPipelineRun()
-  await f.start({ gate: approval }, undefined, [
-    { id: 'plan', name: 'Plan', prompt: 'Plan it.', gate: approval }
-  ])
-  await f.engine.advanceStage(projectKey, { runId: f.runId, stageId: 'plan' })
+  const f = await askedAboutPlan()
   await f.answer('approve')
   const page = await f.scope.changes(projectKey, { limit: 100 })
   const answer = page.events.find(({ kind }) => kind === 'scope.decision.settled')
@@ -161,6 +179,22 @@ it('counts an answer that arrives twice without moving the run, and never guesse
   f.runs.commitRun(run, run.revision)
   await f.engine.handleScopeEvent(projectKey, answer!)
   expect((await recoveryOf(f)).counters.duplicateSignals).toEqual({ state: 'unknown' })
+})
+
+it('counts nothing when one answer is read twice at the same moment', async () => {
+  const f = await askedAboutPlan()
+  f.workstreams.settleDecision({
+    scopeId: f.run.scopeId,
+    decisionId: f.pendingDecision!.decisionId,
+    optionId: 'approve',
+    text: null,
+    settledBy: 'owner'
+  })
+  const deadline = Date.now() + 60_000
+  await Promise.all([0, 1].map(() => syncScopeEvents(projectKey, f, deadline)))
+
+  expect(f.run.stages.plan?.status).toBe('passed')
+  expect((await recoveryOf(f)).counters.duplicateSignals).toEqual({ state: 'counted', value: 0 })
 })
 
 it('never carries what a prompt, a note, a refusal or a question says, or the lease', async () => {

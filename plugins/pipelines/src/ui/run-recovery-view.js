@@ -4,10 +4,6 @@ import { fillText } from './test-commands-view.js'
 
 const recoveryTime = (at) => new Date(at).toLocaleString()
 
-function placeName(workspaceId) {
-  return workspaceId.split(/[/:]/).findLast(Boolean) || workspaceId
-}
-
 function waitedFor(lang, state) {
   const since = state.counters.blockedSince.value
   const minutes = Math.max(0, Math.floor((Date.parse(state.asOf) - Date.parse(since)) / 60_000))
@@ -15,7 +11,7 @@ function waitedFor(lang, state) {
   return new Intl.NumberFormat(lang, { style: 'unit', unit, unitDisplay: 'short' }).format(value)
 }
 
-function progressLines(text, state, stageName) {
+function progressLines(text, state, { stageName, workspaceName }) {
   const { taskProgress: progress, fileRecovery: files, conversation } = state
   return [
     fillText(text.progress, {
@@ -29,7 +25,7 @@ function progressLines(text, state, stageName) {
         : files.commits.map(({ workspaceId, head, changes, at }) =>
             fillText(text.files, {
               commit: head?.slice(0, 12) ?? text.unknown,
-              workspace: placeName(workspaceId),
+              workspace: workspaceName(workspaceId),
               changes: text[changes] ?? text.changesUnknown,
               time: recoveryTime(at)
             })
@@ -42,7 +38,7 @@ function progressLines(text, state, stageName) {
   ]
 }
 
-function timingLine(text, item) {
+function timingLine(text, item, workspaceName) {
   const { nextWake: wake, since, tries, scope } = item
   return [
     since ? fillText(text.since, { time: recoveryTime(since) }) : '',
@@ -52,7 +48,9 @@ function timingLine(text, item) {
     tries ? fillText(text.tries, tries) : '',
     scope.held
       ? scope.workspaceIds?.length
-        ? fillText(text.held, { workspace: scope.workspaceIds.map(placeName).join(', ') })
+        ? fillText(text.held, {
+            workspace: scope.workspaceIds.map((id) => workspaceName(id)).join(', ')
+          })
         : text.heldElsewhere
       : ''
   ]
@@ -72,22 +70,16 @@ function evidenceLines(lang, text, item) {
 }
 
 const PRESSED_HERE = ['reconcile', 'retry']
-const SAID_ELSEWHERE = [
-  'answer-in-needs-you',
-  'in-progress',
-  'not-offered',
-  'owner-computer-only',
-  'run-ended'
-]
+const SAID_ELSEWHERE = ['answer-in-needs-you', 'in-progress', 'not-offered', 'run-ended']
 
-function itemRow({ el, lang, text, isDisabled, onAct }, item) {
+function itemRow({ el, lang, text, isDisabled, onAct, workspaceName }, item) {
   const pressed = item.actions.filter(({ action }) => PRESSED_HERE.includes(action))
   const blocked = pressed.filter(
     ({ available, reason }) => !available && !SAID_ELSEWHERE.includes(reason)
   )
   return el('div', { className: 'run-recovery-item' }, [
     el('div', { text: text.causes[item.cause] ?? item.text }),
-    el('div', { text: timingLine(text, item) }),
+    el('div', { text: timingLine(text, item, workspaceName) }),
     ...evidenceLines(lang, text, item).map((line) =>
       el('div', { className: 'run-wait-id', text: line })
     ),
@@ -136,27 +128,19 @@ function counterLine(lang, text, state) {
     .join(' · ')
 }
 
-function needsExplaining({ items, omitted, counters }) {
-  return items.length > 0 || omitted > 0 || counters.unknownEffects.value > 0
+function needsExplaining({ items, omitted }) {
+  return items.length > 0 || omitted > 0
 }
 
-/** What a device reads in place of Stop, when only the computer that runs the work may stop it. */
-export function stopElsewhereText(lang, recovery) {
-  const reason = 'owner-computer-only'
-  const blocked = recovery?.items
-    .flatMap(({ actions }) => actions)
-    .find((action) => action.reason === reason)
-  return blocked ? (pickRecoveryLocale(lang).reasons[reason] ?? blocked.text) : null
-}
-
-/** Why a run waits and what can be done about it. Nothing at all when it isn't waiting. */
+/**
+ * Why a run waits and what can be done about it. One that isn't waiting shows at most how many of
+ * its requests were never answered.
+ */
 export function renderRunRecovery(view, { recovery, staleSince, notice, isActing }) {
-  const { el, lang, stageName } = view
+  const { el, lang } = view
   const text = pickRecoveryLocale(lang)
   const isWaiting = recovery && needsExplaining(recovery)
-  if (!isWaiting && !notice && staleSince === null) {
-    return []
-  }
+  const { unknownEffects } = recovery?.counters ?? {}
   const isDisabled = view.isBusy || isActing || staleSince !== null
   return [
     isWaiting ? el('strong', { text: text.title }) : null,
@@ -177,14 +161,21 @@ export function renderRunRecovery(view, { recovery, staleSince, notice, isActing
       : null,
     ...(isWaiting
       ? [
-          ...progressLines(text, recovery, stageName).map((line) => el('div', { text: line })),
+          ...progressLines(text, recovery, view).map((line) => el('div', { text: line })),
           ...recovery.items.map((item) => itemRow({ ...view, text, isDisabled }, item)),
           recovery.omitted > 0
             ? el('div', { text: fillText(text.omitted, { count: recovery.omitted }) })
             : null,
           el('div', { className: 'run-wait-id', text: counterLine(lang, text, recovery) })
         ]
-      : [])
+      : [
+          unknownEffects?.value > 0
+            ? el('div', {
+                className: 'run-wait-id',
+                text: fillText(text.unknownEffects, { value: unknownEffects.value })
+              })
+            : null
+        ])
   ].filter(Boolean)
 }
 
@@ -192,7 +183,7 @@ export function renderRunRecovery(view, { recovery, staleSince, notice, isActing
 export function recoveryOutcomeText(lang, action, outcome) {
   const text = pickRecoveryLocale(lang)
   if (outcome.status === 'applied') {
-    return text.applied[action] ?? outcome.text
+    return text.applied[outcome.checkResult] ?? text.applied[action] ?? outcome.text
   }
   return outcome.reason?.startsWith('stale-')
     ? text.changed

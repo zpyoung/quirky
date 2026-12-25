@@ -1,7 +1,7 @@
-import type { Invocation } from '@quirky/plugin-sdk'
 import {
   judgeRecoveryAction,
   recoveryRefusalText,
+  type RecoveryCheckResult,
   type RecoveryCommand,
   type RecoveryItem,
   type RecoveryOutcome,
@@ -14,7 +14,12 @@ import { syncScopeEvents } from '../worker-scope-events'
 import type { BackgroundTickClock } from './background-tick-clock'
 import type { PipelineEngine } from './pipeline-engine'
 import type { RunRecoveryGuard } from './run-recovery-guard'
-import { callerRecoveryBlock, describeRunRecovery, reportedStart } from './run-recovery-state'
+import {
+  callerRecoveryBlock,
+  describeRunRecovery,
+  reportedStart,
+  type RecoveryCaller
+} from './run-recovery-state'
 import type { PipelineRunRecord } from './run-state'
 import type { PipelineRunStore } from './run-store'
 import type { WorkstreamsScopePort } from './scope-port'
@@ -30,6 +35,13 @@ const APPLIED_TEXT = {
   cancel: 'This run is stopped.',
   retry: 'Quirky ran the check again. Showing the current state.'
 }
+const CHECK_RESULT_TEXT: Record<RecoveryCheckResult, string> = {
+  passed: 'The check passed. Showing the current state.',
+  failed: 'The check ran again and did not pass.',
+  'needs-approval': APPLIED_TEXT.retry,
+  'check-error': 'The check ran again and could not finish.',
+  'stale-discarded': 'The run or its workstream changed, so no result was saved.'
+}
 
 export type RunRecoveryCommand = RecoveryCommand & {
   runId: string
@@ -42,7 +54,7 @@ export type RunRecoveryDeps = {
   scope: WorkstreamsScopePort
   clock: BackgroundTickClock
   guard: RunRecoveryGuard
-  caller: Invocation['kind'] | undefined
+  caller: RecoveryCaller
 }
 
 type Judged =
@@ -87,23 +99,28 @@ function holdsScope(run: PipelineRunRecord, fetched: ScopeGetResult): boolean {
   )
 }
 
-async function retryCheck(engine: PipelineEngine, run: PipelineRunRecord): Promise<void> {
+async function retryCheck(
+  engine: PipelineEngine,
+  run: PipelineRunRecord
+): Promise<RecoveryCheckResult> {
   const stageId = run.currentStageId!
   const state = run.stages[stageId]!
-  await engine.advanceStage(run.projectKey, {
+  const { outcome } = await engine.advanceStage(run.projectKey, {
     runId: run.runId,
     stageId,
     handoffNote: state.handoffNote ?? undefined,
     handoffId: reportedStart(state),
-    expectedRevision: run.revision
+    expectedRevision: run.revision,
+    askedByPerson: true
   })
+  return outcome
 }
 
 async function dispatch(
   { runs, engine, scope }: RunRecoveryDeps,
   { item, run }: Extract<Judged, { ok: true }>,
   memberKey: string | undefined
-): Promise<void> {
+): Promise<RecoveryCheckResult | void> {
   if (item.subject.kind === 'stage-check') {
     return retryCheck(engine, run)
   }
@@ -138,40 +155,42 @@ function engineRefusal(error: unknown): RecoveryRefusal {
   return REFUSED_BY_ENGINE[code]!
 }
 
+type Attempted = { refusal: RecoveryRefusal | null; checkResult?: RecoveryCheckResult }
+
 async function act(
   deps: RunRecoveryDeps,
   projectKey: string,
   command: RunRecoveryCommand
-): Promise<RecoveryRefusal | null> {
+): Promise<Attempted> {
   const { guard, scope } = deps
   const { runId, itemId } = command
   const first = judge(deps, projectKey, command)
   if (!first.ok) {
-    return first.reason
+    return { refusal: first.reason }
   }
   if (guard.wasJustTried(runId, itemId, Date.now())) {
-    return 'recently-tried'
+    return { refusal: 'recently-tried' }
   }
   const fetched = await withinScopeSyncDeadline(Date.now() + REACH_MS, () =>
     scope.get(projectKey, first.run.scopeId)
   ).catch(() => null)
   if (!fetched) {
-    return 'owner-unreachable'
+    return { refusal: 'owner-unreachable' }
   }
   const judged = judge(deps, projectKey, command)
   if (!judged.ok) {
-    return judged.reason
+    return { refusal: judged.reason }
   }
   if (needsLiveScope(judged.item) && !holdsScope(judged.run, fetched)) {
-    return 'lease-lost'
+    return { refusal: 'lease-lost' }
   }
   guard.noteTry(runId, itemId, Date.now())
   const memberKey = fetched.found ? fetched.snapshot.members[0]?.memberKey : undefined
   try {
-    await dispatch(deps, judged, memberKey)
-    return null
+    const checkResult = await dispatch(deps, judged, memberKey)
+    return checkResult ? { refusal: null, checkResult } : { refusal: null }
   } catch (error) {
-    return engineRefusal(error)
+    return { refusal: engineRefusal(error) }
   }
 }
 
@@ -199,21 +218,26 @@ export async function recoverRun(
   command: RunRecoveryCommand
 ): Promise<RecoveryOutcome> {
   const { action, runId } = command
-  let refusal: RecoveryRefusal | null
+  let attempted: Attempted
   if (callerRecoveryBlock(deps.caller, action)) {
-    refusal = 'not-permitted'
+    attempted = { refusal: 'not-permitted' }
   } else if (action === 'cancel') {
-    refusal = await cancel(deps, projectKey, command)
+    attempted = { refusal: await cancel(deps, projectKey, command) }
   } else {
     const held = await deps.guard.hold(projectKey, runId, () => act(deps, projectKey, command))
-    refusal = held ? held.value : (judgedRefusal(deps, projectKey, command) ?? 'in-progress')
+    attempted = held?.value ?? {
+      refusal: judgedRefusal(deps, projectKey, command) ?? 'in-progress'
+    }
   }
+  const { refusal, checkResult } = attempted
   const wait = await readStageWaitStatus(deps.scope, deps.runs.getRun(projectKey, runId))
   const run = deps.runs.getRun(projectKey, runId)
   const recovery = run && describe(deps, run, wait)
   return refusal
     ? { status: 'refused', reason: refusal, text: recoveryRefusalText(refusal), recovery }
-    : { status: 'applied', text: APPLIED_TEXT[action], recovery }
+    : checkResult
+      ? { status: 'applied', checkResult, text: CHECK_RESULT_TEXT[checkResult], recovery }
+      : { status: 'applied', text: APPLIED_TEXT[action], recovery }
 }
 
 /** Something stale stays stale, however busy the run is. */

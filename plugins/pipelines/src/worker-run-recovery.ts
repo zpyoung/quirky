@@ -1,10 +1,18 @@
 import type { Context } from '@quirky/plugin-sdk'
-import type { RecoveryOutcome, RecoveryState } from '@quirky/plugin-sdk/recovery-state'
+import type {
+  RecoveryBlock,
+  RecoveryOutcome,
+  RecoveryState
+} from '@quirky/plugin-sdk/recovery-state'
 import { z } from 'zod'
 import { BackgroundTickClock } from './engine/background-tick-clock'
 import { recoverRun } from './engine/run-recovery-actions'
 import { RunRecoveryGuard } from './engine/run-recovery-guard'
-import { describeRunRecovery } from './engine/run-recovery-state'
+import {
+  callerRecoveryBlock,
+  describeRunRecovery,
+  type RecoveryCaller
+} from './engine/run-recovery-state'
 import type { PipelineRunRecord } from './engine/run-state'
 import type { PipelineRunStore } from './engine/run-store'
 import { createRequestScopePort } from './engine/scope-port'
@@ -17,13 +25,30 @@ export class RunRecoveryMemory {
   readonly guard = new RunRecoveryGuard()
 }
 
+type EntryPoint = 'panel' | 'tool'
+
+/** A command line on a paired computer is a paired device too, so the entry point says more. */
+function recoveryCaller({ invocation }: Context, entry: EntryPoint): RecoveryCaller {
+  const kind = invocation?.kind
+  if (kind !== 'desktop' && kind !== 'paired-device' && kind !== 'local-cli') {
+    return 'reader'
+  }
+  return entry === 'tool' || kind === 'local-cli' ? 'tool' : kind
+}
+
+/** Why this panel can't stop a run, whether or not that run is waiting. */
+export function panelStopBlock(context: Context): RecoveryBlock | null {
+  return callerRecoveryBlock(recoveryCaller(context, 'panel'), 'cancel') ?? null
+}
+
 /** One run, who its question waits on and why it waits, all as saved after that question was read. */
 export async function readRunRecovery(
   context: Context,
   runs: PipelineRunStore,
   projectKey: string,
   runId: string,
-  { clock }: RunRecoveryMemory
+  { clock }: RunRecoveryMemory,
+  entry: EntryPoint
 ): Promise<{
   run: PipelineRunRecord | null
   wait: StageWait | null
@@ -40,7 +65,7 @@ export async function readRunRecovery(
     recovery:
       run &&
       describeRunRecovery(runs, run, {
-        caller: context.invocation?.kind,
+        caller: recoveryCaller(context, entry),
         wait: read,
         clock,
         nowMs: Date.now()
@@ -61,10 +86,11 @@ export function recoverRunFromRequest(
   opened: OpenedPluginContext,
   projectKey: string,
   rawInput: unknown,
-  { clock, guard }: RunRecoveryMemory
+  { clock, guard }: RunRecoveryMemory,
+  entry: EntryPoint
 ): Promise<RecoveryOutcome> {
   const command = recoverRequest.parse(rawInput)
   const { engine, scope } = buildRuntimeCoordinators(context, opened)
-  const caller = context.invocation?.kind
+  const caller = recoveryCaller(context, entry)
   return recoverRun({ runs: opened.runs, engine, scope, clock, guard, caller }, projectKey, command)
 }

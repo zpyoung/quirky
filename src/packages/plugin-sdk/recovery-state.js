@@ -27,6 +27,8 @@ const CAUSE_TEXT = {
     "This stage is waiting for an answer, and Quirky can't read who has the question.",
   check_running: "This stage's check is running.",
   check_interrupted: "This stage's check stopped before it saved a result.",
+  check_unreported:
+    "A person ran this stage's check again and it did not pass. The stage's agent has not been told.",
   workspace_release_pending: 'This run ended, but its workspace is still held.',
   child_not_started: 'A required child task has not started.',
   child_running: 'A required child task is still running.',

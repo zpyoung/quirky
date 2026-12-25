@@ -14,7 +14,7 @@ import {
 } from './worker-providers'
 import { reportRunChanges } from './worker-live-runs'
 import { handlePanelAction } from './worker-panel-actions'
-import { readRunRecovery, RunRecoveryMemory } from './worker-run-recovery'
+import { panelStopBlock, readRunRecovery, RunRecoveryMemory } from './worker-run-recovery'
 import { dispatchPipelineTools } from './worker-tools'
 import { readReplayPanel } from './worker-replay-settings'
 import { readTestCommandPreview } from './worker-test-commands'
@@ -175,7 +175,7 @@ async function handlePanelRead(context: Context, rawInput: unknown) {
     }
     if (input.view === 'run-recovery') {
       const runId = z.string().parse(input.runId)
-      const read = await readRunRecovery(context, runs, projectKey, runId, recovery)
+      const read = await readRunRecovery(context, runs, projectKey, runId, recovery, 'panel')
       return { recovery: read.recovery }
     }
     if (input.view === 'run-detail') {
@@ -188,7 +188,8 @@ async function handlePanelRead(context: Context, rawInput: unknown) {
         runs,
         projectKey,
         input.runId,
-        recovery
+        recovery,
+        'panel'
       )
       const detail = withStageCompletions(history.getRunDetail(projectKey, input.runId), run)
       return (
@@ -198,6 +199,7 @@ async function handlePanelRead(context: Context, rawInput: unknown) {
           handoffs: runs.replay.handoffs(projectKey, input.runId),
           wait,
           recovery: read.recovery,
+          stopBlock: panelStopBlock(context),
           stages: detail.stages.map((stage) => ({
             ...stage,
             advice: stageAdviceSummary(run, stage.stageId)

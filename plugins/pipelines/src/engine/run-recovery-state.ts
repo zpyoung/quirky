@@ -1,4 +1,3 @@
-import type { Invocation } from '@quirky/plugin-sdk'
 import {
   describeRecoveryState,
   type RecoveryAction,
@@ -15,18 +14,18 @@ import { sha256Hex } from '../store/pipelines-db'
 import type { BackgroundTickClock } from './background-tick-clock'
 import type { PipelineRunRecord, StageRunState } from './run-state'
 import type { PipelineRunStore } from './run-store'
-import { isStageCheckRunning } from './stage-advance'
-import { provesUnansweredStart } from './stage-handoff-late-results'
+import { isStageAgentUnproven, isStageCheckRunning } from './stage-advance'
 import { STAGE_LAUNCH, unresolvedStageLaunch } from './stage-launch-intent'
 import type { StageWaitRead } from './stage-wait-status'
 import { isUnnamedSession, START_ASK_LIMIT } from './unconfirmed-start'
 
-type CallerKind = Invocation['kind'] | undefined
+/** Who asks. An agent tool can't prove that a person called it, whichever computer it came from. */
+export type RecoveryCaller = 'desktop' | 'paired-device' | 'tool' | 'reader'
 type ChangingAction = Exclude<RecoveryAction, 'inspect'>
 type Blocks = RecoveryItemDraft['blocked']
 
 export type RunRecoverySources = {
-  caller: CallerKind
+  caller: RecoveryCaller
   wait: StageWaitRead
   clock: BackgroundTickClock
   nowMs: number
@@ -40,29 +39,24 @@ type CurrentStage = {
   sources: RunRecoverySources
 }
 
-const CALLER_BLOCKS: Partial<Record<NonNullable<CallerKind>, Blocks>> = {
+const CALLER_BLOCKS: Record<RecoveryCaller, Blocks> = {
   desktop: {},
   'paired-device': { cancel: 'owner-computer-only' },
-  'local-cli': { cancel: 'use-runs-stop', retry: 'person-only' }
-}
-const READER_BLOCKS: Blocks = {
-  reconcile: 'read-only',
-  cancel: 'read-only',
-  retry: 'read-only'
+  tool: { cancel: 'use-runs-stop', retry: 'person-only' },
+  reader: { reconcile: 'read-only', cancel: 'read-only', retry: 'read-only' }
 }
 
 /** Why this caller can never take an action, whatever the run's state. */
 export function callerRecoveryBlock(
-  caller: CallerKind,
+  caller: RecoveryCaller,
   action: ChangingAction
 ): RecoveryBlock | undefined {
-  return ((caller && CALLER_BLOCKS[caller]) ?? READER_BLOCKS)[action]
+  return CALLER_BLOCKS[caller][action]
 }
 
-function blocksFor(caller: CallerKind, blocked: Blocks): Blocks {
-  const allowed = caller && CALLER_BLOCKS[caller]
-  // what the work itself rules out says more than who is asking.
-  return allowed ? { ...allowed, ...blocked } : READER_BLOCKS
+function blocksFor(caller: RecoveryCaller, blocked: Blocks): Blocks {
+  // what the work itself rules out says more than who is asking, unless they may only read.
+  return caller === 'reader' ? CALLER_BLOCKS.reader : { ...CALLER_BLOCKS[caller], ...blocked }
 }
 
 /** Changes whenever the item does. The basis leaves out what only a slow workstream read can move. */
@@ -80,7 +74,7 @@ type ItemFacts = Pick<RecoveryItemDraft, 'id' | 'cause' | 'subject' | 'nextWake'
 
 function item(
   run: PipelineRunRecord,
-  caller: CallerKind,
+  caller: RecoveryCaller,
   { basis, ...facts }: ItemFacts
 ): RecoveryItemDraft {
   return {
@@ -180,27 +174,45 @@ function questionItem({ run, stage, state, sources }: CurrentStage): RecoveryIte
   })
 }
 
+/** A check a person asked for that settled nothing, on a stage no later agent has taken up. */
+function unreportedCheckAt(
+  run: PipelineRunRecord,
+  stage: PipelineStage,
+  { status, sessions, unreportedCheck: check }: StageRunState
+): string | null {
+  const isOpen = status === 'open' || status === 'in-round'
+  const isAgentDue = run.oneOff !== null && oneOffStageAgentRole(run, stage) !== null
+  return check && isOpen && !isAgentDue && check.sessions === sessions.length ? check.at : null
+}
+
 function checkItem({ runs, run, stage, state, sources }: CurrentStage): RecoveryItemDraft | null {
-  if (state.status !== 'checking-gate') {
+  const unreportedAt = unreportedCheckAt(run, stage, state)
+  if (state.status !== 'checking-gate' && unreportedAt === null) {
     return null
   }
-  const isRunning = isStageCheckRunning(run.projectKey, run.runId)
+  const isRunning =
+    state.status === 'checking-gate' && isStageCheckRunning(run.projectKey, run.runId)
   // the engine refuses the same retry, since a second agent could be at work.
-  const isAgentUnproven =
-    run.oneOff !== null &&
-    unresolvedStageLaunch(runs, run, stage.id) !== null &&
-    !provesUnansweredStart(state, reportedStart(state))
+  const isAgentUnproven = isStageAgentUnproven(runs, run, {
+    stageId: stage.id,
+    handoffId: reportedStart(state)
+  })
+  const cause = isRunning
+    ? 'check_running'
+    : unreportedAt === null
+      ? 'check_interrupted'
+      : 'check_unreported'
   return item(run, sources.caller, {
     id: `check:${stage.id}:${state.attempts}`,
-    basis: ['check', isRunning],
-    cause: isRunning ? 'check_running' : 'check_interrupted',
+    basis: ['check', cause],
+    cause,
     subject: { kind: 'stage-check', id: stage.id },
     attempt: state.attempts + 1,
-    since: run.updatedAt,
-    uncertainty: isRunning ? 'none' : 'outcome-unknown',
+    since: unreportedAt ?? run.updatedAt,
+    uncertainty: cause === 'check_interrupted' ? 'outcome-unknown' : 'none',
     nextWake: { kind: 'none' },
     retryPolicy: 'person',
-    evidence: [{ kind: 'check-result', id: null, state: 'missing' }],
+    evidence: unreportedAt === null ? [{ kind: 'check-result', id: null, state: 'missing' }] : [],
     blocked: isRunning
       ? { reconcile: 'in-progress', retry: 'in-progress' }
       : {
@@ -337,7 +349,8 @@ function conversationOf(
     return { state: 'not-tracked', sessionId: null }
   }
   const stageId = run.currentStageId
-  if (run.status === 'running' && stageId && unresolvedStageLaunch(runs, run, stageId)) {
+  // ending a run doesn't answer its launch, so an agent may still have the conversation.
+  if (stageId && unresolvedStageLaunch(runs, run, stageId)) {
     return { state: 'unconfirmed', sessionId: null }
   }
   const last = run.definition.stages.flatMap(({ id }) => run.stages[id]?.sessions ?? []).at(-1)

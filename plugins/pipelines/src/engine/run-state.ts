@@ -293,6 +293,8 @@ export type StageRunState = {
   abandonedStarts?: number
   /** The failed attempt after which the running session was left to go on. */
   keptSession?: { attempts: number; requested: HandoffPolicy; reason: string }
+  /** The newest check, when a person asked for it. The sessions there were then haven't heard its result. */
+  unreportedCheck?: { at: string; sessions: number }
   /** Progress advice after each failed attempt, oldest first; absent unless the stage asks for it. */
   referee?: RefereeRecord[]
 }
