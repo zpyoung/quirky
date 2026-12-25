@@ -186,6 +186,8 @@ export function assessExposure(input: {
   /** `promotedAt` of the deployment's state. */
   promotedAt: unknown
   selection: unknown
+  /** Digest in use now. Null is unknown, which also refuses. */
+  providers: string | null
   cohort: TaskCohort | null
   now: number
 }): ExposureDecision {
@@ -207,7 +209,7 @@ export function assessExposure(input: {
   const evaluators = z.array(actorSchema).min(1).safeParse(input.evaluators)
   const selection = selectionStateSchema.safeParse(input.selection)
   const evidenceAt = epochMsSchema.safeParse(input.evidenceAt)
-  const { phase, cohort, now } = input
+  const { phase, providers, cohort, now } = input
   const isPromoted = phase === 'promoted'
   // a promotion outlasts the approvals it was recorded under; a trial needs them the whole time
   const approvedAt = epochMsSchema.safeParse(isPromoted ? input.promotedAt : now)
@@ -251,6 +253,9 @@ export function assessExposure(input: {
       ? []
       : [decisionReason(key === null ? 'cohort_unknown' : 'cohort_mismatch', key)]),
     ...(isPromoted || now < record.exposure.endsAt ? [] : [decisionReason('exposure_ended')]),
+    ...(providers === record.stopRules.providers
+      ? []
+      : [decisionReason(providers === null ? 'provider_unknown' : 'provider_drift', providers)]),
     ...capabilityProblems(record),
     ...grantProblems(grants)
   ]

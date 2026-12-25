@@ -607,6 +607,7 @@ describe('promoting', () => {
           ...trial.state,
           killSwitch: false,
           projectOptedOut: false,
+          providers: trial.owner.providers,
           cohort: deployment.cohort,
           now: trial.at
         })
@@ -708,6 +709,18 @@ describe('promoting', () => {
     trial.send({ type: 'rollback', actor, selection: trial.selection })
     expect(approveRoute(trial.state, terms, null)).toMatchObject(refusal)
     expect(reopenApprovedRoute(stored, trial.state)).toMatchObject(refusal)
+  })
+
+  it('ends a promotion when its providers change, but not while they are unknown', () => {
+    const trial = new Trial().finish()
+    trial.apply(trial.promote().command)
+    trial.send({ type: 'check', ...trial.owner, providers: null })
+    expect(trial.state.phase).toBe('promoted')
+    const { command } = trial.send({ type: 'check', ...trial.owner, providers: sha('9') })
+    expect(command?.next.active).toEqual(PRIOR)
+    expect(codesOf(trial.state.reasons)).toContain('provider_drift')
+    trial.apply(command)
+    expect(trial.state.phase).toBe('rolled-back')
   })
 
   it('rolls back a promotion when a failure is confirmed later', () => {

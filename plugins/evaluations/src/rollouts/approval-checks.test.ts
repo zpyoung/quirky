@@ -8,6 +8,7 @@ import {
   deployment,
   GRACE,
   PRIOR,
+  PROVIDERS,
   selection,
   sha,
   START
@@ -105,6 +106,7 @@ describe('live exposure gate', () => {
     evidenceAt: START - GRACE,
     promotedAt: null,
     selection: { ...selection, trialDeploymentId: deployment.id },
+    providers: PROVIDERS,
     cohort: COHORT,
     now: START
   }
@@ -128,6 +130,8 @@ describe('live exposure gate', () => {
     expect(reasons({ approvals: [review] })).toEqual(['owner_approval_missing'])
     expect(reasons({ now: owner.expiresAt })).toContain('approval_expired')
     expect(reasons({ evidenceAt: START })).toContain('approval_before_evidence')
+    expect(reasons({ providers: sha('9') })).toEqual(['provider_drift'])
+    expect(reasons({ providers: null })).toEqual(['provider_unknown'])
   })
 
   it('judges a promotion by the approvals that were valid when it was recorded', () => {
@@ -147,6 +151,7 @@ describe('live exposure gate', () => {
       'owner_approval_missing'
     )
     expect(reasons({ ...promotion, promotedAt: null })).toEqual(['record_unreadable'])
+    expect(reasons({ ...promotion, providers: sha('9') })).toEqual(['provider_drift'])
     expect(reasons({ ...promotion, killSwitch: true })).toEqual(['kill_switch'])
     expect(reasons({ ...promotion, selection })).toEqual(['candidate_not_selected'])
   })

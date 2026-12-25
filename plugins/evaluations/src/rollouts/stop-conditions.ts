@@ -4,7 +4,7 @@ import { liveEffects, mandatoryProblems, type CohortEvidence } from './cohort-ev
 import { usageProblems, type DeploymentUsage } from './deployment-budget'
 import type { Deployment, DeploymentPhase, SelectionState } from './deployment-record'
 
-/** What the outcomes alone can stop. Missing and drifted evidence only matters during the trial. */
+/** What the outcomes alone can stop. Missing and drifted outcomes only matter during the trial. */
 export function evidenceStopReasons(
   deployment: Deployment,
   phase: DeploymentPhase,
@@ -42,17 +42,12 @@ export function evidenceStopReasons(
 function ownerStopReasons(input: {
   deployment: Deployment
   usage: DeploymentUsage | null
-  /** Digest in use now. Null is unknown: it excludes new runs but shows no drift. */
-  providers: string | null
   selection: SelectionState
   now: number
 }): DecisionReason[] {
-  const { deployment, usage, providers, selection, now } = input
+  const { deployment, usage, selection, now } = input
   return [
     ...usageProblems(deployment, usage),
-    ...(providers !== null && providers !== deployment.stopRules.providers
-      ? [decisionReason('provider_drift', providers)]
-      : []),
     ...parentProblems(deployment, selection),
     ...(now >= deployment.exposure.endsAt ? [decisionReason('exposure_ended')] : [])
   ]
@@ -67,13 +62,18 @@ export function stopReasons(input: {
   evidenceAt: number | null
   evidence: CohortEvidence
   usage: DeploymentUsage | null
+  /** Digest in use now. Null is unknown: it excludes new runs but shows no drift. */
   providers: string | null
   selection: SelectionState
   now: number
 }): DecisionReason[] {
-  const { deployment, phase, evidence, evidenceAt } = input
+  const { deployment, phase, evidence, evidenceAt, providers } = input
   return [
     ...evidenceStopReasons(deployment, phase, evidence),
+    // also after a promotion, because its evidence came from the other provider state
+    ...(providers !== null && providers !== deployment.stopRules.providers
+      ? [decisionReason('provider_drift', providers)]
+      : []),
     ...(phase === 'shadow' || phase === 'limited' ? ownerStopReasons(input) : []),
     // an expired approval ends the trial for both arms, because closing only one would bias the other
     ...(phase === 'limited' ? grantProblems({ ...input, phase, notBefore: evidenceAt }) : []),
