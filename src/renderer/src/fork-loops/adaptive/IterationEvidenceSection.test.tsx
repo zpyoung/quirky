@@ -68,7 +68,7 @@ describe('IterationEvidenceSection', () => {
         'pnpm test parser: Fail · exit 1A check from an earlier goal: Passpnpm test lexer: Pass',
       'What was recommended': 'Not recorded',
       'What Quirky did': 'Started another iteration',
-      Why: '0 of 2 required signals pass; missing pnpm test parser failed (exit 1)'
+      Why: '0 of 2 required signals pass; missing pnpm test parser: failed (exit 1)'
     })
   })
 

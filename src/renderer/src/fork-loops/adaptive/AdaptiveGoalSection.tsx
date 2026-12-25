@@ -50,28 +50,27 @@ export function AdaptiveGoalSection({
     <section aria-label={title} className="space-y-4">
       {suggestion}
       <div className="space-y-2">
-        <div className="rounded-md bg-muted p-0.5">
-          <ToggleGroup
-            type="single"
-            spacing={1}
-            size="sm"
-            className="grid w-full grid-cols-3"
-            aria-label={title}
-            value={draft.goal}
-            onValueChange={(value) => {
-              const goal = GOALS.find((candidate) => candidate === value)
-              if (goal) {
-                update({ goal })
-              }
-            }}
-          >
-            {GOALS.map((goal) => (
-              <ToggleGroupItem key={goal} value={goal}>
-                <span className="text-xs">{goalText(goal).label}</span>
-              </ToggleGroupItem>
-            ))}
-          </ToggleGroup>
-        </div>
+        <ToggleGroup
+          type="single"
+          variant="segmented"
+          spacing={1}
+          size="sm"
+          className="grid w-full grid-cols-3"
+          aria-label={title}
+          value={draft.goal}
+          onValueChange={(value) => {
+            const goal = GOALS.find((candidate) => candidate === value)
+            if (goal) {
+              update({ goal })
+            }
+          }}
+        >
+          {GOALS.map((goal) => (
+            <ToggleGroupItem key={goal} value={goal}>
+              <span className="text-xs">{goalText(goal).label}</span>
+            </ToggleGroupItem>
+          ))}
+        </ToggleGroup>
         <p className="text-xs text-muted-foreground">{goalText(draft.goal).hint}</p>
       </div>
       {isQueue && canProveQueueItems(draft) ? (
