@@ -121,6 +121,7 @@ const naming = createCollectionNaming(panel, find('#collection-form'))
 const picking = createCollectionPicking(panel, find('#picker'))
 const home = createProjectHome(panel, main, find('#home'))
 const startWork = createStartWork(panel, main, find('#start'))
+panel.startWork = startWork
 panel.editors.push(rows, naming, picking, panel.linkedWork, home, startWork)
 const search = createResourceSearch(panel, main)
 createCaptureReview(panel, main)
@@ -651,7 +652,7 @@ registerView(
     collectionId: state.collectionId,
     only: state.only,
     home: state.home,
-    note: home.capture(),
+    ...home.capture(),
     query: search.capture(),
     edit: rows.capture(),
     starting: startWork.capture(),
@@ -664,7 +665,7 @@ registerView(
     saveForm.restore(value)
     if (!state.wanted) {
       rows.restore(value.edit)
-      home.restore(value.note, value.key)
+      home.restore(value, value.key)
       startWork.restore(value.starting, value.key)
       want({
         key: value.key,
