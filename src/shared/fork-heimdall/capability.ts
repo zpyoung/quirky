@@ -57,7 +57,7 @@ export const HEIMDALL_OBJECTIVE_REQUIREMENTS_RUNTIME_CAPABILITY =
 // Why: an older owner rejects the strict requirement read that asks for verification.
 export const HEIMDALL_REQUIREMENT_VERIFICATION_RUNTIME_CAPABILITY =
   'heimdall.requirement-verification.v1' as const
-/** Wire-shape capabilities every remote client advertises so hosts publish Heimdall's newer fields. */
+/** Wire-shape capabilities remote clients and the desktop window advertise so hosts publish Heimdall's newer fields. */
 export const HEIMDALL_REMOTE_CLIENT_CAPABILITIES = [
   HEIMDALL_DISPATCH_RESULT_PRE_DISPATCH_FAILURE_RUNTIME_CAPABILITY,
   HEIMDALL_WATCHER_PARK_REASON_V2_RUNTIME_CAPABILITY,

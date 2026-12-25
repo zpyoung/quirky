@@ -27,6 +27,7 @@ import {
   AGENT_SESSION_SHARED_SKILL_CATALOG_CAPABILITY,
   AGENT_SESSION_SKILL_USE_ITEM_CAPABILITY
 } from '../../shared/native-chat-shared-skills'
+import { HEIMDALL_REMOTE_CLIENT_CAPABILITIES } from '../../shared/fork-heimdall/capability'
 import { CHAT_WORKFLOW_CAPABILITY } from '../../shared/plugins/chat-workflow'
 import { AGENT_SESSION_MENTION_ITEM_CAPABILITY } from '../../shared/agent-session-mention-item'
 import { AGENT_SESSION_REVIEW_CARDS_CAPABILITY } from '../../shared/native-chat-review'
@@ -64,6 +65,8 @@ export const DESKTOP_RENDERER_RUNTIME_CLIENT_CAPABILITIES: readonly RuntimeCapab
   // the desktop AskCard shows the verified target and consequences before the user approves.
   AVATAR_VERIFIED_HOLD_CAPABILITY,
   AVATAR_REVIEWED_CHANGE_CAPABILITY,
+  // Without these the host strips requirements, gates and parallel work from the objective page.
+  ...HEIMDALL_REMOTE_CLIENT_CAPABILITIES,
   AGENT_SESSION_CREATE_MESSAGE_RUNTIME_CAPABILITY,
   AGENT_SESSION_CURRENT_REQUESTS_CLIENT_CAPABILITY,
   AGENT_SESSION_BACKGROUND_TASK_STOP_CAPABILITY,
