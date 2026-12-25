@@ -6,6 +6,7 @@ import {
   objectiveAttemptDisposition,
   objectiveAttemptReportValidation,
   objectiveNoAction,
+  projectObjectiveReports,
   type ObjectiveAttempt,
   type ObjectiveDecisionOutcome
 } from './decision-context'
@@ -13,7 +14,8 @@ import type { ObjectivePendingReport, ObjectiveWorld } from './detail-types'
 import type { DispatchPlannerAction } from './objective-actions'
 import {
   nextObjectiveRepairOrdinal,
-  objectiveRepairEpisodeAttempts
+  objectiveRepairEpisodeAttempts,
+  objectiveRepairEpisodeOpen
 } from './objective-repair-state'
 
 /** One retry after a rejected repair patch; the attempt after that escalates (C8). */
@@ -188,4 +190,30 @@ export function decideRepairPlannerAction(
         : {})
     }
   }
+}
+
+/** An owner may have answered with a repair: finish that one before asking about the same thing again. */
+export function openRepairBeforeQuestion(
+  snapshot: Snapshot<ObjectiveWorld>,
+  ledger: WatcherLedger,
+  attempts: readonly ObjectiveAttempt[],
+  outcome: ObjectiveDecisionOutcome
+): ObjectiveDecisionOutcome {
+  const { world } = snapshot
+  const revision = 'deviation' in outcome ? activeObjectiveRevision(world) : null
+  if (!revision || !objectiveRepairEpisodeOpen(world, ledger, attempts, revision.id)) {
+    return outcome
+  }
+  const { latestAttempt } = objectiveRepairEpisodeAttempts(world, attempts, revision.id)
+  // nobody knows whether this planner ever started, so only the owner can move the run on
+  return latestAttempt &&
+    objectiveAttemptDisposition(latestAttempt.attempt, ledger) === 'indeterminate'
+    ? outcome
+    : decideRepairPlannerAction(
+        snapshot,
+        ledger,
+        attempts,
+        projectObjectiveReports(ledger),
+        'owner-directed'
+      )
 }

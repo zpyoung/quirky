@@ -185,7 +185,15 @@ describe('a task that failed', () => {
   async function failingHost(
     failures: number,
     repairs: PlannerRepairReport[],
-    { plan = [planTask('a')], unreadable = 0 } = {}
+    {
+      plan = [planTask('a')],
+      unreadable = 0,
+      owner
+    }: {
+      plan?: ObjectivePlanTask[]
+      unreadable?: number
+      owner?: { agent: 'claude' }
+    } = {}
   ) {
     let outside = ''
     let runs = 0
@@ -196,6 +204,7 @@ describe('a task that failed', () => {
       temporaryDirectories,
       contract: { lanesEnabled: false },
       capabilities: { review: 'off' },
+      owner,
       prepare: async ({ workspacePath }) => {
         outside = join(workspacePath, 'outside.txt')
       },
@@ -290,6 +299,22 @@ describe('a task that failed', () => {
     ])
     expect(host.objectiveStore.listPlanPatches(host.watcherId)).toMatchObject([
       { status: 'rejected', rejection: expect.stringContaining('changes-amended-task') }
+    ])
+  })
+
+  it('applies the repair an owner asked for before it asks the owner again', async () => {
+    const rewrite = repair('Rewritten', [{ ...planTask('a'), spec: 'Do as the planner says' }])
+    const host = await failingHost(1, [rewrite], { owner: { agent: 'claude' } })
+    while ((await host.tick()).held !== 'deviation') {
+      expect(promptsOf(host, 'dispatch-node').length).toBeLessThan(2)
+    }
+    await host.tick({ kind: 'dispatch-planner', guidance: 'Plan it another way' })
+    await host.run()
+
+    expect(promptsOf(host, 'dispatch-planner')).toHaveLength(2)
+    expect(promptsOf(host, 'dispatch-node')).toEqual([
+      expect.stringContaining('Implement a'),
+      expect.stringContaining('Do as the planner says')
     ])
   })
 

@@ -19,6 +19,7 @@ import { decideObjectiveGates } from './decide-gates'
 import { decideObjectiveNodes } from './decide-nodes'
 import { decideObjectiveOwnership } from './decide-ownership'
 import { decideObjectivePlan } from './decide-plan'
+import { openRepairBeforeQuestion } from './decide-repair-planner'
 import { decideObjectiveRequirements } from './decide-requirements'
 import {
   confirmedRequirementGaps,
@@ -208,7 +209,12 @@ export function decideObjective(
     snapshot,
     ledger,
     attempts,
-    decideObjectiveStage(snapshot, ledger, attempts, ownerConfigured, observeConflicts)
+    openRepairBeforeQuestion(
+      snapshot,
+      ledger,
+      attempts,
+      decideObjectiveStage(snapshot, ledger, attempts, ownerConfigured, observeConflicts)
+    )
   )
 }
 
