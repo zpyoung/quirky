@@ -21,6 +21,7 @@ import {
 } from './agent-launch-request'
 import { structuredSessionOperationId } from '../session/structured-session-operation-id'
 import { WORKTREE_CREATE_TIMEOUT_MS } from './workspace-create-timeout'
+import { settleCreatedWorkspaceTags } from './created-workspace-tags'
 import type { WorkspaceCreateParams } from './workspace-create-params'
 import type {
   WorktreeCreateIdempotencyProbe,
@@ -49,6 +50,8 @@ export type CreateWorktreeWithNameRetryArgs = {
   /** Set when an agent was picked and the host may route the surface. Absent (or an unsupporting
    *  host) leaves `buildParams`' own `startupAgent` to create the worktree agent-first. */
   agentLaunch?: WorktreeCreateAgentLaunch
+  /** Assigned by the owning host as it creates; empty or absent leaves the workspace untagged. */
+  tags?: readonly string[]
   maxAttempts?: number
   // Injected in tests; production mints a fresh idempotency key per candidate.
   mintMutationId?: () => string
@@ -74,12 +77,16 @@ export async function createWorktreeWithNameRetry(
   const maxAttempts = args.maxAttempts ?? CLIENT_WORKTREE_CREATE_MAX_ATTEMPTS
   const mintMutationId = args.mintMutationId ?? defaultWorktreeCreateMutationId
   const mintLaunchOperationId = args.mintLaunchOperationId ?? structuredSessionOperationId
+  const tags = args.tags ?? []
   let lastError: string | null = null
   for (let attempt = 0; attempt < maxAttempts; attempt += 1) {
     const candidateName = args.nameWasGenerated
       ? getGeneratedWorktreeCreateRetryCandidate(baseName, attempt)
       : getClientWorktreeCreateCandidate(baseName, attempt)
-    const candidateParams = buildParams(candidateName)
+    const candidateParams = {
+      ...buildParams(candidateName),
+      ...(tags.length > 0 ? { tags: [...tags] } : {})
+    }
     // Why: older hosts strip unknown fields, so only stamp and replay when the
     // host advertises idempotency. One key per candidate makes cutover retries
     // safe while a name-collision bump remains a genuinely new create.
@@ -117,10 +124,17 @@ export async function createWorktreeWithNameRetry(
     if (response.ok) {
       const created = readCreateResult(response, launch)
       if (created) {
+        const tagWarning = await settleCreatedWorkspaceTags({
+          client,
+          target: { worktreeId: created.worktreeId },
+          assigned: created.tags,
+          requested: tags
+        })
+        const warning = [created.warning, tagWarning].filter(Boolean).join(' ')
         return {
           worktreeId: created.worktreeId,
           name: created.displayName?.trim() ? created.displayName : candidateName,
-          ...(created.warning ? { warning: created.warning } : {})
+          ...(warning ? { warning } : {})
         }
       }
       lastError = 'Failed to create workspace'
@@ -151,7 +165,7 @@ async function resolveAgentLaunchRoute(
 function readCreateResult(
   response: RpcResponse,
   launch: { replay: boolean } | null
-): { worktreeId: string; displayName?: string; warning?: string } | null {
+): { worktreeId: string; displayName?: string; tags?: string[]; warning?: string } | null {
   if (launch) {
     const operation = launch.replay ? agentLaunchReplayRun : agentLaunchRun
     return readAgentLaunchCreateOutcome(operation.interpret(response))
@@ -171,6 +185,7 @@ function readCreateResult(
   return {
     worktreeId,
     ...(typeof displayName === 'string' ? { displayName } : {}),
+    ...(created.worktree.tags ? { tags: created.worktree.tags } : {}),
     ...(warning ? { warning } : {})
   }
 }

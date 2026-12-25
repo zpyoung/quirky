@@ -18576,6 +18576,13 @@
         }
       }
     },
+    "editor": {
+      "unsavedCombinedDiff": {
+        "closeTitle": "保存せずに閉じますか？",
+        "closeDescription": "次のファイルには「すべての変更を表示」で編集した未保存の内容があります。ウィンドウを閉じると破棄されます。",
+        "discardEdits": "編集内容を破棄"
+      }
+    },
     "workspace": {
       "cleanup": {
         "confirm": {

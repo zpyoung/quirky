@@ -44,7 +44,8 @@ export function workerBundles(): Promise<string> {
             '@quirky/plugin-sdk/effect-receipts': resolve(
               'src/packages/plugin-sdk/effect-receipts.js'
             ),
-            '@quirky/plugin-sdk/check-results': resolve('src/packages/plugin-sdk/check-results.js')
+            '@quirky/plugin-sdk/check-results': resolve('src/packages/plugin-sdk/check-results.js'),
+            '@quirky/plugin-sdk/trajectory': resolve('src/packages/plugin-sdk/trajectory.js')
           },
           logLevel: 'silent'
         })

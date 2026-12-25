@@ -9044,7 +9044,7 @@
       "src/renderer/src/components/sidebar/worktree-card-idle-child-agents.test.ts": 2495,
       "src/renderer/src/components/sidebar/worktree-card-jira-issue-display.test.ts": 32,
       "src/renderer/src/components/sidebar/worktree-card-option-items.test.tsx": 487,
-      "src/renderer/src/components/sidebar/worktree-card-pr-display.test.ts": 50,
+      "src/shared/sidebar-list/worktree-card-pr-display.test.ts": 50,
       "src/renderer/src/components/sidebar/worktree-card-send-target-inputs.test.ts": 39,
       "src/renderer/src/components/sidebar/worktree-card-status-inputs.test.ts": 30,
       "src/renderer/src/components/sidebar/worktree-card-title-display.test.ts": 49,

@@ -6,6 +6,7 @@ import {
 import type { PlanReviewTargetSchema } from '../../shared/fork-heimdall-objective/objective-actions'
 import type { PlanReviewReport } from '../../shared/fork-heimdall-objective/plan-review-schema'
 import type { ObjectiveStore } from './objective-store'
+import { REQUIREMENT_COVERAGE_DISPATCH_PREFIX } from './objective-store-requirements'
 
 export type PlanReviewTarget = z.infer<typeof PlanReviewTargetSchema>
 
@@ -46,15 +47,15 @@ export function resolvePlanReviewDelta(
   if (!precedingRevision) {
     return null
   }
-  const previousReview = store
-    .listPlanReviews(watcherId)
-    .find(
-      (review) =>
-        review.targetKind === 'revision' &&
-        review.round === 1 &&
-        review.report.verdict === 'revise' &&
-        review.targetId === precedingRevision.id
-    )
+  const previousReview = store.listPlanReviews(watcherId).find(
+    (review) =>
+      review.targetKind === 'revision' &&
+      review.round === 1 &&
+      review.report.verdict === 'revise' &&
+      // a coverage verdict means no reviewer ever read that draft, so its successor needs a full review
+      !review.dispatchId.startsWith(REQUIREMENT_COVERAGE_DISPATCH_PREFIX) &&
+      review.targetId === precedingRevision.id
+  )
   if (!previousReview) {
     return null
   }

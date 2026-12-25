@@ -1,4 +1,6 @@
-import type { ViewValidationError } from './view-spec-types'
+import type { ViewNode, ViewValidationError } from './view-spec-types'
+
+export type VisitedNode = { node: ViewNode; path: string }
 
 /** Mutable state threaded through one validation run. */
 export type Check = {
@@ -7,10 +9,19 @@ export type Check = {
   ids: Set<string>
   nodes: number
   nodeLimitHit: boolean
+  /** Every node read, in the order it is shown. */
+  visited: VisitedNode[]
 }
 
 export function newCheck(): Check {
-  return { errors: [], fieldIds: new Set(), ids: new Set(), nodes: 0, nodeLimitHit: false }
+  return {
+    errors: [],
+    fieldIds: new Set(),
+    ids: new Set(),
+    nodes: 0,
+    nodeLimitHit: false,
+    visited: []
+  }
 }
 
 export function addError(check: Check, path: string, message: string): void {
@@ -47,6 +58,15 @@ export const isFiniteNumber = (value: unknown): value is number =>
 
 export function shorten(text: string): string {
   return text.length > 40 ? `${text.slice(0, 40)}...` : text
+}
+
+/** The UTF-8 size of `raw` as JSON. */
+export function encodedSize(raw: unknown): number | 'unserializable' {
+  try {
+    return new TextEncoder().encode(JSON.stringify(raw)).length
+  } catch {
+    return 'unserializable'
+  }
 }
 
 /** The UTF-8 size of `text` in bytes; a lone surrogate counts as the 3 bytes of U+FFFD. */

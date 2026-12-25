@@ -1,0 +1,13 @@
+const MESSAGES = {
+  invalid_address: 'Enter a full web address that starts with http:// or https://.',
+  unsupported_scheme: 'Only http and https addresses can be saved.',
+  credentials_refused:
+    "This looks like it contains a password, token or signed link, so it wasn't saved.",
+  not_found: 'This resource was already removed.',
+  already_removed: 'This resource was already removed.',
+  unsupported_version: 'Update Project Resources to open this data.',
+  read_only: 'Paired devices can view resources but not change them.'
+}
+
+export const refusalMessage = (code) =>
+  MESSAGES[code] ?? "That didn't work. Check the name and try again."

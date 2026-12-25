@@ -413,3 +413,189 @@ describe('MercuryOAuthManager device flows and isolated storage', () => {
     ).rejects.toThrow('Qwen token refresh failed: bad token [redacted]')
   })
 })
+
+const CODEX_POLL_URL = 'https://auth.openai.com/api/accounts/deviceauth/token'
+
+const DEVICE_SIGN_INS = [
+  {
+    provider: 'openai-codex' as const,
+    pollUrl: CODEX_POLL_URL,
+    replies: {
+      'https://auth.openai.com/api/accounts/deviceauth/usercode': {
+        device_auth_id: 'dev-codex',
+        user_code: 'CODEX-1',
+        interval: 5
+      },
+      [CODEX_POLL_URL]: { authorization_code: 'auth-code', code_verifier: 'verifier' },
+      'https://auth.openai.com/oauth/token': {
+        access_token: 'signed-in',
+        refresh_token: 'refresh',
+        expires_in: 3600
+      }
+    }
+  },
+  {
+    provider: 'nous' as const,
+    pollUrl: 'https://portal.nousresearch.com/api/oauth/token',
+    replies: {
+      'https://portal.nousresearch.com/api/oauth/device/code': {
+        verification_uri: 'https://portal.nousresearch.com/device',
+        user_code: 'NOUS-1',
+        device_code: 'dev-nous',
+        interval: 5
+      },
+      'https://portal.nousresearch.com/api/oauth/token': {
+        access_token: 'signed-in',
+        refresh_token: 'refresh',
+        expires_in: 3600,
+        scope: 'inference:invoke'
+      }
+    }
+  },
+  {
+    provider: 'xai-oauth' as const,
+    pollUrl: 'https://auth.x.ai/oauth2/token',
+    replies: {
+      'https://auth.x.ai/oauth2/device/code': {
+        verification_uri: 'https://accounts.x.ai/device',
+        user_code: 'XAI-1',
+        device_code: 'dev-xai',
+        interval: 5
+      },
+      'https://auth.x.ai/.well-known/openid-configuration': {
+        token_endpoint: 'https://auth.x.ai/oauth2/token'
+      },
+      'https://auth.x.ai/oauth2/token': {
+        access_token: 'signed-in',
+        refresh_token: 'refresh',
+        expires_in: 3600
+      }
+    }
+  },
+  {
+    provider: 'minimax-oauth' as const,
+    pollUrl: 'https://api.minimax.io/oauth/token',
+    replies: {
+      'https://api.minimax.io/oauth/code': {
+        verification_uri: 'https://account.minimax.io/device',
+        user_code: 'MM-1',
+        expired_in: 600,
+        interval: 5000
+      },
+      'https://api.minimax.io/oauth/token': {
+        status: 'success',
+        access_token: 'signed-in',
+        refresh_token: 'refresh',
+        expired_in: 3600
+      }
+    }
+  }
+]
+
+type DeviceSignIn = {
+  pollUrl: string
+  replies: Record<string, Record<string, unknown> | undefined>
+}
+
+async function signInHarness(
+  signIn: DeviceSignIn,
+  failure: (url: string, attempt: number) => Response | Error | null
+): Promise<{ oauth: MercuryOAuthManager; requests: string[]; sleeps: number[] }> {
+  const root = await tempRoot()
+  let clock = 1_700_000_000_000
+  const requests: string[] = []
+  const sleeps: number[] = []
+  const now = (): number => clock
+  const oauth = new MercuryOAuthManager(
+    new MercuryProviderCredentials(root, () => sealingStore(true), now),
+    root,
+    async (url, init) => {
+      requests.push(url)
+      const failed = failure(url, requests.filter((seen) => seen === url).length)
+      if (failed instanceof Error) {
+        throw failed
+      }
+      if (failed) {
+        return failed
+      }
+      const state = new URLSearchParams(String(init?.body ?? '')).get('state')
+      return new Response(JSON.stringify({ ...signIn.replies[url], ...(state ? { state } : {}) }))
+    },
+    now,
+    async (ms) => {
+      sleeps.push(ms)
+      clock += ms
+    }
+  )
+  return { oauth, requests, sleeps }
+}
+
+describe('device sign-in polling through temporary failures', () => {
+  it.each(DEVICE_SIGN_INS)(
+    'signs in to $provider after a network error, a dropped response and a 503',
+    async (signIn) => {
+      const failures = [
+        () => new TypeError('fetch failed'),
+        () =>
+          new Response(
+            new ReadableStream({ pull: (stream) => stream.error(new TypeError('terminated')) })
+          ),
+        () => new Response('<html>Unavailable</html>', { status: 503 })
+      ]
+      const { oauth, sleeps } = await signInHarness(signIn, (url, attempt) =>
+        url === signIn.pollUrl ? (failures[attempt - 1]?.() ?? null) : null
+      )
+
+      const login = await oauth.beginLogin(signIn.provider)
+      const account = await oauth.finishLogin(login.id)
+
+      expect(sleeps).toEqual([5000, 10_000, 15_000, 20_000])
+      const credential = await oauth.resolveAvatarCredential(signIn.provider, account.id)
+      expect(credential?.accessToken).toBe('signed-in')
+    }
+  )
+
+  it('stops retrying when the sign-in is cancelled or the code expires', async () => {
+    const [codex] = DEVICE_SIGN_INS
+    let cancel = (): void => {}
+    const { oauth, requests } = await signInHarness(codex, (url) => {
+      if (url !== codex.pollUrl) {
+        return null
+      }
+      cancel()
+      return new TypeError('fetch failed')
+    })
+
+    const expiring = await oauth.beginLogin(codex.provider)
+    await expect(oauth.finishLogin(expiring.id)).rejects.toThrow('The sign-in code expired.')
+
+    const cancelled = await oauth.beginLogin(codex.provider)
+    cancel = () => oauth.cancelLogin(cancelled.id)
+    requests.length = 0
+    await expect(oauth.finishLogin(cancelled.id)).rejects.toThrow('Sign-in cancelled.')
+    expect(requests).toEqual([codex.pollUrl])
+  })
+
+  it('does not retry a refused response or the single-use Codex code exchange', async () => {
+    const [codex] = DEVICE_SIGN_INS
+    const redirected = await signInHarness(codex, (url) =>
+      url === codex.pollUrl
+        ? new Response(null, { status: 302, headers: { location: 'https://example.com/' } })
+        : null
+    )
+    const redirectedLogin = await redirected.oauth.beginLogin(codex.provider)
+    await expect(redirected.oauth.finishLogin(redirectedLogin.id)).rejects.toThrow(
+      /unexpected redirect/
+    )
+
+    const exchangeUrl = 'https://auth.openai.com/oauth/token'
+    const exchange = await signInHarness(codex, (url) =>
+      url === exchangeUrl ? new Response('', { status: 503 }) : null
+    )
+    const exchangeLogin = await exchange.oauth.beginLogin(codex.provider)
+    await expect(exchange.oauth.finishLogin(exchangeLogin.id)).rejects.toThrow(
+      /token exchange failed/
+    )
+    expect(exchange.requests.filter((url) => url === exchangeUrl)).toHaveLength(1)
+  })
+})

@@ -32,6 +32,8 @@ export async function createWorktreeOnRuntimeHost(
       'worktree.create',
       {
         ...buildRuntimeWorktreeCreateParams(request, attempt, launch),
+        // Why: Retry reuses the creation id, so a host that lost only its reply returns that checkout.
+        ...(request.creationId ? { clientMutationId: request.creationId } : {}),
         // Why: the host's own store defaults would otherwise override the user's choices,
         // except for settings the host owns, which Settings edits on that host.
         ...((await runtimeEnvironmentSupportsCapability(

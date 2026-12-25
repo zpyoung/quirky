@@ -7,6 +7,7 @@ import { AUTOMATION_METHODS } from './automations'
 import { REPO_METHODS } from './repo'
 import { WORKTREE_METHODS } from './worktree'
 import { WORKTREE_TAG_METHODS } from './worktree-tag'
+import { WORKSPACE_VIEW_METHODS } from './workspace-view'
 import { REFERENCE_METHODS } from './reference'
 import { TERMINAL_METHODS } from './terminal'
 import { TERMINAL_ORPHAN_METHODS } from './terminal-orphan'
@@ -77,11 +78,13 @@ import { STRUCTURED_AGENT_SESSION_SUBAGENT_TRANSCRIPT_METHODS } from './structur
 import { MANAGED_RUNTIME_INSTALL_METHODS } from './managed-runtime-install'
 import { AGENT_CLI_UPDATE_METHODS } from './agent-cli-update'
 import { LEDGER_METHODS } from './ledger'
+import { TRACE_OBSERVATION_METHODS } from './trace-observation'
 import { AGENT_LAUNCH_METHODS } from './agent-launch'
 import { AGENT_SEND_WAIT_METHODS } from './agent-send-wait'
 import { ASK_METHODS } from './fork-ask-question-tool/ask'
 import { HEIMDALL_METHODS } from './fork-heimdall/heimdall'
 import { LOOPS_METHODS } from './fork-loops/loops'
+import { LOOP_CHECKPOINT_METHODS } from './fork-loops/loop-checkpoints'
 import { AVATAR_METHODS } from './avatar'
 import { AVATAR_AGENT_METHODS } from './avatar-agent'
 import { AVATAR_INBOX_METHODS } from './avatar-inbox'
@@ -114,9 +117,11 @@ const SESSION_AND_AGENT_METHOD_GROUPS = [
   QUIRKYD_TERMINAL_CENSUS_METHODS,
   AI_VAULT_METHODS,
   LEDGER_METHODS,
+  TRACE_OBSERVATION_METHODS,
   ASK_METHODS,
   HEIMDALL_METHODS,
   LOOPS_METHODS,
+  LOOP_CHECKPOINT_METHODS,
   AVATAR_METHODS,
   AVATAR_INBOX_METHODS,
   AVATAR_AGENT_METHODS,
@@ -135,6 +140,7 @@ const SESSION_AND_AGENT_METHOD_GROUPS = [
   REPO_METHODS,
   WORKTREE_METHODS,
   WORKTREE_TAG_METHODS,
+  WORKSPACE_VIEW_METHODS,
   REFERENCE_METHODS,
   AGENT_SESSION_METHODS,
   STRUCTURED_AGENT_SESSION_METHODS,

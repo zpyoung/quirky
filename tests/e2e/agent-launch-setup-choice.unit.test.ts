@@ -90,6 +90,7 @@ function launch(
       agent: 'codex',
       ...(options.operationId ? { operationId: options.operationId } : {})
     },
+    tags: [],
     json: true
   })
 }

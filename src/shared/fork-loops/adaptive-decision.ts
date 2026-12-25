@@ -76,7 +76,7 @@ function budgetAction(input: DecideNextInput, assessment: ObjectiveAssessment): 
 }
 
 /** A worker that never settled was never diffed, so what it touched cannot be accepted yet. */
-function hasUncheckedAttempt({ loop, history }: DecideNextInput): boolean {
+export function hasUncheckedAttempt({ loop, history }: DecideNextInput): boolean {
   const last = history.at(-1)
   return (
     (loop.protectedPaths?.length ?? 0) > 0 && last !== undefined && last.endReason !== 'settled'

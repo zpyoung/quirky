@@ -12,6 +12,7 @@ import {
   visualIdentity,
   type VisualJournal
 } from '../../../native-chat/agent-session-wire/structured-agent-session-visuals'
+import { INTERACTIVE_VIEW_EXAMPLES } from '../../../../shared/view-spec/view-spec-catalog-interaction'
 import { eraseRpcMethods, type RpcContext } from '../core'
 import { STRUCTURED_AGENT_SESSION_VIEW_METHODS } from './structured-agent-session-view'
 
@@ -191,6 +192,24 @@ describe('agentSession.view.*', () => {
 
     expect(error.code).toBe('invalid-spec')
     expect(fake.writes).toHaveLength(1)
+  })
+
+  it('refuses to open an interactive view or to patch a passive one into one', async () => {
+    const { action } = INTERACTIVE_VIEW_EXAMPLES
+    const opened = await failure(run('agentSession.view.open', { envelope, spec: action }))
+    const { interaction, ...passive } = action
+    await run('agentSession.view.open', { envelope, spec: passive })
+    const patched = await failure(
+      run('agentSession.view.patch', {
+        envelope,
+        viewId: 'view-1',
+        patch: { ops: [{ op: 'add', path: '/interaction', value: interaction }] }
+      })
+    )
+
+    expect([opened.code, patched.code]).toEqual(['invalid-spec', 'invalid-spec'])
+    expect(fake.writes).toHaveLength(1)
+    expect(bodyOf()).not.toHaveProperty('interaction')
   })
 
   it.each([

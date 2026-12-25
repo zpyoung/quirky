@@ -16,13 +16,15 @@ import {
 } from '../gates/accepted-proof'
 import { gateCheckExpectation, gateCheckResult } from '../gates/gate-check-result'
 import { gateExpectedMembers } from '../gates/gate-expected-members'
-import {
-  evaluateStageGate,
-  type GateEvaluationSummary,
-  type GateExecutionPorts
-} from '../gates/gate-evaluator'
+import type { GateEvaluationSummary, GateExecutionPorts } from '../gates/gate-evaluator'
+import { evaluateObservedStageGate } from '../gates/observed-stage-gate'
 import { scopeGateExecution } from '../gates/scoped-gate-execution'
-import type { MemberGateCheckResult, PipelineRunRecord, StageDecisionRecord } from './run-state'
+import type {
+  MemberGateCheckResult,
+  PipelineRunRecord,
+  StageDecisionRecord,
+  StageOutputSnapshot
+} from './run-state'
 import type { PipelineRunStore } from './run-store'
 
 /** What a card is bound to, and what it must tell the owner changed. */
@@ -30,16 +32,17 @@ export type StageProofBinding = Pick<StageDecisionRecord, 'inputs' | 'covers' | 
   changes?: string[]
 }
 
-/** `seen` is what the gate itself read; `before` and `after` bracket the check. */
+/** `seen` is what the gate itself read; `before` and `after` bracket the check; `noted` is for replay. */
 export type StageObservations = {
   before: MemberObservations
   after: MemberObservations
   seen: MemberObservations
+  noted: readonly MemberObservations[]
 }
 
 /** Any commit Pipelines reads retires the answers given on another, whatever the check's outcome. */
 export function markSeenCommits(run: PipelineRunRecord, observed: StageObservations): boolean {
-  return [observed.before, observed.seen, observed.after]
+  return [observed.before, observed.seen, observed.after, ...observed.noted]
     .map((reads) => markMovedApprovals(run, observedHeads(reads)))
     .includes(true)
 }
@@ -93,8 +96,13 @@ export async function observeStageProof(
   run: PipelineRunRecord,
   stage: PipelineStage,
   members: readonly ScopeMember[],
-  gates: GateExecutionPorts
-): Promise<{ evaluation: GateEvaluationSummary; observed: StageObservations }> {
+  gates: GateExecutionPorts,
+  keepsContent: boolean
+): Promise<{
+  evaluation: GateEvaluationSummary
+  outputs: StageOutputSnapshot[]
+  observed: StageObservations
+}> {
   const stageState = run.stages[stage.id]!
   const reviews = stage.gate.kind === 'reviewer'
   // a review gate reads each workspace itself, so only snapshot checks need a read first.
@@ -103,19 +111,27 @@ export async function observeStageProof(
     ? await readMembers(run, gates, gateExpectedMembers(stage, stageState, members))
     : new Map()
   const gateReads = new Map<string, ExecutionSnapshotStateResult>()
-  const evaluation = await evaluateStageGate(run, stage, stageState, members, {
-    ...gates,
-    readWorkspaceState: async (query) => {
-      const state = await gates.readWorkspaceState(query)
-      const member = members.find(
-        (m) => m.workspaceId === query.workspaceId && m.hostId === query.hostId
-      )
-      if (member) {
-        gateReads.set(member.memberKey, state)
+  const { evaluation, outputs, noted } = await evaluateObservedStageGate(
+    run,
+    stage,
+    stageState,
+    members,
+    gates,
+    keepsContent,
+    {
+      ...gates,
+      readWorkspaceState: async (query) => {
+        const state = await gates.readWorkspaceState(query)
+        const member = members.find(
+          (m) => m.workspaceId === query.workspaceId && m.hostId === query.hostId
+        )
+        if (member) {
+          gateReads.set(member.memberKey, state)
+        }
+        return state
       }
-      return state
     }
-  })
+  )
   const before = reviews ? gateReads : first
   const holds = evaluation.outcome === 'passed' || evaluation.outcome === 'needs-approval'
   // a check that doesn't pass can still show that earlier required proof no longer holds.
@@ -134,7 +150,7 @@ export async function observeStageProof(
       after.set(memberKey, gateRead)
     }
   }
-  return { evaluation, observed: { before, after, seen: gateReads } }
+  return { evaluation, outputs, observed: { before, after, seen: gateReads, noted } }
 }
 
 /** A different commit, or a clean tree that turned dirty. An unreadable read proves nothing. */

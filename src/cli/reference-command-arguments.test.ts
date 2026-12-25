@@ -46,6 +46,6 @@ describe('reference command arguments', () => {
     })
     expect(add?.flags).not.toContain('page')
     const create = schema.commands.find((command) => command.command === 'worktree create')
-    expect(create?.repeatableFlags).toEqual(['reference'])
+    expect(create?.repeatableFlags).toEqual(['reference', 'tag'])
   })
 })

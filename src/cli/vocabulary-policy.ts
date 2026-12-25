@@ -27,7 +27,14 @@ const FAMILIES: VerbFamily[] = [
     name: 'single-item read',
     offPolicyVerbs: new Set(['get']),
     canonical: 'show',
-    allowlist: new Set(['get', 'cookie get', 'storage local get', 'storage session get'])
+    // `view show` names saved views; it still reads a chat view through --id.
+    allowlist: new Set([
+      'get',
+      'cookie get',
+      'storage local get',
+      'storage session get',
+      'view get'
+    ])
   }
 ]
 

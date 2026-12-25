@@ -29,6 +29,7 @@ function createInput(
     linkedLinearIssueOrganizationUrlKey: undefined,
     branchNameOverride: undefined,
     parentWorktreeId: null,
+    tags: [],
     workspaceStatus: undefined,
     linkedGitLabMR: null,
     linkedGitLabIssue: null,
@@ -91,6 +92,7 @@ describe('quick composer creation request', () => {
         linkedLinearIssueOrganizationUrlKey: 'quirky',
         branchNameOverride: 'feature',
         parentWorktreeId: 'repo-1::/worktrees/parent',
+        tags: ['Urgent', 'api'],
         workspaceStatus: 'in-progress',
         linkedGitLabMR: 9,
         linkedGitLabIssue: 8,
@@ -113,6 +115,7 @@ describe('quick composer creation request', () => {
       linkedGitLabIssue: 8,
       branchNameOverride: 'feature',
       parentWorktreeId: 'repo-1::/worktrees/parent',
+      tags: ['Urgent', 'api'],
       launchDraftPrompt: 'draft',
       promptDelivery: 'draft',
       suppressTerminalFocusOnCompletion: true

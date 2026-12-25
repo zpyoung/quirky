@@ -69,6 +69,7 @@ const KEYS = {
   spendRefuse: keyFor('spend-refuse'),
   spendGrantless: keyFor('spend-grantless'),
   migrate: keyFor('migrate'),
+  consent: keyFor('consent'),
   rotateOld: keyFor('rotate-old'),
   rotateNew: keyFor('rotate-new'),
   rotateSibling: keyFor('rotate-sibling')
@@ -172,6 +173,7 @@ describe.skipIf(!SIGNED_LANE && (BINARY === '' || process.platform !== 'darwin')
       ['bot-spend-refuse', '# Helper\n\nWatch the spending.\n'],
       ['bot-spend-grantless', '# Helper\n\nWatch the spending.\n'],
       ['bot-migrate', '# Helper\n\nMove with me.\n'],
+      ['bot-consent', '# Helper\n\nWait for consent.\n'],
       ['bot-rotate', '# Helper\n\nKeep going.\n'],
       ['bot-rotate-sibling', '# Helper\n\nKeep going.\n']
     ])
@@ -311,7 +313,7 @@ describe.skipIf(!SIGNED_LANE && (BINARY === '' || process.platform !== 'darwin')
     async function ready(slot: MercuryProfileSlot, apiKey: string): Promise<void> {
       service.setEngine(slot, 'mercury')
       await service.setCredential(slot, apiKey)
-      service.setConsent(slot, MERCURY_API_CONSENT_REVISION, true)
+      await service.setConsent(slot, MERCURY_API_CONSENT_REVISION, true)
     }
 
     async function chatOf(slot: MercuryProfileSlot, chatKey: string) {
@@ -693,10 +695,24 @@ describe.skipIf(!SIGNED_LANE && (BINARY === '' || process.platform !== 'darwin')
       expect(saw(KEYS.rotateNew, 'FACT-SIBLING-2')).toBe(false)
     }, 300_000)
 
+    it('runs the next turn of an open chat after consent is withdrawn and given back', async () => {
+      const slot = bot('bot-consent')
+      await ready(slot, KEYS.consent)
+      const chat = await ownerTurn(slot, 'home', 'Remember FACT-CONSENT-3.')
+      const sent = upstream.forKey(KEYS.consent).length
+
+      await service.setConsent(slot, MERCURY_API_CONSENT_REVISION, false)
+      await service.setConsent(slot, MERCURY_API_CONSENT_REVISION, true)
+
+      expect(await ownerTurn(slot, 'home', 'What did I ask you to remember?')).toBe(chat)
+      const after = upstream.forKey(KEYS.consent).slice(sent)
+      expect(after.some((request) => request.text.includes('FACT-CONSENT-3'))).toBe(true)
+    }, 300_000)
+
     it('migrates a ready bot, rolls it back with its owner drained, and returns to the same store', async () => {
       const migrating = bot('bot-migrate')
       await service.setCredential(migrating, KEYS.migrate)
-      service.setConsent(migrating, MERCURY_API_CONSENT_REVISION, true)
+      await service.setConsent(migrating, MERCURY_API_CONSENT_REVISION, true)
       // the release this suite runs on, approved only inside this coordinator
       const tag = releaseTag
       const migration = new MercuryMigrationCoordinator({

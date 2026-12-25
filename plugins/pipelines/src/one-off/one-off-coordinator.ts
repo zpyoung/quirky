@@ -3,6 +3,7 @@ import { z } from 'zod'
 import { pipelineNeedsGit } from '../domain/pipeline-schema'
 import type { GateExecutionPorts } from '../gates/gate-evaluator'
 import type { DefinitionLibrary } from '../library/definition-library'
+import type { RunLaunchContext } from '../replay/run-evidence'
 import { sha256Hex } from '../store/pipelines-db'
 import type { PipelineEngine } from '../engine/pipeline-engine'
 import type { PipelineRunRecord } from '../engine/run-state'
@@ -24,6 +25,7 @@ type OneOffStartInput = {
   goal: string
   startedBy: 'user' | 'agent' | 'plugin'
   trackerRef?: Record<string, unknown> | null
+  launchContext?: RunLaunchContext
   skipFacts?: SkipFacts
 }
 
@@ -33,7 +35,7 @@ type OneOffStartResult =
 
 type StartRequest = Pick<
   OneOffStartInput,
-  'workspaceId' | 'hostId' | 'pipelineId' | 'goal' | 'trackerRef'
+  'workspaceId' | 'hostId' | 'pipelineId' | 'goal' | 'trackerRef' | 'launchContext'
 >
 
 /**
@@ -45,7 +47,8 @@ function startDigests(input: StartRequest): { inputDigest: string; requestDigest
     workspaceId: input.workspaceId,
     hostId: input.hostId ?? 'local',
     goal: input.goal,
-    trackerRef: input.trackerRef ?? null
+    trackerRef: input.trackerRef ?? null,
+    launchContext: input.launchContext ?? {}
   }
   return {
     inputDigest: sha256Hex(canonicalEffectInput({ ...request, pipelineId: input.pipelineId })),
@@ -295,6 +298,7 @@ export class OneOffCoordinator {
         pipelineId: input.pipelineId,
         operationId: applyOperationId,
         skipFacts: input.skipFacts,
+        launchContext: input.launchContext,
         oneOff: {
           workspaceId: input.workspaceId,
           hostId,

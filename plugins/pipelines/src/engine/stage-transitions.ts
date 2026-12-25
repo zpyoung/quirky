@@ -3,7 +3,7 @@ import type { PipelineStage } from '../domain/pipeline-schema'
 import { isUnconfirmedHeadMismatch } from '../gates/draft-pr-member-result'
 import type { GateEvaluationSummary } from '../gates/gate-evaluator'
 import { lockDeclaredTest } from '../gates/locked-test'
-import type { PipelineRunRecord } from './run-state'
+import type { PipelineRunRecord, StageOutputSnapshot } from './run-state'
 import type { PipelineRunStore } from './run-store'
 import type { WorkstreamsScopePort } from './scope-port'
 import { evaluateSkipCondition, type SkipFacts } from './skip-evaluator'
@@ -140,6 +140,7 @@ export function applySettledDecisionToRun(
   dec.by = event.actor ?? event.settledBy
   dec.settledBy = event.settledBy
   dec.optionId = event.optionId
+  dec.settledAt = nowIso
 
   for (const other of stageState.decisions) {
     if (other.state === 'pending') {
@@ -204,6 +205,7 @@ export async function commitGateEvaluation(deps: {
   run: PipelineRunRecord
   stage: PipelineStage
   evaluation: GateEvaluationSummary
+  outputs: StageOutputSnapshot[]
   expectedRevision: number
   nowIso: string
   proof?: StageProofBinding
@@ -216,6 +218,7 @@ export async function commitGateEvaluation(deps: {
   const changed = changes.join(' ')
   const st = run.stages[stage.id]!
   st.gateResults.push(...evaluation.results)
+  st.outputSnapshots = [...(st.outputSnapshots ?? []), ...deps.outputs]
 
   if (evaluation.outcome === 'passed') {
     lockDeclaredTest(run, stage)

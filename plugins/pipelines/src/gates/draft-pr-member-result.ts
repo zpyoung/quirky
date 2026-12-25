@@ -143,12 +143,15 @@ export async function evaluateDraftPrMember(
     }
     const host = review.identity.provider === 'github' ? 'github.com' : 'gitlab.com'
     return {
-      result: record(
-        'verified',
-        'draft_pr_found',
-        `${review.state} review #${review.identity.number} verified.`,
-        review.headSha
-      ),
+      result: {
+        ...record(
+          'verified',
+          'draft_pr_found',
+          `${review.state} review #${review.identity.number} verified.`,
+          review.headSha
+        ),
+        review: review.identity
+      },
       prUrl: `https://${host}/${review.identity.repo}/pull/${review.identity.number}`
     }
   }
