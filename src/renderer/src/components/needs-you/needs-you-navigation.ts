@@ -7,7 +7,7 @@ import {
 import { runtimeTargetForOwnerEnvironment } from '@/runtime/runtime-client-target'
 import { parseGitHubIssueOrPRLink } from '../../../../shared/github/links'
 import { activateAndRevealWorkspace } from '@/lib/worktree-activation'
-import { openPluginApprovalPanel } from '@/lib/ensure-plugin-tab'
+import { openPluginApprovalPanel, openPluginMainPanel } from '@/lib/ensure-plugin-tab'
 import { useAppStore } from '@/store'
 import { parsePaneKey } from '../../../../shared/stable-pane-id'
 import {
@@ -84,11 +84,21 @@ function openPullRequest(entry: NeedsYouEntry): boolean {
   return true
 }
 
+const REVIEWED_RECORD_SLOT = 'record'
+
 /** Opens the page of the plugin that asked, on the approval its hold key names. */
 function openAskingPlugin({ item }: NeedsYouEntry): boolean {
   const key = parseHoldKey(item.holdKey)
   if (key?.kind === 'plugin-approval') {
     return openPluginApprovalPanel(key.pluginKey, key)
+  }
+  if (item.kind === 'approval' && item.review?.recordId) {
+    const { pluginKey, projectKey, recordId } = item.review
+    return openPluginMainPanel(pluginKey, {
+      slotId: REVIEWED_RECORD_SLOT,
+      projectKey,
+      resourceId: recordId
+    })
   }
   // items kept from older releases can have a Workstreams kind and a hold key that names no plugin
   return (
@@ -155,6 +165,7 @@ export function goToNeedsYouSource(entry: NeedsYouEntry): boolean {
       return false
     case 'chat-prompt':
       return openChat(entry, worktreeId)
+    case 'approval':
     case 'workstream-decision':
     case 'workstream-escalation':
     case 'loop-needs-you':
@@ -165,7 +176,6 @@ export function goToNeedsYouSource(entry: NeedsYouEntry): boolean {
     case 'finished':
     case 'reopened':
     case 'permission':
-    case 'approval':
     case 'agent-finished':
       break
   }

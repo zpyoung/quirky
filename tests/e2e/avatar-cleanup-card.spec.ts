@@ -1,7 +1,9 @@
-import { mkdir, writeFile } from 'node:fs/promises'
-import path from 'node:path'
-import type { Page } from '@stablyai/playwright-test'
 import { test, expect } from './helpers/quirky-app'
+import {
+  captureScreenshot,
+  pinNeedsYouItem,
+  unpinNeedsYouItem
+} from './helpers/needs-you-pinned-item'
 import { waitForActiveWorktree, waitForSessionReady } from './helpers/store'
 import { holdForYou } from '../../src/main/avatar/avatar-floor-hold'
 import { AskDb } from '../../src/main/fork-ask-question-tool/ask-db'
@@ -9,7 +11,6 @@ import { AskRegistry } from '../../src/main/fork-ask-question-tool/ask-registry'
 import { setNeedsYouLedger } from '../../src/main/needs-you/needs-you-ledger'
 import { trackApprovalAsks } from '../../src/main/needs-you/sources/approval'
 import { sourceTestLedger } from '../../src/main/needs-you/sources/source-test-ledger.test-fixture'
-import type { NeedsYouItem } from '../../src/shared/needs-you/needs-you-types'
 import { avatarWorktreeBatchDisplay } from '../../src/shared/avatar/avatar-worktree-batch-display'
 import { AVATAR_VERIFIED_HOLD_OLD_CLIENT_LINE } from '../../src/shared/avatar/avatar-agent-contract'
 import { avatarWorktreeRemovalBlocker } from '../../src/shared/avatar/avatar-worktree-removal'
@@ -94,11 +95,7 @@ test('the 23-worktree cleanup keeps its safety and all eight kept reasons in Nee
       )
     }
   } finally {
-    await page.evaluate(() => {
-      const stop = window.__e2eCleanupPin
-      window.__e2eCleanupPin = undefined
-      stop?.()
-    })
+    await unpinNeedsYouItem(page)
     const [pending] = db.listPending()
     if (pending) {
       registry.cancel(pending.ask_id, 'user')
@@ -110,49 +107,3 @@ test('the 23-worktree cleanup keeps its safety and all eight kept reasons in Nee
     db.close()
   }
 })
-
-declare global {
-  // eslint-disable-next-line no-var -- renderer-side unsubscribe for this spec's pinned item
-  var __e2eCleanupPin: (() => void) | undefined
-}
-
-/** Keeps the host-built item in this app's own Needs you list, even when its stream rewrites the list. */
-async function pinNeedsYouItem(page: Page, item: NeedsYouItem): Promise<void> {
-  await page.evaluate((item) => {
-    const store = window.__store
-    if (!store) {
-      throw new Error('The test store is not exposed')
-    }
-    const pin = (): void => {
-      const local = store.getState().needsYouHosts.local
-      if (!local || local.mode !== 'ledger') {
-        return
-      }
-      if (local.items.some((existing) => existing.id === item.id)) {
-        return
-      }
-      store.getState().setNeedsYouHost({ ...local, items: [...local.items, item] })
-    }
-    pin()
-    window.__e2eCleanupPin = store.subscribe(pin)
-  }, item)
-  await expect
-    .poll(() =>
-      page.evaluate((id) => {
-        const local = window.__store?.getState().needsYouHosts.local
-        return local?.mode === 'ledger' && local.items.some((existing) => existing.id === id)
-      }, item.id)
-    )
-    .toBe(true)
-}
-
-async function captureScreenshot(page: Page, file: string): Promise<void> {
-  const cdp = await page.context().newCDPSession(page)
-  try {
-    const { data } = await cdp.send('Page.captureScreenshot', { format: 'png' })
-    await mkdir(path.dirname(file), { recursive: true })
-    await writeFile(file, Buffer.from(data, 'base64'))
-  } finally {
-    await cdp.detach()
-  }
-}

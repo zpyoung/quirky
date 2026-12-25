@@ -165,6 +165,11 @@ export function NeedsYouRow({
             {item.context}
           </Text>
         ) : null}
+        {item.review && item.context && !row.ended ? (
+          <Text style={styles.command} selectable>
+            {item.context}
+          </Text>
+        ) : null}
         {row.ended ? (
           <Text style={styles.message}>{resolutionSummary(item.resolution)}</Text>
         ) : (

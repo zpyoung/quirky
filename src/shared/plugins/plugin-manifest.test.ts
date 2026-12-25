@@ -269,6 +269,22 @@ it('negotiates API 2 contracts and limits panel reads to declared commands', () 
   }
 })
 
+it('admits jobs.waits only beside jobs and a project grant', () => {
+  const waits = (requires: Record<string, unknown>) =>
+    parsePluginManifest(
+      manifest({
+        pluginApi: 2,
+        main: 'worker.mjs',
+        requires,
+        capabilities: [{ kind: 'jobs:own' }, { kind: 'projects:read' }]
+      })
+    )
+
+  expect(waits({ projects: 1, jobs: 1, 'jobs.waits': 1 })).toMatchObject({ ok: true })
+  expect(waits({ projects: 1, 'jobs.waits': 1 })).toMatchObject({ ok: false })
+  expect(waits({ jobs: 1, 'jobs.waits': 1 })).toMatchObject({ ok: false })
+})
+
 it('keeps a chat view built for another kit major readable, and no other contract', () => {
   const view = (requires: Record<string, unknown>) =>
     parsePluginManifest(

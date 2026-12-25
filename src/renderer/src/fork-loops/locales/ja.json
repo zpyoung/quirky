@@ -149,6 +149,7 @@
           "capCost": "コスト上限に達しました",
           "capIterations": "イテレーション上限に達しました",
           "capTime": "時間上限に達しました",
+          "checkpointRecovery": "以前の結果のほうが良好でした",
           "crashed": "Agent がクラッシュし続けました",
           "interruptedByRestart": "アプリの再起動により中断されました",
           "measurementUnavailable": "目標を測定できませんでした",

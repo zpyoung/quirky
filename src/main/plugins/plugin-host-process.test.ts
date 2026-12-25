@@ -63,6 +63,9 @@ afterEach(() => {
   vi.useRealTimers()
 })
 
+const acceptHostCalls = () =>
+  vi.fn<PluginWorkerHostCallExecutor>(async () => ({ ok: true, value: null }))
+
 describe('startPluginWorker', () => {
   it('does not inherit Quirky execArgv', async () => {
     const child = new FakeChild()
@@ -311,10 +314,7 @@ describe('startPluginWorker', () => {
     const child = new FakeChild()
     const activationId = '8af5c05e-8750-4314-bfc0-9269cd1e4542'
     const commands = ['record', 'inspect']
-    const executeHostCall = vi.fn<PluginWorkerHostCallExecutor>(async () => ({
-      ok: true,
-      value: null
-    }))
+    const executeHostCall = acceptHostCalls()
     const pending = start(child, {
       prepare: {
         activationId,
@@ -371,10 +371,7 @@ describe('startPluginWorker', () => {
     const child = new FakeChild()
     const activationId = '8af5c05e-8750-4314-bfc0-9269cd1e4542'
     const commands = ['scope.startWorker']
-    const executeHostCall = vi.fn<PluginWorkerHostCallExecutor>(async () => ({
-      ok: true,
-      value: null
-    }))
+    const executeHostCall = acceptHostCalls()
     const pending = start(child, {
       prepare: { activationId, commands, events: [], contracts: { sessions: 1 } },
       executeHostCall
@@ -775,10 +772,7 @@ describe('startPluginWorker', () => {
     const child = new FakeChild()
     const activationId = '8af5c05e-8750-4314-bfc0-9269cd1e4542'
     const commands = ['provide.scope.acquire', 'inspect', 'workflow']
-    const executeHostCall = vi.fn<PluginWorkerHostCallExecutor>(async () => ({
-      ok: true,
-      value: null
-    }))
+    const executeHostCall = acceptHostCalls()
     const pending = start(child, {
       prepare: {
         activationId,
@@ -891,10 +885,7 @@ describe('startPluginWorker', () => {
 
   it('kills a live worker and revokes admitted calls when its IPC channel disconnects', async () => {
     const child = new FakeChild()
-    const executeHostCall = vi.fn<PluginWorkerHostCallExecutor>(async () => ({
-      ok: true,
-      value: null
-    }))
+    const executeHostCall = acceptHostCalls()
     const pending = start(child, { executeHostCall })
     child.emit('message', { type: 'ready', commands: ['run'] })
     const handle = await pending

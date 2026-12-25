@@ -225,6 +225,8 @@ export function sourceHost(files: Record<string, string>, options: Options = {})
         verify: unused,
         enqueue: unused,
         cancel: unused,
+        wait: unused,
+        signal: unused,
         async checkpoint(input) {
           state.requeued.push(input)
           return {

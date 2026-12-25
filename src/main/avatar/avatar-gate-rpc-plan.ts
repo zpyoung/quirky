@@ -21,7 +21,7 @@ import type { AvatarRpcVerb, PreparedAvatarCall } from '../../shared/avatar/avat
 import { chatWorktree } from './avatar-agent-location'
 import { requireAgentCapability } from './avatar-agent-message'
 import { requireAskBeforeCommandsHost } from './avatar-launch-permission-host'
-import { approvalFacts, approvedActionHolds, requestInputDigest } from './avatar-approval-judgment'
+import { approvalFacts, approvalHolds, requestInputDigest } from './avatar-approval-judgment'
 import {
   readHeimdallApproval,
   readPendingRequests,
@@ -44,6 +44,7 @@ import {
 import { targetInTurnScope } from './avatar-turn-scope'
 import { wakeCoversTarget, wakeScopeCoversTarget } from './avatar-user-request'
 import { planAlreadySetIssueStatus, planPluginRead } from './avatar-plugin-read-action'
+import { reviewedChangeCard } from './avatar-plugin-change-preview'
 import { planPluginCreation } from './avatar-plugin-create-action'
 import { readAvatarWorktreeLocalFiles } from './avatar-worktree-local-files'
 import { avatarWorktreeLocalFilesDisplay } from '../../shared/avatar/avatar-worktree-removal'
@@ -387,6 +388,10 @@ export async function planRpcCall(
   if (verb.name === 'settings.set') {
     reasons.push('settings')
   }
+  if (creation?.reviewed !== undefined) {
+    reasons.push('reviewed-change')
+    call = { ...call, params: creation.reviewed.params }
+  }
   if (approval !== null && approvalHolds(call, approval)) {
     reasons.push('approved-action')
   }
@@ -434,7 +439,8 @@ export async function planRpcCall(
     prompts: inboxStartsWork || frame.bot?.origin === 'outsider' ? call.prompts : [],
     ...(exactAction === undefined ? {} : { actionDetails: exactAction }),
     worktreeId: resolved?.worktreeId ?? null,
-    ...(delegated || frame.bot ? {} : undelegatedRuleLimit(rules, actionRuleId, reasons))
+    ...(delegated || frame.bot ? {} : undelegatedRuleLimit(rules, actionRuleId, reasons)),
+    ...reviewedChangeCard(creation, rules, actionRuleId)
   }
   if (reasons.length > 0 && needsVerifiedHold(verb.name, call)) {
     card.verified = {
@@ -476,17 +482,6 @@ function botMayAct(
     return false
   }
   return call.startsWork || (svc.deps.bots?.ownsTarget(botId, resolved.target) ?? false)
-}
-
-function approvalHolds(call: PreparedAvatarCall, approval: ReadApproval): boolean {
-  const decision = z.looseObject({ decision: z.string() }).safeParse(call.params)
-  if (!decision.success || decision.data.decision !== 'approve') {
-    return false
-  }
-  return (
-    approval.kind === 'heimdall' ||
-    approvedActionHolds(approval.request, approvalFacts(approval.request))
-  )
 }
 
 async function liftReasons(input: {

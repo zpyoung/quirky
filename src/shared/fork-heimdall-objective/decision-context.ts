@@ -23,6 +23,8 @@ export type ObjectiveNoActionReason =
   | 'plan-off-without-usable-plan'
   | 'plan-repair-pending'
   | 'plan-review-in-flight'
+  | 'requirements-unsupported'
+  | 'requirements-approval-in-flight'
   | 'projection-refresh-pending'
   | 'node-in-flight'
   | 'node-retry-exhausted'
@@ -87,6 +89,22 @@ export function objectiveAttemptDisposition(
     return 'in-flight'
   }
   return attempt.effect ?? 'indeterminate'
+}
+
+/** The latest try at saving an approval. The gate never repeats a failed key, so `retrySuffix` makes a new one. */
+export function objectiveApprovalHistory(
+  attempts: readonly ObjectiveAttempt[],
+  ledger: WatcherLedger,
+  matches: (action: ObjectiveAction) => boolean
+): { disposition: AttemptDisposition | null; retrySuffix: string } {
+  const dispositions = attempts
+    .filter(({ action }) => matches(action))
+    .map(({ attempt }) => objectiveAttemptDisposition(attempt, ledger))
+  const failed = dispositions.filter((disposition) => disposition === 'not-landed').length
+  return {
+    disposition: dispositions.at(-1) ?? null,
+    retrySuffix: failed > 0 ? `:retry-${failed}` : ''
+  }
 }
 
 export function objectiveAttemptFailureClass(

@@ -64,7 +64,7 @@ export function HeimdallEscalations({
                         className={
                           detail.mono
                             ? 'whitespace-pre-wrap break-all font-mono text-status-warning-foreground'
-                            : 'break-words text-status-warning-foreground'
+                            : 'whitespace-pre-line break-words text-status-warning-foreground'
                         }
                       >
                         {detail.value}

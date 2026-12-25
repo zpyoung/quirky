@@ -89,6 +89,7 @@ export const HOST_OPERATION_OWNERSHIP = {
   status: 'host',
   terminal: 'host',
   terminalDaemon: 'host',
+  traceObservation: 'host',
   trajectoryStore: 'host',
   ui: 'host',
   unsavedText: 'host',

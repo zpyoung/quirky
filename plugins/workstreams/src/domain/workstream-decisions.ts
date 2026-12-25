@@ -12,6 +12,7 @@ import {
   trackFirstAsk,
   type AskOwnerOutcome
 } from './workstream-decision-dispatch'
+import { appendSettledEvent } from './workstream-decision-event'
 import { discardRequest, returnToLiaison } from './workstream-decision-refusal'
 import { withdrawLeaseDecisions } from './workstream-decision-withdrawal'
 import { activeLiaisonSession, askLiaison, moveToOwner } from './workstream-liaison-routing'
@@ -68,6 +69,8 @@ export class WorkstreamDecisions {
     todoId?: string | null
     correlationId?: string | null
     requestedBy: string
+    /** Asks a domain owner instead of the liaison, or you when `answerBy` says so. */
+    consultation?: { domain: string; answerBy: 'domain-owner' | 'owner' }
   }): Promise<DecisionOutcome> {
     const prior = this.db.getReceipt(input.projectKey, input.operationId)
     if (prior) {
@@ -94,6 +97,7 @@ export class WorkstreamDecisions {
         decision.floor === floor &&
         decision.todoId === (input.todoId ?? null) &&
         decision.correlationId === (input.correlationId ?? null) &&
+        decision.consultation?.domain === input.consultation?.domain &&
         decision.question === input.question &&
         JSON.stringify(decision.options) === JSON.stringify(input.options ?? [])
     )
@@ -108,9 +112,10 @@ export class WorkstreamDecisions {
       )
       return this.requestDecision(input)
     }
-    const mustAskOwner =
-      !activeLiaisonSession(ws) ||
-      (floor !== null && LIAISON_ROUTING_POLICY.requireOwnerForFloors.includes(floor))
+    const mustAskOwner = input.consultation
+      ? input.consultation.answerBy === 'owner'
+      : !activeLiaisonSession(ws) ||
+        (floor !== null && LIAISON_ROUTING_POLICY.requireOwnerForFloors.includes(floor))
     const now = this.nowMs()
     const decisionId = `dec_${randomUUID().replace(/-/g, '').slice(0, 10)}`
     const decision: WorkstreamDecision = {
@@ -132,7 +137,8 @@ export class WorkstreamDecisions {
       reopenCount: 0,
       ...(mustAskOwner && this.ports.ownerApprovals
         ? { submitOperationId: submitOperationId(`${input.operationId}:approval`, decisionId) }
-        : {})
+        : {}),
+      ...(input.consultation ? { consultation: { domain: input.consultation.domain } } : {})
     }
 
     const outcome = this.db.transaction(() => {
@@ -155,7 +161,7 @@ export class WorkstreamDecisions {
         actor: input.requestedBy,
         summary: mustAskOwner
           ? `Decision requested for owner: ${input.question}`
-          : `Decision queued for liaison: ${input.question}`,
+          : `Decision queued for ${input.consultation ? `the ${input.consultation.domain} owner` : 'liaison'}: ${input.question}`,
         payload: { decisionId, floor, state: decision.state },
         createdAt: now
       })
@@ -188,6 +194,7 @@ export class WorkstreamDecisions {
     projectKey: string
     workstreamId: string
     decisionId: string
+    role?: 'liaison'
     question?: string
     options?: WorkstreamDecisionOption[]
   }): Promise<DecisionOutcome> {
@@ -208,6 +215,13 @@ export class WorkstreamDecisions {
         ok: false,
         code: 'invalid_state',
         reason: `Decision ${dec.id} is ${dec.state}, not awaiting-liaison.`
+      }
+    }
+    if (input.role === 'liaison' && dec.consultation) {
+      return {
+        ok: false,
+        code: 'owner_required',
+        reason: 'A consultation waits for its domain owner, and reaches you if nobody answers.'
       }
     }
     const before = { question: dec.question, options: dec.options }
@@ -303,7 +317,7 @@ export class WorkstreamDecisions {
     await deliverDecisionSettlements(this.db, this.ports, projectKey, this.nowMs)
   }
 
-  /** Settles an open decision exactly once (by owner from desktop/phone, or by liaison citing a standing rule/precedent). */
+  /** Settles an open decision exactly once: by you, by the liaison citing a rule, or by the domain owner it was filed for. */
   async settleDecision(input: {
     projectKey: string
     workstreamId: string
@@ -314,8 +328,10 @@ export class WorkstreamDecisions {
     optionId?: string | null
     text?: string | null
     actor: string
-    role: 'owner' | 'liaison'
+    role: 'owner' | 'liaison' | 'domain-owner'
     precedentId?: string | null
+    /** The domain that answers, for the `domain-owner` role. */
+    domain?: string
   }): Promise<DecisionOutcome> {
     const now = this.nowMs()
     const result = this.db.transaction(() => {
@@ -344,7 +360,26 @@ export class WorkstreamDecisions {
           reason: 'The answer is for an earlier opening of this decision.'
         }
       }
+      if (
+        input.role === 'domain-owner' &&
+        (dec.state !== 'awaiting-liaison' ||
+          !dec.consultation ||
+          dec.consultation.domain !== input.domain)
+      ) {
+        return {
+          ok: false as const,
+          code: 'owner_required',
+          reason: 'This decision is not waiting for that domain owner.'
+        }
+      }
       if (input.role === 'liaison') {
+        if (dec.consultation) {
+          return {
+            ok: false as const,
+            code: 'owner_required',
+            reason: 'A consultation is answered by its domain owner or by you.'
+          }
+        }
         if (dec.floor && LIAISON_ROUTING_POLICY.requireOwnerForFloors.includes(dec.floor)) {
           return {
             ok: false as const,
@@ -390,30 +425,9 @@ export class WorkstreamDecisions {
       ws.updatedAt = now
       this.db.updateWorkstreamCas(ws, prevRev)
       queueDecisionDelivery(this.db, ws, dec, now)
-      this.db.appendScopeEvent(
-        ws.projectKey,
-        ws.id,
-        {
-          eventId: `ev_${randomUUID().slice(0, 10)}`,
-          scopeId: ws.id,
-          lifecycleEpoch: ws.lifecycleEpoch,
-          membershipRevision: ws.membershipRevision,
-          at: new Date(now).toISOString(),
-          kind: 'scope.decision.settled',
-          decisionId: dec.id,
-          correlationId: dec.correlationId ?? dec.id,
-          optionId: dec.answerOptionId,
-          text: dec.answerText,
-          settledBy:
-            input.role === 'liaison'
-              ? 'liaison'
-              : input.actor === 'phone' || input.actor === 'paired-device'
-                ? 'paired-device'
-                : 'owner',
-          actor: input.actor
-        },
-        now
-      )
+      if (input.role !== 'domain-owner') {
+        appendSettledEvent(this.db, ws, dec, { role: input.role, actor: input.actor }, now)
+      }
       return { ok: true as const, decision: dec, workstream: ws }
     })
     if (result.ok) {

@@ -4,9 +4,11 @@ import {
   abortableSleep,
   errorMessage,
   LoopAgentAwaitingUserError,
+  LoopPromptOutcomeUnknownError,
   LoopUserInputDuringSendError,
   sendAgentPrompt
 } from './loop-agent-session'
+import type { IterationSettlement } from './iteration-observer'
 import type { QueueItem, StoredLoop } from './loop-database'
 import type { IterationContext, LoopDriverDeps, PaneRef } from './loop-driver-types'
 import { uncheckedSince } from './loop-iteration-evidence'
@@ -47,11 +49,24 @@ export type PromptDelivery =
   | { kind: 'sent'; sentAt: number }
   | { kind: 'aborted' }
   | { kind: 'failed'; message: string }
+  | { kind: 'unconfirmed'; message: string }
+
+/** How an iteration ended: what the observer saw, or a send whose outcome is unknown. */
+export type IterationOutcome = IterationSettlement | { kind: 'unconfirmed' }
+
+export function unsentOutcome(
+  delivery: Exclude<PromptDelivery, { kind: 'sent' }>
+): IterationOutcome {
+  if (delivery.kind === 'failed') {
+    return { kind: 'crashed', exitCode: null }
+  }
+  return { kind: delivery.kind }
+}
 
 /**
  * Waits for the user and agent to go idle, then writes the iteration prompt. A write refused before
  * any byte, because the user typed after the idle check or the agent shows a dialog, returns its
- * steer notes and waits again; any other write failure also returns them so the retry carries them.
+ * steer notes and waits again; any other send failure also returns them so the next send carries them.
  * The loop needs the user for as long as such a dialog holds the prompt back.
  */
 export async function deliverIterationPrompt(args: {
@@ -64,6 +79,8 @@ export async function deliverIterationPrompt(args: {
   signal: AbortSignal
   stopped(): boolean
   onPhase(phase: IterationPhase): void
+  /** Runs once the prompt is saved and before any of it reaches the agent. */
+  onSending?(): Promise<void>
   onNeedsYou(): void
   onResumed(): void
 }): Promise<PromptDelivery> {
@@ -108,6 +125,7 @@ export async function deliverIterationPrompt(args: {
         ctx.uncheckedSince = uncheckedSince(deps.store.listIterations(loop.id))
       }
       try {
+        await args.onSending?.()
         await sendAgentPrompt(deps.runtime, deps.inputAttribution, pane, prompt, now, idleAt)
         setNeedsYou(false)
         return { kind: 'sent', sentAt }
@@ -118,6 +136,9 @@ export async function deliverIterationPrompt(args: {
         dialogOpen = error instanceof LoopAgentAwaitingUserError
         if (!dialogOpen && !(error instanceof LoopUserInputDuringSendError)) {
           setNeedsYou(false)
+          if (error instanceof LoopPromptOutcomeUnknownError) {
+            return { kind: 'unconfirmed', message: error.message }
+          }
           return { kind: 'failed', message: errorMessage(error) }
         }
         deps.store.updateIteration(loop.id, ctx.n, ctx.attempt, { promptSent: '' })
