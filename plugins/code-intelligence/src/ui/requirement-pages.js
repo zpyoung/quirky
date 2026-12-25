@@ -201,17 +201,24 @@ export async function readPage(read, asked, checkIndex) {
   if (gap !== null || objectives.length === 0) {
     return { ...empty(gap === null ? 'no_objectives' : gap), objectives, chosen: asked.chosen }
   }
-  const chosen = objectives.some(({ objectiveId }) => objectiveId === asked.chosen)
-    ? asked.chosen
-    : preferred(objectives, workspaceId)
-  const found = await readRows(read, chosen, asked)
+  const isListed = (id) => objectives.some(({ objectiveId }) => objectiveId === id)
+  // An older objective can still be asked for by its ID.
+  const isOlder = objectivesLeft && asked.chosen !== null && !isListed(asked.chosen)
+  let chosen = isOlder || isListed(asked.chosen) ? asked.chosen : preferred(objectives, workspaceId)
+  let found = await readRows(read, chosen, asked)
+  if (isOlder && found?.gap === 'offline') {
+    // The host refuses to name an objective that is gone.
+    chosen = preferred(objectives, workspaceId)
+    found = await readRows(read, chosen, { ...asked, sought: null })
+  }
   if (!found) {
     return null
   }
   // Only an index of the files as they are now can show that nothing is left to do.
   const isBare = show === 'attention' && found.gap === null && found.rows.length === 0
   const isCurrent = isBare && asked.index !== null && (await checkIndex())
-  return { ...found, isCurrent, objectives, objectivesLeft, chosen }
+  const named = isListed(chosen) ? objectives : [...objectives, { objectiveId: chosen }]
+  return { ...found, isCurrent, objectives: named, objectivesLeft, chosen }
 }
 
 export const noWorkspace = () => ({ ...empty('no_workspace'), chosen: null })

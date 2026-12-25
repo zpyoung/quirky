@@ -142,7 +142,11 @@ const folderOf = (workspaceId) =>
     ? null
     : workspaceId.slice(workspaceId.lastIndexOf('/') + 1).replace(/^worktree:/, '')
 
+/** One that wasn't in the pages of the list is only known by its ID. */
 export function objectiveText({ objectiveId, workspaceId, status, revision, ended }, t) {
+  if (status === undefined) {
+    return objectiveName(objectiveId, t)
+  }
   return [
     shortId(objectiveId),
     workspaceId === null ? t('Workspace not available') : folderOf(workspaceId),

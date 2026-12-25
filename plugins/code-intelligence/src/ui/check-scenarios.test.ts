@@ -26,7 +26,7 @@ import {
   UNDO_FILE,
   UNDO_LINES
 } from '../fixtures/mapped-workspace'
-import { click, clickItem, detailOf, openRow, rowOf } from '../fixtures/requirement-rows'
+import { click, clickItem, detailOf, openRow, rowOf, section } from '../fixtures/requirement-rows'
 import { UNDO_WORKSPACE } from '../fixtures/undo-turn-workspace'
 
 const SHOWN = 'SC-3 · Keep a later edit on other lines Objective watcher-1'
@@ -103,11 +103,58 @@ it.each(['desktop', 'paired-device'] as const)(
     expect(button('Requirements').getAttribute('aria-expanded')).toBe('true')
     press('Escape')
     press('Escape')
-    expect(find<HTMLElement>('#requirements').hidden).toBe(true)
+    expect(section().hidden).toBe(true)
     expect(document.activeElement).toBe(open)
     expect(calls('explorer.mapping')).toEqual([])
   }
 )
+
+it('puts the keyboard on Requirements once the check that led there is gone', async () => {
+  await openPanelOver(await linkedWorkspace())
+  await failingEdit()
+  find<HTMLButtonElement>('#failure [data-scenario]').click()
+  await settled()
+  await answered()
+  button('Close failure').click()
+  rowOf('SC-3').focus()
+  press('Escape')
+  press('Escape')
+  expect(section().hidden).toBe(true)
+  expect(document.activeElement).toBe(button('Requirements'))
+})
+
+it('opens a scenario of an objective that is too old for the list', async () => {
+  const workspace = await linkedWorkspace()
+  const { approvedRequirements, objectiveId } = workspace.approval
+  const { list } = approvedRequirements
+  approvedRequirements.list = async (input) => {
+    const answer = await list(input)
+    return answer.state === 'ok'
+      ? {
+          ...answer,
+          objectives: answer.objectives.flatMap((one) => [
+            ...Array.from({ length: 100 }, (_, at) => ({ ...one, objectiveId: `newer-${at}` })),
+            one
+          ])
+        }
+      : answer
+  }
+  await openPanelOver(workspace)
+  await failingEdit()
+  find<HTMLButtonElement>('#failure [data-scenario]').click()
+  await settled()
+  await answered()
+  expect(document.activeElement).toBe(rowOf('SC-3'))
+  expect(document.querySelector('[role="alert"]')).toBeNull()
+  const chosen = () => find<HTMLSelectElement>('#requirements select').selectedOptions[0]
+  expect(chosen()?.textContent).toBe('Objective watcher-1')
+
+  // Looking again doesn't leave it for one of the list.
+  panel.recheck()
+  await answered()
+  expect(chosen()?.value).toBe(objectiveId)
+  expect(detailOf('SC-3')).toContain('you edited a different part')
+})
 
 it('leaves a host path out of a title on a paired device', async () => {
   const workspace = mappedWorkspace()
@@ -218,6 +265,38 @@ it('follows a decision without a word, and takes the line away with the grant', 
   expect(failure().textContent).toBe('')
 })
 
+it('waits for a slow look at the links instead of starting it again', async () => {
+  const workspace = await linkedWorkspace()
+  await openPanelOver(workspace)
+  await failingEdit()
+  await workspace.reject(workspace.step, 'Wrong')
+  const answer = panel.invoke.getMockImplementation()!
+  const { promise: held, resolve: release } = Promise.withResolvers<void>()
+  panel.invoke.mockImplementation(async (command, input) => {
+    if (command === 'explorer.requirements') {
+      await held
+    }
+    return answer(command, input)
+  })
+  const looks = calls('explorer.requirements').length
+  const cancelled = calls('explorer.cancel').length
+  const lookAgain = async () => {
+    const asked = calls('explorer.indexes').length
+    panel.recheck()
+    expect(calls('explorer.indexes')).toHaveLength(asked + 1)
+    await panel.invoke.mock.results.at(-1)!.value
+    await new Promise((resolve) => setTimeout(resolve, 0))
+  }
+  await lookAgain()
+  await lookAgain()
+  expect(calls('explorer.requirements')).toHaveLength(looks + 1)
+  expect(calls('explorer.cancel')).toHaveLength(cancelled)
+  expect(approved()).toEqual([SHOWN])
+  release()
+  await answered()
+  expect(approved()).toEqual([''])
+})
+
 it('shows a scenario as soon as its link is confirmed beside the failure', async () => {
   const workspace = mappedWorkspace()
   await workspace.index()
@@ -295,4 +374,29 @@ it('names what the open comparison changed in the failing code, and selects it t
   await settled()
   expect(failure().textContent).not.toContain('Changed in this comparison')
   expect(checks()).not.toEqual([])
+})
+
+it('says that changes are missing beside the ones it lists, and also when it lists none', async () => {
+  await openPanelOver(await linkedWorkspace())
+  const answer = panel.invoke.getMockImplementation()!
+  const { path, symbol } = UNDO_FILE
+  const listed = { id: 'change', kind: 'guard_changed', path, symbol, citation: null }
+  const failingWith = async (changed: object) => {
+    panel.invoke.mockImplementation(async (command, input) => {
+      const real = await answer(command, input)
+      return command === 'explorer.checks' ? Object.assign({}, real, { changed }) : real
+    })
+    find<HTMLFormElement>('#fail').dispatchEvent(new Event('submit', { cancelable: true }))
+    await answered()
+    return failure().textContent
+  }
+  await failingEdit()
+  const title = 'Changed since the indexed baseline'
+  expect(await failingWith({ changes: [listed], omitted: 4, partial: false })).toContain(
+    `${title}undoFileMore of this was left out: 4`
+  )
+  expect(await failingWith({ changes: [], omitted: 0, partial: true })).toContain(
+    `${title}Part of the code couldn’t be compared.`
+  )
+  expect(await failingWith({ changes: [], omitted: 0, partial: false })).not.toContain(title)
 })

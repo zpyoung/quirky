@@ -185,7 +185,7 @@ const requirements = createRequirementList(
     },
     showPath: (start) => void showLinked(start),
     showChange,
-    linksChanged: () => failures.recheck()
+    linksChanged: () => failures.linksChanged()
   }
 )
 

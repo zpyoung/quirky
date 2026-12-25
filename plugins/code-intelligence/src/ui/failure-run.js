@@ -230,8 +230,14 @@ export function createFailureRun(
     offer(is) {
       form.hidden = !is
     },
-    /** Looks again, without a word, whether links and approvals are as they were. */
-    recheck: () => void link(),
+    /** Looks again without a word, unless the last look is still on its way. */
+    recheck() {
+      if (!reading) {
+        void link()
+      }
+    },
+    /** A decision about a link makes an answer that is on its way old. */
+    linksChanged: () => void link(),
     /** The tree shows another comparison, or none any more. */
     comparisonMoved() {
       if (shown?.comparison) {

@@ -129,10 +129,26 @@ export function createFailureView(root, { t, show, add, showChange, showScenario
     })
   }
 
+  const leftOut = (count) =>
+    count > 0 ? [element('p', {}, t('More of this was left out: {count}', { count }))] : []
+
   function changedParts(changed, isCompared) {
-    return isCompared
-      ? part('Changed in this comparison', comparedRows(changed))
-      : part('Changed since the indexed baseline', changeRows(changed))
+    const { changes, omitted, partial } = changed
+    if (changes.length === 0 && !partial) {
+      return []
+    }
+    return [
+      element(
+        'h3',
+        {},
+        t(isCompared ? 'Changed in this comparison' : 'Changed since the indexed baseline')
+      ),
+      ...(changes.length > 0
+        ? [list(isCompared ? comparedRows(changed) : changeRows(changed))]
+        : []),
+      ...leftOut(omitted),
+      ...(partial ? [element('p', {}, t('Part of the code couldn’t be compared.'))] : [])
+    ]
   }
 
   function checksOf({ proposals, omitted, coverage, changed, isCompared }, { notes, isBeside }) {
@@ -144,9 +160,7 @@ export function createFailureView(root, { t, show, add, showChange, showScenario
       element('p', { class: 'hint linked', hidden: '' }),
       list([...coverageLines(coverage, t), ...tests].map((text) => element('li', {}, text))),
       list(proposals.map((check) => checkRow(check, notes))),
-      ...(omitted > 0
-        ? [element('p', {}, t('More of this was left out: {count}', { count: omitted }))]
-        : [])
+      ...leftOut(omitted)
     ]
   }
 
@@ -181,6 +195,8 @@ export function createFailureView(root, { t, show, add, showChange, showScenario
       root.hidden = true
       root.removeAttribute('aria-busy')
       root.replaceChildren()
+      // Nobody can be led back to a check that is gone.
+      suggested.replaceChildren()
     },
     busy(is) {
       if (is) {
