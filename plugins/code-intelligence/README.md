@@ -626,7 +626,9 @@ file that is damaged or comes from a newer version stays as it is, and the answe
 - the links of each obligation, as in `trace_requirements`
 - with `before`, the changes between that index and this one: `changeIds` are in linked code, and
   `unresolvedChangeIds` are near it, but nobody can say that they are the linked code, such as after a
-  function was split
+  function was split. Callbacks with the same name differ in a number, which follows their order in the file.
+  When only the number is different, the change is listed here, or nowhere once the link is found in this index.
+  `linkedCodeCompared` is false when the comparison left linked code out, so an empty list says nothing
 - the verdict of Heimdall's independent verifier, read live through `approvedRequirements.verdicts@1`
 
 `verified` is true only when an independent review passed and the verifier says that it applies to the files
@@ -654,8 +656,10 @@ come from the first reading, for one minute, after the grant, the approval and t
 `find_verification_gaps@1` gives the host the same answer, and it starts no review and no repair.
 The host asks it with `show: "changed"` for each comparison of a turn or a review, and says below the changes
 which approved requirements they touch and whether each one is verified. That verdict is about the workspace
-now, not about the two versions. The phone app gets it as the last lines of the summary. Without an approved
-objective, or with a version of this plugin from before this operation, the comparison stays as it was.
+now, not about the two versions. The plugin keeps only the last few indexes of pinned trees, and the review
+says so when those of an older comparison are gone. The phone app gets it as the last lines of the summary.
+Without an approved objective, or with a version of this plugin from before this operation, the comparison
+stays as it was.
 
 With the same answer it asks `find_behavior_drift` about runs of exactly these two versions, and adds up to three
 findings and how many runs name a version that isn't indexed. A review compares trees, so a run of a commit counts
@@ -682,9 +686,14 @@ another import, a new index or a review. `none_seen` is no pass, and a run never
 - **Give each piece of work an operation ID of its own**, and keep it when the work is tried again. Two test cases
   that share one look like a duplicate, and without an ID nothing can be counted.
 - A run is compared only when an index of its exact build is there, of the commit or of the file manifest. Runs of
-  the asked index and of `before` count. Those of other versions are only listed.
+  the asked index and of `before` are read. Those of other versions are only listed. A run of `before` says nothing
+  about the asked version, so each place that uses one says so.
 - Nothing is flagged from time, order alone or span names. A missing parent, sampling, a span without an outcome or
   a place that several functions fit leaves it open.
+- What runs in a callback of the linked function stays open as `place_ambiguous`, since one call can run it more
+  than once. Link the callback itself to have it judged.
+- One call can record several steps of a function. Completions that name different steps don't count as two, and
+  the reason is then `several_steps`.
 - When the approved words changed since the rule was confirmed, the reason is `rule_outdated` until a person
   confirms it again. After a change of the code the rule still counts, and `confirmedForEarlierCode` says so.
 - Without `before`, `changes` compares with the latest `base` index of the workspace. `baseline_unavailable` in
@@ -873,6 +882,7 @@ none is chosen for you. **Reject** takes an optional reason. A rejected link sta
 - **Tests linked** names the tests, and says that no result is known for one of them alone.
 - **Changed here** is there while you compare two versions. It names each change in the linked code, and
   **Show change** selects it in the tree. When more than one function fits, it says that nobody can tell which.
+  It says that nothing changed only when all of the linked code was compared.
   The verdict is always about the workspace as it is now, and not about the versions you compare.
 
 **Recorded runs** below it is there when a link has a [rule](#requirements-and-code) that counts. It has what
@@ -882,7 +892,8 @@ none is chosen for you. **Reject** takes an optional reason. A rejected link sta
   says it used and each attempt. **Show source** opens the function as that run had it, and **Show recorded path**
   draws the [path](#a-recorded-path) from the index of that commit, also when another one is open.
 - **Tried again** has attempts that failed before one completed, and **Not known** says what leaves the question open.
-- **Nothing seen** counts runs without a disagreement, and says that they don't verify the requirement.
+- **Nothing seen** counts runs without a disagreement, and says that they don't verify the requirement. Runs of
+  the version before have a line of their own.
 - **To reproduce it** names the linked tests, the commit and the environment. Nothing is run or written.
 
 A line above the list counts the scenarios that a run disagrees with, and leads to each of them. The list never

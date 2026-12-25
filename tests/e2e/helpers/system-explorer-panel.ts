@@ -102,6 +102,19 @@ export async function chosenWorkspace(frame: FrameLocator): Promise<string> {
   return workspaceId
 }
 
+/** Shows the saved files of a workspace, or its last commit. */
+export async function chooseVersion(
+  frame: FrameLocator,
+  workspaceId: string,
+  tree: 'working' | 'head'
+) {
+  await frame.locator('#index').selectOption(JSON.stringify([workspaceId, tree, null, null]))
+  await settled(frame)
+}
+
+export const recordedPath = (frame: FrameLocator) =>
+  frame.getByRole('region', { name: 'Recorded path' })
+
 export async function capture(page: Page, frame: FrameLocator, name: string) {
   const cdp = await page.context().newCDPSession(page)
   try {

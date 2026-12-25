@@ -58,7 +58,7 @@ export type DriftUnknown =
   | 'verification_unavailable'
 
 /** The run a fact comes from. An answer that is kept has to ask whether it is still readable. */
-type OfRun = { run: string; approvalId: string }
+type OfRun = { run: string } & Pick<ComparableRun, 'approvalId' | 'about'>
 
 export type RunRow = Pick<RunBinding, 'source' | 'environment' | 'run' | 'build' | 'member'> &
   Pick<ComparableRun, 'approvalId' | 'about'> & {
@@ -134,7 +134,7 @@ type DriftCounts = {
   counterexamples: number | null
   missingChecks: number | null
   retries: number | null
-  /** Rules that leave something open. */
+  /** Rules that leave something open, such as one without a run of the asked index. */
   insufficient: number | null
 }
 

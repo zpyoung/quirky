@@ -147,6 +147,7 @@
         "titleNear": "Requisitos cerca de estos cambios: {{count}}",
         "reading": "Todavía se están leyendo los resultados de los requisitos.",
         "objectiveNeeded": "Este espacio de trabajo tiene varios objetivos. Abre el Explorador del sistema para elegir uno.",
+        "notIndexed": "Las versiones de esta comparación ya no están indexadas, así que no se pueden leer los resultados de sus requisitos.",
         "failed": "No se pudieron leer los resultados de los requisitos.",
         "timedOut": "No se pudo leer el espacio de trabajo a tiempo, así que nadie puede decir qué requisitos están verificados ahora.",
         "unread": "No se pudo leer el espacio de trabajo, así que nadie puede decir qué requisitos están verificados ahora.",

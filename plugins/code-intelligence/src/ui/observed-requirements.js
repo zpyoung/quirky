@@ -64,6 +64,12 @@ export function createObservedRequirements({ ask, askPlain, changed }) {
     return turns
   }
 
+  /** Without a list nobody knows that the runs behind an answer may still be read. */
+  function hasChanged(listed) {
+    const now = runsIn(listed)
+    return now === null || now !== runs
+  }
+
   /** A list without any rule isn't drawn again for an answer that has nothing to add. */
   const isShown = () =>
     asked !== null &&
@@ -117,6 +123,14 @@ export function createObservedRequirements({ ask, askPlain, changed }) {
     const listed = await askPlain('explorer.runs')
     if (turn !== turns) {
       return
+    }
+    if (hasChanged(listed) && answers !== next && answers.size > 0) {
+      // They can be about a run that is gone, and the next ones can take long.
+      const had = isShown()
+      answers = new Map()
+      if (had) {
+        changed()
+      }
     }
     runs = runsIn(listed)
     const began = performance.now()
@@ -190,8 +204,7 @@ export function createObservedRequirements({ ask, askPlain, changed }) {
         if (turn !== turns) {
           return
         }
-        // Without a list nobody knows that the runs behind an answer may still be read.
-        if (runsIn(listed) !== runs) {
+        if (hasChanged(listed)) {
           await read()
           return
         }

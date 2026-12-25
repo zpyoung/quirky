@@ -218,7 +218,7 @@ issue's status aren't findings. Record one as **Reopened** to judge it.
 These figures describe what happened. They don't show what would have happened without a check, and
 they change no pipeline, gate or run.
 
-## Behaviour drift
+## Behavior drift
 
 The overview has a section that sets recorded runs beside independent reviews. It needs
 [Code Intelligence](../code-intelligence/README.md) in the same project, and rules that a person

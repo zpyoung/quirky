@@ -15,6 +15,8 @@ export type RequirementWords = {
   time: (at: number) => string
   reading: string
   objectiveNeeded: string
+  /** The analyzer gave up an index that the comparison was made from. */
+  notIndexed: string
   failed: string
   /** Why nobody can say what is verified. */
   unjudged: Record<'timed_out' | 'unread' | 'unavailable', string>
@@ -123,6 +125,9 @@ export function requirementLines(
   }
   if (state === 'objective_needed') {
     return [words.objectiveNeeded]
+  }
+  if (state === 'not_indexed') {
+    return [words.notIndexed]
   }
   if (state !== 'ready' || !findings) {
     return [words.failed]

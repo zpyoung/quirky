@@ -59,6 +59,16 @@ const isProvided = (name: string): name is keyof typeof provided => Object.hasOw
 
 /** Reads a review of the two pinned versions of a workspace by the real analyzer. */
 function reviewsOf(
+  workspace: Pick<Workspace, 'host' | 'directory' | 'open'>,
+  path: string,
+  now: () => number
+) {
+  const readPair = pairsOf(workspace, path, now)
+  return (reader = desktop) => readPair('pair', { before: BEFORE, after: AFTER }, reader)
+}
+
+/** The same for any pair of pinned versions, all by one analyzer. */
+function pairsOf(
   { host, directory, open }: Pick<Workspace, 'host' | 'directory' | 'open'>,
   path: string,
   now: () => number
@@ -82,14 +92,17 @@ function reviewsOf(
     }
   }
   const reviews = new BehaviorReviews(() => analyzer, now)
-  return (reader = desktop) =>
+  return (key: string, pins: Record<'before' | 'after', string>, reader = desktop) =>
     reviews.read(
       {
-        key: 'pair',
+        key,
         projectKey: host.projectKey,
         comparison: {
           workspaceId: host.workspaceId,
-          versions: { basis: 'pinned-trees', pins: { before: () => BEFORE, after: () => AFTER } },
+          versions: {
+            basis: 'pinned-trees',
+            pins: { before: () => pins.before, after: () => pins.after }
+          },
           paths: [path],
           folder: null
         }
@@ -200,6 +213,42 @@ it.each([desktop, phone])(
   },
   60_000
 )
+
+it('adds nothing to a review without an objective, also once its indexes made way', async () => {
+  const versions = Array.from({ length: 10 }, (_, at) => String(at).repeat(64))
+  const workspace = await reviewedWorkspace({
+    pins: Object.fromEntries(
+      versions.map((pin, at) => [
+        pin,
+        { ...UNDO_WORKSPACE, 'src/version.ts': `export const version = ${at}\n` }
+      ])
+    )
+  })
+  workspace.approval.state.ended = true
+  let now = 0
+  const readPair = pairsOf(workspace, UNDO, () => now)
+  const pairs = Array.from({ length: 5 }, (_, at) => ({
+    key: `pair ${at}`,
+    pins: { before: versions[2 * at]!, after: versions[2 * at + 1]! }
+  }))
+  for (const { key, pins } of pairs) {
+    await vi.waitFor(
+      async () => {
+        const state = await readPair(key, pins)
+        expect(state.state).toBe('ready')
+        expect(state).not.toHaveProperty('requirements')
+      },
+      { timeout: 20_000 }
+    )
+  }
+  // The analyzer keeps eight of these ten indexes, and the first pair is asked about again.
+  now += LATER_MS
+  const [first] = pairs
+  const told = vi.waitFor(async () =>
+    expect(await readPair(first!.key, first!.pins)).toHaveProperty('requirements')
+  )
+  await expect(told).rejects.toThrow()
+}, 60_000)
 
 it('says what a run of the new version shows, until somebody erases that run', async () => {
   const after = { ...LOOP_WORKSPACE, [ONCE.steps]: LOOP_STEPS }

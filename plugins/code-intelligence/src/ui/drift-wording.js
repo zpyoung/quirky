@@ -18,6 +18,8 @@ const UNKNOWN = {
   nesting_unknown:
     'A parent span is missing or contradictory in run {run}, so two spans can be one piece of work.',
   nested_attempts: 'One attempt ran inside another in run {run}, so they can be one piece of work.',
+  several_steps:
+    'Spans of one operation in run {run} name different steps of this function, so they can be parts of one call.',
   attempt_order_unknown: 'A failed and a completed attempt in run {run} have no known order.',
   failed_after_completion:
     "An attempt in run {run} failed after one had completed. Whether it had the effect again isn't known.",
@@ -38,6 +40,11 @@ const LIMITS = {
 }
 
 const isOther = ({ about }) => about === 'another_version'
+const isBefore = ({ about }) => about === 'before'
+/** Not said of a run with an unknown version, since that one can be the version on the screen. */
+const isElsewhere = (run) => isOther(run) || isBefore(run)
+const versionText = (one, t) =>
+  isBefore(one) ? [t('Run {run} is of the version before.', { run: one.run })] : []
 
 function incompleteText({ run, held, expected }, t) {
   if (typeof expected !== 'number') {
@@ -73,14 +80,18 @@ function unknownText(evidence, runs, t) {
 }
 
 /** Everything that stays open about one rule, also when no run is of the version on the screen. */
-export function unknownTexts({ insufficient, insufficientOmitted, runs, counterexamples }, t) {
-  const texts = insufficient.map((evidence) => unknownText(evidence, runs, t))
-  if (texts.length === 0 && counterexamples.length === 0 && runs.every(isOther)) {
-    return [t('No recorded run is of this version.')]
-  }
-  return insufficientOmitted > 0
-    ? [...texts, t('More of this was left out: {count}', { count: insufficientOmitted })]
-    : texts
+export function unknownTexts({ insufficient, insufficientOmitted, runs }, t) {
+  return [
+    ...(runs.length > 0 && runs.every(isElsewhere)
+      ? [t('No recorded run is of this version.')]
+      : []),
+    ...insufficient.map((evidence) =>
+      [unknownText(evidence, runs, t), ...versionText(evidence, t)].join(' ')
+    ),
+    ...(insufficientOmitted > 0
+      ? [t('More of this was left out: {count}', { count: insufficientOmitted })]
+      : [])
+  ]
 }
 
 export function ruleText({ rule: { place, expects, confirmedForEarlierCode } }, t) {
@@ -106,7 +117,7 @@ export function ruleText({ rule: { place, expects, confirmedForEarlierCode } }, 
 /** What one run shows. A completed call isn't known to have had its effect. */
 export function findingText({ observed }, t) {
   const { run, operation, completions } = observed
-  const { environment, build, about } = run
+  const { environment, build } = run
   return [
     t(
       "Operation {operation} completed {count} times in run {run} ({environment}). The spans don't show whether each one had the effect.",
@@ -117,7 +128,7 @@ export function findingText({ observed }, t) {
       : t('The run says it used the files with the manifest {digest}.', {
           digest: shortId(build.digest)
         }),
-    ...(about === 'before' ? [t('That is the version before.')] : [])
+    ...(isBefore(run) ? [t('That is the version before.')] : [])
   ].join(' ')
 }
 
@@ -148,26 +159,36 @@ export const occurrenceText = ({ coverage }, t) =>
     t("This is one occurrence. It isn't a verdict.")
   ].join(' ')
 
-export const retryText = ({ run, operation, failed, failedOmitted, insideCompleted }, t) =>
+export const retryText = ({ run, about, operation, failed, failedOmitted, insideCompleted }, t) =>
   [
     t(
       "Operation {operation} failed and then completed in run {run}. Failed attempts: {count}. Whether one of them already had the effect isn't known.",
       { run, operation: shortId(operation), count: failed.length + failedOmitted }
     ),
+    ...versionText({ run, about }, t),
     ...(insideCompleted ? [t('A step inside a failed attempt completed.')] : [])
   ].join(' ')
 
-/** Null unless a run was whole and shows no disagreement, which verifies nothing. */
-export function unseenText({ counterexamples, runs, runsOmitted }, t) {
-  const count = runs.filter((run) => !isOther(run) && run.result === 'none_seen').length
-  if (counterexamples.length > 0 || count === 0) {
-    return null
-  }
+/** Runs that were whole and show no disagreement, which verifies nothing. */
+export function unseenTexts({ counterexamples, runs, runsOmitted }, t) {
+  const unseen = runs.filter(({ result }) => counterexamples.length === 0 && result === 'none_seen')
+  const before = unseen.filter(isBefore).length
+  const count = unseen.filter((run) => !isElsewhere(run)).length
   const text =
     runsOmitted > 0
       ? "Runs that show no disagreement: at least {count}. That doesn't verify the requirement."
       : "Runs that show no disagreement: {count}. That doesn't verify the requirement."
-  return t(text, { count })
+  return [
+    ...(count > 0 ? [t(text, { count })] : []),
+    ...(before > 0
+      ? [
+          t(
+            'Runs of the version before that show no disagreement: {count}. That says nothing about this version.',
+            { count: before }
+          )
+        ]
+      : [])
+  ]
 }
 
 export function reproductionText({ requirementId, observed: { run, place }, reproduce }, t) {
@@ -199,7 +220,7 @@ export function limitsText(
   if (observed !== 'runs') {
     return null
   }
-  const own = runs.filter((run) => !isOther(run))
+  const own = runs.filter((run) => !isElsewhere(run))
   const settled = own.filter(({ result }) => result !== 'unknown').length
   const left = runsOmitted + omitted.runs
   return [

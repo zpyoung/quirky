@@ -62,6 +62,11 @@ function placed(spans: Spans, run: Partial<PlacedRun['run']> = {}): PlacedRun {
 
 const judge = (...run: Parameters<typeof placed>): OnceJudgement => judgeOnce(placed(...run), HERE)
 const said = ({ result, doubts }: OnceJudgement) => [result, ...doubts.map(({ reason }) => reason)]
+const inside = (path = HERE.path) => ({ path, symbol: `${HERE.symbol}>@exclusive` })
+const step = (name: string) => ({ step: name.repeat(32) })
+const startedOn = (line: number) => ({
+  source: { file: 'src/send.ts', symbol: null, position: { line, column: 0 }, map: null }
+})
 const FAILED = { status: 'error' } as const
 const UNCOUNTED = { sequence: { unknown: 'not_reported' } }
 
@@ -72,6 +77,11 @@ it.each<{ title: string; spans: Spans }>([
     title: 'two traces, one without its root',
     spans: { a: { parent: 'gone' }, b: { trace: 'u' } }
   },
+  {
+    title: 'one step twice beside another one of the same call',
+    spans: { a: step('a'), b: step('a'), c: step('b') }
+  },
+  { title: 'a step beside a place without one', spans: { a: step('a'), b: startedOn(3) } },
   {
     title: 'two beside a span that nobody can place',
     spans: { a: {}, b: {}, c: { place: doubted('not_mapped') } }
@@ -109,6 +119,26 @@ it.each<{ title: string; spans: Spans; reasons: string[] }>([
     title: 'one of several places',
     spans: { a: {}, b: { place: doubted('several_places', HERE, THERE) } },
     reasons: ['place_ambiguous']
+  },
+  {
+    title: 'a callback inside the function',
+    spans: { a: { place: at(inside()) }, b: { place: at(inside()) } },
+    reasons: ['place_ambiguous']
+  },
+  {
+    title: 'one of several callbacks inside the function',
+    spans: { a: {}, b: { place: doubted('several_places', inside(), THERE) } },
+    reasons: ['place_ambiguous']
+  },
+  {
+    title: 'two steps that one call can have made',
+    spans: { a: step('a'), b: step('b') },
+    reasons: ['several_steps']
+  },
+  {
+    title: 'two positions in the function',
+    spans: { a: startedOn(3), b: startedOn(5) },
+    reasons: ['several_steps']
   },
   {
     title: 'evidence against its only place',
@@ -151,6 +181,11 @@ it.each<{ title: string; spans: Spans; repeats?: string[]; reason: string }>([
     spans: { a: { ...FAILED, ...UNCOUNTED }, b: { ...UNCOUNTED, links: ['a'] } },
     reason: 'retried'
   },
+  {
+    title: 'names another step',
+    spans: { a: { ...FAILED, ...step('a') }, b: step('b') },
+    reason: 'several_steps'
+  },
   { title: 'started after', spans: { a: {}, b: FAILED }, reason: 'failed_after_completion' },
   {
     title: 'has the same number',
@@ -179,10 +214,11 @@ it.each<{ title: string; spans: Spans; repeats?: string[]; reason: string }>([
   const answer = judge(spans, { repeatedStreams: new Set(repeats) })
   expect(said(answer)).toEqual(['unknown', reason])
   expect(answer.retries.length).toBe(reason === 'retried' ? 1 : 0)
-  // The failure is what leaves it open: had it completed too, only nesting could.
+  // The failure is what leaves it open: had it completed too, only nesting or steps could.
   const completed = Object.entries(spans).map(([id, span]) => [id, { ...span, status: 'ok' }])
   const twin = judge(Object.fromEntries(completed), { repeatedStreams: new Set(repeats) })
-  expect(twin.result).toBe(reason.startsWith('nest') ? 'unknown' : 'counterexample')
+  const staysOpen = reason.startsWith('nest') || reason === 'several_steps'
+  expect(twin.result).toBe(staysOpen ? 'unknown' : 'counterexample')
 })
 
 it('sees nothing twice in single attempts and in code that is somewhere else', () => {
@@ -191,6 +227,7 @@ it('sees nothing twice in single attempts and in code that is somewhere else', (
     { a: FAILED },
     { a: {}, b: { operation: 'p' } },
     { a: {}, b: { place: at(THERE) } },
+    { a: {}, b: { place: at(inside('src/log.ts')) } },
     // Neither can be the linked function, which the index has.
     { a: {}, b: { place: doubted('step_not_declared') } },
     { a: {}, b: { place: doubted('several_places', THERE) } },
@@ -225,6 +262,12 @@ it('counts attempts that all failed or never ended over every operation', () => 
     { reason: 'attempts_failed', count: 4 },
     { reason: 'outcome_unknown', count: 1 }
   ])
+})
+
+it('counts the step that completed most often', () => {
+  const [a, b] = [step('a'), step('b')]
+  const { repeated } = judge({ a, b, c: a, d: b, e: b })
+  expect(repeated).toMatchObject([{ completions: 3, omitted: 0 }])
 })
 
 it('counts only completions that are all separate, and shows them first', () => {

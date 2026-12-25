@@ -37,6 +37,12 @@ export function useBehaviorReview<State extends BehaviorReviewState>({
           ),
     [asked.times, key, read, start, wanted]
   )
+  useEffect(
+    // "Check again" keeps the key, and the lines on screen until the next ones are there.
+    () => () =>
+      setAnswer((known) => known && { ...known, state: withoutRequirements(known.state) }),
+    [key]
+  )
   const check = useCallback(() => setAsked(({ times }) => ({ key, times: times + 1 })), [key])
   return { state: key !== null && answer?.key === key ? answer.state : null, check }
 }

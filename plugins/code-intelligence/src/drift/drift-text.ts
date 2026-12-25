@@ -65,6 +65,8 @@ const UNKNOWN: Record<DriftUnknown, (evidence: InsufficientEvidence) => string> 
     `A parent span is missing or contradictory in run ${run}, so two spans can be one piece of work.`,
   nested_attempts: ({ run }) =>
     `One attempt ran inside another in run ${run}, so they can be one piece of work.`,
+  several_steps: ({ run }) =>
+    `Spans of one operation in run ${run} name different steps of this function, so they can be parts of one call.`,
   attempt_order_unknown: ({ run }) =>
     `A failed and a completed attempt in run ${run} have no known order.`,
   failed_after_completion: ({ run }) =>
@@ -75,10 +77,13 @@ const UNKNOWN: Record<DriftUnknown, (evidence: InsufficientEvidence) => string> 
   limit_reached: () => 'This took too long, so something can be missing.',
   runs_unavailable: () => "Recorded runs couldn't be read.",
   result_stale: () =>
-    'The independent review is of an earlier version, so it says nothing about the files now.',
+    "The independent review doesn't cover the files, the approved text and the checks as they are now.",
   result_unavailable: () => 'The independent review gave no usable result.',
-  verification_unavailable: () => "The independent verifier couldn't be asked."
+  verification_unavailable: () => "The independent verifier couldn't judge this workspace."
 }
+
+const versionOf = ({ about }: Pick<Partial<RunRow>, 'about'>): string =>
+  about === 'before' ? ' That is the version before.' : ''
 
 const LIMITS: Readonly<Record<string, string>> = {
   baseline_unavailable: 'No earlier version was compared.',
@@ -125,7 +130,7 @@ function findingLines(finding: Counterexample): string[] {
   const { requirementId, scenarioId, expected, observed, coverage, reproduce } = finding
   const { run, operation, completions, place } = observed
   return [
-    `Observed otherwise, ${requirementId} ${scenarioId} "${expected.title}": operation ${short(operation)} completed ${completions} times in ${place.symbol} (${place.path}) in run ${run.run} (${run.environment}). The spans don't show whether each one had the effect. The run says it used ${buildOf(run)}. ${attemptsOf(finding)} This is one occurrence. It isn't a verdict.`,
+    `Observed otherwise, ${requirementId} ${scenarioId} "${expected.title}": operation ${short(operation)} completed ${completions} times in ${place.symbol} (${place.path}) in run ${run.run} (${run.environment}). The spans don't show whether each one had the effect. The run says it used ${buildOf(run)}.${versionOf(run)} ${attemptsOf(finding)} This is one occurrence. It isn't a verdict.`,
     ...(coverage.conflicts > 0
       ? ['Some spans of this run arrived with two contents. The first one counts.']
       : []),
@@ -147,11 +152,19 @@ function proofLine({ requirementId, missingCheck, proof }: ScenarioDrift): strin
     : []
 }
 
+/** Null for `about` means that nobody can say of which version a run is. */
+const hasNoRunOfThisVersion = ({ runs }: ScenarioDrift): boolean =>
+  runs.length > 0 && runs.every(({ about }) => about === 'before' || about === 'another_version')
+
 function scenarioLines(drift: ScenarioDrift): string[] {
   const { requirementId, scenarioId, title, rule, changes, changesOmitted, runs } = drift
-  const isOther = ({ about }: RunRow) => about === 'another_version'
-  const unseen = runs.filter((run) => !isOther(run) && run.result === 'none_seen').length
-  const others = runs.filter(isOther).length
+  const of = (version: RunRow['about']) => runs.filter(({ about }) => about === version)
+  const unseenIn = (version: RunRow['about']) =>
+    drift.counterexamples.length > 0
+      ? 0
+      : of(version).filter(({ result }) => result === 'none_seen').length
+  const [unseen, unseenBefore] = [unseenIn('this_index'), unseenIn('before')]
+  const others = of('another_version').length
   const atLeast = drift.runsOmitted > 0 ? 'at least ' : ''
   const changed = (changes?.length ?? 0) + changesOmitted
   const cut = drift.insufficientOmitted + drift.retriesOmitted
@@ -165,16 +178,24 @@ function scenarioLines(drift: ScenarioDrift): string[] {
           `Code changed: ${counted(changed, 'change')} in the linked function since the compared version.`
         ]
       : []),
-    ...(drift.counterexamples.length === 0 && unseen > 0
+    ...(hasNoRunOfThisVersion(drift) ? ['No recorded run is of this version.'] : []),
+    ...(unseen > 0
       ? [
           `No disagreement seen in ${atLeast}${counted(unseen, 'run')}. That doesn't verify the requirement.`
         ]
       : []),
+    ...(unseenBefore > 0
+      ? [
+          `No disagreement seen in ${atLeast}${counted(unseenBefore, 'run')} of the version before. That says nothing about this version.`
+        ]
+      : []),
     ...drift.retries.map(
-      ({ run, operation, failed, failedOmitted, insideCompleted }) =>
-        `Tried again: operation ${short(operation)} failed ${counted(failed.length + failedOmitted, 'time')} and then completed once in run ${run}. Whether a failed attempt already had the effect isn't known.${insideCompleted ? ' A step inside a failed attempt completed.' : ''}`
+      ({ run, about, operation, failed, failedOmitted, insideCompleted }) =>
+        `Tried again: operation ${short(operation)} failed ${counted(failed.length + failedOmitted, 'time')} and then completed once in run ${run}.${versionOf({ about })} Whether a failed attempt already had the effect isn't known.${insideCompleted ? ' A step inside a failed attempt completed.' : ''}`
     ),
-    ...drift.insufficient.map((evidence) => `Not known: ${UNKNOWN[evidence.reason](evidence)}`),
+    ...drift.insufficient.map(
+      (evidence) => `Not known: ${UNKNOWN[evidence.reason](evidence)}${versionOf(evidence)}`
+    ),
     ...(cut > 0 ? [`${counted(cut, 'more reason')} left out.`] : []),
     ...(others > 0 ? [`Runs of other versions: ${atLeast}${others}.`] : []),
     ...proofLine(drift)

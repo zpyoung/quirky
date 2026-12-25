@@ -302,36 +302,36 @@ it('lets a phone read runs but not change what is stored', async () => {
   expect(text('Stored data')).toContain('in the desktop app on that computer')
   expect(document.querySelector('.destructive')).toBeNull()
   button('Check now').click()
-  await vi.waitFor(() => expect(text('Behaviour drift')).toContain(DRIFT_NUMBERS))
+  await vi.waitFor(() => expect(text('Behavior drift')).toContain(DRIFT_NUMBERS))
 })
 
-it('counts behaviour drift only on request, and keeps the numbers when the overview is read again', async () => {
+it('counts behavior drift only on request, and keeps the numbers when the overview is read again', async () => {
   provider.commit(project, fixtureRun('run-1'))
   await open()
   await vi.waitFor(() => expect(rows()).toHaveLength(1))
   provider.commit(project, fixtureRun('run-2'))
   button('Refresh').click()
   await vi.waitFor(() => expect(rows()).toHaveLength(2))
-  expect(text('Behaviour drift')).toContain('Compares recorded runs')
+  expect(text('Behavior drift')).toContain('Compares recorded runs')
   expect(driftRequests).toEqual([])
 
   const answer = holdDrift()
   button('Check now').focus()
   button('Check now').click()
   button('Check now').click()
-  await vi.waitFor(() => expect(text('Behaviour drift')).toContain('Checking recorded runs…'))
+  await vi.waitFor(() => expect(text('Behavior drift')).toContain('Checking recorded runs…'))
   answer()
-  await vi.waitFor(() => expect(text('Behaviour drift')).toContain(DRIFT_NUMBERS))
-  expect(text('Behaviour drift')).toContain('Dec 12, 2026')
-  expect(text('Behaviour drift')).toContain('Rules: 6')
-  expect(text('Behaviour drift')).toContain('A review judges a whole requirement.')
-  expect(text('Behaviour drift')).not.toContain('too low')
+  await vi.waitFor(() => expect(text('Behavior drift')).toContain(DRIFT_NUMBERS))
+  expect(text('Behavior drift')).toContain('Dec 12, 2026')
+  expect(text('Behavior drift')).toContain('Rules: 6')
+  expect(text('Behavior drift')).toContain('A review judges a whole requirement.')
+  expect(text('Behavior drift')).not.toContain('too low')
   expect(document.activeElement).toBe(button('Check now'))
 
   provider.commit(project, fixtureRun('run-3'))
   button('Refresh').click()
   await vi.waitFor(() => expect(rows()).toHaveLength(3))
-  expect(text('Behaviour drift')).toContain(DRIFT_NUMBERS)
+  expect(text('Behavior drift')).toContain(DRIFT_NUMBERS)
   expect(driftRequests).toEqual([
     {
       pluginKey: 'quirky.code-intelligence',
@@ -355,12 +355,12 @@ it.each<[string, Context['requests']['send']]>([
     await open()
     await vi.waitFor(() => expect(rows()).toHaveLength(1))
     button('Check now').click()
-    await vi.waitFor(() => expect(text('Behaviour drift')).toContain(DRIFT_NUMBERS))
+    await vi.waitFor(() => expect(text('Behavior drift')).toContain(DRIFT_NUMBERS))
 
     countDrift = send
     button('Check now').click()
-    await vi.waitFor(() => expect(text('Behaviour drift')).toContain(UNANSWERED))
-    expect(text('Behaviour drift')).not.toMatch(/\d/)
+    await vi.waitFor(() => expect(text('Behavior drift')).toContain(UNANSWERED))
+    expect(text('Behavior drift')).not.toMatch(/\d/)
     expect(status()).toBe('Following Pipelines.')
     expect(rows()).toHaveLength(1)
   }
@@ -374,8 +374,8 @@ it('shows no drift numbers for a project that was taken away while they were cou
   }
   button('Check now').click()
   await vi.waitFor(() => expect(status()).toContain('can’t use this project any more'))
-  expect(text('Behaviour drift')).toContain(UNANSWERED)
-  expect(text('Behaviour drift')).not.toMatch(/\d/)
+  expect(text('Behavior drift')).toContain(UNANSWERED)
+  expect(text('Behavior drift')).not.toMatch(/\d/)
 })
 
 it('drops drift numbers that arrive after another project was chosen', async () => {
@@ -388,13 +388,13 @@ it('drops drift numbers that arrive after another project was chosen', async () 
   await vi.waitFor(() => expect(rows()).toHaveLength(1))
   answer()
   await new Promise((resolve) => setTimeout(resolve))
-  expect(text('Behaviour drift')).toContain('Compares recorded runs')
+  expect(text('Behavior drift')).toContain('Compares recorded runs')
 
   countDrift = async () => ({
     available: true,
     result: { ...DRIFT, complete: false, rules: 1, true: 0, missed: 0, unknown: 1 }
   })
   button('Check now').click()
-  await vi.waitFor(() => expect(text('Behaviour drift')).toContain('these numbers can be too low'))
+  await vi.waitFor(() => expect(text('Behavior drift')).toContain('these numbers can be too low'))
   expect(driftRequests.map(({ projectKey }) => projectKey)).toEqual([project, folder])
 })

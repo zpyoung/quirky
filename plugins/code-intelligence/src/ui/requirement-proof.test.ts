@@ -13,7 +13,7 @@ import {
   panel,
   settled
 } from '../fixtures/explorer-panel'
-import { LATER_EDIT, UNDO_FILE, UNDO_LINES } from '../fixtures/mapped-workspace'
+import { LATER_EDIT, ONE_FILE, UNDO_FILE, UNDO_LINES } from '../fixtures/mapped-workspace'
 import {
   click,
   clickItem,
@@ -27,7 +27,7 @@ import {
   show
 } from '../fixtures/requirement-rows'
 import { reviewedWorkspace } from '../fixtures/reviewed-workspace'
-import { UNDO_WORKSPACE } from '../fixtures/undo-turn-workspace'
+import { NOTES_FILE, UNDO_WORKSPACE } from '../fixtures/undo-turn-workspace'
 
 const TITLE = 'SC-3 · Keep a later edit on other lines'
 const UNDO_TEXT = UNDO_WORKSPACE[UNDO_FILE.path]
@@ -143,6 +143,21 @@ it('goes from a requirement to the change in its code, and from that change back
   ])
   await openRow('SC-3')
   expect(proofOf('SC-3').Verified).toContain('The files it looked at changed.')
+})
+
+it('says that linked code did not change only for a link that still counts', async () => {
+  const workspace = await reviewedWorkspace()
+  await workspace.link(UNDO_LINES, LATER_EDIT)
+  await workspace.reject(await workspace.link(UNDO_LINES, ONE_FILE), 'This is other code.')
+  const guard = '  if (!draft) {\n    return null\n  }\n'
+  const edited = { [NOTES_FILE]: UNDO_WORKSPACE[NOTES_FILE].replace(guard, '') }
+  await openComparison(workspace, await workspace.edit(edited))
+  await show('all')
+  await openRow('SC-3')
+  expect(proofOf('SC-3')['Changed here']).toBe('No change was found in the linked code.')
+  await openRow('SC-2')
+  expect(detailOf('SC-2')).toContain('Links')
+  expect(proofOf('SC-2')).not.toHaveProperty('Changed here')
 })
 
 it('finds the requirement of code that is gone, and links nothing to it', async () => {

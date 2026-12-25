@@ -33,7 +33,9 @@ async function changesOfRules(
 ): Promise<Compared> {
   const base = wanted ? undefined : baselineOf(open.store, projectKey, asked.record)
   const from = base ? lookUp(open.store, projectKey, { generationId: base.id }) : before
-  const files = rules.flatMap(({ evaluated }) => linkedPlaces(evaluated)).map(({ path }) => path)
+  const files = rules
+    .flatMap(({ evaluated }) => linkedPlaces(evaluated))
+    .flatMap(({ was, now }) => (now ? [was.path, now.path] : [was.path]))
   const { changes, summary } = await compareVersions(
     { ...open, budget: { elapsedMs: COMPARE_MS, ...open.budget } },
     { before: from, after: asked },

@@ -11,6 +11,7 @@ import {
   UNDO_WORKSPACE
 } from '../../plugins/code-intelligence/src/fixtures/undo-turn-workspace'
 import type {} from '../../src/preload/api-types'
+import { approveUndoTurn, scenariosForAgent } from './helpers/approved-scenarios'
 import { BEHAVIOR_ANALYZER, turnOnAnalyzer } from './helpers/behavior-analyzer'
 import {
   askAboutBranch,
@@ -25,8 +26,10 @@ import {
 } from './helpers/branch-review'
 import {
   buttonOf,
+  factIn,
   NEXT_LOOK,
   read,
+  readAgain,
   requirements,
   rowOf,
   showOnly
@@ -48,7 +51,6 @@ import {
   item,
   openExplorerOnPhone,
   openPhone,
-  press,
   returnToExplorer,
   settled,
   showTab
@@ -58,7 +60,6 @@ import {
   numberedLines,
   type TurnChangesRepo
 } from './helpers/turn-changes-repo'
-import { approveUndoTurn, scenariosForAgent } from './helpers/undo-turn-objective'
 import { worktreeRow } from './worktree-row-locators'
 
 const EDIT = 'SC-3'
@@ -102,24 +103,7 @@ const proofOf = (frame: FrameLocator, requirementId: string) =>
     exact: true
   })
 const factOf = (frame: FrameLocator, requirementId: string, name: string) =>
-  proofOf(frame, requirementId).locator(`dt:text-is("${name}") + dd`)
-
-/** Reads the list from the start, and opens the rows of these scenarios. */
-async function readAgain(frame: FrameLocator, ...scenarios: string[]) {
-  const toggle = frame.getByRole('button', { name: 'Requirements', exact: true })
-  if ((await toggle.getAttribute('aria-expanded')) === 'true') {
-    await press(frame, 'Requirements')
-  }
-  await expect(toggle).toHaveAttribute('aria-expanded', 'false')
-  await press(frame, 'Requirements')
-  await read(frame)
-  await showOnly(frame, 'all')
-  await read(frame)
-  for (const scenario of scenarios) {
-    await rowOf(frame, scenario).dispatchEvent('click')
-    await expect(rowOf(frame, scenario)).toHaveAttribute('aria-expanded', 'true')
-  }
-}
+  factIn(proofOf(frame, requirementId), name)
 
 async function evidenceOf(frame: FrameLocator, requirementId: string): Promise<string> {
   const text = await factOf(frame, requirementId, 'Review').innerText()

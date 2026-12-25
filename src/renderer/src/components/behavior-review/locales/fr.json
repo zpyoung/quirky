@@ -147,6 +147,7 @@
         "titleNear": "Exigences proches de ces modifications : {{count}}",
         "reading": "Les résultats des exigences sont encore en cours de lecture.",
         "objectiveNeeded": "Cet espace de travail a plusieurs objectifs. Ouvrez l’Explorateur du système pour en choisir un.",
+        "notIndexed": "Les versions de cette comparaison ne sont plus indexées, donc les résultats de ses exigences ne peuvent pas être lus.",
         "failed": "Impossible de lire les résultats des exigences.",
         "timedOut": "L’espace de travail n’a pas pu être lu à temps. Personne ne peut donc dire quelles exigences sont vérifiées maintenant.",
         "unread": "L’espace de travail n’a pas pu être lu. Personne ne peut donc dire quelles exigences sont vérifiées maintenant.",

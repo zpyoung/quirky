@@ -18,13 +18,20 @@ export function RequirementGapLines({
   const [open, setOpen] = useState(false)
   const linesId = useId()
   const { findings, observed } = results
+  const hasList = Boolean(findings ?? observed)
+  const [hadList, setHadList] = useState(hasList)
+  if (hasList && !hadList) {
+    setHadList(true)
+  }
   const words = requirementWords()
   const lines = [
     ...requirementLines(results, words),
     ...(observed ? observedRunLines(observed, words) : [])
   ]
-  if (!findings && !observed) {
-    return <p className="text-xs text-muted-foreground">{lines.join(' ')}</p>
+  const status = hasList ? null : <p className="text-xs text-muted-foreground">{lines.join(' ')}</p>
+  // A disclosure that was there stays while its results are read again, with its focus.
+  if (!hasList && !hadList) {
+    return <>{status}</>
   }
   const count = findings ? findings.changed.length + findings.changedOmitted : 0
   return (
@@ -53,8 +60,10 @@ export function RequirementGapLines({
             : translate('components.behaviorReview.requirements.title', 'Requirements')}
         </span>
       </button>
+      {status}
       <div id={linesId} className="flex min-w-0 flex-col empty:hidden">
         {open &&
+          hasList &&
           lines.map((line) => (
             <p key={line} className="py-0.5 text-xs text-muted-foreground [overflow-wrap:anywhere]">
               {line}

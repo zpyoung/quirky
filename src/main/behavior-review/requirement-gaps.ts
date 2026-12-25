@@ -99,6 +99,12 @@ const NOTHING_APPROVED: ReadonlySet<string> = new Set([
   'awaiting_approval'
 ])
 
+/** The reasons that say more than that something failed. */
+const STATES: ReadonlyMap<string, RequirementResults['state']> = new Map([
+  ['objective_needed', 'objective_needed'],
+  ['generation_unavailable', 'not_indexed']
+])
+
 type Read = { pages: GapsPage[]; isWhole: boolean } | { reason: string }
 
 async function readPages(ask: AskAnalyzer, input: object): Promise<Read> {
@@ -252,11 +258,7 @@ async function readRequirementGaps(
   }
   if ('reason' in read) {
     const { reason } = read
-    return NOTHING_APPROVED.has(reason)
-      ? null
-      : reason === 'objective_needed'
-        ? withText({ state: 'objective_needed' })
-        : FAILED
+    return NOTHING_APPROVED.has(reason) ? null : withText({ state: STATES.get(reason) ?? 'failed' })
   }
   const { pages, isWhole } = read
   const [first] = pages
@@ -300,7 +302,7 @@ async function readKnown(
       ? null
       : FAILED
   )
-  if (results === null || results.state === 'objective_needed') {
+  if (results === null || results.state === 'objective_needed' || results.state === 'not_indexed') {
     return { results, runs: null }
   }
   // It only throws for a lost grant.
@@ -310,8 +312,11 @@ async function readKnown(
   )
 }
 
-const REFRESH = { times: 10, atLeastMs: 25_000, atMostMs: 120_000 } as const
-/** An older answer is no longer about what the reader has in front of them. */
+const REFRESH = { times: 10, atLeastMs: 25_000, atMostMs: 60_000 } as const
+/**
+ * An older answer is no longer about what the reader has in front of them. A read that takes long, and
+ * that a client only starts with its next poll, still has to end before that.
+ */
 const SHOWN_MS = 120_000
 
 /**
@@ -351,6 +356,10 @@ export class RequirementGaps {
   /** What is known, without a wait: whoever hands it out has only just checked the reader's grant. */
   latest(ask: AskAnalyzer, readable: ObservedRuns | null = null): RequirementResults | null {
     const { known } = this
+    if (known?.results?.state === 'not_indexed') {
+      // An index that was given up doesn't come back for this comparison.
+      return known.results
+    }
     const age = this.age()
     const { times, atLeastMs, atMostMs } = REFRESH
     if (!known || age >= Math.min(Math.max(known.tookMs * times, atLeastMs), atMostMs)) {

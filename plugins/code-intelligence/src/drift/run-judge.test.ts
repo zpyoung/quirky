@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest'
 import { driftCaseWorkspace } from '../fixtures/drift-case-workspace'
 import { DRIFT_CASES, exportOfCase, type DriftCase } from '../fixtures/drift-cases'
-import { LOOP_SESSION } from '../fixtures/interrupted-loop-workspace'
+import { LOOP_SESSION, LOOP_WORKSPACE } from '../fixtures/interrupted-loop-workspace'
 import { FlowBudget, type FlowBudgetOptions } from '../flow/flow-budget'
 import { indexOf } from '../mapping/mapping-answer'
 import { ApprovedObligations } from '../mapping/obligations'
@@ -196,4 +196,40 @@ it('reads nothing of a run that was erased after it was listed, or past its limi
   const [answer] = await judged(listed)
   expect(answer).toMatchObject({ doubts: [{ reason: 'runs_unavailable' }], read: null })
   expect(await runs()).toEqual([])
+})
+
+it('leaves a callback of the linked function open, since one call can run it more than once', async () => {
+  const call = "  await runtime.sendTerminalAgentPrompt('tidy')\n"
+  const text = LOOP_WORKSPACE[LOOP_SESSION].replace(
+    call,
+    `  await runtime.exclusive(async () => {\n  ${call}  })\n`
+  )
+  expect(text).not.toBe(LOOP_WORKSPACE[LOOP_SESSION])
+  const file = { [LOOP_SESSION]: text.split('\n') }
+  const [program] = caseOf(3).programs
+  const span = (sequence: number, operation: string, symbol: string) => ({
+    ...program!.spans[0]!,
+    sequence,
+    operation,
+    step: undefined,
+    source: { path: LOOP_SESSION, symbol }
+  })
+  const { judged } = await setup({
+    ...caseOf(3),
+    files: file,
+    confirmedFiles: file,
+    programs: [
+      {
+        ...program!,
+        expected: 3,
+        spans: [
+          span(1, 'loop-1:0', 'sendAgentPrompt'),
+          span(2, 'loop-1:1', 'sendAgentPrompt>@exclusive'),
+          span(3, 'loop-1:1', 'sendAgentPrompt>@exclusive')
+        ]
+      }
+    ]
+  })
+  const [answer] = await judged()
+  expect(said(answer!)).toEqual(['unknown', ['place_ambiguous']])
 })

@@ -3,7 +3,7 @@ import { digestOf } from '../content-digest'
 import { described, type PinnedIndex } from '../flow/pinned-index'
 import type { OpenIndex } from '../flow-provider'
 import type { IndexContext } from '../refresh/index-context'
-import { isAtLink, placesOfAlternative } from '../verification/changed-links'
+import { placesOfAlternative, reachOfPlaces } from '../verification/changed-links'
 import { citedAt, citedCode, type CitedCode } from './cited-code'
 import { codeOf, type IndexedCode } from './indexed-code'
 import {
@@ -234,13 +234,12 @@ function leadsHere(
         status.status === 'unresolved' &&
         status.reason !== 'missing_code' &&
         codes.has(stored.at.code)
-      const isHere = change
-        ? ({ path, symbol }: Place) =>
-            placesOfAlternative(view).some((link) =>
-              isAtLink({ path, symbol: symbol ?? null }, link, change.whole)
-            )
-        : (place: Place) => isAt(place, own) || (led !== null && isAt(place, led))
-      return possible || places.some(isHere)
+      if (possible || !change) {
+        return possible || places.some((one) => isAt(one, own) || (led !== null && isAt(one, led)))
+      }
+      const changed = places.map(({ path, symbol = null }) => ({ path, symbol }))
+      const named = { later: changed[0] ?? null, whole: change.whole }
+      return placesOfAlternative(view).some((link) => reachOfPlaces(changed, link, named) !== null)
     }
     const [from, to] = places
     if (stored.is === 'call') {

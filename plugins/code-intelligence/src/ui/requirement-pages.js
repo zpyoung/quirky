@@ -76,7 +76,14 @@ const inMinutes = ({ asOfMs, ...verification }) => ({
 /** A row with the verdict on its requirement and the changes near its links, as one answer has them. */
 function provenRow(row, answer) {
   const { objectiveId, approvalRevision, requirements, changes, verification, compared } = answer
-  const { requirementId, changeIds, unresolvedChangeIds, changesOmitted, ...own } = row
+  const {
+    requirementId,
+    changeIds,
+    unresolvedChangeIds,
+    changesOmitted,
+    linkedCodeCompared,
+    ...own
+  } = row
   const cited = (ids) => ids.flatMap((id) => changes[id] ?? [])
   return {
     ...own,
@@ -88,7 +95,8 @@ function provenRow(row, answer) {
       compared,
       changed: cited(changeIds),
       unresolved: cited(unresolvedChangeIds),
-      changesOmitted
+      changesOmitted,
+      linkedCodeCompared
     }
   }
 }

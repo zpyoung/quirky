@@ -30,17 +30,24 @@ export function placesOfChange({ capability, before, after, match }: PlacedChang
   ].map(({ path, symbol }) => ({ path, symbol }))
 }
 
+/** A place as a link stored it, and what that code is called in the index that is asked about. */
+export type LinkedPlace = { was: CodePlace; now: CodePlace | null }
+
 /** Where one place of a link was, where it is, and where its call leads. */
-export function placesOfAlternative({ path, symbol, leadsTo, now }: AlternativeView): CodePlace[] {
+export function placesOfAlternative({
+  path,
+  symbol,
+  leadsTo,
+  now
+}: AlternativeView): LinkedPlace[] {
   return [
-    ...(path === null ? [] : [{ path, symbol }]),
-    ...(now ? [now] : []),
-    ...(leadsTo && 'path' in leadsTo ? [leadsTo] : [])
+    ...(path === null ? [] : [{ was: { path, symbol }, now }]),
+    ...(leadsTo && 'path' in leadsTo ? [{ was: leadsTo, now: null }] : [])
   ]
 }
 
 /** The places of links that nobody rejected, each only where a person chose it. */
-export function linkedPlaces(links: readonly EvaluatedLink[]) {
+export function linkedPlaces(links: readonly EvaluatedLink[]): LinkedPlace[] {
   return links
     .filter(({ status }) => status.status !== 'rejected')
     .flatMap(({ alternatives, mapping: { choice } }) =>
@@ -48,37 +55,58 @@ export function linkedPlaces(links: readonly EvaluatedLink[]) {
     )
 }
 
-function isIn(symbol: string, outer: string): boolean {
-  const [name, around] = [unnumbered(symbol), unnumbered(outer)]
-  return name === around || name.startsWith(`${around}>`)
+const isIn = (symbol: string, outer: string): boolean =>
+  symbol === outer || symbol.startsWith(`${outer}>`)
+
+type Reach = 'cited' | 'unresolved' | null
+
+/** `unresolved` for code of the file without a function, and for names that differ in a number only. */
+function reachOf(changed: CodePlace, link: CodePlace, whole: boolean): Reach {
+  if (changed.path !== link.path) {
+    return null
+  }
+  if (changed.symbol === null || link.symbol === null) {
+    return changed.symbol === null ? 'unresolved' : 'cited'
+  }
+  const isAt = (symbol: string, linked: string) =>
+    isIn(symbol, linked) || (whole && isIn(linked, symbol))
+  if (isAt(changed.symbol, link.symbol)) {
+    return 'cited'
+  }
+  return isAt(unnumbered(changed.symbol), unnumbered(link.symbol)) ? 'unresolved' : null
 }
 
-/** Whether a changed place is linked code or inside it. A place without a symbol is near all of its file. */
-export function isAtLink(changed: CodePlace, link: CodePlace, whole: boolean): boolean {
-  if (changed.path !== link.path) {
-    return false
+/** Whether changed code is at a linked place. `later` is its name in the index that has `now`. */
+export function reachOfPlaces(
+  places: readonly CodePlace[],
+  { was, now }: LinkedPlace,
+  { later, whole }: { later: CodePlace | null; whole: boolean }
+): Reach {
+  const known = later && now && reachOf(later, now, whole)
+  if (known) {
+    // Both names are of one index, so another number is another function.
+    return known === 'unresolved' && later.symbol !== null ? null : known
   }
-  return (
-    changed.symbol === null ||
-    link.symbol === null ||
-    isIn(changed.symbol, link.symbol) ||
-    (whole && isIn(link.symbol, changed.symbol))
-  )
+  const found = places.flatMap((place) => {
+    const reach = reachOf(place, was, whole) ?? (now && reachOf(place, now, whole))
+    return reach ? [{ reach, isNamed: place.symbol !== null }] : []
+  })
+  return (found.find(({ isNamed }) => isNamed) ?? found[0])?.reach ?? null
 }
 
 /** `unresolved` when something changed near the link and nobody can say that it is the linked code. */
-export function changeAtLink(
-  change: BehaviorChange,
-  links: readonly CodePlace[]
-): 'cited' | 'unresolved' | null {
-  const whole = isOfWholeFunction(change)
-  const near = placesOfChange(change).filter((place) =>
-    links.some((link) => isAtLink(place, link, whole))
-  )
-  if (near.length === 0) {
+export function changeAtLink(change: BehaviorChange, links: readonly LinkedPlace[]): Reach {
+  const { before, after, kind, match, capability } = change
+  const named = { later: after?.site ?? null, whole: isOfWholeFunction(change) }
+  // A stored name is of an earlier index, so the earlier name of the change says more.
+  const places = [...(before ? [before.site] : []), ...placesOfChange(change)]
+  const found = links.map((link) => reachOfPlaces(places, link, named)).filter(Boolean)
+  if (found.length === 0) {
     return null
   }
   // A file that moved took all of its functions along.
-  const named = change.kind === 'function_moved' || near.some(({ symbol }) => symbol !== null)
-  return named && change.match.basis !== 'ambiguous' ? 'cited' : 'unresolved'
+  const isWholeFile = kind === 'function_moved' && capability.symbol === null
+  return (isWholeFile || found.includes('cited')) && match.basis !== 'ambiguous'
+    ? 'cited'
+    : 'unresolved'
 }

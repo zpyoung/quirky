@@ -30,11 +30,14 @@ import {
 import { pluginToolCaller } from './helpers/plugin-tool-call'
 import { expect, test } from './helpers/quirky-app'
 import { createRestartSession } from './helpers/quirky-restart'
+import { importRun, LOOP_STEPS_FILE } from './helpers/recorded-run-import'
 import { createSeededTestRepo } from './helpers/seeded-test-repo'
 import { waitForActiveWorktree, waitForSessionReady } from './helpers/store'
 import {
   build,
   capture,
+  chooseVersion,
+  chosenWorkspace,
   expectKeyboardOn,
   expectNoSidewaysScroll,
   failureView,
@@ -46,6 +49,7 @@ import {
   openPhone,
   press,
   question,
+  recordedPath,
   returnToExplorer,
   search,
   settled,
@@ -573,53 +577,8 @@ async function exploreRemoteFolder(testInfo: TestInfo, repository: string) {
   }
 }
 
-const RECORDED = 'plugins/code-intelligence/src/fixtures/interrupted-loop'
 const STEP_MANIFEST = 'loop-steps.json'
 const MISSING = 'No span here, so it is not known whether this ran'
-
-/** Asks for one recorded run as an agent would, and answers as its owner in Needs you. */
-async function importRun(
-  page: Page,
-  callTool: (name: string, input: unknown) => Promise<unknown>,
-  { workspaceId, commit, name }: { workspaceId: string; commit: string; name: string }
-) {
-  // Whoever exported the run recorded the commit it was built from. Here that is this repository's.
-  const text = (await readFile(join(RECORDED, `${name}.json`), 'utf8')).replaceAll(
-    'a'.repeat(40),
-    commit
-  )
-  const { approvalId } = z.object({ approvalId: z.string() }).parse(
-    await callTool('request_observations', {
-      binding: {
-        workspaceId,
-        source: 'loop-recovery',
-        environment: 'ci',
-        run: name === 'recovered' ? 'loop-send-before-writing' : 'loop-send-after-writing',
-        build: { kind: 'commit', digest: commit }
-      }
-    })
-  )
-  const inbox = page.getByTestId('needs-you-panel')
-  if (!(await inbox.isVisible())) {
-    await page.locator('[data-rail-tool="needs-you"]').click()
-  }
-  const row = inbox.locator('[data-needs-you-row]').filter({ hasText: 'loop-recovery' })
-  await row.getByRole('button', { name: 'Review before deciding', exact: true }).click()
-  await inbox.getByRole('button', { name: 'Import', exact: true }).click()
-  await expect(row).toHaveCount(0, { timeout: 15_000 })
-  const status = z.object({ approvals: z.array(z.object({ state: z.string() })) })
-  await expect
-    .poll(
-      async () =>
-        status.parse(await callTool('observation_status', { approvalId })).approvals[0]?.state
-    )
-    .toBe('active')
-  expect(await callTool('import_observations', { approvalId, export: { text } })).toMatchObject({
-    receipt: { accepted: 4, rejected: 0 }
-  })
-}
-
-const recordedPath = (frame: FrameLocator) => frame.getByRole('region', { name: 'Recorded path' })
 
 async function showRun(frame: FrameLocator, run: string) {
   const option = frame.locator('#run option').filter({ hasText: run })
@@ -686,7 +645,7 @@ async function showRecordedRuns(testInfo: TestInfo, repository: string) {
   await writeFiles(repository, {
     ...LOOP_WORKSPACE,
     ...LOOP_RETRY,
-    [STEP_MANIFEST]: await readFile(join(RECORDED, 'steps.json'), 'utf8')
+    [STEP_MANIFEST]: await readFile(LOOP_STEPS_FILE, 'utf8')
   })
   const git = (...args: string[]) =>
     execFileSync('git', args, { cwd: repository, encoding: 'utf8' }).trim()
@@ -705,12 +664,7 @@ async function showRecordedRuns(testInfo: TestInfo, repository: string) {
     const worktree = await waitForActiveWorktree(page)
     await approve(page)
     let frame = await openFromWorkspace(page, worktree)
-    const [workspaceId] = z
-      .tuple([z.string()])
-      .rest(z.unknown())
-      .parse(JSON.parse(await frame.locator('#index').inputValue()))
-    const choose = (tree: 'working' | 'head') =>
-      frame.locator('#index').selectOption(JSON.stringify([workspaceId, tree, null, null]))
+    const workspaceId = await chosenWorkspace(frame)
     const update = async () => {
       await press(frame, 'Update index')
       await expect(frame.locator('#feedback')).toHaveText('1 capabilities.', { timeout: 120_000 })
@@ -720,7 +674,7 @@ async function showRecordedRuns(testInfo: TestInfo, repository: string) {
     await importRun(page, callTool, { workspaceId, commit, name: 'recovered' })
     await importRun(page, callTool, { workspaceId, commit, name: 'failed' })
 
-    await choose('head')
+    await chooseVersion(frame, workspaceId, 'head')
     await build(frame)
     await openLoop(frame)
     const before = 'loop-send-before-writing'
@@ -755,11 +709,10 @@ async function showRecordedRuns(testInfo: TestInfo, repository: string) {
     await showRunOnPhone({ app, env: { ...process.env }, userDataDir: session.userDataDir }, page)
 
     // Another version of the code takes the whole path with it.
-    await choose('working')
+    await chooseVersion(frame, workspaceId, 'working')
     await expect(recorded).toBeHidden()
     await expect(frame.locator('[data-observed]')).toHaveCount(0)
-    await choose('head')
-    await settled(frame)
+    await chooseVersion(frame, workspaceId, 'head')
     await closeExplorer(page)
 
     await session.close(running.app)
@@ -769,8 +722,7 @@ async function showRecordedRuns(testInfo: TestInfo, repository: string) {
     await waitForSessionReady(page)
     await waitForActiveWorktree(page)
     frame = await openFromWorkspace(page, worktree)
-    await choose('head')
-    await settled(frame)
+    await chooseVersion(frame, workspaceId, 'head')
     await openLoop(frame)
     await showRun(frame, before)
     await expect(recordedPath(frame)).toContainText('Recorded: 2. Unclear: 0.')

@@ -8,7 +8,7 @@ import {
   retryText,
   ruleText,
   unknownTexts,
-  unseenText
+  unseenTexts
 } from './drift-wording.js'
 import { element } from './panel-element.js'
 import { placeText } from './requirement-wording.js'
@@ -96,7 +96,6 @@ export function createRunsBlock({ t, button, act }) {
 
   function facts(row, entry, answer, { isCompared, openRuns }) {
     const { shown, parts } = findingParts(row, entry, answer)
-    const unseen = unseenText(entry, t)
     const limits = limitsText(entry, answer, isCompared, t)
     const retries = [
       ...entry.retries.map((retry) => retryText(retry, t)),
@@ -107,7 +106,7 @@ export function createRunsBlock({ t, button, act }) {
     return [
       ['Rule', [ruleText(entry, t)]],
       ['Observed otherwise', parts.length > 0 ? parts : null],
-      ['Nothing seen', unseen && [unseen]],
+      ['Nothing seen', listed(unseenTexts(entry, t))],
       ['Tried again', listed(retries)],
       ['Not known', listed(unknownTexts(entry, t))],
       ['To reproduce it', listed([...new Set(shown.map((one) => reproductionText(one, t)))])],

@@ -36,33 +36,48 @@ export class ObjectiveTreeReads {
     { reading: Promise<RequirementFiles>; waiting: Promise<RequirementFiles> | null }
   >()
 
-  /** One read runs per objective and one waits. It never answers with a read that began before this call. */
+  /**
+   * One read runs per objective and one waits. It never answers with a read that began before this
+   * call, so the time limit counts once for the wait and once for the read itself.
+   */
   async read(
     watcherId: string,
     resolveTarget: ResolveTarget,
     deadlineMs?: number
   ): Promise<RequirementFiles> {
-    const files = this.join(watcherId, resolveTarget)
+    const { files, begun } = this.join(watcherId, resolveTarget)
     if (deadlineMs === undefined) {
       return await files
     }
     const timedOut = Promise.withResolvers<RequirementFiles>()
     const missed: RequirementFiles = { tree: null, read: 'timed_out', asOfMs: Date.now() }
-    const timer = setTimeout(() => timedOut.resolve(missed), deadlineMs)
+    const giveUpLater = () => setTimeout(() => timedOut.resolve(missed), deadlineMs)
+    let timer: ReturnType<typeof setTimeout> | null = giveUpLater()
+    void begun?.then(() => {
+      if (timer !== null) {
+        clearTimeout(timer)
+        timer = giveUpLater()
+      }
+    })
     try {
       return await Promise.race([files, timedOut.promise])
     } finally {
       clearTimeout(timer)
+      timer = null
     }
   }
 
-  private join(watcherId: string, resolveTarget: ResolveTarget): Promise<RequirementFiles> {
+  /** The read that answers this call. `begun` settles once it is its turn, and is null when it is now. */
+  private join(
+    watcherId: string,
+    resolveTarget: ResolveTarget
+  ): { files: Promise<RequirementFiles>; begun: Promise<unknown> | null } {
     const active = this.active.get(watcherId)
     if (!active) {
-      return this.start(watcherId, resolveTarget)
+      return { files: this.start(watcherId, resolveTarget), begun: null }
     }
     active.waiting ??= active.reading.then(() => this.start(watcherId, resolveTarget))
-    return active.waiting
+    return { files: active.waiting, begun: active.reading }
   }
 
   private start(watcherId: string, resolveTarget: ResolveTarget): Promise<RequirementFiles> {

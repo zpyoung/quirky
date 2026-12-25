@@ -19,6 +19,10 @@ export function requirementWords(): RequirementWords {
       'components.behaviorReview.requirements.objectiveNeeded',
       'This workspace has several objectives. Open System Explorer to choose one.'
     ),
+    notIndexed: translate(
+      'components.behaviorReview.requirements.notIndexed',
+      'The versions of this comparison aren’t indexed any more, so its requirement results can’t be read.'
+    ),
     failed: translate(
       'components.behaviorReview.requirements.failed',
       'Requirement results couldn’t be read.'

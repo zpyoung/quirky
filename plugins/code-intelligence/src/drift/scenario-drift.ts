@@ -43,7 +43,7 @@ export type RuleOutcome = {
   findings: Counterexample[]
   /** In runs of the asked version and the one before it. */
   retries: number
-  /** Something about those versions stays open. */
+  /** Something about those versions stays open, or no run is of the asked one. */
   isOpen: boolean
 }
 
@@ -202,12 +202,12 @@ function doubtsOfRule(
 }
 
 function doubtsOfRun({ run, judgement }: Judged): InsufficientEvidence[] {
-  const { approvalId, binding } = run
+  const { approvalId, binding, about } = run
   return judgement.doubts.flatMap(({ reason, ...detail }) =>
     // A retry has a row of its own, and an outdated rule is about no run.
     reason === 'retried' || reason === 'rule_outdated'
       ? []
-      : [{ reason, run: binding.run, approvalId, ...detail }]
+      : [{ reason, run: binding.run, approvalId, about, ...detail }]
   )
 }
 
@@ -224,6 +224,7 @@ export function outcomeOfRule(rule: JudgedRule, surroundings: DriftSurroundings)
     judgement.retries.map((one) => ({
       run: run.binding.run,
       approvalId: run.approvalId,
+      about: run.about,
       ...one,
       failed: one.failed.slice(0, FAILED_SHOWN),
       failedOmitted: Math.max(0, one.failed.length - FAILED_SHOWN)
@@ -267,6 +268,6 @@ export function outcomeOfRule(rule: JudgedRule, surroundings: DriftSurroundings)
     },
     findings,
     retries: retries.length,
-    isOpen: insufficient.length > 0 || asked.length === 0
+    isOpen: insufficient.length > 0 || !judged.some(({ run }) => run.about === 'this_index')
   }
 }

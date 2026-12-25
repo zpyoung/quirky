@@ -14,6 +14,8 @@ export const ENGLISH_REQUIREMENT_WORDS: RequirementWords = {
   time: (at) => hostTime.format(at),
   reading: 'Requirement results are still being read.',
   objectiveNeeded: 'This workspace has several objectives. Open System Explorer to choose one.',
+  notIndexed:
+    'The versions of this comparison aren’t indexed any more, so its requirement results can’t be read.',
   failed: 'Requirement results couldn’t be read.',
   unjudged: {
     timed_out:
