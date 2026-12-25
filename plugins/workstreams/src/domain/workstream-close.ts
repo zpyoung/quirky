@@ -14,6 +14,8 @@ export type ClosePorts = {
   workspaces?: Context['workspaces']
   sessions?: Context['sessions']
   ownerApprovals?: Context['ownerApprovals']
+  /** Saves the answers the host already accepted, which a close would otherwise drop. */
+  applyAcceptedAnswers?: (projectKey: string) => Promise<void>
 }
 
 export type CloseCommitResourceResult = {
@@ -184,6 +186,7 @@ export class WorkstreamClose {
   }): Promise<
     { ok: true; preview: ClosePreviewRecord } | { ok: false; code: string; reason: string }
   > {
+    await this.ports.applyAcceptedAnswers?.(input.projectKey)
     const ws = this.db.getWorkstream(input.projectKey, input.workstreamId)
     if (!ws) {
       return { ok: false, code: 'not_found', reason: 'Workstream not found.' }
@@ -230,6 +233,7 @@ export class WorkstreamClose {
     if (prior) {
       return prior.result as CloseCommitOutcome
     }
+    await this.ports.applyAcceptedAnswers?.(input.projectKey)
     const now = this.nowMs()
     const preview = this.db.getClosePreview(input.projectKey, input.previewId)
     const ws = this.db.getWorkstream(input.projectKey, input.workstreamId)
@@ -399,61 +403,94 @@ export class WorkstreamClose {
     }
 
     // Record per-resource progress; only archive after all required removals succeed.
-    ws.members = ws.members.filter((m) => !removedKeys.has(m.memberKey))
     for (const k of removedKeys) {
       const orig = preview.members.find((m) => m.memberKey === k)
       if (orig) {
         this.db.releaseWorkspaceClaim(orig.workspaceId, ws.id)
       }
     }
-    const postRev = ws.revision
     if (hadFailure) {
-      ws.status = 'stopped'
-      ws.stopReason = 'Partial close failure: retry close after resolving failed worktree removals.'
-      ws.revision += 1
-      ws.updatedAt = this.nowMs()
-      this.db.updateWorkstreamCas(ws, postRev)
-      return {
-        status: 'partial_failure',
-        workstream: ws,
-        resources,
-        reason: ws.stopReason
-      }
+      const reason = 'Partial close failure: retry close after resolving failed worktree removals.'
+      const stopped = this.db.transaction(() =>
+        this.saveClosed(ws, removedKeys, (latest) => {
+          latest.status = 'stopped'
+          latest.stopReason = reason
+        })
+      )
+      return { status: 'partial_failure', workstream: stopped, resources, reason }
     }
 
-    this.db.transaction(() => {
+    const archived = this.db.transaction(() => {
       this.db.releaseAllClaimsForWorkstream(ws.id)
-      ws.status = 'archived'
-      ws.archivedAt = this.nowMs()
-      ws.revision += 1
-      ws.updatedAt = ws.archivedAt
-      ws.activity.push({
-        id: `act_${randomUUID().slice(0, 8)}`,
-        kind: 'lifecycle',
-        actor: 'owner',
-        summary: 'Workstream safely closed and archived',
-        payload: { removed: [...removedKeys] },
-        createdAt: ws.archivedAt
+      const archivedAt = this.nowMs()
+      const saved = this.saveClosed(ws, removedKeys, (latest) => {
+        latest.status = 'archived'
+        latest.archivedAt = archivedAt
+        latest.activity.push({
+          id: `act_${randomUUID().slice(0, 8)}`,
+          kind: 'lifecycle',
+          actor: 'owner',
+          summary: 'Workstream safely closed and archived',
+          payload: { removed: [...removedKeys] },
+          createdAt: archivedAt
+        })
       })
-      this.db.updateWorkstreamCas(ws, postRev)
       this.db.appendScopeEvent(
         ws.projectKey,
         ws.id,
         {
           eventId: `ev_${randomUUID().slice(0, 10)}`,
           scopeId: ws.id,
-          lifecycleEpoch: ws.lifecycleEpoch,
-          membershipRevision: ws.membershipRevision,
-          at: new Date(ws.archivedAt).toISOString(),
+          lifecycleEpoch: saved.lifecycleEpoch,
+          membershipRevision: saved.membershipRevision,
+          at: new Date(archivedAt).toISOString(),
           kind: 'scope.closed',
           reason: 'closed_by_owner'
         },
-        ws.archivedAt
+        archivedAt
       )
+      return saved
     })
 
-    const outcome: CloseCommitOutcome = { status: 'archived', workstream: ws, resources }
+    const outcome: CloseCommitOutcome = { status: 'archived', workstream: archived, resources }
     this.db.saveReceipt(ws.projectKey, input.operationId, 'close.commit', outcome, this.nowMs())
     return outcome
+  }
+
+  /**
+   * Adds what the close did to the latest record, keeping whatever was saved while it ran. Call it
+   * inside a transaction, so nothing lands between its read and write.
+   */
+  private saveClosed(
+    closing: WorkstreamRecord,
+    removedKeys: ReadonlySet<string>,
+    finish: (latest: WorkstreamRecord) => void
+  ): WorkstreamRecord {
+    const latest = this.db.getWorkstream(closing.projectKey, closing.id)
+    if (!latest) {
+      throw new Error('Workstream disappeared while closing.')
+    }
+    const prevRev = latest.revision
+    latest.members = latest.members.filter((member) => !removedKeys.has(member.memberKey))
+    for (const session of latest.sessions) {
+      session.stoppedAt ??=
+        closing.sessions.find((old) => old.sessionId === session.sessionId)?.stoppedAt ?? null
+    }
+    latest.orchestratorSessionId = null
+    latest.liaisonSessionId = null
+    for (const decision of latest.decisions) {
+      if (decision.state !== 'settled') {
+        decision.withdrawnByCloseAt ??= closing.decisions.find(
+          (old) => old.id === decision.id
+        )?.withdrawnByCloseAt
+      }
+    }
+    finish(latest)
+    latest.revision += 1
+    latest.updatedAt = this.nowMs()
+    if (!this.db.updateWorkstreamCas(latest, prevRev)) {
+      throw new Error('Workstream changed while saving the close.')
+    }
+    return latest
   }
 }

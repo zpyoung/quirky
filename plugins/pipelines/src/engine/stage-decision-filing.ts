@@ -12,7 +12,7 @@ import type { WorkstreamsScopePort } from './scope-port'
 import { decisionOptionsFor } from './skip-evaluator'
 import { stageDecisionTitle } from './stage-approval-text'
 
-type DecisionBinding = Pick<StageDecisionRecord, 'inputs' | 'covers' | 'gone'>
+type DecisionBinding = Pick<StageDecisionRecord, 'inputs' | 'covers' | 'gone' | 'ownerOnly'>
 
 /** Puts the question on the run, for the caller to commit before anything is sent. */
 export function prepareStageFiling(
@@ -116,7 +116,10 @@ export async function sendStageFiling(
     correlationId,
     kind,
     // a card that answers for a required stage's changed proof is the owner's, like that stage.
-    floor: stage.required || filing.decision.covers?.length ? 'required-stage' : 'advisory',
+    floor:
+      stage.required || filing.decision.covers?.length || filing.decision.ownerOnly
+        ? 'required-stage'
+        : 'advisory',
     title: filing.title,
     body: filing.body,
     options: decisionOptionsFor(kind)

@@ -10,7 +10,7 @@ First-party API 2 plugin owning Workstreams: identity, home folders and document
 
 ## Decisions and the liaison
 
-A question is asked of you in Needs you unless the liaison can answer it: it is on, has a session and a standing rule, and the question is not irreversible or a scope change. The liaison then has 10 minutes before the question moves to you. An answer already accepted from Needs you wins over a later one in this plugin's panel or tools; see [recovery guarantees](../../docs/reference/recovery-guarantees.md) for when it can't.
+A question is asked of you in Needs you unless the liaison can answer it: it is on, has a session and a standing rule, and the question is not irreversible or a scope change. The liaison then has 10 minutes before the question moves to you. A consultation, described below, waits for its domain owner instead. An answer already accepted from Needs you wins over a later one in this plugin's panel or tools; see [recovery guarantees](../../docs/reference/recovery-guarantees.md) for when it can't.
 
 Upgrading to this release asks you to approve the plugin again. Questions already waiting on a liaison that can't answer them then reach Needs you together, one alert each.
 

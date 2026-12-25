@@ -444,7 +444,8 @@ export const NEEDS_YOU_METHODS = [
         } else if (plugin !== null) {
           plugin.carryOut()
           ledger.resolve(item.holdKey)
-          recordAvatarUserAnswer(context.runtime, item.id, answer)
+          // the avatar's log and prompt are readable by others, so typed words stay out
+          recordAvatarUserAnswer(context.runtime, item.id, { optionId: answer.optionId })
         } else {
           const binding = requireAnswers(context.runtime)
           const run = binding.userRunner(context)

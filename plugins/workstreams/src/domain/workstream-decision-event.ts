@@ -2,6 +2,11 @@ import { randomUUID } from 'node:crypto'
 import type { WorkstreamsDb } from '../store/workstreams-db'
 import type { WorkstreamDecision, WorkstreamRecord } from './workstream-types'
 
+/** How consumers name an answer of yours, by the client that gave it. */
+export function ownerSettledBy(actor: string): 'paired-device' | 'owner' {
+  return ['phone', 'paired-device', 'paired-desktop'].includes(actor) ? 'paired-device' : 'owner'
+}
+
 /** The v1 event can't name a domain owner, so a consultation's requester reads its state instead. */
 export function appendSettledEvent(
   db: WorkstreamsDb,
@@ -25,12 +30,7 @@ export function appendSettledEvent(
       correlationId: decision.correlationId ?? decision.id,
       optionId: decision.answerOptionId,
       text: decision.answerText,
-      settledBy:
-        role === 'liaison'
-          ? 'liaison'
-          : ['phone', 'paired-device', 'paired-desktop'].includes(actor)
-            ? 'paired-device'
-            : 'owner',
+      settledBy: role === 'liaison' ? 'liaison' : ownerSettledBy(actor),
       actor
     },
     now

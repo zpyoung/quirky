@@ -5,7 +5,7 @@ import { deliverPipelineHandoffs } from './domain/pipeline-handoff-delivery'
 import { WorkstreamClose } from './domain/workstream-close'
 import { WorkstreamCoordination } from './domain/workstream-coordination'
 import { reconcileWorkstreamCompletion } from './domain/workstream-completion'
-import { applyOwnerResolutions } from './domain/workstream-approval-sync'
+import { applyOwnerResolutions, applyAcceptedOwnerAnswers } from './domain/workstream-approval-sync'
 import { retryRefusedAsks } from './domain/workstream-decision-dispatch'
 import { WorkstreamDecisions } from './domain/workstream-decisions'
 import { WorkstreamLifecycle } from './domain/workstream-lifecycle'
@@ -58,7 +58,8 @@ async function openServices(context: Context): Promise<WorkstreamServices> {
   const closer = new WorkstreamClose(db, {
     workspaces: context.workspaces,
     sessions: context.sessions,
-    ownerApprovals: context.ownerApprovals
+    ownerApprovals: context.ownerApprovals,
+    applyAcceptedAnswers: (projectKey) => applyAcceptedOwnerAnswers(context, db, projectKey)
   })
   return { db, lifecycle, coordination, decisions, closer }
 }
