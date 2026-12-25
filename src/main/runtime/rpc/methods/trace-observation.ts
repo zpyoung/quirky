@@ -24,7 +24,7 @@ import {
   type TracePage,
   type TraceSessionCaller
 } from '../../../trace-observation/trace-observation-service'
-import { getTraceObservation } from '../../../trace-observation/trace-observation-startup'
+import { getTraceObservation } from '../../../trace-observation/runtime-trace-observation'
 import { readAgentSessionRecordStore } from '../../orchestration/structured-session-lineage'
 import { defineMethod, type RpcContext } from '../core'
 import { PublicRpcError } from '../public-rpc-error'

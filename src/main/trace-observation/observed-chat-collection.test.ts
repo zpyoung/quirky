@@ -5,6 +5,7 @@ import { afterEach, beforeEach, expect, it } from 'vitest'
 import { trajectoryKeyDigest } from '../../packages/plugin-sdk/trajectory-fingerprint'
 import type { TrajectoryFact } from '../../shared/harness-bridge/trajectory-module-contract'
 import { TraceRecorder } from '../trajectory-capture/trace-recorder'
+import { chatTurnTraces } from './chat-turn-trace'
 import { observedChatCollection } from './observed-chat-collection'
 import {
   TraceObservationService,
@@ -55,13 +56,18 @@ const events = async (project: string) => {
   return page.status === 'page' ? page.events : []
 }
 
+const recordIn = (
+  workspaceId: string,
+  workspaceKind: 'folder' | 'git-worktree'
+): TraceSessionCaller['record'] => ({
+  sessionId: 'session-raw-id',
+  provider: 'pi',
+  location: { executionHostId: 'local', wslDistro: null, workspaceId, workspaceKind }
+})
+
 /** A chat's process, as the harness bridge runs one. */
 function chatIn(workspaceId: string, workspaceKind: 'folder' | 'git-worktree', generation = 'one') {
-  const record: TraceSessionCaller['record'] = {
-    sessionId: 'session-raw-id',
-    provider: 'pi',
-    location: { executionHostId: 'local', wslDistro: null, workspaceId, workspaceKind }
-  }
+  const record = recordIn(workspaceId, workspaceKind)
   const recorder = new TraceRecorder({
     scope: { host: 'local', workspace: workspaceId, session: record.sessionId, agent: 'pi-bolt' },
     generation,
@@ -142,4 +148,27 @@ it('obeys the holdouts and branches of the grant', async () => {
   await expect(chatIn(ALPHA_HOLDOUT, 'git-worktree').collection()).resolves.toBeNull()
   await enable(ALPHA, { branches: ['release'] })
   await expect(chatIn(ALPHA_WORKSPACE, 'git-worktree').collection()).resolves.toBeNull()
+})
+
+it('names the events of a turn once it is recorded whole, and none without a grant', async () => {
+  const turnTrace = chatTurnTraces({
+    service: () => service,
+    record: () => recordIn(NOTES, 'folder')
+  })
+  const ofTurn = (turnId: string) => turnTrace('session-raw-id', turnId)
+  const chat = chatIn(NOTES, 'folder')
+  const off = { state: 'off', evidence: [] }
+  await expect(ofTurn('turn-1')).resolves.toEqual(off)
+
+  await enable(NOTES)
+  const { fingerprintKey: key } = (await chat.collection())!
+  await chat.capture(started(key), async () => 'turn-1')
+  await expect(ofTurn('turn-1')).resolves.toEqual({ state: 'incomplete', evidence: [] })
+  await chat.close()
+  const end = (await events(NOTES)).find(({ type }) => type === 'settlement')
+  await expect(ofTurn('turn-1')).resolves.toEqual({ state: 'recorded', evidence: [end?.id] })
+  await expect(ofTurn('turn-2')).resolves.toEqual({ state: 'incomplete', evidence: [] })
+
+  await service.stopCollecting(NOTES, 'pi')
+  await expect(ofTurn('turn-1')).resolves.toEqual(off)
 })

@@ -14,7 +14,7 @@ import {
   TRACE_CATALOG
 } from '../../../trace-observation/trace-observation-test-fixture'
 import { TraceObservationService } from '../../../trace-observation/trace-observation-service'
-import { setTraceObservation } from '../../../trace-observation/trace-observation-startup'
+import { setTraceObservation } from '../../../trace-observation/runtime-trace-observation'
 import { agentSessionCallerProof } from '../../agent-session-caller-proof'
 import { RpcDispatcher } from '../dispatcher'
 import {

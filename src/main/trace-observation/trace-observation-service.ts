@@ -240,6 +240,11 @@ export class TraceObservationService {
     return createHmac('sha256', this.requireKey(collection)).update('capture').digest('hex')
   }
 
+  /** What a stored event calls a name that this collection's producer gave it. */
+  storedName(collection: string, given: string): string {
+    return traceFingerprint(this.requireKey(collection), given)
+  }
+
   async ingest(
     caller: TraceSessionCaller,
     collection: string,
