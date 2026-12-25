@@ -336,12 +336,18 @@ export class ObservationStore {
     return this.db.prepare('SELECT 1 FROM meta WHERE key = ?').get(SCRUB) !== undefined
   }
 
-  /** The log can hold deleted rows until every reader has let go of it. */
+  /** Rewrites the file, whose log can hold deleted rows until every reader has let go of it. */
   private scrub(): void {
     if (!this.isScrubbing()) {
       return
     }
-    this.db.prepare('PRAGMA incremental_vacuum').all()
+    try {
+      // `secure_delete` misses the copies that are left when rows move between pages.
+      this.db.exec('VACUUM')
+    } catch {
+      // Without the lock or the room for it, the deletion stays pending and is tried again.
+      return
+    }
     const { busy } = checkpointRow.parse(this.db.prepare('PRAGMA wal_checkpoint(TRUNCATE)').get())
     if (busy === 0) {
       this.db.prepare('DELETE FROM meta WHERE key = ?').run(SCRUB)
