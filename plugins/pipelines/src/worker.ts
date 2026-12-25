@@ -3,6 +3,7 @@ import { z } from 'zod'
 import { pipelineDefinitionSchema } from './domain/pipeline-schema'
 import { PipelineRunStore } from './engine/run-store'
 import type { RunHistoryStore } from './history/run-history'
+import { recheckProjectUsage } from './history/usage-recheck'
 import { DefinitionLibrary } from './library/definition-library'
 import { PipelinesDb } from './store/pipelines-db'
 import {
@@ -10,6 +11,7 @@ import {
   registerProviderCommands,
   type OpenedPluginContext
 } from './worker-providers'
+import { reportRunChanges } from './worker-live-runs'
 import { dispatchPipelineTools } from './worker-tools'
 import { syncScopeEvents, syncScopeEventsBeforeAnswer } from './worker-scope-events'
 import { withinScopeSyncDeadline } from './scope-sync-deadline'
@@ -39,7 +41,8 @@ async function openContextDb(context: Context): Promise<OpenedPluginContext> {
       if (disposed) {
         throw new Error('stale_generation')
       }
-    }
+    },
+    onRunChanges: (changes) => reportRunChanges(context, changes)
   })
   const runs = new PipelineRunStore(db)
   return {
@@ -417,7 +420,8 @@ export default definePlugin({
               if (disposed) {
                 throw new Error('stale_generation')
               }
-            }
+            },
+            onRunChanges: (changes) => reportRunChanges(context, changes)
           })
           try {
             const runs = new PipelineRunStore(db)
@@ -457,6 +461,7 @@ export default definePlugin({
                 break
               }
               await syncProjectUsage(syncContext, runs.history, projectKey, deadline)
+              await recheckProjectUsage(syncContext, db, runs.history, projectKey)
             }
           } finally {
             db.close()

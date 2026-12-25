@@ -196,7 +196,8 @@ export class RunHistoryStore {
            revision = MAX(usage_samples.revision, excluded.revision),
            micros = excluded.micros,
            currency = excluded.currency,
-           quality = excluded.quality`
+           quality = excluded.quality
+         WHERE excluded.revision >= usage_samples.revision`
       )
       for (const sample of samples) {
         if (sample.projectKey !== projectKey) {

@@ -109,6 +109,28 @@ Only the consumers named in the
 has no `runs.changes`). A plugin with any other key cannot read pipeline runs until the
 provider lists it. Both plugins need a grant for the project.
 
+To follow one run instead of polling, declare a `liveResourceReads` entry for
+`quirky.pipelines`. This is opt-in. The three routes above stay as they are, and starting or
+stopping work still goes through `runs.start`, `operations.get` and the other request routes.
+
+| Type         | Key                 | Holds                                        | Consumer                   |
+| ------------ | ------------------- | -------------------------------------------- | -------------------------- |
+| `run`        | the run ID          | The run and a summary of each stage, costs   | `lab.run-history`          |
+| `run-status` | the run ID          | The same without costs                       | `quirky.project-resources` |
+| `run-stage`  | `<runId>.<ordinal>` | One stage's gates, checks, sessions and cost | `lab.run-history`          |
+
+- `run` and `run-status` have one record named `run` and one `stage.<ordinal>` per stage. A
+  change carries only the records that changed. `totals` counts everything a stage has, while
+  `run-stage` lists at most 50 checks, sessions and decisions and 100 gates.
+- `lastEventId` on the `run` record is a `runs.changes` cursor, so a reader can go back to polling
+  without missing an event.
+- A late cost moves `run` and `run-stage` even when the run ended long ago. It doesn't move
+  `run-status`, and nothing in that type says that costs exist.
+- While costs are incomplete, `coverage.missing` names `cost.micros`. When usage hasn't been read
+  for five minutes, `health` is `degraded` with the reason `usage_late`.
+- Paired devices can read `run` and `run-status`. They can't read `run-stage`, because check
+  output can name files on the host.
+
 A service may opt into `prepareSafe: true` only on an automatic port. The old and
 new process can overlap. Avoid shared writers during preparation. For a fixed port,
 the host stops the old process before starting its replacement and attempts restoration

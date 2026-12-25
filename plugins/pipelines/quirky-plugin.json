@@ -28,7 +28,8 @@
     "agentUsage": 1,
     "repositoryReviews": 1,
     "pullRequests": 1,
-    "projectAlerts": 1
+    "projectAlerts": 1,
+    "liveResources": 1
   },
   "capabilities": [
     { "kind": "projects:read" },
@@ -40,7 +41,8 @@
     { "kind": "executionSnapshots:run" },
     { "kind": "agentUsage:read" },
     { "kind": "pullRequests:read" },
-    { "kind": "projectAlerts:send" }
+    { "kind": "projectAlerts:send" },
+    { "kind": "liveResources:provide" }
   ],
   "contributes": {
     "panels": [
@@ -252,6 +254,151 @@
         "version": 1,
         "handler": "provide.workflows.status",
         "consumers": ["quirky.issues"]
+      }
+    ],
+    "liveResources": [
+      {
+        "type": "run",
+        "keyspace": 1,
+        "handler": "live.run",
+        "versions": [
+          {
+            "schema": 1,
+            "fields": [
+              "runId",
+              "scopeId",
+              "pipelineId",
+              "pipelineName",
+              "oneOff",
+              "status",
+              "currentStageId",
+              "definition.kind",
+              "definition.id",
+              "definition.revision",
+              "definition.digest",
+              "revision",
+              "startedAt",
+              "updatedAt",
+              "finishedAt",
+              "archivedAt",
+              "lastEventId",
+              "stageId",
+              "name",
+              "ordinal",
+              "attempts",
+              "round",
+              "openedAt",
+              "pendingDecision",
+              "totals.gates",
+              "totals.checks",
+              "totals.sessions",
+              "totals.decisions",
+              "cost.currency",
+              "cost.micros",
+              "cost.quality"
+            ],
+            "paired": true
+          }
+        ],
+        "consumers": ["lab.run-history"]
+      },
+      {
+        "type": "run-status",
+        "keyspace": 1,
+        "handler": "live.run-status",
+        "versions": [
+          {
+            "schema": 1,
+            "fields": [
+              "runId",
+              "scopeId",
+              "pipelineId",
+              "pipelineName",
+              "oneOff",
+              "status",
+              "currentStageId",
+              "definition.kind",
+              "definition.id",
+              "definition.revision",
+              "definition.digest",
+              "revision",
+              "startedAt",
+              "updatedAt",
+              "finishedAt",
+              "archivedAt",
+              "lastEventId",
+              "stageId",
+              "name",
+              "ordinal",
+              "attempts",
+              "round",
+              "openedAt",
+              "pendingDecision",
+              "totals.gates",
+              "totals.checks",
+              "totals.sessions",
+              "totals.decisions"
+            ],
+            "paired": true
+          }
+        ],
+        "consumers": ["quirky.project-resources"]
+      },
+      {
+        "type": "run-stage",
+        "keyspace": 1,
+        "handler": "live.run-stage",
+        "versions": [
+          {
+            "schema": 1,
+            "fields": [
+              "stageId",
+              "name",
+              "ordinal",
+              "status",
+              "attempts",
+              "round",
+              "openedAt",
+              "finishedAt",
+              "pendingDecision",
+              "totals.gates",
+              "totals.checks",
+              "totals.sessions",
+              "totals.decisions",
+              "cost.currency",
+              "cost.micros",
+              "cost.quality",
+              "gates",
+              "checks.memberId",
+              "checks.outcome",
+              "checks.attempt",
+              "checks.round",
+              "checks.at",
+              "checks.diagnostic",
+              "sessions.sessionId",
+              "sessions.memberId",
+              "sessions.role",
+              "sessions.attempt",
+              "sessions.round",
+              "sessions.agent",
+              "sessions.model",
+              "sessions.startedAt",
+              "sessions.endedAt",
+              "sessions.outcome",
+              "sessions.cost.currency",
+              "sessions.cost.micros",
+              "sessions.cost.quality",
+              "decisions.id",
+              "decisions.kind",
+              "decisions.state",
+              "decisions.by",
+              "decisions.at",
+              "decisions.round",
+              "decisions.optionId"
+            ]
+          }
+        ],
+        "consumers": ["lab.run-history"]
       }
     ],
     "requests": [

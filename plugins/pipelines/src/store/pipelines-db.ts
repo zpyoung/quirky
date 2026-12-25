@@ -1,7 +1,13 @@
-import { createHash } from 'node:crypto'
+import { createHash, randomUUID } from 'node:crypto'
 import { mkdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
+import {
+  RUN_LIVE_EPOCH,
+  RUN_LIVE_SCHEMA_SQL,
+  takeRunLiveChanges,
+  type RunLiveChange
+} from './run-live-positions'
 
 export const PIPELINES_DB_VERSION = 1
 
@@ -157,10 +163,20 @@ export class PipelinesDb {
   readonly db: DatabaseSync
   readonly profileDir: string
   private readonly checkFence?: () => void
+  private readonly onRunChanges?: (changes: RunLiveChange[]) => void
 
-  constructor(profileDir: string, options?: { inMemory?: boolean; checkFence?: () => void }) {
+  constructor(
+    profileDir: string,
+    options?: {
+      inMemory?: boolean
+      checkFence?: () => void
+      /** Runs after each commit that changed what a live run shows. */
+      onRunChanges?: (changes: RunLiveChange[]) => void
+    }
+  ) {
     this.profileDir = profileDir
     this.checkFence = options?.checkFence
+    this.onRunChanges = options?.onRunChanges
     if (!options?.inMemory) {
       mkdirSync(profileDir, { recursive: true, mode: 0o700 })
     }
@@ -175,6 +191,12 @@ export class PipelinesDb {
       throw new Error(`Unsupported pipelines database schema v${versionRow.user_version}`)
     }
     this.db.exec(SCHEMA_SQL)
+    this.db.exec(RUN_LIVE_SCHEMA_SQL)
+    if (this.getMeta(RUN_LIVE_EPOCH) === null) {
+      this.db
+        .prepare('INSERT OR IGNORE INTO meta(key, value) VALUES(?, ?)')
+        .run(RUN_LIVE_EPOCH, randomUUID())
+    }
     if (versionRow.user_version < PIPELINES_DB_VERSION) {
       this.db.exec(`PRAGMA user_version = ${PIPELINES_DB_VERSION};`)
     }
@@ -183,15 +205,33 @@ export class PipelinesDb {
   /** Serialized atomic transaction with pre- and post-fence verification. */
   transaction<T>(work: () => T): T {
     this.checkFence?.()
+    let result: T
+    let changes: RunLiveChange[] = []
     this.db.exec('BEGIN IMMEDIATE')
     try {
-      const result = work()
+      result = work()
+      if (this.onRunChanges) {
+        changes = takeRunLiveChanges(this.db)
+      }
       this.checkFence?.()
       this.db.exec('COMMIT')
-      return result
     } catch (error) {
       this.db.exec('ROLLBACK')
       throw error
+    }
+    if (changes.length > 0) {
+      this.onRunChanges?.(changes)
+    }
+    return result
+  }
+
+  /** Reads one committed state, so a value always belongs to the position read next to it. */
+  read<T>(work: () => T): T {
+    this.db.exec('BEGIN')
+    try {
+      return work()
+    } finally {
+      this.db.exec('COMMIT')
     }
   }
 
