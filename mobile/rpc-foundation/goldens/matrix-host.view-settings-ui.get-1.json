@@ -4,86 +4,9 @@
   "family": "host.view-settings",
   "namedDeltas": [],
   "values": {
-    "0f6111cce1d0": {
-      "view": {
-        "activeViewId": "all",
-        "agentActivityDisplayMode": "compact",
-        "allViewLayout": {
-          "$rpc": "null"
-        },
-        "collapsedGroups": [],
-        "compactWorktreeCards": false,
-        "filters": {
-          "alwaysShowDefaultBranchWorkspace": true,
-          "filterRepoIds": [],
-          "hideAutomationGeneratedWorkspaces": false,
-          "hideCliCreatedWorkspaces": false,
-          "hideDefaultBranchWorkspace": false,
-          "hideDetachedHeadWorkspaces": false,
-          "hideSleepingWorkspaces": false,
-          "hideWorkspacesFromOtherDevices": false,
-          "tags": [],
-          "visibleHostIds": {
-            "$rpc": "null"
-          }
-        },
-        "groupBy": "repo",
-        "hiddenBuiltinViews": [],
-        "newCardStyle": false,
-        "projectOrderBy": {
-          "$rpc": "null"
-        },
-        "savedViews": [],
-        "sharesOtherClientFilter": {
-          "$rpc": "null"
-        },
-        "sortBy": "recent",
-        "workspaceStatuses": [
-          {
-            "color": "neutral",
-            "icon": "circle",
-            "id": "todo",
-            "label": "Todo"
-          },
-          {
-            "color": "conductor-progress",
-            "icon": "conductor-progress",
-            "id": "in-progress",
-            "label": "In progress"
-          },
-          {
-            "color": "conductor-review",
-            "icon": "conductor-review",
-            "id": "in-review",
-            "label": "In review"
-          },
-          {
-            "color": "conductor-done",
-            "icon": "conductor-done",
-            "id": "completed",
-            "label": "Done"
-          }
-        ],
-        "worktreeCardProperties": [
-          "status",
-          "unread",
-          "issue",
-          "linear-issue",
-          "jira-issue",
-          "pr",
-          "automation",
-          "cli",
-          "comment",
-          "ports",
-          "inline-agents",
-          "host",
-          "tags"
-        ]
-      }
-    },
-    "11a9857b8746": {
+    "0502e8016407": {
       "name": "view",
-      "ordinal": 6,
+      "ordinal": 7,
       "value": {
         "activeViewId": "all",
         "agentActivityDisplayMode": "compact",
@@ -91,7 +14,7 @@
           "$rpc": "null"
         },
         "collapsedGroups": [],
-        "compactWorktreeCards": false,
+        "compactWorktreeCards": true,
         "filters": {
           "alwaysShowDefaultBranchWorkspace": true,
           "filterRepoIds": [],
@@ -99,7 +22,7 @@
           "hideCliCreatedWorkspaces": false,
           "hideDefaultBranchWorkspace": false,
           "hideDetachedHeadWorkspaces": false,
-          "hideSleepingWorkspaces": false,
+          "hideSleepingWorkspaces": true,
           "hideWorkspacesFromOtherDevices": false,
           "tags": [],
           "visibleHostIds": {
@@ -113,10 +36,9 @@
           "$rpc": "null"
         },
         "savedViews": [],
-        "sharesOtherClientFilter": {
-          "$rpc": "null"
-        },
+        "sharesOtherClientFilter": false,
         "sortBy": "name",
+        "viewSections": [],
         "workspaceStatuses": [
           {
             "color": "neutral",
@@ -197,17 +119,15 @@
       "ordinal": 4,
       "json": "{\"id\":\"frame-2\",\"deviceToken\":\"recording-device\",\"method\":\"settings.get\"}"
     },
-    "1ede3d884407": {
-      "name": "view",
-      "ordinal": 7,
-      "value": {
+    "2907d0fa617b": {
+      "view": {
         "activeViewId": "all",
         "agentActivityDisplayMode": "compact",
         "allViewLayout": {
           "$rpc": "null"
         },
         "collapsedGroups": [],
-        "compactWorktreeCards": true,
+        "compactWorktreeCards": false,
         "filters": {
           "alwaysShowDefaultBranchWorkspace": true,
           "filterRepoIds": [],
@@ -232,7 +152,8 @@
         "sharesOtherClientFilter": {
           "$rpc": "null"
         },
-        "sortBy": "name",
+        "sortBy": "recent",
+        "viewSections": [],
         "workspaceStatuses": [
           {
             "color": "neutral",
@@ -380,8 +301,10 @@
         }
       }
     },
-    "4a449aee4891": {
-      "view": {
+    "473902cc8de7": {
+      "name": "view",
+      "ordinal": 6,
+      "value": {
         "activeViewId": "all",
         "agentActivityDisplayMode": "compact",
         "allViewLayout": {
@@ -413,7 +336,88 @@
         "sharesOtherClientFilter": {
           "$rpc": "null"
         },
+        "sortBy": "recent",
+        "viewSections": [],
+        "workspaceStatuses": [
+          {
+            "color": "neutral",
+            "icon": "circle",
+            "id": "todo",
+            "label": "Todo"
+          },
+          {
+            "color": "conductor-progress",
+            "icon": "conductor-progress",
+            "id": "in-progress",
+            "label": "In progress"
+          },
+          {
+            "color": "conductor-review",
+            "icon": "conductor-review",
+            "id": "in-review",
+            "label": "In review"
+          },
+          {
+            "color": "conductor-done",
+            "icon": "conductor-done",
+            "id": "completed",
+            "label": "Done"
+          }
+        ],
+        "worktreeCardProperties": [
+          "status",
+          "unread",
+          "issue",
+          "linear-issue",
+          "jira-issue",
+          "pr",
+          "automation",
+          "cli",
+          "comment",
+          "ports",
+          "inline-agents",
+          "host",
+          "tags"
+        ]
+      }
+    },
+    "4bc931a3959d": {
+      "name": "view",
+      "ordinal": 6,
+      "value": {
+        "activeViewId": "all",
+        "agentActivityDisplayMode": "compact",
+        "allViewLayout": {
+          "$rpc": "null"
+        },
+        "collapsedGroups": [],
+        "compactWorktreeCards": false,
+        "filters": {
+          "alwaysShowDefaultBranchWorkspace": true,
+          "filterRepoIds": [],
+          "hideAutomationGeneratedWorkspaces": false,
+          "hideCliCreatedWorkspaces": false,
+          "hideDefaultBranchWorkspace": false,
+          "hideDetachedHeadWorkspaces": false,
+          "hideSleepingWorkspaces": false,
+          "hideWorkspacesFromOtherDevices": false,
+          "tags": [],
+          "visibleHostIds": {
+            "$rpc": "null"
+          }
+        },
+        "groupBy": "repo",
+        "hiddenBuiltinViews": [],
+        "newCardStyle": false,
+        "projectOrderBy": {
+          "$rpc": "null"
+        },
+        "savedViews": [],
+        "sharesOtherClientFilter": {
+          "$rpc": "null"
+        },
         "sortBy": "name",
+        "viewSections": [],
         "workspaceStatuses": [
           {
             "color": "neutral",
@@ -483,86 +487,7 @@
         "startedAt": 0
       }
     },
-    "599010a51fe4": {
-      "name": "view",
-      "ordinal": 6,
-      "value": {
-        "activeViewId": "all",
-        "agentActivityDisplayMode": "compact",
-        "allViewLayout": {
-          "$rpc": "null"
-        },
-        "collapsedGroups": [],
-        "compactWorktreeCards": true,
-        "filters": {
-          "alwaysShowDefaultBranchWorkspace": true,
-          "filterRepoIds": [],
-          "hideAutomationGeneratedWorkspaces": false,
-          "hideCliCreatedWorkspaces": false,
-          "hideDefaultBranchWorkspace": false,
-          "hideDetachedHeadWorkspaces": false,
-          "hideSleepingWorkspaces": false,
-          "hideWorkspacesFromOtherDevices": false,
-          "tags": [],
-          "visibleHostIds": {
-            "$rpc": "null"
-          }
-        },
-        "groupBy": "repo",
-        "hiddenBuiltinViews": [],
-        "newCardStyle": false,
-        "projectOrderBy": {
-          "$rpc": "null"
-        },
-        "savedViews": [],
-        "sharesOtherClientFilter": {
-          "$rpc": "null"
-        },
-        "sortBy": "recent",
-        "workspaceStatuses": [
-          {
-            "color": "neutral",
-            "icon": "circle",
-            "id": "todo",
-            "label": "Todo"
-          },
-          {
-            "color": "conductor-progress",
-            "icon": "conductor-progress",
-            "id": "in-progress",
-            "label": "In progress"
-          },
-          {
-            "color": "conductor-review",
-            "icon": "conductor-review",
-            "id": "in-review",
-            "label": "In review"
-          },
-          {
-            "color": "conductor-done",
-            "icon": "conductor-done",
-            "id": "completed",
-            "label": "Done"
-          }
-        ],
-        "worktreeCardProperties": [
-          "status",
-          "unread",
-          "issue",
-          "linear-issue",
-          "jira-issue",
-          "pr",
-          "automation",
-          "cli",
-          "comment",
-          "ports",
-          "inline-agents",
-          "host",
-          "tags"
-        ]
-      }
-    },
-    "5ae016a89e0c": {
+    "57a678a7ce86": {
       "view": {
         "activeViewId": "all",
         "agentActivityDisplayMode": "compact",
@@ -594,83 +519,7 @@
         "savedViews": [],
         "sharesOtherClientFilter": false,
         "sortBy": "name",
-        "workspaceStatuses": [
-          {
-            "color": "neutral",
-            "icon": "circle",
-            "id": "todo",
-            "label": "Todo"
-          },
-          {
-            "color": "conductor-progress",
-            "icon": "conductor-progress",
-            "id": "in-progress",
-            "label": "In progress"
-          },
-          {
-            "color": "conductor-review",
-            "icon": "conductor-review",
-            "id": "in-review",
-            "label": "In review"
-          },
-          {
-            "color": "conductor-done",
-            "icon": "conductor-done",
-            "id": "completed",
-            "label": "Done"
-          }
-        ],
-        "worktreeCardProperties": [
-          "status",
-          "unread",
-          "issue",
-          "linear-issue",
-          "jira-issue",
-          "pr",
-          "automation",
-          "cli",
-          "comment",
-          "ports",
-          "inline-agents",
-          "host",
-          "tags"
-        ]
-      }
-    },
-    "61797b9af5ea": {
-      "name": "view",
-      "ordinal": 7,
-      "value": {
-        "activeViewId": "all",
-        "agentActivityDisplayMode": "compact",
-        "allViewLayout": {
-          "$rpc": "null"
-        },
-        "collapsedGroups": [],
-        "compactWorktreeCards": true,
-        "filters": {
-          "alwaysShowDefaultBranchWorkspace": true,
-          "filterRepoIds": [],
-          "hideAutomationGeneratedWorkspaces": false,
-          "hideCliCreatedWorkspaces": false,
-          "hideDefaultBranchWorkspace": false,
-          "hideDetachedHeadWorkspaces": false,
-          "hideSleepingWorkspaces": true,
-          "hideWorkspacesFromOtherDevices": false,
-          "tags": [],
-          "visibleHostIds": {
-            "$rpc": "null"
-          }
-        },
-        "groupBy": "repo",
-        "hiddenBuiltinViews": [],
-        "newCardStyle": false,
-        "projectOrderBy": {
-          "$rpc": "null"
-        },
-        "savedViews": [],
-        "sharesOtherClientFilter": false,
-        "sortBy": "name",
+        "viewSections": [],
         "workspaceStatuses": [
           {
             "color": "neutral",
@@ -826,15 +675,17 @@
         }
       }
     },
-    "7850c20b8968": {
-      "view": {
+    "779657d028a6": {
+      "name": "view",
+      "ordinal": 6,
+      "value": {
         "activeViewId": "all",
         "agentActivityDisplayMode": "compact",
         "allViewLayout": {
           "$rpc": "null"
         },
         "collapsedGroups": [],
-        "compactWorktreeCards": false,
+        "compactWorktreeCards": true,
         "filters": {
           "alwaysShowDefaultBranchWorkspace": true,
           "filterRepoIds": [],
@@ -842,7 +693,7 @@
           "hideCliCreatedWorkspaces": false,
           "hideDefaultBranchWorkspace": false,
           "hideDetachedHeadWorkspaces": false,
-          "hideSleepingWorkspaces": false,
+          "hideSleepingWorkspaces": true,
           "hideWorkspacesFromOtherDevices": false,
           "tags": [],
           "visibleHostIds": {
@@ -856,10 +707,9 @@
           "$rpc": "null"
         },
         "savedViews": [],
-        "sharesOtherClientFilter": {
-          "$rpc": "null"
-        },
+        "sharesOtherClientFilter": false,
         "sortBy": "name",
+        "viewSections": [],
         "workspaceStatuses": [
           {
             "color": "neutral",
@@ -903,9 +753,9 @@
         ]
       }
     },
-    "7d2829ffc77d": {
+    "89b273616e67": {
       "name": "view",
-      "ordinal": 6,
+      "ordinal": 7,
       "value": {
         "activeViewId": "all",
         "agentActivityDisplayMode": "compact",
@@ -921,7 +771,7 @@
           "hideCliCreatedWorkspaces": false,
           "hideDefaultBranchWorkspace": false,
           "hideDetachedHeadWorkspaces": false,
-          "hideSleepingWorkspaces": true,
+          "hideSleepingWorkspaces": false,
           "hideWorkspacesFromOtherDevices": false,
           "tags": [],
           "visibleHostIds": {
@@ -935,8 +785,11 @@
           "$rpc": "null"
         },
         "savedViews": [],
-        "sharesOtherClientFilter": false,
+        "sharesOtherClientFilter": {
+          "$rpc": "null"
+        },
         "sortBy": "name",
+        "viewSections": [],
         "workspaceStatuses": [
           {
             "color": "neutral",
@@ -1012,6 +865,84 @@
             "ok": true
           }
         }
+      }
+    },
+    "8b77e5ea2994": {
+      "view": {
+        "activeViewId": "all",
+        "agentActivityDisplayMode": "compact",
+        "allViewLayout": {
+          "$rpc": "null"
+        },
+        "collapsedGroups": [],
+        "compactWorktreeCards": true,
+        "filters": {
+          "alwaysShowDefaultBranchWorkspace": true,
+          "filterRepoIds": [],
+          "hideAutomationGeneratedWorkspaces": false,
+          "hideCliCreatedWorkspaces": false,
+          "hideDefaultBranchWorkspace": false,
+          "hideDetachedHeadWorkspaces": false,
+          "hideSleepingWorkspaces": false,
+          "hideWorkspacesFromOtherDevices": false,
+          "tags": [],
+          "visibleHostIds": {
+            "$rpc": "null"
+          }
+        },
+        "groupBy": "repo",
+        "hiddenBuiltinViews": [],
+        "newCardStyle": false,
+        "projectOrderBy": {
+          "$rpc": "null"
+        },
+        "savedViews": [],
+        "sharesOtherClientFilter": {
+          "$rpc": "null"
+        },
+        "sortBy": "name",
+        "viewSections": [],
+        "workspaceStatuses": [
+          {
+            "color": "neutral",
+            "icon": "circle",
+            "id": "todo",
+            "label": "Todo"
+          },
+          {
+            "color": "conductor-progress",
+            "icon": "conductor-progress",
+            "id": "in-progress",
+            "label": "In progress"
+          },
+          {
+            "color": "conductor-review",
+            "icon": "conductor-review",
+            "id": "in-review",
+            "label": "In review"
+          },
+          {
+            "color": "conductor-done",
+            "icon": "conductor-done",
+            "id": "completed",
+            "label": "Done"
+          }
+        ],
+        "worktreeCardProperties": [
+          "status",
+          "unread",
+          "issue",
+          "linear-issue",
+          "jira-issue",
+          "pr",
+          "automation",
+          "cli",
+          "comment",
+          "ports",
+          "inline-agents",
+          "host",
+          "tags"
+        ]
       }
     },
     "9270aeb7d9c6": {
@@ -1271,6 +1202,84 @@
           }
         }
       }
+    },
+    "fdfdf5ff7fa5": {
+      "view": {
+        "activeViewId": "all",
+        "agentActivityDisplayMode": "compact",
+        "allViewLayout": {
+          "$rpc": "null"
+        },
+        "collapsedGroups": [],
+        "compactWorktreeCards": false,
+        "filters": {
+          "alwaysShowDefaultBranchWorkspace": true,
+          "filterRepoIds": [],
+          "hideAutomationGeneratedWorkspaces": false,
+          "hideCliCreatedWorkspaces": false,
+          "hideDefaultBranchWorkspace": false,
+          "hideDetachedHeadWorkspaces": false,
+          "hideSleepingWorkspaces": false,
+          "hideWorkspacesFromOtherDevices": false,
+          "tags": [],
+          "visibleHostIds": {
+            "$rpc": "null"
+          }
+        },
+        "groupBy": "repo",
+        "hiddenBuiltinViews": [],
+        "newCardStyle": false,
+        "projectOrderBy": {
+          "$rpc": "null"
+        },
+        "savedViews": [],
+        "sharesOtherClientFilter": {
+          "$rpc": "null"
+        },
+        "sortBy": "name",
+        "viewSections": [],
+        "workspaceStatuses": [
+          {
+            "color": "neutral",
+            "icon": "circle",
+            "id": "todo",
+            "label": "Todo"
+          },
+          {
+            "color": "conductor-progress",
+            "icon": "conductor-progress",
+            "id": "in-progress",
+            "label": "In progress"
+          },
+          {
+            "color": "conductor-review",
+            "icon": "conductor-review",
+            "id": "in-review",
+            "label": "In review"
+          },
+          {
+            "color": "conductor-done",
+            "icon": "conductor-done",
+            "id": "completed",
+            "label": "Done"
+          }
+        ],
+        "worktreeCardProperties": [
+          "status",
+          "unread",
+          "issue",
+          "linear-issue",
+          "jira-issue",
+          "pr",
+          "automation",
+          "cli",
+          "comment",
+          "ports",
+          "inline-agents",
+          "host",
+          "tags"
+        ]
+      }
     }
   },
   "recording": {
@@ -1285,7 +1294,7 @@
             "mount": "eb79a9b3682a",
             "sync": "9270aeb7d9c6"
           },
-          "state": "0f6111cce1d0",
+          "state": "2907d0fa617b",
           "effects": []
         }
       },
@@ -1299,8 +1308,8 @@
             "sync": "eb79a9b3682a",
             "sort": "eb79a9b3682a"
           },
-          "state": "5ae016a89e0c",
-          "effects": ["6bab186637b0", "7d2829ffc77d", "61797b9af5ea"]
+          "state": "57a678a7ce86",
+          "effects": ["6bab186637b0", "779657d028a6", "0502e8016407"]
         }
       },
       {
@@ -1313,8 +1322,8 @@
             "sync": "eb79a9b3682a",
             "sort": "eb79a9b3682a"
           },
-          "state": "7850c20b8968",
-          "effects": ["6bab186637b0", "11a9857b8746"]
+          "state": "fdfdf5ff7fa5",
+          "effects": ["6bab186637b0", "4bc931a3959d"]
         }
       },
       {
@@ -1327,8 +1336,8 @@
             "sync": "eb79a9b3682a",
             "sort": "eb79a9b3682a"
           },
-          "state": "7850c20b8968",
-          "effects": ["6bab186637b0", "11a9857b8746"]
+          "state": "fdfdf5ff7fa5",
+          "effects": ["6bab186637b0", "4bc931a3959d"]
         }
       },
       {
@@ -1341,8 +1350,8 @@
             "sync": "eb79a9b3682a",
             "sort": "eb79a9b3682a"
           },
-          "state": "7850c20b8968",
-          "effects": ["6bab186637b0", "11a9857b8746"]
+          "state": "fdfdf5ff7fa5",
+          "effects": ["6bab186637b0", "4bc931a3959d"]
         }
       },
       {
@@ -1355,8 +1364,8 @@
             "sync": "eb79a9b3682a",
             "sort": "eb79a9b3682a"
           },
-          "state": "7850c20b8968",
-          "effects": ["6bab186637b0", "11a9857b8746"]
+          "state": "fdfdf5ff7fa5",
+          "effects": ["6bab186637b0", "4bc931a3959d"]
         }
       },
       {
@@ -1369,8 +1378,8 @@
             "sync": "eb79a9b3682a",
             "sort": "eb79a9b3682a"
           },
-          "state": "7850c20b8968",
-          "effects": ["6bab186637b0", "11a9857b8746"]
+          "state": "fdfdf5ff7fa5",
+          "effects": ["6bab186637b0", "4bc931a3959d"]
         }
       },
       {
@@ -1383,8 +1392,8 @@
             "sync": "eb79a9b3682a",
             "sort": "eb79a9b3682a"
           },
-          "state": "4a449aee4891",
-          "effects": ["6bab186637b0", "599010a51fe4", "1ede3d884407"]
+          "state": "8b77e5ea2994",
+          "effects": ["6bab186637b0", "473902cc8de7", "89b273616e67"]
         }
       },
       {
@@ -1397,8 +1406,8 @@
             "sync": "eb79a9b3682a",
             "sort": "eb79a9b3682a"
           },
-          "state": "4a449aee4891",
-          "effects": ["6bab186637b0", "599010a51fe4", "1ede3d884407"]
+          "state": "8b77e5ea2994",
+          "effects": ["6bab186637b0", "473902cc8de7", "89b273616e67"]
         }
       },
       {
@@ -1411,8 +1420,8 @@
             "sync": "eb79a9b3682a",
             "sort": "eb79a9b3682a"
           },
-          "state": "4a449aee4891",
-          "effects": ["6bab186637b0", "599010a51fe4", "1ede3d884407"]
+          "state": "8b77e5ea2994",
+          "effects": ["6bab186637b0", "473902cc8de7", "89b273616e67"]
         }
       },
       {
@@ -1425,8 +1434,8 @@
             "sync": "eb79a9b3682a",
             "sort": "eb79a9b3682a"
           },
-          "state": "4a449aee4891",
-          "effects": ["6bab186637b0", "599010a51fe4", "1ede3d884407"]
+          "state": "8b77e5ea2994",
+          "effects": ["6bab186637b0", "473902cc8de7", "89b273616e67"]
         }
       },
       {
@@ -1439,8 +1448,8 @@
             "sync": "eb79a9b3682a",
             "sort": "eb79a9b3682a"
           },
-          "state": "4a449aee4891",
-          "effects": ["6bab186637b0", "599010a51fe4", "1ede3d884407"]
+          "state": "8b77e5ea2994",
+          "effects": ["6bab186637b0", "473902cc8de7", "89b273616e67"]
         }
       }
     ]

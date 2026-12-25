@@ -50,7 +50,7 @@ export const HANDLER_GROUPS: readonly HandlerGroup[] = [
   },
   {
     name: 'view',
-    keys: ['view open', 'view update', 'view patch', 'view get', 'view close'],
+    keys: ['view guide', 'view open', 'view update', 'view patch', 'view get', 'view close'],
     load: async () => (await import('./handlers/view.js')).VIEW_HANDLERS
   },
   {

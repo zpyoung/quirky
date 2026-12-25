@@ -7,7 +7,10 @@ import type { Worktree } from '../../../../../../shared/worktree/types'
 import { getWorktreeHostIdentity } from '../../../../../../shared/worktree/host-qualified-identity'
 import { isActiveSidebarWorkspace } from '../../../../../../shared/sidebar-list/active-workspace'
 import WorktreeCard, { type ActiveSurfaceVariant } from '../../WorktreeCard'
-import { PINNED_GROUP_KEY } from '../../../../../../shared/sidebar-list/group-keys'
+import {
+  PINNED_GROUP_KEY,
+  isViewSectionKey
+} from '../../../../../../shared/sidebar-list/group-keys'
 import type { WorktreeGroupBy } from '../../../../../../shared/sidebar-list/row-types'
 import {
   getFolderBackedRepoWorktreeCardContentIndent,
@@ -203,10 +206,12 @@ export function renderWorktreeItemRow(
         onCardDragStart={ctx.onCardDragStart}
         onCardDragEnd={ctx.onCardDragEnd}
         hideRepoBadge={ctx.groupBy === 'repo' && !itemRow.showProjectName}
-        // Why: pinned worktrees mix repos; cross-repo children opt into the existing project-name badge.
+        // Why: pinned and saved-view sections mix repos; cross-repo children opt into the existing project-name badge.
         hostContextLabel={itemRow.hostContextLabel}
         showProjectName={itemRow.showProjectName}
-        inPinnedSection={itemRow.sectionKey === PINNED_GROUP_KEY}
+        inPinnedSection={
+          itemRow.sectionKey === PINNED_GROUP_KEY || isViewSectionKey(itemRow.sectionKey)
+        }
         inProjectGroupLooseSection={isLooseProjectGroupTopRow(itemRow.sectionKey, nested)}
         renameRowKey={itemRow.rowKey}
         lineageChildCount={itemRow.lineageChildCount}

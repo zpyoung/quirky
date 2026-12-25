@@ -65,6 +65,7 @@ import { selectMobileSkillUses } from './mobile-native-chat-skill-use'
 import { selectMobileTurnChanges } from './mobile-native-chat-turn-changes'
 import { selectMobileMentions } from './mobile-native-chat-mentions'
 import { liveMobileDebateRound, selectMobileConsultRows } from './mobile-native-chat-consult-items'
+import { selectMobileDecisions } from './decisions/mobile-decision-items'
 import { MobileNativeChatConsultContext } from './mobile-native-chat-consult-context'
 import type { MobilePeerSession } from './mobile-native-chat-peer-session'
 import { MobileNativeChatDebateControls } from './MobileNativeChatDebateControls'
@@ -407,6 +408,7 @@ export function MobileNativeChatView({
     () => selectMobileConsultRows(turnJournal?.items),
     [turnJournal?.items]
   )
+  const decisions = useMemo(() => selectMobileDecisions(turnJournal?.items), [turnJournal?.items])
   const consult = useContext(MobileNativeChatConsultContext)
   const liveDebate = consult && !peerSession ? liveMobileDebateRound(consultRows) : null
   const renderItem = useMobileNativeChatRowRenderer({
@@ -424,6 +426,7 @@ export function MobileNativeChatView({
     skillUses,
     mentions,
     consultRows,
+    decisions,
     turnChanges
   })
 

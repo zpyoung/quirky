@@ -68,6 +68,7 @@ function QueuedMessageCardContents({
   // "Steer" submits beside the running turn, the paused queue's cards too; a card whose own send
   // failed, or a returned one, is sent again.
   const steers = !returned && !card.paused && !card.command && !card.switchesAgent
+  const takesEdit = !card.command && !card.ping && !card.answersView
   return (
     <View testID="queued-card-row" style={[styles.card, styles.divided]}>
       <View style={styles.row}>
@@ -128,7 +129,7 @@ function QueuedMessageCardContents({
             accessibilityLabel="Delete this queued message"
             style={({ pressed }) => [
               styles.iconAction,
-              (card.command || card.ping) && styles.lastIconAction,
+              !takesEdit && styles.lastIconAction,
               pressed && styles.pressed,
               busy && styles.disabled
             ]}
@@ -137,8 +138,8 @@ function QueuedMessageCardContents({
           >
             <Trash2 size={14} color={colors.textPrimary} strokeWidth={2} />
           </Pressable>
-          {/* The menu holds only Edit, which a command or a ping does not take. */}
-          {card.command || card.ping ? null : (
+          {/* The menu holds only Edit. */}
+          {!takesEdit ? null : (
             <Pressable
               accessibilityRole="button"
               accessibilityState={{ disabled: editBlocked }}

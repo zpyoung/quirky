@@ -194,6 +194,15 @@ describe('bridge client handshake', () => {
     })
   })
 
+  it("opens for a newer app's keys, which the page need not know", () => {
+    const page = createPageClient()
+    page.deliver({ ...INIT, laterStorage: { 'quirky:autoCardLayout': 'true', 'quirky:new': 'x' } })
+    expect(page.client.getShellSession()?.laterStorage).toEqual({
+      'quirky:autoCardLayout': 'true',
+      'quirky:new': 'x'
+    })
+  })
+
   it('carries the screen the shell opened this page for', () => {
     const page = createPageClient()
     const route = { pathname: '/h/host-a/session/wt-1', params: { name: 'a branch' } }

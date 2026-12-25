@@ -161,7 +161,8 @@ function viewReplyPlan(
       if (blocked) {
         return blocked
       }
-      const { reply, message } = checkedReply(ctx.journal, record, params)
+      const takesAnswers = context.deps.takesViewAnswers?.() !== false
+      const { reply, message } = checkedReply(ctx.journal, record, params, takesAnswers)
       const placed = placeReply(context, ctx, record, message, debateRunning())
       if (!placed.ok) {
         return placed
@@ -188,10 +189,15 @@ function viewReplyPlan(
 function checkedReply(
   journal: AgentSessionJournal,
   record: AgentSessionRecord | null,
-  params: StructuredAgentSessionViewReply
+  params: StructuredAgentSessionViewReply,
+  takesAnswers: boolean
 ): { reply: AcceptedViewReply; message: AgentJournalMessageItem } {
   const { viewId, actionId, values, envelope } = params
   const { view, interaction } = openView(journal, params)
+  // after the view's own state, so an answered or closed one still says so
+  if (!takesAnswers) {
+    throw new ViewReplyRefusedError({ ok: false, reason: 'unsupported' })
+  }
   if (isViewSuperseded(journal, record, viewId)) {
     throw new ViewReplyRefusedError({ ok: false, reason: 'superseded' })
   }

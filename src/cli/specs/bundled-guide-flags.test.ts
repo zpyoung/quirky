@@ -1,5 +1,8 @@
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { BUNDLED_SKILL_GUIDES } from '../bundled-skill-guides'
+import { viewProducerGuide } from '../../shared/view-spec/view-producer-guide'
 import { validateCommandAndFlags, type CommandSpec } from '../args'
 import { COMMAND_SPECS } from './index'
 
@@ -13,6 +16,16 @@ type GuideInvocation = {
 // Why: guides write examples as `quirky ...`, `quirky-dev ...`, or the `QUIRKY` placeholder.
 const CLI_INVOCATION = /(?:^|[\s`(])(?:quirky|quirky-dev|quirky-ide|QUIRKY)\s+([^\n`]*)/g
 
+const REPOSITORY = join(__dirname, '../../..')
+// The chat views guide, as an agent, a person and the repository read it.
+const VIEW_GUIDES = [
+  { name: 'quirky view guide', fullMarkdown: viewProducerGuide('reply') },
+  ...[
+    'resources/native-chat-visuals/skills/quirky-chat-visuals/SKILL.md',
+    'docs/readme/chat-views.md'
+  ].map((path) => ({ name: path, fullMarkdown: readFileSync(join(REPOSITORY, path), 'utf8') }))
+]
+
 // Longest path first so `orchestration worker-start` never resolves as `orchestration worker`.
 const SPECS_BY_DEPTH: CommandSpec[] = [...COMMAND_SPECS].sort(
   (a, b) => b.path.length - a.path.length
@@ -25,9 +38,11 @@ function findSpecForInvocation(invocation: string): CommandSpec | undefined {
   })
 }
 
-function collectGuideInvocations(): GuideInvocation[] {
+function collectGuideInvocations(
+  guides: readonly { name: string; fullMarkdown: string }[]
+): GuideInvocation[] {
   const found: GuideInvocation[] = []
-  for (const guide of BUNDLED_SKILL_GUIDES) {
+  for (const guide of guides) {
     for (const match of guide.fullMarkdown.matchAll(CLI_INVOCATION)) {
       const invocation = match[1].trim()
       const spec = findSpecForInvocation(invocation)
@@ -53,7 +68,7 @@ function collectGuideInvocations(): GuideInvocation[] {
 }
 
 describe('bundled skill guides', () => {
-  const invocations = collectGuideInvocations()
+  const invocations = collectGuideInvocations([...BUNDLED_SKILL_GUIDES, ...VIEW_GUIDES])
 
   // Why: the guides ship inside the binary, so an example the parser rejects is a shipped defect.
   it('only documents flags the CLI parser accepts', () => {
@@ -76,5 +91,11 @@ describe('bundled skill guides', () => {
     expect(
       rejected.map((entry) => `${entry.guide}: ${entry.command} --${entry.flag} (${entry.snippet})`)
     ).toEqual([])
+  })
+
+  it.each(VIEW_GUIDES)('$name names only view commands that exist', ({ fullMarkdown }) => {
+    const named = [...fullMarkdown.matchAll(/quirky view ([a-z]+)\b/g)].map(([, verb]) => verb)
+    expect(named.length).toBeGreaterThan(0)
+    expect(named.filter((verb) => !findSpecForInvocation(`view ${verb}`))).toEqual([])
   })
 })

@@ -8,6 +8,7 @@ import {
   buildWorkspaceViewSettingsUpdate,
   INITIAL_MOBILE_VIEW,
   rowFiltersForView,
+  hasUnsavedViewEdits,
   switchMobileView,
   type MobileViewState,
   type WorkspaceViewSettings
@@ -230,6 +231,15 @@ describe('the phone view choice', () => {
     expect(applyDesktopViewSettings(withViews, {}).savedViews).toEqual([release])
   })
 
+  it('reads which views the desktop lists as sections, and keeps them when a reply carries none', () => {
+    const shown = applyDesktopViewSettings(base, {
+      workspaceViewSections: [{ viewId: 'v1', name: 'Urgent' }, 'junk']
+    })
+    expect(shown.viewSections).toEqual([{ viewId: 'v1', name: 'Urgent' }])
+    expect(applyDesktopViewSettings(shown, {}).viewSections).toEqual(shown.viewSections)
+    expect(applyDesktopViewSettings(shown, { workspaceViewSections: [] }).viewSections).toEqual([])
+  })
+
   it('applies a saved view locally and restores the desktop shape on All', () => {
     const onView = switchMobileView(withViews, 'v1')
     expect(onView).toMatchObject({ activeViewId: 'v1', groupBy: 'tag', sortBy: 'name' })
@@ -257,6 +267,27 @@ describe('the phone view choice', () => {
     const synced = applyDesktopViewSettings(onView, { groupBy: 'none' })
     expect(synced.groupBy).toBe('tag')
     expect(switchMobileView(synced, 'all').groupBy).toBe('none')
+  })
+
+  it('follows a desktop edit to the open view, keeping only what the phone changed', () => {
+    const onView = switchMobileView(withViews, 'v1')
+    const resaved = {
+      ...release,
+      sortBy: 'manual',
+      filters: { ...release.filters, tags: ['hotfix'] }
+    }
+    const unedited = applyDesktopViewSettings(onView, { savedWorkspaceViews: [resaved] })
+    expect(unedited).toMatchObject({ groupBy: 'tag', sortBy: 'manual' })
+    expect(unedited.filters.tags).toEqual(['hotfix'])
+    expect(hasUnsavedViewEdits(unedited)).toBe(false)
+
+    const edited = applyDesktopViewSettings(
+      { ...onView, groupBy: 'none' },
+      { savedWorkspaceViews: [resaved] }
+    )
+    expect(edited).toMatchObject({ groupBy: 'none', sortBy: 'manual' })
+    expect(edited.filters.tags).toEqual(['hotfix'])
+    expect(hasUnsavedViewEdits(edited)).toBe(true)
   })
 
   it('falls back to All when the desktop removes the active view or hides Needs you', () => {

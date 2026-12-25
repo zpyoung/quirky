@@ -2,6 +2,7 @@ import { useCallback, useRef } from 'react'
 import { translate } from '@/i18n/i18n'
 import { WorkflowSettings } from './WorkflowSettings'
 import { AppearanceChatSection } from './AppearanceChatSection'
+import { ChatCardAnswersSetting } from './ChatCardAnswersSetting'
 import { ChatBehaviorSetting } from './ChatBehaviorSetting'
 import { ChatNamingSetting } from './ChatNamingSetting'
 import { NativeChatInlineVisualsSetting } from './NativeChatInlineVisualsSetting'
@@ -94,6 +95,13 @@ export function ChatSettingsSection({
           ) : null}
           {showDesktopOnlySettings ? (
             <NativeChatInlineVisualsSetting
+              settings={settings}
+              updateSettings={updateSettings}
+              forceVisible={matchesSettingsSearch(query, [{ title }])}
+            />
+          ) : null}
+          {showDesktopOnlySettings ? (
+            <ChatCardAnswersSetting
               settings={settings}
               updateSettings={updateSettings}
               forceVisible={matchesSettingsSearch(query, [{ title }])}
