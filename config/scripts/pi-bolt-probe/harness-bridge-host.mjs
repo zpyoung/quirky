@@ -421,8 +421,12 @@ export async function openHost(
       resolveWorkspacePath,
       logger
     }))
-    const conversation = async (id) => chats.find(({ sessionId }) => sessionId === id)
-    views = host.createHostViews(() => ({ deps: { store, logger }, conversation }), checks)
+    const chatOf = (id) => chats.find(({ sessionId }) => sessionId === id)
+    const adapter = { showsReports: (id) => chatOf(id).adapter.showsReports(id) }
+    views = host.createHostViews(
+      () => ({ deps: { store, logger, adapter }, conversation: async (id) => chatOf(id) }),
+      checks
+    )
     chats.forEach(({ observe }) => observe())
   }
   startObservers()

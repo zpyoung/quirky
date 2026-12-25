@@ -73,6 +73,28 @@ const delegated = (id, state, more = {}) => ({
   ]
 })
 
+const BACKGROUND = { working: 'working', completed: 'done', failed: 'blocked', stopped: 'idle' }
+/** The same work as a background agent's row. */
+const inBackground = (id, state, more = {}) => ({
+  kind: 'message',
+  role: 'system',
+  blocks: [
+    { type: 'text', text: `Started background agent ${id}` },
+    {
+      type: 'background-task',
+      taskId: id,
+      kind: 'agent',
+      label: `Helper ${id}`,
+      startedAt: 1,
+      state: BACKGROUND[state],
+      ...more
+    }
+  ]
+})
+
+/** Longer than a card waits for its next revision, so one that is due has been written. */
+const settle = () => new Promise((resolve) => setTimeout(resolve, 700))
+
 const followsTheWork = (worktree) => ({
   title: `one progress card follows a request to its end without another word, in a ${worktree ? 'worktree' : 'folder'}`,
   worktree,
@@ -113,7 +135,7 @@ const followsTheWork = (worktree) => ({
     await eventually('the checks to go stale', async () =>
       (await chat.checks().checklist()).items.some(({ status }) => status === 'stale')
     )
-    await new Promise((resolve) => setTimeout(resolve, 700))
+    await settle()
     assert.deepEqual((await cards(chat)).at(-1), ended)
   }
 })
@@ -122,7 +144,7 @@ export const evidenceCardCases = [
   followsTheWork(false),
   followsTheWork(true),
   {
-    title: 'a burst of 100 records brings one card to its end within two writes a second',
+    title: 'a burst of 100 records brings one card to its end, and a restart leaves it there',
     reply: inTurn({ track: [shows(PROGRESS, 'card')] }),
     async run(chat) {
       await chat.decide('extension', ON)
@@ -144,13 +166,15 @@ export const evidenceCardCases = [
       assert.equal(records.length, 100)
       const stop = watchCard(chat)
       const start = performance.now()
-      for (const [id, state, more] of records) {
-        await chat.append(id, delegated(id, state, more))
+      const row = (id, state, more) =>
+        chat.append(id, (/[13]$/.test(id) ? inBackground : delegated)(id, state, more))
+      for (const record of records) {
+        await row(...record)
         await new Promise((resolve) => setTimeout(resolve, 20))
       }
       const took = performance.now() - start
       const last = await cardSays(chat, 'Delegated work: 2 of 4 finished, 1 failed, 1 canceled')
-      await new Promise((resolve) => setTimeout(resolve, 700))
+      await settle()
       const seen = await stop()
       assertPaced(seen)
       const written = last.version - first.version
@@ -160,6 +184,14 @@ export const evidenceCardCases = [
       assert.equal(last.viewId, first.viewId)
       assert.equal(chat.requests().length, before.requests)
       assert.deepEqual(await chat.turns(), before.turns)
+
+      // The rows end on what came late, and a new host has only the rows.
+      chat.restartChecks()
+      await row('helper-1', 'working', { tokens: 600 })
+      await settle()
+      assert.deepEqual(await cards(chat), [last])
+      await row('helper-1', 'working', { startedAt: 3 })
+      await cardSays(chat, 'Delegated work: 1 of 4 finished, 1 failed, 1 running, 1 canceled')
     }
   },
   {
@@ -213,6 +245,50 @@ export const evidenceCardCases = [
       assert.ok(canceled.version > working.version)
       assert.deepEqual(await cards(other), [untouched])
       assert.notEqual(untouched.viewId, working.viewId)
+    }
+  },
+  {
+    title: 'a card that ended with its request says the same after a restart',
+    reply: inTurn({ track: [shows(PROGRESS, 'card')] }),
+    async run(chat) {
+      await chat.decide('extension', ON)
+      await chat.start()
+      await answers(chat, 'track')
+      await chat.append('helper', delegated('helper', 'working'))
+      await cardSays(chat, '1 running')
+      await answers(chat, 'something else')
+      const ended = await cardSays(chat, '1 unavailable', 'ended when you sent another message')
+      const text = await summaryOf(chat, ended)
+      await chat.append('helper', delegated('helper', 'completed', { settledAt: 2 }))
+      chat.restartChecks()
+      await settle()
+      assert.deepEqual(await cards(chat), [ended])
+      assert.equal(await summaryOf(chat, ended), text)
+    }
+  },
+  {
+    title: 'a card ends when the person turns reports off, and stays ended when they are back on',
+    reply: inTurn({ track: [shows(PROGRESS, 'card')], again: [shows(PROGRESS, 'second')] }),
+    async run(chat) {
+      await chat.decide('extension', ON)
+      await chat.start()
+      await answers(chat, 'track')
+      await chat.append('helper', delegated('helper', 'working'))
+      await cardSays(chat, '1 running')
+      await chat.decide('extension', { modules: ['check-plan'], allowUntested: true })
+      const ended = await cardSays(chat, '1 unavailable', 'ended when Reports was turned off')
+      await chat.append('helper', delegated('helper', 'completed', { settledAt: 2 }))
+      await settle()
+      assert.deepEqual(await cards(chat), [ended])
+      await chat.decide('extension', ON)
+      chat.restartChecks()
+      await chat.append('helper', delegated('helper', 'failed', { settledAt: 3 }))
+      await settle()
+      assert.deepEqual(await cards(chat), [ended])
+      await answers(chat, 'again')
+      const [old, fresh] = await cards(chat)
+      assert.deepEqual(old, ended)
+      assert.match(said(fresh), /kept current until your next message/)
     }
   },
   {
