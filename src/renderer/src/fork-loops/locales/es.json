@@ -278,7 +278,13 @@
           "lowValueRetries": "Los reintentos recientes gastaron presupuesto sin mejorar el resultado.",
           "title": "Por qué se pausó",
           "turnStoppedAtLimit": "El agente ignoró la interrupción, así que Quirky cerró su terminal al llegar al límite de tiempo.",
-          "turnDidNotStop": "El agente seguía trabajando al llegar al límite de tiempo y Quirky no pudo confirmar que se detuvo. Revisa su terminal antes de reanudar."
+          "turnDidNotStop": "El agente seguía trabajando al llegar al límite de tiempo y Quirky no pudo confirmar que se detuvo. Revisa su terminal antes de reanudar.",
+          "approachesTried": "Ni una sesión nueva ni un enfoque nuevo ayudaron. Añade una nota, cambia el nivel o detén el bucle.",
+          "changesUsedUp": "Ya se usaron todos los cambios permitidos de sesión, enfoque o agente.",
+          "noEligibleAgent": "Ninguno de los otros agentes puede tomar el relevo. Abre Agentes para ver por qué.",
+          "agentDidNotStop": "Quirky no pudo confirmar que el agente anterior se detuvo. Desfija o cierra su pestaña y luego reanuda. Al reanudar confirmas que se detuvo.",
+          "criticRoundsUsed": "El crítico aún tiene hallazgos abiertos tras la última revisión permitida.",
+          "criticUnavailable": "El crítico no pudo dar una respuesta utilizable. Abre Agentes para ver por qué."
         },
         "edit": {
           "unreadable": "El objetivo de este bucle usa ajustes que esta versión de Quirky no puede mostrar. Edítalo en una versión más reciente de Quirky. Guardar aquí lo deja como está.",

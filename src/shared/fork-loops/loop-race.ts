@@ -32,6 +32,24 @@ export const RaceStateSchema = z.enum([
 ])
 export type RaceState = z.infer<typeof RaceStateSchema>
 
+/** What every client sees of a loop's latest race; `loops:races` has the rest. */
+export const LoopRaceSummarySchema = z
+  .object({
+    id: z.string().min(1),
+    /** Rises with every change, so a client knows when to read the races again. */
+    revision: z.number().int().nonnegative(),
+    state: RaceStateSchema,
+    workers: z
+      .object({
+        total: z.number().int().min(1),
+        /** Those whose agent runs, or may still run because nothing showed that it stopped. */
+        working: z.number().int().nonnegative()
+      })
+      .strict()
+  })
+  .strict()
+export type LoopRaceSummary = z.infer<typeof LoopRaceSummarySchema>
+
 export const RaceWorkerStateSchema = z.enum([
   'reserved',
   'creating',

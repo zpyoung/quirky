@@ -278,7 +278,13 @@
           "lowValueRetries": "Les derniers nouveaux essais ont consommé le budget sans améliorer le résultat.",
           "title": "Raison de la pause",
           "turnStoppedAtLimit": "L’agent a ignoré l’interruption, donc Quirky a fermé son terminal à la limite de temps.",
-          "turnDidNotStop": "L’agent travaillait encore à la limite de temps et Quirky n’a pas pu confirmer son arrêt. Vérifiez son terminal avant de reprendre."
+          "turnDidNotStop": "L’agent travaillait encore à la limite de temps et Quirky n’a pas pu confirmer son arrêt. Vérifiez son terminal avant de reprendre.",
+          "approachesTried": "Ni une nouvelle session ni une nouvelle approche n’ont aidé. Ajoutez une note, changez le niveau ou arrêtez.",
+          "changesUsedUp": "Tous les changements autorisés de session, d’approche ou d’agent sont utilisés.",
+          "noEligibleAgent": "Aucun des autres agents ne peut prendre le relais. Ouvrez Agents pour voir pourquoi.",
+          "agentDidNotStop": "Quirky n’a pas pu confirmer l’arrêt de l’agent précédent. Désépinglez ou fermez son onglet, puis reprenez. Reprendre confirme qu’il s’est arrêté.",
+          "criticRoundsUsed": "Le critique a encore des constats ouverts après la dernière revue autorisée.",
+          "criticUnavailable": "Le critique n’a pas pu donner de réponse utilisable. Ouvrez Agents pour voir pourquoi."
         },
         "edit": {
           "unreadable": "L’objectif de cette boucle utilise des réglages que cette version de Quirky ne peut pas afficher. Modifiez-le dans une version plus récente de Quirky. Enregistrer ici le laisse tel quel.",

@@ -3,7 +3,7 @@ import { redactLoopAttemptText } from './loop-attempt'
 
 /** What a worker is sent at once; the critic always gets every open one. */
 const FINDINGS_PER_PROMPT = 10
-const DISMISS_REASON_CHARS = 500
+export const DISMISS_REASON_CHARS = 500
 
 const TimestampMsSchema = z.number().int().nonnegative()
 

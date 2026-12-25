@@ -25,8 +25,8 @@ export function loopCallerOf(
 
 /**
  * Whether the call came from a terminal the loop runs or ever ran its agent in, where only its
- * agents work. A replaced agent and the workers of its races are its agents too. False proves nothing: a process can drop the
- * environment that names its pane.
+ * agents work. A replaced agent and the workers of its races are its agents too. False proves
+ * nothing: a process can drop the environment that names its pane.
  */
 export function isLoopsOwnAgent(
   caller: LoopCaller,

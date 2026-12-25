@@ -7,6 +7,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { TerminalPaneController } from '@/components/terminal-pane/use-terminal-pane-controller'
 import { RuntimeRpcCallError } from '@/runtime/runtime-rpc-result'
 import { useAppStore } from '@/store'
+import {
+  completeObjective,
+  makeAdaptiveLoop
+} from '../../../shared/fork-loops/adaptive-loop.test-fixture'
 import type { LoopSnapshot } from '../../../shared/fork-loops/loop-types'
 import type { RuntimeClientTarget } from '../../../shared/runtime-client-target'
 import { LoopRail } from './LoopRail'
@@ -133,6 +137,28 @@ describe('loop rail on a paired tab', () => {
     expect(hostB.actions).toEqual([])
     expect(useAppStore.getState().loopsById).toEqual({})
     expect(readPairedLoops('env-b')?.loops).toEqual([elsewhere])
+  })
+
+  it('shows and pauses a loop whose newer host says more than this version knows', async () => {
+    const known = makeAdaptiveLoop(completeObjective, null, {
+      state: 'paused',
+      pauseReason: 'ask-before-next',
+      pauseDetail: 'no-eligible-agent',
+      tab: makePairedLoop().tab
+    })
+    const loop = Object.assign(known, {
+      race: { id: 'race-1', revision: 9, state: 'from-a-newer-host', workers: {} },
+      fromANewerHost: { anything: true }
+    })
+    const host = installHost('env-a', loop)
+    await renderPairedTab()
+
+    expect(
+      screen.getByText('None of the other agents can take over. Open Agents to see why.')
+    ).toBeInTheDocument()
+    fireEvent.click(button('Resume'))
+    await settle()
+    expect(host.actions).toEqual([['loops:resume', { loopId: 'loop-1' }]])
   })
 
   it('works for a git worktree owned by the paired host', async () => {

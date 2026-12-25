@@ -13,7 +13,6 @@ import {
   LOOPS_BUDGET_RUNTIME_CAPABILITY
 } from '../../shared/fork-loops/capability'
 import type { LoopSnapshot } from '../../shared/fork-loops/loop-types'
-import type { RuntimeStatus } from '../../shared/runtime-types'
 import { GLOBAL_FLAGS, type CommandSpec } from '../args'
 import type { CommandHandler, HandlerContext } from '../dispatch'
 import {
@@ -25,20 +24,10 @@ import { printResult } from '../format'
 import { RuntimeClientError } from '../runtime/types'
 import { formatLoopChange } from './format'
 import { formatLoopAttempts, formatLoopBudgetReport } from './budget-format'
+import { requireLoopCapability } from './loop-host-capability'
 
-async function requireCapability(
-  context: HandlerContext,
-  capability: string,
-  feature: string
-): Promise<void> {
-  const status = await context.client.call<RuntimeStatus>('status.get')
-  if (!status.result.capabilities?.includes(capability)) {
-    throw new RuntimeClientError(
-      'incompatible_runtime',
-      `The running Quirky runtime does not support ${feature}. Update or restart Quirky and try again.`
-    )
-  }
-}
+const unsupported = (feature: string): string =>
+  `The running Quirky runtime does not support ${feature}. Update or restart Quirky and try again.`
 
 function optionalAmount(context: HandlerContext, name: string): number | undefined {
   const value = getOptionalNumberFlag(context.flags, name)
@@ -50,14 +39,22 @@ function optionalAmount(context: HandlerContext, name: string): number | undefin
 
 export const LOOP_BUDGET_HANDLERS: Record<string, CommandHandler> = {
   'loop budget': async (context) => {
-    await requireCapability(context, LOOPS_BUDGET_RUNTIME_CAPABILITY, 'loop budgets')
+    await requireLoopCapability(
+      context,
+      LOOPS_BUDGET_RUNTIME_CAPABILITY,
+      unsupported('loop budgets')
+    )
     const response = await context.client.call<LoopBudgetReport>(ADAPTIVE_LOOP_CHANNELS.budget, {
       loopId: getRequiredStringFlag(context.flags, 'loop-id')
     })
     printResult(response, context.json, formatLoopBudgetReport)
   },
   'loop accept-usage': async (context) => {
-    await requireCapability(context, LOOPS_BUDGET_RUNTIME_CAPABILITY, 'loop budgets')
+    await requireLoopCapability(
+      context,
+      LOOPS_BUDGET_RUNTIME_CAPABILITY,
+      unsupported('loop budgets')
+    )
     const assumedCostUsd = optionalAmount(context, 'assume-cost')
     const assumedActiveMinutes = optionalAmount(context, 'assume-minutes')
     const params: LoopAcceptUnmeasuredParams = {
@@ -75,7 +72,11 @@ export const LOOP_BUDGET_HANDLERS: Record<string, CommandHandler> = {
     )
   },
   'loop attempts': async (context) => {
-    await requireCapability(context, LOOPS_ATTEMPTS_RUNTIME_CAPABILITY, 'loop attempt history')
+    await requireLoopCapability(
+      context,
+      LOOPS_ATTEMPTS_RUNTIME_CAPABILITY,
+      unsupported('loop attempt history')
+    )
     const limit = getOptionalPositiveIntegerFlag(context.flags, 'limit')
     if (limit !== undefined && limit > LOOP_ATTEMPT_REPORT_LIMIT) {
       throw new RuntimeClientError(

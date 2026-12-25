@@ -19,7 +19,7 @@ import { readAdaptiveOptions, type LoopGoalSource } from './adaptive-options'
 import { readBudgetOptions } from './budget-options'
 import { readCheckpointPolicy } from './tradeoff-options'
 
-const MISSING_SETTING_TEXT: Record<LoopSettingCapability, string> = {
+export const MISSING_SETTING_TEXT: Record<LoopSettingCapability, string> = {
   [LOOPS_ADAPTIVE_RUNTIME_CAPABILITY]:
     "The running Quirky runtime doesn't support Adaptive loops. Update Quirky on the host, or retry without --objective.",
   [LOOPS_BUDGET_RUNTIME_CAPABILITY]:

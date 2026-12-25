@@ -8,6 +8,9 @@ import type {
   AdaptiveNextStepCode
 } from './adaptive-loop-view'
 import type { AllocationDecision } from './loop-budget-gate'
+import type { AGENT_DID_NOT_STOP } from './loop-agent-change-detail'
+import type { CRITIC_ROUNDS_USED, CRITIC_UNAVAILABLE } from './loop-critic-hold'
+import type { LoopStrategyPauseDetail } from './loop-strategy-decision'
 import type { LoopSnapshot } from './loop-types'
 
 /** The English the CLI prints; the desktop translates the same strings. */
@@ -97,6 +100,23 @@ export function recommendationText({ granted, rule }: AllocationDecision): strin
   return `${ALLOCATION_ADVICE_TEXT[granted ? 'granted' : 'refused']} ${ALLOCATION_RULE_TEXT[rule]}`
 }
 
+type AgentPauseDetail =
+  | LoopStrategyPauseDetail
+  | typeof AGENT_DID_NOT_STOP
+  | typeof CRITIC_ROUNDS_USED
+  | typeof CRITIC_UNAVAILABLE
+
+const AGENT_PAUSE_DETAIL_TEXT: Record<AgentPauseDetail, string> = {
+  'approaches-tried':
+    "A new session and a new approach didn't help. Add a note, change the level or stop.",
+  'changes-used-up': 'All allowed changes of session, approach or agent are used.',
+  'no-eligible-agent': 'None of the other agents can take over. Open Agents to see why.',
+  'agent-did-not-stop':
+    "Quirky couldn't confirm that the previous agent stopped. Unpin or close its tab, then resume. Resuming confirms that it stopped.",
+  'critic-rounds-used': 'The critic still has open findings after the last allowed review.',
+  'critic-unavailable': "The critic couldn't give a usable answer. Open Agents to see why."
+}
+
 /** What the codes a goal's pause carries mean. Other details are already sentences. */
 export const ADAPTIVE_PAUSE_DETAIL_TEXT = {
   'usage-unmeasured': "Some usage wasn't measured. Say what to count, then resume.",
@@ -106,7 +126,8 @@ export const ADAPTIVE_PAUSE_DETAIL_TEXT = {
     'The agent ignored the interrupt, so Quirky closed its terminal at the time limit.',
   'turn-did-not-stop':
     "The agent was still working at the time limit and Quirky couldn't confirm it stopped. Check its terminal before you resume.",
-  'low-value-retries': 'Recent retries used the allowance without improving the result.'
+  'low-value-retries': 'Recent retries used the allowance without improving the result.',
+  ...AGENT_PAUSE_DETAIL_TEXT
 } as const
 type AdaptivePauseDetailCode = keyof typeof ADAPTIVE_PAUSE_DETAIL_TEXT
 

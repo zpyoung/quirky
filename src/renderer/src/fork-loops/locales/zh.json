@@ -278,7 +278,13 @@
           "lowValueRetries": "最近的重试消耗了预算，但没有改善结果。",
           "title": "暂停原因",
           "turnStoppedAtLimit": "智能体没有响应中断，因此 Quirky 在达到时间上限时关闭了它的终端。",
-          "turnDidNotStop": "达到时间上限时智能体仍在工作，Quirky 无法确认它已停止。继续之前请检查它的终端。"
+          "turnDidNotStop": "达到时间上限时智能体仍在工作，Quirky 无法确认它已停止。继续之前请检查它的终端。",
+          "approachesTried": "新会话和新方法都没有帮助。请您添加备注、更改级别或停止循环。",
+          "changesUsedUp": "允许的会话、方法或智能体更改次数已全部用完。",
+          "noEligibleAgent": "其他智能体都无法接手。请您打开“智能体”查看原因。",
+          "agentDidNotStop": "Quirky 无法确认上一个智能体已停止。请您取消固定或关闭它的标签页，然后继续。继续即表示您确认它已停止。",
+          "criticRoundsUsed": "在允许的最后一次审查之后，评审者仍有未解决的问题。",
+          "criticUnavailable": "评审者未能给出可用的答复。请您打开“智能体”查看原因。"
         },
         "edit": {
           "unreadable": "此循环的目标包含此版本 Quirky 无法显示的设置。请在更新版本的 Quirky 中编辑。在此保存会保持目标不变。",

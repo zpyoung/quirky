@@ -278,7 +278,13 @@
           "lowValueRetries": "Recent retries used the allowance without improving the result.",
           "title": "Why it paused",
           "turnStoppedAtLimit": "The agent ignored the interrupt, so Quirky closed its terminal at the time limit.",
-          "turnDidNotStop": "The agent was still working at the time limit and Quirky couldn't confirm it stopped. Check its terminal before you resume."
+          "turnDidNotStop": "The agent was still working at the time limit and Quirky couldn't confirm it stopped. Check its terminal before you resume.",
+          "approachesTried": "A new session and a new approach didn't help. Add a note, change the level or stop.",
+          "changesUsedUp": "All allowed changes of session, approach or agent are used.",
+          "noEligibleAgent": "None of the other agents can take over. Open Agents to see why.",
+          "agentDidNotStop": "Quirky couldn't confirm that the previous agent stopped. Unpin or close its tab, then resume. Resuming confirms that it stopped.",
+          "criticRoundsUsed": "The critic still has open findings after the last allowed review.",
+          "criticUnavailable": "The critic couldn't give a usable answer. Open Agents to see why."
         },
         "edit": {
           "unreadable": "This loop's goal uses settings this version of Quirky can't show. Edit this goal in a newer Quirky. Saving here leaves it as it is.",

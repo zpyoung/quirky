@@ -11,6 +11,7 @@ import { BUDGET_NEEDS_ADAPTIVE, LoopBudgetConfigSchema } from './loop-budget-con
 import { LoopBudgetSummarySchema } from './loop-budget-report'
 import { LoopOwnerDecisionsSchema, LoopRevisionsSchema } from './loop-owner-decision'
 import { LoopResultQuestionSchema } from './loop-checkpoint'
+import { LoopRaceSummarySchema } from './loop-race'
 import { LoopRaceConfigSchema, RACE_NEEDS_ADAPTIVE } from './loop-race-config'
 import { CHECKPOINTS_NEED_OBJECTIVE, LoopCheckpointPolicySchema } from './loop-checkpoint-policy'
 
@@ -223,7 +224,9 @@ export const LoopSnapshotSchema = z
     resultQuestion: LoopResultQuestionSchema.optional(),
     revisions: LoopRevisionsSchema.optional(),
     /** Who works now and what comes next; absent without an agent plan. */
-    agents: LoopAgentsSummarySchema.optional()
+    agents: LoopAgentsSummarySchema.optional(),
+    /** The latest race; absent until the loop raced. */
+    race: LoopRaceSummarySchema.optional()
   })
   .strict()
 export type LoopSnapshot = Omit<z.infer<typeof LoopSnapshotSchema>, 'agent'> & { agent: TuiAgent }

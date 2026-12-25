@@ -424,6 +424,36 @@ function pauseDetailText(loop: LoopSnapshot): string | undefined {
         'fork.loops.adaptive.pauseDetail.lowValueRetries',
         'Recent retries used the allowance without improving the result.'
       )
+    case 'approaches-tried':
+      return translate(
+        'fork.loops.adaptive.pauseDetail.approachesTried',
+        "A new session and a new approach didn't help. Add a note, change the level or stop."
+      )
+    case 'changes-used-up':
+      return translate(
+        'fork.loops.adaptive.pauseDetail.changesUsedUp',
+        'All allowed changes of session, approach or agent are used.'
+      )
+    case 'no-eligible-agent':
+      return translate(
+        'fork.loops.adaptive.pauseDetail.noEligibleAgent',
+        'None of the other agents can take over. Open Agents to see why.'
+      )
+    case 'agent-did-not-stop':
+      return translate(
+        'fork.loops.adaptive.pauseDetail.agentDidNotStop',
+        "Quirky couldn't confirm that the previous agent stopped. Unpin or close its tab, then resume. Resuming confirms that it stopped."
+      )
+    case 'critic-rounds-used':
+      return translate(
+        'fork.loops.adaptive.pauseDetail.criticRoundsUsed',
+        'The critic still has open findings after the last allowed review.'
+      )
+    case 'critic-unavailable':
+      return translate(
+        'fork.loops.adaptive.pauseDetail.criticUnavailable',
+        "The critic couldn't give a usable answer. Open Agents to see why."
+      )
     case null:
       return shownPauseDetail(loop)
   }

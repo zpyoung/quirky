@@ -8,7 +8,6 @@ import {
   LOOPS_TRADEOFFS_RUNTIME_CAPABILITY
 } from '../../shared/fork-loops/capability'
 import type { LoopSnapshot } from '../../shared/fork-loops/loop-types'
-import type { RuntimeStatus } from '../../shared/runtime-types'
 import type { CommandHandler, HandlerContext } from '../dispatch'
 import {
   getOptionalPositiveIntegerFlag,
@@ -27,27 +26,21 @@ import {
 } from './checkpoint-format'
 import { formatChoice, formatResultComparison } from './comparison-format'
 import { getBooleanFlag } from './handlers'
+import { requireLoopCapability } from './loop-host-capability'
 
 function invalid(message: string): RuntimeClientError {
   return new RuntimeClientError('invalid_argument', message)
 }
 
-async function requireCapability(
-  context: HandlerContext,
-  capability: string,
-  missing: string
-): Promise<void> {
-  const status = await context.client.call<RuntimeStatus>('status.get')
-  if (!status.result.capabilities?.includes(capability)) {
-    throw new RuntimeClientError(
-      'incompatible_runtime',
-      `The running Quirky runtime ${missing}. Update or restart Quirky and try again.`
-    )
-  }
-}
+const unsupported = (missing: string): string =>
+  `The running Quirky runtime ${missing}. Update or restart Quirky and try again.`
 
-const requireCheckpointsCapability = (context: HandlerContext): Promise<void> =>
-  requireCapability(context, LOOPS_CHECKPOINTS_RUNTIME_CAPABILITY, 'does not keep loop checkpoints')
+const requireCheckpointsCapability = (context: HandlerContext): Promise<readonly string[]> =>
+  requireLoopCapability(
+    context,
+    LOOPS_CHECKPOINTS_RUNTIME_CAPABILITY,
+    unsupported('does not keep loop checkpoints')
+  )
 
 export const LOOP_CHECKPOINT_HANDLERS: Record<string, CommandHandler> = {
   'loop checkpoints': async (context) => {
@@ -84,10 +77,10 @@ export const LOOP_CHECKPOINT_HANDLERS: Record<string, CommandHandler> = {
         'Name the checkpoint number that `quirky loop checkpoints` lists, or pass --clear'
       )
     }
-    await requireCapability(
+    await requireLoopCapability(
       context,
       LOOPS_TRADEOFFS_RUNTIME_CAPABILITY,
-      "can't compare results on several numbers"
+      unsupported("can't compare results on several numbers")
     )
     const choice = checkpoint ?? null
     const chosen = await client.call<LoopCheckpointResults['choose']>(
