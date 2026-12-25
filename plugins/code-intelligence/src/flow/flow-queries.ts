@@ -99,14 +99,14 @@ function surfacesOf(steps: readonly FlowStep[]): FlowResult['surfaces'] {
     }))
 }
 
-async function answer(
+/** The whole answer for one index. Who reads more of the same index passes its modules and budget. */
+export async function walkFlow(
   operation: FlowOperation,
-  { start, depth, nodes }: FlowInput,
-  { partition, record }: PinnedIndex,
-  { store, budget: options }: AnswerSource
+  { start, depth, nodes }: Pick<FlowInput, 'start' | 'depth' | 'nodes'>,
+  record: PinnedIndex['record'],
+  modules: IndexedModules,
+  budget: FlowBudget
 ): Promise<Answer> {
-  const budget = new FlowBudget(options)
-  const modules = new IndexedModules(store, partition, budget)
   const handoffs = new HandoffRoutes(modules)
   const plugins = new PluginRoutes(modules, handoffs)
   const upstream = new UpstreamEdges(modules, handoffs, plugins)
@@ -196,9 +196,11 @@ export async function readFlow(
   input: FlowInput,
   index: AnswerSource
 ): Promise<FlowResult> {
-  const answered = await answerPinned(operation, projectKey, input, index, (found) =>
-    answer(operation, input, found, index)
-  )
+  const answered = await answerPinned(operation, projectKey, input, index, (found) => {
+    const budget = new FlowBudget(index.budget)
+    const modules = new IndexedModules(index.store, found.partition, budget)
+    return walkFlow(operation, input, found.record, modules, budget)
+  })
   if ('reason' in answered) {
     return { ...NOTHING, ...answered }
   }

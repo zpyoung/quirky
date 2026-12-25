@@ -6,7 +6,7 @@ import {
 import { z } from 'zod'
 import { digestSchema } from '../content-digest'
 import { relativePath } from '../refresh/index-view'
-import { runBinding, type RunBinding } from './run-binding'
+import { identifier, runBinding, type RunBinding } from './run-binding'
 
 /** Raise this when an export has to carry something new, or when a kept field changes its meaning. */
 export const OBSERVATION_VERSION = 1
@@ -31,29 +31,41 @@ export const keepMs = (days: number): number => days * DAY_MS
 
 const approvalId = digestSchema
 
+/** A file that a test run left behind. */
+export const runFile = z.union([
+  /** Its text, for example of a CI artifact the caller downloaded. */
+  z.strictObject({ text: z.string() }),
+  /** One file of the approved workspace. */
+  z.strictObject({
+    relativePath,
+    contentDigest: z
+      .string()
+      .regex(/^[0-9a-f]{64}$/)
+      .optional()
+  })
+])
+export type RunFile = z.output<typeof runFile>
+
+/** The Pipeline attempt a run belongs to, as the caller says. Pipelines isn't asked. */
+export const pipelineAttempt = z.strictObject({
+  runId: identifier,
+  stageId: identifier,
+  attempt: z.int().min(1).max(1_000_000)
+})
+export type PipelineAttempt = z.infer<typeof pipelineAttempt>
+
 export const observationInputs = {
   request_observations: z.strictObject({
     binding: runBinding,
+    pipelineAttempt: pipelineAttempt.optional(),
     keepDays: z.int().min(1).max(30).default(7)
   }),
-  import_observations: z.strictObject({
-    approvalId,
-    export: z.union([
-      /** The export itself, for example a CI artifact the caller downloaded. */
-      z.strictObject({ text: z.string() }),
-      /** One file of the approved workspace. */
-      z.strictObject({
-        relativePath,
-        contentDigest: z
-          .string()
-          .regex(/^[0-9a-f]{64}$/)
-          .optional()
-      })
-    ])
-  }),
+  import_observations: z.strictObject({ approvalId, export: runFile }),
   observation_status: z.strictObject({ approvalId: approvalId.optional() }),
   read_observations: z.strictObject({
     approvalId,
+    /** Only these, such as the spans behind one matched step. They fit into one page. */
+    ids: z.array(digestSchema).min(1).max(50).optional(),
     limit: z.int().min(1).max(200).default(100),
     cursor: z
       .string()
@@ -85,7 +97,19 @@ export const observedSpan = z.strictObject({
   status: z.enum(['ok', 'error', 'unset']),
   operation: digestSchema.nullable(),
   step: digestSchema.nullable(),
-  source: z.strictObject({ file: digestSchema, symbol: digestSchema.nullable() }).nullable(),
+  /** The step manifest that defines `step`. */
+  manifest: digestSchema.nullable(),
+  source: z
+    .strictObject({
+      file: digestSchema,
+      symbol: digestSchema.nullable(),
+      position: z
+        .strictObject({ line: z.int().positive(), column: z.int().nonnegative() })
+        .nullable(),
+      /** The source map that leads from `file`, which was built, to what it was built from. */
+      map: digestSchema.nullable()
+    })
+    .nullable(),
   coverage: z.strictObject({
     status: z.enum(['complete', 'partial']),
     missing: z.array(z.string())
@@ -121,6 +145,7 @@ export type DescribedApproval = {
   state: ApprovalState
   /** Null once it was declined or erased. */
   binding: RunBinding | null
+  pipelineAttempt: PipelineAttempt | null
   requestedAt: number
   approvedAt: number | null
   /** When everything about it is erased. */

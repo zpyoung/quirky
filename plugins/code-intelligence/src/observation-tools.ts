@@ -15,7 +15,18 @@ read_observations pages the spans. Their operation, step, file and symbol are di
 A span shows that something happened once in that run and build. A missing span, a "missing_parent",
 a hole in a sequence, sampling or a skipped version shows nothing, so never conclude that code did not
 run, and never order spans by anything but sequence within one stream. An import passes or fails no
-check. stop_observations ends importing. erase_observations also deletes, at once for every reader.
+check.
+
+To compare a run with source, index the build it recorded and call match_observations with the
+approvalId, that index and the start of a flow. For a commit, use tree "head" or "base". Pass the step
+manifest and source maps of the run in files. Each span is "explicit", "inferred", "ambiguous" or
+"unmatched". "observed" means that a span ran in that
+function, "unknown" means that nothing is known, and neither says that a check passed. Never call an
+unknown step skipped, dead or not executed. Claim an order only from startedAfter, and never which span
+ended first. A failure with the effect "uncertain" may have done its work. "stale" means that the index,
+the run or the cursor is of another state, so refresh or ask again instead of using an older answer.
+
+stop_observations ends importing. erase_observations also deletes, at once for every reader.
 "pending" under deletion means that this host still has to clear its disk.
 `
 

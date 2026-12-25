@@ -36,7 +36,8 @@ const RESOURCE_ATTRIBUTES = new Set([
   'quirky.build.digest',
   'quirky.member.key',
   'quirky.sampling.ratio',
-  'quirky.coverage.expected'
+  'quirky.coverage.expected',
+  'quirky.steps.digest'
 ])
 
 const OPENING = new Set(['[', '{'])
@@ -93,19 +94,28 @@ function isApprovedRun({ values }: AllowedAttributes, binding: RunBinding): bool
   )
 }
 
-function streamOf({ values }: AllowedAttributes, projectKey: string): DeclaredStream | null {
+type ReadStream = DeclaredStream & Pick<SpanOrigin, 'manifest'>
+
+function streamOf({ values }: AllowedAttributes, projectKey: string): ReadStream | null {
   const instance = values.get('service.instance.id') ?? 'only'
   const expected = values.get('quirky.coverage.expected') ?? null
   const sampling = values.get('quirky.sampling.ratio') ?? null
+  const manifest = values.get('quirky.steps.digest') ?? null
   if (
     !isTrajectoryIdentifier(instance) ||
     (expected !== null &&
       (typeof expected !== 'number' || !Number.isSafeInteger(expected) || expected < 0)) ||
-    (sampling !== null && (typeof sampling !== 'number' || sampling <= 0 || sampling > 1))
+    (sampling !== null && (typeof sampling !== 'number' || sampling <= 0 || sampling > 1)) ||
+    (manifest !== null && !/^[0-9a-f]{64}$/.test(String(manifest)))
   ) {
     return null
   }
-  return { id: observedName(projectKey, 'stream', instance), expected, sampling }
+  return {
+    id: observedName(projectKey, 'stream', instance),
+    expected,
+    sampling,
+    manifest: manifest === null ? null : observedName(projectKey, 'step_manifest', String(manifest))
+  }
 }
 
 /** Takes what the format allows out of one export. Nothing in it is run, unpacked or fetched. */
@@ -156,9 +166,15 @@ export function readSpanExport(
     const supported = attributes.values.get('quirky.observation.version') === OBSERVATION_VERSION
     const stream = supported ? streamOf(attributes, projectKey) : null
     if (stream) {
-      read.streams.push(stream)
+      const { id, expected, sampling } = stream
+      read.streams.push({ id, expected, sampling })
     }
-    const origin: SpanOrigin = { projectKey, binding: run, stream: stream?.id ?? '' }
+    const origin: SpanOrigin = {
+      projectKey,
+      binding: run,
+      stream: stream?.id ?? '',
+      manifest: stream?.manifest ?? null
+    }
     for (const span of spans) {
       const one = stream ? readSpan(span, origin) : null
       if (one) {

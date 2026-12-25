@@ -1,9 +1,8 @@
-import { randomUUID } from 'node:crypto'
 import { sha256 } from '../content-digest'
 import { approvalOf } from '../project-approval'
 import type { IndexContext } from '../refresh/index-context'
 import { THIS_HOST } from '../refresh/index-request'
-import { RefreshCancelled, RefreshStopped, WorkspaceSource } from '../refresh/workspace-source'
+import { RefreshCancelled, RefreshStopped } from '../refresh/workspace-source'
 import type { Approval } from '../store/index-store'
 import {
   OBSERVATION_LIMITS,
@@ -13,6 +12,8 @@ import {
   type ObservationInput,
   type ObservationLimits,
   type ObservationRefusal,
+  type ObservationSummary,
+  type PipelineAttempt,
   type ReadResult,
   type RequestResult,
   type StatusResult
@@ -20,7 +21,10 @@ import {
 import { openObservationDb } from './observation-db'
 import { ObservationStore, type StoredApproval } from './observation-store'
 import { applyAnswers, askOwner, withdrawQuestions } from './owner-consent'
+import type { RunBinding } from './run-binding'
+import { RunFileUnreadable, runFileText } from './run-file'
 import { readSpanExport } from './span-export'
+import type { RunSpans } from './span-records'
 
 const version = OBSERVATION_VERSION
 const unavailable = (reason: string): ObservationRefusal => ({
@@ -29,6 +33,15 @@ const unavailable = (reason: string): ObservationRefusal => ({
   reason
 })
 const refused = (reason: string): ImportResult => ({ version, status: 'refused', reason })
+
+export type ReadableRun = {
+  approvalId: string
+  binding: RunBinding
+  /** Rises when an import adds a span. */
+  revision: number
+  pipelineAttempt: PipelineAttempt | null
+}
+export type ObservedRun = ReadableRun & RunSpans & { summary: ObservationSummary }
 
 /** The same for an approval of another project and for one that never was. */
 const NOT_FOUND = 'approval_not_found'
@@ -58,8 +71,9 @@ export class Observations {
   async request(
     context: IndexContext,
     projectKey: string,
-    { binding, keepDays }: ObservationInput<'request_observations'>
+    input: ObservationInput<'request_observations'>
   ): Promise<RequestResult> {
+    const { binding } = input
     const catalog = await context.projects.catalog()
     // A workspace of another project gets the same answer as one that isn't there.
     if (!approvalOf(catalog).get(projectKey)?.has(binding.workspaceId)) {
@@ -68,7 +82,7 @@ export class Observations {
     if (binding.build.kind === 'commit' && binding.workspaceId.startsWith('folder:')) {
       return unavailable('no_revisions')
     }
-    const approval = this.store.request(projectKey, binding, keepDays)
+    const approval = this.store.request(projectKey, input)
     if (!approval) {
       return unavailable('too_many_approvals')
     }
@@ -98,10 +112,13 @@ export class Observations {
     this.importing.add(projectKey)
     try {
       const { binding } = approval
-      const text =
-        'text' in chosen
-          ? chosen.text
-          : await this.fileText(context, projectKey, binding.workspaceId, chosen)
+      const text = await runFileText(
+        context,
+        projectKey,
+        binding.workspaceId,
+        chosen,
+        this.limits.exportBytes
+      )
       const read = readSpanExport(text, projectKey, binding, this.limits)
       if (typeof read === 'string') {
         return refused(read)
@@ -134,7 +151,7 @@ export class Observations {
         receipt
       }
     } catch (error) {
-      if (error instanceof ExportUnreadable || error instanceof RefreshStopped) {
+      if (error instanceof RunFileUnreadable || error instanceof RefreshStopped) {
         return refused(error.reason)
       }
       if (error instanceof RefreshCancelled) {
@@ -175,21 +192,20 @@ export class Observations {
 
   read(
     projectKey: string,
-    { approvalId, cursor, limit }: ObservationInput<'read_observations'>
+    { approvalId, ids, cursor, limit }: ObservationInput<'read_observations'>
   ): ReadResult {
-    const approval = this.store.approval(projectKey, approvalId)
-    if (!approval) {
-      return unavailable(NOT_FOUND)
+    const approval = this.readable(projectKey, approvalId)
+    if (typeof approval === 'string') {
+      return unavailable(approval)
     }
-    const { state, binding, revision } = approval
-    if ((state !== 'active' && state !== 'stopped') || binding === null) {
-      return unavailable(state === 'active' ? NOT_FOUND : CLOSED[state])
-    }
+    const { binding, revision } = approval
     const [seen = String(revision), after = ''] = cursor?.split('.') ?? []
     if (seen !== String(revision)) {
       return { version, status: 'stale', reason: 'spans_changed' }
     }
-    const { spans, last } = this.store.page(approvalId, after, limit)
+    const { spans, last } = ids
+      ? { spans: this.store.pick(approvalId, ids), last: null }
+      : this.store.page(approvalId, after, limit)
     return {
       version,
       status: 'ok',
@@ -199,6 +215,32 @@ export class Observations {
       spans,
       cursor: last === null ? null : `${revision}.${last}`
     }
+  }
+
+  /** What a question about one run reads, or why it may not. Erased spans are never in it. */
+  run(
+    projectKey: string,
+    approvalId: string,
+    trace: string | undefined,
+    limit: number
+  ): ObservedRun | string {
+    const approval = this.readable(projectKey, approvalId)
+    return typeof approval === 'string'
+      ? approval
+      : { ...approval, ...this.store.run(approvalId, trace, limit) }
+  }
+
+  /** The approval and revision of a run that may be read now, or why it may not. */
+  readable(projectKey: string, approvalId: string): ReadableRun | string {
+    const approval = this.store.approval(projectKey, approvalId)
+    if (!approval) {
+      return NOT_FOUND
+    }
+    const { state, binding, revision, pipelineAttempt } = approval
+    if (state !== 'active' && state !== 'stopped') {
+      return CLOSED[state]
+    }
+    return binding === null ? NOT_FOUND : { approvalId, binding, revision, pipelineAttempt }
   }
 
   async stop(
@@ -248,42 +290,6 @@ export class Observations {
   private described(projectKey: string, id: string): RequestResult {
     const row = this.store.approval(projectKey, id)
     return row ? { version, status: 'ok', ...this.store.describe(row) } : unavailable(NOT_FOUND)
-  }
-
-  private async fileText(
-    context: IndexContext,
-    projectKey: string,
-    workspaceId: string,
-    { relativePath, contentDigest }: { relativePath: string; contentDigest?: string }
-  ): Promise<string> {
-    const source = await WorkspaceSource.open(
-      context,
-      { projectKey, workspaceId, tree: 'working', overlays: [] },
-      randomUUID(),
-      { kind: 'files', files: [{ relativePath, ...(contentDigest ? { contentDigest } : {}) }] }
-    )
-    try {
-      const [entry] = await source.entries(context)
-      if (!entry || entry.relativePath !== relativePath) {
-        throw new ExportUnreadable('export_unavailable')
-      }
-      if (contentDigest !== undefined && entry.contentDigest !== contentDigest) {
-        throw new ExportUnreadable('source_changed')
-      }
-      if (entry.bytes > this.limits.exportBytes) {
-        throw new ExportUnreadable('oversized_export')
-      }
-      return await source.text(context, entry)
-    } finally {
-      await source.close(context)
-    }
-  }
-}
-
-class ExportUnreadable extends Error {
-  constructor(readonly reason: string) {
-    super(reason)
-    this.name = 'ExportUnreadable'
   }
 }
 

@@ -5,6 +5,7 @@ import { answerBehavior } from './behavior-provider'
 import { behaviorInput } from './behavior/behavior-contract'
 import { answerFailure } from './failure-provider'
 import { failureInput } from './failure/failure-contract'
+import { answerMatch } from './match-provider'
 import { answerFlow, purgeUngranted, type OpenIndex } from './flow-provider'
 import { flowInput } from './flow/flow-contract'
 import {
@@ -13,6 +14,7 @@ import {
   observationDescriptions,
   observationInstructions
 } from './observation-tools'
+import { matchInput } from './observed-flow/match-contract'
 import { observationInputs } from './observation/observation-contract'
 import type { IndexContext } from './refresh/index-context'
 import { THIS_HOST, type IndexRequest } from './refresh/index-request'
@@ -103,7 +105,8 @@ const inputs = {
   change_impact: flowInput,
   compare_behavior: behaviorInput,
   analyze_failure: failureInput,
-  ...observationInputs
+  ...observationInputs,
+  match_observations: matchInput
 }
 type ToolName = keyof typeof inputs
 
@@ -122,7 +125,9 @@ const descriptions: Record<ToolName, string> = {
     'Compare two indexes and list what the edit changes in conditions, retries, failures, order and side effects, with sources on both sides.',
   analyze_failure:
     'Say what stops, goes on, recovers or repeats in a flow when one step is rejected, times out, is unavailable or loses its answer. Reads the source only.',
-  ...observationDescriptions
+  ...observationDescriptions,
+  match_observations:
+    'Show the recorded spans of one approved run beside the steps of a flow, with failures, attempts and what was not observed.'
 }
 
 function toolInfo(name: ToolName) {
@@ -246,6 +251,7 @@ export async function runTool(
         toolInfo('import_observations'),
         toolInfo('observation_status'),
         toolInfo('read_observations'),
+        toolInfo('match_observations'),
         toolInfo('stop_observations'),
         toolInfo('erase_observations')
       ]
@@ -323,6 +329,12 @@ export async function runTool(
       const input = inputs.analyze_failure.safeParse(params.input)
       return input.success
         ? { ok: true, value: await answerFailure(context, index, input.data) }
+        : INVALID
+    }
+    case 'match_observations': {
+      const input = inputs.match_observations.safeParse(params.input)
+      return input.success
+        ? { ok: true, value: await answerMatch(context, index, input.data) }
         : INVALID
     }
     default:

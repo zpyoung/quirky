@@ -7,7 +7,7 @@ import { openDatabase, type DatabaseFormat } from '../store/index-db'
  */
 const OBSERVATION_FORMAT: DatabaseFormat = {
   file: 'code-observations.db',
-  version: 1,
+  version: 2,
   tables: ['refusals', 'observations', 'streams', 'imports', 'approvals', 'meta'],
   schema: `
 CREATE TABLE approvals (
@@ -16,6 +16,7 @@ CREATE TABLE approvals (
   workspace_id TEXT,
   binding TEXT,
   binding_digest TEXT,
+  pipeline_attempt TEXT,
   state TEXT NOT NULL,
   asked INTEGER NOT NULL DEFAULT 0,
   keep_ms INTEGER NOT NULL,

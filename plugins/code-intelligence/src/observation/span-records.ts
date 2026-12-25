@@ -34,6 +34,7 @@ const streamRow = z.object({
   held: z.number()
 })
 const holeRow = z.object({ gap_from: z.number(), gap_to: z.number(), total: z.number() })
+const streamIdRow = z.object({ stream: z.string() })
 const importRow = z.object({
   export_digest: z.string(),
   imported_at: z.number(),
@@ -41,6 +42,15 @@ const importRow = z.object({
   caller: z.string(),
   receipt: z.string()
 })
+
+export type RunSpans = {
+  /** By program instance and then by sequence. Spans of two instances have no order. */
+  spans: ReadSpan[]
+  /** Spans past the limit of the question. */
+  unread: number
+  /** Program instances that used one sequence number twice, so that their count orders nothing. */
+  repeatedStreams: ReadonlySet<string>
+}
 
 /** The spans of each approval. The caller has checked the project and holds the transaction. */
 export class SpanRecords {
@@ -168,8 +178,7 @@ export class SpanRecords {
       )
       .all(approvalId, after, limit + 1)
       .map((row) => spanRow.parse(row))
-    const held = this.db.prepare('SELECT 1 FROM observations WHERE approval_id = ? AND id = ?')
-    const isHeld = (id: string): boolean => held.get(approvalId, id) !== undefined
+    const read = this.reader(approvalId)
     const spans: ReadSpan[] = []
     let size = 0
     for (const { body } of rows.slice(0, limit)) {
@@ -177,10 +186,52 @@ export class SpanRecords {
       if (size > PAGE_BYTES) {
         break
       }
-      const span = observedSpan.parse(JSON.parse(body))
-      spans.push({ ...span, gaps: gapsOf(span, isHeld) })
+      spans.push(read(body))
     }
     return { spans, last: spans.length < rows.length ? (spans.at(-1)?.id ?? null) : null }
+  }
+
+  /** The held ones among these, once each. */
+  pick(approvalId: string, ids: readonly string[]): ReadSpan[] {
+    const held = this.db.prepare('SELECT body FROM observations WHERE approval_id = ? AND id = ?')
+    const read = this.reader(approvalId)
+    return [...new Set(ids)].flatMap((id) => {
+      const row = held.get(approvalId, id)
+      return row ? [read(bodyRow.parse(row).body)] : []
+    })
+  }
+
+  ofRun(approvalId: string, trace: string | undefined, limit: number): RunSpans {
+    const chosen = `FROM observations WHERE approval_id = ?${
+      trace === undefined ? '' : " AND json_extract(body, '$.trace') = ?"
+    }`
+    const values = trace === undefined ? [approvalId] : [approvalId, trace]
+    const read = this.reader(approvalId)
+    const spans = this.db
+      .prepare(`SELECT body ${chosen} ORDER BY stream, sequence IS NULL, sequence, id LIMIT ?`)
+      .all(...values, limit)
+      .map((row) => read(bodyRow.parse(row).body))
+    const { total } = count.parse(
+      this.db.prepare(`SELECT COUNT(*) AS total ${chosen}`).get(...values)
+    )
+    const repeated = this.db
+      .prepare(
+        `SELECT DISTINCT stream FROM (
+           SELECT stream FROM observations WHERE approval_id = ? AND sequence IS NOT NULL
+           GROUP BY stream, sequence HAVING COUNT(*) > 1)`
+      )
+      .all(approvalId)
+      .map((row) => streamIdRow.parse(row).stream)
+    return { spans, unread: total - spans.length, repeatedStreams: new Set(repeated) }
+  }
+
+  private reader(approvalId: string): (body: string) => ReadSpan {
+    const held = this.db.prepare('SELECT 1 FROM observations WHERE approval_id = ? AND id = ?')
+    const isHeld = (id: string): boolean => held.get(approvalId, id) !== undefined
+    return (body) => {
+      const span = observedSpan.parse(JSON.parse(body))
+      return { ...span, gaps: gapsOf(span, isHeld) }
+    }
   }
 
   private addStreams(approvalId: string, { streams }: ReadExport): void {

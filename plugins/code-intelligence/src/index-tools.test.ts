@@ -104,6 +104,7 @@ it('answers only the project the host checked for this caller', async () => {
     'import_observations',
     'observation_status',
     'read_observations',
+    'match_observations',
     'stop_observations',
     'erase_observations'
   ])

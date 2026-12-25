@@ -4,7 +4,7 @@ import { digestOf } from '../content-digest'
 import { THIS_HOST } from '../refresh/index-request'
 import { indexView } from '../refresh/index-view'
 
-const identifier = z.string().refine(isTrajectoryIdentifier)
+export const identifier = z.string().refine(isTrajectoryIdentifier)
 
 /** The one test run an approval covers. An export has to name the same values itself. */
 export const runBinding = z.strictObject({
@@ -46,7 +46,15 @@ export function spanIdentity(binding: string, traceId: string, spanId: string): 
   return digestOf(['span', binding, traceId.toLowerCase(), spanId.toLowerCase()])
 }
 
-export type ObservedName = 'operation' | 'step' | 'file' | 'symbol' | 'stream' | 'trace'
+export type ObservedName =
+  | 'operation'
+  | 'step'
+  | 'file'
+  | 'symbol'
+  | 'stream'
+  | 'trace'
+  | 'step_manifest'
+  | 'source_map'
 
 /**
  * Stands for a value the recorded program chose, which could be a secret. Compare it with the same

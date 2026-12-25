@@ -65,6 +65,12 @@
         "version": 1,
         "handler": "observation.read",
         "consumers": ["quirky.host"]
+      },
+      {
+        "name": "match_observations",
+        "version": 1,
+        "handler": "observation.match",
+        "consumers": ["quirky.host"]
       }
     ],
     "jobs": [{ "id": "index-sweep", "version": 1, "command": "index.sweep", "onActivation": true }],

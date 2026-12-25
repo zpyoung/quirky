@@ -6,23 +6,28 @@ import type { Approval } from '../store/index-store'
 import {
   keepMs,
   OBSERVATION_LIMITS,
+  pipelineAttempt,
   QUESTION_MS,
   TOMBSTONE_MS,
   type DescribedApproval,
   type EndedReason,
   type ImportReceipt,
+  type ObservationInput,
   type ObservationLimits,
-  type ObservationSummary
+  type ObservationSummary,
+  type PipelineAttempt,
+  type ReadSpan
 } from './observation-contract'
 import { bindingDigest, runBinding, type RunBinding } from './run-binding'
 import type { ReadExport } from './span-export'
-import { SpanRecords } from './span-records'
+import { SpanRecords, type RunSpans } from './span-records'
 
 const approvalRow = z.object({
   id: z.string(),
   project_key: z.string(),
   workspace_id: z.string().nullable(),
   binding: z.string().nullable(),
+  pipeline_attempt: z.string().nullable(),
   state: z.enum(['requested', 'active', 'stopped', 'declined', 'erased']),
   asked: z.number(),
   keep_ms: z.number(),
@@ -40,13 +45,20 @@ const countRow = z.object({ total: z.number() })
 /** Raised while deleted bytes can still be in the file or its log. */
 const SCRUB = 'scrub'
 
-export type StoredApproval = Omit<ApprovalRow, 'binding'> & { binding: RunBinding | null }
+export type StoredApproval = Omit<ApprovalRow, 'binding' | 'pipeline_attempt'> & {
+  binding: RunBinding | null
+  pipelineAttempt: PipelineAttempt | null
+}
 
 export type Delivery = { exportDigest: string; via: 'text' | 'workspace_file'; caller: string }
 
 function stored(row: unknown): StoredApproval {
-  const { binding, ...rest } = approvalRow.parse(row)
-  return { ...rest, binding: binding === null ? null : runBinding.parse(JSON.parse(binding)) }
+  const { binding, pipeline_attempt: attempt, ...rest } = approvalRow.parse(row)
+  return {
+    ...rest,
+    binding: binding === null ? null : runBinding.parse(JSON.parse(binding)),
+    pipelineAttempt: attempt === null ? null : pipelineAttempt.parse(JSON.parse(attempt))
+  }
 }
 
 /** Keeps approvals and the spans imported under them. Nothing is readable without its approval. */
@@ -62,13 +74,20 @@ export class ObservationStore {
   }
 
   /** The approval for a run, or a new one the owner has yet to give. Null when there are too many. */
-  request(projectKey: string, binding: RunBinding, keepDays: number): StoredApproval | null {
+  request(
+    projectKey: string,
+    {
+      binding,
+      keepDays,
+      pipelineAttempt: attempt
+    }: Pick<ObservationInput<'request_observations'>, 'binding' | 'keepDays' | 'pipelineAttempt'>
+  ): StoredApproval | null {
     const digest = bindingDigest(projectKey, binding)
     const known = this.db
       .prepare('SELECT * FROM approvals WHERE project_key = ? AND binding_digest = ?')
       .get(projectKey, digest)
     if (known) {
-      return stored(known)
+      return this.crossReference(stored(known), attempt)
     }
     const open = countRow.parse(
       this.db
@@ -83,9 +102,9 @@ export class ObservationStore {
     const now = this.now()
     const row = this.db
       .prepare(
-        `INSERT INTO approvals (id, project_key, workspace_id, binding, binding_digest, state,
-           keep_ms, requested_at, expires_at)
-         VALUES (?, ?, ?, ?, ?, 'requested', ?, ?, ?) RETURNING *`
+        `INSERT INTO approvals (id, project_key, workspace_id, binding, binding_digest,
+           pipeline_attempt, state, keep_ms, requested_at, expires_at)
+         VALUES (?, ?, ?, ?, ?, ?, 'requested', ?, ?, ?) RETURNING *`
       )
       .get(
         // Random, so an answer the host still remembers can't approve what is asked again later.
@@ -94,11 +113,23 @@ export class ObservationStore {
         binding.workspaceId,
         JSON.stringify(binding),
         digest,
+        attempt ? JSON.stringify(attempt) : null,
         keepMs(keepDays),
         now,
         now + QUESTION_MS
       )
     return stored(row)
+  }
+
+  /** The first attempt a run was said to belong to stays, so a later caller can't move it. */
+  private crossReference(row: StoredApproval, attempt?: PipelineAttempt): StoredApproval {
+    if (!attempt || row.pipelineAttempt || row.binding === null) {
+      return row
+    }
+    this.db
+      .prepare('UPDATE approvals SET pipeline_attempt = ? WHERE id = ?')
+      .run(JSON.stringify(attempt), row.id)
+    return { ...row, pipelineAttempt: attempt }
   }
 
   approval(projectKey: string, id: string): StoredApproval | null {
@@ -120,6 +151,7 @@ export class ObservationStore {
       approvalId: row.id,
       state: row.state,
       binding: row.binding,
+      pipelineAttempt: row.pipelineAttempt,
       requestedAt: row.requested_at,
       approvedAt: row.approved_at,
       expiresAt: row.expires_at,
@@ -143,8 +175,8 @@ export class ObservationStore {
           ? `UPDATE approvals SET state = 'active', asked = 0, approved_at = ?, expires_at = ? + keep_ms
              WHERE project_key = ? AND id = ? AND state = 'requested'`
           : // The digest stays, so the same question isn't put to the owner again at once.
-            `UPDATE approvals SET state = 'declined', asked = 0, binding = NULL, workspace_id = NULL,
-               requested_at = ?, expires_at = ? + ${QUESTION_MS}
+            `UPDATE approvals SET state = 'declined', asked = 0, binding = NULL,
+               pipeline_attempt = NULL, workspace_id = NULL, requested_at = ?, expires_at = ? + ${QUESTION_MS}
              WHERE project_key = ? AND id = ? AND state = 'requested'`
       )
       .run(now, now, projectKey, id)
@@ -226,6 +258,18 @@ export class ObservationStore {
     return this.records.page(id, after, limit)
   }
 
+  pick(id: string, spans: readonly string[]): ReadSpan[] {
+    return this.records.pick(id, spans)
+  }
+
+  run(
+    id: string,
+    trace: string | undefined,
+    limit: number
+  ): RunSpans & { summary: ObservationSummary } {
+    return { ...this.records.ofRun(id, trace, limit), summary: this.records.summary(id) }
+  }
+
   /** Drops everything outside today's grants or past its time, and finishes earlier deletions. */
   purge(approval: Approval): void {
     const now = this.now()
@@ -269,7 +313,7 @@ export class ObservationStore {
     this.db
       .prepare(
         `UPDATE approvals SET state = 'erased', ended_because = ?, binding = NULL,
-           binding_digest = NULL, workspace_id = NULL, expires_at = ? WHERE id = ?`
+           binding_digest = NULL, pipeline_attempt = NULL, workspace_id = NULL, expires_at = ? WHERE id = ?`
       )
       .run(reason, this.now() + TOMBSTONE_MS, id)
     // Asking and erasing in turn may not grow the list without end.

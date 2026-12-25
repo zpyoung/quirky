@@ -4,6 +4,7 @@ import { provideBehavior } from './behavior-provider'
 import { provideFailure } from './failure-provider'
 import { provideFlow, purgeUngranted, type OpenIndex } from './flow-provider'
 import { runTool } from './index-tools'
+import { provideMatch } from './match-provider'
 import { provideObservations } from './observation-provider'
 import { openObservations } from './observation/observations'
 import { approvalOf } from './project-approval'
@@ -69,6 +70,9 @@ export default definePlugin({
     )
     registry.command('observation.read', (context, input) =>
       provideObservations('read_observations', context, input, () => open(context))
+    )
+    registry.command('observation.match', (context, input) =>
+      provideMatch(context, input, () => open(context))
     )
     registry.command('index.sweep', async (context, input) => {
       const { lease } = claimSchema.parse(input)

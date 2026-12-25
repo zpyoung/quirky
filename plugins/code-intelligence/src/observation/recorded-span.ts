@@ -1,18 +1,28 @@
 import { isTrajectoryIdentifier, TRAJECTORY_REFERENCE_LIMIT } from '@quirky/plugin-sdk/trajectory'
-import { allowedAttributes, isRecord } from './export-attributes'
+import { allowedAttributes, isRecord, type AllowedAttributes } from './export-attributes'
 import type { ObservedSpan } from './observation-contract'
 import { observedName, spanIdentity } from './run-binding'
 
 /** Where a span was recorded, after its export was found to belong to the approved run. */
-export type SpanOrigin = { projectKey: string; binding: string; stream: string }
+export type SpanOrigin = {
+  projectKey: string
+  binding: string
+  stream: string
+  /** The step manifest that the program says its step names come from. */
+  manifest: string | null
+}
 
 const SPAN_ATTRIBUTES = new Set([
   'quirky.operation.id',
   'quirky.step.id',
   'quirky.source.digest',
   'quirky.source.symbol',
+  'quirky.source.line',
+  'quirky.source.column',
+  'quirky.source.map',
   'quirky.sequence'
 ])
+const MAX_LINE = 100_000_000
 const MAX_DURATION_MICROS = 7n * 24n * 60n * 60n * 1_000_000n
 
 const isHexId = (value: unknown, length: number): value is string =>
@@ -72,8 +82,42 @@ function linksOf(links: unknown, { binding }: SpanOrigin): string[] | null {
 }
 
 const isPositive = (value: unknown): boolean => typeof value === 'number' && value > 0
+const isSha256 = (value: unknown): value is string =>
+  typeof value === 'string' && /^[0-9a-f]{64}$/.test(value)
+const isPlace = (value: unknown, from: number): value is number =>
+  Number.isSafeInteger(value) && Number(value) >= from && Number(value) <= MAX_LINE
 const isSymbolName = (value: unknown): value is string =>
   typeof value === 'string' && /^[^\s/\\]{1,256}$/.test(value)
+
+type Source = ObservedSpan['source']
+
+/** Where a span says it was recorded, or undefined when the parts don't fit together. */
+function sourceOf(values: AllowedAttributes['values'], projectKey: string): Source | undefined {
+  const file = values.get('quirky.source.digest')
+  const symbol = values.get('quirky.source.symbol')
+  const line = values.get('quirky.source.line')
+  const column = values.get('quirky.source.column')
+  const map = values.get('quirky.source.map')
+  if (file === undefined) {
+    return [symbol, line, column, map].every((one) => one === undefined) ? null : undefined
+  }
+  const position = isPlace(line, 1) && isPlace(column, 0) ? { line, column } : null
+  const placed = line !== undefined || column !== undefined
+  if (
+    !isSha256(file) ||
+    (symbol !== undefined && !isSymbolName(symbol)) ||
+    placed !== (position !== null) ||
+    (map !== undefined && !(isSha256(map) && position))
+  ) {
+    return undefined
+  }
+  return {
+    file: observedName(projectKey, 'file', file),
+    symbol: symbol === undefined ? null : observedName(projectKey, 'symbol', symbol),
+    position,
+    map: map === undefined ? null : observedName(projectKey, 'source_map', map)
+  }
+}
 
 /** What this format allows of one span, or null when an allowed field isn't valid. */
 export function readSpan(
@@ -84,7 +128,7 @@ export function readSpan(
   if (!isRecord(span) || id === null || !isHexId(span.traceId, 32)) {
     return null
   }
-  const { projectKey, binding, stream } = origin
+  const { projectKey, binding, stream, manifest } = origin
   const attributes = allowedAttributes(span.attributes, SPAN_ATTRIBUTES)
   const links = linksOf(span.links, origin)
   const recorded = span.status ?? {}
@@ -99,15 +143,13 @@ export function readSpan(
   const { values } = attributes
   const operation = values.get('quirky.operation.id')
   const step = values.get('quirky.step.id')
-  const file = values.get('quirky.source.digest')
-  const symbol = values.get('quirky.source.symbol')
+  const source = sourceOf(values, projectKey)
   const sequence = values.get('quirky.sequence')
   if (
     parent === id ||
+    source === undefined ||
     (operation !== undefined && !isTrajectoryIdentifier(operation)) ||
     (step !== undefined && !isTrajectoryIdentifier(step)) ||
-    (file !== undefined && (typeof file !== 'string' || !/^[0-9a-f]{64}$/.test(file))) ||
-    (symbol !== undefined && (!isSymbolName(symbol) || file === undefined)) ||
     (sequence !== undefined && !(Number.isSafeInteger(sequence) && isPositive(sequence)))
   ) {
     return null
@@ -136,13 +178,8 @@ export function readSpan(
       status,
       operation: named('operation', operation),
       step: named('step', step),
-      source:
-        typeof file === 'string'
-          ? {
-              file: observedName(projectKey, 'file', file),
-              symbol: typeof symbol === 'string' ? observedName(projectKey, 'symbol', symbol) : null
-            }
-          : null,
+      manifest: step === undefined ? null : manifest,
+      source,
       coverage: { status: missing.length > 0 ? 'partial' : 'complete', missing }
     },
     omitted: attributes.omitted + events + message
