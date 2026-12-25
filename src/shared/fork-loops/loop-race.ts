@@ -5,7 +5,7 @@ import type { TuiAgent } from '../tui-agent'
 import { isTuiAgent } from '../tui-agent-config'
 import { LoopObservationSchema } from './adaptive-observation'
 import { CheckpointMeasuresSchema } from './loop-checkpoint'
-import type { RaceGain } from './loop-race-comparison'
+import type { RaceGain, RaceModeVerdict } from './loop-race-comparison'
 import type { LoopRaceConfig, RaceApproach } from './loop-race-config'
 
 /** `compare` never writes to the loop's workspace. */
@@ -109,11 +109,16 @@ export type LoopRaceView = {
   /** Null until the loop's files were saved. */
   start: { checkpoint: number; measured: RaceMeasurement | null } | null
   workers: RaceWorkerView[]
+  /** What was applied, or would be; null once the race ended without it. */
   selected: number | null
   /** The comparison's own code. */
   selectionReason: string | null
+  /** Its other good results. While it waits a person may apply one; afterwards they are exported. */
   alternatives: number[]
+  /** What its best result bought, whether or not anyone applied it. */
   gain: RaceGain | null
+  /** For a race that repeats another one: which of the two orders of work did better. */
+  modes: RaceModeVerdict | null
   createdAt: number
   deadlineAt: number | null
   endedAt: number | null

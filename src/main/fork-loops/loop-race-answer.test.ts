@@ -1,6 +1,8 @@
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
+import type { AdaptiveLoopConfig } from '../../shared/fork-loops/adaptive-objective'
+import { LoopCheckpointControls } from './loop-checkpoint-controls'
 import { assertNotOwnAgent } from './loop-limit-guard'
 import { closeHarnessDatabases } from './loop-driver.test-support'
 import {
@@ -250,6 +252,72 @@ describe('answering a race', () => {
     await expect(host.restores.export(host.row(), third?.candidateSeq ?? 0)).rejects.toThrow()
   })
 
+  it('still offers its first pick after another result could not be applied', async () => {
+    const seconds = { command: 'cat time.txt', timeoutSeconds: 60, unit: 's', confirmReadings: 1 }
+    const ordered: AdaptiveLoopConfig = {
+      ...scoring,
+      objective: {
+        kind: 'improve',
+        metric: { command: 'cat score.txt', timeoutSeconds: 60, unit: 'ms', confirmReadings: 1 },
+        direction: 'decrease',
+        minimumChange: 5,
+        tradeoffs: {
+          metrics: [{ ...seconds, id: 'time', direction: 'decrease', minimumChange: 5 }],
+          order: ['metric', 'time']
+        }
+      }
+    }
+    const world = createRaceWorld({
+      files: { ...FILES, 'time.txt': '100\n' },
+      scripts: [scores(50, { 'time.txt': '90\n' }), scores(70, { 'time.txt': '40\n' })],
+      config: { adaptive: ordered }
+    })
+    const host = connect(world)
+    const race = await host.start()
+    world.onCheck = () => {
+      host.steering.isPausing = world.prompts.length === 2
+    }
+    const waiting = await host.drive(race.id)
+    const [pick, other] = host.workers(race.id).map(({ candidateSeq }) => candidateSeq)
+    expect(waiting).toMatchObject({ state: 'needs-choice', selected: pick })
+    expect(host.races.views(LOOP, 1)[0]).toMatchObject({ selected: pick, alternatives: [other] })
+
+    const { restore } = host.restores
+    host.restores.restore = async () => {
+      throw new Error('the disk is full')
+    }
+    await expect(
+      host.races.apply(race.id, waiting.revision, await previewOf(host, other ?? 0))
+    ).rejects.toThrow('the disk is full')
+    host.restores.restore = restore.bind(host.restores)
+    const [failed] = host.races.views(LOOP, 1)
+    expect(failed).toMatchObject({
+      state: 'needs-choice',
+      reason: 'Nothing was applied: the disk is full',
+      selected: other,
+      alternatives: [pick]
+    })
+
+    await host.races.apply(race.id, failed?.revision ?? 0, await previewOf(host, pick ?? 0))
+    expect(world.workspace.read('score.txt')).toBe('50\n')
+    expect(host.applied()).toHaveLength(1)
+  })
+
+  it('shows nothing as applied once the files were kept, and still lets the pick be copied out', async () => {
+    const world = twoScores()
+    const host = connect(world)
+    const race = await host.start()
+    world.onCheck = () => {
+      host.steering.isPausing = world.prompts.length === 2
+    }
+    const waiting = await host.drive(race.id)
+    await host.races.end(race.id, waiting.revision, 'kept')
+    const [view] = host.races.views(LOOP, 1)
+    expect(view).toMatchObject({ state: 'kept', selected: null, alternatives: [waiting.selected] })
+    const { path } = await host.restores.export(host.row(), waiting.selected ?? 0)
+    expect(readFileSync(join(path, 'score.txt'), 'utf8')).toBe('60\n')
+  })
+
   it('keeps the files as they are and lets another race start', async () => {
     const { world, host, race } = await tradeoff()
     await expect(host.start()).rejects.toThrow("last race isn't finished")
@@ -262,14 +330,30 @@ describe('answering a race', () => {
   it("lets no worker's agent answer for the person", async () => {
     const { host, race } = await tradeoff()
     const ran = host.workers(race.id)[1]?.ran
+    const caller = {
+      kind: 'local-cli',
+      paneKey: ran?.paneKey ?? null,
+      terminalHandle: null
+    } as const
+    const raceWorkers = host.races.panesOf(LOOP)
     expect(() =>
       assertNotOwnAgent({
         loop: host.row(),
-        caller: { kind: 'local-cli', paneKey: ran?.paneKey ?? null, terminalHandle: null },
-        raceWorkers: host.races.panesOf(LOOP),
+        caller,
+        raceWorkers,
         runtime: host.runtime
       })
     ).toThrow("own agent can't")
+    const controls = new LoopCheckpointControls({
+      loops: host.store,
+      recording: host.recording,
+      runtime: host.runtime,
+      isDriving: () => false,
+      publish: () => undefined,
+      raceWorkers: () => raceWorkers
+    })
+    await expect(controls.keepCurrent(LOOP, caller)).rejects.toThrow("own agent can't")
+    await expect(controls.choose(LOOP, null, caller)).rejects.toThrow("own agent can't")
   })
 
   it('hides race results from the ordinary checkpoints of a loop', async () => {

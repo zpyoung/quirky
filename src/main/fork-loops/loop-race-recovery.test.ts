@@ -1,3 +1,5 @@
+import { readFileSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import { closeHarnessDatabases } from './loop-driver.test-support'
 import { isRaceOpen, isRaceWaiting } from './loop-race-records'
@@ -127,6 +129,46 @@ describe('a host that dies during a race', () => {
     }
     expect(endings).toEqual(new Set(['interrupted', 'needs-choice', 'applied']))
   }, 240_000)
+
+  it('does not claim that applied files are the checked ones before it has compared them', async () => {
+    const place = world()
+    const dying = connect(place, {
+      diesAfterCommit: (database) =>
+        database.prepare("SELECT id FROM loop_races WHERE state = 'applied'").get() !== undefined
+    })
+    await dying.race().catch(() => undefined)
+    const host = connect(place)
+    await host.races.recover(LOOP)
+    expect(host.raceStore.list(LOOP)[0]).toMatchObject({
+      state: 'applied',
+      reason: expect.stringContaining('stopped before it could tell')
+    })
+    expect(host.applied()).toHaveLength(1)
+  })
+
+  it("leaves a worker's worktree alone when someone went on working in it", async () => {
+    const place = world()
+    const dying = connect(place, {
+      diesAfterCommit: (database) =>
+        database.prepare("SELECT lane FROM loop_race_workers WHERE state = 'submitted'").get() !==
+        undefined
+    })
+    await dying.race().catch(() => undefined)
+    const host = connect(place)
+    const [race] = host.raceStore.list(LOOP)
+    const lane = host.workers(race?.id ?? '').find(({ state }) => state === 'submitted')?.lane
+    const row = host.raceStore
+      .workspaces(race?.id ?? '')
+      .find((candidate) => candidate.use === 'worker' && candidate.lane === lane)
+    const mine = join(row?.path ?? '', 'mine.txt')
+    writeFileSync(mine, 'an hour of work')
+    await host.races.recover(LOOP)
+    expect(readFileSync(mine, 'utf8')).toBe('an hour of work')
+    expect(host.races.views(LOOP, 1)[0]?.retained).toContainEqual({
+      path: row?.path,
+      reason: 'its files changed after Quirky saved them'
+    })
+  })
 
   it('leaves a worktree alone that is no longer the one it made', async () => {
     const place = world()

@@ -15,7 +15,13 @@ import {
 } from './loop-output-files'
 import type { RaceContents, RaceSetupOutcome, StoredRaceWorkspace } from './loop-race-records'
 import type { LoopRaceStore } from './loop-race-store'
-import { commitOf, isAncestor, treeWithoutLoopFiles } from './loop-race-tree'
+import {
+  commitOf,
+  contentsKey,
+  contentsNow,
+  isAncestor,
+  treeWithoutLoopFiles
+} from './loop-race-tree'
 import type { RaceWorktrees } from './loop-race-worktrees'
 
 const MARKER_PREFIX = 'quirky-race:'
@@ -153,9 +159,14 @@ export class RaceWorkspaces {
 
   /**
    * Removes a worktree whose files are saved or known to be useless, and whose process is gone. One
-   * that no longer looks like the one that was made is somebody's, so it stays.
+   * that no longer looks like the one that was made, or holds other files than were `saved` from it,
+   * has somebody's work in it, so it stays.
    */
-  async close(loop: Pick<StoredLoop, 'worktreeId'>, row: StoredRaceWorkspace): Promise<void> {
+  async close(
+    loop: Pick<StoredLoop, 'worktreeId' | 'config'>,
+    row: StoredRaceWorkspace,
+    saved: RaceContents | null = null
+  ): Promise<void> {
     const { store, worktrees } = this.deps
     if (row.state === 'removed' || row.state === 'kept') {
       return
@@ -176,7 +187,10 @@ export class RaceWorkspaces {
         return
       }
       const reason =
-        listed.length > 1 ? 'two worktrees claim to be it' : await this.whyForeign(row, found)
+        listed.length > 1
+          ? 'two worktrees claim to be it'
+          : ((await this.whyForeign(row, found)) ??
+            (saved && (await this.whyUnsaved(loop, row, found, saved))))
       if (reason) {
         store.updateWorkspace(row.marker, { worktreeId: found.worktreeId, path: found.path })
         this.keep(row.marker, reason)
@@ -200,14 +214,33 @@ export class RaceWorkspaces {
   }
 
   async closeMarked(
-    loop: Pick<StoredLoop, 'worktreeId'>,
+    loop: Pick<StoredLoop, 'worktreeId' | 'config'>,
     raceId: string,
-    marker: string
+    marker: string,
+    saved: RaceContents | null = null
   ): Promise<void> {
     const row = this.deps.store.workspaces(raceId).find((candidate) => candidate.marker === marker)
     if (row) {
-      await this.close(loop, row)
+      await this.close(loop, row, saved)
     }
+  }
+
+  private async whyUnsaved(
+    loop: Pick<StoredLoop, 'config'>,
+    row: StoredRaceWorkspace,
+    { worktreeId, path }: { worktreeId: string; path: string },
+    saved: RaceContents
+  ): Promise<string | null> {
+    // a removal that broke off has already deleted some of them
+    if (row.state === 'removing' || !existsSync(path)) {
+      return null
+    }
+    const { workspace } = await this.deps.targets(worktreeId)
+    const roots = loop.config.checkpoints?.outputs ?? []
+    const now = await contentsNow(workspace, this.deps.tools, roots)
+    return now && contentsKey(now) === contentsKey(saved)
+      ? null
+      : 'its files changed after Quirky saved them'
   }
 
   private async whyForeign(

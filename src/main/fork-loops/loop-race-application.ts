@@ -3,10 +3,9 @@ import type { LoopCheckpointStore, StoredCheckpoint } from './loop-checkpoint-st
 import type { LoopCheckpoints } from './loop-checkpoints'
 import { LoopStoreError, type StoredLoop } from './loop-database'
 import type { LoopEvidenceTools, LoopTargets } from './loop-driver-types'
-import { readOutputs } from './loop-output-files'
 import { isRaceWaiting, type StoredRace } from './loop-race-records'
 import type { LoopRaceStore } from './loop-race-store'
-import { contentsKey, raceContents, treeWithoutLoopFiles } from './loop-race-tree'
+import { contentsKey, contentsNow } from './loop-race-tree'
 import type { LoopRestores } from './loop-restores'
 import type { LoopStore } from './loop-store'
 
@@ -22,6 +21,8 @@ export type RaceApplicationDeps = {
 
 export type RaceChoice = { checkpoint: number; token: string; paths: readonly string[] }
 
+const UNCOMPARED =
+  'The result was applied, but Quirky stopped before it could tell whether the files are the checked ones.'
 const UNCHECKED_MIX =
   'Files changed while the result was applied, so nobody has checked this mix together.'
 
@@ -66,8 +67,7 @@ export class RaceResultApplier {
 
   /** Applies the files a person picked from the preview of a result the race left open. */
   async applyChosen(race: StoredRace, { checkpoint, token, paths }: RaceChoice): Promise<void> {
-    const isOffered =
-      checkpoint === race.selected || race.report?.alternatives.includes(checkpoint) === true
+    const isOffered = race.report?.offered.includes(checkpoint) === true
     if (!isRaceWaiting(race) || race.purpose === 'compare' || !isOffered) {
       throw new LoopStoreError(
         'loop_invalid_transition',
@@ -85,17 +85,18 @@ export class RaceResultApplier {
     await this.finish(applying, record, 'conflict')
   }
 
-  /** Reads how an application ended that Quirky stopped during. It never tries one again. */
-  async recover(race: StoredRace): Promise<void> {
+  /**
+   * Reads how an application ended that broke off, and says `reason` if it never wrote anything. It
+   * never tries one again.
+   */
+  async recover(race: StoredRace, reason: string): Promise<void> {
     await this.deps.restores.settleInterrupted(race.loopId)
     const [record] = this.appliedSince(race)
     if (record) {
       await this.finish(race, record, 'needs-choice')
       return
     }
-    this.deps.store.move(race, 'needs-choice', {
-      reason: 'Quirky stopped while it applied the result, so nothing was applied.'
-    })
+    this.deps.store.move(race, 'needs-choice', { reason })
   }
 
   private begin(race: StoredRace, checkpoint: number): StoredRace {
@@ -135,26 +136,20 @@ export class RaceResultApplier {
       return
     }
     // stored before the look at the files, which must not leave a finished application open
-    const applied = store.move(race, 'applied', { reason: null })
-    if (!(await this.holdsResult(race).catch(() => false))) {
-      store.move(applied, 'applied', { reason: UNCHECKED_MIX })
-    }
+    const applied = store.move(race, 'applied', { reason: UNCOMPARED })
+    const isChecked = await this.holdsResult(race).catch(() => false)
+    store.move(applied, 'applied', { reason: isChecked ? null : UNCHECKED_MIX })
   }
 
   private async holdsResult(race: StoredRace): Promise<boolean> {
     const loop = this.loopOf(race)
     const { workspace } = await this.deps.targets(loop.worktreeId)
     const roots = loop.config.checkpoints?.outputs ?? []
-    const snapshot = await this.deps.tools.snapshotTree(workspace)
+    const now = await contentsNow(workspace, this.deps.tools, roots)
     const checked = this.deps.store
       .workers(race.id)
       .find(({ candidateSeq }) => candidateSeq === race.selected)?.contents
-    if (!snapshot || !checked) {
-      return false
-    }
-    const outputs = roots.length > 0 ? await readOutputs(workspace.workspacePath, roots) : null
-    const tree = await treeWithoutLoopFiles(workspace.workspacePath, snapshot.treeId)
-    return contentsKey(raceContents(tree, outputs)) === contentsKey(checked)
+    return Boolean(now && checked && contentsKey(now) === contentsKey(checked))
   }
 
   private referenceTo(race: StoredRace) {

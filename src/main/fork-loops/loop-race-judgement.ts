@@ -3,7 +3,15 @@ import { raceMetrics } from '../../shared/fork-loops/adaptive-objective'
 import { unmetConstraints } from '../../shared/fork-loops/adaptive-assessment'
 import { checkpointMeasures } from '../../shared/fork-loops/loop-checkpoint-measures'
 import type { RaceMeasurement } from '../../shared/fork-loops/loop-race'
-import { raceDelta, raceGain, type RaceGain } from '../../shared/fork-loops/loop-race-comparison'
+import {
+  compareRaceModes,
+  raceDelta,
+  raceGain,
+  type MatchedRace,
+  type RaceGain,
+  type RaceModeVerdict
+} from '../../shared/fork-loops/loop-race-comparison'
+import { resultReasonText } from '../../shared/fork-loops/loop-result-text'
 import {
   checkpointCandidate,
   compareResults,
@@ -13,13 +21,6 @@ import {
 } from '../../shared/fork-loops/loop-result-comparison'
 import type { RaceReport, RaceStart, StoredRace, StoredRaceWorker } from './loop-race-records'
 import { contentsKey } from './loop-race-tree'
-
-export type RaceVerdict = {
-  /** `choose` leaves the answer to a person; with `kept` nothing beat the start. */
-  kind: 'selected' | 'choose' | 'kept'
-  selected: number | null
-  report: RaceReport
-}
 
 type Measured = { seq: number; parentSeq: number | null; files: ResultCheckpoint['files'] }
 
@@ -78,13 +79,15 @@ export function unknownsOf(start: RaceStart, measured: RaceMeasurement): string[
   const reasons = measured.observations.flatMap(({ signalId, value }) =>
     value.kind === 'unknown' ? [`${signalId}: ${value.reason}`] : []
   )
-  const unread = Object.entries(candidate.metrics).flatMap(([id, { value }]) =>
-    value === null ? [id] : []
+  const unread = Object.entries(candidate.metrics).flatMap(([subject, { value }]) =>
+    value === null ? [{ code: 'metric_unknown' as const, subject }] : []
   )
   const unknown = candidate.constraints.flatMap(({ id, status }) =>
-    status === 'unknown' ? [id] : []
+    status === 'unknown' ? [{ code: 'constraint_unknown' as const, subject: id }] : []
   )
-  return reasons.length > 0 ? [...new Set(reasons)] : [...unread, ...unknown]
+  return reasons.length > 0
+    ? [...new Set(reasons)]
+    : [...unread, ...unknown].map((reason) => resultReasonText(reason, start.adaptive))
 }
 
 type RaceResults = {
@@ -134,7 +137,7 @@ export function judgeRace(
   startMeasured: RaceMeasurement,
   workers: readonly StoredRaceWorker[],
   filesOf: (seq: number) => ResultCheckpoint['files']
-): RaceVerdict {
+): RaceReport {
   const { rules, start: from, results } = resultsOf(start, startMeasured, workers, filesOf)
   const { report, selection } = compareResults(
     rules,
@@ -158,7 +161,7 @@ export function judgeRace(
       ? (results.find(({ candidate }) => candidate.id === selection.id) ?? null)
       : null
   const isOrdered = rules.order.length > 0
-  const kind = ((): RaceVerdict['kind'] => {
+  const kind = ((): RaceReport['kind'] => {
     if (!usable.some(isBetter) || selection.kind === 'none') {
       return 'kept'
     }
@@ -171,23 +174,21 @@ export function judgeRace(
     const isClear = isOrdered || (isBetter(picked) && !relationsOf(picked).has('worse'))
     return isClear ? 'selected' : 'choose'
   })()
-  const open = usable.filter(({ candidate, seq }) => {
+  const offered = usable.filter(({ candidate, seq }) => {
     const standing = rows.get(candidate.id)?.standing
-    return seq !== picked?.seq && (standing === 'frontier' || standing === 'inconclusive')
+    return seq === picked?.seq || standing === 'frontier' || standing === 'inconclusive'
   })
   return {
     kind,
-    selected: kind === 'kept' ? null : (picked?.seq ?? null),
-    report: {
-      reason: selection.reason,
-      alternatives: open.map(({ seq }) => seq),
-      standings: Object.fromEntries(
-        [{ seq: start.checkpoint, candidate: from }, ...results].flatMap(({ seq, candidate }) => {
-          const row = rows.get(candidate.id)
-          return row ? [[seq, { standing: row.standing, selectable: row.selectable }]] : []
-        })
-      )
-    }
+    reason: selection.reason,
+    picked: kind === 'kept' ? null : (picked?.seq ?? null),
+    offered: offered.map(({ seq }) => seq),
+    standings: Object.fromEntries(
+      [{ seq: start.checkpoint, candidate: from }, ...results].flatMap(({ seq, candidate }) => {
+        const row = rows.get(candidate.id)
+        return row ? [[seq, { standing: row.standing, selectable: row.selectable }]] : []
+      })
+    )
   }
 }
 
@@ -195,12 +196,15 @@ export function judgeRace(
 export function gainOf(
   race: StoredRace,
   workers: readonly StoredRaceWorker[],
+  /** The applied result; null for the one that came out best. */
+  applied: number | null,
   spent: { usd: number | null; elapsedMs: number }
 ): RaceGain | null {
   if (!race.start || !race.startMeasured || !race.report) {
     return null
   }
-  const standings = race.report.standings
+  const { standings, picked } = race.report
+  const best = applied ?? picked
   const { rules, start, results } = resultsOf(race.start, race.startMeasured, workers, () => 'kept')
   return raceGain({
     comparison: rules.comparison,
@@ -211,8 +215,48 @@ export function gainOf(
       selectable: standings[seq]?.selectable ?? false
     })),
     unchangedLanes: workers.flatMap(({ state, lane }) => (state === 'unchanged' ? [lane] : [])),
-    best: results.find(({ seq }) => seq === race.selected)?.candidate ?? null,
+    best: results.find(({ seq }) => seq === best)?.candidate ?? null,
     spentUsd: spent.usd,
     elapsedMs: spent.elapsedMs
   })
+}
+
+type EndedRace = { race: StoredRace; workers: readonly StoredRaceWorker[]; spentUsd: number | null }
+
+function matchedRace({ race, workers, spentUsd }: EndedRace): {
+  rules: ResultRules
+  matched: MatchedRace
+} | null {
+  const { start, startMeasured, report, config } = race
+  if (!start || !startMeasured || !report) {
+    return null
+  }
+  const { rules, start: from, results } = resultsOf(start, startMeasured, workers, () => 'kept')
+  const best = {
+    kept: from,
+    choose: null,
+    selected: results.find(({ seq }) => seq === report.picked)?.candidate ?? null
+  }[report.kind]
+  return {
+    rules,
+    matched: {
+      startContents: contentsKey(start.contents),
+      objectiveRevision: start.objective.revision,
+      environment: start.environment,
+      config,
+      spentUsd,
+      best
+    }
+  }
+}
+
+/** Whether more or fewer waves did better, for two ended races from one start; null for any others. */
+export function raceModesOf(first: EndedRace, second: EndedRace): RaceModeVerdict | null {
+  const [a, b] = [matchedRace(first), matchedRace(second)]
+  if (!a || !b) {
+    return null
+  }
+  return first.race.config.waves < second.race.config.waves
+    ? compareRaceModes(a.rules.comparison, a.matched, b.matched)
+    : compareRaceModes(a.rules.comparison, b.matched, a.matched)
 }

@@ -4,6 +4,7 @@ import {
   loopBudgetSetupProblem
 } from '../../shared/fork-loops/loop-budget-setup'
 import { RACE_NEEDS_ADAPTIVE } from '../../shared/fork-loops/loop-race-config'
+import { raceRefusalText, raceSettingsRefusal } from '../../shared/fork-loops/loop-race-eligibility'
 import {
   RUBRIC_SETUP_PROBLEM_TEXT,
   rubricSetupProblem
@@ -54,8 +55,14 @@ export function assertLoopSupported(
     refuse(RACE_NEEDS_ADAPTIVE)
   }
   // a newer build may have saved it, and an edit of anything else must still work
-  if (config.race && !driverDeps.raceWorker && !structuralValuesEqual(config.race, stored?.race)) {
-    refuse('This host does not race approaches')
+  if (config.race && !structuralValuesEqual(config.race, stored?.race)) {
+    if (!driverDeps.raceWorker) {
+      refuse('This host does not race approaches')
+    }
+    const raceProblem = raceSettingsRefusal(config)
+    if (raceProblem) {
+      refuse(raceRefusalText(raceProblem))
+    }
   }
   if (config.checkpoints && !driverDeps.checkpoints) {
     throw new LoopStoreError(

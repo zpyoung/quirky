@@ -48,7 +48,7 @@ export class RaceRecovery {
     }
     const race = store.require(raceId)
     if (race.state === 'applying') {
-      await this.deps.applier.recover(race)
+      await this.deps.applier.recover(race, reason)
     }
     const now = store.require(raceId)
     if (end !== null && isRaceOpen(now)) {
@@ -155,7 +155,7 @@ export class RaceRecovery {
       } else if (worker?.state === 'failed' && worker.ran !== null) {
         workspaces.keep(row.marker, worker.reason ?? 'its files were not saved')
       } else {
-        await workspaces.close(loop, row)
+        await workspaces.close(loop, row, worker?.contents ?? null)
       }
     }
   }

@@ -3,9 +3,9 @@ import {
   distinctResults,
   nextWaveParent
 } from '../../shared/fork-loops/loop-race-results'
-import { raceRefusalText } from '../../shared/fork-loops/loop-race-eligibility'
+import { raceBudgetProblem, raceRefusalText } from '../../shared/fork-loops/loop-race-eligibility'
 import { protectedPathHits } from '../../shared/fork-loops/loop-progress'
-import type { RaceMeasurement } from '../../shared/fork-loops/loop-race'
+import type { RaceMeasurement, RaceWorkerState } from '../../shared/fork-loops/loop-race'
 import type { ResultCheckpoint } from '../../shared/fork-loops/loop-result-comparison'
 import type { LoopArtifactStore } from './loop-artifact-store'
 import type { LoopBudgetLedger } from './loop-budget-ledger'
@@ -54,6 +54,14 @@ export type RaceRunnerDeps = Omit<RaceStartDeps, 'ledger' | 'tools' | 'checkpoin
     meterFor?(round: LoopCallRound): LoopCallMeter
     changed(loopId: string): void
   }
+
+const COMPARED: ReadonlySet<RaceWorkerState> = new Set(['checked', 'unchanged'])
+
+function keptReason(workers: readonly StoredRaceWorker[]): string {
+  return workers.some(({ state }) => COMPARED.has(state))
+    ? 'Nothing beat the start.'
+    : 'No worker left a result that could be checked.'
+}
 
 /** One run of a race, from whatever its row says to an answer, or to where a person is needed. */
 export class RaceRun {
@@ -140,10 +148,9 @@ export class RaceRun {
     ledger.atomically(() => {
       const { config } = race
       const reserved = ledger.reserveRace(loop.id, { raceId: race.id, race: config })
+      const problem = reserved.ok ? null : raceBudgetProblem(reserved.refusal)
       if (!reserved.ok) {
-        store.move(this.race(), 'failed', {
-          reason: raceRefusalText({ code: 'no-room', detail: reserved.refusal })
-        })
+        store.move(this.race(), 'failed', { reason: problem && raceRefusalText(problem) })
         return
       }
       const perWave = config.approaches.length / config.waves
@@ -240,16 +247,16 @@ export class RaceRun {
     }
     const start = this.startOf(race)
     const workers = store.workers(race.id)
-    const verdict = race.startMeasured
+    const report = race.startMeasured
       ? judgeRace(start, race.startMeasured, workers, await this.filesOf(workers))
       : null
-    if (!verdict) {
+    if (!report) {
       throw new Error(`race ${race.id} never measured its start`)
     }
     const next = workers.filter(({ wave, state }) => wave === race.wave + 1 && state === 'reserved')
     if (next.length > 0 && !this.control.isPausing() && now() < (race.deadlineAt ?? 0)) {
       const current = workers.find(({ wave }) => wave === race.wave)?.parentSeq ?? start.checkpoint
-      const picked = verdict.kind === 'selected' ? verdict.selected : null
+      const picked = report.kind === 'selected' ? report.picked : null
       const parentSeq = nextWaveParent(
         current,
         picked,
@@ -259,7 +266,7 @@ export class RaceRun {
             : [
                 {
                   candidate: candidateSeq,
-                  selectable: verdict.report.standings[candidateSeq]?.selectable ?? false
+                  selectable: report.standings[candidateSeq]?.selectable ?? false
                 }
               ]
         )
@@ -272,14 +279,14 @@ export class RaceRun {
     }
     this.deps.ledger.atomically(() => {
       this.cancelUnsent(race, 'the race ended before its turn came')
-      const { report, selected } = verdict
+      const selected = report.picked
       if (store.workers(race.id).every(({ ran }) => ran === null)) {
         store.move(race, 'failed', { reason: 'No worker could start.', report })
       } else if (race.purpose === 'compare') {
         store.move(race, 'compared', { report, selected })
-      } else if (verdict.kind === 'kept') {
-        store.move(race, 'kept', { reason: 'Nothing beat the start.', report })
-      } else if (verdict.kind === 'choose') {
+      } else if (report.kind === 'kept') {
+        store.move(race, 'kept', { reason: keptReason(workers), report })
+      } else if (report.kind === 'choose') {
         const reason = 'The results need a person to choose between them.'
         store.move(race, 'needs-choice', { reason, report, selected })
       } else {

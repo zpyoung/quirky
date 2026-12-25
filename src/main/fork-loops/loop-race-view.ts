@@ -1,24 +1,33 @@
-import type { LoopRaceView } from '../../shared/fork-loops/loop-race'
+import type { LoopRaceView, RaceState } from '../../shared/fork-loops/loop-race'
 import type { BudgetState } from '../../packages/plugin-sdk/budget-reservations'
 import { operationCost } from './loop-budget-accounting'
-import { gainOf } from './loop-race-judgement'
+import { gainOf, raceModesOf } from './loop-race-judgement'
 import type { StoredRace, StoredRaceWorker, StoredRaceWorkspace } from './loop-race-records'
 
-/** What the race's workers cost together; null as soon as nobody knows for one of them. */
-function spentUsd(costs: readonly { usd: number | null }[]): number | null {
-  return costs.reduce<number | null>(
-    (sum, { usd }) => (sum === null || usd === null ? null : sum + usd),
-    0
-  )
+type RaceRows = { workers: readonly StoredRaceWorker[]; workspaces: readonly StoredRaceWorkspace[] }
+
+/** What the race's workers cost together; null as soon as nobody knows all of it for one of them. */
+function spentUsd(budget: BudgetState, workers: readonly StoredRaceWorker[]): number | null {
+  return workers.reduce<number | null>((sum, { opId }) => {
+    const { usd, quality } = operationCost(budget, opId)
+    const isWhole = usd !== null && quality !== 'partial' && quality !== 'unavailable'
+    return sum === null || !isWhole ? null : sum + usd
+  }, 0)
 }
+
+const UNUSED: ReadonlySet<RaceState> = new Set(['kept', 'cancelled', 'failed'])
 
 export function raceView(
   race: StoredRace,
-  rows: { workers: readonly StoredRaceWorker[]; workspaces: readonly StoredRaceWorkspace[] },
+  rows: RaceRows,
+  /** The race that this one repeats. */
+  first: { race: StoredRace; workers: readonly StoredRaceWorker[] } | null,
   budget: BudgetState,
   now: number
 ): LoopRaceView {
   const { start, report } = race
+  const selected = UNUSED.has(race.state) ? null : race.selected
+  const spent = spentUsd(budget, rows.workers)
   const workers = rows.workers.map((worker) => ({
     lane: worker.lane,
     wave: worker.wave,
@@ -52,13 +61,19 @@ export function raceView(
     config: race.config,
     start: start && { checkpoint: start.checkpoint, measured: race.startMeasured },
     workers,
-    selected: race.selected,
+    selected,
     selectionReason: report?.reason ?? null,
-    alternatives: report?.alternatives ?? [],
-    gain: gainOf(race, rows.workers, {
-      usd: spentUsd(workers.map(({ cost }) => cost)),
+    alternatives: (report?.offered ?? []).filter((seq) => seq !== selected),
+    gain: gainOf(race, rows.workers, selected, {
+      usd: spent,
       elapsedMs: (race.endedAt ?? now) - race.createdAt
     }),
+    modes:
+      first &&
+      raceModesOf(
+        { ...first, spentUsd: spentUsd(budget, first.workers) },
+        { race, workers: rows.workers, spentUsd: spent }
+      ),
     createdAt: race.createdAt,
     deadlineAt: race.deadlineAt,
     endedAt: race.endedAt,

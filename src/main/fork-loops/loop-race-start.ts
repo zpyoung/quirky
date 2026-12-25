@@ -99,8 +99,9 @@ export async function raceRefusalFor(
   request: RaceRequest
 ): Promise<RaceRefusal | null> {
   const { workspace, check } = await deps.targets(loop.worktreeId)
+  const facts = await workspaceFacts(workspace)
   const first = request.compareWith === null ? null : deps.store.get(request.compareWith)
-  const firstStart = first?.loopId === loop.id ? first.start : null
+  const firstStart = first?.loopId === loop.id && first.report ? first.start : null
   return raceStartRefusal({
     config: { ...loop.config, race: config },
     loopState: loop.state,
@@ -109,15 +110,20 @@ export async function raceRefusalFor(
       (request.seen.action === loop.revisions.action &&
         request.seen.config === loop.revisions.config),
     hasOpenRace: deps.store.openRace(loop.id) !== null,
-    matchesFirstRace:
+    comparison:
       request.compareWith === null
         ? null
-        : firstStart !== null &&
-          firstStart.objective.revision === loop.objective?.revision &&
-          firstStart.environment === measurementEnvironment(check),
+        : {
+            matchesFirstRace:
+              firstStart !== null &&
+              firstStart.objective.revision === loop.objective?.revision &&
+              firstStart.environment === measurementEnvironment(check),
+            hasOtherWaves: first?.config.waves !== config?.waves,
+            applies: request.purpose !== 'compare'
+          },
     host: check.type === 'local' ? 'local' : 'remote',
-    ...(await workspaceFacts(workspace)),
-    setupPolicy: deps.setupPolicy(loop.worktreeId),
+    ...facts,
+    setupPolicy: facts.workspace === 'folder' ? null : deps.setupPolicy(loop.worktreeId),
     unsavedReason: null,
     effects: deps.checkpointStore
       .listEffects(loop.id)

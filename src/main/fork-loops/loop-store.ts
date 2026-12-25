@@ -58,7 +58,7 @@ function clamp(value: number, min: number, max: number): number {
   return Math.min(Math.max(value, min), max)
 }
 
-function isEnded(state: LoopState): boolean {
+export function isEnded(state: LoopState): boolean {
   return state === 'completed' || state === 'stopped'
 }
 

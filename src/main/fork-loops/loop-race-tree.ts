@@ -12,7 +12,7 @@ import { readTreeFile } from './loop-checkpoint-tree'
 import type { LoopEvidenceTools } from './loop-driver-types'
 import { isLoopFile, LOOP_FILES_DIRECTORY } from './loop-iteration-evidence'
 import type { LoopWorkspaceTarget } from './loop-notes-file'
-import { manifestDigest, type OutputManifest } from './loop-output-files'
+import { manifestDigest, readOutputs, type OutputManifest } from './loop-output-files'
 import type { RaceContents } from './loop-race-records'
 
 const GIT_TIMEOUT_MS = 30_000
@@ -74,13 +74,20 @@ export async function branchesOf(root: string): Promise<Map<string, string>> {
   )
 }
 
-/** The branch a worktree has checked out; null when it has none. */
-export async function branchIn(root: string): Promise<string | null> {
-  return (await git(root, ['branch', '--show-current'])) || null
-}
-
 export function raceContents(tree: string, outputs: OutputManifest | null): RaceContents {
   return { tree, outputs: outputs && manifestDigest(outputs) }
+}
+
+/** What a workspace holds now; null when git can't read it. */
+export async function contentsNow(
+  workspace: LoopWorkspaceTarget,
+  tools: Pick<LoopEvidenceTools, 'snapshotTree'>,
+  roots: readonly string[]
+): Promise<RaceContents | null> {
+  const root = workspace.workspacePath
+  const snapshot = await tools.snapshotTree(workspace)
+  const outputs = roots.length > 0 ? await readOutputs(root, roots) : null
+  return snapshot && raceContents(await treeWithoutLoopFiles(root, snapshot.treeId), outputs)
 }
 
 /** The same text for the same files and named outputs. */

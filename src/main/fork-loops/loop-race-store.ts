@@ -172,6 +172,8 @@ export class LoopRaceStore {
       if (this.openRace(loopId)) {
         throw new LoopStoreError('loop_invalid_transition', "This loop's last race isn't finished.")
       }
+      // a request made against what the person saw before this race must not start another one
+      db.prepare('UPDATE loops SET action_revision = action_revision + 1 WHERE id = ?').run(loopId)
       db.prepare(
         `INSERT INTO loop_races (id, loop_id, revision, state, purpose, source, compare_with,
            config_json, wave, created_at) VALUES (?, ?, 0, 'requested', ?, ?, ?, ?, 1, ?)`
@@ -320,28 +322,10 @@ export class LoopRaceStore {
     ).map(toWorkspace)
   }
 
-  /**
-   * Checkpoints whose files a race still needs: all of an open one, and what a person can still
-   * compare or copy out of the last one.
-   */
-  wantedCheckpoints(loopId: string): Set<number> {
-    const races = this.list(loopId)
-    const wanted = new Set<number>()
-    for (const race of races) {
-      if (!isRaceOpen(race) && race !== races.at(-1)) {
-        continue
-      }
-      const named = [race.start?.checkpoint, race.selected, ...(race.report?.alternatives ?? [])]
-      const all = isRaceOpen(race)
-        ? this.workers(race.id).map(({ candidateSeq }) => candidateSeq)
-        : []
-      for (const seq of [...named, ...all]) {
-        if (typeof seq === 'number') {
-          wanted.add(seq)
-        }
-      }
-    }
-    return wanted
+  /** Checkpoints of the last race whose files a person can still compare, apply or copy out. */
+  wantedCheckpoints(loopId: string): number[] {
+    const last = this.list(loopId).at(-1)
+    return [last?.start?.checkpoint, ...(last?.report?.offered ?? [])].flatMap((seq) => seq ?? [])
   }
 
   /** The checkpoint a race's results are counted from; null for a checkpoint no race filed. */

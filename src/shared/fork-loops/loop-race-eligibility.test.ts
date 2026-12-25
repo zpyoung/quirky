@@ -38,7 +38,7 @@ const READY: RaceStartFacts = {
   loopState: 'paused',
   isCurrentRevision: true,
   hasOpenRace: false,
-  matchesFirstRace: null,
+  comparison: null,
   host: 'local',
   workspace: 'git-root',
   hasCommit: true,
@@ -49,6 +49,7 @@ const READY: RaceStartFacts = {
   unavailableAgents: [],
   budget: null
 }
+const comparison = { matchesFirstRace: true, hasOtherWaves: true, applies: false }
 const configured = (change: Partial<RaceStartFacts['config']>): Partial<RaceStartFacts> => ({
   config: { ...READY.config, ...change }
 })
@@ -62,7 +63,11 @@ describe('when a race may start', () => {
       'no cost cap and no cost share',
       configured({ caps: {}, race: raceOf(2, { workerCostUsd: null }) })
     ],
-    ['a second run with the same goal and machine', { matchesFirstRace: true }]
+    ['a second run with the same goal and machine', { comparison }],
+    [
+      'workers that leave a minute for the checks',
+      configured({ race: raceOf(4, { waves: 2, workerMinutes: 10, wallMinutes: 21 }) })
+    ]
   ])('allows %s', (_, change) => {
     expect(raceStartRefusal({ ...READY, ...change })).toBeNull()
   })
@@ -86,7 +91,13 @@ describe('when a race may start', () => {
     ['setup-policy-ask', { setupPolicy: 'ask' }],
     ['start-not-saved', { unsavedReason: 'video.mov is over 5 MB' }],
     ['outside-effects', { effects: [{ kind: 'commit' }, { kind: 'reported' }] }],
-    ['not-comparable', { matchesFirstRace: false }],
+    [
+      'time-too-short',
+      configured({ race: raceOf(4, { waves: 2, workerMinutes: 10, wallMinutes: 20 }) })
+    ],
+    ['not-comparable', { comparison: { ...comparison, matchesFirstRace: false } }],
+    ['comparison-waves', { comparison: { ...comparison, hasOtherWaves: false } }],
+    ['comparison-applies', { comparison: { ...comparison, applies: true } }],
     ['agent-not-eligible', { unavailableAgents: [{ agent: 'codex', reason: 'signed out' }] }],
     ['iterations', { budget: 'iterations-limit' }],
     ['concurrency', { budget: 'concurrency-limit' }],

@@ -93,6 +93,9 @@ describe('changing the limits of a loop', () => {
   it('drops the races of a loop made Standard, and counts a race as a raised limit', async () => {
     const { h, service } = createService({ config: adaptiveLoop() })
     h.deps.raceWorker = () => null
+    await expect(
+      service.edit('loop-1', { race: raceOf(3, { wallMinutes: 10 }) }, {}, DESKTOP)
+    ).rejects.toEqual(refusedWith('loop_config_unsupported'))
     await service.edit('loop-1', { race: raceOf(3) }, {}, DESKTOP)
     expect(h.ledger.events('loop-1').at(-1)?.detail).toContain('from 1 to 3')
     await expect(service.edit('loop-1', { race: raceOf(4) }, {}, OWN_AGENT)).rejects.toEqual(

@@ -24,12 +24,15 @@ export type RaceRefusalCode =
   | 'outside-effects'
   | 'concurrency'
   | 'share-missing'
+  | 'time-too-short'
   | 'no-room'
   | 'iterations'
   | 'agent-not-eligible'
   | 'race-open'
   | 'stale-revision'
   | 'not-comparable'
+  | 'comparison-applies'
+  | 'comparison-waves'
   /** Known only after one check worktree was made, so nothing here answers it. */
   | 'start-unmeasurable'
 
@@ -78,9 +81,12 @@ export function raceSettingsRefusal({
   if (budget?.maxConcurrency !== undefined && budget.maxConcurrency < race.approaches.length) {
     return refuse('concurrency', `${budget.maxConcurrency}`)
   }
-  return caps.maxCostUsd !== undefined && race.workerCostUsd === null
-    ? refuse('share-missing')
-    : null
+  if (caps.maxCostUsd !== undefined && race.workerCostUsd === null) {
+    return refuse('share-missing')
+  }
+  // with no time left after the last wave, no result of it could ever be checked
+  const workMinutes = race.waves * race.workerMinutes
+  return race.wallMinutes <= workMinutes ? refuse('time-too-short', `${workMinutes}`) : null
 }
 
 /** What the host sees right before a race, gathered before it creates or reserves anything. */
@@ -90,13 +96,19 @@ export type RaceStartFacts = {
   /** False when the loop changed since the person looked. */
   isCurrentRevision: boolean
   hasOpenRace: boolean
-  /** Null unless the race repeats another; then whether goal and machine are still that one's. */
-  matchesFirstRace: boolean | null
+  /** Null unless the race repeats another one. */
+  comparison: {
+    /** Whether that one can be repeated, and goal and machine are still its own. */
+    matchesFirstRace: boolean
+    hasOtherWaves: boolean
+    applies: boolean
+  } | null
   host: 'local' | 'remote'
   workspace: 'git-root' | 'git-subfolder' | 'folder'
   hasCommit: boolean
   submodules: readonly string[]
-  setupPolicy: SetupRunPolicy
+  /** Null without a repository. */
+  setupPolicy: SetupRunPolicy | null
   /** Why some of the start could not be saved, with the files; null when all of it was. */
   unsavedReason: string | null
   effects: readonly Pick<LoopExternalEffect, 'kind'>[]
@@ -106,7 +118,8 @@ export type RaceStartFacts = {
   budget: LoopBudgetRefusal | null
 }
 
-function budgetRefusal(refusal: LoopBudgetRefusal | null): RaceRefusal | null {
+/** What a refusal of the ledger means for a race. */
+export function raceBudgetProblem(refusal: LoopBudgetRefusal | null): RaceRefusal | null {
   switch (refusal) {
     case null:
       return null
@@ -162,13 +175,19 @@ export function raceStartRefusal(facts: RaceStartFacts): RaceRefusal | null {
   if (settled) {
     return settled
   }
-  if (facts.matchesFirstRace === false) {
+  if (facts.comparison?.applies) {
+    return refuse('comparison-applies')
+  }
+  if (facts.comparison?.matchesFirstRace === false) {
     return refuse('not-comparable')
+  }
+  if (facts.comparison?.hasOtherWaves === false) {
+    return refuse('comparison-waves')
   }
   const [unavailable] = facts.unavailableAgents
   return unavailable
     ? refuse('agent-not-eligible', `${unavailable.agent}: ${unavailable.reason}`)
-    : budgetRefusal(facts.budget)
+    : raceBudgetProblem(facts.budget)
 }
 
 const REFUSAL_TEXT: Record<RaceRefusalCode, string | ((detail: string) => string)> = {
@@ -201,6 +220,8 @@ const REFUSAL_TEXT: Record<RaceRefusalCode, string | ((detail: string) => string
       ? `The loop allows ${limit} at a time. Raise that limit or use fewer workers.`
       : 'Other work of this loop is still running, or it allows fewer workers at a time.',
   'share-missing': 'This loop has a cost cap. Set the cost per worker.',
+  'time-too-short': (minutes) =>
+    `The workers alone may take ${minutes} minutes. Give the whole race more, so results can be checked.`,
   'no-room': "What is left of the loop's budget doesn't cover every worker and the final check.",
   iterations: 'The loop has fewer iterations left than the race has workers.',
   'agent-not-eligible': (reason) => `An agent can't start here. ${reason}`,
@@ -208,6 +229,10 @@ const REFUSAL_TEXT: Record<RaceRefusalCode, string | ((detail: string) => string
   'stale-revision': 'The loop has changed since you looked. Check it and try again.',
   'not-comparable':
     "The goal or the machine has changed since the first race, so the two can't be compared.",
+  'comparison-applies':
+    "A race that repeats an earlier one starts from old files, so its result can't be applied.",
+  'comparison-waves':
+    'Choose a number of waves that splits the workers evenly and that the first race did not use.',
   'start-unmeasurable': (reason) => `Quirky couldn't measure the goal in a fresh copy: ${reason}`
 }
 

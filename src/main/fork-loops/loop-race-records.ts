@@ -59,8 +59,13 @@ export type RaceStart = z.infer<typeof RaceStartSchema>
 /** How the results compared when the race chose. Checkpoints are named by `seq`. */
 export const RaceReportSchema = z
   .object({
+    /** What the results came to: `choose` leaves it to a person, with `kept` nothing beat the start. */
+    kind: z.enum(['selected', 'choose', 'kept']),
     reason: z.string(),
-    alternatives: z.array(z.number()),
+    /** The result that came out best; it stays what it was when a person applies another one. */
+    picked: z.number().nullable(),
+    /** Every result a person may apply instead of keeping the files, `picked` included. */
+    offered: z.array(z.number()),
     /** Named by checkpoint, the start's included. */
     standings: z.record(
       z.string(),

@@ -2,7 +2,7 @@ import type {
   LoopCheckpointResults,
   LoopRestoreSelection
 } from '../../shared/fork-loops/loop-checkpoint-api'
-import type { LoopCaller } from './loop-caller'
+import type { LoopAgentPane, LoopCaller } from './loop-caller'
 import type { LoopCheckpointRecording } from './loop-checkpoint-recorder'
 import { LoopStoreError, type StoredLoop } from './loop-database'
 import type { LoopDriverRuntime } from './loop-driver-types'
@@ -21,6 +21,8 @@ export type LoopCheckpointControlsDeps = {
   /** Whether the loop's driver may still start or finish an iteration. */
   isDriving(loopId: string): boolean
   publish(loopId: string): void
+  /** Panes of the loop's race workers, which can't act for a person either. */
+  raceWorkers?(loopId: string): readonly LoopAgentPane[]
 }
 
 /** What a person can do with a loop's checkpoints: compare, choose, preview, copy out, restore or keep. */
@@ -139,7 +141,7 @@ export class LoopCheckpointControls {
     caller?: LoopCaller
   ): Promise<LoopCheckpointResults['choose']> {
     // on a Standard loop too: clearing would let go of files its owner chose under an earlier goal
-    assertNotOwnAgent({ loop: this.loop(loopId), caller, runtime: this.deps.runtime })
+    assertNotOwnAgent(this.guarded(this.loop(loopId), caller))
     await this.settling
     await this.deps.recording.checkpoints.choose(loopId, checkpoint, caller)
     this.deps.publish(loopId)
@@ -165,7 +167,7 @@ export class LoopCheckpointControls {
     caller?: LoopCaller
   ): Promise<LoopCheckpointResults['recordEffect']> {
     // an effect is part of what a person reads before they answer
-    assertMayResumeLoop({ loop: this.loop(loopId), caller, runtime: this.deps.runtime })
+    assertMayResumeLoop(this.guarded(this.loop(loopId), caller))
     const last = this.deps.loops.listIterations(loopId, { limit: 1 }).at(-1)
     return this.deps.recording.store.addEffect(loopId, {
       kind: 'reported',
@@ -205,11 +207,16 @@ export class LoopCheckpointControls {
     }
   }
 
+  private guarded(loop: StoredLoop, caller: LoopCaller | undefined) {
+    const { runtime, raceWorkers } = this.deps
+    return { loop, caller, runtime, raceWorkers: raceWorkers?.(loop.id) ?? [] }
+  }
+
   /** On a Standard loop its agent may do what a person can. */
   private assertForPerson(loopId: string, caller: LoopCaller | undefined): void {
     const loop = this.loop(loopId)
     if (loop.config.adaptive) {
-      assertNotOwnAgent({ loop, caller, runtime: this.deps.runtime })
+      assertNotOwnAgent(this.guarded(loop, caller))
     }
   }
 

@@ -59,15 +59,15 @@ async function setupResult(
   if (setupTrustMismatch) {
     return { failed: 'its setup commands are not the ones that were approved' }
   }
-  // commands nobody approved are skipped with nothing but a warning
+  // a repository set to skip its setup warns too, but commands nobody approved turn the request into `skip`
+  if (setupReceipt?.state === 'skipped' && setupReceipt.requested !== 'skip') {
+    return { ready: 'off' }
+  }
   if (warning) {
     return { failed: warning }
   }
   if (!setupReceipt || setupReceipt.state === 'not_configured') {
     return { ready: 'none' }
-  }
-  if (setupReceipt.state === 'skipped') {
-    return { ready: 'off' }
   }
   if (setupReceipt.state !== 'running' || !setupReceipt.terminalHandle) {
     return { failed: 'its setup script could not be followed to its end' }

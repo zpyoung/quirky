@@ -16,7 +16,7 @@ afterEach(() => {
 })
 
 /** A loop that measured each of `scores`, then saved `rows` results of a race that has ended. */
-async function loopWithRace(scores: readonly number[], rows: number) {
+async function loopWithRace(scores: readonly number[], rows: number, hasEnded = true) {
   const workspace = createWorkspace('git', { 'score.txt': '100\n', 'valid.txt': 'yes\n' })
   const h = createCheckpointHarness({
     workspace,
@@ -46,7 +46,9 @@ async function loopWithRace(scores: readonly number[], rows: number) {
     saved.push(seq)
   }
   workspace.remove('raced.txt')
-  races.move(race, 'kept')
+  if (hasEnded) {
+    races.move(race, 'kept')
+  }
   await checkpoints.releaseUnwanted(LOOP)
   return { h, workspace, saved }
 }
@@ -61,6 +63,12 @@ describe('the checkpoints of a loop that raced', () => {
     expect(checkpoints.map(({ recovery }) => recovery.state)).toEqual(checkpoints.map(() => 'full'))
     expect(checkpoints.length).toBeGreaterThan(3)
     await expect(h.checkpoints.preview(LOOP, saved[0] ?? 0)).rejects.toThrow('cannot be restored')
+  })
+
+  it('keeps what a running race filed, even before the race has named it', async () => {
+    const { h, saved } = await loopWithRace([90], 2, false)
+    const kept = saved.map((seq) => h.recording.store.get(LOOP, seq)?.releasedAt)
+    expect(kept).toEqual([null, null])
   })
 
   it('goes on from its own last result, and never applies a race result the ordinary way', async () => {

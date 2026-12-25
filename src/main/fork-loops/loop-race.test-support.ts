@@ -199,6 +199,8 @@ export function createRaceWorld(options: {
     /** Lanes whose agent nobody sees end. */
     unseenLanes: new Set<number>(),
     setupPolicy: 'run-by-default' as SetupRunPolicy,
+    /** The loop's workspace is a folder, which no repository settings are known for. */
+    isFolder: false,
     config: {
       done: {},
       adaptive: improve,
@@ -227,7 +229,7 @@ const targetsOf = (world: RaceWorld, worktreeId: string): LoopTargets => {
     executionHostId: 'local',
     check: { type: 'local', cwd: root },
     workspace: {
-      kind: 'git',
+      kind: world.isFolder ? 'folder' : 'git',
       workspacePath: root,
       fs: createLocalLoopFilesystem(),
       runGit: (args, gitOptions) =>
@@ -322,6 +324,7 @@ export function connect(
       }
       return {
         worktree: { id, path, git: { head } },
+        ...(world.setup && isSkipped ? { warning: 'setup hook skipped; pass --setup run' } : {}),
         setupReceipt: {
           requested: 'inherit',
           hookFound: world.setup !== undefined,
@@ -446,7 +449,12 @@ export function connect(
       targets
     }),
     targets,
-    setupPolicy: () => world.setupPolicy,
+    setupPolicy: (worktreeId) => {
+      if (world.isFolder) {
+        throw new Error(`no repository of ${worktreeId}`)
+      }
+      return world.setupPolicy
+    },
     ...(meterFor ? { meterFor } : {}),
     changed: () => undefined,
     now,

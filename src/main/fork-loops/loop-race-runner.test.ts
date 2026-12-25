@@ -177,7 +177,7 @@ describe('a race of competing approaches', () => {
     })
     const host = connect(world)
     const race = await host.race()
-    expect(race).toMatchObject({ state: 'kept', selected: null })
+    expect(race).toMatchObject({ state: 'kept', reason: 'Nothing beat the start.', selected: null })
     expect(host.workers(race.id).map(({ state }) => state)).toEqual([
       'checked',
       'checked',
@@ -251,6 +251,52 @@ describe('a race of competing approaches', () => {
     expect(world.workspace.read('score.txt')).toBe('60\n')
   })
 
+  it('races in a repository that skips its setup', async () => {
+    const world = createRaceWorld({
+      files: FILES,
+      scripts: [scores(50), scores(60)],
+      config: { adaptive: scoring },
+      setup: () => undefined
+    })
+    world.setupPolicy = 'skip-by-default'
+    expect((await connect(world).race()).state).toBe('applied')
+  })
+
+  it('does not call the start unbeaten when no result could be checked', async () => {
+    const world = createRaceWorld({
+      files: FILES,
+      scripts: [scores(50), scores(60)],
+      config: { adaptive: scoring },
+      setup: () => undefined
+    })
+    world.scripts[0] = (hands) => {
+      hands.write('score.txt', '50\n')
+      // the results get no setup, so they can't be checked the way the start was
+      world.setupPolicy = 'skip-by-default'
+    }
+    world.scripts[1] = world.scripts[0]
+    const host = connect(world)
+    const race = await host.race()
+    expect(host.workers(race.id)[0]?.state).toBe('unverified')
+    expect(race).toMatchObject({
+      state: 'kept',
+      reason: 'No worker left a result that could be checked.'
+    })
+  })
+
+  it('tells a person in words what of the start it could not measure', async () => {
+    const world = createRaceWorld({
+      files: FILES,
+      scripts: [scores(50), scores(60)],
+      config: { adaptive: scoring }
+    })
+    world.onCheck = (_command, root) => filesIn(root).write('src/app.ts', 'rewritten by a check\n')
+    expect(await connect(world).race()).toMatchObject({
+      state: 'failed',
+      reason: "Quirky couldn't measure the goal in a fresh copy: its files couldn't be identified"
+    })
+  })
+
   it('goes on without a worker that never started or whose end nobody saw', async () => {
     const world = createRaceWorld({
       files: FILES,
@@ -279,6 +325,7 @@ describe('a race of competing approaches', () => {
     // what never started costs nothing; what may still run has no price yet
     expect(view?.workers.map(({ cost }) => cost.usd)).toEqual([0, 0.25, 0.25])
     expect(view?.workers[1]?.cost.quality).toBe('partial')
+    expect(view?.gain?.spentUsd).toBeNull()
     expect(view?.workers.map(({ opId }) => host.races.worker(opId)?.isOver)).toEqual([
       undefined,
       false,
@@ -334,24 +381,6 @@ describe('a race of competing approaches', () => {
       first?.candidateSeq,
       first?.candidateSeq
     ])
-  })
-
-  it('repeats a race one at a time from the same start and applies nothing', async () => {
-    const world = createRaceWorld({
-      files: FILES,
-      scripts: [scores(60), scores(80)],
-      config: { adaptive: scoring }
-    })
-    const host = connect(world)
-    const first = await host.race()
-    const again = await host.start({ purpose: 'compare', compareWith: first.id, waves: 2 })
-    const compared = await host.drive(again.id)
-    expect(compared).toMatchObject({
-      state: 'compared',
-      start: { checkpoint: first.start?.checkpoint }
-    })
-    expect(host.applied()).toHaveLength(1)
-    expect(world.workspace.read('score.txt')).toBe('60\n')
   })
 
   it('refuses before it makes or holds anything when the budget does not cover every worker', async () => {

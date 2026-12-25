@@ -30,7 +30,7 @@ import type { LoopEvidenceTools, LoopTargets } from './loop-driver-types'
 import { manifestDigest } from './loop-output-files'
 import { isLoopFile } from './loop-iteration-evidence'
 import type { LoopWorkspaceTarget } from './loop-notes-file'
-import { raceOfScope } from './loop-race-records'
+import { raceOfScope, raceScope } from './loop-race-records'
 import type { LoopRaceStore } from './loop-race-store'
 import { treeDiffOf } from './loop-restore-plan'
 import type { LoopStore } from './loop-store'
@@ -46,7 +46,7 @@ export type LoopCheckpointsDeps = {
   artifacts: LoopArtifactStore
   tools: Pick<LoopEvidenceTools, 'snapshotTree' | 'diffTrees'>
   targets(worktreeId: string): Promise<LoopTargets>
-  races?: Pick<LoopRaceStore, 'startOf' | 'wantedCheckpoints'>
+  races?: Pick<LoopRaceStore, 'startOf' | 'openRace' | 'wantedCheckpoints'>
   /** Whether everything the loop spent is known; absent means nobody can say. */
   spendingIsKnown?(loop: StoredLoop): boolean
   now(): number
@@ -433,10 +433,15 @@ export class LoopCheckpoints {
     if (!loop) {
       return
     }
-    const rows = ownRows(this.deps.store.list(loop.id))
+    const all = this.deps.store.list(loop.id)
+    const rows = ownRows(all)
     const current = rows.filter((row) => row.objectiveRevision === loop.objective?.revision)
+    // by scope, because files are filed before their race can name them
+    const racing = this.deps.races?.openRace(loop.id)
+    const ofOpenRace = racing ? all.filter(({ scope }) => scope === raceScope(racing.id)) : []
     const keep = new Set([
       ...rows.slice(-RECENT_CHECKPOINTS_KEPT).map(({ seq }) => seq),
+      ...ofOpenRace.map(({ seq }) => seq),
       ...this.results.wantedCheckpoints(loop),
       ...(this.deps.races?.wantedCheckpoints(loop.id) ?? [])
     ])

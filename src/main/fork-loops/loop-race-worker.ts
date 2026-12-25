@@ -287,7 +287,7 @@ export class RaceWorkerRun {
       this.deps.workspaces.keep(marker, reason)
       return
     }
-    await this.deps.workspaces.closeMarked(loop, race.id, marker)
+    await this.deps.workspaces.closeMarked(loop, race.id, marker, this.worker.contents)
   }
 
   private async readResult({ workspace }: LoopTargets) {
