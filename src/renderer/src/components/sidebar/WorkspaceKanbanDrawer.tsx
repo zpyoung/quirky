@@ -18,7 +18,7 @@ import { getWorktreeHostIdentity } from '../../../../shared/worktree/host-qualif
 import WorkspaceKanbanDrawerView from './WorkspaceKanbanDrawerView'
 import { useWorkspaceKanbanBoardProjection } from './use-workspace-kanban-board-projection'
 import { useSidebarWorktreeFilters } from './worktree-list/listing/use-filters'
-import { useInheritedTagIndex } from './worktree-tags/inherited-tag-index'
+import { useInheritedTagIndex } from './worktree-tags/use-inherited-tag-index'
 import { countFilterLineRows } from './workspace-views/filter-line-counts'
 import { useWorkspaceKanbanNativeDrag } from './use-workspace-kanban-native-drag'
 import { useWorkspaceKanbanRenderLifecycle } from './use-workspace-kanban-render-lifecycle'
