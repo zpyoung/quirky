@@ -26,7 +26,7 @@ export function requirementCoverageLines(requirements: ObjectiveDetailRequiremen
     lines.push(
       requirements.complete
         ? 'Planning coverage: every required requirement has a task'
-        : `Planning coverage: INCOMPLETE, uncovered ${[...requirements.uncoveredIds, ...requirements.outdatedIds.map((id) => `${id} (outdated)`)].join(', ')}`
+        : `Planning coverage: INCOMPLETE, uncovered ${requirements.uncoveredIds.map((id) => (requirements.outdatedIds.includes(id) ? `${id} (outdated)` : id)).join(', ')}`
     )
   }
   if (requirements.sourceChanged) {

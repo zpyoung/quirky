@@ -76,7 +76,7 @@ afterEach(() => {
 
 describe('ObjectiveRequirements', () => {
   it('names the requirement no task is planned for', () => {
-    const text = render(INCOMPLETE)
+    const text = render({ ...INCOMPLETE, outdatedIds: ['R2'] })
     expect(container.querySelector('[role="status"]')?.textContent).toBe(
       'No current task is planned for R2.'
     )

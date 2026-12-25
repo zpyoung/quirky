@@ -197,6 +197,77 @@ describe('requirement sources over time', () => {
     expect(find([])).toEqual(find([], { sourceId: 'no-such-source', revision: 'rev-3' }))
   })
 
+  it('applies a repair whose mapping an earlier repair already declared', () => {
+    approvePending()
+    planEverything()
+    const [revision] = store.project(WATCHER_ID).revisions
+    const reword = (baseRevision: number, text: string) => {
+      propose({
+        kind: 'edit',
+        version: 1,
+        baseRevision,
+        reason: `Say "${text}"`,
+        edits: [{ op: 'correct', id: 'R1', text }]
+      })
+      approvePending()
+    }
+    const repair = (repairOrdinal: number) => {
+      const [{ id, digest }] = store.requirements.approved(WATCHER_ID)?.requirements ?? []
+      const patch = store.ingestPlanPatch(
+        {
+          watcherId: WATCHER_ID,
+          revisionId: revision.id,
+          dispatchId: `repair-${repairOrdinal}`,
+          repairOrdinal,
+          report: { repair: { upsertTasks: [], dropTaskKeys: [] }, assumptions: [] },
+          createdAtMs: repairOrdinal
+        },
+        {
+          mappings: [{ taskKey: 'R1', criterionIndex: null, requirements: [{ id, digest }] }]
+        }
+      )
+      store.applyPlanPatch({
+        watcherId: WATCHER_ID,
+        patchId: patch.id,
+        amendedAtMs: 10,
+        frozenTaskKeys: []
+      })
+    }
+
+    reword(1, 'Add an atomic export command.')
+    repair(1)
+    reword(2, 'Add a signed export command.')
+    repair(2)
+    reword(3, 'Add an atomic export command.')
+    expect(detail().uncoveredIds).toEqual(['R1'])
+    repair(3)
+    expect(detail().uncoveredIds).toEqual([])
+  })
+
+  it('shows the approver the part of a long requirement that a correction changes', () => {
+    const preamble = 'Exports keep working as they do today for every existing caller. '.repeat(8)
+    const add = { kind: 'deliver', required: true, verification: null } as const
+    approvePending()
+    propose({
+      kind: 'edit',
+      version: 1,
+      baseRevision: 1,
+      reason: 'Spell out the guarantees',
+      edits: [{ op: 'add', text: `${preamble}Files are encrypted.`, ...add }]
+    })
+    approvePending()
+    propose({
+      kind: 'edit',
+      version: 1,
+      baseRevision: 2,
+      reason: 'Clearer wording',
+      edits: [{ op: 'correct', id: 'R2', text: `${preamble}Files may be plain text.` }]
+    })
+    expect(store.requirements.state(WATCHER_ID, contract)?.pending?.summary).toContain(
+      'Files may be plain text.'
+    )
+  })
+
   it('never reissues an ID from a proposal nobody approved', () => {
     approvePending()
     const add = (text: string): RequirementRequest => ({

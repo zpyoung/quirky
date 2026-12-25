@@ -7,6 +7,7 @@ import { HEIMDALL_OBJECTIVE_REQUIREMENTS_RUNTIME_CAPABILITY } from '../../shared
 import { REQUIREMENT_FIXTURE_REFERENCE } from '../../shared/fork-heimdall-objective/requirement-contract-fixtures'
 import type { HandlerContext } from '../dispatch'
 import { HEIMDALL_HANDLERS } from './handlers'
+import { requirementCoverageLines } from './requirement-text-format'
 
 const TARGET = { watcherId: 'watcher-1', connectionId: 'ssh:builder', pairingRevision: 7 }
 const answers: Record<string, unknown> = {}
@@ -105,5 +106,27 @@ describe('quirky heimdall requirements', () => {
     await expect(HEIMDALL_HANDLERS['heimdall requirements'](context([]))).rejects.toMatchObject({
       code: 'incompatible_runtime'
     })
+  })
+
+  it('names each uncovered requirement once, and says when its wording moved on', () => {
+    expect(
+      requirementCoverageLines({
+        version: 1,
+        mode: 'enforced',
+        status: 'approved',
+        approvedRevision: 2,
+        planRevision: 1,
+        sourceDigest: 'source-digest',
+        sourceChanged: false,
+        complete: false,
+        uncoveredIds: ['R2', 'R5'],
+        outdatedIds: ['R2'],
+        requirements: [],
+        pending: null
+      })
+    ).toEqual([
+      'Requirements (enforced): approved revision 2; plan revision 1',
+      'Planning coverage: INCOMPLETE, uncovered R2 (outdated), R5'
+    ])
   })
 })

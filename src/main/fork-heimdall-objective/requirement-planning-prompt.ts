@@ -4,7 +4,7 @@ import {
   type RequirementRevision
 } from '../../shared/fork-heimdall-objective/requirement-contract'
 
-/** Keeps a full scope well inside the worker-start limit; the whole brief is already in the prompt. */
+/** Keeps a full scope well inside the worker-start limit. */
 const PROMPT_REQUIREMENT_TEXT_MAX_CHARS = 2_000
 
 export type RequirementPlanningContext = {
@@ -22,7 +22,10 @@ export function requirementPlanningSections({
     id,
     kind,
     required,
-    text: text.slice(0, PROMPT_REQUIREMENT_TEXT_MAX_CHARS),
+    text:
+      text.length > PROMPT_REQUIREMENT_TEXT_MAX_CHARS
+        ? `${text.slice(0, PROMPT_REQUIREMENT_TEXT_MAX_CHARS)}… [cut; read the rest with: quirky heimdall requirements ${approved.objectiveId}]`
+        : text,
     ...(verification === null ? {} : { verification })
   }))
   return [

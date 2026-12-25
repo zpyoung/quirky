@@ -25,7 +25,6 @@ function requirementNotices(requirements: ObjectiveDetailRequirements): string[]
       )
     ]
   }
-  const uncovered = [...requirements.uncoveredIds, ...requirements.outdatedIds]
   return [
     ...(requirements.pending
       ? [
@@ -48,12 +47,12 @@ function requirementNotices(requirements: ObjectiveDetailRequirements): string[]
           )
         ]
       : []),
-    ...(requirements.planRevision !== null && uncovered.length > 0
+    ...(requirements.planRevision !== null && requirements.uncoveredIds.length > 0
       ? [
           translate(
             'fork.heimdallObjective.requirements.incomplete',
             'No current task is planned for {{ids}}.',
-            { ids: uncovered.join(', ') }
+            { ids: requirements.uncoveredIds.join(', ') }
           )
         ]
       : [])

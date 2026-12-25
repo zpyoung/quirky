@@ -27,7 +27,7 @@ export type IngestPlanPatchArgs = {
   report: PlannerRepairReport
   createdAtMs: number
   rejection?: string
-  /** Part of the patch's identity: two repairs can differ in nothing but what they map. */
+  /** Makes the digest unique to its dispatch: applying an equal later mapping is not a replay. */
   requirementMappings?: readonly RequirementMapping[]
 }
 
@@ -129,7 +129,7 @@ export function ingestPlanPatch(
   const digest = objectiveResultDigest(
     args.requirementMappings === undefined
       ? report
-      : { report, requirements: args.requirementMappings }
+      : { report, requirements: args.requirementMappings, dispatchId: args.dispatchId }
   )
   const id = naturalId('objective_plan_patch', args.watcherId, args.dispatchId)
   const status: ObjectivePlanPatchStatus = args.rejection === undefined ? 'pending' : 'rejected'

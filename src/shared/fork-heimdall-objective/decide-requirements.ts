@@ -74,3 +74,31 @@ export function owedRequirementIds(
     state.targets.find((target) => target.kind === kind && target.id === id)?.uncoveredIds ?? []
   )
 }
+
+/**
+ * Owed IDs nobody has decided about yet. Approving a plan that names its gaps lets that plan run, so
+ * only a gap that opened since then goes back to the planner. Landing still counts every owed ID.
+ */
+export function unacceptedRequirementIds(
+  world: Pick<ObjectiveWorld, 'requirements'>,
+  ledger: WatcherLedger,
+  attempts: readonly ObjectiveAttempt[],
+  revisionId: string
+): readonly string[] {
+  const owedIds = owedRequirementIds(world, 'revision', revisionId)
+  if (owedIds.length === 0) {
+    return owedIds
+  }
+  const decision = attempts.findLast(
+    ({ attempt, action }) =>
+      (action.kind === 'approve-requirements' ||
+        ((action.kind === 'activate-plan' || action.kind === 'apply-plan-patch') &&
+          action.revisionId === revisionId)) &&
+      objectiveAttemptDisposition(attempt, ledger) === 'landed'
+  )?.action
+  const acceptedIds =
+    decision?.kind === 'activate-plan' || decision?.kind === 'apply-plan-patch'
+      ? (decision.uncoveredRequirementIds ?? [])
+      : []
+  return owedIds.filter((id) => !acceptedIds.includes(id))
+}

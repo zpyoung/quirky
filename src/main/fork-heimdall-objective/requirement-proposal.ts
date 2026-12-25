@@ -23,6 +23,8 @@ import {
 import { objectiveResultDigest } from './execution-context'
 import { readRequirementSourceItems } from './requirement-source-items'
 
+const SUMMARY_UNCAPTURED_MAX = 5
+
 type SourceRequest = Extract<RequirementRequest, { kind: 'source' }>
 type EditRequest = Extract<RequirementRequest, { kind: 'edit' }>
 type SourceText = SourceRequest['source'] & { text: string }
@@ -58,6 +60,18 @@ export function requirementExcerpt(text: string): string {
   return line.length > REQUIREMENT_EXCERPT_MAX_LENGTH
     ? `${line.slice(0, REQUIREMENT_EXCERPT_MAX_LENGTH - 1)}…`
     : line
+}
+
+/** Starts at the first change when the two excerpts would otherwise read the same. */
+function correctedExcerpt(before: string, after: string): string {
+  if (before === after || requirementExcerpt(before) !== requirementExcerpt(after)) {
+    return requirementExcerpt(after)
+  }
+  let changedAt = 0
+  while (before[changedAt] === after[changedAt]) {
+    changedAt += 1
+  }
+  return requirementExcerpt(`… ${after.slice(Math.max(0, changedAt - 80))}`)
 }
 
 /** The enrolled texts requirements are first derived from. */
@@ -374,14 +388,26 @@ export function proposeRequirementChange(args: {
   return proposal
 }
 
+function uncapturedPassages(uncaptured: readonly UncapturedSource[]): string {
+  const named = uncaptured
+    .slice(0, SUMMARY_UNCAPTURED_MAX)
+    .map(
+      ({ sourceId, range }) => `${sourceId.slice(0, 80)} lines ${range.startLine}-${range.endLine}`
+    )
+  const rest = uncaptured.length - named.length
+  return [...named, ...(rest > 0 ? [`${rest} more`] : [])].join(', ')
+}
+
 /** What the approver reads: every change with its wording, cut at the end when the scope is long. */
 export function summarizeRequirementProposal(
   proposal: RequirementProposal,
   previous: readonly ObjectiveRequirement[]
 ): string {
-  const texts = new Map(
-    [...previous, ...proposal.requirements].map(({ id, text }) => [id, requirementExcerpt(text)])
-  )
+  const texts = new Map(previous.map(({ id, text }) => [id, requirementExcerpt(text)]))
+  const previousTexts = new Map(previous.map(({ id, text }) => [id, text]))
+  for (const { id, text } of proposal.requirements) {
+    texts.set(id, correctedExcerpt(previousTexts.get(id) ?? text, text))
+  }
   const initial = proposal.baseRevision === 0
   const unchangedIds = proposal.changes
     .filter((change) => change.kind === 'relinked')
@@ -405,7 +431,7 @@ export function summarizeRequirementProposal(
       : []),
     ...(unchangedIds.length > 0 ? [`source updated only: ${unchangedIds.join(', ')}`] : []),
     ...(proposal.uncaptured.length > 0
-      ? [`${proposal.uncaptured.length} source passages not captured`]
+      ? [`not captured from the source: ${uncapturedPassages(proposal.uncaptured)}`]
       : [])
   ].join('; ')
   const summary = [header, ...lines].join('\n').trim()

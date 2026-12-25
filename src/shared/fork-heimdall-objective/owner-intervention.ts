@@ -150,9 +150,7 @@ export function describeObjectiveInterventions(): string {
     '{"kind":"amend-plan","revisionId":"...","patch":{...},"attestation":"..."} — correct the' +
       ' approved revision in place via a RevisionAmendmentPatch.' +
       ` revisionId, patch.digest and each patch.dropTaskKeys entry have max ${codeUnits(OWNER_INTERVENTION_ID_MAX_LENGTH)}; patch.attestation and attestation each max ${codeUnits(OWNER_INTERVENTION_TEXT_MAX_LENGTH)}. patch.upsertTasks and patch.dropTaskKeys each have max ${OBJECTIVE_PLAN_MAX_TASKS} entries.` +
-      ` Each upsert task uses taskKey max ${codeUnits(OBJECTIVE_TASK_KEY_MAX_LENGTH)}, title max ${codeUnits(OBJECTIVE_TASK_TITLE_MAX_LENGTH)}, spec max ${codeUnits(OBJECTIVE_TASK_SPEC_MAX_LENGTH)}, deps max ${OBJECTIVE_PLAN_MAX_TASKS}, criteria max ${OBJECTIVE_TASK_MAX_CRITERIA}, criterion body max ${codeUnits(OBJECTIVE_CRITERION_BODY_MAX_LENGTH)}, checkCommand max ${codeUnits(OBJECTIVE_CHECK_COMMAND_MAX_LENGTH)}, and declaredPaths max ${OBJECTIVE_REPORT_MAX_FILES} with each path max ${codeUnits(OBJECTIVE_PATH_MAX_LENGTH)}.` +
-      ' When the objective tracks requirements, add "requirements":{"version":1,"approvedRevision":n,"mappings":[{"taskKey":"...","requirementIds":["R1"]}]}' +
-      ' to map the amended tasks; an enforced run refuses an amendment that leaves a planned requirement without a task.',
+      ` Each upsert task uses taskKey max ${codeUnits(OBJECTIVE_TASK_KEY_MAX_LENGTH)}, title max ${codeUnits(OBJECTIVE_TASK_TITLE_MAX_LENGTH)}, spec max ${codeUnits(OBJECTIVE_TASK_SPEC_MAX_LENGTH)}, deps max ${OBJECTIVE_PLAN_MAX_TASKS}, criteria max ${OBJECTIVE_TASK_MAX_CRITERIA}, criterion body max ${codeUnits(OBJECTIVE_CRITERION_BODY_MAX_LENGTH)}, checkCommand max ${codeUnits(OBJECTIVE_CHECK_COMMAND_MAX_LENGTH)}, and declaredPaths max ${OBJECTIVE_REPORT_MAX_FILES} with each path max ${codeUnits(OBJECTIVE_PATH_MAX_LENGTH)}.`,
     '{"kind":"dispatch-planner","guidance":"..."} — replan now, with guidance for the planner.' +
       ` guidance has max ${codeUnits(OWNER_INTERVENTION_TEXT_MAX_LENGTH)}.`,
     '{"kind":"skip-stage","stage":"reviewer|integrator|checks|<landing rung>","criterionId":"...",' +

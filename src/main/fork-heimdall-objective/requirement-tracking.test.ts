@@ -187,6 +187,92 @@ describe('objective requirement tracking on the host', () => {
     expect(host.dispatched.some(({ action }) => action.kind === 'dispatch-node')).toBe(false)
   })
 
+  it('runs a plan approved with a known gap, and holds its landing until the scope is decided', async () => {
+    const host = await trackingHost({
+      workspace: 'folder',
+      contract: {
+        objectiveText: REQUIREMENT_FIXTURE_BRIEF,
+        requirements: { version: 1, mode: 'enforced' }
+      },
+      answer: cooperativeWorkers({
+        plan: REQUIREMENT_FIXTURE_INCOMPLETE_MAPPING,
+        repair: REQUIREMENT_FIXTURE_INCOMPLETE_MAPPING
+      })
+    })
+    await approveNext(host)
+    host.approve((await host.run()).action)
+    host.restart()
+
+    expect((await host.run()).held).toBe('requirements-uncovered')
+    expect(host.detail().nodes.filter((node) => node.state === 'succeeded')).toHaveLength(3)
+    expect(host.detail().landing).toEqual([])
+    expect(host.dispatched.filter(({ action }) => action.kind === 'dispatch-planner')).toHaveLength(
+      2
+    )
+
+    request(host, {
+      kind: 'edit',
+      version: 1,
+      baseRevision: 1,
+      reason: 'Import checks move to another objective',
+      edits: [{ op: 'correct', id: 'R4', required: false }]
+    })
+    await approveNext(host)
+    await host.run()
+    expect(host.detail().landing).toHaveLength(1)
+  })
+
+  it('returns an incomplete repair once, then applies the corrected one', async () => {
+    const answers: PlannerAnswers = {
+      plan: COMPLETE_MAPPING,
+      repair: requirementMapping(2, { json: ['R2'], rows: ['R3'] })
+    }
+    const cooperative = cooperativeWorkers(answers)
+    const host = await trackingHost({
+      workspace: 'folder',
+      contract: {
+        objectiveText: REQUIREMENT_FIXTURE_BRIEF,
+        requirements: { version: 1, mode: 'enforced' }
+      },
+      answer: (action, prompt) => {
+        const report = cooperative(action, prompt)
+        if (action.kind === 'dispatch-planner' && action.plannerMode === 'repair') {
+          answers.repair = requirementMapping(2, { rows: ['R3', 'R5'] })
+        }
+        return report
+      }
+    })
+    await approveNext(host)
+    while (host.detail().revisions.at(-1)?.status !== 'approved') {
+      expect((await host.tick()).held).toBeUndefined()
+    }
+    request(host, {
+      kind: 'edit',
+      version: 1,
+      baseRevision: 1,
+      reason: 'Exports must not leave partial files',
+      edits: [
+        {
+          op: 'add',
+          text: 'Exports are atomic.',
+          kind: 'deliver',
+          required: true,
+          verification: null
+        }
+      ]
+    })
+    await approveNext(host)
+    await host.run()
+
+    expect(requirementsOf(host)).toMatchObject({ complete: true, approvedRevision: 2 })
+    expect(host.detail().landing).toHaveLength(1)
+    const repairs = host.dispatched.filter(
+      ({ action }) => action.kind === 'dispatch-planner' && action.plannerMode === 'repair'
+    )
+    expect(repairs).toHaveLength(2)
+    expect(repairs[1].prompt).toContain('No task is mapped to required R5.')
+  })
+
   it('gives a corrected plan a full review, because no reviewer read the one it replaces', async () => {
     const answers: PlannerAnswers = { plan: REQUIREMENT_FIXTURE_INCOMPLETE_MAPPING }
     const cooperative = cooperativeWorkers(answers)
@@ -243,6 +329,9 @@ describe('objective requirement tracking on the host', () => {
       answer: cooperativeWorkers({ plan: COMPLETE_MAPPING })
     })
     const { action: first } = await host.run()
+    expect(first).toMatchObject({
+      summary: expect.stringContaining('not captured from the source: objective-text lines 1-1')
+    })
     request(host, {
       kind: 'edit',
       version: 1,

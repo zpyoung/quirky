@@ -982,7 +982,9 @@ evidence that the task met the requirement.
 **Approving scope.** Before any planning, the owning host splits the brief and any imported plan into
 requirements and opens an `approve-requirements` escalation. It always needs an explicit
 `heimdall approve`, even when `plan` is `on`, and it applies to that exact proposal: a changed
-proposal, base revision or digest makes an older approval stale. An open proposal holds planning.
+proposal, base revision or digest makes an older approval stale. An open proposal holds the run until
+someone approves or withdraws it, or, in advisory mode with `plan` off, is only shown. Once an objective
+has recorded its first landing step, a proposal no longer opens an approval and the approved scope stands.
 An approval creates an immutable revision with its predecessor, sources and digests, reason and
 approval event. The event is the actor: Heimdall's approval command carries no person identity.
 
@@ -1011,13 +1013,19 @@ that the enrolled text differs.
 
 **Mapping the plan.** The planner is given the approved requirements and declares, beside its plan,
 which task or criterion serves which ID. Repairs and owner amendments do the same, and unchanged tasks
-keep their mappings. An unknown or retired ID, or a mapping against an older approval, rejects the
-report. A repair can add mappings alone, without touching a frozen task.
+keep their mappings. An ID or revision that was never approved rejects the report. A plan written
+against an older approval, because scope changed while it was in progress, is read against that
+approval: a requirement reworded since then counts as outdated, not covered. A repair can add mappings
+alone, without touching a frozen task.
 
 | Mode       | An approved requirement has no task                                                                                                                        |
 | ---------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `advisory` | reported in the detail and CLI; nothing is held                                                                                                            |
 | `enforced` | the plan goes back to the planner once through plan review, then waits for a decision that names the uncovered IDs; landing holds `requirements-uncovered` |
+
+Approving a plan that names uncovered IDs lets its tasks run with that gap. It does not change the
+approved scope, so landing still holds until a repair or amendment covers them or a scope change is
+approved. A later scope approval sends any remaining gap back to the planner.
 
 **Unsupported.** A host that does not know the contract version, or opened the objective database
 read-only, reports `unsupported` and never reports coverage. An enforced run holds with

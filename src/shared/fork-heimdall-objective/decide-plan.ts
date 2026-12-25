@@ -12,7 +12,7 @@ import {
 } from './decision-context'
 import { decidePlannerAction } from './decide-planner'
 import { decideObjectivePlanReviewGate } from './decide-plan-review'
-import { owedRequirementIds } from './decide-requirements'
+import { unacceptedRequirementIds } from './decide-requirements'
 import { objectivePlanFailedDeviation } from './deviation-context'
 import type {
   ObjectivePendingReport,
@@ -118,7 +118,10 @@ export function decideObjectivePlan(
         reports,
         approved
       )
-      if (application || owedRequirementIds(snapshot.world, 'revision', approved.id).length === 0) {
+      if (
+        application ||
+        unacceptedRequirementIds(snapshot.world, ledger, attempts, approved.id).length === 0
+      ) {
         return application
       }
       return decidePlannerAction(
