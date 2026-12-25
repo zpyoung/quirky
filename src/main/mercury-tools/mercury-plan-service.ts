@@ -248,11 +248,10 @@ export class MercuryPlanService {
     }
   }
 
+  /** Stops waiting on holds and leaves their cards open for the next `resume`. */
   close(): void {
     this.closed = true
-    for (const controller of this.waits.values()) {
-      controller.abort()
-    }
+    // aborting would cancel each card, and resume would then read that cancel as your rejection
     this.waits.clear()
   }
 
