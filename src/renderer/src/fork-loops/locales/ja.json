@@ -283,7 +283,7 @@
         "vetoed": "変更なし: {{reason}}。",
         "followed": "ループはこの助言に従いました。",
         "costUnknown": "助言の費用: 不明",
-        "cost": "助言の費用: ${{usd}}",
+        "cost": "助言の費用: {{amount}}",
         "action": {
           "continue": "続ける",
           "reset": "新しいセッションでやり直す",

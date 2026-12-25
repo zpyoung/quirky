@@ -283,7 +283,7 @@
         "vetoed": "未做更改：{{reason}}。",
         "followed": "循环遵循了此建议。",
         "costUnknown": "建议费用：未知",
-        "cost": "建议费用：${{usd}}",
+        "cost": "建议费用：{{amount}}",
         "action": {
           "continue": "继续",
           "reset": "在新会话中重新开始",

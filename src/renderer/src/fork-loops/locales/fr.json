@@ -283,7 +283,7 @@
         "vetoed": "Rien n’a changé : {{reason}}.",
         "followed": "La boucle a suivi ce conseil.",
         "costUnknown": "Coût du conseil : inconnu",
-        "cost": "Coût du conseil : ${{usd}}",
+        "cost": "Coût du conseil : {{amount}}",
         "action": {
           "continue": "Continuer",
           "reset": "Recommencer dans une nouvelle session",

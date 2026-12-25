@@ -283,7 +283,7 @@
         "vetoed": "Nothing changed: {{reason}}.",
         "followed": "The loop followed this advice.",
         "costUnknown": "Cost of the advice: unknown",
-        "cost": "Cost of the advice: ${{usd}}",
+        "cost": "Cost of the advice: {{amount}}",
         "action": {
           "continue": "Keep going",
           "reset": "Start again in a new session",
