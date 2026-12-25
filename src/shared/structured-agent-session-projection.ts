@@ -43,6 +43,7 @@ import { structuredAgentSessionProseQuestionItem } from './structured-agent-sess
 import { owesStructuredAgentSessionWork } from './structured-agent-session-owed-work'
 import type { StructuredAgentSessionWorkScope } from './structured-agent-session-main-agent-working'
 import { viewInteractionText } from './view-spec/view-interaction-record'
+import { visualItemTitle } from './view-spec/visual-item-title'
 import { agentSessionCurrentContextRows } from './agent-session-context-clear'
 import { skillUseItemDowngradeText } from './agent-session-skill-use-item'
 import { mentionItemDowngradeText } from './agent-session-mention-item'
@@ -114,7 +115,8 @@ function v1ChatItemText(body: AgentJournalItemBody): string | null {
     }
     case 'visual': {
       const decision = viewInteractionText(body.interaction)
-      const summary = `Visual${body.title ? `: ${body.title}` : ''}. Open on desktop.`
+      const title = visualItemTitle(body)
+      const summary = `Visual${title ? `: ${title}` : ''}. Open on desktop.`
       return decision ? `${summary}\n${decision}` : summary
     }
     case 'mode':

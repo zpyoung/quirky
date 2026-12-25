@@ -3,6 +3,7 @@ import { Button } from '@/components/ui/button'
 import { translate } from '@/i18n/i18n'
 import type { RenderItemOf } from '../chat-turns'
 import { viewInteractionState } from '../../../../../shared/view-spec/view-interaction-record'
+import { visualItemTitle } from '../../../../../shared/view-spec/visual-item-title'
 
 /** Whether a decision in the panel still wants an answer; undefined for a view that asks nothing. */
 function decisionWords(item: RenderItemOf<'visual'>): string | undefined {
@@ -25,9 +26,10 @@ export function VisualChip({
   onOpen: (viewId: string) => void
 }): React.JSX.Element {
   const decision = decisionWords(item)
-  const { viewId, version, title, closed } = item.body
+  const { viewId, version, closed } = item.body
   const versioned = translate('components.chat.turn.visualVersioned', '{{title}} v{{version}}', {
-    title: title ?? translate('components.chat.turn.visualDefaultTitle', 'Visual'),
+    title:
+      visualItemTitle(item.body) ?? translate('components.chat.turn.visualDefaultTitle', 'Visual'),
     version
   })
   const label = closed

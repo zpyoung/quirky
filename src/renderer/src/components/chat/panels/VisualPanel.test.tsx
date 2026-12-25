@@ -70,3 +70,10 @@ it('keeps the focused control in place through a revision, and takes no press un
   expect(answer).not.toHaveBeenCalled()
   expect(screen.getByRole('status')).toHaveTextContent('This card changed since you started.')
 })
+
+it('lists a view under its own title when it was opened without one', () => {
+  render(panel(1))
+  expect(
+    screen.getByRole('button', { name: INTERACTIVE_VIEW_EXAMPLES.action.title })
+  ).toBeInTheDocument()
+})

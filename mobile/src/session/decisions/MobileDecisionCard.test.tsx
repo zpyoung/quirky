@@ -346,7 +346,7 @@ describe('a decision sent shortened', () => {
     )
     expect(card.controls()).toEqual([])
     expect(card.words()).toEqual(
-      expect.arrayContaining([ACTION.interaction!.text, 'Loading the whole card…'])
+      expect.arrayContaining([ACTION.title, ACTION.interaction!.text, 'Loading the whole card…'])
     )
 
     await act(async () => deliver(whole))
