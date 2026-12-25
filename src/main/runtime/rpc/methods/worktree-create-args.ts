@@ -57,6 +57,7 @@ export function buildManagedWorktreeCreateArgs(
     linkedGitLabIssue: params.linkedGitLabIssue,
     linkedWorkItem: params.linkedWorkItem,
     linkedItems: params.linkedItems,
+    ...(params.tags ? { tags: params.tags } : {}),
     linkedTaskSourceContext: params.linkedTaskSourceContext,
     comment: params.comment,
     displayName: params.displayName,

@@ -33,6 +33,7 @@ import { AGENT_SESSION_COMMAND_SPECS } from './agent-sessions'
 import { SEARCH_COMMAND_SPECS } from './search'
 import { PROFILE_STATE_COMMAND_SPECS } from './profile-state'
 import { REFERENCE_COMMAND_SPECS } from './reference'
+import { SAVED_VIEW_COMMAND_SPECS } from './saved-view'
 import { TAG_COMMAND_SPECS } from './tag'
 import { MCP_COMMAND_SPECS } from './mcp'
 import { WORKSPACE_CLEANUP_COMMAND_SPECS } from './workspace-cleanup'
@@ -54,6 +55,7 @@ const HAND_WRITTEN_COMMAND_SPECS: CommandSpec[] = [
   ...PLUGIN_COMMAND_SPECS,
   ...REFERENCE_COMMAND_SPECS,
   ...TAG_COMMAND_SPECS,
+  ...SAVED_VIEW_COMMAND_SPECS,
   ...MCP_COMMAND_SPECS,
   ...WORKSPACE_CLEANUP_COMMAND_SPECS,
   ...REVIEW_COMMAND_SPECS,

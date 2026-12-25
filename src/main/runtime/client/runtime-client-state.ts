@@ -12,6 +12,7 @@ import type { IPtyProvider } from '../../providers/pty-provider-contract'
 import { killAllProcessesForWorktree } from '../worktree-teardown'
 import type { MemorySnapshot, StatsSummary } from '../../../shared/process-stats-types'
 import { collectMemorySnapshot } from '../../memory/collector'
+import type { PersistedState } from '../../../shared/persisted-state-types'
 import type { PersistedUIState } from '../../../shared/persisted-ui-state-types'
 import type { FeatureInteractionId } from '../../../shared/feature-interactions'
 import type { GlobalSettings } from '../../../shared/global-settings-types'
@@ -199,6 +200,11 @@ export abstract class QuirkyRuntimeWithPtyForegroundProcessReads extends QuirkyR
   // Why null rather than runtime_unavailable: a missing session only means no activity to add.
   getWorkspaceSessionForHost(hostId: ExecutionHostId): WorkspaceSessionState | null {
     return this.store?.getWorkspaceSession?.(hostId) ?? null
+  }
+
+  /** This host's copy of its window's PR cache; a host that never had a window holds none. */
+  getGitHubPRCache(): PersistedState['githubCache']['pr'] {
+    return this.store?.getGitHubCache().pr ?? {}
   }
 
   updateUIState(updates: Partial<PersistedUIState>): PersistedUIState {

@@ -22,6 +22,7 @@ export type ComposerStoreActions = {
       linkedTaskSourceContext?: FolderWorkspace['linkedTaskSourceContext']
       createdWithAgent?: FolderWorkspace['createdWithAgent']
       pendingFirstAgentMessageRename?: boolean
+      tags?: string[]
     },
     options: { runtimeEnvironmentId: string | null }
   ) => Promise<FolderWorkspace | null>

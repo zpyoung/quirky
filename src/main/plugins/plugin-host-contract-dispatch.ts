@@ -11,12 +11,17 @@ import {
   type OwnerApprovalsPort,
   type PluginOwnerApprovalBroker
 } from './plugin-owner-approvals'
-import type { ProjectIdentities } from './plugin-project-scopes'
+import type { ProjectGrantsSource, ProjectIdentities } from './plugin-project-scopes'
 import {
   dispatchScopedSessionOperation,
   type SessionOperationMethod,
   type SessionsPort
 } from './plugin-sessions'
+import type {
+  PluginSourceSnapshots,
+  SourceSnapshotMethod,
+  SourceSnapshotsPort
+} from './plugin-source-snapshots'
 import {
   dispatchScopedWorkspaceOperation,
   type WorkspaceOperationMethod,
@@ -77,12 +82,26 @@ function asApprovalMethod(method: string): OwnerApprovalMethod | null {
   }
 }
 
+function asSourceMethod(method: string): SourceSnapshotMethod | null {
+  switch (method) {
+    case 'sourceSnapshots.open':
+    case 'sourceSnapshots.list':
+    case 'sourceSnapshots.read':
+    case 'sourceSnapshots.close':
+      return method
+    default:
+      return null
+  }
+}
+
 export type GenericHostPorts = {
   workspaces?: WorkspacesPort
   sessions?: SessionsPort
   executionLeases?: PluginExecutionLeaseRegistry
   ownerApprovals?: PluginOwnerApprovalBroker
   ownerApprovalsPort?: OwnerApprovalsPort
+  sourceSnapshots?: SourceSnapshotsPort
+  projectGrants?: ProjectGrantsSource
 }
 
 export type GenericHostContractDeps = {
@@ -92,6 +111,7 @@ export type GenericHostContractDeps = {
   leases: PluginExecutionLeaseRegistry
   approvals: PluginOwnerApprovalBroker
   ownerApprovalsPort?: OwnerApprovalsPort
+  sources: PluginSourceSnapshots
   authorizeSessionLaunch?: RequestScope['authorizeSessionLaunch']
 }
 
@@ -100,11 +120,12 @@ export function isGenericHostContractMethod(method: string): boolean {
     asWorkspaceMethod(method) !== null ||
     asSessionMethod(method) !== null ||
     asLeaseMethod(method) !== null ||
-    asApprovalMethod(method) !== null
+    asApprovalMethod(method) !== null ||
+    asSourceMethod(method) !== null
   )
 }
 
-/** Dispatches workspaces@1, sessions@1, executionLeases@1, and ownerApprovals@1 host calls. */
+/** Dispatches the host contracts any approved API 2 plugin may use, whatever its purpose. */
 export function dispatchGenericHostContractMethod(
   plugin: ValidDiscoveredPlugin,
   method: string,
@@ -150,6 +171,10 @@ export function dispatchGenericHostContractMethod(
       deps.ownerApprovalsPort,
       check
     )
+  }
+  const sourceMethod = asSourceMethod(method)
+  if (sourceMethod) {
+    return deps.sources.dispatch(plugin, sourceMethod, input, check)
   }
   throw new Error('unsupported_contract')
 }

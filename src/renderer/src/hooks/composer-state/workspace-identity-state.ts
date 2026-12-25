@@ -127,6 +127,8 @@ export function useWorkspaceIdentityState(input: WorkspaceIdentityStateInput) {
     initialParentWorktreeId ?? null
   )
 
+  const [workspaceTags, setWorkspaceTags] = useState<string[]>([])
+
   const [branchNameOverridePreservesNameEdits, setBranchNameOverridePreservesNameEdits] = useState(
     Boolean(initialLinearBranchName)
   )
@@ -229,6 +231,8 @@ export function useWorkspaceIdentityState(input: WorkspaceIdentityStateInput) {
     setBranchNameOverride,
     parentWorktreeId,
     setParentWorktreeId,
+    workspaceTags,
+    setWorkspaceTags,
     branchNameOverridePreservesNameEdits,
     setBranchNameOverridePreservesNameEdits,
     smartNameMode,

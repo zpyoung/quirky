@@ -71,6 +71,8 @@ export class FolderWorkspacePersistenceOperations {
     folderPath?: string | null
     linkedTask?: FolderWorkspace['linkedTask']
     linkedItems?: FolderWorkspace['linkedItems']
+    /** Already resolved against the host's catalog. */
+    tags?: FolderWorkspace['tags']
     linkedTaskSourceContext?: FolderWorkspace['linkedTaskSourceContext']
     connectionId?: string | null
     creatorProvenance?: FolderWorkspace['creatorProvenance']
@@ -113,6 +115,7 @@ export class FolderWorkspacePersistenceOperations {
         : isWorkspaceLinkedItemSourceContextMatch(linkedTask, sourceContext)
           ? sourceContext
           : null,
+      ...(input.tags?.length ? { tags: input.tags } : {}),
       comment: '',
       isArchived: false,
       isUnread: false,
