@@ -1,25 +1,21 @@
 import { rm } from 'node:fs/promises'
 import type { ObjectivePlanTask } from '../../shared/fork-heimdall-objective/plan-schema'
-import { resolveRequirementMappings } from '../../shared/fork-heimdall-objective/requirement-coverage'
 import type {
   RequirementResult,
   RequirementVerdict
 } from '../../shared/fork-heimdall-objective/requirement-verification'
-import { objectiveResultDigest } from '../fork-heimdall-objective/execution-context'
 import { writeWorkspaceFile } from '../fork-heimdall-objective/launch-scenario-test-fixtures'
 import { judgeLiveRequirements } from '../fork-heimdall-objective/live-requirement-verification'
 import { recordRequirementReview } from '../fork-heimdall-objective/recorded-requirement-review-test-fixtures'
 import { observeRequirementTree } from '../fork-heimdall-objective/requirement-check-inputs'
-import {
-  planTask,
-  requirementMapping
-} from '../fork-heimdall-objective/requirement-tracking-test-host'
+import { planTask } from '../fork-heimdall-objective/requirement-tracking-test-host'
 import type { RequirementVerdictsResult } from '../../shared/plugins/requirement-verdicts'
 import {
   approvedRequirementsReader,
   MAIN_WORKTREE
 } from './approved-requirements-reader.test-fixture'
 import { approvedUndoTurn, portOf } from './approved-scope.test-fixture'
+import { activatePlan, mappingsOf } from './planned-objective.test-fixture'
 
 /** SC-3, which keeps a later edit. Every case is about this one, and the others passed. */
 export const LATER_EDIT = 'R4'
@@ -45,32 +41,8 @@ export async function plannedUndoTurn(temporaryDirectories: string[]) {
   const edit = (path: string, text: string) => writeWorkspaceFile(target.workspacePath, path, text)
   await edit(UNDO_FILE, UNDO)
   await edit(CARD_FILE, 'export const card = []\n')
-  const mappings = (plan: ObjectivePlanTask[], tasks: Record<string, string[]>) => {
-    const approved = objectiveStore.requirements.approved(watcherId)!
-    return resolveRequirementMappings(requirementMapping(approved.revision, tasks), approved, plan)
-  }
-
-  function activate(revisionNumber: number, plan: ObjectivePlanTask[]): string {
-    const digest = objectiveResultDigest(plan)
-    const { revisionId } = objectiveStore.ingestPlan(
-      {
-        watcherId,
-        revisionNumber,
-        dispatchId: `planner-${revisionNumber}`,
-        report: { plan },
-        digest,
-        createdAtMs: REVIEWED_AT_MS - 1
-      },
-      { mappings: mappings(plan, PLANNED) }
-    )
-    objectiveStore.activatePlan({
-      watcherId,
-      revisionId,
-      digest,
-      approvedAtMs: REVIEWED_AT_MS - 1
-    })
-    return revisionId
-  }
+  const activate = (revisionNumber: number, plan: ObjectivePlanTask[]) =>
+    activatePlan(host, { revisionNumber, plan, tasks: PLANNED, atMs: REVIEWED_AT_MS - 1 })
   const planRevisionId = activate(1, [undoTask, cardTask])
 
   let reviews = 0
@@ -129,7 +101,7 @@ export async function plannedUndoTurn(temporaryDirectories: string[]) {
         report: { repair: { upsertTasks: [again], dropTaskKeys: [] } },
         createdAtMs: claimedAtMs
       },
-      { mappings: mappings([again, cardTask], { undo: PLANNED.undo }) }
+      { mappings: mappingsOf(host, [again, cardTask], { undo: PLANNED.undo }) }
     )
     const applied = objectiveStore.applyPlanPatch({
       watcherId,

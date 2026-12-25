@@ -5,14 +5,18 @@ import {
   approvedRequirementsListResult,
   approvedRequirementsReadResult
 } from '../../shared/plugins/approved-requirements'
-import { pluginManifestSchema } from '../../shared/plugins/plugin-manifest'
+import {
+  pluginManifestSchema,
+  qualifiedPluginKey,
+  type PluginManifest
+} from '../../shared/plugins/plugin-manifest'
 import { requirementVerdictsResult } from '../../shared/plugins/requirement-verdicts'
 import type { ApprovedRequirementsPort } from './plugin-approved-requirements'
 import { authorizeSource } from './plugin-source-identity'
 import { PluginWorkflows } from './plugin-workflows'
 
 export const PLUGIN = 'lab.explorer'
-const PROJECT = 'project:service'
+export const PROJECT = 'project:service'
 export const FOLDER = 'folder:notes'
 export const MAIN_WORKTREE = 'repo::/src/main'
 export const REQUIRES = {
@@ -43,27 +47,31 @@ export async function approvedRequirementsReader(
   {
     cleanups,
     temporaryDirectories,
-    requires
+    requires,
+    manifest = pluginManifestSchema.parse(explorerManifest(requires))
   }: {
     cleanups: (() => unknown)[]
     temporaryDirectories: string[]
     requires?: Record<string, number>
+    /** The plugin that asks. */
+    manifest?: PluginManifest
   }
 ) {
   const directory = await mkdtemp(join(tmpdir(), 'quirky-approved-requirements-'))
   temporaryDirectories.push(directory)
+  const pluginKey = qualifiedPluginKey(manifest)
   const plugin = authorizeSource(
     {
-      pluginKey: PLUGIN,
+      pluginKey,
       rootDir: '/plugin',
       isDev: false,
       contentHash: 'a'.repeat(64),
       consentFingerprint: 'c'.repeat(64),
       generation: 'gen-1',
-      manifest: pluginManifestSchema.parse(explorerManifest(requires))
+      manifest
     },
     'installed',
-    { projectGrants: { [PLUGIN]: [PROJECT, FOLDER] } }
+    { projectGrants: { [pluginKey]: [PROJECT, FOLDER] } }
   )
   if ('error' in plugin) {
     throw new Error(plugin.error)
@@ -84,7 +92,7 @@ export async function approvedRequirementsReader(
     folders: [{ id: 'notes', name: 'Notes', projectGroupId: null }],
     groups: []
   }
-  const grants: Record<string, string[]> = { [PLUGIN]: [PROJECT, FOLDER] }
+  const grants: Record<string, string[]> = { [pluginKey]: [PROJECT, FOLDER] }
   const workflows = new PluginWorkflows(
     join(directory, 'profile'),
     undefined,
