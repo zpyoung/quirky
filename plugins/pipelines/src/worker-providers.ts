@@ -1,7 +1,6 @@
 import type { Context, Registry } from '@quirky/plugin-sdk'
 import { z } from 'zod'
 import {
-  definitionsListParams,
   operationsGetParams,
   runsChangesParams,
   runsGetParams,
@@ -10,15 +9,22 @@ import {
   workflowsFindParams,
   workflowsStatusParams
 } from './contracts/pipelines-exports-v1'
-import { runsStartParamsV2 } from './contracts/pipelines-exports-v2'
+import { operationOutcomeResultV2, runsStartParamsV2 } from './contracts/pipelines-exports-v2'
 import { PipelineEngine } from './engine/pipeline-engine'
 import type { PipelineRunStore } from './engine/run-store'
 import { createRequestScopePort, ProviderUnavailableError } from './engine/scope-port'
 import type { GateExecutionPorts } from './gates/gate-evaluator'
 import { exportRunDetailV1, type RunHistoryStore } from './history/run-history'
 import type { DefinitionLibrary } from './library/definition-library'
-import { OneOffCoordinator } from './one-off/one-off-coordinator'
+import {
+  isOneOffStartPending,
+  OneOffCoordinator,
+  startInputChanged,
+  startRequestDigest
+} from './one-off/one-off-coordinator'
+import { oneOffLaunchState, UNCONFIRMED_LAUNCH } from './one-off/one-off-launch-state'
 import { checkPipelineScopeProject } from './pipeline-project-boundary'
+import { registerDefinitionProviders } from './pipeline-definition-providers'
 import type { RunLaunchContext } from './replay/run-evidence'
 import { sha256Hex, type PipelinesDb } from './store/pipelines-db'
 import { registerLiveRunCommands } from './worker-live-runs'
@@ -112,6 +118,7 @@ export function registerProviderCommands(
       history: RunHistoryStore,
       projectKey: string
     ) => Promise<void>
+    resumedAt: () => number | null
   }
 ): void {
   const singleProject = (context: Context, approved: Set<string>): string => {
@@ -123,78 +130,8 @@ export function registerProviderCommands(
   }
   registerLiveRunCommands(registry, { openContextDb: deps.openContextDb, singleProject })
 
+  registerDefinitionProviders(registry, deps.openContextDb, singleProject)
   registerReplayProviders(registry, { ...deps, singleProject })
-
-  registry.command('provide.definitions.list', async (context, rawInput) => {
-    const { cursor, limit } = definitionsListParams.parse(rawInput ?? {})
-    const opened = await deps.openContextDb(context)
-    try {
-      const projectKey = singleProject(context, opened.approved)
-      const all = opened.library
-        .list(projectKey)
-        .filter((d) => d.valid && d.definition)
-        .map((d) => ({ id: d.id, revision: d.revision, digest: d.digest, title: d.name }))
-      const offset = cursor ? all.findIndex((i) => i.id === cursor) + 1 : 0
-      const items = all.slice(offset, offset + limit)
-      return {
-        items,
-        cursor: offset + items.length < all.length ? (items.at(-1)?.id ?? null) : null
-      }
-    } finally {
-      opened.db.close()
-    }
-  })
-
-  registry.command('provide.definitions.get', async (context, rawInput) => {
-    const { id } = z.strictObject({ id: z.string().min(1) }).parse(rawInput)
-    const opened = await deps.openContextDb(context)
-    try {
-      return { definition: opened.library.get(singleProject(context, opened.approved), id) }
-    } finally {
-      opened.db.close()
-    }
-  })
-
-  registry.command('provide.definitions.revisions', async (context, rawInput) => {
-    const { id } = z.strictObject({ id: z.string().min(1) }).parse(rawInput)
-    const opened = await deps.openContextDb(context)
-    try {
-      return {
-        revisions: opened.library.listRevisions(singleProject(context, opened.approved), id)
-      }
-    } finally {
-      opened.db.close()
-    }
-  })
-
-  registry.command('provide.definitions.proposeEdit', async (context, rawInput) => {
-    const { id, rawYaml, expectedRevision } = z
-      .strictObject({
-        id: z.string().min(1),
-        rawYaml: z.string().min(1),
-        expectedRevision: z.number().int().positive()
-      })
-      .parse(rawInput)
-    const opened = await deps.openContextDb(context)
-    try {
-      const projectKey = singleProject(context, opened.approved)
-      const current = opened.library.get(projectKey, id)
-      if (!current) {
-        return { ok: false, code: 'not_found' }
-      }
-      if (current.revision !== expectedRevision) {
-        return { ok: false, code: 'revision_conflict', currentRevision: current.revision }
-      }
-      const validated = opened.library.validateImportYaml(id, rawYaml)
-      return {
-        ok: validated.definition !== null && validated.issues.length === 0,
-        issues: validated.issues,
-        currentRevision: current.revision
-      }
-    } finally {
-      opened.db.close()
-    }
-  })
 
   registry.command('provide.workflows.catalog', async (context) => {
     const opened = await deps.openContextDb(context)
@@ -250,21 +187,36 @@ export function registerProviderCommands(
     }
   })
 
-  const pendingStarts = new Map<string, Promise<unknown>>()
+  const pendingStarts = new Map<string, { digest: string; completion: Promise<unknown> }>()
 
-  registry.command('provide.operations.get', async (context, rawInput) => {
+  const readOperation = async (context: Context, rawInput: unknown, version: 1 | 2) => {
     const { operationId } = operationsGetParams.parse(rawInput)
     const opened = await deps.openContextDb(context)
     try {
       const projectKey = singleProject(context, opened.approved)
-      if (pendingStarts.has(JSON.stringify([projectKey, operationId]))) {
+      if (
+        pendingStarts.has(JSON.stringify([projectKey, operationId])) ||
+        isOneOffStartPending(projectKey, operationId)
+      ) {
         return { status: 'pending', operationId }
       }
-      return startOutcome(opened.runs, projectKey, operationId)
+      const outcome = startOutcome(opened.runs, projectKey, operationId)
+      if (version === 1 || outcome.status !== 'committed') {
+        return outcome
+      }
+      const run = opened.runs.getRun(projectKey, outcome.reference.runId)
+      return operationOutcomeResultV2.parse({
+        ...outcome,
+        launch: oneOffLaunchState(opened.runs, run) ?? { state: 'saved' }
+      })
     } finally {
       opened.db.close()
     }
-  })
+  }
+  registry.command('provide.operations.get', (context, input) => readOperation(context, input, 1))
+  registry.command('provide.operations.get.v2', (context, input) =>
+    readOperation(context, input, 2)
+  )
 
   const startRun = async (
     context: Context,
@@ -275,11 +227,28 @@ export function registerProviderCommands(
     try {
       const projectKey = singleProject(context, opened.approved)
       const key = JSON.stringify([projectKey, req.operationId])
+      const pipelineId = req.definition?.id ?? 'feature'
+      const input = {
+        workspaceId: req.workspace,
+        pipelineId,
+        goal: req.brief,
+        trackerRef: req.tracker,
+        launchContext
+      }
+      const changed = {
+        status: 'refused' as const,
+        operationId: req.operationId,
+        reason: 'operation_input_changed'
+      }
+      const digest = startRequestDigest(input)
       const pending = pendingStarts.get(key)
       if (pending) {
-        return await pending
+        return pending.digest === digest ? await pending.completion : changed
       }
       const start = async () => {
+        if (startInputChanged(opened.runs, projectKey, req.operationId, input, 'requestDigest')) {
+          return changed
+        }
         const prior = startOutcome(opened.runs, projectKey, req.operationId)
         if (prior.status !== 'missing') {
           return prior
@@ -299,7 +268,6 @@ export function registerProviderCommands(
         if (req.approval.expiresAt <= Date.now()) {
           return refuse('approval_expired')
         }
-        const pipelineId = req.definition?.id ?? 'feature'
         if (req.definition) {
           const current = opened.library.get(projectKey, req.definition.id)
           if (!current || current.digest !== req.definition.digest) {
@@ -338,7 +306,7 @@ export function registerProviderCommands(
         }
       }
       const completion = start()
-      pendingStarts.set(key, completion)
+      pendingStarts.set(key, { digest, completion })
       try {
         return await completion
       } finally {
@@ -508,7 +476,22 @@ export function registerProviderCommands(
         return { state: 'gone' }
       }
       if (latest.status === 'running') {
-        return { state: 'running', attention: null }
+        const run = opened.runs.getRun(projectKey, latest.runId)
+        const launch = oneOffLaunchState(opened.runs, run)
+        // still pending after a tick tried it, minutes on, is stuck; time Quirky was closed isn't.
+        const resumedAt = deps.resumedAt()
+        const stuck =
+          launch?.state === 'pending' &&
+          run &&
+          resumedAt !== null &&
+          resumedAt - Date.parse(run.updatedAt) > 180_000
+        const attention =
+          launch?.state === 'unknown' || stuck
+            ? UNCONFIRMED_LAUNCH
+            : launch?.state === 'refused'
+              ? `The stage agent did not start: ${launch.reason}`
+              : null
+        return { state: 'running', attention }
       }
       if (latest.status === 'completed') {
         return { state: 'done', prUrl: null }

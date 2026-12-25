@@ -264,7 +264,11 @@ it('stops an agent that was bound while the scope was being reported on or relea
   })
   expect(await run.startWorker('tech-spec')).toMatchObject({ status: 'started' })
   host.stop.mockImplementationOnce(async () => {
-    expect(await run.startWorker('build')).toMatchObject({ status: 'started' })
+    const ws = db.getWorkstream(PROJECT, run.scopeId)!
+    const { revision } = ws
+    ws.sessions.push({ ...ws.sessions[0]!, sessionId: 'scope-worker:build' })
+    ws.revision += 1
+    db.updateWorkstreamCas(ws, revision)
     return { status: 'stopped' }
   })
 
@@ -293,7 +297,7 @@ it('keeps the lease of a run whose agent could not be stopped until a retry stop
   for (const attempt of ['first', 'second']) {
     now += 50 * MINUTE
     host.stop.mockRejectedValueOnce(new Error('host offline'))
-    await expect(run.release()).rejects.toThrow('host offline')
+    expect(await run.release()).toMatchObject({ status: 'refused', code: 'peer_unreachable' })
     now += 50 * MINUTE
     expect(await takeOver(attempt)).toMatchObject({ status: 'refused', code: 'already_leased' })
   }

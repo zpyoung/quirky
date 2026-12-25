@@ -1311,6 +1311,13 @@
       "artifacts": ["appearance-screenshots"]
     },
     {
+      "id": "pipeline-launch-unconfirmed",
+      "sourceSha": "1503248d58f470ab6c6d494868eebe56de43faac",
+      "runId": 51771486060,
+      "specs": ["tests/e2e/pipeline-launch.spec.ts"],
+      "artifacts": ["appearance-screenshots"]
+    },
+    {
       "id": "adaptive-loop-results",
       "sourceSha": "31e089adf1855c6ec9158bae15024408217d37d4",
       "runId": 51770634931,

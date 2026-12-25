@@ -4,6 +4,7 @@ import { writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { afterAll, afterEach, vi } from 'vitest'
+import { z } from 'zod'
 import { setup as setUpIssues } from '../../../plugins/issues/src/import/setup.mjs'
 import { AvatarHold } from '../../../src/main/avatar/avatar-hold'
 import { AvatarHeldItemsFile } from '../../../src/main/avatar/avatar-hold-persistence'
@@ -406,6 +407,22 @@ export class PluginRecoveryHost {
       args,
       caller
     )
+  }
+
+  /** Sends one plugin's declared request to another, through the host's broker. */
+  async request(
+    from: PluginName,
+    params: {
+      pluginKey: string
+      name: string
+      version: number
+      projectKey: string
+      input: unknown
+    }
+  ): Promise<unknown> {
+    const reply = await this.hostCall(this.running(), this.plugin(from), 'requests.send', params)
+    const { result } = z.object({ available: z.literal(true), result: z.unknown() }).parse(reply)
+    return result
   }
 
   /** Runs the plugin's background job once if it is due, as `PluginWorkflows.advance` does. */

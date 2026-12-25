@@ -19,7 +19,8 @@ import { retireSeenApprovals } from './stage-proof'
 import { commitStageVerdicts, type StageVerdictDeps } from './stage-verdicts'
 import { stopPipelineRun } from './pipeline-stop'
 import type { WorkstreamsScopePort } from './scope-port'
-import { launchStageWorkerForRun } from './stage-launch'
+import { launchStageWorkerForRun, type StageLaunchResult } from './stage-launch'
+import { unresolvedStageLaunch } from './stage-launch-intent'
 import {
   advanceCurrentStage,
   type StageAdvanceInput,
@@ -225,9 +226,7 @@ export class PipelineEngine {
       relaunchOf?: string | null
       resources?: readonly SuppliedResource[]
     }
-  ): Promise<
-    { status: 'started'; sessionId: string } | { status: 'decision-filed'; decisionId: string }
-  > {
+  ): Promise<StageLaunchResult> {
     const run = this.requireRunning(projectKey, input.runId)
     const stage = this.stageDef(run, input.stageId)
     return launchStageWorkerForRun(
@@ -243,6 +242,11 @@ export class PipelineEngine {
       stage,
       input
     )
+  }
+
+  hasUnresolvedLaunch(projectKey: string, runId: string, stageId: string): boolean {
+    const run = this.deps.runs.getRun(projectKey, runId)
+    return run !== null && unresolvedStageLaunch(this.deps.runs, run, stageId) !== null
   }
 
   /** Records a reviewer verdict and enforces no-progress detection and round caps. */
