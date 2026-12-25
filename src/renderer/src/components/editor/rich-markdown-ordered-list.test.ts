@@ -3,6 +3,7 @@ import { Editor } from '@tiptap/core'
 import { describe, expect, it } from 'vitest'
 import { encodeRawMarkdownHtmlForRichEditor } from './raw-markdown-html'
 import { createRichMarkdownExtensions } from './rich-markdown-extensions'
+import { commitRichMarkdownSerialization } from './rich-markdown-serialization-commit'
 import { createRichMarkdownEditorCodec } from './rich-markdown-source-transport'
 
 function openMarkdown(source: string): Editor {
@@ -17,6 +18,37 @@ function openMarkdown(source: string): Editor {
 
 function orderedListCount(editor: Editor): number {
   return JSON.stringify(editor.getJSON()).match(/"type":"orderedList"/g)?.length ?? 0
+}
+
+function roundTrip(source: string): string {
+  const editor = openMarkdown(source)
+  try {
+    return editor.getMarkdown()
+  } finally {
+    editor.destroy()
+  }
+}
+
+function insertAfterText(editor: Editor, text: string, addition: string): void {
+  let end = -1
+  editor.state.doc.descendants((node, position) => {
+    const offset = node.isText ? (node.text ?? '').indexOf(text) : -1
+    if (offset !== -1) {
+      end = position + offset + text.length
+    }
+  })
+  expect(end).toBeGreaterThan(0)
+  editor.view.dispatch(editor.state.tr.insertText(addition, end))
+}
+
+function codeBlockTexts(editor: Editor): string[] {
+  const texts: string[] = []
+  editor.state.doc.descendants((node) => {
+    if (node.type.name === 'codeBlock') {
+      texts.push(node.textContent)
+    }
+  })
+  return texts
 }
 
 describe('rich markdown ordered list markers', () => {
@@ -58,6 +90,55 @@ describe('rich markdown ordered list markers', () => {
     })
     try {
       expect(editor.getMarkdown()).toBe('2. x\n3. y')
+    } finally {
+      editor.destroy()
+    }
+  })
+})
+
+describe('code blocks inside ordered list items', () => {
+  it.each([
+    ['1.', '2.', '   '],
+    ['10.', '11.', '    ']
+  ])('adds only the new line each time code under %s is edited', (marker, nextMarker, indent) => {
+    const fileWith = (code: string[]): string =>
+      [
+        `${marker} Create the script:`,
+        '',
+        ...['```python', ...code, '```'].map((line) => indent + line),
+        '',
+        `${nextMarker} Run it.`,
+        ''
+      ].join('\n')
+    const code = ['import os', 'if os.name:', '  print("hi")']
+    let source = fileWith(code)
+
+    for (const added of ['import sys', 'import re']) {
+      const editor = openMarkdown(source)
+      try {
+        const refs = {
+          originalSourceRef: { current: source },
+          baseCanonicalRef: { current: editor.getMarkdown() },
+          lastCommittedMarkdownRef: { current: source }
+        }
+        insertAfterText(editor, 'import os', `\n${added}`)
+        code.splice(1, 0, added)
+        source = commitRichMarkdownSerialization(editor, refs, roundTrip).markdown
+        expect(source).toBe(fileWith(code))
+      } finally {
+        editor.destroy()
+      }
+    }
+  })
+
+  it.each([
+    ['indented less than the item text', '1. a\n  ```py\n  if x:\n    y\n  ```'],
+    ['indented past the item text', '1. a\n\n      ```py\n      if x:\n        y\n      ```'],
+    ['followed by an unindented line', '1. a\n   ```py\n   if x:\n     y\n   ```\nmore']
+  ])('reads the code of a fence %s', (_, source) => {
+    const editor = openMarkdown(source)
+    try {
+      expect(codeBlockTexts(editor)).toEqual(['if x:\n  y'])
     } finally {
       editor.destroy()
     }
