@@ -12,6 +12,8 @@ import {
 } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
+import { setTimeout as delay } from 'node:timers/promises'
+import { FILES as CHECKED_FILES, rowSays } from './check-plan-cases.mjs'
 import { loadHost, WORKSPACE_IDS } from './harness-bridge-host.mjs'
 import { call, does, edit, playsSteps, swap, write } from './told-tool-calls.mjs'
 import { newOperation, openUndoHost } from './turn-undo-host.mjs'
@@ -116,7 +118,6 @@ async function laterEditsStay(chat, { host }) {
   assert.deepEqual(await undoRows(chat), [
     "Undid Pi's edits in a.txt, b.txt, new.txt. Pi will be told with your next message."
   ])
-  assert.deepEqual(new Set(undo.checked), new Set([chat.sessionId]))
   assert.deepEqual(await conversation(chat), before, 'the conversation stays where it was')
   const sent = undo.nextMessage('what next?')
   assert.match(
@@ -248,6 +249,86 @@ export const turnUndoCases = [
       assert.equal(holds(chat, 'b.txt'), LINES.replace('nine', 'nine, saved'))
       assert.equal(undo.windows.texts[0].text, `${LINES}saved late\ntyped\n`)
       assert.equal(undo.windows.told.length, 2)
+    }
+  },
+  {
+    title: 'an undo waits while Loops or a rewind restores the folder, then reads the files again',
+    chat: FOLDER,
+    async run(chat, { host }) {
+      const undo = await opened(host, chat)
+      const turnId = await plays(undo, chat, edit('a.txt', 'two', 'TWO'))
+      const shown = await undo.preview(turnId)
+      const restoring = Promise.withResolvers()
+      const mayFinish = Promise.withResolvers()
+      const restore = host.workspaceRestoreFence.runRestore(chat.project, async () => {
+        restoring.resolve()
+        await mayFinish.promise
+        put(chat, 'a.txt', 'restored\n')
+      })
+      await restoring.promise
+      const pressed = undo.press(turnId, shown.previewId)
+      const waited = await Promise.race([pressed, delay(500, 'still waiting')])
+      assert.equal(waited, 'still waiting')
+      assert.equal(holds(chat, 'a.txt'), PI_EDITED)
+
+      mayFinish.resolve()
+      await restore
+      assert.deepEqual((await pressed).value, { ok: false, reason: 'changed' })
+      assert.equal(holds(chat, 'a.txt'), 'restored\n')
+    }
+  },
+  {
+    title: 'a check that passed on Pi’s edit no longer counts once the edit is undone',
+    chat: { reply: playsSteps(), files: CHECKED_FILES },
+    async run(chat, { host }) {
+      const undo = await opened(host, chat)
+      const turnId = await plays(
+        undo,
+        chat,
+        edit('src/retry.js', 'start', 'fixed'),
+        write('src/more.js', 'from pi\n')
+      )
+      await does(chat, call('bash', { command: 'sh check.sh src/retry.js src/more.js' }))
+      const says = (tests) =>
+        rowSays(chat, { 'check:retry-tests': tests, 'check:rendered': 'runs_in_ci' })
+      await says('passed')
+      const requests = chat.requests().length
+
+      const one = await undo.preview(turnId, ['src/more.js'])
+      assert.ok((await undo.press(turnId, one.previewId)).value.ok)
+      await says('input_changed')
+
+      // With all of it undone, nothing in the folder is left to check.
+      const rest = await undo.preview(turnId)
+      assert.ok((await undo.press(turnId, rest.previewId)).value.ok)
+      await rowSays(chat, {})
+      assert.equal(chat.requests().length, requests, 'nothing was sent to Pi for it')
+    }
+  },
+  {
+    title: 'a turn that only edited files git ignores can be undone too',
+    chat: {
+      reply: playsSteps(),
+      files: { ...FOLDER.files, '.gitignore': 'build/\n' },
+      repository: true
+    },
+    async run(chat, { host, released }) {
+      const undo = await opened(host, chat)
+      const turnId = await plays(
+        undo,
+        chat,
+        call('write', { path: 'build/out.txt', content: 'from pi\n' })
+      )
+      const row = await undo.cardRow(turnId)
+      assert.deepEqual(row.body.files, [{ path: 'build/out.txt', status: 'modified' }])
+      released.AgentJournalRenderItemSchema.parse(row)
+      const shown = await undo.preview(turnId)
+      assert.deepEqual(shown.files, [{ path: 'build/out.txt', outcome: 'undo', created: true }])
+      assert.ok((await undo.press(turnId, shown.previewId)).value.ok)
+      assert.equal(holds(chat, 'build/out.txt'), null)
+      assert.deepEqual((await undo.review(turnId)).undo.files, [
+        { path: 'build/out.txt', state: 'undone' }
+      ])
     }
   },
   {

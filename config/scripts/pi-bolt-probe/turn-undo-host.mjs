@@ -64,14 +64,19 @@ export function openUndoHost(host, chat, { windows = openWindows(), journalDatab
     lane = run.catch(() => {})
     return run
   }
-  const locks = new host.WorkspaceLockMap()
   const fileChangeNotes = new host.FileChangeNotes(database)
   const turnUndos = new host.TurnUndoRecords(database)
-  const checked = []
+  const sessions = new Map([[sessionId, session]])
+  const checkpoints = host.createStructuredAgentSessionRewindCheckpoints(() => ({
+    deps,
+    sessions,
+    runtimeState: {},
+    clientDelivery: { childWorkOpen: () => false }
+  }))
   const undo = host.createHostTurnUndo({
     context: () => ({
       deps,
-      sessions: new Map([[sessionId, session]]),
+      sessions,
       conversation: async () => session,
       openConversation: async () => session,
       serialize,
@@ -79,12 +84,13 @@ export function openUndoHost(host, chat, { windows = openWindows(), journalDatab
       wakeDelivery: () => {},
       now: Date.now
     }),
+    // The fence that rewind and Loops take too, as the app hands it to undo.
     checkpoints: () => ({
-      runWithWorkspaceRestoreFence: (_id, folder, task) => locks.runRestore(folder, task, {}),
+      runWithWorkspaceRestoreFence: checkpoints.runWithWorkspaceRestoreFence,
       listActiveWriters: async () => []
     }),
     records: { editVersions: chat.editVersions, turnUndos, fileChangeNotes },
-    checkPlan: { refresh: async (id) => checked.push(id) }
+    checkPlan: { refresh: (id) => parts.checkPlan().refresh(id) }
   })
   const review = host.createHostTurnReview(
     () => deps,
@@ -100,9 +106,6 @@ export function openUndoHost(host, chat, { windows = openWindows(), journalDatab
     (await chat.rows()).find(({ body }) => body.kind === 'turn-changes' && body.turnId === turnId)
   return {
     windows,
-    locks,
-    /** The chats whose checks an undo asked to be looked at again. */
-    checked,
     undos: turnUndos,
     cardRow,
     onOpened: () => undo.onOpened(sessionId),

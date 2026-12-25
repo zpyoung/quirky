@@ -55,7 +55,8 @@ export { TurnUndos } from './src/main/native-chat/turn-review/undo/turn-undos'
 export { FileChangeNotes } from './src/main/native-chat/turn-review/revert/file-change-notes'
 export { createHostTurnReview } from './src/main/native-chat/turn-review/snapshots/host-turn-review'
 export { createHostTurnObserver } from './src/main/native-chat/agent-session-wire/host-turn-observer'
-export { WorkspaceLockMap } from './src/main/native-chat/checkpoints/rewind-checkpoint-workspace-fence'
+export { createStructuredAgentSessionRewindCheckpoints } from './src/main/native-chat/checkpoints/rewind-checkpoint-host'
+export { workspaceRestoreFence } from './src/main/native-chat/checkpoints/workspace-restore-fence'
 export { structuredAgentSessionPayloadFingerprint } from './src/shared/structured-agent-session-mutation'
 export { readTurnChangesReview } from './src/shared/turn-changes-review'
 export { packPlugin } from './src/cli/plugin-build'
@@ -565,7 +566,9 @@ export async function openHost(
         adapter,
         journalDatabase,
         resolveWorkspacePath,
-        logger
+        logger,
+        /** The checks as of the last restart. */
+        checkPlan: () => checks
       },
       onCommit: (tell) => moreObservers.push(tell),
       /** What a send waits for, as the host waits for its snapshot. */
