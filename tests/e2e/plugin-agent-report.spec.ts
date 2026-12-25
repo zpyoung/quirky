@@ -326,13 +326,16 @@ test('a choice from a coding report is one follow-up, in the built-in view and i
     await allowAgent(page, standIn)
     await turnReportsOn(page)
     await closeSettings(page)
+    const expectPiBoltView = () =>
+      expect(page.locator('[data-chat-view-surface="tab"]:visible')).toHaveAttribute(
+        'data-plugin-chat-view',
+        /\/pi-bolt$/,
+        { timeout: 30_000 }
+      )
     const chooseFromEach = async (view: string) => {
       const chat = await openNewChat(page)
       if (view === 'pi-bolt-view') {
-        const slot = page.locator('[data-chat-view-surface="tab"]:visible')
-        await expect(slot).toHaveAttribute('data-plugin-chat-view', /\/pi-bolt$/, {
-          timeout: 30_000
-        })
+        await expectPiBoltView()
       }
       for (const choice of CHOICES) {
         await chooseOnce(page, chat, choice, (state) =>
@@ -345,6 +348,8 @@ test('a choice from a coding report is one follow-up, in the built-in view and i
     await openPluginSettings(page)
     await allowView(page)
     await closeSettings(page)
+    // The open chat takes focus as it changes view, which would close the launcher.
+    await expectPiBoltView()
     await chooseFromEach('pi-bolt-view')
 
     const answers = standIn.prompts().filter((prompt) => prompt.includes('My answer to "'))
