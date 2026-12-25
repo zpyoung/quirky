@@ -10,8 +10,7 @@ import type {
 import type { AgentChatPermissionMode } from '../../shared/agent-chat-permission-mode'
 import {
   agentSessionProviderHandleKey,
-  agentSessionProviderHandleRoot,
-  type AgentSessionProviderHandleLink
+  agentSessionProviderHandleRoot
 } from '../../shared/agent-session-provider-handle'
 import { claudeProviderHandleLeafUuid } from '../../shared/agent-session-provider-handle-encoding'
 import type { ClaudeStructuredAuthPolicy } from '../claude-accounts/claude-structured-auth-policy'
@@ -388,7 +387,7 @@ export function claudeStructuredLaunchPart(
         ...(fork && head && !continuesChain
           ? { forkedFromKey: agentSessionProviderHandleKey(head) }
           : {}),
-        ...(active.handleChain.findLast(isConversationStart)?.origin === 'adopted'
+        ...(active.handleChain[0]?.origin === 'adopted'
           ? { startedFromEarlierConversation: true as const }
           : {})
       },
@@ -417,10 +416,6 @@ async function resolveClaudeSharedSkills(
   return delivers && !(await supportsPluginDir())
     ? basis.sharedSkills('none', homes, 'cli-version')
     : optimistic
-}
-
-function isConversationStart({ origin }: AgentSessionProviderHandleLink): boolean {
-  return origin === 'adopted' || origin === 'created'
 }
 
 /** Until Claude writes the rewind's session, each launch forks it from the kept conversation. */

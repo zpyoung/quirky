@@ -6,24 +6,16 @@ import type { AgentJournalRenderItem } from '../../../shared/agent-session-journ
 import { readAgentJournalTurn } from '../../../shared/agent-session-turn-record'
 import type { PeerUsage } from './peer-turn-result'
 
-/** The session's cost as of the newest earlier turn that carried one: zero when this is its first
- *  turn, null when earlier turns ran but none says what it cost. */
+/** The session's cost as of the turn before: zero when there is none, null when it carries no cost,
+ *  as then nobody knows how much of a later total was its own. */
 export function sessionCostBefore(
   items: readonly AgentJournalRenderItem[],
   sequence: number
 ): number | null {
-  let before: number | null = 0
-  for (let index = items.length - 1; index >= 0; index -= 1) {
-    const item = items[index]
-    const turn = item && item.sequence < sequence ? readAgentJournalTurn(item.body) : null
-    if (turn?.contextUsage?.sessionCost) {
-      return turn.contextUsage.sessionCost.usd
-    }
-    if (turn) {
-      before = null
-    }
-  }
-  return before
+  const earlier = items.flatMap((item) =>
+    item.sequence < sequence ? (readAgentJournalTurn(item.body) ?? []) : []
+  )
+  return earlier.length === 0 ? 0 : (earlier.at(-1)?.contextUsage?.sessionCost?.usd ?? null)
 }
 
 /** What one turn cost from the session's running totals; a total below the earlier one is a

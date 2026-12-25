@@ -3,6 +3,7 @@ import { chmodSync, mkdtempSync, mkdirSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { delimiter, dirname, join } from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
+import type { AgentSessionProviderHandleLink } from '../../shared/agent-session-provider-handle'
 import type { AgentSessionRecord } from '../../shared/agent-session-record'
 import { LOCAL_EXECUTION_HOST_ID } from '../../shared/execution-host'
 import { FLOATING_TERMINAL_WORKTREE_ID } from '../../shared/constants'
@@ -190,7 +191,7 @@ describe('claude structured launch resolution', () => {
     expect(launch.options.sessionId).toBeUndefined()
   })
 
-  it.each([
+  it.each<[string, AgentSessionProviderHandleLink['origin'][], true | undefined]>([
     ['its own conversation, resumed', ['created', 'resumed'], undefined],
     ['its own conversation, rewound', ['created', 'forked'], undefined],
     ['a conversation from before it', ['adopted', 'resumed'], true],
@@ -198,11 +199,13 @@ describe('claude structured launch resolution', () => {
   ])('knows whether the chat runs on %s', async (_name, origins, expected) => {
     const launch = await resolverFor(
       record({
-        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the resolver reads only each link's handle and origin.
-        providerHandleChain: origins.map((origin) => ({
+        providerHandleChain: origins.map((origin, index) => ({
+          linkId: `link-${index}`,
           handle: claudeProviderHandle('provider-current', null),
-          origin
-        })) as AgentSessionRecord['providerHandleChain']
+          origin,
+          mintedAtFence: 1,
+          observedAt: 1
+        }))
       })
     )({ identity: identityAt(null) })
     expect(launch.startedFromEarlierConversation).toBe(expected)

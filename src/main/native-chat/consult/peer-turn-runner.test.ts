@@ -479,7 +479,7 @@ describe('runPeerTurn', () => {
     expect(peerUsage({ used }, 0.5)?.costUsd).toBeNull()
   })
 
-  it('says that a cost is an estimate, and gives none while the earlier turns cost is unknown', async () => {
+  it('says that a cost is an estimate, and gives none when the turn before has no known cost', async () => {
     const used = {
       kind: 'estimate' as const,
       usage: {
@@ -490,11 +490,12 @@ describe('runPeerTurn', () => {
       },
       capturedAt: 1
     }
-    const turnCost = async (earlierTurn: boolean) => {
+    const turnCost = async (...earlierTotals: (number | null)[]) => {
       const rig = fakeHost()
-      if (earlierTurn) {
-        // as an older version of the app wrote it
-        rig.write('earlier-turn', { kind: 'turn', turnId: 'turn-0', state: 'completed' }, null)
+      for (const [index, usd] of earlierTotals.entries()) {
+        const cost = usd === null ? {} : { contextUsage: { sessionCost: { usd, capturedAt: 0 } } }
+        const turnId = `earlier-${index}`
+        rig.write(turnId, { kind: 'turn', turnId, state: 'completed', ...cost }, null)
       }
       const result = run(rig.host)
       await settle()
@@ -507,17 +508,17 @@ describe('runPeerTurn', () => {
       })
       return (await result).usage
     }
-    await expect(turnCost(false)).resolves.toEqual({
+    await expect(turnCost()).resolves.toEqual({
       inputTokens: 10,
       outputTokens: 5,
       costUsd: 0.75,
       costQuality: 'estimated'
     })
-    await expect(turnCost(true)).resolves.toEqual({
-      inputTokens: 10,
-      outputTokens: 5,
-      costUsd: null
-    })
+    const unknown = { inputTokens: 10, outputTokens: 5, costUsd: null }
+    // as an older version of the app wrote it
+    await expect(turnCost(null)).resolves.toEqual(unknown)
+    // a turn that ended without a result, which the total may count
+    await expect(turnCost(0.25, null)).resolves.toEqual(unknown)
   })
 
   it('reads a refused or rejected brief as unavailable', async () => {
