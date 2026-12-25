@@ -203,6 +203,8 @@ export type AgentReadyArgs = {
   handle: string
   ptyId?: string
   signal: AbortSignal
+  /** Ends the wait earlier than usual when the loop has less time than that left. */
+  timeoutMs?: number
   /** How often an open dialog is checked again. */
   pollMs?: number
   sleep?(ms: number, signal: AbortSignal): Promise<void>
@@ -256,7 +258,8 @@ export async function awaitAgentReady(args: AgentReadyArgs): Promise<AgentReadin
     waitForFreshWorkerComposer: runtime.waitForFreshWorkerComposer.bind(runtime)
   }
   const sleep = args.sleep ?? abortableSleep
-  const deadline = args.now() + AGENT_READY_TIMEOUT_MS
+  const deadline =
+    args.now() + Math.min(AGENT_READY_TIMEOUT_MS, args.timeoutMs ?? AGENT_READY_TIMEOUT_MS)
   let blocked = false
   const leaveBlocked = (): void => {
     if (blocked) {
