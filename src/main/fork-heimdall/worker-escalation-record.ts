@@ -1,4 +1,5 @@
 import { getLatestEscalations } from '../../shared/fork-heimdall/ledger-queries'
+import type { EscalationEntry } from '../../shared/fork-heimdall/ledger-types'
 import type { RunnerLedgerStore } from './runner-state'
 
 export function workerEscalationId(dispatchId: string | undefined, messageId: string): string {
@@ -41,4 +42,22 @@ export function appendWorkerEscalation(
     reason: input.reason
   })
   return escalationId
+}
+
+export function resolveWorkerEscalation(
+  dependencies: {
+    ledgerStore: Pick<RunnerLedgerStore, 'append'>
+    now(): number
+    createId(): string
+  },
+  watcherId: string,
+  entry: EscalationEntry
+): void {
+  dependencies.ledgerStore.append(watcherId, {
+    ...entry,
+    eventId: dependencies.createId(),
+    atMs: dependencies.now(),
+    status: 'resolved',
+    foldCount: entry.foldCount + 1
+  })
 }

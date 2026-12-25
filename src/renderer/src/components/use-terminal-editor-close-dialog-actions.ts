@@ -4,6 +4,7 @@ import { useAppStore } from '../store'
 import {
   QUIRKY_EDITOR_REQUEST_FILE_CLOSE_EVENT,
   QUIRKY_EDITOR_SAVE_AND_CLOSE_EVENT,
+  type EditorNotClosedReason,
   type EditorRequestFileCloseDetail,
   type EditorSaveAndCloseDetail
 } from './editor/editor-autosave'
@@ -63,7 +64,7 @@ export function useTerminalEditorCloseDialogActions(
     }
 
     setSaveDialogFileId(null)
-    let notClosedReason: 'blocked-stale' | 'not-utf8' | 'not-saved' | null = null
+    let notClosedReason: EditorNotClosedReason | null = null
     const notClosed = new Promise<false>((resolve) => {
       const detail: EditorSaveAndCloseDetail = {
         fileId,
@@ -99,10 +100,15 @@ export function useTerminalEditorCloseDialogActions(
                 'auto.components.editor.editor.save.notUtf8.refused',
                 EDITOR_NOT_UTF8_SAVE_MESSAGE
               )
-            : translate(
-                'auto.components.Terminal.a2a279b32a',
-                'Save timed out or failed. Fix errors before closing.'
-              )
+            : notClosedReason === 'edited-during-save'
+              ? translate(
+                  'auto.components.editor.editor.save.editedDuringSave.notice',
+                  'You edited this file while it was saving. Save again to keep the newer edits.'
+                )
+              : translate(
+                  'auto.components.Terminal.a2a279b32a',
+                  'Save timed out or failed. Fix errors before closing.'
+                )
       )
       setSaveDialogFileId(fileId)
       isClosingRef.current = false
