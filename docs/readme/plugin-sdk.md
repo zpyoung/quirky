@@ -599,7 +599,8 @@ nothing is written to the workspace.
   partial or stale evidence and rows left out are said in words, and a comparison with a zero
   baseline or different units gets no percentage.
 - **Checks** in a report read as passed only when Quirky recorded that pass for the files as they
-  are now. Anything else is shown as what the agent says.
+  are now, and the agent isn't still correcting that check. Anything else is shown as what the agent
+  says.
 - **Choices.** For rows a person could choose from, `publish` also returns a `decision`: the
   question and the ids of the rows shown. The report itself never shows a control for it.
 - **Where it can't be shown**, the tool tells the model to answer in text: the module is off, the

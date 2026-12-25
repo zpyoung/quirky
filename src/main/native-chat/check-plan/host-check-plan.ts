@@ -28,7 +28,7 @@ const TURN_END_LIMIT_MS = 5_000
 export type ChatCheckPlan = {
   /** As of the end of the turn that is running, if one is. */
   checklist(): Promise<VerificationChecklist | null>
-  /** As of now, for a reader in the middle of a turn. */
+  /** As of now, for a reader in the middle of a turn. What is being corrected reads as pending. */
   current(): Promise<VerificationChecklist | null>
   evidence(checkId: string): Promise<CheckEvidence | null>
   /** Asks for the permitted check that covers each file. It never says one ran. */
@@ -67,14 +67,16 @@ function chatCheckPlan(
   },
   sessionId: string
 ): ChatCheckPlan {
-  const current = async () => (await service.judge(sessionId))?.checklist ?? null
   return {
     checklist: async () => {
       await observer.turnEnded(sessionId, TURN_END_LIMIT_MS)
       const judged = await service.judge(sessionId)
       return judged && corrections.withOutcome(sessionId, judged.checklist)
     },
-    current,
+    current: async () => {
+      const judged = await service.judge(sessionId)
+      return judged && corrections.whileRunning(sessionId, judged.checklist)
+    },
     evidence: (checkId) => service.evidence(sessionId, checkId),
     decideCorrection: (run) => corrections.decide(sessionId, run),
     settleCorrection: (operationId, state) => {

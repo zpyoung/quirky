@@ -57,6 +57,7 @@ function ask(name: 'plan' | 'find', params: unknown, list: HarnessCapabilitySour
   }
   return toolSelection.requests[name]?.(params, {
     turnId: null,
+    runBoundary: null,
     scope: chat,
     signal: new AbortController().signal,
     turnOf: async () => null,

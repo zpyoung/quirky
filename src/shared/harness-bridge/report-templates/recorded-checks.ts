@@ -2,6 +2,7 @@
 // can read as a pass; what the agent says about one is shown as something it said.
 
 import {
+  BEING_CORRECTED,
   VERIFICATION_STATUS_WORDS,
   type VerificationChecklist,
   type VerificationItem,
@@ -43,7 +44,7 @@ function checkRow({ id, claim }: AskedCheck, recorded: RecordedChecks): CheckRow
     const record = unknown ? 'Quirky couldn’t read its record' : 'Quirky has no record of a run'
     return { label: id, state: 'warn', detail: `not verified: ${record}${said}` }
   }
-  const { status, title } = item
+  const { status, reason, title } = item
   const files = recorded.input.id?.slice(0, 12)
   return {
     // The title is the repository's own and may hold a link, which an agent's report can't.
@@ -52,7 +53,9 @@ function checkRow({ id, claim }: AskedCheck, recorded: RecordedChecks): CheckRow
     detail:
       status === 'passed'
         ? `passed for the files at ${files ?? 'this revision'}, recorded by Quirky`
-        : `${VERIFICATION_STATUS_WORDS[status]}, recorded by Quirky${said}`
+        : reason === BEING_CORRECTED
+          ? `being corrected, so it has no final result yet${said}`
+          : `${VERIFICATION_STATUS_WORDS[status]}, recorded by Quirky${said}`
   }
 }
 

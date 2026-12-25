@@ -10,7 +10,7 @@ import type { TurnObserverJournal } from '../agent-session-wire/structured-agent
 import type { CheckPlanRecords, CorrectionProgress, StoredCheck } from './check-plan-records'
 import { digestOf } from './check-policy'
 import type { JudgedChecks, StandingFailure } from './check-verdicts'
-import { correctionOutcome } from './correction-outcome'
+import { correctionOutcome, duringCorrection } from './correction-outcome'
 import { correctionRequestText, latestUserRequest, type UserRequest } from './correction-request'
 
 export type CheckPlanJournal = TurnObserverJournal &
@@ -224,6 +224,17 @@ export class CheckCorrections {
           revision: `${checklist.revision}.${digestOf(correction).slice(0, 8)}`,
           correction
         }
+      : checklist
+  }
+
+  /** `checklist` for a reader in the middle of a turn, who must not take a correction for done. */
+  whileRunning(sessionId: string, checklist: VerificationChecklist): VerificationChecklist {
+    const journal = this.deps.journal(sessionId)
+    const request = journal && this.request(sessionId, journal)
+    const { last } = this.allowance(sessionId, request)
+    return request?.turn.state === 'running' &&
+      (last?.state === 'claimed' || last?.state === 'started')
+      ? duringCorrection(checklist, last)
       : checklist
   }
 

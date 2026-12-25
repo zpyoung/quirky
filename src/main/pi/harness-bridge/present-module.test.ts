@@ -18,6 +18,7 @@ function openChat(checks: HostModuleCall['checks'] = null) {
     turnId: null,
     turnOf: async () => null,
     checks,
+    runBoundary: null,
     capabilities: null,
     signal: new AbortController().signal,
     views: {
@@ -94,7 +95,9 @@ const recorded = (current: () => Promise<VerificationChecklist | null>) => ({
   current,
   checklist: () => Promise.reject(new Error('waits for the turn to end')),
   evidence: async () => null,
-  linkTests: async () => {}
+  linkTests: async () => {},
+  decideCorrection: () => Promise.reject(new Error('not asked')),
+  settleCorrection: () => {}
 })
 
 afterEach(() => vi.useRealTimers())

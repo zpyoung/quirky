@@ -95,6 +95,7 @@ async function openCorrectedChat(kind: 'git' | 'folder' = 'folder') {
     settle: (operationId: string, state: CorrectionProgress) =>
       corrections.settle(CHAT, operationId, state),
     outcome: async () => corrections.withOutcome(CHAT, await chat.checklist()).correction,
+    midTurn: async () => corrections.whileRunning(CHAT, await chat.checklist()),
     restart: () => {
       chat.restart()
       corrections = open()
@@ -317,6 +318,39 @@ it('leaves a failure to the message that the agent took after it', async () => {
   await expect(atRunEnd(turn.turnId, { messageTakenAt })).resolves.toMatchObject({
     reason: 'nothing-failed'
   })
+})
+
+it('calls nothing it corrects passed or failed before the turn has ended', async () => {
+  const { chat, ask, fail, atRunEnd, settle, midTurn } = await openCorrectedChat()
+  chat.world.requirements = {
+    revision: 'scope-1',
+    requirements: [{ id: 'REQ-1', title: 'Retries stop', checks: ['unit'] }]
+  }
+  const said = async () => {
+    const { items, openCount } = await midTurn()
+    expect(openCount).toBe(items.filter(({ status }) => status !== 'passed').length)
+    return items.flatMap(({ id, status, reason }) =>
+      ['check:unit', 'requirement:REQ-1'].includes(id) ? [reason ?? status] : []
+    )
+  }
+  const inCorrection = ['being_corrected', 'being_corrected']
+  const turn = await ask('message-1')
+  await fail()
+  expect(await said()).toEqual(['failed', 'failed'])
+  const operationId = (await atRunEnd(turn.turnId)).operationId!
+  expect(await said()).toEqual(inCorrection)
+  settle(operationId, 'started')
+  await fail('broken again\n')
+  expect(await said()).toEqual(inCorrection)
+  chat.write('src/retry.ts', 'fixed\n')
+  await chat.run(RUN_UNIT)
+  expect(await said()).toEqual(inCorrection)
+  await turn.end()
+  expect(await said()).toEqual(['passed', 'passed'])
+
+  // A request of the person's own that comes next reads the checks as they are.
+  await ask('message-2')
+  expect(await said()).toEqual(['passed', 'passed'])
 })
 
 describe('once the turn has ended, says that the correction', () => {

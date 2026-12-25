@@ -25,6 +25,7 @@ function openChat() {
   const call: HostModuleCall = {
     scope: { host: 'local', workspace: 'folder-1', session: 'chat-1', generation: 'process-1' },
     turnId: null,
+    runBoundary: null,
     turnOf: async () => null,
     checks: null,
     capabilities: null,

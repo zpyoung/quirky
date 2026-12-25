@@ -16,6 +16,8 @@ import type { AgentJournalPlainStatusItem } from './agent-session-journal-types'
 export const AGENT_SESSION_CHECKLIST_CAPABILITY = 'agent-session.checklist.v1' as const
 export const VERIFICATION_CHECKS_PRESENTATION = 'verification-checks'
 export const VERIFICATION_ITEM_LIMIT = 40
+/** Why a check is pending that an automatic correction still works on. */
+export const BEING_CORRECTED = 'being_corrected'
 
 const KINDS = [
   'diagnostics',

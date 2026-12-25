@@ -393,6 +393,7 @@ describe('what a report says about checks', () => {
     ['a pass that is out of date', checklist({ status: 'stale' })],
     ['a failure', checklist({ status: 'failed' })],
     ['a run that hasn’t ended', checklist({ status: 'pending' })],
+    ['a correction under way', checklist({ status: 'pending', reason: 'being_corrected' })],
     ['a pass of another check', checklist({ id: 'check:other' })]
   ])('never reads a claimed pass as one: %s', (_case, recorded) => {
     const { spec, summary } = drawn(asks('passed'), recorded)
