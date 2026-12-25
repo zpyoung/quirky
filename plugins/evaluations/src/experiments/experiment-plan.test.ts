@@ -83,6 +83,24 @@ describe('freezing', () => {
     ).toEqual(['holdout_needs_one_candidate:null', 'holdout_needs_shortlist:null'])
   })
 
+  it('takes the resource limits from the plan, whoever states them', () => {
+    const { resourceLimits } = freezeFixture().plan.basis
+    expect(refusals({ basis: basis({ resourceLimits }) })).toEqual([])
+    expect(refusals({ basis: basis({ resourceLimits: fixtureDigest('limits') }) })).toEqual([
+      'resource_limits_mismatch:null'
+    ])
+    const digests = [
+      limits({ perTrial: { costMicros: 900, activeMs: 10_000 } }),
+      limits({ perTrial: { costMicros: 1_000, activeMs: 11_000 } })
+    ].map((changed) => freezeFixture({ limits: changed }).plan.basis.resourceLimits)
+    const others = [{ trialTimeoutMs: 9_000 }, { maximumRepairs: 4 }].map(
+      (change) => freezeFixture(change).plan.basis.resourceLimits
+    )
+    expect(new Set([resourceLimits, ...digests, ...others]).size).toBe(5)
+    // what the whole experiment may use doesn't change what one trial could do
+    expect(freezeFixture({ repetitions: 2 }).plan.basis.resourceLimits).toBe(resourceLimits)
+  })
+
   it('refuses cases that would inflate or bias the sample', () => {
     const [first, second] = fixtureCases(2)
     const outside = { ...second, cohort: { ...second.cohort, risk: null } }
@@ -135,6 +153,12 @@ describe('freezing', () => {
         ]
       })
     ).toEqual(['tolerance_covers_range:verified-correct'])
+  })
+
+  it('refuses rules the shared comparison cannot read, before any trial is paid for', () => {
+    expect(refusals({ constraints: ['permissions', 'permissions'] })).toEqual([
+      'comparison_unreadable:malformed_comparison'
+    ])
   })
 
   it('refuses a plan with more trials than the ledger can follow', () => {

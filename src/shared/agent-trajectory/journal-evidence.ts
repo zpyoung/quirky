@@ -18,7 +18,7 @@ import {
 } from '../native-chat-types'
 import { JOURNAL_ID_LIMIT, type JournalGapReason } from './journal-trajectory-types'
 
-export type JournalAnswer = 'approve' | 'deny' | 'answer'
+export type JournalAnswer = 'approve' | 'deny' | 'answer' | 'stop'
 
 /** What one journal row proves, before anyone says which attempt it belongs to. */
 export type JournalEvidence =
@@ -41,7 +41,8 @@ const ANSWER_BY_CHOICE = new Map<string, JournalAnswer>([
   ['acceptForSession', 'approve'],
   ['allowForSession', 'approve'],
   ['reject_once', 'deny'],
-  ['cancel', 'deny']
+  // Codex denies the request and interrupts the turn.
+  ['cancel', 'stop']
 ])
 
 function isBounded(...ids: (string | undefined)[]): boolean {

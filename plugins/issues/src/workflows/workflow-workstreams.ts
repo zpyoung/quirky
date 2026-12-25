@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import type { LaunchIntent } from './workflow-launch-ports'
 import type { PinnedPlan, StepResource } from './workflow-run-types'
 
 // Import accepts historical records. A live Workstreams v1 receipt is much narrower.
@@ -12,6 +13,22 @@ export const workstreamResource = z.discriminatedUnion('kind', [
   z.strictObject({ kind: z.literal('workstream'), workstreamId: id, label }),
   z.strictObject({ kind: z.literal('todo'), workstreamId: id, todoId: id, label })
 ])
+
+// Workstreams adds "[ID] " in a 256-character label, or " · Orchestrator" in a 200-character title.
+const TITLE_LIMIT = 180
+
+/** Workstreams v1 is strict: it takes no nulls and none of the plan fields Issues keeps for itself. */
+export function workstreamPlan(plan: PinnedPlan): Record<string, string> {
+  const { action, workstreamId, orchestratorAgent, orchestratorModel, repoId, baseRef } = plan
+  const fields = { action, workstreamId, orchestratorAgent, orchestratorModel, repoId, baseRef }
+  return Object.fromEntries(
+    Object.entries(fields).flatMap(([name, value]) => (value === null ? [] : [[name, value]]))
+  )
+}
+
+export function workstreamIntent(intent: LaunchIntent): { title: string } {
+  return { title: intent.title.slice(0, TITLE_LIMIT) }
+}
 
 export function workstreamReference(resource: StepResource): string {
   const { label: _label, ...reference } = workstreamResource.parse(resource)

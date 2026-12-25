@@ -96,7 +96,7 @@ export function getRuntimeRecipeContext(
   runtimeId: string
 ): {
   runtime: EphemeralVmRuntimeRecord
-  repo: Extract<RecipeRepoResult, { ok: true }>
+  repoPath: string
   recipe: QuirkyVmRecipe
 } {
   const runtime = listEphemeralVmRuntimes(userDataPath).find((entry) => entry.id === runtimeId)
@@ -106,21 +106,32 @@ export function getRuntimeRecipeContext(
   if (!runtime.repoId) {
     throw new Error(`Ephemeral VM runtime has no repo id: ${runtimeId}`)
   }
-  const repo = getRecipeRepo(store, runtime.repoId)
-  if (!repo.ok) {
-    throw new Error(repo.message)
-  }
+  const repoPath = resolveRuntimeSourceRepoPath(store, runtime, runtime.repoId)
   // Pre-snapshot runtimes can only be attributed to repo-owned recipes. Never
   // substitute a later same-id plugin recipe for an older runtime lifecycle.
   const recipe =
     runtime.recipe ??
-    (loadHooks(repo.repo.path)?.environmentRecipes ?? []).find(
-      (entry) => entry.id === runtime.recipeId
-    )
+    (loadHooks(repoPath)?.environmentRecipes ?? []).find((entry) => entry.id === runtime.recipeId)
   if (!recipe) {
     throw new Error(`Recipe not found: ${runtime.recipeId}`)
   }
-  return { runtime, repo, recipe }
+  return { runtime, repoPath, recipe }
+}
+
+function resolveRuntimeSourceRepoPath(
+  store: Store,
+  runtime: EphemeralVmRuntimeRecord,
+  repoId: string
+): string {
+  const repo = getRecipeRepo(store, repoId)
+  if (repo.ok) {
+    return repo.repo.path
+  }
+  // Why: the VM outlives its source project, and must stay destroyable after that is removed.
+  if (runtime.recipe && runtime.sourceRepoPath) {
+    return runtime.sourceRepoPath
+  }
+  throw new Error(repo.message)
 }
 
 export function resolveRecipeForRepo(

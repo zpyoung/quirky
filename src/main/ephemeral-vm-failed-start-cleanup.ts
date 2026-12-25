@@ -34,6 +34,7 @@ export async function cleanupFailedEphemeralVmStart(
     recipeId: args.recipe.id,
     recipe: args.recipe,
     ...(args.repoId ? { repoId: args.repoId } : {}),
+    sourceRepoPath: args.repoPath,
     ...(args.projectId ? { projectId: args.projectId } : {}),
     ...(args.workspaceId ? { workspaceId: args.workspaceId } : {}),
     ...(args.workspaceName ? { workspaceName: args.workspaceName } : {}),

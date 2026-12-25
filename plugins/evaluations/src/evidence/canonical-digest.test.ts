@@ -1,5 +1,6 @@
+import { canonicalJson } from '@quirky/plugin-sdk/canonical-json'
 import { expect, it } from 'vitest'
-import { canonicalDigest, canonicalJson } from './canonical-digest'
+import { canonicalDigest } from './canonical-digest'
 
 it('ignores key order at every level and keeps list order', () => {
   const value = { b: [1, { d: 4, c: 3 }], a: null }

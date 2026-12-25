@@ -200,7 +200,7 @@ export class WorkstreamsWorkStartProvider {
       state,
       attempt: origin.attempt,
       resource: origin.resource,
-      status
+      ...(state === 'ended' ? { status } : {})
     })
   }
 
@@ -213,7 +213,13 @@ export class WorkstreamsWorkStartProvider {
 
     const now = this.nowMs()
     let outcome: WorkflowsLaunchResult
-    if (params.plan.action === 'feed_workstream') {
+    if (params.definition) {
+      outcome = {
+        status: 'refused',
+        code: 'pipeline_unsupported',
+        reason: "A new workstream can't run a pipeline."
+      }
+    } else if (params.plan.action === 'feed_workstream') {
       const targetId = params.plan.workstreamId
       if (!targetId) {
         outcome = {
@@ -254,11 +260,11 @@ export class WorkstreamsWorkStartProvider {
         projectKey,
         name: params.intent.title,
         goal: params.brief,
-        orchestratorAgent: params.plan.orchestratorAgent,
+        orchestratorAgent: params.plan.orchestratorAgent ?? undefined,
         orchestratorModel: params.plan.orchestratorModel,
         tracker: params.tracker,
         initialRepos: params.plan.repoId
-          ? [{ repoId: params.plan.repoId, baseRef: params.plan.baseRef }]
+          ? [{ repoId: params.plan.repoId, baseRef: params.plan.baseRef ?? undefined }]
           : [],
         launchOrchestrator: true
       })

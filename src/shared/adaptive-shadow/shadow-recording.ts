@@ -1,6 +1,7 @@
 import type { Known } from '../../packages/plugin-sdk/trajectory'
 import {
   collapseDeliveries,
+  isOfSubjectRun,
   SHADOW_EVENT_LIMIT,
   SHADOW_INPUT_NAMES,
   SHADOW_SNAPSHOT_VERSION,
@@ -25,11 +26,7 @@ export function freezeShadowSnapshot(
 ) {
   const { deliveries, conflicts } = collapseDeliveries(
     recording.deliveries.filter(
-      (delivery) =>
-        delivery.position <= position &&
-        delivery.event.scope.project === subject.project &&
-        delivery.event.scope.host === subject.host &&
-        delivery.event.scope.run === subject.run
+      (delivery) => delivery.position <= position && isOfSubjectRun(delivery.event, subject)
     )
   )
   // One is enough to mark the prefix as contradictory.

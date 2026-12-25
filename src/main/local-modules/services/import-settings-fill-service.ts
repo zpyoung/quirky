@@ -22,6 +22,21 @@ export type ImportSettingsFillResult = z.infer<typeof ImportSettingsFillResultSc
 // linked accounts are merged by id elsewhere, never filled in by value
 const ACCOUNT_KEYS: ReadonlySet<string> = new Set(['claudeManagedAccounts', 'codexManagedAccounts'])
 
+/** Picks the imported values whose current value is still the default. */
+export function selectImportedStillAtDefault<T extends object>(
+  imported: Partial<T>,
+  current: T,
+  defaults: T
+): Partial<T> {
+  const fill: Partial<T> = {}
+  for (const key in imported) {
+    if (isDeepStrictEqual(current[key], defaults[key])) {
+      fill[key] = imported[key]
+    }
+  }
+  return fill
+}
+
 /**
  * Picks the imported settings that may be written: only keys whose current value is still the
  * default, skipping linked accounts and values that are the pre-graphite terminal defaults.
@@ -30,19 +45,15 @@ const ACCOUNT_KEYS: ReadonlySet<string> = new Set(['claudeManagedAccounts', 'cod
 export function selectImportedSettingsInstalled(
   input: ImportSettingsFillInput
 ): ImportSettingsFillResult {
-  const fill: Record<string, unknown> = {}
-  for (const [key, value] of Object.entries(input.imported)) {
-    // SAFETY: the legacy table only looks the key up by name
-    const settingKey = key as keyof GlobalSettings
-    if (
-      !ACCOUNT_KEYS.has(key) &&
-      !isLegacyTerminalDefaultSetting(settingKey, value) &&
-      isDeepStrictEqual(input.current[key], input.defaults[key])
-    ) {
-      fill[key] = value
-    }
-  }
-  return { fill }
+  const eligible = Object.fromEntries(
+    Object.entries(input.imported).filter(
+      ([key, value]) =>
+        !ACCOUNT_KEYS.has(key) &&
+        // SAFETY: the legacy table only looks the key up by name
+        !isLegacyTerminalDefaultSetting(key as keyof GlobalSettings, value)
+    )
+  )
+  return { fill: selectImportedStillAtDefault(eligible, input.current, input.defaults) }
 }
 
 /**

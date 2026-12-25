@@ -82,6 +82,15 @@ export const ChatHistoryResultSchema = z.looseObject({
         })
       )
       .default([]),
+    submissions: z
+      .array(
+        z.looseObject({
+          clientMessageId: z.string(),
+          dispatchState: z.string(),
+          providerItemId: z.string().nullable().optional()
+        })
+      )
+      .optional(),
     hasOlder: z.boolean().default(false),
     window: z
       .looseObject({

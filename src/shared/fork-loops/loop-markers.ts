@@ -17,50 +17,44 @@ function markerOf(line: string): ParsedMarker | null {
   return match[2] === undefined ? { kind } : { kind, text: match[2] }
 }
 
+function normalizedLines(text: string): string[] {
+  return text.split('\n').map(normalizeLine)
+}
+
+/**
+ * The agent's own output, one cleaned line each, without the echo of the prompt that was sent.
+ * Everything up to the echo's last line is dropped; when the echo cannot be located (scrolled off
+ * or re-wrapped), the lines that the prompt itself contains are dropped instead.
+ */
+export function agentOutputLines(output: string, sentPrompt: string | undefined): string[] {
+  const lines = normalizedLines(output)
+  const promptLines = normalizedLines(sentPrompt ?? '').filter((line) => line !== '')
+  const lastPromptLine = promptLines.at(-1)
+  if (!lastPromptLine) {
+    return lines
+  }
+  const echoEnd = lines.findLastIndex((line) => line.includes(lastPromptLine))
+  return echoEnd === -1
+    ? lines.filter((line) => !promptLines.some((promptLine) => promptLine.startsWith(line)))
+    : lines.slice(echoEnd + 1)
+}
+
+function markersIn(lines: readonly string[]): ParsedMarker[] {
+  return lines.flatMap((line) => markerOf(line) ?? [])
+}
+
 /**
  * Scans agent output for loop markers, one per line, in order of appearance.
  * Callers must pass only agent output, never the prompt or preamble they sent.
  */
 export function parseLoopMarkers(text: string): ParsedMarker[] {
-  const markers: ParsedMarker[] = []
-  for (const rawLine of text.split('\n')) {
-    const marker = markerOf(normalizeLine(rawLine))
-    if (marker) {
-      markers.push(marker)
-    }
-  }
-  return markers
+  return markersIn(normalizedLines(text))
 }
 
-/**
- * Scans a raw terminal tail for markers the agent printed, skipping the echo of the prompt that
- * was sent. Everything up to the echo's last line is dropped; when the echo cannot be located
- * (scrolled off or re-wrapped), a marker line that the prompt itself contains is ignored instead.
- */
+/** Scans a raw terminal tail for markers the agent printed, not those in the echoed prompt. */
 export function parseAgentTailMarkers(
   tail: string,
   sentPrompt: string | undefined
 ): ParsedMarker[] {
-  const promptLines = (sentPrompt ?? '')
-    .split('\n')
-    .map(normalizeLine)
-    .filter((line) => line.length > 0)
-  const lastPromptLine = promptLines.at(-1)
-  if (!lastPromptLine) {
-    return parseLoopMarkers(tail)
-  }
-  const lines = tail.split('\n')
-  const echoEnd = lines.findLastIndex((line) => normalizeLine(line).includes(lastPromptLine))
-  if (echoEnd !== -1) {
-    return parseLoopMarkers(lines.slice(echoEnd + 1).join('\n'))
-  }
-  const markers: ParsedMarker[] = []
-  for (const rawLine of lines) {
-    const line = normalizeLine(rawLine)
-    const marker = markerOf(line)
-    if (marker && !promptLines.some((promptLine) => promptLine.startsWith(line))) {
-      markers.push(marker)
-    }
-  }
-  return markers
+  return markersIn(agentOutputLines(tail, sentPrompt))
 }
