@@ -1,9 +1,12 @@
 import type { PipelineStage } from '../domain/pipeline-schema'
+import { stageHandoff, stageUsesHandoffs } from '../domain/stage-sides'
 import type { EnabledAgentDescriptor } from '../engine/cast-resolver'
 import type { PipelineEngine } from '../engine/pipeline-engine'
 import type { PipelineRunRecord, StageRunState, StageSessionRole } from '../engine/run-state'
 import type { PipelineRunStore } from '../engine/run-store'
 import type { WorkstreamsScopePort } from '../engine/scope-port'
+import { nextStageSession } from '../engine/stage-handoff-rule'
+import { attemptKey } from '../replay/stage-records'
 import { sha256Hex } from '../store/pipelines-db'
 
 // the plugin host exposes no agent catalog, so stages get the same default agent as a workstream's coordinator.
@@ -32,21 +35,27 @@ function stageInstructions(stage: PipelineStage, role: StageSessionRole): string
   return stage.prompt ?? `Execute stage ${stage.name}`
 }
 
-/** Builds the brief a one-off stage agent starts with: the stage's task, the owner's request, and how to hand the stage over. */
+/**
+ * Builds the brief a one-off stage agent starts with: the stage's task, the owner's request, and how
+ * to hand the stage over. A handoff adds the request itself, and its ID marks what the agent reports.
+ */
 export function oneOffStageBrief(
   run: PipelineRunRecord,
   stage: PipelineStage,
-  role: StageSessionRole
+  role: StageSessionRole,
+  handoffId?: string
 ): string {
-  const goal = run.oneOff?.goal.trim()
+  const goal = handoffId ? null : run.oneOff?.goal.trim()
   const advanceInput = JSON.stringify({
     runId: run.runId,
     stageId: stage.id,
+    handoffId,
     handoffNote: 'What this stage produced, in a sentence or two.'
   })
   const verdictInput = JSON.stringify({
     runId: run.runId,
     stageId: stage.id,
+    handoffId,
     status: 'pass or fail',
     summary: 'What you found, in a sentence or two.'
   })
@@ -91,6 +100,9 @@ export function oneOffStageAgentRole(
   }
   if (state.decisions.some((decision) => decision.state === 'pending')) {
     return null
+  }
+  if (stageUsesHandoffs(stage) && state.sessions.length > 0) {
+    return nextStageSession(run, stage)?.side ?? null
   }
   if (awaitsReviewer(stage, state)) {
     const attempt = state.attempts + 1
@@ -144,17 +156,30 @@ export async function launchOneOffStageAgent(
   if (!stage || !state || !role) {
     return { status: 'not-needed' }
   }
+  // With handoffs, the same start has the same ID until its session is recorded.
+  const start = stageUsesHandoffs(stage)
+    ? `handoff:${state.sessions.length}`
+    : `${state.attempts}:${state.round}`
+  const operationId = `stage_${sha256Hex(`${run.runId}:${stage.id}:${start}:${role}`).slice(0, 24)}`
+  const next = stageUsesHandoffs(stage) ? nextStageSession(run, stage) : null
   try {
     const launched = await engine.launchStageWorker(run.projectKey, {
       runId: run.runId,
       stageId: stage.id,
       memberKey,
       role,
-      operationId: `stage_${sha256Hex(`${run.runId}:${stage.id}:${state.attempts}:${state.round}:${role}`).slice(0, 24)}`,
+      operationId,
       enabledAgents: ONE_OFF_STAGE_AGENTS,
-      promptOverride: oneOffStageBrief(run, stage, role)
+      promptOverride: oneOffStageBrief(
+        run,
+        stage,
+        role,
+        stageHandoff(stage, role) && attemptKey(run.runId, operationId)
+      ),
+      relaunchOf: next?.relaunchOf,
+      canKeepSession: next?.canKeep
     })
-    return { status: launched.status }
+    return { status: launched.status === 'kept' ? 'not-needed' : launched.status }
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error)
     console.error('Could not start the one-off stage agent', run.runId, stage.id, error)

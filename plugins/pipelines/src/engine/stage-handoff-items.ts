@@ -1,0 +1,230 @@
+import {
+  boundHandoffSummary,
+  handoffResourceItem,
+  type HandoffItem,
+  type HandoffResourceFound,
+  type HandoffResourceRef
+} from '@quirky/plugin-sdk/handoff'
+import type { ScopeMember } from '../contracts/workstreams-scope-v1'
+import type { PipelineStage, StageHandoff } from '../domain/pipeline-schema'
+import type { StageSide } from '../domain/stage-sides'
+import { evidenceGateCommand, isAuthorVerdict } from '../gates/gate-member-results'
+import { sha256Hex } from '../store/pipelines-db'
+import type { PipelineRunRecord, StageDecisionRecord, StageRunState } from './run-state'
+
+/** The commit a check read, which is what a failure it found is about. */
+export function commitInput(oid: string | null): string | null {
+  return oid === null ? null : `commit:${oid}`
+}
+
+function textItem(
+  id: string,
+  kind: string,
+  label: string,
+  text: string,
+  evidence: Partial<Pick<HandoffItem, 'appliesTo' | 'verifiedBy'>> = {}
+): HandoffItem {
+  const digest = sha256Hex(text)
+  return {
+    id,
+    kind,
+    label,
+    audience: 'worker',
+    required: false,
+    digest,
+    appliesTo: null,
+    verifiedBy: null,
+    source: null,
+    grant: 'not-needed',
+    held: { digest, text, reference: null, problem: null },
+    ...evidence
+  }
+}
+
+const ENDS_THE_STAGE: Record<string, true> = { approve: true, accept: true, skip: true, stop: true }
+
+/** What the owner answered that no session on this side has been given yet. */
+export function undeliveredSteering(
+  state: StageRunState,
+  memberKey: string | null,
+  side: StageSide
+): StageDecisionRecord[] {
+  const delivered = new Set(
+    state.sessions
+      .filter(
+        (session) =>
+          session.memberKey === memberKey && (session.role === 'check') === (side === 'check')
+      )
+      .flatMap((session) => session.handoff?.steering ?? [])
+  )
+  return state.decisions.filter(
+    (decision) =>
+      decision.state === 'settled' &&
+      !delivered.has(decision.decisionId) &&
+      !Object.hasOwn(ENDS_THE_STAGE, decision.optionId ?? '') &&
+      (decision.note !== undefined || decision.optionId === 'send-back')
+  )
+}
+
+function failedChecks(state: StageRunState, memberKey: string): HandoffItem[] {
+  return state.gateResults.flatMap((result, index) =>
+    result.memberKey === memberKey &&
+    result.attempt === state.attempts &&
+    result.outcome === 'failed' &&
+    (result.check !== 'reviewer' || result.reason === 'workspace_dirty')
+      ? [
+          textItem(
+            `check-${index}`,
+            'verified-failure',
+            `The ${result.check} check failed`,
+            result.diagnostic || result.reason,
+            { verifiedBy: 'pipeline-gate', appliesTo: commitInput(result.inputFingerprint) }
+          )
+        ]
+      : []
+  )
+}
+
+/** Splits the last review by whether a session other than the author is known to have written it. */
+function lastRejection(run: PipelineRunRecord, state: StageRunState, memberKey: string) {
+  const verdict = state.verdicts.findLast((entry) => entry.memberKey === memberKey)
+  if (verdict?.status !== 'fail') {
+    return { verified: [], unverified: null }
+  }
+  const findings =
+    verdict.findingKeys.length > 0 ? `\nFound: ${verdict.findingKeys.join(', ')}` : ''
+  const text = `${verdict.summary}${findings}`.trim() || 'The review failed.'
+  const reviewer = state.sessions.find(({ handoff }) => handoff && handoff.id === verdict.handoffId)
+  const independent =
+    !isAuthorVerdict(state, run.authorSessionIds, verdict) &&
+    (verdict.independenceUnchecked ? reviewer?.role === 'check' && !reviewer.taintedAsAuthor : true)
+  return independent && verdict.reviewedHeadOid !== null
+    ? {
+        verified: [
+          textItem('review', 'verified-failure', 'The review failed', text, {
+            verifiedBy: 'stage-reviewer',
+            appliesTo: commitInput(verdict.reviewedHeadOid)
+          })
+        ],
+        unverified: null
+      }
+    : { verified: [], unverified: `The last review failed: ${text}` }
+}
+
+function notesBefore(run: PipelineRunRecord, stage: PipelineStage): string | null {
+  const index = run.definition.stages.findIndex(({ id }) => id === stage.id)
+  return (
+    run.definition.stages
+      .slice(0, index + 1)
+      .map(({ id }) => run.stages[id]?.handoffNote?.trim())
+      .findLast(Boolean) ?? null
+  )
+}
+
+function testReferences(stage: PipelineStage, state: StageRunState, memberKey: string) {
+  const { gate } = stage
+  const command = gate.kind === 'evidence' ? evidenceGateCommand(gate, state, memberKey) : null
+  const locked = state.lockedTest?.memberKey === memberKey ? state.lockedTest : null
+  return [
+    ...(command?.command
+      ? [
+          textItem(
+            'gate-command',
+            'test-reference',
+            'Stage check',
+            `This stage's check runs: ${command.command}${command.cwd ? ` in ${command.cwd}` : ''}`
+          )
+        ]
+      : []),
+    ...(locked
+      ? [
+          textItem(
+            'locked-test',
+            'test-reference',
+            'Locked test',
+            `Do not change the locked test ${locked.testFilePath}`
+          )
+        ]
+      : [])
+  ]
+}
+
+/** Files earlier stages wrote, named at the commit that holds them. */
+function stageInputs(run: PipelineRunRecord, stage: PipelineStage, input: string | null) {
+  return stage.inputs.flatMap((ref, index): HandoffItem[] => {
+    const source = run.definition.stages.find(({ id }) => id === ref.stageId)
+    const path = source?.outputs.find(({ key }) => key === ref.output)?.path
+    if (!path) {
+      return []
+    }
+    const digest = sha256Hex(JSON.stringify([path, input]))
+    return [
+      {
+        ...textItem(`input-${index}`, 'artifact', `${ref.output} from ${ref.stageId}`, ''),
+        digest,
+        held: {
+          digest: input === null ? null : digest,
+          text: null,
+          reference: path,
+          problem: null
+        }
+      }
+    ]
+  })
+}
+
+/** Everything a new session of this stage could be given; the policy decides what it does get. */
+export async function gatherStageHandoffItems(args: {
+  run: PipelineRunRecord
+  stage: PipelineStage
+  state: StageRunState
+  member: ScopeMember
+  config: StageHandoff
+  instructions: string
+  steering: readonly StageDecisionRecord[]
+  input: string | null
+  uncommitted: boolean
+  readResource(ref: HandoffResourceRef): Promise<HandoffResourceFound | null>
+}): Promise<HandoffItem[]> {
+  const { run, stage, state, member, input } = args
+  const review = lastRejection(run, state, member.memberKey)
+  const notes = [notesBefore(run, stage), review.unverified].filter((text) => text !== null)
+  const { goal, acceptanceCriteria } = run.handoffTask ?? {}
+  return [
+    textItem('goal', 'goal', 'Goal', goal ? `The owner wants:\n${goal}` : ''),
+    textItem('stage', 'instruction', 'Stage', args.instructions),
+    textItem('workspace', 'scope', 'Workspace', `Work only in ${member.label}`),
+    ...(acceptanceCriteria
+      ? [textItem('acceptance-criteria', 'constraint', 'Acceptance criteria', acceptanceCriteria)]
+      : []),
+    ...(args.uncommitted
+      ? [
+          textItem(
+            'uncommitted-changes',
+            'constraint',
+            'Uncommitted changes',
+            "The workspace has uncommitted changes no check has read. They may be the owner's, so keep them."
+          )
+        ]
+      : []),
+    ...args.steering.map(({ decisionId, note }) =>
+      textItem(decisionId, 'steering', 'Owner', note ?? 'The owner sent this stage back.')
+    ),
+    ...testReferences(stage, state, member.memberKey),
+    ...failedChecks(state, member.memberKey),
+    ...review.verified,
+    ...stageInputs(run, stage, input),
+    ...(await Promise.all(
+      (args.config.resources ?? []).map(async (ref, index) =>
+        handoffResourceItem(
+          `resource-${index}`,
+          ref,
+          await args.readResource(ref).catch(() => null)
+        )
+      )
+    )),
+    ...(notes.length > 0
+      ? [textItem('notes', 'summary', 'Notes', boundHandoffSummary(notes.join('\n\n')))]
+      : [])
+  ]
+}

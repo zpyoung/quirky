@@ -1,3 +1,4 @@
+import type { HandoffPolicy, HandoffResourceRef } from '@quirky/plugin-sdk/handoff'
 import { z } from 'zod'
 
 export const PIPELINE_ID_REGEX = /^[a-z0-9][a-z0-9_-]{0,63}$/
@@ -56,11 +57,44 @@ export const stageGateSchema = z.discriminatedUnion('kind', [
   z.strictObject({ kind: z.literal('orchestrator') })
 ])
 
+export const stageHandoffPolicySchema = z.enum([
+  'continue',
+  'handoff',
+  'evidence-only',
+  'clean',
+  'adaptive'
+]) satisfies z.ZodType<HandoffPolicy>
+
+const handoffName = z
+  .string()
+  .max(256)
+  // oxlint-disable-next-line no-control-regex -- a name must not carry control characters
+  .regex(/^[^\u0000-\u001f\u007f]+$/)
+
+/** Opts a stage into choosing what each new agent session inherits, in place of `continueSession`. */
+export const stageHandoffSchema = z.strictObject({
+  policy: stageHandoffPolicySchema,
+  /** Inputs the owner approved at one revision. No later version is ever passed on. */
+  resources: z
+    .array(
+      z.strictObject({
+        provider: z.string().regex(/^[A-Za-z0-9][A-Za-z0-9:._-]{0,127}$/),
+        id: handoffName,
+        revision: handoffName,
+        digest: z.string().regex(/^[0-9a-f]{64}$/),
+        required: z.boolean()
+      }) satisfies z.ZodType<HandoffResourceRef>
+    )
+    .max(20)
+    .optional()
+})
+
 const roundSideSchema = z.strictObject({
   cast: stageCastSchema.nullable().default(null),
   skill: z.string().max(256).nullable().default(null),
   prompt: z.string().max(16384).nullable().default(null),
-  continueSession: z.boolean().optional()
+  continueSession: z.boolean().optional(),
+  handoff: stageHandoffSchema.optional()
 })
 
 export const stageRoundsSchema = z.discriminatedUnion('mode', [
@@ -120,6 +154,7 @@ export const pipelineStageSchema = z.strictObject({
   interactive: z.boolean().default(false),
   cast: stageCastSchema.nullable().default(null),
   continueSession: z.boolean().default(false),
+  handoff: stageHandoffSchema.optional(),
   gate: stageGateSchema,
   rounds: stageRoundsSchema.nullable().default(null),
   inputs: z.array(stageInputRefSchema).max(32).default([]),
@@ -146,6 +181,7 @@ export type StageCast = z.infer<typeof stageCastSchema>
 export type EvidenceGateCheck = z.infer<typeof evidenceGateCheckSchema>
 export type StageGate = z.infer<typeof stageGateSchema>
 export type StageRounds = z.infer<typeof stageRoundsSchema>
+export type StageHandoff = z.infer<typeof stageHandoffSchema>
 export type StageSkipCondition = z.infer<typeof stageSkipConditionSchema>
 export type StageLimits = z.infer<typeof stageLimitsSchema>
 export type PipelineStage = z.infer<typeof pipelineStageSchema>

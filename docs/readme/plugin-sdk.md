@@ -786,6 +786,72 @@ aren't copied. The host can compare up to 10,000 such files and 256 MiB. Above t
 one can't be read, a check doesn't start (`git_unreadable`), and one that grew past the limit
 while running reports `sourceChanged: true`.
 
+## Handoffs
+
+`@quirky/plugin-sdk/handoff` decides what a replacement agent session may be given, and pins it in a
+manifest. It calls no host API and is bundled into your plugin, so it needs no contract, grant or
+minimum host. It starts, stores and reads nothing. The engine that owns the work gathers the
+material, launches the session and keeps the manifest. See the
+[types](../../src/packages/plugin-sdk/handoff.d.ts).
+
+### Policies
+
+`resolveHandoffPolicy({ requested, session, host, allowed, rule, recommendation })` turns the policy
+someone asked for into the one that can be honored, with a reason. It can end up passing less than
+was asked for, never more.
+
+| Policy          | Passes, besides the goal, instructions, constraints, scope and the user's steering             |
+| --------------- | ---------------------------------------------------------------------------------------------- |
+| `continue`      | The same session. One that is lost or can't be reused becomes a `handoff`                      |
+| `handoff`       | Verified failures, test references, artifacts, resources and one bounded summary               |
+| `evidence-only` | Verified failures and test references                                                          |
+| `clean`         | Artifacts and resources                                                                        |
+| `adaptive`      | One of the above: `recommendation` if `allowed` includes it, otherwise the engine's own `rule` |
+
+`host` says what you can really provide. Report `workspace: 'shared'` and `memory: 'unverified'`
+unless something enforces more. The answer lists what is missing in `isolation.gaps`: show it.
+
+### Manifest
+
+`createHandoff(request)` returns `{ status: 'ready', manifest, text }` or
+`{ status: 'paused', reason, subject }`. When it is paused, start nothing. `text` is the only thing to
+give the new session, so every engine passes the same material the same way.
+
+- An item passes only if its `audience` is `worker`, its `kind` is known, its grant is active, and the
+  content held now has the digest that was approved. A transcript has no kind, so it never passes.
+- A required item that can't pass pauses the start, as do a rejected checkpoint, a missing goal, and a
+  limit that is spent or whose spend is unknown.
+- A `verified-failure` needs someone other than its author in `verifiedBy`, and must be about the
+  current `input`. When you can't identify the files, pass `input: null`: such evidence is left out.
+- Use `handoffResourceItem(id, ref, found)` for a frozen input. Ask its provider again for each new
+  worker, and pass `null` when it doesn't answer. A collection is never expanded, and a revision other
+  than the approved one is `content_changed`.
+- The manifest holds digests, IDs and reasons, never the material. `inputs` is everything the worker
+  was given. `audit` names what was left out, for people, and is not in `text`.
+
+### New attempts, resumes and outside effects
+
+`start: 'new-attempt'` is new reasoning. `'resume'` picks up a suspended task and only works in the same
+session. Either way `allowance` carries what is already spent, and neither grants a permission.
+List each write outside the workspace in `effects`. `assessHandoffOperation(manifest, operation)`
+refuses one that was `applied`, and one that is `unresolved`, because it may have happened. `id` names
+one start: reuse it when you try that start again, so your engine can recognize it.
+
+### Versions and fixtures
+
+The manifest carries `version: 1`, and `policy.revision` rises when the rules change. A request with a
+missing, extra or invalid field is paused as `malformed_request`.
+
+`@quirky/plugin-sdk/handoff-fixtures` exports data-only cases: `HANDOFF_POLICY_FIXTURES`,
+`HANDOFF_FIXTURES`, `HANDOFF_INTERRUPTED_WRITE`, and `HANDOFF_SCENARIO`, whose markers you plant in your
+own stores to check what reaches a worker.
+
+### Current consumers
+
+Loops ([recovery](../reference/recovery-guarantees.md#loop-handoffs)) and Pipelines
+([README](../../plugins/pipelines/README.md#what-a-new-session-inherits)). Both share the workspace
+between sessions. Neither has a provider for resources, unresolved effects or advice yet.
+
 ## Agent trajectories
 
 `@quirky/plugin-sdk/trajectory` is a portable event contract for what an agent run did: launches,

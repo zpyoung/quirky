@@ -17,7 +17,9 @@ import { releaseFailedPipelineStart } from './pipeline-startup'
 import { commitStageVerdicts, type StageVerdictDeps } from './stage-verdicts'
 import { stopPipelineRun } from './pipeline-stop'
 import type { WorkstreamsScopePort } from './scope-port'
-import { launchStageWorkerForRun } from './stage-launch'
+import type { StageHandoffSources } from './stage-handoff'
+import { endedStageSession, wasReplaced } from './stage-handoff-late-results'
+import { launchStageWorkerForRun, type StageLaunchResult } from './stage-launch'
 import {
   applySettledDecisionToRun,
   commitGateEvaluation,
@@ -31,6 +33,8 @@ export type PipelineEngineDeps = {
   scope: WorkstreamsScopePort
   gates: GateExecutionPorts
   checkScopeProject?: (projectKey: string, snapshot: ScopeSnapshot) => Promise<void>
+  /** Absent sources count as no answer: a required input pauses the start, and advice is skipped. */
+  handoffs?: StageHandoffSources
   nowMs?: () => number
 }
 
@@ -192,10 +196,9 @@ export class PipelineEngine {
       promptOverride?: string
       relaunchOf?: string | null
       resources?: readonly SuppliedResource[]
+      canKeepSession?: boolean
     }
-  ): Promise<
-    { status: 'started'; sessionId: string } | { status: 'decision-filed'; decisionId: string }
-  > {
+  ): Promise<StageLaunchResult> {
     const run = this.requireRunning(projectKey, input.runId)
     const stage = this.stageDef(run, input.stageId)
     return launchStageWorkerForRun(
@@ -204,6 +207,7 @@ export class PipelineEngine {
         library: this.deps.library,
         scope: this.deps.scope,
         gates: this.deps.gates,
+        handoffs: this.deps.handoffs ?? {},
         nowIso: () => this.nowIso()
       },
       projectKey,
@@ -260,6 +264,8 @@ export class PipelineEngine {
       summary: string
       findingKeys?: readonly ReportedFinding[]
       memberKey?: string
+      /** The handoff the reporting session was started with. */
+      handoffId?: string
     }
   ): Promise<{ recordedFor: string[]; roundEnded: boolean; decisionId: string | null }> {
     const initial = this.requireRunning(projectKey, input.runId)
@@ -296,6 +302,9 @@ export class PipelineEngine {
       })
     }
     const run = this.requireRunning(projectKey, input.runId)
+    if (wasReplaced(run.stages[input.stageId], input.handoffId)) {
+      throw new Error('session_replaced')
+    }
     const recorded = await commitStageVerdicts(this.verdictDeps(), run, {
       ...input,
       members: pinned,
@@ -316,6 +325,8 @@ export class PipelineEngine {
       declaredTest?: { memberKey: string; command: string; testFilePath: string }
       lockedTestContents?: string
       handoffNote?: string
+      /** The handoff the reporting session was started with. */
+      handoffId?: string
     }
   ): Promise<{
     outcome: 'passed' | 'failed' | 'needs-approval' | 'check-error' | 'stale-discarded'
@@ -327,6 +338,9 @@ export class PipelineEngine {
     }
     const stage = this.stageDef(initial, input.stageId)
     const initialStage = initial.stages[input.stageId]!
+    if (wasReplaced(initialStage, input.handoffId)) {
+      return { outcome: 'stale-discarded', run: initial }
+    }
     if (initialStage.decisions.some((decision) => decision.state === 'pending')) {
       return { outcome: 'needs-approval', run: initial }
     }
@@ -450,6 +464,14 @@ export class PipelineEngine {
       const outcome =
         event.kind === 'scope.member.removed' && run.oneOff ? 'worktree-removed' : 'stopped'
       await this.stopRun(projectKey, run.runId, outcome)
+      return true
+    }
+    if (event.kind === 'scope.worker.ended') {
+      if (!endedStageSession(run, event)) {
+        return false
+      }
+      // The revision stays, because raising it would discard a check that is running.
+      this.deps.runs.commitRun(run, run.revision)
       return true
     }
     if (event.kind !== 'scope.decision.settled' || !run.currentStageId) {

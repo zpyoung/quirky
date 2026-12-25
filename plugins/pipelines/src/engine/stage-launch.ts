@@ -1,43 +1,71 @@
+import type { ExecutionSnapshotStateResult } from '@quirky/plugin-sdk'
+import type { HandoffManifest } from '@quirky/plugin-sdk/handoff'
+import type { ScopeMember } from '../contracts/workstreams-scope-v1'
 import type { PipelineStage } from '../domain/pipeline-schema'
+import { stageHandoff, stageSide } from '../domain/stage-sides'
 import type { GateExecutionPorts } from '../gates/gate-evaluator'
 import { scopeGateExecution } from '../gates/scoped-gate-execution'
 import type { DefinitionLibrary } from '../library/definition-library'
 import type { SuppliedResource } from '../replay/run-evidence'
+import { attemptKey as startKey } from '../replay/stage-records'
 import {
   resolveStageCast,
   type EnabledAgentDescriptor,
   type SkillAvailabilityLookup
 } from './cast-resolver'
-import type { PipelineRunRecord, StageDecisionKind, StageSessionRole } from './run-state'
+import type {
+  PipelineRunRecord,
+  StageDecisionKind,
+  StageRunState,
+  StageSessionRole
+} from './run-state'
 import type { PipelineRunStore } from './run-store'
 import type { WorkstreamsScopePort } from './scope-port'
+import {
+  createStageHandoff,
+  handoffPausedBody,
+  resolveStageHandoff,
+  type StageHandoffSources
+} from './stage-handoff'
+import { undeliveredSteering } from './stage-handoff-items'
+import { earlierSessions } from './stage-handoff-rule'
 import { fileStageDecision } from './stage-transitions'
 
+type StageLaunchDeps = {
+  runs: PipelineRunStore
+  library: DefinitionLibrary
+  scope: WorkstreamsScopePort
+  gates: GateExecutionPorts
+  handoffs: StageHandoffSources
+  nowIso: () => string
+}
+
+type StageLaunchInput = {
+  memberKey: string
+  role: StageSessionRole
+  operationId: string
+  enabledAgents: readonly EnabledAgentDescriptor[]
+  skillAvailability?: SkillAvailabilityLookup | null
+  promptOverride?: string
+  relaunchOf?: string | null
+  /** Inputs already in the prompt; recorded with the revision the worker was given. */
+  resources?: readonly SuppliedResource[]
+  /** The stage's last session is still open, so its handoff policy may leave it to go on. */
+  canKeepSession?: boolean
+}
+
+export type StageLaunchResult =
+  | { status: 'started'; sessionId: string }
+  | { status: 'decision-filed'; decisionId: string }
+  | { status: 'kept' }
+
 export async function launchStageWorkerForRun(
-  deps: {
-    runs: PipelineRunStore
-    library: DefinitionLibrary
-    scope: WorkstreamsScopePort
-    gates: GateExecutionPorts
-    nowIso: () => string
-  },
+  deps: StageLaunchDeps,
   projectKey: string,
   run: PipelineRunRecord,
   stage: PipelineStage,
-  input: {
-    memberKey: string
-    role: StageSessionRole
-    operationId: string
-    enabledAgents: readonly EnabledAgentDescriptor[]
-    skillAvailability?: SkillAvailabilityLookup | null
-    promptOverride?: string
-    relaunchOf?: string | null
-    /** Inputs already in the prompt; recorded with the revision the worker was given. */
-    resources?: readonly SuppliedResource[]
-  }
-): Promise<
-  { status: 'started'; sessionId: string } | { status: 'decision-filed'; decisionId: string }
-> {
+  input: StageLaunchInput
+): Promise<StageLaunchResult> {
   if (run.currentStageId !== stage.id || !run.lease) {
     throw new Error('stage_not_current')
   }
@@ -53,15 +81,14 @@ export async function launchStageWorkerForRun(
     throw new Error('member_not_in_scope')
   }
 
-  const {
-    cast: roundCast,
-    skill: stageSkill,
-    continueSession
-  } = stage.rounds?.mode === 'check-then-fix'
-    ? stage.rounds[input.role === 'fix' ? 'fix' : 'check']
-    : stage.rounds?.mode === 'single-agent'
-      ? stage.rounds.agent
-      : stage
+  const { cast: roundCast, skill: stageSkill, continueSession } = stageSide(stage, input.role)
+  const handoff = await planHandoff(deps, run, stage, member, input)
+  if (handoff === 'kept') {
+    return { status: 'kept' }
+  }
+  if (handoff && 'decisionId' in handoff) {
+    return { status: 'decision-filed', decisionId: handoff.decisionId }
+  }
 
   const cast = resolveStageCast({
     cast: roundCast,
@@ -94,9 +121,8 @@ export async function launchStageWorkerForRun(
     return { status: 'decision-filed', decisionId }
   }
 
-  const prompt = input.promptOverride ?? stage.prompt ?? `Execute stage ${stage.name}`
+  const prompt = handoff?.text ?? stageInstructions(stage, input)
   const skill = stageState.allowPromptOnly ? null : stageSkill
-  const expectedRevision = run.revision
   const { replay } = deps.runs
   const worker = {
     operationId: input.operationId,
@@ -107,15 +133,29 @@ export async function launchStageWorkerForRun(
     prompt,
     continueRequested: continueSession ?? stage.continueSession,
     relaunchOf: input.relaunchOf ?? null,
-    checkpoint: replay.keepsContent(projectKey)
-      ? await scopeGateExecution(run, deps.gates).readWorkspaceState({
-          projectKey,
-          workspaceId: member.workspaceId,
-          hostId: member.hostId
-        })
-      : null,
-    resources: input.resources ?? []
+    checkpoint:
+      handoff?.workspace ??
+      (replay.keepsContent(projectKey) ? await readWorkspace(deps, run, member) : null),
+    resources: [...(handoff?.resources ?? []), ...(input.resources ?? [])],
+    ...(handoff ? { handoff: handoff.manifest } : {})
   }
+  const start =
+    handoff?.start ??
+    (stageState.startingHandoff && {
+      id: startKey(run.runId, input.operationId),
+      attempt: stageState.attempts + 1,
+      steering: []
+    })
+  if (start) {
+    // Saved before the start: from here on, the session this replaces can't report a result.
+    const savedAt = run.revision
+    stageState.startingHandoff = start
+    stageState.round = handoff?.round ?? stageState.round
+    run.revision += 1
+    run.updatedAt = deps.nowIso()
+    deps.runs.commitRun(run, savedAt)
+  }
+  const expectedRevision = run.revision
   const attemptKey = replay.recordAttempt(run, stage, worker, deps.nowIso())
   const started = await deps.scope.startWorker(projectKey, {
     operationId: input.operationId,
@@ -160,14 +200,26 @@ export async function launchStageWorkerForRun(
     family: cast.family,
     castReason: cast.reason,
     round: stage.rounds ? freshStage.round : null,
-    attempt: freshStage.attempts + 1,
+    attempt: start?.attempt ?? freshStage.attempts + 1,
     relaunchOf: input.relaunchOf ?? null,
     taintedAsAuthor: false,
     startedAt: started.startedAt,
     endedAt: null,
     outcome: 'running',
-    attemptKey
+    attemptKey,
+    ...(handoff
+      ? {
+          handoff: {
+            id: handoff.manifest.id,
+            policy: handoff.manifest.policy,
+            steering: handoff.start.steering
+          }
+        }
+      : {})
   })
+  if (handoff && input.relaunchOf) {
+    freshStage.relaunches += 1
+  }
   if (input.role === 'work' || input.role === 'fix') {
     if (!fresh.authorSessionIds.includes(started.sessionId)) {
       fresh.authorSessionIds.push(started.sessionId)
@@ -182,4 +234,130 @@ export async function launchStageWorkerForRun(
   fresh.updatedAt = deps.nowIso()
   deps.runs.commitRun(fresh, expectedRevision)
   return { status: 'started', sessionId: started.sessionId }
+}
+
+function stageInstructions(stage: PipelineStage, input: StageLaunchInput): string {
+  return input.promptOverride ?? stage.prompt ?? `Execute stage ${stage.name}`
+}
+
+function readWorkspace(deps: StageLaunchDeps, run: PipelineRunRecord, member: ScopeMember) {
+  return scopeGateExecution(run, deps.gates).readWorkspaceState({
+    projectKey: run.projectKey,
+    workspaceId: member.workspaceId,
+    hostId: member.hostId
+  })
+}
+
+type PlannedHandoff = {
+  manifest: HandoffManifest
+  text: string
+  workspace: ExecutionSnapshotStateResult
+  resources: SuppliedResource[]
+  round: number
+  start: NonNullable<StageRunState['startingHandoff']>
+}
+
+/** Null for a stage without a handoff, which starts sessions as it always did. */
+async function planHandoff(
+  deps: StageLaunchDeps,
+  run: PipelineRunRecord,
+  stage: PipelineStage,
+  member: ScopeMember,
+  input: StageLaunchInput
+): Promise<PlannedHandoff | { decisionId: string } | 'kept' | null> {
+  const config = stageHandoff(stage, input.role)
+  if (!config) {
+    return null
+  }
+  const state = run.stages[stage.id]!
+  const start = { run, stage, state, member, side: input.role, config }
+  const resolution = await resolveStageHandoff(start, input.canKeepSession === true, deps.handoffs)
+  if (resolution.status === 'ready' && resolution.effective === 'continue') {
+    const savedAt = run.revision
+    state.keptSession = {
+      attempts: state.attempts,
+      requested: resolution.requested,
+      reason: resolution.reason
+    }
+    run.revision += 1
+    run.updatedAt = deps.nowIso()
+    deps.runs.commitRun(run, savedAt)
+    return 'kept'
+  }
+  const file = async (kind: StageDecisionKind, body: string, reasons: string[]) => ({
+    decisionId: await fileStageDecision(
+      deps.runs,
+      deps.scope,
+      run,
+      stage,
+      kind,
+      body,
+      reasons,
+      deps.nowIso()
+    )
+  })
+  if (input.relaunchOf && state.relaunches >= stage.limits.relaunches + state.extraRelaunches) {
+    return file(
+      'relaunches-exhausted',
+      `The agent on ${stage.name} ended before handing it over, and has been replaced ${state.relaunches} time(s).`,
+      []
+    )
+  }
+  const id = startKey(run.runId, input.operationId)
+  const interrupted = state.startingHandoff?.id === id ? state.startingHandoff : null
+  // An interrupted start may already have reached the agent, so it can't take in newer answers.
+  const steering = undeliveredSteering(state, member.memberKey, input.role).filter(
+    ({ decisionId }) => !interrupted || interrupted.steering.includes(decisionId)
+  )
+  const workspace = await readWorkspace(deps, run, member)
+  const handoff = await createStageHandoff(
+    {
+      ...start,
+      id,
+      resolution,
+      instructions: stageInstructions(stage, input),
+      steering,
+      workspace,
+      cost: deps.runs.history.getRunDetail(run.projectKey, run.runId)?.run.cost,
+      nowMs: Date.parse(deps.nowIso())
+    },
+    deps.handoffs
+  )
+  if (handoff.status === 'paused') {
+    return handoff.reason === 'allowance_spent'
+      ? file(
+          'attempts-exhausted',
+          `Stage failed verification after ${state.attempts} attempt(s).`,
+          []
+        )
+      : file('handoff-paused', handoffPausedBody(stage, config, handoff), [handoff.reason])
+  }
+  return {
+    manifest: handoff.manifest,
+    text: handoff.text,
+    workspace,
+    resources: handoff.manifest.inputs.flatMap(({ kind, source, digest }): SuppliedResource[] =>
+      kind === 'resource' && source?.revision
+        ? [
+            {
+              source: { provider: source.provider, id: source.id },
+              role: 'approved-input',
+              revision: source.revision,
+              range: null,
+              manifestDigest: digest,
+              content: { state: 'held-by-provider', id: source.id, digest }
+            }
+          ]
+        : []
+    ),
+    round:
+      stage.rounds && input.role === 'check'
+        ? Math.max(state.round, earlierSessions(state, member.memberKey, 'check').length)
+        : state.round,
+    start: interrupted ?? {
+      id,
+      attempt: state.attempts + 1,
+      steering: steering.map(({ decisionId }) => decisionId)
+    }
+  }
 }

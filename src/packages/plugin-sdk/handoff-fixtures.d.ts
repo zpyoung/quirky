@@ -6,7 +6,7 @@ import type {
   HandoffResourceRef
 } from './handoff.js'
 
-export const HANDOFF_POLICY_FIXTURES: {
+export declare const HANDOFF_POLICY_FIXTURES: {
   name: string
   request: HandoffPolicyRequest
   expected:
@@ -15,7 +15,7 @@ export const HANDOFF_POLICY_FIXTURES: {
 }[]
 
 /** `policy` resolves first and fills `resolution`. `passed` and `withheld` name items by ID. */
-export const HANDOFF_FIXTURES: {
+export declare const HANDOFF_FIXTURES: {
   name: string
   policy: HandoffPolicyRequest
   request: Omit<HandoffRequest, 'resolution'>
@@ -25,13 +25,13 @@ export const HANDOFF_FIXTURES: {
 }[]
 
 /** `expected` says for each operation why it may not be issued again, or null when it may. */
-export const HANDOFF_INTERRUPTED_WRITE: {
+export declare const HANDOFF_INTERRUPTED_WRITE: {
   request: Omit<HandoffRequest, 'resolution'>
   expected: Record<string, string | null>
 }
 
 /** Material for a consumer to plant in its own stores, and what may reach a replacement. */
-export const HANDOFF_SCENARIO: {
+export declare const HANDOFF_SCENARIO: {
   goal: string
   constraint: string
   steering: string

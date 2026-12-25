@@ -1,8 +1,8 @@
-export const HANDOFF_VERSION: 1
-export const HANDOFF_POLICY_REVISION: 1
-export const HANDOFF_ITEM_LIMIT: 128
-export const HANDOFF_SUMMARY_LIMIT: 4000
-export const HANDOFF_POLICIES: readonly HandoffPolicy[]
+export declare const HANDOFF_VERSION: 1
+export declare const HANDOFF_POLICY_REVISION: 1
+export declare const HANDOFF_ITEM_LIMIT: 128
+export declare const HANDOFF_SUMMARY_LIMIT: 4000
+export declare const HANDOFF_POLICIES: readonly HandoffPolicy[]
 
 /** `adaptive` lets the engine that owns the work choose one of the other four at each reset. */
 export type HandoffPolicy = EffectiveHandoffPolicy | 'adaptive'

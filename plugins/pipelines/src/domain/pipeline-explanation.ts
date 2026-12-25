@@ -1,5 +1,6 @@
 import { BUILT_IN_TIER_DEFAULTS, type TierCandidate, type TierOverrides } from './model-families'
 import { pipelineCommands } from './pipeline-commands'
+import { stageHandoff, type StageSide } from './stage-sides'
 import {
   pipelineNeedsGit,
   type CastSelector,
@@ -39,7 +40,7 @@ function agentsFor(cast: StageCast | null, tiers: TierOverrides): string[] {
 
 type Instructions = { cast: StageCast | null; skill: string | null; prompt: string | null }
 
-function workOf(stage: PipelineStage): [string, Instructions][] {
+function workOf(stage: PipelineStage): [StageSide, Instructions][] {
   if (!stage.rounds) {
     return [['work', stage]]
   }
@@ -50,6 +51,14 @@ function workOf(stage: PipelineStage): [string, Instructions][] {
         ['fix', stage.rounds.fix]
       ]
 }
+
+const INHERITS = {
+  continue: 'the same session while it is running, otherwise the goal, verified failures and notes',
+  handoff: 'the goal, verified failures and the notes of the session before it',
+  'evidence-only': 'the goal and the failures Quirky verified, without notes',
+  clean: 'the goal, constraints and approved inputs only',
+  adaptive: 'chosen at each new session from how the last one went'
+} as const
 
 function gateLabel({ gate }: PipelineStage): string {
   switch (gate.kind) {
@@ -88,12 +97,16 @@ export function explainPipeline(definition: PipelineDefinition, tiers: TierOverr
       id: stage.id,
       name: stage.name,
       required: stage.required,
-      sessions: workOf(stage).map(([role, { cast, skill, prompt }]) => ({
-        role,
-        skill,
-        prompt,
-        agents: agentsFor(cast, tiers)
-      })),
+      sessions: workOf(stage).map(([role, { cast, skill, prompt }]) => {
+        const handoff = stageHandoff(stage, role)
+        return {
+          role,
+          skill,
+          prompt,
+          agents: agentsFor(cast, tiers),
+          ...(handoff ? { inherits: INHERITS[handoff.policy] } : {})
+        }
+      }),
       reads: stage.inputs.map(({ stageId, output }) => {
         const source = definition.stages.find(({ id }) => id === stageId)
         const path = source?.outputs.find(({ key }) => key === output)?.path

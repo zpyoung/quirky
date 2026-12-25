@@ -1,6 +1,7 @@
 import type { CheckResult } from '@quirky/plugin-sdk/check-results'
 import { isTrajectoryUnknown, type TrajectoryUnknown } from '@quirky/plugin-sdk/trajectory'
 import { z } from 'zod'
+import { handoffManifestSchema } from './handoff-manifest-v1'
 import { pipelineMemberKey, pipelineToken, sha256Hex } from './pipelines-exports-v1'
 
 const timestamp = z.string().max(64)
@@ -148,6 +149,8 @@ export const attemptRecordSchema = z.strictObject({
     reason: pipelineToken.nullable(),
     revision: z.number().int().positive()
   }),
+  /** What a stage with a handoff policy passed on, left out and why. Absent on every other start. */
+  handoff: handoffManifestSchema.optional(),
   checkpoint: known(z.strictObject({ commit: gitOid, changes: z.enum(['clean', 'uncommitted']) })),
   agent: z.string().max(128),
   model: known(z.string().min(1).max(256)),

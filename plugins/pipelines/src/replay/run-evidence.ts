@@ -1,4 +1,5 @@
 import type { ExecutionSnapshotStateResult } from '@quirky/plugin-sdk'
+import type { HandoffManifest } from '@quirky/plugin-sdk/handoff'
 import type {
   AttemptRecord,
   LaunchSnapshot,
@@ -44,6 +45,8 @@ export type WorkerAttempt = {
   relaunchOf: string | null
   checkpoint: ExecutionSnapshotStateResult | null
   resources: readonly SuppliedResource[]
+  /** Set when the stage chose what this session inherits. */
+  handoff?: HandoffManifest
 }
 
 /** Records what each run was given and did. It never decides anything for the engine. */
@@ -160,6 +163,32 @@ export class RunEvidence {
     )
   }
 
+  /** Which session each handoff started, for the run's own history page. */
+  handoffs(projectKey: string, runId: string) {
+    const records = this.ledger.records(projectKey, runId)
+    const sessions = new Map(
+      records.flatMap((record) =>
+        record.record === 'launch' && record.attemptKey
+          ? [[record.attemptKey, record.sessionId] as const]
+          : []
+      )
+    )
+    return records.flatMap((record) =>
+      record.record === 'attempt' && record.handoff
+        ? [
+            {
+              sessionId: sessions.get(record.key) ?? null,
+              resetReason: record.resetReason,
+              policy: record.handoff.policy,
+              passed: record.handoff.inputs.length,
+              withheld: record.handoff.audit.withheld,
+              gaps: record.handoff.isolation.gaps
+            }
+          ]
+        : []
+    )
+  }
+
   private launchSnapshot(
     run: PipelineRunRecord,
     {
@@ -265,12 +294,13 @@ export class RunEvidence {
       role: worker.role,
       parent: previous.at(-1)?.key ?? null,
       resetReason: resetReason(state, worker, previous),
-      policy: {
+      policy: worker.handoff?.policy ?? {
         requested: worker.continueRequested ? 'continue' : 'fresh',
         effective: 'fresh',
         reason: worker.continueRequested ? 'continue_not_supported' : null,
         revision: SESSION_POLICY_REVISION
       },
+      ...(worker.handoff ? { handoff: worker.handoff } : {}),
       checkpoint:
         checkpoint?.state === 'git' && checkpoint.headOid
           ? { commit: checkpoint.headOid, changes: checkpoint.dirty ? 'uncommitted' : 'clean' }
@@ -333,6 +363,9 @@ function resetReason(
 ): string {
   if (worker.relaunchOf) {
     return 'relaunched'
+  }
+  if (worker.handoff?.inputs.some(({ kind }) => kind === 'steering')) {
+    return 'owner-answered'
   }
   if (worker.role === 'check') {
     return 'review-requested'

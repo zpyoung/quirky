@@ -241,6 +241,25 @@ someone sets it, and with it off nothing here applies.
 
 **Test**: [loop-iteration-handoff.test.ts](../../src/main/fork-loops/loop-iteration-handoff.test.ts).
 
+#### Pipeline handoffs
+
+A stage with `handoff` replaces its agent after a failed check, a send-back or a lost session, under the same
+contract. Without it, a one-off keeps the agent it has. Coordinators start a workstream's agents, so this covers
+one-off runs only.
+
+- **Write order.** Start and the attempt it belongs to saved on the stage → `scope.startWorker` → session and
+  manifest saved with the run ([start](../../plugins/pipelines/src/engine/stage-launch.ts)).
+- **After an exit.** The operation ID depends on the sessions already recorded, so the next tick repeats the same
+  request and Workstreams answers with the same receipt. One session starts.
+- **Late results.** Once the start is saved, a hand-over or review naming an older handoff is refused
+  ([check](../../plugins/pipelines/src/engine/stage-handoff-late-results.ts)). An agent that leaves its ID out is
+  not recognized as late.
+- **Stop during a start.** The run is read again after the handoff is prepared, and a stopped run starts nothing.
+- **Unresolved effects.** A replacement is told about them and told not to repeat them. No provider reports them
+  to Pipelines yet; the test uses the contract's fixture.
+
+**Test**: [pipeline-handoff.unit.test.ts](../../tests/e2e/pipeline-handoff.unit.test.ts).
+
 ## What providers can do
 
 Keep provider differences in the adapters. `Demonstrated` means a test with recorded or fake provider
