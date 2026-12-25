@@ -1,4 +1,5 @@
 import { setTimeout as delay } from 'node:timers/promises'
+import { SESSION } from './chat-host.mjs'
 import { endsOnce, texts } from './chat-outcome-checks.mjs'
 
 // A host that ends in the middle of an answer. Its worker writes on for a moment, so what it saves
@@ -58,7 +59,27 @@ const killLate = async (host) => {
   await host.kill()
 }
 
+const stoppedWithLastWordsLate = {
+  name: 'a stopped answer whose last words come after the worker took the stop',
+  async run(context) {
+    const { profile, check } = context
+    const host = await profile.startHost()
+    await host.openChat()
+    profile.drillWorkers({ model: { tokensPerSecond: 200 }, lastWordsLateMs: 500 })
+    await host.send(TEXT)
+    const { turns } = await host.until((chat) => longest(chat) > 150, 'the answer to stream')
+    const { ok, result } = await host.ask('stop', { session: SESSION, turnId: turns.at(-1).turnId })
+    check('the stop was taken', ok && result.ok && result.value.cancelled, true)
+    const chat = await host.read()
+    check('the turn has ended', chat.turns.at(-1).state, 'interrupted')
+    check('the chat has every word that was saved', [longest(chat)], await savedCutOff(profile))
+    profile.drillWorkers()
+    await endsOnce(context, host, { sent: [TEXT], edits: [], requests: 2 })
+  }
+}
+
 export const CUT_OFF_ANSWER_CASES = [
+  stoppedWithLastWordsLate,
   inTheMiddle('killed', 150, killLate),
   ...[150, 400, 700].map((after) => inTheMiddle('quit', after, (host) => host.quit()))
 ]

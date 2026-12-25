@@ -175,6 +175,8 @@ export class TraceObservationService {
       throw new TraceObservationError('storage_unavailable')
     }
     control.enable(project, agent, named, this.now())
+    // The new grant may leave out a store that a delivery is still on its way to.
+    this.dispatch.abortCalls()
     this.applyLimits()
     return this.describe(control, project, agent)
   }
