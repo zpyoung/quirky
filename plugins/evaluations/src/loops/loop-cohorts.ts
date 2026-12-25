@@ -23,7 +23,8 @@ function conditionsOf({ objective, roles }: LoopSummary) {
 }
 
 type Policy = ReturnType<typeof policyOf>
-type Conditions = ReturnType<typeof conditionsOf> & { taskClass: string; risk: string }
+type Work = { taskClass: string; risk: string }
+type Conditions = ReturnType<typeof conditionsOf> & Work
 type Ended = Pick<JudgedLoop, 'taskClass' | 'risk' | 'outcome'> & { summary: LoopSummary }
 
 /** Why a loop isn't compared, or null. */
@@ -52,19 +53,19 @@ function known(values: readonly (number | null)[]) {
 const costOf = ({ total }: LoopSummary): number | null =>
   total.cost.quality === 'partial' || total.assumedMicros > 0 ? null : total.cost.micros
 
-function measure(policy: Policy, loops: readonly Ended[], unclassified: number) {
+function measure(policy: Policy, loops: readonly Ended[], uncounted: number) {
   const having = (state: string): number =>
     loops.filter(({ outcome }) => outcome.state === state).length
   const confirmed = having('confirmed')
   const failed = having('failed')
-  // one without a class could belong here, and a person may have linked only the successes
-  const all = loops.length + unclassified
+  const all = loops.length + uncounted
   const low = estimateShare({ count: confirmed, of: all }).interval?.low ?? 0
   const high = estimateShare({ count: all - failed, of: all }).interval?.high ?? 100
   return {
     policy,
     loops: loops.length,
-    unclassified,
+    /** Loops with this policy that were left out. Leaving out only failures would flatter it. */
+    uncounted,
     confirmed,
     failed,
     unknown: loops.length - confirmed - failed,
@@ -98,29 +99,33 @@ export function compareLoops(judged: readonly JudgedLoop[]) {
   const leave = (reason: string): void => {
     leftOut[reason] = (leftOut[reason] ?? 0) + 1
   }
-  const unclassified = new Map<string, number>()
+  const uncounted = new Map<string, number>()
   const groups = new Map<
     string,
     { conditions: Conditions; policies: Map<string, { policy: Policy; loops: Ended[] }> }
   >()
-  const placeOf = (summary: LoopSummary, policy: string): string =>
-    canonicalDigest('loop-place', [conditionsOf(summary), policy])
+  /** Without a known class of work it could belong to any class. */
+  const placeOf = (summary: LoopSummary, policy: string, work: Work | null): string =>
+    canonicalDigest('loop-place', [conditionsOf(summary), policy, work])
   for (const loop of judged) {
     const reason = leftOutFor(loop)
     const { summary, taskClass, risk } = loop
-    if (reason !== null || !summary) {
-      leave(reason ?? 'loop_unreadable')
+    if (!summary) {
+      leave('loop_unreadable')
       continue
     }
     const policy = policyOf(summary)
     const policyKey = canonicalDigest('loop-policy', policy)
-    if (taskClass === null || risk === null) {
-      leave('work_unclassified')
-      const place = placeOf(summary, policyKey)
-      unclassified.set(place, (unclassified.get(place) ?? 0) + 1)
+    const work = taskClass === null || risk === null ? null : { taskClass, risk }
+    if (reason !== null || work === null) {
+      leave(reason ?? 'work_unclassified')
+      if (summary.purpose === 'live') {
+        const place = placeOf(summary, policyKey, work)
+        uncounted.set(place, (uncounted.get(place) ?? 0) + 1)
+      }
       continue
     }
-    const conditions = { ...conditionsOf(summary), taskClass, risk }
+    const conditions = { ...conditionsOf(summary), ...work }
     const key = canonicalDigest('loop-conditions', conditions)
     const group = groups.get(key) ?? { conditions, policies: new Map() }
     const found = group.policies.get(policyKey) ?? { policy, loops: [] }
@@ -134,9 +139,14 @@ export function compareLoops(judged: readonly JudgedLoop[]) {
     groups: [...groups.values()]
       .map(({ conditions, policies }) => {
         const measured = [...policies]
-          .map(([key, { policy, loops }]) =>
-            measure(policy, loops, unclassified.get(placeOf(loops[0].summary, key)) ?? 0)
-          )
+          .map(([key, { policy, loops }]) => {
+            const { taskClass, risk } = conditions
+            const places = [null, { taskClass, risk }].map((work) =>
+              placeOf(loops[0].summary, key, work)
+            )
+            const leftOutHere = places.reduce((sum, at) => sum + (uncounted.get(at) ?? 0), 0)
+            return measure(policy, loops, leftOutHere)
+          })
           .sort((a, b) => b.loops - a.loops)
         return { conditions, policies: measured, ...verdictOf(measured) }
       })

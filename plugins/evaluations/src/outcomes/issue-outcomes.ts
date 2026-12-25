@@ -61,7 +61,11 @@ export type IssueOutcome = {
   problems: ProblemFact[]
   /** A problem after the window. It doesn't change the outcome for this window. */
   laterProblem: boolean
+  firstDeliveredAt: number | null
+  /** The last delivery that counts. */
   deliveredAt: number | null
+  /** When it was abandoned or its last pull request was closed. Null for a delivered issue. */
+  givenUpAt: number | null
   windowEndsAt: number | null
   followedUpAt: number | null
   /** Runs that count, oldest first. */
@@ -405,6 +409,12 @@ export function issueOutcomes(
     const experimentRuns = all.filter((run) => !isLive(run))
     const minutes = own.filter(({ fact }) => fact === 'human-minutes')
     const abandonedAt = own.findLast(({ fact }) => fact === 'abandoned')?.occurredAt ?? null
+    const closedAt = pullRequests.flatMap(
+      ({ key }) =>
+        (facts.get(`pull-request\0${key}`) ?? []).findLast(
+          ({ fact, value }) => fact === 'state' && value === 'closed'
+        )?.occurredAt ?? []
+    )
     return [
       {
         key: issue.key,
@@ -427,7 +437,10 @@ export function issueOutcomes(
         review,
         problems: [...new Set(problems)],
         laterProblem: troubles.some(({ fact, at }) => isProblem(fact) && !inWindow(at)),
+        firstDeliveredAt: firstAt,
         deliveredAt,
+        givenUpAt:
+          firstAt !== null ? null : (abandonedAt ?? closedAt.toSorted((a, b) => b - a)[0] ?? null),
         windowEndsAt,
         followedUpAt,
         runs,

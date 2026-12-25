@@ -29,8 +29,12 @@ const syncSchema = z.object({
   checkedAt: time,
   /** When the last list that was read to its end began. */
   completeAt: time.nullable(),
+  /** The last list stopped before its end. The next one goes on from there. */
+  isPartial: z.boolean(),
   /** Listed but not read yet. */
   waiting: z.number(),
+  /** Oldest first: long times between two complete lists. What was deleted then is missing here. */
+  gaps: z.array(z.object({ from: time, to: time })),
   problem: z.string().nullable()
 })
 

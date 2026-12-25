@@ -47,8 +47,8 @@ export async function readLoops(context: Context, rawInput: unknown, withProject
         }
         return { counts: countLoops(judged) }
       }
+      const hasRule = new OutcomeLedger(db, input.projectKey).rules().length > 0
       if (input.view === 'list') {
-        const hasRule = new OutcomeLedger(db, input.projectKey).rules().length > 0
         const isObserving = loops.isObserving()
         return describeLoops(judged, { sync: loops.sync(), isObserving, hasRule }, input.offset)
       }
@@ -56,7 +56,7 @@ export async function readLoops(context: Context, rawInput: unknown, withProject
       if (!loop) {
         throw new DatasetProblem('loop_unknown')
       }
-      return describeLoop(loop)
+      return describeLoop(loop, { hasRule })
     })
   )
 }

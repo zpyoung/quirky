@@ -6,6 +6,7 @@ import type { LoopSyncState } from './loop-store'
 const LOOP_PAGE = 25
 const GROUPS_SHOWN = 6
 const POLICIES_SHOWN = 6
+const GAPS_SHOWN = 3
 
 function rowOf({ loopId, summary, outcome, issueId, isUnreadable }: JudgedLoop) {
   return {
@@ -47,7 +48,9 @@ export function describeLoops(
     history: {
       completeAt: sync?.completeAt ?? null,
       problem: sync?.problem ?? null,
+      isPartial: sync?.isPartial ?? false,
       waiting: sync?.waiting ?? 0,
+      gaps: sync?.gaps.slice(-GAPS_SHOWN) ?? [],
       unreadable: judged.filter(({ isUnreadable }) => isUnreadable).length
     },
     comparison: {
@@ -65,12 +68,14 @@ export function describeLoops(
   }
 }
 
-export function describeLoop(loop: JudgedLoop) {
+export function describeLoop(loop: JudgedLoop, { hasRule }: { hasRule: boolean }) {
   const { summary, link, links, taskClass, risk } = loop
   const waits = summary?.answerWaitsMs ?? []
   return {
     ...rowOf(loop),
     issueKey: link?.issueKey ?? null,
+    /** An issue has no page without a success rule. */
+    hasIssuePage: hasRule && loop.issueId !== null,
     taskClass,
     risk,
     links,

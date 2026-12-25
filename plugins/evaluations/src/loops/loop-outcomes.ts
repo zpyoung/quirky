@@ -28,15 +28,19 @@ const unclear = (reason: string, state: OutcomeState = 'unknown'): LoopOutcome =
 })
 
 function outcomeOf(
-  { summary, link }: StoredLoop,
+  { summary, link, isUnreadable }: StoredLoop,
   issue: IssueOutcome | undefined,
   { hasRule, workers }: { hasRule: boolean; workers: number }
 ): LoopOutcome {
   if (!summary) {
     return unclear('loop_unreadable')
   }
+  if (summary.purpose !== 'live') {
+    return unclear('loop_not_live')
+  }
   if (summary.state === 'open') {
-    return unclear('loop_open', 'pending')
+    // it may have ended since it could last be read
+    return isUnreadable ? unclear('loop_unreadable') : unclear('loop_open', 'pending')
   }
   if (!link) {
     return unclear('issue_not_linked')
@@ -50,8 +54,12 @@ function outcomeOf(
   if (workers > 1) {
     return unclear('issue_shared')
   }
-  if (issue.deliveredAt !== null && issue.deliveredAt < summary.startedAt) {
+  // whatever came of the issue then, someone else did it, even if this loop delivered it again
+  if (issue.firstDeliveredAt !== null && issue.firstDeliveredAt < summary.startedAt) {
     return unclear('delivered_before_loop')
+  }
+  if (issue.state === 'failed' && issue.givenUpAt !== null && issue.givenUpAt < summary.startedAt) {
+    return unclear('failed_before_loop')
   }
   return { state: issue.state, from: 'issue', reason: issue.reason }
 }

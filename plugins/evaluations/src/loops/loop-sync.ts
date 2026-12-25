@@ -10,6 +10,8 @@ const OPEN_EVERY_MS = 5 * MINUTE_MS
 const UNREADABLE_EVERY_MS = 60 * MINUTE_MS
 const PAGE = 50
 const LIST_RESTARTS = 2
+const GAP_MS = 60 * MINUTE_MS
+const GAPS_KEPT = 20
 
 /** None of these says which loops exist, so nothing is deleted. */
 const PROBLEMS = [
@@ -47,30 +49,42 @@ function problemOf(error: unknown): string {
   return known ?? 'loop_history_failed'
 }
 
-async function listLoops({ history, projectKey, now, deadline }: SyncInput) {
-  let revisions = new Map<string, string>()
-  let cursor: string | undefined
+type Listing = {
+  startedAt: number
+  /** What each loop's stored record should have. */
+  revisions: Map<string, string>
+  cursor?: string
+}
+
+/** A long list goes on here in the next pass. Losing it only means listing from the start again. */
+const unfinished = new Map<string, Listing>()
+
+async function goOnListing(
+  { history, projectKey, now, deadline }: SyncInput,
+  begun: Listing | undefined
+): Promise<{ listing: Listing; isComplete: boolean }> {
+  let listing: Listing = begun ?? { startedAt: now(), revisions: new Map() }
   let restarts = 0
   while (now() < deadline) {
+    const { cursor, revisions } = listing
     try {
       const page = await history.list({ projectKey, limit: PAGE, ...(cursor ? { cursor } : {}) })
       for (const { id, revision } of page.items) {
         revisions.set(id, revision)
       }
       if (page.cursor === null) {
-        return { revisions, isComplete: true }
+        return { listing, isComplete: true }
       }
-      cursor = page.cursor
+      listing.cursor = page.cursor
     } catch (error) {
       if (!says(error, 'cursor_expired') || restarts === LIST_RESTARTS) {
         throw error
       }
       restarts += 1
-      revisions = new Map()
-      cursor = undefined
+      listing = { startedAt: now(), revisions: new Map() }
     }
   }
-  return { revisions, isComplete: false }
+  return { listing, isComplete: false }
 }
 
 function isDue(stored: StoredLoop | undefined, revision: string, now: number): boolean {
@@ -84,43 +98,55 @@ function isDue(stored: StoredLoop | undefined, revision: string, now: number): b
   return stored.summary?.state !== 'open' || age >= OPEN_EVERY_MS
 }
 
+/** Returns the revision that is stored now. */
 async function readLoop(
   { loops, history, projectKey, now }: SyncInput,
   id: string,
   listed: string
-): Promise<void> {
+): Promise<string> {
   try {
     const summary = loopRecordSchema.parse(await history.read({ projectKey, id }))
     loops.saveRead(id, summary.revision, summary, now())
+    return summary.revision
   } catch (error) {
     if (error instanceof z.ZodError || says(error, 'loop_unreadable')) {
       loops.saveRead(id, listed, null, now())
     } else if (!says(error, 'loop_not_found')) {
       throw error
     }
+    return listed
   }
 }
 
 /** Each record is saved as it arrives, so a crash or a full budget only leaves some for later. */
 async function readAll(input: SyncInput): Promise<void> {
-  const { loops, now, deadline } = input
+  const { loops, projectKey, now, deadline } = input
+  const begun = unfinished.get(projectKey)
+  unfinished.delete(projectKey)
   if (!loops.isObserving()) {
     return
   }
   const startedAt = now()
   const earlier = loops.sync()
   let completeAt = earlier?.completeAt ?? null
+  let gaps = earlier?.gaps ?? []
+  let isPartial = true
   let waiting = earlier?.waiting ?? 0
   let problem: string | null = null
   try {
     // half of the time, so that a long list can't keep every record waiting
-    const { revisions, isComplete } = await listLoops({
-      ...input,
-      deadline: startedAt + (deadline - startedAt) / 2
-    })
+    const { listing, isComplete } = await goOnListing(
+      { ...input, deadline: startedAt + (deadline - startedAt) / 2 },
+      begun
+    )
+    const { revisions } = listing
+    isPartial = !isComplete
     if (isComplete) {
       loops.keepOnly(new Set(revisions.keys()))
-      completeAt = startedAt
+      if (completeAt !== null && listing.startedAt - completeAt > GAP_MS) {
+        gaps = [...gaps, { from: completeAt, to: listing.startedAt }].slice(-GAPS_KEPT)
+      }
+      completeAt = listing.startedAt
     }
     const stored = new Map(loops.list().map((loop) => [loop.loopId, loop]))
     const readAt = (id: string): number => stored.get(id)?.readAt ?? 0
@@ -132,13 +158,16 @@ async function readAll(input: SyncInput): Promise<void> {
       if (now() >= deadline) {
         break
       }
-      await readLoop(input, id, revision)
+      revisions.set(id, await readLoop(input, id, revision))
       waiting -= 1
+    }
+    if (isPartial) {
+      unfinished.set(projectKey, listing)
     }
   } catch (error) {
     problem = problemOf(error)
   }
-  loops.saveSync({ checkedAt: startedAt, completeAt, waiting, problem })
+  loops.saveSync({ checkedAt: startedAt, completeAt, isPartial, waiting, gaps, problem })
 }
 
 const syncing = new Map<string, Promise<void>>()
@@ -170,7 +199,7 @@ export const loopSteps: BackgroundStep = {
       await withProjectDb(projectKey, async (db) => {
         const loops = new StoredLoops(db, projectKey)
         const last = loops.sync()
-        const isBehind = last?.problem === null && last.waiting > 0
+        const isBehind = last?.problem === null && (last.isPartial || last.waiting > 0)
         if (!last || isBehind || now - last.checkedAt >= LIST_EVERY_MS) {
           const { loopHistory: history } = context
           await syncLoops({ loops, history, projectKey, now: Date.now, deadline: share })
@@ -180,5 +209,6 @@ export const loopSteps: BackgroundStep = {
   },
   reset() {
     syncing.clear()
+    unfinished.clear()
   }
 }

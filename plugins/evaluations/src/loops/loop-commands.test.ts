@@ -10,6 +10,7 @@ import evaluations from '../worker'
 import { FixtureLoopHistory } from './loop-scenario.fixture'
 
 const PROJECT = 'project:shop'
+const DAY = 86_400_000
 const { contributes } = z
   .object({ contributes: z.object({ commands: z.array(z.object({ id: z.string() })) }) })
   .parse(JSON.parse(readFileSync(resolve(import.meta.dirname, '../../quirky-plugin.json'), 'utf8')))
@@ -148,6 +149,58 @@ it('gives no credit for something delivered before the loop started', async () =
     state: 'unknown',
     reason: 'delivered_before_loop'
   })
+})
+
+it('blames no loop for what went wrong with an earlier delivery that it put right', async () => {
+  addIssue('SHOP-1')
+  const start = Date.now()
+  const sayOn = (day: number, fact: string) => {
+    delivery.clock = start + day * DAY
+    delivery.say('SHOP-1', fact)
+  }
+  sayOn(0, 'delivered')
+  sayOn(1, 'reverted')
+  sayOn(3, 'delivered')
+  vi.setSystemTime(delivery.clock)
+  host.add('repair', { startedAt: start + 2 * DAY, endedAt: start + 3 * DAY })
+  await act({ action: 'read-now' })
+  await link('repair', 'SHOP-1')
+  expect(await outcomeOf('repair')).toMatchObject({
+    state: 'unknown',
+    reason: 'delivered_before_loop'
+  })
+})
+
+it('blames no loop for an issue that had failed before the loop started', async () => {
+  addIssue('SHOP-1')
+  delivery.clock = Date.now()
+  delivery.pullRequest(4, { state: 'closed', headRefName: 'SHOP-1-fix' })
+  const later = Date.now() + 60_000
+  vi.setSystemTime(later + 60_000)
+  host.add('late', { startedAt: later, endedAt: later + 1000 })
+  await act({ action: 'read-now' })
+  await link('late', 'linear:SHOP-1')
+  expect(await outcomeOf('late')).toMatchObject({ state: 'unknown', reason: 'failed_before_loop' })
+
+  delivery.clock = Date.now()
+  delivery.pullRequest(5, { state: 'closed', headRefName: 'SHOP-1-again' })
+  expect(await outcomeOf('late')).toMatchObject({ state: 'failed', reason: 'closed-unmerged' })
+})
+
+it('takes no outcome for a replay, or for an open loop that can’t be read any more', async () => {
+  host.add('replayed', { purpose: 'replay' })
+  host.add('open', { state: 'open', outcome: null, endedAt: null })
+  addIssue('SHOP-1')
+  await act({ action: 'read-now' })
+  await link('replayed', 'SHOP-1')
+  deliver('SHOP-1')
+  expect(await outcomeOf('replayed')).toMatchObject({ state: 'unknown', reason: 'loop_not_live' })
+  expect(await outcomeOf('open')).toMatchObject({ state: 'pending', reason: 'loop_open' })
+
+  host.add('open', { revision: 'r2' })
+  host.unreadable.add('open')
+  await act({ action: 'read-now' })
+  expect(await outcomeOf('open')).toMatchObject({ state: 'unknown', reason: 'loop_unreadable' })
 })
 
 it('shows the stored loops, and what is wrong, when the permission is gone', async () => {

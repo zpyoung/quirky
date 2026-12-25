@@ -1395,9 +1395,9 @@ checkpoint and a restored backup all show up that way, and reading twice counts 
   which loops exist.
 
 Null means unknown, never zero. `verified` means the loop's own checks passed, not that its work was
-delivered, and `stopped` is neither a success nor a failure. A loop isn't listed when its repository
-is in several projects, or while its worktree is assigned to another project. After a worktree is
-removed, its loops count for its repository's project.
+delivered, and `stopped` is neither a success nor a failure. A loop isn't listed when it runs over SSH
+or its repository is in several projects, or while its worktree is assigned to another project. After
+a worktree is removed, its loops count for its repository's project.
 
 A person can pick the result an Improve loop builds on when its results trade one number for
 another. The record doesn't say that they did, so don't read a restore or a change of course as the

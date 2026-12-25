@@ -44,7 +44,9 @@ const text = () => document.body.textContent ?? ''
 const complete: LoopSyncState = {
   checkedAt: LOOP_START,
   completeAt: LOOP_START,
+  isPartial: false,
   waiting: 0,
+  gaps: [],
   problem: null
 }
 const unlinked = (loopId: string, summary?: Parameters<typeof judgedLoop>[2]): JudgedLoop =>
@@ -62,6 +64,7 @@ const unlinked = (loopId: string, summary?: Parameters<typeof judgedLoop>[2]): J
 let loops: JudgedLoop[]
 let sync: LoopSyncState | null
 let isPaired: boolean
+let hasRule: boolean
 let acts: Record<string, unknown>[]
 let answer: () => unknown
 let said: string
@@ -70,6 +73,7 @@ beforeEach(() => {
   loops = [unlinked('a')]
   sync = complete
   isPaired = false
+  hasRule = true
   acts = []
   answer = () => ({ ok: true })
   said = ''
@@ -103,8 +107,8 @@ async function open(first = 'loops.notMeasured') {
       }
       const wanted = loops.find(({ loopId }) => loopId === input.loopId)
       return wanted
-        ? describeLoop(wanted)
-        : describeLoops(loops, { sync, isObserving: true, hasRule: true }, Number(input.offset))
+        ? describeLoop(wanted, { hasRule })
+        : describeLoops(loops, { sync, isObserving: true, hasRule }, Number(input.offset))
     }
     return { rules: [], report: null, tracking: { on: false, sources: [] }, canManage: false }
   }
@@ -137,15 +141,47 @@ it('shows a loop’s own word and the outcome apart, so that verified never read
   expect(text()).toContain('Not enough loops to compare (0 of 20)')
   expect(text()).toContain('no task type or risk recorded (1)')
   expect(text()).not.toContain('Some history is missing')
+  expect(text()).toContain('Not listed: loops that run over SSH')
 })
 
 it('says what is missing instead of showing a partial history as whole', async () => {
   loops = [{ ...unlinked('a'), isUnreadable: true }]
-  sync = { checkedAt: LOOP_START, completeAt: null, waiting: 3, problem: 'scope_denied' }
+  sync = { ...complete, completeAt: null, waiting: 3, problem: 'scope_denied' }
   await open()
   expect(text()).toContain(
     'Some history is missing: Evaluations may not read loops here, the list was never read to its end, can’t be read: 1, not read yet: 3'
   )
+})
+
+it('says that the list is cut short, and when nothing was read for a long time', async () => {
+  const HOUR = 3_600_000
+  sync = {
+    ...complete,
+    isPartial: true,
+    gaps: [{ from: LOOP_START - 9 * HOUR, to: LOOP_START - 2 * HOUR }]
+  }
+  await open()
+  const { time } = runValues({ t, language: 'en' })
+  expect(text()).toContain('Some history is missing: the last list wasn’t read to its end')
+  expect(text()).toContain(
+    `Loops weren’t read during these times: ${time(LOOP_START - 9 * HOUR)} – ${time(LOOP_START - 2 * HOUR)}.`
+  )
+})
+
+it('opens the linked issue only while a success rule gives it a page', async () => {
+  const link = { issueKey: 'linear:SHOP-1', by: 'owner', at: LOOP_START, note: 'Its work.' }
+  const pending = { state: 'pending' as const, from: 'loop' as const, reason: 'loop_open' }
+  loops = [judgedLoop('a', { link, links: [link], outcome: pending })]
+  hasRule = false
+  const panel = await open()
+  const issueButton = () => document.querySelector('[data-focus="issue"]')
+  document.querySelector<HTMLButtonElement>('[data-focus="loop:a"]')?.click()
+  await shows('Link an issue only if')
+  expect(text()).toContain('SHOP-1')
+  expect(issueButton()).toBeNull()
+  hasRule = true
+  await panel.show()
+  expect(issueButton()).not.toBeNull()
 })
 
 it('shows an unknown amount as unknown, never as zero', async () => {

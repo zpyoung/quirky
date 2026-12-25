@@ -73,6 +73,20 @@ it('counts loops without a class of work against the policy they used', () => {
   expect(result.groups[0].state).toBe('too-few')
 })
 
+it('counts loops it leaves out against the policy they used, so dropped failures can’t flatter it', () => {
+  const failed = many(20, 'same', { outcome: FAILED }, continues)
+  const stateOf = (left: JudgedLoop[]) =>
+    compareLoops([...many(20, 'fresh'), ...failed, ...left]).groups.map(({ state }) => state)
+  const open: Change = (before) => ({ ...before, state: 'open' })
+  expect(stateOf([])).toEqual(['ahead'])
+  expect(stateOf(many(10, 'edited', {}, withPolicy({ edited: true })))).toEqual(['too-few'])
+  expect(stateOf(many(10, 'open', {}, open))).toEqual(['too-few'])
+  // these say nothing about this kind of work, or aren't work at all
+  expect(stateOf(many(10, 'else', { risk: 'high' }, open))).toEqual(['ahead'])
+  const replayed: Change = (before) => ({ ...before, purpose: 'replay' })
+  expect(stateOf(many(10, 'replay', {}, replayed))).toEqual(['ahead'])
+})
+
 it('never puts loops with another goal, agent, model, kind of work or risk side by side', () => {
   const other = [
     many(1, 'risk', { risk: 'high' }),

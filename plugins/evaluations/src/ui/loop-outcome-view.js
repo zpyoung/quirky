@@ -46,10 +46,12 @@ function policyText(context, policy) {
     .join(' · ')
 }
 
-function gapLine({ problem, completeAt, unreadable, waiting }, { t, reasonText }) {
+function gapLine({ problem, completeAt, isPartial, unreadable, waiting }, { t, reasonText }) {
   const gaps = [
     problem && reasonText({ code: problem }),
-    completeAt === null && t('loops.gap.neverComplete'),
+    completeAt === null
+      ? t('loops.gap.neverComplete')
+      : isPartial && !problem && t('loops.gap.partial'),
     unreadable > 0 && t('loops.gap.unreadable', { count: unreadable }),
     waiting > 0 && t('loops.gap.waiting', { count: waiting })
   ].filter(Boolean)
@@ -77,7 +79,7 @@ function rangeText(context, { loops }, policy) {
     ? t('loops.tooFew', { count: policy.loops, needed: loops })
     : t('loops.tooUnknown', {
         count: policy.confirmed + policy.failed,
-        total: policy.loops + policy.unclassified
+        total: policy.loops + policy.uncounted
       })
 }
 
@@ -201,6 +203,18 @@ export function loopList(data, context) {
             { class: 'muted' },
             t('loops.lastList', { time: values.time(history.completeAt) })
           ),
+      history.gaps.length > 0
+        ? el(
+            'p',
+            { class: 'muted' },
+            t('loops.pastGaps', {
+              times: history.gaps
+                .map(({ from, to }) => `${values.time(from)} – ${values.time(to)}`)
+                .join(', ')
+            })
+          )
+        : null,
+      el('p', { class: 'muted' }, t('loops.notListed')),
       el('p', { class: 'muted' }, t('loops.notMeasured')),
       countFacts(counts, context),
       counts.loops === 0
@@ -355,9 +369,8 @@ export function loopPage(data, context) {
         [t('loops.said'), endText(context, data.state, data.ended)],
         [
           t('source.issue'),
-          // without a rule the issue has no page
-          issueKey && data.outcome.reason !== 'success_rule_missing'
-            ? button('issue', issueId ?? issueKey, () => openIssue(issueKey), 'link')
+          data.hasIssuePage
+            ? button('issue', issueId, () => openIssue(issueKey), 'link')
             : (issueId ?? t('none'))
         ],
         [t('taskClass'), outcome.label('task', data.taskClass)],

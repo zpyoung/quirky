@@ -1,9 +1,10 @@
+import type { Context } from '@quirky/plugin-sdk'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { EvaluationsDb } from '../store/evaluations-db'
 import { RunObservations } from '../store/run-observations'
 import { FixtureLoopHistory, REVISION } from './loop-scenario.fixture'
 import { deleteLoops, StoredLoops } from './loop-store'
-import { syncLoops } from './loop-sync'
+import { loopSteps, syncLoops } from './loop-sync'
 
 // A folder workspace has loops too.
 const PROJECT = 'folder:/work/notes'
@@ -21,17 +22,19 @@ beforeEach(() => {
   clock = 1_000_000
 })
 afterEach(() => {
+  vi.useRealTimers()
   vi.restoreAllMocks()
+  loopSteps.reset()
   db.close()
 })
 
-const sync = (budgetMs = 20_000) =>
+const sync = (projectKey = PROJECT, stored = loops) =>
   syncLoops({
-    loops,
+    loops: stored,
     history: host,
-    projectKey: PROJECT,
+    projectKey,
     now: () => clock,
-    deadline: clock + budgetMs
+    deadline: clock + 20_000
   })
 const kept = () =>
   loops
@@ -76,14 +79,90 @@ it('deletes a loop only when a list was read to its end without it', async () =>
   host.onPage = () => {
     clock += 15_000
   }
+  const secondAt = clock
   await sync()
   expect(kept()).toEqual(['a', 'b', 'c'])
-  expect(loops.sync()).toMatchObject({ completeAt, problem: null })
+  expect(loops.sync()).toMatchObject({ completeAt, isPartial: true, problem: null })
 
   host.onPage = () => {}
   await sync()
   expect(kept()).toEqual(['a', 'b'])
-  expect(loops.sync()?.completeAt).toBe(clock)
+  // what changed since that list began may be missing from it
+  expect(loops.sync()).toMatchObject({ completeAt: secondAt, isPartial: false })
+})
+
+it('reaches the newest loops of a list that is too long for one pass', async () => {
+  const ids = ['a', 'b', 'c', 'd', 'e']
+  ids.forEach((id) => host.add(id))
+  host.pageSize = 1
+  host.onPage = () => {
+    clock += 15_000
+  }
+  for (const [index] of ids.entries()) {
+    expect(kept()).toHaveLength(index)
+    await sync()
+  }
+  expect(kept()).toEqual(ids)
+  expect(host.reads).toEqual(ids)
+  expect(loops.sync()).toMatchObject({ isPartial: false, waiting: 0 })
+})
+
+it('never touches the loops of another project', async () => {
+  const other = new StoredLoops(db, 'project:other')
+  host.add('a')
+  await sync()
+  host.records.clear()
+  await sync('project:other', other)
+  expect(kept()).toEqual(['a'])
+  host.add('b')
+  await sync('project:other', other)
+  expect(kept()).toEqual(['a'])
+  expect(other.list().map(({ loopId }) => loopId)).toEqual(['b'])
+})
+
+it('remembers when no list was read for a long time, also after reading resumes', async () => {
+  host.add('a')
+  await sync()
+  const from = clock
+  clock += 10 * MINUTE
+  host.failure = 'scope_denied'
+  await sync()
+  clock += 80 * MINUTE
+  host.failure = null
+  await sync()
+  const to = clock
+  clock += 5 * MINUTE
+  await sync()
+  expect(loops.sync()).toMatchObject({ completeAt: clock, problem: null, gaps: [{ from, to }] })
+})
+
+it('goes on with an unfinished list in the next tick, and otherwise waits five minutes', async () => {
+  vi.useFakeTimers({ toFake: ['Date'], now: clock })
+  const run = () =>
+    loopSteps.run(
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the step reads only the history of loops.
+      { loopHistory: host } as unknown as Context,
+      [PROJECT],
+      async (_projectKey, work) => work(db),
+      Date.now() + 20_000
+    )
+  host.add('a')
+  host.add('b')
+  host.pageSize = 1
+  host.onPage = () => vi.setSystemTime(Date.now() + 15_000)
+  await run()
+  expect(kept()).toEqual(['a'])
+  host.onPage = () => {}
+  await run()
+  expect(kept()).toEqual(['a', 'b'])
+
+  host.add('c')
+  vi.setSystemTime(Date.now() + MINUTE)
+  await run()
+  expect(kept()).toEqual(['a', 'b'])
+  vi.setSystemTime(Date.now() + 4 * MINUTE)
+  await run()
+  expect(kept()).toEqual(['a', 'b', 'c'])
 })
 
 it('starts the list again when the host no longer knows the place', async () => {
@@ -109,7 +188,7 @@ it.each([
   host.failure = failure
   await sync()
   expect(kept()).toEqual(['a'])
-  expect(loops.sync()).toEqual({ checkedAt: clock, completeAt, waiting: 0, problem: failure })
+  expect(loops.sync()).toMatchObject({ checkedAt: clock, completeAt, problem: failure })
 })
 
 it('keeps what it knew of a loop that can’t be read any more, and marks it', async () => {
