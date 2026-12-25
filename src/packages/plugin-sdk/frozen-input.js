@@ -31,13 +31,19 @@ export function frozenInputFound(ref, answer, digestOf) {
   }
   switch (value?.status) {
     case 'ok': {
-      const { revision, salt, label, text } = value
+      const { revision, salt, label, text, completeness } = value
       if (!isName(revision) || !matches(salt, DIGEST) || typeof text !== 'string') {
         return null
       }
       const digest = digestOf(`${salt}\0${text}`)
       return revision === ref.revision && digest === ref.digest
-        ? { ...found, digest, text, label: frozenInputLabel(label) ?? undefined }
+        ? {
+            ...found,
+            digest,
+            text,
+            label: frozenInputLabel(label) ?? undefined,
+            ...(['partial', 'unknown'].includes(completeness) ? { completeness } : {})
+          }
         : { ...found, problem: 'content_changed' }
     }
     case 'mismatch':

@@ -82,6 +82,8 @@ export type HandoffItem = {
     text: string | null
     reference: string | null
     problem: string | null
+    /** Whether the text leaves out part of its source. Absent when nothing says so. */
+    completeness?: 'partial' | 'unknown'
   }
 }
 

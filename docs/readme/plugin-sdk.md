@@ -2402,6 +2402,8 @@ give the new session, so every engine passes the same material the same way.
   read is no grant, and never means that the input was withdrawn.
 - The text of a resource is named as an unverified copy, and `asSavedData(text)` puts `| ` before each of
   its lines, so a copied heading never reads as one of the host's. Text without those marks is unchanged.
+  The line that names it also says when `completeness` is `partial` or `unknown`, and when the text has
+  CRLF or CR line endings, which a terminal can change.
 - The manifest holds digests, IDs and reasons, never the material. `inputs` is everything the worker
   was given. `audit` names what was left out, for people, and is not in `text`.
 
