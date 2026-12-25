@@ -5,14 +5,15 @@ import type {
   LanguageNavigationContext,
   OwnerApprovalsContext,
   SessionsContext,
-  SourceSnapshotsContext,
-  WorkspacesContext
+  SourceSnapshotsContext
 } from './host-contracts.js'
 import type { LiveResourcesContext } from './live-resources.js'
+import type { WorkspacesContext } from './workspaces.js'
 export type * from './chat.js'
 export type * from './file-references.js'
 export type * from './host-contracts.js'
 export type * from './live-resources.js'
+export type * from './workspaces.js'
 export type Lease = { jobId: string; token: string }
 export type Job = {
   jobId: string

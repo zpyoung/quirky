@@ -229,6 +229,7 @@ function callerProvidesInitialSurface(
 ): boolean {
   // Background agent creates already leave their initial surface to the caller.
   return (
+    args.request.bare === true ||
     args.promisedAgentChat === true ||
     (args.createdWithAgent !== undefined &&
       args.request.activate !== true &&
