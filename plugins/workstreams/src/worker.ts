@@ -14,6 +14,7 @@ import { recoverInterruptedOrchestratorRestarts } from './domain/workstream-orch
 import { publishWorkstreamUpdates } from './domain/workstream-updates'
 import { WorkstreamsConsultationProvider } from './providers/consultation-provider'
 import { WorkstreamsScopeProvider } from './providers/scope-provider'
+import { nextScopeWorkerChecks, recordEndedScopeWorkers } from './providers/scope-worker-endings'
 import { readScopeTestMetadata } from './providers/test-metadata-provider'
 import {
   WorkstreamsWorkStartProvider,
@@ -203,6 +204,7 @@ export default definePlugin({
       const saved = z
         .object({
           reconciledId: z.string().nullable().optional(),
+          checkedWorkerId: z.string().nullable().optional(),
           approvalCursors: z.record(z.string(), z.string().nullable()).optional(),
           approvalSettlements: z.record(z.string(), z.number()).optional()
         })
@@ -281,17 +283,29 @@ export default definePlugin({
         const next =
           candidates.find((ws) => lastId === null || ws.id.localeCompare(lastId) > 0) ??
           candidates[0]
+        const checks = nextScopeWorkerChecks(
+          services.db,
+          projects,
+          saved.success ? (saved.data.checkedWorkerId ?? null) : null
+        )
         await context.jobs.checkpoint({
           lease: claim.data.lease,
           checkpoint: {
             lastSyncAt: Date.now(),
             reconciledId: next?.id ?? null,
+            checkedWorkerId: checks.lastSessionId,
             approvalCursors,
             approvalSettlements
           },
           status: 'queued',
           dueAt: Date.now() + (pagesRemain ? 1_000 : 60_000)
         })
+        await recordEndedScopeWorkers(
+          services.db,
+          context.sessions,
+          checks.workers,
+          Math.min(deadline, Date.now() + 5_000)
+        ).catch((error: unknown) => console.error('Could not check scope workers', error))
         if (next) {
           await reconcileWorkstreamCompletion(context, services.db, next, deadline)
         }
