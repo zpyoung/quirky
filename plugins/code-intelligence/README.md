@@ -747,8 +747,10 @@ Opening or closing any of this adds no note, builds no index and runs no check.
 **Requirements** lists what you approved for an objective in Heimdall, with the code that
 [each scenario is linked to](#requirements-and-code). It works for a Git worktree and for a folder, and an
 objective whose workspace is gone keeps its list. The list starts with what **Needs attention**: a scenario
-without a link, a suggestion, a link that is out of date or one that nobody can settle. **All requirements**
-adds what is linked, and **For the selected step** shows only what leads to the item you selected in the tree.
+without a link, a suggestion, a link that is out of date, one that nobody can settle, or a requirement that no
+current review verifies. **All requirements** adds the rest, and **For the selected step** shows only what leads
+to the item you selected in the tree. When you compare two versions, that can be a change, also of a function
+that moved or is gone.
 
 Open a line to read the approved words and the links below them. **Show source** opens the cited lines, and
 **Show path** opens the place in the tree. **Back** returns to what you had there. **Link the selected step**
@@ -757,13 +759,29 @@ for **Confirm** like any other. When a link has several places, you choose one b
 none is chosen for you. **Reject** takes an optional reason. A rejected link stays in the list, and
 **History** says when and on what kind of device each decision was made.
 
+**Proof** in an open line has the answer of [`find_verification_gaps`](#what-is-not-verified) for its requirement:
+
+- **Planned** says whether a task covers it, and never that the task did it.
+- **Verified** and **Contradicted** are only true while an independent review of the current files says so. Else
+  the line gives the reason, such as files that changed after the review or while it ran.
+- **Review** has the time, the machine and the evidence ID of that review, which you can copy and find in
+  Heimdall. **Other reviews** lists up to 10 more when you open it.
+- **Tests linked** names the tests, and says that no result is known for one of them alone.
+- **Changed here** is there while you compare two versions. It names each change in the linked code, and
+  **Show change** selects it in the tree. When more than one function fits, it says that nobody can tell which.
+  The verdict is always about the workspace as it is now, and not about the versions you compare.
+
+Lines above the list count the requirements and say when they were checked, what couldn't be read or compared,
+and how many changes no requirement is linked to.
+
 The list says why it is empty: the objective tracks no requirements, its first approval is still open,
 another version of Quirky wrote it, its record is damaged, or Heimdall isn't running. Without an index it
-still lists the approved words, and says that nobody can tell which links hold. It never shows a check as
-passed or failed.
+still lists the approved words, and says that nobody can tell which links hold. It says that nothing needs
+attention only when everything was read, and the index is of the files as they are now.
 
-The panel reads the list again every 15 seconds while it is open, and keeps what you are writing. A decision
-names the version of the link on your screen, so it is refused when somebody else decided first.
+The panel looks at the list again every 15 seconds while it is open, and keeps what you are writing. In a large
+workspace, where checking the files takes long, it waits up to 2 minutes, and still checks the grant every time.
+A decision names the version of the link on your screen, so it is refused when somebody else decided first.
 <kbd>Esc</kbd> closes the source, then the form, then the line, and then the list. A phone and a paired
 desktop get the same list and the same buttons.
 

@@ -1,4 +1,5 @@
 import { element } from './panel-element.js'
+import { createProofBlock } from './requirement-proof.js'
 import {
   eventText,
   linkName,
@@ -55,6 +56,8 @@ export function createRequirementView(root, { t, language, act }) {
     node.dataset.key = key
     return node
   }
+
+  const proofOf = createProofBlock({ t, language, button, act })
 
   function field(label, key, control) {
     control.dataset.key = key
@@ -312,6 +315,7 @@ export function createRequirementView(root, { t, language, act }) {
         ? [line(requirementWords(whole.requirement, t).join(' · ')), approvedText(whole)]
         : [line(t('Requirement {id}', { id: whole.requirementId }))]),
       ...(row.is === 'link' ? [line(statusWords(whole, t).join(' · '))] : []),
+      proofOf(row, whole, model),
       element('h3', {}, t('Links')),
       whole.links.length > 0
         ? element('ul', {}, ...whole.links.map((link) => linkItem(row, link)))

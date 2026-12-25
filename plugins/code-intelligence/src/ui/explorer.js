@@ -174,13 +174,23 @@ const requirements = createRequirementList(
     say,
     sources,
     place: () => choice.current(),
+    comparison: comparedHere,
+    checkIndex: () => choice.check(),
     selected: () => {
       const item = view.selected()
       return item ? selectedCode(tree.ancestors(item), t) : null
     },
-    showPath: (start) => void showLinked(start)
+    showPath: (start) => void showLinked(start),
+    showChange
   }
 )
+
+/** The comparison on the screen, whose later version is the chosen index. Null when there is none. */
+function comparedHere() {
+  const { context } = state
+  const { index } = choice.current()
+  return context?.compares && context.index.generationId === index?.generationId ? context.id : null
+}
 
 /** Where the selected path starts in the code, or the contract itself when nothing answers it. */
 function chosenPlace() {
@@ -534,6 +544,7 @@ function showQuery(query, { contextId = null, linked = null, place = null } = {}
       context = null
     }
     Object.assign(state, { query, cursor: null, context: context || null })
+    requirements.comparisonMoved()
     tree.follow(query.direction)
     clearResults()
     showParameters()
@@ -617,6 +628,25 @@ async function showLinked(start) {
     const [{ item }] = tree.visible()
     void tree.open(item)
   }
+}
+
+/** Selects a change of the comparison. False when its list ends without it, and null when it can't tell. */
+async function showChange(id) {
+  const item = `change:${id}`
+  remember()
+  sources.close()
+  const isListed = await latest(async (isLatest) => {
+    while (!tree.get(item) && state.cursor) {
+      if (!(await loadPage(isLatest))) {
+        return null
+      }
+    }
+    return tree.get(item) !== null
+  })
+  if (isListed) {
+    view.select(item, { focus: true })
+  }
+  return isListed
 }
 
 async function showMore() {

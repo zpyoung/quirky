@@ -1,3 +1,5 @@
+import { proofWord } from './proof-wording.js'
+
 /** What `confirmed` means here is where the code is, and never that it works. */
 const STATUSES = {
   confirmed: 'Linked',
@@ -95,6 +97,9 @@ const GAPS = {
   mappings_unavailable:
     "The links can't be read, so only the approved requirements are shown. No link was deleted.",
   nothing_selected: SELECT_CODE,
+  selection_gone:
+    'This code is gone in the version you are looking at, so nothing can be linked to it. Choose another step.',
+  context_unavailable: 'This comparison is no longer available.',
   step_not_found: NOT_IN_INDEX,
   place_not_indexed: NOT_IN_INDEX,
   step_outside_function:
@@ -170,8 +175,11 @@ export const statusWords = ({ status, reason }, t) => [
 
 export function rowWords(row, t) {
   const count = row.links.length + row.linksOmitted
+  const { evidence = row.whole?.evidence } = row
+  const verdict = evidence ? proofWord(evidence, t) : null
   return [
     ...statusWords(row, t),
+    ...(verdict ? [verdict] : []),
     ...(row.is === 'link' ? [objectiveName(row.objectiveId, t)] : []),
     ...(count > 0 ? [t('Links: {count}', { count })] : [])
   ]

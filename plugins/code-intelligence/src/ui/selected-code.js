@@ -4,7 +4,7 @@ import { textOf } from './item-wording.js'
 export function codeItemOf(path) {
   const answers = (path.at(-1)?.children ?? []).filter(({ kind }) => kind === 'handler')
   return (
-    path.findLast(({ kind }) => ['handler', 'place', 'step'].includes(kind)) ??
+    path.findLast(({ kind }) => ['handler', 'place', 'step', 'change'].includes(kind)) ??
     (answers.length === 1 ? answers[0] : null)
   )
 }
@@ -25,6 +25,16 @@ export function selectedCode(path, t) {
     const { start } = parent.kind === 'path' ? parent.parent : parent
     const of = { start, stepId: item.step.id }
     return { name, of, target: { kind: 'step', ...of } }
+  }
+  if (item.kind === 'change') {
+    const { path: file, symbol, was, whole, start, after } = item.change
+    return {
+      name: symbol ?? file,
+      // A link can still name the place where the code was before it moved or went.
+      of: { path: file, ...(symbol ? { symbol } : {}), was, whole },
+      target: start ? { kind: 'range', ...start } : null,
+      isGone: after === null
+    }
   }
   const { path: file, symbol } = item.start ?? {}
   return file

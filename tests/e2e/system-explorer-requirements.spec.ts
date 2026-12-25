@@ -141,7 +141,7 @@ async function chooseWithKeyboard(page: Page, frame: FrameLocator) {
   await expectKeyboardOn(requirements(frame).getByRole('heading', { level: 2 }))
 
   await showOnly(frame, 'all')
-  await expect(row).toContainText('Linked · Links: 1')
+  await expect(row).toContainText('Linked · Not verified · Links: 1')
   await row.press('Enter')
   await buttonOf(frame, 'Show path: restoreDraft (src/main/tasks/task-drafts.ts)').press('Enter')
   await expect(names(frame)).toHaveText(['restoreDraft', 'Used by', 'Leads to'])
@@ -173,7 +173,9 @@ async function linkSelectedStep(page: Page, frame: FrameLocator) {
   const confirm = buttonOf(frame, /^Confirm: /)
   await expectKeyboardOn(confirm)
   await confirm.press('Enter')
-  await expect(rowOf(frame, 'SC-6')).toContainText('Linked · Links: 1', { timeout: 30_000 })
+  await expect(rowOf(frame, 'SC-6')).toContainText('Linked · Not verified · Links: 1', {
+    timeout: 30_000
+  })
   await expectKeyboardOn(rowOf(frame, 'SC-6'))
   await capture(page, frame, 'system-explorer-requirements')
 }
@@ -192,7 +194,7 @@ async function decideOnPhone(
       await settled(frame)
       await press(frame, 'Requirements')
       const row = rowOf(frame, 'SC-3')
-      await expect(row).toContainText('Suggested · Links: 1', { timeout: 30_000 })
+      await expect(row).toContainText('Suggested · Not verified · Links: 1', { timeout: 30_000 })
       await row.dispatchEvent('click')
       await expect(requirements(frame)).toContainText('Suggested by an agent')
       await expectNoSidewaysScroll(frame)
@@ -202,7 +204,7 @@ async function decideOnPhone(
       await buttonOf(frame, `Confirm: undoFile (${UNDO_FILE})`).dispatchEvent('click')
       await expect(frame.locator('#feedback')).toHaveText('Link confirmed.', { timeout: 30_000 })
       await showOnly(frame, 'all')
-      await expect(row).toContainText('Linked · Links: 1')
+      await expect(row).toContainText('Linked · Not verified · Links: 1')
       await row.dispatchEvent('click')
       await expect(requirements(frame)).toContainText(
         'Confirmed in System Explorer on a paired device'
@@ -288,7 +290,7 @@ test('a person links approved scenarios to code with a keyboard and on a phone, 
 
     const host = { app, env: { ...process.env }, userDataDir: session.userDataDir }
     await decideOnPhone(host, page, project)
-    await expect(rowOf(frame, 'SC-3')).toContainText('Linked · Links: 1', NEXT_LOOK)
+    await expect(rowOf(frame, 'SC-3')).toContainText('Linked · Not verified · Links: 1', NEXT_LOOK)
 
     // The words are the same, and the code that carries them out is not.
     repo.write(UNDO_FILE, repo.read(UNDO_FILE).replace("return 'undone'", "return 'done'"))
@@ -296,7 +298,7 @@ test('a person links approved scenarios to code with a keyboard and on a phone, 
     await expect(rowOf(frame, 'SC-3')).toContainText('Out of date · The code changed', {
       timeout: 120_000
     })
-    await expect(rowOf(frame, 'SC-2')).toContainText('Linked · Links: 1')
+    await expect(rowOf(frame, 'SC-2')).toContainText('Linked · Not verified · Links: 1')
     await rowOf(frame, 'SC-3').scrollIntoViewIfNeeded()
     await capture(page, frame, 'system-explorer-requirements-stale')
   } finally {

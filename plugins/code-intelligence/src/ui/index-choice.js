@@ -210,18 +210,21 @@ export function createIndexChoice({ select, button, freshness }, { t, ask, say, 
       opened()
       return true
     },
-    /** Says when the workspace changed after it was read. The index still shows what it was. */
+    /**
+     * Says when the workspace changed after it was read. The index still shows what it was. True only
+     * when the working files are the ones that were read.
+     */
     async check() {
       const turn = turns
       const shown = current
       const { index } = views.get(shown)
       // A pinned version never changes, so there is nothing to compare it with.
       if (index.tree === 'pinned') {
-        return
+        return false
       }
       const answer = await ask('explorer.check', { generationId: index.generationId })
       if (turn !== turns || shown !== current) {
-        return
+        return false
       }
       sayFresh(
         answer?.status === 'outdated'
@@ -230,6 +233,7 @@ export function createIndexChoice({ select, button, freshness }, { t, ask, say, 
             ? ''
             : t("Couldn't compare this index with the workspace.")
       )
+      return answer?.status === 'current' && index.tree === 'working'
     }
   }
 }
