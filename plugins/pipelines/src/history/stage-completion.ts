@@ -12,6 +12,8 @@ export type StageCompletion =
   | { kind: 'skipped'; reason: string | null }
 
 type GateResultKey = Pick<MemberGateCheckResult, 'at' | 'attempt' | 'round'>
+type ResultOwner = Pick<MemberGateCheckResult, 'memberKey' | 'hostId'>
+type SavedProof = Readonly<Record<string, { applicability: string; result?: number }>>
 type RecheckKey = Pick<StageRecheck, 'memberKey' | 'hostId' | 'result'> & { outcome: string }
 
 /** Only the stage's last own check counts, since any other may have read different members. */
@@ -29,29 +31,37 @@ function lastCheckResults<R extends GateResultKey>(
   )
 }
 
-/** The result each workspace stands on now: its last repeated check, or else the stage's own. */
-export function standingCheckResults<
-  R extends GateResultKey & Pick<MemberGateCheckResult, 'memberKey' | 'hostId'>
->(state: {
+/**
+ * The result each workspace stands on now: the one the engine judged last, or for a run that saved
+ * none, its last repeated check or else the stage's own.
+ */
+export function standingCheckResults<R extends GateResultKey & ResultOwner>(state: {
   gateResults: readonly R[]
   rechecks?: readonly RecheckKey[]
+  applicability?: SavedProof
+  passedBy: string | null
   attempts: number
   round: number
 }): R[] {
-  const keyOf = ({ memberKey, hostId }: { memberKey: string; hostId: string }) =>
-    JSON.stringify([hostId, memberKey])
+  const keyOf = ({ memberKey, hostId }: ResultOwner) => JSON.stringify([hostId, memberKey])
   const standing = new Map(
     lastCheckResults(state.gateResults, state.rechecks).map((result) => [keyOf(result), result])
   )
-  for (const recheck of state.rechecks ?? []) {
-    const result = recheck.result === undefined ? undefined : state.gateResults[recheck.result]
-    if (result) {
+  const saved = Object.values(state.applicability ?? {})
+  // the engine drops its proof of a workspace that has left.
+  const isUnproven = ({ memberKey }: R) => saved.length > 0 && !state.applicability?.[memberKey]
+  for (const { result: place } of [...(state.rechecks ?? []), ...saved]) {
+    const result = place === undefined ? undefined : state.gateResults[place]
+    if (result && isUnproven(result)) {
+      standing.delete(keyOf(result))
+    } else if (result) {
       // a repeated check has its own number, but it speaks for the attempt that passed.
       const { attempts, round } = state
-      standing.set(keyOf(recheck), { ...result, attempt: attempts + 1, round })
+      standing.set(keyOf(result), { ...result, attempt: attempts + 1, round })
     }
   }
-  return [...standing.values()]
+  // only a gate has proven every workspace, so an accepted stage keeps showing what failed.
+  return [...standing.values()].filter((result) => state.passedBy !== 'gate' || !isUnproven(result))
 }
 
 function lastCheckVerified(state: StageRunState): boolean {

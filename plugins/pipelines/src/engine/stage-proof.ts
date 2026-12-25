@@ -20,8 +20,10 @@ import { evaluateObservedStageGate, observeMembers } from '../gates/observed-sta
 import type {
   MemberGateCheckResult,
   PipelineRunRecord,
+  StageApplicability,
   StageDecisionRecord,
-  StageOutputSnapshot
+  StageOutputSnapshot,
+  StageRunState
 } from './run-state'
 import type { PipelineRunStore } from './run-store'
 
@@ -258,7 +260,7 @@ export function applyStageProof(
     )
     return said ? { ...proof, change: said.change ?? null } : proof
   })
-  storeProofs(run, proofs, nowIso)
+  storeProofs(run, proofs, members, nowIso)
   const binding = changedProofBinding(proofs)
   if (changed) {
     return {
@@ -277,16 +279,31 @@ export function applyStageProof(
   }
 }
 
+/** What the engine says of a stage's proof, with the place of the result it judged. */
+export function savedApplicability(
+  { gateResults }: StageRunState,
+  { applicability, reasons, result }: Pick<AcceptedProof, 'applicability' | 'reasons' | 'result'>,
+  nowIso: string
+): StageApplicability {
+  const place = result ? gateResults.indexOf(result) : -1
+  return { applicability, reasons, at: nowIso, ...(place === -1 ? {} : { result: place }) }
+}
+
+/** Saves what each stage's proof is worth now, and drops workspaces that have left. */
 export function storeProofs(
   run: PipelineRunRecord,
   proofs: readonly AcceptedProof[],
+  members: readonly ScopeMember[],
   nowIso: string
 ): void {
-  for (const { stageId, memberKey, applicability, reasons } of proofs) {
+  for (const stageId of new Set(proofs.map((proof) => proof.stageId))) {
     const state = run.stages[stageId]!
-    state.applicability = {
-      ...state.applicability,
-      [memberKey]: { applicability, reasons, at: nowIso }
-    }
+    const present = Object.entries(state.applicability ?? {}).filter(([memberKey]) =>
+      members.some((member) => member.memberKey === memberKey)
+    )
+    const judged = proofs
+      .filter((proof) => proof.stageId === stageId)
+      .map((proof) => [proof.memberKey, savedApplicability(state, proof, nowIso)] as const)
+    state.applicability = Object.fromEntries([...present, ...judged])
   }
 }

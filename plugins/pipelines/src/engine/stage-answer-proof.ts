@@ -18,7 +18,7 @@ import type { WorkstreamsScopePort } from './scope-port'
 import { PASSING_OPTIONS } from './skip-evaluator'
 import { stageApprovalBody } from './stage-approval-text'
 import { prepareStageFiling } from './stage-decision-filing'
-import { storeProofs } from './stage-proof'
+import { savedApplicability, storeProofs } from './stage-proof'
 
 /** What the workstream held when an answer was consumed; both empty when nothing was read. */
 export type AnsweredInputs = { members: readonly ScopeMember[]; reads: MemberObservations }
@@ -67,19 +67,25 @@ function withdrawUnconfirmed(
   nowIso: string
 ): void {
   for (const accepted of [stage, ...requiredProofStages(run, stage)]) {
-    const entries = run.stages[accepted.id]!.applicability ?? {}
+    const saved = run.stages[accepted.id]!
+    const entries = saved.applicability ?? {}
     for (const [memberKey, entry] of Object.entries(entries)) {
       if (entry.applicability !== 'applies') {
         continue
       }
       const member = members.find((m) => m.memberKey === memberKey)
+      if (!member && members.length > 0) {
+        // it left the workstream, so this answer isn't about it.
+        delete entries[memberKey]
+        continue
+      }
       const state = reads.get(memberKey)
-      const { applicability, reasons } =
+      const proof =
         member && state
           ? machineProof(run, accepted, member, state)
-          : { applicability: 'unavailable' as const, reasons: ['git_unreadable'] }
-      if (applicability !== 'applies') {
-        entries[memberKey] = { applicability, reasons, at: nowIso }
+          : { applicability: 'unavailable' as const, reasons: ['git_unreadable'], result: null }
+      if (proof.applicability !== 'applies') {
+        entries[memberKey] = savedApplicability(saved, proof, nowIso)
       }
     }
   }
@@ -127,7 +133,7 @@ export function applyAnsweredProof(
     decision.notApplied = true
     ;({ proofs, uncovered } = assess())
   }
-  storeProofs(run, proofs, nowIso)
+  storeProofs(run, proofs, members, nowIso)
   withdrawUnconfirmed(run, stage, answered, nowIso)
   if (!refused) {
     return 'applies'

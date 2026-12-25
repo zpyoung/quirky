@@ -219,7 +219,11 @@ export type StageDecisionFiling = {
 }
 
 /** Whether a stage's accepted proof still holds, kept beside the evidence and never over it. */
-export type StageApplicability = CheckApplicability & { at: string }
+export type StageApplicability = CheckApplicability & {
+  at: string
+  /** The place in `gateResults` of the result it judged, once a later stage has asked. */
+  result?: number
+}
 
 /** One repeat of an accepted check, saved before it runs. Its result joins the stage's `gateResults`. */
 export type StageRecheck = {

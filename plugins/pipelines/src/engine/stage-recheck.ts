@@ -165,12 +165,11 @@ function noteReuse(
 ): void {
   const state = run.stages[stage.id]!
   const latest = resultsFor(state, stage, member).at(-1)
-  const last = state.rechecks?.findLast(({ memberKey }) => memberKey === member.memberKey)
-  if (
-    result === -1 ||
-    latest === state.gateResults[result] ||
-    (last?.outcome === 'reused' && last.result === result)
-  ) {
+  const last = state.rechecks?.findLast(
+    (recheck) => recheck.memberKey === member.memberKey && recheck.result !== undefined
+  )
+  const noted = last?.result ?? (latest ? state.gateResults.indexOf(latest) : -1)
+  if (result === -1 || noted === result) {
     return
   }
   const nowIso = deps.nowIso()

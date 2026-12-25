@@ -25,6 +25,10 @@ function checkedMembers({ gateResults }: StageRunState): Checked[] {
 
 /** The result that speaks for the workspace now: a reused one stands until its check runs again. */
 function currentResult(state: StageRunState, { memberKey, hostId }: Checked): number {
+  const judged = state.applicability?.[memberKey]?.result
+  if (judged !== undefined && state.gateResults[judged]?.hostId === hostId) {
+    return judged
+  }
   const latest = state.gateResults.findLastIndex(
     (result) => result.memberKey === memberKey && result.hostId === hostId
   )
