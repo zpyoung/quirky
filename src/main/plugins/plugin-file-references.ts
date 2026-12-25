@@ -13,6 +13,7 @@ import {
   type FileReferenceOpenResult,
   type FileReferencePickResult
 } from '../../shared/plugins/file-references'
+import { withTimeout } from '../../shared/promise-timeout-fallback'
 import type { ExternalFileHandles } from './external-file-handle'
 import {
   externalFileAt,
@@ -156,9 +157,10 @@ export class PluginFileReferences {
       this.picks.set(pluginKey, opened)
       pick = opened
     }
-    const answer = await beforeDeadline(
+    const answer = await withTimeout(
       pick.chosen.then((path) => ({ path })),
-      CHOOSING_MS
+      CHOOSING_MS,
+      null
     )
     if (!answer) {
       return { status: 'choosing' }
@@ -167,10 +169,7 @@ export class PluginFileReferences {
     if (answer.path === null) {
       return { status: 'cancelled' }
     }
-    const placed = await beforeDeadline(
-      placeOf(port, project, answer.path).catch(() => null),
-      PLACE_DEADLINE_MS
-    )
+    const placed = await withTimeout(placeOf(port, project, answer.path), PLACE_DEADLINE_MS, null)
     await this.authorize(plugin, projectKey, check)
     return placed ?? { status: 'unavailable' }
   }
@@ -207,18 +206,6 @@ export class PluginFileReferences {
   }
 }
 
-async function beforeDeadline<T>(work: Promise<T>, milliseconds: number): Promise<T | null> {
-  let timer: NodeJS.Timeout | undefined
-  const deadline = new Promise<null>((resolve) => {
-    timer = setTimeout(() => resolve(null), milliseconds)
-  })
-  try {
-    return await Promise.race([work, deadline])
-  } finally {
-    clearTimeout(timer)
-  }
-}
-
 type LocalWorkspaces = (workspaceId: string) => Promise<Workspace | 'gone' | 'remote'>
 
 function localWorkspaces(port: FileReferencesPort): LocalWorkspaces {
@@ -250,9 +237,10 @@ async function inspectAll(
   const signal = AbortSignal.timeout(INSPECT_DEADLINE_MS)
   return Promise.all(
     references.map(async (reference) => {
-      const found = await beforeDeadline(
-        inspect(port, project, reference, workspaces, signal).catch(() => null),
-        deadline - Date.now()
+      const found = await withTimeout(
+        inspect(port, project, reference, workspaces, signal),
+        deadline - Date.now(),
+        null
       )
       return found ?? { result: { state: 'offline' as const } }
     })

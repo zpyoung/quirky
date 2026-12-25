@@ -9,7 +9,8 @@ import {
   loadHost,
   loadReleasedQuirky,
   openHost,
-  packPiBolt
+  packPiBolt,
+  releasedExtension
 } from './harness-bridge-host.mjs'
 
 // Allowed throughout, so the cases also run on a platform with no committed report.
@@ -406,11 +407,13 @@ const cases = [
   }
 ]
 
+function versionAfter(version) {
+  const [year, day, cut] = version.split('.').map(Number)
+  return `${year}.${day}.${cut + 1}`
+}
+
 /** The released Quirky can't read this plugin's manifest, so its engine check has to come first. */
-async function checkReleasedHost(host, released, folder) {
-  const [year, day, cut] = released.version.split('.').map(Number)
-  const next = `${year}.${day}.${cut + 1}`
-  const plugin = await packPiBolt(host, next, folder)
+async function checkReleasedHost(host, released, { plugin, next, folder }) {
   const discover = async ({ discoverPlugins }, hostVersion) => {
     const [found] = await discoverPlugins({
       pluginsDir: path.join(folder, 'none'),
@@ -434,15 +437,17 @@ async function runHarnessBridgeChecks(command, releasedSource, print = console.l
   try {
     const host = await loadHost(folder)
     const released = await loadReleasedQuirky(releasedSource, folder)
+    const next = versionAfter(released.version)
+    const plugin = await packPiBolt(host, next, folder)
     const outdated = `Quirky ${released.version} asks for an update instead of failing on the manifest`
     try {
-      await checkReleasedHost(host, released, folder)
+      await checkReleasedHost(host, released, { plugin, next, folder })
       print(`✓ ${outdated}`)
     } catch (error) {
       failures += 1
       print(`✗ ${outdated}\n    ${error.message}`)
     }
-    const shipped = await buildExtension()
+    const shipped = releasedExtension(plugin)
     for (const { title, run, reportedVersion, extension: other, releasedPlugin } of cases) {
       const extension = other ? await other() : shipped
       const chat = await openHost(host, {

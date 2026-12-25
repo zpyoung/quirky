@@ -9,6 +9,7 @@ import {
 } from '../../shared/agent-session-failure'
 import { agentSessionFailureWords } from '../../shared/agent-session-failure-words'
 import type { AgentSessionProviderHandleLink } from '../../shared/agent-session-provider-handle'
+import { withTimeout } from '../../shared/promise-timeout-fallback'
 import { JsonlRpcAgentConnection } from '../jsonl-rpc/agent-connection'
 import { JsonlRpcTimelineLane } from '../jsonl-rpc/timeline-lane'
 import {
@@ -168,7 +169,7 @@ export class PiDurableSession {
   /** The Stop outlives this child: a worker that dies on it leaves it for the next one. */
   async stop(): Promise<void> {
     const stopId = randomUUID()
-    savePiDurableStop(this.launch.storage, stopId)
+    await savePiDurableStop(this.launch.storage, stopId)
     await this.connection.request('stop', { stopId }, { timeoutMs: STOP_TIMEOUT_MS })
   }
 
@@ -316,10 +317,7 @@ export class PiDurableSession {
       verdict: { state: 'interrupted', completedAt: observedAt }
     })
     const drained = this.lane.drained().then(() => true)
-    const timedOut = new Promise<false>((resolve) => {
-      setTimeout(() => resolve(false), EXIT_DRAIN_MS).unref()
-    })
-    if (!(await Promise.race([drained, timedOut]))) {
+    if (!(await withTimeout(drained, EXIT_DRAIN_MS, false))) {
       this.warn('Final timeline did not drain before the exit was published')
     }
     if (!this.openedLink && !this.launch.previous) {

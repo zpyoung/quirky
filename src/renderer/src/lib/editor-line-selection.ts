@@ -1,4 +1,5 @@
 import type { editor } from 'monaco-editor'
+import { getSelectionEndLine } from '@/components/diff-comments/diff-comment-line-range'
 
 type SelectableEditor = Pick<
   editor.IStandaloneCodeEditor,
@@ -33,9 +34,5 @@ export function selectedEditorLines(fileId: string): { start: number; end: numbe
   if (start === endLineNumber && startColumn === endColumn) {
     return undefined
   }
-  // Selecting whole lines leaves the cursor at the start of the next one.
-  return {
-    start,
-    end: endColumn === 1 && endLineNumber > start ? endLineNumber - 1 : endLineNumber
-  }
+  return { start, end: getSelectionEndLine(selection) }
 }

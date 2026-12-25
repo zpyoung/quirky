@@ -173,7 +173,7 @@ resources remain separate. The sidebar refreshes on plugin changes and every
 To answer searches in the command palette, add `search: 1` to `requires` and request
 `search:contribute`. Add `"search": {"command": "notes.search"}` to a workspace slot that opens a main
 panel. The named command must be an internal panel command with `access: "search"`, and the plugin's own
-panel can call it too.
+panel can call it too. It runs with the read-only host methods.
 
 Quirky calls it with `query` (up to 200 characters), an optional `limit` (up to 50), and `projectKeys`
 when the user filtered the palette by project. The command can accept more fields, such as a `cursor`,
@@ -531,8 +531,8 @@ about those again. Quirky asks again when the file or its list of modules change
 - A running chat keeps the build it started on, a `/reload` in Pi included. A newly approved build
   starts with the next chat process. Old copies stay, since a chat may still use them.
 - Turning a module off stops it in running chats at once and takes its line out of the status strip.
-  A chat that started with it picks it up again when you turn it back on. Any other module starts with
-  the next chat process.
+  So does turning off untested versions, for a module that runs on one. A chat that started with it
+  picks it up again when you turn it back on. Any other module starts with the next chat process.
 - The first start with a new copy or a new Pi-Bolt loads it once without a session. If Pi can't
   load it, the chat starts without it.
 - The owner's Pi folder, settings and extensions aren't changed, and their extensions still load.
@@ -1186,14 +1186,14 @@ A reference is `{ place, item?, lines? }`. The place `{ kind: "project", path }`
 in whichever checkout of the project has it. Lines are `{ start, end, digest? }`. Leave the digest
 out to learn the one they have now, then store it to find out later whether they changed.
 
-| State         | Meaning                                                                                       |
-| ------------- | --------------------------------------------------------------------------------------------- |
-| `available`   | It is there, and any lines read as they did.                                                  |
-| `changed`     | `lines` differ or are gone, something else `replaced` it, or the path leads `outside`.        |
-| `missing`     | It isn't there. The reason `workspace` means the checkout itself is gone.                     |
-| `ambiguous`   | More than one checkout has it. Pick one of `workspaces` and use its `workspace` place.        |
-| `offline`     | Its disk isn't connected, or didn't answer.                                                   |
-| `unsupported` | It is on another computer, can't be opened here, or is over 1 MiB (`too_large`) with `lines`. |
+| State         | Meaning                                                                                                                                                                           |
+| ------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `available`   | It is there, and any lines read as they did.                                                                                                                                      |
+| `changed`     | `lines` differ or are gone, something else `replaced` it, or the path leads `outside`.                                                                                            |
+| `missing`     | It isn't there. The reason `workspace` means the checkout itself is gone.                                                                                                         |
+| `ambiguous`   | More than one checkout has it. Pick one of `workspaces` and use its `workspace` place.                                                                                            |
+| `offline`     | Its disk isn't connected, or didn't answer.                                                                                                                                       |
+| `unsupported` | It is on another computer or can't be opened here. With `lines`: over 1 MiB (`too_large`), or a name that [source snapshots](#source-snapshots) leave out as a secret (`secret`). |
 
 A handle only works for the plugin and project it was made for, on the host that made it. A folder
 is one reference and grants nothing inside it. `pick` and `open` need the desktop app: a host

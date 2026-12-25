@@ -3,7 +3,9 @@ import type { PluginInvocation } from '../../shared/plugins/plugin-host-protocol
 import { requestSchema, responseSchema } from '../../shared/plugins/plugin-workflows'
 import { deviceGrants } from './plugin-device-grants'
 import type { ValidDiscoveredPlugin } from './plugin-discovery'
+import { holdsProjectGrant } from './plugin-project-scopes'
 import { isUnchangedPlugin } from './plugin-requests'
+import type { PluginServiceOptions } from './plugin-service-options'
 import type { PluginWorkerController } from './plugin-worker-controller'
 
 /** Someone the host's own transport named. A plugin asks through `requests.send` instead. */
@@ -17,12 +19,15 @@ export type ProviderReader = {
  * paired device. The host holds no data of its own here, so each read checks every grant again.
  */
 export function createProviderReader(
-  whenReady: () => Promise<void>,
+  host: {
+    whenReady: (mode: 'invocation') => Promise<void>
+    options: Pick<PluginServiceOptions, 'projectGrants'>
+  },
   approved: (key: string) => ValidDiscoveredPlugin | null,
   ensure: PluginWorkerController['ensure']
 ) {
   return async (request: unknown, reader: ProviderReader) => {
-    await whenReady()
+    await host.whenReady('invocation')
     const { pluginKey, projectKey, name, version, input } = requestSchema.parse(request)
     const permitted = () =>
       reader.kind !== 'paired-device' ||
@@ -35,7 +40,8 @@ export function createProviderReader(
     if (!provider) {
       return { available: false, reason: 'not_enabled' } as const
     }
-    if (!provider.projectScopes?.includes(projectKey)) {
+    const granted = () => holdsProjectGrant(provider, projectKey, host.options.projectGrants)
+    if (!granted()) {
       throw new Error('scope_denied')
     }
     const { provides = [] } = provider.manifest.contributes
@@ -47,7 +53,7 @@ export function createProviderReader(
       throw new Error('scope_denied')
     }
     const check = () => {
-      if (!permitted()) {
+      if (!permitted() || !granted()) {
         throw new Error('scope_denied')
       }
       if (!isUnchangedPlugin(provider, approved(pluginKey), projectKey)) {

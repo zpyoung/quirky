@@ -35,6 +35,9 @@ const OMITTED = {
   limit: 0
 }
 
+/** Where HEAD left every base, since the host never reads the commit that was asked for. */
+const MERGE_BASE = 'e'.repeat(40)
+
 function digest(text: string): string {
   return createHash('sha256').update(text).digest('hex')
 }
@@ -102,7 +105,7 @@ export function sourceHost(files: Record<string, string>, options: Options = {})
         kind: 'git',
         tree: request.tree ?? 'working',
         headCommit: 'a'.repeat(40),
-        baseCommit: request.base ?? null,
+        baseCommit: request.base ? MERGE_BASE : null,
         manifestDigest: digest(identity.join('\n'))
       }
       const handle = `handle-${++state.opened}`

@@ -329,6 +329,24 @@ it('keeps a file that is too large to compare, but not lines of it', async () =>
   })
 })
 
+it('keeps a file that may hold secrets, but gives away nothing about its lines', async () => {
+  const { library, at } = host
+  await writeTree(at('main'), { '.env': 'PIN=1234\n', '.env.example': 'PIN=\n' })
+  await symlink('.env', at('main/settings.txt'))
+  const lines = { start: 1, end: 1 }
+  for (const path of ['.env', 'settings.txt']) {
+    expect(await library.open(inCheckout(path, { item: 'file' }))).toMatchObject({ opened: true })
+    expect(await library.inspect(inCheckout(path, { lines }))).toEqual({
+      state: 'unsupported',
+      reason: 'secret'
+    })
+  }
+  expect(await library.inspect(inCheckout('.env.example', { lines }))).toMatchObject({
+    state: 'available',
+    lines
+  })
+})
+
 it('calls an ejected disk offline, not missing', async () => {
   const { library, workspaces } = host
   const path = '/Volumes/quirky-test-disk-that-is-not-there/service'

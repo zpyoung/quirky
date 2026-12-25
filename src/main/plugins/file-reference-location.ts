@@ -9,6 +9,7 @@ import { getExternalVolumeRoot } from '../ipc/external-volume-mounts'
 import { isDescendantOrEqual } from '../ipc/filesystem-path-containment'
 import { readContainedSource, sourceDirectoryCheck } from './contained-source-file'
 import type { ExternalFile } from './external-file-handle'
+import { sourcePathExclusion } from './source-path-exclusion'
 import { sourceLines } from './source-text-range'
 
 type Refusal = Pick<FileReferenceInspection, 'state' | 'reason'>
@@ -99,6 +100,9 @@ export async function linesAt(
   range: { start: number; end: number },
   signal: AbortSignal
 ): Promise<{ lines: FileReferenceInspection['lines'] | null } | { refusal: Refusal }> {
+  if (sourcePathExclusion(path) === 'secret') {
+    return { refusal: { state: 'unsupported', reason: 'secret' } }
+  }
   const realRoot = await realpath(root)
   const read = await readContainedSource(realRoot, path, sourceDirectoryCheck(realRoot), signal)
   switch (read.kind) {
