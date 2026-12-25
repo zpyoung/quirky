@@ -29,6 +29,7 @@ const GOES_ON: Endings = new Map([['continues', null]])
 /** Says how the blocks of one function can end, from its returns, throws and jumps. */
 export class BlockEndings {
   readonly exits: readonly Exit[]
+  private readonly known = new Map<number | null, Endings>()
 
   constructor(
     private readonly facts: ModuleFacts,
@@ -66,6 +67,12 @@ export class BlockEndings {
 
   /** How a region can end. `null` is the whole function. */
   of(region: number | null): Endings {
+    const known = this.known.get(region) ?? this.read(region)
+    this.known.set(region, known)
+    return known
+  }
+
+  private read(region: number | null): Endings {
     const ends = new Map<Ending, SourceRange | null>()
     for (const part of this.parts(region)) {
       for (const [ending, range] of part) {

@@ -15,7 +15,10 @@ export const answered = z.object({ ok: z.literal(true), value: behaviorResult })
 export const BASE_COMMIT = 'c'.repeat(40)
 
 /** The text a range covers, read from the file itself and not through the plugin. */
-function covered(text: string, [line, column, lastLine, lastColumn]: readonly number[]): string {
+export function covered(
+  text: string,
+  [line, column, lastLine, lastColumn]: readonly number[]
+): string {
   const starts = [0]
   for (let at = text.indexOf('\n'); at !== -1; at = text.indexOf('\n', at + 1)) {
     starts.push(at + 1)

@@ -73,7 +73,7 @@ export const category = z.enum([
   'unknown'
 ])
 
-export const stepReason = z.enum([
+const stepReason = z.enum([
   'waits_for_failed_step',
   'handler_exits',
   'fallback_runs',
@@ -100,7 +100,7 @@ export const stepReason = z.enum([
   'syntax_errors'
 ])
 
-export const stepNote = z.enum([
+const stepNote = z.enum([
   /** An effect that already happened, or may have, when the step fails. */
   'effect_before_failure',
   /** A retry runs it again. */

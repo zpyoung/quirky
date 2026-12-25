@@ -67,6 +67,23 @@ test('the packed plugin keeps its index across a restart and removes it with the
     await invoke('flow.impact', host.context(directory, 'desktop'), question),
     impact.value
   )
+  const fault = {
+    index: { generationId },
+    start: { path: 'src/main.ts', symbol: 'start' },
+    target: { path: 'src/store.ts', symbol: 'load' },
+    fault: 'timeout'
+  }
+  const failure = await tool('analyze_failure', fault)
+  assert.equal(failure.value.status, 'ok')
+  assert.equal(failure.value.flows[0].remote, 'uncertain')
+  assert.deepEqual(
+    failure.value.steps.filter(({ category }) => category === 'stopped').map(({ name }) => name),
+    ['format', 'extra']
+  )
+  assert.deepEqual(
+    await invoke('failure.analyze', host.context(directory, 'desktop'), fault),
+    failure.value
+  )
 
   host.state.disk.set('src/format.ts', 'export const format = (value: string) => value\n')
   assert.equal((await tool('index_status', { workspaceId })).value.status, 'outdated')

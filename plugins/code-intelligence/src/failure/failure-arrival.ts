@@ -1,4 +1,4 @@
-import type { Delivery, FrameOutcome } from './failed-call'
+import type { Delivery, FrameOutcome } from './frame-outcome'
 import { sentOver } from './call-nature'
 import type { CallEdge, CallSite } from './flow-reach'
 import { makesPromise, runsCallbacks } from './listed-steps'

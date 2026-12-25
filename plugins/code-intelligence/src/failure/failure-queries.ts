@@ -1,4 +1,3 @@
-import { FunctionSteps } from '../behavior/function-steps'
 import { NamedValues } from '../behavior/named-values'
 import { RetryPolicies } from '../behavior/retry-policy'
 import { DownstreamEdges } from '../flow/downstream-edges'
@@ -23,6 +22,7 @@ import {
 import { FailureRecords } from './failure-records'
 import { FailureTargets } from './failure-target'
 import { FlowReach, type CallEdge } from './flow-reach'
+import { RememberedSteps } from './remembered-steps'
 
 /** Together they leave room for the envelope of the 64 KiB a scoped request may return. */
 const HEADER_BYTES = 26 * 1024
@@ -127,7 +127,7 @@ async function answer(
 
   const values = new NamedValues(modules)
   const nature = new CallNature(modules)
-  const reading = { steps: new FunctionSteps(values), values, nature }
+  const reading = { steps: new RememberedSteps(values), values, nature }
   const policies = new RetryPolicies(modules, reading)
   const question = { generationId: record.id, fault, depth }
   const analysis = new FailureAnalysis(reach, reading, policies, budget, question)
@@ -165,11 +165,13 @@ async function answer(
   const limits = [...budget.limits].sort()
   const count = (wanted: AffectedStep['category']) =>
     steps.filter((step) => step.category === wanted).length
-  const nothing = entries.some(({ edge }) => edge.next)
-    ? reason
-    : budget.spent
+  // A search that ended early can't say that something isn't there.
+  const nothing =
+    budget.spent && reason !== 'target_changed'
       ? 'limit_reached'
-      : 'start_not_found'
+      : entries.some(({ edge }) => edge.next)
+        ? reason
+        : 'start_not_found'
   return {
     ...NOTHING,
     ...header,

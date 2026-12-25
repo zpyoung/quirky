@@ -36,6 +36,7 @@ function runs({ kind, status, via, next, call }: CallEdge): boolean {
 export class NestedEffects {
   /** Functions that were left out of an answer because there were too many. */
   skipped = 0
+  private readonly known = new Map<string, NestedEffect[]>()
 
   constructor(
     private readonly reach: FlowReach,
@@ -43,7 +44,11 @@ export class NestedEffects {
   ) {}
 
   of(call: CallSite): NestedEffect[] {
-    return this.below(call, { through: [], conditions: [], open: false }, new Set())
+    const key = `${call.module.path} ${call.at}`
+    const around = { through: [], conditions: [], open: false }
+    const found = this.known.get(key) ?? this.below(call, around, new Set())
+    this.known.set(key, found)
+    return found
   }
 
   private below(

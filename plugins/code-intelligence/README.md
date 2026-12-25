@@ -23,6 +23,8 @@ For each `.ts`, `.tsx`, `.js` and `.jsx` file (and the `.m` and `.c` variants) i
 - guards, the branches they open, and `try`, `catch` and `finally` regions
 - returns, throws, writes to outer state, deletes, `await` and `yield`
 - what conditions compare, in which direction, and the numbers that constants and arguments hold
+- which calls nobody uses the result of, what handles a rejected promise, `break` and `continue`
+- the name of an argument that looks like a key for repeated requests, such as `operationId`
 - a digest of every function and statement without comments, layout and types
 - handoffs: calls that send to, or register with, another process, a listener or a plugin
 
@@ -124,6 +126,7 @@ The caller needs access to the project. Use `quirky plugin tools quirky.code-int
 | `trace_flow`       | `index`, `start`, `depth?`, `nodes?`, `requireCurrent?`, `cursor?`                         |
 | `change_impact`    | the same                                                                                   |
 | `compare_behavior` | `before`, `after`, `paths?`, `depth?`, `changes?`, `quotes?`, `requireCurrent?`, `cursor?` |
+| `analyze_failure`  | `index`, `start`, `target`, `fault`, `depth?`, `steps?`, `requireCurrent?`, `cursor?`      |
 
 A refresh works for up to about 15 seconds per call. While it answers `building`, call it again with
 the same input. Later calls and later refreshes reuse finished files.
@@ -229,10 +232,70 @@ today's grant and only when the file still has the digest of the index. When it 
 because the base commit was pruned or the baseline was an unsaved buffer, the change stays and a gap
 says why there is no quote. Without `quotes` an answer holds no source text.
 
+### When a step fails
+
+`analyze_failure` says what could stop, go on or recover when one step of a flow fails. It reads an index
+that already exists and runs nothing: no process is interrupted and no request is sent or changed.
+
+```json
+{
+  "index": { "workspaceId": "worktree:…" },
+  "start": { "path": "src/checkout.ts", "symbol": "checkout" },
+  "target": { "path": "src/payments.ts", "symbol": "charge" },
+  "fault": "timeout"
+}
+```
+
+`target` is a function, a contract, or one call by its `path` and `range` as the other tools cite it.
+With `contentDigest` too, a file that changed gives `stale` instead of another call. `fault` is
+`rejection`, `timeout`, `unavailable` or `lost_acknowledgement`.
+
+The failure is followed from the call outward. Each function it passes through is a frame, and the first
+frame of a flow is the first boundary it reaches. Each step of a frame gets one category:
+
+| `category`    | Meaning                                                                             |
+| ------------- | ----------------------------------------------------------------------------------- |
+| `stopped`     | Doesn't run in the attempt that fails. It waits for the step and nothing catches it |
+| `unreachable` | Doesn't run in that attempt, because a handler returns, throws or jumps before it   |
+| `recovered`   | Runs as an explicit fallback, or after one                                          |
+| `independent` | Runs either way, as far as the functions in this answer go                          |
+| `affected`    | Can run or not, or run with another value. `reason` says why                        |
+| `unknown`     | The source doesn't say                                                              |
+
+`basis` cites what decided the category, such as the failed call, the handler or its `return`. The first
+four categories need a complete path. A call whose target isn't certain, a branch in a handler or a join
+that can settle otherwise gives `affected` or `unknown`. `conditions` and `assumptions` hold what else
+has to be true.
+
+What the answer never claims:
+
+- **That remote work didn't happen.** `remote` is `uncertain` for every fault except `rejection`, also
+  when the host was disconnected. In the terms of an effect receipt that is `uncertain`, not `applied` and
+  not failed. `reported_failed` means that the step said no, and it can still be half done. Only the owner
+  of the operation settles it, by the rules in
+  [recovery guarantees](../../docs/reference/recovery-guarantees.md), so `replay` is always `owner_decides`.
+- **That a repeat is safe.** `duplicate_dispatch` marks a retry that asks again for work that may be
+  done. `repeatKey` and `key_passed` say that an argument is _named_ like a key, for example
+  `operationId`. Whether the target checks it, or the caller makes a new one each time, isn't known.
+- **That an effect was undone.** `may_compensate` goes by names, such as `releaseStock` after
+  `reserveStock`.
+
+`retries` keeps two limits apart. `attempts` is how often something runs again, and `delay` is how long
+each pause is. A capped delay with `no_cap_found` for attempts goes on for as long as the step fails, and
+is listed as `no_retry_cap_found`. A retry isn't unrolled: it is one entry, whatever its limit.
+
+Methods on values the index can't place count as effects unless they are named like a read (`get`, `has`,
+`is`). `effect_before_failure` and `repeated` can therefore mark a call that has none.
+
+`limits`, `omitted` and `unknowns` say what wasn't followed, such as a call that could lead anywhere, a
+function without known callers or a promise kept in a variable. An answer covers up to 8 places where the
+step fails, 24 frames, 400 steps and 3 levels of calls below a step. It searches up to 600 functions and
+shares the time and size limits above. Equal questions about one index give equal answers and IDs.
+
 ### Native clients
 
-The plugin provides `trace_flow@1`, `change_impact@1` and `compare_behavior@1` to the host itself (`quirky.host`). A window,
-the CLI or a paired device calls `plugins.readProvider` with the input of the tool and gets the same
+The plugin provides `trace_flow@1`, `change_impact@1`, `compare_behavior@1` and `analyze_failure@1` to the
+host itself (`quirky.host`). A window, the CLI or a paired device calls `plugins.readProvider` with the input of the tool and gets the same
 answer. See [plugin development](../../docs/readme/plugin-development.md#reads-by-the-app-itself).
 
 ## Limits
@@ -260,5 +323,6 @@ npm run trace:repository -- trace.json /path/to/quirky
 The benchmark indexes a slice of the Quirky repository and records times, files parsed, peak memory,
 cached bytes and a refresh that runs out of quota. CI keeps its report as
 `code-intelligence-index.json` in the `standalone-plugin-kit` artifact. The trace follows
-`plugins:list` and what Pipelines asks of Workstreams through the real source, and is kept as
+`plugins:list` and what Pipelines asks of Workstreams through the real source, asks what happens when the
+answer to a worker launch is lost, and is kept as
 `code-intelligence-trace.json`.
