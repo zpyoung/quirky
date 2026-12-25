@@ -73,7 +73,7 @@ test('the packed plugin keeps entries and collections per scope across a restart
     (await invoke('resources.search', context(projectKey), { query })).value
   const [saved] = (await search('for costs')).items
   assert.equal(saved.id, resourceId)
-  const [costs] = saved.uses
+  const costs = saved.uses.find(({ name }) => name === 'Costs')
 
   const beforeRestart = invoke
   plugin.dispose()
