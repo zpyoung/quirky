@@ -50,12 +50,24 @@
       <button type="button" id="view-diagram" aria-pressed="false">Diagram</button>
     </div>
   </div>
+  <form id="observe" aria-label="Recorded run" hidden>
+    <label
+      ><span>Recorded run</span
+      ><select id="run"></select
+    ></label>
+    <label
+      ><span>Step manifest and source maps, as paths in the workspace</span
+      ><input id="run-files" type="text" maxlength="2100" autocomplete="off" spellcheck="false"
+    /></label>
+    <button type="submit">Show recorded path</button>
+  </form>
   <p id="feedback" role="status" aria-live="polite"></p>
   <div class="canvas">
     <svg id="lines" aria-hidden="true" focusable="false"></svg>
     <div id="tree" role="tree" aria-label="Capabilities"></div>
   </div>
   <button type="button" id="more" hidden>Load more capabilities</button>
+  <section id="observed" aria-label="Recorded path" hidden></section>
   <section id="source" aria-label="Cited source" hidden></section>
 </main>
 <!-- quirky:inline explorer.js -->

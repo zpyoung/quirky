@@ -19,7 +19,7 @@ function rowsOf(visible) {
  * Draws the visible items as an indented list or as columns with lines between them. Both are the
  * same tree with the same items, names and keys, so neither view knows more than the other.
  */
-export function createTreeView(root, { t, tree, lines, activate, leave, moved }) {
+export function createTreeView(root, { t, tree, lines, mark, activate, leave, moved }) {
   const nodes = new Map()
   let mode = 'list'
   let selected = null
@@ -28,6 +28,7 @@ export function createTreeView(root, { t, tree, lines, activate, leave, moved })
   function draw(node, { item, level, position, size }) {
     const { name, about } = textOf(item, t)
     const canOpen = tree.canOpen(item)
+    const { status = null, words: recorded = [] } = mark(item) ?? {}
     node.className = `item ${item.kind}`
     const attributes = {
       'aria-level': level,
@@ -36,6 +37,7 @@ export function createTreeView(root, { t, tree, lines, activate, leave, moved })
       'aria-selected': item.id === selected,
       'aria-expanded': canOpen ? item.open : null,
       'aria-busy': item.request ? 'true' : null,
+      'data-observed': status,
       tabindex: item.id === selected ? 0 : -1
     }
     for (const [key, value] of Object.entries(attributes)) {
@@ -45,13 +47,14 @@ export function createTreeView(root, { t, tree, lines, activate, leave, moved })
         node.setAttribute(key, value)
       }
     }
-    const words = `${name}\n${about.join('\n')}`
+    const words = [name, ...about, status, ...recorded].join('\n')
     if (node.dataset.words !== words) {
       node.dataset.words = words
       node.replaceChildren(
         element('span', { class: 'twist', 'aria-hidden': 'true' }),
         element('span', { class: 'name' }, name),
-        element('span', { class: 'about' }, about.join(' · '))
+        element('span', { class: 'about' }, about.join(' · ')),
+        ...(recorded.length > 0 ? [element('span', { class: 'mark' }, recorded.join(' · '))] : [])
       )
     }
   }

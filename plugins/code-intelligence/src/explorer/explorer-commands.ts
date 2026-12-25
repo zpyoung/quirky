@@ -2,6 +2,7 @@ import { listCapabilities } from './capability-list'
 import { openSource, readSource } from './cited-source'
 import { cancelRequest, checkIndex, listIndexes, refreshIndex } from './explorer-indexes'
 import type { ExplorerCommand } from './explorer-scope'
+import { listRuns, readObservedPath, readSpanEvidence } from './observed-path'
 import { listHandlers, listSteps } from './path-steps'
 import { readContext } from './review-context'
 
@@ -14,6 +15,9 @@ export const explorerCommands: Record<string, ExplorerCommand> = {
   'explorer.capabilities': listCapabilities,
   'explorer.handlers': listHandlers,
   'explorer.steps': listSteps,
+  'explorer.runs': listRuns,
+  'explorer.observed': readObservedPath,
+  'explorer.evidence': readSpanEvidence,
   'explorer.source': readSource,
   'explorer.open': openSource,
   'explorer.context': readContext

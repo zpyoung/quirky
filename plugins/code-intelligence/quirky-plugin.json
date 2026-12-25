@@ -139,6 +139,9 @@
       { "id": "explorer.capabilities", "title": "List capabilities", "internal": true },
       { "id": "explorer.handlers", "title": "List what answers a capability", "internal": true },
       { "id": "explorer.steps", "title": "List the next steps of a path", "internal": true },
+      { "id": "explorer.runs", "title": "List recorded runs", "internal": true },
+      { "id": "explorer.observed", "title": "Show the recorded path", "internal": true },
+      { "id": "explorer.evidence", "title": "Read recorded spans", "internal": true },
       { "id": "explorer.source", "title": "Read cited source", "internal": true },
       { "id": "explorer.open", "title": "Open cited source", "internal": true },
       { "id": "explorer.context", "title": "Read a review context", "internal": true }
@@ -152,6 +155,9 @@
       { "id": "explorer.capabilities", "access": "project" },
       { "id": "explorer.handlers", "access": "project" },
       { "id": "explorer.steps", "access": "project" },
+      { "id": "explorer.runs", "access": "project" },
+      { "id": "explorer.observed", "access": "project" },
+      { "id": "explorer.evidence", "access": "project" },
       { "id": "explorer.source", "access": "project" },
       { "id": "explorer.open", "access": "project" },
       { "id": "explorer.context", "access": "project" }

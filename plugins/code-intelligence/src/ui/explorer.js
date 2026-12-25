@@ -3,6 +3,7 @@ import { createExplorerTree } from './explorer-tree.js'
 import { createIndexChoice } from './index-choice.js'
 import { textOf } from './item-wording.js'
 import { panelMessages } from './messages.js'
+import { createObservedRun } from './observed-run.js'
 import { element } from './panel-element.js'
 import { createQueryFields, EMPTY_QUERY } from './query-fields.js'
 import { queryFrom } from './question-query.js'
@@ -84,6 +85,7 @@ const view = createTreeView(find('#tree'), {
   t,
   tree,
   lines: find('#lines'),
+  mark: (item) => observed.markOf(item),
   activate,
   leave: () => question.focus(),
   moved: showPath
@@ -92,6 +94,29 @@ const choice = createIndexChoice(
   { select: find('#index'), button: find('#refresh'), freshness: find('#freshness') },
   { t, ask: askPlain, say, opened: () => void openIndex() }
 )
+
+const observed = createObservedRun(
+  { form: find('#observe'), root: find('#observed') },
+  {
+    t,
+    ask,
+    askPlain,
+    say,
+    place: chosenPlace,
+    changed: () => view.render(),
+    back: () => view.focusFirst()
+  }
+)
+
+/** Where the selected path starts in the code, or the contract itself when nothing answers it. */
+function chosenPlace() {
+  const item = view.selected()
+  const path = item ? tree.ancestors(item) : []
+  const from =
+    path.find(({ kind }) => kind === 'handler' || kind === 'place') ??
+    path.find(({ kind }) => kind === 'capability')
+  return from ? { start: from.start, name: textOf(from, t).name } : null
+}
 
 /** For what belongs to a project and to none of its indexes. */
 async function askPlain(command, input = {}) {
@@ -117,6 +142,7 @@ async function confirmGrant() {
 
 function showNothing() {
   turns += 1
+  observed.reset()
   Object.assign(state, { key: null, context: null, query: null, cursor: null, plugins: [] })
   history.length = 0
   main.removeAttribute('aria-busy')
@@ -408,6 +434,7 @@ async function showMore() {
 
 /** Runs when an index was chosen or built. Everything on screen belonged to the last one. */
 async function openIndex() {
+  observed.clear()
   const { wanted } = state
   state.wanted = null
   history.length = 0
@@ -420,6 +447,9 @@ async function openIndex() {
   if (shown && wanted?.scroll) {
     scrollTo({ top: wanted.scroll })
   }
+  if (shown && wanted?.observed) {
+    observed.restore(wanted.observed)
+  }
   if (choice.current().index) {
     void choice.check()
   }
@@ -428,9 +458,11 @@ async function openIndex() {
 async function openProject(key) {
   // Before the project changes, so that its open questions are stopped under their own project.
   clearResults()
+  observed.reset()
   Object.assign(state, { key, context: null, query: null, cursor: null, plugins: [] })
   scope.value = key
   history.length = 0
+  void observed.list()
   const { wanted } = state
   let place = wanted?.view ?? null
   if (wanted?.contextId) {
@@ -481,7 +513,13 @@ async function start() {
 }
 
 function capture() {
-  const saved = { key: state.key, view: choice.current().view, mode: view.mode(), ...here() }
+  const saved = {
+    key: state.key,
+    view: choice.current().view,
+    mode: view.mode(),
+    observed: observed.capture(),
+    ...here()
+  }
   // The deepest places go first, since opening one again takes a click.
   while (saved.open.length > 0 && JSON.stringify(saved).length > MAX_SAVED_BYTES) {
     saved.open.pop()
@@ -517,7 +555,10 @@ onPanelSlot(({ projectKey, resourceId = '' }) => {
 onPanelShown(() => {
   if (!state.key) {
     void start()
-  } else if (choice.current().index) {
+    return
+  }
+  void observed.list()
+  if (choice.current().index) {
     void choice.check()
   }
 })
