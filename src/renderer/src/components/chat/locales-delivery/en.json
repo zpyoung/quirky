@@ -27,6 +27,7 @@
         "sentMany": "Was in the last request {{times}} times",
         "included": "Included",
         "leftOut": "Left out",
+        "notSent": "Not sent",
         "revision": "Revision {{revision}}",
         "source": "Source",
         "pinIt": "Pin it",

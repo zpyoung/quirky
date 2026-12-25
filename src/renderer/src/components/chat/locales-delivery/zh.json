@@ -27,6 +27,7 @@
         "sentMany": "在上一个请求中出现了 {{times}} 次",
         "included": "已包含",
         "leftOut": "未包含",
+        "notSent": "不发送",
         "revision": "修订 {{revision}}",
         "source": "来源",
         "pinIt": "固定",

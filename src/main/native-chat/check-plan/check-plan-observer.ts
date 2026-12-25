@@ -397,13 +397,23 @@ export class CheckPlanObserver {
     }
     clearTimeout(state.ciPoll)
     if (waiting && Date.now() < state.ciPollUntil) {
-      state.ciPoll = setTimeout(() => {
-        if (this.states.get(sessionId) === state && state.journalRef.deref()) {
-          this.enqueue(sessionId, state, () => this.readCi(sessionId, state, null))
-        }
-      }, ciPollMs)
-      state.ciPoll.unref()
+      // The refresh above comes first, or slow ones would pile up behind the polls.
+      void state.work.then(() => this.pollCiLater(sessionId, state, ciPollMs))
     }
+  }
+
+  private pollCiLater(sessionId: string, state: SessionState, delayMs: number): void {
+    const isCurrent = (): boolean => this.states.get(sessionId) === state
+    if (!isCurrent()) {
+      return
+    }
+    clearTimeout(state.ciPoll)
+    state.ciPoll = setTimeout(() => {
+      if (isCurrent() && state.journalRef.deref()) {
+        this.enqueue(sessionId, state, () => this.readCi(sessionId, state, null))
+      }
+    }, delayMs)
+    state.ciPoll.unref()
   }
 
   private reviewOf(row: { presentation?: string; text: string }): GitHubReview | null {

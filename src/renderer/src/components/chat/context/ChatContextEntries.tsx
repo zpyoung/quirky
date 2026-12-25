@@ -14,6 +14,7 @@ import {
   reasonWords,
   scopeWords,
   sectionWords,
+  sendsPins,
   tokenWords
 } from './chat-context-words'
 import type { ChatContextController } from './use-chat-context'
@@ -47,11 +48,21 @@ function sentWords(sent: number | null): string {
       })
 }
 
+function inclusionWords(included: boolean, sending: boolean): string {
+  if (!included) {
+    return translate('components.chat.context.leftOut', 'Left out')
+  }
+  return sending
+    ? translate('components.chat.context.included', 'Included')
+    : translate('components.chat.context.notSent', 'Not sent')
+}
+
 function EntryRow({
   entry,
+  sending,
   changing,
   change
-}: { entry: ChatContextEntry } & Pick<
+}: { entry: ChatContextEntry; sending: boolean } & Pick<
   ChatContextController,
   'changing' | 'change'
 >): React.JSX.Element {
@@ -68,10 +79,8 @@ function EntryRow({
         {text}
       </p>
       <p className="flex flex-wrap items-center gap-x-1.5 gap-y-1 text-xs text-muted-foreground">
-        <Badge variant={entry.included ? 'secondary' : 'outline'}>
-          {entry.included
-            ? translate('components.chat.context.included', 'Included')
-            : translate('components.chat.context.leftOut', 'Left out')}
+        <Badge variant={entry.included && sending ? 'secondary' : 'outline'}>
+          {inclusionWords(entry.included, sending)}
         </Badge>
         <span>{reasonWords(entry.reason)}</span>
         <span aria-hidden="true">·</span>
@@ -184,7 +193,13 @@ export function ChatContextEntries({
               </li>
             ))}
             {entries.map((entry) => (
-              <EntryRow key={entry.id} entry={entry} changing={changing} change={change} />
+              <EntryRow
+                key={entry.id}
+                entry={entry}
+                sending={sendsPins(context.standing)}
+                changing={changing}
+                change={change}
+              />
             ))}
           </ul>
         </section>

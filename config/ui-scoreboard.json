@@ -1238,6 +1238,19 @@
       "artifacts": ["appearance-screenshots"]
     },
     {
+      "id": "pi-bolt-module-screens",
+      "sourceSha": "009679bb6a21c90590caa1d1ca427d70b3b1e30e",
+      "runId": 51767440582,
+      "specs": [
+        "tests/e2e/plugin-agent-chat.spec.ts",
+        "tests/e2e/plugin-chat-view.spec.ts",
+        "tests/e2e/native-chat-checklist.spec.ts",
+        "tests/e2e/plugin-agent-turn-changes.spec.ts",
+        "tests/e2e/plugin-agent-report.spec.ts"
+      ],
+      "artifacts": ["appearance-screenshots"]
+    },
+    {
       "id": "objective-requirements-approval",
       "sourceSha": "a27337d98ef309929e253ddcab2ec222077b2e3f",
       "runId": 51705204993,

@@ -229,7 +229,14 @@ it('answers a Pi hook only while the module is on, and never with a failure', as
   })
   await vi.waitFor(() => expect(connected).toBe(true))
   await expect(pi.emit('context', { messages: [] })).resolves.toEqual({
-    messages: [{ workspace: '/work', windowTokens: 1000, conversationTokens: 12 }]
+    messages: [
+      {
+        workspace: '/work',
+        windowTokens: 1000,
+        conversationTokens: 12,
+        messageWaiting: expect.any(Function)
+      }
+    ]
   })
 
   const errors = vi.spyOn(console, 'error').mockImplementation(() => {})

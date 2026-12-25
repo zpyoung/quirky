@@ -27,6 +27,7 @@
         "sentMany": "Estaba {{times}} veces en la última solicitud",
         "included": "Incluido",
         "leftOut": "Excluido",
+        "notSent": "No se envía",
         "revision": "Revisión {{revision}}",
         "source": "Fuente",
         "pinIt": "Fijarlo",

@@ -162,6 +162,8 @@ it('says that nothing is sent on a build nobody tested', async () => {
     expect(sheet).toHaveTextContent('Quirky hasn’t tested it with Pi-Bolt 1.99.0 on linux-x64')
   )
   expect(sheet).toHaveTextContent('Nothing is sent')
+  expect(sheet).toHaveTextContent('text of pin-1Not sent')
+  expect(sheet).not.toHaveTextContent('Included')
 })
 
 it('tells the plan from what was sent, and explains what was left out', async () => {

@@ -52,7 +52,8 @@ export function latestUserRequest(
   return {
     id: first.userItemId,
     askedAt,
-    callsSince: Math.max(askedAt, before?.completedAt ?? 0),
+    // A call that ended in the very millisecond the turn before did was that turn's last.
+    callsSince: Math.max(askedAt, (before?.completedAt ?? 0) + 1),
     turn,
     workedMs: own.reduce(
       (total, { startedAt = now, completedAt = now }) =>
