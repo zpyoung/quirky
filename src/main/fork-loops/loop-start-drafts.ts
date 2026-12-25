@@ -159,6 +159,8 @@ export class LoopStartDrafts {
       refuse('This loop was prepared for another workspace.')
     }
     if (!(await this.deps.isAllowed(draft))) {
+      // Allowing the project again later isn't consent to what was reviewed before.
+      this.drafts.delete(key)
       refuse('The plugin that prepared this loop can no longer use this project.')
     }
     if (!(await this.deps.isUnchanged(draft))) {

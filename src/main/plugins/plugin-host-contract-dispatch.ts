@@ -24,7 +24,11 @@ import {
   type LanguageServersPort
 } from './plugin-language-navigation'
 import { type ProjectActivityMethod, PluginProjectActivity } from './plugin-project-activity'
-import type { ProjectGrantsSource, ProjectIdentities } from './plugin-project-scopes'
+import type {
+  ProjectGrantsSource,
+  ProjectIdentities,
+  ProjectWithdrawals
+} from './plugin-project-scopes'
 import type { PublishResourceViewCard } from './plugin-resource-views'
 import {
   PluginReviewNotes,
@@ -202,6 +206,7 @@ export type GenericHostPorts = {
   projectActivity?: PluginProjectActivity
   reviewNotes?: ReviewNotesPort
   projectGrants?: ProjectGrantsSource
+  projectWithdrawals?: () => ProjectWithdrawals
   audit?: Pick<PluginAuditLog, 'record'>
   publishResourceViewCard?: PublishResourceViewCard
 }

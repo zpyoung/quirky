@@ -59,6 +59,7 @@ export function bindWorkflows(
       projectActivity: options.projectActivity,
       reviewNotes: options.reviewNotes,
       projectGrants: options.projectGrants,
+      projectWithdrawals: options.projectWithdrawals,
       publishResourceViewCard: options.publishResourceViewCard,
       audit
     }

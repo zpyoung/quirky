@@ -32,7 +32,11 @@ import {
   applyPluginProjectGrants
 } from './plugin-enablement'
 import { normalizePluginApprovals } from './plugin-approval-settings'
-import { normalizeProjectGrants, readProjectGrants } from './plugin-project-scopes'
+import {
+  normalizeProjectGrants,
+  normalizeProjectWithdrawals,
+  readProjectGrants
+} from './plugin-project-scopes'
 import type { PluginService } from './plugin-service'
 import type { PluginServiceOptions } from './plugin-service-options'
 
@@ -54,6 +58,8 @@ export function pluginOwnerOptions(
       ...normalizeProjectGrants(store.getSettings().pluginProjectGrants),
       ...environmentProjectGrants
     }),
+    projectWithdrawals: () =>
+      normalizeProjectWithdrawals(store.getSettings().pluginProjectWithdrawals),
     environmentProjectGrants,
     botItems: (plugin, method, input, catalog, call, check) =>
       scopedBotItems(

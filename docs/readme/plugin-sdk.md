@@ -482,6 +482,8 @@ that way or not at all:
 - `launch` takes one of those entries as `reviewed`. If the agent would now start with other
   permissions, it answers `refused` with `agent_unavailable` and starts nothing. A chat that can't
   open is refused, not started in a terminal. Any plugin with `sessions@1` may send `reviewed`.
+- `ctx.projects.catalog()` adds `withdrawals`, how often the owner took each approved project back from
+  your plugin. Keep the number with what a person reviewed. If it changed since, ask them again.
 - `ctx.sessions.receipt({ projectKey, operationId })` says what became of a launch whose reply you
   lost, and never starts one.
 

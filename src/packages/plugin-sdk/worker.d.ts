@@ -93,6 +93,11 @@ export type ProjectCatalog = {
   folders: { id: string; name: string; projectGroupId: string | null }[]
   worktrees: { id: string; repoId: string; projectId: string | null }[]
   detached: string[]
+  /**
+   * How often the owner took each approved project back from this plugin, with
+   * `sessions.reviewedStart@1`. Another number than before means the approval is a new one.
+   */
+  withdrawals?: Record<string, number>
 }
 export type ToolSource = {
   agent: string

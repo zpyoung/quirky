@@ -160,7 +160,7 @@ describe('LoopStartDrafts', () => {
     expect(s.launches).toHaveBeenCalledTimes(1)
   })
 
-  it('refuses another workspace, a paired caller and a withdrawn project without ending the draft', async () => {
+  it('refuses another workspace and a paired caller without ending the draft', async () => {
     const s = setup()
     await s.drafts.open(DRAFT, s.show)
 
@@ -168,12 +168,23 @@ describe('LoopStartDrafts', () => {
       code: 'loop_changed'
     })
     await expect(s.press({}, true)).rejects.toMatchObject({ code: 'loop_changed' })
-    s.state.grants = [FOLDER]
-    await expect(s.press()).rejects.toMatchObject({ code: 'loop_changed' })
 
     expect(s.verify).not.toHaveBeenCalled()
     expect(s.launches).not.toHaveBeenCalled()
     expect(await s.read()).toEqual({ state: 'draft' })
+  })
+
+  it('ends the draft when Start loop is pressed while its project is withdrawn', async () => {
+    const s = setup()
+    await s.drafts.open(DRAFT, s.show)
+    s.state.grants = [FOLDER]
+    await expect(s.press()).rejects.toMatchObject({ code: 'loop_changed' })
+
+    s.state.grants = [PROJECT, FOLDER]
+    expect(await s.read()).toEqual({ state: 'missing' })
+    await expect(s.press()).rejects.toMatchObject({ code: 'loop_changed' })
+    expect(s.verify).not.toHaveBeenCalled()
+    expect(s.launches).not.toHaveBeenCalled()
   })
 
   it('refuses a draft it never opened, and one left open for half an hour', async () => {
