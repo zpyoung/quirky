@@ -563,10 +563,11 @@ source or lose the system's key store, private cases can't be read again. Keep t
 
 - **Pause observation** stops all requests for a project and keeps its data.
 - **Stop following outcomes** stops collecting them and keeps what is there.
-- **Delete stored runs** removes one project's runs, success rules and delivery outcomes, including
-  what people recorded, and leaves it paused. Datasets, comparisons and experiments stay. Do this
-  before you revoke
-  a project's access, because the panel can't reach its data afterwards.
+- **Delete stored runs** removes one project's runs, success rules, delivery outcomes and the patterns
+  found in them, including what people recorded, and leaves it paused. Datasets, comparisons,
+  experiments and proposed changes stay, with the IDs and results of the runs that a proposed change
+  cites. Do this before you revoke a project's access, because the panel can't reach its data
+  afterwards.
 - To remove everything, uninstall the plugin, then delete `plugin-data/quirky.evaluations/`.
 
 Plans, results and requests of experiments are encrypted once any private case is stored, with the
@@ -595,13 +596,16 @@ Pausing, disabling or uninstalling Evaluations doesn't affect Pipelines, which n
   records, map them to `DeliveryRecord` and pass them to `seed`.
 - Append to `MIGRATIONS` in `src/store/evaluations-db.ts` for new tables. Never edit a shipped entry.
 - Each panel view is a function in `src/ui/` that returns elements for the data it is given.
-- A new tab is an entry in `src/ui/section-registry.js`. Its commands and background work go into
-  `src/section-commands.ts`, and each command also into `quirky-plugin.json`. The job
-  `evaluations.work` runs the background work.
+- A new tab is an entry in `src/ui/section-registry.js`. A page inside Experiments is an entry in
+  `insides` in `src/ui/experiments-panel.js`. Its commands, its background work and what **Delete
+  stored runs** has to delete go into one entry in `src/section-commands.ts`, and each command also
+  into `quirky-plugin.json`. The job `evaluations.work` runs the background work.
 - `openRecords` in `src/records/sealed-records.ts` opens the store of experiments. What it stores
   must hold no text of a case, because erasing a case leaves it.
 - `src/ui/decision-reasons.js` turns the code of a reason into a text. Its test fails until a new
-  code has one in every language of `translations-reasons.json`.
+  code has one in every language of `translations-reasons.json`. A section can keep the texts of its
+  own codes in its own file and check them with `src/ui/reason-codes.fixture.ts`. A text has one home:
+  one that two sections need goes into `translations-reasons.json`.
 
 ### Experiments
 

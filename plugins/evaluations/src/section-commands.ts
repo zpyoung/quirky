@@ -2,7 +2,9 @@ import type { Context } from '@quirky/plugin-sdk'
 import type { WithProjectDb } from './dataset/dataset-commands'
 import { changeExperiments, readExperiments } from './experiments/experiment-commands'
 import { experimentSteps } from './experiments/experiment-steps'
+import { deleteAnalyses } from './proposals/analysis-deletion'
 import { changeFrontiers, readFrontiers } from './search/frontier-commands'
+import type { EvaluationsDb } from './store/evaluations-db'
 
 /** Checks its own input and gives reasons through `answer`. */
 export type SectionCommand = (
@@ -23,16 +25,38 @@ export type BackgroundStep = {
   reset(): void
 }
 
-/** Each needs a command and a panel command of the same ID in the manifest. */
-export const SECTION_COMMANDS: Readonly<Record<string, SectionCommand>> = {
-  'experiments.read': readExperiments,
-  'experiments.act': changeExperiments,
-  'frontiers.read': readFrontiers,
-  'frontiers.act': changeFrontiers
+export type WorkerSection = {
+  /** Each needs a command of the same ID in the manifest, and a panel command if the panel calls it. */
+  commands?: Readonly<Record<string, SectionCommand>>
+  /** Runs in the job `evaluations.work`. */
+  step?: BackgroundStep
+  /** Deletes what the section made from stored runs. It joins the transaction that deletes them. */
+  deleteMadeFromRuns?(store: EvaluationsDb, projectKey: string): void
 }
 
-/** The first one also needs the command `work.tick` and the job `evaluations.work` in the manifest. */
-export const BACKGROUND_STEPS: readonly BackgroundStep[] = [experimentSteps]
+const WORKER_SECTIONS: readonly WorkerSection[] = [
+  // Place for loops: `loops.read`, `loops.act`, their sync and the deletion of stored loops.
+  {
+    commands: { 'experiments.read': readExperiments, 'experiments.act': changeExperiments },
+    step: experimentSteps
+  },
+  // Place for searches: `searches.read`, `searches.act` and their step.
+  { commands: { 'frontiers.read': readFrontiers, 'frontiers.act': changeFrontiers } },
+  // Place for proposals: `proposals.read`, `proposals.act`, the tools for agents and their step.
+  { deleteMadeFromRuns: deleteAnalyses }
+]
+
+export const SECTION_COMMANDS = WORKER_SECTIONS.flatMap(({ commands = {} }) =>
+  Object.entries(commands)
+)
+
+export const BACKGROUND_STEPS = WORKER_SECTIONS.flatMap(({ step }) => step ?? [])
+
+export function deleteMadeFromRuns(store: EvaluationsDb, projectKey: string): void {
+  for (const section of WORKER_SECTIONS) {
+    section.deleteMadeFromRuns?.(store, projectKey)
+  }
+}
 
 /** A step that fails is logged and the next ones still run, each with an equal share of the time. */
 export async function runBackgroundSteps(

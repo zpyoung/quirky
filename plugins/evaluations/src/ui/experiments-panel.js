@@ -1,5 +1,6 @@
 import { emptyStatement, folderList, foldersPage, statementOf } from './attempt-folders-view.js'
 import { copyText } from './copy-text.js'
+import { button } from './datasets-view.js'
 import { experimentCounts, experimentList, experimentPage } from './experiment-view.js'
 import { frontierPanel } from './frontier-panel.js'
 import { panelRequests } from './panel-requests.js'
@@ -12,8 +13,8 @@ const LOOK_AGAIN_MS = 2000
  */
 export function experimentsPanel(parts) {
   const { t, state, say, draw, explain } = parts
-  /** @type {{ experimentId: string | null, inFolders: boolean, inTradeoffs: boolean }} */
-  const start = { experimentId: null, inFolders: false, inTradeoffs: false }
+  /** @type {{ experimentId: string | null, inFolders: boolean, inside: string | null }} */
+  const start = { experimentId: null, inFolders: false, inside: null }
   const view = { ...start }
   /** @type {Map<string, ReturnType<typeof emptyStatement>>} */
   const drafts = new Map()
@@ -29,7 +30,7 @@ export function experimentsPanel(parts) {
     state.section === 'experiments' &&
     view.experimentId === experimentId &&
     !view.inFolders &&
-    !view.inTradeoffs
+    !view.inside
 
   function navigate(changes, focus) {
     refusal = []
@@ -37,14 +38,16 @@ export function experimentsPanel(parts) {
     show(focus).catch(explain)
   }
 
-  const tradeoffs = frontierPanel({
-    ...parts,
-    back: () => navigate({ ...start }, 'tradeoffs'),
-    openExperiment: (experimentId) => navigate({ ...start, experimentId }, 'heading')
-  })
-  function openTradeoffs(opened) {
-    tradeoffs.reset(opened)
-    navigate({ ...start, inTradeoffs: true }, 'heading')
+  const openExperiment = (experimentId) => navigate({ ...start, experimentId }, 'heading')
+  const backFrom = (name) => () => navigate({ ...start }, name)
+  /** Each opens from a button beside the list. Its key is also the key of the button's text. */
+  const insides = {
+    tradeoffs: frontierPanel({ ...parts, back: backFrom('tradeoffs'), openExperiment })
+    // Place for the panel of searches.
+  }
+  function openInside(name, opened) {
+    insides[name].reset(opened)
+    navigate({ ...start, inside: name }, 'heading')
   }
 
   /** Returns null once it has explained why the worker refused. */
@@ -238,26 +241,27 @@ export function experimentsPanel(parts) {
         scoreAvailable: only('score-available'),
         cancel: only('cancel'),
         remove: only('remove'),
-        openTradeoffs: (frontierId) => openTradeoffs({ frontierId }),
+        openTradeoffs: (frontierId) => openInside('tradeoffs', { frontierId }),
         back: () => navigate({ ...start }, `experiment:${experimentId}`)
       })
     }
+    const links = Object.keys(insides).map((name) => button(name, t(name), () => openInside(name)))
     return data.experiments
       ? experimentList(data, refusal, {
           ...parts,
           addSample: () => begin({ action: 'add-sample' }),
           addPlan: (file) => void addFromFile(file).catch(explain),
-          open: (wanted) => navigate({ ...start, experimentId: wanted }, 'heading'),
-          openTradeoffs: () => openTradeoffs()
+          open: openExperiment,
+          links
         })
-      : experimentCounts(data, { ...parts, openTradeoffs: () => openTradeoffs() })
+      : experimentCounts(data, { ...parts, links })
   }
 
   /** Anything asked for later wins. */
   async function show(focus, mayFollow = true) {
     const current = (version += 1)
-    if (view.inTradeoffs) {
-      await tradeoffs.show(focus)
+    if (view.inside) {
+      await insides[view.inside].show(focus)
       return
     }
     const data = await call('experiments.read', request())
@@ -278,9 +282,9 @@ export function experimentsPanel(parts) {
 
   return {
     show,
-    reset() {
-      Object.assign(view, start)
-      tradeoffs.reset()
+    reset(opened) {
+      Object.assign(view, start, opened)
+      Object.values(insides).forEach((inside) => inside.reset())
       refusal = []
     }
   }

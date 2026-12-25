@@ -13,7 +13,7 @@ export const pageQuerySchema = z.strictObject({
 type PageQuery = z.infer<typeof pageQuerySchema>
 export type Page<T> = { items: T[]; matching: number; nextCursor: string | null }
 
-const catalogKey = (projectKey: string, name: string): StateKey => ({
+export const catalogKey = (projectKey: string, name: string): StateKey => ({
   projectKey,
   kind: 'catalog',
   stateId: name

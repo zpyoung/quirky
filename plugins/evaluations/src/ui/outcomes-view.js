@@ -388,5 +388,6 @@ export function outcomesResults(data, context) {
     ...(current ? [linkSection(data, context), issueSection(data, context)].filter(Boolean) : []),
     ruleSection(data, context),
     sourcesSection(data, context)
+    // Place for the section that opens the loops. They need no success rule.
   ]
 }

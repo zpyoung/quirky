@@ -158,7 +158,7 @@
       },
       {
         "id": "work.tick",
-        "title": "Go on with experiments",
+        "title": "Go on with background work",
         "internal": true
       }
     ],
@@ -295,6 +295,16 @@
         "pluginKey": "quirky.pipelines",
         "name": "artifacts.get",
         "version": 2
+      },
+      {
+        "pluginKey": "quirky.pipelines",
+        "name": "definitions.list",
+        "version": 1
+      },
+      {
+        "pluginKey": "quirky.pipelines",
+        "name": "definitions.get",
+        "version": 1
       },
       {
         "pluginKey": "quirky.issues",

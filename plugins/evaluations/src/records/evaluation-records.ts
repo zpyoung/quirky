@@ -354,22 +354,4 @@ export class EvaluationRecords {
       )
     return changes === 1
   }
-
-  /**
-   * Call inside a transaction. Throws `work_outstanding` while a send isn't closed.
-   * Only a person who has seen what may still be running can force it.
-   */
-  deleteProject(projectKey: string, isForced: boolean): void {
-    const outstanding = this.store.db
-      .prepare(
-        "SELECT 1 FROM evaluation_sends WHERE project_key = ? AND status <> 'closed' LIMIT 1"
-      )
-      .get(projectKey)
-    if (outstanding !== undefined && !isForced) {
-      throw new Error('work_outstanding')
-    }
-    for (const table of ['evaluation_documents', 'evaluation_states', 'evaluation_sends']) {
-      this.store.db.prepare(`DELETE FROM ${table} WHERE project_key = ?`).run(projectKey)
-    }
-  }
 }

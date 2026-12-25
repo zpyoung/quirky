@@ -30,6 +30,14 @@ export const SNAPSHOT_DOCUMENT = 'analysis-snapshot'
 export const REPORT_DOCUMENT = 'pattern-report'
 const FINDING_DOCUMENT = 'pattern-finding'
 const GROUP_RUNS_DOCUMENT = 'pattern-group-runs'
+/** All that an analysis stores, so deleting the runs it read deletes these too. */
+export const ANALYSIS_DOCUMENTS = [
+  ANALYSIS_PLAN_DOCUMENT,
+  SNAPSHOT_DOCUMENT,
+  REPORT_DOCUMENT,
+  FINDING_DOCUMENT,
+  GROUP_RUNS_DOCUMENT
+]
 
 const count = z.number().int().nonnegative()
 const share = z.number().min(0).max(1)

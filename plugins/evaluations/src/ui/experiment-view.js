@@ -14,7 +14,7 @@ const stateText = ({ t }, { state, attempts, done, tested }) =>
       : t(`experiments.state.${state}`)
 
 export function experimentList({ experiments, folders }, reasons, context) {
-  const { t, values, addPlan, addSample, open, openTradeoffs } = context
+  const { t, values, addPlan, addSample, open, links } = context
   return [
     el(
       'section',
@@ -26,7 +26,7 @@ export function experimentList({ experiments, folders }, reasons, context) {
         { class: 'actions' },
         fileButton('add-experiment', t('experiments.new'), addPlan),
         button('add-experiment-sample', t('experiments.sample'), addSample),
-        button('tradeoffs', t('tradeoffs'), openTradeoffs)
+        links
       ),
       reasons.length > 0
         ? [
@@ -68,7 +68,7 @@ export function experimentList({ experiments, folders }, reasons, context) {
 }
 
 /** What someone who may not see plans, tasks or folders gets, such as a paired phone. */
-export function experimentCounts({ counts }, { t, openTradeoffs }) {
+export function experimentCounts({ counts }, { t, links }) {
   return [
     el(
       'section',
@@ -81,7 +81,7 @@ export function experimentCounts({ counts }, { t, openTradeoffs }) {
         ])
       ),
       muted(t('experiments.onDesktop')),
-      el('div', { class: 'actions' }, button('tradeoffs', t('tradeoffs'), openTradeoffs))
+      el('div', { class: 'actions' }, links)
     )
   ]
 }

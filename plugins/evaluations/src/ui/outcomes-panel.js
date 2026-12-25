@@ -124,6 +124,7 @@ export function outcomesPanel({ t, has, language, values, state, say, draw, expl
     if (checks.open) {
       return showChecks(focus)
     }
+    // Place for the panel of loops, which draws instead while it is open.
     const current = (version += 1)
     const { issueKey } = view
     const data = await call(

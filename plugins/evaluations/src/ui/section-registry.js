@@ -4,8 +4,8 @@ import { outcomesPanel } from './outcomes-panel.js'
 import { reviewersPanel } from './reviewers-panel.js'
 import experimentTexts from './translations-experiments.json'
 import frontierTexts from './translations-frontier.json'
-import reasonTexts from './translations-reasons.json'
 import outcomeTexts from './translations-outcomes.json'
+import reasonTexts from './translations-reasons.json'
 import verificationTexts from './translations-verification.json'
 
 /** Texts that more than one section shows. */
@@ -19,15 +19,18 @@ export const SECTIONS = [
   {
     id: 'outcomes',
     nameKey: 'outcomes.tab',
-    panel: outcomesPanel,
-    texts: [outcomeTexts, verificationTexts]
+    // Place for the texts of loops, which open inside this tab.
+    texts: [outcomeTexts, verificationTexts],
+    panel: outcomesPanel
   },
   { id: 'datasets', nameKey: 'datasets', panel: datasetsPanel, texts: [] },
   { id: 'reviewers', nameKey: 'reviewers', panel: reviewersPanel, texts: [] },
   {
     id: 'experiments',
     nameKey: 'experiments.tab',
-    panel: experimentsPanel,
-    texts: [experimentTexts]
+    // Place for the texts of searches, which open inside this tab.
+    texts: [experimentTexts],
+    panel: experimentsPanel
   }
+  // Place for the tab "Improvements", with findings and proposals.
 ]
