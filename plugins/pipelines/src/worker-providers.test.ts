@@ -337,7 +337,7 @@ describe('pipeline start outcome recovery', () => {
         }
       })
 
-      await expect(invoke('runs.start', { ...second, operationId: 'op-old' })).rejects.toThrow()
+      await expect(start('', { ...second, operationId: 'op-old' })).rejects.toThrow()
       const old = await start('', { ...input, operationId: 'op-old', workspace: 'worktree:t2' })
       expect(await invoke('v2.runs.snapshot', { runId: old })).toMatchObject({
         snapshot: { lineage: { purpose: null }, acceptanceCriteria: null, requirements: null }
