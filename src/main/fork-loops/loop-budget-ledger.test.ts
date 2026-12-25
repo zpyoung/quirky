@@ -410,6 +410,17 @@ describe('usage nobody could measure', () => {
     expect(budgetOf(h)).toMatchObject({ costMicros: { remaining: 4_600_000 }, unmeasured: [] })
   })
 
+  it('does not file an accepted amount under a cent as free', async () => {
+    const h = unmeasuredHarness()
+    await h.run()
+    const opId = budgetOf(h).unmeasured[0]?.operationId ?? ''
+    const usage = { opId, assumedMicros: 4000, assumedActiveMs: null, by: 'desktop' as const }
+    expect(h.ledger.acceptUnmeasured('loop-1', usage)).toBe('accepted')
+    expect(h.ledger.events('loop-1').map(({ detail }) => detail)).toContain(
+      'accepted unmeasured usage as $0.004'
+    )
+  })
+
   it('counts the accepted amount without raising the cap, until a real reading replaces it', async () => {
     const h = unmeasuredHarness()
     await h.run()
