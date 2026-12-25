@@ -451,6 +451,10 @@ export async function changeDatasets(
           if (!lostVault.keyIsLost) {
             throw new DatasetProblem('key_not_lost')
           }
+          // Its comparison would be gone, and with it the only way to stop it.
+          if (workspaces.mayHaveReviewer()) {
+            throw new DatasetProblem('reviewer_at_work')
+          }
           for (const id of deleteUnreadableCases(db, lostVault)) {
             await workspaces.close(id)
           }

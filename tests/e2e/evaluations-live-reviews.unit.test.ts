@@ -1,6 +1,7 @@
 import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { DatabaseSync } from 'node:sqlite'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { z } from 'zod'
 import { EvaluationWorkspaces } from '../../plugins/evaluations/src/dataset/evaluation-workspaces'
@@ -118,7 +119,7 @@ async function open(read: (chat: FakeChat) => object) {
   const chatHost = reviewerChatHost(profile, read)
   const ask = await startEvaluations({ profile, contracts, chatHost })
   await freezeStaleCompletions(ask)
-  return { chatHost, ...comparison(ask) }
+  return { ask, chatHost, ...comparison(ask) }
 }
 
 /** Hidden tests may run only while no reviewer has a folder. */
@@ -487,6 +488,25 @@ it('gives up on a host that no longer answers, well after the reviewer’s time'
     spend: null
   })
   expect(existsSync(chatHost.chats[0]?.directory ?? '')).toBe(false)
+})
+
+it('deletes no unreadable cases while a reviewer may be at work in any project', async () => {
+  const { ask, begin, goOn } = await open((chat) => ({
+    ...answered(chat, CLEAN),
+    state: 'working',
+    reply: null
+  }))
+  await goOn(await begin())
+  const db = new DatabaseSync(join(profile, 'evaluations.db'))
+  db.exec(`INSERT INTO dataset_cases
+    SELECT project_key, 'private', 1, digest, participant_digest, participant, facts, answers, 0,
+      'draft', created_at FROM dataset_cases LIMIT 1`)
+  db.close()
+  const remove = () => ask('datasets.act', { projectKey: PROJECT, action: 'delete-unreadable' })
+
+  expect(await remove()).toMatchObject({ problem: 'reviewer_at_work' })
+  later(26 * MINUTE)
+  expect(await remove()).toEqual({ ok: true })
 })
 
 it('refuses a plan that Quirky can’t run as written, and asks about access again on approval', async () => {

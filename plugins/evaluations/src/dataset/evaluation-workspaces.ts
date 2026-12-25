@@ -228,15 +228,27 @@ export class EvaluationWorkspaces {
    * attempt keeps its folder for good, because it may hold work.
    */
   async removeAbandoned(): Promise<void> {
-    const inUse = this.store.db.prepare(
-      `SELECT 1 FROM reviewer_reviews
-         WHERE workspace_id = ? AND state = 'running' AND deadline_at > ?`
-    )
     for (const { workspace_id: id } of this.open()) {
-      if (!inUse.get(id, Date.now() - RELEASE_GRACE_MS) && !this.isAttempt(id, true)) {
+      if (!this.mayHoldReviewer(id) && !this.isAttempt(id, true)) {
         await this.close(id)
       }
     }
+  }
+
+  /** Whether a reviewer in any project may still be at work. */
+  mayHaveReviewer(): boolean {
+    return this.open('participant').some(({ workspace_id: id }) => this.mayHoldReviewer(id))
+  }
+
+  private mayHoldReviewer(id: string): boolean {
+    return (
+      this.store.db
+        .prepare(
+          `SELECT 1 FROM reviewer_reviews
+             WHERE workspace_id = ? AND state = 'running' AND deadline_at > ?`
+        )
+        .get(id, Date.now() - RELEASE_GRACE_MS) !== undefined
+    )
   }
 
   /** Deletes the folders of attempts that were taken or whose case was erased. */
