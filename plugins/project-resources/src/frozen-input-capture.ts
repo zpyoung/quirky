@@ -17,6 +17,7 @@ import {
   type ResourceSource,
   type SavedLines
 } from './resource-entry'
+import { CopyNeedsCheckout } from './scoped-command'
 import {
   CopySnapshots,
   requireOneFile,
@@ -24,6 +25,7 @@ import {
   requireSmallFolder,
   type SnapshotFile
 } from './snapshot-text'
+import { checkoutsOf } from './source-check'
 
 type PathSource = Extract<ResourceSource, { kind: 'project-path' | 'workspace-path' }>
 type RecordSource = Extract<ResourceSource, { kind: 'record' }>
@@ -83,8 +85,7 @@ async function locate(
     throw new ReferenceRefusal('file_unavailable')
   }
   if (others.length > 0) {
-    // Each checkout can hold other text, so nothing picks one for the user.
-    throw new ReferenceRefusal('invalid_argument')
+    throw new CopyNeedsCheckout(checkoutsOf(found))
   }
   return { workspaceId: workspace.workspaceId, item: found.item }
 }

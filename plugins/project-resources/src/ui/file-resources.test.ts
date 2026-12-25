@@ -435,5 +435,5 @@ it('shows a paired reader that a file is gone and offers nothing to do about it'
     ok({ states: [{ id: 'app', state: 'missing', reason: null, checkedAt: 1, checked: true }] })
   await openPanel()
   await vi.waitFor(() => expect(text('[data-state]')).toContain("This isn't there any more."))
-  expect(rowButtons()).toEqual(['Copy Quirky link', 'Linked work'])
+  expect(rowButtons()).toEqual(['Copy Quirky link', 'Linked work', 'Exact copies'])
 })

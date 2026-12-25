@@ -155,6 +155,7 @@ function render() {
     option('', t('All resources')),
     ...state.collections.map(({ id, name, size }) => option(id, `${name} (${size})`))
   )
+  showProjectCopies()
   showPlace()
   search.updatePlaces()
   projectCheck.show()
@@ -173,6 +174,18 @@ function showCollectionLinks() {
   opener.setAttribute('aria-expanded', String(panel.linkedWork.isOpenFor(subject)))
   const holder = find('#collection-links')
   const part = opener.hidden ? null : panel.linkedWork.partFor(subject)
+  if (holder.firstChild !== part) {
+    holder.replaceChildren(...(part ? [part] : []))
+  }
+}
+
+/** Every exact copy of the project, because a removed resource has no row to show them in. */
+function showProjectCopies() {
+  const isWhole = !state.collectionId && !state.only && !state.attention
+  find('#copies').hidden = !state.key || !isWhole
+  find('#all-copies').setAttribute('aria-expanded', String(rows.copies.isOpenFor(null)))
+  const part = rows.copies.partFor(null)
+  const holder = find('#copies-list')
   if (holder.firstChild !== part) {
     holder.replaceChildren(...(part ? [part] : []))
   }
@@ -458,6 +471,7 @@ async function start() {
     void show(place.key, place.collectionId, place.only, place.attention, place.home).then(() => {
       search.refresh()
       panel.linkedWork.refresh()
+      rows.copies.refresh()
       startWork.refresh()
     })
     return
@@ -580,6 +594,7 @@ choice.addEventListener('change', () => goTo(state.key, choice.value || null))
 find('#new-collection').addEventListener('click', () => naming.begin('create'))
 find('#rename-collection').addEventListener('click', () => naming.begin('rename'))
 find('#delete-collection').addEventListener('click', () => naming.begin('delete'))
+find('#all-copies').addEventListener('click', () => rows.copies.toggle(null))
 find('#pick').addEventListener('click', picking.begin)
 find('#collection-work').addEventListener('click', () =>
   panel.linkedWork.toggle({ kind: 'collection', id: state.collectionId })

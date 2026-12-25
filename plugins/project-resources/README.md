@@ -303,7 +303,8 @@ differed from it, or that nobody could tell.
 
 A folder becomes one text with a heading before each file, which gives its path and how many lines follow.
 When files can't be copied, the answer is `partial_source` with `omitted`, the count for each reason. Nothing
-is saved until the user agrees to that number in `accept`. Files that Git ignores don't count.
+is saved until the user agrees to that number in `accept`. Files that Git ignores don't count. When more than
+one checkout has a project file and `workspaceId` names none, the answer is `choose_checkout` with `checkouts`.
 
 Each copy has a `revision` and a `digest` over a random salt and the text, so a digest can't confirm a guess at
 a short text. The same content of the same source is one copy, and copying it again keeps it for longer. Any
@@ -331,6 +332,11 @@ that an agent got the text. A copy with less than 60 days left is then kept for 
 
 A paired device sees the name, dates and state of a copy, and how many loops and runs opened it. It never gets
 the text, a digest, a revision or where the copy came from.
+
+In the panel, a row that can be copied has **Save exact copy**, which shows the saved text at once, and **Exact
+copies**. **All exact copies**, below the resources of a project, also lists those whose resource was removed.
+Each copy says where it came from, how long it is kept, which loops and runs opened it, and what a folder was
+copied without. **Keep to people** asks first when it would end one. A paired device can only read the list.
 
 Copying files needs `sourceSnapshots:read`, so everyone who had the plugin before is asked to allow it again.
 

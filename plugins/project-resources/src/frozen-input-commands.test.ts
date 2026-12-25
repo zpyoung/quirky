@@ -275,7 +275,13 @@ it('reads one checkout, and only of this project', async () => {
       }
     ]
   })
-  expect(await freeze(id, { workspaceId: undefined })).toMatchObject({ code: 'invalid_argument' })
+  expect(await freeze(id, { workspaceId: undefined })).toMatchObject({
+    code: 'choose_checkout',
+    checkouts: [
+      { workspaceKey: MAIN, name: 'app' },
+      { workspaceKey: other, name: 'fix' }
+    ]
+  })
   host.files.inspect.mockResolvedValueOnce({
     results: [
       { state: 'available', item: 'file', workspaces: [{ workspaceId: MAIN, name: 'app' }] }
@@ -399,7 +405,15 @@ it('tells a device that a copy exists, and nothing that is in it or where it cam
     inputs.recordUse(input, { ...use, placeId: 'loop-2' })
   })
   expect(await list()).toMatchObject({
-    value: { items: [{ usedBy: { loops: 2, runs: 0 }, uses: [{ name: 'Fix the tests' }, {}] }] }
+    value: {
+      items: [
+        {
+          workspaceName: 'app',
+          usedBy: { loops: 2, runs: 0 },
+          uses: [{ name: 'Fix the tests' }, {}]
+        }
+      ]
+    }
   })
   expect(await list({}, PAIRED)).toEqual({
     ok: true,

@@ -4,7 +4,7 @@ import { z } from 'zod'
 import { digest, type FrozenInput } from './frozen-input'
 import { providedCommand } from './provided-command'
 import { pageInput, type Command } from './scoped-command'
-import { placesToStart, withdrawalsOf } from './start-checks'
+import { placeNameOf, withdrawalsOf } from './start-checks'
 import type { UsableInput } from './store/frozen-input-store'
 import { inTransaction } from './store/resources-db'
 
@@ -43,11 +43,10 @@ const answerFor = (found: UsableInput) =>
 /** Where it came from, for a person who chooses one. It holds no absolute path, ID or plain digest. */
 function originOf({ source }: FrozenInput, catalog: ProjectCatalog, projectKey: string) {
   const { kind, workspace, lines, uncommitted, record } = source
-  const place = placesToStart(catalog, projectKey).find(({ id }) => id === workspace)
   return {
     kind,
     /** The name of the checkout or folder while the project still has it. */
-    workspace: frozenInputLabel(place?.name),
+    workspace: frozenInputLabel(placeNameOf(catalog, projectKey, workspace)),
     lines,
     uncommitted,
     recordType: record?.type ?? null

@@ -19,7 +19,7 @@ import {
   writeCommand,
   type Command
 } from './scoped-command'
-import { withdrawalsOf } from './start-checks'
+import { placeNameOf, withdrawalsOf } from './start-checks'
 import { titleFor } from './start-prompt'
 import { RevisionConflict } from './store/revision-conflict'
 import type { RecordedUse } from './store/frozen-input-store'
@@ -41,7 +41,7 @@ const listInput = z.strictObject({ projectKey, resourceId: id.optional(), ...pag
 const readInput = z.strictObject({ projectKey, id })
 const deleteInput = z.strictObject({ projectKey, operationId, id })
 
-type Scoped = Pick<Stores, 'inputs'> & { catalog: ProjectCatalog; input: { projectKey: string } }
+type Asked = { catalog: ProjectCatalog; input: { projectKey: string }; caller: Invocation }
 
 /** Only what agents may use, and only while it still points where the user saw it point. */
 function requireCopyable(
@@ -64,13 +64,14 @@ const usedBy = (uses: RecordedUse[]) => ({
 })
 
 /** A device learns that a copy exists, and nothing that says what is in it or where it came from. */
-function viewFor({ kind }: Invocation, input: FrozenInput, uses: RecordedUse[]) {
-  const { label, state, capturedAt, expiresAt } = input
-  if (kind !== 'desktop') {
+function viewFor({ caller, catalog, input }: Asked, copy: FrozenInput, uses: RecordedUse[]) {
+  const { label, state, capturedAt, expiresAt } = copy
+  if (caller.kind !== 'desktop') {
     return { label, state, capturedAt, expiresAt, usedBy: usedBy(uses) }
   }
   return {
-    ...input,
+    ...copy,
+    workspaceName: placeNameOf(catalog, input.projectKey, copy.source.workspace),
     usedBy: usedBy(uses),
     uses: uses
       .toSorted((a, b) => b.lastAt - a.lastAt)
@@ -79,12 +80,10 @@ function viewFor({ kind }: Invocation, input: FrozenInput, uses: RecordedUse[]) 
   }
 }
 
-function describeCopy(
-  { inputs, catalog, input, caller }: Scoped & { caller: Invocation },
-  { subjectId }: { subjectId: string }
-) {
+function describeCopy(call: Asked & Pick<Stores, 'inputs'>, { subjectId }: { subjectId: string }) {
+  const { inputs, catalog, input } = call
   const copy = inputs.require(subjectId, withdrawalsOf(catalog, input.projectKey))
-  return { copy: viewFor(caller, copy, inputs.usesOf([subjectId])) }
+  return { copy: viewFor(call, copy, inputs.usesOf([subjectId])) }
 }
 
 const total = (omitted: Record<string, number>) =>
@@ -129,12 +128,13 @@ export const frozenInputCommands: Readonly<Record<string, Command>> = {
     },
     describeCopy
   ),
-  'inputs.list': readCommand(listInput, ({ inputs, input, catalog, caller }) => {
+  'inputs.list': readCommand(listInput, (call) => {
+    const { inputs, input, catalog } = call
     const page = inputs.list(input, withdrawalsOf(catalog, input.projectKey))
     const uses = Map.groupBy(inputs.usesOf(page.items.map((copy) => copy.id)), (use) => use.inputId)
     return {
       ...page,
-      items: page.items.map((copy) => viewFor(caller, copy, uses.get(copy.id) ?? []))
+      items: page.items.map((copy) => viewFor(call, copy, uses.get(copy.id) ?? []))
     }
   }),
   'inputs.read': readCommand(readInput, ({ inputs, input, catalog, caller }) => {

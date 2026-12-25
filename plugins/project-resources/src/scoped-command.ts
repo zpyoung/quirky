@@ -34,6 +34,7 @@ export type CommandResult =
         | 'revision_conflict'
         | 'placements_changed'
         | 'partial_source'
+        | 'choose_checkout'
         | 'read_only'
         | 'unsupported_version'
       message: string
@@ -41,7 +42,10 @@ export type CommandResult =
       placements?: Placement[]
       associations?: LinkedPlace[]
       omitted?: Record<string, number>
+      checkouts?: CheckoutChoice[]
     }
+export type CheckoutChoice = { workspaceKey: string; name: string }
+
 export const confirmedUses = {
   /** The memberships the user was shown. Any other one stops the change. */
   confirmedMemberships: z.array(id).max(100).optional(),
@@ -94,6 +98,17 @@ export class CopyIsPartial extends Error {
   }
 }
 
+/** Each checkout can hold other text, so nothing picks one for the user. */
+export class CopyNeedsCheckout extends Error {
+  readonly checkouts: CheckoutChoice[]
+
+  constructor(checkouts: CheckoutChoice[]) {
+    super('More than one checkout has this.')
+    this.name = 'CopyNeedsCheckout'
+    this.checkouts = checkouts
+  }
+}
+
 /** Stops a change until the user was shown every place that uses the resource. */
 export function requireConfirmedUses(
   { memberships, associations }: Stores,
@@ -139,6 +154,10 @@ export function refusalOf(error: unknown): CommandResult {
   if (error instanceof CopyIsPartial) {
     const { message, omitted } = error
     return { ok: false, code: 'partial_source', message, omitted }
+  }
+  if (error instanceof CopyNeedsCheckout) {
+    const { message, checkouts } = error
+    return { ok: false, code: 'choose_checkout', message, checkouts }
   }
   if (error instanceof UnsupportedStoreVersion) {
     return { ok: false, code: 'unsupported_version', message: error.message }

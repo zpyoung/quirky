@@ -1,5 +1,6 @@
 import { affectedWork, startedFrom } from './affected-work.js'
 import { isOrigin, recordKind } from './capture-description.js'
+import { isCopyable } from './exact-copy-description.js'
 import { fileKind, isFile } from './file-description.js'
 import {
   checkedNote,
@@ -187,8 +188,17 @@ function rowButtons(row, actions) {
           { 'aria-expanded': String(actions.earlierOpen(entry)) }
         )
       : null
+  const copies = isCopyable(entry)
+    ? quiet(
+        'Exact copies',
+        'exact-copies',
+        () => actions.toggleCopies(entry),
+        'Exact copies of {name}',
+        { 'aria-expanded': String(actions.copiesOpen(entry)) }
+      )
+    : null
   if (!canEdit) {
-    return [...copying, links, earlier]
+    return [...copying, links, earlier, copies]
   }
   return [
     ...(membership && canReorder ? orderButtons(row, actions, quiet) : []),
@@ -207,6 +217,14 @@ function rowButtons(row, actions) {
       : quiet('Rename', 'rename', () => begin(row, 'rename'), 'Rename {name}'),
     links,
     earlier,
+    copies &&
+      quiet(
+        'Save exact copy',
+        'exact-copy',
+        () => actions.saveCopy(row),
+        'Save an exact copy of {name}'
+      ),
+    copies,
     quiet('Shared note', 'note', () => begin(row, 'note'), 'Shared note for {name}'),
     membership
       ? quiet('Remove', 'leave', () => begin(row, 'leave'), 'Remove {name} from this collection')
@@ -235,7 +253,7 @@ function fileButtons(row, actions, quiet) {
           'select',
           {
             'data-control': 'checkout',
-            'aria-label': t('Checkout to open {name} from', { name: titleOf(row) }),
+            'aria-label': t('Checkout to use for {name}', { name: titleOf(row) }),
             change: ({ target }) => chooseCheckout(known, target.value)
           },
           ...checkouts.map(({ workspaceKey, name }) =>
@@ -289,7 +307,7 @@ export function resourceRow(row, open, actions) {
   if (open) {
     item.append(isForm(open.kind) ? rowForm(open, row, actions) : rowQuestion(open, row, actions))
   }
-  item.append(...[links, actions.earlierOf(entry)].filter(Boolean))
+  item.append(...[links, actions.earlierOf(entry), actions.copiesOf(entry)].filter(Boolean))
   if (open) {
     return item
   }
