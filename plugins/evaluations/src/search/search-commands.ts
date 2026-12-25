@@ -19,7 +19,7 @@ import {
 import type { RecordedStore } from '../experiments/attempt-recording'
 import { COMMAND_MS } from '../experiments/experiment-commands'
 import { storeOpener } from '../experiments/experiment-steps'
-import { awaitedWork, checkId, checkOf, checkProgress, checkWork } from './check-attempts'
+import { awaitedWork, checkId, checkProgress, checkWork } from './check-attempts'
 import { addDraft } from './imported-drafts'
 import {
   addManualSearch,
@@ -55,8 +55,13 @@ const offset = z.number().int().nonnegative().default(0)
 
 const readInput = z.discriminatedUnion('view', [
   z.strictObject({ projectKey, view: z.literal('list') }),
-  z.strictObject({ projectKey, view: z.enum(['search', 'folders']), searchId }),
-  z.strictObject({ projectKey, view: z.enum(['brief', 'shortlist']), searchId, offset }),
+  z.strictObject({ projectKey, view: z.literal('folders'), searchId }),
+  z.strictObject({
+    projectKey,
+    view: z.enum(['search', 'brief', 'shortlist']),
+    searchId,
+    offset
+  }),
   z.strictObject({ projectKey, view: z.literal('setup'), searchId, attemptId, offset }),
   z.strictObject({ projectKey, view: z.literal('task'), workspaceId, offset })
 ])
@@ -82,7 +87,7 @@ const actInput = z.discriminatedUnion('action', [
     searchId,
     results: attemptResultsSchema
   }),
-  z.strictObject({ projectKey, action: z.literal('close-folder'), searchId, workspaceId })
+  z.strictObject({ projectKey, action: z.literal('close-folder'), workspaceId })
 ])
 
 function taskOf(store: RecordedStore, wanted: string): string {
@@ -127,7 +132,7 @@ export async function readSearches(
           }
         }
         case 'search':
-          return readSearch(store, input.searchId)
+          return readSearch(store, input.searchId, input.offset)
         case 'folders':
           return readSearchFolders(store, input.searchId)
         case 'brief':
@@ -165,12 +170,6 @@ function scoreAvailable(store: RecordedStore, wanted: string): void {
       }
     }))
   })
-}
-
-function assertOwnFolder(store: RecordedStore, wanted: string, folders: readonly string[]): void {
-  if (folders.some((id) => checkOf(folderOf(store, id).experimentId).searchId !== wanted)) {
-    throw new DatasetProblem('folder_not_found')
-  }
 }
 
 export async function changeSearches(
@@ -232,6 +231,11 @@ export async function changeSearches(
         return goOn(input.searchId)
       case 'continue':
         return goOn(input.searchId)
+      case 'close-folder':
+        return openStore(async (store) => {
+          await closeFolder(store, input.workspaceId)
+          return {}
+        })
       default:
     }
     return openStore(async (store): Promise<object> => {
@@ -251,16 +255,7 @@ export async function changeSearches(
           }
         }
         case 'take-results':
-          assertOwnFolder(
-            store,
-            wanted,
-            input.results.map((result) => result.workspaceId)
-          )
           return { searchId: wanted, ...(await takeResults(store, input.results, by, awaitedWork)) }
-        case 'close-folder':
-          assertOwnFolder(store, wanted, [input.workspaceId])
-          await closeFolder(store, input.workspaceId)
-          return { searchId: wanted }
         case 'score-available':
           scoreAvailable(store, wanted)
           return { searchId: wanted }

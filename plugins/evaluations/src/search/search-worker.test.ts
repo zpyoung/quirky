@@ -25,7 +25,7 @@ const searchSchema = z.object({
   progress: z
     .object({
       stopReason: z.object({ code: z.string() }).nullable(),
-      bestAttemptId: z.string().nullable(),
+      best: z.object({ name: z.string() }).nullable(),
       spentMicros: z.number().nullable(),
       drafts: z.array(
         z.object({
@@ -163,6 +163,7 @@ it(
       code: 'limit_failed',
       subject: 'hidden-tests-passed'
     })
+    expect(progress?.best).toEqual({ name: 'Only the diff' })
     expect(progress?.shortlist).toMatchObject({ names: ['Only the diff'], frozenAt: null })
 
     const frozen = {
@@ -197,7 +198,7 @@ it(
     await freezeCases()
     const { limits } = searchFile()
     const searchId = await start({
-      // Enough for two checks and what the search holds back for one more.
+      // Enough to try two drafts, and nothing for a third.
       limits: { ...limits, costMicros: 8_000_010 }
     })
     await bring(searchId, 'Dearer', setup('Read everything twice.'))
@@ -223,7 +224,7 @@ it(
     expect((await read(searchId)).progress?.drafts).toContainEqual(
       expect.objectContaining({
         name: 'Dearer again',
-        reasons: [expect.objectContaining({ code: 'duplicate_candidate' })]
+        reasons: [{ code: 'duplicate_candidate', subject: 'Dearer' }]
       })
     )
     await bring(searchId, 'Dearest', setup('Read everything three times.'))
@@ -308,7 +309,7 @@ it(
     )
     expect(folders.length).toBeGreaterThan(0)
     for (const { workspaceId } of folders) {
-      await act({ action: 'close-folder', searchId, workspaceId })
+      await act({ action: 'close-folder', workspaceId })
     }
     expect((await read(searchId)).search.folders).toBe(0)
   },

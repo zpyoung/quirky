@@ -180,16 +180,16 @@ function folderSection(folder, context) {
 /** The folders someone works in now, and what they say about each when they are done. */
 export function foldersPage(data, shared) {
   const context = { ...shared, data }
-  const { t, back, openFolders, copyList, take } = context
+  const { t, back, backText, openFolders, copyList, take } = context
   const { experiment, folders, arms } = data
   const { attempts, done, isUnreplayable } = experiment
   const used = arms.filter(({ id }) => folders.some(({ arm }) => arm === id))
   const canOpen =
     experiment.state === 'attempts' && !isUnreplayable && done + folders.length < attempts
   return [
-    el('div', { class: 'actions' }, button('back', t('experiments.backToExperiment'), back)),
+    el('div', { class: 'actions' }, button('back', backText, back)),
     heading(t('experiments.foldersOf', { name: experiment.name })),
-    el('p', {}, t('experiments.progress', { done, total: attempts })),
+    attempts > 0 ? el('p', {}, t('experiments.progress', { done, total: attempts })) : null,
     folders.length === 0
       ? muted(t('experiments.noFolders'))
       : el(

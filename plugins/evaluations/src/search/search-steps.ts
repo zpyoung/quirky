@@ -9,7 +9,7 @@ import type { RecordedStore } from '../experiments/attempt-recording'
 import { stepOver, waitFor, type StepClock } from '../experiments/experiment-steps'
 import { runHiddenTestsOf, type OpenStore } from '../experiments/hidden-test-scorer'
 import type { BackgroundStep } from '../section-commands'
-import { checkId, checkProgress, untestedChecks } from './check-attempts'
+import { checkId, checkProgress, searchFolders, untestedChecks } from './check-attempts'
 import { lookNow } from './imported-drafts'
 import {
   awaitedCheck,
@@ -51,7 +51,6 @@ async function settleCheck(
   startTests: (id: string) => Promise<void>,
   clock: StepClock
 ): Promise<boolean> {
-  await removeUnfinished(store, id)
   if (!checkProgress(store, id)?.isReadyForTests) {
     return false
   }
@@ -74,6 +73,10 @@ async function pass(
 ): Promise<void> {
   const { datasets, records, projectKey } = store
   await datasets.workspaces.closeEndedAttempts()
+  // Also after a stop: nobody sees a half-made folder, and it would hold back every hidden test.
+  for (const id of new Set(searchFolders(store, searchId).map((folder) => folder.experimentId))) {
+    await removeUnfinished(store, id)
+  }
   const { isOpen, value } = loadManualSearch(store, searchId)
   if (!isOpen || value.start === null) {
     return

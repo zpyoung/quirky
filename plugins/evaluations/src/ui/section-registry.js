@@ -6,6 +6,7 @@ import experimentTexts from './translations-experiments.json'
 import frontierTexts from './translations-frontier.json'
 import outcomeTexts from './translations-outcomes.json'
 import reasonTexts from './translations-reasons.json'
+import searchTexts from './translations-searches.json'
 import verificationTexts from './translations-verification.json'
 
 /** Texts that more than one section shows. */
@@ -28,8 +29,7 @@ export const SECTIONS = [
   {
     id: 'experiments',
     nameKey: 'experiments.tab',
-    // Place for the texts of searches, which open inside this tab.
-    texts: [experimentTexts],
+    texts: [experimentTexts, searchTexts],
     panel: experimentsPanel
   }
   // Place for the tab "Improvements", with findings and proposals.

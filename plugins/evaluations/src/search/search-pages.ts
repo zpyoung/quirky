@@ -1,7 +1,7 @@
 import { summarizeBudget } from '@quirky/plugin-sdk/budget-reservations'
 import { DatasetProblem } from '../dataset/case-store'
 import { answer } from '../dataset/dataset-commands'
-import { configurationDigest, type DecisionReason } from '../evidence/evidence-records'
+import type { DecisionReason } from '../evidence/evidence-records'
 import { shownFolders } from '../experiments/attempt-folder-pages'
 import { openFolderCount } from '../experiments/attempt-folders'
 import type { RecordedStore } from '../experiments/attempt-recording'
@@ -22,8 +22,9 @@ import type { SearchState } from './search-state'
 import { searchProvenance, shortlistCandidates, shortlistDigest } from './shortlist'
 import { workerBrief } from './worker-brief'
 
-const ATTEMPTS_SHOWN = 50
-const REASONS_SHOWN = 5
+// Panel messages are capped at 64 KiB.
+const DRAFT_PAGE = 20
+const REASONS_SHOWN = 3
 const SUBJECT_SHOWN = 200
 const SETUP_SHOWN = 600
 
@@ -80,18 +81,22 @@ export function describeSearch(store: RecordedStore, searchId: string) {
   }
 }
 
+const shownPaths = (paths: readonly string[]) => paths.map((path) => path.slice(0, SUBJECT_SHOWN))
+
 /** A draft can break a rule in a thousand places. A few say enough, and each path can be long. */
-const shownReasons = (reasons: readonly DecisionReason[]) => ({
+const shownReasons = (value: ManualSearch, reasons: readonly DecisionReason[]) => ({
   reasons: reasons.slice(0, REASONS_SHOWN).map(({ code, subject }) => ({
     code,
-    subject: subject === null ? null : subject.slice(0, SUBJECT_SHOWN)
+    subject:
+      subject !== null && (subject === BASELINE_ATTEMPT_ID || Object.hasOwn(value.drafts, subject))
+        ? candidateName(value, subject)
+        : (subject?.slice(0, SUBJECT_SHOWN) ?? null)
   })),
   moreReasons: Math.max(0, reasons.length - REASONS_SHOWN)
 })
 
 const shownScore = (score: DevelopmentScore | null) =>
   score && {
-    constraints: score.result.constraints.map(({ id, status }) => ({ id, status })),
     measurements: Object.fromEntries(
       Object.entries(score.result.measurements).map(([id, { value, uncertainty, samples }]) => [
         id,
@@ -100,65 +105,74 @@ const shownScore = (score: DevelopmentScore | null) =>
     )
   }
 
-function progressOf(value: ManualSearch, state: SearchState) {
+function progressOf(value: ManualSearch, state: SearchState, offset: number) {
   if (value.start === null) {
     return null
   }
   const { objective } = value.start
   const { attempts, stopReason } = searchProvenance(objective, state)
-  const numbered = attempts.map((attempt, index) => ({ ...attempt, number: index + 1 }))
-  const nameOf = (digest: string): string => {
-    const found = attempts.find(
-      ({ candidate }) => candidate && configurationDigest(candidate.configuration) === digest
-    )
-    return found ? candidateName(value, found.attemptId) : digest
-  }
+  const numbered = attempts.map((attempt, index) => ({
+    ...attempt,
+    number: index + 1,
+    name: Object.hasOwn(value.drafts, attempt.attemptId)
+      ? value.drafts[attempt.attemptId].name
+      : null,
+    score: shownScore(state.attempts[attempt.attemptId].score)
+  }))
+  const best = numbered.find(({ attemptId }) => attemptId === state.bestAttemptId)
+  const sent = numbered.filter(
+    ({ state: status }) => status !== 'reserved' && status !== 'cancelled'
+  )
   const candidates = state.shortlist?.candidates ?? shortlistCandidates(objective, state)
   return {
     stopReason,
-    bestAttemptId: state.bestAttemptId,
+    best: best ? { name: best.name, number: best.number, score: best.score } : null,
     sinceProgress: state.attemptsSinceProgress,
     /** What people entered. Unknown amounts and the drafting aren't in it. */
     spentMicros: summarizeBudget(state.budget, state.searchId)?.spentMicros ?? null,
     baseline: shownScore(state.baselineScore),
-    draftCount: attempts.length,
-    drafts: numbered
-      .filter(({ state: status }) => status !== 'reserved' && status !== 'cancelled')
+    offset,
+    pageSize: DRAFT_PAGE,
+    draftCount: sent.length,
+    drafts: sent
       .toReversed()
-      .slice(0, ATTEMPTS_SHOWN)
-      .map(({ attemptId, number, state: status, standing, changes, reasons }) => ({
+      .slice(offset, offset + DRAFT_PAGE)
+      .map(({ attemptId, number, name, state: status, standing, changes, reasons, score }) => ({
         attemptId,
         number,
-        name: Object.hasOwn(value.drafts, attemptId) ? value.drafts[attemptId].name : null,
+        name,
         state: status,
         standing,
-        changes: changes.slice(0, REASONS_SHOWN).map(({ path }) => path.slice(0, SUBJECT_SHOWN)),
+        changes: shownPaths(changes.slice(0, REASONS_SHOWN).map(({ path }) => path)),
         moreChanges: Math.max(0, changes.length - REASONS_SHOWN),
-        ...shownReasons(reasons),
-        score: shownScore(state.attempts[attemptId].score)
+        ...shownReasons(value, reasons),
+        score
       })),
     shortlist:
       state.phase === 'stopped' || state.phase === 'frozen'
         ? {
             digest: shortlistDigest(objective, state),
-            names: candidates.map(({ configuration }) =>
-              nameOf(configurationDigest(configuration))
-            ),
+            names: candidates.map(({ id }) => candidateName(value, id)),
             frozenAt: state.shortlist?.frozenAt ?? null
           }
         : null
   }
 }
 
-export async function readSearch(store: RecordedStore, searchId: string) {
+export async function readSearch(store: RecordedStore, searchId: string, offset: number) {
   const { value } = loadManualSearch(store, searchId)
   const search = describeSearch(store, searchId)
   const state = searchState(store, searchId)
-  const { baseline, ...file } = value.file
+  const { baseline, allowedChanges, protectedPaths, ...file } = value.file
   const drafting = draftingAttempt(store, searchId)
   return {
     search,
-    file: { ...file, baseline: { name: baseline.name } },
+    file: {
+      ...file,
+      baseline: { name: baseline.name },
+      mayChange: shownPaths(allowedChanges.map(({ path }) => path)),
+      mayNotChange: shownPaths(protectedPaths)
+    },
     start: value.start && {
       by: value.start.by.id,
       at: value.start.at,
@@ -169,7 +183,7 @@ export async function readSearch(store: RecordedStore, searchId: string) {
         ? await answer(async () => previewSearch(store, searchId, Date.now()))
         : null,
     refusals: value.refusals,
-    progress: state && progressOf(value, state),
+    progress: state && progressOf(value, state, offset),
     brief:
       state && drafting && value.start && search.state === 'draft'
         ? workerBrief(value.start.objective, state, drafting.attemptId)

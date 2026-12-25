@@ -1,17 +1,22 @@
-import { afterEach, beforeEach, expect, it } from 'vitest'
-import { openAttemptFolders, openFolders, takeResult } from '../experiments/attempt-folders'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import {
+  forgetOpeningFolders,
+  openAttemptFolders,
+  openFolders,
+  takeResult
+} from '../experiments/attempt-folders'
 import {
   openRecordedFixture,
   person,
   statement,
   type RecordedFixture
 } from '../experiments/recorded-experiment.fixture'
-import { awaitedWork, checkId, checkProgress } from './check-attempts'
+import { awaitedWork, checkId, checkProgress, searchFolders } from './check-attempts'
 import { addDraft, draftingAttempt } from './imported-drafts'
 import { searchFile, setup } from './manual-search.fixture'
 import { addManualSearch, awaitedCheck, searchState } from './manual-search'
 import { previewSearch, startSearch } from './search-opening'
-import { advanceManualSearch } from './search-steps'
+import { advanceManualSearch, endSearch } from './search-steps'
 
 const FAMILIES = ['alpha', 'beta', 'gamma', 'delta', 'epsilon', 'zeta', 'eta', 'theta']
 
@@ -50,15 +55,21 @@ function advance(read = now): Promise<void> {
   })
 }
 
-it('registers a draft once when the worker ends right after it, and then scores it', async () => {
+function bringDraft(): string {
   const { store } = fixture
-  const { experiments } = store.datasets
   const attemptId = draftingAttempt(store, searchId)?.attemptId ?? ''
   addDraft(store, searchId, {
     attemptId,
     file: { format: 'quirky.search-draft', version: 1, name: 'Diff', artifact: setup('Diff.') },
     by: person
   })
+  return attemptId
+}
+
+it('registers a draft once when the worker ends right after it, and then scores it', async () => {
+  const { store } = fixture
+  const { experiments } = store.datasets
+  const attemptId = bringDraft()
   expect(experiments.list()).toHaveLength(1)
   const crash = advance(() => {
     if (experiments.list().length > 1) {
@@ -80,4 +91,26 @@ it('registers a draft once when the worker ends right after it, and then scores 
     state: 'scored',
     score: { nature: 'measured', evaluator: { kind: 'plugin' } }
   })
+}, 60_000)
+
+it('deletes a folder that a crash left half made, also when the search was stopped since', async () => {
+  const { store, workspaces } = fixture
+  const attemptId = bringDraft()
+  await advance()
+  const crash = () => {
+    throw new Error('worker_ended')
+  }
+  const saving = vi.spyOn(store.records, 'saveState').mockImplementation(crash)
+  const closing = vi.spyOn(workspaces, 'close').mockImplementation(async () => crash())
+  await expect(
+    openAttemptFolders(store, checkId(searchId, attemptId), Date.now() + 60_000, awaitedWork)
+  ).rejects.toThrow('worker_ended')
+  saving.mockRestore()
+  closing.mockRestore()
+  forgetOpeningFolders()
+  expect(searchFolders(store, searchId)).toMatchObject([{ phase: 'opening' }])
+
+  endSearch(store, searchId, 'cancelled', now())
+  await advance()
+  expect(searchFolders(store, searchId)).toEqual([])
 }, 60_000)
