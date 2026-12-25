@@ -251,7 +251,7 @@ describe('a named checkpoint', () => {
     expect(manifests(harness)[0]?.checkpoint).toMatchObject({ id: String(reference.checkpoint) })
     expect(harness.prompts).toHaveLength(2)
 
-    harness.recording.store.withdraw('loop-1', reference.checkpoint, 'approval was revoked')
+    harness.recording.checkpoints.withdraw('loop-1', reference.checkpoint, 'approval was revoked')
     await continueUntil(3)
     expect(harness.prompts).toHaveLength(2)
     expect(harness.row()).toMatchObject({ pauseReason: 'handoff', iterationsCompleted: 2 })

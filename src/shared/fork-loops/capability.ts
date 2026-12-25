@@ -15,3 +15,5 @@ export const LOOPS_CHECKPOINTS_RUNTIME_CAPABILITY = 'loops.checkpoints.v1' as co
 export const LOOPS_HANDOFF_RUNTIME_CAPABILITY = 'loops.handoff.v1' as const
 /** The host asks for progress advice under `config.referee`; older hosts reject the key. */
 export const LOOPS_REFEREE_RUNTIME_CAPABILITY = 'loops.referee.v1' as const
+/** The host measures trade-offs, compares results and serves `loops:chooseCheckpoint`. */
+export const LOOPS_TRADEOFFS_RUNTIME_CAPABILITY = 'loops.tradeoffs.v1' as const

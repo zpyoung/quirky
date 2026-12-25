@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { attemptActionKey } from '../../packages/plugin-sdk/attempt-history'
 import { toAttemptHistory } from '../../shared/fork-loops/loop-attempt'
 import { adaptiveLoop, scriptTurns, TESTS_PASS } from './loop-budget.test-support'
-import { improve } from './loop-checkpoint.test-support'
+import { improve, tradingOff } from './loop-checkpoint.test-support'
 import { closeHarnessDatabases, createHarness, FAIL, PASS } from './loop-driver.test-support'
 
 afterEach(closeHarnessDatabases)
@@ -133,6 +133,26 @@ it('verifies an attempt whose host stopped right after measuring it', async () =
   await next.run()
   const { attempts } = next.attempts.report(next.row())
   expect(attempts.map(({ disposition }) => disposition)).toEqual(['advanced', 'regressed'])
+})
+
+it('judges a trade-off by its own limit and its worst reading, never by the target', async () => {
+  const score = (value: number) => ({ ...PASS, stdoutTail: `${value}\n` })
+  const seen = async (limit: number | undefined, readings: [number, number]) => {
+    const adaptive = tradingOff({ target: 5 }, limit === undefined ? {} : { limit })
+    const [first, second] = readings
+    const h = createHarness({
+      paid: true,
+      config: adaptiveLoop({ adaptive, caps: { maxIterations: 1 } }),
+      tree: () => 'same',
+      checks: [1, 10, 1, 10, 2, first, 2, second].map(score)
+    })
+    await h.run()
+    const [attempt] = h.attempts.report(h.row()).attempts
+    return attempt?.verified.observations.find(({ id }) => id === 'time')
+  }
+  expect(await seen(undefined, [9, 9])).toMatchObject({ source: 'measure', outcome: 'unknown' })
+  expect(await seen(20, [9, 9])).toMatchObject({ source: 'constraint', outcome: 'passed' })
+  expect(await seen(20, [30, 9])).toMatchObject({ outcome: 'failed', summary: '30 s' })
 })
 
 describe('what an attempt started from', () => {

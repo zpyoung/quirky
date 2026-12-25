@@ -707,7 +707,8 @@
           "nextIteration": "The next iteration starts.",
           "none": "Nothing. This loop has ended.",
           "checkChange": "Quirky can't confirm whether the approved change finished. Check the files before you resume.",
-          "acceptUsage": "Say what to count for the usage that wasn't measured, then resume."
+          "acceptUsage": "Say what to count for the usage that wasn't measured, then resume.",
+          "chooseResult": "Choose the result you prefer."
         },
         "unknownGoal": "This loop uses settings this version of Quirky can't show. Update Quirky.",
         "preview": {
@@ -741,7 +742,11 @@
           "iterations_one": "1 iteration",
           "iterations_other": "{{count}} iterations",
           "minutes_one": "1 minute running",
-          "minutes_other": "{{count}} minutes running"
+          "minutes_other": "{{count}} minutes running",
+          "alsoMeasures_one": "Also measures {{name}}: runs {{command}} once after each iteration. {{better}}",
+          "alsoMeasures_other": "Also measures {{name}}: runs {{command}} {{count}} times after each iteration. {{better}}",
+          "picksResult": "Prefers the result that does best, in this order: {{names}}. Asks you when that settles nothing.",
+          "asksResult": "Asks you which result to prefer when they trade one number for another."
         },
         "read": {
           "failed": "Could not load this from the host.",
@@ -848,6 +853,122 @@
           "notLowValue": "Nothing shows this work is low value yet.",
           "start": "Start another attempt.",
           "hold": "Don't start another attempt."
+        },
+        "results": {
+          "tooOld": "This host's Quirky version can't compare results. Update Quirky on the host.",
+          "empty": "No result has been measured yet.",
+          "askExpires": "Files of results you don't choose are kept for 30 days after the loop ends.",
+          "excluded": "Not in the running",
+          "pauseFirst": "Pause the loop first.",
+          "title": "Results",
+          "checkpoint": "Checkpoint {{checkpoint}}",
+          "notMeasured": "Not measured",
+          "tooFew": "{{value}} {{unit}}, {{taken}} of {{needed}} readings",
+          "range": "{{value}} {{unit}} ({{low}} to {{high}}), {{taken}} of {{needed}} readings",
+          "spentUnknown": "Loop cost so far: unknown",
+          "spent": "Loop cost so far: {{amount}}",
+          "spentAtLeast": "Loop cost so far: at least {{amount}}",
+          "why": {
+            "user_choice": "You chose this.",
+            "only_candidate": "It is the only result left.",
+            "configured_order": "It comes first in your order.",
+            "equivalent": "The results left are equal."
+          },
+          "none": "No result can be chosen. The reasons are below.",
+          "askInvalidNone": "Your earlier choice no longer qualifies, and no other result does.",
+          "askInvalid": "Your earlier choice no longer qualifies. Choose again.",
+          "askOrder": "Your order can't settle this, because values overlap or weren't measured.",
+          "ask_one": "1 result is left, but part of it wasn't measured. Choose it, or leave the question open.",
+          "ask_other": "{{count}} results each do better on something. Choose the one you prefer.",
+          "reason": {
+            "protected": "It touched protected files.",
+            "protectedUnknown": "Protected files weren't checked.",
+            "workspace": "Its files couldn't be identified.",
+            "unfinished": "Its last attempt didn't finish.",
+            "objective": "It was measured differently from the goal you have now.",
+            "environment": "It was measured on a different system.",
+            "environmentUnknown": "The system it was measured on wasn't recorded.",
+            "result_withdrawn": "It was restored, but its result wasn't reproduced.",
+            "files_released": "Its files are no longer kept.",
+            "files_missing": "Its saved files are missing.",
+            "files_incomplete": "Not all its files could be saved.",
+            "tolerance_cycle": "It and others each beat one another, so all are kept.",
+            "dominated_by": "{{checkpoint}} is at least as good on everything and better on {{metrics}}.",
+            "measured": "{{name}} wasn't measured often enough.",
+            "limit_failed": "{{name}} misses its limit.",
+            "limit_unknown": "{{name}} may miss its limit.",
+            "constraint_failed": "{{name}} failed.",
+            "constraint_unknown": "{{name}} wasn't checked for this result.",
+            "metric_unknown": "{{name}} wasn't measured.",
+            "other": "Quirky couldn't compare this result."
+          },
+          "beforeStart": "Before the first iteration",
+          "afterIteration": "After iteration {{n}}",
+          "filesPartial": "Not every file was saved with this result.",
+          "filesNone": "Its files can't be restored.",
+          "chosenNote": "Its files are kept. Nothing in the workspace changed.",
+          "overlaps": "Too close to tell apart from {{checkpoints}}",
+          "replaces": "Measured again. Replaces {{checkpoints}}.",
+          "preferred": "Preferred",
+          "baseline": "Baseline",
+          "current": "Current",
+          "clear": "Clear choice",
+          "choose": "Choose",
+          "preview": "Preview restore"
+        },
+        "restore": {
+          "change": {
+            "replace": "Replace",
+            "create": "Create",
+            "remove": "Remove"
+          },
+          "owner": {
+            "loop": "Changed by the loop",
+            "other": "Changed by someone else",
+            "mixed": "Changed by the loop and someone else",
+            "unknown": "Not known who changed it"
+          },
+          "diff": "What changes",
+          "cannotUndo": "Not undone by restoring files",
+          "notSaved": "Not everything was saved",
+          "diffTruncated": "The rest is not shown.",
+          "applied_one": "Restored 1 file.",
+          "applied_other": "Restored {{count}} files.",
+          "rolledBack": "Restored nothing and put every file back.",
+          "conflict": "Restored nothing.",
+          "unfinished": "The restore hasn't finished.",
+          "differs": "Left as they are now: {{files}}.",
+          "title": "Restore checkpoint {{checkpoint}}",
+          "description": "Nothing changes until you restore. Files that the loop did not change are not ticked.",
+          "nothing": "These files already match.",
+          "close": "Close",
+          "again": "Preview again",
+          "apply_one": "Restore 1 file",
+          "apply_other": "Restore {{count}} files"
+        },
+        "tradeoffs": {
+          "problem": {
+            "needsCheckpoints": "Trade-offs compare checkpoints, so the loop has to keep them.",
+            "folderNeedsOutputs": "A folder workspace has no history, so name the files to keep for each result.",
+            "folderProtectedPaths": "Trade-offs can't be used with protected paths in a folder workspace, where they can't be checked."
+          },
+          "number": "Number {{n}}",
+          "remove": "Remove {{name}}",
+          "name": "Name",
+          "limitHigher": "At least (optional)",
+          "limitLower": "At most (optional)",
+          "order": "Most important first",
+          "pick": "Pick a result for me",
+          "pickHint": "Off means Quirky asks when results trade one number for another.",
+          "moveUp": "Move {{name}} up",
+          "title": "Also compare",
+          "hint": "Other numbers that matter. Quirky keeps every result that does best on some mix of them.",
+          "incomplete": "Each number needs a command, a unit and a smallest change above 0.",
+          "add": "Add a number",
+          "goalNumber": "The goal's own number",
+          "outputs": "Files to keep",
+          "outputsHint": "One path per line. A folder has no history, so only these can be restored.",
+          "outputsError": "Name each file by its path inside the workspace."
         }
       }
     }

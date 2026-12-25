@@ -14,6 +14,7 @@ import type { LoopRefereeConfig } from '../../../shared/fork-loops/loop-referee'
 import { loopBudgetSetupProblem } from '../../../shared/fork-loops/loop-budget-setup'
 import { hasRubric } from '../../../shared/fork-loops/loop-config-capabilities'
 import { rubricSetupProblem } from '../../../shared/fork-loops/loop-rubric-setup'
+import { tradeoffSetupProblem } from '../../../shared/fork-loops/loop-tradeoff-setup'
 import type { RuntimeClientTarget } from '../../../shared/runtime-client-target'
 import { adaptiveConfigFromDraft } from './adaptive/adaptive-config-from-draft'
 import {
@@ -27,6 +28,7 @@ import {
   adaptiveHostSupport,
   budgetSetupProblemText,
   rubricSetupProblemText,
+  tradeoffSetupProblemText,
   useLoopHostCapabilities
 } from './adaptive/adaptive-host-support'
 import { AdaptiveAdvancedFields } from './adaptive/AdaptiveAdvancedFields'
@@ -66,7 +68,7 @@ const DEFAULT_CHECK_TIMEOUT_SECONDS = '300'
 
 const LOCAL_HOST: RuntimeClientTarget = { kind: 'local' }
 
-/** The form doesn't show a checkpoint policy, so saving leaves it as it is. */
+/** A checkpoint policy is saved only when trade-offs need another one than the loop has. */
 type EditedKey = Exclude<keyof LoopConfig, 'checkpoints'>
 
 // a setting missing here would be read but never saved, so the type asks for every one
@@ -129,7 +131,7 @@ function draftFromLoop(loop: LoopSnapshot): EditDraft {
     resumeAtLimitReset: config.resumeAtLimitReset,
     ...handoffDraft(config.handoff),
     referee: config.referee?.mode ?? 'off',
-    adaptive: adaptiveDraftFrom(readableGoal(config.adaptive), config.budget)
+    adaptive: adaptiveDraftFrom(readableGoal(config.adaptive), config.budget, config.checkpoints)
   }
 }
 
@@ -293,7 +295,7 @@ function replacesNewerSetting(
 ): boolean {
   return (
     (patch.name !== undefined && live.name !== seen.name) ||
-    CONFIG_KEYS.some(
+    [...CONFIG_KEYS, 'checkpoints' as const].some(
       (key) =>
         Object.hasOwn(patch, key) &&
         !MERGED_KEYS.includes(key) &&
@@ -332,6 +334,12 @@ function editPatch(draft: EditDraft, baseline: LoopSnapshot, live: LoopConfig): 
     if (canonicalJson(next[key]) !== canonicalJson(before[key])) {
       Object.assign(patch, { [key]: overLive[key] ?? null })
     }
+  }
+  if (
+    next.checkpoints &&
+    canonicalJson(next.checkpoints) !== canonicalJson(baseline.config.checkpoints)
+  ) {
+    patch.checkpoints = next.checkpoints
   }
   return patch
 }
@@ -409,6 +417,10 @@ export function LoopEditForm({
     next.adaptive && support.budget
       ? loopBudgetSetupProblem({ config: next, agent: loop.agent }, baseline.config)
       : null
+  const tradeoffProblem = tradeoffSetupProblem({
+    config: next,
+    workspaceKind: isFolderWorkspace ? 'folder' : 'git'
+  })
   const replacesNewer = isValid && replacesNewerSetting(patch, baseline, loop)
   const goalChanged = wasAdaptive && isValid && Boolean(patch.adaptive)
   const canSave =
@@ -417,6 +429,7 @@ export function LoopEditForm({
     !unchanged &&
     rubricProblem === null &&
     budgetProblem === null &&
+    tradeoffProblem === null &&
     !(patch.adaptive && support.blockedReason !== null)
 
   return (
@@ -534,6 +547,9 @@ export function LoopEditForm({
               update={updateGoal}
               idPrefix={idPrefix}
               hostHasBudget={support.budget}
+              hostComparesResults={support.tradeoffs}
+              isFolderWorkspace={isFolderWorkspace}
+              tradeoffProblem={tradeoffProblem && tradeoffSetupProblemText(tradeoffProblem)}
               showCost={showCost}
             />
           ) : null}

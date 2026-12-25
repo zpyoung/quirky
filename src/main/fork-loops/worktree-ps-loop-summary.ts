@@ -34,7 +34,8 @@ export function summarizeWorktreeLoops(
       ...(primary.pauseReason ? { pauseReason: primary.pauseReason } : {}),
       iterationsCompleted: primary.iterationsCompleted,
       ...(maxIterations === undefined ? {} : { maxIterations }),
-      ...(goalStatus === undefined ? {} : { goalStatus })
+      ...(goalStatus === undefined ? {} : { goalStatus }),
+      ...(primary.resultQuestion?.options ? { asksForResult: true as const } : {})
     }
   }
 }

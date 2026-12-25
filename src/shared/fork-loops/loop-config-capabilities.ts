@@ -1,23 +1,27 @@
-import type { AdaptiveLoopConfig } from './adaptive-objective'
+import { tradeoffMetrics, type AdaptiveLoopConfig } from './adaptive-objective'
 import {
   LOOPS_ADAPTIVE_RUNTIME_CAPABILITY,
   LOOPS_BUDGET_RUNTIME_CAPABILITY,
+  LOOPS_CHECKPOINTS_RUNTIME_CAPABILITY,
   LOOPS_HANDOFF_RUNTIME_CAPABILITY,
   LOOPS_REFEREE_RUNTIME_CAPABILITY,
-  LOOPS_RUBRIC_RUNTIME_CAPABILITY
+  LOOPS_RUBRIC_RUNTIME_CAPABILITY,
+  LOOPS_TRADEOFFS_RUNTIME_CAPABILITY
 } from './capability'
 import type { LoopEditPatch } from './loop-types'
 
 export type LoopSettingCapability =
   | typeof LOOPS_ADAPTIVE_RUNTIME_CAPABILITY
   | typeof LOOPS_BUDGET_RUNTIME_CAPABILITY
+  | typeof LOOPS_CHECKPOINTS_RUNTIME_CAPABILITY
   | typeof LOOPS_RUBRIC_RUNTIME_CAPABILITY
+  | typeof LOOPS_TRADEOFFS_RUNTIME_CAPABILITY
   | typeof LOOPS_HANDOFF_RUNTIME_CAPABILITY
   | typeof LOOPS_REFEREE_RUNTIME_CAPABILITY
 
 export type LoopSettingsByCapability = Pick<
   LoopEditPatch,
-  'adaptive' | 'budget' | 'handoff' | 'referee'
+  'adaptive' | 'budget' | 'checkpoints' | 'handoff' | 'referee'
 >
 
 export function hasRubric(adaptive: AdaptiveLoopConfig | null | undefined): boolean {
@@ -37,7 +41,11 @@ export function missingLoopSettingCapability(
   const needed: LoopSettingCapability[] = [
     ...(settings.adaptive === undefined ? [] : [LOOPS_ADAPTIVE_RUNTIME_CAPABILITY]),
     ...(settings.budget === undefined ? [] : [LOOPS_BUDGET_RUNTIME_CAPABILITY]),
+    ...(settings.checkpoints === undefined ? [] : [LOOPS_CHECKPOINTS_RUNTIME_CAPABILITY]),
     ...(hasRubric(settings.adaptive) ? [LOOPS_RUBRIC_RUNTIME_CAPABILITY] : []),
+    ...(tradeoffMetrics(settings.adaptive?.objective).length > 0
+      ? [LOOPS_TRADEOFFS_RUNTIME_CAPABILITY]
+      : []),
     ...(settings.handoff === undefined ? [] : [LOOPS_HANDOFF_RUNTIME_CAPABILITY]),
     ...(settings.referee === undefined ? [] : [LOOPS_REFEREE_RUNTIME_CAPABILITY])
   ]

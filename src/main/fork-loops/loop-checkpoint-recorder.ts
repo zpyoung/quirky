@@ -19,14 +19,7 @@ export type LoopCheckpointRecording = {
   restores: LoopRestores
   store: Pick<
     LoopCheckpointStore,
-    | 'get'
-    | 'openStep'
-    | 'closeStep'
-    | 'dropStep'
-    | 'addEffect'
-    | 'withdraw'
-    | 'listRestores'
-    | 'listEffects'
+    'get' | 'openStep' | 'closeStep' | 'dropStep' | 'addEffect' | 'listRestores' | 'listEffects'
   >
   writers: LoopWorkspaceWriters
 }
@@ -150,7 +143,7 @@ export class LoopCheckpointRecorder {
     stands(): boolean
   }): Promise<CheckpointDecision> {
     const { loop, input, action, explanation, iteration, workspaceInput } = args
-    const { checkpoints, store } = this.deps.checkpoints
+    const { checkpoints } = this.deps.checkpoints
     const policy = loop.config.checkpoints
     const { scope } = explanation
     if (!policy || scope === null || action.kind === 'observe') {
@@ -164,6 +157,9 @@ export class LoopCheckpointRecorder {
       iteration,
       input: workspaceInput,
       explanation,
+      observations: (input.adaptive?.observations ?? []).filter(({ seq }) =>
+        explanation.evidence.includes(seq)
+      ),
       protectedPathHits,
       uncheckedAttempt: hasUncheckedAttempt(input)
     }
@@ -199,7 +195,7 @@ export class LoopCheckpointRecorder {
       if (!restored || !latest || !(await checkpoints.sameFiles(loop, restored, latest))) {
         return { kind: 'proceed' }
       }
-      store.withdraw(this.loopId, verdict.checkpoint, 'its result was not reproduced')
+      checkpoints.withdraw(this.loopId, verdict.checkpoint, 'its result was not reproduced')
       return {
         kind: 'pause',
         detail: `checkpoint ${verdict.checkpoint} was restored, but its result was not reproduced; it no longer counts as the best`
@@ -211,7 +207,9 @@ export class LoopCheckpointRecorder {
     }
     return this.goBackTo(loop, best, {
       worse: `${verdict.worseIterations} iteration(s) ended worse than ${nameOf(best)}`,
-      askAfter: policy.recovery === 'ask' ? { iteration } : null,
+      // going back by itself could undo the result the owner chose
+      askAfter:
+        policy.recovery === 'ask' || checkpoints.hasChoice(this.loopId) ? { iteration } : null,
       stands: args.stands
     })
   }
@@ -266,12 +264,13 @@ export class LoopCheckpointRecorder {
       }
       return { kind: 'pause', detail: `${worse}; restore it, or resume to keep the current files` }
     }
+    const mayGoBack = (): boolean => stands() && !checkpoints.hasChoice(this.loopId)
     const restore = await restores.restore(this.loopId, {
       trigger: 'automatic',
-      stands,
+      stands: mayGoBack,
       reference: checkpoints.referenceTo(loop, best)
     })
-    if (restore.state !== 'applied' && !stands()) {
+    if (restore.state !== 'applied' && !mayGoBack()) {
       return { kind: 'overtaken' }
     }
     return restore.state === 'applied'

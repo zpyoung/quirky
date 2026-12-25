@@ -555,7 +555,8 @@ export class LoopService {
       driver: this.drivers.get(loop.id),
       warnings,
       ...(ownerDecisions ? { ownerDecisions } : {}),
-      ...(budget ? { budget } : {})
+      ...(budget ? { budget } : {}),
+      resultQuestion: this.deps.driverDeps.checkpoints?.checkpoints.openChoice(loop)
     })
   }
 }

@@ -1,4 +1,5 @@
-import type { AdaptiveLoopConfig } from './adaptive-objective'
+import { median } from './adaptive-evidence-groups'
+import { tradeoffMetrics, type AdaptiveLoopConfig, type TradeoffMetric } from './adaptive-objective'
 import type {
   LoopObservation,
   ObjectiveExplanation,
@@ -11,7 +12,25 @@ import { withoutMetCriteria } from './loop-rubric-feedback'
 function labelsById(adaptive: AdaptiveLoopConfig): Map<string, string | undefined> {
   const { objective } = adaptive
   const signals = objective.kind === 'complete' ? objective.signals : []
-  return new Map([...signals, ...(adaptive.constraints ?? [])].map(({ id, label }) => [id, label]))
+  return new Map(
+    [...signals, ...tradeoffMetrics(objective), ...(adaptive.constraints ?? [])].map(
+      ({ id, label }) => [id, label]
+    )
+  )
+}
+
+function tradeoffLine(metric: TradeoffMetric, observations: readonly LoopObservation[]): string {
+  const { id, label = 'another value', unit, direction, limit } = metric
+  const readings = observations.flatMap(({ signalId, value }) =>
+    signalId === id && value.kind === 'reading' ? [value.value] : []
+  )
+  const isHigherBetter = direction === 'increase'
+  const terms = [
+    `${isHigherBetter ? 'higher' : 'lower'} is better`,
+    ...(limit === undefined ? [] : [`at ${isHigherBetter ? 'least' : 'most'} ${limit} ${unit}`])
+  ].join(', ')
+  const value = readings.length === 0 ? 'unknown' : `${median(readings)} ${unit}`
+  return `Also measured: ${label} ${value} (${terms}).`
 }
 
 function unmetLines(
@@ -41,7 +60,8 @@ function unmetLines(
 /** The objective itself, with the host's readings; empty when the task text already says it all. */
 export function describeObjectiveGoal(
   { objective }: AdaptiveLoopConfig,
-  explanation: ObjectiveExplanation
+  explanation: ObjectiveExplanation,
+  observations: readonly LoopObservation[]
 ): string[] {
   if (objective.kind === 'complete') {
     return []
@@ -53,7 +73,8 @@ export function describeObjectiveGoal(
   return [
     objective.kind === 'improve'
       ? `Goal: ${objective.direction} ${name}. Baseline ${show(explanation.baseline)}, best ${show(explanation.best)}, latest ${show(explanation.current)}${objective.target === undefined ? '' : `, target ${objective.target} ${metric.unit}`}.`
-      : `Goal: bring ${name} back to its healthy range. Latest ${show(explanation.current)}.`
+      : `Goal: bring ${name} back to its healthy range. Latest ${show(explanation.current)}.`,
+    ...tradeoffMetrics(objective).map((tradeoff) => tradeoffLine(tradeoff, observations))
   ]
 }
 

@@ -6,6 +6,7 @@ import { LOOP_DECISION_COMMAND_SPECS } from './decision-commands'
 import { LOOP_HANDOFF_EDIT_FLAGS, LOOP_HANDOFF_FLAGS } from './handoff-flags'
 import { LOOP_REFEREE_EDIT_FLAGS, LOOP_REFEREE_FLAGS } from './referee-flags'
 import { LOOP_RUBRIC_FLAGS } from './rubric-options'
+import { LOOP_TRADEOFF_FLAGS } from './tradeoff-options'
 
 const CREATE_FLAGS = [
   'worktree',
@@ -34,13 +35,15 @@ const CREATE_FLAGS = [
   'resume-at-reset',
   ...LOOP_GOAL_VALUE_FLAGS,
   ...LOOP_BUDGET_FLAGS.filter((flag) => !flag.startsWith('no-')),
-  ...LOOP_RUBRIC_FLAGS.filter((flag) => !flag.startsWith('no-'))
+  ...LOOP_RUBRIC_FLAGS.filter((flag) => !flag.startsWith('no-')),
+  ...LOOP_TRADEOFF_FLAGS.filter((flag) => !flag.startsWith('no-')),
+  'keep-output'
 ]
 
 const GOAL_USAGE =
-  '[--objective complete|improve|maintain] [--metric <command>] [--unit <unit>] [--better higher|lower] [--min-change <n>] [--target <n>] [--healthy-min <n>] [--healthy-max <n>] [--sample-every <minutes>] [--constraint <command>]... [--rubric-file <path>] [--objective-file <path|->] [--require-limit cost|time]... [--max-resets <n>] [--max-concurrency <n>] [--reserve-cost <usd>] [--reserve-minutes <n>]'
+  '[--objective complete|improve|maintain] [--metric <command>] [--unit <unit>] [--better higher|lower] [--min-change <n>] [--target <n>] [--healthy-min <n>] [--healthy-max <n>] [--sample-every <minutes>] [--constraint <command>]... [--rubric-file <path>] [--tradeoffs-file <path>] [--keep-output <path>]... [--objective-file <path|->] [--require-limit cost|time]... [--max-resets <n>] [--max-concurrency <n>] [--reserve-cost <usd>] [--reserve-minutes <n>]'
 
-const GOAL_SWITCHES = [...LOOP_GOAL_EDIT_SWITCHES, 'no-budget', 'no-rubric']
+const GOAL_SWITCHES = [...LOOP_GOAL_EDIT_SWITCHES, 'no-budget', 'no-rubric', 'no-tradeoffs']
 
 const EDIT_CLEAR_FLAGS = [
   'no-check',
@@ -72,6 +75,7 @@ export const LOOP_COMMAND_SPECS: CommandSpec[] = [
       'protected-path',
       'constraint',
       'require-limit',
+      'keep-output',
       'handoff-file'
     ],
     notes: [
@@ -85,6 +89,8 @@ export const LOOP_COMMAND_SPECS: CommandSpec[] = [
       '--referee advise records after each iteration whether the approach still pays off; act also lets the loop follow that advice. It needs --objective or --objective-file.',
       '--constraint is a command that must also pass. A result that breaks one never counts.',
       '--rubric-file is a JSON rubric for a separate reviewer model. For complete, the result must pass it. For improve, it also compares each version with the best earlier one, without replacing the metric.',
+      '--tradeoffs-file is JSON that names other numbers an improve goal measures. The loop then keeps every result that does best on some mix of them, and asks which one you prefer unless the file has an order.',
+      '--keep-output names a file or folder to save with each result when git does not hold it. A folder workspace needs it for trade-offs.',
       '--objective-file takes the JSON at .result.config.adaptive of `quirky loop show --json`, or - for stdin.'
     ],
     examples: [
@@ -154,11 +160,17 @@ export const LOOP_COMMAND_SPECS: CommandSpec[] = [
     summary: 'Change a loop prompt, done signal, caps, or options',
     usage:
       'quirky loop edit <loopId> [--name <name>] [--prompt <text>] [--repeat-queue] [--every <minutes>] [--anchor from-end|wall-clock] [--session fresh|continue] [--handoff continue|handoff|evidence-only|clean|adaptive] [--handoff-file <path>]... [--handoff-checkpoint <checkpoint>] [--no-handoff] [--referee advise|act] [--no-referee] [--check <command>] [--check-timeout <seconds>] [--check-when every-iteration|on-claim] [--evaluator <condition>] [--max-iterations <n>] [--max-minutes <n>] [--max-cost <usd>] [--no-progress] [--protected-path <glob>]... [--no-check] [--no-evaluator] [--no-max-iterations] [--no-max-minutes] [--no-max-cost] [--no-protected-paths] [--checkpoint-commits] [--ask-before-next] [--resume-at-reset] ' +
-      `${GOAL_USAGE} [--standard] [--no-target] [--no-constraints] [--no-budget] [--no-rubric] [--json]`,
+      `${GOAL_USAGE} [--standard] [--no-target] [--no-constraints] [--no-budget] [--no-rubric] [--no-tradeoffs] [--json]`,
     allowedFlags: [...GLOBAL_FLAGS, 'loop-id', ...EDIT_FLAGS],
     booleanFlags: [...GOAL_SWITCHES, 'no-handoff', 'no-referee'],
     positionalArgs: ['loop-id'],
-    repeatableFlags: ['protected-path', 'constraint', 'require-limit', 'handoff-file'],
+    repeatableFlags: [
+      'protected-path',
+      'constraint',
+      'require-limit',
+      'keep-output',
+      'handoff-file'
+    ],
     notes: [
       'Only the flags you pass change; everything else keeps its current value. Changes apply from the next iteration.',
       'Put the loop id before any boolean flag so the id is not read as the flag value.',

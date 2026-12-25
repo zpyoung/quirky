@@ -1,0 +1,332 @@
+import { useId, useState } from 'react'
+import { Button } from '@/components/ui/button'
+import { Checkbox } from '@/components/ui/checkbox'
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle
+} from '@/components/ui/dialog'
+import { translate } from '@/i18n/i18n'
+import type {
+  LoopRestorePreview,
+  LoopRestoreRecord,
+  RestoreFile
+} from '../../../../shared/fork-loops/loop-checkpoint'
+import type { LoopHost } from '../loop-host'
+import { loopHostApi } from '../loop-host-api'
+import { useLoopHostRead } from './use-loop-host-read'
+
+function changeText(change: NonNullable<RestoreFile['change']>): string {
+  switch (change) {
+    case 'replace':
+      return translate('fork.loops.adaptive.restore.change.replace', 'Replace')
+    case 'create':
+      return translate('fork.loops.adaptive.restore.change.create', 'Create')
+    case 'remove':
+      return translate('fork.loops.adaptive.restore.change.remove', 'Remove')
+  }
+}
+
+function ownerText(owner: RestoreFile['owner']): string {
+  switch (owner) {
+    case 'loop':
+      return translate('fork.loops.adaptive.restore.owner.loop', 'Changed by the loop')
+    case 'other':
+      return translate('fork.loops.adaptive.restore.owner.other', 'Changed by someone else')
+    case 'mixed':
+      return translate(
+        'fork.loops.adaptive.restore.owner.mixed',
+        'Changed by the loop and someone else'
+      )
+    case 'unknown':
+      return translate('fork.loops.adaptive.restore.owner.unknown', 'Not known who changed it')
+  }
+}
+
+function FileRow({
+  file: { path, change, owner, state, reason },
+  checked,
+  disabled,
+  onCheckedChange
+}: {
+  file: RestoreFile
+  checked: boolean
+  disabled: boolean
+  onCheckedChange: (checked: boolean) => void
+}): React.JSX.Element {
+  const id = useId()
+  return (
+    <li className="flex items-start gap-2 text-xs">
+      <Checkbox
+        id={id}
+        checked={checked}
+        disabled={disabled || state === 'blocked'}
+        onCheckedChange={(next) => onCheckedChange(next === true)}
+      />
+      <label htmlFor={id} className="min-w-0 flex-1 space-y-0.5">
+        <span className="block font-mono break-all">{path}</span>
+        <span className="block text-muted-foreground">
+          {[...(change === null ? [] : [changeText(change)]), ownerText(owner)].join(' · ')}
+        </span>
+        {reason === null ? null : (
+          <span className="block break-words text-status-warning-foreground">{reason}</span>
+        )}
+      </label>
+    </li>
+  )
+}
+
+function PreviewDetails({ preview }: { preview: LoopRestorePreview }): React.JSX.Element {
+  const { diff, diffTruncated, effects, recovery } = preview
+  const diffLabel = translate('fork.loops.adaptive.restore.diff', 'What changes')
+  return (
+    <>
+      {recovery.reasons.length === 0 ? null : (
+        <div className="space-y-0.5 text-xs text-status-warning-foreground">
+          <p>{translate('fork.loops.adaptive.restore.notSaved', 'Not everything was saved')}</p>
+          <ul className="list-disc pl-4">
+            {recovery.reasons.map((reason) => (
+              <li key={reason} className="break-words">
+                {reason}
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+      {effects.length === 0 ? null : (
+        <div className="space-y-0.5 text-xs text-status-warning-foreground">
+          <p>
+            {translate('fork.loops.adaptive.restore.cannotUndo', 'Not undone by restoring files')}
+          </p>
+          <ul className="list-disc pl-4">
+            {effects.map(({ seq, description }) => (
+              <li key={seq} className="break-words">
+                {description}
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+      {diff === '' ? null : (
+        <div className="space-y-1">
+          <h4 className="text-xs text-muted-foreground">{diffLabel}</h4>
+          <pre
+            tabIndex={0}
+            aria-label={diffLabel}
+            className="scrollbar-sleek max-h-48 overflow-auto rounded-md bg-muted p-2 font-mono text-[11px] break-all whitespace-pre-wrap"
+          >
+            {diff}
+          </pre>
+          {diffTruncated ? (
+            <p className="text-xs text-muted-foreground">
+              {translate('fork.loops.adaptive.restore.diffTruncated', 'The rest is not shown.')}
+            </p>
+          ) : null}
+        </div>
+      )}
+    </>
+  )
+}
+
+function restoredText(count: number): string {
+  return count === 1
+    ? translate('fork.loops.adaptive.restore.applied_one', 'Restored 1 file.')
+    : translate('fork.loops.adaptive.restore.applied_other', 'Restored {{count}} files.', { count })
+}
+
+function unrestoredText({ state, reason, differs }: LoopRestoreRecord): string {
+  const outcome =
+    state === 'rolled-back'
+      ? translate(
+          'fork.loops.adaptive.restore.rolledBack',
+          'Restored nothing and put every file back.'
+        )
+      : state === 'conflict'
+        ? translate('fork.loops.adaptive.restore.conflict', 'Restored nothing.')
+        : translate('fork.loops.adaptive.restore.unfinished', "The restore hasn't finished.")
+  return [
+    outcome,
+    ...(reason === null ? [] : [reason]),
+    ...(differs.length === 0
+      ? []
+      : [
+          translate('fork.loops.adaptive.restore.differs', 'Left as they are now: {{files}}.', {
+            files: differs.join(', ')
+          })
+        ])
+  ].join(' ')
+}
+
+type Outcome = { kind: 'record'; record: LoopRestoreRecord } | { kind: 'failed'; message: string }
+
+/** Shows what restoring a checkpoint would do, then does it for the files that are ticked. */
+export function LoopRestoreDialog({
+  loopId,
+  checkpoint,
+  host,
+  onRestored,
+  onClose
+}: {
+  loopId: string
+  checkpoint: number
+  host: LoopHost
+  /** Called once the host answered, because even a refused restore can change what it lists. */
+  onRestored: () => void
+  onClose: () => void
+}): React.JSX.Element {
+  const [round, setRound] = useState(0)
+  /** Files ticked against their default, by path. */
+  const [ticked, setTicked] = useState<ReadonlyMap<string, boolean>>(new Map())
+  const [sending, setSending] = useState(false)
+  const [outcome, setOutcome] = useState<Outcome | null>(null)
+  const { status, data: preview } = useLoopHostRead(
+    host,
+    `${loopId}:${checkpoint}:${round}`,
+    (api) => api.previewRestore(loopId, checkpoint)
+  )
+  const isChecked = ({ path, state }: RestoreFile): boolean =>
+    state !== 'blocked' && (ticked.get(path) ?? state === 'ready')
+  const selected = preview?.files.filter(isChecked) ?? []
+  const isRestored = outcome?.kind === 'record' && outcome.record.state === 'applied'
+  const canApply = status === 'ready' && outcome === null && host.blocked === null
+
+  const apply = async (): Promise<void> => {
+    if (!preview || !host.target) {
+      return
+    }
+    setSending(true)
+    try {
+      const record = await loopHostApi(host.target).applyRestore(loopId, {
+        checkpoint,
+        token: preview.token,
+        paths: selected.map(({ path }) => path),
+        ...(selected.some(({ state }) => state !== 'ready') ? { includeNotOwned: true } : {})
+      })
+      setOutcome({ kind: 'record', record })
+    } catch (caught) {
+      setOutcome({
+        kind: 'failed',
+        message:
+          caught instanceof Error && caught.message
+            ? caught.message
+            : translate('fork.loops.rail.actionFailed', 'That did not go through. Try again.')
+      })
+    } finally {
+      setSending(false)
+      onRestored()
+    }
+  }
+  const previewAgain = (): void => {
+    setOutcome(null)
+    setTicked(new Map())
+    setRound((count) => count + 1)
+  }
+
+  return (
+    <Dialog
+      open
+      onOpenChange={(isOpen) => {
+        if (!isOpen && !sending) {
+          onClose()
+        }
+      }}
+    >
+      <DialogContent className="max-w-lg">
+        <DialogHeader>
+          <DialogTitle>
+            {translate('fork.loops.adaptive.restore.title', 'Restore checkpoint {{checkpoint}}', {
+              checkpoint
+            })}
+          </DialogTitle>
+          <DialogDescription>
+            {translate(
+              'fork.loops.adaptive.restore.description',
+              'Nothing changes until you restore. Files that the loop did not change are not ticked.'
+            )}
+          </DialogDescription>
+        </DialogHeader>
+        <div className="scrollbar-sleek max-h-[60vh] space-y-3 overflow-y-auto">
+          {status === 'loading' ? (
+            <p role="status" className="text-xs text-muted-foreground">
+              {translate('fork.loops.adaptive.read.loading', 'Loading…')}
+            </p>
+          ) : null}
+          {status === 'failed' ? (
+            <p role="alert" className="text-xs text-destructive">
+              {translate('fork.loops.adaptive.read.failed', 'Could not load this from the host.')}
+            </p>
+          ) : null}
+          {outcome === null ? null : outcome.kind === 'failed' ? (
+            <p role="alert" className="text-xs break-words text-destructive">
+              {outcome.message}
+            </p>
+          ) : isRestored ? (
+            <p role="status" className="text-xs">
+              {restoredText(outcome.record.files.length)}
+            </p>
+          ) : (
+            <p role="alert" className="text-xs break-words text-destructive">
+              {unrestoredText(outcome.record)}
+            </p>
+          )}
+          {canApply && preview ? (
+            <>
+              {preview.files.length === 0 ? (
+                <p className="text-xs text-muted-foreground">
+                  {translate('fork.loops.adaptive.restore.nothing', 'These files already match.')}
+                </p>
+              ) : (
+                <ul className="space-y-2">
+                  {preview.files.map((file) => (
+                    <FileRow
+                      key={file.path}
+                      file={file}
+                      checked={isChecked(file)}
+                      disabled={sending}
+                      onCheckedChange={(checked) =>
+                        setTicked(new Map(ticked).set(file.path, checked))
+                      }
+                    />
+                  ))}
+                </ul>
+              )}
+              <PreviewDetails preview={preview} />
+            </>
+          ) : null}
+        </div>
+        <DialogFooter>
+          <Button type="button" variant="outline" size="sm" disabled={sending} onClick={onClose}>
+            {outcome === null
+              ? translate('fork.loops.status.close.cancel', 'Cancel')
+              : translate('fork.loops.adaptive.restore.close', 'Close')}
+          </Button>
+          {(outcome !== null && !isRestored) || status === 'failed' ? (
+            <Button type="button" size="sm" onClick={previewAgain}>
+              {translate('fork.loops.adaptive.restore.again', 'Preview again')}
+            </Button>
+          ) : null}
+          {canApply && preview && preview.files.length > 0 ? (
+            <Button
+              type="button"
+              variant={
+                selected.some(({ change }) => change === 'remove') ? 'destructive' : 'default'
+              }
+              size="sm"
+              disabled={sending || selected.length === 0}
+              onClick={() => void apply()}
+            >
+              {selected.length === 1
+                ? translate('fork.loops.adaptive.restore.apply_one', 'Restore 1 file')
+                : translate('fork.loops.adaptive.restore.apply_other', 'Restore {{count}} files', {
+                    count: selected.length
+                  })}
+            </Button>
+          ) : null}
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  )
+}

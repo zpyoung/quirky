@@ -11,6 +11,7 @@ import {
   staleReferenceReason,
   type LoopAttempt
 } from '../../shared/fork-loops/loop-checkpoint'
+import type { ProgressVerdict } from '../../shared/fork-loops/adaptive-observation'
 import type { LoopHandoffConfig } from '../../shared/fork-loops/loop-handoff'
 import { loopHandoffRule } from '../../shared/fork-loops/loop-handoff-rule'
 import { errorMessage, resolvePane } from './loop-agent-session'
@@ -121,10 +122,7 @@ export class LoopIterationHandoff {
         queueClaim:
           deps.store.listIterations(ctx.loop.id).find((row) => isSameAttempt(row, ctx))
             ?.queueClaim ?? null,
-        progress:
-          ctx.loop.config.adaptive === undefined
-            ? null
-            : (deps.store.listDecisions(ctx.loop.id, 1).at(-1)?.explanation.progress ?? null)
+        progress: last ? this.progressAfter(last) : null
       }),
       recommendation: deps.handoffs.advice?.(ctx.loop.id) ?? null
     })
@@ -240,6 +238,17 @@ export class LoopIterationHandoff {
       throw new Error('This handoff was not prepared')
     }
     this.save({ ...this.record, ...patch })
+  }
+
+  private progressAfter(last: StoredIteration): ProgressVerdict | null {
+    const { loop } = this.ctx
+    if (loop.config.adaptive === undefined) {
+      return null
+    }
+    const compared = this.deps.checkpoints?.checkpoints.comparedProgress(loop)
+    return compared
+      ? compared.after(last)
+      : (this.deps.store.listDecisions(loop.id, 1).at(-1)?.explanation.progress ?? null)
   }
 
   /** Earlier attempts at this iteration never settled, so a new session still needs their notes. */

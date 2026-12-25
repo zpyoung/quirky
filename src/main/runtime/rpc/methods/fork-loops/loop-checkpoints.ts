@@ -3,6 +3,7 @@ import { loopCallerOf } from '../../../../fork-loops/loop-caller'
 import { defineMethod } from '../../core'
 import {
   LoopApplyRestoreParamsSchema,
+  LoopChooseCheckpointParamsSchema,
   LoopExportCheckpointParamsSchema,
   LoopPreviewRestoreParamsSchema,
   LoopRecordEffectParamsSchema
@@ -17,6 +18,15 @@ export const LOOP_CHECKPOINT_METHODS = [
     permission: 'workspace',
     params: LoopTargetParamsSchema,
     handler: ({ loopId }, { runtime }) => requireLoopService(runtime).checkpoints().list(loopId)
+  }),
+  defineMethod({
+    name: LOOP_CHECKPOINT_CHANNELS.choose,
+    permission: 'workspace',
+    params: LoopChooseCheckpointParamsSchema,
+    handler: ({ loopId, checkpoint }, context) =>
+      requireLoopService(context.runtime)
+        .checkpoints()
+        .choose(loopId, checkpoint, loopCallerOf(context))
   }),
   defineMethod({
     name: LOOP_CHECKPOINT_CHANNELS.preview,

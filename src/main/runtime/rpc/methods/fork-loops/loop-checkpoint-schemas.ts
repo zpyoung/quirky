@@ -7,6 +7,11 @@ const LoopCheckpointTargetSchema = z
 export const LoopPreviewRestoreParamsSchema = LoopCheckpointTargetSchema
 export const LoopExportCheckpointParamsSchema = LoopCheckpointTargetSchema
 
+/** Null clears an earlier choice. */
+export const LoopChooseCheckpointParamsSchema = LoopCheckpointTargetSchema.extend({
+  checkpoint: LoopCheckpointTargetSchema.shape.checkpoint.nullable()
+}).strict()
+
 export const LoopApplyRestoreParamsSchema = LoopCheckpointTargetSchema.extend({
   token: z.string().min(1),
   paths: z.array(z.string().min(1)).min(1).max(5000),
