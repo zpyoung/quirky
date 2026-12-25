@@ -36,6 +36,11 @@ export class HarnessRunTurns {
     return turnId
   }
 
+  /** The same, but undefined for a run too old to be remembered. */
+  async rememberedTurnOf(run: number, signal: AbortSignal): Promise<string | null | undefined> {
+    return run <= this.count - REMEMBERED_RUNS ? undefined : this.turnOf(run, signal)
+  }
+
   private nextRun(signal: AbortSignal): Promise<void> {
     return new Promise((resolve, reject) => {
       const stop = (): void => {

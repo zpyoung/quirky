@@ -29,6 +29,7 @@ export function defineHarnessModule(module) {
 function processState() {
   const key = Symbol.for('quirky.harness-bridge.v1')
   process[key] ??= { socketPath: undefined, runs: 0, reports: new Map(), answers: new Map() }
+  process[key].kept ??= new Map()
   return process[key]
 }
 
@@ -375,16 +376,24 @@ export function harnessExtension(modules) {
         quietly(() =>
           start({
             on: (name, listener) =>
-              pi.on(name, (event) => {
+              pi.on(name, (event, context) => {
                 if (link.isOn(id)) {
-                  quietly(() => listener(event))
+                  quietly(() => listener(event, context))
                 }
               }),
+            runs: () => state.runs,
+            toolNames: () => pi.getAllTools().map((tool) => tool.name),
             onConnected: (listener) => link.connected.get(id).push(listener),
             onTurnedOff: (listener) => link.turnedOff.get(id).push(listener),
             onCommand: (name, run) => link.commands.get(id).set(name, run),
             request: (name, params, options) => link.request(id, name, params, options),
             report: (name, payload) => link.report(id, name, payload),
+            keep: (create) => {
+              if (!state.kept.has(id)) {
+                state.kept.set(id, create())
+              }
+              return state.kept.get(id)
+            },
             showStatus: (text) => link.setStatus(`quirky:${id}`, text)
           })
         )

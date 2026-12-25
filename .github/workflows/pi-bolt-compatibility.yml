@@ -15,7 +15,9 @@ on:
       - 'src/main/plugins/plugin-approval*.ts'
       - 'src/main/plugins/plugin-discovery.ts'
       - 'src/main/runtime/structured-agent-declared-*.ts'
+      - 'src/main/trajectory-capture/**'
       - 'src/packages/plugin-sdk/harness-bridge.*'
+      - 'src/packages/plugin-sdk/trajectory*'
       - 'src/shared/harness-bridge/**'
       - 'src/shared/pi-bolt-harness-compatibility.ts'
       - 'src/shared/plugins/plugin-a*.ts'
@@ -83,6 +85,12 @@ jobs:
           set -o pipefail
           node config/scripts/pi-bolt-probe/run-harness-bridge-checks.mjs \
             "$RUNNER_TEMP/pi-bolt/pi-bolt-$PLATFORM/pi" released-quirky | tee -a "$RUNNER_TEMP/summary.txt"
+      - name: Trace chats of the program with the gate closed, then with an in-memory consumer
+        if: ${{ !cancelled() }}
+        run: |
+          set -o pipefail
+          node config/scripts/pi-bolt-probe/run-trajectory-checks.mjs \
+            "$RUNNER_TEMP/pi-bolt/pi-bolt-$PLATFORM/pi" | tee -a "$RUNNER_TEMP/summary.txt"
       - name: Show the result of every check
         if: ${{ !cancelled() }}
         run: |

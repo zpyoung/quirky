@@ -1,7 +1,40 @@
 // What an agent extension uses to talk to the Quirky that runs the chat. Quirky holds everything
 // that must last: the switches, the stored reports and the commands nobody has answered.
 
+import type { Known, TrajectoryUnknown } from './trajectory.js'
+
 export type RunTotals = { runs: number; toolCalls: number; toolFailures: number }
+
+/** One sanitized observation of the agent's work, which Quirky turns into a trajectory event. */
+export type TrajectoryFact = {
+  /** Names the fact within its session, the same however often it is sent. */
+  name: string
+  revision: number
+  sequence: number
+  observedAt: string
+  /** The agent run it belongs to, or null outside any run. */
+  run: number | null
+  branch: Known<string>
+  actor: 'agent' | 'unknown'
+  span: string
+  parentSpan: Known<string | null>
+  missing: string[]
+  /** The event's own fields, as `TrajectoryBody` defines them. */
+  body: Record<string, unknown>
+  /** What a tool call's event has no field for. */
+  tool?: { input?: string | TrajectoryUnknown; errorClass?: TrajectoryToolErrorClass }
+}
+
+export type TrajectoryToolErrorClass =
+  | 'blocked'
+  | 'invalid_input'
+  | 'unknown_tool'
+  | 'nonzero_exit'
+  | 'timeout'
+  | 'cancelled'
+  | 'not_found'
+  | 'permission_denied'
+  | 'other'
 
 /** The modules Quirky knows and what each one may say. A new module gets an entry here. */
 export type HarnessModuleMessages = {
@@ -10,13 +43,51 @@ export type HarnessModuleMessages = {
     events: { 'run-finished': { toolCalls: number; toolFailures: number; durationMs: number } }
     commands: { 'show-totals': { params: RunTotals; result: { shown: boolean } } }
   }
+  trajectory: {
+    requests: {
+      /** Asked before anything is observed. */
+      collection: {
+        params: Record<string, never>
+        result: { open: false } | { open: true; fingerprintKey: string }
+      }
+      capture: {
+        /** `key` is the `trajectoryKeyDigest` of the key the facts were made with. Once Quirky has
+         *  another, the answer is `open: false`, and `collection` gives the new one. */
+        params: { epoch: string; key: string; lost: number; facts: TrajectoryFact[] }
+        result: { open: false } | { open: true; lost: number }
+      }
+    }
+    events: Record<never, never>
+    commands: Record<never, never>
+  }
 }
 
 /** The Pi events a module may listen to, with the fields it may rely on. */
 export type PiHookEvents = {
   agent_start: object
-  agent_settled: object
-  tool_execution_end: { toolCallId: string; toolName: string; isError: boolean }
+  agent_settled: { aborted?: boolean }
+  tool_execution_start: PiToolCall & { args?: unknown }
+  tool_execution_update: PiToolCall
+  tool_execution_end: PiToolCall & { isError: boolean; result?: unknown; durationMs?: number }
+  message_start: { message: object }
+  message_update: { message: object }
+  message_end: { message: object }
+  session_tree: object
+  session_compact: { compactionEntry: object; reason?: string }
+  session_compact_failed: { reason?: string; aborted?: boolean }
+}
+
+/** `parentToolCallId` is set when another tool made the call. */
+export type PiToolCall = { toolCallId: string; toolName: string; parentToolCallId?: string }
+
+/** The parts of Pi's own context a listener may read. */
+export type PiHookContext = {
+  signal?: AbortSignal
+  sessionManager: {
+    getLeafId(): string | null
+    getEntry(id: string): { id: string; parentId: string | null } | undefined
+    getEntries(): readonly { id: string; parentId: string | null }[]
+  }
 }
 
 /** `code` is what Quirky answered, such as `module-off`, `expired` or `disconnected`. */
@@ -29,8 +100,12 @@ export type HarnessModuleBridge<Id extends keyof HarnessModuleMessages> = {
   /** Listens to Pi while the module is on. A listener that throws never reaches Pi. */
   on<Name extends keyof PiHookEvents>(
     name: Name,
-    listener: (event: PiHookEvents[Name]) => void
+    listener: (event: PiHookEvents[Name], context: PiHookContext) => void
   ): void
+  /** Pi's agent runs so far, counted as Quirky counts them; the current one has this number. */
+  runs(): number
+  /** The names of the tools Pi has registered. */
+  toolNames(): string[]
   /** Runs each time Quirky connects and the module is on, a reload included, and when a person
    *  turns the module back on. */
   onConnected(listener: () => void | Promise<void>): void
@@ -60,6 +135,8 @@ export type HarnessModuleBridge<Id extends keyof HarnessModuleMessages> = {
     name: Name,
     payload: HarnessModuleMessages[Id]['events'][Name]
   ): void
+  /** The module's one object that outlives a reload of the extension, made on first use. */
+  keep<State>(create: () => State): State
   /** A line in the chat's status strip; null clears it. Showing one sends Quirky no message. */
   showStatus(text: string | null): void
 }

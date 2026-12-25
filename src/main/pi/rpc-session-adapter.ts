@@ -150,15 +150,16 @@ export class PiRpcSessionAdapter implements StructuredAgentSessionAdapter {
   private async prepareHarness(
     { identity }: StructuredAgentSessionAcquireInput,
     generation: string,
-    { harness: plan }: PiRpcResolvedLaunch
+    lineage: PiRpcResolvedLaunch
   ): Promise<HarnessSession | null> {
+    const { harness: plan } = lineage
     const { harnessRecords: records, logger } = this.deps
     if (!plan || !records) {
       return null
     }
     const { hostId: host, workspaceId: workspace, sessionId: session } = identity
     const scope = { host, workspace, session, generation }
-    return HarnessSession.prepare({ plan, scope, agentName: this.name, records, logger })
+    return HarnessSession.prepare({ plan, scope, agentName: this.name, lineage, records, logger })
   }
 
   open: NonNullable<StructuredAgentSessionAdapter['open']> = async (input) => {

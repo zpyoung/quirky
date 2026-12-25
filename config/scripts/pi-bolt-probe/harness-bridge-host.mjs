@@ -51,7 +51,7 @@ export { AgentJournalRenderItemSchema } from './src/shared/agent-session-journal
 `
 
 /** Code from the Quirky source in `resolveDir` as one module, written to `outfile`. */
-async function loadQuirky(contents, resolveDir, outfile) {
+async function loadQuirky(contents, resolveDir, outfile, plugins = []) {
   await build({
     stdin: { contents, resolveDir, loader: 'ts' },
     nodePaths: [path.join(ROOT, 'node_modules')],
@@ -63,13 +63,15 @@ async function loadQuirky(contents, resolveDir, outfile) {
     target: 'node22',
     external: ['electron'],
     logLevel: 'error',
+    plugins,
     outfile
   })
   return createRequire(import.meta.url)(outfile)
 }
 
-/** The host's own code, built in `folder`. */
-export const loadHost = (folder) => loadQuirky(HOST_SOURCE, ROOT, path.join(folder, 'host.cjs'))
+/** The host's own code, built in `folder`. A check can swap a file of it with `plugins`. */
+export const loadHost = (folder, plugins) =>
+  loadQuirky(HOST_SOURCE, ROOT, path.join(folder, 'host.cjs'), plugins)
 
 /** An older release of Quirky from its unpacked source: its code, version and Pi-Bolt manifest. */
 export async function loadReleasedQuirky(source, folder) {
@@ -105,7 +107,13 @@ export async function buildExtension(source) {
     ...(source
       ? { stdin: { contents: source, resolveDir: path.join(PLUGIN_DIR, 'src/extension') } }
       : { entryPoints: [path.join(PLUGIN_DIR, 'src/extension/pi-bolt.ts')] }),
-    alias: { '@quirky/plugin-sdk/harness-bridge': SDK_ENTRY },
+    alias: {
+      '@quirky/plugin-sdk/harness-bridge': SDK_ENTRY,
+      '@quirky/plugin-sdk/trajectory-fingerprint': path.join(
+        path.dirname(SDK_ENTRY),
+        'trajectory-fingerprint.js'
+      )
+    },
     bundle: true,
     platform: 'neutral',
     external: ['node:*'],
@@ -156,8 +164,12 @@ export default (pi) => {
  *
  * `reportedVersion` makes the program name another version, as a release nobody tested would.
  * `released` is the manifest of an older Pi-Bolt plugin to use instead of this one.
+ * `userExtension` is the code of the user's own extension.
  */
-export async function openHost(host, { command, extension, reply, reportedVersion, released }) {
+export async function openHost(
+  host,
+  { command, extension, reply, reportedVersion, released, userExtension = USER_EXTENSION }
+) {
   const root = realpathSync(mkdtempSync(path.join(tmpdir(), 'quirky-bridge-')))
   const folder = (name) => {
     mkdirSync(path.join(root, name), { recursive: true })
@@ -172,7 +184,7 @@ export async function openHost(host, { command, extension, reply, reportedVersio
   const extensionFile = path.join(rootDir, 'extension/index.mjs')
 
   writeFileSync(extensionFile, extension)
-  writeFileSync(path.join(ownExtensions, 'mine.js'), USER_EXTENSION)
+  writeFileSync(path.join(ownExtensions, 'mine.js'), userExtension)
   writeFileSync(
     program,
     [
@@ -305,12 +317,13 @@ export async function openHost(host, { command, extension, reply, reportedVersio
     now: 1_800_000_000_000
   })
   let chain = []
+  let workspace = project
   const context = {
     deps: {
       stateDirectory,
       hostId: 'local',
       claimKeyId: 'key-1',
-      resolveWorkspacePath: async () => project,
+      resolveWorkspacePath: async () => workspace,
       resolveLaunchArgs: () => [],
       readProcessStartTime: async () => 1,
       logger
@@ -401,6 +414,12 @@ export async function openHost(host, { command, extension, reply, reportedVersio
         assert.equal(turn.outcome, 'success', `"${text}" ended in ${JSON.stringify(turn)}`)
       }
     },
+    /** Moves the chat to another folder, which its next start forks the Pi session into. */
+    moveTo: (name) => (workspace = folder(name)),
+    cancel: () => adapter.cancelTurn({ sessionId: SESSION_ID, fence: 1 }),
+    turns: () => rig.turns(),
+    environment,
+    project,
     async reply() {
       const texts = (await rig.rows()).flatMap(({ body }) =>
         body.kind === 'message' && body.role === 'assistant'
@@ -409,6 +428,8 @@ export async function openHost(host, { command, extension, reply, reportedVersio
       )
       return texts.at(-1)
     },
+    /** Every request the agent made to the stand-in model, oldest first. */
+    modelRequests: () => standin.requests.map(({ body }) => body),
     /** The arguments of each chat process, oldest first. */
     launches: () =>
       existsSync(launchLog)

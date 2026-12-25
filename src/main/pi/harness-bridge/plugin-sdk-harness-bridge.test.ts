@@ -11,6 +11,7 @@ import {
 import { afterEach, beforeEach, expect, expectTypeOf, it, vi } from 'vitest'
 import type { z } from 'zod'
 import type { RUN_SUMMARY_CONTRACT } from '../../../shared/harness-bridge/harness-module-contracts'
+import type { TRAJECTORY_CONTRACT } from '../../../shared/harness-bridge/trajectory-module-contract'
 import {
   closeTestJournalHostDatabases,
   openTestJournalHostDatabase
@@ -265,4 +266,28 @@ it('describes the same messages as the host’s contract', () => {
   expectTypeOf<Sdk['commands']['show-totals']['params']>().toEqualTypeOf<
     z.infer<Host['commands']['show-totals']['params']>
   >()
+  type Traces = HarnessModuleMessages['trajectory']['requests']
+  type HostTraces = (typeof TRAJECTORY_CONTRACT)['requests']
+  expectTypeOf<Traces['collection']['result']>().toEqualTypeOf<
+    z.infer<HostTraces['collection']['result']>
+  >()
+  expectTypeOf<Traces['capture']['params']>().toEqualTypeOf<
+    z.infer<HostTraces['capture']['params']>
+  >()
+  expectTypeOf<Traces['capture']['result']>().toEqualTypeOf<
+    z.infer<HostTraces['capture']['result']>
+  >()
+})
+
+it('keeps a module’s object across a reload', async () => {
+  await openHost()
+  const seen: object[] = []
+  const keep = (bridge: Bridge) => {
+    seen.push(bridge.keep(() => ({})))
+  }
+  const before = await load(keep)
+  await before.emit('session_shutdown')
+  await load(keep, 'reload')
+  expect(seen).toHaveLength(2)
+  expect(seen[1]).toBe(seen[0])
 })

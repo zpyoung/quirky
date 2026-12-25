@@ -405,6 +405,7 @@ export class HarnessBridge {
     return {
       turnId,
       signal,
+      turnOf: (known) => this.turns.rememberedTurnOf(known, signal),
       reported: (name, schema) =>
         records.eventPayloads(scope.session, contract.id, name).map((value) => schema.parse(value)),
       command: (name, command, params) =>

@@ -4,6 +4,7 @@
 
 import { z } from 'zod'
 import type { PI_BOLT_HARNESS_MODULES } from '../pi-bolt-harness-compatibility'
+import { TRAJECTORY_CONTRACT } from './trajectory-module-contract'
 
 type ProbedModuleId = (typeof PI_BOLT_HARNESS_MODULES)[number]['id']
 
@@ -51,7 +52,10 @@ export const RUN_SUMMARY_CONTRACT = {
   }
 } as const satisfies HarnessModuleContract
 
-export const HARNESS_MODULE_CONTRACTS: readonly HarnessModuleContract[] = [RUN_SUMMARY_CONTRACT]
+export const HARNESS_MODULE_CONTRACTS: readonly HarnessModuleContract[] = [
+  RUN_SUMMARY_CONTRACT,
+  TRAJECTORY_CONTRACT
+]
 
 export function harnessModuleContract(id: string): HarnessModuleContract | undefined {
   return HARNESS_MODULE_CONTRACTS.find((contract) => contract.id === id)

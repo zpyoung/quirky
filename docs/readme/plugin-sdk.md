@@ -520,6 +520,10 @@ export default harnessExtension([runSummary])
 After a reconnect, Quirky sends an unanswered command again if its contract says `repeat: 'safe'`.
 Otherwise it only asks what became of it.
 
+`bridge.on` also passes Pi's read-only session tree and abort signal. `keep` holds one object across a
+reload of the extension, `runs()` is the number of the current agent run, and `toolNames()` lists the
+tools Pi has registered.
+
 To add a module, write its contract, its handlers in
 `src/main/pi/harness-bridge/host-modules.ts`, its message types in the SDK's `harness-bridge.d.ts`,
 and its code in the plugin's `src/extension/`.
@@ -900,8 +904,8 @@ while running reports `sourceChanged: true`.
 `@quirky/plugin-sdk/trajectory` is a portable event contract for what an agent run did: launches,
 model usage, tool calls, child work, edits, checks, compactions, interventions and settlements. It
 calls no host API and is bundled into your plugin, so it needs no contract, grant or minimum host.
-It collects and stores nothing. No Quirky host, desktop or phone app emits or reads these events
-yet. See the [types](../../src/packages/plugin-sdk/trajectory.d.ts).
+It collects and stores nothing itself. Quirky's host can make these events from
+[Pi-Bolt chats](#capture-from-pi-bolt), but collects none yet, and no app reads them. See the [types](../../src/packages/plugin-sdk/trajectory.d.ts).
 
 ### Events
 
@@ -991,8 +995,52 @@ same events give the same graph in any delivery order.
 Recovery fields are evidence. They don't say whether an interrupted operation may run again. Its
 owner decides that.
 
+`@quirky/plugin-sdk/trajectory-fingerprint` makes the project-local fingerprints: `trajectoryFingerprint`
+for an identifier, `trajectoryCallDigest` for a provider's call ID, `trajectoryInputFingerprint` for a
+tool's input and `trajectoryKeyDigest` to say which key was used. Each takes the project's secret key and needs Node.
+
 `@quirky/plugin-sdk/trajectory-fixtures` exports `TRAJECTORY_SCENARIOS` and `TRAJECTORY_READ_CASES`,
 synthetic data-only cases with their expected receipts, graphs and reads. Run them in each adapter.
+
+### Capture from Pi-Bolt
+
+The `trajectory` module of the [Pi-Bolt extension](#agent-extensions) observes tool calls, model
+requests, children, compactions, retries and settlements. It sends Quirky identifiers, counts, fixed
+error classes and keyed fingerprints. Prompts, arguments, output, paths and error text stay in Pi.
+
+**Quirky collects nothing yet.** `src/main/trajectory-capture/trace-collection-gate.ts` always answers no,
+and no setting changes that. While it does, the module reads no event and sends only the question
+whether it may, and the chat's status strip says that Quirky isn't collecting. To open the gate, the
+consent policy has to return a grant for a host, workspace, chat and agent with:
+
+- `project`, an opaque token for the project
+- `fingerprintKey`, a random secret of 32 to 256 characters for that project, replaced when its traces
+  are deleted
+- `consumer`, a `TrajectoryConsumer` that applies retention and deletion
+- `recordToolDetails`, if it wants each call's error class and input fingerprint, which version 1 events
+  have no field for
+
+The host reads the grant again for every delivery. Without one it drops the delivery, and the module
+forgets everything unsent. It keeps only the identities of calls and children that are still open, so
+their endings count once if collection starts again under the same key. A running chat learns of a new
+grant when it next starts a run without one, or connects again.
+
+Each delivery says which key its facts were made with. The host refuses any but the current one, so a
+running chat learns of a replaced key from its next delivery. It then drops what it holds, asks for the
+new key and starts a trace of its own under it.
+
+| Case                         | What the trace shows                                                                                                                            |
+| ---------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
+| Delivery                     | Batches of up to 32, sent again unchanged until the host answers. IDs stay the same.                                                            |
+| A slow or missing consumer   | Pi never waits. The module holds up to 512 facts, then drops the oldest. Each leaves a hole in `sequence`, and the status strip shows how many. |
+| A call whose ending got lost | The chat's stored result, from the source `quirky-host`. The harness's own ending replaces it.                                                  |
+| Pi's process ends            | Open calls and children end as `interruption`, unless the chat stored a result                                                                  |
+| Collection paused in a turn  | The turn's settlement is partial, with `capture_started_late`. Calls and children open at the pause keep their identity.                        |
+| An `Agent` call              | A child starts once the call reports progress or has run. A refused call has none.                                                              |
+| A resumed or forked chat     | A resume keeps its attempt, which is the Pi session. A fork is a new attempt that names its parent.                                             |
+| What Pi doesn't report       | An unknown, listed for each tested build in `config/scripts/pi-bolt-probe/trajectory-gaps`                                                      |
+
+`src/main/trajectory-capture/` knows no agent. An adapter for another one sends it the same facts.
 
 ## Ownership lookup
 
