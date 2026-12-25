@@ -125,13 +125,13 @@ describe('following over a paired connection', () => {
   it('redacts a path or token that a provider puts into a declared field', async () => {
     host.source.set(BUILD.key, {
       title: 'Built /Users/ada/app/out.log',
-      status: `ghp_${'a'.repeat(36)}\nok`
+      status: `ghp_${'a'.repeat(36)}\nsee file:///Users/ada/app/index.html`
     })
     const view = followPaired(phone)
     await settle()
     expect(view.build()).toEqual({
       title: 'Built [redacted-path]',
-      status: '[redacted-secret]\nok'
+      status: '[redacted-secret]\nsee [redacted-path]'
     })
   })
 
@@ -380,6 +380,22 @@ describe('mixed versions', () => {
     expect(phone.requests).toHaveLength(asked)
   })
 
+  it('gives an older client the newest version it can show', async () => {
+    ;({ started: host, builds: provider } = start(BOTH_PAIRED))
+    phone = pairedLink(host)
+    const older = followPaired(phone, { schemas: [1] })
+    const newer = followPaired(phone)
+    const newest = followPaired(phone, { schemas: [3] })
+    await settle()
+    expect(older.build()).toEqual({ title: 'Nightly', status: 'running' })
+    expect(newer.build()).toHaveProperty('cost')
+    expect(newest.last()).toEqual({ status: 'unavailable', reason: 'unsupported_version' })
+
+    provider = host.install(pairedManifest(BOTH_PAIRED))
+    await commit(PASSED)
+    expect(older.build()).toEqual(PASSED)
+  })
+
   it('says why a device gets no view', async () => {
     provider = host.install(pairedManifest([{ ...V1_PAIRED[0], paired: undefined }]))
     const view = followPaired(phone)
@@ -392,6 +408,7 @@ describe('mixed versions', () => {
       {
         handle: crypto.randomUUID(),
         contracts: [2],
+        schemas: [1],
         reader: READER,
         projectKey: PROJECT,
         resource: BUILD

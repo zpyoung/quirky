@@ -24,6 +24,7 @@ let isHeld: boolean
 let isReachable: boolean
 let states: PairedResourceState[]
 let follower: PairedResourceFollower
+let onState: (state: PairedResourceState) => void
 
 function frame(sequence: number, revision: number, base?: number, grant = 'g1') {
   const sentAt = Date.now() + HOST_AHEAD_MS
@@ -54,6 +55,7 @@ beforeEach(async () => {
   subscribed = []
   acknowledged = []
   states = []
+  onState = (state) => states.push(state)
   isHeld = true
   isReachable = true
   const port: PairedResourcePort = {
@@ -77,7 +79,7 @@ beforeEach(async () => {
   follower = new PairedResourceFollower(
     port,
     { reader: 'lab.board', resource: { provider, type, key }, schemas: [1], projectKey },
-    (state) => states.push(state)
+    (state) => onState(state)
   )
   await vi.advanceTimersByTimeAsync(0)
   receive(READY, frame(1, 1))
@@ -121,6 +123,13 @@ it('subscribes again once the host says that the stream is gone', async () => {
   await vi.advanceTimersByTimeAsync(READY.leaseMs / 3 + 500)
   expect(subscribed).toHaveLength(2)
   expect(resumeSent()).toMatchObject(RESUME_AT_1)
+})
+
+it('stays released when its listener lets go as the connection drops', async () => {
+  onState = () => follower.release()
+  subscribed.at(-1)?.handlers.onClose()
+  await vi.advanceTimersByTimeAsync(500)
+  expect(subscribed).toHaveLength(1)
 })
 
 it('stops showing a view at its expiry while the host is away, whatever its clock says', async () => {

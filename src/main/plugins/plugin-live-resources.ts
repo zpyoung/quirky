@@ -66,8 +66,8 @@ function readTarget(
   return null
 }
 
-/** `paired` readers are the owner's other devices. They get only the versions declared for them. */
-export type LiveResourceAudience = 'host' | 'paired'
+/** The owner's other devices get only versions that are marked `paired` and that they can show. */
+export type LiveResourceAudience = 'host' | { pairedSchemas: readonly number[] }
 
 /** One reader's current right to one resource, with the version and fields it may see. */
 export type LiveResourceGrant = {
@@ -118,7 +118,10 @@ export function authorizeLiveResource(
   ) {
     throw new Error('scope_denied')
   }
-  const versions = offered.versions.filter(({ paired }) => paired || audience === 'host')
+  const versions = offered.versions.filter(
+    ({ schema, paired }) =>
+      audience === 'host' || (paired && audience.pairedSchemas.includes(schema))
+  )
   const version = resolveResourceVersion(
     saved,
     { ...offered, versions },

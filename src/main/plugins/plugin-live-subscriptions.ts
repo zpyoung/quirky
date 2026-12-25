@@ -68,7 +68,8 @@ type Subscriber = {
 function sharingKey(viewer: LiveResourceViewer, { address, fields }: LiveResourceGrant): string {
   const { audience, readerKey, principal } = viewer
   const identity = resourceIdentity(address)
-  return JSON.stringify([audience, readerKey, principal, identity, address.schema, fields])
+  const isHost = audience === 'host'
+  return JSON.stringify([isHost, readerKey, principal, identity, address.schema, fields])
 }
 
 function closed(address: ResourceAddress, reason: ResourceCloseReason): ResourceClosed {
@@ -190,7 +191,8 @@ export class PluginLiveSubscriptions {
     const { perReader, total, resources } = LIVE_SUBSCRIPTION_LIMITS
     // Counted apart, so paired devices can't use up what the plugin's own worker needs.
     const own = [...this.subscribers].filter(
-      ({ viewer }) => viewer.readerKey === readerKey && viewer.audience === audience
+      ({ viewer }) =>
+        viewer.readerKey === readerKey && (viewer.audience === 'host') === (audience === 'host')
     )
     return (
       own.length >= perReader ||

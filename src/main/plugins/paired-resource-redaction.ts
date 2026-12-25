@@ -3,6 +3,7 @@ import { PRIVATE_KEY_PATTERN, sanitizeCrashReportString } from '../../shared/cra
 
 /** The patterns can backtrack, so a longer line is withheld instead of being searched. */
 const MAX_SEARCHED_LINE = 4096
+const FILE_URL_PATTERN = /\bfile:\/{2}[^\s"'`<>)]*/gi
 
 function redactText(text: string): string {
   return text
@@ -11,7 +12,7 @@ function redactText(text: string): string {
     .map((line) =>
       line.length > MAX_SEARCHED_LINE
         ? '[redacted-long-line]'
-        : sanitizeCrashReportString(line, Infinity)
+        : sanitizeCrashReportString(line.replace(FILE_URL_PATTERN, '[redacted-path]'), Infinity)
     )
     .join('\n')
 }

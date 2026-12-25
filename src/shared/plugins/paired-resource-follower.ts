@@ -144,10 +144,11 @@ export class PairedResourceFollower {
   }
 
   private subscribeRequest(): PluginLiveResourceSubscribeRequest {
-    const { reader, resource, projectKey, workspace } = this.target
+    const { reader, resource, schemas, projectKey, workspace } = this.target
     return {
       handle: this.handle,
       contracts: [LIVE_RESOURCE_CONTRACT],
+      schemas: [...schemas],
       reader,
       resource,
       ...(projectKey ? { projectKey } : {}),
@@ -286,8 +287,9 @@ export class PairedResourceFollower {
 
   private reconnect(): void {
     this.detach()
-    this.report()
     this.retryLater()
+    // Last, because the listener may release this.
+    this.report()
   }
 
   private retryLater(): void {

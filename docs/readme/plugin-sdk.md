@@ -874,7 +874,9 @@ code, asset or worker access goes with it. Mark each version that may leave the 
 ]
 ```
 
-Without a `paired` version, the device gets `no_paired_version` and no data. Put no local paths or
+The device also says which schema versions it can show, and gets the newest one that it, the reader
+and the provider share. Without a `paired` version it gets `no_paired_version` and no data, and with
+none it can show, `unsupported_version`. Put no local paths or
 secrets in one. The host replaces those it recognizes with `[redacted-path]` or `[redacted-secret]`,
 and lines over 4,096 characters with `[redacted-long-line]`, but it can't recognize all of them.
 

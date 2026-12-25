@@ -77,7 +77,7 @@ export class PairedLiveResourceStreams {
     emit: (message: PairedResourceMessage) => void,
     signal: AbortSignal
   ): Promise<void> {
-    const { contracts, handle, reader: readerKey, resource, resume } = request
+    const { contracts, handle, reader: readerKey, resource, resume, schemas } = request
     const target = { projectKey: request.projectKey, workspace: request.workspace }
     const projectKey = await this.projectOf(target)
     if (signal.aborted) {
@@ -122,7 +122,7 @@ export class PairedLiveResourceStreams {
       {
         readerKey,
         principal: JSON.stringify([device.deviceId, device.credentialRevision]),
-        audience: 'paired',
+        audience: { pairedSchemas: schemas },
         isCurrent: () => !stream.hasLeftProject && mayRead(device, readerKey, projectKey)
       },
       { projectKey, resource, since: resume?.cursor },

@@ -33,6 +33,8 @@ export const PluginLiveResourceReleaseParams = z.object({
 export const PluginLiveResourceSubscribeParams = PluginLiveResourceReleaseParams.extend({
   /** The `liveResources` contract versions that this client can apply. */
   contracts: z.array(z.number().int().positive()).min(1).max(8),
+  /** The schema versions that this client can show. The host picks the newest one it may send. */
+  schemas: z.array(z.number().int().positive()).min(1).max(64),
   /** The plugin whose declared read and project grants the view relies on. */
   reader: z.string().max(180).refine(isQualifiedPluginKey),
   projectKey: projectScope.optional(),

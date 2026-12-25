@@ -128,7 +128,7 @@ export function followPaired(link: PairedLink, target: Partial<PairedResourceTar
     {
       reader: READER,
       resource: BUILD,
-      schemas: [1, 2],
+      schemas: target.schemas ?? [1, 2],
       ...(target.workspace ? { workspace: target.workspace } : { projectKey: PROJECT })
     },
     (state) => states.push(state)

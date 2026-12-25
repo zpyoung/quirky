@@ -64,6 +64,7 @@ it('streams a worktree and a folder to a phone until it is unpaired during a rea
         params: {
           handle: crypto.randomUUID(),
           contracts: [1],
+          schemas: [1, 2],
           reader: READER,
           workspace,
           resource: BUILD
