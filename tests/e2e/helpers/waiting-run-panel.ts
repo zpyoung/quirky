@@ -56,15 +56,34 @@ export async function openPhonePipelines(
 
 const runRow = (panel: FrameLocator) => panel.getByRole('button', { name: /^Feature · running/ })
 
+async function shownAround(panel: FrameLocator): Promise<string> {
+  const page = panel.owner().page()
+  const shown = await Promise.all(
+    page.frames().map((frame) =>
+      frame
+        .locator('body')
+        .innerText({ timeout: 2000 })
+        .catch(() => 'nothing readable')
+    )
+  )
+  return shown.join('\n---\n').slice(0, 4000)
+}
+
 /** Reads the run again, as pressing it in Run History does, until it says what is expected. */
 export async function expectRunSays(panel: FrameLocator, text: string | RegExp): Promise<void> {
-  await expect(async () => {
+  const says = expect(async () => {
     await panel
       .getByRole('tab', { name: 'Run History' })
       .dispatchEvent('click', {}, { timeout: 5000 })
     await runRow(panel).dispatchEvent('click', {}, { timeout: 5000 })
     await expect(panel.locator('main')).toContainText(text, { timeout: 5000 })
   }).toPass({ timeout: 90_000 })
+  // Playwright takes no screenshot of the browser's window when a test fails.
+  await says.catch(async (error) => {
+    throw new Error(`Expected ${text}, but the page says:\n${await shownAround(panel)}`, {
+      cause: error
+    })
+  })
 }
 
 /** The panel may have noticed by itself, which takes the run out of its list. */

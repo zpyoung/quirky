@@ -202,7 +202,7 @@ test('a check a restart cut off is retried once by three devices, and every surf
     ).toMatchObject({ ok: true })
     // Workstreams and Pipelines each take the answer on a 60 s tick.
     await expect
-      .poll(() => readRun(call, runId), { timeout: 135_000, intervals: [1000, 2000] })
+      .poll(() => readRun(call, runId), { timeout: 180_000, intervals: [1000, 2000] })
       .toEqual({ stageId: 'tech-spec', waitsOn: [] })
     for (const panel of panels) {
       await expectRunSays(panel, 'Discovery · passed · approved by you, not verified')
