@@ -144,6 +144,8 @@ export async function ownershipHost(options: { workstreams?: boolean } = {}) {
 
   const trees: Tree[] = []
   const paths = new Map([['notes', notes]])
+  const folders = new Set(['notes'])
+  const remote = new Set<string>()
   const catalog = () => ({
     approved: plugins.get('quirky.ownership')?.projectScopes ?? [],
     projects: [{ id: 'quirky', displayName: 'Quirky', sourceRepoIds: [REPO] }],
@@ -156,9 +158,10 @@ export async function ownershipHost(options: { workstreams?: boolean } = {}) {
   const snapshots = createExecutionSnapshotsHost({
     profileDirectory: join(directory, 'profile'),
     resolveWorkspace: async (id) => {
-      const path = paths.get(id.replace(/^(worktree|folder):/, ''))
+      const bare = id.replace(/^(worktree|folder):/, '')
+      const path = paths.get(bare)
       return path
-        ? { kind: id.startsWith('folder:') ? 'folder' : 'git', path, remote: false }
+        ? { kind: folders.has(bare) ? 'folder' : 'git', path, remote: remote.has(bare) }
         : null
     },
     countActiveSessions: () => 0
@@ -378,6 +381,8 @@ export async function ownershipHost(options: { workstreams?: boolean } = {}) {
     inbox,
     usage,
     trees,
+    folders,
+    remote,
     git,
     put,
     agent,

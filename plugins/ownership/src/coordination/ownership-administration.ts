@@ -3,7 +3,7 @@ import type { Context, ProjectCatalog } from '@quirky/plugin-sdk'
 import { z } from 'zod'
 import { REVIEWS_REQUIRED, reviewedChanges } from '../pilot/pilot-report'
 import { STARTER_DOMAINS } from '../pilot/starter-domains'
-import { resolveWorkspace } from '../repository/workspace-members'
+import { bareWorkspaceId, resolveWorkspace } from '../repository/workspace-members'
 import {
   isOwnershipMap,
   verdictSchema,
@@ -83,7 +83,7 @@ export async function proposeMap(
   }
   const file = await context.workspaces.readFile({
     projectKey: ledger.projectKey,
-    workspaceId: member.workspaceId.replace(/^(worktree|folder):/, ''),
+    workspaceId: bareWorkspaceId(member.workspaceId),
     relativePath: input.path
   })
   if (!file.found) {

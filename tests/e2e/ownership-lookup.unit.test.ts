@@ -262,6 +262,49 @@ it('covers a folder by its plan, and holds it for a person because the rest cann
   })
 })
 
+it('reads a folder opened as a project the same way, and no folder that is on another host', async () => {
+  await adopted()
+  host.folders.add(tree.id)
+  const path = 'plugins/issues/src/ui/panel.ts'
+  const workspaceId = `worktree:${tree.id}`
+  await host.value('ownership_plan', {
+    title: 'Edit a panel',
+    workspaceId,
+    changes: [change('panel', { paths: [path] })]
+  })
+  const review = await host.review('ownership_check', { workspaceId })
+  expect(review).toMatchObject({
+    unverified: null,
+    domains: [
+      {
+        domain: 'issues',
+        items: [
+          { class: 'internal', paths: [path] },
+          { class: 'unverified', reasons: ['unlisted_changes:folder_has_no_history'] }
+        ]
+      }
+    ]
+  })
+
+  host.remote.add(tree.id)
+  expect(await host.review('ownership_check', { workspaceId })).toMatchObject({
+    unverified: 'peer_unsupported'
+  })
+  await host.act({ action: 'change.close', changeId: review.changeId })
+  host.putNote('map.json', JSON.stringify(host.folderMap()))
+  await host.value(
+    'ownership_map_propose',
+    { path: 'map.json', workspaceId: FOLDER },
+    undefined,
+    FOLDER
+  )
+  await host.acceptProposal(FOLDER)
+  host.remote.add('notes')
+  expect(
+    await host.review('ownership_check', { workspaceId: FOLDER }, undefined, FOLDER)
+  ).toMatchObject({ unverified: 'peer_unsupported' })
+})
+
 it('holds an enforced change it cannot read, and reads nothing outside the project', async () => {
   await adopted()
   await host.finishPilot(tree)
