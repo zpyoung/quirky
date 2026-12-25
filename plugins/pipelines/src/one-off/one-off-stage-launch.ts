@@ -4,6 +4,7 @@ import type { PipelineEngine } from '../engine/pipeline-engine'
 import type { PipelineRunRecord, StageRunState, StageSessionRole } from '../engine/run-state'
 import type { PipelineRunStore } from '../engine/run-store'
 import type { WorkstreamsScopePort } from '../engine/scope-port'
+import { needsDeclaredTest } from '../gates/declared-test'
 import { sha256Hex } from '../store/pipelines-db'
 
 // the plugin host exposes no agent catalog, so stages get the same default agent as a workstream's coordinator.
@@ -32,6 +33,9 @@ function stageInstructions(stage: PipelineStage, role: StageSessionRole): string
   return stage.prompt ?? `Execute stage ${stage.name}`
 }
 
+const DECLARE_TEST_INSTRUCTION =
+  'Declare your reproduction test in the hand-over: testCommand runs from the repository root in a clean checkout without installed dependencies, so include any install step, and testFile is the test file itself. Quirky runs the command and keeps a copy of the file.'
+
 /** Builds the brief a one-off stage agent starts with: the stage's task, the owner's request, and how to hand the stage over. */
 export function oneOffStageBrief(
   run: PipelineRunRecord,
@@ -39,10 +43,17 @@ export function oneOffStageBrief(
   role: StageSessionRole
 ): string {
   const goal = run.oneOff?.goal.trim()
+  const declaresTest = needsDeclaredTest(stage, run.stages[stage.id])
   const advanceInput = JSON.stringify({
     runId: run.runId,
     stageId: stage.id,
-    handoffNote: 'What this stage produced, in a sentence or two.'
+    handoffNote: 'What this stage produced, in a sentence or two.',
+    ...(declaresTest
+      ? {
+          testCommand: 'The command that runs only the reproduction test.',
+          testFile: 'path/from/the/repository/root'
+        }
+      : {})
   })
   const verdictInput = JSON.stringify({
     runId: run.runId,
@@ -58,6 +69,7 @@ export function oneOffStageBrief(
     stage.gate.kind === 'reviewer' && role === 'check'
       ? `You are the reviewer. Record your verdict before handing the stage over:\nquirky plugin call quirky.pipelines stage_verdict --project ${JSON.stringify(run.projectKey)} --input '${verdictInput}' --json`
       : null,
+    declaresTest ? DECLARE_TEST_INSTRUCTION : null,
     `When this stage is done, hand it over so the pipeline can check it and move on:\nquirky plugin call quirky.pipelines stage_advance --project ${JSON.stringify(run.projectKey)} --input '${advanceInput}' --json`
   ]
   return parts.filter((part): part is string => part !== null).join('\n\n')

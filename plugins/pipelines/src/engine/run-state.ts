@@ -91,6 +91,8 @@ export type MemberGateCheckResult = {
   at: string
 }
 
+export type DeclaredTest = { memberKey: string; command: string; testFilePath: string }
+
 export type LockedTest = {
   memberKey: string
   hostId: string
@@ -150,7 +152,7 @@ export type StageRunState = {
   gateResults: MemberGateCheckResult[]
   /** Per-member commands chosen for the latest check; absent when the gate names its own. */
   testCommands?: Record<string, MemberTestCommand>
-  declaredTest: { memberKey: string; command: string; testFilePath: string } | null
+  declaredTest: DeclaredTest | null
   lockedTest: LockedTest | null
   reproTestModifiedByFix: boolean
   outputs: Record<string, string>

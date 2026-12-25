@@ -310,6 +310,22 @@ describe('OneOffCoordinator lifecycle and isolation invariants', () => {
     db.close()
   })
 
+  it('tells the Reproduce agent how to declare its test when it hands over', async () => {
+    const { db, coordinator, scope } = setupOneOff()
+    const startWorker = vi.spyOn(scope, 'startWorker')
+    const started = await coordinator.start('project:p1', {
+      operationId: 'op-bug-start',
+      workspaceId: 'worktree:wt-bug',
+      workspaceLabel: 'wrong-total',
+      pipelineId: 'bug-fix',
+      goal: 'The cart total is wrong',
+      startedBy: 'user'
+    })
+    expect(started.status).toBe('started')
+    expect(startWorker.mock.lastCall![1].prompt).toMatch(/--input '\{.*"testCommand":.*"testFile":/)
+    db.close()
+  })
+
   it('stops the run and says why when Claude cannot start on Discovery', async () => {
     const { db, coordinator, runs, scope } = setupOneOff()
     const release = vi.spyOn(scope, 'release')

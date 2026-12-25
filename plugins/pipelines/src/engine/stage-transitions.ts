@@ -3,7 +3,7 @@ import type { ScopeEvent } from '../contracts/workstreams-scope-v1'
 import type { PipelineStage } from '../domain/pipeline-schema'
 import type { GateEvaluationSummary } from '../gates/gate-evaluator'
 import { sha256Hex } from '../store/pipelines-db'
-import type { PipelineRunRecord, StageDecisionKind } from './run-state'
+import type { DeclaredTest, LockedTest, PipelineRunRecord, StageDecisionKind } from './run-state'
 import type { PipelineRunStore } from './run-store'
 import type { WorkstreamsScopePort } from './scope-port'
 import { decisionOptionsFor, evaluateSkipCondition, type SkipFacts } from './skip-evaluator'
@@ -245,6 +245,21 @@ export function applySettledDecisionToRun(
   return 'applied'
 }
 
+export function lockTest(
+  declared: DeclaredTest,
+  contents: string,
+  hostId: string,
+  startingCommitByMember: Record<string, string>
+): LockedTest {
+  return {
+    ...declared,
+    hostId,
+    commitOid: startingCommitByMember[declared.memberKey] ?? '',
+    contentsSha256: sha256Hex(contents),
+    contents
+  }
+}
+
 export async function commitGateEvaluation(deps: {
   runs: PipelineRunStore
   scope: WorkstreamsScopePort
@@ -273,15 +288,12 @@ export async function commitGateEvaluation(deps: {
       const nextStage =
         run.definition.stages[run.definition.stages.findIndex((s) => s.id === stage.id) + 1]
       if (nextStage) {
-        run.stages[nextStage.id]!.lockedTest = {
-          memberKey: st.declaredTest.memberKey,
-          hostId: deps.defaultHostId,
-          command: st.declaredTest.command,
-          testFilePath: st.declaredTest.testFilePath,
-          commitOid: st.startingCommitByMember[st.declaredTest.memberKey] ?? '',
-          contentsSha256: sha256Hex(deps.lockedTestContents),
-          contents: deps.lockedTestContents
-        }
+        run.stages[nextStage.id]!.lockedTest = lockTest(
+          st.declaredTest,
+          deps.lockedTestContents,
+          deps.defaultHostId,
+          st.startingCommitByMember
+        )
       }
     }
     if (evaluation.prUrl && run.oneOff) {

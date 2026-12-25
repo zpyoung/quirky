@@ -7,7 +7,7 @@ import { scopeGateExecution } from '../gates/scoped-gate-execution'
 import type { DefinitionLibrary } from '../library/definition-library'
 import { sha256Hex } from '../store/pipelines-db'
 import type { EnabledAgentDescriptor, SkillAvailabilityLookup } from './cast-resolver'
-import type { PipelineRunRecord, StageSessionRole } from './run-state'
+import type { DeclaredTest, PipelineRunRecord, StageSessionRole } from './run-state'
 import type { PipelineRunStore } from './run-store'
 import { commitAppliedPipelineRun, type PipelineApplyInput } from './pipeline-apply-commit'
 import { releaseFailedPipelineStart } from './pipeline-startup'
@@ -19,6 +19,7 @@ import {
   applySettledDecisionToRun,
   commitGateEvaluation,
   finalizeTerminalRun,
+  lockTest,
   reportRunMilestone
 } from './stage-transitions'
 
@@ -308,7 +309,7 @@ export class PipelineEngine {
     input: {
       runId: string
       stageId: string
-      declaredTest?: { memberKey: string; command: string; testFilePath: string }
+      declaredTest?: DeclaredTest
       lockedTestContents?: string
       handoffNote?: string
     }
@@ -358,6 +359,18 @@ export class PipelineEngine {
     initial.membershipRevision = fetched.snapshot.membershipRevision
     if (input.declaredTest) {
       initialStage.declaredTest = input.declaredTest
+      if (
+        stage.gate.kind === 'evidence' &&
+        stage.gate.check === 'fails-at-base-passes-now' &&
+        input.lockedTestContents !== undefined
+      ) {
+        initialStage.lockedTest = lockTest(
+          input.declaredTest,
+          input.lockedTestContents,
+          fetched.snapshot.members[0]?.hostId ?? 'local',
+          initialStage.startingCommitByMember
+        )
+      }
     }
     initialStage.handoffNote = input.handoffNote ?? null
     initialStage.status = 'checking-gate'
