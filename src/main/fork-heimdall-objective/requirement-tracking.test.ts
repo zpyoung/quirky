@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { makeAttemptFingerprint } from '../../shared/fork-heimdall/attempt-fingerprint'
 import type { ObjectiveAction } from '../../shared/fork-heimdall-objective/objective-actions'
 import {
   REQUIREMENT_FIXTURE_BRIEF,
@@ -368,6 +369,39 @@ describe('objective requirement tracking on the host', () => {
       })
     ).toEqual({ effect: 'not-landed', reason: 'requirement-approval-stale' })
     expect(host.objectiveStore.requirements.approved(host.watcherId)).toBeNull()
+  })
+
+  it('asks again when saving an approval failed, instead of waiting for ever', async () => {
+    const host = await trackingHost({
+      workspace: 'folder',
+      contract: {
+        objectiveText: REQUIREMENT_FIXTURE_BRIEF,
+        requirements: { version: 1, mode: 'enforced' }
+      },
+      answer: cooperativeWorkers({ plan: COMPLETE_MAPPING })
+    })
+    const { action: failed } = await host.run()
+    if (failed?.kind !== 'approve-requirements') {
+      throw new Error('Expected a requirement approval')
+    }
+    host.approve(failed)
+    host.entries.push({
+      eventId: 'failed-save',
+      watcherId: host.watcherId,
+      atMs: 1,
+      origin: 'owner',
+      class: 'fact',
+      kind: 'attempt',
+      attemptId: 'failed-save',
+      fingerprint: makeAttemptFingerprint(failed.contentIdentity, failed.kind, failed.evidenceKey),
+      action: failed,
+      state: 'settled',
+      effect: 'not-landed',
+      reason: 'database is locked'
+    })
+
+    await approveNext(host)
+    expect(host.objectiveStore.requirements.approved(host.watcherId)).toMatchObject({ revision: 1 })
   })
 
   it('keeps approved scope until a reduction or correction is approved, and its history after', async () => {

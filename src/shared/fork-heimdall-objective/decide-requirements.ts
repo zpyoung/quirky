@@ -1,7 +1,7 @@
 import type { WatcherLedger } from '../fork-heimdall/ledger-types'
 import type { Snapshot } from '../fork-heimdall/snapshot'
 import {
-  latestObjectiveAttempt,
+  objectiveApprovalHistory,
   objectiveAttemptDisposition,
   objectiveNoAction,
   type ObjectiveAttempt,
@@ -29,18 +29,16 @@ export function decideObjectiveRequirements(
   if (!pending || (state.mode === 'advisory' && snapshot.world.capabilities?.plan === 'off')) {
     return null
   }
-  const approval = latestObjectiveAttempt(
+  const { disposition, retrySuffix } = objectiveApprovalHistory(
     attempts,
+    ledger,
     (action) => action.kind === 'approve-requirements' && action.digest === pending.digest
   )
-  if (approval) {
-    const disposition = objectiveAttemptDisposition(approval.attempt, ledger)
-    if (disposition === 'in-flight' || disposition === 'indeterminate') {
-      return objectiveNoAction('plan', 'requirements-approval-in-flight', pending.proposalId)
-    }
-    if (disposition === 'landed') {
-      return objectiveNoAction('plan', 'projection-refresh-pending', pending.proposalId)
-    }
+  if (disposition === 'in-flight' || disposition === 'indeterminate') {
+    return objectiveNoAction('plan', 'requirements-approval-in-flight', pending.proposalId)
+  }
+  if (disposition === 'landed') {
+    return objectiveNoAction('plan', 'projection-refresh-pending', pending.proposalId)
   }
   return {
     action: {
@@ -49,7 +47,7 @@ export function decideObjectiveRequirements(
       visibility: 'local',
       recovery: 'replay-safe',
       contentIdentity: snapshot.contentIdentity,
-      evidenceKey: `requirements:${pending.baseRevision}:${pending.digest}`,
+      evidenceKey: `requirements:${pending.baseRevision}:${pending.digest}${retrySuffix}`,
       proposalId: pending.proposalId,
       baseRevision: pending.baseRevision,
       digest: pending.digest,
