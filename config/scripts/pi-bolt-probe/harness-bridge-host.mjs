@@ -428,6 +428,8 @@ export async function openHost(
       )
       return texts.at(-1)
     },
+    /** Every request the agent made to the stand-in model, oldest first. */
+    modelRequests: () => standin.requests.map(({ body }) => body),
     /** The arguments of each chat process, oldest first. */
     launches: () =>
       existsSync(launchLog)

@@ -24,15 +24,27 @@ export const openGate = {
   }
 }
 
-/** The shipped extension, writing down every frame it sends, with ways to break its connection. */
-const WATCHED_EXTENSION = `
+/** The shipped extension, writing down every connection it tries and every frame it sends, with ways
+ *  to break its connection. */
+export const WATCHED_EXTENSION = `
 import { appendFileSync, existsSync } from 'node:fs'
 import { Socket } from 'node:net'
 import shipped from './pi-bolt'
 const file = (name) => process.env.PI_CODING_AGENT_DIR + '/' + name
-const { on, write } = Socket.prototype
+const { connect, on, write } = Socket.prototype
 let bridge
 let answerLost = false
+const until = async (name) => {
+  while (!existsSync(file(name))) await new Promise((resolve) => setTimeout(resolve, 20))
+}
+// The model is reached through a port; only a local socket has none.
+Socket.prototype.connect = function (...args) {
+  const [to] = args.flat()
+  if (typeof to !== 'number' && !to?.port) {
+    appendFileSync(file('connections'), '.')
+  }
+  return connect.apply(this, args)
+}
 Socket.prototype.write = function (chunk, ...rest) {
   if (/^{"type":"(hello|request|event)"/.test(String(chunk))) {
     bridge = this
@@ -42,7 +54,7 @@ Socket.prototype.write = function (chunk, ...rest) {
 }
 Socket.prototype.on = function (name, listener) {
   return on.call(this, name, name !== 'data' ? listener : (chunk) => {
-    if (/"open":/.test(String(chunk))) {
+    if (/"fingerprintKey":|"open":false/.test(String(chunk))) {
       setTimeout(() => appendFileSync(file('answers'), '.'), 0)
     }
     if (!answerLost && existsSync(file('lose-an-answer')) && /"lost":/.test(String(chunk))) {
@@ -54,11 +66,13 @@ Socket.prototype.on = function (name, listener) {
   })
 }
 export default (pi) => {
+  appendFileSync(file('loads'), '.')
   shipped(pi)
   pi.registerTool({
     name: 'cut_connection', label: 'Cut', description: 'Cut',
-    parameters: { type: 'object', properties: {} },
-    execute: async () => {
+    parameters: { type: 'object', properties: { after: { type: 'string' } } },
+    execute: async (_id, { after }) => {
+      if (after) await until(after)
       bridge?.destroy()
       return { content: [{ type: 'text', text: 'cut' }], details: {} }
     }
@@ -69,7 +83,7 @@ export default (pi) => {
 /** Stand-ins for what a user installs: a permission gate, a subagents extension and a tool that
  *  doesn't stop when told to. */
 const USER_EXTENSION = `
-import { existsSync } from 'node:fs'
+import { existsSync, writeFileSync } from 'node:fs'
 const file = (name) => process.env.PI_CODING_AGENT_DIR + '/' + name
 const when = async (name) => {
   while (!existsSync(file(name))) await new Promise((resolve) => setTimeout(resolve, 20))
@@ -78,16 +92,20 @@ const text = (value) => [{ type: 'text', text: value }]
 export default (pi) => {
   pi.on('session_start', (_event, ctx) => ctx.ui.setStatus('mine', 'own extension running'))
   pi.on('tool_call', ({ toolName, input }) =>
-    toolName === 'bash' && input.command.startsWith('forbidden')
+    (toolName === 'bash' && input.command.startsWith('forbidden')) || input.status === 'refused'
       ? { block: true, reason: 'not allowed: ${MARKER}' } : undefined)
   pi.registerTool({
     name: 'Agent', label: 'Agent', description: 'Agent',
     parameters: { type: 'object', properties: {
       description: { type: 'string' }, id: { type: 'string' }, status: { type: 'string' } } },
-    execute: async (_id, { id, status }) => {
+    execute: async (_id, { id, status }, _signal, onUpdate) => {
+      while (status === 'watched' && !existsSync(file('finish-' + id))) {
+        onUpdate({ content: text('${MARKER}'), details: { status: 'running' } })
+        await new Promise((resolve) => setTimeout(resolve, 200))
+      }
       if (status !== 'background') {
         await new Promise((resolve) => setTimeout(resolve, 60))
-        return { content: text('${MARKER}'), details: { status, agentId: id } }
+        return { content: text('${MARKER}'), details: { status: status === 'watched' ? 'completed' : status, agentId: id } }
       }
       void when('finish-' + id).then(() => pi.sendMessage(
         { customType: 'subagent-notification', content: '${MARKER}', display: true,
@@ -105,6 +123,11 @@ export default (pi) => {
     }
   })
   pi.registerCommand('squeeze', { description: '', handler: async (_args, ctx) => { ctx.compact() } })
+  pi.registerCommand('back-to-first-reply', { description: '', handler: async (_args, ctx) => {
+    const first = ctx.sessionManager.getEntries().find(({ message }) => message?.role === 'assistant')
+    await ctx.navigateTree(first.id)
+    writeFileSync(file('moved'), '')
+  } })
   pi.registerCommand('load-again', { description: '', handler: async (_args, ctx) => { await ctx.reload() } })
 }
 `
@@ -155,8 +178,14 @@ export async function openTracedChat(host, { command, replies = [], modules, ...
   })
   const events = () => readAll(memory, trace.project)
   const agentFile = (name) => path.join(chat.environment.PI_CODING_AGENT_DIR, name)
-  const answers = () =>
-    existsSync(agentFile('answers')) ? readFileSync(agentFile('answers'), 'utf8').length : 0
+  const marks = (name) =>
+    existsSync(agentFile(name)) ? readFileSync(agentFile(name), 'utf8').length : 0
+  /** Does `work` and returns once Quirky has then said whether this process may be observed. */
+  const answered = async (work) => {
+    const before = marks('answers')
+    await work()
+    await eventually('an answer about collection', () => marks('answers') > before)
+  }
   return {
     ...chat,
     trace,
@@ -181,18 +210,20 @@ export async function openTracedChat(host, { command, replies = [], modules, ...
             .split('\n')
             .map((line) => JSON.parse(line))
         : [],
-    /** Returns once Quirky said whether this process may be observed, so a case sees all of it. */
-    async start() {
-      const before = answers()
-      await chat.start()
-      if (!modules) {
-        await eventually('an answer about collection', () => answers() > before)
-      }
-    },
-    reload() {
-      const before = answers()
-      return chat.send('/load-again', () => answers() > before)
-    },
+    answered,
+    /** How often the watched extension was loaded, and tried to reach a local socket. */
+    loads: () => marks('loads'),
+    connections: () => marks('connections'),
+    /** Returns once Quirky answered, so a case sees all of what follows. */
+    start: () => (modules ? chat.start() : answered(chat.start)),
+    reload: () => answered(() => chat.send('/load-again', () => true)),
+    turnModuleOffAndOn: () =>
+      answered(async () => {
+        for (const on of [['run-summary'], ['run-summary', 'trajectory']]) {
+          await chat.decide('extension', { modules: on, allowUntested: true })
+        }
+      }),
+    backToFirstReply: () => chat.send('/back-to-first-reply', () => existsSync(agentFile('moved'))),
     signal: (name) => writeFileSync(agentFile(name), ''),
     async send(text, until) {
       await chat.send(`${text} ${MARKER}`, until)

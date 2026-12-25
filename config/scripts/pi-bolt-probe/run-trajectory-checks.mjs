@@ -3,6 +3,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'nod
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { pathToFileURL } from 'node:url'
+import { trajectoryInputFingerprint } from '../../../src/packages/plugin-sdk/trajectory-fingerprint.js'
 import { buildExtension, eventually, loadHost } from './harness-bridge-host.mjs'
 import { startPiBoltRpc } from './pi-bolt-rpc.mjs'
 import { readVersions, STANDIN_MODEL_ID } from './probe-run.mjs'
@@ -14,11 +15,16 @@ import {
   openGate,
   openTracedChat,
   TRACE_STATUS,
-  unknownFields
+  unknownFields,
+  WATCHED_EXTENSION
 } from './trajectory-chat.mjs'
 
 const GAPS_DIR = path.join(import.meta.dirname, 'trajectory-gaps')
 const agent = (id, status) => ({ name: 'Agent', input: { description: MARKER, id, status } })
+/** A call that drops the extension's connection, at once or `after` a signal. */
+const cut = (after) => ({ name: 'cut_connection', input: after ? { after } : {} })
+const isStarted = (type, name) => (event) =>
+  event.type === type && event.phase === 'started' && event.name === name
 const isEnd = (type) => (event) => event.type === type && event.phase === 'ended'
 const running = (chat, name) =>
   eventually(`${name} to run`, async () =>
@@ -36,11 +42,13 @@ const cases = [
         toolCalls: [
           bash(`echo ${MARKER}`),
           bash('exit 3'),
+          bash('echo "Command timed out after 30 seconds"; exit 1'),
           bash('sleep 5', { timeout: 1 }),
           { name: 'read', input: { path: `${MARKER}.txt` } },
           { name: 'read', input: {} },
           { name: `made-up-${MARKER}`, input: {} },
-          bash(`forbidden ${MARKER}`)
+          bash(`forbidden ${MARKER}`),
+          agent('never', 'refused')
         ],
         usage: {
           input_tokens: 100,
@@ -60,22 +68,25 @@ const cases = [
       const graph = await chat.graph()
       assert.deepEqual(chat.details.flatMap(({ errorClass }) => errorClass ?? []).toSorted(), [
         'blocked',
+        'blocked',
         'invalid_input',
+        'nonzero_exit',
         'nonzero_exit',
         'not_found',
         'timeout',
         'unknown_tool'
       ])
       assert.deepEqual(endings(graph, 'tool').toSorted(), [
-        ...Array(5).fill('failure'),
+        ...Array(7).fill('failure'),
         'success',
         'timeout'
       ])
       const ends = events.filter(isEnd('tool'))
-      assert.equal(ends.length, 7)
-      assert.equal(ends.filter(({ durationMs }) => typeof durationMs === 'number').length, 4)
+      assert.equal(ends.length, 9)
+      assert.equal(ends.filter(({ durationMs }) => typeof durationMs === 'number').length, 5)
       assert.ok(ends.find(({ outcome }) => outcome === 'timeout').durationMs >= 1000)
-      assert.equal(events.filter(({ type }) => type === 'intervention').length, 1)
+      assert.equal(events.filter(({ type }) => type === 'intervention').length, 2)
+      assert.deepEqual(endings(graph, 'child'), [], 'a refused call has no child')
       const requests = events.filter(({ type }) => type === 'usage')
       assert.equal(requests.length, 3)
       assert.ok(requests.every(({ revision }) => revision > 1))
@@ -100,7 +111,7 @@ const cases = [
       assert.equal(new Set(events.map(({ scope }) => scope.turn)).size, 2, 'one turn, one launch')
       assert.equal(events.find(({ type }) => type === 'launch').origin.kind, 'new')
       const prints = chat.details.flatMap(({ input }) => input ?? [])
-      assert.deepEqual([prints.length, new Set(prints).size], [7, 6], 'equal inputs share a print')
+      assert.deepEqual([prints.length, new Set(prints).size], [9, 8], 'equal inputs share a print')
       assert.ok(settlements.every(({ coverage }) => coverage.status === 'complete'))
       await assertSanitized(chat)
     }
@@ -137,7 +148,8 @@ const cases = [
     replies: [
       { toolCalls: [agent('late', 'background')] },
       { text: MARKER },
-      { toolCalls: [{ name: 'stubborn', input: {} }, bash('sleep 30')] },
+      { toolCalls: [agent('later', 'background'), { name: 'stubborn', input: {} }, bash('true')] },
+      { text: MARKER },
       { text: MARKER }
     ],
     async run(chat) {
@@ -149,15 +161,29 @@ const cases = [
       await chat.settled(2)
       chat.signal('finish-late')
       await chat.settled(3)
+      chat.signal('finish-later')
+      await chat.settled(4)
       const events = await chat.events()
       const graph = await chat.graph()
-      const [first, second] = events
-        .filter(({ type }) => type === 'settlement')
-        .map(({ scope, outcome }) => ({ turn: scope.turn, outcome }))
-      assert.deepEqual([first.outcome, second.outcome], ['success', 'cancellation'])
-      assert.equal(events.find(isEnd('child')).scope.turn, first.turn)
-      const cancelled = events.filter((e) => isEnd('tool')(e) && e.scope.turn === second.turn)
-      assert.equal(cancelled.length, 2)
+      const settlements = events.filter(({ type }) => type === 'settlement')
+      const [first, second] = settlements.map(({ scope }) => scope.turn)
+      assert.deepEqual(
+        settlements.map(({ outcome }) => outcome),
+        ['success', 'cancellation', 'success', 'success']
+      )
+      const children = events.filter(isEnd('child'))
+      assert.deepEqual(
+        children.map(({ scope, outcome }) => [scope.turn, outcome]),
+        [
+          [first, 'success'],
+          [second, 'success']
+        ]
+      )
+      const [settled, ended] = [settlements[1].source, children[1].source]
+      assert.equal(settled.epoch, ended.epoch)
+      assert.ok(ended.sequence > settled.sequence, 'it ended after its turn was cancelled')
+      const cancelled = events.filter((e) => isEnd('tool')(e) && e.scope.turn === second)
+      assert.equal(cancelled.length, 3)
       assert.ok(cancelled.some(({ outcome }) => outcome === 'cancellation'))
       assert.equal(endings(graph, 'tool').filter((o) => typeof o !== 'string').length, 0)
       await assertSanitized(chat)
@@ -239,7 +265,7 @@ const cases = [
   {
     title: 'keeps every event’s identity across a dropped connection, a lost answer and a reload',
     replies: [
-      { toolCalls: [bash('true'), { name: 'cut_connection', input: {} }, bash('true')] },
+      { toolCalls: [bash('true'), cut(), bash('true')] },
       { text: MARKER },
       { toolCalls: [bash('true')] },
       { text: MARKER },
@@ -257,6 +283,7 @@ const cases = [
       await chat.settled(3)
       const hellos = chat.frames().filter(({ type }) => type === 'hello').length
       assert.ok(hellos >= 3, 'the extension connected again')
+      assert.ok(chat.connections() >= hellos, 'each connection was noticed')
       const repeated = chat.receipts.filter(({ status }) => status === 'duplicate').length
       assert.ok(repeated > 0, 'a batch was sent again')
       assert.deepEqual(endings(await chat.graph(), 'tool'), Array(5).fill('success'))
@@ -312,20 +339,27 @@ const cases = [
   {
     timed: true,
     title: 'ends an open call and child itself when Pi’s process goes away',
-    replies: [{ toolCalls: [agent('left', 'background'), bash('sleep 30')] }, { text: MARKER }],
+    replies: [
+      { toolCalls: [agent('left', 'background'), agent('busy', 'watched'), cut('never')] },
+      { text: MARKER }
+    ],
     async run(chat) {
       await chat.start()
-      await chat.send('get stuck', () => running(chat, 'bash'))
-      await chat.recorded(
-        'the started call',
-        ({ type, name }) => type === 'tool' && name === 'bash'
-      )
+      await chat.send('get stuck', () => running(chat, 'cut_connection'))
+      await chat.recorded('the started call', isStarted('tool', 'cut_connection'))
+      await eventually('both children in the trace', async () => {
+        const events = await chat.events()
+        return events.filter(({ type }) => type === 'child').length === 2
+      })
       await chat.stop()
-      const child = await chat.recorded('the child’s end', isEnd('child'))
-      const { recovery, source } = child
-      assert.deepEqual([child.outcome, source.id], ['interruption', 'quirky-host'])
-      assert.equal(recovery.interruption.cause, 'process_exited')
-      assert.equal(endings(await chat.graph(), 'tool').length, 2)
+      await chat.recorded('the children’s end', isEnd('child'))
+      const children = (await chat.events()).filter(isEnd('child'))
+      assert.equal(children.length, 2)
+      for (const { outcome, source, recovery } of children) {
+        assert.deepEqual([outcome, source.id], ['interruption', 'quirky-host'])
+        assert.equal(recovery.interruption.cause, 'process_exited')
+      }
+      assert.equal(endings(await chat.graph(), 'tool').length, 3)
       assert.ok(endings(await chat.graph(), 'tool').every((outcome) => typeof outcome === 'string'))
       await assertSanitized(chat)
     }
@@ -365,35 +399,201 @@ const cases = [
     }
   },
   {
+    timed: true,
+    title: 'counts a call and a child once when the module goes off and on while they run',
+    replies: [
+      { toolCalls: [agent('slow', 'background'), bash('sleep 2')] },
+      { text: MARKER },
+      { text: MARKER }
+    ],
+    async run(chat) {
+      await chat.start()
+      await chat.send('work', () => running(chat, 'bash'))
+      await chat.recorded('the running call', isStarted('tool', 'bash'))
+      await chat.recorded('the child', ({ type }) => type === 'child')
+      await chat.turnModuleOffAndOn()
+      assert.ok(!(await chat.events()).some((e) => isEnd('tool')(e) && e.name === 'bash'))
+      await chat.settled(1)
+      chat.signal('finish-slow')
+      await chat.settled(2)
+      const graph = await chat.graph()
+      assert.deepEqual(endings(graph, 'tool'), ['success', 'success'])
+      assert.deepEqual(endings(graph, 'child'), ['success'])
+      const events = await chat.events()
+      const ends = events.filter(({ phase }) => phase === 'ended')
+      assert.ok(ends.every(({ source }) => source.id === 'pi-bolt-extension'))
+      const [cut, whole] = events.filter(({ type }) => type === 'settlement')
+      assert.deepEqual(
+        [cut.coverage.missing, whole.coverage.missing],
+        [['capture_started_late'], []]
+      )
+      await assertSanitized(chat)
+    }
+  },
+  {
+    timed: true,
+    title:
+      'counts a call and a child once when collection is withdrawn and allowed again while it runs',
+    replies: [{ toolCalls: [agent('long', 'watched'), cut('allowed-again')] }, { text: MARKER }],
+    async run(chat) {
+      await chat.start()
+      await chat.send('work', () => running(chat, 'cut_connection'))
+      await chat.recorded('the child', ({ type }) => type === 'child')
+      await chat.recorded('the other call', isStarted('tool', 'cut_connection'))
+      chat.trace.open = false
+      await eventually('the notice', async () =>
+        /isn’t collecting/.test((await chat.agentData(TRACE_STATUS))?.head)
+      )
+      chat.trace.open = true
+      await chat.answered(() => chat.signal('allowed-again'))
+      assert.ok(!(await chat.events()).some(isEnd('tool')), 'both calls were still open')
+      chat.signal('finish-long')
+      await chat.settled(1)
+      const graph = await chat.graph()
+      assert.deepEqual(endings(graph, 'tool'), ['success', 'success'])
+      assert.deepEqual(endings(graph, 'child'), ['success'])
+      await assertSanitized(chat)
+    }
+  },
+  {
+    timed: true,
+    title: 'starts a trace of its own when the key is replaced in a running chat',
+    replies: Array.from({ length: 3 }, () => [
+      { toolCalls: [bash('true')] },
+      { text: MARKER }
+    ]).flat(),
+    async run(chat) {
+      const [before, after] = [chat.trace.key, `other-${'x'.repeat(40)}`]
+      const prints = () => chat.details.flatMap(({ input }) => input ?? [])
+      const printed = (key) => trajectoryInputFingerprint(key, { command: 'true' })
+      await chat.start()
+      await chat.send('one')
+      await chat.settled(1)
+      assert.deepEqual(prints(), [printed(before)])
+      const kept = (await chat.events()).length
+      chat.trace.key = after
+      await chat.send('two')
+      await chat.send('three')
+      await eventually('the last turn', async () =>
+        (await chat.events()).some(
+          ({ type, coverage }, index) =>
+            index >= kept && type === 'settlement' && coverage.status === 'complete'
+        )
+      )
+      const [, ...later] = prints()
+      assert.ok(later.length > 0 && later.every((print) => print === printed(after)))
+      const events = await chat.events()
+      const [old, fresh] = [events.slice(0, kept), events.slice(kept)]
+      assert.deepEqual(
+        [old, fresh].map((trace) => trace.filter(({ type }) => type === 'launch').length),
+        [1, 1]
+      )
+      const epochs = new Set(old.map(({ source }) => source.epoch))
+      assert.ok(fresh.every(({ source }) => !epochs.has(source.epoch)))
+      assert.equal(new Set(chat.frames().flatMap(({ params }) => params?.key ?? [])).size, 2)
+    }
+  },
+  {
+    title: 'keeps the branches of a conversation apart',
+    replies: Array.from({ length: 3 }, () => [
+      { toolCalls: [bash('true')] },
+      { text: MARKER }
+    ]).flat(),
+    async run(chat) {
+      await chat.start()
+      await chat.send('one')
+      await chat.send('two')
+      await chat.backToFirstReply()
+      await chat.send('another two')
+      await chat.settled(3)
+      const events = await chat.events()
+      const branches = events
+        .filter(({ type }) => type === 'settlement')
+        .map(({ scope }) => scope.branch)
+      assert.deepEqual(branches.slice(0, 2), ['main', 'main'])
+      assert.match(branches[2], /^[A-Za-z0-9]/)
+      assert.notEqual(branches[2], 'main')
+      const turns = new Map(events.map(({ scope }) => [scope.turn, new Set()]))
+      for (const { type, scope } of events) {
+        if (type !== 'launch') {
+          turns.get(scope.turn).add(scope.branch)
+        }
+      }
+      assert.ok(
+        [...turns.values()].every(({ size }) => size <= 1),
+        'a turn is on one branch'
+      )
+      assert.deepEqual(endings(await chat.graph(), 'tool'), Array(3).fill('success'))
+      await assertSanitized(chat)
+    }
+  },
+  {
     title: 'leaves the chat as it is without the module',
     compare: true,
     replies: [{ toolCalls: [bash('exit 3'), bash('true')] }, { text: MARKER }]
   },
   {
     title: 'does nothing for a Pi session that Quirky didn’t start',
+    replies: Array.from({ length: 3 }, () => [
+      {
+        // The same IDs each time, or the conversations would differ by them.
+        toolCalls: [
+          { ...bash('exit 3'), id: 'toolu_first' },
+          { ...bash('true'), id: 'toolu_second' }
+        ]
+      },
+      { text: MARKER }
+    ]).flat(),
     async run(chat, { command, folder }) {
-      const extension = path.join(folder, 'unrelated.mjs')
-      writeFileSync(extension, await buildExtension())
-      const sessionDir = path.join(folder, 'sessions')
-      mkdirSync(sessionDir, { recursive: true })
-      const pi = startPiBoltRpc({
-        command,
-        cwd: chat.project,
-        env: chat.environment,
-        extensionPath: extension,
-        sessionDir,
-        args: ['--provider', 'standin', '--model', STANDIN_MODEL_ID]
-      })
-      try {
-        await pi.request({ type: 'get_state' })
-        assert.deepEqual(chat.frames(), [])
-        assert.ok(chat.ownFilesUnchanged())
-      } finally {
-        await pi.stop()
+      const talk = async (name, source) => {
+        const extension = path.join(folder, `${name}.mjs`)
+        const before = chat.modelRequests().length
+        if (source) {
+          writeFileSync(extension, source)
+        }
+        const sessionDir = path.join(folder, `${name}-sessions`)
+        mkdirSync(sessionDir)
+        const session = await talkToUnrelatedPi(
+          { command, cwd: chat.project, env: chat.environment, sessionDir },
+          source ? extension : null
+        )
+        return { ...session, requests: chat.modelRequests().slice(before) }
       }
+      const without = await talk('without')
+      const shipped = await talk('shipped', await buildExtension())
+      assert.equal(without.requests.length, 2)
+      assert.equal(without.messages.filter(({ role }) => role === 'toolResult').length, 2)
+      assert.deepEqual(shipped, without)
+      assert.equal(chat.loads(), 0)
+      const watched = await talk('watched', await buildExtension(WATCHED_EXTENSION))
+      assert.equal(chat.loads(), 1, 'the extension was loaded')
+      assert.deepEqual(watched.messages, without.messages)
+      assert.deepEqual(watched.statuses, [])
+      assert.deepEqual([chat.connections(), chat.frames()], [0, []])
+      assert.ok(chat.ownFilesUnchanged())
     }
   }
 ]
+
+/** What a person's own Pi says, does and shows in one prompt, without what differs each time. */
+async function talkToUnrelatedPi(where, extensionPath) {
+  const pi = startPiBoltRpc({
+    ...where,
+    extensionPath,
+    args: ['--provider', 'standin', '--model', STANDIN_MODEL_ID]
+  })
+  try {
+    const { events } = await pi.prompt('work', { timeoutMs: 20_000 })
+    const { messages } = await pi.request({ type: 'get_messages' })
+    return {
+      messages: messages.map(({ role, content, isError }) => ({ role, content, isError })),
+      statuses: pi.events.filter(({ method }) => method === 'setStatus'),
+      events: events.map(({ type }) => type).filter((type) => !type.endsWith('_update'))
+    }
+  } finally {
+    await pi.stop()
+  }
+}
 
 /** The host as it ships: its gate is closed, and nothing here opens it. */
 async function checkClosedGate(host, command) {
