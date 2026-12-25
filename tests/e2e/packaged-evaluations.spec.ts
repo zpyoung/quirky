@@ -3,14 +3,13 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { z } from 'zod'
 import {
-  approvePlugin,
   attachPluginLogs,
   EVALUATIONS as evaluations,
   installEvaluations,
-  listedPlugin,
   openEvaluations
 } from './helpers/evaluations-pilot'
 import { buildIssuePilot } from './helpers/issue-plugin-build'
+import { approvePlugin, listedPlugin } from './helpers/plugin-approval'
 import { expect, test } from './helpers/quirky-app'
 import { linkPilot } from './helpers/run-history-pilot'
 

@@ -173,6 +173,8 @@ export function judgeExperiment(
       title: facts.title,
       family: facts.family,
       label: facts.label,
+      taskClass: facts.taskClass,
+      risk: facts.risk,
       isPublic: task.isPublic,
       requirements: body?.participant.requirements ?? null,
       eligible: plan.eligible?.families.includes(facts.family) ?? true,

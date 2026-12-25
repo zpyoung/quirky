@@ -1,3 +1,5 @@
+import { RECORDS_SCHEMA } from '../records/records-schema'
+
 /** One entry per schema version. Append entries; never edit one that has shipped. */
 export const MIGRATIONS = [
   `
@@ -427,6 +429,7 @@ BEGIN SELECT RAISE(ABORT, 'outcome_history_is_append_only'); END;
 -- Runs already read have checks and findings that version 4 left behind.
 UPDATE outcome_run_reads SET revision = 0;
 `,
+  RECORDS_SCHEMA,
   // Behaviour records quote a case's names, so they are sealed and erased like recordings.
   `
 ALTER TABLE reviewer_reviews ADD COLUMN tokens_json TEXT;

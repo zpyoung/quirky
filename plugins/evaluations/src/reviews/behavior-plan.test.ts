@@ -180,7 +180,7 @@ it('fixes the criteria with the first comparison on validation cases, and never 
   expect(earlier(again)).toBe(0)
   await runs.advance(first, () => true)
   expect([earlier(first), earlier(again)]).toEqual([1, 0])
-  // Reviews from before version 6 have no time.
+  // Reviews from before version 7 have no time.
   fixture.db.db
     .prepare('UPDATE reviewer_reviews SET ended_at = NULL WHERE review_id = ?')
     .run(again)
@@ -192,7 +192,7 @@ it('fixes the criteria with the first comparison on validation cases, and never 
   )
 })
 
-it('opens a database of version 5 with its reviews as they were, and adds records to it', async () => {
+it('opens a database of version 6 with its reviews as they were, and adds records to it', async () => {
   const directory = mkdtempSync(join(tmpdir(), 'reviewer-records-'))
   const fixture = await open([[SUM, 'development']], { directory })
   const reviewId = fixture.approve(
@@ -203,7 +203,7 @@ it('opens a database of version 5 with its reviews as they were, and adds record
   const before = stored(fixture.store)
   fixture.db.db.exec(`DROP TABLE reviewer_records;
     ALTER TABLE reviewer_reviews DROP COLUMN tokens_json;
-    ALTER TABLE reviewer_reviews DROP COLUMN ended_at; PRAGMA user_version = 5;`)
+    ALTER TABLE reviewer_reviews DROP COLUMN ended_at; PRAGMA user_version = 6;`)
 
   const db = new EvaluationsDb(directory)
   cleanups.push(() => {

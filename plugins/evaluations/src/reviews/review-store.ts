@@ -52,7 +52,7 @@ const reviewRow = z.object({
   duration_ms: z.number().nullable(),
   spend_json: z.string().nullable(),
   tokens_json: z.string().nullable(),
-  /** Null while it hasn't ended, and for one that ended before version 6. */
+  /** Null while it hasn't ended, and for one that ended before version 7. */
   ended_at: z.number().nullable()
 })
 const inputSchema = z.strictObject({

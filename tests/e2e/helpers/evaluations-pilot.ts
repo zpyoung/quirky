@@ -3,28 +3,10 @@ import type { ElectronApplication, Page } from '@stablyai/playwright-test'
 import { mkdir, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { buildIssuePilot } from './issue-plugin-build'
+import { approvePlugin } from './plugin-approval'
 import { expect, test } from './quirky-app'
 
 export const EVALUATIONS = 'quirky.evaluations'
-
-export const listedPlugin = (page: Page, pluginKey: string) =>
-  page.evaluate(
-    async (pluginKey) =>
-      (await window.api.plugins.list()).find((entry) => entry.pluginKey === pluginKey),
-    pluginKey
-  )
-
-export async function approvePlugin(page: Page, pluginKey: string) {
-  const plugin = await listedPlugin(page, pluginKey)
-  if (!plugin?.consentFingerprint) {
-    throw new Error(`Missing plugin: ${pluginKey}`)
-  }
-  await page.evaluate(
-    ({ pluginKey, reviewedFingerprint }) =>
-      window.api.plugins.consent({ pluginKey, reviewedFingerprint, decision: 'approve' }),
-    { pluginKey, reviewedFingerprint: plugin.consentFingerprint }
-  )
-}
 
 /** Packs the plugin below `base`, then installs and approves that release. */
 export async function installEvaluations(page: Page, base: string) {
