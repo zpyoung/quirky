@@ -24,6 +24,8 @@ export const READ_ONLY_HOST_CALLS: readonly string[] = [
   'resourceCatalog.list',
   'resourceCatalog.describe',
   'resourceCatalog.read',
+  'resourceViews.list',
+  'resourceViews.open',
   'workspaces.inspect',
   'workspaces.readFile',
   'sessions.inspect',

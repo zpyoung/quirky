@@ -23,6 +23,7 @@ import {
   type LanguageServersPort
 } from './plugin-language-navigation'
 import type { ProjectGrantsSource, ProjectIdentities } from './plugin-project-scopes'
+import type { PublishResourceViewCard } from './plugin-resource-views'
 import {
   dispatchScopedSessionOperation,
   type SessionOperationMethod,
@@ -140,6 +141,7 @@ export type GenericHostPorts = {
   languageServers?: LanguageServersPort
   projectGrants?: ProjectGrantsSource
   audit?: Pick<PluginAuditLog, 'record'>
+  publishResourceViewCard?: PublishResourceViewCard
 }
 
 export type GenericHostContractDeps = {

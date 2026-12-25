@@ -55,6 +55,7 @@ export function bindWorkflows(
       fileReferences: options.fileReferences,
       languageServers: options.languageServers,
       projectGrants: options.projectGrants,
+      publishResourceViewCard: options.publishResourceViewCard,
       audit
     }
   )

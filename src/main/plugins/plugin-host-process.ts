@@ -1,5 +1,6 @@
 import type { RequestDependency, RequestScope } from './plugin-requests'
 import { LIVE_RESOURCE_READS } from '../../shared/plugins/live-resources'
+import { RESOURCE_VIEW_LIST } from '../../shared/plugins/resource-views'
 import { botAction, projectAlert } from '../../shared/plugins/plugin-workflows'
 import type { PluginPreparation, PluginInvocation } from '../../shared/plugins/plugin-host-protocol'
 import { fork, type ChildProcess } from 'node:child_process'
@@ -286,7 +287,7 @@ export async function startPluginWorker(
             }
           }
           const tiedToCommand =
-            /^(?:sourceSnapshots|fileReferences|languageNavigation|resourceCatalog)\./.test(
+            /^(?:sourceSnapshots|fileReferences|languageNavigation|resourceCatalog|resourceViews)\./.test(
               message.method
             ) || LIVE_RESOURCE_READS.includes(message.method)
           const readOnly = invocation && options.prepare?.readOnly?.includes(invocation.commandId)
@@ -311,6 +312,7 @@ export async function startPluginWorker(
                 (invocation.caller.kind === 'plugin' &&
                   !isGenericHostContractMethod(message.method) &&
                   message.method !== 'executionSnapshots.readState' &&
+                  message.method !== RESOURCE_VIEW_LIST &&
                   !(
                     ['executionSnapshots.run', 'repositoryReviews.inspect'].includes(
                       message.method
@@ -371,6 +373,7 @@ export async function startPluginWorker(
                   caller: invocation.caller,
                   dependency: invocation.dependency,
                   authorizeSessionLaunch: invocation.hostScope?.authorizeSessionLaunch,
+                  chat: invocation.hostScope?.chat,
                   check: () => {
                     invocation.hostScope?.check()
                     // admission survives command completion; dependency hops still need a live caller.

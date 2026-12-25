@@ -159,6 +159,11 @@ export function createPluginWorkerRuntime(
             describe: method('resourceCatalog.describe'),
             read: method('resourceCatalog.read')
           },
+          resourceViews: {
+            preview: method('resourceViews.preview'),
+            list: method('resourceViews.list'),
+            open: method('resourceViews.open')
+          },
           fileReferences: {
             pick: method('fileReferences.pick'),
             inspect: method('fileReferences.inspect'),

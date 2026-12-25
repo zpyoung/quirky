@@ -1,6 +1,8 @@
 import { scopedBotItems } from './plugin-bot-items'
 import { getBotServices } from '../bots/bot-services'
 import { WorkspaceLanguageServers } from '../language-navigation/workspace-language-servers'
+import { resourceViewChatCards } from '../native-chat/agent-session-wire/resource-view-chat-card'
+import { getStructuredAgentSessionHost } from '../native-chat/agent-session-wire/structured-agent-session-registry'
 import { installPluginPiFolderSettings } from '../pi/rpc-plugin-agent-folder'
 import {
   executionSnapshotsOwner,
@@ -69,6 +71,10 @@ export function pluginOwnerOptions(
     languageServers: new WorkspaceLanguageServers(),
     workspaces: workspacesOwner(store, runtime, profileDirectory),
     sessions: sessionsOwner(store, runtime, profileDirectory),
+    publishResourceViewCard: resourceViewChatCards(async () => {
+      await runtime.ensureStructuredAgentSessionHost()
+      return getStructuredAgentSessionHost()
+    }),
     // a host with an owner inbox replaces this; elsewhere a request must not look delivered
     ownerApprovalsPort: {
       onSubmit: () => {

@@ -16,7 +16,10 @@ import {
   type AgentJournalRenderItem,
   type AgentJournalTurnScope
 } from '../../../shared/agent-session-journal-types'
-import type { AgentJournalVisualItem } from '../../../shared/agent-session-journal-v1-items'
+import type {
+  AgentJournalVisualItem,
+  ResourceViewCardReference
+} from '../../../shared/agent-session-journal-v1-items'
 import { viewInteractionState } from '../../../shared/view-spec/view-interaction-record'
 import type { ViewInteractionState } from '../../../shared/view-spec/view-interaction-types'
 import {
@@ -82,7 +85,13 @@ export type VisualRefusal =
 export type VisualWriteResult = { ok: true; view: VisualStanding } | VisualRefusal
 export type VisualReadResult = { ok: true; view: VisualStanding; spec: unknown } | VisualRefusal
 
-export type VisualOpenInput = { spec: unknown; title?: string; placement?: 'inline' | 'pane' }
+export type VisualOpenInput = {
+  spec: unknown
+  title?: string
+  placement?: 'inline' | 'pane'
+  /** The host's own previews carry it. No request can, and a new spec drops it. */
+  resourceView?: ResourceViewCardReference
+}
 export type VisualViewInput = { viewId: string; expectedVersion?: number }
 export type VisualUpdateInput = VisualViewInput & { spec: unknown }
 export type VisualPatchInput = VisualViewInput & { patch: unknown }
@@ -127,7 +136,8 @@ export class StructuredAgentSessionVisuals {
       version: 1,
       placement: input.placement ?? 'inline',
       spec: checked.spec,
-      ...(input.title ? { title: input.title } : {})
+      ...(input.title ? { title: input.title } : {}),
+      ...(input.resourceView ? { resourceView: input.resourceView } : {})
     })
     await journal.appendItem(
       visualIdentity(viewId),
@@ -358,6 +368,7 @@ function visualBody(input: {
   placement: 'inline' | 'pane'
   spec: ViewSpec
   title?: string
+  resourceView?: ResourceViewCardReference
 }): VisualBody {
   const { content, interaction } = splitViewSpec(input.spec)
   return {
@@ -367,7 +378,8 @@ function visualBody(input: {
     placement: input.placement,
     spec: journalPayload(JSON.stringify(content)),
     ...(input.title ? { title: input.title } : {}),
-    ...(interaction ? { interaction } : {})
+    ...(interaction ? { interaction } : {}),
+    ...(input.resourceView ? { resourceView: input.resourceView } : {})
   }
 }
 

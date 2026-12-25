@@ -1,6 +1,7 @@
 import { liveResourceTarget, resourceCursor } from '../plugins/live-resources'
 import { requestSchema } from '../plugins/plugin-workflows'
 import { projectGrants, projectScope } from '../plugins/project-catalog'
+import { workflowKey } from '../plugins/workflow-key'
 import { toolName, toolRequest } from '../plugins/plugin-tools'
 import { z } from 'zod'
 import { isQualifiedPluginKey } from '../plugins/plugin-tab-key'
@@ -51,6 +52,49 @@ export const PluginLiveResourceAcknowledgeParams = z.object({
   /** The last frame applied, or 0 before the first. Repeating it keeps the stream alive. */
   sequence: z.number().int().nonnegative()
 })
+
+const resourceViewTarget = {
+  projectKey: projectScope.optional(),
+  /** A worktree or folder workspace, for a client that doesn't know its project. */
+  workspace: z.string().min(1).max(4096).optional()
+}
+const hasTarget = ({ projectKey, workspace }: { projectKey?: string; workspace?: string }) =>
+  Boolean(projectKey ?? workspace)
+const NEEDS_TARGET = 'needs a project or a workspace'
+const viewRevision = z.number().int().positive()
+
+/** Loose, so a newer client can add to them. */
+export const PluginResourceViewListParams = z
+  .object(resourceViewTarget)
+  .refine(hasTarget, NEEDS_TARGET)
+export const PluginResourceViewOpenParams = z
+  .object({
+    ...resourceViewTarget,
+    viewId: workflowKey,
+    /** Opens what waits for review instead of what was saved. */
+    proposal: z.boolean().default(false)
+  })
+  .refine(hasTarget, NEEDS_TARGET)
+export const PluginResourceViewDecideParams = z
+  .object({
+    ...resourceViewTarget,
+    viewId: workflowKey,
+    token: z.string().min(1).max(256),
+    decision: z.enum(['save', 'decline'])
+  })
+  .refine(hasTarget, NEEDS_TARGET)
+export type PluginResourceViewDecision = z.infer<typeof PluginResourceViewDecideParams>
+export const PluginResourceViewChangeParams = z
+  .object({
+    ...resourceViewTarget,
+    viewId: workflowKey,
+    /** The revision that the owner was looking at. */
+    revision: viewRevision,
+    /** The earlier revision to bring back. Without it, the view is removed. */
+    restore: viewRevision.optional()
+  })
+  .refine(hasTarget, NEEDS_TARGET)
+export type PluginResourceViewChange = z.infer<typeof PluginResourceViewChangeParams>
 
 export const PluginReadExportParams = z.strictObject({
   pluginKey: z.string().max(180).refine(isQualifiedPluginKey),

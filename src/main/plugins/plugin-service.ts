@@ -1,4 +1,4 @@
-import { toolSourceResolver, type VerifyToolAgent } from './plugin-session-tool-scope'
+import { toolSourceResolver } from './plugin-session-tool-scope'
 import type { PluginCaller } from '../../shared/plugins/plugin-host-protocol'
 import { PluginChatRegistry } from './plugin-chat-registry'
 import { createPluginApprovals } from './plugin-approvals'
@@ -43,7 +43,7 @@ import { PluginContentPackRegistry } from './plugin-content-pack-registry'
 import type { PluginServiceOptions, PluginHostCallOrigin } from './plugin-service-options'
 import type { PluginChangeEvent } from '../../shared/plugins/plugin-change-event'
 import { waitForPluginRefreshSettlement } from './plugin-refresh-settlement'
-import { invokePluginCommand } from './plugin-command-invocation'
+import { invokePluginCommand, type CommandHostScope } from './plugin-command-invocation'
 import { createProviderReader } from './plugin-provider-read'
 import { deliverPluginEvent } from './plugin-event-delivery'
 import { PluginDevelopmentState } from './plugin-development-state'
@@ -458,8 +458,7 @@ export class PluginService {
     commandId: string,
     args?: unknown,
     caller?: PluginCaller,
-    verifyAgent?: VerifyToolAgent,
-    checkBot?: () => void
+    ...[verifyAgent, checkBot, chat]: CommandHostScope
   ): Promise<unknown> {
     return invokePluginCommand(
       this.workerController,
@@ -469,7 +468,8 @@ export class PluginService {
       args,
       caller,
       verifyAgent && toolSourceResolver(this.options, verifyAgent, this.approvedPlugin.bind(this)),
-      checkBot
+      checkBot,
+      chat
     )
   }
 

@@ -44,7 +44,7 @@ type Call = { check: () => void; caller?: PluginInvocation }
 type Served<Answer> = { answer: Answer; offer?: ResourceOffer }
 
 /** The callers a person or their agent stands behind. A job or another plugin has neither. */
-const CALLERS: readonly PluginInvocation['kind'][] = [
+export const CATALOG_CALLERS: readonly PluginInvocation['kind'][] = [
   'desktop',
   'local-cli',
   'paired-device',
@@ -119,7 +119,11 @@ export class PluginResourceCatalog {
     answerFor: (view: CatalogView) => Promise<Served<Answer | ResourceCatalogRefusal>>
   ): Promise<Answer | ResourceCatalogRefusal> {
     check()
-    if (!caller || !CALLERS.includes(caller.kind) || !caller.projectKeys.includes(projectKey)) {
+    if (
+      !caller ||
+      !CATALOG_CALLERS.includes(caller.kind) ||
+      !caller.projectKeys.includes(projectKey)
+    ) {
       throw new Error('scope_denied')
     }
     const principal = JSON.stringify([

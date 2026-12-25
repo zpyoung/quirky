@@ -153,6 +153,25 @@ export function projectOfWorkspace(workspace: string, catalog: ProjectIdentities
   return owners.length === 1 ? `project:${owners[0]!.id}` : null
 }
 
+/** What a client names instead of a project, for a view that sits beside a workspace. */
+export type ProjectTarget = { projectKey?: string; workspace?: string }
+
+/** The project a client means. Null when its workspace belongs to another one or to none. */
+export async function projectOfTarget(
+  { projectKey, workspace }: ProjectTarget,
+  catalog: (() => Promise<ProjectIdentities>) | undefined
+): Promise<string | null> {
+  if (!workspace) {
+    return projectKey ?? null
+  }
+  const identities = await catalog?.().catch(() => {
+    // The cause could name a path on this host.
+    throw new Error('workspace_unavailable')
+  })
+  const owner = identities ? projectOfWorkspace(workspace, identities) : null
+  return !projectKey || projectKey === owner ? owner : null
+}
+
 /** Throws unless the approved catalog says this workspace belongs to this project. */
 export function requireApprovedWorkspace(
   approved: PluginProjectCatalog,

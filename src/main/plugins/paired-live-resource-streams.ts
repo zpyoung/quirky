@@ -20,7 +20,7 @@ import { deviceGrants } from './plugin-device-grants'
 import type { LiveResourceSubscription, PluginLiveSubscriptions } from './plugin-live-subscriptions'
 import {
   currentProjectGrants,
-  projectOfWorkspace,
+  projectOfTarget,
   type ProjectIdentities
 } from './plugin-project-scopes'
 
@@ -83,11 +83,11 @@ export class PairedLiveResourceStreams {
   ): Promise<void> {
     const { contracts, handle, reader: readerKey, resource, resume, schemas } = request
     const target = { projectKey: request.projectKey, workspace: request.workspace }
-    const projectKey = await this.projectOf(target)
+    const projectKey = await projectOfTarget(target, this.catalog)
     if (signal.aborted) {
       return
     }
-    if (!projectKey || !mayRead(device, readerKey, projectKey)) {
+    if (!projectKey || !deviceMayRead(device, readerKey, projectKey)) {
       throw new Error('scope_denied')
     }
     const refuse = (reason: PairedResourceUnavailableReason) => {
@@ -127,7 +127,7 @@ export class PairedLiveResourceStreams {
         readerKey,
         principal: JSON.stringify([device.deviceId, device.credentialRevision]),
         audience: { pairedSchemas: schemas },
-        isCurrent: () => !stream.hasLeftProject && mayRead(device, readerKey, projectKey)
+        isCurrent: () => !stream.hasLeftProject && deviceMayRead(device, readerKey, projectKey)
       },
       { projectKey, resource, since: resume?.cursor },
       () => this.flush(stream),
@@ -142,7 +142,7 @@ export class PairedLiveResourceStreams {
       if (hasFinished(stream)) {
         return
       }
-      if (!mayRead(device, readerKey, projectKey)) {
+      if (!deviceMayRead(device, readerKey, projectKey)) {
         throw new Error('scope_denied')
       }
       if (opened.status !== 'subscribed') {
@@ -192,7 +192,8 @@ export class PairedLiveResourceStreams {
       throw new Error('invalid_sequence')
     }
     // A workspace can move to another project, which the stream's grants say nothing about.
-    stream.hasLeftProject = (await this.projectOf(stream.target)) !== stream.projectKey
+    stream.hasLeftProject =
+      (await projectOfTarget(stream.target, this.catalog)) !== stream.projectKey
     if (hasFinished(stream)) {
       return false
     }
@@ -211,18 +212,6 @@ export class PairedLiveResourceStreams {
 
   close(): void {
     this.streams.forEach((stream) => this.finish(stream, 'released'))
-  }
-
-  private async projectOf({ projectKey, workspace }: Target): Promise<string | null> {
-    if (!workspace) {
-      return projectKey ?? null
-    }
-    const identities = await this.catalog?.().catch(() => {
-      // The cause could name a path on this host.
-      throw new Error('workspace_unavailable')
-    })
-    const owner = identities ? projectOfWorkspace(workspace, identities) : null
-    return !projectKey || projectKey === owner ? owner : null
   }
 
   /** A device's own disconnected streams make way first. They only save it a snapshot. */
@@ -358,7 +347,11 @@ function hasFinished({ view }: Stream): boolean {
   return view.signal.aborted
 }
 
-function mayRead(device: PairedDevice, readerKey: string, projectKey: string): boolean {
+export function deviceMayRead(
+  device: PairedDevice,
+  readerKey: string,
+  projectKey: string
+): boolean {
   return device.isCurrent() && deviceGrants(device.deviceId, readerKey).includes(projectKey)
 }
 
