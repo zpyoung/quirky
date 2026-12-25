@@ -386,4 +386,143 @@ describe('Claude accepted message choices', () => {
     ])
     expect(connection.sent).toHaveLength(2)
   })
+
+  describe('an effort the message’s model does not offer', () => {
+    const models = [
+      ...MODELS,
+      {
+        value: 'fable',
+        resolvedModel: 'claude-fable-5',
+        supportsEffort: true,
+        supportedEffortLevels: ['low', 'high', 'xhigh']
+      },
+      { value: 'haiku', resolvedModel: 'claude-haiku-4-5' }
+    ]
+
+    async function startedOn(
+      options: Record<string, string>,
+      applied: { model: string; effort: string | null },
+      settingsEffort: string | null = 'high'
+    ) {
+      const claude = fakeClaude({
+        initModel: applied.model,
+        initModels: models,
+        routes: { list_models: () => models },
+        settings: { applied, effective: { effortLevel: settingsEffort } }
+      })
+      const events: ClaudeStructuredSessionEvent[] = []
+      const adapter = adapterFor(claude, {}, events)
+      await adapter.acquire({
+        identity: identityFor(),
+        fence: 7,
+        spawnToken: 'spawn-9',
+        options,
+        events: recordingJournalSink()
+      })
+      await vi.waitFor(() =>
+        expect(events).toContainEqual(expect.objectContaining({ type: 'options-reported' }))
+      )
+      const connection = claude.connections[0]!
+      return {
+        connection,
+        send: (clientMessageId: string, executionOptions: Record<string, string>) =>
+          adapter.dispatch({
+            sessionId: 'session-1',
+            clientMessageId,
+            body: USER_MESSAGE,
+            executionOptions,
+            fence: 7
+          }),
+        writes: () =>
+          connection.calls.filter((call) =>
+            ['set_model', 'apply_flag_settings'].includes(call.subtype)
+          )
+      }
+    }
+
+    it.each([
+      ['a model with no effort control', 'opus', 'high', 'haiku', 'claude-haiku-4-5'],
+      ['a model without that level', 'fable', 'xhigh', 'sonnet', 'claude-sonnet-5']
+    ])('leaves a launched effort behind on %s', async (_name, launched, effort, next, ran) => {
+      const chat = await startedOn({ model: launched, effort }, { model: launched, effort })
+      for (const id of ['switched', 'followup']) {
+        await expect(chat.send(id, { model: next })).resolves.toMatchObject({ state: 'admitted' })
+        claudeFrame(chat.connection, { type: 'system', subtype: 'init', model: ran })
+      }
+      expect(chat.writes()).toEqual([{ subtype: 'set_model', params: { model: next } }])
+      expect(chat.connection.sent).toHaveLength(2)
+    })
+
+    // The apps keep showing the effort a model pick dropped, and send it with the new model.
+    it.each([
+      ['launched with', { effort: 'xhigh' }, 'high'],
+      ['takes from its settings', {}, 'xhigh'],
+      ['takes from its environment', {}, null]
+    ])(
+      'admits a message carrying the effort the child %s to a model without that level',
+      async (_name, launched, settingsEffort) => {
+        const chat = await startedOn(
+          { model: 'fable', ...launched },
+          { model: 'claude-fable-5', effort: 'xhigh' },
+          settingsEffort
+        )
+        for (const id of ['switched', 'followup']) {
+          await expect(chat.send(id, { model: 'sonnet', effort: 'xhigh' })).resolves.toMatchObject({
+            state: 'admitted'
+          })
+          claudeFrame(chat.connection, {
+            type: 'system',
+            subtype: 'init',
+            model: 'claude-sonnet-5'
+          })
+        }
+        expect(chat.writes()).toEqual([{ subtype: 'set_model', params: { model: 'sonnet' } }])
+        expect(chat.connection.sent).toHaveLength(2)
+      }
+    )
+
+    it('does not restore the configured effort on a model with no effort control', async () => {
+      const chat = await startedOn({}, { model: 'claude-opus-5', effort: 'high' })
+      await expect(chat.send('low', { model: 'opus', effort: 'low' })).resolves.toMatchObject({
+        state: 'admitted'
+      })
+      chat.connection.calls.length = 0
+      await expect(chat.send('switched', { model: 'haiku' })).resolves.toMatchObject({
+        state: 'admitted'
+      })
+      expect(chat.writes()).toEqual([{ subtype: 'set_model', params: { model: 'haiku' } }])
+    })
+
+    it('ignores a settings effort a client carries to a model with no effort control', async () => {
+      const chat = await startedOn({ model: 'haiku' }, { model: 'claude-haiku-4-5', effort: null })
+      await expect(chat.send('carried', { model: 'haiku', effort: 'high' })).resolves.toMatchObject(
+        { state: 'admitted' }
+      )
+      expect(chat.writes()).toEqual([])
+    })
+
+    it('still refuses a level neither the child holds nor the message’s model offers', async () => {
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+      try {
+        const chat = await startedOn(
+          { model: 'opus', effort: 'high' },
+          { model: 'claude-opus-5', effort: 'high' }
+        )
+        await expect(
+          chat.send('named', { model: 'sonnet', effort: 'xhigh' })
+        ).resolves.toMatchObject({ state: 'rejected' })
+        expect(chat.connection.sent).toEqual([])
+        expect(warn).toHaveBeenCalledWith(
+          expect.any(String),
+          expect.objectContaining({
+            error: expect.objectContaining({
+              message: 'claude model sonnet does not accept effort xhigh'
+            })
+          })
+        )
+      } finally {
+        warn.mockRestore()
+      }
+    })
+  })
 })

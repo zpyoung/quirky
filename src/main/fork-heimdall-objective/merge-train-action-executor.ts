@@ -7,6 +7,7 @@ import {
 } from '../../shared/fork-heimdall-objective/objective-actions'
 import type { ObjectiveWorld } from '../../shared/fork-heimdall-objective/detail-types'
 import type { ObjectiveDispatchRecord } from '../../shared/fork-heimdall-objective/parallel-types'
+import { parseGitChangeList } from '../../shared/git-change-list'
 import {
   computeWorkspaceContentIdentity,
   isObjectiveMetadataPath,
@@ -57,6 +58,28 @@ async function commitPaths(
   )
 }
 
+/** Git reports a rename conflict under the new name only, while an earlier edit is under the old one. */
+async function conflictRenameSources(
+  target: ObjectiveWorkspaceTarget,
+  commitSha: string,
+  conflictPaths: ReadonlySet<string>
+): Promise<string[]> {
+  const { stdout } = await objectiveGitCommandForTarget(target)([
+    'diff-tree',
+    '--no-commit-id',
+    '--name-status',
+    '-M',
+    '--diff-filter=R',
+    '-r',
+    '-z',
+    `${commitSha}^`,
+    commitSha
+  ])
+  return parseGitChangeList(stdout, 'name-status').flatMap(({ path, oldPath }) =>
+    oldPath !== undefined && conflictPaths.has(path) ? [oldPath] : []
+  )
+}
+
 function gitExitCode(error: unknown): number | null {
   if (!error || typeof error !== 'object' || !('code' in error)) {
     return null
@@ -97,6 +120,11 @@ async function conflictingAppliedDispatches(args: {
   conflictPaths: readonly string[]
 }): Promise<ObjectiveDispatchRecord[]> {
   const conflicts = new Set(args.conflictPaths)
+  if (args.record.commitSha !== null) {
+    for (const path of await conflictRenameSources(args.target, args.record.commitSha, conflicts)) {
+      conflicts.add(path)
+    }
+  }
   const matches: ObjectiveDispatchRecord[] = []
   for (const candidate of args.dispatches) {
     if (
@@ -208,20 +236,23 @@ async function persistNonAppliedResult(args: {
     await discardObsoleteDispatch(args)
     return
   }
+  if (args.result.allConflictPaths.length === 0) {
+    // a failing commit hook also stops the pick; that is the host's fault, so keep retrying the node
+    throw new Error('Objective node cherry-pick stopped without conflicting paths')
+  }
   const conflictingDispatches = await conflictingAppliedDispatches({
     target: args.binding.target,
     record: args.record,
     dispatches: args.objectiveStore.listDispatches(args.record.watcherId),
     conflictPaths: args.result.allConflictPaths
   })
-  if (conflictingDispatches.length === 0) {
-    throw new Error('Objective node conflict could not be attributed to an applied dispatch')
-  }
   await args.lease.assertHeld()
   args.objectiveStore.saveDispatch({
     ...args.record,
-    state: 'resolving-conflict',
+    // resolution needs the other node's spec and report; an operator's own commit has neither
+    state: conflictingDispatches.length === 0 ? 'failed' : 'resolving-conflict',
     setupState: 'retained',
+    completedAtMs: args.record.completedAtMs ?? Date.now(),
     conflictPaths: args.result.paths,
     conflictingTaskKeys: [...new Set(conflictingDispatches.map((record) => record.taskKey))],
     conflictingDispatchIds: conflictingDispatches.map((record) => record.dispatchId!)

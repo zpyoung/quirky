@@ -262,11 +262,16 @@
     {
       "id": "pipelines.stage-advance",
       "domain": "pipelines",
-      "revision": 2,
+      "revision": 3,
       "behavior": "Close a stage and open the next one",
       "aliases": ["stage-advance"],
       "authority": {
         "modules": [
+          {
+            "path": "plugins/pipelines/src/engine/stage-advance.ts",
+            "declares": ["advanceCurrentStage"],
+            "digest": "bc9f01be8e555ff695a0391014ff97e5c968c9475bd10d47e07a02ef6d0d4469"
+          },
           {
             "path": "plugins/pipelines/src/engine/stage-transitions.ts",
             "declares": [
