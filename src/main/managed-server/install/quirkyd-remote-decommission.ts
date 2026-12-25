@@ -2,10 +2,10 @@
  * Decommissioning a managed quirkyd: stop its active instance and record that nothing serves.
  *
  * Runs under the activation fence and journal, so an interrupted decommission recovers like an
- * activation does. It refuses while the terminal census says terminals are live or cannot be
- * counted, and it never signals: the instance-bound request reaches only the quirkyd it names.
- * Only proven exit deactivates the record; anything less withdraws the request or keeps the
- * fence.
+ * activation does. It refuses while the census says terminals are live, chats are working, or
+ * either cannot be counted, and it never signals: the instance-bound request reaches only the
+ * quirkyd it names. Only proven exit deactivates the record; anything less withdraws the request or
+ * keeps the fence.
  */
 import { randomUUID } from 'node:crypto'
 import type { QuirkydActivationRecord } from '../activation/quirkyd-activation-record'
@@ -26,13 +26,14 @@ import {
 import { readRemoteQuirkydManagedStopTarget } from '../lifecycle/quirkyd-managed-remote-stop'
 import { settleQuirkydDecommissionStop } from '../lifecycle/quirkyd-decommission-stop'
 import type { QuirkydSlotOptions } from '../../ssh/quirkyd-recovery-slot'
+import { quirkydWorkingChatsBlocker } from '../../ssh/quirkyd-working-chats-blocker'
 import type { QuirkydDecommissionResult } from '../../../shared/quirkyd-decommission'
 import type { QuirkydTerminalCensus } from '../../../shared/quirkyd-terminal-census'
 
 export type QuirkydDecommissionOptions = QuirkydSlotOptions & {
   /** The record the caller reviewed; a changed host record refuses rather than guessing. */
   record: QuirkydActivationRecord
-  /** Taken by the caller just before; any live or uncounted terminal refuses. */
+  /** Taken by the caller just before; any live or uncounted terminal, or working chat, refuses. */
   census: QuirkydTerminalCensus
   now?: () => Date
 }
@@ -60,7 +61,17 @@ function censusRefusal(census: QuirkydTerminalCensus): Refusal | null {
         'running on this host. Close them before decommissioning the server.'
     )
   }
-  return null
+  const chats = quirkydWorkingChatsBlocker(census)
+  return (
+    chats &&
+    refuse(
+      chats.verdict,
+      chats.verdict === 'live'
+        ? 'quirkyd_decommission_chats_working'
+        : 'quirkyd_decommission_census_unavailable',
+      chats.reason
+    )
+  )
 }
 
 export async function decommissionRemoteQuirkyd(

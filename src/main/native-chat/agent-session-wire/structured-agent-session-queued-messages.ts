@@ -38,7 +38,11 @@ import { nextSendableQueuedCard } from '../agent-session-journal/queued-message-
 import type { StructuredAgentSessionLogger } from './structured-agent-session-logger'
 import { agentSessionAttachmentExpiredRefusal } from './structured-agent-session-turns'
 import { isAgentSessionAttachmentExpiredError } from '../agent-session-attachments/agent-session-attachment-claims'
-import { captureStructuredExecutionOptions } from './structured-agent-session-execution-options'
+import {
+  captureStructuredExecutionOptions,
+  queuedCardForLiveAgent
+} from './structured-agent-session-execution-options'
+import type { StructuredAgentRegistry } from './structured-agent-registry'
 import type { JournalOperationReceipt } from '../agent-session-journal/journal-row-writer'
 import type { JournalSubmissionInput } from '../agent-session-journal/journal-store-contracts'
 import type { QueuedHarnessSwitchResult } from '../harness-switch/harness-switch-operation'
@@ -269,6 +273,7 @@ export async function maybeQueueStructuredAgentSessionSend(
         hostInstance: structuredAgentSessionHostInstance(),
         // Applied when the card goes out, to the turn it starts.
         options: captured.options,
+        optionsAgent: agent ?? ctx.agent,
         ...(agent ? { agent } : {}),
         ...(params.userSend ? { requireAttachments: true } : {})
       },
@@ -292,6 +297,7 @@ export async function maybeQueueStructuredAgentSessionSend(
 export type QueuedMessageDrainDeps = {
   sessions: ReadonlyMap<string, StructuredAgentSessionHostSession>
   getRecord: (sessionId: string) => AgentSessionRecord | null
+  agents: () => StructuredAgentRegistry
   serialize: <T>(sessionId: string, task: () => Promise<T>) => Promise<T>
   conversationFence: (sessionId: string) => number
   /** The host's projection of the chat's current work (`structuredAgentSessionCurrentWork`). */
@@ -432,7 +438,8 @@ export class StructuredAgentSessionQueuedMessageDrain {
     if (!next) {
       return
     }
-    if (next.agent && next.agent !== this.deps.getRecord(sessionId)?.provider) {
+    const record = this.deps.getRecord(sessionId)
+    if (next.agent && next.agent !== record?.provider) {
       return { journal, row: next, agent: next.agent }
     }
     const submissionId = createStructuredAgentSessionOperationId(randomUUID)
@@ -446,6 +453,21 @@ export class StructuredAgentSessionQueuedMessageDrain {
       await queue.returnUnsent(next, 'This group exceeds the limits for one message.')
       return
     }
+    const card = record
+      ? queuedCardForLiveAgent(
+          {
+            agents: this.deps.agents(),
+            agent: record.provider,
+            persistedOptions: record.options
+          },
+          next
+        )
+      : { row: next }
+    if ('refusal' in card) {
+      await queue.returnUnsent(next, card.refusal.message)
+      return
+    }
+    const { options } = card.row
     const hostInstance = structuredAgentSessionHostInstance()
     const receipt = this.deps.submissionReceipt?.(sessionId)
     const input: JournalSubmissionInput = {
@@ -454,7 +476,7 @@ export class StructuredAgentSessionQueuedMessageDrain {
       payloadFingerprint:
         group.length === 1 ? next.fingerprint : agentSessionSendBodyFingerprint(sessionId, body),
       body,
-      ...(next.options ? { options: next.options } : {}),
+      ...(options ? { options } : {}),
       fence,
       handoverRecorded: true
     }

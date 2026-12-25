@@ -60,7 +60,7 @@ export abstract class DaemonPtyDaemonRecovery extends DaemonPtyCheckpointPersist
     // renderer's liveness gate still reads them live — so background panes
     // remount + re-attach alongside the one that was written, instead of being
     // left frozen with silently dropped input until each is typed into.
-    this.notifyActiveSessionsWriteUnavailable()
+    this.notifySessionsWriteUnavailable([...this.activeSessionIds])
     const recovery = this.withDaemonRetry(() => this.ensureConnected())
       .catch((error) => console.warn('[daemon] Failed to recover after rejected PTY input:', error))
       .finally(() => {
@@ -81,14 +81,33 @@ export abstract class DaemonPtyDaemonRecovery extends DaemonPtyCheckpointPersist
     }
   }
 
-  protected notifyActiveSessionsWriteUnavailable(): void {
-    // Snapshot first: a listener that kills a pane would mutate activeSessionIds
-    // mid-iteration and silently skip the sibling this fan-out exists to reach.
-    const ids = [...this.activeSessionIds]
+  // Takes a snapshot, not the live set: a listener that kills a pane would mutate
+  // activeSessionIds mid-iteration and silently skip the sibling this fan-out exists to reach.
+  protected notifySessionsWriteUnavailable(ids: readonly string[]): void {
     for (const id of ids) {
       this.sessionsAwaitingDaemonRecovery.add(id)
       this.emitWriteUnavailable(id)
     }
+  }
+
+  // Why: DaemonClient.disconnect() skips the disconnect listeners, so a respawn begun while the
+  // socket was still open must itself tell the sessions it detached.
+  private signalSessionsDetachedByRespawn(): void {
+    const detached = [...this.activeSessionIds].filter(
+      (id) => !this.sessionsAwaitingDaemonRecovery.has(id)
+    )
+    if (detached.length === 0) {
+      return
+    }
+    // Latched first, or a pane's next keystroke would signal every session a second time.
+    this.writeRecoveryAttempted = true
+    for (const id of detached) {
+      this.sessionsAwaitingDaemonRecovery.add(id)
+    }
+    // An in-flight spawn is already rebinding its own session.
+    this.notifySessionsWriteUnavailable(
+      detached.filter((id) => !this.pendingSpawnOperationsBySessionId.has(id))
+    )
   }
 
   protected clearSessionAwaitingDaemonRecovery(sessionId: string): void {
@@ -295,6 +314,7 @@ export abstract class DaemonPtyDaemonRecovery extends DaemonPtyCheckpointPersist
     this.removeEventListener?.()
     this.removeEventListener = null
     this.client.disconnect()
+    this.signalSessionsDetachedByRespawn()
     const releaseAdoptionLease = await this.respawnFn!(reason)
     if (this.respawnAdoptionClosed) {
       // Why: app teardown may win mid-respawn; a late result must not reinstall a lease nobody owns.

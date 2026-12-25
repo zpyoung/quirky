@@ -12,6 +12,7 @@ import type {
   AgentJournalSubmission
 } from '../../../shared/agent-session-journal-types'
 import { agentJournalSubmissionKey } from '../../../shared/agent-session-journal-item-key'
+import type { StructuredAgentId } from '../../../shared/agent-session-provider-handle'
 import { isQueuedAgentJournalSubmission } from '../../../shared/agent-session-queued-submission'
 import { USER_MESSAGE_SOURCE } from '../../../shared/agent-session-message-source'
 import { agentSessionFailureFact } from '../../../shared/agent-session-failure'
@@ -83,6 +84,8 @@ export async function holdUnsentSends(
   input: {
     fence: number
     hostInstance: string
+    /** The chat's agent, whose choices these sends carry. */
+    agent: StructuredAgentId | undefined
     hold: UnsentSendHold
     /** In place of the queued sends: those a child that ended before it answered its start was
      *  handed and never echoed. It ran none, so each is unsent as surely as a queued one. */
@@ -148,7 +151,8 @@ export async function holdUnsentSends(
                     queuedAt: { epoch, sequence: submission.acceptedSequence ?? 0 },
                     position: card.position,
                     // Kept with the message, so the card runs on what it was sent with.
-                    ...(submission.options ? { options: submission.options } : {})
+                    ...(submission.options ? { options: submission.options } : {}),
+                    ...(input.agent ? { optionsAgent: input.agent } : {})
                   }
                 : null,
               positions: moves

@@ -128,6 +128,7 @@ export async function openStructuredAgentSessionConversationJournal(
     await holdUnsentSends(journal, {
       fence,
       hostInstance: structuredAgentSessionHostInstance(),
+      agent: record.provider,
       hold: { cause: 'hostRestarted' }
     })
   } catch (error) {

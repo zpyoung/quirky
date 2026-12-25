@@ -25,7 +25,8 @@ const queueFields = [
   'queued_sequence',
   'options_json',
   'queued_agent',
-  'batch_group'
+  'batch_group',
+  'options_agent'
 ] as const
 
 type QueueField = (typeof queueFields)[number]
@@ -95,7 +96,7 @@ export function insertJournalQueueRow(
 /** Adopt all old records, including holds and replay receipts, before removing the legacy copy. */
 export function migrateLegacyJournalQueue(db: Database.Database): void {
   const legacyFields = queueFields.filter(
-    (field) => field !== 'queued_agent' && field !== 'batch_group'
+    (field) => field !== 'queued_agent' && field !== 'batch_group' && field !== 'options_agent'
   )
   const fields = legacyFields.map((field) => `'${field}', ${field}`).join(', ')
   db.exec(`
