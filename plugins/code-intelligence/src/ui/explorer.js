@@ -105,6 +105,7 @@ const tree = createExplorerTree({
 const sources = createSourceView(find('#source'), {
   t,
   ask,
+  askPlain,
   say,
   back: () => failures.returnFocus() || view.focusFirst()
 })
@@ -580,7 +581,8 @@ async function openIndex() {
   failures.clear()
   failures.offer(choice.current().index !== null)
   void observed.list()
-  const { wanted } = state
+  // A place that `start` has not checked yet can name a project that is no longer granted.
+  const wanted = state.wanted?.key === state.key ? state.wanted : null
   state.wanted = null
   history.length = 0
   const query = wanted?.query ?? state.query ?? EMPTY_QUERY
@@ -643,6 +645,8 @@ async function openProject(key) {
 
 async function start() {
   const turn = ++turns
+  // An opening that is still on its way would take the place that this one is for.
+  choice.supersede()
   main.setAttribute('aria-busy', 'true')
   const answer = await invoke('explorer.projects', {}).catch(() => null)
   if (turn !== turns) {

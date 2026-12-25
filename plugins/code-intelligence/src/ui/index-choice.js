@@ -160,6 +160,10 @@ export function createIndexChoice({ select, button, freshness }, { t, ask, say, 
       const renamed = view && view.workspaceId === asked?.workspaceId
       return { view: renamed ? { ...view, askedAs: asked.askedAs } : view, index }
     },
+    /** Drops what is still being listed. What is chosen stays. */
+    supersede() {
+      turns += 1
+    },
     clear() {
       turns += 1
       building = null

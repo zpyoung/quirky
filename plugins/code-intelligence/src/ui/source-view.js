@@ -10,7 +10,7 @@ const STATES = {
 }
 
 /** The cited lines, and the buttons that open them. The host checks each reference when it is used. */
-export function createSourceView(root, { t, ask, say, back }) {
+export function createSourceView(root, { t, ask, askPlain, say, back }) {
   let reads = 0
   let shown = null
 
@@ -27,7 +27,7 @@ export function createSourceView(root, { t, ask, say, back }) {
 
   async function open(reference) {
     const turn = reads
-    const answer = await ask('explorer.open', { reference })
+    const answer = await askPlain('explorer.open', { reference })
     if (turn !== reads) {
       return
     }

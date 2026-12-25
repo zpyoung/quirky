@@ -309,7 +309,7 @@ it('opens a review of a workspace on its indexed folder, not on the baseline of 
 })
 
 it('clears everything when the grant is gone', async () => {
-  const { host } = await openPanel(APP_WORKSPACE)
+  const { host, refresh } = await openPanel(APP_WORKSPACE)
   await search('plugins:list')
   host.state.granted = false
   itemNamed('plugins:list').dispatchEvent(new MouseEvent('click', { bubbles: true }))
@@ -317,8 +317,12 @@ it('clears everything when the grant is gone', async () => {
   expect(find('[role="alert"]').textContent).toContain("Couldn't reach Code Intelligence")
   expect(document.body.textContent).not.toContain('plugins:list')
 
+  // The index was erased with the grant, so a new one is needed.
   host.state.granted = true
   await search('plugins:list')
+  await vi.waitFor(() => expect(feedback()).toContain('not indexed yet'))
+  await refresh()
+  await loadPanel()
   await vi.waitFor(() => expect(names()).toContain('plugins:list'))
 })
 
@@ -404,6 +408,41 @@ it('comes back to the same place after a reload, from what the host still allows
 
   // A question about a project that is no longer granted says nothing in another one.
   await loadPanel({ ...saved, key: 'project:other' })
+  await vi.waitFor(() => expect(names()).toContain('plugins.list'))
+  expect(find<HTMLInputElement>('#question').value).toBe('')
+})
+
+it('restores a place that arrives while the panel is already opening', async () => {
+  await openPanel(APP_WORKSPACE)
+  await search('plugins:list')
+  const shown = names()
+  const saved = JSON.parse(JSON.stringify(panel.capture()))
+  const answer = panel.invoke.getMockImplementation()!
+  /** Lets the first opening get its index before the projects for the restored place are known. */
+  const restoreWhileListing = async (place: unknown) => {
+    await settled()
+    const listed = Promise.withResolvers<void>()
+    panel.invoke
+      .mockImplementationOnce(answer)
+      .mockImplementationOnce(async (command, input) => {
+        expect(command).toBe('explorer.indexes')
+        panel.restore(place)
+        const indexes = await answer(command, input)
+        setTimeout(listed.resolve, 0)
+        return indexes
+      })
+      .mockImplementationOnce(async (command, input) => {
+        expect(command).toBe('explorer.projects')
+        await listed.promise
+        return answer(command, input)
+      })
+    await loadPanel()
+  }
+  await restoreWhileListing(saved)
+  await vi.waitFor(() => expect(names()).toEqual(shown))
+  expect(find<HTMLInputElement>('#question').value).toBe('plugins:list')
+
+  await restoreWhileListing({ ...saved, key: 'project:other' })
   await vi.waitFor(() => expect(names()).toContain('plugins.list'))
   expect(find<HTMLInputElement>('#question').value).toBe('')
 })
