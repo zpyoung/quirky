@@ -195,7 +195,7 @@ function armBehavior(
 }
 
 /** Whether a record states an expected change: its kind, or a claim it inferred, at that place. */
-function isRecorded(record: BehaviorRecord, { recordedAs }: ExpectedChange): boolean {
+export function isRecorded(record: BehaviorRecord, { recordedAs }: ExpectedChange): boolean {
   return recordedAs.some(({ kind, path, symbol }) =>
     record.changes.some(
       (change) =>
