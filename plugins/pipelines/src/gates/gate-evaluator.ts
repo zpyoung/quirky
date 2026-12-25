@@ -19,10 +19,9 @@ import {
   makeResult,
   snapshotOperationMember
 } from './gate-member-results'
-import { declaredTestProblem } from './declared-test'
+import { missingTestSummary } from './declared-test'
 import { evaluateDraftPrMember } from './draft-pr-member-result'
 import { gateExpectedMembers } from './gate-expected-members'
-import { reproductionWaivedWithoutTest } from './locked-test'
 import { unresolvedTestCommands } from './member-test-commands'
 import { scopeGateExecution } from './scoped-gate-execution'
 
@@ -117,96 +116,9 @@ async function evaluateEvidenceGate(
   let prUrl: string | null = null
 
   // #1011: Validate declared reproduction test and locked fix test before dispatch.
-  if (gate.check === 'test-fails-now' && !stageState.declaredTest) {
-    return {
-      outcome: 'failed',
-      results: members.map((m) =>
-        makeResult(
-          m,
-          gate.check,
-          null,
-          'failed',
-          'missing_declared_test',
-          'Stage requires a declared reproduction test command and testFilePath before verification.',
-          null,
-          stageState,
-          at
-        )
-      ),
-      degradedReasons: [],
-      reason: 'Missing declared reproduction test.'
-    }
-  }
-
-  const problem =
-    gate.check === 'test-fails-now' && stageState.declaredTest
-      ? declaredTestProblem(
-          stageState.declaredTest,
-          members.map((member) => member.memberKey)
-        )
-      : null
-  if (problem) {
-    return {
-      outcome: 'failed',
-      results: members.map((m) =>
-        makeResult(
-          m,
-          gate.check,
-          null,
-          'failed',
-          'invalid_declared_test',
-          problem,
-          null,
-          stageState,
-          at
-        )
-      ),
-      degradedReasons: [],
-      reason: problem
-    }
-  }
-
-  if (gate.check === 'fails-at-base-passes-now' && !stageState.lockedTest) {
-    if (reproductionWaivedWithoutTest(run, stage)) {
-      const reason =
-        'The reproduction was approved or skipped without a test to lock, so the fix cannot be checked.'
-      return {
-        outcome: 'needs-approval',
-        results: members.map((m) =>
-          makeResult(
-            m,
-            gate.check,
-            null,
-            'unavailable',
-            'missing_locked_test',
-            reason,
-            null,
-            stageState,
-            at
-          )
-        ),
-        degradedReasons: ['missing-locked-test'],
-        reason
-      }
-    }
-    return {
-      outcome: 'failed',
-      results: members.map((m) =>
-        makeResult(
-          m,
-          gate.check,
-          null,
-          'failed',
-          'missing_locked_test',
-          'Stage requires a locked reproduction test from an earlier stage.',
-          null,
-          stageState,
-          at
-        )
-      ),
-      degradedReasons: [],
-      reason: 'Missing locked reproduction test.'
-    }
+  const missing = missingTestSummary(gate.check, stageState, members, at)
+  if (missing) {
+    return missing
   }
 
   const expected = gateExpectedMembers(stage, stageState, members)
@@ -260,20 +172,20 @@ async function evaluateEvidenceGate(
 
     const testGate = gate.check === 'test-fails-now' || gate.check === 'fails-at-base-passes-now'
     // for these a failing command proves something, so one that never ran must not count.
-    const neverRan = (exitCode: number, output: string) =>
-      testGate && exitCode !== 0 && (exitCode === 126 || checkCouldNotRun(exitCode, output))
+    const couldNotRun = (exitCode: number, output: string) =>
+      (testGate && exitCode === 126) || checkCouldNotRun(exitCode, output)
 
-    // an older declaration has no contents, so there is nothing to lock for the fix.
+    // without the file's contents there is nothing to lock for the fix.
     if (gate.check === 'test-fails-now' && stageState.declaredTest?.contents === undefined) {
-      degradedReasons.push(`test-contents-missing:${member.memberKey}`)
+      degradedReasons.push(`declared_test_unreadable:${member.memberKey}`)
       results.push(
         makeResult(
           member,
           gate.check,
           command,
           'unavailable',
-          'test_contents_missing',
-          'The declaration has no test file contents. Send them as declaredTest.contents.',
+          'declared_test_unreadable',
+          'Quirky could not read the declared test in this workspace, so it did not run it.',
           null,
           stageState,
           at
@@ -327,9 +239,7 @@ async function evaluateEvidenceGate(
         ? 'timeout'
         : baseRun.exitCode === null
           ? 'spawn_error'
-          : neverRan(baseRun.exitCode, baseOutput)
-            ? 'check_cannot_run'
-            : null
+          : null
       if (baseError) {
         results.push(
           makeResult(
@@ -341,6 +251,23 @@ async function evaluateEvidenceGate(
             baseRun.stderr ||
               baseRun.stdout ||
               `The check at base ${baseRef.slice(0, 8)} did not run.`,
+            baseRef,
+            stageState,
+            at
+          )
+        )
+        continue
+      }
+      if (baseRun.exitCode && couldNotRun(baseRun.exitCode, baseOutput)) {
+        degradedReasons.push(`check_cannot_run:${member.memberKey}`)
+        results.push(
+          makeResult(
+            member,
+            gate.check,
+            command,
+            'unavailable',
+            'check_cannot_run',
+            baseRun.stderr || baseRun.stdout || `exit ${baseRun.exitCode}`,
             baseRef,
             stageState,
             at
@@ -431,27 +358,7 @@ async function evaluateEvidenceGate(
     }
 
     const output = `${currentRun.stdout}\n${currentRun.stderr}`
-    if (neverRan(currentRun.exitCode, output)) {
-      results.push(
-        makeResult(
-          member,
-          gate.check,
-          command,
-          'check-error',
-          'check_cannot_run',
-          currentRun.stderr || currentRun.stdout || `exit ${currentRun.exitCode}`,
-          currentRun.headBefore,
-          stageState,
-          at
-        )
-      )
-      continue
-    }
-    if (
-      (gate.check === 'tests-pass' || gate.check === 'shell') &&
-      currentRun.exitCode !== 0 &&
-      checkCouldNotRun(currentRun.exitCode, output)
-    ) {
+    if (currentRun.exitCode !== 0 && couldNotRun(currentRun.exitCode, output)) {
       degradedReasons.push(`check_cannot_run:${member.memberKey}`)
       results.push(
         makeResult(

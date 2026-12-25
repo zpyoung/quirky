@@ -3,6 +3,7 @@ import type { GateExecutionPorts } from '../gates/gate-evaluator'
 import { usesMemberTestCommands } from '../gates/gate-member-results'
 import { resolveMemberTestCommands } from '../gates/member-test-commands'
 import { scopeGateExecution } from '../gates/scoped-gate-execution'
+import { lockTest } from '../gates/locked-test'
 import type { TestCommandOverrides } from '../library/test-command-overrides'
 import type { DeclaredTest, PipelineRunRecord } from './run-state'
 import type { PipelineRunStore } from './run-store'
@@ -127,6 +128,18 @@ export async function advanceCurrentStage(
   run.membershipRevision = fetched.snapshot.membershipRevision
   if (input.declaredTest) {
     state.declaredTest = input.declaredTest
+    if (
+      stage.gate.kind === 'evidence' &&
+      stage.gate.check === 'fails-at-base-passes-now' &&
+      input.lockedTestContents !== undefined
+    ) {
+      state.lockedTest = lockTest(
+        input.declaredTest,
+        input.lockedTestContents,
+        fetched.snapshot.members[0]?.hostId ?? 'local',
+        state.startingCommitByMember
+      )
+    }
   }
   if (input.lockedTestContents !== undefined && state.declaredTest) {
     state.declaredTest = { ...state.declaredTest, contents: input.lockedTestContents }

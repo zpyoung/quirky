@@ -29,7 +29,7 @@ class CodexCopyAccountMismatchError extends Error {
 }
 
 /** Runs `body` on a short-lived app-server of the chat's own launch (binary, args, cwd, env) under
- *  the chat's Codex home, refusing when the chat's account is no longer the one selected. */
+ *  the chat's Codex home, refusing when that is no longer the home the chat last launched with. */
 async function onCopyAppServer<T>(
   deps: CodexConversationCopyDeps,
   input: Pick<CopyInput, 'identity' | 'accountHome'>,

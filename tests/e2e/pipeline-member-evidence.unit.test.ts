@@ -59,7 +59,7 @@ describe('locked reproduction test', () => {
     ['a missing package.json', ran(1, 'ERR_PNPM_NO_IMPORTER_MANIFEST_FOUND')]
   ])('never counts %s as a failing test, at Reproduce or at base', async (_name, broken) => {
     const at = await reproduce(async () => broken)
-    expect(at.adv.outcome).toBe('check-error')
+    expect(at.adv.outcome).toBe('needs-approval')
     expect(at.read(at.runId).stages.reproduce!.attempts).toBe(0)
     at.db.close()
 
@@ -68,7 +68,7 @@ describe('locked reproduction test', () => {
       .mockResolvedValueOnce(ran(1, 'expected null'))
       .mockResolvedValue(broken)
     const base = await reproduce(run)
-    expect((await base.advance('fix')).outcome).toBe('check-error')
+    expect((await base.advance('fix')).outcome).toBe('needs-approval')
     base.db.close()
   })
 
@@ -81,21 +81,6 @@ describe('locked reproduction test', () => {
         .mockResolvedValue(timedOut)
     )
     expect((await f.advance('fix')).outcome).toBe('check-error')
-    f.db.close()
-  })
-
-  it.each([
-    ['a workspace outside the run', { memberKey: 'other' }],
-    ['a blank command', { command: '  ' }],
-    ['an empty path', { testFilePath: '' }],
-    ['an escaping path', { testFilePath: '../x.test.ts' }],
-    ['contents over 256 KB', { contents: 'x'.repeat(256 * 1024 + 1) }]
-  ])('refuses %s before running anything', async (_name, declaration) => {
-    const run = vi.fn<GateExecutionPorts['runSnapshot']>()
-    const f = await reproduce(run, declaration)
-    expect(f.adv.outcome).toBe('failed')
-    expect(f.read(f.runId).stages.reproduce!.gateResults[0]?.reason).toBe('invalid_declared_test')
-    expect(run).not.toHaveBeenCalled()
     f.db.close()
   })
 
@@ -113,13 +98,23 @@ describe('locked reproduction test', () => {
     f.db.close()
   })
 
-  it('asks the owner on the first Fix check after Reproduce was skipped', async () => {
-    const f = await reproduce(async () => ran(127, 'sh: vitest: command not found'))
-    await f.advance('reproduce')
-    await f.advance('reproduce')
+  it('has Fix declare its own test after Reproduce was skipped', async () => {
+    const f = await reproduce(
+      vi
+        .fn<GateExecutionPorts['runSnapshot']>()
+        .mockResolvedValueOnce(ran(127, 'sh: vitest: command not found'))
+        .mockResolvedValueOnce(ran(1, 'expected null'))
+        .mockResolvedValueOnce(ran(0))
+    )
     await f.answer(f.runId, 'reproduce', 'skip')
-    expect((await f.advance('fix')).outcome).toBe('needs-approval')
-    expect(f.read(f.runId).stages.fix).toMatchObject({ attempts: 0 })
+    expect((await f.advance('fix')).outcome).toBe('failed')
+    const own = await f.engine.advanceStage(project, {
+      runId: f.runId,
+      stageId: 'fix',
+      declaredTest,
+      lockedTestContents: declaredTest.contents
+    })
+    expect(own.outcome).toBe('passed')
     f.db.close()
   })
 
@@ -154,11 +149,14 @@ describe('locked reproduction test', () => {
     }
   )
 
-  it('sends an older declaration without contents to the owner at both stages', async () => {
+  it('asks the owner about a test it could not read, and does not hold Fix to it', async () => {
     const f = await reproduce(async () => ran(1), { contents: undefined })
     expect(f.adv.outcome).toBe('needs-approval')
     await f.answer(f.runId, 'reproduce', 'approve')
-    expect((await f.advance('fix')).outcome).toBe('needs-approval')
+    expect(f.read(f.runId).stages.reproduce!.gateResults[0]?.reason).toBe(
+      'declared_test_unreadable'
+    )
+    expect((await f.advance('fix')).outcome).toBe('failed')
     expect(f.read(f.runId).stages.fix!.gateResults.map((r) => r.reason)).toEqual([
       'missing_locked_test',
       'missing_locked_test'

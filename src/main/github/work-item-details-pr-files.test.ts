@@ -75,6 +75,7 @@ vi.mock('./rate-limit', () => ({
   noteRepositoryRateLimitSpend: noteRepositoryRateLimitSpendMock
 }))
 
+import { RateLimitBudgetError } from './client/lookup/pr-lookup-rate-limit'
 import { getPRFileContents, getWorkItemDetails } from './work-item-details'
 
 import { _resetOriginGitHubApiRepositoryCache } from './github-api-repository'
@@ -238,6 +239,38 @@ describe('getWorkItemDetails PR file listing', () => {
 
     expect(details?.filesUnavailable).toBe(true)
     expect(details?.files).toBeUndefined()
+  })
+
+  it('still loads the rest of the PR when its comments cannot be read', async () => {
+    getWorkItemMock.mockResolvedValueOnce(pullRequestItem(8307, 'Comments fail'))
+    getPRCommentsMock.mockRejectedValue(new Error('error connecting to api.github.com'))
+    ghExecFileAsyncMock.mockImplementation(async (args: string[]) => {
+      const target = args.at(-1)
+      if (target === 'repos/acme/widgets/pulls/8307') {
+        return { stdout: JSON.stringify({ body: 'PR body', head: { sha: 'head-sha' } }) }
+      }
+      if (target === 'repos/acme/widgets/pulls/8307/files?per_page=100') {
+        return { stdout: '[]' }
+      }
+      return auxiliaryPRResponse(args)
+    })
+
+    await expect(getWorkItemDetails('/repo-root', 8307, 'pr')).resolves.toMatchObject({
+      body: 'PR body',
+      headSha: 'head-sha',
+      comments: [],
+      files: []
+    })
+  })
+
+  it('reports a refused quota instead of details with blank comments', async () => {
+    getWorkItemMock.mockResolvedValueOnce(pullRequestItem(8308, 'Quota refused'))
+    getPRCommentsMock.mockRejectedValue(new RateLimitBudgetError('GitHub core rate limit is low'))
+    ghExecFileAsyncMock.mockImplementation(async (args: string[]) => auxiliaryPRResponse(args))
+
+    await expect(getWorkItemDetails('/repo-root', 8308, 'pr')).rejects.toThrow(
+      'GitHub core rate limit is low'
+    )
   })
 
   it('preserves an empty file list as an available result', async () => {

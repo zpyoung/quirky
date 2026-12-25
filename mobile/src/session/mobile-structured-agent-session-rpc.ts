@@ -7,7 +7,6 @@ import type { AgentJournalCursor } from '../../../src/shared/agent-session-journ
 import { structuredAgentSessionPayloadFingerprint } from '../../../src/shared/structured-agent-session-mutation'
 import {
   agentSessionRefusalNotice,
-  agentSessionWriteFailureNotice,
   agentSessionWriteNoticeEnglish,
   agentSessionWriteNoticeParts
 } from '../../../src/shared/agent-session-refusal-notice'
@@ -16,6 +15,7 @@ import {
   agentSessionThrownFailure,
   agentSessionWriteKindForMethod,
   readAgentSessionErrorRefusal,
+  type AgentSessionWriteFailure,
   type AgentSessionWriteKind
 } from '../../../src/shared/agent-session-write-failure'
 import { structuredSessionOperationId } from './structured-session-operation-id'
@@ -88,6 +88,27 @@ export async function callAgentSession<TResult>(
     )
   }
   return response.result as TResult
+}
+
+/** What a write whose request threw came to: refused, never run, or possibly run. */
+function thrownWriteFailure(error: unknown): AgentSessionWriteFailure {
+  if (error instanceof AgentSessionRpcResponseError) {
+    return agentSessionThrownFailure(error, error.code)
+  }
+  return {
+    kind:
+      isRpcDeliveryUnknown(error) || isLogicalClientCutoverError(error) ? 'unconfirmed' : 'failed'
+  }
+}
+
+/** A thrown write as the chat shows it; an error's own text is written for a log. */
+export function agentSessionThrownWriteNotice(
+  error: unknown,
+  write: AgentSessionWriteKind
+): string {
+  return agentSessionWriteNoticeEnglish(
+    agentSessionWriteNoticeParts(thrownWriteFailure(error), write)
+  )
 }
 
 export function timeoutForDeadline(deadline: number | undefined): number | null {
@@ -177,33 +198,18 @@ export async function requestStructuredAgentSessionMutation<TValue>(args: {
           )
         }
   } catch (error) {
-    const answered =
-      error instanceof AgentSessionRpcResponseError
-        ? agentSessionThrownFailure(error, error.code)
-        : null
+    const failure = thrownWriteFailure(error)
     if (
-      answered &&
-      answered.kind !== 'unconfirmed' &&
-      fields.usageLimitContinuationOfTurnItemId === undefined
-    ) {
-      // The host turned the request away before running it; its text is written for a log.
-      return {
-        status: 'failed',
-        message: agentSessionWriteNoticeEnglish(
-          agentSessionWriteNoticeParts(answered, phoneWriteKind(fingerprintMethod, fields), context)
-        )
-      }
-    }
-    if (
-      isRpcDeliveryUnknown(error) ||
-      isLogicalClientCutoverError(error) ||
-      error instanceof AgentSessionRpcResponseError
+      failure.kind === 'unconfirmed' ||
+      (failure.kind === 'refused' && fields.usageLimitContinuationOfTurnItemId !== undefined)
     ) {
       return { status: 'unknown' }
     }
     return {
       status: 'failed',
-      message: agentSessionWriteFailureNotice(phoneWriteKind(fingerprintMethod, fields))
+      message: agentSessionWriteNoticeEnglish(
+        agentSessionWriteNoticeParts(failure, phoneWriteKind(fingerprintMethod, fields), context)
+      )
     }
   }
 }
