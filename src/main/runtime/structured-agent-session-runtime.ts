@@ -21,6 +21,7 @@ import {
   tearDownRuntime,
   type InstalledRuntime
 } from './structured-agent-session-runtime-teardown'
+import type { ChatContextResources } from '../native-chat/chat-context/chat-context'
 import { AgentSessionRecoveryCapsule } from './agent-session-recovery-capsule'
 import type { StructuredAgentCommandSettings } from '../native-chat/structured-agent-command-resolution'
 import {
@@ -91,6 +92,8 @@ export type StructuredAgentSessionRuntimeDeps = StructuredAgentSessionTransportO
   claimKeyId: string
   resolveWorkspacePath: (workspaceId: string) => Promise<string>
   hasWorkingTerminalAgent?: (workspaceId: string) => Promise<boolean>
+  /** See `StructuredAgentSessionHostDeps`. */
+  contextResources?: ChatContextResources
   /** Unsaved text and editor saves in open windows; see `StructuredAgentSessionHostDeps`. */
   unsavedText?: HostUnsavedTextGateway
   /** The workspace's reserved port block; see `StructuredAgentLaunchSources`. */
@@ -405,6 +408,7 @@ async function installOnJournal(
     agents,
     recoveryCapsule: new AgentSessionRecoveryCapsule(deps.stateDirectory),
     journalDatabase,
+    ...(deps.contextResources ? { contextResources: deps.contextResources } : {}),
     claimKeyId: deps.claimKeyId,
     probeOwner: createStructuredAgentSessionOwnerProbe(deps.hostId),
     probeOwners: createStructuredAgentSessionOwnerProbes(deps.hostId),

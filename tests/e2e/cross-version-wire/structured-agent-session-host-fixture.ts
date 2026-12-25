@@ -116,6 +116,8 @@ export function structuredHostStub(
       cursor: { epoch: 'epoch-a', sequence: 2 },
       value: { ok: true, files: [{ path: 'src/a.ts', state: 'reverted' }] }
     })),
+    readContext: vi.fn(() => ({ standing: { state: 'unsupported' }, entries: [] })),
+    changeContext: vi.fn(() => ({ ok: false, reason: 'changed' })),
     readSharedSkillLaunch: vi.fn(() => ({ view: { entries: [] } })),
     readItemBody: vi.fn(() => null),
     journalSnapshot: vi.fn(() => ({
@@ -153,6 +155,7 @@ export function installableHost(
       modelCatalog: { read: hostCalls.modelCatalog },
       store: { getRecord: hostCalls.getRecord, getOperationRow: () => null }
     },
+    chatContext: { read: hostCalls.readContext, change: hostCalls.changeContext },
     rewindCheckpoints: {
       checkRewindCheckpoint: hostCalls.checkRewindCheckpoint,
       undoRewindFiles: hostCalls.undoRewindFiles

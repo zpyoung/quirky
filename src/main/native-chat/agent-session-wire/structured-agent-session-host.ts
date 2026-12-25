@@ -51,6 +51,7 @@ import { wireStructuredAgentSessionQueuedMessages } from './structured-agent-ses
 import * as sessionLogger from './structured-agent-session-logger'
 import { createHostTurnObserver } from './structured-agent-session-turn-observer'
 import { createHostTurnReview } from '../turn-review/snapshots/host-turn-review'
+import { createHostChatContext } from '../chat-context/host-chat-context'
 import { HarnessBridgeRecords } from '../../pi/harness-bridge/harness-bridge-records'
 import { FileChangeNotes } from '../turn-review/revert/file-change-notes'
 import { createHostTurnRevert } from '../turn-review/revert/turn-revert-host'
@@ -104,10 +105,13 @@ export class StructuredAgentSessionHost {
       forgetNotes: (sessionId) => {
         this.fileChangeNotes.forget(sessionId)
         this.harnessRecords.forget(sessionId)
+        this.chatContext.forget(sessionId)
       }
     }
   )
   private readonly harnessRecords = new HarnessBridgeRecords(() => this.deps.journalDatabase)
+  /** What `agentSession.context` reads and changes. */
+  readonly chatContext = createHostChatContext(() => this.deps, this.harnessRecords)
   private readonly fileChangeNotes = new FileChangeNotes(() => this.deps.journalDatabase)
   /** What `agentSession.turnRevert` calls. */
   readonly turnRevert = createHostTurnRevert({
