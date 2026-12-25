@@ -1,6 +1,7 @@
 import type { BehaviorChange, ChangeKind } from '../behavior/behavior-contract'
 import { unnumbered } from '../mapping/indexed-code'
 import type { AlternativeView } from '../mapping/mapping-contract'
+import type { EvaluatedLink } from '../mapping/mapping-currency'
 
 /** Without a symbol, the code of the file that belongs to no function. */
 export type CodePlace = { path: string; symbol: string | null }
@@ -36,6 +37,15 @@ export function placesOfAlternative({ path, symbol, leadsTo, now }: AlternativeV
     ...(now ? [now] : []),
     ...(leadsTo && 'path' in leadsTo ? [leadsTo] : [])
   ]
+}
+
+/** The places of links that nobody rejected, each only where a person chose it. */
+export function linkedPlaces(links: readonly EvaluatedLink[]) {
+  return links
+    .filter(({ status }) => status.status !== 'rejected')
+    .flatMap(({ alternatives, mapping: { choice } }) =>
+      alternatives.filter((_, at) => choice === null || choice === at).flatMap(placesOfAlternative)
+    )
 }
 
 function isIn(symbol: string, outer: string): boolean {

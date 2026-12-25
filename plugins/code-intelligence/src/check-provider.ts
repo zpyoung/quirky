@@ -12,10 +12,9 @@ import { relatedTests } from './check-proposal/related-tests'
 import { coverageOf, runsBeside } from './check-proposal/test-evidence'
 import { failureInput, type FailureFrame } from './failure/failure-contract'
 import { readWholeFailure } from './failure/failure-queries'
-import { lookUp, type PinnedIndex } from './flow/pinned-index'
+import { baselineOf, lookUp, type PinnedIndex } from './flow/pinned-index'
 import { questionOf, type OpenIndex } from './flow-provider'
 import type { IndexContext } from './refresh/index-context'
-import { THIS_HOST } from './refresh/index-request'
 
 const MAX_CHANGES = 8
 const COMPARE_MS = 4000
@@ -30,18 +29,7 @@ async function changedSince(
   { record }: PinnedIndex,
   functions: Functions
 ): Promise<CheckAnswer['changed']> {
-  const { source, within, id } = record
-  const [baseline] =
-    source.tree === 'base'
-      ? []
-      : open.store
-          .generationsOf(THIS_HOST, projectKey)
-          .filter(
-            (one) =>
-              one.source.tree === 'base' &&
-              one.source.workspaceId === source.workspaceId &&
-              one.within === within
-          )
+  const baseline = baselineOf(open.store, projectKey, record)
   if (!baseline || functions.length === 0) {
     return null
   }
@@ -50,7 +38,7 @@ async function changedSince(
     { ...open, budget: { elapsedMs: COMPARE_MS, ...open.budget } },
     behaviorInput.parse({
       before: { generationId: baseline.id },
-      after: { generationId: id },
+      after: { generationId: record.id },
       paths: [...new Set(functions.map(({ path }) => path))],
       depth: 1
     })
