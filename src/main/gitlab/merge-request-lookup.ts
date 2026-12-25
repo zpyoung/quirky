@@ -22,7 +22,15 @@ import {
 import { shouldHideNonOpenReviewOnDefaultBranch } from '../source-control/repo-default-branch'
 
 type GitLabBranchLookupOptions = HostedReviewExecutionOptions & { currentHeadOid?: string | null }
+type BranchMergeRequestRow = Parameters<typeof mapMRInfo>[0]
 type HostedReviewLocalGitOptions = ReturnType<typeof getHostedReviewLocalGitOptions>
+
+// Why: rows are newest-updated first, so with a page of one a just-closed MR hides the open one.
+const BRANCH_MR_LOOKUP_PAGE_SIZE = 10
+
+function preferOpenMergeRequest(rows: BranchMergeRequestRow[]): BranchMergeRequestRow {
+  return rows.find((mr) => mr.state === 'opened') ?? rows[0]
+}
 
 function hostedReviewLocalGitOptionArgs(
   options: HostedReviewExecutionOptions = {}
@@ -137,7 +145,8 @@ async function excludesBranchHead(
 }
 
 /**
- * Find the explicitly linked merge request, or the newest MR whose source branch matches.
+ * Find the explicitly linked merge request, or the MR whose source branch matches, preferring an
+ * open one over the most recently updated.
  * Returns null when neither exists.
  */
 export async function getMergeRequestForBranch(
@@ -188,15 +197,16 @@ export async function getMergeRequestForBranch(
           // can sit at `unchecked` forever — and the sidebar merge button gates on MERGEABLE. Ask
           // for the async recalculation (best-effort; ignored for non-Developers when
           // `restrict_merge_status_recheck` is on) so polling converges instead of stalling.
-          `projects/${encodedProject(projectRef.path)}/merge_requests?source_branch=${encodeURIComponent(branchName)}&order_by=updated_at&sort=desc&per_page=1&with_merge_status_recheck=true`
+          `projects/${encodedProject(projectRef.path)}/merge_requests?source_branch=${encodeURIComponent(branchName)}&order_by=updated_at&sort=desc&per_page=${BRANCH_MR_LOOKUP_PAGE_SIZE}&with_merge_status_recheck=true`
         ],
         glabRepoExecOptions(repoPath, connectionId, localGitOptions)
       )
-      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the branch-list endpoint returns MR summaries; only their identity is used.
-      const data = JSON.parse(stdout) as Parameters<typeof mapMRInfo>[0][]
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the branch-list endpoint returns MR summaries; only their identity and state are used.
+      const data = JSON.parse(stdout) as BranchMergeRequestRow[]
       if (Array.isArray(data) && data.length > 0) {
         // Why: list summaries omit head_pipeline; only the detail read can supply an authoritative check result.
-        const info = await fetchByIid(data[0].iid ?? data[0].number ?? 0)
+        const match = preferOpenMergeRequest(data)
+        const info = await fetchByIid(match.iid ?? match.number ?? 0)
         // Why (#9171): discard a non-open implicit branch match on the repo default branch.
         const hideOnDefaultBranch = await shouldHideNonOpenReviewOnDefaultBranch({
           state: info.state,
