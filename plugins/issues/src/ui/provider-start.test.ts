@@ -136,7 +136,5 @@ it('can review the listed pipeline at once when Workstreams is not offered', asy
   )
   await view.load()
 
-  await vi.waitFor(() =>
-    expect(view.node.querySelector<HTMLButtonElement>('button.primary')?.disabled).toBe(false)
-  )
+  await vi.waitFor(() => expect(view.node.querySelector('button.primary')?.disabled).toBe(false))
 })
