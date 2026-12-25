@@ -68,6 +68,17 @@ export function operationFile<Row>(path: string, row: z.ZodType<Row>) {
     return next
   }
 
+  const write = async (current: Map<string, Row>, key: string, value: Row): Promise<void> => {
+    current.set(key, value)
+    for (const oldest of current.keys()) {
+      if (current.size <= MAX_ROWS) {
+        break
+      }
+      current.delete(oldest)
+    }
+    await persist()
+  }
+
   return {
     async get(key: string): Promise<Row | undefined> {
       return (await rows()).get(key)
@@ -76,15 +87,16 @@ export function operationFile<Row>(path: string, row: z.ZodType<Row>) {
       return [...(await rows())]
     },
     async set(key: string, value: Row): Promise<void> {
+      await write(await rows(), key, value)
+    },
+    /** Answers the row that stands, which is the first one of several callers. */
+    async setOnce(key: string, value: Row): Promise<Row> {
       const current = await rows()
-      current.set(key, value)
-      for (const oldest of current.keys()) {
-        if (current.size <= MAX_ROWS) {
-          break
-        }
-        current.delete(oldest)
+      const standing = current.get(key)
+      if (standing === undefined) {
+        await write(current, key, value)
       }
-      await persist()
+      return standing ?? value
     },
     async delete(key: string): Promise<void> {
       if ((await rows()).delete(key)) {

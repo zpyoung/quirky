@@ -1,15 +1,19 @@
 import { randomUUID } from 'node:crypto'
+import { countedProgress, groupOutcomes } from '../../shared/fork-loops/adaptive-assessment'
 import { decideAdaptive } from '../../shared/fork-loops/adaptive-decision'
 import { decisionBasis } from '../../shared/fork-loops/adaptive-decision-record'
 import {
+  collectScopeEvidence,
   evidenceScopeOf,
+  latestIterationGroups,
   LOOP_EVIDENCE_SCOPE,
   settledIterationsOf
 } from '../../shared/fork-loops/adaptive-evidence-groups'
 import type {
   LoopObservation,
   NewLoopObservation,
-  ObjectiveExplanation
+  ObjectiveExplanation,
+  ProgressVerdict
 } from '../../shared/fork-loops/adaptive-observation'
 import { tradeoffMetrics } from '../../shared/fork-loops/adaptive-objective'
 import type { LoopAttempt } from '../../shared/fork-loops/loop-checkpoint'
@@ -23,9 +27,11 @@ import {
   type LoopAction
 } from '../../shared/fork-loops/loop-decision'
 import { LIMIT_RESET_GRACE_MS } from '../../shared/fork-loops/loop-decision-rules'
+import { knownProgress } from '../../shared/fork-loops/loop-known-progress'
 import type { IterationEvidence } from '../../shared/fork-loops/loop-types'
 import { structuralValuesEqual } from '../../shared/structural-value-equality'
 import type { StoredIteration, StoredLoop } from './loop-database'
+import { readHistory } from './loop-decision-input'
 import { measurementEnvironment } from './loop-measurement-environment'
 import {
   LoopCheckpointRecorder,
@@ -287,6 +293,38 @@ export class LoopObjectiveRunner {
       restored: this.recorder?.workerNote(this.lastAttempt(LOOP_EVIDENCE_SCOPE)) ?? [],
       input: this.input ?? null
     }
+  }
+
+  /** How the last settled attempt did, as the referee reads it; null when nothing was measured. */
+  lastProgress(): ProgressVerdict | null {
+    const loop = this.row()
+    const { adaptive } = loop.config
+    if (!adaptive || !loop.objective) {
+      return null
+    }
+    const { kind } = adaptive.objective
+    if (kind === 'maintain') {
+      // a watch judges its samples, never one repair against another
+      const last = this.deps.store.listDecisions(this.loopId, 1).at(-1)?.explanation
+      return last?.progress ? knownProgress(kind, last.progress, last.unmet) : null
+    }
+    const evidence = collectScopeEvidence(
+      {
+        objective: loop.objective,
+        observations: this.observations(),
+        currentInput: this.input ?? null,
+        attemptsSince: this.attemptsSince
+      },
+      readHistory(this.deps, this.loopId),
+      evidenceScopeOf(loop.config, this.deps.store.listQueue(this.loopId))
+    )
+    const [group] = latestIterationGroups(evidence, 1)
+    const outcome = group && groupOutcomes(adaptive, evidence).get(group)
+    if (!outcome) {
+      return null
+    }
+    // the first result has nothing before it to be better or worse than
+    return outcome.verdict === 'unknown' ? 'unknown' : countedProgress(outcome)
   }
 
   /** The limit in force at `now`; one that has just reset holds until the grace a wait gives it ends. */

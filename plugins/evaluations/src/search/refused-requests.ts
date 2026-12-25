@@ -1,17 +1,11 @@
-import { z } from 'zod'
-import { decisionReasonSchema } from '../evidence/evidence-records'
 import { isDue } from '../experiments/experiment-run'
+import { refusalNoteSchema } from '../experiments/trial-settlement'
 import type { Send } from '../records/evaluation-records'
 import type { SearchRequest } from './search-ports'
 import type { OpenWork } from './search-run'
 
 /** How often one draft's check may fail. Refused drafts end the search by its `attempts` limit. */
 const CHECK_TRY_LIMIT = 3
-
-const refusalNoteSchema = z.strictObject({
-  isUnavailable: z.boolean(),
-  reason: decisionReasonSchema
-})
 
 function refusalOf({ status, reply }: Send) {
   const note = status === 'closed' ? refusalNoteSchema.safeParse(reply) : null

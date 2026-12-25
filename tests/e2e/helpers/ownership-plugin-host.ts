@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { runProcess } from '@quirky/process-host'
 import type { Context, ToolSource } from '@quirky/plugin-sdk'
+import { usageSessionId } from '@quirky/plugin-sdk/agent-usage'
 import type { OwnershipMap } from '@quirky/plugin-sdk/ownership'
 import { preparePlugin } from '@quirky/plugin-sdk/test'
 import { vi } from 'vitest'
@@ -228,8 +229,10 @@ export async function ownershipHost(options: { workstreams?: boolean } = {}) {
         inspect: async () => ({ found: false, state: 'missing' })
       },
       agentUsage: {
-        session: async ({ sessionId }: { sessionId: string }) => {
-          const micros = usage.get(sessionId)
+        session: async ({ projectKey, sessionId }: { projectKey: string; sessionId: string }) => {
+          const micros = [...usage].find(
+            ([launched]) => usageSessionId(projectKey, launched) === sessionId
+          )?.[1]
           return {
             sessionId,
             coverage: micros ? 'complete' : 'unavailable',

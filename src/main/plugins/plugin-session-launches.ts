@@ -40,7 +40,7 @@ export function mintChatLaunchId(key: string): string {
   return `${CHAT_LAUNCH}${mintLaunchId(key)}`
 }
 
-export function isChatLaunch(row: LaunchRow): boolean {
+export function isChatLaunch(row: Pick<LaunchRow, 'launchId'>): boolean {
   return row.launchId.startsWith(CHAT_LAUNCH)
 }
 
@@ -50,8 +50,16 @@ export function chatLaunchMessageId(row: LaunchRow): string {
 }
 
 /** Only a chat started with `startChat` can run without a tab. */
-export function isLaunchedChatLive(row: LaunchRow, chat: { open: boolean; running: boolean }) {
+export function isLaunchedChatLive(
+  row: Pick<LaunchRow, 'launchId'>,
+  chat: { open: boolean; running: boolean }
+) {
   return chat.open || (isChatLaunch(row) && chat.running)
 }
+
 /** What it takes to find a session again. A lost launch reply leaves the rest unknown. */
 export type SessionAddress = Omit<StartedSession, 'agent' | 'model'>
+/** A launch whose session may be known only from this host's launch ledger. */
+export type FoundLaunch = Omit<LaunchRow, 'session'> & {
+  session?: SessionAddress & { agent: string | null }
+}

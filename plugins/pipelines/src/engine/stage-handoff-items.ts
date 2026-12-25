@@ -1,6 +1,7 @@
 import {
   boundHandoffSummary,
   handoffResourceItem,
+  handoffTextItem,
   type HandoffItem,
   type HandoffResourceFound,
   type HandoffResourceRef
@@ -10,6 +11,7 @@ import type { PipelineStage, StageHandoff } from '../domain/pipeline-schema'
 import type { StageSide } from '../domain/stage-sides'
 import { latestTest, lockedTestNote, needsDeclaredTest } from '../gates/declared-test'
 import { evidenceGateCommand, isAuthorVerdict } from '../gates/gate-member-results'
+import { redactDiagnostic } from '../history/usage-cost-rollup'
 import { sha256Hex } from '../store/pipelines-db'
 import { currentBrokenProof } from './broken-proof'
 import type {
@@ -33,21 +35,12 @@ function textItem(
   text: string,
   evidence: Partial<Pick<HandoffItem, 'appliesTo' | 'verifiedBy'>> = {}
 ): HandoffItem {
-  const digest = sha256Hex(text)
-  return {
-    id,
-    kind,
-    label,
-    audience: 'worker',
-    required: false,
-    digest,
-    appliesTo: null,
-    verifiedBy: null,
-    source: null,
-    grant: 'not-needed',
-    held: { digest, text, reference: null, problem: null },
-    ...evidence
-  }
+  return handoffTextItem({ id, kind, label, text, digest: sha256Hex(text), ...evidence })
+}
+
+/** For what an agent wrote; it may have quoted a token it used. */
+function withoutCredentials(text: string): string {
+  return redactDiagnostic(text, Number.POSITIVE_INFINITY)
 }
 
 /** Other answers are not the owner's words, so they are never passed on as such. */
@@ -131,7 +124,7 @@ function lastRejection(run: PipelineRunRecord, state: StageRunState, memberKey: 
   }
   const findings =
     verdict.findingKeys.length > 0 ? `\nFound: ${verdict.findingKeys.join(', ')}` : ''
-  const text = `${verdict.summary}${findings}`.trim() || 'The review failed.'
+  const text = withoutCredentials(`${verdict.summary}${findings}`.trim()) || 'The review failed.'
   const reviewer = state.sessions.find(({ handoff }) => handoff && handoff.id === verdict.handoffId)
   const independent =
     !isAuthorVerdict(state, run.authorSessionIds, verdict) &&
@@ -240,7 +233,11 @@ export async function gatherStageHandoffItems(args: {
 }): Promise<HandoffItem[]> {
   const { run, stage, state, member, input } = args
   const review = lastRejection(run, state, member.memberKey)
-  const notes = [notesBefore(run, stage), review.unverified].filter((text) => text !== null)
+  const note = notesBefore(run, stage)
+  // redacted before the summary is cut, so a token can't lose the part that gives it away.
+  const notes = [note && withoutCredentials(note), review.unverified].filter(
+    (text) => text !== null
+  )
   const { goal, acceptanceCriteria } = run.handoffTask ?? {}
   return [
     textItem('goal', 'goal', 'Goal', goal ? `The owner wants:\n${goal}` : ''),

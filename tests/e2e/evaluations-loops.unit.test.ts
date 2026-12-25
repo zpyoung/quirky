@@ -172,7 +172,13 @@ it('says that the list is cut short, and when nothing was read for a long time',
 })
 
 it('opens the linked issue only while a success rule gives it a page', async () => {
-  const link = { issueKey: 'linear:SHOP-1', by: 'owner', at: LOOP_START, note: 'Its work.' }
+  const link = {
+    issueKey: 'linear:SHOP-1',
+    issueId: 'SHOP-1',
+    by: 'trusted-local:desktop',
+    at: LOOP_START,
+    note: 'Its work.'
+  }
   const pending = { state: 'pending' as const, from: 'loop' as const, reason: 'loop_open' }
   loops = [judgedLoop('a', { link, links: [link], outcome: pending })]
   hasRule = false
@@ -181,6 +187,8 @@ it('opens the linked issue only while a success rule gives it a page', async () 
   document.querySelector<HTMLButtonElement>('[data-focus="loop:a"]')?.click()
   await shows('Link an issue only if')
   expect(text()).toContain('SHOP-1')
+  expect(text()).toContain('Desktop app')
+  expect(text()).not.toContain('linear:SHOP-1')
   expect(issueButton()).toBeNull()
   hasRule = true
   await panel.show()

@@ -249,14 +249,15 @@ export function amountText({ t, language, values }, unit, value) {
   if (value === null) {
     return t('unavailable')
   }
-  if (unit === 'share') {
-    return new Intl.NumberFormat(language, { style: 'percent', maximumFractionDigits: 1 }).format(
-      value
-    )
+  if (unit === 'usd-micros') {
+    return values.total({ totals: [{ currency: 'USD', micros: value }] })
   }
-  return unit === 'ms'
-    ? values.duration(value)
-    : values.total({ totals: [{ currency: 'USD', micros: Math.round(value) }] })
+  if (unit === 'ms') {
+    return values.duration(value)
+  }
+  const number = (options) =>
+    new Intl.NumberFormat(language, { maximumFractionDigits: 1, ...options }).format(value)
+  return unit === 'share' ? number({ style: 'percent' }) : `${number({})} ${unit}`
 }
 
 export function measured(context, unit, { value, uncertainty }) {
@@ -271,30 +272,33 @@ export function measured(context, unit, { value, uncertainty }) {
     : `${text} (${low === null ? '?' : amountText(context, unit, low)} – ${high === null ? '?' : amountText(context, unit, high)})`
 }
 
-/** A rejection has more than one meaning, and only one of them is "worse". */
-function verdictText({ t }, { outcome, reasons }) {
+export const withdrawnText = ({ t }, withdrawal) =>
+  t('tradeoffs.withdrawn', { reason: t(`tradeoffs.${withdrawal}`) })
+
+const REJECTIONS = new Map([
+  ['constraint_failed', 'experiments.breaks'],
+  ['limit_failed', 'experiments.breaks'],
+  ['no_improvement', 'experiments.noBetter']
+])
+
+/** The worker puts what decided first. The reasons after it only add to that. */
+function verdictText({ t }, { outcome, reasons: [deciding] }) {
   if (outcome !== 'rejected') {
     return t(outcome === 'eligible' ? 'experiments.better' : 'experiments.notEnough')
   }
-  const codes = reasons.map(({ code }) => code)
-  return t(
-    codes.includes('constraint_failed')
-      ? 'experiments.breaks'
-      : codes.includes('no_improvement')
-        ? 'experiments.noBetter'
-        : 'experiments.worse'
-  )
+  return t(REJECTIONS.get(deciding?.code) ?? 'experiments.worse')
 }
 
 function candidateSection(candidate, context) {
   const { t, plan } = context
-  const { armId, reasons, coverage, metrics, leftOut, unmet } = candidate
+  const { armId, reasons, coverage, metrics, leftOut, unmet, withdrawal } = candidate
   const name = armName(plan, armId)
   return el(
     'section',
     { 'aria-label': name },
     el('h3', {}, name),
     el('p', {}, el('strong', {}, verdictText(context, candidate))),
+    withdrawal ? el('p', {}, withdrawnText(context, withdrawal)) : null,
     reasonList('experiments.reasons', reasons, context),
     facts([
       [t('experiments.families'), String(coverage.units)],

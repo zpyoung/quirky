@@ -6,6 +6,7 @@ import { improvementsPanel } from './improvements-panel.js'
 import { runValues } from './run-values.js'
 import runTexts from './translations.json'
 import experimentTexts from './translations-experiments.json'
+import frontierTexts from './translations-frontier.json'
 import improvementTexts from './translations-improvements.json'
 import reasonTexts from './translations-reasons.json'
 import searchTexts from './translations-searches.json'
@@ -18,8 +19,8 @@ vi.mock('@quirky/plugin-sdk/panel', () => ({
 }))
 
 const messages = new Map(
-  [runTexts, reasonTexts, experimentTexts, searchTexts, improvementTexts].flatMap(({ en }) =>
-    Object.entries(en)
+  [runTexts, reasonTexts, frontierTexts, experimentTexts, searchTexts, improvementTexts].flatMap(
+    ({ en }) => Object.entries(en)
   )
 )
 const t = (key: string, values: Record<string, unknown> = {}) =>
@@ -32,6 +33,7 @@ type Page = NonNullable<Awaited<ReturnType<typeof readProposal>>>
 const preview = {
   digest: 'shown',
   names: ['Names the cause'],
+  withdrawals: [null],
   cases: 7,
   families: 7,
   attempts: 14,
@@ -130,6 +132,7 @@ const press = (name: string) => {
 it('asks before a comparison uses up its cases, and starts only what was on the screen', async () => {
   await show()
   expect(text()).toContain('Can cost up to$7.00')
+  expect(text()).not.toContain('Withdrawn')
   press('Compare the shortlist')
   expect(text()).toContain('These validation cases can only compare one shortlist.')
   expect(acts).toEqual([])
@@ -153,6 +156,12 @@ it('offers to approve more only when that is what a comparison lacks', async () 
   await show()
   expect(text()).toContain('Too few independent issues.')
   expect(buttons('Approve up to $40.00')).toEqual([])
+})
+
+it('says that a setup of the shortlist was withdrawn before its cases are used up', async () => {
+  page.comparison = { preview: { ...preview, withdrawals: ['candidate-withdrawn'] } }
+  await show()
+  expect(text()).toContain('Names the cause (Withdrawn: Someone withdrew this candidate.)')
 })
 
 it('leads to the search and to the comparison, and says when a search found nothing', async () => {
@@ -210,9 +219,15 @@ it('says that agents can read why a draft is dismissed, until it was started', a
 })
 
 it('names the kind of task and its risk, and shows a result without a way to put it in use', async () => {
-  page.verdicts = [{ outcome: 'eligible', reasons: [{ code: 'evidence_recorded', subject: null }] }]
+  const reasons = [{ code: 'evidence_recorded', subject: null }]
+  page.verdicts = [{ outcome: 'eligible', withdrawal: null, reasons }]
   await show()
   expect(text()).toContain('Kind of taskReviewRiskLow')
   expect(text()).toContain('Better than the current setup')
   expect(text()).toContain('they can’t support a change in use')
+  expect(text()).not.toContain('Withdrawn')
+
+  page.verdicts = [{ outcome: 'eligible', withdrawal: 'candidate-withdrawn', reasons }]
+  await show()
+  expect(text()).toContain('Withdrawn: Someone withdrew this candidate.')
 })

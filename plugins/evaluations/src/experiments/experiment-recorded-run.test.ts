@@ -4,7 +4,7 @@ import { decisionReason } from '../evidence/evidence-records'
 import { readableRecords } from '../records/readable-records.fixture'
 import { loadFrontier } from '../search/frontier-store'
 import { EvaluationsDb } from '../store/evaluations-db'
-import { attemptPlan, closeFolder, openFolders } from './attempt-folders'
+import { attemptPlan, closeFolder, openFolderCount, openFolders } from './attempt-folders'
 import { loadRecorded, saveRecorded, type AttemptStatement } from './attempt-recording'
 import { fixturePlan } from './experiment-fixtures'
 import { experimentResults, repairResults, storedVerdicts } from './experiment-results'
@@ -328,4 +328,26 @@ it('keeps the folders of a cancelled experiment, because they can hold work', as
   expect(openFolders(store, id).map(({ path }) => path)).toEqual(folders.map(({ path }) => path))
   await expect(take(folders[0])).rejects.toThrow('experiment_ended')
   await Promise.all(folders.map(({ workspaceId }) => closeFolder(store, workspaceId)))
+})
+
+it('deletes a folder that a crash left half made while its experiment was cancelled', async () => {
+  const fixture = await openRecordedFixture()
+  const { store, workspaces, experiments, approved, open, advance } = fixture
+  const id = approved()
+  const openWorkspace = experiments.openWorkspace.bind(experiments)
+  vi.spyOn(experiments, 'openWorkspace').mockImplementationOnce(async (...args) => {
+    await openWorkspace(...args)
+    const key = { projectKey: store.projectKey, kind: 'experiment', stateId: id }
+    cancelExperiment(store.records, key, decisionReason('experiment_cancelled'), Date.now())
+    await advance(id)
+    throw new Error('worker_stopped')
+  })
+  vi.spyOn(workspaces, 'close').mockRejectedValueOnce(new Error('worker_stopped'))
+  await expect(open(id)).rejects.toThrow('worker_stopped')
+  expect(openFolders(store, id)).toMatchObject([{ phase: 'opening' }])
+  expect(loadRecorded(store, id).isOpen).toBe(true)
+
+  await advance(id)
+  expect(openFolderCount(store)).toBe(0)
+  expect(loadRecorded(store, id).isOpen).toBe(false)
 })

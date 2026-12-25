@@ -13,7 +13,8 @@ export type LoopOutcome = {
   reason: string
 }
 
-export type JudgedLoop = StoredLoop & {
+export type JudgedLoop = Omit<StoredLoop, 'links'> & {
+  links: (StoredLoop['links'][number] & { issueId: string | null })[]
   outcome: LoopOutcome
   issueId: string | null
   /** The outcome is the issue's, and a problem came after its window. */
@@ -90,6 +91,10 @@ export function judgeLoops(
     const outcome = outcomeOf(loop, issue, { hasRule: current !== undefined, workers })
     return {
       ...loop,
+      links: loop.links.map((link) => ({
+        ...link,
+        issueId: names.get(link.issueKey ?? '') ?? null
+      })),
       outcome,
       issueId: names.get(key) ?? null,
       laterProblem: outcome.from === 'issue' && issue?.laterProblem === true,

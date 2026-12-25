@@ -10,7 +10,7 @@ import {
   tokenSchema,
   type DecisionReason
 } from '../evidence/evidence-records'
-import type { ExperimentPlan, FrozenPlan } from './experiment-plan'
+import type { FrozenPlan } from './experiment-plan'
 import type { PlannedTrial } from './trial-schedule'
 
 export const trialResultSchema = z
@@ -52,10 +52,14 @@ export type TrialUsage = {
 }
 
 type TrialLimit = 'time_limit' | 'cost_limit'
+type AttemptLimits = {
+  trialTimeoutMs: number
+  limits: { perTrial: { costMicros: number } }
+}
 
 /** An amount equal to the time limit breaks it, one equal to the cost limit doesn't. */
 export function brokenTrialLimit(
-  { trialTimeoutMs, limits }: ExperimentPlan,
+  { trialTimeoutMs, limits }: AttemptLimits,
   { elapsedMs, costMicros }: Pick<TrialUsage, 'elapsedMs' | 'costMicros'>
 ): TrialLimit | null {
   return elapsedMs !== null && elapsedMs >= trialTimeoutMs

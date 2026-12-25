@@ -244,6 +244,24 @@ describe('selecting changes', () => {
     ])
   })
 
+  it('takes a file that Undo put back as reverted, though only its path is recorded', async () => {
+    show()
+    await selectAll()
+
+    act(() => {
+      fakeHost.batch([journalRow('changes', 3, changes({ reverted: [LOCK] }), { revision: 2 })])
+    })
+
+    expect(await screen.findByText('Line 40, reverted')).toBeInTheDocument()
+    expect(screen.getByText('Line 212, reverted')).toBeInTheDocument()
+    expect(screen.getByText('2 of 4 changes reverted')).toBeInTheDocument()
+    fireEvent.click(button('Revert selected (1)'))
+    await waitFor(() => expect(fakeHost.calls('agentSession.turnRevert')).toHaveLength(1))
+    expect(fakeHost.calls('agentSession.turnRevert')[0]?.targets).toEqual([
+      { kind: 'hunks', path: SOURCE, hunkIds: hunkIds(SOURCE) }
+    ])
+  })
+
   it('offers no checkbox for a binary file, a cut-short change or a reverted one', async () => {
     const [reverted = ''] = hunkIds(SOURCE)
     show({

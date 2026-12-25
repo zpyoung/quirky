@@ -20,6 +20,7 @@ import {
   executionLeaseUpdateResult
 } from '../../shared/plugins/execution-leases'
 import type { ValidDiscoveredPlugin } from './plugin-discovery'
+import { rawWorkspaceId } from './plugin-session-workspaces'
 
 type StoredLease = {
   pluginKey: string
@@ -208,6 +209,13 @@ export class PluginExecutionLeaseRegistry {
       return { lease: null }
     }
     return { lease: this.snapshot(lease) }
+  }
+
+  /** Whether any live lease covers this workspace, whichever way either ID is spelled. */
+  holdsWorkspace(workspaceId: string): boolean {
+    this.pruneExpired()
+    const wanted = rawWorkspaceId(workspaceId)
+    return [...this.workspaceHolders.keys()].some((id) => rawWorkspaceId(id) === wanted)
   }
 
   authorizeWorkerStart(

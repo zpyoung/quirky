@@ -200,37 +200,70 @@ describe('sessions.receipt', () => {
     expect(launchCalls()).toEqual([])
   })
 
-  it('names a terminal session by its lasting id, and no agent when the terminal is gone', async () => {
-    saveRow()
-    fake.outcomes.set('launch-1', {
-      status: 'started',
-      launch: { ...CHAT_LAUNCH, outcome: { kind: 'terminal', handle: 'term-1' } },
-      recordedAt: 0
-    })
-    const host = startHost()
-    expect(await host.receipt()).toMatchObject({
-      sessionId: 'term-1',
-      surface: 'terminal',
-      agent: null
+  describe('a terminal whose launch reply was lost', () => {
+    const launch = {
+      ...CHAT_LAUNCH,
+      outcome: { kind: 'terminal' as const, handle: 'term-1' }
+    }
+
+    beforeEach(() => {
+      saveRow()
+      fake.outcomes.set('launch-1', { status: 'started', launch, recordedAt: 0 })
     })
 
-    fake.call.mockResolvedValueOnce({
-      ok: true,
-      result: {
-        terminals: [
-          {
-            handle: 'term-1',
-            quirkySessionId: 'session-1',
-            worktreeId: WORKTREE,
-            worktreePath: '/work/a',
-            title: null,
-            writable: true,
-            agentIdentity: 'codex'
-          }
-        ]
-      }
+    /** Answers one look at the terminals with the agent in it. */
+    const listOnce = () =>
+      fake.call.mockResolvedValueOnce({
+        ok: true,
+        result: {
+          terminals: [
+            {
+              handle: 'term-1',
+              quirkySessionId: 'session-1',
+              worktreeId: WORKTREE,
+              worktreePath: '/work/a',
+              title: null,
+              writable: true,
+              agentIdentity: 'codex'
+            }
+          ]
+        }
+      })
+
+    it('keeps its lasting id once the terminal is gone, also after a restart', async () => {
+      listOnce()
+      expect(await startHost().receipt()).toMatchObject({
+        sessionId: 'session-1',
+        surface: 'terminal',
+        agent: 'codex'
+      })
+
+      const host = startHost()
+      expect(await host.receipt()).toMatchObject({ sessionId: 'session-1', agent: null })
+      expect(await host.inspect('session-1')).toMatchObject({ found: true, state: 'ended' })
+      expect(await host.stop('session-1')).toEqual({ status: 'stopped' })
     })
-    expect(await host.receipt()).toMatchObject({ sessionId: 'session-1', agent: 'codex' })
+
+    it('keeps its handle as its id when it was asked for before the terminal was listed', async () => {
+      const host = startHost()
+      expect(await host.receipt()).toMatchObject({ sessionId: 'term-1', agent: null })
+
+      listOnce()
+      expect(await host.receipt()).toMatchObject({ sessionId: 'term-1', agent: 'codex' })
+      expect(await host.inspect('term-1')).toMatchObject({ found: true })
+    })
+
+    it('keeps its id when the launch is sent again', async () => {
+      listOnce()
+      const host = startHost()
+      expect(await host.receipt()).toMatchObject({ sessionId: 'session-1' })
+
+      const answer = fake.call.getMockImplementation()!
+      fake.call.mockImplementation(async (...args) =>
+        args[0] === 'agent.launchReplay' ? { ok: true, result: launch } : answer(...args)
+      )
+      expect(await host.launch()).toMatchObject({ status: 'started', sessionId: 'session-1' })
+    })
   })
 
   it.each([

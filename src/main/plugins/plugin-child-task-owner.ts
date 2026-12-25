@@ -250,8 +250,11 @@ export class PluginChildTasks {
     sessions: ChildSessionsPort
   ): Promise<Extract<SessionChildOutcome, { ok: false }> | null> {
     if (event.type === 'attach') {
-      const isNew = !attempts.some(({ opId }) => opId === event.opId)
-      return isNew ? this.leaseProblem(projectKey, event.child) : null
+      if (attempts.some(({ opId }) => opId === event.opId)) {
+        return null
+      }
+      const { child } = event
+      return this.leaseProblem(projectKey, child) ?? this.unleasedWriterProblem(projectKey, child)
     }
     if (event.type !== 'dispatch' && event.type !== 'end') {
       return null
@@ -276,6 +279,20 @@ export class PluginChildTasks {
       ok: false,
       reason: event.proof === 'not-sent' ? 'already-dispatched' : 'proof-denied'
     }
+  }
+
+  /** A writer outside the lease on its workspace would block that lease's next renewal. */
+  private async unleasedWriterProblem(
+    projectKey: string,
+    { leaseId, workspaceId, writes }: Extract<SessionChildEvent, { type: 'attach' }>['child']
+  ): Promise<Extract<SessionChildOutcome, { ok: false }> | null> {
+    if (leaseId !== null || workspaceId === null || !writes) {
+      return null
+    }
+    const workspace = await this.workspaceKey(projectKey, workspaceId)
+    return this.ports.leases.holdsWorkspace(workspace)
+      ? { ok: false, reason: 'workspace-busy' }
+      : null
   }
 
   private leaseProblem(

@@ -27,6 +27,7 @@ const savedRun = z.object({
         passedBy: liveVerificationSchema.shape.passedBy.default(null),
         sessions: z.array(
           z.object({
+            memberKey: z.string().nullable().default(null),
             role: z.string(),
             taintedAsAuthor: z.boolean().default(false),
             startedAt: z.string()
@@ -111,27 +112,37 @@ function liveCheck(
 
 type SavedStage = z.infer<typeof savedRun>['state']['stages'][string]
 
-/** When the engine last confirmed a stage that repeats its check, also after a later stage's work. */
-function confirmedAt({ definition, state }: z.infer<typeof savedRun>): number[] {
-  return definition.stages
-    .filter(({ recheck }) => recheck)
-    .flatMap(({ id }) => Object.values(state.stages[id]?.applicability ?? {}))
-    .flatMap(({ applicability, at }) => (applicability === 'applies' ? [Date.parse(at)] : []))
+/** When the engine last confirmed each workspace for a stage that repeats its check. */
+function confirmedAt({ definition, state }: z.infer<typeof savedRun>): ReadonlyMap<string, number> {
+  const confirmed = new Map<string, number>()
+  for (const { id, recheck } of definition.stages) {
+    const saved = recheck ? Object.entries(state.stages[id]?.applicability ?? {}) : []
+    for (const [memberKey, { applicability, at }] of saved) {
+      if (applicability === 'applies') {
+        confirmed.set(memberKey, Math.max(Date.parse(at), confirmed.get(memberKey) ?? -Infinity))
+      }
+    }
+  }
+  return confirmed
 }
 
+/** Work counts as confirmed once every checked workspace it may have changed has been. */
 function hasNewerWork(
   { sessions, gateResults }: SavedStage,
-  confirmations: readonly number[]
+  confirmed: ReadonlyMap<string, number>,
+  checked: readonly string[]
 ): boolean {
-  const newest = Math.max(
-    -Infinity,
-    ...gateResults.slice(-1).map(({ at }) => Date.parse(at)),
-    ...confirmations
-  )
-  return sessions.some(
-    ({ role, taintedAsAuthor, startedAt }) =>
-      (role !== 'check' || taintedAsAuthor) && Date.parse(startedAt) > newest
-  )
+  const newest = Math.max(-Infinity, ...gateResults.slice(-1).map(({ at }) => Date.parse(at)))
+  const latest = Math.max(-Infinity, ...confirmed.values())
+  return sessions.some(({ memberKey, role, taintedAsAuthor, startedAt }) => {
+    const confirmations = checked
+      .filter((key) => memberKey === null || key === memberKey)
+      .map((key) => confirmed.get(key) ?? -Infinity)
+    return (
+      (role !== 'check' || taintedAsAuthor) &&
+      Date.parse(startedAt) > Math.max(newest, Math.min(latest, ...confirmations))
+    )
+  })
 }
 
 /** What the engine said of each workspace, unless one with no result keeps the whole stage open. */
@@ -175,7 +186,10 @@ export function readLiveVerification(
   // History keeps neither digests nor who passed a stage, so only the run's position covers both.
   // It is also the revision of `run-status`, which shows whether two reads are of one commit.
   const { newest: revision } = readRunPositions(store.db, projectKey, runId, 'progress')
-  const confirmations = confirmedAt(run)
+  const confirmed = confirmedAt(run)
+  const checked = Object.values(state.stages)
+    .flatMap((saved) => standingCheckResults(saved))
+    .map(({ memberKey }) => memberKey)
   const records = definition.stages.flatMap(({ id, gate }, ordinal) => {
     const saved = state.stages[id]
     if (!saved) {
@@ -189,7 +203,7 @@ export function readLiveVerification(
       check: gate.kind === 'reviewer' ? gate.kind : (gate.check ?? null),
       testsBaseline: gate.check === 'test-fails-now',
       passedBy: saved.passedBy,
-      hasNewerWork: hasNewerWork(saved, confirmations),
+      hasNewerWork: hasNewerWork(saved, confirmed, checked),
       checks: checks.map((check) => liveCheck(runId, check, proofOf(check)))
     }
     return [{ id: `stage.${ordinal}`, position: revision, value }]

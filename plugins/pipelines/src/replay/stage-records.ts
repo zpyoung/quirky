@@ -8,6 +8,7 @@ import type {
   StageSessionBinding,
   StageVerdict
 } from '../engine/run-state'
+import { PASSING_OPTIONS } from '../engine/skip-evaluator'
 import { gateCheckResult, reviewerRevision } from '../gates/gate-check-result'
 import { sha256Hex } from '../store/pipelines-db'
 import type { ArtifactStore } from './artifact-store'
@@ -35,13 +36,11 @@ export function reviewKey(runId: string, stageId: string, index: number): string
   return recordKey('rev', runId, stageId, index)
 }
 
-const LET_PAST: Record<string, true> = { approve: true, accept: true, skip: true }
-
 function wasLetPast(decision: StageDecisionRecord): boolean {
   return (
     decision.state === 'settled' &&
     !decision.notApplied &&
-    Object.hasOwn(LET_PAST, decision.optionId ?? '')
+    PASSING_OPTIONS.includes(decision.optionId ?? '')
   )
 }
 

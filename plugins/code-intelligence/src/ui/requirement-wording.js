@@ -1,3 +1,5 @@
+import { worktreeName } from './index-choice.js'
+
 /** What `confirmed` means here is where the code is, and never that it works. */
 const STATUSES = {
   confirmed: 'Linked',
@@ -131,15 +133,11 @@ const MAX_NAME = 80
 
 const isDigest = (scenarioId) => scenarioId.startsWith('scenario:')
 const shortId = (id) => (id.length > 12 ? id.slice(0, 8) : id)
-const folderOf = (workspaceId) =>
-  workspaceId.startsWith('folder:')
-    ? null
-    : workspaceId.slice(workspaceId.lastIndexOf('/') + 1).replace(/^worktree:/, '')
 
 export function objectiveText({ objectiveId, workspaceId, status, revision, ended }, t) {
   return [
     shortId(objectiveId),
-    workspaceId === null ? t('Workspace not available') : folderOf(workspaceId),
+    workspaceId === null ? t('Workspace not available') : worktreeName(workspaceId),
     status === 'approved' ? t('Approved, revision {revision}', { revision }) : t(APPROVALS[status]),
     ended ? t('Ended') : null
   ]

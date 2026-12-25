@@ -413,6 +413,11 @@ export function groupOutcomes(
   }
 }
 
+/** What an outcome counts for: a state that looks better but is no new best adds nothing. */
+export function countedProgress({ known, advanced }: GroupOutcome): ProgressVerdict {
+  return known === 'progress' && !advanced ? 'no-material-change' : known
+}
+
 export function assessImprove(
   objective: ImproveObjective,
   constraints: readonly HardConstraint[],
