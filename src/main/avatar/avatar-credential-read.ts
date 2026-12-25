@@ -13,7 +13,7 @@ const SEARCH_SWITCHES =
   /^(-[nrRilwxcvHhoqsSFEGPIaLuUNpz.]+|-[ABCm]\d+|--(hidden|recursive|line-number|ignore-case|smart-case|fixed-strings|word-regexp|files-with-matches|count|no-heading|only-matching|no-ignore|color=\w+))$/
 
 /** Flags that state what to look for themselves, wherever they stand, so every other word is a path. */
-const SEARCH_TEXT_FLAG = /^(-[^-]*[ef]|--(reg|fi))/
+const SEARCH_TEXT_FLAG = /^(-[^-]*[ef]|--(reg[a-z]*|file)(=|$))/
 const SHELL_EXPANDS = /[*?[{$]/
 
 /** Whether the word at `index` stands in quotes of its own, after words that need none. */
