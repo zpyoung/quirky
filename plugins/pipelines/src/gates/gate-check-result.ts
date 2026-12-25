@@ -13,7 +13,10 @@ import { sha256Hex } from '../store/pipelines-db'
 import { evidenceGateCommand, reviewVerdictDigest, type GateCommand } from './gate-member-results'
 
 /** What the engine can't see for itself; null means unknown (environment) or none (grant). */
-export type GateCheckBindings = Pick<CheckExpectation, 'environment' | 'grant'>
+export type GateCheckBindings = Pick<CheckExpectation, 'environment' | 'grant'> & {
+  /** Set only while a run's checks answer for approved requirements. */
+  requirementRevision?: string
+}
 
 function unavailableInput(reason: string): CheckInput {
   return { kind: 'unavailable', reason }
@@ -96,6 +99,26 @@ export function gateCheckName(stage: PipelineStage): string {
   return stage.gate.kind === 'evidence' ? stage.gate.check : stage.gate.kind
 }
 
+/** Whether this member's locked test was already seen to fail at the base these results name. */
+export function hasProvenBaseFailure(input: Parameters<typeof gateCheckExpectation>[0]): boolean {
+  const expected = gateCheckExpectation(input)
+  const base = baseOid(input.stage, input.stageState, input.member.memberKey)
+  return input.stageState.gateResults.some(
+    ({ checkResult, reason }) =>
+      // the current commit is only checked once the base has failed.
+      (reason === 'check_verified' || reason === 'check_failed') &&
+      base !== null &&
+      checkResult?.input.kind === 'git-worktree' &&
+      checkResult.input.base === base &&
+      checkResult.checkId === expected.checkId &&
+      checkResult.member.key === expected.member.key &&
+      checkResult.member.host === expected.member.host &&
+      checkResult.testDigest === expected.testDigest &&
+      checkResult.configDigest === expected.configDigest &&
+      checkResult.environment === expected.environment
+  )
+}
+
 /** What a result must be bound to in order to certify this member now. */
 export function gateCheckExpectation(
   input: GateCheckBindings & {
@@ -133,7 +156,7 @@ export function gateCheckExpectation(
       reviewVerdictDigest(stageState, input.authorSessionIds, member.memberKey)
     ),
     environment: input.environment,
-    requirementRevision: null,
+    requirementRevision: input.requirementRevision ?? null,
     grant: input.grant,
     attempt: attempts.length > 0 ? Math.max(...attempts) : stageState.attempts + 1
   }
@@ -210,7 +233,7 @@ export function gateCheckResult(
     ),
     configDigest: configDigest(stage, result.round, result.reviewVerdictDigest),
     environment: input.environment,
-    requirementRevision: null,
+    requirementRevision: input.requirementRevision ?? null,
     grant: input.grant,
     attempt: result.attempt,
     status: status(result),

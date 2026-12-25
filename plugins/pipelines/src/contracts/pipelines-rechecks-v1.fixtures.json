@@ -1,0 +1,173 @@
+{
+  "runs.rechecks": {
+    "enabled": {
+      "runId": "run_shop",
+      "enabled": true,
+      "records": [
+        {
+          "record": "recheck",
+          "key": "recheck:build:0",
+          "stageId": "build",
+          "member": {
+            "key": "service",
+            "host": "local"
+          },
+          "neededBy": {
+            "stageId": "review",
+            "attempt": 1,
+            "round": 0
+          },
+          "reasons": ["input_changed"],
+          "from": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "to": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+          "repairs": [],
+          "strategy": "untracked",
+          "requirements": {
+            "revision": "r1",
+            "criteria": ["orders-saved"]
+          },
+          "outcome": "failed",
+          "checkKey": "check:build:1",
+          "startedAt": "2026-12-24T10:00:00.000Z",
+          "finishedAt": "2026-12-24T10:00:04.200Z",
+          "elapsedMs": 4200,
+          "runnerMs": 4000
+        },
+        {
+          "record": "recheck",
+          "key": "recheck:build:1",
+          "stageId": "build",
+          "member": {
+            "key": "service",
+            "host": "local"
+          },
+          "neededBy": {
+            "stageId": "review",
+            "attempt": 2,
+            "round": 1
+          },
+          "reasons": ["input_changed"],
+          "from": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+          "to": "cccccccccccccccccccccccccccccccccccccccc",
+          "repairs": ["attempt:review:1"],
+          "strategy": "evidence-only",
+          "requirements": {
+            "revision": "r1",
+            "criteria": ["orders-saved"]
+          },
+          "outcome": "passed",
+          "checkKey": "check:build:2",
+          "startedAt": "2026-12-24T10:00:00.000Z",
+          "finishedAt": "2026-12-24T10:00:04.200Z",
+          "elapsedMs": 4200,
+          "runnerMs": 4000
+        },
+        {
+          "record": "requirement",
+          "source": "lab.objectives",
+          "snapshot": {
+            "id": "shop-orders@r1",
+            "revision": "r1"
+          },
+          "id": "orders-saved",
+          "state": "met",
+          "proofs": [
+            {
+              "stageId": "build",
+              "member": {
+                "key": "service",
+                "host": "local"
+              },
+              "result": "passed",
+              "applicability": "applies",
+              "reasons": [],
+              "commit": "cccccccccccccccccccccccccccccccccccccccc",
+              "checkKey": "check:build:2"
+            }
+          ],
+          "moreProofs": false
+        },
+        {
+          "record": "finding",
+          "event": "reopened",
+          "stageId": "build",
+          "member": {
+            "key": "service",
+            "host": "local"
+          },
+          "requirements": ["orders-saved"],
+          "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+          "checkKey": "check:build:1",
+          "at": "2026-12-24T10:00:04.200Z"
+        },
+        {
+          "record": "finding",
+          "event": "resolved",
+          "stageId": "build",
+          "member": {
+            "key": "service",
+            "host": "local"
+          },
+          "requirements": ["orders-saved"],
+          "commit": "cccccccccccccccccccccccccccccccccccccccc",
+          "checkKey": "check:build:2",
+          "at": "2026-12-24T10:20:04.200Z"
+        }
+      ],
+      "cursor": null
+    },
+    "withoutPolicy": {
+      "runId": "run_before",
+      "enabled": false,
+      "records": [],
+      "cursor": null
+    }
+  },
+  "rechecks.report": {
+    "strategies": [
+      {
+        "strategy": "evidence-only",
+        "checks": {
+          "count": 1,
+          "passed": 1,
+          "failed": 0,
+          "runnerMs": 4000,
+          "untimed": 0
+        },
+        "rechecks": {
+          "passed": 1,
+          "failed": 0,
+          "unavailable": 0,
+          "discarded": 0,
+          "interrupted": 0,
+          "reused": 0
+        },
+        "reviews": {
+          "count": 1,
+          "passed": 1,
+          "failed": 0,
+          "cost": {
+            "currency": "USD",
+            "micros": "120000",
+            "quality": "reported"
+          }
+        }
+      }
+    ],
+    "policy": {
+      "on": {
+        "runs": 1,
+        "ownerQuestions": 0,
+        "acceptedUnchecked": 0,
+        "regressionsFound": 1
+      },
+      "off": {
+        "runs": 1,
+        "ownerQuestions": 1,
+        "acceptedUnchecked": 1,
+        "regressionsFound": 0
+      }
+    },
+    "coverage": "complete"
+  }
+}

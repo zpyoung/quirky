@@ -8,7 +8,7 @@ import {
 } from './definition-changes-view.js'
 import { pickLocale } from './locales.js'
 import { renderReplayContent } from './replay-content-view.js'
-import { formatCost, renderRunStage } from './run-detail-view.js'
+import { formatCost, renderRequirements, renderRunStage } from './run-detail-view.js'
 import { renderStageHandoffs } from './stage-handoff-view.js'
 import { renderTestCommands } from './test-commands-view.js'
 
@@ -777,8 +777,9 @@ function renderHistory() {
             })
           : null,
         state.historyError ? el('p', { role: 'alert', text: state.historyError }) : null,
+        renderRequirements({ el, t }, state.selectedRunDetail.requirements ?? []),
         ...state.selectedRunDetail.stages.map((stage) =>
-          renderRunStage({ el, t, handoffs: state.selectedRunDetail.handoffs }, stage)
+          renderRunStage({ el, t, ...state.selectedRunDetail }, stage)
         )
       ])
     : el('div', { className: 'card' }, [

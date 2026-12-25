@@ -41,6 +41,7 @@ type PersistedStateBlob = Pick<
   | 'authorSessionIds'
   | 'authorFamiliesByMember'
   | 'handoffTask'
+  | 'requirements'
   | 'orchestratorUnresponsiveSince'
   | 'rewakeSentAt'
 >
@@ -73,6 +74,7 @@ function hydrateRunRow(row: RawRunRow): PipelineRunRecord {
     authorSessionIds: blob.authorSessionIds ?? [],
     authorFamiliesByMember: blob.authorFamiliesByMember ?? {},
     ...(blob.handoffTask ? { handoffTask: blob.handoffTask } : {}),
+    ...(blob.requirements ? { requirements: blob.requirements } : {}),
     orchestratorUnresponsiveSince: blob.orchestratorUnresponsiveSince ?? null,
     rewakeSentAt: blob.rewakeSentAt ?? null,
     startedAt: row.started_at,
@@ -190,6 +192,7 @@ export class PipelineRunStore {
         authorSessionIds: run.authorSessionIds,
         authorFamiliesByMember: run.authorFamiliesByMember,
         handoffTask: run.handoffTask,
+        requirements: run.requirements,
         orchestratorUnresponsiveSince: run.orchestratorUnresponsiveSince,
         rewakeSentAt: run.rewakeSentAt
       }

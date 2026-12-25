@@ -12,6 +12,7 @@ import { evaluateSkipCondition, type SkipFacts } from './skip-evaluator'
 import { stageAttemptCap } from './stage-attempt-cap'
 import { stageApprovalBody } from './stage-approval-text'
 import { fileStageDecision, recordFiledDecision } from './stage-decision-filing'
+import { brokenProofText, currentBrokenProof } from './broken-proof'
 import { applyAnsweredProof, type AnsweredInputs } from './stage-answer-proof'
 import type { StageProofBinding } from './stage-proof'
 import { consultStageReferee, stalledStageBody } from './stage-referee'
@@ -130,6 +131,7 @@ export async function finalizeTerminalRun(
 /** On a stage with a handoff, a written answer to a limit allows one more, or no agent could act on it. */
 const WRITTEN_ANSWER_ALLOWS: Partial<Record<StageDecisionKind, string>> = {
   'attempts-exhausted': 'keep-trying',
+  'rechecks-exhausted': 'retry',
   'relaunches-exhausted': 'allow-more'
 }
 
@@ -218,6 +220,12 @@ export function applySettledDecisionToRun(
     stageState.extraAttempts += 1
     stageState.consecutiveCheckErrors = 0
     stageState.status = stage.rounds ? 'in-round' : 'open'
+    for (const { id, recheck } of run.definition.stages) {
+      if (recheck && dec.kind === 'rechecks-exhausted' && dec.covers?.includes(id)) {
+        const checked = run.stages[id]!
+        checked.extraRechecks = (checked.extraRechecks ?? 0) + 1
+      }
+    }
   } else if (opt === 'allow-more') {
     stageState.extraRelaunches += 1
     stageState.status = stage.rounds ? 'in-round' : 'open'
@@ -275,7 +283,7 @@ export async function commitGateEvaluation(deps: {
         scope,
         run,
         stage,
-        'handoff-approval',
+        evaluation.askAs ?? 'handoff-approval',
         stageApprovalBody(run, stage, changed || null),
         [],
         nowIso,
@@ -323,7 +331,7 @@ export async function commitGateEvaluation(deps: {
         scope,
         run,
         stage,
-        'stage-approval',
+        evaluation.askAs ?? 'stage-approval',
         stageApprovalBody(
           run,
           stage,
@@ -387,6 +395,12 @@ export async function commitGateEvaluation(deps: {
   st.consecutiveCheckErrors = 0
   st.status = stage.rounds ? 'in-round' : 'open'
   const cap = stageAttemptCap(stage, st)
+  // a reviewer changes no files, so the owner decides whether another agent repairs the work.
+  const needsRepair =
+    run.oneOff !== null &&
+    !stageUsesHandoffs(stage) &&
+    atWork?.role === 'check' &&
+    currentBrokenProof(st).length > 0
   run.revision += 1
   run.updatedAt = nowIso
   runs.commitRun(run, expectedRevision)
@@ -414,14 +428,18 @@ export async function commitGateEvaluation(deps: {
       console.error('Could not ask about a stalled stage', run.runId, stage.id, error)
     }
   }
-  if (!asksForReviewer && st.attempts >= cap) {
+  if (!asksForReviewer && (st.attempts >= cap || needsRepair)) {
     await fileStageDecision(
       runs,
       scope,
       run,
       stage,
       'attempts-exhausted',
-      [`Stage failed verification after ${st.attempts} attempt(s).`, changed]
+      [
+        `Stage failed verification after ${st.attempts} attempt(s).`,
+        ...currentBrokenProof(st).map((broken) => brokenProofText(run, broken)),
+        changed
+      ]
         .filter(Boolean)
         .join(' '),
       [],

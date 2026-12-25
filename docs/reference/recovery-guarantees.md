@@ -424,6 +424,23 @@ off. It is off unless someone sets it. With `advise`, nothing here changes what 
 [loop-paid-handoff.test.ts](../../src/main/fork-loops/loop-paid-handoff.test.ts) and
 [progress-referee.unit.test.ts](../../tests/e2e/progress-referee.unit.test.ts).
 
+#### Rechecks after a repair
+
+A pipeline stage with `recheck` has its check repeated when a later stage is about to pass on changed work. It is
+off unless a definition sets it.
+
+- **Write order.** The recheck is saved as `running` → the check runs → its result and outcome are saved together.
+  After an exit in between it is `interrupted`, counts towards `max`, and the next hand-over starts another.
+- **Late results.** The run, its attempt, the workspace and the workstream's members are read again after the check.
+  If any moved, the result is recorded as `discarded` and passes nothing.
+- **Going back.** Proof belongs to a commit and its check inputs, not to a session. A workspace back at a proven
+  commit reuses that result. A failure at a commit stands until the work changes or the owner asks to try again.
+- **Not covered.** Pipelines has no checkpoint restore of its own, so this is tested with Git commits. No check
+  runs on a folder workspace, so the owner's answer for its stage stands.
+
+**Test**: [pipeline-stage-rechecks.unit.test.ts](../../tests/e2e/pipeline-stage-rechecks.unit.test.ts) and
+[pipeline-restored-commit.unit.test.ts](../../tests/e2e/pipeline-restored-commit.unit.test.ts).
+
 ## What providers can do
 
 Keep provider differences in the adapters. `Demonstrated` means a test with recorded or fake provider

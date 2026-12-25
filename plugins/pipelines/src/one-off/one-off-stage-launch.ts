@@ -3,6 +3,7 @@ import { authorSide, stageHandoff, stageUsesHandoffs } from '../domain/stage-sid
 import type { EnabledAgentDescriptor } from '../engine/cast-resolver'
 import type { PipelineEngine } from '../engine/pipeline-engine'
 import { HIDDEN_REPORT_ID, startsReviewer } from '../engine/reviewer-report-id'
+import { currentBrokenProof } from '../engine/broken-proof'
 import type {
   PipelineRunRecord,
   StageDecisionRecord,
@@ -93,6 +94,12 @@ function revisionContext(
     )
     const verdict = state.verdicts.at(-1)
     const check = state.gateResults.at(-1)
+    const broken = currentBrokenProof(state)
+    if (broken.length > 0) {
+      parts.push(
+        `It broke what earlier stages had checked:\n${broken.map(({ stageId, diagnostic }) => `${stageId}: ${diagnostic}`).join('\n')}`
+      )
+    }
     if (verdict?.status === 'fail') {
       const findings = verdict.findingKeys.map((finding) => `- ${finding}`)
       parts.push(

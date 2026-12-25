@@ -22,6 +22,7 @@ import { withinScopeSyncDeadline } from './scope-sync-deadline'
 import { resumeWaitingStages } from './engine/waiting-stage-resume'
 import { advanceStageFromRequest } from './stage-advance-request'
 import { readWaitingDiffs } from './replay/diff-capture'
+import { recheckSummary } from './replay/recheck-records'
 
 let disposed = false
 
@@ -181,6 +182,7 @@ async function handlePanelRead(context: Context, rawInput: unknown) {
         detail && {
           ...detail,
           handoffs: runs.replay.handoffs(projectKey, input.runId),
+          ...(run && recheckSummary(run, () => runs.replay.ledger.records(projectKey, run.runId))),
           stages: detail.stages.map((stage) => ({
             ...stage,
             advice: stageAdviceSummary(run, stage.stageId)

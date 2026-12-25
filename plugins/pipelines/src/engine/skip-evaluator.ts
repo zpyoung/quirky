@@ -122,6 +122,13 @@ export function decisionOptionsFor(kind: StageDecisionKind): { id: string; label
         { id: 'skip', label: 'Skip stage' },
         { id: 'stop', label: 'Stop pipeline' }
       ]
+    case 'rechecks-exhausted':
+      return [
+        { id: 'approve', label: 'Accept without it' },
+        { id: 'retry', label: 'Allow 1 more recheck' },
+        { id: 'send-back', label: 'Send back' },
+        { id: 'stop', label: 'Stop pipeline' }
+      ]
     case 'progress-stalled':
       return [
         { id: 'go-on', label: 'Let it go on' },

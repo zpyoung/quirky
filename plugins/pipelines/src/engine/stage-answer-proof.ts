@@ -58,7 +58,8 @@ export async function observeAnsweredInputs(
   }
 }
 
-function unconfirmedReason(state: ExecutionSnapshotStateResult) {
+/** Why a workspace's content isn't known, or null for a clean commit. */
+export function unconfirmedReason(state: ExecutionSnapshotStateResult) {
   if (state.state === 'folder') {
     return 'folder_manifest_unknown'
   }
@@ -76,7 +77,7 @@ function withdrawUnconfirmed(
   nowIso: string
 ): void {
   const heads = observedHeads(reads)
-  for (const { id } of [stage, ...requiredProofStages(run, stage)]) {
+  for (const { id, recheck: rechecks } of [stage, ...requiredProofStages(run, stage)]) {
     const entries = run.stages[id]!.applicability ?? {}
     for (const [memberKey, entry] of Object.entries(entries)) {
       const state = reads.get(memberKey)
@@ -84,7 +85,11 @@ function withdrawUnconfirmed(
       if (entry.applicability !== 'applies') {
         continue
       }
-      const checked = recordedHead(run.stages[id]!.gateResults, memberKey)
+      const checked = recordedHead(
+        run.stages[id]!.gateResults,
+        memberKey,
+        rechecks ? heads[memberKey] : undefined
+      )
       if (checked && heads[memberKey] && heads[memberKey] !== checked) {
         entries[memberKey] = { applicability: 'stale', reasons: ['input_changed'], at: nowIso }
       } else if (reason) {

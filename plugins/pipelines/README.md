@@ -105,6 +105,32 @@ stages:
 
 The rules come from [`@quirky/plugin-sdk/referee`](../../docs/readme/plugin-sdk.md#progress-referee), which Loops uses too. They ask no model.
 
+## Checking earlier work again after a repair
+
+A later stage can change work that an earlier stage already proved. Quirky notices this for every `required` stage and asks the owner before a later stage passes. With `recheck`, it runs the earlier check again instead.
+
+```yaml
+stages:
+  - id: build
+    required: true
+    recheck:
+      max: 3 # repeats for each workspace, 1 to 10
+      unavailable: ask # or fail
+    gate:
+      kind: evidence
+      check: tests-pass
+```
+
+- **When:** a later stage is about to pass. The check runs in the same isolated copy as before, once for each workspace whose commit, base, command or settings changed. Other workspaces keep their result.
+- **Reuse:** if a workspace is back at a commit that passed with the same inputs, that result counts and nothing runs. A new session doesn't matter. For `fails-at-base-passes-now`, a proven failure at an unchanged base is kept and only the pass is checked.
+- **It fails:** the later stage fails too, and the message names the earlier stage, the commit and the requirements it affects. A failure at an unchanged commit stands and is not run again.
+- **No result:** `ask` files a card and `fail` fails the stage. This covers uncommitted changes and a command that can't run. A folder workspace has no commit to check, so the owner's answer for its stage stands.
+- **The work keeps changing:** after `max` repeats the owner chooses: accept without it, allow one more recheck, send the work back or stop. An answer never runs a check itself. The next hand-over does.
+- **Late results:** a result is thrown away if the workspace, attempt, workstream or run changed meanwhile.
+- **Reviews are never carried over.** A changed commit needs a new review, from a session that didn't write it.
+
+**Run History** shows each repeat with its reason, commits, result and time, and where each approved requirement stands. A paired phone shows the same panel. Without `recheck`, none of this applies.
+
 ## Run history and cost
 
 A run keeps its definition version, stage times, attempts, checks, agents and decisions after it is stopped, switched or archived. Secrets are removed from check output before it is saved.
@@ -148,6 +174,11 @@ Version 2 of the run exports is beside version 1, which hasn't changed. Ask for 
 | `artifacts.get`     | One body in parts, or why it is unavailable                                                                         |
 
 `runs.changes` and `operations.get` stay at version 1 and cover both. Requirement and mechanism references are opaque: Pipelines stores the revision and digest it was given and never looks them up. Acceptance criteria are recorded with the run and added to an agent's instructions only on stages with a handoff.
+
+Two more requests are at version 1, in `src/contracts/pipelines-rechecks-v1.ts`. An older Pipelines answers `incompatible`. Agents can call them as `runs_rechecks` and `rechecks_report`.
+
+- `runs.rechecks` lists the checks a run repeated, the state of each requirement from its approved snapshot, and when a failure was found, resolved or came back.
+- `rechecks.report` compares what repeated checks and reviews took for each repair strategy, and runs with `recheck` against runs without it. A check starts no agent, so it has host time but no price. An unknown time or cost is never counted as zero.
 
 - An `attempt` record is the manifest of one worker's start: parent attempt, checkpoint, input digests, session policy, reset reason and `allowedArtifacts`. Bodies marked `audit` are never in that list.
 - An attempt on a stage with a handoff also has `handoff`, the handoff manifest: what was passed on or left out and why. It holds digests and IDs, never the text.

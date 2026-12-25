@@ -2,13 +2,17 @@ import type { PipelineRunRecord, StageRunState } from '../engine/run-state'
 
 export type StageCompletion =
   | { kind: 'verified' | 'review-unchecked' | 'approved' | 'liaison-approved' | 'accepted' }
-  | { kind: 'input-changed' | 'inputs-unknown' }
+  | { kind: 'input-changed' | 'inputs-unknown' | 'fails-now' }
   | { kind: 'skipped'; reason: string | null }
 
-/** Judges only the last check, since an earlier one may have recorded members this one didn't need. */
+/** Judges only the stage's last own check, since any other may have read different members. */
 function lastCheckVerified(state: StageRunState): boolean {
-  const last = state.gateResults.at(-1)
-  const outcomes = state.gateResults
+  const repeated = new Set(
+    state.rechecks?.flatMap(({ outcome, result }) => (outcome === 'reused' ? [] : [result]))
+  )
+  const own = state.gateResults.filter((_result, index) => !repeated.has(index))
+  const last = own.at(-1)
+  const outcomes = own
     .filter((r) => r.at === last?.at && r.attempt === last.attempt && r.round === last.round)
     .map((r) => r.outcome)
   return outcomes.includes('verified') && outcomes.every((o) => o === 'verified' || o === 'skipped')
@@ -24,6 +28,9 @@ function stageCompletion(state: StageRunState): StageCompletion | null {
   const proof = Object.values(state.applicability ?? {})
   if (proof.some((entry) => entry.applicability === 'stale')) {
     return { kind: 'input-changed' }
+  }
+  if (state.rechecks && proof.some((entry) => entry.reasons.includes('status_failed'))) {
+    return { kind: 'fails-now' }
   }
   const answer = state.decisions.findLast(
     (d) => d.state === 'settled' && (d.optionId === 'approve' || d.optionId === 'accept')

@@ -1,5 +1,5 @@
 import type { ScopeSnapshot } from '../contracts/workstreams-scope-v1'
-import type { PipelineDefinition } from '../domain/pipeline-schema'
+import { pipelineUsesRechecks, type PipelineDefinition } from '../domain/pipeline-schema'
 import { pipelineUsesHandoffs } from '../domain/stage-sides'
 import type { GateExecutionPorts } from '../gates/gate-evaluator'
 import type { StoredDefinition } from '../library/definition-library'
@@ -105,6 +105,12 @@ export async function commitAppliedPipelineRun(
     updatedAt: nowIso,
     finishedAt: null,
     archivedAt: null
+  }
+
+  const requirements = input.launchContext?.requirements
+  // without a snapshot nobody approved what the IDs stand for.
+  if (requirements?.snapshot && pipelineUsesRechecks(definition)) {
+    run.requirements = requirements
   }
 
   const startIndex = input.startStageId

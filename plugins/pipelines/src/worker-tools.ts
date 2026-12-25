@@ -1,6 +1,7 @@
 import type { Context } from '@quirky/plugin-sdk'
 import { z } from 'zod'
 import { runsListParams } from './contracts/pipelines-exports-v1'
+import { rechecksReportParams, runsRechecksParams } from './contracts/pipelines-rechecks-v1'
 import type { RunHistoryStore } from './history/run-history'
 import { withoutReportIds } from './engine/reviewer-report-id'
 import { withStageCompletions } from './history/stage-completion'
@@ -13,6 +14,8 @@ import {
 } from './worker-definition-tools'
 import { advanceStageFromRequest } from './stage-advance-request'
 import { buildRuntimeCoordinators, type OpenedPluginContext } from './worker-providers'
+import { recheckPage } from './replay/recheck-records'
+import { recheckReport } from './replay/recheck-report'
 import { reportedFindingSchema } from './replay/reported-findings'
 import { syncScopeEventsBeforeAnswer } from './worker-scope-events'
 
@@ -53,6 +56,25 @@ export const PIPELINE_TOOL_DEFINITIONS = [
       type: 'object',
       required: ['runId'],
       properties: { runId: { type: 'string' } }
+    }
+  },
+  {
+    name: 'runs_rechecks',
+    description:
+      'List the checks a run repeated for later stages, why, what they found and took, and what its approved requirements stand at. Pass the returned cursor for the next page.',
+    inputSchema: {
+      type: 'object',
+      required: ['runId'],
+      properties: { runId: { type: 'string' }, cursor: { type: 'string' } }
+    }
+  },
+  {
+    name: 'rechecks_report',
+    description:
+      'Compare what repeating checks and reviews took for each repair strategy, and runs with a recheck policy against runs without one. Covers the newest 100 runs unless runIds are given.',
+    inputSchema: {
+      type: 'object',
+      properties: { runIds: { type: 'array', items: { type: 'string' }, maxItems: 100 } }
     }
   },
   {
@@ -272,6 +294,25 @@ export async function dispatchPipelineTools(
             opened.runs.getRun(projectKey, runId)
           )
         }
+      case 'runs_rechecks': {
+        const query = runsRechecksParams.parse(args)
+        const run = opened.runs.getRun(projectKey, query.runId)
+        return run
+          ? {
+              ok: true,
+              value: recheckPage(
+                run,
+                opened.runs.replay.ledger.records(projectKey, run.runId),
+                query.cursor
+              )
+            }
+          : { ok: false, code: 'not_found', message: 'There is no such run in this project.' }
+      }
+      case 'rechecks_report': {
+        const { runIds } = rechecksReportParams.parse(args)
+        await deps.syncProjectUsage(context, history, projectKey)
+        return { ok: true, value: recheckReport(opened.runs, projectKey, runIds) }
+      }
       case 'runs_apply': {
         const input = z
           .strictObject({

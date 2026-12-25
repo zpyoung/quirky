@@ -11,6 +11,7 @@ import type { StageSide } from '../domain/stage-sides'
 import { latestTest, lockedTestNote, needsDeclaredTest } from '../gates/declared-test'
 import { evidenceGateCommand, isAuthorVerdict } from '../gates/gate-member-results'
 import { sha256Hex } from '../store/pipelines-db'
+import { currentBrokenProof } from './broken-proof'
 import type {
   PipelineRunRecord,
   StageDecisionRecord,
@@ -82,7 +83,23 @@ export function undeliveredAnswers(
 }
 
 function failedChecks(state: StageRunState, memberKey: string): HandoffItem[] {
-  return state.gateResults.flatMap((result, index) =>
+  const broken = currentBrokenProof(state)
+    .filter((proof) => proof.memberKey === memberKey)
+    .map((proof) =>
+      textItem(
+        `broken-${proof.stageId}`,
+        'verified-failure',
+        `${proof.stageId} no longer passes`,
+        [
+          proof.diagnostic || proof.reason,
+          ...(proof.requirements.length > 0
+            ? [`Requirements it affects: ${proof.requirements.join(', ')}`]
+            : [])
+        ].join('\n'),
+        { verifiedBy: 'pipeline-gate', appliesTo: commitInput(proof.inputFingerprint) }
+      )
+    )
+  const failed = state.gateResults.flatMap((result, index) =>
     result.memberKey === memberKey &&
     result.attempt === state.attempts &&
     result.outcome === 'failed' &&
@@ -98,6 +115,7 @@ function failedChecks(state: StageRunState, memberKey: string): HandoffItem[] {
         ]
       : []
   )
+  return [...failed, ...broken]
 }
 
 /** Splits the last review by whether a session other than the author is known to have written it. */
