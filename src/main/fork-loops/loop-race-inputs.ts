@@ -1,10 +1,11 @@
 import {
   createHandoff,
+  frozenInputNumber,
   resolveHandoffPolicy,
   type Handoff,
   type HandoffItem
 } from '../../packages/plugin-sdk/handoff'
-import { exactCopyNumber, type LoopHandoffConfig } from '../../shared/fork-loops/loop-handoff'
+import type { LoopHandoffConfig } from '../../shared/fork-loops/loop-handoff'
 import { loopHandoffRule } from '../../shared/fork-loops/loop-handoff-rule'
 import {
   raceCopyRefusal,
@@ -74,7 +75,7 @@ function sameCopies(items: readonly HandoffItem[], copies: RaceStart['copies']):
 }
 
 function refusalOf({ reason, subject }: { reason: string; subject: string | null }): RaceRefusal {
-  const copy = exactCopyNumber(subject)
+  const copy = frozenInputNumber(subject)
   if (copy === null) {
     throw new Error(`the workers can't be given their task: ${reason.replaceAll('_', ' ')}`)
   }

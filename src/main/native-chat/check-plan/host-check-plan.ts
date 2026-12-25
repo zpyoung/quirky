@@ -40,7 +40,8 @@ export type ChatCheckPlan = {
   evidence(checkId: string): Promise<CheckEvidence | null>
   /** Names the exact files of the chat's workspace now; null when they can't be read. */
   files(): Promise<string | null>
-  /** The listed checks whose paths cover any of these, and where each may run. None was run for it. */
+  /** The listed checks whose paths cover any of these files, given in full, and where each may run.
+   *  None was run for it. */
   covering(paths: readonly string[]): Promise<CoveringCheck[]>
   /** How the check ended on the files as last read, which an Undo can take back to older ones, or
    *  else its last end on any files; null when it never ended. While it is being corrected, a pass

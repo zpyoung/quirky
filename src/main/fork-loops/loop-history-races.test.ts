@@ -10,6 +10,7 @@ import {
   createRaceWorld,
   FILES,
   LOOP,
+  onceAllWork,
   passing,
   removeCheckpointDirectories,
   scores,
@@ -26,8 +27,8 @@ afterEach(() => {
 const reachesGoal: WorkerScript = ({ write }) => write('goal.txt', 'yes\n')
 const triesSomething: WorkerScript = ({ write }) => write('src/app.ts', 'something else\n')
 
-const hostOf = (scripts: WorkerScript[], race: Partial<LoopRaceConfig> = {}) =>
-  connect(createRaceWorld({ files: FILES, scripts, race, config: { adaptive: scoring } }))
+const worldOf = (scripts: WorkerScript[], race: Partial<LoopRaceConfig> = {}) =>
+  createRaceWorld({ files: FILES, scripts, race, config: { adaptive: scoring } })
 
 describe('the record of a loop that raced', () => {
   it('shows what the race cost, and no way back to an earlier result', async () => {
@@ -67,11 +68,12 @@ describe('the record of a loop that raced', () => {
   })
 
   it('says that a person picked the result, and starts no attempt from an earlier one', async () => {
-    const pausesMeanwhile: WorkerScript = (hands) => {
+    const world = worldOf([scores(60), scores(80)])
+    const h = connect(world)
+    world.scripts[1] = onceAllWork(world, (hands) => {
       h.steering.isPausing = true
       return scores(80)(hands)
-    }
-    const h = hostOf([scores(60), pausesMeanwhile])
+    })
     const waiting = await h.race()
     h.steering.isPausing = false
     expect(recordOf(h).races).toMatchObject([{ state: 'needs-choice', appliedBy: null }])
@@ -139,7 +141,7 @@ describe('the record of a loop that raced', () => {
   })
 
   it('keeps an amount someone typed in for a worker out of what the race cost', async () => {
-    const h = hostOf([scores(60), scores(80)])
+    const h = connect(worldOf([scores(60), scores(80)]))
     const { open } = h.sessions
     let opened = 0
     h.sessions.open = async (request) => {
@@ -168,7 +170,7 @@ describe('the record of a loop that raced', () => {
     const other = { agent: 'codex', model: 'gpt-5.5-codex', effort: null, hint: null } as const
     const own = { agent: 'claude', model: 'opus', effort: null, hint: null } as const
     const raced = async (approaches: LoopRaceConfig['approaches']) => {
-      const h = hostOf([scores(60), scores(80)], { approaches })
+      const h = connect(worldOf([scores(60), scores(80)], { approaches }))
       h.database
         .connection()
         .prepare('UPDATE loops SET launch_overrides_json = ?')

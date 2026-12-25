@@ -146,8 +146,9 @@ The report covers issues whose first live run started in the chosen period, and 
   can add a second total that includes them.
 - Amounts are whole millionths, added per currency and never converted.
 - A missing charge, a run that is still going or an issue without an outcome makes the figure "not
-  final". Without a confirmed
-  success there is no figure.
+  final". Without a confirmed success there is no figure.
+- When a person linked a loop to the issue too, what the loop cost counts as missing. No single pipeline
+  revision gets the issue as its success, and it says nothing about [patterns](#improvements).
 - The quality bar compares successes with issues. Cost never affects it.
 
 ### What checks and reviews caught
@@ -245,7 +246,8 @@ Loops that run over SSH aren't listed, and neither are those of a repository in 
   outcome. One is named only if its range lies above every other one's, with every unknown outcome
   counted against it. That doesn't prove the setup is the reason, and the page recommends none. Some
   settings aren't in the record, such as the size of a limit, how often progress advice is asked for
-  and whether a loop pauses without progress. Setups that differ only there count as one.
+  and whether a loop pauses without progress. Setups that differ only there count as one. Each loop
+  counts on its own, because nothing records which issues belong together.
 - **Left out and counted.** Loops that aren't finished, whose setup changed while they ran, or whose
   model, task or risk isn't known. If the setup of such a loop is known, it still counts there as an
   unknown outcome, so leaving out failures can't make a setup look better. An unknown or partial
@@ -926,7 +928,7 @@ It needs a success rule under Outcomes.
 | ------------------------------------------- | ---------------------------------------------------------------------- |
 | The same check fails again                  | One check or reviewer failed in more than one turn                     |
 | The work was started again                  | An issue needed another run                                            |
-| Delivered without another agent's review    | Nothing shows a review before the first delivery                       |
+| Delivered without another agent's review    | Nothing shows a review of the first delivered attempt before delivery  |
 | A person or coordinator agent had to decide | One of them settled a decision in the run. Pipelines doesn't say which |
 
 A pattern is **confirmed** only when issues with it failed more often than others by more than chance,

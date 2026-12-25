@@ -2,7 +2,13 @@ import { asSavedData, frozenInputLabel } from './frozen-input.js'
 import { blockingLimit, isAllowance } from './handoff-allowance.js'
 import { DIGEST, TOKEN, hasExactKeys, isName, matches } from './wire-values.js'
 
-export { asSavedData, frozenInputFound, frozenInputLabel } from './frozen-input.js'
+export {
+  asSavedData,
+  frozenInputFound,
+  frozenInputLabel,
+  frozenInputNumber,
+  frozenInputProblem
+} from './frozen-input.js'
 export const HANDOFF_VERSION = 1
 /** Raise when the rules below pass different material for the same request. */
 export const HANDOFF_POLICY_REVISION = 1
@@ -264,7 +270,7 @@ function isRequest(request) {
 }
 
 /** Why an item can't be passed on whatever the policy says, or null when it can. */
-function itemProblem(item, input) {
+export function handoffItemProblem(item, input) {
   if (item.audience !== 'worker') {
     return 'not_for_workers'
   }
@@ -340,7 +346,7 @@ export function createHandoff(request) {
   for (const item of items) {
     const kind = KINDS[item.kind]
     const required = item.required || kind?.group === 'mandatory'
-    const problem = itemProblem(item, input)
+    const problem = handoffItemProblem(item, input)
     if (problem && required) {
       return paused(`required_${problem}`, item.id)
     }

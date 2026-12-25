@@ -2,22 +2,17 @@
 // owner: no name is guessed from history or folders.
 
 import { createHash } from 'node:crypto'
-import { z } from 'zod'
 import { lookupOwnership, ownershipEvidencePaths } from '../../../packages/plugin-sdk/ownership'
 import type { ImpactOwners } from '../../../shared/harness-bridge/change-impact-contract'
+import {
+  ownershipBaseInput,
+  usableOwnershipMap
+} from '../../fork-heimdall-objective/ownership-base'
+import { DEFAULT_OWNERSHIP_MAP_PATH } from '../../fork-heimdall-objective/ownership-review-mode'
 import { readContainedSource, sourceDirectoryCheck } from '../../plugins/contained-source-file'
 
-const MAP_PATH = 'config/ownership-map.json'
 const MECHANISMS = 8
 const RULE_LENGTH = 300
-
-const mapScope = z.object({
-  revision: z.number(),
-  scope: z.object({
-    project: z.string(),
-    member: z.object({ key: z.string(), host: z.string() })
-  })
-})
 
 export async function ownersOf(
   root: string,
@@ -25,29 +20,37 @@ export async function ownersOf(
   signal: AbortSignal
 ): Promise<ImpactOwners> {
   const inside = sourceDirectoryCheck(root)
-  const file = await readContainedSource(root, MAP_PATH, inside, signal)
+  const file = await readContainedSource(root, DEFAULT_OWNERSHIP_MAP_PATH, inside, signal)
   if (file.kind !== 'file') {
     return { status: file.kind === 'absent' ? 'none' : 'unreadable' }
   }
   try {
-    const map = JSON.parse(file.bytes.toString('utf8'))
-    const { scope, revision } = mapScope.parse(map)
     const files: Record<string, string | null> = {}
+    const base = {
+      mapPath: DEFAULT_OWNERSHIP_MAP_PATH,
+      map: JSON.parse(file.bytes.toString('utf8')),
+      commit: null,
+      files
+    }
+    // Checked before a file it names is read: only a usable map is sure to stay in the workspace.
+    const map = usableOwnershipMap(base)
+    if (!map) {
+      return { status: 'unreadable' }
+    }
     for (const path of ownershipEvidencePaths(map)) {
       const read = await readContainedSource(root, path, inside, signal)
       files[path] =
         read.kind === 'file' ? createHash('sha256').update(read.bytes).digest('hex') : null
     }
-    const { project, member } = scope
-    const manifest = createHash('sha256').update(JSON.stringify(files)).digest('hex')
-    const input = { kind: 'folder-manifest' as const, manifest }
+    const { project, member } = map.scope
+    const input = ownershipBaseInput(base)
     const change = { id: 'change', behavior: null, contracts: [], newMechanism: null }
     const answer = lookupOwnership(
       { version: 1, project, member, input, changes: [{ ...change, paths: [...paths] }] },
       {
         map,
         // The chat's agent can already read every file this reports on.
-        grant: { id: 'chat-workspace', revision: String(revision), project, members: [member] },
+        grant: { id: 'chat-workspace', revision: String(map.revision), project, members: [member] },
         snapshot: { input, files }
       }
     )

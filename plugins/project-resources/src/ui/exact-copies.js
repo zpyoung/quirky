@@ -1,5 +1,5 @@
+import { copyText } from '@quirky/plugin-sdk/copy-text'
 import { invoke } from '@quirky/plugin-sdk/panel'
-import { copyText } from './copy-text.js'
 import { copyProblem, leftOut } from './exact-copy-description.js'
 import { copyItem, copyQuestion } from './exact-copy-item.js'
 import { isFile } from './file-description.js'

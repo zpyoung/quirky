@@ -1,6 +1,8 @@
 import { isPlainIdentifier, type LoopAttempt } from '../../shared/fork-loops/loop-attempt'
 import type { LoopDecisionRecord } from '../../shared/fork-loops/adaptive-decision-record'
+import { isGoalVerified, type GoalEvidence } from '../../shared/fork-loops/adaptive-loop-view'
 import { toMicros } from '../../shared/fork-loops/loop-budget-terms'
+import { hasDoneSignal } from '../../shared/fork-loops/loop-decision'
 import {
   checkpointStanding,
   decisionReason,
@@ -23,8 +25,10 @@ import {
 } from './loop-budget-accounting'
 import { hasCarriedSpending } from './loop-budget-carry'
 import { loopBudgetTotals, type LoopBudgetRead } from './loop-budget-state'
+import { needsEvaluator } from './loop-config-support'
 import type { StoredLoop } from './loop-database'
 import { evaluatorCliForAgent } from './loop-evaluator'
+import { RESTORE_OUTCOME } from './loop-owner-decision-store'
 
 type Worker = { agent: string; model: string | null }
 
@@ -32,6 +36,9 @@ type Worker = { agent: string; model: string | null }
 export type LoopFacts = {
   attempts: { count: number; iterations: number; interrupted: number }
   iterations: { unpriced: number; evaluated: number; interrupted: number; first: number }
+  recentIterations: GoalEvidence['recentIterations']
+  /** The states its queue items are in, each once. */
+  queue: NonNullable<GoalEvidence['queue']>
   checkpoints: {
     seq: number
     at: number
@@ -100,12 +107,6 @@ type Cost = LoopRecord['total']['cost']
 const UNKNOWN_COST: Cost = { micros: null, quality: 'unavailable' }
 /** Where a person is certain to be the one asking; an agent can use the command line too. */
 const PERSON_CLIENTS: readonly string[] = ['desktop', 'paired-device']
-/** What became of an approval whose end nobody saw, from the restore filed under it. */
-const RESTORE_ENDED_AS: Record<string, string> = {
-  applied: 'applied',
-  conflict: 'failed',
-  'rolled-back': 'failed'
-}
 
 function sameSlot(left: Slot | null, right: Slot | null): boolean {
   return left?.n === right?.n && left?.attempt === right?.attempt
@@ -124,16 +125,6 @@ function objectiveOf({ config, objective }: StoredLoop): LoopRecord['objective']
     }
   }
   return { class: adaptive.objective.kind, revision: objective?.revision ?? null, signals }
-}
-
-function hasJudge({ adaptive, done }: StoredLoop['config']): boolean {
-  if (!adaptive) {
-    return done.evaluator !== undefined
-  }
-  const { objective } = adaptive
-  return objective.kind === 'complete'
-    ? objective.signals.some(({ probe }) => probe.kind !== 'command')
-    : objective.kind === 'improve' && objective.comparison !== undefined
 }
 
 /** Agents that may take over, whether or not the loop has stalled yet. */
@@ -170,7 +161,7 @@ function rolesOf(loop: StoredLoop, facts: LoopFacts): LoopRecord['roles'] {
   return {
     worker: { agent: loop.agent, model: isKnown ? plainModel(loop.launchOverrides?.model) : null },
     otherWorkers,
-    judge: hasJudge(loop.config) ? evaluatorCliForAgent(loop.agent) : null
+    judge: needsEvaluator(loop.config) ? evaluatorCliForAgent(loop.agent) : null
   }
 }
 
@@ -225,14 +216,24 @@ function policyOf({ config, preset, revisions }: StoredLoop): LoopRecord['policy
   }
 }
 
-function outcomeOf({ loop, decisions }: LoopHistorySource): LoopRecord['outcome'] {
+function outcomeOf({ loop, facts, decisions }: LoopHistorySource): LoopRecord['outcome'] {
   if (loop.state !== 'completed') {
     return loop.state === 'stopped' ? 'stopped' : null
   }
-  const { adaptive, done } = loop.config
-  const isVerified = adaptive
-    ? decisions.at(-1)?.explanation.outcome === 'succeeded'
-    : done.check !== undefined || done.evaluator !== undefined
+  const { config, objective } = loop
+  const decision = decisions.at(-1)
+  const { recentIterations, queue } = facts
+  const isVerified = config.adaptive
+    ? isGoalVerified(
+        {
+          config,
+          ...(objective ? { objective: { revision: objective.revision, decision } } : {}),
+          recentIterations,
+          queue
+        },
+        config.adaptive
+      )
+    : hasDoneSignal(config.done)
   return isVerified ? 'verified' : 'finished-unverified'
 }
 
@@ -407,7 +408,8 @@ function questionOf(
   loopKey: string,
   { id, kind, state, askedAt, answeredAt, restoreState: ended }: LoopFacts['questions'][number]
 ): LoopRecord['ownerDecisions'][number] {
-  const known = state === 'unknown' && ended !== null ? (RESTORE_ENDED_AS[ended] ?? state) : state
+  const restore = restoreState.safeParse(ended).data
+  const known = state === 'unknown' && restore ? RESTORE_OUTCOME[restore] : state
   return {
     id: operationDigest([loopKey, id]),
     kind: ownerDecisionKind.safeParse(kind).data ?? null,

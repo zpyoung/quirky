@@ -671,7 +671,8 @@ which approved requirements they touch and whether each one is verified. That ve
 now, not about the two versions. The plugin keeps only the last few indexes of pinned trees, and the review
 says so when those of an older comparison are gone. The phone app gets it as the last lines of the summary.
 Without an approved objective, or with a version of this plugin from before this operation, the comparison
-stays as it was.
+stays as it was. So does the page of a pull request or merge request, which names a repository and not the
+workspace of an objective.
 
 With the same answer it asks `find_behavior_drift` about runs of exactly these two versions, and adds up to three
 findings and how many runs name a version that isn't indexed. A review compares trees, so a run of a commit counts

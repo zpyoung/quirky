@@ -74,7 +74,7 @@ owns the files previews and applies it, and a client sends back only the id of t
 - **Write order.** Take the [workspace restore fence](../../src/main/native-chat/checkpoints/workspace-restore-fence.ts)
   that rewind and Loops use → read the files, unsaved text and versions again and compare them with the preview →
   save the undo as `applying` with a copy of each file about to change → write each file only if it still
-  holds what was read → save `applied` and the note to the agent together → tell the chat.
+  holds what was read → save `undone` and the note to the agent together → tell the chat.
 - **When it stops.** Anything that changed since the preview means no file is written. A file whose later edits
   overlap Pi's, or one Pi created that has changed, is left alone and named before the person confirms. A write
   that fails puts every file back, except those edited meanwhile, which are listed in `differs`. The open

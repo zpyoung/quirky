@@ -127,7 +127,7 @@ function measureIssues(issues: readonly IssueOutcome[], rule: OutcomeRule) {
   const runs = issues.flatMap((issue) => issue.runs)
   const isCounted = (run: ObservedRun) =>
     run.interventions !== null && run.detailState === 'loaded' && !run.detailTruncated
-  const counted = issues.filter((issue) => issue.runs.every(isCounted))
+  const counted = issues.filter((issue) => issue.loops === 0 && issue.runs.every(isCounted))
   const leads = issues.flatMap(({ startedAt, deliveredAt }) =>
     startedAt !== null && deliveredAt !== null && deliveredAt >= startedAt
       ? [deliveredAt - startedAt]
@@ -150,8 +150,9 @@ function measureIssues(issues: readonly IssueOutcome[], rule: OutcomeRule) {
       attempts: new Set(runs.map(({ runId }) => runId)).size,
       stopped: new Set(runs.filter(({ status }) => status === 'stopped').map(({ runId }) => runId))
         .size,
-      firstAttempt: issues.filter((issue) => issue.state === 'confirmed' && issue.runs.length === 1)
-        .length
+      firstAttempt: issues.filter(
+        ({ state, runs, loops }) => state === 'confirmed' && runs.length === 1 && loops === 0
+      ).length
     },
     duration: { medianMs: median(leads), measured: leads.length, delivered: delivered.length }
   }
@@ -186,11 +187,11 @@ function breakdown(
   }
 }
 
-/** An issue that several revisions worked on is nobody's success, so it gets a group of its own. */
+/** An issue that several revisions or a loop worked on is nobody's success, so it is grouped apart. */
 export function revisionOf(issue: IssueOutcome): string | null {
   const keys = new Set(issue.runs.map(definitionKey))
   const [key] = keys
-  return keys.size === 1 ? (key ?? null) : null
+  return keys.size === 1 && issue.loops === 0 ? (key ?? null) : null
 }
 
 function labour(issues: readonly IssueOutcome[], { laborRate }: OutcomeRule) {
@@ -282,10 +283,13 @@ export function buildOutcomeReport(
   runs: readonly ObservedRun[],
   rule: OutcomeRule,
   cohort: Cohort,
-  now: number
+  now: number,
+  loopsByIssue: ReadonlyMap<string, number> = new Map()
 ) {
   const attribution = attributeWork(records, runs)
-  const all = issueOutcomes(records, attribution, rule, now)
+  const all = issueOutcomes(records, attribution, rule, now, loopsByIssue).filter(
+    (issue) => issue.runs.length + issue.laterRuns > 0
+  )
   const issues = cohortIssues(all, cohort)
   const measures = measureIssues(issues, rule)
   const experimentCharges = sharedCharges(issues.map((issue) => issue.experimentCharges))

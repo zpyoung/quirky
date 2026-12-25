@@ -21,7 +21,7 @@ import { signalName } from './adaptive-signal-name'
 import { CRITIC_UNAVAILABLE } from './loop-critic-hold'
 import type { SettledLoopDecision } from './loop-owner-decision'
 import { isRaceWaiting } from './loop-race'
-import type { IterationPhase, LoopSnapshot, PauseReason } from './loop-types'
+import type { IterationPhase, IterationSummary, LoopSnapshot, PauseReason } from './loop-types'
 
 /** `unclaimed` waits for the agent to say it is done; `unknown` was never measured. */
 export type AdaptiveCheckResult = 'pass' | 'fail' | 'unknown' | 'unclaimed'
@@ -99,7 +99,13 @@ const BLOCKED_REASONS: ReadonlySet<PauseReason> = new Set([
 const CHECKING_PHASES: ReadonlySet<IterationPhase> = new Set(['checking', 'evaluating'])
 const WORKING_PHASES: ReadonlySet<IterationPhase> = new Set(['relaunching', 'sending', 'working'])
 
-function currentExplanation(loop: LoopSnapshot): ObjectiveExplanation | null {
+/** What tells whether a completed loop met its goal. */
+export type GoalEvidence = Pick<LoopSnapshot, 'config' | 'objective'> & {
+  queue?: readonly Pick<NonNullable<LoopSnapshot['queue']>[number], 'state'>[]
+  recentIterations: readonly Pick<IterationSummary, 'endReason' | 'added'>[]
+}
+
+function currentExplanation(loop: Pick<LoopSnapshot, 'objective'>): ObjectiveExplanation | null {
   const explanation = loop.objective?.decision?.explanation
   return explanation && explanation.objectiveRevision === loop.objective?.revision
     ? explanation
@@ -125,7 +131,7 @@ function resultIsUnknown(
 }
 
 /** A folder's changes are never diffed, so its protected paths can't be vouched for. */
-function protectedPathsMeasured(loop: LoopSnapshot): boolean {
+function protectedPathsMeasured(loop: GoalEvidence): boolean {
   if ((loop.config.protectedPaths?.length ?? 0) === 0) {
     return true
   }
@@ -144,7 +150,7 @@ function hasRequiredSignal({ objective }: AdaptiveLoopConfig): boolean {
   }
 }
 
-function coversWholeLoop(loop: LoopSnapshot, explanation: ObjectiveExplanation): boolean {
+function coversWholeLoop(loop: GoalEvidence, explanation: ObjectiveExplanation): boolean {
   if (!isQueueItemScoped(loop.config)) {
     return explanation.scope === LOOP_EVIDENCE_SCOPE
   }
@@ -154,11 +160,9 @@ function coversWholeLoop(loop: LoopSnapshot, explanation: ObjectiveExplanation):
   )
 }
 
-function isVerified(
-  loop: LoopSnapshot,
-  adaptive: AdaptiveLoopConfig,
-  explanation: ObjectiveExplanation | null
-): boolean {
+/** Whether a loop that completed proved its goal; everything that says so asks here. */
+export function isGoalVerified(loop: GoalEvidence, adaptive: AdaptiveLoopConfig): boolean {
+  const explanation = currentExplanation(loop)
   return (
     explanation?.outcome === 'succeeded' &&
     explanation.unmet.length === 0 &&
@@ -206,7 +210,7 @@ function statusOf(
     return 'stopped'
   }
   if (loop.state === 'completed') {
-    return isVerified(loop, adaptive, explanation) ? 'verified' : 'result-unknown'
+    return isGoalVerified(loop, adaptive) ? 'verified' : 'result-unknown'
   }
   if (hasUnknownChange(loop)) {
     return 'result-unknown'

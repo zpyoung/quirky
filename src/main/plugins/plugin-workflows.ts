@@ -29,6 +29,7 @@ import {
   withdrawalsOf,
   type ProjectIdentities
 } from './plugin-project-scopes'
+import { ProjectSourceAccess } from './plugin-project-source-access'
 import type { PluginServiceOptions } from './plugin-service-options'
 import type { PluginWorkerController } from './plugin-worker-controller'
 import { z } from 'zod'
@@ -351,8 +352,9 @@ export class PluginWorkflows {
           return dispatchScopedAgentUsage(active.plugin, method, input, this.agentUsage, check)
         case 'loopHistory.list':
         case 'loopHistory.read': {
-          const port = this.genericHostPorts?.loopHistory
-          return dispatchScopedLoopHistory(active.plugin, method, input, port, this.catalog, check)
+          const { loopHistory, projectGrants } = this.genericHostPorts ?? {}
+          const access = new ProjectSourceAccess('loopHistory', this.catalog, projectGrants)
+          return dispatchScopedLoopHistory(active.plugin, method, input, loopHistory, access, check)
         }
         case 'repositoryReviews.inspect':
           return inspectScopedRepository(

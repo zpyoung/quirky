@@ -13,6 +13,10 @@ import {
   type LoopRecord
 } from '../../shared/plugins/loop-history'
 import { LOCAL_EXECUTION_HOST_ID } from '../../shared/execution-host'
+import {
+  IterationEndReasonSchema,
+  LOOP_RECENT_ITERATIONS_LIMIT
+} from '../../shared/fork-loops/loop-types'
 import { pageAfter } from '../plugins/plugin-cursor-page'
 import { operationDigest } from '../plugins/plugin-workflow-store'
 import type Database from '../sqlite/sync-database'
@@ -58,6 +62,14 @@ const OF_NO_RACE = `scope NOT LIKE '${raceScope('')}%'`
 /** The result of a race goes into the workspace as a restore does, but nothing goes back by it. */
 const RACE_RESULTS = `SELECT w.candidate_seq FROM loop_race_workers w
   JOIN loop_races o ON o.id = w.race_id WHERE o.loop_id = ?1 AND w.candidate_seq IS NOT NULL`
+
+/** The iterations a loop's snapshot shows, newest first. */
+const RECENT_FACTS = `SELECT end_reason AS endReason,
+  CASE WHEN json_valid(diff_json) THEN json_extract(diff_json, '$.added') END AS added
+  FROM iterations WHERE loop_id = ?1
+  ORDER BY n DESC, attempt DESC LIMIT ${LOOP_RECENT_ITERATIONS_LIMIT}`
+
+const QUEUE_FACTS = `SELECT DISTINCT state FROM queue_items WHERE loop_id = ?1 ORDER BY state`
 
 const CHECKPOINT_FACTS = `SELECT seq, at, objective_revision AS objectiveRevision,
   json_extract(iteration_json, '$.n') AS n, json_extract(iteration_json, '$.attempt') AS attempt,
@@ -141,6 +153,10 @@ const TOTAL_FACTS = `SELECT
 const FactsSchema = z.object({
   attempts: z.object({ count, iterations: count, interrupted: count }),
   iterations: z.object({ unpriced: count, evaluated: count, interrupted: count, first: count }),
+  recentIterations: z.array(
+    z.object({ endReason: IterationEndReasonSchema.nullable(), added: count.nullable() })
+  ),
+  queue: z.array(z.object({ state: z.enum(['pending', 'in-flight', 'done']) })),
   checkpoints: z.array(
     z.object({
       seq: count,
@@ -204,6 +220,8 @@ function readFacts(db: Database.Database, loopId: string) {
     ledger: one(LEDGER_FACTS),
     attempts: one(ATTEMPT_FACTS),
     iterations: one(ITERATION_FACTS),
+    recentIterations: all(RECENT_FACTS),
+    queue: all(QUEUE_FACTS),
     checkpoints: all(CHECKPOINT_FACTS),
     restores: all(RESTORE_FACTS),
     raceResults: all(RACE_RESULTS),
@@ -218,16 +236,17 @@ function readFacts(db: Database.Database, loopId: string) {
   }
 }
 
-function revisionOf(facts: ReturnType<typeof readFacts> | 'unreadable'): string {
-  return operationDigest([RECORD_VERSION, facts])
+/** The loop's own random ID keeps a plugin from testing guesses at the text among the facts. */
+function revisionOf(loopId: string, facts: ReturnType<typeof readFacts> | 'unreadable'): string {
+  return operationDigest([RECORD_VERSION, loopId, facts])
 }
 
 /** A damaged row must not hide the project's other loops; reading its loop says what is wrong. */
 function listedRevision(db: Database.Database, loopId: string): string {
   try {
-    return revisionOf(readFacts(db, loopId))
+    return revisionOf(loopId, readFacts(db, loopId))
   } catch {
-    return revisionOf('unreadable')
+    return revisionOf(loopId, 'unreadable')
   }
 }
 
@@ -277,7 +296,7 @@ export class LoopHistory {
     return record.parse(
       loopRecordOf({
         id,
-        revision: revisionOf(facts),
+        revision: revisionOf(loopId, facts),
         loop,
         facts: FactsSchema.parse(facts),
         ledger: hasLedger ? this.ledgers.read(loop) : null,
