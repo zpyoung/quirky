@@ -42,9 +42,11 @@ function hasEnded(item: Pick<NeedsYouItem, 'state'>): boolean {
 
 function hostState(
   host: NeedsYouHostRef,
-  items: readonly NeedsYouItem[]
+  items: readonly NeedsYouItem[],
+  endedRevision: number
 ): Extract<NeedsYouHostState, { mode: 'ledger' }> {
-  return { ...host, mode: 'ledger', items, waitingWorktreeIds: worktreeKeysWaiting(items) }
+  const waitingWorktreeIds = worktreeKeysWaiting(items)
+  return { ...host, mode: 'ledger', items, waitingWorktreeIds, endedRevision }
 }
 
 /**
@@ -57,8 +59,9 @@ function hostState(
  */
 function followLedgerHost(host: NeedsYouHostRef, target: RuntimeClientTarget): HostController {
   const publish = (items: Iterable<NeedsYouItem>): void => {
-    useAppStore.getState().setNeedsYouHost(hostState(host, [...items]))
+    useAppStore.getState().setNeedsYouHost(hostState(host, [...items], endedRevision))
   }
+  let endedRevision = 0
   let disposed = false
   let handle: { unsubscribe: () => void } | null = null
   let items = new Map<string, NeedsYouItem>()
@@ -119,12 +122,15 @@ function followLedgerHost(host: NeedsYouHostRef, target: RuntimeClientTarget): H
       if (replay !== null) {
         items = replay
         replay = null
-        publish(items.values())
       }
+      // a replay never resends what ended while the stream was down
+      endedRevision += 1
+      publish(items.values())
       return
     }
     const bucket = replay ?? items
     if (hasEnded(frame.item)) {
+      endedRevision += 1
       bucket.delete(frame.item.id)
     } else {
       bucket.set(frame.item.id, frame.item)

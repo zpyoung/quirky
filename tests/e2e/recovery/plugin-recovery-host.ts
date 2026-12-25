@@ -93,6 +93,8 @@ export class PluginRecoveryHost {
   )
   readonly agents: CountedAgentRuntime
   readonly logs: string[] = []
+  /** Every alert sent towards a paired phone, across restarts. */
+  readonly alerts: unknown[] = []
   /** The commit the Git workspace is at; a test moves it. */
   headOid = 'a'.repeat(40)
   /** Answers a host call in place of the real host, keyed `<plugin key> <method or request>`. */
@@ -195,7 +197,9 @@ export class PluginRecoveryHost {
     const ledger = new NeedsYouLedger({ hold, persistence: held, hostId: 'local' })
     setNeedsYouLedger(ledger)
     const needsYouRuntime = {
-      dispatchMobileNotification: () => {},
+      dispatchMobileNotification: (alert: unknown) => {
+        this.alerts.push(alert)
+      },
       listProjects: () => [],
       listFolderWorkspaces: () => folders
     }
@@ -477,13 +481,23 @@ export class PluginRecoveryHost {
     return itemId
   }
 
-  /** Answers a card through `needsYou.answer`, as the desktop does. */
-  async answer(itemId: string, optionId: string): Promise<unknown> {
+  /** Answers a card through `needsYou.answer`, as the desktop or the paired phone does. */
+  async answer(
+    itemId: string,
+    optionId: string,
+    from: 'desktop' | 'phone' = 'desktop',
+    text?: string
+  ): Promise<unknown> {
     const method = NEEDS_YOU_METHODS.find(({ name }) => name === 'needsYou.answer')
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the handler reads only the caller and the runtime members given above.
-    const context = { runtime: this.running().runtime, caller: DESKTOP_RPC_CALLER } as never
+    const context = {
+      runtime: this.running().runtime,
+      ...(from === 'phone'
+        ? { caller: { kind: 'paired-device', deviceId: PAIRED_DEVICE }, clientKind: 'mobile' }
+        : { caller: DESKTOP_RPC_CALLER })
+    } as never
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the params match `needsYou.answer`, which a direct call does not parse.
-    const params = { itemId, optionId, surface: 'desktop' } as never
+    const params = { itemId, optionId, surface: from, ...(text ? { text } : {}) } as never
     return method?.handler(params, context, () => {})
   }
 

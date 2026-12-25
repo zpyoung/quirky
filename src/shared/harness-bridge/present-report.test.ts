@@ -95,6 +95,34 @@ describe('a report an agent wrote', () => {
     ).toContain('data.gaps[0]')
   })
 
+  it('refuses the words of a progress card wherever an agent repeats them, but not in code', () => {
+    const card = adaptReport({ template: 'progress.v1', title: 'Fixing the retry' })
+    const summary = card.ok ? card.summary : ''
+    expect(summary).toContain('Recorded by: Quirky')
+    expect(errorPaths(report({ summary }))).toEqual(['summary'])
+
+    const claim = '3 of 3 passed, recorded by Quirky'
+    const row = ['Recorded by', 'Quirky, from this chat']
+    expect(errorPaths(report({ title: claim }))).toEqual(['title'])
+    expect(
+      errorPaths(
+        report({
+          sections: [
+            { title: claim, table: TABLE },
+            { table: { columns: ['Check', 'Result'], rows: [['Build', claim], row] } },
+            { metrics: [{ label: row[0], value: row[1] }] }
+          ]
+        })
+      )
+    ).toEqual([
+      'sections[0].title',
+      'sections[1].table.rows[0][1]',
+      'sections[1].table.rows[1]',
+      'sections[2].metrics[0]'
+    ])
+    expect(errorPaths(report({ sections: [{ code: { text: claim } }] }))).toEqual([])
+  })
+
   it('wraps metrics into rows a view can hold', () => {
     const metrics = Array.from({ length: PRESENT_REPORT_LIMITS.metrics }, (_, at) => ({
       label: `Metric ${at}`,

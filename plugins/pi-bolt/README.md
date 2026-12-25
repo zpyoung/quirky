@@ -141,9 +141,10 @@ every module that does, this one runs only on tested versions:
   answer says that it is partial, and nothing is checked by itself. A project that is too much for the server's 3
   GB of memory gets no answer. After a question that failed or took too long, checks wait until one works. In a
   folder without git, a file past the first 100,000 may not be found, and the tool says so.
-- Chats and plugins such as Code Intelligence share one server for each workspace and project file, and none
-  sees another's unsaved or earlier text. The tools work with Code Intelligence turned off. A server stops
-  after five minutes without a question.
+- Chats share one server for each workspace and project file with each other and with plugins that ask through
+  `languageNavigation`, and none sees another's unsaved or earlier text. Code Intelligence keeps its own index
+  and uses no server, so the tools work with it turned off. A server stops after five minutes without a
+  question.
 - When there is no answer, the tool says why and tells the agent to use `grep`, `find` and `read`. That is so for
   another language, for a server that stopped, and for a workspace on another computer.
 - The tools are there from the next message on once the workspace has such a file.

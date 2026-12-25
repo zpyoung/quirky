@@ -211,9 +211,15 @@ function summaryBody(text: string): AgentJournalItemBody {
   return { kind: 'message', role: 'assistant', blocks: [{ type: 'text', text }] }
 }
 
+const SUMMARY_PREFIX = 'visual-summary:'
+
 export function summaryIdentity(viewId: string): AgentJournalItemIdentity {
-  return { provider: 'quirky', clientMessageId: `visual-summary:${viewId}` }
+  return { provider: 'quirky', clientMessageId: `${SUMMARY_PREFIX}${viewId}` }
 }
+
+/** Whether a row is the text above a report. */
+export const isReportSummary = (identity: AgentJournalItemIdentity): boolean =>
+  identity.provider === 'quirky' && identity.clientMessageId.startsWith(SUMMARY_PREFIX)
 
 function versionOf(journal: Pick<VisualJournal, 'itemBody'>, viewId: string): number | null {
   const body = journal.itemBody(agentJournalItemKey(visualIdentity(viewId)))

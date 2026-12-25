@@ -84,7 +84,8 @@ export type UnsentReason = 'refused' | 'no_inbox' | 'unreachable'
 export const LIAISON_ROUTING_POLICY = {
   batchWindowMs: 180_000,
   requireOwnerForFloors: ['scope-change', 'irreversible'] as readonly DecisionFloor[],
-  fallbackToOwnerNotice: 'Liaison unavailable; routed directly to owner.'
+  fallbackToOwnerNotice: 'Liaison unavailable; routed directly to owner.',
+  timedOutNotice: 'The liaison did not answer in time; passed to the owner.'
 }
 
 export type WorkstreamRule = {
@@ -140,6 +141,8 @@ export type WorkstreamRecord = {
   liaisonAgent: string
   liaisonModel: string | null
   liaisonSessionId: string | null
+  /** A launch with no recorded outcome yet; absent on records from before it was saved. */
+  liaisonLaunch?: { operationId: string; systemPrompt: string }
   branchPrefix: string
   workerCap: number
   tracker: TrackerLink | null

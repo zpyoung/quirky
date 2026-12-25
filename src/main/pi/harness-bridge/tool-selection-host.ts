@@ -2,7 +2,9 @@
 // chat may be shown. This decides what a request costs, never what is allowed.
 
 import type { AgentSessionWorkspaceKind } from '../../../shared/agent-session-record'
+import type { LANGUAGE_TOOL_NAMES } from '../../../shared/harness-bridge/language-tools-contract'
 import {
+  GRANTED_READ_PREFIX,
   TOOL_SELECTION_CONTRACT,
   type ToolChoice,
   type ToolSelectionTask
@@ -65,7 +67,11 @@ const OPTIONAL_TOOLS = [
     does: 'checks edited code for new compiler errors',
     words: 'diagnostic problem error warning type check typecheck lint typescript javascript'
   }
-] as const
+] as const satisfies readonly {
+  name: (typeof LANGUAGE_TOOL_NAMES)[number]
+  does: string
+  words: string
+}[]
 
 const TOOLS = [...PI_TOOLS, ...OPTIONAL_TOOLS]
 type SelectableTool = (typeof TOOLS)[number]['name']
@@ -135,7 +141,9 @@ export const toolSelection: HostHarnessModule = defineHostModule(TOOL_SELECTION_
       const kind = capabilities?.chat.workspaceKind ?? 'folder'
       const [stillOffered, findable] = await Promise.all([
         capabilities?.stillOffered(
-          new Set([...choice.pins, ...loaded].filter((name) => name.startsWith('quirky__'))),
+          new Set(
+            [...choice.pins, ...loaded].filter((name) => name.startsWith(GRANTED_READ_PREFIX))
+          ),
           signal
         ),
         capabilities?.findable()

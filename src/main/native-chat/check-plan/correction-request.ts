@@ -22,7 +22,7 @@ export type UserRequest = {
 
 /** The newest message a person sent that opened a turn. */
 export function latestUserRequest(
-  journal: Pick<TurnObserverJournal, 'visitItemsWithLinkage'>,
+  journal: Pick<TurnObserverJournal, 'visitItemsWithLinkage' | 'itemBody'>,
   operationIds: readonly string[],
   now: number
 ): UserRequest | null {

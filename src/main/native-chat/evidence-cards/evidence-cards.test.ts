@@ -10,6 +10,7 @@ import {
   type AgentJournalTurnLifecycle
 } from '../../../shared/agent-session-journal-types'
 import { codexProviderHandle } from '../../../shared/agent-session-provider-handle-encoding'
+import { restartContinuationMessage } from '../../../shared/agent-session-restart-continuation'
 import { agentJournalTurnBody } from '../../../shared/agent-session-turn-record'
 import type {
   NativeChatBackgroundTaskBlock,
@@ -164,6 +165,20 @@ async function openChat(sessionId = 'chat') {
     },
     writes,
     views,
+    /** Quirky's own message after a restart, which opens the next turn. */
+    continueAfterRestart: async (name: string) => {
+      turn = name
+      await append(
+        `message-${name}`,
+        {
+          kind: 'message',
+          role: 'user',
+          blocks: [{ type: 'text', text: restartContinuationMessage({}) }]
+        },
+        false
+      )
+      await turnIs('running')
+    },
     /** The person sends a message, and the agent starts on it. */
     ask: async (name: string) => {
       turn = name
@@ -171,6 +186,8 @@ async function openChat(sessionId = 'chat') {
     },
     finish: () => turnIs('completed'),
     stop: () => turnIs('completed', { state: 'interrupted', outcome: 'cancellation' }),
+    cutShort: (outcome: AgentJournalTurnLifecycle['outcome']) =>
+      turnIs('completed', { state: 'interrupted', outcome }),
     /** The person types a command, which its turn says in one of two ways. */
     command: async (name: string, says: Partial<AgentJournalTurnLifecycle>) => {
       const before = turn
@@ -470,6 +487,36 @@ it('goes on past a command that started no agent run', async () => {
   expect(chat.says().view).toContain('Delegated work: 1 of 1 finished')
   expect(chat.views()).toHaveLength(1)
 })
+
+it('goes on when Quirky asks the agent to continue after a restart', async () => {
+  const chat = await openChat()
+  await chat.ask('fix')
+  await chat.show()
+  await chat.cutShort(undefined)
+  await elapse(600)
+  await chat.restart()
+  await chat.continueAfterRestart('again')
+  await elapse(600)
+  expect(chat.says().view).toContain('The agent is working')
+  expect(chat.says().view).toContain('kept current until your next message')
+  expect(chat.views()).toHaveLength(1)
+})
+
+it.each([
+  ['failure', 'The agent’s run failed'],
+  ['superseded', 'The agent was stopped'],
+  [undefined, 'The agent’s run was interrupted']
+] as const)(
+  'reads an interrupted turn with outcome %s as the chat does',
+  async (outcome, words) => {
+    const chat = await openChat()
+    await chat.ask('fix')
+    await chat.show()
+    await chat.cutShort(outcome)
+    await elapse(600)
+    expect(chat.says().view).toContain(words)
+  }
+)
 
 it('gets its last words from the next host when the first was gone as the request ended', async () => {
   const chat = await openChat()

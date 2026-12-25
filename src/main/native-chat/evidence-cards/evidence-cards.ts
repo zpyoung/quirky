@@ -36,7 +36,7 @@ import {
 /** Two writes a second for one card at most. */
 const WRITE_GAP_MS = 500
 // Judging a large repository takes a while, and the tool waits four seconds for its answer.
-const CHECKS_LIMIT_MS = 2000
+export const CHECKS_LIMIT_MS = 2000
 const MAX_FOLLOWED_CHATS = 64
 
 type CardJournal = Pick<TurnObserverJournal, 'visitItemsWithLinkage'> &

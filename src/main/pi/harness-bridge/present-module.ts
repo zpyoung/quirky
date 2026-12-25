@@ -11,6 +11,7 @@ import {
 import type { RecordedChecks } from '../../../shared/harness-bridge/report-templates/recorded-checks'
 import { withTimeout } from '../../../shared/promise-timeout-fallback'
 import type { ChatReports } from '../../native-chat/agent-session-wire/structured-agent-session-view-publishing'
+import { CHECKS_LIMIT_MS } from '../../native-chat/evidence-cards/evidence-cards'
 import { reportAsWritten, reportViewId } from '../../native-chat/evidence-cards/report-view-id'
 import {
   answersIn,
@@ -23,8 +24,6 @@ import {
 import { defineHostModule, hostRequest, type HostModuleCall } from './host-module'
 
 const { requests } = PRESENT_CONTRACT
-// Judging a large repository takes a while, and the tool waits four seconds for its answer.
-const CHECKS_LIMIT_MS = 2000
 const PROPOSAL = 'asked'
 const TOLD = 'told'
 /** What the agent was given beside one message, which nothing after it may change. */

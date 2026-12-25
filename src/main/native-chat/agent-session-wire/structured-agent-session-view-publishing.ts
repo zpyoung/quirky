@@ -10,6 +10,7 @@ import type {
   AgentSessionViewReceipt,
   AgentSessionViewReport
 } from '../../../shared/rpc-contract/agent-session-view-results'
+import { isCardText } from '../../../shared/harness-bridge/report-templates/request-progress'
 import { listViewErrors } from '../../../shared/view-spec/view-error-listing'
 import {
   commandReceiptScope,
@@ -35,7 +36,11 @@ import {
   createReportAnswers,
   type SessionReportAnswers
 } from './structured-agent-session-report-answers'
-import { createReportViews, type SessionReportViews } from './structured-agent-session-report-views'
+import {
+  createReportViews,
+  reportSummary,
+  type SessionReportViews
+} from './structured-agent-session-report-views'
 import { isViewSuperseded } from './structured-agent-session-view-superseded'
 import {
   createHostVisuals,
@@ -148,13 +153,15 @@ export function createHostViews(
         visuals.open(params.envelope.sessionId, journal, params, operation)
       ),
     update: (params: ViewMutation<VisualUpdateInput>) =>
-      publish('agentSession.view.update', params, (journal, operation) =>
-        visuals.update(params.envelope.sessionId, journal, params, operation)
-      ),
+      publish('agentSession.view.update', params, (journal, operation) => {
+        refuseCard(journal, params.viewId)
+        return visuals.update(params.envelope.sessionId, journal, params, operation)
+      }),
     patch: (params: ViewMutation<VisualPatchInput>) =>
-      publish('agentSession.view.patch', params, (journal, operation) =>
-        visuals.patch(params.envelope.sessionId, journal, params, operation)
-      ),
+      publish('agentSession.view.patch', params, (journal, operation) => {
+        refuseCard(journal, params.viewId)
+        return visuals.patch(params.envelope.sessionId, journal, params, operation)
+      }),
     close: (params: ViewMutation<VisualViewInput>) =>
       publish('agentSession.view.close', params, (journal, operation) =>
         visuals.close(params.envelope.sessionId, journal, params, operation)
@@ -182,6 +189,17 @@ export function createHostViews(
     /** One journal commit, or a journal that was just opened. */
     observe: (sessionId: string, observed: AgentSessionJournal | undefined): void =>
       cards.observe(sessionId, observed)
+  }
+}
+
+/** A card says what Quirky recorded, so an agent may close it but not write in it. */
+function refuseCard(journal: VisualJournal, viewId: string): void {
+  if (isCardText(reportSummary(journal, viewId) ?? '')) {
+    throw new AgentSessionViewError(
+      'session-refused',
+      `Quirky fills in view ${viewId} from its own records. Nothing was changed.`,
+      { nextSteps: ['Use the present tool again to bring the card up to date.'] }
+    )
   }
 }
 

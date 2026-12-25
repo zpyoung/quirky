@@ -8,8 +8,8 @@ import { readFile } from 'node:fs/promises'
 import type { CheckExpectation, CheckResult } from '../../../packages/plugin-sdk/check-results'
 import { isSameCheckInput } from '../../../packages/plugin-sdk/check-results'
 import type { AgentJournalToolCallItem } from '../../../shared/agent-session-journal-types'
+import type { ChatReviewLink } from '../../../shared/native-chat-review'
 import { resolveRepoConfigPathAsync } from '../../../shared/repo-config-paths'
-import { gitExecFileAsync } from '../../git/runner'
 import type { StructuredAgentSessionLogger } from '../agent-session-wire/structured-agent-session-logger'
 import { planChecks, type CheckPlan } from './check-plan'
 import {
@@ -29,13 +29,14 @@ import {
   type CheckBindings,
   type JudgedChecks
 } from './check-verdicts'
-import { ciOutcome, type GitHubReview, type ReadCiChecks } from './ci-check-evidence'
+import { ciOutcome, type ReadCiChecks } from './ci-check-evidence'
 import { permittedRun, type PermittedRun } from './command-words'
 import { endOf } from './finished-check-run'
 import {
   changedSince,
   commitCheckInput,
   readWorkspaceCheckInput,
+  workspaceCommit,
   type WorkspaceCheckInput
 } from './workspace-check-input'
 
@@ -201,7 +202,7 @@ export class CheckPlanService {
    *  `justRead`. */
   async readOpenCi(
     sessionId: string,
-    review: GitHubReview,
+    review: ChatReviewLink,
     justRead: string | null
   ): Promise<{ read: boolean; waiting: boolean }> {
     const directory = await this.deps.directory(sessionId)
@@ -211,7 +212,7 @@ export class CheckPlanService {
     }
     const { policy } = policyInForce(stored, await this.readPolicyText(directory))
     const checks = (policy?.checks ?? []).filter(({ ci }) => ci)
-    const commit = checks.length > 0 ? await this.headOf(directory) : null
+    const commit = checks.length > 0 ? await workspaceCommit(directory) : null
     const statuses = () => {
       const records = this.deps.records.results(sessionId)
       return checks.map(
@@ -227,14 +228,14 @@ export class CheckPlanService {
   }
 
   /** Reads CI for `head`; `null` means the commit the workspace is on. */
-  async readCi(sessionId: string, review: GitHubReview, head: string | null): Promise<void> {
+  async readCi(sessionId: string, review: ChatReviewLink, head: string | null): Promise<void> {
     const situation = await this.situation(sessionId)
     const checks = situation?.policy?.checks.filter(({ ci }) => ci) ?? []
     if (!situation || checks.length === 0) {
       return
     }
     const { directory, bindings } = situation
-    const commit = head ?? (await this.headOf(directory))
+    const commit = head ?? (await workspaceCommit(directory))
     const input = commit && (await commitCheckInput(directory, commit))
     const reported = input && (await this.deps.readCi(directory, review, commit))
     if (!input || !reported || reported.length === 0) {
@@ -508,12 +509,6 @@ export class CheckPlanService {
   private async readPolicyText(directory: string): Promise<string | null> {
     const path = await resolveRepoConfigPathAsync(directory, 'yaml')
     return path === null ? null : readFile(path, 'utf8')
-  }
-
-  private async headOf(directory: string): Promise<string | null> {
-    return gitExecFileAsync(['rev-parse', '--verify', 'HEAD'], { cwd: directory })
-      .then(({ stdout }) => stdout.trim())
-      .catch(() => null)
   }
 
   private settle(sessionId: string, work: Promise<unknown>): void {

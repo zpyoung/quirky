@@ -1,7 +1,7 @@
 // One chat's link to its approved Pi extension. It outlives connections: the extension connects
 // again after a reload, while what the host stored and is still owed stays here.
 
-import { createHash, randomUUID } from 'node:crypto'
+import { randomUUID } from 'node:crypto'
 import type { Socket } from 'node:net'
 import {
   HARNESS_BRIDGE_LIMITS,
@@ -20,7 +20,7 @@ import type { ChatCheckPlan } from '../../native-chat/check-plan/host-check-plan
 import { JsonlRpcPeer, type JsonlRpcRecord } from '../../jsonl-rpc/peer'
 import type { ChatCapabilities } from './chat-capabilities'
 import type { HarnessBridgeRecords, HarnessCommandRecord } from './harness-bridge-records'
-import { HarnessCallReceipts } from './harness-call-receipts'
+import { callDigest, HarnessCallReceipts } from './harness-call-receipts'
 import { HarnessRunTurns } from './harness-run-turns'
 import { HarnessToolStarts } from './harness-tool-starts'
 import {
@@ -71,14 +71,6 @@ type Connection = {
   modules: ReadonlySet<string> | null
 }
 
-function callDigest(frame: HarnessCall): string {
-  const { type, run, module, name } = frame
-  const body = frame.type === 'request' ? frame.params : frame.payload
-  return createHash('sha256')
-    .update(JSON.stringify([type, run, module, name, body]))
-    .digest('hex')
-}
-
 export class HarnessBridge {
   private connection: Connection | null = null
   private sessionFile: string | null = null
@@ -124,6 +116,11 @@ export class HarnessBridge {
   /** Pi began an agent run, which the host records under `turnId`. */
   runStarted(turnId: string | null): void {
     this.turns.started(turnId)
+  }
+
+  /** The agent run goes on under another turn. */
+  runContinuesIn(turnId: string): void {
+    this.turns.continuesIn(turnId)
   }
 
   /** Pi reported a tool call, whose row is on its way to the chat. */
@@ -382,9 +379,11 @@ export class HarnessBridge {
     frame: HarnessCall,
     signal: AbortSignal
   ): Promise<unknown> {
-    const module = this.usableModule(modules, frame.module)
+    this.usableModule(modules, frame.module)
     const turnId = await this.turns.turnOf(frame.run, signal)
     signal.throwIfAborted()
+    // Asked again: turned off meanwhile, it would take back what `stopped` let go of.
+    const module = this.usableModule(modules, frame.module)
     const call = this.moduleCall(module, turnId, frame.run, signal)
     if (frame.type === 'request') {
       const request = Object.hasOwn(module.requests, frame.name)

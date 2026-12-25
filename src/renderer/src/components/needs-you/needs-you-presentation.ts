@@ -260,7 +260,11 @@ export function recentOutcomeOf(item: NeedsYouItem): RecentOutcome {
       return {
         headline:
           resolution.answerLabel ?? translate('components.needsYou.recent.answered', 'Answered'),
-        detail: null,
+        // `unconfirmed` stays silent: a plugin that never confirms ends there after a normal read
+        detail:
+          item.answerDelivery === 'pending'
+            ? translate('components.needsYou.recent.awaitingPickup', 'waiting to be picked up')
+            : null,
         chip
       }
     case 'cleared':

@@ -606,6 +606,38 @@ describe('accepting a review at the round cap', () => {
 })
 
 describe('an approval that was not applied', () => {
+  it.each([
+    { actor: 'paired-desktop', floor: 'advisory' },
+    { actor: 'phone', floor: 'required-stage' }
+  ] as const)('asks again at $floor after an answer from $actor', async ({ actor, floor }) => {
+    const f = setup()
+    const runId = await f.apply('feature', 'tech-spec')
+    await f.engine.recordVerdict(project, {
+      runId,
+      stageId: 'tech-spec',
+      memberKey: 'service',
+      bySessionId: 'peer',
+      status: 'pass',
+      reviewedHeadOid: A,
+      relayed: true
+    })
+    await f.advance(runId, 'tech-spec')
+    f.moveTo(B)
+    f.ws.settleDecision({
+      scopeId: 'ws_1',
+      decisionId: f.cards(runId).at(-1)!.decisionId,
+      optionId: 'approve',
+      text: null,
+      settledBy: 'paired-device',
+      actor
+    })
+    await syncScopeEvents(project, { runs: f.runs, engine: f.engine, scope: f.scope }, Infinity)
+
+    expect(f.cards(runId)).toMatchObject([{ notApplied: true }, { state: 'pending' }])
+    expect(f.asked.mock.calls.at(-1)![1].floor).toBe(floor)
+    f.db.close()
+  })
+
   it('covers nothing once its replacement is sent back', async () => {
     const f = setup([...TWO])
     const runId = await f.fixedOnA()

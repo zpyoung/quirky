@@ -18,6 +18,7 @@ export async function readPiRpcRunBoundary({
   await lane.drained()
   await input.events?.written?.()
   return {
+    turnId: lane.openTurnId,
     stop: turns.stopSignal,
     messageTakenAt: turns.messageTakenAt,
     messageWaiting: () => (state.pendingMessageCount ?? 0) > 0 || turns.holdsDispatch

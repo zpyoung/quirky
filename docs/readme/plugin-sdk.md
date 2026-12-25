@@ -792,12 +792,15 @@ anything that runs, and nothing is written to the workspace.
   of progress and one for each benchmark title, so showing it again changes it in place. Quirky
   redraws a card at most twice a second, without a message to the agent, and goes on after a restart.
   Your next message ends it, and so does turning the module off. `/compact` doesn't, nor does a
-  command that an extension answers without starting the agent, such as `/quirky-tools`. An ended
-  card stays as it is, also after a restart. A card you closed stays closed, and only the text above
-  it says how the work ended.
+  command that an extension answers without starting the agent, such as `/quirky-tools`, nor
+  Quirky's own request to continue after a restart. An ended card stays as it is, also after a
+  restart. A card you closed stays closed, and only the text above it says how the work ended. A fork
+  of the chat gets a copy that says it ended. Only Quirky writes in a card: `quirky view update` and
+  `patch` refuse one, and `close` works.
 - **Checks** in a report read as passed only when Quirky recorded that pass for the files as they
   are now, and the agent isn't still correcting that check. Anything else is shown as what the agent
-  says, which includes a `status` section. Agent text that says "recorded by Quirky" is refused.
+  says, which includes a `status` section. Agent text that says "recorded by Quirky" is refused
+  anywhere but in quoted code.
 - **Choices.** For rows a person could choose from, `publish` also returns a `decision`: the
   question and the ids of the rows shown. With `ask: true` beside the report, Quirky adds one form
   under it: a single choice, or as many rows as wanted, with a box for changes or another answer.
@@ -2022,9 +2025,13 @@ consent policy has to return a grant for a host, workspace, chat and agent with:
 - `project`, an opaque token for the project
 - `fingerprintKey`, a random secret of 32 to 256 characters for that project, replaced when its traces
   are deleted
-- `consumer`, a `TrajectoryConsumer` that applies retention and deletion
+- `consumer`, which delivers through the `ingest` of Observe (`src/main/trace-observation`). Observe owns
+  consent, redaction, retention and deletion
 - `recordToolDetails`, if it wants each call's error class and input fingerprint, which version 1 events
-  have no field for
+  have no field for. Observe doesn't redact or delete these yet
+
+Observe refuses an event without the scope handles its `openCollection` gives. The grant can't carry
+those yet, so opening the gate starts with adding them.
 
 The host reads the grant again for every delivery. Without one it drops the delivery, and the module
 forgets everything unsent. It keeps only the identities of calls and children that are still open, so
