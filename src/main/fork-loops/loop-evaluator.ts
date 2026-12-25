@@ -28,14 +28,16 @@ export type LoopEvaluatorRequest = {
   signal?: AbortSignal
   /** Reads stdout as the CLI's JSON result, so `stdout` is only the reply and usage is known. */
   jsonResult?: boolean
-  /** What to keep of a long output; the result of a streamed call comes last. */
-  outputCapture?: 'head' | 'tail'
+  /** The call sends pictures: the CLI prints its whole input again, and the result after it. */
+  sendsPictures?: boolean
 }
 
 /** `usage` is absent when the CLI reported none, which is unknown and never free. */
 export type LoopEvaluatorReply = ({ ok: true; stdout: string } | { ok: false; error: string }) & {
   usage?: LoopCallUsage
   model?: string
+  /** Absent when the CLI didn't say how many pictures the model saw. */
+  picturesShown?: number
 }
 
 export type LoopEvaluatorCli = {
@@ -56,6 +58,8 @@ export type LoopEvaluationArgs = {
 export const EVALUATOR_TIMEOUT_MS = 120_000
 export const DEFAULT_EVALUATOR_MODEL = 'haiku'
 const EVALUATOR_MAX_OUTPUT_BYTES = 256 * 1024
+// two versions of 6 MiB are 16 MiB as base64, and the CLI may store them anew
+const REPLAYED_PICTURES_MAX_OUTPUT_BYTES = 64 * 1024 * 1024
 const EVIDENCE_TAIL_CHARS = 4000
 const REASON_MAX_CHARS = 300
 const EVALUATOR_ABORTED = 'evaluator-aborted'
@@ -105,7 +109,9 @@ export function evaluatorArgs(
         '--model',
         options.model ?? DEFAULT_EVALUATOR_MODEL,
         // the CLI takes streamed input only with streamed output, and that only with --verbose
-        ...(options.sendsPictures ? ['--input-format', 'stream-json', '--verbose'] : []),
+        ...(options.sendsPictures
+          ? ['--input-format', 'stream-json', '--verbose', '--replay-user-messages']
+          : []),
         '--output-format',
         options.sendsPictures ? 'stream-json' : (options.outputFormat ?? 'text'),
         '--permission-mode',
@@ -195,10 +201,12 @@ export function createLocalEvaluatorCli(): LoopEvaluatorCli {
           cwd: tmpdir(),
           env: withCliRuntimeOnPath(program, process.env),
           timeoutMs: request.timeoutMs,
-          maxOutputBytes: EVALUATOR_MAX_OUTPUT_BYTES,
+          maxOutputBytes: request.sendsPictures
+            ? REPLAYED_PICTURES_MAX_OUTPUT_BYTES
+            : EVALUATOR_MAX_OUTPUT_BYTES,
           ...(request.signal ? { signal: request.signal } : {})
         },
-        request.outputCapture
+        request.sendsPictures ? 'tail' : 'head'
       )
       // a call that failed was still paid for, so what it reported is kept either way
       const reported =
@@ -207,7 +215,8 @@ export function createLocalEvaluatorCli(): LoopEvaluatorCli {
           : null
       const known = {
         ...(reported?.usage ? { usage: reported.usage } : {}),
-        ...(reported?.model ? { model: reported.model } : {})
+        ...(reported?.model ? { model: reported.model } : {}),
+        ...(reported?.picturesShown === undefined ? {} : { picturesShown: reported.picturesShown })
       }
       if (request.signal?.aborted) {
         return { ok: false, error: `${request.binary} aborted`, ...known }

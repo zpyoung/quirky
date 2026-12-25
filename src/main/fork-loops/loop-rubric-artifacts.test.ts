@@ -4,6 +4,7 @@ import { mkdir, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { promisify } from 'node:util'
+import { crc32 } from 'node:zlib'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { snapshotWorkingTree } from './loop-diff'
 import { createLocalLoopFilesystem, type LoopWorkspaceTarget } from './loop-notes-file'
@@ -178,6 +179,7 @@ function pngClaiming(width: number, height: number, bytes = 0): Buffer {
   const header = Buffer.from(SCREEN)
   header.writeUInt32BE(width, 16)
   header.writeUInt32BE(height, 20)
+  header.writeUInt32BE(crc32(header.subarray(12, 29)), 29)
   return Buffer.concat([header, Buffer.alloc(Math.max(0, bytes - header.length))])
 }
 
@@ -239,6 +241,11 @@ describe('screenshots', () => {
       'unreadable',
       'a PNG cut off while it was written',
       () => writeFile(join(root, 'target'), SCREEN.subarray(0, -6))
+    ],
+    [
+      'unreadable',
+      'a PNG damaged in the middle',
+      () => writeFile(join(root, 'target'), Buffer.from(SCREEN).fill(0x55, 45, 50))
     ],
     [
       'unreadable',

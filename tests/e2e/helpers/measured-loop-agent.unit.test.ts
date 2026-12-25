@@ -181,7 +181,7 @@ describe('the measured loop agent', () => {
           const result = parseClaudeResult((await ask(agent, input, args)).stdout)
           return result?.reply == null
             ? { ok: false, error: 'no result' }
-            : { ok: true, stdout: result.reply }
+            : { ok: true, stdout: result.reply, picturesShown: result.picturesShown }
         }
       },
       binary: 'claude',

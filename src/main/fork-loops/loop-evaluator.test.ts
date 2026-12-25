@@ -229,16 +229,17 @@ describe('createLocalEvaluatorCli', () => {
     await rm(directory, { recursive: true, force: true })
   })
 
-  it('keeps the result at the end of a stream that is longer than what it keeps', async () => {
+  it('keeps the result and the pictures shown of a call that repeats all of its input', async () => {
     directory = await mkdtemp(join(tmpdir(), 'quirky-evaluator-'))
     const frame = { type: 'result', subtype: 'success', is_error: false, total_cost_usd: 0.02 }
+    const length = 16 * 1024 * 1024
     await writeFile(
       join(directory, 'claude'),
       `#!${process.execPath}
-const input = require('node:fs').readFileSync(0, 'utf8')
-const noise = JSON.stringify({ type: 'assistant', text: 'x'.repeat(1000) }) + '\\n'
-const frame = { ...${JSON.stringify(frame)}, result: 'read ' + input.length }
-process.stdout.write(noise.repeat(400) + JSON.stringify(frame) + '\\n')
+const input = JSON.parse(require('node:fs').readFileSync(0, 'utf8'))
+const sent = input.message.content[0].data.length
+const frames = [{ ...input, isReplay: true }, { ...${JSON.stringify(frame)}, result: 'read ' + sent }]
+process.stdout.write(frames.map((entry) => JSON.stringify(entry) + '\\n').join(''))
 `
     )
     await chmod(join(directory, 'claude'), 0o755)
@@ -247,15 +248,19 @@ process.stdout.write(noise.repeat(400) + JSON.stringify(frame) + '\\n')
     const reply = await createLocalEvaluatorCli().run({
       binary: 'claude',
       args: [],
-      input: 'x'.repeat(9 * 1024 * 1024),
+      input: JSON.stringify({
+        type: 'user',
+        message: { content: [{ type: 'image', data: 'x'.repeat(length) }] }
+      }),
       timeoutMs: 30_000,
       jsonResult: true,
-      outputCapture: 'tail'
+      sendsPictures: true
     })
     expect(reply).toEqual({
       ok: true,
-      stdout: `read ${9 * 1024 * 1024}`,
-      usage: { costUsd: 0.02, quality: 'estimated' }
+      stdout: `read ${length}`,
+      usage: { costUsd: 0.02, quality: 'estimated' },
+      picturesShown: 1
     })
   })
 })

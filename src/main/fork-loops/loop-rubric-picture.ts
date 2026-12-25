@@ -1,3 +1,4 @@
+import { crc32 } from 'node:zlib'
 import { readRasterImageDimensions } from '../../shared/raster-image-dimensions'
 import { detectImageFileSignature } from '../image-file-signature'
 
@@ -14,15 +15,34 @@ export const RUBRIC_PICTURE_MAX_BYTES = 3 * 1024 * 1024
 export const RUBRIC_PICTURES_MAX_BYTES = 6 * 1024 * 1024
 const PICTURE_MAX_SIDE_PIXELS = 8_000
 
-const PNG_END = Buffer.from('0000000049454e44ae426082', 'hex')
+const PNG_SIGNATURE_BYTES = 8
 const JPEG_SCAN = Buffer.from('ffda', 'hex')
 const JPEG_END = Buffer.from('ffd9', 'hex')
+
+/** Every chunk up to the end is there, with the checksum it was written with. */
+function isWholePng(bytes: Buffer): boolean {
+  let at = PNG_SIGNATURE_BYTES
+  while (at + 12 <= bytes.length) {
+    const checksumAt = at + 8 + bytes.readUInt32BE(at)
+    if (
+      checksumAt + 4 > bytes.length ||
+      crc32(bytes.subarray(at + 4, checksumAt)) !== bytes.readUInt32BE(checksumAt)
+    ) {
+      return false
+    }
+    if (bytes.toString('latin1', at + 4, at + 8) === 'IEND') {
+      return true
+    }
+    at = checksumAt + 4
+  }
+  return false
+}
 
 /** A client may leave out a picture it can't decode, so one cut off while it was written isn't sent. */
 function isWhole(bytes: Buffer, mediaType: RubricPicture['mediaType']): boolean {
   switch (mediaType) {
     case 'image/png':
-      return bytes.includes(PNG_END)
+      return isWholePng(bytes)
     case 'image/jpeg':
       return bytes.lastIndexOf(JPEG_END) > bytes.lastIndexOf(JPEG_SCAN)
     case 'image/webp':

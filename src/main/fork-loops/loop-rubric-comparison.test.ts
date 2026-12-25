@@ -309,7 +309,8 @@ it('prefers one of two interface versions by the pictures Git kept of each', asy
     const nonce = /RESULT-([0-9a-f]+):/.exec(prompt)?.[1]
     return {
       ok: true,
-      stdout: `RESULT-${nonce}: ${JSON.stringify({ sources: answer, _control: control })}`
+      stdout: `RESULT-${nonce}: ${JSON.stringify({ sources: answer, _control: control })}`,
+      picturesShown: pictures.length
     }
   })
   const h = createHarness({ config: improving(INTERFACE) })

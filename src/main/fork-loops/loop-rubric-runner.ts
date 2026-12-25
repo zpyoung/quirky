@@ -15,7 +15,7 @@ import { parseRubricAnswers } from './loop-rubric-prompt'
 /** What ran, named as it was asked for: the alias can start serving another model unannounced. */
 export const RUBRIC_ASSESSOR_MODEL = DEFAULT_EVALUATOR_MODEL
 export const RUBRIC_CALL_ABORTED = 'assessor-aborted'
-/** It answered, but could not say what the control picture shows. */
+/** It answered, but not every picture reached it, or it could not say what the control one shows. */
 export const RUBRIC_PICTURES_MISSED = 'assessor-missed-pictures'
 
 type RubricCallFailure =
@@ -95,7 +95,7 @@ export async function askRubricAssessor(args: {
       timeoutMs: EVALUATOR_TIMEOUT_MS,
       signal,
       jsonResult: true,
-      ...(control ? { outputCapture: 'tail' as const } : {})
+      ...(control ? { sendsPictures: true } : {})
     })
   } catch {
     reply = { ok: false, error: `${binary} could not be run` }
@@ -113,6 +113,10 @@ export async function askRubricAssessor(args: {
   }
   if (!reply.ok) {
     return failed('assessor-failed')
+  }
+  // the control picture can arrive while another one was dropped, so all of them are counted
+  if (control && reply.picturesShown !== pictures.length + 1) {
+    return failed(RUBRIC_PICTURES_MISSED)
   }
   const answers = args.readAnswers(reply.stdout, nonce)
   if (answers === null) {

@@ -51,7 +51,7 @@ describe('askRubricAssessor', () => {
     const request = cli.run.mock.calls[0]?.[0]
     expect(request?.input).toMatch(/^RESULT-[0-9a-f]+: \{\}$/)
     expect(request?.jsonResult).toBe(true)
-    expect(request).not.toHaveProperty('outputCapture')
+    expect(request).not.toHaveProperty('sendsPictures')
     expect(request?.args).toEqual([
       '-p',
       '--model',
@@ -75,23 +75,38 @@ describe('askRubricAssessor', () => {
     const { result } = ask(cli, undefined, [pictureOf(SCREEN), pictureOf(OTHER_SCREEN)])
 
     expect(await result).toMatchObject({ answers: { screen: { score: 1 } }, failure: null })
-    const { args = [], input = '', outputCapture } = cli.run.mock.calls[0]?.[0] ?? {}
+    const { args = [], input = '', sendsPictures } = cli.run.mock.calls[0]?.[0] ?? {}
     const { pictures, prompt } = readAssessorInput(input)
     expect(input.trimEnd()).not.toContain('\n')
     expect(pictures).toHaveLength(3)
     expect(pictures.slice(0, 2)).toEqual([SCREEN, OTHER_SCREEN])
     expect(prompt).toContain('"_control"')
-    expect(args.slice(3, 8)).toEqual([
+    expect(args.slice(3, 9)).toEqual([
       '--input-format',
       'stream-json',
       '--verbose',
+      '--replay-user-messages',
       '--output-format',
       'stream-json'
     ])
     expect(args[args.indexOf('--tools') + 1]).toBe('')
     expect(args).toContain('--no-session-persistence')
-    // the result comes after everything else the stream prints
-    expect(outputCapture).toBe('tail')
+    expect(sendsPictures).toBe(true)
+  })
+
+  it.each([
+    ['left one out', { picturesShown: 1 }],
+    ["doesn't say what it showed", { picturesShown: undefined }]
+  ])('drops an answer about pictures when the CLI %s', async (_name, shown) => {
+    const { run } = scriptedAssessor([{ screen: scored(1) }])
+    const { result, reported } = ask(
+      { run: async (request) => ({ ...(await run(request)), ...shown }) },
+      undefined,
+      [pictureOf(SCREEN)]
+    )
+
+    expect(await result).toMatchObject({ answers: null, failure: 'assessor-missed-pictures' })
+    expect(reported).toEqual([{ costUsd: 0.01, quality: 'reported' }])
   })
 
   it.each([

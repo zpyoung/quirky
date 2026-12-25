@@ -129,7 +129,8 @@ export function scriptedAssessor(replies: (Record<string, unknown> | null)[]) {
             ok: true,
             stdout: `RESULT-${nonce}: ${JSON.stringify(answers)}`,
             usage,
-            model: 'judge-1'
+            model: 'judge-1',
+            ...(control ? { picturesShown: pictures.length } : {})
           }
         : { ok: false, error: 'exited with code 1' }
     })

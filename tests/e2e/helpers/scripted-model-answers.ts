@@ -110,6 +110,9 @@ function answerPrintedPrompt() {
   const format = process.argv[process.argv.indexOf('--output-format') + 1]
   if (format === 'stream-json') {
     process.stdout.write(JSON.stringify({ type: 'system', subtype: 'init' }) + '\\n')
+    if (process.argv.includes('--replay-user-messages')) {
+      process.stdout.write(JSON.stringify({ ...JSON.parse(input), isReplay: true }) + '\\n')
+    }
   }
   process.stdout.write(
     format === 'json' || format === 'stream-json'
