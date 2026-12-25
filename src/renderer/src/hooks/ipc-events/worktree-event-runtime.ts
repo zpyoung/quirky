@@ -178,9 +178,10 @@ export function createWorktreeEventRuntime(
     if (!after) {
       return
     }
+    const unmounted = afterState.detectedWorktreesByRepo[repoId]?.unmountedWorktreeIds
     const removed: string[] = []
     for (const id of before) {
-      if (after.has(id)) {
+      if (after.has(id) || unmounted?.includes(id)) {
         continue
       }
       // A recently renamed worktree's old/new id isn't a deletion — its state moved to the new id; the list just lags.

@@ -1,9 +1,12 @@
+import { spawn } from 'node:child_process'
+import { once } from 'node:events'
 import { mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { createServer, type Server, type Socket } from 'node:net'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { isDaemonRequestFrame, isHelloFrame } from '../daemon/daemon-client-frame-guards'
+import { activeDaemonEndpoint, selectDaemonEndpoint } from '../daemon/daemon-endpoint-generation'
 import { getDaemonRuntimeDir } from '../daemon/daemon-launch-paths'
 import { stopNewerDaemonWithoutRelayReaders } from '../daemon/daemon-newer-relay-custody'
 import { PROVIDER_RELAY_PROTOCOL_VERSION } from '../daemon/daemon-provider-relay-protocol'
@@ -11,11 +14,13 @@ import { ensureDaemonSocketDir } from '../daemon/daemon-socket-endpoint-path'
 import { getDaemonSocketPath, getDaemonTokenPath } from '../daemon/daemon-spawner'
 import { createNdjsonParser, encodeNdjson } from '../daemon/ndjson'
 import { PROTOCOL_VERSION } from '../daemon/types'
+import { foundAgentSessionRecord } from '../runtime/agent-session-record-founding'
+import { createStructuredAgentSessionOwnerProbe } from '../runtime/structured-agent-session-owner-probe'
 import { connectProviderRelayChannel } from './connect-provider-relay-channel'
 
 let profile: string
-let server: Server | undefined
 let relocatedDir: string | undefined
+const servers = new Set<Server>()
 const peers = new Set<Socket>()
 const token = 'profile-daemon-test-token'
 const launchNonce = 'authenticated-profile-daemon'
@@ -29,17 +34,18 @@ beforeEach(async () => {
 })
 
 afterEach(async () => {
-  const listeningServer = server
-  server = undefined
   for (const socket of peers) {
     socket.destroy()
   }
   peers.clear()
-  if (listeningServer?.listening) {
-    const closed = Promise.withResolvers<void>()
-    listeningServer.close(() => closed.resolve())
-    await closed.promise
+  for (const server of servers) {
+    if (server.listening) {
+      const closed = Promise.withResolvers<void>()
+      server.close(() => closed.resolve())
+      await closed.promise
+    }
   }
+  servers.clear()
   if (relocatedDir) {
     await rm(relocatedDir, { recursive: true, force: true })
     relocatedDir = undefined
@@ -49,24 +55,26 @@ afterEach(async () => {
 
 async function serveProfileDaemon({
   version = PROTOCOL_VERSION,
+  endpoint = version,
   relay = true,
   acpPrompt,
   tokenOnDisk = token,
   replaceNonceOnStream = false
 }: {
   version?: number
+  endpoint?: number
   relay?: boolean
   acpPrompt?: unknown
   tokenOnDisk?: string
   replaceNonceOnStream?: boolean
 } = {}): Promise<void> {
   const runtimeDir = getDaemonRuntimeDir()
-  const socketPath = getDaemonSocketPath(runtimeDir, version)
+  const socketPath = getDaemonSocketPath(runtimeDir, endpoint)
   if (dirname(socketPath) !== runtimeDir) {
     relocatedDir = dirname(socketPath)
   }
   ensureDaemonSocketDir(socketPath)
-  await writeFile(getDaemonTokenPath(runtimeDir, version), tokenOnDisk, { mode: 0o600 })
+  await writeFile(getDaemonTokenPath(runtimeDir, endpoint), tokenOnDisk, { mode: 0o600 })
   const listener = createServer((socket) => {
     peers.add(socket)
     socket.on('close', () => peers.delete(socket))
@@ -100,7 +108,7 @@ async function serveProfileDaemon({
     })
     socket.setEncoding('utf8').on('data', (chunk: string) => parser.feed(chunk))
   })
-  server = listener
+  servers.add(listener)
   const listening = Promise.withResolvers<void>()
   listener.once('error', listening.reject)
   listener.listen(socketPath, listening.resolve)
@@ -153,9 +161,7 @@ it('reopens a newer daemon only for its authenticated recorded lease and holds i
   const version = PROTOCOL_VERSION + 1
   await serveProfileDaemon({ version })
   await expect(connectProviderRelayChannel(version)).resolves.toBeNull()
-  await expect(connectProviderRelayChannel(version, undefined, 'another-start')).rejects.toThrow(
-    /no longer matches the recorded start/
-  )
+  await expect(connectProviderRelayChannel(version, undefined, 'another-start')).resolves.toBeNull()
   const channel = await connectProviderRelayChannel(version, undefined, launchNonce)
   if (!channel) {
     throw new Error('The recorded relay generation was not connected')
@@ -198,4 +204,72 @@ it('does not treat an authentication refusal as an incapable host', async () => 
 it('rejects when the authenticated daemon changes between the two sockets', async () => {
   await serveProfileDaemon({ replaceNonceOnStream: true })
   await expect(connectProviderRelayChannel()).rejects.toThrow(/identity changed/)
+})
+
+it('stays uncertain when a replaced daemon hides another endpoint it cannot authenticate', async () => {
+  const runtimeDir = getDaemonRuntimeDir()
+  selectDaemonEndpoint(runtimeDir, 'replacement-app')
+  await serveProfileDaemon({ endpoint: activeDaemonEndpoint(runtimeDir) })
+  await serveProfileDaemon({ tokenOnDisk: 'incorrect-token' })
+  await expect(
+    connectProviderRelayChannel(PROTOCOL_VERSION, undefined, 'another-start')
+  ).rejects.toThrow(/Invalid daemon hello/)
+})
+
+it('frees a chat whose daemon was replaced only once its process group is gone', async () => {
+  await serveProfileDaemon()
+  const agent = spawn(process.execPath, ['-e', 'setInterval(() => {}, 1_000)'], {
+    detached: true,
+    stdio: 'ignore'
+  })
+  const exited = once(agent, 'exit')
+  vi.stubGlobal('process', Object.create(process, { type: { value: 'browser' } }))
+  try {
+    if (!agent.pid) {
+      throw new Error('The agent process did not start')
+    }
+    const founded = foundAgentSessionRecord(
+      {
+        sessionId: 'kept-chat',
+        provider: 'claude',
+        location: {
+          executionHostId: 'local',
+          wslDistro: null,
+          workspaceId: 'folder-1',
+          workspaceKind: 'folder'
+        },
+        accountHome: { variable: 'CLAUDE_CONFIG_DIR', path: '/account' }
+      },
+      { claimKeyId: 'key-1', now: 1 }
+    )
+    const relay = {
+      relayId: 'relay-1',
+      daemonInstance: 'replaced-daemon',
+      protocolVersion: PROTOCOL_VERSION
+    }
+    const record = {
+      ...founded,
+      lease: {
+        ...founded.lease,
+        ownerProcess: {
+          hostId: 'local',
+          pid: agent.pid,
+          processStartTimeMs: null,
+          spawnToken: 'token-1',
+          relay
+        }
+      }
+    }
+    const probe = createStructuredAgentSessionOwnerProbe('local')
+    await expect(probe(record)).resolves.toEqual({
+      outcome: 'indeterminate',
+      reason: 'lost relay may still own a provider process group'
+    })
+    agent.kill('SIGKILL')
+    await exited
+    await expect(probe(record)).resolves.toEqual({ outcome: 'pid-absent' })
+  } finally {
+    agent.kill('SIGKILL')
+    vi.unstubAllGlobals()
+  }
 })

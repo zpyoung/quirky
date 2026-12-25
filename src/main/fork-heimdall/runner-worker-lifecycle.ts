@@ -23,7 +23,7 @@ import {
 import type { WatcherRunnerStatusLifecycle } from './runner-status'
 import type { RunnerLedgerStore, WatcherRunner } from './runner-state'
 import { releaseSettledWorker } from './runner-worker-release'
-import { appendWorkerEscalation } from './worker-escalation-record'
+import { appendWorkerEscalation, resolveWorkerEscalation } from './worker-escalation-record'
 import {
   parkedForWorkerQuestion,
   parseWorkerEscalationId,
@@ -434,13 +434,7 @@ export class WatcherRunnerWorkerLifecycle {
       ) {
         continue
       }
-      this.append(runner, {
-        ...entry,
-        eventId: this.dependencies.createId(),
-        atMs: this.dependencies.now(),
-        status: 'resolved',
-        foldCount: entry.foldCount + 1
-      })
+      resolveWorkerEscalation(this.dependencies, runner.enrollment.watcherId, entry)
     }
   }
 

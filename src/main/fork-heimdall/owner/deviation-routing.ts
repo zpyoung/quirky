@@ -38,6 +38,7 @@ import type { Deviation } from '../../../shared/fork-heimdall/owner/deviation'
 import { deviationIsDispatchScoped } from './deviation-scope'
 import { evaluateOwnerReachability } from './owner-failure'
 import { evaluateOwnerIntervention } from './owner-intervention'
+import { applyOwnerContinue } from './owner-continue'
 import { applyOwnerWorkerMessage } from './owner-worker-message'
 import { applyOwnerWorkerStop } from './owner-worker-stop'
 import { issueOwnerReportPath, ownerReportPathForWake, readOwnerReport } from './owner-report-io'
@@ -50,6 +51,7 @@ import type { BudgetClock } from '../budget-clock'
 import type { LeaseWorkspaceTarget } from '../lease-store'
 import type { WatcherRunner } from '../runner-state'
 import type { WatcherRunnerActions } from '../runner-actions'
+import type { AutoResumableParkKind } from '../runner-status'
 import type { QuirkyRuntimeService } from '../../runtime/quirky-runtime'
 import { gateRunnerAction } from '../runner-gating'
 
@@ -84,6 +86,7 @@ export type DeviationRoutingDependencies = {
   /** Throws `WorkerPromptUndeliverableError` when the worker cannot safely receive it. */
   messageWorker(dispatchId: string, message: string, beforeWrite: () => void): Promise<void>
   park(reason: WatcherParkReason): void
+  readyToResume(parkKind: AutoResumableParkKind): void
 }
 
 export type DriveOwnerDeviationOutcome = 'idle' | 'handled'
@@ -507,7 +510,7 @@ async function applyAgnosticMove(
     return
   }
   if (move.kind === 'continue') {
-    resolveDeviation(deps.ledgerRecord, enrollment.watcherId, pending)
+    applyOwnerContinue(deps, runner, pending)
     return
   }
   let reason: string

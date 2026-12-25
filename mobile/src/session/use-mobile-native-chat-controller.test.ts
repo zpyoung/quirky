@@ -315,6 +315,32 @@ describe('useMobileNativeChatController handleNativeChatSend', () => {
     expect(client.subscribe).not.toHaveBeenCalled()
   })
 
+  it('keeps the prefix of a message queued offline for when it goes out', async () => {
+    const online = structuredTab('claude')
+    hook.rerender({ ...online, connState: 'reconnecting' })
+    await run(() =>
+      hook.current.handleNativeChatSendWithOutcome(
+        'check the build',
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        '<ctx/>'
+      )
+    )
+    expect(structuredSendWithOutcome).not.toHaveBeenCalled()
+    expect(hook.current.nativeChatOutbox?.cards.map((card) => card.text)).toEqual([
+      'check the build'
+    ])
+
+    await hook.rerenderAsync(online)
+
+    expect(structuredSendWithOutcome).toHaveBeenCalledTimes(1)
+    expect(structuredSendWithOutcome.mock.calls[0]?.[0]).toBe('<ctx/>\ncheck the build')
+    expect(hook.current.nativeChatOutbox?.idle).toBe(true)
+  })
+
   it("leaves a command the chat's own agent runs to its session, though Codex's host claims it", async () => {
     hook.rerender(structuredTab('opencode'))
     await send('/review')

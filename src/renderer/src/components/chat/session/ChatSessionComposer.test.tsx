@@ -1,10 +1,11 @@
 import { CHAT_WORKFLOW_CAPABILITY } from '../../../../../shared/plugins/chat-workflow'
 // @vitest-environment happy-dom
 
-import { cleanup, render, waitFor } from '@testing-library/react'
+import { act, cleanup, render, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { AGENT_SESSION_SHARED_SKILLS_HOST_CAPABILITY } from '../../../../../shared/native-chat-shared-skills'
 import { AGENT_SESSION_CONSULT_RUNTIME_CAPABILITY } from '../../../../../shared/consult/consult-capability'
+import { AGENT_SESSION_QUEUED_AGENT_RUNTIME_CAPABILITY } from '../../../../../shared/agent-session-runtime-capabilities'
 import type { AgentSessionSlashCommand } from '../../../../../shared/agent-session-wire'
 import {
   AGENT_MENTION_RUNTIME_CAPABILITY,
@@ -142,7 +143,7 @@ function renderComposer(
   const sendThroughLaunch = vi.fn(
     (_text: string, _withImages: boolean, send: () => boolean | 'queued') => send()
   )
-  render(
+  const subject = (current: Partial<ChatSessionComposerProps>) => (
     <Subject
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the composer reads only the fields baseController supplies.
       controller={controller as unknown as ChatSessionComposerProps['controller']}
@@ -163,10 +164,15 @@ function renderComposer(
       onStop={undefined}
       notices={[]}
       onError={onError}
-      {...props}
+      {...current}
     />
   )
-  return { onError, sendThroughLaunch }
+  const view = render(subject(props))
+  return {
+    onError,
+    sendThroughLaunch,
+    rerender: (next: Partial<ChatSessionComposerProps>) => view.rerender(subject(next))
+  }
 }
 
 beforeEach(() => {
@@ -673,6 +679,45 @@ describe('ChatSessionComposer engine choice', () => {
       renderComposer(baseController())
       expect(mocks.composer.current?.settings).toBeDefined()
     })
+  })
+})
+
+describe('ChatSessionComposer reply with an agent picked for the next message', () => {
+  const reply = { itemId: 'item-1', author: 'Claude', excerpt: 'The cache is stale' }
+
+  function renderPicked(controller: ReturnType<typeof baseController>) {
+    mocks.hostCapabilities.current = new Set([AGENT_SESSION_QUEUED_AGENT_RUNTIME_CAPABILITY])
+    mocks.harness.current = { heading: 'Engine' }
+    const dismissReply = vi.fn()
+    const view = renderComposer(controller, { reply, dismissReply })
+    act(() => mocks.composer.current?.harness?.pickForMessage?.('codex'))
+    return { ...view, dismissReply }
+  }
+
+  it('sends the quote to the picked agent and clears the reply', async () => {
+    const controller = baseController()
+    const { dismissReply } = renderPicked(controller)
+
+    expect(await mocks.composer.current?.onSubmit('fix this', [])).toBe(true)
+
+    expect(controller.send).toHaveBeenCalledExactlyOnceWith(
+      '> Replying to the earlier message from Claude:\n> The cache is stale\n\nfix this',
+      [],
+      expect.objectContaining({ queuedAgent: 'codex' })
+    )
+    expect(dismissReply).toHaveBeenCalledExactlyOnceWith(reply)
+  })
+
+  it('keeps the reply when the chat has no transport to send on', async () => {
+    const controller = baseController()
+    const { dismissReply, rerender, sendThroughLaunch } = renderPicked(controller)
+    rerender({ reply, dismissReply, transportEnabled: false })
+
+    expect(await mocks.composer.current?.onSubmit('fix this', [])).toBe(false)
+
+    expect(controller.send).not.toHaveBeenCalled()
+    expect(sendThroughLaunch).not.toHaveBeenCalled()
+    expect(dismissReply).not.toHaveBeenCalled()
   })
 })
 

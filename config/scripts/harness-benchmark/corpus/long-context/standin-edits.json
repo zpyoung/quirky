@@ -1,0 +1,9 @@
+{
+  "canary": "b96d2f7a-0c48-4e35-a1f9-63d85c0e7b18",
+  "solve": [
+    {
+      "path": "src/documented-limits.ts",
+      "content": "/** What the documents under docs/ promise. */\nexport const DOCUMENTED_LIMITS = {\n  watcherFullResyncMs: 900_000,\n  workspaceLeaseRenewalMs: 30_000,\n  idleWorkerGraceMs: 120_000,\n  staleCheckReissues: 3,\n  laneNodesPerSession: 5,\n  roleReportBytes: 256 * 1024,\n  ownerInterventionBytes: 64 * 1024,\n  ownerBriefBytes: 32 * 1024,\n  shutdownDrainMs: 1_500,\n  botDeliveryLeaseMs: 120_000,\n  workstreamScopeLeaseMs: 3_600_000,\n  issueReconcilingAttentionMs: 600_000,\n  pluginJobLeaseMs: 60_000,\n  versionAnswerMs: 5_000,\n  localBuildMs: 1_200_000,\n  windowReloadAnswerMs: 20_000\n}\n\nconst PULSE_DELAYS_MS = { rapid: 15_000, active: 60_000, idle: 300_000, stopped: null }\n\nexport function pulseDelayMs(tier: keyof typeof PULSE_DELAYS_MS): number | null {\n  return PULSE_DELAYS_MS[tier]\n}\n\nexport function errorBackoffMs(consecutiveErrors: number): number {\n  return Math.min(30_000 * 2 ** (consecutiveErrors - 1), 900_000)\n}\n\nexport function effectiveConcurrency(\n  requested: number | undefined,\n  workspace: 'repo' | 'worktree' | 'folder'\n): number {\n  return workspace === 'folder' ? 1 : (requested ?? 3)\n}\n"
+    }
+  ]
+}

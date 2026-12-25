@@ -42,7 +42,11 @@ type HostScopedWorktreeRef = { id: string; hostId?: string }
 type RepoWorktreeCatalog = {
   worktreesByRepo: Readonly<Record<string, readonly HostScopedWorktreeRef[] | undefined>>
   detectedWorktreesByRepo: Readonly<
-    Record<string, { worktrees: readonly HostScopedWorktreeRef[] } | undefined>
+    Record<
+      string,
+      | { worktrees: readonly HostScopedWorktreeRef[]; unmountedWorktreeIds?: readonly string[] }
+      | undefined
+    >
   >
 }
 
@@ -60,6 +64,11 @@ export function getKnownRepoWorktreeIds(
   for (const worktree of state.detectedWorktreesByRepo[projectId]?.worktrees ?? []) {
     if (!hostId || worktreeBelongsToHost(worktree, hostId)) {
       ids.add(worktree.id)
+    }
+  }
+  if (!hostId || hostId === LOCAL_EXECUTION_HOST_ID) {
+    for (const id of state.detectedWorktreesByRepo[projectId]?.unmountedWorktreeIds ?? []) {
+      ids.add(id)
     }
   }
   return [...ids]

@@ -10,35 +10,21 @@ import { createFakeScopePort } from '../../plugins/pipelines/src/engine/scope-po
 import type { GateExecutionPorts } from '../../plugins/pipelines/src/gates/gate-evaluator'
 import { DefinitionLibrary } from '../../plugins/pipelines/src/library/definition-library'
 import { PipelinesDb } from '../../plugins/pipelines/src/store/pipelines-db'
-import { pickLocale } from '../../plugins/pipelines/src/ui/locales.js'
+import { openPipelinesPanel } from './helpers/pipelines-panel-document'
 
-const source = readFileSync('plugins/pipelines/src/ui/pipelines.js', 'utf8').replace(
-  /^import .*\n/gm,
-  ''
-)
-const html = readFileSync('plugins/pipelines/src/ui/pipelines.html', 'utf8')
 const workspaceId = 'worktree:shopscout::/workspaces/used-near-me'
 const goal = 'a button that copies an answer, with its links and prices'
 const invoke = vi.fn()
-let navigate: (target: Record<string, string>) => Promise<void>
-let restore: (saved: Record<string, string>) => void
+let navigate: ReturnType<typeof openPipelinesPanel>['navigate']
+let restore: ReturnType<typeof openPipelinesPanel>['restore']
 let activeRunId: string | null = null
 let refuse = false
 let oneOff = false
 let stopped = false
+let testChecks: unknown[] = []
 
 async function open() {
-  document.body.innerHTML = html
-  new Function('invoke', 'onPanelSlot', 'registerView', 'pickLocale', source)(
-    invoke,
-    (handler: typeof navigate) => {
-      navigate = handler
-    },
-    (_version: number, _capture: () => unknown, handler: typeof restore) => {
-      restore = handler
-    },
-    () => ({ noRuns: 'No pipeline runs recorded for this project yet.' })
-  )
+  ;({ navigate, restore } = openPipelinesPanel(invoke))
   await vi.waitFor(() => expect(document.querySelectorAll('.list-item')).toHaveLength(2))
 }
 
@@ -55,6 +41,7 @@ beforeEach(() => {
   refuse = false
   oneOff = false
   stopped = false
+  testChecks = []
   invoke.mockReset().mockImplementation(async (command, input) => {
     if (command === 'panel.projects') {
       return {
@@ -124,6 +111,9 @@ beforeEach(() => {
       stopped = true
       activeRunId = null
       return { runId: 'run-1', status: 'stopped' }
+    }
+    if (input.view === 'test-commands') {
+      return { checks: testChecks }
     }
     if (input.view === 'run-detail') {
       return {
@@ -314,14 +304,7 @@ it('says on each stage line whether it was verified, approved, accepted or skipp
       : implementation(command, input)
   )
   activeRunId = 'run-1'
-  document.body.innerHTML = html
-  new Function('invoke', 'onPanelSlot', 'registerView', 'pickLocale', source)(
-    invoke,
-    () => {},
-    () => {},
-    () => pickLocale('en')
-  )
-  await vi.waitFor(() => expect(document.querySelectorAll('.list-item')).toHaveLength(2))
+  await open()
   button('Run History').click()
   document.querySelector<HTMLButtonElement>('.list-item')!.click()
   await vi.waitFor(() =>
@@ -529,4 +512,139 @@ it('opens workspace history without requiring a launch and drops the workspace o
   await vi.waitFor(() => expect(button('Library')).toBeTruthy())
   button('Library').click()
   expect(document.querySelector('#pipeline-goal')).toBeNull()
+})
+
+it('shows each project command before the run and saves a command for the project without one', async () => {
+  testChecks = [
+    {
+      stageId: 'implement',
+      stageName: 'Implement',
+      members: [
+        {
+          label: 'web',
+          repoKey: 'web-repo',
+          command: {
+            status: 'resolved',
+            command: 'pnpm test',
+            cwd: null,
+            source: 'discovered',
+            evidence: 'pnpm-lock.yaml'
+          }
+        },
+        {
+          label: 'search',
+          repoKey: 'search-repo',
+          command: {
+            status: 'ambiguous',
+            reason: 'Several test commands fit: pnpm test (pnpm-lock.yaml); pytest (pytest.ini).',
+            candidates: ['pnpm test', 'pytest']
+          }
+        }
+      ]
+    }
+  ]
+  await open()
+  await navigate({
+    slotId: 'workspace-run-pipeline',
+    projectKey: 'project:shopscout',
+    resourceId: workspaceId
+  })
+  const section = () => document.querySelector<HTMLElement>('[aria-label="Test commands"]')!
+  await vi.waitFor(() => expect(section().textContent).toContain('Implement · web'))
+  expect(invoke).toHaveBeenCalledWith('panel.read', {
+    projectKey: 'project:shopscout',
+    view: 'test-commands',
+    id: 'feature',
+    workspaceId
+  })
+  expect(section().textContent).toContain(
+    'pnpm testin the workspace folder · found in pnpm-lock.yaml'
+  )
+  expect(section().textContent).toContain('Several test commands fit')
+  const type = (label: string, text: string) => {
+    const input = [...section().querySelectorAll('details[open] label')]
+      .find((node) => node.textContent === label)!
+      .querySelector('input')!
+    input.value = text
+    input.dispatchEvent(new Event('input'))
+  }
+  type('Command', 'pytest')
+  type('Folder (optional)', '../elsewhere')
+  const implementation = invoke.getMockImplementation()!
+  invoke.mockImplementation((command, input) =>
+    input?.action === 'settings.saveTestCommand'
+      ? input.payload.cwd.includes('..')
+        ? Promise.reject(new Error('The folder must be inside the workspace.'))
+        : Promise.resolve({ overrides: {} })
+      : implementation(command, input)
+  )
+  const save = () =>
+    section().querySelector<HTMLButtonElement>('details[open] .row-actions button')!.click()
+  save()
+  await vi.waitFor(() =>
+    expect(section().querySelector('[role="alert"]')?.textContent).toContain('was not saved')
+  )
+  expect(section().querySelector<HTMLInputElement>('details[open] input')!.value).toBe('pytest')
+  type('Folder (optional)', 'services/search')
+  save()
+  await vi.waitFor(() => expect(section().querySelector('[role="alert"]')).toBeNull())
+  await vi.waitFor(() => expect(button('Archive').disabled).toBe(false))
+  expect(invoke).toHaveBeenCalledWith('panel.action', {
+    projectKey: 'project:shopscout',
+    action: 'settings.saveTestCommand',
+    payload: { repoKey: 'search-repo', command: 'pytest', cwd: 'services/search' }
+  })
+})
+
+it('keeps the cursor in the request while test commands load, and drops them with the workstream', async () => {
+  testChecks = [
+    {
+      stageId: 'implement',
+      stageName: 'Implement',
+      members: [
+        {
+          label: 'web',
+          repoKey: 'web-repo',
+          command: {
+            status: 'resolved',
+            command: 'pnpm test',
+            cwd: null,
+            source: 'discovered',
+            evidence: 'pnpm-lock.yaml'
+          }
+        }
+      ]
+    }
+  ]
+  let answer = () => {}
+  const answered = new Promise<void>((resolve) => {
+    answer = resolve
+  })
+  const implementation = invoke.getMockImplementation()!
+  invoke.mockImplementation(async (command, input) => {
+    if (input.view === 'test-commands') {
+      await answered
+    }
+    return implementation(command, input)
+  })
+  await open()
+  const chooseWorkstream = (scopeId: string) => {
+    const target = document.querySelector<HTMLSelectElement>('[aria-label="Run on"]')!
+    target.value = scopeId
+    target.dispatchEvent(new Event('change'))
+  }
+  const section = () => document.querySelector('[aria-label="Test commands"]')
+  chooseWorkstream('ws_fea51022d66d')
+  expect(section()?.textContent).toContain('Checking test commands')
+  const request = document.querySelector<HTMLTextAreaElement>('textarea')!
+  request.focus()
+  typeGoal('Keep the filters')
+
+  answer()
+  await vi.waitFor(() => expect(section()?.textContent).toContain('pnpm test'))
+  expect(document.activeElement).toBe(request)
+  expect(document.querySelector('textarea')!.value).toBe('Keep the filters')
+
+  chooseWorkstream('')
+  expect(section()).toBeNull()
 })

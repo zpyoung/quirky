@@ -377,7 +377,8 @@ describe('PipelineEngine safety regressions (#1010-#1013) & concurrency', () => 
   it.each(['coordinator registers a worktree it made', 'member’s branch changes'])(
     'adopts the same-epoch membership before checking the gate: %s',
     async (evidence) => {
-      const { db, engine, scope, runs } = setupEngine()
+      const { db, engine, library, scope, runs } = setupEngine()
+      library.testCommands.save('project:p1', 'r-a', { command: 'pnpm test', cwd: null }, 1)
       try {
         const run = await engine.apply('project:p1', {
           scopeId: 'ws_1',
@@ -714,6 +715,34 @@ describe('PipelineEngine safety regressions (#1010-#1013) & concurrency', () => 
     const changes = await createFakeScopePort(ws).changes('project:p1', { scopeId: 'ws_1' })
     expect(await engine.handleScopeEvent('project:p1', changes.events.at(-1)!)).toBe(true)
     expect(runs.getRun('project:p1', run.runId)!.currentStageId).toBe('tech-spec')
+    db.close()
+  })
+
+  it('keeps a running pipeline on its own version and starts the next one on the restored version', async () => {
+    const { db, engine, library, ws } = setupEngine()
+    ws.seedScope({ scopeId: 'ws_2', projectKey: 'project:p1', members: [] })
+    const original = library.get('project:p1', 'feature')!
+    const edited = library.saveYaml('project:p1', {
+      id: 'feature',
+      rawYaml: original.rawYaml.replace('name: Feature', 'name: Edited'),
+      expectedRevision: 1,
+      actor: 'owner'
+    })
+    const start = (scopeId: string) =>
+      engine.apply('project:p1', { scopeId, pipelineId: 'feature', operationId: `run-${scopeId}` })
+    const running = await start('ws_1')
+    library.restoreRevision('project:p1', {
+      id: 'feature',
+      targetRevision: 1,
+      expectedRevision: 2,
+      actor: 'owner'
+    })
+
+    const next = await start('ws_2')
+    expect(next).toMatchObject({ definitionRevision: 3, definitionDigest: original.digest })
+    const restarted = new PipelineRunStore(db).getRun('project:p1', running.runId)!
+    expect(restarted).toMatchObject({ definitionRevision: 2, definitionDigest: edited.digest })
+    expect([restarted.definition.name, next.definition.name]).toEqual(['Edited', 'Feature'])
     db.close()
   })
 

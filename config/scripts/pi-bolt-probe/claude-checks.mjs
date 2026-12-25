@@ -1,15 +1,15 @@
 import { readFileSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
+import { doesNotWork, hookGap, works } from './check-outcomes.mjs'
 import { CouldNotCheckError, readProbeLog } from './probe-run.mjs'
 
 // Sonnet first, to keep plan use low
 const MODEL_IDS = ['claude-sonnet-5-6', 'claude-opus-5-6']
+// the hooks behind the claude-request and claude-response entries
+const REQUEST_HOOKS = ['before_provider_request', 'provider_stream_event']
 const CLEARING_EDIT = 'clear_tool_uses_20250919'
 // pi-bolt's error for a reply it cannot read, so Claude did answer
 const UNREAD_COMPACTION = /Unhandled stop reason: compaction/
-
-const works = () => ({ status: 'works' })
-const doesNotWork = (expected, actual) => ({ status: 'does-not-work', expected, actual })
 
 /** A check that needs Claude. Its saved sentences never carry an error's own text. */
 function claudeCheck({ id, title, run }) {
@@ -149,6 +149,7 @@ const contextClearing = claudeCheck({
       writeFileSync(path.join(context.workspace.projectDir, name), `${lines.join('\n')}\n`)
     }
     const config = {
+      observeHooks: true,
       contextClearing: {
         maxTokens: 1024,
         edit: {
@@ -171,10 +172,11 @@ const contextClearing = claudeCheck({
         actual: 'Claude rejected it'
       })
     }
-    const requests = readEntries(context, 'claude-request')
-    if (requests.length === 0) {
-      return doesNotWork('the extension adds the option to the request', 'its hook did not run')
+    const gap = hookGap(readProbeLog(context.workspace.logFile), REQUEST_HOOKS)
+    if (gap) {
+      return gap
     }
+    const requests = readEntries(context, 'claude-request')
     if (!requests.some((request) => request.toolResults > 1)) {
       throw new CouldNotCheckError('Claude made too few tool calls for anything to be cleared')
     }
@@ -192,10 +194,10 @@ const contextClearing = claudeCheck({
 
 const signedCompaction = claudeCheck({
   id: 'signed-compaction',
-  title: 'Signed compaction',
+  title: 'Signed compaction through the extension, with Claude',
   async run(context) {
     const compactPrompt = 'Summarize this chat.'
-    const config = { signedCompaction: { compactPrompt, maxTokens: 8000 } }
+    const config = { observeHooks: true, signedCompaction: { compactPrompt, maxTokens: 8000 } }
     const { piBolt, model } = await startClaude(context, { args: ['--no-tools'], config })
     // at low effort Claude sometimes skips thinking, which leaves nothing to keep
     await selectModel(piBolt, model, 'medium')
@@ -229,6 +231,10 @@ const signedCompaction = claudeCheck({
           ...rejection,
           actual: 'it rejected the summary request'
         })
+      }
+      const gap = hookGap(readProbeLog(context.workspace.logFile), REQUEST_HOOKS)
+      if (gap) {
+        return gap
       }
       const sent = readEntries(context, 'claude-request').some(
         (request) => request.stage === 'compact'

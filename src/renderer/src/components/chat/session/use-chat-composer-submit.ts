@@ -201,30 +201,14 @@ export function useChatComposerSubmit(input: ChatComposerSubmitInput): {
         onError
       })
     }
-    if (messageTarget) {
-      if (!canPickMessageAgent) {
-        onError(
-          translate(
-            'components.chat.composer.harnessPickUpdate',
-            'Update the host to pick an agent for the next message.'
-          )
+    if (messageTarget && !canPickMessageAgent) {
+      onError(
+        translate(
+          'components.chat.composer.harnessPickUpdate',
+          'Update the host to pick an agent for the next message.'
         )
-        return false
-      }
-      // The launch fallback cannot carry a per-message agent.
-      return (
-        transportEnabled &&
-        controller.send(text, attachments, {
-          queuedAgent: messageTarget.agent,
-          ...(messageTarget.options ? { options: messageTarget.options } : {}),
-          ...(onAdmitted ? { onAdmitted } : {}),
-          onSettled: (outcome) => {
-            if (outcome === 'recorded') {
-              onMessageTargetSent?.(messageTarget)
-            }
-          }
-        })
       )
+      return false
     }
     const steer = working && options?.intent === 'steer'
     const skills = hostSharesSkills ? skillPicksIn(text, commands) : []
@@ -245,19 +229,32 @@ export function useChatComposerSubmit(input: ChatComposerSubmitInput): {
       onError(CHAT_MESSAGE_TOO_LARGE)
       return false
     }
-    const result = sendThroughLaunch(
-      outgoing,
-      attachments.length > 0,
-      () =>
-        steer || skills.length > 0 || onAdmitted
-          ? controller.send(outgoing, attachments, {
-              ...(steer ? { steer: true } : {}),
-              ...(skills.length ? { skills } : {}),
-              ...(onAdmitted ? { onAdmitted } : {})
-            })
-          : controller.send(outgoing, attachments),
-      onAdmitted
-    )
+    // The launch fallback cannot carry a per-message agent.
+    const result = messageTarget
+      ? transportEnabled &&
+        controller.send(outgoing, attachments, {
+          queuedAgent: messageTarget.agent,
+          ...(messageTarget.options ? { options: messageTarget.options } : {}),
+          ...(onAdmitted ? { onAdmitted } : {}),
+          onSettled: (outcome) => {
+            if (outcome === 'recorded') {
+              onMessageTargetSent?.(messageTarget)
+            }
+          }
+        })
+      : sendThroughLaunch(
+          outgoing,
+          attachments.length > 0,
+          () =>
+            steer || skills.length > 0 || onAdmitted
+              ? controller.send(outgoing, attachments, {
+                  ...(steer ? { steer: true } : {}),
+                  ...(skills.length ? { skills } : {}),
+                  ...(onAdmitted ? { onAdmitted } : {})
+                })
+              : controller.send(outgoing, attachments),
+          onAdmitted
+        )
     if (quoted && result !== false) {
       dismissReply?.(quoted)
     }

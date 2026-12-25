@@ -80,7 +80,11 @@ function fakeHost(options: { refuse?: boolean; busy?: boolean } = {}) {
     },
     fence: () => 1
   }
-  const write = (itemId: string, body: AgentJournalItemBody, inTurn = true): void => {
+  const write = (
+    itemId: string,
+    body: AgentJournalItemBody,
+    turnItemId: string | null = TURN_ITEM
+  ): void => {
     sequence += 1
     const existing = items.findIndex((item) => item.itemId === itemId)
     const item: AgentJournalRenderItem = {
@@ -89,7 +93,7 @@ function fakeHost(options: { refuse?: boolean; busy?: boolean } = {}) {
       body,
       sequence: existing !== -1 ? (items[existing]?.sequence ?? sequence) : sequence,
       observedAt: sequence,
-      turnScope: inTurn ? { kind: 'turn', turnItemId: TURN_ITEM } : { kind: 'thread' }
+      turnScope: turnItemId === null ? { kind: 'thread' } : { kind: 'turn', turnItemId }
     }
     items = existing !== -1 ? items.with(existing, item) : [...items, item]
     publish()
@@ -104,7 +108,7 @@ function fakeHost(options: { refuse?: boolean; busy?: boolean } = {}) {
         userItemId: USER_ITEM,
         ...fields
       },
-      false
+      null
     )
   return {
     host,
@@ -154,6 +158,14 @@ function fakeHost(options: { refuse?: boolean; busy?: boolean } = {}) {
           resolvedAt: state === 'dispatched' ? null : 0
         }
       ]
+      publish()
+    },
+    accept: (clientMessageId: string): void => {
+      submissions = submissions.map((submission) =>
+        submission.clientMessageId === clientMessageId
+          ? { ...submission, dispatchState: 'accepted', resolvedAt: 0 }
+          : submission
+      )
       publish()
     },
     deleteCard: (): void => {
@@ -228,7 +240,7 @@ describe('runPeerTurn', () => {
     rig.write(
       USER_ITEM,
       { kind: 'message', role: 'user', blocks: [{ type: 'text', text: 'brief' }] },
-      false
+      null
     )
     rig.turn({ userItemId: TURN_ITEM })
     rig.reply('four calls, not three')
@@ -448,7 +460,7 @@ describe('runPeerTurn', () => {
         state: 'completed',
         contextUsage: { sessionCost: { usd: 0.5, capturedAt: 0 } }
       },
-      false
+      null
     )
     const result = run(rig.host)
     await settle()
@@ -594,6 +606,112 @@ describe('runPeerTurn', () => {
         failure: { reason: 'stopped' }
       })
       await expect(rig.host.queuedCardState(SESSION, MESSAGE_ID)).resolves.toBe('withdrawn')
+    })
+
+    describe('steered into the turn already running', () => {
+      const HAND_OFF = 'hand-off-1'
+      const OWNER_TURN = { userItemId: agentJournalSubmissionKey('owner-message') }
+
+      // The owner's turn is running and has written text when the card is steered into it.
+      async function steered(extra: Partial<Parameters<typeof runPeerTurn>[0]> = {}) {
+        const rig = fakeHost({ busy: true })
+        rig.turn(OWNER_TURN)
+        rig.reply('about the owner question')
+        const result = run(rig.host, { delivery: 'queue', timeoutMs: undefined, ...extra })
+        await settle()
+        rig.handOff(HAND_OFF, 'dispatched')
+        rig.write(agentJournalSubmissionKey(HAND_OFF), {
+          kind: 'message',
+          role: 'user',
+          blocks: [{ type: 'text', text: 'brief' }]
+        })
+        await settle()
+        return { rig, result }
+      }
+
+      it('reads the reply that turn wrote after the card landed', async () => {
+        vi.useFakeTimers()
+        const { rig, result } = await steered()
+        rig.accept(HAND_OFF)
+        rig.write('answer', {
+          kind: 'message',
+          role: 'assistant',
+          blocks: [{ type: 'text', text: 'my position' }]
+        })
+        rig.turn({ ...OWNER_TURN, state: 'completed', outcome: 'success' })
+        await vi.advanceTimersByTimeAsync(1_000)
+
+        await expect(result).resolves.toMatchObject({ state: 'replied', reply: 'my position' })
+      })
+
+      it('fails when that turn wrote nothing after the card landed', async () => {
+        vi.useFakeTimers()
+        const { rig, result } = await steered()
+        rig.accept(HAND_OFF)
+        rig.turn({ ...OWNER_TURN, state: 'completed', outcome: 'success' })
+        await vi.advanceTimersByTimeAsync(1_000)
+
+        await expect(result).resolves.toMatchObject({
+          state: 'failed',
+          failure: {
+            reason: 'crashed',
+            detail: 'The peer ended its turn without answering the brief.'
+          }
+        })
+      })
+
+      it('follows the turn the card opened itself when the steer was refused', async () => {
+        vi.useFakeTimers()
+        const { rig, result } = await steered()
+        rig.turn({ ...OWNER_TURN, state: 'completed', outcome: 'success' })
+        rig.accept(HAND_OFF)
+        await vi.advanceTimersByTimeAsync(500)
+        const ownTurn = (fields: Partial<AgentJournalTurnLifecycle>): void =>
+          rig.write(
+            'own-turn',
+            {
+              kind: 'turn',
+              turnId: 'turn-2',
+              state: 'running',
+              userItemId: agentJournalSubmissionKey(HAND_OFF),
+              ...fields
+            },
+            null
+          )
+        ownTurn({})
+        await vi.advanceTimersByTimeAsync(5_000)
+        rig.write(
+          'own-answer',
+          {
+            kind: 'message',
+            role: 'assistant',
+            blocks: [{ type: 'text', text: 'from its own turn' }]
+          },
+          'own-turn'
+        )
+        ownTurn({ state: 'completed', outcome: 'success' })
+
+        await expect(result).resolves.toMatchObject({
+          state: 'replied',
+          reply: 'from its own turn'
+        })
+      })
+
+      it('cancels that turn when stopped, and takes back the card the cancel returned', async () => {
+        const stop = new AbortController()
+        const { rig, result } = await steered({ stop: stop.signal })
+        stop.abort()
+        await settle()
+        await settle()
+        expect(rig.cancelled).toEqual(['turn-1'])
+        rig.handOff(HAND_OFF, 'waiting', DISPATCH_REJECTED_CANCELLED)
+
+        await expect(result).resolves.toMatchObject({
+          state: 'failed',
+          failure: { reason: 'stopped' }
+        })
+        await expect(rig.host.queuedCardState(SESSION, MESSAGE_ID)).resolves.toBe('withdrawn')
+      })
     })
 
     it('still refuses a busy session for a brief sent now', async () => {
