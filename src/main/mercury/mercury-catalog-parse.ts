@@ -238,7 +238,8 @@ export function parseCatalogEntries(
       continue
     }
     const modelType = typeof entry.type === 'string' ? entry.type.trim() : ''
-    if (modelType && modelType !== 'chat') {
+    // Anthropic-style lists label every entry with the generic object type 'model'.
+    if (modelType && modelType !== 'chat' && modelType !== 'model') {
       continue
     }
 
