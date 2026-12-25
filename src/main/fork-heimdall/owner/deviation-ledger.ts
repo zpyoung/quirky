@@ -24,7 +24,7 @@ import {
   resolveAvatarItemsWhere
 } from '../../avatar/avatar-offer'
 import { heimdallEscalationOfferInput, watcherHoldKey } from '../../avatar/avatar-offer-inputs'
-import { getQuestionEscalationsToResolve } from '../question-resolution'
+import { isWorkerQuestionOpen } from '../question-resolution'
 import type { RunnerLedgerStore } from '../runner-state'
 
 export { ownerDeviationEscalationId }
@@ -344,9 +344,7 @@ function offerOwnerEscalation(
       takesAnswer,
       workerAwaitsReply:
         deviation?.kind === 'worker-question' &&
-        getQuestionEscalationsToResolve(ledger, watcherId, deviation.messageId).some(
-          (transition) => transition.status === 'resolved'
-        )
+        isWorkerQuestionOpen(ledger, watcherId, deviation.messageId)
     }
   )
   resolveAvatarItemOlderThan(input.holdKey, sinceMs)

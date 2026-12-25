@@ -174,15 +174,17 @@ async function applyWorkingTreeToSnapshot(sourcePath: string, snapshotPath: stri
 }
 
 async function removeOwnedSnapshot(sourcePath: string, snapshotPath: string): Promise<void> {
-  await gitExecFileAsync(['worktree', 'remove', '--force', snapshotPath], {
-    cwd: sourcePath,
-    timeout: GIT_TIMEOUT_MS
-  }).catch(() => {})
+  const unregister = () =>
+    gitExecFileAsync(['worktree', 'remove', '--force', snapshotPath], {
+      cwd: sourcePath,
+      timeout: GIT_TIMEOUT_MS
+    }).catch(() => {})
+  await unregister()
   await rm(snapshotPath, { recursive: true, force: true }).catch(() => {})
-  await gitExecFileAsync(['worktree', 'prune'], {
-    cwd: sourcePath,
-    timeout: GIT_TIMEOUT_MS
-  }).catch(() => {})
+  // Git needs the parent folder to match a missing path under macOS's symlinked temp directory.
+  await mkdir(dirname(snapshotPath), { recursive: true, mode: 0o700 }).catch(() => {})
+  // Retry instead of `worktree prune`, which would also drop user worktrees on unplugged drives.
+  await unregister()
 }
 
 /** Cleans up isolated snapshot worktrees left behind by an interrupted host run. */

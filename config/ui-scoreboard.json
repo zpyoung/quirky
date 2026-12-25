@@ -1111,6 +1111,24 @@
       "artifacts": ["appearance-screenshots"]
     },
     {
+      "id": "evaluations-run-overview",
+      "sourceSha": "d2bf7e68c8ba31ef7568b924ebd11d67e0df90e6",
+      "runId": 51684641599,
+      "specs": ["tests/e2e/packaged-evaluations.spec.ts"],
+      "artifacts": ["appearance-screenshots"]
+    },
+    {
+      "id": "pipelines-revisions-and-run-form",
+      "sourceSha": "d2bf7e68c8ba31ef7568b924ebd11d67e0df90e6",
+      "runId": 51684641599,
+      "specs": [
+        "tests/e2e/packaged-pipelines.spec.ts",
+        "tests/e2e/pipeline-launch.spec.ts",
+        "tests/e2e/pipeline-approval-lifecycle.spec.ts"
+      ],
+      "artifacts": ["appearance-screenshots"]
+    },
+    {
       "id": "paired-loop-controls",
       "sourceSha": "ddafaa3822af77c26852c643c22127da2f81182f",
       "runId": 51684025100,

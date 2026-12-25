@@ -20,6 +20,7 @@ import { useDiffSectionModelLifecycle } from './use-diff-section-model-lifecycle
 import { hasLayoutBox } from '@/hooks/virtualized-hidden-row-measurement'
 import { DiffSectionSaveConflictBar } from './DiffSectionSaveConflictBar'
 import { useFileReviewComments } from './use-file-review-comments'
+import { withByteOrderMarkOf } from '../../../../shared/text/byte-order-mark'
 
 export function DiffSectionItem({
   section,
@@ -242,7 +243,7 @@ export function DiffSectionItem({
     const cleanupOriginalFindShortcut = installMonacoEditorFindShortcut(original)
     const cleanupModifiedFindShortcut = installMonacoEditorFindShortcut(modified)
     const modelContentSub = modified.onDidChangeModelContent(() => {
-      const current = modified.getValue()
+      const text = modified.getValue()
       setSections((prev) => {
         let changed = false
         const next = prev.map((s, i) => {
@@ -250,6 +251,7 @@ export function DiffSectionItem({
             return s
           }
 
+          const current = withByteOrderMarkOf(s.modifiedContent, text)
           const savedModifiedContent =
             s.diffResult?.kind === 'text' ? s.diffResult.modifiedContent : s.modifiedContent
           const dirty = current !== savedModifiedContent
