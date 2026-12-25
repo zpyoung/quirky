@@ -401,13 +401,14 @@ describe('Claude accepted message choices', () => {
 
     async function startedOn(
       options: Record<string, string>,
-      applied: { model: string; effort: string | null }
+      applied: { model: string; effort: string | null },
+      settingsEffort: string | null = 'high'
     ) {
       const claude = fakeClaude({
         initModel: applied.model,
         initModels: models,
         routes: { list_models: () => models },
-        settings: { applied, effective: { effortLevel: 'high' } }
+        settings: { applied, effective: { effortLevel: settingsEffort } }
       })
       const events: ClaudeStructuredSessionEvent[] = []
       const adapter = adapterFor(claude, {}, events)
@@ -452,6 +453,29 @@ describe('Claude accepted message choices', () => {
       expect(chat.connection.sent).toHaveLength(2)
     })
 
+    // The apps keep showing the effort a model pick dropped, and send it with the new model.
+    it.each([
+      ['launched with', { effort: 'xhigh' }, 'high'],
+      ['takes from its settings', {}, 'xhigh'],
+      ['takes from its environment', {}, null]
+    ])(
+      'admits a message carrying the effort the child %s to a model without that level',
+      async (_name, launched, settingsEffort) => {
+        const chat = await startedOn(
+          { model: 'fable', ...launched },
+          { model: 'claude-fable-5', effort: 'xhigh' },
+          settingsEffort
+        )
+        for (const id of ['switched', 'followup']) {
+          await expect(chat.send(id, { model: 'sonnet', effort: 'xhigh' })).resolves.toMatchObject({
+            state: 'admitted'
+          })
+        }
+        expect(chat.writes()).toEqual([{ subtype: 'set_model', params: { model: 'sonnet' } }])
+        expect(chat.connection.sent).toHaveLength(2)
+      }
+    )
+
     it('does not restore the configured effort on a model with no effort control', async () => {
       const chat = await startedOn({}, { model: 'claude-opus-5', effort: 'high' })
       await expect(chat.send('low', { model: 'opus', effort: 'low' })).resolves.toMatchObject({
@@ -472,7 +496,7 @@ describe('Claude accepted message choices', () => {
       expect(chat.writes()).toEqual([])
     })
 
-    it('still refuses a level the message names that its model lacks', async () => {
+    it('still refuses a level neither the child holds nor the message’s model offers', async () => {
       const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
       try {
         const chat = await startedOn(

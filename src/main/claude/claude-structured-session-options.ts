@@ -255,6 +255,15 @@ export function claudeResolvedCatalogListing(
   return listing ? { catalogListing: listing } : {}
 }
 
+/** The effort clients are shown, and so the one their messages carry back. */
+export function claudeShownEffort(session: ClaudeSession): string | undefined {
+  return (
+    session.options.get('effort') ??
+    session.reportedOptions.effort ??
+    session.appliedOptions?.effort
+  )
+}
+
 /** The options already held in memory, over `catalog`; asks the CLI nothing. The SDK answers
  *  `list_models` from initialize, so open passes that result without another round trip. */
 export function claudeStructuredSessionOptionsFrom(
@@ -271,10 +280,7 @@ export function claudeStructuredSessionOptionsFrom(
     ...row,
     resolvedModel: null
   }))
-  const effort =
-    session.options.get('effort') ??
-    session.reportedOptions.effort ??
-    session.appliedOptions?.effort
+  const effort = claudeShownEffort(session)
   let desiredFastMode = decodedFastMode(session)
   if (
     desiredFastMode === true &&

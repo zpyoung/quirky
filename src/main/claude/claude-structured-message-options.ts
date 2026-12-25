@@ -13,6 +13,7 @@ import { listedModels } from './claude-structured-model-catalog'
 import { setClaudeStructuredOption } from './claude-structured-options'
 import {
   claudeModelEffortLevels,
+  claudeShownEffort,
   readClaudeListedModels
 } from './claude-structured-session-options'
 import type { ClaudeSession } from './claude-structured-session-state'
@@ -28,6 +29,9 @@ export async function applyClaudeMessageOptions(
   signal?: AbortSignal
 ): Promise<void> {
   throwIfSignalAborted(signal)
+  // Read before the model write, which retires the applied effort a client may still carry.
+  const carriedEfforts = [claudeShownEffort(session), session.configuredDefaults?.effort]
+  const picksEffort = options.effort !== undefined && !carriedEfforts.includes(options.effort)
   const model = options.model ?? (await defaultModelForMessage(session, timeoutMs, signal))
   if (model && session.appliedInputOptions.get('model') !== model) {
     await waitForPromiseWithSignal(
@@ -41,7 +45,7 @@ export async function applyClaudeMessageOptions(
   if (effort) {
     if (
       session.appliedInputOptions.get('effort') !== effort &&
-      (await effortConcernsCurrentModel(session, options, effort, timeoutMs, signal))
+      (await effortConcernsCurrentModel(session, effort, picksEffort, timeoutMs, signal))
     ) {
       await waitForPromiseWithSignal(
         setClaudeStructuredOption(session, { key: 'effort', value: effort }, timeoutMs),
@@ -50,7 +54,7 @@ export async function applyClaudeMessageOptions(
     }
   } else {
     const held = session.options.get('effort')
-    if (held && (await effortConcernsCurrentModel(session, options, held, timeoutMs, signal))) {
+    if (held && (await effortConcernsCurrentModel(session, held, picksEffort, timeoutMs, signal))) {
       // Omission restores configuration; without its value a live control cannot clear the override.
       throw new AgentSessionOptionRejectedError('Claude did not report its configured effort')
     }
@@ -82,11 +86,12 @@ export async function applyClaudeMessageOptions(
 }
 
 /** False when a model switch left the effort behind: the model has no effort control, or lacks a
- *  level this message never named. A named level the model lacks still reaches the write's refusal. */
+ *  level this message did not pick (clients send back the one they were shown). A picked level the
+ *  model lacks still reaches the write's refusal. */
 async function effortConcernsCurrentModel(
   session: ClaudeSession,
-  options: AgentSessionExecutionOptions,
   effort: string,
+  picked: boolean,
   timeoutMs: number | undefined,
   signal?: AbortSignal
 ): Promise<boolean> {
@@ -96,7 +101,7 @@ async function effortConcernsCurrentModel(
   if (!levels) {
     return true
   }
-  return levels.has(effort) || (options.effort !== undefined && levels.size > 0)
+  return levels.has(effort) || (picked && levels.size > 0)
 }
 
 async function defaultModelForMessage(
