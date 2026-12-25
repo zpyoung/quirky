@@ -1,6 +1,7 @@
 import { agentPlanRelaxations } from '../../shared/fork-loops/loop-agent-plan-changes'
 import { loopLimitRelaxations } from '../../shared/fork-loops/loop-budget-changes'
 import type { LoopConfig, PauseReason } from '../../shared/fork-loops/loop-types'
+import type { LoopAgentPane } from './loop-adaptive-columns'
 import { isLoopsOwnAgent, type LoopCaller } from './loop-caller'
 import { LoopStoreError, type StoredLoop } from './loop-database'
 import type { LoopDriverRuntime } from './loop-driver-types'
@@ -18,6 +19,8 @@ type LoopLimitGuardArgs = {
   loop: StoredLoop
   /** Absent for the host's own calls. */
   caller: LoopCaller | undefined
+  /** The panes of this loop's race workers, which are its own agents too. */
+  raceWorkers?: readonly LoopAgentPane[]
   runtime: Pick<LoopDriverRuntime, 'getTerminalPtyIdForHandle' | 'getTerminalHandleForPaneKey'>
 }
 
@@ -26,8 +29,13 @@ function refuse(message: string): never {
 }
 
 /** Approvals and accepted usage always need someone other than an agent the loop started. */
-export function assertNotOwnAgent({ loop, caller, runtime }: LoopLimitGuardArgs): void {
-  if (caller && isLoopsOwnAgent(caller, loop, runtime)) {
+export function assertNotOwnAgent({
+  loop,
+  caller,
+  raceWorkers,
+  runtime
+}: LoopLimitGuardArgs): void {
+  if (caller && isLoopsOwnAgent(caller, loop, runtime, raceWorkers)) {
     refuse(OWN_AGENT_REFUSED)
   }
 }

@@ -1771,6 +1771,22 @@ unrecorded. `@quirky/plugin-sdk/objective-comparison-fixtures` exports data-only
 selection cases. Run them in each consumer. The Evaluations plugin
 checks its experiment plans and verdicts with this comparison, but nothing in the app starts one yet.
 
+### Attempts that ran side by side
+
+`@quirky/plugin-sdk/parallel-attempt-fixtures` holds the rules for several workers on one goal as data.
+Each engine keeps its own code and runs these cases against it.
+
+- `PARALLEL_ATTEMPT_FIXTURES`: what the attempts came to. Equal files count once, and the lowest lane is
+  the original. Files that arrive after their wave closed, or from work nobody saw end, never join, but
+  what they cost still counts. No check changes a frozen set. A later wave builds only on a verified
+  result. At most one eligible result is ever applied.
+- `MATCHED_RUN_FIXTURES`: whether parallel or one-at-a-time work did better. The answer is
+  `inconclusive` unless both had the same start, objective, machine, workers and shares, and known costs
+  within a tenth of each other. One pair is one observation, so don't derive a default from it.
+
+The loop rules that run them are `src/shared/fork-loops/loop-race-results.ts` and
+`loop-race-comparison.ts`. Loops can't race approaches yet.
+
 ## Shared budget reservations
 
 `@quirky/plugin-sdk/budget-reservations` holds the rules for spending against a cap: reserve first,

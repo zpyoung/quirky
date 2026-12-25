@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import type { LoopConfig } from '../../shared/fork-loops/loop-types'
+import type { LoopAgentPane } from './loop-adaptive-columns'
 import type { LoopCaller } from './loop-caller'
 import {
   createChangeWorld,
@@ -35,10 +36,14 @@ function reviewed(world: ChangeWorld): LoopCriticStore {
   return reviews
 }
 
-function resume(world: ChangeWorld, caller: LoopCaller | undefined): void {
+function resume(
+  world: ChangeWorld,
+  caller: LoopCaller | undefined,
+  raceWorkers: readonly LoopAgentPane[] = []
+): void {
   const { loops, agents } = world.host
   settleByResuming(
-    { loop: world.row(), caller, runtime: {} },
+    { loop: world.row(), caller, raceWorkers, runtime: {} },
     { loops, agents, reviews: reviewed(world) }
   )
 }
@@ -60,6 +65,14 @@ describe('settleByResuming', () => {
   ])('gives %s no new review rounds and no second try', async (_name, caller) => {
     const world = await worldAfterFailedStart('critic-rounds-used')
     resume(world, caller)
+    expect(world.row().criticReviewedThrough).toBe(0)
+    expect(world.host.agents.failedStarts('loop-1')).toHaveLength(1)
+  })
+
+  it('takes the agent of a race worker for one of its own', async () => {
+    const world = await worldAfterFailedStart('critic-rounds-used')
+    const caller: LoopCaller = { kind: 'local-cli', paneKey: 'tab-8:b', terminalHandle: null }
+    resume(world, caller, [{ paneKey: 'tab-8:b', ptyId: 'pty-8' }])
     expect(world.row().criticReviewedThrough).toBe(0)
     expect(world.host.agents.failedStarts('loop-1')).toHaveLength(1)
   })

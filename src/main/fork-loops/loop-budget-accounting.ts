@@ -12,11 +12,12 @@ import {
   type LoopBudgetReport,
   type LoopBudgetSummary
 } from '../../shared/fork-loops/loop-budget-report'
+import { MICROS_PER_DOLLAR } from '../../shared/fork-loops/loop-budget-terms'
 import type { StoredLoop } from './loop-database'
 import { isFree, isUnmeasured } from './loop-budget-records'
 import {
   holdsRequiredTime,
-  lastSentWorker,
+  lastSentWorkers,
   wasSent,
   type AttemptSlot
 } from './loop-budget-requests'
@@ -62,6 +63,22 @@ export function attemptCost(
     : { micros: spentMicros, quality, operationIds }
 }
 
+/** What one operation has cost and still holds. An operation nobody measured has no cost, not zero. */
+export function operationCost(
+  state: BudgetState,
+  opId: string
+): { usd: number | null; heldUsd: number | null; quality: BudgetQuality | 'none' } {
+  const record = state.operations[opId]
+  const totals = record ? totalsOf(state, [record]) : null
+  const toUsd = (micros: number | null | undefined) =>
+    micros === null || micros === undefined ? null : micros / MICROS_PER_DOLLAR
+  return {
+    usd: record && !wasSent(record) ? 0 : toUsd(totals?.spentMicros),
+    heldUsd: toUsd(totals?.heldMicros),
+    quality: totals?.quality ?? 'none'
+  }
+}
+
 /** How long an attempt's agent turn was active; null while nobody has measured it, or ever paid. */
 export function attemptActiveMs(
   { state, operations }: Pick<LoopBudgetRead, 'state' | 'operations'>,
@@ -80,12 +97,13 @@ export function attemptActiveMs(
 
 /**
  * Agent sessions whose total may still rise for the operation that used them last: work whose
- * usage is incomplete, and the newest turn, which a scan may have read before all of it was logged.
+ * usage is incomplete, and the newest turn or race, which a scan may have read before all of it was
+ * logged.
  */
 export function usageSources(
   state: BudgetState
 ): { opId: string; sourceKey: string; isMeasured: boolean }[] {
-  const newest = lastSentWorker(state)
+  const newest = lastSentWorkers(state)
   return Object.entries(state.sources).flatMap(([sourceKey, { opId }]) => {
     const record = state.operations[opId]
     if (!record || sourceKey.startsWith(CALL_SOURCE)) {
@@ -93,7 +111,9 @@ export function usageSources(
     }
     const isMeasured = !isUnmeasured(record, 'costMicros')
     const isOpen = !isMeasured && (record.state === 'uncertain' || record.assumed !== null)
-    return isOpen || (isMeasured && record === newest) ? [{ opId, sourceKey, isMeasured }] : []
+    return isOpen || (isMeasured && newest.includes(record))
+      ? [{ opId, sourceKey, isMeasured }]
+      : []
   })
 }
 

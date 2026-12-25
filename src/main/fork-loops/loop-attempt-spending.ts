@@ -19,6 +19,7 @@ import type {
 import type { StoredLoop } from './loop-database'
 import type { LoopDriverDeps } from './loop-driver-types'
 import { readAgentActivity } from './loop-pane-activity'
+import { raceIdOf } from './loop-race-requests'
 import { sessionCostOf } from './loop-usage'
 import type { ProviderSessionCost } from '../usage/provider-session-cost'
 
@@ -50,7 +51,8 @@ export type TurnEnding = 'over' | 'aborted' | 'unconfirmed' | 'still-running'
 
 export type AttemptTime = { activeMs: number | null; externalWaitMs: number }
 
-function sourceKeyOf(agent: TuiAgent, sessionId: string): string {
+/** How the ledger names a session, for each agent of the loop and for a race worker alike. */
+export function sourceKeyOf(agent: TuiAgent, sessionId: string): string {
   return `${agent}:${sessionId}`
 }
 
@@ -60,24 +62,31 @@ function actingAgentOf(loop: StoredLoop, agents: LoopDriverDeps['agents']): TuiA
 
 /** Reads a session's total by its source key, also once the loop has stopped using it. */
 export function sessionReaderOf(
-  deps: Pick<LoopDriverDeps, 'tools' | 'runtime' | 'inputAttribution' | 'agents'>
+  deps: Pick<LoopDriverDeps, 'tools' | 'runtime' | 'inputAttribution' | 'agents' | 'raceWorker'>
 ): LoopSessionReader {
-  return async ({ sourceKey, loop }) => {
+  return async ({ opId, sourceKey, loop }) => {
+    // a race worker ran elsewhere, so the loop's own agents and pane say nothing about it
+    const worker = raceIdOf(opId) === null ? undefined : (deps.raceWorker?.(opId) ?? null)
+    if (worker === null) {
+      return null
+    }
     const acting = actingAgentOf(loop, deps.agents)
-    const agent = [
-      acting,
-      ...(deps.agents?.sessions(loop.id).map(({ binding }) => binding.agent) ?? [])
-    ].find((candidate) => sourceKey.startsWith(sourceKeyOf(candidate, '')))
+    const ran = worker
+      ? [worker.agent]
+      : [acting, ...(deps.agents?.sessions(loop.id).map(({ binding }) => binding.agent) ?? [])]
+    const agent = ran.find((candidate) => sourceKey.startsWith(sourceKeyOf(candidate, '')))
     if (agent === undefined || !deps.tools.readSessionUsage) {
       return null
     }
     const totals = await deps.tools.readSessionUsage(
       sourceKey.slice(sourceKeyOf(agent, '').length),
-      loop.worktreeId,
+      (worker ?? loop).worktreeId,
       agent
     )
     // a replaced agent was seen to end, and a dialog in the pane holds a turn that is not over
-    const isFinal = agent !== acting || readAgentActivity(deps, loop.paneKey) === 'idle'
+    const isFinal = worker
+      ? worker.isOver
+      : agent !== acting || readAgentActivity(deps, loop.paneKey) === 'idle'
     return totals && { ...sessionCostOf(totals), isFinal }
   }
 }

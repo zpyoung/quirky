@@ -72,7 +72,13 @@ export function decisionBasis(input: AdaptiveDecisionInput): LoopDecisionBasis {
   const { adaptive, history, latest, queue } = input
   const last = history.at(-1)
   // older builds parse this strictly, and no decision here reads any of these settings
-  const { checkpoints: _checkpoints, budget: _budget, agents: _agents, ...loop } = input.loop
+  const {
+    checkpoints: _checkpoints,
+    budget: _budget,
+    agents: _agents,
+    race: _race,
+    ...loop
+  } = input.loop
   return {
     loop,
     state: input.state,

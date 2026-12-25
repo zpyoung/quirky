@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import type { ComparisonReason } from '../../packages/plugin-sdk/objective-comparison'
 import { OBJECTIVE_COMPARISON_FIXTURES } from '../../packages/plugin-sdk/objective-comparison-fixtures'
 import {
+  raceMetrics,
   reviseObjective,
   type AdaptiveLoopConfig,
   type HardConstraint,
@@ -509,4 +510,93 @@ it('compares the results of separate workers alike, in any order', () => {
     'worker-a:checkpoint:4': 'dominated'
   })
   expect(standing(candidates.toReversed())).toEqual(standing(candidates))
+})
+
+describe('the results of a race on a goal of checks', () => {
+  const ids = ['tests', 'lint', 'types']
+  const adaptive: AdaptiveLoopConfig = {
+    version: 1,
+    evidenceScope: 'loop',
+    objective: {
+      kind: 'complete',
+      signals: [...ids, 'optional'].map((id) => ({
+        id,
+        required: id !== 'optional',
+        runWhen: 'every-iteration',
+        probe: { kind: 'command', command: id, timeoutSeconds: 60 }
+      }))
+    }
+  }
+  /** Each row lists the checks that pass, or null for one nobody could run. */
+  function race(...rows: Record<string, boolean | null>[]) {
+    const objective = reviseObjective(null, adaptive, 0)
+    const rules = resultRules(adaptive, objective, 'mac', raceMetrics(adaptive.objective))
+    if (!rules) {
+      throw new Error('the goal has nothing to compare')
+    }
+    const candidates = rows.map((passes, index) => {
+      const readings = Object.fromEntries(
+        Object.entries(passes).map(([id, isPassed]) => [
+          id,
+          isPassed === null ? 'timed out' : [isPassed ? 1 : 0]
+        ])
+      )
+      const taken = row(index + 1, readings)
+      const metrics = Object.fromEntries(
+        Object.entries(taken.measures?.metrics ?? {}).map(([id, metric]) => [
+          id,
+          { ...metric, unit: 'pass' }
+        ])
+      )
+      const measures = taken.measures && { ...taken.measures, metrics }
+      return checkpointCandidate(rules, { ...taken, measures }, objective)
+    })
+    return compareResults(rules, candidates, { chosenId: null, incumbentId: 'checkpoint:1' })
+  }
+  const start = { tests: false, lint: true, types: false }
+
+  it('selects a result that passes more and breaks nothing', () => {
+    const { selection } = race(start, { tests: true, lint: true, types: false })
+    expect(selection).toMatchObject({ kind: 'selected', id: 'checkpoint:2' })
+  })
+
+  it('asks when a result fixes two checks and breaks a third', () => {
+    const { selection } = race(start, { tests: true, lint: false, types: true })
+    expect(selection).toMatchObject({ kind: 'ask', options: ['checkpoint:1', 'checkpoint:2'] })
+  })
+
+  it('selects one of two results that pass everything, without a question', () => {
+    const all = { tests: true, lint: true, types: true }
+    const { selection, report } = race(start, all, { ...all, optional: false })
+    expect(selection).toMatchObject({ kind: 'selected', reason: 'equivalent' })
+    expect(report.rows.map(({ standing }) => standing)).toEqual([
+      'dominated',
+      'frontier',
+      'frontier'
+    ])
+  })
+
+  it('never offers a result with a required check nobody could run', () => {
+    const { report } = race(start, { tests: true, lint: true, types: null })
+    expect(report.rows[1]?.selectable).toBe(false)
+  })
+})
+
+it('compares a plain number in a race, although a loop compares only trade-offs', () => {
+  const adaptive = goal({ tradeoffs: undefined })
+  const objective = reviseObjective(null, adaptive, 0)
+  expect(resultRules(adaptive, objective, 'mac')).toBeNull()
+  const rules = resultRules(adaptive, objective, 'mac', raceMetrics(adaptive.objective))
+  if (!rules) {
+    throw new Error('the goal has nothing to compare')
+  }
+  const candidates = [80, 80.5, 90].map((score, index) =>
+    checkpointCandidate(rules, row(index + 1, { metric: twice(score) }), objective)
+  )
+  const picks = { chosenId: null, incumbentId: 'checkpoint:1' }
+  expect(compareResults(rules, candidates, picks).selection).toMatchObject({ id: 'checkpoint:3' })
+  // half a point is less than the smallest change that counts
+  expect(compareResults(rules, candidates.slice(0, 2), picks).selection).toMatchObject({
+    id: 'checkpoint:1'
+  })
 })

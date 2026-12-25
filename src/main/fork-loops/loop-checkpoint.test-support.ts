@@ -315,6 +315,7 @@ export function createCheckpointHarness(options: {
     profile,
     agents,
     evidence: tools,
+    targets,
     recording,
     ownerDecisions,
     service,

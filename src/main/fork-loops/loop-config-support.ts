@@ -3,6 +3,8 @@ import {
   LOOP_BUDGET_SETUP_PROBLEM_TEXT,
   loopBudgetSetupProblem
 } from '../../shared/fork-loops/loop-budget-setup'
+import { RACE_NEEDS_ADAPTIVE } from '../../shared/fork-loops/loop-race-config'
+import { raceRefusalText, raceSettingsRefusal } from '../../shared/fork-loops/loop-race-eligibility'
 import {
   RUBRIC_SETUP_PROBLEM_TEXT,
   rubricSetupProblem
@@ -17,6 +19,7 @@ import {
   type LoopConfig,
   type LoopCreateInput
 } from '../../shared/fork-loops/loop-types'
+import { structuralValuesEqual } from '../../shared/structural-value-equality'
 import { LoopStoreError, type StoredLoop } from './loop-database'
 import type { LoopDriverDeps, LoopDriverRuntime } from './loop-driver-types'
 import { isLoopEvaluatorAvailable } from './loop-evaluator'
@@ -37,7 +40,7 @@ export function assertLoopSupported(
     driverDeps,
     runtime
   }: {
-    driverDeps: Pick<LoopDriverDeps, 'ledger' | 'meterFor' | 'checkpoints'>
+    driverDeps: Pick<LoopDriverDeps, 'ledger' | 'meterFor' | 'checkpoints' | 'raceWorker'>
     runtime: Pick<LoopDriverRuntime, 'closeTerminalTab' | 'sendTerminal'>
   },
   stored?: LoopConfig
@@ -51,6 +54,19 @@ export function assertLoopSupported(
   // nothing here reads the plan yet, so accepting it would promise a critic that never runs
   if (config.agents) {
     refuse("This host can't change approach, use other agents or run a critic yet")
+  }
+  if (config.race && !config.adaptive) {
+    refuse(RACE_NEEDS_ADAPTIVE)
+  }
+  // a newer build may have saved it, and an edit of anything else must still work
+  if (config.race && !structuralValuesEqual(config.race, stored?.race)) {
+    if (!driverDeps.raceWorker) {
+      refuse('This host does not race approaches')
+    }
+    const raceProblem = raceSettingsRefusal(config)
+    if (raceProblem) {
+      refuse(raceRefusalText(raceProblem))
+    }
   }
   if (config.checkpoints && !driverDeps.checkpoints) {
     throw new LoopStoreError(

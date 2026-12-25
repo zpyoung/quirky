@@ -1,0 +1,353 @@
+import { randomUUID } from 'node:crypto'
+import type { LoopRaceView, RaceBinding } from '../../shared/fork-loops/loop-race'
+import { LoopRaceConfigSchema, type LoopRaceConfig } from '../../shared/fork-loops/loop-race-config'
+import { structuralValuesEqual } from '../../shared/structural-value-equality'
+import { errorMessage } from './loop-agent-session'
+import type { LoopCheckpoints } from './loop-checkpoints'
+import { LoopStoreError, type StoredLoop } from './loop-database'
+import type { LoopRaceWorkerSession } from './loop-driver-types'
+import {
+  RaceResultApplier,
+  type RaceApplicationDeps,
+  type RaceChoice
+} from './loop-race-application'
+import { isRaceOpen, isRaceWaiting, type StoredRace } from './loop-race-records'
+import { RaceRecovery } from './loop-race-recovery'
+import { RaceRun, type RaceControl, type RaceRunnerDeps } from './loop-race-runner'
+import { RaceRefusedError, raceRefusalFor, type RaceRequest } from './loop-race-start'
+import { LoopRaceMovedOnError } from './loop-race-store'
+import { contentsKey, contentsNow } from './loop-race-tree'
+import { raceView } from './loop-race-view'
+import { isEnded } from './loop-store'
+
+const MINUTE_MS = 60_000
+const RESTARTED = 'Quirky restarted during the race. Nothing was applied.'
+const STOPPED = 'The race was stopped. Nothing was applied.'
+const LOOP_ENDED = 'The loop ended during the race. Nothing was applied.'
+
+export type LoopRacesDeps = Omit<RaceRunnerDeps, 'applier' | 'checkpoints' | 'checkpointStore'> &
+  Pick<RaceApplicationDeps, 'restores'> & {
+    checkpoints: Pick<LoopCheckpoints, 'recordRaceFiles' | 'referenceTo' | 'releaseUnwanted'>
+    checkpointStore: RaceRunnerDeps['checkpointStore'] & RaceApplicationDeps['checkpointStore']
+  }
+
+/** Everything the host does with races: start, drive, answer, recover and show them. */
+export class LoopRaces {
+  private readonly driven = new Set<string>()
+  /** Asked for or resumed here and not driven yet, so nothing of theirs was left behind. */
+  private readonly ready = new Set<string>()
+  private readonly recovering = new Map<string, Promise<void>>()
+  private readonly applier: RaceResultApplier
+  private readonly recovery: RaceRecovery
+
+  constructor(private readonly deps: LoopRacesDeps) {
+    this.applier = new RaceResultApplier(deps)
+    this.recovery = new RaceRecovery({ ...deps, applier: this.applier })
+  }
+
+  /** Stores a request, or refuses it before anything is created or held. */
+  async request(
+    loopId: string,
+    request: Omit<RaceRequest, 'raceId'> & { waves?: LoopRaceConfig['waves'] }
+  ): Promise<StoredRace> {
+    const { waves, ...asked } = request
+    const loop = this.loop(loopId)
+    const first = asked.compareWith === null ? null : this.deps.store.get(asked.compareWith)
+    const base = first?.loopId === loopId ? first.config : loop.config.race
+    const changed = LoopRaceConfigSchema.safeParse({ ...base, ...(waves && { waves }) })
+    if (base && !changed.success) {
+      throw new RaceRefusedError({ code: 'comparison-waves', detail: null })
+    }
+    const config = base && changed.data
+    const raceId = randomUUID()
+    const refusal = await raceRefusalFor(this.deps, loop, config, { ...asked, raceId })
+    if (refusal || !config) {
+      throw new RaceRefusedError(refusal ?? { code: 'not-set-up', detail: null })
+    }
+    const race = this.deps.store.atomically(() => {
+      // the facts took a while to gather, and the loop may have ended or changed since
+      const { state, revisions } = this.loop(loopId)
+      if (isEnded(state)) {
+        throw new RaceRefusedError({ code: 'loop-ended', detail: null })
+      }
+      if (!structuralValuesEqual(revisions, loop.revisions)) {
+        throw new RaceRefusedError({ code: 'stale-revision', detail: null })
+      }
+      return this.deps.store.create(loopId, {
+        id: raceId,
+        config,
+        purpose: asked.purpose,
+        trigger: asked.trigger,
+        compareWith: asked.compareWith
+      })
+    })
+    this.ready.add(raceId)
+    this.deps.changed(loopId)
+    return race
+  }
+
+  /**
+   * Starts a race for a loop whose own measurements show that it stalled. Null when its settings
+   * allow no more, when it can't race now, or when the last race came to nothing from these files.
+   */
+  async raceOnStall(loopId: string): Promise<StoredRace | null> {
+    const { store, tools } = this.deps
+    const { config, worktreeId } = this.loop(loopId)
+    const earlier = store.list(loopId).filter(({ purpose }) => purpose === 'apply')
+    if (!config.race?.onStall || earlier.length >= config.race.maxRaces) {
+      return null
+    }
+    const last = earlier.at(-1)
+    if (last?.start && last.state !== 'applied') {
+      const { workspace } = await this.deps.targets(worktreeId)
+      const now = await contentsNow(workspace, tools, config.checkpoints?.outputs ?? [])
+      if (!now || contentsKey(now) === contentsKey(last.start.contents)) {
+        return null
+      }
+    }
+    return this.request(loopId, {
+      purpose: 'apply',
+      trigger: 'stall',
+      compareWith: null,
+      seen: null
+    }).catch((error: unknown) => {
+      if (error instanceof RaceRefusedError) {
+        return null
+      }
+      throw error
+    })
+  }
+
+  /**
+   * Drives a race until it ends or needs a person. However this returns or throws, no agent of the
+   * race runs any more unless a worker says so, and no worktree is left without a reason.
+   */
+  async run(raceId: string, control: RaceControl): Promise<StoredRace> {
+    const { store } = this.deps
+    const { loopId } = store.require(raceId)
+    return this.exclusively(raceId, async () => {
+      this.ready.delete(raceId)
+      let failure: { error: unknown } | null = null
+      try {
+        await new RaceRun({ ...this.deps, applier: this.applier }, raceId, control).run()
+      } catch (error) {
+        failure = error instanceof LoopRaceMovedOnError ? null : { error }
+      }
+      const isOver = control.signal.aborted && control.isOver()
+      if (isOver || failure || !isRaceWaiting(store.require(raceId))) {
+        const hasWorkers = store.workers(raceId).length > 0
+        await this.recovery.settle(this.loop(loopId), raceId, {
+          end: isOver ? 'cancelled' : failure && !hasWorkers ? 'failed' : null,
+          reason: isOver
+            ? STOPPED
+            : failure
+              ? `The race broke off: ${errorMessage(failure.error)}`
+              : RESTARTED
+        })
+      }
+      await this.tidy(loopId, raceId)
+      if (failure) {
+        throw failure.error
+      }
+      return store.require(raceId)
+    })
+  }
+
+  /** Finishes what an earlier process left behind. Call before the loop may run again. */
+  async recover(loopId: string): Promise<void> {
+    const { store } = this.deps
+    for (const race of store.list(loopId)) {
+      const { id } = race
+      const running = this.recovering.get(id)
+      if (running) {
+        await running
+        continue
+      }
+      const isReady = this.ready.has(id) && isRaceOpen(race)
+      const isTidy = store
+        .workspaces(id)
+        .every(({ state }) => state === 'removed' || state === 'kept')
+      if (this.driven.has(id) || isReady || (isTidy && !isRaceOpen(race))) {
+        continue
+      }
+      const recovery = this.exclusively(id, async () => {
+        const loop = this.loop(loopId)
+        const isOver = isEnded(loop.state)
+        await this.recovery.settle(loop, id, {
+          end: isOver ? 'cancelled' : null,
+          reason: isOver ? LOOP_ENDED : RESTARTED
+        })
+        await this.tidy(loopId, id)
+      })
+      this.recovering.set(id, recovery)
+      try {
+        await recovery
+      } finally {
+        this.recovering.delete(id)
+      }
+    }
+  }
+
+  /** Applies files of a result that the race left to a person. */
+  async apply(raceId: string, revision: number, choice: RaceChoice): Promise<StoredRace> {
+    return this.answer(this.unchanged(raceId, revision, isRaceWaiting), (race) =>
+      this.applier.applyChosen(race, choice)
+    )
+  }
+
+  /** Ends a race that nobody drives and leaves the loop's files as they are. */
+  async end(raceId: string, revision: number, how: 'kept' | 'cancelled'): Promise<StoredRace> {
+    const reason = how === 'kept' ? 'The files were kept as they are.' : STOPPED
+    const race = this.unchanged(raceId, revision, (now) => this.isIdle(now))
+    return this.answer(race, async () => {
+      this.deps.store.move(race, how, { reason })
+    })
+  }
+
+  /** Checks what an interrupted race had already saved. `run` does the rest; no worker starts. */
+  checkSaved(raceId: string, revision: number): StoredRace {
+    const { store, now } = this.deps
+    const race = this.unchanged(raceId, revision, isRaceWaiting)
+    const hasResults = store
+      .workers(raceId)
+      .some(({ state }) => state === 'submitted' || state === 'checked')
+    if (race.state !== 'interrupted' || !race.startMeasured || !hasResults) {
+      throw new LoopStoreError('loop_invalid_transition', 'This race has no saved results to check')
+    }
+    const checking = store.move(race, 'checking', {
+      reason: null,
+      deadlineAt: now() + race.config.wallMinutes * MINUTE_MS
+    })
+    this.ready.add(raceId)
+    return checking
+  }
+
+  /**
+   * Ends a race that waits for a person or for the loop's next boundary, without its cleanup, so a
+   * stop or a pause can store it with its own writes. Call `recover` afterwards. A race that is
+   * driven ends through its signal instead.
+   */
+  cancelIdle(loopId: string, reason = STOPPED): boolean {
+    const race = this.deps.store.openRace(loopId)
+    if (!race || !this.isIdle(race)) {
+      return false
+    }
+    this.deps.store.move(race, 'cancelled', { reason })
+    return true
+  }
+
+  openRace(loopId: string): StoredRace | null {
+    return this.deps.store.openRace(loopId)
+  }
+
+  /** Which agent ran under a hold, for whoever reads its usage later. */
+  worker(opId: string): LoopRaceWorkerSession | null {
+    const worker = this.deps.store.workerByOp(opId)
+    return worker?.ran
+      ? {
+          agent: worker.ran.agent,
+          worktreeId: worker.ran.worktreeId,
+          isOver: worker.endedAt !== null && worker.state !== 'unknown-end'
+        }
+      : null
+  }
+
+  /** Panes of workers, ended ones too: a kept worktree may still have its agent. */
+  panesOf(loopId: string): Pick<RaceBinding, 'paneKey' | 'ptyId'>[] {
+    const { store } = this.deps
+    return store
+      .list(loopId)
+      .flatMap(({ id }) => store.workers(id))
+      .flatMap(({ ran }) => (ran ? [{ paneKey: ran.paneKey, ptyId: ran.ptyId }] : []))
+  }
+
+  /** Newest first. */
+  views(loopId: string, limit: number): LoopRaceView[] {
+    const { store, ledger, now } = this.deps
+    const { state } = ledger.read(this.loop(loopId))
+    return store
+      .list(loopId)
+      .slice(-limit)
+      .toReversed()
+      .map((race) => {
+        const first = race.compareWith === null ? null : store.get(race.compareWith)
+        return raceView(
+          race,
+          { workers: store.workers(race.id), workspaces: store.workspaces(race.id) },
+          first && { race: first, workers: store.workers(first.id) },
+          state,
+          now()
+        )
+      })
+  }
+
+  private async answer(
+    race: StoredRace,
+    act: (race: StoredRace) => Promise<void>
+  ): Promise<StoredRace> {
+    const { id: raceId } = race
+    return this.exclusively(raceId, async () => {
+      try {
+        await act(race)
+      } catch (error) {
+        const now = this.deps.store.require(raceId)
+        if (now.state === 'applying') {
+          await this.applier.recover(now, `Nothing was applied: ${errorMessage(error)}`)
+        }
+        throw error
+      } finally {
+        await this.tidy(race.loopId, raceId)
+      }
+      return this.deps.store.require(raceId)
+    })
+  }
+
+  /** Open, with every worker at rest and nobody driving it. */
+  private isIdle(race: StoredRace): boolean {
+    const isReady = this.ready.has(race.id) && isRaceOpen(race)
+    return (isRaceWaiting(race) || isReady) && !this.driven.has(race.id)
+  }
+
+  private unchanged(
+    raceId: string,
+    revision: number,
+    isAllowed: (race: StoredRace) => boolean
+  ): StoredRace {
+    const race = this.deps.store.require(raceId)
+    if (!isAllowed(race) || race.revision !== revision || this.driven.has(raceId)) {
+      throw new LoopStoreError(
+        'loop_invalid_transition',
+        'The race has changed since you looked. Check it and try again.'
+      )
+    }
+    return race
+  }
+
+  private async tidy(loopId: string, raceId: string): Promise<void> {
+    await this.recovery.tidy(this.loop(loopId), raceId)
+    if (!isRaceOpen(this.deps.store.require(raceId))) {
+      await this.deps.checkpoints.releaseUnwanted(loopId)
+    }
+    this.deps.changed(loopId)
+  }
+
+  private async exclusively<T>(raceId: string, task: () => Promise<T>): Promise<T> {
+    if (this.driven.has(raceId)) {
+      throw new LoopStoreError('loop_invalid_transition', 'This race is already at work')
+    }
+    this.driven.add(raceId)
+    try {
+      return await task()
+    } finally {
+      this.driven.delete(raceId)
+    }
+  }
+
+  private loop(loopId: string): StoredLoop {
+    const loop = this.deps.loops.getLoop(loopId)
+    if (!loop) {
+      throw new LoopStoreError('loop_not_found', `Loop ${loopId} not found`)
+    }
+    return loop
+  }
+}

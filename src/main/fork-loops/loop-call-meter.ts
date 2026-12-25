@@ -33,7 +33,12 @@ export type LoopCallMeter = {
 }
 
 /** One measuring round. `verify` and `confirm` may use what was kept back for final checks. */
-export type LoopCallRound = { loopId: string; reason: ObservationReason }
+export type LoopCallRound = {
+  loopId: string
+  reason: ObservationReason
+  /** The agent turn whose files are checked; by default the newest one in the loop's workspace. */
+  verifies?: string
+}
 
 /** For loops without a budget ledger. */
 export const UNMETERED_CALLS: LoopCallMeter = {

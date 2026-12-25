@@ -17,3 +17,8 @@ export const LOOPS_TRADEOFFS_RUNTIME_CAPABILITY = 'loops.tradeoffs.v1' as const
 export const LOOPS_AGENTS_RUNTIME_CAPABILITY = 'loops.agents.v1' as const
 /** Also accepts what hands work to another agent: a pool, `rotateEvery` and `other-agents`. */
 export const LOOPS_AGENT_ROTATION_RUNTIME_CAPABILITY = 'loops.agent-rotation.v1' as const
+/**
+ * Accepts `config.race`. No host publishes it until it can also run a race, and an older host
+ * rejects the key.
+ */
+export const LOOPS_RACES_RUNTIME_CAPABILITY = 'loops.races.v1' as const

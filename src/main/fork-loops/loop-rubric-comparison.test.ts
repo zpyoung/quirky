@@ -113,7 +113,8 @@ const ITERATION: StoredIteration = {
   protectedPathHits: [],
   checkpointCommit: null,
   error: null,
-  queueClaim: null
+  queueClaim: null,
+  agentSession: null
 }
 
 const improving = (comparison: LoopRubric = RUBRIC): Partial<LoopConfig> => ({

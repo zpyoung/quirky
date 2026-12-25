@@ -44,7 +44,8 @@ const ITERATION: StoredIteration = {
   protectedPathHits: [],
   checkpointCommit: null,
   error: null,
-  queueClaim: null
+  queueClaim: null,
+  agentSession: null
 }
 
 function setup(cli: LoopEvaluatorCli, options: Parameters<typeof createHarness>[0] = {}) {

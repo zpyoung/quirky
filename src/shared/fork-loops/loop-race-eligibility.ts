@@ -1,0 +1,242 @@
+import { COMPARISON_METRIC_LIMIT } from '../../packages/plugin-sdk/objective-comparison'
+import type { SetupRunPolicy } from '../quirky-yaml-hook-types'
+import { raceMetrics } from './adaptive-objective'
+import type { LoopBudgetRefusal } from './loop-budget-allocation'
+import type { LoopExternalEffect } from './loop-checkpoint'
+import { hasRubric } from './loop-config-capabilities'
+import type { LoopConfig, LoopState } from './loop-types'
+
+export type RaceRefusalCode =
+  | 'not-set-up'
+  | 'standard-loop'
+  | 'maintain-goal'
+  | 'goal-needs-words'
+  | 'rubric-goal'
+  | 'loop-ended'
+  | 'too-many-signals'
+  | 'folder-workspace'
+  | 'remote-host'
+  | 'no-commit'
+  | 'nested-folder'
+  | 'submodules'
+  | 'setup-policy-ask'
+  | 'start-not-saved'
+  | 'outside-effects'
+  | 'concurrency'
+  | 'share-missing'
+  | 'time-too-short'
+  | 'no-room'
+  | 'iterations'
+  | 'agent-not-eligible'
+  | 'race-open'
+  | 'stale-revision'
+  | 'not-comparable'
+  | 'comparison-applies'
+  | 'comparison-waves'
+  /** Known only after one check worktree was made, so nothing here answers it. */
+  | 'start-unmeasurable'
+
+export type RaceRefusal = {
+  code: RaceRefusalCode
+  /** The part of the message that varies: a number, files, an agent or a reason. */
+  detail: string | null
+}
+
+type RaceSettings = Pick<LoopConfig, 'adaptive' | 'budget' | 'caps' | 'race'>
+
+const refuse = (code: RaceRefusalCode, detail: string | null = null): RaceRefusal => ({
+  code,
+  detail
+})
+
+/** Why these settings can never race, whatever the workspace is like. */
+export function raceSettingsRefusal({
+  adaptive,
+  budget,
+  caps,
+  race
+}: RaceSettings): RaceRefusal | null {
+  if (!adaptive) {
+    return refuse('standard-loop')
+  }
+  if (!race) {
+    return refuse('not-set-up')
+  }
+  const { objective } = adaptive
+  if (objective.kind === 'maintain') {
+    return refuse('maintain-goal')
+  }
+  if (
+    objective.kind === 'complete' &&
+    objective.signals.some(({ probe }) => probe.kind === 'evaluator')
+  ) {
+    return refuse('goal-needs-words')
+  }
+  if (hasRubric(adaptive)) {
+    return refuse('rubric-goal')
+  }
+  if (raceMetrics(objective).length > COMPARISON_METRIC_LIMIT) {
+    return refuse('too-many-signals', `${COMPARISON_METRIC_LIMIT}`)
+  }
+  if (budget?.maxConcurrency !== undefined && budget.maxConcurrency < race.approaches.length) {
+    return refuse('concurrency', `${budget.maxConcurrency}`)
+  }
+  if (caps.maxCostUsd !== undefined && race.workerCostUsd === null) {
+    return refuse('share-missing')
+  }
+  // with no time left after the last wave, no result of it could ever be checked
+  const workMinutes = race.waves * race.workerMinutes
+  return race.wallMinutes <= workMinutes ? refuse('time-too-short', `${workMinutes}`) : null
+}
+
+/** What the host sees right before a race, gathered before it creates or reserves anything. */
+export type RaceStartFacts = {
+  config: RaceSettings
+  loopState: LoopState
+  /** False when the loop changed since the person looked. */
+  isCurrentRevision: boolean
+  hasOpenRace: boolean
+  /** Null unless the race repeats another one. */
+  comparison: {
+    /** Whether that one can be repeated, and goal and machine are still its own. */
+    matchesFirstRace: boolean
+    hasOtherWaves: boolean
+    applies: boolean
+  } | null
+  host: 'local' | 'remote'
+  workspace: 'git-root' | 'git-subfolder' | 'folder'
+  hasCommit: boolean
+  submodules: readonly string[]
+  /** Null without a repository. */
+  setupPolicy: SetupRunPolicy | null
+  /** Why some of the start could not be saved, with the files; null when all of it was. */
+  unsavedReason: string | null
+  effects: readonly Pick<LoopExternalEffect, 'kind'>[]
+  /** Approved agents that can't launch here now, each with the pool's reason. */
+  unavailableAgents: readonly { agent: string; reason: string }[]
+  /** What the ledger answered for the whole race; null when it fits. */
+  budget: LoopBudgetRefusal | null
+}
+
+/** What a refusal of the ledger means for a race. */
+export function raceBudgetProblem(refusal: LoopBudgetRefusal | null): RaceRefusal | null {
+  switch (refusal) {
+    case null:
+      return null
+    case 'iterations-limit':
+      return refuse('iterations')
+    case 'concurrency-limit':
+      return refuse('concurrency')
+    case 'allowance-closed':
+      return refuse('loop-ended')
+    default:
+      return refuse('no-room', refusal)
+  }
+}
+
+function workspaceRefusal(facts: RaceStartFacts): RaceRefusal | null {
+  if (facts.host === 'remote') {
+    return refuse('remote-host')
+  }
+  if (facts.workspace === 'folder') {
+    return refuse('folder-workspace')
+  }
+  if (facts.workspace === 'git-subfolder') {
+    return refuse('nested-folder')
+  }
+  if (!facts.hasCommit) {
+    return refuse('no-commit')
+  }
+  if (facts.submodules.length > 0) {
+    return refuse('submodules', facts.submodules.join(', '))
+  }
+  if (facts.setupPolicy === 'ask') {
+    return refuse('setup-policy-ask')
+  }
+  if (facts.unsavedReason !== null) {
+    return refuse('start-not-saved', facts.unsavedReason)
+  }
+  // a commit stays in the repository, where a worker's own copy has it too
+  return facts.effects.some(({ kind }) => kind !== 'commit') ? refuse('outside-effects') : null
+}
+
+/** The first reason a race can't start, or null. Nothing may be created before it answers null. */
+export function raceStartRefusal(facts: RaceStartFacts): RaceRefusal | null {
+  if (facts.loopState === 'completed' || facts.loopState === 'stopped') {
+    return refuse('loop-ended')
+  }
+  if (facts.hasOpenRace) {
+    return refuse('race-open')
+  }
+  if (!facts.isCurrentRevision) {
+    return refuse('stale-revision')
+  }
+  const settled = raceSettingsRefusal(facts.config) ?? workspaceRefusal(facts)
+  if (settled) {
+    return settled
+  }
+  if (facts.comparison?.applies) {
+    return refuse('comparison-applies')
+  }
+  if (facts.comparison?.matchesFirstRace === false) {
+    return refuse('not-comparable')
+  }
+  if (facts.comparison?.hasOtherWaves === false) {
+    return refuse('comparison-waves')
+  }
+  const [unavailable] = facts.unavailableAgents
+  return unavailable
+    ? refuse('agent-not-eligible', `${unavailable.agent}: ${unavailable.reason}`)
+    : raceBudgetProblem(facts.budget)
+}
+
+const REFUSAL_TEXT: Record<RaceRefusalCode, string | ((detail: string) => string)> = {
+  'not-set-up': 'Set up competing approaches for this loop first.',
+  'standard-loop': "This loop has no goal the host can check, so results can't be compared.",
+  'maintain-goal':
+    'This goal watches a number and never finishes, so there is no result to compare.',
+  'goal-needs-words':
+    "This goal is judged from the agent's reply, so results can't be checked independently.",
+  'rubric-goal': "This goal is judged by a rubric, which can't compare competing approaches yet.",
+  'loop-ended': 'This loop has ended.',
+  'too-many-signals': (limit) =>
+    `Results can be compared on ${limit} required signals at most. Make some of them optional.`,
+  'folder-workspace':
+    "This workspace has no git repository, so Quirky can't keep the workers apart.",
+  'remote-host': 'Competing approaches only run on the host that has the workspace.',
+  'no-commit': 'This repository has no commit yet, so workers have nothing to start from.',
+  'nested-folder':
+    "This workspace is a folder inside a repository, so Quirky can't keep the workers apart.",
+  submodules: (paths) =>
+    `Files in submodules can't be saved, so Quirky can't copy them to the workers: ${paths}`,
+  'setup-policy-ask':
+    'This repository asks before each setup. Choose run or skip in its settings first.',
+  'start-not-saved': (reason) =>
+    `Some files can't be saved, so Quirky can't copy them to the workers: ${reason}`,
+  'outside-effects':
+    "This loop has changed something outside its files, and copies of the workspace can't keep that apart.",
+  concurrency: (limit) =>
+    limit
+      ? `The loop allows ${limit} at a time. Raise that limit or use fewer workers.`
+      : 'Other work of this loop is still running, or it allows fewer workers at a time.',
+  'share-missing': 'This loop has a cost cap. Set the cost per worker.',
+  'time-too-short': (minutes) =>
+    `The workers alone may take ${minutes} minutes. Give the whole race more, so results can be checked.`,
+  'no-room': "What is left of the loop's budget doesn't cover every worker and the final check.",
+  iterations: 'The loop has fewer iterations left than the race has workers.',
+  'agent-not-eligible': (reason) => `An agent can't start here. ${reason}`,
+  'race-open': "This loop's last race isn't finished.",
+  'stale-revision': 'The loop has changed since you looked. Check it and try again.',
+  'not-comparable':
+    "The goal or the machine has changed since the first race, so the two can't be compared.",
+  'comparison-applies':
+    "A race that repeats an earlier one starts from old files, so its result can't be applied.",
+  'comparison-waves':
+    'Choose a number of waves that splits the workers evenly and that the first race did not use.',
+  'start-unmeasurable': (reason) => `Quirky couldn't measure the goal in a fresh copy: ${reason}`
+}
+
+export function raceRefusalText({ code, detail }: RaceRefusal): string {
+  const text = REFUSAL_TEXT[code]
+  return typeof text === 'string' ? text : text(detail ?? '')
+}

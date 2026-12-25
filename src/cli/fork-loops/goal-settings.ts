@@ -4,6 +4,7 @@ import {
   LOOPS_AGENTS_RUNTIME_CAPABILITY,
   LOOPS_BUDGET_RUNTIME_CAPABILITY,
   LOOPS_CHECKPOINTS_RUNTIME_CAPABILITY,
+  LOOPS_RACES_RUNTIME_CAPABILITY,
   LOOPS_RUBRIC_RUNTIME_CAPABILITY,
   LOOPS_TRADEOFFS_RUNTIME_CAPABILITY
 } from '../../shared/fork-loops/capability'
@@ -32,7 +33,9 @@ const MISSING_SETTING_TEXT: Record<LoopSettingCapability, string> = {
   [LOOPS_AGENTS_RUNTIME_CAPABILITY]:
     "The running Quirky runtime can't change a loop's approach or run a critic. Update Quirky on the host.",
   [LOOPS_AGENT_ROTATION_RUNTIME_CAPABILITY]:
-    "The running Quirky runtime can't hand a loop to another agent. Update Quirky on the host, or keep to the loop's own agent."
+    "The running Quirky runtime can't hand a loop to another agent. Update Quirky on the host, or keep to the loop's own agent.",
+  [LOOPS_RACES_RUNTIME_CAPABILITY]:
+    "The running Quirky runtime can't race approaches. Update Quirky on the host first."
 }
 
 export type GoalSettings = Pick<LoopEditPatch, 'adaptive' | 'budget' | 'checkpoints'>

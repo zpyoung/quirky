@@ -2,6 +2,7 @@ import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { raceOf } from '../../shared/fork-loops/adaptive-loop.test-fixture'
 import type { AdaptiveLoopConfig } from '../../shared/fork-loops/adaptive-objective'
 import type { NewLoopObservation } from '../../shared/fork-loops/adaptive-observation'
 import type { LoopConfig } from '../../shared/fork-loops/loop-types'
@@ -15,6 +16,10 @@ import { OBSERVATION_ROUNDS_KEPT } from './loop-objective-records'
 import { LOOP_SCHEMA_V2_SQL } from './loop-objective-schema'
 import { LOOP_RESULT_COMPARISON_SCHEMA_SQL } from './loop-result-comparison-schema'
 import { rubricOf } from './loop-rubric.test-support'
+import { LoopRaceStore } from './loop-race-store'
+import { TWO_AGENTS } from './loop-agent-plan.test-support'
+import { LOOP_AGENT_PLAN_SCHEMA_SQL } from './loop-agent-plan-schema'
+import { LOOP_RACE_SCHEMA_SQL } from './loop-race-schema'
 import { LoopStore } from './loop-store'
 
 const CONFIG: LoopConfig = {
@@ -570,14 +575,16 @@ describe('adaptive objectives', () => {
     }
   )
 
-  it('keeps a budget and a checkpoint policy out of the config an older build reads', () => {
+  it('keeps a budget, a checkpoint policy and races out of the config an older build reads', () => {
     const budget = { required: ['time' as const], maxResets: 2 }
     const checkpoints = { version: 1, explorationIterations: 2, recovery: 'ask' } as const
-    store.insertLoop(loopInput('a', { config: { ...config, budget, checkpoints } }))
-    expect(store.getLoop('a')?.config).toMatchObject({ budget, checkpoints })
+    store.insertLoop(
+      loopInput('a', { config: { ...config, budget, checkpoints, race: raceOf(3) } })
+    )
+    expect(store.getLoop('a')?.config).toMatchObject({ budget, checkpoints, race: raceOf(3) })
     const readRow = () => database.connection().prepare('SELECT config_json FROM loops').get()
-    expect(JSON.stringify(readRow())).not.toMatch(/maxResets|explorationIterations/)
-    expect(store.updateLoop('a', { config }).config.budget).toBeUndefined()
+    expect(JSON.stringify(readRow())).not.toMatch(/maxResets|explorationIterations|approaches/)
+    expect(store.updateLoop('a', { config }).config).toEqual(config)
   })
 
   it('moves a revision only for a change that makes what a person saw out of date', () => {
@@ -614,7 +621,7 @@ describe('adaptive objectives', () => {
     expect(rounds.at(-1)).toBe(OBSERVATION_ROUNDS_KEPT + 3)
   })
 
-  it.each([1, 2, 3, 4, 5])(
+  it.each([1, 2, 3, 4, 5, 6, 7])(
     'upgrades a version %i database in place and keeps its loops',
     (version) => {
       const directory = mkdtempSync(join(tmpdir(), 'loops-old-'))
@@ -627,7 +634,9 @@ describe('adaptive objectives', () => {
           LOOP_SCHEMA_V2_SQL,
           LOOP_SCHEMA_V3_SQL,
           LOOP_ADAPTIVE_SCHEMA_SQL,
-          LOOP_RESULT_COMPARISON_SCHEMA_SQL
+          LOOP_RESULT_COMPARISON_SCHEMA_SQL,
+          LOOP_AGENT_PLAN_SCHEMA_SQL,
+          LOOP_RACE_SCHEMA_SQL
         ]
         steps.slice(0, version).forEach((sql) => old.exec(sql))
         old.pragma(`user_version = ${version}`)
@@ -644,11 +653,22 @@ describe('adaptive objectives', () => {
         const upgraded = new LoopDatabase(directory)
         const loops = new LoopStore(upgraded)
         const row = loops.getLoop('old')
-        const edited = loops.updateLoop('old', { config: { ...config, budget: { maxResets: 1 } } })
+        const edited = loops.updateLoop('old', {
+          config: { ...config, budget: { maxResets: 1 }, agents: TWO_AGENTS, race: raceOf(2) }
+        })
         const choices = new LoopCheckpointChoiceStore(upgraded)
         choices.set('old', 2, undefined)
         const chosen = choices.get('old')
+        const races = new LoopRaceStore(upgraded)
+        const asked = {
+          id: 'race-1',
+          config: raceOf(2),
+          purpose: 'apply',
+          compareWith: null
+        } as const
+        const raced = races.create('old', { ...asked, trigger: 'person' })
         upgraded.close()
+        expect(raced).toMatchObject({ state: 'requested', config: raceOf(2) })
         expect(chosen).toMatchObject({ checkpoint: 2 })
         expect(row).toMatchObject({
           config: CONFIG,
@@ -660,7 +680,7 @@ describe('adaptive objectives', () => {
           revisions: { action: 0, config: 0 }
         })
         expect(edited).toMatchObject({
-          config: { budget: { maxResets: 1 } },
+          config: { budget: { maxResets: 1 }, agents: TWO_AGENTS, race: raceOf(2) },
           revisions: { config: 1 }
         })
       } finally {

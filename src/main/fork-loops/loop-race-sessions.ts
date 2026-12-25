@@ -1,0 +1,43 @@
+import type { RaceBinding } from '../../shared/fork-loops/loop-race'
+import type { RaceApproach } from '../../shared/fork-loops/loop-race-config'
+import type { IterationSettlement } from './iteration-observer'
+import type { LoopSessionTotal } from './loop-budget-ledger'
+
+/** One worker's agent, in a terminal and session of its own. */
+export type RaceSession = {
+  /** What really started, never what was asked for. */
+  binding: RaceBinding
+  /**
+   * Writes the prompt once. It throws `LoopPromptOutcomeUnknownError` when the agent may have it;
+   * any other error proves that nothing was written.
+   */
+  send(prompt: string): Promise<void>
+  /** Follows the turn until it ends, or until `signal` aborts. */
+  observe(signal: AbortSignal): Promise<IterationSettlement>
+  interrupt(): Promise<void>
+  /** Ends the process. True only when the host saw it go. */
+  stop(): Promise<boolean>
+  /** How long it has waited for a person so far, which its time limit doesn't count. */
+  waitedMs(): number
+  /** The session's id once it is known. */
+  sessionId(): string | null
+  /** What the session has used in all; null when nobody can read it. */
+  readUsage(): Promise<LoopSessionTotal | null>
+}
+
+/** Starts and ends the agents of a race. Each one gets a new terminal and a new session. */
+export type RaceSessions = {
+  /** Why this agent, model and effort can't start here now; null when they can. */
+  refusal(approach: RaceApproach): Promise<string | null>
+  /** Opens the agent and waits until it can take a prompt. A failure leaves nothing running. */
+  open(args: {
+    approach: RaceApproach
+    worktreeId: string
+    title: string
+    /** Must reach the agent's own environment, so that it can't push by accident. */
+    env: NodeJS.ProcessEnv
+    signal: AbortSignal
+  }): Promise<RaceSession>
+  /** Ends whatever still runs in a worktree of an earlier process. True only with proof. */
+  closeIn(worktreeId: string, ran: RaceBinding | null): Promise<boolean>
+}

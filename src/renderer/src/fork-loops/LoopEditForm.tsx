@@ -58,8 +58,11 @@ const DEFAULT_CHECK_TIMEOUT_SECONDS = '300'
 
 const LOCAL_HOST: RuntimeClientTarget = { kind: 'local' }
 
-/** A checkpoint policy is saved only when trade-offs need another one than the loop has. */
-type EditedKey = Exclude<keyof LoopConfig, 'checkpoints'>
+/**
+ * This form shows no agents or races, so it never saves them, and a checkpoint policy only when
+ * trade-offs need another one than the loop has.
+ */
+type EditedKey = Exclude<keyof LoopConfig, 'agents' | 'checkpoints' | 'race'>
 
 // a setting missing here would be read but never saved, so the type asks for every one
 const EDITED_CONFIG: Record<EditedKey, true> = {

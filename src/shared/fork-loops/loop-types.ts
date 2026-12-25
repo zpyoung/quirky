@@ -11,6 +11,7 @@ import { BUDGET_NEEDS_ADAPTIVE, LoopBudgetConfigSchema } from './loop-budget-con
 import { LoopBudgetSummarySchema } from './loop-budget-report'
 import { LoopOwnerDecisionsSchema, LoopRevisionsSchema } from './loop-owner-decision'
 import { LoopResultQuestionSchema } from './loop-checkpoint'
+import { LoopRaceConfigSchema, RACE_NEEDS_ADAPTIVE } from './loop-race-config'
 import { CHECKPOINTS_NEED_OBJECTIVE, LoopCheckpointPolicySchema } from './loop-checkpoint-policy'
 
 export const LOOP_NO_PROGRESS_ITERATIONS = 3
@@ -89,7 +90,9 @@ export const LoopConfigSchema = z
     /** Adaptive loops only, and beside the objective so an edit of one can't drop the other. */
     budget: LoopBudgetConfigSchema.optional(),
     /** Adaptive loops only: other approaches, other agents and an independent critic. */
-    agents: LoopAgentPlanSchema.optional()
+    agents: LoopAgentPlanSchema.optional(),
+    /** Adaptive loops only. Absent, the loop never races approaches. */
+    race: LoopRaceConfigSchema.optional()
   })
   .strict()
 export type LoopConfig = z.infer<typeof LoopConfigSchema>
@@ -285,6 +288,10 @@ export const LoopCreateInputSchema = z
     message: AGENT_PLAN_NEEDS_ADAPTIVE,
     path: ['config', 'agents']
   })
+  .refine(({ config }) => !config.race || config.adaptive !== undefined, {
+    message: RACE_NEEDS_ADAPTIVE,
+    path: ['config', 'race']
+  })
 export type LoopCreateInput = Omit<z.infer<typeof LoopCreateInputSchema>, 'agent'> & {
   agent: TuiAgent
 }
@@ -445,7 +452,9 @@ export const LoopEditPatchSchema = LoopConfigSchema.partial()
     /** Null removes the budget. */
     budget: LoopBudgetConfigSchema.nullable().optional(),
     /** Null leaves the loop to its own agent alone. */
-    agents: LoopAgentPlanSchema.nullable().optional()
+    agents: LoopAgentPlanSchema.nullable().optional(),
+    /** Null stops racing. */
+    race: LoopRaceConfigSchema.nullable().optional()
   })
   .strict()
 export type LoopEditPatch = z.infer<typeof LoopEditPatchSchema>
