@@ -301,6 +301,27 @@ it('retains the project of a recipe VM reached by pairing code when VM cleanup f
   )
 })
 
+it('destroys a paired VM before Settings removes the source checkout its recipe runs from', async () => {
+  const source: Repo = { ...localRepo, gitRemoteIdentity }
+  const pairedCheckout: Repo = { ...vmServerRepo, gitRemoteIdentity }
+  ephemeralVmListRuntimes.mockResolvedValue([pairedVmRuntime])
+  ephemeralVmCleanup.mockResolvedValueOnce({ status: 'cleanup_failed', cleanupStatus: 'failed' })
+  const store = createTestStore()
+  store.setState({ repos: [source, pairedCheckout], runtimeEnvironments: [pairedVmServer] })
+  const settingsProjects = buildSettingsProjectList(store.getState().repos)
+  expect(settingsProjects).toHaveLength(1)
+
+  await removeSettingsProjectFromAllHosts(settingsProjects[0]!.setups, store.getState)
+
+  expect(store.getState().repos).toEqual([source, pairedCheckout])
+  expect(reposRemoveForHost).not.toHaveBeenCalled()
+
+  ephemeralVmCleanup.mockResolvedValueOnce({ status: 'cleaned', cleanupStatus: 'succeeded' })
+  await removeSettingsProjectFromAllHosts(settingsProjects[0]!.setups, store.getState)
+
+  expect(store.getState().repos).toEqual([])
+})
+
 it('keeps a recipe VM running when another project on its paired server is removed', async () => {
   const otherRepo: Repo = { ...vmServerRepo, id: 'other-repo', path: '/home/quirky/other' }
   runtimeEnvironmentsList.mockResolvedValue([pairedVmServer])

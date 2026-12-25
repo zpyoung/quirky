@@ -160,7 +160,11 @@ describe('cleanupEphemeralVmRuntimesForDeleted', () => {
     cleanup.mockResolvedValue({ status: 'cleanup_failed', cleanupStatus: 'failed' })
 
     await expect(cleanupEphemeralVmRuntimesForDeleted({ workspaceIds: ['wt-1'] })).resolves.toEqual(
-      { destroyedSshTargetIds: [], retainedSshTargetIds: ['runtime-ssh-a'] }
+      {
+        destroyedRuntimeIds: [],
+        destroyedSshTargetIds: [],
+        retainedSshTargetIds: ['runtime-ssh-a']
+      }
     )
   })
 
