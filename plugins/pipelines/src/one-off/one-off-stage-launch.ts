@@ -1,7 +1,7 @@
-import { scopeStartWorkerParams } from '../contracts/workstreams-scope-v1'
 import type { PipelineStage } from '../domain/pipeline-schema'
 import type { EnabledAgentDescriptor } from '../engine/cast-resolver'
 import type { PipelineEngine } from '../engine/pipeline-engine'
+import { stageBriefSchema } from '../engine/stage-launch'
 import type {
   MemberGateCheckResult,
   PipelineRunRecord,
@@ -48,17 +48,13 @@ type BriefRun = Pick<PipelineRunRecord, 'runId' | 'projectKey' | 'pipelineName'>
     > | null
   }
 
-const BRIEF_MAX = 32768
-
 /** Whether every brief this run could send stays within what an agent start accepts. */
 export function oneOffBriefsFit(run: BriefRun, stages: readonly PipelineStage[]): boolean {
   // as long as a real launch ID, which isn't known before the run is.
   const launch = `stage_${'0'.repeat(24)}`
   return stages.every((stage) =>
     (['work', 'check', 'fix'] as const).every(
-      (role) =>
-        scopeStartWorkerParams.shape.prompt.safeParse(oneOffStageBrief(run, stage, role, launch))
-          .success
+      (role) => stageBriefSchema.safeParse(oneOffStageBrief(run, stage, role, launch)).success
     )
   )
 }
@@ -167,13 +163,18 @@ export function oneOffStageBrief(
     declaresTest ? DECLARE_TEST_INSTRUCTION : null,
     `When this stage is done, hand it over so the pipeline can check it and move on:\nquirky plugin call quirky.pipelines stage_advance --project ${JSON.stringify(run.projectKey)} --input '${advanceInput}' --json`
   ]
-  const history = joinParts([
+  let history = joinParts([
     reproductionTestNote(run, stage, declaresTest),
     state ? revisionContext(state, role) : null
   ])
   // what happened so far gives way first, so a long review can't stop the next agent from starting.
-  const room = BRIEF_MAX - joinParts([...before, ...after]).length - 2
-  return joinParts([...before, history.slice(0, Math.max(0, room)), ...after])
+  while (
+    history &&
+    !stageBriefSchema.safeParse(joinParts([...before, history, ...after])).success
+  ) {
+    history = history.slice(0, Math.floor(history.length * 0.9))
+  }
+  return joinParts([...before, history, ...after])
 }
 
 function joinParts(parts: readonly (string | null)[]): string {
@@ -252,7 +253,7 @@ export function oneOffStageAgentRole(
   if (awaitsReviewer(stage, state)) {
     return 'check'
   }
-  return state.sessions.length === 0 ? stageRole(stage) : null
+  return state.sessions.length > 0 ? null : stageRole(stage)
 }
 
 // thrown before the workstream was asked to start anything, so no agent can be running.
