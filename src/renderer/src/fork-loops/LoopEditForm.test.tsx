@@ -88,7 +88,7 @@ function editForm(loop: LoopSnapshot, onSave: (patch: LoopEditPatch) => void): R
     <LoopEditForm
       loop={loop}
       busy={false}
-      onSave={(patchOver) => onSave(patchOver(loop.config))}
+      onSave={(patchOver) => onSave(patchOver(loop))}
       onCancel={vi.fn()}
     />
   )

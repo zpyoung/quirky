@@ -1266,6 +1266,19 @@
       "artifacts": ["appearance-screenshots"]
     },
     {
+      "id": "adaptive-loops",
+      "sourceSha": "ae4c1a4026475798af242018067f02d575b3922f",
+      "runId": 51755536791,
+      "specs": [
+        "tests/e2e/loop-adaptive-setup.spec.ts",
+        "tests/e2e/loop-adaptive-rail.spec.ts",
+        "tests/e2e/loop-owner-decision.spec.ts",
+        "tests/e2e/loop-older-paired-host.spec.ts",
+        "tests/e2e/paired-loop-controls.spec.ts"
+      ],
+      "artifacts": ["appearance-screenshots"]
+    },
+    {
       "id": "pipeline-history-stage-proof",
       "sourceSha": "46d3e7af60841190485751ae5a23d35d94a5553f",
       "runId": 51759143055,

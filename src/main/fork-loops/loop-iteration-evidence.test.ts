@@ -68,7 +68,10 @@ function contextWith(config: LoopConfig, kind: 'git' | 'folder' = 'folder'): Ite
     objective: null,
     reviewedHitsThrough: 0,
     restoreEpoch: 0,
-    exploredThrough: 0
+    exploredThrough: 0,
+    externalWaitMs: 0,
+    pauseRequested: false,
+    revisions: { action: 0, config: 0 }
   }
   return {
     n: 1,

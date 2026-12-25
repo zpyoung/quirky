@@ -195,6 +195,22 @@ describe('loop rail on a paired tab', () => {
     expect(screen.queryByRole('button', { name: 'Save' })).not.toBeInTheDocument()
   })
 
+  it('asks before replacing a setting changed elsewhere since the last poll', async () => {
+    const host = installHost('env-a')
+    await renderPairedTab()
+    fireEvent.click(button('Edit'))
+    fireEvent.change(screen.getByLabelText('Prompt'), { target: { value: 'ship it' } })
+    host.loop = makePairedLoop({
+      config: { ...host.loop.config, promptSource: { kind: 'repeat', body: 'write docs' } }
+    })
+    fireEvent.click(button('Save'))
+    await settle()
+
+    expect(screen.getByRole('alert')).toHaveTextContent('was just changed elsewhere')
+    expect(screen.getByLabelText('Prompt')).toHaveValue('ship it')
+    expect(host.actions).toEqual([])
+  })
+
   it('saves nothing and keeps the draft when the current settings cannot be read', async () => {
     const host = installHost('env-a')
     await renderPairedTab()

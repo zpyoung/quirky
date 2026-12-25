@@ -576,6 +576,20 @@ describe('LoopDriver detached and relaunch', () => {
     expect(h.prompts[0]?.prompt).toContain('LOOP_DONE')
   })
 
+  it('starts nothing when the app quits while a tab is reopening', async () => {
+    const h = createHarness({})
+    let release: () => void = () => undefined
+    const reopened = h.driver.reopenPane(() => new Promise<void>((resolve) => (release = resolve)))
+    h.driver.start()
+    await new Promise((resolve) => setImmediate(resolve))
+    const quit = h.driver.shutdown()
+    release()
+    await Promise.all([reopened, quit])
+
+    expect(h.prompts).toEqual([])
+    expect(h.store.listIterations('loop-1')).toEqual([])
+  })
+
   it('refuses reopenPane while an iteration is running', async () => {
     const h = createHarness({})
     let refused: boolean | undefined
