@@ -197,7 +197,7 @@ async function makeReady(f: Fixture, slot: MercuryProfileSlot): Promise<void> {
   const id = slot.role === 'bot' ? slot.botId : 'avatar'
   const key = id === 'avatar' ? KEYS.avatar : id === 'bot-1' ? KEYS['bot-1'] : KEYS['bot-2']
   await f.service.setCredential(slot, key)
-  f.service.setConsent(slot, MERCURY_API_CONSENT_REVISION, true)
+  await f.service.setConsent(slot, MERCURY_API_CONSENT_REVISION, true)
 }
 
 const keysOf = (f: Fixture) => f.coordinator.status().slots.map((slot) => slot.profileKey)
