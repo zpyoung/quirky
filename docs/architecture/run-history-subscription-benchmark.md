@@ -225,5 +225,15 @@ Four gates are new. Once every observer has vanished, no timer may be left after
 three apply to `live-run`: two panels must share each read of a run, a late cost must reach both, and a
 reader without cost access must get no cost and no sign that one changed.
 
+### First run of the new arms
+
+Actions run [51776117951](https://github.com/zpyoung/quirky/actions/runs/51776117951) stopped before
+measuring. At 1,000 runs, both phones that reconnected were missing the runs that had changed while the list
+was being read. The list is sorted by last change, so those runs had moved above the pages still to come. The
+shipped panel had the same gap when someone loaded more runs.
+
+The panel now looks at the top of the list again after it loads more, and `live-run` reads its list with the
+panel's own code. That adds at least one page to a list of more than 100 runs. No rule or gate changed.
+
 The experiment stays only for these decisions. Delete its folder and workflow once Run History uses live
 subscriptions, or once that change has been dropped.

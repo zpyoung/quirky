@@ -9,9 +9,10 @@ import {
   RunFollower,
   type RunState
 } from '../../../../../examples/plugins/run-history/src/ui/run-follower'
+import { RunList } from '../../../../../examples/plugins/run-history/src/ui/run-list'
 import type { ValidDiscoveredPlugin } from '../../../../../src/main/plugins/plugin-discovery'
 import { LiveRunHost } from './live-run-host.ts'
-import { readRunList } from './run-list-pages.ts'
+import { readListPage, type RunsPage } from './run-list-pages.ts'
 import {
   requireGrant,
   type ArmHost,
@@ -106,11 +107,31 @@ class LivePanel implements RunObserver {
   }
 
   async #open(link: ObserverLink): Promise<void> {
-    const list = await readRunList(this.host, this.request, link, {})
-    if (!list || this.#link !== link) {
+    const list = new RunList<ExportedRunSummary, RunsPage>(async (cursor) => {
+      const page = await readListPage(this.host, this.request, link, cursor ?? null)
+      if (!page) {
+        throw new Error('unavailable')
+      }
+      return page
+    })
+    try {
+      await list.readFirst()
+      if (list.hasOlder) {
+        while (list.hasOlder) {
+          await list.readOlder()
+        }
+        await list.catchUp()
+      }
+    } catch (error) {
+      if (link.open) {
+        throw error
+      }
       return
     }
-    this.#runs = list.runs
+    if (this.#link !== link) {
+      return
+    }
+    this.#runs = Object.fromEntries(list.runs().map((run) => [run.runId, run]))
     const { projectKey, selectedRunId: runId } = this.request
     this.#follower = new RunFollower(
       { projectKey, runId },

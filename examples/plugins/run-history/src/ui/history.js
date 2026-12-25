@@ -4,6 +4,7 @@ import { liveText, revisionText } from './live-status.js'
 import { cost, label, showRunHeader, showStages } from './run-detail.js'
 import { ResourceFollower } from './resource-follower.ts'
 import { RunFollower } from './run-follower.ts'
+import { RunList } from './run-list.ts'
 
 const element = (id) => document.getElementById(id)
 
@@ -248,7 +249,8 @@ async function openProjects(wanted) {
   chooser.hidden = approved.length < 2
 }
 
-async function load(cursor) {
+/** Reads the list again, or continues the one that is shown. */
+async function load(shown) {
   const version = ++listVersion
   const more = element('more')
   more.hidden = true
@@ -260,7 +262,14 @@ async function load(cursor) {
       return
     }
     const status = element('filter').value
-    const page = await invoke('panel.list', { projectKey, cursor, status })
+    const project = projectKey
+    const list =
+      shown ??
+      new RunList((cursor) => invoke('panel.list', { projectKey: project, cursor, status }))
+    const page = await (shown ? list.readOlder() : list.readFirst())
+    if (shown) {
+      await list.catchUp()
+    }
     if (version !== listVersion) {
       return
     }
@@ -272,16 +281,16 @@ async function load(cursor) {
           ? 'Storage unavailable · results may be incomplete'
           : 'Current runs only'
     )
-    rows = cursor ? rows.concat(page.runs) : page.runs
-    more.hidden = !page.cursor
-    more.onclick = () => load(page.cursor)
-    render(!cursor)
+    rows = list.runs()
+    more.hidden = !list.hasOlder
+    more.onclick = () => load(list)
+    render(!shown)
   } catch (error) {
     if (version !== listVersion) {
       return
     }
     console.warn('Run History list failed', error.code, error.message)
-    if (cursor) {
+    if (shown) {
       rows = []
       return load()
     }

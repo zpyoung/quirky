@@ -4,6 +4,7 @@ import { PINNED_VIEW, RUN_COST_VIEW } from '@quirky/plugin-sdk/resource-views-fi
 import { preparePlugin } from '@quirky/plugin-sdk/test'
 import { deliveryLines } from './src/ui/delivery-summary.js'
 import { RunFollower } from './src/ui/run-follower.ts'
+import { RunList } from './src/ui/run-list.ts'
 import plugin from './src/worker.ts'
 
 const COMMANDS = [
@@ -414,4 +415,69 @@ test('asks for the older read when Pipelines has no live runs', async () => {
   assert.equal(run, null)
   assert.equal(reason, 'not_provided')
   assert.deepEqual(reads, [])
+})
+
+/** A provider's list, two runs to a page, whose runs move to its top as they change. */
+function changingList(count) {
+  let now = 100
+  const runs = Array.from({ length: count }, (_, index) => ({
+    runId: `r${index}`,
+    updatedAt: String(100 - index).padStart(3, '0')
+  }))
+  const read = async (cursor) => {
+    const listed = runs.toSorted((left, right) => right.updatedAt.localeCompare(left.updatedAt))
+    const start = cursor ? listed.findIndex(({ runId }) => runId === cursor) + 1 : 0
+    const page = listed.slice(start, start + 2)
+    return {
+      runs: page.map((run) => ({ ...run })),
+      cursor: start + 2 < listed.length ? page.at(-1).runId : null
+    }
+  }
+  const change = (runId) => {
+    runs.find((run) => run.runId === runId).updatedAt = String((now += 1))
+  }
+  return { read, change }
+}
+const ids = (list) => list.runs().map(({ runId }) => runId)
+
+test('keeps a run that changed before its page was loaded', async () => {
+  const { read, change } = changingList(6)
+  const list = new RunList(read)
+  await list.readFirst()
+  for (const runId of ['r5', 'r4', 'r3']) {
+    change(runId)
+  }
+  await list.readOlder()
+  assert.equal(list.hasOlder, false)
+  assert.deepEqual(ids(list), ['r0', 'r1', 'r2'])
+  await list.catchUp()
+  assert.deepEqual(ids(list), ['r3', 'r4', 'r5', 'r0', 'r1', 'r2'])
+})
+
+test('loads older runs once when the run it stopped at has moved', async () => {
+  const { read, change } = changingList(6)
+  const list = new RunList(read)
+  await list.readFirst()
+  change('r1')
+  await list.readOlder()
+  await list.catchUp()
+  assert.deepEqual(ids(list), ['r1', 'r0', 'r2'])
+  assert.equal(list.hasOlder, true)
+})
+
+test('looks again when runs change while it catches up', async () => {
+  const { read, change } = changingList(7)
+  const changes = []
+  const list = new RunList(async (cursor) => {
+    const page = await read(cursor)
+    for (const runId of changes.shift() ?? []) {
+      change(runId)
+    }
+    return page
+  })
+  await list.readFirst()
+  changes.push(['r6', 'r5', 'r4'], ['r3'])
+  await list.readOlder()
+  await list.catchUp()
+  assert.deepEqual(ids(list), ['r3', 'r4', 'r5', 'r6', 'r0', 'r1', 'r2'])
 })

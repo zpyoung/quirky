@@ -6,7 +6,7 @@ import {
   type ObserverRequest
 } from './subscription-arm.ts'
 
-type RunsPage = { runs: ExportedRunSummary[]; cursor: string | null }
+export type RunsPage = { runs: ExportedRunSummary[]; cursor: string | null }
 
 export type ListRead = {
   runs: Record<string, ExportedRunSummary>
@@ -14,31 +14,43 @@ export type ListRead = {
   through: number
 }
 
-/** Pages the whole list with `runs.list`, or returns null once the connection is gone. */
+/** One page of `runs.list`, or null once the connection is gone. */
+export async function readListPage(
+  host: ArmHost,
+  request: ObserverRequest,
+  link: ObserverLink,
+  cursor: string | null,
+  onRead?: () => void
+): Promise<RunsPage | null> {
+  const { projectKey } = request
+  const body = JSON.stringify({ name: 'runs.list', version: 1, projectKey, cursor })
+  const answer = await link.request(body, () => {
+    requireGrant(host, request)
+    onRead?.()
+    return JSON.stringify(host.reads.listPage(projectKey, cursor))
+  })
+  return answer === null ? null : link.work((): RunsPage => JSON.parse(answer))
+}
+
+/** Pages the whole list, or returns null once the connection is gone. */
 export async function readRunList(
   host: ArmHost,
   request: ObserverRequest,
   link: ObserverLink,
   shown: Record<string, ExportedRunSummary>
 ): Promise<ListRead | null> {
-  const { reads } = host
-  const { projectKey } = request
   // Rows that move between pages stay on screen until the next refresh.
   const runs = { ...shown }
   let through = 0
   let cursor: string | null = null
   do {
-    const pageCursor: string | null = cursor
-    const body = JSON.stringify({ name: 'runs.list', version: 1, projectKey, cursor: pageCursor })
-    const answer = await link.request(body, () => {
-      requireGrant(host, request)
-      through = pageCursor === null ? reads.sequence(projectKey) : through
-      return JSON.stringify(reads.listPage(projectKey, pageCursor))
+    const isFirst: boolean = cursor === null
+    const page = await readListPage(host, request, link, cursor, () => {
+      through = isFirst ? host.reads.sequence(request.projectKey) : through
     })
-    if (answer === null) {
+    if (!page) {
       return null
     }
-    const page = link.work((): RunsPage => JSON.parse(answer))
     for (const run of page.runs) {
       runs[run.runId] = run
     }
