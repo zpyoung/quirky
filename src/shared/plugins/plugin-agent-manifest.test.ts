@@ -45,10 +45,15 @@ function acceptsView(view: Record<string, unknown>): boolean {
   ).ok
 }
 
+/** The Pi-Bolt manifest with a host version filled in, as packing the plugin does. */
+function shippedPiBolt(): ReturnType<typeof parsePluginManifest> {
+  const text = readFileSync('plugins/pi-bolt/quirky-plugin.json', 'utf8')
+  return parsePluginManifest(JSON.parse(text.replace('__FIRST_V2_HOST__', '2.0.0')))
+}
+
 describe('the Pi-Bolt plugin', () => {
   it('ships a manifest this parser accepts', () => {
-    const shipped: unknown = JSON.parse(readFileSync('plugins/pi-bolt/quirky-plugin.json', 'utf8'))
-    expect(parsePluginManifest(shipped)).toMatchObject({
+    expect(shippedPiBolt()).toMatchObject({
       ok: true,
       manifest: {
         requires: { agentHarness: 1, chatView: 1 },
@@ -62,9 +67,7 @@ describe('the Pi-Bolt plugin', () => {
 })
 
 it('ships a module in Pi-Bolt’s extension for every one Quirky has a contract for', () => {
-  const shipped = parsePluginManifest(
-    JSON.parse(readFileSync('plugins/pi-bolt/quirky-plugin.json', 'utf8'))
-  )
+  const shipped = shippedPiBolt()
   expect(
     shipped.ok && shipped.manifest.contributes.agentHarnesses?.[0]?.extension?.modules
   ).toEqual(HARNESS_MODULE_CONTRACTS.map(({ id }) => id))
