@@ -21,6 +21,7 @@ const MAX = {
 } as const
 
 const count = z.number().int().nonnegative()
+const omittedCount = count.optional().catch(undefined)
 
 const readyIndex = z.object({
   generationId: z.string(),
@@ -57,10 +58,12 @@ const condition = z.object({
   kind: z.string(),
   runsWhen: z.string(),
   join: z.string().optional(),
-  terms: z.array(term)
+  terms: z.array(term),
+  termsOmitted: omittedCount
 })
 const observed = z.object({
   conditions: salvagingArray(condition),
+  conditionsOmitted: omittedCount,
   limit: z.object({ value: z.number(), label: z.string().optional() }).nullable().optional(),
   delay: z.object({ kind: z.string(), ms: z.number().optional() }).optional(),
   handling: z.string().optional(),
@@ -117,13 +120,19 @@ function termText({ op, negated, left, right }: z.infer<typeof term>): string {
 }
 
 /** A condition as code. `if (a) return` before a step reads `!a`, because that is when it runs. */
-function conditionText({ kind, runsWhen, join, terms }: z.infer<typeof condition>): string {
+function conditionText({
+  kind,
+  runsWhen,
+  join,
+  terms,
+  termsOmitted
+}: z.infer<typeof condition>): string {
   if (terms.length === 0) {
     return kind
   }
-  const joined = terms
-    .map(termText)
-    .join(join === 'any' ? ' || ' : join === 'mixed' ? ' … ' : ' && ')
+  const joined = [...terms.map(termText), ...(termsOmitted ? ['…'] : [])].join(
+    join === 'any' ? ' || ' : join === 'mixed' ? ' … ' : ' && '
+  )
   const [only] = terms
   if (runsWhen === 'fails') {
     return terms.length === 1 && only
@@ -141,6 +150,8 @@ function sideOf(name: 'before' | 'after', side: AnalyzedSide | null, reviewed: R
     return null
   }
   const { limit, delay, handling, order, value } = side
+  const conditions = side.conditions.slice(0, MAX.conditions)
+  const moreConditions = side.conditions.length > conditions.length || side.conditionsOmitted
   const passages = side.citations.flatMap(({ path, range }): BehaviorPassage[] => {
     const own = reviewed(path)
     const line = Math.max(1, range[0])
@@ -156,7 +167,10 @@ function sideOf(name: 'before' | 'after', side: AnalyzedSide | null, reviewed: R
     handling,
     order: order?.slice(0, MAX.steps).map(cut),
     value: value && cut(operandText(value)),
-    conditions: side.conditions.slice(0, MAX.conditions).map((one) => cut(conditionText(one))),
+    conditions: [
+      ...conditions.map((one) => cut(conditionText(one))),
+      ...(moreConditions ? ['…'] : [])
+    ],
     passages: [...unique.values()].slice(0, MAX.passages)
   }
 }
