@@ -84,6 +84,7 @@ export async function publishAttachedChild(
           fence,
           phase: 'starting' as const,
           heldSends: () => context.deps.adapter.heldSends?.(sessionId),
+          superseded: () => context.deps.adapter.providerChildSuperseded?.(sessionId) === true,
           exitObservation: eventSink.exitObservation,
           ...(startedFor === undefined ? {} : { startedFor }),
           ...(permissionMode === undefined ? {} : { permissionMode })

@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, readFileSync, renameSync, unlinkSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, statSync } from 'node:fs'
 import { dirname } from 'node:path'
 import { withoutByteOrderMark } from '../../shared/text/byte-order-mark'
 import {
@@ -12,6 +12,8 @@ import {
   type KeybindingOverrides,
   type KeybindingPlatform
 } from '../../shared/keybindings'
+import { resolveHooksJsonWritePath } from '../agent-hooks/hook-config-write-path'
+import { writeFileAtomically } from '../codex-accounts/fs-utils'
 
 export type JsonObject = Record<string, unknown>
 
@@ -59,21 +61,13 @@ export function readJsonDocument(path: string): {
 }
 
 export function writeJsonDocument(path: string, document: JsonObject): void {
-  mkdirSync(dirname(path), { recursive: true })
-  const tempPath = `${path}.tmp`
-  try {
-    writeFileSync(tempPath, `${JSON.stringify(document, null, 2)}\n`, 'utf8')
-    renameSync(tempPath, path)
-  } catch (error) {
-    try {
-      if (existsSync(tempPath)) {
-        unlinkSync(tempPath)
-      }
-    } catch {
-      // Ignore cleanup failure; the original write error is more actionable.
-    }
-    throw error
-  }
+  // Why: renaming onto a dotfiles symlink would replace the link instead of updating its target.
+  const writePath = resolveHooksJsonWritePath(path)
+  mkdirSync(dirname(writePath), { recursive: true })
+  const existing = statSync(writePath, { throwIfNoEntry: false })
+  writeFileAtomically(writePath, `${JSON.stringify(document, null, 2)}\n`, {
+    mode: existing && existing.mode & 0o777
+  })
 }
 
 function normalizeBindingValue(

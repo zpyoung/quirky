@@ -23,6 +23,7 @@ import {
   AGENT_SESSION_SHARED_SKILL_CATALOG_CAPABILITY,
   AGENT_SESSION_SKILL_USE_ITEM_CAPABILITY
 } from '../../../shared/native-chat-shared-skills'
+import { PLUGIN_CATALOG_V2_CAPABILITY } from '../../../shared/host-runtime-capabilities'
 import { CHAT_WORKFLOW_CAPABILITY } from '../../../shared/plugins/chat-workflow'
 import { AGENT_SESSION_MENTION_ITEM_CAPABILITY } from '../../../shared/agent-session-mention-item'
 import { AGENT_SESSION_REVIEW_CARDS_CAPABILITY } from '../../../shared/native-chat-review'
@@ -63,6 +64,8 @@ export const WEB_RUNTIME_CLIENT_CAPABILITIES = [
   TERMINAL_QUICK_COMMAND_LAUNCH_OPTIONS_CAPABILITY,
   // Same renderer as the desktop: a chat row shows as Chat with its engine as detail.
   CHAT_PROVIDER_IDENTITY_CLIENT_CAPABILITY,
+  // Same renderer as the desktop: API 2 panels, and plugins that answer the palette.
+  PLUGIN_CATALOG_V2_CAPABILITY,
   // Same renderer as the desktop: a restored, unconfirmed agent row shows as identity only.
   AGENT_STATUS_RESTORED_UNCONFIRMED_RUNTIME_CAPABILITY,
   // Same renderer as the desktop: it draws a decision card's buttons and fields itself.

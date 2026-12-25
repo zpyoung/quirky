@@ -12,6 +12,7 @@ export function createBrowserApi(): NonNullable<Partial<PreloadApi>['browser']> 
     reportGuestVisibility: () => {},
     onGuestIdleDiscardDue: () => noopUnsubscribe,
     refuseGuestIdleDiscard: () => {},
+    listEvictionProtectedGuests: () => Promise.resolve([]),
     openDevTools: () => Promise.resolve(false),
     setViewportOverride: () => Promise.resolve(false),
     reportViewportScrollState: () => {},

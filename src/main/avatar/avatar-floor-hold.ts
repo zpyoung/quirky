@@ -6,6 +6,10 @@ import {
   AVATAR_FLOOR_REQUEST_ID_PREFIX,
   AVATAR_FLOOR_VERIFIED_REQUEST_ID_PREFIX
 } from '../../shared/avatar/avatar-types'
+import {
+  isTerminalAskEnvelope,
+  type AskEnvelope
+} from '../../shared/fork-ask-question-tool/ask-answer-envelope'
 import { avatarFloorPaneKey } from '../../shared/avatar/avatar-floor-pane-key'
 import type { AskRegistry } from '../fork-ask-question-tool/ask-registry'
 
@@ -85,6 +89,9 @@ export type AvatarFloorHoldInput = {
 }
 
 export type AvatarFloorOutcome = 'approved' | 'declined' | 'cancelled' | 'timed-out'
+
+/** An outcome with the time the card was settled, which can be long before anyone reads it. */
+export type AvatarFloorAnswer = { outcome: AvatarFloorOutcome; at: number }
 
 export type AvatarFloorRegistry = Pick<AskRegistry, 'register' | 'waitChunk' | 'cancel'>
 
@@ -203,6 +210,21 @@ export async function holdForYou(
   return outcome
 }
 
+/** The answer already stored for the verified hold named by `requestKey`, or null while it is open. */
+export function storedFloorAnswer(
+  registry: Pick<AskRegistry, 'settledRequest'>,
+  requestKey: string
+): AvatarFloorAnswer | null {
+  const settled =
+    registry.settledRequest(`${AVATAR_FLOOR_VERIFIED_REQUEST_ID_PREFIX}${requestKey}`) ??
+    registry.settledRequest(
+      `${AVATAR_FLOOR_VERIFIED_REQUEST_ID_PREFIX}${BOT_HOLD_MARKER}${requestKey}`
+    )
+  return settled === null
+    ? null
+    : { outcome: floorOutcome(settled.envelope), at: settled.settledAt }
+}
+
 /** Closes the open card of a hold named by `requestKey` that no one waits on any more. */
 export function closeFloorCard(
   registry: Pick<AskRegistry, 'listOpen' | 'settleOvertaken'>,
@@ -225,12 +247,19 @@ async function settleHold(
   signal: AbortSignal
 ): Promise<AvatarFloorOutcome> {
   const envelope = await registry.waitChunk(askId, waitMs, signal)
+  if (!isTerminalAskEnvelope(envelope)) {
+    registry.cancel(askId, 'agent')
+    return signal.aborted ? 'declined' : 'timed-out'
+  }
+  const outcome = floorOutcome(envelope)
+  return outcome === 'approved' && signal.aborted ? 'declined' : outcome
+}
+
+function floorOutcome(envelope: AskEnvelope): AvatarFloorOutcome {
   switch (envelope.status) {
     case 'answered': {
       const answer = envelope.answers[FLOOR_QUESTION_ID]
-      return answer && 'value' in answer && answer.value === true && !signal.aborted
-        ? 'approved'
-        : 'declined'
+      return answer && 'value' in answer && answer.value === true ? 'approved' : 'declined'
     }
     case 'partial':
       return 'declined'
@@ -238,10 +267,8 @@ async function settleHold(
       return 'cancelled'
     case 'timed_out':
     case 'unavailable':
-      return 'timed-out'
     case 'registered':
     case 'pending':
-      registry.cancel(askId, 'agent')
-      return signal.aborted ? 'declined' : 'timed-out'
+      return 'timed-out'
   }
 }

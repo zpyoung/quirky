@@ -535,7 +535,7 @@ async function keepFiles(testInfo: TestInfo, base: string, repository: string) {
       .getByRole('textbox', { name: 'Editor content' })
     await editor.focus({ timeout: 30_000 })
     await expect(async () => {
-      for (const key of ['PageUp', 'ArrowDown', 'Shift+ArrowDown', 'Shift+ArrowDown']) {
+      for (const key of ['PageUp', 'Home', 'ArrowDown', 'Shift+ArrowDown', 'Shift+ArrowDown']) {
         await editor.press(key)
       }
       expect(

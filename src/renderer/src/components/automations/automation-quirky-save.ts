@@ -6,6 +6,7 @@ import type {
 } from '../../../../shared/automations-types'
 import type { ExecutionHostId } from '../../../../shared/execution-host'
 import { buildAutomationRrule } from '../../../../shared/automation-schedule-occurrences'
+import { isKnownTimeZone } from '../../../../shared/automation-timezone'
 import { ensureHooksApproved } from '@/lib/ensure-hooks-confirmed'
 import { runtimeEnvironmentSupportsCapability } from '@/runtime/runtime-rpc-client'
 import { AUTOMATION_CHAT_LAUNCH_CAPABILITY } from '../../../../shared/automation-runtime-capabilities'
@@ -74,7 +75,6 @@ export async function saveQuirkyAutomation(
     return
   }
 
-  const timezone = Intl.DateTimeFormat().resolvedOptions().timeZone
   const rrule =
     draft.preset === 'custom'
       ? draft.customSchedule.trim()
@@ -210,6 +210,12 @@ export async function saveQuirkyAutomation(
     }
   }
 
+  const scheduleChanged = !currentAutomation || currentAutomation.rrule !== rrule
+  // An edit that leaves the schedule alone keeps its zone, so a rename elsewhere can't move the hour.
+  const timezone =
+    currentAutomation && !scheduleChanged && isKnownTimeZone(currentAutomation.timezone)
+      ? currentAutomation.timezone
+      : Intl.DateTimeFormat().resolvedOptions().timeZone
   const updates: AutomationUpdateInput = {
     name: draft.name,
     prompt: draft.prompt,
@@ -237,7 +243,7 @@ export async function saveQuirkyAutomation(
     timezone,
     missedRunGraceMinutes
   }
-  if (!currentAutomation || currentAutomation.rrule !== rrule) {
+  if (scheduleChanged) {
     updates.rrule = rrule
     updates.dtstart = time.now
   }

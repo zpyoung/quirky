@@ -23,6 +23,7 @@ export type MercurySupervisorProfiles = Pick<
 export type MercurySupervisorChat = Pick<
   MercuryChat,
   | 'sessionId'
+  | 'isFenced'
   | 'subscribe'
   | 'submit'
   | 'rows'
