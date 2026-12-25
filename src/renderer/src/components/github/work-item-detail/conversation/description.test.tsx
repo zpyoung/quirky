@@ -60,39 +60,41 @@ function openDescription(body: string, richEditor: boolean): (body: string) => P
   return onSave
 }
 
-it.each(['\n', '\r\n'])(
-  'saves only the edited text of a rich description (EOL %j)',
-  async (eol) => {
-    const body = [
-      'Budget is $5 and $10 per seat.',
-      '',
-      '[![build](https://a/b.svg)](https://ci)',
-      '',
-      '[//]: # (keep)',
-      '',
-      'one &nbsp; line',
-      'next line',
-      '',
-      'Last para'
-    ].join(eol)
-    const onSave = openDescription(body, true)
-    const editor = await waitFor(() => {
-      const dom = document.querySelector('.rich-markdown-editor')
-      if (!dom || !('editor' in dom) || !(dom.editor instanceof Editor)) {
-        throw new Error('The composer did not mount')
-      }
-      expect(dom.editor.isInitialized).toBe(true)
-      return dom.editor
-    })
+it.each([
+  ['\n', ''],
+  ['\n', '\n'],
+  ['\r\n', ''],
+  ['\r\n', '\r\n']
+])('saves only the edited text of a rich description (EOL %j, ending %j)', async (eol, ending) => {
+  const body = [
+    'Budget is $5 and $10 per seat.',
+    '',
+    '[![build](https://a/b.svg)](https://ci)',
+    '',
+    '[//]: # (keep)',
+    '',
+    'one &nbsp; line',
+    'next line',
+    '',
+    'Last para'
+  ].join(eol)
+  const onSave = openDescription(`${body}${ending}`, true)
+  const editor = await waitFor(() => {
+    const dom = document.querySelector('.rich-markdown-editor')
+    if (!dom || !('editor' in dom) || !(dom.editor instanceof Editor)) {
+      throw new Error('The composer did not mount')
+    }
+    expect(dom.editor.isInitialized).toBe(true)
+    return dom.editor
+  })
 
-    act(() => {
-      editor.commands.insertContentAt(editor.state.doc.content.size - 1, '!')
-    })
-    fireEvent.click(screen.getByRole('button', { name: 'Save' }))
+  act(() => {
+    editor.commands.insertContentAt(editor.state.doc.content.size - 1, '!')
+  })
+  fireEvent.click(screen.getByRole('button', { name: 'Save' }))
 
-    await waitFor(() => expect(onSave).toHaveBeenCalledExactlyOnceWith(`${body}!`))
-  }
-)
+  await waitFor(() => expect(onSave).toHaveBeenCalledExactlyOnceWith(`${body}!${ending}`))
+})
 
 it('saves the plain field exactly as typed', async () => {
   const onSave = openDescription('* one', false)

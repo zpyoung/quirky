@@ -32,7 +32,6 @@ const issue: LinearIssue = {
   id: 'issue-1',
   identifier: 'QRK-1',
   title: 'Seats',
-  description,
   url: 'https://linear.app/acme/issue/QRK-1',
   state: { name: 'Todo', type: 'unstarted', color: '#fff' },
   team: { id: 'team-1', name: 'Quirky', key: 'QRK' },
@@ -54,10 +53,16 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
-async function mountDescriptionEditor(): Promise<{ dom: HTMLElement; editor: Editor }> {
+async function mountDescriptionEditor(
+  storedDescription: string
+): Promise<{ dom: HTMLElement; editor: Editor }> {
   render(
     <TooltipProvider>
-      <LinearIssueTextEditor issue={issue} onIssueChange={vi.fn()} fields="description" />
+      <LinearIssueTextEditor
+        issue={{ ...issue, description: storedDescription }}
+        onIssueChange={vi.fn()}
+        fields="description"
+      />
     </TooltipProvider>
   )
   const dom = await screen.findByLabelText('Issue description')
@@ -73,17 +78,20 @@ function appendToLastParagraph(editor: Editor, text: string): void {
   })
 }
 
-it('saves only the edited text of a description, including on a second save', async () => {
-  const { dom, editor } = await mountDescriptionEditor()
+it.each(['', '\n'])(
+  'saves only the edited text, including on a second save (stored ending %j)',
+  async (ending) => {
+    const { dom, editor } = await mountDescriptionEditor(`${description}${ending}`)
 
-  appendToLastParagraph(editor, '!')
-  fireEvent.blur(dom)
-  await waitFor(() => expect(mocks.linearUpdateIssue).toHaveBeenCalledOnce())
-  expect(mocks.linearUpdateIssue.mock.lastCall?.[2]).toEqual({ description: `${description}!` })
-  await waitFor(() => expect(editor.isEditable).toBe(true))
+    appendToLastParagraph(editor, '!')
+    fireEvent.blur(dom)
+    await waitFor(() => expect(mocks.linearUpdateIssue).toHaveBeenCalledOnce())
+    expect(mocks.linearUpdateIssue.mock.lastCall?.[2]).toEqual({ description: `${description}!` })
+    await waitFor(() => expect(editor.isEditable).toBe(true))
 
-  appendToLastParagraph(editor, '?')
-  fireEvent.blur(dom)
-  await waitFor(() => expect(mocks.linearUpdateIssue).toHaveBeenCalledTimes(2))
-  expect(mocks.linearUpdateIssue.mock.lastCall?.[2]).toEqual({ description: `${description}!?` })
-})
+    appendToLastParagraph(editor, '?')
+    fireEvent.blur(dom)
+    await waitFor(() => expect(mocks.linearUpdateIssue).toHaveBeenCalledTimes(2))
+    expect(mocks.linearUpdateIssue.mock.lastCall?.[2]).toEqual({ description: `${description}!?` })
+  }
+)
