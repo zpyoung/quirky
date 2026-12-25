@@ -322,3 +322,12 @@ export async function captureIssuePanel(
   await mkdir(dir, { recursive: true })
   await writeFile(join(dir, `${name}.png`), Buffer.from(data, 'base64'))
 }
+
+/** Captures the panel in light and in dark, as `<name>-light` and `<name>-dark`. */
+export async function captureIssuePanelThemes(page: Page, cdp: CDPSession, name: string) {
+  for (const theme of ['light', 'dark'] as const) {
+    await page.evaluate((theme) => window.__store?.getState().updateSettings({ theme }), theme)
+    await expect(page.locator('html')).toHaveClass(theme === 'dark' ? /dark/ : /^(?!.*dark)/)
+    await captureIssuePanel(page, cdp, `${name}-${theme}`)
+  }
+}

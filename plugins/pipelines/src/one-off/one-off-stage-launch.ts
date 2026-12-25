@@ -2,7 +2,13 @@ import type { PipelineStage } from '../domain/pipeline-schema'
 import type { EnabledAgentDescriptor } from '../engine/cast-resolver'
 import type { PipelineEngine } from '../engine/pipeline-engine'
 import { stageBriefSchema } from '../engine/stage-launch'
-import type { PipelineRunRecord, StageRunState, StageSessionRole } from '../engine/run-state'
+import {
+  currentStageSessions,
+  type PipelineRunRecord,
+  type StageDecisionKind,
+  type StageRunState,
+  type StageSessionRole
+} from '../engine/run-state'
 import { sha256Hex } from '../store/pipelines-db'
 
 // the plugin host exposes no agent catalog, so stages get the same default agent as a workstream's coordinator.
@@ -56,7 +62,8 @@ export function oneOffStageBrief(
   stage: PipelineStage,
   role: StageSessionRole,
   memberKey?: string,
-  launchOperationId?: string
+  launchOperationId?: string,
+  sentBack?: string
 ): string {
   const goal = run.oneOff?.goal.trim()
   const launch = run.oneOff?.launchFence ? launchOperationId : undefined
@@ -90,6 +97,7 @@ export function oneOffStageBrief(
     `You are running the ${stage.name} stage of the ${run.pipelineName} pipeline.`,
     stageInstructions(stage, role),
     goal ? `The owner wants:\n${goal}` : null,
+    sentBack ? `This stage was sent back after earlier work on it.\n${sentBack}` : null,
     role === 'check' ? null : commitInstruction(stage),
     stage.gate.kind === 'reviewer' && role === 'check'
       ? `You are the reviewer. Record your verdict before handing the stage over:\nquirky plugin call quirky.pipelines stage_verdict --project ${JSON.stringify(run.projectKey)} --input '${verdictInput}' --json`
@@ -106,7 +114,12 @@ function commitInstruction(stage: PipelineStage): string {
 }
 
 function awaitsReviewer(stage: PipelineStage, state: StageRunState): boolean {
-  if (stage.gate.kind !== 'reviewer' || stage.rounds || state.attempts === 0) {
+  if (stage.gate.kind !== 'reviewer' || state.attempts === 0) {
+    return false
+  }
+  // a round's own first agent is the reviewer, so only a fixer's work needs another.
+  const fixed = currentStageSessions(state).some((session) => session.role === 'fix')
+  if (stage.rounds && !(stage.rounds.mode === 'check-then-fix' && fixed)) {
     return false
   }
   const lastCheck = state.gateResults.filter((result) => result.attempt === state.attempts)
@@ -135,7 +148,46 @@ export function oneOffStageAgentRole(
     )
     return started ? null : 'check'
   }
-  return state.sessions.length === 0 ? stageRole(stage) : null
+  if (currentStageSessions(state).length > 0) {
+    return null
+  }
+  return state.rework && stage.rounds?.mode === 'check-then-fix' ? 'fix' : stageRole(stage)
+}
+
+// these leave the stage's agent with nothing to do, or ask nothing of it.
+const NO_REWORK: readonly StageDecisionKind[] = ['stage-skip', 'cast-fallback', 'missing-skill']
+const REWORK_ANSWERS = ['send-back', 'keep-trying', 'retry', 'more-rounds', 'allow-more']
+
+/**
+ * A one-off has no coordinator to pass an answer on, so an answer that reopens a stage an agent
+ * already worked hands it to a new one.
+ */
+export function reworkOneOffStage(
+  state: StageRunState,
+  decision: { kind: StageDecisionKind; optionId: string | null },
+  text: string | null | undefined
+): void {
+  const { kind, optionId } = decision
+  if (
+    state.sessions.length === 0 ||
+    NO_REWORK.includes(kind) ||
+    (optionId !== null && !REWORK_ANSWERS.includes(optionId))
+  ) {
+    return
+  }
+  const failures = state.gateResults
+    .filter((result) => result.attempt === state.attempts && result.outcome === 'failed')
+    .filter((result) => result.reason !== 'missing_verdict')
+    .map((result) => `The last check said: ${result.diagnostic}`)
+  const note = [text ? `The owner wrote: ${text}` : null, ...new Set(failures)]
+    .filter((line): line is string => line !== null)
+    .join('\n')
+  state.rework = { from: state.sessions.length, note: note.slice(0, 2_000) }
+  // an earlier round's verdict must not judge the new work; `more-rounds` already moved on.
+  if (optionId !== 'more-rounds') {
+    state.round += 1
+    state.extraRounds += 1
+  }
 }
 
 // thrown before the workstream was asked to start anything, so no agent can be running.
@@ -181,6 +233,12 @@ export async function launchOneOffStageAgent(
     return { status: 'not-needed' }
   }
   const operationId = `stage_${sha256Hex(`${run.runId}:${stage.id}:${state.attempts}:${state.round}:${role}`).slice(0, 24)}`
+  let sentBack = state.rework?.note
+  const brief = () => oneOffStageBrief(run, stage, role, memberKey, operationId, sentBack)
+  // the owner's words are cut rather than letting them stop the agent from starting.
+  while (sentBack && !stageBriefSchema.safeParse(brief()).success) {
+    sentBack = sentBack.slice(0, Math.floor(sentBack.length / 2))
+  }
   try {
     const launched = await engine.launchStageWorker(run.projectKey, {
       runId: run.runId,
@@ -189,7 +247,7 @@ export async function launchOneOffStageAgent(
       role,
       operationId,
       enabledAgents: ONE_OFF_STAGE_AGENTS,
-      promptOverride: oneOffStageBrief(run, stage, role, memberKey, operationId)
+      promptOverride: brief()
     })
     return { status: launched.status === 'superseded' ? 'not-needed' : launched.status }
   } catch (error) {

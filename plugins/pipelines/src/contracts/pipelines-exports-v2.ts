@@ -139,7 +139,7 @@ export const artifactsGetResult = z.discriminatedUnion('state', [
 
 /** What is known about the current stage's agent. Only `confirmed` says one is bound. */
 export const launchStateSchema = z.discriminatedUnion('state', [
-  z.strictObject({ state: z.literal('saved') }),
+  z.strictObject({ state: z.literal('saved'), reason: z.string().max(512).optional() }),
   z.strictObject({
     state: z.literal('pending'),
     stageId: pipelineToken,

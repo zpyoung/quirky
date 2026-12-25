@@ -1,7 +1,16 @@
 import { expect, it } from 'vitest'
-import { z } from 'zod'
 import { approvedCatalog } from '../../../src/main/plugins/plugin-project-scopes'
 import { recoveryHosts, type PluginRecoveryHost } from './plugin-recovery-host'
+import {
+  changeDefinition,
+  fileIssue,
+  issues,
+  pipeline,
+  plan,
+  readIssue,
+  reviewed,
+  reviewStart
+} from './issue-pipeline-route'
 import {
   createPipeline,
   LOCAL_FOLDER,
@@ -12,8 +21,6 @@ import {
   type WorkTarget
 } from './plugin-work-routes'
 import { countWork, readRuns, readWorkstreams } from './work-counters'
-import { PipelinesDb } from '../../../plugins/pipelines/src/store/pipelines-db'
-import { DefinitionLibrary } from '../../../plugins/pipelines/src/library/definition-library'
 
 const openHost = recoveryHosts()
 
@@ -31,69 +38,6 @@ function catalogWithoutWorktree() {
   )
 }
 
-const ok = <T extends z.ZodType>(value: T) => z.object({ ok: z.literal(true), value })
-const issue = z.looseObject({ uid: z.string(), id: z.string(), revision: z.number() })
-const listed = z.object({ id: z.string(), revision: z.number(), digest: z.string() })
-const intent = z.looseObject({
-  status: z.string(),
-  digest: z.string().optional(),
-  reason: z.string().optional()
-})
-
-async function issues(host: PluginRecoveryHost, target: WorkTarget, name: string, input = {}) {
-  const projectKey = target.projectKey
-  return host.invoke('issues', 'panel.action', { projectKey, name, input })
-}
-
-async function fileIssue(host: PluginRecoveryHost, target: WorkTarget) {
-  const created = await host.invoke('issues', 'create', {
-    target: { project: target.projectKey },
-    kind: 'bug',
-    status: 'todo',
-    title: 'Selection lost after reconnect'
-  })
-  return ok(z.looseObject({ issue })).parse(created).value.issue
-}
-
-async function readIssue(host: PluginRecoveryHost, target: WorkTarget, id: string) {
-  const shown = await issues(host, target, 'show', { id })
-  return ok(z.looseObject({ issue: z.looseObject({ status: z.string() }) })).parse(shown).value
-    .issue
-}
-
-async function pipeline(host: PluginRecoveryHost, target: WorkTarget) {
-  const page = await issues(host, target, 'pipeline.list')
-  const found = ok(z.looseObject({ items: z.array(listed.loose()) }))
-    .parse(page)
-    .value.items.find((item) => item.id === PIPELINE)!
-  return listed.parse(found)
-}
-
-async function plan(
-  host: PluginRecoveryHost,
-  target: WorkTarget,
-  filed: z.infer<typeof issue>,
-  change: { operationId?: string; definition?: z.infer<typeof listed> } = {}
-) {
-  return issues(host, target, 'start.plan', {
-    uid: filed.uid,
-    revision: filed.revision,
-    operationId: change.operationId ?? 'start-1',
-    workspace: target.workspaceId,
-    provider: 'quirky.pipelines',
-    definition: change.definition ?? (await pipeline(host, target))
-  })
-}
-
-async function reviewed(host: PluginRecoveryHost, target: WorkTarget) {
-  await createPipeline(host, target.projectKey)
-  const filed = await fileIssue(host, target)
-  const { digest } = ok(intent).parse(await plan(host, target, filed)).value
-  const approve = async () =>
-    ok(intent).parse(await issues(host, target, 'start.approve', { digest })).value
-  return { filed, approve }
-}
-
 /** Approves, then exits the host once Workstreams has taken the workspace. */
 async function interrupt(host: PluginRecoveryHost, approve: () => Promise<unknown>) {
   const exited = host.boundaries.arm(
@@ -106,20 +50,9 @@ async function interrupt(host: PluginRecoveryHost, approve: () => Promise<unknow
 }
 
 function editDefinition(host: PluginRecoveryHost, target: WorkTarget): void {
-  const db = new PipelinesDb(host.dataDirectory('pipelines'))
-  try {
-    const library = new DefinitionLibrary(db)
-    const current = library.get(target.projectKey, PIPELINE)!
-    const next = structuredClone(current.definition!)
-    next.stages[0]!.prompt = 'UNREVIEWED INSTRUCTIONS'
-    library.saveDefinition(target.projectKey, {
-      definition: next,
-      expectedRevision: current.revision,
-      actor: 'owner'
-    })
-  } finally {
-    db.db.close()
-  }
+  changeDefinition(host, target, (definition) => {
+    definition.stages[0]!.prompt = 'UNREVIEWED INSTRUCTIONS'
+  })
 }
 
 const held = (host: PluginRecoveryHost, target: WorkTarget) =>
@@ -127,12 +60,8 @@ const held = (host: PluginRecoveryHost, target: WorkTarget) =>
 
 async function expectStartable(host: PluginRecoveryHost, target: WorkTarget) {
   const filed = await fileIssue(host, target)
-  const { digest } = ok(intent).parse(
-    await plan(host, target, filed, { operationId: 'start-2' })
-  ).value
-  expect(
-    ok(intent).parse(await issues(host, target, 'start.approve', { digest })).value
-  ).toMatchObject({ status: 'applied' })
+  const { approve } = await reviewStart(host, target, filed, { operationId: 'start-2' })
+  expect(await approve()).toMatchObject({ status: 'applied' })
 }
 
 it.each([

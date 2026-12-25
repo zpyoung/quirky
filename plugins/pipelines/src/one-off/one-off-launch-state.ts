@@ -1,12 +1,15 @@
 import { z } from 'zod'
 import type { LaunchState } from '../contracts/pipelines-exports-v2'
-import type { PipelineRunRecord } from '../engine/run-state'
+import { currentStageSessions, type PipelineRunRecord } from '../engine/run-state'
 import type { PipelineRunStore } from '../engine/run-store'
 import { STAGE_LAUNCH, unresolvedStageLaunch } from '../engine/stage-launch-intent'
 import { oneOffStageAgentRole } from './one-off-stage-launch'
 
 export const UNCONFIRMED_LAUNCH =
   'Quirky could not confirm the agent started. Check Agent sessions, or stop this run.'
+
+export const STOPPED_UNCONFIRMED =
+  'This run was stopped before its agent was confirmed. Check Agent sessions.'
 
 const refusal = z.object({ reason: z.string() })
 
@@ -21,7 +24,9 @@ export function oneOffLaunchState(
     return null
   }
   if (run.status !== 'running' || !stage || !state) {
-    return { state: 'saved' }
+    return run.status === 'stopped' && stage && unresolvedStageLaunch(runs, run, stage.id)
+      ? { state: 'saved', reason: STOPPED_UNCONFIRMED }
+      : { state: 'saved' }
   }
   const key = { runId: run.runId, stageId: stage.id }
   const at = { stageId: stage.id, attempt: state.attempts + 1 }
@@ -82,7 +87,8 @@ export function checkStageLaunch(
   if (launch && unresolved?.intent?.request.operationId === launch) {
     return 'unconfirmed'
   }
-  const sessions = run.stages[stageId]?.sessions ?? []
+  const state = run.stages[stageId]
+  const sessions = state ? currentStageSessions(state) : []
   const reviewed = run.definition.stages.find((s) => s.id === stageId)?.gate.kind === 'reviewer'
   // a review stage has two agents that hand it over: the author and then the reviewer.
   const current = reviewed

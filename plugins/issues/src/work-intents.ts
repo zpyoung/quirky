@@ -450,7 +450,8 @@ export async function runWorkCommand(
   if (launch?.state === 'pending' || launch?.state === 'unknown') {
     return { ...describe(read()), reason: 'agent_unconfirmed' }
   }
-  if (launch?.state === 'refused') {
+  // a refused agent, or a run stopped before its agent was confirmed.
+  if (launch?.reason) {
     refusal = launch.reason
   }
   const grants = await context.projects.catalog()

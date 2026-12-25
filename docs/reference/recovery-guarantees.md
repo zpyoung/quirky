@@ -108,8 +108,9 @@ A manual start is sent again under the same id only when the provider answers `m
 ([work intents](../../plugins/issues/src/work-intents.ts)). **Read**
 
 `operations.get` version 2 on Pipelines also says whether a committed run's stage agent is `saved`,
-`pending`, `confirmed`, `refused` or `unknown`. Issues still reads version 1, so it shows `active` for a run
-whose agent isn't confirmed yet. **Read**
+`pending`, `confirmed`, `refused` or `unknown`. A start reviewed in the Issues picker reads it: an unconfirmed
+agent keeps the issue reserved. Saved workflows don't, so a workflow run shows `active` for a run whose agent
+isn't confirmed yet. **Read**
 
 ### Pipelines
 
@@ -453,6 +454,43 @@ and an agent that started during the stop is stopped later.
 A one-off's agent names the launch id from its brief in `stage_advance` and `stage_verdict`. That
 shows which launch the call claims to come from. It doesn't prove who is calling, and runs saved by an earlier
 release aren't checked.
+
+### Reviewed start from an issue
+
+**Start work** can start a Pipeline with the instructions the owner reviewed, through `runs.start` version 2.
+[issue-pipeline-qualification.unit.test.ts](../../tests/e2e/recovery/issue-pipeline-qualification.unit.test.ts)
+and [issue-pipeline-start.unit.test.ts](../../tests/e2e/recovery/issue-pipeline-start.unit.test.ts) run the
+installed Issues, Pipelines and Workstreams workers. **Fixture**
+
+| What happens                                                   | Result                                                                                          |
+| -------------------------------------------------------------- | ----------------------------------------------------------------------------------------------- |
+| Folder, worktree or simulated remote owner, one approval stage | 1 run, 1 agent, 1 answer, 1 stage passed, approved and not verified; the issue is `in_progress` |
+| The launch reply is lost                                       | The issue stays reserved and reads unconfirmed. No second agent; late evidence applies it       |
+| Two clients answer one card, then a restart and a full replay  | One answer is accepted and the run doesn't move again                                           |
+| The stage is sent back from the desktop or a phone             | A new agent gets the owner's words                                                              |
+| A review fails, with or without `check-then-fix` rounds        | A card at once. **Keep trying** starts an agent with the findings, then a new reviewer          |
+| Stop, then late launch evidence, answer or hand-over           | No stage passes and no new agent starts                                                         |
+| Pipelines has no `runs.start` version 2, or Workstreams is off | The plan is refused before anything is saved                                                    |
+| Two stages, gated by a command and an approval                 | One agent for each stage                                                                        |
+
+The stages measured are gated by an approval, a command or a review. An approval or command stage takes one
+agent; a review stage takes two, its author and then its reviewer, and a `check-then-fix` round starts with
+the reviewer. The other gate and round kinds aren't qualified from the picker.
+
+A folder can't run a command check, so its verdict reads as approved by you, not verified. Delivery is not
+claimed: the issue isn't marked done and no pull request is recorded. One case is not clean after Stop: if the
+launch reply was lost, the agent nobody can name stays open (see [Known gaps](#known-gaps)).
+
+These results use counted agents, a simulated remote owner and a phone simulated at the protocol. Mixed
+versions are made by changing manifests, not by running an older release, and an exit is a process exit, not
+a power loss. [issue-pipeline-qualification.spec.ts](../../tests/e2e/issue-pipeline-qualification.spec.ts)
+drives the built app with a stand-in Claude; its phone case starts the run with a tool, because only the
+owning desktop can start from the picker.
+
+To withdraw the route, remove both the `runs.start` version 2 entry in the Pipelines manifest and its
+`provide.v2.runs.start` handler; removing only the entry stops the Pipelines worker at startup. The picker
+then stops offering Pipeline, and `operations.get` still answers for runs already started. Other callers of
+version 2 lose it too.
 
 ### Reusing the counters
 

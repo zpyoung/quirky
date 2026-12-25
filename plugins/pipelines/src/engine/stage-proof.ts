@@ -235,7 +235,8 @@ export function applyStageProof(
         gateCheckExpectation({
           ...bindings,
           stage,
-          stageState,
+          // saved only at the commit, so without it a pass after a failure reads as superseded.
+          stageState: { ...stageState, gateResults: [...stageState.gateResults, result] },
           authorSessionIds: run.authorSessionIds,
           member,
           observed: now

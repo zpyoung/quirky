@@ -1,4 +1,5 @@
 import type { ScopeEvent } from '../contracts/workstreams-scope-v1'
+import { reworkOneOffStage } from '../one-off/one-off-stage-launch'
 import type { PipelineStage } from '../domain/pipeline-schema'
 import { isUnconfirmedHeadMismatch } from '../gates/draft-pr-member-result'
 import type { GateEvaluationSummary } from '../gates/gate-evaluator'
@@ -196,6 +197,9 @@ export function applySettledDecisionToRun(
   } else {
     stageState.status = stage.rounds ? 'in-round' : 'open'
   }
+  if (run.oneOff && run.status === 'running') {
+    reworkOneOffStage(stageState, dec, event.text)
+  }
   return 'applied'
 }
 
@@ -337,14 +341,24 @@ export async function commitGateEvaluation(deps: {
   run.revision += 1
   run.updatedAt = nowIso
   runs.commitRun(run, expectedRevision)
-  if (st.attempts >= cap) {
+  // nobody else reads a one-off's failed review, so the owner is asked at once.
+  const rejected =
+    run.oneOff && stage.gate.kind === 'reviewer'
+      ? evaluation.results.find((result) => result.reason === 'reviewer_rejected')
+      : undefined
+  if (st.attempts >= cap || rejected) {
     await fileStageDecision(
       runs,
       scope,
       run,
       stage,
       'attempts-exhausted',
-      [`Stage failed verification after ${st.attempts} attempt(s).`, changed]
+      [
+        rejected
+          ? `The reviewer failed this stage: ${rejected.diagnostic}`
+          : `Stage failed verification after ${st.attempts} attempt(s).`,
+        changed
+      ]
         .filter(Boolean)
         .join(' '),
       [],

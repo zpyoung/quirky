@@ -3,7 +3,8 @@ import { mkdir, readFile, symlink, writeFile } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
 import { buildPlugin, createPlugin } from '../../src/cli/plugin-build'
 import { buildIssuePilot } from './helpers/issue-plugin-build'
-import { captureIssuePanel, prepareIssueArchive } from './helpers/issues-pilot'
+import { prepareArchiveFolderProfile } from './helpers/archive-folder-profile'
+import { captureIssuePanel, captureIssuePanelThemes } from './helpers/issues-pilot'
 import { pilotVersion } from './helpers/run-history-pilot'
 import { test, expect } from './helpers/quirky-app'
 import { z } from 'zod'
@@ -99,54 +100,11 @@ const archiveProfile = (version: 1 | 2) => ({
     if (!present) {
       return
     }
-    await prepareIssueArchive(directory, 'history')
-    const base = join(directory, 'authors')
-    const folderPath = join(directory, 'archive')
-    await mkdir(base)
-    await mkdir(folderPath)
-    const file = join(directory, 'quirky-data.json')
-    const profile = JSON.parse(await readFile(file, 'utf8'))
-    profile.projectGroups = [
-      {
-        id: 'root',
-        name: 'History',
-        parentPath: directory,
-        parentGroupId: null,
-        createdFrom: 'folder-scan',
-        tabOrder: 0,
-        isCollapsed: false,
-        color: null,
-        createdAt: 1,
-        updatedAt: 1
-      }
-    ]
-    profile.folderWorkspaces = [
-      {
-        id: 'archive',
-        projectGroupId: 'root',
-        name: 'Archive',
-        folderPath,
-        linkedTask: null,
-        comment: '',
-        isArchived: false,
-        isUnread: false,
-        isPinned: false,
-        sortOrder: 0,
-        lastActivityAt: 1,
-        createdAt: 1,
-        updatedAt: 1
-      }
-    ]
-    profile.settings = {
-      ...profile.settings,
-      pluginSystemEnabled: true,
-      devPluginPaths: [
-        (await buildIssuePilot(base)).root,
-        (await buildIssuePilot(base, 'workstreams')).root,
-        await buildProvider(base, version)
-      ]
-    }
-    await writeFile(file, JSON.stringify(profile))
+    await prepareArchiveFolderProfile(directory, async (base) => [
+      (await buildIssuePilot(base)).root,
+      (await buildIssuePilot(base, 'workstreams')).root,
+      await buildProvider(base, version)
+    ])
   }
 })
 
@@ -220,6 +178,7 @@ test('an owner picks a Pipeline, then cancels and reconciles saved requests', as
   const { frame, click, open, command } = await openStartWork(page)
   const cdp = await page.context().newCDPSession(page)
   const capture = (name: string) => captureIssuePanel(page, cdp, name)
+  const themes = (name: string) => captureIssuePanelThemes(page, cdp, name)
   await expect(frame.getByLabel('Start with')).toHaveValue(workstreams)
   await frame.getByLabel('Start with').selectOption(pipelines)
   const picker = frame.getByLabel('Pipeline', { exact: true })
@@ -227,11 +186,11 @@ test('an owner picks a Pipeline, then cancels and reconciles saved requests', as
   await click('More pipelines')
   await expect(picker.locator('option')).toHaveCount(26)
   await picker.selectOption('build-26')
-  await capture('issue-pipeline-picker')
+  await themes('issue-pipeline-picker')
   await click('Review start')
   await expect(frame.getByText('Start a pipeline in Archive for ARC-41.')).toBeVisible()
   await expect(frame.getByText(stageNote)).toBeVisible()
-  await capture('issue-pipeline-review')
+  await themes('issue-pipeline-review')
   await click('Cancel start')
   await expect(frame.getByText('Start canceled.')).toBeVisible()
   await click('Close')
@@ -271,7 +230,7 @@ test('an owner picks a Pipeline, then cancels and reconciles saved requests', as
     await expect(frame.getByRole('button', { name: 'Cancel start' })).toHaveCount(0)
     await click('Check outcome')
     await expect(frame.getByText(/could not confirm the agent started/)).toBeVisible()
-    await capture('issue-pipeline-unconfirmed')
+    await themes('issue-pipeline-unconfirmed')
     await click('Check outcome')
     await expect(frame.getByText('Nothing needs review.')).toBeVisible()
     await click(/^Issues/)
@@ -306,7 +265,7 @@ test.describe('a Pipelines release without the start routes Issues needs', () =>
     await expect(frame.getByRole('button', { name: 'Review start', exact: true })).toBeEnabled()
     const cdp = await page.context().newCDPSession(page)
     try {
-      await captureIssuePanel(page, cdp, 'issue-pipeline-unavailable')
+      await captureIssuePanelThemes(page, cdp, 'issue-pipeline-unavailable')
     } finally {
       await cdp.detach()
     }
