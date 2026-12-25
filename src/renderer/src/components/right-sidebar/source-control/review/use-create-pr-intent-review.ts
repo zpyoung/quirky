@@ -5,11 +5,14 @@ import {
 } from '../../../../../../shared/jira-review-title'
 import { useCallback } from 'react'
 import { useAppStore } from '@/store'
+import { getPullRequestGenerationRecordKey } from '@/store/slices/pull-request-generation'
+import { overlaySessionPullRequestDraft } from '@/lib/pull-request-draft-session'
 import { operationGitContext } from '../listing/operation-target'
 import { translate } from '@/i18n/i18n'
 import { generateRuntimePullRequestFields } from '@/runtime/runtime-git-generation-client'
 import type { HostedReviewCreationEligibility } from '../../../../../../shared/hosted-review'
 import { normalizeHostedReviewHeadRef } from '../../../../../../shared/hosted-review-refs'
+import { createInitialPullRequestFieldRevisions } from '../../create-pull-request-dialog-field-model'
 import { resolveCreateReviewSeedText } from '../../create-review-draft-title'
 import {
   createPrIntentRunTokenMatches,
@@ -30,8 +33,8 @@ import type { SourceControlHostedReviewCreated } from './use-hosted-review-creat
 import type { SourceControlHostedReviewState } from './use-hosted-review-state'
 
 /**
- * Create-PR intent's unattended review step: it must resolve its own base/title/body (no composer to
- * read) and only reveal the result when the run still owns the foreground worktree.
+ * Create-PR intent's unattended review step: it submits the draft saved for the run's branch, and
+ * only reveals the result when the run still owns the foreground worktree.
  */
 export function useSourceControlCreatePrIntentReview({
   activeRepo,
@@ -44,7 +47,7 @@ export function useSourceControlCreatePrIntentReview({
   handlePullRequestCreated,
   hostedReviewCreateCopy,
   prBase,
-  prBody,
+  prFieldsOwnerKey,
   resolvedPrCreationDefaults,
   setCreatePrInFlightByWorktree,
   setCreatePrIntentNoticeForWorktree,
@@ -60,7 +63,7 @@ export function useSourceControlCreatePrIntentReview({
   handlePullRequestCreated: SourceControlHostedReviewCreated['handlePullRequestCreated']
   hostedReviewCreateCopy: SourceControlHostedReviewState['hostedReviewCreateCopy']
   prBase: SourceControlCreateReviewComposer['prBase']
-  prBody: SourceControlCreateReviewComposer['prBody']
+  prFieldsOwnerKey: SourceControlCreateReviewComposer['prFieldsOwnerKey']
   resolvedPrCreationDefaults: SourceControlAi['resolvedPrCreationDefaults']
   setCreatePrInFlightByWorktree: SourceControlWorktreeOperationState['setCreatePrInFlightByWorktree']
   setCreatePrIntentNoticeForWorktree: SourceControlWorktreeOperationState['setCreatePrIntentNoticeForWorktree']
@@ -75,10 +78,47 @@ export function useSourceControlCreatePrIntentReview({
         return false
       }
 
+      const jiraIssueKey =
+        eligibility.provider === 'github' || eligibility.provider === 'gitlab'
+          ? getWorkspaceJiraIssueKey(
+              useAppStore
+                .getState()
+                .getKnownWorktreeById(token.worktreeId, getRepoExecutionHostId(activeRepo))
+            )
+          : null
+      const seedText = resolveCreateReviewSeedText({
+        branch: token.branch,
+        eligibility,
+        jiraIssueKey
+      })
+      const draftKey = getPullRequestGenerationRecordKey(token)
+      // Why: the composer keeps its last branch's fields while closed, across workspace switches.
+      const composerIsForRun = prFieldsOwnerKey !== null && prFieldsOwnerKey === draftKey
+      // Why: the composer can move to another branch, or be edited, while the run is in progress.
+      const readReviewDraft = () => {
+        const { fields, revisions } = overlaySessionPullRequestDraft(draftKey, {
+          fields: {
+            base: composerIsForRun ? prBase : '',
+            ...seedText,
+            draft: resolvedPrCreationDefaults.draft
+          },
+          revisions: createInitialPullRequestFieldRevisions()
+        })
+        const title = fields.title.trim()
+        return {
+          fields: { ...fields, title: title || seedText.title },
+          typed: {
+            title: revisions.title > 0 && title !== '',
+            body: revisions.body > 0 && fields.body.trim() !== '',
+            draft: revisions.draft > 0
+          }
+        }
+      }
+      const reviewDraft = readReviewDraft()
       const base = resolveCreatePrIntentReviewBase({
         currentBaseRef: token.baseRef,
         eligibilityDefaultBaseRef: eligibility.defaultBaseRef,
-        composerBaseRef: prBase
+        composerBaseRef: reviewDraft.fields.base
       }).trim()
       if (!base || base === normalizeHostedReviewHeadRef(token.branch)) {
         setCreatePrIntentNoticeForWorktree(token.worktreeId, {
@@ -92,21 +132,7 @@ export function useSourceControlCreatePrIntentReview({
         return false
       }
 
-      const jiraIssueKey =
-        eligibility.provider === 'github' || eligibility.provider === 'gitlab'
-          ? getWorkspaceJiraIssueKey(
-              useAppStore
-                .getState()
-                .getKnownWorktreeById(token.worktreeId, getRepoExecutionHostId(activeRepo))
-            )
-          : null
-      let fields = {
-        base,
-        title: resolveCreateReviewSeedText({ branch: token.branch, eligibility, jiraIssueKey })
-          .title,
-        body: eligibility.body ?? prBody,
-        draft: resolvedPrCreationDefaults.draft
-      }
+      let fields = { ...reviewDraft.fields, base }
 
       if (
         shouldGenerateHostedReviewDetailsForIntent(eligibility) &&
@@ -143,7 +169,12 @@ export function useSourceControlCreatePrIntentReview({
             })
             return false
           }
-          const resolved = resolveCreatePrIntentGeneratedReviewFields(fields, generated)
+          const latestDraft = readReviewDraft()
+          const resolved = resolveCreatePrIntentGeneratedReviewFields(
+            { ...latestDraft.fields, base },
+            generated,
+            latestDraft.typed
+          )
           if (!resolved.ok) {
             setCreatePrIntentNoticeForWorktree(token.worktreeId, {
               tone: 'destructive',
@@ -290,7 +321,7 @@ export function useSourceControlCreatePrIntentReview({
       handlePullRequestCreated,
       hostedReviewCreateCopy.reviewLabel,
       prBase,
-      prBody,
+      prFieldsOwnerKey,
       resolvedPrCreationDefaults.draft,
       resolvedPrCreationDefaults.openAfterCreate,
       resolvedPrCreationDefaults.useTemplate,
