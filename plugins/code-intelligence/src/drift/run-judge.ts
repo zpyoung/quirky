@@ -7,7 +7,7 @@ import type { ObservedRun } from '../observation/observations'
 import { MATCH_LIMITS } from '../observed-flow/match-contract'
 import { runCoverage } from '../observed-flow/match-coverage'
 import { readEvidenceFiles } from '../observed-flow/run-evidence-files'
-import { PlaceFinder } from '../observed-flow/span-places'
+import { placeKey, PlaceFinder } from '../observed-flow/span-places'
 import type { MappingQuestion } from '../mapping/mapping-answer'
 import type { PinnedIndex } from '../flow/pinned-index'
 import {
@@ -44,7 +44,11 @@ export type JudgedRun = Omit<OnceJudgement, 'doubts'> & {
   } | null
 }
 
-type ReadRun = PlacedRun & { run: ObservedRun }
+type ReadRun = PlacedRun & {
+  run: ObservedRun
+  /** By function, because several scenarios can have a rule for one. */
+  judgements: Map<string, OnceJudgement>
+}
 
 const incomparable = (
   reason: ComparisonDoubt,
@@ -93,10 +97,13 @@ export class RunJudge {
     if (!placed) {
       return incomparable('runs_unavailable', linked)
     }
-    const { run } = placed
+    const { run, judgements } = placed
     const { spans, whole, refused } = runCoverage(run)
+    const place = placeKey(linked.now)
+    const judgement = judgements.get(place) ?? judgeOnce(placed, linked.now)
+    judgements.set(place, judgement)
     return {
-      ...judgeOnce(placed, linked.now),
+      ...judgement,
       linked,
       read: {
         revision: run.revision,
@@ -136,7 +143,7 @@ export class RunJudge {
     const files = await readEvidenceFiles(context, projectKey, workspaceId, chosen, run)
     const { store } = open
     const finder = new PlaceFinder(projectKey, store, partition, modules, files, this.budget)
-    const placed = { run, places: await finder.ofAll(run.spans) }
+    const placed = { run, places: await finder.ofAll(run.spans), judgements: new Map() }
     this.runs.set(key, placed)
     return placed
   }

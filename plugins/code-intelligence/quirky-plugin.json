@@ -105,6 +105,18 @@
         "consumers": ["quirky.host"]
       },
       {
+        "name": "find_behavior_drift",
+        "version": 1,
+        "handler": "drift.find",
+        "consumers": ["quirky.host"]
+      },
+      {
+        "name": "behavior_drift_counts",
+        "version": 1,
+        "handler": "drift.counts",
+        "consumers": ["quirky.evaluations"]
+      },
+      {
         "name": "index_pinned_tree",
         "version": 1,
         "handler": "index.pinned",

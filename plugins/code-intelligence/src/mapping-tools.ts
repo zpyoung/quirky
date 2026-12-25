@@ -1,3 +1,5 @@
+import { driftInput } from './drift/drift-contract'
+import { findBehaviorDrift } from './drift/drift-query'
 import type { OpenIndex } from './flow-provider'
 import { proposalInput, traceInput } from './mapping/mapping-contract'
 import { proposeMapping } from './mapping/mapping-proposals'
@@ -11,7 +13,8 @@ export const mappingInputs = {
   list_scenarios: scenariosInput,
   trace_requirements: traceInput,
   propose_mapping: proposalInput,
-  find_verification_gaps: gapsInput
+  find_verification_gaps: gapsInput,
+  find_behavior_drift: driftInput
 }
 export type MappingTool = keyof typeof mappingInputs
 
@@ -55,6 +58,14 @@ current files sets the last two. A link, a finished task, a listed test or an un
 never proof. Report verified only as it is given, with asOfMs, and cite evidenceId. coverage and why say
 what is missing. contradicted is the reviewer's own finding, so don't start a repair because of it. If you
 are doing the independent review yourself, don't use earlier results from this tool.
+
+find_behavior_drift holds the confirmed rules of approved scenarios against recorded runs. A finding is
+one occurrence of an operation that completed more than once. It proves nothing about other runs, about
+the effect or about the requirement. A result of "none_seen" is not a pass, and insufficient says what
+nobody can know from these runs. Don't start a repair, open an issue or report a requirement as failed
+because of a finding. Ask for an independent review instead. If you are doing that review yourself, don't
+use this as evidence. When you record a run, give each piece of work an operation ID of its own: one that
+two of them share is reported although nothing is wrong.
 `
 
 export const mappingDescriptions: Record<MappingTool, string> = {
@@ -65,7 +76,9 @@ export const mappingDescriptions: Record<MappingTool, string> = {
   propose_mapping:
     'Suggest that some code carries out an approved scenario. A person confirms or rejects it.',
   find_verification_gaps:
-    'List approved requirements that have no current independent pass, an open link or a change in linked code, with the reason for each.'
+    'List approved requirements that have no current independent pass, an open link or a change in linked code, with the reason for each.',
+  find_behavior_drift:
+    'Show where recorded runs disagree with a confirmed rule of an approved scenario, beside changed code, missing checks and what is not known. No finding is a verdict.'
 }
 
 export const isMappingTool = (name: string): name is MappingTool =>
@@ -94,6 +107,10 @@ export async function answerMappingTool(
     case 'find_verification_gaps': {
       const { data } = mappingInputs[name].safeParse(raw)
       return data ? findVerificationGaps(context, open, data) : null
+    }
+    case 'find_behavior_drift': {
+      const { data } = mappingInputs[name].safeParse(raw)
+      return data ? findBehaviorDrift(context, open, data) : null
     }
   }
 }
