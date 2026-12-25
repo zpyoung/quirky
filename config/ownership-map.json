@@ -1,8 +1,8 @@
 {
   "version": 1,
   "id": "quirky-core-plugins",
-  "revision": 19,
-  "sourceRevision": "19e18bd28a73fd0b9f100eb6272e880612e807b4",
+  "revision": 20,
+  "sourceRevision": "f9292081978a9c6671e168e2972544fef5a59da0",
   "scope": {
     "project": "zpyoung/quirky",
     "member": {
@@ -200,7 +200,7 @@
     {
       "id": "workstreams.approval-settlement",
       "domain": "workstreams",
-      "revision": 5,
+      "revision": 6,
       "behavior": "Record one answer each time a Workstream decision is open",
       "aliases": ["approval-settlement", "decision-settlement"],
       "authority": {
@@ -208,16 +208,22 @@
           {
             "path": "plugins/workstreams/src/domain/workstream-decisions.ts",
             "declares": ["settleDecision"],
-            "digest": "4e66b06252885e60aa803d862cd976bef14c73f8312ec57b55e3141f3a051d37"
+            "digest": "36a7887d07d467c726cba5a63d61cf4b7f0ece542fbf9afcd13cb77913e37d42"
+          },
+          {
+            "path": "plugins/workstreams/src/domain/workstream-decision-settlement.ts",
+            "declares": ["settlementRefusal"],
+            "digest": "f214a399c62a95f47daf24b991fd917702d245ef4b9454165a3392a7c5ef057d"
           },
           {
             "path": "plugins/workstreams/src/domain/workstream-decision-withdrawal.ts",
             "declares": [
               "withdrawDecisions",
               "withdrawLeaseDecisions",
-              "retireClosedConsultations"
+              "retireClosedConsultations",
+              "retireCloseRequests"
             ],
-            "digest": "bc3819183a23dbabdee5b41d3567c07584f553eb8df0b3d33771567d266b4963"
+            "digest": "de308389a02147d08a70b19ddda62f66e85e3e2ca7b9259fa271c97e97e599b1"
           },
           {
             "path": "plugins/workstreams/src/domain/workstream-decision-dispatch.ts",
@@ -268,7 +274,9 @@
             "plugins/workstreams/src/worker-panel.ts",
             "plugins/workstreams/src/worker-tools.ts",
             "plugins/workstreams/src/domain/workstream-decision-delivery.ts",
-            "plugins/workstreams/src/domain/workstream-liaison-routing.ts"
+            "plugins/workstreams/src/domain/workstream-liaison-routing.ts",
+            "plugins/workstreams/src/domain/close-request-filing.ts",
+            "plugins/workstreams/src/domain/approved-close-runs.ts"
           ]
         }
       ],
@@ -277,6 +285,7 @@
         "A liaison needs a standing rule and cannot answer a question kept for the owner.",
         "A domain owner answers only a consultation that names its domain, and never one that has gone to the owner.",
         "An answer already accepted from Needs you is applied before a later one from the panel or a tool.",
+        "A request to close the workstream is settled only by an answer Needs you accepted.",
         "A question the liaison leaves for 3 minutes, passes on or can no longer answer, moves to the owner. A consultation does not."
       ],
       "reviewRule": {
