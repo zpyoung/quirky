@@ -91,6 +91,21 @@ it('offers every copy the project has, and requires a chosen one until told othe
   expect(chosen).toEqual([refTo('a', false)])
 })
 
+it('gives back an optional copy as optional when it is unticked and ticked again', async () => {
+  mocks.rpc.mockResolvedValueOnce(page([listed('a'), listed('b')]))
+  show([refTo('a', false)])
+  const [saved, added] = [
+    await screen.findByRole('checkbox', { name: 'a.ts' }),
+    screen.getByRole('checkbox', { name: 'b.ts' })
+  ]
+  fireEvent.click(added)
+  fireEvent.click(screen.getByRole('checkbox', { name: 'Required: b.ts' }))
+  for (const box of [saved, added, saved, added]) {
+    fireEvent.click(box)
+  }
+  expect(chosen).toEqual([refTo('a', false), refTo('b', false)])
+})
+
 it('keeps a chosen copy that is no longer offered until the person removes it', async () => {
   mocks.rpc.mockResolvedValueOnce(page([listed('a')]))
   show([refTo('gone')])

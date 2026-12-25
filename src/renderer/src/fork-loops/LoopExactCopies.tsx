@@ -179,6 +179,10 @@ function ExactCopyChecklist({
   const copies = listing?.status === 'ready' ? listing.copies : []
   const listed = new Map(copies.map((copy) => [exactCopyKey(chosenCopy(copy)), copy]))
   const chosenByKey = new Map(chosen.map((ref) => [exactCopyKey(ref), ref]))
+  // ticking a copy again must not make one required that the person had made optional
+  const [lastRequired, setLastRequired] = useState(
+    () => new Map(chosen.map((ref) => [exactCopyKey(ref), ref.required]))
+  )
   const isAsked = listing !== null && listing.status !== 'failed'
   const rows: CopyRow[] = [
     ...openedWith.flatMap((ref, index) =>
@@ -209,12 +213,15 @@ function ExactCopyChecklist({
   )
   const toggle = (ref: HandoffResourceRef, checked: boolean): void => {
     const others = chosen.filter((one) => exactCopyKey(one) !== exactCopyKey(ref))
-    onChange(checked ? [...others, ref] : others)
+    const required = lastRequired.get(exactCopyKey(ref)) ?? ref.required
+    onChange(checked ? [...others, { ...ref, required }] : others)
   }
-  const setRequired = (ref: HandoffResourceRef, required: boolean): void =>
+  const setRequired = (ref: HandoffResourceRef, required: boolean): void => {
+    setLastRequired((earlier) => new Map(earlier).set(exactCopyKey(ref), required))
     onChange(
       chosen.map((one) => (exactCopyKey(one) === exactCopyKey(ref) ? { ...one, required } : one))
     )
+  }
 
   return (
     <div ref={listRef} tabIndex={-1} className="space-y-2 outline-none">
