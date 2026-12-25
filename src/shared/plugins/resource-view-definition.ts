@@ -1,6 +1,5 @@
 import { z } from 'zod'
 import { sanitizeCrashReportString } from '../crash-report-redaction'
-import { coversField } from './live-resource-manifest'
 import { resourceFieldPath } from './live-resources'
 import { isQualifiedPluginKey } from './plugin-tab-key'
 import { workflowKey } from './workflow-key'
@@ -235,9 +234,4 @@ export function readResourceViewDefinition(
       message: message.slice(0, 200)
     }))
   }
-}
-
-/** The fields among `wanted` that a grant doesn't give. */
-export function fieldsOutside(granted: readonly string[], wanted: readonly string[]): string[] {
-  return wanted.filter((field) => !granted.some((path) => coversField(path, field)))
 }

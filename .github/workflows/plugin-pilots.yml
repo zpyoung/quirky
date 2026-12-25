@@ -13,6 +13,7 @@ on:
       - 'tests/e2e/helpers/run-history-pilot.ts'
       - 'tests/e2e/run-history-live.spec.ts'
       - 'tests/e2e/paired-live-run.spec.ts'
+      - 'tests/e2e/resource-view-review.spec.ts'
       - '.github/workflows/plugin-pilots.yml'
   workflow_dispatch:
 permissions:
@@ -27,5 +28,5 @@ jobs:
     uses: ./.github/workflows/e2e.yml
     with:
       ref: ${{ github.event.pull_request.head.sha || github.sha }}
-      test_files: '["tests/e2e/plugin-workflow.spec.ts","tests/e2e/plugin-demo.spec.ts","tests/e2e/headless-runtime-plugin-panel.spec.ts","tests/e2e/packaged-plugin-pilots.spec.ts","tests/e2e/packaged-plugin-swap.spec.ts","tests/e2e/plugin-follow-up-review.spec.ts","tests/e2e/run-history-live.spec.ts","tests/e2e/paired-live-run.spec.ts"]'
+      test_files: '["tests/e2e/plugin-workflow.spec.ts","tests/e2e/plugin-demo.spec.ts","tests/e2e/headless-runtime-plugin-panel.spec.ts","tests/e2e/packaged-plugin-pilots.spec.ts","tests/e2e/packaged-plugin-swap.spec.ts","tests/e2e/plugin-follow-up-review.spec.ts","tests/e2e/run-history-live.spec.ts","tests/e2e/paired-live-run.spec.ts","tests/e2e/resource-view-review.spec.ts"]'
       artifact_suffix: -plugins

@@ -1242,6 +1242,64 @@ const eligible = [
 `@quirky/plugin-sdk/resource-catalog-fixtures` has a task with a resource read on demand, one held to a
 revision, and one kept out with a marker that no answer may contain.
 
+#### Agent-authored views
+
+`resourceViews@1` lets the agents that use your plugin's tools compose a read-only view from live
+resources, such as a cost and progress dashboard for one run. The agent proposes it, and **only the owner
+can save, change or remove it**. No worker call does any of these.
+
+```json
+"requires": { "liveResources": 1, "resourceCatalog": 1, "resourceViews": 1, "tools": 1, "toolSource": 1 },
+"capabilities": [{ "kind": "liveResources:read" }, { "kind": "toolSource:read" }, { "kind": "resourceViews:propose" }],
+"contributes": { "resourceViews": { "consumers": ["quirky.project-resources"] } }
+```
+
+Add `RESOURCE_VIEW_TOOLS`, `RESOURCE_VIEW_TOOL_INSTRUCTIONS` and `runResourceViewTool` from
+`@quirky/plugin-sdk/resource-views` to your tools, after those of the [agent catalog](#agent-catalogs).
+
+A definition is data in fixed templates: `note`, `metric`, `progress`, `facts`, `table`, `columns` and
+`section`. Each value names a source, a record and a declared field. `RUN_COST_VIEW` in
+`@quirky/plugin-sdk/resource-views-fixtures` is a whole one. The host refuses:
+
+- unknown keys and templates, markup, links, local paths and text that looks like a secret
+- more than 16 KiB, 4 sources, 12 levels or 12 blocks in a row, and an object that contains itself
+- a missing title, description or label, since these are what a screen reader and an older app get
+- a resource without a `catalog`, or a field, that your plugin may not read. It never says which others exist
+
+| Call                        | Answer                                                                                |
+| --------------------------- | ------------------------------------------------------------------------------------- |
+| `ctx.resourceViews.preview` | `previewed` with an opaque `viewId`, or `refused` with the problems. Nothing is saved |
+| `ctx.resourceViews.list`    | The views of your plugin that the owner saved in the project                          |
+| `ctx.resourceViews.open`    | A saved view with today's data, with what each source gives and what it withholds     |
+
+The preview opens in the chat of the agent that asked, and under Saved views in the workspace's `+` menu
+and on a paired phone. It lists every source and field. With `sample: true` it reads nothing and says that
+its values are placeholders. It is gone after a day, a restart or a newer proposal for the same view.
+Pass `revises` to propose the next version of a saved view.
+
+A review fits one definition, the rights that both plugins have at that moment and one reviewer. If any
+of these changed, saving answers `stale_review` and the owner looks again. The host keeps the definition,
+the address of each source and up to 10 versions. It keeps no data, secret or right, so every opening asks
+for today's data under today's rights. A withdrawn field disappears from open views within about 15 seconds.
+
+Hosts that support this advertise `plugins.resource-views.v1`. An app without it shows a description of the
+view in the chat, with no data and no way to approve it.
+
+##### Pinning a view
+
+A view that was saved can be kept by another plugin as `{ pluginKey, viewId }`. The reference holds no
+definition and gives no access.
+
+1. The plugin that proposed the view names yours in `contributes.resourceViews.consumers`.
+2. You declare `"resourceViews": 1` and your own `liveResourceReads` for what the view reads.
+3. `ctx.resourceViews.open({ projectKey, view })` then gives only what **both** plugins may read.
+
+A view that was removed, never saved or isn't shared with you gives the same `unavailable`, `missing`.
+Dropping your reference changes nothing about the view. `PINNED_VIEW` in the fixtures has a pin and the
+answers before a field is revoked, after it, and once the view is gone. Run your consumer against it.
+[`saved-view-references.ts`](../../examples/plugins/run-history/src/saved-view-references.ts) offers saved
+views to such a consumer.
+
 #### Moving an existing panel
 
 The [Run History example](../../examples/plugins/run-history/README.md) follows the run on screen and

@@ -120,16 +120,11 @@ function waitForGate(name, proceed) {
   check()
 }
 
-/** Runs `quirky view` as an agent's shell would, and appends what it printed to the visual log. */
-async function runVisualCli(viewArgs) {
+/** Runs `quirky` as an agent's shell would, and appends what it printed to the visual log. */
+async function runQuirkyCli(args) {
   const result = await require('@quirky/process-host').runProcess({
     program: process.execPath,
-    args: [
-      fs.readFileSync(join(dirname(launchLog), 'visual-cli'), 'utf8'),
-      'view',
-      ...viewArgs,
-      '--json'
-    ],
+    args: [fs.readFileSync(join(dirname(launchLog), 'visual-cli'), 'utf8'), ...args, '--json'],
     cwd: process.cwd(),
     env: process.env,
     timeoutMs: 30000
@@ -138,6 +133,7 @@ async function runVisualCli(viewArgs) {
   fs.appendFileSync(`${launchLog}.visual`, `${JSON.stringify({ code, stdout, stderr })}\n`)
   return result
 }
+const runVisualCli = (viewArgs) => runQuirkyCli(['view', ...viewArgs])
 
 /** Opens a decision, then, once the spec allows it, revises it twice from version 1 and retries. */
 async function publishDecisionCard() {
@@ -206,6 +202,12 @@ async function startTurn(frame) {
       'inline'
     ])
     finishTurn(result.code === 0 ? 'Created the chart.' : 'Visual refused.')
+    return
+  }
+  if (prompt.includes('Run the prepared command')) {
+    const command = fs.readFileSync(join(dirname(launchLog), 'prepared-command.json'), 'utf8')
+    const { code } = await runQuirkyCli(JSON.parse(command))
+    finishTurn(code === 0 ? 'The command is done.' : 'The command failed.')
     return
   }
   if (prompt.includes('Publish a decision card')) {

@@ -1,0 +1,46 @@
+[
+  {
+    "expect": ["Saved views", "Run cost and progress", "Waiting for your review · Run History"],
+    "capture": "resource-views-phone-list"
+  },
+  {
+    "tap": "Run cost and progress",
+    "expect": [
+      "Preview proposed through Run History. Nothing is saved yet.",
+      "Stages done, 1 / 2, 50%",
+      "Cost so far, $1.20, reported",
+      "Delivery, running"
+    ],
+    "capture": "resource-views-phone-preview"
+  },
+  {
+    "expect": ["quirky.pipelines · run-delivery · run_7f3a", "Save view", "Decline"],
+    "expectScrolls": 3,
+    "capture": "resource-views-phone-review"
+  },
+  {
+    "tap": "Save view",
+    "expect": ["Saved for this project.", "Version 1 · Run History"],
+    "absent": ["Waiting for your review · Run History"],
+    "capture": "resource-views-phone-saved"
+  },
+  {
+    "tap": "Run cost and progress",
+    "expect": [
+      "Saved view, version 1, proposed through Run History",
+      "Cost so far, $1.20, reported"
+    ]
+  },
+  {
+    "tap": "Remove view",
+    "scrolls": 3,
+    "expect": ["Keep it"],
+    "expectScrolls": 2,
+    "capture": "resource-views-phone-remove"
+  },
+  {
+    "tap": "Remove view",
+    "expect": ["Removed. Its runs, chat and plugins are unchanged."],
+    "absent": ["Run cost and progress"]
+  }
+]

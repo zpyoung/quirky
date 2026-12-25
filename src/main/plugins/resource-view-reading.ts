@@ -1,8 +1,8 @@
 import { applyResourceFrame, resourceViewState } from '../../packages/plugin-sdk/live-resources'
 import type { ResourceAddress, ResourceRecord } from '../../packages/plugin-sdk/live-resources'
 import type { ResourceViewSourceReading } from '../../packages/plugin-sdk/resource-views'
+import { coversField } from '../../shared/plugins/live-resource-manifest'
 import {
-  fieldsOutside,
   resourceViewUses,
   type ResourceViewDefinition,
   type ResourceViewSource,
@@ -89,7 +89,7 @@ export function bindResourceView(
     }
     const grants = answers.flatMap((answer) => ('grant' in answer ? [answer.grant] : []))
     const withheld = use.fields.filter((field) =>
-      grants.some((grant) => fieldsOutside(grant.fields, [field]).length > 0)
+      grants.some((grant) => !grant.fields.some((path) => coversField(path, field)))
     )
     const fields = use.fields.filter((field) => !withheld.includes(field))
     return {
