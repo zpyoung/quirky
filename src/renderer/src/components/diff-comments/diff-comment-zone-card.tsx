@@ -6,6 +6,7 @@ import { TooltipProvider } from '@/components/ui/tooltip'
 import { DiffCommentCard } from './DiffCommentCard'
 import { DiffCommentDraftCard } from './DiffCommentDraftCard'
 import type { DecoratedDiffComment } from './decorated-diff-comment'
+import type { DiffCommentOpenEdits } from './diff-comment-open-edits'
 import { NotesSendMenu, type NotesSendMenuScope } from '../editor/NotesSendMenu'
 import { translate } from '@/i18n/i18n'
 
@@ -51,6 +52,7 @@ export type DiffCommentZoneCardContext = {
   activeGroupId: string
   formatCommentPrompt?: (comment: DecoratedDiffComment) => string
   resizeZone: (commentId: string) => void
+  openEdits: DiffCommentOpenEdits
   onDeleteCommentRef: RefObject<(commentId: string) => void>
   onUpdateCommentRef: RefObject<((commentId: string, body: string) => Promise<boolean>) | undefined>
 }
@@ -64,6 +66,7 @@ export function renderDiffCommentZoneCard(
     activeGroupId,
     formatCommentPrompt,
     resizeZone,
+    openEdits,
     onDeleteCommentRef,
     onUpdateCommentRef
   }: DiffCommentZoneCardContext
@@ -90,12 +93,13 @@ export function renderDiffCommentZoneCard(
                 if (!fn) {
                   return false
                 }
-                return fn(comment.id, body)
+                return openEdits.save(comment.id, body, (savedBody) => fn(comment.id, savedBody))
               }
             : undefined
         }
         onContentResize={() => resizeZone(comment.id)}
         observeRenderedSize
+        carriedEdit={{ commentId: comment.id, openEdits }}
         headerActions={
           worktreeId && comment.author === undefined ? (
             <NotesSendMenu

@@ -42,6 +42,7 @@ export function DiffSectionItem({
   addLineCommentLabel,
   addLineCommentPlaceholder,
   inlineComments,
+  openNoteEdits,
   getCommentableLineNumbers,
   setSectionHeights,
   setSections,
@@ -139,6 +140,7 @@ export function DiffSectionItem({
       }
     },
     onUpdateComment: worktreeId ? (id, body) => updateDiffComment(worktreeId, id, body) : undefined,
+    openEdits: openNoteEdits,
     pendingScrollCommentId: pendingScrollForThisSection,
     onPendingScrollConsumed: () => setScrollToDiffCommentId(null)
   })

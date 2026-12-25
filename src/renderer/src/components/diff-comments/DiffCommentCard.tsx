@@ -5,6 +5,7 @@ import { Button } from '@/components/ui/button'
 import { getDiffCommentLineLabel } from '@/lib/diff-comment-compat'
 import { useMountedRef } from '@/hooks/useMountedRef'
 import { translate } from '@/i18n/i18n'
+import type { DiffCommentOpenEdits } from './diff-comment-open-edits'
 
 // Why: the saved-note card lives inside a Monaco view zone's DOM node.
 // useDiffCommentDecorator creates a React root per zone and renders this
@@ -34,6 +35,8 @@ type Props = {
   observeRenderedSize?: boolean
   onSubmitEdit?: (body: string) => Promise<boolean>
   headerActions?: ReactNode
+  // Carries an unsaved edit across a rebuild of this card's view zone.
+  carriedEdit?: { commentId: string; openEdits: DiffCommentOpenEdits }
 }
 
 function resizeDiffCommentTextarea(textarea: HTMLTextAreaElement): boolean {
@@ -57,15 +60,20 @@ export function DiffCommentCard({
   onContentResize,
   observeRenderedSize,
   onSubmitEdit,
-  headerActions
+  headerActions,
+  carriedEdit
 }: Props): React.JSX.Element {
-  const [editing, setEditing] = useState(false)
-  const [draft, setDraft] = useState(body)
+  const openEdits = carriedEdit?.openEdits
+  const commentId = carriedEdit?.commentId ?? ''
+  const [restoredBody] = useState(() => openEdits?.restorableBody(commentId))
+  const [editing, setEditing] = useState(restoredBody !== undefined)
+  const [draft, setDraft] = useState(restoredBody ?? body)
   const [submitting, setSubmitting] = useState(false)
   const mountedRef = useMountedRef()
   const cardRef = useRef<HTMLDivElement | null>(null)
   const textareaRef = useRef<HTMLTextAreaElement | null>(null)
   const resizeAfterCloseRef = useRef(false)
+  const editWasRestoredRef = useRef(restoredBody !== undefined)
   const observesRenderedSize = observeRenderedSize === true && onContentResize !== undefined
 
   // Why: stash `onContentResize` in a ref so resize effects do not depend on
@@ -87,6 +95,10 @@ export function DiffCommentCard({
       }
       frameId = requestAnimationFrame(() => {
         frameId = null
+        // A textarea mounted while Monaco still hides its zone measured as zero height.
+        if (textareaRef.current) {
+          resizeDiffCommentTextarea(textareaRef.current)
+        }
         onContentResizeRef.current?.()
       })
     }
@@ -109,6 +121,17 @@ export function DiffCommentCard({
     }
   }, [observesRenderedSize])
 
+  // A save that failed after its card was torn down hands the text to the replacement card.
+  useLayoutEffect(
+    () =>
+      openEdits?.onRestore(commentId, (failedBody) => {
+        editWasRestoredRef.current = true
+        setDraft(failedBody)
+        setEditing(true)
+      }),
+    [commentId, openEdits]
+  )
+
   // Why: focus + auto-grow the textarea on entering edit mode. Layout effect
   // so the height is set before the browser paints — a measurement pass on
   // the next animation frame would visibly jump from 0 to N px.
@@ -125,9 +148,21 @@ export function DiffCommentCard({
       return
     }
     resizeDiffCommentTextarea(el)
-    el.focus()
-    el.setSelectionRange(el.value.length, el.value.length)
+    if (!editWasRestoredRef.current) {
+      el.focus()
+      el.setSelectionRange(el.value.length, el.value.length)
+      onContentResizeRef.current?.()
+      return
+    }
     onContentResizeRef.current?.()
+    // Monaco shows a rebuilt zone a frame later; by then the user may have focused something else.
+    const frameId = requestAnimationFrame(() => {
+      if (document.activeElement === document.body) {
+        el.focus({ preventScroll: true })
+        el.setSelectionRange(el.value.length, el.value.length)
+      }
+    })
+    return () => cancelAnimationFrame(frameId)
   }, [editing])
 
   const scheduleContentResizeAfterClose = (): void => {
@@ -138,11 +173,14 @@ export function DiffCommentCard({
   }
 
   const handleStartEdit = (): void => {
+    editWasRestoredRef.current = false
+    openEdits?.setBody(commentId, body)
     setDraft(body)
     setEditing(true)
   }
 
   const handleCancel = (): void => {
+    openEdits?.discard(commentId)
     scheduleContentResizeAfterClose()
     setEditing(false)
     setDraft(body)
@@ -164,6 +202,7 @@ export function DiffCommentCard({
     try {
       const ok = await onSubmitEdit(trimmedDraft)
       if (ok && mountedRef.current) {
+        openEdits?.discard(commentId)
         scheduleContentResizeAfterClose()
         setEditing(false)
       }
@@ -288,6 +327,7 @@ export function DiffCommentCard({
               value={draft}
               onChange={(e) => {
                 setDraft(e.target.value)
+                openEdits?.setBody(commentId, e.target.value)
                 // Why: rich-review layout measures every note; skip it when this card stayed put.
                 if (resizeDiffCommentTextarea(e.currentTarget)) {
                   onContentResizeRef.current?.()

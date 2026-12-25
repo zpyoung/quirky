@@ -3,11 +3,12 @@ import {
   combinedDiffRowAttributes
 } from '../../combined-diff-viewport'
 import type React from 'react'
-import { useMemo } from 'react'
+import { useMemo, useState } from 'react'
 import type { Virtualizer } from '@tanstack/react-virtual'
 import { joinPath } from '@/lib/path'
 import type { OpenFile } from '@/store/slices/editor'
 import type { DiffComment } from '../../../../../../shared/diff-comment-types'
+import { DiffCommentOpenEdits } from '../../../diff-comments/diff-comment-open-edits'
 import { DiffSectionItem } from '../../DiffSectionItem'
 import type { DiffSectionItemProps } from '../../diff-section-item-props'
 import { DiffNotesSendMenu } from '../../DiffNotesSendMenu'
@@ -80,6 +81,17 @@ export function CombinedDiffSectionList({
     }
     return counts
   }, [diffCommentsForWorktree])
+  // Per section, not per note: a file with staged and unstaged changes shows the same note twice.
+  const [openNoteEditsBySection] = useState(() => new Map<string, DiffCommentOpenEdits>())
+  const getOpenNoteEdits = (sectionKey: string): DiffCommentOpenEdits => {
+    const existing = openNoteEditsBySection.get(sectionKey)
+    if (existing) {
+      return existing
+    }
+    const created = new DiffCommentOpenEdits()
+    openNoteEditsBySection.set(sectionKey, created)
+    return created
+  }
   return (
     <div className="relative min-w-0 flex-1">
       <div
@@ -116,6 +128,7 @@ export function CombinedDiffSectionList({
                   isDark={isDark}
                   sectionHeight={sectionHeights[virtualItem.index]}
                   worktreeId={file.worktreeId}
+                  openNoteEdits={getOpenNoteEdits(section.key)}
                   loadSection={loadSection}
                   loadDeferredSection={loadDeferredSection}
                   retrySection={retrySection}
