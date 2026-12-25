@@ -1,4 +1,4 @@
-import type { ChatReading, FoundChat } from './host-chat-contract'
+import type { ChatReading, ChatTurn, FoundChat } from './host-chat-contract'
 import type { Spend } from './review-plan'
 import { MAX_REPORT_BYTES } from './review-report'
 
@@ -6,6 +6,7 @@ import { MAX_REPORT_BYTES } from './review-report'
 const STARTING_MS = 60_000
 /** The last charge can arrive a little after the reply. */
 const LATE_COST_MS = 60_000
+const DATED = /^[-@]\d{8}$/
 const FENCED = /^```json[ \t]*\r?\n([\s\S]*)\n```$/
 
 const ENDED_BY = {
@@ -17,7 +18,10 @@ const ENDED_BY = {
 export type ChatReview =
   | { state: 'running' }
   | { state: 'incomplete'; reason: string; durationMs: number | null }
-  | { state: 'ended'; durationMs: number | null; report: string }
+  | { state: 'ended'; durationMs: number | null }
+
+/** The start that must have been answered, and the model that must have answered it. */
+type Asked = { operationId: string; model: string }
 
 const between = (from: number | null, to: number | null) =>
   from === null || to === null ? null : Math.max(0, to - from)
@@ -27,25 +31,65 @@ function spoiledBy(chat: FoundChat): string | null {
   if (chat.refusal) {
     return 'tools_not_limited'
   }
+  if (chat.undelivered) {
+    return 'prompt_not_delivered'
+  }
   if (chat.hasOtherMessages) {
     return 'other_messages'
   }
   return chat.limits?.endedBy ? ENDED_BY[chat.limits.endedBy] : null
 }
 
-/** The report is the whole reply, bare or in one json fence. */
-const reportIn = (text: string) => FENCED.exec(text.trim())?.[1] ?? text.trim()
+/** The agent can add the date of its model to the name. Any other name is another model. */
+export const isSameModel = (wanted: string, named: string | null) =>
+  named === wanted ||
+  (named !== null && named.startsWith(wanted) && DATED.test(named.slice(wanted.length)))
+
+/** Why a finished turn is no answer to what was asked, or null. */
+function unusableTurn(turn: ChatTurn, { operationId, model }: Asked): string | null {
+  if (turn.operationId !== operationId) {
+    return 'other_messages'
+  }
+  if (turn.outcome === 'unknown') {
+    return 'unverifiable'
+  }
+  if (turn.outcome !== 'completed') {
+    return 'reply_failed'
+  }
+  if (!isSameModel(model, turn.model)) {
+    return 'model_differs'
+  }
+  return turn.isComplete ? null : 'reply_cut'
+}
+
+/** The report is the whole reply, bare or in one json fence. Anything else gives a reason. */
+export function reportFromReply(
+  reply: (ChatTurn & { text: string }) | null,
+  asked: Asked
+): { report: string } | { reason: string } {
+  if (!reply) {
+    return { reason: 'no_report' }
+  }
+  const reason = unusableTurn(reply, asked)
+  if (reason) {
+    return { reason }
+  }
+  if (Buffer.byteLength(reply.text) > MAX_REPORT_BYTES) {
+    return { reason: 'reply_too_long' }
+  }
+  return { report: FENCED.exec(reply.text.trim())?.[1] ?? reply.text.trim() }
+}
 
 /** Reads one look at a chat. Whatever isn't a whole reply in time is incomplete, never a pass. */
 export function reviewFromChat(
   chat: ChatReading,
   {
-    model,
+    asked,
     now,
     repliedAt,
     isLastLook
   }: {
-    model: string
+    asked: Asked
     now: number
     /** When its reply was first seen, if the host doesn't say when it finished. */
     repliedAt: number | null
@@ -55,11 +99,11 @@ export function reviewFromChat(
   if (!chat.found) {
     return { state: 'incomplete', reason: 'session_lost', durationMs: null }
   }
-  const { state, startedAt, endedAt, reply, limits, cost } = chat
+  const { state, startedAt, endedAt, newestTurn, limits, cost } = chat
   const incomplete = (reason: string): ChatReview => ({
     state: 'incomplete',
     reason,
-    durationMs: between(startedAt, reply?.finishedAt ?? endedAt)
+    durationMs: between(startedAt, newestTurn?.finishedAt ?? endedAt)
   })
   const spoiled = spoiledBy(chat)
   if (spoiled) {
@@ -75,29 +119,25 @@ export function reviewFromChat(
   if (state === 'waiting') {
     return incomplete('asked_for_input')
   }
-  if (!reply) {
+  if (!newestTurn) {
     const isStarting = state === 'idle' && startedAt !== null && now - startedAt < STARTING_MS
     return isStarting ? { state: 'running' } : incomplete('no_report')
   }
-  if (chat.model !== model) {
-    return incomplete('model_differs')
+  if (newestTurn.outcome === 'running') {
+    return state === 'ended' ? incomplete('reply_failed') : { state: 'running' }
   }
-  if (!reply.isComplete) {
-    return incomplete('reply_cut')
+  const unusable = unusableTurn(newestTurn, asked)
+  if (unusable) {
+    return incomplete(unusable)
   }
-  if (Buffer.byteLength(reply.text) > MAX_REPORT_BYTES) {
-    return incomplete('reply_too_long')
-  }
-  const durationMs = between(startedAt, reply.finishedAt)
+  const durationMs = between(startedAt, newestTurn.finishedAt)
   if (durationMs === null && !limits?.deadlineAt) {
     // Only a limit that the host kept proves that it was in time.
     return incomplete('time_unknown')
   }
   const mayStillCost =
-    !cost.isComplete && now - (reply.finishedAt ?? repliedAt ?? now) < LATE_COST_MS
-  return mayStillCost && !isLastLook
-    ? { state: 'running' }
-    : { state: 'ended', durationMs, report: reportIn(reply.text) }
+    !cost.isComplete && now - (newestTurn.finishedAt ?? repliedAt ?? now) < LATE_COST_MS
+  return mayStillCost && !isLastLook ? { state: 'running' } : { state: 'ended', durationMs }
 }
 
 /** Null unless the whole charge is known. Part of one would look like a cheap review. */

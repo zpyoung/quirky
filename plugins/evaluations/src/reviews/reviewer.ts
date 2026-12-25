@@ -31,6 +31,8 @@ export type Reviewer = {
   poll(
     sessionId: string,
     look: {
+      /** What it was started with. */
+      operationId: string
       arm: ReviewerArm
       /** Null once the folder is gone. */
       directory: string | null

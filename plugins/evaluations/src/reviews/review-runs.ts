@@ -349,6 +349,7 @@ export class ReviewRuns {
       ? { answer: { state: 'running' } as const }
       : await attempt(() =>
           reviewer.poll(sessionId, {
+            operationId: operationOf(reviewId, position),
             arm: armOf(plan, review),
             directory,
             isLastLook: isOverdue || !directory

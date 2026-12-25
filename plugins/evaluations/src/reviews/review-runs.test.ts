@@ -287,7 +287,7 @@ it('stops a session that started on another model, and keeps what it cost', asyn
           cost: { micros: 1200, currency: 'USD', quality: 'estimated', isComplete: true },
           limits: null,
           hasOtherMessages: false,
-          reply: null
+          newestTurn: null
         }),
         stop: async ({ sessionId }: { sessionId: string }) => {
           stopped.push(sessionId)

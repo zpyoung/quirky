@@ -25,6 +25,12 @@ export type FakeChat = {
   stops: number
 }
 
+/** The host gives the text of a reply only in a call of its own. */
+const looked = z.looseObject({
+  found: z.boolean(),
+  reply: z.record(z.string(), z.unknown()).nullish()
+})
+
 const FULL_COST = { micros: 250_000, currency: 'USD', quality: 'estimated', isComplete: true }
 const iso = (at: number) => new Date(at).toISOString()
 
@@ -35,7 +41,7 @@ export const answered = (chat: FakeChat, text: string) => ({
   agentEnded: false,
   startedAt: iso(chat.startedAt),
   endedAt: null,
-  model: chat.request.model,
+  model: null as string | null,
   permissionMode: 'default',
   cost: FULL_COST,
   limits: {
@@ -46,7 +52,14 @@ export const answered = (chat: FakeChat, text: string) => ({
     overrunMicros: null
   },
   hasOtherMessages: false,
-  reply: { text, isComplete: true, finishedAt: iso(chat.startedAt + 30_000) }
+  reply: {
+    operationId: chat.request.operationId as string | null,
+    text,
+    isComplete: true,
+    outcome: 'completed',
+    finishedAt: iso(chat.startedAt + 30_000) as string | null,
+    model: chat.request.model as string | null
+  }
 })
 
 /** The host side of read-only chats: what it was asked, and answers that a test writes. */
@@ -78,7 +91,7 @@ export function reviewerChatHost(root: string, read: (chat: FakeChat) => object)
         const request = start.parse(input)
         const known = chats.find((chat) => chat.request.operationId === request.operationId)
         if (known && JSON.stringify(known.request) !== JSON.stringify(request)) {
-          return { status: 'refused', code: 'launch_failed', reason: 'Other settings.' }
+          return { status: 'refused', code: 'operation_reused', reason: 'Other settings.' }
         }
         const directory = join(
           root,
@@ -110,7 +123,15 @@ export function reviewerChatHost(root: string, read: (chat: FakeChat) => object)
           ...(!host.promptDelivered(chat) && { promptDelivered: false })
         }
       },
-      readChat: async ({ sessionId }: { sessionId: string }) => host.read(find(sessionId)),
+      readChat: async ({ sessionId }: { sessionId: string }) => {
+        const { reply, ...chat } = looked.parse(host.read(find(sessionId)))
+        const { text: _, ...newestTurn } = reply ?? {}
+        return { ...chat, newestTurn: reply && newestTurn }
+      },
+      readReply: async ({ sessionId }: { sessionId: string }) => {
+        const { found, reply = null } = looked.parse(host.read(find(sessionId)))
+        return found ? { found, reply } : { found }
+      },
       stop: async ({ sessionId }: { sessionId: string }) => {
         const chat = find(sessionId)
         host.stop(chat)

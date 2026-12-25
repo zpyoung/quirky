@@ -435,7 +435,7 @@ the same result, so CI uses it.
   it. The right line for another reason isn't a catch, so a person decides.
 - The same objection counts once in a review. Repeats are listed.
 - A timeout, a missing or unreadable report and a lost workspace are **incomplete**, never a pass. For real
-  reviewers, so are a reply that was cut off or is too long, another tool, another model, a message from
+  reviewers, so are a reply that failed, was cut off or is too long, another tool, another model, a message from
   someone else, a stop at the cost limit, a question instead of a report, and a chat that is gone or whose
   state is unknown.
 - A cost that Claude only estimated is shown as estimated. One that isn't complete is unknown, never zero.

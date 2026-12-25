@@ -23,6 +23,15 @@ const startAnswer = z.discriminatedUnion('status', [
   }),
   z.object({ status: z.literal('refused'), code: z.string(), reason: z.string() })
 ])
+/** The newest turn. A start or continue has its operation ID, and a person's message has none. */
+const turn = z.object({
+  operationId: z.string().nullable(),
+  isComplete: z.boolean(),
+  outcome: z.enum(['running', 'completed', 'failed', 'interrupted', 'unknown']),
+  finishedAt: moment,
+  /** What the agent itself named, which can end in a date. */
+  model: z.string().nullable()
+})
 const readAnswer = z.discriminatedUnion('found', [
   z.object({ found: z.literal(false) }),
   z.object({
@@ -30,7 +39,6 @@ const readAnswer = z.discriminatedUnion('found', [
     state: z.enum(['starting', 'working', 'waiting', 'idle', 'ended', 'unverifiable']),
     startedAt: moment,
     endedAt: moment,
-    model: z.string().nullable(),
     cost: z.object({
       micros: z.number().nullable(),
       currency: z.string().nullable(),
@@ -45,9 +53,15 @@ const readAnswer = z.discriminatedUnion('found', [
       .nullable(),
     /** The agent had a tool it shouldn't have, so nothing it said counts. */
     refusal: z.object({ code: z.string(), reason: z.string() }).optional(),
+    /** Its prompt never arrived, so no answer will come. */
+    undelivered: z.unknown().optional(),
     hasOtherMessages: z.boolean(),
-    reply: z.object({ text: z.string(), isComplete: z.boolean(), finishedAt: moment }).nullable()
+    newestTurn: turn.nullable()
   })
+])
+const replyAnswer = z.discriminatedUnion('found', [
+  z.object({ found: z.literal(false) }),
+  z.object({ found: z.literal(true), reply: turn.extend({ text: z.string() }).nullable() })
 ])
 const accessAnswer = z.object({
   isolated: z.boolean(),
@@ -56,6 +70,7 @@ const accessAnswer = z.object({
 })
 
 export type ChatReading = z.infer<typeof readAnswer>
+export type ChatTurn = z.infer<typeof turn>
 export type FoundChat = Extract<ChatReading, { found: true }>
 type ChatStart = {
   operationId: string
@@ -86,6 +101,8 @@ export function hostChats(sessions: object) {
     startChat: (input: ChatStart) => ask('startChat', input, startAnswer),
     readChat: (input: { projectKey: string; sessionId: string }) =>
       ask('readChat', input, readAnswer),
+    readReply: (input: { projectKey: string; sessionId: string }) =>
+      ask('readReply', input, replyAnswer),
     accessSupport: (input: { projectKey: string; agent: 'claude' }) =>
       ask('accessSupport', input, accessAnswer)
   }

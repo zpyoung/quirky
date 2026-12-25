@@ -3,7 +3,7 @@ import { join } from 'node:path'
 import type { Context } from '@quirky/plugin-sdk'
 import { DatasetProblem } from '../dataset/case-store'
 import type { HostFolders } from '../dataset/evaluation-workspaces'
-import { reviewFromChat, spendFromChat } from './chat-review'
+import { isSameModel, reportFromReply, reviewFromChat, spendFromChat } from './chat-review'
 import { hostAnswer } from './host-answer-limit'
 import { hostChats } from './host-chat-contract'
 import { reviewSpendLimit, type ReviewPlan } from './review-plan'
@@ -125,7 +125,9 @@ export function sessionReviewer(
           console.error('Could not tell whether a reviewer started', error)
           return null
         })
-      if (!started) {
+      // The host doesn't say what happened to the review that has this ID.
+      const isReused = started?.status === 'refused' && started.code === 'operation_reused'
+      if (!started || isReused) {
         return { isUnknown: true }
       }
       if (started.status === 'refused') {
@@ -137,15 +139,17 @@ export function sessionReviewer(
       return {
         sessionId,
         startedAt,
-        problem: model !== null && model !== arm.model ? 'model_differs' : problem
+        problem: model !== null && !isSameModel(arm.model, model) ? 'model_differs' : problem
       }
     },
-    async poll(sessionId, { arm, directory, isLastLook }) {
+    async poll(sessionId, { operationId, arm, directory, isLastLook }) {
+      const asked = { operationId, model: arm.model }
       const chat = await chats.readChat({ projectKey, sessionId })
       const at = now()
-      const isUntimed = chat.found && chat.reply?.isComplete && chat.reply.finishedAt === null
+      const isUntimed =
+        chat.found && chat.newestTurn?.isComplete && chat.newestTurn.finishedAt === null
       const review = reviewFromChat(chat, {
-        model: arm.model,
+        asked,
         now: at,
         repliedAt: isUntimed ? untimedSince(sessionId, at) : null,
         isLastLook
@@ -153,12 +157,20 @@ export function sessionReviewer(
       if (review.state !== 'ended') {
         return review
       }
-      const { durationMs, report } = review
+      const { durationMs } = review
+      const answer = await chats.readReply({ projectKey, sessionId })
+      if (!answer.found) {
+        return { state: 'incomplete', reason: 'session_lost', durationMs }
+      }
+      const read = reportFromReply(answer.reply, asked)
+      if ('reason' in read) {
+        return { state: 'incomplete', reason: read.reason, durationMs }
+      }
       if (directory) {
         const path = join(directory, REPORT_FILE)
         // Whatever is there didn't come from this reply.
         await rm(path, { recursive: true, force: true })
-        await writeFile(path, report, { flag: 'wx' })
+        await writeFile(path, read.report, { flag: 'wx' })
       }
       return { state: 'ended', durationMs }
     },

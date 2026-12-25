@@ -154,15 +154,19 @@ it('counts every answer it can’t trust as incomplete, with its reason', async 
     ['timed_out', (chat) => limited(chat, 'time')],
     ['app_closed', (chat) => limited(chat, 'app-closed')],
     ['asked_for_input', (chat) => ({ ...answered(chat, CLEAN), state: 'waiting' })],
-    ['model_differs', (chat) => ({ ...answered(chat, CLEAN), model: 'another-model' })],
+    ['model_differs', (chat) => reply(chat, { model: `${chat.request.model}-mini` })],
     ['no_report', (chat) => ({ ...answered(chat, CLEAN), state: 'ended', reply: null })],
     ['reply_cut', (chat) => reply(chat, { isComplete: false })],
     ['reply_too_long', (chat) => reply(chat, { text: 'x'.repeat(256 * 1024 + 1) })],
     ['unusable_report', (chat) => reply(chat, { text: `Here it is:\n${CLEAN}` })],
     ['time_unknown', (chat) => ({ ...reply(chat, { finishedAt: null }), limits: null })],
     ['prompt_not_delivered', (chat) => answered(chat, CLEAN)],
-    ['model_differs', (chat) => ({ ...answered(chat, CLEAN), model: null })],
+    ['model_differs', (chat) => reply(chat, { model: null })],
     ['unusable_report', (chat) => reply(chat, { text: `\`\`\`\n${CLEAN}\n\`\`\`` })],
+    ['reply_failed', (chat) => reply(chat, { outcome: 'failed', isComplete: false })],
+    ['reply_failed', (chat) => ({ ...reply(chat, { outcome: 'running' }), state: 'ended' })],
+    ['unverifiable', (chat) => reply(chat, { outcome: 'unknown' })],
+    ['other_messages', (chat) => reply(chat, { operationId: null })],
     // Last, because its cost is unknown and nothing more would start.
     ['session_lost', () => ({ found: false })]
   ]
@@ -180,7 +184,7 @@ it('counts every answer it can’t trust as incomplete, with its reason', async 
   const reviewId = await begin(livePlan({ repeats: answers.length / 4 }))
   await goOn(reviewId)
 
-  expect((await read(reviewId)).experiment).toMatchObject({ state: 'finished', done: 16 })
+  expect((await read(reviewId)).experiment).toMatchObject({ state: 'finished', done: 20 })
   const ended = await reviews(reviewId)
   expect(ended.map(({ reason }) => reason).toSorted()).toEqual(
     answers.map(([reason]) => reason).toSorted()
