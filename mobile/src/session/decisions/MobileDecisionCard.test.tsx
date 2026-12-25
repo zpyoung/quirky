@@ -1,6 +1,7 @@
 import { act } from 'react-test-renderer'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { AgentJournalRenderItem } from '../../../../src/shared/agent-session-journal-types'
+import { decisionForms } from '../../../../src/shared/harness-bridge/report-templates/decision-form'
 import { readOnlyViewSummary } from '../../../../src/shared/view-spec/read-only-view-summary'
 import { clearViewReplyProgressForTests } from '../../../../src/shared/view-spec/view-reply-progress'
 import { EVERY_FIELD_VIEW } from '../../../../src/shared/view-spec/view-interaction.test-fixture'
@@ -64,6 +65,53 @@ describe('answering on a phone', () => {
           'bake-days': 3,
           notify: true
         }
+      }
+    ])
+  })
+
+  it('sends the steps a person picked from a plan by their ids, with the changes they wrote', () => {
+    const options = ['Add a test', 'Fix it', 'Write it down'].map((label, at) => ({
+      id: `step-${at + 1}`,
+      label,
+      needs: []
+    }))
+    const [form] = decisionForms({
+      v: 1,
+      choose: 'many',
+      question: 'Which steps should be done?',
+      options,
+      recommended: null,
+      omitted: 0,
+      revision: null
+    })
+    if (!form) {
+      throw new Error('the plan asked nothing')
+    }
+    const spec: ViewSpec = {
+      title: 'Plan',
+      interaction: form.interaction,
+      root: { type: 'stack', children: form.nodes }
+    }
+    const { asks, connected } = decisionHost()
+    const card = drawDecision({ item: decisionItem(spec), host: connected })
+    const boxes = ['step-1 · Add a test', 'step-2 · Fix it', 'step-3 · Write it down']
+    expect(boxes.map((box) => card.choice(box).props.accessibilityState.checked)).toEqual([
+      false,
+      false,
+      false
+    ])
+
+    tap(card.choice('step-3 · Write it down'))
+    tap(card.choice('step-1 · Add a test'))
+    type(card.input('Changes, or another answer'), 'Keep it short')
+    tap(card.button('Send this choice'))
+
+    expect(asks.map(({ reply }) => reply)).toEqual([
+      {
+        viewId: 'view-1',
+        expectedVersion: 3,
+        actionId: 'submit',
+        values: { choice: ['step-1', 'step-3'], note: 'Keep it short' }
       }
     ])
   })
