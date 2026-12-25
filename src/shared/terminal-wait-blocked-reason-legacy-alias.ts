@@ -22,6 +22,11 @@ export function agentNeutralTerminalWaitBlockedReason(
   return LEGACY_CODEX_REASON_ALIASES.get(reason) ?? null
 }
 
+/** Whether the agent CLI's own update dialog is up, in either spelling a host publishes. */
+export function isAgentUpdatePromptReason(reason: RuntimeTerminalWaitBlockedReason): boolean {
+  return (agentNeutralTerminalWaitBlockedReason(reason) ?? reason) === 'agent-update-prompt'
+}
+
 /**
  * A blocked reason as shown to a user: the token the host published, plus the neutral spelling when
  * the host predates it. Why append and not replace: the raw token is what scripts parse.

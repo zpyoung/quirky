@@ -220,9 +220,22 @@ function normalizeIndentedFenceToken<T extends { raw?: string; text?: string }>(
   return { ...token, raw, text: token.text.replace(lineIndent, '') }
 }
 
+// Only a run that starts a line can close the block, so runs mid-line keep the standard fence.
+const LINE_LEADING_BACKTICKS = /^[ \t]*(`{3,})/gm
+
 export const RichMarkdownCodeBlockLowlight = CodeBlock.extend<CodeBlockLowlightOptions>({
   parseMarkdown(token, helpers) {
     return CodeBlock.config.parseMarkdown?.(normalizeIndentedFenceToken(token), helpers) ?? []
+  },
+  renderMarkdown(node, helpers, ctx) {
+    const rendered = CodeBlock.config.renderMarkdown?.(node, helpers, ctx) ?? ''
+    const code = helpers.renderChildren(node.content ?? [])
+    let fenceLength = 3
+    for (const [, run] of code.matchAll(LINE_LEADING_BACKTICKS)) {
+      fenceLength = Math.max(fenceLength, run.length + 1)
+    }
+    const extraBackticks = '`'.repeat(fenceLength - 3)
+    return `${extraBackticks}${rendered}${extraBackticks}`
   },
   addOptions() {
     return { ...CodeBlockLowlight.options }

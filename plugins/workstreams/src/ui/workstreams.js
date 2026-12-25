@@ -1108,7 +1108,7 @@ function selectTargetWorkstream() {
 }
 
 onPanelSlot(({ slotId, projectKey, resourceId }) => {
-  if (slotId !== 'workstreams-workspace' || !projectKey || !resourceId) {
+  if (slotId !== 'quirky:approval' || !projectKey || !resourceId) {
     return
   }
   // a reopened question is known to the host by its decision id plus a generation suffix

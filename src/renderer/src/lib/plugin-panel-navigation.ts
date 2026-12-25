@@ -1,8 +1,14 @@
+import type { WorkspaceKey } from '../../../shared/folder-workspace-types'
 import type { PanelSelection } from './plugin-command-selection'
+
+/** Slot id a panel gets for one of its plugin's owner approvals; manifest slot ids can't hold a colon. */
+export const PLUGIN_APPROVAL_SLOT = 'quirky:approval'
+
 export type PanelSlotTarget = {
   slotId: string
   projectKey?: string
   groupId?: string
+  workspaceKey?: WorkspaceKey
   resourceId?: string
 }
 type Navigation =

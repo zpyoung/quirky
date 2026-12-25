@@ -24,12 +24,7 @@
       "ordinal": 1,
       "value": "force_pushing"
     },
-    "cc960da45357": {
-      "name": "git.push#1",
-      "ordinal": 3,
-      "json": "{\"id\":\"frame-1\",\"deviceToken\":\"recording-device\",\"method\":\"git.push\",\"params\":{\"worktree\":\"id:repo42::/p\",\"forceWithLease\":true}}"
-    },
-    "f2c25f0a16f9": {
+    "80f3ea516695": {
       "name": "git.push#1",
       "ordinal": 2,
       "args": [
@@ -47,7 +42,7 @@
         {
           "name": "options",
           "value": {
-            "$rpc": "absent"
+            "timeoutMs": 600000
           }
         }
       ],
@@ -63,6 +58,11 @@
           }
         }
       }
+    },
+    "cc960da45357": {
+      "name": "git.push#1",
+      "ordinal": 3,
+      "json": "{\"id\":\"frame-1\",\"deviceToken\":\"recording-device\",\"method\":\"git.push\",\"params\":{\"worktree\":\"id:repo42::/p\",\"forceWithLease\":true}}"
     }
   },
   "recording": {
@@ -71,7 +71,7 @@
       {
         "id": "settled",
         "observation": {
-          "sender": ["f2c25f0a16f9"],
+          "sender": ["80f3ea516695"],
           "payloads": ["cc960da45357"],
           "settlements": {
             "apply": "00e8a3bac22f"

@@ -1,9 +1,9 @@
-import { z } from 'zod'
 import { PluginRunActionParams } from '../../shared/rpc-contract/plugins-params'
 import type { PreparedAvatarCall } from '../../shared/avatar/avatar-verb-definition'
 import type { RpcPlan } from './avatar-gate-rpc-plan'
 import type { AvatarRpcPort } from './avatar-rpc-port'
 import type { AvatarGateServices, CallFrame } from './avatar-gate-services'
+import { readHostIssue } from './avatar-host-issue-read'
 import { avatarPluginProject } from './avatar-plugin-project'
 
 const actionCatalog = PluginRunActionParams.omit({ input: true }).passthrough().array()
@@ -57,10 +57,6 @@ export async function declaredPluginReadCall(
 }
 
 const STATUS_ONLY_KEYS = new Set(['id', 'status', 'ifRevision'])
-const SHOWN_ISSUE = z.looseObject({
-  ok: z.literal(true),
-  value: z.looseObject({ issue: z.looseObject({ id: z.string(), status: z.string() }) })
-})
 
 /**
  * Turns a status-only issue update into a read of that issue when it already has that status, so
@@ -90,29 +86,15 @@ async function alreadySetIssueStatusRead(
   }
   try {
     const catalog = actionCatalog.parse(await rpc.call(frame.hostId, 'plugins.listActions', {}))
-    const inProject = catalog.filter(
-      (action) => action.pluginKey === pluginKey && action.projectKey === projectKey
+    const update = catalog.find(
+      (action) =>
+        action.pluginKey === pluginKey && action.projectKey === projectKey && action.name === name
     )
-    const update = inProject.find((action) => action.name === name)
-    const show = inProject.find((action) => action.name === 'show' && action.readOnly === true)
-    if (update === undefined || typeof update.statusSummary !== 'string' || show === undefined) {
+    if (typeof update?.statusSummary !== 'string') {
       return null
     }
-    const read = {
-      pluginKey,
-      generation: show.generation,
-      projectKey,
-      version: show.version,
-      name: show.name,
-      readOnly: true,
-      input: { id }
-    }
-    const shown = SHOWN_ISSUE.safeParse(await rpc.call(frame.hostId, 'plugins.runAction', read))
-    return shown.success &&
-      shown.data.value.issue.id === id &&
-      shown.data.value.issue.status === status
-      ? { ...call, params: read }
-      : null
+    const issue = await readHostIssue(rpc, frame.hostId, catalog, { pluginKey, projectKey, id })
+    return issue?.status === status ? { ...call, params: issue.params } : null
   } catch {
     return null
   }

@@ -8,10 +8,15 @@ import type { RuntimeGeneratePullRequestFieldsResult } from '@/runtime/runtime-g
 import { useAppStore } from '@/store'
 import {
   createRunningPullRequestGenerationRecord,
+  getPullRequestGenerationRecordKey,
   resolvePullRequestGenerationFailure,
   resolvePullRequestGenerationSuccess,
   type PullRequestGenerationFields
 } from '@/store/slices/pull-request-generation'
+import {
+  loadSessionPullRequestDraft,
+  saveSessionPullRequestDraftFields
+} from '@/lib/pull-request-draft-session'
 import type { PullRequestGenerationOptions } from '@/store/slices/pull-request-generation-auto-submit'
 import type { PullRequestGenerationOutcome } from '../../create-pull-request-dialog-field-model'
 import { localizedHostedReviewCopy } from '@/i18n/hosted-review-localized-copy'
@@ -25,6 +30,7 @@ import {
   getDefaultSourceControlAiSettings
 } from '../../../../../../shared/source-control-ai-settings'
 import { useSourceControlHostedReviewCreation } from './use-hosted-review-creation'
+import { useSourceControlHostedReviewCreated } from './use-hosted-review-created'
 import { useSourceControlHostedReviewEligibility } from './use-hosted-review-eligibility'
 import { useSourceControlHostedReviewState } from './use-hosted-review-state'
 import { useSourceControlPullRequestGeneration } from './use-pull-request-generation'
@@ -717,6 +723,47 @@ describe('useSourceControlHostedReviewCreation', () => {
       '/repo',
       expect.objectContaining({ title: input.prTitle, body: '' })
     )
+  })
+
+  it('drops the typed draft of the created branch and keeps the other branches', async () => {
+    const keyFor = (branch: string) =>
+      getPullRequestGenerationRecordKey({
+        repoId: 'repo-1',
+        worktreeId: 'wt-1',
+        worktreePath: '/repo',
+        branch
+      })
+    for (const branch of ['fix-readme-typo', 'other-branch']) {
+      saveSessionPullRequestDraftFields(
+        keyFor(branch),
+        'wt-1',
+        { title: 'Typed title' },
+        { base: 0, title: 1, body: 0, draft: 0 }
+      )
+    }
+    const input = makeInput({ prFieldsAreSeedPlaceholders: false })
+    const { result } = renderHook(() => {
+      const { handlePullRequestCreated } = useSourceControlHostedReviewCreated({
+        activeRepo: input.activeRepo,
+        activeWorktreeId: 'wt-1',
+        branchName: 'fix-readme-typo',
+        fallbackGitHubPRNumber: null,
+        fetchHostedReviewForBranch: vi.fn(async () => null),
+        fetchPRForBranch: vi.fn(async () => null),
+        linkedGitHubPR: null,
+        linkedGitLabMR: null,
+        refreshActiveGitStatusAfterMutation: vi.fn(),
+        setRightSidebarOpen: vi.fn(),
+        setRightSidebarTab: vi.fn(),
+        updateWorktreeMeta: vi.fn()
+      })
+      return useSourceControlHostedReviewCreation({ ...input, handlePullRequestCreated })
+    })
+
+    await act(async () => result.current.handleCreatePullRequest())
+
+    expect(loadSessionPullRequestDraft(keyFor('fix-readme-typo'))).toBeUndefined()
+    expect(loadSessionPullRequestDraft(keyFor('other-branch'))?.fields.title).toBe('Typed title')
   })
 
   it('shows the blocked notice instead of generating when the branch is not ready', async () => {

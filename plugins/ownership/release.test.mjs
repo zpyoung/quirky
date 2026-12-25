@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { pathToFileURL } from 'node:url'
-import { QUIRKY_OWNERSHIP_MAP } from '@quirky/plugin-sdk/ownership'
+import { OWNERSHIP_FIXTURE_MAP } from '@quirky/plugin-sdk/ownership-fixtures'
 import { preparePlugin } from '@quirky/plugin-sdk/test'
 
 const { path, hash } = JSON.parse(readFileSync('release.json', 'utf8'))
@@ -46,7 +46,7 @@ test('the packed plugin adopts a map without Workstreams, and starts with everyt
     },
     profile: { directory: async () => ({ path: profile, generation: hash }) },
     workspaces: {
-      readFile: async () => ({ found: true, content: JSON.stringify(QUIRKY_OWNERSHIP_MAP) })
+      readFile: async () => ({ found: true, content: JSON.stringify(OWNERSHIP_FIXTURE_MAP) })
     },
     sessions: { agents: async () => ({ agents: [] }) },
     invocation: { kind: 'desktop', subject: 'owner', projectKeys: [projectKey] }

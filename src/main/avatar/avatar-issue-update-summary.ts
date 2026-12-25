@@ -1,9 +1,7 @@
-import { z } from 'zod'
+import type { z } from 'zod'
 import type { PluginRunActionParams } from '../../shared/rpc-contract/plugins-params'
 import type { AvatarGateServices, CallFrame } from './avatar-gate-services'
-
-type RunActionParams = z.infer<typeof PluginRunActionParams>
-type CatalogAction = Omit<RunActionParams, 'input'>
+import { readHostIssue, type PluginCatalogAction } from './avatar-host-issue-read'
 
 const CANCEL_REASONS: Record<string, string> = {
   wont_do: 'it won’t be done',
@@ -11,13 +9,6 @@ const CANCEL_REASONS: Record<string, string> = {
   already_fixed: 'it’s already fixed',
   cannot_reproduce: 'it can’t be reproduced'
 }
-
-const SHOWN_ISSUE = z.looseObject({
-  ok: z.literal(true),
-  value: z.looseObject({
-    issue: z.looseObject({ id: z.string(), title: z.string(), status: z.string() })
-  })
-})
 
 const SUMMARY_MAX = 160
 const STATUS_MAX = 32
@@ -33,9 +24,9 @@ export type IssueUpdateDescription = { change: string; title: string | null }
 export async function describeIssueUpdate(
   svc: AvatarGateServices,
   frame: CallFrame,
-  params: RunActionParams,
+  params: z.infer<typeof PluginRunActionParams>,
   verb: string,
-  actions: readonly CatalogAction[],
+  actions: readonly PluginCatalogAction[],
   readIssue: boolean
 ): Promise<IssueUpdateDescription> {
   const { id, status, cancelReason } = params.input
@@ -49,20 +40,24 @@ export async function describeIssueUpdate(
   if (!readIssue) {
     return { change: `${head}${to}${reason === null ? '' : ` (${reason})`}`, title: null }
   }
-  const issue = await readHostIssue(svc, frame, params, actions)
-  if (issue === null) {
+  const issue = await readHostIssue(svc.deps.rpc, frame.hostId, actions, {
+    pluginKey: params.pluginKey,
+    projectKey: params.projectKey,
+    id
+  })
+  if (issue === null || issue.title === null) {
     const notes = [reason, 'Quirky couldn’t read this issue’s title or status'].filter(
       (note) => note !== null
     )
     return { change: `${head}${to} (${notes.join('; ')})`, title: null }
   }
+  const current = clip(oneLine(issue.status), STATUS_MAX)
   const change =
-    target === null
-      ? ` (${issue.status})`
-      : issue.status === target
-        ? to
-        : ` from ${issue.status}${to}`
-  return { change: `${head}${change}${reason === null ? '' : ` (${reason})`}`, title: issue.title }
+    target === null ? ` (${current})` : current === target ? to : ` from ${current}${to}`
+  return {
+    change: `${head}${change}${reason === null ? '' : ` (${reason})`}`,
+    title: oneLine(issue.title)
+  }
 }
 
 /**
@@ -89,42 +84,4 @@ function oneLine(text: string): string {
 
 function clip(text: string, max: number): string {
   return text.length <= max ? text : `${text.slice(0, max - 1).trimEnd()}…`
-}
-
-async function readHostIssue(
-  svc: AvatarGateServices,
-  frame: CallFrame,
-  params: RunActionParams,
-  actions: readonly CatalogAction[]
-): Promise<{ title: string; status: string } | null> {
-  const show = actions.find(
-    (action) =>
-      action.pluginKey === params.pluginKey &&
-      action.projectKey === params.projectKey &&
-      action.name === 'show' &&
-      action.readOnly === true
-  )
-  if (show === undefined) {
-    return null
-  }
-  try {
-    const result = SHOWN_ISSUE.safeParse(
-      await svc.deps.rpc.call(frame.hostId, 'plugins.runAction', {
-        pluginKey: show.pluginKey,
-        generation: show.generation,
-        projectKey: show.projectKey,
-        version: show.version,
-        name: show.name,
-        readOnly: true,
-        input: { id: params.input.id }
-      })
-    )
-    if (!result.success || result.data.value.issue.id !== params.input.id) {
-      return null
-    }
-    const { title, status } = result.data.value.issue
-    return { title: oneLine(title), status: clip(oneLine(status), STATUS_MAX) }
-  } catch {
-    return null
-  }
 }

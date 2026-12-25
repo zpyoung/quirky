@@ -29,4 +29,18 @@ describe('handleTerminalBinaryFrame', () => {
 
     expect(listener).toHaveBeenCalledWith({ type: 'metadata', streamId: 42, cwd: '/repo/src' })
   })
+
+  it('delivers host-rewritten output as ordinary terminal data', () => {
+    const listener = vi.fn()
+    const options = { terminalSnapshots: new Map(), getListener: () => listener }
+    const data = '\x1b]133;D;137\x07\x1b[?1049l\x1b[?1000l\x1b[?25h'
+
+    handleTerminalBinaryFrame(encodeFrame(TerminalStreamOpcode.OutputSpan, 42, '{'), options)
+    handleTerminalBinaryFrame(
+      encodeFrame(TerminalStreamOpcode.OutputSpan, 42, { data, rawLength: 12, transformed: true }),
+      options
+    )
+
+    expect(listener.mock.calls).toEqual([[{ type: 'data', streamId: 42, chunk: data }]])
+  })
 })
