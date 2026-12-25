@@ -136,6 +136,9 @@ export type AgentSessionPreSpawnReason = Extract<
   | 'claudeAccountSetupFailed'
   | 'agentCommandNotRunnable'
   | 'runtimeNotInstalled'
+  | 'chatLimitReached'
+  | 'isolationUnavailable'
+  | 'extraToolsOffered'
 >
 
 /** Acquisition failed with first-hand proof that no provider process existed. */

@@ -10,6 +10,15 @@ export function operationKey(pluginKey: string, projectKey: string, operationId:
   return JSON.stringify([pluginKey, projectKey, operationId])
 }
 
+export function operationIdOf(key: string): string {
+  const parts: unknown = JSON.parse(key)
+  const operationId: unknown = Array.isArray(parts) ? parts[2] : null
+  if (typeof operationId !== 'string') {
+    throw new Error('Not a plugin operation key.')
+  }
+  return operationId
+}
+
 export function isOperationOf(key: string, pluginKey: string, projectKey: string): boolean {
   return key.startsWith(`${JSON.stringify([pluginKey, projectKey]).slice(0, -1)},`)
 }

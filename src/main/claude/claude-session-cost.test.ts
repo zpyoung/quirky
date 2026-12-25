@@ -43,6 +43,18 @@ function costOf(t: Pick<ReturnType<typeof journal>, 'turnRow'>, turnId: string) 
   return readAgentJournalTurn(t.turnRow(turnId)?.body)?.contextUsage?.sessionCost
 }
 
+it('records on each turn the model that its own responses named', () => {
+  const t = setup()
+  t.handle(userFrame('turn-a', 1_000))
+  t.handle(assistantFrame('reply-a', 1_500, 18_600))
+  t.handle(costFrame(2_000, 0.25))
+  t.handle(userFrame('turn-b', 3_000))
+  t.handle(costFrame(4_000, 0.5))
+  expect(readAgentJournalTurn(t.turnRow('turn-a')?.body)?.model).toBe('claude-fable-5-1')
+  expect(readAgentJournalTurn(t.turnRow('turn-b')?.body)?.model).toBeUndefined()
+  t.translator.dispose()
+})
+
 describe('what a Claude chat has cost', () => {
   it("records each recorded result's running total on its turn, as an estimate", () => {
     const t = setup()

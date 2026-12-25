@@ -15,6 +15,7 @@ import type {
   StructuredAgentSessionHostSession,
   StructuredAgentSessionProviderChild
 } from './structured-agent-session-host-types'
+import { recordAgentSessionToolsProblem } from './structured-agent-session-limits'
 import { recordProviderChildEnd } from './structured-agent-session-provider-child'
 import {
   releaseStoredStructuredAgentSessionOwnerAfterExit,
@@ -222,6 +223,16 @@ export async function endExitedStructuredAgentSessionChildUnderSerialize<
   }
   let settlement: StructuredAgentSessionExitSettlement | null = null
   try {
+    if (exit.failure?.kind === 'extraToolsOffered') {
+      context.logger.warn('closed a read-only chat for the tools its agent came with', {
+        scope: 'read-only-chat',
+        sessionId,
+        reason: exit.reason
+      })
+      await recordAgentSessionToolsProblem(context.store, sessionId, exit.reason).catch(
+        (error: unknown) => logExitFailure(context, sessionId, 'exit-tools-problem', error)
+      )
+    }
     // The exited child's own writes land first: its dead generation is settled from all of them.
     try {
       const barrier = await context.flushLifecycle(sessionId)

@@ -7,6 +7,7 @@ import {
 import { stopAgentSessionProviderRoot } from '../native-chat/agent-session-wire/structured-agent-session-provider-exit-proof'
 import { withAgentSessionCreatePhase } from '../observability/agent-session-instrumentation'
 import type { ClaudeStructuredLaunch } from './claude-structured-launch-resolution'
+import { claudeSpendLimitedOptions } from './claude-structured-spend-limit'
 import {
   claudeStructuredSpawnOptions,
   type ClaudeStructuredSpawnOptions
@@ -100,17 +101,21 @@ export async function resolveClaudeAcquisitionLaunch(args: {
           ? error
           : new AgentSessionPreSpawnError(error)
       })
+    // A suggestion is asked for after the turn has told its cost, so a cost limit would miss it.
     const promptSuggestions =
+      input.maxBudgetUsd === undefined &&
       input.events?.wantsPromptSuggestions?.() &&
       (await launch.supportsPromptSuggestions?.()) === true &&
       input.events.wantsPromptSuggestions()
     acquisitions.assertCurrent(sessionId, attempt)
     const spawn = claudeStructuredSpawnOptions({ launch, saved: input.options })
+    const sdkOptions =
+      input.maxBudgetUsd === undefined
+        ? spawn.sdkOptions
+        : claudeSpendLimitedOptions(spawn.sdkOptions, input.maxBudgetUsd)
     return {
       ...launch,
-      options: promptSuggestions
-        ? { ...spawn.sdkOptions, promptSuggestions: true }
-        : spawn.sdkOptions,
+      options: promptSuggestions ? { ...sdkOptions, promptSuggestions: true } : sdkOptions,
       savedOptions: {
         options: spawn.options,
         fastModeAtStart: spawn.fastModeAtStart

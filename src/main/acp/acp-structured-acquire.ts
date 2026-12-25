@@ -5,6 +5,7 @@
 // and the host receives protocol facts once that session answers. The handshake has no time bound of
 // its own: the host's startup limit, or a close, Stop or quit, stops it at any point.
 
+import { isLimitedChatSession } from '../native-chat/limited-chat-session-gate'
 import { initializeAcpStructuredSession } from './acp-structured-handshake'
 import type { AcpAgentConnectionOptions } from './acp-agent-connection'
 import { AcpRelayConnection } from './acp-relay-connection'
@@ -41,7 +42,7 @@ import {
   workflowReadOnlyGateInstalled
 } from '../native-chat/workflows/workflow-read-only-gate'
 import { workflowAcpResponse } from '../native-chat/workflows/workflow-tool-mapping'
-import { isConsultPeerSession } from '../native-chat/consult-peer-session-gate'
+import { isReadOnlySession } from '../native-chat/read-only-session-gate'
 import {
   acpLeadConsultResponse,
   acpPeerPermissionResponse,
@@ -102,7 +103,7 @@ export async function acquireAcpStructuredSession(input: {
     () =>
       isAcpReadySession(session) &&
       session.turns?.acceptsRequests === true &&
-      !isConsultPeerSession(sessionId),
+      !isReadOnlySession(sessionId),
     () =>
       isAcpReadySession(session) &&
       (session.turns.acceptsRequests ||
@@ -144,7 +145,7 @@ export async function acquireAcpStructuredSession(input: {
     onPermission: (request, context) => {
       if (
         prompts.modelWritePending &&
-        !isConsultPeerSession(sessionId) &&
+        !isReadOnlySession(sessionId) &&
         spec.dialect.modelConfirmation?.('session/request_permission', request)
       ) {
         return prompts
@@ -160,7 +161,7 @@ export async function acquireAcpStructuredSession(input: {
       const providerEnforcesPermission =
         permission !== undefined && !permission.fullAccessAnswersRequests
       // A peer is never asked about: its gate answers before workflow, full access or a prompt.
-      if (isConsultPeerSession(sessionId)) {
+      if (isReadOnlySession(sessionId)) {
         const answered = acpPeerPermissionResponse(request, launch.spec.dialect)
         if (answered.verdict === 'deny') {
           deps.logger?.warn('a consulted peer was refused a tool call', {
@@ -187,7 +188,7 @@ export async function acquireAcpStructuredSession(input: {
           }
         }
         const leadConsult = acpLeadConsultResponse(request)
-        if (leadConsult && !isConsultPeerSession(sessionId)) {
+        if (leadConsult && !isReadOnlySession(sessionId) && !isLimitedChatSession(sessionId)) {
           return leadConsult
         }
         return prompts
@@ -209,7 +210,7 @@ export async function acquireAcpStructuredSession(input: {
         : ask(false)
     },
     onRequest: (method, params, context) => {
-      const peerReply = isConsultPeerSession(sessionId)
+      const peerReply = isReadOnlySession(sessionId)
         ? acpPeerRequestReply(spec.dialect, method, params)
         : undefined
       return peerReply === undefined

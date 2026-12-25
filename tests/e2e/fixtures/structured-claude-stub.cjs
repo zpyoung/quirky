@@ -14,8 +14,14 @@ if (pausedTurnDir) {
 fs.appendFileSync(launchLog, `${JSON.stringify({ pid: process.pid, args })}\n`)
 
 if (args.includes('--version') || args.includes('-v')) {
-  process.stdout.write('2.1.280 (Claude Code)\n')
+  process.stdout.write(`${besideLaunchLog('agent-version.json') ?? '2.1.280'} (Claude Code)\n`)
   process.exit(0)
+}
+
+/** What a spec saved for the stand-in under this name, or null. */
+function besideLaunchLog(name) {
+  const file = join(dirname(launchLog), name)
+  return fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, 'utf8')) : null
 }
 
 function argValue(name) {
@@ -71,10 +77,7 @@ let approvalRequestId = null
 let promptSuggestions = false
 
 /** A `turn-cost.json` beside the launch log gives each turn that usage and cost. */
-function turnCost() {
-  const file = join(dirname(launchLog), 'turn-cost.json')
-  return fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, 'utf8')) : null
-}
+const turnCost = () => besideLaunchLog('turn-cost.json')
 
 /** The conversation's running total, which a resumed process continues. */
 function conversationCost({ usd }) {
@@ -111,17 +114,30 @@ function writeAssistant(text, recordedEvent) {
   )
 }
 
+// Of this process only: a resumed one is started with what is left of the budget.
+let spentUsd = 0
+
+/** How Claude ends a turn: as a success, or as spent once its `--max-budget-usd` is reached. */
+function turnEnd(text, cost) {
+  const budgetUsd = Number(argValue('--max-budget-usd'))
+  spentUsd += cost?.usd ?? 0
+  return budgetUsd > 0 && spentUsd >= budgetUsd
+    ? {
+        subtype: 'error_max_budget_usd',
+        is_error: true,
+        errors: [`Reached maximum budget ($${budgetUsd})`]
+      }
+    : { subtype: 'success', is_error: false, terminal_reason: 'completed', result: text }
+}
+
 function writeResult(text, recordedEvent) {
   const cost = turnCost()
   write(
     {
       type: 'result',
-      subtype: 'success',
       uuid: randomUUID(),
       session_id: sessionId,
-      is_error: false,
-      terminal_reason: 'completed',
-      result: text,
+      ...turnEnd(text, cost),
       ...(cost && { total_cost_usd: conversationCost(cost) })
     },
     recordedEvent
@@ -195,6 +211,7 @@ async function publishDecisionCard() {
 
 async function startTurn(frame) {
   recordPausedEvent('turn-start')
+  sendInit()
   // The CLI's --replay-user-messages echo, which opens the turn.
   const replay = {
     ...frame,
@@ -624,6 +641,28 @@ function interruptTurn() {
 
 let buffer = ''
 let initSent = false
+
+function sendInit() {
+  if (initSent) {
+    return
+  }
+  initSent = true
+  write({
+    type: 'system',
+    subtype: 'init',
+    session_id: sessionId,
+    uuid: randomUUID(),
+    model: 'claude-fake',
+    cwd: process.cwd(),
+    tools: besideLaunchLog('reported-tools.json') ?? [],
+    mcp_servers: [],
+    permissionMode: 'default',
+    slash_commands: [],
+    apiKeySource: 'none',
+    output_style: 'default'
+  })
+}
+
 process.stdin.setEncoding('utf8')
 process.stdin.on('data', (chunk) => {
   buffer += String(chunk)
@@ -679,22 +718,10 @@ process.stdin.on('data', (chunk) => {
         response: subtype === 'initialize' ? initializeResponse : {}
       }
     })
-    if (subtype === 'initialize' && !initSent) {
-      initSent = true
-      write({
-        type: 'system',
-        subtype: 'init',
-        session_id: sessionId,
-        uuid: randomUUID(),
-        model: 'claude-fake',
-        cwd: process.cwd(),
-        tools: [],
-        mcp_servers: [],
-        permissionMode: 'default',
-        slash_commands: [],
-        apiKeySource: 'none',
-        output_style: 'default'
-      })
+    // Tools a spec chose come with the first message, as from real Claude: Quirky then has the
+    // process on record, and closes the chat for them rather than failing its start.
+    if (subtype === 'initialize' && !besideLaunchLog('reported-tools.json')) {
+      sendInit()
     }
   }
 })

@@ -232,6 +232,11 @@ export function createPluginWorkerRuntime(
             agents: method('sessions.agents'),
             list: method('sessions.list'),
             send: method('sessions.send'),
+            startChat: method('sessions.startChat'),
+            continueChat: method('sessions.continueChat'),
+            readChat: method('sessions.readChat'),
+            readReply: method('sessions.readReply'),
+            accessSupport: method('sessions.accessSupport'),
             receipt: method('sessions.receipt'),
             draftLoop: method('sessions.draftLoop'),
             loopStart: method('sessions.loopStart')
