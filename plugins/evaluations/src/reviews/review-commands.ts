@@ -17,7 +17,7 @@ import type { ReportedFinding } from './finding-groups'
 import { recordedReviewer } from './recorded-reviewer'
 import { decideFinding, judgeExperiment, nextUndecided } from './review-judgement'
 import { parseReviewPlan, type ReviewPlan } from './review-plan'
-import { reviewResults, unknownTimes, withEstimates, type ReviewResults } from './review-results'
+import { reviewResults, unknownTimes, type ReviewResults } from './review-results'
 import { ReviewRuns } from './review-runs'
 import { scoreArm, type ArmMetrics } from './review-scoring'
 import { ReviewStore, type ReviewExperiment } from './review-store'
@@ -298,7 +298,7 @@ function readExperiment(datasets: Datasets, store: ReviewStore, wanted: string, 
           planned,
           incomplete,
           medianMs: time.medianMs,
-          spend: withEstimates(spend, own, [id])
+          spend
         }
       })
     }))

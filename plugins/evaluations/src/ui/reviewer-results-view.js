@@ -205,7 +205,7 @@ function progressSection({ experiment, results }, context) {
 }
 
 /** An average for each round, with its range and how many issue families nobody measured. */
-function perRoundText({ t }, amount, show) {
+function perRoundText({ t }, amount, show, showLimit = show) {
   if (!amount || amount.estimate === null) {
     return t('unknown')
   }
@@ -218,15 +218,18 @@ function perRoundText({ t }, amount, show) {
     ? t('panel.withoutRange', { value: show(estimate) })
     : t('panel.withRange', {
         value: show(estimate),
-        low: show(Math.max(0, low)),
-        high: show(high)
+        low: showLimit(Math.max(0, low)),
+        high: showLimit(high)
       })
 }
 
-const costPerRound = (context, { cost }) =>
-  perRoundText(context, cost, (micros) =>
-    context.values.total({ totals: [{ currency: cost.currency, micros }] })
-  )
+function costPerRound(context, { cost }) {
+  const { total, totalWithQuality } = context.values
+  const plain = (micros) => total({ totals: [{ currency: cost.currency, micros }] })
+  const estimated = (micros) =>
+    totalWithQuality({ totals: [{ currency: cost.currency, micros }], quality: 'estimated' })
+  return perRoundText(context, cost, cost?.quality === 'estimated' ? estimated : plain, plain)
+}
 const timePerRound = (context, { timeMs }) => perRoundText(context, timeMs, context.values.duration)
 
 const doubtsText = ({ t }, { doubts, counts }) =>
@@ -308,7 +311,10 @@ export function panelSection(
       [t('addedFalseAlarms'), String(added.addedFalseAlarms)],
       [t('addedTime'), values.duration(added.addedTimeMs)],
       [t('addedCost'), values.totalWithQuality(added.addedSpend)],
-      [t('panel.costPerCatch'), show.perCatch(added.perCatch)],
+      [
+        t('panel.costPerCatch'),
+        show.perCatch({ ...added.perCatch, isEstimated: added.addedSpend.quality === 'estimated' })
+      ],
       [t('panel.costPerRound'), costPerRound(context, added.perRound)],
       [t('panel.timePerRound'), timePerRound(context, added.perRound)]
     ]),

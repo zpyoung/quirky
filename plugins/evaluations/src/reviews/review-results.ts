@@ -7,8 +7,7 @@ import {
   scoreArm,
   type ArmMetrics,
   type Combination,
-  type ScoredReview,
-  type SpendTotal
+  type ScoredReview
 } from './review-scoring'
 
 export type ReviewResults = {
@@ -16,25 +15,13 @@ export type ReviewResults = {
   /** On the eligible cases, where every reviewer had the same chance. */
   combinations: Combination[]
   /** With three reviewers or more: what each later one adds to all of those before it. */
-  panels: (PanelComparison & { added: { perCatch: { isEstimated: boolean } } })[]
+  panels: PanelComparison[]
   counts: { families: number; defects: number; controls: number }
   /** Too few cases for a claim. Good for trying things out. */
   exploratory: boolean
   ended: boolean
   /** Findings that wait for a person. Until there are none, precision can still change. */
   undecided: number
-}
-
-/** `totalSpend` calls every known charge reported. This says so when an agent only estimated one. */
-export function withEstimates(
-  total: SpendTotal,
-  reviews: readonly ScoredReview[],
-  armIds: readonly string[]
-): SpendTotal {
-  const isEstimated = reviews.some(
-    ({ armId, ran, spend }) => ran && armIds.includes(armId) && spend?.quality === 'estimated'
-  )
-  return total.quality === 'reported' && isEstimated ? { ...total, quality: 'estimated' } : total
 }
 
 /** Reviews whose time nobody knows. Totals of time leave them out. */
@@ -57,48 +44,27 @@ export function reviewResults(
     defects: cases.filter(({ label }) => label === 'defect').length,
     controls: cases.filter(({ label }) => label === 'clean-control').length
   }
-  const score = (list: typeof cases, own: typeof reviews, armId: string): ArmMetrics => {
-    const metrics = scoreArm(list, of(armId, own))
-    return { ...metrics, spend: withEstimates(metrics.spend, own, [armId]) }
-  }
   const ended = hasEnded(experiment)
   const undecided = groups.filter(({ verdict }) => verdict === 'unresolved').length
   return {
     arms: arms.map(({ id, name }) => ({
       armId: id,
       name,
-      all: score(cases, reviews, id),
-      eligible: eligible ? score(chosen, eligibleReviews, id) : null
+      all: scoreArm(cases, of(id, reviews)),
+      eligible: eligible ? scoreArm(chosen, of(id, eligibleReviews)) : null
     })),
     combinations: baseline
-      ? others.map(({ id }) => {
-          const combined = combineArms(baseline.id, id, eligibleReviews)
-          return {
-            ...combined,
-            addedSpend: withEstimates(combined.addedSpend, eligibleReviews, [id])
-          }
-        })
+      ? others.map(({ id }) => combineArms(baseline.id, id, eligibleReviews))
       : [],
-    panels: arms.slice(2).map(({ id }, index) => {
-      const smallerIds = arms.slice(0, index + 2).map((arm) => arm.id)
-      const { smaller, larger, added, ...panel } = comparePanels(
+    panels: arms.slice(2).map(({ id }, index) =>
+      comparePanels(
         chosen,
-        smallerIds,
+        arms.slice(0, index + 2).map((arm) => arm.id),
         id,
         eligibleReviews,
         { ended, undecided }
       )
-      const addedSpend = withEstimates(added.addedSpend, eligibleReviews, [id])
-      const isEstimated = addedSpend.quality === 'estimated'
-      const spendOf = (total: SpendTotal, armIds: string[]) =>
-        withEstimates(total, eligibleReviews, armIds)
-      return {
-        ...panel,
-        smaller: { ...smaller, spend: spendOf(smaller.spend, smallerIds) },
-        larger: { ...larger, spend: spendOf(larger.spend, [...smallerIds, id]) },
-        added: { ...added, addedSpend, perCatch: { ...added.perCatch, isEstimated } }
-      }
-    }),
+    ),
     counts,
     exploratory:
       counts.families < HOLDOUT_FLOOR.families ||

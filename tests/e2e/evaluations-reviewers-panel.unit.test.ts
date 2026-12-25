@@ -330,6 +330,7 @@ it('says that a cost per defect is an estimate, and how many times are unknown',
   expect(region('2 or 3 reviewers')).toContain(
     'Extra cost$0.50 (Estimated)Extra cost per extra defect$0.50 (Estimated)'
   )
+  expect(region('2 or 3 reviewers')).toContain('Extra cost per round$0.25 (Estimated)')
 })
 
 it('says that a stopped comparison waits for its last reviewer', async () => {

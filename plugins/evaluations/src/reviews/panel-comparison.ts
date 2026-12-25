@@ -32,7 +32,7 @@ type AddedPerRound = {
    * What the added reviewer cost in a round that everyone completed, averaged by issue family. Null
    * without a known charge, or with charges in several currencies.
    */
-  cost: (Amount & { currency: string }) | null
+  cost: (Amount & { currency: string; quality: 'reported' | 'estimated' }) | null
   timeMs: Amount
 }
 type PanelGroup = {
@@ -125,6 +125,9 @@ function addedPerRound(
       currency !== undefined && currencies.size === 1
         ? {
             currency,
+            quality: rounds.some(({ spend }) => spend?.quality === 'estimated')
+              ? 'estimated'
+              : 'reported',
             ...meanByFamily(
               amounts(({ spend }) => (spend ? exactRange(Number(spend.micros)) : UNKNOWN_RANGE))
             )
