@@ -1,4 +1,5 @@
 import { isQueueItemScoped, LOOP_EVIDENCE_SCOPE } from './adaptive-evidence-groups'
+import type { AdaptiveIterationDetail } from './adaptive-iteration-detail'
 import type { AdaptiveLoopStatus } from './adaptive-loop-status'
 import {
   ADAPTIVE_LOOP_VERSION,
@@ -9,7 +10,6 @@ import {
   type MetricBounds
 } from './adaptive-objective'
 import type {
-  LoopObservation,
   ObjectiveExplanation,
   ObjectiveReading,
   ProgressVerdict,
@@ -447,25 +447,48 @@ export function adaptiveLoopView(loop: LoopSnapshot, now: number): AdaptiveLoopV
   }
 }
 
+/** What the host made of a reading; `first` had nothing earlier to compare with. */
+export type AdaptiveTrendVerdict = ProgressVerdict | 'first' | 'in-bounds' | 'out-of-bounds'
+
 export type AdaptiveTrendPoint = {
   iteration: { n: number; attempt: number } | null
   at: number
   /** Null when the last try found no reading. */
   value: number | null
+  verdict: AdaptiveTrendVerdict
 }
-
-type TrendObservation = Pick<LoopObservation, 'at' | 'signalId' | 'objectiveRevision' | 'value'>
 
 export const ADAPTIVE_TREND_LIMIT = 20
 
+/** Taken from the host's decision, so the list can't contradict the result shown beside it. */
+function trendVerdict(
+  kind: 'improve' | 'maintain',
+  { seq, value }: AdaptiveIterationDetail['observations'][number],
+  explanation: ObjectiveExplanation | undefined
+): AdaptiveTrendVerdict {
+  if (value.kind !== 'reading' || !explanation?.evidence.includes(seq)) {
+    return 'unknown'
+  }
+  if (kind === 'improve') {
+    return explanation.progress ?? 'first'
+  }
+  const missed = explanation.unmet.find((item) => item.kind === 'target')
+  return missed === undefined
+    ? 'in-bounds'
+    : missed.status === 'failed'
+      ? 'out-of-bounds'
+      : 'unknown'
+}
+
 /** The metric's last reading after each iteration of the current goal, oldest first. */
 export function adaptiveTrend(
-  iterations: readonly { n: number; attempt: number; observations: readonly TrendObservation[] }[],
+  iterations: readonly { n: number; attempt: number; adaptive?: AdaptiveIterationDetail }[],
+  kind: 'improve' | 'maintain',
   objectiveRevision: number
 ): AdaptiveTrendPoint[] {
   return iterations
-    .flatMap<AdaptiveTrendPoint>(({ n, attempt, observations }) => {
-      const last = observations.findLast(
+    .flatMap<AdaptiveTrendPoint>(({ n, attempt, adaptive }) => {
+      const last = adaptive?.observations.findLast(
         (observation) =>
           observation.signalId === OBJECTIVE_METRIC_ID &&
           observation.objectiveRevision === objectiveRevision
@@ -475,7 +498,8 @@ export function adaptiveTrend(
             {
               iteration: { n, attempt },
               at: last.at,
-              value: last.value.kind === 'reading' ? last.value.value : null
+              value: last.value.kind === 'reading' ? last.value.value : null,
+              verdict: trendVerdict(kind, last, adaptive?.decision?.explanation)
             }
           ]
         : []
