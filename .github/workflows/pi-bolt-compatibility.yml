@@ -116,6 +116,19 @@ jobs:
           node config/scripts/pi-bolt-probe/measure-tool-selection.mjs \
             "$RUNNER_TEMP/pi-bolt/pi-bolt-$PLATFORM/pi" \
             --save "$RUNNER_TEMP/pi-bolt-report/tool-selection" | tee -a "$RUNNER_TEMP/summary.txt"
+      - name: Shorten long output, read originals back and fall back to the unchanged request
+        if: ${{ !cancelled() }}
+        run: |
+          set -o pipefail
+          node config/scripts/pi-bolt-probe/run-shorter-output-checks.mjs \
+            "$RUNNER_TEMP/pi-bolt/pi-bolt-$PLATFORM/pi" | tee -a "$RUNNER_TEMP/summary.txt"
+      - name: Replay long builds and repeated edits with whole and with shorter output
+        if: ${{ !cancelled() }}
+        run: |
+          set -o pipefail
+          node config/scripts/pi-bolt-probe/measure-shorter-output.mjs \
+            "$RUNNER_TEMP/pi-bolt/pi-bolt-$PLATFORM/pi" \
+            --save "$RUNNER_TEMP/pi-bolt-report/shorter-output" | tee -a "$RUNNER_TEMP/summary.txt"
       - name: Show the result of every check
         if: ${{ !cancelled() }}
         run: |

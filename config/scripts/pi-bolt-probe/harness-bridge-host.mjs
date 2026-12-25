@@ -221,6 +221,7 @@ export async function branchBack(chat) {
  *
  * `reportedVersion` makes the program name another version, as a release nobody tested would.
  * `files` are the workspace's files, by path, before the chat opens; `repository` commits them.
+ * Those in `bin` can be run.
  * `released` is the manifest of an older Pi-Bolt plugin to use instead of this one.
  * `userExtension` is the code of the user's own extension, and `ownExtension` one more of theirs.
  * `capabilities` is what the host lets the chat read, and `workspaceKind` is `folder` unless given.
@@ -228,6 +229,7 @@ export async function branchBack(chat) {
  * a view.
  * `keepRecentTokens` is how much of the conversation a compaction leaves alone.
  * `api` is the format of the model requests; in any but the default the model can only refuse them.
+ * `anyFormat` lets a chat that starts in the default format go on in another with `speak`.
  * `model` adds to what Pi knows of the stand-in.
  * `contextResources` stands in for Project Resources: it answers a chat's resource entries.
  */
@@ -251,6 +253,7 @@ export async function openHost(
     keepRecentTokens,
     contextResources,
     api = 'anthropic-messages',
+    anyFormat = api !== 'anthropic-messages',
     contextWindow = 200_000,
     model: modelTraits
   }
@@ -266,12 +269,14 @@ export async function openHost(
   const ownExtensions = folder('agent/extensions')
   const launchLog = path.join(root, 'launches')
   const program = path.join(bin, HARNESS_ID)
-  const standin = await startStandin(reply, { anyFormat: api !== 'anthropic-messages' })
+  const standin = await startStandin(reply, { anyFormat })
   const extensionFile = path.join(rootDir, 'extension/index.mjs')
 
   for (const [name, content] of Object.entries(files)) {
     mkdirSync(path.dirname(path.join(project, name)), { recursive: true })
-    writeFileSync(path.join(project, name), content)
+    writeFileSync(path.join(project, name), content, {
+      mode: name.startsWith('bin/') ? 0o755 : 0o644
+    })
   }
   if (repository) {
     commitAll(project, 'init')
@@ -308,19 +313,21 @@ export async function openHost(
     ...(keepRecentTokens ? { compaction: { keepRecentTokens } } : {})
   }
   writeFileSync(path.join(agentDir, 'settings.json'), JSON.stringify(settings))
-  writeFileSync(
-    path.join(agentDir, 'models.json'),
-    JSON.stringify({
-      providers: {
-        standin: {
-          baseUrl: standin.url,
-          apiKey: STANDIN_KEY,
-          api,
-          models: [model]
+  const speak = (format) =>
+    writeFileSync(
+      path.join(agentDir, 'models.json'),
+      JSON.stringify({
+        providers: {
+          standin: {
+            baseUrl: standin.url,
+            apiKey: STANDIN_KEY,
+            api: format,
+            models: [model]
+          }
         }
-      }
-    })
-  )
+      })
+    )
+  speak(api)
   const ownFiles = () => ({
     extensions: readTree(ownExtensions),
     settings: readFileSync(path.join(agentDir, 'settings.json'), 'utf8')
@@ -505,6 +512,10 @@ export async function openHost(
       /** What a restarted Quirky does: it knows only what the last one stored. */
       restartChecks: startChecks,
       extensionFile,
+      /** The format of the model requests from the next start on. */
+      speak,
+      /** The chat's records on this host. */
+      database: journalDatabase.db,
       decide,
       statusRows,
       agentData,

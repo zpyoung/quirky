@@ -12,6 +12,7 @@ import {
   loadHost,
   openHost
 } from './harness-bridge-host.mjs'
+import { ask, blocks, call, callsAsTold } from './told-tool-calls.mjs'
 
 const ON = { modules: ['tool-selection'], allowUntested: true }
 const STATUS = 'status:quirky:tool-selection'
@@ -23,30 +24,12 @@ const PI_TOOLS = ['read', 'bash', 'edit', 'write', 'grep', 'find']
 
 const toolNames = ({ tools }) => tools.map(({ name }) => name)
 const promptText = ({ system }) => JSON.stringify(system)
-const blocks = ({ messages }) =>
-  messages.flatMap(({ content }) =>
-    typeof content === 'string' ? [{ type: 'text', text: content }] : content
-  )
 const resultTexts = (request) =>
   blocks(request).flatMap((block) =>
     block.type === 'tool_result' ? [JSON.stringify(block.content)] : []
   )
 
-/** Makes the calls written after "call:" in a message, one request each, then answers. */
-function callsAsTold({ body }) {
-  const all = blocks(body)
-  const at = all.findLastIndex((block) => block.type === 'text' && /^(call:|say )/.test(block.text))
-  if (at === -1 || !all[at].text.startsWith('call:')) {
-    return { text: 'done' }
-  }
-  const calls = JSON.parse(all[at].text.slice('call:'.length))
-  const answered = all.slice(at).filter(({ type }) => type === 'tool_result').length
-  return answered < calls.length ? { toolCalls: [calls[answered]] } : { text: 'done' }
-}
-
-const call = (name, input) => ({ name, input })
 const find = (query) => call(FINDER, { query })
-const ask = (chat, ...calls) => chat.send(`call:${JSON.stringify(calls)}`)
 const say = (chat) => chat.send('say something')
 const status = async (chat) => (await chat.agentData(STATUS))?.head
 const notice = async (chat) =>

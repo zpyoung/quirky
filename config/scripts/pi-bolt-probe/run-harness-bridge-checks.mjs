@@ -25,8 +25,10 @@ const ALL_MODULES = [
   'trajectory',
   'pinned-context',
   'tool-selection',
-  'present'
+  'present',
+  'shorter-output'
 ]
+const RECALL = 'quirky_recall_output'
 const SUMMARY = 'status:quirky:run-summary'
 const UNTESTED_VERSION = '1.99.0'
 
@@ -243,7 +245,7 @@ const everyModuleTogether = (title, options) => ({
     const pin = { kind: 'pin', id: 'pin-1', text: 'pin: with others', scope: 'chat' }
     const pinned = chat.change({ ...pin, section: 'working', required: false })
     assert.equal(pinned.ok, true)
-    await sends([...PI_TOOLS, 'present'], 1)
+    await sends([...PI_TOOLS, 'present', RECALL], 1)
     await chooses('explore', /Tools for: explore\. Held back: bash, edit, write\./)
     await chooses('pin present', /present is one of Quirky’s own tools/)
     const presenting = { name: 'present', input: TOGETHER_REPORT }
@@ -253,13 +255,13 @@ const everyModuleTogether = (title, options) => ({
       'run-summary': '2 runs · 3 tool calls'
     })
     assert.deepEqual(await reports(), ['Retries'])
-    await sends([...narrowed, 'present'], 1)
+    await sends([...narrowed, 'present', RECALL], 1)
     await chat.send(JSON.stringify({ name: FINDER, input: { query: 'edit a file' } }))
-    await sends([...narrowed, 'edit', 'present'], 1)
+    await sends([...narrowed, 'edit', 'present', RECALL], 1)
 
     await chat.stop()
     await chat.start()
-    await sends([...narrowed, 'present'], 1)
+    await sends([...narrowed, 'present', RECALL], 1)
     await chat.send(JSON.stringify(presenting))
     assert.deepEqual(await reports(), ['Retries', 'Retries'])
 

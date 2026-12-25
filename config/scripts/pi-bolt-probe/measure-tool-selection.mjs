@@ -6,6 +6,7 @@ import { parseArgs } from 'node:util'
 import { FOLDER_GRANT, grantIssuesPlugin } from './granted-plugin.mjs'
 import { buildExtension, eventually, loadHost, openHost } from './harness-bridge-host.mjs'
 import { readVersions } from './probe-run.mjs'
+import { bytes, cacheBlocks, reusableBytes } from './request-cache.mjs'
 
 const call = (name, input) => ({ name, input })
 const find = (query) => call('quirky_find_tools', { query })
@@ -78,40 +79,6 @@ const PROVIDERS = [
     compat: { supportsMidConvoSystemMessages: true, supportsMidConvoToolChanges: true }
   }
 ]
-
-const bytes = (value) => (value === undefined ? 0 : Buffer.byteLength(JSON.stringify(value)))
-
-/** A request in the order a prompt cache reads it: tools, system prompt, then messages. */
-function cacheBlocks({ tools = [], system = [], messages }) {
-  const parts = [
-    ...tools,
-    ...(typeof system === 'string' ? [{ type: 'text', text: system }] : system),
-    ...messages.flatMap(({ role, content }) =>
-      (typeof content === 'string' ? [{ type: 'text', text: content }] : content).map((block) => ({
-        role,
-        ...block
-      }))
-    )
-  ]
-  return parts.map(({ cache_control: marked, ...block }) => ({
-    text: JSON.stringify(block),
-    marked: marked !== undefined
-  }))
-}
-
-/** The bytes before the last cache mark of `previous` that `next` repeats unchanged. */
-function reusableBytes(previous, next) {
-  let at = 0
-  let reusable = 0
-  for (const [index, block] of cacheBlocks(previous).entries()) {
-    if (cacheBlocks(next)[index]?.text !== block.text) {
-      break
-    }
-    at += Buffer.byteLength(block.text)
-    reusable = block.marked ? at : reusable
-  }
-  return reusable
-}
 
 const toolErrors = (body) =>
   body.messages.flatMap(({ content }) =>
