@@ -9,7 +9,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { AVATAR_VERIFIED_HOLD_CAPABILITY } from '../../shared/avatar/avatar-capability'
 import { AVATAR_FLOOR_HOLD_TIMEOUT_MS } from '../../shared/avatar/avatar-types'
 import type { BotDefinition } from '../../shared/bots/bot-types'
-import { holdForYou, storedFloorAnswer } from '../avatar/avatar-floor-hold'
+import { closeFloorCard, holdForYou, storedFloorAnswer } from '../avatar/avatar-floor-hold'
 import {
   bindDurableDispatchOrigins,
   type DurableDispatchOrigins
@@ -31,7 +31,8 @@ import {
 import { markMercuryOwnerSend } from '../runtime/rpc/methods/mercury-owner-send-origin'
 import { DESKTOP_RPC_CALLER } from '../runtime/rpc/rpc-caller-identity'
 import { mercuryBotRevision, mercuryBotUpdate, type MercuryBotPort } from './mercury-bot-resource'
-import { MercuryProposalService } from './mercury-proposal-service'
+import { MercuryPlanService } from './mercury-plan-service'
+import { MercuryProposalService, type MercuryProposalHold } from './mercury-proposal-service'
 import { MercuryProposalStore } from './mercury-proposal-store'
 import type { MercuryToolCaller } from './mercury-tool-contract'
 import {
@@ -145,12 +146,21 @@ describe('a Mercury proposal answered from a paired client', () => {
     rmSync(dir, { recursive: true, force: true })
   })
 
+  function holdOn(host: AskRpcHarness): MercuryProposalHold {
+    return (input, signal) => holdForYou(host.registry, input, signal)
+  }
+
   /** The proposal service on one run of the host, holding on that run's ask registry. */
-  function serviceOn(host: AskRpcHarness): MercuryProposalService {
+  function serviceOn(
+    host: AskRpcHarness,
+    hold: MercuryProposalHold = holdOn(host)
+  ): MercuryProposalService {
     return new MercuryProposalService({
       store,
       operations: [mercuryBotUpdate(port)],
-      hold: (input, signal) => holdForYou(host.registry, input, signal),
+      hold,
+      storedAnswer: (requestKey) => storedFloorAnswer(host.registry, requestKey),
+      closeCard: (requestKey) => closeFloorCard(host.registry, requestKey),
       actorPermitted: () => true
     })
   }
@@ -162,8 +172,9 @@ describe('a Mercury proposal answered from a paired client', () => {
       { ...port, name: () => current.name }
     )
     bindMercuryProposalHolds(
-      (input, signal) => holdForYou(host.registry, input, signal),
-      (requestKey) => storedFloorAnswer(host.registry, requestKey)
+      holdOn(host),
+      (requestKey) => storedFloorAnswer(host.registry, requestKey),
+      (requestKey) => closeFloorCard(host.registry, requestKey)
     )
   }
 
@@ -176,18 +187,26 @@ describe('a Mercury proposal answered from a paired client', () => {
     const id =
       kind === 'proposal'
         ? (await services.proposals.propose(AVATAR, 'bot_update', args)).proposalId
-        : (
-            await services.plans.propose(AVATAR, {
-              title: 'Rename the bot',
-              items: [{ key: 'rename', operation: 'bot_update', args }]
-            })
-          ).planId
+        : (await proposePlan(services.plans)).planId
     return { id, askId: await heldCard(h, id) }
   }
 
   function changeStatus(kind: ChangeKind, id: string): string | undefined {
     const changes = mercuryProposalStore(dir)
     return (kind === 'proposal' ? changes.get(id) : changes.plan(id))?.status
+  }
+
+  function proposePlan(plans: MercuryPlanService) {
+    return plans.propose(AVATAR, {
+      title: 'Rename the bot',
+      items: [
+        {
+          key: 'rename',
+          operation: 'bot_update',
+          args: { botId: 'b1', baseRevision: mercuryBotRevision(current), name: 'Planned' }
+        }
+      ]
+    })
   }
 
   function answer(host: AskRpcHarness, askId: string, transport: RpcDispatchStreamingOptions) {
@@ -326,6 +345,133 @@ describe('a Mercury proposal answered from a paired client', () => {
 
       await vi.waitFor(() => expect(changeStatus(kind, id)).toBe(status))
       expect(writes).toEqual(written)
+    }
+  )
+
+  it('keeps a plan waiting across a restart, so your answer afterwards still applies it', async () => {
+    const before = new MercuryPlanService({ store, proposals: serviceOn(h), hold: holdOn(h) })
+    const { planId } = await proposePlan(before)
+    const askId = await heldCard(h, planId)
+    before.close()
+    // whatever the quit set off lands before the next run starts
+    await new Promise((resolve) => setImmediate(resolve))
+    expect(h.askDb.getAsk(askId)?.status).toBe('registered')
+
+    const restarted = h.simulateRestart()
+    const after = new MercuryPlanService({
+      store,
+      proposals: serviceOn(restarted),
+      hold: holdOn(restarted)
+    })
+    await after.resume()
+    expect(await heldCard(restarted, planId)).toBe(askId)
+    expect(store.plan(planId)?.status).toBe('pending')
+
+    expect(await answer(restarted, askId, PHONE)).toMatchObject({
+      ok: true,
+      result: { committed: true }
+    })
+    await vi.waitFor(() => expect(store.plan(planId)?.status).toBe('applied'))
+    expect(writes).toEqual(['b1'])
+    after.close()
+  })
+
+  it('records an unanswered card as timed out, not as your rejection', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] })
+    const service = serviceOn(h)
+    const proposal = await propose(service)
+    const askId = await heldCard(h, proposal.proposalId)
+
+    await vi.advanceTimersByTimeAsync(AVATAR_FLOOR_HOLD_TIMEOUT_MS)
+
+    expect(h.askDb.getAsk(askId)?.status).toBe('timed_out')
+    expect(store.get(proposal.proposalId)?.status).toBe('expired')
+    service.close()
+  })
+
+  it.each(CHANGE_KINDS)(
+    'records an unanswered %s as expired when the clock was set back while its card was open',
+    async (kind) => {
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] })
+      startRun(h)
+      const { id } = await openChange(kind)
+
+      vi.setSystemTime(Date.now() - 5_000)
+      await vi.advanceTimersByTimeAsync(AVATAR_FLOOR_HOLD_TIMEOUT_MS + 1_000)
+
+      expect(h.registry.listOpen()).toEqual([])
+      expect(changeStatus(kind, id)).toBe('expired')
+      expect(writes).toEqual([])
+    }
+  )
+
+  it.each(CHANGE_KINDS)(
+    'applies a Yes given on a %s after its quit once, however often Quirky then restarts',
+    async (kind) => {
+      startRun(h)
+      const { id, askId } = await openChange(kind)
+      await shutdownMercuryTools()
+      expect(await answer(h, askId, PHONE)).toMatchObject({
+        ok: true,
+        result: { committed: true }
+      })
+      expect(writes).toEqual([])
+
+      let run = h
+      for (let restarts = 0; restarts < 2; restarts += 1) {
+        run = run.simulateRestart()
+        startRun(run)
+        await resumeUnsettledMercuryChanges(dir)
+        await mercuryProposalServices(dir)
+        await vi.waitFor(() => expect(changeStatus(kind, id)).toBe('applied'))
+        await shutdownMercuryTools()
+      }
+      expect(writes).toEqual(['b1'])
+    }
+  )
+
+  it.each([
+    { card: 'with its deadline', storesDeadline: true, beforeResume: 'timed_out' },
+    {
+      card: 'by a build that stored no deadline',
+      storesDeadline: false,
+      beforeResume: 'registered'
+    }
+  ])(
+    'closes the cards of a proposal and a plan that expired while Quirky was closed, stored $card',
+    async ({ storesDeadline, beforeResume }) => {
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] })
+      const hold: MercuryProposalHold = ({ timeoutMs, ...input }, signal) =>
+        holdOn(h)(storesDeadline ? { ...input, timeoutMs } : input, signal)
+      const before = serviceOn(h, hold)
+      const proposal = await propose(before)
+      const plansBefore = new MercuryPlanService({ store, proposals: before, hold })
+      const plan = await proposePlan(plansBefore)
+      const askIds = [await heldCard(h, proposal.proposalId), await heldCard(h, plan.planId)]
+      plansBefore.close()
+      before.close()
+
+      vi.setSystemTime(Date.now() + AVATAR_FLOOR_HOLD_TIMEOUT_MS)
+      const restarted = h.simulateRestart()
+      await vi.advanceTimersByTimeAsync(1)
+      const cards = () => askIds.map((askId) => h.askDb.getAsk(askId)?.status)
+      expect(cards()).toEqual([beforeResume, beforeResume])
+
+      const after = serviceOn(restarted)
+      after.resume()
+      await new MercuryPlanService({ store, proposals: after, hold: holdOn(restarted) }).resume()
+
+      const closed = storesDeadline ? 'timed_out' : 'unavailable'
+      expect(cards()).toEqual([closed, closed])
+      expect(store.get(proposal.proposalId)?.status).toBe('expired')
+      expect(store.plan(plan.planId)?.status).toBe('expired')
+      for (const askId of askIds) {
+        expect(await answer(restarted, askId, PHONE)).toMatchObject({
+          ok: true,
+          result: { committed: false }
+        })
+      }
+      expect(writes).toEqual([])
     }
   )
 

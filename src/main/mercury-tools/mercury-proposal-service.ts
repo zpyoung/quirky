@@ -42,6 +42,8 @@ export type MercuryProposalServiceDeps = {
   operations: readonly MercuryProposalOperation[]
   hold: MercuryProposalHold
   storedAnswer?: MercuryStoredAnswer
+  /** Closes the card a hold of an earlier run left open under this request key. */
+  closeCard?: (requestKey: string) => void
   /** Whether the proposer may still make this change when the answer comes. */
   actorPermitted: (actor: MercuryProposalActor) => boolean
   botName?: (botId: string) => string
@@ -189,6 +191,7 @@ export class MercuryProposalService {
         })
       } else if (this.now() >= proposal.expiresAt) {
         void this.decide(proposal.id, proposal.digest, 'expire', 'resume')
+        this.closeCard(proposal.id)
       } else {
         this.openHold(proposal)
       }
@@ -200,12 +203,24 @@ export class MercuryProposalService {
     return this.deps.storedAnswer?.(mercuryHoldRequestKey(id)) ?? null
   }
 
+  /** The answer a finished hold leaves, timed by when you gave it. */
+  heldAnswer(id: string, outcome: AvatarFloorOutcome): AvatarFloorAnswer {
+    // a wait that runs out cancels its own card, and that stored cancel isn't your rejection
+    const stored = outcome === 'timed-out' ? null : this.storedAnswer(id)
+    return stored ?? { outcome, at: this.now() }
+  }
+
   private settleAnswer(
     proposal: MercuryProposalRecord,
     answer: AvatarFloorAnswer
   ): Promise<MercuryDecisionResult> {
     const decision = answerDecision(answer, proposal.expiresAt)
     return this.decide(proposal.id, proposal.digest, decision, 'hold', answer.at)
+  }
+
+  /** Closes the card an earlier run left open for a proposal or plan that is no longer waiting. */
+  closeCard(id: string): void {
+    this.deps.closeCard?.(mercuryHoldRequestKey(id))
   }
 
   /** Stops waiting on holds and leaves their cards open; the proposals stay pending, and the next
@@ -365,8 +380,6 @@ export class MercuryProposalService {
     }
     const controller = new AbortController()
     this.waits.set(proposal.id, controller)
-    const timer = setTimeout(() => controller.abort(), Math.max(0, proposal.expiresAt - this.now()))
-    timer.unref?.()
     const botId = proposal.actor.botId
     const input: AvatarFloorHoldInput = {
       sessionId: proposal.sessionId,
@@ -378,23 +391,19 @@ export class MercuryProposalService {
       worktreeId: null,
       verified: { display: proposal.display },
       requestKey: mercuryHoldRequestKey(proposal.id),
+      timeoutMs: Math.max(0, proposal.expiresAt - this.now()),
       ...(botId === null ? {} : { botName: this.deps.botName?.(botId) ?? 'A bot' })
     }
     void this.deps
       .hold(input, controller.signal)
       .then(async (outcome) => {
-        clearTimeout(timer)
         if (this.waits.get(proposal.id) !== controller) {
           return
         }
         this.waits.delete(proposal.id)
-        await this.settleAnswer(
-          proposal,
-          this.storedAnswer(proposal.id) ?? { outcome, at: this.now() }
-        )
+        await this.settleAnswer(proposal, this.heldAnswer(proposal.id, outcome))
       })
       .catch((error: unknown) => {
-        clearTimeout(timer)
         if (this.waits.get(proposal.id) === controller) {
           this.waits.delete(proposal.id)
         }

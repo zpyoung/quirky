@@ -36,7 +36,7 @@ import {
 import { avatarHoldFor, createAvatarAuthority, onAvatarItemResolved } from './avatar-authority'
 import { dismissAvatarNotification, dispatchAvatarBatchNotice } from './avatar-batch-notice'
 import { bindAvatarEnabledSetting } from './avatar-enabled-setting'
-import { holdForYou, storedFloorAnswer } from './avatar-floor-hold'
+import { closeFloorCard, holdForYou, storedFloorAnswer } from './avatar-floor-hold'
 import { AvatarGateHoldIds } from './avatar-gate-hold-ids'
 import type { AvatarGate } from './avatar-gate'
 import { getAvatarHold } from './avatar-hold'
@@ -319,7 +319,8 @@ export function startAvatar(
   })
   bindMercuryProposalHolds(
     (input, signal) => holdForYou(runtime.getAskServices().registry, input, signal),
-    (requestKey) => storedFloorAnswer(runtime.getAskServices().registry, requestKey)
+    (requestKey) => storedFloorAnswer(runtime.getAskServices().registry, requestKey),
+    (requestKey) => closeFloorCard(runtime.getAskServices().registry, requestKey)
   )
   onAvatarItemResolved(runtime, () => pass.dismissResolved())
   const userActions = new AvatarUserActions({
