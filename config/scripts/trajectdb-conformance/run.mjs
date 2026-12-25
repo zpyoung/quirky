@@ -303,14 +303,15 @@ await scenario('port conflict: unavailable, nothing launched', async () => {
 })
 
 await scenario(
-  'a port in use that nothing answers on: port conflict, nothing launched',
+  'a port held by a program that does not listen: unavailable, nothing launched',
   async () => {
     const { owner, folder } = newOwner()
     const port = await boundPort()
-    assert.equal(await listening(port), false)
     const { program, launches } = countedProgram(folder)
     const status = await connected(owner, { port, program })
-    expectState(status, 'unavailable', 'port_conflict')
+    // macOS leaves a connection to such a port unanswered, where Linux refuses it
+    const reason = process.platform === 'darwin' ? 'request_timeout' : 'port_conflict'
+    expectState(status, 'unavailable', reason)
     assert.equal(launches(), 0)
     return status
   }
