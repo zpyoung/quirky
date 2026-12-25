@@ -395,6 +395,42 @@ CREATE TRIGGER outcome_charges_append_only BEFORE UPDATE ON outcome_charges
 BEGIN SELECT RAISE(ABORT, 'outcome_history_is_append_only'); END;
 CREATE TRIGGER outcome_rules_append_only BEFORE UPDATE ON outcome_rules
 BEGIN SELECT RAISE(ABORT, 'outcome_history_is_append_only'); END;
+`,
+  `
+CREATE TABLE verification_records (
+  seq INTEGER PRIMARY KEY AUTOINCREMENT,
+  project_key TEXT NOT NULL,
+  run_id TEXT NOT NULL,
+  record_key TEXT NOT NULL,
+  record_json TEXT NOT NULL,
+  recorded_at INTEGER NOT NULL,
+  UNIQUE (project_key, record_key)
+) STRICT;
+CREATE TABLE verification_reads (
+  project_key TEXT NOT NULL,
+  run_id TEXT NOT NULL,
+  coverage TEXT NOT NULL CHECK (coverage IN ('complete', 'partial')),
+  members_json TEXT NOT NULL,
+  PRIMARY KEY (project_key, run_id)
+) STRICT;
+CREATE TABLE verification_statements (
+  seq INTEGER PRIMARY KEY AUTOINCREMENT,
+  project_key TEXT NOT NULL,
+  operation_id TEXT NOT NULL,
+  record_key TEXT NOT NULL,
+  statement_json TEXT NOT NULL,
+  by TEXT NOT NULL,
+  note TEXT NOT NULL,
+  evidence TEXT,
+  at INTEGER NOT NULL,
+  UNIQUE (project_key, operation_id)
+) STRICT;
+CREATE TRIGGER verification_records_append_only BEFORE UPDATE ON verification_records
+BEGIN SELECT RAISE(ABORT, 'outcome_history_is_append_only'); END;
+CREATE TRIGGER verification_statements_append_only BEFORE UPDATE ON verification_statements
+BEGIN SELECT RAISE(ABORT, 'outcome_history_is_append_only'); END;
+-- Runs already read have checks and findings that version 4 left behind.
+UPDATE outcome_run_reads SET revision = 0;
 `
 ]
 

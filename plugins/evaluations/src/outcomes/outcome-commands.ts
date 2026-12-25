@@ -3,9 +3,12 @@ import { z } from 'zod'
 import type { WithProjectDb } from '../dataset/dataset-commands'
 import type { EvaluationsDb } from '../store/evaluations-db'
 import { RunObservations } from '../store/run-observations'
+import { evidenceUrl } from './evidence-url'
 import { checkpointSources, reconcileOutcomes } from './outcome-checkpoints'
 import { OutcomeCollector } from './outcome-collection'
 import { observationId, OutcomeLedger } from './outcome-ledger'
+import { VerificationLedger } from '../verification/verification-ledger'
+import { stateVerification, verificationActions } from '../verification/verification-statements'
 import {
   chargeKindSchema,
   currency,
@@ -24,10 +27,6 @@ const runId = z.string().min(1).max(128)
 const note = z.string().trim().min(1).max(500)
 const time = z.number().int().nonnegative()
 const operationId = z.string().min(1).max(200)
-const evidenceUrl = z
-  .url({ protocol: /^https?$/ })
-  .max(2048)
-  .refine((url) => !new URL(url).username && !new URL(url).password)
 const amount = z.string().regex(/^\d{1,9}(\.\d{1,6})?$/)
 
 const issueFact = z.enum([
@@ -133,7 +132,8 @@ const actInput = z.discriminatedUnion('action', [
     action: z.literal('retract'),
     observationId: z.string().min(1).max(64),
     note
-  })
+  }),
+  ...verificationActions
 ])
 type Act = z.infer<typeof actInput>
 
@@ -145,7 +145,13 @@ function micros(value: string): string {
 function open(db: EvaluationsDb, project: string) {
   const observations = new RunObservations(db)
   const ledger = new OutcomeLedger(db, project)
-  return { observations, ledger, collector: new OutcomeCollector(ledger, observations, Date.now) }
+  const verification = new VerificationLedger(db, project)
+  return {
+    observations,
+    ledger,
+    verification,
+    collector: new OutcomeCollector(ledger, observations, verification, Date.now)
+  }
 }
 
 function linkRun(
@@ -180,7 +186,7 @@ function linkRun(
 
 function apply(
   { ledger, observations }: ReturnType<typeof open>,
-  input: Act,
+  input: Exclude<Act, z.infer<(typeof verificationActions)[number]>>,
   by: string,
   at: number
 ): { problem: string; detail?: string } | { issueKey?: string } {
@@ -344,7 +350,13 @@ export async function changeOutcomes(
   }
   return withProjectDb(input.projectKey, (db) => {
     const outcomes = open(db, input.projectKey)
-    return outcomes.ledger.write(() => apply(outcomes, input, caller.subject, Date.now()))
+    return outcomes.ledger.write(() =>
+      input.action === 'judge-objection' ||
+      input.action === 'confirm-presence' ||
+      input.action === 'decide-eligibility'
+        ? stateVerification(db, input, caller.subject, Date.now())
+        : apply(outcomes, input, caller.subject, Date.now())
+    )
   })
 }
 

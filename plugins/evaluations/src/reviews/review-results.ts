@@ -1,5 +1,6 @@
 import { HOLDOUT_FLOOR } from '../dataset/family-partitions'
 import { hasEnded, type JudgedExperiment } from './review-judgement'
+import { comparePanels, type PanelComparison } from './panel-comparison'
 import type { ReviewExperiment } from './review-store'
 import { combineArms, scoreArm, type ArmMetrics, type Combination } from './review-scoring'
 
@@ -7,6 +8,8 @@ export type ReviewResults = {
   arms: { armId: string; name: string; all: ArmMetrics; eligible: ArmMetrics | null }[]
   /** On the eligible cases, where every reviewer had the same chance. */
   combinations: Combination[]
+  /** With three reviewers or more: what each later one adds to all of those before it. */
+  panels: PanelComparison[]
   counts: { families: number; defects: number; controls: number }
   /** Too few cases for a claim. Good for trying things out. */
   exploratory: boolean
@@ -31,6 +34,8 @@ export function reviewResults(
     defects: cases.filter(({ label }) => label === 'defect').length,
     controls: cases.filter(({ label }) => label === 'clean-control').length
   }
+  const ended = hasEnded(experiment)
+  const undecided = groups.filter(({ verdict }) => verdict === 'unresolved').length
   return {
     arms: arms.map(({ id, name }) => ({
       armId: id,
@@ -41,12 +46,21 @@ export function reviewResults(
     combinations: baseline
       ? others.map(({ id }) => combineArms(baseline.id, id, eligibleReviews))
       : [],
+    panels: arms.slice(2).map(({ id }, index) =>
+      comparePanels(
+        chosen,
+        arms.slice(0, index + 2).map((arm) => arm.id),
+        id,
+        eligibleReviews,
+        { ended, undecided }
+      )
+    ),
     counts,
     exploratory:
       counts.families < HOLDOUT_FLOOR.families ||
       counts.defects < HOLDOUT_FLOOR.defects ||
       counts.controls < HOLDOUT_FLOOR.controls,
-    ended: hasEnded(experiment),
-    undecided: groups.filter(({ verdict }) => verdict === 'unresolved').length
+    ended,
+    undecided
   }
 }

@@ -235,6 +235,11 @@ function shownResults(results: ReviewResults) {
           ...arm,
           all: blinded(all),
           eligible: eligible && blinded(eligible)
+        })),
+        panels: results.panels.map(({ smaller, larger, ...panel }) => ({
+          ...panel,
+          smaller: { ...smaller, cleanFalsePositives: null },
+          larger: { ...larger, cleanFalsePositives: null }
         }))
       }
 }

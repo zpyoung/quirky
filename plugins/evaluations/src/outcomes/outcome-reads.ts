@@ -9,10 +9,10 @@ import {
   type OverviewFilter
 } from '../overview/run-overview'
 import type { EvaluationsDb } from '../store/evaluations-db'
-import { RunObservations } from '../store/run-observations'
+import { readVerification, verificationViews } from '../verification/verification-reads'
 import type { IssueOutcome } from './issue-outcomes'
-import { OutcomeLedger } from './outcome-ledger'
-import { buildOutcomeReport, revisionOf, type Cohort } from './outcome-report'
+import { revisionOf } from './outcome-report'
+import { reportFor } from './stored-outcome-report'
 
 const ISSUE_PAGE = 25
 const UNSETTLED_LIMIT = 25
@@ -31,24 +31,9 @@ const readInput = z.discriminatedUnion('view', [
     state: outcomeState.nullable().default(null),
     offset: z.number().int().nonnegative().default(0)
   }),
-  z.strictObject({ projectKey, view: z.literal('issue'), issueKey: z.string().min(1).max(700) })
+  z.strictObject({ projectKey, view: z.literal('issue'), issueKey: z.string().min(1).max(700) }),
+  ...verificationViews
 ])
-
-function reportFor(db: EvaluationsDb, project: string, cohort: Cohort, now: number) {
-  const ledger = new OutcomeLedger(db, project)
-  const observations = new RunObservations(db)
-  const rules = ledger.rules()
-  const [current] = rules
-  return {
-    ledger,
-    observations,
-    rules,
-    tracking: ledger.tracking(),
-    built: current
-      ? buildOutcomeReport(ledger.records(), observations.runs(project), current.rule, cohort, now)
-      : null
-  }
-}
 
 /** The outcomes part of the Overview, for the issues that its filters select. */
 export function outcomeOverview(
@@ -216,6 +201,9 @@ function readIssue(db: EvaluationsDb, project: string, issueKey: string, canMana
 
 export function readOutcomes(context: Context, rawInput: unknown, withProjectDb: WithProjectDb) {
   const input = readInput.parse(rawInput)
+  if (input.view === 'verification' || input.view === 'objection') {
+    return readVerification(context, input, withProjectDb)
+  }
   const canManage = context.invocation?.kind === 'desktop'
   return withProjectDb(input.projectKey, (db) =>
     input.view === 'report'

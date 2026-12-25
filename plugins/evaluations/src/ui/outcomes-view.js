@@ -380,7 +380,8 @@ export function outcomesResults(data, context) {
               data.report,
               { version: current.version, ...current.rule },
               { t, values }
-            )
+            ),
+            el('div', { class: 'actions' }, button('checks', t('checks.open'), context.openChecks))
           ]
         : null
     ),

@@ -37,7 +37,8 @@ everyone for approval, and this one is for people who maintain pipelines. Leave 
    consumer of `runs.list`, `runs.get` and `runs.changes`. An older one still runs pipelines, and
    Evaluations says that access is missing. Making cases from runs also needs `runs.snapshot`,
    `runs.evidence` and `artifacts.get`. Delivery outcomes also read `runs.snapshot` and
-   `runs.evidence`, and `lookup` of [Issues](../issues/README.md).
+   `runs.evidence`, and `lookup` of [Issues](../issues/README.md). Showing the text of a finding uses
+   `artifacts.get`.
 4. Open **Evaluations** from Settings.
 
 On a remote host, the plugin runs and stores its data there. A paired phone or another computer can
@@ -80,6 +81,9 @@ What Pipelines can't say stays visible:
 successes cost. Turn it on for a project by saving a **success rule** there. Until then nothing extra
 is asked for or stored. Version 1.2.0 asks for two new permissions, reading pull requests and
 receiving their events, so Quirky asks you to approve the plugin again.
+
+A paired phone or another computer can read all of it, except the text of findings, and can't record or
+decide anything.
 
 ### When an issue counts as a success
 
@@ -145,6 +149,72 @@ The report covers issues whose first live run started in the chosen period, and 
   final". Without a confirmed
   success there is no figure.
 - The quality bar compares successes with issues. Cost never affects it.
+
+### What checks and reviews caught
+
+**Outcomes → See what checks and reviews caught** shows which reviewers and checks found real
+defects, what earlier ones missed, and what finding and fixing them took. It reads the records that
+Pipelines keeps for the same runs, and is part of following outcomes: with that off, nothing is asked
+for or stored. The date, revision, task and risk filters choose issues as the outcomes report does.
+
+A **finding** is anything a reviewer, a check, the pull request's checks or the time after delivery
+objected to. Only a person makes it a defect, in the desktop app and with a reason:
+
+| Decision                   | Effect                                                                            |
+| -------------------------- | --------------------------------------------------------------------------------- |
+| A defect of its own        | Counts as one distinct defect                                                     |
+| The same as another defect | Joins that defect, so each check and reviewer that found it counts once for it    |
+| False alarm                | Counts against the precision of whoever raised it                                 |
+| Disputed, not decided      | Counts for nothing yet, and makes a cost per caught defect "not final"            |
+| Flaky check                | Counts for nothing. The page says when a check also passed on the very same input |
+
+Findings that share a name are suggested as the same defect and never joined on their own, because
+Pipelines publishes no place in the code to compare. A finding that a later review left out, or that a
+person let pass, is shown as such and is not a false alarm. Who raised a finding stays hidden until it
+is decided.
+
+A reviewer that rejected the work without naming a finding still gives one to decide. Until then it
+isn't said to have missed anything.
+
+A detector is a check or reviewer together with its revision, agent and model. Reviewers report through
+a tool, and Pipelines doesn't publish which session called it. A verdict belongs to a session when only
+that one was reviewing the same attempt. When several were, their verdicts are shown as one reviewer
+without an agent, and what each session cost stays with the session. Such a verdict never counts as
+independent.
+
+A detector **missed** a defect only when all of this holds:
+
+1. It finished a look before a report of the defect, or alongside it. That includes one that passed a
+   repair before something else found the defect again. One that timed out or gave no verdict missed
+   nothing, and one whose verdict can't be read stays unknown.
+2. It was meant to catch it: it found the same defect elsewhere, its requirements include the one the
+   defect is about, or a person says so.
+3. The defect was in what it looked at: someone reported it on that same commit or folder manifest, or
+   a person confirmed it by looking again.
+
+If either of the last two isn't known, the page says which and the miss isn't counted.
+
+- **Spend** splits the delivery cost by what the sessions did. Whatever no session accounts for is
+  shown apart, so the parts always add up to the delivery cost of the outcomes report. When a run's cost
+  can't be split, its reviews count as charges that are missing.
+- **Cost per caught defect** divides review and verification charges by the defects that a check or
+  reviewer caught before delivery. Without one it is undefined, not zero.
+- **Waiting** counts looks that overlap once. Reviewer time and time running tests are sums.
+- A repair is **verified** when a detector that had reported the defect passes a later input, is known
+  not to have written it, and nothing reports the defect again, before or after delivery. Its cost is
+  the repair work and the looks up to then, without the reviews that ran alongside the first report.
+- Human minutes and experiments are shown apart, as in the outcomes report.
+- Shares have a 95% Wilson interval. Results are grouped by task, risk and environment, and only
+  detectors in one group can be compared.
+
+Pipelines doesn't publish what running tests costs, which environment a check ran in, or the commit
+that a pull request's checks ran on. The first is shown as not shared, and the others leave a miss
+undecided until a person confirms it. A check's input is known only when the project keeps the content
+of runs and the workspace had no uncommitted changes. Reopenings that Evaluations derives from an
+issue's status aren't findings. Record one as **Reopened** to judge it.
+
+These figures describe what happened. They don't show what would have happened without a check, and
+they change no pipeline, gate or run.
 
 ## Datasets
 
@@ -327,6 +397,15 @@ uses it.
   only those, and the comparison shows what the second one adds: new defects, false alarms, time and
   cost, with the same objection counted once.
 
+With three reviewers or more, the results also compare each larger group with the one before it, such
+as two reviewers with three. A round counts only when everyone in the larger group finished it, so both
+see the same inputs. The table shows the defects found, false alarms and cost of each size, and then
+what the added reviewer found alone and what each of those defects cost. The result is
+**inconclusive** below the same number of cases that a holdout needs (3 families, 5 faulty cases, 5
+clean controls), while findings are undecided, or when someone didn't finish. Two arms may use the same
+model, but every arm after the first still differs from it in the one named setting. This spend is
+offline evaluation and never part of a delivery cost.
+
 `REVIEW_SCORING_VERSION` covers all of this and is the same for every partition.
 
 ### What a search may learn
@@ -377,8 +456,9 @@ datasets. Folder workspaces and remote hosts work when the cases carry their own
 Everything is in `plugin-data/quirky.evaluations/evaluations.db` in the Quirky profile: run
 summaries, stage details (including redacted check diagnostics), event IDs and positions, and the
 [datasets](#datasets) and [comparisons](#comparing-reviewers) you add. With delivery outcomes on, it
-also holds issue IDs, pull request addresses, titles and branches, review verdicts, and what people
-recorded, with their names. The text of a pull request is searched for issue IDs and not kept. Run
+also holds issue IDs, pull request addresses, titles and branches, review verdicts, the names, commits
+and times of checks and findings, and what people recorded, with their names. The text of a finding is
+read from Pipelines when someone opens it and is not stored. The text of a pull request is searched for issue IDs and not kept. Run
 history holds no transcripts, briefs or credentials. A case made from a run holds that run's brief,
 criteria and diff, as Pipelines redacted them. Nothing expires on its own, and runs stay after
 Pipelines deletes them.
@@ -408,6 +488,9 @@ Pausing, disabling or uninstalling Evaluations doesn't affect Pipelines, which n
   version 2 of `runs.list` and `runs.get` and falls back to version 1.
 - `src/outcomes/issue-outcomes.ts` works out outcomes and `outcome-report.ts` the figures. Both are
   pure: they take the ledger's records, the runs, a rule and the time.
+- `src/verification/` says what checks and reviews caught. `verification-visits.ts` turns records into
+  looks and findings, `defect-attribution.ts` groups and attributes them, and
+  `verification-spend.ts` splits the charges of the outcomes ledger. It has no ledger of its own.
 - `src/contracts/delivery-outcome-fixture.ts` runs collection, storage and report over
   `DeliveryRecord`s. Its four records are made up. When Pipelines publishes a fixture of real release
   records, map them to `DeliveryRecord` and pass them to `seed`.

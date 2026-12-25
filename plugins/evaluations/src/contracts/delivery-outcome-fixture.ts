@@ -13,6 +13,7 @@ import {
 import { EvaluationsDb } from '../store/evaluations-db'
 import { RunObservations } from '../store/run-observations'
 import { syncRunHistory } from '../sync/run-history-sync'
+import { VerificationLedger } from '../verification/verification-ledger'
 import {
   fixtureRun,
   fixtureStage,
@@ -84,9 +85,10 @@ export const SYNTHETIC_DELIVERY_RECORDS: DeliveryRecord[] = [
 export class DeliveryOutcomeFixture {
   clock = START
   readonly project = 'project:shop'
-  private db: EvaluationsDb
+  readonly db: EvaluationsDb
   ledger: OutcomeLedger
   observations: RunObservations
+  verification: VerificationLedger
   collector: OutcomeCollector
 
   constructor(
@@ -98,7 +100,13 @@ export class DeliveryOutcomeFixture {
     this.db = new EvaluationsDb(directory)
     this.ledger = new OutcomeLedger(this.db, this.project)
     this.observations = new RunObservations(this.db)
-    this.collector = new OutcomeCollector(this.ledger, this.observations, () => this.clock)
+    this.verification = new VerificationLedger(this.db, this.project)
+    this.collector = new OutcomeCollector(
+      this.ledger,
+      this.observations,
+      this.verification,
+      () => this.clock
+    )
     if (this.ledger.rules().length === 0) {
       this.ledger.write(() => {
         this.ledger.addRule(rule, 'owner', this.clock)

@@ -6,9 +6,11 @@ import {
   type PipelineRunClient,
   type ProviderStage,
   type RunReview,
-  type RunSnapshot
+  type RunSnapshot,
+  type VerificationRecord
 } from '../pipeline-run-client'
 import { stageMayBeTruncated, type RunObservations } from '../store/run-observations'
+import type { VerificationLedger } from '../verification/verification-ledger'
 import { observationId, type OutcomeLedger } from './outcome-ledger'
 import {
   identifyPullRequest,
@@ -38,10 +40,32 @@ function verificationOf(stages: readonly ProviderStage[]): 'verified' | 'failed'
     : 'none'
 }
 
+/** Null when Pipelines can't show these. The rest of the run is still worth keeping. */
+async function readVerification(client: PipelineRunClient, projectKey: string, runId: string) {
+  try {
+    return await client.verification(projectKey, runId)
+  } catch (error) {
+    if (
+      error instanceof RunDetailUnavailable ||
+      (error instanceof ProviderUnavailable && error.problem === 'unexpected_response')
+    ) {
+      return null
+    }
+    throw error
+  }
+}
+
+type RunRecords = {
+  snapshot: RunSnapshot
+  reviews: RunReview[] | null
+  verification: (VerificationRecord | null)[] | null
+}
+
 export class OutcomeCollector {
   constructor(
     private readonly ledger: OutcomeLedger,
     private readonly observations: RunObservations,
+    private readonly verification: VerificationLedger,
     private readonly now: () => number
   ) {}
 
@@ -62,12 +86,13 @@ export class OutcomeCollector {
       if (!run) {
         continue
       }
-      let records: { snapshot: RunSnapshot; reviews: RunReview[] | null } | null = null
+      let records: RunRecords | null = null
       let problem: ProviderUnavailable['problem'] | null = null
       try {
         records = {
           snapshot: await client.snapshot(projectKey, runId),
-          reviews: await client.reviews(projectKey, runId)
+          reviews: await client.reviews(projectKey, runId),
+          verification: await readVerification(client, projectKey, runId)
         }
       } catch (error) {
         if (error instanceof ObservationDeadline) {
@@ -90,6 +115,12 @@ export class OutcomeCollector {
         }
         if (records) {
           this.saveRecords(runId, records.snapshot, records.reviews ?? [])
+          this.saveVerification(
+            runId,
+            records,
+            stages,
+            run.detailState === 'loaded' && !run.detailTruncated
+          )
           const chargeIds = stages.flatMap(({ sessions }) =>
             sessions.flatMap(({ chargeId }) => (chargeId ? [chargeId] : []))
           )
@@ -106,6 +137,34 @@ export class OutcomeCollector {
       }
     }
     this.ledger.write(() => this.matchPullRequests())
+  }
+
+  /** Anything that could be missing makes the run's checks partly unknown, never clean. */
+  private saveVerification(
+    runId: string,
+    { snapshot, reviews, verification }: RunRecords,
+    stages: readonly ProviderStage[],
+    hasDetail: boolean
+  ): void {
+    const read = [...(reviews ?? []), ...(verification ?? [])].filter((record) => record !== null)
+    const checks = read.filter(({ record }) => record === 'check').length
+    const isWhole =
+      hasDetail &&
+      !stages.some(stageMayBeTruncated) &&
+      snapshot.snapshot !== null &&
+      reviews !== null &&
+      verification !== null &&
+      !verification.includes(null) &&
+      checks >= stages.reduce((sum, stage) => sum + stage.checks.length, 0)
+    this.verification.saveRun(
+      runId,
+      {
+        records: read,
+        coverage: isWhole ? 'complete' : 'partial',
+        members: snapshot.snapshot?.members ?? []
+      },
+      this.now()
+    )
   }
 
   private saveProgress(runId: string, stages: readonly ProviderStage[], truncated: boolean): void {

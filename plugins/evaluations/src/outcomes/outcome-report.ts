@@ -36,6 +36,8 @@ export type Cohort = {
   to: number | null
   pipelineId?: string
   definitionKey?: string
+  taskClass?: string
+  risk?: string
 }
 
 type Amount = { currency: string | null; micros: string }
@@ -92,10 +94,11 @@ function countOutcomes(issues: readonly IssueOutcome[]): Record<OutcomeState, nu
 }
 
 /** Adds each charge once, also when several issues or attempts share it. */
-function sharedCharges(lists: readonly (readonly Charge[])[]): Charge[] {
+export function sharedCharges(lists: readonly (readonly Charge[])[]): Charge[] {
   return [...new Map(lists.flat().map((charge) => [charge.id, charge])).values()]
 }
-const totalCharges = (charges: readonly Charge[]) => totalCost(charges.map(({ cost }) => cost))
+export const totalCharges = (charges: readonly Charge[]) =>
+  totalCost(charges.map(({ cost }) => cost))
 
 export type QualityBar = 'met' | 'missed' | 'undecided'
 
@@ -228,7 +231,9 @@ function spendElsewhere(
   const included = new Set(
     issues.flatMap((issue) => issue.experimentCharges.map((charge) => charge.id))
   )
-  const isNarrowed = cohort.pipelineId !== undefined || cohort.definitionKey !== undefined
+  const isNarrowed = [cohort.pipelineId, cohort.definitionKey, cohort.taskClass, cohort.risk].some(
+    (part) => part !== undefined
+  )
   const unlinked = unlinkedRuns.filter((run) => !isExperiment(run) && matches(run))
   const withRuns = new Set(all.map(({ key }) => key))
   const outsideRuns = isNarrowed
@@ -262,6 +267,8 @@ export function cohortIssues(issues: readonly IssueOutcome[], cohort: Cohort): I
   return issues.filter(
     (issue) =>
       inPeriod(issue.startedAt, cohort) &&
+      (cohort.taskClass === undefined || issue.taskClass === cohort.taskClass) &&
+      (cohort.risk === undefined || issue.risk === cohort.risk) &&
       issue.runs.some(
         (run) =>
           (cohort.pipelineId === undefined || run.pipelineId === cohort.pipelineId) &&
