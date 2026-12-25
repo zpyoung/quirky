@@ -279,9 +279,11 @@ export function limitationText(
 ): string {
   switch (answer.status) {
     case 'building':
-      return `The workspace is still being indexed (${answer.done} of ${answer.total}). Ask again to go on, or do other work first.`
+      return `The workspace is still being indexed${answer.total > 0 ? ` (${answer.done} of ${answer.total})` : ''}. Ask again to go on, or do other work first.`
     case 'unavailable':
-      return LIMITATION[answer.reason]
+      return answer.detail
+        ? `${LIMITATION[answer.reason]} (${answer.detail.replaceAll('_', ' ')})`
+        : LIMITATION[answer.reason]
     case 'unreachable':
       return answer.code === 'module-off'
         ? `Change impact was turned off in this chat. ${ORDINARY}`

@@ -169,6 +169,8 @@ version 1.1.0 and granted to the chat's project or folder. The plugin owns the i
   the other targets it could have. The language server says what it finds for up to three such calls.
 - An answer lists what it doesn't cover, such as calls that are only known when the code runs. A long one goes on
   with a cursor, and a step can be opened on its own. If the source, the index or the grant changes, both end.
+- The first question indexes the workspace, which takes minutes in one with many thousand files. If the plugin
+  has no room for all of it, the folder around the edits or the path is indexed instead, and the answer says so.
 - The same answer isn't sent twice: the agent is told that nothing changed.
 - Without the plugin or its grant the agent doesn't have these tools, and Pi-Bolt's strip says why. A grant given or taken
   back counts for the tools after the agent's next answer, and for each question at once: it then says what is

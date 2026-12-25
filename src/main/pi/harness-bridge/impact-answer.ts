@@ -23,7 +23,7 @@ export type AskedImpact = {
 export type HeldStep = { raw: FlowStep; shown: ImpactStep }
 
 export type CollectedImpact = {
-  /** The steps to page through, nearest first. */
+  /** The steps to page through: code, nearest first, and then what the tests' list leaves out. */
   pages: HeldStep[]
   /** Those and the ones only the tests and counts speak of. */
   all: HeldStep[]
@@ -69,7 +69,10 @@ export function collectImpact(asked: readonly AskedImpact[]): CollectedImpact {
       }
     }
   }
-  const steps = [...paged.values()].toSorted((a, b) => a.shown.depth - b.shown.depth)
+  const isTest = ({ shown }: HeldStep) => Number(shown.at?.test ?? false)
+  const steps = [...paged.values()].toSorted(
+    (a, b) => isTest(a) - isTest(b) || a.shown.depth - b.shown.depth
+  )
   const tests = new Map<string, RelatedTest>()
   for (const held of [...all.values()].toSorted((a, b) => a.shown.depth - b.shown.depth)) {
     const { id, at, cited } = held.shown

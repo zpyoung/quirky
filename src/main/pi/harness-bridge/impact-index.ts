@@ -100,10 +100,14 @@ export class ImpactIndex {
     }
   }
 
-  async isCurrent(generation: string, signal: AbortSignal): Promise<boolean> {
+  async isCurrent(
+    generation: string,
+    view: Pick<IndexView, 'within'>,
+    signal: AbortSignal
+  ): Promise<boolean> {
     const now = await this.read(
       'index_status',
-      { workspaceId: this.workspaceId },
+      { workspaceId: this.workspaceId, ...view },
       indexStatus,
       signal
     )

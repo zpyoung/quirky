@@ -29,6 +29,7 @@ import {
   type HeldStep
 } from './impact-answer'
 import { ImpactIndex, ImpactIndexGone } from './impact-index'
+import { IndexScope, isInPart } from './index-scope'
 import { alternativesOf } from './impact-plugin-answers'
 import type { ImpactProvider, ImpactProviderSource } from './impact-provider'
 import { ownersOf } from './workspace-ownership'
@@ -44,11 +45,20 @@ type Held = {
   id: string
   provider: ImpactProvider
   generation: string
+  view: IndexPart
   pages: HeldStep[]
   all: HeldStep[]
 }
 type Asked = { path: string; symbol: string; before: boolean; isSamePromise: boolean }
-type Work = { index: ImpactIndex; generation: string; root: string; signal: AbortSignal }
+/** Nothing for the whole workspace. */
+type IndexPart = { within?: string }
+type Work = {
+  index: ImpactIndex
+  generation: string
+  view: IndexPart
+  root: string
+  signal: AbortSignal
+}
 type Change = { contracts: ContractChange[]; asked: AskedImpact[]; gaps: string[] }
 
 const unavailable = (reason: ImpactRefusal, detail?: string): ImpactUnavailable => ({
@@ -56,11 +66,13 @@ const unavailable = (reason: ImpactRefusal, detail?: string): ImpactUnavailable 
   reason,
   ...(detail === undefined ? {} : { detail })
 })
+const TOO_LARGE = 'quota_exceeded'
 const isStart = ({ shown }: HeldStep) => shown.direction === 'start'
 const quarter = CHANGE_IMPACT_LIMITS.answerBytes / 4
 
 export class ChatChangeImpact {
   private readonly held = new Map<string, Held>()
+  private readonly scope = new IndexScope()
 
   constructor(
     private readonly source: ImpactProviderSource,
@@ -109,17 +121,33 @@ export class ChatChangeImpact {
       }
       const { provider } = standing
       const index = new ImpactIndex(this.source, this.chat, this.workspaceId, provider)
+      const around = from
+        ? 'path' in from && from.path
+        : edits?.find(({ path }) => isScriptFile(path))?.path
+      const part = this.scope.around(around || null)
+      if (part === null) {
+        return unavailable('not-indexed', TOO_LARGE)
+      }
+      const view: IndexPart = part ? { within: part } : {}
       try {
-        const now = await index.refresh({}, signal)
+        const now = await index.refresh(view, signal)
+        if (now.status === 'unavailable' && now.detail === TOO_LARGE) {
+          this.scope.doesNotFit(part)
+          // The next question goes on with a smaller part, or says that there is none.
+          return { status: 'building', done: 0, total: 0 }
+        }
         if (now.status !== 'ready') {
           return now
         }
-        const work: Work = { index, generation: now.generation, root, signal }
+        const work: Work = { index, generation: now.generation, view, root, signal }
         const change = edits
           ? await this.ofEdits(edits, work, deadline)
           : from && (await this.ofStart(question, from, work))
         if (!change) {
           return unavailable('not-found')
+        }
+        if (part) {
+          change.gaps.push(`code outside ${part}, because the index has no room for all of it`)
         }
         if (edits && missedEdits) {
           change.gaps.push('files changed by anything but the edit and write tools')
@@ -202,7 +230,7 @@ export class ChatChangeImpact {
     const index = new ImpactIndex(this.source, this.chat, this.workspaceId, provider)
     const isCurrent =
       isSame &&
-      (await index.isCurrent(held.generation, signal).catch(() => {
+      (await index.isCurrent(held.generation, held.view, signal).catch(() => {
         signal.throwIfAborted()
         return false
       }))
@@ -242,13 +270,17 @@ export class ChatChangeImpact {
 
   /** What the agent's edits changed, and who depends on each of those names. */
   private async ofEdits(edits: AgentEdits, work: Work, deadline: number): Promise<Change> {
-    const { index, generation, root, signal } = work
-    const code = edits.filter(({ path }) => isScriptFile(path))
+    const { index, generation, view, root, signal } = work
+    const scripts = edits.filter(({ path }) => isScriptFile(path))
+    const code = scripts.filter(({ path }) => isInPart(path, view.within ?? ''))
     const gaps: string[] = []
-    if (code.length < edits.length) {
+    if (scripts.length < edits.length) {
       gaps.push(
-        `edited files without TypeScript or JavaScript in them: ${edits.length - code.length}`
+        `edited files without TypeScript or JavaScript in them: ${edits.length - scripts.length}`
       )
+    }
+    if (code.length < scripts.length) {
+      gaps.push(`edited files outside ${view.within}: ${scripts.length - code.length}`)
     }
     if (code.length > EDITED_FILES) {
       gaps.push(`edited files after the first ${EDITED_FILES}: ${code.length - EDITED_FILES}`)
@@ -282,7 +314,7 @@ export class ChatChangeImpact {
       if (before && whole === null) {
         // Only an index of the old text still knows who used a name that is gone.
         const overlays = code.flatMap(({ before: text }) => text ?? [])
-        const old = await index.refresh({ overlays }, signal)
+        const old = await index.refresh({ ...view, overlays }, signal)
         whole = old.status === 'ready' ? old.generation : ''
       }
       const from = before ? whole : generation
@@ -305,7 +337,7 @@ export class ChatChangeImpact {
 
   private async answered(
     { contracts, asked, gaps }: Change,
-    { index, generation, root, signal }: Work,
+    { index, generation, view, root, signal }: Work,
     edits: AgentEdits | null,
     checks: ChatCheckPlan | null
   ): Promise<ImpactAnswer> {
@@ -328,6 +360,7 @@ export class ChatChangeImpact {
       id: randomBytes(12).toString('hex'),
       provider,
       generation,
+      view,
       pages: found.pages,
       all: found.all
     }

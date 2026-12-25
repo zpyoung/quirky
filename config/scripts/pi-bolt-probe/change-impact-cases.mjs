@@ -205,6 +205,24 @@ export const changeImpactCases = [
     }
   },
   {
+    title: 'a name that is gone still leads to who used it, and only a new answer comes in full',
+    async run(rig) {
+      const chat = await open(rig, SHARED_INTERFACE)
+      const exported = 'export function greetAll'
+      const [, found, , same] = await told(
+        chat,
+        edit(GREETER, exported, 'function greetAll'),
+        call(IMPACT, {}),
+        edit(GREETER, '(trimmed(name)))\n}', '(trimmed(name)))\n}\n// The end.'),
+        call(IMPACT, {})
+      )
+      assert.match(found, /greeter\.ts:9 greetAll: removed/)
+      assert.match(found, /greetPhones \(mobile\) calls greetAll; before your edits/)
+      assert.match(found, /mobile\/src\/phone-greeter\.ts:1:\d+ error TS2459/)
+      assert.match(same, /^Still the same as your last .* no longer work\. Set repeat/)
+    }
+  },
+  {
     title: 'a git worktree with an ownership map gets its rule, and one without says so',
     async run(rig) {
       const digest = createHash('sha256').update(SHARED_INTERFACE[GREETER]).digest('hex')
@@ -510,6 +528,41 @@ export const changeImpactCases = [
           assert.match(await status(chat), /update the Code Intelligence plugin/)
         }
       )
+    }
+  },
+  {
+    title: 'a workspace the index has no room for is asked about by folder, and says so',
+    async run(rig) {
+      const { service } = rig.plugin
+      const invoke = service.invokeCommand
+      const parts = []
+      // Only this answer is made up: filling the real 100 MiB takes minutes.
+      service.invokeCommand = (...args) => {
+        const { name, input } = args[2]
+        if (name !== 'refresh_index') {
+          return invoke.apply(service, args)
+        }
+        parts.push(input.within ?? 'all')
+        return input.within
+          ? invoke.apply(service, args)
+          : Promise.resolve({
+              ok: true,
+              value: { status: 'unavailable', reason: 'quota_exceeded' }
+            })
+      }
+      const chat = await open(rig, SHARED_INTERFACE)
+      const [found, contract] = await told(
+        chat,
+        call(IMPACT, { path: GREETER, symbol: 'greetAll' }),
+        call(IMPACT, { contract: { transport: 'electron-ipc', name: 'notes:list' } })
+      )
+      assert.match(found, /greeter\.ts:9 greetAll/)
+      assert.match(
+        found,
+        /Not in this answer:\n {2}code outside src\/shared, because the index has no room/
+      )
+      assert.match(contract, /couldn’t be indexed\. Use .* \(quota exceeded\)/)
+      assert.deepEqual([parts[0], new Set(parts.slice(1))], ['all', new Set(['src/shared'])])
     }
   },
   {
