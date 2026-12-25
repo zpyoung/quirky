@@ -47,6 +47,7 @@ import { QUIRKYD_ACTIVATION_POLICY_REFUSED_CODE } from './quirkyd-installed-acti
 import { pruneManagedQuirkydVersions } from '../managed-server/lifecycle/quirkyd-managed-version-gc'
 import { rollbackQuirkyd } from '../managed-server/install/quirkyd-remote-rollback'
 import { collectManagedTerminalCensus } from './quirkyd-terminal-census-client'
+import { quirkydWorkingChatsBlocker } from './quirkyd-working-chats-blocker'
 import { updateTerminalCounts } from './quirkyd-update-terminal-counts'
 import { hasIncompleteManagedQuirkydMigration } from '../managed-server/lifecycle/quirkyd-managed-migration-status'
 import { findUnfinishedQuirkydMigration } from './quirkyd-migration-cutover-journal'
@@ -273,6 +274,17 @@ export function rollbackManagedQuirkydEnvironment(
             census.liveSessions === null
               ? 'The server did not answer how many terminals it runs. Retry when it answers.'
               : 'Close the terminals running on this server before rolling it back.'
+        }
+      }
+      const chats = quirkydWorkingChatsBlocker(census)
+      if (chats) {
+        return {
+          outcome: 'refused',
+          code:
+            chats.verdict === 'live'
+              ? 'quirkyd_rollback_chats_working'
+              : 'quirkyd_rollback_census_unavailable',
+          reason: chats.reason
         }
       }
       const slot = managedQuirkydSlot(context, deployment.remotePort, args.signal)

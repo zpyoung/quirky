@@ -82,8 +82,9 @@ describe('managed quirkyd terminal census client', () => {
   })
 
   it('asks an advertising host with the activation time', async () => {
-    answerWith([QUIRKYD_TERMINAL_CENSUS_RUNTIME_CAPABILITY], { ok: true, result: census })
-    await expect(collect(active)).resolves.toEqual(census)
+    const answer = { ...census, workingChats: 1 }
+    answerWith([QUIRKYD_TERMINAL_CENSUS_RUNTIME_CAPABILITY], { ok: true, result: answer })
+    await expect(collect(active)).resolves.toEqual(answer)
     expect(mocks.send.mock.calls[0]?.slice(1, 3)).toEqual([
       'quirkyd.terminalCensus',
       { activatedAt: Date.parse(active.activatedAt) }

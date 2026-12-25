@@ -15,6 +15,7 @@ import { HeadlessEmulator } from './headless-emulator'
 import { HistoryManager } from './history-manager'
 import { HistoryReader } from './history-reader'
 import { TerminalHost } from './terminal-host'
+import { DaemonConnectionLostError } from './types'
 import type { DaemonFileLog } from './daemon-file-log'
 import type { ColdRestoreInfo } from './terminal-history-cold-restore-info'
 import type { PendingOutputRecord, TerminalSnapshot } from './types'
@@ -70,6 +71,35 @@ function simulateAdapterCrash(adapter: DaemonPtyAdapter): void {
   }
   internals.stopCheckpointTimer()
   internals.client.disconnect()
+}
+
+function failNextPendingOutputTake(
+  adapter: DaemonPtyAdapter,
+  opts: { reachesDaemon: boolean }
+): void {
+  const { client } = adapter as unknown as {
+    client: { request: (method: string, params?: unknown) => Promise<unknown> }
+  }
+  const request = client.request.bind(client)
+  let failed = false
+  vi.spyOn(client, 'request').mockImplementation(async (method, params) => {
+    if (method !== 'takePendingOutput' || failed) {
+      return request(method, params)
+    }
+    failed = true
+    if (opts.reachesDaemon) {
+      await request(method, params)
+    }
+    throw new DaemonConnectionLostError('Connection lost')
+  })
+}
+
+async function runCheckpointTick(adapter: DaemonPtyAdapter, sessionId: string): Promise<void> {
+  // The mock swallows the write; it only marks the session dirty.
+  adapter.write(sessionId, 'noop')
+  await (
+    adapter as unknown as { checkpointDirtySessions: () => Promise<void> }
+  ).checkpointDirtySessions()
 }
 
 describe('STA-4091 previously recoverable restore depth', () => {
@@ -526,6 +556,79 @@ describe('STA-4091 previously recoverable restore depth', () => {
       expect(warn).toHaveBeenCalledWith(
         '[history] durable continuity unproven; using live snapshot:',
         id
+      )
+    })
+
+    describe('after a failed pending-output take', () => {
+      beforeEach(() => {
+        vi.spyOn(console, 'warn').mockImplementation(() => {})
+      })
+
+      afterEach(() => {
+        vi.mocked(console.warn).mockRestore()
+      })
+
+      const spawnSession = async (sessionId: string): Promise<string> =>
+        (await adapter.spawn({ cols: 80, rows: 24, sessionId, cwd: '/tmp' })).id
+
+      const restoredText = async (id: string): Promise<string> =>
+        snapshotText((await new HistoryReader(historyDir).detectColdRestore(id)) ?? {})
+
+      it('re-anchors the log when an incremental reply is lost after the daemon drained', async () => {
+        const id = await spawnSession('lost-incremental-reply')
+        lastSubprocess.emitData('BEFORE_LOSS\r\n')
+        await runCheckpointTick(adapter, id)
+
+        failNextPendingOutputTake(adapter, { reachesDaemon: true })
+        lastSubprocess.emitData('LOST_BATCH\r\n')
+        await runCheckpointTick(adapter, id)
+        lastSubprocess.emitData('AFTER_LOSS\r\n')
+        await runCheckpointTick(adapter, id)
+
+        const text = await restoredText(id)
+        expect(text).toContain('BEFORE_LOSS')
+        expect(text).toContain('LOST_BATCH')
+        expect(text).toContain('AFTER_LOSS')
+      })
+
+      it('re-anchors the log when a snapshot reply is lost after the daemon drained', async () => {
+        const id = await spawnSession('lost-snapshot-reply')
+        lastSubprocess.emitData('BEFORE_LOSS\r\n')
+        await adapter.getBufferSnapshot(id)
+
+        failNextPendingOutputTake(adapter, { reachesDaemon: true })
+        lastSubprocess.emitData('LOST_BATCH\r\n')
+        await adapter.getBufferSnapshot(id)
+        lastSubprocess.emitData('AFTER_LOSS\r\n')
+        await runCheckpointTick(adapter, id)
+
+        const text = await restoredText(id)
+        expect(text).toContain('BEFORE_LOSS')
+        expect(text).toContain('LOST_BATCH')
+        expect(text).toContain('AFTER_LOSS')
+      })
+
+      it.each([
+        { name: 'first take', hasCheckpoint: false },
+        { name: 'take after a checkpoint', hasCheckpoint: true }
+      ])(
+        'keeps durable depth when the $name never reached the daemon',
+        async ({ hasCheckpoint }) => {
+          const id = await spawnSession('undelivered-take')
+          lastSubprocess.emitData(numberedOutput(DESKTOP_TERMINAL_SCROLLBACK_ROWS_DEFAULT))
+          if (hasCheckpoint) {
+            await adapter.getBufferSnapshot(id)
+          }
+
+          failNextPendingOutputTake(adapter, { reachesDaemon: false })
+          lastSubprocess.emitData(`${FRESH_AFTER_CHECKPOINT}\r\n`)
+          await runCheckpointTick(adapter, id)
+          await runCheckpointTick(adapter, id)
+
+          const text = await restoredText(id)
+          expect(text).toContain(PREVIOUSLY_RECOVERABLE_LINE)
+          expect(text).toContain(FRESH_AFTER_CHECKPOINT)
+        }
       )
     })
 
