@@ -7,6 +7,7 @@ import { hostNodes, press, textIn } from '../session/mobile-native-chat-message-
 import type { ReviewScreenState } from '../session/mobile-diff-review-screen-model'
 import { mountTree } from '../test-support/mounted-react'
 import type { RpcClient } from '../transport/rpc-client'
+import { WorkspaceServerContext } from '../transport/workspace-server-context'
 import { MobileDiffReviewBehavior } from './MobileDiffReviewBehavior'
 
 const BASE = 'a'.repeat(40)
@@ -61,7 +62,12 @@ type Answer = (params: GitReviewBehaviorParams) => {
   moved?: boolean
 }
 
-async function draw(answer: Answer, screen = branchAt(HEAD), capable = true) {
+async function draw(
+  answer: Answer,
+  screen = branchAt(HEAD),
+  capable = true,
+  desktopCapabilities?: readonly string[]
+) {
   const sendRequest = vi.fn(async (_method: string, params: GitReviewBehaviorParams) => {
     const { behavior, moved = false, head = HEAD } = answer(params)
     return {
@@ -85,12 +91,16 @@ async function draw(answer: Answer, screen = branchAt(HEAD), capable = true) {
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the reader calls only sendRequest; the rest of RpcClient is connection lifecycle it never touches.
   const client = { sendRequest } as unknown as RpcClient
   const element = (screenState: ReviewScreenState) =>
-    createElement(MobileDiffReviewBehavior, {
-      client,
-      hostCapabilities: capable ? [REVIEW_BEHAVIOR_RUNTIME_CAPABILITY] : [],
-      worktreeId: 'wt',
-      screenState
-    })
+    createElement(
+      WorkspaceServerContext.Provider,
+      { value: desktopCapabilities && { client, state: 'connected', desktopCapabilities } },
+      createElement(MobileDiffReviewBehavior, {
+        client,
+        hostCapabilities: capable ? [REVIEW_BEHAVIOR_RUNTIME_CAPABILITY] : [],
+        worktreeId: 'wt',
+        screenState
+      })
+    )
   const renderer = mountTree(element(screen))
   await act(async () => {})
   return {
@@ -153,4 +163,14 @@ it('asks nothing of an older host, or about uncommitted files alone', async () =
   })
   expect(phone.asked()).toHaveLength(0)
   expect(phone.words()).toEqual([])
+})
+
+it('asks a server only through a desktop that relays the question', async () => {
+  const older = await draw(() => ({ behavior: READY }), branchAt(HEAD), true, [])
+  expect(older.asked()).toHaveLength(0)
+  expect(older.words()).toEqual([])
+  const relays = [REVIEW_BEHAVIOR_RUNTIME_CAPABILITY]
+  const current = await draw(() => ({ behavior: READY }), branchAt(HEAD), true, relays)
+  expect(current.asked()).toHaveLength(1)
+  expect(current.words()).toEqual(['1 behavioral change'])
 })

@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useContext, useMemo, useState } from 'react'
 import { ScrollView } from 'react-native'
 import type { BehaviorReviewAsk } from '../../../src/shared/behavior-review/follow-behavior-review'
 import { REVIEW_BEHAVIOR_RUNTIME_CAPABILITY } from '../../../src/shared/source-control-runtime-capabilities'
@@ -12,6 +12,7 @@ import {
 import { spacing } from '../theme/mobile-theme'
 import { themedStyleSheet } from '../theme/themed-styles'
 import type { RpcClient } from '../transport/rpc-client'
+import { WorkspaceServerContext } from '../transport/workspace-server-context'
 
 /** How the branch or commit under review behaves differently. */
 export function MobileDiffReviewBehavior({
@@ -32,7 +33,12 @@ export function MobileDiffReviewBehavior({
     () => mobileReviewedVersions(screenState, worktreeId),
     [screenState, worktreeId]
   )
-  const capable = hostCapabilities.includes(REVIEW_BEHAVIOR_RUNTIME_CAPABILITY)
+  const relay = useContext(WorkspaceServerContext)
+  // A relaying desktop refuses a phone any call its own build does not know.
+  const relayed =
+    relay === undefined ||
+    relay.desktopCapabilities?.includes(REVIEW_BEHAVIOR_RUNTIME_CAPABILITY) === true
+  const capable = relayed && hostCapabilities.includes(REVIEW_BEHAVIOR_RUNTIME_CAPABILITY)
   const read = useMemo(
     () =>
       client && capable && reviewed
