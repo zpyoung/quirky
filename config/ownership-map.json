@@ -2,7 +2,7 @@
   "version": 1,
   "id": "quirky-core-plugins",
   "revision": 6,
-  "sourceRevision": "64ad75aba9ba38a7e6f107bdca0302aa7bb40455",
+  "sourceRevision": "61646f601dee08151bf225eba8234183cbe4f930",
   "scope": {
     "project": "zpyoung/quirky",
     "member": {
@@ -73,7 +73,7 @@
           {
             "path": "plugins/pipelines/src/worker-providers.ts",
             "declares": ["startOutcome", "provide.operations.get"],
-            "digest": "a7a83c8c2f224ea7b343147cd1bb0adf446187935318ee507c4ea52ae2a49ebb"
+            "digest": "bb0c0769d628dbe99f0b6c8eee03a31a7e15496938cacaacc057453316d1948b"
           },
           {
             "path": "plugins/pipelines/src/contracts/pipelines-exports-v1.ts",
