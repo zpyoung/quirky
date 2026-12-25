@@ -120,7 +120,7 @@ export class JournalStretches {
     } else {
       // A switch whose target couldn't start keeps its row, which then says why.
       this.drop(item.itemId)
-      if (isRoot && body.kind === 'fork') {
+      if (isRoot && body.kind === 'fork' && !body.freshStart) {
         this.openFork()
       }
     }

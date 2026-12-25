@@ -366,6 +366,8 @@ type AgentJournalStatusItemFields = {
   /** On the row about a reply Quirky's own stop cut off: why Quirky stopped. Its cause is open (a newer
    *  host may name one this build does not know), so read it with `readAgentSessionQuirkyStop`. */
   quirkyStop?: { cause: string }
+  /** The chat that goes on with this one's request, on the row that says it was started. */
+  startedFreshAs?: string
 }
 
 /** A status row that reports no failure; its text is its writer's own. */

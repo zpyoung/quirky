@@ -3,6 +3,7 @@
 // each claim of finished work with what became of its checks since.
 
 import { createHash } from 'node:crypto'
+import { z } from 'zod'
 import type Database from '../../sqlite/sync-database'
 import type { JournalHostDatabase } from '../agent-session-journal/journal-host-database'
 import type {
@@ -45,6 +46,12 @@ CREATE TABLE IF NOT EXISTS journal_check_claim_updates (
   ordinal INTEGER NOT NULL,
   claim_update TEXT NOT NULL,
   PRIMARY KEY (session_id, claim_id, ordinal)
+);
+CREATE TABLE IF NOT EXISTS journal_check_spending (
+  session_id TEXT NOT NULL,
+  request_id TEXT NOT NULL,
+  spending TEXT NOT NULL,
+  PRIMARY KEY (session_id, request_id)
 );
 `
 const RESULTS_PER_CHAT = 400
@@ -96,6 +103,36 @@ type StoredClaim = Pick<CompletionClaim, 'id' | 'reported'> & {
   input: VerificationChecklist['input']
   requirements: VerificationChecklist['requirements']
   standings: { item: string; status: VerificationStatus; reason: string | null }[]
+}
+
+/** What a request used of its allowance before the chat that goes on with it now. */
+export type SpentAllowance = {
+  corrections: number
+  workedMs: number
+  /** Null when nobody can tell, which leaves nothing to spend. */
+  costMicros: number | null
+  /** The failures that already had a correction. */
+  failures: string[]
+}
+/** What the request's model calls cost by the end of this turn. */
+type NotedCost = { turnId: string; costMicros: number }
+/** Names no message: the row of what a chat was started with. */
+const CARRIED_IN = ''
+
+const count = z.number().nonnegative()
+export const spentAllowanceSchema: z.ZodType<SpentAllowance> = z.object({
+  corrections: count,
+  workedMs: count,
+  costMicros: count.nullable(),
+  failures: z.array(z.string())
+})
+const notedCostSchema: z.ZodType<NotedCost> = z.object({ turnId: z.string(), costMicros: count })
+/** Of a row that can't be read, which must not read as an unused allowance. */
+export const ALL_SPENT: SpentAllowance = {
+  corrections: Number.MAX_SAFE_INTEGER,
+  workedMs: 0,
+  costMicros: null,
+  failures: []
 }
 
 /** Where a request keeps why it got no correction, below the ordinals of its claims. */
@@ -310,6 +347,58 @@ export class CheckPlanRecords {
       .run(sessionId, requestId, WITHHELD_ORDINAL, JSON.stringify(reason))
   }
 
+  private spending(sessionId: string, requestId: string): unknown {
+    const row = this.db()
+      ?.prepare('SELECT spending FROM journal_check_spending WHERE session_id=? AND request_id=?')
+      .get(sessionId, requestId)
+    return row ? JSON.parse(String(row.spending)) : null
+  }
+
+  private saveSpending(
+    sessionId: string,
+    requestId: string,
+    spending: SpentAllowance | NotedCost
+  ): void {
+    this.db()
+      ?.prepare(
+        'INSERT INTO journal_check_spending (session_id, request_id, spending) VALUES (?, ?, ?) ON CONFLICT (session_id, request_id) DO UPDATE SET spending=excluded.spending'
+      )
+      .run(sessionId, requestId, JSON.stringify(spending))
+  }
+
+  noteCost(sessionId: string, requestId: string, cost: NotedCost): void {
+    this.saveSpending(sessionId, requestId, cost)
+  }
+
+  notedCost(sessionId: string, requestId: string): NotedCost | null {
+    return notedCostSchema.safeParse(this.spending(sessionId, requestId)).data ?? null
+  }
+
+  /** What the chat's first request had used before the chat began; null for one that began anew. */
+  carriedIn(sessionId: string): SpentAllowance | null {
+    const stored = this.spending(sessionId, CARRIED_IN)
+    return stored === null ? null : (spentAllowanceSchema.safeParse(stored).data ?? ALL_SPENT)
+  }
+
+  /** Gives `to`, a chat that can't have run yet, where `from` started, its results and what its
+   *  request has used. Said twice it does the same. */
+  carry(from: string, to: string, spent: SpentAllowance): void {
+    const database = this.database()
+    if (!this.db()) {
+      throw new Error('the chat journal database takes no writes')
+    }
+    database.transaction((db) => {
+      this.forget(to)
+      db.prepare(
+        'INSERT INTO journal_check_plans (session_id, plan) SELECT ?, plan FROM journal_check_plans WHERE session_id=?'
+      ).run(to, from)
+      db.prepare(
+        'INSERT INTO journal_check_results (session_id, record_id, record) SELECT ?, record_id, record FROM journal_check_results WHERE session_id=? ORDER BY rowid'
+      ).run(to, from)
+      this.saveSpending(to, CARRIED_IN, spent)
+    })
+  }
+
   /** Drops a purged chat's rows. Throws when it could not, so the caller can try again. */
   forget(sessionId: string): void {
     const db = this.db()
@@ -318,5 +407,6 @@ export class CheckPlanRecords {
     db?.prepare('DELETE FROM journal_check_corrections WHERE session_id=?').run(sessionId)
     db?.prepare('DELETE FROM journal_check_claims WHERE session_id=?').run(sessionId)
     db?.prepare('DELETE FROM journal_check_claim_updates WHERE session_id=?').run(sessionId)
+    db?.prepare('DELETE FROM journal_check_spending WHERE session_id=?').run(sessionId)
   }
 }

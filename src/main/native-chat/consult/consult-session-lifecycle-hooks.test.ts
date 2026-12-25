@@ -17,10 +17,8 @@ import { openPointIdentity } from '../../../shared/consult/consult-journal-items
 import type { AgentSessionPeerOf } from '../../../shared/consult/consult-peer-record'
 import type { SavedPeer } from '../../../shared/consult/consult-saved-peer'
 import { collectAgentSessionRestartProbes } from '../../runtime/agent-session-restart-reconciliation'
-import {
-  forkStructuredAgentSession,
-  type StructuredAgentSessionForkCreateInput
-} from '../../runtime/rpc/methods/structured-agent-session-fork'
+import type { StructuredAgentSessionForkCreateInput } from '../../runtime/rpc/methods/structured-agent-session-fork-create'
+import { forkStructuredAgentSession } from '../../runtime/rpc/methods/structured-agent-session-fork'
 import { createStructuredAgentSessionTabSurface } from '../agent-session-wire/structured-agent-session-host-tabs'
 import { createStructuredAgentSessionLogger } from '../agent-session-wire/structured-agent-session-logger'
 import {

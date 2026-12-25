@@ -22034,7 +22034,9 @@
         "replyFrom": "Reply from @@{{handle}}",
         "peerWaiting": "{{agent}} is waiting for 1 peer",
         "peersWaiting": "{{agent}} is waiting for {{n}} peers",
-        "continuedOnItsOwn": "{{agent}} continued on its own"
+        "continuedOnItsOwn": "{{agent}} continued on its own",
+        "startedFreshFrom": "Started fresh from {{title}}",
+        "startedFreshFromAnother": "Started fresh from another chat"
       },
       "session": {
         "switchBackgroundSubagent": "Subagent",
@@ -22319,7 +22321,8 @@
         "withheldUnchanged": "Quirky started no automatic correction, because the same checks already failed on the same files.",
         "withheldForTime": "Quirky started no automatic correction, because this request reached the time limit for one.",
         "withheldForCost": "Quirky started no automatic correction, because this request reached the cost limit for one.",
-        "withheld": "Quirky started no automatic correction."
+        "withheld": "Quirky started no automatic correction.",
+        "withheldForUnknownCost": "Quirky started no automatic correction, because it can’t tell what the earlier chat spent on this request."
       },
       "turnUndo": {
         "alreadyGone": "Pi's edits are no longer in the file.",
@@ -22374,6 +22377,61 @@
         "workspaceChanged": "The workspace folder is no longer the one Pi edited.",
         "writeFailed": "Quirky couldn't write a file, so it put the others back.",
         "writeFailedFile": "Quirky couldn't write {{file}}, so it put the others back."
+      },
+      "freshStart": {
+        "description": "A new chat goes on with your request. Its agent gets what is listed here and nothing this chat’s agent wrote. Your files and this chat stay as they are.",
+        "working": "The agent is still working. Starting fresh stops it.",
+        "kept": "Carried over",
+        "left": "Left behind in this chat",
+        "costUnknown": "Quirky can’t tell what this request has cost, so the new chat gets no automatic correction.",
+        "corrections": "Automatic corrections left for this request: {{count}}. A new chat adds none.",
+        "stoppedTitle": "No new chat yet",
+        "startedTitle": "Already started fresh",
+        "title": "Start this request fresh?",
+        "started": "This request goes on in another chat.",
+        "note": "Note for the new agent (optional)",
+        "close": "Close",
+        "cancel": "Cancel",
+        "again": "Check again",
+        "openChat": "Open that chat",
+        "goesOn": "This request goes on in a new chat, started fresh. Nothing here was changed.",
+        "openNew": "Open",
+        "button": "Start fresh",
+        "request": "Your request",
+        "message": "You said earlier",
+        "steering": "You added while it worked",
+        "goal": "Goal",
+        "pin": "Pinned by you",
+        "workspace": "Workspace",
+        "check": "Check",
+        "changedFile": "File changed before",
+        "namedFile": "File you named",
+        "attempt": "Earlier attempt",
+        "claim": "The agent said this passed",
+        "verified": "Passed, checked by Quirky",
+        "failed": "Failed",
+        "missing": "Missing",
+        "unverified": "Not verified",
+        "agentMessages": "Agent messages: {{count}}",
+        "toolCalls": "Tool calls with output: {{count}}",
+        "unsent": "Messages not sent yet: {{count}}",
+        "older": "Your older messages: {{count}}",
+        "cut": "Characters cut from your long messages: {{count}}",
+        "showMore": "Show more",
+        "showLess": "Show less",
+        "suggested": "Pins the agent suggested: {{count}}",
+        "unfinished": "Unfinished tool calls: {{count}}",
+        "stop": {
+          "changed": "The chat or a file you named changed since this was shown. Check it again.",
+          "nothingAsked": "This chat has no request to go on with.",
+          "unsupported": "This chat can’t be started fresh.",
+          "personOnly": "Only a person can start a chat fresh.",
+          "agentRunning": "Quirky couldn’t confirm that this chat’s agent stopped, so it started no second one.",
+          "createFailed": "The new chat could not be made. Your files and this chat are as they were.",
+          "unconfirmed": "No answer came back, so the new chat may be there already. Checking again never makes a second one.",
+          "failed": "Quirky couldn’t start fresh. Nothing was changed."
+        },
+        "hint": "Go on with this request in a new chat, without the approach that stalled"
       }
     },
     "tab-bar": {

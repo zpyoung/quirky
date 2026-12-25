@@ -225,7 +225,8 @@ const WITHHELD_WORDS: Readonly<Record<string, string>> = {
   'message-waiting': 'because a message of yours was waiting',
   unchanged: 'because the same checks already failed on the same files',
   'time-limit': 'because this request reached the time limit for one',
-  'cost-limit': 'because this request reached the cost limit for one'
+  'cost-limit': 'because this request reached the cost limit for one',
+  'cost-unknown': 'because it can’t tell what this request cost before the fresh start'
 }
 
 function correctionText({ outcome, reason }: VerificationCorrection): string {

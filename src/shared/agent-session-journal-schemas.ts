@@ -311,7 +311,8 @@ const KnownItemBody = z.discriminatedUnion('kind', [
     providerFrame: ProviderFrame.optional(),
     threadGoal: AgentJournalThreadGoalStateSchema.optional(),
     failure: AgentSessionFailureFactSchema.optional(),
-    quirkyStop: z.object({ cause: z.string().min(1) }).optional()
+    quirkyStop: z.object({ cause: z.string().min(1) }).optional(),
+    startedFreshAs: z.string().min(1).optional().catch(undefined)
   }),
   z.object({
     kind: z.literal('turn'),

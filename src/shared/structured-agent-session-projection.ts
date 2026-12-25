@@ -123,6 +123,11 @@ function v1ChatItemText(body: AgentJournalItemBody): string | null {
     case 'mode':
       return `Switched to ${body.mode}`
     case 'fork':
+      if (body.freshStart) {
+        return body.fromTitle
+          ? `Started fresh from ${body.fromTitle}`
+          : 'Started fresh from another chat'
+      }
       return body.fromTitle ? `Forked from ${body.fromTitle}` : 'Forked from another chat'
     case 'test-result':
       return `${body.passed ?? 0} passed, ${body.failed ?? 0} failed`

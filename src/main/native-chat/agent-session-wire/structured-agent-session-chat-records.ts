@@ -2,6 +2,7 @@ import { HarnessBridgeRecords } from '../../pi/harness-bridge/harness-bridge-rec
 import { createHostChatContext } from '../chat-context/host-chat-context'
 import { createHostCheckPlan } from '../check-plan/host-check-plan'
 import { createHostProjectKnowledge } from '../project-knowledge/host-project-knowledge'
+import { FreshStartRecords } from '../fresh-start/fresh-start-records'
 import { FileChangeNotes } from '../turn-review/revert/file-change-notes'
 import { TurnUndoRecords } from '../turn-review/undo/turn-undo-records'
 import type { StructuredAgentSessionHostDeps } from './structured-agent-session-host-types'
@@ -11,7 +12,8 @@ export function createHostChatRecords(deps: () => StructuredAgentSessionHostDeps
   const harnessRecords = new HarnessBridgeRecords(() => deps().journalDatabase)
   const fileChangeNotes = new FileChangeNotes(() => deps().journalDatabase)
   const turnUndos = new TurnUndoRecords(() => deps().journalDatabase)
-  const checkPlan = createHostCheckPlan(deps)
+  const freshStarts = new FreshStartRecords(() => deps().journalDatabase)
+  const checkPlan = createHostCheckPlan(deps, (sessionId) => freshStarts.replacedRequest(sessionId))
   const chatContext = createHostChatContext(deps, harnessRecords, (sessionId) =>
     projectKnowledge.next(sessionId)
   )
@@ -26,11 +28,19 @@ export function createHostChatRecords(deps: () => StructuredAgentSessionHostDeps
     fileChangeNotes,
     editVersions: harnessRecords.editVersions,
     turnUndos,
+    freshStarts,
     chatContext,
     checkPlan,
     projectKnowledge,
     forget(sessionId: string): void {
-      for (const records of [fileChangeNotes, harnessRecords, turnUndos, chatContext, checkPlan]) {
+      for (const records of [
+        fileChangeNotes,
+        harnessRecords,
+        turnUndos,
+        freshStarts,
+        chatContext,
+        checkPlan
+      ]) {
         records.forget(sessionId)
       }
     }

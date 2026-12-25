@@ -254,6 +254,8 @@ describe('mobile RPC allowlist', () => {
       'agentSession.item',
       'agentSession.turnUndoPreview',
       'agentSession.turnUndo',
+      'agentSession.freshStartPreview',
+      'agentSession.freshStart',
       'agentSession.turnBehavior',
       'agentSession.view.reply',
       'agentSession.workflow.act',

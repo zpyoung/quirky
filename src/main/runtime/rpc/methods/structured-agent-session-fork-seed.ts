@@ -33,13 +33,15 @@ export const FORK_ITEM_IDENTITY = { provider: 'quirky', clientMessageId: 'fork' 
 
 export function forkOpeningItem(
   record: AgentSessionRecord,
-  fromItemId: string | undefined
+  fromItemId: string | undefined,
+  freshStart?: true
 ): JournalReplacementItem {
   const body: AgentJournalForkItem = {
     kind: 'fork',
     fromSessionId: record.sessionId,
     ...(fromItemId ? { fromItemId } : {}),
-    ...(record.conversationName ? { fromTitle: record.conversationName } : {})
+    ...(record.conversationName ? { fromTitle: record.conversationName } : {}),
+    ...(freshStart ? { freshStart } : {})
   }
   return {
     identity: FORK_ITEM_IDENTITY,

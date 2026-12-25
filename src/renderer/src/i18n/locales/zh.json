@@ -19904,7 +19904,9 @@
       "turn": {
         "peerWaiting": "{{agent}} 正在等待 1 个对等方",
         "peersWaiting": "{{agent}} 正在等待 {{n}} 个对等方",
-        "continuedOnItsOwn": "{{agent}} 自行继续"
+        "continuedOnItsOwn": "{{agent}} 自行继续",
+        "startedFreshFrom": "从 {{title}} 重新开始",
+        "startedFreshFromAnother": "从另一个聊天重新开始"
       },
       "pluginAgent": {
         "approval": "{{agent}} 需要您在 {{host}} 上批准后才能运行。",
@@ -20022,7 +20024,8 @@
         "withheldUnchanged": "Quirky 未启动自动修正，因为相同的检查已在相同的文件上失败过。",
         "withheldForTime": "Quirky 未启动自动修正，因为此请求已达到自动修正的时间上限。",
         "withheldForCost": "Quirky 未启动自动修正，因为此请求已达到自动修正的费用上限。",
-        "withheld": "Quirky 未启动自动修正。"
+        "withheld": "Quirky 未启动自动修正。",
+        "withheldForUnknownCost": "Quirky 没有启动自动修正，因为它无法得知之前的聊天在此请求上花费了多少。"
       },
       "turnUndo": {
         "alreadyGone": "文件中已没有 Pi 的编辑。",
@@ -20077,6 +20080,61 @@
         "workspaceChanged": "工作区文件夹已不是 Pi 编辑过的那个。",
         "writeFailed": "Quirky 无法写入某个文件，因此已将其他文件放回原状。",
         "writeFailedFile": "Quirky 无法写入 {{file}}，因此已将其他文件放回原状。"
+      },
+      "freshStart": {
+        "description": "新聊天会继续你的请求。其智能体只会收到此处列出的内容，不会收到此聊天的智能体所写的任何内容。你的文件和此聊天保持不变。",
+        "working": "智能体仍在工作。重新开始会将其停止。",
+        "kept": "会带过去",
+        "left": "留在此聊天中",
+        "costUnknown": "Quirky 无法得知此请求已花费多少，因此新聊天没有自动修正。",
+        "corrections": "此请求剩余的自动修正次数：{{count}}。新聊天不会增加次数。",
+        "stoppedTitle": "尚无新聊天",
+        "startedTitle": "已重新开始",
+        "title": "要重新开始此请求吗？",
+        "started": "此请求在另一个聊天中继续。",
+        "note": "给新智能体的备注（可选）",
+        "close": "关闭",
+        "cancel": "取消",
+        "again": "重新检查",
+        "openChat": "打开该聊天",
+        "goesOn": "此请求在重新开始的新聊天中继续。此处未更改任何内容。",
+        "openNew": "打开",
+        "button": "重新开始",
+        "request": "你的请求",
+        "message": "你之前说过",
+        "steering": "工作期间你补充的",
+        "goal": "目标",
+        "pin": "由你固定",
+        "workspace": "工作区",
+        "check": "检查",
+        "changedFile": "之前更改过的文件",
+        "namedFile": "你提到的文件",
+        "attempt": "之前的尝试",
+        "claim": "智能体称此项已通过",
+        "verified": "已通过，由 Quirky 检查",
+        "failed": "失败",
+        "missing": "缺失",
+        "unverified": "未验证",
+        "agentMessages": "智能体消息：{{count}}",
+        "toolCalls": "带输出的工具调用：{{count}}",
+        "unsent": "尚未发送的消息：{{count}}",
+        "older": "你较早的消息：{{count}}",
+        "cut": "从你的长消息中截去的字符数：{{count}}",
+        "showMore": "显示更多",
+        "showLess": "收起",
+        "suggested": "智能体建议的固定项：{{count}}",
+        "unfinished": "未完成的工具调用：{{count}}",
+        "stop": {
+          "changed": "显示此内容后，聊天或你提到的文件已更改。请重新检查。",
+          "nothingAsked": "此聊天没有可继续的请求。",
+          "unsupported": "此聊天无法重新开始。",
+          "personOnly": "只有人可以重新开始聊天。",
+          "agentRunning": "Quirky 无法确认此聊天的智能体已停止，因此没有启动第二个。",
+          "createFailed": "无法创建新聊天。你的文件和此聊天保持原样。",
+          "unconfirmed": "没有收到回复，新聊天可能已经存在。重新检查绝不会创建第二个。",
+          "failed": "Quirky 无法重新开始。未更改任何内容。"
+        },
+        "hint": "在新聊天中继续此请求，不沿用已停滞的做法"
       }
     },
     "terminalPaneHeader": {
