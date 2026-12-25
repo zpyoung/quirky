@@ -10,12 +10,36 @@ const digest = z.string().regex(/^[0-9a-f]{32}$/)
 const count = z.int().nonnegative()
 const range = z.tuple([count, count, count, count])
 const sideName = z.enum(['before', 'after'])
+const stepKind = z.enum([
+  'entry',
+  'call',
+  'may_dispatch',
+  'callback',
+  'queued',
+  'declaration',
+  'reference'
+])
 const stepStatus = z.enum(['resolved', 'candidate', 'ambiguous', 'dynamic', 'unresolved'])
+
+/** The part of the app that a folder belongs to. */
+const surface = z.union([
+  z.enum([
+    'mobile',
+    'preload',
+    'desktop-renderer',
+    'cli',
+    'runtime',
+    'desktop-main',
+    'shared',
+    'other'
+  ]),
+  z.string().regex(/^plugin:[\w.-]{1,128}$/)
+])
 
 const site = z.strictObject({
   path: word,
   symbol: word.nullable(),
-  surface: word,
+  surface,
   test: z.literal(true).optional()
 })
 const citation = z.strictObject({
@@ -51,7 +75,7 @@ const condition = z.strictObject({
 })
 const observed = z.strictObject({
   site,
-  path: z.array(site.extend({ kind: word, status: stepStatus })),
+  path: z.array(site.extend({ kind: stepKind, status: stepStatus })),
   conditions: z.array(condition),
   conditionsOmitted: count.optional(),
   limit: z.strictObject({ value: z.number(), label: word.optional() }).nullable().optional(),
@@ -64,6 +88,17 @@ const observed = z.strictObject({
   citations: z.array(citation).min(1),
   citationsOmitted: count.optional()
 })
+const transport = z.enum([
+  'electron-ipc',
+  'electron-push',
+  'preload-bridge',
+  'runtime-rpc',
+  'event',
+  'plugin-command',
+  'plugin-request',
+  'plugin-export',
+  'plugin-job'
+])
 const place = z.strictObject({ path: word, range })
 const outcome = z.strictObject({
   kind: z.enum(['call', 'write', 'delete', 'await', 'yield', 'return', 'throw', 'function']),
@@ -159,7 +194,7 @@ const change = z.strictObject({
   triggers: z.array(
     site.extend({
       status: stepStatus,
-      via: z.strictObject({ transport: word, name: word.nullable() }).optional()
+      via: z.strictObject({ transport, name: word.nullable() }).optional()
     })
   ),
   before: observed.nullable(),
@@ -199,8 +234,9 @@ const gap = z.strictObject({
 export const comparerSchema = z.string().regex(/^behavior-diff@[1-9]\d{0,5}$/)
 
 export const behaviorRecordSchema = z.strictObject({
-  status: z.enum(['ok', 'partial', 'empty', 'stale', 'unavailable']),
-  reason: word.optional(),
+  /** Of a comparison that took place. One that couldn't is no record. */
+  status: z.enum(['ok', 'partial', 'empty']),
+  reason: z.literal('no_change_found').optional(),
   comparer: comparerSchema,
   changes: z.array(change),
   total: count,

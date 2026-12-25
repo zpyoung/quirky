@@ -66,7 +66,17 @@ export const recorded = (recordings: Recording[]): ReviewPlan['runner'] => ({
 /** Frozen cases and the code that compares reviewers on them. */
 export async function openComparisonFixture(
   cases: readonly [EvaluationCase, Partition][],
-  { reviewer, now, directory }: { reviewer?: Reviewer; now?: () => number; directory?: string } = {}
+  {
+    reviewer,
+    now,
+    pick,
+    directory
+  }: {
+    reviewer?: Reviewer
+    now?: () => number
+    pick?: (below: number) => number
+    directory?: string
+  } = {}
 ) {
   const datasets = await openDatasetFixture(directory)
   for (const [value] of cases) {
@@ -83,7 +93,8 @@ export async function openComparisonFixture(
     datasets,
     store,
     ({ reviewId }) => reviewer ?? recordedReviewer(store.recordings(reviewId)),
-    now
+    now,
+    pick
   )
   const judge = (reviewId: string) =>
     judgeExperiment(datasets.experiments, store, store.get(reviewId))
