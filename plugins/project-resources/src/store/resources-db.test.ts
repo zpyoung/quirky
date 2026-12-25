@@ -200,11 +200,24 @@ it('upgrades a version 7 store and starts its home with the pins in the order th
   expect(inStore(versionOf)).toBe(9)
 })
 
-it('upgrades a version 8 store and keeps its home', async () => {
+it('upgrades a version 8 store, which started nothing, and can start work from it', async () => {
   inStore((db) => db.exec(V8))
   expect(await call('home.read', { projectKey: APP })).toMatchObject({
     value: { note: { nextStep: 'Watch errors', revision: 2 }, pins: { total: 2 } }
   })
+  expect(await call('starts.list', { projectKey: APP })).toEqual({
+    ok: true,
+    value: { items: [], nextCursor: null }
+  })
+  expect(
+    await call('starts.plan', {
+      projectKey: APP,
+      target: 'loop',
+      goal: 'Follow the plan',
+      workspaceId: 'worktree:repo-app::/work/app',
+      resources: [{ id: GUIDE }]
+    })
+  ).toMatchObject({ ok: true, value: { state: 'draft', summary: 'Follow the plan' } })
   expect(inStore(versionOf)).toBe(9)
 })
 

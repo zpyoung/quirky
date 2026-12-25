@@ -34,6 +34,7 @@ import {
   sourceRevisionSchema
 } from './user-text'
 import { searchCommands, startedFor } from './search-commands'
+import { startCommands } from './start-commands'
 import { healthOfEntries, visibleTo } from './visible-entry'
 
 const listInput = z.strictObject({
@@ -81,6 +82,7 @@ export const resourceCommands: Readonly<Record<string, Command>> = {
   ...homeCommands,
   ...liveCommands,
   ...searchCommands,
+  ...startCommands,
   'resources.list': readCommand(listInput, (call) => {
     const { resources, memberships, associations, uses, input, caller } = call
     const { items, nextCursor } = input.only

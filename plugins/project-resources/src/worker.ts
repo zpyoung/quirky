@@ -3,6 +3,7 @@ import { associationProvider } from './association-provider'
 import { listApprovedProjects } from './approved-projects'
 import { homeSidebar } from './home-commands'
 import { hostReader } from './host-reader'
+import { verifyLoopDraft } from './loop-draft-check'
 import { resourceCommands } from './resource-commands'
 
 let generation = 0
@@ -22,6 +23,9 @@ export default definePlugin({
     for (const [id, run] of Object.entries(commands)) {
       registry.command(id, (context, input) => run(context, input, checkGeneration))
     }
+    registry.command('provide.loops.verifyDraft', (context, input) =>
+      verifyLoopDraft(context, input, checkGeneration)
+    )
   },
   dispose() {
     generation += 1
