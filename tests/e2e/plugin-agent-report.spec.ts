@@ -5,6 +5,7 @@
  */
 
 import type { Locator, Page } from '@stablyai/playwright-test'
+import { answerRows } from './helpers/decision-card-chat'
 import {
   allowAgent,
   allowView,
@@ -242,6 +243,112 @@ test('a progress card changes in place and ends with its request', async ({}, te
     await page.locator(`[data-testid="sortable-tab"][data-tab-id="${restored?.id}"]`).click()
     chat = visibleChat(page)
     await expectCard('The agent finished its run', 'ended when you sent another message')
+  } finally {
+    await quirky?.dispose()
+    standIn.dispose()
+  }
+})
+
+/** A single choice, several at once, and a plan with changes: what a person picks and writes. */
+const CHOICES = [
+  {
+    name: 'decision',
+    title: 'Where to keep build results',
+    role: 'radio',
+    rows: 4,
+    picks: ['disk · A folder on the runner'],
+    told: 'Chosen: disk. Not chosen: remote, none.'
+  },
+  {
+    name: 'review',
+    title: 'Review of the retry change',
+    role: 'checkbox',
+    rows: 4,
+    picks: ['r-1 · A permanent error keeps the list polling', 'r-3 · The timer name'],
+    told: 'Chosen: r-1, r-3. Not chosen: r-2, r-4.'
+  },
+  {
+    name: 'plan',
+    title: 'Move the plugin list to the host',
+    role: 'checkbox',
+    rows: 4,
+    picks: ['contract · Write the message contract', 'host · Answer it on the host'],
+    note: 'Keep the old store until the next release',
+    told: 'Chosen: contract, host. Not chosen: docs, client.'
+  }
+] as const
+
+async function chooseOnce(
+  page: Page,
+  chat: Locator,
+  choice: (typeof CHOICES)[number],
+  capturedAs: (state: string) => Promise<void>
+): Promise<void> {
+  await send(page, chat, `let me choose from the coding ${choice.name}`)
+  await expectReply(chat, `Waiting for your choice from the ${choice.name}.`)
+  const card = chat.locator('[data-view-card]', { hasText: choice.title })
+  const options = card.getByRole(choice.role)
+  await expect(options).toHaveCount(choice.rows)
+  await expect(card.getByRole(choice.role, { checked: true })).toHaveCount(0)
+  for (const pick of choice.picks) {
+    await card.getByRole(choice.role, { name: pick }).click()
+  }
+  if ('note' in choice) {
+    await card.getByRole('textbox', { name: 'Changes, or another answer' }).fill(choice.note)
+  }
+  const submit = card.getByRole('button', { name: 'Send this choice' })
+  await submit.scrollIntoViewIfNeeded()
+  await capturedAs('open')
+  await submit.dblclick()
+
+  await expectReply(chat, choice.told)
+  const sent = answerRows(chat).filter({ hasText: `My answer to "${choice.title}"` })
+  await expect(sent).toHaveCount(1)
+  if ('note' in choice) {
+    await expect(sent).toContainText(choice.note)
+  }
+  await expect(card.locator('[data-view-answer="answered"]')).toBeVisible()
+  await expect(card.locator('[data-view-control]')).toHaveCount(0)
+  await card.locator('[data-view-answer="answered"]').scrollIntoViewIfNeeded()
+  await capturedAs('answered')
+}
+
+// oxlint-disable-next-line no-empty-pattern -- This computer has no Claude stand-in fixture.
+test('a choice from a coding report is one follow-up, in the built-in view and in Pi-Bolt’s own', async ({}, testInfo) => {
+  test.setTimeout(300_000)
+  const standIn = createPiBoltStandIn({ platform: 'linux-x64', chatView: true })
+  let quirky: Quirky | undefined
+  try {
+    await packPlugin(standIn)
+    quirky = await startQuirky(testInfo, standIn)
+    const { page } = quirky
+    await linkPlugin(page, standIn.pluginDir)
+    await allowAgent(page, standIn)
+    await turnReportsOn(page)
+    await closeSettings(page)
+    const chooseFromEach = async (view: string) => {
+      const chat = await openNewChat(page)
+      if (view === 'pi-bolt-view') {
+        const slot = page.locator('[data-chat-view-surface="tab"]:visible')
+        await expect(slot).toHaveAttribute('data-plugin-chat-view', /\/pi-bolt$/, {
+          timeout: 30_000
+        })
+      }
+      for (const choice of CHOICES) {
+        await chooseOnce(page, chat, choice, (state) =>
+          capture(page, testInfo, `choice-${choice.name}-${state}-${view}`)
+        )
+      }
+    }
+    await chooseFromEach('built-in-view')
+
+    await openPluginSettings(page)
+    await allowView(page)
+    await closeSettings(page)
+    await chooseFromEach('pi-bolt-view')
+
+    const answers = standIn.prompts().filter((prompt) => prompt.includes('My answer to "'))
+    expect(answers).toHaveLength(2 * CHOICES.length)
   } finally {
     await quirky?.dispose()
     standIn.dispose()

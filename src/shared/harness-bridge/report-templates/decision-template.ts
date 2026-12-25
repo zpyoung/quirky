@@ -72,7 +72,7 @@ const schema = z
 
 export const decisionV1 = codingTemplate(
   schema,
-  ({ question, items, recommended, reason, omitted }) => {
+  ({ question, items, recommended, reason, omitted }, asks) => {
     const more = leftOut(items.length + omitted, items.length, 'option', 'by the agent')
     const options = items.map(({ id, label, gains, costs, unknown }) => ({
       id,
@@ -84,14 +84,14 @@ export const decisionV1 = codingTemplate(
       ? `${chosen.name}${reason ? ` — ${reason}` : ''}`
       : 'none; the agent recommends no option'
     return {
-      lead: [`Question: ${question}`, `Recommended: ${advice}`],
+      lead: [...(asks ? [] : [`Question: ${question}`]), `Recommended: ${advice}`],
       nodes: [
         {
           type: 'kv',
           id: 'question',
           props: {
             items: [
-              { key: 'Question', value: question },
+              ...(asks ? [] : [{ key: 'Question', value: question }]),
               { key: 'Recommended', value: advice }
             ]
           }

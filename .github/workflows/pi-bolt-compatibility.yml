@@ -11,7 +11,7 @@ on:
       - 'plugins/pi-bolt/src/extension/**'
       - 'src/cli/plugin-build.ts'
       - 'src/main/language-navigation/**'
-      - 'src/main/native-chat/agent-session-wire/structured-agent-session-report-views.ts'
+      - 'src/main/native-chat/agent-session-wire/structured-agent-session-report-*.ts'
       - 'src/main/native-chat/agent-session-wire/structured-agent-session-view-publishing.ts'
       - 'src/main/native-chat/agent-session-wire/structured-agent-session-visuals.ts'
       - 'src/main/native-chat/chat-context/**'

@@ -10,6 +10,7 @@ import type {
   DecisionDescriptor,
   DrawnTemplate
 } from './report-templates/coding-template'
+import { decisionForms } from './report-templates/decision-form'
 import { decisionV1 } from './report-templates/decision-template'
 import { planV1 } from './report-templates/plan-template'
 import type { RecordedChecks } from './report-templates/recorded-checks'
@@ -59,6 +60,15 @@ export function reportTemplate(report: unknown): ReportTemplateId {
   return asked.data?.template ?? 'report.v1'
 }
 
+/** The report in a `present` call as the chat stored it. `ask` stands beside the report there. */
+export function reportOfCall(input: unknown): unknown {
+  if (!isPlainObject(input)) {
+    return input
+  }
+  const { ask: _ask, ...report } = input
+  return report
+}
+
 type AdaptedReport =
   | {
       ok: true
@@ -66,6 +76,8 @@ type AdaptedReport =
       summary: string
       spec: ViewSpec
       decision: DecisionDescriptor | null
+      /** The view holds a form that asks for `decision`. */
+      asks: boolean
       /** It names checks, so it has to be read again with what Quirky recorded about them. */
       asksForChecks: boolean
     }
@@ -251,14 +263,49 @@ function adaptCoding(
   raw: Record<string, unknown>,
   template: keyof typeof CODING_TEMPLATES,
   recorded: RecordedChecks,
-  standing: RequestStanding | null
+  standing: RequestStanding | null,
+  asks: boolean
 ): AdaptedReport {
   const envelope = codingEnvelopeSchema.safeParse(raw)
   if (!envelope.success) {
     return refused(named(envelope.error.issues))
   }
   const { title, data } = envelope.data
-  return adaptDrawn(template, title, CODING_TEMPLATES[template](data, recorded, standing))
+  const draw = (asked: boolean) => CODING_TEMPLATES[template](data, recorded, standing, asked)
+  const asking = asks ? adaptAsking(template, title, draw) : null
+  return asking ?? adaptDrawn(template, title, draw(false))
+}
+
+/** The report with its question as a form, or null when a view can't put it. */
+function adaptAsking(
+  template: ReportTemplateId,
+  title: string,
+  draw: (asked: boolean) => DrawnTemplate
+): AdaptedReport | null {
+  const first = draw(true)
+  const forms = first.ok && first.decision ? decisionForms(first.decision) : []
+  for (const { interaction, nodes: form, saysQuestion } of forms) {
+    // A form that can't say the question leaves it to the report above it.
+    const drawn = saysQuestion ? first : draw(false)
+    if (!drawn.ok || proseProblems(drawn.summary).length > 0) {
+      return null
+    }
+    const { summary, nodes, decision, asksForChecks } = drawn
+    const root = { type: 'stack', children: [...nodes, ...form] }
+    const checked = checkViewSpec({ title, interaction, root }, { interaction: true })
+    if (checked.ok) {
+      return {
+        ok: true,
+        template,
+        summary,
+        spec: checked.spec,
+        decision,
+        asks: true,
+        asksForChecks
+      }
+    }
+  }
+  return null
 }
 
 const NOTHING_KNOWN_YET: RequestStanding = { agent: 'working', delegated: [], ended: null }
@@ -290,7 +337,7 @@ function adaptDrawn(
   const problems = proseProblems(summary)
   const checked = checkViewSpec({ title, root: { type: 'stack', children: nodes } })
   return checked.ok && problems.length === 0
-    ? { ok: true, template, summary, spec: checked.spec, decision, asksForChecks }
+    ? { ok: true, template, summary, spec: checked.spec, decision, asks: false, asksForChecks }
     : refused(
         [...problems, ...(checked.ok ? [] : checked.errors.map(({ message }) => message))].map(
           (message) => ({ path: 'data', message })
@@ -300,11 +347,13 @@ function adaptDrawn(
 
 /** The view and summary of a report an agent wrote, or what is wrong with each of its fields.
  *  `recorded` is what Quirky knows of the chat's checks, for the templates that name some, and
- *  `standing` of the request a card is kept current for. */
+ *  `standing` of the request a card is kept current for. With `asks` the view also asks for the choice
+ *  its rows offer, where a view can. */
 export function adaptReport(
   raw: unknown,
   recorded: RecordedChecks = null,
-  standing: RequestStanding | null = null
+  standing: RequestStanding | null = null,
+  asks = false
 ): AdaptedReport {
   if (!isPlainObject(raw)) {
     return refused([{ path: 'report', message: 'must be an object' }])
@@ -319,7 +368,7 @@ export function adaptReport(
     return adaptProgress(raw, recorded, standing)
   }
   if (template !== 'report.v1') {
-    return adaptCoding(raw, template, recorded, standing)
+    return adaptCoding(raw, template, recorded, standing, asks)
   }
   const envelope = envelopeSchema.safeParse(raw)
   if (!envelope.success) {
@@ -342,6 +391,7 @@ export function adaptReport(
         summary,
         spec: checked.spec,
         decision: null,
+        asks: false,
         asksForChecks: false
       }
     : refused(checked.errors.map(({ message }) => ({ path: 'report', message })))
