@@ -14,6 +14,7 @@ import { PinnedSourceTrees } from './pinned-source-trees'
 import { loopStartsOwner } from './plugin-loop-starts-owner'
 import { sessionsOwner } from './plugin-sessions-owner'
 import { approvedRequirementsOwner } from './plugin-approved-requirements-owner'
+import { resolveObjectiveWorkspaceTarget } from '../fork-heimdall-objective/workspace-target'
 import { reviewNotesOwner } from './plugin-review-notes-owner'
 import { snapshotWorkspaceResolver } from './plugin-snapshot-workspace'
 import { workspacesOwner } from './plugin-workspaces-owner'
@@ -107,7 +108,8 @@ export function pluginOwnerOptions(
     }),
     approvedRequirements: approvedRequirementsOwner({
       watchers: () => requireHeimdallKernel(runtime).list(),
-      requirements: () => requireHeimdallObjectiveStore(runtime).requirements
+      objectiveStore: () => requireHeimdallObjectiveStore(runtime),
+      resolveTarget: (enrollment) => resolveObjectiveWorkspaceTarget(runtime, enrollment)
     }),
     workspaceTabs: workspaceTabsOwner(runtime, snapshotWorkspaceResolver(store, runtime)),
     workspaces: workspacesOwner(store, runtime, profileDirectory),

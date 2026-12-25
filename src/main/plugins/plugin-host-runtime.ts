@@ -196,7 +196,8 @@ export function createPluginWorkerRuntime(
           },
           approvedRequirements: {
             list: method('approvedRequirements.list'),
-            read: method('approvedRequirements.read')
+            read: method('approvedRequirements.read'),
+            verdicts: method('approvedRequirements.verdicts')
           },
           workspaceTabs: {
             find: method('workspaceTabs.find'),

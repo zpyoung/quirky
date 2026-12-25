@@ -318,6 +318,7 @@ export function validateApi2HostContracts(
     ['editorLocation.range', 'editorLocation'],
     ['fileReferences.source', 'fileReferences'],
     ['sourceSnapshots.pinned', 'sourceSnapshots'],
+    ['approvedRequirements.verdicts', 'approvedRequirements'],
     ['sessions.directory', 'sessions'],
     ['sessions.reviewedStart', 'sessions'],
     ['sessions.children', 'sessions'],

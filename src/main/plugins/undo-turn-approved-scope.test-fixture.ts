@@ -75,11 +75,13 @@ type RequirementTrackingHost = Awaited<ReturnType<typeof createRequirementTracki
 
 /** Reads one objective the way the app does, from the enrollment and the real store. */
 export function portOf(
-  host: Pick<RequirementTrackingHost, 'enrollment' | 'objectiveStore'>,
-  enrolledAs: Partial<ReturnType<RequirementTrackingHost['enrollment']>> = {}
+  host: Pick<RequirementTrackingHost, 'enrollment' | 'objectiveStore' | 'target'>,
+  enrolledAs: Partial<ReturnType<RequirementTrackingHost['enrollment']>> = {},
+  resolveTarget = async () => host.target
 ) {
   return approvedRequirementsOwner({
     watchers: async () => [{ enrollment: { ...host.enrollment(), ...enrolledAs } }],
-    requirements: () => host.objectiveStore.requirements
+    objectiveStore: () => host.objectiveStore,
+    resolveTarget
   })
 }

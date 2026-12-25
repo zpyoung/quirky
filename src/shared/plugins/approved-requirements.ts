@@ -15,23 +15,24 @@ export const APPROVED_REQUIREMENT_LIMITS = {
   sourceId: 200
 } as const
 
-const objectiveId = z.string().min(1).max(200)
+export const objectiveId = z.string().min(1).max(200)
 const revision = z.number().int().min(1).max(Number.MAX_SAFE_INTEGER)
-const digest = z.string().min(1).max(256)
+export const requirementId = z.string().min(1).max(32)
+export const requirementDigest = z.string().min(1).max(256)
 const cursor = z.string().min(1).max(300)
 const line = z.number().int().min(1)
 const sourceName = z.string().min(1).max(APPROVED_REQUIREMENT_LIMITS.sourceId).nullable()
 
-const approvalFields = {
+export const approvalFields = {
   status: z.enum(['not-tracked', 'unsupported', 'unreadable', 'awaiting-approval', 'approved']),
   unsupportedReason: z.enum(['contract-version', 'read-only-storage']).optional(),
   revision: revision.nullable(),
-  sourceDigest: digest.nullable(),
+  sourceDigest: requirementDigest.nullable(),
   changePending: z.boolean(),
   sourceChanged: z.boolean()
 }
 /** Heimdall isn't running on this host. It says nothing about what is approved. */
-const unavailable = z.strictObject({ state: z.literal('unavailable') })
+export const requirementsUnavailable = z.strictObject({ state: z.literal('unavailable') })
 
 export const approvedRequirementsListParams = z.strictObject({
   projectKey: projectScope,
@@ -52,7 +53,7 @@ export const approvedRequirementsListResult = z.discriminatedUnion('state', [
       .max(APPROVED_REQUIREMENT_LIMITS.objectives),
     cursor: cursor.nullable()
   }),
-  unavailable
+  requirementsUnavailable
 ])
 
 export const approvedRequirementsReadParams = z.strictObject({
@@ -62,10 +63,10 @@ export const approvedRequirementsReadParams = z.strictObject({
   cursor: cursor.optional()
 })
 const approvedRequirement = z.strictObject({
-  id: z.string().min(1).max(32),
+  id: requirementId,
   kind: RequirementKindSchema,
   required: z.boolean(),
-  digest,
+  digest: requirementDigest,
   text: z.string().min(1),
   offset: z.number().int().nonnegative(),
   more: z.boolean(),
@@ -75,8 +76,8 @@ const approvedRequirement = z.strictObject({
     sourceId: sourceName,
     revision: sourceName,
     range: z.strictObject({ startLine: line, endLine: line }).nullable(),
-    digest,
-    itemDigest: digest
+    digest: requirementDigest,
+    itemDigest: requirementDigest
   })
 })
 export const approvedRequirementsReadResult = z.discriminatedUnion('state', [
@@ -89,7 +90,7 @@ export const approvedRequirementsReadResult = z.discriminatedUnion('state', [
     requirements: z.array(approvedRequirement),
     cursor: cursor.nullable()
   }),
-  unavailable
+  requirementsUnavailable
 ])
 
 export type ApprovedRequirement = z.infer<typeof approvedRequirement>
