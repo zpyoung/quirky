@@ -96,6 +96,23 @@ it('links a retry to the call it repeats, and says so when that call is gone', (
   expect(values(alone!)['quirky.retry_of.unknown']).toBe('missing_original')
 })
 
+it('links a delegated task to the child’s own attempt, under the call’s parent', () => {
+  const child = find('child')
+  const attempt = { ...child.scope, host: 'other', session: 'other', run: 'r', attempt: 'a' }
+  const [, span] = spansOf([
+    { ...launch, scope: child.scope },
+    { ...child, parentSpan: null, child: attempt }
+  ])
+
+  expect(span!.links).toMatchObject([
+    {
+      traceId: observedTraceId('collection', attempt),
+      spanId: observedSpanId('collection', attempt)
+    }
+  ])
+  expect(span!.parentSpanId).toBe(observedSpanId('collection', child.scope))
+})
+
 it('never sends unknown usage as zero, or a replayed charge as a new one', () => {
   const tokens = {
     input: 10,

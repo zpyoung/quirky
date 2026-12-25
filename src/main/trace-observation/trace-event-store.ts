@@ -12,7 +12,7 @@ import { SEQUENCE_LEDGER_SCHEMA, TraceSequenceLedger } from './trace-sequence-le
 import type { HeldTraceEvent } from './trace-store-adapter'
 
 // Row, index and page overhead, so the byte limit follows the file and not just the JSON.
-const ROW_OVERHEAD_BYTES = 512
+const ROW_OVERHEAD_BYTES = 1024
 const PRUNE_STEP = 256
 
 const SCHEMA = `
