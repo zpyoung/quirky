@@ -1,16 +1,24 @@
+import { claimDecision } from './claim-decision-view.js'
 import { button } from './datasets-view.js'
 import { el, facts } from './element.js'
-import { findingFacts, placeOf } from './reviewer-results-view.js'
+import { placeOf } from './review-values.js'
+import { findingFacts } from './reviewer-results-view.js'
 
-/** One finding that no rule could place. It never says which reviewer reported it. */
-export function decisionResults({ remaining, next }, context) {
+/** One finding that no rule could place, or then one claim. It never says whose it is. */
+export function decisionResults({ remaining, next, claims }, context) {
   const { t, say, decide, openCase, back } = context
   const top = [
     el('div', { class: 'actions' }, button('back', t('backToComparison'), back)),
-    el('h1', { tabindex: -1, 'data-focus': 'heading' }, t('decideFindings'))
+    el(
+      'h1',
+      { tabindex: -1, 'data-focus': 'heading' },
+      t(!next && claims ? 'claim.decide' : 'decideFindings')
+    )
   ]
   if (!next) {
-    return [...top, el('p', {}, t('nothingToDecide'))]
+    return claims?.next
+      ? [...top, ...claimDecision(claims, context)]
+      : [...top, el('p', {}, t(claims ? 'claim.nothingToDecide' : 'nothingToDecide'))]
   }
   const { groupId, caseKey, requirements, finding, defects } = next
   const choice = el(

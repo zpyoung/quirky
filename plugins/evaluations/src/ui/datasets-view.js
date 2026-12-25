@@ -162,10 +162,14 @@ export function datasetsResults(data, context) {
       el(
         'div',
         { class: 'actions' },
-        button('add-seeds', t('addSeeds'), () => act({ action: 'add-seeds' })),
+        button('add-seeds', t('addSeeds'), () => act({ action: 'add-seeds', set: 'pipeline' })),
+        button('add-behavior-seeds', t('behavior.addSeeds'), () =>
+          act({ action: 'add-seeds', set: 'behavior' })
+        ),
         fileButton('import', t('importCase'), (file) => importCase(file))
       ),
       el('p', { class: 'muted' }, t('seedsNote')),
+      el('p', { class: 'muted' }, t('behavior.seedsNote')),
       total === 0
         ? el('p', { class: 'muted' }, t('noCases'))
         : [

@@ -124,6 +124,27 @@ section:not([hidden]),
   gap: 0.5rem;
   font-size: 0.8125rem;
 }
+fieldset {
+  display: grid;
+  gap: 0.5rem;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+legend {
+  margin-bottom: 0.25rem;
+  padding: 0;
+  font-size: 0.8125rem;
+  font-weight: 500;
+}
+fieldset .choice {
+  align-items: start;
+}
+fieldset .choice input {
+  flex: none;
+  margin: 0.1875rem 0 0;
+}
 td .actions {
   flex-wrap: nowrap;
 }
@@ -225,4 +246,9 @@ caption {
 .stage {
   padding-top: 0.75rem;
   border-top: 1px solid var(--border);
+}
+@media (max-width: 32rem) {
+  .facts {
+    grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+  }
 }
