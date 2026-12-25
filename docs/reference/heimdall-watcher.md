@@ -1051,7 +1051,7 @@ A similar name is never an objection by itself. Notes never hold anything.
   A project with neither still gets the first check in the table.
 - **Records.** Assessments and approvals are in `objective.db`. An approval keeps its event ID, not a
   person's name. Approving here doesn't add an exception to the map or a decision to Ownership.
-- **On a phone** the approval shows its action name without the findings. Read them on the desktop.
+- **In Needs you and on a phone** the approval shows the same findings and files.
 
 The trace's **Saw** has an `ownershipReview` block with every finding, the files that already implement
 it, and totals: objections, how many you overruled, how many a later plan dropped, questions, `checkMs`
