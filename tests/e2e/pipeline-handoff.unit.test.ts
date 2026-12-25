@@ -15,6 +15,31 @@ afterEach(closeOneOffPipelineRuns)
 
 const markers = (text = '') => [...new Set(text.match(MARKER) ?? [])].sort()
 
+/** Hands the stage over, and leaves its check running until it is told to finish. */
+class HeldCheck {
+  private release = (): void => undefined
+  private result: ReturnType<OneOffPipelineRun['handOver']> | null = null
+
+  constructor(private readonly run: OneOffPipelineRun) {}
+
+  start(): Promise<void> {
+    return new Promise((started) => {
+      this.run.beforeCheck = () => {
+        started()
+        return new Promise<void>((resolve) => {
+          this.release = resolve
+        })
+      }
+      this.result = this.run.handOver(0)
+    })
+  }
+
+  finish() {
+    this.release()
+    return this.result
+  }
+}
+
 describe('pipeline handoffs', () => {
   it.each(['handoff', 'evidence-only', 'clean'] as const)(
     'gives a %s replacement only what the shared scenario allows',
@@ -187,24 +212,31 @@ describe('pipeline handoffs', () => {
     f.output = 'one failure'
     await f.handOver(0)
     f.output = ''
-    let finishCheck = (): void => undefined
-    let checking: ReturnType<OneOffPipelineRun['handOver']> | null = null
+    const check = new HeldCheck(f)
     f.sources.readResource = async () => {
-      await new Promise<void>((started) => {
-        f.beforeCheck = () => {
-          started()
-          return new Promise<void>((resolve) => {
-            finishCheck = resolve
-          })
-        }
-        checking = f.handOver(0)
-      })
+      await check.start()
       return null
     }
     await f.tick()
-    finishCheck()
-    expect(await checking).toMatchObject({ outcome: 'passed' })
+    expect(await check.finish()).toMatchObject({ outcome: 'passed' })
     expect(f.pendingDecision).toBeUndefined()
+  })
+
+  it('keeps a check that started just before the next agent was chosen', async () => {
+    const f = new OneOffPipelineRun()
+    await f.start({ handoff: { policy: 'adaptive' }, gate: { ...shellGate, attempts: 5 } })
+    f.output = 'one failure'
+    await f.handOver(0)
+    f.output = ''
+    const check = new HeldCheck(f)
+    const { get } = f.scope
+    f.scope.get = async (project, scopeId) => {
+      f.scope.get = get
+      await check.start()
+      return get(project, scopeId)
+    }
+    await f.tick()
+    expect(await check.finish()).toMatchObject({ outcome: 'passed' })
   })
 
   it('waits for the owner when a required input is withdrawn, then starts once it is allowed', async () => {
