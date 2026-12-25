@@ -83,7 +83,7 @@ export async function readMembers(
     observed.set(
       memberKey,
       kind === 'folder'
-        ? { state: 'folder' }
+        ? { state: 'folder', activeSessions: 0 }
         : (known.get(memberKey) ??
             (await readWorkspaceState({ projectKey: run.projectKey, workspaceId, hostId })))
     )

@@ -301,7 +301,7 @@ export class OneOffCoordinator {
       runId: pipelineRunId(projectKey, input.workspaceId, input.operationId),
       projectKey,
       pipelineName: def.name,
-      oneOff: { goal: input.goal, workspaceId: input.workspaceId, launchFence: true }
+      oneOff: { goal: input.goal, workspaceId: input.workspaceId, launchFence: true as const }
     }
     if (!oneOffBriefsFit(brief, def.definition.stages)) {
       return refuse(

@@ -114,6 +114,8 @@ export type MemberGateCheckResult = {
   /** The workspace around the check, read only while the project keeps replay content. */
   observed?: { before: ExecutionSnapshotStateResult; after: ExecutionSnapshotStateResult }
   at: string
+  /** What the result was bound to when accepted; absent on older runs, which read as unknown. */
+  checkResult?: CheckResult
 }
 
 /** What a member held when the stage was handed over. */
@@ -126,8 +128,6 @@ export type StageOutputSnapshot = {
   head: string | null
   changes: 'clean' | 'uncommitted' | null
   at: string
-  /** What the result was bound to when accepted; absent on older runs, which read as unknown. */
-  checkResult?: CheckResult
 }
 
 export type LockedTest = {
