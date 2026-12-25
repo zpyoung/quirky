@@ -920,7 +920,7 @@ async function openPendingSlot() {
   if (state.busy || !pendingSlot) {
     return
   }
-  const { slotId, projectKey, workspaceKey } = pendingSlot
+  const { slotId, projectKey, workspaceKey, resourceId } = pendingSlot
   pendingSlot = null
   if (!state.projects.some((p) => p.key === projectKey)) {
     return

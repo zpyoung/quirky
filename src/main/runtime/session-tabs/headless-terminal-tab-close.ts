@@ -10,6 +10,7 @@ import type {
 } from '../../../shared/runtime-types'
 import { parseAppSshPtyId } from '../../../shared/ssh-pty-id'
 import { buildHeadlessMobileSessionTabGroups } from '../mobile-session-layout-projection'
+import type { WindowLayoutCommand } from '../runtime-layout-apply'
 import { paneTitlesForDesktopWindow } from './desktop-pane-title-forwarding'
 import { appendRetiredTerminalSurfaceProofs } from '../../../shared/terminal-retirement-proof-ledger'
 import type { RuntimePtyWorktreeRecord } from '../runtime-terminal-state-records'
@@ -17,6 +18,7 @@ import type { TerminalPaneLayoutNode } from '../../../shared/terminal-tab-types'
 import type { RuntimeTerminalRename } from '../../../shared/runtime-terminal-contracts'
 import type { TerminalDockPropsPatch } from '../../../shared/fork-terminal-dock/terminal-dock-patch'
 import type { RuntimeSessionTabCloseReason } from '../../../shared/runtime-session-contracts'
+import { resolveSessionTabRow } from '../../../shared/workspace-layout/old-client/old-client-session-tab-rows'
 
 export abstract class QuirkyRuntimeWithCloseHeadlessMobileTerminalTab extends QuirkyRuntimeWithCloseStructuredAgentSessionTab {
   protected abstract applyHeadlessSessionTabPropsToSnapshot(
@@ -302,8 +304,8 @@ export abstract class QuirkyRuntimeWithCloseHeadlessMobileTerminalTab extends Qu
     const explicitWorktreeId = this.getExplicitSessionWorktreeIdSelector(worktreeSelector)
     const worktreeId =
       explicitWorktreeId ?? (await this.resolveWorkspaceSelector(worktreeSelector)).id
-    // Why: a renderer-authoritative host owns + republishes tab props, so a
-    // headless write would be overwritten. Persist only when headless.
+    // Why: a window republishes tab props from its layout frames, so a headless write would be
+    // overwritten; with one open they go through main's layout instead.
     const snapshot = this.mobileSessionTabsByWorktree.get(worktreeId)
     const hostTabId = snapshot
       ? (this.resolveMobileSessionHostTabId(snapshot, args.tabId) ?? args.tabId)
@@ -312,6 +314,10 @@ export abstract class QuirkyRuntimeWithCloseHeadlessMobileTerminalTab extends Qu
     const customTitle =
       args.customTitle === undefined ? undefined : args.customTitle?.trim() || null
     if (this.getAvailableAuthoritativeWindow()) {
+      const { color, isPinned, viewMode } = args
+      if (color !== undefined || isPinned !== undefined || viewMode !== undefined) {
+        await this.setTabPropsThroughLayout(worktreeId, hostTabId, { color, isPinned, viewMode })
+      }
       if (customTitle !== undefined) {
         this.notifier?.renameTerminal(hostTabId, customTitle)
       }
@@ -350,5 +356,32 @@ export abstract class QuirkyRuntimeWithCloseHeadlessMobileTerminalTab extends Qu
         : {})
     })
     return { updated: true }
+  }
+
+  /** With a window open, its layout frame draws the change; a refusal fails the call. */
+  private async setTabPropsThroughLayout(
+    worktreeId: string,
+    rowId: string,
+    props: { color?: string | null; isPinned?: boolean; viewMode?: 'terminal' | 'chat' }
+  ): Promise<void> {
+    const [hostId] = this.getWorkspaceSessionHostIdsForTab(worktreeId, rowId)
+    const workspace =
+      hostId && this.workspaceLayoutReads.readPartition(hostId)?.layout.workspaces[worktreeId]
+    const tab = workspace ? resolveSessionTabRow(workspace, rowId)?.tab : undefined
+    if (!tab) {
+      throw new Error('tab_not_found')
+    }
+    const on = { workspace: worktreeId, tabId: tab.id }
+    const commands: WindowLayoutCommand[] = [{ type: 'setTabProps', ...on, ...props }]
+    // As the tab bar's pin: the next preview would replace a pinned tab that is still a preview.
+    if (props.isPinned && tab.isPreview) {
+      commands.push({ type: 'promotePreviewTab', ...on })
+    }
+    for (const command of commands) {
+      const reply = await this.applyLayoutCommand(command)
+      if (!reply.ok) {
+        throw new Error(reply.code)
+      }
+    }
   }
 }

@@ -751,12 +751,27 @@ describe('host-confirmed workstream reads', () => {
     }
   )
 
-  it('expires read access with the host lease', async () => {
+  it('keeps read and launch access while the host lease is renewed, and expires it with the host lease', async () => {
     vi.useFakeTimers({ toFake: ['Date'] })
     try {
       const f = await setup()
       await f.call('requests.send', f.acquire())
-      vi.setSystemTime(Date.now() + 61_000)
+      await f.read()
+      vi.setSystemTime(Date.now() + 50_000)
+      expect(
+        f.leases.update(f.provider.pluginKey, f.provider.generation!, {
+          projectKey: owner,
+          leaseId: f.query().scope.leaseId,
+          allowedWorkspaceIds: f.snapshot.members.map((m) => m.workspaceId),
+          maxConcurrentWorkers: 2,
+          ttlMs: 60_000
+        })
+      ).toMatchObject({ status: 'updated' })
+      vi.setSystemTime(Date.now() + 50_000)
+      await expect(f.read()).resolves.toMatchObject({ state: 'git' })
+      await expect(f.startWorker()).resolves.toMatchObject({ result: { status: 'started' } })
+      f.readState.mockClear()
+      vi.setSystemTime(Date.now() + 11_000)
       await expect(f.read()).rejects.toThrow('scope_denied')
       expect(f.readState).not.toHaveBeenCalled()
     } finally {

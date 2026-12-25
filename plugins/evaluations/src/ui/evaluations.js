@@ -1,18 +1,33 @@
-import { invoke, onPanelShown, onPanelSlot, registerView } from '@quirky/plugin-sdk/panel'
+import {
+  invoke,
+  onPanelShown,
+  onPanelSlot,
+  panelMessages,
+  registerView
+} from '@quirky/plugin-sdk/panel'
 import { datasetsPanel } from './datasets-panel.js'
 import { el } from './element.js'
-import { panelMessages } from './locales.js'
 import { outcomesPanel } from './outcomes-panel.js'
 import { filterFields, overviewResults } from './overview-view.js'
 import { reviewersPanel } from './reviewers-panel.js'
 import { runResults } from './run-view.js'
 import { runValues } from './run-values.js'
+import outcomeTexts from './translations-outcomes.json'
+import verificationTexts from './translations-verification.json'
+import runTexts from './translations.json'
 
 const FOLLOW_MS = 30_000
 const CONTINUE_MS = 1000
 const PAGE = 25
 
-const { t, has, language } = panelMessages(navigator.language)
+const catalogs = Object.fromEntries(
+  Object.keys(runTexts).map((name) => [
+    name,
+    { ...runTexts[name], ...outcomeTexts[name], ...verificationTexts[name] }
+  ])
+)
+const { t, language } = panelMessages(catalogs, document.documentElement.lang || navigator.language)
+const has = (key) => t(key) !== key
 const values = runValues({ t, language })
 const main = document.querySelector('main')
 const scope = document.getElementById('project-scope')

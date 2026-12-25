@@ -189,6 +189,61 @@ it('refuses restart while a newly created WRK2-9 coordinator is still starting a
   })
 })
 
+it('refuses to close while the first coordinator is still starting, then stops it once it is recorded', async () => {
+  const f = await fixture()
+  const pending = Promise.withResolvers<Awaited<ReturnType<Context['sessions']['launch']>>>()
+  vi.mocked(f.sessions.launch).mockReturnValue(pending.promise)
+  vi.mocked(f.workspaces.createFolder).mockResolvedValue({
+    status: 'created',
+    workspaceId: 'starting-home',
+    path: '/starting-home',
+    hostId: 'local',
+    createdFiles: []
+  })
+  const lifecycle = new WorkstreamLifecycle(f.db, f.ports)
+  const created = await lifecycle.create({
+    operationId: 'initial-launch',
+    projectKey: f.ws.projectKey,
+    name: f.ws.name,
+    goal: f.ws.goal
+  })
+  if (created.status !== 'created') {
+    throw new Error(created.reason)
+  }
+  const target = { projectKey: f.ws.projectKey, workstreamId: created.workstream.id }
+  const closer = new WorkstreamClose(f.db, f.ports)
+  const close = async () => {
+    const preview = await closer.preview(target)
+    if (!preview.ok) {
+      throw new Error(preview.reason)
+    }
+    return closer.commit({
+      ...target,
+      operationId: 'close',
+      previewId: preview.preview.previewId,
+      removeMemberKeys: []
+    })
+  }
+  const before = f.db.getWorkstream(target.projectKey, target.workstreamId)
+  expect(await close()).toMatchObject({ status: 'refused', code: 'coordinator_starting' })
+  expect(f.db.getWorkstream(target.projectKey, target.workstreamId)).toEqual(before)
+  pending.resolve({
+    status: 'started',
+    sessionId: 'first',
+    surface: 'chat',
+    agent: 'claude',
+    model: null,
+    startedAt: new Date().toISOString()
+  })
+  await lifecycle.whenIdle()
+  expect(await close()).toMatchObject({ status: 'archived' })
+  expect(f.sessions.stop).toHaveBeenCalledWith(expect.objectContaining({ sessionId: 'first' }))
+  expect(f.db.getWorkstream(target.projectKey, target.workstreamId)).toMatchObject({
+    status: 'archived',
+    sessions: [{ sessionId: 'first', stoppedAt: expect.any(String) }]
+  })
+})
+
 it('starts the first coordinator of WRK2-32, created with launchOrchestrator false, instead of calling it still starting', async () => {
   const f = await fixture()
   vi.mocked(f.workspaces.createFolder).mockResolvedValue({
@@ -729,4 +784,115 @@ it('stops a late replacement when close overlaps its launch', async () => {
   expect(await restarting).toMatchObject({ ok: false, code: 'not_active' })
   expect(f.sessions.stop).toHaveBeenCalledWith(expect.objectContaining({ sessionId: 'late' }))
   expect(f.db.getWorkstream(f.ws.projectKey, f.ws.id)?.status).toBe('archived')
+})
+
+async function liaisonFixture() {
+  const f = await fixture()
+  f.ws.status = 'active'
+  f.ws.stopReason = null
+  f.db.updateWorkstreamCas(f.ws, f.ws.revision)
+  const agentsUp = Promise.withResolvers<void>()
+  const running = new Set<string>()
+  // the host keeps one session per launch operation
+  vi.mocked(f.sessions.launch).mockImplementation(async ({ operationId }) => {
+    await agentsUp.promise
+    running.add(operationId)
+    return {
+      status: 'started',
+      sessionId: operationId,
+      surface: 'chat',
+      agent: 'claude',
+      model: null,
+      startedAt: new Date().toISOString()
+    }
+  })
+  vi.mocked(f.sessions.stop).mockImplementation(async ({ sessionId }) => {
+    running.delete(sessionId)
+    return { status: 'stopped' }
+  })
+  const toggle = (enabled: boolean, operationId: string) =>
+    f.coordination.setLiaisonEnabled({ ...f.input, operationId, enabled })
+  const saved = () => {
+    const ws = f.db.getWorkstream(f.ws.projectKey, f.ws.id)
+    if (!ws) {
+      throw new Error('Workstream not found.')
+    }
+    return ws
+  }
+  return { ...f, agentsUp, running, toggle, saved }
+}
+
+it.each([false, true])(
+  'leaves one recorded liaison running after two overlapping enables, with a task added between them: %s',
+  async (taskBetween) => {
+    const f = await liaisonFixture()
+    const first = f.toggle(true, 'first')
+    if (taskBetween) {
+      f.coordination.addTodo({ ...f.input, text: 'Keep this task' })
+    }
+    const second = f.toggle(true, 'second')
+    f.agentsUp.resolve()
+    expect(await Promise.all([first, second])).toMatchObject([{ ok: true }, { ok: true }])
+    const ws = f.saved()
+    expect(ws.liaisonEnabled).toBe(true)
+    expect([...f.running]).toEqual([ws.liaisonSessionId])
+    expect(ws.sessions.filter((session) => session.role === 'liaison')).toMatchObject([
+      { sessionId: ws.liaisonSessionId, stoppedAt: null }
+    ])
+  }
+)
+
+it('records the liaison and its stop when tasks are added while the agent starts and stops', async () => {
+  const f = await liaisonFixture()
+  const enabling = f.toggle(true, 'on')
+  f.coordination.addTodo({ ...f.input, text: 'Added while starting' })
+  f.agentsUp.resolve()
+  expect(await enabling).toMatchObject({ ok: true, workstream: { liaisonEnabled: true } })
+  expect([...f.running]).toEqual([f.saved().liaisonSessionId])
+
+  const disabling = f.toggle(false, 'off')
+  f.coordination.addTodo({ ...f.input, text: 'Added while stopping' })
+  expect(await disabling).toMatchObject({ ok: true })
+  expect(f.running.size).toBe(0)
+  expect(f.saved()).toMatchObject({
+    liaisonEnabled: false,
+    liaisonSessionId: null,
+    todos: [{ text: 'Added while starting' }, { text: 'Added while stopping' }],
+    sessions: [{ sessionId: 'old' }, { role: 'liaison', stoppedAt: expect.any(String) }]
+  })
+})
+
+it('stops a late liaison when close overlaps its launch', async () => {
+  const f = await liaisonFixture()
+  const enabling = f.toggle(true, 'on')
+  const closer = new WorkstreamClose(f.db, f.ports)
+  const preview = await closer.preview(f.input)
+  if (!preview.ok) {
+    throw new Error(preview.reason)
+  }
+  await closer.commit({
+    ...f.input,
+    operationId: 'close',
+    previewId: preview.preview.previewId,
+    removeMemberKeys: []
+  })
+  f.agentsUp.resolve()
+  expect(await enabling).toMatchObject({ ok: false, code: 'not_active' })
+  expect(f.running.size).toBe(0)
+  expect(f.saved()).toMatchObject({ status: 'archived', liaisonSessionId: null })
+})
+
+it('leaves the liaison off when the host refuses to start it', async () => {
+  const f = await liaisonFixture()
+  vi.mocked(f.sessions.launch).mockResolvedValue({
+    status: 'refused',
+    code: 'agent_unavailable',
+    reason: 'claude is turned off in Settings.'
+  })
+  expect(await f.toggle(true, 'on')).toEqual({
+    ok: false,
+    code: 'agent_unavailable',
+    reason: 'claude is turned off in Settings.'
+  })
+  expect(f.saved().liaisonEnabled).toBe(false)
 })

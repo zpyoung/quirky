@@ -7,6 +7,7 @@ import type { AdaptiveLoopConfig } from '../../../shared/fork-loops/adaptive-obj
 import {
   LoopEditPatchSchema,
   type LoopConfig,
+  type LoopEditPatch,
   type LoopSnapshot
 } from '../../../shared/fork-loops/loop-types'
 import { LoopEditForm } from './LoopEditForm'
@@ -102,9 +103,20 @@ function makeLoop(config: Partial<LoopConfig> = {}, overrides: Partial<LoopSnaps
   return loop
 }
 
+function editForm(loop: LoopSnapshot, onSave: (patch: LoopEditPatch) => void): React.JSX.Element {
+  return (
+    <LoopEditForm
+      loop={loop}
+      busy={false}
+      onSave={(patchOver) => onSave(patchOver(loop.config))}
+      onCancel={vi.fn()}
+    />
+  )
+}
+
 function renderForm(loop: LoopSnapshot): ReturnType<typeof vi.fn> {
   const onSave = vi.fn()
-  render(<LoopEditForm loop={loop} busy={false} onSave={onSave} onCancel={vi.fn()} />)
+  render(editForm(loop, onSave))
   return onSave
 }
 
@@ -399,13 +411,10 @@ describe('LoopEditForm', () => {
 
   it('does not restore a cap lowered elsewhere while the form was open', () => {
     const onSave = vi.fn()
-    const form = (loop: LoopSnapshot): React.JSX.Element => (
-      <LoopEditForm loop={loop} busy={false} onSave={onSave} onCancel={vi.fn()} />
-    )
     const { rerender } = render(
-      form(makeLoop({ caps: { maxIterations: 50, maxActiveMinutes: 90 } }))
+      editForm(makeLoop({ caps: { maxIterations: 50, maxActiveMinutes: 90 } }), onSave)
     )
-    rerender(form(makeLoop({ caps: { maxIterations: 5, maxActiveMinutes: 90 } })))
+    rerender(editForm(makeLoop({ caps: { maxIterations: 5, maxActiveMinutes: 90 } }), onSave))
 
     expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled()
     openAdvanced()
@@ -418,11 +427,10 @@ describe('LoopEditForm', () => {
 
   it('keeps a protected path added elsewhere while the form was open', () => {
     const onSave = vi.fn()
-    const form = (loop: LoopSnapshot): React.JSX.Element => (
-      <LoopEditForm loop={loop} busy={false} onSave={onSave} onCancel={vi.fn()} />
+    const { rerender } = render(
+      editForm(makeLoop({ protectedPaths: ['tests/**', 'docs/**'] }), onSave)
     )
-    const { rerender } = render(form(makeLoop({ protectedPaths: ['tests/**', 'docs/**'] })))
-    rerender(form(makeLoop({ protectedPaths: ['tests/**', 'docs/**', 'ci/**'] })))
+    rerender(editForm(makeLoop({ protectedPaths: ['tests/**', 'docs/**', 'ci/**'] }), onSave))
     openAdvanced()
     fireEvent.change(screen.getByLabelText('Protected paths'), {
       target: { value: 'tests/**\nsrc/**' }

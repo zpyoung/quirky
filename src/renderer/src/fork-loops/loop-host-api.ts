@@ -25,6 +25,7 @@ import { recordPairedLoop } from './paired-loops-store'
 export type LoopHostApi = Pick<
   LoopsApi,
   | 'create'
+  | 'get'
   | 'pause'
   | 'resume'
   | 'stop'
@@ -138,6 +139,7 @@ function pairedLoopHostApi(environmentId: string): LoopHostApi {
       requireSettingsSupport(environmentId, input.config)
       return act(LOOPS_CHANNELS.create, input)
     },
+    get: (loopId) => callPairedHost<LoopSnapshot>(environmentId, LOOPS_CHANNELS.get, { loopId }),
     pause: (loopId, mode) => act(LOOPS_CHANNELS.pause, { loopId, mode }),
     resume: (loopId, opts) => act(LOOPS_CHANNELS.resume, { loopId, ...opts }),
     stop: (loopId, mode) => act(LOOPS_CHANNELS.stop, { loopId, mode }),

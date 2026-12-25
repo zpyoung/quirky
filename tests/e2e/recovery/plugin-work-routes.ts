@@ -45,12 +45,21 @@ export async function createPipeline(host: PluginRecoveryHost, projectKey: strin
 export async function offerIssueWork(
   host: PluginRecoveryHost,
   projectKey: string,
-  step: { action: 'worktree_run' | 'new_workstream'; repo?: string; base?: string }
+  step:
+    | { action: 'worktree_run' | 'new_workstream'; repo?: string; base?: string }
+    | { action: 'feed_workstream'; workstream: string }
 ): Promise<{ offerId: string }> {
   const target = { project: projectKey }
   const yaml = serializeWorkflow(
     hotBugs({
-      steps: { fix: { type: 'action', pipeline: PIPELINE, done: 'end', failed: 'end', ...step } }
+      steps: {
+        fix: {
+          type: 'action',
+          done: 'end',
+          failed: 'end',
+          ...(step.action === 'worktree_run' ? { ...step, pipeline: PIPELINE } : step)
+        }
+      }
     })
   )
   accepted.parse(await host.invoke('issues', 'workflow.save', { target, yaml }))

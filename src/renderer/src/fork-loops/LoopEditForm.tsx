@@ -175,10 +175,8 @@ function mergeUserChanges(before: unknown, next: unknown, live: unknown): unknow
   return merged
 }
 
-type EditOutcome = { patch: LoopEditPatch } | { errors: ReadonlySet<FieldError> }
-
-/** Builds a `LoopEditPatch` holding only what the user changed, or reports the invalid fields. */
-function buildEditPatch(draft: EditDraft, baseline: LoopSnapshot, live: LoopConfig): EditOutcome {
+/** Only what the user changed, laid over the settings in `live`. */
+function editPatch(draft: EditDraft, baseline: LoopSnapshot, live: LoopConfig): LoopEditPatch {
   const next = configFromDraft(draft, baseline.config)
   // read back through the draft, so settings the form cannot show never count as changed
   const before = configFromDraft(draftFromLoop(baseline), baseline.config)
@@ -196,11 +194,19 @@ function buildEditPatch(draft: EditDraft, baseline: LoopSnapshot, live: LoopConf
       Object.assign(patch, { [key]: value })
     }
   }
+  return patch
+}
+
+function invalidFields(
+  draft: EditDraft,
+  baseline: LoopSnapshot,
+  patch: LoopEditPatch
+): ReadonlySet<FieldError> {
   const errors = new Set<FieldError>()
-  if (name === '') {
+  if (draft.name.trim() === '') {
     errors.add('name')
   }
-  if (next.promptSource.kind === 'repeat' && next.promptSource.body === '') {
+  if (baseline.config.promptSource.kind === 'repeat' && draft.prompt.trim() === '') {
     errors.add('prompt')
   }
   for (const issue of LoopEditPatchSchema.safeParse(patch).error?.issues ?? []) {
@@ -210,7 +216,7 @@ function buildEditPatch(draft: EditDraft, baseline: LoopSnapshot, live: LoopConf
       errors.add(field)
     }
   }
-  return errors.size > 0 ? { errors } : { patch }
+  return errors
 }
 
 /** Edits every setting of a running or paused loop; the queue items and agent stay as created. */
@@ -222,7 +228,8 @@ export function LoopEditForm({
 }: {
   loop: LoopSnapshot
   busy: boolean
-  onSave: (patch: LoopEditPatch) => void
+  /** `patchOver` lays the user's changes over the settings the loop's host has now. */
+  onSave: (patchOver: (live: LoopConfig) => LoopEditPatch) => void
   onCancel: () => void
 }): React.JSX.Element {
   const idPrefix = useId()
@@ -230,10 +237,10 @@ export function LoopEditForm({
   const [baseline] = useState(loop)
   const [draft, setDraft] = useState<EditDraft>(() => draftFromLoop(baseline))
   const isFolderWorkspace = useIsFolderWorkspace(loop.worktreeId)
-  const update = (patch: Partial<EditDraft>): void => setDraft((d) => ({ ...d, ...patch }))
-  const outcome = buildEditPatch(draft, baseline, loop.config)
-  const errors = 'errors' in outcome ? outcome.errors : new Set<FieldError>()
-  const unchanged = 'patch' in outcome && Object.keys(outcome.patch).length === 0
+  const update = (change: Partial<EditDraft>): void => setDraft((d) => ({ ...d, ...change }))
+  const patch = editPatch(draft, baseline, loop.config)
+  const errors = invalidFields(draft, baseline, patch)
+  const unchanged = Object.keys(patch).length === 0
   const showCost = loop.costUsd !== undefined || loop.config.caps.maxCostUsd !== undefined
   const isQueue = baseline.config.promptSource.kind === 'queue'
   const section = { draft, errors, update }
@@ -243,8 +250,8 @@ export function LoopEditForm({
       className="space-y-4"
       onSubmit={(event) => {
         event.preventDefault()
-        if ('patch' in outcome && !unchanged) {
-          onSave(outcome.patch)
+        if (errors.size === 0 && !unchanged) {
+          onSave((live) => editPatch(draft, baseline, live))
         }
       }}
     >

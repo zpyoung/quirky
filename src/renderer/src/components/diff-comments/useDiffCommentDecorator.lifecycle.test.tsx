@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { cleanup, renderHook } from '@testing-library/react'
+import { act, cleanup, fireEvent, renderHook, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { editor as MonacoEditor } from 'monaco-editor'
 import type { DecoratedDiffComment } from './decorated-diff-comment'
@@ -60,6 +60,9 @@ vi.mock('react-dom/client', async (importOriginal) => {
 })
 
 import { useDiffCommentDecorator } from './useDiffCommentDecorator'
+import { DiffCommentDraftSlot } from './diff-comment-draft-slot'
+import { DiffCommentOpenEdits } from './diff-comment-open-edits'
+import { renderDiffCommentZoneCard } from './diff-comment-zone-card'
 import {
   createFakeDiffCommentEditor,
   type FakeDiffCommentEditor
@@ -348,4 +351,158 @@ describe('useDiffCommentDecorator model lifecycle', () => {
     expect(disposeMouseLeave).toHaveBeenCalledOnce()
     expect(disposeScroll).toHaveBeenCalledOnce()
   })
+})
+
+describe('useDiffCommentDecorator open note edits', () => {
+  const EDITED_BODY = 'Please rename this to match the module.'
+
+  beforeEach(async () => {
+    const actual = await vi.importActual<typeof DiffCommentZoneCardModule>(
+      './diff-comment-zone-card'
+    )
+    vi.mocked(renderDiffCommentZoneCard).mockImplementation(actual.renderDiffCommentZoneCard)
+  })
+
+  afterEach(() => {
+    vi.mocked(renderDiffCommentZoneCard).mockReset()
+  })
+
+  function renderEditableNote(
+    fake: FakeDiffCommentEditor,
+    onUpdateComment: (commentId: string, body: string) => Promise<boolean>,
+    openEdits?: DiffCommentOpenEdits,
+    draftSlot?: DiffCommentDraftSlot
+  ) {
+    const comments = [reviewNote(1)]
+    return renderHook(
+      ({ monacoModelIdentity }) =>
+        useDiffCommentDecorator({
+          editor: fake.editor,
+          monacoModelIdentity,
+          filePath: FILE_PATH,
+          worktreeId: REVIEW_SURFACE_ID,
+          comments,
+          onDeleteComment: vi.fn(),
+          onUpdateComment,
+          openEdits,
+          onCreateComment: vi.fn().mockResolvedValue(true),
+          draftSlot
+        }),
+      { initialProps: { monacoModelIdentity: 'modified-v1' } }
+    )
+  }
+
+  // The note's current card, attached the way Monaco would mount its zone.
+  function noteCard(fake: FakeDiffCommentEditor) {
+    const zones = [...fake.zones.values()]
+    expect(zones).toHaveLength(1)
+    fake.domNode.replaceChildren(zones[0].domNode)
+    return within(zones[0].domNode)
+  }
+
+  function typeEdit(fake: FakeDiffCommentEditor): void {
+    fireEvent.click(noteCard(fake).getByRole('button', { name: 'Edit note' }))
+    fireEvent.change(noteCard(fake).getByRole('textbox'), { target: { value: EDITED_BODY } })
+  }
+
+  it('keeps the typed text when the diffed file changes', async () => {
+    const fake = createFakeDiffCommentEditor()
+    const hook = renderEditableNote(fake, vi.fn().mockResolvedValue(true))
+    typeEdit(fake)
+
+    hook.rerender({ monacoModelIdentity: 'modified-v2' })
+    await act(flushDeferredUnmounts)
+
+    expect(noteCard(fake).getByRole('textbox')).toHaveProperty('value', EDITED_BODY)
+
+    fireEvent.click(noteCard(fake).getByRole('button', { name: 'Cancel' }))
+    hook.rerender({ monacoModelIdentity: 'modified-v3' })
+    await act(flushDeferredUnmounts)
+
+    expect(noteCard(fake).queryByRole('textbox')).toBeNull()
+  })
+
+  it('keeps the typed text when the whole diff row remounts', async () => {
+    const openEdits = new DiffCommentOpenEdits()
+    const first = createFakeDiffCommentEditor()
+    const row = renderEditableNote(first, vi.fn().mockResolvedValue(true), openEdits)
+    typeEdit(first)
+    row.unmount()
+    await act(flushDeferredUnmounts)
+
+    const second = createFakeDiffCommentEditor()
+    renderEditableNote(second, vi.fn().mockResolvedValue(true), openEdits)
+
+    expect(noteCard(second).getByRole('textbox')).toHaveProperty('value', EDITED_BODY)
+  })
+
+  it('brings the text back only once a save that outlived its card has failed', async () => {
+    let settleSave: (saved: boolean) => void = () => {}
+    const onUpdateComment = vi.fn(
+      () =>
+        new Promise<boolean>((resolve) => {
+          settleSave = resolve
+        })
+    )
+    const fake = createFakeDiffCommentEditor()
+    const hook = renderEditableNote(fake, onUpdateComment)
+    typeEdit(fake)
+    fireEvent.click(noteCard(fake).getByRole('button', { name: 'Save' }))
+
+    hook.rerender({ monacoModelIdentity: 'modified-v2' })
+    await act(flushDeferredUnmounts)
+    expect(noteCard(fake).queryByRole('textbox')).toBeNull()
+
+    await act(async () => settleSave(false))
+
+    expect(noteCard(fake).getByRole('textbox')).toHaveProperty('value', EDITED_BODY)
+  })
+
+  // Lets scheduled card work run, attaching each zone the way Monaco would.
+  async function settleCards(fake: FakeDiffCommentEditor): Promise<void> {
+    for (let frame = 0; frame < 3; frame += 1) {
+      const zones = [...fake.zones.values()]
+      act(() => {
+        for (const { domNode, onDomNodeTop } of zones) {
+          if (!domNode.isConnected) {
+            fake.domNode.append(domNode)
+            onDomNodeTop?.(0)
+          }
+        }
+      })
+      await act(
+        () => new Promise<void>((resolve) => requestAnimationFrame(() => resolve(undefined)))
+      )
+    }
+  }
+
+  it.each([
+    { typedInLast: 'the edited note', focusedBody: EDITED_BODY },
+    { typedInLast: 'the new note', focusedBody: 'Half-typed new note' }
+  ])(
+    'restores an edit and a new note from one row, and focuses $typedInLast typed in last',
+    async ({ focusedBody }) => {
+      const openEdits = new DiffCommentOpenEdits()
+      const draftSlot = new DiffCommentDraftSlot()
+      draftSlot.pending = { draft: { lineNumber: 20 }, body: 'Half-typed new note' }
+      const save = vi.fn().mockResolvedValue(true)
+      const first = createFakeDiffCommentEditor()
+      const row = renderEditableNote(first, save, openEdits, draftSlot)
+      typeEdit(first)
+      await settleCards(first)
+      act(() => within(first.domNode).getByDisplayValue(focusedBody).focus())
+      row.unmount()
+      await act(flushDeferredUnmounts)
+      expect(document.activeElement).toBe(document.body)
+
+      const second = createFakeDiffCommentEditor()
+      renderEditableNote(second, save, openEdits, draftSlot)
+      await settleCards(second)
+
+      const restored = within(second.domNode)
+      expect(restored.getByDisplayValue(EDITED_BODY)).toBeInstanceOf(HTMLTextAreaElement)
+      expect(restored.getByDisplayValue('Half-typed new note')).toBeInstanceOf(HTMLTextAreaElement)
+      expect(document.activeElement).toBe(restored.getByDisplayValue(focusedBody))
+    }
+  )
 })

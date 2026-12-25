@@ -41,10 +41,21 @@ let previousApi: unknown
 
 /** A paired host holding one loop; records every request that is not a read. */
 function installHost(environmentId: string, initial: LoopSnapshot = makePairedLoop()) {
-  const host = { loop: initial, actions: [] as [string, unknown][], fail: null as Error | null }
+  const host = {
+    loop: initial,
+    actions: [] as [string, unknown][],
+    fail: null as Error | null,
+    failGet: null as Error | null
+  }
   hosts.send.set(environmentId, (method, params) => {
     if (method === 'loops:list') {
       return [host.loop]
+    }
+    if (method === 'loops:get') {
+      if (host.failGet) {
+        throw host.failGet
+      }
+      return host.loop
     }
     host.actions.push([method, params])
     if (host.fail) {
@@ -162,6 +173,40 @@ describe('loop rail on a paired tab', () => {
 
     expect(button('Resume')).toBeEnabled()
     expect(screen.queryByText(/This may be out of date/)).not.toBeInTheDocument()
+    expect(host.actions).toEqual([])
+  })
+
+  it('saves settings over what the host has now, not over the last poll', async () => {
+    const host = installHost('env-a')
+    await renderPairedTab()
+    fireEvent.click(button('Edit'))
+    fireEvent.change(screen.getByLabelText('Maximum iterations'), { target: { value: '8' } })
+    host.loop = makePairedLoop({
+      config: { ...host.loop.config, caps: { maxIterations: 10, maxActiveMinutes: 30 } }
+    })
+    fireEvent.click(button('Save'))
+    await settle()
+
+    expect(host.actions).toEqual([
+      [
+        'loops:edit',
+        { loopId: 'loop-1', patch: { caps: { maxIterations: 8, maxActiveMinutes: 30 } } }
+      ]
+    ])
+    expect(screen.queryByRole('button', { name: 'Save' })).not.toBeInTheDocument()
+  })
+
+  it('saves nothing and keeps the draft when the current settings cannot be read', async () => {
+    const host = installHost('env-a')
+    await renderPairedTab()
+    fireEvent.click(button('Edit'))
+    fireEvent.change(screen.getByLabelText('Maximum iterations'), { target: { value: '8' } })
+    host.failGet = new Error('Loop loop-1 not found')
+    fireEvent.click(button('Save'))
+    await settle()
+
+    expect(screen.getByRole('alert')).toHaveTextContent('Loop loop-1 not found')
+    expect(screen.getByLabelText('Maximum iterations')).toHaveValue('8')
     expect(host.actions).toEqual([])
   })
 
