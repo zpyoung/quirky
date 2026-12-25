@@ -4,7 +4,7 @@ import { bridgeName, linkKey } from '../resolution/link-keys'
 import type { HandoffTransport } from '../extraction/module-facts'
 import type { LinkTarget } from '../resolution/module-links'
 import { RESOLVERS } from './flow-contract'
-import { MAX_NAMESAKES } from './downstream-edges'
+import { calledAs, MAX_NAMESAKES } from './downstream-edges'
 import {
   contractOf,
   declarationOf,
@@ -39,14 +39,11 @@ export class UpstreamEdges {
   ) {}
 
   *to(found: FlowNode): Generator<FlowEdge> {
-    if (found.symbol === null) {
+    const node = calledAs(found)
+    const { module, symbol } = node
+    if (symbol === null) {
       return
     }
-    const { module } = found
-    const { kind, parent } = module.facts.symbols[found.symbol]!
-    // Code that makes an object names the class, not its constructor.
-    const symbol = kind === 'constructor' && parent !== null ? parent : found.symbol
-    const node = { module, symbol }
     const { name, member } = module.facts.symbols[symbol]!
     yield* this.calls(module, node)
     yield* this.registrations(module, node)
