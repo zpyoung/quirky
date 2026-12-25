@@ -400,8 +400,9 @@ A `pi-rpc` agent can bring a Pi extension made of modules that Quirky knows:
 
 `entry` is one `.mjs` file of up to 1 MiB, bundled from `src/extension/<agent id>.ts`. `modules`
 names 1 to 16 modules from `src/shared/harness-bridge/harness-module-contracts.ts`; one that a
-Quirky doesn't have stays off there. A Quirky without this field refuses the manifest, so set
-`engines.quirky` to the first release that has it.
+Quirky doesn't have stays off there. A Quirky without this field refuses the manifest, so
+`engines.quirky` must name a release that has it, which 2026.1224.0 doesn't. Left as
+`>=__FIRST_V2_HOST__`, it becomes the version of the Quirky that packs the plugin.
 
 **An extension has its own approval, and every module starts off.** The owner turns modules on
 from **Modules inside &lt;agent&gt;** in Settings → Plugins, or on a host with no window:
@@ -421,7 +422,9 @@ about those again. Quirky asks again when the file or its list of modules change
   approval are checked again right before Pi starts. A workspace can't choose or change the file.
 - A running chat keeps the build it started on, a `/reload` in Pi included. A newly approved build
   starts with the next chat process. Old copies stay, since a chat may still use them.
-- Turning a module off stops it in running chats at once.
+- Turning a module off stops it in running chats at once and takes its line out of the status strip.
+  A chat that started with it picks it up again when you turn it back on. Any other module starts with
+  the next chat process.
 - The first start with a new copy or a new Pi-Bolt loads it once without a session. If Pi can't
   load it, the chat starts without it.
 - The owner's Pi folder, settings and extensions aren't changed, and their extensions still load.
