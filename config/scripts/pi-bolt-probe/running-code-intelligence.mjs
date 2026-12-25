@@ -104,7 +104,7 @@ export async function withCodeIntelligence(host, release, run, { languageServers
       },
       /** What a person's window or CLI asks through the API that every client shares. */
       readShared: (name, projectKey, input) =>
-        service.readProvider(
+        service.providers.read(
           { pluginKey: PLUGIN_KEY, name, version: 1, projectKey, input },
           { kind: 'local-cli', subject: 'probe' }
         ),

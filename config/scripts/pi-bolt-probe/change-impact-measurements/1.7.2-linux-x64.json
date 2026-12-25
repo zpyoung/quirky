@@ -21,7 +21,7 @@
         "toolDefinitionBytes": 4654,
         "answerBytes": 1066,
         "estimatedAnswerTokens": 267,
-        "lastRequestBytes": 11176,
+        "lastRequestBytes": 11179,
         "finished": true
       },
       "impact": {
@@ -29,7 +29,7 @@
         "toolDefinitionBytes": 7401,
         "answerBytes": 1188,
         "estimatedAnswerTokens": 297,
-        "lastRequestBytes": 12981,
+        "lastRequestBytes": 12984,
         "finished": true
       }
     },
@@ -44,7 +44,7 @@
         "toolDefinitionBytes": 4654,
         "answerBytes": 437,
         "estimatedAnswerTokens": 110,
-        "lastRequestBytes": 8965,
+        "lastRequestBytes": 8968,
         "finished": true
       },
       "impact": {
@@ -52,30 +52,30 @@
         "toolDefinitionBytes": 7401,
         "answerBytes": 593,
         "estimatedAnswerTokens": 149,
-        "lastRequestBytes": 12027,
+        "lastRequestBytes": 12030,
         "finished": true
       }
     },
     {
-      "replay": "a new parameter in a function of the Code Intelligence plugin’s own source",
+      "replay": "a new parameter in a function of the Code Intelligence plugin’s own indexing and flow source",
       "source": {
         "files": 74,
-        "bytes": 422969
+        "bytes": 434273
       },
       "scan": {
         "requests": 2,
         "toolDefinitionBytes": 4654,
-        "answerBytes": 422983,
-        "estimatedAnswerTokens": 105743,
-        "lastRequestBytes": 458100,
+        "answerBytes": 434287,
+        "estimatedAnswerTokens": 108568,
+        "lastRequestBytes": 469760,
         "finished": true
       },
       "impact": {
         "requests": 2,
         "toolDefinitionBytes": 7401,
-        "answerBytes": 1387,
-        "estimatedAnswerTokens": 345,
-        "lastRequestBytes": 13240,
+        "answerBytes": 1535,
+        "estimatedAnswerTokens": 382,
+        "lastRequestBytes": 13392,
         "finished": true
       }
     }

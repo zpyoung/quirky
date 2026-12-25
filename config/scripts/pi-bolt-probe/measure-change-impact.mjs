@@ -22,9 +22,13 @@ const SOURCE = path.resolve(import.meta.dirname, '../../../plugins/code-intellig
 const SCRIPT_FILE = /\.[cm]?[jt]sx?$/
 const PAGES = 20
 
+/** Not the whole plugin: a chat takes 128 calls at once, and the scan reads each file with one. */
 const readSource = () =>
   Object.fromEntries(
-    readdirSync(SOURCE, { recursive: true, withFileTypes: true })
+    ['extraction', 'flow', 'refresh', 'resolution', 'store']
+      .flatMap((folder) =>
+        readdirSync(path.join(SOURCE, folder), { recursive: true, withFileTypes: true })
+      )
       .filter((entry) => entry.isFile() && SCRIPT_FILE.test(entry.name))
       .map((entry) => path.join(entry.parentPath, entry.name))
       .toSorted()
@@ -61,7 +65,7 @@ const REPLAYS = [
     leadsTo: [NOTE_FILES.handler, NOTE_FILES.store]
   },
   {
-    name: 'a new parameter in a function of the Code Intelligence plugin’s own source',
+    name: 'a new parameter in a function of the Code Intelligence plugin’s own indexing and flow source',
     files: readSource,
     edits: [
       edit(

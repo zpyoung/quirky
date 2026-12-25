@@ -52,6 +52,7 @@ on:
       - 'src/shared/pi-bolt-harness-compatibility.ts'
       - 'src/shared/plugins/**'
       - 'src/shared/project-knowledge/**'
+      - 'src/shared/retry-after-header.ts'
       - 'src/shared/trace-cost.ts'
       - 'src/shared/trace-observation.ts'
       - 'src/shared/trajectdb-release.json'
