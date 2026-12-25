@@ -39,8 +39,9 @@ import {
   LOOP_SCHEMA_V2_SQL,
   OBJECTIVE_READ_COLUMNS
 } from './loop-objective-schema'
+import { encodeFlowQueries, LOOP_SCHEMA_V3_SQL } from './loop-flow-schema'
 
-export const LOOP_DATABASE_SCHEMA_VERSION = 2
+export const LOOP_DATABASE_SCHEMA_VERSION = 3
 export const LOOP_DATABASE_BUSY_TIMEOUT_MS = 5_000
 
 export const LOOP_SCHEMA_V1_SQL = `
@@ -125,7 +126,7 @@ export class LoopDatabase {
       subdirectory: 'fork-loops',
       filename: 'loops.db',
       schemaVersion: LOOP_DATABASE_SCHEMA_VERSION,
-      migrations: [LOOP_SCHEMA_V1_SQL, LOOP_SCHEMA_V2_SQL],
+      migrations: [LOOP_SCHEMA_V1_SQL, LOOP_SCHEMA_V2_SQL, LOOP_SCHEMA_V3_SQL],
       busyTimeoutMs: LOOP_DATABASE_BUSY_TIMEOUT_MS,
       missingDirectoryMessage: 'Loop persistence requires a profile storage directory',
       readOnlyMessage: 'Loop database schema is newer than this build; database is read-only'
@@ -191,6 +192,8 @@ export type StoredLoop = {
   objective: ObjectiveRevision | null
   /** The last iteration whose protected-path hits a person resumed past. */
   reviewedHitsThrough: number
+  /** The commit that a loop with `flowQueries` is compared with; null until one was needed. */
+  flowBaseline: string | null
 }
 
 export type LoopInsert = Pick<
@@ -207,7 +210,10 @@ export type LoopInsert = Pick<
   | 'state'
 > &
   Partial<
-    Omit<StoredLoop, 'createdAt' | 'updatedAt' | 'endedAt' | 'objective' | 'reviewedHitsThrough'>
+    Omit<
+      StoredLoop,
+      'createdAt' | 'updatedAt' | 'endedAt' | 'objective' | 'reviewedHitsThrough' | 'flowBaseline'
+    >
   >
 
 export type LoopPatch = Partial<Omit<StoredLoop, 'id' | 'createdAt' | 'updatedAt' | 'objective'>>
@@ -298,6 +304,8 @@ const LoopRowSchema = z.object({
   ended_at: z.number().nullable(),
   objective_revision: z.number().nullable(),
   reviewed_hits_through: z.number(),
+  flow_queries: z.number(),
+  flow_baseline: z.string().nullable(),
   adaptive_json: z.string().nullable(),
   since_json: z.string().nullable()
 })
@@ -344,8 +352,8 @@ const SteerNoteRowSchema = z.object({
 export const LOOP_COLUMNS = `id, worktree_id, workspace_kind, execution_host_id, name, slug, agent,
   launch_overrides_json, preset, config_json, state, pause_reason, pause_detail, tab_id, pane_key,
   pty_id, detached, iterations_completed, active_ms, cost_usd, skipped_ticks, next_iteration_at,
-  created_at, updated_at, ended_at, adaptive_pause_reason`
-export const LOOP_READ_COLUMNS = `${LOOP_COLUMNS}, ${OBJECTIVE_READ_COLUMNS}`
+  created_at, updated_at, ended_at, adaptive_pause_reason, flow_queries`
+export const LOOP_READ_COLUMNS = `${LOOP_COLUMNS}, flow_baseline, ${OBJECTIVE_READ_COLUMNS}`
 
 export const ITERATION_COLUMNS = `loop_id, n, attempt, prompt_sent, started_at, ended_at, end_reason,
   check_json, evaluator_json, diff_json, cost_usd, markers_json, output_tail, tree_before, tree_after,
@@ -377,8 +385,12 @@ export function identity<V extends Database.BindValue>(value: V): V {
   return value
 }
 
-/** The config without its objective, which `objective_revisions` owns. */
-export function encodeConfig({ adaptive: _adaptive, ...config }: LoopConfig): string {
+/** The config without what `objective_revisions` and `flow_queries` own. */
+export function encodeConfig({
+  adaptive: _adaptive,
+  flowQueries: _flowQueries,
+  ...config
+}: LoopConfig): string {
   return JSON.stringify(config)
 }
 
@@ -393,6 +405,7 @@ export function patchAssignments(patch: LoopPatch): [string, Database.BindValue]
   assign(out, 'launch_overrides_json', patch.launchOverrides, nullableJson)
   assign(out, 'preset', patch.preset, identity)
   assign(out, 'config_json', patch.config, encodeConfig)
+  assign(out, 'flow_queries', patch.config, encodeFlowQueries)
   assign(out, 'state', patch.state, identity)
   assign(out, 'pause_reason', patch.pauseReason, encodePauseReason)
   assign(out, 'adaptive_pause_reason', patch.pauseReason, encodeAdaptivePauseReason)
@@ -408,6 +421,7 @@ export function patchAssignments(patch: LoopPatch): [string, Database.BindValue]
   assign(out, 'next_iteration_at', patch.nextIterationAt, identity)
   assign(out, 'ended_at', patch.endedAt, identity)
   assign(out, 'reviewed_hits_through', patch.reviewedHitsThrough, identity)
+  assign(out, 'flow_baseline', patch.flowBaseline, identity)
   return out
 }
 
@@ -448,7 +462,11 @@ export function toStoredLoop(raw: unknown): StoredLoop {
         ? null
         : parseJson(LoopLaunchOverridesSchema, row.launch_overrides_json),
     preset: row.preset,
-    config: adaptive ? { ...config, adaptive } : config,
+    config: {
+      ...config,
+      ...(adaptive ? { adaptive } : {}),
+      ...(row.flow_queries === 1 ? { flowQueries: true } : {})
+    },
     state: row.state,
     pauseReason: row.adaptive_pause_reason ?? row.pause_reason,
     pauseDetail: row.pause_detail,
@@ -471,7 +489,8 @@ export function toStoredLoop(raw: unknown): StoredLoop {
             revision: row.objective_revision,
             since: JSON.parse(row.since_json)
           }),
-    reviewedHitsThrough: row.reviewed_hits_through
+    reviewedHitsThrough: row.reviewed_hits_through,
+    flowBaseline: row.flow_baseline
   }
 }
 

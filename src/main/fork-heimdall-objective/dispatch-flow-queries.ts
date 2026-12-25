@@ -1,6 +1,7 @@
 import type { ObjectiveAction } from '../../shared/fork-heimdall-objective/objective-actions'
 import type { ObjectiveDispatchRecord } from '../../shared/fork-heimdall-objective/parallel-types'
 import type { ObjectivePlan } from '../../shared/fork-heimdall-objective/plan-schema'
+import { composeWorktreeId } from '../../shared/worktree/id'
 import { isWorkerStartTaskSpecTooLarge } from '../../shared/orchestration-worker-start-prompt-budget'
 import type { AnalyzerPluginHost } from '../behavior-review/analyzed-workspace'
 import { limitation, readCitedAnswer, type FlowQuestion } from '../flow-queries/cited-answer'
@@ -18,8 +19,9 @@ type PlanStore = {
 }
 type Enrollment = Pick<
   ObjectiveSnapshotBinding['enrollment'],
-  'watcherId' | 'repoId' | 'worktreeId'
+  'watcherId' | 'repoId' | 'worktreeId' | 'workspacePath'
 >
+type Contract = Pick<ObjectiveSnapshotBinding['contract'], 'flowQueries' | 'workspaceKind'>
 
 const READER = { kind: 'desktop', subject: 'heimdall' } as const
 const MAX_PATHS = 3
@@ -51,11 +53,12 @@ function revisionBaseline(store: PlanStore, watcherId: string, revisionId: strin
 
 async function evidenceFor(
   action: DispatchAction,
-  { watcherId, repoId, worktreeId }: Enrollment,
+  workspaceKind: Contract['workspaceKind'],
+  { watcherId, repoId, worktreeId, workspacePath }: Enrollment,
   store: PlanStore,
   plugins: AnalyzerPluginHost | null
 ): Promise<string | null> {
-  const workspace = worktreeId === null ? { repoId } : { workspaceId: worktreeId }
+  const workspace = { workspaceId: worktreeId ?? composeWorktreeId(repoId, workspacePath) }
   const ask = (question: FlowQuestion, maxBytes: number) =>
     readCitedAnswer({ workspace, question, maxBytes }, plugins, READER)
   switch (action.kind) {
@@ -73,9 +76,9 @@ async function evidenceFor(
     }
     case 'dispatch-reviewer':
     case 'dispatch-integrator': {
-      const commit =
-        worktreeId === null ? null : revisionBaseline(store, watcherId, action.revisionId)
-      if (worktreeId !== null && commit === null) {
+      const folder = workspaceKind === 'folder'
+      const commit = folder ? null : revisionBaseline(store, watcherId, action.revisionId)
+      if (!folder && commit === null) {
         return codePathSection(`What changed ${NOTE}`, [limitation('no_baseline')])
       }
       const baseline = commit === null ? 'saved-index' : { commit }
@@ -97,10 +100,7 @@ async function evidenceFor(
 export async function withFlowQueries(
   spec: string,
   action: DispatchAction,
-  {
-    contract,
-    enrollment
-  }: { contract: ObjectiveSnapshotBinding['contract']; enrollment: Enrollment },
+  { contract, enrollment }: { contract: Contract; enrollment: Enrollment },
   store: PlanStore,
   plugins: () => Promise<AnalyzerPluginHost | null>
 ): Promise<string> {
@@ -108,7 +108,13 @@ export async function withFlowQueries(
     return spec
   }
   try {
-    const evidence = await evidenceFor(action, enrollment, store, await plugins())
+    const evidence = await evidenceFor(
+      action,
+      contract.workspaceKind,
+      enrollment,
+      store,
+      await plugins()
+    )
     const longer = evidence === null ? spec : `${spec}\n\n${evidence}`
     return (await isWorkerStartTaskSpecTooLarge(longer)) ? spec : longer
   } catch {

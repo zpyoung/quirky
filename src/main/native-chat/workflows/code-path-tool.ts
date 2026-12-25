@@ -36,6 +36,15 @@ export async function readCodePath(
   if (!answer.answered) {
     return { status: 'unavailable' as const, reason: answer.reason, text: answer.text }
   }
-  const { ask, text, citations, shown, total } = answer
-  return { status: 'ok' as const, ask, text, citations, shown, total }
+  const { text, citations, shown, total, projectKey, question: asked, cursor } = answer
+  return {
+    status: 'ok' as const,
+    text,
+    citations,
+    shown,
+    total,
+    projectKey,
+    question: asked,
+    cursor
+  }
 }

@@ -78,9 +78,9 @@ after each iteration. `--ask-before-next` pauses after every iteration until you
 ### Show the worker what it changed
 
 `--flow-queries` adds a few cited lines from the Code Intelligence plugin to each prompt: what the
-source says changed since the loop started. In a folder workspace it compares the two indexes someone
-saved. It is evidence for the worker only. No done signal, cap or pause uses it, and the evaluator
-doesn't see it. It never builds an index. When the plugin, its access to the project or an up-to-date
+source says changed since the loop started, or since you first turned this on. In a folder workspace it
+compares the two indexes someone saved. It is evidence for the worker only: no done signal, cap or
+pause uses it, and the evaluator isn't given it. It never builds an index. When the plugin, its access to the project or an up-to-date
 index is missing, the prompt says so and the loop runs as usual. Turn it off with
 `QUIRKY loop edit <loopId> --flow-queries=false`. It needs a runtime that advertises
 `loops.flow-queries.v1`.

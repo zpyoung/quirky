@@ -462,6 +462,21 @@ describe('adaptive objectives', () => {
     expect(store.updateLoop('a', { pauseReason: null }).pauseReason).toBeNull()
   })
 
+  it('keeps flow queries and their baseline where an older build can still read the row', () => {
+    const asking = { ...CONFIG, flowQueries: true }
+    expect(store.insertLoop(loopInput('a', { config: asking }))).toMatchObject({
+      config: asking,
+      flowBaseline: null
+    })
+    store.updateLoop('a', { flowBaseline: 'c'.repeat(40) })
+    const row = database.connection().prepare('SELECT config_json FROM loops').get()
+    expect(JSON.stringify(row)).not.toContain('flowQueries')
+    expect(store.updateLoop('a', { state: 'paused' })).toMatchObject({ config: asking })
+    const off = store.updateLoop('a', { config: { ...CONFIG, flowQueries: false } })
+    expect(off).toMatchObject({ flowBaseline: 'c'.repeat(40) })
+    expect(off.config).toEqual(CONFIG)
+  })
+
   it('numbers each new objective, never reuses a number, and keeps earlier observations', () => {
     store.insertLoop(loopInput('a', { config }))
     store.recordObservations('a', [observation(1)])
@@ -504,7 +519,12 @@ describe('adaptive objectives', () => {
       const upgraded = new LoopDatabase(directory)
       const row = new LoopStore(upgraded).getLoop('old')
       upgraded.close()
-      expect(row).toMatchObject({ config: CONFIG, iterationsCompleted: 4, objective: null })
+      expect(row).toMatchObject({
+        config: CONFIG,
+        iterationsCompleted: 4,
+        objective: null,
+        flowBaseline: null
+      })
     } finally {
       rmSync(directory, { recursive: true })
     }

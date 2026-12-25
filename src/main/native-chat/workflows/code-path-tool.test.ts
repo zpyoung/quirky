@@ -1,14 +1,15 @@
 import { expect, it } from 'vitest'
 import brainstorm from '../../../../plugins/brainstorm/quirky-plugin.json' with { type: 'json' }
 import examples from '../../../../plugins/code-intelligence/src/contracts/flow-query-examples.json' with { type: 'json' }
+import { APP_WORKSPACE } from '../../../../plugins/code-intelligence/src/fixtures/flow-workspace'
 import { indexedAnalyzer } from '../../flow-queries/indexed-analyzer.test-fixture'
 import { CODE_PATH_TOOL, readCodePath } from './code-path-tool'
 
 const [{ input: example }] = examples.examples
 const question = { ask: 'trace_flow', start: example.start }
 
-async function setup() {
-  const analyzer = indexedAnalyzer(examples.workspace)
+async function setup(files: Record<string, string> = examples.workspace) {
+  const analyzer = indexedAnalyzer(files)
   await analyzer.refresh()
   const read = (input: unknown, workspaceId = 'w1') =>
     readCodePath({ input, workspaceId }, analyzer.plugins)
@@ -24,6 +25,18 @@ it('gives a planning chat the answer and citations of the project tool', async (
   expect(answer).toMatchObject({ status: 'ok', text: value.text, citations: value.citations })
   expect(value.citations.length).toBeGreaterThan(1)
   expect(Buffer.byteLength(value.text)).toBeLessThanOrEqual(3000)
+})
+
+it('says how to go on in the project tool where a short answer stopped', async () => {
+  const { read, call } = await setup(APP_WORKSPACE)
+  const { question: asked, cursor, shown } = Object(await read({ ...question, maxBytes: 1024 }))
+  const { ask, ...input } = asked
+  const whole = Object(await call(ask, input)).value.steps
+  expect(shown).toBeLessThan(whole.length)
+  expect(await call(ask, { ...input, cursor })).toMatchObject({
+    ok: true,
+    value: { steps: whole.slice(shown) }
+  })
 })
 
 it('answers for the workspace of the chat only, and takes no command', async () => {

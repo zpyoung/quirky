@@ -66,15 +66,15 @@ export async function deliverIterationPrompt(args: {
   const { deps, ctx, item, pane, signal } = args
   const { loop } = ctx
   const now = (): number => deps.now?.() ?? Date.now()
+  let baseline = loop.flowBaseline
   for (;;) {
     ctx.before = ctx.targets ? await deps.tools.snapshotTree(ctx.targets.workspace) : null
+    if (loop.config.flowQueries && baseline === null && ctx.before?.headSha) {
+      baseline = ctx.before.headSha
+      deps.store.updateLoop(loop.id, { flowBaseline: baseline })
+    }
     const codePaths = loop.config.flowQueries
-      ? await deps.flowQueries?.({
-          loop,
-          workspace: ctx.targets?.workspace ?? null,
-          before: ctx.before,
-          signal
-        })
+      ? await deps.flowQueries?.({ loop, baseline, signal })
       : undefined
     if (codePaths !== undefined && (signal.aborted || args.stopped())) {
       return { kind: 'aborted' }

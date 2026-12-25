@@ -58,20 +58,17 @@ const worker: Dispatch = {
   depsOrchestrationIds: []
 }
 
+const enrollment = {
+  watcherId: 'watcher-1',
+  repoId: 'r1',
+  worktreeId: 'w1',
+  workspacePath: '/workspace'
+}
+
 function binding(flowQueries?: boolean): Binding {
   return {
-    contract: {
-      objectiveText: 'Save better',
-      tier: 'standard',
-      landingBar: 'files-on-disk',
-      maxConcurrency: 1,
-      workspaceKind: 'git',
-      writeTerritory: ['**'],
-      roleAgents: {},
-      sitterOverrides: {},
-      ...(flowQueries === undefined ? {} : { flowQueries })
-    },
-    enrollment: { watcherId: 'watcher-1', repoId: 'r1', worktreeId: 'w1' }
+    contract: { workspaceKind: 'git', ...(flowQueries === undefined ? {} : { flowQueries }) },
+    enrollment
   }
 }
 
@@ -122,6 +119,31 @@ it('gives a reviewer the same comparison as the project tool, from the first lan
   expect(await specFor(reviewer, { from: { ...store, listDispatches: () => [] } })).toContain(
     'no earlier version'
   )
+})
+
+it.each([
+  ['a folder workspace', 'folder:f1', 'folder:f1'],
+  ['a folder project', null, 'worktree:r1::/workspace']
+])('compares the saved indexes of %s, which has no commits', async (_name, worktreeId, id) => {
+  const analyzer = indexedAnalyzer(CANDIDATE, {
+    kind: worktreeId ? 'folder' : 'git',
+    workspaceId: id
+  })
+  const content = BASELINE['src/save.ts']
+  await analyzer.refresh({ overlays: [{ relativePath: 'src/save.ts', version: '1', content }] })
+  await analyzer.refresh()
+  const spec = await withFlowQueries(
+    'Do the work.',
+    reviewer,
+    {
+      contract: { workspaceKind: 'folder', flowQueries: true },
+      enrollment: { ...enrollment, worktreeId }
+    },
+    store,
+    async () => analyzer.plugins
+  )
+  expect(spec).toContain('guard_inverted: src/save.ts save')
+  expect(spec).not.toContain('since commit')
 })
 
 it('gives a plan reviewer what depends on the files the plan names', async () => {
