@@ -56,9 +56,9 @@ function storeListProblems(sources, manifests, stores) {
 
 /**
  * Finds code that reaches into a plugin instead of asking it: an import of its source from anywhere
- * else, or a read of its private store. Integration tests outside `plugins/`
- * and benchmarks in `config/experiments` may do both. Also finds
- * plugins and examples that import the host's source instead of the SDK.
+ * else, or a read of its private store. Integration tests outside `plugins/` and benchmarks in
+ * `config/experiments` may do both. Also finds plugins and examples that import the host's source
+ * instead of the SDK.
  */
 export function assessPluginPrivateAccess(
   sources,
