@@ -79,6 +79,7 @@ import { repositoryQuery, repositoryResult } from './repository-reviews'
 import { projectCatalog, projectScope } from './project-catalog'
 import {
   documentSchema,
+  jobCheckpointParams,
   jobSchema,
   jobSignalParams,
   jobSignalResult,
@@ -103,12 +104,6 @@ export const writeBatch = z
   .min(1)
   .max(100)
 const idempotency = { operationId: workflowKey }
-const checkpoint = z.strictObject({
-  lease,
-  checkpoint: z.json(),
-  status: z.enum(['queued', 'done', 'paused']),
-  dueAt: revision.optional()
-})
 export const completionSchema = z.strictObject({
   eventId: workflowKey,
   session: workflowKey,
@@ -450,7 +445,7 @@ export const workflowMethods = [
     z.strictObject({ lease }),
     z.strictObject({ expiresAt: revision })
   ),
-  method('jobs.checkpoint', 'jobs:own', true, checkpoint, jobSchema),
+  method('jobs.checkpoint', 'jobs:own', true, jobCheckpointParams, jobSchema),
   method('jobs.cancel', 'jobs:own', true, z.strictObject({ jobId: z.uuid() }), jobSchema),
   method('jobs.wait', 'jobs:own', true, jobWaitParams, jobWaitResult),
   method('jobs.signal', 'jobs:own', true, jobSignalParams, jobSignalResult),
