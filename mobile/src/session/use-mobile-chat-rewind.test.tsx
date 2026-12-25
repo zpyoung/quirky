@@ -1,6 +1,7 @@
 import { act } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { AgentJournalRenderItem } from '../../../src/shared/agent-session-journal-types'
+import { formatScreenContextEnvelope } from '../../../src/shared/avatar/avatar-envelopes'
 import { EMPTY_STRUCTURED_AGENT_SESSION } from '../../../src/shared/structured-agent-session-reducer'
 import {
   editMobileNativeChatDraft,
@@ -75,6 +76,29 @@ describe('edit and resend from phone history', () => {
     expect(view.current.draft).toBe('Keep this draft\n\nOriginal prompt')
     expect(reportError).toHaveBeenCalledWith(expect.stringContaining('could not be confirmed'))
     expect(refresh).toHaveBeenCalledOnce()
+  })
+
+  it('gives an avatar message back without the screen context it was sent with', async () => {
+    const context = formatScreenContextEnvelope({
+      windowId: 'mobile',
+      label: 'Folder workspace',
+      view: 'terminal',
+      worktreeId: 'folder-1',
+      hostId: 'remote-host',
+      tab: null,
+      file: null
+    })
+    const sent = items.map((item): AgentJournalRenderItem => ({
+      ...item,
+      body: {
+        kind: 'message',
+        role: 'user',
+        blocks: [{ type: 'text', text: `${context}\nOriginal prompt` }]
+      }
+    }))
+    const view = await mount({ items: sent, state: { ...initial, items: sent } })
+    await act(async () => view.current.action?.run('message'))
+    expect(view.current.draft).toBe('Original prompt')
   })
 
   it('never rewinds a replacement chat or asks an older host to rewind', async () => {

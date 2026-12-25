@@ -17805,6 +17805,7 @@
         "attachmentUnreadable": "无法读取此消息中的附件，因此消息未发送。",
         "emptyMessage": "此消息为空，因此未发送。",
         "commandUnavailable": "此命令在 {{agent}} 聊天中不可用，因此未发送。",
+        "commandRunsAlone": "{{agent}} 聊天无法以消息形式运行此命令，因此未发送。请改为单独运行 /{{command}}。",
         "queueFull": "等待智能体处理的消息过多，因此此消息未发送。",
         "writeFailed": "Quirky 无法将此消息交给智能体，因此消息未发送。",
         "cancelled": "此消息在智能体开始处理前已撤回。",

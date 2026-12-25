@@ -207,6 +207,11 @@ export class MercuryChat {
   async fence(reason: string): Promise<void> {
     await this.flush()
     await this.saving
+    this.end(reason)
+  }
+
+  /** Stops this chat for good without a last save, once its record is no longer its own. */
+  end(reason: string): void {
     this.fenced = reason
     this.markUnavailable(reason)
   }
