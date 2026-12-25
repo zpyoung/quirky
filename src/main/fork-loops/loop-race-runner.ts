@@ -27,7 +27,7 @@ import {
 } from './loop-race-start'
 import { branchesOf, contentsKey } from './loop-race-tree'
 import { RaceWorkerRun, type RaceParent, type RaceWorkerDeps } from './loop-race-worker'
-import type { OpenedRaceWorkspace, RaceWorkspaces } from './loop-race-workspaces'
+import { endingAfter, type OpenedRaceWorkspace, type RaceWorkspaces } from './loop-race-workspaces'
 
 const MINUTE_MS = 60_000
 
@@ -169,26 +169,30 @@ export class RaceRun {
     const workers = store
       .workers(race.id)
       .filter(({ wave, state }) => wave === race.wave && state === 'reserved')
-    const ended = await Promise.allSettled(
-      workers.map((worker) =>
+    // all of them first, so nothing that fails here leaves another one already running
+    const origin = this.checkpoint(start.checkpoint)
+    const runs = workers.map(
+      (worker) =>
         new RaceWorkerRun(
           this.deps,
           {
             loop,
             race,
             start,
-            origin: this.checkpoint(start.checkpoint),
+            origin,
             parent: this.parentOf(race, worker.parentSeq ?? start.checkpoint),
             signal: this.signal
           },
           worker
         )
-          .run()
-          .catch((error: unknown) => {
-            // the host itself failed, so the others can't be trusted to be stored either
-            this.failing.abort()
-            throw error
-          })
+    )
+    const ended = await Promise.allSettled(
+      runs.map((run) =>
+        run.run().catch((error: unknown) => {
+          // the host itself failed, so the others can't be trusted to be stored either
+          this.failing.abort()
+          throw error
+        })
       )
     )
     const failure = ended.find((result) => result.status === 'rejected')
@@ -370,10 +374,7 @@ export class RaceRun {
     if (timeLeft !== null && timeLeft <= 0) {
       return { failed: 'the race ran out of time' }
     }
-    const signal =
-      timeLeft === null
-        ? this.signal
-        : AbortSignal.any([this.signal, AbortSignal.timeout(timeLeft)])
+    const signal = timeLeft === null ? this.signal : endingAfter(timeLeft, this.signal)
     const openedAt = now()
     const opened = await workspaces.open({
       raceId: race.id,

@@ -43,6 +43,7 @@ export function raceView(
   return {
     id: race.id,
     loopId: race.loopId,
+    revision: race.revision,
     state: race.state,
     reason: race.reason,
     purpose: race.purpose,

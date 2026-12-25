@@ -20,7 +20,7 @@ import {
 import type { RaceSession, RaceSessions } from './loop-race-sessions'
 import type { LoopRaceStore } from './loop-race-store'
 import { changesSinceStart, raceContents, treeWithoutLoopFiles } from './loop-race-tree'
-import type { OpenedRaceWorkspace, RaceWorkspaces } from './loop-race-workspaces'
+import { endingAfter, type OpenedRaceWorkspace, type RaceWorkspaces } from './loop-race-workspaces'
 import { observeWithinLimit } from './loop-turn-limit'
 import { workspaceInput } from './loop-workspace-input'
 
@@ -97,7 +97,7 @@ export class RaceWorkerRun {
       outputs: parent.outputs,
       head: start.head,
       setup: start.setup,
-      signal: AbortSignal.any([signal, AbortSignal.timeout(Math.max(1, this.timeLeftMs()))])
+      signal: endingAfter(this.timeLeftMs(), signal)
     })
     if (!opened.ok) {
       const isOverdue = this.timeLeftMs() <= 0

@@ -97,6 +97,8 @@ export type RaceWorkerView = {
 export type LoopRaceView = {
   id: string
   loopId: string
+  /** Rises with every change; an answer names the one it was given for. */
+  revision: number
   state: RaceState
   reason: string | null
   purpose: RacePurpose

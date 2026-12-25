@@ -55,6 +55,14 @@ const SETUP_TEXT: Record<RaceSetupOutcome, string> = {
   off: 'was skipped'
 }
 
+const TIMER_LIMIT_MS = 2 ** 31 - 1
+
+/** `signal`, or `ms` from now, whichever comes first. */
+export function endingAfter(ms: number, signal: AbortSignal): AbortSignal {
+  const delay = Math.min(TIMER_LIMIT_MS, Math.max(1, Math.round(ms)))
+  return AbortSignal.any([signal, AbortSignal.timeout(delay)])
+}
+
 /** The worktrees of races, each a fresh copy of one saved state and stored before it is made. */
 export class RaceWorkspaces {
   constructor(private readonly deps: RaceWorkspacesDeps) {}
