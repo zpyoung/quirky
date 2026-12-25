@@ -334,6 +334,28 @@ async function implementedFor(members: Members) {
   }
 }
 
+it('no longer names a workspace that has left when the owner is asked about the review', async () => {
+  const f = await implementedFor(TWO)
+  await f.failAtB('web')
+  await f.advance(f.runId, 'review')
+  f.ws.removeMember('ws_1', 'web')
+  for (const reviewer of ['one', 'two']) {
+    await f.engine.recordReviewerVerdict(project, {
+      runId: f.runId,
+      stageId: 'review',
+      bySessionId: `tool:${reviewer}`,
+      status: 'fail',
+      findingKeys: ['goal-is-wrong'],
+      summary: 'The goal is wrong.'
+    })
+  }
+
+  expect(f.cards(f.runId)).toMatchObject([{ kind: 'round-cap' }])
+  expect(f.cards(f.runId)[0]).not.toHaveProperty('covers')
+  expect(f.lastBody()).not.toContain('no longer passes')
+  f.db.close()
+})
+
 it('leaves a requirement unverified while a workspace that joined later was never checked', async () => {
   const f = await implementedFor(WORKTREE)
   const get = f.scope.get.bind(f.scope)

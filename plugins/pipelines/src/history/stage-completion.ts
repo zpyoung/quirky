@@ -31,6 +31,11 @@ function lastCheckResults<R extends GateResultKey>(
   )
 }
 
+/** Says nothing of this workspace but does of others: the engine drops one that has left. */
+export function lacksProof(applicability: Readonly<Record<string, unknown>>, memberKey: string) {
+  return Object.keys(applicability).length > 0 && !applicability[memberKey]
+}
+
 /**
  * The result each workspace stands on now: the one the engine judged last, or for a run that saved
  * none, its last repeated check or else the stage's own.
@@ -47,10 +52,9 @@ export function standingCheckResults<R extends GateResultKey & ResultOwner>(stat
   const standing = new Map(
     lastCheckResults(state.gateResults, state.rechecks).map((result) => [keyOf(result), result])
   )
-  const saved = Object.values(state.applicability ?? {})
-  // the engine drops its proof of a workspace that has left.
-  const isUnproven = ({ memberKey }: R) => saved.length > 0 && !state.applicability?.[memberKey]
-  for (const { result: place } of [...(state.rechecks ?? []), ...saved]) {
+  const { applicability = {} } = state
+  const isUnproven = ({ memberKey }: R) => lacksProof(applicability, memberKey)
+  for (const { result: place } of [...(state.rechecks ?? []), ...Object.values(applicability)]) {
     const result = place === undefined ? undefined : state.gateResults[place]
     if (result && isUnproven(result)) {
       standing.delete(keyOf(result))
