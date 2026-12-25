@@ -331,7 +331,7 @@ describe('editing the goal of a loop', () => {
     try {
       const onSaveNewer = renderForm(loop)
       type('What is judged', 'A legend')
-      expect(screen.getByText(/Quirky can't remove secrets from it/)).toBeInTheDocument()
+      expect(screen.getByText(/Quirky can't remove secrets from a picture/)).toBeInTheDocument()
       save()
       expect(onSaveNewer.mock.calls[0][0]).toHaveProperty(
         'adaptive.objective.signals.0.probe.rubric.artifacts',

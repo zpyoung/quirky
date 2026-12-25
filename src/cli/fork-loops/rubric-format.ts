@@ -7,7 +7,8 @@ import {
   type LoopRubricArtifactView,
   type LoopRubricJudgmentView,
   type LoopVersionComparisonView,
-  type RubricReasonCode
+  type RubricReasonCode,
+  type UnusableReason
 } from '../../shared/fork-loops/loop-rubric-judgment'
 import type { PairwisePreference } from '../../shared/fork-loops/rubric-pairwise'
 
@@ -32,18 +33,30 @@ function artifactName({ kind, path }: Pick<LoopRubricArtifactView, 'kind' | 'pat
   return path ?? ARTIFACT_TEXT[kind]
 }
 
+const UNUSABLE_TEXT: Record<UnusableReason, string | null> = {
+  'not-a-picture': 'not a PNG, JPEG or WebP picture',
+  other: null,
+  'too-large': 'too large',
+  unreadable: 'damaged or unreadable'
+}
+
 function formatCriterion(
   criterion: LoopRubricJudgmentView['criteria'][number],
   artifacts: readonly LoopRubricArtifactView[]
 ): string[] {
   const { name, status, role, score, rationale, evidence } = criterion
   const read = artifacts.filter(({ id }) => evidence.includes(id)).map(artifactName)
-  const missing = missingArtifacts(criterion, artifacts).map(artifactName)
+  const { absent, unusable } = missingArtifacts(criterion, artifacts)
+  const ofNoUse = unusable.map((artifact) => {
+    const reason = UNUSABLE_TEXT[artifact.reason]
+    return `${artifactName(artifact)}${reason ? ` (${reason})` : ''}`
+  })
   return [
     `    ${status}  ${name}${role === 'scored' && score !== null ? `  score ${score}` : ''}`,
     ...(rationale ? [`      ${rationale}`] : []),
     ...(read.length > 0 ? [`      Read: ${read.join(', ')}`] : []),
-    ...(missing.length > 0 ? [`      Missing: ${missing.join(', ')}`] : [])
+    ...(absent.length > 0 ? [`      Missing: ${absent.map(artifactName).join(', ')}`] : []),
+    ...(ofNoUse.length > 0 ? [`      Could not be used: ${ofNoUse.join(', ')}`] : [])
   ]
 }
 
@@ -97,7 +110,7 @@ export function formatRubricJudgment(
   adaptive: AdaptiveLoopConfig | undefined
 ): string[] {
   const { outcome, reasons, criteria, artifacts, assessor, calls, comparison } = judgment
-  const { rubricRevision, promptVersion } = judgment
+  const { rubricRevision, promptVersion, missedPictures } = judgment
   const because = reasons.map((reason) => {
     const { code, name } = rubricReason(reason, judgment, adaptive)
     return REASON_TEXT[code](name)
@@ -105,6 +118,9 @@ export function formatRubricJudgment(
   return [
     `  Rubric: ${outcome}`,
     ...(because.length > 0 ? [`    Because: ${because.join('; ')}`] : []),
+    ...(missedPictures
+      ? ['    An answer was dropped, because the judge did not get to see every picture']
+      : []),
     ...criteria.flatMap((criterion) => formatCriterion(criterion, artifacts)),
     ...(comparison ? formatComparison(comparison) : []),
     `    Judged by ${assessor.model ?? assessor.binary}, rubric version ${rubricRevision}${promptVersion === undefined ? '' : `, judge prompt version ${promptVersion}`}: ${formatCalls(calls)}`

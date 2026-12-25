@@ -40,7 +40,13 @@ function errorText(
   if (errors.has('rubricTooLarge')) {
     return translate(
       'fork.loops.adaptive.rubric.tooLarge',
-      'This rubric is too large. It can hold 20 criteria, 16 pieces of evidence and 32 KB of text.'
+      'This rubric is too large. It can hold 20 criteria, 16 pieces of evidence and 32 KB of text, with 200 characters for each name and 1,000 for each score.'
+    )
+  }
+  if (errors.has('rubricPath')) {
+    return translate(
+      'fork.loops.adaptive.rubric.pathOutside',
+      'A file path starts at the workspace folder, for example docs/page.png.'
     )
   }
   if (errors.has('rubric')) {

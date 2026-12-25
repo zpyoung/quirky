@@ -241,8 +241,24 @@ describe('a rubric made in the form', () => {
       }
     })
     expect(errorOf(long)).toEqual({ error: 'rubricTooLarge' })
+    const wordy = filled('a', [file('file', 'docs/report.md')])
+    expect(errorOf([{ ...wordy, name: 'x'.repeat(201) }])).toEqual({ error: 'rubricTooLarge' })
     expect(errorOf([newRubricCriterion()])).toEqual({ error: 'rubric' })
   })
+
+  it.each(['/Users/me/page.png', './page.png', '../page.png'])(
+    'says that %s is no path in the workspace, once something is typed',
+    (path) => {
+      const errorOf = (typed: string) =>
+        rubricFromDraft(
+          rubricDraftOfCriteria([filled('a', [file('file', typed)])]),
+          undefined,
+          false
+        )
+      expect(errorOf(path)).toEqual({ error: 'rubricPath' })
+      expect(errorOf(' ')).toEqual({ error: 'rubric' })
+    }
+  )
 })
 
 describe('the scores of a criterion', () => {

@@ -174,3 +174,18 @@ it('shows everything a rubric file says, and lets go of a file no criterion need
     artifacts: stored.artifacts.slice(0, 2)
   })
 })
+
+it('says how a path is written when one points outside the workspace', () => {
+  const { container } = render(<Form />)
+  press(container, 'Add criterion')
+  type(container, 'What is judged', 'The page')
+  type(container, 'What a pass looks like', 'The total is shown.')
+  type(container, 'What a failure looks like', 'The total is missing.')
+  choose(container, 'Judged from', 'A screenshot')
+  const error = 'A file path starts at the workspace folder, for example docs/page.png.'
+  type(container, 'File path in the workspace', '/Users/me/page.png')
+  expect(screen.getByText(error)).toBeInTheDocument()
+  type(container, 'File path in the workspace', 'docs/page.png')
+  expect(screen.queryByText(error)).not.toBeInTheDocument()
+  expect(lastBuilt().rubric.criteria).toHaveLength(1)
+})

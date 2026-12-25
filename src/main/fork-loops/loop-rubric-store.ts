@@ -13,7 +13,11 @@ import { structuralValuesEqualIgnoringUndefined } from '../../shared/structural-
 import { writeLoopRecords, type LoopRecordsDatabase } from './loop-database-write'
 import type { CollectedRubricArtifact } from './loop-rubric-artifacts'
 import { RUBRIC_PROMPT_VERSION } from './loop-rubric-prompt'
-import { RUBRIC_ASSESSOR_MODEL, type RubricCallResult } from './loop-rubric-runner'
+import {
+  RUBRIC_ASSESSOR_MODEL,
+  RUBRIC_PICTURES_MISSED,
+  type RubricCallResult
+} from './loop-rubric-runner'
 
 export type RubricCallPurpose = 'absolute' | 'pairwise-forward' | 'pairwise-reversed'
 
@@ -68,7 +72,7 @@ export type StoredRubricCall = {
 
 export type RubricJudgmentDraft = Omit<
   LoopRubricJudgmentView,
-  'id' | 'at' | 'calls' | 'promptVersion'
+  'id' | 'at' | 'calls' | 'missedPictures' | 'promptVersion'
 > & {
   callIds: string[]
 }
@@ -350,6 +354,9 @@ export class LoopRubricStore {
         at: row.created_at,
         ...view,
         ...promptVersionOf(callIds, calls),
+        ...(callIds.some((id) => calls.get(id)?.failure === RUBRIC_PICTURES_MISSED)
+          ? { missedPictures: true }
+          : {}),
         calls: costOf(callIds, calls)
       })
       views.set(at, list)

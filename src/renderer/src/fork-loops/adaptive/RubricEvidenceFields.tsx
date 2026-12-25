@@ -51,7 +51,7 @@ export function RubricPathField({
         <p className="text-xs text-muted-foreground">
           {translate(
             'fork.loops.adaptive.rubric.screenshotHint',
-            "PNG, JPEG or WebP, up to 3 MB. The picture goes to the judge as it is: Quirky can't remove secrets from it."
+            "PNG, JPEG or WebP, up to 3 MB. Quirky can't remove secrets from a picture. The judge may get a large one made smaller, which can blur small text."
           )}
         </p>
       )}

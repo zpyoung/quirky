@@ -311,6 +311,7 @@ describe('a screenshot', () => {
     expect((await assessor.assess(args({ rubric }))).value.kind).toBe('fail')
     const [judgment] = assessor.judgments('loop-1').get('1.0') ?? []
     expect(judgment?.artifacts).toMatchObject([{ id: 'screen', path: 'shots/screen.png' }])
+    expect(judgment).not.toHaveProperty('missedPictures')
     const rows = ['loop_rubric_calls', 'loop_rubric_judgments'].map((table) =>
       JSON.stringify(h.database.connection().prepare(`SELECT * FROM ${table}`).all())
     )
@@ -352,7 +353,7 @@ describe('a screenshot', () => {
       value: { kind: 'unknown', reason: 'person_needed:assessor-missed-pictures' }
     })
     expect(assessor.judgments('loop-1').get('1.0')).toMatchObject([
-      { outcome: 'unknown', calls: { count: 3 } }
+      { outcome: 'unknown', missedPictures: true, calls: { count: 3 } }
     ])
   })
 })

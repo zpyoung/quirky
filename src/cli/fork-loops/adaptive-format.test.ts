@@ -266,7 +266,10 @@ describe('loop iterations', () => {
           status: 'fail',
           reason: null,
           disagreement: false,
-          missingEvidence: [{ kind: 'test-report', code: 'not_found' }],
+          missingEvidence: [
+            { kind: 'test-report', code: 'not_found' },
+            { kind: 'screenshot', code: 'too_large' }
+          ],
           score: 0,
           rationale: 'Nothing calls the parser with an empty file.',
           evidence: ['report-1']
@@ -285,10 +288,12 @@ describe('loop iterations', () => {
         }
       ],
       artifacts: [
-        { id: 'report-1', kind: 'text', digest: 'a', unavailable: null, path: 'docs/report.md' }
+        { id: 'report-1', kind: 'text', digest: 'a', unavailable: null, path: 'docs/report.md' },
+        { id: 'page', kind: 'screenshot', digest: null, unavailable: 'too_large', path: 'page.png' }
       ],
       assessor: { binary: 'claude', model: null },
       promptVersion: 3,
+      missedPictures: true,
       calls: { count: 1, costUsd: 0.004, unmeasured: 0 }
     }
     const text = formatLoopIterations(
@@ -300,7 +305,9 @@ describe('loop iterations', () => {
     expect(text).toContain('pass  Reads well  score 3')
     expect(text).toContain('Nothing calls the parser with an empty file.')
     expect(text).toContain('Read: docs/report.md')
-    expect(text).toContain('Missing: output of the checks')
+    expect(text).toContain('Missing: output of the checks\n')
+    expect(text).toContain('Could not be used: page.png (too large)')
+    expect(text).toContain('the judge did not get to see every picture')
     expect(text).toContain(
       'Judged by claude, rubric version 2, judge prompt version 3: 1 model call'
     )

@@ -91,6 +91,7 @@ export type AdaptiveFieldError =
   | 'recoverySamples'
   | 'rubric'
   | 'rubricChecks'
+  | 'rubricPath'
   | 'rubricTooLarge'
   | 'finalCheckCostUsd'
   | 'finalCheckMinutes'

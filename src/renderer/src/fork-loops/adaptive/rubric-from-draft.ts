@@ -1,3 +1,4 @@
+import { snapshotRelativePath } from '../../../../shared/plugins/execution-snapshots'
 import {
   LOOP_RUBRIC_TOO_LARGE,
   LoopRubricSchema,
@@ -112,12 +113,19 @@ function changedRubric(
   }
 }
 
+function leavesWorkspace({ criteria, extraEvidence }: CriteriaRubricDraft): boolean {
+  return [...criteria.flatMap(({ evidence }) => evidence), ...extraEvidence].some(
+    ({ source, path }) =>
+      hasPath(source) && path.trim() !== '' && !snapshotRelativePath.safeParse(path.trim()).success
+  )
+}
+
 /** A changed rubric is a new revision; an unchanged one stays the same, so its judgments count. */
 export function rubricFromDraft(
   draft: RubricDraft,
   stored: LoopRubric | undefined,
   comparesVersions: boolean
-): { rubric?: LoopRubric } | { error: 'rubric' | 'rubricTooLarge' } {
+): { rubric?: LoopRubric } | { error: 'rubric' | 'rubricPath' | 'rubricTooLarge' } {
   if (draft.kind === 'none') {
     return {}
   }
@@ -129,10 +137,11 @@ export function rubricFromDraft(
   if (parsed.success) {
     return { rubric: parsed.data }
   }
+  if (leavesWorkspace(draft)) {
+    return { error: 'rubricPath' }
+  }
   const isTooLarge = parsed.error.issues.some(
-    ({ code, message, path }) =>
-      message === LOOP_RUBRIC_TOO_LARGE ||
-      (code === 'too_big' && (path.at(-1) === 'artifacts' || path.at(-1) === 'criteria'))
+    ({ code, message }) => message === LOOP_RUBRIC_TOO_LARGE || code === 'too_big'
   )
   return { error: isTooLarge ? 'rubricTooLarge' : 'rubric' }
 }

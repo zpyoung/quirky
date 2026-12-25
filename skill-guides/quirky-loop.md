@@ -109,11 +109,12 @@ reads every artifact of the kinds in its `evidence`, or only those it lists in `
 `maxSamples` is 1 or 3. The app's form can make and edit all of this too.
 
 A screenshot is a PNG, JPEG or WebP file in the workspace that the work leaves there: at most 4 for
-each rubric, 3 MB each, 6 MB together and 8,000 pixels a side. It goes to the reviewer model as it
-is, so it must show no secrets. A comparison reads the ones Git keeps, so don't ignore them. A
-missing screenshot counts as not judged, and the agent is told its path. One that is damaged or too
-large, or that the reviewer didn't see, pauses the loop for a person. A screenshot can be old or
-staged, so check what matters with a command as well.
+each rubric, 3 MB each, 6 MB together and 8,000 pixels a side. It goes to the reviewer model, so it
+must show no secrets. A large one, such as over 2,000 pixels a side, reaches it smaller, so keep the
+text in it readable. A comparison reads the ones Git keeps, so don't ignore them. A missing
+screenshot counts as not judged, and the agent is told its path. One that is damaged or too large,
+or that the reviewer didn't see, pauses the loop for a person. A screenshot can be old or staged, so
+check what matters with a command as well.
 
 ```json
 {
