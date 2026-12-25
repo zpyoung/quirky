@@ -44,7 +44,7 @@ import { NeedsYouEmptyState, isNeedsYouViewEmpty } from './workspace-views/Needs
 import { ALL_WORKSPACE_VIEW_ID } from '../../../../shared/workspace-view/workspace-view-ui'
 import { revertWindowView, switchWorkspaceView } from './workspace-views/workspace-view-actions'
 import { handleWorkspaceViewEscape } from './workspace-views/workspace-view-escape'
-import { useInheritedTagIndex } from './worktree-tags/inherited-tag-index'
+import { useInheritedTagIndex } from './worktree-tags/use-inherited-tag-index'
 import { countFilterLineRows } from './workspace-views/filter-line-counts'
 import { WorktreeBulkBar } from './worktree-list/bulk/WorktreeBulkBar'
 import { buildWorktreeManualOrderCatalog } from './worktree-manual-order-catalog'

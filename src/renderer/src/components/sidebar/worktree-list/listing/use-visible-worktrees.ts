@@ -21,7 +21,7 @@ import {
 } from '../../visible-worktree-activity-inputs'
 import type { SortBy } from '../../../../../../shared/sidebar-list/smart-sort'
 import type { SidebarWorktreeFilters } from './use-filters'
-import { useInheritedTagIndex } from '../../worktree-tags/inherited-tag-index'
+import { useInheritedTagIndex } from '../../worktree-tags/use-inherited-tag-index'
 import { useReusedArrayIdentity } from './use-reused-array-identity'
 import { useSleepingSweepRetention } from './use-sleeping-sweep-retention'
 

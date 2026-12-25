@@ -36,7 +36,7 @@ import type { HostSectionRow } from '../../../../../../shared/sidebar-list/host-
 import type { Worktree } from '../../../../../../shared/worktree/types'
 import { getWorktreeHostIdentity } from '../../../../../../shared/worktree/host-qualified-identity'
 import { sidebarWorkspaceRowFilters } from '../../sidebar-filter-actions'
-import { useInheritedTagIndex } from '../../worktree-tags/inherited-tag-index'
+import { useInheritedTagIndex } from '../../worktree-tags/use-inherited-tag-index'
 import type { SidebarListModel, SidebarListModelArgs } from './sidebar-list-model'
 import { selectPendingWorktreeCreationKeys } from './pending-worktree-creation-keys'
 import { collectRenderedSidebarRowKeys } from './rendered-row-keys'

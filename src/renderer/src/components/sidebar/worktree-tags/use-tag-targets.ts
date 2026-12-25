@@ -7,7 +7,7 @@ import type { Repo } from '../../../../../shared/repo-types'
 import type { InheritedTag } from '../../../../../shared/worktree-tags/inherited-tags'
 import type { WorktreeTagMutation } from '../../../../../shared/worktree-tags/worktree-tag-types'
 import type { Worktree } from '../../../../../shared/worktree/types'
-import { useInheritedTagIndex } from './inherited-tag-index'
+import { useInheritedTagIndex } from './use-inherited-tag-index'
 import { selectProjectCheckouts } from './project-checkouts'
 import {
   assignProjectGroupTags,
