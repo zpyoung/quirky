@@ -2,9 +2,9 @@
 
 A separate, experimental agent for trying work that survives a killed worker, a crash or a restart.
 
-**It calls no AI model.** Its answers are fixed practice text, it asks for no sign-in, and its edits
-only touch a file in its own session folder. Every chat says so in its first line. Use it to try the
-recovery, not to get work done. As for any other chat, Quirky itself can ask the agent you chose
+**It calls no AI model unless you approve one.** Until then its answers are fixed practice text and it asks
+for no sign-in. Its edits only touch a file in its own session folder. Every chat says which it is in its first
+line. Use it to try the recovery, not to get work done. As for any other chat, Quirky itself can ask the agent you chose
 under Settings to name a chat from its first message. Turn off automatic chat names to stop that.
 
 It is not Pi-Bolt. The two share no program, settings, sessions or approval, and installing or removing
@@ -39,11 +39,43 @@ Stop the worker's process while one of these runs, then send another message. Th
 was, and nothing is sent or edited twice. If the worker died during an edit, nobody can tell whether the
 edit happened. The chat then asks you, and every later edit waits for your answer.
 
+## Use an AI model
+
+A person approves each model on the computer that runs the chats, and gives that computer its own API key:
+
+```sh
+quirky plugin approve-model quirky.pi-durable --model anthropic/<model> --context-window 200000 \
+  --effort low --effort high --daily-limit 5
+quirky plugin models quirky.pi-durable
+quirky plugin remove-model quirky.pi-durable --model anthropic/<model>
+```
+
+The first one asks you to type `yes`, and then asks for the key without showing it. It works for `quirkyd`, and
+for `quirky serve` with no window. The desktop app can't approve models yet.
+
+- **Choosing.** The approved models then show in the chat's model picker, on the desktop, on the phone and for a
+  paired computer. A chat keeps the practice model until you pick another, and Quirky never picks a different
+  one for you.
+- **Cost.** Quirky checks the spending limits before each request, including retries, compaction and work given to a
+  child conversation, and counts each request once. It needs a price: its own list has some models, and
+  `--rates input,output` gives one for the rest. The amount is an estimate, not your provider's bill.
+- **Unattended work.** A model answers messages a person sent. Work that a restart resumes, or that an agent or a
+  script asked for, is refused unless you pass `--allow-unattended` and set a limit.
+- **Keys.** A key is sealed on the computer you typed it on. The agent's program never gets it: Quirky adds it to
+  each request on the way out. Another computer needs its own approval and key.
+- **Not supported.** Subscription sign-ins, and the sign-ins Pi or Pi-Bolt has. Quirky doesn't read those.
+
+A chat says why it could not use a model: no usable key, a model that isn't approved on that computer, a
+subscription, no price, a limit, a key the provider refused, its rate limit, or a lost connection. Each request
+is recorded in `model-requests.jsonl` beside the chat's database: what was chosen, what the provider says
+answered, its limits, price source and amount. It has no message text and no key.
+
 ## What it cannot do
 
 - **Fork or rewind a saved session.** Quirky starts a new saved session from the visible messages, and the
   chat says so.
-- **Choose a model, add images, compact the chat or show token use.** There is no model behind it.
+- **Add images, compact the chat when you ask, or show token use.** With an approved model it compacts a long chat
+  itself.
 - **Go on without its saved session.** If the file is gone, the chat says so and stays readable.
 
 ## Files
