@@ -535,14 +535,14 @@ holds a small workspace with a question for each tool and what every client must
 `npm run measure:queries` records the tool calls and estimated tokens of four consumers that ask the
 same question, beside reading the cited files again.
 
-| Who asks       | How                                                                 |
-| -------------- | ------------------------------------------------------------------- |
-| An agent       | The project tool, through `quirky plugin call` or MCP               |
-| Planning chats | The `code-path` tool of a session, answered by the host             |
-| Heimdall       | `quirky heimdall create objective --flow-queries`                   |
-| Loops          | `quirky loop create --flow-queries`                                 |
-| Pipelines      | The `stage_behavior` tool of a run, through a declared request      |
-| Ownership      | A request for `affected_consumers@1`, once its manifest declares it |
+| Who asks       | How                                                            |
+| -------------- | -------------------------------------------------------------- |
+| An agent       | The project tool, through `quirky plugin call` or MCP          |
+| Planning chats | The `code-path` tool of a session, answered by the host        |
+| Heimdall       | `quirky heimdall create objective --flow-queries`              |
+| Loops          | `quirky loop create --flow-queries`                            |
+| Pipelines      | The `stage_behavior` tool of a run, through a declared request |
+| Ownership      | `ownership_resume` for a question, through a declared request  |
 
 ### Native clients
 
