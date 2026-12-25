@@ -59,7 +59,8 @@ The checklist itself is a row Quirky writes in every chat whose repository lists
 [checks](../../docs/site/content/docs/model/quirky-yaml.mdx#checks), so it stays when `check-plan` is
 off or the chat uses another agent.
 
-`present` changes no files, but it adds a tool to what the model is sent. If another of your extensions has a tool named `present` when the
+`present` changes no files, but it adds a tool to what the model is sent. You choose
+[when it shows a report](#when-to-show-reports). If another of your extensions has a tool named `present` when the
 agent starts on a message, that one stays and this one isn't added. Pi doesn't tell Quirky about a
 tool that is added later: it stays hidden until you turn `present` off and the chat starts again.
 
@@ -68,6 +69,7 @@ run this there:
 
 ```sh
 quirky plugin approve quirky.pi-bolt --extension pi-bolt --module run-summary
+quirky plugin approve quirky.pi-bolt --extension pi-bolt --cards text
 quirky plugin approve quirky.pi-bolt --extension pi-bolt --off
 ```
 
@@ -76,6 +78,34 @@ other version it stays off and the chat says so. **Allow untested versions** (`-
 lets modules that only read run there anyway, and the chat keeps saying that the version is
 untested. Quirky has tested Linux on x64 so far, not macOS, so the modules that make changes don't
 run on a Mac yet: a module that changes something never runs on an untested version, whatever you allow.
+
+### When to show reports
+
+**When to show reports** stands under **Reports** in the same dialog, and is `--cards` on a server:
+
+| Choice                          | What the agent does                                                                        |
+| ------------------------------- | ------------------------------------------------------------------------------------------ |
+| **Text only** (`text`)          | Never gets the `present` tool, so every answer is text.                                    |
+| **When you ask** (`on-request`) | Is told to show a report only when you ask for one. This is what you get until you choose. |
+| **Automatic** (`automatic`)     | May also show one by itself, at most one for each message you send.                        |
+
+Open chats follow a change from the agent's next run on, and you can change it back the same way.
+Reports that are already in a chat stay, and you can still answer one that asks.
+
+Quirky itself makes sure of these:
+
+- In text only there is no tool to call. The same goes for a chat that can't show reports.
+- In automatic, a second report with the same title replaces the first, and any other is refused with
+  a note to answer in text. A report that asks you something is never replaced.
+- A report always comes with its summary as ordinary text, and never answers a permission prompt or
+  holds one back.
+
+The rest is guidance that a model can get wrong: waiting to be asked, keeping short answers, single
+errors and status replies in text, and staying in text when you ask for prose or say that cards are
+hard for you to use. Text only is the choice that doesn't depend on it.
+
+Automatic stays a choice because nothing shows yet that it helps.
+[The comparison](../../docs/reference/cards-and-prose.md) says what was measured and what wasn't.
 
 ### Pinned context
 
@@ -163,7 +193,8 @@ Pi-Bolt's chat view; Quirky's built-in view and the phone don't show it:
 | `/quirky-tools pin <tool>` | Keeps that tool in every task; `unpin` undoes it                            |
 | `/quirky-tools`            | Changes nothing and says what is held back, added and pinned                |
 
-The code tools are those of [`language-tools`](#ask-about-code), when that module is on.
+The code tools are those of [`language-tools`](#ask-about-code), when that module is on. `present` is
+held back by every task but `all`, unless reports are automatic.
 
 The model also gets `quirky_find_tools`. It brings back a tool that is held back, and it adds reads
 that plugins declare and that you granted to the chat's own project or folder. When its words match
@@ -175,8 +206,8 @@ call, so a tool found earlier stops working when you take the grant back. A pinn
 when you grant it again. If a plugin doesn't answer, the chat keeps the tools it had from it.
 
 **This isn't a permission.** A tool that is held back still runs if the model calls it by name.
-Tools you or another extension turned on are never held back, nor are `present` and
-`quirky_recall_output`, and none is replaced: if a name is already taken, the chat says so.
+Tools you or another extension turned on are never held back, nor is `quirky_recall_output`, and
+none is replaced: if a name is already taken, the chat says so.
 
 Pick a task before you start, not in the middle. Measured on the requests themselves, with a local
 stand-in for the model, exploring, verifying and reviewing sent about 28% fewer bytes and editing
