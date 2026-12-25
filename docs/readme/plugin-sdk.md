@@ -1035,18 +1035,33 @@ each time.
   its first line, selects a folder in the explorer, or shows an external item in Finder. It never
   runs anything.
 
-A reference is `{ place, item?, lines? }`. The place `{ kind: "project", path }` means the same path
+A reference is `{ place, item?, lines?, known? }`. The place `{ kind: "project", path }` means the same path
 in whichever checkout of the project has it. Lines are `{ start, end, digest? }`. Leave the digest
 out to learn the one they have now, then store it to find out later whether they changed.
 
-| State         | Meaning                                                                                       |
-| ------------- | --------------------------------------------------------------------------------------------- |
-| `available`   | It is there, and any lines read as they did.                                                  |
-| `changed`     | `lines` differ or are gone, something else `replaced` it, or the path leads `outside`.        |
-| `missing`     | It isn't there. The reason `workspace` means the checkout itself is gone.                     |
-| `ambiguous`   | More than one checkout has it. Pick one of `workspaces` and use its `workspace` place.        |
-| `offline`     | Its disk isn't connected, or didn't answer.                                                   |
-| `unsupported` | It is on another computer, can't be opened here, or is over 1 MiB (`too_large`) with `lines`. |
+An inspection of something that is there also returns `seen`, an opaque note of which item it was,
+and a `revision` digest for a file of up to 1 MiB. Pass `seen` back as `known` and the host compares
+the two. When the item was renamed within its workspace, the answer names the new place in `moved`.
+The host recognizes the item itself, never a similar name or the same contents, and looks through a
+limited number of paths. It answers without `moved` when it isn't certain.
+
+| State         | Meaning                                                                                                                              |
+| ------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
+| `available`   | It is there, any lines read as they did, and it matches any `known`.                                                                 |
+| `changed`     | See the reasons below.                                                                                                               |
+| `missing`     | It isn't there. The reason `workspace` means the checkout itself is gone, and `branch` that another branch or commit is checked out. |
+| `ambiguous`   | More than one checkout has it. Pick one of `workspaces` and use its `workspace` place.                                               |
+| `offline`     | Its disk isn't connected, or didn't answer.                                                                                          |
+| `unsupported` | It is on another computer, can't be opened here, or is over 1 MiB (`too_large`) with `lines`.                                        |
+
+| Reason for `changed` | Meaning                                                                        |
+| -------------------- | ------------------------------------------------------------------------------ |
+| `lines`              | The lines differ or are gone.                                                  |
+| `edited`             | The same item has other contents.                                              |
+| `branch`             | It differs, and another branch or commit is checked out.                       |
+| `rewritten`          | Another item has the path: the same one saved again, or an unrelated new one.  |
+| `replaced`           | Something else took its place. `moved` says where the original went, if known. |
+| `outside`            | The path now leads out of the workspace.                                       |
 
 A handle only works for the plugin and project it was made for, on the host that made it. A folder
 is one reference and grants nothing inside it. `pick` and `open` need the desktop app: a host

@@ -75,6 +75,37 @@ export async function listGitWorkingPaths(cwd: string, signal: AbortSignal): Pro
   return [...new Set(listed.split('\0').filter(Boolean))]
 }
 
+/** The branch and commit checked out now. Null before the first commit or outside a repository. */
+export async function gitCheckedOut(
+  cwd: string,
+  signal: AbortSignal
+): Promise<{ ref: string; commit: string } | null> {
+  const answer = await gitText(
+    cwd,
+    ['rev-parse', 'HEAD', '--symbolic-full-name', 'HEAD'],
+    signal
+  ).catch(() => '')
+  const [commit = '', ref = ''] = answer.trim().split('\n')
+  return COMMIT.test(commit) && ref ? { ref: ref === 'HEAD' ? commit : ref, commit } : null
+}
+
+/** Paths git gained since `commit`, and new files it doesn't track or ignore. */
+export async function listAddedGitPaths(
+  cwd: string,
+  commit: string,
+  signal: AbortSignal
+): Promise<string[]> {
+  // Compared with the index, so no filter runs on a working file.
+  const added = ['diff', '--cached', '--name-only', '-z', '--no-renames', '--no-ext-diff']
+  const lists = await Promise.all(
+    [
+      [...added, '--relative', '--diff-filter=A', commit, '--'],
+      ['ls-files', '-z', '--others', '--exclude-standard']
+    ].map((args) => gitText(cwd, args, signal).catch(() => ''))
+  )
+  return lists.flatMap((listed) => listed.split('\0').filter(Boolean))
+}
+
 export async function listGitTree(
   cwd: string,
   commit: string,

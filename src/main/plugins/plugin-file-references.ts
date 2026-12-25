@@ -14,6 +14,7 @@ import {
   type FileReferencePickResult
 } from '../../shared/plugins/file-references'
 import type { ExternalFileHandles } from './external-file-handle'
+import { FileRecognition } from './file-recognition'
 import {
   externalFileAt,
   linesAt,
@@ -21,6 +22,7 @@ import {
   locateInWorkspace,
   type Located
 } from './file-reference-location'
+import type { FileSightings } from './file-sighting'
 import type { ValidDiscoveredPlugin } from './plugin-discovery'
 import type { ProjectGrantsSource, ProjectIdentities } from './plugin-project-scopes'
 import { ProjectSourceAccess } from './plugin-project-source-access'
@@ -40,6 +42,7 @@ export type FileReferenceMethod =
 export type FileReferencesPort = {
   resolveWorkspace: (workspaceId: string) => Promise<ResolvedSnapshotWorkspace>
   handles: ExternalFileHandles
+  sightings: FileSightings
   /** Only an app with a window has these. Without them, picking and opening are unsupported. */
   desktop?: {
     choose: (item: FileItem) => Promise<string | null>
@@ -54,11 +57,11 @@ type FileReferenceDeps = {
   fileReferences?: FileReferencesPort
   projectGrants?: ProjectGrantsSource
 }
-type Project = { pluginKey: string; projectKey: string; workspaceIds: string[] }
-type Workspace = { id: string; name: string; root: string }
+export type Project = { pluginKey: string; projectKey: string; workspaceIds: string[] }
+export type Workspace = { id: string; name: string; root: string; kind: 'git' | 'folder' }
 /** Where an available item was found. It never leaves this host. */
 type Place = { workspaceId?: string; path: string; absolutePath: string }
-type Inspected = { result: FileReferenceInspection; at?: Place }
+export type Inspected = { result: FileReferenceInspection; at?: Place }
 
 type PendingPick = {
   operationId: string
@@ -219,7 +222,7 @@ async function beforeDeadline<T>(work: Promise<T>, milliseconds: number): Promis
   }
 }
 
-type LocalWorkspaces = (workspaceId: string) => Promise<Workspace | 'gone' | 'remote'>
+export type LocalWorkspaces = (workspaceId: string) => Promise<Workspace | 'gone' | 'remote'>
 
 function localWorkspaces(port: FileReferencesPort): LocalWorkspaces {
   const known = new Map<string, ReturnType<LocalWorkspaces>>()
@@ -232,7 +235,12 @@ function localWorkspaces(port: FileReferencesPort): LocalWorkspaces {
           ? 'gone'
           : workspace.remote
             ? 'remote'
-            : { id, name: basename(workspace.path) || workspace.path, root: workspace.path }
+            : {
+                id,
+                name: basename(workspace.path) || workspace.path,
+                root: workspace.path,
+                kind: workspace.kind
+              }
       )
     known.set(id, answer)
     return answer
@@ -248,10 +256,13 @@ async function inspectAll(
   const workspaces = localWorkspaces(port)
   const deadline = Date.now() + INSPECT_DEADLINE_MS
   const signal = AbortSignal.timeout(INSPECT_DEADLINE_MS)
+  const recognition = new FileRecognition(port.sightings, project, workspaces, signal)
   return Promise.all(
     references.map(async (reference) => {
       const found = await beforeDeadline(
-        inspect(port, project, reference, workspaces, signal).catch(() => null),
+        inspect(port, project, reference, workspaces, signal)
+          .then((inspected) => recognition.recognize(reference, inspected))
+          .catch(() => null),
         deadline - Date.now()
       )
       return found ?? { result: { state: 'offline' as const } }
