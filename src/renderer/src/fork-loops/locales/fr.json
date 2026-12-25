@@ -270,6 +270,16 @@
         "gap": {
           "workspaceShared": "La nouvelle session a travaillé dans le même dossier et pouvait donc voir les fichiers qui s’y trouvaient.",
           "memoryNotVerified": "Quirky n’a pas pu vérifier ce dont l’agent se souvient des sessions précédentes."
+        },
+        "leftOut": {
+          "grantWithdrawn": "La copie exacte {{number}} a été écartée, car elle n’était plus autorisée.",
+          "grantUnknown": "La copie exacte {{number}} a été écartée, car Quirky n’a pas pu confirmer qu’elle était autorisée.",
+          "expired": "La copie exacte {{number}} a été écartée, car elle avait expiré.",
+          "deleted": "La copie exacte {{number}} a été écartée, car elle avait été supprimée.",
+          "contentChanged": "La copie exacte {{number}} a été écartée, car elle ne correspondait pas à ce qui avait été approuvé.",
+          "contentUnavailable": "La copie exacte {{number}} a été écartée, car elle n’était pas disponible.",
+          "policy": "La copie exacte {{number}} a été écartée, car cette règle ne transmet que les copies obligatoires.",
+          "other": "La copie exacte {{number}} a été écartée ({{reason}})."
         }
       },
       "referee": {

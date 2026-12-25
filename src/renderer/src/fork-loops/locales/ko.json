@@ -270,6 +270,16 @@
         "gap": {
           "workspaceShared": "새 세션이 같은 폴더에서 작업했으므로 그곳에 남아 있던 파일을 볼 수 있었습니다.",
           "memoryNotVerified": "에이전트가 이전 세션에서 무엇을 기억하는지 확인할 수 없었습니다."
+        },
+        "leftOut": {
+          "grantWithdrawn": "정확한 사본 {{number}}은(는) 더 이상 허용되지 않아 제외되었습니다.",
+          "grantUnknown": "정확한 사본 {{number}}은(는) 허용 여부를 확인할 수 없어 제외되었습니다.",
+          "expired": "정확한 사본 {{number}}은(는) 만료되어 제외되었습니다.",
+          "deleted": "정확한 사본 {{number}}은(는) 삭제되어 제외되었습니다.",
+          "contentChanged": "정확한 사본 {{number}}은(는) 승인된 내용과 일치하지 않아 제외되었습니다.",
+          "contentUnavailable": "정확한 사본 {{number}}은(는) 사용할 수 없어 제외되었습니다.",
+          "policy": "정확한 사본 {{number}}은(는) 이 정책이 필수 사본만 전달하므로 제외되었습니다.",
+          "other": "정확한 사본 {{number}}은(는) 제외되었습니다({{reason}})."
         }
       },
       "referee": {

@@ -1,5 +1,6 @@
 import { translate } from '@/i18n/i18n'
 import type { HandoffManifest } from '../../../packages/plugin-sdk/handoff'
+import { exactCopyNumber } from '../../../shared/fork-loops/loop-handoff'
 import { handoffPolicyLabel } from './LoopHandoffFields'
 
 const GAP_TEXT = new Map<string, () => string>([
@@ -21,7 +22,60 @@ const GAP_TEXT = new Map<string, () => string>([
   ]
 ])
 
-/** What the iteration's session inherited, and any isolation the host could not provide. */
+function leftOutText(number: number, reason: string): string {
+  switch (reason) {
+    case 'grant_withdrawn':
+      return translate(
+        'fork.loops.handoff.leftOut.grantWithdrawn',
+        'Exact copy {{number}} was left out because it was no longer allowed.',
+        { number }
+      )
+    case 'grant_unknown':
+      return translate(
+        'fork.loops.handoff.leftOut.grantUnknown',
+        'Exact copy {{number}} was left out because Quirky couldn’t confirm that it was allowed.',
+        { number }
+      )
+    case 'expired':
+      return translate(
+        'fork.loops.handoff.leftOut.expired',
+        'Exact copy {{number}} was left out because it had expired.',
+        { number }
+      )
+    case 'deleted':
+      return translate(
+        'fork.loops.handoff.leftOut.deleted',
+        'Exact copy {{number}} was left out because it had been deleted.',
+        { number }
+      )
+    case 'content_changed':
+      return translate(
+        'fork.loops.handoff.leftOut.contentChanged',
+        'Exact copy {{number}} was left out because it didn’t match what was approved.',
+        { number }
+      )
+    case 'content_unavailable':
+      return translate(
+        'fork.loops.handoff.leftOut.contentUnavailable',
+        'Exact copy {{number}} was left out because it wasn’t available.',
+        { number }
+      )
+    case 'policy':
+      return translate(
+        'fork.loops.handoff.leftOut.policy',
+        'Exact copy {{number}} was left out because this policy passes required copies only.',
+        { number }
+      )
+    default:
+      return translate(
+        'fork.loops.handoff.leftOut.other',
+        'Exact copy {{number}} was left out ({{reason}}).',
+        { number, reason: reason.replaceAll('_', ' ') }
+      )
+  }
+}
+
+/** What the iteration's session inherited or not, and any isolation the host could not provide. */
 export function LoopIterationHandoff({
   manifest
 }: {
@@ -47,6 +101,14 @@ export function LoopIterationHandoff({
           {GAP_TEXT.get(gap)?.() ?? gap}
         </p>
       ))}
+      {manifest.audit.withheld.map(({ id, reason }) => {
+        const number = exactCopyNumber(id)
+        return number === null ? null : (
+          <p key={id} className="mt-1 text-xs text-muted-foreground">
+            {leftOutText(number, reason)}
+          </p>
+        )
+      })}
       {manifest.effects.some(({ state }) => state === 'unresolved') ? (
         <p className="mt-1 text-xs text-muted-foreground">
           {translate(

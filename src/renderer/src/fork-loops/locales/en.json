@@ -270,6 +270,16 @@
         "gap": {
           "workspaceShared": "The new session worked in the same folder, so files left there were visible to it.",
           "memoryNotVerified": "Quirky could not check what the agent remembers from earlier sessions."
+        },
+        "leftOut": {
+          "grantWithdrawn": "Exact copy {{number}} was left out because it was no longer allowed.",
+          "grantUnknown": "Exact copy {{number}} was left out because Quirky couldn’t confirm that it was allowed.",
+          "expired": "Exact copy {{number}} was left out because it had expired.",
+          "deleted": "Exact copy {{number}} was left out because it had been deleted.",
+          "contentChanged": "Exact copy {{number}} was left out because it didn’t match what was approved.",
+          "contentUnavailable": "Exact copy {{number}} was left out because it wasn’t available.",
+          "policy": "Exact copy {{number}} was left out because this policy passes required copies only.",
+          "other": "Exact copy {{number}} was left out ({{reason}})."
         }
       },
       "referee": {

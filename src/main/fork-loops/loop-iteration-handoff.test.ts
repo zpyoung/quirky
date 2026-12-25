@@ -219,7 +219,9 @@ describe('what a replacement worker is given', () => {
     expect(harness.state.launches).toBe(0)
     expect(harness.prompts).toHaveLength(1)
     expect(harness.row()).toMatchObject({ state: 'paused', pauseReason: 'handoff' })
-    expect(harness.row().pauseDetail).toContain('schema')
+    expect(harness.row().pauseDetail).toContain(
+      "Quirky couldn't confirm that exact copy 1 is allowed"
+    )
   })
 })
 

@@ -36,6 +36,36 @@ const ADVISED: IterationDetail[] = [
     protectedPathHits: [],
     checkpointCommit: null,
     outputTail: 'Edited parser.ts',
+    handoff: {
+      version: 1,
+      id: 'advice:3.0',
+      start: 'new-attempt',
+      policy: {
+        requested: 'evidence-only',
+        effective: 'evidence-only',
+        reason: 'requested',
+        revision: 1
+      },
+      isolation: { session: 'fresh', workspace: 'shared', memory: 'unverified', gaps: [] },
+      input: null,
+      checkpoint: null,
+      parentAttempt: '2.0',
+      inputs: [],
+      authority: { permissions: [], approvals: [], authors: [] },
+      allowance: {
+        attempts: { limit: 10, spent: 2 },
+        activeMs: { limit: null, spent: null },
+        costUsd: { limit: null, spent: null }
+      },
+      effects: [],
+      audit: {
+        previousAttempts: ['1.0', '2.0'],
+        withheld: [
+          { id: 'resource-0', reason: 'policy' },
+          { id: 'resource-1', reason: 'deleted' }
+        ]
+      }
+    },
     referee: {
       version: 1,
       policyRevision: 1,
@@ -76,7 +106,7 @@ async function capture(page: Page, testInfo: TestInfo, name: string): Promise<vo
   }
 }
 
-test('shows progress advice on an iteration and lets the loop follow it', async ({
+test('shows what an iteration went without and its progress advice, and lets the loop follow it', async ({
   electronApp,
   quirkyPage: page
 }, testInfo) => {
@@ -140,6 +170,13 @@ test('shows progress advice on an iteration and lets the loop follow it', async 
 
   const rail = page.getByRole('complementary', { name: 'Loop', exact: true })
   await rail.getByRole('button', { name: 'Iteration 3 · Result unknown', exact: true }).click()
+  await expect(
+    rail.getByText('Exact copy 1 was left out because this policy passes required copies only.')
+  ).toBeVisible()
+  const deleted = rail.getByText('Exact copy 2 was left out because it had been deleted.')
+  await expect(deleted).toBeVisible()
+  await deleted.scrollIntoViewIfNeeded()
+  await capture(page, testInfo, 'loop-iteration-exact-copies')
   await expect(
     rail.getByText(
       'Start again in a new session: the same approach keeps ending in the same failure.'
