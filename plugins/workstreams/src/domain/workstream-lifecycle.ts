@@ -22,6 +22,8 @@ import {
 const ORCHESTRATOR_STARTUP_INTERRUPTED =
   'Orchestrator startup was interrupted. A session may still be running; check running sessions before restarting.'
 
+const MAX_HOME_FOLDER_ATTEMPTS = 1000
+
 export type LifecyclePorts = {
   projects?: Pick<Context['projects'], 'catalog'>
   workspaces?: Context['workspaces']
@@ -104,19 +106,14 @@ export class WorkstreamLifecycle {
     }
   }
 
-  private uniqueSlug(projectKey: string, name: string): string {
+  private uniqueSlug(name: string, taken: ReadonlySet<string>): string {
     const base = slugifyWorkstreamName(name)
-    const existing = new Set(
-      this.db
-        .listWorkstreams(projectKey, { includeArchived: true, includeRestricted: true })
-        .map((ws) => ws.slug)
-    )
-    if (!existing.has(base)) {
+    if (!taken.has(base)) {
       return base
     }
     for (let i = 2; i < 1000; i += 1) {
       const candidate = `${base}-${i}`
-      if (!existing.has(candidate)) {
+      if (!taken.has(candidate)) {
         return candidate
       }
     }
@@ -134,7 +131,12 @@ export class WorkstreamLifecycle {
 
     const now = this.nowMs()
     const id = `ws_${randomUUID().replace(/-/g, '').slice(0, 12)}`
-    const slug = this.uniqueSlug(input.projectKey, input.name)
+    const takenSlugs = new Set(
+      this.db
+        .listWorkstreams(input.projectKey, { includeArchived: true, includeRestricted: true })
+        .map((ws) => ws.slug)
+    )
+    let slug = this.uniqueSlug(input.name, takenSlugs)
     const branchPrefix = input.branchPrefix ?? 'ws'
     const goal = input.goal ?? ''
     const tracker = input.tracker ?? null
@@ -159,12 +161,27 @@ export class WorkstreamLifecycle {
     let homePath: string | null = null
 
     if (this.ports.workspaces) {
-      const folderRes = await this.ports.workspaces.createFolder({
-        operationId: `${input.operationId}:home`,
-        projectKey: input.projectKey,
-        name: slug,
-        seedFiles: buildSeedDocuments({ name: input.name, goal, tracker })
-      })
+      const { workspaces } = this.ports
+      const createHome = (operationId: string) =>
+        workspaces.createFolder({
+          operationId,
+          projectKey: input.projectKey,
+          name: slug,
+          seedFiles: buildSeedDocuments({ name: input.name, goal, tracker })
+        })
+      let folderRes = await createHome(`${input.operationId}:home`)
+      // the host keeps every project's home folders in one place, so another project can hold the name.
+      for (
+        let attempt = 2;
+        folderRes.status === 'refused' &&
+        folderRes.code === 'already_exists' &&
+        attempt <= MAX_HOME_FOLDER_ATTEMPTS;
+        attempt += 1
+      ) {
+        takenSlugs.add(slug)
+        slug = this.uniqueSlug(input.name, takenSlugs)
+        folderRes = await createHome(`${input.operationId}:home:${attempt}`)
+      }
       if (folderRes.status !== 'created') {
         const refused: CreateWorkstreamOutcome = {
           status: 'refused',

@@ -7,9 +7,19 @@ import { WorkstreamsDb } from '../store/workstreams-db'
 
 function createFakeHostPorts() {
   const files = new Map<string, string>()
+  const folders = new Set<string>()
   const branches = new Set<string>(['ws/multi-repo'])
   const workspaces: Context['workspaces'] = {
     async createFolder(_input) {
+      // the host keeps one folder root per plugin, whatever the project.
+      if (folders.has(_input.name)) {
+        return {
+          status: 'refused',
+          code: 'already_exists',
+          reason: `Folder ${_input.name} already exists.`
+        }
+      }
+      folders.add(_input.name)
       const wsId = `quirky.workstreams:folder:${_input.name}`
       const createdFiles: string[] = []
       for (const f of _input.seedFiles ?? []) {
@@ -436,6 +446,47 @@ describe('Workstream lifecycle, multi-repo/remote membership, archive search, an
       expect(reopened.workstream.orchestratorSessionId).toBeNull()
     }
     db.close()
+  })
+
+  it('gives a workstream the next free name when other projects already hold its home folder', async () => {
+    const db = new WorkstreamsDb(':memory:')
+    const { workspaces } = createFakeHostPorts()
+    const createFolder = vi.spyOn(workspaces, 'createFolder')
+    const lifecycle = new WorkstreamLifecycle(db, { workspaces })
+    const createIn = (projectKey: string) =>
+      lifecycle.create({
+        operationId: `create-${projectKey}`,
+        projectKey,
+        name: '重构',
+        initialRepos: [{ repoId: 'api-repo' }]
+      })
+
+    try {
+      expect(await createIn('project:p1')).toMatchObject({
+        status: 'created',
+        workstream: { slug: 'workstream' }
+      })
+      expect(await createIn('folder:p2')).toMatchObject({
+        status: 'created',
+        workstream: { slug: 'workstream-2' }
+      })
+      const third = await createIn('project:p3')
+      expect(third).toMatchObject({
+        status: 'created',
+        workstream: {
+          name: '重构',
+          slug: 'workstream-3',
+          homeWorkspaceId: 'quirky.workstreams:folder:workstream-3',
+          members: [{ memberKey: 'home:workstream-3' }, { branch: 'ws/workstream-3' }]
+        }
+      })
+      expect(await createIn('project:p3')).toEqual(third)
+      const operationIds = createFolder.mock.calls.map(([call]) => call.operationId)
+      expect(operationIds).toHaveLength(6)
+      expect(new Set(operationIds).size).toBe(6)
+    } finally {
+      db.close()
+    }
   })
 
   it('excludes restricted one-off scopes from normal lists and forbids expansion and reopen', () => {
