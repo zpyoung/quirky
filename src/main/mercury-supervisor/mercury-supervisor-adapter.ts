@@ -408,6 +408,11 @@ export class MercurySupervisorAdapter implements StructuredAgentRuntimeAdapter {
     return live?.generation === acquisitionGeneration && !live.closed
   }
 
+  /** Stopping the profile fences its chats for good; only a new acquisition opens another. */
+  providerChildSuperseded(sessionId: string): boolean {
+    return this.sessions.get(sessionId)?.chat.isFenced === true
+  }
+
   /** Every chat on a profile shares its owner, so ending one chat never signals that process. */
   providerProcessShared(agent: string): boolean {
     return agent === MERCURY_SUPERVISOR_AGENT

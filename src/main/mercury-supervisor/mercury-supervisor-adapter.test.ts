@@ -85,6 +85,7 @@ function harness(options: {
   toolTurns?: MercuryToolTurns
 }) {
   const chat: MercurySupervisorChat = {
+    isFenced: false,
     sessionId: GATEWAY_SESSION,
     subscribe: vi.fn(() => () => {}),
     submit: vi.fn(),

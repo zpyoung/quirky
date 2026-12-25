@@ -5,15 +5,20 @@
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { MERCURY_SUPERVISOR_AGENT } from '../../shared/mercury-profiles'
+import { mintAvatarOperationId } from '../avatar/avatar-host-turns'
 import { sendMercuryAvatarSeedTo } from '../avatar/avatar-mercury-seed'
 import {
   bindDurableDispatchOrigins,
   type DurableDispatchOrigins
 } from '../mercury/__fixtures__/durable-dispatch-origins'
+import { FakeMercuryNativeGateway } from '../mercury/__fixtures__/fake-mercury-native-gateway'
+import { mercuryDispatchOrigins } from '../mercury/mercury-dispatch-origins'
+import { MercuryNativeConnection } from '../mercury/mercury-native-connection'
 import type { MercuryProfileRecord, MercuryProfileSlot } from '../mercury/mercury-profile-registry'
 import { MercuryProfileRefusedError } from '../mercury/mercury-profile-service'
+import { MercurySessionService } from '../mercury/mercury-session-service'
 import type { MercurySubmissionSpend } from '../mercury/mercury-spend-turn'
 import { openTestJournalHostDatabase } from '../native-chat/agent-session-journal/journal-host-database-test-support'
 import { StructuredAgentRegistry } from '../native-chat/agent-session-wire/structured-agent-registry'
@@ -24,12 +29,14 @@ import { HOST_TEST_SESSION as SESSION } from '../native-chat/agent-session-wire/
 import { recordingStructuredAgentSessionLogger } from '../native-chat/agent-session-wire/structured-agent-session-logger-test-support'
 import type { AgentSessionRecordStore } from '../runtime/agent-session-record-store'
 import { openTestAgentSessionRecordStore } from '../runtime/agent-session-record-store-test-harness'
+import { sendAgentTurn } from '../runtime/orchestration/send-agent-turn'
 import { mercuryOriginProfile } from './mercury-supervisor-dispatch-spend'
 import {
   MercurySupervisorAdapter,
   type MercurySupervisorChat,
   type MercurySupervisorProfiles
 } from './mercury-supervisor-adapter'
+import type { MercurySupervisorSessions } from './mercury-supervisor-adapter-contract'
 import { MERCURY_SUPERVISOR_STRUCTURED_AGENT } from './mercury-supervisor-metadata'
 
 // the host journal is read only to map a queued card back to the id it was queued as
@@ -67,6 +74,8 @@ let recoveryCapsule: TrackedTestRecoveryCapsule
 let log: ReturnType<typeof recordingStructuredAgentSessionLogger>
 let chat: MercurySupervisorChat
 let profiles: MercurySupervisorProfiles
+let sessions: MercurySupervisorSessions
+let adapter: MercurySupervisorAdapter
 let store: AgentSessionRecordStore
 let created: string
 /** Each adapter call the host made, in order, and how it ended. */
@@ -155,6 +164,7 @@ beforeEach(async () => {
   root = await mkdtemp(join(tmpdir(), 'quirky-mercury-seed-route-'))
   chat = {
     sessionId: 'gateway-session-1',
+    isFenced: false,
     subscribe: vi.fn(() => () => {}),
     submit: vi.fn(async () => ({
       state: 'admitted' as const,
@@ -187,22 +197,23 @@ beforeEach(async () => {
       throw new MercuryProfileRefusedError({ state: 'trigger', reason: 'unattended-unmetered' })
     })
   }
+  sessions = {
+    client: async () => ({
+      ownerPid: process.pid,
+      chat: async () => chat,
+      recordedAdmissions: async () => []
+    })
+  }
   origins = bindDurableDispatchOrigins(mercuryOriginProfile(profiles, AVATAR))
   log = recordingStructuredAgentSessionLogger()
   adapterCalls = []
-  const adapter = recorded(
+  adapter = recorded(
     new MercurySupervisorAdapter({
       agent: MERCURY_SUPERVISOR_AGENT,
       resolveSession: (sessionId) =>
         sessionId === SESSION ? { slot: AVATAR, title: 'Avatar', tools: 'propose' } : null,
       profiles: () => profiles,
-      sessions: () => ({
-        client: async () => ({
-          ownerPid: process.pid,
-          chat: async () => chat,
-          recordedAdmissions: async () => []
-        })
-      }),
+      sessions: () => sessions,
       readProcessStartTime: async () => 1_700_000_000_000,
       logger: log.logger
     })
@@ -331,4 +342,120 @@ it('refuses a seed nobody marked, before any owner call', async () => {
     log.entries.find((entry) => entry.message === 'a Mercury chat message was not run')?.fields,
     JSON.stringify(await lifecycle(), null, 2)
   ).toMatchObject({ cause: 'origin-unmarked' })
+})
+
+describe('a chat left open while its profile is stopped', () => {
+  let gateway: FakeMercuryNativeGateway
+  let service: MercurySessionService
+
+  beforeEach(async () => {
+    gateway = await new FakeMercuryNativeGateway().listen()
+    gateway.onSubmit = ({ session, admission }) => gateway.complete(session, admission, 'Done.')
+    service = new MercurySessionService({
+      mercuryRoot: join(root, 'mercury'),
+      acquire: async () => Object.assign(gateway.lease(), { ownerPid: process.pid }),
+      connect: (lease) =>
+        MercuryNativeConnection.open(lease, {
+          requestTimeoutMs: 5_000,
+          heartbeatIntervalMs: 60_000
+        })
+    })
+    sessions = service
+  })
+
+  afterEach(async () => {
+    await service.shutdown()
+    await gateway.close()
+  })
+
+  /** Your message as the composer sends it: behind a running turn, else at once. */
+  async function send(text: string): Promise<string | null> {
+    const operationId = mintAvatarOperationId(Date.now())
+    const body = {
+      kind: 'message' as const,
+      role: 'user' as const,
+      blocks: [{ type: 'text' as const, text }]
+    }
+    mercuryDispatchOrigins.mark(
+      { sessionId: SESSION, messageId: operationId, body },
+      { kind: 'owner' }
+    )
+    const outcome = await sendAgentTurn({
+      kind: 'structured-session',
+      host,
+      sessionId: SESSION,
+      callerKey: 'desktop-ui',
+      turn: {
+        body,
+        operationId,
+        expectedRuntimeFence: store.getRecord(SESSION)?.lease.runtimeFence ?? 0,
+        delivery: 'queue'
+      }
+    })
+    return outcome.kind === 'sent' ? (outcome.submission?.dispatchState ?? null) : outcome.kind
+  }
+
+  async function turnStates(): Promise<string[]> {
+    const { items } = await host.journalSnapshot(SESSION)
+    return items.flatMap(({ body }) => (body.kind === 'turn' ? [body.state] : []))
+  }
+
+  /** What pausing a profile or changing its model or key does to its chats and its owner. */
+  async function stopProfile(): Promise<void> {
+    await service.close(profiles.ref(AVATAR), 'profile-stopped')
+    gateway.restart()
+  }
+
+  const submitted = () => gateway.methods('prompt.submit').map(({ params }) => params.text)
+
+  it('runs the next message on the model the profile was changed to', async () => {
+    expect(await send('One')).toBe('accepted')
+    await vi.waitFor(async () => expect(await turnStates()).toEqual(['completed']))
+    const before = store.getRecord(SESSION)?.lease.runtimeFence ?? Infinity
+
+    vi.mocked(profiles.record).mockReturnValue({ ...RECORD, model: 'claude-opus-5-5' })
+    await stopProfile()
+
+    expect({ sent: await send('Two'), lifecycle: await lifecycle() }).toMatchObject({
+      sent: 'accepted'
+    })
+    expect(submitted()).toEqual(['One', 'Two'])
+    expect(gateway.sessionIds()).toHaveLength(1)
+    const fence = store.getRecord(SESSION)?.lease.runtimeFence ?? 0
+    expect(fence).toBeGreaterThan(before)
+    expect((await adapter.readOptions?.({ sessionId: SESSION, fence }))?.current).toEqual({
+      model: 'claude-opus-5-5'
+    })
+  })
+
+  it('refuses a message while the profile is paused and runs the next one once it resumes', async () => {
+    expect(await send('One')).toBe('accepted')
+    await vi.waitFor(async () => expect(await turnStates()).toEqual(['completed']))
+
+    vi.mocked(profiles.readiness).mockReturnValue({ state: 'blocked', reason: 'paused' })
+    await stopProfile()
+    expect(await send('While paused')).toBe('rejected')
+
+    vi.mocked(profiles.readiness).mockReturnValue({ state: 'ready' })
+    expect({ sent: await send('Two'), lifecycle: await lifecycle() }).toMatchObject({
+      sent: 'accepted'
+    })
+    expect(submitted()).toEqual(['One', 'Two'])
+  })
+
+  it('runs the next message instead of queueing it behind a turn the stop cut off', async () => {
+    gateway.onSubmit = () => {}
+    expect(await send('One')).toBe('accepted')
+    await vi.waitFor(async () => expect(await turnStates()).toEqual(['running']))
+    await stopProfile()
+    expect(await host.isWorking(SESSION)).toBe(false)
+
+    gateway.onSubmit = ({ session, admission }) => gateway.complete(session, admission, 'Done.')
+    expect({ sent: await send('Two'), lifecycle: await lifecycle() }).toMatchObject({
+      sent: 'accepted'
+    })
+    expect(submitted()).toEqual(['One', 'Two'])
+    await vi.waitFor(async () => expect(await turnStates()).toContain('completed'))
+    expect(await turnStates()).not.toContain('running')
+  })
 })

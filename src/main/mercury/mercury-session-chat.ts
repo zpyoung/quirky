@@ -125,6 +125,11 @@ export class MercuryChat {
     return this.availability
   }
 
+  /** Whether this chat was stopped for good, so only a new client's chat can carry on. */
+  get isFenced(): boolean {
+    return this.fenced !== null
+  }
+
   /** Whether the owner holds work of this chat that may still run or wait on a decision, so it
    *  must not be reclaimed as idle. */
   get holdsOwner(): boolean {
