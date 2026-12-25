@@ -2,6 +2,7 @@ import { z } from 'zod'
 import {
   compareCandidates,
   COMPARISON_CANDIDATE_LIMIT,
+  comparisonBasisKey,
   selectCandidate,
   type CandidateRow,
   type ComparisonCandidate,
@@ -192,8 +193,8 @@ function toContender(
   events: readonly FrontierEvent[],
   baselineDigest: string
 ): Contender {
-  const key = JSON.stringify(basisOf(rules))
-  const comparable = results.filter((entry) => JSON.stringify(basisOf(entry)) === key)
+  const key = comparisonBasisKey(comparison.basis)
+  const comparable = results.filter((entry) => comparisonBasisKey(basisOf(entry)) === key)
   const isUnsettledBaseline = ({ outcome, result }: FrontierEntry): number =>
     Number(result.configurationDigest === baselineDigest && outcome === 'inconclusive')
   const [entry, ...older] = [...(comparable.length > 0 ? comparable : results)].sort(
