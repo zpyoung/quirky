@@ -1,5 +1,6 @@
 import { afterEach, expect, it, vi } from 'vitest'
 import type { VerificationChecklist } from '../../../shared/verification-checklist'
+import type { ChatCards } from '../../native-chat/evidence-cards/evidence-cards'
 import type { HostModuleCall } from './host-module'
 import { present } from './present-module'
 
@@ -10,7 +11,10 @@ const REPORT = {
 }
 
 /** One chat whose views are only remembered; the journal behind them has its own tests. */
-function openChat(checks: HostModuleCall['checks'] = null) {
+function openChat(
+  checks: HostModuleCall['checks'] = null,
+  cards: ChatCards = { show: async () => null, find: async () => null }
+) {
   const versions = new Map<string, number>()
   const summaries: string[] = []
   const call: HostModuleCall = {
@@ -27,7 +31,10 @@ function openChat(checks: HostModuleCall['checks'] = null) {
         versions.set(viewId, 1)
         return { ok: true, viewId, version: 1 }
       },
-      version: async (viewId) => versions.get(viewId) ?? null
+      version: async (viewId) => versions.get(viewId) ?? null,
+      revise: () => Promise.reject(new Error('only a card is revised')),
+      summarize: () => Promise.reject(new Error('only a card is revised')),
+      cards
     },
     toolStarted: async () => {},
     reported: () => [],
@@ -135,4 +142,31 @@ it.each([
   await vi.advanceTimersByTimeAsync(3000)
   expect(await shown).toMatchObject({ status: 'shown' })
   expect(chat.summaries[0]).toContain('not verified: Quirky couldn’t read its record')
+})
+
+const PROGRESS = { template: 'progress.v1', title: 'Fixing the retry' }
+
+it('answers a report that is kept current with its card, and any other with a view of its own', async () => {
+  const card = { viewId: 'card-1', version: 7 }
+  const chat = openChat(null, { show: async () => ({ ok: true, ...card }), find: async () => card })
+  const receipt = { ...card, template: 'progress.v1' }
+  expect(await chat.publish(PROGRESS)).toMatchObject({ status: 'shown', receipt })
+  expect(await chat.receipt(PROGRESS)).toMatchObject({ receipt })
+  expect(chat.summaries).toEqual([])
+
+  expect(await chat.publish(REPORT)).toMatchObject({ receipt: { version: 1 } })
+  expect(chat.summaries).toEqual([REPORT.summary])
+})
+
+it('sends the agent to ordinary text when the person closed the card', async () => {
+  const chat = openChat(null, { show: async () => ({ ok: false }), find: async () => null })
+  expect(await chat.publish(PROGRESS)).toEqual({ status: 'unavailable' })
+  expect(chat.summaries).toEqual([])
+})
+
+it('shows a card once as a plain report where no request can be followed', async () => {
+  const chat = openChat()
+  const shown = await chat.publish(PROGRESS)
+  expect(shown).toMatchObject({ status: 'shown', receipt: { version: 1 } })
+  expect(await chat.receipt(PROGRESS)).toEqual({ receipt: Object(shown).receipt })
 })

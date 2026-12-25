@@ -9,7 +9,7 @@ import {
   type StructuredAgentSessionAcquireInput,
   type StructuredAgentSessionAdapter
 } from '../native-chat/agent-session-wire/structured-agent-session-adapter'
-import type { SessionReportViews } from '../native-chat/agent-session-wire/structured-agent-session-report-views'
+import type { ChatReports } from '../native-chat/agent-session-wire/structured-agent-session-view-publishing'
 import { providerSpawnedProcessIdentity } from '../provider-process/provider-spawned-process-identity'
 import { ProviderAcquisitionStarts } from '../provider-process/provider-acquisition-starts'
 import type { ChatCheckPlan } from '../native-chat/check-plan/host-check-plan'
@@ -41,7 +41,7 @@ export type PiRpcSessionAdapterDeps = PiRpcSessionDeps & {
     /** What this host can let a chat read through its extension. */
     capabilities: HarnessCapabilitySources
     /** The reports of a chat, for the module that shows them; null while no host can. */
-    reportViews: (sessionId: string) => SessionReportViews | null
+    reportViews: (sessionId: string) => ChatReports | null
   }
 }
 

@@ -20,6 +20,12 @@ import {
 import type { ExistingCommandReceipt } from '../agent-session-journal/command-receipt-table'
 import { CommandReceiptExistsError } from '../agent-session-journal/command-receipt-transaction'
 import type { JournalRow } from '../agent-session-journal/journal-row-schema'
+import type { AgentSessionJournal } from '../agent-session-journal/journal-store'
+import {
+  EvidenceCards,
+  type ChatCards,
+  type EvidenceCardsDeps
+} from '../evidence-cards/evidence-cards'
 import { AgentSessionViewError } from './agent-session-view-error'
 import {
   runStructuredAgentSessionMutation,
@@ -27,7 +33,7 @@ import {
 } from './structured-agent-session-mutation-context'
 import type { MutationPlan } from './structured-agent-session-mutation-plans'
 import { structuredAgentSessionConversationFence } from './structured-agent-session-provider-child'
-import { createReportViews } from './structured-agent-session-report-views'
+import { createReportViews, type SessionReportViews } from './structured-agent-session-report-views'
 import { isViewSuperseded } from './structured-agent-session-view-superseded'
 import {
   createHostVisuals,
@@ -46,10 +52,31 @@ import {
 type ViewMutation<TInput> = TInput & { envelope: AgentSessionMutationEnvelope }
 
 export type StructuredAgentSessionViews = ReturnType<typeof createHostViews>
+/** One chat's reports, and those Quirky keeps current. */
+export type ChatReports = SessionReportViews & { cards: ChatCards }
 
 /** Takes the context fresh per call, as the host's other mutations do. */
-export function createHostViews(context: () => StructuredAgentSessionMutationContext) {
+export function createHostViews(
+  context: () => StructuredAgentSessionMutationContext,
+  checkPlan: EvidenceCardsDeps['checkPlan']
+) {
   const visuals = createHostVisuals(() => context().deps)
+  const journal = async (sessionId: string) => (await context().conversation(sessionId)).journal
+
+  const writer = (sessionId: string): SessionReportViews => {
+    const { store } = context().deps
+    return createReportViews({
+      fence: () => structuredAgentSessionConversationFence(store, sessionId),
+      canWrite: () => !store.readOnly,
+      journal: () => journal(sessionId)
+    })
+  }
+  const cards = new EvidenceCards({
+    writer,
+    journal,
+    checkPlan,
+    logger: () => context().deps.logger
+  })
 
   async function publish(
     method: string,
@@ -130,14 +157,13 @@ export function createHostViews(context: () => StructuredAgentSessionMutationCon
       return { ...viewReport(read.view, superseded), spec: read.spec }
     },
     /** One chat's reports, for the host's own modules; no client can reach them. */
-    reports: (sessionId: string) => {
-      const { store } = context().deps
-      return createReportViews({
-        fence: () => structuredAgentSessionConversationFence(store, sessionId),
-        canWrite: () => !store.readOnly,
-        journal: async () => (await context().conversation(sessionId)).journal
-      })
-    }
+    reports: (sessionId: string): ChatReports => ({
+      ...writer(sessionId),
+      cards: cards.of(sessionId)
+    }),
+    /** One journal commit, or a journal that was just opened. */
+    observe: (sessionId: string, observed: AgentSessionJournal | undefined): void =>
+      cards.observe(sessionId, observed)
   }
 }
 

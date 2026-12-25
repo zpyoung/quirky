@@ -15,7 +15,7 @@ import {
   type HarnessHostFrame,
   type HarnessReply
 } from '../../../shared/harness-bridge/harness-bridge-frames'
-import type { SessionReportViews } from '../../native-chat/agent-session-wire/structured-agent-session-report-views'
+import type { ChatReports } from '../../native-chat/agent-session-wire/structured-agent-session-view-publishing'
 import type { ChatCheckPlan } from '../../native-chat/check-plan/host-check-plan'
 import { JsonlRpcPeer, type JsonlRpcRecord } from '../../jsonl-rpc/peer'
 import type { ChatCapabilities } from './chat-capabilities'
@@ -45,7 +45,7 @@ export type HarnessBridgeOptions = {
   runBoundary?: () => Promise<RunBoundary>
   capabilities?: ChatCapabilities
   /** Read for every call: the host can come later than its first chat. */
-  views?: () => SessionReportViews | null
+  views?: () => ChatReports | null
   /** Whether the file Pi just loaded, or loaded again, still holds the approved code. */
   verifyExtension: () => boolean
   /** `reason` is Pi's own: `startup`, `reload` and so on. */
