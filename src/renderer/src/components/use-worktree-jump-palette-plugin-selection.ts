@@ -2,6 +2,7 @@ import { useCallback } from 'react'
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
 import { openPluginSearchResult, type PluginSearchResult } from '@/lib/open-plugin-search-result'
+import { closeAgentBoardOverPaletteTarget } from './worktree-jump-palette-agent-board'
 import { skipPaletteExitAnimation } from './worktree-jump-palette-exit-animation'
 import type { WorktreeJumpPaletteLocalState } from './use-worktree-jump-palette-local-state'
 import type { WorktreeJumpPaletteStoreState } from './use-worktree-jump-palette-store-state'
@@ -41,6 +42,7 @@ export function useWorktreeJumpPalettePluginSelection({
       skipRestoreFocusRef.current = true
       skipPaletteExitAnimation()
       closeModal()
+      closeAgentBoardOverPaletteTarget()
       setSelectedItemId('')
       recordFeatureInteraction('cmd-j')
     },

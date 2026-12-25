@@ -56,6 +56,24 @@ const BLOCKED_UPSTREAM_HEADERS = new Set([
   'accept'
 ])
 
+const FORWARDED_RESPONSE_HEADERS = [
+  'content-type',
+  'request-id',
+  'x-request-id',
+  'openai-processing-ms',
+  'openai-version',
+  'retry-after',
+  'retry-after-ms',
+  'anthropic-ratelimit-requests-remaining',
+  'anthropic-ratelimit-tokens-remaining',
+  'x-ratelimit-limit-requests',
+  'x-ratelimit-limit-tokens',
+  'x-ratelimit-remaining-requests',
+  'x-ratelimit-remaining-tokens',
+  'x-ratelimit-reset-requests',
+  'x-ratelimit-reset-tokens'
+]
+
 const NON_SECRET_REQUEST_HEADERS = new Set([
   'user-agent',
   'anthropic-version',
@@ -105,6 +123,17 @@ export function sanitizeUpstreamHeaders(raw: Record<string, string>): {
     }
   }
   return { headers, secrets }
+}
+
+export function forwardedResponseHeaders(headers: IncomingHttpHeaders): OutgoingHttpHeaders {
+  const forwarded: OutgoingHttpHeaders = {}
+  for (const name of FORWARDED_RESPONSE_HEADERS) {
+    const value = headers[name]
+    if (value !== undefined) {
+      forwarded[name] = value
+    }
+  }
+  return forwarded
 }
 
 export function routeTokenMatches(

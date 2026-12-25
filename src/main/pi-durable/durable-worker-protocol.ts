@@ -50,6 +50,19 @@ const chatFrameSchema = z.object({
 })
 export type PiDurableChatFrame = z.infer<typeof chatFrameSchema>
 
+/** Asked before every request to an approved model; nothing is sent until the host answers. */
+const modelRequestSchema = z.object({
+  type: z.literal('model-request'),
+  call: z.string(),
+  provider: z.string(),
+  model: z.string(),
+  effort: z.string().optional(),
+  kind: z.enum(['turn', 'compaction', 'delegate']),
+  /** The messages the run that needs it is answering. */
+  requests: z.array(z.string())
+})
+export type PiDurableModelRequest = z.infer<typeof modelRequestSchema>
+
 const errorSchema = z.object({ name: z.string(), message: z.string() })
 
 const frameSchema = z.discriminatedUnion('type', [
@@ -57,11 +70,19 @@ const frameSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('refused'), error: errorSchema }),
   z.object({ type: z.literal('failed'), error: errorSchema }),
   chatFrameSchema,
-  z.object({ type: z.literal('unproven-edits'), edits: z.array(unprovenEditSchema) })
+  z.object({ type: z.literal('unproven-edits'), edits: z.array(unprovenEditSchema) }),
+  modelRequestSchema
 ])
 export type PiDurableFrame = z.infer<typeof frameSchema>
 
-const KNOWN_FRAMES = new Set(['ready', 'refused', 'failed', 'chat', 'unproven-edits'])
+const KNOWN_FRAMES = new Set([
+  'ready',
+  'refused',
+  'failed',
+  'chat',
+  'unproven-edits',
+  'model-request'
+])
 
 /** Null for a kind of frame this host does not know; throws on a known one it can't read. */
 export function readPiDurableFrame(frame: { type: string }): PiDurableFrame | null {

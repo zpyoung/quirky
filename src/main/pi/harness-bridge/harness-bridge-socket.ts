@@ -3,9 +3,7 @@ import { chmod, mkdtemp, realpath, rm } from 'node:fs/promises'
 import { createServer, type Socket } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-
-// macOS allows 104 bytes including the terminator.
-const SOCKET_PATH_MAX_BYTES = 103
+import { unixSocketPathFits } from '../../../shared/unix-socket-path-limit'
 
 export type HarnessBridgeSocket = { path: string; close: () => Promise<void> }
 
@@ -19,7 +17,7 @@ export async function listenForHarnessExtension(
     const folder = await mkdtemp(join(await realpath(root), 'quirky-hb-'))
     const path = join(folder, randomBytes(4).toString('hex'))
     try {
-      if (Buffer.byteLength(path) > SOCKET_PATH_MAX_BYTES) {
+      if (!unixSocketPathFits(path, 'darwin')) {
         throw new Error('The temporary folder path is too long for a socket')
       }
       await chmod(folder, 0o700)

@@ -20,6 +20,7 @@ import {
 } from '../../../../shared/rpc-contract/structured-agent-session-params'
 import { readsQueuedImageCards } from './structured-agent-session-queued-image-capability'
 import { markMercuryOwnerSend } from './mercury-owner-send-origin'
+import { notePiDurableMessageWriter } from './pi-durable-person-message'
 
 export const STRUCTURED_AGENT_SESSION_QUEUED_METHODS = [
   defineMethod({
@@ -35,6 +36,7 @@ export const STRUCTURED_AGENT_SESSION_QUEUED_METHODS = [
         messageId: params.messageId,
         body: { blocks: [{ type: 'text', text: params.text }] }
       })
+      notePiDurableMessageWriter(ctx, params.envelope.sessionId, params.messageId)
       return host.queuedMessageUpdate(callerFor(ctx), {
         ...params,
         queuedImageCards: readsQueuedImageCards(ctx)

@@ -57,7 +57,7 @@ export class HarnessSession {
         sessionId: scope.session,
         ...(error === undefined ? {} : { error })
       })
-    for (const { id, runs, reason, detail } of plan.standings) {
+    for (const { id, runs, reason, detail } of plan.standings()) {
       if (runs === 'off') {
         log(`Harness module ${id} is off: ${reason}${detail ? ` (${detail})` : ''}`)
       }

@@ -7,6 +7,18 @@ on:
       - '.github/workflows/pi-durable-prototype.yml'
       - 'config/scripts/pi-durable-prototype/**'
       - 'plugins/pi-durable/**'
+      - 'src/main/pi-durable/**'
+      # The relay, wire formats, key store, prices and spending record the approved models go through.
+      - 'src/main/mercury/mercury-*-wire.ts'
+      - 'src/main/mercury/mercury-dispatch-origin-store.ts'
+      - 'src/main/mercury/mercury-messages-relay.ts'
+      - 'src/main/mercury/mercury-provider-*.ts'
+      - 'src/main/mercury/mercury-spend-*.ts'
+      - 'src/main/mercury/mercury-upstream*.ts'
+      - 'src/main/mercury/mercury-wire-dispatch.ts'
+      - 'src/shared/mercury-connections.ts'
+      - 'src/shared/mercury-spend.ts'
+      - 'src/shared/plugins/plugin-agent-model.ts'
   workflow_dispatch:
 
 permissions:
@@ -44,6 +56,11 @@ jobs:
       - name: Kill and reopen the shipped worker at every point
         if: ${{ !cancelled() }}
         run: node "$PROTOTYPE/run-recovery-cases.mjs" --out "$RESULTS/recovery.json"
+      - name: Call approved models on stand-in providers
+        if: ${{ !cancelled() }}
+        run: >-
+          pnpm exec tsx --conditions=quirky-source "$PROTOTYPE/run-approved-model-cases.mjs"
+          --out "$RESULTS/approved-models.json"
       - name: Compare ACP with a narrow adapter
         if: ${{ !cancelled() }}
         run: >-
