@@ -1,13 +1,6 @@
 import path from 'node:path'
 import { randomUUID } from 'node:crypto'
 import type { ElectronApplication, Page } from '@stablyai/playwright-test'
-import {
-  createBundleServer,
-  installShellDouble,
-  readBridgeFaultGrant,
-  readBridgeProtocolVersion,
-  readShellCsp
-} from '../../../config/scripts/mobile-web-app-render-harness.mjs'
 
 export const PHONE_PAGE_HOST_ID = 'phone-page-host'
 
@@ -34,6 +27,14 @@ export async function openPhonePage(
     laterStorage?: Record<string, string>
   }
 ): Promise<PhonePage> {
+  // Playwright compiles a static import to CommonJS, which cannot read this module's `import.meta`.
+  const {
+    createBundleServer,
+    installShellDouble,
+    readBridgeFaultGrant,
+    readBridgeProtocolVersion,
+    readShellCsp
+  } = await import('../../../config/scripts/mobile-web-app-render-harness.mjs')
   // The app's own window opens after launch, so it must not be taken for the page's.
   await app.firstWindow({ timeout: 120_000 })
   const { server, origin } = await createBundleServer({
