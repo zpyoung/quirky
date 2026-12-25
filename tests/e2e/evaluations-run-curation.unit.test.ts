@@ -243,6 +243,20 @@ writeFileSync(process.env.QUIRKY_CHECK_REPORT, JSON.stringify({ checks: { built 
   expect(stored()).not.toContain(sealed)
 })
 
+it('still offers the other hand-overs when Pipelines can’t read one of them', async () => {
+  const { run, owner } = await setup()
+  run.db.db
+    .prepare(
+      `UPDATE run_evidence SET body_json = body_json || ' '
+       WHERE record = 'output' AND json_extract(body_json, '$.member.key') = 'web'`
+    )
+    .run()
+  const { outputs } = outputsSchema.parse(
+    await owner('datasets.read', { view: 'run-outputs', runId: run.runId })
+  )
+  expect(new Set(outputs.map(({ member }) => member))).toEqual(new Set(['service']))
+})
+
 it('refuses a base whose files no longer match what was recorded', async () => {
   const { run, owner } = await setup()
   const value = answers('')

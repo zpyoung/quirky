@@ -1,6 +1,6 @@
 import { HOLDOUT_FLOOR } from '../dataset/family-partitions'
 import { descriptiveMeanInterval, type DescriptiveInterval } from '../evidence/mean-interval'
-import { averageRange, exactRange, UNKNOWN_RANGE, type UnitRange } from '../evidence/unit-range'
+import { exactRange, familyUnits, UNKNOWN_RANGE, type UnitRange } from '../evidence/unit-range'
 import { costPerSuccess, type CostPerSuccess } from '../outcomes/outcome-report'
 import { estimateShare, type ShareEstimate } from '../verification/share-interval'
 import {
@@ -99,13 +99,8 @@ function joinReviewers(
   })
 }
 
-/** One value for each issue family, because repeats and variants of one issue aren't independent. */
-function meanByFamily(rounds: readonly { family: string; range: UnitRange }[]): Amount {
-  const families = [...Map.groupBy(rounds, ({ family }) => family).values()]
-  const { method: _, ...amount } = descriptiveMeanInterval(
-    families.map((family) => averageRange(family.map(({ range }) => range))),
-    0.025
-  )
+function meanByFamily(rounds: readonly { familyId: string; range: UnitRange }[]): Amount {
+  const { method: _, ...amount } = descriptiveMeanInterval(familyUnits(rounds), 0.025)
   return amount
 }
 
@@ -115,7 +110,7 @@ function addedPerRound(
 ): AddedPerRound {
   const amounts = (rangeOf: (review: ScoredReview) => UnitRange) =>
     rounds.map((review) => ({
-      family: cases.get(review.taskId)?.family ?? review.taskId,
+      familyId: cases.get(review.taskId)?.family ?? review.taskId,
       range: rangeOf(review)
     }))
   const currencies = new Set(rounds.flatMap(({ spend }) => spend?.currency ?? []))

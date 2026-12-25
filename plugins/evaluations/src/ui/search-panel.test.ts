@@ -7,6 +7,7 @@ import { experimentsPanel } from './experiments-panel.js'
 import { runValues } from './run-values.js'
 import runTexts from './translations.json'
 import experimentTexts from './translations-experiments.json'
+import frontierTexts from './translations-frontier.json'
 import reasonTexts from './translations-reasons.json'
 import searchTexts from './translations-searches.json'
 
@@ -18,7 +19,13 @@ vi.mock('@quirky/plugin-sdk/panel', () => ({
 }))
 
 const messages = new Map(
-  Object.entries({ ...runTexts.en, ...reasonTexts.en, ...experimentTexts.en, ...searchTexts.en })
+  Object.entries({
+    ...runTexts.en,
+    ...reasonTexts.en,
+    ...experimentTexts.en,
+    ...frontierTexts.en,
+    ...searchTexts.en
+  })
 )
 const t = (key: string, values: Record<string, unknown> = {}) =>
   (messages.get(key) ?? key).replace(/\{(\w+)\}/g, (_, name: string) => String(values[name]))
@@ -47,6 +54,7 @@ const draft: Progress['drafts'][number] = {
   name: 'Only the diff',
   state: 'scored',
   standing: 'best',
+  withdrawal: null,
   reasons: [],
   moreReasons: 0,
   changes: ['/prompt'],
@@ -235,6 +243,7 @@ it('warns before a draft is added, sends it for the brief on the screen, and say
   expect(text()).toContain('Each draft also retires validation and holdout cases')
   expect(text()).toContain('It is outside the limit for this metric. (Hidden tests passed)')
   expect(text()).toContain('Cost of draftingNot measured')
+  expect(text()).toContain('Limit for all drafts$100.00')
 
   answers['add-draft'] = {
     searchId: 'one',
@@ -299,7 +308,12 @@ it('gives whoever works in a folder the whole setup, and shows a shorter one', a
 })
 
 it('freezes the shortlist on the screen, and then offers no way to change it', async () => {
-  const shortlist = { digest: 'shown', names: ['Only the diff'], frozenAt: null }
+  const shortlist = {
+    digest: 'shown',
+    names: ['Only the diff'],
+    withdrawals: ['candidate-withdrawn' as const],
+    frozenAt: null
+  }
   const rejected: Progress['drafts'][number] = {
     ...draft,
     attemptId: 'attempt_2',
@@ -327,6 +341,7 @@ it('freezes the shortlist on the screen, and then offers no way to change it', a
   expect(text()).toContain('Stopped: The last drafts brought no progress: 5.')
   expect(text()).toContain('It is the same as an earlier setup. (Only the diff)')
   expect(text()).toContain('Validation results are still hidden.')
+  expect(text()).toContain('Only the diff (Withdrawn: Someone withdrew this candidate.)')
   page.progress = { ...stopped, shortlist: { ...shortlist, frozenAt: 1 } }
   press('Freeze the shortlist')
   await vi.waitFor(() => expect(buttons('Copy shortlist')).toHaveLength(1))
@@ -336,7 +351,12 @@ it('freezes the shortlist on the screen, and then offers no way to change it', a
 })
 
 it('opens the search of a change from Improvements at once, and leads back to it', async () => {
-  const shortlist = { digest: 'shown', names: ['Only the diff'], frozenAt: 1 }
+  const shortlist = {
+    digest: 'shown',
+    names: ['Only the diff'],
+    withdrawals: [null],
+    frozenAt: 1
+  }
   page = pageWith({
     search: { ...search, state: 'frozen' },
     proposalId: 'change-1',

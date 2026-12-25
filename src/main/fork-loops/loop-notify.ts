@@ -1,6 +1,7 @@
 import * as electron from 'electron'
 import type { LoopState } from '../../shared/fork-loops/loop-types'
 import type { NotificationDispatchRequest } from '../../shared/notification-settings-types'
+import { parseWorkspaceKey } from '../../shared/workspace-scope'
 import { offerToAvatar } from '../avatar/avatar-offer'
 import { loopHoldKey, loopOfferInput } from '../avatar/avatar-offer-inputs'
 import { deliverNativeNotification } from '../ipc/native-notification-delivery'
@@ -12,6 +13,7 @@ export type LoopNotifySubject = {
   id: string
   name: string
   worktreeId: string
+  paneKey?: string | null
   waitsForDecision?: boolean
 }
 
@@ -46,11 +48,14 @@ export function notifyLoop(
   detail?: string
 ): void {
   const { title, body, notificationId } = buildLoopNotification(loop, event, detail)
+  // a click opens a worktree by its repository; only its pane leads back to a folder workspace
+  const isFolder = parseWorkspaceKey(loop.worktreeId)?.type === 'folder'
   const args: NotificationDispatchRequest = {
     source: 'agent-task-complete',
     notificationId,
     worktreeId: loop.worktreeId,
     worktreeLabel: loop.name,
+    ...(isFolder && loop.paneKey ? { paneKey: loop.paneKey } : {}),
     isActiveWorktree: false
   }
   const offered = offerToAvatar(loopOfferInput(loop, event, { title, body }, args))

@@ -185,7 +185,7 @@ export function objectiveGitCommandForTarget(
     })
 }
 
-function workspaceFilesystemRoot(target: ObjectiveWorkspaceTarget): string {
+export function workspaceFilesystemRoot(target: ObjectiveWorkspaceTarget): string {
   if (!target.gitTarget) {
     return target.workspacePath
   }

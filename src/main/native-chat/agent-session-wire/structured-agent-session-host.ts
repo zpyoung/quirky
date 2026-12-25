@@ -111,7 +111,8 @@ export class StructuredAgentSessionHost {
     context: () => this.mutationContext(),
     turnReview: this.turnReview,
     restoreFence: () => this.rewindCheckpoints.runWithWorkspaceRestoreFence,
-    notes: this.chatRecords.fileChangeNotes
+    notes: this.chatRecords.fileChangeNotes,
+    checkPlan: this.checkPlan
   })
   /** What `agentSession.turnUndoPreview` and `agentSession.turnUndo` call. */
   readonly turnUndo = createHostTurnUndo({

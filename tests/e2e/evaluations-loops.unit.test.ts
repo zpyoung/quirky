@@ -1,0 +1,319 @@
+// @vitest-environment happy-dom
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import type { JudgedLoop } from '../../plugins/evaluations/src/loops/loop-outcomes'
+import {
+  countLoops,
+  describeLoop,
+  describeLoops
+} from '../../plugins/evaluations/src/loops/loop-report'
+import { judgedLoop, LOOP_START } from '../../plugins/evaluations/src/loops/loop-scenario.fixture'
+import type { LoopSyncState } from '../../plugins/evaluations/src/loops/loop-store'
+import { decisionReasons } from '../../plugins/evaluations/src/ui/decision-reasons.js'
+import { outcomesPanel } from '../../plugins/evaluations/src/ui/outcomes-panel.js'
+import {
+  codesIn,
+  codesWithoutText,
+  sourceFiles
+} from '../../plugins/evaluations/src/ui/reason-codes.fixture'
+import { runValues } from '../../plugins/evaluations/src/ui/run-values.js'
+import runTexts from '../../plugins/evaluations/src/ui/translations.json'
+import loopTexts from '../../plugins/evaluations/src/ui/translations-loops.json'
+import outcomeTexts from '../../plugins/evaluations/src/ui/translations-outcomes.json'
+import reasonTexts from '../../plugins/evaluations/src/ui/translations-reasons.json'
+import verificationTexts from '../../plugins/evaluations/src/ui/translations-verification.json'
+
+const host = vi.hoisted(() => ({
+  invoke: async (_command: string, _input: Record<string, unknown>): Promise<unknown> => null
+}))
+vi.mock('@quirky/plugin-sdk/panel', () => ({
+  invoke: (command: string, input: Record<string, unknown>) => host.invoke(command, input)
+}))
+
+const texts = new Map<string, string>(
+  [runTexts, outcomeTexts, verificationTexts, loopTexts, reasonTexts].flatMap(({ en }) =>
+    Object.entries(en)
+  )
+)
+const has = (name: string) => texts.has(name)
+const t = (name: string, values: Record<string, unknown> = {}) =>
+  (texts.get(name) ?? name).replaceAll(/\{(\w+)\}/g, (_match, field: string) =>
+    String(values[field])
+  )
+const text = () => document.body.textContent ?? ''
+
+const complete: LoopSyncState = {
+  checkedAt: LOOP_START,
+  completeAt: LOOP_START,
+  isPartial: false,
+  waiting: 0,
+  gaps: [],
+  problem: null
+}
+const unlinked = (loopId: string, summary?: Parameters<typeof judgedLoop>[2]): JudgedLoop =>
+  judgedLoop(
+    loopId,
+    {
+      outcome: { state: 'unknown', from: 'loop', reason: 'issue_not_linked' },
+      issueId: null,
+      taskClass: null,
+      risk: null
+    },
+    summary
+  )
+
+let loops: JudgedLoop[]
+let sync: LoopSyncState | null
+let isPaired: boolean
+let hasRule: boolean
+let acts: Record<string, unknown>[]
+let answer: () => unknown
+let said: string
+
+beforeEach(() => {
+  loops = [unlinked('a')]
+  sync = complete
+  isPaired = false
+  hasRule = true
+  acts = []
+  answer = () => ({ ok: true })
+  said = ''
+})
+afterEach(() => {
+  document.body.innerHTML = ''
+})
+
+async function click(name: string) {
+  const target = await vi.waitFor(() => {
+    const found = [...document.querySelectorAll('button')].find((item) => item.textContent === name)
+    if (!found) {
+      throw new Error(`No button ${name} in: ${text()}`)
+    }
+    return found
+  })
+  target.click()
+}
+const factOf = (name: string) =>
+  [...document.querySelectorAll('dt')].find((term) => term.textContent === name)?.nextElementSibling
+    ?.textContent
+const shows = (wanted: string) => vi.waitFor(() => expect(text()).toContain(wanted))
+
+/** The Outcomes tab without a success rule, over what the worker's own report says. */
+async function open(first = 'loops.notMeasured') {
+  host.invoke = async (command, input) => {
+    if (command === 'loops.act') {
+      acts.push(input)
+      return answer()
+    }
+    if (command === 'loops.read') {
+      if (isPaired) {
+        return countLoops(loops, sync)
+      }
+      const wanted = loops.find(({ loopId }) => loopId === input.loopId)
+      return wanted
+        ? describeLoop(wanted, { hasRule })
+        : describeLoops(loops, { sync, isObserving: true, hasRule }, Number(input.offset))
+    }
+    return { rules: [], report: null, tracking: { on: false, sources: [] }, canManage: false }
+  }
+  const panel = outcomesPanel({
+    t,
+    has,
+    ...decisionReasons({ t, has }),
+    language: 'en',
+    values: runValues({ t, language: 'en' }),
+    state: { projectKey: 'folder:/work/notes', section: 'outcomes' },
+    say: (words: string) => {
+      said = words
+    },
+    draw: (nodes: Node[]) => document.body.replaceChildren(...nodes),
+    explain: (error: unknown) => {
+      said = String(error)
+    },
+    openRun: () => {}
+  })
+  await panel.show('heading')
+  await click(t('loops.show'))
+  await shows(t(first))
+  return panel
+}
+
+it('shows a loop’s own word and the outcome apart, so that verified never reads as a success', async () => {
+  await open()
+  expect(text()).toContain('Finished and checked')
+  expect(text()).toContain('Outcome unknown: no linked issue')
+  expect(text()).toContain('Not enough loops to compare (0 of 20)')
+  expect(text()).toContain('no task type or risk recorded (1)')
+  expect(text()).not.toContain('Some history is missing')
+  expect(text()).toContain('Not listed: loops that run over SSH')
+})
+
+it('says what is missing instead of showing a partial history as whole', async () => {
+  loops = [{ ...unlinked('a'), isUnreadable: true }]
+  sync = { ...complete, completeAt: null, waiting: 3, problem: 'scope_denied' }
+  await open()
+  expect(text()).toContain(
+    'Some history is missing: Evaluations may not read loops here, the list was never read to its end, can’t be read: 1, not read yet: 3'
+  )
+})
+
+it('says that the list is cut short, and when nothing was read for a long time', async () => {
+  const HOUR = 3_600_000
+  sync = {
+    ...complete,
+    isPartial: true,
+    gaps: [{ from: LOOP_START - 9 * HOUR, to: LOOP_START - 2 * HOUR }]
+  }
+  await open()
+  const { time } = runValues({ t, language: 'en' })
+  expect(text()).toContain('Some history is missing: the last list wasn’t read to its end')
+  expect(text()).toContain(
+    `Loops weren’t read during these times: ${time(LOOP_START - 9 * HOUR)} – ${time(LOOP_START - 2 * HOUR)}.`
+  )
+})
+
+it('opens the linked issue only while a success rule gives it a page', async () => {
+  const link = {
+    issueKey: 'linear:SHOP-1',
+    issueId: 'SHOP-1',
+    by: 'trusted-local:desktop',
+    at: LOOP_START,
+    note: 'Its work.'
+  }
+  const pending = { state: 'pending' as const, from: 'loop' as const, reason: 'loop_open' }
+  loops = [judgedLoop('a', { link, links: [link], outcome: pending })]
+  hasRule = false
+  const panel = await open()
+  const issueButton = () => document.querySelector('[data-focus="issue"]')
+  document.querySelector<HTMLButtonElement>('[data-focus="loop:a"]')?.click()
+  await shows('Link an issue only if')
+  expect(text()).toContain('SHOP-1')
+  expect(text()).toContain('Desktop app')
+  expect(text()).not.toContain('linear:SHOP-1')
+  expect(issueButton()).toBeNull()
+  hasRule = true
+  await panel.show()
+  expect(issueButton()).not.toBeNull()
+})
+
+it('shows an unknown amount as unknown, never as zero', async () => {
+  loops = [
+    unlinked('a', (before) => ({
+      ...before,
+      total: {
+        cost: { micros: null, quality: 'unavailable' },
+        assumedMicros: 0,
+        activeMs: null,
+        waitingMs: null
+      },
+      restores: null
+    }))
+  ]
+  await open()
+  const [row] = document.querySelectorAll('tbody tr')
+  expect(row.lastElementChild?.textContent).toBe('Unavailable')
+  document.querySelector<HTMLButtonElement>('[data-focus="loop:a"]')?.click()
+  await shows('Working time')
+  expect(
+    [
+      'Working time',
+      'Waiting time',
+      'Times it went back to an earlier result',
+      'Times a limit was raised'
+    ].map(factOf)
+  ).toEqual(['Unknown', 'Unknown', 'Unknown', 'Unknown'])
+})
+
+it('says on the page of a loop when a problem came after its window', async () => {
+  loops = [judgedLoop('a', { laterProblem: true })]
+  await open()
+  document.querySelector<HTMLButtonElement>('[data-focus="loop:a"]')?.click()
+  await shows('Working time')
+  expect(factOf('Outcome')).toMatch(/^Confirmed/)
+  expect(factOf('Problems after the window')).toBe('Yes')
+})
+
+it('says which result someone chose for the loop', async () => {
+  loops = [
+    unlinked('a', (before) => ({
+      ...before,
+      interventions: { ...before.interventions, resultChosen: { checkpoint: 4 } }
+    }))
+  ]
+  await open()
+  document.querySelector<HTMLButtonElement>('[data-focus="loop:a"]')?.click()
+  await shows('Chosen resultCheckpoint 4')
+})
+
+it('names a setup only when enough loops held up, and says that this proves no reason', async () => {
+  const failed = { state: 'failed' as const, from: 'issue' as const, reason: 'reverted' }
+  const group = (name: string, sessionPolicy: string, changes: Partial<JudgedLoop>, count = 20) =>
+    Array.from({ length: count }, (_, index) => ({
+      ...judgedLoop(`${name}-${index}`, {}, (before) => ({
+        ...before,
+        policy: { ...before.policy, sessionPolicy }
+      })),
+      ...changes
+    }))
+  loops = [...group('new', 'fresh', {}), ...group('same', 'continue', { outcome: failed }, 19)]
+  const panel = await open()
+  expect(text()).toContain('Not enough loops to compare (19 of 20)')
+  expect(text()).not.toContain('More loops held up')
+
+  loops.push(...group('last', 'continue', { outcome: failed }, 1))
+  await panel.show()
+  expect(text()).toContain('More loops held up with: Until done · As soon as the agent is idle')
+  expect(text()).toContain('doesn’t prove')
+})
+
+it('links a loop to an issue with a reason, and explains a refusal without losing the text', async () => {
+  await open()
+  document.querySelector<HTMLButtonElement>('[data-focus="loop:a"]')?.click()
+  await shows('Link an issue only if')
+  const type = (id: string, value: string) => {
+    const input = document.querySelector<HTMLInputElement>(`#${id}`)
+    if (!input) {
+      throw new Error(`No field ${id}`)
+    }
+    input.value = value
+  }
+  await click('Link to the issue')
+  expect(acts).toEqual([])
+
+  type('loop-issue', 'SHOP-1')
+  type('loop-note', 'It did the work.')
+  answer = () => ({ problem: 'issue_ambiguous', detail: 'linear:SHOP-1' })
+  await click('Link to the issue')
+  await vi.waitFor(() => expect(said).toContain('linear:SHOP-1'))
+  expect(document.querySelector<HTMLInputElement>('#loop-note')?.value).toBe('It did the work.')
+  expect(acts).toEqual([
+    {
+      projectKey: 'folder:/work/notes',
+      action: 'link',
+      loopId: 'a',
+      issue: 'SHOP-1',
+      note: 'It did the work.'
+    }
+  ])
+})
+
+it('shows a paired device only counts, and says when they lack something', async () => {
+  isPaired = true
+  loops = []
+  sync = null
+  const panel = await open('loops.onDesktop')
+  expect(text()).toContain('Some history is missing: the list was never read to its end')
+  loops = [unlinked('a'), unlinked('b')]
+  sync = complete
+  await panel.show()
+  expect(text()).not.toContain('Some history is missing')
+  expect(document.querySelectorAll('table, input')).toHaveLength(0)
+  expect(document.querySelector('dl')?.textContent).toContain('Loops2')
+})
+
+it('has a text in every language for each reason about loops', () => {
+  // these two only steer the reading, and nobody sees them
+  const hidden = new Set(['cursor_expired', 'loop_not_found'])
+  const codes = codesIn(sourceFiles('loops')).filter((code) => !hidden.has(code))
+  expect(new Set(codes).size).toBeGreaterThan(12)
+  expect(codesWithoutText(codes)).toEqual([])
+})

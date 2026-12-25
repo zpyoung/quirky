@@ -1,4 +1,5 @@
 import type { Context } from '@quirky/plugin-sdk'
+import { addedCosts, usageSessionId } from '@quirky/plugin-sdk/agent-usage'
 import type { Change, Consultation, Verdict } from '../store/ownership-records'
 
 /** Changes a person has judged before anything may be turned on. */
@@ -117,7 +118,7 @@ export function pilotReport(
 export async function consultationCost(
   agentUsage: Pick<Context['agentUsage'], 'session'>,
   projectKey: string,
-  consultations: readonly Consultation[]
+  consultations: readonly Pick<Consultation, 'ownerSessionId'>[]
 ): Promise<Cost> {
   const sessions = [...new Set(consultations.flatMap(({ ownerSessionId }) => ownerSessionId ?? []))]
   if (sessions.length === 0) {
@@ -130,7 +131,11 @@ export async function consultationCost(
   const usages = await Promise.all(
     sessions
       .slice(-COST_SESSION_LIMIT)
-      .map((sessionId) => agentUsage.session({ projectKey, sessionId }).catch(() => null))
+      .map((sessionId) =>
+        agentUsage
+          .session({ projectKey, sessionId: usageSessionId(projectKey, sessionId) })
+          .catch(() => null)
+      )
   )
   for (const usage of usages) {
     const priced = usage?.samples.filter(
@@ -142,21 +147,13 @@ export async function consultationCost(
     }
     known += 1
     complete &&= usage.coverage === 'complete' && priced.length === usage.samples.length
-    // Samples are running totals, so the highest one per currency is what the session cost.
-    const highest = new Map<string, bigint>()
-    for (const { micros, currency, quality } of priced) {
+    const added = addedCosts(priced)
+    for (const [index, { currency, quality }] of priced.entries()) {
       estimated ||= quality === 'estimated'
       complete &&= quality !== 'partial' && quality !== 'unavailable'
-      if (micros !== null && currency !== null) {
-        const value = BigInt(micros)
-        highest.set(
-          currency,
-          value > (highest.get(currency) ?? 0n) ? value : (highest.get(currency) ?? 0n)
-        )
+      if (currency !== null) {
+        totals.set(currency, (totals.get(currency) ?? 0n) + (added[index] ?? 0n))
       }
-    }
-    for (const [currency, value] of highest) {
-      totals.set(currency, (totals.get(currency) ?? 0n) + value)
     }
   }
   return {

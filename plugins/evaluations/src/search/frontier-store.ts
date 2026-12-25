@@ -12,7 +12,9 @@ import {
   buildCohortFrontier,
   extendFrontier,
   intendedCandidate,
-  invalidateFrontier
+  invalidateFrontier,
+  isWithdrawnBy,
+  type WithdrawableResults
 } from './cohort-frontier'
 import {
   frontierDigest,
@@ -35,7 +37,7 @@ const ENTRY_DOCUMENT = 'frontier-entry'
 const INTENDED_DOCUMENT = 'intended-candidate'
 export const FRONTIER = 'frontier'
 /** One never-changing state for each withdrawal, because documents can't be listed. */
-const EVENT_KIND = 'frontier-event'
+export const FRONTIER_EVENT = 'frontier-event'
 
 /** Only says which record is the current one. All records stay as documents. */
 const frontierStateSchema = z.strictObject({
@@ -159,8 +161,19 @@ function replaceFrontier(
 
 function knownEvents(records: EvaluationRecords, projectKey: string): FrontierEvent[] {
   return records
-    .openStates(projectKey, EVENT_KIND)
+    .openStates(projectKey, FRONTIER_EVENT)
     .map((key) => frontierEventSchema.parse(records.state(key)?.state))
+}
+
+/** Why these results stopped counting in every comparison of the project, or null. */
+export function knownWithdrawal(
+  records: EvaluationRecords,
+  projectKey: string,
+  results: WithdrawableResults
+): FrontierEvent['kind'] | null {
+  return (
+    knownEvents(records, projectKey).find((event) => isWithdrawnBy(results, event))?.kind ?? null
+  )
 }
 
 /**
@@ -212,10 +225,10 @@ export function invalidateFrontiers(
 ): StateKey[] {
   // an unreadable one would end every later publish
   const { kind, subject, at } = frontierEventSchema.parse(event)
-  const identity = canonicalDigest(EVENT_KIND, [kind, subject]).slice(0, 40)
+  const identity = canonicalDigest(FRONTIER_EVENT, [kind, subject]).slice(0, 40)
   return records.transaction(() => {
     records.openState(
-      { projectKey, kind: EVENT_KIND, stateId: `event_${identity}` },
+      { projectKey, kind: FRONTIER_EVENT, stateId: `event_${identity}` },
       { documentDigest: null, state: event, at }
     )
     return records.openStates(projectKey, FRONTIER).filter((key) => {

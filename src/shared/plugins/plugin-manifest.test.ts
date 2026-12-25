@@ -541,3 +541,26 @@ describe.each([
     }
   })
 })
+
+describe('loopHistory@1', () => {
+  const requires = { commands: 1, invocation: 1, projects: 1, loopHistory: 1 }
+  const capabilities = [{ kind: 'projects:read' }, { kind: 'loopHistory:read' }]
+  const definition = manifest({
+    pluginApi: 2,
+    main: 'worker.mjs',
+    requires,
+    capabilities,
+    contributes: { commands: [{ id: 'audit', title: 'Audit', internal: true }] }
+  })
+
+  it('needs both the contract and the permission a person agrees to', () => {
+    expect(parsePluginManifest(definition)).toMatchObject({ ok: true })
+    const { loopHistory: _contract, ...withoutContract } = requires
+    for (const overrides of [
+      { requires: withoutContract },
+      { capabilities: capabilities.slice(0, 1) }
+    ]) {
+      expect(parsePluginManifest({ ...definition, ...overrides })).toMatchObject({ ok: false })
+    }
+  })
+})

@@ -40,7 +40,7 @@ async function openClaimingChat(...how: Parameters<typeof openObservedChat>) {
         write?: string
         check?: 'completed' | 'failed'
         commands?: string[]
-        report?: { state: 'completed' | 'failed'; claim: string }
+        report?: { state: 'completed' | 'failed'; claim: string; check?: string }
       },
       end: 'completed' | 'interrupted' = 'completed'
     ): Promise<string> => {
@@ -66,7 +66,7 @@ async function openClaimingChat(...how: Parameters<typeof openObservedChat>) {
           {
             kind: 'tool-call',
             name: 'present',
-            input: { data: { checks: [{ id: 'unit', claim: report.claim }] } },
+            input: { data: { checks: [{ id: report.check ?? 'unit', claim: report.claim }] } },
             state: report.state
           },
           id
@@ -300,6 +300,17 @@ it('ignores a report nobody was shown', async () => {
     kind: 'contradicted',
     verified: [runId('check-1')]
   })
+})
+
+it('knows a check by the ID the checklist gives it, as the report itself does', async () => {
+  const { work, claim } = await openClaimingChat()
+  await work({
+    write: 'broken\n',
+    check: 'failed',
+    report: { state: 'completed', claim: 'failed', check: 'check:unit' }
+  })
+  expect(claim().reported).toMatchObject([{ item: 'check:unit', said: 'failed' }])
+  expect(claim().warnings[0]).toMatchObject({ item: 'check:unit', kind: 'unsupported' })
 })
 
 it('takes a turn that was cut off for no claim', async () => {

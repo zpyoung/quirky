@@ -31,6 +31,11 @@ function lastCheckResults<R extends GateResultKey>(
   )
 }
 
+/** Says nothing of this workspace but does of others: the engine drops one that has left. */
+export function lacksProof(applicability: Readonly<Record<string, unknown>>, memberKey: string) {
+  return Object.keys(applicability).length > 0 && !applicability[memberKey]
+}
+
 /**
  * The result each workspace stands on now: the one the engine judged last, or for a run that saved
  * none, its last repeated check or else the stage's own.
@@ -47,10 +52,9 @@ export function standingCheckResults<R extends GateResultKey & ResultOwner>(stat
   const standing = new Map(
     lastCheckResults(state.gateResults, state.rechecks).map((result) => [keyOf(result), result])
   )
-  const saved = Object.values(state.applicability ?? {})
-  // the engine drops its proof of a workspace that has left.
-  const isUnproven = ({ memberKey }: R) => saved.length > 0 && !state.applicability?.[memberKey]
-  for (const { result: place } of [...(state.rechecks ?? []), ...saved]) {
+  const { applicability = {} } = state
+  const isUnproven = ({ memberKey }: R) => lacksProof(applicability, memberKey)
+  for (const { result: place } of [...(state.rechecks ?? []), ...Object.values(applicability)]) {
     const result = place === undefined ? undefined : state.gateResults[place]
     if (result && isUnproven(result)) {
       standing.delete(keyOf(result))
@@ -62,6 +66,17 @@ export function standingCheckResults<R extends GateResultKey & ResultOwner>(stat
   }
   // only a gate has proven every workspace, so an accepted stage keeps showing what failed.
   return [...standing.values()].filter((result) => state.passedBy !== 'gate' || !isUnproven(result))
+}
+
+/** A repeat can fail and be saved just before the engine says what that means for its workspace. */
+function hasUnjudgedFailure({ rechecks = [], applicability = {} }: StageRunState): boolean {
+  const last = new Map(rechecks.map((recheck) => [recheck.memberKey, recheck]))
+  return [...last.values()].some(
+    ({ memberKey, outcome, result }) =>
+      outcome === 'failed' &&
+      result !== applicability[memberKey]?.result &&
+      !lacksProof(applicability, memberKey)
+  )
 }
 
 function lastCheckVerified(state: StageRunState): boolean {
@@ -95,7 +110,10 @@ function stageCompletion(stage: PipelineStage, state: StageRunState): StageCompl
     return { kind: 'input-changed' }
   }
   const said = Object.values(state.applicability ?? {})
-  if (state.rechecks && said.some(({ reasons }) => reasons.includes('status_failed'))) {
+  if (
+    hasUnjudgedFailure(state) ||
+    (state.rechecks && said.some(({ reasons }) => reasons.includes('status_failed')))
+  ) {
     return { kind: 'fails-now' }
   }
   const answer = state.decisions.findLast(

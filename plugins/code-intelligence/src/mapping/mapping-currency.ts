@@ -1,6 +1,6 @@
 import { functionsIn, isMoreThanChance, localName, nameOf } from '../behavior/function-matching'
 import type { FlowNode } from '../flow/indexed-modules'
-import { codeOf, lastName, rangeOf, unnumbered, type IndexedCode } from './indexed-code'
+import { codeOf, rangeOf, unnumbered, type IndexedCode } from './indexed-code'
 import { haveSameName, testsIn } from './indexed-tests'
 import {
   EVIDENCE_VERSION,
@@ -45,7 +45,7 @@ function movedTo(
   const certain =
     others.length === 0 &&
     !at.twin &&
-    isMoreThanChance(localName(node) === lastName(at.symbol), at.parts)
+    isMoreThanChance(localName(nameOf(node)) === localName(at.symbol), at.parts)
   return certain ? { state: 'current', node, moved: true } : unresolved('several_candidates')
 }
 
