@@ -2,6 +2,7 @@ import { agentUsageSampleSchema, type AgentUsageSample } from '../../shared/plug
 import { LOCAL_EXECUTION_HOST_ID } from '../../shared/execution-host'
 import { readAgentJournalTurn } from '../../shared/agent-session-turn-record'
 import { getRepoIdFromWorktreeId } from '../../shared/worktree/id'
+import { usageSessionId } from '../../packages/plugin-sdk/agent-usage'
 import { getStructuredAgentSessionHost } from '../native-chat/agent-session-wire/structured-agent-session-registry'
 import type { QuirkyRuntimeService } from '../runtime/quirky-runtime'
 import type { AgentUsagePort } from './plugin-agent-usage'
@@ -62,7 +63,7 @@ export function agentUsageOwner(
           record.location.workspaceKind === 'folder'
             ? `folder:${record.location.workspaceId}`
             : `worktree:${record.location.workspaceId}`
-        const sessionKey = operationDigest([projectKey, record.sessionId])
+        const sessionKey = usageSessionId(projectKey, record.sessionId)
         for (const item of snapshot.items) {
           const turn = readAgentJournalTurn(item.body)
           const cost = turn?.contextUsage?.sessionCost
