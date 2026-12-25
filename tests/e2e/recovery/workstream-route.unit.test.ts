@@ -5,7 +5,6 @@ import {
   answerOnlyDecision,
   approveIssueWork,
   callWorkstreams,
-  createPipeline,
   gatedOneOff,
   LOCAL_WORKTREE,
   offerIssueWork,
@@ -17,7 +16,7 @@ import {
   runIssuesJob
 } from './plugin-work-routes'
 import { recordObservation } from './recovery-observation'
-import { countWork, readAnswerCursor, readRuns, readWorkstreams } from './work-counters'
+import { countWork, readAnswerCursor, readRuns } from './work-counters'
 
 const openHost = recoveryHosts()
 const { projectKey } = LOCAL_WORKTREE

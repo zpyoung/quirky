@@ -1,5 +1,5 @@
 import type { Context } from '@quirky/plugin-sdk'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it } from 'vitest'
 import { z } from 'zod'
 import { requestSchema } from '../../src/shared/plugins/plugin-workflows'
 import { WorkstreamClose } from '../../plugins/workstreams/src/domain/workstream-close'
