@@ -7,6 +7,7 @@ import {
 import type { TraceControlStore } from './trace-control-store'
 import type { TraceEventStore } from './trace-event-store'
 import { receivedSince } from './trace-history-limits'
+import { isTraceReader, type TraceReaders } from './trace-readers'
 import { TraceStoreError, TraceStoreLostError, type TraceStoreAdapter } from './trace-store-adapter'
 
 const DELIVERY_EVENTS = 64
@@ -66,6 +67,7 @@ type DispatchDeps = {
   events: () => TraceEventStore | null
   now: () => number
   callTimeoutMs?: number
+  readers?: Pick<TraceReaders, 'isConnected' | 'holdings'>
 }
 
 const newBackoff = (): Backoff => ({
@@ -89,7 +91,7 @@ export class TraceStoreDispatch {
 
   /** Returns the disconnect. A disconnected store keeps its pending deletions. */
   connect(adapter: TraceStoreAdapter): () => void {
-    if (this.stores.has(adapter.id)) {
+    if (this.stores.has(adapter.id) || isTraceReader(adapter.id)) {
       throw new Error('trace_store_already_connected')
     }
     const store: ConnectedStore = {
@@ -119,12 +121,12 @@ export class TraceStoreDispatch {
   }
 
   isConnected(id: string): boolean {
-    return this.stores.has(id)
+    return this.stores.has(id) || this.deps.readers?.isConnected(id) === true
   }
 
   holdings(id: string): TraceHolding[] | null {
     const store = this.stores.get(id)
-    return store ? [...store.adapter.holds] : null
+    return store ? [...store.adapter.holds] : (this.deps.readers?.holdings(id) ?? null)
   }
 
   keepsDeletedBytes(id: string): boolean {
@@ -134,7 +136,7 @@ export class TraceStoreDispatch {
   standing(id: string): { lastFailure: TraceExportFailure | null; retryAt: number | null } {
     const store = this.stores.get(id)
     if (!store) {
-      return { lastFailure: 'offline', retryAt: null }
+      return { lastFailure: this.isConnected(id) ? null : 'offline', retryAt: null }
     }
     const { failure, until } = store.purging.failure ? store.purging : store.sending
     return { lastFailure: failure, retryAt: failure && until > this.deps.now() ? until : null }
