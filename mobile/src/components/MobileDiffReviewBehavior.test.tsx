@@ -32,7 +32,7 @@ const branchAt = (headOid: string): ReviewScreenState => ({
   kind: 'ready',
   status: {
     entries: [],
-    conflictOperation: undefined,
+    conflictOperation: 'unknown',
     branch: undefined,
     head: undefined,
     upstreamStatus: undefined

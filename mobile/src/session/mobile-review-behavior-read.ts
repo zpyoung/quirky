@@ -56,7 +56,7 @@ export function mobileReviewedVersions(
       ...place,
       comparison: { mode: 'merge-base', base: branch.baseOid, head: branch.headOid }
     },
-    refs: { base: branch.baseRef, head: branch.compareRef }
+    ...(branch.compareRef ? { refs: { base: branch.baseRef, head: branch.compareRef } } : {})
   }
 }
 
