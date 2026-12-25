@@ -25,6 +25,10 @@ export const WORKSPACE_VIEW_SHARED_NOTE = 'Synced across your devices'
 /** Shown with the tag filter. */
 export const WORKSPACE_TAGS_EDIT_NOTE = 'Touch and hold a workspace to edit its tags'
 
+/** Shown under Auto: the other layouts are shared with the desktop, this one is not. */
+export const PHONE_AUTO_CARD_LAYOUT_NOTE =
+  'On this phone only. Shows details on your top workspaces while the list fits.'
+
 /** Why: the desktop owes a rename or delete to every server, and only it remembers what is owed. */
 export const TAG_RENAME_DESKTOP_NOTE = 'Rename or delete tags on desktop.'
 export const TAG_STILL_SENDING_NOTE = 'Saving'

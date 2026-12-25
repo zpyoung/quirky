@@ -14,6 +14,7 @@ import {
   type WorkspaceViewSettings
 } from '../worktree/workspace-view-settings'
 import type { Worktree } from '../worktree/workspace-list-sections'
+import { useAutoCardLayoutChoice } from '../worktree/use-auto-card-layout-choice'
 import {
   changedWorkspaceRowFilters,
   NO_WORKSPACE_ROW_FILTERS
@@ -29,6 +30,7 @@ import type {
   ProjectOrderBy,
   WorktreeCardProperty
 } from '../../../src/shared/ui-chrome-types'
+import type { WorktreeCardLayout } from '../../../src/shared/global-settings-types'
 import { getWorktreeCardModeUpdates } from '../../../src/shared/worktree/card-properties'
 import type { HostScreenState } from './use-host-screen-state'
 import { useHostViewSaving } from './use-host-view-saving'
@@ -53,6 +55,7 @@ function omitViewListLayout(patch: MobileViewPatch): MobileViewPatch {
 }
 
 const REFUSED_NOTE = 'The desktop did not take that change.'
+const CARD_LAYOUT_NOT_SAVED_NOTE = 'Couldn’t save the card layout on this phone.'
 const NO_HOST_CAPABILITIES: readonly string[] = []
 const NOTHING_PENDING: PendingViewStatus = { pending: [], stale: false }
 
@@ -71,6 +74,7 @@ export function useHostViewSettings(args: {
   )
   const { clientRef, setActionError, setShowPinnedInGroups, setView, viewRef } = state
 
+  const { autoCardLayout, saveAutoCardLayout } = useAutoCardLayoutChoice()
   const localEditsRef = useRef(0)
   // Null unless the page lists from the feed: the changes the desktop has not answered.
   const pendingViewChanges = useSwitchedHostPendingViewChanges(client)
@@ -281,10 +285,26 @@ export function useHostViewSettings(args: {
     [persistViewSettings]
   )
 
+  const chooseAutoCardLayout = useCallback(
+    (on: boolean) => {
+      void saveAutoCardLayout(on).catch(() => setActionError(CARD_LAYOUT_NOT_SAVED_NOTE))
+    },
+    [saveAutoCardLayout, setActionError]
+  )
+
   // Why both halves: a layout is a preset, so the desktop also resets the shown properties.
   // Why the setting first: a host that refuses it must not be left with the other layout's preset.
   const setCardLayout = useCallback(
-    (layout: 'detailed' | 'compact') => {
+    (layout: WorktreeCardLayout) => {
+      if (layout === 'auto') {
+        chooseAutoCardLayout(true)
+        return
+      }
+      // Leaving Auto for the shared layout already in force must not reset the shared properties.
+      if (autoCardLayout && viewRef.current.compactWorktreeCards === (layout === 'compact')) {
+        chooseAutoCardLayout(false)
+        return
+      }
       if (!client) {
         return
       }
@@ -298,6 +318,9 @@ export function useHostViewSettings(args: {
         } catch {
           return
         }
+        if (autoCardLayout) {
+          chooseAutoCardLayout(false)
+        }
         persistViewSettings(
           {
             worktreeCardProperties: updates.ui.worktreeCardProperties,
@@ -307,7 +330,7 @@ export function useHostViewSettings(args: {
         )
       })()
     },
-    [client, persistViewSettings]
+    [client, persistViewSettings, autoCardLayout, chooseAutoCardLayout]
   )
 
   const toggleCollapsed = useCallback(
@@ -341,6 +364,8 @@ export function useHostViewSettings(args: {
   )
 
   return {
+    /** This phone's own choice; the host's layout stays in `state.view`. */
+    autoCardLayout,
     canSaveViews,
     saveView,
     clearFilters,

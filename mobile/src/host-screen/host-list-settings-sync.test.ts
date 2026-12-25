@@ -1,7 +1,22 @@
 import { createElement } from 'react'
 import { act } from 'react-test-renderer'
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 
+const phoneStore = vi.hoisted(() => ({ values: new Map<string, string>(), refuse: false }))
+vi.mock('@react-native-async-storage/async-storage', () => ({
+  default: {
+    getItem: async (key: string) => phoneStore.values.get(key) ?? null,
+    setItem: async (key: string, value: string) => {
+      if (phoneStore.refuse) {
+        throw new Error('storage full')
+      }
+      phoneStore.values.set(key, value)
+    },
+    removeItem: async (key: string) => {
+      phoneStore.values.delete(key)
+    }
+  }
+}))
 vi.mock('expo-router', () => ({ useFocusEffect: () => {} }))
 vi.mock('../cache/worktree-cache', () => ({
   getCachedWorktrees: () => null,
@@ -240,5 +255,79 @@ describe('Card layout from the phone', () => {
     const { view, calls } = await chooseCompact(rpcFail('refused', 'runtime_error'))
     expect(calls.map(({ method }) => method)).toEqual(['settings.update'])
     expect(view).toBe(INITIAL_MOBILE_VIEW)
+  })
+})
+
+describe("this phone's own Auto card layout", () => {
+  const AUTO_KEY = 'quirky:autoCardLayout'
+
+  afterEach(() => {
+    phoneStore.values.clear()
+    phoneStore.refuse = false
+  })
+
+  async function mountCardLayout(view: Partial<MobileViewState> = {}) {
+    const client = new FakeSession('connected')
+    client.sendRequest.mockImplementation(async (method: string) =>
+      reply(method === 'settings.update' ? { settings: {} } : null)
+    )
+    const errors: string[] = []
+    const state = {
+      ...screenState({ current: client }, []),
+      setActionError: (note: string) => errors.push(note)
+    }
+    state.viewRef.current = { ...INITIAL_MOBILE_VIEW, ...view }
+    const hook = await mountViewSettings(client, state)
+    return {
+      hook,
+      errors,
+      view: () => state.viewRef.current,
+      methods: () => client.sendRequest.mock.calls.map(([method]) => method),
+      choose: (layout: 'detailed' | 'compact' | 'auto') =>
+        act(async () => {
+          hook.current.setCardLayout(layout)
+          await new Promise((resolve) => setImmediate(resolve))
+        })
+    }
+  }
+
+  it('is off until chosen, and choosing it writes this phone and never the host', async () => {
+    const { hook, choose, methods } = await mountCardLayout()
+    expect(hook.current.autoCardLayout).toBe(false)
+    await choose('auto')
+    expect(hook.current.autoCardLayout).toBe(true)
+    expect(phoneStore.values.get(AUTO_KEY)).toBe('true')
+    expect(methods()).toEqual([])
+  })
+
+  it('gives way to the shared layout already in force without resetting its properties', async () => {
+    phoneStore.values.set(AUTO_KEY, 'true')
+    const { hook, choose, methods, view } = await mountCardLayout({
+      compactWorktreeCards: true,
+      worktreeCardProperties: ['status', 'pr']
+    })
+    expect(hook.current.autoCardLayout).toBe(true)
+    await choose('compact')
+    expect(hook.current.autoCardLayout).toBe(false)
+    expect(phoneStore.values.has(AUTO_KEY)).toBe(false)
+    expect(methods()).toEqual([])
+    expect(view().worktreeCardProperties).toEqual(['status', 'pr'])
+  })
+
+  it('gives way to another shared layout once the host takes it', async () => {
+    phoneStore.values.set(AUTO_KEY, 'true')
+    const { hook, choose, methods, view } = await mountCardLayout()
+    await choose('compact')
+    expect(methods()).toEqual(['settings.update', 'ui.set'])
+    expect(hook.current.autoCardLayout).toBe(false)
+    expect(view().compactWorktreeCards).toBe(true)
+  })
+
+  it('says so when this phone cannot keep it', async () => {
+    phoneStore.refuse = true
+    const { hook, choose, errors } = await mountCardLayout()
+    await choose('auto')
+    expect(hook.current.autoCardLayout).toBe(false)
+    expect(errors).toEqual(['Couldn’t save the card layout on this phone.'])
   })
 })

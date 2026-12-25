@@ -32,7 +32,10 @@ import {
 import type { HostScreenController } from './use-host-screen-controller'
 import { CheckRow, ChoiceRows, OptionRowList, SwitchRow } from './workspace-option-rows'
 import { choiceLabel, summarizeChecklist } from './workspace-option-values'
-import { WORKSPACE_TAGS_EDIT_NOTE } from '../worktree/workspace-options-copy'
+import {
+  PHONE_AUTO_CARD_LAYOUT_NOTE,
+  WORKSPACE_TAGS_EDIT_NOTE
+} from '../worktree/workspace-options-copy'
 import { normalizeTagName } from '../../../src/shared/worktree-tags/worktree-tag-types'
 
 export type WorkspaceOptionHost = { id: ExecutionHostId; label: string }
@@ -55,6 +58,11 @@ export type WorkspaceOptionControl =
       value: (props: WorkspaceOptionProps) => string
       Page: ComponentType<WorkspaceOptionProps>
     }
+
+/** Detailed and Compact are shared with the desktop; Auto is this phone's alone, so it says so. */
+const PHONE_CARD_LAYOUT_CHOICES = WORKSPACE_CARD_LAYOUT_CHOICES.map((choice) =>
+  choice.id === 'auto' ? { ...choice, description: PHONE_AUTO_CARD_LAYOUT_NOTE } : choice
+)
 
 const CARD_PROPERTY_CHOICES = phoneCardPropertyChoices(WORKSPACE_CARD_PROPERTY_CHOICES)
 
@@ -292,7 +300,8 @@ function CardPropertyRows(props: {
 function showPropertiesValue({ controller }: WorkspaceOptionProps): string {
   const value = getWorkspaceCardPropertiesValue(
     withoutPhoneHiddenProperties(controller.state.view.worktreeCardProperties),
-    controller.state.view.compactWorktreeCards
+    // Auto expands cards over a shared Compact layout too, so the properties show on them.
+    controller.state.view.compactWorktreeCards && !controller.settings.autoCardLayout
   )
   return value === 'hover' ? 'Hover' : value === null ? '' : String(value)
 }
@@ -382,8 +391,13 @@ export const WORKSPACE_OPTION_CONTROLS: Record<WorkspaceViewOptionKey, Workspace
     (controller) => controller.settings.setProjectOrderBy
   ),
   cardLayout: choicePage(
-    WORKSPACE_CARD_LAYOUT_CHOICES,
-    (controller) => (controller.state.view.compactWorktreeCards ? 'compact' : 'detailed'),
+    PHONE_CARD_LAYOUT_CHOICES,
+    (controller) =>
+      controller.settings.autoCardLayout
+        ? 'auto'
+        : controller.state.view.compactWorktreeCards
+          ? 'compact'
+          : 'detailed',
     (controller) => controller.settings.setCardLayout
   ),
   cardProperties: propertiesPage(() => CARD_PROPERTY_CHOICES, {

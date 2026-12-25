@@ -30,6 +30,7 @@ import { NO_WORKSPACE_ROW_FILTERS } from '../../../src/shared/workspace-view/wor
 import type { SavedWorkspaceView } from '../../../src/shared/workspace-view/workspace-view-ui'
 import { mountTree } from '../test-support/mounted-react'
 import { INITIAL_MOBILE_VIEW, type MobileViewState } from '../worktree/workspace-view-settings'
+import { PHONE_AUTO_CARD_LAYOUT_NOTE } from '../worktree/workspace-options-copy'
 import type { ViewSaveRequest } from '../worktree/workspace-view-saving'
 import { WorkspaceOptionsSheet } from './workspace-options-sheet'
 
@@ -43,11 +44,13 @@ type SheetOptions = {
   hiddenBuiltinViews?: string[]
   activeViewId?: string
   view?: Partial<MobileViewState>
+  autoCardLayout?: boolean
   saveView?: (request: ViewSaveRequest) => Promise<string | null>
 }
 
 function buildController(options: SheetOptions) {
   const settings = {
+    autoCardLayout: options.autoCardLayout ?? false,
     clearFilters: vi.fn(),
     handleGroupChange: vi.fn(),
     handleSortChange: vi.fn(),
@@ -315,6 +318,24 @@ describe('the phone Workspace options sheet', () => {
     expect(texts()).toContain('Name')
     back()
     expect(texts()).toContain('Filters')
+  })
+
+  it("offers this phone's own Auto card layout and shows it over the shared one", () => {
+    const off = render({ newCardStyle: false, hideSleeping: false })
+    press('Card layout, Detailed')
+    press('Auto')
+    expect(off.setCardLayout).toHaveBeenCalledWith('auto')
+
+    render({
+      newCardStyle: false,
+      hideSleeping: false,
+      autoCardLayout: true,
+      view: { compactWorktreeCards: true }
+    })
+    // Its expanded cards show the properties a shared Compact layout keeps for the hover card.
+    expect(texts()).not.toContain('Hover')
+    press('Card layout, Auto')
+    expect(texts()).toContain(PHONE_AUTO_CARD_LAYOUT_NOTE)
   })
 
   it('writes each control to the shared value it names', () => {

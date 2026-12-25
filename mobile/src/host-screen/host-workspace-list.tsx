@@ -35,6 +35,7 @@ import { hostScreenStyles as styles } from './host-screen-styles'
 import { useRepoLookById } from './host-repo-looks'
 import { HostPendingCreationRow } from './host-pending-creation-row'
 import type { HostScreenController } from './use-host-screen-controller'
+import { useFittedCards } from './use-fitted-cards'
 import { WorkspaceSwipeActions } from './WorkspaceSwipeActions'
 import { MOBILE_WORKSPACE_LIFECYCLE_RUNTIME_CAPABILITY } from '../../../src/shared/worktree-runtime-capabilities'
 
@@ -77,6 +78,28 @@ export function HostWorkspaceList({ controller }: { controller: HostScreenContro
     () => getWorktreeCardDetails(worktreeCardProperties, { compactWorktreeCards, newCardStyle }),
     [worktreeCardProperties, compactWorktreeCards, newCardStyle]
   )
+  const [compactDetails, expandedDetails] = useMemo(
+    () =>
+      [true, false].map((compactCard) =>
+        getWorktreeCardDetails(worktreeCardProperties, {
+          compactWorktreeCards,
+          newCardStyle,
+          compactCard
+        })
+      ),
+    [worktreeCardProperties, compactWorktreeCards, newCardStyle]
+  )
+  // Reserve room so the last row stays tappable above the phone's floating "+" (embedded uses the toolbar +).
+  const listBottomPadding = (embedded ? spacing.lg : FAB_SIZE + spacing.xl) + insets.bottom
+  const fitted = useFittedCards({
+    // The new card style has one look, so there is nothing to fit.
+    enabled: settings.autoCardLayout && !newCardStyle,
+    sections,
+    view: state.view,
+    details: expandedDetails,
+    searching: state.showSearch,
+    reservedHeight: listBottomPadding
+  })
 
   return (
     <>
@@ -171,6 +194,8 @@ export function HostWorkspaceList({ controller }: { controller: HostScreenContro
       {sections.length > 0 && controller.feed?.kind !== 'reopen' && (
         <SectionList
           ref={activeWorktreeScroll.sectionListRef}
+          onLayout={fitted.onListLayout}
+          {...fitted.movement}
           sections={sections}
           extraData={paletteKey}
           keyExtractor={(w) => w.sectionListKey ?? getWorktreeRowIdentity(w)}
@@ -183,8 +208,7 @@ export function HostWorkspaceList({ controller }: { controller: HostScreenContro
           // Why: edge-to-edge under the system nav bar; insets.bottom keeps the last row above it.
           contentContainerStyle={[
             styles.list,
-            // Reserve room so the last row stays tappable above the phone's floating "+" (embedded uses the toolbar +).
-            { paddingBottom: (embedded ? spacing.lg : FAB_SIZE + spacing.xl) + insets.bottom },
+            { paddingBottom: listBottomPadding },
             isWideLayout &&
               !embedded && { maxWidth: contentMaxWidth, width: '100%', alignSelf: 'center' }
           ]}
@@ -193,7 +217,11 @@ export function HostWorkspaceList({ controller }: { controller: HostScreenContro
               <HostPendingCreationRow key={creation.key} creation={creation} />
             ))
             if (!section.title) {
-              return pendingCreations ? <>{pendingCreations}</> : null
+              return pendingCreations ? (
+                <View onLayout={(event) => fitted.onHeaderLayout(section.key, event)}>
+                  {pendingCreations}
+                </View>
+              ) : null
             }
             const isCollapsed = controller.collapsedGroups.has(section.key)
             const count =
@@ -206,7 +234,7 @@ export function HostWorkspaceList({ controller }: { controller: HostScreenContro
             const repoSectionColor = repoSectionLook?.color ?? null
             const repoSectionIcon = repoSectionLook?.icon ?? null
             return (
-              <>
+              <View onLayout={(event) => fitted.onHeaderLayout(section.key, event)}>
                 <Pressable
                   style={styles.sectionHeader}
                   onPress={() => settings.toggleCollapsed(section.key)}
@@ -243,7 +271,7 @@ export function HostWorkspaceList({ controller }: { controller: HostScreenContro
                   )}
                 </Pressable>
                 {pendingCreations}
-              </>
+              </View>
             )
           }}
           ItemSeparatorComponent={ListSeparator}
@@ -260,28 +288,38 @@ export function HostWorkspaceList({ controller }: { controller: HostScreenContro
             const folder = item.workspaceKind === 'folder-workspace'
             const canWrite =
               !folder || hostCapabilities.includes(MOBILE_WORKSPACE_LIFECYCLE_RUNTIME_CAPABILITY)
+            const rowKey = getWorktreeRowIdentity(item)
+            const rowDetails =
+              fitted.expanded === null
+                ? cardDetails
+                : fitted.expanded.has(rowKey)
+                  ? expandedDetails
+                  : compactDetails
+            // Inside the swipe wrapper, whose open action makes the row taller.
             const row = (
-              <WorktreeListRow
-                item={item}
-                isReadOnly={isReadOnly}
-                status={getWorktreeDotStatus(item)}
-                repoColor={repoLookById.get(item.repoId)?.color ?? DEFAULT_REPO_BADGE_COLOR}
-                repoIcon={repoLookById.get(item.repoId)?.icon ?? null}
-                hideRepo={
-                  // A saved view's section mixes projects, whatever the list is grouped by.
-                  state.view.groupBy === 'repo' &&
-                  section.icon !== 'saved-view' &&
-                  !item.showProjectName
-                }
-                cardDetails={cardDetails}
-                tagColors={controller.tags.colors}
-                agentActivityDisplayMode={state.view.agentActivityDisplayMode}
-                onPress={actions.openWorktreeSession}
-                onAgentPress={actions.openWorktreeSession}
-                statusLive={connState === 'connected' && !item.hostContextHealthLabel}
-                onLongPress={canWrite ? state.setActionTarget : undefined}
-                onToggleLineage={settings.toggleWorktreeLineage}
-              />
+              <View onLayout={(event) => fitted.onRowLayout(rowKey, rowDetails.metaRow, event)}>
+                <WorktreeListRow
+                  item={item}
+                  isReadOnly={isReadOnly}
+                  status={getWorktreeDotStatus(item)}
+                  repoColor={repoLookById.get(item.repoId)?.color ?? DEFAULT_REPO_BADGE_COLOR}
+                  repoIcon={repoLookById.get(item.repoId)?.icon ?? null}
+                  hideRepo={
+                    // A saved view's section mixes projects, whatever the list is grouped by.
+                    state.view.groupBy === 'repo' &&
+                    section.icon !== 'saved-view' &&
+                    !item.showProjectName
+                  }
+                  cardDetails={rowDetails}
+                  tagColors={controller.tags.colors}
+                  agentActivityDisplayMode={state.view.agentActivityDisplayMode}
+                  onPress={actions.openWorktreeSession}
+                  onAgentPress={actions.openWorktreeSession}
+                  statusLive={connState === 'connected' && !item.hostContextHealthLabel}
+                  onLongPress={canWrite ? state.setActionTarget : undefined}
+                  onToggleLineage={settings.toggleWorktreeLineage}
+                />
+              </View>
             )
             return !embedded &&
               canWrite &&
@@ -300,6 +338,12 @@ export function HostWorkspaceList({ controller }: { controller: HostScreenContro
             )
           }}
         />
+      )}
+      {/* The title's line at this text size: a page's window never reports the phone's text scale. */}
+      {fitted.expanded !== null && (
+        <Text style={styles.titleLineProbe} onLayout={fitted.onTitleProbeLayout} aria-hidden>
+          X
+        </Text>
       )}
       {/* Search bar */}
       {state.showSearch && (
