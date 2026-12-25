@@ -97,6 +97,7 @@ beforeEach(() => {
         items: [guide],
         placements: [],
         associations: linked.map(({ association: { target } }) => place(target.id, target.name)),
+        inherited: [],
         health: [],
         nextCursor: null
       }),
@@ -241,7 +242,15 @@ it('names the work that deleting a collection unlinks, including one added meanw
   let associations = [place('one', 'Checkout cutover', subject)]
   answers['collections.list'] = () => ok({ items: [costs], workstreams: [], attention: 0 })
   answers['collections.read'] = () =>
-    ok({ collection: costs, items: [], placements: [], associations, health: [], nextCursor: null })
+    ok({
+      collection: costs,
+      items: [],
+      placements: [],
+      associations,
+      inherited: [],
+      health: [],
+      nextCursor: null
+    })
   answers['collections.delete'] = ({ confirmedAssociations }) => {
     if (confirmedAssociations.length < 2) {
       associations = [...associations, place('two', 'Runner costs', subject)]

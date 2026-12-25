@@ -38,6 +38,18 @@ export class ResourceUses {
     this.scope = scope
   }
 
+  /** Every Workstream that uses it, also through one of its collections. */
+  workstreams(resourceId: string): string[] {
+    return this.scope.db
+      .prepare(
+        `SELECT DISTINCT target_id AS id FROM resource_associations
+         WHERE host_id = ? AND project_key = ? AND resource_id = ? AND target_kind = 'workstream'
+         ORDER BY target_id`
+      )
+      .all(OWNING_HOST, this.scope.projectKey, resourceId)
+      .map(({ id }) => z.string().parse(id))
+  }
+
   /** Oldest first. A rename, a move or an edit never reorders them. */
   list(
     resourceId: string,

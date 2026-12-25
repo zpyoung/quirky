@@ -100,6 +100,7 @@ export const collectionCommands: Readonly<Record<string, Command>> = {
       health: healthOfEntries(call, entries),
       placements: memberships.placements(resourceIds),
       associations: associations.placesOf([collection.id, ...resourceIds]),
+      inherited: associations.inheritedPlacesOf(resourceIds),
       nextCursor: page.nextCursor
     }
   }),

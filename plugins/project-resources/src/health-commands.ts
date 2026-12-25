@@ -20,7 +20,7 @@ import {
   type Stores
 } from './scoped-command'
 import { checkSources, type Finding, type Repair, type Subject } from './source-check'
-import { assumedHealth, healthForReader, healthOf, type Health } from './source-health'
+import { assumedHealth, healthForReader, healthOf, isAnswered, type Health } from './source-health'
 import { sourceFor } from './visible-entry'
 
 const MAX_CHECKED = 50
@@ -133,7 +133,7 @@ function keep(
   const outcome = followed ?? {
     ...known,
     health,
-    checked: health.state !== 'unknown' && health.state !== 'offline',
+    checked: isAnswered(health),
     repairs: finding.repairs
   }
   if (health.state === 'current') {
@@ -143,32 +143,20 @@ function keep(
   return outcome
 }
 
+/** What is known about a source that nothing here can ask about. */
+function unasked(entry: ResourceEntry): Outcome {
+  const health = assumedHealth(entry)
+  return { entry, health, checked: isAnswered(health), repairs: [], movedFrom: null }
+}
+
 /** Every subject gets a row, so what could not be checked is counted and never left out. */
-function record(
-  call: Stores & { catalog: ProjectCatalog },
-  { subjects, findings, providers }: Checked
-) {
+function record(call: Stores & { catalog: ProjectCatalog }, { subjects, findings }: Checked) {
   const { health: checks } = call
-  for (const { pluginKey, failed } of providers) {
-    if (failed) {
-      checks.providerFailed(pluginKey)
-    } else {
-      checks.providerAnswered(pluginKey)
-    }
-  }
   const stored = checks.of(subjects.map(({ entry }) => entry.id))
   const notices: OwnerNotice[] = []
   const states = subjects.flatMap(({ entry: subject }) => {
     const finding = findings.get(subject.id)
-    const outcome = finding
-      ? keep(call, finding, stored.get(subject.id))
-      : {
-          entry: subject,
-          health: assumedHealth(subject),
-          checked: false,
-          repairs: [],
-          movedFrom: null
-        }
+    const outcome = finding ? keep(call, finding, stored.get(subject.id)) : unasked(subject)
     if (!outcome) {
       return []
     }
@@ -199,16 +187,28 @@ function readerStates({ health: checks }: Stores, { subjects, findings }: Checke
   const stored = checks.of(subjects.map(({ entry }) => entry.id))
   const at = Date.now()
   return subjects.map(({ entry }) => {
-    const found = findings.get(entry.id)?.health
-    const health = found ? { ...found, checkedAt: at } : stored.get(entry.id)
-    return { id: entry.id, ...healthForReader(health ?? assumedHealth(entry)) }
+    const finding = findings.get(entry.id)
+    const { health, checked } = finding?.health
+      ? { health: { ...finding.health, checkedAt: at }, checked: isAnswered(finding.health) }
+      : finding
+        ? { health: stored.get(entry.id) ?? assumedHealth(entry), checked: false }
+        : unasked(entry)
+    return { id: entry.id, ...healthForReader(health), checked }
   })
 }
 
-const keepFor = (call: Call<unknown>, checked: Checked) =>
-  call.caller.kind === 'desktop'
+function keepFor(call: Call<unknown>, checked: Checked) {
+  for (const { pluginKey, failed } of checked.providers) {
+    if (failed) {
+      call.health.providerFailed(pluginKey)
+    } else {
+      call.health.providerAnswered(pluginKey)
+    }
+  }
+  return call.caller.kind === 'desktop'
     ? record(call, checked)
     : { states: readerStates(call, checked), notices: [] }
+}
 
 async function tell<T>(
   context: ResourceContext,

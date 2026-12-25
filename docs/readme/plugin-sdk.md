@@ -1033,7 +1033,7 @@ each time.
 - `inspect({ projectKey, references })` checks up to 50 references and returns a state for each.
 - `open({ projectKey, reference })` checks the reference again, then opens a file in the editor at
   its first line, selects a folder in the explorer, or shows an external item in Finder. It never
-  runs anything.
+  runs anything, and never opens something that `replaced` the item.
 
 A reference is `{ place, item?, lines?, known? }`. The place `{ kind: "project", path }` means the same path
 in whichever checkout of the project has it. Lines are `{ start, end, digest? }`. Leave the digest

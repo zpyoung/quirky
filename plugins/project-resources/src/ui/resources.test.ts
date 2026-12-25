@@ -91,7 +91,7 @@ const projects = [
 ]
 const page = (items: Entry[], placements: Placement[] = []) => ({
   ok: true,
-  value: { items, placements, associations: [], health: [], nextCursor: null }
+  value: { items, placements, associations: [], inherited: [], health: [], nextCursor: null }
 })
 const collection = (revision: number, size: number) => ({
   id: 'costs',
@@ -106,6 +106,7 @@ const collectionPage = (revision: number, rows: [Entry, Member][]) => ({
     items: rows.map(([item, membership]) => ({ entry: item, membership })),
     placements: [],
     associations: [],
+    inherited: [],
     health: [],
     nextCursor: null
   }

@@ -58,3 +58,12 @@ export const linkedPlaceSchema = z.strictObject({
   name: z.string().min(1)
 })
 export type LinkedPlace = z.infer<typeof linkedPlaceSchema>
+
+/** A link of a collection, for one resource in it. */
+export const inheritedPlaceSchema = z.strictObject({
+  id: z.string().min(1),
+  resourceId: z.string().min(1),
+  kind: targetKindSchema,
+  name: z.string().min(1)
+})
+export type InheritedPlace = z.infer<typeof inheritedPlaceSchema>

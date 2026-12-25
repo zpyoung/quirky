@@ -87,6 +87,7 @@ export const resourceCommands: Readonly<Record<string, Command>> = {
       items: items.map((entry) => visibleTo(caller, entry)),
       placements: memberships.placements(ids),
       associations: associations.placesOf(ids),
+      inherited: associations.inheritedPlacesOf(ids),
       health: healthOfEntries(call, items),
       nextCursor
     }

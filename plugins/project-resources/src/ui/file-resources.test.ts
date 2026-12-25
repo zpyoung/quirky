@@ -52,10 +52,14 @@ const entry = (id: string, source: object, revision = 1) => ({
 })
 const listed = (...items: object[]) => ({
   ok: true,
-  value: { items, placements: [], associations: [], health: [], nextCursor: null }
+  value: { items, placements: [], associations: [], inherited: [], health: [], nextCursor: null }
 })
 const ok = (value: object) => ({ ok: true, value })
-const found = (id: string, health: object, more: object = {}) => ({
+const found = (
+  id: string,
+  health: { state: string; [key: string]: unknown },
+  more: object = {}
+) => ({
   id,
   health: {
     reason: null,
@@ -65,11 +69,13 @@ const found = (id: string, health: object, more: object = {}) => ({
     checkedAt: 1,
     ...health
   },
+  checked: !['unknown', 'offline'].includes(health.state),
   repairs: [],
   checkouts: [],
   ...more
 })
-const checked = (health: object, more?: object) => ok({ states: [found('app', health, more)] })
+const checked = (health: Parameters<typeof found>[1], more?: object) =>
+  ok({ states: [found('app', health, more)] })
 
 const find = <T extends Element>(selector: string) => document.querySelector<T>(selector)!
 const text = (selector: string) => find(selector).textContent
@@ -239,7 +245,8 @@ it('shows what a repair affects before it makes it', async () => {
       binding: { revision, sourceRevision: lines.digest, boundAt: 1 }
     })
     const placements = [{ ...use, collectionId: 'costs', collectionName: 'Costs' }]
-    return ok({ ...reply.value, placements })
+    const inherited = [{ id: 'lnk_2', resourceId: 'app', kind: 'workstream', name: 'Runner costs' }]
+    return ok({ ...reply.value, placements, inherited })
   }
   answers['resources.list'] = () => page(1)
   answers['resources.check'] = () =>
@@ -266,13 +273,15 @@ it('shows what a repair affects before it makes it', async () => {
   await vi.waitFor(() => expect(rowButtons()).toContain('Use the current lines'))
   expect(rowButtons()).toContain('Open')
   expect(text('[data-state]')).toContain('Saved with aaaaaaaaaaaa, now bbbbbbbbbbbb.')
-  expect(text('[data-affected]')).toBe('Used in Costs')
+  expect(text('[data-affected]')).toBe('Used in Costs Runner costs')
 
   press('Use the current lines: app.ts')
-  await vi.waitFor(() => expect(text('.question')).toContain('This changes it for: Costs.'))
+  await vi.waitFor(() =>
+    expect(text('.question')).toContain('This changes it for: Costs and Runner costs.')
+  )
   expect(sent('resources.relink')).toEqual([])
   press('Update')
-  await vi.waitFor(() => expect(text('.question')).toContain('Costs and Cutover'))
+  await vi.waitFor(() => expect(text('.question')).toContain('Costs, Cutover, and Runner costs'))
   await settled()
 
   answers['resources.list'] = () => page(2)
@@ -331,7 +340,8 @@ it('checks everything a page at a time and counts what it could not check', asyn
     cursor
       ? ok({
           states: [
-            found('c', { state: 'current' }),
+            // Found by an earlier check. Its provider wasn't asked this time.
+            found('c', { state: 'current' }, { checked: false }),
             found('d', { state: 'unknown', reason: 'no_answer' }),
             found('e', { state: 'unknown', reason: 'not_checkable', checkedAt: null })
           ],
@@ -350,7 +360,7 @@ it('checks everything a page at a time and counts what it could not check', asyn
   press('Check all')
   await vi.waitFor(() =>
     expect(text('#check-status')).toBe(
-      "Checked 3 of 5. Needs attention: 1. Couldn't be checked now: 1. Can't be checked: 1."
+      "Checked 2 of 5. Needs attention: 1. Couldn't be checked now: 2. Can't be checked: 1."
     )
   )
   await vi.waitFor(() => expect(find<HTMLElement>('#attention').hidden).toBe(false))
@@ -409,7 +419,8 @@ it('keeps a chosen file when the panel is opened again', async () => {
 it('shows a paired reader that a file is gone and offers nothing to do about it', async () => {
   canEdit = false
   answers['resources.list'] = () => listed(entry('app', anywhere))
-  answers['resources.check'] = () => ok({ states: [{ id: 'app', state: 'missing', checkedAt: 1 }] })
+  answers['resources.check'] = () =>
+    ok({ states: [{ id: 'app', state: 'missing', reason: null, checkedAt: 1, checked: true }] })
   await openPanel()
   await vi.waitFor(() => expect(text('[data-state]')).toContain("This isn't there any more."))
   expect(rowButtons()).toEqual(['Copy Quirky link', 'Linked work'])

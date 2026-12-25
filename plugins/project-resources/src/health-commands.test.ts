@@ -456,12 +456,22 @@ it('refreshes 500 resources with few open reads, and counts what a failing provi
 })
 
 it('asks a provider that just failed again when the user retries one resource', async () => {
-  const [one, two] = seed(record(ISSUES, 'issue', 'QRK-1'), record(ISSUES, 'issue', 'QRK-2'))
+  const [one, two, never] = seed(
+    ...['QRK-1', 'QRK-2', 'QRK-3'].map((id) => record(ISSUES, 'issue', id))
+  )
+  answerRecords({ [ISSUES]: () => found('3') })
+  expect(await check(two!)).toMatchObject({ health: { state: 'current' }, checked: true })
   host.requests.send.mockRejectedValue(new Error('worker crashed'))
   await check(one!)
   answerRecords({ [ISSUES]: () => found('3') })
-  expect(await check(two!)).toMatchObject({
+  expect(await check(never!)).toMatchObject({
     health: { state: 'unknown', reason: 'not_asked' },
+    checked: false,
+    repairs: ['retry']
+  })
+  // What an earlier check found is still shown, but it doesn't count as checked now.
+  expect(await check(two!)).toMatchObject({
+    health: { state: 'current' },
     checked: false,
     repairs: ['retry']
   })
@@ -546,6 +556,57 @@ it('tells a linked Workstream about a change once, and again after it could not 
   expect(told).toHaveLength(2)
   expect(told[1]).toMatchObject({ change: 'relinked', bindingRevision: 2, sourceRevision: '4' })
 })
+
+it('tells a Workstream once that a file moved, also when only its collection is linked', async () => {
+  const told: unknown[] = []
+  host.requests.send.mockImplementation(async ({ name, input }) => {
+    if (name === 'workstreams.list') {
+      const items = [{ hostId: 'local', id: 'ws_one', name: 'Checkout cutover', status: 'active' }]
+      return { available: true, result: { items, nextCursor: null } }
+    }
+    told.push(input)
+    return { available: true, result: { recorded: 1 } }
+  })
+  const { id } = await saveFile()
+  const write = { projectKey: APP, operationId: nextOperation() }
+  const { collection } = z
+    .object({ value: z.object({ collection: z.object({ id: z.string() }) }) })
+    .parse(await call('collections.create', { ...write, name: 'Costs' })).value
+  await call('collections.add', {
+    ...write,
+    operationId: nextOperation(),
+    id: collection.id,
+    expectedRevision: 1,
+    members: [{ resourceId: id, purpose: 'Baseline' }]
+  })
+  await call('associations.link', {
+    ...write,
+    operationId: nextOperation(),
+    subject: { kind: 'collection', id: collection.id },
+    target: { kind: 'workstream', id: 'ws_one' },
+    purpose: 'Baseline',
+    note: null
+  })
+  expect(await call('resources.list', { projectKey: APP })).toMatchObject({
+    value: {
+      associations: [],
+      inherited: [{ resourceId: id, kind: 'workstream', name: 'Checkout cutover' }]
+    }
+  })
+  const moved = {
+    path: 'archive/plan.md',
+    state: 'available',
+    seen: 'bmV3',
+    revision: first
+  } as const
+  answer({ state: 'missing', moved: { workspaceId: MAIN, ...moved } })
+  expect((await check(id)).health).toMatchObject({ state: 'current', reason: 'followed' })
+  answer({ state: 'available', item: 'file', seen: 'bmV3', revision: first })
+  expect((await check(id)).health).toMatchObject({ state: 'current', reason: null })
+  expect(told).toMatchObject([
+    { workstreamIds: ['ws_one'], change: 'relinked', reason: 'followed', bindingRevision: 2 }
+  ])
+})
 async function usesOf(id: string) {
   const { value } = z
     .object({ value: z.object({ associations: z.array(z.object({ id: z.string() })) }) })
@@ -561,7 +622,15 @@ it('lets a paired device check without changing where anything points', async ()
     moved: { workspaceId: MAIN, path: 'archive/plan.md', state: 'available', seen: 'bmV3' }
   })
   const reply = await call('resources.refresh', { projectKey: APP }, PAIRED)
-  expect(reply).toMatchObject({ value: { total: 2, states: expect.any(Array) } })
+  expect(reply).toMatchObject({
+    value: {
+      total: 2,
+      states: expect.arrayContaining([
+        expect.objectContaining({ state: 'unknown', reason: 'not_checkable', checked: false }),
+        expect.objectContaining({ id: entry.id, state: 'missing', reason: null, checked: true })
+      ])
+    }
+  })
   expect(JSON.stringify(reply)).not.toMatch(/archive|work\/app|bmV3/)
   expect(await entryNow(entry.id)).toEqual(entry)
   expect(await call('resources.list', { projectKey: APP, only: entry.id }, PAIRED)).toMatchObject({

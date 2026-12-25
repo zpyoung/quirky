@@ -157,11 +157,11 @@ const RELINKS = {
   choose: 'Point this to “{place}”?'
 }
 
-function relinkText(open, { placements, associations }, { t, language }) {
+function relinkText(open, { placements, associations, inherited }, { t, language }) {
   const { repair, reason, place } = open.replacement
   const names = [
     ...placements.map(({ collectionName }) => collectionName),
-    ...associations.map(({ name }) => name)
+    ...[...associations, ...inherited].map(({ name }) => name)
   ]
   const uses = [...new Set(names)]
   return [

@@ -7,7 +7,7 @@ import type { Health } from './source-health'
 /** One check can find a whole folder gone. The rest are told after the next one. */
 const MAX_NOTICES = 20
 const ALL_NOTICES_MS = 4000
-const MAX_USES = 100
+const MAX_WORKSTREAMS = 100
 
 const TOLD_STATES = ['changed', 'missing', 'superseded', 'inaccessible']
 
@@ -34,16 +34,18 @@ export function noticeOf(
   if (!change) {
     return null
   }
-  const noticeId = [binding.revision, change, reason ?? '', observedRevision ?? ''].join('/')
+  // The first check after a rename gives a reason that the next one no longer has.
+  const noticeId =
+    change === 'relinked'
+      ? `${binding.revision}/relinked`
+      : [binding.revision, change, reason ?? '', observedRevision ?? ''].join('/')
   if (checks.noticeOf(id) === noticeId) {
     return null
   }
   return {
     resourceId: id,
     noticeId,
-    workstreamIds: uses
-      .list(id, { limit: MAX_USES })
-      .items.flatMap(({ kind, placeId }) => (kind === 'workstream' ? [placeId] : [])),
+    workstreamIds: uses.workstreams(id),
     input: {
       resource: { id, name: user.label ?? source.name },
       change,
@@ -69,20 +71,26 @@ export async function tellOwners(
   const linked = notices.filter(({ workstreamIds }) => workstreamIds.length > 0)
   for (const notice of linked.slice(0, MAX_NOTICES)) {
     const { noticeId, workstreamIds, input } = notice
-    const answer = await beforeDeadline(
-      requests
-        .send({
-          pluginKey: WORKSTREAMS,
-          projectKey,
-          name: 'resources.changed',
-          version: 1,
-          input: { noticeId, workstreamIds, ...input }
-        })
-        .catch(() => null),
-      deadline
-    )
-    if (!answer?.available) {
-      break
+    for (let index = 0; index < workstreamIds.length; index += MAX_WORKSTREAMS) {
+      const answer = await beforeDeadline(
+        requests
+          .send({
+            pluginKey: WORKSTREAMS,
+            projectKey,
+            name: 'resources.changed',
+            version: 1,
+            input: {
+              noticeId,
+              workstreamIds: workstreamIds.slice(index, index + MAX_WORKSTREAMS),
+              ...input
+            }
+          })
+          .catch(() => null),
+        deadline
+      )
+      if (!answer?.available) {
+        return taken
+      }
     }
     taken.push(notice)
   }

@@ -2,10 +2,12 @@ import { randomUUID } from 'node:crypto'
 import { z } from 'zod'
 import {
   associationSchema,
+  inheritedPlaceSchema,
   linkedPlaceSchema,
   SUBJECT_NAMESPACE,
   type Association,
   type AssociationTarget,
+  type InheritedPlace,
   type LinkedPlace,
   type SubjectReference
 } from '../association'
@@ -164,6 +166,21 @@ export class AssociationStore {
           name
         })
       )
+  }
+
+  /** Places that only use a resource through one of its collections, each once. */
+  inheritedPlacesOf(resourceIds: string[]): InheritedPlace[] {
+    return this.scope.db
+      .prepare(
+        `SELECT id, resource_id AS resourceId, target_kind AS kind, target_name AS name,
+           MIN(membership_id IS NOT NULL) AS inherited
+         FROM resource_associations WHERE host_id = ? AND project_key = ?
+           AND resource_id IN (SELECT value FROM json_each(?))
+         GROUP BY resource_id, target_host_id, target_kind, target_id
+         HAVING inherited = 1 ORDER BY target_name COLLATE NOCASE, target_id`
+      )
+      .all(OWNING_HOST, this.scope.projectKey, JSON.stringify(resourceIds))
+      .map(({ inherited: _inherited, ...place }) => inheritedPlaceSchema.parse(place))
   }
 
   /** What its own links and those of its collections say about a resource. */

@@ -94,6 +94,7 @@ beforeEach(() => {
         items: [entry(GUIDE, 'Guide'), ...(only ? [] : [entry('b', 'Plan')])],
         placements: [],
         associations: [],
+        inherited: [],
         health: [],
         nextCursor: null
       }),
@@ -109,6 +110,7 @@ beforeEach(() => {
         items: [],
         placements: [],
         associations: [],
+        inherited: [],
         health: [],
         nextCursor: null
       })

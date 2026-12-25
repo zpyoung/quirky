@@ -63,7 +63,7 @@ export function createProjectCheck(panel, { take, render, afterChecks }) {
       }
       const { states, nextCursor, total } = result.value
       for (const found of states) {
-        progress.counts[outcomeOf(found.health ?? found)] += 1
+        progress.counts[outcomeOf(found.health ?? found, found.checked)] += 1
         take(found)
       }
       progress.done += states.length

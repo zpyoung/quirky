@@ -70,7 +70,14 @@ beforeEach(() => {
   answers = {
     'panel.projects': () => ({ canEdit: true, projects }),
     'resources.list': () =>
-      ok({ items: [], placements: [], associations: [], health: [], nextCursor: null }),
+      ok({
+        items: [],
+        placements: [],
+        associations: [],
+        inherited: [],
+        health: [],
+        nextCursor: null
+      }),
     'resources.check': () => ok({ states: [] }),
     'collections.list': () => ok({ items: [costs], workstreams: [], attention: 0 }),
     'captures.save': () => saved('saved')

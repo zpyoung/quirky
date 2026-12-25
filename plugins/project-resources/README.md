@@ -101,7 +101,8 @@ checked without fetching or opening them, so they stay `unknown` with the reason
 
 The host recognizes a file by its identity on disk, so a renamed one in the same checkout is followed by
 itself on the desktop. A paired device never moves a binding. Anything less certain changes nothing until
-the user answers a question that names every collection and link it affects:
+the user answers a question that names every collection and link it affects, also the links of those
+collections:
 
 | Repair         | When                                                | What it does                         |
 | -------------- | --------------------------------------------------- | ------------------------------------ |
@@ -125,7 +126,8 @@ refuses to change one. Work that must stay on what it used should save the resou
 [`record-check.ts`](./src/record-check.ts) asks each plugin about its records with at most two reads open,
 over every check in this worker. Two failures in a row end the reads for that provider, and it is left
 alone for 30 seconds, then twice as long each time up to ten minutes. The others go on. Every resource
-gets a row with `checked`, so a partial result is never shown as a whole one. `resources.refresh` does up
+gets a row with `checked`. It is false when nobody answered now, even if an earlier check found
+something, so a partial result is never shown as a whole one. `resources.refresh` does up
 to 50 resources for each call, and the panel stops asking when the user stops it or shows another project.
 Losing the grant ends a check and stores nothing.
 
@@ -242,41 +244,41 @@ All commands except `resources.search` need a `projectKey` the caller can use. E
 Every write also needs an `operationId`, and a change to an existing record needs its `id` and
 `expectedRevision`.
 
-| Command                | Other input                                                        | Result                                                              |
-| ---------------------- | ------------------------------------------------------------------ | ------------------------------------------------------------------- |
-| `resources.list`       | `limit?`, `cursor?`, `only?`, `attention?`                         | `{items, placements, associations, health, nextCursor}`             |
-| `resources.search`     | `query`, `projectKeys?`, `association?`, `limit?`, `cursor?`       | `{items, total, nextCursor}`                                        |
-| `resources.backlinks`  | `id`, `limit?`, `cursor?`                                          | `{items, total, nextCursor}`                                        |
-| `resources.save`       | `target`, `label?`, `addTo?`                                       | `{status, entry}`, `saved` or `exists`                              |
-| `resources.rename`     | `label`                                                            | `{status, entry}`                                                   |
-| `resources.annotate`   | `description`, `assumption`, `sourceRevision`                      | `{status, entry}`                                                   |
-| `resources.pin`        | `pinned`                                                           | `{status, entry}`                                                   |
-| `resources.share`      | `visibility`                                                       | `{status, entry}`                                                   |
-| `captures.review`      | `captureId`                                                        | `{draft}`                                                           |
-| `captures.save`        | `captureId`, `title`, `purpose`, `visibility`, `keepText`, `addTo` | `{status, entry}`, `saved` or `exists`                              |
-| `resources.unlink`     | `confirmedMemberships?`, `confirmedAssociations?`                  | `{status, id}`                                                      |
-| `resources.relink`     | `target`, `confirmedMemberships?`, `confirmedAssociations?`        | `{status, entry}`                                                   |
-| `resources.refresh`    | `limit?`, `cursor?`                                                | `{states, nextCursor, total}`                                       |
-| `resources.bindings`   | `id`                                                               | `{current, replaced}`                                               |
-| `resources.check`      | `ids`, up to 50, `retry?`                                          | `{states}`                                                          |
-| `resources.open`       | `id`, `workspaceKey?`                                              | `{opened, state, reason}`                                           |
-| `files.pick`           | `operationId`, `item`                                              | `{status, target?, checkout?}`                                      |
-| `files.describe`       | `workspaceKey`, `path`, `lines?`                                   | `{target, checkout}`                                                |
-| `collections.list`     |                                                                    | `{items, attention, workstreams}`                                   |
-| `collections.read`     | `id`, `limit?`, `cursor?`, `only?`                                 | `{collection, items, placements, associations, health, nextCursor}` |
-| `collections.create`   | `name`                                                             | `{status, collection}`                                              |
-| `collections.rename`   | `name`                                                             | `{status, collection}`                                              |
-| `collections.delete`   | `confirmedAssociations?`                                           | `{status, id}`                                                      |
-| `collections.add`      | `members`                                                          | `{status, collection, memberships}`                                 |
-| `memberships.update`   | `purpose`, `label`, `note`                                         | `{status, membership}`                                              |
-| `memberships.move`     | `after`, the collection's `expectedRevision`                       | `{status, collection}`                                              |
-| `memberships.remove`   |                                                                    | `{status, id}`                                                      |
-| `associations.list`    | `subject`, `limit?`, `cursor?`                                     | `{items, total, nextCursor}`                                        |
-| `associations.targets` |                                                                    | `{places, workstreams}`                                             |
-| `associations.link`    | `subject`, `target`, `purpose`, `note`                             | `{status, association}`, `linked` or `exists`                       |
-| `associations.update`  | `purpose`, `note`                                                  | `{status, association}`                                             |
-| `associations.unlink`  |                                                                    | `{status, id}`                                                      |
-| `associations.open`    | `id`, of a link to a Workstream                                    | `{opened, state}`                                                   |
+| Command                | Other input                                                        | Result                                                             |
+| ---------------------- | ------------------------------------------------------------------ | ------------------------------------------------------------------ |
+| `resources.list`       | `limit?`, `cursor?`, `only?`, `attention?`                         | `{items, placements, associations, inherited, health, nextCursor}` |
+| `resources.search`     | `query`, `projectKeys?`, `association?`, `limit?`, `cursor?`       | `{items, total, nextCursor}`                                       |
+| `resources.backlinks`  | `id`, `limit?`, `cursor?`                                          | `{items, total, nextCursor}`                                       |
+| `resources.save`       | `target`, `label?`, `addTo?`                                       | `{status, entry}`, `saved` or `exists`                             |
+| `resources.rename`     | `label`                                                            | `{status, entry}`                                                  |
+| `resources.annotate`   | `description`, `assumption`, `sourceRevision`                      | `{status, entry}`                                                  |
+| `resources.pin`        | `pinned`                                                           | `{status, entry}`                                                  |
+| `resources.share`      | `visibility`                                                       | `{status, entry}`                                                  |
+| `captures.review`      | `captureId`                                                        | `{draft}`                                                          |
+| `captures.save`        | `captureId`, `title`, `purpose`, `visibility`, `keepText`, `addTo` | `{status, entry}`, `saved` or `exists`                             |
+| `resources.unlink`     | `confirmedMemberships?`, `confirmedAssociations?`                  | `{status, id}`                                                     |
+| `resources.relink`     | `target`, `confirmedMemberships?`, `confirmedAssociations?`        | `{status, entry}`                                                  |
+| `resources.refresh`    | `limit?`, `cursor?`                                                | `{states, nextCursor, total}`                                      |
+| `resources.bindings`   | `id`                                                               | `{current, replaced}`                                              |
+| `resources.check`      | `ids`, up to 50, `retry?`                                          | `{states}`                                                         |
+| `resources.open`       | `id`, `workspaceKey?`                                              | `{opened, state, reason}`                                          |
+| `files.pick`           | `operationId`, `item`                                              | `{status, target?, checkout?}`                                     |
+| `files.describe`       | `workspaceKey`, `path`, `lines?`                                   | `{target, checkout}`                                               |
+| `collections.list`     |                                                                    | `{items, attention, workstreams}`                                  |
+| `collections.read`     | `id`, `limit?`, `cursor?`, `only?`                                 | the same as `resources.list`, and `collection`                     |
+| `collections.create`   | `name`                                                             | `{status, collection}`                                             |
+| `collections.rename`   | `name`                                                             | `{status, collection}`                                             |
+| `collections.delete`   | `confirmedAssociations?`                                           | `{status, id}`                                                     |
+| `collections.add`      | `members`                                                          | `{status, collection, memberships}`                                |
+| `memberships.update`   | `purpose`, `label`, `note`                                         | `{status, membership}`                                             |
+| `memberships.move`     | `after`, the collection's `expectedRevision`                       | `{status, collection}`                                             |
+| `memberships.remove`   |                                                                    | `{status, id}`                                                     |
+| `associations.list`    | `subject`, `limit?`, `cursor?`                                     | `{items, total, nextCursor}`                                       |
+| `associations.targets` |                                                                    | `{places, workstreams}`                                            |
+| `associations.link`    | `subject`, `target`, `purpose`, `note`                             | `{status, association}`, `linked` or `exists`                      |
+| `associations.update`  | `purpose`, `note`                                                  | `{status, association}`                                            |
+| `associations.unlink`  |                                                                    | `{status, id}`                                                     |
+| `associations.open`    | `id`, of a link to a Workstream                                    | `{opened, state}`                                                  |
 
 Results are `{ok: true, value}` or `{ok: false, code, message}`. A stale `expectedRevision` returns
 `revision_conflict` with the `current` record and writes nothing. Repeating an `operationId` applies
@@ -289,7 +291,8 @@ name, it returns `placements_changed` with the full lists and removes nothing. `
 the collection's own links the same way. `collections.add` adds every member or none. `resources.save` with `addTo` saves and adds
 together or does neither.
 
-Paired devices can search, list, read and copy, and see links and the state of each source without its reason. Only the owning
+Paired devices can search, list, read and copy, and see links and the state of each source, with a reason only when it
+couldn't be checked or reached. Only the owning
 host's desktop app can write, choose and open files, or review something to save.
 
 Addresses with credentials, signed links and schemes other than `http` and `https` are refused, and so

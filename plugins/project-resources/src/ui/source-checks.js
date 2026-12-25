@@ -29,7 +29,7 @@ export function createSourceChecks(panel, { render, ask }) {
     asked.add(found.id)
     row.entry = found.entry ?? row.entry
     states.set(found.id, {
-      health: found.health ?? { state: found.state, checkedAt: found.checkedAt },
+      health: found.health ?? found,
       repairs: found.repairs ?? [],
       checkouts: found.checkouts ?? [],
       movedTo: found.movedTo ?? null,

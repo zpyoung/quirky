@@ -5,7 +5,7 @@ import { button, element } from './panel-element.js'
  * worker only names what this caller can see, and each owner checks access again when it is opened.
  */
 export function affectedWork(
-  { placements, associations },
+  { placements, associations, inherited },
   { t, canEdit, showCollection, showWork }
 ) {
   if (placements.length + associations.length === 0) {
@@ -20,7 +20,7 @@ export function affectedWork(
       ' ',
       button(collectionName, `used-${collectionId}`, () => showCollection(collectionId), quiet)
     ]),
-    ...associations.flatMap(({ id, kind, name }) => [
+    ...[...associations, ...inherited].flatMap(({ id, kind, name }) => [
       ' ',
       canEdit && kind === 'workstream'
         ? button(name, `used-${id}`, () => showWork(id), quiet)

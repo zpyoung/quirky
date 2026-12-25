@@ -250,8 +250,20 @@ it('tells a paired device whether files are there and nothing it could act on', 
     ok: true,
     value: {
       states: [
-        { id: outside.id, state: 'missing', checkedAt: expect.any(Number) },
-        { id: shared.id, state: 'current', checkedAt: expect.any(Number) }
+        {
+          id: outside.id,
+          state: 'missing',
+          reason: null,
+          checkedAt: expect.any(Number),
+          checked: true
+        },
+        {
+          id: shared.id,
+          state: 'current',
+          reason: null,
+          checkedAt: expect.any(Number),
+          checked: true
+        }
       ]
     }
   })

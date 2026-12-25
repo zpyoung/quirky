@@ -191,7 +191,7 @@ export class PluginFileReferences {
     }
     const [{ result, at }] = await inspectAll(port, project, [reference])
     await this.authorize(plugin, projectKey, check)
-    if (!at) {
+    if (!at || result.reason === 'replaced') {
       return { opened: false, result }
     }
     try {

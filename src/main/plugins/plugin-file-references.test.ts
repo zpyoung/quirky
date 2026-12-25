@@ -520,6 +520,8 @@ it('follows the item itself through a rename, never a new file at its old path',
     item: 'file',
     moved: { path: 'archive/plan.md', state: 'changed', reason: 'edited' }
   })
+  expect(await library.open(plan)).toMatchObject({ opened: false, result: { reason: 'replaced' } })
+  expect(host.desktop.openFile).not.toHaveBeenCalled()
   await rm(at('main/archive/plan.md'))
   const unsure = await library.inspect(plan)
   expect(unsure).toMatchObject({ state: 'changed', reason: 'rewritten' })

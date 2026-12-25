@@ -81,9 +81,16 @@ export function assumedHealth({ source }: Pick<ResourceEntry, 'source'>): Health
     : healthOf('unknown', 'not_checkable')
 }
 
-/** Which checkout to open is a question for the desktop. To a reader it is simply there. */
-export const healthForReader = ({ state, checkedAt }: Health) => ({
+/** False when nobody could tell how the source is now. */
+export const isAnswered = ({ state }: Health): boolean => state !== 'unknown' && state !== 'offline'
+
+/**
+ * Which checkout to open is a question for the desktop. To a reader it is simply there. The reason
+ * only tells what can never be checked from what may answer later.
+ */
+export const healthForReader = ({ state, reason, checkedAt }: Health) => ({
   state: state === 'ambiguous' ? ('current' as const) : state,
+  reason: state === 'unknown' || state === 'inaccessible' ? reason : null,
   checkedAt
 })
 

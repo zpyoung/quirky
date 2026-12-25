@@ -1,5 +1,6 @@
 import { join } from 'node:path'
 import { FILE_REFERENCE_LIMITS, type FileReference } from '../../shared/plugins/file-references'
+import { sourceRelativePath } from '../../shared/plugins/source-snapshots'
 import { linesAt, locateInWorkspace } from './file-reference-location'
 import { addedPaths, relocated } from './file-relocation'
 import {
@@ -101,8 +102,12 @@ export class FileRecognition {
     known: FileSighting
   ): Promise<Inspected['result']['moved']> {
     const { place, lines } = reference
+    // The search starts beside the saved path, so one that leads out of the workspace has no start.
+    if (place.kind === 'external' || !sourceRelativePath.safeParse(place.path).success) {
+      return undefined
+    }
     const workspace = await this.knownWorkspace(known)
-    if (place.kind === 'external' || !workspace) {
+    if (!workspace) {
       return undefined
     }
     const item = lines ? 'file' : (reference.item ?? 'file')

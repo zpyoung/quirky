@@ -31,15 +31,18 @@ export const needsAttention = ({ state, reason }) =>
 
 const CANT_CHECK = ['not_checkable', 'unsupported', 'too_large']
 
-/** How a resource counts in the result of a whole check. Every one counts somewhere. */
-export function outcomeOf({ state, reason }) {
-  if (state === 'current' || state === 'ambiguous') {
-    return 'fine'
+/**
+ * How a resource counts in the result of a whole check. Every one counts somewhere. When it isn't
+ * `checked`, its state is from an earlier check and says nothing about now.
+ */
+export function outcomeOf({ state, reason }, checked) {
+  if (CANT_CHECK.includes(reason)) {
+    return 'never'
   }
-  if (needsAttention({ state, reason })) {
-    return 'attention'
+  if (!checked) {
+    return 'unanswered'
   }
-  return CANT_CHECK.includes(reason) ? 'never' : 'unanswered'
+  return needsAttention({ state, reason }) ? 'attention' : 'fine'
 }
 
 /** Nothing can be opened where something else is, or where nothing answers. */
