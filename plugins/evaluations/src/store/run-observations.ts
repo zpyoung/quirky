@@ -7,6 +7,7 @@ import {
   type ProviderRun,
   type ProviderStage
 } from '../pipeline-run-client'
+import { OUTCOME_TABLES } from '../outcomes/outcome-ledger'
 import type { EvaluationsDb } from './evaluations-db'
 
 const flag = z.number().transform((value) => value === 1)
@@ -169,7 +170,8 @@ export class RunObservations {
         'observed_events',
         'observed_stages',
         'detail_queue',
-        'project_observation'
+        'project_observation',
+        ...OUTCOME_TABLES
       ]) {
         this.store.db.prepare(`DELETE FROM ${table} WHERE project_key = ?`).run(projectKey)
       }

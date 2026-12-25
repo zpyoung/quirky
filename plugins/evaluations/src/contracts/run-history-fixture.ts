@@ -73,9 +73,106 @@ export function fixtureStage(changes: Partial<ProviderStage> = {}): ProviderStag
   }
 }
 
+/** What version 2 adds to a run: the issue it was started for, its pull request and its reviews. */
+export type FixtureEvidence = {
+  tracker?: { namespace: string; id: string; uid: string | null }
+  finalCommit?: string
+  pullRequest?: { provider: 'github' | 'gitlab'; repo: string; number: number }
+  reviews?: { outcome: 'passed' | 'failed'; commit: string; at: string; findings?: string[] }[]
+}
+
 type ProjectHistory = {
   runs: Map<string, { run: ProviderRun; stages: ProviderStage[] }>
   events: ProviderEvent[]
+}
+
+const MEMBER = { key: 'worktree:app', host: 'local' }
+
+function snapshotAnswer({ run }: { run: ProviderRun }, evidence: FixtureEvidence) {
+  const { definition } = run
+  return {
+    runId: run.runId,
+    snapshot: {
+      capturedAt: run.startedAt,
+      lineage: {
+        purpose: run.purpose ?? null,
+        parentRunId: run.parentRunId ?? null,
+        parentAttempt: run.parentAttempt ?? null
+      },
+      brief: null,
+      acceptanceCriteria: null,
+      tracker: evidence.tracker ? { ...evidence.tracker, kind: 'issue' } : null,
+      definition: {
+        id: definition.id,
+        revision: definition.revision,
+        digest: definition.digest,
+        artifact: {
+          id: `definition-${run.runId}`,
+          kind: 'definition',
+          audience: 'audit',
+          digest: definition.digest,
+          bytes: 1,
+          redacted: false
+        }
+      },
+      members: [
+        {
+          ...MEMBER,
+          kind: 'git',
+          repoId: 'repo-app',
+          ownership: 'owned',
+          remote: false,
+          baseCommit: { unknown: 'workspace_not_observed' }
+        }
+      ],
+      requirements: null,
+      mechanism: null
+    },
+    members: [
+      {
+        key: MEMBER.key,
+        finalCommit: evidence.finalCommit ?? { unknown: 'workspace_not_observed' },
+        review: evidence.pullRequest ?? null
+      }
+    ],
+    replay: { exact: true, missing: [] }
+  }
+}
+
+function reviewAnswer(runId: string, { reviews = [] }: FixtureEvidence) {
+  return {
+    runId,
+    records: reviews.map((review, index) => ({
+      record: 'review',
+      key: `rev_${runId}_${index}`,
+      at: review.at,
+      stageId: 'review',
+      attempt: index + 1,
+      round: index,
+      member: MEMBER,
+      detector: { id: 'reviewer', revision: null },
+      criteria: [],
+      elapsedMs: 1000,
+      retryOf: null,
+      repairs: [],
+      chargeIds: [],
+      outcome: review.outcome,
+      sessionId: `reviewer-${index}`,
+      relayed: false,
+      independence: 'checked',
+      commit: review.commit,
+      findings: review.findings ?? [],
+      summary: {
+        id: `summary-${runId}-${index}`,
+        kind: 'review-summary',
+        audience: 'audit',
+        digest: null,
+        bytes: null,
+        redacted: null
+      }
+    })),
+    cursor: null
+  }
 }
 
 /** Answers `runs.*` the way Pipelines does: same order, positions and end-of-feed null. */
@@ -87,6 +184,8 @@ export class RunHistoryFixture {
   /** Runs before each answer, so a test can change history or fail while a request is in flight. */
   onRequest: (request: { projectKey: string; name: string }) => void = () => {}
   unavailable: 'not_enabled' | 'incompatible' | null = null
+  /** By run ID. Only version 2 answers with it. */
+  readonly evidence = new Map<string, FixtureEvidence>()
 
   history(projectKey: string): ProjectHistory {
     const known = this.projects.get(projectKey)
@@ -138,12 +237,17 @@ export class RunHistoryFixture {
 
   private answer(projectKey: string, name: string, input: z.infer<typeof query>) {
     const { runs, events } = this.history(projectKey)
-    if (name === 'runs.get') {
+    if (name === 'runs.get' || name === 'runs.snapshot' || name === 'runs.evidence') {
       const entry = runs.get(input.runId ?? '')
       if (!entry) {
         throw new Error('not_found')
       }
-      return { ...entry, cursor: null }
+      const evidence = this.evidence.get(entry.run.runId) ?? {}
+      return name === 'runs.get'
+        ? { ...entry, cursor: null }
+        : name === 'runs.snapshot'
+          ? snapshotAnswer(entry, evidence)
+          : reviewAnswer(entry.run.runId, evidence)
     }
     if (name === 'runs.changes') {
       const position = events.findIndex(({ cursor }) => cursor === input.cursor)

@@ -86,7 +86,8 @@ async function setup() {
   ])
   const invoke = await preparePlugin(
     evaluations,
-    manifests.evaluations.contributes.commands.map(({ id }) => id)
+    manifests.evaluations.contributes.commands.map(({ id }) => id),
+    ['pullRequest.observed']
   )
   const catalog = async () => ({
     approved: [FIXTURE_PROJECT],

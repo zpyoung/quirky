@@ -69,6 +69,8 @@ export const stageSchema = z.object({
   sessions: z.array(
     z.object({
       sessionId: token,
+      /** Version 2 only: what this session's use is charged under. */
+      chargeId: token.optional(),
       memberKey: z.string().nullable(),
       role: z.string().max(64),
       attempt: z.number().int().nonnegative().nullable(),
@@ -140,6 +142,14 @@ const snapshotSchema = z.object({
     z.object({
       brief: artifactSchema.nullable(),
       acceptanceCriteria: artifactSchema.nullable(),
+      /** The issue the run was started for. */
+      tracker: z
+        .object({
+          namespace: token,
+          id: z.string().min(1).max(256),
+          uid: z.string().max(256).nullable()
+        })
+        .nullish(),
       definition: z.object({ digest: z.string().regex(/^[0-9a-f]{64}$/) }),
       members: z.array(
         z.object({
@@ -151,6 +161,21 @@ const snapshotSchema = z.object({
       )
     })
   ),
+  members: z
+    .array(
+      z.object({
+        key: z.string(),
+        finalCommit: known(oid),
+        review: z
+          .object({
+            provider: z.enum(['github', 'gitlab']),
+            repo: z.string().max(512),
+            number: z.number().int().positive()
+          })
+          .nullable()
+      })
+    )
+    .optional(),
   replay: z.object({
     exact: z.boolean(),
     missing: z.array(z.object({ part: z.string(), reason: z.string() }))
@@ -169,6 +194,25 @@ const outputSchema = z.object({
   diff: z.union([artifactSchema, unknownFact, z.null()])
 })
 const outputsSchema = z.object({ records: z.array(outputSchema), cursor: token.nullable() })
+const reviewSchema = z.object({
+  record: z.literal('review'),
+  key: token,
+  at: timestamp,
+  stageId: z.string().max(64),
+  round: known(z.number().int().nonnegative()),
+  member: z.object({ key: z.string(), host: z.string() }),
+  outcome: z.enum(['passed', 'failed']),
+  /** `unchecked` when the reviewer could have been the author. */
+  independence: z.enum(['checked', 'unchecked']),
+  commit: known(oid),
+  findings: known(z.array(token))
+})
+const reviewsSchema = z.object({
+  records: z.array(
+    z.union([reviewSchema, z.object({ record: z.literal('unreadable') }).transform(() => null)])
+  ),
+  cursor: token.nullable()
+})
 const artifactPageSchema = z.discriminatedUnion('state', [
   z.object({
     state: z.literal('available'),
@@ -182,6 +226,7 @@ const artifactPageSchema = z.discriminatedUnion('state', [
 
 export type RunSnapshot = z.infer<typeof snapshotSchema>
 export type RunOutput = z.infer<typeof outputSchema>
+export type RunReview = z.infer<typeof reviewSchema>
 export type ArtifactPointer = z.infer<typeof artifactSchema>
 export type ArtifactText = { text: string; digest: string } | { unavailable: string }
 
@@ -220,6 +265,8 @@ export type PipelineRunClient = {
   /** The rest needs version 2. An older Pipelines throws `incompatible`. */
   snapshot(projectKey: string, runId: string): Promise<RunSnapshot>
   outputs(projectKey: string, runId: string): Promise<RunOutput[]>
+  /** Null when a review can't be read, because the others alone could look like a pass. */
+  reviews(projectKey: string, runId: string): Promise<RunReview[] | null>
   artifactText(projectKey: string, artifact: ArtifactPointer): Promise<ArtifactText>
 }
 
@@ -365,20 +412,25 @@ export function createPipelineRunClient(
     return first ? { run: first, stages, truncated: true } : null
   }
 
-  async function readOutputs(projectKey: string, runId: string): Promise<RunOutput[]> {
-    const outputs: RunOutput[] = []
+  async function readEvidence<T>(
+    projectKey: string,
+    runId: string,
+    record: 'output' | 'review',
+    schema: z.ZodType<{ records: T[]; cursor: string | null }>
+  ): Promise<T[]> {
+    const records: T[] = []
     let cursor: string | null = null
     for (let page = 0; page < MAX_EVIDENCE_PAGES; page += 1) {
-      const found: z.infer<typeof outputsSchema> = await request(
+      const found: { records: T[]; cursor: string | null } = await request(
         projectKey,
         'runs.evidence',
         2,
-        { runId, record: 'output', limit: EVIDENCE_PAGE, ...after(cursor) },
-        outputsSchema
+        { runId, record, limit: EVIDENCE_PAGE, ...after(cursor) },
+        schema
       )
-      outputs.push(...found.records)
+      records.push(...found.records)
       if (found.cursor === null) {
-        return outputs
+        return records
       }
       cursor = found.cursor
     }
@@ -421,7 +473,12 @@ export function createPipelineRunClient(
   return {
     snapshot: (projectKey, runId) =>
       request(projectKey, 'runs.snapshot', 2, { runId }, snapshotSchema),
-    outputs: readOutputs,
+    outputs: (projectKey, runId) => readEvidence(projectKey, runId, 'output', outputsSchema),
+    reviews: async (projectKey, runId) => {
+      const records = await readEvidence(projectKey, runId, 'review', reviewsSchema)
+      const reviews = records.filter((record) => record !== null)
+      return reviews.length === records.length ? reviews : null
+    },
     artifactText: readArtifact,
     list: (projectKey, cursor) =>
       requestRuns(projectKey, 'runs.list', { limit: LIST_PAGE, ...after(cursor) }, listSchema),

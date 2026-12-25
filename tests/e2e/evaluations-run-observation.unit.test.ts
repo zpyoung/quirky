@@ -117,7 +117,8 @@ async function setup() {
   ])
   const evaluationsInvoke = await preparePlugin(
     evaluations,
-    discovered('evaluations', []).manifest.contributes.commands.map(({ id }) => id)
+    discovered('evaluations', []).manifest.contributes.commands.map(({ id }) => id),
+    ['pullRequest.observed']
   )
   const send: Context['requests']['send'] = (request) => {
     const caller = plugins.get('quirky.evaluations')

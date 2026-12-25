@@ -2,6 +2,7 @@ import { invoke, onPanelShown, onPanelSlot, registerView } from '@quirky/plugin-
 import { datasetsPanel } from './datasets-panel.js'
 import { el } from './element.js'
 import { panelMessages } from './locales.js'
+import { outcomesPanel } from './outcomes-panel.js'
 import { filterFields, overviewResults } from './overview-view.js'
 import { runResults } from './run-view.js'
 import { runValues } from './run-values.js'
@@ -23,7 +24,7 @@ const state = {
   projects: [],
   canManage: false,
   projectKey: '',
-  /** @type {'runs' | 'datasets'} */
+  /** @type {'runs' | 'outcomes' | 'datasets'} */
   section: 'runs',
   filter: {},
   limit: PAGE,
@@ -45,12 +46,9 @@ view.setAttribute('aria-label', t('overview'))
 scope.setAttribute('aria-label', t('projectOrFolder'))
 refresh.textContent = t('refresh')
 sections.setAttribute('aria-label', t('sections'))
-const tabs = ['runs', 'datasets'].map((section) => {
-  const tab = el(
-    'button',
-    { type: 'button', onclick: () => openSection(section) },
-    t(section === 'runs' ? 'overview' : 'datasets')
-  )
+const names = { runs: t('overview'), outcomes: t('outcomes.tab'), datasets: t('datasets') }
+const tabs = Object.entries(names).map(([section, name]) => {
+  const tab = el('button', { type: 'button', onclick: () => openSection(section) }, name)
   sections.append(tab)
   return { section, tab }
 })
@@ -147,7 +145,7 @@ function draw(nodes, focus) {
   }
 }
 
-const datasets = datasetsPanel({
+const parts = {
   t,
   has,
   values,
@@ -159,10 +157,15 @@ const datasets = datasetsPanel({
     state.section = 'runs'
     navigate({ runId }, 'heading')
   }
-})
+}
+const datasets = datasetsPanel(parts)
+const outcomes = outcomesPanel(parts)
+/** These redraw only after an action. Nothing else changes them while they are open. */
+const editors = { datasets, outcomes }
 
 function openSection(section, runId = null) {
   datasets.reset(runId)
+  outcomes.reset()
   shown = ''
   navigate({ section, runId: null }, runId ? 'heading' : undefined)
 }
@@ -183,12 +186,13 @@ async function show(focus) {
     return
   }
   markSection()
-  if (state.section === 'datasets') {
+  const editor = editors[state.section]
+  if (editor) {
     version += 1
     filters.root.hidden = true
-    view.setAttribute('aria-label', t('datasets'))
+    view.setAttribute('aria-label', names[state.section])
     try {
-      await datasets.show(focus)
+      await editor.show(focus)
     } finally {
       main.removeAttribute('aria-busy')
     }
@@ -234,6 +238,7 @@ async function show(focus) {
       : [
           ...overviewResults(data, {
             ...context,
+            openOutcomes: () => openSection('outcomes'),
             showMore: () => navigate({ limit: limit + PAGE })
           }),
           storedDataSection(observation)
@@ -256,8 +261,8 @@ async function follow(full = false) {
   if (!projectKey || document.hidden) {
     return
   }
-  if (state.section === 'datasets') {
-    // Datasets change only here, and drawing them again would lose what is being typed.
+  if (editors[state.section]) {
+    // Drawing these again would lose what is being typed.
     timer = setTimeout(follow, FOLLOW_MS)
     return
   }
@@ -291,13 +296,14 @@ function select(projectKey, saved = {}) {
   }
   Object.assign(state, {
     projectKey,
-    section: saved.section === 'datasets' ? 'datasets' : 'runs',
+    section: Object.hasOwn(names, saved.section ?? '') ? saved.section : 'runs',
     filter: saved.filter ?? {},
     runId: saved.runId ?? null,
     limit: PAGE,
     confirmingDelete: false
   })
   datasets.reset()
+  outcomes.reset()
   scope.value = projectKey
   shown = ''
   filters = filterFields({
@@ -340,6 +346,10 @@ refresh.addEventListener('click', () => {
     return
   }
   say(t('reading'))
+  if (state.section === 'outcomes') {
+    outcomes.refresh().catch(explain)
+    return
+  }
   void follow(true)
 })
 document.addEventListener('visibilitychange', () => {

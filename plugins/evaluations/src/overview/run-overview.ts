@@ -2,11 +2,11 @@ import { z } from 'zod'
 import type { ObservedCost } from '../pipeline-run-client'
 import type { ObservedRun } from '../store/run-observations'
 
-const DAY_MS = 86_400_000
+export const DAY_MS = 86_400_000
 // A paired phone accepts at most 128 KiB per answer.
 export const OVERVIEW_RUN_LIMIT = 150
 const OVERVIEW_REVISION_LIMIT = 50
-const PERIOD_DAYS = { day: 1, week: 7, month: 30, quarter: 90 } as const
+export const PERIOD_DAYS = { day: 1, week: 7, month: 30, quarter: 90 } as const
 
 export const overviewFilter = z.strictObject({
   pipelineId: z.string().max(128).optional(),
@@ -77,7 +77,7 @@ export function totalCost(costs: readonly ObservedCost[]): CostTotal {
   }
 }
 
-function median(values: number[]): number | null {
+export function median(values: number[]): number | null {
   const sorted = values.toSorted((a, b) => a - b)
   const upper = sorted[Math.floor(sorted.length / 2)]
   const lower = sorted[Math.ceil(sorted.length / 2) - 1]

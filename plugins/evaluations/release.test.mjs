@@ -22,14 +22,17 @@ test('the packed plugin reads runs from a Pipelines with only version 1, proves 
     'runs.get@2',
     'runs.snapshot@2',
     'runs.evidence@2',
-    'artifacts.get@2'
+    'artifacts.get@2',
+    'lookup@1'
   ])
   assert.deepEqual(manifest.capabilities.map(({ kind }) => kind).toSorted(), [
+    'events:subscribe',
     'executionSnapshots:run',
     'jobs:own',
     'panel:invoke',
     'profile:own',
     'projects:read',
+    'pullRequests:read',
     'requests:send',
     'secrets'
   ])
@@ -97,7 +100,8 @@ test('the packed plugin reads runs from a Pipelines with only version 1, proves 
   const { default: plugin } = await import(pathToFileURL(join(path, manifest.main)).href)
   const invoke = await preparePlugin(
     plugin,
-    manifest.contributes.commands.map(({ id }) => id)
+    manifest.contributes.commands.map(({ id }) => id),
+    manifest.contributes.events.map(({ on }) => on)
   )
   const overview = () => invoke('panel.read', context, { projectKey, view: 'overview', filter: {} })
 

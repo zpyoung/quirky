@@ -1,4 +1,5 @@
 import { el, facts, table } from './element.js'
+import { outcomesInOverview } from './outcome-report-view.js'
 
 const PURPOSES = {
   delivery: { group: 'delivery' },
@@ -178,7 +179,7 @@ function purposeCounts({ delivery, unlabelled, experiments }, { t, values }) {
   ])
 }
 
-export function overviewResults(data, { t, values, language, openRun, showMore }) {
+export function overviewResults(data, { t, values, language, openRun, openOutcomes, showMore }) {
   if (data.observedRuns === 0) {
     return [el('p', { class: 'muted' }, t('noRuns'))]
   }
@@ -199,6 +200,7 @@ export function overviewResults(data, { t, values, language, openRun, showMore }
       measuresList(measures, { t, values, language }),
       el('p', { class: 'muted' }, t('qualityNote'))
     ),
+    outcomesInOverview(data, { t, values, openOutcomes }),
     el(
       'section',
       { 'aria-label': t('purposes') },
@@ -272,5 +274,5 @@ export function overviewResults(data, { t, values, language, openRun, showMore }
           )
         : partOf(runs.length, matching)
     )
-  ]
+  ].filter(Boolean)
 }
