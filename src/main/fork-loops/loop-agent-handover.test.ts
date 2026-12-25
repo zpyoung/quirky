@@ -144,18 +144,19 @@ describe("a driver changing its loop's agent", () => {
     expect(h.runtime.launchAgentTerminal).not.toHaveBeenCalled()
   })
 
-  it('stores nothing more once Quirky closes, and the next start drops the change', async () => {
+  it('goes no further once Quirky closes, and the next start drops the change', async () => {
     const { h, services, handover, state } = createHandover()
     h.runtime.launchAgentTerminal.mockImplementationOnce(async () => {
       state.isClosing = true
       return { ...(await h.runtime.createTerminal('id:wt-1', { startupAgent: 'codex' })) }
     })
     expect(await handover.change(TO_SECOND)).toEqual({ kind: 'closing' })
-    expect(services.agents.open('loop-1')).toMatchObject({ state: 'launching' })
+    expect(services.agents.open('loop-1')).toMatchObject({ state: 'launched' })
 
     state.isClosing = false
     expect(await handover.settle()).toEqual({ kind: 'go-on', replaced: null })
     expect(services.agents.open('loop-1')).toBeNull()
     expect(h.row().ptyId).toBe('pty-0')
+    expect(h.runtime.closeTerminalTab.mock.calls.flat()).toEqual(['term-1'])
   })
 })

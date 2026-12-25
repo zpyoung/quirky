@@ -1038,7 +1038,7 @@
             "rotate": "다른 에이전트",
             "level": "탐색 수준에 포함되지 않음",
             "alreadyTried": "이미 시도함",
-            "alwaysFresh": "이미 반복마다 새 세션을 시작함",
+            "alwaysFresh": "다음 반복은 이미 새 세션으로 시작함",
             "resetLimit": "남은 새로 시작 횟수가 없음",
             "allowance": "효과를 확인하기에는 남은 반복이 너무 적음"
           },

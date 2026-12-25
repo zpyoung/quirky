@@ -31,7 +31,7 @@ const SKIP_TEXT = {
   ...INELIGIBLE_TEXT,
   level: 'not part of the exploration level',
   'already-tried': 'already tried',
-  'always-fresh': 'every iteration already starts a new session',
+  'always-fresh': 'the next iteration already starts a new session',
   'reset-limit': 'no fresh starts are left',
   'allowance-too-small': 'too few iterations are left to show whether it helps'
 } as const satisfies Record<LoopStrategySkip['reason'], string>

@@ -8,7 +8,7 @@ import type {
 } from '../../shared/fork-loops/loop-types'
 import type { IterationSettlement } from './iteration-observer'
 import { interruptAgentTurn, observeUntilSettled } from './loop-agent-session'
-import { workingLoop } from './loop-agent-sessions'
+import { isSessionNewSince, workingLoop } from './loop-agent-sessions'
 import { LoopAttemptSpending, type SpentOn, type TurnEnding } from './loop-attempt-spending'
 import { readAttemptOrigin } from './loop-attempt-input'
 import type { AttemptSlot } from './loop-budget-requests'
@@ -358,9 +358,10 @@ export class LoopDriverPayment {
   }
 
   private hasUnusedPane(): boolean {
-    return (
-      this.isPaneUnused ||
-      !this.deps.store.listIterations(this.loopId).some(({ promptSent }) => promptSent !== '')
-    )
+    const { agents, store } = this.deps
+    const prompted = store
+      .listIterations(this.loopId)
+      .findLast(({ promptSent }) => promptSent !== '')
+    return this.isPaneUnused || !prompted || isSessionNewSince(prompted, this.loopId, agents)
   }
 }

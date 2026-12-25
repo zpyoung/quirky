@@ -1038,7 +1038,7 @@
             "rotate": "Another agent",
             "level": "Not part of the exploration level",
             "alreadyTried": "Already tried",
-            "alwaysFresh": "Every iteration already starts a new session",
+            "alwaysFresh": "The next iteration already starts a new session",
             "resetLimit": "No fresh starts are left",
             "allowance": "Too few iterations are left to show whether it helps"
           },

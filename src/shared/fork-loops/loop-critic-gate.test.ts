@@ -4,6 +4,7 @@ import type { LoopFinding } from './loop-finding'
 
 const review = (number: number, change: Partial<LoopCriticReview> = {}): LoopCriticReview => ({
   review: number,
+  n: number,
   scope: 'loop',
   objectiveRevision: 1,
   input: `tree:${number}`,
@@ -83,6 +84,16 @@ describe('criticVerdict', () => {
     expect(verdict(reviews, { ...state, maxRounds: 4 })).toEqual({ kind: 'objected', open: 1 })
     expect(verdict(reviews, { ...state, reviewedThrough: 3 })).toEqual({
       kind: 'objected',
+      open: 1
+    })
+  })
+
+  it('counts work that was reviewed again after a pause as one round', () => {
+    const reviews = [objected(1), objected(2, { n: 1 })]
+    const state = { currentInput: 'tree:2', findings: [finding('open')], maxRounds: 2 }
+    expect(verdict(reviews, state)).toEqual({ kind: 'objected', open: 1 })
+    expect(verdict([...reviews, objected(3, { n: 2, input: 'tree:2' })], state)).toEqual({
+      kind: 'rounds-used',
       open: 1
     })
   })

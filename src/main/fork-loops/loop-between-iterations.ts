@@ -36,18 +36,23 @@ export async function racedStep(
   return direction
 }
 
-/** The step an agent plan takes in place of a decision; `again` when the loop has to decide anew. */
+/**
+ * The step an agent plan takes in place of a decision. The loop decides anew on `again`, after a step
+ * that needs no other agent, and on `overtaken`, before any.
+ */
 export async function directedStep(
   director: Pick<LoopAgentDirector, 'afterDecision'>,
   decided: Parameters<LoopAgentDirector['afterDecision']>[0],
   file: (explanation: ObjectiveExplanation) => void
-): Promise<LoopStep | 'again' | null> {
+): Promise<LoopStep | 'again' | 'overtaken' | null> {
   const direction = await director.afterDecision(decided)
   switch (direction.kind) {
     case 'proceed':
       return null
     case 'decide-again':
       return 'again'
+    case 'overtaken':
+      return 'overtaken'
     case 'pause': {
       const { explanation, ...paused } = direction
       if (explanation) {
@@ -87,6 +92,8 @@ type BetweenIterationsHost = {
   endHold(): void
   enterNeedsYou(reason: NeedsYouReason): void
   leaveNeedsYou(phase: IterationPhase): void
+  /** Reads the usage limit in the driver's own evidence again, for the agent that works now. */
+  rereadUsageLimit(): void
   /** Drops the driver's own evidence, which is about files that are gone. */
   forgetEvidence(): void
 }
@@ -204,8 +211,7 @@ export class LoopBetweenIterations {
     const { store } = this.deps
     const last = store.listDecisions(this.loopId, 1).at(-1)
     if (last) {
-      const detail = action.detail ?? last.explanation.detail
-      const explanation = { ...last.explanation, ...outcomeOf(action), detail }
+      const explanation = { ...last.explanation, ...outcomeOf(action) }
       store.recordDecision(this.loopId, { at: this.host.now(), explanation, basis: last.basis })
     }
   }
@@ -253,6 +259,7 @@ export class LoopBetweenIterations {
     if (outcome.kind === 'go-on' && outcome.replaced) {
       host.payment.agentReplaced()
       host.objective.agentReplaced()
+      host.rereadUsageLimit()
       // the handover saw its composer, and nothing was sent to it yet
       Object.assign(host.session, { ...LAUNCHED_SESSION, starting: false })
     }

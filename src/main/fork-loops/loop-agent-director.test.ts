@@ -96,8 +96,9 @@ describe('a loop that stalls', () => {
       kind: 'pause',
       reason: 'no-progress',
       detail: 'approaches-tried',
-      explanation: { outcome: 'best-effort', reason: 'no-progress', detail: 'approaches-tried' }
+      explanation: { outcome: 'best-effort', reason: 'no-progress' }
     })
+    expect(direction.kind === 'pause' && direction.explanation?.detail).not.toBe('approaches-tried')
   })
 
   it('says that nobody can take over when the others are not allowed to', async () => {
@@ -165,7 +166,7 @@ describe('a loop that stalls', () => {
     world.state.whileAsking = () => {
       world.host.loops.updateLoop('loop-1', { name: 'Renamed' })
     }
-    expect((await world.decide()).direction).toEqual({ kind: 'decide-again' })
+    expect((await world.decide()).direction).toEqual({ kind: 'overtaken' })
     expect(world.host.agents.changes('loop-1')).toEqual([])
   })
 })

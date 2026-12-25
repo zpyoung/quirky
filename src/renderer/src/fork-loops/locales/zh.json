@@ -1038,7 +1038,7 @@
             "rotate": "其他智能体",
             "level": "不属于当前探索级别",
             "alreadyTried": "已尝试过",
-            "alwaysFresh": "每次迭代本来就会开始新会话",
+            "alwaysFresh": "下一次迭代本来就会开始新会话",
             "resetLimit": "重新开始的次数已用完",
             "allowance": "剩余迭代太少，无法看出是否有帮助"
           },

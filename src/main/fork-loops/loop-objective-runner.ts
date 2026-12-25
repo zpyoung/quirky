@@ -74,8 +74,8 @@ export class LoopObjectiveRunner {
   /** Read once per round: a waiting loop decides every second, and only this runner adds any. */
   private recorded: LoopObservation[] | null = null
   private usageLimit: IterationEvidence['usageLimit'] = null
-  /** Advice to stop that an agent change is about to answer; the referee gives it only once. */
-  private adviceToStop: string | null = null
+  /** Advice to stop that nothing has answered yet; the referee gives it only once. */
+  private adviceToStop: { detail: string; configRevision: number } | null = null
   private readonly recorder: LoopCheckpointRecorder | null
   private readonly referee: LoopReferee | null
 
@@ -197,7 +197,7 @@ export class LoopObjectiveRunner {
       due: LoopAction,
       explained: ObjectiveExplanation,
       isCurrent: () => boolean
-    ): Promise<LoopStep | 'again' | null> => {
+    ): Promise<LoopStep | 'again' | 'overtaken' | null> => {
       const raced =
         raceTurns &&
         (await racedStep(raceTurns, { loop: this.row(), input, action: due }, explained, file))
@@ -213,7 +213,7 @@ export class LoopObjectiveRunner {
             { loop: this.row(), action: due, explanation: explained, stands: isCurrent },
             file
           )
-        : 'again'
+        : 'overtaken'
     }
     let checked: CheckpointDecision = (await recorder?.afterDecision({
       loop: this.row(),
@@ -225,16 +225,16 @@ export class LoopObjectiveRunner {
       stands
     })) ?? { kind: 'proceed' }
     if ((director || raceTurns) && checked.kind === 'proceed') {
-      const step = stands() ? await instead(action, explanation, stands) : 'again'
+      const step = stands() ? await instead(action, explanation, stands) : 'overtaken'
       if (step) {
-        return step === 'again' ? this.decide(readInput) : step
+        return step === 'again' || step === 'overtaken' ? this.decide(readInput) : step
       }
     }
     if (referee && checked.kind === 'proceed' && stands()) {
       const { adviceToStop } = this
       const advised =
-        adviceToStop !== null && action.kind === 'start-iteration'
-          ? { kind: 'escalate' as const, detail: adviceToStop }
+        adviceToStop?.configRevision === loop.revisions.config && action.kind === 'start-iteration'
+          ? { kind: 'escalate' as const, detail: adviceToStop.detail }
           : await referee.afterDecision({ loop, input, action, explanation, stands })
       if (advised.kind === 'wait') {
         return { kind: 'wait', until: advised.until, reason: 'pacing' }
@@ -260,11 +260,14 @@ export class LoopObjectiveRunner {
             this.row().updatedAt === updatedAt
           )
         })
-        const isAnswered =
-          step !== 'again' && (step?.kind === 'change-worker' || step?.kind === 'race')
-        this.adviceToStop = isAnswered ? detail : null
+        const isDeciding = step === 'again' || step === 'overtaken'
+        // a step that is still to be taken may fail, and one that was overtaken answers nothing
+        const mayBeNeeded =
+          step === 'overtaken' ||
+          (!isDeciding && (step?.kind === 'change-worker' || step?.kind === 'race'))
+        this.adviceToStop = mayBeNeeded ? { detail, configRevision: loop.revisions.config } : null
         if (step) {
-          return step === 'again' ? this.decide(readInput) : step
+          return isDeciding ? this.decide(readInput) : step
         }
         file(stalled)
         return { kind: 'pause', reason, detail }

@@ -180,9 +180,11 @@ export class LoopAgentStandings {
       : null
   }
 
-  /** The findings that still hold the current work back. */
+  /** The findings that still hold the current work back; without a critic none do. */
   openFindings(loop: StoredLoop): LoopFinding[] {
-    return openFindingsOf(this.sources.reviews.findings(loop.id), this.basisOf(loop))
+    return loop.config.agents?.critic
+      ? openFindingsOf(this.sources.reviews.findings(loop.id), this.basisOf(loop))
+      : []
   }
 
   /** What every prompt of a loop with a plan carries, whoever works. */

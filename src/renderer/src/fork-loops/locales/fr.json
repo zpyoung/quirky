@@ -1038,7 +1038,7 @@
             "rotate": "Un autre agent",
             "level": "Ne fait pas partie du niveau d’exploration",
             "alreadyTried": "Déjà essayé",
-            "alwaysFresh": "Chaque itération démarre déjà une nouvelle session",
+            "alwaysFresh": "La prochaine itération démarre déjà une nouvelle session",
             "resetLimit": "Il ne reste aucun redémarrage à neuf",
             "allowance": "Il reste trop peu d’itérations pour voir si cela aide"
           },

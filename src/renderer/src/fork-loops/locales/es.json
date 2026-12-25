@@ -1038,7 +1038,7 @@
             "rotate": "Otro agente",
             "level": "No forma parte del nivel de exploración",
             "alreadyTried": "Ya se probó",
-            "alwaysFresh": "Cada iteración ya empieza una sesión nueva",
+            "alwaysFresh": "La próxima iteración ya empieza una sesión nueva",
             "resetLimit": "No quedan reinicios desde cero",
             "allowance": "Quedan muy pocas iteraciones para ver si ayuda"
           },

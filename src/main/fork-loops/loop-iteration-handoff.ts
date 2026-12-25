@@ -16,7 +16,7 @@ import type { LoopHandoffConfig } from '../../shared/fork-loops/loop-handoff'
 import { loopHandoffRule } from '../../shared/fork-loops/loop-handoff-rule'
 import { knownProgress } from '../../shared/fork-loops/loop-known-progress'
 import { errorMessage, resolvePane } from './loop-agent-session'
-import { workingLoop } from './loop-agent-sessions'
+import { isSessionNewSince, workingLoop } from './loop-agent-sessions'
 import { loopAllowance } from './loop-allowance'
 import { sha256Of } from './loop-artifact-store'
 import type { QueueItem, SteerNote, StoredIteration } from './loop-database'
@@ -100,7 +100,8 @@ export class LoopIterationHandoff {
   /** Decides on the session before one is started. `held` means none may be. */
   async prepare(
     pane: PaneRef | null,
-    isRetry: boolean
+    /** The last attempt crashed in the session that `pane` still shows. */
+    hasCrashed: boolean
   ): Promise<{ relaunch: boolean } | HandoffHeld> {
     const { deps, ctx, config, prompted } = this
     const open = await this.closeReplacedSession()
@@ -110,7 +111,7 @@ export class LoopIterationHandoff {
     const last = prompted.at(-1)
     const { runtime } = deps
     const live = pane !== null && runtime.getPtyLivenessVerdict?.(pane.ptyId)?.status !== 'exited'
-    const failed = isRetry || this.failedToStart()
+    const failed = hasCrashed || this.failedToStart()
     const unused = live && !failed && this.isUnused(last)
     this.resolution = resolveHandoffPolicy({
       requested: config.policy,
@@ -322,15 +323,8 @@ export class LoopIterationHandoff {
       (this.session.untouched ||
         !last ||
         this.paneRecord()?.state === 'launched' ||
-        this.isSessionNewSince(last))
+        isSessionNewSince(last, this.ctx.loop.id, this.deps.agents))
     )
-  }
-
-  /** Only the stored sessions still show, after a restart, that a new agent got no prompt yet. */
-  private isSessionNewSince({ agentSession }: StoredIteration): boolean {
-    const working = this.deps.agents?.working(this.ctx.loop.id) ?? null
-    // work from before the agent plan was done in the session that the plan found
-    return working !== null && (agentSession ?? 1) !== working.seq
   }
 
   private inputNow(measured: string | null): string | null {

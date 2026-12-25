@@ -8,6 +8,8 @@ const UNKNOWN_REVIEWS = 2
 export type LoopCriticReview = Pick<LoopFinding, 'scope' | 'objectiveRevision'> & {
   /** Its number in the loop, rising. */
   review: number
+  /** The iteration whose work it read. */
+  n: number
   /** The workspace state it read; null when the host couldn't tell. */
   input: string | null
   result: 'clear' | 'objected' | 'unknown'
@@ -65,8 +67,9 @@ export function criticVerdict({
   const open = known.filter(({ state }) => state === 'open')
   const left = latest.open.map((id) => known.find((finding) => finding.id === id)?.state)
   if (left.includes('open')) {
-    const rounds = counted.filter(({ result }) => result === 'objected').length
-    return { kind: rounds >= maxRounds ? 'rounds-used' : 'objected', open: open.length }
+    // the same work can be reviewed again after a pause, which gives nobody another try at it
+    const rounds = new Set(counted.filter(({ result }) => result === 'objected').map(({ n }) => n))
+    return { kind: rounds.size >= maxRounds ? 'rounds-used' : 'objected', open: open.length }
   }
   // the files went back to an earlier state, so a finding it left or one raised since needs a look
   return open.length > 0 || left.some((state) => state !== 'dismissed')

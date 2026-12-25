@@ -39,7 +39,7 @@ export type LoopAgentChangePorts = {
 export type LoopAgentChangeControl = {
   /** Aborts when a person pauses or stops the loop, and when Quirky closes. */
   signal: AbortSignal
-  /** Quirky is closing, so nothing more may be stored: the next start settles the change. */
+  /** Quirky is closing, so the change goes no further: the next start settles it. */
   isClosing(): boolean
 }
 
@@ -121,10 +121,11 @@ export class LoopAgentChanger {
       agents.ended(loopId, change, { state: 'failed', detail }, { state: 'failed', detail })
       return { kind: 'kept', state: 'failed', detail }
     }
+    // stored also while Quirky closes, or the next start couldn't tell this terminal is the loop's
+    agents.launched(loopId, change, pane)
     if (control.isClosing()) {
       return CLOSING
     }
-    agents.launched(loopId, change, pane)
     const readiness = await ports.awaitReady(acting, pane, control.signal)
     if (control.isClosing()) {
       return CLOSING

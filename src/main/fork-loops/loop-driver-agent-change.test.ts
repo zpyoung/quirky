@@ -27,6 +27,16 @@ const takingTurns = (rotateEvery: number): LoopAgentPlan => ({
   rotateEvery
 })
 
+const WITH_CRITIC: LoopAgentPlan = {
+  ...TWO_AGENTS,
+  critic: {
+    agent: 'claude',
+    model: 'opus',
+    artifacts: [{ id: 'diff', kind: 'diff' }],
+    maxRounds: 2
+  }
+}
+
 const handles = (h: PlannedLoop): string[] => h.prompts.map(({ handle }) => handle)
 const changes = (h: PlannedLoop): string[] =>
   h.services.agents
@@ -90,7 +100,8 @@ describe('a loop whose progress stalled', () => {
     })
     expect(h.store.listDecisions('loop-1').at(-1)?.explanation).toMatchObject({
       outcome: 'best-effort',
-      detail: 'approaches-tried'
+      // shown as it is, so it says what is missing instead of naming the pause's code
+      detail: expect.stringContaining('tests failed')
     })
   })
 
@@ -121,7 +132,7 @@ describe('a loop whose progress stalled', () => {
         noProgress: false,
         referee: { version: 1, mode: 'act' },
         handoff: { version: 1, policy: 'adaptive' },
-        caps: { maxIterations: 8 }
+        caps: { maxIterations: 12 }
       }
     })
     const launch = h.runtime.launchAgentTerminal.getMockImplementation()
@@ -132,9 +143,12 @@ describe('a loop whose progress stalled', () => {
       return launch()
     })
     await h.run()
-    const [reset, approach] = h.services.agents.changes('loop-1')
-    expect(changes(h).slice(0, 2)).toEqual(['reset main failed', 'new-approach main done'])
-    expect(approach?.afterN).toBe(reset?.afterN)
+    expect(changes(h)).toEqual(['new-approach main done', 'rotate second failed'])
+    expect(h.row()).toMatchObject({
+      iterationsCompleted: h.services.agents.changes('loop-1').at(-1)?.afterN,
+      pauseReason: 'no-progress',
+      pauseDetail: 'no-eligible-agent'
+    })
   })
 })
 
@@ -295,7 +309,7 @@ describe('a person during a change of agent', () => {
     await h.run()
     await closing
     expect(h.row().state).toBe('running')
-    expect(changes(h)).toEqual(['rotate second launching'])
+    expect(changes(h)).toEqual(['rotate second launched'])
   })
 
   it('cannot open the tab anew meanwhile', async () => {
@@ -379,7 +393,11 @@ describe('a new session', () => {
 
   it.each(POLICIES)('is started once and gets the open findings under %s', async (policy) => {
     const h = createPlannedLoop({
-      config: { handoff: { version: 1, policy }, caps: { maxIterations: 13 } }
+      config: {
+        agents: WITH_CRITIC,
+        handoff: { version: 1, policy },
+        caps: { maxIterations: 13 }
+      }
     })
     h.steps.push(() => {
       h.services.reviews.file(

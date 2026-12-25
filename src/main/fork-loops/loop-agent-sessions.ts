@@ -4,7 +4,7 @@ import { MAIN_MEMBER_ID, type LoopAgentBinding } from '../../shared/fork-loops/l
 import { memberLaunchOverrides } from '../../shared/fork-loops/loop-agent-permission'
 import { isTuiAgent } from '../../shared/tui-agent-config'
 import type Database from '../sqlite/sync-database'
-import { LoopStoreError, type StoredLoop } from './loop-database'
+import { LoopStoreError, type StoredIteration, type StoredLoop } from './loop-database'
 
 /** What a session was asked to run. A terminal agent doesn't say which model it really uses. */
 const LoopSessionBindingSchema = z.object({
@@ -198,6 +198,20 @@ export function workingLoop<T extends Pick<StoredLoop, 'id' | 'agent' | 'launchO
   agents: { working(loopId: string): LoopAgentSession | null } | undefined
 ): T {
   return actingLoop(loop, agents?.working(loop.id) ?? null)
+}
+
+/**
+ * Whether the agent at work was started after `attempt`, which so ran in another session. Only the
+ * stored sessions still show that after a restart; without an agent plan it is never known.
+ */
+export function isSessionNewSince(
+  { agentSession }: Pick<StoredIteration, 'agentSession'>,
+  loopId: string,
+  agents: { working(loopId: string): LoopAgentSession | null } | undefined
+): boolean {
+  const working = agents?.working(loopId) ?? null
+  // work from before the agent plan was done in the session that the plan found
+  return working !== null && (agentSession ?? 1) !== working.seq
 }
 
 /**

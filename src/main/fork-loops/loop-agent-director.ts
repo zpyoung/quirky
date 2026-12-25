@@ -28,8 +28,10 @@ import type { StoredLoop } from './loop-database'
 export type LoopAgentDirection =
   /** The decision stays as it is. */
   | { kind: 'proceed' }
-  /** Something moved meanwhile, or the loop goes on with a new approach. */
+  /** The loop goes on with a new approach. */
   | { kind: 'decide-again' }
+  /** Something moved before anything was decided, so nothing has answered `action` yet. */
+  | { kind: 'overtaken' }
   | {
       kind: 'pause'
       reason: PauseReason
@@ -78,6 +80,18 @@ function startsNewWork(action: LoopAction): boolean {
   )
 }
 
+function startsNextTurn({ kind }: LoopAction): boolean {
+  return kind === 'start-iteration' || kind === 'retry-crashed'
+}
+
+/** The limit is about the agent that works now, so it holds nobody who takes over. */
+function isHeldByUsageLimit(action: LoopAction): boolean {
+  return (
+    (action.kind === 'wait' && action.reason === 'limit-reset') ||
+    (action.kind === 'pause' && action.reason === 'usage-limit')
+  )
+}
+
 /** The attempts a step rests on. */
 function evidenceOf({ attempts }: LoopAgentStanding): LoopChangeTrigger['attempts'] {
   return attempts.slice(-LOOP_NO_PROGRESS_ITERATIONS).map(({ n, attempt }) => ({ n, attempt }))
@@ -120,7 +134,7 @@ export class LoopAgentDirector {
     stands(): boolean
   }): Promise<LoopAgentDirection> {
     const { loop } = decided
-    if (action.kind === 'start-iteration' || action.kind === 'retry-crashed') {
+    if (startsNextTurn(action) || isHeldByUsageLimit(action)) {
       const working = this.deps.agents.working(loop.id)
       if (
         working &&
@@ -143,7 +157,7 @@ export class LoopAgentDirector {
     }
     const members = await this.deps.members(loop, plan)
     if (!stands()) {
-      return DECIDE_AGAIN
+      return { kind: 'overtaken' }
     }
     const decision = chooseLoopStrategy({ ...input, members })
     const filed: LoopChangeTrigger = {
@@ -258,7 +272,8 @@ export class LoopAgentDirector {
       kind: 'pause',
       reason,
       detail,
-      explanation: explanation && { ...explanation, outcome, reason, detail }
+      // people read the explanation as it is, and `detail` is a code that only the pause puts in words
+      explanation: explanation && { ...explanation, outcome, reason }
     }
   }
 

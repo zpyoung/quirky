@@ -267,7 +267,7 @@ describe('a restart in the middle of a change', () => {
     expect(outcomeOf(world)).toEqual(want)
   })
 
-  it('stores nothing after Quirky was told to close', async () => {
+  it('goes no further once Quirky was told to close, and leaves no terminal behind', async () => {
     for (const at of ['launch', 'ready', 'stop'] as const) {
       const world = createChangeWorld()
       let before: string[] = []
@@ -276,13 +276,15 @@ describe('a restart in the middle of a change', () => {
         world.closeQuirky()
       }
       expect(await world.change()).toEqual({ kind: 'closing' })
-      expect(world.changes()).toEqual(before)
+      // the new terminal is noted down, or nobody could close it later
+      expect(world.changes()).toEqual(at === 'launch' ? ['rotate launched'] : before)
       world.restart()
       world.during[at] = undefined
       await world.settle()
       expect(outcomeOf(world)).toMatchObject({
         works: at === 'stop' ? 'second pty-1' : 'main pty-0'
       })
+      expect(world.live()).toEqual([at === 'stop' ? 'pty-1' : 'pty-0'])
     }
   })
 

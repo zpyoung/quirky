@@ -9,6 +9,7 @@ import type {
   PauseReason
 } from '../../shared/fork-loops/loop-types'
 import { abortableSleep, errorMessage } from './loop-agent-session'
+import { workingLoop } from './loop-agent-sessions'
 import type { AgentHandoverOutcome } from './loop-agent-handover'
 import { directedStep, LoopBetweenIterations, type LoopStep } from './loop-between-iterations'
 import type { StoredLoop, LoopPatch } from './loop-database'
@@ -94,6 +95,10 @@ export class LoopDriver {
       endHold: () => this.endHold(),
       enterNeedsYou: (reason) => this.enterNeedsYou(reason),
       leaveNeedsYou: (phase) => this.leaveNeedsYou(phase),
+      rereadUsageLimit: () => {
+        const { agent } = workingLoop(this.row(), this.deps.agents)
+        this.latest &&= { ...this.latest, usageLimit: this.deps.tools.readUsageLimit(agent) }
+      },
       forgetEvidence: () => {
         this.latest = null
         this.latestDone = null
@@ -345,7 +350,9 @@ export class LoopDriver {
         { loop, action, explanation: null, stands },
         () => undefined
       ))
-    return step === 'again' || !stands() ? this.standardStepAfterPlan() : (step ?? action)
+    return step === 'again' || step === 'overtaken' || !stands()
+      ? this.standardStepAfterPlan()
+      : (step ?? action)
   }
 
   private isHalting(): boolean {

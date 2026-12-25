@@ -280,7 +280,7 @@ function skipReasonText(reason: LoopStrategySkip['reason']): string {
     case 'always-fresh':
       return translate(
         'fork.loops.adaptive.agents.skip.alwaysFresh',
-        'Every iteration already starts a new session'
+        'The next iteration already starts a new session'
       )
     case 'reset-limit':
       return translate('fork.loops.adaptive.agents.skip.resetLimit', 'No fresh starts are left')

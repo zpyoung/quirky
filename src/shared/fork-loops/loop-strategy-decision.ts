@@ -45,16 +45,14 @@ export type LoopStrategyDecision =
   | { kind: 'pause'; detail: LoopStrategyPauseDetail; skipped: LoopStrategySkip[] }
 
 /**
- * Whether each iteration gets a new session anyway, so ending one early changes nothing. An adaptive
- * handoff may keep a session, so there it does.
+ * Whether an iteration after one without progress gets a new session anyway, so ending one early
+ * changes nothing. An adaptive handoff keeps a session only while it is getting somewhere.
  */
 export function startsFreshEachTime({
   handoff,
   sessionPolicy
 }: Pick<LoopConfig, 'handoff' | 'sessionPolicy'>): boolean {
-  return handoff
-    ? handoff.policy !== 'continue' && handoff.policy !== 'adaptive'
-    : sessionPolicy === 'fresh'
+  return handoff ? handoff.policy !== 'continue' : sessionPolicy === 'fresh'
 }
 
 /** Every other member in list order, starting after `current` and wrapping round. */

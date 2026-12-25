@@ -219,7 +219,7 @@ describe('chooseLoopStrategy for a fixed rotation', () => {
 describe('startsFreshEachTime', () => {
   it.each([
     ['continue', false],
-    ['adaptive', false],
+    ['adaptive', true],
     ['handoff', true],
     ['evidence-only', true],
     ['clean', true]
