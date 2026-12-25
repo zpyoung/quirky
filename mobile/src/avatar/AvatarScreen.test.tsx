@@ -8,6 +8,7 @@ import type {
 } from '../../../src/shared/avatar/avatar-types'
 import { needsYouItemView } from '../../../src/shared/needs-you/needs-you-types'
 import { avatarFloorPaneKey } from '../../../src/shared/avatar/avatar-floor-pane-key'
+import { parseScreenContextEnvelope } from '../../../src/shared/avatar/avatar-envelopes'
 import { ASK_REGISTRY_RUNTIME_CAPABILITY } from '../../../src/shared/fork-ask-question-tool/ask-question-capability'
 import {
   applyAskStreamFrame,
@@ -24,6 +25,7 @@ import type { RpcClient } from '../transport/rpc-client'
 import type { ConnectionState } from '../transport/types'
 import { RootTabBar } from '../navigation/RootTabBar'
 import { AvatarScreen } from './AvatarScreen'
+import { recordMobileScreenVisit } from './avatar-screen-context'
 import { recordAvatarCapability, selectAvatarHostId } from './avatar-host-store'
 import type { AvatarView } from './use-avatar'
 
@@ -48,6 +50,7 @@ const mocks = vi.hoisted(() => {
     },
     askAnswerRequest: vi.fn(),
     stopTurn: vi.fn(),
+    sendChat: vi.fn(),
     controllerFor: vi.fn(),
     refresh: vi.fn(),
     replace: vi.fn(),
@@ -181,7 +184,7 @@ vi.mock('../session/use-mobile-native-chat-controller', () => ({
     nativeChatCommandRefusalCauses: null,
     nativeChatSessionOptions: null,
     nativeChatSkillCatalogRef: { current: undefined },
-    handleNativeChatSendWithOutcome: async () => 'accepted',
+    handleNativeChatSendWithOutcome: mocks.sendChat,
     readSeededLaunchDraft: () => null
   })
 }))
@@ -198,7 +201,11 @@ vi.mock('../session/use-mobile-native-chat-file-attachments', () => ({
   useMobileNativeChatFileAttachments: () => ({ files: [], removeFiles: () => {} })
 }))
 vi.mock('../session/use-mobile-native-chat-image-attachments', () => ({
-  useMobileNativeChatImageAttachments: () => ({ sendNativeChat: async () => true })
+  useMobileNativeChatImageAttachments: ({
+    baseSend
+  }: {
+    baseSend: (text: string) => Promise<string>
+  }) => ({ sendNativeChat: async (text: string) => (await baseSend(text)) !== 'rejected' })
 }))
 vi.mock('../session/use-mobile-native-chat-structured-composer', () => ({
   useMobileNativeChatStructuredComposer: () => null
@@ -393,6 +400,7 @@ beforeEach(() => {
   mocks.askAnswerRequest.mockReset().mockResolvedValue({ committed: true })
   mocks.needsYou = needsYouWith([])
   mocks.refresh.mockReset()
+  mocks.sendChat.mockReset().mockResolvedValue('accepted')
   mocks.readAvatarCheck.mockReset().mockImplementation(async (_client: unknown, checkId: string) =>
     checkId === 'chk_1' || checkId === 'chk_old'
       ? {
@@ -590,5 +598,29 @@ describe('AvatarScreen', () => {
 
     publishAsk(askEvent('ask_hold', 2, { status: 'timed_out', spec: undefined }))
     expect(holdCards()).toEqual([])
+  })
+
+  it('sends the screen you came from beside your words, so the composer can match and clear them', async () => {
+    recordMobileScreenVisit({
+      pathname: '/h/host-1/session/wt-acme',
+      hostId: 'host-1',
+      worktreeId: 'wt-acme',
+      executionHost: null,
+      name: 'acme'
+    })
+    mocks.avatar = avatarWith([])
+    render()
+
+    await act(async () => {
+      await overlay().props.images.sendNativeChat('check the build')
+    })
+
+    expect(mocks.sendChat).toHaveBeenCalledTimes(1)
+    const [text, , , , , , prefix] = mocks.sendChat.mock.calls[0] ?? []
+    expect(text).toBe('check the build')
+    expect(parseScreenContextEnvelope(prefix ?? '')).toMatchObject({
+      ctx: { label: 'acme', worktreeId: 'wt-acme' },
+      rest: ''
+    })
   })
 })
