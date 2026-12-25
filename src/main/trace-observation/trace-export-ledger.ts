@@ -25,6 +25,23 @@ CREATE INDEX IF NOT EXISTS event_attempt_edge ON event (
 DELETE FROM export_tally WHERE collection NOT IN (SELECT collection FROM tally);
 `
 
+/** True of an `event` that is its attempt's first launch, while anything else of the attempt is held. */
+export const PLACES_OTHERS = `(
+  json_extract(body, '$.type') = 'launch'
+  AND position = (
+    SELECT MIN(launch.position) FROM event AS launch
+    WHERE launch.collection = event.collection
+      AND json_extract(launch.body, '$.scope.attempt') = json_extract(event.body, '$.scope.attempt')
+      AND json_extract(launch.body, '$.type') = 'launch'
+      AND json_extract(launch.body, '$.type') IN ('launch', 'settlement')
+  )
+  AND EXISTS (
+    SELECT 1 FROM event AS other
+    WHERE other.collection = event.collection AND other.position <> event.position
+      AND json_extract(other.body, '$.scope.attempt') = json_extract(event.body, '$.scope.attempt')
+  )
+)`
+
 const COLUMNS = 'SELECT position, received_at, body FROM event WHERE collection = ?1'
 const IN_ATTEMPT = "json_extract(body, '$.scope.attempt') = ?2"
 const TYPE = "json_extract(body, '$.type')"
@@ -32,6 +49,9 @@ const QUERIES = {
   span: `${COLUMNS} AND ${IN_ATTEMPT} AND json_extract(body, '$.span') = ?3`,
   call: `${COLUMNS} AND coalesce(json_extract(body, '$.call'), json_extract(body, '$.inference')) = ?3
     AND ${IN_ATTEMPT}`,
+  first: `${COLUMNS} AND position = (
+    SELECT MIN(position) FROM event INDEXED BY event_span WHERE collection = ?1 AND ${IN_ATTEMPT}
+  ) AND json_extract(body, '$.scope.attempt') = ?3`,
   start: `${COLUMNS} AND ${IN_ATTEMPT} AND ${TYPE} = ?3 AND ${TYPE} IN ('launch', 'settlement')
     ORDER BY position LIMIT 1`,
   end: `${COLUMNS} AND ${IN_ATTEMPT} AND ${TYPE} = ?3 AND ${TYPE} IN ('launch', 'settlement')
@@ -135,6 +155,7 @@ export class TraceExportLedger {
     }
     for (const event of events) {
       const { attempt } = event.scope
+      find('first', attempt, attempt)
       find('start', attempt, 'launch')
       find('end', attempt, 'settlement')
       find('span', attempt, event.span)

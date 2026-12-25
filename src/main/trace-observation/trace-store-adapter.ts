@@ -16,8 +16,8 @@ export type TraceDelivery = {
   events: TrajectoryEvent[]
   /**
    * What this host holds of the same work, `events` too: every event of each span, the request it
-   * belongs to, the call it repeats, and how its attempt began and last ended. A later or revised
-   * event has a higher position.
+   * belongs to, the call it repeats, the first of its attempt, and how that began and last ended. A
+   * later or revised event has a higher position.
    */
   held: HeldTraceEvent[]
 }

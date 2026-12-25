@@ -277,7 +277,11 @@ function sealed(
 }
 
 /** The attempt as one agent call: its launch, and the last settlement as its outcome so far. */
-function attemptSpan(delivery: TraceDelivery, edges: readonly HeldTraceEvent[]): ObservedSpan {
+function attemptSpan(
+  delivery: TraceDelivery,
+  edges: readonly HeldTraceEvent[],
+  firstMs: number
+): ObservedSpan {
   const { collection } = delivery
   const { event } = edges[0]
   const settled = edges.findLast((held) => held.event.type === 'settlement')?.event
@@ -287,8 +291,8 @@ function attemptSpan(delivery: TraceDelivery, edges: readonly HeldTraceEvent[]):
     spanId: observedSpanId(collection, event.scope),
     name: `invoke_agent ${launch?.agent ?? event.provenance.producer}`,
     kind: 'AGENT',
-    // Before the first thing in it, which can share its time.
-    startNs: String(BigInt(Math.trunc(observedMs(edges[0]))) * NANOS_PER_MS),
+    // Before the first thing in it, which can share its time or be all that is left of the start.
+    startNs: String(BigInt(Math.trunc(firstMs)) * NANOS_PER_MS),
     outcome: settled?.type === 'settlement' ? settled.outcome : { unknown: 'missing_settlement' },
     attributes: [
       text('gen_ai.operation.name', 'invoke_agent'),
@@ -388,6 +392,7 @@ export function observedSpans(delivery: TraceDelivery): ObservedSpan[] {
   const { held, events } = delivery
   const lookup: Lookup = { spans: new Map(), calls: new Map() }
   const edges = new Map<string, HeldTraceEvent[]>()
+  const firstMs = new Map<string, number>()
   for (const entry of held) {
     const { event } = entry
     const key = spanKey(event.scope, event.span)
@@ -396,8 +401,9 @@ export function observedSpans(delivery: TraceDelivery): ObservedSpan[] {
       const id = event.type === 'tool' ? event.call : event.inference
       lookup.calls.set(spanKey(event.scope, `${event.type}:${id}`), event.span)
     }
+    const attempt = attemptKey(event.scope)
+    firstMs.set(attempt, Math.min(firstMs.get(attempt) ?? Infinity, observedMs(entry)))
     if (isEdge(event)) {
-      const attempt = attemptKey(event.scope)
       edges.set(attempt, [...(edges.get(attempt) ?? []), entry])
     }
   }
@@ -405,7 +411,9 @@ export function observedSpans(delivery: TraceDelivery): ObservedSpan[] {
     events.flatMap(({ type, scope, span }) => (type === 'launch' ? [] : [spanKey(scope, span)]))
   )
   return [
-    ...[...edges.values()].map((entries) => attemptSpan(delivery, entries)),
+    ...Array.from(edges, ([attempt, entries]) =>
+      attemptSpan(delivery, entries, firstMs.get(attempt) ?? observedMs(entries[0]))
+    ),
     ...[...changed].map((key) => workSpan(delivery, lookup.spans.get(key) ?? [], lookup))
   ]
 }

@@ -82,6 +82,16 @@ it('hangs work on the request it came from, and on the attempt without one', () 
   expect(child!.parentSpanId).toBe(orphan!.spanId)
 })
 
+it('starts an attempt whose launch is gone with the oldest of its work', () => {
+  const at = (second: number) => ({ observedAt: `2026-12-24T12:00:0${second}.000Z` })
+  const settlement = { ...find('settlement'), scope: launch.scope, ...at(5) }
+  const work = started({ scope: launch.scope, ...at(1) })
+  const [attempt] = spansOf([work, settlement], [settlement])
+
+  expect(attempt!.startTimeUnixNano).toBe(`${Date.parse(at(1).observedAt)}000000`)
+  expect(values(attempt!)['quirky.origin.unknown']).toBe('missing_launch')
+})
+
 it('links a retry to the call it repeats, and says so when that call is gone', () => {
   const repeats = started({ id: 'retry', call: 'second', span: 'second-span', retryOf: tool.call })
   const [, linked] = spansOf([started(), repeats])

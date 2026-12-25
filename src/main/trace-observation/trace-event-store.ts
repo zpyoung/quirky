@@ -7,7 +7,7 @@ import type Database from '../sqlite/sync-database'
 import type { SqliteRow } from '../sqlite/sqlite-statement'
 import { discardDeletedBytes, openTraceDatabase } from './trace-database'
 import { heldTraceEvent, integer } from './trace-event-row'
-import { EXPORT_LEDGER_SCHEMA, TraceExportLedger } from './trace-export-ledger'
+import { EXPORT_LEDGER_SCHEMA, PLACES_OTHERS, TraceExportLedger } from './trace-export-ledger'
 import { SEQUENCE_LEDGER_SCHEMA, TraceSequenceLedger } from './trace-sequence-ledger'
 import type { HeldTraceEvent } from './trace-store-adapter'
 
@@ -166,7 +166,10 @@ export class TraceEventStore {
       .map(heldTraceEvent)
   }
 
-  /** The oldest events of these collections past either limit, one step at a time. */
+  /**
+   * The oldest events of these collections past either limit, one step at a time. The size limit spares
+   * the launch that the rest of an attempt hangs on, which is due once nothing else of it is held.
+   */
   pastLimits(
     collections: readonly string[],
     { receivedSince, maxBytes }: { receivedSince: number; maxBytes: number }
@@ -179,9 +182,10 @@ export class TraceEventStore {
       .prepare(
         `SELECT position, tag, bytes, received_at FROM event
          WHERE collection IN (${collections.map(() => '?').join(', ')})
+           AND (received_at < ? OR NOT ${PLACES_OTHERS})
          ORDER BY received_at, position LIMIT ${PRUNE_STEP}`
       )
-      .all(...collections)
+      .all(...collections, receivedSince)
     let excess = held - maxBytes
     const past = oldest.filter((row) => {
       const remove = excess > 0 || integer(row, 'received_at') < receivedSince
