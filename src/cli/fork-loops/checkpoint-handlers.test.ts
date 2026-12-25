@@ -211,6 +211,24 @@ describe('quirky loop checkpoints and choose', () => {
     expect(output()).not.toContain('NaN')
   })
 
+  it('calls a result kept only when it can be chosen', async () => {
+    const unfinished = comparedResult(2, [80, 20], {
+      standing: 'inconclusive',
+      selectable: false,
+      reasons: [{ code: 'constraint_unknown', subject: 'host:attempt' }]
+    })
+    answer(
+      capable,
+      listed([comparedResult(1, [90, null]), unfinished], {
+        selection: { kind: 'ask', reason: 'choice_not_authorized', options: [1] }
+      }),
+      loop
+    )
+    await show?.(context([['loop-id', 'loop-1']]))
+    expect(output()).toMatch(/^1  kept, partly unknown  /m)
+    expect(output()).toMatch(/^2  excluded  .*its last attempt didn't finish$/m)
+  })
+
   it('sends a choice and says what it did not do', async () => {
     answer(
       comparing,

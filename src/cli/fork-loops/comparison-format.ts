@@ -23,6 +23,11 @@ const STANDING_TEXT: Record<LoopComparedResult['standing'], string> = {
   unreadable: 'not comparable'
 }
 
+/** A result nobody can choose is out, as it is for the host and on the desktop. */
+function standingText({ selectable, standing }: LoopComparedResult): string {
+  return standing === 'inconclusive' && !selectable ? 'excluded' : STANDING_TEXT[standing]
+}
+
 type SelectionReason = Extract<LoopResultComparison['selection'], { kind: 'selected' }>['reason']
 
 const SELECTED_TEXT: Record<SelectionReason, string> = {
@@ -113,7 +118,7 @@ export function formatResultComparison(
     ...comparison.results.map((result) =>
       [
         `${result.checkpoint}`,
-        isPreferred(result) ? 'preferred' : STANDING_TEXT[result.standing],
+        isPreferred(result) ? 'preferred' : standingText(result),
         ...comparison.metrics.flatMap(({ id, unit }) => {
           const measure = result.measures[id]
           return measure ? [formatMeasure(nameOf(id), unit, measure)] : []
