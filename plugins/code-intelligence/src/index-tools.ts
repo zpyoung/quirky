@@ -2,6 +2,8 @@ import { z } from 'zod'
 import { digestSchema } from './content-digest'
 import { MODULE_SECTIONS, modulePage } from './module-page'
 import { answerBehavior } from './behavior-provider'
+import { checkInput } from './check-proposal/check-contract'
+import { answerChecks } from './check-provider'
 import { behaviorInput } from './behavior/behavior-contract'
 import { answerFailure } from './failure-provider'
 import { failureInput } from './failure/failure-contract'
@@ -73,6 +75,14 @@ status that the owner of the operation keeps. attempts and delay are two limits,
 stands in for the other. A key that is passed doesn't prove that the target checks it, and
 may_compensate rests on a name. Repeat the risks, unknowns and limits when you summarize.
 
+suggest_checks takes the question of analyze_failure and says what a test of it could assert: where to
+fail the step, what to expect, what must not happen, how often to retry and what to clean up. Every
+expectation is a hypothesis read from the source. Nobody approved it, so ask before you treat it as a
+requirement. coverage keeps a path that no test leads to ("uncovered") apart from one whose tests have
+old evidence ("stale"), and a related test doesn't prove that the failure is covered. Pass results that
+an engine recorded to have them compared with the index. Fail the step with a stub in a test, never in
+a live workspace. The same check keeps its ID, so don't suggest it twice.
+
 Read coverage before you draw a conclusion from something that is missing. A generation with
 complete set to false left something out, and the counts say why. A target of "ambiguous" lists
 candidates, "dynamic" needs the code to run, and "unresolved" names something the index doesn't have.
@@ -105,6 +115,7 @@ const inputs = {
   change_impact: flowInput,
   compare_behavior: behaviorInput,
   analyze_failure: failureInput,
+  suggest_checks: checkInput,
   ...observationInputs,
   match_observations: matchInput
 }
@@ -125,6 +136,8 @@ const descriptions: Record<ToolName, string> = {
     'Compare two indexes and list what the edit changes in conditions, retries, failures, order and side effects, with sources on both sides.',
   analyze_failure:
     'Say what stops, goes on, recovers or repeats in a flow when one step is rejected, times out, is unavailable or loses its answer. Reads the source only.',
+  suggest_checks:
+    'Suggest what a test of one failure should assert, and say whether a test already leads there. Runs and saves nothing.',
   ...observationDescriptions,
   match_observations:
     'Show the recorded spans of one approved run beside the steps of a flow, with failures, attempts and what was not observed.'
@@ -247,6 +260,7 @@ export async function runTool(
         toolInfo('change_impact'),
         toolInfo('compare_behavior'),
         toolInfo('analyze_failure'),
+        toolInfo('suggest_checks'),
         toolInfo('request_observations'),
         toolInfo('import_observations'),
         toolInfo('observation_status'),
@@ -329,6 +343,12 @@ export async function runTool(
       const input = inputs.analyze_failure.safeParse(params.input)
       return input.success
         ? { ok: true, value: await answerFailure(context, index, input.data) }
+        : INVALID
+    }
+    case 'suggest_checks': {
+      const input = inputs.suggest_checks.safeParse(params.input)
+      return input.success
+        ? { ok: true, value: await answerChecks(context, index, input.data) }
         : INVALID
     }
     case 'match_observations': {

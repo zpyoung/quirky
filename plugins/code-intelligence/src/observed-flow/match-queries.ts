@@ -42,7 +42,10 @@ type Whole = Omit<
 > & { rows: ({ id: string; step: ObservedStep } | { id: string; span: MatchedSpan })[] }
 
 /** Why an index can't stand for the build a run recorded, or null when it does. */
-function buildRefusal(source: SourceIdentity, { workspaceId, build }: RunBinding): string | null {
+export function buildRefusal(
+  source: SourceIdentity,
+  { workspaceId, build }: RunBinding
+): string | null {
   if (source.workspaceId !== workspaceId) {
     return 'another_workspace'
   }

@@ -1,0 +1,164 @@
+import {
+  assessCheckResult,
+  type CheckInput as ResultInput,
+  type CheckResult
+} from '@quirky/plugin-sdk/check-results'
+import { buildRefusal } from '../observed-flow/match-queries'
+import type { DescribedApproval } from '../observation/observation-contract'
+import type { SourceIdentity } from '../store/index-generation'
+import type {
+  AssessedResult,
+  CheckCoverage,
+  CheckInput,
+  RecordedRun,
+  RelatedTest
+} from './check-contract'
+
+const MAX_RUNS = 8
+
+/** An empty expectation is only reached by a result that can be read. */
+function isCheckResult(value: unknown): value is CheckResult {
+  return assessCheckResult(value, null).reasons[0] === 'malformed_expectation'
+}
+
+const unknownInput = (reason: string): ResultInput => ({ kind: 'unavailable', reason })
+
+/** The input an index stands for, as far as the index knows it. */
+function inputOf(source: SourceIdentity, recorded: ResultInput): ResultInput {
+  if (source.kind === 'folder') {
+    const same = recorded.kind === 'folder-manifest' && recorded.manifest === source.manifestDigest
+    // Two ways to make a manifest give two digests for the same files.
+    return same ? recorded : unknownInput('manifest_not_compared')
+  }
+  const head = source.tree === 'base' ? source.baseCommit : source.headCommit
+  if (head === null || recorded.kind !== 'git-worktree') {
+    return unknownInput('commit_unknown')
+  }
+  const clean = source.tree === 'head' || source.tree === 'base'
+  return clean || recorded.head !== head
+    ? { kind: 'git-worktree', base: recorded.base, head, changes: 'clean' }
+    : unknownInput('changes_unknown')
+}
+
+/**
+ * Compares a result with the code and the test in this index. What only its engine knows, such as
+ * the environment, is taken as recorded.
+ */
+function assess(
+  result: unknown,
+  source: SourceIdentity,
+  testDigest: string
+): Pick<AssessedResult, 'applicability' | 'reasons' | 'checkId'> {
+  if (!isCheckResult(result)) {
+    return { checkId: null, ...assessCheckResult(result, null) }
+  }
+  const {
+    status: _status,
+    reason: _reason,
+    observedAt: _at,
+    evidence: _evidence,
+    ...bound
+  } = result
+  const edited = result.testDigest !== null && result.testDigest !== testDigest
+  return {
+    checkId: result.checkId,
+    ...assessCheckResult(result, {
+      ...bound,
+      // An edited test already makes a result old, whatever is known about the code.
+      input: edited ? result.input : inputOf(source, result.input),
+      testDigest
+    })
+  }
+}
+
+function assessedResults(
+  results: CheckInput['results'],
+  tests: readonly RelatedTest[],
+  source: SourceIdentity,
+  digestOfTest: (path: string) => string | null
+): AssessedResult[] {
+  return results.flatMap(({ test, result }) => {
+    const related = tests.find(
+      ({ path, symbol }) =>
+        path === test.path && (test.symbol === undefined || symbol === test.symbol)
+    )
+    const digest = related ? digestOfTest(related.path) : null
+    return related && digest !== null
+      ? [{ test: related, ...assess(result, source, digest), link: 'declared' as const }]
+      : []
+  })
+}
+
+function recordedRuns(
+  approvals: readonly DescribedApproval[],
+  source: SourceIdentity
+): RecordedRun[] {
+  return approvals
+    .flatMap(({ approvalId, state, binding, approvedAt }) =>
+      binding &&
+      binding.workspaceId === source.workspaceId &&
+      (state === 'active' || state === 'stopped')
+        ? [{ approvalId, binding, at: approvedAt ?? 0 }]
+        : []
+    )
+    .sort((a, b) => b.at - a.at)
+    .slice(0, MAX_RUNS)
+    .map(({ approvalId, binding }) => {
+      const refused = buildRefusal(source, binding)
+      return {
+        approvalId,
+        run: binding.run,
+        build: refused === null ? 'same' : refused === 'build_mismatch' ? 'another' : 'not_proven'
+      }
+    })
+}
+
+function evidenceOf(
+  results: readonly AssessedResult[],
+  runs: readonly RecordedRun[]
+): CheckCoverage['evidence'] {
+  if (results.some(({ applicability }) => applicability === 'applies')) {
+    return 'applies'
+  }
+  if (results.length === 0 && runs.length === 0) {
+    return 'none'
+  }
+  const old =
+    results.length > 0
+      ? results.every(({ applicability }) => applicability === 'stale')
+      : runs.every(({ build }) => build === 'another')
+  return old ? 'stale' : 'unknown'
+}
+
+/** Tells code no test leads to from a test whose last known result is about another state. */
+export function coverageOf(
+  found: { tests: RelatedTest[]; omitted: number; cut: boolean },
+  known: {
+    results: CheckInput['results']
+    approvals: readonly DescribedApproval[]
+    source: SourceIdentity
+    digestOfTest: (path: string) => string | null
+  }
+): CheckCoverage {
+  const { tests, omitted: testsOmitted, cut } = found
+  const related = tests.length > 0
+  const results = assessedResults(known.results, tests, known.source, known.digestOfTest)
+  const runs = related ? recordedRuns(known.approvals, known.source) : []
+  const evidence = related ? evidenceOf(results, runs) : 'none'
+  return {
+    state: related ? 'related_tests' : cut ? 'unknown' : 'uncovered',
+    tests,
+    testsOmitted,
+    evidence,
+    results,
+    resultsUnrelated: known.results.length - results.length,
+    runs,
+    next: related
+      ? evidence === 'stale'
+        ? 'run_again'
+        : 'review_test'
+      : cut
+        ? 'look_for_test'
+        : 'write_test'
+  }
+}

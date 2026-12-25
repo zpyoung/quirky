@@ -24,7 +24,8 @@
     "panels.slots": 1,
     "ui.slots": 1,
     "fileReferences": 1,
-    "fileReferences.source": 1
+    "fileReferences.source": 1,
+    "reviewNotes": 1
   },
   "capabilities": [
     { "kind": "projects:read" },
@@ -33,7 +34,8 @@
     { "kind": "sourceSnapshots:read" },
     { "kind": "ownerApprovals:request" },
     { "kind": "panel:invoke" },
-    { "kind": "fileReferences:use" }
+    { "kind": "fileReferences:use" },
+    { "kind": "reviewNotes:add" }
   ],
   "contributes": {
     "tools": "index.tools",
@@ -142,6 +144,9 @@
       { "id": "explorer.runs", "title": "List recorded runs", "internal": true },
       { "id": "explorer.observed", "title": "Show the recorded path", "internal": true },
       { "id": "explorer.evidence", "title": "Read recorded spans", "internal": true },
+      { "id": "explorer.failure", "title": "Read what a failure stops", "internal": true },
+      { "id": "explorer.checks", "title": "Suggest checks for a failure", "internal": true },
+      { "id": "explorer.note", "title": "Add a check to the review notes", "internal": true },
       { "id": "explorer.source", "title": "Read cited source", "internal": true },
       { "id": "explorer.open", "title": "Open cited source", "internal": true },
       { "id": "explorer.context", "title": "Read a review context", "internal": true }
@@ -158,6 +163,9 @@
       { "id": "explorer.runs", "access": "project" },
       { "id": "explorer.observed", "access": "project" },
       { "id": "explorer.evidence", "access": "project" },
+      { "id": "explorer.failure", "access": "project" },
+      { "id": "explorer.checks", "access": "project" },
+      { "id": "explorer.note", "access": "project" },
       { "id": "explorer.source", "access": "project" },
       { "id": "explorer.open", "access": "project" },
       { "id": "explorer.context", "access": "project" }

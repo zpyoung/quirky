@@ -1,5 +1,7 @@
 import { invoke, onPanelShown, onPanelSlot, registerView } from '@quirky/plugin-sdk/panel'
 import { createExplorerTree } from './explorer-tree.js'
+import { failureQuestion } from './failure-question.js'
+import { createFailureRun } from './failure-run.js'
 import { createIndexChoice } from './index-choice.js'
 import { textOf } from './item-wording.js'
 import { panelMessages } from './messages.js'
@@ -30,7 +32,7 @@ const feedback = find('#feedback')
 const more = find('#more')
 const backButton = find('#back')
 
-for (const node of document.querySelectorAll('h1, button, label > span')) {
+for (const node of document.querySelectorAll('h1, button, label > span, #fault > option')) {
   node.textContent = t(node.textContent)
 }
 for (const node of document.querySelectorAll('[aria-label], [placeholder]')) {
@@ -80,7 +82,12 @@ const tree = createExplorerTree({
   cancel: (target) => void askPlain('explorer.cancel', { target }),
   changed: () => view.render()
 })
-const sources = createSourceView(find('#source'), { t, ask, say, back: () => view.focusFirst() })
+const sources = createSourceView(find('#source'), {
+  t,
+  ask,
+  say,
+  back: () => failures.returnFocus() || view.focusFirst()
+})
 const view = createTreeView(find('#tree'), {
   t,
   tree,
@@ -104,6 +111,22 @@ const observed = createObservedRun(
     say,
     place: chosenPlace,
     changed: () => view.render(),
+    back: () => view.focusFirst()
+  }
+)
+
+const failures = createFailureRun(
+  { form: find('#fail'), root: find('#failure') },
+  {
+    t,
+    ask,
+    askPlain,
+    say,
+    sources,
+    question: () => {
+      const item = view.selected()
+      return item ? failureQuestion(tree.ancestors(item), t) : null
+    },
     back: () => view.focusFirst()
   }
 )
@@ -143,6 +166,8 @@ async function confirmGrant() {
 function showNothing() {
   turns += 1
   observed.reset()
+  failures.clear()
+  failures.offer(false)
   Object.assign(state, { key: null, context: null, query: null, cursor: null, plugins: [] })
   history.length = 0
   main.removeAttribute('aria-busy')
@@ -321,6 +346,7 @@ async function loadPage(isLatest) {
     )
     if (answer?.reason === 'generation_unavailable') {
       observed.clear()
+      failures.clear()
       void choice.reload()
     }
     return false
@@ -436,6 +462,8 @@ async function showMore() {
 /** Runs when an index was chosen or built. Everything on screen belonged to the last one. */
 async function openIndex() {
   observed.clear()
+  failures.clear()
+  failures.offer(choice.current().index !== null)
   void observed.list()
   const { wanted } = state
   state.wanted = null
@@ -452,6 +480,9 @@ async function openIndex() {
   if (shown && wanted?.observed) {
     observed.restore(wanted.observed)
   }
+  if (shown && wanted?.failure) {
+    failures.restore(wanted.failure)
+  }
   if (choice.current().index) {
     void choice.check()
   }
@@ -461,6 +492,8 @@ async function openProject(key) {
   // Before the project changes, so that its open questions are stopped under their own project.
   clearResults()
   observed.reset()
+  failures.clear()
+  failures.offer(false)
   Object.assign(state, { key, context: null, query: null, cursor: null, plugins: [] })
   scope.value = key
   history.length = 0
@@ -519,6 +552,7 @@ function capture() {
     view: choice.current().view,
     mode: view.mode(),
     observed: observed.capture(),
+    failure: failures.capture(),
     ...here()
   }
   // The deepest places go first, since opening one again takes a click.

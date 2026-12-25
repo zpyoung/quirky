@@ -1,3 +1,4 @@
+import { filled } from './filled-text.js'
 import catalogs from './translations.json'
 
 export function panelMessages(tag) {
@@ -7,7 +8,6 @@ export function panelMessages(tag) {
   const catalog = translated ? catalogs[primary] : {}
   return {
     language: translated ? primary : 'en',
-    t: (english, values = {}) =>
-      (catalog[english] ?? english).replace(/\{(\w+)\}/g, (token, key) => values[key] ?? token)
+    t: (english, values) => filled(catalog[english] ?? english, values)
   }
 }

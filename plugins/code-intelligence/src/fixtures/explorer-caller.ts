@@ -1,4 +1,5 @@
 import type { CitationCheck, CitedLines, Context, Invocation } from '@quirky/plugin-sdk'
+import type { ReviewNotesContext } from '@quirky/plugin-sdk'
 import { explorerCommands } from '../explorer/explorer-commands'
 import type { ExplorerContext } from '../explorer/explorer-scope'
 import type { IndexContext } from '../refresh/index-context'
@@ -40,6 +41,40 @@ export function citingFiles() {
   return { state, files }
 }
 
+type Note = Parameters<ReviewNotesContext['add']>[0]
+
+/** Stands in for the review notes of the host, which keeps one note for each key. */
+export function reviewNotes() {
+  const state = {
+    added: [] as Note[],
+    sent: new Set<string>(),
+    /** Every call that could change something. */
+    writes: 0,
+    answer: null as Awaited<ReturnType<ReviewNotesContext['add']>>['status'] | null
+  }
+  const notes: ReviewNotesContext = {
+    async add(note) {
+      state.writes += 1
+      if (state.answer) {
+        return { status: state.answer }
+      }
+      if (state.added.some(({ key }) => key === note.key)) {
+        return { status: 'already_added' }
+      }
+      state.added.push(note)
+      return { status: 'added' }
+    },
+    async status({ keys, workspaceId }) {
+      return {
+        notes: state.added
+          .filter((note) => note.workspaceId === workspaceId && keys.includes(note.key))
+          .map(({ key }) => ({ key, state: state.sent.has(key) ? 'sent' : 'open' }))
+      }
+    }
+  }
+  return { state, notes }
+}
+
 /** Runs the panel's commands as one kind of caller. */
 export function explorerCaller(
   {
@@ -50,11 +85,21 @@ export function explorerCaller(
   kind: Invocation['kind'] = 'desktop'
 ) {
   const { state, files } = citingFiles()
-  const contextOf = (base: IndexContext): ExplorerContext => ({ ...base, fileReferences: files })
+  const review = reviewNotes()
+  const contextOf = (base: IndexContext): ExplorerContext => ({
+    ...base,
+    fileReferences: files,
+    reviewNotes: review.notes
+  })
   const ask = (
     command: string,
     input: Record<string, unknown> = {},
     context = contextOf(host.context(directory, kind))
   ) => explorerCommands[command]!(context, { projectKey: host.projectKey, ...input }, open)
-  return { ask, citations: state, context: () => contextOf(host.context(directory, kind)) }
+  return {
+    ask,
+    citations: state,
+    review: review.state,
+    context: () => contextOf(host.context(directory, kind))
+  }
 }

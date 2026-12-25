@@ -10,7 +10,7 @@ import { THIS_HOST } from '../refresh/index-request'
 import type { Approval } from '../store/index-store'
 import { runningRequests } from './running-requests'
 
-export type ExplorerContext = IndexContext & Pick<Context, 'fileReferences'>
+export type ExplorerContext = IndexContext & Pick<Context, 'fileReferences' | 'reviewNotes'>
 export type Refusal = { status: 'unavailable'; reason: string }
 
 /** One command of the panel, for the project the host checked for this caller. */

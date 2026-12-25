@@ -61,6 +61,18 @@
     /></label>
     <button type="submit">Show recorded path</button>
   </form>
+  <form id="fail" aria-label="What if a step fails" hidden>
+    <label
+      ><span>If the selected step</span
+      ><select id="fault">
+        <option value="rejection">answers with an error</option>
+        <option value="timeout">gives no answer in time</option>
+        <option value="unavailable">can't be reached</option>
+        <option value="lost_acknowledgement">is carried out, but its answer is lost</option>
+      </select></label
+    >
+    <button type="submit">Show what happens</button>
+  </form>
   <p id="feedback" role="status" aria-live="polite"></p>
   <div class="canvas">
     <svg id="lines" aria-hidden="true" focusable="false"></svg>
@@ -68,6 +80,7 @@
   </div>
   <button type="button" id="more" hidden>Load more capabilities</button>
   <section id="observed" aria-label="Recorded path" hidden></section>
+  <section id="failure" aria-label="What if a step fails" hidden></section>
   <section id="source" aria-label="Cited source" hidden></section>
 </main>
 <!-- quirky:inline explorer.js -->
