@@ -82,6 +82,45 @@ export const PLUGIN_COMMAND_SPECS = [
       'An agent’s extension runs inside the agent with its full access. Its modules stay off until you name them, and --off turns them all off.'
     ]
   },
+  {
+    ...command('models', 'Show the AI models an agent may use on this host', 'key'),
+    usage: 'quirky plugin models <plugin key> [--agent <id>] [--json]',
+    allowedFlags: [...GLOBAL_FLAGS, 'key', 'agent']
+  },
+  {
+    ...command('approve-model', 'Let an agent use an AI model with your key', 'key'),
+    usage:
+      'quirky plugin approve-model <plugin key> --model <provider/model> --context-window <tokens> [--rates <in,out[,cache read,cache write]> | --flat] [--endpoint <url>] [--protocol <messages|chat>] [--effort <effort> ...] [--max-output <tokens>] [--daily-limit <dollars>] [--allow-unattended | --no-unattended] [--agent <id>]',
+    allowedFlags: [
+      ...GLOBAL_FLAGS,
+      'key',
+      'agent',
+      'model',
+      'context-window',
+      'rates',
+      'flat',
+      'endpoint',
+      'protocol',
+      'effort',
+      'max-output',
+      'daily-limit',
+      'allow-unattended',
+      'no-unattended'
+    ],
+    repeatableFlags: ['effort'],
+    booleanFlags: ['flat', 'allow-unattended', 'no-unattended'],
+    notes: [
+      'For quirkyd, or quirky serve with no window, on the computer that runs the agent. Asks you to type yes and then for the key, which needs an interactive terminal.',
+      'The key is sealed on that computer. The agent’s program, chats, exports and other computers never receive it.',
+      'Subscription sign-ins are not supported. Approving a model again replaces its key and choices.'
+    ]
+  },
+  {
+    ...command('remove-model', 'Stop an agent using an AI model and delete its key', 'key'),
+    usage:
+      'quirky plugin remove-model <plugin key> --model <provider/model> [--agent <id>] [--json]',
+    allowedFlags: [...GLOBAL_FLAGS, 'key', 'agent', 'model']
+  },
   command('create', 'Create a TypeScript plugin with a local SDK', 'name', true),
   command('pack', 'Publish an immutable plugin release tree', undefined, true),
   command('dev', 'Rebuild a linked plugin in the foreground', undefined, true),

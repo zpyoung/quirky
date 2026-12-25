@@ -8,6 +8,7 @@ const stopAgentHookServer = idle()
 const stopStructuredAgentSessionRuntime = settled()
 const beginSshShutdown = settled()
 const killAllPty = idle()
+const shutdownTrajectoryStore = settled()
 /** Final-save calls seen by the first microtask after the SSH shutdown began. */
 let flushesByNextMicrotask = -1
 
@@ -57,6 +58,7 @@ const dependencies: Record<string, Record<string, unknown>> = {
   '../terminal-history-gc': { cancelHistoryGc: idle() },
   './window-all-closed-quit-policy': { shouldQuitWhenAllWindowsClosed: vi.fn(() => false) },
   './configure-process': { isDevParentShutdownRequested: vi.fn(() => false) },
+  '../trajectory-store/trajectory-store-shutdown': { shutdownTrajectoryStore },
   '../persistence': { getCanonicalUserDataPath: vi.fn(() => '/unused') }
 }
 
@@ -134,6 +136,17 @@ it('releases admission only after the final flush and freeze complete', async ()
   await vi.advanceTimersByTimeAsync(0)
   expect(store.freezeWritesAsync).toHaveBeenCalledOnce()
   expect(admission.release).toHaveBeenCalledOnce()
+  expect(app.quit).toHaveBeenCalledOnce()
+})
+
+it('quits only once the trajectory store server has stopped', async () => {
+  const stopped = Promise.withResolvers<void>()
+  shutdownTrajectoryStore.mockImplementationOnce(() => stopped.promise)
+  const { app } = await startQuit(async () => {})
+  await vi.advanceTimersByTimeAsync(WILL_QUIT_TEARDOWN_DEADLINE_MS - 1)
+  expect(app.quit).not.toHaveBeenCalled()
+  stopped.resolve()
+  await vi.advanceTimersByTimeAsync(0)
   expect(app.quit).toHaveBeenCalledOnce()
 })
 

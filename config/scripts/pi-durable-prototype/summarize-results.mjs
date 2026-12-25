@@ -94,6 +94,21 @@ function bridgeSection(report) {
   ]
 }
 
+function approvedModelSection(report) {
+  return [
+    '## Approved models, with stand-in providers',
+    `${report.runtime}, ${report.platform}. Result: ${report.passed ? 'every check held' : 'FAILED'}. ${report.keysPlanted} planted keys and ${report.tokensMade} tokens were looked for in ${report.searched.files} files, every chat and log, and ${report.searched.workers} worker environments. Found in: ${report.secretsFoundIn.join(', ') || 'none of them'}.`,
+    table(
+      ['Case', 'Checks', 'Failed'],
+      report.results.map(({ name, checks, failures, error }) => [
+        name,
+        checks.length,
+        error ? 'stopped early' : failures.map(({ what }) => what).join(', ') || 'none'
+      ])
+    )
+  ]
+}
+
 function measurementSection(report) {
   const timing = ({ samples, median, p95, max }) => [samples, median, p95, max]
   const megabytes = (bytes) => (bytes / 1e6).toFixed(1)
@@ -146,6 +161,7 @@ const sections = [
     await read('recovery-electron.json'),
     (report) => recoverySection(report, "Kill and reopen on the app's Electron runtime")
   ],
+  [await read('approved-models.json'), approvedModelSection],
   [await read('bridge.json'), bridgeSection],
   [await read('measurements.json'), measurementSection],
   [await read('measurements-electron.json'), measurementSection]

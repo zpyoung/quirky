@@ -94,6 +94,7 @@ export const CLI_COMMAND_NAMES = [
   'tag',
   'terminal',
   'terminal-daemon',
+  'trajectory-store',
   'type',
   'ui',
   'uncheck',

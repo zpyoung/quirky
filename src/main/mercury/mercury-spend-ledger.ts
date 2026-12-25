@@ -25,6 +25,7 @@ import {
 import {
   hasGrantCap,
   readGrant,
+  readMercuryAttempt,
   reserveMercuryAttempt,
   settleMercuryAttempt,
   type MercuryReservationContext
@@ -41,6 +42,7 @@ import {
   limitKey,
   mercurySpendWindow,
   type MercuryAttempt,
+  type MercuryAttemptRecord,
   type MercuryGrant,
   type MercuryGrantRequest,
   type MercuryReservation,
@@ -50,6 +52,7 @@ import {
 
 export type {
   MercuryAttempt,
+  MercuryAttemptRecord,
   MercuryCallKind,
   MercuryGrant,
   MercuryGrantRequest,
@@ -437,6 +440,10 @@ export class MercurySpendLedger {
     this.write(() => {
       settleMercuryAttempt(this.sql(), this.context, attemptId, usage)
     })
+  }
+
+  attempt(attemptId: string): MercuryAttemptRecord | null {
+    return readMercuryAttempt(this.sql(), attemptId)
   }
 
   /** The totals Settings shows for one profile, or for the shared limit when `profileKey` is null. */

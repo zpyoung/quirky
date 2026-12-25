@@ -4,6 +4,7 @@
 import { createHash } from 'node:crypto'
 import type { MercuryBilling, MercuryProvider } from '../../shared/mercury-connections'
 import type { MercurySpendPeriod, MercurySpendRefusal } from '../../shared/mercury-spend'
+import type { MercuryObservedUsage } from './mercury-spend-gate'
 import { MERCURY_PRICE_BOOK, type MercuryCallShape } from './mercury-spend-prices'
 
 export const MERCURY_SPEND_SCHEMA_V1 = `
@@ -136,7 +137,8 @@ export type MercuryGrantRequest = {
   profileKey: string
   launchId: string
   actor: string
-  role: 'avatar' | 'bot'
+  /** `agent` is a chat agent whose models were approved on this host; it is no Mercury profile. */
+  role: 'avatar' | 'bot' | 'agent'
   trigger: MercurySpendTrigger
   sessionId: string
   submissionId: string
@@ -182,6 +184,18 @@ export type MercuryAttempt = {
   parentCallId: string | null
   model: string
   shape: MercuryCallShape | null
+}
+
+/** One attempt as it now stands in the record. */
+export type MercuryAttemptRecord = {
+  state: 'reserved' | 'uncertain' | 'settled'
+  priceVersion: string
+  costKind: MercuryCostKind
+  /** True when the rates came from the person rather than the price book. */
+  hasOwnRates: boolean
+  reservedMicros: number
+  settledMicros: number | null
+  usage: MercuryObservedUsage
 }
 
 export type MercuryReservation =
