@@ -9,7 +9,14 @@ const chatEventSchema = z.discriminatedUnion('kind', [
   /** The run now in progress, named by its first entry, and the messages it has taken so far. */
   z.object({ kind: z.literal('run'), run: rowId, requests: z.array(z.string()) }),
   /** `text` is the whole answer so far, not what was added. */
-  z.object({ kind: z.literal('answer'), answer: rowId, text: z.string(), done: z.boolean() }),
+  z.object({
+    kind: z.literal('answer'),
+    answer: rowId,
+    text: z.string(),
+    done: z.boolean(),
+    /** All one attempt got to before it broke off; the next writes the answer again from its start. */
+    cut: z.boolean().optional()
+  }),
   z.object({
     kind: z.literal('tool'),
     tool: rowId,
