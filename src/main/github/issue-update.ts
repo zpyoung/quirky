@@ -6,7 +6,8 @@ import {
   resolveIssueGitHubApiRepositorySource,
   type GitHubApiRepository
 } from './github-api-repository'
-import { acquire, classifyGhError, ghExecFileAsync, release } from './gh-utils'
+import { acquire, classifyGhError, extractExecError, ghExecFileAsync, release } from './gh-utils'
+import { closeIssueWithReason } from './issue-close-reason'
 
 // Use the selected source for issue-number edits.
 export async function updateIssue(
@@ -44,23 +45,24 @@ export async function updateIssue(
   if (updates.state) {
     await acquire()
     try {
-      if (updates.state === 'closed') {
-        const closeArgs = ['issue', 'close', String(issueNumber), '--repo', repo]
-        if (updates.stateReason === 'completed') {
-          closeArgs.push('--reason', 'completed')
-        } else if (updates.stateReason === 'not_planned') {
-          closeArgs.push('--reason', 'not planned')
-        } else if (updates.stateReason === 'duplicate' && updates.duplicateOf) {
-          closeArgs.push('--duplicate-of', String(updates.duplicateOf))
-        }
-        await ghExecFileAsync(closeArgs, ghOptions)
+      if (updates.state === 'closed' && updates.stateReason) {
+        await closeIssueWithReason(
+          {
+            owner: ownerRepo.owner,
+            repo: ownerRepo.repo,
+            number: issueNumber,
+            stateReason: updates.stateReason,
+            duplicateOf: updates.duplicateOf
+          },
+          ghOptions
+        )
       } else {
-        await ghExecFileAsync(['issue', 'reopen', String(issueNumber), '--repo', repo], ghOptions)
+        const verb = updates.state === 'closed' ? 'close' : 'reopen'
+        await ghExecFileAsync(['issue', verb, String(issueNumber), '--repo', repo], ghOptions)
       }
     } catch (err) {
       // gh exits 0 when the issue is already in the target state, so any failure is real
-      const stderr = err instanceof Error ? err.message : String(err)
-      errors.push(classifyGhError(stderr).message)
+      errors.push(classifyGhError(extractExecError(err).stderr).message)
     } finally {
       release()
     }
