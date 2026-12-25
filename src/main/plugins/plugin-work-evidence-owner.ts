@@ -233,7 +233,7 @@ function workRecord(
         facts.starts.map(({ configuration }) => [configuration.id, configuration])
       ).values()
     ],
-    attempts: attemptsOf(record, facts, trace),
+    attempts: attemptsOf(record, facts, trace, createdAt),
     claims: {
       count: facts.claims.isWhole ? facts.claims.kept : { unknown: 'older_dropped' },
       first: facts.claims.isWhole ? workClaim(facts.claims.first) : { unknown: 'older_dropped' },
@@ -290,51 +290,92 @@ function pullRequestsOf({ reviews }: ChatWorkFacts): WorkPullRequest[] {
   return [...found.values()]
 }
 
+type Conversation = {
+  id: string
+  /** What the agent itself calls it. */
+  native: string
+  startedAt: WorkAttempt['startedAt']
+  origin: WorkAttempt['origin']
+  parent: string | null
+}
+
 /** One for each conversation the agent held. A resume goes on with the same one. */
+function conversationsOf(
+  providerHandleChain: AgentSessionRecord['providerHandleChain'],
+  turnEnds: readonly number[]
+): Conversation[] {
+  const found = new Map<string, Conversation>()
+  let lastSeen = 0
+  for (const link of providerHandleChain) {
+    const { supersedesKey, replaces, forkedFromKey, observedAt } = link
+    // The agent has no file of a conversation it replaced, but the chat had already worked in it.
+    const isLost =
+      supersedesKey !== undefined && turnEnds.some((at) => at > lastSeen && at < observedAt)
+    if (isLost) {
+      const id = attemptId(supersedesKey)
+      found.set(id, {
+        id,
+        native: sessionIdFromFileName(supersedesKey),
+        startedAt: { unknown: 'not_recorded' },
+        origin: replaces ? 'replacement' : 'new',
+        parent: null
+      })
+    }
+    const parentKey = isLost ? supersedesKey : (replaces?.key ?? forkedFromKey)
+    const parent = parentKey === undefined ? null : idOfKey(providerHandleChain, parentKey)
+    const id = attemptId(agentSessionProviderHandleRoot(link.handle))
+    lastSeen = observedAt
+    if (!found.has(id)) {
+      found.set(id, {
+        id,
+        native: sessionIdFromFileName(link.handle.nativeId),
+        startedAt: replaces?.replacedAt ?? observedAt,
+        origin: isLost ? 'replacement' : originOf(link),
+        parent: parent !== null && found.has(parent) ? parent : null
+      })
+    }
+  }
+  return [...found.values()]
+}
+
 function attemptsOf(
   { providerHandleChain, lease }: Pick<AgentSessionRecord, 'providerHandleChain' | 'lease'>,
-  { starts }: ChatWorkFacts,
-  trace: SharedTraceState
+  { starts, turnEnds }: ChatWorkFacts,
+  trace: SharedTraceState,
+  createdAt: number
 ): WorkAttempt[] {
-  const conversations = new Map<string, AgentSessionProviderHandleLink>()
-  for (const link of providerHandleChain) {
-    const root = agentSessionProviderHandleRoot(link.handle)
-    conversations.set(root, conversations.get(root) ?? link)
-  }
-  const links = [...conversations.values()]
+  const conversations = conversationsOf(providerHandleChain, turnEnds)
   const spends = typeof trace === 'string' ? new Map() : attemptSpend(trace.events, trace.session)
-  return links.map((link, at): WorkAttempt => {
-    const native = sessionIdFromFileName(link.handle.nativeId)
-    const next = links[at + 1]
-    const parentKey = link.replaces?.key ?? link.forkedFromKey
-    const parent = providerHandleChain.find(
-      ({ handle }) => agentSessionProviderHandleKey(handle) === parentKey
-    )
+  return conversations.map(({ id, native, startedAt, origin, parent }, at): WorkAttempt => {
     const configurations = new Set(
       starts.flatMap(({ attempt, configuration }) => (attempt === native ? configuration.id : []))
     )
     const [configuration] = configurations
-    const startedAt = link.replaces?.replacedAt ?? link.observedAt
+    const since = typeof startedAt === 'number' ? startedAt : createdAt
     return {
-      id: attemptId(link),
+      id,
       startedAt,
-      origin: originOf(link),
-      parent: parent ? attemptId(parent) : null,
-      end: next ? 'replaced' : endOf(lease),
+      origin,
+      parent,
+      end: at < conversations.length - 1 ? 'replaced' : endOf(lease),
       configuration:
         configurations.size === 1 && configuration !== undefined
           ? configuration
           : { unknown: configurations.size === 0 ? 'not_recorded' : 'several_configurations' },
-      trace:
-        typeof trace === 'string' ? { state: trace } : traceOf(trace, native, startedAt, spends),
+      trace: typeof trace === 'string' ? { state: trace } : traceOf(trace, native, since, spends),
       spend: { unknown: 'in_trace' }
     }
   })
 }
 
 /** Without the provider's own name for it, which can be a file on this host. */
-const attemptId = ({ handle }: AgentSessionProviderHandleLink): string =>
-  `attempt:${digestOf(agentSessionProviderHandleRoot(handle)).slice(0, 24)}`
+const attemptId = (root: string): string => `attempt:${digestOf(root).slice(0, 24)}`
+
+/** A key can say more than the conversation it belongs to, such as where in it. */
+function idOfKey(chain: AgentSessionRecord['providerHandleChain'], key: string): string {
+  const named = chain.find(({ handle }) => agentSessionProviderHandleKey(handle) === key)
+  return attemptId(named ? agentSessionProviderHandleRoot(named.handle) : key)
+}
 
 function originOf(link: AgentSessionProviderHandleLink): WorkAttempt['origin'] {
   if (link.replaces) {

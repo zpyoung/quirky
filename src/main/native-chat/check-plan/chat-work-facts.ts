@@ -7,6 +7,7 @@ import { harnessStarts, type HarnessStart } from '../../pi/harness-bridge/harnes
 import type { JournalHostDatabase } from '../agent-session-journal/journal-host-database'
 import { readJournalSessionPosition } from '../agent-session-journal/journal-row-table'
 import { storedReviewNotices } from '../agent-session-timeline/stored-review-notices'
+import { storedTurnEnds } from '../agent-session-timeline/stored-turn-ends'
 import {
   CLAIMS_PER_CHAT,
   type CheckPlanRecords,
@@ -28,6 +29,8 @@ export type ChatWorkFacts = {
   corrections: StoredCorrection[]
   starts: HarnessStart[]
   reviews: ChatReviewNotice[]
+  /** Oldest first. */
+  turnEnds: number[]
 }
 
 export type ReadChatWorkFacts = {
@@ -65,7 +68,8 @@ export function createChatWorkFacts(
       },
       corrections: records.corrections(sessionId),
       starts: harnessStarts(harness, sessionId),
-      reviews: storedReviewNotices(db, sessionId)
+      reviews: storedReviewNotices(db, sessionId),
+      turnEnds: storedTurnEnds(db, sessionId)
     }
   }
   return {

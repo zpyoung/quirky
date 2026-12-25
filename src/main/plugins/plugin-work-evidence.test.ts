@@ -58,7 +58,8 @@ const NO_FACTS: ChatWorkFacts = {
   claims: { kept: 0, isWhole: true, first: null, newest: null },
   corrections: [],
   starts: [],
-  reviews: []
+  reviews: [],
+  turnEnds: []
 }
 
 function link(
@@ -358,6 +359,31 @@ describe('the record', () => {
       }
     ])
     expect(JSON.stringify(record)).not.toMatch(/secret-name|person|Private title|native-2/)
+  })
+
+  it('counts a conversation that worked and then left no file, but not one that never worked', async () => {
+    await enable([READER])
+    const key = (nativeId: string) => `pi-rpc/pi:${JSON.stringify(nativeId)}`
+    const chain = [
+      link('native-2', { observedAt: START + 5000, supersedesKey: key('/home/person/lost.jsonl') })
+    ]
+    chat('worked', { chain })
+    chat('unused', { chain })
+    facts.set('worked', { ...NO_FACTS, turnEnds: [START + 4000, START + 6000] })
+    facts.set('unused', { ...NO_FACTS, turnEnds: [START + 6000] })
+    const { read } = hostReader()
+    const [lost, next, ...more] = only(await read('chat:worked')).attempts
+    expect(more).toEqual([])
+    expect(lost).toMatchObject({
+      startedAt: { unknown: 'not_recorded' },
+      origin: 'new',
+      end: 'replaced',
+      trace: { state: 'missing' }
+    })
+    expect(next).toMatchObject({ origin: 'replacement', parent: lost?.id })
+    expect(only(await read('chat:unused')).attempts).toMatchObject([
+      { origin: 'new', parent: null }
+    ])
   })
 
   it('says why there is no trace, and never reads one that is not shared', async () => {

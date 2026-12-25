@@ -183,6 +183,3 @@ export const workEvidenceReadResult = z.discriminatedUnion('state', [
   }),
   unavailable
 ])
-
-export type WorkEvidenceListResult = z.infer<typeof workEvidenceListResult>
-export type WorkEvidenceReadResult = z.infer<typeof workEvidenceReadResult>

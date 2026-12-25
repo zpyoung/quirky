@@ -2,7 +2,10 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it } from 'vitest'
-import { AGENT_JOURNAL_THREAD_SCOPE } from '../../../shared/agent-session-journal-types'
+import {
+  AGENT_JOURNAL_THREAD_SCOPE,
+  type AgentJournalItemBody
+} from '../../../shared/agent-session-journal-types'
 import { chatReviewNoticeBody, type ChatReviewNotice } from '../../../shared/native-chat-review'
 import { HarnessBridgeRecords } from '../../pi/harness-bridge/harness-bridge-records'
 import { rememberHarnessStart } from '../../pi/harness-bridge/harness-start-record'
@@ -53,17 +56,21 @@ async function openChat() {
     stateDirectory: root,
     now: () => 1000
   })
-  return (name: string, notice: ChatReviewNotice) =>
-    journal.appendItem(
-      { provider: 'quirky', clientMessageId: name },
-      chatReviewNoticeBody(notice),
-      { fence: 1, turnScope: AGENT_JOURNAL_THREAD_SCOPE }
-    )
+  const append = (name: string, body: AgentJournalItemBody) =>
+    journal.appendItem({ provider: 'quirky', clientMessageId: name }, body, {
+      fence: 1,
+      turnScope: AGENT_JOURNAL_THREAD_SCOPE
+    })
+  return {
+    say: (name: string, notice: ChatReviewNotice) => append(name, chatReviewNoticeBody(notice)),
+    turn: (turnId: string, state: 'running' | 'completed') =>
+      append(turnId, { kind: 'turn', turnId, state })
+  }
 }
 
 it('reads what the records say of a chat, and its revision moves with each of them', async () => {
   const { records, harness, facts } = openFacts()
-  const say = await openChat()
+  const { say, turn } = await openChat()
   const seen = [facts.revision(CHAT)]
   const moved = () => {
     const revision = facts.revision(CHAT)
@@ -93,6 +100,10 @@ it('reads what the records say of a chat, and its revision moves with each of th
     verdict: 'failed'
   })
   moved()
+  await turn('turn-1', 'running')
+  expect(facts.of(CHAT)?.turnEnds).toEqual([])
+  await turn('turn-1', 'completed')
+  moved()
   const plan = { build: null, standings: () => [] }
   rememberHarnessStart(harness, CHAT, 'pi-1', plan, false)
   moved()
@@ -111,7 +122,8 @@ it('reads what the records say of a chat, and its revision moves with each of th
     reviews: [
       { kind: 'opened', review: { number: 7 } },
       { kind: 'checks', verdict: 'failed' }
-    ]
+    ],
+    turnEnds: [1000]
   })
 })
 
