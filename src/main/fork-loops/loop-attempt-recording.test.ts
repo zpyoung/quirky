@@ -97,7 +97,11 @@ describe('what an adaptive loop files about its attempts', () => {
         tree: () => 'same',
         checks: Array(6).fill(FAIL)
       })
-      h.steps.push(...Array(6).fill(settled('LOOP_APPROACH: clear the cache')))
+      // one name in two Unicode forms is still one approach
+      const forms = ['NFC', 'NFD', 'NFC', 'NFD', 'NFC', 'NFD']
+      h.steps.push(
+        ...forms.map((form) => settled('LOOP_APPROACH: clear the résumé cache'.normalize(form)))
+      )
       await h.run()
       return h
     }
