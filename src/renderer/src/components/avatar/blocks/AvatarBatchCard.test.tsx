@@ -107,6 +107,21 @@ describe('AvatarBatchCard', () => {
     expect(screen.getByText('1 already answered')).toBeInTheDocument()
   })
 
+  it('offers only what the host does for a loop that waits for a decision', () => {
+    const waiting = inboxItem({
+      id: 'itm_loop',
+      kind: 'loop-paused',
+      answerOptions: [{ id: 'stop', label: 'Stop loop' }]
+    })
+    render(
+      <InAvatarChat refresh={vi.fn()}>
+        <AvatarBatchCard itemIds={['itm_loop']} items={[waiting]} />
+      </InAvatarChat>
+    )
+    expect(screen.queryByRole('button', { name: 'Resume' })).toBeNull()
+    expect(screen.getByRole('button', { name: 'Stop' })).toBeInTheDocument()
+  })
+
   it('keeps the plugin’s decision options answerable in the avatar card', async () => {
     const refresh = vi.fn()
     const decision = inboxItem({
