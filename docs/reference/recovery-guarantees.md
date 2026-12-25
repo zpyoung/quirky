@@ -447,6 +447,13 @@ someone sets it, and with it off nothing here applies.
   sent to the new one until the old one is gone.
 - **When it pauses.** A withdrawn or changed checkpoint, a missing or changed required input, or a limit whose
   spend is unknown pauses the loop with the reason. The queue item stays taken for the next attempt.
+- **Exact copies.** The approved text is read from Project Resources again before every session and every prompt,
+  and only the copy named by its ID, revision and digest is passed on. Changing or removing the source doesn't
+  matter. Once a required copy is deleted, expired or withdrawn, no new session gets the task; what an earlier one
+  was given stays on record. A required copy that Project Resources can't confirm within 5 seconds pauses the
+  loop too.
+  **Fixture**, for loops and pipelines:
+  [frozen-input-handoff.unit.test.ts](../../tests/e2e/recovery/frozen-input-handoff.unit.test.ts).
 - **What carries over.** Iterations, active time, cost, approvals and the agent's launch options stay on the loop
   row; no handoff resets them.
 - **With a budget.** The attempt's budget is reserved before the handoff is prepared, and all sessions spend one

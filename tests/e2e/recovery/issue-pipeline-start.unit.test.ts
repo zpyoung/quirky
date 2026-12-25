@@ -149,7 +149,7 @@ it('gives the first agent a copy that the reviewed pipeline requires', async () 
   const host = await openHost()
   const text = 'Keep the limit at 40.\nAsk before raising it.'
   await createPipeline(host, LOCAL_WORKTREE.projectKey)
-  const { ref } = await saveExactCopy(host, LOCAL_WORKTREE, text)
+  const { ref } = await saveExactCopy(host, LOCAL_WORKTREE, { kind: 'snippet', text })
   changeDefinition(host, LOCAL_WORKTREE, ({ stages: [first] }) => {
     first!.handoff = { policy: 'clean', resources: [{ ...ref, required: true }] }
   })

@@ -10,13 +10,14 @@ import {
   onlyRun,
   onlyWorkstream,
   PIPELINE,
+  reportFromBrief,
   startOneOff
 } from './plugin-work-routes'
 import { recordObservation } from './recovery-observation'
 import { countWork } from './work-counters'
 
 const openHost = recoveryHosts()
-const { projectKey, caller } = LOCAL_WORKTREE
+const { projectKey } = LOCAL_WORKTREE
 const COPIED = 'Keep the limit at 40.\nAsk before raising it.'
 
 /** Two owner-approved stages with a handoff. */
@@ -68,24 +69,8 @@ async function pass(host: PluginRecoveryHost, times = 1): Promise<void> {
   }
 }
 
-/** What the newest agent sends, with the IDs its own instructions gave it. */
-function handOver(host: PluginRecoveryHost, agent = host.agents.started.length - 1) {
-  const named = (id: string) =>
-    new RegExp(`"${id}":"([^"]+)"`).exec(host.agents.started[agent]?.prompt ?? '')?.[1]
-  const { runId, currentStageId } = onlyRun(host, projectKey)
-  const input = {
-    runId,
-    stageId: currentStageId,
-    launch: named('launch'),
-    handoffId: named('handoffId')
-  }
-  return host.invoke(
-    'pipelines',
-    'tools.dispatch',
-    { method: 'call', projectKey, name: 'stage_advance', input },
-    caller
-  )
-}
+const handOver = (host: PluginRecoveryHost, agent?: number) =>
+  reportFromBrief(host, LOCAL_WORKTREE, 'stage_advance', {}, agent)
 
 function stop(host: PluginRecoveryHost): Promise<unknown> {
   return host.invoke('pipelines', 'panel.action', {
@@ -154,7 +139,7 @@ it.each([
 describe('a start with an exact copy that was saved right before the host exited', () => {
   async function exitBeforeLaunch() {
     const host = await openHost()
-    const copy = await saveExactCopy(host, LOCAL_WORKTREE, COPIED)
+    const copy = await saveExactCopy(host, LOCAL_WORKTREE, { kind: 'snippet', text: COPIED })
     const resources = [{ ...copy.ref, required: false }]
     await saveStages(host, { policy: 'clean', resources })
     const exited = host.boundaries.arm(
