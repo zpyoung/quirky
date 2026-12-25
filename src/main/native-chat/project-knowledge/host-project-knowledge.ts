@@ -1,7 +1,6 @@
 // The project knowledge of one host's chats: which project a chat is in, what its agent's module may
 // do with it, and what people read and change.
 
-import { relative, resolve } from 'node:path'
 import {
   PINNED_CONTEXT_CONTRACT,
   PROJECT_KNOWLEDGE_CONTRACT
@@ -19,12 +18,14 @@ import type {
   KnowledgeUse,
   ProjectKnowledgeInspection
 } from '../../../shared/project-knowledge/project-knowledge'
+import { locateEditedFile } from '../../pi/harness-bridge/edited-file-read'
 import type { HarnessBridgeRecords } from '../../pi/harness-bridge/harness-bridge-records'
 import type { StructuredAgentSessionHostDeps } from '../agent-session-wire/structured-agent-session-host-types'
 import { lastReport } from '../chat-context/chat-context'
 import { estimatedTokens, type KnowledgeCandidate } from '../chat-context/effective-context'
 import type { ChatCheckPlan } from '../check-plan/host-check-plan'
 import { hostTurnWorkspace } from '../turn-review/snapshots/host-turn-workspace'
+import { realLocation } from '../turn-review/unsaved-text/workspace-real-paths'
 import { KnowledgeRecords, type KnowledgeProject, type StoredKnowledge } from './knowledge-records'
 import { boundedKnowledge, relevantKnowledge } from './knowledge-selection'
 import { KnowledgeWorkspaceFiles } from './knowledge-workspace-files'
@@ -107,16 +108,19 @@ export function createHostProjectKnowledge(
 ) {
   const knowledge = new ProjectKnowledge(new KnowledgeRecords(() => deps().journalDatabase))
 
-  const focusOf = (sessionId: string, root: string): KnowledgeFocus => {
+  const focusOf = (sessionId: string): KnowledgeFocus => {
     const { id, events } = PROJECT_KNOWLEDGE_CONTRACT
-    const focus =
+    return (
       events.focus.safeParse(reports.eventPayloads(sessionId, id, 'focus').at(-1)).data ?? NO_FOCUS
-    return {
-      ...focus,
-      files: focus.files
-        .map((file) => relative(root, resolve(root, file)))
-        .filter((file) => file !== '' && !file.startsWith('..'))
-    }
+    )
+  }
+
+  /** The files an agent named to its edit tools, as paths in the workspace at `root`. */
+  const changedIn = async (root: string, files: readonly string[]): Promise<string[]> => {
+    // A name that is no path, such as a broken file URL, must not cost the chat all its knowledge.
+    const located = files.map((file) => locateEditedFile(root, file).catch(() => null))
+    const found = await Promise.all(located)
+    return [...new Set(found.flatMap((file) => (file && 'real' in file ? [file.path] : [])))]
   }
 
   const placeOf = async (sessionId: string) => {
@@ -136,13 +140,14 @@ export function createHostProjectKnowledge(
     if (!workspace) {
       return null
     }
+    // A folder can be opened through a link, and no file is read through one.
+    const root = (await realLocation(workspace.directory)) ?? workspace.directory
     return {
       ...place,
       sessionId,
-      root: workspace.directory,
-      files: new KnowledgeWorkspaceFiles(workspace.directory, signal),
+      files: new KnowledgeWorkspaceFiles(root, signal),
       pinned: instructions(sessionId),
-      changedFiles: focusOf(sessionId, workspace.directory).files,
+      changedFiles: await changedIn(root, focusOf(sessionId).files),
       lastEnd: (checkId) => checks(sessionId).lastEnd(checkId)
     }
   }
@@ -179,7 +184,7 @@ export function createHostProjectKnowledge(
     const lastSent = new Set(
       lastRequest?.entries.flatMap(({ id, count }) => (count > 0 ? [id] : []))
     )
-    const focus = focusOf(chat.sessionId, chat.root)
+    const focus = { ...focusOf(chat.sessionId), files: [...chat.changedFiles] }
     const about = await Promise.all(
       relevantKnowledge(entries, focus, chat.pinned.join('\n'), lastSent).map(async (each) => ({
         ...each,

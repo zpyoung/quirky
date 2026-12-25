@@ -39,8 +39,6 @@ export type KnowledgeChat = {
   project: KnowledgeProject
   sessionId: string
   workspaceId: string
-  /** The folder its agent works in. */
-  root: string
   files: KnowledgeWorkspaceFiles
   /** The person's pins and goal. */
   pinned: readonly string[]

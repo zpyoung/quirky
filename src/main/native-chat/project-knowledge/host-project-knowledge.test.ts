@@ -1,3 +1,5 @@
+import { realpathSync, symlinkSync } from 'node:fs'
+import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { KnowledgeRefusal } from '../../../shared/project-knowledge/project-knowledge'
 import {
@@ -132,6 +134,34 @@ describe('learning', () => {
     failedAt = Date.now() + 60_000
     await expect(chat.selected()).resolves.toEqual([])
     expect((await chat.entry(lesson)).holds).toEqual([{ reason: 'check-failing', checkId: 'unit' }])
+  })
+
+  it('counts an edit however the agent named the file, and none outside the workspace', async () => {
+    const plan = await openFixedRegression()
+    const host = openKnowledgeHost()
+    const linked = join(host.stateDirectory, 'linked')
+    symlinkSync(plan.directory, linked)
+    const chat = host.chat(CHAT, { id: 'repo-1::/first', directory: linked })
+    host.checks.set(CHAT, checkedBy(plan))
+    const real = join(realpathSync(plan.directory), 'src/retry.ts')
+    const shownBy = async (file: string) => {
+      const id = kept(await chat.propose({ ...LESSON, text: `Seen as ${file}.`, checkId: 'unit' }))
+      chat.worksOn({ files: [file] })
+      await chat.review()
+      return chat.entry(id)
+    }
+    for (const file of [
+      'file://elsewhere/src/retry.ts',
+      join(host.stateDirectory, 'src/retry.ts')
+    ]) {
+      expect((await shownBy(file)).status, file).toBe('provisional')
+    }
+    for (const file of ['@src/retry.ts', real, `file://${real}`, join(linked, 'src/retry.ts')]) {
+      await expect(shownBy(file), file).resolves.toMatchObject({
+        basis: 'verified',
+        conditions: [{ kind: 'symbol-gone', path: 'src/retry.ts', symbol: 'retryImport' }]
+      })
+    }
   })
 
   it('is not shown by a pass whose fix was undone, only by the pass of a new fix', async () => {
