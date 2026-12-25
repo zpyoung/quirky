@@ -10,7 +10,7 @@ import {
   isWorktreeCreatePreparation,
   WORKTREE_CREATE_PREPARATION_DIRECTORY
 } from '../../shared/worktree/create-preparation'
-import { listWorktrees } from './worktree'
+import { addWorktree, listWorktrees } from './worktree'
 import {
   discardPreparedWorktree,
   finalizePreparedWorktree,
@@ -48,6 +48,13 @@ async function createRepo(): Promise<{ repoPath: string; root: string }> {
   git(repoPath, ['add', 'version.txt'])
   git(repoPath, ['commit', '--quiet', '-m', 'initial'])
   return { repoPath, root }
+}
+
+async function rejectPostCheckout(repoPath: string, root: string): Promise<void> {
+  const hooksPath = join(root, 'hooks')
+  await mkdir(hooksPath)
+  await writeFile(join(hooksPath, 'post-checkout'), '#!/bin/sh\nexit 1\n', { mode: 0o755 })
+  git(repoPath, ['config', 'core.hooksPath', hooksPath])
 }
 
 afterEach(async () => {
@@ -425,10 +432,7 @@ describe('prepared worktree creation with real Git', () => {
     const { repoPath, root } = await createRepo()
     const preparedPath = join(root, 'prepared-hook-failure')
     const finalPath = join(root, 'final-hook-failure')
-    const hooksPath = join(root, 'hooks')
-    await mkdir(hooksPath)
-    await writeFile(join(hooksPath, 'post-checkout'), '#!/bin/sh\nexit 1\n', { mode: 0o755 })
-    git(repoPath, ['config', 'core.hooksPath', hooksPath])
+    await rejectPostCheckout(repoPath, root)
     const lockReason = createWorktreePreparationLockReason('hook-failure')
     await prepareWorktreeCreateCheckout(repoPath, preparedPath, 'main', lockReason)
 
@@ -446,6 +450,57 @@ describe('prepared worktree creation with real Git', () => {
     ).rejects.toThrow()
     expect(existsSync(finalPath)).toBe(false)
     expect(git(repoPath, ['branch', '--list', 'feature/hook-failure'])).toBe('')
+  })
+
+  it('rolls back a normal add when post-checkout fails, keeping a reused branch', async () => {
+    const { repoPath, root } = await createRepo()
+    await rejectPostCheckout(repoPath, root)
+    git(repoPath, ['branch', 'feature/reused'])
+    const reusedHead = git(repoPath, ['rev-parse', 'refs/heads/feature/reused'])
+    const createdPath = join(root, 'normal-created')
+    const reusedPath = join(root, 'normal-reused')
+
+    const error = await addWorktree(repoPath, createdPath, 'feature/created', 'main').catch(
+      (caught: unknown) => caught
+    )
+    expect(error).toBeInstanceOf(Error)
+    expect(error).not.toHaveProperty('cleanupFailed')
+    await expect(
+      addWorktree(repoPath, reusedPath, 'feature/reused', undefined, false, false, {
+        checkoutExistingBranch: true
+      })
+    ).rejects.toThrow()
+
+    expect(existsSync(createdPath)).toBe(false)
+    expect(existsSync(reusedPath)).toBe(false)
+    expect(git(repoPath, ['branch', '--list', 'feature/created'])).toBe('')
+    expect(git(repoPath, ['rev-parse', 'refs/heads/feature/reused'])).toBe(reusedHead)
+    expect(await listWorktrees(repoPath)).toHaveLength(1)
+  })
+
+  it('reports a normal add whose rollback also fails', async () => {
+    const { repoPath, root } = await createRepo()
+    await rejectPostCheckout(repoPath, root)
+    const finalPath = join(root, 'normal-stranded')
+    const original = gitRunner.gitExecFileAsync
+    const spy = vi
+      .spyOn(gitRunner, 'gitExecFileAsync')
+      .mockImplementation((args, options) =>
+        args[0] === 'worktree' && args[1] === 'remove'
+          ? Promise.reject(new Error('injected removal launch failure'))
+          : original(args, options)
+      )
+    try {
+      await expect(
+        addWorktree(repoPath, finalPath, 'feature/stranded', 'main')
+      ).rejects.toMatchObject({
+        cleanupFailed: true,
+        message: expect.stringContaining('may need manual removal')
+      })
+      expect(existsSync(finalPath)).toBe(true)
+    } finally {
+      spy.mockRestore()
+    }
   })
 
   it('retains preparation ownership when the removal command cannot start', async () => {
