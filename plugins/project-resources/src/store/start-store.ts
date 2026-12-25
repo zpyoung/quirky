@@ -85,6 +85,11 @@ export class StartStore {
     return row
   }
 
+  /** For what this plugin itself keeps about the start. Never for what a caller names. */
+  find(id: string): StartRow | null {
+    return this.one('id = ?', id)
+  }
+
   byDigest(digest: string): StartRow | null {
     return this.one('digest = ?', digest)
   }
