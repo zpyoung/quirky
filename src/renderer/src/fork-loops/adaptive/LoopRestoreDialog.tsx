@@ -234,7 +234,7 @@ export function LoopRestoreDialog({
         }
       }}
     >
-      <DialogContent className="max-w-lg">
+      <DialogContent surface="security" className="max-w-lg">
         <DialogHeader>
           <DialogTitle>
             {translate('fork.loops.adaptive.restore.title', 'Restore checkpoint {{checkpoint}}', {
