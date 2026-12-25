@@ -1,15 +1,24 @@
-import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { mkdtemp, readdir, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
-import type { Page } from '@stablyai/playwright-test'
+import { basename, dirname, join } from 'node:path'
 import { z } from 'zod'
+import {
+  openDatasetFixture,
+  smallCase
+} from '../../plugins/evaluations/src/contracts/dataset-fixture'
+import { EvaluationsDb } from '../../plugins/evaluations/src/store/evaluations-db'
+import {
+  attachPluginLogs,
+  EVALUATIONS as evaluations,
+  installEvaluations,
+  openEvaluations
+} from './helpers/evaluations-pilot'
 import { buildIssuePilot } from './helpers/issue-plugin-build'
 import { approvePlugin, listedPlugin } from './helpers/plugin-approval'
 import { expect, test } from './helpers/quirky-app'
 import { linkPilot } from './helpers/run-history-pilot'
 
 const projectKey = 'folder:evaluations-proof'
-const evaluations = 'quirky.evaluations'
 const pipelines = 'quirky.pipelines'
 const workstreams = 'quirky.workstreams'
 
@@ -23,27 +32,6 @@ test.use({
   }
 })
 
-async function installPacked(page: Page, path: string, hash: string) {
-  await page.evaluate(
-    async ({ path, hash }) => {
-      const { manage } = window.api.plugins
-      if (!manage) {
-        throw new Error('Missing plugin management')
-      }
-      const source = { kind: 'folder' as const, path }
-      const preview = await manage({ action: 'preview', source })
-      await manage({
-        action: 'apply',
-        pluginKey: preview.pluginKey,
-        source,
-        hash,
-        expectedGeneration: preview.generation
-      })
-    },
-    { path, hash }
-  )
-}
-
 test('the packed Evaluations plugin shows real runs, and pipelines run the same with it disabled', async ({
   quirkyPage: page,
   electronApp,
@@ -56,9 +44,7 @@ test('the packed Evaluations plugin shows real runs, and pipelines run the same 
     await linkPilot(page, (await buildIssuePilot(base, name)).root)
     await approvePlugin(page, `quirky.${name}`)
   }
-  const { root, build } = await buildIssuePilot(base, 'evaluations')
-  await installPacked(page, root, build.hash)
-  await approvePlugin(page, evaluations)
+  await installEvaluations(page, base)
 
   const call = (pluginKey: string, name: string, input: Record<string, unknown>) =>
     page.evaluate(
@@ -96,36 +82,14 @@ test('the packed Evaluations plugin shows real runs, and pipelines run the same 
   await call(pipelines, 'runs_stop', { runId: stopped })
   const running = await start(await createScope('Running run'))
 
-  await electronApp.evaluate(({ BrowserWindow }, pluginKey) => {
-    BrowserWindow.getAllWindows()[0]?.webContents.send('plugins:openPanel', {
-      pluginKey,
-      panelId: 'overview'
-    })
-  }, evaluations)
-  const frame = page.frameLocator('iframe[title="Evaluations"]')
+  const setEnabled = (enabled: boolean) =>
+    page.evaluate(
+      ({ pluginKey, enabled }) => window.api.plugins.setEnabled({ pluginKey, enabled }),
+      { pluginKey: evaluations, enabled }
+    )
+  const panel = await openEvaluations(page, electronApp)
+  const { frame, press, capture, captureThemes } = panel
   const runs = frame.getByRole('region', { name: 'Observed runs' }).locator('tbody tr')
-  const cdp = await page.context().newCDPSession(page)
-  const capture = async (name: string) => {
-    await expect(frame.locator('main')).not.toHaveAttribute('aria-busy', 'true')
-    await frame.locator('main').evaluate(async () => {
-      await document.fonts.ready
-      await new Promise<void>((resolve) => {
-        const timer = setTimeout(resolve, 1500)
-        requestAnimationFrame(() =>
-          requestAnimationFrame(() => {
-            clearTimeout(timer)
-            resolve()
-          })
-        )
-      })
-    })
-    const directory = test.info().outputPath('appearance-screenshots')
-    await mkdir(directory, { recursive: true })
-    // a hidden window can still hold the previous frame, so the first capture is discarded.
-    await cdp.send('Page.captureScreenshot', { format: 'png' })
-    const { data } = await cdp.send('Page.captureScreenshot', { format: 'png' })
-    await writeFile(join(directory, `${name}.png`), Buffer.from(data, 'base64'))
-  }
   try {
     await expect(frame.getByText('Following Pipelines.')).toBeVisible({ timeout: 30000 })
     await expect(runs).toHaveCount(2, { timeout: 30000 })
@@ -135,6 +99,12 @@ test('the packed Evaluations plugin shows real runs, and pipelines run the same 
     await expect(frame.getByRole('region', { name: 'Runs by purpose' })).toContainText(
       'No purpose recorded2'
     )
+    const drift = frame.getByRole('region', { name: 'Behavior drift' })
+    await drift.getByRole('button', { name: 'Check now' }).dispatchEvent('click')
+    await expect(drift).toContainText('Code Intelligence can’t answer this here.')
+    await drift.evaluate((section) => section.scrollIntoView())
+    await capture('evaluations-drift-unanswered')
+    await frame.locator('main').evaluate((main) => main.scrollIntoView())
     for (const theme of ['light', 'dark'] as const) {
       await page.evaluate((theme) => window.__store?.getState().updateSettings({ theme }), theme)
       await capture(`evaluations-overview-${theme}`)
@@ -150,19 +120,6 @@ test('the packed Evaluations plugin shows real runs, and pipelines run the same 
     await expect(frame.getByRole('region', { name: 'Discovery', exact: true })).toBeVisible()
     await capture('evaluations-run')
 
-    const press = (name: string) =>
-      frame.getByRole('button', { name, exact: true }).dispatchEvent('click')
-    // the app rebuilds the panel for a new theme, and a rebuilt panel opens on its Overview.
-    const captureThemes = async (name: string, reopen: () => Promise<void>) => {
-      for (const theme of ['light', 'dark'] as const) {
-        await frame.locator('main').evaluate((main) => main.setAttribute('data-replaced', ''))
-        await page.evaluate((theme) => window.__store?.getState().updateSettings({ theme }), theme)
-        await expect(frame.locator('main[data-replaced]')).toHaveCount(0)
-        await expect(frame.getByText('Following Pipelines.')).toBeVisible({ timeout: 30000 })
-        await reopen()
-        await capture(`${name}-${theme}`)
-      }
-    }
     await press('Outcomes')
     await press('Start following outcomes')
     await expect(frame.getByRole('region', { name: 'Success rule' })).toContainText(
@@ -310,10 +267,7 @@ test('the packed Evaluations plugin shows real runs, and pipelines run the same 
       )
     })
 
-    await page.evaluate(
-      (pluginKey) => window.api.plugins.setEnabled({ pluginKey, enabled: false }),
-      evaluations
-    )
+    await setEnabled(false)
     await expect
       .poll(async () => (await listedPlugin(page, evaluations))?.status, { timeout: 15000 })
       .toBe('disabled')
@@ -325,17 +279,39 @@ test('the packed Evaluations plugin shows real runs, and pipelines run the same 
     expect(
       await call(pipelines, 'stage_advance', { runId: later, stageId: 'discovery' })
     ).toMatchObject({ value: { outcome: 'needs-approval' } })
+
+    // A private case whose key this computer doesn't have.
+    const userData = await electronApp.evaluate(({ app }) => app.getPath('userData'))
+    const database = (await readdir(userData, { recursive: true })).find(
+      (path) => basename(path) === 'evaluations.db'
+    )
+    if (!database) {
+      throw new Error('Expected the Evaluations database')
+    }
+    const db = new EvaluationsDb(dirname(join(userData, database)))
+    try {
+      const { cases: sealedCases } = await openDatasetFixture(db, projectKey)
+      sealedCases.add(smallCase('total', 'defect', 3), { by: 'owner' })
+    } finally {
+      db.close()
+    }
+    await setEnabled(true)
+    await panel.open()
+    await expect(frame.getByText('Following Pipelines.')).toBeVisible({ timeout: 30000 })
+    const lostKey = frame.getByRole('region', { name: 'Private cases can’t be read' })
+    await captureThemes('evaluations-lost-key', async () => {
+      await press('Datasets')
+      await expect(lostKey).toBeVisible()
+    })
+    await press('Delete unreadable cases…')
+    await capture('evaluations-lost-key-question')
+    await press('Delete unreadable cases')
+    await expect(cases).toHaveCount(6)
+    await expect(lostKey).toHaveCount(0)
   } finally {
     for (const pluginKey of [evaluations, pipelines]) {
-      const logs = await page.evaluate(
-        (pluginKey) => window.api.plugins.getLogs({ pluginKey }),
-        pluginKey
-      )
-      await test.info().attach(`${pluginKey}-logs`, {
-        body: JSON.stringify(logs, null, 2),
-        contentType: 'application/json'
-      })
+      await attachPluginLogs(page, pluginKey)
     }
-    await cdp.detach()
+    await panel.close()
   }
 })

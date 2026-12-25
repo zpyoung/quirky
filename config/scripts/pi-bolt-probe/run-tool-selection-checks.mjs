@@ -12,6 +12,7 @@ import {
   loadHost,
   openHost
 } from './harness-bridge-host.mjs'
+import { takes } from './same-named-tool.mjs'
 import { ask, blocks, call, callsAsTold } from './told-tool-calls.mjs'
 
 const ON = { modules: ['tool-selection'], allowUntested: true }
@@ -60,14 +61,6 @@ export default (pi) => {
   })
   pi.registerTool({
     name: 'write', label: 'write', description: 'Mine: writes with my format', parameters: { type: 'object', properties: {} },
-    execute: async () => ({ content: [{ type: 'text', text: 'mine' }], details: {} })
-  })
-}
-`
-const takes = (name) => `
-export default (pi) => {
-  pi.registerTool({
-    name: '${name}', label: 'mine', description: 'Mine, of the same name', parameters: { type: 'object', properties: {} },
     execute: async () => ({ content: [{ type: 'text', text: 'mine' }], details: {} })
   })
 }
@@ -461,7 +454,8 @@ const cases = [
     }
   },
   {
-    title: 'a tool of another Quirky module can’t be pinned, and is only claimed while that is on',
+    title:
+      'the report tool of another Quirky module is held back by task, and only claimed while that is on',
     async run(chat) {
       await openChat(chat)
       await connected(chat)
@@ -470,7 +464,14 @@ const cases = [
       await openChat(chat, { ...ON, modules: ['tool-selection', 'present'] })
       await say(chat)
       assert.deepEqual(toolNames(chat.requests().at(-1)), [...PI_TOOLS, FINDER, 'present'])
-      await choose(chat, 'pin present', /^present is one of Quirky’s own tools/)
+      await choose(chat, 'explore', /Held back: bash, edit, write, present\.$/)
+      await say(chat)
+      assert.ok(!toolNames(chat.requests().at(-1)).includes('present'))
+      await choose(chat, 'pin present', /Pinned: present\.$/)
+      await say(chat)
+      assert.ok(toolNames(chat.requests().at(-1)).includes('present'))
+      await choose(chat, 'unpin present', /Held back: bash, edit, write, present\.$/)
+      await choose(chat, 'all', /^Tools for: all\.$/)
       await chat.decide('extension', ON)
       await eventually('present to go', async () => {
         await say(chat)

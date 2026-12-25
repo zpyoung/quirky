@@ -29,8 +29,11 @@ type AttributedWorktreeStartupLaunch = WorktreeStartupLaunch & {
   telemetry: NonNullable<WorktreeStartupLaunch['telemetry']>
 }
 
+/** What says where an agent runs: a repository, or the connection of a workspace without one. */
+export type AgentStartupHost = Pick<Repo, 'connectionId' | 'executionHostId'>
+
 type StartupEnvironment = {
-  repo: Repo
+  repo: AgentStartupHost
   settings: ReturnType<RuntimeStore['getSettings']>
   /** Where the agent runs: what its command is quoted for, and the fact the create spawns with, or
    *  the repair error its startup fails with. */

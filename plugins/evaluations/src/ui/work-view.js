@@ -93,6 +93,7 @@ function sourceSection(data, { t, values, view, act, importFile, askToForget }) 
     { 'aria-label': t('work.source') },
     el('h3', {}, t('work.source')),
     note(t(source.following ? 'work.followingNote' : 'work.offNote')),
+    source.following && !data.isObserving ? note(t('work.paused')) : null,
     note(checked),
     source.state === 'failed' || source.state === 'unavailable'
       ? note(t(`work.source.${source.state}`))

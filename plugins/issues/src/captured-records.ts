@@ -23,7 +23,20 @@ type HeldRecord =
     }
   | { state: 'missing' }
 
-const titleOf = ({ id, title }: { id: string; title: string }) => `${id} · ${title}`.slice(0, 300)
+/** A record that isn't in this project is an answer, not an error. */
+export function orMissing<T>(find: () => T): T | { state: 'missing' } {
+  try {
+    return find()
+  } catch (error) {
+    if (error instanceof IssuesError && error.code === 'not_found') {
+      return { state: 'missing' }
+    }
+    throw error
+  }
+}
+
+export const titleOf = ({ id, title }: { id: string; title: string }) =>
+  `${id} · ${title}`.slice(0, 300)
 
 function successorOf(db: DatabaseSync, projectKey: string, { supersededBy }: DecisionRecord) {
   if (supersededBy === null) {
@@ -49,7 +62,7 @@ export function resolveCapture(db: DatabaseSync, projectKey: string, input: unkn
         }
       : { state: 'missing' }
   }
-  try {
+  return orMissing(() => {
     const uid = findSubjectUid(db, id, [projectKey], type)
     if (type === 'issue') {
       const issue = requireIssue(db, uid)
@@ -62,10 +75,5 @@ export function resolveCapture(db: DatabaseSync, projectKey: string, input: unkn
       revision: String(decision.revision),
       ...successorOf(db, projectKey, decision)
     }
-  } catch (error) {
-    if (error instanceof IssuesError && error.code === 'not_found') {
-      return { state: 'missing' }
-    }
-    throw error
-  }
+  })
 }

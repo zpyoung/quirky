@@ -33,4 +33,12 @@ CREATE TABLE work_traces (
 ) STRICT;
 CREATE INDEX work_traces_by_collection ON work_traces(project_key, collection);
 CREATE INDEX work_traces_by_age ON work_traces(retain_until);
+-- A comparison can be deleted. What its reviewers did in their folders is still not real work.
+ALTER TABLE dataset_workspaces ADD COLUMN host_workspace_id TEXT;
+UPDATE dataset_workspaces SET host_workspace_id = (
+  SELECT host_workspace_id FROM reviewer_reviews
+  WHERE reviewer_reviews.project_key = dataset_workspaces.project_key
+    AND reviewer_reviews.workspace_id = dataset_workspaces.workspace_id
+    AND host_workspace_id IS NOT NULL
+);
 `

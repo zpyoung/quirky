@@ -4,13 +4,15 @@
   "publisher": "quirky",
   "id": "code-intelligence",
   "name": "Code Intelligence",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "Experimental. Indexes the TypeScript and JavaScript of a workspace so agents, plugins and the System Explorer panel can follow declarations, imports, calls and effects without reading every file. Imports the recorded spans of a test run only after you approve that run.",
   "engines": { "quirky": ">=__FIRST_V2_HOST__" },
   "main": "worker.mjs",
   "requires": {
     "commands": 1,
     "tools": 1,
+    "avatarActions": 1,
+    "avatarReadActions": 1,
     "invocation": 1,
     "projects": 1,
     "profile": 1,
@@ -27,6 +29,7 @@
     "fileReferences.source": 1,
     "reviewNotes": 1,
     "approvedRequirements": 1,
+    "approvedRequirements.verdicts": 1,
     "panels.session": 1
   },
   "capabilities": [
@@ -42,6 +45,22 @@
   ],
   "contributes": {
     "tools": "index.tools",
+    "avatarActions": [
+      "refresh_index",
+      "index_status",
+      "cancel_refresh",
+      "list_modules",
+      "read_module",
+      "trace_flow",
+      "change_impact"
+    ],
+    "avatarReadActions": [
+      "index_status",
+      "list_modules",
+      "read_module",
+      "trace_flow",
+      "change_impact"
+    ],
     "provides": [
       {
         "name": "trace_flow",
@@ -96,6 +115,24 @@
         "version": 1,
         "handler": "consumers.read",
         "consumers": ["quirky.host", "quirky.ownership"]
+      },
+      {
+        "name": "find_verification_gaps",
+        "version": 1,
+        "handler": "verification.gaps",
+        "consumers": ["quirky.host"]
+      },
+      {
+        "name": "find_behavior_drift",
+        "version": 1,
+        "handler": "drift.find",
+        "consumers": ["quirky.host"]
+      },
+      {
+        "name": "behavior_drift_counts",
+        "version": 1,
+        "handler": "drift.counts",
+        "consumers": ["quirky.evaluations"]
       },
       {
         "name": "index_pinned_tree",
@@ -172,6 +209,8 @@
         "title": "Read requirements and their links",
         "internal": true
       },
+      { "id": "explorer.gaps", "title": "Read what is not verified", "internal": true },
+      { "id": "explorer.drift", "title": "Read where runs disagree", "internal": true },
       { "id": "explorer.mapping", "title": "Suggest or decide a link", "internal": true }
     ],
     "panelCommands": [
@@ -194,6 +233,8 @@
       { "id": "explorer.context", "access": "project" },
       { "id": "explorer.changes", "access": "project" },
       { "id": "explorer.requirements", "access": "project" },
+      { "id": "explorer.gaps", "access": "project" },
+      { "id": "explorer.drift", "access": "project" },
       { "id": "explorer.mapping", "access": "project" }
     ]
   }

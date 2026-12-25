@@ -4,6 +4,7 @@ import { projectGrants, type PluginProjectCatalog } from '../../shared/plugins/p
 import { isQualifiedPluginKey } from '../../shared/plugins/plugin-manifest'
 import { parseWorkspaceKey } from '../../shared/workspace-scope'
 import type { ValidDiscoveredPlugin } from './plugin-discovery'
+import { projectOfWorktree } from './worktree-project'
 
 export type ProjectIdentities = Omit<
   PluginProjectCatalog,
@@ -20,10 +21,8 @@ export function worktreeProjectKey(
   catalog: Pick<ProjectIdentities, 'projects'>,
   tree: Pick<ProjectIdentities['worktrees'][number], 'repoId' | 'projectId'>
 ): string | undefined {
-  const owners = catalog.projects.filter(
-    (p) => p.sourceRepoIds.includes(tree.repoId) && (!tree.projectId || tree.projectId === p.id)
-  )
-  return owners.length === 1 ? `project:${owners[0]!.id}` : undefined
+  const owner = projectOfWorktree(catalog.projects, tree)
+  return owner && `project:${owner.id}`
 }
 
 export function readProjectGrants(value: string | undefined): Record<string, string[]> {
@@ -143,15 +142,8 @@ export function approvedCatalog(
   }
   const worktrees = input.worktrees
     .filter((tree) => {
-      if (tree.projectId) {
-        return projects.some(
-          (p) => p.id === tree.projectId && p.sourceRepoIds.includes(tree.repoId)
-        )
-      }
-      return (
-        repos.has(tree.repoId) &&
-        input.projects.filter((p) => p.sourceRepoIds.includes(tree.repoId)).length === 1
-      )
+      const owner = worktreeProjectKey(input, tree)
+      return owner !== undefined && permitted.has(owner)
     })
     .map(({ id, repoId, projectId }) => ({ id, repoId, projectId }))
   const live = new Set([

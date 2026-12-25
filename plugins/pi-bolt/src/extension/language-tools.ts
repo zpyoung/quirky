@@ -5,6 +5,7 @@ import {
   type HarnessTool,
   type HarnessToolCall
 } from '@quirky/plugin-sdk/harness-bridge'
+import { EditedFileOriginals, fullPath } from './edited-file-originals'
 import {
   checkResult,
   navigationResult,
@@ -19,20 +20,15 @@ type Kind = Requests['ask']['params']['kind']
 
 /** A server that starts for the first question reads the whole project. */
 const ANSWER_MS = 28_000
-/** Pi holds an edit no longer than three seconds, and a later copy would be of the edited file. */
-const BEFORE_EDIT_MS = 2_500
 const USEFUL_MS = 2_500
 const DEBOUNCE_MS = 500
 const FILES_CHECKED = 8
-const WRITES_A_FILE = new Set(['edit', 'write'])
-const ONLY_READS = new Set(['read', 'grep', 'find', 'ls'])
-/** Files whose text decides what the compiler says. */
-const COMPILER_INPUT = /\.(?:[cm]?[jt]sx?|json)$/i
 const SCRIPT_FILE = /\.[cm]?[jt]sx?$/i
 
 const DIAGNOSTICS = 'quirky_diagnostics'
-const NAVIGATION: readonly (Pick<HarnessTool, 'name' | 'label' | 'description'> & {
+const NAVIGATION: readonly (Pick<HarnessTool, 'name' | 'label'> & {
   kind: Kind
+  description: string
 })[] = [
   {
     kind: 'symbol',
@@ -83,12 +79,6 @@ const PLACE = {
   required: ['path', 'line']
 }
 
-/** The file as Quirky takes it: Pi drops a leading @ and reads the rest from the chat's folder. */
-function fullPath(path: string, workspace: string): string {
-  const named = path.replace(/^@/, '')
-  return /^(?:\/|~\/)/.test(named) ? named : `${workspace}/${named}`
-}
-
 class LanguageTools {
   private workspace = ''
   private isUseful = false
@@ -96,12 +86,13 @@ class LanguageTools {
   private readonly edits = new Map<string, { isScript: boolean }>()
   private pending: ReturnType<typeof setTimeout> | undefined
   private checking: AbortController | null = null
-  /** Outlives a reload, as the originals that Quirky keeps do. `missed` once a file may have changed
-   *  after the first of them without one of its own. */
-  private readonly originals: { any: boolean; missed: boolean }
+  private readonly originals: EditedFileOriginals
 
   constructor(private readonly bridge: Bridge) {
-    this.originals = bridge.keep(() => ({ any: false, missed: false }))
+    this.originals = new EditedFileOriginals(
+      bridge,
+      bridge.keep(() => ({ any: false, missed: false }))
+    )
   }
 
   start(): void {
@@ -150,8 +141,7 @@ class LanguageTools {
 
     bridge.onConnected(() => this.askUseful())
     bridge.onTurnedOff(() => {
-      // Edits made while the module is off go by unseen.
-      this.originals.missed = true
+      this.originals.lostSight()
       this.edits.clear()
       this.cancelCheck()
     })
@@ -160,16 +150,16 @@ class LanguageTools {
     })
     bridge.on('tool_call', ({ toolCallId, toolName, input }, { cwd }) => {
       const path = text(member(input, 'path'))
-      if (WRITES_A_FILE.has(toolName) && path && COMPILER_INPUT.test(path)) {
+      if (this.originals.isEdit(toolName, path)) {
         this.edits.set(toolCallId, { isScript: SCRIPT_FILE.test(path) })
-        return this.beforeEdit(fullPath(path, cwd ?? this.workspace))
+        return this.originals.keep(fullPath(path, cwd ?? this.workspace))
       }
-      this.noteOtherChange(toolName)
+      this.originals.noteOtherChange(toolName)
       return undefined
     })
     bridge.on('tool_execution_end', ({ toolCallId, toolName, isError }) => {
       // Again, for a command that was already running when the first original was kept.
-      this.noteOtherChange(toolName)
+      this.originals.noteOtherChange(toolName)
       const edit = this.edits.get(toolCallId)
       this.edits.delete(toolCallId)
       if (edit && !isError) {
@@ -200,25 +190,6 @@ class LanguageTools {
     } catch {
       // Not knowing is no reason to leave the tools out: they say themselves what they can't do.
       this.isUseful = true
-    }
-  }
-
-  /** A shell command, or a tool nobody here knows, can change any file. */
-  private noteOtherChange(tool: string): void {
-    const isKnown =
-      WRITES_A_FILE.has(tool) ||
-      ONLY_READS.has(tool) ||
-      tool.startsWith('quirky_') ||
-      this.bridge.offeredTools().includes(tool)
-    this.originals.missed ||= this.originals.any && !isKnown
-  }
-
-  private async beforeEdit(path: string): Promise<void> {
-    this.originals.any = true
-    try {
-      await this.bridge.request('before-edit', { path }, { timeoutMs: BEFORE_EDIT_MS })
-    } catch {
-      this.originals.missed = true
     }
   }
 

@@ -815,6 +815,7 @@ describe('startPluginWorker', () => {
       { invocationId: 0, method: 'requests.send' },
       { invocationId: 0, method: 'executionLeases.unknown' },
       { invocationId: 0, method: 'executionSnapshots.run' },
+      { invocationId: 0, method: 'loopHistory.read' },
       { invocationId: 2, method: 'executionSnapshots.readState' },
       { eventId: 0, method: 'executionSnapshots.readState' },
       {
@@ -868,6 +869,12 @@ describe('startPluginWorker', () => {
       },
       { invocationId: 3, method: 'approvedRequirements.list' },
       { eventId: 0, method: 'approvedRequirements.list' },
+      {
+        invocationId: 0,
+        method: 'approvedRequirements.verdicts',
+        params: { projectKey: 'folder:other' }
+      },
+      { eventId: 0, method: 'approvedRequirements.verdicts' },
       { invocationId: 0, method: 'workEvidence.read', params: { projectKey: 'folder:other' } },
       { eventId: 0, method: 'workEvidence.list' },
       { invocationId: 0, method: 'workspaceTabs.find', params: { projectKey: 'folder:other' } },

@@ -12,6 +12,8 @@ import { sessionIdFromFileName } from '../../ai-vault/session-scanner-accumulato
 import type { StructuredAgentSessionLogger } from '../../native-chat/agent-session-wire/structured-agent-session-logger'
 import type { ChatReports } from '../../native-chat/agent-session-wire/structured-agent-session-view-publishing'
 import type { ChatCheckPlan } from '../../native-chat/check-plan/host-check-plan'
+import type { ChatKnowledge } from '../../native-chat/project-knowledge/host-project-knowledge'
+import { PROJECT_KNOWLEDGE_CONTRACT } from '../../../shared/harness-bridge/harness-module-contracts'
 import { TraceRecorder } from '../../trajectory-capture/trace-recorder'
 import {
   ChatCapabilities,
@@ -48,6 +50,7 @@ type HarnessSessionInput = {
   records: HarnessBridgeRecords
   chatContext: ChatContext
   checks: () => ChatCheckPlan | null
+  knowledge: () => ChatKnowledge | null
   workspaceKind: HarnessChat['workspaceKind']
   /** The folder Pi runs in. */
   folder: string
@@ -63,6 +66,7 @@ export class HarnessSession {
   /** Whether Pi was handed the extension, and so should connect. */
   private loaded = false
   private readonly stopFollowing: () => void
+  private stopKnowledge: (() => void) | undefined
   /** Notes made before the chat could take rows. */
   private readonly owed: ((notes: HarnessChatNotes) => void)[] = []
   private problem: string | null
@@ -111,12 +115,14 @@ export class HarnessSession {
     const bridge: HarnessBridge = new HarnessBridge({
       scope,
       enabled: plan.enabled,
+      // Without a host to show it, a card would only cost the chat a failed call.
+      settings: () => ({ present: { cards: input.views() ? plan.cards() : 'text' } }),
       modules: hostHarnessModules(
         trace,
         input.chatContext,
         input.records,
         plan.qualifies,
-        input.capabilities.languages ?? null,
+        input.capabilities,
         { ...chat, folder: input.folder }
       ),
       records: input.records,
@@ -127,6 +133,9 @@ export class HarnessSession {
         }
         return session.readBoundary()
       },
+      // Another module may send it, but only while the person has this one on.
+      knowledge: () =>
+        plan.enabled().has(PROJECT_KNOWLEDGE_CONTRACT.id) ? input.knowledge() : null,
       capabilities: new ChatCapabilities(chat, input.capabilities, log),
       views: input.views,
       verifyExtension: () => plan.holdsCode(),
@@ -140,7 +149,7 @@ export class HarnessSession {
       onAbsent: () => session.stopped('not-connected'),
       onUnconfirmed: (module, waiting) =>
         session.note((notes) => notes.unconfirmed(module, waiting)),
-      onNote: (module, text) => session.note((notes) => notes.said(module, text)),
+      onNote: (module, text, how) => session.note((notes) => notes.said(module, text, how)),
       onCommandRefused: (module, code) => session.note((notes) => notes.refused(module, code)),
       log
     })
@@ -198,6 +207,9 @@ export class HarnessSession {
         turns: () => journaledTurns(deps.visitItems)
       })
       if (this.loaded) {
+        this.stopKnowledge ??= this.input
+          .knowledge()
+          ?.onDecided((waiting) => this.safely(() => this.bridge.knowledgeDecided(waiting)))
         this.bridge.sessionOpened(sessionFile)
       } else {
         this.bridge.reportUnconfirmed()
@@ -239,6 +251,7 @@ export class HarnessSession {
   /** Call it while the chat still takes rows, so what stayed unconfirmed is written down. */
   close(): void {
     this.stopFollowing()
+    this.stopKnowledge?.()
     this.safely(() => this.bridge.close())
     void this.socket?.close()
   }

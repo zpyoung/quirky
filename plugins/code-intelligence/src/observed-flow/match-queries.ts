@@ -22,7 +22,8 @@ import {
 import { observedSteps, spanCoverage } from './match-coverage'
 import { readEvidenceFiles } from './run-evidence-files'
 import { orderOf } from './span-order'
-import { PlaceFinder, type SpanPlaces } from './span-places'
+import { outcomeOf } from './span-outcome'
+import { PlaceFinder } from './span-places'
 import { attemptsAndFailures } from './step-attempts'
 import { matchSteps } from './step-matching'
 
@@ -66,13 +67,6 @@ function fitting<One>(rows: readonly One[], room: number): One[] {
   return rows.slice(0, fittingEnd(rows, 0, room))
 }
 
-const outcomeOf = ({ status, durationMicros }: ObservedRun['spans'][number]) =>
-  status === 'unset' || typeof durationMicros !== 'number'
-    ? 'unknown'
-    : status === 'ok'
-      ? 'reported_ok'
-      : 'reported_error'
-
 async function matchRun(
   projectKey: string,
   input: MatchInput,
@@ -86,11 +80,7 @@ async function matchRun(
   const modules = new IndexedModules(store, partition, budget)
   const flow = await walkFlow('trace_flow', input, record, modules, budget)
   const finder = new PlaceFinder(projectKey, store, partition, modules, files, budget)
-  const places = new Map<string, SpanPlaces>()
-  for (const span of run.spans) {
-    await budget.breathe()
-    places.set(span.id, finder.of(span))
-  }
+  const places = await finder.ofAll(run.spans)
   const matches = matchSteps(run.spans, places, flow.steps)
   const order = orderOf(run.spans, run.repeatedStreams)
   const spans = run.spans.map((span): MatchedSpan => {

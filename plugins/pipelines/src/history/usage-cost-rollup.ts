@@ -1,5 +1,5 @@
+import { addedCosts, usageSessionId } from '@quirky/plugin-sdk/agent-usage'
 import type { RunCost } from '../contracts/pipelines-exports-v1'
-import { sha256Hex } from '../store/sha256-hex'
 
 const SECRET_NAME = String.raw`(?:password|passwd|secret|token|api[_-]?key|access[_-]?key|private[_-]?key)`
 
@@ -51,10 +51,7 @@ export type StageSessionCost = Omit<StageSessionUse, 'startedMs'> & {
 
 /** The host names a session in usage samples by this digest, not by the id it was launched with. */
 export function usageSessionKeys(sessionId: string, projectKeys: readonly string[]): string[] {
-  return [
-    sessionId,
-    ...projectKeys.map((projectKey) => sha256Hex(JSON.stringify([projectKey, sessionId])))
-  ]
+  return [sessionId, ...projectKeys.map((projectKey) => usageSessionId(projectKey, sessionId))]
 }
 
 /** Strips credentials and bounds diagnostic text before saving or returning it (#1017). */
@@ -72,30 +69,24 @@ export function redactDiagnostic(input: string, maxChars = 1000): string {
 
 /**
  * Splits each session's running total into what every sample added, and gives that to the stage the
- * session was working on. Samples come in time order. A total below the last one means the agent restarted its count.
+ * session was working on. Samples come in time order.
  */
 export function attributeSessionCosts(
   samples: readonly UsageSample[],
   usesByKey: ReadonlyMap<string, readonly StageSessionUse[]>
 ): StageSessionCost[] {
-  const totals = new Map<string, bigint>()
-  return samples.flatMap((sample) => {
+  const added = addedCosts(
+    samples.map(({ session_id: sessionId, ...sample }) => ({ ...sample, sessionId }))
+  )
+  return samples.flatMap((sample, index) => {
     const uses = usesByKey.get(sample.session_id) ?? []
     const use = uses.findLast((item) => item.startedMs <= sample.captured_at) ?? uses[0]
     if (!use) {
       return []
     }
-    let added: bigint | null = null
-    if (sample.micros !== null && sample.currency !== null && sample.quality !== 'unavailable') {
-      const key = `${sample.session_id}\0${sample.currency}`
-      const total = BigInt(sample.micros)
-      const before = totals.get(key) ?? 0n
-      added = total >= before ? total - before : total
-      totals.set(key, total)
-    }
     const { runId, stageId, sessionId } = use
     const { currency, quality } = sample
-    return [{ runId, stageId, sessionId, added, currency, quality }]
+    return [{ runId, stageId, sessionId, added: added[index] ?? null, currency, quality }]
   })
 }
 

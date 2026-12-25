@@ -3,12 +3,14 @@ import { openDatasets, type WithProjectDb } from '../dataset/dataset-commands'
 import { decisionReason } from '../evidence/evidence-records'
 import { frontierRulesFrom, publishSettled } from '../search/frontier-publishing'
 import type { BackgroundStep } from '../section-commands'
+import { ATTEMPT_FOLDER } from './attempt-folder-record'
 import {
   attemptHostFolders,
   attemptPlan,
   closeFolder,
   forgetOpeningFolders,
   openFolders,
+  removeHalfMade,
   removeUnfinished
 } from './attempt-folders'
 import {
@@ -52,7 +54,7 @@ export function storeOpener(
 }
 
 /** Resolves early when the tests outlast this pass. They go on, and the next pass looks again. */
-async function waitFor(work: Promise<void>, ms: number): Promise<void> {
+export async function waitFor(work: Promise<void>, ms: number): Promise<void> {
   let timer: ReturnType<typeof setTimeout> | undefined
   const waited = new Promise<void>((resolve) => {
     timer = setTimeout(resolve, ms)
@@ -75,6 +77,10 @@ async function pass(
   const { datasets, records, projectKey } = store
   await datasets.workspaces.closeEndedAttempts()
   await removeUnfinished(store, experimentId)
+  // A crash could leave it half made, and only an experiment that is still open gets another pass.
+  if (openFolders(store, experimentId).some(({ phase }) => phase === 'opening')) {
+    return
+  }
   const approved = attemptPlan(store, experimentId)
   if (!approved) {
     return
@@ -98,7 +104,7 @@ async function pass(
   )
   if (ledger.phase === 'running') {
     const folders = openFolders(store, experimentId)
-    const isAtWork = folders.some(({ path, phase }) => path !== null || phase === 'opening')
+    const isAtWork = folders.some(({ path }) => path !== null)
     if (isAtWork || (missing.length > 0 && !value.scoresWhatIsThere)) {
       return
     }
@@ -186,8 +192,13 @@ export function advanceRecorded(
   return work
 }
 
-export const experimentSteps: BackgroundStep = {
-  async run(context, projects, withProjectDb, deadline) {
+/** Goes on with every open state of one kind, one after another. */
+export function stepOver(
+  kind: string,
+  advance: typeof advanceRecorded,
+  subject: string
+): BackgroundStep['run'] {
+  return async (context, projects, withProjectDb, deadline) => {
     for (const projectKey of projects) {
       const hasWork = await withProjectDb(
         projectKey,
@@ -196,28 +207,42 @@ export const experimentSteps: BackgroundStep = {
             .prepare(
               'SELECT 1 FROM evaluation_states WHERE project_key = ? AND kind = ? AND is_open = 1'
             )
-            .get(projectKey, RECORDED_EXPERIMENT) !== undefined
+            .get(projectKey, kind) !== undefined
       )
       if (!hasWork) {
         continue
       }
       const openStore = storeOpener(context, projectKey, withProjectDb)
       const waiting = await openStore(async ({ records }) =>
-        records.openStates(projectKey, RECORDED_EXPERIMENT).map(({ stateId }) => stateId)
+        records.openStates(projectKey, kind).map(({ stateId }) => stateId)
       )
-      for (const experimentId of waiting) {
+      for (const stateId of waiting) {
         if (Date.now() >= deadline) {
           return
         }
-        await advanceRecorded(openStore, projectKey, experimentId, {
-          now: Date.now,
-          deadline
-        }).catch((error: unknown) => {
-          // One that can't go on, such as without the key, must not hold up the others.
-          console.error('Could not go on with an experiment', experimentId, error)
-        })
+        await advance(openStore, projectKey, stateId, { now: Date.now, deadline }).catch(
+          (error: unknown) => {
+            // One that can't go on, such as without the key, must not hold up the others.
+            console.error(`Could not go on with ${subject}`, stateId, error)
+          }
+        )
       }
     }
+  }
+}
+
+/** Also those of an ended owner, because nobody sees them and one holds back every hidden test. */
+const removeHalfMadeFolders = stepOver(
+  ATTEMPT_FOLDER,
+  (openStore, _projectKey, workspaceId) => openStore((store) => removeHalfMade(store, workspaceId)),
+  'a folder'
+)
+const advanceExperiments = stepOver(RECORDED_EXPERIMENT, advanceRecorded, 'an experiment')
+
+export const experimentSteps: BackgroundStep = {
+  async run(...input) {
+    await removeHalfMadeFolders(...input)
+    await advanceExperiments(...input)
   },
   reset() {
     advancing.clear()

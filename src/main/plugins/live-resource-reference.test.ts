@@ -103,6 +103,7 @@ const run = (command: string, input: object) =>
       captures: { read: notNeeded, confirm: notNeeded, open: notNeeded },
       requests: { verify: notNeeded, send: notNeeded },
       liveResources: { open: notNeeded, subscribe: notNeeded, next: notNeeded, release: notNeeded },
+      sourceSnapshots: { open: notNeeded, list: notNeeded, read: notNeeded, close: notNeeded },
       projectActivity: { sessions: notNeeded, decisions: notNeeded, open: notNeeded },
       resourceViews: { open: notNeeded },
       availability: { check: notNeeded },

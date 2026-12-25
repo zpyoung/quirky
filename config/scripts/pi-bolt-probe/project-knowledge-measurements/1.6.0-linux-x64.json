@@ -1,0 +1,106 @@
+{
+  "piBoltVersion": "1.6.0",
+  "piVersion": "1.10.0",
+  "platform": "linux-x64",
+  "model": "stand-in",
+  "weights": {
+    "cacheWrite": 1.25,
+    "cacheRead": 0.1
+  },
+  "notMeasured": [
+    "whether a real model works better with the entries",
+    "tokens and cache reads as a provider bills them"
+  ],
+  "replays": [
+    {
+      "replay": "nine messages about one thing",
+      "mostChanges": 0,
+      "without": {
+        "requests": 18,
+        "firstRequestBytes": 7719,
+        "lastRequestBytes": 35608,
+        "allRequestBytes": 389903,
+        "reusableBytes": 346475,
+        "newBytes": 34878,
+        "newBytesWithoutMarks": 34878,
+        "weightedBytes": 78245,
+        "rereads": 0,
+        "entriesChanged": 0,
+        "systemPromptChanged": 0
+      },
+      "with": {
+        "requests": 18,
+        "firstRequestBytes": 11170,
+        "lastRequestBytes": 39445,
+        "allRequestBytes": 458583,
+        "reusableBytes": 407074,
+        "newBytes": 42671,
+        "newBytesWithoutMarks": 42671,
+        "weightedBytes": 94046,
+        "rereads": 1,
+        "entriesChanged": 0,
+        "systemPromptChanged": 1
+      }
+    },
+    {
+      "replay": "nine messages that go round three things",
+      "mostChanges": 2,
+      "without": {
+        "requests": 18,
+        "firstRequestBytes": 7719,
+        "lastRequestBytes": 35608,
+        "allRequestBytes": 389903,
+        "reusableBytes": 346475,
+        "newBytes": 34878,
+        "newBytesWithoutMarks": 34878,
+        "weightedBytes": 78245,
+        "rereads": 0,
+        "entriesChanged": 0,
+        "systemPromptChanged": 0
+      },
+      "with": {
+        "requests": 18,
+        "firstRequestBytes": 11170,
+        "lastRequestBytes": 39759,
+        "allRequestBytes": 463293,
+        "reusableBytes": 400069,
+        "newBytes": 54386,
+        "newBytesWithoutMarks": 54386,
+        "weightedBytes": 107989,
+        "rereads": 3,
+        "entriesChanged": 2,
+        "systemPromptChanged": 1
+      }
+    },
+    {
+      "replay": "twelve messages, each about something new",
+      "mostChanges": 11,
+      "without": {
+        "requests": 24,
+        "firstRequestBytes": 7719,
+        "lastRequestBytes": 44968,
+        "allRequestBytes": 632174,
+        "reusableBytes": 574556,
+        "newBytes": 44058,
+        "newBytesWithoutMarks": 44058,
+        "weightedBytes": 112528,
+        "rereads": 0,
+        "entriesChanged": 0,
+        "systemPromptChanged": 0
+      },
+      "with": {
+        "requests": 24,
+        "firstRequestBytes": 11170,
+        "lastRequestBytes": 49904,
+        "allRequestBytes": 741460,
+        "reusableBytes": 453618,
+        "newBytes": 273898,
+        "newBytesWithoutMarks": 273898,
+        "weightedBytes": 387734,
+        "rereads": 12,
+        "entriesChanged": 11,
+        "systemPromptChanged": 1
+      }
+    }
+  ]
+}

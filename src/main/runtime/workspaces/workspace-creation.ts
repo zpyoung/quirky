@@ -1,3 +1,4 @@
+import { newWorktreeLaunchScope } from '../agent-launch-scope-runtime'
 import type { Repo } from '../../../shared/repo-types'
 import type {
   WorktreeLineageInput,
@@ -102,7 +103,11 @@ export abstract class QuirkyRuntimeWithCreateManagedWorktree extends QuirkyRunti
       effectiveCreatedWithAgent,
       effectiveDraftPaste
     } = await resolveManagedWorktreeCreateStartup(args, createSettings.disabledTuiAgents, {
-      agent: (...inputs) => this.buildStartupForAgent(repo, ...inputs),
+      agent: (agent, prompt, preferences, inputs) =>
+        this.buildStartupForAgent(repo, agent, prompt, preferences, {
+          ...inputs,
+          launchScope: newWorktreeLaunchScope(repo)
+        }),
       draft: (...inputs) => this.buildStartupForDraft(repo, ...inputs)
     })
     const activateCreatedWorkspace = createdWorkspaceActivation(

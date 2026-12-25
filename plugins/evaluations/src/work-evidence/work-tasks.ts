@@ -87,7 +87,7 @@ const node = {
   pullRequest: (key: string) => `pull-request ${key}`
 }
 
-const pullRequestKeys = ({ pullRequests }: HeldRecord): string[] =>
+export const pullRequestKeys = ({ pullRequests }: HeldRecord): string[] =>
   isKnown(pullRequests)
     ? pullRequests.flatMap(({ url }) => identifyPullRequest(url)?.key ?? [])
     : []

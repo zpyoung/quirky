@@ -3,7 +3,7 @@ import { knownValue, type CheckRecord, type ReviewRecord } from '../contracts/re
 import { pipelineUsesRechecks } from '../domain/pipeline-schema'
 import type { PipelineRunRecord } from '../engine/run-state'
 import type { PipelineRunStore } from '../engine/run-store'
-import { rollupUsageCosts } from '../history/usage-cost-rollup'
+import { rollupUsageCosts, type StageSessionUse } from '../history/usage-cost-rollup'
 import { recheckRecords, repairStrategy, strategyByAttempt } from './recheck-records'
 import { chargeId } from './stage-records'
 
@@ -14,6 +14,8 @@ type PolicyReport = RechecksReportResult['policy']['on']
 type Tally = Omit<StrategyReport, 'strategy' | 'reviews'> & {
   reviews: Omit<StrategyReport['reviews'], 'cost'>
   charges: Set<string>
+  /** Reviews nobody can tell the session of, so their cost is missing from the total. */
+  uncharged: StageSessionUse[]
 }
 
 const noRuns = (): PolicyReport => ({
@@ -27,7 +29,8 @@ const emptyTally = (): Tally => ({
   checks: { count: 0, passed: 0, failed: 0, runnerMs: 0, untimed: 0 },
   rechecks: { passed: 0, failed: 0, unavailable: 0, discarded: 0, interrupted: 0, reused: 0 },
   reviews: { count: 0, passed: 0, failed: 0 },
-  charges: new Set()
+  charges: new Set(),
+  uncharged: []
 })
 
 function addCheck({ checks }: Tally, { outcome, runnerMs }: CheckRecord): void {
@@ -39,11 +42,17 @@ function addCheck({ checks }: Tally, { outcome, runnerMs }: CheckRecord): void {
   checks.untimed += time === null ? 1 : 0
 }
 
-function addReview({ reviews, charges }: Tally, { outcome, chargeIds }: ReviewRecord): void {
+function addReview(
+  { reviews, charges, uncharged }: Tally,
+  { key, stageId, outcome, chargeIds }: ReviewRecord,
+  runId: string
+): void {
+  const known = knownValue(chargeIds)
   reviews.count += 1
   reviews[outcome] += 1
-  for (const charge of knownValue(chargeIds) ?? []) {
-    charges.add(charge)
+  known?.forEach((charge) => charges.add(charge))
+  if (known === null) {
+    uncharged.push({ runId, stageId, sessionId: key, startedMs: 0 })
   }
 }
 
@@ -135,7 +144,7 @@ export function recheckReport(
       }
       const tally = tallyOf(strategy)
       if (record.record === 'review') {
-        addReview(tally, record)
+        addReview(tally, record, runId)
       } else if (!record.detector.id.endsWith(':reviewer')) {
         addCheck(tally, record)
       }
@@ -147,7 +156,7 @@ export function recheckReport(
     strategies: [...tallies]
       .sort(([a], [b]) => (a < b ? -1 : 1))
       .slice(0, 32)
-      .map(([strategy, { charges, ...tally }]) => {
+      .map(([strategy, { charges, uncharged, ...tally }]) => {
         const isCharged = (use: { runId: string; stageId: string; sessionId: string }) =>
           charges.has(chargeId(use.runId, use.stageId, use.sessionId))
         return {
@@ -155,7 +164,10 @@ export function recheckReport(
           ...tally,
           reviews: {
             ...tally.reviews,
-            cost: rollupUsageCosts(costs.filter(isCharged), uses.filter(isCharged))
+            cost: rollupUsageCosts(costs.filter(isCharged), [
+              ...uses.filter(isCharged),
+              ...uncharged
+            ])
           }
         }
       }),

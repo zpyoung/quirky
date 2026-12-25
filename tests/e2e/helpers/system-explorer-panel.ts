@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import type { ElectronApplication, FrameLocator, Locator, Page } from '@stablyai/playwright-test'
+import { z } from 'zod'
 import {
   SYSTEM_EXPLORER,
   type SystemExplorerPlace
@@ -36,6 +37,9 @@ export const question = (frame: FrameLocator) => frame.locator('#question')
 export const names = (frame: FrameLocator) => frame.locator('#tree .name')
 export const item = (frame: FrameLocator, name: string) =>
   frame.locator('#tree').getByText(name, { exact: true }).locator('..')
+
+export const failureView = (frame: FrameLocator) =>
+  frame.getByRole('region', { name: 'What if a step fails' })
 
 /** Sends a key to the item that has the keyboard, and never moves it there first. */
 export async function key(frame: FrameLocator, name: string) {
@@ -89,6 +93,28 @@ export async function build(frame: FrameLocator) {
   await settled(frame)
 }
 
+/** The ID of the workspace whose files are explored. */
+export async function chosenWorkspace(frame: FrameLocator): Promise<string> {
+  const [workspaceId] = z
+    .tuple([z.string()])
+    .rest(z.unknown())
+    .parse(JSON.parse(await frame.locator('#index').inputValue()))
+  return workspaceId
+}
+
+/** Shows the saved files of a workspace, or its last commit. */
+export async function chooseVersion(
+  frame: FrameLocator,
+  workspaceId: string,
+  tree: 'working' | 'head'
+) {
+  await frame.locator('#index').selectOption(JSON.stringify([workspaceId, tree, null, null]))
+  await settled(frame)
+}
+
+export const recordedPath = (frame: FrameLocator) =>
+  frame.getByRole('region', { name: 'Recorded path' })
+
 export async function capture(page: Page, frame: FrameLocator, name: string) {
   const cdp = await page.context().newCDPSession(page)
   try {
@@ -129,7 +155,7 @@ export const itemsOf = (frame: FrameLocator) =>
     }))
   )
 
-type PhoneRequest = (method: string, params: unknown) => Promise<unknown>
+export type PhoneRequest = (method: string, params: unknown) => Promise<unknown>
 
 /** A phone with one socket, as the app holds one. */
 export async function openPhone(

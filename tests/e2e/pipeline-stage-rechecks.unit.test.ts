@@ -290,6 +290,116 @@ it('calls a requirement partly met while one workspace fails its check', async (
       { member: { key: 'web' }, result: 'passed', commit: A }
     ]
   })
+
+  // once it has left the workstream, its failure is history and the rest decides.
+  f.ws.removeMember('ws_1', 'service')
+  await f.review(runId)
+  expect((await f.advance(runId, 'review')).outcome).toBe('passed')
+  const { records } = recheckPage(f.read(runId), [], undefined)
+  expect(records.find(({ record }) => record === 'requirement')).toMatchObject({
+    state: 'met',
+    proofs: [{ member: { key: 'web' }, result: 'passed', commit: A }]
+  })
+  expect(records.filter(({ record }) => record === 'finding')).toMatchObject([
+    { event: 'opened', member: { key: 'service' }, commit: B }
+  ])
+  f.db.close()
+})
+
+/** The feature with one requirement, which only its first check covers. */
+async function implementedFor(members: Members) {
+  const f = setupFeature(members)
+  const { runId } = await f.engine.apply(project, {
+    scopeId: 'ws_1',
+    pipelineId: 'feature',
+    startStageId: 'implement',
+    operationId: 'apply',
+    launchContext: {
+      requirements: { ...requirements, criteria: [{ id: 'HEIM-REQ-1', stages: ['implement'] }] }
+    }
+  })
+  await f.advance(runId, 'implement')
+  return {
+    ...f,
+    runId,
+    failAtB: async (memberKey: string) => {
+      f.moveTo(B, memberKey)
+      await f.review(runId)
+      f.runSnapshot.mockResolvedValueOnce({ ...ran(1, 'FAIL'), headBefore: B, headAfter: B })
+    },
+    requirement: () =>
+      recheckPage(f.read(runId), [], undefined).records.find(
+        ({ record }) => record === 'requirement'
+      )
+  }
+}
+
+it('no longer names a workspace that has left when the owner is asked about the review', async () => {
+  const f = await implementedFor(TWO)
+  await f.failAtB('web')
+  await f.advance(f.runId, 'review')
+  f.ws.removeMember('ws_1', 'web')
+  for (const reviewer of ['one', 'two']) {
+    await f.engine.recordReviewerVerdict(project, {
+      runId: f.runId,
+      stageId: 'review',
+      bySessionId: `tool:${reviewer}`,
+      status: 'fail',
+      findingKeys: ['goal-is-wrong'],
+      summary: 'The goal is wrong.'
+    })
+  }
+
+  expect(f.cards(f.runId)).toMatchObject([{ kind: 'round-cap' }])
+  expect(f.cards(f.runId)[0]).not.toHaveProperty('covers')
+  expect(f.lastBody()).not.toContain('no longer passes')
+  f.db.close()
+})
+
+it('leaves a requirement unverified while a workspace that joined later was never checked', async () => {
+  const f = await implementedFor(WORKTREE)
+  const get = f.scope.get.bind(f.scope)
+  f.scope.get = async (...args) => {
+    const fetched = await get(...args)
+    const [service] = fetched.found ? fetched.snapshot.members : []
+    return fetched.found && service
+      ? {
+          ...fetched,
+          snapshot: {
+            ...fetched.snapshot,
+            members: [service, { ...service, memberKey: 'web', workspaceId: 'worktree:web' }]
+          }
+        }
+      : fetched
+  }
+  f.dirty.add('web')
+  await f.review(f.runId)
+  await f.advance(f.runId, 'review')
+
+  expect(f.read(f.runId).stages.implement!.applicability?.web?.reasons).toEqual(['missing_record'])
+  expect(f.requirement()).toMatchObject({ state: 'unverified', proofs: [{ result: 'passed' }] })
+  f.db.close()
+})
+
+it('never counts an earlier pass for a repeat that failed before it was judged', async () => {
+  const f = await implementedFor(WORKTREE)
+  await f.failAtB('service')
+  const { getRun } = f.runs
+  f.runs.getRun = (...args) => {
+    const run = getRun.apply(f.runs, args)
+    if (run?.stages.implement!.rechecks?.at(-1)?.outcome === 'failed') {
+      throw new Error('stopped before judging')
+    }
+    return run
+  }
+  await expect(f.advance(f.runId, 'review')).rejects.toThrow('stopped before judging')
+  f.runs.getRun = getRun
+
+  expect(f.requirement()).toMatchObject({
+    state: 'missing',
+    proofs: [{ result: 'failed', applicability: null, commit: B }]
+  })
+  expect(f.completion(f.runId, 'implement')).toEqual({ kind: 'fails-now' })
   f.db.close()
 })
 
@@ -587,7 +697,9 @@ describe('when the work keeps changing', () => {
     expect((await f.reviewAt(runId)).outcome).toBe('needs-approval')
     expect(f.ranFor).toHaveLength(runs)
     expect(f.cards(runId)).toMatchObject([{ kind: 'rechecks-exhausted', state: 'pending' }])
-    expect(f.lastBody()).toContain('Its check has already run again 1 time')
+    expect(f.lastBody()).toContain(
+      'Fix failed at bbbbbbbb, but service is now at cccccccc. Its check has already run again 1 time'
+    )
     return { f, runId }
   }
 

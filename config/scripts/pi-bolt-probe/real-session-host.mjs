@@ -208,9 +208,14 @@ export const onRealHost =
           const sent = await sessions.send(DESKTOP, mutation('agentSession.send', { body }))
           assert.equal(sent.ok, true, JSON.stringify(sent))
         },
-        /** Waits until `count` turns have ended in all, and nothing more is running or queued. */
-        async settled(count) {
-          await eventually(`${count} ended turns`, async () => (await ended()).length >= count)
+        /** Waits until `count` turns have ended in all, and nothing more is running or queued.
+         *  `check` may give up earlier by throwing. */
+        async settled(count, { limitMs, check } = {}) {
+          const isThere = async () => {
+            await check?.()
+            return (await ended()).length >= count
+          }
+          await eventually(`${count} ended turns`, isThere, limitMs)
           // Long enough for a second follow-up to show itself.
           await new Promise((resolve) => setTimeout(resolve, 400))
           const all = await turns()

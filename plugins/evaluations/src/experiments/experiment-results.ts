@@ -2,6 +2,7 @@ import { z } from 'zod'
 import { evaluationVerdictSchema } from '../evidence/evaluation-verdict'
 import { sha256Schema, type DecisionReason, type Measurement } from '../evidence/evidence-records'
 import type { EvaluationRecords, StoredState } from '../records/evaluation-records'
+import { knownWithdrawal } from '../search/frontier-store'
 import { EXPERIMENT_VERDICTS, VERDICT_DOCUMENT, type ExperimentRun } from './experiment-run'
 import { experimentArms } from './experiment-plan'
 import { pairedEffects, sideOf } from './paired-effects'
@@ -55,6 +56,10 @@ export function experimentResults(
       return {
         armId,
         outcome: verdict.outcome,
+        withdrawal: knownWithdrawal(records, key.projectKey, {
+          basis: verdict.basis,
+          result: verdict.candidate
+        }),
         reasons: verdict.reasons
           .slice(0, REASONS_SHOWN)
           .map(({ code, subject }) => ({ code, subject })),

@@ -1,11 +1,16 @@
 import { datasetsPanel } from './datasets-panel.js'
 import { experimentsPanel } from './experiments-panel.js'
+import { improvementsPanel } from './improvements-panel.js'
 import { outcomesPanel } from './outcomes-panel.js'
 import { reviewersPanel } from './reviewers-panel.js'
+import behaviorTexts from './translations-behavior.json'
 import experimentTexts from './translations-experiments.json'
 import frontierTexts from './translations-frontier.json'
+import improvementTexts from './translations-improvements.json'
+import loopTexts from './translations-loops.json'
 import reasonTexts from './translations-reasons.json'
 import outcomeTexts from './translations-outcomes.json'
+import searchTexts from './translations-searches.json'
 import verificationTexts from './translations-verification.json'
 import workTexts from './translations-work.json'
 import { workPanel } from './work-panel.js'
@@ -22,15 +27,21 @@ export const SECTIONS = [
     id: 'outcomes',
     nameKey: 'outcomes.tab',
     panel: outcomesPanel,
-    texts: [outcomeTexts, verificationTexts]
+    texts: [outcomeTexts, verificationTexts, loopTexts]
   },
   { id: 'work', nameKey: 'work.tab', panel: workPanel, texts: [workTexts] },
   { id: 'datasets', nameKey: 'datasets', panel: datasetsPanel, texts: [] },
-  { id: 'reviewers', nameKey: 'reviewers', panel: reviewersPanel, texts: [] },
+  { id: 'reviewers', nameKey: 'reviewers', panel: reviewersPanel, texts: [behaviorTexts] },
   {
     id: 'experiments',
     nameKey: 'experiments.tab',
     panel: experimentsPanel,
-    texts: [experimentTexts]
+    texts: [experimentTexts, searchTexts]
+  },
+  {
+    id: 'improvements',
+    nameKey: 'improvements.tab',
+    panel: improvementsPanel,
+    texts: [improvementTexts]
   }
 ]

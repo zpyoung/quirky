@@ -105,7 +105,8 @@ beforeEach(() => {
           preview: null,
           results: null,
           scoresWhatIsThere: false,
-          foldersElsewhere: 3
+          foldersElsewhere: 3,
+          spentWithoutResult: 0
         }
   }
 })
@@ -236,7 +237,7 @@ it('keeps what is typed for the other folders, and says why a result was refused
   expect(valueOf('minutes-w2')).toBe('12')
 })
 
-it('closes a folder only after a second question', async () => {
+it('closes a folder only after asking what it cost, and takes no answer for unknown', async () => {
   await openFolderPage()
   press('Close folder')
   expect(text()).toContain('Work that you haven’t taken will be deleted.')
@@ -244,10 +245,38 @@ it('closes a folder only after a second question', async () => {
   expect(text()).not.toContain('will be deleted.')
   expect(acts).toEqual([])
   press('Close folder')
+  expect(text()).toContain('What did it cost so far')
   press('Close folder')
   await vi.waitFor(() =>
-    expect(acts).toMatchObject([{ action: 'close-folder', workspaceId: 'w1' }])
+    expect(acts).toMatchObject([{ action: 'close-folder', workspaceId: 'w1', spentMicros: null }])
   )
+})
+
+it.each([
+  ['0', 0],
+  ['1.25', 1_250_000]
+])('saves the %s dollars that a folder without a result cost', async (typed, spentMicros) => {
+  await openFolderPage()
+  type('cost-w1', '3')
+  press('Close folder')
+  expect(valueOf('closing-cost-w1')).toBe('3')
+  type('closing-cost-w1', 'a lot')
+  press('Close folder')
+  expect(status).toContain('Attempt 1: enter plain numbers')
+  expect(acts).toEqual([])
+  type('closing-cost-w1', typed)
+  press('Close folder')
+  await vi.waitFor(() => expect(acts).toMatchObject([{ action: 'close-folder', spentMicros }]))
+})
+
+it.each([
+  [null, 'nobody said what all of them cost'],
+  [1_250_000, 'Spent in folders without a result: $1.25']
+])('shows on the page of the experiment what was lost: %s', async (spentWithoutResult, said) => {
+  withExperiment({ folders: 0 }, { spentWithoutResult })
+  await openPanel()
+  press('Shorter prompt')
+  await vi.waitFor(() => expect(text()).toContain(said))
 })
 
 /** Changes what the worker says about the only experiment. */
@@ -311,6 +340,31 @@ it('calls an attempt that cost too much over the limit, not out of time', async 
   await vi.waitFor(() => expect(text()).toContain('Over the limit'))
   expect(text()).toContain('Setup a21100')
   expect(text()).not.toContain('Ran out of time')
+})
+
+it.each([
+  ['Worse than the current setup', ['metric_worse', 'no_improvement']],
+  ['Breaks a condition it must meet', ['limit_failed', 'metric_worse', 'primary_better']],
+  ['No better than the current setup', ['no_improvement', 'cost_unknown']]
+])('says “%s” for the reason that decided, not for one after it', async (verdict, codes) => {
+  const candidate = {
+    armId: 'b',
+    outcome: 'rejected',
+    reasons: codes.map((code) => ({ code, subject: 'cost' })),
+    coverage: { units: 2, plannedPairs: 2, completePairs: 2, omittedPairs: 0 },
+    unmet: [],
+    metrics: [],
+    leftOut: []
+  }
+  withExperiment(
+    { state: 'finished', folders: 0 },
+    { results: { unscored: 0, candidates: [candidate], arms: [], repairs: [], frontierId: null } }
+  )
+  await openPanel()
+  press('Shorter prompt')
+  await vi.waitFor(() =>
+    expect(document.querySelector('[aria-label="Setup b"] strong')?.textContent).toBe(verdict)
+  )
 })
 
 it('says that a folder is gone, and asks for nothing about it', async () => {

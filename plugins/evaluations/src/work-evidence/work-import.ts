@@ -1,6 +1,7 @@
 import type { Context, WorkEvidenceHead } from '@quirky/plugin-sdk'
 import type { BackgroundStep } from '../section-commands'
 import type { EvaluationsDb } from '../store/evaluations-db'
+import { RunObservations } from '../store/run-observations'
 import { expireTraces, WorkEvidenceStore } from './work-evidence-store'
 import { workRecord } from './work-record'
 
@@ -15,16 +16,18 @@ export type ImportOutcome = 'complete' | 'more' | 'unavailable' | 'nothing'
 
 class Unavailable extends Error {}
 
-/** The host's list also says what to erase, so this asks while anything is held, following or not. */
+/** The host's list also says what to erase, so this asks while anything is held, even when paused. */
 async function pass(
   host: Host,
   store: WorkEvidenceStore,
   projectKey: string,
+  isObserving: () => boolean,
   { now, deadline }: Clock
 ): Promise<ImportOutcome> {
-  const { following, state } = store.importState()
+  const isReading = () => store.importState().following && isObserving()
+  const reading = isReading()
   const held = store.revisions('chat')
-  if (!following && held.size === 0 && state !== 'unchecked') {
+  if (!reading && held.size === 0 && store.importState().state !== 'unchecked') {
     return 'nothing'
   }
   const named = new Set<string>()
@@ -42,7 +45,7 @@ async function pass(
     store.dropCollections(page.drop)
     for (const head of page.records) {
       named.add(head.id)
-      if (following && held.get(head.id) !== head.revision) {
+      if (reading && held.get(head.id) !== head.revision) {
         wanted.push(head)
       }
     }
@@ -63,7 +66,7 @@ async function pass(
       throw new Unavailable()
     }
     // Someone can have turned this off during the read.
-    if (!store.importState().following) {
+    if (!isReading()) {
       return 'more'
     }
     for (const { record, revision } of answer.records) {
@@ -98,7 +101,9 @@ export function importWork(
     return running
   }
   const store = new WorkEvidenceStore(db, projectKey)
-  const started = pass(host, store, projectKey, clock)
+  const observations = new RunObservations(db)
+  const isObserving = () => observations.observation(projectKey).observing
+  const started = pass(host, store, projectKey, isObserving, clock)
     .catch((error: unknown) => {
       if (error instanceof Unavailable) {
         store.noteCheck('unavailable', clock.now())

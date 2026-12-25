@@ -99,18 +99,20 @@ export class StructuredAgentSessionHost {
       forgetNotes: (sessionId) => this.chatRecords.forget(sessionId)
     }
   )
-  private readonly chatRecords = createHostChatRecords(() => this.deps)
+  readonly chatRecords = createHostChatRecords(() => this.deps)
   /** What `agentSession.context` reads and changes. */
   readonly chatContext = this.chatRecords.chatContext
+  /** What `agentSession.knowledge` reads and changes. */
+  readonly projectKnowledge = this.chatRecords.projectKnowledge
   /** What each chat's changes still need checked. */
   readonly checkPlan = this.chatRecords.checkPlan
-  readonly workFacts = this.chatRecords.workFacts
   /** What `agentSession.turnRevert` calls. */
   readonly turnRevert = createHostTurnRevert({
     context: () => this.mutationContext(),
     turnReview: this.turnReview,
     restoreFence: () => this.rewindCheckpoints.runWithWorkspaceRestoreFence,
-    notes: this.chatRecords.fileChangeNotes
+    notes: this.chatRecords.fileChangeNotes,
+    checkPlan: this.checkPlan
   })
   /** What `agentSession.turnUndoPreview` and `agentSession.turnUndo` call. */
   readonly turnUndo = createHostTurnUndo({

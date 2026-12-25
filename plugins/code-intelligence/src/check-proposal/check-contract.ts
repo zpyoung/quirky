@@ -179,7 +179,13 @@ export type CheckAnswer = {
   omitted: number
   coverage: CheckCoverage | null
   /** What an indexed baseline of the same workspace had otherwise. Null when there is none. */
-  changed: { baseline: Generation; changes: RelatedChange[] } | null
+  changed: {
+    baseline: Generation
+    changes: RelatedChange[]
+    omitted: number
+    /** The comparison was cut short, so there can be more. */
+    partial: boolean
+  } | null
   limits: FailureResult['limits']
   /** Only its owner starts a check. */
   execution: 'owner_decides'

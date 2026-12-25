@@ -7,7 +7,15 @@ import path from 'node:path'
 import { FILES } from './check-plan-cases.mjs'
 import { inTurn } from './coding-report-checks.mjs'
 import { eventually } from './harness-bridge-host.mjs'
-import { answers, leftNothing, receiptIn, texts, told, views } from './present-report-checks.mjs'
+import {
+  answers,
+  leftNothing,
+  offered,
+  receiptIn,
+  texts,
+  told,
+  views
+} from './present-report-checks.mjs'
 
 const ON = { modules: ['check-plan', 'present'], allowUntested: true }
 export const PROGRESS = { template: 'progress.v1', title: 'Fixing the retry' }
@@ -359,14 +367,14 @@ export const evidenceCardCases = [
     }
   },
   {
-    title: 'without a host that can show views a progress card becomes an ordinary answer',
+    title: 'without a host that can show views no progress card is offered',
     chat: { showsViews: false },
-    reply: inTurn({ track: [shows(PROGRESS, 'card')] }),
+    reply: inTurn({}),
     async run(chat) {
       await chat.decide('extension', ON)
       await chat.start()
-      await answers(chat, 'track')
-      assert.match(told(chat, 'card').text, /ordinary text instead/)
+      await answers(chat)
+      assert.ok(chat.requests().length > 0 && !chat.requests().some(offered))
       await leftNothing(chat)
     }
   },

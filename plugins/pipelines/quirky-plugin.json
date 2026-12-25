@@ -208,7 +208,13 @@
         "name": "definitions.get",
         "version": 1,
         "handler": "provide.definitions.get",
-        "consumers": ["quirky.issues", "quirky.workstreams", "lab.run-history", "quirky.avatar"]
+        "consumers": [
+          "quirky.issues",
+          "quirky.workstreams",
+          "lab.run-history",
+          "quirky.avatar",
+          "quirky.evaluations"
+        ]
       },
       {
         "name": "definitions.revisions",
@@ -725,7 +731,9 @@
       { "pluginKey": "quirky.workstreams", "name": "scope.report", "version": 1 },
       { "pluginKey": "quirky.workstreams", "name": "scope.requestDecision", "version": 1 },
       { "pluginKey": "quirky.code-intelligence", "name": "cited_summary", "version": 1 },
-      { "pluginKey": "quirky.workstreams", "name": "scope.decisionStatus", "version": 1 }
+      { "pluginKey": "quirky.workstreams", "name": "scope.decisionStatus", "version": 1 },
+      { "pluginKey": "quirky.project-resources", "name": "inputs.open", "version": 1 },
+      { "pluginKey": "quirky.project-resources", "name": "inputs.list", "version": 1 }
     ]
   }
 }

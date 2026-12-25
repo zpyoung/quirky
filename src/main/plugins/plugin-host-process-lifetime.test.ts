@@ -481,6 +481,7 @@ describe('admitted plugin host calls', () => {
     ['plugin', 'reviewNotes.status'],
     ['paired-device', 'approvedRequirements.read'],
     ['plugin', 'approvedRequirements.list'],
+    ['paired-device', 'approvedRequirements.verdicts'],
     ['paired-device', 'workEvidence.read'],
     ['paired-device', 'workspaceTabs.find']
   ] as const)('lets a %s caller use %s only while its command runs', async (kind, method) => {

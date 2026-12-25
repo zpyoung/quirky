@@ -56,11 +56,11 @@ async function open(chat, sessions) {
 /** Asks for `calls` one after another and waits until the claim at the end is stored. */
 async function work(chat, sessions, ...calls) {
   const before = (await chat.ended()).length
-  const claims = sessions.workFacts.of(chat.sessionId)?.claims.kept ?? 0
+  const claims = sessions.chatRecords.workFacts.of(chat.sessionId)?.claims.kept ?? 0
   await chat.post(JSON.stringify({ steps: calls }))
   await chat.settled(before + 1)
   await eventually('the claim of the turn', () => {
-    return sessions.workFacts.of(chat.sessionId).claims.kept > claims
+    return sessions.chatRecords.workFacts.of(chat.sessionId).claims.kept > claims
   })
 }
 
@@ -74,7 +74,7 @@ const steps = [
       await work(chat, sessions, fix(chat.sessionId), CHECK)
       assert.deepEqual(evaluations.calls, [])
       assert.equal(evaluations.source().state, 'never')
-      const facts = sessions.workFacts.of(chat.sessionId)
+      const facts = sessions.chatRecords.workFacts.of(chat.sessionId)
       assert.deepEqual(
         facts.claims.newest.claim.standings.map(({ status }) => status),
         ['passed']
@@ -398,14 +398,16 @@ const steps = [
               ]
             : null
         const verdict = conclusion === 'success' ? 'passed' : 'failed'
-        const before = sessions.workFacts.of(chat.sessionId).claims.newest.updates.length
+        const before = sessions.chatRecords.workFacts.of(chat.sessionId).claims.newest.updates
+          .length
         await chat.append(
           name,
           host.chatReviewNoticeBody({ kind: 'checks', review, head: head.trim(), verdict })
         )
         await eventually(
           `the claim to hear of ${conclusion}`,
-          () => sessions.workFacts.of(chat.sessionId).claims.newest.updates.length > before
+          () =>
+            sessions.chatRecords.workFacts.of(chat.sessionId).claims.newest.updates.length > before
         )
       }
       await ciSays('ci-1', 'success')
@@ -573,7 +575,7 @@ async function openWorld(program, folder) {
     port: host.workEvidenceOwner({
       chats: async () => ({
         records: () => sessions.deps.store.listRecords(),
-        facts: sessions.workFacts
+        facts: sessions.chatRecords.workFacts
       }),
       traces: () => observe
     })

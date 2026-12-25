@@ -1,5 +1,6 @@
 // launchAgentTerminal once read the host-blind `store.getRepo(worktree.repoId)`, so the same repo
 // id on two hosts built the launch for the wrong one (#11163).
+import { tmpdir } from 'node:os'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 vi.mock('electron', () => ({
@@ -19,8 +20,13 @@ type RuntimeInternals = {
   createTerminal: (selector: string, opts: unknown) => Promise<unknown>
 }
 
-function makeRuntime(repos: readonly Record<string, unknown>[], hostId?: string) {
+function makeRuntime(
+  repos: readonly Record<string, unknown>[],
+  hostId?: string,
+  folderWorkspace?: Record<string, unknown>
+) {
   const store = {
+    getFolderWorkspaces: () => (folderWorkspace ? [folderWorkspace] : []),
     getSettings: () => ({ disabledTuiAgents: [], workspaceDir: '/tmp/workspaces' }),
     getProjectHostSetups: () => [],
     getRepos: () => repos,
@@ -38,8 +44,8 @@ function makeRuntime(repos: readonly Record<string, unknown>[], hostId?: string)
     agent: 'codex',
     startup: { command: 'codex', env: {}, startupCommandDelivery: 'none', telemetry: {} }
   })
-  vi.spyOn(internals, 'createTerminal').mockResolvedValue({ id: 'pty-1' })
-  return { runtime, buildStartup }
+  const createTerminal = vi.spyOn(internals, 'createTerminal').mockResolvedValue({ id: 'pty-1' })
+  return { runtime, buildStartup, createTerminal }
 }
 
 describe('launchAgentTerminal execution host', () => {
@@ -95,5 +101,53 @@ describe('launchAgentTerminal execution host', () => {
         prompt: 'go'
       })
     ).rejects.toThrow('worktree_execution_host_unresolved')
+  })
+
+  it('refuses a worktree whose repository was deleted', async () => {
+    const { runtime, createTerminal } = makeRuntime([], 'local')
+
+    await expect(
+      runtime.launchAgentTerminal('id:repo-shared::/srv/app-feature', {
+        agent: 'codex',
+        prompt: 'go'
+      })
+    ).rejects.toThrow('Repository for the selected workspace is no longer available.')
+    expect(createTerminal).not.toHaveBeenCalled()
+  })
+
+  it('launches in a folder workspace, which has no repository', async () => {
+    const { runtime, buildStartup, createTerminal } = makeRuntime([], undefined, {
+      id: 'notes',
+      projectGroupId: 'group-1',
+      name: 'Notes',
+      folderPath: tmpdir()
+    })
+    buildStartup.mockRestore()
+
+    await runtime.launchAgentTerminal('id:folder:notes', { agent: 'codex', prompt: 'go' })
+
+    expect(createTerminal).toHaveBeenCalledWith(
+      'id:folder:notes',
+      expect.objectContaining({
+        launchAgent: 'codex',
+        command: expect.stringContaining('codex'),
+        launchRuntime: expect.objectContaining({ platform: process.platform })
+      })
+    )
+  })
+
+  it('never starts a folder workspace of an SSH host on this one', async () => {
+    const { runtime, createTerminal } = makeRuntime([], undefined, {
+      id: 'notes',
+      projectGroupId: 'group-1',
+      name: 'Notes',
+      folderPath: tmpdir(),
+      connectionId: 'm4air'
+    })
+
+    await expect(
+      runtime.launchAgentTerminal('id:folder:notes', { agent: 'codex', prompt: 'go' })
+    ).rejects.toThrow('folder_workspace_path_unavailable')
+    expect(createTerminal).not.toHaveBeenCalled()
   })
 })

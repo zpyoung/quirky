@@ -28,6 +28,7 @@ function objectivePlannerReviewFindings(
 ): string | undefined {
   const review = latestObjectivePlanReviewForPlannerDispatch(
     context.snapshot.world,
+    context.ledger,
     objectiveAttempts(context.ledger),
     action
   )

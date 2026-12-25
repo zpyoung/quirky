@@ -118,6 +118,18 @@ const partStageSchema = stageSchema.extend({
   continued: z.boolean().optional()
 })
 
+const definitionSchema = z.object({
+  definition: z
+    .object({
+      id: token,
+      revision: z.number().int().positive(),
+      digest: z.string().regex(/^[0-9a-f]{64}$/),
+      /** Null when its text can't be read as a pipeline. */
+      definition: z.json()
+    })
+    .nullable()
+})
+
 const listSchema = z.object({ runs: z.array(runSchema), cursor: token.nullable() })
 const detailSchema = z.object({
   run: runSchema,
@@ -142,6 +154,7 @@ export type ObservedCost = z.infer<typeof costSchema>
 export type ProviderRun = z.infer<typeof runSchema>
 export type ProviderStage = z.infer<typeof stageSchema>
 export type ProviderEvent = z.infer<typeof changesSchema>['events'][number]
+export type PipelineDefinition = NonNullable<z.infer<typeof definitionSchema>['definition']>
 export type ProviderDetail = { run: ProviderRun; stages: ProviderStage[]; truncated: boolean }
 
 export type ProviderProblem =
@@ -172,12 +185,15 @@ export type PipelineRunClient = {
   detail(projectKey: string, runId: string): Promise<ProviderDetail>
   /** The rest needs version 2. An older Pipelines throws `incompatible`. */
   snapshot(projectKey: string, runId: string): Promise<RunSnapshot>
+  /** Without those that can't be read. `snapshot` counts them in `replay.missing`. */
   outputs(projectKey: string, runId: string): Promise<RunOutput[]>
   /** Null when a review can't be read, because the others alone could look like a pass. */
   reviews(projectKey: string, runId: string): Promise<RunReview[] | null>
   /** Checks, findings and what became of them. Null stands for each one that can't be read. */
   verification(projectKey: string, runId: string): Promise<(VerificationRecord | null)[]>
   artifactText(projectKey: string, artifact: ArtifactPointer): Promise<ArtifactText>
+  /** The revision in use now. Null when there is no such pipeline any more. */
+  definition(projectKey: string, id: string): Promise<PipelineDefinition | null>
 }
 
 // Host requests are capped at 64 KiB, so a page of summaries stays well under the contract's 100.
@@ -256,7 +272,8 @@ export function createPipelineRunClient(
       | 'runs.changes'
       | 'runs.snapshot'
       | 'runs.evidence'
-      | 'artifacts.get',
+      | 'artifacts.get'
+      | 'definitions.get',
     version: 1 | 2,
     input: Record<string, string | number>,
     schema: z.ZodType<T>
@@ -383,7 +400,10 @@ export function createPipelineRunClient(
   return {
     snapshot: (projectKey, runId) =>
       request(projectKey, 'runs.snapshot', 2, { runId }, snapshotSchema),
-    outputs: (projectKey, runId) => readEvidence(projectKey, runId, 'output', outputsSchema),
+    outputs: async (projectKey, runId) =>
+      (await readEvidence(projectKey, runId, 'output', outputsSchema)).filter(
+        (output) => output !== null
+      ),
     reviews: async (projectKey, runId) => {
       const records = await readEvidence(projectKey, runId, 'review', reviewsSchema)
       const reviews = records.filter((record) => record !== null)
@@ -397,6 +417,10 @@ export function createPipelineRunClient(
       return records
     },
     artifactText: readArtifact,
+    definition: async (projectKey, id) => {
+      const found = await request(projectKey, 'definitions.get', 1, { id }, definitionSchema)
+      return found.definition
+    },
     list: (projectKey, cursor) =>
       requestRuns(projectKey, 'runs.list', { limit: LIST_PAGE, ...after(cursor) }, listSchema),
     changes: (projectKey, cursor) =>

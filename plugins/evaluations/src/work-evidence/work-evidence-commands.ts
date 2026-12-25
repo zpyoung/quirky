@@ -56,7 +56,7 @@ export function readWork(db: EvaluationsDb, project: string) {
     ledger: new OutcomeLedger(db, project).records(),
     runs: observations.runs(project),
     stagesOf: (runId) => observations.stages(project, runId),
-    isOfEvaluation: evaluationChats(db, project)
+    isOfEvaluation: evaluationChats(db)
   })
   return { tasks, apart, report: workReport(tasks, records) }
 }
@@ -118,6 +118,7 @@ export async function readWorkEvidence(
       return {
         canManage: isEvaluator(context),
         source: new WorkEvidenceStore(db, project).importState(),
+        isObserving: new RunObservations(db).observation(project).observing,
         tracksDelivery: new OutcomeLedger(db, project).tracking().on,
         apart,
         ...report,

@@ -1,7 +1,7 @@
 import { z } from 'zod'
 import type { ArtifactsGetResult } from '../contracts/pipelines-exports-v2'
 import type { ArtifactRef } from '../contracts/replay-records-v2'
-import { HIDDEN_REPORT_ID } from '../engine/reviewer-report-id'
+import { hasReportIdPlace } from '../engine/reviewer-report-id'
 import { redactDiagnostic } from '../history/usage-cost-rollup'
 import { sha256Hex, type PipelinesDb } from '../store/pipelines-db'
 import { DAY_MS, readReplaySettings } from './replay-settings'
@@ -249,6 +249,8 @@ export class ArtifactStore {
   /** Removes the bodies and leaves rows that say so; the run's facts stay. */
   deleteContent(projectKey: string): void {
     this.erase('deleted', "project_key = ? AND state IN ('available', 'pending')", projectKey)
+    // `secure_delete` misses the copies that are left when rows move between pages.
+    this.store.db.exec('VACUUM; PRAGMA wal_checkpoint(TRUNCATE)')
   }
 
   purgeExpired(): void {
@@ -256,8 +258,6 @@ export class ArtifactStore {
   }
 
   private erase(state: 'deleted' | 'expired', where: string, value: string | number): void {
-    // Overwrites the freed pages, so deleted text can't be read back from the file.
-    this.store.db.exec('PRAGMA secure_delete = ON')
     const erased = this.store.transaction(
       () =>
         this.store.db
@@ -296,7 +296,7 @@ export class ArtifactStore {
           )
     const body = redactDiagnostic(clean, Number.POSITIVE_INFINITY)
     const bytes = Buffer.byteLength(body, 'utf8')
-    const redacted = body !== input || input.includes(HIDDEN_REPORT_ID)
+    const redacted = body !== input || hasReportIdPlace(input)
     const facts = { digest: sha256Hex(body), bytes, redacted }
     if (!this.keepsContent(projectKey)) {
       return { state: 'unavailable', reason: 'not_captured', ...facts, body: null }

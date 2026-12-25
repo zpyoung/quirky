@@ -1,3 +1,4 @@
+import { blocksPreset } from '../preset-blocker'
 import { button, element } from './panel-element.js'
 import { noteTexts, outcomeText, stepFacts, stepName } from './preset-description.js'
 import { OPEN_ON_OWNER } from './preset-list.js'
@@ -16,14 +17,6 @@ function previewRow(row, view) {
   )
 }
 
-/** The first required entry that keeps everything else from opening. */
-const blockerOf = ({ steps }) =>
-  steps.find(
-    ({ step, outcome, reason }) =>
-      step.required &&
-      (outcome === 'missing' || (outcome === 'skipped' && reason !== 'start_unresolved'))
-  )
-
 /** Why the shown preview can't be opened, or null when it can. */
 function whyNot(reply, view) {
   const { t, workspace } = view
@@ -32,7 +25,7 @@ function whyNot(reply, view) {
       workspace
     })
   }
-  const blocker = blockerOf(reply)
+  const blocker = reply.steps.find(blocksPreset)
   return blocker
     ? t("{name} is required and isn't available. Nothing was opened.", {
         name: stepName(blocker, view)

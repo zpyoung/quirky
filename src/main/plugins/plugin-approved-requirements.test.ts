@@ -1,35 +1,32 @@
-import { mkdtemp, rm } from 'node:fs/promises'
-import { tmpdir } from 'node:os'
+import { rm } from 'node:fs/promises'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { RequirementRevision } from '../../shared/fork-heimdall-objective/requirement-contract'
-import {
-  APPROVED_REQUIREMENT_LIMITS,
-  approvedRequirementsListResult,
-  approvedRequirementsReadResult
-} from '../../shared/plugins/approved-requirements'
-import { pluginManifestSchema } from '../../shared/plugins/plugin-manifest'
+import { APPROVED_REQUIREMENT_LIMITS } from '../../shared/plugins/approved-requirements'
 import { createRequirementTrackingHost } from '../fork-heimdall-objective/requirement-tracking-test-host'
+import {
+  approvedRequirementsReader,
+  FOLDER,
+  MAIN_WORKTREE,
+  PLUGIN
+} from './approved-requirements-reader.test-fixture'
 import type {
   ApprovedRequirementsPort,
   EnrolledObjective,
   ObjectiveApproval
 } from './plugin-approved-requirements'
 import { approvedRequirementsOwner } from './plugin-approved-requirements-owner'
-import { authorizeSource } from './plugin-source-identity'
-import { PluginWorkflows } from './plugin-workflows'
 import {
+  approvedPromptOnce,
   approvedUndoTurn,
   portOf,
+  PROMPT_ONCE_FIXTURES,
   UNDO_TURN_FIXTURES
-} from './undo-turn-approved-scope.test-fixture'
+} from './approved-scope.test-fixture'
 
 vi.mock('electron', () => ({}))
 
-const PLUGIN = 'lab.explorer'
-const PROJECT = 'project:service'
-const FOLDER = 'folder:notes'
-const MAIN = 'worktree:repo::/src/main'
+const MAIN = `worktree:${MAIN_WORKTREE}`
 const cleanups: (() => unknown)[] = []
 const temporaryDirectories: string[] = []
 
@@ -44,95 +41,8 @@ afterEach(async () => {
   )
 })
 
-/** The `project:service` project and a folder workspace, as one plugin with both grants sees them. */
-async function requirementsReader(port: ApprovedRequirementsPort | undefined) {
-  const directory = await mkdtemp(join(tmpdir(), 'quirky-approved-requirements-'))
-  temporaryDirectories.push(directory)
-  const plugin = authorizeSource(
-    {
-      pluginKey: PLUGIN,
-      rootDir: '/plugin',
-      isDev: false,
-      contentHash: 'a'.repeat(64),
-      consentFingerprint: 'c'.repeat(64),
-      generation: 'gen-1',
-      manifest: pluginManifestSchema.parse({
-        manifestVersion: 1,
-        pluginApi: 2,
-        publisher: 'lab',
-        id: 'explorer',
-        name: 'Explorer',
-        version: '1.0.0',
-        main: 'worker.mjs',
-        engines: { quirky: '>=1.0.0' },
-        requires: { commands: 1, projects: 1, invocation: 1, approvedRequirements: 1 },
-        capabilities: [{ kind: 'projects:read' }, { kind: 'approvedRequirements:read' }],
-        contributes: { commands: [{ id: 'show', title: 'Show', internal: true }] }
-      })
-    },
-    'installed',
-    { projectGrants: { [PLUGIN]: [PROJECT, FOLDER] } }
-  )
-  if ('error' in plugin) {
-    throw new Error(plugin.error)
-  }
-  const catalog = {
-    projects: [
-      { id: 'service', displayName: 'Service', sourceRepoIds: ['repo'] },
-      { id: 'other', displayName: 'Other', sourceRepoIds: ['elsewhere'] }
-    ],
-    repos: [
-      { id: 'repo', projectGroupId: null },
-      { id: 'elsewhere', projectGroupId: null }
-    ],
-    worktrees: [
-      { id: 'repo::/src/main', repoId: 'repo', projectId: 'service' },
-      { id: 'elsewhere::/src/other', repoId: 'elsewhere', projectId: 'other' }
-    ],
-    folders: [{ id: 'notes', name: 'Notes', projectGroupId: null }],
-    groups: []
-  }
-  const grants: Record<string, string[]> = { [PLUGIN]: [PROJECT, FOLDER] }
-  const workflows = new PluginWorkflows(
-    join(directory, 'profile'),
-    undefined,
-    async () => undefined,
-    () => true,
-    async () => {},
-    async () => structuredClone(catalog),
-    undefined,
-    undefined,
-    undefined,
-    undefined,
-    undefined,
-    undefined,
-    undefined,
-    { projectGrants: () => grants, approvedRequirements: port }
-  )
-  cleanups.push(() => workflows.close())
-  workflows.reconcile([plugin])
-  const call = workflows.bind(plugin)
-  const list = async (more: Record<string, unknown> = {}) =>
-    approvedRequirementsListResult.parse(
-      await call('approvedRequirements.list', { projectKey: PROJECT, ...more })
-    )
-  const read = async (objectiveId: string, more: Record<string, unknown> = {}) =>
-    approvedRequirementsReadResult.parse(
-      await call('approvedRequirements.read', { projectKey: PROJECT, objectiveId, ...more })
-    )
-  return {
-    catalog,
-    grants,
-    list,
-    read,
-    listed: async (more?: Record<string, unknown>) => {
-      const answer = await list(more)
-      return answer.state === 'ok'
-        ? answer.objectives.map(({ objectiveId, workspaceId }) => [objectiveId, workspaceId])
-        : answer.state
-    }
-  }
-}
+const requirementsReader = (port: ApprovedRequirementsPort | undefined) =>
+  approvedRequirementsReader(port, { cleanups, temporaryDirectories })
 
 const digest = (letter: string) => letter.repeat(64)
 
@@ -170,6 +80,10 @@ function revisionOf(revision: number, texts: string[]): RequirementRevision {
   }
 }
 
+const unread = async () => {
+  throw new Error('Nothing was reviewed, so no file is needed')
+}
+
 /** An objective whose approved revisions a test sets itself, for what a real one makes awkward. */
 function objective(
   objectiveId: string,
@@ -199,6 +113,7 @@ function objective(
     approval,
     revision: (wanted) =>
       revisions.find(({ revision }) => revision === (wanted ?? revisions.at(-1)?.revision)) ?? null,
+    verification: { hasReviews: () => false, readFiles: unread, judge: () => null },
     ...more
   }
 }
@@ -208,21 +123,27 @@ const portWith = (...objectives: EnrolledObjective[]): ApprovedRequirementsPort 
 })
 
 describe('approved requirements from a real objective', () => {
-  it('writes the approved scope that the Code Intelligence tests read', async () => {
-    const host = await approvedUndoTurn(temporaryDirectories)
-    cleanups.push(() => host.close())
-    const reader = await requirementsReader(portOf(host, { worktreeId: 'repo::/src/main' }))
-    const scope = {
-      list: await reader.list(),
-      revisions: await Promise.all(
-        [1, 2, 3].map((revision) => reader.read(host.watcherId, { revision }))
+  it.each([
+    { approved: approvedUndoTurn, folder: UNDO_TURN_FIXTURES, revisions: [1, 2, 3] },
+    { approved: approvedPromptOnce, folder: PROMPT_ONCE_FIXTURES, revisions: [1] }
+  ])(
+    'writes the approved scope that the Code Intelligence tests read ($approved.name)',
+    async ({ approved, folder, revisions }) => {
+      const host = await approved(temporaryDirectories)
+      cleanups.push(() => host.close())
+      const reader = await requirementsReader(portOf(host, { worktreeId: MAIN_WORKTREE }))
+      const scope = {
+        list: await reader.list(),
+        revisions: await Promise.all(
+          revisions.map((revision) => reader.read(host.watcherId, { revision }))
+        )
+      }
+
+      await expect(`${JSON.stringify(scope, null, 2)}\n`).toMatchFileSnapshot(
+        join(folder, 'approved-scope.json')
       )
     }
-
-    await expect(`${JSON.stringify(scope, null, 2)}\n`).toMatchFileSnapshot(
-      join(UNDO_TURN_FIXTURES, 'approved-scope.json')
-    )
-  })
+  )
 
   it('never shows what a pending proposal says, and tells apart what is not approved', async () => {
     const host = await createRequirementTrackingHost({
@@ -235,7 +156,7 @@ describe('approved requirements from a real objective', () => {
       temporaryDirectories
     })
     cleanups.push(() => host.close())
-    const reader = await requirementsReader(portOf(host, { worktreeId: 'repo::/src/main' }))
+    const reader = await requirementsReader(portOf(host, { worktreeId: MAIN_WORKTREE }))
     const read = () => reader.read(host.watcherId)
 
     expect(await read()).toMatchObject({
@@ -282,7 +203,7 @@ describe('approved requirements from a real objective', () => {
     cleanups.push(() => host.close())
     const [damaged] = (await portOf(host, {
       watcherId: 'damaged',
-      worktreeId: 'repo::/src/main',
+      worktreeId: MAIN_WORKTREE,
       kindPayload: '{"objectiveText":'
     }).objectives())!
     const reader = await requirementsReader(portWith(damaged!, objective('plain')))
@@ -300,9 +221,10 @@ describe('approved requirements from a real objective', () => {
     const stopped = await requirementsReader(
       approvedRequirementsOwner({
         watchers: async () => [],
-        requirements: () => {
+        objectiveStore: () => {
           throw new Error('Heimdall objective store is unavailable on this runtime')
-        }
+        },
+        resolveTarget: unread
       })
     )
     expect(await stopped.list()).toEqual({ state: 'unavailable' })

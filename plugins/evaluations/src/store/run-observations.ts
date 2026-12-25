@@ -8,7 +8,6 @@ import {
   type ProviderStage
 } from '../pipeline-run-client'
 import { OUTCOME_TABLES } from '../outcomes/outcome-ledger'
-import { deleteWorkEvidence } from '../work-evidence/work-evidence-store'
 import type { EvaluationsDb } from './evaluations-db'
 
 const flag = z.number().transform((value) => value === 1)
@@ -128,10 +127,12 @@ export function stageMayBeTruncated(stage: ProviderStage): boolean {
 }
 
 /** v1 names who settled a decision but not whether that was a person or a coordinator agent. */
-export function countInterventions(stages: readonly ProviderStage[]): number {
+export function interventionsIn(
+  stages: readonly ProviderStage[]
+): ProviderStage['decisions'][number][] {
   return stages
     .flatMap((stage) => stage.decisions)
-    .filter((decision) => decision.state === 'settled' && decision.by !== 'system').length
+    .filter((decision) => decision.state === 'settled' && decision.by !== 'system')
 }
 
 export class ObservationPaused extends Error {}
@@ -176,7 +177,6 @@ export class RunObservations {
       ]) {
         this.store.db.prepare(`DELETE FROM ${table} WHERE project_key = ?`).run(projectKey)
       }
-      deleteWorkEvidence(this.store, projectKey)
       this.store.db
         .prepare('INSERT INTO project_observation(project_key, observing) VALUES (?, 0)')
         .run(projectKey)
@@ -337,7 +337,7 @@ export class RunObservations {
             run.revision,
             run.revision,
             detail.truncated || stages.some(stageMayBeTruncated) ? 1 : 0,
-            countInterventions(stages),
+            interventionsIn(stages).length,
             projectKey,
             run.runId
           )

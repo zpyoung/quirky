@@ -5,19 +5,15 @@ on:
     types: [opened, synchronize, reopened, ready_for_review, converted_to_draft]
     paths:
       - '.github/workflows/pi-bolt-compatibility.yml'
+      - 'config/scripts/benchmark-sample-summary.mjs'
       - 'config/scripts/harness-benchmark/baseline-export-v1.ts'
       - 'config/scripts/harness-benchmark/export-work-evidence.mjs'
       - 'config/scripts/harness-benchmark/fixtures/pipeline-exercise/baseline.json'
       - 'config/scripts/harness-benchmark/json-file.mjs'
       - 'config/scripts/pi-bolt-probe/**'
       - 'config/scripts/trajectdb-release.mjs'
-      - 'plugins/evaluations/src/contracts/**'
-      - 'plugins/evaluations/src/dataset/dataset-commands.ts'
-      - 'plugins/evaluations/src/evidence/canonical-digest.ts'
-      - 'plugins/evaluations/src/outcomes/**'
-      - 'plugins/evaluations/src/pipeline-run-client.ts'
-      - 'plugins/evaluations/src/store/**'
-      - 'plugins/evaluations/src/work-evidence/**'
+      - 'plugins/code-intelligence/**'
+      - 'plugins/evaluations/src/**'
       - 'plugins/issues/quirky-plugin.json'
       - 'plugins/pi-bolt/quirky-plugin.json'
       - 'plugins/pi-bolt/src/extension/**'
@@ -37,27 +33,23 @@ on:
       - 'src/main/native-chat/checkpoints/**'
       - 'src/main/native-chat/evidence-cards/**'
       - 'src/main/native-chat/harness-switch/**'
+      - 'src/main/native-chat/project-knowledge/**'
       - 'src/main/native-chat/turn-review/**'
       - 'src/main/pi/harness-bridge/**'
       - 'src/main/pi/rpc-*.ts'
-      - 'src/main/plugins/contained-source-file.ts'
-      - 'src/main/plugins/plugin-agent-registration.ts'
-      - 'src/main/plugins/plugin-approval*.ts'
-      - 'src/main/plugins/plugin-avatar-actions.ts'
-      - 'src/main/plugins/plugin-command-invocation.ts'
-      - 'src/main/plugins/plugin-discovery.ts'
-      - 'src/main/plugins/plugin-harness-capabilities.ts'
-      - 'src/main/plugins/plugin-language-navigation.ts'
-      - 'src/main/plugins/plugin-project-scopes.ts'
-      - 'src/main/plugins/plugin-work-evidence*.ts'
+      - 'src/main/plugins/**'
       - 'src/main/runtime/agent-session-record-founding.ts'
       - 'src/main/runtime/structured-agent-declared-*.ts'
+      - 'src/main/runtime/workspaces/workspace-knowledge-project.ts'
       - 'src/main/trace-observation/**'
       - 'src/main/trajectory-capture/**'
       - 'src/main/trajectory-store/**'
+      - 'src/packages/plugin-sdk/change-impact.d.ts'
       - 'src/packages/plugin-sdk/check-results.*'
       - 'src/packages/plugin-sdk/harness-bridge.*'
       - 'src/packages/plugin-sdk/language-tools.d.ts'
+      - 'src/packages/plugin-sdk/ownership.*'
+      - 'src/packages/plugin-sdk/project-knowledge.d.ts'
       - 'src/packages/plugin-sdk/trajectory*'
       - 'src/packages/plugin-sdk/work-evidence*'
       - 'src/shared/agent-trajectory/adapter-conformance.ts'
@@ -67,9 +59,9 @@ on:
       - 'src/shared/harness-bridge/**'
       - 'src/shared/native-chat-review.ts'
       - 'src/shared/pi-bolt-harness-compatibility.ts'
-      - 'src/shared/plugins/plugin-a*.ts'
-      - 'src/shared/plugins/plugin-manifest*.ts'
-      - 'src/shared/plugins/work-evidence.ts'
+      - 'src/shared/plugins/**'
+      - 'src/shared/project-knowledge/**'
+      - 'src/shared/retry-after-header.ts'
       - 'src/shared/trace-cost.ts'
       - 'src/shared/trace-observation.ts'
       - 'src/shared/trajectdb-release.json'
@@ -77,6 +69,10 @@ on:
       - 'src/shared/turn-undo*.ts'
       - 'src/shared/verification-checklist.ts'
       - 'src/shared/view-spec/**'
+      - '!plugins/evaluations/src/**/*.test.ts'
+      - '!plugins/evaluations/src/ui/**'
+      - '!src/main/plugins/**/*.test.ts'
+      - '!src/shared/plugins/**/*.test.ts'
   workflow_dispatch:
     inputs:
       platform:
@@ -98,7 +94,7 @@ jobs:
     if: github.event_name != 'pull_request' || github.event.pull_request.draft != true
     name: Pi-Bolt ${{ matrix.version }} on ${{ inputs.platform || 'linux-x64' }}
     runs-on: ${{ inputs.platform == 'darwin-arm64' && 'macos-15' || 'ubuntu-latest' }}
-    timeout-minutes: 15
+    timeout-minutes: 25
     strategy:
       fail-fast: false
       matrix:
@@ -203,6 +199,33 @@ jobs:
           node config/scripts/pi-bolt-probe/measure-shorter-output.mjs \
             "$RUNNER_TEMP/pi-bolt/pi-bolt-$PLATFORM/pi" \
             --save "$RUNNER_TEMP/pi-bolt-report/shorter-output" | tee -a "$RUNNER_TEMP/summary.txt"
+      - name: Follow changes and calls with the Code Intelligence plugin, and without it
+        if: ${{ !cancelled() }}
+        run: |
+          set -o pipefail
+          node config/scripts/pi-bolt-probe/run-change-impact-checks.mjs \
+            "$RUNNER_TEMP/pi-bolt/pi-bolt-$PLATFORM/pi" | tee -a "$RUNNER_TEMP/summary.txt"
+      - name: Measure what an impact answer takes beside a scan of the source
+        if: ${{ !cancelled() }}
+        run: |
+          set -o pipefail
+          node config/scripts/pi-bolt-probe/measure-change-impact.mjs \
+            "$RUNNER_TEMP/pi-bolt/pi-bolt-$PLATFORM/pi" \
+            --save "$RUNNER_TEMP/pi-bolt-report/change-impact" | tee -a "$RUNNER_TEMP/summary.txt"
+      - name: Measure what project knowledge does to a prompt cache
+        if: ${{ !cancelled() }}
+        run: |
+          set -o pipefail
+          node config/scripts/pi-bolt-probe/measure-project-knowledge.mjs \
+            "$RUNNER_TEMP/pi-bolt/pi-bolt-$PLATFORM/pi" \
+            --save "$RUNNER_TEMP/pi-bolt-report/project-knowledge" | tee -a "$RUNNER_TEMP/summary.txt"
+      - name: Compare cards with prose on the same tasks, with a scripted agent
+        if: ${{ !cancelled() }}
+        run: |
+          set -o pipefail
+          node config/scripts/pi-bolt-probe/compare-cards-with-prose.mjs \
+            "$RUNNER_TEMP/pi-bolt/pi-bolt-$PLATFORM/pi" --expect \
+            --save "$RUNNER_TEMP/pi-bolt-report/card-comparison" | tee -a "$RUNNER_TEMP/summary.txt"
       - name: Show the result of every check
         if: ${{ !cancelled() }}
         run: |

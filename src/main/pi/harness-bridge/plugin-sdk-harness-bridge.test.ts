@@ -22,8 +22,10 @@ import type {
 import type { EDIT_VERSIONS_CONTRACT } from '../../../shared/harness-bridge/edit-versions-contract'
 import type { LANGUAGE_TOOLS_CONTRACT } from '../../../shared/harness-bridge/language-tools-contract'
 import type { SHORTER_OUTPUT_CONTRACT } from '../../../shared/harness-bridge/shorter-output-contract'
+import type { PROJECT_KNOWLEDGE_CONTRACT } from '../../../shared/harness-bridge/project-knowledge-contract'
 import type { TOOL_SELECTION_CONTRACT } from '../../../shared/harness-bridge/tool-selection-contract'
 import type { TRAJECTORY_CONTRACT } from '../../../shared/harness-bridge/trajectory-module-contract'
+import type { HarnessModuleSettings } from '../../../shared/harness-bridge/card-mode'
 import {
   createTrackedJournalOpener,
   openTestJournalHostDatabase
@@ -60,6 +62,7 @@ afterEach(async () => {
 
 type PiTool = {
   name: string
+  description?: string
   execute?(
     toolCallId: string,
     params: unknown,
@@ -81,8 +84,11 @@ class Pi {
   }
 
   readonly registerTool = (tool: PiTool): void => {
+    // One that is there already is replaced, and stays as active as it was.
+    if (!this.tools.has(tool.name)) {
+      this.active.push(tool.name)
+    }
     this.tools.set(tool.name, tool)
-    this.active.push(tool.name)
   }
   readonly getAllTools = () => [...this.tools.values()]
   readonly getActiveTools = () => [...this.active]
@@ -90,14 +96,14 @@ class Pi {
     this.active = names
   }
 
-  readonly messages: Record<string, unknown>[] = []
+  readonly branch: Record<string, unknown>[] = []
   private readonly context = {
     cwd: '/work',
     model: { contextWindow: 1000 },
     getContextUsage: () => ({ tokens: 12.4 }),
     sessionManager: {
       getSessionFile: () => SESSION_FILE,
-      getBranch: () => this.messages.map((message) => ({ type: 'message', message }))
+      getBranch: () => this.branch
     },
     ui: { setStatus: (key: string, text?: string) => this.statuses.set(key, text) }
   }
@@ -123,6 +129,7 @@ class Pi {
 async function openHost(modules = ['run-summary']) {
   let database = openTestJournalHostDatabase(stateDirectory)
   const on = new Set(modules)
+  const settings: HarnessModuleSettings = { present: { cards: 'on-request' } }
   const journal = await journals.open({
     identity: {
       sessionId: 'chat-1',
@@ -139,6 +146,7 @@ async function openHost(modules = ['run-summary']) {
   const bridge = new HarnessBridge({
     scope: { host: 'local', workspace: 'folder-1', session: 'chat-1', generation: 'process-1' },
     enabled: () => on,
+    settings: () => structuredClone(settings),
     modules: [runSummary, present],
     records,
     views: () => ({
@@ -148,7 +156,12 @@ async function openHost(modules = ['run-summary']) {
         record: () => null,
         journal: async () => journal
       }),
-      cards: { show: async () => null, find: async () => null, accessChanged: () => {} }
+      cards: {
+        show: async () => null,
+        find: async () => null,
+        beside: (_call, show) => show([]),
+        accessChanged: () => {}
+      }
     }),
     verifyExtension: () => true,
     onRefused: () => {},
@@ -167,6 +180,7 @@ async function openHost(modules = ['run-summary']) {
   return {
     bridge,
     on,
+    settings,
     shown: () => journal.snapshot().items.map(({ body }) => body.kind),
     stored: () => records.eventPayloads('chat-1', 'run-summary', 'run-finished'),
     unconfirmed: () => records.unconfirmedCommands('chat-1'),
@@ -203,7 +217,9 @@ function loadTool(pi = new Pi(), isUseful?: () => boolean) {
       onNameTaken: nameTaken,
       ...(isUseful ? { isUseful, isOptional: true } : {}),
       execute: async (report, { toolCallId, earlierCalls }) => ({
-        text: `after ${earlierCalls().length} earlier`,
+        text: earlierCalls()
+          .map(({ toolCallId: id, isInContext }) => (isInContext ? id : `${id} compacted`))
+          .join(', '),
         details: await bridge.request('publish', { callId: toolCallId, report })
       })
     })
@@ -476,20 +492,35 @@ it('gives the model a tool before its first run, whose report shows once per cal
   expect(host.shown()).toEqual(['message', 'visual'])
 })
 
-it('tells a tool which of its calls came before', async () => {
+it('tells a tool which of its calls came before, and which of those a compaction dropped', async () => {
   const host = await openHost(['present'])
   const { pi } = await loadTool()
   await pi.emit('before_agent_start')
-  const toolCall = (id: string, name = 'present') => ({ type: 'toolCall', id, name, arguments: {} })
-  pi.messages.push(
-    { role: 'user', content: 'Show it' },
-    { role: 'assistant', content: [toolCall('call-1'), toolCall('call-2', 'bash')] },
-    { role: 'toolResult', toolCallId: 'call-1', details: {} },
-    { role: 'assistant', content: [toolCall('call-3')] }
+  const message = (role: string, content: unknown) => ({
+    type: 'message',
+    id: `entry-${pi.branch.length + 1}`,
+    message: { role, content }
+  })
+  const calls = (...ids: string[]) =>
+    message(
+      'assistant',
+      ids.map((id) => ({ type: 'toolCall', id, name: id.split('-')[0], arguments: {} }))
+    )
+  const earlierThan = async (id: string) => {
+    pi.branch.push(calls(id))
+    host.bridge.toolStarted(id)
+    const { content } = await pi.call('present', id, SAMPLE)
+    return content[0]?.text
+  }
+  pi.branch.push(message('user', 'Show it'))
+  pi.branch.push(calls('present-1', 'bash-1'))
+  expect(await earlierThan('present-2')).toBe('present-1')
+  pi.branch.push({ type: 'compaction', id: 'entry-4', firstKeptEntryId: 'entry-3' })
+  expect(await earlierThan('present-3')).toBe('present-1 compacted, present-2')
+  pi.branch.push({ type: 'compaction', id: 'entry-6', firstKeptEntryId: 'gone' })
+  expect(await earlierThan('present-4')).toBe(
+    'present-1 compacted, present-2 compacted, present-3 compacted'
   )
-  host.bridge.toolStarted('call-3')
-  const { content } = await pi.call('present', 'call-3', SAMPLE)
-  expect(content).toMatchObject([{ text: 'after 1 earlier' }])
 })
 
 it('leaves the name to a tool that is there when the first run starts', async () => {
@@ -537,6 +568,79 @@ it('gives the model a tool only from a run that starts while it is useful', asyn
   useful = false
   await pi.emit('before_agent_start')
   expect(pi.getActiveTools()).toEqual([])
+})
+
+it('names the tool that asks a plugin’s tool, while the model has it', async () => {
+  await openHost(['present'])
+  let useful = false
+  const covering: (string | null)[] = []
+  const start = (bridge: HarnessModuleBridge<'present'>): void => {
+    bridge.offerTool({
+      name: 'present',
+      label: 'Present',
+      description: 'Shows a report.',
+      parameters: { type: 'object' },
+      covers: ['quirky__reports__show'],
+      isUseful: () => useful,
+      onNameTaken: () => {},
+      execute: async () => ({ text: '', details: null })
+    })
+    bridge.on('agent_settled', () => {
+      covering.push(...['quirky__reports__show', 'present'].map(bridge.coveringTool))
+    })
+  }
+  const pi = new Pi()
+  await open(pi, harnessExtension([defineHarnessModule({ id: 'present', start })]))
+  for (useful of [false, true]) {
+    await pi.emit('before_agent_start')
+    await pi.emit('agent_settled')
+  }
+  expect(covering).toEqual([null, null, 'present', null])
+  expect(Object.keys(pi.getAllTools()[0] ?? {})).not.toContain('covers')
+})
+
+it('follows how the person sets a module, in what its tool says and in whether a task may hold it back', async () => {
+  const host = await openHost(['present'])
+  const pi = new Pi()
+  const connected = vi.fn()
+  let optional = (): string[] => []
+  const start = (bridge: HarnessModuleBridge<'present'>): void => {
+    const mode = () => bridge.settings()?.cards ?? 'unset'
+    optional = () => bridge.optionalTools()
+    expect(mode()).toBe('unset')
+    bridge.onConnected(connected)
+    bridge.offerTool({
+      name: 'present',
+      label: 'Present',
+      description: () => `Reports are ${mode()}.`,
+      parameters: { type: 'object' },
+      isUseful: () => mode() !== 'text',
+      isOptional: () => mode() === 'on-request',
+      onNameTaken: () => {},
+      execute: async () => ({ text: 'shown', details: null })
+    })
+  }
+  const set = (cards: HarnessModuleSettings['present']['cards']): void => {
+    host.settings.present.cards = cards
+    host.bridge.modulesChanged()
+  }
+  const described = () => pi.getAllTools().map(({ description }) => description)
+  await open(pi, harnessExtension([defineHarnessModule({ id: 'present', start })]))
+  await pi.emit('before_agent_start')
+  expect([described(), optional()]).toEqual([['Reports are on-request.'], ['present']])
+
+  set('automatic')
+  await vi.waitFor(() => expect(described()).toEqual(['Reports are automatic.']))
+  expect([pi.getActiveTools(), optional()]).toEqual([['present'], []])
+
+  set('text')
+  await vi.waitFor(() => expect(pi.getActiveTools()).toEqual([]))
+  set('on-request')
+  await vi.waitFor(() => expect(described()).toEqual(['Reports are on-request.']))
+  await pi.emit('before_agent_start')
+  expect(pi.getActiveTools()).toEqual(['present'])
+  // Its module was never off, so nothing told it that it is connected again.
+  expect(connected).toHaveBeenCalledOnce()
 })
 
 it('keeps the tool as its module is when Pi goes back to where it wasn’t', async () => {
@@ -702,6 +806,27 @@ it('describes the same messages as the host’s contract', () => {
   >()
   expectTypeOf<SdkShorter['events']['request-shortened']>().toEqualTypeOf<
     z.infer<HostShorter['events']['request-shortened']>
+  >()
+
+  type SdkKnowledge = HarnessModuleMessages['project-knowledge']
+  type HostKnowledge = typeof PROJECT_KNOWLEDGE_CONTRACT
+  expectTypeOf<SdkKnowledge['requests']['propose']['params']>().toExtend<
+    z.input<HostKnowledge['requests']['propose']['params']>
+  >()
+  expectTypeOf<SdkKnowledge['requests']['propose']['result']>().toEqualTypeOf<
+    z.infer<HostKnowledge['requests']['propose']['result']>
+  >()
+  expectTypeOf<SdkKnowledge['requests']['report-conflict']['params']>().toEqualTypeOf<
+    z.infer<HostKnowledge['requests']['report-conflict']['params']>
+  >()
+  expectTypeOf<SdkKnowledge['requests']['report-conflict']['result']>().toEqualTypeOf<
+    z.infer<HostKnowledge['requests']['report-conflict']['result']>
+  >()
+  expectTypeOf<SdkKnowledge['commands']['show-waiting']['params']>().toEqualTypeOf<
+    z.infer<HostKnowledge['commands']['show-waiting']['params']>
+  >()
+  expectTypeOf<SdkKnowledge['events']['focus']>().toEqualTypeOf<
+    z.infer<HostKnowledge['events']['focus']>
   >()
 })
 

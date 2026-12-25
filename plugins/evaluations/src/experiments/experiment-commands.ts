@@ -3,7 +3,7 @@ import type { Context } from '@quirky/plugin-sdk'
 import { z } from 'zod'
 import { DatasetProblem } from '../dataset/case-store'
 import { answer, isEvaluator, uploads, type WithProjectDb } from '../dataset/dataset-commands'
-import { decisionReason, type Actor } from '../evidence/evidence-records'
+import { decisionReason } from '../evidence/evidence-records'
 import { ownerActor } from '../evidence/owner-actor'
 import { frontierIdOf } from '../search/frontier-publishing'
 import type { StateKey } from '../records/evaluation-records'
@@ -15,10 +15,17 @@ import {
   openAttemptFolders,
   openFolderCount,
   openFolders,
-  takeResult
+  plannedWork,
+  spentWithoutResult
 } from './attempt-folders'
 import {
-  attemptStatementSchema,
+  attemptResultsSchema,
+  shownFolders,
+  takeResults,
+  taskText,
+  textPart
+} from './attempt-folder-pages'
+import {
   loadRecorded,
   recordedKey,
   RECORDED_EXPERIMENT,
@@ -36,15 +43,14 @@ import { parseRecordedPlan, recordedArms } from './recorded-plan'
 import { buildTrialSchedule } from './trial-schedule'
 
 const LIST_LIMIT = 50
-const TASK_SHOWN = 600
-// Panel messages are capped at 64 KiB, and a character can take several bytes.
-const TEXT_PART = 12_000
 /** The host ends a command after 30 seconds, and one folder can take most of the rest. */
-const COMMAND_MS = 12_000
+export const COMMAND_MS = 12_000
 
 const projectKey = z.string().min(1)
 const experimentId = z.string().min(1).max(128)
 const workspaceId = z.string().min(1).max(128)
+/** What a person says was spent in a folder without a result. Null is unknown. */
+export const spentInFolder = z.number().int().nonnegative().nullable().default(null)
 
 const readInput = z.discriminatedUnion('view', [
   z.strictObject({ projectKey, view: z.literal('list') }),
@@ -75,11 +81,15 @@ const actInput = z.discriminatedUnion('action', [
     projectKey,
     action: z.literal('take-results'),
     experimentId,
-    results: z.array(attemptStatementSchema.extend({ workspaceId })).min(1).max(10)
+    results: attemptResultsSchema
   }),
-  z.strictObject({ projectKey, action: z.literal('close-folder'), workspaceId })
+  z.strictObject({
+    projectKey,
+    action: z.literal('close-folder'),
+    workspaceId,
+    spentMicros: spentInFolder
+  })
 ])
-type Action = z.infer<typeof actInput>
 
 function counts({ records, projectKey: project }: RecordedStore) {
   return {
@@ -158,54 +168,27 @@ async function readExperiment(store: RecordedStore, wanted: string) {
         : null,
     results: resultsOf(store, wanted),
     scoresWhatIsThere: value.scoresWhatIsThere,
-    foldersElsewhere: all - experiment.folders
+    foldersElsewhere: all - experiment.folders,
+    spentWithoutResult: spentWithoutResult(store, wanted)
   }
 }
 
-/** What someone needs to do the work, and nothing that says what the case is about. */
 function taskOf(store: RecordedStore, wanted: string): string {
-  const { experimentId: owner, taskId } = folderOf(store, wanted)
-  const { approval } = loadRecorded(store, owner).value
-  const inputs = store.datasets.experiments
-    .evaluatorTasks(approval?.datasetExperimentId ?? '')
-    .find((item) => item.taskId === taskId)?.body?.participant
-  if (!inputs) {
-    throw new DatasetProblem('case_withdrawn')
-  }
-  const { requirements, environment } = inputs
-  const runtime =
-    environment.runtime === 'node' && environment.minimumMajor
-      ? `Node.js ${environment.minimumMajor}+`
-      : null
-  return [requirements, runtime, environment.notes].filter((part) => part !== null).join('\n\n')
+  const folder = folderOf(store, wanted)
+  const { approval } = loadRecorded(store, folder.experimentId).value
+  return taskText(store, approval?.datasetExperimentId ?? '', folder)
 }
 
 function readFolders(store: RecordedStore, wanted: string) {
   const { value } = loadRecorded(store, wanted)
   const plan = attemptPlan(store, wanted)
-  const schedule = plan ? buildTrialSchedule(plan.run.frozen) : []
   return {
     experiment: describe(store, wanted),
     arms: recordedArms(value.file).map(({ id, name, setup }) => ({ id, name, setup })),
     asksForRepairs: value.file.baseline.strategy !== null,
     environment: value.file.environment,
     providers: value.file.providers,
-    // A crash left the others half made, and the next pass deletes them with whatever is in them.
-    folders: openFolders(store, wanted)
-      .filter(({ phase }) => phase === 'open')
-      .map((folder) => {
-        const task = taskOf(store, folder.workspaceId)
-        return {
-          workspaceId: folder.workspaceId,
-          path: folder.path,
-          phase: folder.phase,
-          arm: folder.arm,
-          number: schedule.findIndex(({ operationId }) => operationId === folder.operationId) + 1,
-          task: task.slice(0, TASK_SHOWN),
-          isWholeTask: task.length <= TASK_SHOWN
-        }
-      })
-      .sort((left, right) => left.number - right.number)
+    folders: plan ? shownFolders(store, plannedWork(plan), openFolders(store, wanted)) : []
   }
 }
 
@@ -245,14 +228,8 @@ export async function readExperiments(
           return readExperiment(store, input.experimentId)
         case 'folders':
           return readFolders(store, input.experimentId)
-        case 'task': {
-          const text = taskOf(store, input.workspaceId)
-          const end = input.offset + TEXT_PART
-          return {
-            text: text.slice(input.offset, end),
-            nextOffset: end < text.length ? end : null
-          }
-        }
+        case 'task':
+          return textPart(taskOf(store, input.workspaceId), input.offset)
       }
     })
   )
@@ -297,25 +274,6 @@ function cancel(store: RecordedStore, wanted: string): void {
   })
 }
 
-/** One refusal doesn't keep the others from being saved. */
-async function takeResults(
-  store: RecordedStore,
-  { experimentId: wanted, results }: Extract<Action, { action: 'take-results' }>,
-  by: Actor
-) {
-  const refused: { workspaceId: string; problem: string; detail: string | null }[] = []
-  for (const { workspaceId: folder, ...statement } of results) {
-    const taken = await answer(async () => {
-      await takeResult(store, folder, statement, by)
-      return {}
-    })
-    if ('problem' in taken) {
-      refused.push({ workspaceId: folder, ...taken })
-    }
-  }
-  return { experimentId: wanted, taken: results.length - refused.length, refused }
-}
-
 export async function changeExperiments(
   context: Context,
   rawInput: unknown,
@@ -354,9 +312,12 @@ export async function changeExperiments(
             opened: await openAttemptFolders(store, input.experimentId, deadline)
           }
         case 'take-results':
-          return takeResults(store, input, by)
+          return {
+            experimentId: input.experimentId,
+            ...(await takeResults(store, input.results, by))
+          }
         case 'close-folder':
-          await closeFolder(store, input.workspaceId)
+          await closeFolder(store, input.workspaceId, input.spentMicros)
           return { experimentId: folderOf(store, input.workspaceId).experimentId }
         case 'score-available':
           scoreAvailable(store, input.experimentId)

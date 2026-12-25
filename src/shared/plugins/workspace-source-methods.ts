@@ -45,6 +45,7 @@ import {
   projectActivityReadParams,
   projectActivitySessionsResult
 } from './project-activity'
+import { requirementVerdictsParams, requirementVerdictsResult } from './requirement-verdicts'
 import {
   sourceCiteParams,
   sourceCiteResult,
@@ -231,6 +232,13 @@ export const workspaceSourceMethods = [
     false,
     approvedRequirementsReadParams,
     approvedRequirementsReadResult
+  ),
+  hostMethod(
+    'approvedRequirements.verdicts',
+    'approvedRequirements:read',
+    false,
+    requirementVerdictsParams,
+    requirementVerdictsResult
   ),
   hostMethod(
     'workEvidence.list',

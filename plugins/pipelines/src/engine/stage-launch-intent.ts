@@ -53,6 +53,12 @@ const stageLaunchIntent = z.object({
   relaunchOf: z.string().nullable(),
   /** Its replay record; the sent request doesn't carry it. */
   attemptKey: z.string().optional(),
+  /** The exact copies in its text, whose owners are asked again before a repeat. */
+  copies: z
+    .array(
+      z.object({ provider: z.string(), id: z.string(), revision: z.string(), digest: z.string() })
+    )
+    .optional(),
   request: scopeStartWorkerParams.omit({ leaseId: true, token: true })
 })
 
@@ -133,6 +139,17 @@ export function unresolvedStageLaunch(
   return readableLaunch(row)
 }
 
+/** The stage's newest answered launch, if it was refused. One that started since outdates a refusal. */
+export function lastRefusedLaunch(
+  runs: PipelineRunStore,
+  run: PipelineRunRecord,
+  stageId: string
+): StoredEffect | null {
+  const key = { runId: run.runId, stageId }
+  const last = runs.findStageEffect(run.projectKey, STAGE_LAUNCH, key, ['failed', 'succeeded'])
+  return last?.status === 'failed' ? last : null
+}
+
 /** What a given-up start asked for, while that can still be asked again and has no answer. */
 export function givenUpIntent(
   runs: PipelineRunStore,
@@ -162,10 +179,14 @@ export function startHoldingNextAgent(
 
 /** Whether an agent this run asked for may be at work, although nobody heard that it started. */
 export function mayHaveUnheardAgent(runs: PipelineRunStore, run: PipelineRunRecord): boolean {
-  const { status, currentStageId } = run
+  const { status, currentStageId, projectKey } = run
   return status === 'running'
     ? (currentStageId !== null && unresolvedStageLaunch(runs, run, currentStageId) !== null) ||
-        startHoldingNextAgent(runs, run) !== null
+        // erasing what a given-up start asked for says nothing about its agent.
+        Object.values(run.stages).some(
+          ({ givenUpStart: start }) =>
+            start && isUnresolvedLaunch(runs.readEffect(projectKey, start.launch, STAGE_LAUNCH))
+        )
     : run.definition.stages.some(({ id }) => unresolvedStageLaunch(runs, run, id) !== null)
 }
 

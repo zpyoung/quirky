@@ -19,8 +19,10 @@ import { SshHostNotServedError } from '../providers/ssh-host-not-served-error'
 import type { QuirkyRuntimeService } from '../runtime/quirky-runtime'
 import {
   bindAdaptiveLoopOperations,
+  bindLoopHistory,
   bindLoopService,
-  bindLoopStartDrafts
+  bindLoopStartDrafts,
+  unbindLoopHistory
 } from '../runtime/rpc/methods/fork-loops/service-binding'
 import { currentPluginService } from '../runtime/rpc/methods/plugins'
 import { resolveWorktreeHostRouting } from '../runtime/worktree-launch-host-repo'
@@ -40,7 +42,9 @@ import { diffSnapshots, snapshotWorkingTree } from './loop-diff'
 import type { LoopEvidenceTools, LoopTargets } from './loop-driver'
 import { evaluateIteration } from './loop-evaluator'
 import { createLoopFlowQueries } from './loop-flow-queries'
+import { createLoopFrozenInputs } from './loop-frozen-inputs'
 import { forwardLoopChangesToRenderer } from './loop-ipc-forward'
+import { LoopHistory } from './loop-history'
 import { createLocalLoopFilesystem } from './loop-notes-file'
 import { resolveAvatarItem } from '../avatar/avatar-offer'
 import { createLoopItemResolver, notifyLoop } from './loop-notify'
@@ -230,7 +234,11 @@ export function startLoops(
       targets,
       handoffs: {
         records: new LoopHandoffRecords(database),
-        advice: refereeHandoffAdvice(loopStore, refereeRecords)
+        advice: refereeHandoffAdvice(loopStore, refereeRecords),
+        readResource: createLoopFrozenInputs(
+          currentPluginService,
+          (loopId) => loopStore.getLoop(loopId)?.name
+        )
       },
       referee: { records: refereeRecords },
       flowQueries: createLoopFlowQueries(currentPluginService),
@@ -257,9 +265,14 @@ export function startLoops(
       judgments: rubricAssessor.judgments,
       restores: checkpoints.store
     }),
-    closeDatabase: () => database.close()
+    closeDatabase: () => {
+      // a later read would open the file again
+      unbindLoopHistory(runtime)
+      database.close()
+    }
   })
   bindLoopService(runtime, service)
+  bindLoopHistory(runtime, new LoopHistory(database, new LoopBudgetStore(database)))
   bindLoopStartDrafts(
     runtime,
     new LoopStartDrafts({

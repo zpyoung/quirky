@@ -5,6 +5,7 @@ import { afterEach, expect, it } from 'vitest'
 import { DeliveryOutcomeFixture, OUTCOME_RULE, usd } from '../contracts/delivery-outcome-fixture'
 import { fixtureStage, type FixtureEvidence } from '../contracts/run-history-fixture'
 import type { ProviderStage } from '../pipeline-run-client'
+import { withoutWorkEvidence } from '../store/earlier-database.fixture'
 import type { Statement } from './verification-ledger'
 import { loadVerification } from './verification-reads'
 
@@ -326,8 +327,11 @@ it('reads runs again that version 4 had read, keeps what was said, and deletes i
     }
   )
   await before.sync()
+  withoutWorkEvidence(before.db)
   before.db.db.exec(`DROP TABLE verification_records; DROP TABLE verification_reads;
-    DROP TABLE verification_statements; DROP TABLE evaluation_documents;
+    DROP TABLE verification_statements; DROP TABLE reviewer_records; ALTER TABLE reviewer_reviews DROP COLUMN tokens_json;
+    ALTER TABLE reviewer_reviews DROP COLUMN ended_at;
+    DROP TABLE evaluation_documents;
     DROP TABLE evaluation_states; DROP TABLE evaluation_sends; PRAGMA user_version = 4;`)
   const after = before.restart()
   cleanups.unshift(() => after.close())
