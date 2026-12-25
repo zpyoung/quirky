@@ -1,5 +1,14 @@
 import { spawn, type ChildProcess } from 'node:child_process'
-import { mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync } from 'node:fs'
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  readdirSync,
+  realpathSync,
+  rmSync,
+  writeFileSync
+} from 'node:fs'
 import { createServer, type Server } from 'node:http'
 import os from 'node:os'
 import path from 'node:path'
@@ -81,10 +90,21 @@ async function hookServer(): Promise<{ port: number; hooks: Hook[] }> {
   return { port: address.port, hooks }
 }
 
-function launch(agent: MeasuredLoopAgent, cli: string, port: number, home: string): ChildProcess {
-  const child = spawn(process.execPath, [path.join(agent.directory, cli)], {
+function launch(
+  agent: MeasuredLoopAgent,
+  cli: string,
+  port: number,
+  home: string,
+  args: string[] = []
+): ChildProcess {
+  const child = spawn(process.execPath, [path.join(agent.directory, cli), ...args], {
     cwd: home,
-    env: { ...process.env, HOME: home, QUIRKY_AGENT_HOOK_PORT: String(port) },
+    env: {
+      ...process.env,
+      HOME: home,
+      QUIRKY_AGENT_HOOK_PORT: String(port),
+      QUIRKY_PANE_KEY: 'tab:pane'
+    },
     stdio: ['pipe', 'ignore', 'inherit']
   })
   cleanups.push(() => child.kill())
@@ -193,6 +213,39 @@ describe('the measured loop agent', () => {
     expect(
       estimateCostUsd(turn?.model ?? null, { ...NO_TOKENS, inputTokens: turn?.inputTokens ?? 0 })
     ).toBe(0.5)
+  }, 30_000)
+
+  it('is a pipeline stage that stays at work, once, whichever way its brief arrives', async () => {
+    const agent = createMeasuredLoopAgent([], {}, { stageCostUsd: 1.25 })
+    cleanups.push(agent.remove)
+    const home = scratch()
+    const { port, hooks } = await hookServer()
+    const brief = 'Hand over with stage_advance {"launch":"stage_1"}'
+    launch(agent, 'claude', port, home, ['--', brief]).stdin?.write(brief)
+    await expect.poll(() => agent.stagePrompts().length, { timeout: 15_000 }).toBe(1)
+    const directory = path.join(home, '.claude', 'projects', 'e2e-loop')
+    await expect.poll(() => existsSync(directory), { timeout: 15_000 }).toBe(true)
+    expect(agent.stagePrompts()[0]).toContain('"launch":"stage_1"')
+    expect(hooks.map(({ event }) => event)).toEqual(['UserPromptSubmit'])
+  }, 30_000)
+
+  it('runs its commands in iteration 1 with the environment of its own terminal', async () => {
+    const agent = createMeasuredLoopAgent([])
+    cleanups.push(agent.remove)
+    const home = scratch()
+    const cli = path.join(home, 'out', 'cli')
+    mkdirSync(cli, { recursive: true })
+    writeFileSync(
+      path.join(cli, 'index.js'),
+      'const { QUIRKY_PANE_KEY, QUIRKY_USER_DATA_PATH } = process.env\nconsole.log(QUIRKY_PANE_KEY, QUIRKY_USER_DATA_PATH, ...process.argv.slice(2))'
+    )
+    agent.setCommands('/profile', [['agent', 'launch']], path.join(cli, 'index.js'))
+    const { port, hooks } = await hookServer()
+    launch(agent, 'claude', port, home).stdin?.write('This is iteration 1.')
+    await expect.poll(() => hooks.length, { timeout: 15_000 }).toBe(2)
+    expect(agent.commandResults()).toEqual([
+      { args: ['agent', 'launch'], code: 0, output: 'tab:pane /profile agent launch\n' }
+    ])
   }, 30_000)
 
   it("does the same work as codex, through Codex's hooks", async () => {

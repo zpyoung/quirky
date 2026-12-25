@@ -15,7 +15,8 @@
 //
 // The extension also hears of each model request and message as Pi's hooks tell it. With
 // PI_BOLT_STAND_IN_LISTED_MODEL the first model has that name at the provider whose list prices
-// Quirky has, and each request writes a prompt cache that the next one never reads.
+// Quirky has, and each request writes a prompt cache that the next one never reads. With
+// PI_BOLT_STAND_IN_REPLY_COST_USD Pi knows a price, and each reply costs that much.
 
 const fs = require('node:fs')
 const path = require('node:path')
@@ -34,6 +35,7 @@ const MODELS = [
 if (LISTED_MODEL) {
   Object.assign(MODELS[0], { provider: 'anthropic', id: LISTED_MODEL })
 }
+const REPLY_COST_USD = Number(process.env.PI_BOLT_STAND_IN_REPLY_COST_USD || 0)
 const CACHE_WRITE = LISTED_MODEL ? 900 : 0
 // Each cap stays under the host deadline for that call, so a forgotten gate answers late, not never.
 const GATE_CAP_MS = { 'stand-in-hold-models': 12_000, 'stand-in-hold-start': 20_000 }
@@ -336,7 +338,8 @@ function serve() {
     output: 10,
     cacheRead: 0,
     cacheWrite: CACHE_WRITE,
-    totalTokens: 30 + CACHE_WRITE
+    totalTokens: 30 + CACHE_WRITE,
+    ...(REPLY_COST_USD ? { cost: { total: REPLY_COST_USD } } : {})
   }
   const assistantShape = (content, stopReason) => ({
     role: 'assistant',
@@ -609,6 +612,12 @@ function serve() {
     startRun((current) => respondTo(current, request.message))
   }
 
+  /** What the whole session has used, as Pi adds it up. */
+  const spent = () => {
+    const replies = session.messages.filter((entry) => entry.role === 'assistant').length
+    return { cost: replies * REPLY_COST_USD, tokens: { total: replies * usage.totalTokens } }
+  }
+
   async function handle(request) {
     switch (request.type) {
       case 'prompt':
@@ -654,7 +663,8 @@ function serve() {
           contextUsage: {
             tokens: session.messages.length * usage.totalTokens,
             contextWindow: model.contextWindow
-          }
+          },
+          ...(REPLY_COST_USD ? spent() : {})
         })
         return
       case 'set_model': {

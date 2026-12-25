@@ -1,3 +1,6 @@
+import { existsSync, readFileSync, writeFileSync } from 'node:fs'
+import path from 'node:path'
+import { z } from 'zod'
 import { FAKE_CODEX_LAUNCH_PROBES_SOURCE } from './fake-codex-launch-probes'
 import { createFakeLoopAgent, type FakeLoopAgent } from './idle-loop-agent'
 import {
@@ -16,12 +19,34 @@ type MeasuredLoopAgentOptions = {
   answers?: ScriptedModelAnswers
   /** Also installs `codex`, which does the same work, or its own, and reports through its hooks. */
   codex?: boolean | readonly FileContents[]
+  /** What the agent of a pipeline stage costs. It then stays at work until something ends it. */
+  stageCostUsd?: number
 }
+
+const commandResultSchema = z.object({
+  args: z.array(z.string()),
+  code: z.number(),
+  output: z.string()
+})
+type CommandResult = z.infer<typeof commandResultSchema>
 
 export type MeasuredLoopAgent = FakeLoopAgent & {
   /** The kinds of `claude -p` prompt answered so far, oldest first. */
   answered: () => string[]
+  /** Has iteration 1 run these with the compiled CLI, from the agent's own terminal. */
+  setCommands: (userDataDir: string, commands: readonly string[][], cli?: string) => void
+  commandResults: () => CommandResult[]
+  /** What each agent of a pipeline stage was told, oldest first. */
+  stagePrompts: () => string[]
 }
+
+const linesOf = (file: string): unknown[] =>
+  existsSync(file)
+    ? readFileSync(file, 'utf8')
+        .split('\n')
+        .filter(Boolean)
+        .map((line) => JSON.parse(line))
+    : []
 
 /** Priced per input token, so a cost needs no other kind of token. */
 const PRICED_MODEL = { id: 'claude-opus-5-5', usdPerMillionInputTokens: 4 }
@@ -40,7 +65,7 @@ const COMPOSERS = {
 export function createMeasuredLoopAgent(
   results: readonly FileContents[],
   approaches: Readonly<Record<string, FileContents | readonly FileContents[]>> = {},
-  { costsUsd = [], answers, codex = false }: MeasuredLoopAgentOptions = {}
+  { costsUsd = [], answers, codex = false, stageCostUsd = 0 }: MeasuredLoopAgentOptions = {}
 ): MeasuredLoopAgent {
   const work = (cli: keyof typeof COMPOSERS): string => `
 const fs = require('node:fs')
@@ -115,7 +140,39 @@ function approachFiles(approach) {
   return files[fs.statSync(taken).size - 1]
 }
 
+// one agent runs these, as it would with its shell tool, so the host sees whose terminal asks
+function runCommands() {
+  const file = path.join(__dirname, 'commands.json')
+  if (!fs.existsSync(file)) return
+  const { userDataDir, cli, commands } = JSON.parse(fs.readFileSync(file, 'utf8'))
+  for (const args of commands) {
+    const { status, stdout, stderr } = require('node:child_process').spawnSync(
+      process.execPath,
+      [cli, ...args],
+      {
+        encoding: 'utf8',
+        env: { ...process.env, QUIRKY_USER_DATA_PATH: userDataDir, QUIRKY_DEV_CLI_INVOCATION: '1' }
+      }
+    )
+    fs.appendFileSync(
+      path.join(__dirname, 'command-results.jsonl'),
+      JSON.stringify({ args, code: status ?? -1, output: stdout + stderr }) + '\\n'
+    )
+  }
+}
+
+async function workOnStage() {
+  finished = 1
+  fs.appendFileSync(path.join(__dirname, 'stages.jsonl'), JSON.stringify(received) + '\\n')
+  await report('UserPromptSubmit', 'pipeline stage')
+  recordCost(${stageCostUsd})
+}
+
 async function work() {
+  if (received.includes('stage_advance')) {
+    if (finished === 0) await workOnStage()
+    return
+  }
   const approach = received.match(/Approach to take: (\\w+)/)?.[1]
   const n = Number(
     [...received.matchAll(/This is iteration (\\d+)/g)].at(-1)?.[1] ?? (approach ? 1 : 0)
@@ -125,6 +182,7 @@ async function work() {
   await report('UserPromptSubmit', approach ?? 'iteration ' + n)
   const files = approach ? approachFiles(approach) : results[n - 1]
   for (const [file, content] of Object.entries(files ?? {})) fs.writeFileSync(file, content)
+  if (n === 1 && !approach) runCommands()
   if (!approach && costsUsd[n - 1] !== undefined) recordCost(costsUsd[n - 1])
   await report('Stop')
 }
@@ -136,6 +194,11 @@ process.stdin.on('data', (chunk) => {
   clearTimeout(pending)
   pending = setTimeout(work, 1_500)
 })
+// a launch can bring its prompt as an argument
+if (process.argv.join('\\n').includes('stage_advance')) {
+  received = process.argv.slice(2).join('\\n')
+  pending = setTimeout(work, 1_500)
+}
 // the CLI's composer, without which the host waits two minutes for one before it sends a prompt
 process.stdout.write('${COMPOSERS[cli]}')
 setInterval(() => {}, 60_000)
@@ -147,6 +210,17 @@ setInterval(() => {}, 60_000)
   return {
     ...agent,
     answered: () => answeredPrompts(agent.directory),
+    setCommands: (userDataDir, commands, cli = path.resolve('out', 'cli', 'index.js')) =>
+      writeFileSync(
+        path.join(agent.directory, 'commands.json'),
+        JSON.stringify({ userDataDir, cli, commands })
+      ),
+    commandResults: () =>
+      linesOf(path.join(agent.directory, 'command-results.jsonl')).map((line) =>
+        commandResultSchema.parse(line)
+      ),
+    stagePrompts: () =>
+      linesOf(path.join(agent.directory, 'stages.jsonl')).map((line) => z.string().parse(line)),
     remove: () => {
       try {
         assertOnlyScriptedPrompts(agent.directory)

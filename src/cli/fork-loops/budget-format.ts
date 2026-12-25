@@ -12,6 +12,7 @@ import type {
   LoopNestedReport
 } from '../../shared/fork-loops/loop-budget-report'
 import { formatAgentTypeLabel } from '../../shared/agent-type-label'
+import { isPluginAgentId, pluginAgentHarnessId } from '../../shared/plugins/plugin-agent-id'
 import { formatMicros } from '../../shared/fork-loops/loop-dollars'
 import type { LoopSnapshot } from '../../shared/fork-loops/loop-types'
 import { formatAttemptAgent } from './attempt-agents'
@@ -73,6 +74,9 @@ const ENFORCED_WHEN: Record<LoopBudgetSummary['enforcement'][number]['when'], st
 
 const nameOfWork = (kind: string): string =>
   kind === 'nested-run' ? 'work in another agent' : kind
+
+const nameOfAgent = (agent: string): string =>
+  isPluginAgentId(agent) ? pluginAgentHarnessId(agent) : formatAgentTypeLabel(agent)
 
 const STARTED_AS: Record<LoopNestedReport['agents'][string]['startedAs'], string> = {
   'pipeline-stage': 'pipeline stage',
@@ -143,7 +147,7 @@ function formatOperation(
   return [
     `  ${at}  ${nameOfWork(operation.kind)}  ${operation.state}  ${cost}`,
     ...(startedAgent
-      ? [`${STARTED_AS[startedAgent.startedAs]}: ${formatAgentTypeLabel(startedAgent.agent)}`]
+      ? [`${STARTED_AS[startedAgent.startedAs]}: ${nameOfAgent(startedAgent.agent)}`]
       : []),
     ...(heldMicros ? [`held ${formatMicros(heldMicros)}`] : []),
     activeMs === null ? 'time unknown' : formatMinutes(activeMs),
