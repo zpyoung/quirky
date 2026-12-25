@@ -148,6 +148,7 @@ export function judgedLoop(
     links: [],
     link: null,
     issueId: 'SHOP-1',
+    laterProblem: false,
     taskClass: 'bug-fix',
     risk: 'low',
     outcome: { state: 'confirmed', from: 'issue', reason: 'stayed-fixed' },

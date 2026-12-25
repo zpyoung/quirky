@@ -16,6 +16,8 @@ export type LoopOutcome = {
 export type JudgedLoop = StoredLoop & {
   outcome: LoopOutcome
   issueId: string | null
+  /** The outcome is the issue's, and a problem came after its window. */
+  laterProblem: boolean
   /** Recorded for the issue. */
   taskClass: string | null
   risk: string | null
@@ -85,10 +87,12 @@ export function judgeLoops(
     const key = loop.link?.issueKey ?? ''
     const issue = byKey.get(key)
     const workers = (loopsOf.get(key) ?? 0) + (issue ? issue.runs.length + issue.laterRuns : 0)
+    const outcome = outcomeOf(loop, issue, { hasRule: current !== undefined, workers })
     return {
       ...loop,
-      outcome: outcomeOf(loop, issue, { hasRule: current !== undefined, workers }),
+      outcome,
       issueId: names.get(key) ?? null,
+      laterProblem: outcome.from === 'issue' && issue?.laterProblem === true,
       taskClass: issue?.taskClass ?? null,
       risk: issue?.risk ?? null
     }

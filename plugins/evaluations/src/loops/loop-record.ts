@@ -61,7 +61,8 @@ const headSchema = z.object({
 export const loopSummarySchema = headSchema.extend({
   /** Attempts by how they ended. */
   attempts: z.record(z.string(), count),
-  restores: count,
+  /** Those that went through. Null when the host can't say so of each one. */
+  restores: count.nullable(),
   questions: count,
   /** For the questions whose answer has a known time. */
   answerWaitsMs: z.array(count)
@@ -73,15 +74,16 @@ export const loopRecordSchema = headSchema
   .extend({
     version: z.literal(1),
     attempts: z.array(z.object({ disposition: z.string() })),
-    restores: z.array(z.unknown()),
+    restores: z.array(z.object({ state: z.string().nullable() })),
     ownerDecisions: z.array(z.object({ waitedMs: count.nullable() }))
   })
   .transform(({ version: _version, attempts, restores, ownerDecisions, ...head }): LoopSummary => {
     const ends = Map.groupBy(attempts, ({ disposition }) => disposition)
+    const isUncertain = head.omitted.restores > 0 || restores.some(({ state }) => state === null)
     return {
       ...head,
       attempts: Object.fromEntries([...ends].map(([name, found]) => [name, found.length])),
-      restores: restores.length + head.omitted.restores,
+      restores: isUncertain ? null : restores.filter(({ state }) => state === 'applied').length,
       questions: ownerDecisions.length + head.omitted.ownerDecisions,
       answerWaitsMs: ownerDecisions.flatMap(({ waitedMs }) => waitedMs ?? [])
     }

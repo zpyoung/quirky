@@ -1585,7 +1585,8 @@ or its repository is in several projects, or while its worktree is assigned to a
 a worktree is removed, its loops count for its repository's project.
 
 When an Improve loop's results trade one number for another, someone can choose between them.
-`interventions.resultChosen` names the choice that stands now. It is null for one that was taken back.
+`interventions.resultChosen` names the current choice, even if that checkpoint was withdrawn since. It is
+null for a choice that was taken back.
 
 With a handoff policy, `policy.sessionPolicy` decides nothing. Each attempt's `sessionPolicy` says
 whether it got a new session, and is null when the host no longer knows. `policy.advice` says whether

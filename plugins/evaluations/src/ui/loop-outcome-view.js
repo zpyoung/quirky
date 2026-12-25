@@ -169,11 +169,13 @@ function comparison({ groups, groupCount, minimum, leftOut }, context) {
 }
 
 /** All that a paired device sees. */
-export function loopCounts({ counts }, { t, back }) {
+export function loopCounts({ counts, history }, context) {
+  const { t, back } = context
   return [
     el('div', { class: 'actions' }, button('back', t('outcomes.back'), back)),
     heading(t('loops')),
-    countFacts(counts, { t }),
+    gapLine(history, context),
+    countFacts(counts, context),
     el('p', { class: 'muted' }, t('loops.onDesktop'))
   ]
 }
@@ -291,7 +293,7 @@ function detailFacts({ details, answers }, context) {
     ],
     [t('loops.active'), values.duration(total.activeMs)],
     [t('loops.waiting'), values.duration(total.waitingMs)],
-    [t('loops.restores'), String(details.restores)],
+    [t('loops.restores'), countOf(details.restores, context)],
     resultChosen && [
       t('loops.resultChosen'),
       t('loops.checkpoint', { checkpoint: resultChosen.checkpoint })
@@ -370,6 +372,7 @@ export function loopPage(data, context) {
       data.isUnreadable ? el('p', {}, t(details ? 'loops.staleRecord' : 'loops.noRecord')) : null,
       facts([
         [t('outcome'), outcomeText(context, data.outcome)],
+        data.laterProblem && [t('outcomes.laterProblems'), t('outcomes.yes')],
         [t('loops.said'), endText(context, data.state, data.ended)],
         [
           t('source.issue'),

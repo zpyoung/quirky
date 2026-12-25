@@ -242,15 +242,16 @@ Loops that run over SSH aren't listed, and neither are those of a repository in 
 - **Comparing.** Only loops with the same kind of goal, agent, model, judge, task and risk are put
   side by side, by the setup a person chose. Each setup needs 20 loops, 80% of them with a known
   outcome. One is named only if its range lies above every other one's, with every unknown outcome
-  counted against it. That doesn't prove the setup is the reason, and the page recommends none. The
-  size of a limit isn't in the record, only which limits were set.
+  counted against it. That doesn't prove the setup is the reason, and the page recommends none. Some
+  settings aren't in the record, such as the size of a limit, how often progress advice is asked for
+  and whether a loop pauses without progress. Setups that differ only there count as one.
 - **Left out and counted.** Loops that aren't finished, whose setup changed while they ran, or whose
   model, task or risk isn't known. If the setup of such a loop is known, it still counts there as an
   unknown outcome, so leaving out failures can't make a setup look better. An unknown or partial
   cost, or one that somebody typed in, isn't part of the typical cost.
 - **Not recorded anywhere.** The time people spent and how long a loop waited for a usage limit.
 
-A paired device sees only counts.
+A paired device sees only counts, and whether some history is missing.
 
 ## Datasets
 

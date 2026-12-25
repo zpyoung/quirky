@@ -69,6 +69,11 @@ const list = async () =>
   listing.parse(await invoke('loops.read', desktop(), { projectKey: PROJECT, view: 'list' }))
 const outcomeOf = async (loopId: string) =>
   (await list()).loops.find((loop) => loop.loopId === loopId)?.outcome
+const later = async (loopId: string) =>
+  z
+    .object({ laterProblem: z.boolean() })
+    .parse(await invoke('loops.read', desktop(), { projectKey: PROJECT, view: 'loop', loopId }))
+    .laterProblem
 const link = (loopId: string, issue: string | null, context = desktop()) =>
   act({ action: 'link', loopId, issue, note: 'This loop did it.' }, context)
 /** Delivers the issue now and looks at it again after the window. */
@@ -178,6 +183,8 @@ it('counts a late regression against its loop once, and only if it began within 
   const failed = { state: 'failed', from: 'issue', reason: 'regression' }
   expect(await outcomeOf('a')).toEqual(failed)
   expect(await outcomeOf('b')).toMatchObject({ state: 'confirmed' })
+  // it stands, but the loop's page must not look as if nothing came after it
+  expect([await later('a'), await later('b')]).toEqual([false, true])
 
   // reading the loop again, or hearing of it twice, adds nothing
   host.add('a', { revision: 'r2' })
@@ -266,11 +273,28 @@ it('shows the stored loops, and what is wrong, when the permission is gone', asy
 })
 
 it('gives a paired device only counts, and lets no one but the person at the computer link', async () => {
-  host.add('a')
-  await act({ action: 'read-now' })
   const paired = contextAs({ kind: 'paired' })
-  expect(await invoke('loops.read', paired, { projectKey: PROJECT, view: 'list' })).toEqual({
-    counts: { loops: 1, outcomes: { confirmed: 0, failed: 0, pending: 0, unknown: 1 } }
+  const counts = () => invoke('loops.read', paired, { projectKey: PROJECT, view: 'list' })
+  host.add('a')
+  host.failure = 'scope_denied'
+  await act({ action: 'read-now' })
+  // no loops because none could be read isn't the same as none
+  expect(await counts()).toMatchObject({
+    counts: { loops: 0 },
+    history: { completeAt: null, problem: 'scope_denied' }
+  })
+  host.failure = null
+  await act({ action: 'read-now' })
+  expect(await counts()).toEqual({
+    counts: { loops: 1, outcomes: { confirmed: 0, failed: 0, pending: 0, unknown: 1 } },
+    history: {
+      completeAt: Date.now(),
+      problem: null,
+      isPartial: false,
+      waiting: 0,
+      gaps: [],
+      unreadable: 0
+    }
   })
   await expect(
     invoke('loops.read', paired, { projectKey: PROJECT, view: 'loop', loopId: 'a' })

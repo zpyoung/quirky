@@ -22,13 +22,28 @@ function rowOf({ loopId, summary, outcome, issueId, isUnreadable }: JudgedLoop) 
   }
 }
 
-/** All that a paired device gets. */
-export function countLoops(judged: readonly JudgedLoop[]) {
+function countsOf(judged: readonly JudgedLoop[]) {
   const outcomes = { confirmed: 0, failed: 0, pending: 0, unknown: 0 }
   for (const { outcome } of judged) {
     outcomes[outcome.state] += 1
   }
   return { loops: judged.length, outcomes }
+}
+
+function historyOf(judged: readonly JudgedLoop[], sync: LoopSyncState | null) {
+  return {
+    completeAt: sync?.completeAt ?? null,
+    problem: sync?.problem ?? null,
+    isPartial: sync?.isPartial ?? false,
+    waiting: sync?.waiting ?? 0,
+    gaps: sync?.gaps.slice(-GAPS_SHOWN) ?? [],
+    unreadable: judged.filter(({ isUnreadable }) => isUnreadable).length
+  }
+}
+
+/** All that a paired device gets: counts, and whether they lack anything. */
+export function countLoops(judged: readonly JudgedLoop[], sync: LoopSyncState | null) {
+  return { counts: countsOf(judged), history: historyOf(judged, sync) }
 }
 
 export function describeLoops(
@@ -42,17 +57,9 @@ export function describeLoops(
 ) {
   const { groups, ...comparison } = compareLoops(judged)
   return {
-    counts: countLoops(judged),
+    ...countLoops(judged, sync),
     isObserving,
     hasRule,
-    history: {
-      completeAt: sync?.completeAt ?? null,
-      problem: sync?.problem ?? null,
-      isPartial: sync?.isPartial ?? false,
-      waiting: sync?.waiting ?? 0,
-      gaps: sync?.gaps.slice(-GAPS_SHOWN) ?? [],
-      unreadable: judged.filter(({ isUnreadable }) => isUnreadable).length
-    },
     comparison: {
       ...comparison,
       groupCount: groups.length,
@@ -69,13 +76,14 @@ export function describeLoops(
 }
 
 export function describeLoop(loop: JudgedLoop, { hasRule }: { hasRule: boolean }) {
-  const { summary, link, links, taskClass, risk } = loop
+  const { summary, link, links, laterProblem, taskClass, risk } = loop
   const waits = summary?.answerWaitsMs ?? []
   return {
     ...rowOf(loop),
     issueKey: link?.issueKey ?? null,
     /** An issue has no page without a success rule. */
     hasIssuePage: hasRule && loop.issueId !== null,
+    laterProblem,
     taskClass,
     risk,
     links,

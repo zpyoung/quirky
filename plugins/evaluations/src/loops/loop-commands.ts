@@ -45,7 +45,7 @@ export async function readLoops(context: Context, rawInput: unknown, withProject
         if (input.view !== 'list') {
           throw new Error('scope_denied')
         }
-        return { counts: countLoops(judged) }
+        return countLoops(judged, loops.sync())
       }
       const hasRule = new OutcomeLedger(db, input.projectKey).rules().length > 0
       if (input.view === 'list') {

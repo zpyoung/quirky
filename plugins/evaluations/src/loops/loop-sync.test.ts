@@ -2,7 +2,7 @@ import type { Context } from '@quirky/plugin-sdk'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { EvaluationsDb } from '../store/evaluations-db'
 import { RunObservations } from '../store/run-observations'
-import { FixtureLoopHistory, REVISION } from './loop-scenario.fixture'
+import { FixtureLoopHistory, hostLoop, REVISION } from './loop-scenario.fixture'
 import { deleteLoops, StoredLoops } from './loop-store'
 import { loopSteps, syncLoops } from './loop-sync'
 
@@ -64,6 +64,26 @@ it('reads a folder’s loops once, and again only when they changed', async () =
   clock += 5 * MINUTE
   await sync()
   expect(host.reads).toEqual(['a', 'b', 'a', 'b'])
+})
+
+it('counts only the restores that went through, and none it can’t be sure of', async () => {
+  const restores = ['applied', 'rolled-back', 'conflict', 'applying'].map((state, index) => ({
+    seq: index + 1,
+    at: clock,
+    checkpoint: 1,
+    trigger: 'automatic',
+    state
+  }))
+  const { omitted } = hostLoop('a')
+  host.add('a', { restores })
+  host.add('newer', { restores: [...restores, { ...restores[0], state: null }] })
+  host.add('long', { restores, omitted: { ...omitted, restores: 3 } })
+  await sync()
+  expect(['a', 'newer', 'long'].map((id) => loops.get(id)?.summary?.restores)).toEqual([
+    1,
+    null,
+    null
+  ])
 })
 
 it('deletes a loop only when a list was read to its end without it', async () => {

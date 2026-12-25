@@ -92,6 +92,9 @@ async function click(name: string) {
   })
   target.click()
 }
+const factOf = (name: string) =>
+  [...document.querySelectorAll('dt')].find((term) => term.textContent === name)?.nextElementSibling
+    ?.textContent
 const shows = (wanted: string) => vi.waitFor(() => expect(text()).toContain(wanted))
 
 /** The Outcomes tab without a success rule, over what the worker's own report says. */
@@ -103,7 +106,7 @@ async function open(first = 'loops.notMeasured') {
     }
     if (command === 'loops.read') {
       if (isPaired) {
-        return { counts: countLoops(loops) }
+        return countLoops(loops, sync)
       }
       const wanted = loops.find(({ loopId }) => loopId === input.loopId)
       return wanted
@@ -193,7 +196,8 @@ it('shows an unknown amount as unknown, never as zero', async () => {
         assumedMicros: 0,
         activeMs: null,
         waitingMs: null
-      }
+      },
+      restores: null
     }))
   ]
   await open()
@@ -201,12 +205,23 @@ it('shows an unknown amount as unknown, never as zero', async () => {
   expect(row.lastElementChild?.textContent).toBe('Unavailable')
   document.querySelector<HTMLButtonElement>('[data-focus="loop:a"]')?.click()
   await shows('Working time')
-  const value = (name: string) =>
-    [...document.querySelectorAll('dt')].find((term) => term.textContent === name)
-      ?.nextElementSibling?.textContent
-  expect([value('Working time'), value('Waiting time'), value('Times a limit was raised')]).toEqual(
-    ['Unknown', 'Unknown', 'Unknown']
-  )
+  expect(
+    [
+      'Working time',
+      'Waiting time',
+      'Times it went back to an earlier result',
+      'Times a limit was raised'
+    ].map(factOf)
+  ).toEqual(['Unknown', 'Unknown', 'Unknown', 'Unknown'])
+})
+
+it('says on the page of a loop when a problem came after its window', async () => {
+  loops = [judgedLoop('a', { laterProblem: true })]
+  await open()
+  document.querySelector<HTMLButtonElement>('[data-focus="loop:a"]')?.click()
+  await shows('Working time')
+  expect(factOf('Outcome')).toMatch(/^Confirmed/)
+  expect(factOf('Problems after the window')).toBe('Yes')
 })
 
 it('says which result someone chose for the loop', async () => {
@@ -273,10 +288,16 @@ it('links a loop to an issue with a reason, and explains a refusal without losin
   ])
 })
 
-it('shows a paired device only counts', async () => {
+it('shows a paired device only counts, and says when they lack something', async () => {
   isPaired = true
+  loops = []
+  sync = null
+  const panel = await open('loops.onDesktop')
+  expect(text()).toContain('Some history is missing: the list was never read to its end')
   loops = [unlinked('a'), unlinked('b')]
-  await open('loops.onDesktop')
+  sync = complete
+  await panel.show()
+  expect(text()).not.toContain('Some history is missing')
   expect(document.querySelectorAll('table, input')).toHaveLength(0)
   expect(document.querySelector('dl')?.textContent).toContain('Loops2')
 })

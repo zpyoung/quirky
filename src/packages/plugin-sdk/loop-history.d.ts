@@ -57,14 +57,17 @@ export type LoopRecord = {
     steerNotes: number
     limitsLoosened: { personClient: number; other: number } | null
     /**
-     * The result someone chose between ones that trade off. Null when no choice stands now, even if
-     * an earlier one was taken back.
+     * The result someone chose between ones that trade off, even if it was withdrawn since. Null
+     * when there is no choice now, also when one was taken back.
      */
     resultChosen: { checkpoint: number; personClient: boolean } | null
   }
   attempts: (LoopAttemptKey & {
     objectiveRevision: number | null
-    /** Whether it got a new session, by the loop's setting or by its handoff policy. */
+    /**
+     * With a handoff policy, whether it got a new session. Without one, what the loop's setting
+     * asked for, or `fresh` after a crash.
+     */
     sessionPolicy: 'fresh' | 'continue' | null
     restored: boolean
     /** True is certain. An edit made while the app restarted is missed. */
