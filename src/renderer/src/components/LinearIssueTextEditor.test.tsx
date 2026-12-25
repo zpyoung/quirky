@@ -30,6 +30,7 @@ const description = [
 
 const issue: LinearIssue = {
   id: 'issue-1',
+  workspaceId: 'workspace-1',
   identifier: 'QRK-1',
   title: 'Seats',
   url: 'https://linear.app/acme/issue/QRK-1',
@@ -44,7 +45,11 @@ const issue: LinearIssue = {
 beforeEach(() => {
   mocks.linearUpdateIssue.mockReset().mockResolvedValue({ ok: true })
   vi.stubGlobal('api', {
-    ui: { setMarkdownEditorFocused: vi.fn(), onRichMarkdownContextCommand: () => () => {} }
+    ui: {
+      onRichMarkdownContextCommand: () => () => {},
+      setMarkdownEditorFocused: vi.fn(),
+      setRichMarkdownContextMenuTarget: vi.fn()
+    }
   })
 })
 
@@ -53,10 +58,8 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
-async function mountDescriptionEditor(
-  storedDescription: string
-): Promise<{ dom: HTMLElement; editor: Editor }> {
-  render(
+function descriptionEditor(storedDescription: string): React.JSX.Element {
+  return (
     <TooltipProvider>
       <LinearIssueTextEditor
         issue={{ ...issue, description: storedDescription }}
@@ -65,11 +68,21 @@ async function mountDescriptionEditor(
       />
     </TooltipProvider>
   )
+}
+
+async function mountDescriptionEditor(
+  storedDescription: string
+): Promise<{ dom: HTMLElement; editor: Editor; refresh: (description: string) => void }> {
+  const view = render(descriptionEditor(storedDescription))
   const dom = await screen.findByLabelText('Issue description')
   if (!('editor' in dom) || !(dom.editor instanceof Editor)) {
     throw new Error('The description editor did not mount')
   }
-  return { dom, editor: dom.editor }
+  return {
+    dom,
+    editor: dom.editor,
+    refresh: (refreshed) => view.rerender(descriptionEditor(refreshed))
+  }
 }
 
 function appendToLastParagraph(editor: Editor, text: string): void {
@@ -95,3 +108,48 @@ it.each(['', '\n'])(
     expect(mocks.linearUpdateIssue.mock.lastCall?.[2]).toEqual({ description: `${description}!?` })
   }
 )
+
+it('stops undo at the refreshed description instead of saving the stale one', async () => {
+  const { dom, editor, refresh } = await mountDescriptionEditor('Old text')
+
+  refresh('Teammate text')
+  appendToLastParagraph(editor, '!')
+  expect(editor.getMarkdown()).toBe('Teammate text!')
+
+  act(() => void editor.commands.undo())
+  act(() => void editor.commands.undo())
+  expect(editor.getMarkdown()).toBe('Teammate text')
+  fireEvent.blur(dom)
+  expect(mocks.linearUpdateIssue).not.toHaveBeenCalled()
+
+  appendToLastParagraph(editor, '?')
+  await act(async () => void fireEvent.blur(dom))
+  expect(mocks.linearUpdateIssue).toHaveBeenCalledExactlyOnceWith(
+    expect.anything(),
+    'issue-1',
+    { description: 'Teammate text?' },
+    'workspace-1'
+  )
+})
+
+it('carries edits into the refreshed source and keeps them when a save fails', async () => {
+  const { dom, editor, refresh } = await mountDescriptionEditor('Old text')
+
+  refresh(description)
+  appendToLastParagraph(editor, '!')
+  act(() => void editor.commands.undo())
+  act(() => void editor.commands.undo())
+  fireEvent.blur(dom)
+  expect(mocks.linearUpdateIssue).not.toHaveBeenCalled()
+
+  mocks.linearUpdateIssue.mockResolvedValueOnce({ ok: false, error: 'Offline' })
+  appendToLastParagraph(editor, '?')
+  await act(async () => void fireEvent.blur(dom))
+  expect(mocks.linearUpdateIssue.mock.lastCall?.[2]).toEqual({ description: `${description}?` })
+  await waitFor(() => expect(editor.isEditable).toBe(true))
+  expect(editor.getMarkdown()).toMatch(/Last para\?$/)
+
+  await act(async () => void fireEvent.blur(dom))
+  expect(mocks.linearUpdateIssue).toHaveBeenCalledTimes(2)
+  expect(mocks.linearUpdateIssue.mock.lastCall?.[2]).toEqual({ description: `${description}?` })
+})
