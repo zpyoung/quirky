@@ -1,8 +1,8 @@
 {
   "version": 1,
   "id": "quirky-core-plugins",
-  "revision": 4,
-  "sourceRevision": "9efd43d0b4c873313363462294887949aa008f3a",
+  "revision": 5,
+  "sourceRevision": "9e5dcc71c959ec62c896ded570b830b76fbfeee6",
   "scope": {
     "project": "zpyoung/quirky",
     "member": {
@@ -58,7 +58,7 @@
     {
       "id": "pipelines.launch-receipt",
       "domain": "pipelines",
-      "revision": 1,
+      "revision": 2,
       "behavior": "Say whether a Pipeline launch already happened, by its operation ID",
       "aliases": ["launch", "lost-launch-recovery", "launch-receipt-reconciliation"],
       "authority": {
@@ -66,12 +66,12 @@
           {
             "path": "plugins/pipelines/src/engine/run-store.ts",
             "declares": ["getAppliedRun", "saveReceipt"],
-            "digest": "5ea63c45d0b199785d79c00f9cc710d48c183896f99fe52d72b8ef33914b1255"
+            "digest": "7fa7466b61e23e8aefef9aea4f32ff975b0e9c882e408395075d8399e4206dc8"
           },
           {
             "path": "plugins/pipelines/src/worker-providers.ts",
             "declares": ["startOutcome", "provide.operations.get"],
-            "digest": "e205fdfd9032e7d5e0896702cfda82515454845b68e06a4e5a7c6159e7289ab7"
+            "digest": "a7a83c8c2f224ea7b343147cd1bb0adf446187935318ee507c4ea52ae2a49ebb"
           },
           {
             "path": "plugins/pipelines/src/contracts/pipelines-exports-v1.ts",
@@ -106,7 +106,9 @@
       ],
       "constraints": [
         "After a lost answer, ask for the receipt under the same operation ID. Never launch again under a new one.",
-        "A missing receipt after a dispatch is an unknown outcome, not a failed launch."
+        "A missing receipt after a dispatch is an unknown outcome, not a failed launch.",
+        "One operation ID starts one input. Other input under it is refused.",
+        "A saved run does not say its agent started. Version 2 of operations.get reports that apart, as launch."
       ],
       "reviewRule": {
         "id": "rule:launch-receipt",
@@ -117,7 +119,7 @@
     {
       "id": "workstreams.workspace-lease",
       "domain": "workstreams",
-      "revision": 1,
+      "revision": 2,
       "behavior": "Grant and release the exclusive lease on the workspaces of a scope",
       "aliases": ["workspace-lease", "scope-lease"],
       "authority": {
@@ -125,7 +127,7 @@
           {
             "path": "plugins/workstreams/src/providers/scope-lease-ops.ts",
             "declares": ["acquireScopeLease", "releaseScopeLease"],
-            "digest": "2f44842a0434f93ee2d542d051b449eabe4c9e385901b507c0fdfc2d22974e57"
+            "digest": "73942dd7dd0d8094138f6ca60341b2655ff88d1fb103890eb6f9e1730efa6a81"
           },
           {
             "path": "plugins/workstreams/src/contracts/scope-v1.ts",
@@ -153,7 +155,10 @@
         },
         {
           "domain": "workstreams",
-          "paths": ["plugins/workstreams/src/providers/scope-provider.ts"]
+          "paths": [
+            "plugins/workstreams/src/providers/scope-provider.ts",
+            "plugins/workstreams/src/providers/scope-worker-start.ts"
+          ]
         },
         {
           "domain": "host",
@@ -163,7 +168,8 @@
       "constraints": [
         "One active lease per scope.",
         "A repeated operation ID returns the saved answer.",
-        "A lease that could not be saved is released on the host."
+        "A lease that could not be saved is released on the host.",
+        "A stopped one-off keeps its workspace until its agents are confirmed stopped."
       ],
       "reviewRule": {
         "id": "rule:workspace-lease",
@@ -260,7 +266,7 @@
               "applySettledDecisionToRun",
               "commitGateEvaluation"
             ],
-            "digest": "b3845c3866b2e9ddedf313598dcefc9633d2644a90aa515aa059b1c4cde16636"
+            "digest": "85af29db6fe438f79948f7be9984a19e9a7be740181cf9e056ad3f8588b6cad8"
           }
         ],
         "provider": {
