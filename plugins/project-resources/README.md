@@ -306,6 +306,13 @@ When files can't be copied, the answer is `partial_source` with `omitted`, the c
 is saved until the user agrees to that number in `accept`. Files that Git ignores don't count. When more than
 one checkout has a project file and `workspaceId` names none, the answer is `choose_checkout` with `checkouts`.
 
+Text picked from a chat, an artifact or a terminal is cut after 2,000 characters when it is saved.
+`provenance.excerptShortened` notes whether that left something out, and `source.keptText` of a copy is then
+`start`. It is `unknown` for text that an earlier release saved. The panel says so for both.
+
+A copy keeps the name its resource had. A snippet without a label is called "Text snippet", because its name is
+its own text, which would outlast the copy and reach paired devices.
+
 Each copy has a `revision` and a `digest` over a random salt and the text, so a digest can't confirm a guess at
 a short text. The same content of the same source is one copy, and copying it again keeps it for longer. Any
 other content is a new copy, and the earlier one stays as it was.
@@ -321,11 +328,14 @@ Anyone else gets `scope_denied`, and so do agents and paired devices.
 
 | Request         | Input                                                    | Value                                                                                                 |
 | --------------- | -------------------------------------------------------- | ----------------------------------------------------------------------------------------------------- |
-| `inputs.open@1` | `id`, `revision`, `digest`, `use: {kind, placeId, name}` | `{status: "ok", revision, digest, salt, label, text}`, or a `status` that says why not                |
+| `inputs.open@1` | `id`, `revision`, `digest`, `use: {kind, placeId, name}` | `{status: "ok", revision, digest, salt, label, completeness, text}`, or a `status` that says why not  |
 | `inputs.list@1` | `limit?` up to 25, `cursor?`                             | `{items, total, nextCursor}`: what can be opened now, with an `origin` that names no path, never text |
 
 The other states are `expired`, `deleted`, `withdrawn`, `mismatch` and `missing`. A copy of another project is
 `missing`. The digest is the SHA-256 of the salt, a NUL and the text, so the consumer can check what it got.
+`completeness` is `partial` when files or part of the picked text were left out, `unknown` when nobody noted it,
+and otherwise null. The worker is told. It is also told when the text has CRLF or CR line endings, because a
+terminal can change those while the text is typed in.
 
 `inputs.open` notes the loop or run as one that opened the copy, at most once an hour. That says who asked, not
 that an agent got the text. A copy with less than 60 days left is then kept for 90 more.

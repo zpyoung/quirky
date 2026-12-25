@@ -14,7 +14,8 @@ export const copyOf = (text: string, more: Partial<CopiedText> = {}): CopiedText
     manifestDigest: null,
     lines: null,
     record: null,
-    coverage: null
+    coverage: null,
+    keptText: 'whole'
   },
   revisionOf: 'binding:1',
   label: 'How to check a change',

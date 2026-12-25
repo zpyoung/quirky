@@ -1,7 +1,7 @@
 import { frozenInputLabel } from '@quirky/plugin-sdk/handoff'
 import type { ProjectCatalog } from '@quirky/plugin-sdk'
 import { z } from 'zod'
-import { digest, type FrozenInput } from './frozen-input'
+import { completenessOf, digest, type FrozenInput } from './frozen-input'
 import { providedCommand } from './provided-command'
 import { pageInput, type Command } from './scoped-command'
 import { placeNameOf, withdrawalsOf } from './start-checks'
@@ -36,6 +36,7 @@ const answerFor = (found: UsableInput) =>
         digest: found.input.digest,
         salt: found.salt,
         label: found.input.label,
+        completeness: completenessOf(found.input.source),
         text: found.text
       }
     : { status: found.status }

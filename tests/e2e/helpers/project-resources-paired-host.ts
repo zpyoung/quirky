@@ -80,7 +80,8 @@ export function seedExactCopy(userDataDir: string, resourceId: string) {
     manifestDigest,
     lines: null,
     record: null,
-    coverage: { files: 1, bytes: text.length, omitted: {} }
+    coverage: { files: 1, bytes: text.length, omitted: {} },
+    keptText: null
   }
   const at = Date.now()
   inStore(userDataDir, (db) => {

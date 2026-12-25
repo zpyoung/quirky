@@ -26,6 +26,7 @@ import {
   type SnapshotFile
 } from './snapshot-text'
 import { checkoutsOf } from './source-check'
+import { UNNAMED_SNIPPET } from './start-prompt'
 
 type PathSource = Extract<ResourceSource, { kind: 'project-path' | 'workspace-path' }>
 type RecordSource = Extract<ResourceSource, { kind: 'record' }>
@@ -55,6 +56,7 @@ const sourceOf = (
   lines: null,
   record: null,
   coverage: null,
+  keptText: null,
   ...more
 })
 
@@ -223,13 +225,29 @@ async function captureRecord(
   }
 }
 
-function captureKeptText({ source, excerpt, binding }: ResourceEntry): CapturedText {
+/** Text the user typed is whole. Earlier releases never noted whether a picked one was cut. */
+function keptTextOf({ source, provenance }: ResourceEntry): FrozenSource['keptText'] {
+  const { capturedFrom, excerptShortened } = provenance
+  if (source.kind === 'snippet' && capturedFrom !== 'terminal') {
+    return 'whole'
+  }
+  return excerptShortened === undefined ? 'unknown' : excerptShortened ? 'start' : 'whole'
+}
+
+function captureKeptText(entry: ResourceEntry): CapturedText {
+  const { id, source, excerpt, binding } = entry
   const text = source.kind === 'snippet' ? source.text : excerpt
   const kind = COPIED_KINDS.find((copied) => copied === source.kind)
   if (text === null || !kind) {
     throw new ReferenceRefusal('copy_reference_only')
   }
-  return { source: sourceOf(source, kind), revisionOf: `binding:${binding.revision}`, text }
+  // A snippet's name and identity are its text and a plain digest, which would outlive the copy.
+  const named = source.kind === 'snippet' ? { identity: id, name: UNNAMED_SNIPPET } : {}
+  return {
+    source: sourceOf(source, kind, { ...named, keptText: keptTextOf(entry) }),
+    revisionOf: `binding:${binding.revision}`,
+    text
+  }
 }
 
 function read(

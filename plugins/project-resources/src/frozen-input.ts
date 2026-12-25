@@ -45,7 +45,9 @@ export const frozenSourceSchema = z.strictObject({
   /** `omitted` counts what a folder was copied without, by reason. */
   coverage: z
     .strictObject({ files: count, bytes: count, omitted: z.record(z.string(), count) })
-    .nullable()
+    .nullable(),
+  /** How much of what the user picked was kept with the resource. Null when its source was read. */
+  keptText: z.enum(['whole', 'start', 'unknown']).nullable()
 })
 export type FrozenSource = z.infer<typeof frozenSourceSchema>
 
@@ -79,6 +81,12 @@ export type FrozenInputUse = {
   kind: 'loop' | 'pipeline-run'
   placeId: string
   name: string
+}
+
+/** Tells a worker when a copy leaves something out, or when nobody noted whether it does. */
+export function completenessOf({ coverage, keptText }: FrozenSource): 'partial' | 'unknown' | null {
+  const omitted = Object.values(coverage?.omitted ?? {}).some((left) => left > 0)
+  return omitted || keptText === 'start' ? 'partial' : keptText === 'unknown' ? 'unknown' : null
 }
 
 export const sha256 = (text: string) => createHash('sha256').update(text).digest('hex')

@@ -113,7 +113,7 @@ it('gives a loop and a pipeline run the same approved text, and notes who opened
       problem: null,
       digest: ref.digest,
       text,
-      label: 'Limits'
+      label: 'Text snippet'
     })
   }
   expect(await saved()).toMatchObject({

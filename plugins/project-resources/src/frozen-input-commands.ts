@@ -118,7 +118,8 @@ export const frozenInputCommands: Readonly<Record<string, Command>> = {
       // Checked again, because someone could keep it to people while it was read.
       const entry = requireCopyable(call, input)
       const { captured } = prepared
-      const label = frozenInputLabel(titleFor(entry, true)) ?? entry.id
+      // It outlives the text and reaches devices, so it never holds a snippet's own words.
+      const label = frozenInputLabel(titleFor(entry, false)) ?? entry.id
       refuseCredentials(label, captured.text)
       const omitted = captured.source.coverage?.omitted ?? {}
       if (total(omitted) > 0 && input.accept?.omitted !== total(omitted)) {

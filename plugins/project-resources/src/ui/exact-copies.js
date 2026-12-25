@@ -27,8 +27,6 @@ export function createExactCopies(panel, checkoutFor) {
    * project, `items` until they are read. `shown` is the one text on screen.
    */
   let open = null
-  /** A retry of the same save keeps its operation ID, so a lost reply can't save twice. */
-  let submission = null
 
   const isOpenFor = (resourceId) => Boolean(open) && open.resourceId === resourceId
   const focus = (...names) =>
@@ -271,20 +269,17 @@ export function createExactCopies(panel, checkoutFor) {
       ...(workspaceId ? { workspaceId } : {}),
       ...(agreed.omitted ? { accept: { omitted: agreed.omitted } } : {})
     }
-    const request = JSON.stringify([state.key, input])
-    if (submission?.request !== request) {
-      submission = { request, operationId: crypto.randomUUID() }
-    }
     say('')
     const copying = setTimeout(() => say('Copying…'), COPYING_NOTICE_DELAY_MS)
-    const result = await change('inputs.freeze', {
-      operationId: submission.operationId,
-      ...input
-    }).finally(() => clearTimeout(copying))
+    // New for every press, because the source can change after a lost reply. The host finds a repeat
+    // of the same content itself.
+    const operationId = crypto.randomUUID()
+    const result = await change('inputs.freeze', { operationId, ...input }).finally(() =>
+      clearTimeout(copying)
+    )
     if (!result) {
       return
     }
-    submission = null
     if (result.ok) {
       await showSaved(entry, result.value)
       return

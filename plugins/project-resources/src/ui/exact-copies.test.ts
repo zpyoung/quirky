@@ -225,7 +225,7 @@ it('copies from the checkout the user names, and never picks one', async () => {
   expect(sent('inputs.freeze').at(-1)).toMatchObject({ workspaceId: FIX })
 })
 
-it('repeats a save whose reply was lost as the same operation', async () => {
+it('asks for a new copy after a lost reply, because the source can have changed since', async () => {
   const save = answers['inputs.freeze']
   answers['inputs.freeze'] = () => {
     answers['inputs.freeze'] = save
@@ -238,7 +238,22 @@ it('repeats a save whose reply was lost as the same operation', async () => {
   press('Save an exact copy of limits')
   await vi.waitFor(() => expect(said()).toContain('Exact copy saved.'))
   const [first, second] = sent('inputs.freeze')
-  expect(second.operationId).toBe(first.operationId)
+  expect(second.operationId).not.toBe(first.operationId)
+})
+
+it('says when only the start of something was kept, or when nobody knows', async () => {
+  copies = [
+    copyOf('inp_1', {}, { kind: 'chat', lines: null, coverage: null, keptText: 'start' }),
+    copyOf('inp_2', {}, { kind: 'artifact', lines: null, coverage: null, keptText: 'unknown' }),
+    copyOf('inp_3', {}, { kind: 'chat', lines: null, coverage: null, keptText: 'whole' })
+  ]
+  await openPanel()
+  press('Exact copies of limits')
+  await vi.waitFor(() => expect(find('[data-copy="inp_3"]')).not.toBeNull())
+  const aboutOf = (id: string) => find(`[data-copy="${id}"]`).textContent
+  expect(aboutOf('inp_1')).toContain('Only the start of what was selected.')
+  expect(aboutOf('inp_2')).toContain('This may be only the start of what was selected.')
+  expect(aboutOf('inp_3')).not.toContain('the start of what was selected')
 })
 
 it('says that an earlier copy is kept for longer, and why something has none', async () => {

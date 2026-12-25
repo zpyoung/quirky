@@ -6,16 +6,24 @@ const hasText = ({ state }) => ['kept', 'withdrawn'].includes(state)
 
 const meta = (text) => (text ? element('p', { class: 'meta' }, text) : null)
 
+const PARTS_KEPT = {
+  start: 'Only the start of what was selected.',
+  unknown: 'This may be only the start of what was selected.'
+}
+
 function omittedText({ source }, view) {
   const { count, reasons } = leftOut(source?.coverage?.omitted ?? {}, view)
   if (count === 0) {
-    return null
+    return PARTS_KEPT[source?.keptText] ? view.t(PARTS_KEPT[source.keptText]) : null
   }
   return view.t(
     count === 1 ? 'Copied without 1 file: {reasons}' : 'Copied without {count} files: {reasons}',
     { count, reasons }
   )
 }
+
+/** Every snippet without a label has this one name, so it can be translated. */
+const nameOf = ({ label }, t) => (label === 'Text snippet' ? t(label) : label)
 
 const DESCRIPTIONS = {
   show: 'Show the exact copy of {name} from {date}',
@@ -27,9 +35,9 @@ const DESCRIPTIONS = {
 }
 
 /** Copies of one resource have the same name, so each control also says when its copy was made. */
-function described(what, { label, capturedAt }, { t, language }) {
+function described(what, copy, { t, language }) {
   const time = new Intl.DateTimeFormat(language, { dateStyle: 'medium', timeStyle: 'medium' })
-  return t(DESCRIPTIONS[what], { name: label, date: time.format(capturedAt) })
+  return t(DESCRIPTIONS[what], { name: nameOf(copy, t), date: time.format(copy.capturedAt) })
 }
 
 function copyButtons(copy, view) {
@@ -89,7 +97,7 @@ const textOf = (copy, view) =>
 /** One exact copy. A paired device gets it without an ID, so there is nothing to press. */
 export function copyItem(copy, view) {
   const { t, shown, detailed } = view
-  const { id = null, label, state } = copy
+  const { id = null, state } = copy
   const problem = copyProblem(copy)
   return element(
     'li',
@@ -100,7 +108,7 @@ export function copyItem(copy, view) {
       element(
         'div',
         { class: 'about' },
-        element('strong', {}, label),
+        element('strong', {}, nameOf(copy, t)),
         meta(copyFacts(copy, view).join(' · ')),
         meta(omittedText(copy, view)),
         meta(problem && t(problem)),

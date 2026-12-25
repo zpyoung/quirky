@@ -1,7 +1,10 @@
+import { readdirSync, readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { beforeEach, expect, it } from 'vitest'
 import { z } from 'zod'
 import {
   APP,
+  entryOf,
   NOTES,
   nextOperation,
   PAGE,
@@ -52,7 +55,7 @@ function inStores<T>(work: (stores: ReturnType<typeof storesOf>) => T): T {
 }
 const seed = (
   source: ResourceSource,
-  more: Partial<Pick<ResourceEntry, 'excerpt' | 'visibility'>> = {}
+  more: Partial<Pick<ResourceEntry, 'excerpt' | 'visibility' | 'provenance'>> = {}
 ): string =>
   inStores(({ resources }) => {
     const provenance = { savedFrom: 'desktop' as const }
@@ -340,6 +343,58 @@ it('copies kept text without asking anyone, and only links to what has none', as
   }
   expect(host.snapshots.open).not.toHaveBeenCalled()
   expect(host.requests.send).not.toHaveBeenCalled()
+})
+
+it('says whether kept text is all of what was picked, as far as anyone noted', async () => {
+  const picked = (
+    kind: 'chat' | 'terminal',
+    excerptShortened?: boolean
+  ): Pick<ResourceEntry, 'provenance'> => ({
+    provenance: { savedFrom: 'desktop', capturedFrom: kind, excerptShortened }
+  })
+  const terminal = seed({ kind: 'snippet', ...named('Log'), text: 'Log' }, picked('terminal', true))
+  const chat = (name: string, shortened?: boolean) =>
+    seed({ kind: 'chat', ...named(name) }, { excerpt: name, ...picked('chat', shortened) })
+  const typed = seed({ kind: 'snippet', ...named('Mine'), text: 'Mine' })
+  const kept = []
+  for (const id of [terminal, chat('A', true), chat('B', false), chat('C'), typed]) {
+    kept.push((await copied(id)).copy.source.keptText)
+  }
+  expect(kept).toEqual(['start', 'start', 'whole', 'unknown', 'whole'])
+})
+
+it('leaves nothing of an unnamed snippet behind once its copy and the snippet are gone', async () => {
+  const words = 'Staging door code is 4417, ask Priya'
+  const { entry } = entryOf(
+    await call('resources.save', {
+      projectKey: APP,
+      operationId: nextOperation(),
+      target: { kind: 'snippet', text: words },
+      label: null
+    })
+  )
+  await share(entry.id, 1, 'agents')
+  const { copy } = await copied(entry.id)
+  const devices = JSON.stringify(await list({}, PAIRED))
+  expect(devices).toContain('"label":"Text snippet"')
+  expect(devices).not.toContain('4417')
+
+  const operation = { projectKey: APP, operationId: nextOperation() }
+  await call('inputs.delete', { ...operation, id: copy.id })
+  expect(
+    await call('resources.unlink', {
+      ...operation,
+      operationId: nextOperation(),
+      id: entry.id,
+      expectedRevision: 2
+    })
+  ).toMatchObject({ ok: true })
+  expect(await list()).toMatchObject({ value: { items: [{ id: copy.id, state: 'deleted' }] } })
+  const onDisk = readdirSync(host.directory)
+    .map((name) => readFileSync(join(host.directory, name), 'latin1'))
+    .join('')
+  expect(onDisk).toContain(copy.id)
+  expect(onDisk).not.toContain('4417')
 })
 
 it('takes an issue from its own plugin, with the revision it had', async () => {
