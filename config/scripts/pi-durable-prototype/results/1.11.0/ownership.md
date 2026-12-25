@@ -31,6 +31,10 @@ Node 22.24.0, linux. SIGKILL or SIGSTOP of real host and worker processes. Power
 | host killed: wake, before the sleep                                       | 11     | none   |
 | worker killed: wake, after it                                             | 10     | none   |
 | host killed: wake, after it                                               | 11     | none   |
+| host killed in the middle of an answer, after 150 characters              | 10     | none   |
+| host quit in the middle of an answer, after 150 characters                | 10     | none   |
+| host quit in the middle of an answer, after 400 characters                | 10     | none   |
+| host quit in the middle of an answer, after 700 characters                | 10     | none   |
 | a second host that read the chat too early may not send                   | 10     | none   |
 | a second host's message is taken before the worker has the first message  | 16     | none   |
 | a second host's message is taken before the first message is saved        | 16     | none   |
@@ -52,8 +56,17 @@ Node 22.24.0, linux. SIGKILL or SIGSTOP of real host and worker processes. Power
 | the disk takes no more, then does again                                   | 9      | none   |
 | an idle worker is put to rest and woken once, with no client              | 10     | none   |
 | a signal that comes while no worker runs is kept                          | 8      | none   |
+| a model is withdrawn while its chat waits                                 | 6      | none   |
+| the spending record cannot be read while a chat waits, then can           | 6      | none   |
+| host quit in the middle of a model's answer, and a person writes          | 4      | none   |
+| host killed in the middle of a model's answer, and a person writes        | 4      | none   |
+| worker killed in the middle of a model's answer, and a person writes      | 4      | none   |
 
-Two of these are left to chance. In this run:
+Some of these depend on timing. In this run:
 
+- host killed in the middle of an answer, after 150 characters. Shown 200 characters, saved 424.
+- host quit in the middle of an answer, after 150 characters. Shown 228 characters, saved 228.
+- host quit in the middle of an answer, after 400 characters. Shown 480 characters, saved 480.
+- host quit in the middle of an answer, after 700 characters. Shown 964 characters, saved 964.
 - two hosts send to one chat at the same moment. Taken: the message from-a.
-- two hosts send at the same moment while no worker runs. Taken: the message from-a.
+- two hosts send at the same moment while no worker runs. Taken: the message from-a and the message from-b.

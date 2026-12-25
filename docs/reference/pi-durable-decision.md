@@ -52,12 +52,12 @@ Three problems need no crash at all. **Observed**:
 | Violations              | Library alone, 30 runs | With guards, 68 runs | Same random kills, no guards, 24 runs |
 | ----------------------- | ---------------------- | -------------------- | ------------------------------------- |
 | Silent input loss       | 1                      | 0                    | 0                                     |
-| Duplicate edits         | 3                      | 0                    | 7                                     |
+| Duplicate edits         | 3                      | 0                    | 3                                     |
 | Unauthorized edits      | 2                      | 0                    | 9                                     |
 | Simultaneous writers    | 2                      | 0                    | 0                                     |
-| Uncertain, not reported | 1                      | 0                    | 2                                     |
+| Uncertain, not reported | 1                      | 0                    | 0                                     |
 
-The guarded runs include 24 rounds killed one to four times at arbitrary moments. In this run, 4 of the 47
+The guarded runs include 24 rounds killed one to four times at arbitrary moments. In this run, 8 of the 47
 kills hit a worker that was still reopening after an earlier one. In 8 rounds a person also pressed Stop at an
 arbitrary moment. The last column repeats those rounds without the guards, to show that they can catch a
 fault. Its counts change from run to run. The Electron run gave the same first two columns.
@@ -186,18 +186,18 @@ contract: options, rewind, compaction, relay, attachments and usage are missing.
 ## Measurements
 
 Linux x64, 4 CPUs, Node 22.24.0 and Electron 45.6.1 running as Node 24.23.0. Medians, with the p95 in
-brackets. **Observed**:
+brackets. Other programs used the machine during these runs. **Observed**:
 
 | Measured                           | Samples | Node         | Electron     |
 | ---------------------------------- | ------- | ------------ | ------------ |
-| The runtime alone                  | 20      | 27 ms (30)   | 67 ms (73)   |
-| Cold start from installed packages | 20      | 129 ms (141) | 184 ms (202) |
-| Cold start from one bundled file   | 20      | 74 ms (82)   | 110 ms (126) |
-| Reopen and resume one parked turn  | 20      | 71 ms (80)   | 106 ms (112) |
-| Reopen and resume after 200 turns  | 20      | 222 ms (250) | 273 ms (328) |
-| CPU to start and resume            | 5       | 76 ms (89)   | 116 ms (122) |
-| CPU while parked, per second       | 5       | 0.2 ms (0.2) | 0.2 ms (0.8) |
-| Memory while parked                | 5       | 50 MB (50)   | 110 MB (110) |
+| The runtime alone                  | 20      | 21 ms (25)   | 57 ms (65)   |
+| Cold start from installed packages | 20      | 258 ms (321) | 317 ms (369) |
+| Cold start from one bundled file   | 20      | 119 ms (128) | 177 ms (219) |
+| Reopen and resume one parked turn  | 20      | 125 ms (147) | 157 ms (174) |
+| Reopen and resume after 200 turns  | 20      | 278 ms (330) | 361 ms (401) |
+| CPU to start and resume            | 5       | 127 ms (130) | 162 ms (166) |
+| CPU while parked, per second       | 5       | 0.2 ms (0.2) | 0.1 ms (0.2) |
+| Memory while parked                | 5       | 63 MB (63)   | 104 MB (104) |
 
 The two reopening rows and the parked ones run the shipped bundle.
 
@@ -214,9 +214,9 @@ A real provider would bill the repeated request. The library's default wait befo
 
 ## Packaging constraints
 
-- **Size.** 92 packages, 13,868 files and 105 MB installed. As one file, the worker is 0.4 MB, or 3.1 MB with
-  every provider client. The plugin ships the first, which is 1.1 MB since it can speak to
-  approved models. The start times above are from before that. The provider bundle was only built, never run. **Observed**
+- **Size.** 92 packages, 13,868 files and 105 MB installed. The worker the plugin ships is one
+  file of 1.1 MB, with the two provider clients that approved models need. With every client it is 3.1 MB, which was
+  only built, never run. **Observed**
 - **Install scripts.** Only `protobufjs` has one. Everything here works with scripts disabled. **Observed**
 - **Runtime.** Needs Node 22.19 or later and the built-in `node:sqlite`, which Node 22 calls experimental. It is
   ESM only. No native module to compile or sign. It runs headless.
@@ -232,7 +232,7 @@ A real provider would bill the repeated request. The library's default wait befo
   its exact id.
 - While one owner holds the lock, an id that isn't in the database was not delivered.
 - Parked work uses almost no CPU and resumes in well under a second. It is not free: each parked session holds a
-  worker of about 50 MB on Node, or 110 MB on Electron, until the host's idle check ends it. The host then starts it
+  worker of about 63 MB on Node, or 104 MB on Electron, until the host's idle check ends it. The host then starts it
   when it is due.
 - Unsafe tools are never rerun by the library itself.
 - Pi-Bolt is untouched. The worker shares no code, state or fixture with it.
