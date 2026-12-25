@@ -340,6 +340,10 @@ it('takes a record only when both plugins declare the route and may use the proj
     'scope_denied'
   )
   grants['lab.tracker'] = [PROJECT]
+  const offering = captures.offerRecord(library, tracker(['lab.library']), offer)
+  grants['lab.tracker'] = [FOLDER]
+  await expect(offering).rejects.toThrow('scope_denied')
+  grants['lab.tracker'] = [PROJECT]
   grants['lab.library'] = [FOLDER]
   await expect(captures.offerRecord(library, tracker(['lab.library']), offer)).rejects.toThrow(
     'scope_denied'

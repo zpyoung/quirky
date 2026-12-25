@@ -170,13 +170,14 @@ export class PluginCaptures {
   ): Promise<{ captureId: string }> {
     this.requirePort()
     const { projectKey, title, record } = panelCaptureOffer.parse(input)
+    await this.access.workspaceIds(plugin, projectKey, unchecked)
+    // Last, because either grant can be withdrawn while the catalog is read.
     if (
       !reviewsRecordsOf(plugin, provider) ||
       !holdsProjectGrant(provider, projectKey, this.deps.projectGrants)
     ) {
       throw new Error('scope_denied')
     }
-    await this.access.workspaceIds(plugin, projectKey, unchecked)
     return this.hold(plugin, null, {
       ...fixedTo(projectKey, { title }, record.id),
       source: { kind: 'record', pluginKey: provider.pluginKey, ...record }
