@@ -18,6 +18,78 @@ import type { WorkstreamsDb } from '../store/workstreams-db'
 
 const LEASE_TTL_MS = 60 * 60 * 1000
 
+function acquireHostLease(
+  executionLeases: Context['executionLeases'],
+  ws: WorkstreamRecord,
+  lease: ScopeLeaseRecord
+) {
+  return executionLeases.acquire({
+    operationId: `host-lease:${lease.operationId}`,
+    projectKey: lease.projectKey,
+    leaseId: lease.leaseId,
+    allowedWorkspaceIds: ws.members.map((m) => m.workspaceId),
+    maxConcurrentWorkers: ws.workerCap,
+    ttlMs: LEASE_TTL_MS,
+    allowExpansion: !ws.restricted
+  })
+}
+
+/**
+ * Restarts the lease's hour each time its holder uses it, so only an abandoned lease frees its scope.
+ * An expired lease comes back unless it was released or a newer lease took the scope.
+ */
+export function renewScopeLease(
+  db: WorkstreamsDb,
+  leaseId: string,
+  now: number
+): ScopeLeaseRecord | null {
+  return db.transaction(() => {
+    const lease = db.getLease(leaseId)
+    if (
+      !lease ||
+      lease.releasedAt !== null ||
+      (lease.expiresAt <= now && db.hasNewerUnreleasedLease(lease.scopeId, leaseId))
+    ) {
+      return null
+    }
+    lease.expiresAt = now + LEASE_TTL_MS
+    db.saveLease(lease)
+    return lease
+  })
+}
+
+/** Renews the host's copy of a lease, or takes it again if it expired or a restart dropped it. */
+export async function renewHostLease(
+  db: WorkstreamsDb,
+  executionLeases: Context['executionLeases'],
+  ws: WorkstreamRecord,
+  lease: ScopeLeaseRecord
+): Promise<{ ok: true } | { ok: false; reason: string }> {
+  const updated = await executionLeases.update({
+    projectKey: lease.projectKey,
+    leaseId: lease.leaseId,
+    allowedWorkspaceIds: ws.members.map((m) => m.workspaceId),
+    maxConcurrentWorkers: ws.workerCap,
+    ttlMs: LEASE_TTL_MS
+  })
+  if (updated.status === 'updated') {
+    return { ok: true }
+  }
+  if (updated.code !== 'not_found') {
+    return { ok: false, reason: updated.reason }
+  }
+  const acquired = await acquireHostLease(executionLeases, ws, lease)
+  if (acquired.status !== 'acquired') {
+    return { ok: false, reason: acquired.reason }
+  }
+  // a run stopped meanwhile already released the host lease, so this one would outlive it.
+  if (db.getLease(lease.leaseId)?.releasedAt !== null) {
+    await executionLeases.release({ projectKey: lease.projectKey, leaseId: lease.leaseId })
+    return { ok: false, reason: 'Scope lease has been released.' }
+  }
+  return { ok: true }
+}
+
 export async function acquireScopeLease(
   db: WorkstreamsDb,
   lifecycle: WorkstreamLifecycle,
@@ -115,15 +187,7 @@ export async function acquireScopeLease(
     releasedAt: null
   }
   if (executionLeases && ws.members.length > 0) {
-    const hostLease = await executionLeases.acquire({
-      operationId: `host-lease:${params.operationId}`,
-      projectKey,
-      leaseId,
-      allowedWorkspaceIds: ws.members.map((m) => m.workspaceId),
-      maxConcurrentWorkers: ws.workerCap,
-      ttlMs: LEASE_TTL_MS,
-      allowExpansion: !ws.restricted
-    })
+    const hostLease = await acquireHostLease(executionLeases, ws, leaseRecord)
     if (hostLease.status !== 'acquired') {
       if (ws.restricted) {
         db.releaseAllClaimsForWorkstream(ws.id)
