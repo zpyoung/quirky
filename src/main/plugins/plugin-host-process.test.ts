@@ -367,70 +367,73 @@ describe('startPluginWorker', () => {
     expect(executeHostCall).toHaveBeenCalledOnce()
   })
 
-  it('keeps admitted launch authorization while refusing new calls after its invocation returns', async () => {
-    const child = new FakeChild()
-    const activationId = '8af5c05e-8750-4314-bfc0-9269cd1e4542'
-    const commands = ['scope.startWorker']
-    const executeHostCall = acceptHostCalls()
-    const pending = start(child, {
-      prepare: { activationId, commands, events: [], contracts: { sessions: 1 } },
-      executeHostCall
-    })
-    child.emit('message', { type: 'ready', activationId, commands })
-    const worker = await pending
-    const caller = {
-      kind: 'plugin' as const,
-      subject: 'quirky.pipelines',
-      projectKeys: ['project:service']
+  it.each(['sessions.launch', 'sessions.startChat', 'sessions.continueChat'])(
+    'keeps admitted %s authorization while refusing new calls after its invocation returns',
+    async (method) => {
+      const child = new FakeChild()
+      const activationId = '8af5c05e-8750-4314-bfc0-9269cd1e4542'
+      const commands = ['scope.startWorker']
+      const executeHostCall = acceptHostCalls()
+      const pending = start(child, {
+        prepare: { activationId, commands, events: [], contracts: { sessions: 1 } },
+        executeHostCall
+      })
+      child.emit('message', { type: 'ready', activationId, commands })
+      const worker = await pending
+      const caller = {
+        kind: 'plugin' as const,
+        subject: 'quirky.pipelines',
+        projectKeys: ['project:service']
+      }
+      const authorizeSessionLaunch = vi.fn(async (params: SessionLaunchParams) => params)
+      const check = vi.fn()
+      const command = worker.invokeCommand('scope.startWorker', {}, caller, undefined, {
+        check,
+        authorizeSessionLaunch
+      })
+      expect(child.send).toHaveBeenLastCalledWith({
+        type: 'invokeCommand',
+        callId: 0,
+        commandId: 'scope.startWorker',
+        args: {},
+        invocation: caller
+      })
+      child.emit('message', {
+        type: 'hostCall',
+        callId: 10,
+        invocationId: 0,
+        method,
+        params: { projectKey: 'project:service', workspaceId: 'worktree:web' }
+      })
+      expect(executeHostCall).toHaveBeenCalledOnce()
+      const scope = executeHostCall.mock.calls[0]![2]!
+      expect(scope.authorizeSessionLaunch).toBe(authorizeSessionLaunch)
+      scope.check()
+      expect(check).toHaveBeenCalledOnce()
+      child.emit('message', { type: 'commandResult', callId: 0, ok: true, value: {} })
+      await command
+      expect(scope.check).not.toThrow()
+      child.emit('message', {
+        type: 'hostCall',
+        callId: 11,
+        invocationId: 0,
+        method,
+        params: { projectKey: 'project:service', workspaceId: 'worktree:web' }
+      })
+      expect(executeHostCall).toHaveBeenCalledOnce()
+      expect(child.send).toHaveBeenLastCalledWith({
+        type: 'hostResult',
+        callId: 11,
+        ok: false,
+        errorCode: 'stale_generation',
+        error: 'no active command'
+      })
+      check.mockImplementation(() => {
+        throw new Error('scope_denied')
+      })
+      expect(scope.check).toThrow('scope_denied')
     }
-    const authorizeSessionLaunch = vi.fn(async (params: SessionLaunchParams) => params)
-    const check = vi.fn()
-    const command = worker.invokeCommand('scope.startWorker', {}, caller, undefined, {
-      check,
-      authorizeSessionLaunch
-    })
-    expect(child.send).toHaveBeenLastCalledWith({
-      type: 'invokeCommand',
-      callId: 0,
-      commandId: 'scope.startWorker',
-      args: {},
-      invocation: caller
-    })
-    child.emit('message', {
-      type: 'hostCall',
-      callId: 10,
-      invocationId: 0,
-      method: 'sessions.launch',
-      params: { projectKey: 'project:service', workspaceId: 'worktree:web' }
-    })
-    expect(executeHostCall).toHaveBeenCalledOnce()
-    const scope = executeHostCall.mock.calls[0]![2]!
-    expect(scope.authorizeSessionLaunch).toBe(authorizeSessionLaunch)
-    scope.check()
-    expect(check).toHaveBeenCalledOnce()
-    child.emit('message', { type: 'commandResult', callId: 0, ok: true, value: {} })
-    await command
-    expect(scope.check).not.toThrow()
-    child.emit('message', {
-      type: 'hostCall',
-      callId: 11,
-      invocationId: 0,
-      method: 'sessions.launch',
-      params: { projectKey: 'project:service', workspaceId: 'worktree:web' }
-    })
-    expect(executeHostCall).toHaveBeenCalledOnce()
-    expect(child.send).toHaveBeenLastCalledWith({
-      type: 'hostResult',
-      callId: 11,
-      ok: false,
-      errorCode: 'stale_generation',
-      error: 'no active command'
-    })
-    check.mockImplementation(() => {
-      throw new Error('scope_denied')
-    })
-    expect(scope.check).toThrow('scope_denied')
-  })
+  )
 
   it.each([
     'approved',

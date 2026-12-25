@@ -304,6 +304,9 @@ export type AgentJournalTurnLifecycle = {
   commandOnly?: true
   /** The provider's own measured turn duration, preferred over the host interval. */
   durationMs?: number
+  /** The model the agent named in the turn's newest response. Absent when it named none, and from
+   *  older hosts. */
+  model?: string
   /** What the provider said about its context window during or after this turn.
    *  Usually written by a later revision, since the provider answers after the end. */
   contextUsage?: AgentSessionContextUsage

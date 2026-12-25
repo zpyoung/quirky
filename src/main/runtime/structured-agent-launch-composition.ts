@@ -7,8 +7,11 @@ import type { AgentSessionJournalIdentity } from '../../shared/agent-session-jou
 import type { AgentChatPermissionMode } from '../../shared/agent-chat-permission-mode'
 import type { AgentSessionRecord } from '../../shared/agent-session-record'
 import type { LegacyAgentSessionAccountHome } from '../../shared/agent-session-account-home'
+import { isIsolatedAgentSession } from '../../shared/agent-session-launch-bounds'
 import { isNativeLocalLocation } from '../../shared/execution-host'
 import type { StructuredAgentDefinition } from '../native-chat/agent-session-wire/structured-agent-definition'
+import { AgentSessionPreSpawnError } from '../native-chat/agent-session-wire/structured-agent-session-adapter'
+import { agentIsolationProblem } from '../native-chat/agent-isolation-support'
 import { agentDrivesSession } from '../native-chat/agent-session-wire/structured-agent-session-provider-support'
 import type { StructuredAgentCommandSettings } from '../native-chat/structured-agent-command-resolution'
 import {
@@ -162,6 +165,10 @@ function admittedRecord(
   }
   if (record.provider !== definition.agent) {
     throw new Error(`session ${sessionId} is a ${record.provider} session`)
+  }
+  const notIsolated = isIsolatedAgentSession(record) && agentIsolationProblem(definition.agent)
+  if (notIsolated) {
+    throw new AgentSessionPreSpawnError(new Error(notIsolated), { reason: 'isolationUnavailable' })
   }
   const { location } = record
   // A session pinned elsewhere belongs to that host's runtime; starting it here would put a second

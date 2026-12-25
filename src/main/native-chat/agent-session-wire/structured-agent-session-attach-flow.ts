@@ -91,6 +91,8 @@ export type AttachFlowInput = {
   launchPermissionMode?: (
     record: AgentSessionRecord
   ) => Promise<AgentChatPermissionMode | undefined>
+  /** Refuses a start its chat's limits leave nothing for; answers what a cost limit leaves, in USD. */
+  launchBudget?: (record: AgentSessionRecord) => Promise<number | undefined>
   chatAccounts?: StructuredChatAccountSelection
   pendingAntigravityAccountMove?: true
   /** Publishes the journal before clients can send against the new owner. `owner` says whether

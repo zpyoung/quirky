@@ -47,6 +47,8 @@ export class ClaudeContextFacts {
   private activity = 0
   /** Whose window a result's per-model usage should report. */
   private mainModel: ClaudeMainThreadModel = { initModel: null, responseModel: null }
+  /** The model that last responded, and in which turn. */
+  private responded: { turnId: string | null; model: string } | null = null
   /** The response model the newest window serves; null adopts the next one. Every window write resets it. */
   private servedModel: string | null | typeof STALE = null
   /** A report measured the window since the turn's init and the last model write, so the result's inference cannot beat it. */
@@ -131,6 +133,7 @@ export class ClaudeContextFacts {
     const model = named && named.length <= MAX_CONTEXT_MODEL_ID_CHARS ? named : null
     if (model) {
       this.mainModel = { ...this.mainModel, responseModel: model }
+      this.responded = { turnId: this.turn.id, model }
     }
     const hint: AgentSessionContextWindow | null =
       this.windowHint === null ? null : { tokens: this.windowHint, capturedAt: observedAt }
@@ -172,7 +175,11 @@ export class ClaudeContextFacts {
 
   /** End the turn a root result settles, with the window its per-model usage
    *  reports and the session's cost so far, then ask for the breakdown. */
-  settle(message: Record<string, unknown>, end: ClaudeTurnEnd): void {
+  settle(message: Record<string, unknown>, reported: ClaudeTurnEnd): void {
+    const end =
+      this.responded && this.responded.turnId === this.turn.id
+        ? { ...reported, model: this.responded.model }
+        : reported
     const tokens = this.windowReported
       ? null
       : claudeContextWindowFromResult(message, this.mainModel)

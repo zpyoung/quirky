@@ -19,6 +19,7 @@ import {
 import type { StructuredAgentSessionHostDeps } from '../agent-session-wire/structured-agent-session-host-types'
 import type { StructuredAgentSessionTurnCompletionSubscriber } from '../agent-session-wire/structured-agent-session-turn-completion-feed'
 import type { JournalItemAppendOptions } from '../agent-session-journal/journal-store-contracts'
+import { readOnlyHoldOf } from '../read-only-session-gate'
 import { nativeChatScratchFolderFor } from '../native-chat-scratch-folder'
 import { ChatEngine, type ChatPorts } from './chat-engine'
 import { ChatRecords, digest } from './chat-records'
@@ -70,7 +71,7 @@ export function createHostWorkflows(host: Host) {
   const records = new ChatRecords(getProfileUserDataPath)
   function session(id: string) {
     const record = host.deps().store.getRecord(id)
-    if (!record || !isStructuredAgentId(record.provider) || record.peerOf) {
+    if (!record || !isStructuredAgentId(record.provider) || readOnlyHoldOf(record)) {
       throw new Error('Unavailable session')
     }
     return { ...record, provider: record.provider }

@@ -551,6 +551,185 @@ With `sessions.directory@1`:
 - `ctx.sessions.send({ operationId, projectKey, sessionId, prompt })` sends one prompt. The
   same `operationId` sends once.
 
+The chat contracts below (`sessions.chats`, `sessions.limits`, `sessions.isolated`,
+`sessions.readOnly` and `sessions.continue`) need no entry of their own in `requires`: `sessions@1` is
+enough. Check `context.contracts['sessions.chats'] === 1`, and the same for each of the others, before
+you use it. An older Quirky then refuses only the call, not your whole plugin. You can still list one,
+and then an older Quirky doesn't load the plugin.
+
+With `sessions.chats@1`:
+
+- `ctx.sessions.startChat` takes the parameters of `launch` without `interactive` and
+  `continueSessionId`, needs a `prompt`, and starts a chat that has no tab. It never starts a
+  terminal: an agent that can't run as a chat here is refused with `chat_unsupported`. The
+  chat can work in a folder your plugin created. It returns once the chat and its prompt are
+  saved, before the agent runs.
+- The chat's permission mode is the one the person chose for that agent's new chats. You
+  can't pass one. Nobody but the person answers its questions and permission requests, so it
+  stays `waiting` until they do.
+- `title` can be read by other agents. Don't put anything in it that the agent shouldn't know.
+- The `systemPrompt` and `prompt` together can't start with a slash, because agents read that as a
+  command. Such a start is refused with `launch_failed`.
+- Repeating a start with the same `operationId` answers the first chat's `sessionId`, also after a
+  crash or a restart, after its cost limit was lowered, and after it was stopped, even when it was
+  stopped because your plugin lost access. A repeat never stops that chat. If it asks for something else,
+  it is refused with `operation_reused`. If you get `operation_reused`, your plugin used one
+  operation ID for two different starts.
+- Repeating a start tells you in `promptDelivered: false` that the agent never received its
+  prompt, as when Quirky quit before handing it over. Quirky doesn't send it again.
+- `ctx.sessions.readChat({ projectKey, sessionId })` reads a chat that your plugin started in
+  that project with `startChat`, also after a restart. Anything else is `found: false`. `startedAt`
+  and the other times are ISO strings, except `limits.deadlineAt`.
+- `newestTurn` is the agent's newest turn: which of your operations it answers (`null` for a
+  person's message), how it ended, and when. Only `completed` means that the agent finished.
+  `unknown` means that nothing recorded how it ended.
+- `undelivered` names your newest message when it never reached the agent, with the reason. No answer
+  will come for it, and `cost.isComplete` may then stay false. So check this before you wait for the
+  cost.
+- `model` is the model the chat is set to: the one you asked for, else the person's own default, or
+  what a person changed it to. `newestTurn.model` is the one the agent named in its replies. Only Claude names
+  one, sometimes with a date at the end. It is `null` for other agents and for older turns.
+- `ctx.sessions.readReply({ projectKey, sessionId })` gives the last text the agent wrote in its newest
+  turn, not the whole conversation, for the same chats as `readChat`. It works after `stop` and after a
+  restart. `text` is at most 262,144 bytes. `isComplete` is false if Quirky cut it, or if the turn failed or was
+  interrupted.
+- `reply` is `null` while the agent works, when the turn wrote no text, and when `readChat` has a
+  `refusal`. Right after `continueChat` it can still be the reply before. So compare
+  `reply.operationId` with the operation you wait for.
+- `ctx.sessions.stop` ends the agent and keeps the chat. State, cost and reply stay readable. It isn't
+  final: `continueChat`, or a person who writes in the chat, starts the agent again.
+- `agentEnded` is true only with proof that the agent's process is gone. `unverifiable` means
+  that Quirky can't tell. A finished chat's agent is also shut down once it has been idle for
+  a while, so a chat can go from `idle` to `ended` by itself.
+- `cost.micros` is what the chat's own turns cost so far, in millionths of a US dollar. Treat
+  it as final only when `isComplete` is true, which it can be both at rest and once the chat has ended.
+  An agent that reports no cost has the quality
+  `unavailable`.
+- `hasOtherMessages` is true once anything but the first prompt and your `continueChat` messages
+  was sent in the chat, whoever sent it, your own `send` included.
+- `permissionMode` is `agent-default` for an agent whose chats offer no modes.
+
+With `sessions.limits@1`, `startChat` also takes `limits: { costMicros?, activeMs? }`:
+
+- `activeMs` works for every agent. It counts from your request by the clock on the wall, so
+  waiting for a person counts too. At the deadline Quirky stops the agent and keeps trying until
+  its process is proven gone. `state` stays `unverifiable` until then.
+  `endedBy` is `'time'` only if the agent still had work then.
+- `costMicros` works for Claude only, with a `model` you name and whose price Quirky knows.
+  Otherwise the start is refused with `limit_unsupported` or `model_unpriced`, and nothing
+  starts. You can then ask again with `activeMs` alone.
+- The cost limit is an allowance, not a cap. Claude finishes the reply in progress, so a chat can
+  go over by one reply. `limits.overrunMicros` says by how much. Programs that the agent starts in
+  a shell, such as another agent, aren't counted.
+- A chat with a cost limit can't use subagents. In a chat with either limit the agent can't use
+  the `quirky` command, apart from ending a pipeline stage.
+- A person can write in the chat, but nothing starts once a limit has ended it. `/clear`, a
+  rewind, another model and another agent are refused.
+- A chat with a limit stops when Quirky quits, with `endedBy: 'app-closed'` if it was still
+  working. Quirky never continues it by itself.
+- A repeat must ask for the same `limits` as the first request, or it is refused. Ask for the first
+  ones also after `continueChat` lowered the cost limit.
+- When Quirky starts a chat's agent again, it takes the agent's own running total as going on from
+  before. If a crash made Claude lose the last part of that total, Quirky can't tell, and counts too
+  little. This hasn't been tried with a signed-in Claude.
+
+With `sessions.isolated@1`, `startChat` also takes `isolation: 'no-personal-settings'`. The agent
+then runs without the person's own settings and keys, at every start of that chat. Only Claude Code
+2.1.284 or later can, and only when it signs in with an account or an API key from the environment.
+Otherwise the start is refused with `access_unsupported`, and nothing starts. The version is only
+known when the agent starts: with an older one the chat is saved, but its prompt is never delivered.
+
+- Claude reads the project's own settings and instructions, and an organization's managed ones. It
+  gets no personal settings, hooks, memory, plugins, MCP servers, launch arguments or shared
+  skills, and none of the instructions in folders above the workspace.
+- It keeps only the tools for work in the workspace. Web tools, `Monitor`, schedules, cloud agents,
+  agents in another worktree and any tool that Quirky doesn't know are refused.
+- A project is refused if its Claude settings change the sandbox, or allow a folder or a website
+  (`WebFetch(...)`) outside it.
+- It gets a short list of environment variables: the basic ones, proxy and certificate settings,
+  and its own sign-in. All others are removed, also those the person set for this agent. Quirky's
+  log names them, without their values.
+- Shell commands run in Claude's own sandbox, without network access and without the home folder.
+  Programs that keep files elsewhere in the home folder can fail. Claude's file tools are refused
+  any path outside the workspace, links included, and can't change Claude's settings files or
+  anything in `.git`.
+- Git commits under the person's name and email, but refuses `https` and `ssh`, and `gh` isn't
+  signed in.
+- The person's permission mode stays as it is. In "Ask", every command still waits for them.
+- A person can write in the chat. `/clear`, a rewind, another model and another agent are refused,
+  and the agent can't use the `quirky` command, apart from ending a pipeline stage. The chat stops
+  when Quirky quits.
+- A repeat must ask for the same `isolation` as the first request, or it is refused.
+
+**This isn't a wall, and it isn't proven yet.** The agent runs as the same macOS user, can use the
+socket of the `quirky` command, and can write to the repository's shared `.git` folder. The
+project's own hooks run outside the sandbox. No test on a Mac where Claude is signed in has shown
+yet that Claude still signs in, that files outside the workspace can't be read, that the network is
+closed to shell commands, that commits work, and that a stage can be handed over. Don't give such a
+chat anything it must not find out.
+
+With `sessions.readOnly@1`, `startChat` also takes `access: 'read-only'`, for a chat that only
+reads, such as a judge. Everything above holds for it too, with or without `isolation`, so it is
+refused with `access_unsupported` in the same cases, except that the project's settings don't
+matter: it never reads them. Beyond that:
+
+- Only Claude can. Every other agent is refused with its reason.
+- Claude has the tools `Read`, `Grep` and `Glob` and no other: no shell, edits, subagents, skills or
+  questions. Every other call is denied at once, whatever the person's permission mode, and nobody
+  is asked. The chat shows the mode "Read only", which can't be changed; an older app shows "Ask" and is
+  refused when a person picks another. `readChat` says `ask`. Claude's own slash
+  commands are off too, `/compact` included, because some write files or settings.
+- The three tools open files in the chat's own folder only, with links resolved. That is the
+  workspace, also when it is a folder without Git. Deny rules for the rest of the home folder,
+  Quirky's own files and the repository's other worktrees back this up. They leave out a link that
+  leads to the workspace, because Claude would then deny the workspace too.
+- Claude reads no settings at all, so also none of the project's settings and instructions. It is
+  told that the session is read-only and to answer from what it has. Put what it needs in the
+  prompt or in the folder.
+- Quirky compares the tools that Claude reports at each turn with those three. If there is any
+  other, the chat is closed for good. Claude reports them only once it has the prompt, so it can
+  have begun to answer. `readChat` then has a `refusal` that names the tools: don't use that answer.
+  `continueChat` is refused with `access_unsupported`. Repeating `startChat` still gives you the
+  chat. A Claude without `Grep` or `Glob` goes on with what it has.
+- A person can write in the chat, and so can your plugin with `continueChat`. It stays read-only,
+  also after a restart. A fork of it is read-only too, but has none of its limits.
+- It takes `limits` and a `leaseId` like any other chat. A repeat must ask for the same `access`.
+- It runs on this Mac only. In a workspace on a remote host the start is refused with
+  `peer_offline`. An older Quirky doesn't have `sessions.readOnly` in `context.contracts`: don't
+  start the chat there, because it would refuse the unknown `access`.
+
+Not proven on a Mac where Claude is signed in: that Claude reports exactly these tools, that its
+deny rules hold, and that no file outside the folder can be read.
+
+`ctx.sessions.accessSupport({ projectKey, agent })` needs either contract. It says whether an agent
+can be isolated here, which tools a read-only chat has (`readOnlyTools`, or `null` if the agent
+can't be held to reading), and in `reason` why not or what isn't proven. `filesOutsideWorkspace` is
+`'not-denied'` until that proof exists.
+
+With `sessions.continue@1`,
+`ctx.sessions.continueChat({ operationId, projectKey, sessionId, prompt, leaseId?, costMicros? })`
+sends one more message in a chat that your plugin started in that project with `startChat`:
+
+- The chat keeps its workspace, agent, model, limits, isolation and access. If its agent has ended,
+  Quirky starts it again with the saved conversation. If that conversation is gone, or a person cleared
+  the chat or gave it to another agent, the call is refused with `conversation_lost`: it never
+  starts an empty conversation instead. Only Claude's and Codex's saved conversations can be checked, so
+  other agents are only continued while they still run.
+- It is refused with `not_ready` while the agent works or the chat waits for a person. It never
+  answers a question or a permission request.
+- `costMicros` needs `sessions.limits@1`. It is a new, lower total for the whole chat. A higher one
+  is refused with `limit_raised`, and the deadline never moves. To lower it, Quirky first ends an
+  agent that still runs, but never one that is answering a person: that is refused with `not_ready`. `limit_reached` and `spend_unknown` say why a limited chat can't go on, and
+  `access_unsupported` why a read-only one can't.
+- `stop` waits for a message that is being sent, so that message can't start the agent again.
+- The same `operationId` sends one message, also after a restart, and is refused with
+  `operation_reused` for another message. On a repeat, `promptDelivered: false` means that the agent never received it. Quirky
+  doesn't send it again.
+- A prompt can't start with a slash, because agents read that as a command.
+
+This is tested with a scripted agent only. No test on a Mac where Claude or Codex is signed in has
+shown yet that an agent which was ended and continued still knows the chat's earlier messages.
+
 With `sessions.reviewedStart@1`, a plugin can show a person how an agent will start, then start it
 that way or not at all:
 
@@ -574,6 +753,9 @@ that way or not at all:
   | `unknown` | The host can't tell. An agent may be running, so ask the person before a retry. |
 
   `agent` is `null` when the host stopped before it recorded the reply and the session has closed.
+
+  For a chat from `startChat`, `prompt` is always `unconfirmed`, and `unknown` means that no reply was
+  recorded. Repeat the same `startChat` instead: it never starts a second chat.
 
   Once it answers `started`, `inspect`, `stop` and `setTitle` accept its `sessionId` like any other.
 
@@ -2291,6 +2473,19 @@ An API 2 worker can also declare the following project-scoped contracts alongsid
   sessions in approved workspaces, optionally bound to an active execution lease.
 - `sessions.directory@1` (`sessions:manage`, needs `sessions@1`): list the agents a
   project can start and its open agent sessions, and send a prompt to one.
+- `sessions.chats@1` (`sessions:manage`, needs `sessions@1`): start an agent as a chat without
+  a tab, and read its state, cost and last reply. This one and the next four need no entry in
+  `requires`. See [Agent sessions](#agent-sessions).
+- `sessions.limits@1` (`sessions:manage`, needs `sessions.chats@1`): start such a chat with a
+  time limit, a cost limit or both. See [Agent sessions](#agent-sessions).
+- `sessions.isolated@1` (`sessions:manage`, needs `sessions.chats@1`): start such a chat without
+  the person's own settings and keys. Not proven on a signed-in Mac yet. See
+  [Agent sessions](#agent-sessions).
+- `sessions.readOnly@1` (`sessions:manage`, needs `sessions.chats@1`): start such a chat with
+  tools that only read, in its own folder. Not proven on a signed-in Mac yet. See
+  [Agent sessions](#agent-sessions).
+- `sessions.continue@1` (`sessions:manage`, needs `sessions.chats@1`): send one more message in
+  such a chat, within the limits it has. See [Agent sessions](#agent-sessions).
 - `sessions.reviewedStart@1` (`sessions:manage`, needs `sessions@1`): see how each agent would
   start, find out what became of a launch, and fill in New loop for a person to start.
 - `sessions.children@1` (`sessions:manage`, needs `sessions@1`): save which sessions a run

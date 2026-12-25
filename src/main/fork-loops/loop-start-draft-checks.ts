@@ -1,7 +1,7 @@
 import { z } from 'zod'
 import type { PluginService } from '../plugins/plugin-service'
 import { LOOP_DRAFT_CHECK, type LoopDraft } from '../plugins/plugin-reviewed-starts'
-import { projectWorkspaces } from '../plugins/plugin-sessions'
+import { projectWorkspaces } from '../plugins/plugin-session-project-scope'
 import { sessionWorkspace } from '../plugins/plugin-session-workspaces'
 import { LoopStoreError } from './loop-database'
 import type { LoopStartDraftDeps } from './loop-start-drafts'

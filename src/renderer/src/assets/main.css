@@ -1147,6 +1147,11 @@ html.native-shell .app-layout {
   -webkit-app-region: no-drag;
 }
 
+/* Radix's frame would still take the clicks that a tooltip lets through. */
+[data-radix-popper-content-wrapper]:has(> [data-slot='tooltip-content'].pointer-events-none) {
+  pointer-events: none;
+}
+
 .titlebar {
   height: 36px;
   min-height: 36px;

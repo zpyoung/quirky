@@ -1,13 +1,22 @@
 import { TriangleAlert } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { translate } from '@/i18n/i18n'
+import type { AgentSessionFailureKind } from '../../../../../shared/agent-session-failure'
 import type { RenderItemOf } from '../chat-turns'
 import { useChatErrorActions } from './chat-error-actions'
+
+/** The host starts these chats no more, however often a person asks. */
+const FINAL_FAILURES: ReadonlySet<string> = new Set<AgentSessionFailureKind>([
+  'chatLimitReached',
+  'extraToolsOffered',
+  'isolationUnavailable'
+])
 
 /** The row a failed start or an agent exit leaves in the transcript, in the words the host wrote. */
 export function ErrorRow({ item }: { item: RenderItemOf<'status'> }): React.JSX.Element {
   const actions = useChatErrorActions()
-  const onRestart = actions?.onRestart
+  const { failure } = item.body
+  const onRestart = failure && FINAL_FAILURES.has(failure.kind) ? undefined : actions?.onRestart
   const onOpenInTerminal = actions?.onOpenInTerminal
   return (
     <div
