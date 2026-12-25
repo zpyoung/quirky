@@ -7,6 +7,7 @@ import {
   type AgentSessionAccountHome
 } from '../../shared/agent-session-account-home'
 import { selectedChatAccountHome } from '../../shared/agent-session-launched-account'
+import { isReadOnlyChat } from '../../shared/agent-session-launch-bounds'
 import { agentSessionProviderHandleChainHead } from '../../shared/agent-session-provider-handle'
 import { pendingAgentSessionRewindFork } from '../../shared/agent-session-rewind'
 import type {
@@ -21,6 +22,7 @@ import { structuredAgentRosterMetadata } from '../runtime/structured-agent-roste
 import { readPiSessionHeader } from '../pi/rpc-launch-resolution'
 import { copyStructuredChatRecordConversation } from './structured-chat-conversation-copy'
 import { isAiVaultAgent } from './session-list-result-validation'
+import { READ_ONLY_CHAT_TERMINAL_REFUSAL } from './structured-session-ownership'
 import type { AgentJournalSnapshot } from '../../shared/agent-session-journal-types'
 import {
   agentJournalSubmissionKey,
@@ -99,6 +101,9 @@ export async function prepareStructuredChatCliFork(
     !agentForksConversations(record.provider)
   ) {
     throw new Error('This chat has no saved conversation available on this host.')
+  }
+  if (isReadOnlyChat(record)) {
+    throw new Error(READ_ONLY_CHAT_TERMINAL_REFUSAL)
   }
   // A terminal resume can't cut where the rewind did, so it would bring back the undone turns.
   if (

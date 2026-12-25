@@ -15,6 +15,7 @@ import { LOCAL_EXECUTION_HOST_ID } from '../../shared/execution-host'
 import type { AiVaultSavedSessionRef } from '../../shared/rpc-contract/ai-vault-params'
 import { listAiVaultSessions } from './cached-session-list'
 import { copyStructuredChatConversation } from './structured-chat-conversation-copy'
+import { assertLegacyAiVaultResumeAllowed } from './structured-session-ownership'
 import { databaseHistorySource, exportDatabaseHistoryTranscript } from './database-history-handoff'
 
 async function resolveSavedSession(
@@ -119,6 +120,7 @@ export async function prepareSavedSessionCliFork(
     codexHome: session.codexHome,
     fork: true
   }
+  assertLegacyAiVaultResumeAllowed(args)
   const prepared = agentForksThroughChat(session.agent)
     ? // Do not allow the legacy filename heuristic to select a different provider session.
       await copyStructuredChatConversation({ ...args, filePath: '' })

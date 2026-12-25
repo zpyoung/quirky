@@ -115,14 +115,7 @@ export function specialistTrace(
       requests: 1,
       unpriced: spend.isMissing || !spend.isKnown ? 1 : 0,
       prices: spend.isKnown
-        ? [
-            {
-              currency: 'USD',
-              micros: Math.round(spend.usd * 1_000_000),
-              basis: 'estimate',
-              table: null
-            }
-          ]
+        ? [{ currency: 'USD', micros: spend.micros, basis: 'estimate', table: null }]
         : []
     },
     interventions: { unknown: 'not_traced' }

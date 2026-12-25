@@ -217,7 +217,7 @@ function watching(start?: () => void) {
         join(request.directory, REPORT_FILE),
         JSON.stringify({ version: 1, findings: [] })
       )
-      return { sessionId: `session-${requests.length}`, problem: null }
+      return { sessionId: `session-${requests.length}`, problem: null, startedAt: null }
     },
     poll: async () => ({ state: 'ended', durationMs: 1000 }),
     stop: async () => ({ spend: null, tokens: null })

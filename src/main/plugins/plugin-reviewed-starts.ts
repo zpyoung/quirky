@@ -11,7 +11,7 @@ import {
 } from '../../shared/plugins/session-operations'
 import type { ValidDiscoveredPlugin } from './plugin-discovery'
 import type { ProjectGrantsSource, ProjectIdentities } from './plugin-project-scopes'
-import { hasSessionGrant, projectWorkspaces } from './plugin-session-project-scope'
+import { projectWorkspaces, requireSessionGrant } from './plugin-session-project-scope'
 import type { PluginOperation, SessionsPort } from './plugin-sessions'
 import { sessionWorkspace } from './plugin-session-workspaces'
 
@@ -56,12 +56,8 @@ export async function dispatchReviewedStart(
     throw new Error('unsupported_contract')
   }
   const { pluginKey } = plugin
-  const requireGrant = (projectKey: string) => {
-    check()
-    if (!hasSessionGrant(plugin, projectKey, projectGrants)) {
-      throw new Error('scope_denied')
-    }
-  }
+  const requireGrant = (projectKey: string) =>
+    requireSessionGrant(plugin, projectKey, check, projectGrants)
   switch (method) {
     case 'sessions.receipt': {
       const { projectKey, operationId } = sessionReceiptParams.parse(input)

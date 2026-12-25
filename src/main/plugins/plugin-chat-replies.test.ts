@@ -128,6 +128,27 @@ describe('sessions.readReply', () => {
   })
 })
 
+describe('a project the owner takes back while a call runs', () => {
+  it.each([
+    { method: 'sessions.readChat', input: {} },
+    { method: 'sessions.readReply', input: {} },
+    { method: 'sessions.continueChat', input: { operationId: 'repair-1', prompt: 'Go on' } }
+  ] as const)('answers nothing of its chat to $method', async ({ method, input }) => {
+    const sessionId = await running(undefined)
+    await answer(sessionId, 'turn-1', 'No defects.')
+    saveConversation()
+    await goOn(sessionId)
+    await taken(2)
+    let projects = ['project:a']
+    const answered = dispatch(method, { projectKey: 'project:a', sessionId, ...input }, plugin(), {
+      grants: () => ({ 'lab.evaluations': projects })
+    })
+    projects = []
+
+    await expect(answered).rejects.toThrow('scope_denied')
+  })
+})
+
 describe('a message that never reached the agent', () => {
   it('is named, with the reason, when the agent could not start', async () => {
     rig.adapter.acquire.mockRejectedValue(new Error('No such program.'))

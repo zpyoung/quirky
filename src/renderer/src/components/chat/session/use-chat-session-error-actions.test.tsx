@@ -37,6 +37,7 @@ const item: RenderItemOf<'status'> = {
 function Harness(props: {
   retryLaunch?: () => void
   ownerWorktreeId?: string | null
+  isReadOnlyChat?: boolean
   target?: { kind: 'local' } | { kind: 'environment'; environmentId: string }
 }): React.JSX.Element {
   const actions = useChatSessionErrorActions({
@@ -45,6 +46,7 @@ function Harness(props: {
     agent: 'claude',
     target: props.target ?? { kind: 'local' },
     ownerWorktreeId: props.ownerWorktreeId === undefined ? 'wt-1' : props.ownerWorktreeId,
+    isReadOnlyChat: props.isReadOnlyChat ?? false,
     retryLaunch: props.retryLaunch
   })
   return (
@@ -94,6 +96,13 @@ describe('useChatSessionErrorActions', () => {
     )
 
     expect(screen.queryByRole('button')).toBeNull()
+  })
+
+  it('offers a read-only chat no copy in a terminal', () => {
+    render(<Harness isReadOnlyChat />)
+
+    expect(screen.getByRole('button', { name: 'Restart' })).toBeTruthy()
+    expect(screen.queryByRole('button', { name: 'Open in terminal' })).toBeNull()
   })
 
   it('does not open the terminal when the tab has no history subject', () => {

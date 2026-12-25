@@ -161,6 +161,8 @@ export type AiVaultSession = {
     workspaceId: string
     /** This host can copy an Antigravity conversation to a terminal without copying its login. */
     antigravityTerminalCopy?: true
+    /** Its chat gets only tools that read, which a copy in a terminal would not keep. */
+    isReadOnly?: true
   }
   /** The client's pairing with the listing server when it listed this row; host mutations are fenced to it. */
   hostPairingRevision?: number

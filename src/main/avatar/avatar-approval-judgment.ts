@@ -5,7 +5,9 @@ import {
   isReadOnlyCommand,
   type ApprovalRequestFacts
 } from './avatar-command-pattern'
+import { commandReadsCredentials, fileToolReadsCredentials } from './avatar-credential-read'
 import type { PendingRequest } from './avatar-chat-requests'
+import type { AvatarFloorReason } from './avatar-floor-hold'
 import type { ReadApproval } from './avatar-gate-rpc-plan'
 import type { PreparedAvatarCall } from '../../shared/avatar/avatar-verb-definition'
 
@@ -17,7 +19,8 @@ const ToolInput = z.looseObject({
   cmd: z.string().optional(),
   file_path: z.string().optional(),
   path: z.string().optional(),
-  notebook_path: z.string().optional()
+  notebook_path: z.string().optional(),
+  glob: z.string().optional()
 })
 
 function parsedInput(detail: string): z.infer<typeof ToolInput> | null {
@@ -59,7 +62,27 @@ function approvedActionHolds(request: PendingRequest, facts: ApprovalRequestFact
   if (facts.command !== null) {
     return !isReadOnlyCommand(facts.command)
   }
-  return !(facts.toolName !== null && AVATAR_READ_ONLY_TOOLS.includes(facts.toolName))
+  if (facts.toolName === null || !AVATAR_READ_ONLY_TOOLS.includes(facts.toolName)) {
+    return true
+  }
+  // a cut-off input doesn't say what would be read
+  return facts.toolName === 'Read'
+    ? facts.filePath === null
+    : parsedInput(request.body.detail ?? '') === null
+}
+
+function readsCredentials(request: PendingRequest, facts: ApprovalRequestFacts): boolean {
+  if (facts.command !== null) {
+    return commandReadsCredentials(facts.command)
+  }
+  const input = parsedInput(request.body.detail ?? '')
+  return fileToolReadsCredentials({
+    toolName: facts.toolName,
+    paths: [input?.file_path, input?.path, request.body.blockedPath].filter(
+      (value) => value !== undefined
+    ),
+    glob: input?.glob
+  })
 }
 
 /** A digest of everything the user would see of the request, so a changed request is a new one. */
@@ -93,14 +116,25 @@ export function approvalDisplayLines(request: PendingRequest, decision: string):
   return lines
 }
 
-/** Whether approving what an `approval.respond` call names would itself need your approval. */
-export function approvalHolds(call: PreparedAvatarCall, approval: ReadApproval): boolean {
+/** Why approving what an `approval.respond` call names would itself need your approval. */
+export function approvalHoldReasons(
+  call: PreparedAvatarCall,
+  approval: ReadApproval
+): AvatarFloorReason[] {
   const decision = z.looseObject({ decision: z.string() }).safeParse(call.params)
   if (!decision.success || decision.data.decision !== 'approve') {
-    return false
+    return []
   }
-  return (
-    approval.kind === 'heimdall' ||
-    approvedActionHolds(approval.request, approvalFacts(approval.request))
-  )
+  if (approval.kind === 'heimdall') {
+    return ['approved-action']
+  }
+  const facts = approvalFacts(approval.request)
+  const reasons: AvatarFloorReason[] = []
+  if (approvedActionHolds(approval.request, facts)) {
+    reasons.push('approved-action')
+  }
+  if (readsCredentials(approval.request, facts)) {
+    reasons.push('reads-credentials')
+  }
+  return reasons
 }

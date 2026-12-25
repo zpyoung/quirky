@@ -12,7 +12,8 @@ import {
 } from '../contracts/reviewer-comparison-fixture'
 import { newWorkspaceId } from '../dataset/evaluation-workspaces'
 import { STALE_COMPLETION } from '../seeds/stale-completion'
-import type { Recording, ReviewPlan } from './review-plan'
+import { developmentScore } from './development-score'
+import { armSubject, type Recording, type ReviewPlan } from './review-plan'
 import type { Reviewer, ReviewRequest } from './reviewer'
 import { REPORT_FILE } from './reviewer-brief'
 import { sessionRefusals, sessionReviewer } from './session-reviewer'
@@ -42,7 +43,7 @@ function answering(changes: Partial<Reviewer> = {}) {
     start: async (request) => {
       requests.push(request)
       writeFileSync(join(request.directory, REPORT_FILE), REPORT)
-      return { sessionId: `session-${requests.length}`, problem: null }
+      return { sessionId: `session-${requests.length}`, problem: null, startedAt: null }
     },
     poll: async () => ({ state: 'ended', durationMs: 1000 }),
     stop: async (sessionId) => {
@@ -97,6 +98,10 @@ it('gives every reviewer the work alone, in a folder of its own', async () => {
       expect(told).not.toContain(secret)
     }
   }
+  // Only a started agent gets the change as a file, so recorded reviews keep their inputs.
+  expect(
+    fixture.store.reviews(reviewId).map(({ input }) => Object.keys(input ?? {}).join())
+  ).toEqual(Array.from({ length: 4 }, () => 'digest,commit'))
   // Each round goes to both reviewers in turn, so stopping early leaves pairs.
   expect(new Set(requests.slice(0, 2).map(({ arm }) => arm.id)).size).toBe(2)
   expect(new Set(requests.slice(0, 2).map(({ inputDigest }) => inputDigest)).size).toBe(1)
@@ -125,6 +130,21 @@ it('stops at the spending limit, and when a charge is unknown', async () => {
       .arms.map(({ all }) => all.notRun)
       .sort()
   ).toEqual([1, 2])
+})
+
+it('tells a search how many of the candidate’s times are unknown, because its total leaves them out', async () => {
+  const untimed = answering({ poll: async () => ({ state: 'ended', durationMs: null }) })
+  const fixture = await open([[DEFECT, 'development']], { reviewer: untimed.reviewer })
+  const plan = comparisonPlan()
+  const reviewId = fixture.approve(plan)
+  await fixture.runs.advance(reviewId, () => true)
+  const [arm] = plan.arms
+  const candidate = arm ? armSubject(arm) : ''
+  expect(developmentScore(fixture.experiments, fixture.store, reviewId, candidate)).toMatchObject({
+    state: 'settled',
+    metrics: { all: { time: { totalMs: 0 } } },
+    evidence: { unknownTimes: 1 }
+  })
 })
 
 it('ends a review whose time is up, and never reads it as a clean pass', async () => {
@@ -274,33 +294,45 @@ it('starts nothing before the owner approves the exact plan, with a budget for a
   expect(fixture.experiments.list()).toEqual([])
 })
 
-it('starts a session with the pinned model and effort only, and refuses another model', async () => {
-  const launched: Record<string, unknown>[] = []
+it('stops a session that started on another model, and keeps what it cost', async () => {
   const stopped: string[] = []
+  const contracts = {
+    sessions: 1,
+    'sessions.chats': 1,
+    'sessions.readOnly': 1,
+    'sessions.limits': 1,
+    workspaces: 1
+  }
   const ports =
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a session reviewer uses only these calls of the host.
     {
+      contracts,
       sessions: {
-        launch: async (input: Record<string, unknown>) => {
-          launched.push(input)
-          return {
-            status: 'launched',
-            sessionId: 'session-1',
-            workspaceId: 'folder-1',
-            agent: 'claude',
-            model: 'another-model'
-          }
-        },
+        startChat: async () => ({
+          status: 'started',
+          sessionId: 'chat-1',
+          agent: 'claude',
+          model: 'another-model',
+          startedAt: '2026-12-25T10:00:00.000Z'
+        }),
+        readChat: async () => ({
+          found: true,
+          state: 'idle',
+          startedAt: '2026-12-25T10:00:00.000Z',
+          endedAt: null,
+          model: 'another-model',
+          cost: { micros: 1200, currency: 'USD', quality: 'estimated', isComplete: true },
+          limits: null,
+          hasOtherMessages: false,
+          newestTurn: null
+        }),
         stop: async ({ sessionId }: { sessionId: string }) => {
           stopped.push(sessionId)
           return { status: 'stopped' }
         }
-      },
-      agentUsage: {
-        session: async () => ({ sessionId: 'key', samples: [], coverage: 'unavailable' })
       }
     } as unknown as Context
-  const session = sessionReviewer(ports, 'project:shop', async () => null)
+  const session = sessionReviewer(ports, 'project:shop')
   const fixture = await open([[DEFECT, 'development']], {
     reviewer: {
       ...session,
@@ -308,17 +340,17 @@ it('starts a session with the pinned model and effort only, and refuses another 
     }
   })
   const reviewId = fixture.approve(comparisonPlan(live()))
-  await fixture.runs.advance(reviewId, () => true)
+  await fixture.runs.advance(reviewId, () => false)
 
-  expect(launched).toMatchObject([{ agent: 'claude', model: 'model-1', effort: 'high' }])
-  expect(stopped).toEqual(['session-1'])
+  expect(stopped).toEqual(['chat-1'])
   expect(fixture.store.reviews(reviewId)[0]).toMatchObject({
     state: 'incomplete',
     reason: 'model_differs',
-    spend: null
+    ran: true,
+    spend: { currency: 'USD', micros: '1200', quality: 'estimated' }
   })
-  // What today's contracts can't hold a reviewer to is refused before any of this.
-  expect(sessionRefusals({ sessions: 1, workspaces: 1, agentUsage: 1 })).toEqual([
+  expect(sessionRefusals(contracts)).toEqual([])
+  expect(sessionRefusals({ sessions: 1, workspaces: 1 })).toEqual([
     'tools',
     'writes',
     'personal-settings',

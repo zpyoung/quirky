@@ -188,9 +188,9 @@ it('adds up what the agent said each turn cost, and says when a turn has no cost
   const { turn } = await openChat()
   await turn('turn-1', 'completed', 0.25)
   await turn('turn-2', 'completed', 1.5)
-  expect(facts.spend(CHAT)).toMatchObject({ usd: 1.5, isKnown: true, isMissing: false })
+  expect(facts.spend(CHAT)).toMatchObject({ micros: 1_500_000, isKnown: true, isMissing: false })
   await turn('turn-3', 'completed')
-  expect(facts.spend(CHAT)).toMatchObject({ usd: 1.5, isKnown: true, isMissing: true })
+  expect(facts.spend(CHAT)).toMatchObject({ micros: 1_500_000, isKnown: true, isMissing: true })
 })
 
 it('says which agent’s part of the chat a turn was in, also once a handoff was sent', async () => {

@@ -60,14 +60,15 @@ function figures({ t, language, values }) {
         : missing === 0
           ? time(ms)
           : t('checks.timePartly', { time: time(ms), count: missing }),
-    addedCost: ({ currency, micros, percent: share }) =>
-      mean(micros, (value) =>
-        [
+    addedCost: ({ currency, micros, percent: share, quality }) =>
+      mean(micros, (value) => {
+        const totals = [{ currency, micros: String(value) }]
+        return [
           value > 0 ? '+' : '',
-          values.total({ totals: [{ currency, micros: String(value) }] }),
+          quality ? values.totalWithQuality({ totals, quality }) : values.total({ totals }),
           share.value === null ? '' : ` (${percent(share.value, SIGNED)})`
         ].join('')
-      )
+      })
   }
 }
 

@@ -22,8 +22,6 @@ import { requireChatHost } from './plugin-session-runtime'
 type ReadChat = Extract<SessionReadChatResult, { found: true }>
 type Reply = Extract<SessionReadReplyResult, { found: true }>['reply']
 
-const MICROS_PER_USD = 1_000_000
-
 /** Never answers a question or starts the agent. */
 export async function readPluginChat(
   runtime: QuirkyRuntimeService,
@@ -161,7 +159,7 @@ function chatCost(
     return { micros: null, currency: null, quality: 'unavailable', isComplete: false }
   }
   return {
-    micros: Math.round(spend.usd * MICROS_PER_USD),
+    micros: spend.micros,
     currency: 'USD',
     quality: spend.isEstimated ? 'estimated' : 'reported',
     isComplete:

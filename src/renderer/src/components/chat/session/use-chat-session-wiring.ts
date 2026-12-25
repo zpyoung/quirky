@@ -244,6 +244,7 @@ export function useChatSessionWiring(input: ChatSessionWiringInput) {
     agent,
     target,
     ownerWorktreeId,
+    isReadOnlyChat: controller.isReadOnly === true && !peer,
     retryLaunch: provisionalLaunch.lifecycle === 'failed' ? provisionalLaunch.retry : undefined
   })
 

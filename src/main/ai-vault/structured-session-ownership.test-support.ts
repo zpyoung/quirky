@@ -53,7 +53,10 @@ export function installOwnership(
               }
             ],
             lease: { ...ownership.lease, sessionId: ownership.sessionId },
-            ...(ownership.conversationName ? { conversationName: ownership.conversationName } : {})
+            ...(ownership.conversationName ? { conversationName: ownership.conversationName } : {}),
+            ...(ownership.isReadOnly
+              ? { launchBounds: { v: 1, isIsolated: true, access: 'read-only' } }
+              : {})
           }
         ]
       }

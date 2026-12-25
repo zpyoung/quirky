@@ -567,7 +567,7 @@ describe('the record', () => {
         }
       }
     } satisfies Partial<AgentSessionRecord>)
-    const cost = { usd: 0.25, isKnown: true, isEstimated: true, isMissing: false }
+    const cost = { micros: 250_000, isKnown: true, isEstimated: true, isMissing: false }
     spends.set('task', cost)
     const { list, read } = hostReader()
     const revisions = async () => (await list()).records.map(({ revision }) => revision)
@@ -576,7 +576,7 @@ describe('the record', () => {
     expect((await attemptNow())?.trace).toEqual({ state: 'not-shared' })
 
     await enable([READER])
-    await spend('lead', 'native-lead', '1000000', 2)
+    await spend('lead', 'native-lead', '1000000')
     expect((await revisions()).filter((revision) => unshared.includes(revision))).toEqual([])
     expect(only(await read('chat:task')).run).toMatchObject({ askedBy: null, delegatedBy: 'lead' })
     const lead = only(await read('chat:lead')).attempts[0]?.trace

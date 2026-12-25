@@ -32,7 +32,7 @@ type AddedPerRound = {
    * What the added reviewer cost in a round that everyone completed, averaged by issue family. Null
    * without a known charge, or with charges in several currencies.
    */
-  cost: (Amount & { currency: string }) | null
+  cost: (Amount & { currency: string; quality: 'reported' | 'estimated' }) | null
   timeMs: Amount
 }
 type PanelGroup = {
@@ -59,7 +59,8 @@ export type PanelComparison = {
   > & {
     /** Of the defects compared, those that only the added reviewer ever caught. */
     onlyAdded: ShareEstimate
-    perCatch: CostPerSuccess
+    /** Estimated also when other charges are unknown, which the total can't say. */
+    perCatch: CostPerSuccess & { isEstimated: boolean }
     perRound: AddedPerRound
   }
   /** With any of these, neither panel can be called better. */
@@ -148,6 +149,9 @@ function addedPerRound(
       currency !== undefined && currencies.size === 1
         ? {
             currency,
+            quality: rounds.some(({ spend }) => spend?.quality === 'estimated')
+              ? 'estimated'
+              : 'reported',
             ...meanByFamily(
               amounts(({ spend }) => (spend ? exactRange(Number(spend.micros)) : UNKNOWN_RANGE))
             )
@@ -240,10 +244,15 @@ function comparePanel(
         count: uniqueDefects,
         of: compared.reduce((sum, { defects }) => sum + defects.length, 0)
       }),
-      perCatch: costPerSuccess(
-        { ...addedSpend, priced: 0, unpriced: 0 },
-        { confirmed: uniqueDefects, failed: 0, pending: 0, unknown: state.undecided }
-      ),
+      perCatch: {
+        ...costPerSuccess(
+          { ...addedSpend, priced: 0, unpriced: 0 },
+          { confirmed: uniqueDefects, failed: 0, pending: 0, unknown: state.undecided }
+        ),
+        isEstimated: reviews.some(
+          ({ armId, spend }) => armId === addedId && spend?.quality === 'estimated'
+        )
+      },
       perRound: addedPerRound(
         known,
         reviews.filter((review) => review.armId === addedId && matched.has(roundOf(review)))

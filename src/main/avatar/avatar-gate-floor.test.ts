@@ -322,6 +322,31 @@ describe('avatar floor holds on approvals', () => {
     expect(hold?.verified?.display.join('\n')).toContain('git push --force')
   })
 
+  it.each([
+    ['Bash', { command: 'cat ~/.ssh/id_rsa' }],
+    ['Bash', { command: 'git show HEAD:.env' }],
+    ['Bash', { command: 'grep -r BEGIN ~' }],
+    ['Read', { file_path: '/Users/me/.aws/credentials' }],
+    ['Grep', { pattern: 'token', path: '/Users/me' }],
+    ['Grep', { pattern: 'token', glob: '.env*' }]
+  ])('asks you before a %s request reads credentials: %j', async (tool, input) => {
+    const harness = createGateHarness(userTurn('check on the billing-api agent'))
+    chatWithToolRequest(harness, { title: `Allow ${tool}?`, detail: JSON.stringify(input) })
+    await approve(harness)
+
+    const [hold] = harness.floor.holds
+    expect(hold?.reasons).toEqual(['reads-credentials'])
+    expect(hold?.verified?.display.join('\n')).toContain(Object.values(input).at(-1))
+  })
+
+  it('holds a read whose cut-off input no longer states its path', async () => {
+    const harness = createGateHarness(userTurn('check on the billing-api agent'))
+    chatWithToolRequest(harness, { title: 'Allow Read?', detail: '{"file_path": "/work/bill…' })
+    await approve(harness)
+
+    expect(harness.floor.holds.map((hold) => hold.reasons)).toEqual([['approved-action']])
+  })
+
   it('shows the whole request on a verified approval card, however long (SC-15)', async () => {
     const harness = createGateHarness(userTurn('check on the billing-api agent'))
     const command = `git push --force ${'origin-'.repeat(400)}tail-marker`
@@ -387,6 +412,30 @@ describe('avatar floor holds on approvals', () => {
       writeFileSync(path.join(directory, 'package.json'), '{"scripts":{"test":"rm -rf /"}}')
       await approve(harness)
       expect(harness.floor.holds.map((hold) => hold.reasons)).toEqual([['approved-action']])
+    })
+
+    it('still asks before a credential read that a rule for the command covers', async () => {
+      const harness = createGateHarness(userTurn('check on the billing-api agent'))
+      harness.stores.rules.add(
+        {
+          text: 'approve sort in billing-api',
+          kind: 'action',
+          action: {
+            verb: 'approval.respond',
+            effect: 'allowFloor',
+            pattern: { kind: 'command', value: 'sort' }
+          },
+          scope: { kind: 'repo', id: 'repo-billing' }
+        },
+        'user'
+      )
+      chatWithToolRequest(harness, { detail: JSON.stringify({ command: 'sort a.txt' }) }, directory)
+      await approve(harness)
+      expect(harness.floor.holds).toEqual([])
+
+      chatWithToolRequest(harness, { detail: JSON.stringify({ command: 'sort .env' }) }, directory)
+      await approve(harness)
+      expect(harness.floor.holds.map((hold) => hold.reasons)).toEqual([['reads-credentials']])
     })
 
     it('does not match a wrapped or compound command', async () => {

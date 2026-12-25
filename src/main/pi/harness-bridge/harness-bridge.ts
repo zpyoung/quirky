@@ -542,13 +542,18 @@ export class HarnessBridge {
       return
     }
     const waiting = new Map([...this.reported.keys()].map((module) => [module, 0]))
+    const inTime = new Set<string>()
     for (const { id, module } of unconfirmed) {
-      if (!this.awaiting.has(id)) {
+      if (this.awaiting.has(id)) {
+        inTime.add(module)
+      } else {
         waiting.set(module, (waiting.get(module) ?? 0) + 1)
       }
     }
     for (const [module, count] of waiting) {
-      if (this.reported.get(module) !== count) {
+      // None overdue isn't yet every one confirmed.
+      const isOpen = count === 0 && inTime.has(module)
+      if (!isOpen && this.reported.get(module) !== count) {
         this.reported.set(module, count)
         onUnconfirmed(module, count)
       }

@@ -37,7 +37,7 @@ function hostContract(host, { port, catalog, project, grants }) {
     publisher: 'quirky',
     id: 'evaluations',
     name: 'Evaluations',
-    version: '1.7.0',
+    version: '1.8.0',
     main: 'worker.mjs',
     engines: { quirky: '>=0.0.0' },
     requires: { commands: 1, projects: 1, invocation: 1, workEvidence: 1 },

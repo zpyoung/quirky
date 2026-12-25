@@ -77,7 +77,8 @@ export const AiVaultSearchHitSchema = z
       .object({
         sessionId: z.string().min(1).max(512),
         workspaceId: z.string().min(1).max(512),
-        antigravityTerminalCopy: z.literal(true).optional()
+        antigravityTerminalCopy: z.literal(true).optional(),
+        isReadOnly: z.literal(true).optional()
       })
       .optional()
   })
