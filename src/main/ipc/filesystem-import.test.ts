@@ -138,6 +138,7 @@ describe('fs:importExternalPaths', () => {
                 callback()
               }
             }),
+          chmod: vi.fn().mockResolvedValue(undefined),
           close: vi.fn().mockResolvedValue(undefined),
           written
         }
@@ -147,6 +148,7 @@ describe('fs:importExternalPaths', () => {
           size: content.byteLength,
           ino: 1,
           dev: 1,
+          mode: 0o100644,
           mtimeMs: 1700000000000,
           isFile: () => true
         }),
@@ -206,7 +208,7 @@ describe('fs:importExternalPaths', () => {
       path.resolve(sourcePath),
       constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0)
     )
-    expect(openMock).toHaveBeenCalledWith(path.join(destDir, 'logo.png'), 'wx')
+    expect(openMock).toHaveBeenCalledWith(path.join(destDir, 'logo.png'), 'wx', 0o644)
     expect(copyFileMock).not.toHaveBeenCalled()
   })
 
@@ -222,6 +224,7 @@ describe('fs:importExternalPaths', () => {
           size: 12,
           ino: 1,
           dev: 1,
+          mode: 0o100644,
           mtimeMs: 1700000000000,
           isFile: () => true
         }),
@@ -240,7 +243,7 @@ describe('fs:importExternalPaths', () => {
       path.resolve(sourcePath),
       constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0)
     )
-    expect(openMock).toHaveBeenCalledWith(path.join(destDir, 'logo.png'), 'wx')
+    expect(openMock).toHaveBeenCalledWith(path.join(destDir, 'logo.png'), 'wx', 0o644)
   })
 
   it('imports a directory recursively', async () => {

@@ -196,8 +196,11 @@ ${joinBlocks([
   ),
   // Why no /etc/zshrc repair branch: ZDOTDIR was handed back before that file
   // ran, so the value it derives is the user's own path. #11044 is unreachable.
+  // Why `fc -p`: zsh has already loaded history from the old HISTFILE by now. It
+  // also saves that old list on exit, so HISTFILE is emptied first to discard it.
   `  if [[ -n "\${_quirky_histfile:-}" ]]; then
-    HISTFILE="$_quirky_histfile"
+    HISTFILE=
+    builtin fc -p "$_quirky_histfile"
   fi`,
   lineInitRegistration
 ])}

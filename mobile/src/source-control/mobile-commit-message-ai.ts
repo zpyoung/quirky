@@ -1,3 +1,4 @@
+import { SOURCE_CONTROL_GENERATION_RPC_TIMEOUT_MS } from '../../../src/shared/source-control-generation-rpc-timeout'
 import { refusedRpcMessageOrFallback } from '../transport/rpc-refusal-message'
 import {
   gitCancelGenerateCommitMessageRun,
@@ -14,9 +15,11 @@ export async function requestMobileCommitMessage(
   client: RpcOperationSender,
   worktreeId: string
 ): Promise<MobileGenerateCommitMessageResult> {
-  const reply = await gitGenerateCommitMessageRun.request(client, {
-    worktree: `id:${worktreeId}`
-  })
+  const reply = await gitGenerateCommitMessageRun.request(
+    client,
+    { worktree: `id:${worktreeId}` },
+    { timeoutMs: SOURCE_CONTROL_GENERATION_RPC_TIMEOUT_MS }
+  )
   try {
     return gitGenerateCommitMessageRun.interpret(reply)
   } catch (error) {
