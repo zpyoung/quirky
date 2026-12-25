@@ -54,18 +54,22 @@ export function selectBrowserGuestEvictionWorktreeIds(args: {
 
 // Why the fallback: webviews key by page id, but legacy sessions persisted
 // before pages existed key by the workspace tab id (see collectBrowserWebviewIds).
+export function worktreeBrowserGuestPageIds(
+  browserTabs: readonly BrowserWorkspace[],
+  browserPagesByWorkspace: Record<string, BrowserPage[]>
+): string[] {
+  return browserTabs.flatMap((tab) => {
+    const pages = browserPagesByWorkspace[tab.id] ?? []
+    return pages.length === 0 ? [tab.id] : pages.map((page) => page.id)
+  })
+}
+
 export function worktreeHoldsLiveBrowserGuests(
   browserTabs: readonly BrowserWorkspace[],
   browserPagesByWorkspace: Record<string, BrowserPage[]>,
   hasLiveGuest: (browserPageId: string) => boolean
 ): boolean {
-  return browserTabs.some((tab) => {
-    const pages = browserPagesByWorkspace[tab.id] ?? []
-    if (pages.length === 0) {
-      return hasLiveGuest(tab.id)
-    }
-    return pages.some((page) => hasLiveGuest(page.id))
-  })
+  return worktreeBrowserGuestPageIds(browserTabs, browserPagesByWorkspace).some(hasLiveGuest)
 }
 
 // Mirrors BrowserOverlaySlot's page-id derivation so visibility pinning

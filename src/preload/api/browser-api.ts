@@ -3,6 +3,7 @@ import type {
   BrowserServerDownloadCopyResult
 } from '../../shared/browser-server-download-copy'
 import type {
+  BrowserGuestIdentity,
   BrowserGuestIdleDiscardRequest,
   BrowserGuestVisibilityReport
 } from '../../shared/browser-guest-discard-protection'
@@ -142,6 +143,8 @@ export type BrowserApi = {
   reportGuestVisibility: (report: BrowserGuestVisibilityReport) => void
   onGuestIdleDiscardDue: (callback: (request: BrowserGuestIdleDiscardRequest) => void) => () => void
   refuseGuestIdleDiscard: (request: BrowserGuestIdleDiscardRequest) => void
+  /** The page ids whose guests hold state a reload cannot bring back. */
+  listEvictionProtectedGuests: (guests: BrowserGuestIdentity[]) => Promise<string[]>
   onWebAuthnAccountRequest: (
     callback: (request: BrowserWebAuthnAccountRequest) => void
   ) => () => void

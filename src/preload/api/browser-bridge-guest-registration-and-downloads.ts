@@ -16,6 +16,7 @@ import type {
   BrowserPagePromptResult
 } from '../../shared/browser-page-prompt'
 import type {
+  BrowserGuestIdentity,
   BrowserGuestIdleDiscardRequest,
   BrowserGuestVisibilityReport
 } from '../../shared/browser-guest-discard-protection'
@@ -58,6 +59,8 @@ export const browserGuestRegistrationAndDownloadsApi = {
   },
   refuseGuestIdleDiscard: (request: BrowserGuestIdleDiscardRequest): void =>
     ipcRenderer.send('browser:refuseGuestIdleDiscard', request),
+  listEvictionProtectedGuests: (guests: BrowserGuestIdentity[]): Promise<string[]> =>
+    ipcRenderer.invoke('browser:listEvictionProtectedGuests', guests),
   onWebAuthnAccountRequest: (
     callback: (request: BrowserWebAuthnAccountRequest) => void
   ): (() => void) => {
