@@ -1,22 +1,6 @@
 const POLICIES = ['never', 'after-failure', 'same-operation']
 const TARGET = ['kind', 'operationId', 'hostId', 'workspaceId', 'taskId', 'inputDigest']
 
-function sortedKeys(_key, value) {
-  if (typeof value !== 'object' || value === null || Array.isArray(value)) {
-    return value
-  }
-  return Object.fromEntries(
-    Object.keys(value)
-      .sort()
-      .map((key) => [key, value[key]])
-  )
-}
-
-/** The same text for the same value whatever its key order, for the owner to hash. */
-export function canonicalEffectInput(value) {
-  return JSON.stringify(value, sortedKeys) ?? 'null'
-}
-
 export function decideEffect({ stored, current, observed }) {
   if (!stored) {
     return 'execute'
