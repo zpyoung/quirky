@@ -184,6 +184,26 @@ describe('workspaces.createBareWorktree', () => {
     expect(spawned).toHaveBeenCalled()
   })
 
+  it('refuses a folder project instead of making a second workspace on the same files', async () => {
+    const path = await makeTempDir('quirky-folder-project-')
+    store.addRepo({
+      id: 'folder-1',
+      path,
+      displayName: 'notes',
+      badgeColor: '#000',
+      addedAt: 1,
+      kind: 'folder'
+    })
+    await expect(
+      host.owner.createBareWorktree(PLUGIN, {
+        operationId: 'make-folder',
+        projectKey: PROJECT,
+        repoId: 'folder-1',
+        branch: 'trial-1'
+      })
+    ).resolves.toMatchObject({ status: 'refused', code: 'creation_failed' })
+  })
+
   it('does not hand a worktree with links to a repeat that asks for a bare one', async () => {
     const params = {
       operationId: 'make-1',
@@ -566,6 +586,11 @@ describe('workspaces.discardWorktree', () => {
     })
 
     host = startHost()
+    running.terminals = [{ id: 'pty-1', worktreeId: trial.workspaceId }]
+    await expect(host.owner.discardWorktree(PLUGIN, input)).resolves.toMatchObject({
+      code: 'active_sessions'
+    })
+    running.terminals = []
     await expect(host.owner.discardWorktree(PLUGIN, input)).resolves.toEqual({
       status: 'discarded',
       branchKept: null
