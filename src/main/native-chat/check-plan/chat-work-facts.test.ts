@@ -34,8 +34,11 @@ function openFacts() {
   const records = new CheckPlanRecords(database)
   const harness = new HarnessBridgeRecords(database)
   const freshStarts = new FreshStartRecords(database)
-  const facts = createChatWorkFacts(database, { records }, harness, freshStarts)
-  return { records, harness, freshStarts, facts }
+  const kept = new Set(['first', 'stalled'])
+  const facts = createChatWorkFacts(database, { records }, harness, freshStarts, (id) =>
+    kept.has(id)
+  )
+  return { records, harness, freshStarts, kept, facts }
 }
 
 const claim = (id: string): StoredClaim => ({
@@ -102,7 +105,7 @@ async function openChat() {
 }
 
 it('reads what the records say of a chat, and its revision moves with each of them', async () => {
-  const { records, harness, freshStarts, facts } = openFacts()
+  const { records, harness, freshStarts, kept, facts } = openFacts()
   const { say, turn } = await openChat()
   const seen = [facts.revision(CHAT)]
   const moved = () => {
@@ -160,7 +163,7 @@ it('reads what the records say of a chat, and its revision moves with each of th
       failures: {},
       input: null,
       spent: ALL_SPENT,
-      attempts: ['stalled']
+      attempts: ['first', 'stalled']
     }
   })
   moved()
@@ -181,6 +184,11 @@ it('reads what the records say of a chat, and its revision moves with each of th
     turnEnds: [{ at: 1000, segmentId: null }],
     startedFreshFrom: 'stalled'
   })
+  kept.delete('stalled')
+  moved()
+  expect(facts.of(CHAT)?.startedFreshFrom).toBe('first')
+  kept.delete('first')
+  expect(facts.of(CHAT)?.startedFreshFrom).toBe('stalled')
 })
 
 it('adds up what the agent said each turn cost, and says when a turn has no cost', async () => {

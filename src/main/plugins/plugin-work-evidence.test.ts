@@ -588,6 +588,7 @@ describe('the record', () => {
       collection: lead.collection,
       retainUntil: lead.retainUntil,
       events: 0,
+      lost: 0,
       spend: { unpriced: 0, prices: [{ micros: 250_000, basis: 'estimate' }] }
     })
 

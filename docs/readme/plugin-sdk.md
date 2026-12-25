@@ -2329,7 +2329,8 @@ pages didn't name. `{ state: 'unavailable' }` means that this host can't say, so
 `run` names the other chats that a chat's work belongs with. `askedBy` is the chat that asked it for an
 opinion. `delegatedBy` is the chat that handed it a part of its own work: count what it cost there, and not
 its work a second time. `startedFreshFrom` is the chat whose request a person started over in this one, so
-this is another attempt. That chat may be deleted. A `delegatedBy` chat has no events in Observe: `events` is
+this is another attempt. If that chat was deleted, this names the newest one before it that is left, or
+still the deleted one. A `delegatedBy` chat has no events in Observe: `events` is
 0, and `spend` is what its agent reported, only while the trace of the chat that delegated is shared and whole.
 
 A `Known<T>` is a value or `{ unknown: reason }`. Never read a missing value as zero or as a pass. A claim's

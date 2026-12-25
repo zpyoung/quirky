@@ -120,7 +120,8 @@ export type WorkEvidenceRecord = {
     askedBy: string | null
     /** The chat that handed this one a part of its own work. What it cost is a cost of that chat. */
     delegatedBy: string | null
-    /** The chat whose request this one went on with, after a person started it fresh. */
+    /** The chat whose request this one went on with, after a person started it fresh. If it was
+     *  deleted, the newest one before it that is left, if any. */
     startedFreshFrom: string | null
   }
   /** Which benchmark task this was an attempt at. A chat never says which task it belongs to. */

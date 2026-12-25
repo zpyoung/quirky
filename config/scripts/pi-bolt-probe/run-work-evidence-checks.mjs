@@ -440,6 +440,29 @@ const steps = [
     }
   },
   {
+    title: 'one task stays one when a chat in the middle of its fresh starts is deleted',
+    async run({ chats, sessions, evaluations, taskOf }) {
+      const { stalled, fresh, freshest } = chats
+      const { name, input } = fix(freshest.sessionId)
+      const again = plan(uses(name, input), uses(CHECK.name, CHECK.input), says('Done.'))
+      await claimed(freshest, sessions, () => fresh.startFresh(freshest, again))
+      await evaluations.check()
+      const { tasks, states } = evaluations.work().report.work
+      assert.equal(taskOf('freshest').attempts.length, 3)
+
+      await sessions.purgeConversation(fresh.sessionId, async () => undefined)
+      await evaluations.check()
+      const task = taskOf('freshest')
+      assert.deepEqual(
+        task.units.map(({ id }) => id),
+        [stalled, freshest].map(({ sessionId }) => `chat:${sessionId}`)
+      )
+      assert.deepEqual([task.state, task.firstPass, task.attempts.length], ['verified', false, 2])
+      const { work: total } = evaluations.work().report
+      assert.deepEqual([total.tasks, total.states], [tasks, states])
+    }
+  },
+  {
     title: 'a late CI result verifies the claim, and a conflicting one after it takes that back',
     async run({ host, project, chats, sessions, evaluations, taskOf }) {
       const chat = chats.late
@@ -584,11 +607,12 @@ const steps = [
     title: 'a workspace held out for scoring is only counted, and a grant is checked at each read',
     async run({ evaluations, person }) {
       const imported = evaluations.work().report.work.tasks
+      const before = evaluations.source().removed
       await person.enable({ exportTo: [EVALUATIONS_STORE], holdouts: [PROJECT] })
       await evaluations.check()
       const { withheld, removed } = evaluations.source()
       assert.ok(withheld >= imported, `${withheld} withheld`)
-      assert.equal(removed, withheld)
+      assert.equal(removed - before, withheld)
       assert.ok(!evaluations.exchanged.at(-1).includes('chat:'))
       evaluations.grants['quirky.evaluations'] = []
       assert.equal((await evaluations.check()).outcome, 'failed')
@@ -670,6 +694,7 @@ async function openWorld(program, folder) {
       'handing',
       'stalled',
       'fresh',
+      'freshest',
       'expiring'
     ].map((name) => [name, first.another(`session-${name}`)])
   )

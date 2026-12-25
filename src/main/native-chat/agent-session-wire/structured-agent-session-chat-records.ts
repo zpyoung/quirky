@@ -37,7 +37,8 @@ export function createHostChatRecords(deps: () => StructuredAgentSessionHostDeps
       () => deps().journalDatabase,
       checkPlan,
       harnessRecords,
-      freshStarts
+      freshStarts,
+      (sessionId) => deps().store.getRecord(sessionId) !== null
     ),
     forget(sessionId: string): void {
       for (const records of [

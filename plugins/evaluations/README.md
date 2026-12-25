@@ -263,7 +263,7 @@ its work. An attempt that a rewind took out of the chat stays here, if it was re
 never started an agent is no task.
 
 A chat started fresh is a second attempt at the same task, so the task didn't pass the first time. That stays
-so when the first chat is deleted, but what it cost then goes with it. If the first chat had other requests
+so when an earlier chat is deleted, but what it cost then goes with it. If the first chat had other requests
 before, they are part of this task too, because a chat is never split up.
 
 A specialist that a chat delegated to is a part of that chat. It is no task or attempt of its own, and

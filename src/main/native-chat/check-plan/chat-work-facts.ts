@@ -34,7 +34,8 @@ export type ChatWorkFacts = {
   reviews: ChatReviewNotice[]
   /** Oldest first. */
   turnEnds: StoredTurnEnd[]
-  /** The chat whose request a person had this one go on with. */
+  /** The chat whose request a person had this one go on with: the newest one that wasn't deleted, so
+   *  the attempts before it stay with this one. */
   startedFreshFrom: string | null
 }
 
@@ -51,14 +52,17 @@ export function createChatWorkFacts(
   database: () => JournalHostDatabase,
   { records }: { records: CheckPlanRecords },
   harness: HarnessBridgeRecords,
-  freshStarts: Pick<FreshStartRecords, 'ofSuccessor'>
+  freshStarts: Pick<FreshStartRecords, 'ofSuccessor'>,
+  isKept: (sessionId: string) => boolean
 ): ReadChatWorkFacts {
   const openDatabase = () => {
     const host = database()
     return host.readOnly || host.isClosed ? null : host.db
   }
-  const startedFreshFrom = (sessionId: string) =>
-    freshStarts.ofSuccessor(sessionId)?.parentId ?? null
+  const startedFreshFrom = (sessionId: string) => {
+    const start = freshStarts.ofSuccessor(sessionId)
+    return start && (start.approval.attempts.findLast(isKept) ?? start.parentId)
+  }
   const of = (sessionId: string): ChatWorkFacts | null => {
     const db = openDatabase()
     if (!db) {
