@@ -470,6 +470,37 @@ describe('AutomationsPage owner conflicts', () => {
     expect(mocks.toastError).not.toHaveBeenCalled()
   })
 
+  it.each([
+    ['keeps the saved zone on a rename', { name: 'Renamed' }, 'Asia/Tokyo'],
+    [
+      'takes the desktop’s zone with a new time',
+      { time: '10:00' },
+      Intl.DateTimeFormat().resolvedOptions().timeZone
+    ]
+  ])('%s', async (_, edit, timezone) => {
+    const automation = makeAutomation({ id: 'a-1', timezone: 'Asia/Tokyo' })
+    api.automations.list.mockResolvedValue([automation])
+    scopedList([automation])
+
+    await renderPage()
+    await act(async () => {
+      mocks.listPanel?.openEditDialog(listedRow(automation.id))
+    })
+    await act(async () => {
+      mocks.editorDialog?.onDraftChange((current) => ({
+        ...(current as Record<string, unknown>),
+        ...edit
+      }))
+    })
+    await act(async () => {
+      await mocks.editorDialog?.onSave()
+    })
+
+    expect(api.automations.update).toHaveBeenCalledWith(
+      expect.objectContaining({ id: 'a-1', updates: expect.objectContaining({ timezone }) })
+    )
+  })
+
   it('tells the user to update a server that cannot fence the request', async () => {
     const automation = makeAutomation({ id: 'a-1' })
     api.automations.list.mockResolvedValue([automation])

@@ -19,6 +19,7 @@ import type { StructuredAgentSessionCaller } from './structured-agent-session-ho
 import type { MutationPlan } from './structured-agent-session-mutation-plans'
 import {
   captureChatStopTarget,
+  chatStopContext,
   chatStopTargetStands,
   type ChatStopTarget
 } from './structured-agent-session-chat-stop-target'
@@ -156,7 +157,8 @@ export function mutateWithChatStop<TValue>(
       }
     )
   }
-  const stop = async (ctx: AgentSessionTurnContext): Promise<ChatStopOutcome> => {
+  const stop = async (turnCtx: AgentSessionTurnContext): Promise<ChatStopOutcome> => {
+    const ctx = chatStopContext(turnCtx, () => context.sessions.get(sessionId)?.child)
     const operations = params.admitInterrupt
       ? []
       : context.acquireAborts.captureOperations(sessionId)

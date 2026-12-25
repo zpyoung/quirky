@@ -12,6 +12,7 @@ import type {
 } from '../../shared/ai-vault-resume-preparation'
 import { LOCAL_EXECUTION_HOST_ID } from '../../shared/execution-host'
 import { getStructuredAgentSessionHost } from '../native-chat/agent-session-wire/structured-agent-session-registry'
+import { pendingHandoffOwesConversation } from '../native-chat/harness-switch/harness-switch-handoff-delivery'
 import { structuredAgentRosterMetadata } from '../runtime/structured-agent-roster'
 import { readPiSessionHeader } from '../pi/rpc-launch-resolution'
 import { copyStructuredChatRecordConversation } from './structured-chat-conversation-copy'
@@ -109,7 +110,14 @@ export async function prepareStructuredChatCliFork(
   if (!providerSessionId.trim()) {
     throw new Error('This chat has no saved conversation to copy.')
   }
-  assertNativeConversationContent(await host.journalSnapshot(record.sessionId))
+  const snapshot = await host.journalSnapshot(record.sessionId)
+  assertNativeConversationContent(snapshot)
+  // Only a chat send delivers the owed handoff; a terminal resume would silently miss those turns.
+  if (record.pendingHandoff && pendingHandoffOwesConversation(snapshot, record.pendingHandoff)) {
+    throw new Error(
+      'The current agent has not caught up with this chat. Send a message, then open it in a terminal.'
+    )
+  }
   if (agentForksThroughChat(agent)) {
     const result = await copyStructuredChatRecordConversation(record, providerSessionId)
     const copy = result.forkedSession
