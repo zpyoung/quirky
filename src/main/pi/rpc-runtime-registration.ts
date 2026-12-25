@@ -9,6 +9,7 @@ import {
 } from '../runtime/structured-agent-launch-composition'
 import type { PiRpcAgentProfile } from './rpc-agent-profile'
 import { piRpcAgentDefinition, PI_RPC_AGENT } from './rpc-agent-definition'
+import { ChatContext } from '../native-chat/chat-context/chat-context'
 import { HarnessBridgeRecords } from './harness-bridge/harness-bridge-records'
 import { piRpcLaunchPart } from './rpc-launch-resolution'
 import { PiRpcSessionAdapter } from './rpc-session-adapter'
@@ -32,6 +33,7 @@ function createPiRpcAdapter(
   return new PiRpcSessionAdapter({
     resolveLaunch: (profile ? undefined : deps.resolvePiLaunch) ?? compose(),
     harnessRecords: new HarnessBridgeRecords(() => context.journalDatabase),
+    chatContext: new ChatContext(() => context.journalDatabase, deps.contextResources),
     ...(profile ? { profile } : {}),
     ...(deps.openPiConnection ? { openConnection: deps.openPiConnection } : {}),
     ...(deps.readProcessStartTime ? { readProcessStartTime: deps.readProcessStartTime } : {}),

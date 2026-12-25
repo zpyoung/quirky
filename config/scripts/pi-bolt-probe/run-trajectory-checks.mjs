@@ -547,7 +547,7 @@ const cases = [
     async run(chat, { command, folder }) {
       const talk = async (name, source) => {
         const extension = path.join(folder, `${name}.mjs`)
-        const before = chat.modelRequests().length
+        const before = chat.requests().length
         if (source) {
           writeFileSync(extension, source)
         }
@@ -557,7 +557,7 @@ const cases = [
           { command, cwd: chat.project, env: chat.environment, sessionDir },
           source ? extension : null
         )
-        return { ...session, requests: chat.modelRequests().slice(before) }
+        return { ...session, requests: chat.requests().slice(before) }
       }
       const without = await talk('without')
       const shipped = await talk('shipped', await buildExtension())

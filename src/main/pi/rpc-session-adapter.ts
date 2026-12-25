@@ -11,6 +11,8 @@ import {
 } from '../native-chat/agent-session-wire/structured-agent-session-adapter'
 import { providerSpawnedProcessIdentity } from '../provider-process/provider-spawned-process-identity'
 import { ProviderAcquisitionStarts } from '../provider-process/provider-acquisition-starts'
+import type { ChatContext } from '../native-chat/chat-context/chat-context'
+import { PINNED_CONTEXT_CONTRACT } from '../../shared/harness-bridge/harness-module-contracts'
 import type { HarnessBridgeRecords } from './harness-bridge/harness-bridge-records'
 import { HarnessSession } from './harness-bridge/harness-session'
 import { compactPiRpcSession } from './rpc-compaction'
@@ -29,6 +31,7 @@ export type PiRpcSessionAdapterDeps = PiRpcSessionDeps & {
   readProcessStartTime?: (pid: number) => Promise<number | null>
   /** Where extension modules keep what they report; absent, no extension is loaded. */
   harnessRecords?: HarnessBridgeRecords
+  chatContext?: ChatContext
 }
 
 export class PiRpcSessionAdapter implements StructuredAgentSessionAdapter {
@@ -153,13 +156,36 @@ export class PiRpcSessionAdapter implements StructuredAgentSessionAdapter {
     lineage: PiRpcResolvedLaunch
   ): Promise<HarnessSession | null> {
     const { harness: plan } = lineage
-    const { harnessRecords: records, logger } = this.deps
-    if (!plan || !records) {
+    const { harnessRecords: records, chatContext, logger } = this.deps
+    if (!plan || !records || !chatContext) {
       return null
     }
     const { hostId: host, workspaceId: workspace, sessionId: session } = identity
     const scope = { host, workspace, session, generation }
-    return HarnessSession.prepare({ plan, scope, agentName: this.name, lineage, records, logger })
+    return HarnessSession.prepare({
+      plan,
+      scope,
+      agentName: this.name,
+      lineage,
+      records,
+      chatContext,
+      logger
+    })
+  }
+
+  contextStanding: NonNullable<StructuredAgentSessionAdapter['contextStanding']> = (sessionId) => {
+    const extension = this.deps.profile?.harnessExtension
+    if (!extension) {
+      return { state: 'unsupported' }
+    }
+    const { id } = PINNED_CONTEXT_CONTRACT
+    if (!extension.approved()?.modules.includes(id)) {
+      return { state: 'off', reason: 'turned-off' }
+    }
+    const session = this.sessions.get(sessionId)
+    return session && !session.connection.closed
+      ? (session.harness?.standing(id) ?? { state: 'off', reason: 'not-running' })
+      : { state: 'waiting' }
   }
 
   open: NonNullable<StructuredAgentSessionAdapter['open']> = async (input) => {

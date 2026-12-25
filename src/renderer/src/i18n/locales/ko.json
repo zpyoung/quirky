@@ -12500,6 +12500,7 @@
           "waiting": "대기 중",
           "viewKitNeeded": "이 보기에는 chat-view@{{value0}}이(가) 필요합니다. 현재 Quirky에는 chat-view@{{value1}}이(가) 있습니다. Quirky를 업데이트할 때까지 {{value2}}은(는) 기본 제공 보기를 사용합니다.",
           "moduleRunSummary": "실행마다 도구 호출을 세고 채팅의 합계를 표시합니다.",
+          "modulePinnedContext": "고정한 내용을 각 요청에 추가하고 전송된 내용을 확인합니다.",
           "moduleReads": "읽기만 합니다.",
           "moduleWrites": "변경할 수 있으므로 Quirky가 테스트하지 않은 버전에서는 실행되지 않습니다.",
           "extensionTested": "Quirky는 이 종류의 컴퓨터에서 Pi-Bolt {{value0}}(으)로 모듈을 테스트했습니다. 다른 버전에서는 꺼진 상태로 유지됩니다.",

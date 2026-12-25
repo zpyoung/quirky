@@ -36,6 +36,26 @@ export type TrajectoryToolErrorClass =
   | 'permission_denied'
   | 'other'
 
+/** One model request, as the module that checked it saw it: names, counts and a digest. */
+export type ContextRequestReport = {
+  at: number
+  digest: string | null
+  copies: number
+  stale: boolean
+  windowTokens: number | null
+  conversationTokens: number | null
+  entries: { id: string; revision: string; count: number }[]
+  /** Null for a part that couldn't be told apart in this provider's format. */
+  parts: {
+    system: number | null
+    tools: number | null
+    conversation: number | null
+    pinned: number
+  }
+  tools: number | null
+  projectFiles: { name: string; tokens: number; sent: boolean }[]
+}
+
 /** The modules Quirky knows and what each one may say. A new module gets an entry here. */
 export type HarnessModuleMessages = {
   'run-summary': {
@@ -58,6 +78,16 @@ export type HarnessModuleMessages = {
       }
     }
     events: Record<never, never>
+    commands: Record<never, never>
+  }
+  'pinned-context': {
+    requests: {
+      effective: {
+        params: { windowTokens: number | null; conversationTokens: number | null }
+        result: { text: string | null; entries: { id: string; revision: string }[] }
+      }
+    }
+    events: { 'request-sent': ContextRequestReport }
     commands: Record<never, never>
   }
 }
@@ -90,6 +120,29 @@ export type PiHookContext = {
   }
 }
 
+/** The Pi hooks that wait for an answer, with the fields a module may rely on. An answer changes
+ *  what the model is sent or what a tool does, so only a module Quirky knows to write uses them. */
+export type PiAnsweredHooks = {
+  before_agent_start: {
+    event: {
+      systemPrompt: string
+      systemPromptOptions?: { contextFiles?: readonly { path: string; content: string }[] }
+    }
+    answer: { systemPrompt: string }
+  }
+  /** One model request's messages. The answer replaces them for that request and is never saved. */
+  context: { event: { messages: readonly object[] }; answer: { messages: object[] } }
+  /** The request's final body, in the provider's own shape. */
+  before_provider_request: { event: { payload: unknown }; answer: unknown }
+}
+
+/** Pi's own facts about the run a hook belongs to; null for what it doesn't know. */
+export type PiRunFacts = {
+  workspace: string
+  windowTokens: number | null
+  conversationTokens: number | null
+}
+
 /** `code` is what Quirky answered, such as `module-off`, `expired` or `disconnected`. */
 export declare class HarnessBridgeError extends Error {
   constructor(code: string, message?: string)
@@ -106,6 +159,15 @@ export type HarnessModuleBridge<Id extends keyof HarnessModuleMessages> = {
   runs(): number
   /** The names of the tools Pi has registered. */
   toolNames(): string[]
+  /** Answers a Pi hook while the module is on. Pi waits for it, and goes on as if there were no
+   *  handler when it throws or answers nothing. */
+  hook<Name extends keyof PiAnsweredHooks>(
+    name: Name,
+    handler: (
+      event: PiAnsweredHooks[Name]['event'],
+      run: PiRunFacts
+    ) => PiAnsweredHooks[Name]['answer'] | void | Promise<PiAnsweredHooks[Name]['answer'] | void>
+  ): void
   /** Runs each time Quirky connects and the module is on, a reload included, and when a person
    *  turns the module back on. */
   onConnected(listener: () => void | Promise<void>): void

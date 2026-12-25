@@ -12495,6 +12495,7 @@
           "waiting": "Pendiente",
           "viewKitNeeded": "Esta vista necesita chat-view@{{value0}}. Este Quirky tiene chat-view@{{value1}}. {{value2}} usará la vista integrada hasta que actualices Quirky.",
           "moduleRunSummary": "Cuenta las llamadas a herramientas de cada ejecución y muestra los totales del chat.",
+          "modulePinnedContext": "Añade lo que fijas a cada solicitud y comprueba lo que se envió.",
           "moduleReads": "Solo lee.",
           "moduleWrites": "Puede hacer cambios, así que nunca se ejecuta en una versión que Quirky no haya probado.",
           "extensionTested": "Quirky probó sus módulos en este tipo de ordenador con Pi-Bolt {{value0}}. En cualquier otra versión permanecen desactivados.",

@@ -11,6 +11,7 @@ import {
   openHost,
   packPiBolt
 } from './harness-bridge-host.mjs'
+import { pinnedContextCases } from './pinned-context-checks.mjs'
 
 // Allowed throughout, so the cases also run on a platform with no committed report.
 const ON = { modules: ['run-summary'], allowUntested: true }
@@ -403,7 +404,8 @@ const cases = [
       await stillAnswers(chat)
       assert.deepEqual(await chat.statusRows(), [])
     }
-  }
+  },
+  ...pinnedContextCases({ reply, untestedVersion: UNTESTED_VERSION })
 ]
 
 /** The released Quirky can't read this plugin's manifest, so its engine check has to come first. */
@@ -443,13 +445,21 @@ async function runHarnessBridgeChecks(command, releasedSource, print = console.l
       print(`✗ ${outdated}\n    ${error.message}`)
     }
     const shipped = await buildExtension()
-    for (const { title, run, reportedVersion, extension: other, releasedPlugin } of cases) {
+    for (const {
+      title,
+      run,
+      reportedVersion,
+      extension: other,
+      releasedPlugin,
+      chat: own
+    } of cases) {
       const extension = other ? await other() : shipped
       const chat = await openHost(host, {
         command,
         extension,
         reply,
         reportedVersion,
+        ...own,
         ...(releasedPlugin ? { released: released.piBoltManifest } : {})
       })
       try {

@@ -6,6 +6,8 @@ import type {
   HarnessBridgeRefusal,
   HarnessBridgeScope
 } from '../../../shared/harness-bridge/harness-bridge-frames'
+import type { ChatContextStanding } from '../../../shared/chat-context/chat-context'
+import type { ChatContext } from '../../native-chat/chat-context/chat-context'
 import { sessionIdFromFileName } from '../../ai-vault/session-scanner-accumulator'
 import type { StructuredAgentSessionLogger } from '../../native-chat/agent-session-wire/structured-agent-session-logger'
 import { traceCollectionGate } from '../../trajectory-capture/trace-collection-gate'
@@ -19,7 +21,9 @@ import {
   type HarnessChatNotesDeps
 } from './harness-chat-notes'
 import type { HarnessExtensionPlan } from './harness-extension-plan'
+import { describePiBoltBuild } from './harness-module-standing'
 import { HOST_HARNESS_MODULES } from './host-modules'
+import { pinnedContextModule } from './pinned-context-module'
 import {
   journaledToolCalls,
   piTraceOrigin,
@@ -35,6 +39,7 @@ type HarnessSessionInput = {
   agentName: string
   lineage: PiSessionLineage
   records: HarnessBridgeRecords
+  chatContext: ChatContext
   logger: StructuredAgentSessionLogger
 }
 
@@ -91,7 +96,11 @@ export class HarnessSession {
     const bridge: HarnessBridge = new HarnessBridge({
       scope,
       enabled: plan.enabled,
-      modules: [...HOST_HARNESS_MODULES, trajectoryModule(trace)],
+      modules: [
+        ...HOST_HARNESS_MODULES,
+        trajectoryModule(trace),
+        pinnedContextModule(input.chatContext)
+      ],
       records: input.records,
       verifyExtension: () => plan.holdsCode(),
       onConnected: (reason) => {
@@ -104,6 +113,7 @@ export class HarnessSession {
       onAbsent: () => session.stopped('not-connected'),
       onUnconfirmed: (module, waiting) =>
         session.note((notes) => notes.unconfirmed(module, waiting)),
+      onNote: (module, text) => session.note((notes) => notes.said(module, text)),
       onCommandRefused: (module, code) => session.note((notes) => notes.refused(module, code)),
       log
     })
@@ -157,6 +167,21 @@ export class HarnessSession {
         this.bridge.reportUnconfirmed()
       }
     })
+  }
+
+  /** Whether a module can act in this process now, and why not. */
+  standing(module: string): ChatContextStanding {
+    const { plan } = this.input
+    if (!plan.turnedOn().has(module)) {
+      return { state: 'off', reason: 'turned-off' }
+    }
+    const standing = plan.standings.find(({ id }) => id === module)
+    if (standing?.reason === 'not-tested' || standing?.reason === 'does-not-work') {
+      return { state: 'off', reason: standing.reason, build: describePiBoltBuild(plan.build) }
+    }
+    return standing && standing.runs !== 'off' && this.loaded && this.problem === null
+      ? { state: 'on' }
+      : { state: 'off', reason: 'not-running' }
   }
 
   runStarted(turnId: string | null): void {

@@ -66,10 +66,12 @@ export class HarnessBridgeRecords {
     return db
   }
 
-  /** `conflict`: the id already names something else. Only `stored` is news. */
+  /** `conflict`: the id already names something else. Only `stored` is news. With `keepLatest` the
+   *  oldest events of that name make way for it. */
   addEvent(
     sessionId: string,
-    event: HarnessEventRecord
+    event: HarnessEventRecord,
+    keepLatest?: number
   ): 'stored' | 'duplicate' | 'conflict' | 'full' | 'unavailable' {
     const db = this.db()
     if (!db) {
@@ -99,6 +101,13 @@ export class HarnessBridgeRecords {
       JSON.stringify(event.payload),
       digest
     )
+    if (keepLatest !== undefined) {
+      db.prepare(
+        `DELETE FROM journal_harness_events WHERE session_id=? AND module=? AND name=? AND rowid NOT IN (
+           SELECT rowid FROM journal_harness_events WHERE session_id=? AND module=? AND name=?
+           ORDER BY rowid DESC LIMIT ?)`
+      ).run(sessionId, event.module, event.name, sessionId, event.module, event.name, keepLatest)
+    }
     return 'stored'
   }
 
