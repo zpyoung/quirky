@@ -25,6 +25,7 @@ import {
 import { printResult } from '../format'
 import { RuntimeClientError } from '../runtime/types'
 import { withoutDoneFlags } from './adaptive-options'
+import { assertAgentsAndRaceFit } from './agent-race-options'
 import { LOOP_BUDGET_HANDLERS } from './budget-commands'
 import { LOOP_DECISION_HANDLERS } from './decision-commands'
 import { formatLoopChange, formatLoopDetail, formatLoopList } from './format'
@@ -383,6 +384,8 @@ export const LOOP_HANDLERS: Record<string, CommandHandler> = {
       isQueue: context.flags.get('preset') === 'queue'
     })
     const draft = buildCreateDraft(goal.adaptive ? withoutDoneFlags(context.flags) : context.flags)
+    const config = { ...draft.input.config, ...goal }
+    assertAgentsAndRaceFit(goal, config)
     const worktreeId = await resolveLoopWorktreeId(
       context,
       getOptionalStringFlag(context.flags, 'worktree') ?? 'current'
@@ -390,7 +393,7 @@ export const LOOP_HANDLERS: Record<string, CommandHandler> = {
     const created = await context.client.call<LoopSnapshot>(LOOPS_CHANNELS.create, {
       worktreeId,
       ...draft.input,
-      config: { ...draft.input.config, ...goal },
+      config,
       ...(draft.queueItems.length === 0 ? {} : { queueItems: draft.queueItems })
     })
     printResult(created, context.json, (loop) => formatLoopChange('Started', loop))
@@ -471,6 +474,7 @@ export const LOOP_HANDLERS: Record<string, CommandHandler> = {
     })
     const isAdaptive = goal.adaptive ?? (goal.adaptive === undefined && config.adaptive)
     const patch = buildEditPatch(isAdaptive ? withoutDoneFlags(flags) : flags, config, goal)
+    assertAgentsAndRaceFit(goal, { ...config, ...patch })
     const expectedRevision =
       capabilities.includes(LOOPS_DECISIONS_RUNTIME_CAPABILITY) && revisions
         ? { expectedRevision: revisions.config }

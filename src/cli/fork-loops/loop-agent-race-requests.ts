@@ -3,12 +3,17 @@ import {
   LOOPS_RACES_RUNTIME_CAPABILITY
 } from '../../shared/fork-loops/capability'
 import { LOOP_AGENT_CHANNELS, type LoopAgentApi } from '../../shared/fork-loops/loop-agent-api'
-import type { LoopSettingCapability } from '../../shared/fork-loops/loop-config-capabilities'
 import { LOOP_RACE_CHANNELS, type LoopRaceApi } from '../../shared/fork-loops/loop-race-api'
 import type { HandlerContext } from '../dispatch'
 import type { RuntimeRpcSuccess } from '../runtime-client'
-import { MISSING_SETTING_TEXT } from './goal-settings'
 import { requireLoopCapability } from './loop-host-capability'
+
+const UNSUPPORTED_TEXT = {
+  [LOOPS_AGENTS_RUNTIME_CAPABILITY]:
+    "The running Quirky runtime can't show who works on a loop or review findings. Update Quirky on the host.",
+  [LOOPS_RACES_RUNTIME_CAPABILITY]:
+    "The running Quirky runtime can't race approaches. Update Quirky on the host."
+} as const
 
 type Requests<Api extends Record<keyof Api, (...args: never[]) => Promise<unknown>>> = {
   [Name in keyof Api]: (
@@ -21,11 +26,11 @@ export function loopAgentRaceRequests(
   context: Pick<HandlerContext, 'client'>
 ): Requests<LoopAgentApi & LoopRaceApi> {
   const ask = async <TResult>(
-    capability: LoopSettingCapability,
+    capability: keyof typeof UNSUPPORTED_TEXT,
     method: string,
     params: Record<string, unknown>
   ): Promise<RuntimeRpcSuccess<TResult>> => {
-    await requireLoopCapability(context, capability, MISSING_SETTING_TEXT[capability])
+    await requireLoopCapability(context, capability, UNSUPPORTED_TEXT[capability])
     return context.client.call<TResult>(method, params)
   }
   const askAgents = <TResult>(method: string, params: Record<string, unknown>) =>

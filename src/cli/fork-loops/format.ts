@@ -3,7 +3,9 @@ import { adaptiveStatusText, pauseDetailText } from '../../shared/fork-loops/ada
 import { adaptiveLoopView, hasUnknownGoal } from '../../shared/fork-loops/adaptive-loop-view'
 import type { LoopSnapshot } from '../../shared/fork-loops/loop-types'
 import { formatAdaptiveLines } from './adaptive-format'
+import { formatWorkingAgent } from './agent-format'
 import { formatLoopBudgetLines } from './budget-format'
+import { formatLatestRace, racingText } from './race-format'
 
 function formatDuration(ms: number): string {
   const totalMinutes = Math.floor(ms / 60_000)
@@ -43,10 +45,19 @@ export function formatLoopList(loops: LoopSnapshot[]): string {
     return 'No loops.'
   }
   return loops
-    .map(
-      (loop) =>
-        `${loop.id}  ${loop.name}  ${loop.preset}  ${loop.agent}  ${formatLoopStatus(loop)}  iterations ${formatIterations(loop)}${loop.skippedTicks > 0 ? `  ${formatSkippedTicks(loop)}` : ''}`
-    )
+    .map((loop) => {
+      const racing = racingText(loop)
+      return [
+        loop.id,
+        loop.name,
+        loop.preset,
+        loop.agents?.builder.agent ?? loop.agent,
+        formatLoopStatus(loop),
+        `iterations ${formatIterations(loop)}`,
+        ...(racing === null ? [] : [racing]),
+        ...(loop.skippedTicks > 0 ? [formatSkippedTicks(loop)] : [])
+      ].join('  ')
+    })
     .join('\n')
 }
 
@@ -55,9 +66,11 @@ export function formatLoopDetail(loop: LoopSnapshot, capabilities: readonly stri
     `${loop.name} (${loop.id})`,
     `Status: ${formatLoopStatus(loop)}`,
     `Preset: ${loop.preset}  Agent: ${loop.agent}  Session: ${loop.config.sessionPolicy}`,
+    ...formatWorkingAgent(loop),
     `Worktree: ${loop.worktreeId}`,
     `Iterations: ${formatIterations(loop)}  Active: ${formatDuration(loop.activeMs)}`,
-    ...formatAdaptiveLines(loop, capabilities)
+    ...formatAdaptiveLines(loop, capabilities),
+    ...formatLatestRace(loop)
   ]
   if (loop.unverifiableSince !== undefined) {
     lines.push(

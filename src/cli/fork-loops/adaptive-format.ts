@@ -148,7 +148,7 @@ export function formatAdaptiveLines(
   ]
 }
 
-function formatValue(value: ObservationValue): string {
+export function formatValue(value: ObservationValue): string {
   const shown = redactObservationValue(value)
   switch (shown.kind) {
     case 'pass':

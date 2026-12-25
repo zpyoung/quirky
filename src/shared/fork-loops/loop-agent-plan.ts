@@ -8,7 +8,7 @@ export const DEFAULT_MAX_AGENT_CHANGES = 4
 
 const LoopAgentBindingSchema = z
   .object({
-    agent: z.string().refine(isTuiAgent),
+    agent: z.string().refine(isTuiAgent, { message: 'Unknown agent' }),
     /** Absent means the agent's default. */
     model: z.string().min(1).max(200).optional(),
     effort: z.string().min(1).max(40).optional(),
@@ -20,8 +20,12 @@ export type LoopAgentBinding = z.infer<typeof LoopAgentBindingSchema>
 const LoopPoolMemberSchema = LoopAgentBindingSchema.extend({
   id: z
     .string()
-    .regex(/^[a-z0-9][a-z0-9-]{0,31}$/)
-    .refine((id) => id !== MAIN_MEMBER_ID)
+    .regex(/^[a-z0-9][a-z0-9-]{0,31}$/, {
+      message: 'Use up to 32 lowercase letters, digits and hyphens'
+    })
+    .refine((id) => id !== MAIN_MEMBER_ID, {
+      message: '"main" already names the loop\'s own agent'
+    })
 }).strict()
 
 /** Members and artifacts are referred to by id alone. */
@@ -31,7 +35,7 @@ function hasUniqueIds(entries: readonly { id: string }[]): boolean {
 
 const LoopCriticSchema = z
   .object({
-    agent: z.string().refine(isTuiAgent),
+    agent: z.string().refine(isTuiAgent, { message: 'Unknown agent' }),
     model: z.string().min(1).max(200),
     artifacts: z
       .array(LoopRubricArtifactSchema)

@@ -27,6 +27,7 @@ import {
 import { formatChoice, formatResultComparison } from './comparison-format'
 import { getBooleanFlag } from './handlers'
 import { requireLoopCapability } from './loop-host-capability'
+import { pathsOnlyTheLoopChanged } from './restore-paths'
 
 function invalid(message: string): RuntimeClientError {
   return new RuntimeClientError('invalid_argument', message)
@@ -137,12 +138,7 @@ export const LOOP_CHECKPOINT_HANDLERS: Record<string, CommandHandler> = {
       printResult(preview, json, formatRestorePreview)
       return
     }
-    const paths = preview.result.files
-      .filter(({ state }) => state === 'ready')
-      .map(({ path }) => path)
-    if (paths.length === 0) {
-      throw invalid('The loop alone changed none of the files that differ; name them with --path')
-    }
+    const paths = pathsOnlyTheLoopChanged(preview.result)
     const applied = await client.call<LoopCheckpointResults['apply']>(
       LOOP_CHECKPOINT_CHANNELS.apply,
       { ...target, token, paths }

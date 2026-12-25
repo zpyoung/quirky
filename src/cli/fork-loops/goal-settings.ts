@@ -16,6 +16,7 @@ import {
 import type { LoopConfig, LoopEditPatch } from '../../shared/fork-loops/loop-types'
 import { RuntimeClientError } from '../runtime/types'
 import { readAdaptiveOptions, type LoopGoalSource } from './adaptive-options'
+import { readAgentPlanOption, readRaceOption } from './agent-race-options'
 import { readBudgetOptions } from './budget-options'
 import { readCheckpointPolicy } from './tradeoff-options'
 
@@ -31,14 +32,17 @@ export const MISSING_SETTING_TEXT: Record<LoopSettingCapability, string> = {
   [LOOPS_TRADEOFFS_RUNTIME_CAPABILITY]:
     "The running Quirky runtime can't compare results on several numbers. Update Quirky on the host, or retry without --tradeoffs-file.",
   [LOOPS_AGENTS_RUNTIME_CAPABILITY]:
-    "The running Quirky runtime can't change a loop's approach or run a critic. Update Quirky on the host.",
+    "The running Quirky runtime can't change a loop's approach or run a critic. Update Quirky on the host, or retry without --exploration and --agents-file.",
   [LOOPS_AGENT_ROTATION_RUNTIME_CAPABILITY]:
-    "The running Quirky runtime can't hand a loop to another agent. Update Quirky on the host, or keep to the loop's own agent.",
+    "The running Quirky runtime can't hand a loop to another agent. Update Quirky on the host, or retry without other agents in --exploration and --agents-file.",
   [LOOPS_RACES_RUNTIME_CAPABILITY]:
-    "The running Quirky runtime can't race approaches. Update Quirky on the host first."
+    "The running Quirky runtime can't race approaches. Update Quirky on the host, or retry without --race."
 }
 
-export type GoalSettings = Pick<LoopEditPatch, 'adaptive' | 'budget' | 'checkpoints'>
+export type GoalSettings = Pick<
+  LoopEditPatch,
+  'adaptive' | 'agents' | 'budget' | 'checkpoints' | 'race'
+>
 
 type GoalSettingsSource = Omit<LoopGoalSource, 'current'> & {
   /** The loop being edited; absent when one is being created. */
@@ -60,10 +64,14 @@ export async function readGoalSettings(
     throw new RuntimeClientError('invalid_argument', BUDGET_NEEDS_ADAPTIVE)
   }
   const checkpoints = readCheckpointPolicy(flags, goal, current?.checkpoints)
+  const agents = await readAgentPlanOption(flags, source.cwd, current?.agents)
+  const race = await readRaceOption(flags, source.cwd)
   const settings: GoalSettings = {
     ...(adaptive === undefined ? {} : { adaptive }),
     ...(budget === undefined ? {} : { budget }),
-    ...(checkpoints === undefined ? {} : { checkpoints })
+    ...(checkpoints === undefined ? {} : { checkpoints }),
+    ...(agents === undefined ? {} : { agents }),
+    ...(race === undefined ? {} : { race })
   }
   const missing = missingLoopSettingCapability(settings, capabilities)
   if (missing) {
