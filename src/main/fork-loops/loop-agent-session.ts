@@ -16,6 +16,7 @@ import {
 } from './agent-session-relaunch'
 import type { InputAttribution } from './input-attribution'
 import type { IterationObserver, IterationSettlement } from './iteration-observer'
+import { agentLauncher, launchOf, type LaunchingLoop } from './loop-agent-launch'
 import type { StoredLoop } from './loop-database'
 import type { LoopStore } from './loop-store'
 import type { LoopDriverDeps, LoopDriverRuntime, PaneRef } from './loop-driver-types'
@@ -128,32 +129,6 @@ export function loopConnection(
   }
 }
 
-/** Launches through `createTerminal` with no `rendererBacked`, which the runtime builds as a background terminal. */
-function backgroundAgentLauncher(
-  runtime: LoopDriverRuntime
-): AgentRelaunchRuntime['launchAgentTerminal'] {
-  if (!('createTerminal' in runtime) || typeof runtime.createTerminal !== 'function') {
-    return undefined
-  }
-  const create = runtime.createTerminal.bind(runtime)
-  return (worktreeSelector, opts) => {
-    const { model, optionValues, agentArgs } = opts.launchOverrides ?? {}
-    return create(worktreeSelector, {
-      startupAgent: opts.agent,
-      ...(opts.title ? { title: opts.title } : {}),
-      ...(agentArgs !== undefined ? { agentArgs } : {}),
-      ...(model !== undefined || optionValues !== undefined
-        ? {
-            launchPreferences: {
-              ...(model !== undefined ? { model } : {}),
-              ...(optionValues !== undefined ? { optionValues } : {})
-            }
-          }
-        : {})
-    })
-  }
-}
-
 /**
  * Starts a fresh agent for the loop and closes its previous tab: `previous` when live, else the tab
  * of the loop's last pane if it is still open. A close that fails after the new tab launched is
@@ -161,18 +136,13 @@ function backgroundAgentLauncher(
  */
 export async function relaunchLoopAgent(
   runtime: LoopDriverRuntime,
-  loop: Pick<
-    StoredLoop,
-    'worktreeId' | 'detached' | 'agent' | 'name' | 'launchOverrides' | 'paneKey'
-  >,
+  loop: LaunchingLoop & Pick<StoredLoop, 'paneKey'>,
   previous: PaneRef | null
 ): Promise<RelaunchedAgentTab & { closeError: string | null }> {
   let closeError: string | null = null
   const close = runtime.closeTerminalTab?.bind(runtime)
   const wrapped: AgentRelaunchRuntime = {
-    launchAgentTerminal: loop.detached
-      ? backgroundAgentLauncher(runtime)
-      : runtime.launchAgentTerminal?.bind(runtime),
+    launchAgentTerminal: agentLauncher(runtime, loop),
     closeTerminalTab: close
       ? async (handle) => {
           try {
@@ -188,11 +158,8 @@ export async function relaunchLoopAgent(
       : undefined
   }
   const launched = await relaunchAgentInNewTab(wrapped, {
-    worktreeId: loop.worktreeId,
-    previousHandle: previous?.handle ?? lastPaneHandle(runtime, loop.paneKey),
-    agent: loop.agent,
-    title: loop.name,
-    ...(loop.launchOverrides ? { launchOverrides: loop.launchOverrides } : {})
+    ...launchOf(loop),
+    previousHandle: previous?.handle ?? lastPaneHandle(runtime, loop.paneKey)
   })
   return { ...launched, closeError }
 }

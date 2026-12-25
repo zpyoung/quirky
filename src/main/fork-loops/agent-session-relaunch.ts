@@ -58,6 +58,34 @@ async function closeTab(runtime: AgentRelaunchRuntime, handle: string): Promise<
   }
 }
 
+type AgentTabLaunch = {
+  worktreeId: string
+  agent: TuiAgent
+  title: string
+  launchOverrides?: AgentLaunchOverrides
+}
+
+/**
+ * Starts a fresh agent without a prompt in a new tab of the worktree. Every other tab stays open.
+ *
+ * @throws LoopRuntimeUnavailableError when the runtime cannot launch an agent terminal.
+ */
+export async function launchAgentInNewTab(
+  runtime: AgentRelaunchRuntime,
+  args: AgentTabLaunch
+): Promise<RelaunchedAgentTab> {
+  if (!('launchAgentTerminal' in runtime) || typeof runtime.launchAgentTerminal !== 'function') {
+    throw new LoopRuntimeUnavailableError('the runtime cannot launch an agent terminal')
+  }
+  const launched = await runtime.launchAgentTerminal(`id:${args.worktreeId}`, {
+    agent: args.agent,
+    prompt: '',
+    title: args.title,
+    ...(args.launchOverrides ? { launchOverrides: args.launchOverrides } : {})
+  })
+  return requireLaunchedTabIdentity(runtime, launched)
+}
+
 /**
  * Starts a fresh agent in a new tab of the worktree, then closes the loop's previous tab. The launch
  * comes first so the worktree never drops to zero tabs mid-swap, and a failed launch leaves the
@@ -69,26 +97,11 @@ async function closeTab(runtime: AgentRelaunchRuntime, handle: string): Promise<
  */
 export async function relaunchAgentInNewTab(
   runtime: AgentRelaunchRuntime,
-  args: {
-    worktreeId: string
-    previousHandle: string | null
-    agent: TuiAgent
-    title: string
-    launchOverrides?: AgentLaunchOverrides
-  }
+  { previousHandle, ...launch }: AgentTabLaunch & { previousHandle: string | null }
 ): Promise<RelaunchedAgentTab> {
-  if (!('launchAgentTerminal' in runtime) || typeof runtime.launchAgentTerminal !== 'function') {
-    throw new LoopRuntimeUnavailableError('the runtime cannot launch an agent terminal')
-  }
-  const launched = await runtime.launchAgentTerminal(`id:${args.worktreeId}`, {
-    agent: args.agent,
-    prompt: '',
-    title: args.title,
-    ...(args.launchOverrides ? { launchOverrides: args.launchOverrides } : {})
-  })
-  const tab = await requireLaunchedTabIdentity(runtime, launched)
-  if (args.previousHandle) {
-    await closeTab(runtime, args.previousHandle)
+  const tab = await launchAgentInNewTab(runtime, launch)
+  if (previousHandle) {
+    await closeTab(runtime, previousHandle)
   }
   return tab
 }
