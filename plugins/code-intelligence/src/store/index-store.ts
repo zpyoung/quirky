@@ -281,18 +281,38 @@ export class IndexStore {
 
   /**
    * Every current index of a project's saved files, newest first. One with unsaved buffers can't be
-   * shown again. It marks none of them as used.
+   * shown again, and one of a pinned tree only means something next to the other side of its
+   * comparison. It marks none of them as used.
    */
   generationsOf(hostId: string, projectKey: string): GenerationRecord[] {
     return this.db
       .prepare(
         `SELECT id, record FROM partitions
          WHERE host_id = ? AND project_key = ? AND generation_id IS NOT NULL
-           AND view NOT LIKE '%,true]'`
+           AND view NOT LIKE '%,true]' AND view NOT LIKE '["pinned"%'`
       )
       .all(hostId, projectKey)
       .flatMap((row) => storedRecord(partitionRow.parse(row).record ?? '') ?? [])
       .sort((a, b) => b.publishedAt - a.publishedAt)
+  }
+
+  /** Leaves a workspace its latest indexes of pinned trees, since nobody asks for the older ones. */
+  keepPinned({ hostId, projectKey, workspaceId }: PartitionKey, limit: number): void {
+    const active = new Set([...this.builds].map(({ partition }) => partition))
+    const old = this.db
+      .prepare(
+        `SELECT id FROM partitions
+         WHERE host_id = ? AND project_key = ? AND workspace_id = ? AND view LIKE '["pinned"%'
+         ORDER BY used_at DESC, id DESC LIMIT -1 OFFSET ?`
+      )
+      .all(hostId, projectKey, workspaceId, limit)
+      .map((row) => idRow.parse(row).id)
+      .filter((id) => !active.has(id))
+    if (old.length > 0) {
+      inTransaction(this.db, () => old.forEach((id) => this.dropPartition(id)))
+      this.used = null
+      this.reclaim()
+    }
   }
 
   /** Finds a generation by ID inside one project. An ID from another project finds nothing. */

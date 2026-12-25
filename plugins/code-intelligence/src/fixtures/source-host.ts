@@ -20,6 +20,8 @@ export type SourceHostOptions = {
   kind?: SourceIdentity['kind']
   /** The files of the one commit that `base` can name. */
   base?: Record<string, string>
+  /** The files of each tree the host pinned. */
+  pins?: Record<string, Record<string, string>>
   projectKey?: string
   workspaceId?: string
   /** Bytes of text in one read, where the real host uses 64 KiB. */
@@ -59,6 +61,9 @@ export function sourceHost(files: Record<string, string>, options: SourceHostOpt
     disk: new Map(Object.entries(files)),
     /** Null once the commit can't be reached any more. */
     base: options.base ? new Map(Object.entries(options.base)) : null,
+    pins: new Map(
+      Object.entries(options.pins ?? {}).map(([pin, tree]) => [pin, new Map(Object.entries(tree))])
+    ),
     /** Files the host leaves out of a snapshot. It says how many, and never which. */
     omitted: new Set<string>(),
     granted: true,
@@ -96,13 +101,17 @@ export function sourceHost(files: Record<string, string>, options: SourceHostOpt
     async open(request) {
       requireAccess(request.projectKey, request.workspaceId)
       const { tree = 'working' } = request
-      if (workspaceKind === 'folder' && tree !== 'working') {
+      const pinnedFiles = request.pin === undefined ? undefined : state.pins.get(request.pin)
+      if (tree === 'pinned' && !pinnedFiles) {
+        return { status: 'unavailable', reason: 'pin_unavailable' }
+      }
+      if (workspaceKind === 'folder' && tree !== 'working' && tree !== 'pinned') {
         return { status: 'unavailable', reason: 'no_revisions' }
       }
       if (tree === 'base' && options.base && !state.base) {
         return { status: 'unavailable', reason: 'base_unavailable' }
       }
-      const files = (tree === 'base' && state.base) || state.disk
+      const files = pinnedFiles ?? ((tree === 'base' && state.base) || state.disk)
       const overlays = new Map(request.overlays?.map((one) => [one.relativePath, one]))
       const all = chosen(request, files)
       const captured = all.filter((path) => !state.omitted.has(path))
@@ -127,7 +136,7 @@ export function sourceHost(files: Record<string, string>, options: SourceHostOpt
         workspaceId,
         kind: workspaceKind,
         tree,
-        headCommit: workspaceKind === 'git' ? 'a'.repeat(40) : null,
+        headCommit: workspaceKind === 'git' && !pinnedFiles ? 'a'.repeat(40) : null,
         baseCommit: request.base ?? null,
         manifestDigest: digest(identity.join('\n'))
       }

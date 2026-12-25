@@ -6,6 +6,7 @@ import { listProjects } from './explorer/explorer-indexes'
 import { openContext } from './explorer/review-context'
 import { provideFlow, type OpenIndex } from './flow-provider'
 import { runTool } from './index-tools'
+import { providePinnedIndex, provideSavedIndexes } from './pinned-index-provider'
 import { approvalOf } from './project-approval'
 import type { IndexContext } from './refresh/index-context'
 import { RefreshSessions } from './refresh/refresh-sessions'
@@ -54,6 +55,12 @@ export default definePlugin({
     )
     registry.command('behavior.compare', (context, input) =>
       provideBehavior(context, input, () => open(context))
+    )
+    registry.command('index.pinned', (context, input) =>
+      providePinnedIndex(context, input, () => open(context))
+    )
+    registry.command('index.saved', (context, input) =>
+      provideSavedIndexes(context, input, () => open(context))
     )
     registry.command('slot.open', () => ({ panelId: 'explorer' }))
     registry.command('explorer.projects', listProjects)

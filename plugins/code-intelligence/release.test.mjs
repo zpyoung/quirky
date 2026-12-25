@@ -54,6 +54,22 @@ test('the packed panel explores an index and opens what the host sent it', async
     items.map(({ name, answers }) => [name, answers]),
     [['items:save', 2]]
   )
+  host.state.pins.set('a'.repeat(64), host.state.disk)
+  const pinned = await invoke('index.pinned', host.context(directory, 'desktop'), {
+    operationId: 'release-pinned',
+    workspaceId,
+    pin: 'a'.repeat(64)
+  })
+  assert.equal(pinned.status, 'ready')
+  assert.deepEqual(
+    (await ask('explorer.indexes')).indexes.map((one) => one.generationId),
+    [generationId]
+  )
+  assert.equal(
+    (await invoke('index.saved', host.context(directory, 'desktop'), { workspaceId })).current
+      .generationId,
+    generationId
+  )
   const { resourceId } = await invoke('context.open', host.context(directory, 'desktop'), {
     kind: 'turn',
     subject: 'turn-1',

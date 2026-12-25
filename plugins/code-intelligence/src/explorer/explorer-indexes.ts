@@ -19,7 +19,7 @@ import { runningRequests } from './running-requests'
 export type IndexSummary = {
   generationId: string
   workspaceId: string
-  tree: 'working' | 'head' | 'base'
+  tree: 'working' | 'head' | 'base' | 'pinned'
   headCommit: string | null
   baseCommit: string | null
   within: string | null

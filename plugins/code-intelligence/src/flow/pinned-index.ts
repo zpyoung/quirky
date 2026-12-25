@@ -30,13 +30,17 @@ export function described({
 }
 
 /** The request that would build an index again. Unsaved buffers are gone, so theirs is never current. */
-export function requestOf(projectKey: string, { source, within }: GenerationRecord): IndexRequest {
+export function requestOf(
+  projectKey: string,
+  { source, within, pin }: GenerationRecord
+): IndexRequest {
   const { workspaceId, tree, baseCommit } = source
   return {
     projectKey,
     workspaceId,
     tree,
     ...(tree === 'base' && baseCommit ? { base: baseCommit } : {}),
+    ...(pin ? { pin } : {}),
     ...(within === null ? {} : { within }),
     overlays: []
   }

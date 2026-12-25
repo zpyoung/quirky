@@ -17,6 +17,7 @@
     "jobs": 1,
     "schedules": 1,
     "sourceSnapshots": 1,
+    "sourceSnapshots.pinned": 1,
     "requests": 1,
     "panels.project": 1,
     "panels.slots": 1,
@@ -51,6 +52,18 @@
         "name": "compare_behavior",
         "version": 1,
         "handler": "behavior.compare",
+        "consumers": ["quirky.host"]
+      },
+      {
+        "name": "index_pinned_tree",
+        "version": 1,
+        "handler": "index.pinned",
+        "consumers": ["quirky.host"]
+      },
+      {
+        "name": "saved_indexes",
+        "version": 1,
+        "handler": "index.saved",
         "consumers": ["quirky.host"]
       },
       {

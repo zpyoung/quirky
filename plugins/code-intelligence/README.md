@@ -92,6 +92,10 @@ the quota is full, or a later refresh finished first. The last generation then s
 `index_status` calls it `outdated`. Damaged shards are noticed by their digest and rebuilt. Until
 then, the generations that used them are unavailable.
 
+An index of a tree the host pinned (`tree: "pinned"`) is one side of a comparison. A pinned tree never
+changes, so its index is reused as it is until the analyzer changes. A workspace keeps the 8 used last,
+and the explorer's list leaves them out.
+
 ## Where it is stored
 
 `code-intelligence.db` in the plugin's profile directory on the owning host. It holds names, relative
@@ -238,6 +242,16 @@ says why there is no quote. Without `quotes` an answer holds no source text.
 The plugin provides `trace_flow@1`, `change_impact@1` and `compare_behavior@1` to the host itself
 (`quirky.host`). A window, the CLI or a paired device calls `plugins.readProvider` with the input of
 the tool and gets the same answer. See [plugin development](../../docs/readme/plugin-development.md#reads-by-the-app-itself).
+
+Two more operations are only for the host, which uses them to review a turn or another pair of trees:
+
+- `index_pinned_tree@1` takes `{ operationId, workspaceId, pin, within?, cancel? }` and indexes a
+  [tree the host pinned](../../docs/readme/plugin-sdk.md#pinned-trees). Each call does up to 15 seconds
+  of work and answers `building` with its progress, `ready` with a `generationId`, `cancelled` or
+  `unavailable`. Call it again with the same `operationId` to go on, or with `cancel` to stop.
+- `saved_indexes@1` takes `{ workspaceId }` and finds the `baseline` that was made from earlier texts
+  and the `current` index of the saved files, or null for each. It builds neither. For a folder without
+  Git they are the only two sides there can be, and nothing says that they enclose one turn.
 
 ## System Explorer
 

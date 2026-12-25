@@ -29,7 +29,8 @@ export function createIndexChoice({ select, button, freshness }, { t, ask, say, 
     const version = {
       working: t('Working files'),
       head: t('Last commit'),
-      base: t('Base {commit}', { commit: baseCommit?.slice(0, 7) ?? '' })
+      base: t('Base {commit}', { commit: baseCommit?.slice(0, 7) ?? '' }),
+      pinned: t('Compared version')
     }[tree]
     return [place, version, within].filter(Boolean).join(' · ')
   }
@@ -46,8 +47,8 @@ export function createIndexChoice({ select, button, freshness }, { t, ask, say, 
     )
     select.value = current ?? ''
     const shown = views.get(current)
-    // A base index names a commit that only its caller knows how to choose again.
-    button.hidden = !shown || shown.view.tree === 'base'
+    // A base or compared index names a version that only its caller knows how to choose again.
+    button.hidden = !shown || shown.view.tree === 'base' || shown.view.tree === 'pinned'
     button.textContent = t(building ? 'Stop' : shown?.index ? 'Update index' : 'Build index')
   }
 

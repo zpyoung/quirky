@@ -28,6 +28,9 @@ function revisionOf({ source }: GenerationRecord): SourceRevision | null {
   if (source.tree === 'working') {
     return { tree: 'working' }
   }
+  if (source.tree === 'pinned') {
+    return null
+  }
   const commit = source.tree === 'base' ? source.baseCommit : source.headCommit
   return commit === null ? null : { tree: 'commit', commit }
 }
@@ -35,7 +38,7 @@ function revisionOf({ source }: GenerationRecord): SourceRevision | null {
 /** The change a reviewer would look at: what the workspace has on top of its last commit, or of a base. */
 function diffOf({ source }: GenerationRecord): CitedLines['diff'] {
   const { kind, tree, headCommit, baseCommit } = source
-  if (kind !== 'git' || headCommit === null || tree === 'head') {
+  if (kind !== 'git' || headCommit === null || tree === 'head' || tree === 'pinned') {
     return undefined
   }
   const head: SourceRevision = { tree: 'commit', commit: headCommit }
@@ -48,7 +51,7 @@ function diffOf({ source }: GenerationRecord): CitedLines['diff'] {
 
 async function excerptOf(
   { sourceSnapshots }: ExplorerContext,
-  { source }: GenerationRecord,
+  { source, pin }: GenerationRecord,
   { path, contentDigest, startLine, endLine }: Place
 ): Promise<{ state: SourceState; excerpt?: Excerpt }> {
   const { projectKey: project, workspaceId, tree, baseCommit } = source
@@ -59,6 +62,7 @@ async function excerptOf(
     workspaceId,
     tree,
     ...(tree === 'base' && baseCommit !== null ? { base: baseCommit } : {}),
+    ...(pin === undefined ? {} : { pin }),
     select: { kind: 'files', files: [{ relativePath: path, contentDigest }] },
     ttlSeconds: 60
   })
@@ -120,7 +124,7 @@ export const readSource = explorerCommand(
     const { state, excerpt } = await excerptOf(context, record, place)
     const revision = revisionOf(record)
     if (state !== 'available' || !revision) {
-      return { status: 'ok', state, reason: null }
+      return { status: 'ok', state, reason: null, ...(excerpt ? { excerpt } : {}) }
     }
     const lines: CitedLines = {
       workspaceId: record.source.workspaceId,
