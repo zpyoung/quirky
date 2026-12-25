@@ -282,10 +282,15 @@ export function sessionsOwner(
       state,
       waitingReason
     })
-    const stopped = () => ({
-      ...of('ended'),
-      ...(isAsleep(host, session, workspaceId) ? { asleep: true as const } : {})
-    })
+    const wasAsleep = isAsleep(host, session, workspaceId)
+    const stopped = () => {
+      const asleep = isAsleep(host, session, workspaceId)
+      if (wasAsleep && !asleep) {
+        // it may have woken after the processes were listed, so its absence proves nothing.
+        throw new Error('The agent woke or was closed while it was being looked up. Try again.')
+      }
+      return { ...of('ended'), ...(asleep ? { asleep: true as const } : {}) }
+    }
     if (session.surface === 'chat') {
       const chat = (await host.chats()).find((c) => c.sessionId === session.sessionId)
       if (!chat?.open) {

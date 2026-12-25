@@ -11,6 +11,7 @@ import {
 } from './plugin-session-inventory'
 import type { LaunchRow, StartedSession } from './plugin-session-launches'
 import type { PluginSessionRuntime } from './plugin-session-runtime'
+import { stopTerminal } from './plugin-session-terminal-stop'
 
 type Observed = Pick<Extract<ChildSessionEvidence, { status: 'launched' }>, 'state' | 'delegated'>
 
@@ -141,6 +142,10 @@ export function childSessions(
         if (response.ok && closed.parse(response.result).close.ptyKilled) {
           return true
         }
+      } else if (isAsleep(host, session, launch.workspaceId)) {
+        // After a restart a sleeping pane is listed under a new handle.
+        await stopTerminal(host, session, launch.workspaceId)
+        return true
       }
       return (await observeTerminal(session, launch.workspaceId)).state === 'exited'
     }

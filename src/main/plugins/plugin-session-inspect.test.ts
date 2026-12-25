@@ -231,6 +231,14 @@ it('stops an agent that wakes while the processes are being listed', async () =>
   expect(now.listed).toEqual([])
 })
 
+it('never calls an agent ended that wakes while the processes are being listed', async () => {
+  const { now, inspect, sleep, restartHost } = await startedAgent()
+  sleep()
+  restartHost()
+  now.wakesWhileListing = true
+  await expect(inspect()).rejects.toThrow('Try again.')
+})
+
 it('leaves the pane of an agent that ended without falling asleep', async () => {
   const { now, stop, restartHost } = await startedAgent()
   restartHost()

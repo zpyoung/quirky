@@ -8,6 +8,7 @@ import {
   sessionChildrenReadResult,
   type SessionChildEvent
 } from '../../shared/plugins/session-children'
+import { parsePaneKey } from '../../shared/stable-pane-id'
 import SqliteDatabase from '../sqlite/sync-database'
 import type { ValidDiscoveredPlugin } from './plugin-discovery'
 import { PluginExecutionLeaseRegistry } from './plugin-execution-leases'
@@ -538,6 +539,27 @@ describe('sessions.children@1', () => {
       completion: { status: 'complete', result: 'cancelled' },
       heldWorkspaces: []
     })
+  })
+
+  it('cancels an agent that slept through a restart by closing the pane under its new handle', async () => {
+    const run = startHost()()
+    await run.record(open)
+    await run.start('writer', { writes: true }, { interactive: true })
+    const reopened = {
+      ...agents.terminals.get('agent-1'),
+      handle: 'agent-1-reopened',
+      tabId: 'tab-1',
+      leafId: parsePaneKey(PANE)?.leafId,
+      ptyId: null
+    }
+    agents.terminals.clear()
+    agents.terminals.set('agent-1-reopened', reopened)
+    agents.asleep = true
+    expect((await startHost()().record(cancel)).children).toMatchObject({
+      completion: { status: 'complete', result: 'cancelled' },
+      heldWorkspaces: []
+    })
+    expect(agents.terminals.size).toBe(0)
   })
 
   it('refuses a saved run whose budget has another version, and leaves it as it was', async () => {
