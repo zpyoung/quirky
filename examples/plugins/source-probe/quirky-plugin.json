@@ -1,0 +1,24 @@
+{
+  "manifestVersion": 1,
+  "pluginApi": 2,
+  "id": "source-probe",
+  "publisher": "lab",
+  "version": "1.0.0",
+  "name": "Source probe",
+  "main": "worker.mjs",
+  "engines": { "quirky": ">=__FIRST_V2_HOST__" },
+  "requires": {
+    "commands": 1,
+    "projects": 1,
+    "invocation": 1,
+    "sourceSnapshots": 1
+  },
+  "capabilities": [{ "kind": "projects:read" }, { "kind": "sourceSnapshots:read" }],
+  "contributes": {
+    "commands": [
+      { "id": "source.survey", "title": "Survey readable source", "internal": true },
+      { "id": "source.cite", "title": "Cite a source passage", "internal": true },
+      { "id": "source.resolve", "title": "Resolve a saved citation", "internal": true }
+    ]
+  }
+}

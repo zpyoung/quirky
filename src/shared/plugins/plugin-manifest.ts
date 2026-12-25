@@ -1,8 +1,8 @@
 import { isQualifiedPluginKey } from './plugin-tab-key'
 import { chatContribution, chatScopes } from './chat-workflow'
-import { workflowKey, workflowCapabilities } from './plugin-workflows'
+import { workflowKey } from './plugin-workflows'
 import { z } from 'zod'
-import { pluginCapabilitySchema } from './plugin-capabilities'
+import { pluginCapabilitySchema, workflowCapabilities } from './plugin-capabilities'
 import {
   PLUGIN_AGENT_PROFILE_LIMIT,
   PLUGIN_KEYBINDING_LIMIT,
@@ -15,6 +15,7 @@ import {
 } from './plugin-content-pack-contributions'
 import {
   PLUGIN_V2_CONTRACTS,
+  contributesPluginActions,
   quirkyEngineRangeSchema,
   nativeSlot,
   pluginDataSchema,
@@ -215,11 +216,7 @@ export const pluginManifestSchema = pluginManifestObject.superRefine((manifest, 
       exportsList ||
       manifest.contributes.consultExports ||
       manifest.contributes.tools ||
-      manifest.contributes.botActions ||
-      manifest.contributes.avatarActions ||
-      manifest.contributes.avatarReadActions ||
-      manifest.contributes.avatarCreateActions ||
-      manifest.contributes.avatarStatusActions ||
+      contributesPluginActions(manifest.contributes) ||
       manifest.contributes.provides ||
       manifest.contributes.requests ||
       pluginAgents.usesPluginAgentFamilies(manifest) ||

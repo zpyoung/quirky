@@ -398,4 +398,60 @@ describe('admitted plugin host calls', () => {
     expect(await response.promise).toMatchObject({ type: 'hostResult', callId: 10, ok: true })
     worker.kill()
   })
+
+  it.each(['paired-device', 'plugin'] as const)(
+    'lets a %s caller read source only while its command runs',
+    async (kind) => {
+      const child = new FakeChild()
+      const activationId = '8af5c05e-8750-4314-bfc0-9269cd1e4542'
+      const commands = ['read']
+      const projectKey = 'project:service'
+      const response = Promise.withResolvers<PluginWorkerParentMessage>()
+      const reached = Promise.withResolvers<void>()
+      const gate = Promise.withResolvers<void>()
+      child.send.mockImplementation((message: PluginWorkerParentMessage) => {
+        if (message.type === 'hostResult') {
+          response.resolve(message)
+        }
+      })
+      const ready = start(child, {
+        prepare: { activationId, commands, events: [], contracts: { sourceSnapshots: 1 } },
+        executeHostCall: async (_method, _params, scope) => {
+          scope?.check()
+          reached.resolve()
+          await gate.promise
+          try {
+            scope?.check()
+            return { ok: true, value: 'source text' }
+          } catch (error) {
+            return { ok: false, code: 'capability_denied', error: String(error) }
+          }
+        }
+      })
+      child.emit('message', { type: 'ready', activationId, commands })
+      const worker = await ready
+      const command = worker.invokeCommand(
+        'read',
+        {},
+        { kind, subject: 'reader', projectKeys: [projectKey] }
+      )
+      child.emit('message', {
+        type: 'hostCall',
+        callId: 10,
+        invocationId: 0,
+        method: 'sourceSnapshots.read',
+        params: { projectKey }
+      })
+      await reached.promise
+      child.emit('message', { type: 'commandResult', callId: 0, ok: true })
+      await command
+      gate.resolve()
+      expect(await response.promise).toMatchObject({
+        callId: 10,
+        ok: false,
+        error: 'Error: stale_generation'
+      })
+      worker.kill()
+    }
+  )
 })

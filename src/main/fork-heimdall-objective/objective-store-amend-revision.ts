@@ -19,6 +19,8 @@ import {
   type AmendRevisionArgs,
   type RevisionAmendmentResult
 } from './objective-store-data'
+import { oneRow } from './objective-store-queries'
+import { amendRequirementMappings } from './objective-store-requirement-mappings'
 
 /**
  * Corrects an approved plan revision in place: the revision keeps its id and `approved` status, so
@@ -114,6 +116,17 @@ export function amendObjectiveRevisionInTransaction(
   if (!amended.ok) {
     return amended
   }
+  const requirementRefusal = amendRequirementMappings(db, {
+    watcherId: args.watcherId,
+    revisionId: args.revisionId,
+    previousPlan: currentPlan,
+    nextPlan: amended.plan,
+    declared: args.requirementMappings,
+    keepCoverage: args.keepRequirementCoverage === true
+  })
+  if (requirementRefusal) {
+    return requirementRefusal
+  }
 
   // preserve the stored planner assumptions across the rewrite, same as mergeAssumptionsOntoRevision:
   // a dropped task can no longer be depended on, so its key falls out of dependentTaskKeys
@@ -152,6 +165,15 @@ export function amendObjectiveRevisionInTransaction(
     upsertAmendedNode(db, args, task, ordinalByTaskKey.get(task.taskKey)!)
   }
 
+  return recordAmendment(db, args, revisionAmendmentTouchedTaskKeys(patch))
+}
+
+function recordAmendment(
+  db: Database.Database,
+  args: AmendRevisionArgs,
+  touchedTaskKeys: readonly string[]
+): RevisionAmendmentResult {
+  const { patch } = args
   const ordinal = nextAmendmentOrdinal(db, args.revisionId)
   db.prepare(
     `INSERT INTO revision_amendment (
@@ -165,10 +187,52 @@ export function amendObjectiveRevisionInTransaction(
     patch.digest,
     args.amendedAtMs,
     patch.attestation,
-    JSON.stringify(revisionAmendmentTouchedTaskKeys(patch))
+    JSON.stringify(touchedTaskKeys)
   )
 
   return { ok: true, revisionId: args.revisionId, digest: patch.digest, ordinal, replayed: false }
+}
+
+/**
+ * Remaps requirements onto tasks the revision already has. The plan, its nodes and their reviews stay
+ * exactly as they are, so a finished task can take on an obligation nobody had assigned to it.
+ */
+export function remapRevisionRequirementsInTransaction(
+  db: Database.Database,
+  args: AmendRevisionArgs
+): RevisionAmendmentResult {
+  const revision = oneRow<{ status: ObjectiveRevisionStatus; payload_json: string }>(
+    db.prepare('SELECT status, payload_json FROM plan_revision WHERE id = ? AND watcher_id = ?'),
+    args.revisionId,
+    args.watcherId
+  )
+  if (revision?.status !== 'approved') {
+    throw new Error('Requirements can only be remapped on an approved plan revision')
+  }
+  const replay = oneRow<{ ordinal: number }>(
+    db.prepare('SELECT ordinal FROM revision_amendment WHERE revision_id = ? AND digest = ?'),
+    args.revisionId,
+    args.patch.digest
+  )
+  if (replay) {
+    return {
+      ok: true,
+      revisionId: args.revisionId,
+      digest: args.patch.digest,
+      ordinal: replay.ordinal,
+      replayed: true
+    }
+  }
+  const { plan } = parseJson(PlannerReportSchema, revision.payload_json, 'plan payload')
+  amendRequirementMappings(db, {
+    watcherId: args.watcherId,
+    revisionId: args.revisionId,
+    previousPlan: plan,
+    nextPlan: plan,
+    declared: args.requirementMappings,
+    keepCoverage: false
+  })
+  return recordAmendment(db, args, [])
 }
 
 function dropAmendedNode(db: Database.Database, revisionId: string, taskKey: string): void {

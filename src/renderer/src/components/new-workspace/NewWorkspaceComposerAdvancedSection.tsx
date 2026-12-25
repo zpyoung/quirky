@@ -11,8 +11,11 @@ import {
   shouldHandleTextControlPaste
 } from '@/lib/text-control-paste'
 import { translate } from '@/i18n/i18n'
+import { ComposerTagsPicker } from './ComposerTagsPicker'
 import { ComposerParentWorktreePicker } from './ComposerParentWorktreePicker'
 import type { NewWorkspaceComposerCardProps } from './new-workspace-composer-card-props'
+
+const NO_TAGS: readonly string[] = []
 
 function SetupCommandPreview({
   setupConfig
@@ -40,6 +43,8 @@ type NewWorkspaceComposerAdvancedSectionProps = Pick<
   | 'onBranchNameOverrideChange'
   | 'parentWorktreeId'
   | 'onParentWorktreeIdChange'
+  | 'workspaceTags'
+  | 'onWorkspaceTagsChange'
   | 'selectedRepoExecutionHostId'
   | 'selectedRepoProjectId'
   | 'activeFolderWorkspaceId'
@@ -86,6 +91,8 @@ export function NewWorkspaceComposerAdvancedSection({
   onBranchNameOverrideChange,
   parentWorktreeId = null,
   onParentWorktreeIdChange,
+  workspaceTags = NO_TAGS,
+  onWorkspaceTagsChange,
   selectedRepoExecutionHostId,
   selectedRepoProjectId,
   activeFolderWorkspaceId = null,
@@ -215,6 +222,15 @@ export function NewWorkspaceComposerAdvancedSection({
               value={parentWorktreeId}
               onChange={onParentWorktreeIdChange}
               activeFolderWorkspaceId={activeFolderWorkspaceId}
+              disabled={!advancedOpen}
+            />
+          ) : null}
+
+          {onWorkspaceTagsChange ? (
+            <ComposerTagsPicker
+              value={workspaceTags}
+              onChange={onWorkspaceTagsChange}
+              executionHostId={selectedRepoExecutionHostId}
               disabled={!advancedOpen}
             />
           ) : null}

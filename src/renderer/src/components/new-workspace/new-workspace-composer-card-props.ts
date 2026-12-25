@@ -80,6 +80,8 @@ export type NewWorkspaceComposerCardProps = {
   startFromResetHint?: string | null
   parentWorktreeId?: string | null
   onParentWorktreeIdChange?: (value: string | null) => void
+  workspaceTags?: readonly string[]
+  onWorkspaceTagsChange?: (tags: string[]) => void
   selectedRepoExecutionHostId?: ExecutionHostId | null
   selectedRepoProjectId?: string | null
   activeFolderWorkspaceId?: string | null

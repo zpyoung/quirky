@@ -79,6 +79,8 @@ export async function deliverIterationPrompt(args: {
   signal: AbortSignal
   stopped(): boolean
   onPhase(phase: IterationPhase): void
+  /** Runs once the prompt is saved and before any of it reaches the agent. */
+  onSending?(): Promise<void>
   onNeedsYou(): void
   onResumed(): void
 }): Promise<PromptDelivery> {
@@ -123,6 +125,7 @@ export async function deliverIterationPrompt(args: {
         ctx.uncheckedSince = uncheckedSince(deps.store.listIterations(loop.id))
       }
       try {
+        await args.onSending?.()
         await sendAgentPrompt(deps.runtime, deps.inputAttribution, pane, prompt, now, idleAt)
         setNeedsYou(false)
         return { kind: 'sent', sentAt }

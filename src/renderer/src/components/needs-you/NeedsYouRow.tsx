@@ -203,7 +203,14 @@ function ExpandedContext({ entry }: { entry: NeedsYouEntry }): React.JSX.Element
         </pre>
       ) : null}
       {item.context ? (
-        <p className="whitespace-pre-wrap [overflow-wrap:anywhere]">{item.context}</p>
+        <p
+          className={cn(
+            'whitespace-pre-wrap [overflow-wrap:anywhere]',
+            item.review && 'font-mono text-foreground'
+          )}
+        >
+          {item.context}
+        </p>
       ) : null}
     </div>
   )

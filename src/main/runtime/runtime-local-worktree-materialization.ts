@@ -22,6 +22,7 @@ import type { RuntimeStore } from './runtime-store-contract'
 import { attributedSparsePresetId } from '../ipc/sparse-preset-attribution'
 import type { WorktreeCreateTimingRecorder } from '../worktree-create-timing'
 import { hostWorktreeTargetForRepo } from '../persistence/host-qualified-worktree-meta'
+import { workspaceCreateTagFields } from '../workspace-create-tags'
 import {
   ensureWorktreePortBlock,
   isPortRangeExhausted
@@ -124,6 +125,7 @@ export async function materializeRuntimeLocalWorktree<T>(args: {
       ...(request.linkedGitLabMR !== undefined ? { linkedGitLabMR: request.linkedGitLabMR } : {}),
       ...(request.linkedWorkItem !== undefined ? { linkedWorkItem: request.linkedWorkItem } : {}),
       ...(request.linkedItems !== undefined ? { linkedItems: request.linkedItems } : {}),
+      ...workspaceCreateTagFields(store, request.tags),
       ...(request.linkedTaskSourceContext !== undefined
         ? { linkedTaskSourceContext: request.linkedTaskSourceContext }
         : {}),

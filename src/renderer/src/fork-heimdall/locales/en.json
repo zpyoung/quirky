@@ -205,7 +205,8 @@
           "runGate": "Run objective gate",
           "applyPlanPatch": "Apply plan repair",
           "dispatchPlanReview": "Review the plan",
-          "ingestPlanReview": "Record the plan review"
+          "ingestPlanReview": "Record the plan review",
+          "approveRequirements": "Approve requirements"
         },
         "explanation": {
           "dispatchPlanner": "Start the planner for this objective.",
@@ -233,7 +234,8 @@
           "runGate": "Run a whole-tree command on the integrated branch before review and landing.",
           "applyPlanPatch": "Apply a planner repair patch to the approved objective plan.",
           "dispatchPlanReview": "Start the plan critic review of a draft revision or a pending patch.",
-          "ingestPlanReview": "Read a plan review verdict into the objective state."
+          "ingestPlanReview": "Read a plan review verdict into the objective state.",
+          "approveRequirements": "Set exactly these requirements as the approved scope for this objective."
         },
         "detail": {
           "task": "Task",
@@ -253,7 +255,10 @@
           "checkScopeAll": "All checks",
           "checkScopeRequired": "Required checks only",
           "updateMethod": "Update method",
-          "review": "Review"
+          "review": "Review",
+          "requirements": "Requirements",
+          "reducedRequirements": "Reduces approved scope",
+          "uncoveredRequirements": "No task planned for"
         }
       },
       "phase": {

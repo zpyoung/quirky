@@ -149,6 +149,7 @@
           "capCost": "Plafond de coût atteint",
           "capIterations": "Plafond d’itérations atteint",
           "capTime": "Plafond de temps atteint",
+          "checkpointRecovery": "Un résultat précédent était meilleur",
           "crashed": "L’agent n’a cessé de planter",
           "interruptedByRestart": "Interrompu par un redémarrage de l’app",
           "measurementUnavailable": "L’objectif n’a pas pu être mesuré",

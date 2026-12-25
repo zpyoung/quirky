@@ -12,7 +12,12 @@ function allowsProject(reader: PairedReader | undefined, pluginKey: string, proj
 }
 
 type AvatarAction = Omit<z.infer<typeof PluginRunActionParams>, 'input'> &
-  z.infer<typeof toolCatalog>['tools'][number] & { createSummary?: string; statusSummary?: string }
+  z.infer<typeof toolCatalog>['tools'][number] & {
+    createSummary?: string
+    statusSummary?: string
+    changeSummary?: string
+    previewAction?: string
+  }
 
 type Host = Pick<
   PluginService,
@@ -86,6 +91,9 @@ export async function listAvatarActions(host: Host, sessionId: string, reader?: 
             const status = plugin.manifest.contributes.avatarStatusActions?.find(
               ({ name }) => name === tool.name
             )
+            const change = plugin.manifest.contributes.avatarPreviewActions?.find(
+              ({ name }) => name === tool.name
+            )
             const action: ListedAction = {
               pluginKey,
               projectKey,
@@ -94,7 +102,10 @@ export async function listAvatarActions(host: Host, sessionId: string, reader?: 
               ...tool,
               readOnly: avatarReadActions.includes(tool.name),
               ...(creation === undefined ? {} : { createSummary: creation.summary }),
-              ...(status === undefined ? {} : { statusSummary: status.summary })
+              ...(status === undefined ? {} : { statusSummary: status.summary }),
+              ...(change === undefined
+                ? {}
+                : { changeSummary: change.summary, previewAction: change.preview })
             }
             if (action.readOnly) {
               group.reads.push(action)
@@ -113,7 +124,9 @@ export async function listAvatarActions(host: Host, sessionId: string, reader?: 
   // declared reads must remain discoverable even when writes fill the budget
   let budget = LISTING_BUDGET_BYTES - listedBytes(reads)
   const writes: ListedAction[] = []
-  for (const group of groups) {
+  // an unlisted write may still run, except one you review first, so those projects go first
+  const previewed = groups.filter(({ writes }) => writes.some((action) => action.previewAction))
+  for (const group of new Set([...previewed, ...groups])) {
     const bytes = listedBytes(group.writes)
     if (bytes > budget) {
       continue
@@ -153,6 +166,14 @@ export async function runAvatarAction(
   if (plugin.generation !== generation) {
     throw new Error(
       'stale_generation: No action ran. Call plugins.listActions again on this same host, then retry using the newly listed action, generation and input schema. If the action is no longer listed, do not retry.'
+    )
+  }
+  if (
+    params.reviewed !== true &&
+    plugin.manifest.contributes.avatarPreviewActions?.some((action) => action.name === name)
+  ) {
+    throw new Error(
+      "review_required: No action ran. The user must review this change first, and Quirky couldn't prepare that review. Call plugins.listActions again on this same host, then retry."
     )
   }
   return host.invokeCommand(

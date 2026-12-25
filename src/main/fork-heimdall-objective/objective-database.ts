@@ -5,7 +5,7 @@ import {
   type ScopedDatabaseDirectorySource
 } from '../fork-heimdall/scoped-sqlite-database'
 
-export const OBJECTIVE_DATABASE_SCHEMA_VERSION = 6
+export const OBJECTIVE_DATABASE_SCHEMA_VERSION = 7
 export const OBJECTIVE_DATABASE_BUSY_TIMEOUT_MS = 5_000
 
 export type ObjectiveProfileDirectoryProvider = ScopedDatabaseDirectoryProvider
@@ -258,13 +258,46 @@ CREATE INDEX objective_conflict_wait_open
   ON conflict_wait (watcher_id, released_at_ms, since_ms);
 `
 
+const OBJECTIVE_SCHEMA_V7_SQL = `
+CREATE TABLE requirement_revision (
+  watcher_id TEXT NOT NULL,
+  revision INTEGER NOT NULL,
+  payload_json TEXT NOT NULL,
+  proposal_digest TEXT NOT NULL,
+  approved_at_ms INTEGER NOT NULL,
+  PRIMARY KEY (watcher_id, revision),
+  UNIQUE (watcher_id, proposal_digest)
+);
+CREATE TABLE requirement_proposal (
+  id TEXT PRIMARY KEY,
+  watcher_id TEXT NOT NULL,
+  payload_json TEXT NOT NULL,
+  digest TEXT NOT NULL,
+  highest_issued_id INTEGER NOT NULL,
+  status TEXT NOT NULL CHECK (status IN ('pending', 'approved', 'withdrawn', 'replaced')),
+  created_at_ms INTEGER NOT NULL,
+  resolved_at_ms INTEGER
+);
+CREATE UNIQUE INDEX objective_requirement_proposal_pending
+  ON requirement_proposal (watcher_id) WHERE status = 'pending';
+CREATE TABLE requirement_mapping (
+  target_kind TEXT NOT NULL CHECK (target_kind IN ('revision', 'patch')),
+  target_id TEXT NOT NULL,
+  watcher_id TEXT NOT NULL,
+  mappings_json TEXT NOT NULL,
+  PRIMARY KEY (target_kind, target_id)
+);
+CREATE INDEX objective_requirement_mapping_watcher ON requirement_mapping (watcher_id);
+`
+
 const OBJECTIVE_MIGRATIONS = [
   OBJECTIVE_SCHEMA_V1_SQL,
   OBJECTIVE_SCHEMA_V2_SQL,
   OBJECTIVE_SCHEMA_V3_SQL,
   OBJECTIVE_SCHEMA_V4_SQL,
   OBJECTIVE_SCHEMA_V5_SQL,
-  OBJECTIVE_SCHEMA_V6_SQL
+  OBJECTIVE_SCHEMA_V6_SQL,
+  OBJECTIVE_SCHEMA_V7_SQL
 ]
 
 /** Lazily owns the profile-scoped objective persistence database. */

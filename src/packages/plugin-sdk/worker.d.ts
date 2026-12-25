@@ -3,6 +3,7 @@ import type {
   ExecutionLeasesContext,
   OwnerApprovalsContext,
   SessionsContext,
+  SourceSnapshotsContext,
   WorkspacesContext
 } from './host-contracts.js'
 export type * from './chat.js'
@@ -230,6 +231,7 @@ export type Context = {
     readState(input: ExecutionSnapshotStateQuery): Promise<ExecutionSnapshotStateResult>
     run(input: ExecutionSnapshotRunRequest): Promise<ExecutionSnapshotRunResult>
   }
+  sourceSnapshots: SourceSnapshotsContext
   agentUsage: {
     changes(input: {
       projectKey: string

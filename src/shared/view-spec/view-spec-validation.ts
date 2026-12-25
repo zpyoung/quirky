@@ -9,6 +9,7 @@ import {
 import {
   addError,
   checkKeys,
+  encodedSize,
   isFiniteNumber,
   isPlainObject,
   newCheck,
@@ -16,6 +17,7 @@ import {
   utf8Length,
   type Check
 } from './view-spec-check-state'
+import { checkInteractiveTree, readInteraction } from './view-interaction-validation'
 import { isLocalPreviewUrl, loadsRemoteHtml } from './view-spec-html-safety'
 import { checkMarkdown } from './view-spec-markdown-links'
 import { loadsImages } from './view-spec-mermaid-guard'
@@ -361,6 +363,7 @@ function readNode(raw: unknown, path: string, depth: number, check: Check): View
     node.props = props
   }
   NODE_CHECKS[type]?.(props, path, check)
+  check.visited.push({ node, path })
 
   const rawChildren = raw.children
   if (rawChildren === undefined) {
@@ -392,14 +395,6 @@ function readNode(raw: unknown, path: string, depth: number, check: Check): View
   return node
 }
 
-function encodedSize(raw: unknown): number | 'unserializable' {
-  try {
-    return new TextEncoder().encode(JSON.stringify(raw)).length
-  } catch {
-    return 'unserializable'
-  }
-}
-
 export type ViewSpecCheckResult =
   | { ok: true; spec: ViewSpec }
   | { ok: false; errors: ViewValidationError[] }
@@ -407,9 +402,13 @@ export type ViewSpecCheckResult =
 /**
  * Checks an untrusted spec against the catalog and the limits. Pure and never throws: every
  * refusal is a path and message, and all of them are collected. On success `spec` is canonical,
- * holding only known fields.
+ * holding only known fields. `interaction` is refused as an unknown field unless `accept` allows it,
+ * so a caller that cannot serve replies never takes a spec that expects one.
  */
-export function checkViewSpec(raw: unknown): ViewSpecCheckResult {
+export function checkViewSpec(
+  raw: unknown,
+  accept: { interaction?: boolean } = {}
+): ViewSpecCheckResult {
   try {
     if (!isPlainObject(raw)) {
       return { ok: false, errors: [{ path: '', message: 'view spec must be an object' }] }
@@ -430,7 +429,8 @@ export function checkViewSpec(raw: unknown): ViewSpecCheckResult {
       }
     }
     const check = newCheck()
-    checkKeys(raw, ['title', 'root'], '', check)
+    const mayInteract = accept.interaction === true
+    checkKeys(raw, mayInteract ? ['title', 'root', 'interaction'] : ['title', 'root'], '', check)
     let title = ''
     if (typeof raw.title !== 'string' || raw.title.trim() === '') {
       addError(check, 'title', 'title is required and must be a non-empty string')
@@ -443,10 +443,17 @@ export function checkViewSpec(raw: unknown): ViewSpecCheckResult {
       raw.root === undefined
         ? (addError(check, 'root', 'root is required'), undefined)
         : readNode(raw.root, 'root', 1, check)
+    const interaction =
+      mayInteract && raw.interaction !== undefined
+        ? readInteraction(raw.interaction, check)
+        : undefined
+    if (interaction && root) {
+      checkInteractiveTree(title, interaction, check)
+    }
     if (check.errors.length > 0 || root === undefined) {
       return { ok: false, errors: check.errors }
     }
-    return { ok: true, spec: { title, root } }
+    return { ok: true, spec: { title, root, ...(interaction ? { interaction } : {}) } }
   } catch (error) {
     return {
       ok: false,

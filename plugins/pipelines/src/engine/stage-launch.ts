@@ -1,5 +1,8 @@
 import type { PipelineStage } from '../domain/pipeline-schema'
+import type { GateExecutionPorts } from '../gates/gate-evaluator'
+import { scopeGateExecution } from '../gates/scoped-gate-execution'
 import type { DefinitionLibrary } from '../library/definition-library'
+import type { SuppliedResource } from '../replay/run-evidence'
 import {
   resolveStageCast,
   type EnabledAgentDescriptor,
@@ -15,6 +18,7 @@ export async function launchStageWorkerForRun(
     runs: PipelineRunStore
     library: DefinitionLibrary
     scope: WorkstreamsScopePort
+    gates: GateExecutionPorts
     nowIso: () => string
   },
   projectKey: string,
@@ -28,6 +32,8 @@ export async function launchStageWorkerForRun(
     skillAvailability?: SkillAvailabilityLookup | null
     promptOverride?: string
     relaunchOf?: string | null
+    /** Inputs already in the prompt; recorded with the revision the worker was given. */
+    resources?: readonly SuppliedResource[]
   }
 ): Promise<
   { status: 'started'; sessionId: string } | { status: 'decision-filed'; decisionId: string }
@@ -56,22 +62,15 @@ export async function launchStageWorkerForRun(
     throw new Error('member_not_in_scope')
   }
 
-  const roundCast =
-    stage.rounds?.mode === 'check-then-fix'
-      ? input.role === 'fix'
-        ? stage.rounds.fix.cast
-        : stage.rounds.check.cast
-      : stage.rounds?.mode === 'single-agent'
-        ? stage.rounds.agent.cast
-        : stage.cast
-  const stageSkill =
-    stage.rounds?.mode === 'check-then-fix'
-      ? input.role === 'fix'
-        ? stage.rounds.fix.skill
-        : stage.rounds.check.skill
-      : stage.rounds?.mode === 'single-agent'
-        ? stage.rounds.agent.skill
-        : stage.skill
+  const {
+    cast: roundCast,
+    skill: stageSkill,
+    continueSession
+  } = stage.rounds?.mode === 'check-then-fix'
+    ? stage.rounds[input.role === 'fix' ? 'fix' : 'check']
+    : stage.rounds?.mode === 'single-agent'
+      ? stage.rounds.agent
+      : stage
 
   const cast = resolveStageCast({
     cast: roundCast,
@@ -105,7 +104,28 @@ export async function launchStageWorkerForRun(
   }
 
   const prompt = input.promptOverride ?? stage.prompt ?? `Execute stage ${stage.name}`
+  const skill = stageState.allowPromptOnly ? null : stageSkill
   const expectedRevision = run.revision
+  const { replay } = deps.runs
+  const worker = {
+    operationId: input.operationId,
+    member,
+    role: input.role,
+    cast,
+    skill,
+    prompt,
+    continueRequested: continueSession ?? stage.continueSession,
+    relaunchOf: input.relaunchOf ?? null,
+    checkpoint: replay.keepsContent(projectKey)
+      ? await scopeGateExecution(run, deps.gates).readWorkspaceState({
+          projectKey,
+          workspaceId: member.workspaceId,
+          hostId: member.hostId
+        })
+      : null,
+    resources: input.resources ?? []
+  }
+  const attemptKey = replay.recordAttempt(run, stage, worker, deps.nowIso())
   const started = await deps.scope.startWorker(projectKey, {
     operationId: input.operationId,
     leaseId: run.lease.leaseId,
@@ -119,11 +139,12 @@ export async function launchStageWorkerForRun(
     agent: cast.agent,
     model: cast.model,
     effort: cast.effort,
-    skill: stageState.allowPromptOnly ? null : stageSkill,
+    skill,
     prompt,
     interactive: stage.interactive
   })
   if (started.status !== 'started') {
+    replay.recordRefusedLaunch(run, stage, member, attemptKey, started.code, deps.nowIso())
     throw new Error(`worker_start_refused:${started.code}: ${started.reason}`)
   }
 
@@ -153,7 +174,8 @@ export async function launchStageWorkerForRun(
     taintedAsAuthor: false,
     startedAt: started.startedAt,
     endedAt: null,
-    outcome: 'running'
+    outcome: 'running',
+    attemptKey
   })
   if (input.role === 'work' || input.role === 'fix') {
     if (!fresh.authorSessionIds.includes(started.sessionId)) {

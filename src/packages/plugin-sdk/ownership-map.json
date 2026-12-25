@@ -186,8 +186,13 @@
           },
           {
             "path": "plugins/workstreams/src/domain/workstream-decision-withdrawal.ts",
-            "declares": ["withdrawLeaseDecisions"],
-            "digest": "af4fefa370d34cde98a24c2260c40851d6abaaec2558f317d27acc0419b0569a"
+            "declares": ["withdrawDecisions", "withdrawLeaseDecisions"],
+            "digest": "ffdfb0c94ec6150d763bac5315d83dfbec577762067a629b9228cb14878da37a"
+          },
+          {
+            "path": "plugins/workstreams/src/domain/workstream-decision-event.ts",
+            "declares": ["appendSettledEvent"],
+            "digest": "35da3d6a064e8a5c0cffdcd8038f5f1b33587eaafbfaee402a8a599d1e56ae79"
           },
           {
             "path": "plugins/workstreams/src/contracts/scope-v1.ts",
@@ -202,6 +207,10 @@
         }
       },
       "readers": [
+        {
+          "domain": "ownership",
+          "paths": ["plugins/ownership/src/consultation/workstreams-consultations.ts"]
+        },
         {
           "domain": "pipelines",
           "paths": [
@@ -219,6 +228,7 @@
           "paths": [
             "plugins/workstreams/src/domain/workstream-approval-sync.ts",
             "plugins/workstreams/src/providers/scope-provider.ts",
+            "plugins/workstreams/src/providers/consultation-provider.ts",
             "plugins/workstreams/src/worker-panel.ts",
             "plugins/workstreams/src/worker-tools.ts"
           ]
@@ -226,11 +236,12 @@
       ],
       "constraints": [
         "A settled decision is never settled again unless its owner reopens it, which removes its unread settlement from the feed.",
-        "A liaison needs a standing rule and cannot answer a question kept for the owner."
+        "A liaison needs a standing rule and cannot answer a question kept for the owner.",
+        "A domain owner answers only a consultation that names its domain, and never one that has gone to the owner."
       ],
       "reviewRule": {
         "id": "rule:approval-settlement",
-        "text": "The reviewer confirms that consumers read the settled event and never infer an answer."
+        "text": "The reviewer confirms that consumers read the settled event or the consultation state and never infer an answer."
       },
       "exceptions": []
     },

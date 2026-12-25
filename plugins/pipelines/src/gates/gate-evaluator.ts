@@ -8,7 +8,6 @@ import type {
 } from '@quirky/plugin-sdk'
 import type { ScopeMember } from '../contracts/workstreams-scope-v1'
 import type { PipelineStage } from '../domain/pipeline-schema'
-import { sha256Hex } from '../store/pipelines-db'
 import type { MemberGateCheckResult, PipelineRunRecord, StageRunState } from '../engine/run-state'
 import { evaluateReviewerGateMembers } from './reviewer-gate'
 import {
@@ -17,7 +16,8 @@ import {
   evidenceGateCommand,
   failedCheckOutput,
   FOLDER_CHECK_UNAVAILABLE,
-  makeResult
+  makeResult,
+  snapshotOperationMember
 } from './gate-member-results'
 import { declaredTestProblem } from './declared-test'
 import { evaluateDraftPrMember } from './draft-pr-member-result'
@@ -33,14 +33,6 @@ export type GateExecutionPorts = {
   runSnapshot(request: ExecutionSnapshotRunRequest): Promise<ExecutionSnapshotRunResult>
   inspectRepository?: (query: RepositoryQuery) => Promise<RepositoryResult>
   nowIso?: () => string
-}
-
-/** Names a member inside a snapshot operation id, which the host caps at a 128-character token. */
-function snapshotOperationMember(memberKey: string): string {
-  // attached members get keys like "attached:0:<repo uuid>::/Users/.../worktree", too long and with slashes.
-  return /^[A-Za-z0-9:._-]{1,32}$/.test(memberKey)
-    ? memberKey
-    : `m${sha256Hex(memberKey).slice(0, 16)}`
 }
 
 export type GateEvaluationSummary = {

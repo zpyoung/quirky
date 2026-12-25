@@ -22,6 +22,8 @@ import {
 } from '@/lib/structured-agent-session-launch-registry-request-picks'
 import type { LaunchSource } from '../../../../shared/agent-kind'
 import type { TaskSourceContext } from '../../../../shared/task-source-context'
+import { folderWorkspaceToWorktree } from '../../../../shared/folder-workspace-worktree'
+import { settleCreatedWorkspaceTags } from './worktree-tags/created-workspace-tags'
 import { folderWorkspaceKey } from '../../../../shared/workspace-scope'
 import {
   getLinkedItemDisplayName,
@@ -53,6 +55,7 @@ type FolderWorkspaceCreateInput = {
   linkedTaskSourceContext?: TaskSourceContext | null
   createdWithAgent?: TuiAgent
   pendingFirstAgentMessageRename?: boolean
+  tags?: string[]
 }
 
 type SubmitFolderWorkspaceCreateParams = {
@@ -62,6 +65,7 @@ type SubmitFolderWorkspaceCreateParams = {
   linkedWorkItem: LinkedWorkItemSummary | null
   linkedTaskSourceContext?: TaskSourceContext | null
   note: string
+  tags?: readonly string[]
   quickAgent: StructuredAgentId | null
   requestedSurface?: 'chat'
   launchOverrides?: AgentLaunchOverrides
@@ -84,6 +88,7 @@ export async function submitFolderWorkspaceCreate({
   linkedWorkItem,
   linkedTaskSourceContext,
   note,
+  tags = [],
   quickAgent,
   requestedSurface,
   launchOverrides,
@@ -192,10 +197,14 @@ export async function submitFolderWorkspaceCreate({
     linkedTask: toFolderWorkspaceLinkedTask(linkedWorkItem),
     ...(linkedTaskSourceContext ? { linkedTaskSourceContext } : {}),
     ...(terminalAgent ? { createdWithAgent: terminalAgent } : {}),
-    ...(pendingFirstAgentMessageRename ? { pendingFirstAgentMessageRename: true } : {})
+    ...(pendingFirstAgentMessageRename ? { pendingFirstAgentMessageRename: true } : {}),
+    ...(tags.length > 0 ? { tags: [...tags] } : {})
   })
   if (!workspace) {
     return false
+  }
+  if (tags.length > 0) {
+    void settleCreatedWorkspaceTags(folderWorkspaceToWorktree(workspace), tags)
   }
   if (startupPlan && !startupPlan.launchToken) {
     // Why: delayed delivery must target the exact pane spawned from this queued
