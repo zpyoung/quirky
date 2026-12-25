@@ -156,11 +156,18 @@ describe('updating a managed quirkyd on connect', () => {
     expect(admitted).toBeNull()
   })
 
-  it('reports live terminals as a wait, and a rejected candidate as a failure', async () => {
+  it('reports running work as a wait, and a rejected candidate as a failure', async () => {
     mocks.runUpdate.mockResolvedValueOnce({
       outcome: 'deferred',
       code: 'quirkyd_update_terminals_running',
       reason: '1 terminal is running on this host.'
+    })
+    await expect(run()).resolves.toMatchObject({ outcome: 'deferred' })
+
+    mocks.runUpdate.mockResolvedValueOnce({
+      outcome: 'deferred',
+      code: 'quirkyd_update_chats_working',
+      reason: '1 chat is still working on this host.'
     })
     await expect(run()).resolves.toMatchObject({ outcome: 'deferred' })
 

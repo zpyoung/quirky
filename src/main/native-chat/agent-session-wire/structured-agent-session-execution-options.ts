@@ -3,6 +3,7 @@ import {
   type AgentSessionExecutionOptions
 } from '../../../shared/agent-session-execution-options'
 import { refuse, type AgentSessionWireRefusal } from '../../../shared/agent-session-wire'
+import type { QueuedMessageRow } from '../agent-session-journal/queued-message-table'
 import type { AgentSessionTurnContext } from './structured-agent-session-turns'
 import { structuredAgentSessionOptionOverridesRefusal } from './structured-agent-session-options-read'
 
@@ -40,4 +41,19 @@ export function captureStructuredExecutionOptions(
     )
   )
   return refusal ? { refusal } : { options }
+}
+
+/** A waiting card as the live agent runs it: a card no agent is pinned to keeps its choices only
+ *  while the agent they were captured for is live, and otherwise takes the chat's saved ones. */
+export function queuedCardForLiveAgent(
+  ctx: Parameters<typeof captureStructuredExecutionOptions>[0],
+  row: QueuedMessageRow
+): { row: QueuedMessageRow } | { refusal: AgentSessionWireRefusal } {
+  if (row.agent || !row.optionsAgent || row.optionsAgent === ctx.agent) {
+    return { row }
+  }
+  const captured = captureStructuredExecutionOptions(ctx)
+  return 'refusal' in captured
+    ? captured
+    : { row: { ...row, options: captured.options, optionsAgent: ctx.agent } }
 }

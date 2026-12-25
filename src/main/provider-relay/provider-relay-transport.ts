@@ -4,7 +4,10 @@ import type {
 } from '../daemon/daemon-provider-relay-protocol'
 import { startResponsiveDeadline } from '../daemon/daemon-responsive-deadline'
 import type { ProviderRelaySink } from './provider-relay-channel'
-import type { StructuredProviderRelayPlacement } from '../runtime/structured-provider-relay'
+import {
+  proveLostProviderRelayExit,
+  type StructuredProviderRelayPlacement
+} from '../runtime/structured-provider-relay'
 import type { StructuredAgentSessionSinkBarrier } from '../native-chat/agent-session-wire/structured-agent-session-event-sink'
 import {
   AgentSessionAcquisitionExitUnprovenError,
@@ -43,6 +46,8 @@ export class ProviderRelayTransport {
   private replaySettled: PromiseWithResolvers<void> | undefined
   private replayThrough = 0
   private replayReleased: boolean
+  /** A kept agent stays another reader's to adopt until its replay has landed here. */
+  private adopted: boolean
   private cachedInitialize?: string
   private stderr = ''
   private exit: ProviderRelayExit | undefined
@@ -53,6 +58,7 @@ export class ProviderRelayTransport {
   private requestedClose = false
   private readonly releaseNotice = Promise.withResolvers<void>()
   private closing?: Promise<boolean>
+  private lostExitProof?: Promise<boolean>
   private unbind?: () => void
   private lastWrite?: Promise<void>
   private readonly exitProof = Promise.withResolvers<boolean>()
@@ -70,11 +76,17 @@ export class ProviderRelayTransport {
     private readonly consumer: ProviderRelayConsumer
   ) {
     this.replayReleased = !placement.reattaching
+    this.adopted = !placement.reattaching
     this.acknowledged = Math.max(placement.fromSeq, placement.knownReleasedThrough ?? 0)
   }
 
   get exited(): boolean {
     return this.exit !== undefined
+  }
+
+  /** Contact broke with an agent this reader still has to end. */
+  private get lost(): boolean {
+    return this.adopted && this.terminalFault !== undefined
   }
 
   get reachable(): boolean {
@@ -208,6 +220,7 @@ export class ProviderRelayTransport {
       this.queue.length = 0
       this.head = 0
       this.drainPending()
+      this.adopted = true
       this.replaySettled?.resolve()
       this.deliverExit()
     } else if (this.head >= 1024 && this.head * 2 >= this.queue.length) {
@@ -345,29 +358,50 @@ export class ProviderRelayTransport {
   }
 
   close = (): Promise<boolean> => {
-    if (this.exit || this.disconnected || this.detaching) {
+    // A released reader may have left its agent running on purpose; only a lost one is still ours.
+    if (this.exit || this.detaching || (this.disconnected && !this.lost)) {
       return Promise.resolve(this.exited)
     }
     this.requestedClose = true
-    this.closing ??= (async () => {
-      const { channel, relayId } = this.placement
-      try {
-        await channel.close(relayId)
-        if (this.exit || this.disconnected) {
-          return this.exited
-        }
-        const limit = Promise.withResolvers<boolean>()
-        const cancel = startResponsiveDeadline(EXIT_PROOF_MS, () => limit.resolve(false), {
-          unref: true
-        })
-        return await Promise.race([this.exitProof.promise, limit.promise]).finally(cancel)
-      } catch {
-        return this.exited
-      } finally {
+    if (this.lost) {
+      return this.proveLostExit()
+    }
+    this.closing ??= this.closeAttached()
+      .then((proven) => proven || (this.lost ? this.proveLostExit() : false))
+      .finally(() => {
         delete this.closing
-      }
-    })()
+      })
     return this.closing
+  }
+
+  private async closeAttached(): Promise<boolean> {
+    const { channel, relayId } = this.placement
+    try {
+      await channel.close(relayId)
+      if (this.exit || this.disconnected) {
+        return this.exited
+      }
+      const limit = Promise.withResolvers<boolean>()
+      const cancel = startResponsiveDeadline(EXIT_PROOF_MS, () => limit.resolve(false), {
+        unref: true
+      })
+      return await Promise.race([this.exitProof.promise, limit.promise]).finally(cancel)
+    } catch {
+      return this.exited
+    }
+  }
+
+  private proveLostExit(): Promise<boolean> {
+    this.lostExitProof ??= (async () => {
+      if (this.exit || (await proveLostProviderRelayExit(this.placement))) {
+        this.exit ??= { code: null, signal: null }
+        this.deliverExit()
+      }
+      return this.exited
+    })().finally(() => {
+      delete this.lostExitProof
+    })
+    return this.lostExitProof
   }
 
   detach = async (): Promise<boolean> => {
@@ -414,6 +448,9 @@ export class ProviderRelayTransport {
       this.replaySettled?.reject(error)
       this.consumer.fault(error)
       this.release()
+      if (this.lost && !this.detaching) {
+        void this.proveLostExit()
+      }
     }
   }
 
