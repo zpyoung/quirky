@@ -68,6 +68,7 @@ export const ownerDecisionState = z.enum([
 ])
 
 const sessionPolicy = z.enum(['fresh', 'continue'])
+const handoffPolicy = z.enum(['continue', 'handoff', 'evidence-only', 'clean', 'adaptive'])
 
 const cost = z
   .strictObject({ micros: count.nullable(), quality: agentUsageQualitySchema })
@@ -181,6 +182,10 @@ export const record = z.strictObject({
   policy: z.strictObject({
     preset: z.enum(['until-done', 'interval', 'queue']),
     sessionPolicy,
+    /** While set, it decides what a new worker inherits and `sessionPolicy` decides nothing. */
+    handoff: handoffPolicy.nullable(),
+    /** Progress advice: only recorded, or also acted on. */
+    advice: z.enum(['advise', 'act']).nullable(),
     pacing: z.enum(['on-idle', 'interval']),
     asksBeforeNext: z.boolean(),
     checkpointRecovery: z.enum(['ask', 'automatic']).nullable(),

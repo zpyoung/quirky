@@ -1399,6 +1399,10 @@ delivered, and `stopped` is neither a success nor a failure. A loop isn't listed
 is in several projects, or while its worktree is assigned to another project. After a worktree is
 removed, its loops count for its repository's project.
 
+A person can pick the result an Improve loop builds on when its results trade one number for
+another. The record doesn't say that they did, so don't read a restore or a change of course as the
+loop's own choice.
+
 ### Generic workspaces, sessions, execution leases and owner approvals
 
 An API 2 worker can also declare the following project-scoped contracts alongside

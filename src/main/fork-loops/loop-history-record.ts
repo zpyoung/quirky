@@ -42,6 +42,8 @@ export type LoopFacts = {
     restoreState: string | null
   }[]
   grants: { by: string; count: number }[]
+  /** How each worker of a loop with a handoff policy started, newest first. */
+  handoffs: { n: number; attempt: number; effective: string }[]
   totals: {
     decisions: number
     checkpoints: number
@@ -127,6 +129,8 @@ function policyOf({ config, preset, revisions }: StoredLoop): LoopRecord['policy
   return {
     preset,
     sessionPolicy: config.sessionPolicy,
+    handoff: config.handoff?.policy ?? null,
+    advice: config.referee?.mode ?? null,
     pacing: config.pacing.kind,
     asksBeforeNext: config.askBeforeNext,
     checkpointRecovery: config.checkpoints?.recovery ?? null,
@@ -206,9 +210,13 @@ function totalOf(source: LoopHistorySource): LoopRecord['total'] {
  * new, so one that doesn't follow the attempt just before may be older than an edit.
  */
 function sessionPolicyOf(
-  { loop, slots, decisions }: LoopHistorySource,
+  { loop, facts, slots, decisions }: LoopHistorySource,
   { n, attempt, time }: LoopAttempt
 ): LoopRecord['policy']['sessionPolicy'] | null {
+  if (loop.config.handoff || facts.handoffs.length > 0) {
+    const handoff = facts.handoffs.find((entry) => sameSlot(entry, { n, attempt }))
+    return handoff ? (handoff.effective === 'continue' ? 'continue' : 'fresh') : null
+  }
   const own = slots.findIndex((slot) => sameSlot(slot, { n, attempt }))
   const previous = slots[own + 1] ?? null
   const decision = decisions.findLast(

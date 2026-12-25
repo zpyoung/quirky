@@ -31,6 +31,10 @@ export type LoopRecord = {
   policy: {
     preset: 'until-done' | 'interval' | 'queue'
     sessionPolicy: 'fresh' | 'continue'
+    /** While set, it decides what a new worker inherits and `sessionPolicy` decides nothing. */
+    handoff: 'continue' | 'handoff' | 'evidence-only' | 'clean' | 'adaptive' | null
+    /** Progress advice: only recorded, or also acted on. */
+    advice: 'advise' | 'act' | null
     pacing: 'on-idle' | 'interval'
     asksBeforeNext: boolean
     checkpointRecovery: 'ask' | 'automatic' | null
@@ -55,6 +59,7 @@ export type LoopRecord = {
   }
   attempts: (LoopAttemptKey & {
     objectiveRevision: number | null
+    /** Whether it got a new session, by the loop's setting or by its handoff policy. */
     sessionPolicy: 'fresh' | 'continue' | null
     restored: boolean
     /** True is certain. An edit made while the app restarted is missed. */

@@ -127,6 +127,8 @@ describe('the record of a loop', () => {
       policy: {
         preset: 'until-done',
         sessionPolicy: 'fresh',
+        handoff: null,
+        advice: null,
         pacing: 'on-idle',
         asksBeforeNext: false,
         checkpointRecovery: 'ask',
@@ -724,6 +726,51 @@ describe('the session policy of an attempt', () => {
     // without the decision nobody can tell which policy an edited loop had
     h.database.connection().prepare('DELETE FROM objective_decisions WHERE seq < 6').run()
     expect(recordOf(h).attempts[0]?.sessionPolicy).toBeNull()
+  })
+})
+
+describe('a loop with a handoff policy', () => {
+  it('tells how each attempt started, whatever the session policy says', async () => {
+    const h = createHarness({
+      paid: true,
+      config: adaptiveLoop({
+        sessionPolicy: 'continue',
+        handoff: { version: 1, policy: 'clean' },
+        referee: { version: 1, mode: 'advise' }
+      }),
+      checks: [FAIL, FAIL, PASS]
+    })
+    await h.run()
+    const record = recordOf(h)
+    expect(record.policy).toMatchObject({
+      sessionPolicy: 'continue',
+      handoff: 'clean',
+      advice: 'advise'
+    })
+    expect(record.attempts.map(({ sessionPolicy }) => sessionPolicy)).toEqual([
+      'fresh',
+      'fresh',
+      'fresh'
+    ])
+
+    h.database.connection().prepare('DELETE FROM handoffs WHERE n = 1').run()
+    expect(recordOf(h).attempts[0]?.sessionPolicy).toBeNull()
+  })
+
+  it('says when the loop waits because a safe handoff was not possible', async () => {
+    const h = createHarness({
+      config: {
+        handoff: {
+          version: 1,
+          policy: 'clean',
+          resources: [
+            { provider: 'notes', id: 'n1', revision: '1', digest: 'a'.repeat(64), required: true }
+          ]
+        }
+      }
+    })
+    await h.run()
+    expect(recordOf(h)).toMatchObject({ state: 'open', pauseReason: 'handoff', outcome: null })
   })
 })
 
