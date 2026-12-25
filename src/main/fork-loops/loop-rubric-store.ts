@@ -14,6 +14,7 @@ import { writeLoopRecords, type LoopRecordsDatabase } from './loop-database-writ
 import type { CollectedRubricArtifact } from './loop-rubric-artifacts'
 import { RUBRIC_PROMPT_VERSION } from './loop-rubric-prompt'
 import {
+  assessorPermissionMode,
   RUBRIC_ASSESSOR_MODEL,
   RUBRIC_PICTURES_MISSED,
   type RubricCallResult
@@ -35,6 +36,8 @@ export function rubricBinding(subject: {
   return canonicalAgentSessionDigest({
     ...rest,
     model: RUBRIC_ASSESSOR_MODEL,
+    // it decides which model that name runs on
+    permissionMode: assessorPermissionMode(RUBRIC_ASSESSOR_MODEL),
     promptVersion: RUBRIC_PROMPT_VERSION,
     artifacts: artifacts.map(({ id, kind, digest, unavailable }) => ({
       id,

@@ -20,7 +20,8 @@ const pictureOf = (bytes: Buffer): RubricPicture => ({
 function ask(
   cli: LoopEvaluatorCli,
   signal = new AbortController().signal,
-  pictures: RubricPicture[] = []
+  pictures: RubricPicture[] = [],
+  model?: string
 ) {
   const reported: LoopCallUsage[] = []
   const result = askRubricAssessor({
@@ -30,7 +31,8 @@ function ask(
     readAnswers: parseRubricAnswers,
     pictures,
     grant: { maxCostUsd: 0.25, report: (usage) => reported.push(usage) },
-    signal
+    signal,
+    ...(model === undefined ? {} : { model })
   })
   return { result, reported }
 }
@@ -59,7 +61,7 @@ describe('askRubricAssessor', () => {
       '--output-format',
       'json',
       '--permission-mode',
-      'plan',
+      'dontAsk',
       '--tools',
       '',
       '--strict-mcp-config',
@@ -67,6 +69,26 @@ describe('askRubricAssessor', () => {
       '--no-session-persistence',
       '--max-budget-usd',
       '0.25'
+    ])
+  })
+
+  it.each([
+    ['haiku', 'dontAsk'],
+    ['opus', 'plan'],
+    ['opusplan', 'plan']
+  ])('runs %s on the model it names', async (model, mode) => {
+    const cli = scriptedAssessor([{ sources: scored(1) }])
+    await ask(cli, undefined, [], model).result
+
+    const { args = [] } = cli.run.mock.calls[0]?.[0] ?? {}
+    expect(args.slice(0, 7)).toEqual([
+      '-p',
+      '--model',
+      model,
+      '--output-format',
+      'json',
+      '--permission-mode',
+      mode
     ])
   })
 

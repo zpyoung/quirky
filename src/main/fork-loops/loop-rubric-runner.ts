@@ -14,6 +14,12 @@ import { parseRubricAnswers } from './loop-rubric-prompt'
 
 /** What ran, named as it was asked for: the alias can start serving another model unannounced. */
 export const RUBRIC_ASSESSOR_MODEL = DEFAULT_EVALUATOR_MODEL
+
+/** In plan mode Claude's CLI runs the alias `haiku` on Sonnet, so that alias is asked without it. */
+export function assessorPermissionMode(model: string): 'plan' | 'dontAsk' {
+  return model === 'haiku' ? 'dontAsk' : 'plan'
+}
+
 export const RUBRIC_CALL_ABORTED = 'assessor-aborted'
 /** It answered, but not every picture reached it, or it could not say what the control one shows. */
 export const RUBRIC_PICTURES_MISSED = 'assessor-missed-pictures'
@@ -70,7 +76,7 @@ export async function askRubricAssessor(args: {
   signal: AbortSignal
   model?: string
 }): Promise<RubricCallResult> {
-  const { cli, binary, grant, signal, pictures = [] } = args
+  const { cli, binary, grant, signal, pictures = [], model = RUBRIC_ASSESSOR_MODEL } = args
   if (signal.aborted) {
     reportNothingSent(grant)
     return { answers: null, failure: RUBRIC_CALL_ABORTED, usage: NOTHING_SENT, model: null }
@@ -87,7 +93,8 @@ export async function askRubricAssessor(args: {
         maxCostUsd: grant.maxCostUsd,
         leavesNoSession: true,
         ...(control ? { sendsPictures: true } : {}),
-        model: args.model ?? RUBRIC_ASSESSOR_MODEL
+        model,
+        permissionMode: assessorPermissionMode(model)
       }),
       input: control
         ? pictureMessage([...pictures, control.picture], `${prompt}\n\n${CONTROL_PICTURE_QUESTION}`)

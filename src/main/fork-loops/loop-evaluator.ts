@@ -93,6 +93,8 @@ export function evaluatorArgs(
     sendsPictures?: boolean
     /** Only Claude's CLI is ever asked for one. */
     model?: string
+    /** Neither lets it act, because every tool is off as well. */
+    permissionMode?: 'plan' | 'dontAsk'
   } = {}
 ): string[] {
   return binary === 'codex'
@@ -115,7 +117,7 @@ export function evaluatorArgs(
         '--output-format',
         options.sendsPictures ? 'stream-json' : (options.outputFormat ?? 'text'),
         '--permission-mode',
-        'plan',
+        options.permissionMode ?? 'plan',
         '--tools',
         '',
         '--strict-mcp-config',
