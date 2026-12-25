@@ -198,8 +198,7 @@ export class TraceObservationService {
     const { control, grant } = await this.requireGrant(project, agent)
     control.erase(grant, this.now())
     this.purgeHost()
-    this.dispatch.abortCalls()
-    this.dispatch.wake({ now: true })
+    this.dispatch.wakeForErase()
     if (waitMs > 0) {
       await Promise.race([
         this.dispatch.settled(),
@@ -265,6 +264,8 @@ export class TraceObservationService {
     const handles = scopeHandles(key, hostId, place)
     const sanitize = createTraceSanitizer(key, handles)
     const receive = (): TraceReceipt[] => {
+      // Before the first event, so what the limits remove while a store is left alone is counted.
+      grant.exportTo.forEach((store) => events.exports.begin(store, collection))
       const results = batch.map((value): TraceReceipt => {
         const read = readTrajectoryEvent(value)
         if (read.status !== 'read') {

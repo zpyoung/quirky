@@ -20,19 +20,33 @@ const EXPIRY_INTERVAL_MS = 5 * 60_000
 const BATCH_ATTEMPTS = 8
 const DAY_MS = 24 * 60 * 60_000
 
-type Problem = { failure: TraceExportFailure; retryAfterMs: number | null }
+type Problem = {
+  failure: TraceExportFailure
+  retryAfterMs: number | null
+  /** Quirky ended the call itself, which says nothing about the store. */
+  wasCut?: true
+}
+
+type Backoff = {
+  failure: TraceExportFailure | null
+  /** In a row. */
+  failures: number
+  until: number
+  timer: NodeJS.Timeout | null
+}
 
 type ConnectedStore = {
   adapter: TraceStoreAdapter
   running: Promise<void> | null
   again: boolean
-  /** Asked to skip the wait that follows a failure. */
-  urgent: boolean
+  /** Deletions wait apart from the rest, so an erase can go out while a busy store is left alone. */
+  purging: Backoff
+  sending: Backoff
+  /** An erase, or the store's return, came while a call was out. That call's failure starts no wait. */
+  isUrgent: boolean
+  isBack: boolean
   call: AbortController | null
-  failures: number
-  retryAt: number
-  retry: NodeJS.Timeout | null
-  lastFailure: TraceExportFailure | null
+  wasCut: boolean
   /** The first position of a batch that the store failed on, and how often. */
   stuck: { at: number; attempts: number } | null
   expireAt: number
@@ -48,6 +62,8 @@ type DispatchDeps = {
   now: () => number
   callTimeoutMs?: number
 }
+
+const newBackoff = (): Backoff => ({ failure: null, failures: 0, until: 0, timer: null })
 
 /**
  * Sends each connected store its deletions, then its events, one call at a time. The order means that
@@ -68,24 +84,24 @@ export class TraceStoreDispatch {
       adapter,
       running: null,
       again: false,
-      urgent: false,
+      purging: newBackoff(),
+      sending: newBackoff(),
+      isUrgent: false,
+      isBack: false,
       call: null,
-      failures: 0,
-      retryAt: 0,
-      retry: null,
-      lastFailure: null,
+      wasCut: false,
       stuck: null,
       expireAt: 0,
       purged: false
     }
     this.stores.set(adapter.id, store)
-    adapter.onReady?.(() => this.wakeStore(store, true))
-    this.wake({ now: true })
+    adapter.onReady?.(() => this.reconnected(store))
+    this.wakeStore(store)
     return () => {
       if (this.stores.get(adapter.id) === store) {
         this.stores.delete(adapter.id)
       }
-      clearTimeout(store.retry ?? undefined)
+      stopTimers(store)
       store.call?.abort()
     }
   }
@@ -108,22 +124,38 @@ export class TraceStoreDispatch {
     if (!store) {
       return { lastFailure: 'offline', retryAt: null }
     }
-    const { lastFailure, retryAt } = store
-    return { lastFailure, retryAt: lastFailure && retryAt > this.deps.now() ? retryAt : null }
+    const { failure, until } = store.purging.failure ? store.purging : store.sending
+    return { lastFailure: failure, retryAt: failure && until > this.deps.now() ? until : null }
   }
 
-  /** `now` ignores the wait after a failure. */
-  wake({ now = false } = {}): void {
+  wake(): void {
     for (const store of this.stores.values()) {
-      this.wakeStore(store, now)
+      this.wakeStore(store)
     }
   }
 
-  private wakeStore(store: ConnectedStore, now: boolean): void {
-    if (now) {
-      store.retryAt = 0
-      store.urgent = true
+  /** Cuts off what is on its way and asks for the deletions now, also after a failure. */
+  wakeForErase(): void {
+    this.abortCalls()
+    for (const store of this.stores.values()) {
+      store.isUrgent = true
+      store.purging.until = 0
+      this.wakeStore(store)
     }
+  }
+
+  /** Ends only a wait for the store's return. One that a store asked for goes on. */
+  private reconnected(store: ConnectedStore): void {
+    store.isBack = true
+    for (const backoff of [store.purging, store.sending]) {
+      if (backoff.failure === 'offline') {
+        backoff.until = 0
+      }
+    }
+    this.wakeStore(store)
+  }
+
+  private wakeStore(store: ConnectedStore): void {
     store.again = true
     store.running ??= this.run(store)
   }
@@ -133,12 +165,13 @@ export class TraceStoreDispatch {
     this.stopped = true
     this.abortCalls()
     for (const store of this.stores.values()) {
-      clearTimeout(store.retry ?? undefined)
+      stopTimers(store)
     }
   }
 
   abortCalls(): void {
     for (const store of this.stores.values()) {
+      store.wasCut = true
       store.call?.abort()
     }
   }
@@ -151,42 +184,64 @@ export class TraceStoreDispatch {
   private async run(store: ConnectedStore): Promise<void> {
     // Yields first, so `running` is set before it is cleared.
     await Promise.resolve()
-    while (store.again && this.isCurrent(store) && this.deps.now() >= store.retryAt) {
+    while (store.again && this.isCurrent(store)) {
       store.again = false
-      store.urgent = false
-      const problem = await this.purgeThenDeliver(store)
-      store.lastFailure = problem?.failure ?? null
-      if (problem) {
-        this.retryLater(store, problem)
-      } else {
-        store.failures = 0
+      store.isUrgent = false
+      store.isBack = false
+      if (await this.attempt(store, store.purging, () => this.purge(store))) {
+        await this.attempt(
+          store,
+          store.sending,
+          async () => (await this.deliver(store)) ?? (await this.expire(store))
+        )
       }
     }
     store.running = null
   }
 
-  private retryLater(store: ConnectedStore, { retryAfterMs }: Problem): void {
-    const asked = retryAfterMs ?? FIRST_RETRY_MS * 2 ** store.failures
-    const wait = Math.min(Math.max(asked, SHORTEST_WAIT_MS), LAST_RETRY_MS)
-    store.failures += 1
-    store.retryAt = store.urgent ? 0 : this.deps.now() + wait
-    clearTimeout(store.retry ?? undefined)
-    store.retry = setTimeout(() => {
-      if (this.isCurrent(store)) {
-        // A timer can fire a moment early by the clock.
-        store.retryAt = 0
-        this.wakeStore(store, false)
-      }
-    }, wait)
-    store.retry.unref()
+  /** Returns whether it was done, and not put off or failed. */
+  private async attempt(
+    store: ConnectedStore,
+    backoff: Backoff,
+    run: () => Promise<Problem | null>
+  ): Promise<boolean> {
+    if (this.deps.now() < backoff.until) {
+      return false
+    }
+    const problem = await run().catch((): Problem => ({ failure: 'failed', retryAfterMs: null }))
+    if (problem?.wasCut) {
+      store.again = true
+      return false
+    }
+    backoff.failure = problem?.failure ?? null
+    if (problem) {
+      this.retryLater(store, backoff, problem)
+      return false
+    }
+    backoff.failures = 0
+    return true
   }
 
-  private async purgeThenDeliver(store: ConnectedStore): Promise<Problem | null> {
-    try {
-      return (await this.purge(store)) ?? (await this.deliver(store)) ?? (await this.expire(store))
-    } catch {
-      return { failure: 'failed', retryAfterMs: null }
-    }
+  private retryLater(
+    store: ConnectedStore,
+    backoff: Backoff,
+    { failure, retryAfterMs }: Problem
+  ): void {
+    const asked = retryAfterMs ?? FIRST_RETRY_MS * 2 ** backoff.failures
+    const wait = Math.min(Math.max(asked, SHORTEST_WAIT_MS), LAST_RETRY_MS)
+    const isDue =
+      (store.isUrgent && backoff === store.purging) || (store.isBack && failure === 'offline')
+    backoff.failures += 1
+    backoff.until = isDue ? 0 : this.deps.now() + wait
+    clearTimeout(backoff.timer ?? undefined)
+    backoff.timer = setTimeout(() => {
+      if (this.isCurrent(store)) {
+        // A timer can fire a moment early by the clock.
+        backoff.until = 0
+        this.wakeStore(store)
+      }
+    }, wait)
+    backoff.timer.unref()
   }
 
   private isCurrent(store: ConnectedStore): boolean {
@@ -277,8 +332,8 @@ export class TraceStoreDispatch {
   }
 
   /** Whether the store answered and failed on this same batch so often that the rest goes first. */
-  private isBeyondHelp(store: ConnectedStore, { failure }: Problem, at: number): boolean {
-    if (failure === 'offline' || failure === 'busy') {
+  private isBeyondHelp(store: ConnectedStore, { failure, wasCut }: Problem, at: number): boolean {
+    if (wasCut || failure === 'offline' || failure === 'busy') {
       return false
     }
     store.stuck = { at, attempts: store.stuck?.at === at ? store.stuck.attempts + 1 : 1 }
@@ -321,15 +376,19 @@ export class TraceStoreDispatch {
   ): Promise<{ problem: Problem | null; refused: number }> {
     const controller = new AbortController()
     store.call = controller
+    store.wasCut = false
     let timer: NodeJS.Timeout | undefined
-    const failed = (failure: TraceExportFailure, retryAfterMs: number | null = null) => ({
-      problem: { failure, retryAfterMs },
+    const failed = (
+      failure: TraceExportFailure,
+      retryAfterMs: number | null = null
+    ): { problem: Problem; refused: number } => ({
+      problem: { failure, retryAfterMs, ...(store.wasCut ? { wasCut: true } : {}) },
       refused: 0
     })
     const timedOut = new Promise<ReturnType<typeof failed>>((resolve) => {
       timer = setTimeout(() => {
-        controller.abort()
         resolve(failed('timeout'))
+        controller.abort()
       }, this.deps.callTimeoutMs ?? CALL_TIMEOUT_MS)
     })
     try {
@@ -347,6 +406,11 @@ export class TraceStoreDispatch {
       store.call = null
     }
   }
+}
+
+function stopTimers({ purging, sending }: ConnectedStore): void {
+  clearTimeout(purging.timer ?? undefined)
+  clearTimeout(sending.timer ?? undefined)
 }
 
 /** Builds that read this file before `busy` existed know only these. */

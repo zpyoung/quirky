@@ -12,6 +12,7 @@ import type {
 import { bindLoopbackPort } from '../loopback-port-bind'
 import {
   createTrajectdbClient,
+  isOverloaded,
   TrajectoryStoreError,
   type TrajectdbClient
 } from './trajectdb-client'
@@ -250,7 +251,7 @@ export function createTrajectoryStoreOwner(folder: string): TrajectoryStoreOwner
       }
       return result
     } catch (error) {
-      if (isCurrent() && error instanceof TrajectoryStoreError) {
+      if (isCurrent() && error instanceof TrajectoryStoreError && !isOverloaded(error)) {
         noteFailure(error.reason)
       }
       throw error

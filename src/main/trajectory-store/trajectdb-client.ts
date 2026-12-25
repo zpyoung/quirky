@@ -16,6 +16,12 @@ export class TrajectoryStoreError extends Error {
   }
 }
 
+const OVERLOADED = [429, 503]
+
+/** It answered, and only asks for time. */
+export const isOverloaded = (error: unknown): boolean =>
+  error instanceof TrajectoryStoreError && OVERLOADED.includes(error.reply?.status ?? 0)
+
 type TrajectdbReply = { status: number; body: string; retryAfterMs: number | null }
 
 export type TrajectdbClient = {

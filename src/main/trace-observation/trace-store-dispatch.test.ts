@@ -35,6 +35,8 @@ let deliveries: TraceDelivery[]
 let retentions: TraceRetention[]
 /** Decides each delivery in the store's place. */
 let answer: (delivery: TraceDelivery) => void | { refused: number }
+let purges: number
+let reconnect: () => void
 
 const store: TraceStoreAdapter = {
   id: 'fake.store',
@@ -43,7 +45,12 @@ const store: TraceStoreAdapter = {
     deliveries.push(delivery)
     return answer(delivery)
   },
-  async purge() {},
+  async purge() {
+    purges += 1
+  },
+  onReady(listener) {
+    reconnect = listener
+  },
   async expire(retention) {
     retentions.push(retention)
   }
@@ -88,6 +95,7 @@ beforeEach(async () => {
   now = Date.parse('2026-12-24T12:00:00.000Z')
   deliveries = []
   retentions = []
+  purges = 0
   answer = () => {}
   await startService()
   await service.enable({
@@ -157,6 +165,61 @@ it('never gives up on a store that is only away', async () => {
 
   expect(deliveries).toHaveLength(13)
   expect((await status()).copy).toMatchObject({ waiting: 1, unsent: 0 })
+})
+
+it('ends the wait for a store that was away as soon as it is back', async () => {
+  answer = () => {
+    throw new TraceStoreError('offline')
+  }
+  await send(['call-1'])
+  answer = () => {}
+  reconnect()
+  await service.settled()
+
+  expect((await status()).copy).toMatchObject({ waiting: 0, delivered: 1, lastFailure: null })
+})
+
+it('neither asks again nor gives up when a store that fails or is busy only reconnects', async () => {
+  for (const failure of [
+    new TraceStoreError('busy', HOUR_MS),
+    new TraceStoreError('failed'),
+    new TraceStoreError('timeout')
+  ]) {
+    const asked = deliveries.length
+    answer = () => {
+      throw failure
+    }
+    await send([failure.failure])
+    for (let times = 0; times < 10; times += 1) {
+      reconnect()
+      await service.settled()
+    }
+    expect(deliveries).toHaveLength(asked + 1)
+    expect((await status()).copy).toMatchObject({ unsent: 0, lastFailure: failure.failure })
+
+    answer = () => {}
+    await later(HOUR_MS)
+    expect((await status()).copy).toMatchObject({ waiting: 0, lastFailure: null })
+  }
+})
+
+it('erases at once from a store that asked for time, and still sends it nothing', async () => {
+  answer = () => {
+    throw new TraceStoreError('busy', HOUR_MS)
+  }
+  await send(['call-1'])
+  await service.erase(ALPHA, 'pi')
+  answer = () => {}
+  now += 1000
+  await send(['call-2'])
+
+  expect(purges).toBe(1)
+  expect(deliveries).toHaveLength(1)
+  const { copy, deletions } = await status()
+  expect(deletions).toMatchObject([{ status: 'complete' }])
+  expect(copy).toMatchObject({ waiting: 1, lastFailure: 'busy' })
+  await later(HOUR_MS)
+  expect((await status()).copy).toMatchObject({ waiting: 0, delivered: 1 })
 })
 
 it('counts what a store refused, and what left the history before it was sent', async () => {
