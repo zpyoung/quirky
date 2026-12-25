@@ -65,6 +65,7 @@ export function TurnChangesFileRow({
   detail,
   action,
   cited = null,
+  restoresDraft = true,
   onPatchRead
 }: {
   file: TurnChangesFile
@@ -79,13 +80,15 @@ export function TurnChangesFileRow({
   action?: React.ReactNode
   /** Lines of this file to open the diff at. */
   cited?: CitedPassages | null
+  /** Opens at a comment left half-written. Only one of a file's rows should. */
+  restoresDraft?: boolean
   /** Told each patch the row reads. */
   onPatchRead?: (path: string, patch: string, truncated: boolean) => void
 }): React.JSX.Element {
   const { sessionId, target } = useChatTurnEnv()
   const comments = useTurnComments(commentKey)
-  const [open, setOpen] = useState(() =>
-    readTurnDrafts(commentKey).some((draft) => draft.path === file.path)
+  const [open, setOpen] = useState(
+    () => restoresDraft && readTurnDrafts(commentKey).some((draft) => draft.path === file.path)
   )
   const [loaded, setLoaded] = useState<Loaded | null>(null)
   const load = useCallback(() => {

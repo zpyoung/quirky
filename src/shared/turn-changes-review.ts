@@ -58,6 +58,17 @@ export function readTurnChangesReview(value: unknown): TurnChangesReview | undef
   return TurnChangesReviewSchema.safeParse(value).data
 }
 
+/** Whether a turn's own list names files. Ones only Undo knows are in no snapshot or check. */
+export function listsTurnFiles({
+  files,
+  review
+}: {
+  files: readonly unknown[]
+  review?: Pick<TurnChangesReview, 'unlisted'> | undefined
+}): boolean {
+  return files.length > 0 && !review?.unlisted
+}
+
 export const TURN_REVERT_MAX_TARGETS = 200
 export const TURN_REVERT_MAX_HUNK_IDS = 500
 export const TURN_REVERT_MAX_PATH_LENGTH = 4096

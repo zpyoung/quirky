@@ -2,6 +2,7 @@ import { Pressable, Text, View } from 'react-native'
 import type { TurnChangesFile } from '../../../src/shared/agent-session-journal-v1-items'
 import { AGENT_SESSION_TURN_UNDO_RUNTIME_CAPABILITY } from '../../../src/shared/agent-session-runtime-capabilities'
 import { turnUndoRows, type TurnUndoRow } from '../../../src/shared/turn-undo-card'
+import { listsTurnFiles } from '../../../src/shared/turn-changes-review'
 import { AGENT_SESSION_CHECKLIST_CAPABILITY } from '../../../src/shared/verification-checklist'
 import { useOptionalHostProtocolGates } from '../components/host-protocol-gates-context'
 import { INLINE_TEXT_SELECTION } from '../components/inline-text-selection'
@@ -247,7 +248,7 @@ export function MobileNativeChatTurnChangesCard({
           </Text>
         </Pressable>
       ) : null}
-      {files.length > 0 && review.viewOnly !== 'expired' ? (
+      {listsTurnFiles(changes) && review.viewOnly !== 'expired' ? (
         <MobileNativeChatTurnBehavior
           changes={changes}
           disclosureKey={`${disclosureKey}:behavior`}

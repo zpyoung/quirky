@@ -14,9 +14,11 @@ import type * as StructuredClient from '@/runtime/structured-agent-session-clien
 import { useAppStore } from '@/store'
 import {
   AGENT_SESSION_TURN_BEHAVIOR_RUNTIME_CAPABILITY,
+  AGENT_SESSION_TURN_UNDO_RUNTIME_CAPABILITY,
   AGENT_SESSION_V1_CHAT_METHODS_RUNTIME_CAPABILITY
 } from '../../../../../shared/agent-session-runtime-capabilities'
 import type { AgentJournalTurnChangesItem } from '../../../../../shared/agent-session-journal-v1-items'
+import type { TurnUndoCardFile } from '../../../../../shared/turn-undo-card'
 import { parseUnifiedPatchHunks } from '../../../../../shared/unified-patch-hunks'
 import { ChatTurnEnvContext, type ChatTurnEnv } from '../turn/chat-turn-env'
 import { ChangesCard } from './ChangesCard'
@@ -79,6 +81,7 @@ function show({
   fakeHost.start({
     capabilities: [
       AGENT_SESSION_V1_CHAT_METHODS_RUNTIME_CAPABILITY,
+      AGENT_SESSION_TURN_UNDO_RUNTIME_CAPABILITY,
       ...(capable ? [AGENT_SESSION_TURN_BEHAVIOR_RUNTIME_CAPABILITY] : [])
     ],
     answer: (method, params) => {
@@ -149,6 +152,13 @@ function show({
 }
 
 const reads = () => fakeHost.calls('agentSession.turnBehavior')
+const undoable = (...files: TurnUndoCardFile[]) => ({
+  commandRan: false,
+  otherWriters: [],
+  reverted: [],
+  undo: { files }
+})
+const list = (name: string) => screen.getByRole('region', { name })
 const panel = () => screen.queryByRole('region', { name: 'Behavioral changes' })
 const button = (name: string | RegExp) => screen.getByRole('button', { name })
 const fileRow = (path: string) => button(new RegExp(`^Modified\\s*${path}`))
@@ -363,3 +373,108 @@ it('marks a change whose hunk was reverted and leads with one that was not', asy
   ).toHaveLength(2)
   expect(screen.getByText('Some changes from this turn were reverted.')).toBeInTheDocument()
 })
+
+it('points into Pi’s own list, and not again where something else changed the file too', async () => {
+  show({ body: { review: undoable({ path: RETRY_FILE, state: 'proven', alsoChanged: true }) } })
+  fireEvent.click(await screen.findByRole('button', { name: TOP_CHANGE }))
+
+  const diff = await screen.findByRole('table', { name: `Changes to ${RETRY_FILE}` })
+  expect(list('Edited by Pi')).toContainElement(diff)
+  expect(screen.getAllByRole('table')).toHaveLength(1)
+  expect(within(diff).getByText('while (true) {').closest('[role=row]')).toHaveAttribute(
+    'aria-current',
+    'true'
+  )
+})
+
+it('reads an undone file as reverted, unless something else changed it too', async () => {
+  const shared = 'src/both.ts'
+  const kept = retryChange({
+    id: 'c2',
+    kind: 'guard_removed',
+    before: null,
+    after: { conditions: [], passages: [passage('after', shared, 40)] }
+  })
+  show({
+    behavior: answered(readyBehavior([retryChange(), kept])),
+    body: {
+      files: [RETRY_FILE, shared].map((path) => ({ path, status: 'modified' })),
+      review: undoable(
+        { path: RETRY_FILE, state: 'undone' },
+        { path: shared, state: 'undone', alsoChanged: true }
+      )
+    }
+  })
+  fireEvent.click(await screen.findByRole('button', { name: '2 behavioral changes' }))
+
+  const reverted = 'Reverted after this change was made'
+  expect(screen.getByRole('listitem', { name: 'Retry limit changed' })).toHaveTextContent(reverted)
+  expect(screen.getByRole('listitem', { name: 'Condition removed' })).not.toHaveTextContent(
+    reverted
+  )
+})
+
+it('asks nothing about files that git ignores, which no snapshot holds', async () => {
+  show({
+    body: {
+      source: 'edit-tools',
+      fromTree: undefined,
+      toTree: undefined,
+      files: [{ path: 'build/out.js', status: 'modified' }],
+      review: { ...undoable({ path: 'build/out.js', state: 'proven' }), unlisted: true }
+    }
+  })
+  await repliesSettle()
+  expect(button(/1 file changed/)).toBeInTheDocument()
+  expect(reads()).toEqual([])
+  expect(panel()).toBeNull()
+})
+
+it('brings a half-written comment back once, and keeps it one comment in both lists', async () => {
+  const { remount } = show({
+    body: { review: undoable({ path: RETRY_FILE, state: 'proven', alsoChanged: true }) }
+  })
+  await screen.findByRole('region', { name: 'Edited by Pi' })
+  const row = (name: string) =>
+    within(list(name)).getByRole('button', { name: new RegExp(`^Modified\\s*${RETRY_FILE}`) })
+  fireEvent.click(row('Edited by Pi'))
+  fireEvent.click((await screen.findAllByRole('button', { name: 'Comment on line 12' }))[0]!)
+  fireEvent.change(screen.getByRole('textbox'), { target: { value: 'first words' } })
+  remount()
+
+  expect(await screen.findByRole('textbox')).toHaveValue('first words')
+  expect(list('Edited by Pi')).toContainElement(screen.getByRole('textbox'))
+  fireEvent.click(row('Changed during this turn'))
+  await waitFor(() => expect(screen.getAllByRole('textbox')).toHaveLength(2))
+  fireEvent.change(screen.getAllByRole('textbox')[0]!, {
+    target: { value: 'first words and more' }
+  })
+  expect(screen.getAllByRole('textbox')[1]).toHaveValue('first words and more')
+
+  fireEvent.click(screen.getAllByRole('button', { name: 'Add comment' })[1]!)
+  expect(screen.queryByRole('textbox')).toBeNull()
+  expect(screen.getAllByText('first words and more')).toHaveLength(2)
+})
+
+const FIVE = ['a', 'b', 'c', 'd', 'e'].map((name) => `src/${name}.ts`)
+it.each([
+  ['on screen in the one list', 'unproven', [RETRY_FILE, ...FIVE], [RETRY_FILE], true],
+  ['on screen in Pi’s list', 'proven', [...FIVE, RETRY_FILE], [RETRY_FILE, ...FIVE], true],
+  ['folded in Pi’s list', 'proven', [RETRY_FILE, ...FIVE], [...FIVE, RETRY_FILE], false]
+] as const)(
+  'keeps the rest folded only when the change is %s',
+  async (_name, state, paths, edited, staysFolded) => {
+    show({
+      body: {
+        files: paths.map((path) => ({ path, status: 'modified' })),
+        review: undoable(...edited.map((path) => ({ path, state })))
+      }
+    })
+    fireEvent.click(await screen.findByRole('button', { name: TOP_CHANGE }))
+
+    await screen.findByRole('table', { name: `Changes to ${RETRY_FILE}` })
+    expect(screen.queryAllByRole('button', { name: 'Show all 6' })).toHaveLength(
+      staysFolded ? 1 : 0
+    )
+  }
+)

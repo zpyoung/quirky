@@ -31,13 +31,6 @@ import { useTurnUndo } from './use-turn-undo'
 
 const FILES_BEFORE_SHOW_ALL = 4
 
-function isBeyondFirstFiles(
-  files: RenderItemOf<'turn-changes'>['body']['files'],
-  path: string
-): boolean {
-  return files.findIndex((file) => file.path === path) >= FILES_BEFORE_SHOW_ALL
-}
-
 function changedCountLabel(count: number): string {
   return count === 1
     ? translate('components.chat.cards.turnFileCountOne', '{{count}} file changed', { count })
@@ -103,15 +96,9 @@ export function TurnChangesReviewCard({
   )
   const flow = useTurnUndo(target, sessionId, turnId)
   const commentKey = turnCommentKey(sessionId, turnId)
-  const [open, setOpen] = useState(() => readTurnDrafts(commentKey).length > 0)
-  // Undo sorts the files into two lists of their own, so a place in `files` says nothing there.
-  const isFolded = useCallback(
-    (path: string) => review.undo !== undefined || isBeyondFirstFiles(files, path),
-    [files, review.undo]
-  )
-  const [showAll, setShowAll] = useState(() =>
-    readTurnDrafts(commentKey).some(({ path }) => isFolded(path))
-  )
+  const [keptDrafts] = useState(() => readTurnDrafts(commentKey))
+  const [open, setOpen] = useState(keptDrafts.length > 0)
+  const [asksForAll, setAsksForAll] = useState(false)
   const [cited, setCited] = useState<CitedPassages | null>(null)
   const listId = useId()
   const revertedFiles = useRevertedTurnFiles({
@@ -130,16 +117,6 @@ export function TurnChangesReviewCard({
   const revertedIds = useMemo(() => new Set(review.reverted), [review.reverted])
   const expandable =
     review.viewOnly !== 'expired' && source === 'git-tree' && hostServesV1ChatMethods
-  const showInDiff = useCallback(
-    (next: CitedPassages) => {
-      setOpen(true)
-      if (isFolded(next.path)) {
-        setShowAll(true)
-      }
-      setCited(next)
-    },
-    [isFolded]
-  )
   const unlisted = review.viewOnly === 'not-git' && review.commandRan
   const expired = review.viewOnly === 'expired'
   if (files.length === 0 && !unlisted) {
@@ -152,6 +129,21 @@ export function TurnChangesReviewCard({
   // With nothing of Pi's to list apart, the card stays one list.
   const sections = undo && undo.pi.length > 0 ? undo : null
   const byPi = new Set(sections?.pi.map(({ file }) => file.path))
+  const isFolded = (path: string): boolean => {
+    const drawn = sections
+      ? (byPi.has(path) ? sections.pi : sections.others).map(({ file }) => file)
+      : files
+    return drawn.findIndex((file) => file.path === path) >= FILES_BEFORE_SHOW_ALL
+  }
+  // Not settled at mount: which lists are drawn depends on what the host turns out to support.
+  const showAll = asksForAll || keptDrafts.some(({ path }) => isFolded(path))
+  const showInDiff = (next: CitedPassages): void => {
+    setOpen(true)
+    if (isFolded(next.path)) {
+      setAsksForAll(true)
+    }
+    setCited(next)
+  }
   const shared = new Set(sections?.others.map(({ file }) => file.path))
   // Nothing of the turn is left in a file that only Pi changed, once that is undone.
   const gone = new Set(
@@ -188,6 +180,7 @@ export function TurnChangesReviewCard({
             ? { detail: undoReasonWords(reasons.get(file.path)) }
             : {})}
           cited={cited?.path === file.path && !byPi.has(file.path) ? cited : null}
+          restoresDraft={!byPi.has(file.path)}
           onPatchRead={onPatchRead}
         />
       ))}
@@ -277,7 +270,7 @@ export function TurnChangesReviewCard({
       {small && files.length > 0 && <div id={listId}>{open && listed(true)}</div>}
       {!showAll && !small && hasMore && (
         <div className="border-t border-border px-2 py-1">
-          <Button type="button" variant="ghost" size="xs" onClick={() => setShowAll(true)}>
+          <Button type="button" variant="ghost" size="xs" onClick={() => setAsksForAll(true)}>
             {translate('components.chat.cards.showAllFiles', 'Show all {{count}}', {
               count: files.length
             })}

@@ -13,12 +13,14 @@ import {
 } from '../../../src/shared/verification-checklist'
 import { STALE_PASS_CHECKLIST } from '../../../src/shared/verification-checklist.test-fixture'
 import { HostStatusGatesContext } from '../components/host-protocol-gates-context'
+import type { RpcClient } from '../transport/rpc-client'
 import type { HostStatusGates } from '../transport/host-status-gates'
 import { setMobileUiLocale } from '../i18n/mobile-i18n'
 import { mountTree } from '../test-support/mounted-react'
 import { decisionHost } from './decisions/decision-card.test-fixture'
 import { MobileDecisionHostContext } from './decisions/mobile-decision-host-context'
 import { hostNodes, press, textIn } from './mobile-native-chat-message-row.test-fixture'
+import { MobileNativeChatItemSourceContext } from './mobile-native-chat-item-read'
 import { selectMobileTurnChanges } from './mobile-native-chat-turn-changes'
 
 vi.mock('../components/BottomDrawer', () => ({ BottomDrawer: 'BottomDrawer' }))
@@ -239,6 +241,25 @@ describe('the phone card for a turn that can be reviewed', () => {
   ])('says nothing about a command when %s', (_name, review) => {
     const renderer = draw([modified('a.ts')], review)
     expect(words(renderer)).not.toContain("Quirky can't list what the command changed.")
+  })
+
+  it('has behavior compared, but not for files that git ignores', async () => {
+    const asked = async (review: Partial<TurnChangesReview>): Promise<number> => {
+      const sendRequest = vi.fn(async () => ({ id: '1', ok: true, result: null }))
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the reader calls only sendRequest; the rest of RpcClient is connection lifecycle it never touches.
+      const client = { sendRequest } as unknown as RpcClient
+      mountTree(
+        createElement(
+          MobileNativeChatItemSourceContext.Provider,
+          { value: { client, sessionId: 'session-1', turnBehavior: true } },
+          card([modified('a.ts')], review)
+        )
+      )
+      await act(async () => {})
+      return sendRequest.mock.calls.length
+    }
+    expect(await asked({ unlisted: true })).toBe(0)
+    expect(await asked({})).toBe(1)
   })
 
   it('draws in the phone language', () => {
