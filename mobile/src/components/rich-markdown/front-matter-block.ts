@@ -1,7 +1,7 @@
 import {
   extractFrontMatter,
-  frontMatterRichEditing,
-  markdownFrontMatterInner
+  markdownFrontMatterInner,
+  prependFrontMatter
 } from '../../../../src/shared/markdown-frontmatter'
 import { editorElement } from './editor-surface'
 import type { RichMarkdownEditorScope } from './document-scope'
@@ -21,15 +21,29 @@ export function holdFrontMatter(scope: RichMarkdownEditorScope, markdown: string
   if (!frontMatter) {
     return markdown
   }
-  const editing = frontMatterRichEditing(frontMatter)
-  // The serializer drops blank lines at the start of the body, so they are kept with the header.
-  const blankLines = /^(?:[ \t]*\r?\n)*/.exec(editing.body)?.[0] ?? ''
+  // Blank lines above the body stay with the header, so emptying the body keeps them.
+  const blankLines = /^(?:[ \t]*\r?\n)*/.exec(frontMatter.body)?.[0] ?? ''
+  const header = frontMatter.raw + blankLines
+  const body = frontMatter.body.slice(blankLines.length)
   const block = scope.getDocument().createElement('pre')
   block.className = 'front-matter'
   block.dataset.language = 'Front matter'
   block.textContent = markdownFrontMatterInner(frontMatter)
   // Outside the surface, so no caret, Backspace or command can reach it.
   editorElement(scope).before(block)
-  scope.frontMatter = { block, join: (body) => editing.join(blankLines + body) }
-  return editing.body
+  scope.frontMatter = {
+    block,
+    join: (edited) => {
+      if (edited === body) {
+        return markdown
+      }
+      if (!edited.trim()) {
+        return header
+      }
+      // With no body loaded, the file's final newline is the header's own.
+      const finalNewline = body ? '' : (/\r?\n$/.exec(header)?.[0] ?? '')
+      return prependFrontMatter(header, edited + finalNewline)
+    }
+  }
+  return body
 }

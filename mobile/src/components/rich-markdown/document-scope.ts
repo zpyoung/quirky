@@ -1,3 +1,4 @@
+import { emptyMarkdownSource, type MarkdownSource } from './markdown-source-blocks'
 import {
   clearWindowTimer,
   windowDocument,
@@ -28,6 +29,8 @@ export type RichMarkdownEditorState = {
   lastMarkdown: string
   /** `front-matter-block`: the header kept out of the surface, or null when there is none. */
   frontMatter: HeldFrontMatter | null
+  /** `editor-content`: the loaded file's own text for each block, which untouched blocks save as. */
+  source: MarkdownSource
   /**
    * `editor-content`: the pending input timer, cleared before every content replacement.
    *
@@ -64,6 +67,7 @@ function createRichMarkdownEditorState(): RichMarkdownEditorState {
     editor: null,
     lastMarkdown: '',
     frontMatter: null,
+    source: emptyMarkdownSource(),
     inputTimer: null,
     documentGeneration: 0,
     editable: true,
