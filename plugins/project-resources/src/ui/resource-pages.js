@@ -1,10 +1,11 @@
 import { invoke } from '@quirky/plugin-sdk/panel'
 
-function requestPage(projectKey, collectionId, cursor) {
+function requestPage(projectKey, collectionId, { cursor, only }) {
   return invoke(collectionId ? 'collections.read' : 'resources.list', {
     projectKey,
     ...(collectionId ? { id: collectionId } : {}),
-    ...(cursor ? { cursor } : {})
+    ...(cursor ? { cursor } : {}),
+    ...(only ? { only } : {})
   })
 }
 
@@ -27,9 +28,9 @@ function rowsOf({ items, placements }) {
 export async function readRows(
   projectKey,
   collectionId,
-  { cursor, wanted = 1, keep = () => true } = {}
+  { cursor, only, wanted = 1, keep = () => true } = {}
 ) {
-  let page = await requestPage(projectKey, collectionId, cursor)
+  let page = await requestPage(projectKey, collectionId, { cursor, only })
   if (!page.ok) {
     return page
   }
@@ -44,7 +45,7 @@ export async function readRows(
   }
   collect(page)
   while (page.value.nextCursor && rows.size < wanted) {
-    const next = await requestPage(projectKey, collectionId, page.value.nextCursor)
+    const next = await requestPage(projectKey, collectionId, { cursor: page.value.nextCursor })
     if (!next.ok) {
       break
     }

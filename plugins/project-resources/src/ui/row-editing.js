@@ -44,6 +44,8 @@ export function createRowEditing(panel, list) {
           t,
           language,
           canEdit: state.canEdit,
+          // One row alone has no neighbors to move past.
+          canReorder: state.canEdit && !state.only,
           collection: state.collection,
           titleOf: (membershipId) => {
             const named = state.rows[memberIndex(membershipId)]

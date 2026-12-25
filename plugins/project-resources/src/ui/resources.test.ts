@@ -312,7 +312,7 @@ it('offers a paired reader only copying and tells apart projects with one name',
   expect(find<HTMLElement>('#new-collection').hidden).toBe(true)
   expect(
     [...document.querySelectorAll('#resources button')].map(({ textContent }) => textContent)
-  ).toEqual(['Copy link'])
+  ).toEqual(['Copy link', 'Copy Quirky link'])
   expect([...find<HTMLSelectElement>('#scope').options].map(({ text }) => text)).toEqual([
     'App · project',
     'App · folder'

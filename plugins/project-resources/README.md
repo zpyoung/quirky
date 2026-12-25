@@ -23,11 +23,13 @@ All steps run in one transaction, so a failed upgrade leaves the older store as 
 | 1       | Resources and operation receipts                                  |
 | 2       | Collections, memberships, the shared note, pins and text snippets |
 | 3       | What a path was, saved lines and items outside the project        |
+| 4       | The search index                                                  |
 
 There is no downgrade. A plugin older than the file answers `unsupported_version` and writes nothing,
 so updating the plugin again brings everything back. To go back for good, restore a copy of the profile
-directory from before the upgrade. [`store-v1.sql`](./src/fixtures/store-v1.sql) and
-[`store-v2.sql`](./src/fixtures/store-v2.sql) are the older files that the upgrade tests start from.
+directory from before the upgrade. [`store-v1.sql`](./src/fixtures/store-v1.sql),
+[`store-v2.sql`](./src/fixtures/store-v2.sql) and [`store-v3.sql`](./src/fixtures/store-v3.sql) are the
+older files that the upgrade tests start from.
 
 ## Entry v3
 
@@ -94,34 +96,63 @@ person can edit while another reorders.
 `placements` lists the collections in the same project or folder that use the returned resources. It
 never says that another project uses the same source.
 
+## Search and links
+
+`resources.search` is the one query across projects, for the panel and for Quirky's command palette. It
+keeps only the projects that are both granted to this plugin and allowed for the caller, then matches,
+ranks and counts. A project the caller can't use looks the same as one with nothing in it.
+
+It reads a rebuildable index of names, addresses, relative paths, snippets, shared notes and what
+collections say. The index has no worktree keys or handles, and nothing reads what a resource points
+to. Database triggers drop a resource's row when any of that text changes, and the next search adds it
+again. Emptying `search_index` rebuilds all of it.
+
+Every word of the query has to be there, without regard to case or accents. An exact name comes first,
+then names that start with the query, other names, addresses, collection text, notes and snippets. Ties
+go to the newest. `matches` holds up to three excerpts with the reason. A cursor belongs to one query and
+one set of projects, so a lost grant makes it `invalid_cursor`.
+
+`association` limits a search to one place: `{kind: 'collection', id}` or `{kind: 'workspace', id}`. Other
+kinds are accepted and match nothing until something records them.
+
+`uses` names the first three collections a resource is in, and `resources.backlinks` pages through all
+of them. Each has `basis: 'curated'`, because someone put the resource there. This plugin can't see what
+agents used, so it never reports an `observed` use.
+
+A `route` is a link to copy, such as `quirky://resources/res_…` or `quirky://resources/mem_…`. It holds a
+random ID and no names. Following one is a search for it, which checks access at that moment, so a
+removed resource and one in a project that isn't shared answer the same.
+
 ## Commands
 
-All commands need a `projectKey` the caller can use. Each call checks the caller and the current grant.
+All commands except `resources.search` need a `projectKey` the caller can use. Each call checks the caller and the current grant.
 Every write also needs an `operationId`, and a change to an existing record needs its `id` and
 `expectedRevision`.
 
-| Command              | Other input                                   | Result                                        |
-| -------------------- | --------------------------------------------- | --------------------------------------------- |
-| `resources.list`     | `limit?`, `cursor?`                           | `{items, placements, nextCursor}`             |
-| `resources.save`     | `target`, `label?`, `addTo?`                  | `{status, entry}`, `saved` or `exists`        |
-| `resources.rename`   | `label`                                       | `{status, entry}`                             |
-| `resources.annotate` | `description`, `assumption`, `sourceRevision` | `{status, entry}`                             |
-| `resources.pin`      | `pinned`                                      | `{status, entry}`                             |
-| `resources.unlink`   | `confirmedMemberships?`                       | `{status, id}`                                |
-| `resources.relink`   | `target`, a file or folder                    | `{status, entry}`                             |
-| `resources.check`    | `ids`, up to 50                               | `{states}`                                    |
-| `resources.open`     | `id`, `workspaceKey?`                         | `{opened, state, reason}`                     |
-| `files.pick`         | `operationId`, `item`                         | `{status, target?, checkout?}`                |
-| `files.describe`     | `workspaceKey`, `path`, `lines?`              | `{target, checkout}`                          |
-| `collections.list`   |                                               | `{items}`                                     |
-| `collections.read`   | `id`, `limit?`, `cursor?`                     | `{collection, items, placements, nextCursor}` |
-| `collections.create` | `name`                                        | `{status, collection}`                        |
-| `collections.rename` | `name`                                        | `{status, collection}`                        |
-| `collections.delete` |                                               | `{status, id}`                                |
-| `collections.add`    | `members`                                     | `{status, collection, memberships}`           |
-| `memberships.update` | `purpose`, `label`, `note`                    | `{status, membership}`                        |
-| `memberships.move`   | `after`, the collection's `expectedRevision`  | `{status, collection}`                        |
-| `memberships.remove` |                                               | `{status, id}`                                |
+| Command               | Other input                                                  | Result                                        |
+| --------------------- | ------------------------------------------------------------ | --------------------------------------------- |
+| `resources.list`      | `limit?`, `cursor?`, `only?`                                 | `{items, placements, nextCursor}`             |
+| `resources.search`    | `query`, `projectKeys?`, `association?`, `limit?`, `cursor?` | `{items, total, nextCursor}`                  |
+| `resources.backlinks` | `id`, `limit?`, `cursor?`                                    | `{items, total, nextCursor}`                  |
+| `resources.save`      | `target`, `label?`, `addTo?`                                 | `{status, entry}`, `saved` or `exists`        |
+| `resources.rename`    | `label`                                                      | `{status, entry}`                             |
+| `resources.annotate`  | `description`, `assumption`, `sourceRevision`                | `{status, entry}`                             |
+| `resources.pin`       | `pinned`                                                     | `{status, entry}`                             |
+| `resources.unlink`    | `confirmedMemberships?`                                      | `{status, id}`                                |
+| `resources.relink`    | `target`, a file or folder                                   | `{status, entry}`                             |
+| `resources.check`     | `ids`, up to 50                                              | `{states}`                                    |
+| `resources.open`      | `id`, `workspaceKey?`                                        | `{opened, state, reason}`                     |
+| `files.pick`          | `operationId`, `item`                                        | `{status, target?, checkout?}`                |
+| `files.describe`      | `workspaceKey`, `path`, `lines?`                             | `{target, checkout}`                          |
+| `collections.list`    |                                                              | `{items}`                                     |
+| `collections.read`    | `id`, `limit?`, `cursor?`, `only?`                           | `{collection, items, placements, nextCursor}` |
+| `collections.create`  | `name`                                                       | `{status, collection}`                        |
+| `collections.rename`  | `name`                                                       | `{status, collection}`                        |
+| `collections.delete`  |                                                              | `{status, id}`                                |
+| `collections.add`     | `members`                                                    | `{status, collection, memberships}`           |
+| `memberships.update`  | `purpose`, `label`, `note`                                   | `{status, membership}`                        |
+| `memberships.move`    | `after`, the collection's `expectedRevision`                 | `{status, collection}`                        |
+| `memberships.remove`  |                                                              | `{status, id}`                                |
 
 Results are `{ok: true, value}` or `{ok: false, code, message}`. A stale `expectedRevision` returns
 `revision_conflict` with the `current` record and writes nothing. Repeating an `operationId` applies
@@ -133,7 +164,7 @@ removed entry.
 nothing. `collections.add` adds every member or none. `resources.save` with `addTo` saves and adds
 together or does neither.
 
-Paired devices can list, read and copy, and see whether a saved file is still there. Only the owning
+Paired devices can search, list, read and copy, and see whether a saved file is still there. Only the owning
 host's desktop app can write, or choose and open files.
 
 Addresses with credentials, signed links and schemes other than `http` and `https` are refused, and so

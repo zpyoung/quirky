@@ -69,6 +69,12 @@ test('the packed plugin keeps entries and collections per scope across a restart
     assert.equal(added.ok, true)
   }
 
+  const search = async (query, projectKey = scopes[0]) =>
+    (await invoke('resources.search', context(projectKey), { query })).value
+  const [saved] = (await search('for costs')).items
+  assert.equal(saved.id, resourceId)
+  const [costs] = saved.uses
+
   const beforeRestart = invoke
   plugin.dispose()
   invoke = await preparePlugin(plugin, commands)
@@ -89,6 +95,21 @@ test('the packed plugin keeps entries and collections per scope across a restart
       [[resourceId, `For ${name}`]]
     )
   }
+
+  const followed = await search(costs.route)
+  assert.deepEqual(
+    followed.items.map(({ id, collectionId }) => [id, collectionId]),
+    [[resourceId, collections[0]]]
+  )
+  const nothing = { items: [], total: 0, nextCursor: null }
+  assert.deepEqual(await search(costs.route, scopes[1]), nothing)
+  const deleted = await call('collections.delete', scopes[0], {
+    id: collections[0],
+    expectedRevision: 2
+  })
+  assert.equal(deleted.ok, true)
+  assert.deepEqual(await search(costs.route), nothing)
+  assert.equal((await search(saved.route)).total, 1)
 
   const place = (reference) => reference.place
   const asked = []

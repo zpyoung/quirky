@@ -1,11 +1,12 @@
 import { fileKind, fileProblem, isFile, repairLabel } from './file-description.js'
 import { button, element } from './panel-element.js'
+import { routeTo } from '../resource-route'
 import { titleOf } from './resource-name.js'
 import { isForm } from './row-changes.js'
 import { dragToReorder } from './row-drag.js'
 import { rowForm, rowQuestion } from './row-prompts.js'
 
-function kindOf(entry, t) {
+export function kindOf(entry, t) {
   const { source } = entry
   if (isFile(entry)) {
     return t(fileKind(entry))
@@ -84,7 +85,7 @@ function contentOf(row, actions) {
 }
 
 function rowButtons(row, actions) {
-  const { t, canEdit, begin, copy, pin } = actions
+  const { t, canEdit, canReorder, begin, copy, pin } = actions
   const { entry, membership } = row
   const name = titleOf(row)
   const quiet = (label, control, click, describe, more = {}) =>
@@ -96,13 +97,19 @@ function rowButtons(row, actions) {
   const { url, text } = entry.source
   const copying = [
     url ? quiet('Copy link', 'copy', () => copy(url), 'Copy link to {name}') : null,
-    text ? quiet('Copy text', 'copy', () => copy(text), 'Copy text of {name}') : null
+    text ? quiet('Copy text', 'copy', () => copy(text), 'Copy text of {name}') : null,
+    quiet(
+      'Copy Quirky link',
+      'route',
+      () => copy(routeTo((membership ?? entry).id)),
+      'Copy Quirky link to {name}'
+    )
   ]
   if (!canEdit) {
     return copying
   }
   return [
-    ...(membership ? orderButtons(row, actions, quiet) : []),
+    ...(membership && canReorder ? orderButtons(row, actions, quiet) : []),
     ...(isFile(entry) ? fileButtons(row, actions, quiet) : []),
     ...copying,
     quiet('Pin', 'pin', () => pin(row), 'Pin {name}', {
@@ -190,7 +197,7 @@ export function resourceRow(row, open, actions) {
     item.append(isForm(open.kind) ? rowForm(open, row, actions) : rowQuestion(open, row, actions))
     return item
   }
-  if (membership && actions.canEdit) {
+  if (membership && actions.canReorder) {
     const grip = element('span', { class: 'grip', 'aria-hidden': 'true' }, '⠿')
     dragToReorder(grip, item, (over, before) => actions.drop(row, over, before))
     line.prepend(grip)

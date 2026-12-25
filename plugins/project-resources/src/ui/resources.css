@@ -13,6 +13,8 @@ main.quirky-panel {
   display: none !important;
 }
 header,
+#search,
+#only,
 #collections,
 #save-form,
 .kinds,
@@ -29,10 +31,13 @@ h1 {
   line-height: 1.4;
 }
 #scope,
+#query,
 #collection {
   flex: 1;
   min-width: 8rem;
 }
+#search,
+#search-projects,
 #collections,
 #collection-form,
 #picker,
@@ -80,7 +85,8 @@ h1 {
   overflow-y: auto;
   list-style: none;
 }
-.choice {
+.choice,
+.scope-choice {
   display: flex;
   align-items: center;
   gap: 0.5rem;
@@ -133,15 +139,29 @@ h1 {
 .problem {
   color: var(--destructive);
 }
-#resources {
+#only {
+  margin: 0 0 0.75rem;
+  font-size: 0.875rem;
+  color: var(--muted-foreground);
+}
+#search-projects {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 1rem;
+  font-size: 0.875rem;
+}
+#resources,
+#results {
   margin: 0;
   padding: 0;
   list-style: none;
 }
-#resources:not(:empty) {
+#resources:not(:empty),
+#results:not(:empty) {
   border-top: 1px solid var(--border);
 }
-#resources > li {
+#resources > li,
+#results > li {
   padding: 0.5rem 0;
   border-bottom: 1px solid var(--border);
 }
@@ -153,6 +173,16 @@ h1 {
 .about strong {
   font-weight: 500;
   color: var(--foreground);
+}
+.quirky-panel button.result {
+  height: auto;
+  padding: 0;
+  text-align: start;
+  overflow-wrap: anywhere;
+}
+.quirky-panel button.result:enabled:hover {
+  background: none;
+  text-decoration: underline;
 }
 .purpose,
 .detail {
@@ -211,6 +241,7 @@ h1 {
   position: fixed;
   opacity: 0;
 }
-#more {
+#more,
+#more-results {
   margin-top: 0.75rem;
 }
