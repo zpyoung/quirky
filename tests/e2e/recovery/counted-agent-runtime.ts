@@ -9,7 +9,8 @@ import type { ExitBoundaries } from './exit-boundaries'
 const launch = z.object({
   operationId: z.string(),
   agent: z.string(),
-  target: z.object({ worktree: z.string() })
+  target: z.object({ worktree: z.string() }),
+  prompt: z.object({ text: z.string() }).optional()
 })
 const send = z.object({ id: z.string(), text: z.string() })
 
@@ -24,6 +25,8 @@ type LaunchRow = { settled: boolean; sessionId: string }
  */
 export class CountedAgentRuntime implements PluginSessionRuntime {
   readonly sessions = new Map<string, PluginChatSession>()
+  /** What each started session was told, in order. */
+  readonly prompts: string[] = []
   readonly sends: { sessionId: string; text: string }[] = []
   /** Requests that reached the provider boundary, whether or not they started anything. */
   launchRequests = 0
@@ -72,6 +75,7 @@ export class CountedAgentRuntime implements PluginSessionRuntime {
     const sessionId = `${this.name}-session-${this.sessions.size + 1}`
     const row: LaunchRow = { settled: false, sessionId }
     this.launches.set(params.operationId, row)
+    this.prompts.push(params.prompt?.text ?? '')
     this.sessions.set(sessionId, {
       sessionId,
       workspaceId: params.target.worktree.replace(/^id:/, ''),

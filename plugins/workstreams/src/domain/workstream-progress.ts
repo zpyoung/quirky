@@ -43,7 +43,10 @@ type ProgressPorts = {
   repositoryReviews?: Context['repositoryReviews']
 }
 
-async function readInBatches<T, R>(items: T[], read: (item: T) => Promise<R>): Promise<R[]> {
+export async function readInBatches<T, R>(
+  items: readonly T[],
+  read: (item: T) => Promise<R>
+): Promise<R[]> {
   const results: R[] = []
   for (let index = 0; index < items.length; index += 4) {
     results.push(...(await Promise.all(items.slice(index, index + 4).map(read))))

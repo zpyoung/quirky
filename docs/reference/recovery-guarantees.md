@@ -297,6 +297,12 @@ one-off runs only.
 - **Late results.** Once the start is saved, a hand-over or review naming an older handoff is refused
   ([check](../../plugins/pipelines/src/engine/stage-handoff-late-results.ts)). An agent that leaves its ID out is
   not recognized as late.
+- **A lost agent.** Workstreams records `scope.worker.ended` once per session, after two background passes in a row
+  read it as ended ([check](../../plugins/workstreams/src/providers/scope-worker-endings.ts)). The first reading and
+  the event are saved, so a restart in between neither loses the proof nor reports the session twice. Pipelines then
+  starts one replacement, or asks the owner once `limits.relaunches` is used up. Stopped workers, released leases and
+  closed scopes are never reported, and a stage without a handoff ignores the event. **Fixture**:
+  [lost-worker.unit.test.ts](../../tests/e2e/recovery/lost-worker.unit.test.ts).
 - **Stop during a start.** The run is read again after the handoff is prepared, and a stopped run starts nothing.
 - **Unresolved effects.** A replacement is told about them and told not to repeat them. No provider reports them
   to Pipelines yet; the test uses the contract's fixture.
@@ -503,6 +509,8 @@ Observed by a fixture or test and left as they are:
 - **A Workstream whose host exits during startup** reads as active, with no session and no reason, until its owner
   restarts it. That restart can start a second session, as described above.
 - **A saved Issues workflow can't start a one-off for a Git project.** The plan carries no workspace.
+- **A stage agent that crashes in an open chat is not noticed.** The host reads such a chat as idle, as it does one
+  that finished its turn without handing over. The stage waits until someone closes the chat or stops the run. **Read**.
 
 - **A grant change does not move a parked job.** Its signals are kept, but the plugin has to register the wait
   again from a job in the new scope. **Test**:
