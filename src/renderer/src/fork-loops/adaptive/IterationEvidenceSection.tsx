@@ -108,14 +108,18 @@ function Part({
 /** Evidence, advice, action and reason as four separate records, each saying when it is missing. */
 export function IterationEvidenceSection({
   adaptive,
+  goalRevision,
   detail
 }: {
   adaptive: AdaptiveLoopConfig
+  goalRevision: number | undefined
   detail: AdaptiveIterationDetail
 }): React.JSX.Element {
   const { observations } = detail
   const explanation = detail.decision && redactObjectiveExplanation(detail.decision.explanation)
-  const reason = explanation ? iterationReason(adaptive, explanation, observations) : ''
+  const reason = explanation
+    ? iterationReason(adaptive, explanation, observations, goalRevision)
+    : ''
   const title = translate('fork.loops.adaptive.evidence.title', 'Evidence')
   return (
     <section aria-label={title} className="mt-3 space-y-2">
