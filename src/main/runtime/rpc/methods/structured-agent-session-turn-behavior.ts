@@ -55,6 +55,10 @@ export const STRUCTURED_AGENT_SESSION_TURN_BEHAVIOR_METHODS = [
     permission: 'workspace',
     params: AgentSessionTurnSourceParams,
     handler: async ({ sessionId, turnId, ...asked }, ctx) =>
-      readTurnSource(await turnChangesSource(ctx, sessionId, turnId), asked)
+      readTurnSource(
+        await turnChangesSource(ctx, sessionId, turnId),
+        asked,
+        ctx.signal ?? new AbortController().signal
+      )
   })
 ]

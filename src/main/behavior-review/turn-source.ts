@@ -11,7 +11,8 @@ export async function readTurnSource(
     pair,
     side,
     ...lines
-  }: Pick<AgentSessionTurnSourceParams, 'pair' | 'side' | 'path' | 'line' | 'endLine'>
+  }: Pick<AgentSessionTurnSourceParams, 'pair' | 'side' | 'path' | 'line' | 'endLine'>,
+  signal: AbortSignal
 ): Promise<SourceExcerpt> {
   const body = await source.changes()
   const own = body && turnTreesOf(body)
@@ -25,5 +26,5 @@ export async function readTurnSource(
   const cwd = await source.directory()
   return cwd === null
     ? { ok: false }
-    : readTreeSource(cwd, side === 'before' ? own.fromTree : own.toTree, lines)
+    : readTreeSource(cwd, side === 'before' ? own.fromTree : own.toTree, lines, signal)
 }
