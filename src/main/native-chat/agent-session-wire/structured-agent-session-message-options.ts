@@ -8,7 +8,7 @@ import type { StructuredAgentSessionProviderChild } from './structured-agent-ses
 
 const OPTION_ORDER = ['model', 'effort'] as const
 
-/** A choice a message leaves unset runs what the child reports running. */
+/** An unset mode is the default one; any other unset choice runs what the child reports running. */
 function sameOptions(
   a: AgentSessionExecutionOptions | undefined,
   b: AgentSessionExecutionOptions | undefined,
@@ -17,10 +17,13 @@ function sameOptions(
   if ((a === undefined) !== (b === undefined)) {
     return false
   }
-  return OPTION_ORDER.every((key) => (a?.[key] ?? ran?.[key]) === (b?.[key] ?? ran?.[key]))
+  return (
+    (a?.interactionMode ?? 'default') === (b?.interactionMode ?? 'default') &&
+    OPTION_ORDER.every((key) => (a?.[key] ?? ran?.[key]) === (b?.[key] ?? ran?.[key]))
+  )
 }
 
-/** A different Codex model or effort needs a new turn: steer has no choice parameters. */
+/** A different Codex model, effort or mode needs a new turn: steer has no choice parameters. */
 export function waitsForCodexTurnOptions(
   record: Pick<AgentSessionRecord, 'provider'> | null,
   journal: Pick<AgentSessionJournal, 'newestTurn' | 'submissions' | 'itemBody'>,
