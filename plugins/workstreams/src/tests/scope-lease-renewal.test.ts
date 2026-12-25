@@ -118,6 +118,12 @@ async function acquire(provider: WorkstreamsScopeProvider, input: Record<string,
         body: 'Ready for review.',
         options: [{ id: 'approve', label: 'Approve' }]
       }),
+    renew: (consumer = 'quirky.pipelines') =>
+      provider.renew(PROJECT, consumer, {
+        leaseId: lease.leaseId,
+        token: lease.token,
+        scopeId: snapshot.scopeId
+      }),
     release: () =>
       provider.release(PROJECT, {
         leaseId: lease.leaseId,
@@ -170,6 +176,26 @@ it('starts no agent and holds no host lease when the run is stopped while its le
   expect(await host.executionLeases.release({ projectKey: PROJECT, leaseId: 'any' })).toEqual({
     released: false
   })
+})
+
+it('renews the host lease for the plugin that holds it, but not once the run is stopped meanwhile', async () => {
+  const { host, provider } = openScope()
+  const run = await acquire(provider, oneOff)
+  now += 61 * MINUTE
+  expect(await run.renew('lab.scope-consumer')).toMatchObject({ status: 'refused' })
+  expect(await run.renew()).toMatchObject({
+    status: 'renewed',
+    lease: { expiresAt: now + 60 * MINUTE }
+  })
+
+  const update = host.executionLeases.update
+  host.executionLeases.update = async (input) => {
+    const updated = await update(input)
+    expect(updated.status).toBe('updated')
+    await run.release()
+    return updated
+  }
+  expect(await run.renew()).toMatchObject({ status: 'refused', code: 'scope_inactive' })
 })
 
 it('frees an abandoned scope after an hour and never gives it back once a newer run holds it', async () => {
