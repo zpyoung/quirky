@@ -287,6 +287,11 @@ export type DetectedWorktreeListResult = {
   authoritative: boolean
   source: DetectedWorktreeListSource
   worktrees: DetectedWorktree[]
+  /**
+   * Worktrees Git still registers on an external volume that may only be unmounted: hidden from
+   * `worktrees`, but not deleted, so their saved state stays. Additive, older hosts omit it.
+   */
+  unmountedWorktreeIds?: string[]
   /** Why a non-authoritative listing could not be scanned; additive, older hosts omit it. */
   unavailableReason?: string
   /** Structured cause captured by the execution host when a scan fails. */

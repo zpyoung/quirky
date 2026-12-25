@@ -1,5 +1,14 @@
 import { invoke, onPanelSlot, registerView } from '@quirky/plugin-sdk/panel'
+import {
+  definitionProblem,
+  followDefinition,
+  renderFileEdit,
+  renderRevisions,
+  renderStaleDraft
+} from './definition-changes-view.js'
 import { pickLocale } from './locales.js'
+import { formatCost, renderRunStage } from './run-detail-view.js'
+import { renderTestCommands } from './test-commands-view.js'
 
 const t = pickLocale(navigator.language)
 const state = {
@@ -9,9 +18,10 @@ const state = {
   definitions: [],
   selectedId: null,
   editorMode: 'visual',
-  yamlDraft: '',
+  draft: null,
   revisions: [],
-  diffText: '',
+  comparison: null,
+  libraryError: '',
   runs: [],
   selectedRunId: null,
   selectedRunDetail: null,
@@ -24,6 +34,8 @@ const state = {
   target: '',
   goal: '',
   preflight: null,
+  testCommands: null,
+  testCommandDrafts: new Map(),
   busy: false,
   launchError: '',
   historyError: '',
@@ -59,16 +71,9 @@ function el(tag, attrs = {}, children = []) {
   return node
 }
 
-function formatCost(cost) {
-  if (!cost || cost.quality === 'unavailable' || cost.micros === null) {
-    return t.costUnavailable
-  }
-  const usd = Number(cost.micros) / 1_000_000
-  return `${cost.currency || 'USD'} ${usd.toFixed(4)} (${cost.quality})`
-}
-
 let overviewVersion = 0
 let runDetailVersion = 0
+let testCommandsVersion = 0
 let viewTouched = false
 let keptPipelineId = null
 
@@ -76,6 +81,17 @@ for (const event of ['click', 'input', 'change']) {
   viewRoot.addEventListener(event, () => {
     viewTouched = true
   })
+}
+
+function selectedDefinition() {
+  return state.definitions.find((d) => d.id === state.selectedId) || null
+}
+
+function clearDefinitionView() {
+  state.draft = null
+  state.revisions = []
+  state.comparison = null
+  state.libraryError = ''
 }
 
 async function loadOverview() {
@@ -108,22 +124,141 @@ async function loadOverview() {
       (state.workspaceId && state.definitions.find((d) => d.id === 'feature')) ||
       state.definitions[0]
     state.selectedId = initial.id
-    state.yamlDraft = initial.rawYaml
+  }
+  if (state.comparison && state.comparison.from !== selectedDefinition()?.revision) {
+    state.comparison = null
   }
   banner.hidden = Boolean(state.workstreams.available)
   banner.textContent = state.workstreams.available ? '' : t.workstreamsUnavailable
   statusLine.textContent = `${state.definitions.length} definitions · ${state.runs.length} runs`
   render()
+  void loadTestCommands()
 }
 
-async function loadRevisions(id) {
-  const res = await invoke('panel.read', {
-    projectKey: state.projectKey,
-    view: 'revisions',
-    id
+function testCommandsView() {
+  return renderTestCommands({
+    el,
+    t,
+    preview: state.testCommands,
+    busy: state.busy,
+    drafts: state.testCommandDrafts,
+    onSave: saveTestCommand
   })
-  state.revisions = res.revisions || []
+}
+
+// Only this part is redrawn: the answer can arrive while the owner types in the same form.
+function showTestCommands(testCommands) {
+  state.testCommands = testCommands
+  const view = testCommandsView()
+  viewRoot.querySelector('.test-commands-slot')?.replaceChildren(...(view ? [view] : []))
+}
+
+async function loadTestCommands() {
+  const version = ++testCommandsVersion
+  const target = state.target === WORKSPACE_TARGET ? state.workspaceId : state.target
+  if (!state.selectedId || !target || !state.workstreams.available) {
+    showTestCommands(null)
+    return
+  }
+  showTestCommands({ status: 'loading' })
+  const next = await invoke('panel.read', {
+    projectKey: state.projectKey,
+    view: 'test-commands',
+    id: state.selectedId,
+    ...(state.target === WORKSPACE_TARGET ? { workspaceId: target } : { scopeId: target })
+  }).then(
+    (result) => ({ status: 'ready', checks: result.checks || [] }),
+    () => ({ status: 'failed' })
+  )
+  if (version === testCommandsVersion) {
+    showTestCommands(next)
+  }
+}
+
+async function saveTestCommand(payload) {
+  if (state.busy) {
+    return
+  }
+  state.busy = true
   render()
+  try {
+    await invoke('panel.action', {
+      projectKey: state.projectKey,
+      action: 'settings.saveTestCommand',
+      payload
+    })
+    state.busy = false
+    state.testCommandDrafts.delete(payload.repoKey)
+    render()
+    await loadTestCommands()
+  } catch {
+    state.busy = false
+    state.testCommands = { ...state.testCommands, saveFailed: true }
+    render()
+  }
+  void openPendingSlot()
+}
+
+async function loadRevisions() {
+  const id = state.selectedId
+  const res = await invoke('panel.read', { projectKey: state.projectKey, view: 'revisions', id })
+  if (id === state.selectedId) {
+    state.revisions = res.revisions || []
+    render()
+  }
+}
+
+async function compareWith(kind, request, read) {
+  const selected = selectedDefinition()
+  const { projectKey } = state
+  state.libraryError = ''
+  try {
+    const res = await invoke('panel.read', { projectKey, id: selected.id, ...request })
+    if (projectKey !== state.projectKey || selected.id !== state.selectedId) {
+      return
+    }
+    const found = read(res)
+    state.comparison = found ? { kind, from: selected.revision, ...found } : null
+    if (!found) {
+      await loadOverview()
+    }
+  } catch (error) {
+    state.libraryError = definitionProblem(t, error)
+  }
+  render()
+}
+
+async function changeDefinition(action, payload) {
+  if (state.busy) {
+    return
+  }
+  const { projectKey } = state
+  const showRevisions = state.revisions.length > 0
+  state.busy = true
+  state.libraryError = ''
+  render()
+  try {
+    const saved = await invoke('panel.action', { projectKey, action, payload })
+    state.selectedId = saved.id
+    if (state.draft?.text === saved.rawYaml) {
+      state.draft = null
+    }
+  } catch (error) {
+    state.libraryError = definitionProblem(t, error)
+  }
+  state.comparison = null
+  try {
+    await loadOverview()
+    if (showRevisions) {
+      await loadRevisions()
+    }
+  } catch {
+    state.libraryError ||= t.definitionFailed
+  } finally {
+    state.busy = false
+    render()
+    void openPendingSlot()
+  }
 }
 
 async function loadRunDetail(runId) {
@@ -224,6 +359,7 @@ function renderLaunch(selected) {
     state.operationId = null
     state.launchError = ''
     render()
+    void loadTestCommands()
   })
   const activeRun = state.runs.find(
     (r) => r.scopeId === state.target && r.status === 'running'
@@ -266,6 +402,7 @@ function renderLaunch(selected) {
       ...(onWorkspace && !blocked
         ? (state.preflight.warnings || []).map((warning) => el('p', { text: warning }))
         : []),
+      el('div', { className: 'test-commands-slot' }, [testCommandsView()]),
       !state.workspaceId && state.scopes.length === 0
         ? el('p', {
             text: 'Create a workstream with your request in Workstreams, then refresh this page.'
@@ -335,25 +472,18 @@ function renderLaunch(selected) {
 }
 
 function renderLibrary() {
-  const selected = state.definitions.find((d) => d.id === state.selectedId) || null
+  const selected = selectedDefinition()
   const sidebar = el('div', { className: 'card' }, [
     el('div', { className: 'row-actions' }, [
       el('button', {
         type: 'button',
         text: t.newPipeline,
-        onClick: async () => {
+        disabled: state.busy || undefined,
+        onClick: () => {
           const id = window.prompt('Pipeline id (kebab-case)', 'custom-flow')
-          if (!id) {
-            return
+          if (id) {
+            void changeDefinition('definition.create', { id, starter: 'blank' })
           }
-          const created = await invoke('panel.action', {
-            projectKey: state.projectKey,
-            action: 'definition.create',
-            payload: { id, starter: 'blank' }
-          })
-          state.selectedId = created.id
-          state.yamlDraft = created.rawYaml
-          await loadOverview()
         }
       })
     ]),
@@ -364,11 +494,10 @@ function renderLibrary() {
         'aria-current': def.id === state.selectedId ? 'true' : 'false',
         onClick: () => {
           state.selectedId = def.id
-          state.yamlDraft = def.rawYaml
-          state.diffText = ''
-          state.revisions = []
+          clearDefinitionView()
           state.operationId = null
           render()
+          void loadTestCommands()
         },
         disabled: state.busy || undefined,
         text: `${def.name} (r${def.revision})${def.archivedAt ? ' [archived]' : ''}${def.valid ? '' : ' [!]'}`
@@ -378,6 +507,44 @@ function renderLibrary() {
 
   const detailChildren = []
   if (selected) {
+    state.draft = followDefinition(state.draft, selected)
+    const changes = {
+      el,
+      t,
+      selected,
+      busy: state.busy,
+      draft: state.draft,
+      revisions: state.revisions,
+      comparison: state.comparison,
+      onCompareFile: () => void compareWith('file', { view: 'external-edit' }, (res) => res.edit),
+      onResolveFile: (rawYaml, reviewedFileDigest) =>
+        void changeDefinition('definition.saveYaml', {
+          id: selected.id,
+          rawYaml,
+          expectedRevision: selected.revision,
+          reviewedFileDigest
+        }),
+      onKeepDraft: () => {
+        state.draft = { ...state.draft, revision: selected.revision, base: selected.rawYaml }
+        render()
+      },
+      onDiscardDraft: () => {
+        state.draft = followDefinition(null, selected)
+        render()
+      },
+      onCompare: (revision) =>
+        void compareWith(
+          'revision',
+          { view: 'diff', fromRevision: selected.revision, toRevision: revision },
+          (res) => ({ revision, diff: res.diff })
+        ),
+      onRestore: (targetRevision) =>
+        void changeDefinition('definition.restore', {
+          id: selected.id,
+          targetRevision,
+          expectedRevision: selected.revision
+        })
+    }
     detailChildren.push(
       el('div', { className: 'row-actions' }, [
         el('strong', { text: `${selected.name} · r${selected.revision}` }),
@@ -392,31 +559,26 @@ function renderLibrary() {
         el('button', {
           type: 'button',
           text: t.revisions,
-          onClick: () => void loadRevisions(selected.id)
+          onClick: () => void loadRevisions()
         }),
-        el('button', {
-          type: 'button',
-          text: t.archive,
-          onClick: async () => {
-            await invoke('panel.action', {
-              projectKey: state.projectKey,
-              action: 'definition.archive',
-              payload: { id: selected.id, expectedRevision: selected.revision }
+        selected.archivedAt
+          ? null
+          : el('button', {
+              type: 'button',
+              text: t.archive,
+              disabled: state.busy || undefined,
+              onClick: () =>
+                void changeDefinition('definition.archive', {
+                  id: selected.id,
+                  expectedRevision: selected.revision
+                })
             })
-            await loadOverview()
-          }
-        })
-      ])
+      ]),
+      state.libraryError ? el('p', { role: 'alert', text: state.libraryError }) : null,
+      renderFileEdit(changes),
+      renderStaleDraft(changes)
     )
     detailChildren.push(renderLaunch(selected))
-    if (selected.externalEditDetected) {
-      detailChildren.push(
-        el('p', {
-          className: 'notice-banner',
-          text: 'External disk edit detected. Review before overwriting.'
-        })
-      )
-    }
     if (selected.issues?.length) {
       detailChildren.push(
         el(
@@ -444,9 +606,9 @@ function renderLibrary() {
         className: 'yaml-input',
         'aria-label': 'Pipeline YAML editor'
       })
-      textarea.value = state.yamlDraft
+      textarea.value = state.draft.text
       textarea.addEventListener('input', (e) => {
-        state.yamlDraft = e.target.value
+        state.draft.text = e.target.value
       })
       detailChildren.push(
         textarea,
@@ -454,19 +616,13 @@ function renderLibrary() {
           el('button', {
             type: 'button',
             text: t.saveYaml,
-            onClick: async () => {
-              const saved = await invoke('panel.action', {
-                projectKey: state.projectKey,
-                action: 'definition.saveYaml',
-                payload: {
-                  id: selected.id,
-                  rawYaml: state.yamlDraft,
-                  expectedRevision: selected.revision
-                }
+            disabled: state.busy || state.draft.revision !== selected.revision || undefined,
+            onClick: () =>
+              void changeDefinition('definition.saveYaml', {
+                id: selected.id,
+                rawYaml: state.draft.text,
+                expectedRevision: state.draft.revision
               })
-              state.yamlDraft = saved.rawYaml
-              await loadOverview()
-            }
           }),
           el('button', {
             type: 'button',
@@ -475,7 +631,7 @@ function renderLibrary() {
               const res = await invoke('panel.action', {
                 projectKey: state.projectKey,
                 action: 'definition.validateImport',
-                payload: { id: selected.id, rawYaml: state.yamlDraft }
+                payload: { id: selected.id, rawYaml: state.draft.text }
               })
               statusLine.textContent =
                 res.issues.length === 0
@@ -486,51 +642,7 @@ function renderLibrary() {
         ])
       )
     }
-    if (state.revisions.length > 0) {
-      detailChildren.push(
-        el('div', { className: 'card' }, [
-          el('strong', { text: t.revisions }),
-          ...state.revisions.map((rev) =>
-            el('div', { className: 'row-actions' }, [
-              el('span', { text: `r${rev.revision} (${rev.action}) · ${rev.summary}` }),
-              el('button', {
-                type: 'button',
-                text: 'Diff',
-                onClick: async () => {
-                  const res = await invoke('panel.read', {
-                    projectKey: state.projectKey,
-                    view: 'diff',
-                    id: selected.id,
-                    fromRevision: rev.revision,
-                    toRevision: selected.revision
-                  })
-                  state.diffText = res.diff
-                  render()
-                }
-              }),
-              el('button', {
-                type: 'button',
-                text: t.restore,
-                onClick: async () => {
-                  const restored = await invoke('panel.action', {
-                    projectKey: state.projectKey,
-                    action: 'definition.restore',
-                    payload: {
-                      id: selected.id,
-                      targetRevision: rev.revision,
-                      expectedRevision: selected.revision
-                    }
-                  })
-                  state.yamlDraft = restored.rawYaml
-                  await loadOverview()
-                }
-              })
-            ])
-          ),
-          state.diffText ? el('pre', { className: 'diff-view', text: state.diffText }) : null
-        ])
-      )
-    }
+    detailChildren.push(renderRevisions(changes))
   }
   return el('div', { className: 'split-grid' }, [
     sidebar,
@@ -570,7 +682,7 @@ function renderHistory() {
             'aria-current': run.runId === state.selectedRunId ? 'true' : 'false',
             onClick: () => void loadRunDetail(run.runId),
             disabled: state.busy || undefined,
-            text: `${run.pipelineName} · ${run.status} · ${formatCost(run.cost)}`
+            text: `${run.pipelineName} · ${run.status} · ${formatCost(t, run.cost)}`
           })
         ))
   ])
@@ -578,7 +690,7 @@ function renderHistory() {
   const detail = state.selectedRunDetail
     ? el('div', { className: 'card' }, [
         el('strong', {
-          text: `${state.selectedRunDetail.run.pipelineName} (${state.selectedRunDetail.run.runId}) · ${formatCost(state.selectedRunDetail.run.cost)}`
+          text: `${state.selectedRunDetail.run.pipelineName} (${state.selectedRunDetail.run.runId}) · ${formatCost(t, state.selectedRunDetail.run.cost)}`
         }),
         state.selectedRunDetail.run.status === 'running'
           ? el('button', {
@@ -618,16 +730,7 @@ function renderHistory() {
             })
           : null,
         state.historyError ? el('p', { role: 'alert', text: state.historyError }) : null,
-        ...state.selectedRunDetail.stages.map((stage) =>
-          el('div', { className: 'stage-pill' }, [
-            el('div', {
-              text: `${stage.name} · ${stage.status} · attempts: ${stage.attempts} · ${formatCost(stage.cost)}`
-            }),
-            ...stage.checks.map((c) =>
-              el('div', { text: `[${c.outcome}] ${c.memberKey}: ${c.diagnostic}` })
-            )
-          ])
-        )
+        ...state.selectedRunDetail.stages.map((stage) => renderRunStage({ el, t }, stage))
       ])
     : el('div', { className: 'card' }, [
         el('p', { text: 'Select a run to inspect stages and costs.' })
@@ -680,11 +783,13 @@ scopeSelect.addEventListener('change', () => {
   state.projectKey = scopeSelect.value
   keptPipelineId = state.selectedId
   state.selectedId = null
+  clearDefinitionView()
   state.selectedRunId = null
   state.selectedRunDetail = null
   state.workspaceId = ''
   state.target = ''
   state.preflight = null
+  state.testCommands = null
   state.operationId = null
   state.launchError = ''
   state.historyError = ''
@@ -708,6 +813,7 @@ registerView(
       state.projectKey = projectKey
       state.tab = saved.tab || 'library'
       state.selectedId = saved.selectedId || null
+      clearDefinitionView()
       if (state.projects.length) {
         scopeSelect.value = projectKey
         void loadOverview()
@@ -754,8 +860,10 @@ async function openPendingSlot() {
   state.target = state.workspaceId ? WORKSPACE_TARGET : ''
   keptPipelineId = null
   state.selectedId = null
+  clearDefinitionView()
   state.selectedRunId = null
   state.selectedRunDetail = null
+  state.testCommands = null
   state.operationId = null
   state.launchError = ''
   state.historyError = ''

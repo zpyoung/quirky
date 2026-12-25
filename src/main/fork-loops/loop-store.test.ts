@@ -1,6 +1,13 @@
+import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type { AdaptiveLoopConfig } from '../../shared/fork-loops/adaptive-objective'
+import type { NewLoopObservation } from '../../shared/fork-loops/adaptive-observation'
 import type { LoopConfig } from '../../shared/fork-loops/loop-types'
-import { LoopDatabase, LoopStoreError, type LoopInsert } from './loop-database'
+import Database from '../sqlite/sync-database'
+import { LOOP_SCHEMA_V1_SQL, LoopDatabase, LoopStoreError, type LoopInsert } from './loop-database'
+import { OBSERVATION_ROUNDS_KEPT } from './loop-objective-records'
 import { LoopStore } from './loop-store'
 
 const CONFIG: LoopConfig = {
@@ -333,6 +340,16 @@ describe('queue', () => {
     )
   })
 
+  it('counts each taking of an item, not each write while it is in flight', () => {
+    const [item] = store.applyQueueOp('a', { op: 'add', body: 'x' })
+    const claimAfter = (...states: ('pending' | 'in-flight' | 'done')[]) => {
+      states.forEach((state) => store.setQueueItemState('a', item?.id ?? '', state))
+      return store.listQueue('a')[0]?.claim
+    }
+    expect(claimAfter('in-flight', 'in-flight')).toBe(1)
+    expect(claimAfter('done', 'pending', 'in-flight')).toBe(2)
+  })
+
   it('tracks item state transitions', () => {
     const [item] = store.applyQueueOp('a', { op: 'add', body: 'one' })
     store.setQueueItemState('a', item.id, 'done')
@@ -399,6 +416,98 @@ describe('iteration retention', () => {
     store.updateLoop('a', { state: 'stopped' })
     expect(store.pruneEndedLoopIterations(3)).toBe(7)
     expect(store.listIterations('a').map((row) => row.n)).toEqual([8, 9, 10])
+  })
+})
+
+describe('adaptive objectives', () => {
+  const adaptive: AdaptiveLoopConfig = {
+    version: 1,
+    evidenceScope: 'loop',
+    objective: {
+      kind: 'maintain',
+      metric: { command: 'bench', timeoutSeconds: 60, unit: 'ms' },
+      healthy: { max: 100 },
+      sampleEveryMinutes: 15,
+      recovery: { consecutiveSamples: 1 }
+    }
+  }
+  const config: LoopConfig = { ...CONFIG, done: {}, adaptive }
+  const observation = (revision: number): NewLoopObservation => ({
+    at: 5,
+    iteration: null,
+    scope: 'loop',
+    objectiveRevision: revision,
+    signalId: 'metric',
+    source: { kind: 'metric', subject: 'bench' },
+    input: null,
+    value: { kind: 'unknown', reason: 'no reading' },
+    reliability: 'unavailable',
+    evidence: [],
+    outputTail: null
+  })
+
+  it('round-trips an objective and its pause while an older build can still read the row', () => {
+    store.insertLoop(loopInput('a', { config }))
+    const pauseReason = 'measurement-unavailable'
+    expect(store.updateLoop('a', { state: 'paused', pauseReason })).toMatchObject({
+      config,
+      pauseReason,
+      objective: { revision: 1 }
+    })
+    const readRow = () =>
+      database.connection().prepare('SELECT config_json, pause_reason FROM loops').get()
+    expect(JSON.stringify(readRow())).not.toContain('adaptive')
+    expect(readRow()).toMatchObject({ pause_reason: 'unverifiable' })
+    expect(store.updateLoop('a', { pauseReason: 'cap-time' }).pauseReason).toBe('cap-time')
+    expect(store.updateLoop('a', { pauseReason: null }).pauseReason).toBeNull()
+  })
+
+  it('numbers each new objective, never reuses a number, and keeps earlier observations', () => {
+    store.insertLoop(loopInput('a', { config }))
+    store.recordObservations('a', [observation(1)])
+    expect(store.updateLoop('a', { config: { ...config, caps: {} } }).objective?.revision).toBe(1)
+    expect(store.updateLoop('a', { config: CONFIG }).objective).toBeNull()
+    const back = store.updateLoop('a', { config })
+    expect(back.objective).toEqual({ revision: 2, since: { metric: 2 } })
+    expect(store.recordObservations('a', [observation(2)])).toMatchObject([{ seq: 2, round: 2 }])
+    expect(store.listObservations('a').map((row) => row.objectiveRevision)).toEqual([1, 2])
+  })
+
+  it('keeps only the newest rounds of a watch that never ends', () => {
+    store.insertLoop(loopInput('a', { config }))
+    for (let round = 0; round < OBSERVATION_ROUNDS_KEPT + 3; round += 1) {
+      store.recordObservations('a', [observation(1)])
+    }
+    const rounds = store.listObservations('a').map(({ round }) => round)
+    expect(rounds).toHaveLength(OBSERVATION_ROUNDS_KEPT)
+    expect(rounds.at(-1)).toBe(OBSERVATION_ROUNDS_KEPT + 3)
+  })
+
+  it('upgrades a version 1 database in place and leaves its loops Standard', () => {
+    const directory = mkdtempSync(join(tmpdir(), 'loops-v1-'))
+    try {
+      const path = join(directory, 'fork-loops', 'loops.db')
+      mkdirSync(join(directory, 'fork-loops'))
+      const old = new Database(path)
+      old.exec(LOOP_SCHEMA_V1_SQL)
+      old.pragma('user_version = 1')
+      old
+        .prepare(
+          `INSERT INTO loops (id, worktree_id, workspace_kind, execution_host_id, name, slug, agent,
+             preset, config_json, state, detached, iterations_completed, active_ms, skipped_ticks,
+             created_at, updated_at)
+           VALUES ('old', 'wt-1', 'git', 'local', 'Old', 'old', 'claude', 'interval', ?, 'paused',
+             0, 4, 0, 0, 1, 1)`
+        )
+        .run(JSON.stringify(CONFIG))
+      old.close()
+      const upgraded = new LoopDatabase(directory)
+      const row = new LoopStore(upgraded).getLoop('old')
+      upgraded.close()
+      expect(row).toMatchObject({ config: CONFIG, iterationsCompleted: 4, objective: null })
+    } finally {
+      rmSync(directory, { recursive: true })
+    }
   })
 })
 
