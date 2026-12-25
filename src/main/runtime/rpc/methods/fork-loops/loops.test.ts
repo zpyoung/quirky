@@ -60,6 +60,22 @@ const CREATE_PARAMS = {
   queueItems: ['first', 'second']
 }
 
+const ADAPTIVE = {
+  version: 1,
+  evidenceScope: 'queue-item',
+  objective: {
+    kind: 'complete',
+    signals: [
+      {
+        id: 'tests',
+        required: true,
+        runWhen: 'every-iteration',
+        probe: { kind: 'command', command: 'pnpm test', timeoutSeconds: 60 }
+      }
+    ]
+  }
+}
+
 const VALID_PARAMS: Record<string, Record<string, unknown>> = {
   [LOOPS_CHANNELS.create]: CREATE_PARAMS,
   [LOOPS_CHANNELS.list]: {},
@@ -247,28 +263,13 @@ describe('loops RPC params', () => {
   })
 
   it('takes an objective on create and edit, but not beside a done check', () => {
-    const adaptive = {
-      version: 1,
-      evidenceScope: 'queue-item',
-      objective: {
-        kind: 'complete',
-        signals: [
-          {
-            id: 'tests',
-            required: true,
-            runWhen: 'every-iteration',
-            probe: { kind: 'command', command: 'pnpm test', timeoutSeconds: 60 }
-          }
-        ]
-      }
-    }
     const create = findMethod(LOOPS_CHANNELS.create).params
-    const params = { ...CREATE_PARAMS, config: { ...CREATE_PARAMS.config, adaptive } }
+    const params = { ...CREATE_PARAMS, config: { ...CREATE_PARAMS.config, adaptive: ADAPTIVE } }
     expect(create.parse(params)).toEqual(params)
     const done = { evaluator: { condition: 'tests are green' } }
     expect(create.safeParse({ ...params, config: { ...params.config, done } }).success).toBe(false)
     const edit = findMethod(LOOPS_CHANNELS.edit).params
-    for (const patch of [{ adaptive }, { adaptive: null }]) {
+    for (const patch of [{ adaptive: ADAPTIVE }, { adaptive: null }]) {
       expect(edit.parse({ loopId: 'a', patch })).toEqual({ loopId: 'a', patch })
     }
   })
@@ -373,6 +374,29 @@ describe('loops RPC handlers', () => {
     const created = call(LOOPS_CHANNELS.create, params, { ...ctx, ...caller })
     await (refusal ? expect(created).rejects.toThrow(refusal) : created)
     expect(create).toHaveBeenCalledTimes(refusal ? 0 : 1)
+  })
+
+  it('refuses full access from a paired device for a loop with handoffs and a referee', async () => {
+    const { service, ctx } = createHarness()
+    const create = vi.spyOn(service, 'create')
+    const params = {
+      ...CREATE_PARAMS,
+      config: {
+        ...CREATE_PARAMS.config,
+        adaptive: ADAPTIVE,
+        handoff: { version: 1, policy: 'adaptive' },
+        referee: { version: 1, mode: 'act' }
+      },
+      launchOverrides: { optionValues: { permissionMode: 'full-access' } }
+    }
+    expect(findMethod(LOOPS_CHANNELS.create).params.safeParse(params).success).toBe(true)
+    await expect(
+      call(LOOPS_CHANNELS.create, params, {
+        ...ctx,
+        caller: { kind: 'paired-device', deviceId: 'd-1' }
+      })
+    ).rejects.toThrow('Paired clients cannot launch an agent with Full access.')
+    expect(create).not.toHaveBeenCalled()
   })
 
   it('offers no way to change the agent or its launch settings on edit', () => {
