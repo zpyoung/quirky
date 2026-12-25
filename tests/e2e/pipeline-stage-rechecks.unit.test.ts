@@ -399,6 +399,7 @@ it('never counts an earlier pass for a repeat that failed before it was judged',
     state: 'missing',
     proofs: [{ result: 'failed', applicability: null, commit: B }]
   })
+  expect(f.completion(f.runId, 'implement')).toEqual({ kind: 'fails-now' })
   f.db.close()
 })
 

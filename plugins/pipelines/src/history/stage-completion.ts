@@ -68,6 +68,17 @@ export function standingCheckResults<R extends GateResultKey & ResultOwner>(stat
   return [...standing.values()].filter((result) => state.passedBy !== 'gate' || !isUnproven(result))
 }
 
+/** A repeat can fail and be saved just before the engine says what that means for its workspace. */
+function hasUnjudgedFailure({ rechecks = [], applicability = {} }: StageRunState): boolean {
+  const last = new Map(rechecks.map((recheck) => [recheck.memberKey, recheck]))
+  return [...last.values()].some(
+    ({ memberKey, outcome, result }) =>
+      outcome === 'failed' &&
+      result !== applicability[memberKey]?.result &&
+      !lacksProof(applicability, memberKey)
+  )
+}
+
 function lastCheckVerified(state: StageRunState): boolean {
   const outcomes = lastCheckResults(state.gateResults, state.rechecks).map((r) => r.outcome)
   return outcomes.includes('verified') && outcomes.every((o) => o === 'verified' || o === 'skipped')
@@ -99,7 +110,10 @@ function stageCompletion(stage: PipelineStage, state: StageRunState): StageCompl
     return { kind: 'input-changed' }
   }
   const said = Object.values(state.applicability ?? {})
-  if (state.rechecks && said.some(({ reasons }) => reasons.includes('status_failed'))) {
+  if (
+    hasUnjudgedFailure(state) ||
+    (state.rechecks && said.some(({ reasons }) => reasons.includes('status_failed')))
+  ) {
     return { kind: 'fails-now' }
   }
   const answer = state.decisions.findLast(
