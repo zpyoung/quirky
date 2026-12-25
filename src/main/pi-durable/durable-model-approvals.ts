@@ -9,6 +9,7 @@ import {
   type MercuryBilling,
   type MercuryConnection
 } from '../../shared/mercury-connections'
+import { pluginAgentHarnessId, pluginAgentId } from '../../shared/plugins/plugin-agent-id'
 import {
   PLUGIN_AGENT_MAX_OUTPUT_TOKENS,
   pluginAgentEffortSchema,
@@ -83,6 +84,13 @@ export class PiDurableModelApprovals {
   /** Whether a person ever approved a model for the agent here; until then nothing about it changes. */
   isConfigured(agent: string): boolean {
     return this.read()?.agents[agent] !== undefined
+  }
+
+  /** The agents of one plugin that a person ever approved a model for. */
+  agentsOf(pluginKey: string): string[] {
+    return Object.keys(this.read()?.agents ?? {}).filter(
+      (agent) => agent === pluginAgentId(pluginKey, pluginAgentHarnessId(agent))
+    )
   }
 
   list(agent: string): readonly PiDurableApprovedModel[] {
