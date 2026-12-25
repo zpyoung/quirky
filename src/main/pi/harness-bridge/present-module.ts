@@ -3,7 +3,12 @@
 import { createHash } from 'node:crypto'
 import type { z } from 'zod'
 import { PRESENT_CONTRACT } from '../../../shared/harness-bridge/harness-module-contracts'
-import { adaptReport, type ReportTemplateId } from '../../../shared/harness-bridge/present-report'
+import {
+  adaptReport,
+  reportTemplate,
+  type ReportTemplateId
+} from '../../../shared/harness-bridge/present-report'
+import { isPlainObject } from '../../../shared/view-spec/view-spec-check-state'
 import { defineHostModule, hostRequest, type HostModuleCall } from './host-module'
 
 const { requests } = PRESENT_CONTRACT
@@ -11,10 +16,26 @@ type PresentCall = z.infer<typeof requests.publish.params>
 type Published = z.infer<typeof requests.publish.result>
 type Receipt = Extract<Published, { status: 'shown' }>['receipt']
 
+/** `report` without what Pi changes to fit the tool's schema: it runs a call with the changed report
+ *  but saves the model's own, and both have to name the same view. */
+function asWritten(report: unknown): unknown {
+  if (Array.isArray(report)) {
+    return report.length === 1 ? asWritten(report[0]) : report.map(asWritten)
+  }
+  if (isPlainObject(report)) {
+    return Object.fromEntries(
+      Object.entries(report)
+        .map(([key, value]) => [key, asWritten(value)])
+        .filter(([, value]) => value !== '')
+    )
+  }
+  return report === null || report === 'null' ? '' : String(report)
+}
+
 /** The report is part of the name because some model providers use a tool call id again. */
 function reportViewId(session: string, { callId, report }: PresentCall): string {
   const digest = createHash('sha256')
-    .update(JSON.stringify([session, callId, report]))
+    .update(JSON.stringify([session, callId, asWritten(report)]))
     .digest('hex')
   return [
     digest.slice(0, 8),
@@ -54,13 +75,13 @@ async function receipt(
   params: PresentCall,
   call: HostModuleCall
 ): Promise<z.infer<typeof requests.receipt.result>> {
-  const adapted = adaptReport(params.report)
-  if (!adapted.ok || !call.views) {
+  if (!call.views) {
     return { receipt: null }
   }
   const viewId = reportViewId(call.session, params)
   const version = await call.views.version(viewId)
-  return { receipt: version === null ? null : receiptFor(call, viewId, version, adapted.template) }
+  const template = reportTemplate(params.report)
+  return { receipt: version === null ? null : receiptFor(call, viewId, version, template) }
 }
 
 export const present = defineHostModule(PRESENT_CONTRACT, {

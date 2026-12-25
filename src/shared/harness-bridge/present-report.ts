@@ -32,6 +32,12 @@ const MAX_REPORTED_ERRORS = 10
 export const REPORT_TEMPLATE_IDS = ['report.v1'] as const
 export type ReportTemplateId = (typeof REPORT_TEMPLATE_IDS)[number]
 
+/** The template of a report that was shown, as the model wrote it. */
+export function reportTemplate(report: unknown): ReportTemplateId {
+  const asked = z.object({ template: z.enum(REPORT_TEMPLATE_IDS) }).safeParse(report)
+  return asked.data?.template ?? 'report.v1'
+}
+
 type AdaptedReport =
   | { ok: true; template: ReportTemplateId; summary: string; spec: ViewSpec }
   | { ok: false; errors: ViewValidationError[] }
