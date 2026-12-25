@@ -9,6 +9,7 @@ import { readStageWait } from './engine/stage-wait-status'
 import { recheckProjectUsage } from './history/usage-recheck'
 import { syncProjectUsage } from './history/usage-sync'
 import { DefinitionLibrary, LibraryError } from './library/definition-library'
+import { readPanelProjects } from './panel-projects'
 import { PipelinesDb } from './store/pipelines-db'
 import {
   buildRuntimeCoordinators,
@@ -373,29 +374,7 @@ export default definePlugin({
     registry.command('slot.run', async () => ({ panelId: 'pipelines', tab: 'run' }))
     registry.command('slot.history', async () => ({ panelId: 'pipelines', tab: 'history' }))
     registry.command('slot.badge', async () => ({ panelId: 'pipelines' }))
-    registry.command('panel.projects', async (context) => {
-      const caller = context.invocation
-      if (!caller) {
-        throw new Error('scope_denied')
-      }
-      const catalog = await context.projects.catalog()
-      const allowed = new Set(caller.projectKeys)
-      const entries = [
-        ...catalog.projects
-          .filter((p) => allowed.has(`project:${p.id}`))
-          .map((p) => ({ key: `project:${p.id}`, label: p.displayName, kind: 'project' })),
-        ...catalog.folders
-          .filter((f) => allowed.has(`folder:${f.id}`))
-          .map((f) => ({ key: `folder:${f.id}`, label: f.name, kind: 'folder' }))
-      ]
-      const listed = new Set(entries.map((entry) => entry.key))
-      for (const key of catalog.approved) {
-        if (allowed.has(key) && !listed.has(key)) {
-          entries.push({ key, label: key, kind: key.startsWith('folder:') ? 'folder' : 'project' })
-        }
-      }
-      return { projects: entries }
-    })
+    registry.command('panel.projects', readPanelProjects)
     registry.command('panel.read', handlePanelRead)
     registry.command('panel.action', handlePanelAction)
     registry.command('tools.dispatch', handleTools)
@@ -448,7 +427,7 @@ export default definePlugin({
               library: new DefinitionLibrary(db),
               approved: new Set(catalog.approved)
             }
-            const { engine, scope, gates } = buildRuntimeCoordinators(syncContext, opened)
+            const { engine, scope, gates, oneOff } = buildRuntimeCoordinators(syncContext, opened)
             runs.replay.artifacts.purgeExpired()
             for (let index = 0; index < catalog.approved.length; index += 2) {
               if (Date.now() >= deadline) {
@@ -466,6 +445,7 @@ export default definePlugin({
                   } catch (error) {
                     console.error('Could not resume waiting pipeline stages', projectKey, error)
                   }
+                  await oneOff.refuseExpiredStarts(projectKey, deadline)
                 })
               )
             }

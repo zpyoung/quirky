@@ -7,10 +7,10 @@ export async function checkStartOptions(panel, context, project) {
       ...context,
       availability: {
         check: async ({ pluginKey, projectKey, name, version }) => {
-          assert.equal(
-            version,
-            pluginKey === 'quirky.workstreams' && name === 'work.create' ? 2 : 1
-          )
+          const second =
+            pluginKey === 'quirky.pipelines' ? name !== 'definitions.list' : name === 'work.create'
+          // a pipeline start also asks whether any Workstreams is enabled.
+          assert.ok(version === (second ? 2 : 1) || (name === 'work.create' && version === 1))
           assert.equal(projectKey, project)
           return off === pluginKey || off === 'both'
             ? { available: false, reason: 'not_enabled' }
@@ -20,21 +20,27 @@ export async function checkStartOptions(panel, context, project) {
     }
     assert.deepEqual((await panel('start.options', {}, ownerWithProviders)).value, {
       workstreams: ['quirky.workstreams', 'both'].includes(off) ? 'not_enabled' : null,
-      pipelines: ['quirky.pipelines', 'both'].includes(off) ? 'not_enabled' : null
+      pipelines: ['quirky.pipelines', 'both'].includes(off)
+        ? 'not_enabled'
+        : off === 'quirky.workstreams'
+          ? 'workstreams_required'
+          : null
     })
     assert.equal((await panel('show', { id: 'QRK-1' }, ownerWithProviders)).value.issue.id, 'QRK-1')
   }
   const olderWorkstreams = {
     ...context,
     availability: {
-      check: async ({ version }) =>
-        version === 2 ? { available: false, reason: 'incompatible' } : { available: true }
+      check: async ({ pluginKey, version }) =>
+        pluginKey === 'quirky.workstreams' && version === 2
+          ? { available: false, reason: 'incompatible' }
+          : { available: true }
     }
   }
-  assert.equal(
-    (await panel('start.options', {}, olderWorkstreams)).value.workstreams,
-    'incompatible'
-  )
+  assert.deepEqual((await panel('start.options', {}, olderWorkstreams)).value, {
+    workstreams: 'incompatible',
+    pipelines: null
+  })
 }
 
 // Both providers commit once. One loses its reply and the other returns a generic
@@ -47,10 +53,18 @@ export function workProviders(context, project) {
   const calls = []
   const providers = {
     ...context,
+    availability: { check: async () => ({ available: true }) },
     requests: {
       send: async ({ pluginKey, name, input, projectKey, version }) => {
-        assert.equal(version, name === 'work.create' ? 2 : 1)
         assert.equal(projectKey, project)
+        // asked while planning, so it is not one of the start's own calls.
+        if (name === 'runs.preflight') {
+          assert.equal(version, 1)
+          const listed = { id: definition.id, digest: definition.digest, blockedReason: null }
+          return { available: true, result: { activeRunId: null, pipelines: [listed] } }
+        }
+        const second = pluginKey === 'quirky.pipelines' && name !== 'definitions.list'
+        assert.equal(version, second || name === 'work.create' ? 2 : 1)
         calls.push(name)
         if (name === 'definitions.list') {
           return {
@@ -83,7 +97,13 @@ export function workProviders(context, project) {
         submitted.set(operationId, input)
         assert.equal(providerResults.has(operationId), false)
         const reference = name === 'runs.start' ? pipelineRun : `run:${operationId}`
-        providerResults.set(operationId, { status: 'committed', operationId, reference })
+        const launch = name === 'runs.start' ? { launch: { state: 'confirmed' } } : {}
+        providerResults.set(operationId, {
+          status: 'committed',
+          operationId,
+          reference,
+          ...launch
+        })
         if (name === 'runs.start') {
           return {
             available: true,

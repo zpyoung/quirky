@@ -1,9 +1,14 @@
-import { z } from 'zod'
 import type { ScopeLease } from '../contracts/workstreams-scope-v1'
 import type { PipelineDefinition } from '../domain/pipeline-schema'
 import { RunHistoryStore } from '../history/run-history'
 import { RunEvidence } from '../replay/run-evidence'
 import { sha256Hex, type PipelinesDb } from '../store/pipelines-db'
+import {
+  hydrateEffect,
+  type EffectIntent,
+  type EffectSettlement,
+  type StoredEffect
+} from './effect-receipt-rows'
 import type { OneOffMetadata, PipelineRunRecord } from './run-state'
 import { isUnresolvedLaunch, STAGE_LAUNCH } from './stage-launch-intent'
 import { abandonUnconfirmedStart } from './unconfirmed-start'
@@ -11,41 +16,6 @@ import { abandonUnconfirmedStart } from './unconfirmed-start'
 /** Identifies an applied run even when its operation receipt could not be saved. */
 export function pipelineRunId(projectKey: string, scopeId: string, operationId: string): string {
   return `run_${sha256Hex(`${projectKey}:${scopeId}:${operationId}`).slice(0, 16)}`
-}
-
-export type EffectSettlement = {
-  operationId: string
-  kind: string
-  status: 'succeeded' | 'failed' | 'unknown'
-  result: unknown
-}
-
-export type EffectIntent = Pick<EffectSettlement, 'operationId' | 'kind'> & { payload: unknown }
-
-export type StoredEffect = {
-  operationId: string
-  status: string
-  payload: unknown
-  result: unknown
-}
-
-const rawEffectRow = z.object({
-  operation_id: z.string(),
-  status: z.string(),
-  payload_json: z.string(),
-  result_json: z.string().nullable()
-})
-
-function hydrateEffect(raw: unknown): StoredEffect | null {
-  const row = rawEffectRow.optional().parse(raw)
-  return row
-    ? {
-        operationId: row.operation_id,
-        status: row.status,
-        payload: JSON.parse(row.payload_json),
-        result: row.result_json ? JSON.parse(row.result_json) : null
-      }
-    : null
 }
 
 type RawRunRow = {
@@ -429,6 +399,16 @@ export class PipelineRunStore {
       )
       .get(projectKey, operationId, kind)
     return hydrateEffect(row)
+  }
+
+  /** Effects of this kind still awaiting an answer. */
+  listExecutingEffects(projectKey: string, kind: string): StoredEffect[] {
+    const rows = this.store.db
+      .prepare(
+        "SELECT operation_id, status, payload_json, result_json FROM effect_receipts WHERE project_key = ? AND kind = ? AND status = 'executing'"
+      )
+      .all(projectKey, kind)
+    return rows.flatMap((row) => hydrateEffect(row) ?? [])
   }
 
   /** The newest effect of this kind for one run's stage, among those in `statuses`. */

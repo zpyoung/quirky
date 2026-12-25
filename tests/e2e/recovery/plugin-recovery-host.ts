@@ -32,6 +32,7 @@ import {
   qualifiedPluginKey,
   type PluginManifest
 } from '../../../src/shared/plugins/plugin-manifest'
+import { observeRequest, type ObservedRequest } from './observed-requests'
 import { CountedAgentRuntime } from './counted-agent-runtime'
 import { EXITED, ExitBoundaries } from './exit-boundaries'
 import {
@@ -49,9 +50,6 @@ export type PluginName =
   | 'ownership'
   | `${string}.${string}`
 
-/** One `requests.send` a worker made, and how the host answered it. */
-export type ObservedRequest = { consumer: string; route: string; outcome: string }
-
 export { PAIRED_DEVICE }
 export const FOLDER_PROJECT = 'folder:notes'
 export const GIT_PROJECT = 'project:service'
@@ -59,13 +57,6 @@ export const GIT_WORKTREE = 'service-repo::/work/service'
 
 const START_TIME = Date.parse('2026-12-01T10:00:00Z')
 const DESKTOP: PluginCaller = { kind: 'desktop', subject: 'owner' }
-
-const sentRequest = z.looseObject({
-  pluginKey: z.string(),
-  name: z.string(),
-  version: z.number()
-})
-const requestReply = z.looseObject({ available: z.boolean(), reason: z.string().optional() })
 
 const catalog: ProjectIdentities = {
   projects: [{ id: 'service', displayName: 'Service', sourceRepoIds: ['service-repo'] }],
@@ -381,6 +372,10 @@ export class PluginRecoveryHost {
         ? `${method} ${params.name}`
         : method
     const boundary = `${plugin.pluginKey} ${route}`
+    const answered =
+      method === 'requests.send'
+        ? observeRequest(this.requests, plugin.pluginKey, params)
+        : (call: () => Promise<unknown>) => call()
     await this.untilExited(live)
     await this.boundaries.cross(`${boundary} requested`, plugin.pluginKey)
     const intercept = this.intercepts.get(boundary)
@@ -388,35 +383,10 @@ export class PluginRecoveryHost {
       ? intercept()
       : method.startsWith('jobs.')
         ? live.jobs.run(this.jobIdentity(plugin), method, params)
-        : await this.observed(plugin, method, params, () =>
-            live.workflows.bind(plugin, scope)(method, params)
-          )
+        : await answered(() => live.workflows.bind(plugin, scope)(method, params))
     await this.untilExited(live)
     await this.boundaries.cross(`${boundary} answered`, plugin.pluginKey)
     return value
-  }
-
-  private async observed(
-    plugin: ValidDiscoveredPlugin,
-    method: string,
-    params: unknown,
-    call: () => Promise<unknown>
-  ): Promise<unknown> {
-    if (method !== 'requests.send') {
-      return call()
-    }
-    const { pluginKey, name, version } = sentRequest.parse(params)
-    const request = { consumer: plugin.pluginKey, route: `${pluginKey} ${name}@${version}` }
-    try {
-      const value = await call()
-      const { available, reason } = requestReply.parse(value)
-      this.requests.push({ ...request, outcome: available ? 'answered' : (reason ?? 'unknown') })
-      return value
-    } catch (error) {
-      const outcome = error instanceof Error ? error.message : String(error)
-      this.requests.push({ ...request, outcome })
-      throw error
-    }
   }
 
   /** Work already running in an exited host stops here instead of finishing after its restart. */
@@ -474,6 +444,14 @@ export class PluginRecoveryHost {
     const reply = await this.hostCall(this.running(), this.plugin(from), 'requests.send', params)
     const { result } = z.object({ available: z.literal(true), result: z.unknown() }).parse(reply)
     return result
+  }
+
+  /** What the host tells one plugin about another's route. */
+  available(
+    from: PluginName,
+    query: { pluginKey: string; name: string; version: number; projectKey: string }
+  ): Promise<unknown> {
+    return this.hostCall(this.running(), this.plugin(from), 'availability.check', query)
   }
 
   /** Runs the plugin's background job once if it is due, as `PluginWorkflows.advance` does. */

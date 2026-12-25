@@ -804,7 +804,9 @@ function launchNotice(launch) {
         ? t.launchPending
         : launch?.state === 'refused'
           ? `${t.launchRefused} ${launch.reason}`
-          : null
+          : launch?.state === 'saved' && launch.reason
+            ? t.launchStoppedUnconfirmed
+            : null
   return text ? el('p', { role: 'status', text }) : null
 }
 

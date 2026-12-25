@@ -45,7 +45,7 @@ async function commitOwnershipMap(root: string): Promise<void> {
     await write(file, `// ${file}\n`)
   }
   await write(DEFAULT_OWNERSHIP_MAP_PATH, JSON.stringify({ ...map, mechanisms }))
-  git(root, ['add', '--force', 'plugins', 'src'])
+  git(root, ['add', '--force', 'plugins', path.dirname(DEFAULT_OWNERSHIP_MAP_PATH)])
   git(root, ['-c', 'commit.gpgSign=false', 'commit', '--no-verify', '-qm', 'Add ownership map'])
 }
 

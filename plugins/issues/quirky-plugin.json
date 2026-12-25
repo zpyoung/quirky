@@ -631,6 +631,53 @@
         "name": "operations.get"
       },
       {
+        "pluginKey": "quirky.pipelines",
+        "version": 2,
+        "name": "runs.start",
+        "dependencies": [
+          {
+            "pluginKey": "quirky.workstreams",
+            "name": "scope.acquire",
+            "version": 1
+          },
+          {
+            "pluginKey": "quirky.workstreams",
+            "name": "scope.report",
+            "version": 1
+          },
+          {
+            "pluginKey": "quirky.workstreams",
+            "name": "scope.release",
+            "version": 1
+          },
+          {
+            "pluginKey": "quirky.workstreams",
+            "name": "scope.get",
+            "version": 1
+          },
+          {
+            "pluginKey": "quirky.workstreams",
+            "name": "scope.startWorker",
+            "version": 1
+          },
+          {
+            "pluginKey": "quirky.workstreams",
+            "name": "scope.requestDecision",
+            "version": 1
+          }
+        ]
+      },
+      {
+        "pluginKey": "quirky.pipelines",
+        "version": 2,
+        "name": "operations.get"
+      },
+      {
+        "pluginKey": "quirky.pipelines",
+        "version": 1,
+        "name": "runs.preflight"
+      },
+      {
         "pluginKey": "quirky.workstreams",
         "name": "workflows.catalog",
         "version": 1
