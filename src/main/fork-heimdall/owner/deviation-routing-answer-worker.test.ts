@@ -120,7 +120,7 @@ describe('driveOwnerDeviation: answer-worker delivery', () => {
   it('rejects answer-worker aimed at an escalation instead of throwing, and the queue advances', async () => {
     const ledgerStore = memoryLedgerStore()
     recordDeviation({ ledgerStore, now: () => 1, createId: () => 'e1' }, 'watcher-1', escalation)
-    recordDeviation({ ledgerStore, now: () => 2, createId: () => 'e2' }, 'watcher-1', question)
+    recordDeviation({ ledgerStore, now: () => 3, createId: () => 'e2' }, 'watcher-1', question)
     const deps = baseDeps(ledgerStore)
     deps.readWorkerQuestion.mockResolvedValue({ status: 'absent' })
     deps.answerWorkerQuestion.mockRejectedValue(
@@ -228,7 +228,7 @@ describe('driveOwnerDeviation: answer-worker delivery', () => {
   it('hands the deviation to a human once the question stays unreadable for a stall window, and the queue advances', async () => {
     const ledgerStore = memoryLedgerStore()
     recordDeviation({ ledgerStore, now: () => 1, createId: () => 'e1' }, 'watcher-1', question)
-    recordDeviation({ ledgerStore, now: () => 2, createId: () => 'e2' }, 'watcher-1', escalation)
+    recordDeviation({ ledgerStore, now: () => 3, createId: () => 'e2' }, 'watcher-1', escalation)
     const deps = baseDeps(ledgerStore)
     deps.readWorkerQuestion.mockResolvedValue({ status: 'unverifiable', reason: 'seat offline' })
     const runner = buildRunner({ paused: false, owner: { agent: 'claude' } })

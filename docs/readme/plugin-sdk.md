@@ -1333,11 +1333,21 @@ An API 2 worker can also declare the following project-scoped contracts alongsid
   two-option questions. With a `floor`, only the owner at the desktop or on their
   phone can answer. `informational: true` (needs `ownerApprovals.updates@1`) posts a
   notice that nobody answers. When the host offers `ownerApprovals.occurredAt@1`, pass
-  `occurredAt` (epoch ms) so the row shows when the reported event happened. The host keeps pending approvals and resolutions in memory,
-  so resubmit every open `correlationId` when your worker activates: an item still shown
-  is re-attached without a second alert, and it can't be answered until you do. A cursor
-  from before a restart reads from the start, and only the newest 500 resolutions per
-  plugin are kept.
+  `occurredAt` (epoch ms) so the row shows when the reported event happened. The host keeps
+  unanswered approvals in memory, so resubmit every open `correlationId` when your worker
+  activates: an item still shown is re-attached without a second alert, and it can't be
+  answered until you do. A cursor from before a restart reads from the start. An accepted
+  answer is stored until you have it, including across a restart. When the host offers
+  `ownerApprovals.acknowledge@1` (check `context.contracts`; no `requires` entry is needed),
+  call `changes` with `acknowledges: true`, commit each answer to your own storage, then
+  `acknowledge` its `deliveryId`. Delivery is at least once: the same `deliveryId` comes back
+  until you acknowledge it, so applying it twice must change nothing. `reset: true` means
+  your cursor no longer applied and the page starts from the oldest answer. Without
+  `acknowledges`, reading past an answer confirms it. At 500 unconfirmed answers, a new
+  question fails with `owner_approvals_backlog`. Resubmitting an answered question with
+  different options or a different floor discards the answer and asks again. Disabling or
+  uninstalling your plugin, or removing the project, discards it too. Other resolutions are
+  kept in memory, newest 500 per plugin.
   When the owner goes to an item's source from Needs you on the same desktop, the host
   opens your plugin's first `main` panel and calls `onPanelSlot` with
   `slotId: 'quirky:approval'`, the approval's `projectKey` and its `correlationId` as
@@ -1468,8 +1478,14 @@ pass is `unavailable` with `reviewer_pass_relayed`. A `draft-pr-open` result is 
 the member's own latest recorded one, so another member's failure doesn't supersede it. The host
 reports no digest of uncommitted files or folder contents, so only a clean Git checkout, read
 before and after the check, gets a known input. A dirty worktree or a folder is `unavailable`.
-The caller supplies `environment` and `grant`. The engine doesn't store or enforce these values
-yet. `src/shared/required-check-assessment.ts` reads them without Pi or Pipelines.
+The caller supplies `environment` and `grant`. The engine derives the environment from the member's
+host and the grant from the run's lease, stores each accepted result beside its gate result, and
+reassesses `required` earlier stages before another required stage, the last stage or a Draft PR
+stage passes. It never edits the stored result, and `runs_get` reports each stage's `applicability`
+separately. Only `stale` blocks: the stage waits on one owner card that says what changed.
+`unavailable` is recorded and doesn't block. Nothing is re-run. The same comparison runs before an
+owner's approval is applied.
+`src/shared/required-check-assessment.ts` reads these values without Pi or Pipelines.
 
 `sourceChanged` on an isolated execution snapshot also covers the contents of untracked,
 non-ignored files, including when `status.showUntrackedFiles` hides them. An untracked symlink is copied into the snapshot as a link, and only its

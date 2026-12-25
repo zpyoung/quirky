@@ -8,7 +8,8 @@ import {
   type InboxItem,
   type InboxItemInput,
   type InboxItemKind,
-  type InboxItemState
+  type InboxItemState,
+  type OwnerAnswerDelivery
 } from '../../shared/avatar/avatar-types'
 import { holdKeyOf, parseHoldKey } from '../../shared/avatar/avatar-hold-keys'
 import { createTimeOrderedId } from '../time-ordered-id'
@@ -30,7 +31,15 @@ export type AvatarPresenceLease = {
 export type AvatarDirectDeliveryReason = 'deadline' | 'lease-end'
 
 /** Where a host keeps its offered items and the lease, so both survive a restart. */
+/** Reads never carry an item's accepted owner answer, and writes keep it: only these expose it. */
 export type AvatarHoldPersistence = {
+  ownerAnswer(id: string): OwnerAnswerDelivery | undefined
+  ownerAnswers(): { item: InboxItem; ownerAnswer: OwnerAnswerDelivery }[]
+  /** Rewrites the answers of the listed items in one write, leaving the items as they are. */
+  changeOwnerAnswers(
+    ids: readonly string[],
+    change: (current: OwnerAnswerDelivery) => OwnerAnswerDelivery
+  ): void
   save(item: InboxItem): InboxItem
   get(id: string): InboxItem | null
   findByHoldKey(holdKey: string, states: readonly InboxItemState[]): InboxItem | null
@@ -38,7 +47,9 @@ export type AvatarHoldPersistence = {
   transition(
     ids: readonly string[],
     from: readonly InboxItemState[],
-    change: (item: InboxItem) => InboxItem
+    change: (item: InboxItem) => InboxItem,
+    /** Written with the change, so both happen or neither does. */
+    ownerAnswer?: OwnerAnswerDelivery
   ): InboxItem[]
   deleteItems(ids: readonly string[]): void
   lease(): AvatarPresenceLease | null

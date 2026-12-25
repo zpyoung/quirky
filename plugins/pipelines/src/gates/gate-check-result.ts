@@ -92,7 +92,7 @@ function configDigest(
     : sha256Hex(JSON.stringify([stage.gate, round, verdictDigest]))
 }
 
-function checkName(stage: PipelineStage): string {
+export function gateCheckName(stage: PipelineStage): string {
   return stage.gate.kind === 'evidence' ? stage.gate.check : stage.gate.kind
 }
 
@@ -111,7 +111,7 @@ export function gateCheckExpectation(
     stage.gate.kind === 'evidence' && stage.gate.check !== 'draft-pr-open'
       ? evidenceGateCommand(stage.gate, stageState, member.memberKey)
       : null
-  const check = checkName(stage)
+  const check = gateCheckName(stage)
   // Per member, so another member's failure doesn't supersede an unchanged result.
   const attempts = stageState.gateResults
     .filter(

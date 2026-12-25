@@ -20,7 +20,8 @@ export const needsYouItemSchema: z.ZodType<NeedsYouItem, unknown> = z.intersecti
     group: openEnum(['blocking', 'update'], 'blocking'),
     answerShape: openEnum(['options', 'approve-reject', 'allow-deny', 'none'], 'none'),
     counted: z.boolean(),
-    waitStartAt: z.number()
+    waitStartAt: z.number(),
+    answerDelivery: openEnum(['pending', 'acknowledged', 'unconfirmed'], 'unconfirmed').optional()
   })
 )
 
