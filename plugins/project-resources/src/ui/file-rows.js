@@ -24,7 +24,7 @@ export function createFileRows(panel, render) {
         return
       }
       for (const found of result.value.states) {
-        states.set(found.id, found)
+        states.set(found.id, { ...found, checkout: states.get(found.id)?.checkout })
       }
       render()
     }
@@ -51,7 +51,10 @@ export function createFileRows(panel, render) {
     say(problem ?? "Couldn't open this. Try again.", !opened)
   }
 
-  const checkoutOf = ({ checkouts, checkout }) => checkout ?? checkouts[0]?.workspaceKey
+  const checkoutOf = ({ checkouts, checkout }) =>
+    checkouts.some(({ workspaceKey }) => workspaceKey === checkout)
+      ? checkout
+      : checkouts[0]?.workspaceKey
 
   /** Where the entry should point now, or null when the user chose nothing. */
   async function replacementFor({ source }, { repair, lines }) {

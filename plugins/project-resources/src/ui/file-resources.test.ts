@@ -182,6 +182,7 @@ it('waits for the file chooser as one request and keeps the choice to its own pr
 })
 
 it('opens the checkout that was chosen when more than one has the file', async () => {
+  let twinName = 'twin'
   answers['resources.list'] = () => listed(entry('app', anywhere))
   answers['resources.check'] = () =>
     checked({
@@ -192,7 +193,7 @@ it('opens the checkout that was chosen when more than one has the file', async (
       lines: null,
       checkouts: [
         { workspaceKey: MAIN, name: 'app' },
-        { workspaceKey: TWIN, name: 'twin' }
+        { workspaceKey: TWIN, name: twinName }
       ]
     })
   answers['resources.open'] = () => ok({ opened: true, state: 'available', reason: null })
@@ -203,7 +204,13 @@ it('opens the checkout that was chosen when more than one has the file', async (
   choose('#resources [data-control="checkout"]', TWIN)
   press('Open app.ts')
   await settled()
-  expect(sent('resources.open').map(({ workspaceKey }) => workspaceKey)).toEqual([MAIN, TWIN])
+  twinName = 'twin after a rename'
+  press('Refresh')
+  await vi.waitFor(() => expect(text('#resources [data-control="checkout"]')).toContain(twinName))
+  await settled()
+  press('Open app.ts')
+  await settled()
+  expect(sent('resources.open').map(({ workspaceKey }) => workspaceKey)).toEqual([MAIN, TWIN, TWIN])
 })
 
 it('repairs a file whose lines changed or whose checkout is gone', async () => {

@@ -44,6 +44,8 @@ describe('the lines an editorRange command receives', () => {
     version: '1.0.0',
     publisher: 'lab',
     status: 'running',
+    hasWorker: true,
+    restarts: 0,
     needsReconsent: false,
     isDev: false,
     official: false,

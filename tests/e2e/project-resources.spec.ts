@@ -1,4 +1,10 @@
-import type { FrameLocator, Locator, Page, TestInfo } from '@stablyai/playwright-test'
+import type {
+  ElectronApplication,
+  FrameLocator,
+  Locator,
+  Page,
+  TestInfo
+} from '@stablyai/playwright-test'
 import { existsSync } from 'node:fs'
 import { mkdir, mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
@@ -10,11 +16,17 @@ import type { ProjectGroup } from '../../src/shared/project-group-types'
 import { quirkyCliResult, runCompiledQuirkyCli } from './helpers/compiled-quirky-cli'
 import { buildIssuePilot, prepareEmptyTracker } from './helpers/issue-plugin-build'
 import { paintHiddenWindow } from './helpers/hidden-window-paint'
+import { clickFileInExplorer } from './helpers/file-explorer'
 import { captureIssuePanel } from './helpers/issues-pilot'
 import { expect, test } from './helpers/quirky-app'
 import { createRestartSession } from './helpers/quirky-restart'
 import { createSeededTestRepo } from './helpers/seeded-test-repo'
-import { waitForActiveWorktree, waitForSessionReady } from './helpers/store'
+import {
+  getActiveWorktreeId,
+  switchToWorktree,
+  waitForActiveWorktree,
+  waitForSessionReady
+} from './helpers/store'
 
 const resources = 'quirky.project-resources'
 const tracker = 'quirky.issues'
@@ -126,15 +138,17 @@ async function savedIn(page: Page, projectKey: string) {
   return z.object({ value: z.object({ items: z.array(entrySchema) }) }).parse(reply).value.items
 }
 
-async function openResources(page: Page): Promise<FrameLocator> {
+async function runFromPalette(page: Page, title: string, action: string) {
   await page.evaluate(() => window.__store!.getState().openModal('worktree-palette'))
   const palette = page
     .getByRole('dialog')
     .filter({ has: page.getByRole('heading', { name: 'Jump to...' }) })
-  await palette.getByRole('combobox').fill('Open Project Resources')
-  await palette
-    .locator(`[data-value="quick-action:plugin-panel:plugin:${resources}/resources"]`)
-    .click({ timeout: 30_000 })
+  await palette.getByRole('combobox').fill(title)
+  await palette.locator(`[data-value="quick-action:${action}"]`).click({ timeout: 30_000 })
+}
+
+async function openResources(page: Page): Promise<FrameLocator> {
+  await runFromPalette(page, 'Open Project Resources', `plugin-panel:plugin:${resources}/resources`)
   const frame = page.frameLocator('iframe[title="Project Resources"]')
   await expect(frame.locator('#scope option')).toHaveCount(2, { timeout: 30_000 })
   await settled(frame)
@@ -445,6 +459,172 @@ async function curate(testInfo: TestInfo, base: string, repository: string) {
   }
 }
 
+/** Answers the native file chooser, because a hidden window must never show one. */
+const choosePath = (app: ElectronApplication, path: string) =>
+  app.evaluate(({ dialog }, chosen) => {
+    dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [chosen], bookmarks: [] })
+  }, path)
+
+/** Records what Finder would show instead of opening it. */
+const recordFinder = (app: ElectronApplication) =>
+  app.evaluateHandle(({ shell }) => {
+    const shown: string[] = []
+    shell.showItemInFolder = (path) => {
+      shown.push(path)
+    }
+    return shown
+  })
+
+async function siblingCheckout(page: Page, main: string): Promise<string> {
+  let sibling: string | undefined
+  await expect
+    .poll(async () => {
+      sibling = await page.evaluate(async (mainId) => {
+        const store = window.__store!
+        // Checkouts made outside Quirky's workspace root are hidden by default.
+        await store.getState().updateRepo('release-app', { externalWorktreeVisibility: 'show' })
+        await store.getState().fetchWorktrees('release-app')
+        return store.getState().worktreesByRepo['release-app']?.find(({ id }) => id !== mainId)?.id
+      }, main)
+      return sibling
+    })
+    .toBeTruthy()
+  return sibling!
+}
+
+const planText = (second: string) => `one\n${second}\nthree\nfour\n`
+
+/** Saves lines, a folder, a plain folder's file and an outside file, then opens and repairs them. */
+async function keepFiles(testInfo: TestInfo, base: string, repository: string) {
+  const session = resourcesSession(testInfo)
+  let running: Awaited<ReturnType<typeof session.launch>> | undefined
+  const outside = join(await realpath(base), 'brief.txt')
+  const plan = join(repository, 'src', 'plan.ts')
+  await writeFile(outside, 'outside the project')
+  await writeFile(plan, planText('two'))
+  try {
+    await seedProfile(session.userDataDir, base, repository)
+    const notes = join(await realpath(session.userDataDir), 'release-desk', 'notes.md')
+    await writeFile(notes, 'plain folder')
+    running = await session.launch()
+    const { app, page } = running
+    await waitForSessionReady(page)
+    const main = await waitForActiveWorktree(page)
+    const sibling = await siblingCheckout(page, main)
+    await approve(page)
+    const finder = await recordFinder(app)
+    const browserWindow = await app.browserWindow(page)
+    // A throttled hidden window paints too rarely for the editor to scroll to a line.
+    await browserWindow.evaluate((window) => window.webContents.setBackgroundThrottling(false))
+
+    expect(await clickFileInExplorer(page, ['src/plan.ts'])).toBe('src/plan.ts')
+    const editor = page
+      .locator('.monaco-editor:visible')
+      .first()
+      .getByRole('textbox', { name: 'Editor content' })
+    await editor.focus({ timeout: 30_000 })
+    await expect(async () => {
+      for (const key of ['PageUp', 'ArrowDown', 'Shift+ArrowDown', 'Shift+ArrowDown']) {
+        await editor.press(key)
+      }
+      expect(
+        await page.evaluate(() => window.__monacoEditorE2E?.snapshot().selection)
+      ).toMatchObject({ selectionStartLineNumber: 2, positionLineNumber: 4, positionColumn: 1 })
+    }).toPass({ timeout: 30_000 })
+    await runFromPalette(
+      page,
+      'Save file or selection to Project Resources',
+      `plugin:${resources}/file.save`
+    )
+
+    let frame = page.frameLocator('iframe[title="Project Resources"]')
+    const feedback = () => frame.locator('#feedback')
+    const row = (name: string) => frame.locator('#resources > li').filter({ hasText: name })
+    const chosen = () => frame.locator('#chosen')
+    const mode = () => frame.getByLabel('Where to look for it')
+    await expect(chosen()).toHaveText('src/plan.ts', { timeout: 30_000 })
+    await expect(frame.getByLabel('Only lines 2 to 3')).toBeChecked()
+    await mode().selectOption('exact')
+    await capture(page, frame, 'project-resources-file-choice')
+    await press(frame, 'Save')
+    await expect(feedback()).toHaveText('Saved.')
+    await expect(row('src/plan.ts:2-3')).toContainText('File in one checkout')
+
+    await choosePath(app, join(repository, 'src'))
+    await press(frame, 'Choose folder')
+    await expect(chosen()).toHaveText('src')
+    await mode().selectOption('any')
+    await press(frame, 'Save')
+    await expect(row('Folder in any checkout')).toContainText('More than one checkout has this.')
+
+    await choosePath(app, outside)
+    await press(frame, 'Choose file')
+    await expect(chosen()).toHaveText('brief.txt')
+    await expect(mode()).toBeHidden()
+    await press(frame, 'Save')
+    await press(frame, 'Show brief.txt in Finder')
+    await expect.poll(() => finder.jsonValue()).toEqual([outside])
+
+    await writeFile(plan, planText('changed'))
+    await press(frame, 'Refresh')
+    await expect(row('src/plan.ts:2-3')).toContainText('These lines changed')
+    await capture(page, frame, 'project-resources-file-states')
+    await press(frame, 'Use the current lines: src/plan.ts:2-3')
+    await expect(feedback()).toHaveText('Updated.')
+    await expect(row('src/plan.ts:2-3')).not.toContainText('These lines changed')
+
+    await showScope(frame, folder)
+    await press(frame, 'File or folder')
+    await choosePath(app, notes)
+    await press(frame, 'Choose file')
+    await expect(chosen()).toHaveText('notes.md')
+    await expect(mode()).toBeHidden()
+    await press(frame, 'Save')
+    await expect(row('notes.md')).toBeVisible()
+    await showScope(frame, project)
+
+    await frame
+      .getByLabel('Checkout to open src from')
+      .selectOption({ value: `worktree:${sibling}` })
+    await press(frame, 'Open src')
+    await expect.poll(() => getActiveWorktreeId(page)).toBe(sibling)
+    await expect
+      .poll(() => page.evaluate(() => window.__store!.getState().rightSidebarTab))
+      .toBe('explorer')
+
+    await switchToWorktree(page, main)
+    frame = await openResources(page)
+    await showScope(frame, project)
+    await press(frame, 'Open src/plan.ts:2-3')
+    await expect
+      .poll(() =>
+        page.evaluate(() => {
+          const { activeFileId, activeTabType, openFiles, editorCursorLine } =
+            window.__store!.getState()
+          const file = openFiles.find(({ id }) => id === activeFileId)
+          return {
+            activeTabType,
+            path: file?.relativePath,
+            worktree: file?.worktreeId,
+            line: file && editorCursorLine[file.id]
+          }
+        })
+      )
+      .toEqual({ activeTabType: 'editor', path: 'src/plan.ts', worktree: main, line: 2 })
+
+    await rm(plan)
+    frame = await openResources(page)
+    await showScope(frame, project)
+    await expect(row('src/plan.ts:2-3')).toContainText("This isn't there any more.")
+    await expect(
+      frame.getByRole('button', { name: 'Choose again: src/plan.ts:2-3', exact: true })
+    ).toBeVisible()
+    await capture(page, frame, 'project-resources-file-missing')
+  } finally {
+    await session.dispose(running?.app)
+  }
+}
+
 async function withRepository(run: (base: string, repository: string) => Promise<void>) {
   const base = await mkdtemp(join(tmpdir(), 'project-resources-'))
   const repository = createSeededTestRepo({ publishPath: false })
@@ -464,4 +644,9 @@ test('keeps saved resources per project and folder across a restart, a conflict 
 test('explains one link in two collections with the keyboard and keeps both after a restart', async () => {
   test.setTimeout(300_000)
   await withRepository((base, repository) => curate(test.info(), base, repository))
+})
+
+test('keeps lines, folders and outside files, and opens or repairs them on their host', async () => {
+  test.setTimeout(300_000)
+  await withRepository((base, repository) => keepFiles(test.info(), base, repository))
 })
