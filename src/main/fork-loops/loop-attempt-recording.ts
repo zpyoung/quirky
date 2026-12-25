@@ -15,7 +15,10 @@ import {
   LOOP_ATTEMPT_REPORT_LIMIT,
   type LoopAttemptReport
 } from '../../shared/fork-loops/loop-attempt-report'
-import { findLoopAttemptSignals } from '../../shared/fork-loops/loop-attempt-signals'
+import {
+  comparableClaim,
+  findLoopAttemptSignals
+} from '../../shared/fork-loops/loop-attempt-signals'
 import {
   measureDefinitionOf,
   verifyLoopAttempt
@@ -75,16 +78,6 @@ function actionText(action: LoopAction): string | null {
     case 'start-iteration':
       return 'started another attempt'
   }
-}
-
-/** Compares claims by their words, so punctuation doesn't make one approach look like two. */
-function comparableApproach(claim: string | null): string | null {
-  return claim === null || claim.includes('[redacted')
-    ? null
-    : claim
-        .toLowerCase()
-        .replace(/[^\p{L}\p{N}]+/gu, ' ')
-        .trim() || null
 }
 
 function sameScope(attempt: LoopAttempt, scope: LoopAttempt['scope']): boolean {
@@ -290,7 +283,7 @@ export class LoopAttemptRecorder {
               ? 'none'
               : 'unmeasured',
         gainValue: verified.delta && Math.abs(verified.delta.value),
-        approach: comparableApproach(claimed.approach),
+        approach: comparableClaim(claimed.approach),
         costMicros: cost.micros
       }))
   }
