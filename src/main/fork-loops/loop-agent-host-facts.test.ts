@@ -137,6 +137,28 @@ describe('what an agent may do compared with the one the person chose', () => {
     expect(await secondOf(world, {}, claude('ask'))).toMatchObject({ eligible: true })
   })
 
+  it.each([
+    ['claude', 'plan'],
+    ['claude', 'ask'],
+    ['claude', 'accept-edits'],
+    ['claude', 'auto'],
+    ['claude', 'full-access'],
+    ['codex', 'ask'],
+    ['codex', 'auto'],
+    ['codex', 'full-access']
+  ] as const)(
+    'starts %s in the chosen mode %s, whatever its default arguments are',
+    async (agent, mode) => {
+      const pool = [{ id: 'second', agent, permissionMode: mode }]
+      const world = createChangeWorld()
+      for (const args of [undefined, '', '--verbose', '--permission-mode plan --verbose']) {
+        const settings = () => (args === undefined ? {} : { agentDefaultArgs: { [agent]: args } })
+        const [, second] = await membersOf(world, { settings }, { pool })
+        expect(second?.permission).toBe(mode)
+      }
+    }
+  )
+
   it('counts the lower of the two ways the chosen agent can be started', async () => {
     // in the background its own arguments replace the ones with full access
     const world = createChangeWorld({ loop: { launchOverrides: { agentArgs: '' } } })

@@ -2,12 +2,14 @@ import type { PauseReason } from '../../shared/fork-loops/loop-types'
 import {
   LoopAgentChanger,
   type LoopAgentChangeControl,
+  type LoopAgentChangePorts,
   type LoopAgentChangeRequest,
   type LoopAgentChangeResult
 } from './loop-agent-change'
 import { createAgentChangeTerminals } from './loop-agent-change-terminals'
 import type { LoopAgentServices } from './loop-agent-services'
 import type { LoopDriverDeps } from './loop-driver-types'
+import { waitForInputIdle } from './loop-pane-activity'
 import { FRESH_SESSION_HANDOFF, type LoopWorkerHandoffPort } from './loop-worker-handoff'
 
 /** What the driver does once a change of agent is over. */
@@ -40,11 +42,12 @@ function outcomeOf(result: LoopAgentChangeResult | null): AgentHandoverOutcome {
 /** One driver's side of changing its loop's agent. Only one change runs at a time. */
 export class LoopAgentHandover {
   private readonly changer: LoopAgentChanger
+  private readonly terminals: LoopAgentChangePorts
   private running: Promise<unknown> | null = null
 
   constructor(
     private readonly loopId: string,
-    deps: Pick<
+    private readonly deps: Pick<
       LoopDriverDeps,
       'store' | 'runtime' | 'inputAttribution' | 'ledger' | 'sleep' | 'pollMs'
     > & {
@@ -59,20 +62,21 @@ export class LoopAgentHandover {
   ) {
     const { store, runtime, inputAttribution, ledger, sleep, pollMs, agentServices } = deps
     const { now, watch } = driver
+    this.terminals = createAgentChangeTerminals({
+      runtime,
+      inputAttribution,
+      now,
+      watch,
+      ...(sleep ? { sleep } : {}),
+      ...(pollMs === undefined ? {} : { pollMs })
+    })
     this.changer = new LoopAgentChanger({
       loops: store,
       agents: agentServices.agents,
       ...(ledger ? { ledger } : {}),
       handoff: deps.handoff ?? FRESH_SESSION_HANDOFF,
       openFindings: (loop) => agentServices.standings.openFindings(loop),
-      ports: createAgentChangeTerminals({
-        runtime,
-        inputAttribution,
-        now,
-        watch,
-        ...(sleep ? { sleep } : {}),
-        ...(pollMs === undefined ? {} : { pollMs })
-      })
+      ports: this.terminals
     })
   }
 
@@ -94,16 +98,45 @@ export class LoopAgentHandover {
     return outcomeOf(await this.exclusively((control) => this.changer.settle(this.loopId, control)))
   }
 
-  /** Carries a director's change out, between iterations. */
+  /**
+   * Carries a director's change out, between iterations. While someone uses the old agent it only
+   * waits, and the loop decides again after that: a new agent started now would be dropped.
+   */
   async change(request: LoopAgentChangeRequest): Promise<AgentHandoverOutcome> {
     return outcomeOf(
-      await this.exclusively((control) => this.changer.change(this.loopId, request, control))
+      await this.exclusively(async (control) =>
+        (await this.waitedForOldAgent(control))
+          ? null
+          : this.changer.change(this.loopId, request, control)
+      )
     )
   }
 
   /** Drops an open change of a loop that a person has stopped. */
   async abandon(): Promise<void> {
     await this.exclusively((control) => this.changer.abandon(this.loopId, control))
+  }
+
+  /** Whether someone used the old agent, so what the change rests on can be out of date by now. */
+  private async waitedForOldAgent({ signal, isClosing }: LoopAgentChangeControl): Promise<boolean> {
+    const old = this.deps.agentServices.agents.working(this.loopId)
+    if (!old || !this.terminals.isInUse(old)) {
+      return false
+    }
+    const { onBlocked, onUnblocked } = this.driver.watch()
+    let isBlocked = false
+    await waitForInputIdle(this.deps, old.paneKey, signal, isClosing, (activity) => {
+      const waitsForPerson = activity === 'awaiting-user'
+      if (waitsForPerson !== isBlocked) {
+        isBlocked = waitsForPerson
+        if (waitsForPerson) {
+          onBlocked('interactive-prompt')
+        } else {
+          onUnblocked()
+        }
+      }
+    })
+    return true
   }
 
   private async exclusively<T>(task: (control: LoopAgentChangeControl) => Promise<T>): Promise<T> {

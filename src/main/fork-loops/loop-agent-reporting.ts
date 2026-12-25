@@ -98,7 +98,10 @@ function outcomeOf(
 /** What people see of a loop's agents: who works and why, who worked, and what may come next. */
 export class LoopAgentReports {
   /** The host answers this too slowly for a snapshot, so the last answer is kept. */
-  private readonly known = new Map<string, { about: string; members: LoopAgentMemberView[] }>()
+  private readonly known = new Map<
+    string,
+    { about: string; iterations: number; members: LoopAgentMemberView[] }
+  >()
   private readonly asking = new Set<string>()
 
   constructor(private readonly sources: ReportSources) {}
@@ -212,7 +215,8 @@ export class LoopAgentReports {
     const nextWith = (members: Pick<LoopAgentMemberView, 'id' | 'eligibility'>[]) =>
       describeNextStep({ ...strategy, plan, members, settledWithoutGain, settledSinceRotation })
     const known = this.known.get(loop.id)
-    if (known?.about === this.aboutMembers(loop)) {
+    const isKnown = known?.about === this.aboutMembers(loop)
+    if (isKnown && known.iterations === loop.iterationsCompleted) {
       return nextWith(known.members)
     }
     const next = nextWith([])
@@ -223,8 +227,9 @@ export class LoopAgentReports {
     if (next?.kind === ifAllMay?.kind) {
       return next
     }
+    // usage limits end and agents get installed while a loop runs, so an answer lasts one iteration
     this.askLater(loop, plan)
-    return null
+    return isKnown ? nextWith(known.members) : null
   }
 
   private aboutMembers(loop: StoredLoop): string {
@@ -234,7 +239,7 @@ export class LoopAgentReports {
   private async ask(loop: StoredLoop, plan: LoopAgentPlan): Promise<LoopAgentMemberView[]> {
     const about = this.aboutMembers(loop)
     const members = await this.sources.members(loop, plan)
-    this.known.set(loop.id, { about, members })
+    this.known.set(loop.id, { about, iterations: loop.iterationsCompleted, members })
     return members
   }
 

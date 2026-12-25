@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { AGENT_DID_NOT_STOP } from '../../shared/fork-loops/loop-agent-change-detail'
 import { TO_SECOND } from './loop-agent-change.test-support'
 import { LoopAgentHandover } from './loop-agent-handover'
@@ -28,6 +28,8 @@ function createHandover({ handoff }: { handoff?: LoopWorkerHandoffPort } = {}) {
     }
   })
   const abort = new AbortController()
+  const onBlocked = vi.fn()
+  const onUnblocked = vi.fn()
   const state = { isClosing: false }
   const handover = new LoopAgentHandover(
     'loop-1',
@@ -35,8 +37,8 @@ function createHandover({ handoff }: { handoff?: LoopWorkerHandoffPort } = {}) {
     {
       now: () => h.state.clock,
       watch: () => ({
-        onBlocked: () => undefined,
-        onUnblocked: () => undefined,
+        onBlocked,
+        onUnblocked,
         onPhase: () => undefined,
         onHoldStart: () => undefined,
         onHoldEnd: () => undefined
@@ -44,7 +46,7 @@ function createHandover({ handoff }: { handoff?: LoopWorkerHandoffPort } = {}) {
       control: () => ({ signal: abort.signal, isClosing: () => state.isClosing })
     }
   )
-  return { h, services, handover, abort, state }
+  return { h, services, handover, abort, state, onBlocked, onUnblocked }
 }
 
 describe("a driver changing its loop's agent", () => {
@@ -75,6 +77,37 @@ describe("a driver changing its loop's agent", () => {
       'active'
     ])
     expect(h.runtime.closeTerminalTab.mock.calls.flat()).toEqual(['term-0', 'term-1'])
+  })
+
+  it('starts no other agent while someone uses the old one, and decides again after that', async () => {
+    const { h, services, handover } = createHandover()
+    h.typing.busy = 3
+    expect(await handover.change(TO_SECOND)).toEqual({ kind: 'go-on', replaced: null })
+    expect(h.typing.busy).toBe(0)
+    expect(h.runtime.launchAgentTerminal).not.toHaveBeenCalled()
+    expect(services.agents.changes('loop-1')).toEqual([])
+    expect(await handover.change(TO_SECOND)).toMatchObject({ replaced: { note: [] } })
+  })
+
+  it('says that the old agent waits for an answer, until it got one', async () => {
+    const asking = { state: 'waiting', interactivePrompt: '{}' }
+    const { h, handover, onBlocked, onUnblocked } = createHandover()
+    let reads = 0
+    Object.assign(h.runtime, {
+      getAgentStatusRowsForPane: () => ((reads += 1) <= 3 ? [asking] : [])
+    })
+    expect(await handover.change(TO_SECOND)).toEqual({ kind: 'go-on', replaced: null })
+    expect(onBlocked.mock.calls).toEqual([['interactive-prompt']])
+    expect(onUnblocked).toHaveBeenCalledOnce()
+  })
+
+  it('stops waiting for the old agent when the loop is paused', async () => {
+    const { h, handover, abort } = createHandover()
+    Object.assign(h.runtime, { getAgentStatusRowsForPane: () => [{ state: 'working' }] })
+    const change = handover.change(TO_SECOND)
+    abort.abort()
+    expect(await change).toEqual({ kind: 'go-on', replaced: null })
+    expect(h.runtime.launchAgentTerminal).not.toHaveBeenCalled()
   })
 
   it('pauses for a person when nobody saw the old agent stop', async () => {

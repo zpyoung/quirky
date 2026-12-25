@@ -118,6 +118,24 @@ describe('what comes next', () => {
     expect(h.summary()?.next).toBeNull()
   })
 
+  it('hears within an iteration that another agent can take over again', async () => {
+    const h = reporting({ plan: { exploration: 'keep-going', rotateEvery: 3 } })
+    h.state.members = TWO_MEMBERS.map((member) =>
+      member.id === 'second'
+        ? { ...member, eligibility: { eligible: false, reasons: ['usage-limit'] } }
+        : member
+    )
+    await h.report()
+    h.state.members = TWO_MEMBERS
+    h.work()
+    // the last answer stands until the host has given a new one
+    expect(h.summary()?.next).toMatchObject({ detail: 'no-eligible-agent' })
+    await vi.waitFor(() =>
+      expect(h.summary()?.next).toMatchObject({ kind: 'scheduled', to: 'second' })
+    )
+    expect(h.members).toHaveBeenCalledTimes(2)
+  })
+
   it('needs no answer from the host for a step of the agent that works', () => {
     const h = reporting()
     expect(h.summary()?.next).toMatchObject({ kind: 'if-stalled', to: 'main' })

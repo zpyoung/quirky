@@ -113,8 +113,13 @@ function permissionOf(
 ): string | null {
   const attached = launchArguments(agent, overrides, settings, false)
   const detached = launchArguments(agent, overrides, settings, true)
-  return attached === null || detached === null
-    ? null
+  if (attached === null || detached === null) {
+    return null
+  }
+  // a chosen mode replaces what the other arguments say, which can hide it from a reader of them
+  const chosen = overrides?.optionValues?.permissionMode
+  return typeof chosen === 'string'
+    ? chosen
     : launchedPermission(agent, { attached, detached }, counts)
 }
 
