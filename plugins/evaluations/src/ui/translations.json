@@ -447,7 +447,7 @@
     "problem.holdout_already_used": "Another candidate was already tested on this holdout. Use fresh cases.",
     "problem.already_decided": "This finding is already settled.",
     "problem.plan_changed": "The plan isn’t the one shown. Open it again.",
-    "drift": "Behaviour drift",
+    "drift": "Behavior drift",
     "drift.about": "Compares recorded runs with the current independent reviews of running objectives. Code Intelligence counts for up to 20 seconds.",
     "drift.check": "Check now",
     "drift.checking": "Checking recorded runs…",

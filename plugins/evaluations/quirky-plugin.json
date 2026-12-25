@@ -4,7 +4,7 @@
   "publisher": "quirky",
   "id": "evaluations",
   "name": "Evaluations",
-  "version": "1.3.0",
+  "version": "1.6.0",
   "description": "Overview of pipeline runs and what became of the issues they worked on, reviewed evaluation cases with separate participant and evaluator material, and comparisons of reviewers on them.",
   "engines": {
     "quirky": ">=__FIRST_V2_HOST__"

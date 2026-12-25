@@ -153,7 +153,7 @@ test('the packed Evaluations plugin shows real runs, and pipelines run the same 
     await expect(frame.getByRole('region', { name: 'Runs by purpose' })).toContainText(
       'No purpose recorded2'
     )
-    const drift = frame.getByRole('region', { name: 'Behaviour drift' })
+    const drift = frame.getByRole('region', { name: 'Behavior drift' })
     await drift.getByRole('button', { name: 'Check now' }).dispatchEvent('click')
     await expect(drift).toContainText('Code Intelligence can’t answer this here.')
     await drift.evaluate((section) => section.scrollIntoView())
