@@ -97,14 +97,16 @@ function fileChangeItem(item: CodexThreadItem): CodexJournalItem {
         return path && diff ? [{ path, diff }] : []
       })
     : []
-  if (changes.length === 0) {
+  const state = codexItemRunState(item)
+  // A diff row reads as an edit that was made; a declined or failed patch still carries changes.
+  if (changes.length === 0 || state === 'failed') {
     return {
       body: {
         kind: 'tool-call',
         name: 'apply_patch',
         callId: item.id,
         input: { changes: item.changes ?? null },
-        state: codexItemRunState(item)
+        state
       },
       handled: true
     }
