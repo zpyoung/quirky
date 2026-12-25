@@ -16,7 +16,8 @@ const SOURCE_CAPABILITIES = {
   captures: 'captures:review',
   projectActivity: 'projectActivity:read',
   reviewNotes: 'reviewNotes:add',
-  approvedRequirements: 'approvedRequirements:read'
+  approvedRequirements: 'approvedRequirements:read',
+  workspaceTabs: 'workspaceTabs:open'
 } as const satisfies Record<string, PluginCapabilityKind>
 
 export type ProjectWorkspaces = {

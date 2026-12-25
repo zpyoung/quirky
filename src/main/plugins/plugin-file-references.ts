@@ -246,7 +246,7 @@ function localWorkspaces(port: FileReferencesPort): LocalWorkspaces {
 }
 
 /** A disk that never answers holds up only its own references, and those count as offline. */
-async function inspectAll(
+export async function inspectAll(
   port: FileReferencesPort,
   project: Project,
   references: FileReference[]

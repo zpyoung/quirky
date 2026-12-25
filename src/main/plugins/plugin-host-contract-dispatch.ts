@@ -60,6 +60,11 @@ import {
   type WorkspaceOperationMethod,
   type WorkspacesPort
 } from './plugin-workspaces'
+import {
+  PluginWorkspaceTabs,
+  type WorkspaceTabsMethod,
+  type WorkspaceTabsPort
+} from './plugin-workspace-tabs'
 
 function asWorkspaceMethod(method: string): WorkspaceOperationMethod | null {
   switch (method) {
@@ -207,6 +212,17 @@ function asApprovedRequirementsMethod(method: string): ApprovedRequirementsMetho
   }
 }
 
+function asWorkspaceTabsMethod(method: string): WorkspaceTabsMethod | null {
+  switch (method) {
+    case 'workspaceTabs.find':
+    case 'workspaceTabs.open':
+    case 'workspaceTabs.startTerminal':
+      return method
+    default:
+      return null
+  }
+}
+
 export type GenericHostPorts = {
   workspaces?: WorkspacesPort
   sessions?: SessionsPort
@@ -221,6 +237,7 @@ export type GenericHostPorts = {
   projectActivity?: PluginProjectActivity
   reviewNotes?: ReviewNotesPort
   approvedRequirements?: ApprovedRequirementsPort
+  workspaceTabs?: WorkspaceTabsPort
   projectGrants?: ProjectGrantsSource
   projectWithdrawals?: () => ProjectWithdrawals
   audit?: Pick<PluginAuditLog, 'record'>
@@ -247,6 +264,7 @@ export type WorkspaceSourceOwners = {
   activity: PluginProjectActivity
   notes: PluginReviewNotes
   requirements: PluginApprovedRequirements
+  tabs: PluginWorkspaceTabs
 }
 
 export const workspaceSourceOwners = (
@@ -259,7 +277,8 @@ export const workspaceSourceOwners = (
   captures: ports?.captures ?? new PluginCaptures(),
   activity: ports?.projectActivity ?? new PluginProjectActivity(),
   notes: new PluginReviewNotes(catalog, ports),
-  requirements: new PluginApprovedRequirements(catalog, ports)
+  requirements: new PluginApprovedRequirements(catalog, ports),
+  tabs: new PluginWorkspaceTabs(catalog, ports)
 })
 
 /** These act on this Mac's screen, so only the person at it may ask for them. */
@@ -271,7 +290,9 @@ export const DESKTOP_HOST_METHODS: ReadonlySet<string> = new Set([
   'captures.confirm',
   'captures.open',
   'projectActivity.open',
-  'sessions.draftLoop'
+  'sessions.draftLoop',
+  'workspaceTabs.open',
+  'workspaceTabs.startTerminal'
 ])
 
 /** Only someone who asked for it in the app gets a new note, never a job or another plugin. */
@@ -290,7 +311,8 @@ export function isGenericHostContractMethod(method: string): boolean {
     asProjectActivityMethod(method) !== null ||
     asLanguageMethod(method) !== null ||
     asReviewNoteMethod(method) !== null ||
-    asApprovedRequirementsMethod(method) !== null
+    asApprovedRequirementsMethod(method) !== null ||
+    asWorkspaceTabsMethod(method) !== null
   )
 }
 
@@ -373,6 +395,10 @@ export function dispatchGenericHostContractMethod(
   const requirementsMethod = asApprovedRequirementsMethod(method)
   if (requirementsMethod) {
     return deps.requirements.dispatch(plugin, requirementsMethod, input, check)
+  }
+  const tabsMethod = asWorkspaceTabsMethod(method)
+  if (tabsMethod) {
+    return deps.tabs.dispatch(plugin, tabsMethod, input, check)
   }
   throw new Error('unsupported_contract')
 }
