@@ -635,6 +635,9 @@ project scope and workspace membership before and after every call.
   user's active working tree or index, and reports `sourceChanged: true` if the
   source workspace moved while the check ran.
 
+Time spent in `ctx.executionSnapshots` calls doesn't count against the 30-second limit on a
+plugin command. `timeoutSeconds` bounds the check itself.
+
 ### Source snapshots
 
 `sourceSnapshots@1` lets an API 2 worker read source without a file handle, a path or a shell.
