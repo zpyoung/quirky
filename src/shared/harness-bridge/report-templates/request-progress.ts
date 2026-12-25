@@ -24,8 +24,8 @@ export type DelegatedTask = {
 }
 
 /** The person sent another message, or no longer lets the chat's agent show reports, or this is the
- *  copy of the card in a fork of its chat. */
-export type RequestEnding = 'new-message' | 'turned-off' | 'forked'
+ *  copy of the card in a fork of its chat, or there never was a message to follow. */
+export type RequestEnding = 'new-message' | 'turned-off' | 'forked' | 'no-request'
 
 /** What Quirky knows of the request a card belongs to, beside its checks. */
 export type RequestStanding = {
@@ -49,7 +49,8 @@ const AGENT_WORDS = {
 const ENDED_WORDS = {
   'new-message': 'ended when you sent another message',
   'turned-off': 'ended when Reports was turned off',
-  forked: 'ended when this chat was forked'
+  forked: 'ended when this chat was forked',
+  'no-request': 'none, because this answers no message of yours'
 } as const satisfies Record<RequestEnding, string>
 
 export const updatesRow = ({ ended }: Pick<RequestStanding, 'ended'>) => ({

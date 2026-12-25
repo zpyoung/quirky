@@ -274,7 +274,8 @@ function adaptCoding(
   return adaptDrawn(template, title, CODING_TEMPLATES[template](data, recorded, standing))
 }
 
-const NOTHING_KNOWN_YET: RequestStanding = { agent: 'working', delegated: [], ended: null }
+/** A run the agent opened in a chat that has no message to answer. */
+const NO_REQUEST: RequestStanding = { agent: 'working', delegated: [], ended: 'no-request' }
 
 function adaptProgress(
   raw: Record<string, unknown>,
@@ -283,11 +284,7 @@ function adaptProgress(
 ): AdaptedReport {
   const envelope = progressEnvelopeSchema.safeParse(raw)
   return envelope.success
-    ? adaptDrawn(
-        'progress.v1',
-        envelope.data.title,
-        progressV1(recorded, standing ?? NOTHING_KNOWN_YET)
-      )
+    ? adaptDrawn('progress.v1', envelope.data.title, progressV1(recorded, standing ?? NO_REQUEST))
     : refused(named(envelope.error.issues))
 }
 
