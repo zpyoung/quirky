@@ -6,10 +6,7 @@ import { join, resolve } from 'node:path'
 import { buildPlugin, createPlugin } from '../../../src/cli/plugin-build'
 import { pilotVersion } from './run-history-pilot'
 
-export async function buildIssuePilot(
-  base: string,
-  name: 'evaluations' | 'issues' | 'ownership' | 'pipelines' | 'workstreams' = 'issues'
-) {
+export async function buildIssuePilot(base: string, name: string = 'issues') {
   const source = resolve('plugins', name)
   const root = await createPlugin(base, name, 'quirky')
   await cp(source, root, {

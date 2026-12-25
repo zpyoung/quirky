@@ -9,6 +9,9 @@ saved plans and decisions, standing rules, questions to owners and a gate you ca
 
 A mapping isn't a task assignment, a merge permission or an approval.
 
+[Quirky's own plugins](../../plugins/README.md) lists every plugin's responsibility, private store and
+prohibited imports, and the CI checks for them.
+
 ## What is mapped
 
 [`ownership-map.json`](../../src/packages/plugin-sdk/ownership-map.json) holds the map. Each entry

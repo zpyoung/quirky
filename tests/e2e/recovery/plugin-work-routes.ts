@@ -6,9 +6,10 @@ import {
   GIT_PROJECT,
   GIT_WORKTREE,
   PAIRED_DEVICE,
-  PLUGINS,
   type PluginRecoveryHost
 } from './plugin-recovery-host'
+import { PLUGINS } from './plugin-worker-bundles'
+import { readWorkstreams } from './work-counters'
 import type { PluginCaller } from '../../../src/shared/plugins/plugin-host-protocol'
 
 export const PIPELINE = 'recovery-check'
@@ -195,4 +196,18 @@ export function callWorkstreams(
     { method: 'call', projectKey, name, input },
     caller
   )
+}
+
+/** Creation answers before its orchestrator starts, so wait for the saved outcome. */
+export async function orchestratorSaved(
+  host: PluginRecoveryHost,
+  projectKey: string
+): Promise<void> {
+  const deadline = performance.now() + 10_000
+  while (readWorkstreams(host, projectKey)[0]?.revision === 1) {
+    if (performance.now() > deadline) {
+      throw new Error('The orchestrator outcome was never saved')
+    }
+    await new Promise((resolve) => setImmediate(resolve))
+  }
 }
