@@ -6,6 +6,7 @@ import type {
   BehaviorReviewState,
   BehaviorReviewUnavailable
 } from '../../shared/behavior-review/behavior-review'
+import { sameTurnTrees, turnTreesOf } from '../../shared/behavior-review/turn-behavior-answer'
 import type {
   AgentSessionTurnBehaviorResult,
   TurnTrees
@@ -29,14 +30,6 @@ export type TurnChangesSource = {
 }
 
 type Placed = { projectKey: string; workspaceId: string; folder: string | null }
-
-export function turnTreesOf({
-  source,
-  fromTree,
-  toTree
-}: AgentJournalTurnChangesItem): TurnTrees | null {
-  return source === 'git-tree' && fromTree && toTree ? { fromTree, toTree } : null
-}
 
 function unavailable(reason: BehaviorReviewUnavailable): BehaviorReviewState {
   return { state: 'unavailable', reason }
@@ -123,10 +116,6 @@ function requestFor(
   }
 }
 
-function samePair(left: TurnTrees | null, right: TurnTrees | null): boolean {
-  return left?.fromTree === right?.fromTree && left?.toTree === right?.toTree
-}
-
 /** How one turn's changes behave, for the pair of snapshots its card names now. */
 export async function readTurnBehavior(
   source: TurnChangesSource,
@@ -181,7 +170,7 @@ export async function readTurnBehavior(
   }
   const state = await reviews.read(request, reader, {
     // An obsolete card must not make the host index a pair that nobody will look at.
-    start: start && samePair(pair, shown),
+    start: start && sameTurnTrees(pair, shown),
     retry
   })
   return answer(withTurnNotes(state, turnNotes(review, pair !== null)))
