@@ -374,7 +374,7 @@ export class PipelineEngine {
         initialStage.lockedTest = lockTest(
           input.declaredTest,
           input.lockedTestContents,
-          fetched.snapshot.members[0]?.hostId ?? 'local',
+          fetched.snapshot.members,
           initialStage.startingCommitByMember
         )
       }
@@ -440,7 +440,7 @@ export class PipelineEngine {
         stage,
         evaluation,
         expectedRevision: origin.runRevision,
-        defaultHostId: fetched.snapshot.members[0]?.hostId ?? 'local',
+        members: fetched.snapshot.members,
         lockedTestContents: input.lockedTestContents,
         nowIso: this.nowIso()
       })
