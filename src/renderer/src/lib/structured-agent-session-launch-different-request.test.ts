@@ -10,9 +10,7 @@ const mocks = vi.hoisted(() => ({
   createIntent: vi.fn(),
   retryIntent: vi.fn(),
   restoreIntent: vi.fn(),
-  launch: vi.fn(),
-  seedDraft: vi.fn(),
-  clearDraft: vi.fn()
+  launch: vi.fn()
 }))
 
 vi.mock('sonner', () => ({ toast: { error: vi.fn(), message: vi.fn() } }))
@@ -47,9 +45,7 @@ vi.mock('@/runtime/runtime-rpc-client', () => ({
 vi.mock('@/store', () => ({
   useAppStore: {
     getState: () => ({
-      unifiedTabsByWorktree: {},
-      seedNativeChatLaunchDraft: mocks.seedDraft,
-      clearNativeChatLaunchDraft: mocks.clearDraft
+      unifiedTabsByWorktree: {}
     }),
     subscribe: () => () => undefined
   }
@@ -68,7 +64,8 @@ import { refreshLocalStructuredSessionTabs } from '@/runtime/local-structured-se
 import { resetStructuredAgentSessionSendsForTests } from '@/components/native-chat/structured-agent-session-message-sender'
 import {
   clearNativeChatDraftCacheForTests,
-  readNativeChatDraftCache
+  readNativeChatDraftCache,
+  writeNativeChatDraftCache
 } from '@/components/native-chat/native-chat-draft-cache'
 import { structuredAgentSessionDraftScopeKey } from '@/components/native-chat/native-chat-composer-draft-store'
 import { StructuredAgentSessionCreateRefusalError } from '@/lib/launch-structured-agent-session'
@@ -352,7 +349,8 @@ describe('one action delivered twice while its chat is still starting', () => {
     expect(hasStagedStructuredLaunchPrompt(first.sessionId)).toBe(false)
   })
 
-  it('seeds a repeated draft once', () => {
+  it('does not seed a re-delivered draft again once the user edited it', () => {
+    const scopeKey = structuredAgentSessionDraftScopeKey(first.sessionId)
     mocks.launch.mockImplementation(() => new Promise(() => undefined))
 
     const click = startStructuredAgentLaunch(WORKTREE_ID, 'codex', {
@@ -360,6 +358,8 @@ describe('one action delivered twice while its chat is still starting', () => {
       prompt: 'PR context',
       promptDelivery: 'draft'
     })
+    expect(readNativeChatDraftCache(scopeKey)).toBe('PR context')
+    writeNativeChatDraftCache(scopeKey, 'PR context, tests first')
     const repeat = startStructuredAgentLaunch(WORKTREE_ID, 'codex', {
       requestId: 'continue-click',
       prompt: 'PR context',
@@ -367,7 +367,7 @@ describe('one action delivered twice while its chat is still starting', () => {
     })
 
     expect(repeat.sessionId).toBe(click.sessionId)
-    expect(mocks.seedDraft).toHaveBeenCalledOnce()
+    expect(readNativeChatDraftCache(scopeKey)).toBe('PR context, tests first')
   })
 
   it('opens a new chat for a click after the start failed', async () => {

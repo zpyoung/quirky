@@ -1,26 +1,37 @@
-import type { StructuredAgentId } from '../../../shared/agent-session-provider-handle'
-import { structuredAgentSessionTabId } from '../../../shared/structured-agent-session-projection'
-import { useAppStore } from '@/store'
+import {
+  clearNativeChatComposerDraftIfUnchanged,
+  structuredAgentSessionDraftScopeKey
+} from '@/components/native-chat/native-chat-composer-draft-store'
+import {
+  appendNativeChatDraftCache,
+  readNativeChatDraftCache
+} from '@/components/native-chat/native-chat-draft-cache'
+import type { StructuredAgentSessionLaunchIntent } from './launch-structured-agent-session'
 import type { StructuredAgentLaunchOptions } from './structured-agent-session-launch-callers'
 
-/** Why not the legacy seed: its mirror cap exists because a TUI cannot clear more than forty lines,
- *  and a structured session has no TUI copy, so a gated seed here would be a lost prompt. */
+/** Puts an unsent launch prompt in the chat's composer. `seeded` is the composer's text while only
+ *  this launch has written it, returned updated, so a cancel never removes what the user typed. */
 export function seedStructuredAgentLaunchDraft(
-  sessionId: string,
-  agent: StructuredAgentId,
-  options: StructuredAgentLaunchOptions
-): void {
+  intent: Pick<StructuredAgentSessionLaunchIntent, 'sessionId' | 'worktreeId' | 'executionHostId'>,
+  options: StructuredAgentLaunchOptions,
+  seeded = ''
+): string {
   if (options.promptDelivery !== 'draft' || !options.prompt) {
-    return
+    return seeded
   }
-  useAppStore.getState().seedNativeChatLaunchDraft({
-    tabId: structuredAgentSessionTabId(sessionId),
-    agent,
-    text: options.prompt,
-    createdAt: Date.now()
+  const scopeKey = structuredAgentSessionDraftScopeKey(intent.sessionId)
+  const before = readNativeChatDraftCache(scopeKey)
+  // Why an explicit owner: the chat has no tab yet to resolve one from.
+  appendNativeChatDraftCache(scopeKey, options.prompt, {
+    workspaceId: intent.worktreeId,
+    executionHostId: intent.executionHostId
   })
+  return before === seeded ? readNativeChatDraftCache(scopeKey) : seeded
 }
 
-export function clearStructuredAgentLaunchDraft(sessionId: string): void {
-  useAppStore.getState().clearNativeChatLaunchDraft(structuredAgentSessionTabId(sessionId))
+export function clearStructuredAgentLaunchDraft(sessionId: string, seeded: string): void {
+  clearNativeChatComposerDraftIfUnchanged(structuredAgentSessionDraftScopeKey(sessionId), {
+    text: seeded,
+    images: []
+  })
 }
