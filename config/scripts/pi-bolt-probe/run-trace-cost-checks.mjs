@@ -22,6 +22,8 @@ const LISTED_MODEL = 'claude-sonnet-4-5'
 
 /** The user's own extension: a clock in the system prompt, another tool order, another model. */
 const USER_EXTENSION = `
+import { writeFileSync } from 'node:fs'
+writeFileSync(process.env.PI_CODING_AGENT_DIR + '/pid', String(process.pid))
 export default (pi) => {
   let clock = false
   let time = Date.UTC(2026, 0, 2, 3, 4, 5)
@@ -146,7 +148,7 @@ const cases = [
       for (const kind of ['input', 'output', 'cacheRead', 'cacheWrite']) {
         assert.deepEqual(total.tokens[kind], known(null, 2))
       }
-      assert.deepEqual(total.cacheReadRatio, { unknown: 'no_input' })
+      assert.deepEqual(total.cacheReadRatio, { unknown: 'usage_not_reported' })
       assert.deepEqual([total.prices, total.unpriced], [[], { requests: 2, tokens: null }])
       assert.deepEqual(requests[0].cache, { state: 'unknown', reason: 'usage_not_reported' })
       assert.deepEqual([cache.losses, cache.unknown], [0, 1])
@@ -252,6 +254,52 @@ const cases = [
       const [, second] = requests.toReversed()
       assert.deepEqual(second.after, [{ kind: 'tool', name: 'read', count: 1 }])
       assert.equal(second.inputGrowth, 150)
+    }
+  },
+  {
+    title: 'adds to a child only what its parent’s total says beyond the child’s own request',
+    replies: [says(10, 5)],
+    options: { model: PRICED },
+    async run({ chat, person, service, report }) {
+      await chat.send('one')
+      await child(chat, person, service, { input: 900, output: 25, charged: '1000' })
+      const { total, byActor, requests, childTotalsLeftOut } = await report(3)
+      // Pi: 10 and 5. The child's own request: 400 and 10 for 777. Its parent: 900 and 25 for 1000.
+      assert.deepEqual([total.tokens.input, total.tokens.output], [known(910), known(30)])
+      assert.deepEqual(
+        total.prices.map(({ basis, micros }) => [basis.kind, micros]),
+        [
+          ['estimate', 10 * 3 + 5 * 15],
+          ['charge', 1000]
+        ]
+      )
+      assert.deepEqual(
+        byActor.map(({ actor, spend }) => [actor.kind, spend.tokens.input.tokens]),
+        [
+          ['main', 10],
+          ['child', 900]
+        ]
+      )
+      assert.deepEqual([requests[0].purpose, childTotalsLeftOut], ['child-rest', 0])
+    }
+  },
+  {
+    title:
+      'keeps the tokens of a request that Pi was killed in as the least it used, without a price',
+    replies: [{ ...says(1000, 1), stalls: true }],
+    options: { model: PRICED },
+    async run({ chat, person }) {
+      const cost = () => person.cost(chat.host, chat)
+      await chat.send('one', async () => (await cost()).total.tokens.input.tokens === 1000)
+      process.kill(Number(chat.readAgentFile('pid')), 'SIGKILL')
+      await eventually('the end of the turn', async () =>
+        (await chat.turns()).every(({ state }) => state !== 'running')
+      )
+      const { total, requests } = await cost()
+      assert.deepEqual([total.tokens.input, total.tokens.output], [known(1000, 1), known(1, 1)])
+      assert.deepEqual([total.prices, total.unpriced], [[], { requests: 1, tokens: 1001 }])
+      assert.equal(requests[0].isFinished, false)
+      assert.deepEqual(requests[0].price, { unknown: 'request_in_progress' })
     }
   },
   {
@@ -365,14 +413,13 @@ const toolNames = (chat) =>
 const leftOutOperation = (body) =>
   /quirky_recall_output with operation \\"([a-f0-9]{16})/.exec(JSON.stringify(body.messages))[1]
 
-/** A child that an agent outside Quirky's own chats ran for this one, over the producers' way in. */
-async function child(chat, person, service) {
+/** A child that an agent outside Quirky's own chats ran for this one, over the producers' way in.
+ *  `told` is what the chat says that the child used in all. */
+async function child(chat, person, service, told) {
   const record = { ...chat.record(), sessionId: 'child-session' }
   const caller = { record, holdsProof: true }
-  const parent = await service.openCollection(
-    { record: chat.record(), holdsProof: true },
-    TRAJECTORY_CAPABILITIES
-  )
+  const chatCaller = { record: chat.record(), holdsProof: true }
+  const parent = await service.openCollection(chatCaller, TRAJECTORY_CAPABILITIES)
   const { collection, scope } = await service.openCollection(caller, TRAJECTORY_CAPABILITIES)
   const { host, session } = parent.scope
   const event = (sequence, fields) => ({
@@ -427,6 +474,38 @@ async function child(chat, person, service) {
     receipts.map(({ status }) => status),
     ['accepted', 'accepted', 'revised', 'duplicate']
   )
+  if (told) {
+    const { objectiveRevision, run, attempt, branch } = events[0].scope
+    const within = {
+      scope: {
+        ...parent.scope,
+        objectiveRevision,
+        run: session,
+        attempt: piSession(chat),
+        branch,
+        turn: null
+      },
+      source: { id: 'parent', epoch: 'one', sequence: 1 }
+    }
+    const reference = { host, session: scope.session, run, attempt }
+    const { input, output, charged } = told
+    const answers = await service.ingest(chatCaller, parent.collection, [
+      event(3, { ...within, type: 'child', phase: 'started', child: reference, span: 'ran' }),
+      event(4, {
+        ...spent(charged, output),
+        ...within,
+        source: { ...within.source, sequence: 2 },
+        span: 'told',
+        parentSpan: 'ran',
+        inference: 'told',
+        tokens: { ...spent(charged, output).tokens, input }
+      })
+    ])
+    assert.deepEqual(
+      answers.map(({ status }) => status),
+      ['accepted', 'accepted']
+    )
+  }
 }
 
 /** What Pi calls its own session, which a trace calls the attempt. */
@@ -478,9 +557,8 @@ async function runCase(host, program, folder, { replies, options, run }) {
     const report = async (count) => {
       const complete = await eventually(`${count} finished requests in Observe`, async () => {
         const found = await person.cost(host, chat)
-        const isStreaming = ({ price, tokens }) =>
-          [price, tokens.input].some((value) => value.unknown === 'request_in_progress')
-        return found.total.requests >= count && !found.requests.some(isStreaming) && found
+        const areFinished = found.requests.every(({ isFinished }) => isFinished)
+        return found.total.requests >= count && areFinished && found
       })
       assert.equal(complete.total.requests, count)
       const kept = JSON.stringify([complete, await person.page()])
