@@ -2048,7 +2048,11 @@ opened. Declare `workEvidence@1`, `projects@1` and `invocation@1` with `workEvid
   Delete what `drop` names at once. An erase in Observe counts as done for your plugin only when a later
   `list` no longer names the collection, so always send all of them. `withheld` counts the holdouts.
 - `ctx.workEvidence.read({ projectKey, ids })` returns up to 10 records. Ask again for those in `rest`. An
-  ID in `gone` was deleted, or isn't this project's any more.
+  ID in `gone` was deleted, never started an agent, or isn't this project's any more.
+
+A chat can go on with another agent, so each attempt names its own `agent`. The `attempts` are in the order
+they took over. They are empty when a chat's program failed before it had a conversation: count that chat as
+work whose cost and outcome aren't known. A rewind can take an attempt out of a later record. It was still made.
 
 Compare the revisions with those you stored, read what changed, and delete a chat that a whole pass over the
 pages didn't name. `{ state: 'unavailable' }` means that this host can't say, so change nothing.

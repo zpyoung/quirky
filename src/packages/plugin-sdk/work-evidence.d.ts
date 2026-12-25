@@ -60,6 +60,8 @@ export type WorkTrace =
 
 export type WorkAttempt = {
   id: string
+  /** A chat can go on with another agent. */
+  agent: string
   startedAt: Known<number>
   origin: 'new' | 'adopted' | 'fork' | 'replacement' | 'unknown'
   /** The attempt it went on from. */
@@ -110,7 +112,6 @@ export type WorkEvidenceRecord = {
     sessionId: string | null
     workspaceId: string | null
     workspaceKind: 'git-worktree' | 'folder' | null
-    agent: string
     createdAt: Known<number>
     /** The chat that this one was cleared from. */
     continues: string | null
@@ -122,7 +123,8 @@ export type WorkEvidenceRecord = {
   /** Contract and policy versions behind what is said here. */
   rules: Record<string, string>
   configurations: WorkConfiguration[]
-  /** Oldest first. */
+  /** In the order they took over, so the last one has the work now. None when a chat's program never
+   *  got as far as a conversation, and what that cost isn't known. */
   attempts: WorkAttempt[]
   claims: {
     count: Known<number>

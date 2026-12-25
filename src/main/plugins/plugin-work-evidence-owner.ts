@@ -15,6 +15,7 @@ import {
   type AgentSessionProviderHandleLink
 } from '../../shared/agent-session-provider-handle'
 import type { AgentSessionRecord } from '../../shared/agent-session-record'
+import type { AgentSessionDormantSegment } from '../../shared/agent-session-segment'
 import { LOCAL_EXECUTION_HOST_ID } from '../../shared/execution-host'
 import { WORK_EVIDENCE_LIMITS } from '../../shared/plugins/work-evidence'
 import type { TraceSpend } from '../../shared/trace-cost'
@@ -26,6 +27,7 @@ import type {
   FollowedClaim,
   ReadChatWorkFacts
 } from '../native-chat/check-plan/chat-work-facts'
+import { structuredSessionNeverStarted } from '../runtime/agent-session-record-founding'
 import { clearedInto } from '../runtime/orchestration/structured-session-lineage'
 import { endsPartlyCollectedTurn } from '../trace-observation/collected-trace-events'
 import { attemptSpend } from '../trace-observation/trace-cost-report'
@@ -70,6 +72,17 @@ function isOfProject(
   )
 }
 
+/** The part of a chat that one agent worked in. */
+type Segment = Pick<AgentSessionDormantSegment, 'provider' | 'providerHandleChain'> & {
+  segmentId: string | null
+}
+
+/** The one that is live now comes last, also when the chat came back to it. */
+const segmentsOf = (record: AgentSessionRecord): Segment[] => [
+  ...(record.dormantSegments ?? []),
+  { ...record, segmentId: record.liveSegmentId ?? null }
+]
+
 const workspaceKey = ({ workspaceId, workspaceKind }: AgentSessionRecord['location']): string =>
   `${workspaceKind === 'folder' ? 'folder' : 'worktree'}:${rawWorkspaceId(workspaceId)}`
 
@@ -92,16 +105,19 @@ export function workEvidenceOwner({ chats, traces }: WorkEvidenceSources): WorkE
     record: AgentSessionRecord,
     facts: string,
     continues: string | null,
-    trace: string
+    traceRevision: (record: AgentSessionRecord) => string
   ): string => {
-    const { location, provider, createdAt, lease, peerOf, providerHandleChain } = record
+    const { location, createdAt, lease, peerOf } = record
     return digestOf([
       RECORD_RULE,
-      [location, provider, createdAt, peerOf?.leadSessionId ?? null, continues],
+      [location, createdAt, peerOf?.leadSessionId ?? null, continues],
       [lease.claimStatus, lease.deathEvidence],
-      providerHandleChain.map(({ linkId, observedAt }) => [linkId, observedAt]),
-      facts,
-      trace
+      segmentsOf(record).map(({ provider, providerHandleChain }) => [
+        provider,
+        providerHandleChain.map(({ linkId, observedAt }) => [linkId, observedAt]),
+        traceRevision({ ...record, provider })
+      ]),
+      facts
     ])
   }
 
@@ -115,7 +131,10 @@ export function workEvidenceOwner({ chats, traces }: WorkEvidenceSources): WorkE
     readers?.connect(store)
     await readers?.prepare(projectKey)
     const all = held.records()
-    const ofProject = all.filter((record) => isOfProject(record, places))
+    // A chat that was opened and never used asked nobody for work.
+    const ofProject = all.filter(
+      (record) => isOfProject(record, places) && !structuredSessionNeverStarted(record)
+    )
     const records = ofProject.filter(
       ({ location }) => !readers?.isHeldOut(projectKey, location.workspaceId)
     )
@@ -136,8 +155,7 @@ export function workEvidenceOwner({ chats, traces }: WorkEvidenceSources): WorkE
       revision: (record: AgentSessionRecord): string | null => {
         const facts = held.facts.revision(record.sessionId)
         return (
-          facts &&
-          revisionOf(record, facts, cleared.get(record.sessionId) ?? null, traceRevision(record))
+          facts && revisionOf(record, facts, cleared.get(record.sessionId) ?? null, traceRevision)
         )
       }
     }
@@ -178,10 +196,16 @@ export function workEvidenceOwner({ chats, traces }: WorkEvidenceSources): WorkE
       if (revision === null || !facts) {
         return null
       }
-      const trace = await sharedTrace(traces(), source.store, record)
+      const shared = new Map<string, SharedTraceState>()
+      for (const { provider } of segmentsOf(record)) {
+        // Each agent has a grant of its own.
+        if (!shared.has(provider)) {
+          shared.set(provider, await sharedTrace(traces(), source.store, { ...record, provider }))
+        }
+      }
       return {
         revision,
-        record: workRecord(record, facts, trace, source.continues(record))
+        record: workRecord(record, facts, shared, source.continues(record))
       }
     },
     release: (pluginKey) => traces()?.readers.disconnect(traceReaderId(pluginKey))
@@ -204,11 +228,12 @@ async function sharedTrace(
 }
 
 function workRecord(
-  { sessionId, location, provider, createdAt, peerOf, ...record }: AgentSessionRecord,
+  record: AgentSessionRecord,
   facts: ChatWorkFacts,
-  trace: SharedTraceState,
+  traces: ReadonlyMap<string, SharedTraceState>,
   continues: string | null
 ): WorkEvidenceRecord {
+  const { sessionId, location, createdAt, peerOf } = record
   return {
     version: 1,
     id: `${CHAT}${sessionId}`,
@@ -217,7 +242,6 @@ function workRecord(
       sessionId,
       workspaceId: workspaceKey(location),
       workspaceKind: location.workspaceKind,
-      agent: provider,
       createdAt,
       continues,
       askedBy: peerOf?.leadSessionId ?? null
@@ -233,7 +257,7 @@ function workRecord(
         facts.starts.map(({ configuration }) => [configuration.id, configuration])
       ).values()
     ],
-    attempts: attemptsOf(record, facts, trace, createdAt),
+    attempts: attemptsOf(record, facts, traces),
     claims: {
       count: facts.claims.isWhole ? facts.claims.kept : { unknown: 'older_dropped' },
       first: facts.claims.isWhole ? workClaim(facts.claims.first) : { unknown: 'older_dropped' },
@@ -292,6 +316,9 @@ function pullRequestsOf({ reviews }: ChatWorkFacts): WorkPullRequest[] {
 
 type Conversation = {
   id: string
+  agent: string
+  /** Whether the chat still goes on with this agent. */
+  isCurrent: boolean
   /** What the agent itself calls it. */
   native: string
   startedAt: WorkAttempt['startedAt']
@@ -299,70 +326,93 @@ type Conversation = {
   parent: string | null
 }
 
-/** One for each conversation the agent held. A resume goes on with the same one. */
+/** One for each conversation that an agent held. A resume goes on with the same one. */
 function conversationsOf(
-  providerHandleChain: AgentSessionRecord['providerHandleChain'],
-  turnEnds: readonly number[]
+  record: AgentSessionRecord,
+  turnEnds: ChatWorkFacts['turnEnds']
 ): Conversation[] {
   const found = new Map<string, Conversation>()
-  let lastSeen = 0
-  for (const link of providerHandleChain) {
-    const { supersedesKey, replaces, forkedFromKey, observedAt } = link
-    // The agent has no file of a conversation it replaced, but the chat had already worked in it.
-    const isLost =
-      supersedesKey !== undefined && turnEnds.some((at) => at > lastSeen && at < observedAt)
-    if (isLost) {
-      const id = attemptId(supersedesKey)
-      found.set(id, {
-        id,
-        native: sessionIdFromFileName(supersedesKey),
-        startedAt: { unknown: 'not_recorded' },
-        origin: replaces ? 'replacement' : 'new',
-        parent: null
-      })
-    }
-    const parentKey = isLost ? supersedesKey : (replaces?.key ?? forkedFromKey)
-    const parent = parentKey === undefined ? null : idOfKey(providerHandleChain, parentKey)
-    const id = attemptId(agentSessionProviderHandleRoot(link.handle))
-    lastSeen = observedAt
-    if (!found.has(id)) {
-      found.set(id, {
-        id,
-        native: sessionIdFromFileName(link.handle.nativeId),
-        startedAt: replaces?.replacedAt ?? observedAt,
-        origin: isLost ? 'replacement' : originOf(link),
-        parent: parent !== null && found.has(parent) ? parent : null
-      })
+  const segments = segmentsOf(record)
+  for (const segment of segments) {
+    const { segmentId, provider: agent, providerHandleChain } = segment
+    const isCurrent = segment === segments.at(-1)
+    const ends = turnEnds.filter(
+      (turn) => turn.segmentId === null || segmentId === null || turn.segmentId === segmentId
+    )
+    // A fork's journal begins with the turns of the chat it came from.
+    let lastSeen = record.createdAt
+    for (const link of providerHandleChain) {
+      const { supersedesKey, replaces, forkedFromKey, observedAt } = link
+      const since = lastSeen
+      lastSeen = observedAt
+      // The agent has no file of a conversation it replaced, but the chat had already worked in it.
+      const isLost =
+        supersedesKey !== undefined && ends.some(({ at }) => at > since && at < observedAt)
+      if (isLost) {
+        const id = attemptId(supersedesKey)
+        found.set(id, {
+          id,
+          agent,
+          isCurrent,
+          native: sessionIdFromFileName(supersedesKey),
+          startedAt: { unknown: 'not_recorded' },
+          origin: replaces ? 'replacement' : 'new',
+          parent: null
+        })
+      }
+      const parentKey = isLost ? supersedesKey : (replaces?.key ?? forkedFromKey)
+      const parent = parentKey === undefined ? null : idOfKey(providerHandleChain, parentKey)
+      const id = attemptId(agentSessionProviderHandleRoot(link.handle))
+      if (!found.has(id)) {
+        found.set(id, {
+          id,
+          agent,
+          isCurrent,
+          native: sessionIdFromFileName(link.handle.nativeId),
+          startedAt: replaces?.replacedAt ?? observedAt,
+          origin: isLost ? 'replacement' : originOf(link),
+          parent: parent !== null && found.has(parent) ? parent : null
+        })
+      }
     }
   }
   return [...found.values()]
 }
 
 function attemptsOf(
-  { providerHandleChain, lease }: Pick<AgentSessionRecord, 'providerHandleChain' | 'lease'>,
+  record: AgentSessionRecord,
   { starts, turnEnds }: ChatWorkFacts,
-  trace: SharedTraceState,
-  createdAt: number
+  traces: ReadonlyMap<string, SharedTraceState>
 ): WorkAttempt[] {
-  const conversations = conversationsOf(providerHandleChain, turnEnds)
-  const spends = typeof trace === 'string' ? new Map() : attemptSpend(trace.events, trace.session)
-  return conversations.map(({ id, native, startedAt, origin, parent }, at): WorkAttempt => {
+  const conversations = conversationsOf(record, turnEnds)
+  const spends = new Map(
+    [...traces].flatMap(([agent, trace]) =>
+      typeof trace === 'string' ? [] : [[agent, attemptSpend(trace.events, trace.session)]]
+    )
+  )
+  return conversations.map((conversation, at): WorkAttempt => {
+    const { id, agent, isCurrent, native, startedAt, origin, parent } = conversation
     const configurations = new Set(
       starts.flatMap(({ attempt, configuration }) => (attempt === native ? configuration.id : []))
     )
     const [configuration] = configurations
-    const since = typeof startedAt === 'number' ? startedAt : createdAt
+    const since = typeof startedAt === 'number' ? startedAt : record.createdAt
+    const trace = traces.get(agent) ?? 'unavailable'
     return {
       id,
+      agent,
       startedAt,
       origin,
       parent,
-      end: at < conversations.length - 1 ? 'replaced' : endOf(lease),
+      end: isCurrent && at === conversations.length - 1 ? endOf(record.lease) : 'replaced',
       configuration:
         configurations.size === 1 && configuration !== undefined
           ? configuration
           : { unknown: configurations.size === 0 ? 'not_recorded' : 'several_configurations' },
-      trace: typeof trace === 'string' ? { state: trace } : traceOf(trace, native, since, spends),
+      trace:
+        typeof trace === 'string'
+          ? { state: trace }
+          : traceOf(trace, native, since, spends.get(agent) ?? new Map()),
       spend: { unknown: 'in_trace' }
     }
   })

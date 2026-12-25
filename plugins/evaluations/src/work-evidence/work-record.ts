@@ -73,6 +73,7 @@ export const workTrace: z.ZodType<WorkTrace> = z.union([
 ])
 const attempt: z.ZodType<WorkAttempt> = z.object({
   id: text,
+  agent: text,
   startedAt: known(time),
   origin: z.enum(['new', 'adopted', 'fork', 'replacement', 'unknown']),
   parent: text.nullable(),
@@ -116,7 +117,6 @@ export const workRecord: z.ZodType<WorkEvidenceRecord> = z.object({
     sessionId: text.nullable(),
     workspaceId: z.string().max(8192).nullable(),
     workspaceKind: z.enum(['git-worktree', 'folder']).nullable(),
-    agent: text,
     createdAt: known(time),
     continues: text.nullable(),
     askedBy: text.nullable()
@@ -124,7 +124,7 @@ export const workRecord: z.ZodType<WorkEvidenceRecord> = z.object({
   task: z.object({ set: text, arm: text, id: text, repetition: count }).nullable(),
   rules: z.record(text, text),
   configurations: z.array(configuration),
-  attempts: z.array(attempt).min(1),
+  attempts: z.array(attempt),
   claims: z.object({
     count: known(count),
     first: known(claim.nullable()),

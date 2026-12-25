@@ -83,7 +83,6 @@ function workRecords({ corpus, arms, records, withheld }) {
         sessionId: null,
         workspaceId: null,
         workspaceKind: null,
-        agent: arm?.configuration.harness ?? armId,
         createdAt: began,
         continues: null,
         askedBy: null
@@ -103,6 +102,7 @@ function workRecords({ corpus, arms, records, withheld }) {
       attempts: [
         {
           id: recordId,
+          agent: arm?.configuration.harness ?? armId,
           startedAt: began,
           origin: 'new',
           parent: null,

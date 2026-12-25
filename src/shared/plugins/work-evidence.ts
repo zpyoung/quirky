@@ -88,7 +88,6 @@ export const workEvidenceRecord = z.strictObject({
     sessionId: id.nullable(),
     workspaceId: snapshotWorkspaceId.nullable(),
     workspaceKind: z.enum(['git-worktree', 'folder']).nullable(),
-    agent: name,
     createdAt: known(time),
     continues: id.nullable(),
     askedBy: id.nullable()
@@ -108,6 +107,7 @@ export const workEvidenceRecord = z.strictObject({
   attempts: z.array(
     z.strictObject({
       id,
+      agent: name,
       startedAt: known(time),
       origin: z.enum(['new', 'adopted', 'fork', 'replacement', 'unknown']),
       parent: id.nullable(),

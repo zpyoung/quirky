@@ -11,15 +11,21 @@ import {
 } from '../../packages/plugin-sdk/work-evidence-fixtures'
 import { TRAJECTORY_CAPABILITIES } from '../../packages/plugin-sdk/trajectory'
 import type { AgentSessionProviderHandleLink } from '../../shared/agent-session-provider-handle'
+import { codexProviderHandle } from '../../shared/agent-session-provider-handle-encoding'
 import type { AgentSessionRecord } from '../../shared/agent-session-record'
 import { chatReviewLink } from '../../shared/native-chat-review'
 import { pluginManifestSchema } from '../../shared/plugins/plugin-manifest'
 import {
+  WORK_EVIDENCE_LIMITS,
   workEvidenceListResult,
   workEvidenceReadResult,
   workEvidenceRecord
 } from '../../shared/plugins/work-evidence'
 import { TRACE_LIMITS } from '../../shared/trace-observation'
+import {
+  switchAgentSessionLiveSegment,
+  type AgentSessionSegmentSwitchPlan
+} from '../runtime/agent-session-record-store'
 import { agentSessionRecordFixture } from '../native-chat/agent-session-record-test-fixture'
 import type { ChatWorkFacts } from '../native-chat/check-plan/chat-work-facts'
 import { traceToken } from '../trajectory-capture/trace-event-envelope'
@@ -62,6 +68,11 @@ const NO_FACTS: ChatWorkFacts = {
   turnEnds: []
 }
 
+const turnEnd = (after: number, segmentId: string | null = null) => ({
+  at: START + after,
+  segmentId
+})
+
 function link(
   nativeId: string,
   more: Partial<AgentSessionProviderHandleLink> = {}
@@ -80,18 +91,47 @@ function chat(
   sessionId: string,
   {
     workspaceId = ALPHA_WORKSPACE,
-    chain = [link(`native-${sessionId}`)]
-  }: { workspaceId?: string; chain?: AgentSessionProviderHandleLink[] } = {}
+    chain = [link(`native-${sessionId}`)],
+    fence = 1,
+    ...segments
+  }: {
+    workspaceId?: string
+    chain?: AgentSessionProviderHandleLink[]
+    fence?: number
+  } & Pick<AgentSessionRecord, 'liveSegmentId' | 'dormantSegments'> = {}
+): AgentSessionRecord {
+  const record = agentSessionRecordFixture({
+    sessionId,
+    provider: 'pi',
+    createdAt: START,
+    providerHandleChain: chain,
+    location: { workspaceId, workspaceKind: 'git-worktree' },
+    ...segments
+  })
+  record.lease.runtimeFence = fence
+  records.push(record)
+  return record
+}
+
+/** The host's own switch, after which `chain` is what the agent that took over opened. */
+function goOnWith(
+  sessionId: string,
+  target: AgentSessionSegmentSwitchPlan['target'],
+  chain?: AgentSessionProviderHandleLink[]
 ): void {
-  records.push(
-    agentSessionRecordFixture({
-      sessionId,
-      provider: 'pi',
-      createdAt: START,
-      providerHandleChain: chain,
-      location: { workspaceId, workspaceKind: 'git-worktree' }
+  records = records.map((record) => {
+    if (record.sessionId !== sessionId) {
+      return record
+    }
+    const switched = switchAgentSessionLiveSegment(record, {
+      outgoingSegmentId: 'seg_pi',
+      endedAfterItemId: null,
+      target,
+      pendingHandoff: null,
+      now
     })
-  )
+    return chain ? { ...switched, providerHandleChain: chain } : switched
+  })
 }
 
 function reader(port: WorkEvidencePort) {
@@ -293,13 +333,20 @@ describe('the grant', () => {
 
 it('gives long lists and large records in parts, in one order', async () => {
   const ids = Array.from({ length: 250 }, (_, at) => `chat:${String(at).padStart(3, '0')}`)
-  const wide = workClaim('turn', 1)
+  const long = 'x'.repeat(256)
   const large = {
-    ...wide,
-    standings: Array.from({ length: 1000 }, (_, at) => ({
-      check: `check:${at}:${'x'.repeat(200)}`,
-      status: 'passed' as const,
-      reason: null
+    ...workClaim('turn', 1),
+    standings: Array.from({ length: 64 }, () => ({
+      check: long,
+      status: 'failed' as const,
+      reason: long
+    })),
+    updates: Array.from({ length: WORK_EVIDENCE_LIMITS.updates }, (_, at) => ({
+      check: long,
+      status: 'failed' as const,
+      reason: long,
+      at,
+      input: { kind: 'git-worktree', id: long }
     }))
   }
   const { list, read } = reader({
@@ -321,6 +368,7 @@ it('gives long lists and large records in parts, in one order', async () => {
 
   const part = await read(...ids.slice(0, 5))
   expect(part.records.length).toBeGreaterThan(0)
+  expect(part.records.length).toBeLessThan(5)
   expect(part.rest).toEqual(ids.slice(part.records.length, 5))
 })
 
@@ -369,8 +417,10 @@ describe('the record', () => {
     ]
     chat('worked', { chain })
     chat('unused', { chain })
-    facts.set('worked', { ...NO_FACTS, turnEnds: [START + 4000, START + 6000] })
-    facts.set('unused', { ...NO_FACTS, turnEnds: [START + 6000] })
+    facts.set('worked', { ...NO_FACTS, turnEnds: [turnEnd(4000), turnEnd(6000)] })
+    facts.set('unused', { ...NO_FACTS, turnEnds: [turnEnd(6000)] })
+    chat('others', { chain, liveSegmentId: 'seg_now' })
+    facts.set('others', { ...NO_FACTS, turnEnds: [turnEnd(4000, 'seg_before'), turnEnd(6000)] })
     const { read } = hostReader()
     const [lost, next, ...more] = only(await read('chat:worked')).attempts
     expect(more).toEqual([])
@@ -381,9 +431,78 @@ describe('the record', () => {
       trace: { state: 'missing' }
     })
     expect(next).toMatchObject({ origin: 'replacement', parent: lost?.id })
-    expect(only(await read('chat:unused')).attempts).toMatchObject([
-      { origin: 'new', parent: null }
+    for (const id of ['chat:unused', 'chat:others']) {
+      expect(only(await read(id)).attempts).toMatchObject([{ origin: 'new', parent: null }])
+    }
+  })
+
+  it('keeps the attempt, the trace and the identity of a chat that goes on with another agent', async () => {
+    await enable([READER])
+    chat('moved')
+    await spend('moved', 'native-moved', '1000000')
+    const { list, read } = hostReader()
+    const before = only(await read('chat:moved'))
+    const heads = (await list()).records
+    const codex: AgentSessionProviderHandleLink = {
+      linkId: 'codex-1',
+      handle: codexProviderHandle('019fd532-7c11-7a90-b6de-4e1a2c3d5f60'),
+      origin: 'created',
+      mintedAtFence: 2,
+      observedAt: START + 9000
+    }
+    const target = {
+      kind: 'fresh',
+      segmentId: 'seg_codex',
+      provider: 'codex',
+      accountHome: { variable: 'CODEX_HOME', path: '/home/work/.codex' },
+      contextOperationId: 'operation-1'
+    } as const
+    goOnWith('moved', target, [codex])
+
+    const after = only(await read('chat:moved'))
+    expect((await list()).records).not.toEqual(heads)
+    expect(after.run).toEqual(before.run)
+    expect(after.attempts).toMatchObject([
+      { agent: 'pi', end: 'replaced', trace: { spend: { prices: [{ micros: 1_000_000 }] } } },
+      { agent: 'codex', origin: 'new', trace: { state: 'off' } }
     ])
+    expect(after.attempts[0]?.id).toBe(before.attempts[0]?.id)
+
+    goOnWith('moved', { kind: 'resume', segmentId: 'seg_pi' })
+    expect(only(await read('chat:moved')).attempts).toMatchObject([
+      { agent: 'codex', end: 'replaced' },
+      { agent: 'pi', id: before.attempts[0]?.id, end: { unknown: 'not_recorded' } }
+    ])
+  })
+
+  it('takes no attempt from the chat that a fork came from', async () => {
+    const source = chat('source')
+    chat('fork', {
+      liveSegmentId: 'seg_live',
+      dormantSegments: [
+        {
+          segmentId: 'seg_source',
+          provider: 'codex',
+          providerHandleChain: [],
+          accountHome: source.accountHome,
+          endedAtFence: 1,
+          endedAfterItemId: null
+        }
+      ],
+      chain: [link('native-fork', { observedAt: START + 1000, supersedesKey: 'pi-rpc/pi:"gone"' })]
+    })
+    facts.set('fork', { ...NO_FACTS, turnEnds: [turnEnd(-5000)] })
+    expect(only(await hostReader().read('chat:fork')).attempts).toMatchObject([{ agent: 'pi' }])
+  })
+
+  it('names a chat whose agent failed to start, and not one that nobody used', async () => {
+    chat('failed', { chain: [], fence: 3 })
+    chat('unused', { chain: [] })
+    const { list, read } = hostReader()
+    expect((await list()).records.map(({ id }) => id)).toEqual(['chat:failed'])
+    const answer = await read('chat:failed', 'chat:unused')
+    expect(only(answer).attempts).toEqual([])
+    expect(answer.gone).toEqual(['chat:unused'])
   })
 
   it('says why there is no trace, and never reads one that is not shared', async () => {

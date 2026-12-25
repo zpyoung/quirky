@@ -63,6 +63,29 @@ async function openChat() {
     })
   return {
     say: (name: string, notice: ChatReviewNotice) => append(name, chatReviewNoticeBody(notice)),
+    moveTo: (toSegmentId: string, fromSegmentId: string, state: 'pending' | 'sent' = 'pending') =>
+      append(toSegmentId, {
+        kind: 'switch',
+        fromAgent: 'pi',
+        toAgent: 'codex',
+        fromSegmentId,
+        toSegmentId,
+        resumed: false,
+        permission: null,
+        origin: 'switch',
+        handoff:
+          state === 'pending'
+            ? { state }
+            : {
+                state,
+                kind: 'full',
+                text: { head: '', byteLength: 0, digest: '0'.repeat(64), truncated: false },
+                turnsIncluded: 1,
+                turnsTotal: 1,
+                tokens: 1,
+                transcriptPath: null
+              }
+      }),
     turn: (turnId: string, state: 'running' | 'completed') =>
       append(turnId, { kind: 'turn', turnId, state })
   }
@@ -123,8 +146,29 @@ it('reads what the records say of a chat, and its revision moves with each of th
       { kind: 'opened', review: { number: 7 } },
       { kind: 'checks', verdict: 'failed' }
     ],
-    turnEnds: [1000]
+    turnEnds: [{ at: 1000, segmentId: null }]
   })
+})
+
+it('says which agent’s part of the chat a turn was in, also once a handoff was sent', async () => {
+  const { facts } = openFacts()
+  const { turn, moveTo } = await openChat()
+  for (const state of ['running', 'completed'] as const) {
+    await turn('turn-1', state)
+  }
+  await moveTo('seg_2', 'seg_1')
+  await turn('turn-2', 'running')
+  await moveTo('seg_2', 'seg_1', 'sent')
+  await turn('turn-2', 'completed')
+  await moveTo('seg_1', 'seg_2')
+  for (const state of ['running', 'completed'] as const) {
+    await turn('turn-3', state)
+  }
+  expect(facts.of(CHAT)?.turnEnds.map(({ segmentId }) => segmentId)).toEqual([
+    'seg_1',
+    'seg_2',
+    'seg_1'
+  ])
 })
 
 it('does not call the oldest claim it still has the first one, once older ones were dropped', () => {

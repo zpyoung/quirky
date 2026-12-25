@@ -7,7 +7,7 @@ import { harnessStarts, type HarnessStart } from '../../pi/harness-bridge/harnes
 import type { JournalHostDatabase } from '../agent-session-journal/journal-host-database'
 import { readJournalSessionPosition } from '../agent-session-journal/journal-row-table'
 import { storedReviewNotices } from '../agent-session-timeline/stored-review-notices'
-import { storedTurnEnds } from '../agent-session-timeline/stored-turn-ends'
+import { storedTurnEnds, type StoredTurnEnd } from '../agent-session-timeline/stored-turn-ends'
 import {
   CLAIMS_PER_CHAT,
   type CheckPlanRecords,
@@ -30,7 +30,7 @@ export type ChatWorkFacts = {
   starts: HarnessStart[]
   reviews: ChatReviewNotice[]
   /** Oldest first. */
-  turnEnds: number[]
+  turnEnds: StoredTurnEnd[]
 }
 
 export type ReadChatWorkFacts = {

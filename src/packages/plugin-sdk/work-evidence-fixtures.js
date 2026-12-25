@@ -41,6 +41,7 @@ export function workTrace(attempt, micros) {
 
 const attempt = (id, changes = {}) => ({
   id,
+  agent: 'pi',
   startedAt: at(0),
   origin: 'new',
   parent: null,
@@ -61,7 +62,6 @@ export function workChat(sessionId, { run, ...changes } = {}) {
       sessionId,
       workspaceId: 'worktree:repo::/work/app',
       workspaceKind: 'git-worktree',
-      agent: 'pi',
       createdAt: at(0),
       continues: null,
       askedBy: null,
