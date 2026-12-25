@@ -369,3 +369,65 @@ it.each<[string, [string, string | boolean][]]>([
   await expect(host.run(flags)).rejects.toThrow(message)
   expect(host.decided).toEqual([])
 })
+
+const reports: PluginApprovalRow = {
+  ...extension,
+  state: 'approved',
+  extension: {
+    modules: [
+      { id: 'run-summary', name: 'Run summary', access: 'read', on: false },
+      { id: 'present', name: 'Reports', access: 'write', on: true }
+    ],
+    allowUntested: true,
+    testedVersions: ['1.7.2'],
+    cards: 'automatic'
+  }
+}
+
+it('changes when reports are shown without a question, and keeps the modules as they are', async () => {
+  vi.stubEnv('QUIRKY_AGENT_SESSION_ID', '')
+  const host = fixture({ rows: [reports], interactive: false })
+  await host.run([
+    ['extension', 'pi-bolt'],
+    ['cards', 'text']
+  ])
+  expect(host.ask).not.toHaveBeenCalled()
+  expect(host.output()).toContain('--cards automatic')
+  expect(host.output()).toContain('Reports are never shown')
+  expect(host.decided).toEqual([
+    {
+      pluginKey: 'lab.pibolt',
+      subject: { kind: 'extension', id: 'pi-bolt' },
+      reviewedFingerprint: 'sha256-extension',
+      decision: 'approve',
+      modules: ['present'],
+      allowUntested: true,
+      cards: 'text'
+    }
+  ])
+})
+
+it.each<[string, PluginApprovalRow, [string, string | boolean][], string]>([
+  [
+    'the mode is unknown',
+    reports,
+    [['cards', 'often']],
+    'Pass --cards text, on-request, automatic'
+  ],
+  [
+    'the modules are turned off with it',
+    reports,
+    [
+      ['cards', 'text'],
+      ['off', true]
+    ],
+    'pass --module <id>'
+  ],
+  ['the host says nothing about it', extension, [['cards', 'text']], 'shows no reports'],
+  ['no module is on', { ...reports, state: 'pending' }, [['cards', 'text']], 'No module is on']
+])('changes nothing about reports when %s', async (_why, row, flags, message) => {
+  vi.stubEnv('QUIRKY_AGENT_SESSION_ID', '')
+  const host = fixture({ rows: [row], answers: ['yes'] })
+  await expect(host.run([['extension', 'pi-bolt'], ...flags])).rejects.toThrow(message)
+  expect(host.decided).toEqual([])
+})

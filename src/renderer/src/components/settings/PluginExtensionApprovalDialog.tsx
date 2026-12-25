@@ -1,10 +1,11 @@
-import { useState } from 'react'
+import { Fragment, useState } from 'react'
 import type { PluginHostListEntry } from '../../../../preload/api-types'
 import type { PluginApprovalRow } from '../../../../shared/plugins/plugin-approval'
 import { visiblePluginText } from '../../../../shared/plugins/plugin-command-text'
 import { translate } from '@/i18n/i18n'
 import { Checkbox } from '../ui/checkbox'
 import { Label } from '../ui/label'
+import { PluginCardModeChoice } from './PluginCardModeChoice'
 import {
   usePluginApprovalDecision,
   type PluginApprovalDialogProps
@@ -124,14 +125,19 @@ export function PluginExtensionApprovalDialog({
 }: PluginApprovalDialogProps & { plugin?: PluginHostListEntry }): React.JSX.Element {
   const approval = usePluginApprovalDecision(props)
   const { row } = approval
-  const { modules = [], allowUntested = false, testedVersions = [] } = row.extension ?? {}
+  const { modules = [], allowUntested = false, testedVersions = [], cards } = row.extension ?? {}
   const wasOn = modules.filter(({ on }) => on).map(({ id }) => id)
   const [chosen, setChosen] = useState<readonly string[]>(wasOn)
   const [untested, setUntested] = useState(allowUntested)
+  const [cardMode, setCardMode] = useState(cards)
   // Only what this row still offers: the plugin may have changed while the dialog was open.
   const on = modules.filter(({ id }) => chosen.includes(id)).map(({ id }) => id)
   const allowed = row.state === 'approved'
-  const unchanged = allowed && on.join() === wasOn.join() && untested === allowUntested
+  const unchanged =
+    allowed &&
+    on.join() === wasOn.join() &&
+    untested === allowUntested &&
+    (cards === undefined || cardMode === cards)
   const agent = visiblePluginText(row.title)
   return (
     <PluginApprovalDialogFrame
@@ -154,7 +160,12 @@ export function PluginExtensionApprovalDialog({
       }
       approveBlocked={Boolean(row.problem) || on.length === 0}
       changesAllowed={allowed && !unchanged}
-      choice={{ modules: on, allowUntested: untested }}
+      // An older host refuses a decision with a field it doesn't know.
+      choice={{
+        modules: on,
+        allowUntested: untested,
+        ...(cards ? { cards: cardMode } : {})
+      }}
       onClose={props.onClose}
     >
       <PluginApprovalWarning>
@@ -175,15 +186,19 @@ export function PluginExtensionApprovalDialog({
           {translate('auto.components.settings.PluginApproval.extensionModules', 'Modules')}
         </PluginApprovalSectionLabel>
         {modules.map((module) => (
-          <CheckRow
-            key={module.id}
-            checked={on.includes(module.id)}
-            label={visiblePluginText(module.name)}
-            detail={moduleDetail(module)}
-            onChange={(next) =>
-              setChosen(next ? [...on, module.id] : on.filter((id) => id !== module.id))
-            }
-          />
+          <Fragment key={module.id}>
+            <CheckRow
+              checked={on.includes(module.id)}
+              label={visiblePluginText(module.name)}
+              detail={moduleDetail(module)}
+              onChange={(next) =>
+                setChosen(next ? [...on, module.id] : on.filter((id) => id !== module.id))
+              }
+            />
+            {module.id === 'present' && cards && on.includes(module.id) ? (
+              <PluginCardModeChoice value={cardMode ?? cards} onChange={setCardMode} />
+            ) : null}
+          </Fragment>
         ))}
       </div>
       <div className="space-y-3">
