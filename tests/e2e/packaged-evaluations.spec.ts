@@ -1,9 +1,12 @@
-import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, readdir, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { basename, dirname, join } from 'node:path'
 import type { Page } from '@stablyai/playwright-test'
 import { z } from 'zod'
-import { smallCase } from '../../plugins/evaluations/src/contracts/dataset-fixture'
+import {
+  openDatasetFixture,
+  smallCase
+} from '../../plugins/evaluations/src/contracts/dataset-fixture'
 import { buildIssuePilot } from './helpers/issue-plugin-build'
 import { expect, test } from './helpers/quirky-app'
 import { linkPilot } from './helpers/run-history-pilot'
@@ -319,15 +322,6 @@ test('the packed Evaluations plugin shows real runs, and pipelines run the same 
       )
     })
 
-    await press('Datasets')
-    await expect(cases).toHaveCount(6)
-    await frame.getByLabel('Import a case…').setInputFiles({
-      name: 'private-case.json',
-      mimeType: 'application/json',
-      buffer: Buffer.from(JSON.stringify(smallCase('total', 'defect', 3)))
-    })
-    await expect(cases).toHaveCount(7)
-
     await setEnabled(false)
     await expect
       .poll(async () => (await listed(page, evaluations))?.status, { timeout: 15000 })
@@ -341,22 +335,23 @@ test('the packed Evaluations plugin shows real runs, and pipelines run the same 
       await call(pipelines, 'stage_advance', { runId: later, stageId: 'discovery' })
     ).toMatchObject({ value: { outcome: 'needs-approval' } })
 
-    // Deleting the plugin's data takes the key of the private case with it.
-    await page.evaluate(async (pluginKey) => {
-      const { list, manage } = window.api.plugins
-      const plugin = (await list()).find((entry) => entry.pluginKey === pluginKey)
-      if (!manage || !plugin?.revision || !plugin.consentFingerprint) {
-        throw new Error('Missing plugin')
-      }
-      await manage({
-        action: 'purge',
-        pluginKey,
-        expectedGeneration: null,
-        confirm: true,
-        fingerprint: plugin.consentFingerprint,
-        revision: plugin.revision
-      })
-    }, evaluations)
+    // A private case whose key this computer doesn't have.
+    const userData = await electronApp.evaluate(({ app }) => app.getPath('userData'))
+    const database = (await readdir(userData, { recursive: true })).find(
+      (path) => basename(path) === 'evaluations.db'
+    )
+    if (!database) {
+      throw new Error('Expected the Evaluations database')
+    }
+    const { cases: sealedCases, db } = await openDatasetFixture(
+      dirname(join(userData, database)),
+      projectKey
+    )
+    try {
+      sealedCases.add(smallCase('total', 'defect', 3), { by: 'owner' })
+    } finally {
+      db.close()
+    }
     await setEnabled(true)
     await openPanel()
     await expect(frame.getByText('Following Pipelines.')).toBeVisible({ timeout: 30000 })
