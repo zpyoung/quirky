@@ -25,9 +25,8 @@ export async function startObserve(host, directory, { stores = [], ...deps } = {
   return service
 }
 
-/** What a person can do with Observe for the probe's folder and `agent`. */
-export function personOf(service, agent) {
-  const project = `folder:${FOLDER_ID}`
+/** What a person can do with Observe for `agent` in a project, the probe's folder unless given. */
+export function personOf(service, agent, project = `folder:${FOLDER_ID}`) {
   return {
     enable: ({ limits, ...settings } = {}) =>
       service.enable({

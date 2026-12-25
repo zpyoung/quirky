@@ -51,7 +51,7 @@ const STALL_TIME_LIMIT_MS = 6000
 const scriptedBehavior = ({ taskId, repetition }) =>
   SCRIPT[(repetition - 1) % SCRIPT.length][taskId]
 
-function editCall({ path: file, content, oldText, newText }) {
+export function editCall({ path: file, content, oldText, newText }) {
   return content === undefined
     ? { name: 'edit', input: { path: file, edits: [{ oldText, newText }] } }
     : { name: 'write', input: { path: file, content } }
