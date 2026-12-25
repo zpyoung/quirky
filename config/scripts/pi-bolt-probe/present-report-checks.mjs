@@ -48,7 +48,19 @@ function presenting(script) {
   }
 }
 
-/** Loses what Quirky answers a report with, once or for as long as the marker file is there. */
+/** `REPORT` as a model could write it, for Pi to change until it fits the tool's schema. */
+const LOOSE_REPORT = {
+  title: 2024,
+  summary: OTHER_REPORT.summary,
+  template: null,
+  sections: {
+    title: null,
+    metrics: { label: true, value: 412, delta: null, tone: 'bad' }
+  }
+}
+
+/** Loses what Quirky answers a report with, once or for as long as the marker file is there, or
+ *  ends Pi at that moment. */
 const LOSES_ANSWERS = `
 import { existsSync, rmSync } from 'node:fs'
 import { Socket } from 'node:net'
@@ -58,6 +70,10 @@ Socket.prototype.on = function (name, listener) {
   return on.call(this, name, name !== 'data' ? listener : (chunk) => {
     const marker = (name) => process.env.PI_CODING_AGENT_DIR + '/' + name
     if (String(chunk).includes('"status":"shown"')) {
+      if (existsSync(marker('end-on-answer'))) {
+        rmSync(marker('end-on-answer'))
+        process.kill(process.pid, 'SIGKILL')
+      }
       if (existsSync(marker('lose-one-answer'))) {
         rmSync(marker('lose-one-answer'))
         return
@@ -71,13 +87,29 @@ Socket.prototype.on = function (name, listener) {
 }
 export default extension
 `
-const USERS_OWN_PRESENT = `
-export default (pi) => pi.registerTool({
+const usersOwnPresent = (register) => `
+const tool = {
   name: 'present', label: 'Mine', description: 'My own tool.',
   parameters: { type: 'object', properties: {} },
   async execute() { return { content: [{ type: 'text', text: 'my own tool ran' }], details: {} } }
-})
+}
+export default (pi) => {
+  ${register}
+}
 `
+const AT_THE_START = usersOwnPresent(`pi.registerTool(tool)
+  pi.on('session_start', (_event, ctx) => ctx.ui.setStatus('theirs', 'added'))`)
+const BEFORE_A_MESSAGE = usersOwnPresent(`pi.on('session_start', (_event, ctx) => {
+    setTimeout(() => {
+      pi.registerTool(tool)
+      ctx.ui.setStatus('theirs', 'added')
+    }, 1000)
+  })`)
+const AS_A_RUN_STARTS = usersOwnPresent(`let added = false
+  pi.on('before_agent_start', () => {
+    if (!added) pi.registerTool(tool)
+    added = true
+  })`)
 
 const offered = (request) => request.body.tools.some(({ name }) => name === 'present')
 const texts = (rows, role) =>
@@ -157,6 +189,49 @@ const oneReport = (worktree) => ({
   }
 })
 
+/** Pi ends between Quirky showing a report and Pi saving the call's result. */
+const cutOff = (how, report) => ({
+  title: `a report cut off as it was shown is found again, ${how}`,
+  extension: () => buildExtension(LOSES_ANSWERS),
+  reply: presenting({ show: [['call-1', report]], 'show it again': [['call-2', report]] }),
+  async run(chat) {
+    await chat.decide('extension', ON)
+    await chat.start()
+    chat.writeAgentFile('end-on-answer')
+    await chat.send('show', async () => views(await chat.rows()).length > 0)
+    await chat.stop()
+    await chat.start()
+    await answers(chat, 'show it again')
+    const drawn = views(await chat.rows())
+    assert.equal(drawn.length, 1)
+    const again = told(chat, 'call-2')
+    assert.match(again.text, /earlier report did reach the user/)
+    assert.equal(receiptIn(again).viewId, drawn[0].viewId)
+  }
+})
+
+const keepsTheirName = (when, userExtension) => ({
+  title: `a tool of the user’s own that is named present keeps the name, added ${when}`,
+  userExtension,
+  reply: presenting({ show: [['call-1', {}]] }),
+  async run(chat) {
+    await chat.decide('extension', ON)
+    await chat.start()
+    await eventually('their tool', () => chat.agentData('status:theirs'))
+    await answers(chat, 'show')
+    assert.equal(told(chat, 'call-1').text, 'my own tool ran')
+    await eventually('the strip to say so', async () =>
+      /another tool here is already named present/.test(
+        (await chat.agentData('status:quirky:present'))?.head
+      )
+    )
+    await chat.decide('extension', {}, 'decline')
+    await answers(chat)
+    assert.ok(offered(chat.requests.at(-1)))
+    await leftNothing(chat)
+  }
+})
+
 /** The `present` cases. They need a build Quirky has a report for, as the module itself does. */
 export const presentReportCases = [
   oneReport(false),
@@ -200,6 +275,8 @@ export const presentReportCases = [
       await showsOnce(chat, [REPORT, OTHER_REPORT])
     }
   },
+  cutOff('as it was written', REPORT),
+  cutOff('with arguments Pi had to change', LOOSE_REPORT),
   {
     title: 'a second chat can’t reuse a receipt, even for the same call and report',
     reply: presenting({ show: [['call-1', REPORT]] }),
@@ -260,21 +337,22 @@ export const presentReportCases = [
       await leftNothing(chat)
     }
   },
+  keepsTheirName('as Pi loads it', AT_THE_START),
+  keepsTheirName('later but before a message', BEFORE_A_MESSAGE),
   {
-    title: 'a tool of the user’s own that is named present keeps the name',
-    userExtension: USERS_OWN_PRESENT,
-    reply: presenting({ show: [['call-1', {}]] }),
+    title: 'a tool named present that comes later waits until Quirky’s is not loaded',
+    userExtension: AS_A_RUN_STARTS,
+    reply: presenting({ show: [['call-1', REPORT]], 'use mine': [['call-2', {}]] }),
     async run(chat) {
       await chat.decide('extension', ON)
       await chat.start()
-      await eventually('the strip to say so', async () =>
-        /another tool here is already named present/.test(
-          (await chat.agentData('status:quirky:present'))?.head
-        )
-      )
       await answers(chat, 'show')
-      assert.equal(told(chat, 'call-1').text, 'my own tool ran')
-      await leftNothing(chat)
+      await showsOnce(chat, [REPORT])
+      await chat.stop()
+      await chat.decide('extension', {}, 'decline')
+      await chat.start()
+      await answers(chat, 'use mine')
+      assert.equal(told(chat, 'call-2').text, 'my own tool ran')
     }
   },
   {
