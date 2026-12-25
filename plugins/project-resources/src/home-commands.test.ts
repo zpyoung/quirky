@@ -85,6 +85,9 @@ it('keeps the pins, their order and the note of each scope apart', async () => {
       total: 3
     }
   })
+  const quiet = { ...layout, updates: 'off' }
+  expect(await change('home.layout', { layout: quiet })).toMatchObject({ ok: true })
+  expect((await home()).layout).toEqual(quiet)
   for (const [key, id] of [
     [TWIN, twin],
     [NOTES, notes]
