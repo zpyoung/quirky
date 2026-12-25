@@ -2181,6 +2181,7 @@ and no loop waits for your plugin.
   cost, time and policy. It holds codes, numbers, hashed IDs, the agent and a plain model name. It
   never holds prompts, output, commands or paths.
 
+An `id` is hashed for its project, so it isn't the `loopId` that `ctx.sessions.loopStart` returns.
 Keep one record per `id` and replace it when its `revision` differs. Late usage, a withdrawn
 checkpoint and a restored backup all show up that way, and reading twice counts nothing twice.
 
@@ -2190,8 +2191,8 @@ checkpoint and a restored backup all show up that way, and reading twice counts 
   person added to it.
 - Never treat a failed call as an empty list. `cursor_expired` means start the list again.
 - Keep the old record on `loop_unreadable`: the loop is there, but this host can't read it.
-- `project_unavailable`, `loop_history_unavailable` and `unsupported_contract` say nothing about
-  which loops exist.
+- `catalog_unavailable`, `project_unavailable`, `loop_history_unavailable` and `unsupported_contract`
+  say nothing about which loops exist.
 
 Null means unknown, never zero. `verified` means the loop's own checks passed, not that its work was
 delivered, and `stopped` is neither a success nor a failure. A loop isn't listed when it runs over SSH
