@@ -10,10 +10,19 @@ import {
   type RelaunchedAgentTab
 } from './agent-session-relaunch'
 import { LOOP_USER_IDLE_MS, type InputAttribution } from './input-attribution'
-import type { IterationObserver, IterationSettlement } from './iteration-observer'
+import {
+  isAwaitingUser,
+  type IterationObserver,
+  type IterationSettlement
+} from './iteration-observer'
 import type { StoredLoop } from './loop-database'
 import type { LoopStore } from './loop-store'
-import type { LoopDriverDeps, LoopDriverRuntime, PaneRef } from './loop-driver-types'
+import type {
+  LoopAgentStatusRow,
+  LoopDriverDeps,
+  LoopDriverRuntime,
+  PaneRef
+} from './loop-driver-types'
 
 const AGENT_READY_TIMEOUT_MS = 120_000
 const DEFAULT_POLL_MS = 1000
@@ -132,12 +141,23 @@ export function isUserTyping(
   return pane !== null && !deps.inputAttribution.userIdleFor(pane.ptyId, LOOP_USER_IDLE_MS)
 }
 
-/** Whether the agent in the loop's pane is mid-turn. */
+/** A restored row may describe a prompt answered while Quirky was closed, so it proves nothing. */
+function showsLivePrompt(row: LoopAgentStatusRow): boolean {
+  return !row.providerSessionOnly && !row.restoredUnconfirmed && isAwaitingUser(row)
+}
+
+/** Whether the agent in the loop's pane is mid-turn or stopped on a prompt only the user can answer. */
 export function isAgentBusy(runtime: LoopDriverRuntime, paneKey: string | null): boolean {
   const read = runtime.getAgentStatusRowsForPane
-  return paneKey !== null && typeof read === 'function'
-    ? read.call(runtime, paneKey).some((row) => row.state === 'working')
-    : false
+  if (paneKey === null || typeof read !== 'function') {
+    return false
+  }
+  const rows = read.call(runtime, paneKey)
+  return (
+    rows.some((row) => row.state === 'working') ||
+    // a prompt row left by a dead agent must not hold back its relaunch
+    (rows.some(showsLivePrompt) && resolvePane(runtime, paneKey) !== null)
+  )
 }
 
 /** Polls until neither the user nor the agent is active; false when the signal or `stopped` aborts. */
@@ -333,10 +353,18 @@ export class LoopUserInputDuringSendError extends Error {
   }
 }
 
+/** The agent is live but shows a dialog only the user can answer, so the prompt was not written. */
+export class LoopAgentAwaitingUserError extends Error {
+  constructor() {
+    super('the agent is waiting for the user to answer a prompt')
+    this.name = 'LoopAgentAwaitingUserError'
+  }
+}
+
 /**
  * Delivers one iteration prompt, recording the write window so the user's typing stays distinct.
- * Throws `LoopUserInputDuringSendError`, before any byte is written, when the user typed at or
- * after `userIdleAt`.
+ * Before any byte is written, throws `LoopUserInputDuringSendError` when the user typed at or
+ * after `userIdleAt`, and `LoopAgentAwaitingUserError` when the runtime reports an open dialog.
  */
 export async function sendAgentPrompt(
   runtime: LoopDriverRuntime,
@@ -370,6 +398,9 @@ export async function sendAgentPrompt(
       afterWrite: noteWrite
     })
   } catch (error) {
+    if (!pasteWritten && errorMessage(error) === 'agent_prompt_blocked') {
+      throw new LoopAgentAwaitingUserError()
+    }
     if (!isAgentPromptStalledError(error)) {
       throw error
     }

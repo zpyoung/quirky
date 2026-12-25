@@ -1,9 +1,11 @@
 import { composeIterationPrompt } from '../../shared/fork-loops/loop-prompt'
 import type { IterationPhase, IterationRecord } from '../../shared/fork-loops/loop-types'
 import {
+  abortableSleep,
   errorMessage,
   isAgentBusy,
   isUserTyping,
+  LoopAgentAwaitingUserError,
   LoopUserInputDuringSendError,
   sendAgentPrompt,
   waitForInputIdle
@@ -12,6 +14,9 @@ import type { QueueItem, StoredLoop } from './loop-database'
 import type { IterationContext, LoopDriverDeps, PaneRef } from './loop-driver-types'
 import { uncheckedSince } from './loop-iteration-evidence'
 import { loopNotesPath } from './loop-notes-file'
+
+// each retry snapshots the working tree again, so an open dialog is not polled every second
+const OPEN_DIALOG_RETRY_MS = 5_000
 
 /** The prompt for one iteration: the queue item or repeated body plus the carried-over evidence. */
 export function composeLoopPrompt(args: {
@@ -46,9 +51,9 @@ export type PromptDelivery =
   | { kind: 'failed'; message: string }
 
 /**
- * Waits for the user and agent to go idle, then writes the iteration prompt. A write the runtime
- * vetoed because the user typed after the idle check returns its steer notes and waits again;
- * any other write failure also returns them so the retry carries them.
+ * Waits for the user and agent to go idle, then writes the iteration prompt. A write refused before
+ * any byte, because the user typed after the idle check or the agent shows a dialog, returns its
+ * steer notes and waits again; any other write failure also returns them so the retry carries them.
  */
 export async function deliverIterationPrompt(args: {
   deps: LoopDriverDeps
@@ -65,6 +70,7 @@ export async function deliverIterationPrompt(args: {
   const { loop } = ctx
   const now = (): number => deps.now?.() ?? Date.now()
   for (;;) {
+    let dialogOpen = false
     ctx.before = ctx.targets ? await deps.tools.snapshotTree(ctx.targets.workspace) : null
     ctx.usageBefore = loop.paneKey
       ? await deps.tools.readUsage(loop.paneKey, loop.worktreeId, loop.agent)
@@ -96,7 +102,8 @@ export async function deliverIterationPrompt(args: {
         for (const body of notes) {
           deps.store.addSteerNote(loop.id, body)
         }
-        if (!(error instanceof LoopUserInputDuringSendError)) {
+        dialogOpen = error instanceof LoopAgentAwaitingUserError
+        if (!dialogOpen && !(error instanceof LoopUserInputDuringSendError)) {
           return { kind: 'failed', message: errorMessage(error) }
         }
         deps.store.updateIteration(loop.id, ctx.n, ctx.attempt, { promptSent: '' })
@@ -106,6 +113,9 @@ export async function deliverIterationPrompt(args: {
       }
     }
     args.onPhase('waiting')
+    if (dialogOpen) {
+      await (deps.sleep ?? abortableSleep)(OPEN_DIALOG_RETRY_MS, signal)
+    }
     if (!(await waitForInputIdle(deps, loop.paneKey, signal, args.stopped))) {
       return { kind: 'aborted' }
     }

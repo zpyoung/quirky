@@ -110,6 +110,13 @@ function createIterationWake(signal: AbortSignal): IterationWake {
   }
 }
 
+/** Whether the row shows a permission or question prompt that only the user can answer. */
+export function isAwaitingUser(
+  row: Pick<IterationHookRow, 'state' | 'interactivePrompt'>
+): boolean {
+  return row.state === 'blocked' || Boolean(row.interactivePrompt)
+}
+
 function isIdleState(row: IterationHookRow): boolean {
   return row.state === 'waiting' || row.state === 'done'
 }
@@ -218,7 +225,7 @@ async function observeIteration(
     if (row.turnStartedAt !== undefined && row.turnStartedAt >= sentAt) {
       markBusy(row.turnStartedAt)
     }
-    if (row.state === 'blocked' || row.interactivePrompt) {
+    if (isAwaitingUser(row)) {
       markBusy(row.receivedAt)
       enterNeedsYou(row.interactivePrompt ? 'interactive-prompt' : 'blocked-state')
       return null
