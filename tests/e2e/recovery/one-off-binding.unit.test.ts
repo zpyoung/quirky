@@ -661,6 +661,30 @@ it('reports each launch state in operations.get version 2 only', async () => {
   expect(await launchFromIssues(host)).toEqual({ state: 'saved' })
 })
 
+it('reports the launch of a stage whose ID has a space in it', async () => {
+  const host = await hostReadingVersionTwo()
+  const { projectKey } = LOCAL_WORKTREE
+  const edit = (action: string, payload: object) =>
+    host.invoke('pipelines', 'panel.action', { projectKey, action, payload })
+  const { definition } = z
+    .object({ definition: z.looseObject({ stages: z.array(z.looseObject({})) }) })
+    .parse(await edit('definition.create', { id: 'spaced', name: 'Spaced', starter: 'blank' }))
+  const stages = definition.stages.map((stage) => ({ ...stage, id: 'first draft' }))
+  const { digest } = z.object({ digest: z.string() }).parse(
+    await edit('definition.saveDefinition', {
+      definition: { ...definition, stages },
+      expectedRevision: 1
+    })
+  )
+
+  await startFromIssues(host, { definition: { id: 'spaced', revision: 2, digest } })
+
+  expect(await launchFromIssues(host)).toMatchObject({
+    state: 'confirmed',
+    stageId: 'first draft'
+  })
+})
+
 it('refuses a saved run whose brief no agent can accept, and says why', async () => {
   const host = await hostReadingVersionTwo()
   const lost = host.boundaries.arm(STARTING, 'host')
