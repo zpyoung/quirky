@@ -229,8 +229,9 @@ export class BotAssignmentLifecycle extends BotAssignmentCore {
   }
 
   /**
-   * Gives an open assignment a fresh attempt: the old attempt's workers are stopped, its result
-   * no longer counts, and a late report from it is refused, so two workers never both finish.
+   * Gives an open assignment a fresh attempt: the old attempt's workers are stopped, its unsent
+   * opening wake is withdrawn, its result no longer counts, and a late report from it is refused,
+   * so two workers never both finish.
    */
   async retry(caller: BotAssignmentCaller, assignmentId: string): Promise<BotAssignmentRow> {
     const row = this.require(assignmentId)
@@ -255,6 +256,13 @@ export class BotAssignmentLifecycle extends BotAssignmentCore {
         'stopping',
         at,
         row.attempt + 1
+      )
+      const retired = openingWake(row)
+      this.rows.settleWake(retired, 'dropped')
+      this.deps.deliveries.cancelWaiting(
+        row.botId,
+        'assignment-retried',
+        ({ occurrenceKey }) => occurrenceKey === retired.occurrenceKey
       )
       const updated = this.require(row.assignmentId)
       this.rows.owe(openingWake(updated), at)
