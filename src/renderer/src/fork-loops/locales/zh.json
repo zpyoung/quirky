@@ -6,6 +6,7 @@
         "presetQueue": "队列",
         "presetUntilDone": "直到完成",
         "errorWholeNumber": "请输入不小于 1 的整数。",
+        "alreadyOpen": "请先完成或关闭已打开的循环设置。",
         "createFailed": "无法启动循环。",
         "runningLoopWarning": "此工作区已有正在运行的循环。第二个循环会同时修改相同的文件。",
         "name": "名称",

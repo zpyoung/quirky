@@ -15,6 +15,8 @@ import { createObservedRun } from './observed-run.js'
 import { element } from './panel-element.js'
 import { createQueryFields, EMPTY_QUERY } from './query-fields.js'
 import { queryFrom } from './question-query.js'
+import { createRequirementList } from './requirement-list.js'
+import { selectedCode } from './selected-code.js'
 import { createSourceView } from './source-view.js'
 import catalogs from './translations.json'
 import { createTreeView } from './tree-view.js'
@@ -44,8 +46,11 @@ const feedback = find('#feedback')
 const more = find('#more')
 const backButton = find('#back')
 
-for (const node of document.querySelectorAll('h1, button, label > span, #fault > option')) {
-  node.textContent = t(node.textContent)
+const written =
+  'h1, h2, button, label > span, #fault > option, #requirements option, #requirements > .about'
+for (const node of document.querySelectorAll(written)) {
+  // The formatter can break a long line of the page.
+  node.textContent = t(node.textContent.trim().replace(/\s+/g, ' '))
 }
 for (const node of document.querySelectorAll('[aria-label], [placeholder]')) {
   for (const name of ['aria-label', 'placeholder']) {
@@ -61,7 +66,7 @@ const state = {
   key: null,
   /** Where the panel was told to go, until its project and index are open. */
   wanted: null,
-  /** What a turn, a review or an owner pointed at, with the ID it is read again by. */
+  /** What a turn, a review or an owner pointed at, with the ID it is read again by, or a link. */
   context: null,
   /** The query being shown, in the terms the index answers. */
   query: null,
@@ -100,14 +105,18 @@ async function ask(command, input = {}) {
 const tree = createExplorerTree({
   ask,
   cancel: (target) => void askPlain('explorer.cancel', { target }),
-  changed: () => view.render()
+  changed: () => {
+    view.render()
+    // The only answer of a selected contract stands for it, and that can still be on its way.
+    requirements.selectionMoved()
+  }
 })
 const sources = createSourceView(find('#source'), {
   t,
   ask,
   askPlain,
   say,
-  back: () => failures.returnFocus() || view.focusFirst()
+  back: () => view.focusFirst()
 })
 const view = createTreeView(find('#tree'), {
   t,
@@ -116,7 +125,10 @@ const view = createTreeView(find('#tree'), {
   mark: (item) => observed.markOf(item),
   activate,
   leave: () => question.focus(),
-  moved: showPath
+  moved: () => {
+    showPath()
+    requirements.selectionMoved()
+  }
 })
 const choice = createIndexChoice(
   { select: find('#index'), button: find('#refresh'), freshness: find('#freshness') },
@@ -149,6 +161,24 @@ const failures = createFailureRun(
       return item ? failureQuestion(tree.ancestors(item), t) : null
     },
     back: () => view.focusFirst()
+  }
+)
+
+const requirements = createRequirementList(
+  { offer: find('#requirements-offer'), root: find('#requirements') },
+  {
+    t,
+    language,
+    ask,
+    askPlain,
+    say,
+    sources,
+    place: () => choice.current(),
+    selected: () => {
+      const item = view.selected()
+      return item ? selectedCode(tree.ancestors(item), t) : null
+    },
+    showPath: (start) => void showLinked(start)
   }
 )
 
@@ -226,6 +256,8 @@ async function recheck({ loading = false } = {}) {
     const gone = context?.compares ? answer?.status === 'unavailable' : answer?.kept === false
     if (gone && turn === turns) {
       await readAgain()
+    } else if (!gone) {
+      requirements.recheck()
     }
   } finally {
     checking = false
@@ -237,6 +269,8 @@ function showNothing() {
   observed.reset()
   failures.clear()
   failures.offer(false)
+  requirements.clear()
+  requirements.offer(false)
   Object.assign(state, { key: null, context: null, query: null, cursor: null, plugins: [] })
   history.length = 0
   main.removeAttribute('aria-busy')
@@ -294,12 +328,16 @@ function showParameters() {
     turn: 'Opened from a turn.',
     review: 'Opened from a review.',
     range: 'Opened from a comparison.',
-    owner: 'Opened from an owner.'
+    owner: 'Opened from an owner.',
+    link: 'Opened from a requirement link.'
   }
   from.firstElementChild.textContent = context
     ? [t(names[context.kind]), context.label].filter(Boolean).join(' ')
     : ''
 }
+
+/** The code of a link that is shown. No list keeps it, so it is its own way back. */
+const linkedPlace = () => (state.context?.kind === 'link' ? state.context.starts[0] : null)
 
 /** Where the user is, to come back to. Null for the selection means the search box. */
 function here() {
@@ -307,6 +345,7 @@ function here() {
     question: question.value,
     query: state.query,
     contextId: state.context?.id ?? null,
+    linked: linkedPlace(),
     open: tree.openIds(),
     selected: view.selected()?.id ?? null,
     count: tree.count(),
@@ -324,7 +363,8 @@ function remember() {
 }
 
 const sameQuery = (a, b) =>
-  JSON.stringify([a.query, a.contextId]) === JSON.stringify([b.query, b.contextId])
+  JSON.stringify([a.query, a.contextId, a.linked]) ===
+  JSON.stringify([b.query, b.contextId, b.linked])
 
 async function goBack() {
   const place = history.pop()
@@ -334,7 +374,8 @@ async function goBack() {
   sources.close()
   if (!sameQuery(place, here())) {
     question.value = place.question
-    if (!(await showQuery(place.query, { contextId: place.contextId, place }))) {
+    const { contextId, linked } = place
+    if (!(await showQuery(place.query, { contextId, linked, place }))) {
       return
     }
   }
@@ -479,9 +520,12 @@ async function readContext(contextId, isLatest) {
 }
 
 /** Shows a query, and what was open in it. False when it could not, or a later request took over. */
-function showQuery(query, { contextId = null, place = null } = {}) {
+function showQuery(query, { contextId = null, linked = null, place = null } = {}) {
   return latest(async (isLatest) => {
-    let context = contextId === null ? null : await readContext(contextId, isLatest)
+    let context = linked ? { kind: 'link', id: null, starts: [linked] } : null
+    if (contextId !== null) {
+      context = await readContext(contextId, isLatest)
+    }
     if (context === null && contextId !== null) {
       return false
     }
@@ -558,8 +602,21 @@ function filter({ target }) {
   const kept = narrows || (context && target.id === 'direction')
   void showQuery(
     { ...EMPTY_QUERY, ...state.query, ...fields.values() },
-    { contextId: kept ? context.id : null }
+    { contextId: kept ? context.id : null, linked: kept ? linkedPlace() : null }
   )
+}
+
+/** Shows the paths of a linked place, with a way back to what was shown before. */
+async function showLinked(start) {
+  remember()
+  sources.close()
+  question.value = ''
+  const { direction } = state.query ?? EMPTY_QUERY
+  if (await showQuery({ ...EMPTY_QUERY, direction }, { linked: start })) {
+    view.focusFirst()
+    const [{ item }] = tree.visible()
+    void tree.open(item)
+  }
 }
 
 async function showMore() {
@@ -580,6 +637,8 @@ async function openIndex() {
   observed.clear()
   failures.clear()
   failures.offer(choice.current().index !== null)
+  requirements.offer(true)
+  requirements.reload()
   void observed.list()
   // A place that `start` has not checked yet can name a project that is no longer granted.
   const wanted = state.wanted?.key === state.key ? state.wanted : null
@@ -587,10 +646,12 @@ async function openIndex() {
   history.length = 0
   const query = wanted?.query ?? state.query ?? EMPTY_QUERY
   const contextId = wanted ? (wanted.contextId ?? null) : (state.context?.id ?? null)
+  const linked = wanted ? (wanted.linked ?? null) : linkedPlace()
   if (wanted?.question !== undefined) {
     question.value = wanted.question
   }
-  const shown = await showQuery(query, { contextId, place: wanted?.open ? wanted : null })
+  const place = wanted?.open ? wanted : null
+  const shown = await showQuery(query, { contextId, linked, place })
   if (shown && wanted?.scroll) {
     scrollTo({ top: wanted.scroll })
   }
@@ -608,6 +669,10 @@ async function openIndex() {
   if (shown && wanted?.failure) {
     failures.restore(wanted.failure)
   }
+  // Requirements can be read without an index, which is then what they say.
+  if (wanted?.requirements && wanted.key === state.key) {
+    requirements.restore(wanted.requirements)
+  }
   if (choice.current().index) {
     void choice.check()
   }
@@ -619,6 +684,8 @@ async function openProject(key) {
   observed.reset()
   failures.clear()
   failures.offer(false)
+  requirements.clear()
+  requirements.offer(false)
   Object.assign(state, { key, context: null, query: null, cursor: null, plugins: [] })
   scope.value = key
   history.length = 0
@@ -681,6 +748,7 @@ function capture() {
     mode: view.mode(),
     observed: observed.capture(),
     failure: failures.capture(),
+    requirements: requirements.capture(),
     ...here()
   }
   // The deepest places go first, since opening one again takes a click.
@@ -759,7 +827,7 @@ backButton.addEventListener('click', () => void goBack())
 main.addEventListener('keydown', (event) => {
   const back = event.key === 'Escape' || (event.key === 'ArrowLeft' && event.altKey)
   // Both keys already mean something in a text field.
-  if (back && !event.target.closest?.('input, select')) {
+  if (back && !event.target.closest?.('input, select, textarea')) {
     event.preventDefault()
     void goBack()
   }

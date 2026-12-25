@@ -79,6 +79,7 @@ beforeEach(() => {
         placements: [],
         associations: [],
         inherited: [],
+        starts: [],
         health: [],
         nextCursor: null
       }),

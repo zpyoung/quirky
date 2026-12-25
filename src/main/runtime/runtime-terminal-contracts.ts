@@ -100,6 +100,8 @@ export type TerminalCreateOptions = {
    *  builds, as `unknown` when this is absent or unrecognized. Ignored without `startupAgent`. */
   launchSource?: string
   title?: string
+  /** Main-internal: `title` names a background tab too, where a worker keeps its live title. */
+  namesBackgroundTab?: true
   focus?: boolean
   activate?: boolean
   presentation?: RuntimeTerminalPresentation

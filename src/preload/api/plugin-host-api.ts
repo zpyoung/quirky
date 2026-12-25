@@ -1,4 +1,5 @@
 import type { CaptureOffer, CaptureWindowTarget } from '../../shared/plugins/capture-draft'
+import type { LoopDraftWindowTarget } from '../../shared/plugins/loop-draft-window-target'
 import type { ProjectActivityWindowTarget } from '../../shared/plugins/project-activity'
 import type { PluginSlot } from '../../shared/plugins/plugin-manifest'
 import type {
@@ -323,6 +324,8 @@ export type PluginsApi = {
   onOpenCaptureSource?: (callback: (target: CaptureWindowTarget) => void) => () => void
   /** Fires when the owner opens a session or a pending decision that a plugin listed. */
   onOpenProjectActivity?: (callback: (target: ProjectActivityWindowTarget) => void) => () => void
+  /** Fires when the owner sends a loop that a plugin filled in to New loop. */
+  onOpenLoopDraft?: (callback: (target: LoopDraftWindowTarget) => void) => () => void
   /** Fires when the owner opens a cited place that only a diff can show. */
   onOpenCitedDiff?: (callback: (target: CitedDiffTarget) => void) => () => void
   /** Fires with the fresh service projection whenever a plugin's services change. */

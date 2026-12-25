@@ -5,6 +5,16 @@ import type { IFilesystemProvider } from '../providers/filesystem-provider-contr
 const LOOPS_EXCLUDE_LINE = '/.quirky/loops/'
 const SAFE_SLUG = /^[A-Za-z0-9][A-Za-z0-9._-]*$/
 
+/** Names a loop's notes file: readable, and unique through its id. */
+export function loopSlug(name: string, id: string): string {
+  const base = name
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 40)
+  return `${base || 'loop'}-${id.slice(0, 8)}`
+}
+
 export type LoopHostFilesystem = Pick<
   IFilesystemProvider,
   'readFile' | 'writeFile' | 'createDir' | 'deletePath' | 'stat'

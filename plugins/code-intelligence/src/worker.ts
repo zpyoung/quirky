@@ -13,11 +13,11 @@ import { provideObservations } from './observation-provider'
 import { openObservations } from './observation/observations'
 import { providePinnedIndex, provideSavedIndexes } from './pinned-index-provider'
 import { withPairedWorkspaceIds, type Answering } from './paired-workspace-ids'
-import { approvalOf } from './project-approval'
 import type { IndexContext } from './refresh/index-context'
 import { RefreshSessions } from './refresh/refresh-sessions'
 import { openIndexDb } from './store/index-db'
 import { IndexStore } from './store/index-store'
+import { openMappings } from './mapping/mapping-store'
 import { provideSummary } from './summary-provider'
 
 const SWEEP_MS = 60 * 60 * 1000
@@ -43,7 +43,12 @@ export default definePlugin({
         const store = new IndexStore(openIndexDb(path))
         try {
           const observations = openObservations(path)
-          return { store, sessions: new RefreshSessions(store), observations }
+          return {
+            store,
+            sessions: new RefreshSessions(store),
+            observations,
+            mappings: openMappings(path)
+          }
         } catch (error) {
           store.close()
           throw error
@@ -82,8 +87,7 @@ export default definePlugin({
     registry.command('index.sweep', async (context, input) => {
       const { lease } = claimSchema.parse(input)
       const index = await open(context)
-      const approval = approvalOf(await context.projects.catalog())
-      purgeUngranted(index, approval)
+      const approval = purgeUngranted(index, await context.projects.catalog())
       await index.sessions.endIdle(context)
       // An owner who can't be reached now is asked by the next sweep.
       await index.observations.tend(context, approval).catch(() => null)
@@ -102,5 +106,6 @@ export default definePlugin({
     activeIndex = null
     opened?.store.close()
     opened?.observations.close()
+    opened?.mappings?.close()
   }
 })

@@ -7,6 +7,7 @@ import { toast } from 'sonner'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { LoopCreateInputSchema } from '../../../shared/fork-loops/loop-types'
 import { LoopSetupDialog } from './LoopSetupDialog'
+import type { LoopSetupPrefill } from './loops-slice'
 
 type MockState = {
   settings: { defaultTuiAgent: string; disabledTuiAgents: string[] }
@@ -122,11 +123,11 @@ vi.mock('@/components/agent/AgentLaunchPicker', () => ({
   )
 }))
 
-function renderDialog(): { onOpenChange: ReturnType<typeof vi.fn> } {
+function renderDialog(prefill?: LoopSetupPrefill): { onOpenChange: ReturnType<typeof vi.fn> } {
   const onOpenChange = vi.fn()
   render(
     <TooltipProvider>
-      <LoopSetupDialog open worktreeId="wt-1" onOpenChange={onOpenChange} />
+      <LoopSetupDialog open worktreeId="wt-1" prefill={prefill} onOpenChange={onOpenChange} />
     </TooltipProvider>
   )
   return { onOpenChange }
@@ -391,6 +392,22 @@ describe('LoopSetupDialog', () => {
     })
     await waitFor(() => expect(onOpenChange).toHaveBeenCalledWith(false))
     expect(mocks.state.applyLoopSnapshot).toHaveBeenCalledWith({ id: 'loop-1' })
+  })
+
+  it('starts nothing from a prefilled draft until Start loop, then names the draft', async () => {
+    renderDialog({ operationId: 'draft-1', name: 'Fix tests', prompt: 'Fix them' })
+    expect(screen.getByLabelText('Prompt')).toHaveValue('Fix them')
+    expect(mocks.create).not.toHaveBeenCalled()
+
+    fireEvent.change(screen.getByLabelText('Prompt'), { target: { value: 'Fix them all' } })
+    const input = await submittedInput()
+
+    expect(LoopCreateInputSchema.safeParse(input).success).toBe(true)
+    expect(input).toMatchObject({
+      operationId: 'draft-1',
+      name: 'Fix tests',
+      config: { promptSource: { kind: 'repeat', body: 'Fix them all' } }
+    })
   })
 
   it('sends what new iterations inherit only once it is chosen', async () => {

@@ -104,12 +104,12 @@ export function explorerCaller(
   const ask = (
     command: string,
     input: Record<string, unknown> = {},
-    context = contextOf(host.context(directory, kind))
+    context = contextOf(host.context(directory, kind, true))
   ) => explorerCommands[command]!(context, { projectKey: host.projectKey, ...input }, open)
   return {
     ask,
     citations: state,
     review: review.state,
-    context: () => contextOf(host.context(directory, kind))
+    context: () => contextOf(host.context(directory, kind, true))
   }
 }
