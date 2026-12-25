@@ -84,7 +84,7 @@ export function agentUsageOwner(
               capturedAt: Math.max(0, Math.floor(cost.capturedAt)),
               micros,
               currency: micros === null ? null : 'USD',
-              quality: micros === null ? 'unavailable' : 'reported'
+              quality: micros === null ? 'unavailable' : cost.quality ? 'estimated' : 'reported'
             })
           )
         }

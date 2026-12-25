@@ -613,7 +613,10 @@ it.each([
       })),
       readFile: vi.fn(),
       writeFile: vi.fn(),
-      copyFile: vi.fn()
+      copyFile: vi.fn(),
+      createBareWorktree: vi.fn(),
+      discardPreview: vi.fn(),
+      discardWorktree: vi.fn()
     }
     const sessions: Context['sessions'] = {
       launch: vi.fn(),

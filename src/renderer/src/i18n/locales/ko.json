@@ -19842,6 +19842,7 @@
         "cancel": "취소",
         "exportContextDraft": "{{lead}}와 {{peer}}의 토론: {{topic}}",
         "exportOpenPointsDraft": "아직 열려 있음:",
+        "usageEstimatedCost": "약 {{cost}}",
         "usageThousands": "{{n}}k 토큰",
         "usageTokens": "{{n}} 토큰",
         "failRateLimited": "요청 한도 초과",
