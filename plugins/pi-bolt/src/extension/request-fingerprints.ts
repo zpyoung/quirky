@@ -2,7 +2,7 @@
 // reads it, so a lost cache hit can be compared with what changed. No text leaves this file.
 
 import type { TrajectoryContext } from '@quirky/plugin-sdk/trajectory'
-import { trajectoryFingerprint } from '@quirky/plugin-sdk/trajectory-fingerprint'
+import { textDigest, trajectoryFingerprint } from '@quirky/plugin-sdk/trajectory-fingerprint'
 import { withoutCacheMarks } from './cached-request'
 import { RECALL_TOOL } from './output-shortening'
 import { member, text } from './pi-event-values'
@@ -25,8 +25,12 @@ const SHORTENED = new RegExp(
   `^\\[(?:Shortened|Left out): [^\\n]*${RECALL_TOOL} with operation "([a-f0-9]{16})"`
 )
 
+/** What the model is told to ask for to read an output back. `revision` is the digest of its text. */
+export const outputOperation = (toolCallId: string, revision: string): string =>
+  textDigest(`${toolCallId}\n${revision}`).slice(0, 16)
+
 /** The one name of a tool's output: where it is read, where a request leaves it out, and where it is
- *  read back. `operation` is what the model is told to ask for. */
+ *  read back. */
 export const outputPrint = (key: string, operation: string): string =>
   trajectoryFingerprint(key, 'output', operation)
 
