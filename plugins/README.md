@@ -11,7 +11,7 @@ Who owns what, what a plugin may import and how CI checks it. To write a plugin,
 | `quirky.pipelines`   | Pipeline definitions, runs, gates and run history                           | `pipelines.db`   |
 | `quirky.workstreams` | Workstreams, worker sessions, work scopes and owner decisions               | `workstreams.db` |
 | `quirky.ownership`   | Ownership maps, recorded consultations and the lookup                       | `ownership.db`   |
-| `quirky.evaluations` | An optional, read-only view of pipeline runs                                | `evaluations.db` |
+| `quirky.evaluations` | Observed runs, delivery outcomes, evaluation cases and reviewer comparisons | `evaluations.db` |
 | Chat view plugins    | Their own chat view                                                         | None             |
 
 `contributes.provides` in each `quirky-plugin.json` lists the published requests, their versions and
