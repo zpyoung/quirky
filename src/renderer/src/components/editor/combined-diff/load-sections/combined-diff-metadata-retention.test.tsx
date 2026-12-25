@@ -15,6 +15,7 @@ import { useCombinedDiffEntrySet } from '../resolve-changes/use-combined-diff-en
 import { createCombinedDiffSectionIndexMap } from '../resolve-changes/combined-diff-section-identity'
 import { useCombinedDiffViewRestore } from '../remember-view/use-combined-diff-view-restore'
 import { useCombinedDiffViewPersist } from '../remember-view/use-combined-diff-view-persist'
+import { useUnsavedCombinedDiffSectionReader } from '../remember-view/use-unsaved-combined-diff-section-reader'
 import { useCombinedDiffSectionLoadRegistry } from './combined-diff-section-load-registry'
 import { useCombinedDiffSectionRetry } from './use-combined-diff-section-retry'
 import { useCombinedDiffSectionRevalidation } from './use-combined-diff-section-revalidation'
@@ -44,16 +45,23 @@ function useReview(props: Review) {
   const [sectionHeights, setSectionHeights] = useState<Record<number, number>>({})
   const [generation, setGeneration] = useState(0)
   const registry = useCombinedDiffSectionLoadRegistry(sections)
+  const readUnsavedSections = useUnsavedCombinedDiffSectionReader({
+    file: props.file,
+    registry,
+    viewStateKey: props.viewStateKey
+  })
   const entrySet = useCombinedDiffEntrySet({
     file: props.file,
     gitStatusEntries: props.status,
     liveBranchEntries: noBranchEntries,
+    readUnsavedSections,
     sectionsRef: registry.sectionsRef
   })
   const restore = useCombinedDiffViewRestore({
     entrySet,
     file: props.file,
     gitStatusEntries: props.status,
+    readUnsavedSections,
     registry,
     setGeneration,
     setSectionHeights,
@@ -222,6 +230,160 @@ it('retains bodies, heights and a dirty draft through a metadata-only change and
   await flush()
   expect(mocks.fetch).not.toHaveBeenCalled()
   expect(reopened.result.current.sections[0]?.modifiedContent).toBe('draft')
+})
+
+const edit = (path: string) => (section: DiffSection) =>
+  section.path === path ? { ...section, dirty: true, modifiedContent: 'draft' } : section
+
+const added: GitStatusEntry = { path: 'added.ts', area: 'unstaged', status: 'modified', added: 1 }
+
+const listChanges = [
+  {
+    name: 'another file joins the list',
+    change: (status: GitStatusEntry[]) => [added, ...status],
+    paths: ['added.ts', 'file-0.ts', 'file-1.ts', 'file-2.ts']
+  },
+  {
+    name: 'another file leaves the list',
+    change: (status: GitStatusEntry[]) => status.slice(1),
+    paths: ['file-1.ts', 'file-2.ts']
+  },
+  {
+    name: 'the edited file leaves the list',
+    change: (status: GitStatusEntry[]) => status.filter(({ path }) => path !== 'file-1.ts'),
+    paths: ['file-0.ts', 'file-1.ts', 'file-2.ts']
+  },
+  {
+    name: 'every file leaves the list',
+    change: () => [],
+    paths: ['file-1.ts']
+  }
+]
+
+it.each(listChanges)('keeps an unsaved edit when $name', async ({ name, change, paths }) => {
+  mocks.fetch.mockResolvedValue(textResult())
+  const review: Review = { status: entries(3), file, viewStateKey: `list-change-${name}` }
+  const hook = renderReview(review)
+  await visitAll(hook, 3)
+  act(() => hook.result.current.setSections((prev) => prev.map(edit('file-1.ts'))))
+  mocks.fetch.mockClear()
+
+  hook.rerender({ ...review, status: change(review.status) })
+  await visitAll(hook, paths.length)
+
+  const { sections } = hook.result.current
+  expect(sections.map(({ path }) => path)).toEqual(paths)
+  expect(sections.filter(({ dirty }) => dirty)).toEqual([
+    expect.objectContaining({
+      path: 'file-1.ts',
+      modifiedContent: 'draft',
+      diffResult: expect.objectContaining({ modifiedContent: 'after\n' })
+    })
+  ])
+  expect(sections.every(({ loading }) => !loading)).toBe(true)
+  expect(mocks.fetch.mock.calls.map(([request]) => request.entry.path)).not.toContain('file-1.ts')
+})
+
+it.each(listChanges)(
+  'keeps an unsaved edit when $name while its tab is in the background',
+  async ({ name, change, paths }) => {
+    mocks.fetch.mockResolvedValue(textResult())
+    const review: Review = { status: entries(3), file, viewStateKey: `background-${name}` }
+    const hook = renderReview(review)
+    await visitAll(hook, 3)
+    act(() => hook.result.current.setSections((prev) => prev.map(edit('file-1.ts'))))
+    hook.unmount()
+
+    const reopened = renderReview({ ...review, status: change(review.status) })
+    await flush()
+
+    const { sections } = reopened.result.current
+    expect(sections.map(({ path }) => path)).toEqual(paths)
+    expect(sections.filter(({ dirty }) => dirty)).toEqual([
+      expect.objectContaining({ path: 'file-1.ts', modifiedContent: 'draft' })
+    ])
+  }
+)
+
+it('keeps an unsaved edit when another file reloads just before the tab goes to the background', async () => {
+  mocks.fetch.mockResolvedValue(textResult())
+  const review: Review = { status: entries(2), file, viewStateKey: 'sibling-reload' }
+  const hook = renderReview(review)
+  await visitAll(hook, 2)
+  act(() => hook.result.current.setSections((prev) => prev.map(edit('file-0.ts'))))
+  act(() => hook.result.current.retry.requestSectionReload(1))
+  hook.unmount()
+  mocks.fetch.mockClear()
+  mocks.fetch.mockResolvedValue(textResult('changed on disk'))
+
+  const reopened = renderReview(review)
+  await visitAll(reopened, 2)
+
+  expect(
+    reopened.result.current.sections.map(({ dirty, modifiedContent }) => [dirty, modifiedContent])
+  ).toEqual([
+    [true, 'draft'],
+    [false, 'changed on disk']
+  ])
+})
+
+it('keeps an unsaved edit in a snapshot review when its file is staged', async () => {
+  mocks.fetch.mockResolvedValue(textResult())
+  const status = entries(2)
+  const review: Review = {
+    status,
+    file: { ...file, uncommittedEntriesSnapshot: status },
+    viewStateKey: 'snapshot-staged'
+  }
+  const hook = renderReview(review)
+  await visitAll(hook, 2)
+  act(() => hook.result.current.setSections((prev) => prev.map(edit('file-0.ts'))))
+
+  hook.rerender({ ...review, status: [{ ...status[0]!, area: 'staged' }, status[1]!] })
+  await flush()
+
+  expect(hook.result.current.sections).toContainEqual(
+    expect.objectContaining({ key: 'unstaged:file-0.ts', dirty: true, modifiedContent: 'draft' })
+  )
+})
+
+it('lets a file leave the list once its edit is gone', async () => {
+  mocks.fetch.mockResolvedValue(textResult())
+  const review: Review = { status: entries(2), file, viewStateKey: 'edit-gone' }
+  const hook = renderReview(review)
+  await visitAll(hook, 2)
+  act(() => hook.result.current.setSections((prev) => prev.map(edit('file-0.ts'))))
+  hook.rerender({ ...review, status: review.status.slice(1) })
+  await flush()
+  act(() =>
+    hook.result.current.setSections((prev) =>
+      prev.map((section) => ({ ...section, dirty: false, modifiedContent: 'after\n' }))
+    )
+  )
+
+  hook.rerender({ ...review, status: [review.status[1]!, added] })
+  await flush()
+
+  expect(hook.result.current.sections.map(({ path }) => path)).toEqual(['file-1.ts', 'added.ts'])
+})
+
+it('never carries an unsaved edit into another workspace', async () => {
+  mocks.fetch.mockResolvedValue(textResult())
+  const review: Review = { status: entries(2), file, viewStateKey: 'other-workspace' }
+  const hook = renderReview(review)
+  await visitAll(hook, 2)
+  act(() => hook.result.current.setSections((prev) => prev.map(edit('file-0.ts'))))
+
+  hook.rerender({
+    ...review,
+    status: entries(2).slice(1),
+    file: { ...file, worktreeId: 'folder:other' }
+  })
+  await flush()
+
+  expect(hook.result.current.sections.map(({ path, dirty }) => [path, dirty])).toEqual([
+    ['file-1.ts', false]
+  ])
 })
 
 it('discards an in-flight read when the other area of its path changes', async () => {

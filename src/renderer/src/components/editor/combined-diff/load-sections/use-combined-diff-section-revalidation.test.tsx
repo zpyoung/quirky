@@ -67,12 +67,14 @@ it('reloads only loaded rows whose own path status changed', () => {
     loadingIndicesRef: { current: new Set<number>() }
   }
   const sectionsRef = { current: [] }
+  const readUnsavedSections = () => sectionsRef.current
   const hook = renderHook(
     ({ entries }: { entries: GitStatusEntry[] }) => {
       const entrySet = useCombinedDiffEntrySet({
         file,
         gitStatusEntries: entries,
         liveBranchEntries: [],
+        readUnsavedSections,
         sectionsRef
       })
       useCombinedDiffSectionRevalidation({

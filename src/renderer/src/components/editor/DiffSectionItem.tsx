@@ -225,8 +225,8 @@ export function DiffSectionItem({
       lineNumberOptionsSubRef.current?.dispose()
       lineNumberOptionsSubRef.current = null
       diffEditorRef.current = null
-      if (modifiedEditorsRef.current.get(index) === modified) {
-        modifiedEditorsRef.current.delete(index)
+      if (modifiedEditorsRef.current.get(section.key) === modified) {
+        modifiedEditorsRef.current.delete(section.key)
       }
       setModifiedEditor(null)
     })
@@ -235,7 +235,7 @@ export function DiffSectionItem({
       return
     }
 
-    modifiedEditorsRef.current.set(index, modified)
+    modifiedEditorsRef.current.set(section.key, modified)
     const original = editor.getOriginalEditor()
     const cleanupSaveShortcut = installEditorSaveShortcut(modified.getContainerDomNode(), () =>
       handleSectionSaveRef.current(index)

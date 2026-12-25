@@ -225,6 +225,39 @@ it('serializes overlapping saves of one section and never clobbers newer edits',
   expect(sectionsRef.current[0]).toMatchObject({ modifiedContent: 'second', dirty: false })
 })
 
+it("never saves another file's editor text after the edited row moves", async () => {
+  const other: DiffSection = { ...section(), key: 'b.ts', path: 'b.ts', dirty: false }
+  const sectionsRef = { current: [other, section()] }
+  const { result } = renderHook(() =>
+    useCombinedDiffSectionActions({
+      activeGroupId: undefined,
+      branchCompare: null,
+      canOpenWorkspaceFileBrowserForPath: () => false,
+      commitCompare: null,
+      file,
+      isAllMode: false,
+      isBranchMode: false,
+      isCommitMode: false,
+      sections: sectionsRef.current,
+      sectionsRef,
+      setSectionHeights: vi.fn(),
+      setSections: vi.fn()
+    })
+  )
+  const editors: Map<unknown, unknown> = result.current.modifiedEditorsRef.current
+  for (const [index, { key }] of sectionsRef.current.entries()) {
+    const editor = { getValue: () => (key === 'b.ts' ? 'b text' : 'section edit') }
+    editors.set(index, editor)
+    editors.set(key, editor)
+  }
+  sectionsRef.current = [section()]
+  mocks.writeRuntimeFile.mockResolvedValueOnce({ ok: true })
+
+  await act(() => result.current.handleSectionSaveRef.current(0))
+
+  expect(mocks.writeRuntimeFile.mock.calls[0]?.slice(1, 3)).toEqual(['/repo/a.ts', 'section edit'])
+})
+
 it('applies a queued save to the section clicked even after rows are rebuilt', async () => {
   let resolveFirst: (value: { ok: true }) => void = () => undefined
   mocks.writeRuntimeFile

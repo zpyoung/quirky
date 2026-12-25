@@ -29,6 +29,8 @@ export type CombinedDiffSectionLoadRegistry = {
   requestSectionReloadRef: React.RefObject<(index: number) => void>
   retrySectionRef: React.RefObject<(index: number) => void>
   sectionLoadTokensRef: React.RefObject<Map<number, number>>
+  /** The view, workspace and host that `sectionsRef` was built for; null before the first build. */
+  sectionsOwnerKeyRef: React.RefObject<string | null>
   sectionsRef: React.RefObject<DiffSection[]>
   supersededLoadIndicesRef: React.RefObject<Set<number>>
 }
@@ -39,6 +41,7 @@ export function useCombinedDiffSectionLoadRegistry(
   const loadedIndicesRef = useRef<Set<number>>(new Set())
   const loadingIndicesRef = useRef<Set<number>>(new Set())
   const deferredLoadRequestsRef = useRef<Set<number>>(new Set())
+  const sectionsOwnerKeyRef = useRef<string | null>(null)
   const sectionsRef = useRef<DiffSection[]>([])
   const generationRef = useRef(0)
   // Why: per-section reload token, so a sibling's reload can't discard this section's in-flight load.
@@ -81,6 +84,7 @@ export function useCombinedDiffSectionLoadRegistry(
     requestSectionReloadRef,
     retrySectionRef,
     sectionLoadTokensRef,
+    sectionsOwnerKeyRef,
     sectionsRef,
     supersededLoadIndicesRef
   }

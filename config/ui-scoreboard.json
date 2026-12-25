@@ -1088,6 +1088,16 @@
       "artifacts": ["appearance-screenshots"]
     },
     {
+      "id": "combined-diff-unsaved-edits",
+      "sourceSha": "1acdc41057efc7e5e1754bdefaba3a238dd85628",
+      "runId": 51592483538,
+      "specs": [
+        "tests/e2e/combined-diff-unsaved-edits.spec.ts",
+        "tests/e2e/combined-diff-scroll-restore.spec.ts"
+      ],
+      "artifacts": ["appearance-screenshots"]
+    },
+    {
       "id": "ssh-first-connect-without-project-moves",
       "sourceSha": "e07c697c7308aa0fc5eabbb9a4d5362e54e888fb",
       "runId": 50985834871,

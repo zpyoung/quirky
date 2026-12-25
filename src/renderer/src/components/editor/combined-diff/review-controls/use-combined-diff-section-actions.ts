@@ -61,7 +61,7 @@ export function useCombinedDiffSectionActions({
   const openFile = useAppStore((s) => s.openFile)
   const openBranchDiff = useAppStore((s) => s.openBranchDiff)
   const openCommitDiff = useAppStore((s) => s.openCommitDiff)
-  const modifiedEditorsRef = useRef<Map<number, monacoEditor.IStandaloneCodeEditor>>(new Map())
+  const modifiedEditorsRef = useRef<Map<string, monacoEditor.IStandaloneCodeEditor>>(new Map())
 
   const openSection = useCallback(
     (index: number) => {
@@ -163,12 +163,11 @@ export function useCombinedDiffSectionActions({
   const runSectionSave = useCallback(
     async (sectionKey: string, mode?: 'overwrite') => {
       // Why by key: rows can be rebuilt while a save waits; a gone section is not saved.
-      const index = sectionsRef.current.findIndex((s) => s.key === sectionKey)
-      const section = sectionsRef.current[index]
+      const section = sectionsRef.current.find((s) => s.key === sectionKey)
       if (!section) {
         return
       }
-      const modifiedEditor = modifiedEditorsRef.current.get(index)
+      const modifiedEditor = modifiedEditorsRef.current.get(sectionKey)
       if (!modifiedEditor && !section.dirty) {
         return
       }

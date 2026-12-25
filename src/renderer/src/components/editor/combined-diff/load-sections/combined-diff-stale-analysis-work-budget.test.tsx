@@ -12,6 +12,7 @@ import { getLargeDiffRenderLimit } from '../../../../../../shared/large-diff-ren
 import type { DiffSection } from '../../diff-section-types'
 import type { CombinedDiffEntrySet } from '../resolve-changes/use-combined-diff-entry-set'
 import { useCombinedDiffViewRestore } from '../remember-view/use-combined-diff-view-restore'
+import { useUnsavedCombinedDiffSectionReader } from '../remember-view/use-unsaved-combined-diff-section-reader'
 import { clearCombinedDiffViewMemory } from '../remember-view/combined-diff-view-cache'
 import { useCombinedDiffSectionLoadRegistry } from './combined-diff-section-load-registry'
 import { useCombinedDiffSectionRetry } from './use-combined-diff-section-retry'
@@ -73,10 +74,16 @@ function useViewer(props: Viewer) {
   const [sectionHeights, setSectionHeights] = useState<Record<number, number>>({})
   const [generation, setGeneration] = useState(0)
   const registry = useCombinedDiffSectionLoadRegistry(sections)
+  const readUnsavedSections = useUnsavedCombinedDiffSectionReader({
+    file: props.file,
+    registry,
+    viewStateKey: props.viewStateKey
+  })
   const restore = useCombinedDiffViewRestore({
     entrySet: props.entrySet,
     file: props.file,
     gitStatusEntries: [],
+    readUnsavedSections,
     registry,
     setGeneration,
     setSectionHeights,
