@@ -178,6 +178,7 @@
   "ended": true,
   "undecided": 0,
   "undecidedClaims": 0,
+  "earlierComparisons": 0,
   "behavior": {
     "cohort": "scripted",
     "defects": {
@@ -185,7 +186,6 @@
       "later-fix": 1,
       "unknown": 0
     },
-    "earlierComparisons": 0,
     "erasedCases": 0,
     "records": {
       "comparer": "behavior-diff@2",

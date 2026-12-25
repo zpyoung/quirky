@@ -175,10 +175,16 @@ it('fixes the criteria with the first comparison on validation cases, and never 
 
   const first = fixture.approve(shortlist())
   const again = fixture.approve(shortlist())
+  // Approved first and run last, so its reviewers may have learned from the other one.
+  await runs.advance(again, () => true)
   expect(earlier(again)).toBe(0)
   await runs.advance(first, () => true)
-  expect(earlier(again)).toBe(1)
-  expect(earlier(first)).toBe(0)
+  expect([earlier(first), earlier(again)]).toEqual([1, 0])
+  // Reviews from before version 6 have no time.
+  fixture.db.db
+    .prepare('UPDATE reviewer_reviews SET ended_at = NULL WHERE review_id = ?')
+    .run(again)
+  expect(earlier(first)).toBe(1)
 
   expect(() => fixture.approve(shortlist({ minRecallGain: 0 }))).toThrow('shortlist_is_frozen')
   expect(() => fixture.approve(behaviorPlan([SUM], { purpose: 'qualification' }))).toThrow(
@@ -196,7 +202,8 @@ it('opens a database of version 5 with its reviews as they were, and adds record
   const stored = (store: ReviewStore) => [store.get(reviewId), store.reviews(reviewId)]
   const before = stored(fixture.store)
   fixture.db.db.exec(`DROP TABLE reviewer_records;
-    ALTER TABLE reviewer_reviews DROP COLUMN tokens_json; PRAGMA user_version = 5;`)
+    ALTER TABLE reviewer_reviews DROP COLUMN tokens_json;
+    ALTER TABLE reviewer_reviews DROP COLUMN ended_at; PRAGMA user_version = 5;`)
 
   const db = new EvaluationsDb(directory)
   cleanups.push(() => {

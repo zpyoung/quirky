@@ -124,6 +124,41 @@ it('replays the sample in any order to the same numbers, for every kind of case'
   })
 })
 
+it('replays a plan in the same project to the same report, and says that it isn’t the first', async () => {
+  const fixture = await open(BEHAVIOR_CASES)
+  const replay = async () => {
+    const reviewId = fixture.approve(behaviorSample())
+    await fixture.runs.advance(reviewId, () => true)
+    decideSample(fixture, reviewId)
+    return reviewId
+  }
+  const [first, second] = [await replay(), await replay()]
+  expect(fixture.results(second)).toEqual({ ...sampleResults, earlierComparisons: 1 })
+  expect(fixture.results(first)).toEqual(sampleResults)
+})
+
+it('replays repeats that found equally little in any order to the same numbers', async () => {
+  const cases = [smallCase('sum', 'defect', 3), smallCase('list', 'defect', 5)]
+  const runner = recorded(
+    cases.flatMap((item, index) =>
+      ['a', 'b'].flatMap((id) =>
+        [1, 2].map((repeat) => recording(item, id, index + repeat === 3 ? null : [], repeat))
+      )
+    )
+  )
+  for (const pick of [FIRST, LAST]) {
+    const fixture = await open(cases, { pick })
+    const reviewId = fixture.approve(behaviorPlan(cases, { runner, repeats: 2 }))
+    await fixture.runs.advance(reviewId, () => true)
+    for (const { all } of fixture.results(reviewId).arms) {
+      expect(all.recallByRepeat).toEqual({
+        lowest: { count: 0, of: 1 },
+        highest: { count: 0, of: 2 }
+      })
+    }
+  }
+})
+
 const finding = (line: number, observed: string): Finding => ({
   path: 'answer.js',
   line,

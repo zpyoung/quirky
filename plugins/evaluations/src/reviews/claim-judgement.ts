@@ -29,7 +29,7 @@ export type JudgedBehavior = {
   claims: JudgedClaim[]
   /** The records that weren't erased, by the digest of the inputs they are about. */
   records: ReadonlyMap<string, BehaviorEntry>
-  /** Experiments that already had reviews of these cases when this one was registered. */
+  /** Experiments that had reviews of these cases before this one ended. */
   earlierComparisons: number
 }
 

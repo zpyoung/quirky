@@ -430,6 +430,7 @@ UPDATE outcome_run_reads SET revision = 0;
   // Behaviour records quote a case's names, so they are sealed and erased like recordings.
   `
 ALTER TABLE reviewer_reviews ADD COLUMN tokens_json TEXT;
+ALTER TABLE reviewer_reviews ADD COLUMN ended_at INTEGER;
 CREATE TABLE reviewer_records (
   project_key TEXT NOT NULL,
   review_id TEXT NOT NULL,

@@ -71,7 +71,6 @@ export type BehaviorReport = {
   cohort: BehaviorPlan['cohort']
   /** Known defects by how they were confirmed, and those that a decision added as unknown. */
   defects: Record<DefectConfirmation, number>
-  earlierComparisons: number
   erasedCases: number
   records: {
     comparer: string
@@ -391,7 +390,6 @@ export function behaviorReport(
       'later-fix': defects('later-fix'),
       unknown: defects('unknown')
     },
-    earlierComparisons,
     erasedCases,
     records: recordTotals(settings.records, cases, records),
     arms: armRows,

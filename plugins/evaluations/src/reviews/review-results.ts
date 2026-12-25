@@ -19,6 +19,8 @@ export type ReviewResults = {
   undecided: number
   /** Only with behaviour records: claims that wait for a person, once the findings are decided. */
   undecidedClaims?: number
+  /** Beside the report, because it is about the project: replaying a plan adds one here only. */
+  earlierComparisons?: number
   /** Null while anything is undecided. */
   behavior?: BehaviorReport | null
 }
@@ -64,6 +66,7 @@ export function reviewResults(
     undecided,
     ...(behavior && {
       undecidedClaims: openClaims,
+      earlierComparisons: behavior.earlierComparisons,
       behavior:
         undecided + openClaims === 0
           ? behaviorReport(

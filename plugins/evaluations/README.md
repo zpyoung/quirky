@@ -495,6 +495,12 @@ The report then compares both reviewers over the same rounds: defects gained and
 time with preparation, tokens and cost, correct and wrong claims, and expected changes that nobody
 mentioned, also by category.
 
+Running the same recorded plan on the same cases again gives the same report, in any order. Only
+**Earlier comparisons of these cases** can differ. It isn't part of the report: it counts the other
+comparisons in this project that had finished a review of these cases before this one ended, so
+running a plan again adds one. For agents that were started on validation cases, one or more makes
+the outcome inconclusive.
+
 ### Behaviour records: initial report
 
 > **No reviewer was measured.** The first part measures the program that makes the records. The second

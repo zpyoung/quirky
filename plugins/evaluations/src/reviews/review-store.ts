@@ -51,7 +51,9 @@ const reviewRow = z.object({
   deadline_at: z.number().nullable(),
   duration_ms: z.number().nullable(),
   spend_json: z.string().nullable(),
-  tokens_json: z.string().nullable()
+  tokens_json: z.string().nullable(),
+  /** Null while it hasn't ended, and for one that ended before version 6. */
+  ended_at: z.number().nullable()
 })
 const inputSchema = z.strictObject({
   digest: z.string(),
@@ -349,7 +351,8 @@ export class ReviewStore {
         this.vault.seal(JSON.stringify(end.report), `${reviewId}/${position}/report`, isPublic),
       duration_ms: end.durationMs,
       spend_json: end.spend && JSON.stringify(end.spend),
-      tokens_json: end.tokens && JSON.stringify(end.tokens)
+      tokens_json: end.tokens && JSON.stringify(end.tokens),
+      ended_at: Date.now()
     })
   }
 

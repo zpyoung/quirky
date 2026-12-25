@@ -110,7 +110,8 @@ function repeatSpread(cases: Cases, completed: readonly ScoredReview[]) {
       )
     )
     .filter(({ of }) => of > 0)
-    .sort((a, b) => a.count / a.of - b.count / b.of)
+    // Repeats finish in a random order, so equal shares need an order of their own.
+    .sort((a, b) => a.count / a.of - b.count / b.of || a.of - b.of)
   const [lowest, highest] = [shares[0], shares.at(-1)]
   const repeated = [...cases.values()].flatMap(({ taskId, defects }) => {
     const seen = completed.filter((review) => review.taskId === taskId)

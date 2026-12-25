@@ -203,27 +203,28 @@ export class DatasetExperiments {
     })
   }
 
-  /** How many experiments registered before this one already have reviews of one of its cases. */
+  /**
+   * How many other experiments had a review of one of its cases end before its own last one did. What
+   * runs later can't change that, so the count of an experiment that has ended stays the same.
+   */
   earlierComparisons(experimentId: string): number {
     const row = this.cases.store.db
       .prepare(
-        `SELECT COUNT(DISTINCT earlier.experiment_id) AS count FROM dataset_experiments asked
-           JOIN dataset_experiment_cases chosen
-             ON chosen.project_key = asked.project_key
-             AND chosen.experiment_id = asked.experiment_id
+        `SELECT COUNT(DISTINCT used.experiment_id) AS count FROM dataset_experiment_cases chosen
            JOIN dataset_experiment_cases used
-             ON used.project_key = chosen.project_key AND used.case_key = chosen.case_key
-           JOIN dataset_experiments earlier
-             ON earlier.project_key = used.project_key
-             AND earlier.experiment_id = used.experiment_id
-             AND earlier.rowid < asked.rowid
-           WHERE asked.project_key = ? AND asked.experiment_id = ?
-             AND EXISTS (
-               SELECT 1 FROM reviewer_reviews review
-               WHERE review.project_key = used.project_key
-                 AND review.experiment_id = used.experiment_id
-                 AND review.task_id = used.task_id
-                 AND review.state IN ('completed', 'incomplete')
+             ON used.project_key = chosen.project_key
+             AND used.case_key = chosen.case_key
+             AND used.experiment_id <> chosen.experiment_id
+           JOIN reviewer_reviews review
+             ON review.project_key = used.project_key
+             AND review.experiment_id = used.experiment_id
+             AND review.task_id = used.task_id
+             AND review.state IN ('completed', 'incomplete')
+           WHERE chosen.project_key = ? AND chosen.experiment_id = ?
+             AND COALESCE(review.ended_at, 0) < (
+               SELECT MAX(own.ended_at) FROM reviewer_reviews own
+               WHERE own.project_key = chosen.project_key
+                 AND own.experiment_id = chosen.experiment_id
              )`
       )
       .get(this.cases.projectKey, experimentId)

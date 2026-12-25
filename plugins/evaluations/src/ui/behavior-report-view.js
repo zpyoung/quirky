@@ -290,7 +290,7 @@ function categoriesSection({ arms, categories }, context) {
   )
 }
 
-function coverageSection({ records, defects, earlierComparisons, erasedCases }, context) {
+function coverageSection({ records, defects, erasedCases }, context, earlierComparisons) {
   const { t } = context
   const { number, preparation } = figures(context)
   return el(
@@ -323,7 +323,7 @@ function coverageSection({ records, defects, earlierComparisons, erasedCases }, 
   )
 }
 
-function criteriaSection({ promotion, earlierComparisons }, context) {
+function criteriaSection({ promotion }, context, earlierComparisons) {
   const { t } = context
   const rules = criteria(context)
   const { outcome, reasons } = promotion
@@ -354,10 +354,10 @@ function criteriaSection({ promotion, earlierComparisons }, context) {
 }
 
 /** Everything that only a comparison with behaviour records reports. */
-export function behaviorResults({ behavior }, context) {
+export function behaviorResults({ behavior, earlierComparisons }, context) {
   return behavior === null
     ? el('p', {}, context.t('behavior.untilDecided'))
     : [sideBySide, claimsSection, categoriesSection, coverageSection, criteriaSection].map(
-        (section) => section(behavior, context)
+        (section) => section(behavior, context, earlierComparisons)
       )
 }

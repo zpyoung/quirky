@@ -328,7 +328,8 @@ it('reads runs again that version 4 had read, keeps what was said, and deletes i
   await before.sync()
   before.db.db.exec(`DROP TABLE verification_records; DROP TABLE verification_reads;
     DROP TABLE verification_statements; DROP TABLE reviewer_records;
-    ALTER TABLE reviewer_reviews DROP COLUMN tokens_json; PRAGMA user_version = 4;`)
+    ALTER TABLE reviewer_reviews DROP COLUMN tokens_json;
+    ALTER TABLE reviewer_reviews DROP COLUMN ended_at; PRAGMA user_version = 4;`)
   const after = before.restart()
   cleanups.unshift(() => after.close())
   expect(verify(after).attribution.objections).toEqual([])
