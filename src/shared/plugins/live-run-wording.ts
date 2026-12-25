@@ -64,7 +64,7 @@ const PENDING: Record<string, (t: Translate) => string> = {
     t('components.pluginTab.liveRun.pending.castFallback', 'Choose a replacement agent')
 }
 /** Newer Pipelines versions can wait for more reasons than this app has words for. */
-export function pendingReason(kind: string, t: Translate): string {
+function pendingReason(kind: string, t: Translate): string {
   return Object.hasOwn(PENDING, kind)
     ? PENDING[kind](t)
     : t('components.pluginTab.liveRun.pending.other', 'Waiting for a decision')
@@ -206,7 +206,7 @@ export function runHeadline(run: RunDeliveryView, t: Translate): string {
     .join('. ')
 }
 
-export type FollowingDescription = {
+type FollowingDescription = {
   notice: string | null
   /** Whether the held view may still be shown. */
   canShow: boolean

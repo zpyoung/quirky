@@ -1126,7 +1126,9 @@ gives access.
 
 `PairedResourceFollower` in `src/shared/plugins/paired-resource-follower.ts` is the client side. It
 reports `unsupported_host` for an older host and the reason when there is no stream, so the client can
-use the read path it had before.
+use the read path it had before. Call `pause` when nobody can see the view and `resume` when they
+can again: a paused follower has no stream, and the host decides whether the held view may continue.
+A view is `live` only while the host answers.
 
 #### Saving a reference
 
