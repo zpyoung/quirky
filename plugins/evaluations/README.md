@@ -403,7 +403,8 @@ uses it.
 With three reviewers or more, the results also compare each larger group with the one before it, such
 as two reviewers with three. A round counts only when everyone in the larger group finished it, so both
 see the same inputs. The table shows the defects found, false alarms and cost of each size, and then
-what the added reviewer found alone and what each of those defects cost. The result is
+what the added reviewer found alone and what each of those defects cost. **By task and risk** shows the
+same for each kind of work, with the added cost and time per round. The result is
 **inconclusive** below the same number of cases that a holdout needs (3 families, 5 faulty cases, 5
 clean controls), while findings are undecided, or when someone didn't finish. Two arms may use the same
 model, but every arm after the first still differs from it in the one named setting. This spend is
@@ -483,6 +484,24 @@ a candidate either. An attempt that ran out of time is.
 
 **Try the sample** adds a made-up experiment with a finished result. It is marked as simulated and
 never counts as evidence.
+
+### Trade-offs
+
+**Trade-offs**, in Experiments and in the results of one, compares every candidate that was tested on the
+same cases under the same rules. Often there is no single winner. The tolerances, limits, conditions and
+minimum evidence of the approved plan are the rules, so changing one starts another comparison and leaves
+the old one as it was. A metric with the role `observed` isn't compared.
+
+- **Choose as the candidate** names one, for validation cases only. It changes nothing that a pipeline
+  uses. When new results arrive, choose again.
+- Results of attempts that a person made are marked as recorded and never mixed with others. A candidate
+  chosen from them can't go into live use.
+- A result without a known cost never beats another on cost. Human effort isn't measured.
+- Erasing a case withdraws every comparison that used it. You can also withdraw a candidate, or everything
+  measured with a provider or model that changed. That needs a reason and can't be undone. Leave the text
+  of a case out of the reason, because erasing the case doesn't remove it.
+
+A paired phone or another computer sees only how many there are.
 
 ### The plan file
 
@@ -598,6 +617,8 @@ for attempts that a person makes. Tests use a scripted launcher.
 - `recorded-launcher.ts` and `hidden-test-scorer.ts` are the ports for attempts that a person makes.
   `attempt-folders.ts` saves its record before it opens a folder and the change before it deletes one.
   `experiment-steps.ts` goes on with each experiment, and stores its place, so it can stop anywhere.
+- `src/search/frontier-publishing.ts` adds a verdict to the trade-offs in the transaction that saves it.
+  `cohort-frontier.ts` compares and is pure, and `frontier-store.ts` keeps every earlier record.
 - `openExperiment` takes an operation ID. A repeat of the same request gets the same experiment, and a
   new ID always opens another one.
 - `advanceExperiment` takes one step: it asks about sent trials, starts what may start, and stores

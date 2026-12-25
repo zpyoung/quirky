@@ -93,6 +93,22 @@ it('goes from folders to a verdict with its reasons, and keeps the entered costs
   expect(records.openStates(projectKey, 'frontier')).toHaveLength(1)
 })
 
+it('still settles an experiment when the comparison it would join was damaged', async () => {
+  const fixture = await openRecordedFixture(['alpha', 'beta'])
+  const { records, projectKey } = fixture.store
+  const settled = async (name: string) => {
+    const id = fixture.approved({ candidates: [{ id: name, name, setup: name }] })
+    await makeAll(fixture, id, () => ({ answer: 1 }))
+    return finish(fixture, id)
+  }
+  await settled('first')
+  fixture.db.db.exec("DELETE FROM evaluation_documents WHERE kind = 'frontier'")
+  const logged = vi.spyOn(console, 'error').mockImplementation(() => {})
+  expect((await settled('second'))?.candidates).toHaveLength(1)
+  expect(records.openStates(projectKey, 'experiment')).toEqual([])
+  expect(logged.mock.calls.flat()).toContain('frontier_changed_in_store')
+})
+
 it('scores nothing while attempts are missing or a folder is open, unless the person won’t wait', async () => {
   const fixture = await openRecordedFixture()
   const { store, experiments, solve, take, approved, open, advance } = fixture
