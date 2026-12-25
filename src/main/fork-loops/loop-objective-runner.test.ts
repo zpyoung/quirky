@@ -259,6 +259,55 @@ describe('adaptive loops on the host', () => {
     expect(h.store.listObservations('loop-1')).toEqual([])
   })
 
+  it.each([
+    ['queue-item', 'wrap-up', 'in-flight', ['first', 'first', 'second']],
+    ['queue-item', 'measurement', 'in-flight', ['first', 'second']],
+    ['loop', 'wrap-up', 'in-flight', ['first', 'second']],
+    ['loop', 'measurement', 'done', ['second']]
+  ] as const)(
+    'with %s evidence, quitting during the %s leaves the item %s for the resumed loop',
+    async (evidenceScope, moment, itemState, resumedWith) => {
+      const config = adaptiveConfig(adaptive(complete, { evidenceScope }), {
+        promptSource: { kind: 'queue', repeatQueue: false }
+      })
+      const before = createHarness({ config, queue: ['first', 'second'], tree: () => 'same' })
+      if (moment === 'wrap-up') {
+        before.runtime.readTerminal.mockImplementation(async () => {
+          void before.driver.shutdown()
+          return { tail: [] }
+        })
+      } else {
+        before.tools.runCheck.mockImplementation(async () => {
+          void before.driver.shutdown()
+          return PASS
+        })
+      }
+      await before.run()
+      const queueStates = () => before.store.listQueue('loop-1').map(({ state }) => state)
+      expect(queueStates()).toEqual([itemState, 'pending'])
+
+      for (const { n, attempt, endedAt } of before.store.listIterations('loop-1')) {
+        if (endedAt === null) {
+          // what the service does with an open row when the app starts again
+          before.store.updateIteration('loop-1', n, attempt, {
+            endedAt: before.state.clock,
+            endReason: 'interrupted'
+          })
+        }
+      }
+      const after = createHarness({
+        config,
+        database: before.database,
+        tree: () => 'same',
+        checks: [FAIL, PASS, PASS]
+      })
+      await after.run()
+      expect(after.row().state).toBe('completed')
+      expect(after.prompts.map(({ prompt }) => prompt.split('\n').at(-1))).toEqual(resumedWith)
+      expect(queueStates()).toEqual(['done', 'done'])
+    }
+  )
+
   it('reproduces every stored decision after a restart, and measures a changed workspace again', async () => {
     let tree = 'one'
     const config = adaptiveConfig(adaptive(complete), { caps: { maxIterations: 2 } })

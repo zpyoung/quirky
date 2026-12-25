@@ -174,10 +174,13 @@ it, and checks what every attempt since the last settled iteration touched.
 **Test**: "pauses loops left running, closes their open iteration, and never auto-resumes" in
 [loop-service.test.ts](../../src/main/fork-loops/loop-service.test.ts), and "reproduces every stored decision
 after a restart" in
-[loop-objective-runner.test.ts](../../src/main/fork-loops/loop-objective-runner.test.ts). Quitting during a
-check leaves the queue item in flight, so the repeat works on the same item. **Test**: "repeats the same queue
-item after quitting during its check" in
-[loop-service.test.ts](../../src/main/fork-loops/loop-service.test.ts). While the host is running, a crashed
+[loop-objective-runner.test.ts](../../src/main/fork-loops/loop-objective-runner.test.ts). A queue item
+stays in flight until its iteration's end is saved, so quitting during the check repeats the same item. An
+adaptive item with its own evidence also stays in flight while it is measured, and is measured again after a
+resume. **Test**: "repeats the same queue item after quitting during its check" in
+[loop-service.test.ts](../../src/main/fork-loops/loop-service.test.ts), and "leaves the item %s for the
+resumed loop" in
+[loop-objective-runner.test.ts](../../src/main/fork-loops/loop-objective-runner.test.ts). While the host is running, a crashed
 iteration is retried once, and a send that fails after writing counts as a crash.
 
 ## What providers can do
