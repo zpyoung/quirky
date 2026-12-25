@@ -320,6 +320,109 @@ it('names the broken check when the owner is asked to accept the review as it is
   f.db.close()
 })
 
+describe.each([
+  ['optional', false],
+  ['required', true]
+])('the round cap of a last review that is %s', (_name, required) => {
+  /** Two reviewers in a row repeat one finding, so the card about the review is filed. */
+  const capReview = async (
+    unavailable: 'ask' | 'fail',
+    spoil: (f: Rechecks, runId: string) => Promise<void>
+  ) => {
+    const f = setupRechecks(WORKTREE, { unavailable })
+    const { definition, revision } = f.library.get(project, 'bug-fix')!
+    f.library.saveDefinition(project, {
+      definition: {
+        ...definition!,
+        stages: definition!.stages
+          .filter(({ id }) => id !== 'draft-pr')
+          .map((stage) => (stage.id === 'review' ? { ...stage, required } : stage))
+      },
+      expectedRevision: revision,
+      actor: 'owner'
+    })
+    const runId = await f.start()
+    f.moveTo(B)
+    await spoil(f, runId)
+    for (const reviewer of ['one', 'two']) {
+      await f.engine.recordReviewerVerdict(project, {
+        runId,
+        stageId: 'review',
+        bySessionId: `tool:${reviewer}`,
+        status: 'fail',
+        findingKeys: ['goal-is-wrong'],
+        summary: 'The goal is wrong.'
+      })
+    }
+    return { f, runId }
+  }
+
+  const failsUnderUncommittedFile = async (f: Rechecks, runId: string) => {
+    f.broken.add(B)
+    expect((await f.reviewAt(runId)).outcome).toBe('failed')
+    f.dirty.add('service')
+  }
+  const timesOut = async (f: Rechecks, runId: string) => {
+    f.runSnapshot.mockResolvedValueOnce({
+      ...ran(null),
+      timedOut: true,
+      headBefore: B,
+      headAfter: B
+    })
+    if ((await f.reviewAt(runId)).outcome === 'needs-approval') {
+      await f.answer(runId, 'review', 'send-back')
+    }
+  }
+  const FAILS = 'Fix no longer passes on service at bbbbbbbb. This affects HEIM-REQ-1.'
+  const UNKNOWN =
+    "Quirky can't confirm that Fix still passes on service at bbbbbbbb. This affects HEIM-REQ-1."
+
+  it.each([
+    ['fails under an uncommitted file', 'ask', failsUnderUncommittedFile, FAILS],
+    ['fails under an uncommitted file', 'fail', failsUnderUncommittedFile, FAILS],
+    ['timed out', 'ask', timesOut, UNKNOWN],
+    ['timed out', 'fail', timesOut, UNKNOWN]
+  ] as const)(
+    "names the required fix, and is the owner's, when its repeat %s (%s)",
+    async (_why, policy, spoil, text) => {
+      const { f, runId } = await capReview(policy, spoil)
+      expect(f.cards(runId).at(-1)).toMatchObject({ kind: 'round-cap', covers: ['fix'] })
+      expect(f.asked.mock.lastCall?.[1].floor).toBe('required-stage')
+      expect(f.lastBody().split(text)).toHaveLength(2)
+
+      await f.answer(runId, 'review', 'accept', 'liaison')
+      expect(f.read(runId)).toMatchObject({ status: 'running', currentStageId: 'review' })
+      f.db.close()
+    }
+  )
+
+  it.each([
+    ['fails under an uncommitted file', failsUnderUncommittedFile],
+    ['timed out', timesOut]
+  ])('completes the run once the owner accepts a repeat that %s', async (_why, spoil) => {
+    const { f, runId } = await capReview('ask', spoil)
+    await f.answer(runId, 'review', 'accept')
+    expect(f.read(runId).status).toBe('completed')
+    f.db.close()
+  })
+
+  it('names the known failure when the workstream lists no workspace any more', async () => {
+    const { f, runId } = await capReview('ask', async (rechecks, id) => {
+      await failsUnderUncommittedFile(rechecks, id)
+      const { get } = rechecks.scope
+      rechecks.scope.get = async (...args) => {
+        const fetched = await get(...args)
+        return fetched.found
+          ? { ...fetched, snapshot: { ...fetched.snapshot, members: [] } }
+          : fetched
+      }
+    })
+    expect(f.cards(runId).at(-1)).toMatchObject({ kind: 'round-cap', covers: ['fix'] })
+    expect(f.lastBody()).toContain(FAILS)
+    f.db.close()
+  })
+})
+
 describe('skipping an optional delivery', () => {
   const giveUpAt = async (unavailable: 'ask' | 'fail', spoil: (f: Rechecks) => void) => {
     const f = setupRechecks(WORKTREE, { unavailable })
@@ -428,6 +531,48 @@ describe('a result that comes back after things moved on', () => {
     expect(f.of(runId, 'recheck').map(({ outcome }) => outcome)).toEqual(['interrupted', 'passed'])
     f.db.close()
   })
+})
+
+it('says that a repeat could not confirm the fix when none are left, not that the work changed', async () => {
+  const f = setupRechecks(WORKTREE, { max: 1 })
+  const runId = await f.start()
+  f.moveTo(B)
+  f.runSnapshot.mockResolvedValueOnce({
+    ...ran(null),
+    timedOut: true,
+    headBefore: B,
+    headAfter: B
+  })
+  expect((await f.reviewAt(runId)).outcome).toBe('needs-approval')
+  await f.answer(runId, 'review', 'send-back')
+
+  expect((await f.advance(runId, 'review')).outcome).toBe('needs-approval')
+  expect(f.lastBody()).toContain(
+    "Quirky can't confirm that Fix still passes on service at bbbbbbbb. This affects HEIM-REQ-1. Its check has already run again 1 time."
+  )
+  expect(f.lastBody()).not.toContain('keeps changing')
+  f.db.close()
+})
+
+it('keeps an approval of the same commit when a file is left uncommitted after it was asked for', async () => {
+  const f = setupRechecks()
+  const { definition, revision } = f.library.get(project, 'bug-fix')!
+  f.library.saveDefinition(project, {
+    definition: {
+      ...definition!,
+      stages: definition!.stages.map((stage) =>
+        stage.id === 'review' ? { ...stage, handoffApproval: true } : stage
+      )
+    },
+    expectedRevision: revision,
+    actor: 'owner'
+  })
+  const runId = await f.start()
+  expect((await f.reviewAt(runId)).outcome).toBe('needs-approval')
+  f.dirty.add('service')
+  await f.answer(runId, 'review', 'approve')
+  expect(f.read(runId).currentStageId).toBe('draft-pr')
+  f.db.close()
 })
 
 describe('when the work keeps changing', () => {

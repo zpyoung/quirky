@@ -15,6 +15,7 @@ import type { GateExecutionPorts } from '../gates/gate-evaluator'
 import { observeMembers } from '../gates/observed-stage-gate'
 import type { PipelineRunRecord, StageDecisionRecord } from './run-state'
 import type { WorkstreamsScopePort } from './scope-port'
+import { PASSING_OPTIONS } from './skip-evaluator'
 import { stageApprovalBody } from './stage-approval-text'
 import { prepareStageFiling } from './stage-decision-filing'
 import { storeProofs } from './stage-proof'
@@ -39,7 +40,7 @@ export async function observeAnsweredInputs(
   if (
     !stage ||
     !asked ||
-    !['approve', 'accept', 'skip'].includes(event.optionId ?? '') ||
+    !PASSING_OPTIONS.includes(event.optionId ?? '') ||
     (!asked.inputs && requiredProofStages(run, stage).length === 0)
   ) {
     return UNREAD
@@ -107,14 +108,20 @@ export function applyAnsweredProof(
   }
   const assess = () => {
     const proofs = assessAcceptedProof(run, stage, members, reads)
-    // an unreadable workspace proves nothing, so it never voids an answer.
     const uncovered = proofs.filter(
-      (p) => p.change && (heads[p.memberKey] || p.reasons.includes('member_missing'))
+      (p) =>
+        p.change &&
+        (heads[p.memberKey] ||
+          p.reasons.includes('member_missing') ||
+          p.applicability === 'unavailable')
     )
     return { proofs, uncovered }
   }
   let { proofs, uncovered } = assess()
-  const refused = accepts && (moved.length > 0 || uncovered.length > 0)
+  // a workspace that can't be read or confirmed proves nothing, so it never voids an answer.
+  const refused =
+    accepts &&
+    (moved.length > 0 || uncovered.some(({ applicability }) => applicability !== 'unavailable'))
   if (refused) {
     // a refused answer covers nothing, so the replacement repeats everything it was asked about.
     decision.notApplied = true

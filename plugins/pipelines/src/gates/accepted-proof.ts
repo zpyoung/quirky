@@ -20,7 +20,7 @@ export type MemberObservations = ReadonlyMap<string, ExecutionSnapshotStateResul
 export type AcceptedProof = CheckApplicability & {
   stageId: string
   memberKey: string
-  /** Says what changed or what fails now, when nothing else covers the member. */
+  /** Says what changed, fails or can't be confirmed now, when nothing else covers the member. */
   change: string | null
   /** An owner's answer stands for it, whatever the check says. */
   covered: boolean
@@ -186,6 +186,26 @@ function changeText(
     : `The ${stage.name} result no longer matches ${member.label}.`
 }
 
+/** What a stage that repeats its check has to show for work it neither passed nor saw change. */
+function unprovenText(
+  run: PipelineRunRecord,
+  stage: PipelineStage,
+  memberKey: string,
+  { result, head, reasons }: ReturnType<typeof machineProof>,
+  now: string | undefined
+): string {
+  // an uncommitted file on top doesn't undo a failure at the commit itself.
+  const failed =
+    reasons.includes('status_failed') || (result?.outcome === 'failed' && !!now && head === now)
+  return brokenProofText(run, {
+    stageId: stage.id,
+    memberKey,
+    inputFingerprint: (failed ? result?.inputFingerprint : now) ?? null,
+    reason: failed ? 'check_failed' : 'proof_unconfirmed',
+    requirements: coveredCriteria(run.requirements, stage.id)
+  })
+}
+
 /** A folder has no commit to compare, so the owner's answer stands until its check runs again. */
 function answeredSince(
   approvals: ReturnType<typeof approvalsFor>,
@@ -262,13 +282,13 @@ export function assessAcceptedProof(
         ? [...machine.reasons, 'approval_input_changed']
         : machine.reasons
       const accepted = bound.at(-1)?.decision.inputs?.[memberKey] ?? machine.head
-      const failed = prior.recheck && reasons.includes('status_failed') ? machine.result : null
-      const requirements = coveredCriteria(run.requirements, prior.id)
-      const change = failed
-        ? brokenProofText(run, { ...failed, stageId: prior.id, requirements })
-        : applicability === 'stale'
-          ? changeText(prior, member, accepted, now, reasons)
-          : null
+      const change =
+        prior.recheck &&
+        (reasons.includes('status_failed') || !['applies', 'stale'].includes(applicability))
+          ? unprovenText(run, prior, memberKey, machine, now)
+          : applicability === 'stale'
+            ? changeText(prior, member, accepted, now, reasons)
+            : null
       return [
         {
           stageId: prior.id,

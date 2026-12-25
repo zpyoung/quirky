@@ -10,13 +10,13 @@ import type {
 } from './run-state'
 import type { PipelineRunStore } from './run-store'
 import type { WorkstreamsScopePort } from './scope-port'
-import { decisionOptionsFor } from './skip-evaluator'
+import { decisionOptionsFor, PASSING_OPTIONS } from './skip-evaluator'
 import { stageDecisionTitle } from './stage-approval-text'
 import { withdrawEscalation } from './stage-referee'
 
 type DecisionBinding = Pick<StageDecisionRecord, 'inputs' | 'covers' | 'gone' | 'ownerOnly'>
 
-/** Skipping leaves unproven what an earlier recheck found, so the card names it and is the owner's. */
+/** Passing the stage leaves unproven what an earlier recheck found, so the card names it and is the owner's. */
 function withBrokenProof(
   run: PipelineRunRecord,
   state: StageRunState,
@@ -24,7 +24,7 @@ function withBrokenProof(
   body: string,
   binding: DecisionBinding
 ): { body: string; binding: DecisionBinding } {
-  const broken = decisionOptionsFor(kind).some(({ id }) => id === 'skip')
+  const broken = decisionOptionsFor(kind).some(({ id }) => PASSING_OPTIONS.includes(id))
     ? unresolvedBrokenProof(run, state)
     : []
   if (broken.length === 0) {

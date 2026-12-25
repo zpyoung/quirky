@@ -55,6 +55,9 @@ export function findingsSignature(findingKeys: readonly string[]): string {
   return sha256Hex(JSON.stringify(normalized))
 }
 
+/** The answers that let a stage go on without its own proof. */
+export const PASSING_OPTIONS = ['approve', 'accept', 'skip']
+
 export function decisionOptionsFor(kind: StageDecisionKind): { id: string; label: string }[] {
   switch (kind) {
     case 'stage-approval':

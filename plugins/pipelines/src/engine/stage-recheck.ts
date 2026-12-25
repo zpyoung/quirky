@@ -388,7 +388,7 @@ export async function recheckAcceptedProof(
     const unconfirmed = (why: string) => {
       const text = `Quirky can't confirm that ${prior.name} still passes on ${member?.label ?? memberKey}, because ${why}.`
       if (policy.unavailable === 'ask') {
-        ask(proof.change && !head ? proof.change : text)
+        ask(proof.change && proof.applicability === 'stale' && !head ? proof.change : text)
       } else {
         fail({
           hostId: member?.hostId ?? 'local',
@@ -427,7 +427,7 @@ export async function recheckAcceptedProof(
     if (spent >= policy.max + (checked.extraRechecks ?? 0)) {
       found.isExhausted = true
       const again = `Its check has already run again ${spent} ${spent === 1 ? 'time' : 'times'}`
-      if (failed && proof.change) {
+      if (proof.change && proof.applicability !== 'stale') {
         found.asks.push({ stageId: prior.id, memberKey, change: `${proof.change} ${again}.` })
       } else {
         ask(
