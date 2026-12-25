@@ -28,6 +28,19 @@ describe('nativeChatComposerDraftLeftAfterSend', () => {
     expect(nativeChatComposerDraftLeftAfterSend({ text: 'abXd', images: [] }, SENT)).toBeNull()
   })
 
+  it.each([
+    ['nothing else', 'abcd\n\nback', 'back'],
+    ['text in front', '가abcd\n\nback', '가\n\nback'],
+    ['text on both sides', '가abcd\n\nback more', '가\n\nback more'],
+    ['an edit of the returned text', 'abcd\n\nbaXck', '\n\nbaXck']
+  ])('keeps text returned since the send, with %s added', (_added, text, left) => {
+    const sent = { text: 'abcd ', images: [] }
+    expect(nativeChatComposerDraftLeftAfterSend({ text, images: [] }, sent, ['back'])).toEqual({
+      text: left,
+      images: []
+    })
+  })
+
   it('keeps the whole text when only images were sent', () => {
     expect(
       nativeChatComposerDraftLeftAfterSend(
