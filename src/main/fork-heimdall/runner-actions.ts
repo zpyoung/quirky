@@ -5,7 +5,6 @@ import type { KernelAction, LeaseGuard } from '../../shared/fork-heimdall/kind-c
 import {
   getInFlightAttempts,
   getLatestAttempts,
-  getLatestEscalations,
   getUnresolvedAttempts
 } from '../../shared/fork-heimdall/ledger-queries'
 import type {
@@ -242,22 +241,6 @@ export class WatcherRunnerActions {
       }
     }
     await this.attemptRecovery.recover(runner, snapshot, ledger)
-  }
-
-  acknowledgePark(watcherId: string): void {
-    const open = getLatestEscalations(this.dependencies.ledgerStore.read(watcherId))
-      .toReversed()
-      .find((entry) => entry.status === 'open' && entry.escalationKind.startsWith('park-'))
-    if (!open) {
-      return
-    }
-    this.dependencies.ledgerStore.append(watcherId, {
-      ...open,
-      eventId: this.dependencies.createId(),
-      atMs: this.dependencies.now(),
-      status: 'acknowledged',
-      foldCount: open.foldCount + 1
-    })
   }
 
   settleAbsentDispatches(runner: WatcherRunner, attempts: readonly AttemptEntry[]): void {

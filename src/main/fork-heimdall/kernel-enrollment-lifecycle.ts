@@ -26,7 +26,7 @@ export type KernelEnrollmentLifecycleDependencies = {
   owns(enrollment: EnrollmentRecord): boolean
   restore(enrollment: WatcherEnrollment, kind: RegisteredWatcherKind): WatcherRunner
   runner(watcherId: string): WatcherRunner | null
-  acknowledgePark(watcherId: string): void
+  appendResumeTransitions(watcherId: string): void
   entry(enrollment: WatcherEnrollment): WatcherListEntry
   schedule(runner: WatcherRunner): void
   publish(): void
@@ -193,12 +193,14 @@ async function enrollAuthorizedWatcher(
         kindPayload: authorized.kindPayload,
         owner: authorized.owner
       },
-      startsNewBudgetGeneration
-        ? () => dependencies.appendBudgetGeneration(existing.watcherId)
-        : undefined
+      () => {
+        if (startsNewBudgetGeneration) {
+          dependencies.appendBudgetGeneration(existing.watcherId)
+        }
+        dependencies.appendResumeTransitions(existing.watcherId)
+      }
     )
     undo.markPersisted()
-    dependencies.acknowledgePark(rearmed.watcherId)
     let runner = dependencies.runner(rearmed.watcherId)
     if (!runner) {
       runner = dependencies.restore(rearmed, kind)
