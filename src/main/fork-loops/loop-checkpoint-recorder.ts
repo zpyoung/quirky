@@ -3,7 +3,6 @@ import type { ObjectiveExplanation } from '../../shared/fork-loops/adaptive-obse
 import type { DecideNextInput, LoopAction } from '../../shared/fork-loops/loop-decision-rules'
 import type { LoopAttempt } from '../../shared/fork-loops/loop-checkpoint'
 import { recoveryVerdict } from '../../shared/fork-loops/loop-checkpoint-judgement'
-import type { IterationEndReason } from '../../shared/fork-loops/loop-types'
 import type { LoopCheckpoints } from './loop-checkpoints'
 import type { LoopCheckpointStore, StoredCheckpoint, WorkspaceState } from './loop-checkpoint-store'
 import type { LoopRestores } from './loop-restores'
@@ -30,7 +29,11 @@ export type LoopCheckpointRecording = {
   writers: LoopWorkspaceWriters
 }
 
-export type IterationEnd = { endReason: IterationEndReason; treeAfter: string | null }
+export type IterationEnd = {
+  /** False when the agent may still be at work: an unconfirmed send, or an interrupt that failed. */
+  agentDone: boolean
+  treeAfter: string | null
+}
 
 type OpenStep = { seq: number; n: number; attempt: number; others: string[] }
 
@@ -93,12 +96,11 @@ export class LoopCheckpointRecorder {
 
   async iterationEnded(
     ctx: IterationContext,
-    { endReason, treeAfter }: IterationEnd
+    { agentDone, treeAfter }: IterationEnd
   ): Promise<void> {
     const step = this.stepOf(ctx)
     const workspace = ctx.targets?.workspace
-    // after an unconfirmed send the agent may still be at work, so its step stays unfinished
-    if (!step || !workspace || endReason === 'interrupted') {
+    if (!step || !workspace || !agentDone) {
       return
     }
     this.step = null

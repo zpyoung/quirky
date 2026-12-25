@@ -124,8 +124,11 @@ export async function endIteration(
     endedAt,
     errors: [failure ?? gathered?.error ?? ctx.error, interruptError]
   })
+  const { ptyId } = ctx.loop
+  const hasExited = (): boolean =>
+    ptyId !== null && deps.runtime.getPtyLivenessVerdict?.(ptyId)?.status === 'exited'
   const pending = host.objective.iterationEnded(ctx, {
-    endReason,
+    agentDone: endReason !== 'interrupted' && (interruptError === null || hasExited()),
     treeAfter: evidence.treeAfter,
     lastAssistantMessage:
       settlement.kind === 'settled' ? settlement.lastAssistantMessage : undefined

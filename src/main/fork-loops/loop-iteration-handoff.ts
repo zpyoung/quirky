@@ -262,9 +262,16 @@ export class LoopIterationHandoff {
     }
   }
 
+  /** How the pane's session started, unless a later attempt, maybe one without a policy, used it. */
   private paneRecord(): LoopHandoffRecord | undefined {
     const { paneKey } = this.ctx.loop
-    return this.records.findLast((entry) => entry.paneKey === paneKey)
+    const record = this.records.findLast((entry) => entry.paneKey === paneKey)
+    const last = this.prompted.at(-1)
+    return record &&
+      last &&
+      (last.n > record.n || (last.n === record.n && last.attempt > record.attempt))
+      ? undefined
+      : record
   }
 
   /** An attempt crashed before this pane took its prompt, so the next one there would too. */
@@ -278,13 +285,9 @@ export class LoopIterationHandoff {
   }
 
   private isUnused(last: StoredIteration | undefined): boolean {
-    const record = this.paneRecord()
-    const isLatest =
-      record &&
-      (!last || record.n > last.n || (record.n === last.n && record.attempt > last.attempt))
     return (
       !this.session.used &&
-      (this.session.untouched || !last || (isLatest === true && record.state === 'launched'))
+      (this.session.untouched || !last || this.paneRecord()?.state === 'launched')
     )
   }
 

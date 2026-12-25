@@ -177,8 +177,9 @@ again. A wait that no longer matches closes with its job cancelled and no wake, 
 A wake repeated after a crash is checked again too. Save a checkpoint before you edit files, commit or
 push, or your own change closes the wait and cancels the job.
 
-If a new version of your plugin drops `checks@1`, the host stops reading runs for it. A wake with a result
-already read is still checked and delivered, and any other wait closes when its budget ends.
+If a new version of your plugin drops `checks@1`, the host stops reading runs for it. A wake that is
+already queued is still checked and delivered, and so is a result read in the last 5 minutes. Any other wait
+closes when its budget ends.
 
 If your task needs to hear about a wait that closes, enqueue your own job for `expiresAt` and read
 the status there. A provider outage closes nothing: the wait stays open with the reason

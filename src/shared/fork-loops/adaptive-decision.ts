@@ -77,10 +77,8 @@ function budgetAction(input: DecideNextInput, assessment: ObjectiveAssessment): 
 
 /** A worker that never settled was never diffed, so what it touched cannot be accepted yet. */
 export function hasUncheckedAttempt({ loop, history }: DecideNextInput): boolean {
-  const last = history.at(-1)
-  return (
-    (loop.protectedPaths?.length ?? 0) > 0 && last !== undefined && last.endReason !== 'settled'
-  )
+  const unsettled = history.slice(history.findLastIndex((row) => row.endReason === 'settled') + 1)
+  return (loop.protectedPaths?.length ?? 0) > 0 && unsettled.some(({ unsent }) => !unsent)
 }
 
 /** Items finished before the queue's evidence was theirs, which nothing has proven. */
