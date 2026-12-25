@@ -284,4 +284,19 @@ describe('repeating a race with another order of work', () => {
     expect(host.applied()).toHaveLength(1)
     expect(world.workspace.read('score.txt')).toBe('60\n')
   })
+
+  it('says so when working one after another did better, and still applies nothing', async () => {
+    const world = worldOf({ scripts: [scores(80), scores(90)] })
+    const host = connect(world)
+    const first = await host.race()
+    world.scripts[1] = scores(50)
+    const { id } = await host.start({ compareWith: first.id, waves: 2, purpose: 'compare' })
+    expect((await host.drive(id)).state).toBe('compared')
+    expect(host.races.views(LOOP, 1)[0]?.modes).toEqual({
+      verdict: 'sequential-better',
+      metrics: ['metric']
+    })
+    expect(host.applied()).toHaveLength(1)
+    expect(world.workspace.read('score.txt')).toBe('80\n')
+  })
 })
