@@ -2,7 +2,7 @@
   "version": 1,
   "id": "quirky-core-plugins",
   "revision": 2,
-  "sourceRevision": "8cf90301240853f628c138a7a6fcd787b98a7b20",
+  "sourceRevision": "1611c6fdac523b8e37e667850f89f157122b7161",
   "scope": {
     "project": "zpyoung/quirky",
     "member": {
@@ -268,7 +268,7 @@
           {
             "path": "plugins/pipelines/src/engine/stage-advance.ts",
             "declares": ["advanceCurrentStage"],
-            "digest": "bc9f01be8e555ff695a0391014ff97e5c968c9475bd10d47e07a02ef6d0d4469"
+            "digest": "daae391c774ff07953a4cd4d61da2745edfa209fbd82550ad7da6262cf0b8263"
           },
           {
             "path": "plugins/pipelines/src/engine/stage-transitions.ts",
@@ -277,7 +277,7 @@
               "applySettledDecisionToRun",
               "commitGateEvaluation"
             ],
-            "digest": "d218db7bf885f195cfb2ff3be9a6d0982b1d71ba02ba5c79e8511aaed025db17"
+            "digest": "3b5d3c53d158b084742aa8528dd6aad64ad92a2c98f7e8728756e5dd2108d418"
           }
         ],
         "provider": {
