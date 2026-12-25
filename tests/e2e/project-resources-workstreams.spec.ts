@@ -137,6 +137,14 @@ async function linkReport(frame: FrameLocator, name: string, purpose: string, no
   await expect(frame.locator('#feedback')).toHaveText('Link saved.')
 }
 
+/** Searches the resources of one Workstream, which leaves the search open. */
+async function searchWorkstream(frame: FrameLocator, name: string, query: string, found: string) {
+  await frame.getByLabel('Where to search').selectOption('workstream')
+  await frame.getByLabel('Workstream to search').selectOption({ label: name })
+  await frame.locator('#query').fill(query)
+  await expect(frame.locator('#feedback')).toHaveText(found)
+}
+
 const workstreamsFrame = (page: Page) => page.frameLocator('iframe[title="Workstreams"]')
 const section = (frame: FrameLocator) =>
   frame.getByRole('region', { name: 'Resources', exact: true })
@@ -210,6 +218,14 @@ async function linkBothAndRemoveOne(testInfo: TestInfo, base: string, repository
     await section(panel).scrollIntoViewIfNeeded()
     await capturePanel(page, panel, 'workstreams-linked-resources')
 
+    frame = await openResources(page)
+    await press(frame, 'Refresh')
+    await settled(frame)
+    await searchWorkstream(frame, costs, 'july baseline', '1 of 1 results')
+    await searchWorkstream(frame, cutover, 'july baseline', '0 of 0 results')
+    await frame.locator('#query').fill('')
+
+    panel = await openWorkstreams(page)
     await showWorkstream(panel, cutover)
     await expect(linkedIn(panel)).toContainText('Step four')
     await expect(linkedIn(panel)).not.toContainText('Page two')
@@ -241,16 +257,14 @@ async function linkBothAndRemoveOne(testInfo: TestInfo, base: string, repository
     frame = await openResources(page)
     await showScope(frame, project)
     await expect(frame.locator('[data-links]')).toHaveText(`Linked to ${costs}`)
-    await frame.getByLabel('Where to search').selectOption('workstream')
-    const which = frame.getByLabel('Workstream to search')
-    await which.selectOption({ label: costs })
-    await frame.locator('#query').fill('july baseline')
+    await searchWorkstream(frame, costs, 'july baseline', '1 of 1 results')
     await expect(frame.locator('#results > li')).toHaveCount(1)
     await expect(frame.locator('#results > li')).toContainText(`Linked to ${costs}`)
     await capturePanel(page, frame, 'project-resources-search-workstream')
-    await which.selectOption({ label: cutover })
-    await expect(frame.locator('#feedback')).toHaveText('0 of 0 results')
-    await which.selectOption({ label: costs })
+    // Nothing is linked to the other Workstream any more, so there is nothing in it to search.
+    await expect(frame.getByLabel('Workstream to search').locator('option')).toHaveText([costs])
+    await searchWorkstream(frame, costs, 'rollback plan', '0 of 0 results')
+    await searchWorkstream(frame, costs, 'july baseline', '1 of 1 results')
     await press(frame, costs)
     panel = workstreamsFrame(page)
     await expect(panel.locator('.ws-detail')).toContainText(`${costs} (r`, { timeout: 30_000 })
