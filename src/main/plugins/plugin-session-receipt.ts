@@ -34,6 +34,7 @@ function promptOf(launch: AgentLaunchResult | null): StartedReceipt['prompt'] {
 /** Says what became of a plugin's launch, from what this host recorded. Never launches or resumes. */
 export class PluginSessionReceipts implements SessionReceipts {
   private readonly stops: ReturnType<typeof operationFile<PluginOperation>>
+  private readonly terminalIds: ReturnType<typeof operationFile<string>>
   private readonly inFlight = new Map<string, number>()
 
   constructor(
@@ -42,6 +43,10 @@ export class PluginSessionReceipts implements SessionReceipts {
     private readonly host: PluginSessionRuntime
   ) {
     this.stops = operationFile(join(profileDirectory, 'plugin-session-stops.json'), stopRow)
+    this.terminalIds = operationFile(
+      join(profileDirectory, 'plugin-session-terminal-ids.json'),
+      z.string()
+    )
   }
 
   /** Covers more than the launch: an agent whose plugin lost access is stopped after it. */
@@ -108,7 +113,7 @@ export class PluginSessionReceipts implements SessionReceipts {
     return {
       ...row,
       session: {
-        ...(await this.sessionOf(outcome.launch)),
+        ...(await this.sessionOf(row, outcome.launch)),
         startedAt: new Date(outcome.recordedAt).toISOString(),
         handle: placed.handle,
         paneKey: placed.kind === 'terminal' ? (placed.paneKey ?? null) : null
@@ -138,7 +143,7 @@ export class PluginSessionReceipts implements SessionReceipts {
     if (outcome.status === 'started') {
       return {
         state: 'started',
-        ...(await this.sessionOf(outcome.launch)),
+        ...(await this.sessionOf(row, outcome.launch)),
         startedAt: new Date(outcome.recordedAt).toISOString(),
         prompt: promptOf(launch)
       }
@@ -146,10 +151,19 @@ export class PluginSessionReceipts implements SessionReceipts {
     return { state: outcome.status === 'failed' ? 'missing' : 'unknown' }
   }
 
+  /**
+   * Fixed by the first answer. A terminal's own ID can show up later and goes when it closes, and a
+   * plugin may have saved either.
+   */
+  terminalSessionId(launchId: string, sessionId: string): Promise<string> {
+    return this.terminalIds.setOnce(launchId, sessionId)
+  }
+
   /** The session as `sessions.launch` would have named it, for a launch whose reply was lost. */
-  private async sessionOf({
-    outcome
-  }: AgentLaunchResult): Promise<Pick<StartedReceipt, 'sessionId' | 'surface' | 'agent'>> {
+  private async sessionOf(
+    { launchId }: LaunchRow,
+    { outcome }: AgentLaunchResult
+  ): Promise<Pick<StartedReceipt, 'sessionId' | 'surface' | 'agent'>> {
     if (outcome.kind === 'structured') {
       const chats = await this.host.chats().catch(() => [])
       const agent = chats.find((chat) => chat.sessionId === outcome.sessionId)?.agent ?? null
@@ -159,7 +173,7 @@ export class PluginSessionReceipts implements SessionReceipts {
     const { handle, paneKey = null } = outcome
     const terminal = launchedTerminal(this.host, { sessionId: handle, handle, paneKey }, terminals)
     return {
-      sessionId: terminal?.quirkySessionId ?? outcome.handle,
+      sessionId: await this.terminalSessionId(launchId, terminal?.quirkySessionId ?? handle),
       surface: 'terminal',
       agent: terminal?.agentIdentity ?? null
     }

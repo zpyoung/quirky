@@ -248,8 +248,10 @@ export function sessionsOwner(
     if (outcome.kind === 'terminal') {
       // The agent already runs, so a failed listing only costs the stabler id.
       const terminals = await readTerminals(host).catch(() => [])
-      sessionId =
+      sessionId = await receipts.terminalSessionId(
+        row.launchId,
         terminals.find((t) => t.handle === outcome.handle)?.quirkySessionId ?? outcome.handle
+      )
     }
     const session: StartedSession = {
       sessionId,
