@@ -19,6 +19,7 @@ import { ruleCommands } from './workflows/workflow-command-definitions'
 import { runCommands } from './workflows/workflow-command-runs'
 import { IssueWorkflowEngine } from './workflows/workflow-engine'
 import { pendingStarts, runWorkCommand } from './work-intents'
+import { withPairedWorktreeIds, withRecordedWorktreeIds } from './paired-worktree-ids'
 import { installExchange, readExchange } from './issue-exchange'
 import { proposeChange, review } from './issue-approvals'
 import { definePlugin, type Context } from '@quirky/plugin-sdk'
@@ -89,9 +90,9 @@ const starts = ['start.plan', 'start.approve', 'start.cancel', 'pipeline.list']
 const reads = ['lookup', 'search', 'changes', 'capture']
 const requests = ['propose', 'outcome', 'link', 'reserve', 'commit', 'release']
 const reviews = ['approval.list', 'approval.decide']
-async function invoke(context: Context, id: string, input: unknown, tool = false) {
+async function invoke(context: Context, id: string, asked: unknown, tool = false) {
   if (id === 'automation.tick') {
-    return automationJob(context, input, () => disposed)
+    return automationJob(context, asked, () => disposed)
   }
   const method = id.startsWith('export.') ? id.slice('export.'.length) : null
   const caller = context.invocation
@@ -138,6 +139,10 @@ async function invoke(context: Context, id: string, input: unknown, tool = false
   )
   try {
     installExchange(store.connection())
+    const input =
+      caller.kind === 'paired-device'
+        ? withRecordedWorktreeIds(store.connection(), [...approved], asked)
+        : asked
     if (method) {
       const key = caller.projectKeys[0]
       if (!key || !approved.has(key) || !caller.authority) {
@@ -292,6 +297,12 @@ async function invoke(context: Context, id: string, input: unknown, tool = false
   }
 }
 
+/** Runs what a panel or a tool asks. */
+async function invokeAsTool(context: Context, id: string, input: unknown) {
+  const answer = await invoke(context, id, input, true)
+  return context.invocation?.kind === 'paired-device' ? withPairedWorktreeIds(answer) : answer
+}
+
 export default definePlugin({
   prepare(registry) {
     registry.on(
@@ -310,10 +321,10 @@ export default definePlugin({
     registry.command('panel.projects', panelProjects)
     registry.command('panel.badge', panelBadge)
     registry.command('panel.action', (context, input) =>
-      panelAction(context, input, (id, args) => invoke(context, id, args, true))
+      panelAction(context, input, (id, args) => invokeAsTool(context, id, args))
     )
     registry.command('tools', async (context, input) =>
-      runTool(context.invocation, input, (id, args) => invoke(context, id, args, true))
+      runTool(context.invocation, input, (id, args) => invokeAsTool(context, id, args))
     )
     for (const id of [
       'automation.tick',

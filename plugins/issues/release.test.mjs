@@ -165,7 +165,10 @@ test('packed setup and worker run independently across invocations and reloads',
   await assert.rejects(badge(phone), /scope_denied/)
   await assert.rejects(badge(agent), /scope_denied/)
   await assert.rejects(badge(context, 'folder:f'), /scope_denied/)
-  assert.equal((await invoke('panel.projects', phone, {})).projects[0].workspaces[0], 'worktree:t1')
+  const workspacesFor = async (from) =>
+    (await invoke('panel.projects', from, {})).projects[0].workspaces
+  assert.deepEqual(await workspacesFor(context), ['worktree:t1'])
+  assert.deepEqual(await workspacesFor(phone), [])
   assert.equal((await panel('inbox', { text: 'stale', kind: ['bug'] })).value.items[0].id, 'QRK-1')
   assert.equal((await panel('inbox', { text: 'stale', priority: ['high'] })).value.items.length, 0)
   assert.equal((await panel('show', { id: 'QRK-1' })).value.issue.id, 'QRK-1')

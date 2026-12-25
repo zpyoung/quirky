@@ -162,6 +162,10 @@ In a finished debate, choose **Save as decision** and confirm the plugin and
 project shown above the review. A phone also needs an explicit device grant.
 Without an approved destination the debate stays readable and has no export action.
 
+A worktree ID ends in a path on the host. In every answer to a paired device it keeps only the
+repository and the folder name, and `link` takes that ID back. Issue text is shown as written, because
+the device can edit it.
+
 ## Avatar reads and actions
 
 On the owning host select one project with `QUIRKY_PLUGIN_PROJECT_ID` and include
