@@ -438,6 +438,7 @@
             "check": "Exécution d’une vérification",
             "retry": "Nouvel essai",
             "reset": "Redémarrage à neuf",
+            "nested": "Travail dans un autre agent",
             "other": "Autre travail"
           },
           "operation": "{{kind}}, itération {{n}}",
@@ -485,7 +486,17 @@
             "timeReserveTooLarge": "Le temps réservé aux vérifications finales doit être inférieur au plafond de temps, sinon aucun travail ne pourrait démarrer",
             "timeReserveBelowChecks": "Avec une limite de temps obligatoire, le temps réservé aux vérifications finales doit couvrir les délais de toutes les vérifications"
           },
-          "scope": "Compte les sessions, les vérifications et les appels de modèle de la boucle, pas le travail qu’un agent lance ailleurs, comme des pipelines, d’autres terminaux ou des sous-agents Codex."
+          "scope": "Compte les sessions, les vérifications et les appels de modèle de la boucle, pas le travail qu’un agent lance ailleurs, comme des pipelines, d’autres terminaux ou des sous-agents Codex.",
+          "nested": {
+            "scope": "Compte aussi les agents que les agents de cette boucle lancent via Quirky, comme les étapes de pipelines et les chats Pi-Bolt. Ne compte pas les sous-agents Codex ou Pi, ni les programmes qu’un agent lance lui-même. Une limite de temps ne couvre que les tours de la boucle elle-même.",
+            "stage": "Étape de pipeline, {{agent}}",
+            "chat": "Chat {{agent}}",
+            "terminal": "{{agent}} dans un terminal",
+            "working_one": "1 agent lancé par cette boucle travaille encore. Son coût actuel est un minimum.",
+            "working_other": "{{count}} agents lancés par cette boucle travaillent encore. Leur coût actuel est un minimum.",
+            "unverified_one": "1 agent lancé par cette boucle est peut-être encore en cours d’exécution. Quirky n’a pas pu le vérifier.",
+            "unverified_other": "{{count}} agents lancés par cette boucle sont peut-être encore en cours d’exécution. Quirky n’a pas pu le vérifier."
+          }
         },
         "measure": {
           "confirmed": "Confirmé",

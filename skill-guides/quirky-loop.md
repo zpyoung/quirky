@@ -371,8 +371,11 @@ pauses after 3 consecutive iterations with no git change and identical check out
 after each iteration. `--ask-before-next` pauses after every iteration until you resume.
 `--resume-at-reset` resumes automatically when a usage limit resets.
 
-The budget counts the loop's own sessions, its checks and its model calls. It doesn't count work that
-an agent starts elsewhere, such as Pipelines, other terminals or Codex subagents.
+The budget of a loop with a goal counts its own sessions, checks and model calls, and the agents that
+its agents start through Quirky, such as pipeline stages, Pi-Bolt chats and workers. Once the loop has
+ended, is paused or has used up its `--max-cost`, no such agent starts. `stop --now` stops them too. With
+`--max-cost`, the loop waits for them before its next iteration. It doesn't count Codex or Pi subagents,
+or programs an agent starts itself, and `--max-minutes` covers the loop's own turns only.
 
 ### Show the worker what it changed
 

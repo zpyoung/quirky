@@ -154,6 +154,26 @@ describe('quirky loop budget', () => {
     ).toBeNull()
   })
 
+  it('names the agents the loop pays for, and what it does not count', async () => {
+    const operationId = 'loop:loop-1:i2:a0:worker:r0'
+    respond({
+      ...BUDGET,
+      operations: BUDGET.operations.map((operation) => ({ ...operation, kind: 'nested-run' })),
+      nestedWork: {
+        working: 1,
+        unverified: 0,
+        agents: { [operationId]: { agent: 'claude', startedAs: 'pipeline-stage' } }
+      }
+    })
+    const text = await run('loop budget', [])
+    expect(text).toContain('1 agent this loop started is still working')
+    expect(text).toContain("A time limit covers the loop's own turns only.")
+    expect(text).toContain('work in another agent  uncertain  cost unknown  pipeline stage: Claude')
+
+    respond(BUDGET)
+    expect(await run('loop budget', [])).not.toContain('this loop')
+  })
+
   it('refuses a host that cannot answer instead of showing nothing', async () => {
     callMock.mockResolvedValue({ id: 'rpc-1', ok: true, result: { capabilities: [] } })
     await expect(run('loop budget', [])).rejects.toMatchObject({ code: 'incompatible_runtime' })

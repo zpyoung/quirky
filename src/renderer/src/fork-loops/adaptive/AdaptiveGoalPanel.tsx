@@ -69,6 +69,7 @@ export function AdaptiveGoalPanel({
       {loop.budget ? (
         <LoopBudgetPanel
           loopId={loop.id}
+          loopState={loop.state}
           budget={loop.budget}
           caps={loop.config.caps}
           host={host}

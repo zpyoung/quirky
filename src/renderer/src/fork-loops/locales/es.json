@@ -438,6 +438,7 @@
             "check": "Ejecución de una comprobación",
             "retry": "Reintento",
             "reset": "Reinicio desde cero",
+            "nested": "Trabajo en otro agente",
             "other": "Otro trabajo"
           },
           "operation": "{{kind}}, iteración {{n}}",
@@ -485,7 +486,17 @@
             "timeReserveTooLarge": "El tiempo reservado para las comprobaciones finales debe ser menor que el límite de tiempo; si no, no podría empezar ningún trabajo",
             "timeReserveBelowChecks": "Con un límite de tiempo obligatorio, el tiempo reservado para las comprobaciones finales debe cubrir el tiempo límite de todas las comprobaciones"
           },
-          "scope": "Cuenta las sesiones, comprobaciones y llamadas a modelos del propio bucle, no el trabajo que un agente inicia en otro sitio, como pipelines, otras terminales o subagentes de Codex."
+          "scope": "Cuenta las sesiones, comprobaciones y llamadas a modelos del propio bucle, no el trabajo que un agente inicia en otro sitio, como pipelines, otras terminales o subagentes de Codex.",
+          "nested": {
+            "scope": "También cuenta los agentes que los agentes de este bucle inician mediante Quirky, como etapas de pipelines y chats de Pi-Bolt. No cuenta los subagentes de Codex o Pi ni los programas que un agente inicia por su cuenta. Un límite de tiempo solo cubre los turnos del propio bucle.",
+            "stage": "Etapa de pipeline, {{agent}}",
+            "chat": "Chat de {{agent}}",
+            "terminal": "{{agent}} en una terminal",
+            "working_one": "1 agente que inició este bucle sigue trabajando. Su coste hasta ahora es un mínimo.",
+            "working_other": "{{count}} agentes que inició este bucle siguen trabajando. Su coste hasta ahora es un mínimo.",
+            "unverified_one": "Es posible que 1 agente que inició este bucle siga en ejecución. Quirky no pudo comprobarlo.",
+            "unverified_other": "Es posible que {{count}} agentes que inició este bucle sigan en ejecución. Quirky no pudo comprobarlo."
+          }
         },
         "measure": {
           "confirmed": "Confirmado",

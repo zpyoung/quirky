@@ -448,15 +448,33 @@ neither.
   after a pause the owner made, resume it or record an effect. It may resume after a crash, a restart,
   a usage limit or a failed measurement, because that only tries the same step again under the same limits.
   A pause or stop someone asked for is stored first, so it still counts when a restart or a lost send ends the turn.
-  This is not a security boundary. A process that hides which terminal it runs in, calls between
-  iterations, and an agent the loop's agent started in another terminal aren't detected.
+  Agents that its agents started through Quirky count as its own.
+  This is not a security boundary. A process that hides which terminal it runs in and calls between
+  iterations aren't detected.
+- **Started agents**: an adaptive loop pays for the agents that its agents
+  [start through Quirky](../../src/main/fork-loops/loop-nested-work.ts): pipeline stages, plugin chats, workers
+  and launches from the CLI. The payer is saved before the agent starts, and stays the same when the plugin
+  asks later from its own timer. Asking for the same start twice charges it once. A start that a crash lost is
+  looked up by its operation. If nobody can say what became of it, its cost is unknown and it isn't started again.
+- **Limits on started agents**: no new one starts once the loop has ended, is paused, has used up its cost limit,
+  or can't tell what finished work cost. Pi's automatic corrections follow the same rule. Work that is already
+  running can pass the limit. With a cost limit, the loop waits for started agents before it checks its goal or goes
+  on. A person's own start from Quirky or a paired device is never refused, and continuing a run after its loop ended
+  is no longer charged to the loop. Their time isn't counted.
+- **Stopping started agents**: "Stop now" stops them too, "after this iteration" doesn't. A stop asked before a
+  restart is asked once more after it. When nothing proves that an agent ended, the budget says that it may
+  still be running. Usage that arrives later is still charged.
+- **Not counted**: Codex and Pi subagents, a program or agent that an agent starts itself in a plain terminal, a
+  worker on another computer, and a prompt sent to a session that was open already and isn't one of the loop's.
 
 **Test**: "keeps the open attempt unmeasured and frees its slot", "lets go of the slot on resume" and
 "charges usage read after a stop once, and starts nothing" in
 [loop-budget-restart.test.ts](../../src/main/fork-loops/loop-budget-restart.test.ts), "keeps holding a turn
 whose agent may still be running, and asks about it on resume" in
-[loop-budget-ledger.test.ts](../../src/main/fork-loops/loop-budget-ledger.test.ts), and "gives the last allowance to one of two connections" in
-[loop-budget-store.test.ts](../../src/main/fork-loops/loop-budget-store.test.ts).
+[loop-budget-ledger.test.ts](../../src/main/fork-loops/loop-budget-ledger.test.ts), "gives the last allowance to one of two connections" in
+[loop-budget-store.test.ts](../../src/main/fork-loops/loop-budget-store.test.ts), and "charges a nested pipeline and a Pi
+correction once each after their loop was stopped" in
+[loop-nested-work.test.ts](../../src/main/fork-loops/loop-nested-work.test.ts).
 
 #### Loop checkpoints
 

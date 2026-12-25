@@ -438,6 +438,7 @@
             "check": "Running a check",
             "retry": "Retry",
             "reset": "Fresh start",
+            "nested": "Work in another agent",
             "other": "Other work"
           },
           "operation": "{{kind}}, iteration {{n}}",
@@ -485,7 +486,17 @@
             "timeReserveTooLarge": "The time kept for final checks must be smaller than the time cap, or no work could start",
             "timeReserveBelowChecks": "With a required time limit, the time kept for final checks must cover the timeouts of every check"
           },
-          "scope": "Counts the loop's own sessions, checks and model calls, not work an agent starts elsewhere, such as pipelines, other terminals or Codex subagents."
+          "scope": "Counts the loop's own sessions, checks and model calls, not work an agent starts elsewhere, such as pipelines, other terminals or Codex subagents.",
+          "nested": {
+            "scope": "Also counts agents that this loop's agents start through Quirky, such as pipeline stages and Pi-Bolt chats. Doesn't count Codex or Pi subagents, or programs an agent starts itself. A time limit covers the loop's own turns only.",
+            "stage": "Pipeline stage, {{agent}}",
+            "chat": "{{agent}} chat",
+            "terminal": "{{agent}} in a terminal",
+            "working_one": "1 agent this loop started is still working. Its cost so far is a minimum.",
+            "working_other": "{{count}} agents this loop started are still working. Their cost so far is a minimum.",
+            "unverified_one": "1 agent this loop started may still be running. Quirky couldn't check.",
+            "unverified_other": "{{count}} agents this loop started may still be running. Quirky couldn't check."
+          }
         },
         "measure": {
           "confirmed": "Confirmed",

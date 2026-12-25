@@ -8,8 +8,10 @@ import type {
   LoopBudgetAmount,
   LoopBudgetOperationView,
   LoopBudgetReport,
-  LoopBudgetSummary
+  LoopBudgetSummary,
+  LoopNestedReport
 } from '../../shared/fork-loops/loop-budget-report'
+import { formatAgentTypeLabel } from '../../shared/agent-type-label'
 import { formatMicros } from '../../shared/fork-loops/loop-dollars'
 import type { LoopSnapshot } from '../../shared/fork-loops/loop-types'
 import { formatAttemptAgent } from './attempt-agents'
@@ -69,6 +71,31 @@ const ENFORCED_WHEN: Record<LoopBudgetSummary['enforcement'][number]['when'], st
   'in-flight': 'while work runs'
 }
 
+const nameOfWork = (kind: string): string =>
+  kind === 'nested-run' ? 'work in another agent' : kind
+
+const STARTED_AS: Record<LoopNestedReport['agents'][string]['startedAs'], string> = {
+  'pipeline-stage': 'pipeline stage',
+  chat: 'chat',
+  terminal: 'terminal'
+}
+
+function formatNestedWork({ working, unverified }: LoopNestedReport): string[] {
+  return [
+    ...(working > 0
+      ? [
+          `${plural(working, 'agent')} this loop started ${working === 1 ? 'is' : 'are'} still working. The cost so far is a minimum.`
+        ]
+      : []),
+    ...(unverified > 0
+      ? [
+          `${plural(unverified, 'agent')} this loop started may still be running. Quirky couldn't check.`
+        ]
+      : []),
+    "Agents that this loop's agents start through Quirky count too. Codex or Pi subagents, and programs an agent starts itself, don't. A time limit covers the loop's own turns only."
+  ]
+}
+
 export function formatLoopBudgetLines(budget: LoopBudgetSummary): string[] {
   const { counts } = budget
   const unknown = counts.unavailable
@@ -93,12 +120,16 @@ export function formatLoopBudgetLines(budget: LoopBudgetSummary): string[] {
       : []),
     ...budget.unmeasured.map(
       ({ operationId, kind, n }) =>
-        `Needs an answer: usage of ${kind}${n === null ? '' : ` in iteration ${n}`} was not measured (${operationId})`
+        `Needs an answer: usage of ${nameOfWork(kind)}${n === null ? '' : ` in iteration ${n}`} was not measured (${operationId})`
     )
   ]
 }
 
-function formatOperation(operation: LoopBudgetOperationView): string {
+function formatOperation(
+  operation: LoopBudgetOperationView,
+  nestedWork: LoopNestedReport | undefined
+): string {
+  const startedAgent = nestedWork?.agents[operation.operationId]
   const { n, attempt, costMicros, quality, activeMs, heldMicros, explanation } = operation
   const at = n === null ? '-' : attempt ? `#${n}.${attempt}` : `#${n}`
   const cost =
@@ -110,7 +141,10 @@ function formatOperation(operation: LoopBudgetOperationView): string {
           : 'no cost'
         : `${quality === 'partial' ? 'at least ' : ''}${formatMicros(costMicros)} ${quality}`
   return [
-    `  ${at}  ${operation.kind}  ${operation.state}  ${cost}`,
+    `  ${at}  ${nameOfWork(operation.kind)}  ${operation.state}  ${cost}`,
+    ...(startedAgent
+      ? [`${STARTED_AS[startedAgent.startedAs]}: ${formatAgentTypeLabel(startedAgent.agent)}`]
+      : []),
     ...(heldMicros ? [`held ${formatMicros(heldMicros)}`] : []),
     activeMs === null ? 'time unknown' : formatMinutes(activeMs),
     ...(explanation ? [explanation] : [])
@@ -120,8 +154,9 @@ function formatOperation(operation: LoopBudgetOperationView): string {
 export function formatLoopBudgetReport(report: LoopBudgetReport): string {
   return [
     ...formatLoopBudgetLines(report.summary),
+    ...(report.nestedWork ? formatNestedWork(report.nestedWork) : []),
     ...(report.operations.length > 0 ? ['Work, newest first:'] : []),
-    ...report.operations.map(formatOperation),
+    ...report.operations.map((operation) => formatOperation(operation, report.nestedWork)),
     ...(report.omittedOperations > 0
       ? [`  ${plural(report.omittedOperations, 'older operation')} not shown`]
       : []),

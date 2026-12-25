@@ -42,6 +42,7 @@ function renderPanel(budget: LoopBudgetSummary, caps: LoopCaps = {}): ReturnType
   render(
     <LoopBudgetPanel
       loopId="loop-1"
+      loopState="running"
       budget={budget}
       caps={caps}
       host={LOCAL_LOOP_HOST}
@@ -55,6 +56,7 @@ function renderPanel(budget: LoopBudgetSummary, caps: LoopCaps = {}): ReturnType
 beforeEach(() => {
   previousApi = window.api
   readBudget.mockReset()
+  readBudget.mockRejectedValue(new Error('no answer'))
   Object.defineProperty(window, 'api', {
     configurable: true,
     value: { loops: { budget: readBudget } }
@@ -102,7 +104,54 @@ describe('LoopBudgetPanel', () => {
     ])
   })
 
-  it('reads the history only once opened, and never prices unmeasured work', async () => {
+  it('says that started agents count only when the host counts them', async () => {
+    const uncounted = /^Counts the loop's own sessions/
+    renderPanel(summary())
+    expect(await screen.findByText(uncounted)).toBeInTheDocument()
+    cleanup()
+
+    const operationId = 'op-n'
+    readBudget.mockResolvedValue({
+      version: 1,
+      summary: summary(),
+      operations: [
+        {
+          operationId,
+          kind: 'nested-run',
+          state: 'uncertain',
+          n: 1,
+          attempt: 0,
+          costMicros: null,
+          quality: 'unavailable',
+          activeMs: null,
+          heldMicros: null,
+          explanation: null,
+          at: 1
+        }
+      ],
+      omittedOperations: 0,
+      events: [],
+      nestedWork: {
+        working: 2,
+        unverified: 1,
+        agents: { [operationId]: { agent: 'claude', startedAs: 'pipeline-stage' } }
+      }
+    })
+    renderPanel(summary({ unmeasured: [{ operationId, kind: 'nested-run', n: 1, attempt: 0 }] }))
+    expect(await screen.findByText(/^Also counts agents that this loop's/)).toBeInTheDocument()
+    expect(screen.queryByText(uncounted)).toBeNull()
+    expect(screen.getByText(/^2 agents this loop started are still working/)).toBeInTheDocument()
+    expect(screen.getByText(/^1 agent this loop started may still be running/)).toBeInTheDocument()
+    expect(
+      screen.getByText('Work in another agent, iteration 1 · Pipeline stage, Claude')
+    ).toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Spending history' }))
+    expect(await screen.findByText('Pipeline stage, Claude')).toBeInTheDocument()
+    expect(screen.getByText('Not measured')).toBeInTheDocument()
+  })
+
+  it('shows the history only once opened, and never prices unmeasured work', async () => {
     const operation = {
       state: 'settled' as const,
       attempt: 0,
@@ -136,7 +185,7 @@ describe('LoopBudgetPanel', () => {
       events: []
     })
     renderPanel(summary())
-    expect(readBudget).not.toHaveBeenCalled()
+    expect(screen.queryByText('At least $0.70')).toBeNull()
 
     fireEvent.click(screen.getByRole('button', { name: 'Spending history' }))
     expect(await screen.findByText('Not measured')).toBeInTheDocument()
