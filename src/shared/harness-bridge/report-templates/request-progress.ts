@@ -23,8 +23,9 @@ export type DelegatedTask = {
   settledAt?: number
 }
 
-/** The person sent another message, or no longer lets the chat's agent show reports. */
-export type RequestEnding = 'new-message' | 'turned-off'
+/** The person sent another message, or no longer lets the chat's agent show reports, or this is the
+ *  copy of the card in a fork of its chat. */
+export type RequestEnding = 'new-message' | 'turned-off' | 'forked'
 
 /** What Quirky knows of the request a card belongs to, beside its checks. */
 export type RequestStanding = {
@@ -45,7 +46,8 @@ const AGENT_WORDS = {
 // A stored card is known to have ended by these words, so what one was ever written with has to stay.
 const ENDED_WORDS = {
   'new-message': 'ended when you sent another message',
-  'turned-off': 'ended when Reports was turned off'
+  'turned-off': 'ended when Reports was turned off',
+  forked: 'ended when this chat was forked'
 } as const satisfies Record<RequestEnding, string>
 
 export const updatesRow = ({ ended }: Pick<RequestStanding, 'ended'>) => ({
