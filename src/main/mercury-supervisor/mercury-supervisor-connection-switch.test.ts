@@ -182,6 +182,7 @@ function makeChat(gatewaySessionId: string): MercurySupervisorChat {
   const admissions: MercuryStoredAdmission[] = []
   return {
     sessionId: gatewaySessionId,
+    isFenced: false,
     subscribe: vi.fn((listener: MercuryChatViewer) => {
       subscribedListeners.push(listener)
       return () => {

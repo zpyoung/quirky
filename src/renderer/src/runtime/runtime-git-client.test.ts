@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   bulkDiscardRuntimeGitPaths,
   bulkStageRuntimeGitPaths
@@ -12,6 +12,7 @@ import {
   commitRuntimeGit,
   fastForwardRuntimeGit,
   fetchRuntimeGit,
+  pullRuntimeGit,
   pushRuntimeGit,
   rebaseRuntimeGitFromBase
 } from './runtime-git-sync-client'
@@ -29,7 +30,13 @@ import {
 } from './runtime-compatibility-test-fixture'
 import { localRuntimeApi } from './local-runtime-call.test-fixture'
 import { clearRuntimeCompatibilityCacheForTests } from './runtime-rpc-client'
+import { callScm } from './runtime-scm-client'
 import { REBASE_FROM_BASE_RPC_TIMEOUT_MS } from '../../../shared/git-rebase-source'
+import { GIT_WRITE_RPC_TIMEOUT_MS } from '../../../shared/git-write-rpc-timeout'
+import { requestSharedControl } from '../../../shared/remote-runtime-shared-control-requests'
+import { resolveSharedControlPendingResponse } from '../../../shared/remote-runtime-shared-control-state'
+import type { SharedControlPendingRequest } from '../../../shared/remote-runtime-shared-control-types'
+import type { RuntimeRpcResponse } from '../../../shared/runtime-rpc-envelope'
 
 const METHODS = [
   'git.status',
@@ -66,6 +73,35 @@ let runtime: ReturnType<typeof localRuntimeApi>
 function contextFor(target: (typeof TARGETS)[number]['target']) {
   return { target, worktreeId: 'wt-1', worktreePath: '/repo' }
 }
+
+/** Sends paired calls through the real request deadline; `reply` runs once the host has the call. */
+function stubPairedDeadlines(
+  reply: (method: string, respond: (response: RuntimeRpcResponse<unknown>) => void) => void
+): void {
+  const pendingRequests = new Map<string, SharedControlPendingRequest<unknown>>()
+  const call = ({
+    method,
+    params,
+    timeoutMs = 15_000
+  }: RuntimeEnvironmentCallRequest & { timeoutMs?: number }) =>
+    requestSharedControl({
+      pendingRequests,
+      deviceToken: 'device-token',
+      method,
+      params,
+      timeoutMs,
+      ensureReady: async () => {},
+      send: (requestId) =>
+        reply(method, (response) =>
+          resolveSharedControlPendingResponse(pendingRequests, requestId, response)
+        )
+    })
+  vi.stubGlobal('window', { api: { runtimeEnvironments: { call } } })
+}
+
+afterEach(() => {
+  vi.useRealTimers()
+})
 
 beforeEach(() => {
   clearRuntimeCompatibilityCacheForTests()
@@ -301,8 +337,74 @@ describe('runtime git client', () => {
     expect(pairedRequest.mock.calls.map(([request]) => request.timeoutMs)).toEqual(
       target.kind === 'local'
         ? []
-        : [15_000, 15_000, 30_000, 5_000, 30_000, 30_000, 30_000, REBASE_FROM_BASE_RPC_TIMEOUT_MS]
+        : [
+            15_000,
+            15_000,
+            GIT_WRITE_RPC_TIMEOUT_MS,
+            5_000,
+            GIT_WRITE_RPC_TIMEOUT_MS,
+            GIT_WRITE_RPC_TIMEOUT_MS,
+            GIT_WRITE_RPC_TIMEOUT_MS,
+            REBASE_FROM_BASE_RPC_TIMEOUT_MS
+          ]
     )
+  })
+
+  it.each([
+    { name: 'commit', run: () => commitRuntimeGit(contextFor(PAIRED), 'feat: test') },
+    { name: 'push', run: () => pushRuntimeGit(contextFor(PAIRED)) },
+    { name: 'pull', run: () => pullRuntimeGit(contextFor(PAIRED)) },
+    { name: 'fetch', run: () => fetchRuntimeGit(contextFor(PAIRED)) },
+    { name: 'fast-forward', run: () => fastForwardRuntimeGit(contextFor(PAIRED)) },
+    {
+      name: 'folder workspace commit',
+      run: () =>
+        callScm(
+          { owner: PAIRED, scope: { folderWorkspaceId: 'folder-1' } },
+          { kind: 'commit', message: 'feat: test' }
+        )
+    }
+  ])('waits for a $name that takes the paired host five minutes', async ({ run }) => {
+    vi.useFakeTimers()
+    const hostWorkMs = 5 * 60_000
+    stubPairedDeadlines((method, respond) => {
+      const status = createCompatibleRuntimeStatusResponseIfNeeded({ method })
+      if (status) {
+        respond(status)
+        return
+      }
+      setTimeout(
+        () =>
+          respond({
+            id: 'rpc-1',
+            ok: true,
+            result: { success: true },
+            _meta: { runtimeId: 'remote-runtime' }
+          }),
+        hostWorkMs
+      )
+    })
+
+    const outcome = run().then(
+      () => 'finished',
+      (error: unknown) => error
+    )
+    await vi.advanceTimersByTimeAsync(hostWorkMs)
+
+    expect(await outcome).toBe('finished')
+  })
+
+  it('gives up on a commit within 30 seconds when the paired host never answers its probe', async () => {
+    vi.useFakeTimers()
+    const received: string[] = []
+    stubPairedDeadlines((method) => received.push(method))
+
+    const outcome = vi.fn<(error: unknown) => void>()
+    void commitRuntimeGit(contextFor(PAIRED), 'feat: test').catch(outcome)
+    await vi.advanceTimersByTimeAsync(30_000)
+
+    expect(outcome).toHaveBeenCalledWith(expect.objectContaining({ code: 'runtime_timeout' }))
+    expect(received).toEqual(['status.get'])
   })
 
   it('passes commit-message settings to a paired host', async () => {
