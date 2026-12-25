@@ -2,7 +2,7 @@ import type { Charge } from '../outcomes/issue-outcomes'
 import { totalCost, type CostTotal } from '../overview/run-overview'
 import type { ObservedCost, ProviderStage, VerificationRecord } from '../pipeline-run-client'
 import type { ConfirmedDefect } from './defect-attribution'
-import type { Visit } from './verification-visits'
+import { isAlongside, type Visit } from './verification-visits'
 
 type Session = ProviderStage['sessions'][number]
 /** What a session's charge paid for. `run` is spend that no session accounts for. */
@@ -10,6 +10,7 @@ export const SPEND_PARTS = ['verification', 'repair', 'building', 'other', 'run'
 export type SpendPart = (typeof SPEND_PARTS)[number]
 export type MeasuredTime = { ms: number; measured: number; missing: number }
 
+const NO_COST: ObservedCost = { currency: null, micros: null, quality: 'unavailable' }
 const chargeOf = ({ chargeId, sessionId }: Session) => chargeId ?? `session:${sessionId}`
 
 /** Sessions by what they are charged under, so that visits sharing one count it once. */
@@ -45,7 +46,8 @@ export function repairCharges(
   const charges = new Set<string>()
   for (const visit of visits) {
     const place = JSON.stringify([visit.runId, visit.stageId, visit.member, visit.detector.id])
-    if (latest.get(place)?.outcome === 'failed') {
+    const before = latest.get(place)
+    if (before?.outcome === 'failed') {
       for (const attempt of visit.repairs) {
         const charge = byAttempt.get(attempt)
         if (charge) {
@@ -53,7 +55,9 @@ export function repairCharges(
         }
       }
     }
-    if (visit.outcome === 'passed' || visit.outcome === 'failed') {
+    // Another reviewer's pass of the same work doesn't undo the objection.
+    const isSecondOpinion = before?.outcome === 'failed' && isAlongside(visit, [before])
+    if (visit.outcome === 'failed' || (visit.outcome === 'passed' && !isSecondOpinion)) {
       latest.set(place, visit)
     }
   }
@@ -76,22 +80,22 @@ function splitRun(
   const oneCurrency = sessions.every(
     (item) => item.cost.micros === null || item.cost.currency === cost.currency
   )
-  if (left === null || left < 0n || !oneCurrency) {
-    return [{ part: 'run', cost }]
+  const parts = sessions.map((session) => ({
+    part:
+      session.role === 'check'
+        ? ('verification' as const)
+        : session.role === 'fix' || repairs.has(chargeOf(session))
+          ? ('repair' as const)
+          : ('building' as const),
+    cost: session.cost
+  }))
+  if (left === null || left < 0n || !oneCurrency || sessions.length === 0) {
+    // Checking could be in there, so its cost is unknown and not nothing.
+    const hidden = parts.length > 0 ? parts : [{ part: 'verification' as const }]
+    return [{ part: 'run', cost }, ...hidden.map(({ part }) => ({ part, cost: NO_COST }))]
   }
   const rest = { ...cost, micros: left.toString() }
-  return [
-    ...sessions.map((session) => ({
-      part:
-        session.role === 'check'
-          ? ('verification' as const)
-          : session.role === 'fix' || repairs.has(chargeOf(session))
-            ? ('repair' as const)
-            : ('building' as const),
-      cost: session.cost
-    })),
-    ...(left === 0n && sessions.length > 0 ? [] : [{ part: 'run' as const, cost: rest }])
-  ]
+  return [...parts, ...(left === 0n ? [] : [{ part: 'run' as const, cost: rest }])]
 }
 
 /** The delivery charges of the outcomes report, each once, by what they paid for. */
@@ -121,11 +125,7 @@ export function totalOf(
   chargeIds: readonly string[],
   costs: ReadonlyMap<string, ObservedCost>
 ): CostTotal {
-  return totalCost(
-    [...new Set(chargeIds)].map(
-      (id) => costs.get(id) ?? { currency: null, micros: null, quality: 'unavailable' }
-    )
-  )
+  return totalCost([...new Set(chargeIds)].map((id) => costs.get(id) ?? NO_COST))
 }
 
 export function addTimes(times: readonly (number | null)[]): MeasuredTime {
@@ -179,15 +179,25 @@ export function repairOf(
   const places = new Set(
     seen.map(({ runId, member, detector }) => JSON.stringify([runId, member, detector.id]))
   )
-  const lastSeen = Math.max(...seen.map(({ at }) => at))
-  const inputs = new Set(seen.flatMap(({ input }) => input ?? []))
-  const later = visits.filter(
-    ({ runId, member, detector, at }) =>
-      at > defect.firstAt && places.has(JSON.stringify([runId, member, detector.id]))
+  // It wasn't repaired if it came back later, such as after delivery.
+  const lastSeen = Math.max(
+    ...defect.objections.flatMap(({ reports }) => reports.map(({ at }) => at))
   )
+  const inputs = new Set(seen.flatMap(({ input }) => input ?? []))
+  const first = seen.filter(({ at }) => at === defect.firstAt)
+  const later = visits.filter((visit) => {
+    const { runId, member, detector, at } = visit
+    return (
+      at > defect.firstAt &&
+      places.has(JSON.stringify([runId, member, detector.id])) &&
+      !isAlongside(visit, first)
+    )
+  })
   const passes = later.filter(
-    ({ outcome, input, at }) =>
-      outcome === 'passed' && at > lastSeen && (input === null || !inputs.has(input))
+    (visit) =>
+      visit.outcome === 'passed' &&
+      visit.at > lastSeen &&
+      (visit.input === null ? !isAlongside(visit, seen) : !inputs.has(visit.input))
   )
   const verified = passes.find(({ independent }) => independent)
   const end = verified ?? passes[0]

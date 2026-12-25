@@ -341,7 +341,8 @@ it('counts a shared defect, one only the second reviewer saw and one CI caught, 
   })
   // Another review passed the first two after the fix, and CI passed on a newer commit.
   expect(text(REPORT)).toContain('20m 0sPassed again independently: 3 of 3')
-  expect(text(REPORT)).toContain('Cost of repairs and checking them again$5.00 (Reported)')
+  // The fix and the review of it, without the second review of the same commit.
+  expect(text(REPORT)).toContain('Cost of repairs and checking them again$3.00 (Reported)')
 })
 
 it('leaves the cost of a catch undefined without a confirmed defect, and agrees with the outcomes report', async () => {

@@ -81,7 +81,7 @@ export type FixtureEvidence = {
   pullRequest?: { provider: 'github' | 'gitlab'; repo: string; number: number }
   reviews?: {
     outcome: 'passed' | 'failed'
-    commit: string
+    commit: string | null
     at: string
     findings?: string[]
     relayed?: boolean
@@ -198,7 +198,7 @@ function reviewRecords(runId: string, { reviews = [] }: FixtureEvidence) {
     sessionId: review.sessionId ?? `reviewer-${index}`,
     relayed: review.relayed ?? false,
     independence: 'checked',
-    commit: review.commit,
+    commit: orUnknown(review.commit, 'commit_not_read'),
     findings: (review.findings ?? []).map((_, place) => `fnd_${runId}_${index}_${place}`),
     summary: artifact(`summary-${runId}-${index}`, 'review-summary')
   }))
@@ -217,7 +217,7 @@ function findingRecords(runId: string, { reviews = [] }: FixtureEvidence) {
       review: `rev_${runId}_${index}`,
       findingId: name,
       criterion: review.criterion ?? null,
-      commit: review.commit,
+      commit: orUnknown(review.commit, 'commit_not_read'),
       firstReported: null,
       detail: artifact(`finding-${runId}-${index}-${place}`, 'finding')
     }))

@@ -84,6 +84,8 @@
     "checks.outcome.failed": "Failed",
     "checks.outcome.timed-out": "Timed out",
     "checks.outcome.no-verdict": "No verdict",
+    "checks.outcome.unmatched": "Verdict given, reviewer unclear",
+    "checks.outcome.unknown": "Verdict unknown",
     "checks.outcome.not-run": "Not run",
     "checks.outcome.running": "Running",
     "checks.raisedBy": "Raised by",
@@ -114,6 +116,7 @@
     "checks.missNote": "One counts as a miss only if it was meant to catch this and the defect is confirmed in what it checked.",
     "checks.miss.missed": "Missed it",
     "checks.miss.did-not-finish": "No: it never finished",
+    "checks.miss.verdict-unknown": "Unknown: its verdict couldn’t be read",
     "checks.miss.not-eligible": "No: it wasn’t meant to catch this",
     "checks.miss.not-present": "No: the defect wasn’t there yet",
     "checks.miss.presence-unknown": "Unknown: was the defect there?",
@@ -138,7 +141,8 @@
     "panel.note": "Both sizes saw the same inputs. {added} is the one added. This is offline evaluation, so its cost isn’t part of any delivery.",
     "panel.onlyAdded": "Defects only the added reviewer found",
     "panel.costPerCatch": "Extra cost per extra defect",
-    "checks.text.no_output": "The check left no message."
+    "checks.text.no_output": "The check left no message.",
+    "checks.text.no_finding": "The work was rejected without a finding that can be shown."
   },
   "es": {
     "checks.open": "Ver qué detectaron las comprobaciones y revisiones",
@@ -225,6 +229,8 @@
     "checks.outcome.failed": "Fallida",
     "checks.outcome.timed-out": "Sin tiempo",
     "checks.outcome.no-verdict": "Sin veredicto",
+    "checks.outcome.unmatched": "Hay veredicto, revisor sin identificar",
+    "checks.outcome.unknown": "Veredicto desconocido",
     "checks.outcome.not-run": "No ejecutada",
     "checks.outcome.running": "En curso",
     "checks.raisedBy": "Señalado por",
@@ -255,6 +261,7 @@
     "checks.missNote": "Solo cuenta como fallo de detección si debía detectarlo y está confirmado que el defecto ya estaba en lo que comprobó.",
     "checks.miss.missed": "No lo detectó",
     "checks.miss.did-not-finish": "No: no llegó a terminar",
+    "checks.miss.verdict-unknown": "Desconocido: no se pudo leer su veredicto",
     "checks.miss.not-eligible": "No: no le correspondía detectarlo",
     "checks.miss.not-present": "No: el defecto aún no estaba",
     "checks.miss.presence-unknown": "Desconocido: ¿estaba ya el defecto?",
@@ -279,7 +286,8 @@
     "panel.note": "Ambos grupos vieron las mismas entradas. {added} es el que se añade. Es una evaluación sin conexión con las entregas, así que su coste no forma parte de ninguna.",
     "panel.onlyAdded": "Defectos que solo encontró el revisor añadido",
     "panel.costPerCatch": "Coste extra por defecto extra",
-    "checks.text.no_output": "La comprobación no dejó ningún mensaje."
+    "checks.text.no_output": "La comprobación no dejó ningún mensaje.",
+    "checks.text.no_finding": "El trabajo se rechazó sin un hallazgo que se pueda mostrar."
   },
   "fr": {
     "checks.open": "Voir ce que les vérifications et relectures ont trouvé",
@@ -366,6 +374,8 @@
     "checks.outcome.failed": "Échouée",
     "checks.outcome.timed-out": "Hors délai",
     "checks.outcome.no-verdict": "Sans verdict",
+    "checks.outcome.unmatched": "Verdict rendu, relecteur non identifié",
+    "checks.outcome.unknown": "Verdict inconnu",
     "checks.outcome.not-run": "Non exécutée",
     "checks.outcome.running": "En cours",
     "checks.raisedBy": "Signalé par",
@@ -396,6 +406,7 @@
     "checks.missNote": "Cela ne compte comme un oubli que si elle devait le trouver et que le défaut est confirmé dans ce qu’elle a vérifié.",
     "checks.miss.missed": "L’a manqué",
     "checks.miss.did-not-finish": "Non : elle n’a pas abouti",
+    "checks.miss.verdict-unknown": "Inconnu : son verdict n’a pas pu être lu",
     "checks.miss.not-eligible": "Non : ce n’était pas son rôle",
     "checks.miss.not-present": "Non : le défaut n’y était pas encore",
     "checks.miss.presence-unknown": "Inconnu : le défaut y était-il ?",
@@ -420,7 +431,8 @@
     "panel.note": "Les deux groupes ont vu les mêmes entrées. {added} est le relecteur ajouté. C’est une évaluation hors ligne : son coût ne fait partie d’aucune livraison.",
     "panel.onlyAdded": "Défauts trouvés par le relecteur ajouté seulement",
     "panel.costPerCatch": "Coût supplémentaire par défaut supplémentaire",
-    "checks.text.no_output": "La vérification n’a laissé aucun message."
+    "checks.text.no_output": "La vérification n’a laissé aucun message.",
+    "checks.text.no_finding": "Le travail a été refusé sans constat affichable."
   },
   "ja": {
     "checks.open": "チェックとレビューが見つけたものを見る",
@@ -507,6 +519,8 @@
     "checks.outcome.failed": "不合格",
     "checks.outcome.timed-out": "時間切れ",
     "checks.outcome.no-verdict": "判定なし",
+    "checks.outcome.unmatched": "判定あり、レビュアー不明",
+    "checks.outcome.unknown": "判定不明",
     "checks.outcome.not-run": "未実行",
     "checks.outcome.running": "実行中",
     "checks.raisedBy": "指摘元",
@@ -537,6 +551,7 @@
     "checks.missNote": "見逃しと数えるのは、それを見つける役割があり、確認した内容に欠陥があったと確認された場合だけです。",
     "checks.miss.missed": "見逃した",
     "checks.miss.did-not-finish": "いいえ: 完了していない",
+    "checks.miss.verdict-unknown": "不明: 判定を読み取れなかった",
     "checks.miss.not-eligible": "いいえ: 見つける役割ではない",
     "checks.miss.not-present": "いいえ: まだ欠陥はなかった",
     "checks.miss.presence-unknown": "不明: 欠陥はあったか？",
@@ -561,7 +576,8 @@
     "panel.note": "どちらの人数でも入力は同じです。追加されたのは{added}です。これはオフライン評価なので、コストはどの納品にも含まれません。",
     "panel.onlyAdded": "追加したレビュー担当だけが見つけた欠陥",
     "panel.costPerCatch": "追加の欠陥1件あたりの追加コスト",
-    "checks.text.no_output": "チェックはメッセージを残していません。"
+    "checks.text.no_output": "チェックはメッセージを残していません。",
+    "checks.text.no_finding": "表示できる指摘のないまま却下されました。"
   },
   "ko": {
     "checks.open": "검사와 리뷰가 찾은 것 보기",
@@ -648,6 +664,8 @@
     "checks.outcome.failed": "실패",
     "checks.outcome.timed-out": "시간 초과",
     "checks.outcome.no-verdict": "판정 없음",
+    "checks.outcome.unmatched": "판정 있음, 검토자 불명",
+    "checks.outcome.unknown": "판정을 알 수 없음",
     "checks.outcome.not-run": "실행 안 됨",
     "checks.outcome.running": "실행 중",
     "checks.raisedBy": "제기한 곳",
@@ -678,6 +696,7 @@
     "checks.missNote": "이 결함을 찾아야 했고 검사한 대상에 결함이 있었다고 확인된 경우에만 놓친 것으로 셉니다.",
     "checks.miss.missed": "놓침",
     "checks.miss.did-not-finish": "아니요: 끝나지 않음",
+    "checks.miss.verdict-unknown": "알 수 없음: 판정을 읽을 수 없었음",
     "checks.miss.not-eligible": "아니요: 찾을 대상이 아님",
     "checks.miss.not-present": "아니요: 아직 결함이 없었음",
     "checks.miss.presence-unknown": "알 수 없음: 결함이 있었나요?",
@@ -702,7 +721,8 @@
     "panel.note": "두 경우 모두 같은 입력을 보았습니다. 추가된 리뷰어는 {added}입니다. 오프라인 평가이므로 비용은 어떤 전달에도 포함되지 않습니다.",
     "panel.onlyAdded": "추가된 리뷰어만 찾은 결함",
     "panel.costPerCatch": "추가 결함당 추가 비용",
-    "checks.text.no_output": "검사가 남긴 메시지가 없습니다."
+    "checks.text.no_output": "검사가 남긴 메시지가 없습니다.",
+    "checks.text.no_finding": "표시할 수 있는 지적 없이 거부되었습니다."
   },
   "zh": {
     "checks.open": "查看检查和审查发现了什么",
@@ -789,6 +809,8 @@
     "checks.outcome.failed": "未通过",
     "checks.outcome.timed-out": "超时",
     "checks.outcome.no-verdict": "无结论",
+    "checks.outcome.unmatched": "有结论，审查者不明",
+    "checks.outcome.unknown": "结论未知",
     "checks.outcome.not-run": "未运行",
     "checks.outcome.running": "运行中",
     "checks.raisedBy": "提出者",
@@ -819,6 +841,7 @@
     "checks.missNote": "只有当它本应发现此缺陷，且已确认缺陷存在于其检查对象中时，才算漏掉。",
     "checks.miss.missed": "漏掉了",
     "checks.miss.did-not-finish": "否：未完成",
+    "checks.miss.verdict-unknown": "未知：无法读取其结论",
     "checks.miss.not-eligible": "否：不属于其职责",
     "checks.miss.not-present": "否：当时尚无此缺陷",
     "checks.miss.presence-unknown": "未知：当时有此缺陷吗？",
@@ -843,6 +866,7 @@
     "panel.note": "两种人数查看的输入相同。新增的是 {added}。这是离线评估，其成本不计入任何交付。",
     "panel.onlyAdded": "仅新增审查者发现的缺陷",
     "panel.costPerCatch": "每个额外缺陷的额外成本",
-    "checks.text.no_output": "该检查没有留下消息。"
+    "checks.text.no_output": "该检查没有留下消息。",
+    "checks.text.no_finding": "工作被拒绝，但没有可显示的发现。"
   }
 }

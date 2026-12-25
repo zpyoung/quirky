@@ -1,11 +1,19 @@
 import type { RecordedStatement } from './verification-ledger'
-import type { Detector, Objection, Report, VerificationHistory, Visit } from './verification-visits'
+import {
+  isAlongside,
+  type Detector,
+  type Objection,
+  type Report,
+  type VerificationHistory,
+  type Visit
+} from './verification-visits'
 
 export type ObjectionState = 'defect' | 'false-alarm' | 'disputed' | 'flaky' | 'unresolved'
 /** Why an earlier look that didn't report a defect does or doesn't count as a miss. */
 export type MissReason =
   | 'missed'
   | 'did-not-finish'
+  | 'verdict-unknown'
   | 'not-eligible'
   | 'not-present'
   | 'presence-unknown'
@@ -94,12 +102,11 @@ function saidAbout(objections: readonly Objection[], statements: Statements) {
 }
 
 /**
- * Looks that came before or alongside the first report of a defect and didn't mention it. One is a
- * miss only when the detector should have caught it and the defect was confirmed on that input.
+ * Looks that came before or alongside a report of a defect and didn't mention it. One is a miss only
+ * when the detector should have caught it and the defect was confirmed on that input.
  */
 function earlierLooks(
   objections: readonly JudgedObjection[],
-  firstAt: number,
   history: { visits: readonly Visit[]; undecided: ReadonlySet<string> },
   statements: Statements
 ): EarlierLook[] {
@@ -109,7 +116,8 @@ function earlierLooks(
   const caughtBy = new Set(objections.map(({ detector }) => detector.key))
   const issues = objections.flatMap((objection) => objection.issues)
   const members = new Set(objections.flatMap(({ member }) => member ?? []))
-  const turns = new Set(seen.map(({ turn }) => turn))
+  const runs = new Set(seen.map(({ runId }) => runId))
+  const lastAt = Math.max(...reports.map(({ at }) => at))
   const inputs = new Set(seen.flatMap(({ input }) => input ?? []))
   const criteria = objections.flatMap(({ criterion }) => criterion ?? [])
   const { presence, eligible } = saidAbout(objections, statements)
@@ -122,12 +130,15 @@ function earlierLooks(
     return criteria.length === 0 || covered.length === 0 ? null : haveCommon(covered, criteria)
   }
   const reasonFor = (visit: Visit): MissReason => {
-    if (visit.outcome !== 'passed' && visit.outcome !== 'failed') {
+    if (visit.outcome !== 'passed' && visit.outcome !== 'failed' && visit.outcome !== 'unknown') {
       return 'did-not-finish'
     }
     const canCatch = isEligible(visit)
     if (canCatch === false) {
       return 'not-eligible'
+    }
+    if (visit.outcome === 'unknown') {
+      return 'verdict-unknown'
     }
     const wasThere =
       visit.input !== null && inputs.has(visit.input)
@@ -145,10 +156,16 @@ function earlierLooks(
     .filter(
       (visit) =>
         visit.outcome !== 'running' &&
+        // Its verdict is a look of its own, without a name.
+        visit.outcome !== 'unmatched' &&
         !seen.includes(visit) &&
-        (visit.at < firstAt || turns.has(visit.turn)) &&
+        (visit.at < lastAt || isAlongside(visit, seen)) &&
         haveCommon(visit.issues, issues) &&
-        (visit.member === null || members.size === 0 || members.has(visit.member)) &&
+        // Another run has a workspace of its own for the same work.
+        (visit.member === null ||
+          members.size === 0 ||
+          members.has(visit.member) ||
+          !runs.has(visit.runId)) &&
         !(visit.input !== null && seenBy.has(JSON.stringify([visit.detector.key, visit.input])))
     )
     .map((visit) => ({ visit, reason: reasonFor(visit) }))
@@ -181,7 +198,7 @@ export function attributeDefects(
           same.filter((item) => firstReport(item) === firstAt).map(({ detector }) => detector)
         ),
         firstAt,
-        earlier: earlierLooks(same, firstAt, { visits, undecided }, statements)
+        earlier: earlierLooks(same, { visits, undecided }, statements)
       }
     })
   return { visits, objections: judged, defects }

@@ -173,11 +173,20 @@ Pipelines publishes no place in the code to compare. A finding that a later revi
 person let pass, is shown as such and is not a false alarm. Who raised a finding stays hidden until it
 is decided.
 
-A detector is a check or reviewer together with its revision, agent and model. It **missed** a defect
-only when all of this holds:
+A reviewer that rejected the work without naming a finding still gives one to decide. Until then it
+isn't said to have missed anything.
 
-1. It finished a look before the defect was first reported, or alongside it. One that timed out or
-   gave no verdict missed nothing.
+A detector is a check or reviewer together with its revision, agent and model. Reviewers report through
+a tool, and Pipelines doesn't publish which session called it. A verdict belongs to a session when only
+that one was reviewing the same attempt. When several were, their verdicts are shown as one reviewer
+without an agent, and what each session cost stays with the session. Such a verdict never counts as
+independent.
+
+A detector **missed** a defect only when all of this holds:
+
+1. It finished a look before a report of the defect, or alongside it. That includes one that passed a
+   repair before something else found the defect again. One that timed out or gave no verdict missed
+   nothing, and one whose verdict can't be read stays unknown.
 2. It was meant to catch it: it found the same defect elsewhere, its requirements include the one the
    defect is about, or a person says so.
 3. The defect was in what it looked at: someone reported it on that same commit or folder manifest, or
@@ -186,12 +195,14 @@ only when all of this holds:
 If either of the last two isn't known, the page says which and the miss isn't counted.
 
 - **Spend** splits the delivery cost by what the sessions did. Whatever no session accounts for is
-  shown apart, so the parts always add up to the delivery cost of the outcomes report.
+  shown apart, so the parts always add up to the delivery cost of the outcomes report. When a run's cost
+  can't be split, its reviews count as charges that are missing.
 - **Cost per caught defect** divides review and verification charges by the defects that a check or
   reviewer caught before delivery. Without one it is undefined, not zero.
 - **Waiting** counts looks that overlap once. Reviewer time and time running tests are sums.
-- A repair is **verified** when a detector that had reported the defect passes a later input and is
-  known not to have written it. Its cost is the repair work and the looks up to then.
+- A repair is **verified** when a detector that had reported the defect passes a later input, is known
+  not to have written it, and nothing reports the defect again, before or after delivery. Its cost is
+  the repair work and the looks up to then, without the reviews that ran alongside the first report.
 - Human minutes and experiments are shown apart, as in the outcomes report.
 - Shares have a 95% Wilson interval. Results are grouped by task, risk and environment, and only
   detectors in one group can be compared.

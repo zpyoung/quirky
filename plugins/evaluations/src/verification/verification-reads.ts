@@ -187,6 +187,9 @@ function otherDefects({ defects }: DefectAttribution, objection: JudgedObjection
 
 /** What the check printed, as far as the run history kept it. */
 function checkOutput(objection: JudgedObjection, stages: readonly ProviderStage[]): FindingText {
+  if (objection.detector.kind === 'review') {
+    return { unavailable: 'no_finding' }
+  }
   const last = objection.reports.at(-1)
   const member = z.tuple([z.string(), z.string()]).safeParse(JSON.parse(objection.member ?? 'null'))
   const check = stages

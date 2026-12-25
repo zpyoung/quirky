@@ -12,7 +12,17 @@ export type Detector = {
   agent: string | null
   model: string | null
 }
-export type VisitOutcome = 'passed' | 'failed' | 'timed-out' | 'no-verdict' | 'not-run' | 'running'
+export type VisitOutcome =
+  | 'passed'
+  | 'failed'
+  | 'timed-out'
+  | 'no-verdict'
+  /** A verdict is there, and several reviewers could have given it. */
+  | 'unmatched'
+  /** The reviews couldn't be read. */
+  | 'unknown'
+  | 'not-run'
+  | 'running'
 /** One time a detector looked at one member. */
 export type Visit = {
   key: string
@@ -64,6 +74,8 @@ export type Objection = {
 export type RunVerification = {
   runId: string
   issues: readonly string[]
+  isRunning: boolean
+  reviewsKnown: boolean
   stages: readonly ProviderStage[]
   records: readonly VerificationRecord[]
 }
@@ -125,10 +137,60 @@ const CHECK_OUTCOMES: Record<Check['outcome'], VisitOutcome> = {
   pending: 'not-run'
 }
 
-function recordedVisits({ runId, issues, stages, records }: RunVerification): Visit[] {
-  const sessions = new Map(
-    stages.flatMap((stage) => stage.sessions.map((session) => [session.sessionId, session]))
+const reviewsOf = (records: readonly VerificationRecord[]) =>
+  records.filter((record): record is Review => record.record === 'review')
+const turnOf = (
+  runId: string,
+  stageId: string,
+  { attempt, round }: { attempt: number | null; round: number | null }
+) => JSON.stringify([runId, stageId, attempt, round ?? 0])
+
+/** Reviewers that were at work on the same attempt when a verdict came in. */
+function possibleReviewers(review: Review, stages: readonly ProviderStage[]): Session[] {
+  const at = timeOf(review.at)
+  const present = stages
+    .filter(({ stageId }) => stageId === review.stageId)
+    .flatMap(({ sessions }) => sessions)
+    .filter(
+      ({ role, attempt, round, startedAt, endedAt }) =>
+        role === 'check' &&
+        (review.attempt === null || attempt === review.attempt) &&
+        (round ?? 0) === (review.round ?? 0) &&
+        timeOf(startedAt) <= at &&
+        (endedAt === null || timeOf(endedAt) >= at)
+    )
+  const own = present.filter(({ memberKey }) => memberKey === review.member.key)
+  return own.length > 0 ? own : present
+}
+
+/**
+ * Which session gave each verdict. An agent reports through a tool that names its caller only
+ * roughly, so such a verdict belongs to a session when no other could have given it.
+ */
+function reviewSessions({ stages, records }: RunVerification) {
+  const known = new Map(
+    stages.flatMap(({ sessions }) => sessions.map((session) => [session.sessionId, session]))
   )
+  const matched = new Map<string, Session>()
+  const candidates = new Set<string>()
+  for (const review of reviewsOf(records)) {
+    const session = known.get(review.sessionId)
+    const possible = session ? [session] : possibleReviewers(review, stages)
+    const [only] = possible
+    if (only && possible.length === 1) {
+      matched.set(review.key, only)
+    } else {
+      possible.forEach(({ sessionId }) => candidates.add(sessionId))
+    }
+  }
+  return { matched, candidates }
+}
+type ReviewSessions = ReturnType<typeof reviewSessions>
+
+function recordedVisits(
+  { runId, issues, records }: RunVerification,
+  { matched }: ReviewSessions
+): Visit[] {
   return records.flatMap((record): Visit[] => {
     if (record.record !== 'review' && (record.record !== 'check' || isReviewerGate(record))) {
       return []
@@ -139,7 +201,7 @@ function recordedVisits({ runId, issues, stages, records }: RunVerification): Vi
       runId,
       issues,
       stageId: record.stageId,
-      turn: JSON.stringify([runId, record.stageId, record.attempt, record.round]),
+      turn: turnOf(runId, record.stageId, record),
       member: memberOf(record),
       at: timeOf(record.at),
       criteria: record.criteria,
@@ -159,12 +221,14 @@ function recordedVisits({ runId, issues, stages, records }: RunVerification): Vi
         }
       ]
     }
-    const session = sessions.get(record.sessionId)
+    const session = matched.get(record.key)
     const { member, commit } = record
     return [
       {
         ...shared,
         detector: detector('review', id, revision, session),
+        elapsedMs:
+          record.elapsedMs ?? (session ? Math.max(0, shared.at - timeOf(session.startedAt)) : null),
         outcome: record.outcome,
         input: commit === null ? null : JSON.stringify([member.key, member.host, commit]),
         runnerMs: null,
@@ -175,11 +239,25 @@ function recordedVisits({ runId, issues, stages, records }: RunVerification): Vi
   })
 }
 
-/** Reviewers that never gave a verdict. One that timed out has not passed anything. */
-function silentVisits({ runId, issues, stages, records }: RunVerification): Visit[] {
-  const heard = new Set(
-    records.flatMap((record) => (record.record === 'review' ? [record.sessionId] : []))
-  )
+/** Reviewers without a verdict of their own. One that timed out has not passed anything. */
+function silentVisits(
+  { runId, issues, stages, records, isRunning, reviewsKnown }: RunVerification,
+  { matched, candidates }: ReviewSessions
+): Visit[] {
+  const heard = new Set([...matched.values()].map(({ sessionId }) => sessionId))
+  const silence = ({ sessionId, outcome, endedAt }: Session): VisitOutcome => {
+    if (outcome === 'timeout' || outcome === 'timed-out') {
+      return 'timed-out'
+    }
+    if (candidates.has(sessionId)) {
+      return 'unmatched'
+    }
+    // Pipelines leaves most sessions open, so only the run says that one is over.
+    if (endedAt === null && isRunning) {
+      return 'running'
+    }
+    return reviewsKnown ? 'no-verdict' : 'unknown'
+  }
   const revisions = new Map(
     records.flatMap((record) =>
       record.record === 'review' || (record.record === 'check' && isReviewerGate(record))
@@ -191,19 +269,13 @@ function silentVisits({ runId, issues, stages, records }: RunVerification): Visi
     sessions
       .filter(({ role, sessionId }) => role === 'check' && !heard.has(sessionId))
       .map((session): Visit => {
-        const { startedAt, endedAt, attempt, round } = session
-        const outcome =
-          session.outcome === 'timeout' || session.outcome === 'timed-out'
-            ? 'timed-out'
-            : endedAt === null
-              ? 'running'
-              : 'no-verdict'
+        const { startedAt, endedAt } = session
         return {
           key: `session:${session.sessionId}`,
           runId,
           issues,
           stageId,
-          turn: JSON.stringify([runId, stageId, attempt, round]),
+          turn: turnOf(runId, stageId, session),
           member: null,
           at: timeOf(endedAt ?? startedAt),
           detector: detector(
@@ -212,7 +284,7 @@ function silentVisits({ runId, issues, stages, records }: RunVerification): Visi
             revisions.get(stageId) ?? null,
             session
           ),
-          outcome,
+          outcome: silence(session),
           input: null,
           criteria: [],
           elapsedMs: endedAt === null ? null : Math.max(0, timeOf(endedAt) - timeOf(startedAt)),
@@ -226,7 +298,10 @@ function silentVisits({ runId, issues, stages, records }: RunVerification): Visi
 }
 
 export function runVisits(run: RunVerification): Visit[] {
-  return [...recordedVisits(run), ...silentVisits(run)].sort((a, b) => a.at - b.at)
+  const sessions = reviewSessions(run)
+  return [...recordedVisits(run, sessions), ...silentVisits(run, sessions)].sort(
+    (a, b) => a.at - b.at
+  )
 }
 
 /** Repeats of one objection by the same detector. Pipelines keeps the reviewer's ID for it. */
@@ -258,6 +333,9 @@ function runObjections(run: RunVerification, visits: ReadonlyMap<string, Visit>)
     groups.set(group, objection)
     objectionOf.set(recordKey, objection)
   }
+  const explained = new Set(
+    run.records.flatMap((record) => (record.record === 'finding' ? [record.review] : []))
+  )
   for (const record of run.records) {
     if (record.record === 'finding') {
       const visit = visits.get(record.review)
@@ -265,10 +343,10 @@ function runObjections(run: RunVerification, visits: ReadonlyMap<string, Visit>)
         const { findingId, criterion, detail } = record
         add(['finding', findingId], visit, record.key, { name: findingId, criterion, detail })
       }
-    } else if (record.record === 'check') {
+    } else if (record.record === 'check' || record.record === 'review') {
       const visit = visits.get(record.key)
-      if (visit?.outcome === 'failed') {
-        add(['check', visit.input ?? visit.key], visit, record.key, {
+      if (visit?.outcome === 'failed' && !explained.has(record.key)) {
+        add([record.record, visit.input ?? visit.key], visit, record.key, {
           name: visit.detector.id,
           criterion: null,
           detail: null
@@ -325,6 +403,17 @@ function laterObjection({ observation, issues }: ObservedTrouble): Objection[] {
       evidence
     }
   ]
+}
+
+/** Whether it looked at the same work as one of the others, and not at a repair of it. */
+export function isAlongside(visit: Visit, others: readonly Visit[]): boolean {
+  return others.some(
+    ({ turn, input, repairs }) =>
+      turn === visit.turn &&
+      (input === null || visit.input === null
+        ? visit.repairs.every((repair) => repairs.includes(repair))
+        : input === visit.input)
+  )
 }
 
 export type VerificationHistory = { visits: Visit[]; objections: Objection[] }

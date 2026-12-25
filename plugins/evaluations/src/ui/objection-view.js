@@ -124,8 +124,12 @@ function lookActions(look, { t, say, recordKey }) {
   return el(
     'span',
     { class: 'actions' },
-    button(`present:${look.key}`, t('checks.wasPresent'), presence(true)),
-    button(`absent:${look.key}`, t('checks.wasAbsent'), presence(false)),
+    ...(look.reason === 'verdict-unknown'
+      ? []
+      : [
+          button(`present:${look.key}`, t('checks.wasPresent'), presence(true)),
+          button(`absent:${look.key}`, t('checks.wasAbsent'), presence(false))
+        ]),
     button(`eligible:${look.key}`, t('checks.shouldCatch'), eligibility(true)),
     button(`exempt:${look.key}`, t('checks.notItsJob'), eligibility(false))
   )

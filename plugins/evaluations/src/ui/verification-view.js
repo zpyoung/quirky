@@ -178,10 +178,12 @@ function spendSection(report, context) {
   ]
 }
 
-function visitText({ total, timedOut, noVerdict, notRun, running }, { t }) {
+function visitText({ total, timedOut, noVerdict, unmatched, unknown, notRun, running }, { t }) {
   const other = [
     ['timed-out', timedOut],
     ['no-verdict', noVerdict],
+    ['unmatched', unmatched],
+    ['unknown', unknown],
     ['not-run', notRun],
     ['running', running]
   ]

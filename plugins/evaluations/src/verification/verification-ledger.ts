@@ -24,7 +24,7 @@ const statementSchema = z.discriminatedUnion('about', [
     about: z.literal('presence'),
     /** The check or review whose input it is about, with what that input was. */
     visit: recordKey,
-    input: z.string().max(1024).nullable(),
+    input: z.string().nullable(),
     present: z.boolean()
   }),
   z.strictObject({

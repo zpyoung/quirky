@@ -149,6 +149,104 @@ it('doesn’t call a problem found after delivery a miss until someone shows it 
   expect(reasons()).toEqual(['not-present'])
 })
 
+it('says a verdict is a session’s only when no other reviewer was at work, and never calls the rest silent', async () => {
+  const fixture = start()
+  const open = { endedAt: null, outcome: 'running' }
+  const tool = { sessionId: 'tool:trusted-local:runtime' }
+  const reviewed = (sessions: Session[]) => [
+    fixtureStage({ stageId: 'review', checks: [], sessions })
+  ]
+  fixture.commit(
+    'SHOP-1',
+    { runId: 'alone' },
+    {
+      stages: reviewed([session('one', 'check', 2, { ...open, round: null })]),
+      reviews: [review({ ...tool, outcome: 'passed' })]
+    }
+  )
+  fixture.commit(
+    'SHOP-2',
+    { runId: 'together' },
+    {
+      stages: reviewed([session('left', 'check', 2, open), session('right', 'check', 2, open)]),
+      reviews: [review(tool)]
+    }
+  )
+  await fixture.sync()
+  const visits = (runId: string) =>
+    verify(fixture)
+      .attribution.visits.filter((visit) => visit.runId === runId)
+      .map(({ detector, outcome, chargeIds }) => [detector.agent, outcome, chargeIds])
+  expect(visits('alone')).toEqual([['claude', 'passed', ['chg_one']]])
+  expect(visits('together')).toEqual([
+    ['claude', 'unmatched', ['chg_left']],
+    ['claude', 'unmatched', ['chg_right']],
+    [null, 'failed', []]
+  ])
+  // It rejected the work without a finding, which is still something to decide.
+  expect(verify(fixture).attribution.objections).toMatchObject([
+    { name: 'review:reviewer', state: 'unresolved', issues: ['linear:SHOP-2'] }
+  ])
+})
+
+it('counts a review that passed a repair as a miss when the defect comes back', async () => {
+  const fixture = start()
+  fixture.commit(
+    'SHOP-1',
+    { runId: 'run-1' },
+    {
+      reviews: [
+        review({ findings: ['lost'] }),
+        review({ outcome: 'passed', commit: SECOND, at: '2026-08-01T10:40:00.000Z', round: 1 })
+      ],
+      checks: [{ outcome: 'failed', commit: SECOND, at: '2026-08-01T10:50:00.000Z' }]
+    }
+  )
+  await fixture.sync()
+  rule(fixture, 'fnd_run-1_0_0', 'new-defect')
+  expect(verify(fixture).report.repair).toMatchObject({ verified: 1, open: 0 })
+  say(fixture, 'chk_run-1_0', {
+    about: 'objection',
+    ruling: { verdict: 'same-defect', as: 'fnd_run-1_0_0' }
+  })
+  const { attribution, report } = verify(fixture)
+  expect(attribution.defects[0]?.earlier).toMatchObject([
+    { visit: { outcome: 'passed' }, reason: 'missed' }
+  ])
+  expect(report.repair).toMatchObject({ verified: 0, open: 1 })
+})
+
+it('takes neither a second opinion for a repair nor a run that can’t be split for a free one', async () => {
+  const fixture = start()
+  const reviews = [
+    review({ commit: null, findings: ['lost'], sessionId: 'first' }),
+    review({
+      commit: null,
+      outcome: 'passed',
+      at: '2026-08-01T10:21:00.000Z',
+      sessionId: 'second'
+    })
+  ]
+  const stages = [
+    fixtureStage({
+      stageId: 'review',
+      checks: [],
+      sessions: [session('first', 'check', 1), session('second', 'check', 1)]
+    })
+  ]
+  fixture.commit('SHOP-1', { runId: 'run-1', cost: usd('2000000') }, { stages, reviews })
+  await fixture.sync()
+  rule(fixture, 'fnd_run-1_0_0', 'new-defect')
+  expect(verify(fixture).report).toMatchObject({
+    repair: { verified: 0, open: 1, cost: null },
+    perCatch: { state: 'final', amounts: [{ micros: '2000000' }] }
+  })
+  const unknownCost = { currency: null, micros: null, quality: 'unavailable' as const }
+  fixture.commit('SHOP-1', { runId: 'run-2', cost: unknownCost }, { stages, reviews: [] })
+  await fixture.sync()
+  expect(verify(fixture).report.perCatch).toMatchObject({ state: 'provisional', missingCharges: 2 })
+})
+
 it('counts a charge that two reviews and two stages share once, and never a currency it can’t split', async () => {
   const fixture = start()
   const shared = session('both', 'check', 2)

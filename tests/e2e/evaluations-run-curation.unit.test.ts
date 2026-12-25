@@ -281,7 +281,10 @@ it('refuses a base whose files no longer match what was recorded', async () => {
 const reportSchema = z.object({
   report: z.object({
     defects: z.record(z.string(), z.unknown()),
-    repair: z.record(z.string(), z.unknown())
+    repair: z.record(z.string(), z.unknown()),
+    cohorts: z.object({
+      groups: z.array(z.object({ detectors: z.array(z.record(z.string(), z.unknown())) }))
+    })
   }),
   objections: z.array(z.object({ key: z.string(), name: z.string(), state: z.string() }))
 })
@@ -305,15 +308,15 @@ async function decisionsOf(run: TwoRepositoryRun, look: () => Promise<void> = as
     await look()
   }
   const review = async (member: 'service' | 'web', findings: string[]) => {
-    const bySessionId = await run.launch('review', member, 'check')
-    await run.engine.recordVerdict(FIXTURE_PROJECT, {
+    await run.launch('review', member, 'check')
+    // As the reviewers' tool records it: it knows the caller, not which session that was.
+    await run.engine.recordReviewerVerdict(FIXTURE_PROJECT, {
       runId: run.runId,
       stageId: 'review',
       memberKey: member,
-      bySessionId,
+      bySessionId: 'tool:trusted-local:runtime',
       status: findings.length > 0 ? 'fail' : 'pass',
       summary: 'Read the change.',
-      reviewedHeadOid: run.head(member),
       ...(findings.length > 0
         ? {
             findingKeys: findings.map((id) => ({
@@ -410,10 +413,15 @@ it('judges what reviewers and checks caught in a real run, which goes the same w
       evidence: null
     })
   }
-  expect((await read()).report).toMatchObject({
+  const { report } = await read()
+  expect(report).toMatchObject({
     defects: { distinct: 2, caught: 2, exclusive: 2, shared: 0 },
-    repair: { defects: 2 }
+    repair: { defects: 2, verified: 1, unchecked: 1 }
   })
+  // One reviewer at a time was at work, so each verdict is that session's and none stayed silent.
+  expect(report.cohorts.groups[0]?.detectors.filter(({ kind }) => kind === 'review')).toMatchObject(
+    [{ agent: 'claude', model: 'opus', visits: { total: 3, failed: 1, passed: 2 }, caught: 1 }]
+  )
   expect(
     await owner('outcomes.read', { view: 'objection', recordKey: objections[0]?.key })
   ).toMatchObject({ text: { observed: 'The list is empty.' } })

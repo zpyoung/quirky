@@ -37,8 +37,8 @@ import {
 } from './verification-visits'
 
 // Together these keep an answer small enough for a phone.
-const COHORT_LIMIT = 10
-const DETECTOR_LIMIT = 10
+const COHORT_LIMIT = 8
+const DETECTOR_LIMIT = 8
 
 export type VerificationEvidence = {
   records: VerificationRecords
@@ -48,7 +48,8 @@ export type VerificationEvidence = {
 const OPEN_REASONS: ReadonlySet<MissReason> = new Set([
   'presence-unknown',
   'eligibility-unknown',
-  'finding-undecided'
+  'finding-undecided',
+  'verdict-unknown'
 ])
 /** A catch happened before the work was handed over, so a check of the pipeline could have made it. */
 const isCatch = ({ detectors }: ConfirmedDefect) =>
@@ -82,17 +83,25 @@ export function historyOf(
   for (const { runId, record } of records.records) {
     push(recordsOf, runId, record)
   }
-  const runIds = [...new Set(issues.flatMap((issue) => issue.runs.map(({ runId }) => runId)))]
+  const runs = new Map(issues.flatMap((issue) => issue.runs.map((run) => [run.runId, run])))
+  const coverageOf = new Map(records.reads.map(({ runId, coverage }) => [runId, coverage]))
   const delivered = new Set(
     issues.flatMap(({ key, deliveredAt }) => (deliveredAt === null ? [] : [key]))
   )
   return verificationHistory(
-    runIds.map((runId): RunVerification => ({
-      runId,
-      issues: issuesOf.get(`run\0${runId}`) ?? [],
-      stages: stagesOf(runId),
-      records: recordsOf.get(runId) ?? []
-    })),
+    [...runs.values()].map(({ runId, status }): RunVerification => {
+      const found = recordsOf.get(runId) ?? []
+      return {
+        runId,
+        issues: issuesOf.get(`run\0${runId}`) ?? [],
+        isRunning: status === 'running',
+        // One review that can't be read leaves all of them out.
+        reviewsKnown:
+          coverageOf.get(runId) === 'complete' || found.some(({ record }) => record === 'review'),
+        stages: stagesOf(runId),
+        records: found
+      }
+    }),
     observations.flatMap((observation): ObservedTrouble[] => {
       const { subject, fact } = observation
       const about = issuesOf.get(`${subject.kind}\0${subject.key}`) ?? []
@@ -205,6 +214,8 @@ function measureDetectors(
         failed: outcome('failed'),
         timedOut: outcome('timed-out'),
         noVerdict: outcome('no-verdict'),
+        unmatched: outcome('unmatched'),
+        unknown: outcome('unknown'),
         notRun: outcome('not-run'),
         running: outcome('running')
       },
