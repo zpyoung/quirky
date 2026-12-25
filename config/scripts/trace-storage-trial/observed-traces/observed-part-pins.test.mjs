@@ -82,6 +82,22 @@ describe('the pins of an observed part', () => {
     expect(drift).toContain('folder, chat shared-interface: 2 attempts, pinned 1')
   })
 
+  it('fail when file reads, or one part of every request, lose their fingerprints', () => {
+    const withoutReads = ({ context, ...event }) =>
+      context?.result ? event : { ...event, ...(context ? { context } : {}) }
+    expect(driftAfter(withoutReads)).toContain(
+      'folder, chat long: 0 read revision fingerprint, pinned 151'
+    )
+    const withoutTools = (event) => {
+      const { request } = event.context ?? {}
+      const segments = request?.segments.filter(({ part }) => part !== 'tools')
+      return request
+        ? { ...event, context: { ...event.context, request: { ...request, segments } } }
+        : event
+    }
+    expect(driftAfter(withoutTools)).toContain('folder, chat long: 0 tools fingerprint, pinned 337')
+  })
+
   it('fail when tokens are no longer known, or Observe holds far more beside the events', () => {
     const withoutTokens = (event) =>
       event.type === 'usage'

@@ -14,7 +14,7 @@ const sum = (rows) =>
     return total
   }, {})
 
-/** What a capture must keep for the comparison's answers to stay true. No fingerprint is in it. */
+/** What a capture must keep for the comparison to stay true. Fingerprints are counted, not kept. */
 export function pinsOf(project, heldBytes) {
   const { events, matches, costs } = projectAnswers(project)
   return {
@@ -30,7 +30,16 @@ export function pinsOf(project, heldBytes) {
 }
 
 const chatCounts = (chat) =>
-  chat ? { events: chat.events, attempts: chat.attempts, ...chat.kinds } : {}
+  chat
+    ? {
+        events: chat.events,
+        attempts: chat.attempts,
+        ...chat.kinds,
+        ...Object.fromEntries(
+          Object.entries(chat.fingerprints).map(([name, count]) => [`${name} fingerprint`, count])
+        )
+      }
+    : {}
 
 function countChanges(place, pinned, captured) {
   return [...new Set([...Object.keys(pinned), ...Object.keys(captured)])].flatMap((name) => {

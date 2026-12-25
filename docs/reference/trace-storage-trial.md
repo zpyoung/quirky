@@ -165,6 +165,7 @@ faults are in [`injected-faults.mjs`](../../config/scripts/trace-storage-trial/i
 `--check` captures a part again and fails when the pinned one no longer stands for what Observe records:
 
 - a chat has more or fewer events or attempts of a kind, or another outcome or retry
+- a request, a file read or a recall has more or fewer fingerprints of a kind
 - a search, a diff or a cost rollup gives other counts
 - the events, or all that Observe counts toward its size limit, take over 5% more or less space
 

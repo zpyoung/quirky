@@ -24,6 +24,27 @@ const kindOf = (event) =>
     .filter(Boolean)
     .join(' ')
 
+/** Names each fingerprint that an event has of what stood in the context. Never the fingerprint itself. */
+const fingerprintsOf = ({ context }) => [
+  ...(context?.request?.segments ?? []).flatMap(({ part, loose }) => [
+    part,
+    ...(loose === undefined ? [] : [`loose ${part}`])
+  ]),
+  ...(typeof context?.request?.shared?.with === 'string' ? ['shared conversation'] : []),
+  ...(context?.request?.evicted ?? []).map(() => 'evicted output'),
+  ...['output', 'source', 'revision'].flatMap((name) =>
+    typeof context?.result?.[name] === 'string' ? [`${context.result.kind} ${name}`] : []
+  )
+]
+
+function countNames(names) {
+  const counts = {}
+  for (const name of names) {
+    counts[name] = (counts[name] ?? 0) + 1
+  }
+  return Object.fromEntries(Object.entries(counts).toSorted(([a], [b]) => (a < b ? -1 : 1)))
+}
+
 /** The newest revision of each event, in the order the store reads them back. */
 export function storedEvents(batches) {
   const held = new Map()
@@ -47,17 +68,12 @@ export function bySession(events) {
 export function traceShape({ workspaceKind, chats, batches }) {
   return {
     workspaceKind,
-    chats: bySession(storedEvents(batches)).map((events, index) => {
-      const kinds = {}
-      for (const event of events) {
-        kinds[kindOf(event)] = (kinds[kindOf(event)] ?? 0) + 1
-      }
-      return {
-        name: chats[index]?.name ?? 'unexpected',
-        attempts: new Set(events.map(({ scope }) => scope.attempt)).size,
-        events: events.length,
-        kinds: Object.fromEntries(Object.entries(kinds).toSorted(([a], [b]) => (a < b ? -1 : 1)))
-      }
-    })
+    chats: bySession(storedEvents(batches)).map((events, index) => ({
+      name: chats[index]?.name ?? 'unexpected',
+      attempts: new Set(events.map(({ scope }) => scope.attempt)).size,
+      events: events.length,
+      kinds: countNames(events.map(kindOf)),
+      fingerprints: countNames(events.flatMap(fingerprintsOf))
+    }))
   }
 }

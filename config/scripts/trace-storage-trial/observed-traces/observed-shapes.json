@@ -23,6 +23,17 @@
               "tool started edit": 1,
               "tool started read": 2,
               "usage": 5
+            },
+            "fingerprints": {
+              "conversation": 5,
+              "loose system": 5,
+              "loose tools": 5,
+              "read output": 2,
+              "read revision": 2,
+              "read source": 2,
+              "shared conversation": 4,
+              "system": 5,
+              "tools": 5
             }
           },
           {
@@ -42,6 +53,17 @@
               "tool started edit": 1,
               "tool started read": 5,
               "usage": 5
+            },
+            "fingerprints": {
+              "conversation": 5,
+              "loose system": 5,
+              "loose tools": 5,
+              "read output": 5,
+              "read revision": 5,
+              "read source": 5,
+              "shared conversation": 4,
+              "system": 5,
+              "tools": 5
             }
           },
           {
@@ -65,6 +87,17 @@
               "tool started read": 72,
               "tool started write": 13,
               "usage": 108
+            },
+            "fingerprints": {
+              "conversation": 108,
+              "loose system": 108,
+              "loose tools": 108,
+              "read output": 72,
+              "read revision": 72,
+              "read source": 72,
+              "shared conversation": 106,
+              "system": 108,
+              "tools": 108
             }
           },
           {
@@ -89,6 +122,18 @@
               "tool started read": 1,
               "usage": 8,
               "usage retry": 1
+            },
+            "fingerprints": {
+              "compaction": 3,
+              "conversation": 7,
+              "loose system": 7,
+              "loose tools": 7,
+              "read output": 1,
+              "read revision": 1,
+              "read source": 1,
+              "shared conversation": 6,
+              "system": 7,
+              "tools": 7
             }
           }
         ],
@@ -139,6 +184,17 @@
               "tool started edit": 1,
               "tool started read": 2,
               "usage": 5
+            },
+            "fingerprints": {
+              "conversation": 5,
+              "loose system": 5,
+              "loose tools": 5,
+              "read output": 2,
+              "read revision": 2,
+              "read source": 2,
+              "shared conversation": 4,
+              "system": 5,
+              "tools": 5
             }
           },
           {
@@ -155,6 +211,17 @@
               "tool started bash retry": 2,
               "tool started read": 13,
               "usage": 14
+            },
+            "fingerprints": {
+              "conversation": 14,
+              "loose system": 14,
+              "loose tools": 14,
+              "read output": 13,
+              "read revision": 13,
+              "read source": 13,
+              "shared conversation": 13,
+              "system": 14,
+              "tools": 14
             }
           }
         ],
@@ -211,6 +278,17 @@
               "tool started edit": 3,
               "tool started read": 6,
               "usage": 5
+            },
+            "fingerprints": {
+              "conversation": 5,
+              "loose system": 5,
+              "loose tools": 5,
+              "read output": 6,
+              "read revision": 6,
+              "read source": 6,
+              "shared conversation": 4,
+              "system": 5,
+              "tools": 5
             }
           },
           {
@@ -230,6 +308,17 @@
               "tool started read": 6,
               "tool started write": 1,
               "usage": 5
+            },
+            "fingerprints": {
+              "conversation": 5,
+              "loose system": 5,
+              "loose tools": 5,
+              "read output": 6,
+              "read revision": 6,
+              "read source": 6,
+              "shared conversation": 4,
+              "system": 5,
+              "tools": 5
             }
           },
           {
@@ -244,6 +333,17 @@
               "tool started bash": 2,
               "tool started read": 2,
               "usage": 4
+            },
+            "fingerprints": {
+              "conversation": 4,
+              "loose system": 4,
+              "loose tools": 4,
+              "read output": 2,
+              "read revision": 2,
+              "read source": 2,
+              "shared conversation": 3,
+              "system": 4,
+              "tools": 4
             }
           },
           {
@@ -267,6 +367,17 @@
               "tool started read": 151,
               "tool started write": 44,
               "usage": 337
+            },
+            "fingerprints": {
+              "conversation": 337,
+              "loose system": 337,
+              "loose tools": 337,
+              "read output": 151,
+              "read revision": 151,
+              "read source": 151,
+              "shared conversation": 334,
+              "system": 337,
+              "tools": 337
             }
           },
           {
@@ -283,6 +394,17 @@
               "tool started bash retry": 4,
               "tool started read": 9,
               "usage": 23
+            },
+            "fingerprints": {
+              "conversation": 23,
+              "loose system": 23,
+              "loose tools": 23,
+              "read output": 9,
+              "read revision": 9,
+              "read source": 9,
+              "shared conversation": 22,
+              "system": 23,
+              "tools": 23
             }
           },
           {
@@ -307,6 +429,18 @@
               "tool started read": 1,
               "usage": 8,
               "usage retry": 1
+            },
+            "fingerprints": {
+              "compaction": 3,
+              "conversation": 7,
+              "loose system": 7,
+              "loose tools": 7,
+              "read output": 1,
+              "read revision": 1,
+              "read source": 1,
+              "shared conversation": 6,
+              "system": 7,
+              "tools": 7
             }
           }
         ],
@@ -357,6 +491,17 @@
               "tool started edit": 3,
               "tool started read": 6,
               "usage": 5
+            },
+            "fingerprints": {
+              "conversation": 5,
+              "loose system": 5,
+              "loose tools": 5,
+              "read output": 6,
+              "read revision": 6,
+              "read source": 6,
+              "shared conversation": 4,
+              "system": 5,
+              "tools": 5
             }
           },
           {
@@ -371,6 +516,17 @@
               "tool started bash": 2,
               "tool started read": 2,
               "usage": 4
+            },
+            "fingerprints": {
+              "conversation": 4,
+              "loose system": 4,
+              "loose tools": 4,
+              "read output": 2,
+              "read revision": 2,
+              "read source": 2,
+              "shared conversation": 3,
+              "system": 4,
+              "tools": 4
             }
           },
           {
@@ -394,6 +550,17 @@
               "tool started read": 45,
               "tool started write": 7,
               "usage": 78
+            },
+            "fingerprints": {
+              "conversation": 78,
+              "loose system": 78,
+              "loose tools": 78,
+              "read output": 45,
+              "read revision": 45,
+              "read source": 45,
+              "shared conversation": 76,
+              "system": 78,
+              "tools": 78
             }
           }
         ],
