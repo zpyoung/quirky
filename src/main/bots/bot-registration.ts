@@ -197,11 +197,11 @@ export function startBots(
     },
     toolProfile: (sessionId) =>
       botToolProfile(sessionId, {
-        invoke: (id, call) => {
+        invoke: (id, call, signal) => {
           if (gate === null) {
             return Promise.reject(new Error('The bots gate is not ready.'))
           }
-          return gate.invoke(id, call)
+          return gate.invoke(id, call, signal)
         }
       }),
     toolFreeProfile,

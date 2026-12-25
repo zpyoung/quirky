@@ -4,6 +4,7 @@ import { generateId } from '../generated-id'
 import type { OrchestrationDb } from '../orchestration-db'
 import { transitionLifecycleWithDb } from '../lifecycle-transition'
 import { DISPATCH_CONTEXT_COLUMN_LIST } from '../row-column-lists'
+import { unmetTaskDependencies } from '../../task-dispatch-refusal'
 
 // ── Decision Gates ──
 
@@ -116,7 +117,13 @@ export function resolveGate(
         "UPDATE decision_gates SET status = 'resolved', resolution = ?, resolved_at = datetime('now') WHERE id = ?"
       )
       .run(resolution, gateId)
-    this.updateTaskStatus(gate.task_id, 'ready')
+    const task = this.getTask(gate.task_id)
+    const stillGated = this.listGates({ taskId: gate.task_id, status: 'pending' }).length > 0
+    if (task?.status === 'blocked' && !stillGated) {
+      // Why: `ready` alone makes a Task startable, and dependency completion promotes only `pending` Tasks.
+      const dependenciesMet = unmetTaskDependencies(this, task).length === 0
+      this.updateTaskStatus(task.id, dependenciesMet ? 'ready' : 'pending')
+    }
     const resolved = this.db.prepare('SELECT * FROM decision_gates WHERE id = ?').get(gateId) as
       | DecisionGateRow
       | undefined

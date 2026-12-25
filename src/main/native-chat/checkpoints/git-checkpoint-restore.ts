@@ -22,6 +22,7 @@ import {
 } from './git-checkpoint-restore-preflight'
 import { hasTrackedFilesInCheckpoint, parseDiffFilesRaw } from './git-checkpoint-restore-inspect'
 import type { RawWorkspaceBackup } from './git-checkpoint-raw-backup'
+import { assertUndoCoversNestedRepoPaths } from './git-checkpoint-undo-coverage'
 export { copyGitCheckpointRefIfUnchanged, deleteGitCheckpointRefs } from './git-checkpoint-cleanup'
 
 export async function hasGitCheckpointRef(
@@ -47,6 +48,8 @@ export async function hasHeadMovedSinceCheckpoint(
 export type RestoreGitCheckpointOptions = {
   includeSubmodules?: boolean
   backup?: RawWorkspaceBackup
+  /** Snapshot that must be able to bring back what this restore replaces. */
+  undoRef?: string
 }
 
 async function restoreGitCheckpointWithContext(
@@ -184,6 +187,16 @@ async function restoreGitCheckpointWithContext(
         gitInfoExcludePath,
         extraPolicyFiles: liveAttrsTracker.getPolicyFiles()
       })
+      if (options.undoRef) {
+        await assertUndoCoversNestedRepoPaths({
+          target,
+          topLevel,
+          cwdPrefix,
+          undoRef: options.undoRef,
+          restorePaths: allRestorePaths,
+          scratchEnv
+        })
+      }
       await preflightCleanAndSeedLiveLfs({
         target,
         topLevel,
@@ -286,7 +299,7 @@ async function restoreGitCheckpointWithContext(
       const subRestored = await restoreGitCheckpointWithContext(
         { ...target, cwd: sub.cwd },
         checkpointRef,
-        { includeSubmodules: false, ...(options.backup ? { backup: options.backup } : {}) },
+        { ...options, includeSubmodules: false },
         seededSubmodules.get(sub.cwd)
       )
       if (!subRestored && sub.required) {

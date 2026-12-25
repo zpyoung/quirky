@@ -67,7 +67,7 @@ type Segment = { text: string; units: number; truncated: boolean; done: boolean;
 type TurnState = { startedAt: number; segments: Map<number, Segment>; cancelRequested: boolean }
 
 const UNKNOWN_OUTCOME_TEXT =
-  "Mercury can't tell whether this turn finished, so its effects may already have happened. Check them before you resolve it."
+  "Mercury can't tell whether this turn finished, so its effects may already have happened. Check them first: your next message marks this turn as interrupted."
 
 export class MercuryChatProjection {
   private cursor: MercuryCursor | null
@@ -198,7 +198,7 @@ export class MercuryChatProjection {
     const turn = this.turns.get(receipt.admissionId)
     const shown = turn && [...turn.segments.values()].some((segment) => segment.done)
     const updates =
-      receipt.resultText !== null && !shown
+      receipt.resultText && !shown
         ? [
             item(
               messageRow(receipt.admissionId, finalSegment(turn), receipt.resultText, this.now())

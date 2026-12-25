@@ -14,6 +14,7 @@ import type {
   AgentSessionQueuedMessageEditHoldResult,
   AgentSessionQueuedMessageUpdateResult
 } from '../../../../shared/agent-session-wire'
+import { formatScreenContextEnvelope } from '../../../../shared/avatar/avatar-envelopes'
 import { agentSessionSendBodyFingerprint } from '../../../../shared/structured-agent-session-send-mutation'
 import { useStructuredAgentSessionQueuedEdit } from './use-structured-agent-session-queued-edit'
 import { projectQueuedMessageCards } from './structured-agent-session-queued-cards'
@@ -65,6 +66,15 @@ const message: AgentSessionQueuedMessage = {
   }
 }
 const BASE = agentSessionSendBodyFingerprint(SESSION, message.body)
+const SCREEN_CONTEXT = `${formatScreenContextEnvelope({
+  windowId: 'window-1',
+  label: 'Folder workspace',
+  view: 'terminal',
+  worktreeId: 'folder-1',
+  hostId: 'remote-host',
+  tab: null,
+  file: null
+})}\n`
 
 type Outcome = StructuredAgentSessionWriteOutcome<AgentSessionQueuedMessageUpdateResult>
 let answer: () => Promise<Outcome>
@@ -194,6 +204,32 @@ describe('inline queued editor', () => {
     expect(writeSpy).not.toHaveBeenCalled()
   })
 
+  it('edits only the words of an avatar message and saves them behind its screen context', async () => {
+    const queued = withText(`${SCREEN_CONTEXT}original`)
+    const hook = harness(true, { messages: [queued] })
+    await begin(hook)
+    expect(hook.result.current.editor?.text).toBe('original')
+    act(() => hook.result.current.editor?.save())
+    expect(hook.result.current.editor).toBeUndefined()
+    expect(writeSpy).not.toHaveBeenCalled()
+
+    await begin(hook)
+    act(() => hook.result.current.editor?.change(''))
+    expect(hook.result.current.editor?.canSave).toBe(false)
+    act(() => hook.result.current.editor?.change('edited'))
+    act(() => hook.result.current.editor?.save())
+    await waitFor(() => expect(hook.result.current.editor).toBeUndefined())
+    expect(writeSpy).toHaveBeenCalledExactlyOnceWith(
+      'agentSession.queuedMessageUpdate',
+      'agentSession.queuedMessageUpdate',
+      {
+        messageId: 'card',
+        expectedBodyFingerprint: agentSessionSendBodyFingerprint(SESSION, queued.body),
+        text: `${SCREEN_CONTEXT}edited`
+      }
+    )
+  })
+
   it('Cancel during a slow acquire closes at once and releases that edit after it lands', async () => {
     let finish: (value: AgentSessionQueuedMessageEditHoldResult) => void = () => {}
     rpc.mockImplementationOnce(
@@ -230,6 +266,23 @@ describe('inline queued editor', () => {
     expect(toast.error).toHaveBeenCalledTimes(1)
     hook.rerender({ messages: [] })
     expect(toast.error).toHaveBeenCalledTimes(1)
+  })
+
+  it('moves only the words of an avatar message into the chat box, unless it went out holding them', async () => {
+    const original = `${SCREEN_CONTEXT}original`
+    const hook = harness(true, { messages: [withText(original)] })
+    await begin(hook)
+    act(() => hook.result.current.editor?.change('edited'))
+    hook.rerender({ messages: [], submissions: [submittedAs(`${SCREEN_CONTEXT}edited`)] })
+    expect(hook.result.current.editor).toBeUndefined()
+    expect(readNativeChatDraftCache(SCOPE)).toBe('')
+
+    hook.rerender({ messages: [withText(original)] })
+    await begin(hook)
+    act(() => hook.result.current.editor?.change('edited'))
+    hook.rerender({ messages: [], submissions: [submittedAs(original)] })
+    expect(hook.result.current.editor).toBeUndefined()
+    expect(readNativeChatDraftCache(SCOPE)).toBe('edited')
   })
 
   it('moves typing into the chat box without image markers, since the card keeps its images', async () => {

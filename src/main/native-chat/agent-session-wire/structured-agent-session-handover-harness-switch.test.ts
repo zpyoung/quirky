@@ -14,6 +14,7 @@ import {
 } from '../../../shared/agent-session-journal-item-key'
 import {
   AGENT_JOURNAL_THREAD_SCOPE,
+  type AgentJournalItemIdentity,
   type AgentJournalMessageItem,
   type AgentSessionJournalIdentity
 } from '../../../shared/agent-session-journal-types'
@@ -39,6 +40,7 @@ import {
   seedTestAgentSessionRecordStore
 } from '../../runtime/agent-session-record-store-test-harness'
 import { createTrackedJournalOpener } from '../agent-session-journal/journal-host-database-test-support'
+import { queueOwnerConsultDelivery } from '../consult/consult-lead-delivery'
 import { handoffTranscriptPath } from '../harness-switch/handoff-transcript-file'
 import type {
   AgentSessionDispatchOutcome,
@@ -49,6 +51,7 @@ import {
   beginSubmissionHandover,
   type AgentSessionHandoverContext
 } from './structured-agent-session-handover'
+import { settleStructuredAgentSessionLateDispatch } from './structured-agent-session-late-dispatch'
 import { SkillUseLedger } from './structured-agent-session-shared-skills'
 
 const SESSION = 'session-handoff'
@@ -123,6 +126,16 @@ const REJECTED: AgentSessionDispatchOutcome = {
     surface: 'rejection'
   })
 }
+const ADMITTED: AgentSessionDispatchOutcome = { state: 'admitted' }
+type LateAnswer =
+  | Extract<AgentSessionDispatchOutcome, { state: 'rejected' }>
+  | { providerIdentity: AgentJournalItemIdentity }
+const NOT_SIGNED_IN: LateAnswer = {
+  state: 'rejected',
+  ...agentSessionFailureWords(agentSessionFailureFact('notSignedIn', { neverReachedAgent: true }), {
+    surface: 'rejection'
+  })
+}
 const UNKNOWN: AgentSessionDispatchOutcome = { state: 'unknown', reason: 'the reply was lost' }
 
 const journals = createTrackedJournalOpener()
@@ -157,6 +170,7 @@ async function switchedChat(
         ...agentSessionRecordFixture(
           agentSessionLeaseFixture({
             sessionId: SESSION,
+            runtimeFence: 1,
             claimStatus: 'released',
             ownerProcess: null,
             reservedSpawnToken: null,
@@ -170,7 +184,7 @@ async function switchedChat(
             linkId: 'link-codex',
             handle: codexProviderHandle('thread-1'),
             origin: 'created',
-            mintedAtFence: 7,
+            mintedAtFence: 1,
             observedAt: 1_000
           }
         ],
@@ -234,7 +248,9 @@ async function switchedChat(
     harnessHandoff: {
       stateDirectory: () => root!,
       handoffSentReceipt: (sessionId, switchItemId) =>
-        store.handoffSentReceipt(sessionId, switchItemId)
+        store.handoffSentReceipt(sessionId, switchItemId),
+      handoffOwedAgainReceipt: (sessionId, liveSegmentId, handoff) =>
+        store.handoffOwedAgainReceipt(sessionId, liveSegmentId, handoff)
     }
   }
   let sends = 0
@@ -253,8 +269,13 @@ async function switchedChat(
     return clientMessageId
   }
   /** Hands the queued `clientMessageId` over as the delivery loop would. */
-  async function deliver(clientMessageId: string, outcome: AgentSessionDispatchOutcome = ACCEPTED) {
-    dispatch.mockResolvedValueOnce(outcome)
+  async function deliver(
+    clientMessageId: string,
+    outcome: AgentSessionDispatchOutcome | (() => Promise<AgentSessionDispatchOutcome>) = ACCEPTED
+  ) {
+    dispatch.mockImplementationOnce(async () =>
+      typeof outcome === 'function' ? outcome() : outcome
+    )
     const handover = await beginSubmissionHandover(
       ctx,
       journal.submission(clientMessageId)!,
@@ -278,7 +299,21 @@ async function switchedChat(
     const block = dispatch.mock.calls[call]![0].body.blocks[0]
     return block?.type === 'text' ? block.text : ''
   }
-  return { store, journal, dispatch, send, queue, deliver }
+  /** The provider's answer to a send it had admitted. */
+  async function settleLate(clientMessageId: string, answer: LateAnswer) {
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a late settlement reads only the session's journal, its record and the status publish.
+    const context = {
+      sessions: new Map([[SESSION, { journal }]]),
+      deps: { store },
+      publishWorkChanged: () => undefined
+    } as unknown as Parameters<typeof settleStructuredAgentSessionLateDispatch>[0]
+    await settleStructuredAgentSessionLateDispatch(context, {
+      sessionId: SESSION,
+      clientMessageId,
+      ...answer
+    })
+  }
+  return { store, journal, dispatch, send, queue, deliver, settleLate }
 }
 
 describe('the handoff a harness switch owes the next send', () => {
@@ -307,7 +342,12 @@ describe('the handoff a harness switch owes the next send', () => {
     const row = journal.itemBody(SWITCH_ID)
     expect(row).toMatchObject({
       kind: 'switch',
-      handoff: { state: 'sent', kind: 'full', text: { head: handoffText } }
+      handoff: {
+        state: 'sent',
+        kind: 'full',
+        text: { head: handoffText },
+        carriedBy: agentJournalSubmissionKey(sent.clientMessageId)
+      }
     })
     const transcriptPath = handoffTranscriptPath({
       stateDirectory: root!,
@@ -370,6 +410,59 @@ describe('the handoff a harness switch owes the next send', () => {
       expect(store.getRecord(SESSION)?.pendingHandoff).toBeUndefined()
     }
   )
+
+  it('is owed again, with the peer replies beside it, once an agent refuses the send it admitted', async () => {
+    const { store, journal, send, settleLate } = await switchedChat()
+    queueOwnerConsultDelivery(SESSION, {
+      consultId: 'consult-1',
+      messageId: 'send-1',
+      ownerText: WORDS,
+      replies: 'neon says the backoff is missing'
+    })
+
+    const refused = await send(WORDS, ADMITTED)
+    const quick = await send('and the 429 path too', ADMITTED)
+
+    expect(refused.dispatched).toContain('Pending: Claude was waiting')
+    expect(refused.dispatched).toContain('neon says the backoff is missing')
+    expect(quick.dispatched).toBe('and the 429 path too')
+
+    await settleLate(refused.clientMessageId, NOT_SIGNED_IN)
+
+    expect(store.getRecord(SESSION)?.pendingHandoff).toEqual(PENDING)
+    expect(journal.itemBody(SWITCH_ID)).toEqual(SWITCH_ITEM)
+
+    const retry = await send(WORDS)
+
+    expect(retry.dispatched).toContain('Pending: Claude was waiting')
+    expect(retry.dispatched).toContain('neon says the backoff is missing')
+    expect(store.getRecord(SESSION)?.pendingHandoff).toBeUndefined()
+  })
+
+  it('stays pending when the refusal lands before the admission is recorded', async () => {
+    const { store, journal, queue, deliver, settleLate } = await switchedChat()
+    const refused = await queue(WORDS)
+
+    await deliver(refused, async () => {
+      await settleLate(refused, NOT_SIGNED_IN)
+      return ADMITTED
+    })
+
+    expect(store.getRecord(SESSION)?.pendingHandoff).toEqual(PENDING)
+    expect(journal.itemBody(SWITCH_ID)).toEqual(SWITCH_ITEM)
+  })
+
+  it('stays delivered when the agent goes on to take the send it admitted', async () => {
+    const { store, journal, send, settleLate } = await switchedChat()
+    const taken = await send(WORDS, ADMITTED)
+
+    await settleLate(taken.clientMessageId, {
+      providerIdentity: { provider: 'quirky', clientMessageId: taken.clientMessageId }
+    })
+
+    expect(store.getRecord(SESSION)?.pendingHandoff).toBeUndefined()
+    expect(journal.itemBody(SWITCH_ID)).toMatchObject({ handoff: { state: 'sent' } })
+  })
 
   it('leaves a harness command to run alone and waits for the next conversational send', async () => {
     const { store, send } = await switchedChat({ commands: [{ name: 'review', kind: 'command' }] })

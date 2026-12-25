@@ -220,12 +220,13 @@ export class MercuryChatSubmissions {
   /** Records an unknown outcome as interrupted, after a person checked its effects. */
   async resolveUnknown(submissionId: string): Promise<void> {
     const admission = this.find(submissionId)
-    if (
-      admission.state !== 'unknown' ||
-      !admission.admissionId ||
-      admission.outcome === RECEIPT_NOT_RETAINED
-    ) {
-      throw new Error('Only a turn the owner holds as unknown can be resolved.')
+    if (admission.state !== 'unknown' || !admission.admissionId) {
+      throw new Error('Only a turn whose outcome is unknown can be resolved.')
+    }
+    if (admission.outcome === RECEIPT_NOT_RETAINED) {
+      // the owner holds nothing to resolve, so Quirky's record is the only one left to settle
+      await this.adopt(admission, unretainedReceipt(admission, 'terminal', 'interrupted'))
+      return
     }
     await this.chat.attach()
     const reply = await this.chat.attached().connection.request('prompt.resolve_unknown', {
@@ -318,16 +319,10 @@ export class MercuryChatSubmissions {
       admission.state = 'unknown'
       admission.outcome = RECEIPT_NOT_RETAINED
       await this.chat.save()
-      this.chat.receiptApplied(admission, {
-        admissionId: admission.admissionId ?? '',
-        status: 'unknown',
-        outcome: RECEIPT_NOT_RETAINED,
-        executionGeneration: admission.executionGeneration ?? 0,
-        authorityEpoch: admission.authorityEpoch ?? 0,
-        sequence: null,
-        resultText: null,
-        unknownExecution: false
-      })
+      this.chat.receiptApplied(
+        admission,
+        unretainedReceipt(admission, 'unknown', RECEIPT_NOT_RETAINED)
+      )
     }
   }
 
@@ -474,6 +469,24 @@ export class MercuryChatSubmissions {
       throw new Error('Quirky has no record of that Mercury submission.')
     }
     return admission
+  }
+}
+
+/** What Quirky's record says of an admission the owner no longer holds a receipt for. */
+function unretainedReceipt(
+  admission: MercuryStoredAdmission,
+  status: 'unknown' | 'terminal',
+  outcome: string
+): MercuryReceipt {
+  return {
+    admissionId: admission.admissionId ?? '',
+    status,
+    outcome,
+    executionGeneration: admission.executionGeneration ?? 0,
+    authorityEpoch: admission.authorityEpoch ?? 0,
+    sequence: null,
+    resultText: null,
+    unknownExecution: false
   }
 }
 

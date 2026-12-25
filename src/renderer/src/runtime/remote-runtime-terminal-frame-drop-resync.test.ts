@@ -193,6 +193,14 @@ class FakeMultiplexServer {
     this.sendSnapshot(requestId)
   }
 
+  /** A recovery image that is newer than output still on its way to the client. */
+  pushRecoveryAhead(units: number): void {
+    this.cursorUnits += units
+    this.snapshotData = 'RECOVERED'
+    this.sendSnapshot()
+    this.cursorUnits -= units
+  }
+
   streamRecoveryChunk(text: string): void {
     this.send(TerminalStreamOpcode.SnapshotChunk, encodeTerminalStreamText(text), 0)
   }
@@ -290,6 +298,20 @@ describe('remote terminal frame-drop resync', () => {
     server.replaySnapshotCoveredOutput('ccc')
     server.output('ddd')
     expect(data).toEqual(['aaa', 'ddd'])
+  })
+
+  it('renders only the part of a frame that a pushed recovery does not cover', async () => {
+    const { data, metas, snapshots } = await subscribeClient()
+
+    server.output('aaa')
+    server.pushRecoveryAhead(3)
+    server.output('bbbccc')
+    server.output('ddd')
+
+    expect(snapshots).toEqual(['INITIAL', '\x1b[?2026l\x1b[2J\x1b[3J\x1b[HRECOVERED'])
+    expect(data).toEqual(['aaa', 'ccc', 'ddd'])
+    expect(metas[1]).toEqual({ seq: 9, rawLength: 3 })
+    expect(server.snapshotRequests).toEqual([])
   })
 
   // Why: an old host drops output while a hidden pane's stream is paused; the reveal's

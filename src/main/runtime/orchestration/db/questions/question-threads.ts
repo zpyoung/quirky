@@ -73,6 +73,21 @@ export function getQuestionRaw(this: OrchestrationDb, messageId: string): Questi
     | undefined
 }
 
+/** Runs in the answer's transaction, so a refused relay leaves the question pending. */
+function relayAnswerToWorker(
+  db: OrchestrationDb,
+  question: QuestionRow,
+  answerMessageId: string,
+  body: string
+): void {
+  db.enqueueFederationRelay({
+    dispatchId: question.dispatch_id,
+    direction: 'to_worker',
+    kind: 'reply',
+    payload: JSON.stringify({ questionId: question.message_id, answerMessageId, body })
+  })
+}
+
 export function answerQuestion(
   this: OrchestrationDb,
   params: {
@@ -120,6 +135,7 @@ export function answerQuestion(
         `Question ${params.messageId} is closed because its Dispatch is inactive.`
       )
     }
+    const federated = this.getFederatedDispatch(question.dispatch_id)
     if (question.status === 'answered') {
       if (question.answer_body !== params.body || !question.answer_message_id) {
         throw new OrchestrationError(
@@ -130,6 +146,9 @@ export function answerQuestion(
       const message = this.getMessageById(question.answer_message_id)
       if (!message) {
         throw new Error(`Recorded answer message ${question.answer_message_id} was not found.`)
+      }
+      if (federated) {
+        relayAnswerToWorker(this, question, message.id, params.body)
       }
       this.db.exec('COMMIT')
       return { question: exposeQuestionTimestamps(question), message, duplicate: true }
@@ -144,8 +163,9 @@ export function answerQuestion(
       runId: params.runId
     })
     // The answer is the worker's mail; a federated worker's copy lives on its execution host.
-    if (this.getFederatedDispatch(question.dispatch_id)) {
+    if (federated) {
       this.markAsReadAndDelivered([message.id])
+      relayAnswerToWorker(this, question, message.id, params.body)
     }
     this.db
       .prepare(

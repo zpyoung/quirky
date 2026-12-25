@@ -116,7 +116,7 @@ export function buildPublishFixAction(
   if (
     !preparedCommit ||
     preparedCommit.sourceHeadSha !== preparation.headSha ||
-    preparedCommit.preparationAttemptFingerprint !== hostedReviewAttemptFingerprint(preparation)
+    preparedCommit.preparationAttemptFingerprint !== completed.fingerprint
   ) {
     return null
   }

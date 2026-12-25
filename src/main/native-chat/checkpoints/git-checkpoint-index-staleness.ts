@@ -47,23 +47,12 @@ export function parseCaptureIndexMeta(raw: string): CaptureIndexMeta | null {
   return { scope, cwd, tree, fingerprint }
 }
 
-export async function noLongerStaged(
+/** The `paths` (relative to `topLevel`) below a directory that holds its own `.git`. */
+export async function listPathsInsideNestedRepos(
   target: CheckpointGitTarget,
   topLevel: string,
   paths: readonly string[]
-): Promise<Set<string> | undefined> {
-  const stdin = paths.map((entry) => `./${entry}\0`).join('')
-  const ignored = await runCheckpointGit(
-    { ...target, cwd: topLevel },
-    ['check-ignore', '--no-index', '-z', '--stdin'],
-    { stdin, allowNonZeroExit: true, maxBuffer: Math.max(Buffer.byteLength(stdin) + 1024, 65_536) }
-  )
-  if (ignored.exitCode > 1) {
-    return undefined
-  }
-  const ignoredPaths = new Set(
-    ignored.stdout.split('\0').map((entry) => entry.replace(/^\.\//, ''))
-  )
+): Promise<Set<string>> {
   const directories = new Set<string>()
   for (const entryPath of paths) {
     for (
@@ -93,9 +82,6 @@ export async function noLongerStaged(
       }
     })
   )
-  if (target.signal?.aborted) {
-    return undefined
-  }
   const insideRepo = (entryPath: string): boolean => {
     for (let end = entryPath.lastIndexOf('/'); end > 0; end = entryPath.lastIndexOf('/', end - 1)) {
       if (repositories.has(entryPath.slice(0, end))) {
@@ -104,7 +90,33 @@ export async function noLongerStaged(
     }
     return false
   }
-  return new Set(paths.filter((entryPath) => ignoredPaths.has(entryPath) || insideRepo(entryPath)))
+  return new Set(paths.filter(insideRepo))
+}
+
+export async function noLongerStaged(
+  target: CheckpointGitTarget,
+  topLevel: string,
+  paths: readonly string[]
+): Promise<Set<string> | undefined> {
+  const stdin = paths.map((entry) => `./${entry}\0`).join('')
+  const ignored = await runCheckpointGit(
+    { ...target, cwd: topLevel },
+    ['check-ignore', '--no-index', '-z', '--stdin'],
+    { stdin, allowNonZeroExit: true, maxBuffer: Math.max(Buffer.byteLength(stdin) + 1024, 65_536) }
+  )
+  if (ignored.exitCode > 1) {
+    return undefined
+  }
+  const ignoredPaths = new Set(
+    ignored.stdout.split('\0').map((entry) => entry.replace(/^\.\//, ''))
+  )
+  const nestedPaths = await listPathsInsideNestedRepos(target, topLevel, paths)
+  if (target.signal?.aborted) {
+    return undefined
+  }
+  return new Set(
+    paths.filter((entryPath) => ignoredPaths.has(entryPath) || nestedPaths.has(entryPath))
+  )
 }
 
 export async function isCaptureIndexUnchanged(input: {
