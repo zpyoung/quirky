@@ -55,6 +55,7 @@ export type Overrides = {
   actionablePromptIds?: readonly string[]
   peerSession?: Parameters<typeof MobileNativeChatView>[0]['peerSession']
   composerText?: string
+  captureDraftClear?: Parameters<typeof MobileNativeChatView>[0]['captureDraftClear']
   itemSource?: ContextType<typeof MobileNativeChatItemSourceContext>
   agentUnavailable?: Parameters<typeof MobileNativeChatView>[0]['agentUnavailable']
 }
@@ -76,6 +77,7 @@ function chatViewElement({
     sendSurfaceId: 'tab-a',
     getSendCompletionGeneration: () => 0,
     getComposerEditGeneration: () => 0,
+    captureDraftClear: () => () => {},
     pending: [],
     composerText: '',
     onComposerTextChange: vi.fn(),

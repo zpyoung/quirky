@@ -167,6 +167,7 @@ export function useMobileNativeChatController(args: {
     readSeededLaunchDraft,
     readSeededLaunchDraftSeed,
     clearDraftForSend,
+    captureDraftClear: captureChatDraftClear,
     restoreRejectedDraft,
     acceptSend,
     holdUnconfirmedSend
@@ -399,6 +400,7 @@ export function useMobileNativeChatController(args: {
     chatComposerText,
     setChatComposerText,
     getChatComposerEditGeneration,
+    captureChatDraftClear,
     chatPending,
     chatImagePreviewsByMessageId: activeChatStructured
       ? structuredNativeChat.imagePreviewsByMessageId

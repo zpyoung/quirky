@@ -123,6 +123,8 @@ type Props = ComposerTrayProps & {
   getSendCompletionGeneration: () => number
   /** Reads user draft mutations from the route-owned controller. */
   getComposerEditGeneration: () => number
+  /** For a send that skips `onSend`, which empties the draft itself. */
+  captureDraftClear: (text: string) => () => void
   /** Accepted user echoes awaiting transcript replacement, including image previews. */
   pending: MobileNativeChatPendingItem[]
   /** Local photo URIs retained when the authoritative transcript replaces an
@@ -227,6 +229,7 @@ export function MobileNativeChatView({
   sendSurfaceId,
   getSendCompletionGeneration,
   getComposerEditGeneration,
+  captureDraftClear,
   pending,
   imagePreviewsByMessageId,
   composerText,
@@ -309,6 +312,7 @@ export function MobileNativeChatView({
       const route =
         !attachments?.length &&
         workflow.routes.find((r) => text.startsWith(`/${r.workflow.slashCommand} `))
+      const clearDraft = route ? captureDraftClear(text) : undefined
       const accepted = route
         ? await workflow.start(route, text.slice(route.workflow.slashCommand.length + 2))
         : intent
@@ -320,6 +324,7 @@ export function MobileNativeChatView({
       if (!accepted) {
         return false
       }
+      clearDraft?.()
       // The route-owned banner outlives this send; a success must retire it too,
       // or a stale "Message not sent" sits above the delivered message.
       onClearSendError?.()
@@ -327,7 +332,7 @@ export function MobileNativeChatView({
       jumpToTail()
       return true
     },
-    [onSend, onClearSendError, jumpToTail, attachments, workflow]
+    [onSend, onClearSendError, captureDraftClear, jumpToTail, attachments, workflow]
   )
 
   const loadEarlier = useCallback(() => onLoadEarlier?.(pageSettled), [onLoadEarlier, pageSettled])
