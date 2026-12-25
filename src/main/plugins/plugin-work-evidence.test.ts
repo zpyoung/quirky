@@ -13,6 +13,7 @@ import { TRAJECTORY_CAPABILITIES } from '../../packages/plugin-sdk/trajectory'
 import type { AgentSessionProviderHandleLink } from '../../shared/agent-session-provider-handle'
 import { codexProviderHandle } from '../../shared/agent-session-provider-handle-encoding'
 import type { AgentSessionRecord } from '../../shared/agent-session-record'
+import type { AgentSessionSpend } from '../../shared/agent-session-spend'
 import { chatReviewLink } from '../../shared/native-chat-review'
 import { pluginManifestSchema } from '../../shared/plugins/plugin-manifest'
 import {
@@ -58,6 +59,7 @@ let now: number
 let traces: TraceObservationService
 let records: AgentSessionRecord[]
 let facts: Map<string, ChatWorkFacts>
+let spends: Map<string, AgentSessionSpend>
 let grants: Record<string, string[]>
 
 const NO_FACTS: ChatWorkFacts = {
@@ -65,7 +67,8 @@ const NO_FACTS: ChatWorkFacts = {
   corrections: [],
   starts: [],
   reviews: [],
-  turnEnds: []
+  turnEnds: [],
+  startedFreshFrom: null
 }
 
 const turnEnd = (after: number, segmentId: string | null = null) => ({
@@ -207,7 +210,8 @@ const hostReader = (onRevision: (sessionId: string) => void = () => {}) =>
           revision: (id) => {
             onRevision(id)
             return JSON.stringify(facts.get(id) ?? null)
-          }
+          },
+          spend: (id) => spends.get(id) ?? null
         }
       }),
       traces: () => traces
@@ -265,6 +269,7 @@ beforeEach(async () => {
   now = START + 60_000
   records = []
   facts = new Map()
+  spends = new Map()
   grants = { [PLUGIN]: [ALPHA, BETA] }
   traces = new TraceObservationService({
     directory: join(root, 'trace-observation'),
@@ -531,6 +536,65 @@ describe('the record', () => {
     await spend('one', 'native-one', '2000000', 2)
     expect((await list()).records).not.toEqual(before)
     expect(await traceNow()).toMatchObject({ spend: { prices: [{ micros: 2_000_000 }] } })
+  })
+
+  it('says what a specialist cost by its agent’s count, only where its lead’s trace is shared', async () => {
+    chat('lead')
+    await enable([])
+    await spend('lead', 'native-lead', '1000000')
+    const specialist = chat('task')
+    const peer = { name: 'Read', agent: 'pi', model: 'm', effort: null, color: 'peer-1' } as const
+    Object.assign(specialist, {
+      createdAt: now,
+      peerOf: {
+        leadSessionId: 'lead',
+        peerKey: 'task:investigate-1',
+        peer: { ...peer, harnessVersion: null },
+        lastContextItemId: null,
+        retiredAt: null,
+        task: {
+          taskId: 'investigate-1',
+          delegationId: 'delegation-1',
+          kind: 'investigate',
+          title: 'Read',
+          tools: ['read'],
+          paths: [],
+          directory: null,
+          deadlineAt: now + 60_000,
+          budgetMicros: 1_000_000,
+          background: false,
+          reviews: null
+        }
+      }
+    } satisfies Partial<AgentSessionRecord>)
+    const cost = { usd: 0.25, isKnown: true, isEstimated: true, isMissing: false }
+    spends.set('task', cost)
+    const { list, read } = hostReader()
+    const revisions = async () => (await list()).records.map(({ revision }) => revision)
+    const attemptNow = async () => only(await read('chat:task')).attempts[0]
+    const unshared = await revisions()
+    expect((await attemptNow())?.trace).toEqual({ state: 'not-shared' })
+
+    await enable([READER])
+    await spend('lead', 'native-lead', '1000000', 2)
+    expect((await revisions()).filter((revision) => unshared.includes(revision))).toEqual([])
+    expect(only(await read('chat:task')).run).toMatchObject({ askedBy: null, delegatedBy: 'lead' })
+    const lead = only(await read('chat:lead')).attempts[0]?.trace
+    if (!lead || !('collection' in lead)) {
+      throw new Error('Expected the trace of the lead')
+    }
+    expect((await attemptNow())?.trace).toMatchObject({
+      state: 'recorded',
+      collection: lead.collection,
+      retainUntil: lead.retainUntil,
+      events: 0,
+      spend: { unpriced: 0, prices: [{ micros: 250_000, basis: 'estimate' }] }
+    })
+
+    spends.set('task', { ...cost, isKnown: false, isMissing: true })
+    expect((await attemptNow())?.trace).toMatchObject({ spend: { unpriced: 1, prices: [] } })
+    records = records.filter(({ sessionId }) => sessionId !== 'lead')
+    expect((await attemptNow())?.trace).toEqual({ state: 'missing' })
   })
 
   it('lets a trace expire, and calls it expired rather than free', async () => {

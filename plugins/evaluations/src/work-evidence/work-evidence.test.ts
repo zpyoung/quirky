@@ -5,6 +5,7 @@ import {
   workClaim,
   workTrace
 } from '@quirky/plugin-sdk/work-evidence-fixtures'
+import type { WorkSpend } from '@quirky/plugin-sdk'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { DeliveryOutcomeFixture, usd } from '../contracts/delivery-outcome-fixture'
 import { fixtureStage } from '../contracts/run-history-fixture'
@@ -18,6 +19,8 @@ const {
   replacementAttempt,
   replacedConversation,
   openedPullRequest,
+  delegatedSpecialist,
+  freshlyStartedChat,
   retriedBenchmark
 } = WORK_EVIDENCE_FIXTURES
 const DOLLAR = 1_000_000
@@ -577,6 +580,70 @@ describe('an interrupted attempt, its replacement and a delivered revision', () 
       states: { verified: 0, unknown: 2 },
       attempts: { total: 3 }
     })
+  })
+})
+
+describe('a chat that hands out work or is started over', () => {
+  const askedBySpecialist = (spend: Partial<WorkSpend>) => ({
+    ...delegatedSpecialist,
+    attempts: delegatedSpecialist.attempts.map((attempt) => ({
+      ...attempt,
+      trace:
+        'collection' in attempt.trace
+          ? { ...attempt.trace, spend: { ...attempt.trace.spend, ...spend } }
+          : attempt.trace
+    }))
+  })
+
+  it('counts a specialist as a part of its lead’s attempt, and its cost once', async () => {
+    host.put(standaloneChat, delegatedSpecialist)
+    await host.import()
+    const { tasks, total, report } = host.work()
+    expect(tasks).toMatchObject([{ state: 'verified', firstPass: true, interventions: 0 }])
+    expect(total).toMatchObject({ tasks: 1, attempts: { total: 1, verified: 1 } })
+    expect(dollars(total.cost)).toEqual([1.5])
+    expect(dollars(total.attempts.cost)).toEqual([1.5])
+    expect(report.traces).toEqual([{ state: 'recorded', attempts: 1 }])
+
+    host.put(askedBySpecialist({ prices: [], unpriced: 1 }))
+    await host.import()
+    expect(dollars(host.work().total.cost)).toEqual([1])
+    expect(host.work().total).toMatchObject({ tasks: 1, perVerified: { missingCharges: 1 } })
+
+    host.records.delete(standaloneChat.id)
+    await host.import()
+    expect(host.work().total).toMatchObject({ tasks: 0, attempts: { total: 0 } })
+  })
+
+  it('adds what a specialist cost to the run its lead was a stage of', async () => {
+    host.put(standaloneChat, delegatedSpecialist)
+    outcomes.commit(
+      'SHOP-1',
+      { runId: 'run-1', cost: usd('4000000') },
+      { stages: [stageWith('session-standalone', '4000000')] }
+    )
+    await outcomes.sync()
+    await host.import()
+    const { total } = host.work()
+    expect(total).toMatchObject({ tasks: 1, attempts: { total: 1 } })
+    expect(dollars(total.cost)).toEqual([4.5])
+    expect(dollars(total.attempts.cost)).toEqual([4.5])
+  })
+
+  it('takes a fresh start as another attempt at the same task, also once the first is gone', async () => {
+    host.put(interruptedAttempt, freshlyStartedChat)
+    await host.import()
+    const { tasks, total } = host.work()
+    expect(tasks).toMatchObject([
+      { state: 'verified', firstPass: false, attempts: [{ end: 'interrupted' }, {}] }
+    ])
+    expect(dollars(total.cost)).toEqual([4])
+
+    host.records.delete(interruptedAttempt.id)
+    await host.import()
+    expect(host.work().tasks).toMatchObject([
+      { state: 'verified', firstPass: false, attempts: [{}] }
+    ])
   })
 })
 

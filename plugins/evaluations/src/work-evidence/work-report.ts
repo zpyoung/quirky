@@ -126,7 +126,9 @@ function associations(
 
 function traceGaps(records: readonly HeldRecord[]) {
   return grouped(
-    records.filter(({ source }) => source === 'chat').flatMap(({ attempts }) => attempts),
+    records
+      .filter(({ source, run }) => source === 'chat' && run.delegatedBy === null)
+      .flatMap(({ attempts }) => attempts),
     ({ trace }) => trace.state
   ).map(({ name, items }) => ({ state: name, attempts: items.length }))
 }

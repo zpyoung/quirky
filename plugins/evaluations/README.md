@@ -243,7 +243,8 @@ and never writes to it. Each fact keeps its owner:
 
 Two records are one task only when one names the other: a pipeline's stage names its chat, a run its
 issue or parent run, a chat the pull request it opened or the chat that asked for it, and a benchmark try
-its task. A time or a title never joins anything. Without such a link a replacement is a task of its own,
+its task. A chat that a person [started fresh](../../docs/reference/recovery-guarantees.md#starting-a-stalled-chat-fresh) names the one it
+goes on from. A time or a title never joins anything. Without such a link a replacement is a task of its own,
 and the interrupted attempt stays unknown.
 
 - **Verified** means that every check passed on the contents the newest claim was made on, and that no
@@ -257,6 +258,16 @@ and the interrupted attempt stays unknown.
 A chat that goes on with another agent has an attempt for each, and is unknown until the newest one claims
 its work. An attempt that a rewind took out of the chat stays here, if it was read before that. A chat that
 never started an agent is no task.
+
+A chat started fresh is a second attempt at the same task, so the task didn't pass the first time. That stays
+so when the first chat is deleted, but what it cost then goes with it. If the first chat had other requests
+before, they are part of this task too, because a chat is never split up.
+
+A specialist that a chat delegated to is a part of that chat. It is no task or attempt of its own, and
+decides nothing. Its cost is added once, to the attempt that asked for it, also when Pipelines gives the cost
+of the run. A specialist sends Observe nothing, so its cost is what its agent reported for each turn. It is
+shared, erased and expired with the trace of the chat that asked. If the model has no price, or that trace
+isn't shared or has gaps, the cost is a missing charge.
 
 Every task is in the denominator. An attempt whose cost isn't known counts as a missing charge, never as
 zero. A task with more than one attempt didn't pass the first time. Attempts are also counted on their own,

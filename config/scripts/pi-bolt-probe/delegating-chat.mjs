@@ -73,9 +73,10 @@ export function isAlive(pid) {
 }
 
 /** For `openHost`: a chat that can delegate. `budget` is how many specialists one message may use
- *  before Quirky asks the person. */
-export const onDelegatingHost = ({ budget = 10 } = {}) =>
+ *  before Quirky asks the person, and `options` are those of `onRealHost`. */
+export const onDelegatingHost = ({ budget = 10, ...options } = {}) =>
   onRealHost({
+    ...options,
     async prepare({
       host,
       sessions,

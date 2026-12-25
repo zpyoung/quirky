@@ -50,6 +50,22 @@ async function endedUntold(chat) {
 
 export const delegationLimitCases = [
   {
+    title: 'a chat that was started with a limit gets no specialist to go past it',
+    async run(chat) {
+      await chat.start()
+      const { store } = chat.sessions.deps
+      await store.transitionHandoff(chat.sessionId, (record) => ({
+        ...record,
+        launchBounds: { v: 1, activeMs: 3_600_000 }
+      }))
+      const asked = task('investigate', 'Read a file', [says('Read.')])
+      await chat.post(plan(delegates([asked]), says('Done alone.')))
+      await chat.settled(1)
+      assert.match(handed(chat), /started with limits[^]*would not hold a specialist/)
+      assert.deepEqual([chat.tasks(), states(chat), taskRequests(chat)], [[], [], []])
+    }
+  },
+  {
     title: 'a link that was granted leads no specialist out of its workspace or its copy',
     async run(chat) {
       await chat.start()

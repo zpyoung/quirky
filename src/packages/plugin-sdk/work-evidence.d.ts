@@ -40,7 +40,8 @@ export type WorkSpend = {
 
 export type WorkTrace =
   | {
-      /** `partial`: some of the attempt is not in it, so `spend` can be too low. */
+      /** `partial`: some of the attempt is not in it, so `spend` can be too low. A specialist that a
+       *  chat delegated to has no events of its own: `spend` is what its agent reported, by turn. */
       state: 'recorded' | 'partial'
       /** Where Observe has the events. Drop all of this when the collection is erased. */
       collection: string
@@ -115,8 +116,12 @@ export type WorkEvidenceRecord = {
     createdAt: Known<number>
     /** The chat that this one was cleared from. */
     continues: string | null
-    /** The chat that started this one as its peer. */
+    /** The chat that started this one as its peer, to hear another opinion. */
     askedBy: string | null
+    /** The chat that handed this one a part of its own work. What it cost is a cost of that chat. */
+    delegatedBy: string | null
+    /** The chat whose request this one went on with, after a person started it fresh. */
+    startedFreshFrom: string | null
   }
   /** Which benchmark task this was an attempt at. A chat never says which task it belongs to. */
   task: { set: string; arm: string; id: string; repetition: number } | null

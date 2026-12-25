@@ -33,7 +33,12 @@ export function createHostChatRecords(deps: () => StructuredAgentSessionHostDeps
     chatContext,
     checkPlan,
     projectKnowledge,
-    workFacts: createChatWorkFacts(() => deps().journalDatabase, checkPlan, harnessRecords),
+    workFacts: createChatWorkFacts(
+      () => deps().journalDatabase,
+      checkPlan,
+      harnessRecords,
+      freshStarts
+    ),
     forget(sessionId: string): void {
       for (const records of [
         fileChangeNotes,

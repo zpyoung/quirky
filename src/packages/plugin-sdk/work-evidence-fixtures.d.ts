@@ -43,6 +43,10 @@ export const WORK_EVIDENCE_FIXTURES: {
   replacedConversation: WorkEvidenceRecord
   /** A chat that opened a pull request on which CI passed. */
   openedPullRequest: WorkEvidenceRecord
+  /** A specialist that `standaloneChat` handed a part of its work, by what its agent said it cost. */
+  delegatedSpecialist: WorkEvidenceRecord
+  /** The chat in which a person had the request of `interruptedAttempt` started over. */
+  freshlyStartedChat: WorkEvidenceRecord
   /** The first try ended early and the second one passed. */
   retriedBenchmark: [WorkEvidenceRecord, WorkEvidenceRecord]
 }

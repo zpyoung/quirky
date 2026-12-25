@@ -5,9 +5,7 @@ import type {
   WorkAttempt,
   WorkClaim,
   WorkEvidenceRecord,
-  WorkPullRequest,
-  WorkSpend,
-  WorkTrace
+  WorkPullRequest
 } from '../../packages/plugin-sdk/work-evidence'
 import {
   agentSessionProviderHandleKey,
@@ -16,10 +14,10 @@ import {
 } from '../../shared/agent-session-provider-handle'
 import type { AgentSessionRecord } from '../../shared/agent-session-record'
 import type { AgentSessionDormantSegment } from '../../shared/agent-session-segment'
+import type { AgentSessionSpend } from '../../shared/agent-session-spend'
 import { LOCAL_EXECUTION_HOST_ID } from '../../shared/execution-host'
 import { WORK_EVIDENCE_LIMITS } from '../../shared/plugins/work-evidence'
-import type { TraceSpend } from '../../shared/trace-cost'
-import { TRACE_POLICY_VERSION, type TraceObservationRefusal } from '../../shared/trace-observation'
+import { TRACE_POLICY_VERSION } from '../../shared/trace-observation'
 import { getRepoIdFromWorktreeId } from '../../shared/worktree/id'
 import { sessionIdFromFileName } from '../ai-vault/session-scanner-accumulator'
 import type {
@@ -29,18 +27,22 @@ import type {
 } from '../native-chat/check-plan/chat-work-facts'
 import { structuredSessionNeverStarted } from '../runtime/agent-session-record-founding'
 import { clearedInto } from '../runtime/orchestration/structured-session-lineage'
-import { endsPartlyCollectedTurn } from '../trace-observation/collected-trace-events'
 import { attemptSpend } from '../trace-observation/trace-cost-report'
-import { TraceObservationError } from '../trace-observation/trace-observation-error'
 import type { TraceObservationService } from '../trace-observation/trace-observation-service'
-import { traceReaderId, type SharedTrace } from '../trace-observation/trace-readers'
+import { traceReaderId } from '../trace-observation/trace-readers'
 import { rawWorkspaceId } from './plugin-session-workspaces'
 import type { WorkEvidencePort, WorkEvidenceQuery } from './plugin-work-evidence'
+import {
+  sharedTrace,
+  specialistTrace,
+  workEvidenceText as text,
+  workTraceOf,
+  type SharedTraceState
+} from './plugin-work-evidence-traces'
 
 const CHAT = 'chat:'
 /** Raise it when the same facts give another record, so that every reader asks again. */
 const RECORD_RULE = 1
-const TEXT_LIMIT = 256
 
 export type WorkEvidenceSources = {
   /** Null while this host has no chats to read from. */
@@ -51,11 +53,8 @@ export type WorkEvidenceSources = {
   traces: () => TraceObservationService | undefined
 }
 
-type SharedTraceState = SharedTrace | Exclude<WorkTrace['state'], 'recorded' | 'partial'>
-
 const digestOf = (value: unknown): string =>
   createHash('sha256').update(JSON.stringify(value)).digest('hex')
-const text = (value: string): string => value.slice(0, TEXT_LIMIT)
 
 /** A workspace that is gone still counts while no other project uses its repository. */
 function isOfProject(
@@ -86,19 +85,11 @@ const segmentsOf = (record: AgentSessionRecord): Segment[] => [
 const workspaceKey = ({ workspaceId, workspaceKind }: AgentSessionRecord['location']): string =>
   `${workspaceKind === 'folder' ? 'folder' : 'worktree'}:${rawWorkspaceId(workspaceId)}`
 
-function refusedTrace(refusal: TraceObservationRefusal | null): SharedTraceState {
-  switch (refusal) {
-    case 'not_enabled':
-      return 'off'
-    case 'held_out':
-    case 'workspace_out_of_scope':
-    case 'branch_out_of_scope':
-    case 'cross_project':
-      return 'not-shared'
-    default:
-      return 'unavailable'
-  }
-}
+/** A specialist does a part of its lead's work, while another peer is asked for its own opinion. */
+const peerLinks = ({ peerOf }: AgentSessionRecord) => ({
+  askedBy: peerOf && !peerOf.task ? peerOf.leadSessionId : null,
+  delegatedBy: peerOf?.task ? peerOf.leadSessionId : null
+})
 
 export function workEvidenceOwner({ chats, traces }: WorkEvidenceSources): WorkEvidencePort {
   const revisionOf = (
@@ -107,10 +98,10 @@ export function workEvidenceOwner({ chats, traces }: WorkEvidenceSources): WorkE
     continues: string | null,
     traceRevision: (record: AgentSessionRecord) => string
   ): string => {
-    const { location, createdAt, lease, peerOf } = record
+    const { location, createdAt, lease } = record
     return digestOf([
       RECORD_RULE,
-      [location, createdAt, peerOf?.leadSessionId ?? null, continues],
+      [location, createdAt, peerLinks(record), continues],
       [lease.claimStatus, lease.deathEvidence],
       segmentsOf(record).map(({ provider, providerHandleChain }) => [
         provider,
@@ -145,9 +136,16 @@ export function workEvidenceOwner({ chats, traces }: WorkEvidenceSources): WorkE
         return next === null ? [] : [[next, record.sessionId]]
       })
     )
+    /** The chat whose trace covers what `record` did, which is its lead for a specialist. */
+    const tracedAs = (record: AgentSessionRecord): AgentSessionRecord => {
+      const { delegatedBy } = peerLinks(record)
+      const lead = all.find(({ sessionId }) => sessionId === delegatedBy)
+      return lead ? { ...lead, provider: record.provider } : record
+    }
     return {
       store,
       readers,
+      tracedAs,
       records,
       facts: held.facts,
       withheld: ofProject.length - records.length,
@@ -155,7 +153,10 @@ export function workEvidenceOwner({ chats, traces }: WorkEvidenceSources): WorkE
       revision: (record: AgentSessionRecord): string | null => {
         const facts = held.facts.revision(record.sessionId)
         return (
-          facts && revisionOf(record, facts, cleared.get(record.sessionId) ?? null, traceRevision)
+          facts &&
+          revisionOf(record, facts, cleared.get(record.sessionId) ?? null, (segment) =>
+            traceRevision(tracedAs(segment))
+          )
         )
       }
     }
@@ -206,30 +207,22 @@ export function workEvidenceOwner({ chats, traces }: WorkEvidenceSources): WorkE
       for (const { provider } of segmentsOf(record)) {
         // Each agent has a grant of its own.
         if (!shared.has(provider)) {
-          shared.set(provider, await sharedTrace(traces(), source.store, { ...record, provider }))
+          shared.set(
+            provider,
+            await sharedTrace(traces(), source.store, source.tracedAs({ ...record, provider }))
+          )
         }
       }
       return {
         revision,
-        record: workRecord(record, facts, shared, source.continues(record))
+        record: workRecord(record, facts, shared, {
+          continues: source.continues(record),
+          spend:
+            peerLinks(record).delegatedBy === null ? null : source.facts.spend(record.sessionId)
+        })
       }
     },
     release: (pluginKey) => traces()?.readers.disconnect(traceReaderId(pluginKey))
-  }
-}
-
-async function sharedTrace(
-  service: TraceObservationService | undefined,
-  store: string,
-  record: AgentSessionRecord
-): Promise<SharedTraceState> {
-  if (!service) {
-    return 'off'
-  }
-  try {
-    return (await service.readers.read(store, record)) ?? 'not-shared'
-  } catch (error) {
-    return refusedTrace(error instanceof TraceObservationError ? error.refusal : null)
   }
 }
 
@@ -237,9 +230,9 @@ function workRecord(
   record: AgentSessionRecord,
   facts: ChatWorkFacts,
   traces: ReadonlyMap<string, SharedTraceState>,
-  continues: string | null
+  { continues, spend }: { continues: string | null; spend: AgentSessionSpend | null }
 ): WorkEvidenceRecord {
-  const { sessionId, location, createdAt, peerOf } = record
+  const { sessionId, location, createdAt } = record
   return {
     version: 1,
     id: `${CHAT}${sessionId}`,
@@ -250,7 +243,8 @@ function workRecord(
       workspaceKind: location.workspaceKind,
       createdAt,
       continues,
-      askedBy: peerOf?.leadSessionId ?? null
+      ...peerLinks(record),
+      startedFreshFrom: facts.startedFreshFrom
     },
     task: null,
     rules: {
@@ -263,7 +257,7 @@ function workRecord(
         facts.starts.map(({ configuration }) => [configuration.id, configuration])
       ).values()
     ],
-    attempts: attemptsOf(record, facts, traces),
+    attempts: attemptsOf(record, facts, traces, spend),
     claims: {
       count: facts.claims.isWhole ? facts.claims.kept : { unknown: 'older_dropped' },
       first: facts.claims.isWhole ? workClaim(facts.claims.first) : { unknown: 'older_dropped' },
@@ -388,8 +382,10 @@ function conversationsOf(
 function attemptsOf(
   record: AgentSessionRecord,
   { starts, turnEnds }: ChatWorkFacts,
-  traces: ReadonlyMap<string, SharedTraceState>
+  traces: ReadonlyMap<string, SharedTraceState>,
+  reported: AgentSessionSpend | null
 ): WorkAttempt[] {
+  const isSpecialist = peerLinks(record).delegatedBy !== null
   const conversations = conversationsOf(record, turnEnds)
   const spends = new Map(
     [...traces].flatMap(([agent, trace]) =>
@@ -418,7 +414,15 @@ function attemptsOf(
       trace:
         typeof trace === 'string'
           ? { state: trace }
-          : traceOf(trace, native, since, spends.get(agent) ?? new Map()),
+          : isSpecialist
+            ? // The count is of the whole chat, so of several conversations none can have it.
+              specialistTrace(
+                trace,
+                native,
+                record.createdAt,
+                conversations.length === 1 ? reported : null
+              )
+            : workTraceOf(trace, native, since, spends.get(agent) ?? new Map()),
       spend: { unknown: 'in_trace' }
     }
   })
@@ -458,53 +462,4 @@ function endOf({ claimStatus, deathEvidence }: AgentSessionRecord['lease']): Wor
   }
   const { hostClosed, runtimeEnd } = deathEvidence
   return hostClosed || runtimeEnd === 'quit' || runtimeEnd === 'update' ? 'stopped' : 'interrupted'
-}
-
-function traceOf(
-  trace: SharedTrace,
-  native: string,
-  startedAt: number,
-  spends: ReadonlyMap<string, TraceSpend>
-): WorkTrace {
-  const attempt = trace.attemptName(native)
-  const own = trace.events.filter(
-    ({ scope }) => scope.session === trace.session && scope.attempt === attempt
-  )
-  if (own.length === 0) {
-    return { state: trace.isPast(startedAt) ? 'expired' : 'missing' }
-  }
-  const isWhole = trace.isWholeSince(startedAt) && !own.some(endsPartlyCollectedTurn)
-  return {
-    state: isWhole ? 'recorded' : 'partial',
-    collection: trace.collection,
-    run: trace.run,
-    attempt,
-    events: own.length,
-    lost: trace.lost,
-    retainUntil: trace.retainUntil,
-    spend: workSpend(spends.get(attempt)),
-    interventions: isWhole
-      ? own.filter(({ type }) => type === 'intervention').length
-      : { unknown: 'trace_incomplete' }
-  }
-}
-
-function workSpend(spend: TraceSpend | undefined): WorkSpend {
-  return {
-    requests: spend?.requests ?? 0,
-    unpriced: spend?.unpriced.requests ?? 0,
-    prices: (spend?.prices ?? []).map(({ currency, micros, basis }) => ({
-      currency,
-      micros,
-      basis: basis.kind,
-      table:
-        basis.kind === 'charge'
-          ? null
-          : text(
-              typeof basis.table.version === 'string'
-                ? `${basis.table.name} ${basis.table.version}`
-                : basis.table.name
-            )
-    }))
-  }
 }

@@ -10,6 +10,8 @@ import { pathToFileURL } from 'node:url'
 import { workEvidenceFile } from '../harness-benchmark/export-work-evidence.mjs'
 import { FILES } from './check-plan-cases.mjs'
 import { claimingReply } from './completion-claim-cases.mjs'
+import { isTask, onDelegatingHost, plan, playPlan, says, uses } from './delegating-chat.mjs'
+import { delegates, task as handedOut } from './delegation-cases.mjs'
 import { EVALUATIONS_STORE, loadEvaluations, openEvaluations } from './evaluations-over-host.mjs'
 import {
   commitAll,
@@ -20,14 +22,14 @@ import {
   WORKSPACE_IDS
 } from './harness-bridge-host.mjs'
 import { personOf, startObserve } from './observed-chat.mjs'
-import { onRealHost } from './real-session-host.mjs'
 import { standinCi } from './standin-ci.mjs'
 
 const DAY_MS = 24 * 60 * 60_000
 /** In a file, a command and a prompt, and so in nothing that leaves the host. */
 const MARKER = 'zebra-quartz'
 const PROJECT = WORKSPACE_IDS.folder
-/** Dollars for a million tokens. The stand-in reports one of each for a request, which is 18 micros. */
+/** Dollars for a million tokens. The stand-in reports one of each for a request. */
+const REQUEST_MICROS = 18
 const PRICED = { cost: { input: 3, output: 15, cacheRead: 0.3, cacheWrite: 3.75 } }
 const PULL_REQUEST = 'https://github.com/shop/app/pull/7'
 const BASELINE = path.join(
@@ -54,10 +56,13 @@ async function open(chat, sessions) {
 }
 
 /** Asks for `calls` one after another and waits until the claim at the end is stored. */
-async function work(chat, sessions, ...calls) {
+const work = (chat, sessions, ...calls) =>
+  claimed(chat, sessions, () => chat.post(JSON.stringify({ steps: calls })))
+
+async function claimed(chat, sessions, ask) {
   const before = (await chat.ended()).length
   const claims = sessions.chatRecords.workFacts.of(chat.sessionId)?.claims.kept ?? 0
-  await chat.post(JSON.stringify({ steps: calls }))
+  await ask()
   await chat.settled(before + 1)
   await eventually('the claim of the turn', () => {
     return sessions.chatRecords.workFacts.of(chat.sessionId).claims.kept > claims
@@ -368,6 +373,73 @@ const steps = [
     }
   },
   {
+    title: 'what a specialist did and cost is its lead’s, in the task and in the attempt',
+    async run({ chats, sessions, evaluations, taskOf, observedMicros }) {
+      const before = evaluations.work().report.work
+      const chat = chats.handing
+      await open(chat, sessions)
+      const asked = handedOut('investigate', 'Read it', [
+        uses('read', { path: 'src/retry.js' }),
+        says('Read.')
+      ])
+      const { name, input } = fix(chat.sessionId)
+      await claimed(chat, sessions, () =>
+        chat.post(
+          plan(delegates([asked]), uses(name, input), uses(CHECK.name, CHECK.input), says('Done.'))
+        )
+      )
+      const specialist = sessions.deps.store.listRecords().find(({ peerOf }) => peerOf?.task)
+      assert.equal(specialist.peerOf.leadSessionId, chat.sessionId)
+      await evaluations.check()
+      assert.ok(evaluations.exchanged.at(-1).includes(`"delegatedBy":"${chat.sessionId}"`))
+      const task = taskOf('handing')
+      assert.deepEqual([task.state, task.firstPass, task.attempts.length], ['verified', true, 1])
+      const spent = task.charges.reduce((sum, { cost }) => sum + Number(cost.micros), 0)
+      const ofSpecialist = chat.requests().filter(isTask).length * REQUEST_MICROS
+      assert.ok(ofSpecialist > 0)
+      assert.equal(spent, (await observedMicros(chat)) + ofSpecialist)
+      const { work: total } = evaluations.work().report
+      assert.deepEqual(
+        [total.tasks, total.attempts.total, total.states.verified, total.cost.unpriced],
+        [
+          before.tasks + 1,
+          before.attempts.total + 1,
+          before.states.verified + 1,
+          before.cost.unpriced
+        ]
+      )
+      assert.equal(micros(total.cost), micros(before.cost) + spent)
+      assert.equal(micros(total.attempts.cost), micros(before.attempts.cost) + spent)
+    }
+  },
+  {
+    title: 'a chat that a person started fresh is a second attempt at the same task',
+    async run({ chats, sessions, evaluations, taskOf }) {
+      const { stalled, fresh } = chats
+      await open(stalled, sessions)
+      await work(stalled, sessions, write('broken\n'), CHECK)
+      await evaluations.check()
+      const before = evaluations.work().report.work
+      assert.equal(taskOf('stalled').state, 'failed')
+
+      const { name, input } = fix(fresh.sessionId)
+      const again = plan(uses(name, input), uses(CHECK.name, CHECK.input), says('Done.'))
+      await claimed(fresh, sessions, () => stalled.startFresh(fresh, again))
+      await evaluations.check()
+      const task = taskOf('fresh')
+      assert.deepEqual(
+        task.units.map(({ id }) => id),
+        [stalled, fresh].map(({ sessionId }) => `chat:${sessionId}`)
+      )
+      assert.deepEqual([task.state, task.firstPass, task.attempts.length], ['verified', false, 2])
+      const { work: total } = evaluations.work().report
+      assert.deepEqual(
+        [total.tasks, total.states.verified, total.firstPass.passed],
+        [before.tasks, before.states.verified + 1, before.firstPass.passed]
+      )
+    }
+  },
+  {
     title: 'a late CI result verifies the claim, and a conflicting one after it takes that back',
     async run({ host, project, chats, sessions, evaluations, taskOf }) {
       const chat = chats.late
@@ -482,7 +554,7 @@ const steps = [
       assert.equal(task.attempts[0].trace, 'erased')
       assert.equal(task.charges[0].cost.micros, null)
       const { work: total } = evaluations.work().report
-      assert.equal(total.tasks, 9)
+      assert.equal(total.tasks, 11)
       assert.ok(total.cost.unpriced > 0)
       assert.equal(total.perVerified.missingCharges, total.cost.unpriced)
     }
@@ -553,12 +625,15 @@ async function openWorld(program, folder) {
     extension: await shippedExtension(host),
     files: { ...FILES, 'quirky.yaml': LOCAL_ONLY },
     model: PRICED,
-    reply: claimingReply,
+    reply: (request) =>
+      JSON.stringify(request.body.messages).includes('PLAN:')
+        ? playPlan(request)
+        : claimingReply(request),
     capabilities: { plugins: null, traces: host.observedChatCollection(sources) },
-    openWith: onRealHost({ chatTurnTrace: host.chatTurnTraces(sources) })
+    openWith: onDelegatingHost({ chatTurnTrace: host.chatTurnTraces(sources) })
   })
   await first.decide('extension', {
-    modules: ['check-plan', 'trajectory'],
+    modules: ['check-plan', 'delegation', 'trajectory'],
     allowUntested: true
   })
   const { sessions, agent, project } = first
@@ -592,6 +667,9 @@ async function openWorld(program, folder) {
       'unread',
       'broken',
       'late',
+      'handing',
+      'stalled',
+      'fresh',
       'expiring'
     ].map((name) => [name, first.another(`session-${name}`)])
   )

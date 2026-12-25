@@ -266,6 +266,8 @@ its model does:
 - A review never runs in a session that wrote what it reviews. If it used the same model, the answer says so.
 - Before the answers, the agent reads which reviews contradict each other, which patches don't fit together, and which
   no longer fit the workspace.
+- A chat that a plugin started with a limit, or without your own settings, gets no specialists, because its bounds
+  would not hold them.
 - When a review is missing, the agent is told to go on alone and to name it to you. That also holds when delegation
   can't work here.
 

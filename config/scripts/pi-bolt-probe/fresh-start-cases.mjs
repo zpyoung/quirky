@@ -567,6 +567,25 @@ const deletedSuccessor = {
   }
 }
 
+const bounded = {
+  title: 'a fresh start keeps a read-only chat read-only, and has no limits, as a fork has none',
+  files: FILES,
+  reply: answers([['Fix the retries in', ['I looked.']]]),
+  async run(chat) {
+    const held = { v: 1, isIsolated: true, access: 'read-only' }
+    const boundsAfter = async (sessionId, bounds) => {
+      await chat.create(sessionId, REQUEST)
+      await chat.settled(sessionId, 1)
+      await chat.bound(sessionId, bounds)
+      const { previewId } = await preview(chat, sessionId)
+      const started = await start(chat, previewId, { sessionId })
+      return (await chat.record(started.sessionId)).bounds
+    }
+    assert.deepEqual(await boundsAfter(OLD, { ...held, costMicros: 5_000_000 }), held)
+    assert.equal(await boundsAfter('session-timed', { v: 1, activeMs: 3_600_000 }), null)
+  }
+}
+
 export const freshStartCases = [
   poisoned,
   inGitWorktree,
@@ -578,5 +597,6 @@ export const freshStartCases = [
   spentAllowance,
   unspentAllowance,
   deletedSuccessor,
+  bounded,
   ...STEPS.map(killedAt)
 ]

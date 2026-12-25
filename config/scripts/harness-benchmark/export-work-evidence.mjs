@@ -85,7 +85,9 @@ function workRecords({ corpus, arms, records, withheld }) {
         workspaceKind: null,
         createdAt: began,
         continues: null,
-        askedBy: null
+        askedBy: null,
+        delegatedBy: null,
+        startedFreshFrom: null
       },
       task: {
         set,

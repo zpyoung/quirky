@@ -229,6 +229,22 @@ export const onRealHost =
         reply: (fields, { as = DESKTOP, operationId } = {}) =>
           sessions.replyToView(as, mutation('agentSession.view.reply', fields, operationId)),
         newOperationId,
+        /** Has a person go on with the chat's request in the chat `next`. */
+        async startFresh(next, note) {
+          const person = { person: true }
+          const preview = await sessions.freshStarts.preview(sessionId, person)
+          assert.equal(preview.ok, true, JSON.stringify(preview))
+          const fields = { previewId: preview.previewId, note }
+          const params = mutation('agentSession.freshStart', fields)
+          const started = await sessions.freshStarts.start(params, person, {
+            newSessionId: () => next.sessionId,
+            async create({ text }) {
+              await next.start()
+              await next.post(text)
+            }
+          })
+          assert.equal(started.ok, true, JSON.stringify(started))
+        },
         /** Ends the program and lets the next message start another over the same Pi session. */
         async restartPiBolt() {
           const { pid } = store.getRecord(sessionId).lease.ownerProcess

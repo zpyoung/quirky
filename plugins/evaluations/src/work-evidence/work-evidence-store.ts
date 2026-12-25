@@ -50,7 +50,11 @@ const isHeld = (trace: WorkTrace): trace is Extract<WorkTrace, { collection: str
 
 /** What may never differ between two deliveries of one ID. The agent isn't in it: a chat can change it. */
 const identity = ({ source, run, task }: WorkEvidenceRecord): string =>
-  canonicalDigest('work-identity', { source, task, run: { ...run, continues: null } })
+  canonicalDigest('work-identity', {
+    source,
+    task,
+    run: { ...run, continues: null, startedFreshFrom: null }
+  })
 
 /** One project's copy of what its host exported. A record is replaced as a whole, but an attempt that
  *  its host no longer names was still made and still cost something, so it stays. */

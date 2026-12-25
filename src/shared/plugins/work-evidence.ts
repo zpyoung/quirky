@@ -90,7 +90,9 @@ export const workEvidenceRecord = z.strictObject({
     workspaceKind: z.enum(['git-worktree', 'folder']).nullable(),
     createdAt: known(time),
     continues: id.nullable(),
-    askedBy: id.nullable()
+    askedBy: id.nullable(),
+    delegatedBy: id.nullable(),
+    startedFreshFrom: id.nullable()
   }),
   task: z.strictObject({ set: name, arm: name, id: name, repetition: count }).nullable(),
   rules: z.record(name, name),

@@ -8,7 +8,14 @@ import type { AgentSessionDebate } from '../../../shared/consult/consult-debate-
 /** What consults read of a session record. */
 export type ConsultRecord = Pick<
   AgentSessionRecord,
-  'sessionId' | 'provider' | 'location' | 'peerOf' | 'conversationName' | 'debate' | 'options'
+  | 'sessionId'
+  | 'provider'
+  | 'location'
+  | 'peerOf'
+  | 'conversationName'
+  | 'debate'
+  | 'options'
+  | 'launchBounds'
 >
 import { isLivePeer, type AgentSessionPeerOf } from '../../../shared/consult/consult-peer-record'
 import type { ResolvedPeer } from '../../../shared/consult/consult-saved-peer'

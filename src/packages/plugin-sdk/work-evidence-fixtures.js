@@ -65,6 +65,8 @@ export function workChat(sessionId, { run, ...changes } = {}) {
       createdAt: at(0),
       continues: null,
       askedBy: null,
+      delegatedBy: null,
+      startedFreshFrom: null,
       ...run
     },
     task: null,
@@ -154,6 +156,36 @@ export const WORK_EVIDENCE_FIXTURES = {
         checks: [{ commit: 'c'.repeat(40), verdict: 'passed' }]
       }
     ]
+  }),
+  delegatedSpecialist: workChat('session-specialist', {
+    run: { createdAt: at(5), delegatedBy: 'session-standalone' },
+    configurations: [],
+    attempts: [
+      attempt('session-specialist-1', {
+        startedAt: at(5),
+        configuration: { unknown: 'not_recorded' },
+        trace: {
+          ...workTrace('session-specialist-1', 500_000),
+          events: 0,
+          spend: {
+            requests: 1,
+            unpriced: 0,
+            prices: [{ currency: 'USD', micros: 500_000, basis: 'estimate', table: null }]
+          },
+          interventions: { unknown: 'not_traced' }
+        }
+      })
+    ],
+    claims: none
+  }),
+  freshlyStartedChat: workChat('session-fresh', {
+    run: { createdAt: at(30), startedFreshFrom: 'session-interrupted' },
+    attempts: [attempt('session-fresh-1', { startedAt: at(30) })],
+    claims: {
+      count: 1,
+      first: workClaim('turn:session-fresh', 50),
+      newest: workClaim('turn:session-fresh', 50)
+    }
   }),
   retriedBenchmark: [
     workBenchmarkTry('try-1', at(0), 'interrupted', 2_000_000),

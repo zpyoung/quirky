@@ -1,13 +1,16 @@
 // What this host's own records say about the work of one chat, for a reader that joins it with what
 // became of the work. It adds no judgement, and reads a chat that nobody has open.
 
+import type { AgentSessionSpend } from '../../../shared/agent-session-spend'
 import type { ChatReviewNotice } from '../../../shared/native-chat-review'
 import type { HarnessBridgeRecords } from '../../pi/harness-bridge/harness-bridge-records'
 import { harnessStarts, type HarnessStart } from '../../pi/harness-bridge/harness-start-record'
 import type { JournalHostDatabase } from '../agent-session-journal/journal-host-database'
 import { readJournalSessionPosition } from '../agent-session-journal/journal-row-table'
 import { storedReviewNotices } from '../agent-session-timeline/stored-review-notices'
+import { storedSessionSpend } from '../agent-session-timeline/stored-session-spend'
 import { storedTurnEnds, type StoredTurnEnd } from '../agent-session-timeline/stored-turn-ends'
+import type { FreshStartRecords } from '../fresh-start/fresh-start-records'
 import {
   CLAIMS_PER_CHAT,
   type CheckPlanRecords,
@@ -31,6 +34,8 @@ export type ChatWorkFacts = {
   reviews: ChatReviewNotice[]
   /** Oldest first. */
   turnEnds: StoredTurnEnd[]
+  /** The chat whose request a person had this one go on with. */
+  startedFreshFrom: string | null
 }
 
 export type ReadChatWorkFacts = {
@@ -38,17 +43,22 @@ export type ReadChatWorkFacts = {
   of: (sessionId: string) => ChatWorkFacts | null
   /** Changes whenever `of` could say something else, and costs far less. */
   revision: (sessionId: string) => string | null
+  /** By what its agent reported, for a chat that no trace covers. Null as `of` is. */
+  spend: (sessionId: string) => AgentSessionSpend | null
 }
 
 export function createChatWorkFacts(
   database: () => JournalHostDatabase,
   { records }: { records: CheckPlanRecords },
-  harness: HarnessBridgeRecords
+  harness: HarnessBridgeRecords,
+  freshStarts: Pick<FreshStartRecords, 'ofSuccessor'>
 ): ReadChatWorkFacts {
   const openDatabase = () => {
     const host = database()
     return host.readOnly || host.isClosed ? null : host.db
   }
+  const startedFreshFrom = (sessionId: string) =>
+    freshStarts.ofSuccessor(sessionId)?.parentId ?? null
   const of = (sessionId: string): ChatWorkFacts | null => {
     const db = openDatabase()
     if (!db) {
@@ -69,7 +79,8 @@ export function createChatWorkFacts(
       corrections: records.corrections(sessionId),
       starts: harnessStarts(harness, sessionId),
       reviews: storedReviewNotices(db, sessionId),
-      turnEnds: storedTurnEnds(db, sessionId)
+      turnEnds: storedTurnEnds(db, sessionId),
+      startedFreshFrom: startedFreshFrom(sessionId)
     }
   }
   return {
@@ -83,9 +94,14 @@ export function createChatWorkFacts(
           records.claimIds(sessionId).at(-1) ?? null,
           records.claimUpdateCount(sessionId),
           records.corrections(sessionId).map(({ operationId, state }) => [operationId, state]),
-          harnessStarts(harness, sessionId).length
+          harnessStarts(harness, sessionId).length,
+          startedFreshFrom(sessionId)
         ])
       )
+    },
+    spend: (sessionId) => {
+      const db = openDatabase()
+      return db && storedSessionSpend(db, sessionId)
     }
   }
 }

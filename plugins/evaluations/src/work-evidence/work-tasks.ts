@@ -1,6 +1,7 @@
 // Joins units of work to what became of them. Two things are one task only when a record names the
 // other: a launch, a link in the outcome ledger that nobody rejected, a pull request that the chat
-// itself opened, the chat that asked for a peer, or the key of a benchmark. Never a time or a title.
+// itself opened, the chat that asked for a peer or was started fresh, or the key of a benchmark. Never
+// a time or a title. A chat that another one delegated to is a part of that one, and never on its own.
 
 import type { StoredLoop } from '../loops/loop-store'
 import {
@@ -129,20 +130,29 @@ export function workTasks({
     runs.filter((run) => !isLive(run)).flatMap(({ runId }) => chatsOfRun(runId))
   )
   const ofRun = new Set(liveRuns.flatMap(({ runId }) => chatsOfRun(runId)))
+  const specialists = Map.groupBy(records, ({ run }) => run.delegatedBy)
+  const specialistsOf = ({ run }: HeldRecord): HeldRecord[] =>
+    run.sessionId === null ? [] : (specialists.get(run.sessionId) ?? [])
+  const originsOf = ({ run }: HeldRecord): HeldRecord[] =>
+    [run.askedBy, run.startedFreshFrom].flatMap((id) => (id && chatOf.get(id)) || [])
+  const chats = records.filter(({ run }) => run.delegatedBy === null)
   const apart = new Set(
-    records.filter((record) => ofExperiment.has(record) || isOfEvaluation(record))
+    chats.filter((record) => ofExperiment.has(record) || isOfEvaluation(record))
   )
-  const counted = records.filter((record) => !apart.has(record))
+  for (let size = -1; size !== apart.size;) {
+    size = apart.size
+    chats
+      .filter((record) => originsOf(record).some((origin) => apart.has(origin)))
+      .forEach((record) => apart.add(record))
+  }
+  const counted = chats.filter((record) => !apart.has(record))
 
   const joined = new Joined()
   for (const record of counted) {
     const own = node.record(record.id)
     joined.root(own)
     pullRequestKeys(record).forEach((key) => joined.join(own, node.pullRequest(key)))
-    const lead = record.run.askedBy === null ? undefined : chatOf.get(record.run.askedBy)
-    if (lead && !apart.has(lead)) {
-      joined.join(own, node.record(lead.id))
-    }
+    originsOf(record).forEach(({ id }) => joined.join(own, node.record(id)))
     if (record.task) {
       const { set, arm, id, repetition } = record.task
       joined.join(own, `benchmark ${JSON.stringify([set, arm, id, repetition])}`)
@@ -213,14 +223,16 @@ export function workTasks({
         run,
         stages: stages.get(run.runId) ?? [],
         facts: facts.get(`run\0${run.runId}`) ?? [],
-        chats: chatsOfRun(run.runId)
+        chats: chatsOfRun(run.runId),
+        specialists: chatsOfRun(run.runId).flatMap(specialistsOf)
       })
     )
     const own = group.records.filter((record) => !ofRun.has(record))
-    const units = [...runUnits, ...own.filter((record) => !asked.includes(record)).map(recordUnit)]
+    const unitOf = (record: HeldRecord) => recordUnit(record, specialistsOf(record))
+    const units = [...runUnits, ...own.filter((record) => !asked.includes(record)).map(unitOf)]
       // A peer that was asked for advice settles nothing, unless nobody else is here.
       .toSorted((left, right) => left.at - right.at || (left.id < right.id ? -1 : 1))
-    const helpers = own.filter((record) => asked.includes(record)).map(recordUnit)
+    const helpers = own.filter((record) => asked.includes(record)).map(unitOf)
     const deciding = units.length > 0 ? units : helpers
     const newest = deciding.at(-1)
     const all = [...deciding, ...(deciding === helpers ? [] : helpers)]

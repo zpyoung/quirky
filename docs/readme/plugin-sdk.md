@@ -692,7 +692,7 @@ matter: it never reads them. Beyond that:
   `continueChat` is refused with `access_unsupported`. Repeating `startChat` still gives you the
   chat. A Claude without `Grep` or `Glob` goes on with what it has.
 - A person can write in the chat, and so can your plugin with `continueChat`. It stays read-only,
-  also after a restart. A fork of it is read-only too, but has none of its limits.
+  also after a restart. A fork or a fresh start of it is read-only too, but has none of its limits.
 - It takes `limits` and a `leaseId` like any other chat. A repeat must ask for the same `access`.
 - It runs on this Mac only. In a workspace on a remote host the start is refused with
   `peer_offline`. An older Quirky doesn't have `sessions.readOnly` in `context.contracts`: don't
@@ -2324,6 +2324,12 @@ work whose cost and outcome aren't known. A rewind can take an attempt out of a 
 
 Compare the revisions with those you stored, read what changed, and delete a chat that a whole pass over the
 pages didn't name. `{ state: 'unavailable' }` means that this host can't say, so change nothing.
+
+`run` names the other chats that a chat's work belongs with. `askedBy` is the chat that asked it for an
+opinion. `delegatedBy` is the chat that handed it a part of its own work: count what it cost there, and not
+its work a second time. `startedFreshFrom` is the chat whose request a person started over in this one, so
+this is another attempt. That chat may be deleted. A `delegatedBy` chat has no events in Observe: `events` is
+0, and `spend` is what its agent reported, only while the trace of the chat that delegated is shared and whole.
 
 A `Known<T>` is a value or `{ unknown: reason }`. Never read a missing value as zero or as a pass. A claim's
 `updates` come after it: one counts for the claim only when its `input` is the claim's own. An attempt's

@@ -77,8 +77,19 @@ const parts = {
     const records = host.peekOpenedAgentSessionRecordStore()
     const record = records?.getRecord(sessionId)
     return record
-      ? { fence: record.lease.runtimeFence, pid: record.lease.ownerProcess?.pid ?? null }
+      ? {
+          fence: record.lease.runtimeFence,
+          pid: record.lease.ownerProcess?.pid ?? null,
+          bounds: record.launchBounds ?? null
+        }
       : null
+  },
+  /** Gives a chat the bounds that a plugin would have started it with. */
+  async bound({ sessionId, bounds }) {
+    await host
+      .peekOpenedAgentSessionRecordStore()
+      .transitionHandoff(sessionId, (record) => ({ ...record, launchBounds: bounds }))
+    return null
   },
   /** Every chat this host keeps a record of. */
   chats: () =>

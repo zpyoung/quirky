@@ -2,6 +2,7 @@
 // under a grant the host keeps, and one tree in the ledger that is closed when the lead has the
 // results. The lead decides what to use: nothing here changes its workspace.
 
+import { isLimitedAgentSession } from '../../../shared/agent-session-launch-bounds'
 import type { AgentSessionExecutionLocation } from '../../../shared/agent-session-record'
 import { peerColorForKey, type ResolvedPeer } from '../../../shared/consult/consult-saved-peer'
 import { delegatedPeerKey, DELEGATION_LIMITS } from '../../../shared/delegation/delegated-task'
@@ -133,6 +134,12 @@ export class HostDelegations {
     const workspace = await this.ports.workspaceFolder(leadSessionId)
     if (!lead || workspace === null) {
       return refused('This chat has no workspace here to delegate in.')
+    }
+    // Its bounds hold its own program only, so a specialist would work outside them.
+    if (isLimitedAgentSession(lead)) {
+      return refused(
+        'This chat was started with limits or without the person’s own settings, and they would not hold a specialist.'
+      )
     }
     const replayed = engine.replayed(leadSessionId, request.callId)
     if (replayed !== undefined) {

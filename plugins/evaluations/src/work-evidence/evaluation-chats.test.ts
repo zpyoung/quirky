@@ -51,6 +51,16 @@ it('counts no chat in a folder of an experiment, wherever that folder is opened'
   )
   await host.import()
   expect(counted()).toEqual({ tasks: 2, apart: 1 })
+
+  // What was started from it belongs to the experiment too, wherever it ran.
+  const elsewhere = { workspaceId: 'folder:of-a-person' }
+  host.put(
+    workChat('fresh', { run: { ...elsewhere, startedFreshFrom: 'added' } }),
+    workChat('asked', { run: { ...elsewhere, askedBy: 'fresh' } }),
+    workChat('specialist', { run: { ...elsewhere, delegatedBy: 'fresh' } })
+  )
+  await host.import()
+  expect(counted()).toEqual({ tasks: 2, apart: 3 })
 })
 
 it('still knows a reviewer’s chat after its comparison was deleted with the lost key', async () => {

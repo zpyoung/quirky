@@ -117,8 +117,16 @@ function recordVerdict(record: HeldRecord): Verdict {
   return claimVerdict(claims.newest)
 }
 
-function firstPassOf({ claims, attempts, corrections, conflicts }: HeldRecord): boolean | null {
-  if (attempts.length > 1 || (isKnown(corrections) && corrections.length > 0)) {
+function firstPassOf({
+  run,
+  claims,
+  attempts,
+  corrections,
+  conflicts
+}: HeldRecord): boolean | null {
+  // An earlier chat didn't get there, also when that chat is gone.
+  const isAnotherTry = attempts.length > 1 || run.startedFreshFrom !== null
+  if (isAnotherTry || (isKnown(corrections) && corrections.length > 0)) {
     return false
   }
   if (conflicts > 0 || !isKnown(corrections) || !isKnown(claims.first) || !claims.first) {
@@ -160,7 +168,32 @@ function sumKnown(values: readonly (number | null)[]): number | null {
   return values.includes(null) ? null : values.reduce<number>((sum, value) => sum + (value ?? 0), 0)
 }
 
-export function recordUnit(record: HeldRecord): WorkUnit {
+/** What a specialist cost, on the attempt of its lead that was at work when it was asked. */
+function withSpecialists(
+  attempts: readonly UnitAttempt[],
+  specialists: readonly HeldRecord[],
+  isOfLead: (index: number, lead: string | null) => boolean = () => true
+): UnitAttempt[] {
+  const added = specialists.map((specialist) => {
+    const { startedAt, charges } = recordUnit(specialist)
+    const { delegatedBy } = specialist.run
+    const own = attempts.flatMap((_attempt, index) => (isOfLead(index, delegatedBy) ? index : []))
+    const index = own.findLast(
+      (at) => (attempts[at]?.startedAt ?? 0) <= (startedAt ?? Number.POSITIVE_INFINITY)
+    )
+    return { index: index ?? own[0], charges }
+  })
+  return attempts.map((attempt, at) => ({
+    ...attempt,
+    charges: [
+      ...attempt.charges,
+      ...added.flatMap(({ index, charges }) => (index === at ? charges : []))
+    ]
+  }))
+}
+
+/** `specialists` are the chats that this one delegated to. Their work and its cost are its own. */
+export function recordUnit(record: HeldRecord, specialists: readonly HeldRecord[] = []): WorkUnit {
   const verdict = recordVerdict(record)
   const held = record.attempts.map((attempt, index): UnitAttempt => ({
     id: attempt.id,
@@ -175,7 +208,7 @@ export function recordUnit(record: HeldRecord): WorkUnit {
   const claimedAt = isKnown(newest) && newest ? newest.at : null
   const startedAt = isKnown(record.run.createdAt) ? record.run.createdAt : null
   // Someone asked for this work, so a program that never got to it is still one attempt.
-  const attempts =
+  const attempts = withSpecialists(
     held.length > 0
       ? held
       : [
@@ -188,7 +221,9 @@ export function recordUnit(record: HeldRecord): WorkUnit {
             trace: null,
             charges: [{ id: record.id, at: startedAt, kind: 'attempt', cost: NO_COST }]
           }
-        ]
+        ],
+    specialists
+  )
   return {
     id: record.id,
     kind: record.source,
@@ -219,6 +254,8 @@ type RunInput = {
   facts: readonly OutcomeObservation[]
   /** What the hosts exported of the chats that this run started. */
   chats: readonly HeldRecord[]
+  /** The chats that those delegated to, whose cost Pipelines doesn't know. */
+  specialists: readonly HeldRecord[]
 }
 
 function runVerdict({ run, facts }: RunInput): Verdict {
@@ -239,13 +276,13 @@ function runVerdict({ run, facts }: RunInput): Verdict {
 
 /** Pipelines gives the verdict and the cost of its runs. Its chats only add what it doesn't know. */
 export function runUnit(input: RunInput): WorkUnit {
-  const { run, stages, facts, chats } = input
+  const { run, stages, facts, chats, specialists } = input
   const verdict = runVerdict(input)
   const byName = new Map(chats.map((chat) => [chat.run.sessionId, recordUnit(chat)]))
   const sessions = stages
     .flatMap((stage) => stage.sessions)
     .toSorted((left, right) => left.startedAt.localeCompare(right.startedAt))
-  const attempts = sessions.map((session, index): UnitAttempt => {
+  const held = sessions.map((session, index): UnitAttempt => {
     const last = byName.get(session.sessionId)?.attempts.at(-1)
     return {
       id: `run:${run.runId}:${session.chargeId ?? session.sessionId}`,
@@ -264,6 +301,11 @@ export function runUnit(input: RunInput): WorkUnit {
       ]
     }
   })
+  const attempts = withSpecialists(
+    held,
+    specialists,
+    (index, lead) => sessions[index]?.sessionId === lead
+  )
   const isWhole = run.detailState === 'loaded' && !run.detailTruncated
   const wasRetried = stages.some((stage) => stage.attempts > 1)
   const hadWorker = facts.findLast(({ fact }) => fact === 'worker')?.value !== 'none'
@@ -294,7 +336,10 @@ export function runUnit(input: RunInput): WorkUnit {
               charges: runCharges(run, [])
             }
           ],
-    charges: hadWorker || run.cost.micros !== null ? runCharges(run, [...byName.values()]) : [],
+    charges: [
+      ...(hadWorker || run.cost.micros !== null ? runCharges(run, [...byName.values()]) : []),
+      ...specialists.flatMap((specialist) => recordUnit(specialist).charges)
+    ],
     interventions: isWhole ? run.interventions : null,
     corrections: null,
     elapsedMs: null

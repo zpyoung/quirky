@@ -113,7 +113,9 @@ export const workRun: z.ZodType<WorkEvidenceRecord['run']> = z.object({
   workspaceKind: z.enum(['git-worktree', 'folder']).nullable(),
   createdAt: known(time),
   continues: text.nullable(),
-  askedBy: text.nullable()
+  askedBy: text.nullable(),
+  delegatedBy: text.nullable(),
+  startedFreshFrom: text.nullable()
 })
 export const workPullRequests = known(z.array(pullRequest))
 

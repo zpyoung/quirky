@@ -67,6 +67,8 @@ on:
       - 'src/packages/plugin-sdk/project-knowledge.d.ts'
       - 'src/packages/plugin-sdk/trajectory*'
       - 'src/packages/plugin-sdk/work-evidence*'
+      - 'src/shared/agent-session-launch-bounds.ts'
+      - 'src/shared/agent-session-spend.ts'
       - 'src/shared/agent-trajectory/adapter-conformance.ts'
       - 'src/shared/chat-context/**'
       - 'src/shared/consult/**'

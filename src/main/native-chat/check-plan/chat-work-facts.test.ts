@@ -13,8 +13,9 @@ import {
   createTrackedJournalOpener,
   openTestJournalHostDatabase
 } from '../agent-session-journal/journal-host-database-test-support'
+import { FreshStartRecords } from '../fresh-start/fresh-start-records'
 import { CHAT, review } from './check-plan-chat-test-support'
-import { CheckPlanRecords, type StoredClaim } from './check-plan-records'
+import { ALL_SPENT, CheckPlanRecords, type StoredClaim } from './check-plan-records'
 import { createChatWorkFacts } from './chat-work-facts'
 
 const journals = createTrackedJournalOpener()
@@ -32,7 +33,9 @@ function openFacts() {
   const database = () => openTestJournalHostDatabase(root)
   const records = new CheckPlanRecords(database)
   const harness = new HarnessBridgeRecords(database)
-  return { records, harness, facts: createChatWorkFacts(database, { records }, harness) }
+  const freshStarts = new FreshStartRecords(database)
+  const facts = createChatWorkFacts(database, { records }, harness, freshStarts)
+  return { records, harness, freshStarts, facts }
 }
 
 const claim = (id: string): StoredClaim => ({
@@ -86,13 +89,20 @@ async function openChat() {
                 transcriptPath: null
               }
       }),
-    turn: (turnId: string, state: 'running' | 'completed') =>
-      append(turnId, { kind: 'turn', turnId, state })
+    turn: (turnId: string, state: 'running' | 'completed', usd?: number) =>
+      append(turnId, {
+        kind: 'turn',
+        turnId,
+        state,
+        ...(usd === undefined
+          ? {}
+          : { contextUsage: { sessionCost: { usd, capturedAt: 1, quality: 'estimated' } } })
+      })
   }
 }
 
 it('reads what the records say of a chat, and its revision moves with each of them', async () => {
-  const { records, harness, facts } = openFacts()
+  const { records, harness, freshStarts, facts } = openFacts()
   const { say, turn } = await openChat()
   const seen = [facts.revision(CHAT)]
   const moved = () => {
@@ -132,6 +142,28 @@ it('reads what the records say of a chat, and its revision moves with each of th
   moved()
   rememberHarnessStart(harness, CHAT, 'pi-1', plan, false)
   expect(facts.revision(CHAT)).toBe(seen.at(-1))
+  freshStarts.begin({
+    parentId: 'stalled',
+    requestId: 'request',
+    operationId: 'press',
+    successorId: CHAT,
+    messageId: 'message',
+    approval: {
+      words: [],
+      olderMessages: 0,
+      files: [],
+      missing: [],
+      changed: [],
+      facts: [],
+      claimed: [],
+      passed: [],
+      failures: {},
+      input: null,
+      spent: ALL_SPENT,
+      attempts: ['stalled']
+    }
+  })
+  moved()
 
   expect(facts.of(CHAT)).toMatchObject({
     claims: {
@@ -146,8 +178,19 @@ it('reads what the records say of a chat, and its revision moves with each of th
       { kind: 'opened', review: { number: 7 } },
       { kind: 'checks', verdict: 'failed' }
     ],
-    turnEnds: [{ at: 1000, segmentId: null }]
+    turnEnds: [{ at: 1000, segmentId: null }],
+    startedFreshFrom: 'stalled'
   })
+})
+
+it('adds up what the agent said each turn cost, and says when a turn has no cost', async () => {
+  const { facts } = openFacts()
+  const { turn } = await openChat()
+  await turn('turn-1', 'completed', 0.25)
+  await turn('turn-2', 'completed', 1.5)
+  expect(facts.spend(CHAT)).toMatchObject({ usd: 1.5, isKnown: true, isMissing: false })
+  await turn('turn-3', 'completed')
+  expect(facts.spend(CHAT)).toMatchObject({ usd: 1.5, isKnown: true, isMissing: true })
 })
 
 it('says which agent’s part of the chat a turn was in, also once a handoff was sent', async () => {
