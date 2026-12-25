@@ -134,6 +134,8 @@ sure it is and when to stop trusting it.
   `AGENTS.md` or `CLAUDE.md`. For the last one, the agent has to quote the instruction and Quirky looks for the
   quote. Files are read in the chat's own folder, so a branch holds nothing back elsewhere. **Still
   true** counts for that folder only; every other worktree keeps judging by its own files.
+- **A pass during a [correction](#correct-a-failed-check) doesn't count yet.** Until the agent's turn ends,
+  it puts no proposal in use and brings no entry back.
 - **Quirky watches single files that are there.** It refuses a proposal that asks it to watch a folder or a
   pattern such as `src/**`.
 - **Context** on the desktop, and **Project knowledge** below the messages on a phone, show every entry

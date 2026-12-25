@@ -31,7 +31,8 @@ export type ChatCheckPlan = {
   /** As of now, for a reader in the middle of a turn. What is being corrected reads as pending. */
   current(): Promise<VerificationChecklist | null>
   evidence(checkId: string): Promise<CheckEvidence | null>
-  /** How the check last ended here, on whatever files; null when it never did. */
+  /** How the check last ended here, on whatever files; null when it never did. While it is being
+   *  corrected, a pass doesn't count yet. */
   lastEnd(checkId: string): { passed: boolean; at: number } | null
   /** Asks for the permitted check that covers each file. It never says one ran. */
   linkTests(source: string, paths: readonly string[]): Promise<void>
@@ -88,16 +89,14 @@ function chatCheckPlan(
       }
     },
     lastEnd: (checkId) => {
+      const isCorrected = corrections.underWay(sessionId)?.checks.includes(checkId)
       const last = records
         .results(sessionId)
-        .filter(
-          ({ result: { checkId: id, status } }) =>
-            id === checkId && (status === 'passed' || status === 'failed')
-        )
-        .toSorted(
-          (one, other) => Date.parse(one.result.observedAt) - Date.parse(other.result.observedAt)
-        )
-        .at(-1)?.result
+        .map(({ result }) => result)
+        .filter(({ checkId: id }) => id === checkId)
+        .filter(({ status }) => status === 'failed' || (status === 'passed' && !isCorrected))
+        .toSorted((one, other) => Date.parse(one.observedAt) - Date.parse(other.observedAt))
+        .at(-1)
       return last ? { passed: last.status === 'passed', at: Date.parse(last.observedAt) } : null
     },
     linkTests: async (source, paths) => {

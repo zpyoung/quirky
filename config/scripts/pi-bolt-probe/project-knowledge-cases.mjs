@@ -1,11 +1,14 @@
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
-import { mkdirSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
 import path from 'node:path'
+import { plays } from './check-correction-cases.mjs'
 import { FILES } from './check-plan-cases.mjs'
-import { commitAll, eventually } from './harness-bridge-host.mjs'
+import { commitAll, eventually, loadHost } from './harness-bridge-host.mjs'
 import { agentRequests, received } from './pinned-context-checks.mjs'
+import { ask, blocks, callsAsTold } from './told-tool-calls.mjs'
 
 const TOOL = 'project_knowledge'
 const BASIC = ['pinned-context', 'project-knowledge']
@@ -86,6 +89,38 @@ const linked = (id, text, revision) => ({
   }
 })
 
+const write = (content) => ({
+  name: 'write',
+  input: { path: 'src/retry.js', content: `retryImport() // ${content}\n` }
+})
+const CHECK = { name: 'bash', input: { command: 'sh check.sh src/retry.js' } }
+
+/** Resolves once Quirky stored that the check passed, whatever it makes of that. */
+const passStored = (chat) =>
+  eventually('the pass to be stored', () => {
+    const rows = chat.database.prepare('SELECT record FROM journal_check_results').all()
+    return JSON.parse(rows.at(-1).record).result.status === 'passed'
+  })
+
+/** A Quirky from before this module, which knows every other one. */
+const WITHOUT_KNOWLEDGE = {
+  name: 'without-knowledge',
+  setup(build) {
+    build.onLoad(
+      { filter: /harness-bridge\/(?:harness-module-contracts|host-modules)\.ts$/ },
+      (file) => {
+        const source = readFileSync(file.path, 'utf8')
+        const contents = source.replace(
+          /,\n {2}(?:PROJECT_KNOWLEDGE_CONTRACT|projectKnowledge)\n\]/,
+          '\n]'
+        )
+        assert.notEqual(contents, source)
+        return { contents, loader: 'ts' }
+      }
+    )
+  }
+}
+
 export function projectKnowledgeCases({ untestedVersion }) {
   /** Stands in for the owner of linked resources, by locator. */
   const sources = new Map()
@@ -103,7 +138,7 @@ export function projectKnowledgeCases({ untestedVersion }) {
         assert.match(answers(chat), /No chat uses it until the person approves it or that check/)
         assert.equal((await only(chat)).status, 'provisional')
         await eventually('the chat to say one waits', async () =>
-          (await chat.statusRows()).some((row) => /1 proposal waits for your review/.test(row))
+          (await chat.statusRows()).includes('Project knowledge: 1 proposal waits for your review.')
         )
         await chat.send(ASKS)
         assert.deepEqual(await knowledgeSent(chat), [])
@@ -285,6 +320,104 @@ export function projectKnowledgeCases({ untestedVersion }) {
         const { history } = await chat.knowledge('kn_approved-1')
         const what = history.events.map((event) => event.what)
         assert.ok(what.includes('approved') && what.includes('confirmed'), what.join())
+      }
+    },
+    (() => {
+      let during
+      const repair = [[write('fixed')], [CHECK]]
+      return {
+        title: 'a check that is being corrected teaches nothing and brings nothing back yet',
+        chat: { files: FILES, reply: plays(repair, () => during()) },
+        async run(chat) {
+          const replies = []
+          during = async () => {
+            if (replies.length === repair.length) {
+              await passStored(chat)
+            }
+            const { status, holds } = await only(chat)
+            replies.push([status, holds[0]?.reason, lastReceived(chat)])
+          }
+          const does = (...steps) => chat.send(JSON.stringify(steps))
+          await chat.decide('extension', { modules: [...BASIC, 'check-correction'] })
+          await chat.start()
+          const proposal = {
+            action: 'propose',
+            kind: 'failure-mode',
+            text: LESSON,
+            confidence: 'high',
+            paths: ['src/**'],
+            symbols: ['retryImport'],
+            check_id: 'retry-tests'
+          }
+          await does([write('broken')], [CHECK], [{ name: TOOL, input: proposal }])
+          assert.deepEqual(
+            replies.splice(0),
+            [1, 2, 3].map(() => ['provisional', undefined, null])
+          )
+          const isVerified = async () => (await only(chat)).basis === 'verified'
+          await eventually('the check to show it once the turn has ended', isVerified)
+          await chat.send(ASKS)
+          assert.deepEqual(await knowledgeSent(chat), ['verified'])
+
+          await does([write('broken again')], [CHECK])
+          assert.deepEqual(
+            replies,
+            [1, 2, 3].map(() => ['active', 'check-failing', null])
+          )
+          await chat.send(ASKS)
+          assert.deepEqual(await knowledgeSent(chat), ['verified'])
+        }
+      }
+    })(),
+    {
+      title: 'shorter output leaves an entry whole when a tool printed the same words',
+      chat: { reply: callsAsTold },
+      async run(chat) {
+        // The longest entry there can be, which is also the shortest read that is ever left out.
+        const rules = Array.from({ length: 34 }, (_, at) => `rule ${at + 10}: a retry has to end`)
+        const text = rules.join('\n').padEnd(1_200, '.')
+        writeFileSync(path.join(chat.project, 'rules.md'), text)
+        await chat.decide('extension', {
+          modules: [...BASIC, 'shorter-output'],
+          allowUntested: true
+        })
+        await chat.start()
+        const scope = { paths: [], symbols: [] }
+        const entry = { kind: 'preference', text, confidence: 'high', scope }
+        await changed(chat, { kind: 'add', id: 'kn_rules-of-mine', entry })
+        const read = { name: 'read', input: { path: 'rules.md' } }
+        await ask(chat, read, read)
+        const shown = blocks(chat.requests().at(-1)).filter(({ type }) => type === 'tool_result')
+        assert.deepEqual(
+          shown.map(({ content }) => JSON.stringify(content).includes('[Left out: rules.md')),
+          [false, true]
+        )
+        assert.deepEqual(await knowledgeSent(chat), ['approved'])
+        assert.ok(lastReceived(chat).includes(`\n${text}\n</quirky-entry>`))
+      }
+    },
+    {
+      title: 'an older Quirky never turns the module on, and its pins work as before',
+      async run(_chat, { openAnother }) {
+        const folder = mkdtempSync(path.join(tmpdir(), 'quirky-older-'))
+        try {
+          const chat = await openAnother({}, await loadHost(folder, [WITHOUT_KNOWLEDGE]))
+          await chat.decide('extension', ON)
+          await chat.start()
+          const pin = { kind: 'pin', id: 'pin-1', text: 'pin: as before', scope: 'chat' }
+          assert.ok((await chat.change({ ...pin, section: 'working', required: false })).ok)
+          await chat.send(ASKS)
+          const { tools } = agentRequests(chat).at(-1)
+          assert.ok(!tools.some(({ name }) => name === TOOL))
+          assert.ok(lastReceived(chat).includes('pin: as before'))
+          assert.ok(
+            (await chat.statusRows()).includes(
+              'project-knowledge is off because this Quirky doesn’t have it.'
+            )
+          )
+        } finally {
+          rmSync(folder, { recursive: true, force: true })
+        }
       }
     },
     {

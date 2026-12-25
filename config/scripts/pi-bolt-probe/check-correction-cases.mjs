@@ -48,7 +48,7 @@ const textsOf = ({ messages }) =>
 
 /** Plays the steps the newest message spells out, or `correct` once a correction is asked for.
  *  Each step is one reply with its tool calls. `seen` runs before every reply to a correction. */
-function plays(correct, seen = async () => {}) {
+export function plays(correct, seen = async () => {}) {
   return async ({ body }) => {
     const { messages } = body
     const asked = messages.findLastIndex(

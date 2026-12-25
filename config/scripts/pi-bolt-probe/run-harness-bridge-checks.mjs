@@ -479,8 +479,8 @@ async function runHarnessBridgeChecks(command, releasedSource, only, print = con
         continue
       }
       const extension = other ? await other() : shipped
-      const open = (more) =>
-        openHost(host, {
+      const open = (more, on = host) =>
+        openHost(on, {
           command,
           extension,
           reply,
@@ -491,8 +491,8 @@ async function runHarnessBridgeChecks(command, releasedSource, only, print = con
         })
       const chat = await open()
       const others = []
-      const openAnother = async (more) => {
-        const another = await open(more)
+      const openAnother = async (more, on) => {
+        const another = await open(more, on)
         others.push(another)
         return another
       }
