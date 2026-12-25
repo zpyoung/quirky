@@ -28,6 +28,13 @@ export type RefusalCode =
   | 'target_closed'
   | 'target_unavailable'
   | 'too_many_links'
+  | 'start_changed'
+  | 'start_expired'
+  | 'start_unavailable'
+  | 'start_too_large'
+  | 'start_unresolved'
+  | 'people_only'
+  | 'other_workspace'
 
 /** Messages never repeat the refused value, because it can hold a secret. */
 const MESSAGES: Record<RefusalCode, string> = {
@@ -59,7 +66,14 @@ const MESSAGES: Record<RefusalCode, string> = {
   target_missing: 'What this should link to is not there now.',
   target_closed: 'This Workstream is closed. Reopen it before linking anything to it.',
   target_unavailable: 'Workstreams did not answer for this project.',
-  too_many_links: 'One resource or collection can have 50 links.'
+  too_many_links: 'One resource or collection can have 50 links.',
+  start_changed: 'Something changed after you reviewed this. Preview it again.',
+  start_expired: 'This preview is too old to start. Preview it again.',
+  start_unavailable: 'This cannot be started there now.',
+  start_too_large: 'The goal and the included text are too long to send together.',
+  start_unresolved: 'It is not known whether this started. Check again before you cancel it.',
+  people_only: 'Only people can use one of these. Let agents use it first.',
+  other_workspace: 'One of these files is in another workspace.'
 }
 
 export class ReferenceRefusal extends Error {
