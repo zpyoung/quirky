@@ -12,7 +12,7 @@ export const searchFile = (change: Partial<SearchFile> = {}): SearchFile => ({
   author: { kind: 'user', id: 'owner' },
   taskClass: 'review',
   risk: 'low',
-  baseline: { name: 'In use', artifact: setup('Read every file.') },
+  baseline: { name: 'In use', artifact: setup('Read every file.'), definition: null },
   allowedChanges: [{ kind: 'prompt', path: '/prompt' }],
   protectedPaths: ['/scoring'],
   target: { metric: 'cost', value: null },
