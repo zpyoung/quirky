@@ -23,6 +23,7 @@ import { installHostRequestOwner } from '../../../plugins/workspace-provider-req
 import { listAvatarActions, runAvatarAction } from '../../../plugins/plugin-avatar-actions'
 import {
   PluginReadExportParams,
+  PluginReadProviderParams,
   PluginRunActionParams,
   PluginManageParams,
   PluginInvokeCommandParams,
@@ -248,6 +249,20 @@ export const PLUGIN_METHODS = [
         params.version,
         params.input
       )
+    }
+  }),
+  defineMethod({
+    name: 'plugins.readProvider',
+    permission: 'workspace',
+    params: PluginReadProviderParams,
+    handler: async (request, { caller }) => {
+      if (!caller || caller.kind === 'avatar') {
+        throw new Error('scope_denied')
+      }
+      return requirePluginService().readProvider(request, {
+        kind: caller.kind,
+        subject: rpcCallerOperationKey(caller)
+      })
     }
   }),
   defineStreamingMethod({

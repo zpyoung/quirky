@@ -1,5 +1,6 @@
 import { scopedBotItems } from './plugin-bot-items'
 import { getBotServices } from '../bots/bot-services'
+import { WorkspaceLanguageServers } from '../language-navigation/workspace-language-servers'
 import { installPluginPiFolderSettings } from '../pi/rpc-plugin-agent-folder'
 import {
   executionSnapshotsOwner,
@@ -10,7 +11,8 @@ import { repositoryInspector } from './plugin-repository-owner'
 import { sessionsOwner } from './plugin-sessions-owner'
 import { snapshotWorkspaceResolver } from './plugin-snapshot-workspace'
 import { workspacesOwner } from './plugin-workspaces-owner'
-import { dirname } from 'node:path'
+import { externalFileHandles } from './external-file-handle'
+import { dirname, join } from 'node:path'
 import {
   normalizePluginConsents,
   normalizePluginIdList
@@ -63,6 +65,11 @@ export function pluginOwnerOptions(
     executionSnapshots,
     checkRuns: checkRunsOwner(store, runtime, executionSnapshots),
     sourceSnapshots: { resolveWorkspace: snapshotWorkspaceResolver(store, runtime) },
+    fileReferences: {
+      resolveWorkspace: snapshotWorkspaceResolver(store, runtime),
+      handles: externalFileHandles(join(profileDirectory, 'file-reference-key'))
+    },
+    languageServers: new WorkspaceLanguageServers(),
     workspaces: workspacesOwner(store, runtime, profileDirectory),
     sessions: sessionsOwner(store, runtime, profileDirectory),
     // a host with an owner inbox replaces this; elsewhere a request must not look delivered

@@ -1,5 +1,7 @@
 import { z } from 'zod'
-import { documentSchema, jobSchema, lease, occurrenceKey, workflowKey } from './plugin-job-contract'
+import { documentSchema, occurrenceKey } from './plugin-job-contract'
+import { jobSchema, lease } from './plugin-job'
+import { workflowKey } from './workflow-key'
 import { projectScope } from './project-catalog'
 
 /** Reserved for the host in a plugin that declares checks@1, so its wake came from the provider. */

@@ -2,6 +2,7 @@ import { useCallback, useLayoutEffect, useRef } from 'react'
 import type { OnMount } from '@monaco-editor/react'
 import { useAppStore } from '@/store'
 import { registerFileSearchSelectedTextProvider } from '@/lib/file-search-selection'
+import { trackEditorSelection } from '@/lib/editor-line-selection'
 import { syncContentOnMount } from './monaco-content-sync'
 import { toEditorModelUri } from './editor-model-uri'
 import {
@@ -178,6 +179,10 @@ export function useMonacoEditorMount(params: MonacoEditorMountParams): OnMount {
         scrollThrottleTimerRef,
         setEditorCursorLine: passiveMirror ? ignoreCursorLine : setEditorCursorLine
       })
+
+      if (!passiveMirror) {
+        trackEditorSelection(editorInstance, fileIdRef)
+      }
 
       // Why: custom Radix gutter menu instead of Monaco's built-in right-click menu (VSCode approach).
       const gutterMouseDownSub = editorInstance.onMouseDown((e) => {

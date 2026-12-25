@@ -7,6 +7,7 @@ import {
   getWorkspaceStatusGroupKey
 } from '../workspace-statuses'
 import { ALL_GROUP_KEY, getPRLaneKey, getProjectGroupHeaderKey } from './group-keys'
+import { DIRECT_TAGS_ONLY, type WorkspaceTagReader } from '../worktree-tags/inherited-tags'
 import { getTagBuckets } from './tag-group-keys'
 import { buildProjectGroupingIndex, getProjectGroupingForRepo } from '../project-section-grouping'
 import type { ProjectSectionModel } from '../project-section-grouping'
@@ -19,7 +20,8 @@ export function getGroupKeyForWorktree(
   /** Null reads every worktree as having no PR, which is the in-progress lane. */
   prGroupOf: SidebarPRGroupReader | null,
   workspaceStatuses: readonly WorkspaceStatusDefinition[] = cloneDefaultWorkspaceStatuses(),
-  projectGrouping?: ProjectSectionModel
+  projectGrouping?: ProjectSectionModel,
+  workspaceTags: WorkspaceTagReader = DIRECT_TAGS_ONLY
 ): string | null {
   if (groupBy === 'none') {
     return ALL_GROUP_KEY
@@ -28,7 +30,7 @@ export function getGroupKeyForWorktree(
     return getWorkspaceStatusGroupKey(getWorkspaceStatus(worktree, workspaceStatuses))
   }
   if (groupBy === 'tag') {
-    return getTagBuckets(worktree.tags)[0].key
+    return getTagBuckets(workspaceTags.tagsOfWorktree(worktree))[0].key
   }
   if (groupBy === 'repo') {
     return getProjectGroupingForRepo(
@@ -47,7 +49,8 @@ export function getGroupKeysForWorktree(
   prGroupOf: SidebarPRGroupReader | null,
   workspaceStatuses: readonly WorkspaceStatusDefinition[] = cloneDefaultWorkspaceStatuses(),
   projectGroups: readonly ProjectGroup[] = [],
-  projectGrouping?: ProjectSectionModel
+  projectGrouping?: ProjectSectionModel,
+  workspaceTags: WorkspaceTagReader = DIRECT_TAGS_ONLY
 ): string[] {
   const groupKey = getGroupKeyForWorktree(
     groupBy,
@@ -55,13 +58,14 @@ export function getGroupKeysForWorktree(
     repoMap,
     prGroupOf,
     workspaceStatuses,
-    projectGrouping
+    projectGrouping,
+    workspaceTags
   )
   if (!groupKey) {
     return []
   }
   if (groupBy === 'tag') {
-    return getTagBuckets(worktree.tags).map((bucket) => bucket.key)
+    return getTagBuckets(workspaceTags.tagsOfWorktree(worktree)).map((bucket) => bucket.key)
   }
   if (groupBy !== 'repo') {
     return [groupKey]

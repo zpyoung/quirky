@@ -3,6 +3,7 @@ import {
   AGENT_SESSION_PENDING_SEND_RESULT_RUNTIME_CAPABILITY
 } from '../../../../shared/protocol-version'
 import { parseScreenContextEnvelope } from '../../../../shared/avatar/avatar-envelopes'
+import type { AgentJournalMessageItem } from '../../../../shared/agent-session-journal-types'
 import { agentSessionSendSubmission } from '../../../../shared/agent-session-wire'
 import { getBotServices } from '../../../bots/bot-services'
 import type { StructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/structured-agent-session-host'
@@ -13,7 +14,21 @@ import { markMercuryOwnerSend } from './mercury-owner-send-origin'
 import { requireStructuredSessionHost, structuredCallerFor } from './structured-agent-session-gate'
 import { readsQueuedImageCards } from './structured-agent-session-queued-image-capability'
 
-function messageText(body: Parameters<StructuredAgentSessionHost['send']>[1]['body']): string {
+/** Logs a person's first accepted message to a bot's Home chat. */
+export function recordPersonsHomeInstruction(
+  context: RpcContext,
+  sessionId: string,
+  body: AgentJournalMessageItem
+): void {
+  if (hasUserTransportProvenance(context.caller, context.clientKind)) {
+    getBotServices(context.runtime)?.runtime.recordHomeInstruction(
+      sessionId,
+      parseScreenContextEnvelope(messageText(body)).rest
+    )
+  }
+}
+
+function messageText(body: AgentJournalMessageItem): string {
   return body.blocks.flatMap((block) => (block.type === 'text' ? [block.text] : [])).join('\n')
 }
 
@@ -40,17 +55,8 @@ export async function sendStructuredAgentSessionForClient(
     userSend: true,
     queuedImageCards: readsQueuedImageCards(context)
   })
-  if (
-    result.ok &&
-    !result.replayed &&
-    hasUserTransportProvenance(context.caller, context.clientKind)
-  ) {
-    const sessionId = params.envelope.sessionId
-    const text = messageText(params.body)
-    getBotServices(context.runtime)?.runtime.recordHomeInstruction(
-      sessionId,
-      parseScreenContextEnvelope(text).rest
-    )
+  if (result.ok && !result.replayed) {
+    recordPersonsHomeInstruction(context, params.envelope.sessionId, params.body)
   }
   const capabilities = context.clientCapabilities ?? []
   if (

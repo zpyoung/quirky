@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { workflowKey } from './plugin-job-contract'
+import { workflowKey } from './workflow-key'
 import { projectScope } from './project-catalog'
 
 const handle = z.string().min(1).max(256)

@@ -3,6 +3,7 @@ import {
   assembleArm,
   assembleRunRecords,
   notRun,
+  timedOut,
   verdict,
   verified
 } from './assembled-run-records.mjs'
@@ -20,14 +21,6 @@ const control = (outcomeOf = () => verified(), changes = {}) =>
 const comparator = (outcomeOf = () => verified(), changes = {}) =>
   assembleArm('other', 'comparator', outcomeOf, changes)
 const eachTask = (first, second) => (taskId) => (taskId === 'first' ? first : second)
-
-const timedOut = verified({
-  status: 'timed-out',
-  reason: 'attempt-timeout',
-  firstPass: null,
-  final: null,
-  cost: { currency: 'USD', micros: '500000', quality: 'partial' }
-})
 
 describe('denominators', () => {
   it('leaves the control alone when a comparator is missing', () => {

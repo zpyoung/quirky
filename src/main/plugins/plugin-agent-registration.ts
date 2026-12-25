@@ -64,7 +64,8 @@ export function installPluginAgentRegistration(input: {
           await approvals.rows()
           return approvedForDriver()
         },
-        latest: () => entry.latest
+        latest: () => entry.latest,
+        onChanged: (listener) => approvals.onChanged(listener)
       },
       createPiRpcRegistration
     )

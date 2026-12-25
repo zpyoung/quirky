@@ -4,7 +4,7 @@ import { dirname, join } from 'node:path'
 import { isDeepStrictEqual, parseArgs } from 'node:util'
 import { closeProviderTimelineRigs } from '../../../src/main/native-chat/agent-session-timeline/provider-timeline-assembler-test-support.ts'
 import { gradeCapabilities, readDocumentedCapabilities } from './bridge-capabilities.mjs'
-import { openExternalWorld } from './external-world.mjs'
+import { openExternalWorld } from '../../../plugins/pi-durable/worker/external-world.mjs'
 import { openNarrowSessionAdapter } from './narrow-session-adapter.mjs'
 import { openQuirkyAcpHost } from './quirky-acp-host.mjs'
 
@@ -159,13 +159,13 @@ async function compareLoad() {
     acp: {
       sessionReopened: opened.link.handle.nativeId === ACP_SESSION,
       runningTurnKnownAfterLoad: holdsTurn,
-      lateAnswerShown: texts(rows).some((text) => text.startsWith('Finished')),
+      lateAnswerShown: texts(rows).some((text) => text.includes('Finished after')),
       turnStateShown: lastTurn?.state ?? null
     },
     privateRequests: { runningWorkKnownAfterLoad: survived.live.length > 0 },
     narrow: {
       runningWorkKnownAfterLoad: reopened.live.length > 0,
-      lateAnswerRead: ended.answers.at(-1).text.startsWith('Finished')
+      lateAnswerRead: ended.answers.at(-1).text.includes('Finished after')
     }
   }
 }

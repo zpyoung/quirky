@@ -31,6 +31,7 @@ import {
   getTagBuckets,
   type TagBucket
 } from '../../../src/shared/sidebar-list/tag-group-keys'
+import { matchingTags } from '../../../src/shared/worktree-tags/inherited-tags'
 import type { FilterState, Section, SectionRepo, Worktree } from './workspace-list-types'
 import type {
   WorkspaceGroupBy,
@@ -157,15 +158,19 @@ function phoneRowFacts(
     // Why the guess: #8873's exemption must fail open on hosts that predate isMainWorktree.
     isMainWorktree: (w) => w.isMainWorktree ?? guessDefaultBranchWorkspace(w),
     isSleeping: (w) => !isWorktreeActive(w),
-    tags: (w) => w.tags
+    tags: tagsToMatch
   }
 }
 
-/** One section per tag, Untagged last; a row sits under each of its tags, and one from a host without tags under Untagged. */
+function tagsToMatch(worktree: Worktree): readonly string[] | undefined {
+  return matchingTags(worktree.tags, worktree.inheritedTags)
+}
+
+/** One section per tag, Untagged last; a row sits under each of its own and inherited tags, and one from a host without tags under Untagged. */
 function buildTagSections(worktrees: readonly Worktree[]): Section[] {
   const lanes = new Map<string, { bucket: TagBucket; rows: Worktree[] }>()
   for (const worktree of worktrees) {
-    for (const bucket of getTagBuckets(worktree.tags)) {
+    for (const bucket of getTagBuckets(tagsToMatch(worktree))) {
       const lane = lanes.get(bucket.key)
       if (lane) {
         lane.rows.push(worktree)

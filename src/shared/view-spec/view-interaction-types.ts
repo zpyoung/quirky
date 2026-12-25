@@ -51,7 +51,23 @@ export type ResolvedViewReply = {
   fields: ViewReplyField[]
 }
 
-export type AcceptedViewReply = ResolvedViewReply & { viewVersion: number }
+export type AcceptedViewReply = ResolvedViewReply & {
+  viewVersion: number
+  /** The chat message that carries the answer to the agent; the operation that accepted it. */
+  messageId: string
+}
+
+/** Where an accepted answer's message stands. The answer stays accepted in every one of them.
+ *  `failed`: it needs an explicit send; `canceled`: its queued card was deleted. */
+export const VIEW_REPLY_DELIVERIES = [
+  'queued',
+  'sending',
+  'sent',
+  'failed',
+  'canceled',
+  'unconfirmed'
+] as const
+export type ViewReplyDelivery = (typeof VIEW_REPLY_DELIVERIES)[number]
 
 /** The interaction as the journal keeps it, beside the spec so older readers still read the spec. */
 export type StoredViewInteraction = ViewInteraction & { reply?: AcceptedViewReply }
@@ -61,7 +77,9 @@ export type ViewInteractionState =
   | { status: 'answered'; reply: AcceptedViewReply }
   | { status: 'closed' }
 
-/** `unrecognized` is how a client reads a reason from a newer host. */
+/** `superseded`: the chat moved to another agent, or was cleared, since the view was shown.
+ *  `operation-unknown`: ask again with the same operation id; never submit it as a new one.
+ *  `unrecognized` is how a client reads a reason from a newer host. */
 export const VIEW_REPLY_REFUSAL_REASONS = [
   'unsupported',
   'session-refused',
@@ -71,17 +89,26 @@ export const VIEW_REPLY_REFUSAL_REASONS = [
   'stale-version',
   'answered',
   'closed',
+  'superseded',
   'unknown-action',
   'invalid-values',
+  'operation-conflict',
+  'operation-unknown',
   'unrecognized'
 ] as const
 export type ViewReplyRefusalReason = (typeof VIEW_REPLY_REFUSAL_REASONS)[number]
 
+/** `replayed`: this operation id had already run, and this is the answer it recorded. */
 export type ViewReplyResult =
-  | { ok: true; reply: AcceptedViewReply }
+  | { ok: true; reply: AcceptedViewReply; delivery?: ViewReplyDelivery; replayed: boolean }
   | {
       ok: false
       reason: ViewReplyRefusalReason
       /** Set for `invalid-values`. Messages never repeat a submitted value. */
       errors?: ViewValidationError[]
+      /** Set for `answered`: the one answer that was accepted. */
+      reply?: AcceptedViewReply
+      delivery?: ViewReplyDelivery
+      /** Why the chat itself refused, in words a person can read. */
+      message?: string
     }

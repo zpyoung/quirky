@@ -7,7 +7,7 @@ import {
   type ChildTaskOutcome,
   type ChildTaskTree
 } from '../../packages/plugin-sdk/child-tasks'
-import { workflowKey } from '../../shared/plugins/plugin-job-contract'
+import { workflowKey } from '../../shared/plugins/workflow-key'
 import { sessionChildRoot } from '../../shared/plugins/session-children'
 import type { ScopedSqliteDatabase } from '../fork-heimdall/scoped-sqlite-database'
 import { rawWorkspaceId } from './plugin-session-workspaces'

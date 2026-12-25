@@ -54,8 +54,9 @@ function registeredAgentRow(
     ...(icon && withIcon ? { icon } : {}),
     plugin: { ...plugin },
     driver,
-    // Pi's protocol asks no permission, so its chats have no other mode.
-    ...(driver === 'pi-rpc' ? { fullAccessOnly: true as const } : {})
+    // Pi's protocol asks no permission, so its chats have no other mode. The durable worker asks none
+    // either, and a client too old to know its driver reads only this.
+    ...(driver !== 'acp' ? { fullAccessOnly: true as const } : {})
   }
 }
 

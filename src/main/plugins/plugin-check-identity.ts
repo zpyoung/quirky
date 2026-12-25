@@ -7,7 +7,7 @@ import type {
 } from '../../packages/plugin-sdk/check-results'
 import { LOCAL_EXECUTION_HOST_ID } from '../../shared/execution-host'
 import { checkName, providerNumber, revisionId } from '../../shared/plugins/plugin-check-contract'
-import { workflowKey } from '../../shared/plugins/plugin-job-contract'
+import { workflowKey } from '../../shared/plugins/workflow-key'
 
 export const checkRun = z.strictObject({
   repoId: z.string(),

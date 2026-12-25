@@ -4,11 +4,17 @@ import WorkspaceKanbanDrawerHeader from './WorkspaceKanbanDrawerHeader'
 import WorkspaceKanbanLaneGrid from './WorkspaceKanbanLaneGrid'
 import WorkspaceKanbanPinDropTarget from './WorkspaceKanbanPinDropTarget'
 import WorkspaceKanbanSheet from './WorkspaceKanbanSheet'
+import {
+  WorkspaceFilterLine,
+  type WorkspaceFilterLineCounts
+} from './workspace-views/WorkspaceFilterLine'
+import type { WindowWorkspaceView } from './workspace-views/workspace-view-state'
 
 type WorkspaceKanbanDrawerViewProps = {
   areaSelectionOverlayRef: React.RefObject<HTMLDivElement | null>
   boardRef: React.RefObject<HTMLDivElement | null>
   dragPreview: boolean
+  filterLineCounts: WorkspaceFilterLineCounts
   headerProps: React.ComponentProps<typeof WorkspaceKanbanDrawerHeader>
   laneGridProps: React.ComponentProps<typeof WorkspaceKanbanLaneGrid>
   leftSidebarStyle?: React.CSSProperties
@@ -23,6 +29,7 @@ type WorkspaceKanbanDrawerViewProps = {
   sidebarOpen: boolean
   sidebarWidth: number
   statusBarVisible: boolean
+  view: WindowWorkspaceView
 }
 
 export default function WorkspaceKanbanDrawerView(
@@ -41,6 +48,7 @@ export default function WorkspaceKanbanDrawerView(
       statusBarVisible={props.statusBarVisible}
     >
       <WorkspaceKanbanDrawerHeader {...props.headerProps} />
+      <WorkspaceFilterLine view={props.view} counts={props.filterLineCounts} />
       <div
         ref={props.boardRef}
         className="relative flex min-h-0 flex-1 flex-col overflow-hidden p-3"

@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { Pressable, Text, TextInput, View } from 'react-native'
 import { Check, Plus } from 'lucide-react-native'
+import type { InheritedTag } from '../../../src/shared/worktree-tags/inherited-tags'
 import {
   TAG_NAME_MAX,
   isValidTagName,
@@ -17,11 +18,14 @@ const TAG_HIT_SLOP = { top: 6, bottom: 6 }
 
 export function NewWorkspaceTagsField({
   hostTagNames,
+  inherited,
   value,
   onChange,
   disabled = false
 }: {
   hostTagNames: readonly string[]
+  /** What the new workspace gets from its project or groups, whatever is chosen here. */
+  inherited: readonly InheritedTag[]
   value: readonly string[]
   onChange: (tags: string[]) => void
   disabled?: boolean
@@ -37,6 +41,10 @@ export function NewWorkspaceTagsField({
   const listed = matches.slice(0, LISTED_TAGS_MAX)
   const existing = hostTagNames.find((name) => normalizeTagName(name) === needle)
   const canCreate = isValidTagName(search) && existing === undefined && !chosenKeys.has(needle)
+
+  const inheritedNames = inherited
+    .map((tag) => tag.name)
+    .filter((name) => !chosenKeys.has(normalizeTagName(name)))
 
   function add(name: string): void {
     onChange([...value, name])
@@ -124,6 +132,11 @@ export function NewWorkspaceTagsField({
         <Text
           style={styles.more}
         >{`${matches.length - listed.length} more. Search to narrow.`}</Text>
+      ) : null}
+      {inheritedNames.length > 0 ? (
+        <Text
+          style={styles.more}
+        >{`Inherited from its project or group: ${inheritedNames.join(', ')}`}</Text>
       ) : null}
     </View>
   )
