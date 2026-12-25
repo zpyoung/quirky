@@ -171,6 +171,8 @@ async function openChat(sessionId = 'chat') {
     },
     finish: () => turnIs('completed'),
     stop: () => turnIs('completed', { state: 'interrupted', outcome: 'cancellation' }),
+    cutShort: (outcome: AgentJournalTurnLifecycle['outcome']) =>
+      turnIs('completed', { state: 'interrupted', outcome }),
     /** The person types a command, which its turn says in one of two ways. */
     command: async (name: string, says: Partial<AgentJournalTurnLifecycle>) => {
       const before = turn
@@ -469,6 +471,22 @@ it('goes on past a command that started no agent run', async () => {
   expect(chat.says().view).toContain('Delegated work: 1 of 1 finished')
   expect(chat.views()).toHaveLength(1)
 })
+
+it.each([
+  ['failure', 'The agent’s run failed'],
+  ['superseded', 'The agent was stopped'],
+  [undefined, 'The agent’s run was interrupted']
+] as const)(
+  'reads an interrupted turn with outcome %s as the chat does',
+  async (outcome, words) => {
+    const chat = await openChat()
+    await chat.ask('fix')
+    await chat.show()
+    await chat.cutShort(outcome)
+    await elapse(600)
+    expect(chat.says().view).toContain(words)
+  }
+)
 
 it('gets its last words from the next host when the first was gone as the request ended', async () => {
   const chat = await openChat()

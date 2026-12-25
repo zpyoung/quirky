@@ -29,7 +29,8 @@ export type RequestEnding = 'new-message' | 'turned-off' | 'forked'
 
 /** What Quirky knows of the request a card belongs to, beside its checks. */
 export type RequestStanding = {
-  agent: 'working' | 'finished' | 'failed' | 'stopped' | 'lost'
+  /** `stopped` is what a person or a newer message did; nobody asked for `interrupted`. */
+  agent: 'working' | 'finished' | 'failed' | 'stopped' | 'interrupted' | 'lost'
   delegated: readonly DelegatedTask[]
   /** Why nothing more is read for it: from then on the card stays as it is. */
   ended: RequestEnding | null
@@ -40,6 +41,7 @@ const AGENT_WORDS = {
   finished: 'The agent finished its run',
   failed: 'The agent’s run failed',
   stopped: 'The agent was stopped',
+  interrupted: 'The agent’s run was interrupted',
   lost: 'Quirky lost contact with the agent, so nobody knows how its run ended'
 } as const satisfies Record<RequestStanding['agent'], string>
 
