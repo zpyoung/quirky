@@ -318,7 +318,8 @@ describe('LoopSetupDialog', () => {
     afterEach(() => {
       Object.assign(mocks.state, {
         activeWorktreeId: undefined,
-        activeWorkspaceExecutionHostId: undefined
+        activeWorkspaceExecutionHostId: undefined,
+        runtimeEnvironments: undefined
       })
     })
 
@@ -345,6 +346,17 @@ describe('LoopSetupDialog', () => {
         expect.objectContaining({ worktreeId: 'wt-1' })
       )
       expect(mocks.create).not.toHaveBeenCalled()
+    })
+
+    it('names the host that must be updated before approaches can compete', () => {
+      ownedBy(['loops.v1', 'loops.adaptive.v1'])
+      Object.assign(mocks.state, { runtimeEnvironments: [{ id: 'env-a', name: 'Studio' }] })
+      renderDialog()
+      fireEvent.click(screen.getByRole('radio', { name: 'Adaptive' }))
+      openAdvanced()
+      expect(screen.getByRole('note', { name: 'Competing approaches' })).toHaveTextContent(
+        'Update Quirky on Studio to race approaches.'
+      )
     })
 
     it('says before Start that the host is too old', () => {
