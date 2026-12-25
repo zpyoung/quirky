@@ -6,6 +6,7 @@ on:
     paths:
       - '.github/workflows/pi-bolt-compatibility.yml'
       - 'config/scripts/pi-bolt-probe/**'
+      - 'config/scripts/trajectdb-release.mjs'
       - 'plugins/issues/quirky-plugin.json'
       - 'plugins/pi-bolt/quirky-plugin.json'
       - 'plugins/pi-bolt/src/extension/**'
@@ -17,8 +18,10 @@ on:
       - 'src/main/native-chat/chat-context/**'
       - 'src/main/native-chat/check-plan/**'
       - 'src/main/native-chat/evidence-cards/**'
+      - 'src/main/native-chat/turn-review/unsaved-text/workspace-real-paths.ts'
       - 'src/main/pi/harness-bridge/**'
       - 'src/main/pi/rpc-*.ts'
+      - 'src/main/plugins/contained-source-file.ts'
       - 'src/main/plugins/plugin-agent-registration.ts'
       - 'src/main/plugins/plugin-approval*.ts'
       - 'src/main/plugins/plugin-avatar-actions.ts'
@@ -28,7 +31,9 @@ on:
       - 'src/main/plugins/plugin-language-navigation.ts'
       - 'src/main/plugins/plugin-project-scopes.ts'
       - 'src/main/runtime/structured-agent-declared-*.ts'
+      - 'src/main/trace-observation/**'
       - 'src/main/trajectory-capture/**'
+      - 'src/main/trajectory-store/**'
       - 'src/packages/plugin-sdk/check-results.*'
       - 'src/packages/plugin-sdk/harness-bridge.*'
       - 'src/packages/plugin-sdk/language-tools.d.ts'
@@ -36,10 +41,13 @@ on:
       - 'src/shared/agent-trajectory/adapter-conformance.ts'
       - 'src/shared/chat-context/**'
       - 'src/shared/credential-like-text.ts'
+      - 'src/shared/fetch-response-body.ts'
       - 'src/shared/harness-bridge/**'
       - 'src/shared/pi-bolt-harness-compatibility.ts'
       - 'src/shared/plugins/plugin-a*.ts'
       - 'src/shared/plugins/plugin-manifest*.ts'
+      - 'src/shared/trace-observation.ts'
+      - 'src/shared/trajectdb-release.json'
       - 'src/shared/verification-checklist.ts'
       - 'src/shared/view-spec/**'
   workflow_dispatch:
@@ -105,7 +113,7 @@ jobs:
           set -o pipefail
           node config/scripts/pi-bolt-probe/run-harness-bridge-checks.mjs \
             "$RUNNER_TEMP/pi-bolt/pi-bolt-$PLATFORM/pi" released-quirky | tee -a "$RUNNER_TEMP/summary.txt"
-      - name: Trace chats of the program with the gate closed, then with an in-memory consumer
+      - name: Trace chats without a grant, with Observe on, then with an in-memory consumer
         if: ${{ !cancelled() }}
         run: |
           set -o pipefail
@@ -117,6 +125,13 @@ jobs:
           set -o pipefail
           node config/scripts/pi-bolt-probe/run-trajectory-conformance.mjs \
             "$RUNNER_TEMP/pi-bolt/pi-bolt-$PLATFORM/pi" | tee -a "$RUNNER_TEMP/summary.txt"
+      - name: Export the traces of real chats to the pinned TrajectDB, through every way it can fail
+        if: ${{ !cancelled() }}
+        run: |
+          set -o pipefail
+          node config/scripts/pi-bolt-probe/run-trace-export-checks.mjs \
+            "$RUNNER_TEMP/pi-bolt/pi-bolt-$PLATFORM/pi" \
+            "$RUNNER_TEMP/trajectdb" | tee -a "$RUNNER_TEMP/summary.txt"
       - name: Choose tools by task, take grants back and call what was found
         if: ${{ !cancelled() }}
         run: |

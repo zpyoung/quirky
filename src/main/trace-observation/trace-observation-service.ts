@@ -1,3 +1,4 @@
+import { createHmac } from 'node:crypto'
 import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 import {
@@ -38,10 +39,11 @@ import {
 import { rawWorkspaceId } from '../plugins/plugin-session-workspaces'
 import type { TraceStoreAdapter } from './trace-store-adapter'
 import { TraceStoreDispatch } from './trace-store-dispatch'
+import { TraceHistoryPurge } from './trace-history-purge'
+import { forgetEmptyCollections, receivedSince, removePastLimits } from './trace-history-limits'
 import { describeTraceScope, isObserving } from './trace-observation-status'
 
 const SWEEP_INTERVAL_MS = 5 * 60_000
-const DAY_MS = 24 * 60 * 60_000
 
 export class TraceObservationError extends Error {
   constructor(readonly refusal: TraceObservationRefusal) {
@@ -80,7 +82,7 @@ export type TracePage =
       cursor: string
       more: boolean
       /** What the collection had but this page can't show. */
-      coverage: Pick<TraceTally, 'refused' | 'removed'>
+      coverage: Pick<TraceTally, 'refused' | 'removed'> & { missing: number }
     }
   | { status: 'reset'; reason: 'unknown_cursor' }
 
@@ -106,6 +108,7 @@ type Admission = { grant: TraceScopeRecord & { collection: string }; place: Trac
 export class TraceObservationService {
   private readonly now: () => number
   private readonly dispatch: TraceStoreDispatch
+  private readonly hostPurge: TraceHistoryPurge
   private control: TraceControlStore | null = null
   private events: TraceEventStore | null = null
   private opening: Promise<void> | null = null
@@ -114,10 +117,14 @@ export class TraceObservationService {
 
   constructor(private readonly deps: TraceObservationDeps) {
     this.now = deps.now ?? Date.now
-    this.dispatch = new TraceStoreDispatch({
+    const stores = {
       control: () => this.control,
       events: () => this.openEvents(),
-      now: this.now,
+      now: this.now
+    }
+    this.hostPurge = new TraceHistoryPurge(stores)
+    this.dispatch = new TraceStoreDispatch({
+      ...stores,
       callTimeoutMs: deps.callTimeoutMs
     })
   }
@@ -134,7 +141,7 @@ export class TraceObservationService {
     if (this.sweepTimer) {
       clearInterval(this.sweepTimer)
     }
-    this.dispatch.abortCalls()
+    this.dispatch.stop()
     this.control?.close()
     this.events?.close()
     this.control = null
@@ -192,18 +199,21 @@ export class TraceObservationService {
     return this.describe(control, project, agent)
   }
 
-  /** Deletes history everywhere it went. Collection keeps its on or off state, with new identifiers. */
+  /** Deletes history everywhere it went. Collection keeps its on or off state, with new identifiers.
+   *  Waits for this host's copy, or with `waitMs` at most that long for every copy. */
   async erase(project: string, agent: string, waitMs = 0): Promise<TraceObservationScope> {
     const { control, grant } = await this.requireGrant(project, agent)
     control.erase(grant, this.now())
-    this.purgeHost()
-    this.dispatch.abortCalls()
-    this.dispatch.wake({ now: true })
-    if (waitMs > 0) {
-      await Promise.race([
-        this.dispatch.settled(),
-        new Promise<void>((resolve) => setTimeout(resolve, waitMs).unref())
-      ])
+    const purged = this.hostPurge.run()
+    this.dispatch.wakeForErase()
+    await (waitMs > 0
+      ? Promise.race([
+          Promise.all([purged, this.dispatch.settled()]),
+          new Promise<void>((resolve) => setTimeout(resolve, waitMs).unref())
+        ])
+      : purged)
+    if (this.closed) {
+      throw new TraceObservationError('storage_unavailable')
     }
     return this.describe(control, project, agent)
   }
@@ -235,6 +245,11 @@ export class TraceObservationService {
     }
   }
 
+  /** What a chat's own process may fingerprint with. Observe's own fingerprints can't be made with it. */
+  captureKey(collection: string): string {
+    return createHmac('sha256', this.requireKey(collection)).update('capture').digest('hex')
+  }
+
   async ingest(
     caller: TraceSessionCaller,
     collection: string,
@@ -259,6 +274,8 @@ export class TraceObservationService {
     const handles = scopeHandles(key, hostId, place)
     const sanitize = createTraceSanitizer(key, handles)
     const receive = (): TraceReceipt[] => {
+      // Before the first event, so what the limits remove while a store is left alone is counted.
+      grant.exportTo.forEach((store) => events.exports.begin(store, collection))
       const results = batch.map((value): TraceReceipt => {
         const read = readTrajectoryEvent(value)
         if (read.status !== 'read') {
@@ -272,6 +289,8 @@ export class TraceObservationService {
         ) {
           return { status: 'rejected', reason: 'scope_mismatch' }
         }
+        const event = sanitize(read.event)
+        events.sequences.see(collection, event)
         const tag = control.tombstoneTag(grant.project, id)
         const stale = control.isTombstoned(tag)
           ? 'erased'
@@ -279,7 +298,6 @@ export class TraceObservationService {
         if (stale) {
           return { status: 'rejected', reason: stale }
         }
-        const event = sanitize(read.event)
         // Redaction can make a raw name equal a handle, and one unreadable row would block every read.
         return readTrajectoryEvent(event).status === 'read'
           ? events.hold(collection, event, tag, this.now())
@@ -289,6 +307,7 @@ export class TraceObservationService {
         collection,
         results.filter(({ status }) => status === 'rejected' || status === 'skipped').length
       )
+      events.sequences.noteStored()
       return results
     }
     try {
@@ -344,7 +363,7 @@ export class TraceObservationService {
     const rows = events.after(collection, from, {
       limit: query.limit + 1,
       run: query.run,
-      receivedSince: this.now() - grant.limits.maxAgeDays * DAY_MS
+      receivedSince: receivedSince(grant, this.now())
     })
     const shown = rows.slice(0, query.limit)
     const { refused, removed } = events.tally(collection)
@@ -355,13 +374,19 @@ export class TraceObservationService {
       events: shown.map(({ event }) => event),
       cursor: `${collection}.${shown.at(-1)?.position ?? from}`,
       more: rows.length > shown.length,
-      coverage: { refused, removed }
+      coverage: { refused, removed, missing: events.sequences.missing(collection) }
     }
   }
 
   private async admit(caller: TraceSessionCaller): Promise<Admission> {
     if (!caller.holdsProof) {
       throw new TraceObservationError('session_unproven')
+    }
+    // Asked first, so a chat that nobody observes never reads the catalog.
+    const control = await this.openControl()
+    const { provider } = caller.record
+    if (!control?.scopes().some((scope) => scope.agent === provider && isObserving(scope))) {
+      throw new TraceObservationError('not_enabled')
     }
     const place = placeTraceSession(caller.record, await this.deps.catalog())
     if (!place) {
@@ -405,9 +430,11 @@ export class TraceObservationService {
   private async sweep(): Promise<void> {
     try {
       if (await this.openControl()) {
-        this.purgeHost()
+        await this.hostPurge.run()
         this.applyLimits()
-        this.forgetEmptyCollections()
+        if (this.control && this.events) {
+          forgetEmptyCollections(this.control, this.events)
+        }
         this.events?.discardDeletedBytes()
         this.control?.discardDeletedKeys()
         this.dispatch.wake()
@@ -417,67 +444,11 @@ export class TraceObservationService {
     }
   }
 
-  /** Buries each event first, so a retry that arrives after the delete is still refused. */
-  private purgeHost(): void {
-    const control = this.control
-    for (const purge of control?.pendingPurges(HOST_TRACE_STORE) ?? []) {
-      control?.notePurgeAttempt(purge.id, HOST_TRACE_STORE)
-      const events = this.openEvents()
-      if (!control || !events) {
-        control?.notePurgeFailure(purge.id, HOST_TRACE_STORE, 'offline')
-        return
-      }
-      try {
-        control.bury(purge.scope, events.tags(purge.collections))
-        events.purge(purge.collections)
-        control.discardDeletedKeys()
-        control.acknowledgePurge(purge.id, HOST_TRACE_STORE, this.now())
-      } catch (error) {
-        console.warn('[trace-observation] a deletion is still pending:', failureName(error))
-        control.notePurgeFailure(purge.id, HOST_TRACE_STORE, 'failed')
-      }
-    }
-  }
-
   private applyLimits(only?: TraceScopeRecord): void {
     const { control } = this
     const events = control && this.openEvents()
-    if (!control || !events) {
-      return
-    }
-    for (const scope of only ? [only] : control.scopes()) {
-      const collections = control.collections(scope.id).map(({ id }) => id)
-      const limits = {
-        receivedSince: this.now() - scope.limits.maxAgeDays * DAY_MS,
-        maxBytes: scope.limits.maxBytes
-      }
-      for (;;) {
-        const past = events.pastLimits(collections, limits)
-        if (past.positions.length === 0) {
-          break
-        }
-        control.bury(scope.id, past.tags)
-        events.remove(past.positions)
-      }
-    }
-  }
-
-  private forgetEmptyCollections(): void {
-    const { control, events } = this
-    for (const scope of (events && control?.scopes()) ?? []) {
-      const empty = control
-        ?.collections(scope.id)
-        .filter(
-          ({ id, closedAt }) =>
-            closedAt !== null &&
-            events?.tally(id).events === 0 &&
-            control.exposedTo(id).length === 0
-        )
-        .map(({ id }) => id)
-      if (empty?.length) {
-        events?.forget(empty)
-        control?.forget(empty)
-      }
+    if (control && events) {
+      removePastLimits(control, events, only ? [only] : control.scopes(), this.now())
     }
   }
 
@@ -512,7 +483,7 @@ export class TraceObservationService {
       try {
         this.events = TraceEventStore.open(join(this.deps.directory, 'events.sqlite'))
         // Before anything is read or written: this storage may have missed an erase while offline.
-        this.purgeHost()
+        this.hostPurge.run().catch(() => {})
       } catch (error) {
         console.warn('[trace-observation] event storage is offline:', failureName(error))
       }

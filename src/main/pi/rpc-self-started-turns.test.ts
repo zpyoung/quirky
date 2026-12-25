@@ -81,7 +81,7 @@ describe('Pi-Bolt self-started turns, replayed', () => {
       opened: (_file, _notes, read) => (readBoundary = read),
       runStarted: (turnId) => turns.push(turnId),
       runContinuesIn: (turnId) => turns.push(turnId),
-      toolStarted: () => {},
+      toolReported: () => {},
       close: () => {},
       chatEnded: () => {}
     }

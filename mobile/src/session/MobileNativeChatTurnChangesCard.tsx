@@ -132,7 +132,8 @@ export function MobileNativeChatTurnChangesCard({
           {t('session.turnChanges.reviewOnMac', 'Review these on your Mac.')}
         </Text>
       ) : null}
-      {gates?.statusReadable &&
+      {files.length > 0 &&
+      gates?.statusReadable &&
       !gates.hostCapabilities.includes(AGENT_SESSION_CHECKLIST_CAPABILITY) ? (
         <Text style={note}>
           {t(

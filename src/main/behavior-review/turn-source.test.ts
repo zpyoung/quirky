@@ -53,7 +53,8 @@ function read(
       directory: async () => join(root, 'web'),
       expired: async () => expired
     },
-    { pair, side: 'after', path: 'client.ts', line: 2, endLine: 3, ...asked }
+    { pair, side: 'after', path: 'client.ts', line: 2, endLine: 3, ...asked },
+    new AbortController().signal
   )
 }
 
@@ -64,6 +65,17 @@ it('reads the asked side as it was then, from the folder the chat ran in', async
     firstLine: 2,
     lines: ['two']
   })
+})
+
+it('reads what the turn left, whatever the repository says to show in its place', async () => {
+  const git = (...args: string[]) =>
+    execFileSync('git', args, { cwd: root, encoding: 'utf8' }).trim()
+  git(
+    'replace',
+    git('rev-parse', `${pair.toTree}:web/client.ts`),
+    git('hash-object', '-w', 'outside.ts')
+  )
+  await expect(read()).resolves.toEqual({ ok: true, firstLine: 2, lines: ['TWO', 'three'] })
 })
 
 it('gives one answer for a secret, a link, a missing file and one outside the folder', async () => {

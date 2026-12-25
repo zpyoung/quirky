@@ -3,6 +3,7 @@ import type { ValidDiscoveredPlugin } from './plugin-discovery'
 import {
   approvedCatalog,
   holdsProjectGrant,
+  projectOfWorkspace,
   projectWorkspaceIds,
   soleRepoIds,
   type ProjectGrantsSource,
@@ -103,12 +104,8 @@ export class ProjectSourceAccess {
       throw new Error('catalog_unavailable')
     })
     check()
-    const approved = approvedCatalog(identities, plugin.projectScopes ?? [])
-    const owners = approved.approved.filter((key) =>
-      projectWorkspaceIds(approved, key).includes(workspaceId)
-    )
-    const [owner] = owners
-    if (!owner || owners.length > 1) {
+    const owner = projectOfWorkspace(workspaceId, identities)
+    if (!owner || !plugin.projectScopes?.includes(owner)) {
       return null
     }
     this.requireGrant(plugin, owner)

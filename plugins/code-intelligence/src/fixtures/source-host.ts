@@ -13,6 +13,7 @@ import type {
 type HostContext = Pick<
   Context,
   | 'approvedRequirements'
+  | 'contracts'
   | 'invocation'
   | 'jobs'
   | 'ownerApprovals'
@@ -43,6 +44,7 @@ export type SourceHostOptions = {
   ownerApprovals?: OwnerApprovalsContext
   /** What Heimdall answers. Without it, Heimdall isn't running on this host. */
   approvedRequirements?: ApprovedRequirementsContext
+  contracts?: Record<string, number>
   /** Bytes of text in one read, where the real host uses 64 KiB. */
   pageBytes?: number
 }
@@ -78,7 +80,8 @@ export function sourceHost(files: Record<string, string>, options: SourceHostOpt
     workspaceId = workspaceKind === 'git' ? 'worktree:w1' : projectKey,
     pageBytes = 64 * 1024,
     ownerApprovals,
-    approvedRequirements
+    approvedRequirements,
+    contracts = {}
   } = options
   const pinned = new Map<string, Pinned>()
   const state = {
@@ -290,6 +293,7 @@ export function sourceHost(files: Record<string, string>, options: SourceHostOpt
       throw new Error('unused')
     }
     return {
+      contracts,
       invocation: {
         kind,
         subject: 'test',

@@ -1,5 +1,6 @@
 import type { BehaviorReviewState } from '../../../src/shared/behavior-review/behavior-review'
 import type { BehaviorReviewAsk } from '../../../src/shared/behavior-review/follow-behavior-review'
+import { turnBehaviorAnswer } from '../../../src/shared/behavior-review/turn-behavior-answer'
 import {
   AGENT_SESSION_TURN_BEHAVIOR_METHOD,
   AgentSessionTurnBehaviorResultSchema,
@@ -37,9 +38,5 @@ export async function readMobileTurnBehavior(
   if (reply === null) {
     throw new Error('The host could not compare this turn.')
   }
-  return reply.turnId === turnId &&
-    reply.pair?.fromTree === pair?.fromTree &&
-    reply.pair?.toTree === pair?.toTree
-    ? reply.behavior
-    : null
+  return turnBehaviorAnswer({ turnId, pair }, reply)
 }

@@ -269,6 +269,32 @@ describe('sources that move apart', () => {
     expect(JSON.stringify(view.frames)).not.toContain('"delivery":"verified"')
   })
 
+  it.each([
+    ['stale', { applicability: 'stale', reasons: ['input_changed'] }],
+    ['unverified', { applicability: 'unavailable', reasons: ['input_unavailable'] }],
+    ['unverified', undefined]
+  ] as const)(
+    'calls a pass %s once Pipelines itself no longer stands by it: %j',
+    async (state, said) => {
+      const { host, recorded } = live
+      deliver()
+      const view = await followRunResource(
+        installRunReader(host, 'lab', 'run-history'),
+        'run-delivery'
+      )
+      expect(await view.latest()).toMatchObject({ delivery: 'verified' })
+      recorded.update((run, at) => {
+        run.stages.review!.applicability = said && {
+          service: { applicability: said.applicability, reasons: [...said.reasons], at }
+        }
+      })
+      expect(await view.latest()).toMatchObject({
+        delivery: 'unverified',
+        verification: { state, verified: 0, required: 1 }
+      })
+    }
+  )
+
   it('says that evidence is stale or unavailable, and recovers with the provider', async () => {
     const { host, recorded } = live
     deliver()

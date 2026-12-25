@@ -5,7 +5,7 @@ import path from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { eventually, loadHost, loadQuirky } from './harness-bridge-host.mjs'
 import { readVersions } from './probe-run.mjs'
-import { agent, bash, openGate, openTracedChat, over } from './trajectory-chat.mjs'
+import { agent, bash, openTracedChat, over } from './trajectory-chat.mjs'
 import { signalsWith } from './trajectory-signals.mjs'
 
 const ROOT = path.resolve(import.meta.dirname, '..', '..', '..')
@@ -130,7 +130,7 @@ async function runTrajectoryConformance(command, print = console.log) {
   }
   try {
     const suite = await loadQuirky(SUITE, ROOT, path.join(folder, 'suite.cjs'))
-    const host = await loadHost(folder, [openGate])
+    const host = await loadHost(folder)
     const { piBoltVersion: build } = await readVersions(command)
     const unsupported = signalsWith(build, 'unknown')
     const told = []

@@ -1,5 +1,5 @@
 import type { PipelineStage } from '../domain/pipeline-schema'
-import type { PipelineRunRecord, StageRunState } from '../engine/run-state'
+import type { MemberGateCheckResult, PipelineRunRecord, StageRunState } from '../engine/run-state'
 import { bindsMemberContent } from '../gates/accepted-proof'
 
 export type StageCompletion =
@@ -7,13 +7,33 @@ export type StageCompletion =
   | { kind: 'input-changed' | 'inputs-unknown' }
   | { kind: 'skipped'; reason: string | null }
 
-/** Judges only the last check, since an earlier one may have recorded members this one didn't need. */
+type GateResultKey = Pick<MemberGateCheckResult, 'at' | 'attempt' | 'round'>
+
+/** Only the last check counts, since an earlier one may have recorded members this one didn't need. */
+export function lastCheckResults<R extends GateResultKey>(gateResults: readonly R[]): R[] {
+  const last = gateResults.at(-1)
+  return gateResults.filter(
+    (r) => r.at === last?.at && r.attempt === last.attempt && r.round === last.round
+  )
+}
+
 function lastCheckVerified(state: StageRunState): boolean {
-  const last = state.gateResults.at(-1)
-  const outcomes = state.gateResults
-    .filter((r) => r.at === last?.at && r.attempt === last.attempt && r.round === last.round)
-    .map((r) => r.outcome)
+  const outcomes = lastCheckResults(state.gateResults).map((r) => r.outcome)
   return outcomes.includes('verified') && outcomes.every((o) => o === 'verified' || o === 'skipped')
+}
+
+/** What the engine last said about the inputs a stage's passed check was bound to. */
+export function savedProof(
+  stage: Parameters<typeof bindsMemberContent>[0],
+  applicability: Readonly<Record<string, { applicability: string }>> = {}
+): 'applies' | 'stale' | 'unknown' {
+  const proof = Object.values(applicability).map((entry) => entry.applicability)
+  if (proof.includes('stale')) {
+    return 'stale'
+  }
+  // a run saved before proof was recorded has none, and the engine can't confirm it either.
+  const unrecorded = proof.length === 0 && bindsMemberContent(stage)
+  return unrecorded || proof.some((said) => said !== 'applies') ? 'unknown' : 'applies'
 }
 
 function stageCompletion(stage: PipelineStage, state: StageRunState): StageCompletion | null {
@@ -23,8 +43,8 @@ function stageCompletion(stage: PipelineStage, state: StageRunState): StageCompl
   if (state.status !== 'passed') {
     return null
   }
-  const proof = Object.values(state.applicability ?? {})
-  if (proof.some((entry) => entry.applicability === 'stale')) {
+  const proof = savedProof(stage, state.applicability)
+  if (proof === 'stale') {
     return { kind: 'input-changed' }
   }
   const answer = state.decisions.findLast(
@@ -42,9 +62,7 @@ function stageCompletion(stage: PipelineStage, state: StageRunState): StageCompl
   if (!lastCheckVerified(state)) {
     return passedBy === 'approved' ? { kind: 'approved' } : null
   }
-  // a run saved before proof was recorded has none, and the engine can't confirm it either.
-  const unrecorded = proof.length === 0 && bindsMemberContent(stage)
-  if (unrecorded || proof.some((entry) => entry.applicability !== 'applies')) {
+  if (proof === 'unknown') {
     return { kind: 'inputs-unknown' }
   }
   const unchecked = state.verdicts.some(

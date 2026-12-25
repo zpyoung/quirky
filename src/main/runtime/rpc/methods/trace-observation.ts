@@ -29,7 +29,7 @@ import { readAgentSessionRecordStore } from '../../orchestration/structured-sess
 import { defineMethod, type RpcContext } from '../core'
 import { PublicRpcError } from '../public-rpc-error'
 
-// How long an erase waits for connected stores before it answers with the deletion still pending.
+// How long an erase waits for every copy to go before it answers with the deletion still pending.
 const ERASE_WAIT_MS = 3_000
 
 const REFUSALS: Record<TraceObservationRefusal, [StableErrorCode, string]> = {

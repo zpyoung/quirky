@@ -152,7 +152,7 @@ export function recordedRuns(
         })
       })
     },
-    /** Records what the reviewer said about a commit, for the attempt and round the run is in. */
+    /** Records what the reviewer said about a commit, with the proof that the engine saves for a pass. */
     review(digest: string, outcome: 'verified' | 'failed' = 'verified') {
       this.update((run, at) => {
         const review = run.stages.review!
@@ -172,6 +172,10 @@ export function recordedRuns(
             at
           }
         ]
+        delete review.applicability
+        if (outcome === 'verified') {
+          review.applicability = { [MEMBER_KEY]: { applicability: 'applies', reasons: [], at } }
+        }
       })
     },
     usage: (micros: string, revision: number, change: Partial<AgentUsageSample> = {}) =>

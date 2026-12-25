@@ -79,6 +79,19 @@ export async function expectOnlyAdded(
     .toEqual({ added: kinds.sort(), rest: before })
 }
 
+/** Main owns the layout, so what only the window's store has is lost with main's next frame. */
+async function applyLayout(page: Page, workspace: string, command: Record<string, unknown>) {
+  await expect
+    .poll(
+      () =>
+        page.evaluate((params) => window.api.runtime.call({ method: 'layout.apply', params }), {
+          command: { ...command, workspace }
+        }),
+      { timeout: 15_000 }
+    )
+    .toMatchObject({ ok: true, result: { ok: true } })
+}
+
 export const DRAFT = 'export const hello = "not saved yet"\n'
 
 /**
@@ -86,7 +99,7 @@ export const DRAFT = 'export const hello = "not saved yet"\n'
  * the split on the right. The left side stays the active one.
  */
 export async function arrangeTabs(page: Page, workspaceId: string, root: string) {
-  const draftId = await page.evaluate(
+  const { draftId, pinnedTabId } = await page.evaluate(
     ({ workspaceId, root, draft }) => {
       const store = window.__store!
       const open = (
@@ -119,37 +132,37 @@ export async function arrangeTabs(page: Page, workspaceId: string, root: string)
       if (!tab) {
         throw new Error('The file that should be pinned has no tab')
       }
-      store.getState().pinTab(tab.id)
       open('package.json', 'json', { preview: true, targetGroupId: left })
       store.getState().focusGroup(workspaceId, left)
-      return edited
+      return { draftId: edited, pinnedTabId: tab.id }
     },
     { workspaceId, root, draft: DRAFT }
   )
-  // Main owns the ratios, so one that only the window has is lost with main's next frame.
+  await applyLayout(page, workspaceId, {
+    type: 'setTabProps',
+    tabId: pinnedTabId,
+    isPinned: true
+  })
+  await applyLayout(page, workspaceId, {
+    type: 'setGroupRatios',
+    ratios: [{ path: '', ratio: 0.62 }]
+  })
   await expect
-    .poll(
-      () =>
-        page.evaluate(
-          (workspace) =>
-            window.api.runtime.call({
-              method: 'layout.apply',
-              params: {
-                command: { type: 'setGroupRatios', workspace, ratios: [{ path: '', ratio: 0.62 }] }
-              }
-            }),
-          workspaceId
-        ),
-      { timeout: 15_000 }
-    )
-    .toMatchObject({ ok: true, result: { ok: true } })
-  await expect
-    .poll(async () => (await readTabLayout(page, workspaceId)).splits)
-    .toMatchObject({ type: 'split', ratio: 0.62 })
-  const { tabs, groups } = await readTabLayout(page, workspaceId)
-  expect(groups).toHaveLength(2)
-  expect(tabs.filter(({ isPinned }) => isPinned)).toHaveLength(1)
-  expect(tabs.filter(({ isPreview }) => isPreview)).toHaveLength(1)
+    .poll(async () => {
+      const { tabs, groups, splits } = await readTabLayout(page, workspaceId)
+      return {
+        groups: groups.length,
+        pinned: tabs.filter(({ isPinned }) => isPinned).map(({ id }) => id),
+        previews: tabs.filter(({ isPreview }) => isPreview).length,
+        splits
+      }
+    })
+    .toMatchObject({
+      groups: 2,
+      pinned: [pinnedTabId],
+      previews: 1,
+      splits: { type: 'split', ratio: 0.62 }
+    })
   return { draftId }
 }
 
