@@ -12,7 +12,7 @@ import {
   TWIN,
   prepareResourceCommands
 } from './fixtures/command-caller'
-import fixtures from './fixtures/resource-entries-v3.json'
+import fixtures from './fixtures/resource-entries-v4.json'
 import { resourceEntrySchema } from './resource-entry'
 
 const { host, context, call, save, list } = prepareResourceCommands()

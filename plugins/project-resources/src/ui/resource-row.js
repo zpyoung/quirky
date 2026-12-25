@@ -1,3 +1,4 @@
+import { isOrigin, recordKind } from './capture-description.js'
 import { fileKind, fileProblem, isFile, repairLabel } from './file-description.js'
 import { button, element } from './panel-element.js'
 import { routeTo } from '../resource-route'
@@ -5,6 +6,14 @@ import { titleOf } from './resource-name.js'
 import { isForm } from './row-changes.js'
 import { dragToReorder } from './row-drag.js'
 import { rowForm, rowQuestion } from './row-prompts.js'
+
+const KINDS = {
+  link: 'Link',
+  live: 'Live resource',
+  snippet: 'Text snippet',
+  chat: 'Part of a chat',
+  artifact: 'Artifact'
+}
 
 export function kindOf(entry, t) {
   const { source } = entry
@@ -14,7 +23,10 @@ export function kindOf(entry, t) {
   if (source.kind === 'tracker') {
     return t({ issue: 'Issue', pr: 'Pull request', mr: 'Merge request' }[source.itemType])
   }
-  return t({ link: 'Link', live: 'Live resource', snippet: 'Text snippet' }[source.kind])
+  if (source.kind === 'record') {
+    return t(recordKind(source.recordType))
+  }
+  return t(KINDS[source.kind])
 }
 
 function fileState(row, { t, stateOf }) {
@@ -59,14 +71,20 @@ function otherCollections({ membership, placements }, { t, showCollection }) {
   )
 }
 
+/** The text of a snippet, or what the user kept of a source. */
+const textOf = ({ source, excerpt }) => source.text ?? excerpt ?? null
+
 function contentOf(row, actions) {
   const { t } = actions
   const { entry, membership } = row
-  const { url, text, name: sourceName } = entry.source
+  const { url, name: sourceName } = entry.source
+  const text = textOf(entry)
   const title = titleOf(row)
   const facts = [
     entry.pinnedAt === null ? null : t('Pinned'),
     kindOf(entry, t),
+    entry.provenance?.capturedFrom === 'terminal' ? t('Terminal output') : null,
+    entry.visibility === 'agents' ? t('Agents can use this') : null,
     membership?.label && entry.user.label ? entry.user.label : null,
     title === sourceName ? null : sourceName
   ]
@@ -85,7 +103,7 @@ function contentOf(row, actions) {
 }
 
 function rowButtons(row, actions) {
-  const { t, canEdit, canReorder, begin, copy, pin } = actions
+  const { t, canEdit, canReorder, begin, copy, pin, keepToPeople } = actions
   const { entry, membership } = row
   const name = titleOf(row)
   const quiet = (label, control, click, describe, more = {}) =>
@@ -94,7 +112,8 @@ function rowButtons(row, actions) {
       'aria-label': t(describe, { name }),
       ...more
     })
-  const { url, text } = entry.source
+  const { url } = entry.source
+  const text = textOf(entry)
   const copying = [
     url ? quiet('Copy link', 'copy', () => copy(url), 'Copy link to {name}') : null,
     text ? quiet('Copy text', 'copy', () => copy(text), 'Copy text of {name}') : null,
@@ -111,10 +130,14 @@ function rowButtons(row, actions) {
   return [
     ...(membership && canReorder ? orderButtons(row, actions, quiet) : []),
     ...(isFile(entry) ? fileButtons(row, actions, quiet) : []),
+    isOrigin(entry) ? openButton(row, actions, quiet, entry.source.kind === 'artifact') : null,
     ...copying,
     quiet('Pin', 'pin', () => pin(row), 'Pin {name}', {
       'aria-pressed': String(entry.pinnedAt !== null)
     }),
+    entry.visibility === 'agents'
+      ? quiet('Keep to people', 'share', () => keepToPeople(row), 'Stop letting agents use {name}')
+      : null,
     membership
       ? quiet('Edit', 'place', () => begin(row, 'place'), 'Edit {name} in this collection')
       : quiet('Rename', 'rename', () => begin(row, 'rename'), 'Rename {name}'),
@@ -126,7 +149,7 @@ function rowButtons(row, actions) {
 }
 
 function fileButtons(row, actions, quiet) {
-  const { t, stateOf, checkoutOf, chooseCheckout, openFile, repairFile } = actions
+  const { t, stateOf, checkoutOf, chooseCheckout, repairFile } = actions
   const known = stateOf(row)
   const repair = known && repairLabel(known)
   const checkouts = known?.checkouts ?? []
@@ -150,7 +173,6 @@ function fileButtons(row, actions, quiet) {
   if (checkout) {
     checkout.value = checkoutOf(known)
   }
-  const outside = row.entry.source.kind === 'external-item'
   return [
     repair
       ? button(t(repair), 'repair', () => repairFile(row), {
@@ -159,16 +181,17 @@ function fileButtons(row, actions, quiet) {
         })
       : null,
     checkout,
-    opens
-      ? quiet(
-          outside ? 'Show in Finder' : 'Open',
-          'open',
-          () => openFile(row),
-          outside ? 'Show {name} in Finder' : 'Open {name}'
-        )
-      : null
+    opens ? openButton(row, actions, quiet, row.entry.source.kind === 'external-item') : null
   ]
 }
+
+const openButton = (row, { openSource }, quiet, inFinder) =>
+  quiet(
+    inFinder ? 'Show in Finder' : 'Open',
+    'open',
+    () => openSource(row),
+    inFinder ? 'Show {name} in Finder' : 'Open {name}'
+  )
 
 /** The same moves as dragging, for a keyboard or a screen reader. */
 function orderButtons(row, { neighbors, move, moveDown }, quiet) {

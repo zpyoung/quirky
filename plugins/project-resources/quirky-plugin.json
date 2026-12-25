@@ -20,7 +20,9 @@
     "search": 1,
     "editorLocation": 1,
     "editorLocation.range": 1,
-    "fileReferences": 1
+    "fileReferences": 1,
+    "captures": 1,
+    "requests": 1
   },
   "capabilities": [
     { "kind": "projects:read" },
@@ -28,7 +30,9 @@
     { "kind": "panel:invoke" },
     { "kind": "search:contribute" },
     { "kind": "editorLocation:read" },
-    { "kind": "fileReferences:use" }
+    { "kind": "fileReferences:use" },
+    { "kind": "captures:review" },
+    { "kind": "requests:send" }
   ],
   "contributes": {
     "panels": [
@@ -38,6 +42,22 @@
         "location": "main",
         "entry": "resources.html"
       }
+    ],
+    "captureReview": {
+      "panel": "resources",
+      "title": "Save to Project Resources",
+      "translations": {
+        "en": "Save to Project Resources",
+        "es": "Guardar en Recursos del proyecto",
+        "fr": "Enregistrer dans Ressources du projet",
+        "ja": "プロジェクトのリソースに保存",
+        "ko": "프로젝트 리소스에 저장",
+        "zh": "保存到项目资源"
+      }
+    },
+    "requests": [
+      { "pluginKey": "quirky.issues", "name": "captures.resolve", "version": 1 },
+      { "pluginKey": "quirky.pipelines", "name": "captures.resolve", "version": 1 }
     ],
     "slots": [
       {
@@ -103,6 +123,9 @@
         "internal": true
       },
       { "id": "resources.pin", "title": "Pin or unpin a resource", "internal": true },
+      { "id": "resources.share", "title": "Choose who can use a resource", "internal": true },
+      { "id": "captures.review", "title": "Read what was picked to save", "internal": true },
+      { "id": "captures.save", "title": "Save what was picked", "internal": true },
       { "id": "collections.list", "title": "List collections", "internal": true },
       { "id": "collections.read", "title": "Read a collection", "internal": true },
       { "id": "collections.create", "title": "Create a collection", "internal": true },
@@ -136,6 +159,9 @@
       { "id": "resources.relink", "access": "project" },
       { "id": "resources.annotate", "access": "project" },
       { "id": "resources.pin", "access": "project" },
+      { "id": "resources.share", "access": "project" },
+      { "id": "captures.review", "access": "project" },
+      { "id": "captures.save", "access": "project" },
       { "id": "collections.list", "access": "project" },
       { "id": "collections.read", "access": "project" },
       { "id": "collections.create", "access": "project" },

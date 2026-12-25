@@ -5,7 +5,7 @@
       "url": "HTTPS://Docs.Example.com:443/guide/?tab=api&lang=en#install"
     },
     "entry": {
-      "version": 3,
+      "version": 4,
       "id": "res_00000000-0000-4000-8000-000000000001",
       "scope": {
         "hostId": "local",
@@ -20,6 +20,8 @@
       "user": {
         "label": null
       },
+      "excerpt": null,
+      "visibility": "people",
       "guidance": null,
       "pinnedAt": null,
       "revision": 1,
@@ -36,7 +38,7 @@
       "url": "https://github.com/Acme/App/pull/7"
     },
     "entry": {
-      "version": 3,
+      "version": 4,
       "id": "res_00000000-0000-4000-8000-000000000002",
       "scope": {
         "hostId": "local",
@@ -53,6 +55,8 @@
       "user": {
         "label": null
       },
+      "excerpt": null,
+      "visibility": "people",
       "guidance": null,
       "pinnedAt": null,
       "revision": 1,
@@ -69,7 +73,7 @@
       "path": "docs//./plan.md"
     },
     "entry": {
-      "version": 3,
+      "version": 4,
       "id": "res_00000000-0000-4000-8000-000000000003",
       "scope": {
         "hostId": "local",
@@ -84,6 +88,8 @@
       "user": {
         "label": null
       },
+      "excerpt": null,
+      "visibility": "people",
       "guidance": null,
       "pinnedAt": null,
       "revision": 1,
@@ -101,7 +107,7 @@
       "path": "docs/plan.md"
     },
     "entry": {
-      "version": 3,
+      "version": 4,
       "id": "res_00000000-0000-4000-8000-000000000004",
       "scope": {
         "hostId": "local",
@@ -117,6 +123,8 @@
       "user": {
         "label": null
       },
+      "excerpt": null,
+      "visibility": "people",
       "guidance": null,
       "pinnedAt": null,
       "revision": 1,
@@ -133,7 +141,7 @@
       "text": "\n  # Baseline\n  <img src=x onerror=alert(1)>\n{name}\n"
     },
     "entry": {
-      "version": 3,
+      "version": 4,
       "id": "res_00000000-0000-4000-8000-000000000005",
       "scope": {
         "hostId": "local",
@@ -148,6 +156,8 @@
       "user": {
         "label": null
       },
+      "excerpt": null,
+      "visibility": "people",
       "guidance": null,
       "pinnedAt": null,
       "revision": 1,
@@ -170,7 +180,7 @@
       }
     },
     "entry": {
-      "version": 3,
+      "version": 4,
       "id": "res_00000000-0000-4000-8000-000000000006",
       "scope": {
         "hostId": "local",
@@ -191,6 +201,8 @@
       "user": {
         "label": null
       },
+      "excerpt": null,
+      "visibility": "people",
       "guidance": null,
       "pinnedAt": null,
       "revision": 1,
@@ -209,7 +221,7 @@
       "item": "folder"
     },
     "entry": {
-      "version": 3,
+      "version": 4,
       "id": "res_00000000-0000-4000-8000-000000000007",
       "scope": {
         "hostId": "local",
@@ -226,6 +238,8 @@
       "user": {
         "label": null
       },
+      "excerpt": null,
+      "visibility": "people",
       "guidance": null,
       "pinnedAt": null,
       "revision": 1,
@@ -244,7 +258,7 @@
       "item": "file"
     },
     "entry": {
-      "version": 3,
+      "version": 4,
       "id": "res_00000000-0000-4000-8000-000000000008",
       "scope": {
         "hostId": "local",
@@ -260,6 +274,8 @@
       "user": {
         "label": null
       },
+      "excerpt": null,
+      "visibility": "people",
       "guidance": null,
       "pinnedAt": null,
       "revision": 1,
@@ -285,7 +301,7 @@
       }
     },
     "entry": {
-      "version": 3,
+      "version": 4,
       "id": "res_00000000-0000-4000-8000-000000000009",
       "scope": {
         "hostId": "local",
@@ -309,6 +325,8 @@
       "user": {
         "label": null
       },
+      "excerpt": null,
+      "visibility": "people",
       "guidance": null,
       "pinnedAt": null,
       "revision": 1,

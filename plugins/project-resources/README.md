@@ -24,24 +24,31 @@ All steps run in one transaction, so a failed upgrade leaves the older store as 
 | 2       | Collections, memberships, the shared note, pins and text snippets          |
 | 3       | What a path was, saved lines, live resources and items outside the project |
 | 4       | The search index                                                           |
+| 5       | Kept text and who may use a resource                                       |
 
 There is no downgrade. A plugin older than the file answers `unsupported_version` and writes nothing,
 so updating the plugin again brings everything back. To go back for good, restore a copy of the profile
 directory from before the upgrade. [`store-v1.sql`](./src/fixtures/store-v1.sql),
-[`store-v2.sql`](./src/fixtures/store-v2.sql) and [`store-v3.sql`](./src/fixtures/store-v3.sql) are the
-older files that the upgrade tests start from.
+[`store-v2.sql`](./src/fixtures/store-v2.sql), [`store-v3.sql`](./src/fixtures/store-v3.sql) and
+[`store-v4.sql`](./src/fixtures/store-v4.sql) are the older files that the upgrade tests start from.
 
-## Entry v3
+## Entry v4
 
 [`resource-entry.ts`](./src/resource-entry.ts) defines the entry and
-[`resource-entries-v3.json`](./src/fixtures/resource-entries-v3.json) has one example of each kind.
+[`resource-entries-v4.json`](./src/fixtures/resource-entries-v4.json) has one example of each kind a
+`target` can name.
 
 - `id` is the catalog's own ID. It isn't a provider ID or the address of a live resource snapshot.
 - `source` is what was saved. Its `kind` is `link`, `tracker`, `live`, `project-path`, `workspace-path`,
-  `external-item` or `snippet`.
+  `external-item`, `snippet`, `chat`, `artifact` or `record`.
 - `user` is what the user called it. Renaming changes only this.
 - `guidance` is the note that every collection shows: a description, an assumption, the source revision
   it describes, its author and when it was edited.
+- `excerpt` is text the user picked with the source and chose to keep, or null.
+- `visibility` is `people` or `agents`. Agents can't read saved resources yet, so it only records the
+  user's choice.
+- `provenance.capturedFrom` names the surface it was picked on: `page`, `chat`, `terminal`, `artifact` or
+  `record`.
 - `pinnedAt` puts it at the top of the full list.
 - `revision` goes up with each edit.
 
@@ -76,6 +83,27 @@ this at once.
 
 Quirky versions without `fileReferences@1` or `editorLocation.range@1` refuse this plugin before it runs
 and leave its data as it is. On a host without a window, files can be checked but not chosen or opened.
+
+## Saving from other places
+
+Someone can pick a web page, a chat message, a decision card, terminal text, an artifact, an issue or a
+pipeline run where it is shown. The host holds that one thing as a versioned draft in memory and opens
+this panel to review it. [`capture-review.js`](./src/ui/capture-review.js) is the review and
+[`capture-commands.ts`](./src/capture-commands.ts) has its commands.
+
+By default only a reference is saved and only people can use it. The review shows any text that came
+with the draft, up to 2,000 characters, and saves it only when the user ticks the box. Nothing leads
+back to terminal output, so it can only be saved as a snippet. It is never run. Cancelling drops the
+draft, and nothing about it is stored or logged.
+
+`captures.save` asks the host to check the source and the project again. For a `record` it also asks the
+plugin that owns it, through `captures.resolve` version 1. A deleted source, a provider that is off or
+has no access, and a draft that was replaced are all refused. Saving a source that is already here
+returns the entry as it was and changes nothing.
+
+A `chat` or an `artifact` holds a handle that only the owning host can read, like an `external-item`. A
+`record` holds the plugin's key and its own type, ID and revision. `resources.open` asks for the source
+again each time, so a link still works after a restart if its owner still has it.
 
 ## Identity
 
@@ -134,30 +162,33 @@ All commands except `resources.search` need a `projectKey` the caller can use. E
 Every write also needs an `operationId`, and a change to an existing record needs its `id` and
 `expectedRevision`.
 
-| Command               | Other input                                                  | Result                                        |
-| --------------------- | ------------------------------------------------------------ | --------------------------------------------- |
-| `resources.list`      | `limit?`, `cursor?`, `only?`                                 | `{items, placements, nextCursor}`             |
-| `resources.search`    | `query`, `projectKeys?`, `association?`, `limit?`, `cursor?` | `{items, total, nextCursor}`                  |
-| `resources.backlinks` | `id`, `limit?`, `cursor?`                                    | `{items, total, nextCursor}`                  |
-| `resources.save`      | `target`, `label?`, `addTo?`                                 | `{status, entry}`, `saved` or `exists`        |
-| `resources.rename`    | `label`                                                      | `{status, entry}`                             |
-| `resources.annotate`  | `description`, `assumption`, `sourceRevision`                | `{status, entry}`                             |
-| `resources.pin`       | `pinned`                                                     | `{status, entry}`                             |
-| `resources.unlink`    | `confirmedMemberships?`                                      | `{status, id}`                                |
-| `resources.relink`    | `target`, a file or folder                                   | `{status, entry}`                             |
-| `resources.check`     | `ids`, up to 50                                              | `{states}`                                    |
-| `resources.open`      | `id`, `workspaceKey?`                                        | `{opened, state, reason}`                     |
-| `files.pick`          | `operationId`, `item`                                        | `{status, target?, checkout?}`                |
-| `files.describe`      | `workspaceKey`, `path`, `lines?`                             | `{target, checkout}`                          |
-| `collections.list`    |                                                              | `{items}`                                     |
-| `collections.read`    | `id`, `limit?`, `cursor?`, `only?`                           | `{collection, items, placements, nextCursor}` |
-| `collections.create`  | `name`                                                       | `{status, collection}`                        |
-| `collections.rename`  | `name`                                                       | `{status, collection}`                        |
-| `collections.delete`  |                                                              | `{status, id}`                                |
-| `collections.add`     | `members`                                                    | `{status, collection, memberships}`           |
-| `memberships.update`  | `purpose`, `label`, `note`                                   | `{status, membership}`                        |
-| `memberships.move`    | `after`, the collection's `expectedRevision`                 | `{status, collection}`                        |
-| `memberships.remove`  |                                                              | `{status, id}`                                |
+| Command               | Other input                                                        | Result                                        |
+| --------------------- | ------------------------------------------------------------------ | --------------------------------------------- |
+| `resources.list`      | `limit?`, `cursor?`, `only?`                                       | `{items, placements, nextCursor}`             |
+| `resources.search`    | `query`, `projectKeys?`, `association?`, `limit?`, `cursor?`       | `{items, total, nextCursor}`                  |
+| `resources.backlinks` | `id`, `limit?`, `cursor?`                                          | `{items, total, nextCursor}`                  |
+| `resources.save`      | `target`, `label?`, `addTo?`                                       | `{status, entry}`, `saved` or `exists`        |
+| `resources.rename`    | `label`                                                            | `{status, entry}`                             |
+| `resources.annotate`  | `description`, `assumption`, `sourceRevision`                      | `{status, entry}`                             |
+| `resources.pin`       | `pinned`                                                           | `{status, entry}`                             |
+| `resources.share`     | `visibility`                                                       | `{status, entry}`                             |
+| `captures.review`     | `captureId`                                                        | `{draft}`                                     |
+| `captures.save`       | `captureId`, `title`, `purpose`, `visibility`, `keepText`, `addTo` | `{status, entry}`, `saved` or `exists`        |
+| `resources.unlink`    | `confirmedMemberships?`                                            | `{status, id}`                                |
+| `resources.relink`    | `target`, a file or folder                                         | `{status, entry}`                             |
+| `resources.check`     | `ids`, up to 50                                                    | `{states}`                                    |
+| `resources.open`      | `id`, `workspaceKey?`                                              | `{opened, state, reason}`                     |
+| `files.pick`          | `operationId`, `item`                                              | `{status, target?, checkout?}`                |
+| `files.describe`      | `workspaceKey`, `path`, `lines?`                                   | `{target, checkout}`                          |
+| `collections.list`    |                                                                    | `{items}`                                     |
+| `collections.read`    | `id`, `limit?`, `cursor?`, `only?`                                 | `{collection, items, placements, nextCursor}` |
+| `collections.create`  | `name`                                                             | `{status, collection}`                        |
+| `collections.rename`  | `name`                                                             | `{status, collection}`                        |
+| `collections.delete`  |                                                                    | `{status, id}`                                |
+| `collections.add`     | `members`                                                          | `{status, collection, memberships}`           |
+| `memberships.update`  | `purpose`, `label`, `note`                                         | `{status, membership}`                        |
+| `memberships.move`    | `after`, the collection's `expectedRevision`                       | `{status, collection}`                        |
+| `memberships.remove`  |                                                                    | `{status, id}`                                |
 
 Results are `{ok: true, value}` or `{ok: false, code, message}`. A stale `expectedRevision` returns
 `revision_conflict` with the `current` record and writes nothing. Repeating an `operationId` applies
@@ -170,7 +201,7 @@ nothing. `collections.add` adds every member or none. `resources.save` with `add
 together or does neither.
 
 Paired devices can search, list, read and copy, and see whether a saved file is still there. Only the owning
-host's desktop app can write, or choose and open files.
+host's desktop app can write, choose and open files, or review something to save.
 
 Addresses with credentials, signed links and schemes other than `http` and `https` are refused, and so
 is any text with a known credential format. The error never repeats the value.

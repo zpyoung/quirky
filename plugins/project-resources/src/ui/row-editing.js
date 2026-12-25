@@ -54,6 +54,7 @@ export function createRowEditing(panel, list) {
           neighbors,
           begin,
           pin: (pinned) => void togglePin(pinned),
+          keepToPeople: (shared) => void keepToPeople(shared),
           copy: (text) =>
             copyText(text) ? say('Copied.') : say("Couldn't copy. Try again.", true),
           move: (moved, after, used) => void move(moved, after, used),
@@ -256,17 +257,25 @@ export function createRowEditing(panel, list) {
 
   async function togglePin({ entry }) {
     const pinned = entry.pinnedAt === null
-    const result = await change('resources.pin', {
+    await changeAtOnce('resources.pin', entry, { pinned }, pinned ? 'Pinned.' : 'Unpinned.')
+  }
+
+  const keepToPeople = ({ entry }) =>
+    changeAtOnce('resources.share', entry, { visibility: 'people' }, 'Only people can use it now.')
+
+  /** For a change that needs no question, because the user can undo it or loses nothing by it. */
+  async function changeAtOnce(command, entry, input, done) {
+    const result = await change(command, {
       operationId: crypto.randomUUID(),
       id: entry.id,
       expectedRevision: entry.revision,
-      pinned
+      ...input
     })
     if (!result || !(await read())) {
       return
     }
     if (result.ok) {
-      say(pinned ? 'Pinned.' : 'Unpinned.')
+      say(done)
     } else if (result.code === 'revision_conflict') {
       say('This changed somewhere else. Check it and try again.', true)
     } else {

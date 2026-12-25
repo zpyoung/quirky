@@ -139,6 +139,44 @@ test('the packed plugin keeps entries and collections per scope across a restart
   })
   assert.equal(removed.ok, true)
 
+  const handle = 'c2VhbGVkLWNoYXQ'
+  const shown = []
+  const draft = {
+    version: 1,
+    captureId: '00000000-0000-4000-8000-000000000001',
+    projectKey: scopes[1],
+    suggestedProjectKey: scopes[1],
+    title: 'Why we chose this',
+    source: { kind: 'chat' },
+    excerpt: { text: 'Only if the user keeps it', shortened: false }
+  }
+  const withCaptures = {
+    ...context(scopes[1]),
+    captures: {
+      confirm: async () => ({ status: 'ready', draft, handle }),
+      open: async ({ source }) => {
+        shown.push(source)
+        return { result: 'opened' }
+      }
+    }
+  }
+  const { value: captured } = await invoke('captures.save', withCaptures, {
+    projectKey: scopes[1],
+    operationId: 'release-capture',
+    captureId: draft.captureId,
+    title: draft.title,
+    purpose: null,
+    visibility: 'people',
+    keepText: false,
+    addTo: null
+  })
+  assert.equal(captured.entry.excerpt, null)
+  const chat = { projectKey: scopes[1], id: captured.entry.id }
+  assert.equal((await invoke('resources.open', withCaptures, chat)).value.opened, true)
+  assert.deepEqual(shown, [{ kind: 'handle', handle }])
+  const dropped = await call('resources.unlink', scopes[1], { id: chat.id, expectedRevision: 1 })
+  assert.equal(dropped.ok, true)
+
   const { items, placements } = (await call('resources.list', scopes[0])).value
   const [entry] = items
   const change = { id: entry.id, expectedRevision: entry.revision }

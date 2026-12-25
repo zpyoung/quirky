@@ -16,6 +16,13 @@ const MESSAGES = {
     'This file is too large to save lines from. To save the whole file, clear the selection and run the command again.',
   file_unavailable: "This file or folder isn't there now. Choose it again.",
   already_saved: 'This project already has that file or folder saved.',
+  capture_gone: 'This review has ended. Pick what you want to save again.',
+  capture_unreadable: 'Update Project Resources to save this.',
+  other_project: 'This can only be saved to the project it belongs to.',
+  source_missing: "This isn't there any more, so it can't be saved or opened.",
+  source_changed: 'This changed after you picked it. Pick it again.',
+  source_unavailable:
+    "The plugin this belongs to didn't answer. Check that it is on and has access to this project.",
   unsupported_version: 'Update Project Resources to open this data.',
   read_only: 'Paired devices can view resources but not change them.'
 }

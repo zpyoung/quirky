@@ -1,4 +1,5 @@
 import { invoke, onPanelCommand, onPanelSlot, registerView } from '@quirky/plugin-sdk/panel'
+import { createCaptureReview } from './capture-review.js'
 import { createCollectionNaming } from './collection-naming.js'
 import { createCollectionPicking } from './collection-picking.js'
 import { createFileChoosing } from './file-choosing.js'
@@ -87,6 +88,7 @@ const naming = createCollectionNaming(panel, find('#collection-form'))
 const picking = createCollectionPicking(panel, find('#picker'))
 panel.editors.push(rows, naming, picking)
 const search = createResourceSearch(panel, main)
+createCaptureReview(panel, main)
 
 function say(text, problem = false, values = {}) {
   feedback.setAttribute('role', problem ? 'alert' : 'status')

@@ -11,7 +11,9 @@ const host = vi.hoisted(() => ({
   invoke: vi.fn<(command: string, input: Input) => Promise<unknown>>()
 }))
 vi.mock('@quirky/plugin-sdk/panel', () => ({
+  closePanel: () => {},
   invoke: host.invoke,
+  onCaptureReview: () => {},
   onPanelCommand: () => {},
   onPanelSlot: (handler: typeof host.slot) => {
     host.slot = handler

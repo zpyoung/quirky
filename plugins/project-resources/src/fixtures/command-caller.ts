@@ -1,4 +1,9 @@
-import type { FileReferencesContext, Invocation, ProjectCatalog } from '@quirky/plugin-sdk'
+import type {
+  CapturesContext,
+  FileReferencesContext,
+  Invocation,
+  ProjectCatalog
+} from '@quirky/plugin-sdk'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -43,11 +48,22 @@ export function prepareResourceCommands() {
       inspect: Mock<FileReferencesContext['inspect']>
       open: Mock<FileReferencesContext['open']>
     }
+    captures: {
+      read: Mock<CapturesContext['read']>
+      confirm: Mock<CapturesContext['confirm']>
+      open: Mock<CapturesContext['open']>
+    }
+    requests: {
+      verify: Mock<ResourceContext['requests']['verify']>
+      send: Mock<ResourceContext['requests']['send']>
+    }
   } = {
     directory: '',
     approved: [],
     worktrees: [],
-    files: { pick: vi.fn(), inspect: vi.fn(), open: vi.fn() }
+    files: { pick: vi.fn(), inspect: vi.fn(), open: vi.fn() },
+    captures: { read: vi.fn(), confirm: vi.fn(), open: vi.fn() },
+    requests: { verify: vi.fn(), send: vi.fn() }
   }
   beforeEach(() => {
     host.directory = mkdtempSync(join(tmpdir(), 'project-resources-'))
@@ -58,6 +74,10 @@ export function prepareResourceCommands() {
       results: references.map(() => ({ state: 'available' }))
     }))
     host.files.open.mockReset()
+    host.captures.read.mockReset().mockResolvedValue({ status: 'gone' })
+    host.captures.confirm.mockReset().mockResolvedValue({ status: 'gone' })
+    host.captures.open.mockReset().mockResolvedValue({ result: 'opened' })
+    host.requests.send.mockReset()
   })
   afterEach(() => {
     vi.useRealTimers()
@@ -86,6 +106,8 @@ export function prepareResourceCommands() {
     return {
       invocation,
       fileReferences: host.files,
+      captures: host.captures,
+      requests: host.requests,
       projects: { catalog: async () => catalog },
       profile: { directory: async () => ({ path: directory, generation: 'one' }) }
     }

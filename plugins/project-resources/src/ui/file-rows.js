@@ -1,4 +1,5 @@
 import { invoke } from '@quirky/plugin-sdk/panel'
+import { ORIGIN_PROBLEMS } from './capture-description.js'
 import { inAnyCheckout, pickFile } from './file-choosing.js'
 import { fileProblem, isFile } from './file-description.js'
 import { refusalMessage } from './refusal-messages.js'
@@ -44,6 +45,10 @@ export function createFileRows(panel, render) {
       return
     }
     const { opened, state: found, reason } = result.value
+    if (!isFile(entry)) {
+      say(opened ? '' : ORIGIN_PROBLEMS[found], !opened)
+      return
+    }
     if (!opened || found !== 'available') {
       void check([entry.id])
     }
@@ -125,7 +130,7 @@ export function createFileRows(panel, render) {
       chooseCheckout(known, workspaceKey) {
         known.checkout = workspaceKey
       },
-      openFile: (row) => void open(row),
+      openSource: (row) => void open(row),
       repairFile: (row) => void repair(row)
     }
   }
