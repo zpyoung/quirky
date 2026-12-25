@@ -19,6 +19,12 @@ import {
   languageNavigationUpdateResult
 } from './language-navigation'
 import {
+  sourceCiteParams,
+  sourceCiteResult,
+  sourceOpenCitedParams,
+  sourceOpenCitedResult
+} from './source-citations'
+import {
   sourceSnapshotCloseParams,
   sourceSnapshotCloseResult,
   sourceSnapshotListParams,
@@ -115,5 +121,19 @@ export const workspaceSourceMethods = [
     false,
     fileReferenceOpenParams,
     fileReferenceOpenResult
+  ),
+  hostMethod(
+    'fileReferences.cite',
+    'fileReferences:use',
+    false,
+    sourceCiteParams,
+    sourceCiteResult
+  ),
+  hostMethod(
+    'fileReferences.openCited',
+    'fileReferences:use',
+    false,
+    sourceOpenCitedParams,
+    sourceOpenCitedResult
   )
 ]

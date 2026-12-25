@@ -15,6 +15,7 @@ export const READ_ONLY_HOST_CALLS: readonly string[] = [
   'sourceSnapshots.read',
   'sourceSnapshots.close',
   'fileReferences.inspect',
+  'fileReferences.cite',
   'languageNavigation.open',
   'languageNavigation.query',
   'languageNavigation.update',

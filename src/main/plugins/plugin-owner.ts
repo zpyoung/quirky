@@ -11,6 +11,7 @@ import { sessionsOwner } from './plugin-sessions-owner'
 import { snapshotWorkspaceResolver } from './plugin-snapshot-workspace'
 import { workspacesOwner } from './plugin-workspaces-owner'
 import { externalFileHandles } from './external-file-handle'
+import { sourceCitationSeals } from './source-citation-seal'
 import { dirname, join } from 'node:path'
 import {
   normalizePluginConsents,
@@ -64,7 +65,8 @@ export function pluginOwnerOptions(
     sourceSnapshots: { resolveWorkspace: snapshotWorkspaceResolver(store, runtime) },
     fileReferences: {
       resolveWorkspace: snapshotWorkspaceResolver(store, runtime),
-      handles: externalFileHandles(join(profileDirectory, 'file-reference-key'))
+      handles: externalFileHandles(join(profileDirectory, 'file-reference-key')),
+      citations: sourceCitationSeals(join(profileDirectory, 'file-reference-key'))
     },
     languageServers: new WorkspaceLanguageServers(),
     workspaces: workspacesOwner(store, runtime, profileDirectory),

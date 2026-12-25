@@ -101,6 +101,23 @@ export async function listGitTree(
     })
 }
 
+/** What each name stands for, such as `HEAD:src/app.ts`, or `:src/app.ts` in the index. */
+export async function findGitObjects(
+  cwd: string,
+  names: readonly string[],
+  signal: AbortSignal
+): Promise<({ type: string; oid: string; bytes: number } | null)[]> {
+  const { stdout } = await gitExecFileAsyncBuffer(
+    [...READ_ONLY_CONFIG, 'cat-file', '--batch-check'],
+    { ...readOnlyGit(cwd, signal), stdin: `${names.join('\n')}\n` }
+  )
+  const answers = stdout.toString('utf8').split('\n')
+  return names.map((_, at) => {
+    const match = /^([0-9a-f]{40,64}) ([a-z]+) (\d+)$/.exec(answers[at] ?? '')
+    return match && { type: match[2]!, oid: match[1]!, bytes: Number(match[3]) }
+  })
+}
+
 function parseBlobBatch(stdout: Buffer, oids: readonly string[]): Map<string, Buffer> {
   const blobs = new Map<string, Buffer>()
   let offset = 0

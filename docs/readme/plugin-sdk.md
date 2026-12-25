@@ -1051,6 +1051,26 @@ A handle only works for the plugin and project it was made for, on the host that
 is one reference and grants nothing inside it. `pick` and `open` need the desktop app: a host
 without a window answers `unsupported`, and a paired device can only `inspect`.
 
+#### Cited source lines
+
+`fileReferences.source@1` extends the contract for a plugin that shows where it read something, such
+as an index. Read-only commands can cite, and only the desktop app can open.
+
+- `cite({ projectKey, citations })` checks up to 20 citations. Each is `{ workspaceId, path,
+  contentDigest, lines: { start, end }, revision, diff? }`. Take the digest and the commit from the
+  [source snapshot](#source-snapshots) you read. An `available` citation comes back with a
+  `reference`, a sealed string that names nothing.
+- `openCited({ projectKey, reference })` checks the grant, the workspace, the revision, the file and
+  what the lines say again. Then it opens the editor at the first line.
+
+A `revision` is `{ tree: "working" }` or `{ tree: "commit", commit }`. With `diff: { side, other }`,
+the lines open on the `original` or `modified` side of a diff with the `other` revision. Lines of a
+commit without a `diff` open in that commit's own diff.
+
+The states are `available`, `changed`, `missing`, `offline` and `unsupported`. On top of the reasons
+above, `revision` means that the commit is gone or has no such file, and `diff` that the editor has
+no diff of the two revisions. A changed or deleted range never opens somewhere else.
+
 ### Durable session usage
 
 Declare `agentUsage@1`, `projects@1` and `invocation@1` with `agentUsage:read` and

@@ -287,6 +287,7 @@ export function validateApi2HostContracts(
   for (const [extension, contract] of [
     ['projects.relatedReads', 'projects'],
     ['editorLocation.range', 'editorLocation'],
+    ['fileReferences.source', 'fileReferences'],
     ['sessions.directory', 'sessions'],
     ['ownerApprovals.updates', 'ownerApprovals']
   ] as const) {

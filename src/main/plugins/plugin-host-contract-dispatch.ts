@@ -109,6 +109,8 @@ function asFileReferenceMethod(method: string): FileReferenceMethod | null {
     case 'fileReferences.pick':
     case 'fileReferences.inspect':
     case 'fileReferences.open':
+    case 'fileReferences.cite':
+    case 'fileReferences.openCited':
       return method
     default:
       return null
@@ -168,7 +170,8 @@ export const workspaceSourceOwners = (
 /** These act on this Mac's screen, so only the person at it may ask for them. */
 export const DESKTOP_HOST_METHODS: ReadonlySet<string> = new Set([
   'fileReferences.pick',
-  'fileReferences.open'
+  'fileReferences.open',
+  'fileReferences.openCited'
 ])
 
 export function isGenericHostContractMethod(method: string): boolean {

@@ -89,7 +89,13 @@ const run = (command: string, input: object) =>
         })
       },
       profile: { directory: async () => ({ path: directory, generation: 'one' }) },
-      fileReferences: { pick: notAFile, inspect: notAFile, open: notAFile }
+      fileReferences: {
+        pick: notAFile,
+        inspect: notAFile,
+        open: notAFile,
+        cite: notAFile,
+        openCited: notAFile
+      }
     },
     { projectKey: PROJECT, ...input },
     () => {}
