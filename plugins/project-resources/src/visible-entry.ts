@@ -10,7 +10,7 @@ export function visibleTo(caller: Invocation, entry: ResourceEntry): ResourceEnt
     const { workspaceKey: _hostPath, ...source } = entry.source
     return { ...entry, source }
   }
-  if (entry.source.kind === 'external-item') {
+  if ('handle' in entry.source) {
     const { handle: _handle, ...source } = entry.source
     return { ...entry, source }
   }

@@ -2,7 +2,7 @@ import { readResourceAddress, type ResourceAddress } from '@quirky/plugin-sdk/li
 import { z } from 'zod'
 import { TRACKER_PROVIDERS } from './tracker-item'
 
-export const ENTRY_VERSION = 3
+export const ENTRY_VERSION = 4
 
 /** The owning host's own name. Records stay on the host that holds the project. */
 export const OWNING_HOST = 'local'
@@ -29,6 +29,9 @@ const pathFields = {
   item: fileItemSchema.optional(),
   lines: savedLinesSchema.optional()
 }
+
+/** Desktop callers only. Only the owning host can tell what it leads back to. */
+const originFields = { handle: z.string().min(1).optional() }
 
 /** What was referenced. Only a save or a repair writes these fields, never a user's edit. */
 export const resourceSourceSchema = z.discriminatedUnion('kind', [
@@ -57,7 +60,20 @@ export const resourceSourceSchema = z.discriminatedUnion('kind', [
     /** Desktop callers only. Only the owning host can tell what it stands for. */
     handle: z.string().min(1).optional()
   }),
-  /** Text the user wrote. It is only ever shown and copied. */
+  /** A chat, or one message or decision in it. Its text is only kept as an excerpt. */
+  z.strictObject({ kind: z.literal('chat'), ...sourceFields, ...originFields }),
+  /** A file an agent made for the user, which can expire. */
+  z.strictObject({ kind: z.literal('artifact'), ...sourceFields, ...originFields }),
+  /** Another plugin's record, by its own IDs. Only that plugin can say what it holds now. */
+  z.strictObject({
+    kind: z.literal('record'),
+    ...sourceFields,
+    pluginKey: z.string().min(1),
+    recordType: z.string().min(1),
+    recordId: z.string().min(1),
+    recordRevision: z.string().min(1).nullable()
+  }),
+  /** Text the user wrote or picked. It is only ever shown and copied. */
   z.strictObject({ kind: z.literal('snippet'), ...sourceFields, text: z.string().min(1) })
 ])
 export type ResourceSource = z.infer<typeof resourceSourceSchema>
@@ -76,7 +92,15 @@ export const guidanceSchema = z.strictObject({
 })
 export type Guidance = z.infer<typeof guidanceSchema>
 
-export const provenanceSchema = z.strictObject({ savedFrom: z.literal('desktop') })
+/** Who may use it. Agents need the user's own decision. */
+export const visibilitySchema = z.enum(['people', 'agents'])
+
+export const provenanceSchema = z.strictObject({
+  savedFrom: z.literal('desktop'),
+  /** The surface it was picked on. Absent when the user typed or chose it here. */
+  capturedFrom: z.enum(['page', 'chat', 'terminal', 'artifact', 'record']).optional()
+})
+export type Provenance = z.infer<typeof provenanceSchema>
 
 export const resourceEntrySchema = z.strictObject({
   version: z.literal(ENTRY_VERSION),
@@ -88,6 +112,9 @@ export const resourceEntrySchema = z.strictObject({
   }),
   source: resourceSourceSchema,
   user: userMetadataSchema,
+  /** Text the user picked with the source and decided to keep. */
+  excerpt: z.string().min(1).nullable(),
+  visibility: visibilitySchema,
   guidance: guidanceSchema.nullable(),
   pinnedAt: z.int().nonnegative().nullable(),
   revision: z.int().positive(),

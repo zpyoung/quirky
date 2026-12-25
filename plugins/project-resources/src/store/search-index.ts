@@ -38,7 +38,7 @@ export type Association = { kind: string; id: string }
 
 /** A worktree key and a handle stay out, because paired devices must not learn either. */
 function textsOf(
-  { source, user, guidance }: ResourceEntry,
+  { source, user, guidance, excerpt }: ResourceEntry,
   memberships: MembershipStore,
   id: string
 ): z.infer<typeof fieldsSchema> {
@@ -48,6 +48,7 @@ function textsOf(
     ['address', null, 'url' in source ? source.url : null],
     ['address', null, 'path' in source ? source.path : null],
     ['text', null, 'text' in source ? source.text : null],
+    ['text', null, excerpt],
     ['note', null, guidance?.description],
     ['note', null, guidance?.assumption],
     ['note', null, guidance?.sourceRevision],

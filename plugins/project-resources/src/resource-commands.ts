@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { captureCommands } from './capture-commands'
 import { collectionCommands } from './collection-commands'
 import { fileCommands } from './file-commands'
 import { isFile, refusalToSave } from './file-reference-state'
@@ -17,6 +18,7 @@ import {
   type Command,
   type Stores
 } from './scoped-command'
+import { visibilitySchema } from './resource-entry'
 import {
   assumptionSchema,
   descriptionSchema,
@@ -56,6 +58,7 @@ const annotateInput = z.strictObject({
 })
 const relinkInput = z.strictObject({ ...change, target: fileTargetSchema })
 const pinInput = z.strictObject({ ...change, pinned: z.boolean() })
+const shareInput = z.strictObject({ ...change, visibility: visibilitySchema })
 const unlinkInput = z.strictObject({
   ...change,
   /** The memberships the user was shown. Any other one stops the removal. */
@@ -67,6 +70,7 @@ const describeEntry = ({ resources }: Stores, { subjectId }: { subjectId: string
 })
 
 export const resourceCommands: Readonly<Record<string, Command>> = {
+  ...captureCommands,
   ...collectionCommands,
   ...fileCommands,
   ...searchCommands,
@@ -93,7 +97,7 @@ export const resourceCommands: Readonly<Record<string, Command>> = {
       const receipt = resources.save({
         source,
         label: input.label,
-        savedFrom: 'desktop'
+        provenance: { savedFrom: 'desktop' }
       })
       if (input.addTo) {
         const { collectionId, purpose } = input.addTo
@@ -160,6 +164,15 @@ export const resourceCommands: Readonly<Record<string, Command>> = {
     ({ resources, input }) => {
       resources.edit(input, { pinnedAt: input.pinned ? Date.now() : null })
       return { subjectId: input.id, outcome: input.pinned ? 'pinned' : 'unpinned' }
+    },
+    describeEntry
+  ),
+  'resources.share': writeCommand(
+    'share',
+    shareInput,
+    ({ resources, input }) => {
+      resources.edit(input, { visibility: input.visibility })
+      return { subjectId: input.id, outcome: input.visibility === 'agents' ? 'shared' : 'kept' }
     },
     describeEntry
   ),

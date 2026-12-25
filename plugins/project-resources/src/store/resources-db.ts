@@ -124,8 +124,15 @@ CREATE TRIGGER collection_renamed AFTER UPDATE OF name ON collections BEGIN
 END;
 `
 
+/** Nothing saved before this was shown to agents, so it all stays with people. */
+const CAPTURES_V5 = `
+ALTER TABLE resources ADD COLUMN excerpt TEXT;
+ALTER TABLE resources ADD COLUMN visibility TEXT NOT NULL DEFAULT 'people';
+UPDATE resources SET version = 4 WHERE version = 3;
+`
+
 /** Step `n` upgrades version `n`. A released step never changes, because it has already run. */
-const UPGRADES = [SCHEMA_V1, COLLECTIONS_V2, FILES_V3, SEARCH_V4]
+const UPGRADES = [SCHEMA_V1, COLLECTIONS_V2, FILES_V3, SEARCH_V4, CAPTURES_V5]
 
 export type StoreScope = { db: DatabaseSync; projectKey: string; now: () => number }
 

@@ -28,6 +28,21 @@ export function onPanelCommand(handler) {
   )
 }
 
+export function onCaptureReview(handler) {
+  return window.quirky.on('capture-review', ({ captureId }) => handler(captureId))
+}
+
+export function captureDestination() {
+  return window.quirky.call('captures.available', {}).catch(() => null)
+}
+
+export function offerCapture(offer) {
+  return window.quirky.call('captures.offer', offer).then(
+    () => true,
+    () => false
+  )
+}
+
 export function onPanelShown(handler) {
   return window.quirky.on('publish', ({ topic }) => {
     if (topic === 'quirky.shown') {

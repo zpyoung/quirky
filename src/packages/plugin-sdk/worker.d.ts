@@ -1,4 +1,5 @@
 import type { ChatHandler } from './chat.js'
+import type { CapturesContext } from './captures.js'
 import type {
   ExecutionLeasesContext,
   FileReferencesContext,
@@ -9,6 +10,7 @@ import type {
   WorkspacesContext
 } from './host-contracts.js'
 import type { LiveResourcesContext } from './live-resources.js'
+export type * from './captures.js'
 export type * from './chat.js'
 export type * from './host-contracts.js'
 export type * from './live-resources.js'
@@ -220,6 +222,7 @@ export type Context = {
   sourceSnapshots: SourceSnapshotsContext
   liveResources: LiveResourcesContext
   fileReferences: FileReferencesContext
+  captures: CapturesContext
   languageNavigation: LanguageNavigationContext
   agentUsage: {
     changes(input: {

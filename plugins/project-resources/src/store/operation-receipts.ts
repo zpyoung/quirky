@@ -16,6 +16,8 @@ const receiptSchema = z.object({
     'annotated',
     'pinned',
     'unpinned',
+    'shared',
+    'kept',
     'unlinked',
     'created',
     'deleted',

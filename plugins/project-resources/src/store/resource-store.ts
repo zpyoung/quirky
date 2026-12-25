@@ -19,6 +19,8 @@ const rowSchema = z.object({
   project_key: z.string(),
   source_json: z.string(),
   user_json: z.string(),
+  excerpt: z.string().nullable(),
+  visibility: z.string(),
   guidance_json: z.string().nullable(),
   pinned_at: z.number().nullable(),
   provenance_json: z.string(),
@@ -38,6 +40,8 @@ function readEntry(row: unknown): ResourceEntry {
     scope: { hostId: OWNING_HOST, projectKey: value.project_key },
     source: JSON.parse(value.source_json),
     user: JSON.parse(value.user_json),
+    excerpt: value.excerpt,
+    visibility: value.visibility,
     guidance: value.guidance_json === null ? null : JSON.parse(value.guidance_json),
     pinnedAt: value.pinned_at,
     revision: value.revision,
@@ -46,6 +50,10 @@ function readEntry(row: unknown): ResourceEntry {
     updatedAt: value.updated_at
   })
 }
+
+type NewResource = Pick<ResourceEntry, 'source' | 'provenance'> & {
+  label: string | null
+} & Partial<Pick<ResourceEntry, 'guidance' | 'excerpt' | 'visibility'>>
 
 const BEFORE_THE_FIRST: PagePosition = [2, 0, '']
 
@@ -132,7 +140,7 @@ export class ResourceStore {
   }
 
   /** Saving a source that is already here returns it unchanged, including its label. */
-  save(input: { source: ResourceSource; label: string | null; savedFrom: 'desktop' }): Receipt {
+  save(input: NewResource): Receipt {
     const { db, projectKey, now } = this.scope
     const { source } = input
     const existing = this.idOf(source)
@@ -143,8 +151,9 @@ export class ResourceStore {
     const at = now()
     db.prepare(
       `INSERT INTO resources(host_id, project_key, id, version, identity, source_json,
-         user_json, provenance_json, revision, created_at, updated_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?)`
+         user_json, provenance_json, guidance_json, excerpt, visibility, revision, created_at,
+         updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?)`
     ).run(
       OWNING_HOST,
       projectKey,
@@ -153,7 +162,10 @@ export class ResourceStore {
       source.identity,
       JSON.stringify(source),
       JSON.stringify({ label: input.label }),
-      JSON.stringify({ savedFrom: input.savedFrom }),
+      JSON.stringify(input.provenance),
+      input.guidance ? JSON.stringify(input.guidance) : null,
+      input.excerpt ?? null,
+      input.visibility ?? 'people',
       at,
       at
     )
@@ -162,12 +174,12 @@ export class ResourceStore {
 
   edit(
     { id, expectedRevision }: { id: string; expectedRevision: number },
-    change: Partial<Pick<ResourceEntry, 'user' | 'guidance' | 'pinnedAt'>>
+    change: Partial<Pick<ResourceEntry, 'user' | 'guidance' | 'pinnedAt' | 'visibility'>>
   ): void {
     const next = { ...this.requireRevision(id, expectedRevision), ...change }
     this.scope.db
       .prepare(
-        `UPDATE resources SET user_json = ?, guidance_json = ?, pinned_at = ?,
+        `UPDATE resources SET user_json = ?, guidance_json = ?, pinned_at = ?, visibility = ?,
            revision = revision + 1, updated_at = ?
          WHERE host_id = ? AND project_key = ? AND id = ?`
       )
@@ -175,6 +187,7 @@ export class ResourceStore {
         JSON.stringify(next.user),
         next.guidance && JSON.stringify(next.guidance),
         next.pinnedAt,
+        next.visibility,
         this.scope.now(),
         OWNING_HOST,
         this.scope.projectKey,

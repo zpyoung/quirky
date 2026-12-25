@@ -3,6 +3,7 @@ import { z } from 'zod'
 import { fileRefusal, isFile, referenceTo, repairFor } from './file-reference-state'
 import { ReferenceRefusal } from './reference-refusal'
 import { normalizeRelativePath } from './relative-path'
+import { openOrigin, originOf } from './captured-origin'
 import { fileItemSchema } from './resource-entry'
 import { hostCommand, id, operationId, projectKey, type Command } from './scoped-command'
 
@@ -158,24 +159,33 @@ export const fileCommands: Readonly<Record<string, Command>> = {
     'desktop',
     ({ resources, input }) => {
       const { source } = resources.require(input.id)
-      const reference = isFile(source) ? referenceTo(source) : null
+      if (!isFile(source)) {
+        return { origin: originOf(source) }
+      }
+      const reference = referenceTo(source)
       if (!reference) {
         throw new ReferenceRefusal('invalid_argument')
       }
       const { place } = reference
-      return input.workspaceKey !== undefined && place.kind === 'project'
-        ? {
-            ...reference,
-            place: {
-              kind: 'workspace' as const,
-              workspaceId: input.workspaceKey,
-              path: place.path
-            }
-          }
-        : reference
+      return {
+        reference:
+          input.workspaceKey !== undefined && place.kind === 'project'
+            ? {
+                ...reference,
+                place: {
+                  kind: 'workspace' as const,
+                  workspaceId: input.workspaceKey,
+                  path: place.path
+                }
+              }
+            : reference
+      }
     },
-    async ({ fileReferences }, reference, input) => {
-      const { opened, result } = await fileReferences.open({
+    async (context, { origin, reference }, input) => {
+      if (origin) {
+        return openOrigin(context, input.projectKey, origin)
+      }
+      const { opened, result } = await context.fileReferences.open({
         projectKey: input.projectKey,
         reference
       })
