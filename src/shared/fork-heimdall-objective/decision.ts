@@ -18,6 +18,7 @@ import { decidePlannerAction } from './decide-planner'
 import { decideObjectiveGates } from './decide-gates'
 import { decideObjectiveNodes } from './decide-nodes'
 import { decideObjectivePlan } from './decide-plan'
+import { decideObjectiveRequirements } from './decide-requirements'
 import { decideObjectiveChecks, decideObjectiveReview } from './decide-review'
 import type { ObjectiveLandingProjection, ObjectiveWorld } from './detail-types'
 import { highestReachedRung, nextRung, reachedRungs, stopRungForBar } from './landing-ladder'
@@ -206,6 +207,10 @@ export function decideObjective(
   }
 
   const reports = projectObjectiveReports(ledger)
+  const requirementDecision = decideObjectiveRequirements(snapshot, ledger, attempts)
+  if (requirementDecision) {
+    return requirementDecision
+  }
   const planDecision = decideObjectivePlan(snapshot, ledger, attempts, reports, ownerConfigured)
   if (planDecision) {
     return planDecision

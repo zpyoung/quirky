@@ -15975,6 +15975,9 @@
             "stale": {
               "notice": "This file changed on disk since your edits. Use the banner to compare, reload, or overwrite."
             },
+            "editedDuringSave": {
+              "notice": "Vous avez modifié ce fichier pendant son enregistrement. Enregistrez-le à nouveau pour conserver les dernières modifications."
+            },
             "sectionStale": {
               "notice": "This file changed on disk since this section loaded."
             }

@@ -1,0 +1,68 @@
+name: Pi-Bolt compatibility
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review, converted_to_draft]
+    paths:
+      - '.github/workflows/pi-bolt-compatibility.yml'
+      - 'config/scripts/pi-bolt-probe/**'
+      - 'plugins/pi-bolt/quirky-plugin.json'
+      - 'src/shared/pi-bolt-harness-compatibility.ts'
+  workflow_dispatch:
+    inputs:
+      platform:
+        description: Where to run; a platform with no committed results fails but still uploads its report
+        type: choice
+        options: [linux-x64, darwin-arm64]
+        default: linux-x64
+
+permissions:
+  contents: read
+
+concurrency:
+  # the closed-PR cleanup finds a run only by <file name>-<PR number>
+  group: pi-bolt-compatibility-${{ github.event.pull_request.number || format('{0}-{1}', github.ref, inputs.platform) }}
+  cancel-in-progress: true
+
+jobs:
+  probe:
+    if: github.event_name != 'pull_request' || github.event.pull_request.draft != true
+    name: Pi-Bolt ${{ matrix.version }} on ${{ inputs.platform || 'linux-x64' }}
+    runs-on: ${{ inputs.platform == 'darwin-arm64' && 'macos-15' || 'ubuntu-latest' }}
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        # the oldest version the plugin supports, the first baseline and a recent build
+        version: ['1.5.0', '1.6.0', '1.7.2']
+    env:
+      PLATFORM: ${{ inputs.platform || 'linux-x64' }}
+      VERSION: ${{ matrix.version }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/install-node-dependencies
+      - name: Download the pinned release and check its signature and checksum
+        run: node config/scripts/pi-bolt-probe/download-pi-bolt-release.mjs "$VERSION" "$PLATFORM" "$RUNNER_TEMP/pi-bolt"
+      - name: Run the local checks and compare them with the committed results
+        run: |
+          set -o pipefail
+          node config/scripts/pi-bolt-probe/run-pi-bolt-probe.mjs --expect \
+            --pi-bolt "$RUNNER_TEMP/pi-bolt/pi-bolt-$PLATFORM/pi" \
+            --results-dir "$RUNNER_TEMP/pi-bolt-report" | tee "$RUNNER_TEMP/summary.txt"
+      - name: Take each hook away in turn and check that only the modules that need it are lost
+        run: |
+          set -o pipefail
+          node config/scripts/pi-bolt-probe/run-hook-isolation.mjs \
+            "$RUNNER_TEMP/pi-bolt/pi-bolt-$PLATFORM/pi" | tee -a "$RUNNER_TEMP/summary.txt"
+      - name: Show the result of every check
+        if: ${{ !cancelled() }}
+        run: |
+          { echo '```'; cat "$RUNNER_TEMP/summary.txt"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v7
+        if: ${{ !cancelled() }}
+        with:
+          name: pi-bolt-compatibility-${{ matrix.version }}-${{ inputs.platform || 'linux-x64' }}
+          path: ${{ runner.temp }}/pi-bolt-report
+          retention-days: 30

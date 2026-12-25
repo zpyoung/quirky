@@ -150,6 +150,19 @@
       "error": {
         "unavailable": "El plano de control de Heimdall no está disponible.",
         "ownerUnavailable": "El entorno de ejecución propietario no está disponible; no se envió ninguna inscripción."
+      },
+      "approval": {
+        "action": {
+          "approveRequirements": "Aprobar requisitos"
+        },
+        "explanation": {
+          "approveRequirements": "Fijar exactamente estos requisitos como el alcance aprobado de este objetivo."
+        },
+        "detail": {
+          "requirements": "Requisitos",
+          "reducedRequirements": "Reduce el alcance aprobado",
+          "uncoveredRequirements": "Sin tarea planificada para"
+        }
       }
     }
   }

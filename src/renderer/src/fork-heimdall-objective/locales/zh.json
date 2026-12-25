@@ -1,1 +1,20 @@
-{}
+{
+  "fork": {
+    "heimdallObjective": {
+      "requirements": {
+        "title": "需求",
+        "unsupported": "此主机无法跟踪此目标的需求，因此不会检查覆盖情况。",
+        "pendingChange": "有一项更改提议正在等待批准。",
+        "awaitingApproval": "正在等待批准首批需求。",
+        "sourceChanged": "简介或计划在批准后发生了更改。已批准的需求仍然有效。",
+        "incomplete": "没有为 {{ids}} 计划当前任务。",
+        "approvedOnly": "已批准修订 {{approved}} · 尚无计划",
+        "approvedAgainstPlan": "已批准修订 {{approved}} · 计划修订 {{plan}}",
+        "optional": "可选",
+        "planned": "已计划",
+        "outdated": "需要重新映射",
+        "uncovered": "无任务"
+      }
+    }
+  }
+}

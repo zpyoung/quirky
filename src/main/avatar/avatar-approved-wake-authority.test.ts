@@ -682,6 +682,46 @@ describe('standing rules in the turn a released call outcome opens', () => {
     expect(rig.host.sent[0]?.text).not.toContain('"method":"avatar.answer"')
   })
 
+  it('sends one message for a late approval of a card with no target, and grants nothing by it', async () => {
+    const holds = new AvatarGateHoldIds()
+    const harness = world(inboxTurn([]), holds)
+    const rig = await running({ stores: harness.stores, ownHolds: holds })
+    harness.gate.deps.heldCallReplyMs = 5
+    let approve: () => void = () => {}
+    harness.gate.deps.holdForYou = (input) => {
+      harness.floor.holds.push(input)
+      input.onRegistered?.(SHOPSCOUT_ASK)
+      return new Promise((resolve) => {
+        approve = () => {
+          input.onApproved?.(SHOPSCOUT_ASK)
+          resolve('approved')
+        }
+      })
+    }
+    await expect(
+      harness.gate.invoke(SESSION_ID, {
+        verb: 'agent.message',
+        args: { target: { kind: 'terminal', handle: PANDO_TERMINAL }, text: PANDO_MESSAGE }
+      })
+    ).resolves.toEqual({ result: AVATAR_HELD_CALL_RESULT })
+    expect(harness.floor.holds[0]?.worktreeId).toBeNull()
+
+    rig.stores.inbox.save(approvalRow(SHOPSCOUT_ASK))
+    rig.stores.log.append({
+      kind: 'user-acted',
+      target: null,
+      body: { method: 'needsYou.answer', itemId: ITEM_ID, answer: { optionId: 'approve' } }
+    })
+    approve()
+
+    // the answer was logged first, so an avatar.answer would be the first message sent
+    const turn = await turnFromOutcome(rig)
+    expect(harness.agent.terminalWrites).toEqual([PANDO_TERMINAL])
+    expect(rig.host.sent).toHaveLength(1)
+    expect(rig.host.sent[0]?.text).not.toContain('"method":"avatar.answer"')
+    expect(turn.approvedTargetKeys ?? []).toEqual([])
+  })
+
   it('gives nothing from an outcome naming an ask the gate never saw approved', async () => {
     const holds = new AvatarGateHoldIds()
     holds.remember(SHOPSCOUT_ASK, `worktree:${AVATAR_LOCAL_HOST_ID}:${SHOPSCOUT}`)
