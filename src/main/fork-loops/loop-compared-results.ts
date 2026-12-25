@@ -64,7 +64,8 @@ export class LoopComparedResults {
   /** Null without trade-offs. `files` says what the disk holds, where that was checked. */
   compare(
     loop: StoredLoop,
-    files: ReadonlyMap<number, SavedFiles> = new Map()
+    files: ReadonlyMap<number, SavedFiles> = new Map(),
+    ranksLostFiles = false
   ): LoopResultComparison | null {
     const { adaptive } = loop.config
     if (!adaptive || !loop.objective || tradeoffMetrics(adaptive.objective).length === 0) {
@@ -82,7 +83,8 @@ export class LoopComparedResults {
         files: files.get(row.seq) ?? recordedFiles(row)
       })),
       choice: this.deps.choices.get(loop.id),
-      best: checkpointRoles(peers).best?.seq ?? null
+      best: checkpointRoles(peers).best?.seq ?? null,
+      ranksLostFiles
     })
     // a restore moved the files, and nothing has measured them since
     const isRestored = rows.at(-1)?.epoch !== loop.restoreEpoch
@@ -92,7 +94,11 @@ export class LoopComparedResults {
   /** Null without trade-offs. Letting go of a result's files changes nothing about how it did. */
   progress(loop: StoredLoop): ComparedProgress | null {
     const rows = this.deps.store.list(loop.id)
-    const comparison = this.compare(loop, new Map(rows.map(({ seq }) => [seq, 'kept'])))
+    // retention holds on to the baseline and the best even when their files were never saved
+    const held = new Map(
+      rows.map(({ seq, releasedAt }) => [seq, releasedAt === null ? 'kept' : 'released'] as const)
+    )
+    const comparison = this.compare(loop, held, true)
     if (!comparison) {
       return null
     }

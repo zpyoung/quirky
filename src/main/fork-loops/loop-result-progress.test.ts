@@ -5,7 +5,9 @@ import {
   removeCheckpointDirectories,
   tradingOff
 } from './loop-checkpoint.test-support'
+import { LoopCheckpointStore } from './loop-checkpoint-store'
 import { closeHarnessDatabases } from './loop-driver.test-support'
+import { workspaceInput } from './loop-workspace-input'
 
 afterEach(() => {
   closeHarnessDatabases()
@@ -117,6 +119,47 @@ describe('progress advice on a loop that compares several numbers', () => {
     const h = await ran([[80, 60], [90, 50], ...worse], { config: advise })
     expect(new Set(judged(h).slice(0, -1))).toEqual(new Set(['worse']))
   })
+
+  it.each([
+    ['saved', null],
+    ['never saved', 'the workspace is a subfolder of its git repository']
+  ])(
+    'remembers the best of more results than it can compare, their files %s',
+    async (_, reason) => {
+      const h = await ran([
+        [80, 60],
+        [90, 50],
+        [70, 70]
+      ])
+      const store = new LoopCheckpointStore(h.database)
+      const measured = store.list(LOOP)
+      // the rows the run filed are dropped with the oldest, so only these copies count
+      const add = (result: 0 | 1 | 2, n: number) => {
+        const row = measured[result]
+        if (!row) {
+          throw new Error('a result was not recorded')
+        }
+        return store.add(LOOP, {
+          ...row,
+          input: workspaceInput({ tree: `tree-${n}` }, null),
+          iteration: { n, attempt: 1 },
+          unsavedReason: reason
+        })
+      }
+      const baseline = add(0, 10)
+      const best = add(1, 11)
+      for (let n = 12; n < 222; n += 1) {
+        add(2, n)
+      }
+      const latest = add(0, 222)
+      const kept = [baseline, best, ...store.list(LOOP).slice(-20)].map(({ seq }) => seq)
+      store.release(LOOP, new Set(kept))
+
+      const compared = h.recording.checkpoints.comparedProgress(h.row())
+      expect(compared?.isBeaten(latest.seq, best.seq)).toBe(true)
+      expect(compared?.after({ n: 222, attempt: 1 })).toBe('regression')
+    }
+  )
 
   it('goes back only to a result that beats the latest one, and never over a choice', async () => {
     const act = {

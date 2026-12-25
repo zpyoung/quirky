@@ -202,7 +202,8 @@ A queue item goes back to pending instead of done when its agent printed `LOOP_B
 
 After a host restart nothing runs until a person resumes, and resuming repeats the interrupted iteration.
 An adaptive loop measures first and may finish without repeating it. With protected paths it always repeats
-it, and checks what every attempt since the last settled iteration touched.
+it if its prompt may have reached the agent, and checks what every attempt since the last settled iteration
+touched.
 **Test**: "pauses loops left running, closes their open iteration, and never auto-resumes" in
 [loop-service.test.ts](../../src/main/fork-loops/loop-service.test.ts), and "reproduces every stored decision
 after a restart" in
