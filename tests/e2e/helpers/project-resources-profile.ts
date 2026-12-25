@@ -154,8 +154,8 @@ export const settled = (frame: FrameLocator) =>
   expect(frame.locator('main')).not.toHaveAttribute('aria-busy', 'true')
 
 /** Native pointer coordinates in hidden Electron can miss a sandboxed frame. */
-export async function press(frame: FrameLocator, name: string) {
-  const button = frame.getByRole('button', { name, exact: true })
+export async function press(part: Pick<FrameLocator, 'getByRole'>, name: string) {
+  const button = part.getByRole('button', { name, exact: true })
   await expect(button).toBeEnabled()
   await button.dispatchEvent('click')
 }
