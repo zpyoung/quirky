@@ -217,6 +217,9 @@ export function createHarness(options: {
     if (args[0] === 'commit' && options.commit === 'fail') {
       throw new Error('hook rejected the commit')
     }
+    if (args[0] === 'status') {
+      return { stdout: ' M src/app.ts\0', stderr: '' }
+    }
     return { stdout: args[0] === 'rev-parse' ? 'abc123\n' : '', stderr: '' }
   })
 

@@ -729,6 +729,15 @@ describe('LoopDriver checkpoint commits', () => {
     await h.run()
 
     expect(h.gitCalls).toEqual([
+      [
+        'status',
+        '--porcelain',
+        '-z',
+        '--no-renames',
+        '--untracked-files=all',
+        '--',
+        ':(top,literal)src/app.ts'
+      ],
       ['add', '-A', '--', ':(top,literal)src/app.ts'],
       ['commit', '--only', '-m', 'loop(Fix tests): iteration 1', '--', ':(top,literal)src/app.ts'],
       ['rev-parse', 'HEAD']

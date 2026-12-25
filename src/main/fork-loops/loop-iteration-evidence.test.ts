@@ -293,7 +293,10 @@ describe('gatherIterationEvidence checkpoint commits', () => {
     const calls: string[][] = []
     const runGit: LoopGitRunner = async (args) => {
       calls.push(args)
-      return { stdout: 'abc123\n', stderr: '' }
+      return {
+        stdout: args[0] === 'status' ? ' M a.ts\0?? b/c.ts\0' : 'abc123\n',
+        stderr: ''
+      }
     }
 
     await gatherWith(
@@ -306,8 +309,9 @@ describe('gatherIterationEvidence checkpoint commits', () => {
     )
 
     const paths = [':(top,literal)a.ts', ':(top,literal)b/c.ts']
-    expect(calls[0]).toEqual(['add', '-A', '--', ...paths])
-    expect(calls[1]).toEqual(['commit', '--only', '-m', 'loop(loop): iteration 1', '--', ...paths])
+    expect(calls[0]?.slice(-3)).toEqual(['--', ...paths])
+    expect(calls[1]).toEqual(['add', '-A', '--', ...paths])
+    expect(calls[2]).toEqual(['commit', '--only', '-m', 'loop(loop): iteration 1', '--', ...paths])
   })
 
   it('skips the commit when every changed path is a loop file', async () => {
@@ -448,6 +452,92 @@ describe('gatherIterationEvidence checkpoint commits', () => {
         'A\tsub/fresh.txt',
         'D\tdoomed.txt'
       ])
+    })
+
+    it('commits git rm and git mv changes together with other edits', async () => {
+      const repo = await openRepository()
+      const before = await repo.before()
+      await repo.runGit(['rm', '-q', 'doomed.txt'])
+      await repo.runGit(['mv', 'user.txt', 'renamed.txt'])
+      await writeFile(join(root, 'tracked.txt'), 'one\ntwo\n')
+
+      const evidence = await repo.gatherAfter(before)
+
+      const committed = await repo.runGit([
+        'show',
+        '--name-status',
+        '--no-renames',
+        '--format=',
+        'HEAD'
+      ])
+      const status = await repo.runGit(['status', '--porcelain'])
+      expect(evidence.error).toBeNull()
+      expect(evidence.checkpointCommit).not.toBeNull()
+      expect(committed.stdout.trim().split('\n').sort()).toEqual([
+        'A\trenamed.txt',
+        'D\tdoomed.txt',
+        'D\tuser.txt',
+        'M\ttracked.txt'
+      ])
+      expect(status.stdout).toBe('')
+    })
+
+    it('commits an iteration that only used git rm', async () => {
+      const repo = await openRepository()
+      const before = await repo.before()
+      await repo.runGit(['rm', '-q', 'doomed.txt'])
+
+      const evidence = await repo.gatherAfter(before)
+
+      const committed = await repo.runGit(['show', '--name-status', '--format=', 'HEAD'])
+      expect(evidence.error).toBeNull()
+      expect(evidence.checkpointCommit).not.toBeNull()
+      expect(committed.stdout.trim()).toBe('D\tdoomed.txt')
+    })
+
+    it('commits the remaining edits when the agent already committed a deletion', async () => {
+      const repo = await openRepository()
+      const before = await repo.before()
+      await repo.runGit(['rm', '-q', 'doomed.txt'])
+      await repo.runGit(['commit', '-q', '-m', 'agent removal'])
+      await writeFile(join(root, 'tracked.txt'), 'one\ntwo\n')
+
+      const evidence = await repo.gatherAfter(before)
+
+      const committed = await repo.runGit(['show', '--name-status', '--format=', 'HEAD'])
+      expect(evidence.error).toBeNull()
+      expect(evidence.checkpointCommit).not.toBeNull()
+      expect(committed.stdout.trim()).toBe('M\ttracked.txt')
+    })
+
+    it('records no commit and no error when the agent committed everything itself', async () => {
+      const repo = await openRepository()
+      const before = await repo.before()
+      await writeFile(join(root, 'tracked.txt'), 'one\ntwo\n')
+      await repo.runGit(['commit', '-q', '-a', '-m', 'agent commit'])
+
+      const evidence = await repo.gatherAfter(before)
+
+      const subject = await repo.runGit(['log', '-1', '--format=%s'])
+      expect(evidence.error).toBeNull()
+      expect(evidence.checkpointCommit).toBeNull()
+      expect(subject.stdout.trim()).toBe('agent commit')
+    })
+
+    it('commits the remaining edits when a previously untracked file was added then deleted', async () => {
+      const repo = await openRepository()
+      await writeFile(join(root, 'scratch.out'), 'stray\n')
+      const before = await repo.before()
+      await repo.runGit(['add', 'scratch.out'])
+      await rm(join(root, 'scratch.out'))
+      await writeFile(join(root, 'tracked.txt'), 'one\ntwo\n')
+
+      const evidence = await repo.gatherAfter(before)
+
+      const committed = await repo.runGit(['show', '--name-status', '--format=', 'HEAD'])
+      expect(evidence.error).toBeNull()
+      expect(evidence.checkpointCommit).not.toBeNull()
+      expect(committed.stdout.trim()).toBe('M\ttracked.txt')
     })
 
     it('leaves pre-existing untracked and staged user work out of the commit and as it was', async () => {
