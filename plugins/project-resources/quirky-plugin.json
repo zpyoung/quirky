@@ -67,6 +67,7 @@
       }
     },
     "requests": [
+      { "pluginKey": "lab.run-history", "name": "captures.resolve", "version": 1 },
       { "pluginKey": "quirky.issues", "name": "captures.resolve", "version": 1 },
       { "pluginKey": "quirky.pipelines", "name": "captures.resolve", "version": 1 },
       { "pluginKey": "quirky.pipelines", "name": "runs.recent", "version": 1 },

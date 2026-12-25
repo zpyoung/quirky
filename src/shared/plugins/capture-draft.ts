@@ -31,6 +31,12 @@ export const captureRecordName = z.strictObject({
 })
 export type CaptureRecordName = z.infer<typeof captureRecordName>
 
+export const captureRecord = captureRecordName.extend({
+  kind: z.literal('record'),
+  pluginKey: workflowKey
+})
+export type CaptureRecord = z.infer<typeof captureRecord>
+
 /** A message of a chat, or a card its workflow drew, such as a decision. */
 export const chatPart = z.strictObject({ kind: z.enum(['message', 'card']), id: recordId })
 export type ChatPart = z.infer<typeof chatPart>
@@ -48,7 +54,9 @@ const offeredSource = z.discriminatedUnion('kind', [
     kind: z.literal('artifact'),
     entry: z.string().min(1).max(1024),
     revision: z.string().min(1).max(256)
-  })
+  }),
+  /** A plugin's record that the app itself shows, such as a view the owner saved. */
+  captureRecord
 ])
 export const captureOffer = z.strictObject({
   title: z.string().max(CAPTURE_LIMITS.offeredText),
@@ -67,12 +75,6 @@ export const panelCaptureOffer = z.strictObject({
   record: captureRecordName
 })
 export type PanelCaptureOffer = z.infer<typeof panelCaptureOffer>
-
-export const captureRecord = captureRecordName.extend({
-  kind: z.literal('record'),
-  pluginKey: workflowKey
-})
-export type CaptureRecord = z.infer<typeof captureRecord>
 
 /** What a chat or an artifact is on its host. A plugin only ever holds its sealed form. */
 export const captureOrigin = z.discriminatedUnion('kind', [

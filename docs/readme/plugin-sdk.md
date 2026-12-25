@@ -1312,8 +1312,10 @@ definition and gives no access.
 A view that was removed, never saved or isn't shared with you gives the same `unavailable`, `missing`.
 Dropping your reference changes nothing about the view. `PINNED_VIEW` in the fixtures has a pin and the
 answers before a field is revoked, after it, and once the view is gone. Run your consumer against it.
-[`saved-view-references.ts`](../../examples/plugins/run-history/src/saved-view-references.ts) offers saved
-views to such a consumer.
+
+Provide [`captures.resolve`](#captures) for the record type `view` as well, and **Saved views** offers to
+save each view you proposed to a plugin that requests that route. A proposal is never offered.
+[`saved-view-references.ts`](../../examples/plugins/run-history/src/saved-view-references.ts) answers it.
 
 #### Moving an existing panel
 

@@ -359,10 +359,8 @@ describe('a view that another plugin pinned', () => {
   const homeManifest = {
     ...readerManifest('project-resources'),
     publisher: 'quirky',
-    requires: { ...readerManifest().requires, resourceViews: 1, requests: 1 },
-    capabilities: [...readerManifest().capabilities, { kind: 'requests:send' }],
+    requires: { ...readerManifest().requires, resourceViews: 1 },
     contributes: {
-      requests: [{ pluginKey: HISTORY, name: 'captures.resolve', version: 1 }],
       liveResourceReads: ['run-delivery', 'run-status', 'run-cost', 'run-verification'].map(
         (type) => ({ pluginKey: PIPELINES, type, schemas: [1] })
       )
@@ -409,8 +407,8 @@ describe('a view that another plugin pinned', () => {
     expect(await openPin(home, reference)).toEqual(PINNED_VIEW.removed)
   })
 
-  it('names a saved view for the plugin that pinned it', async () => {
-    const home = live.host.install(homeManifest, [PROJECT])
+  it('names a saved view for Project Resources, and neither a proposal nor a removed one', async () => {
+    const home = live.host.install(shippedManifest('plugins/project-resources'), [PROJECT])
     live.host.hooks.provide = (input, invocation) => {
       const caller = pluginCaller.parse(invocation)
       return resolveViewReference(
@@ -427,7 +425,7 @@ describe('a view that another plugin pinned', () => {
         input
       )
     }
-    const viewId = await saved()
+    const viewId = await propose()
     const resolve = () =>
       home.call(
         'requests.send',
@@ -440,6 +438,8 @@ describe('a view that another plugin pinned', () => {
         },
         DESKTOP
       )
+    expect(await resolve()).toEqual({ available: true, result: { state: 'missing' } })
+    await decide(viewId, 'save')
     expect(await resolve()).toEqual({
       available: true,
       result: { state: 'found', title: definition.title, revision: '1' }

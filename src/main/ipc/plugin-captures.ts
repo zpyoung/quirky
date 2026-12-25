@@ -14,18 +14,21 @@ export function registerPluginCaptureHandlers(
   pluginService: PluginService,
   panelOwner: (webContentsId: number) => string
 ): void {
+  const approved = (key: string): ValidDiscoveredPlugin | null => {
+    const plugin = pluginService.findValidPlugin(key)
+    return plugin && pluginService.activationState(plugin) === 'approved' ? plugin : null
+  }
   const reviewer = (
     event: Electron.IpcMainInvokeEvent,
     key: string
   ): { captures: PluginCaptures; plugin: ValidDiscoveredPlugin } => {
     const { captures } = pluginService.options
-    const plugin = pluginService.findValidPlugin(key)
+    const plugin = approved(key)
     if (
       !isTrustedBrowserRenderer(event.sender) ||
       event.senderFrame !== event.sender.mainFrame ||
       !captures ||
-      !plugin?.manifest.contributes.captureReview ||
-      pluginService.activationState(plugin) !== 'approved'
+      !plugin?.manifest.contributes.captureReview
     ) {
       throw new Error('scope_denied')
     }
@@ -36,7 +39,7 @@ export function registerPluginCaptureHandlers(
     await pluginService.whenReady()
     const parsed = offerArgs.parse(args)
     const { captures, plugin } = reviewer(event, parsed.pluginKey)
-    return captures.offer(plugin, parsed.offer)
+    return captures.offer(plugin, parsed.offer, approved)
   })
   ipcMain.handle('plugins:offerPanelCapture', async (event, args: unknown) => {
     await pluginService.whenReady()

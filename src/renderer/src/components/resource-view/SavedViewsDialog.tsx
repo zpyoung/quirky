@@ -3,6 +3,7 @@ import { ChevronLeft } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog'
 import { getIntlLocale, translate } from '@/i18n/i18n'
+import { captureWorkspaceId, useWorkspaceCaptureReviewers } from '@/lib/plugin-capture-offer'
 import { useWorktreeProjectTarget } from '@/runtime/use-worktree-runtime-target'
 import { useAppStore } from '@/store'
 import {
@@ -17,6 +18,7 @@ import {
   describeViewTrouble
 } from '../../../../shared/plugins/resource-view-wording'
 import type { RuntimeClientTarget } from '../../../../shared/runtime-client-target'
+import { CaptureButtons } from '../plugin-capture/CaptureButtons'
 import { ResourceViewPanel } from './ResourceViewPanel'
 import { resourceViewPort, useResourceViewList } from './use-resource-views'
 
@@ -99,7 +101,14 @@ function SavedViews({ target, workspace }: { target: RuntimeClientTarget; worksp
           shows={proposal ? 'proposal' : 'saved'}
           onDecided={leave}
         />
-        {proposal ? null : <SavedViewActions key={entry.revision} entry={entry} change={change} />}
+        {proposal ? null : (
+          <SavedViewActions
+            key={entry.revision}
+            entry={entry}
+            localWorkspace={target.kind === 'local' ? workspace : null}
+            change={change}
+          />
+        )}
       </div>
     )
   }
@@ -146,13 +155,19 @@ function SavedViews({ target, workspace }: { target: RuntimeClientTarget; worksp
 
 function SavedViewActions({
   entry,
+  localWorkspace,
   change
 }: {
   entry: ResourceViewEntry
+  /** Null when another host keeps the view, since captures are for this Mac only. */
+  localWorkspace: string | null
   change: (entry: ResourceViewEntry, restore?: number) => Promise<void>
 }) {
   const [isRemoving, setIsRemoving] = useState(false)
   const [isBusy, setIsBusy] = useState(false)
+  const reviewers = useWorkspaceCaptureReviewers(localWorkspace).filter(({ recordsFrom }) =>
+    recordsFrom.includes(entry.pluginKey)
+  )
   const run = (restore?: number) => {
     setIsBusy(true)
     void change(entry, restore)
@@ -221,15 +236,25 @@ function SavedViewActions({
           </div>
         </div>
       ) : (
-        <Button
-          size="sm"
-          variant="outline"
-          className="self-start"
-          disabled={isBusy}
-          onClick={() => setIsRemoving(true)}
-        >
-          {translate('components.pluginTab.resourceView.remove', 'Remove view')}
-        </Button>
+        <div className="flex flex-wrap items-center gap-2">
+          <Button size="sm" variant="outline" disabled={isBusy} onClick={() => setIsRemoving(true)}>
+            {translate('components.pluginTab.resourceView.remove', 'Remove view')}
+          </Button>
+          <CaptureButtons
+            reviewers={reviewers}
+            offer={() => ({
+              title: entry.title,
+              workspaceId: captureWorkspaceId(localWorkspace ?? ''),
+              source: {
+                kind: 'record',
+                pluginKey: entry.pluginKey,
+                type: 'view',
+                id: entry.viewId,
+                revision: String(entry.revision)
+              }
+            })}
+          />
+        </div>
       )}
     </div>
   )

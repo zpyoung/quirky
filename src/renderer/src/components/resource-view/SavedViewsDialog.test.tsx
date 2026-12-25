@@ -4,21 +4,43 @@ import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type * as RuntimeRpcClientModule from '@/runtime/runtime-rpc-client'
+import { setLocalRuntimeCapabilitiesForTests } from '@/runtime/local-runtime-capabilities'
+import { TooltipProvider } from '@/components/ui/tooltip'
 import { useAppStore } from '@/store'
+import { PLUGIN_RESOURCE_VIEWS_CAPABILITY } from '../../../../shared/host-runtime-capabilities'
 import {
   resourceViewOwnerHost,
   VIEW,
   VIEW_TITLE
 } from '../../../../shared/plugins/resource-view-owner-host.test-fixture'
 
-const runtime = vi.hoisted(() => ({
-  isSupported: true,
-  answer: (_method: string, _params: unknown): unknown => null
-}))
-vi.mock('@/runtime/use-worktree-runtime-target', () => {
-  const target = { kind: 'environment', environmentId: 'env-1' }
-  return { useWorktreeProjectTarget: () => target }
+const { runtime, REMOTE } = vi.hoisted(() => {
+  const REMOTE: RuntimeClientTarget = { kind: 'environment', environmentId: 'env-1' }
+  const runtime: {
+    target: RuntimeClientTarget
+    isSupported: boolean
+    answer: (method: string, params: unknown) => unknown
+  } = { target: REMOTE, isSupported: true, answer: () => null }
+  return { runtime, REMOTE }
 })
+const { offerCapture, reviewers } = vi.hoisted(() => {
+  const plugin = { projectScopes: ['folder:alpha'], tabKey: 'panel' }
+  return {
+    offerCapture: vi.fn(),
+    reviewers: [
+      { ...plugin, pluginKey: 'lab.library', title: 'Library', recordsFrom: ['lab.run-history'] },
+      { ...plugin, pluginKey: 'lab.notes', title: 'Notes', recordsFrom: ['lab.tracker'] }
+    ]
+  }
+})
+vi.mock('@/runtime/use-worktree-runtime-target', () => ({
+  useWorktreeProjectTarget: () => runtime.target
+}))
+vi.mock('@/lib/plugin-capture-offer', () => ({
+  offerCapture,
+  captureWorkspaceId: (workspace: string) => workspace,
+  useWorkspaceCaptureReviewers: (workspace: string | null) => (workspace ? reviewers : [])
+}))
 vi.mock('@/runtime/runtime-rpc-client', async (importOriginal) => ({
   ...(await importOriginal<typeof RuntimeRpcClientModule>()),
   runtimeEnvironmentSupportsCapability: async () => runtime.isSupported,
@@ -26,10 +48,12 @@ vi.mock('@/runtime/runtime-rpc-client', async (importOriginal) => ({
     runtime.answer(method, params)
 }))
 
+import type { RuntimeClientTarget } from '../../../../shared/runtime-client-target'
 import { ResourceViewPanel } from './ResourceViewPanel'
 import SavedViewsDialog from './SavedViewsDialog'
 
 const PROJECT = 'folder:alpha'
+const LOCAL: RuntimeClientTarget = { kind: 'local' }
 let host: ReturnType<typeof resourceViewOwnerHost>
 let container: HTMLDivElement
 let root: Root
@@ -55,6 +79,7 @@ const decisions = () =>
 beforeEach(() => {
   vi.useFakeTimers()
   host = resourceViewOwnerHost()
+  runtime.target = REMOTE
   runtime.isSupported = true
   runtime.answer = host.answer
   useAppStore.setState(useAppStore.getInitialState(), true)
@@ -66,6 +91,7 @@ beforeEach(() => {
 afterEach(async () => {
   await act(async () => root.unmount())
   container.remove()
+  setLocalRuntimeCapabilitiesForTests(null)
   vi.useRealTimers()
 })
 
@@ -117,6 +143,49 @@ it('keeps a proposal that changed since it was opened, and blocks one that isnâ€
   await press('Decline')
   expect(shown()).toContain('Declined. Nothing was saved.')
   expect(decisions().at(-1)?.params).toMatchObject({ token: 'review-2', decision: 'decline' })
+})
+
+it('offers a saved view of this Mac, and never a proposal, to a plugin that takes it', async () => {
+  const openInApp = () =>
+    render(
+      <TooltipProvider>
+        <SavedViewsDialog />
+      </TooltipProvider>
+    )
+  const named = (label: string) =>
+    document.body.querySelectorAll<HTMLButtonElement>(`button[aria-label="${label}"]`)
+  runtime.target = LOCAL
+  setLocalRuntimeCapabilitiesForTests([PLUGIN_RESOURCE_VIEWS_CAPABILITY])
+  await openInApp()
+  await press(VIEW_TITLE)
+  expect(shown()).toContain('Nothing is saved yet')
+  expect(named('Library')).toHaveLength(0)
+  await press('Save view')
+  await press(VIEW_TITLE)
+  expect(named('Notes')).toHaveLength(0)
+  await settle(() => named('Library')[0]?.click())
+  const [library] = reviewers
+  expect(offerCapture.mock.calls).toEqual([
+    [
+      library,
+      {
+        title: VIEW_TITLE,
+        workspaceId: PROJECT,
+        source: {
+          kind: 'record',
+          pluginKey: 'lab.run-history',
+          type: 'view',
+          id: VIEW,
+          revision: '1'
+        }
+      }
+    ]
+  ])
+
+  runtime.target = REMOTE
+  await openInApp()
+  expect(buttons('Remove view')).toHaveLength(1)
+  expect(named('Library')).toHaveLength(0)
 })
 
 it('shows in its chat what waits, and then what was saved', async () => {
