@@ -452,6 +452,7 @@
               "check",
               "testsBaseline",
               "passedBy",
+              "hasNewerWork",
               "checks.memberId",
               "checks.hostId",
               "checks.outcome",

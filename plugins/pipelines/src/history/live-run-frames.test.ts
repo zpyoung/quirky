@@ -299,10 +299,15 @@ describe('what a reader may learn', () => {
     recorded.review('c0ffee')
     const held = reader('run-verification')
     held.read()
-    expect(held.view().records.get('stage.0')).toMatchObject({ check: null, checks: [] })
+    expect(held.view().records.get('stage.0')).toMatchObject({
+      check: null,
+      checks: [],
+      hasNewerWork: true
+    })
     expect(held.view().records.get('stage.1')).toMatchObject({
       check: 'reviewer',
-      checks: [{ hostId: 'local', outcome: 'verified', digest: 'c0ffee' }]
+      checks: [{ hostId: 'local', outcome: 'verified', digest: 'c0ffee' }],
+      hasNewerWork: false
     })
 
     recorded.update((run, at) => {
@@ -318,6 +323,16 @@ describe('what a reader may learn', () => {
       checks: [{ outcome: 'unverified' }, { outcome: 'unverified', digest: null }]
     })
     expect(text).not.toMatch(/srv|private|olivia|build-box|diagnostic/)
+
+    const startSession = (role: 'check' | 'fix') => {
+      recorded.update(({ stages: { build, review } }, at) =>
+        review!.sessions.push({ ...build!.sessions[0]!, role, startedAt: at })
+      )
+      held.read()
+      return held.view().records.get('stage.1')
+    }
+    expect(startSession('check')).toMatchObject({ hasNewerWork: false })
+    expect(startSession('fix')).toMatchObject({ hasNewerWork: true })
   })
 
   it('says when costs are missing or late instead of passing them off as current', () => {

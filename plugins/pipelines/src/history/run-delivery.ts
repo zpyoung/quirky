@@ -43,11 +43,26 @@ function newestDigests(stages: readonly LiveVerification[]): ReadonlyMap<string,
   )
 }
 
+/** Only a check says which commit it saw, so nothing covers what an agent did after the last one. */
+function endsUntested(run: LiveRun | undefined, stages: readonly LiveVerification[]): boolean {
+  const lastTested = Math.max(
+    -1,
+    ...stages.flatMap(({ testsBaseline, checks, ordinal }) =>
+      !testsBaseline && checks.some(({ digest }) => digest !== null) ? [ordinal] : []
+    )
+  )
+  return (
+    run?.status === 'completed' &&
+    stages.some(({ hasNewerWork, ordinal }) => hasNewerWork && ordinal >= lastTested)
+  )
+}
+
 const memberOf = ({ memberId, hostId }: LiveCheck) => JSON.stringify([hostId, memberId])
 
 /** What the run says now, which decides whether an old pass still counts. */
 type Standing = {
   isProofCurrent: boolean
+  isUntested: boolean
   stage: LiveStage | undefined
   newest: ReadonlyMap<string, string>
 }
@@ -56,7 +71,7 @@ type Standing = {
 function checkState(
   check: LiveCheck,
   { testsBaseline }: LiveVerification,
-  { isProofCurrent, stage, newest }: Standing
+  { isProofCurrent, isUntested, stage, newest }: Standing
 ): CheckState {
   if (!stage) {
     return 'unknown'
@@ -66,6 +81,7 @@ function checkState(
   }
   const isCurrent =
     isProofCurrent &&
+    !isUntested &&
     SETTLED_STATUSES.includes(stage.status) &&
     check.attempt === stage.attempts + 1 &&
     check.round === stage.round &&
@@ -126,6 +142,7 @@ export function deriveRunDelivery({ key, sources }: ResourceDerivationRequest): 
     liveVerificationSchema.parse(value)
   )
   const newest = newestDigests(verifications)
+  const isUntested = endsUntested(run, verifications)
   const stageOf = new Map(stages.map((stage) => [stage.stageId, stage]))
   const isRunCurrent = runSource?.state === 'current'
   const revisionOf = (source: ResourceSourceView | undefined) =>
@@ -141,7 +158,7 @@ export function deriveRunDelivery({ key, sources }: ResourceDerivationRequest): 
   const verified = new Map(
     verifications.map((item) => {
       const stage = stageOf.get(item.stageId)
-      return [item.stageId, stageVerification(item, { isProofCurrent, stage, newest })]
+      return [item.stageId, stageVerification(item, { isProofCurrent, isUntested, stage, newest })]
     })
   )
   const costOf = new Map(cost?.stages.map((stage) => [stage.stageId, stage.cost]))

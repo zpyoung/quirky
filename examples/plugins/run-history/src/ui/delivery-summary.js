@@ -4,7 +4,7 @@ const DELIVERY = {
   running: 'In progress',
   stopped: 'Stopped before it was delivered',
   verified: 'Completed, and every required check passed',
-  unverified: 'Completed, but not every required check passed',
+  unverified: 'Completed, but not every required check passed on the final work',
   unknown: 'Can’t tell yet whether this was delivered'
 }
 const SOURCES = { run: 'Run progress', cost: 'Costs', verification: 'Checks' }

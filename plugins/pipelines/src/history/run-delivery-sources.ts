@@ -48,6 +48,8 @@ export const liveVerificationSchema = z.object({
   /** A reproduction test runs on the code from before the change, so later commits don't age it. */
   testsBaseline: z.boolean(),
   passedBy: z.enum(['gate', 'approved', 'accepted']).nullable(),
+  /** An agent that may change files started here after the newest check, or no check ever ran. */
+  hasNewerWork: z.boolean(),
   /** The newest evaluation only, one entry per member. */
   checks: z.array(liveCheckSchema)
 })

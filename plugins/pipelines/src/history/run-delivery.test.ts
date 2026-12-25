@@ -26,7 +26,12 @@ function verified(
   change: Partial<LiveVerification> = {}
 ): LiveVerification {
   const { stageId } = stage(ordinal)
-  const gate = { check: 'tests-pass', testsBaseline: false, passedBy: 'gate' as const }
+  const gate = {
+    check: 'tests-pass',
+    testsBaseline: false,
+    passedBy: 'gate' as const,
+    hasNewerWork: false
+  }
   return { stageId, ordinal, ...gate, checks, ...change }
 }
 
@@ -125,6 +130,18 @@ describe('verification', () => {
       }
     ],
     [
+      'that an agent worked after, in a stage without a check',
+      'stale',
+      {
+        run: stages(stage(0), stage(1), stage(2)),
+        ...verification(
+          reproduced,
+          verified(1, [check()]),
+          verified(2, [], { check: null, passedBy: 'approved', hasNewerWork: true })
+        )
+      }
+    ],
+    [
       'that only one of two members has',
       'failed',
       verification(
@@ -146,6 +163,16 @@ describe('verification', () => {
     const { summary, build } = derive(change)
     expect(summary).toMatchObject({ delivery: 'unverified' })
     expect(build).toMatchObject({ verification: { state } })
+  })
+
+  it('counts work before the newest check as tested, and a lone reproduction as no test of the fix', () => {
+    const approved = { check: null, passedBy: 'approved' as const, hasNewerWork: true }
+    expect(
+      derive(verification(verified(0, [], approved), verified(1, [check()]))).summary
+    ).toMatchObject({ delivery: 'verified' })
+    expect(derive(verification(reproduced, verified(1, [], approved))).summary).toMatchObject({
+      delivery: 'unverified'
+    })
   })
 
   it('claims no proof for a run whose gates ask for none', () => {

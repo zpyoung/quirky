@@ -23,6 +23,13 @@ const savedRun = z.object({
       z.string(),
       z.object({
         passedBy: liveVerificationSchema.shape.passedBy.default(null),
+        sessions: z.array(
+          z.object({
+            role: z.string(),
+            taintedAsAuthor: z.boolean().default(false),
+            startedAt: z.string()
+          })
+        ),
         gateResults: z.array(
           z.object({
             memberKey: z.string(),
@@ -72,6 +79,16 @@ function liveCheck(runId: string, check: SavedCheck): LiveCheck {
   }
 }
 
+type SavedStage = z.infer<typeof savedRun>['state']['stages'][string]
+
+function hasNewerWork({ sessions }: SavedStage, newestAt: string | undefined): boolean {
+  return sessions.some(
+    ({ role, taintedAsAuthor, startedAt }) =>
+      (role !== 'check' || taintedAsAuthor) &&
+      (newestAt === undefined || Date.parse(startedAt) > Date.parse(newestAt))
+  )
+}
+
 /** What each stage's gate found last, without commands, output or anything that names a place. */
 export function readLiveVerification(
   store: PipelinesDb,
@@ -107,6 +124,7 @@ export function readLiveVerification(
       check: gate.kind === 'reviewer' ? gate.kind : (gate.check ?? null),
       testsBaseline: gate.check === 'test-fails-now',
       passedBy: saved.passedBy,
+      hasNewerWork: hasNewerWork(saved, newestAt),
       checks: saved.gateResults
         .filter(({ at }) => at === newestAt)
         .map((check) => liveCheck(runId, check))

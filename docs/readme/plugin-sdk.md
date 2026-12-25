@@ -145,9 +145,10 @@ stopping work still goes through `runs.start`, `operations.get` and the other re
   for five minutes, `health` is `degraded` with the reason `usage_late`.
 - `run-delivery` has a `summary` record and one `stage.<ordinal>` per stage. `delivery` is `running`,
   `stopped`, `verified`, `unverified` or `unknown`. Only `verified` means that the run completed and
-  every required check passed on the attempt, round and newest commit of its stage. An owner's
-  approval is `unverified`. Anything missing, stale, withheld or read from another revision of the run
-  makes it `unknown`. `sources` gives the state and revision behind each part.
+  every required check passed on the attempt, round and newest commit of its stage, with no agent at
+  work after the last check. An owner's approval is `unverified`. Anything missing, stale, withheld or
+  read from another revision of the run makes it `unknown`. `sources` gives the state and revision
+  behind each part.
 - Paired devices can read all of these except `run-stage`, because check output can name files on
   the host.
 

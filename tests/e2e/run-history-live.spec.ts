@@ -2,7 +2,7 @@ import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { FrameLocator, Page } from '@stablyai/playwright-test'
-import { buildLiveRunProvider } from './helpers/live-run-provider'
+import { buildLiveRunProvider, withholdLiveType } from './helpers/live-run-provider'
 import { expect, test } from './helpers/quirky-app'
 import { buildPilot, linkPilot } from './helpers/run-history-pilot'
 
@@ -21,19 +21,29 @@ test.use({
   }
 })
 
+const fingerprintOf = (page: Page, pluginKey: string) =>
+  page.evaluate(
+    async (pluginKey) =>
+      (await window.api.plugins.list()).find((entry) => entry.pluginKey === pluginKey)
+        ?.consentFingerprint ?? null,
+    pluginKey
+  )
+
+async function approve(page: Page, pluginKey: string) {
+  const reviewedFingerprint = await fingerprintOf(page, pluginKey)
+  if (!reviewedFingerprint) {
+    throw new Error(`Missing plugin: ${pluginKey}`)
+  }
+  await page.evaluate((input) => window.api.plugins.consent(input), {
+    pluginKey,
+    reviewedFingerprint,
+    decision: 'approve' as const
+  })
+}
+
 async function linkAndApprove(page: Page, root: string, pluginKey: string) {
   await linkPilot(page, root)
-  await page.evaluate(async (pluginKey) => {
-    const plugin = (await window.api.plugins.list()).find((entry) => entry.pluginKey === pluginKey)
-    if (!plugin?.consentFingerprint) {
-      throw new Error(`Missing plugin: ${pluginKey}`)
-    }
-    await window.api.plugins.consent({
-      pluginKey,
-      reviewedFingerprint: plugin.consentFingerprint,
-      decision: 'approve'
-    })
-  }, pluginKey)
+  await approve(page, pluginKey)
 }
 
 const adjust = (page: Page, change: { finished?: boolean; micros?: string }) =>
@@ -158,6 +168,51 @@ test('shows a delayed cost and the delivery summary in two open Run History pane
     await expect(second.locator('#stage-list')).toContainText('5.10')
     await expect(first.locator('main')).not.toContainText('5.10')
     await capture(page, 'run-history-live-project-switch')
+  } finally {
+    await attachLogs(page)
+  }
+})
+
+test('takes the costs out of the delivery once Pipelines stops sharing them', async ({
+  quirkyPage: page,
+  registerPostElectronShutdownCleanup
+}) => {
+  test.setTimeout(180_000)
+  const base = await mkdtemp(join(tmpdir(), 'run-history-withheld-'))
+  registerPostElectronShutdownCleanup(() => rm(base, { recursive: true, force: true }))
+  const provider = await buildLiveRunProvider(base, true)
+  await linkAndApprove(page, provider, pipelines)
+  await linkAndApprove(page, (await buildPilot(base)).root, history)
+  const [panel] = await openPanels(page, 1)
+  const delivery = panel.locator('#delivery')
+  try {
+    await expect(delivery).toContainText('1.20', { timeout: 30_000 })
+    const approved = await fingerprintOf(page, pipelines)
+
+    await withholdLiveType(provider, 'run-cost')
+    // The changed right needs a new review, and nothing may stay on screen until then.
+    await expect
+      .poll(
+        async () => {
+          await page.evaluate(() => window.api.plugins.refresh())
+          const current = await fingerprintOf(page, pipelines)
+          return current !== null && current !== approved
+        },
+        { timeout: 30_000 }
+      )
+      .toBe(true)
+    await expect(delivery).toBeHidden({ timeout: 15_000 })
+
+    await approve(page, pipelines)
+    await expect(async () => {
+      await panel.getByRole('button', { name: 'Refresh' }).dispatchEvent('click')
+      await expect(delivery).toContainText('Costs aren’t shared with this panel.', {
+        timeout: 5_000
+      })
+    }).toPass({ timeout: 45_000 })
+    await expect(delivery).toContainText('In progress')
+    await expect(delivery).not.toContainText('1.20')
+    await capture(page, 'run-history-live-costs-withheld')
   } finally {
     await attachLogs(page)
   }

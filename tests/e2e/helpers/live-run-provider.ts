@@ -13,7 +13,7 @@ const DERIVATION = [
   'history/run-delivery.ts'
 ]
 const shippedManifest = z.object({
-  contributes: z.object({ liveResources: z.array(z.looseObject({ type: z.string() })) })
+  contributes: z.looseObject({ liveResources: z.array(z.looseObject({ type: z.string() })) })
 })
 
 /** One run per project, whose cost only a command can change, as a delayed adjustment does. */
@@ -74,7 +74,8 @@ function recordsOf(type, run) {
     }
     return [{id: 'stage.0', value: {
       stageId: 'build', ordinal: 0, check: 'tests-pass', testsBaseline: false,
-      passedBy: run.finished ? 'gate' : null, checks: run.finished ? [check] : []
+      passedBy: run.finished ? 'gate' : null, hasNewerWork: !run.finished,
+      checks: run.finished ? [check] : []
     }}]
   }
   const totals = {gates: 1, checks: 0, sessions: 1, decisions: 0}
@@ -132,6 +133,27 @@ export default definePlugin({
   }
 })
 `
+
+/** Releases the linked provider again, without Run History's right to `type`. */
+export async function withholdLiveType(root: string, type: string): Promise<void> {
+  const path = join(root, 'quirky-plugin.json')
+  const text = await readFile(path, 'utf8')
+  const manifest: unknown = JSON.parse(text)
+  const { contributes } = shippedManifest.parse(manifest)
+  await writeFile(
+    path,
+    JSON.stringify({
+      ...z.looseObject({}).parse(manifest),
+      contributes: {
+        ...contributes,
+        liveResources: contributes.liveResources.map((resource) =>
+          resource.type === type ? { ...resource, consumers: ['lab.nobody'] } : resource
+        )
+      }
+    })
+  )
+  await buildPlugin(root, pilotVersion)
+}
 
 /** Stands in for Pipelines, with or without live runs. The declarations and derivation are shipped. */
 export async function buildLiveRunProvider(base: string, isLive: boolean): Promise<string> {
