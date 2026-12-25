@@ -338,6 +338,20 @@ export default definePlugin({
       )
     })
 
+    const provide = (
+      name: string,
+      version: 1 | 2,
+      run: (
+        context: Context,
+        services: WorkstreamServices,
+        request: Awaited<ReturnType<typeof verifyConsumerRequest>>
+      ) => unknown
+    ) =>
+      registry.command(`provide.${name}`, async (context, raw) => {
+        const request = await verifyConsumerRequest(context, name, version, raw)
+        return withServices(context, (services) => run(context, services, request))
+      })
+
     // scope.* v1 providers for quirky.pipelines (#1058) and generic consumers
     const scopeHandlers: [
       string,
@@ -368,18 +382,15 @@ export default definePlugin({
       ['scope.requestDecision', (p, pk, _c, input) => p.requestDecision(pk, input)]
     ]
     for (const [name, fn] of scopeHandlers) {
-      registry.command(`provide.${name}`, async (context, raw) => {
-        const req = await verifyConsumerRequest(context, name, 1, raw)
-        return withServices(context, (services) => {
-          const provider = new WorkstreamsScopeProvider(
-            services.db,
-            services.lifecycle,
-            services.coordination,
-            services.decisions,
-            { sessions: context.sessions, executionLeases: context.executionLeases }
-          )
-          return fn(provider, req.projectKey, req.consumer, req.input)
-        })
+      provide(name, 1, ({ sessions, executionLeases }, services, req) => {
+        const provider = new WorkstreamsScopeProvider(
+          services.db,
+          services.lifecycle,
+          services.coordination,
+          services.decisions,
+          { sessions, executionLeases }
+        )
+        return fn(provider, req.projectKey, req.consumer, req.input)
       })
     }
 
@@ -399,17 +410,14 @@ export default definePlugin({
       ['scope.withdrawConsultation', (p, pk, c, input) => p.withdraw(pk, c, input)]
     ]
     for (const [name, fn] of consultationHandlers) {
-      registry.command(`provide.${name}`, async (context, raw) => {
-        const req = await verifyConsumerRequest(context, name, 2, raw)
-        return withServices(context, ({ db, decisions }) =>
-          fn(
-            new WorkstreamsConsultationProvider(db, decisions),
-            req.projectKey,
-            req.consumer,
-            req.input
-          )
+      provide(name, 2, (_context, { db, decisions }, req) =>
+        fn(
+          new WorkstreamsConsultationProvider(db, decisions),
+          req.projectKey,
+          req.consumer,
+          req.input
         )
-      })
+      )
     }
 
     const workHandlers: [
