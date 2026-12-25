@@ -98,6 +98,8 @@ export async function checkDeclaredAgentLaunch(input: {
   env: Record<string, string>
   cwd: string
   startUnder: (approved: ApprovedPluginAgent) => DeclaredProgramStart
+  /** How a program that runs on a runtime of the host's is started; absent, it starts itself. */
+  command?: (path: string, args: readonly string[]) => { program: string; args: string[] }
 }): Promise<DeclaredLaunchRefusal | null> {
   const declared = checkDeclaredProgram(input.approved)
   if ('refusal' in declared) {
@@ -108,8 +110,10 @@ export async function checkDeclaredAgentLaunch(input: {
   try {
     result = await input.startUnder(declared.approved)(declared.program, () =>
       runProcess({
-        program: declared.program,
-        args: version.args,
+        ...(input.command?.(declared.program, version.args) ?? {
+          program: declared.program,
+          args: version.args
+        }),
         cwd: input.cwd,
         env: input.env,
         timeoutMs: VERSION_TIMEOUT_MS,

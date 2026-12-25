@@ -7,6 +7,7 @@ import {
   resolveStructuredAgentCommand,
   type StructuredAgentCommandSettings
 } from '../native-chat/structured-agent-command-resolution'
+import type { HarnessExtensionSource } from './harness-bridge/harness-extension-plan'
 import type { DeclaredProgramStart } from '../runtime/structured-agent-declared-launch-check'
 
 export type PiRpcAgentProfile = {
@@ -20,6 +21,8 @@ export type PiRpcAgentProfile = {
   versionArgs?: readonly string[]
   /** A plugin program's start gate, so pin it where its arguments are read; absent, built-in Pi. */
   pinStart?(): DeclaredProgramStart
+  /** The plugin's own extension for this agent; absent, it can have none. */
+  harnessExtension?: HarnessExtensionSource
 }
 
 // Stable releases from 0.84.0 emit agent_settled after retries and detached compaction; older

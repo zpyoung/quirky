@@ -2,7 +2,10 @@ import { createHash } from 'node:crypto'
 import { createReadStream } from 'node:fs'
 import { realpath, stat } from 'node:fs/promises'
 import { isAbsolute, relative, resolve, sep } from 'node:path'
-import { PLUGIN_AGENT_ICON_MAX_BYTES } from '../../shared/plugins/plugin-agent-manifest'
+import {
+  PLUGIN_AGENT_EXTENSION_MAX_BYTES,
+  PLUGIN_AGENT_ICON_MAX_BYTES
+} from '../../shared/plugins/plugin-agent-manifest'
 import type { PluginManifest } from '../../shared/plugins/plugin-manifest'
 import { parsePluginVmRecipeArtifact } from '../../shared/plugins/plugin-vm-recipe-artifact'
 
@@ -15,7 +18,8 @@ export const PLUGIN_LANGUAGE_PACK_MAX_BYTES = 5 * 1024 * 1024
 export const PLUGIN_VM_RECIPE_MAX_BYTES = 256 * 1024
 const PLUGIN_AGENT_PROFILE_MAX_BYTES = 1024 * 1024
 
-type DeclaredArtifact = { label: string; path: string; maxBytes: number; isView?: true }
+/** An optional one is approved apart from the agents, which work without it. */
+type DeclaredArtifact = { label: string; path: string; maxBytes: number; optional?: true }
 
 class PluginArtifactEscapeError extends Error {}
 
@@ -52,12 +56,15 @@ function declaredArtifactPaths(manifest: PluginManifest): DeclaredArtifact[] {
     ...(c.agentHarnesses ?? []).flatMap((harness) =>
       declaredFile(`agent "${harness.id}" icon`, harness.icon, PLUGIN_AGENT_ICON_MAX_BYTES)
     ),
-    ...(c.chatViews ?? [])
-      .flatMap(({ id, entry, style }) => [
+    ...[
+      ...(c.agentHarnesses ?? []).flatMap(({ id, extension }) =>
+        declaredFile(`agent "${id}" extension`, extension?.entry, PLUGIN_AGENT_EXTENSION_MAX_BYTES)
+      ),
+      ...(c.chatViews ?? []).flatMap(({ id, entry, style }) => [
         ...declaredFile(`chat view "${id}" entry`, entry, PLUGIN_PANEL_ENTRY_MAX_BYTES),
         ...declaredFile(`chat view "${id}" style`, style, PLUGIN_PANEL_ENTRY_MAX_BYTES)
       ])
-      .map((artifact) => ({ ...artifact, isView: true as const }))
+    ].map((artifact) => ({ ...artifact, optional: true as const }))
   ]
 }
 
@@ -177,7 +184,7 @@ export async function validateDeclaredPluginArtifacts(
   return { ok: true }
 }
 
-/** Lets an unusable view file through, so agents keep working; one outside the folder still fails. */
+/** Lets an unusable view or extension file through, so agents keep working; one outside the folder still fails. */
 export async function validateDiscoveredPluginArtifacts(
   rootDir: string,
   manifest: PluginManifest
@@ -185,7 +192,7 @@ export async function validateDiscoveredPluginArtifacts(
   return validateDeclaredPluginArtifacts(
     rootDir,
     manifest,
-    ({ isView }, error) => isView === true && !(error instanceof PluginArtifactEscapeError)
+    ({ optional }, error) => optional === true && !(error instanceof PluginArtifactEscapeError)
   )
 }
 

@@ -98,7 +98,7 @@ type Props = {
   transcriptHidden?: boolean
   /** Leaves out the model and permission pickers, for a chat whose engine and tools are fixed. */
   sessionOptionsHidden?: boolean
-  /** Shows why a consult call didn't go through, where a failed send shows. */
+  /** Shows why a consult call or a workflow's start didn't go through, where a failed send shows. */
   onConsultError?: (message: string) => void
   /** Opens a peer's session as a chat tab. */
   onOpenPeerSession?: (peerSessionId: string, peerName: string) => void
@@ -469,6 +469,7 @@ export function MobileNativeChatOverlay({
                           workingStartedAt={controller.nativeChatWorkingStartedAt}
                           settledTurns={controller.nativeChatSettledTurns}
                           turnJournal={controller.nativeChatTurnJournal}
+                          latestWorkflow={controller.nativeChatLatestWorkflow}
                           receipts={controller.nativeChatReceipts}
                           actionablePromptIds={controller.nativeChatActionablePromptIds}
                           streaming={streaming}
@@ -515,6 +516,7 @@ export function MobileNativeChatOverlay({
                           sendSurfaceId={sendSurfaceId}
                           getSendCompletionGeneration={getSendCompletionGeneration}
                           getComposerEditGeneration={controller.getChatComposerEditGeneration}
+                          captureDraftClear={controller.captureChatDraftClear}
                           pending={controller.chatPending}
                           imagePreviewsByMessageId={controller.chatImagePreviewsByMessageId}
                           composerText={controller.chatComposerText}
@@ -541,6 +543,7 @@ export function MobileNativeChatOverlay({
                           inputLockReason={controller.nativeChatOffline ? null : inputLockReason}
                           queueOffline={controller.nativeChatOffline}
                           sendErrorMessage={sendErrorMessage}
+                          onSendError={onConsultError}
                           onClearSendError={onClearSendError}
                           filePaths={controller.nativeChatFilePaths}
                           onNeedFiles={controller.loadNativeChatFiles}

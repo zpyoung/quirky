@@ -23,6 +23,7 @@ import type {
   NativeChatSettledTurns
 } from '../../../src/shared/native-chat-turn-status'
 import type { NativeChatTurnJournal } from '../../../src/shared/native-chat-turn-membership'
+import type { StructuredAgentLatestWorkflow } from '../../../src/shared/structured-agent-session-latest-workflow'
 import type { NativeChatResolvedPrompt } from '../../../src/shared/native-chat-resolution-receipt'
 import { colors } from '../theme/mobile-theme'
 import { useMobileColorScheme } from '../theme/use-mobile-color-scheme'
@@ -47,6 +48,7 @@ import { MobileNativeChatLiveLine } from './MobileNativeChatLiveLine'
 import { MobileNativeChatTurnStatus } from './MobileNativeChatTurnStatus'
 import { MobileNativeChatFloatingControls } from './MobileNativeChatFloatingControls'
 import type { PendingNativeChatImage } from './mobile-native-chat-image-attachment'
+import { nativeChatTextWithFileReferences } from './mobile-native-chat-file-attachment'
 import {
   MobileNativeChatComposer,
   type MobileNativeChatStructuredComposer
@@ -103,6 +105,7 @@ type Props = ComposerTrayProps & {
   settledTurns?: NativeChatSettledTurns | null
   /** Structured lane: the journal that places each row in its turn. */
   turnJournal?: NativeChatTurnJournal | null
+  latestWorkflow?: StructuredAgentLatestWorkflow
   receipts?: ReadonlyMap<string, NativeChatResolvedPrompt> | null
   actionablePromptIds?: readonly string[]
   /** Interrupt a provider turn (Stop takes the composer's Send slot). */
@@ -122,6 +125,8 @@ type Props = ComposerTrayProps & {
   getSendCompletionGeneration: () => number
   /** Reads user draft mutations from the route-owned controller. */
   getComposerEditGeneration: () => number
+  /** For a send that skips `onSend`, which empties the draft itself. */
+  captureDraftClear: (text: string) => () => void
   /** Accepted user echoes awaiting transcript replacement, including image previews. */
   pending: MobileNativeChatPendingItem[]
   /** Local photo URIs retained when the authoritative transcript replaces an
@@ -151,6 +156,8 @@ type Props = ComposerTrayProps & {
    *  route routes these here only while this view is mounted, and falls back to its
    *  toast otherwise — a deferred failure must not land on an unmounted banner. */
   sendErrorMessage?: string | null
+  /** Raises `sendErrorMessage` for a send this view makes itself. */
+  onSendError?: (message: string) => void
   /** Clears `sendErrorMessage` once a later send is accepted. */
   onClearSendError?: () => void
   filePaths?: string[]
@@ -211,6 +218,7 @@ export function MobileNativeChatView({
   workingStartedAt,
   settledTurns,
   turnJournal = null,
+  latestWorkflow,
   receipts = null,
   actionablePromptIds,
   onStop,
@@ -223,6 +231,7 @@ export function MobileNativeChatView({
   sendSurfaceId,
   getSendCompletionGeneration,
   getComposerEditGeneration,
+  captureDraftClear,
   pending,
   imagePreviewsByMessageId,
   composerText,
@@ -243,6 +252,7 @@ export function MobileNativeChatView({
   inputLockReason,
   queueOffline = false,
   sendErrorMessage,
+  onSendError,
   onClearSendError,
   filePaths,
   onNeedFiles,
@@ -281,7 +291,8 @@ export function MobileNativeChatView({
   // downstream autoscroll effects/`renderItem` keep referential stability.
   const workflow = useMobileWorkflow(
     useContext(MobileNativeChatItemSourceContext),
-    turnJournal?.items
+    latestWorkflow,
+    onSendError
   )
   const { data } = useMemo(
     () =>
@@ -303,8 +314,19 @@ export function MobileNativeChatView({
       const route =
         !attachments?.length &&
         workflow.routes.find((r) => text.startsWith(`/${r.workflow.slashCommand} `))
+      const clearDraft = route ? captureDraftClear(text) : undefined
+      const files =
+        structuredComposer?.files.flatMap(({ id, path }) =>
+          path === null ? [] : [{ id, path }]
+        ) ?? []
       const accepted = route
-        ? await workflow.start(route, text.slice(route.workflow.slashCommand.length + 2))
+        ? await workflow.start(
+            route,
+            nativeChatTextWithFileReferences(
+              text.slice(route.workflow.slashCommand.length + 2),
+              files
+            )
+          )
         : intent
           ? await onSend(text, intent)
           : await onSend(text)
@@ -314,6 +336,11 @@ export function MobileNativeChatView({
       if (!accepted) {
         return false
       }
+      clearDraft?.()
+      if (route) {
+        // `onSend` drops the files it carried; a workflow start skips it.
+        files.forEach((file) => structuredComposer?.onRemoveFile(file.id))
+      }
       // The route-owned banner outlives this send; a success must retire it too,
       // or a stale "Message not sent" sits above the delivered message.
       onClearSendError?.()
@@ -321,7 +348,15 @@ export function MobileNativeChatView({
       jumpToTail()
       return true
     },
-    [onSend, onClearSendError, jumpToTail, attachments, workflow]
+    [
+      onSend,
+      onClearSendError,
+      captureDraftClear,
+      jumpToTail,
+      attachments,
+      structuredComposer,
+      workflow
+    ]
   )
 
   const loadEarlier = useCallback(() => onLoadEarlier?.(pageSettled), [onLoadEarlier, pageSettled])

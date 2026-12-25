@@ -3,7 +3,7 @@
  * leave it, then a view that throws and one that never returns from drawing.
  */
 
-import { mkdir, symlink, writeFile } from 'node:fs/promises'
+import { cp, mkdir, symlink, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import type { ElectronApplication, Locator, Page } from '@stablyai/playwright-test'
 import { buildPlugin } from '../../src/cli/plugin-build'
@@ -105,7 +105,10 @@ async function packView(standIn: PiBoltStandIn, source?: string): Promise<void> 
     await writeFile(path.join(standIn.pluginDir, 'src', 'chat-view', 'pi-bolt.tsx'), source)
   }
   const modules = path.join(standIn.pluginDir, 'node_modules')
-  await mkdir(modules, { recursive: true })
+  const sdk = path.join(standIn.pluginDir, 'sdk')
+  await mkdir(path.join(modules, '@quirky'), { recursive: true })
+  await cp(path.resolve('src/packages/plugin-sdk'), sdk, { recursive: true })
+  await symlink(sdk, path.join(modules, '@quirky', 'plugin-sdk'), 'dir')
   await symlink(path.resolve('node_modules/esbuild'), path.join(modules, 'esbuild'), 'dir')
   await buildPlugin(standIn.pluginDir, '2026.1221.0')
 }

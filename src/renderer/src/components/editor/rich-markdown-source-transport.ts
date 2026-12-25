@@ -24,10 +24,13 @@ export function skipInlineTransportStartScan(): number {
   return -1
 }
 
+/** What an envelope stands for if its line is code: the exact text, and that line's indent in columns. */
+export type RichMarkdownCodeSource = { text: string; indent: number }
+
 export type RichMarkdownSourceTransport = {
   readonly key: string
   readonly authoredPrefix: string
-  create: (kind: RichMarkdownSourceKind, value: string) => string
+  create: (kind: RichMarkdownSourceKind, value: string, code?: RichMarkdownCodeSource) => string
   match: (source: string, kind: RichMarkdownSourceKind) => { raw: string; value: string } | null
   startFor: (kind: RichMarkdownSourceKind) => string
 }
@@ -65,7 +68,11 @@ export function createRichMarkdownSourceTransport(key: string): RichMarkdownSour
     key,
     authoredPrefix,
     startFor,
-    create: (kind, value) => `${startFor(kind)}${encodeURIComponent(value)}${TRANSPORT_SUFFIX}`,
+    create: (kind, value, code) =>
+      startFor(kind) +
+      encodeURIComponent(value) +
+      (code ? `:${encodeURIComponent(code.text)}:${code.indent}` : '') +
+      TRANSPORT_SUFFIX,
     match: (source, kind) => {
       const prefix = startFor(kind)
       if (!source.startsWith(prefix)) {
@@ -79,7 +86,7 @@ export function createRichMarkdownSourceTransport(key: string): RichMarkdownSour
       try {
         return {
           raw,
-          value: decodeURIComponent(source.slice(prefix.length, endIndex))
+          value: decodeURIComponent(source.slice(prefix.length, endIndex).split(':', 1)[0])
         }
       } catch {
         return null

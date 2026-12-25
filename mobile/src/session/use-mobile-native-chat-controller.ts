@@ -172,6 +172,7 @@ export function useMobileNativeChatController(args: {
     readSeededLaunchDraft,
     readSeededLaunchDraftSeed,
     clearDraftForSend,
+    captureDraftClear: captureChatDraftClear,
     restoreRejectedDraft,
     acceptSend,
     holdUnconfirmedSend
@@ -404,6 +405,7 @@ export function useMobileNativeChatController(args: {
     chatComposerText,
     setChatComposerText,
     getChatComposerEditGeneration,
+    captureChatDraftClear,
     chatPending,
     chatImagePreviewsByMessageId: activeChatStructured
       ? structuredNativeChat.imagePreviewsByMessageId
@@ -466,6 +468,9 @@ export function useMobileNativeChatController(args: {
     nativeChatSettledTurns: activeChatStructured ? structuredNativeChat.settledTurns : null,
     nativeChatTurnJournal: activeChatStructured ? structuredNativeChat.turnJournal : null,
     nativeChatReceipts: activeChatStructured ? structuredNativeChat.receipts : null,
+    nativeChatLatestWorkflow: activeChatStructured
+      ? structuredNativeChat.latestWorkflow
+      : undefined,
     nativeChatActionablePromptIds: structuredNativeChat.actionablePromptIds,
     // Only the structured lane names a refusal's cause; the bridge lane's starved ones drop none.
     nativeChatCommandRefusalCauses: structuredNativeChat.commandRefusalCauses,

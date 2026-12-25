@@ -4,11 +4,11 @@
   "publisher": "quirky",
   "id": "pi-bolt",
   "name": "Pi-Bolt",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "Chat with Pi-Bolt, a compiled build of the Pi coding agent, inside Quirky.",
   "icon": "icon.png",
   "engines": {
-    "quirky": ">=2026.1221.0"
+    "quirky": ">=__FIRST_V2_HOST__"
   },
   "requires": {
     "agentHarness": 1,
@@ -28,7 +28,11 @@
           "label": "Pi-Bolt",
           "supported": ">=1.5.0 <2.0.0"
         },
-        "install": "brew install opensec-git/tap/pi-bolt"
+        "install": "brew install opensec-git/tap/pi-bolt",
+        "extension": {
+          "entry": "extension/index.mjs",
+          "modules": ["run-summary"]
+        }
       }
     ],
     "chatViews": [

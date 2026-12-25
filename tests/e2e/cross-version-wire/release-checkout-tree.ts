@@ -24,8 +24,13 @@ const ARCHIVE_PATHS = [
   'src/types',
   'mobile/src/worktree/agent-row-display.ts'
 ]
-// Why optional: a release may have either or both, and `git archive` refuses a missing pathspec.
-const OPTIONAL_ARCHIVE_PATHS = ['src/relay', 'src/wsl-guest']
+// Why optional: a release may lack any of these, and `git archive` refuses a missing pathspec.
+const OPTIONAL_ARCHIVE_PATHS = [
+  'src/relay',
+  'src/wsl-guest',
+  // Reports the Pi-Bolt host imports to know which builds were tested.
+  'config/scripts/pi-bolt-probe/results'
+]
 
 const WORKSPACE_POLICY = 'pnpm-workspace.yaml'
 

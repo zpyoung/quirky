@@ -1,0 +1,82 @@
+// The host's half of a module: typed handlers over its contract, checked at the edge so a handler
+// only ever sees values its contract allows.
+
+import type { z } from 'zod'
+import type { HarnessBridgeErrorCode } from '../../../shared/harness-bridge/harness-bridge-frames'
+import type {
+  HarnessCommandContract,
+  HarnessModuleContract,
+  HarnessRequestContract
+} from '../../../shared/harness-bridge/harness-module-contracts'
+
+/** An answer the extension gets instead of a result. */
+export class HarnessBridgeError extends Error {
+  constructor(
+    readonly code: HarnessBridgeErrorCode,
+    message?: string
+  ) {
+    super(message ?? code)
+    this.name = 'HarnessBridgeError'
+  }
+}
+
+/** What a handler may use, all of it bound to one chat and one module. */
+export type HostModuleCall = {
+  turnId: string | null
+  /** Aborted when the extension cancels, runs out of time or disconnects. */
+  signal: AbortSignal
+  /** The payloads this module reported under `name`, oldest first. */
+  reported<T>(name: string, schema: z.ZodType<T>): T[]
+  /** Stores a command, then sends it. An answer that never comes stays visible in the chat. */
+  command<P, R>(name: string, contract: HarnessCommandContract<P, R>, params: P): void
+}
+
+type HostRequest = (params: unknown, call: HostModuleCall) => Promise<unknown>
+type HostEvent = {
+  parse(payload: unknown): unknown
+  /** Runs once an event is stored, and never for a duplicate. */
+  stored(payload: unknown, call: HostModuleCall): void
+}
+
+export type HostHarnessModule = {
+  contract: HarnessModuleContract
+  requests: Readonly<Record<string, HostRequest>>
+  events: Readonly<Record<string, HostEvent>>
+}
+
+function parsed<T>(schema: z.ZodType<T>, value: unknown): T {
+  const result = schema.safeParse(value)
+  if (!result.success) {
+    throw new HarnessBridgeError('invalid', 'the message does not match its contract')
+  }
+  return result.data
+}
+
+export function hostRequest<P, R>(
+  contract: HarnessRequestContract<P, R>,
+  answer: (params: P, call: HostModuleCall) => R | Promise<R>
+): HostRequest {
+  return async (params, call) =>
+    contract.result.parse(await answer(parsed(contract.params, params), call))
+}
+
+export function hostEvent<P>(
+  schema: z.ZodType<P>,
+  stored: (payload: P, call: HostModuleCall) => void
+): HostEvent {
+  return {
+    parse: (payload) => parsed(schema, payload),
+    stored: (payload, call) => stored(parsed(schema, payload), call)
+  }
+}
+
+/** A module's handlers, one for each request and event its contract names. */
+export function defineHostModule<Contract extends HarnessModuleContract>(
+  contract: Contract,
+  handlers: {
+    requests: Record<keyof Contract['requests'] & string, HostRequest>
+    events: Record<keyof Contract['events'] & string, HostEvent>
+  }
+): HostHarnessModule {
+  return { contract, ...handlers }
+}

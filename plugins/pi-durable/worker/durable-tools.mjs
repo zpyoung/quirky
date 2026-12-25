@@ -21,6 +21,7 @@ export const Approval = defineSignal({
   schema: obj({ allow: bool() })
 })
 export const CI_KEY = 'done'
+export const CI_TOOL = 'run_ci'
 const APPROVAL_PREFIX = 'edit:'
 export const approvalKey = ({ operation }) => `${APPROVAL_PREFIX}${operation}`
 export const approvedOperation = (key) => key.slice(APPROVAL_PREFIX.length)
@@ -31,7 +32,7 @@ const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
 function createEditTool({ world, hold, recordsIntents, editPauses }) {
   return defineTool({
     name: 'apply_edit',
-    description: 'Apply one edit to the file',
+    description: 'Apply one edit to the practice file',
     parameters: obj({ operation: str() }),
     async execute({ operation }, api, context) {
       world.log('edit.begin', { receipt: String(api.taskId) })
@@ -68,7 +69,7 @@ function createReadTool({ world, hold }) {
 
 function createCiTool({ world, hold }) {
   return defineTool({
-    name: 'run_ci',
+    name: CI_TOOL,
     description: 'Start CI and wait for its result',
     parameters: obj({ ref: str() }),
     replay: 'safe',
@@ -131,11 +132,12 @@ function createSubagentTool({ hold }) {
 
 export function createToolExtension(options) {
   return defineExtension({
-    name: 'prototype-tools',
+    name: 'practice-tools',
     tools: [
       createReadTool(options),
       createEditTool(options),
-      createCiTool(options),
+      // Nothing outside a drill answers a CI wait yet, so a chat would sleep on it for good.
+      ...(options.ciWaits ? [createCiTool(options)] : []),
       createSubagentTool(options)
     ]
   })

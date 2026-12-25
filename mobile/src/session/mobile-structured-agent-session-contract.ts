@@ -15,6 +15,7 @@ import type { MobileChatQuestion } from './mobile-native-chat-question'
 import type { MobileNativeChatSession } from './use-mobile-native-chat-session'
 import type { NativeChatLiveTurnIndicator } from '../../../src/shared/native-chat-turn-status'
 import type { NativeChatResolvedPrompt } from '../../../src/shared/native-chat-resolution-receipt'
+import type { StructuredAgentLatestWorkflow } from '../../../src/shared/structured-agent-session-latest-workflow'
 import type { useMobileStructuredAgentOptions } from './use-mobile-structured-agent-options'
 import type { useMobileStructuredAgentTurnTiming } from './use-mobile-structured-agent-turn-timing'
 import type { StructuredMobileSendAttachment } from './use-mobile-structured-send-with-outcome'
@@ -47,6 +48,7 @@ export type StructuredMobileSession = ReturnType<typeof useMobileStructuredAgent
     cancel: () => void
     receipts: ReadonlyMap<string, NativeChatResolvedPrompt>
     promptSuggestion?: AgentSessionPromptSuggestion
+    latestWorkflow: StructuredAgentLatestWorkflow | undefined
     /** Undefined from a host too old to say. */
     actionablePromptIds: readonly string[] | undefined
     permission: MobileChatPermission | null

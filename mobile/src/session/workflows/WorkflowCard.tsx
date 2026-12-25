@@ -9,11 +9,15 @@ import {
 } from '../../../../src/shared/rpc-contract/agent-session-workflow-params'
 import type { ChatEvent, ChatValues, ChatView } from '../../../../src/shared/plugins/chat-workflow'
 import { createWorkflowDraftQueue } from '../../../../src/shared/plugins/workflow-draft-queue'
-import type { AgentJournalRenderItem } from '../../../../src/shared/agent-session-journal-types'
+import { agentSessionWriteFailureNotice } from '../../../../src/shared/agent-session-refusal-notice'
+import type { StructuredAgentLatestWorkflow } from '../../../../src/shared/structured-agent-session-latest-workflow'
 import type { AgentSessionHistoryResult } from '../../../../src/shared/agent-session-wire'
 import { structuredAgentSessionPayloadFingerprint } from '../../../../src/shared/structured-agent-session-mutation'
 import type { RpcClient } from '../../transport/rpc-client'
-import { callAgentSession } from '../mobile-structured-agent-session-rpc'
+import {
+  agentSessionThrownWriteNotice,
+  callAgentSession
+} from '../mobile-structured-agent-session-rpc'
 import { structuredSessionOperationId } from '../structured-session-operation-id'
 import {
   WorkflowButton,
@@ -30,12 +34,13 @@ type LocalDraft = { client: RpcClient; key: string; values: ChatValues }
 
 export function useMobileWorkflow(
   source: { client: RpcClient; sessionId: string } | null,
-  items: readonly AgentJournalRenderItem[] | undefined
+  latestWorkflow: StructuredAgentLatestWorkflow | undefined,
+  /** Takes a failed start's words: the card can be absent, scrolled away or cleared by a disconnect. */
+  onStartError?: (message: string) => void
 ) {
   const language = useMobileUiLocale()
   const client = source?.client
   const sessionId = source?.sessionId
-  const revision = items?.findLast((item) => item.body.kind === 'plugin-workflow')?.revision
   const [routes, catalog] = useState<WorkflowRoute[]>([])
   const [includePanel] = useState(canRenderWorkflowPanels)
   const [loaded, set] = useState<{ client: RpcClient; sessionId: string; data: WorkflowSnapshot }>()
@@ -87,7 +92,7 @@ export function useMobileWorkflow(
     }
   }, [client, sessionId, language])
   useEffect(() => {
-    if (!client || !sessionId || (!revision && !updated)) {
+    if (!client || !sessionId || (!latestWorkflow && !updated)) {
       return
     }
     const request = ++readRequest.current
@@ -108,7 +113,7 @@ export function useMobileWorkflow(
     return () => {
       readRequest.current++
     }
-  }, [client, sessionId, revision, updated, includePanel])
+  }, [client, sessionId, latestWorkflow, updated, includePanel])
   const artifact = useCallback(
     async (id: string) => {
       if (!client) {
@@ -162,8 +167,17 @@ export function useMobileWorkflow(
   )
   useEffect(() => () => draftQueue?.clear(), [draftQueue])
 
-  async function send(fields: Record<string, unknown>, exit = false, quiet = false) {
-    if (!client || !sessionId || (!quiet && acting.current)) {
+  async function send(
+    fields: Record<string, unknown>,
+    exit = false,
+    quiet = false,
+    onError?: (message: string) => void
+  ) {
+    if (!client || !sessionId) {
+      return false
+    }
+    if (!quiet && acting.current) {
+      onError?.(agentSessionWriteFailureNotice('command'))
       return false
     }
     if (!quiet) {
@@ -171,9 +185,11 @@ export function useMobileWorkflow(
       lock(true)
       report('')
     }
+    let requested = false
     try {
       const drafts = quiet || exit ? null : draftQueue?.flush()
       if (drafts && !(await drafts)) {
+        onError?.(agentSessionWriteFailureNotice('command'))
         return false
       }
       const history = await callAgentSession<AgentSessionHistoryResult>(
@@ -186,6 +202,7 @@ export function useMobileWorkflow(
         throw new Error('Reconnect before answering')
       }
       const method = exit ? 'agentSession.workflow.exit' : 'agentSession.workflow.act'
+      requested = true
       await callAgentSession(client, method, {
         envelope: {
           sessionId,
@@ -201,7 +218,15 @@ export function useMobileWorkflow(
       })
       return true
     } catch (e) {
-      report(String(e))
+      if (onError) {
+        onError(
+          requested
+            ? agentSessionThrownWriteNotice(e, 'command')
+            : agentSessionWriteFailureNotice('command')
+        )
+      } else {
+        report(String(e))
+      }
       return false
     } finally {
       if (!quiet) {
@@ -231,7 +256,8 @@ export function useMobileWorkflow(
           : {})
       },
       false,
-      event.kind === 'draft'
+      event.kind === 'draft',
+      event.kind === 'start' ? onStartError : undefined
     )
   }
   function localValues() {

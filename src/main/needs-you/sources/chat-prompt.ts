@@ -16,7 +16,8 @@ import { LOCAL_EXECUTION_HOST_ID } from '../../../shared/execution-host'
 import { clippedForNeedsYou } from '../../../shared/needs-you/needs-you-text-clip'
 import {
   CHAT_PROMPT_APPROVAL_SOURCE_KIND,
-  CHAT_PROMPT_QUESTION_SOURCE_KIND
+  CHAT_PROMPT_QUESTION_SOURCE_KIND,
+  CHAT_PROSE_QUESTION_SOURCE_KIND
 } from '../../../shared/needs-you/needs-you-types'
 import {
   structuredAgentSessionPaneKey,
@@ -47,7 +48,6 @@ type PromptDescription = {
 }
 
 const WORKFLOW_SOURCE_KIND = 'plugin-workflow'
-const PROSE_QUESTION_SOURCE_KIND = 'chat-prose-question'
 
 function optionsOf(options: readonly AgentJournalPromptOption[]): InboxItemAnswerOption[] {
   return options.map(({ id, label }) => ({ id, label }))
@@ -99,7 +99,7 @@ function describePrompt(body: AgentJournalItemBody): PromptDescription | null {
     return question === null
       ? null
       : {
-          sourceKind: PROSE_QUESTION_SOURCE_KIND,
+          sourceKind: CHAT_PROSE_QUESTION_SOURCE_KIND,
           title: question,
           originalText: prose,
           context: prose,

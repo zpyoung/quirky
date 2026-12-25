@@ -409,6 +409,20 @@ describe('crash-reporting shared helpers', () => {
     expect(text).not.toContain('payroll.xlsx')
   })
 
+  it.each([
+    ['Google', ['AIza', 'a1'.repeat(17), 'b']],
+    ['npm', ['npm', '_', 'a1'.repeat(18)]],
+    ['Hugging Face', ['hf', '_', 'a1'.repeat(17)]],
+    ['Stripe', ['sk', '_live_', 'a1'.repeat(12)]],
+    ['temporary AWS', ['ASIA', 'A1'.repeat(8)]],
+    ['bare JWT', ['eyJ', 'hbGciOiJIUzI1NiJ9', '.eyJ', 'zdWIiOiIxMjM0In0', '.c2lnbmF0dXJl']]
+  ])('redacts a %s credential', (_issuer, parts) => {
+    // Assembled here, because push protection would take a whole one for a real one
+    expect(sanitizeCrashReportString(`used ${parts.join('')} to sign in`)).toBe(
+      'used [redacted-secret] to sign in'
+    )
+  })
+
   it('redacts an incomplete private-key paste', () => {
     const text = formatCrashReportText(
       notesReport(),

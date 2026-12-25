@@ -356,6 +356,7 @@ export function useStructuredAgentSession(args: {
     /** The host's prompts still waiting on the person and its working answer. */
     hostWork: transportState.hostWork,
     subagentRoster: transportState.subagentRoster,
+    latestWorkflow: transportState.latestWorkflow,
     /** What the agent published beside its transcript. */
     agentData: transportState.agentData,
     messages,
