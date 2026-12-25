@@ -105,7 +105,6 @@ export const onRealHost =
     })
     // Only these two: the roster's other agents are programs of this machine.
     mounted.mount(roster.find(agent))
-    const answersOn = { now: takesAnswers }
     sessions = new host.StructuredAgentSessionHost({
       store,
       agents,
@@ -115,7 +114,7 @@ export const onRealHost =
       claimKeyId: 'key-1',
       probeOwner: host.createStructuredAgentSessionOwnerProbe('local'),
       resolveWorkspacePath,
-      takesViewAnswers: () => answersOn.now,
+      takesViewAnswers: () => takesAnswers,
       logger
     })
 
@@ -153,7 +152,6 @@ export const onRealHost =
       rows,
       ended,
       receivedElsewhere,
-      setTakesAnswers: (on) => (answersOn.now = on),
       statusRows: async () =>
         (await rows()).flatMap(({ body }) => (body.kind === 'status' ? [body.text] : [])),
       async start() {

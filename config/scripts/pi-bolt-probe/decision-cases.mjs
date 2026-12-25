@@ -144,6 +144,16 @@ function theRecord(chat) {
   assert.equal(records.size, 1)
   return [...records][0]
 }
+/** The record is still in what the model is sent after the program started again. */
+async function outlastsRestart(chat, record) {
+  await chat.restartPiBolt()
+  const turns = (await chat.ended()).length
+  await chat.post('go on')
+  await chat.settled(turns + 1)
+  const sent = chat.requests().at(-1)
+  assert.equal(saidBy(sent).at(-1), 'go on')
+  assert.deepEqual(recordsIn(sent), [record])
+}
 async function onlyAsks(chat, record, problem) {
   assert.match(record, /Change nothing yet\. First ask the user once/)
   assert.match(record, problem)
@@ -183,6 +193,7 @@ const chosenOnly = (worktree) => ({
     assert.match(record, /as one piece of work/)
     assert.match(record, /passes no check and answers no permission request/)
     assert.deepEqual(worked(chat), ['r-1', 'r-3'])
+    await outlastsRestart(chat, record)
     const rows = await chat.rows()
     rows.forEach((row) => released.AgentJournalRenderItemSchema.parse(row))
     assert.ok(await chat.keyIsNowhere())
@@ -307,6 +318,24 @@ export const decisionCases = [
       const [answered] = await viewsOf(chat)
       assert.doesNotMatch(answered.spec.head, /"state":"ok"/)
       assert.match(answered.spec.head, /the agent says it passed/)
+      await outlastsRestart(chat, record)
+      assert.deepEqual(worked(chat), [])
+    }
+  },
+  {
+    title: 'an answer to a question that was reworded since is asked about before anything is done',
+    async run(chat) {
+      const view = await asked(chat, FINDINGS)
+      const spec = JSON.parse(view.spec.head)
+      const opposite = 'Which findings should be left alone?'
+      spec.root.children.find(({ id }) => id === 'field-choice').props.question.question = opposite
+      const { interaction } = view
+      const revised = await chat.reviseView(view.viewId, 1, { ...spec, interaction })
+      assert.equal(revised.version, 2)
+      await chat.reply(choose((await viewsOf(chat))[0], 'r-1'))
+      await chat.settled(2)
+      assert.ok((await answersSent(chat))[0].includes(`${opposite} r-1`))
+      await onlyAsks(chat, theRecord(chat), /The report was changed after Quirky first showed it/)
     }
   },
   {
