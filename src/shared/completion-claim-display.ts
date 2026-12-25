@@ -13,8 +13,8 @@ export function claimNeedsShowing({
   return warnings.length + reported.length + observed.length + later.length > 0
 }
 
-/** The newest changes of a chat that never got a checklist, or null. A host that reads checks
- *  publishes nothing for a folder without any. */
+/** The newest changes of a chat that never got a checklist, or null. A host publishes nothing for a
+ *  folder without checks, and nothing for turns from before it judged any. */
 export function newestUncheckedChanges(
   items: readonly AgentJournalRenderItem[]
 ): AgentJournalRenderItem | null {
@@ -30,5 +30,5 @@ export function newestUncheckedChanges(
   return newest
 }
 
-/** How long a host may take to judge a finished turn before its silence means there are no checks. */
+/** How long a host may take to judge a finished turn before its silence means that it won't. */
 export const CHECKLIST_WAIT_MS = 5000

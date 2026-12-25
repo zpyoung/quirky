@@ -140,7 +140,7 @@ export function MobileNativeChatTurnChangesCard({
         <Text style={note}>
           {t(
             'session.checks.noChecks',
-            'No verdict: Quirky found no checks for this folder. List them under checks: in quirky.yaml.'
+            'No verdict: Quirky hasn’t judged these changes. It judges a turn when the folder lists checks under checks: in quirky.yaml.'
           )}
         </Text>
       ) : null}

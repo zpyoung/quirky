@@ -33,8 +33,8 @@ export function ChangesCard({ item }: { item: RenderItemOf<'turn-changes'> }): R
   )
 }
 
-/** Why these changes have no verdict. Without it, a host that can't judge checks, or a folder that
- *  has none, looks like one with nothing to report. */
+/** Says that these changes have no verdict, which would otherwise look like nothing to report. The
+ *  host doesn't say why: the folder can list no checks, or the chat can be older than the list. */
 function NoVerdictNote({ item }: { item: RenderItemOf<'turn-changes'> }): React.JSX.Element | null {
   const { target } = useChatTurnEnv()
   const capability = useStructuredAgentSessionHostCapabilityState(
@@ -52,7 +52,7 @@ function NoVerdictNote({ item }: { item: RenderItemOf<'turn-changes'> }): React.
       : capability === 'supported' && unchecked && judged
         ? translate(
             'components.chat.checks.noChecks',
-            'No verdict: Quirky found no checks for this folder. List them under checks: in quirky.yaml.'
+            'No verdict: Quirky hasn’t judged these changes. It judges a turn when the folder lists checks under checks: in quirky.yaml.'
           )
         : null
   return words ? <p className="mt-1 px-1 text-xs text-chat-foreground-faint">{words}</p> : null

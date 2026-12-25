@@ -196,7 +196,7 @@ describe('ChangesCard beside a host that may not judge checks', () => {
     expect(screen.queryByText(OLDER_HOST)).toBeNull()
   })
 
-  it('says once why a folder without checks gets no verdict, and never beside a checklist', async () => {
+  it('says once that changes without any checklist weren’t judged, and never beside one', async () => {
     const changes = (turnId: string): AgentJournalTurnChangesItem => ({
       kind: 'turn-changes',
       turnId,
@@ -222,7 +222,7 @@ describe('ChangesCard beside a host that may not judge checks', () => {
       journalRow('changes-2', 4, changes('turn-2'))
     ]
     draw(...rows)
-    expect(await screen.findAllByText(/Quirky found no checks for this folder/)).toHaveLength(1)
+    expect(await screen.findAllByText(/Quirky hasn’t judged these changes/)).toHaveLength(1)
 
     cleanup()
     const listed = draw(
@@ -231,7 +231,7 @@ describe('ChangesCard beside a host that may not judge checks', () => {
     )
     await act(async () => {})
     expect(listed).toHaveTextContent('Unit tests')
-    expect(listed).not.toHaveTextContent('Quirky found no checks')
+    expect(listed).not.toHaveTextContent('Quirky hasn’t judged')
   })
 })
 

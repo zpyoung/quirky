@@ -119,10 +119,10 @@ describe('the phone card for a turn that can be reviewed', () => {
     expect(drawn({ ...GATES, statusReadable: false })).not.toContain(older)
   })
 
-  it('says why a folder without checks gets no verdict, under the newest changes alone', () => {
+  it('says that changes without any checklist weren’t judged, under the newest alone', () => {
     const gates = { ...GATES, hostCapabilities: [AGENT_SESSION_CHECKLIST_CAPABILITY] }
     const drawn = words(draw([modified('a.ts')], {}, gates))
-    expect(drawn.at(-1)).toMatch(/^No verdict: Quirky found no checks for this folder\./)
+    expect(drawn.at(-1)).toMatch(/^No verdict: Quirky hasn’t judged these changes\./)
 
     const changes = (itemId: string): AgentJournalRenderItem => ({
       itemId,
