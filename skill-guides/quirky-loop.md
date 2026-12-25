@@ -94,6 +94,8 @@ what happens next. Without it, nothing about a loop changes.
   [More than one agent](#more-than-one-agent).
 - `--require-limit cost|time`, `--max-resets`, `--max-concurrency`, `--reserve-cost` and
   `--reserve-minutes` set the loop's allowance and need a goal.
+  `--max-resets` limits fresh starts: how often the loop may end a session early for a new session
+  or another agent.
 
 A rubric names its criteria and the evidence they are judged on. `role` is `mandatory`, `scored` or
 `preference`. An artifact's `kind` is `diff`, `test-report` (output of the checks) or `text` with a
