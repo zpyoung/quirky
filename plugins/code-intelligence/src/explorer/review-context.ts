@@ -6,13 +6,10 @@ import { flowInput } from '../flow/flow-contract'
 import { lookUp } from '../flow/pinned-index'
 import { grantedIndex, projectOf, questionOf, type OpenIndex } from '../flow-provider'
 import type { IndexContext } from '../refresh/index-context'
-import { indexView } from '../refresh/index-view'
 import type { IndexStore } from '../store/index-store'
 import { capabilityQuery } from './capability-list'
 import { explorerCommand, projectKey, unavailable } from './explorer-scope'
 import { summaryOf } from './explorer-indexes'
-
-const { workspaceId, tree, base, within } = indexView
 
 /** What a turn, a review, a range or an owner points the explorer at. It holds no source text. */
 const reviewContext = z.strictObject({
@@ -20,10 +17,7 @@ const reviewContext = z.strictObject({
   /** The caller's own ID of the turn, review, range or owner. The panel shows no more than its kind. */
   subject: z.string().min(1).max(500),
   label: z.string().trim().min(1).max(200).optional(),
-  index: z.union([
-    z.strictObject({ generationId: digestSchema }),
-    z.strictObject({ workspaceId, tree, base, within })
-  ]),
+  index: flowInput.shape.index,
   /** The index of the version before. With it, the panel starts with what behaves differently. */
   before: z.strictObject({ generationId: digestSchema }).optional(),
   /** The only files to compare, for two captures that can hold other edits. */

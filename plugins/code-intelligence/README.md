@@ -161,7 +161,8 @@ couldn't be captured, had syntax errors or couldn't be parsed, or when a setting
 
 `trace_flow` goes from a start to what it leads to, with its nearest callers. `change_impact` goes
 the other way, to every caller, sender, importer and test. `index` is a `generationId`, or a
-`workspaceId` with the view it was indexed with. `start` is a file and a symbol, or a contract:
+`workspaceId` with the view it was indexed with. A view names a `base` exactly when its `tree` is
+`base`, and anything else is an `invalid_argument`. `start` is a file and a symbol, or a contract:
 
 ```json
 {
