@@ -952,7 +952,8 @@ The worker does what it can without the other task, then adds one key to its nor
   after its resume, tasks still run one at a time in their own worktrees. Uncommitted edits in the
   enrolled one would hide a provider's result and block the resume.
 - **Plan changes.** A dropped task or a replaced plan cancels its wait once its worker has stopped. An
-  amended task starts over without the old edits. The old worktree is kept for inspection.
+  amended task starts over without the old edits. The old worktree is kept for inspection. In a shared
+  workspace the edits stay in place, so a task that is dropped and added again still has to report them.
 
 What the run cannot settle opens a `resume-suspended-task` escalation, even with `implement` on. It
 waits for you as a [blocked operation](#blocked-operations-who-can-move-it-forward), so you can answer

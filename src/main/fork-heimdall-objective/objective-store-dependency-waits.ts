@@ -155,13 +155,21 @@ export class ObjectiveStoreDependencyWaits {
 
   /** Each task's latest wait while it still decides what the task does next. */
   project(watcherId: string): ObjectiveDependencyWait[] {
+    const planned = this.database
+      .connection()
+      .prepare('SELECT 1 FROM plan_node WHERE revision_id = ? AND task_key = ?')
     const latest = new Map<string, WaitRow>()
     for (const row of this.rows('watcher_id = ?', watcherId)) {
       latest.set(`${row.revision_id}\0${row.task_key}`, row)
     }
     return [...latest.values()]
       .map((row) => projected(row, parseJson(PayloadSchema, row.payload_json, 'dependency wait')))
-      .filter((wait) => dependencyWaitIsOpen(wait) || wait.reason === 'task-amended')
+      .filter(
+        (wait) =>
+          dependencyWaitIsOpen(wait) ||
+          ((wait.reason === 'task-amended' || wait.reason === 'task-removed') &&
+            planned.get(wait.revisionId, wait.taskKey) !== undefined)
+      )
   }
 
   requestProblem(
