@@ -17,16 +17,38 @@ export function matchesIntegrity(bytes, integrity) {
   return createHash(algorithm).update(bytes).digest(encoding) === rest.join('-')
 }
 
-async function download(url) {
-  const response = await fetch(url, { signal: AbortSignal.timeout(180_000) })
-  if (!response.ok) {
-    throw new Error(`HTTP ${response.status} for ${new URL(url).host}`)
+/** The reason goes into a published report, so it names no path. */
+class InstallError extends Error {
+  constructor(reason, detail) {
+    super(`${reason}: ${detail}`)
+    this.reason = reason
   }
-  return Buffer.from(await response.arrayBuffer())
+}
+
+async function download(url) {
+  try {
+    const response = await fetch(url, { signal: AbortSignal.timeout(180_000) })
+    if (!response.ok) {
+      throw new InstallError(`http_${response.status}`, url)
+    }
+    return Buffer.from(await response.arrayBuffer())
+  } catch (error) {
+    throw error instanceof InstallError ? error : new InstallError('download_failed', error)
+  }
+}
+
+function unpack(bytes, destination, strip) {
+  try {
+    execFileSync('tar', ['-xzf', '-', '--no-same-owner', ...strip, '-C', destination], {
+      input: bytes
+    })
+  } catch (error) {
+    throw new InstallError('unpack_failed', error)
+  }
 }
 
 /** Only unpacks. No package manager and no install script runs. */
-async function installCandidate(name, pin, target) {
+async function unpackCandidate(name, pin, target) {
   const started = performance.now()
   rmSync(target, { recursive: true, force: true })
   mkdirSync(target, { recursive: true })
@@ -34,17 +56,15 @@ async function installCandidate(name, pin, target) {
   for (const { url, integrity, folder } of pin.archives) {
     const bytes = await download(url)
     if (!matchesIntegrity(bytes, integrity)) {
-      throw new Error(`Digest mismatch for ${new URL(url).pathname}`)
+      throw new InstallError('digest_mismatch', url)
     }
     downloadBytes += bytes.length
     const destination = join(target, folder)
     mkdirSync(destination, { recursive: true })
     const strip = url.includes('registry.npmjs.org') ? ['--strip-components=1'] : []
-    execFileSync('tar', ['-xzf', '-', '--no-same-owner', ...strip, '-C', destination], {
-      input: bytes
-    })
+    unpack(bytes, destination, strip)
   }
-  const provenance = {
+  return {
     name,
     version: pin.version,
     downloadBytes,
@@ -53,8 +73,22 @@ async function installCandidate(name, pin, target) {
     ),
     installMs: Math.round(performance.now() - started)
   }
-  writeFileSync(join(target, PROVENANCE), JSON.stringify(provenance))
-  return provenance
+}
+
+/** Keeps the reason of a failure, and nothing of what it unpacked. */
+export async function installCandidate(name, pin, candidatesFolder) {
+  const target = join(candidatesFolder, name)
+  const installed = await unpackCandidate(name, pin, target).catch((error) => {
+    if (!(error instanceof InstallError)) {
+      throw error
+    }
+    console.error(`${name}: ${error.message}`)
+    rmSync(target, { recursive: true, force: true })
+    mkdirSync(target, { recursive: true })
+    return { name, version: pin.version, reason: error.reason }
+  })
+  writeFileSync(join(target, PROVENANCE), JSON.stringify(installed))
+  return installed
 }
 
 /** What a trial may use: installed as pinned, or unavailable with the reason. Never a stand-in. */
@@ -65,9 +99,8 @@ export function readInstalledCandidate(name, candidatesFolder) {
     return { available: false, reason: 'not_installed' }
   }
   const installed = JSON.parse(readFileSync(file, 'utf8'))
-  return installed.version === pin.version
-    ? { available: true, ...installed }
-    : { available: false, reason: 'version_mismatch' }
+  const reason = installed.version === pin.version ? installed.reason : 'version_mismatch'
+  return reason ? { available: false, reason } : { available: true, ...installed }
 }
 
 export const candidateEntry = (name, candidatesFolder) =>
@@ -82,15 +115,11 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     throw new Error(`Only ${CANDIDATE_PINS.platform} is pinned`)
   }
   for (const name of ['duckdb', 'trajectdb']) {
-    try {
-      console.log(
-        JSON.stringify(
-          await installCandidate(name, CANDIDATE_PINS[name], join(resolve(folder), name))
-        )
-      )
-    } catch (error) {
-      rmSync(join(resolve(folder), name), { recursive: true, force: true })
-      console.log(JSON.stringify({ name, available: false, reason: String(error) }))
+    const installed = await installCandidate(name, CANDIDATE_PINS[name], resolve(folder))
+    console.log(JSON.stringify(installed))
+    // Other bytes than the pinned ones are a fault. A download that fails only leaves a gap.
+    if (installed.reason === 'digest_mismatch') {
+      process.exitCode = 1
     }
   }
 }
