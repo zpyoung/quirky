@@ -57,8 +57,11 @@ const DEFAULT_CHECK_TIMEOUT_SECONDS = '300'
 
 const LOCAL_HOST: RuntimeClientTarget = { kind: 'local' }
 
+/** The form doesn't show a checkpoint policy, so saving leaves it as it is. */
+type EditedKey = Exclude<keyof LoopConfig, 'checkpoints'>
+
 // a setting missing here would be read but never saved, so the type asks for every one
-const EDITED_CONFIG: Record<keyof LoopConfig, true> = {
+const EDITED_CONFIG: Record<EditedKey, true> = {
   promptSource: true,
   pacing: true,
   sessionPolicy: true,
@@ -73,7 +76,7 @@ const EDITED_CONFIG: Record<keyof LoopConfig, true> = {
   budget: true
 }
 
-function isConfigKey(key: string): key is keyof LoopConfig {
+function isConfigKey(key: string): key is EditedKey {
   return Object.hasOwn(EDITED_CONFIG, key)
 }
 
@@ -335,7 +338,7 @@ export function LoopEditForm({
       : null
   const budgetProblem =
     next.adaptive && support.budget
-      ? loopBudgetSetupProblem({ config: next, agent: loop.agent })
+      ? loopBudgetSetupProblem({ config: next, agent: loop.agent }, baseline.config)
       : null
   const replacesNewer = 'patch' in outcome && replacesNewerSetting(outcome.patch, baseline, loop)
   const goalChanged = wasAdaptive && 'patch' in outcome && Boolean(outcome.patch.adaptive)

@@ -93,7 +93,7 @@ async function readGoalSettings(
   return settings
 }
 
-function getBooleanFlag(flags: Flags, name: string): boolean | undefined {
+export function getBooleanFlag(flags: Flags, name: string): boolean | undefined {
   const value = flags.get(name)
   if (value === undefined || typeof value === 'boolean') {
     return value

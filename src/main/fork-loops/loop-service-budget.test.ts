@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import type { AdaptiveLoopConfig } from '../../shared/fork-loops/adaptive-objective'
 import type { LoopErrorCode } from '../../shared/fork-loops/loop-types'
 import { sessionReaderOf } from './loop-attempt-spending'
 import { createLoopBudgetOperations } from './loop-budget-operations'
@@ -71,6 +72,40 @@ describe('changing the limits of a loop', () => {
     Object.assign(h.runtime, { closeTerminalTab: undefined })
     await expect(
       service.edit('loop-1', { budget: { required: ['time'] } }, {}, DESKTOP)
+    ).rejects.toEqual(refusedWith('loop_config_unsupported'))
+  })
+
+  it('still renames a stored loop whose evaluator it would refuse today, and moves its cap', async () => {
+    const evaluated: AdaptiveLoopConfig = {
+      version: 1,
+      evidenceScope: 'loop',
+      objective: {
+        kind: 'complete',
+        signals: [
+          {
+            id: 'reads-well',
+            label: 'Reads well',
+            required: true,
+            runWhen: 'every-iteration',
+            probe: { kind: 'evaluator', condition: 'it reads well' }
+          }
+        ]
+      }
+    }
+    const { h, service } = createService({
+      config: adaptiveLoop({ adaptive: evaluated, caps: { maxCostUsd: 5 } }),
+      loop: { agent: 'codex' }
+    })
+    await service.edit('loop-1', { name: 'renamed' }, {}, DESKTOP)
+    await service.edit('loop-1', { caps: { maxCostUsd: 9 } }, {}, DESKTOP)
+    expect(h.row()).toMatchObject({ name: 'renamed', config: { caps: { maxCostUsd: 9 } } })
+
+    const plain = createService({
+      config: adaptiveLoop({ caps: { maxCostUsd: 5 } }),
+      loop: { agent: 'codex' }
+    })
+    await expect(
+      plain.service.edit('loop-1', { adaptive: evaluated }, {}, DESKTOP)
     ).rejects.toEqual(refusedWith('loop_config_unsupported'))
   })
 

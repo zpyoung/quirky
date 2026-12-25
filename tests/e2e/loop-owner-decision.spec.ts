@@ -84,7 +84,9 @@ test('a pending restore survives a restart once and changes nothing when decline
       await expect(card).toBeVisible({ timeout: 60_000 })
       await expect(card.getByText('Will restore 1 file')).toBeVisible()
       await expect(card.getByRole('button', { name: 'Restore files' })).toBeDisabled()
-      await expect(card.getByText("This host can't restore files for loops.")).toBeVisible()
+      await expect(
+        card.getByText('The saved files for this checkpoint are no longer available.')
+      ).toBeVisible()
       await expect(rail.getByRole('button', { name: 'Resume' })).toBeDisabled()
       await page.screenshot({
         path: testInfo.outputPath('appearance-screenshots', 'loop-decision-pending.png')

@@ -148,6 +148,8 @@ export function nextStepText(code: AdaptiveNextStepCode): string {
         'fork.loops.adaptive.next.fixMeasurement',
         "Fix the check Quirky couldn't run, then resume."
       )
+    case 'keep-files':
+      return translate('fork.loops.adaptive.next.keepFiles', 'Resume to keep the current files.')
     case 'resume':
       return translate('fork.loops.adaptive.next.resume', 'Resume when you are ready.')
     case 'measure':
@@ -263,7 +265,7 @@ export function unavailableActionText(reason: LoopUnavailableReason): string {
     case 'recovery-unsupported':
       return translate(
         'fork.loops.adaptive.unavailable.recoveryUnsupported',
-        "This host can't restore files for loops."
+        "This host can't make this change for loops."
       )
   }
 }

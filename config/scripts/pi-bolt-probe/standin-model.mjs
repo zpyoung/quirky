@@ -7,11 +7,11 @@ function sendError(response, { status, errorType = 'invalid_request_error', mess
   response.end(JSON.stringify({ type: 'error', error: { type: errorType, message } }))
 }
 
-function replyBlocks({ text, toolCalls = [] }, requestIndex) {
+function replyBlocks({ text, toolCalls = [], blocks = [] }, requestIndex) {
   const textBlocks =
     text === undefined
       ? []
-      : [{ start: { type: 'text', text: '' }, delta: { type: 'text_delta', text } }]
+      : [{ start: { type: 'text', text: '' }, deltas: [{ type: 'text_delta', text }] }]
   const toolBlocks = toolCalls.map(({ name, input, id }, callIndex) => ({
     start: {
       type: 'tool_use',
@@ -19,9 +19,9 @@ function replyBlocks({ text, toolCalls = [] }, requestIndex) {
       name,
       input: {}
     },
-    delta: { type: 'input_json_delta', partial_json: JSON.stringify(input) }
+    deltas: [{ type: 'input_json_delta', partial_json: JSON.stringify(input) }]
   }))
-  return [...textBlocks, ...toolBlocks]
+  return [...blocks, ...textBlocks, ...toolBlocks]
 }
 
 function streamReply(response, reply, { index, body }) {
@@ -40,9 +40,11 @@ function streamReply(response, reply, { index, body }) {
       usage
     }
   })
-  replyBlocks(reply, index).forEach(({ start, delta }, blockIndex) => {
+  replyBlocks(reply, index).forEach(({ start, deltas }, blockIndex) => {
     send('content_block_start', { index: blockIndex, content_block: start })
-    send('content_block_delta', { index: blockIndex, delta })
+    for (const delta of deltas) {
+      send('content_block_delta', { index: blockIndex, delta })
+    }
     send('content_block_stop', { index: blockIndex })
   })
   const stopReason = reply.stopReason ?? (reply.toolCalls?.length ? 'tool_use' : 'end_turn')
@@ -64,8 +66,8 @@ async function readBody(incoming) {
  *
  * `script(request)` may be async and receives `{ index, path, headers, body }`, where `index`
  * counts model requests from 0 and `body` is the parsed request. It returns either
- * `{ text?, toolCalls?: [{ name, input, id? }], stopReason?, usage? }`, streamed as one assistant
- * message, or `{ status, errorType?, message? }` to fail the request with that HTTP status.
+ * `{ blocks?: [{ start, deltas }], text?, toolCalls?: [{ name, input, id? }], stopReason?, usage? }`,
+ * streamed as one assistant message in that order, or `{ status, errorType?, message? }` to fail the request with that HTTP status.
  *
  * Resolves to `{ url, requests, errors, stop() }`. `requests` holds every model request in arrival
  * order, without credential headers. `errors` holds whatever `script` threw.

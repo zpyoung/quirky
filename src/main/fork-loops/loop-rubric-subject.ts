@@ -7,8 +7,7 @@ import type { LoopRubric } from '../../shared/fork-loops/loop-rubric'
 import { QUEUE_COLUMNS, toQueueItem, type LoopDatabase, type StoredLoop } from './loop-database'
 import { readObservations } from './loop-objective-records'
 import { hostCheckReports, type HostCheckReport } from './loop-rubric-artifacts'
-
-export const TREE_INPUT = 'tree:'
+import { parseWorkspaceInput } from './loop-workspace-input'
 
 /** The workspace state and the iteration that made it; null before the first. */
 export type JudgedVersion = { iteration: LoopObservation['iteration']; input: string }
@@ -18,7 +17,7 @@ type Scoped = { loop: StoredLoop; scope: string }
 
 /** The Git tree of a state, or null where nothing kept one. */
 export function treeOfInput(input: string): string | null {
-  return input.startsWith(TREE_INPUT) ? input.slice(TREE_INPUT.length) : null
+  return parseWorkspaceInput(input).tree
 }
 
 /** What the work must achieve: the rubric's own text, else the prompt or queue items in scope. */

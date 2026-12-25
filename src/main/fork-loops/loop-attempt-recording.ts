@@ -19,10 +19,16 @@ import {
 } from '../../shared/fork-loops/loop-attempt-verification'
 import type { AllocationAttempt } from '../../shared/fork-loops/loop-budget-allocation'
 import type { LoopAction } from '../../shared/fork-loops/loop-decision'
+import {
+  restoreBeforeAttempt,
+  wasRestoredSince,
+  type LoopRestoreRecords
+} from './loop-applied-restores'
 import { UNKNOWN_ORIGIN, type AttemptOrigin } from './loop-attempt-input'
 import type { LoopAttemptStore } from './loop-attempt-store'
 import type { LoopBudgetLedger } from './loop-budget-ledger'
 import type { AttemptSlot } from './loop-budget-requests'
+import type { StoredRestore } from './loop-checkpoint-store'
 import type { StoredIteration, StoredLoop } from './loop-database'
 import { isLoopFile } from './loop-iteration-evidence'
 import type { LoopStore } from './loop-store'
@@ -99,6 +105,7 @@ export class LoopAttemptRecorder {
       store: Pick<LoopStore, 'listIterations' | 'listObservations'>
       attempts: LoopAttemptStore
       ledger: Pick<LoopBudgetLedger, 'attemptCost'>
+      restores?: LoopRestoreRecords
       now(): number
     }
   ) {}
@@ -113,6 +120,7 @@ export class LoopAttemptRecorder {
     const { n, attempt, diff } = iteration
     const configBefore = this.configSeen.get(loop.id)
     this.configSeen.set(loop.id, loop.revisions.config)
+    const restored = this.restoreBefore(loop.id, { n, attempt })
     this.save({
       loopId: loop.id,
       n,
@@ -124,8 +132,8 @@ export class LoopAttemptRecorder {
       },
       input: {
         identity: origin.identity,
-        parentCheckpoint: iteration.treeBefore,
-        restored: false,
+        parentCheckpoint: restored ? `checkpoint:${restored.checkpoint}` : iteration.treeBefore,
+        restored: restored !== null,
         steered:
           this.deps.attempts.countSteerNotes(loop.id, n) > 0 ||
           (configBefore !== undefined && configBefore !== loop.revisions.config)
@@ -182,6 +190,14 @@ export class LoopAttemptRecorder {
     if (!adaptive || !last || (last.disposition !== 'unverified' && !isVerified(last))) {
       return
     }
+    // an edited goal says nothing about work done for the one before it
+    if (last.scope.objectiveRevision !== String(loop.objective?.revision ?? 1)) {
+      return
+    }
+    // what is measured now is the restored state, not what the attempt left behind
+    if (wasRestoredSince(this.deps.restores, loop.id, last.time.endedAt)) {
+      return
+    }
     const all = this.deps.store.listObservations(loop.id)
     const own = all.filter(
       ({ iteration, objectiveRevision }) =>
@@ -202,13 +218,15 @@ export class LoopAttemptRecorder {
         String(objectiveRevision) === last.scope.objectiveRevision &&
         !attempts.some(({ n, attempt }) => n === iteration?.n && attempt === iteration.attempt)
     )
+    const earlier = attempts
+      .slice(0, -1)
+      .filter((attempt) => sameScope(attempt, last.scope) && isVerified(attempt))
     const { verified, disposition } = verifyLoopAttempt({
       adaptive,
       observations,
       baseline: before.filter((observation) => observation.input === before.at(-1)?.input),
-      earlier: attempts
-        .slice(0, -1)
-        .filter((attempt) => sameScope(attempt, last.scope) && isVerified(attempt))
+      earlier,
+      ...(last.input.restored ? { startedFrom: this.restoredAttempt(loop.id, last, earlier) } : {})
     })
     this.save({
       ...last,
@@ -278,6 +296,22 @@ export class LoopAttemptRecorder {
       omitted: omitted + attempts.length - shown.length,
       findings: findLoopAttemptSignals({ attempts, droppedAttempts: omitted })
     }
+  }
+
+  private restoreBefore(loopId: string, slot: AttemptSlot): StoredRestore | null {
+    const { store, restores } = this.deps
+    return restoreBeforeAttempt(restores, loopId, store.listIterations(loopId), slot)
+  }
+
+  /** The attempt that left behind the files `slot` started from, when it is among `earlier`. */
+  private restoredAttempt(
+    loopId: string,
+    slot: AttemptSlot,
+    earlier: readonly LoopAttempt[]
+  ): LoopAttempt | null {
+    const restore = this.restoreBefore(loopId, slot)
+    const made = restore && this.deps.restores?.get(loopId, restore.checkpoint)?.iteration
+    return earlier.find(({ n, attempt }) => n === made?.n && attempt === made.attempt) ?? null
   }
 
   /** What the budget says an attempt cost, or `unpaid` when it never paid for that attempt. */

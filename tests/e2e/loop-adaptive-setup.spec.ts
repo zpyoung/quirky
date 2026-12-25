@@ -180,7 +180,7 @@ test('a folder workspace offers no checkpoint commits and explains missing recov
   await press(dialog.getByRole('radio', { name: 'Adaptive' }), 'Space')
   await press(dialog.getByRole('button', { name: 'Advanced' }), 'Enter')
   await expect(dialog.getByRole('note', { name: 'Restore files or start over' })).toContainText(
-    "This host can't restore files for loops."
+    "Not available yet. A loop you set up here won't go back to an earlier result."
   )
   await expect(dialog.getByText(/checkpoint/i)).toHaveCount(0)
   await captureThemes(page, testInfo, 'loop-adaptive-folder-setup')

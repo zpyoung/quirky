@@ -12,6 +12,7 @@ import {
   type NewLoopObservation,
   type ObjectiveExplanation
 } from '../../shared/fork-loops/adaptive-observation'
+import { LoopBudgetGateSchema } from '../../shared/fork-loops/loop-budget-gate'
 import type { LoopConfig } from '../../shared/fork-loops/loop-types'
 import { structuralValuesEqualIgnoringUndefined } from '../../shared/structural-value-equality'
 import type Database from '../sqlite/sync-database'
@@ -42,7 +43,8 @@ const DecisionRowSchema = z.object({
   seq: z.number(),
   at: z.number(),
   explanation_json: z.string(),
-  basis_json: z.string()
+  basis_json: z.string(),
+  budget_gate_json: z.string().nullable()
 })
 
 const LastRowSchema = z.object({ last: z.number().nullable() })
@@ -75,7 +77,12 @@ function toDecision(raw: unknown): LoopDecisionRecord {
     seq: row.seq,
     at: row.at,
     explanation: parseJson(ObjectiveExplanationSchema, row.explanation_json),
-    basis: parseJson(LoopDecisionBasisSchema, row.basis_json)
+    basis: {
+      ...parseJson(LoopDecisionBasisSchema, row.basis_json),
+      ...(row.budget_gate_json === null
+        ? {}
+        : { budget: parseJson(LoopBudgetGateSchema, row.budget_gate_json) })
+    }
   }
 }
 
@@ -183,17 +190,19 @@ export function appendDecision(
   loopId: string,
   decision: { at: number; explanation: ObjectiveExplanation; basis: LoopDecisionBasis }
 ): void {
+  const { budget, ...basis } = decision.basis
   const seq =
     lastOf(db, 'SELECT MAX(seq) AS last FROM objective_decisions WHERE loop_id = ?', loopId) + 1
   db.prepare(
-    `INSERT INTO objective_decisions (loop_id, seq, at, explanation_json, basis_json)
-     VALUES (?, ?, ?, ?, ?)`
+    `INSERT INTO objective_decisions (loop_id, seq, at, explanation_json, basis_json, budget_gate_json)
+     VALUES (?, ?, ?, ?, ?, ?)`
   ).run(
     loopId,
     seq,
     decision.at,
     JSON.stringify(decision.explanation),
-    JSON.stringify(decision.basis)
+    JSON.stringify(basis),
+    budget ? JSON.stringify(budget) : null
   )
   db.prepare('DELETE FROM objective_decisions WHERE loop_id = ? AND seq <= ?').run(
     loopId,

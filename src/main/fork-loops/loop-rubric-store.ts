@@ -10,7 +10,7 @@ import {
   PairwiseReasonSchema
 } from '../../shared/fork-loops/rubric-pairwise'
 import { structuralValuesEqualIgnoringUndefined } from '../../shared/structural-value-equality'
-import type { LoopDatabase } from './loop-database'
+import { writeLoopRecords, type LoopRecordsDatabase } from './loop-database-write'
 import type { CollectedRubricArtifact } from './loop-rubric-artifacts'
 import { RUBRIC_PROMPT_VERSION } from './loop-rubric-prompt'
 import { RUBRIC_ASSESSOR_MODEL, type RubricCallResult } from './loop-rubric-runner'
@@ -197,7 +197,7 @@ const CALL_COLUMNS = 'id, n, attempt, state, answers_json, usage_json'
 
 export class LoopRubricStore {
   constructor(
-    private readonly database: Pick<LoopDatabase, 'connection' | 'write'>,
+    private readonly database: LoopRecordsDatabase,
     private readonly now: () => number = Date.now,
     private readonly newId: () => string = randomUUID
   ) {}
@@ -211,7 +211,7 @@ export class LoopRubricStore {
   ): string {
     const id = this.newId()
     const request = { assessor, model: RUBRIC_ASSESSOR_MODEL, promptVersion: RUBRIC_PROMPT_VERSION }
-    this.database.write((db) =>
+    writeLoopRecords(this.database, (db) =>
       db
         .prepare(
           `INSERT INTO loop_rubric_calls (loop_id, id, judgment_id, signal_id, n, attempt, binding,
@@ -237,7 +237,8 @@ export class LoopRubricStore {
   /** Records how a started call ended; false when it was settled before. */
   settleCall(loopId: string, id: string, result: RubricCallResult): boolean {
     const { usage, ...answers } = result
-    return this.database.write(
+    return writeLoopRecords(
+      this.database,
       (db) =>
         db
           .prepare(
@@ -267,7 +268,7 @@ export class LoopRubricStore {
 
   /** Files a judgment and returns its id, or the last one's when a repeat found the same. */
   saveJudgment(key: RubricMeasurementKey, id: string, draft: RubricJudgmentDraft): string {
-    return this.database.write((db) => {
+    return writeLoopRecords(this.database, (db) => {
       const last = db
         .prepare(
           `SELECT id, n, attempt, judgment_json, created_at FROM loop_rubric_judgments

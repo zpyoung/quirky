@@ -4,7 +4,8 @@ import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { LoopCallMeter } from './loop-call-meter'
 import { UNMETERED_CALLS } from './loop-call-meter'
-import type { LoopDatabase, StoredIteration } from './loop-database'
+import type { StoredIteration } from './loop-database'
+import type { LoopRecordsDatabase } from './loop-database-write'
 import { closeHarnessDatabases, createHarness } from './loop-driver.test-support'
 import type { LoopEvaluatorCli } from './loop-evaluator'
 import { createLocalLoopFilesystem } from './loop-notes-file'
@@ -72,7 +73,7 @@ function setup(cli: LoopEvaluatorCli, options: Parameters<typeof createHarness>[
     signal: new AbortController().signal,
     ...overrides
   })
-  const open = (database: Pick<LoopDatabase, 'connection' | 'write'> = h.database) =>
+  const open = (database: LoopRecordsDatabase = h.database) =>
     createLoopRubricAssessor({ database, cli })
   return { h, args, open, assessor: open() }
 }
@@ -319,12 +320,12 @@ describe('samples', () => {
     let writes = 0
     const crashing = open({
       connection: () => h.database.connection(),
-      write: (operation) => {
+      isReadOnly: () => {
         writes += 1
         if (writes > 1) {
           throw new Error('disk full')
         }
-        return h.database.write(operation)
+        return false
       }
     })
     expect((await crashing.assess(args())).value.kind).toBe('unknown')
@@ -348,9 +349,7 @@ describe('samples', () => {
     const report = vi.fn()
     const readOnly = open({
       connection: () => h.database.connection(),
-      write: () => {
-        throw new Error('read-only')
-      }
+      isReadOnly: () => true
     })
     const meter: LoopCallMeter = {
       run: async (_call, execute) => ({

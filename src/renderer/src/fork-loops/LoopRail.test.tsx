@@ -160,6 +160,24 @@ describe('LoopRail', () => {
     expect(screen.queryByText('Passed in iteration 4')).not.toBeInTheDocument()
   })
 
+  it('drops what came of a decision once the loop has gone on past it', () => {
+    installApi()
+    const answered = makeAdaptiveLoop(completeObjective, null, {
+      tab: { tabId: 'tab-1', paneKey: PANE_KEY },
+      state: 'paused',
+      pauseReason: 'user',
+      recentIterations: [iteration({ n: 4, startedAt: 1_000 })],
+      ownerDecisions: { last: { id: 'd', kind: 'restore', state: 'declined', at: 2_000 } }
+    })
+    const kept = 'Kept the current work. Resume when you are ready.'
+    seed(answered)
+    render(<LoopRail paneKey={PANE_KEY} />)
+    expect(screen.getByText(kept)).toBeInTheDocument()
+
+    act(() => seed({ ...answered, recentIterations: [iteration({ n: 5, startedAt: 3_000 })] }))
+    expect(screen.queryByText(kept)).not.toBeInTheDocument()
+  })
+
   it("shows each iteration's result for the goal and hides a secret in the agent's question", async () => {
     const api = installApi()
     const unmet = [{ kind: 'signal' as const, id: 'check-1', status: 'failed' as const }]

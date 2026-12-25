@@ -19,7 +19,12 @@ function askedBy(config: Parameters<typeof adaptiveLoop>[0]) {
     markers: [{ kind: 'decide', text: QUESTION }]
   })
   return {
-    snapshot: loopSnapshotOf(h.row(), { store: h.store, driver: undefined }),
+    snapshot: loopSnapshotOf({
+      loop: h.row(),
+      store: h.store,
+      driver: undefined,
+      warnings: undefined
+    }),
     iteration: finishedIterationOf(row, undefined, h.row().config)
   }
 }
@@ -38,4 +43,22 @@ describe("a question in the agent's own words", () => {
     expect(snapshot.pendingQuestion?.text).toBe(QUESTION)
     expect(iteration?.markers[0]?.text).toBe(QUESTION)
   })
+})
+
+it('names every file that kept a worse result from being restored', () => {
+  const paths = Array.from({ length: 8 }, (_, index) => `src/components/settings/panel-${index}.ts`)
+  const pauseDetail = `1 iteration(s) ended worse than checkpoint 2, but nothing was restored: ${paths
+    .map((path) => `${path}: it was also changed outside the loop`)
+    .join('; ')}`
+  const h = createHarness({
+    config: adaptiveLoop(),
+    loop: { state: 'paused', pauseReason: 'checkpoint-recovery', pauseDetail }
+  })
+  const { pauseDetail: shown } = loopSnapshotOf({
+    loop: h.row(),
+    store: h.store,
+    driver: undefined,
+    warnings: undefined
+  })
+  expect(shown).toBe(pauseDetail)
 })

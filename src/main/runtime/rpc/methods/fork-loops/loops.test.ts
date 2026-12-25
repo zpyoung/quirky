@@ -1,8 +1,10 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { ADAPTIVE_LOOP_CHANNELS } from '../../../../../shared/fork-loops/adaptive-loop-api'
 import { LOOPS_CHANNELS } from '../../../../../shared/fork-loops/api'
+import { LOOP_CHECKPOINT_CHANNELS } from '../../../../../shared/fork-loops/loop-checkpoint-api'
 import {
   LOOPS_ADAPTIVE_RUNTIME_CAPABILITY,
+  LOOPS_CHECKPOINTS_RUNTIME_CAPABILITY,
   LOOPS_RUNTIME_CAPABILITY
 } from '../../../../../shared/fork-loops/capability'
 import type {
@@ -19,6 +21,7 @@ import { eraseRpcMethods, type RpcContext } from '../../core'
 import { mapRuntimeError } from '../../errors'
 import { ALL_RPC_METHODS } from '../index'
 import { ADAPTIVE_LOOPS_METHODS } from './adaptive-loops'
+import { LOOP_CHECKPOINT_METHODS } from './loop-checkpoints'
 import { LOOPS_METHODS } from './loops'
 import { bindLoopService } from './service-binding'
 
@@ -178,7 +181,41 @@ describe('loops RPC registration', () => {
     expect(LOOPS_RUNTIME_CAPABILITY).toBe('loops.v1')
     expect(RUNTIME_CAPABILITIES).toContain(LOOPS_ADAPTIVE_RUNTIME_CAPABILITY)
     expect(LOOPS_ADAPTIVE_RUNTIME_CAPABILITY).toBe('loops.adaptive.v1')
+    expect(RUNTIME_CAPABILITIES).toContain(LOOPS_CHECKPOINTS_RUNTIME_CAPABILITY)
+    expect(LOOPS_CHECKPOINTS_RUNTIME_CAPABILITY).toBe('loops.checkpoints.v1')
   })
+})
+
+describe('loop checkpoint RPC', () => {
+  const params = {
+    [LOOP_CHECKPOINT_CHANNELS.list]: { loopId: 'loop-seed' },
+    [LOOP_CHECKPOINT_CHANNELS.preview]: { loopId: 'loop-seed', checkpoint: 1 },
+    [LOOP_CHECKPOINT_CHANNELS.apply]: {
+      loopId: 'loop-seed',
+      checkpoint: 1,
+      token: 'abc',
+      paths: ['src/app.ts']
+    },
+    [LOOP_CHECKPOINT_CHANNELS.export]: { loopId: 'loop-seed', checkpoint: 1 },
+    [LOOP_CHECKPOINT_CHANNELS.keepCurrent]: { loopId: 'loop-seed' },
+    [LOOP_CHECKPOINT_CHANNELS.recordEffect]: { loopId: 'loop-seed', description: 'deployed' }
+  }
+
+  it.each(Object.entries(params))(
+    'serves %s to workspace clients and says so when the host keeps none',
+    async (name, valid) => {
+      expect(ALL_RPC_METHODS.map((registered) => registered.name)).toContain(name)
+      const method = eraseRpcMethods(LOOP_CHECKPOINT_METHODS).find(
+        (candidate) => candidate.name === name
+      )
+      expect(method?.permission).toBe('workspace')
+      expect(method?.params?.safeParse({ ...valid, force: true }).success).toBe(false)
+      const { ctx } = createHarness()
+      await expect(
+        (async () => method?.handler(method.params?.parse(valid), ctx))()
+      ).rejects.toMatchObject({ code: 'loop_checkpoint_unavailable' })
+    }
+  )
 })
 
 describe('loops RPC params', () => {

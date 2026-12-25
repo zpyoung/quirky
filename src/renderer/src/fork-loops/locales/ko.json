@@ -152,6 +152,7 @@
           "capCost": "비용 한도에 도달했습니다",
           "capIterations": "반복 한도에 도달했습니다",
           "capTime": "시간 한도에 도달했습니다",
+          "checkpointRecovery": "이전 결과가 더 좋았습니다",
           "crashed": "에이전트가 계속 충돌했습니다",
           "interruptedByRestart": "앱 재시작으로 중단되었습니다",
           "measurementUnavailable": "목표를 측정할 수 없습니다",
@@ -594,7 +595,7 @@
           "hostTooOld": "이 호스트의 Quirky 버전은 이 작업을 지원하지 않습니다. 호스트의 Quirky를 업데이트하세요.",
           "snapshotMissing": "이 체크포인트에 저장된 파일을 더 이상 사용할 수 없습니다.",
           "folderNoRecovery": "이 폴더 작업 공간에는 복원할 파일 기록이 없습니다.",
-          "recoveryUnsupported": "이 호스트는 루프의 파일을 복원할 수 없습니다."
+          "recoveryUnsupported": "이 호스트는 루프에 이 변경을 적용할 수 없습니다."
         },
         "bestEffort": {
           "targetNotMet": "최선의 결과, 목표값 미달",
@@ -616,6 +617,7 @@
           "reviewPaths": "보호된 파일을 검토한 뒤 재개하세요.",
           "fixAgent": "에이전트를 실행할 수 없는 이유를 확인한 뒤 재개하세요.",
           "fixMeasurement": "Quirky가 실행하지 못한 검사를 고친 뒤 재개하세요.",
+          "keepFiles": "재개하면 현재 파일을 유지합니다.",
           "resume": "준비되면 재개하세요.",
           "measure": "Quirky가 결과를 측정하는 중입니다.",
           "finishIteration": "에이전트가 끝나면 Quirky가 결과를 측정합니다.",
@@ -706,7 +708,8 @@
           "explorationReason": "아직 사용할 수 없습니다. 각 반복은 현재 작업에서 이어지며 한 번에 한 가지 방식을 시도합니다.",
           "agentPool": "에이전트 풀",
           "agentPoolReason": "아직 사용할 수 없습니다. 루프는 항상 선택한 에이전트를 사용합니다.",
-          "recovery": "파일 복원 또는 다시 시작"
+          "recovery": "파일 복원 또는 다시 시작",
+          "recoveryReason": "아직 사용할 수 없습니다. 여기서 설정한 루프는 이전 결과로 돌아가지 않습니다."
         },
         "suggest": {
           "setting": {

@@ -212,6 +212,18 @@ describe('comparing two versions', () => {
     expect(cli.asked).not.toContain('pairwise')
   })
 
+  it('reads the kept files of a state whose id also names the loop outputs', async () => {
+    const cli = assessorPreferring(clearest)
+    const [older, newer] = [await version(PLAIN), await version(CLEAR)]
+    const incumbent = `${older}+outputs:a`
+    const { measured } = await compare(cli, [PLAIN, CLEAR], {
+      input: `${newer}+outputs:b`,
+      compare: { incumbent: { iteration: null, input: incumbent }, baseline: incumbent }
+    })
+
+    expect(measured.value).toEqual({ kind: 'comparison', result: 'candidate' })
+  })
+
   it('asks nothing about evidence that did not change', async () => {
     const cli = assessorPreferring(clearest)
     const { measured } = await compare(cli, [PLAIN, PLAIN])

@@ -31,6 +31,10 @@ import {
 } from '../desktop-browser-bridge-protocol'
 import { RegisterDeviceKeyParamsSchema } from '../device-key-registration-contract'
 import {
+  ObjectiveRequirementProposalRequestSchema,
+  ObjectiveRequirementsRequestSchema
+} from '../fork-heimdall-objective/requirement-api'
+import {
   BlockedOperationAnswerRequestSchema,
   EmptyHeimdallRequestSchema,
   HeimdallUnsubscribeRequestSchema,
@@ -899,6 +903,14 @@ import {
   TerminalUpdateViewport
 } from './terminal-viewport-schemas-params'
 import {
+  TraceObservationEnableParams,
+  TraceObservationIngestParams,
+  TraceObservationOpenParams,
+  TraceObservationReadParams,
+  TraceObservationScopeParams,
+  TraceObservationStatusParams
+} from './trace-observation-params'
+import {
   UnsavedTextAnswerParams,
   UnsavedTextOpenFilesParams,
   UnsavedTextSubscribeParams
@@ -1517,6 +1529,8 @@ export const RPC_PARAMS_BY_METHOD = {
   'heimdall:detail': WatcherTargetSchema,
   'heimdall:fleet': EmptyHeimdallRequestSchema,
   'heimdall:objectiveDetail': WatcherTargetSchema,
+  'heimdall:objectiveRequirements': ObjectiveRequirementsRequestSchema,
+  'heimdall:proposeObjectiveRequirements': ObjectiveRequirementProposalRequestSchema,
   'heimdall:subscribe': EmptyHeimdallRequestSchema,
   'heimdall:unsubscribe': HeimdallUnsubscribeRequestSchema,
   'host.gitBash.isAvailable': null,
@@ -1952,6 +1966,13 @@ export const RPC_PARAMS_BY_METHOD = {
   'terminalDaemon.restartSevered': TerminalDaemonRestartSeveredParams,
   'terminalDaemon.setLimit': TerminalLimitUpdateParams,
   'terminalDaemon.severedStatus': null,
+  'traceObservation.enable': TraceObservationEnableParams,
+  'traceObservation.erase': TraceObservationScopeParams,
+  'traceObservation.ingest': TraceObservationIngestParams,
+  'traceObservation.open': TraceObservationOpenParams,
+  'traceObservation.read': TraceObservationReadParams,
+  'traceObservation.status': TraceObservationStatusParams,
+  'traceObservation.stop': TraceObservationScopeParams,
   'ui.get': null,
   'ui.getJiraQuickFilters': null,
   'ui.getJiraSavedFilters': null,
@@ -2020,15 +2041,21 @@ export const RPC_METHODS_WITHOUT_SHARED_PARAMS: readonly string[] = [
   'heimdall:list',
   'ledger.request',
   'ledger.ui',
+  'loops:applyRestore',
   'loops:bindTab',
+  'loops:checkpoints',
   'loops:detach',
   'loops:edit',
+  'loops:exportCheckpoint',
   'loops:get',
   'loops:iterations',
+  'loops:keepCurrent',
   'loops:list',
   'loops:openTab',
   'loops:pause',
+  'loops:previewRestore',
   'loops:queue',
+  'loops:recordEffect',
   'loops:resume',
   'loops:steer',
   'loops:stop',

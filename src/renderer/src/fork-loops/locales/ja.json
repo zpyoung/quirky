@@ -152,6 +152,7 @@
           "capCost": "コスト上限に達しました",
           "capIterations": "イテレーション上限に達しました",
           "capTime": "時間上限に達しました",
+          "checkpointRecovery": "以前の結果のほうが良好でした",
           "crashed": "Agent がクラッシュし続けました",
           "interruptedByRestart": "アプリの再起動により中断されました",
           "measurementUnavailable": "目標を測定できませんでした",
@@ -594,7 +595,7 @@
           "hostTooOld": "このホストの Quirky のバージョンはこの操作に対応していません。ホストの Quirky を更新してください。",
           "snapshotMissing": "このチェックポイントで保存したファイルは、もう利用できません。",
           "folderNoRecovery": "このフォルダーのワークスペースには、復元できるファイル履歴がありません。",
-          "recoveryUnsupported": "このホストはループのファイルを復元できません。"
+          "recoveryUnsupported": "このホストはループに対してこの変更を行えません。"
         },
         "bestEffort": {
           "targetNotMet": "ベストエフォート、目標値は未達",
@@ -616,6 +617,7 @@
           "reviewPaths": "保護されたファイルを確認してから再開してください。",
           "fixAgent": "Agent を実行できない原因を確認してから再開してください。",
           "fixMeasurement": "Quirky が実行できなかったチェックを修正してから再開してください。",
+          "keepFiles": "再開すると現在のファイルを保持します。",
           "resume": "準備ができたら再開してください。",
           "measure": "Quirky が結果を測定しています。",
           "finishIteration": "Agent が終わると、Quirky が結果を測定します。",
@@ -706,7 +708,8 @@
           "explorationReason": "まだ利用できません。各イテレーションは現在の作業を引き継ぎ、一度に 1 つの方法を試します。",
           "agentPool": "Agent プール",
           "agentPoolReason": "まだ利用できません。ループは常に選択した Agent を使います。",
-          "recovery": "ファイルの復元またはやり直し"
+          "recovery": "ファイルの復元またはやり直し",
+          "recoveryReason": "まだ利用できません。ここで設定したループは以前の結果に戻りません。"
         },
         "suggest": {
           "setting": {

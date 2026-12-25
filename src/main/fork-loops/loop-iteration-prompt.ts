@@ -70,6 +70,8 @@ export async function deliverIterationPrompt(args: {
   stopped(): boolean
   onPhase(phase: IterationPhase): void
   payment?: PromptPayment
+  /** Runs once the prompt is saved and before any of it reaches the agent. */
+  onSending?(): Promise<void>
 }): Promise<PromptDelivery> {
   const { deps, ctx, item, pane, signal } = args
   const { loop } = ctx
@@ -103,18 +105,24 @@ export async function deliverIterationPrompt(args: {
       if (loop.config.adaptive) {
         ctx.uncheckedSince = uncheckedSince(deps.store.listIterations(loop.id))
       }
+      let isWriting = false
       try {
+        await args.onSending?.()
+        isWriting = true
         await sendAgentPrompt(deps.runtime, deps.inputAttribution, pane, prompt, now, idleAt)
         return { kind: 'sent', sentAt }
       } catch (error) {
         for (const body of notes) {
           deps.store.addSteerNote(loop.id, body)
         }
-        if (!(error instanceof LoopUserInputDuringSendError)) {
+        const vetoed = error instanceof LoopUserInputDuringSendError
+        if (vetoed || !isWriting) {
+          args.payment?.notSent()
+          deps.store.updateIteration(loop.id, ctx.n, ctx.attempt, { promptSent: '' })
+        }
+        if (!vetoed) {
           return { kind: 'failed', message: errorMessage(error) }
         }
-        args.payment?.notSent()
-        deps.store.updateIteration(loop.id, ctx.n, ctx.attempt, { promptSent: '' })
       }
       if (signal.aborted || args.stopped()) {
         return { kind: 'aborted' }

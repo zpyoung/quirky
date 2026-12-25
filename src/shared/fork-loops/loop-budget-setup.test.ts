@@ -60,6 +60,17 @@ describe('loopBudgetSetupProblem', () => {
     expect(problem({ adaptive, caps: { maxCostUsd: 5 } })).toBeNull()
   })
 
+  it('names only the problems that stored settings did not have yet', () => {
+    const stored = {
+      adaptive: complete({ kind: 'evaluator', condition: 'it reads well' }),
+      caps: { maxCostUsd: 5 }
+    }
+    const edited = (config: Partial<LoopBudgetSetup['config']>) =>
+      loopBudgetSetupProblem({ config: { ...stored, ...config }, agent: 'codex' }, stored)
+    expect(edited({ caps: { maxCostUsd: 9 } })).toBeNull()
+    expect(edited({ budget: { finalChecks: { costUsd: 5 } } })).toBe('cost-reserve-too-large')
+  })
+
   it('leaves the caps of a Standard loop alone', () => {
     expect(problem({ adaptive: undefined, caps: { maxActiveMinutes: 0.1 } }, 'codex')).toBeNull()
   })

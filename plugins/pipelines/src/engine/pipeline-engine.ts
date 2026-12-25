@@ -1,10 +1,13 @@
 import type { ScopeEvent, ScopeLease, ScopeSnapshot } from '../contracts/workstreams-scope-v1'
 import type { PipelineStage } from '../domain/pipeline-schema'
-import { evaluateStageGate, type GateExecutionPorts } from '../gates/gate-evaluator'
+import type { GateExecutionPorts } from '../gates/gate-evaluator'
+import { evaluateObservedStageGate } from '../gates/observed-stage-gate'
 import { usesMemberTestCommands } from '../gates/gate-member-results'
 import { resolveMemberTestCommands } from '../gates/member-test-commands'
 import { scopeGateExecution } from '../gates/scoped-gate-execution'
 import type { DefinitionLibrary } from '../library/definition-library'
+import type { ReportedFinding } from '../replay/reported-findings'
+import type { SuppliedResource } from '../replay/run-evidence'
 import { sha256Hex } from '../store/pipelines-db'
 import type { EnabledAgentDescriptor, SkillAvailabilityLookup } from './cast-resolver'
 import type { PipelineRunRecord, StageSessionRole } from './run-state'
@@ -188,6 +191,7 @@ export class PipelineEngine {
       skillAvailability?: SkillAvailabilityLookup | null
       promptOverride?: string
       relaunchOf?: string | null
+      resources?: readonly SuppliedResource[]
     }
   ): Promise<
     { status: 'started'; sessionId: string } | { status: 'decision-filed'; decisionId: string }
@@ -199,6 +203,7 @@ export class PipelineEngine {
         runs: this.deps.runs,
         library: this.deps.library,
         scope: this.deps.scope,
+        gates: this.deps.gates,
         nowIso: () => this.nowIso()
       },
       projectKey,
@@ -218,7 +223,7 @@ export class PipelineEngine {
       bySessionId: string
       status: 'pass' | 'fail'
       reviewedHeadOid: string | null
-      findingKeys?: string[]
+      findingKeys?: readonly ReportedFinding[]
       summary?: string
       relayed?: boolean
       touchedFiles?: boolean
@@ -253,7 +258,7 @@ export class PipelineEngine {
       bySessionId: string
       status: 'pass' | 'fail'
       summary: string
-      findingKeys?: string[]
+      findingKeys?: readonly ReportedFinding[]
       memberKey?: string
     }
   ): Promise<{ recordedFor: string[]; roundEnded: boolean; decisionId: string | null }> {
@@ -375,12 +380,13 @@ export class PipelineEngine {
       round: initialStage.round
     }
 
-    const evaluation = await evaluateStageGate(
+    const { evaluation, outputs } = await evaluateObservedStageGate(
       initial,
       stage,
       initialStage,
       fetched.snapshot.members,
-      this.deps.gates
+      this.deps.gates,
+      this.deps.runs.replay.keepsContent(projectKey)
     )
 
     // #1012: Validate originating run, revision, epoch, membership, stage, attempt, and round.
@@ -420,6 +426,7 @@ export class PipelineEngine {
       run: latest,
       stage,
       evaluation,
+      outputs,
       expectedRevision: origin.runRevision,
       defaultHostId: fetched.snapshot.members[0]?.hostId ?? 'local',
       lockedTestContents: input.lockedTestContents,

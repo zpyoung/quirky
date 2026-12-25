@@ -1,3 +1,4 @@
+import { join } from 'node:path'
 import {
   LOCAL_EXECUTION_HOST_ID,
   getRepoRoutingConnectionId,
@@ -7,6 +8,8 @@ import { isFolderRepo } from '../../shared/repo-kind'
 import { getRepoIdFromWorktreeId } from '../../shared/worktree/id'
 import { agentHookServer } from '../agent-hooks/server'
 import { gitExecFileAsync } from '../git/command-runner/git-exec-file'
+import { createUnsavedTextGateway } from '../native-chat/turn-review/unsaved-text/unsaved-text-gateway'
+import { editorWorkspaceRootIn } from '../native-chat/turn-review/unsaved-text/editor-workspace-root'
 import type { Store } from '../persistence'
 import { SshHostNotServedError } from '../providers/ssh-host-not-served-error'
 import type { QuirkyRuntimeService } from '../runtime/quirky-runtime'
@@ -20,6 +23,7 @@ import { automationUsageClient } from '../usage/usage-service-protocol'
 import { createAdaptiveIterationDetails } from './adaptive-iteration-details'
 import { createInputAttribution } from './input-attribution'
 import { createIterationObserver } from './iteration-observer'
+import { createLoopCheckpointRecording } from './loop-checkpoint-recording'
 import { runLoopCheck } from './loop-check'
 import { LoopDatabase, LoopStoreError } from './loop-database'
 import { diffSnapshots, snapshotWorkingTree } from './loop-diff'
@@ -38,11 +42,13 @@ import { createLoopBudgetOperations } from './loop-budget-operations'
 import { LoopBudgetStore } from './loop-budget-store'
 import { assertNotOwnAgent } from './loop-limit-guard'
 import { createObjectiveDrafter } from './loop-objective-draft'
-import { createLoopOwnerDecisions } from './loop-owner-decisions'
+import { createLoopOwnerDecisions, proposeLoopDecision } from './loop-owner-decisions'
+import { restoreExecutor } from './loop-restore-decision'
 import { createLoopRubricAssessor, type LoopRubricAssessor } from './loop-rubric-assessor'
 import { LoopService } from './loop-service'
 import { createLoopSessionUsage } from './loop-session-usage'
 import { LoopStore } from './loop-store'
+import { createLoopWorkspaceWriters } from './loop-workspace-writers'
 import {
   createLoopSessionTotalsReader,
   readUsageLimit,
@@ -145,32 +151,67 @@ export function startLoops(
   const loopStore = new LoopStore(database)
   const inputAttribution = createInputAttribution(runtime)
   const rubricAssessor = createLoopRubricAssessor({ database })
-  const ownerDecisions = createLoopOwnerDecisions({ database })
+  const ownerDecisions = createLoopOwnerDecisions({
+    database,
+    executors: { restore: restoreExecutor(() => service.checkpoints()) }
+  })
   const ledger = new LoopBudgetLedger(database, new LoopBudgetStore(database))
+  const tools = createEvidenceTools(store, rubricAssessor)
+  const targets = (worktreeId: string): Promise<LoopTargets> =>
+    resolveLoopTargets(runtime, store, worktreeId)
+  const loopFiles = (folder: string) => (): string =>
+    join(store.getProfileStorageDirectory(), 'fork-loops', folder)
+  const workspaceRoot = (workspaceId: string): string | null =>
+    editorWorkspaceRootIn(store, workspaceId)
+  const checkpoints = createLoopCheckpointRecording({
+    database,
+    loops: loopStore,
+    tools,
+    targets,
+    artifactRoot: loopFiles('artifacts'),
+    exportRoot: loopFiles('restored'),
+    writers: createLoopWorkspaceWriters({
+      store: loopStore,
+      agentStatus: () => agentHookServer.getStatusSnapshot(),
+      workspaceRoot
+    }),
+    unsavedText: createUnsavedTextGateway({
+      runtime,
+      workspaceRoot
+    })
+  })
   const attempts = new LoopAttemptRecorder({
     store: loopStore,
     attempts: new LoopAttemptStore(database),
     ledger,
+    restores: checkpoints.store,
     now: Date.now
   })
-  const tools = createEvidenceTools(store, rubricAssessor)
-  const service = new LoopService({
+  const service: LoopService = new LoopService({
     store: loopStore,
     runtime,
     driverDeps: {
       observer: createIterationObserver({ runtime, hookSource: agentHookServer, inputAttribution }),
       inputAttribution,
       tools,
-      targets: (worktreeId) => resolveLoopTargets(runtime, store, worktreeId),
+      targets,
+      checkpoints,
+      propose: (loopId, proposal) => {
+        proposeLoopDecision({ database, store: loopStore }, loopId, proposal)
+      },
       ledger,
       attempts,
       meterFor: (round) => createLoopCallMeter(ledger, round, Date.now)
     },
-    notify: (loop, event, detail) => notifyLoop(store, loop, event, detail),
+    notify: (loop, event, detail) => {
+      const waitsForDecision = ownerDecisions.view(loop.id)?.pending !== undefined
+      notifyLoop(store, { ...loop, waitsForDecision }, event, detail)
+    },
     ownerDecisions,
     iterationDetails: createAdaptiveIterationDetails({
       store: loopStore,
-      judgments: rubricAssessor.judgments
+      judgments: rubricAssessor.judgments,
+      restores: checkpoints.store
     }),
     closeDatabase: () => database.close()
   })

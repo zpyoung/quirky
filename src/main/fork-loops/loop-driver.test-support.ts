@@ -13,6 +13,7 @@ import { LoopAttemptStore } from './loop-attempt-store'
 import { createLoopCallMeter } from './loop-budget-call-meter'
 import { LoopBudgetLedger } from './loop-budget-ledger'
 import { LoopBudgetStore } from './loop-budget-store'
+import { LoopCheckpointStore } from './loop-checkpoint-store'
 import { LoopDatabase, type LoopInsert, type StoredLoop } from './loop-database'
 import {
   LoopDriver,
@@ -246,6 +247,7 @@ export function createHarness(options: {
     store,
     attempts: new LoopAttemptStore(database),
     ledger,
+    restores: new LoopCheckpointStore(database, now),
     now
   })
   const deps: LoopDriverDeps = {

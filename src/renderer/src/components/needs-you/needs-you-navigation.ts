@@ -88,18 +88,25 @@ function openPullRequest(entry: NeedsYouEntry): boolean {
 
 const WORKSTREAMS_PLUGIN_KEY = 'quirky.workstreams'
 const WORKSTREAMS_WORKSPACE_SLOT = 'workstreams-workspace'
+const REVIEWED_RECORD_SLOT = 'record'
+
+type PluginRecord = { slotId: string; projectKey: string; resourceId: string }
 
 /**
- * Opens the Workstreams page in the active workspace, as Plugins does, on the workstream that
- * asked the question when its hold key names one; false when the page can't open.
+ * Opens a plugin's page in the active workspace, as Plugins does, on `record` when there is one;
+ * false when the page can't open.
  */
-function openWorkstreams(entry: NeedsYouEntry): boolean {
+function openPluginPage(
+  entry: NeedsYouEntry,
+  pluginKey: string,
+  record: PluginRecord | null
+): boolean {
   if (isRemoteEntry(entry)) {
     return false
   }
   const plugin = usePluginPanelsStore
     .getState()
-    .plugins.find((candidate) => candidate.pluginKey === WORKSTREAMS_PLUGIN_KEY)
+    .plugins.find((candidate) => candidate.pluginKey === pluginKey)
   const panel = plugin?.panels.find((candidate) => candidate.location === 'main')
   const store = useAppStore.getState()
   if (
@@ -113,18 +120,26 @@ function openWorkstreams(entry: NeedsYouEntry): boolean {
   }
   const tabId = ensurePluginTab(store.activeWorktreeId, panel.tabKey)
   store.setActiveView('terminal')
-  const key = parseHoldKey(entry.item.holdKey)
-  if (key?.kind === 'plugin-approval' && key.pluginKey === WORKSTREAMS_PLUGIN_KEY) {
-    navigatePluginPanel(
-      { tabId, generation: plugin.generation },
-      {
-        slotId: WORKSTREAMS_WORKSPACE_SLOT,
-        projectKey: key.projectKey,
-        resourceId: key.correlationId
-      }
-    )
+  if (record !== null) {
+    navigatePluginPanel({ tabId, generation: plugin.generation }, record)
   }
   return true
+}
+
+/** Opens Workstreams on the workstream that asked, when the item's hold key names one. */
+function openWorkstreams(entry: NeedsYouEntry): boolean {
+  const key = parseHoldKey(entry.item.holdKey)
+  return openPluginPage(
+    entry,
+    WORKSTREAMS_PLUGIN_KEY,
+    key?.kind === 'plugin-approval' && key.pluginKey === WORKSTREAMS_PLUGIN_KEY
+      ? {
+          slotId: WORKSTREAMS_WORKSPACE_SLOT,
+          projectKey: key.projectKey,
+          resourceId: key.correlationId
+        }
+      : null
+  )
 }
 
 function openPane(entry: NeedsYouEntry, worktreeId: string | null): boolean {
@@ -142,7 +157,8 @@ function openPane(entry: NeedsYouEntry, worktreeId: string | null): boolean {
 }
 
 /**
- * Takes you to where an item came from: its workstream, watcher, pane or worktree. Returns false
+ * Takes you to where an item came from: its workstream, plugin record, watcher, pane or
+ * worktree. Returns false
  * when this window cannot show it, such as a worktree that no longer exists.
  */
 export function goToNeedsYouSource(entry: NeedsYouEntry): boolean {
@@ -188,6 +204,20 @@ export function goToNeedsYouSource(entry: NeedsYouEntry): boolean {
       return false
     case 'chat-prompt':
       return openChat(entry, worktreeId)
+    case 'approval': {
+      const { review } = item
+      if (
+        review?.recordId &&
+        openPluginPage(entry, review.pluginKey, {
+          slotId: REVIEWED_RECORD_SLOT,
+          projectKey: review.projectKey,
+          resourceId: review.recordId
+        })
+      ) {
+        return true
+      }
+      break
+    }
     case 'loop-needs-you':
     case 'loop-paused':
     case 'loop-cap':
@@ -196,7 +226,6 @@ export function goToNeedsYouSource(entry: NeedsYouEntry): boolean {
     case 'finished':
     case 'reopened':
     case 'permission':
-    case 'approval':
     case 'agent-finished':
       break
   }

@@ -12,18 +12,16 @@ import type { StoredIteration, StoredLoop } from './loop-database'
 import type { LoopDriver } from './loop-driver'
 import type { LoopStore } from './loop-store'
 
-type LoopSnapshotSources = {
+/** What clients see of a loop: its stored row plus what its driver is doing right now. */
+export function loopSnapshotOf(args: {
+  loop: StoredLoop
   store: Pick<LoopStore, 'listIterations' | 'listDecisions' | 'listQueue'>
   driver: Pick<LoopDriver, 'current' | 'unverifiableSince'> | undefined
-  warnings?: string[]
+  warnings: string[] | undefined
   ownerDecisions?: LoopOwnerDecisionsView
   budget?: LoopBudgetSummary
-}
-
-export function loopSnapshotOf(
-  loop: StoredLoop,
-  { store, driver, warnings, ownerDecisions, budget }: LoopSnapshotSources
-): LoopSnapshot {
+}): LoopSnapshot {
+  const { loop, store, driver, warnings, ownerDecisions, budget } = args
   const iterations = store.listIterations(loop.id, { limit: LOOP_RECENT_ITERATIONS_LIMIT })
   const marker =
     loop.state === 'paused' &&

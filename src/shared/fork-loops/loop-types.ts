@@ -8,6 +8,7 @@ import { ObjectiveExplanationSchema } from './adaptive-observation'
 import { BUDGET_NEEDS_ADAPTIVE, LoopBudgetConfigSchema } from './loop-budget-config'
 import { LoopBudgetSummarySchema } from './loop-budget-report'
 import { LoopOwnerDecisionsSchema, LoopRevisionsSchema } from './loop-owner-decision'
+import { CHECKPOINTS_NEED_OBJECTIVE, LoopCheckpointPolicySchema } from './loop-checkpoint-policy'
 
 export const LOOP_NO_PROGRESS_ITERATIONS = 3
 export const LOOP_RECENT_ITERATIONS_LIMIT = 50
@@ -80,6 +81,8 @@ export const LoopConfigSchema = z
     resumeAtLimitReset: z.boolean(),
     /** Absent on a Standard loop. An adaptive loop takes its signals from here, so `done` is empty. */
     adaptive: AdaptiveLoopConfigSchema.optional(),
+    /** Keeps verified results to return to. Only an adaptive loop has any. */
+    checkpoints: LoopCheckpointPolicySchema.optional(),
     /** Adaptive loops only, and beside the objective so an edit of one can't drop the other. */
     budget: LoopBudgetConfigSchema.optional()
   })
@@ -112,7 +115,8 @@ export const PauseReasonSchema = z.enum([
   'unverifiable',
   'ask-before-next',
   'queue-exhausted',
-  'measurement-unavailable'
+  'measurement-unavailable',
+  'checkpoint-recovery'
 ])
 export type PauseReason = z.infer<typeof PauseReasonSchema>
 
@@ -259,7 +263,11 @@ export const LoopCreateInputSchema = z
     message: COMPETING_DONE_SIGNALS,
     path: ['config', 'done']
   })
-  .refine((input) => !input.config.budget || input.config.adaptive !== undefined, {
+  .refine(({ config }) => !config.checkpoints || config.adaptive !== undefined, {
+    message: CHECKPOINTS_NEED_OBJECTIVE,
+    path: ['config', 'checkpoints']
+  })
+  .refine(({ config }) => !config.budget || config.adaptive !== undefined, {
     message: BUDGET_NEEDS_ADAPTIVE,
     path: ['config', 'budget']
   })
@@ -273,6 +281,7 @@ export const LoopErrorCodeSchema = z.enum([
   'loop_runtime_unavailable',
   'loop_check_unsupported_host',
   'loop_evaluator_unavailable',
+  'loop_checkpoint_unavailable',
   'loop_store_read_only',
   /** The request was made against an older version of the loop. */
   'loop_changed',
@@ -412,6 +421,8 @@ export const LoopEditPatchSchema = LoopConfigSchema.partial()
     name: z.string().min(1).optional(),
     /** Null returns the loop to Standard. */
     adaptive: AdaptiveLoopConfigSchema.nullable().optional(),
+    /** Null stops taking checkpoints; the ones already kept stay restorable. */
+    checkpoints: LoopCheckpointPolicySchema.nullable().optional(),
     /** Null removes the budget. */
     budget: LoopBudgetConfigSchema.nullable().optional()
   })

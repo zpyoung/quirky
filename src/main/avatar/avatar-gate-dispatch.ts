@@ -76,6 +76,12 @@ export async function recheckAfterApproval(
   ) {
     changed.push('worktree removal review')
   }
+  if (
+    before.card.review !== undefined &&
+    JSON.stringify(after.card.verified) !== JSON.stringify(before.card.verified)
+  ) {
+    changed.push('the change you reviewed')
+  }
   for (const reason of after.reasons) {
     if (!before.reasons.includes(reason)) {
       changed.push(`new hold: ${reason}`)

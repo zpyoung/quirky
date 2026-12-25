@@ -152,6 +152,7 @@
           "capCost": "Cost cap reached",
           "capIterations": "Iteration cap reached",
           "capTime": "Time cap reached",
+          "checkpointRecovery": "An earlier result was better",
           "crashed": "The agent kept crashing",
           "interruptedByRestart": "Interrupted by an app restart",
           "measurementUnavailable": "The goal could not be measured",
@@ -594,7 +595,7 @@
           "hostTooOld": "This host's Quirky version doesn't support this action. Update Quirky on the host.",
           "snapshotMissing": "The saved files for this checkpoint are no longer available.",
           "folderNoRecovery": "This folder workspace has no file history to restore from.",
-          "recoveryUnsupported": "This host can't restore files for loops."
+          "recoveryUnsupported": "This host can't make this change for loops."
         },
         "bestEffort": {
           "targetNotMet": "Best effort, target not met",
@@ -616,6 +617,7 @@
           "reviewPaths": "Review the protected files, then resume.",
           "fixAgent": "Check why the agent can't run, then resume.",
           "fixMeasurement": "Fix the check Quirky couldn't run, then resume.",
+          "keepFiles": "Resume to keep the current files.",
           "resume": "Resume when you are ready.",
           "measure": "Quirky is measuring the result.",
           "finishIteration": "Quirky measures the result when the agent finishes.",
@@ -706,7 +708,8 @@
           "explorationReason": "Not available yet. Each iteration continues from the current work, one approach at a time.",
           "agentPool": "Agent pool",
           "agentPoolReason": "Not available yet. The loop always uses the agent you chose.",
-          "recovery": "Restore files or start over"
+          "recovery": "Restore files or start over",
+          "recoveryReason": "Not available yet. A loop you set up here won't go back to an earlier result."
         },
         "suggest": {
           "setting": {

@@ -33,13 +33,8 @@ import {
   type LoopOperationNote,
   type StoredLoopOperation
 } from './loop-budget-state'
-import {
-  LOOP_READ_COLUMNS,
-  LoopStoreError,
-  toStoredLoop,
-  type LoopDatabase,
-  type StoredLoop
-} from './loop-database'
+import { LOOP_READ_COLUMNS, LoopStoreError, toStoredLoop, type StoredLoop } from './loop-database'
+import { writeLoopRecords, type LoopRecordsDatabase } from './loop-database-write'
 
 export const REFUSALS_KEPT = 200
 /** Loops whose parsed ledger stays in memory; reading a long one again takes tens of ms. */
@@ -128,7 +123,7 @@ export class LoopBudgetStore {
   private readonly ledgers = new Map<string, StoredLedger>()
 
   constructor(
-    private readonly database: Pick<LoopDatabase, 'connection' | 'write'>,
+    private readonly database: LoopRecordsDatabase,
     private readonly now: () => number = Date.now
   ) {}
 
@@ -163,7 +158,7 @@ export class LoopBudgetStore {
    * saved to that row afterwards can't erase it.
    */
   update<T>(loopId: string, operation: (transaction: LoopBudgetTransaction) => T): T {
-    return this.database.write((db) => {
+    return writeLoopRecords(this.database, (db) => {
       const row = db.prepare(`SELECT ${LOOP_READ_COLUMNS} FROM loops WHERE id = ?`).get(loopId)
       if (!row) {
         throw new LoopStoreError('loop_not_found', `Loop ${loopId} not found`)
@@ -227,7 +222,7 @@ export class LoopBudgetStore {
   }
 
   addExternalWait(loopId: string, ms: number): void {
-    this.database.write((db) =>
+    writeLoopRecords(this.database, (db) =>
       db
         .prepare('UPDATE loops SET external_wait_ms = external_wait_ms + ? WHERE id = ?')
         .run(Math.round(ms), loopId)

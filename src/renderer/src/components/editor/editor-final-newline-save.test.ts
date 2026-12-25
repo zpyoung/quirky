@@ -6,7 +6,11 @@ import type { AppState } from '@/store'
 import { callRuntimeRpc } from '@/runtime/runtime-rpc-client'
 import { editorModelRegistry } from '@/lib/editor-model-registry'
 import { makeWorktree } from '@/store/slices/worktrees-slice-test-fixtures'
-import { requestEditorFileSave } from './editor-autosave'
+import {
+  QUIRKY_EDITOR_SAVE_AND_CLOSE_EVENT,
+  requestEditorFileSave,
+  type EditorSaveAndCloseDetail
+} from './editor-autosave'
 import { attachEditorAutosaveController } from './editor-autosave-controller'
 import { createEditorStore } from './editor-autosave-controller-test-fixture'
 import { editorTabModelUri, type EditorSaveTrigger } from './editor-save-disk-precondition'
@@ -283,6 +287,31 @@ describe('saving with Insert Final Newline', () => {
     expect(files.get(PATH)).toBe('packages: []\n')
     expect(model.getValue()).toBe('packages: []\n')
     expect(store.getState().openFiles[0]?.isDirty).toBe(false)
+  })
+
+  it('save-and-close still closes the tab when only the save changed its text', async () => {
+    const { store, fileId } = openFile({ enabled: true, draft: 'packages:[]' })
+    createModel(store, 'packages:[]')
+    store.setState({
+      settings: { ...store.getState().settings!, editorFormatOnSave: true },
+      browserTabsByWorktree: {},
+      tabsByWorktree: {},
+      activeBrowserTabIdByWorktree: {}
+    })
+    vi.mocked(callRuntimeRpc).mockResolvedValueOnce({ kind: 'formatted', text: 'packages: []' })
+    const disk = stubGuardedDisk({ [PATH]: BASELINE })
+    const onNotClosed = vi.fn()
+    const cleanup = attachEditorAutosaveController(store)
+    try {
+      const detail: EditorSaveAndCloseDetail = { fileId, onNotClosed }
+      window.dispatchEvent(new CustomEvent(QUIRKY_EDITOR_SAVE_AND_CLOSE_EVENT, { detail }))
+
+      await vi.waitFor(() => expect(store.getState().openFiles).toHaveLength(0))
+      expect(disk.files.get(PATH)).toBe('packages: []\n')
+      expect(onNotClosed).not.toHaveBeenCalled()
+    } finally {
+      cleanup()
+    }
   })
 
   it('adopts formatter output that already ends with a newline when saving a clean file', async () => {

@@ -97,6 +97,41 @@ describe('runItemAction for a loop at a cap', () => {
   })
 })
 
+describe('runItemAction for a paused loop', () => {
+  const answer = async (loop: object, mode: 'settle' | 'user') => {
+    const run = vi.fn<AvatarItemActionRunner>(async () => loop)
+    const item = inboxItem({ kind: 'loop-paused', holdKey: 'loop:loop-1:paused' })
+    const failure = await runItemAction(run, item, { optionId: 'resume' }, mode).then(
+      () => null,
+      (error: unknown) => error
+    )
+    return { failure, resumed: run.mock.calls.some(([, method]) => method === 'loops:resume') }
+  }
+  const worse = { pauseReason: 'checkpoint-recovery' }
+
+  it('leaves a question about its files to the loop, where the change can be seen', async () => {
+    const asked = { ...worse, ownerDecisions: { pending: { id: 'decision-1' } } }
+    for (const mode of ['settle', 'user'] as const) {
+      expect(await answer(asked, mode)).toMatchObject({
+        failure: { reason: 'decision-pending' },
+        resumed: false
+      })
+    }
+  })
+
+  it('accepts a worse result only when a person does', async () => {
+    expect(await answer(worse, 'settle')).toMatchObject({
+      failure: { reason: 'kind-is-yours' },
+      resumed: false
+    })
+    expect(await answer(worse, 'user')).toEqual({ failure: null, resumed: true })
+    expect(await answer({ pauseReason: 'crashed' }, 'settle')).toEqual({
+      failure: null,
+      resumed: true
+    })
+  })
+})
+
 describe('runItemAction for a watcher escalation on a host with guarded answers', () => {
   const operation = BLOCKED_OPERATION_HANDOFF_FIXTURE.afterTransfer
   const host = () =>

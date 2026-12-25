@@ -16,6 +16,7 @@ import type {
   UnmetItem
 } from './adaptive-observation'
 import { signalName } from './adaptive-signal-name'
+import type { SettledLoopDecision } from './loop-owner-decision'
 import type { IterationPhase, LoopSnapshot, PauseReason } from './loop-types'
 
 /** `unclaimed` waits for the agent to say it is done; `unknown` was never measured. */
@@ -54,6 +55,7 @@ export type AdaptiveNextStepCode =
   | 'review-paths'
   | 'fix-agent'
   | 'fix-measurement'
+  | 'keep-files'
   | 'resume'
   | 'measure'
   | 'finish-iteration'
@@ -170,16 +172,21 @@ function isInBounds(objective: LoopObjective, explanation: ObjectiveExplanation 
   )
 }
 
-/** An approved change whose end nobody saw, until the user has resumed past it. */
-function hasUnknownChange(loop: LoopSnapshot): boolean {
+/** What came of the last answered decision, until the loop has gone on past it. */
+export function currentDecisionResult(loop: LoopSnapshot): SettledLoopDecision | undefined {
   const last = loop.ownerDecisions?.last
-  return (
-    last?.state === 'unknown' &&
+  const isCurrent =
+    last !== undefined &&
     // a healthy Maintain loop resumes with samples, and may not start another iteration
     (loop.objective?.decision?.at ?? 0) <= last.at &&
     !loop.recentIterations.some(({ startedAt }) => startedAt > last.at) &&
     (loop.currentIteration?.startedAt ?? 0) <= last.at
-  )
+  return isCurrent ? last : undefined
+}
+
+/** An approved change whose end nobody saw, until the user has resumed past it. */
+function hasUnknownChange(loop: LoopSnapshot): boolean {
+  return currentDecisionResult(loop)?.state === 'unknown'
 }
 
 function statusOf(
@@ -365,6 +372,8 @@ function pausedStep({
       return 'fix-agent'
     case 'measurement-unavailable':
       return 'fix-measurement'
+    case 'checkpoint-recovery':
+      return 'keep-files'
     default:
       return 'resume'
   }

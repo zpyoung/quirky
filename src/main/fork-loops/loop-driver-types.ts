@@ -22,10 +22,12 @@ import type { LoopAttemptRecorder } from './loop-attempt-recording'
 import type { LoopBudgetLedger } from './loop-budget-ledger'
 import type { LoopCallMeter, LoopCallRound } from './loop-call-meter'
 import type { LoopCheckTarget } from './loop-check'
+import type { LoopCheckpointRecording } from './loop-checkpoint-recorder'
 import type { StoredLoop } from './loop-database'
 import type { LoopEvaluationArgs } from './loop-evaluator'
 import type { LoopWorkspaceTarget } from './loop-notes-file'
 import type { LoopNotifyEvent } from './loop-notify'
+import type { LoopDecisionProposal } from './loop-owner-decisions'
 import type { LoopRubricAssessor } from './loop-rubric-assessor'
 import type { LoopStore } from './loop-store'
 import type { LoopSessionTotals } from './loop-usage'
@@ -121,6 +123,9 @@ export type LoopDriverDeps = {
   inputAttribution: Pick<InputAttribution, 'noteLoopWrite' | 'userIdleFor'> &
     Partial<Pick<InputAttribution, 'userInputSince'>>
   tools: LoopEvidenceTools
+  checkpoints?: LoopCheckpointRecording
+  /** Asks the loop's owner about a change and pauses the loop. Without it the loop only pauses. */
+  propose?(loopId: string, proposal: LoopDecisionProposal): void
   /** Adaptive loops: pays for all work. Without it a loop only has its caps. */
   ledger?: LoopBudgetLedger
   /** Adaptive loops with a ledger: files what each attempt achieved. */

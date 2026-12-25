@@ -86,6 +86,8 @@ These contracts also have major 1. The
 
 - `avatarReadActions`, `avatarCreateActions` and `avatarStatusActions` mark subsets of
   `contributes.avatarActions`. Creations and status edits cannot also be reads.
+- `avatarPreviewActions` marks other writes in `contributes.avatarActions` whose change the
+  owner always reviews. Each entry names the read action that previews it.
 - `editorLocation` pairs `editorLocation:read` with an `openPanel` command that declares
   `"selection": "editor"`.
 - `panels.badges` needs an internal `project` panel command. `panels.dock` needs a main panel.
@@ -112,6 +114,12 @@ pipeline runs until the provider lists it. Both plugins need a grant for the pro
 `runs.changes` returns a `null` cursor at the end of the feed. Resume from the last event's cursor,
 not from that `null`. Late usage changes a run's cost without an event or a new revision, so list
 the runs again to see it. The [Evaluations plugin](../../plugins/evaluations/README.md) does both.
+
+### Reading ownership
+
+The optional [Ownership plugin](../../plugins/ownership/README.md) provides `lookup`, version 1, through
+`requests@1`. It says who owns a path, behavior or contract at one commit. The same rules apply: declare
+the route, be listed as a consumer, and keep working when the plugin isn't there.
 
 A service may opt into `prepareSafe: true` only on an automatic port. The old and
 new process can overlap. Avoid shared writers during preparation. For a fixed port,
@@ -221,7 +229,21 @@ not at all, within a size budget, and each entry of a project listed whole carri
 name and a matching input object. It uses Avatar's scoped write policy. A reload,
 disabled plugin or revoked grant invalidates the selection.
 
-The Pipelines plugin exposes `runs_apply` and `one_off_start`. Workstreams exposes
+An entry in `avatarPreviewActions`, such as
+`{ "name": "save", "summary": "Edit note", "preview": "preview_save" }`, puts the change itself
+on the approval card. Before asking, the host calls the preview read with
+`{ "action": "save", "input": { ... } }`. Return `{ ok: true, value: { title, lines, recordId } }`,
+where `lines` describe the whole change, or `{ ok: false, code, message }` to refuse it before
+the owner is asked. The host shows control and formatting characters as code points and refuses
+a preview over 24,000 characters. It reads the preview again after approval and runs nothing if
+the lines differ. Standing allow rules don't skip this review, and the write is refused with
+`review_required` when Quirky can't prepare it. Bind the write to the record's
+revision, because the record can still change between that read and the write. Choosing the
+answered card under **Recent** in Needs you opens the plugin's main panel with `slotId` set to
+`record` and `resourceId` set to `recordId`.
+
+The Pipelines plugin exposes `runs_apply` and `one_off_start`, and previews its definition
+creations, copies, edits, archives and restores. Workstreams exposes
 `workstreams_create`, which can start its coordinator with `launchOrchestrator: true`.
 Each `plugins.runAction` request is held for the owner's approval of the exact action
 and input before execution. A request whose name isn't among a plugin and project's
@@ -918,8 +940,9 @@ worth funding are in `src/shared/fork-loops/loop-budget-allocation.ts`. A Standa
 `@quirky/plugin-sdk/trajectory` is a portable event contract for what an agent run did: launches,
 model usage, tool calls, child work, edits, checks, compactions, interventions and settlements. It
 calls no host API and is bundled into your plugin, so it needs no contract, grant or minimum host.
-It collects and stores nothing. No Quirky host, desktop or phone app emits or reads these events
-yet. See the [types](../../src/packages/plugin-sdk/trajectory.d.ts).
+It collects and stores nothing. A Quirky host can store these events for its own agent sessions once
+a person turns on [Observe](../reference/trace-observation.md), but nothing in the desktop or phone
+app emits them yet. See the [types](../../src/packages/plugin-sdk/trajectory.d.ts).
 
 ### Events
 

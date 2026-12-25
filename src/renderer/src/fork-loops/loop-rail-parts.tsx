@@ -173,6 +173,8 @@ export function pauseReasonLabel(reason: PauseReason): string {
         'fork.loops.rail.pause.measurementUnavailable',
         'The goal could not be measured'
       )
+    case 'checkpoint-recovery':
+      return translate('fork.loops.rail.pause.checkpointRecovery', 'An earlier result was better')
   }
 }
 

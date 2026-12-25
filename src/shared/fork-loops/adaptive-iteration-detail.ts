@@ -65,8 +65,8 @@ export function shownPauseDetail({
   if (!config.adaptive || !pauseDetail) {
     return pauseDetail ?? undefined
   }
-  // a person has to review every path, so that list is never cut short
-  return pauseReason === 'protected-path'
+  // a person has to review every path, so a list of them is never cut short
+  return pauseReason === 'protected-path' || pauseReason === 'checkpoint-recovery'
     ? stripUnsafeDisplayCharacters(pauseDetail)
     : (redactLoopAttemptText(pauseDetail) ?? undefined)
 }

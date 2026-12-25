@@ -152,6 +152,7 @@
           "capCost": "Plafond de coût atteint",
           "capIterations": "Plafond d’itérations atteint",
           "capTime": "Plafond de temps atteint",
+          "checkpointRecovery": "Un résultat précédent était meilleur",
           "crashed": "L’agent n’a cessé de planter",
           "interruptedByRestart": "Interrompu par un redémarrage de l’app",
           "measurementUnavailable": "L’objectif n’a pas pu être mesuré",
@@ -594,7 +595,7 @@
           "hostTooOld": "La version de Quirky de cet hôte ne prend pas en charge cette action. Mettez Quirky à jour sur l’hôte.",
           "snapshotMissing": "Les fichiers enregistrés pour ce point de contrôle ne sont plus disponibles.",
           "folderNoRecovery": "Cet espace de travail de type dossier n’a pas d’historique de fichiers à restaurer.",
-          "recoveryUnsupported": "Cet hôte ne peut pas restaurer de fichiers pour les boucles."
+          "recoveryUnsupported": "Cet hôte ne peut pas effectuer cette modification pour les boucles."
         },
         "bestEffort": {
           "targetNotMet": "Meilleur résultat possible, cible non atteinte",
@@ -616,6 +617,7 @@
           "reviewPaths": "Examinez les fichiers protégés, puis reprenez.",
           "fixAgent": "Vérifiez pourquoi l’agent ne peut pas s’exécuter, puis reprenez.",
           "fixMeasurement": "Corrigez la vérification que Quirky n’a pas pu exécuter, puis reprenez.",
+          "keepFiles": "Reprenez pour garder les fichiers actuels.",
           "resume": "Reprenez quand vous êtes prêt.",
           "measure": "Quirky mesure le résultat.",
           "finishIteration": "Quirky mesure le résultat quand l’agent a terminé.",
@@ -706,7 +708,8 @@
           "explorationReason": "Pas encore disponible. Chaque itération part du travail actuel, une approche à la fois.",
           "agentPool": "Groupe d’agents",
           "agentPoolReason": "Pas encore disponible. La boucle utilise toujours l’agent que vous avez choisi.",
-          "recovery": "Restaurer des fichiers ou recommencer"
+          "recovery": "Restaurer des fichiers ou recommencer",
+          "recoveryReason": "Pas encore disponible. Une boucle configurée ici ne revient pas à un résultat précédent."
         },
         "suggest": {
           "setting": {

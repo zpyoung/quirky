@@ -16,42 +16,49 @@ export type LoopBudgetSetup = {
   agent: TuiAgent
 }
 
-export function loopBudgetSetupProblem({
-  config,
-  agent
-}: LoopBudgetSetup): LoopBudgetSetupProblem | null {
+function setupProblems({ config, agent }: LoopBudgetSetup): LoopBudgetSetupProblem[] {
   const { adaptive, budget, caps } = config
   if (!adaptive) {
-    return null
+    return []
   }
+  const problems: LoopBudgetSetupProblem[] = []
   if (budget?.required?.includes('cost')) {
-    return 'required-cost'
+    problems.push('required-cost')
   }
   const { limits, strict, finalReserve } = loopBudgetTerms(config)
   const strictTime = strict.includes('activeMs')
   if (strictTime && limits.activeMs === undefined) {
-    return 'required-time-needs-limit'
+    problems.push('required-time-needs-limit')
   }
   const { objective } = adaptive
   const evaluates =
     objective.kind === 'complete' &&
     objective.signals.some(({ probe }) => probe.kind === 'evaluator')
   if (evaluates && agent === 'codex' && caps.maxCostUsd !== undefined) {
-    return 'codex-evaluator-cost'
+    problems.push('codex-evaluator-cost')
   }
   if (limits.costMicros !== undefined && (finalReserve.costMicros ?? 0) >= limits.costMicros) {
-    return 'cost-reserve-too-large'
+    problems.push('cost-reserve-too-large')
   }
   if (limits.activeMs !== undefined) {
     const reserve = finalReserve.activeMs ?? 0
     if (reserve + (strictTime ? LOOP_INTERRUPT_GRACE_MS : 0) >= limits.activeMs) {
-      return 'time-reserve-too-large'
+      problems.push('time-reserve-too-large')
     }
     if (strictTime && reserve < finalCheckTimeMs(config)) {
-      return 'time-reserve-below-checks'
+      problems.push('time-reserve-below-checks')
     }
   }
-  return null
+  return problems
+}
+
+/** `stored` are the settings an edit starts from; a problem they already have is not the edit's. */
+export function loopBudgetSetupProblem(
+  { config, agent }: LoopBudgetSetup,
+  stored?: LoopBudgetSetup['config']
+): LoopBudgetSetupProblem | null {
+  const known = stored ? setupProblems({ config: stored, agent }) : []
+  return setupProblems({ config, agent }).find((problem) => !known.includes(problem)) ?? null
 }
 
 export const LOOP_BUDGET_SETUP_PROBLEM_TEXT: Record<LoopBudgetSetupProblem, string> = {

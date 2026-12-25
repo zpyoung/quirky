@@ -7,7 +7,8 @@ import type { LoopRubricJudgmentView } from '../../shared/fork-loops/loop-rubric
 import { rubricSetupProblem } from '../../shared/fork-loops/loop-rubric-setup'
 import type { RubricAssessment } from '../../shared/fork-loops/rubric-assessment'
 import { UNMETERED_CALLS, type LoopCallMeter } from './loop-call-meter'
-import type { LoopDatabase, StoredIteration, StoredLoop } from './loop-database'
+import type { StoredIteration, StoredLoop } from './loop-database'
+import type { LoopRecordsDatabase } from './loop-database-write'
 import type { LoopTargets } from './loop-driver-types'
 import {
   createLocalEvaluatorCli,
@@ -70,7 +71,7 @@ export type LoopRubricAssessor = {
 }
 
 type LoopRubricAssessorDeps = {
-  database: Pick<LoopDatabase, 'connection' | 'write'>
+  database: LoopRecordsDatabase
   /** Tests pass a scripted one; no test starts a model. */
   cli?: LoopEvaluatorCli
   now?(): number

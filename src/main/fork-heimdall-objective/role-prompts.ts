@@ -36,6 +36,11 @@ import type { Store } from '../persistence'
 import { buildPlannerPromptPolicySection } from './planner-prompt-policy'
 import { fitRepairPlanContext, type RepairPlanContext } from './repair-plan-context'
 import { MAX_OBJECTIVE_REPORT_BYTES } from './report-ingestion'
+import {
+  requirementMappingContract,
+  requirementPlanningSections,
+  type RequirementPlanningContext
+} from './requirement-planning-prompt'
 
 /**
  * Reserves room for the OMITTED line and section separators the repair-context fit pass appends
@@ -105,12 +110,16 @@ export type ObjectiveRolePromptInput = {
   repairContext?: RepairPlanContext
   /** Prior plan-review verdict text to react to, for either report shape. */
   planReviewFindings?: string
+  /** The approved scope a planner maps its tasks to, when the objective tracks requirements. */
+  requirementPlanning?: RequirementPlanningContext
   /** Selects the plan-critic reviewer contract in place of the normal review-the-files-on-disk mode. */
   mode?: 'plan-review'
   /** Absolute path to the plan-review input file the dispatch executor wrote beside the report path. */
   planReviewInputPath?: string
   /** Compact plan summary (task key, title, deps, territory, lint codes) inlined for mode 'plan-review'. */
   planReviewSummary?: string
+  /** Set when the input file carries approved requirements and the plan's mapping to them. */
+  planReviewChecksRequirements?: boolean
   /** Set only when the plan-review target qualifies for a delta review of a revised draft. */
   planReviewDelta?: {
     priorBlockingFindings: readonly string[]
@@ -227,6 +236,11 @@ function roleInstruction(input: ObjectiveRolePromptInput): string {
       return input.mode === 'plan-review'
         ? [
             'Review the plan before it is activated. Do not modify files. Read the input file at the given path, verify every declared assumption against the repository — read code and fixtures, or run read-only commands — and mark each verified (with evidence) or unverified. Judge task sizing, whether declared dependencies are real, whether checks are properly scoped, and the declared conflict pairs and lint findings. Return verdict approve, revise, or escalate. For an assumption the planner backed with evidence, you may trust it, but always re-verify (basis:"reverified") the ones with no evidence, any evidence you judge weak, and a spot check of the rest — at least 2 of them, or a quarter, whichever is more. If a spot check contradicts the planner\'s recorded evidence, stop trusting the hand-off: re-verify every assumption from scratch and say so in summary.',
+            ...(input.planReviewChecksRequirements
+              ? [
+                  'Under requirements in the input file, check each mapping against the requirement text it names: raise a blocking finding for a required ID the mapped tasks would not actually satisfy, and for a listed uncovered or outdated ID. A mapping shows planning coverage only.'
+                ]
+              : []),
             ...(input.planReviewDelta
               ? [
                   'This is a delta review of a revised draft. Confirm each finding under PRIOR BLOCKING FINDINGS below is resolved, and fully review every task named in the diff\'s affected set (and the assumptions those tasks depend on). You may mark an assumption basis:"carried" only at an index listed under CARRY-ELIGIBLE ASSUMPTION INDICES, and only when you accept the earlier verification as still valid.'
@@ -377,7 +391,8 @@ function roleContext(input: ObjectiveRolePromptInput): string[] {
       ...existingPlanContext(input),
       ...failureContextSection(input),
       ...planProgressSection(input),
-      ...planReviewFindingsSection(input)
+      ...planReviewFindingsSection(input),
+      ...(input.requirementPlanning ? requirementPlanningSections(input.requirementPlanning) : [])
     ]
   }
   if (input.role === 'implementer') {
@@ -453,6 +468,9 @@ function buildSections(
       : [`OWNER REQUESTED SKIP STAGE:\n${input.requestedSkipStage}`]),
     ...(input.ownerGuidance === undefined ? [] : [`OWNER GUIDANCE:\n${input.ownerGuidance}`]),
     `REPORT CONTRACT:\n${reportContract(input.role, input.plannerMode, input.mode)}`,
+    ...(input.role === 'planner' && input.requirementPlanning
+      ? [requirementMappingContract(input.requirementPlanning, input.plannerMode)]
+      : []),
     finishInstructions(input.reportPath)
   ]
 }

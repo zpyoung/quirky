@@ -89,6 +89,10 @@ export class LoopDriver {
     return this.unverifiableSinceMs
   }
 
+  isRunning(): boolean {
+    return this.running
+  }
+
   /** Starts the decide-act loop if it is not already running. */
   start(): void {
     if (this.running || this.disposed) {
@@ -183,6 +187,7 @@ export class LoopDriver {
 
   private async run(): Promise<void> {
     await Promise.resolve()
+    this.payment.verifyLastAttempt()
     while (!this.disposed) {
       const action = this.row().config.adaptive
         ? await this.payment
@@ -475,9 +480,11 @@ export class LoopDriver {
       history: () => readHistory(this.deps, this.loopId),
       stopped: () => this.disposed,
       payment: this.payment.promptPayment(ctx),
+      onSending: () => this.objective.iterationSending(ctx),
       ...this.paneWatch()
     })
     if (delivery.kind === 'refused') {
+      this.objective.promptNotSent(ctx)
       return this.payment.promptRefused(delivery.pause)
     }
     if (delivery.kind !== 'sent') {

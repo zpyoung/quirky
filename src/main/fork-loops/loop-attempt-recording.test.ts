@@ -1,7 +1,8 @@
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { attemptActionKey } from '../../packages/plugin-sdk/attempt-history'
 import { toAttemptHistory } from '../../shared/fork-loops/loop-attempt'
 import { adaptiveLoop, scriptTurns, TESTS_PASS } from './loop-budget.test-support'
+import { improve } from './loop-checkpoint.test-support'
 import { closeHarnessDatabases, createHarness, FAIL, PASS } from './loop-driver.test-support'
 
 afterEach(closeHarnessDatabases)
@@ -108,6 +109,30 @@ describe('what an adaptive loop files about its attempts', () => {
     expect(stopped.prompts).toHaveLength(3)
     expect((await run(false)).row().pauseReason).toBe('cap-iterations')
   })
+})
+
+it('verifies an attempt whose host stopped right after measuring it', async () => {
+  const score = (value: number) => ({ ...PASS, stdoutTail: `${value}\n` })
+  const options = {
+    paid: true,
+    config: adaptiveLoop({ adaptive: improve, caps: { maxIterations: 2 } }),
+    tree: () => 'same'
+  }
+  const h = createHarness({ ...options, checks: [score(100), score(70)] })
+  // the first call finds no attempt yet
+  vi.spyOn(h.attempts, 'recordVerification')
+    .mockImplementationOnce(() => undefined)
+    .mockImplementationOnce(() => {
+      throw new Error('killed')
+    })
+  await h.run()
+  expect(h.prompts).toHaveLength(1)
+
+  const next = createHarness({ ...options, database: h.database, checks: [score(90)] })
+  next.store.updateLoop('loop-1', { state: 'running', pauseReason: null, pauseDetail: null })
+  await next.run()
+  const { attempts } = next.attempts.report(next.row())
+  expect(attempts.map(({ disposition }) => disposition)).toEqual(['advanced', 'regressed'])
 })
 
 describe('what an attempt started from', () => {

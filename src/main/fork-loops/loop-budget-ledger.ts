@@ -48,7 +48,8 @@ import {
   type AttemptSlot
 } from './loop-budget-requests'
 import type { LoopCallRound, LoopCallUsage, LoopMeteredCall } from './loop-call-meter'
-import type { LoopDatabase, StoredLoop } from './loop-database'
+import type { StoredLoop } from './loop-database'
+import { writeLoopRecords, type LoopRecordsDatabase } from './loop-database-write'
 import type { ProviderSessionCost } from '../usage/provider-session-cost'
 
 export type LoopWorkRequest = AttemptSlot & {
@@ -111,14 +112,14 @@ function describeRefusal({ reason, detail }: BudgetPause): string {
  */
 export class LoopBudgetLedger {
   constructor(
-    private readonly database: Pick<LoopDatabase, 'write'>,
+    private readonly database: LoopRecordsDatabase,
     private readonly store: LoopBudgetStore,
     private readonly now: () => number = Date.now
   ) {}
 
   /** Several ledger and loop writes that must land together. */
   atomically<T>(operation: () => T): T {
-    return this.database.write(operation)
+    return writeLoopRecords(this.database, operation)
   }
 
   /** What the next decision may start, without holding anything. */
@@ -437,7 +438,7 @@ export class LoopBudgetLedger {
     readLoop: () => StoredLoop,
     apply: () => StoredLoop
   ): StoredLoop {
-    return this.database.write(() => {
+    return writeLoopRecords(this.database, () => {
       const before = readLoop()
       const after = apply()
       const wasAdaptive = before.config.adaptive !== undefined

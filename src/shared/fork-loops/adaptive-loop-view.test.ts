@@ -189,6 +189,11 @@ describe('adaptiveLoopView', () => {
     expect(nextOf()).toBe('resume')
   })
 
+  it('says that resuming keeps the files when an earlier result was better', () => {
+    const paused = { state: 'paused' as const, pauseReason: 'checkpoint-recovery' as const }
+    expect(adaptiveLoopView(complete(paused), NOW)?.next.code).toBe('keep-files')
+  })
+
   it('shows the checks of a queue as passed once every item is proven', () => {
     const queue = makeAdaptiveLoop(
       completeObjective,

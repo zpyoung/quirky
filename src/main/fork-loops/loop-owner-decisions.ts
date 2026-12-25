@@ -9,43 +9,57 @@ import {
   type PendingLoopDecision,
   type SettledLoopDecision
 } from '../../shared/fork-loops/loop-owner-decision'
+import type { PauseReason } from '../../shared/fork-loops/loop-types'
 import { stripUnsafeDisplayCharacters } from '../../shared/skill-display-text'
 import type { LoopCaller } from './loop-caller'
-import { LoopStoreError, type LoopDatabase } from './loop-database'
+import { LoopStoreError } from './loop-database'
+import { writeLoopRecords, type LoopRecordsDatabase } from './loop-database-write'
 import {
+  approveDecision,
   hasInterruptedDecisions,
   insertDecision,
-  markInterruptedDecisionsUnknown,
   moveDecision,
   readDecision,
   readLastAnsweredDecision,
   readOpenDecision,
+  settleInterruptedDecisions,
+  supersedePendingDecision,
+  type LoopRestoreOrder,
   type StoredLoopDecision
 } from './loop-owner-decision-store'
 import type { LoopStore } from './loop-store'
 
 /** What the loop service asks about proposals that wait for a person. */
 export type LoopOwnerDecisions = {
-  /** An approved change that was running when the host stopped has an unknown result. */
+  /** Ends approved changes that were running when the host stopped, from what they left behind. */
   recover(): void
   view(loopId: string): LoopOwnerDecisionsView | undefined
   /** Throws `loop_decision_required` while a proposal is pending or being applied. */
   assertMayResume(loopId: string): void
   /** Withdraws a pending proposal, in the caller's transaction when there is one. */
   supersede(loopId: string): void
+  /** Throws `loop_decision_required` while an approved change is being applied. */
+  assertNoneRunning(loopId: string): void
+  /** Declines a pending restore, for a person who accepted the files as they are elsewhere. */
+  keepCurrentFiles(loopId: string, caller: LoopCaller | undefined): void
   /** Records the answer once, against the proposal the person saw; the loop itself stays paused. */
   decide(params: LoopDecideParams, caller: LoopCaller): Promise<void>
 }
 
-/** Makes an approved change. A throw means nobody knows how far it got. */
-type LoopDecisionExecutor = (
-  loopId: string,
-  decision: PendingLoopDecision
-) => Promise<'applied' | 'failed'>
+export type LoopDecisionExecutor = {
+  /** Throws when the change can't start right now, which leaves the proposal pending. */
+  assertReady?(loopId: string): void
+  /** Makes an approved change. After a throw, what it left behind says how far it got. */
+  execute(
+    loopId: string,
+    decision: PendingLoopDecision,
+    restore: LoopRestoreOrder | null
+  ): Promise<'applied' | 'failed'>
+}
 
 export type LoopOwnerDecisionsDeps = {
-  database: Pick<LoopDatabase, 'connection' | 'write'>
-  /** None is registered until loops can restore or reset a workspace, so nothing can be approved. */
+  database: LoopRecordsDatabase
+  /** A kind without one can't be approved on this host. */
   executors?: Partial<Record<PendingLoopDecision['kind'], LoopDecisionExecutor>>
   now?(): number
 }
@@ -56,6 +70,10 @@ export type LoopDecisionProposal = Omit<
 > & {
   preview: Omit<PendingLoopDecision['preview'], 'moreFiles'>
   approvalBlocked?: Exclude<PendingLoopDecision['approvalBlocked'], 'recovery-unsupported'>
+  /** Why the loop pauses; by default it only waits for the answer. */
+  pause?: { reason: PauseReason; detail: string }
+  /** What approving does. Kept on the host: a client only ever sees the preview. */
+  restore?: LoopRestoreOrder
 }
 
 const APPROVED_STATES: ReadonlySet<StoredLoopDecision['state']> = new Set([
@@ -82,13 +100,13 @@ function hostText(value: string): string {
  */
 export function proposeLoopDecision(
   deps: {
-    database: Pick<LoopDatabase, 'write'>
+    database: LoopRecordsDatabase
     store: Pick<LoopStore, 'getLoop' | 'updateLoop'>
     now?(): number
     newId?(): string
   },
   loopId: string,
-  proposal: LoopDecisionProposal
+  { pause, restore, ...proposal }: LoopDecisionProposal
 ): PendingLoopDecision {
   const { files, keeps, cannotUndo } = proposal.preview
   const request = PendingLoopDecisionSchema.parse({
@@ -108,7 +126,7 @@ export function proposeLoopDecision(
       cannotUndo: cannotUndo.map(hostText)
     }
   })
-  return deps.database.write((db) => {
+  return writeLoopRecords(deps.database, (db) => {
     const loop = deps.store.getLoop(loopId)
     if (!loop || (loop.state !== 'running' && loop.state !== 'needs-you')) {
       throw new LoopStoreError('loop_invalid_transition', `Loop ${loopId} is not running`)
@@ -116,11 +134,11 @@ export function proposeLoopDecision(
     if (readOpenDecision(db, loopId)) {
       throw new LoopStoreError('loop_decision_required', `Loop ${loopId} already has a decision`)
     }
-    insertDecision(db, loopId, request)
+    insertDecision(db, loopId, request, restore ?? null)
     deps.store.updateLoop(loopId, {
       state: 'paused',
-      pauseReason: 'ask-before-next',
-      pauseDetail: null,
+      pauseReason: pause?.reason ?? 'ask-before-next',
+      pauseDetail: pause?.detail ?? null,
       nextIterationAt: null
     })
     return request
@@ -132,16 +150,34 @@ export function createLoopOwnerDecisions({
   executors = {},
   now = Date.now
 }: LoopOwnerDecisionsDeps): LoopOwnerDecisions {
-  const blockedApproval = (request: PendingLoopDecision): PendingLoopDecision['approvalBlocked'] =>
-    executors[request.kind] ? request.approvalBlocked : 'recovery-unsupported'
+  const blockedApproval = ({
+    request,
+    restore
+  }: StoredLoopDecision): PendingLoopDecision['approvalBlocked'] => {
+    if (!executors[request.kind]) {
+      return 'recovery-unsupported'
+    }
+    return request.kind === 'restore' && !restore ? 'snapshot-missing' : request.approvalBlocked
+  }
+
+  const assertNoneRunning = (loopId: string): void => {
+    if (readOpenDecision(database.connection(), loopId)?.state === 'approved') {
+      throw new LoopStoreError(
+        'loop_decision_required',
+        LOOP_UNAVAILABLE_ACTION_TEXT['decision-running']
+      )
+    }
+  }
 
   const settle = (loopId: string, id: string, state: SettledLoopDecision['state']): void =>
-    database.write((db) => moveDecision(db, { loopId, id, from: 'approved' }, { state, at: now() }))
+    writeLoopRecords(database, (db) =>
+      moveDecision(db, { loopId, id, from: 'approved' }, { state, at: now() })
+    )
 
   return {
     recover: () => {
       if (hasInterruptedDecisions(database.connection())) {
-        database.write((db) => markInterruptedDecisionsUnknown(db, now()))
+        writeLoopRecords(database, (db) => settleInterruptedDecisions(db, now()))
       }
     },
 
@@ -152,7 +188,7 @@ export function createLoopOwnerDecisions({
       if (!open && !last) {
         return undefined
       }
-      const blocked = open?.state === 'pending' ? blockedApproval(open.request) : undefined
+      const blocked = open?.state === 'pending' ? blockedApproval(open) : undefined
       return {
         ...(open?.state === 'pending'
           ? { pending: { ...open.request, ...(blocked ? { approvalBlocked: blocked } : {}) } }
@@ -170,29 +206,37 @@ export function createLoopOwnerDecisions({
       }
     },
 
+    assertNoneRunning,
+
     assertMayResume: (loopId) => {
-      const open = readOpenDecision(database.connection(), loopId)
-      if (open) {
+      assertNoneRunning(loopId)
+      if (readOpenDecision(database.connection(), loopId)) {
         throw new LoopStoreError(
           'loop_decision_required',
-          LOOP_UNAVAILABLE_ACTION_TEXT[
-            open.state === 'approved' ? 'decision-running' : 'decision-required'
-          ]
+          LOOP_UNAVAILABLE_ACTION_TEXT['decision-required']
         )
+      }
+    },
+
+    keepCurrentFiles: (loopId, caller) => {
+      const open = readOpenDecision(database.connection(), loopId)
+      if (open?.state === 'pending' && open.request.kind === 'restore') {
+        const target = { loopId, id: open.request.id, from: 'pending' as const }
+        const answer = { state: 'declined' as const, at: now(), answeredBy: caller?.kind }
+        writeLoopRecords(database, (db) => moveDecision(db, target, answer))
       }
     },
 
     supersede: (loopId) => {
       const open = readOpenDecision(database.connection(), loopId)
       if (open?.state === 'pending') {
-        const target = { loopId, id: open.request.id, from: 'pending' as const }
-        database.write((db) => moveDecision(db, target, { state: 'superseded', at: now() }))
+        writeLoopRecords(database, (db) => supersedePendingDecision(db, loopId, now()))
       }
     },
 
     decide: async ({ loopId, decisionId, answer }, caller) => {
       // read and answered in one transaction, so two people answering at once can't both win
-      const approved = database.write((db): PendingLoopDecision | null => {
+      const approved = writeLoopRecords(database, (db): StoredLoopDecision | null => {
         const decision = readDecision(db, loopId, decisionId)
         if (!decision) {
           throw stale()
@@ -206,32 +250,36 @@ export function createLoopOwnerDecisions({
           }
           return null
         }
-        const blocked = answer === 'approve' ? blockedApproval(request) : undefined
+        const blocked = answer === 'approve' ? blockedApproval(decision) : undefined
         if (blocked) {
           throw new LoopStoreError('loop_config_unsupported', LOOP_UNAVAILABLE_ACTION_TEXT[blocked])
         }
-        moveDecision(
-          db,
-          { loopId, id: decisionId, from: 'pending' },
-          {
-            state: answer === 'approve' ? 'approved' : 'declined',
-            at: now(),
-            answeredBy: caller.kind
-          }
-        )
-        return answer === 'approve' ? request : null
+        const target = { loopId, id: decisionId }
+        const answered = { at: now(), answeredBy: caller.kind }
+        if (answer === 'decline') {
+          moveDecision(db, { ...target, from: 'pending' }, { state: 'declined', ...answered })
+          return null
+        }
+        executors[request.kind]?.assertReady?.(loopId)
+        approveDecision(db, target, answered)
+        return decision
       })
-      const execute = approved && executors[approved.kind]
-      if (!approved || !execute) {
+      const executor = approved && executors[approved.request.kind]
+      if (!approved || !executor) {
         return
       }
-      let result: 'applied' | 'failed' | 'unknown' = 'unknown'
+      const { request, restore } = approved
+      let result: 'applied' | 'failed'
       try {
-        result = await execute(loopId, approved)
+        result = await executor.execute(loopId, request, restore)
       } catch (error) {
         console.warn('[loops] an approved change did not report its end', error)
+        writeLoopRecords(database, (db) =>
+          settleInterruptedDecisions(db, now(), { loopId, id: request.id })
+        )
+        return
       }
-      settle(loopId, approved.id, result)
+      settle(loopId, request.id, result)
     }
   }
 }

@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import { LoopAttemptSchema, type LoopAttempt } from '../../shared/fork-loops/loop-attempt'
-import type { LoopDatabase } from './loop-database'
+import { writeLoopRecords, type LoopRecordsDatabase } from './loop-database-write'
 
 const AttemptRowSchema = z.object({ attempt_json: z.string() })
 const CountRowSchema = z.object({ count: z.number() })
@@ -22,11 +22,11 @@ function readAttempt(json: string): LoopAttempt | null {
 
 /** Keeps every attempt of a loop, also after its iterations are pruned. */
 export class LoopAttemptStore {
-  constructor(private readonly database: Pick<LoopDatabase, 'connection' | 'write'>) {}
+  constructor(private readonly database: LoopRecordsDatabase) {}
 
   /** Writes the attempt, replacing an earlier record of the same one. */
   save(attempt: LoopAttempt, now: number): void {
-    this.database.write((db) =>
+    writeLoopRecords(this.database, (db) =>
       db
         .prepare(
           `INSERT INTO loop_attempts (loop_id, n, attempt, disposition, attempt_json, created_at)

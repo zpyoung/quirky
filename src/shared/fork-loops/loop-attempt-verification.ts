@@ -151,7 +151,7 @@ function dispositionOf(
   { objective }: AdaptiveLoopConfig,
   { observations, measurement }: Pick<Verified, 'observations' | 'measurement'>,
   anchor: LoopAttemptMeasurement | null,
-  earlier: LoopAttempt | null
+  startedFrom: LoopAttempt | null
 ): LoopAttemptVerification['disposition'] {
   const constraints = observations.filter(({ source }) => source === 'constraint')
   if (constraints.some(({ outcome }) => outcome === 'unknown')) {
@@ -181,25 +181,28 @@ function dispositionOf(
     return 'unverified'
   }
   const passed = passes(observations)
-  if (!earlier) {
-    // nothing to compare the first result with, so only reaching the goal counts as a gain
+  if (!startedFrom) {
+    // nothing to compare this result with, so only reaching the goal counts as a gain
     return passed === observations.length ? 'advanced' : 'unchanged'
   }
-  const before = passes(earlier.verified.observations)
+  const before = passes(startedFrom.verified.observations)
   return passed > before ? 'advanced' : passed < before ? 'regressed' : 'unchanged'
 }
 
 /**
  * What the host's own measurements say about an attempt. `earlier` are the attempts of the same
  * scope that were verified before it, and `baseline` what was measured before the first.
+ * `startedFrom` left behind the files it began with, null when none of them did.
  */
 export function verifyLoopAttempt(args: {
   adaptive: AdaptiveLoopConfig
   observations: readonly LoopObservation[]
   baseline: readonly LoopObservation[]
   earlier: readonly LoopAttempt[]
+  startedFrom?: LoopAttempt | null
 }): LoopAttemptVerification {
   const { adaptive, observations, baseline, earlier } = args
+  const { startedFrom = earlier.at(-1) ?? null } = args
   const latest = new Map(observations.map((observation) => [observation.signalId, observation]))
   const measurement = measurementOf(adaptive, observations)
   // the last gain, not the last reading, so that small steps add up
@@ -231,11 +234,6 @@ export function verifyLoopAttempt(args: {
           : null,
       failureSignature: failureSignatureOf([...latest.values()])
     },
-    disposition: dispositionOf(
-      adaptive,
-      { observations: seen, measurement },
-      anchor,
-      earlier.at(-1) ?? null
-    )
+    disposition: dispositionOf(adaptive, { observations: seen, measurement }, anchor, startedFrom)
   }
 }

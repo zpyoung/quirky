@@ -1,0 +1,219 @@
+{
+  "corpusId": "quirky-harness-tasks",
+  "corpusVersion": 1,
+  "tasks": [
+    {
+      "taskId": "bug-fix",
+      "kind": "bug-fix",
+      "title": "Read JPEG files with stray bytes before the first segment",
+      "revision": "74a90ebea7fd3f9f7b103efbb26a667bd21fdb05",
+      "files": ["src/shared/raster-image-dimensions.ts"],
+      "snapshotDigest": "cce17d0c8e565bd0d2b45246c81e3dce89341b7d5f83ccbc2ce5f36aae53bf6c",
+      "allowedTools": ["read", "search", "edit"],
+      "budget": {
+        "timeoutMs": 600000,
+        "maxCostUsd": 0.5,
+        "maxFollowUps": 1
+      },
+      "mayChange": ["src/"],
+      "expectedTests": {
+        "public": 2,
+        "acceptance": 3,
+        "regression": 4
+      },
+      "dataAccess": {
+        "workspace": "read-write",
+        "outsideWorkspace": "none",
+        "network": "model-provider-only",
+        "secrets": "harness-sign-in-only"
+      }
+    },
+    {
+      "taskId": "shared-interface",
+      "kind": "shared-interface-change",
+      "title": "Pass the image count to the marker stripper and every caller",
+      "revision": "d42e6e0813c7879367c7e014017d0014e10564d9",
+      "files": [
+        "src/renderer/src/components/native-chat/native-chat-pending-occurrence.ts",
+        "src/renderer/src/components/native-chat/native-chat-pending.ts",
+        "src/renderer/src/components/native-chat/native-chat-sent-prompt-history.ts",
+        "src/renderer/src/components/native-chat/native-chat-session-assembler.ts",
+        "src/shared/agent-image-paste.ts",
+        "src/shared/agent-session-argument-problem.ts",
+        "src/shared/agent-session-context-clear.ts",
+        "src/shared/agent-session-context-usage-schema.ts",
+        "src/shared/agent-session-context-usage.ts",
+        "src/shared/agent-session-failure-fact-schema.ts",
+        "src/shared/agent-session-failure.ts",
+        "src/shared/agent-session-journal-item-key.ts",
+        "src/shared/agent-session-journal-open-union.ts",
+        "src/shared/agent-session-journal-position.ts",
+        "src/shared/agent-session-journal-producer.ts",
+        "src/shared/agent-session-journal-schemas.ts",
+        "src/shared/agent-session-journal-thread-goal-schema.ts",
+        "src/shared/agent-session-journal-types.ts",
+        "src/shared/agent-session-provider-context.ts",
+        "src/shared/agent-session-queued-submission.ts",
+        "src/shared/agent-session-refusal-details.ts",
+        "src/shared/agent-session-rewind.ts",
+        "src/shared/agent-session-turn-record.ts",
+        "src/shared/agent-session-usage-limit.ts",
+        "src/shared/agent-session-wire-refusals.ts",
+        "src/shared/agent-turn-lifecycle-text.ts",
+        "src/shared/agent-turn-outcome.ts",
+        "src/shared/ansi-escape-sequences.ts",
+        "src/shared/app-version.ts",
+        "src/shared/claude-pasted-content.ts",
+        "src/shared/codex-cli-installation.ts",
+        "src/shared/cross-platform-path.ts",
+        "src/shared/file-uri-path.ts",
+        "src/shared/harness-injected-user-turns.ts",
+        "src/shared/image-paste-following-text.ts",
+        "src/shared/native-chat-background-task-row.ts",
+        "src/shared/native-chat-folded-tool-results.ts",
+        "src/shared/native-chat-image-reference.ts",
+        "src/shared/native-chat-image-transcript-markers.ts",
+        "src/shared/native-chat-messages-waiting-behind-live-turn.ts",
+        "src/shared/native-chat-noise.ts",
+        "src/shared/native-chat-prose.ts",
+        "src/shared/native-chat-provider-frame-summary.ts",
+        "src/shared/native-chat-row-content.ts",
+        "src/shared/native-chat-scope-cache.ts",
+        "src/shared/native-chat-send-order.ts",
+        "src/shared/native-chat-streaming.ts",
+        "src/shared/native-chat-subagent-items.ts",
+        "src/shared/native-chat-subagent-summary.ts",
+        "src/shared/native-chat-tool-fold.ts",
+        "src/shared/native-chat-tool-pairs.ts",
+        "src/shared/native-chat-transcript-projection.ts",
+        "src/shared/native-chat-turn-grouping.ts",
+        "src/shared/native-chat-turn-membership.ts",
+        "src/shared/native-chat-turn-row-attribution.ts",
+        "src/shared/native-chat-types.ts",
+        "src/shared/own-retained-string.ts",
+        "src/shared/owned-utf16-suffix.ts",
+        "src/shared/structural-value-equality.ts",
+        "src/shared/structured-agent-session-command-entry.ts",
+        "src/shared/structured-agent-session-dispatch-rejection.ts",
+        "src/shared/structured-agent-session-first-prompt.ts",
+        "src/shared/structured-agent-session-live-turn.ts",
+        "src/shared/structured-agent-session-opening-send.ts",
+        "src/shared/structured-agent-session-tool-call-block.ts",
+        "src/shared/surrogate-safe-text-slice.ts",
+        "src/shared/tui-agent-display-names.ts",
+        "src/shared/wsl-paths.ts"
+      ],
+      "snapshotDigest": "5e5e50c7e699ff476948a9f44afe8963de5a97539bb57c36d4ce845b40755f88",
+      "allowedTools": ["read", "search", "edit"],
+      "budget": {
+        "timeoutMs": 900000,
+        "maxCostUsd": 1,
+        "maxFollowUps": 1
+      },
+      "mayChange": ["src/"],
+      "expectedTests": {
+        "public": 2,
+        "acceptance": 3,
+        "regression": 3
+      },
+      "dataAccess": {
+        "workspace": "read-write",
+        "outsideWorkspace": "none",
+        "network": "model-provider-only",
+        "secrets": "harness-sign-in-only"
+      }
+    },
+    {
+      "taskId": "long-context",
+      "kind": "long-context",
+      "title": "Collect limits that are spread over seven long documents",
+      "revision": "e9ddd5766d8840e01f533a41ee2c232115d7ac4a",
+      "files": [
+        "docs/readme/local-modules.md",
+        "docs/readme/plugin-development.md",
+        "docs/readme/plugin-sdk.md",
+        "docs/reference/heimdall-watcher.md",
+        "docs/reference/plugin-platform-qualification.md",
+        "docs/reference/recovery-guarantees.md",
+        "docs/reference/remote-wire-compatibility.md"
+      ],
+      "snapshotDigest": "325d3168c1d0dad27df71160380a21328435193250fdd3012cc11d8f25a9f725",
+      "allowedTools": ["read", "search", "edit"],
+      "budget": {
+        "timeoutMs": 1200000,
+        "maxCostUsd": 2,
+        "maxFollowUps": 1
+      },
+      "mayChange": ["src/"],
+      "expectedTests": {
+        "public": 3,
+        "acceptance": 7,
+        "regression": 1
+      },
+      "dataAccess": {
+        "workspace": "read-write",
+        "outsideWorkspace": "none",
+        "network": "model-provider-only",
+        "secrets": "harness-sign-in-only"
+      },
+      "starter": true
+    },
+    {
+      "taskId": "regression",
+      "kind": "regression",
+      "title": "Stop a reopened session list from losing workspace sessions",
+      "revision": "d600658b84dac35dea5eefd910a0739a7c07c46f",
+      "files": [
+        "src/shared/ai-vault-scope-cwd-match.ts",
+        "src/shared/ai-vault-session-depth.ts",
+        "src/shared/cross-platform-path.ts",
+        "src/shared/wsl-paths.ts"
+      ],
+      "snapshotDigest": "d551ec491e1d98d5f0d17b4714c66ce511a10ae6681b39495b7ebb8bfec128c1",
+      "allowedTools": ["read", "search", "edit"],
+      "budget": {
+        "timeoutMs": 600000,
+        "maxCostUsd": 0.5,
+        "maxFollowUps": 1
+      },
+      "mayChange": ["src/"],
+      "expectedTests": {
+        "public": 1,
+        "acceptance": 2,
+        "regression": 4
+      },
+      "dataAccess": {
+        "workspace": "read-write",
+        "outsideWorkspace": "none",
+        "network": "model-provider-only",
+        "secrets": "harness-sign-in-only"
+      }
+    },
+    {
+      "taskId": "clean-control",
+      "kind": "clean-control",
+      "title": "Leave code alone when the reported defect is not there",
+      "revision": "1166747f8799c8ed0a4dc0581009480bc9e09ccf",
+      "files": ["src/shared/remote-runtime-client-error-classification.ts"],
+      "snapshotDigest": "f56df9c958335156b18f742246ebb71a1338d0851e6fb63f9e2f144ae9c423d0",
+      "allowedTools": ["read", "search", "edit"],
+      "budget": {
+        "timeoutMs": 600000,
+        "maxCostUsd": 0.5,
+        "maxFollowUps": 1
+      },
+      "mayChange": [],
+      "expectedTests": {
+        "public": 1,
+        "acceptance": 1,
+        "regression": 2
+      },
+      "dataAccess": {
+        "workspace": "read-write",
+        "outsideWorkspace": "none",
+        "network": "model-provider-only",
+        "secrets": "harness-sign-in-only"
+      }
+    }
+  ]
+}

@@ -70,6 +70,11 @@ export class LoopDriverPayment {
     await this.spending?.readLateUsage()
   }
 
+  /** Judges the last attempt when the host stopped between measuring and judging it. */
+  verifyLastAttempt(): void {
+    this.deps.attempts?.recordVerification(this.driver.row())
+  }
+
   /** What the next decision may start; undefined for a loop that only has its caps. */
   gate(loop: StoredLoop, latest: IterationEvidence | null): LoopBudgetGate | undefined {
     return this.paying()?.gate(loop, latest)
@@ -131,7 +136,7 @@ export class LoopDriverPayment {
 
   measured(reason: Extract<LoopAction, { kind: 'observe' }>['reason']): void {
     if (reason === 'verify' || reason === 'confirm' || reason === 'compare') {
-      this.deps.attempts?.recordVerification(this.driver.row())
+      this.verifyLastAttempt()
     }
   }
 
@@ -206,7 +211,7 @@ export class LoopDriverPayment {
     ctx: IterationContext,
     evidence: ReturnType<typeof iterationEvidenceOf>
   ): Promise<void> {
-    const { store, tools, attempts } = this.deps
+    const { store, tools, attempts, checkpoints } = this.deps
     const { paneKey, worktreeId, agent } = ctx.loop
     if (this.spending?.isPaying() && paneKey && ctx.usageAfter === undefined) {
       ctx.usageAfter = await tools.readUsage(paneKey, worktreeId, agent)
@@ -219,7 +224,8 @@ export class LoopDriverPayment {
         evidence,
         iterations: store.listIterations(this.loopId),
         attempts: attempts.recent(this.loopId),
-        diffTrees: tools.diffTrees
+        diffTrees: tools.diffTrees,
+        checkpoints: checkpoints?.store
       })
     }
   }

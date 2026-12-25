@@ -23,22 +23,32 @@ type LoopSetup = {
   workspaceKind: StoredLoop['workspaceKind']
 }
 
-/** Refuses settings this host can't enforce, whichever edit brought them together. */
+/**
+ * Refuses settings this host can't enforce, whichever edit brought them together. An older build may
+ * have stored some that are refused today; an edit of `stored` answers only for what it adds.
+ */
 export function assertLoopSupported(
   { agent, config, workspaceKind }: LoopSetup,
   {
     driverDeps,
     runtime
   }: {
-    driverDeps: Pick<LoopDriverDeps, 'ledger' | 'meterFor'>
+    driverDeps: Pick<LoopDriverDeps, 'ledger' | 'meterFor' | 'checkpoints'>
     runtime: Pick<LoopDriverRuntime, 'closeTerminalTab' | 'sendTerminal'>
-  }
+  },
+  stored?: LoopConfig
 ): void {
   const refuse = (message: string): never => {
     throw new LoopStoreError('loop_config_unsupported', message)
   }
   if (config.budget && !config.adaptive) {
     refuse(BUDGET_NEEDS_ADAPTIVE)
+  }
+  if (config.checkpoints && !driverDeps.checkpoints) {
+    throw new LoopStoreError(
+      'loop_checkpoint_unavailable',
+      'This host does not keep loop checkpoints'
+    )
   }
   const problem = rubricSetupProblem({
     config,
@@ -49,7 +59,7 @@ export function assertLoopSupported(
   if (problem) {
     refuse(RUBRIC_SETUP_PROBLEM_TEXT[problem])
   }
-  const budgetProblem = driverDeps.ledger && loopBudgetSetupProblem({ config, agent })
+  const budgetProblem = driverDeps.ledger && loopBudgetSetupProblem({ config, agent }, stored)
   if (budgetProblem) {
     refuse(LOOP_BUDGET_SETUP_PROBLEM_TEXT[budgetProblem])
   }

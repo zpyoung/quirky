@@ -8,6 +8,7 @@ import { adaptiveIterationResult } from '../../../shared/fork-loops/adaptive-ite
 import {
   ADAPTIVE_TREND_LIMIT,
   adaptiveLoopView,
+  currentDecisionResult,
   hasUnknownGoal
 } from '../../../shared/fork-loops/adaptive-loop-view'
 import {
@@ -137,7 +138,8 @@ function LoopRailPanel({
         )
       )
     )
-  const { pending, last } = loop.ownerDecisions ?? {}
+  const pending = loop.ownerDecisions?.pending
+  const last = currentDecisionResult(loop)
   const decision = pending ? (
     <LoopDecisionCard
       key={pending.id}

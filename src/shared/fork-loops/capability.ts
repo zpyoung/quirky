@@ -9,3 +9,5 @@ export const LOOPS_RUBRIC_RUNTIME_CAPABILITY = 'loops.rubric.v1' as const
 /** Answers `loops:decide`, sends `revisions` and accepts `expectedRevision` on resume and edit. */
 export const LOOPS_DECISIONS_RUNTIME_CAPABILITY = 'loops.decisions.v1' as const
 export const LOOPS_OBJECTIVE_DRAFT_RUNTIME_CAPABILITY = 'loops.objective-draft.v1' as const
+/** The host keeps checkpoints and serves `LOOP_CHECKPOINT_CHANNELS`; older hosts reject both. */
+export const LOOPS_CHECKPOINTS_RUNTIME_CAPABILITY = 'loops.checkpoints.v1' as const

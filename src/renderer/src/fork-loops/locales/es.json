@@ -152,6 +152,7 @@
           "capCost": "Se alcanzó el límite de coste",
           "capIterations": "Se alcanzó el límite de iteraciones",
           "capTime": "Se alcanzó el límite de tiempo",
+          "checkpointRecovery": "Un resultado anterior fue mejor",
           "crashed": "El agente siguió fallando",
           "interruptedByRestart": "Interrumpido por un reinicio de la app",
           "measurementUnavailable": "No se pudo medir el objetivo",
@@ -594,7 +595,7 @@
           "hostTooOld": "La versión de Quirky de este host no admite esta acción. Actualiza Quirky en el host.",
           "snapshotMissing": "Los archivos guardados de este punto de control ya no están disponibles.",
           "folderNoRecovery": "Este espacio de trabajo de carpeta no tiene un historial de archivos desde el que restaurar.",
-          "recoveryUnsupported": "Este host no puede restaurar archivos para los bucles."
+          "recoveryUnsupported": "Este host no puede hacer este cambio en los bucles."
         },
         "bestEffort": {
           "targetNotMet": "Mejor resultado posible, meta no alcanzada",
@@ -616,6 +617,7 @@
           "reviewPaths": "Revisa los archivos protegidos y luego reanuda.",
           "fixAgent": "Averigua por qué no se puede ejecutar el agente y luego reanuda.",
           "fixMeasurement": "Corrige la comprobación que Quirky no pudo ejecutar y luego reanuda.",
+          "keepFiles": "Reanuda para conservar los archivos actuales.",
           "resume": "Reanuda cuando quieras.",
           "measure": "Quirky está midiendo el resultado.",
           "finishIteration": "Quirky mide el resultado cuando el agente termina.",
@@ -706,7 +708,8 @@
           "explorationReason": "Aún no disponible. Cada iteración continúa a partir del trabajo actual, con un enfoque a la vez.",
           "agentPool": "Grupo de agentes",
           "agentPoolReason": "Aún no disponible. El bucle siempre usa el agente que elegiste.",
-          "recovery": "Restaurar archivos o empezar de nuevo"
+          "recovery": "Restaurar archivos o empezar de nuevo",
+          "recoveryReason": "Aún no disponible. Un bucle configurado aquí no vuelve a un resultado anterior."
         },
         "suggest": {
           "setting": {

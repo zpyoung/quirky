@@ -8,6 +8,7 @@ import { buildResultSummary } from '../../shared/fork-ask-question-tool/ask-answ
 import { validateAskSpec } from '../../shared/fork-ask-question-tool/ask-question-schema'
 import { ApprovalScopeSchema } from '../../shared/fork-heimdall/ledger-types'
 import { answerWaitingEscalation } from './avatar-escalation-answer'
+import { assertMayResumeLoop } from './avatar-loop-resume-check'
 import { WATCHER_DISMISS_OPTION } from './avatar-offer-inputs'
 import {
   AvatarItemActionError,
@@ -431,6 +432,7 @@ async function loopAction(
   if (item.kind === 'loop-cap') {
     return extendLoop(run, item, key.loopId, answer, mode)
   }
+  await assertMayResumeLoop(run, item.hostId, key.loopId, mode)
   await run(item.hostId, 'loops:resume', { loopId: key.loopId })
   return ['loops:resume']
 }

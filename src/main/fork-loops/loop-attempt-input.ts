@@ -1,6 +1,7 @@
 import type { LoopAttempt } from '../../shared/fork-loops/loop-attempt'
 import type { LoopRubricArtifact } from '../../shared/fork-loops/loop-rubric'
 import type { LoopConfig } from '../../shared/fork-loops/loop-types'
+import { restoreBeforeAttempt, sentBefore, type LoopRestoreRecords } from './loop-applied-restores'
 import type { StoredIteration } from './loop-database'
 import type { IterationContext, LoopEvidenceTools } from './loop-driver-types'
 import {
@@ -28,13 +29,11 @@ async function identityOf(args: {
   iterations: readonly StoredIteration[]
   attempts: readonly LoopAttempt[]
   diffTrees: LoopEvidenceTools['diffTrees']
+  checkpoints?: LoopRestoreRecords
 }): Promise<string | null> {
-  const { ctx, iterations, attempts } = args
+  const { ctx, iterations, attempts, checkpoints } = args
   const { before, targets } = ctx
-  const earlier = iterations.filter(
-    ({ n, attempt, promptSent }) =>
-      promptSent !== '' && (n < ctx.n || (n === ctx.n && attempt < ctx.attempt))
-  )
+  const earlier = sentBefore(iterations, ctx)
   const first = earlier.at(0)
   if (!before || !targets) {
     return null
@@ -42,8 +41,14 @@ async function identityOf(args: {
   if (!first) {
     return treeInput(before.treeId)
   }
-  const measured = earlier.findLast(({ treeAfter }) => treeAfter !== null)
-  const leftAt = measured?.treeAfter ?? first.treeBefore
+  const restore = restoreBeforeAttempt(checkpoints, ctx.loop.id, iterations, ctx)
+  const restored = restore && checkpoints?.get(ctx.loop.id, restore.checkpoint)
+  const measured = restored
+    ? earlier.find(
+        ({ n, attempt }) => n === restored.iteration?.n && attempt === restored.iteration.attempt
+      )
+    : earlier.findLast(({ treeAfter }) => treeAfter !== null)
+  const leftAt = restored ? (restored.tree?.id ?? null) : (measured?.treeAfter ?? first.treeBefore)
   const identity = measured
     ? attempts.find(({ n, attempt }) => n === measured.n && attempt === measured.attempt)?.input
         .identity
@@ -57,7 +62,7 @@ async function identityOf(args: {
       return null
     }
     if (diff.files.some((file) => !isLoopFile(file))) {
-      return earlier.at(-1) === measured ? treeInput(before.treeId) : null
+      return restored || earlier.at(-1) === measured ? treeInput(before.treeId) : null
     }
   }
   return identity ?? treeInput(before.treeId)
@@ -113,6 +118,7 @@ export async function readAttemptOrigin(args: {
   iterations: readonly StoredIteration[]
   attempts: readonly LoopAttempt[]
   diffTrees: LoopEvidenceTools['diffTrees']
+  checkpoints?: LoopRestoreRecords
 }): Promise<AttemptOrigin> {
   const { ctx, config, evidence } = args
   return {

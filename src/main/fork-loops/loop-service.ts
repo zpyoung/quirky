@@ -1,21 +1,22 @@
 import { randomUUID } from 'node:crypto'
 import type { AdaptiveIterationDetail } from '../../shared/fork-loops/adaptive-iteration-detail'
 import type { IterationDetail } from '../../shared/fork-loops/api'
-import {
-  LoopConfigSchema,
-  type LoopConfig,
-  type LoopCreateInput,
-  type LoopEditPatch,
-  type LoopErrorCode,
-  type LoopSnapshot,
-  type QueueOp
+import type {
+  LoopConfig,
+  LoopCreateInput,
+  LoopEditPatch,
+  LoopErrorCode,
+  LoopSnapshot,
+  QueueOp
 } from '../../shared/fork-loops/loop-types'
 import type { RuntimeTerminalFocus } from '../../shared/runtime-terminal-contracts'
 import { withoutAssessorWords } from './adaptive-iteration-details'
 import { relaunchAgentInNewTab, requireLaunchedTabIdentity } from './agent-session-relaunch'
+import { LoopCheckpointControls } from './loop-checkpoint-controls'
 import { LoopStoreError, type LoopPatch, type StoredLoop } from './loop-database'
 import { resolvePane } from './loop-agent-session'
 import { LoopDriver, type LoopDriverDeps, type LoopDriverRuntime } from './loop-driver'
+import { editedLoopConfig, withAddedIterations } from './loop-config-edit'
 import { assertLoopJudgeable, assertLoopSupported } from './loop-config-support'
 import { ensureLoopNotesFile } from './loop-notes-file'
 import { loopBudgetSummary } from './loop-budget-accounting'
@@ -83,7 +84,29 @@ export class LoopService {
   private started = false
   private readonly pruned = new Set<string>()
 
-  constructor(private readonly deps: LoopServiceDeps) {}
+  private readonly checkpointControls: LoopCheckpointControls | null
+
+  constructor(private readonly deps: LoopServiceDeps) {
+    const { store, driverDeps } = deps
+    this.checkpointControls = driverDeps.checkpoints
+      ? new LoopCheckpointControls({
+          loops: store,
+          recording: driverDeps.checkpoints,
+          runtime: deps.runtime,
+          decisions: deps.ownerDecisions,
+          isDriving: (loopId) => this.drivers.get(loopId)?.isRunning() ?? false,
+          publish: (loopId) => void this.publish(loopId)
+        })
+      : null
+  }
+
+  checkpoints(): LoopCheckpointControls {
+    this.start()
+    return (
+      this.checkpointControls ??
+      fail('loop_checkpoint_unavailable', 'This host does not keep loop checkpoints')
+    )
+  }
 
   /** Idempotent. Never resumes anything: interrupted loops come back paused. */
   start(): void {
@@ -108,6 +131,7 @@ export class LoopService {
       })
       this.publish(loop.id)
     }
+    this.checkpointControls?.start()
   }
 
   onChange(listener: LoopListener): () => void {
@@ -230,6 +254,9 @@ export class LoopService {
     opts: { addIterations?: number; expectedRevision?: number } = {},
     caller?: LoopCaller
   ): Promise<LoopSnapshot> {
+    if (this.getOrThrow(loopId).state === 'paused' && this.checkpointControls?.mustSettle(loopId)) {
+      await this.checkpointControls.readyToRun(loopId)
+    }
     const loop = this.getOrThrow(loopId)
     if (loop.state !== 'paused') {
       fail('loop_invalid_transition', `Loop ${loopId} is ${loop.state}, not paused`)
@@ -242,12 +269,11 @@ export class LoopService {
       patch.reviewedHitsThrough =
         this.deps.store.listIterations(loopId, { limit: 1 }).at(-1)?.n ?? loop.reviewedHitsThrough
     }
+    if (loop.pauseReason === 'checkpoint-recovery') {
+      patch.exploredThrough = this.checkpointControls?.exploredThrough(loopId)
+    }
     if (opts.addIterations) {
-      const base = Math.max(loop.config.caps.maxIterations ?? 0, loop.iterationsCompleted)
-      patch.config = {
-        ...loop.config,
-        caps: { ...loop.config.caps, maxIterations: base + opts.addIterations }
-      }
+      patch.config = withAddedIterations(loop, opts.addIterations)
       this.assertMayEdit(loop, patch.config, caller, { addsIterations: true, isEdit: false })
     }
     // nothing drives a paused loop, so whatever it still holds was left by a failure
@@ -295,24 +321,13 @@ export class LoopService {
   ): Promise<LoopSnapshot> {
     const loop = this.getOpenOrThrow(loopId)
     assertExpectedRevision(loop.revisions.config, opts.expectedRevision)
-    const {
-      name,
-      adaptive = loop.config.adaptive,
-      budget = adaptive ? loop.config.budget : undefined,
-      ...configPatch
-    } = patch
-    const config = LoopConfigSchema.parse({
-      ...loop.config,
-      ...configPatch,
-      adaptive: adaptive ?? undefined,
-      budget: budget ?? undefined
-    })
-    assertLoopSupported({ ...loop, config }, this.deps)
-    if (configPatch.done || patch.adaptive) {
+    const config = editedLoopConfig(loop.config, patch)
+    assertLoopSupported({ ...loop, config }, this.deps, loop.config)
+    if (patch.done || patch.adaptive) {
       assertLoopJudgeable({ ...loop, config }, this.deps.isEvaluatorAvailable)
     }
     this.assertMayEdit(loop, config, caller, { isEdit: true })
-    this.applyToLoop(loopId, { config, ...(name ? { name } : {}) }, caller, ({ revisions }) => {
+    this.applyToLoop(loopId, { config, name: patch.name || loop.name }, caller, ({ revisions }) => {
       if (revisions.config !== loop.revisions.config) {
         this.deps.ownerDecisions?.supersede(loopId)
       }
@@ -534,10 +549,11 @@ export class LoopService {
   private snapshot(loop: StoredLoop, warnings?: string[]): LoopSnapshot {
     const ownerDecisions = this.deps.ownerDecisions?.view(loop.id)
     const budget = this.budgetOf(loop)
-    return loopSnapshotOf(loop, {
+    return loopSnapshotOf({
+      loop,
       store: this.deps.store,
       driver: this.drivers.get(loop.id),
-      ...(warnings ? { warnings } : {}),
+      warnings,
       ...(ownerDecisions ? { ownerDecisions } : {}),
       ...(budget ? { budget } : {})
     })

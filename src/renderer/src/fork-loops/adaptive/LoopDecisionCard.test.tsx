@@ -53,7 +53,7 @@ describe('LoopDecisionCard', () => {
     const onAnswer = renderCard({ available: false, reason: 'recovery-unsupported' })
     expect(button('Restore files')).toBeDisabled()
     expect(button('Restore files')).toHaveAccessibleDescription(
-      "This host can't restore files for loops."
+      "This host can't make this change for loops."
     )
     fireEvent.click(button('Keep current work'))
     expect(onAnswer.mock.calls).toEqual([['decline']])

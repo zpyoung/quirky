@@ -35,7 +35,7 @@ export const LOOP_UNAVAILABLE_ACTION_TEXT: Record<LoopUnavailableReason, string>
     "This host's Quirky version doesn't support this action. Update Quirky on the host.",
   'snapshot-missing': 'The saved files for this checkpoint are no longer available.',
   'folder-no-recovery': 'This folder workspace has no file history to restore from.',
-  'recovery-unsupported': "This host can't restore files for loops."
+  'recovery-unsupported': "This host can't make this change for loops."
 }
 
 export type LoopActionAvailability =

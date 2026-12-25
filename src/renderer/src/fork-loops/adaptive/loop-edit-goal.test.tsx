@@ -100,6 +100,22 @@ describe('editing the goal of a loop', () => {
     })
   })
 
+  it('still renames a stored loop whose evaluator a new goal could not have', () => {
+    const [check] = completeObjective.signals
+    const probe = { kind: 'evaluator' as const, condition: 'it reads well' }
+    const onSave = renderForm(
+      makeAdaptiveLoop(
+        { ...completeObjective, signals: [{ ...check, probe }] },
+        null,
+        { agent: 'codex' },
+        { config: { caps: { maxCostUsd: 5 } } }
+      )
+    )
+    fireEvent.change(screen.getByLabelText('Name'), { target: { value: 'Renamed' } })
+    save()
+    expect(onSave.mock.calls[0]?.[0]).toEqual({ name: 'Renamed' })
+  })
+
   it('removes the goal and its budget but not the limits when the loop returns to Standard', () => {
     const onSave = renderForm(
       makeAdaptiveLoop(improveObjective, null, {}, { config: goalWithMore })

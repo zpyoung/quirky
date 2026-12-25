@@ -125,10 +125,13 @@ docs/**
 !docs/reference/
 !docs/reference/cross-platform-support.md
 !docs/reference/git-workflow.md
+!docs/reference/harness-benchmark.md
 !docs/reference/ownership-lookup.md
+!docs/reference/pi-durable-decision.md
 !docs/reference/plugin-platform-qualification.md
 !docs/reference/recovery-guarantees.md
 !docs/reference/test-antipatterns.md
+!docs/reference/trace-observation.md
 !docs/audits/
 !docs/audits/crashpad-read-limit/
 !docs/audits/crashpad-read-limit/source-hashes.json

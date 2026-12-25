@@ -10,8 +10,8 @@ import { LoopDatabase } from './loop-database'
 import {
   createLoopOwnerDecisions,
   proposeLoopDecision,
-  type LoopDecisionProposal,
-  type LoopOwnerDecisionsDeps
+  type LoopDecisionExecutor,
+  type LoopDecisionProposal
 } from './loop-owner-decisions'
 import { LoopService } from './loop-service'
 import { LoopStore } from './loop-store'
@@ -25,7 +25,22 @@ const PROPOSAL: LoopDecisionProposal = {
   title: pendingRestore.title,
   reason: pendingRestore.reason,
   evidenceIteration: null,
-  preview: { files: pendingRestore.preview.files, keeps: [], cannotUndo: [] }
+  preview: { files: pendingRestore.preview.files, keeps: [], cannotUndo: [] },
+  restore: {
+    reference: {
+      version: 1,
+      loopId: LOOP,
+      checkpoint: 1,
+      objectiveRevision: 1,
+      scope: 'loop',
+      attempt: null,
+      input: null,
+      outputs: null,
+      epoch: 0
+    },
+    token: 'token-1',
+    paths: ['src/parser.ts']
+  }
 }
 const answer = (reply: 'approve' | 'decline') => ({
   loopId: LOOP,
@@ -38,8 +53,18 @@ let store: LoopStore
 let clock: number
 
 /** A second call over the same database is what a restarted host sees. */
-function openHost(executors: LoopOwnerDecisionsDeps['executors'] = {}) {
-  const ownerDecisions = createLoopOwnerDecisions({ database, executors, now: () => clock })
+function openHost({
+  restore,
+  reset
+}: Partial<Record<'restore' | 'reset', LoopDecisionExecutor['execute']>> = {}) {
+  const ownerDecisions = createLoopOwnerDecisions({
+    database,
+    executors: {
+      ...(restore ? { restore: { execute: restore } } : {}),
+      ...(reset ? { reset: { execute: reset } } : {})
+    },
+    now: () => clock
+  })
   const service = new LoopService({
     store,
     ownerDecisions,
@@ -185,21 +210,21 @@ describe('loop owner decisions', () => {
   })
 
   it('reports a change the host stopped in as unknown, not as done', async () => {
-    propose()
+    propose({ kind: 'reset', restore: undefined })
     const never = vi.fn(() => new Promise<'applied'>(() => {}))
-    void openHost({ restore: never }).ownerDecisions.decide(answer('approve'), CALLER)
+    void openHost({ reset: never }).ownerDecisions.decide(answer('approve'), CALLER)
     expect(never).toHaveBeenCalledTimes(1)
 
-    const restarted = openHost({ restore: never })
+    const restarted = openHost({ reset: never })
     expect(snapshotOf(restarted)?.ownerDecisions).toMatchObject({ last: { state: 'unknown' } })
     expect(never).toHaveBeenCalledTimes(1)
   })
 
   it('reports an approved change that throws at once as unknown, not as still running', async () => {
     vi.spyOn(console, 'warn').mockImplementation(() => undefined)
-    propose()
+    propose({ kind: 'reset', restore: undefined })
     const host = openHost({
-      restore: () => {
+      reset: () => {
         throw new Error('no snapshot')
       }
     })
@@ -208,7 +233,7 @@ describe('loop owner decisions', () => {
   })
 
   it('makes an approved reset once, however often the answer is sent', async () => {
-    propose({ kind: 'reset' })
+    propose({ kind: 'reset', restore: undefined })
     const reset = vi.fn(async () => 'applied' as const)
     const host = openHost({ reset })
     await host.ownerDecisions.decide(answer('approve'), CALLER)
@@ -218,6 +243,25 @@ describe('loop owner decisions', () => {
       state: 'paused',
       ownerDecisions: { last: { kind: 'reset', state: 'applied' } }
     })
+  })
+
+  it('reports a restore that threw before it filed anything as failed', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+    propose()
+    const host = openHost({ restore: () => Promise.reject(new Error('busy')) })
+    await host.ownerDecisions.decide(answer('approve'), CALLER)
+    expect(snapshotOf(host)?.ownerDecisions).toMatchObject({ last: { state: 'failed' } })
+  })
+
+  it('offers no approval for a restore that does not say what to restore', async () => {
+    propose({ restore: undefined })
+    const restore = vi.fn(async () => 'applied' as const)
+    const host = openHost({ restore })
+    expect(snapshotOf(host)?.ownerDecisions?.pending?.approvalBlocked).toBe('snapshot-missing')
+    await expect(host.ownerDecisions.decide(answer('approve'), CALLER)).rejects.toMatchObject({
+      code: 'loop_config_unsupported'
+    })
+    expect(restore).not.toHaveBeenCalled()
   })
 
   it.each(['snapshot-missing', 'folder-no-recovery'] as const)(

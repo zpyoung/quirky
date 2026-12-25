@@ -152,6 +152,7 @@
           "capCost": "已达到费用上限",
           "capIterations": "已达到迭代上限",
           "capTime": "已达到时间上限",
+          "checkpointRecovery": "之前的结果更好",
           "crashed": "代理反复崩溃",
           "interruptedByRestart": "因应用重启而中断",
           "measurementUnavailable": "无法衡量目标",
@@ -594,7 +595,7 @@
           "hostTooOld": "此主机的 Quirky 版本不支持此操作。请更新主机上的 Quirky。",
           "snapshotMissing": "此检查点保存的文件已不可用。",
           "folderNoRecovery": "此文件夹工作区没有可用于恢复的文件历史。",
-          "recoveryUnsupported": "此主机无法为循环恢复文件。"
+          "recoveryUnsupported": "此主机无法为循环执行此更改。"
         },
         "bestEffort": {
           "targetNotMet": "尽力结果，未达到目标值",
@@ -616,6 +617,7 @@
           "reviewPaths": "请查看受保护的文件，然后继续。",
           "fixAgent": "请查明智能体无法运行的原因，然后继续。",
           "fixMeasurement": "请修复 Quirky 无法运行的检查，然后继续。",
+          "keepFiles": "继续即可保留当前文件。",
           "resume": "准备好后请继续。",
           "measure": "Quirky 正在测量结果。",
           "finishIteration": "智能体完成后，Quirky 会测量结果。",
@@ -706,7 +708,8 @@
           "explorationReason": "尚不可用。每次迭代都从当前工作继续，一次尝试一种方法。",
           "agentPool": "智能体池",
           "agentPoolReason": "尚不可用。循环始终使用您选择的智能体。",
-          "recovery": "恢复文件或重新开始"
+          "recovery": "恢复文件或重新开始",
+          "recoveryReason": "尚不可用。在此设置的循环不会回到之前的结果。"
         },
         "suggest": {
           "setting": {

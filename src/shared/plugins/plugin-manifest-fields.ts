@@ -54,7 +54,32 @@ export const pluginActionContributions = {
     .array(z.strictObject({ name: toolName, summary: z.string().trim().min(1).max(128) }))
     .min(1)
     .max(16)
+    .optional(),
+  /** Writes the owner always approves from what their `preview` read says they would change. */
+  avatarPreviewActions: z
+    .array(
+      z.strictObject({
+        name: toolName,
+        summary: z.string().trim().min(1).max(128),
+        preview: toolName
+      })
+    )
+    .min(1)
+    .max(16)
     .optional()
+}
+
+export function contributesPluginActions(contributes: {
+  [Name in keyof typeof pluginActionContributions]?: unknown
+}): boolean {
+  return [
+    contributes.botActions,
+    contributes.avatarActions,
+    contributes.avatarReadActions,
+    contributes.avatarCreateActions,
+    contributes.avatarStatusActions,
+    contributes.avatarPreviewActions
+  ].some(Boolean)
 }
 
 const slotTitle = z.string().trim().min(1).max(64)
@@ -191,6 +216,7 @@ export const PLUGIN_V2_CONTRACTS = new Map([
   ['avatarReadActions', 1],
   ['avatarCreateActions', 1],
   ['avatarStatusActions', 1],
+  ['avatarPreviewActions', 1],
   ['botActions', 1],
   ['botItems', 1],
   ['projectAlerts', 1],

@@ -1,6 +1,16 @@
 import { execFile } from 'node:child_process'
 import { createServer } from 'node:net'
-import { chmod, mkdtemp, mkdir, readFile, rm, symlink, truncate, writeFile } from 'node:fs/promises'
+import {
+  chmod,
+  mkdtemp,
+  mkdir,
+  readFile,
+  rename,
+  rm,
+  symlink,
+  truncate,
+  writeFile
+} from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { promisify } from 'node:util'
@@ -50,6 +60,19 @@ async function createRepo(): Promise<{ repoDir: string; initialHead: string }> {
   await git(repoDir, ['commit', '-m', 'init'])
   const initialHead = await git(repoDir, ['rev-parse', 'HEAD'])
   return { repoDir, initialHead }
+}
+
+async function addUnpluggedWorktree(repoDir: string) {
+  const worktree = join(await makeTempDir('quirky-snap-volume-'), 'wt')
+  const unplugged = join(await makeTempDir('quirky-snap-unplugged-'), 'wt')
+  await git(repoDir, ['worktree', 'add', '--detach', worktree])
+  await writeFile(join(worktree, 'staged.txt'), 'staged\n', 'utf8')
+  await git(worktree, ['add', 'staged.txt'])
+  await rename(worktree, unplugged)
+  return async (): Promise<string> => {
+    await rename(unplugged, worktree)
+    return git(worktree, ['status', '--porcelain'])
+  }
 }
 
 function probePlugin(projectScopes: string[]) {
@@ -351,6 +374,16 @@ describe('executionSnapshots@1', () => {
     expect(await readFile(target, 'utf8')).toBe('outside\n')
   })
 
+  it('keeps the staged state of a user worktree whose drive is unplugged during a run', async () => {
+    const { repoDir } = await createRepo()
+    const replugAndReadStatus = await addUnpluggedWorktree(repoDir)
+
+    expect(await runNow(repoDir, 'true')).toMatchObject({ status: 'completed', exitCode: 0 })
+
+    expect(await replugAndReadStatus()).toBe('A  staged.txt')
+    expect((await git(repoDir, ['worktree', 'list'])).split('\n')).toHaveLength(2)
+  })
+
   it('refuses a working folder that links out of the snapshot', async () => {
     const { repoDir } = await createRepo()
     await mkdir(join(repoDir, 'pkg'))
@@ -486,12 +519,20 @@ describe('executionSnapshots@1', () => {
     workflows.close()
   })
 
-  it('reconciles leftover owned snapshot intents without touching unrelated user worktrees', async () => {
+  it.each([
+    { leftover: 'a leftover snapshot', cleared: false },
+    { leftover: 'a snapshot whose temp folder was cleared', cleared: true }
+  ])('reconciles $leftover without touching unrelated user worktrees', async ({ cleared }) => {
     const profileDir = await makeTempDir('quirky-snap-reconcile-')
     const { repoDir, initialHead } = await createRepo()
-    const orphanedPath = join(tmpdir(), 'quirky-plugin-snapshots', 'orphan-test', 'wt')
-    await mkdir(join(tmpdir(), 'quirky-plugin-snapshots', 'orphan-test'), { recursive: true })
+    const replugAndReadStatus = await addUnpluggedWorktree(repoDir)
+    const orphanedParent = join(tmpdir(), 'quirky-plugin-snapshots', 'orphan-test')
+    const orphanedPath = join(orphanedParent, 'wt')
+    await mkdir(orphanedParent, { recursive: true })
     await git(repoDir, ['worktree', 'add', '--detach', orphanedPath, initialHead])
+    if (cleared) {
+      await rm(orphanedParent, { recursive: true })
+    }
     const intentDir = join(profileDir, 'plugin-execution-snapshots')
     await mkdir(intentDir, { recursive: true })
     await writeFile(
@@ -507,7 +548,8 @@ describe('executionSnapshots@1', () => {
     )
 
     await reconcileOwnedExecutionSnapshots(profileDir)
+    expect(await replugAndReadStatus()).toBe('A  staged.txt')
     const worktrees = await git(repoDir, ['worktree', 'list'])
-    expect(worktrees.split('\n')).toHaveLength(1)
+    expect(worktrees.split('\n')).toHaveLength(2)
   })
 })

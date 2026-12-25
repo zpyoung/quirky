@@ -37,7 +37,8 @@ const WAITS_FOR_PERSON: ReadonlySet<PauseReason> = new Set([
   'agent-blocked',
   'protected-path',
   'ask-before-next',
-  'agent-decide'
+  'agent-decide',
+  'checkpoint-recovery'
 ])
 
 export function assertMayResumeLoop(args: LoopLimitGuardArgs): void {

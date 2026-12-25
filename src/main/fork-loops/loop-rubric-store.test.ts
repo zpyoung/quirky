@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { LoopDatabase } from './loop-database'
+import { writeLoopRecords } from './loop-database-write'
 import { closeHarnessDatabases, createHarness } from './loop-driver.test-support'
 import {
   LoopRubricStore,
@@ -109,7 +110,7 @@ describe('LoopRubricStore', () => {
     const { database, store } = openStore()
     store.saveJudgment(KEY, 'judgment-1', draft([]))
     store.saveJudgment({ ...KEY, n: 2 }, 'judgment-2', draft([]))
-    database.write((db) =>
+    writeLoopRecords(database, (db) =>
       db
         .prepare('UPDATE loop_rubric_judgments SET judgment_json = ? WHERE id = ?')
         .run('{"outcome":"pass"}', 'judgment-1')

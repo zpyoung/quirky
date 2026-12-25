@@ -189,6 +189,9 @@ describe('what the budget rules advise', () => {
       recommendation: { rule: 'B1', granted: false },
       decision: { explanation: { outcome: 'succeeded' } }
     })
+    // an older build parses the basis strictly, and one row it can't read hides every loop
+    const rows = h.database.connection().prepare('SELECT basis_json FROM objective_decisions').all()
+    expect(JSON.stringify(rows)).not.toContain('allocation')
   })
 })
 

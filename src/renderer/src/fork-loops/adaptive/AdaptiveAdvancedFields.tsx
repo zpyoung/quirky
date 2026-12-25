@@ -131,8 +131,8 @@ export function AdaptiveAdvancedFields({
       <UnavailableSettingRow
         label={translate('fork.loops.adaptive.advanced.recovery', 'Restore files or start over')}
         reason={translate(
-          'fork.loops.adaptive.unavailable.recoveryUnsupported',
-          "This host can't restore files for loops."
+          'fork.loops.adaptive.advanced.recoveryReason',
+          "Not available yet. A loop you set up here won't go back to an earlier result."
         )}
       />
     </div>

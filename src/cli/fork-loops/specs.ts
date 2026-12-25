@@ -149,7 +149,7 @@ export const LOOP_COMMAND_SPECS: CommandSpec[] = [
       'Only the flags you pass change; everything else keeps its current value. Changes apply from the next iteration.',
       'Put the loop id before any boolean flag so the id is not read as the flag value.',
       'The --no-check, --no-evaluator, --no-max-*, and --no-protected-paths flags remove that setting; combining one with its setting flag is an error.',
-      'Goal flags change only what they name. --constraint replaces the command constraints and keeps those with bounds; use --no-constraints to remove them all. --objective-file replaces the goal, and --standard removes the goal and its budget but keeps the --max-* limits.'
+      'Goal flags change only what they name. --constraint replaces the command constraints and keeps those with bounds; use --no-constraints to remove them all. --objective-file replaces the goal, and --standard removes the goal, its budget and its checkpoint policy but keeps the --max-* limits.'
     ],
     examples: [
       'quirky loop edit loop_01J000000000000000000000 --max-iterations 20 --check "pnpm test"'

@@ -17,7 +17,7 @@ import {
 import type { LoopObjectiveRunner } from './loop-objective-runner'
 
 /** What ending an iteration needs from the driver that ran it. */
-type IterationEndHost = {
+export type IterationEndHost = {
   deps: LoopDriverDeps
   payment: Pick<LoopDriverPayment, 'beforeEnding' | 'end' | 'adopt'>
   objective: Pick<LoopObjectiveRunner, 'iterationEnded'>
@@ -98,7 +98,9 @@ export async function endIteration(
   if (!paid) {
     store.updateIteration(ctx.loop.id, ctx.n, ctx.attempt, patch)
   }
-  host.objective.iterationEnded(
+  const pending = host.objective.iterationEnded(
+    ctx,
+    evidence.treeAfter,
     settlement.kind === 'settled' ? settlement.lastAssistantMessage : undefined
   )
   const usageLimit = stopped ? null : tools.readUsageLimit(ctx.loop.agent)
@@ -131,5 +133,6 @@ export async function endIteration(
   if (!paid) {
     host.payment.adopt(ended)
   }
+  await pending
   await logIteration(ctx, evidence, endReason, skippedTicks)
 }
