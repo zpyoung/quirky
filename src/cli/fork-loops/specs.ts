@@ -1,4 +1,5 @@
 import { GLOBAL_FLAGS, type CommandSpec } from '../args'
+import { LOOP_HANDOFF_EDIT_FLAGS, LOOP_HANDOFF_FLAGS } from './handoff-flags'
 
 const CREATE_FLAGS = [
   'worktree',
@@ -11,6 +12,7 @@ const CREATE_FLAGS = [
   'every',
   'anchor',
   'session',
+  ...LOOP_HANDOFF_FLAGS,
   'check',
   'check-timeout',
   'check-when',
@@ -36,7 +38,8 @@ const EDIT_CLEAR_FLAGS = [
 
 const EDIT_FLAGS = [
   ...CREATE_FLAGS.filter((flag) => !['worktree', 'agent', 'preset', 'queue-item'].includes(flag)),
-  ...EDIT_CLEAR_FLAGS
+  ...EDIT_CLEAR_FLAGS,
+  ...LOOP_HANDOFF_EDIT_FLAGS
 ]
 
 export const LOOP_COMMAND_SPECS: CommandSpec[] = [
@@ -44,13 +47,14 @@ export const LOOP_COMMAND_SPECS: CommandSpec[] = [
     path: ['loop', 'create'],
     summary: 'Start an agent loop in a worktree',
     usage:
-      'quirky loop create --agent <agent> [--worktree <selector>] [--name <name>] [--preset until-done|interval|queue] (--prompt <text> | --queue-item <text>...) [--repeat-queue] [--every <minutes>] [--anchor from-end|wall-clock] [--session fresh|continue] [--check <command>] [--check-timeout <seconds>] [--check-when every-iteration|on-claim] [--evaluator <condition>] [--max-iterations <n>] [--max-minutes <n>] [--max-cost <usd>] [--no-progress] [--protected-path <glob>]... [--checkpoint-commits] [--ask-before-next] [--resume-at-reset] [--json]',
+      'quirky loop create --agent <agent> [--worktree <selector>] [--name <name>] [--preset until-done|interval|queue] (--prompt <text> | --queue-item <text>...) [--repeat-queue] [--every <minutes>] [--anchor from-end|wall-clock] [--session fresh|continue] [--handoff continue|handoff|evidence-only|clean|adaptive] [--handoff-file <path>]... [--check <command>] [--check-timeout <seconds>] [--check-when every-iteration|on-claim] [--evaluator <condition>] [--max-iterations <n>] [--max-minutes <n>] [--max-cost <usd>] [--no-progress] [--protected-path <glob>]... [--checkpoint-commits] [--ask-before-next] [--resume-at-reset] [--json]',
     allowedFlags: [...GLOBAL_FLAGS, ...CREATE_FLAGS],
-    repeatableFlags: ['queue-item', 'protected-path'],
+    repeatableFlags: ['queue-item', 'protected-path', 'handoff-file'],
     notes: [
       'Defaults to the current worktree. The loop runs in the Quirky app, so it keeps going after this command returns.',
       'until-done repeats --prompt whenever the agent goes idle; interval repeats it every --every minutes; queue sends each --queue-item once, in order.',
       'The check command, the evaluator condition, or both decide when the loop is done. The agent printing DONE only counts as a claim.',
+      '--handoff decides what each new session inherits, in place of --session. --handoff-file names a workspace file to point it to.',
       'Omit the --max-* flags and the loop has no cap on that measure.',
       'Boolean flags default to off; pass --flag=false to be explicit.'
     ],
@@ -119,13 +123,14 @@ export const LOOP_COMMAND_SPECS: CommandSpec[] = [
     path: ['loop', 'edit'],
     summary: 'Change a loop prompt, done signal, caps, or options',
     usage:
-      'quirky loop edit <loopId> [--name <name>] [--prompt <text>] [--repeat-queue] [--every <minutes>] [--anchor from-end|wall-clock] [--session fresh|continue] [--check <command>] [--check-timeout <seconds>] [--check-when every-iteration|on-claim] [--evaluator <condition>] [--max-iterations <n>] [--max-minutes <n>] [--max-cost <usd>] [--no-progress] [--protected-path <glob>]... [--no-check] [--no-evaluator] [--no-max-iterations] [--no-max-minutes] [--no-max-cost] [--no-protected-paths] [--checkpoint-commits] [--ask-before-next] [--resume-at-reset] [--json]',
+      'quirky loop edit <loopId> [--name <name>] [--prompt <text>] [--repeat-queue] [--every <minutes>] [--anchor from-end|wall-clock] [--session fresh|continue] [--handoff continue|handoff|evidence-only|clean|adaptive] [--handoff-file <path>]... [--handoff-checkpoint <checkpoint>] [--no-handoff] [--check <command>] [--check-timeout <seconds>] [--check-when every-iteration|on-claim] [--evaluator <condition>] [--max-iterations <n>] [--max-minutes <n>] [--max-cost <usd>] [--no-progress] [--protected-path <glob>]... [--no-check] [--no-evaluator] [--no-max-iterations] [--no-max-minutes] [--no-max-cost] [--no-protected-paths] [--checkpoint-commits] [--ask-before-next] [--resume-at-reset] [--json]',
     allowedFlags: [...GLOBAL_FLAGS, 'loop-id', ...EDIT_FLAGS],
     positionalArgs: ['loop-id'],
-    repeatableFlags: ['protected-path'],
+    repeatableFlags: ['protected-path', 'handoff-file'],
     notes: [
       'Only the flags you pass change; everything else keeps its current value. Changes apply from the next iteration.',
       'Put the loop id before any boolean flag so the id is not read as the flag value.',
+      '--handoff-checkpoint names the verified result new sessions build on; the loop pauses once it is withdrawn. --no-handoff returns the loop to --session.',
       'The --no-check, --no-evaluator, --no-max-*, and --no-protected-paths flags remove that setting; combining one with its setting flag is an error.'
     ],
     examples: [

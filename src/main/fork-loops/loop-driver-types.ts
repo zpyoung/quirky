@@ -6,6 +6,12 @@ import type {
   TreeSnapshot,
   UsageTotals
 } from '../../shared/fork-loops/loop-types'
+import type {
+  HandoffChoice,
+  HandoffEffect,
+  HandoffResourceFound,
+  HandoffResourceRef
+} from '../../packages/plugin-sdk/handoff'
 import type { PtyLivenessVerdict } from '../../shared/pty-liveness-verdict'
 import type { AgentLaunchPreferences } from '../../shared/agent-session-host-authority'
 import type {
@@ -21,6 +27,7 @@ import type { LoopCheckTarget } from './loop-check'
 import type { LoopCheckpointRecording } from './loop-checkpoint-recorder'
 import type { StoredLoop } from './loop-database'
 import type { LoopEvaluationArgs } from './loop-evaluator'
+import type { LoopHandoffRecords } from './loop-handoff-records'
 import type { LoopWorkspaceTarget } from './loop-notes-file'
 import type { LoopNotifyEvent } from './loop-notify'
 import type { LoopStore } from './loop-store'
@@ -97,6 +104,19 @@ export type LoopEvidenceTools = {
   readUsageLimit(agent: TuiAgent): { provider: 'claude' | 'codex'; resetsAt: number | null } | null
 }
 
+/** Where a replacement's inputs come from. Without a source, its answers count as unknown. */
+export type LoopHandoffSources = {
+  records: LoopHandoffRecords
+  /** Asks the provider again whether this worker may have a frozen input, and for its content. */
+  readResource?(
+    ref: HandoffResourceRef,
+    worker: { loopId: string; worktreeId: string; agent: TuiAgent }
+  ): Promise<HandoffResourceFound | null>
+  unresolvedEffects?(loopId: string): HandoffEffect[]
+  /** Advice for an adaptive handoff; the loop's own rule decides without it. */
+  advice?(loopId: string): HandoffChoice | null
+}
+
 export type LoopDriverDeps = {
   store: LoopStore
   runtime: LoopDriverRuntime
@@ -105,6 +125,7 @@ export type LoopDriverDeps = {
     Partial<Pick<InputAttribution, 'userInputSince'>>
   tools: LoopEvidenceTools
   checkpoints?: LoopCheckpointRecording
+  handoffs: LoopHandoffSources
   targets(worktreeId: string): Promise<LoopTargets>
   changed(loopId: string): void
   notify(loop: StoredLoop, event: LoopNotifyEvent, detail?: string): void

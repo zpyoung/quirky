@@ -18,9 +18,11 @@ import type { LoopPreset, LoopSessionPolicy } from '../../../shared/fork-loops/l
 import type { TuiAgent } from '../../../shared/tui-agent'
 import type { AgentLaunchOverrides } from '../../../shared/fork-automation-launch-settings/agent-launch-overrides'
 
+import { LoopHandoffFields, type LoopHandoffDraft } from './LoopHandoffFields'
+
 export type QueueDraftItem = { key: string; body: string }
 
-export type LoopSetupDraft = {
+export type LoopSetupDraft = LoopHandoffDraft & {
   name: string
   agent: TuiAgent | null
   launchOverrides?: AgentLaunchOverrides
@@ -55,6 +57,7 @@ export type FieldError =
   | 'cost'
   | 'checkTimeout'
   | 'name'
+  | 'handoffFiles'
 
 export type FieldProps = { label: string; hint?: string; error?: string }
 
@@ -409,6 +412,7 @@ export function LoopSetupAdvancedFields({
         value={draft.protectedPaths}
         onChange={(protectedPaths) => update({ protectedPaths })}
       />
+      <LoopHandoffFields draft={draft} errors={errors} update={update} idPrefix={idPrefix} />
       <div className="space-y-2">
         {flags.map(({ field, label }) => (
           <CheckboxField

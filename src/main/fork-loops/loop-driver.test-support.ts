@@ -16,6 +16,7 @@ import {
 } from './loop-driver'
 import type { IterationSettlement, ObserveIterationArgs } from './iteration-observer'
 import type { LoopEvaluationArgs } from './loop-evaluator'
+import { LoopHandoffRecords } from './loop-handoff-records'
 import { LoopStore } from './loop-store'
 
 const BASE_CONFIG: LoopConfig = {
@@ -243,6 +244,7 @@ export function createHarness(options: {
       }
     },
     tools,
+    handoffs: { records: new LoopHandoffRecords(database) },
     targets: async () => ({
       executionHostId: 'local',
       check: { type: 'local', cwd: '/work' },

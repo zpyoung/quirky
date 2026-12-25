@@ -13,6 +13,7 @@ import type { RuntimeTerminalCreate } from '../../shared/runtime-terminal-contra
 import { LoopDatabase, type LoopInsert } from './loop-database'
 import type { IterationSettlement, ObserveIterationArgs } from './iteration-observer'
 import type { LoopEvidenceTools, LoopTargets } from './loop-driver'
+import { LoopHandoffRecords } from './loop-handoff-records'
 import { LoopService, type LoopServiceDeps, type LoopServiceRuntime } from './loop-service'
 import { LoopStore } from './loop-store'
 
@@ -169,6 +170,7 @@ function createHarness(options: Options = {}) {
     store,
     runtime: options.runtime === 'partial' ? {} : runtime,
     driverDeps: {
+      handoffs: { records: new LoopHandoffRecords(database) },
       observer: { observeIteration },
       inputAttribution: { noteLoopWrite: vi.fn(), userIdleFor: () => true },
       tools,

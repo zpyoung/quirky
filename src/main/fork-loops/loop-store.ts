@@ -11,6 +11,7 @@ import type {
 import type { LoopState, QueueOp } from '../../shared/fork-loops/loop-types'
 import type Database from '../sqlite/sync-database'
 import { encodeCheckpointPauseReason } from './loop-checkpoint-schema'
+import { encodeHandoffPauseReason } from './loop-handoff-schema'
 import {
   boundCheck,
   encodeConfig,
@@ -77,7 +78,7 @@ export class LoopStore {
     return this.write((db) => {
       const timestamp = this.now()
       db.prepare(
-        `INSERT INTO loops (${LOOP_COLUMNS}) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+        `INSERT INTO loops (${LOOP_COLUMNS}) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
       ).run(
         input.id,
         input.worktreeId,
@@ -106,7 +107,9 @@ export class LoopStore {
         isEnded(input.state) ? timestamp : null,
         encodeAdaptivePauseReason(input.pauseReason ?? null),
         encodeCheckpointPauseReason(input.pauseReason ?? null),
-        nullableJson(input.config.checkpoints)
+        nullableJson(input.config.checkpoints),
+        encodeHandoffPauseReason(input.pauseReason ?? null),
+        nullableJson(input.config.handoff)
       )
       writeObjective(db, input.id, null, input.config.adaptive, timestamp)
       return this.requireLoop(db, input.id)

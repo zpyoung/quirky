@@ -10,7 +10,8 @@ import { abortableSleep, errorMessage } from './loop-agent-session'
 import type { StoredLoop, LoopPatch } from './loop-database'
 import { readDecisionInput } from './loop-decision-input'
 import type { LoopDriverDeps } from './loop-driver-types'
-import { runIteration, type IterationRequest, type LoopSessionUse } from './loop-iteration-run'
+import type { HandoffHeld, LoopSessionUse } from './loop-iteration-handoff'
+import { runIteration, type IterationRequest } from './loop-iteration-run'
 import { LoopObjectiveRunner } from './loop-objective-runner'
 
 export type {
@@ -34,7 +35,12 @@ export class LoopDriver {
   private stopRequested: 'after-iteration' | 'now' | null = null
   private latest: IterationEvidence | null = null
   private latestDone: LoopConfig['done'] | null = null
-  private readonly session: LoopSessionUse = { used: false, preambleSent: false }
+  private readonly session: LoopSessionUse = {
+    used: false,
+    preambleSent: false,
+    untouched: false,
+    settledHere: null
+  }
   private iteration: { n: number; startedAt: number; phase: IterationPhase } | null = null
   private runningSince: number | null = null
   private unverifiableSinceMs: number | null = null
@@ -85,6 +91,8 @@ export class LoopDriver {
     this.stopRequested = null
     this.latest = null
     this.latestDone = null
+    // the workspace was unwatched while the loop was paused
+    this.session.settledHere = null
     this.start()
   }
 
@@ -122,8 +130,7 @@ export class LoopDriver {
       return false
     }
     const pending = launch().then(() => {
-      this.session.used = false
-      this.session.preambleSent = false
+      Object.assign(this.session, { used: false, preambleSent: false, untouched: true })
     })
     this.reopening = pending.catch(() => undefined)
     try {
@@ -165,15 +172,19 @@ export class LoopDriver {
       this.syncHold(action)
       switch (action.kind) {
         case 'start-iteration':
-          await this.runIteration({
+        case 'retry-crashed': {
+          const held = await this.runIteration({
             freshSession: action.freshSession,
-            source: action.promptSource,
-            isRetry: false
+            source: action.kind === 'start-iteration' ? action.promptSource : 'repeat',
+            isRetry: action.kind === 'retry-crashed'
           })
+          // a stop that came in meanwhile is decided on instead
+          if (held && !this.disposed && this.stopRequested === null) {
+            this.pause('handoff', held.held)
+            return
+          }
           break
-        case 'retry-crashed':
-          await this.runIteration({ freshSession: true, source: 'repeat', isRetry: true })
-          break
+        }
         case 'wait':
           await this.waitFor(action)
           break
@@ -325,7 +336,7 @@ export class LoopDriver {
     this.commit({ state: 'running' }, phase)
   }
 
-  private runIteration(request: IterationRequest): Promise<void> {
+  private runIteration(request: IterationRequest): Promise<void | HandoffHeld> {
     return runIteration(
       {
         loopId: this.loopId,

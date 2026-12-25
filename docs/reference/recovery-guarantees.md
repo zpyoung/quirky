@@ -215,6 +215,32 @@ constraint. A commit by itself never makes a result the best. The policy is off 
 **Test**: [loop-checkpoints.test.ts](../../src/main/fork-loops/loop-checkpoints.test.ts) and
 [loop-restore-limits.test.ts](../../src/main/fork-loops/loop-restore-limits.test.ts).
 
+#### Loop handoffs
+
+A loop with `config.handoff` decides what each new session inherits through the
+[handoff contract](../../src/packages/plugin-sdk/handoff.d.ts), in place of `sessionPolicy`. It is off unless
+someone sets it, and with it off nothing here applies.
+
+- **A new attempt is not a resume.** A replacement always gets a new `(n, attempt)` and is told what earlier
+  attempts left open. The loop never replays a tool call or a suspended turn.
+- **Write order.** Policy and manifest saved as `prepared` → relaunch → pane saved on the loop, then
+  `launched` → prompt and the notes it carries saved → `sending` → write → `sent`
+  ([records](../../src/main/fork-loops/loop-handoff-records.ts)).
+- **After an exit.** A session in `launched` was sent nothing, so the next attempt uses it. From `sending` on it may
+  have the prompt, so it is closed and replaced, the user's notes go back in the queue, and the replacement is
+  told that the earlier attempt's outside effects are unresolved. An exit after the agent process starts and before
+  its pane is saved on the loop still leaves an agent with no loop.
+- **Two sessions at once.** If the replaced session can't be closed, the loop pauses as `handoff` and nothing is
+  sent to the new one until the old one is gone.
+- **When it pauses.** A withdrawn or changed checkpoint, a missing or changed required input, or a limit whose
+  spend is unknown pauses the loop with the reason. The queue item stays taken for the next attempt.
+- **What carries over.** Iterations, active time, cost, approvals and the agent's launch options stay on the loop
+  row; no handoff resets them.
+- **What isn't isolated.** A new session opens in the same folder and no provider reports what it remembers, so
+  every fresh handoff records `workspace_shared` and `memory_not_verified`.
+
+**Test**: [loop-iteration-handoff.test.ts](../../src/main/fork-loops/loop-iteration-handoff.test.ts).
+
 ## What providers can do
 
 Keep provider differences in the adapters. `Demonstrated` means a test with recorded or fake provider
@@ -370,7 +396,7 @@ Nobody has shown these either way. Don't build on them.
 - Heimdall: whether a dispatch that names a model or effort is refused on replay because the saved request omits them.
 - Heimdall: whether an owner brief, or a message to a worker, is sent twice when the host exits before recording it.
 - Heimdall: whether a worker's question can be lost when the host exits while saving it.
-- Native Loops: what a kill between two steps of an iteration leaves, including lost steering notes and an agent with no loop.
+- Native Loops: what a kill between two steps of an iteration leaves, including an agent with no loop. Without a handoff policy, lost steering notes too.
 - Native Loops: whether quitting during a check marks its queue item done.
 - Pipelines: whether a changed run revision after a launch leaves the session unbound.
 - Pipelines: what an exit leaves between saving a run that moves to another stage and saving its cursor.

@@ -12,12 +12,14 @@ import {
 import { readHistory } from './loop-decision-input'
 import type { IterationContext } from './loop-driver-types'
 import { endIteration, type IterationEndHost } from './loop-iteration-end'
+import {
+  LoopIterationHandoff,
+  type HandoffHeld,
+  type LoopSessionUse
+} from './loop-iteration-handoff'
 import { deliverIterationPrompt } from './loop-iteration-prompt'
 import type { LoopObjectiveRunner } from './loop-objective-runner'
 import { claimQueueItem } from './loop-queue-claim'
-
-/** What the agent session in the loop's pane has already been given by this driver. */
-export type LoopSessionUse = { used: boolean; preambleSent: boolean }
 
 export type IterationRequest = {
   freshSession: boolean
@@ -28,7 +30,10 @@ export type IterationRequest = {
 /** What running an iteration needs from the driver that decided on it. */
 export type IterationRunHost = Omit<IterationEndHost, 'objective' | 'signal'> & {
   loopId: string
-  objective: Pick<LoopObjectiveRunner, 'workerStatus' | 'iterationSending' | 'iterationEnded'>
+  objective: Pick<
+    LoopObjectiveRunner,
+    'workerStatus' | 'objectiveStatus' | 'iterationSending' | 'iterationEnded'
+  >
   session: LoopSessionUse
   /** Settles when no pane is being reopened for the loop. */
   reopened(): Promise<void>
@@ -41,11 +46,14 @@ export type IterationRunHost = Omit<IterationEndHost, 'objective' | 'signal'> & 
   leaveNeedsYou(phase: IterationPhase): void
 }
 
-/** Runs one attempt: claims its work, readies a session, delivers the prompt and ends it. */
+/**
+ * Runs one attempt: claims its work, readies a session, delivers the prompt and ends it. `held`
+ * means a handoff could not be made safely, so nothing was sent and the loop must wait for a person.
+ */
 export async function runIteration(
   host: IterationRunHost,
   { freshSession, source, isRetry }: IterationRequest
-): Promise<void> {
+): Promise<void | HandoffHeld> {
   const { deps, loopId, session } = host
   const { store } = deps
   let loop = host.row()
@@ -94,8 +102,32 @@ export async function runIteration(
     paneHandle?: string
   ): Promise<void> => endIteration({ ...host, signal }, { ctx, settlement, failure, paneHandle })
 
+  const hold = (held: HandoffHeld): HandoffHeld => {
+    store.updateIteration(loopId, n, attempt, {
+      endedAt: host.now(),
+      endReason: 'stopped',
+      error: held.held
+    })
+    return held
+  }
+
   let pane = resolvePane(deps.runtime, loop.paneKey)
-  if (!pane || isRetry || (freshSession && session.used)) {
+  const handoff = loop.config.handoff
+    ? new LoopIterationHandoff(deps, ctx, loop.config.handoff, item, session, host.objective)
+    : null
+  const prepared = await handoff?.prepare(pane, isRetry)
+  if (host.disposed()) {
+    return
+  }
+  if (prepared && 'held' in prepared) {
+    return hold(prepared)
+  }
+  if (!pane || (prepared ? prepared.relaunch : isRetry || (freshSession && session.used))) {
+    // a stop that arrives while the handoff is prepared must not open a session
+    if (handoff && signal.aborted) {
+      return end({ kind: 'aborted' })
+    }
+    const replaced = loop.paneKey
     host.commit({}, 'relaunching')
     try {
       const launched = await relaunchLoopAgent(deps.runtime, loop, pane)
@@ -107,8 +139,11 @@ export async function runIteration(
       ctx.error = launched.closeError
       loop = host.row()
       ctx.loop = loop
-      session.used = false
-      session.preambleSent = false
+      Object.assign(session, { used: false, preambleSent: false, untouched: true })
+      const open = handoff?.launched(launched.paneKey, replaced, launched.closeError)
+      if (open) {
+        return hold(open)
+      }
     } catch (error) {
       return end({ kind: 'crashed', exitCode: null }, errorMessage(error))
     }
@@ -134,8 +169,12 @@ export async function runIteration(
     history: () => readHistory(deps, loopId),
     stopped: () => host.disposed(),
     onSending: () => host.objective.iterationSending(ctx),
+    handoff,
     ...paneWatch
   })
+  if (delivery.kind === 'held') {
+    return hold({ held: delivery.detail })
+  }
   if (delivery.kind !== 'sent') {
     return end(
       delivery.kind === 'aborted' ? { kind: 'aborted' } : { kind: 'crashed', exitCode: null },
@@ -143,8 +182,7 @@ export async function runIteration(
     )
   }
   const { sentAt } = delivery
-  session.used = true
-  session.preambleSent = true
+  Object.assign(session, { used: true, preambleSent: true, untouched: false, settledHere: null })
   host.commit({}, 'working')
 
   const settlement = await observeUntilSettled({
@@ -163,6 +201,9 @@ export async function runIteration(
     ctx.usageBefore = { providerSessionId: '', costUsd: 0, totalTokens: 0 }
   }
   await end(settlement, undefined, pane.handle)
+  if (settlement.kind === 'settled') {
+    session.settledHere = `${n}.${attempt}`
+  }
   // an item whose evidence is its own stays in flight until that evidence passes
   if (item && settlement.kind === 'settled' && !isQueueItemScoped(host.row().config)) {
     store.setQueueItemState(loopId, item.id, 'done')

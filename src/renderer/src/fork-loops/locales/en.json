@@ -161,7 +161,8 @@
           "queueExhausted": "The queue is empty",
           "unverifiable": "Lost contact with the agent host",
           "usageLimit": "Agent usage limit reached",
-          "user": "Paused by you"
+          "user": "Paused by you",
+          "handoff": "A new session could not take over"
         },
         "phase": {
           "checking": "Running the done check",
@@ -245,6 +246,29 @@
           "stop": "Stop loop",
           "keepRunning": "Keep running",
           "failed": "Could not update the loop, so the tab stays open."
+        }
+      },
+      "handoff": {
+        "label": "What each new iteration inherits",
+        "hint": "Used instead of the session setting. The task, your steering notes and the limits always carry over.",
+        "useSession": "Follow the session setting",
+        "policy": {
+          "continue": "The same conversation",
+          "handoff": "Verified results and notes",
+          "evidenceOnly": "Verified results only",
+          "clean": "The task only",
+          "adaptive": "Whatever fits its progress"
+        },
+        "files": "Files to point new sessions to",
+        "filesHint": "One path in the workspace per line.",
+        "errorFiles": "Enter up to 20 paths inside the workspace.",
+        "unsupportedHost": "This host is too old to choose what new iterations inherit. Update Quirky there, or follow the session setting.",
+        "inherited": "Inherited",
+        "appliedInstead": "{{applied}} (set to: {{requested}})",
+        "unresolved": "It was told that an earlier attempt was cut off and may have acted outside the workspace.",
+        "gap": {
+          "workspaceShared": "The new session worked in the same folder, so files left there were visible to it.",
+          "memoryNotVerified": "Quirky could not check what the agent remembers from earlier sessions."
         }
       }
     }

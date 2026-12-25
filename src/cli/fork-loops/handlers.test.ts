@@ -1,6 +1,10 @@
 import { beforeEach, afterEach, describe, expect, it, vi } from 'vitest'
 import { LOOPS_CHANNELS } from '../../shared/fork-loops/api'
-import { LOOPS_RUNTIME_CAPABILITY } from '../../shared/fork-loops/capability'
+import {
+  LOOPS_HANDOFF_RUNTIME_CAPABILITY,
+  LOOPS_RUNTIME_CAPABILITY
+} from '../../shared/fork-loops/capability'
+import { LOOP_CHECKPOINT_CHANNELS } from '../../shared/fork-loops/loop-checkpoint-api'
 import { LoopCreateInputSchema, type LoopSnapshot } from '../../shared/fork-loops/loop-types'
 import { COMMAND_SPECS } from '../specs'
 import { HANDLER_GROUPS } from '../handler-group-manifest'
@@ -119,6 +123,65 @@ describe('quirky loop capability gate', () => {
     await expect(LOOP_HANDLERS['loop list'](context([]))).rejects.toMatchObject({
       code: 'incompatible_runtime'
     })
+  })
+})
+
+describe('loop handoff flags', () => {
+  it('refuses a policy the runtime would ignore or reject', async () => {
+    primeCapabilities()
+    primeCapabilities()
+
+    await expect(
+      LOOP_HANDLERS['loop create'](
+        context([
+          ['agent', 'claude'],
+          ['prompt', 'fix the tests'],
+          ['handoff', 'clean']
+        ])
+      )
+    ).rejects.toMatchObject({ code: 'incompatible_runtime' })
+    expect(rpcCalls()).toEqual([])
+  })
+
+  it('names a checkpoint by number and keeps the settings that were not passed', async () => {
+    const reference = {
+      version: 1,
+      loopId: 'loop-1',
+      checkpoint: 3,
+      objectiveRevision: 1,
+      scope: 'loop',
+      input: 'tree:abc',
+      outputs: null,
+      attempt: { n: 2, attempt: 0 },
+      epoch: 0
+    }
+    const current = snapshot()
+    current.config.handoff = { version: 1, policy: 'clean', artifacts: [{ path: 'docs/plan.md' }] }
+    primeCapabilities()
+    callMock.mockResolvedValueOnce(response(current))
+    primeCapabilities([LOOPS_HANDOFF_RUNTIME_CAPABILITY])
+    callMock
+      .mockResolvedValueOnce(response({ checkpoints: [{ reference, withdrawnReason: null }] }))
+      .mockResolvedValueOnce(response(snapshot()))
+    vi.spyOn(console, 'log').mockImplementation(() => {})
+
+    await LOOP_HANDLERS['loop edit'](
+      context([
+        ['loop-id', 'loop-1'],
+        ['handoff-checkpoint', '3']
+      ])
+    )
+
+    expect(rpcCalls().slice(1)).toEqual([
+      [LOOP_CHECKPOINT_CHANNELS.list, { loopId: 'loop-1' }],
+      [
+        LOOPS_CHANNELS.edit,
+        {
+          loopId: 'loop-1',
+          patch: { handoff: { ...current.config.handoff, checkpoint: reference } }
+        }
+      ]
+    ])
   })
 })
 

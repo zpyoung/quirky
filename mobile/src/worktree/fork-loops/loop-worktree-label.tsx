@@ -20,7 +20,8 @@ const PAUSE_REASON_TEXT: Record<PauseReason, string> = {
   'ask-before-next': 'waiting for your OK',
   'queue-exhausted': 'queue is empty',
   'measurement-unavailable': 'goal could not be measured',
-  'checkpoint-recovery': 'earlier result was better'
+  'checkpoint-recovery': 'earlier result was better',
+  handoff: 'handoff needs attention'
 }
 
 const PAUSE_REASON_LOOKUP = new Map<string, string>(Object.entries(PAUSE_REASON_TEXT))

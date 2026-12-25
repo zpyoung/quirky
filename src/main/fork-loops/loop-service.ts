@@ -11,6 +11,7 @@ import {
   type LoopSnapshot,
   type QueueOp
 } from '../../shared/fork-loops/loop-types'
+import type { LoopAttempt } from '../../shared/fork-loops/loop-checkpoint'
 import type { RuntimeTerminalFocus } from '../../shared/runtime-terminal-contracts'
 import { CHECKPOINTS_NEED_OBJECTIVE } from '../../shared/fork-loops/loop-checkpoint-policy'
 import { relaunchAgentInNewTab, requireLaunchedTabIdentity } from './agent-session-relaunch'
@@ -19,6 +20,7 @@ import { LoopStoreError, type LoopPatch, type StoredLoop } from './loop-database
 import { resolvePane } from './loop-agent-session'
 import { LoopDriver, type LoopDriverDeps, type LoopDriverRuntime } from './loop-driver'
 import { isLoopEvaluatorAvailable } from './loop-evaluator'
+import type { LoopHandoffRecord } from './loop-handoff-records'
 import { ensureLoopNotesFile } from './loop-notes-file'
 import { loopSnapshotOf } from './loop-snapshot'
 import type { LoopStore } from './loop-store'
@@ -49,6 +51,14 @@ function fail(code: LoopErrorCode, message: string): never {
 
 function isEnded(loop: StoredLoop): boolean {
   return loop.state === 'completed' || loop.state === 'stopped'
+}
+
+function manifestOf(
+  handoffs: readonly LoopHandoffRecord[],
+  { n, attempt }: LoopAttempt
+): Pick<IterationDetail, 'handoff'> {
+  const record = handoffs.find((entry) => entry.n === n && entry.attempt === attempt)
+  return record ? { handoff: record.manifest } : {}
 }
 
 function slugFor(name: string, id: string): string {
@@ -145,6 +155,7 @@ export class LoopService {
   listIterations(loopId: string, opts: { limit?: number } = {}): IterationDetail[] {
     this.getOrThrow(loopId)
     const details: IterationDetail[] = []
+    const handoffs = this.deps.driverDeps.handoffs.records.list(loopId)
     for (const row of this.deps.store.listIterations(loopId, { ...opts, finishedOnly: true })) {
       if (row.endedAt === null || row.endReason === null) {
         continue
@@ -165,7 +176,8 @@ export class LoopService {
         protectedPathHits: row.protectedPathHits,
         checkpointCommit: row.checkpointCommit,
         ...(row.queueClaim === null ? {} : { queueClaim: row.queueClaim }),
-        outputTail: row.outputTail
+        outputTail: row.outputTail,
+        ...manifestOf(handoffs, row)
       })
     }
     return details
@@ -304,7 +316,11 @@ export class LoopService {
   async edit(loopId: string, patch: LoopEditPatch): Promise<LoopSnapshot> {
     const loop = this.getOpenOrThrow(loopId)
     const { name, ...configPatch } = patch
-    const { adaptive = loop.config.adaptive, checkpoints = loop.config.checkpoints } = patch
+    const {
+      adaptive = loop.config.adaptive,
+      checkpoints = loop.config.checkpoints,
+      handoff = loop.config.handoff
+    } = patch
     if (patch.checkpoints && !adaptive) {
       fail('loop_invalid_transition', CHECKPOINTS_NEED_OBJECTIVE)
     }
@@ -312,7 +328,8 @@ export class LoopService {
       ...loop.config,
       ...configPatch,
       adaptive: adaptive ?? undefined,
-      checkpoints: (adaptive && checkpoints) || undefined
+      checkpoints: (adaptive && checkpoints) || undefined,
+      handoff: handoff ?? undefined
     })
     if (configPatch.done || patch.adaptive || patch.checkpoints) {
       this.validateConfig(loop.agent, config)

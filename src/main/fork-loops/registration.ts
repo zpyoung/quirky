@@ -22,6 +22,7 @@ import { createIterationObserver } from './iteration-observer'
 import { createLoopCheckpointRecording } from './loop-checkpoint-recording'
 import { runLoopCheck } from './loop-check'
 import { LoopDatabase, LoopStoreError } from './loop-database'
+import { LoopHandoffRecords } from './loop-handoff-records'
 import { diffSnapshots, snapshotWorkingTree } from './loop-diff'
 import type { LoopEvidenceTools, LoopTargets } from './loop-driver'
 import { evaluateIteration } from './loop-evaluator'
@@ -142,6 +143,7 @@ export function startLoops(
       inputAttribution,
       tools,
       targets,
+      handoffs: { records: new LoopHandoffRecords(database) },
       checkpoints: createLoopCheckpointRecording({
         database,
         loops: loopStore,

@@ -8,9 +8,10 @@ import {
   sendAgentPrompt,
   waitForInputIdle
 } from './loop-agent-session'
-import type { QueueItem, StoredLoop } from './loop-database'
+import type { QueueItem, SteerNote, StoredLoop } from './loop-database'
 import type { IterationContext, LoopDriverDeps, PaneRef } from './loop-driver-types'
 import { uncheckedSince } from './loop-iteration-evidence'
+import type { LoopIterationHandoff } from './loop-iteration-handoff'
 import { loopNotesPath } from './loop-notes-file'
 
 /** The prompt for one iteration: the queue item or repeated body plus the carried-over evidence. */
@@ -40,10 +41,17 @@ export function composeLoopPrompt(args: {
   })
 }
 
+function restoreNotes(deps: LoopDriverDeps, loopId: string, notes: readonly SteerNote[]): void {
+  for (const { body } of notes) {
+    deps.store.addSteerNote(loopId, body)
+  }
+}
+
 export type PromptDelivery =
   | { kind: 'sent'; sentAt: number }
   | { kind: 'aborted' }
   | { kind: 'failed'; message: string }
+  | { kind: 'held'; detail: string }
 
 /**
  * Waits for the user and agent to go idle, then writes the iteration prompt. A write the runtime
@@ -62,8 +70,10 @@ export async function deliverIterationPrompt(args: {
   onPhase(phase: IterationPhase): void
   /** Runs once the prompt is saved and before any of it reaches the agent. */
   onSending?(): Promise<void>
+  /** Composes the prompt instead, when the loop has a handoff policy. */
+  handoff: LoopIterationHandoff | null
 }): Promise<PromptDelivery> {
-  const { deps, ctx, item, pane, signal } = args
+  const { deps, ctx, item, pane, signal, handoff } = args
   const { loop } = ctx
   const now = (): number => deps.now?.() ?? Date.now()
   for (;;) {
@@ -71,17 +81,24 @@ export async function deliverIterationPrompt(args: {
     ctx.usageBefore = loop.paneKey
       ? await deps.tools.readUsage(loop.paneKey, loop.worktreeId, loop.agent)
       : null
+    await handoff?.refresh()
     const idleAt = now()
     if (!isUserTyping(deps, loop.paneKey) && !isAgentBusy(deps.runtime, loop.paneKey)) {
-      const notes = deps.store.takePendingSteerNotes(loop.id, ctx.n).map((note) => note.body)
-      const prompt = composeLoopPrompt({
-        loop,
-        ctx,
-        item,
-        notes,
-        history: args.history(),
-        includePreamble: args.includePreamble
-      })
+      const notes = deps.store.takePendingSteerNotes(loop.id, ctx.n)
+      const composed = handoff?.compose(notes)
+      if (composed && 'held' in composed) {
+        return { kind: 'held', detail: composed.held }
+      }
+      const prompt = composed
+        ? composed.text
+        : composeLoopPrompt({
+            loop,
+            ctx,
+            item,
+            notes: notes.map((note) => note.body),
+            history: args.history(),
+            includePreamble: args.includePreamble
+          })
       ctx.promptSent = prompt
       const sentAt = now()
       deps.store.updateIteration(loop.id, ctx.n, ctx.attempt, {
@@ -93,13 +110,23 @@ export async function deliverIterationPrompt(args: {
       }
       try {
         await args.onSending?.()
+        if (handoff && (signal.aborted || args.stopped())) {
+          handoff.notSent()
+          deps.store.updateIteration(loop.id, ctx.n, ctx.attempt, { promptSent: '' })
+          return { kind: 'aborted' }
+        }
+        handoff?.sending()
         await sendAgentPrompt(deps.runtime, deps.inputAttribution, pane, prompt, now, idleAt)
+        handoff?.sent()
         return { kind: 'sent', sentAt }
       } catch (error) {
-        for (const body of notes) {
-          deps.store.addSteerNote(loop.id, body)
+        const vetoed = error instanceof LoopUserInputDuringSendError
+        if (!handoff) {
+          restoreNotes(deps, loop.id, notes)
+        } else if (vetoed) {
+          handoff.notSent()
         }
-        if (!(error instanceof LoopUserInputDuringSendError)) {
+        if (!vetoed) {
           return { kind: 'failed', message: errorMessage(error) }
         }
         deps.store.updateIteration(loop.id, ctx.n, ctx.attempt, { promptSent: '' })

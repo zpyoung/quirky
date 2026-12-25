@@ -158,7 +158,8 @@
           "queueExhausted": "대기열이 비어 있습니다",
           "unverifiable": "에이전트 호스트와의 연결이 끊어졌습니다",
           "usageLimit": "에이전트 사용 한도에 도달했습니다",
-          "user": "사용자가 일시 중지함"
+          "user": "사용자가 일시 중지함",
+          "handoff": "새 세션이 이어받을 수 없었습니다"
         },
         "phase": {
           "checking": "완료 검사 실행 중",
@@ -242,6 +243,29 @@
           "stop": "루프 중지",
           "keepRunning": "계속 실행",
           "failed": "루프를 업데이트할 수 없어 탭을 열어 둡니다."
+        }
+      },
+      "handoff": {
+        "label": "새 반복이 이어받는 내용",
+        "hint": "세션 설정 대신 사용됩니다. 작업, 방향 지정 메모, 한도는 항상 이어집니다.",
+        "useSession": "세션 설정 따르기",
+        "policy": {
+          "continue": "같은 대화",
+          "handoff": "검증된 결과와 메모",
+          "evidenceOnly": "검증된 결과만",
+          "clean": "작업만",
+          "adaptive": "진행 상황에 맞게"
+        },
+        "files": "새 세션에 알려 줄 파일",
+        "filesHint": "작업 공간 안의 경로를 한 줄에 하나씩 입력하세요.",
+        "errorFiles": "작업 공간 안의 경로를 20개까지 입력하세요.",
+        "unsupportedHost": "이 호스트는 오래되어 새 반복이 이어받을 내용을 선택할 수 없습니다. 호스트의 Quirky를 업데이트하거나 세션 설정을 따르세요.",
+        "inherited": "이어받은 내용",
+        "appliedInstead": "{{applied}} (설정: {{requested}})",
+        "unresolved": "이전 시도가 중단되었으며 작업 공간 밖에서 무언가를 했을 수 있다고 안내받았습니다.",
+        "gap": {
+          "workspaceShared": "새 세션이 같은 폴더에서 작업했으므로 그곳에 남아 있던 파일을 볼 수 있었습니다.",
+          "memoryNotVerified": "에이전트가 이전 세션에서 무엇을 기억하는지 확인할 수 없었습니다."
         }
       }
     }

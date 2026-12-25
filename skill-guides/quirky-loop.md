@@ -27,6 +27,7 @@ QUIRKY loop create --agent <agent> [--worktree <selector>] [--name <name>]
   [--preset until-done|interval|queue]
   (--prompt <text> | --queue-item <text> ...) [--repeat-queue]
   [--every <minutes>] [--anchor from-end|wall-clock] [--session fresh|continue]
+  [--handoff continue|handoff|evidence-only|clean|adaptive] [--handoff-file <path> ...]
   [--check <command>] [--check-timeout <seconds>] [--check-when every-iteration|on-claim]
   [--evaluator <condition>]
   [--max-iterations <n>] [--max-minutes <n>] [--max-cost <usd>]
@@ -64,6 +65,25 @@ The agent printing `LOOP_DONE` on its own line is only a claim. The loop complet
 
 Prefer a machine-checkable `--check`. Add an evaluator for what a command cannot see, such as
 "no tests were skipped or weakened".
+
+### Choose what a new session inherits
+
+`--session` decides only whether the agent's session is kept. `--handoff <policy>` replaces it and
+also decides what a new session is told. Every policy passes the task, protected paths, steering
+notes, remaining limits and any `--handoff-file`; no policy passes earlier transcripts.
+
+| Policy          | A new session also gets                                            |
+| --------------- | ------------------------------------------------------------------ |
+| `continue`      | nothing new: the same session goes on, or `handoff` if it was lost |
+| `handoff`       | the last verified failure and the notes file                       |
+| `evidence-only` | the last verified failure, without notes                           |
+| `clean`         | neither                                                            |
+| `adaptive`      | chosen for each iteration from the loop's progress                 |
+
+The new session works in the same folder, so it can still read files that earlier ones left there.
+`edit --handoff-checkpoint <n>` names a verified result that must stay current, and `edit
+--no-handoff` returns the loop to `--session`. `paused: handoff` means a replacement could not start
+safely; the detail says why.
 
 ### Set limits
 
