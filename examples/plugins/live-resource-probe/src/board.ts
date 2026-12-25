@@ -30,6 +30,11 @@ function shown(view: ResourceView) {
   }
 }
 
+/** A subscription belongs to the caller that opened it, and so does the view it fills. */
+function followedBy({ invocation }: Context, id: string): string {
+  return JSON.stringify([invocation?.kind, invocation?.subject, id])
+}
+
 type Followed = { subscription: string | null; view: ResourceView | null }
 
 /** Keeps the last accepted view of each build and asks only for what changed since. */
@@ -65,8 +70,9 @@ export class Board {
   }
 
   /** One turn of a live view. A panel calls it again after each answer, and `stop` once hidden. */
-  async follow(ctx: Context, raw: unknown) {
-    const { projectKey, resource, id, expected } = this.target(raw)
+  async follow(ctx: Context, raw: unknown): Promise<object> {
+    const { projectKey, resource, expected, ...target } = this.target(raw)
+    const id = followedBy(ctx, target.id)
     const held: Followed = this.followed.get(id) ?? { subscription: null, view: null }
     const { view } = held
     // Put back only once the host agrees again, so a lost grant leaves nothing to show.
@@ -85,7 +91,15 @@ export class Board {
       held.subscription = opened.subscription
     }
     const { subscription } = held
-    const answer = await ctx.liveResources.next({ projectKey, subscription })
+    const answer = await ctx.liveResources
+      .next({ projectKey, subscription })
+      .catch((error: unknown) => {
+        // The next turn has no view for a change to continue, so it needs a new subscription.
+        if (this.followed.get(id) === held) {
+          this.followed.delete(id)
+        }
+        throw error
+      })
     // `stop` may have run while this waited, or before it had a subscription to release.
     if (this.followed.get(id) !== held) {
       await ctx.liveResources.release({ projectKey, subscription })
@@ -94,6 +108,8 @@ export class Board {
     held.view = view
     if (answer.status === 'ended') {
       held.subscription = null
+      // Access may be gone by now, so the held view waits for a new subscription.
+      return this.follow(ctx, raw)
     }
     if (answer.status === 'frame') {
       const next = applyResourceFrame(view, answer.frame, expected)
@@ -109,7 +125,8 @@ export class Board {
   }
 
   async stop(ctx: Context, raw: unknown) {
-    const { projectKey, id } = this.target(raw)
+    const { projectKey, ...target } = this.target(raw)
+    const id = followedBy(ctx, target.id)
     const subscription = this.followed.get(id)?.subscription
     this.followed.delete(id)
     if (subscription) {

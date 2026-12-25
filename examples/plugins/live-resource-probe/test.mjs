@@ -157,9 +157,10 @@ test('follows a build through waiting, a lost subscription and a closed view', a
   const reader = await prepare()
   const target = { projectKey, key: 'bld_1' }
   const follow = () => reader('board.follow', ctx, target)
-  for (const turn of ['frame', 'waiting', 'ended']) {
+  for (const turn of ['frame', 'waiting']) {
     assert.equal((await follow()).steps.linux.status, 'running', turn)
   }
+  // The ended subscription is replaced before the held view shows again.
   assert.equal((await follow()).steps.linux.status, 'passed')
   assert.deepEqual(await follow(), { status: 'unavailable', reason: 'revoked' })
   assert.deepEqual(await follow(), { status: 'waiting' })
@@ -167,6 +168,44 @@ test('follows a build through waiting, a lost subscription and a closed view', a
   await reader('board.stop', ctx, target)
   await reader('board.stop', ctx, target)
   assert.deepEqual(released, ['subscription-2', 'subscription-3'])
+})
+
+test('keeps each caller to its own subscription and starts over after a failed wait', async () => {
+  const { open } = await probe()
+  const { frame } = await open({ projectKey, resource: { provider, type: 'build', key: 'bld_1' } })
+  const subscribed = []
+  const failing = new Set()
+  const contextFor = (subject) => ({
+    invocation: { kind: 'paired-device', subject, projectKeys: [projectKey] },
+    liveResources: {
+      subscribe: async ({ since }) => {
+        subscribed.push([subject, since ?? null])
+        return { status: 'subscribed', subscription: `${subject}-${subscribed.length}` }
+      },
+      next: async ({ subscription }) => {
+        assert.ok(subscription.startsWith(subject))
+        if (failing.has(subject)) {
+          throw new Error('stale_generation')
+        }
+        return { status: 'frame', frame }
+      }
+    }
+  })
+  const reader = await prepare()
+  const follow = (subject) =>
+    reader('board.follow', contextFor(subject), { projectKey, key: 'bld_1' })
+  await follow('phone')
+  await follow('tablet')
+  failing.add('phone')
+  await assert.rejects(follow('phone'), /stale_generation/)
+  failing.clear()
+  assert.equal((await follow('phone')).status, 'shown')
+  assert.equal((await follow('tablet')).status, 'shown')
+  assert.deepEqual(subscribed, [
+    ['phone', null],
+    ['tablet', null],
+    ['phone', null]
+  ])
 })
 
 test('releases a subscription that is stopped while it waits', async () => {

@@ -790,20 +790,20 @@ const { subscription } = opened
 const answer = await ctx.liveResources.next({ projectKey, subscription })
 ```
 
-| Answer    | What to do                                                                                |
-| --------- | ----------------------------------------------------------------------------------------- |
-| `frame`   | Apply it as above. A `closed` frame also ends the subscription.                           |
-| `waiting` | Nothing changed in 20 seconds. Keep the view and call again. `waitMs` allows 0 to 25,000. |
-| `ended`   | It was released, or you didn't call `next` for a minute. Subscribe again with `since`.    |
+| Answer    | What to do                                                                                                                     |
+| --------- | ------------------------------------------------------------------------------------------------------------------------------ |
+| `frame`   | Apply it as above. A `closed` frame also ends the subscription.                                                                |
+| `waiting` | Nothing changed in 20 seconds. Keep the view and call again. `waitMs` allows 0 to 25,000.                                      |
+| `ended`   | It was released, or you didn't call `next` for a minute. Subscribe again with `since` before you show the held view once more. |
 
 `next` returns everything since your last frame as one frame, so a slow reader falls behind but never
 builds up a queue. If it missed more than the host keeps, it gets a snapshot with
 `reset: 'cursor_compacted'`. If `applyResourceFrame` refuses a frame, release the subscription and
-subscribe again. If `next` throws, drop the view.
+subscribe again. If `next` throws, drop the view and subscribe again without `since`.
 
 Call `release({ projectKey, subscription })` once the view is hidden or closed. A subscription belongs
-to the plugin generation, project and caller that opened it. A plugin can hold 32 at once. After that,
-`subscribe` returns `too_many_subscriptions`.
+to the plugin generation, project and caller that opened it, so keep one for each caller. A plugin can
+hold 32 at once. After that, `subscribe` returns `too_many_subscriptions`.
 
 Two subscriptions share one read of the provider only if they have the same reader, caller, project,
 resource, version and fields. The host checks access again before each frame:
