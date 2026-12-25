@@ -17,6 +17,7 @@ import {
 } from '../jsonl-rpc/agent-connection'
 import type { ProviderProcessLaunch } from '../provider-process/provider-process-launch'
 import { JsonlRpcResponseError } from '../jsonl-rpc/peer'
+import { piRpcToolEventSchema } from './rpc-protocol'
 import { readPiRpcRunBoundary } from './rpc-run-boundary'
 import { PiRpcTurns } from './rpc-turns'
 import { PiRpcDialogCallbacks } from './rpc-dialog-callbacks'
@@ -187,11 +188,12 @@ export class PiRpcSession {
           this.turns.receive(frame)
           if (frame.type === 'agent_start') {
             this.harness?.runStarted(this.lane.openTurnId)
-          } else if (
-            frame.type === 'tool_execution_start' &&
-            typeof frame.toolCallId === 'string'
-          ) {
-            this.harness?.toolStarted(frame.toolCallId)
+          } else if (frame.type === 'tool_execution_start' || frame.type === 'tool_execution_end') {
+            const { data: tool } = piRpcToolEventSchema.safeParse(frame)
+            if (tool) {
+              const phase = frame.type === 'tool_execution_start' ? 'start' : 'end'
+              this.harness?.toolReported({ ...tool, phase }, this.lane.openTurnId)
+            }
           }
         }
       },

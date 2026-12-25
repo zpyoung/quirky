@@ -8,6 +8,8 @@ import type { LanguageHost } from '../../language-navigation/language-lease'
 import type { ChatContext } from '../../native-chat/chat-context/chat-context'
 import type { TraceRecorder } from '../../trajectory-capture/trace-recorder'
 import type { HarnessChat } from './chat-capabilities'
+import { editVersionsModule } from './edit-versions-module'
+import { EditedFileReads } from './edited-file-read'
 import {
   defineHostModule,
   hostEvent,
@@ -99,15 +101,19 @@ export const hostHarnessModules = (
   records: HarnessBridgeRecords,
   qualifies: HarnessExtensionPlan['qualifies'],
   languages: LanguageHost | null,
-  chat: Pick<HarnessChat, 'workspace' | 'workspaceKind'>
-): readonly HostHarnessModule[] => [
-  runSummary,
-  checkPlan,
-  checkCorrection,
-  trajectoryModule(trace),
-  shorterOutputModule(records.keptOutputs, qualifies),
-  pinnedContextModule(chatContext),
-  toolSelection,
-  present,
-  languageToolsModule(languages, chat)
-]
+  chat: Pick<HarnessChat, 'workspace' | 'workspaceKind' | 'session'> & { folder: string }
+): readonly HostHarnessModule[] => {
+  const reads = new EditedFileReads()
+  return [
+    runSummary,
+    checkPlan,
+    checkCorrection,
+    trajectoryModule(trace),
+    shorterOutputModule(records.keptOutputs, qualifies),
+    pinnedContextModule(chatContext),
+    toolSelection,
+    present,
+    languageToolsModule(languages, chat, reads),
+    editVersionsModule(records.editVersions, chat, reads)
+  ]
+}

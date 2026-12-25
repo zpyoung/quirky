@@ -19,6 +19,7 @@ import type {
   PRESENT_CONTRACT,
   RUN_SUMMARY_CONTRACT
 } from '../../../shared/harness-bridge/harness-module-contracts'
+import type { EDIT_VERSIONS_CONTRACT } from '../../../shared/harness-bridge/edit-versions-contract'
 import type { LANGUAGE_TOOLS_CONTRACT } from '../../../shared/harness-bridge/language-tools-contract'
 import type { SHORTER_OUTPUT_CONTRACT } from '../../../shared/harness-bridge/shorter-output-contract'
 import type { TOOL_SELECTION_CONTRACT } from '../../../shared/harness-bridge/tool-selection-contract'
@@ -633,6 +634,19 @@ it('describes the same messages as the host’s contract', () => {
   expectTypeOf<SdkPresent['receipt']['result']>().toEqualTypeOf<
     z.infer<HostPresent['receipt']['result']>
   >()
+
+  type SdkEdits = HarnessModuleMessages['edit-versions']['requests']
+  type HostEdits = (typeof EDIT_VERSIONS_CONTRACT)['requests']
+  expectTypeOf<SdkEdits>().toEqualTypeOf<{
+    before: {
+      params: z.infer<HostEdits['before']['params']>
+      result: z.infer<HostEdits['before']['result']>
+    }
+    after: {
+      params: z.infer<HostEdits['after']['params']>
+      result: z.infer<HostEdits['after']['result']>
+    }
+  }>()
 
   type SdkCode = HarnessModuleMessages['language-tools']['requests']
   type HostCode = (typeof LANGUAGE_TOOLS_CONTRACT)['requests']

@@ -12518,6 +12518,7 @@
           "viewKitNeeded": "此视图需要 chat-view@{{value0}}。当前 Quirky 提供 chat-view@{{value1}}。在您更新 Quirky 之前，{{value2}} 将使用内置视图。",
           "modulePresent": "让智能体在聊天中显示包含表格和数字的简短报告。",
           "moduleLanguageTools": "让智能体查询 TypeScript 和 JavaScript 中的类型、定义、引用和编译器错误，并在它编辑后向你显示新错误。",
+          "moduleEditVersions": "在运行聊天的计算机上保存智能体每次编辑前后的文件内容，无法保存时会告诉你。撤销功能暂时还不能使用这些内容。",
           "moduleShorterOutput": "缩短发送过长的构建日志和已过时的文件读取内容。Quirky 会将原文保留一周，模型可以重新读取。",
           "moduleRunSummary": "统计每次运行的工具调用，并显示聊天的总数。",
           "modulePinnedContext": "将你固定的内容添加到每个请求，并检查已发送的内容。",

@@ -302,6 +302,19 @@ export type HarnessModuleMessages = {
     commands: Record<never, never>
   }
   'language-tools': LanguageToolsMessages
+  /** Quirky reads the file itself while Pi waits on each side of an edit. No contents are sent. */
+  'edit-versions': {
+    requests: {
+      before: {
+        params: { callId: string; tool: 'edit' | 'write'; path: string }
+        result: { saved: boolean }
+      }
+      /** `held` says whether Pi still waited when `before` was answered. */
+      after: { params: { callId: string; held: boolean }; result: { saved: boolean } }
+    }
+    events: Record<never, never>
+    commands: Record<never, never>
+  }
 }
 
 /** The Pi events a module may listen to, with the fields it may rely on. */
@@ -311,6 +324,8 @@ export type PiHookEvents = {
   agent_settled: { aborted?: boolean }
   /** Before a tool runs. Pi waits up to three seconds for a promise the listener returns. */
   tool_call: PiToolCall & { input?: unknown }
+  /** After a tool ran. Pi waits as for `tool_call`; a call it refused or stopped has none. */
+  tool_result: PiToolCall & { isError?: boolean }
   tool_execution_start: PiToolCall & { args?: unknown }
   tool_execution_update: PiToolCall
   tool_execution_end: PiToolCall & { isError: boolean; result?: unknown; durationMs?: number }

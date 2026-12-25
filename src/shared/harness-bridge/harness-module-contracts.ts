@@ -8,6 +8,7 @@ import { checkEvidenceSchema, verificationChecklistSchema } from '../verificatio
 import type { PI_BOLT_HARNESS_MODULES } from '../pi-bolt-harness-compatibility'
 import { REPORT_TEMPLATE_IDS } from './present-report'
 import type { DecisionDescriptor } from './report-templates/coding-template'
+import { EDIT_VERSIONS_CONTRACT } from './edit-versions-contract'
 import { LANGUAGE_TOOLS_CONTRACT } from './language-tools-contract'
 import { SHORTER_OUTPUT_CONTRACT } from './shorter-output-contract'
 import { TOOL_SELECTION_CONTRACT } from './tool-selection-contract'
@@ -209,7 +210,8 @@ export const HARNESS_MODULE_CONTRACTS: readonly HarnessModuleContract[] = [
   PINNED_CONTEXT_CONTRACT,
   TOOL_SELECTION_CONTRACT,
   PRESENT_CONTRACT,
-  LANGUAGE_TOOLS_CONTRACT
+  LANGUAGE_TOOLS_CONTRACT,
+  EDIT_VERSIONS_CONTRACT
 ]
 
 export function harnessModuleContract(id: string): HarnessModuleContract | undefined {
