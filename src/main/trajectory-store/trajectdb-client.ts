@@ -20,6 +20,13 @@ export class TrajectoryStoreError extends Error {
   }
 }
 
+/** The connection broke before an answer. */
+export class TrajectdbConnectionLostError extends TrajectoryStoreError {
+  constructor() {
+    super('request_failed', 'The TrajectDB connection failed.')
+  }
+}
+
 const OVERLOADED = [429, 503]
 
 /** It answered, and only asks for time. */
@@ -127,7 +134,7 @@ export function createTrajectdbClient(port: number, apiKey: string): TrajectdbCl
       }
       throw isRefused(error)
         ? new TrajectoryStoreError('not_running', 'Nothing listens on the TrajectDB port.')
-        : new TrajectoryStoreError('request_failed', 'The TrajectDB connection failed.')
+        : new TrajectdbConnectionLostError()
     }
   }
   return {

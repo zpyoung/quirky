@@ -76,3 +76,10 @@ export class TraceStoreOfflineError extends TraceStoreError {
     super('offline')
   }
 }
+
+/** It broke off a call. It may have stopped, or what it was sent stopped it. */
+export class TraceStoreLostError extends TraceStoreError {
+  constructor() {
+    super('failed')
+  }
+}

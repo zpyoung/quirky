@@ -7,7 +7,7 @@ import {
 import type { TraceControlStore } from './trace-control-store'
 import type { TraceEventStore } from './trace-event-store'
 import { receivedSince } from './trace-history-limits'
-import { TraceStoreError, type TraceStoreAdapter } from './trace-store-adapter'
+import { TraceStoreError, TraceStoreLostError, type TraceStoreAdapter } from './trace-store-adapter'
 
 const DELIVERY_EVENTS = 64
 const CALL_TIMEOUT_MS = 30_000
@@ -23,6 +23,7 @@ const DAY_MS = 24 * 60 * 60_000
 type Problem = {
   failure: TraceExportFailure
   retryAfterMs: number | null
+  isLost?: true
   /** Quirky ended the call itself, which says nothing about the store. */
   wasCut?: true
 }
@@ -31,7 +32,11 @@ type Backoff = {
   failure: TraceExportFailure | null
   /** In a row. */
   failures: number
+  /** Calls the store broke off since one last worked. */
+  losses: number
   until: number
+  /** The store's return ends the wait. */
+  endsOnReturn: boolean
   timer: NodeJS.Timeout | null
 }
 
@@ -63,7 +68,14 @@ type DispatchDeps = {
   callTimeoutMs?: number
 }
 
-const newBackoff = (): Backoff => ({ failure: null, failures: 0, until: 0, timer: null })
+const newBackoff = (): Backoff => ({
+  failure: null,
+  failures: 0,
+  losses: 0,
+  until: 0,
+  endsOnReturn: false,
+  timer: null
+})
 
 /**
  * Sends each connected store its deletions, then its events, one call at a time. The order means that
@@ -144,11 +156,11 @@ export class TraceStoreDispatch {
     }
   }
 
-  /** Ends only a wait for the store's return. One that a store asked for goes on. */
+  /** Ends only a wait that `endsOnReturn`. One that a store asked for goes on. */
   private reconnected(store: ConnectedStore): void {
     store.isBack = true
     for (const backoff of [store.purging, store.sending]) {
-      if (backoff.failure === 'offline') {
+      if (backoff.endsOnReturn) {
         backoff.until = 0
       }
     }
@@ -219,19 +231,23 @@ export class TraceStoreDispatch {
       return false
     }
     backoff.failures = 0
+    backoff.losses = 0
     return true
   }
 
   private retryLater(
     store: ConnectedStore,
     backoff: Backoff,
-    { failure, retryAfterMs }: Problem
+    { failure, retryAfterMs, isLost }: Problem
   ): void {
     const asked = retryAfterMs ?? FIRST_RETRY_MS * 2 ** backoff.failures
     const wait = Math.min(Math.max(asked, SHORTEST_WAIT_MS), LAST_RETRY_MS)
-    const isDue =
-      (store.isUrgent && backoff === store.purging) || (store.isBack && failure === 'offline')
     backoff.failures += 1
+    backoff.losses += isLost ? 1 : 0
+    // Only the first loss: a batch that stops the store would stop it again on every return.
+    backoff.endsOnReturn = failure === 'offline' || (isLost === true && backoff.losses === 1)
+    const isDue =
+      (store.isUrgent && backoff === store.purging) || (store.isBack && backoff.endsOnReturn)
     backoff.until = isDue ? 0 : this.deps.now() + wait
     clearTimeout(backoff.timer ?? undefined)
     backoff.timer = setTimeout(() => {
@@ -380,9 +396,14 @@ export class TraceStoreDispatch {
     let timer: NodeJS.Timeout | undefined
     const failed = (
       failure: TraceExportFailure,
-      retryAfterMs: number | null = null
+      more: Partial<Problem> = {}
     ): { problem: Problem; refused: number } => ({
-      problem: { failure, retryAfterMs, ...(store.wasCut ? { wasCut: true } : {}) },
+      problem: {
+        failure,
+        retryAfterMs: null,
+        ...more,
+        ...(store.wasCut ? { wasCut: true } : {})
+      },
       refused: 0
     })
     const timedOut = new Promise<ReturnType<typeof failed>>((resolve) => {
@@ -399,7 +420,10 @@ export class TraceStoreDispatch {
       return await Promise.race([done, timedOut])
     } catch (error) {
       return error instanceof TraceStoreError
-        ? failed(error.failure, error.retryAfterMs)
+        ? failed(error.failure, {
+            retryAfterMs: error.retryAfterMs,
+            ...(error instanceof TraceStoreLostError ? { isLost: true } : {})
+          })
         : failed('failed')
     } finally {
       clearTimeout(timer)

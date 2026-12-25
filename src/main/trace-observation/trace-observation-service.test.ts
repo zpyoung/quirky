@@ -386,6 +386,44 @@ describe('stop and erase', () => {
     ])
   })
 
+  it('serves other chats while a long history is erased, and refuses its events meanwhile', async () => {
+    await enable()
+    await enable({ project: BETA })
+    const names = Array.from({ length: 1000 }, (_, index) => `call-${index}`)
+    for (let from = 0; from < names.length; from += 250) {
+      await send(names.slice(from, from + 250))
+    }
+    now += 1000
+
+    const erasing = service.erase(ALPHA, 'pi')
+    now += 1000
+    expect((await send(['beta-1'], session(BETA_WORKSPACE))).receipts).toMatchObject([
+      { status: 'accepted' }
+    ])
+    expect((await send([names.at(-1)!])).receipts).toMatchObject([{ reason: 'erased' }])
+    expect((await service.status(ALPHA)).scopes).toMatchObject([
+      { stored: { events: 0 }, deletions: [{ status: 'pending' }] }
+    ])
+    expect((await erasing).deletions).toMatchObject([{ status: 'complete' }])
+  })
+
+  it('finishes an erase that a quit cut short', async () => {
+    await enable()
+    await send(Array.from({ length: 200 }, (_, index) => `first-${index}`))
+    await send(Array.from({ length: 200 }, (_, index) => `later-${index}`))
+    const page = await service.readAsPerson(ALPHA, 'pi', { limit: 1 })
+    const [kept] = page.status === 'page' ? page.events : []
+    const erasing = refusal(service.erase(ALPHA, 'pi'))
+    await service.status()
+    expect((await service.status()).scopes[0]!.deletions).toMatchObject([{ status: 'pending' }])
+    service.stop()
+    expect(await erasing).toBe('storage_unavailable')
+    await startService()
+
+    expect((await service.status()).scopes[0]!.deletions).toMatchObject([{ status: 'complete' }])
+    expect(databaseBytes()).not.toContain(kept!.id)
+  })
+
   it('keeps an erase pending while event storage is offline, and finishes it after a restart', async () => {
     await enable()
     const { batch } = await send(['call-1'])

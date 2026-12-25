@@ -1,6 +1,6 @@
 import { createServer, type Server } from 'node:http'
 import { afterEach, expect, it } from 'vitest'
-import { createTrajectdbClient } from './trajectdb-client'
+import { createTrajectdbClient, TrajectdbConnectionLostError } from './trajectdb-client'
 
 let server: Server | null = null
 
@@ -41,6 +41,14 @@ it.each([
     reason: 'request_failed',
     reply: { status: 429, retryAfterMs }
   })
+})
+
+it('tells a connection that broke from any answer', async () => {
+  const client = await clientOf(500, {})
+  await expect(client.ingest({}, 5000)).rejects.not.toBeInstanceOf(TrajectdbConnectionLostError)
+  server!.removeAllListeners('request').on('request', (request) => request.socket.destroy())
+
+  await expect(client.ingest({}, 5000)).rejects.toBeInstanceOf(TrajectdbConnectionLostError)
 })
 
 it('ends a request with the caller’s own reason', async () => {

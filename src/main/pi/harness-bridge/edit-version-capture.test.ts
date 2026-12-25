@@ -302,10 +302,13 @@ it('doesn’t vouch for a link that points elsewhere once the call has run', asy
   writeFileSync(at('a.txt'), 'one')
   writeFileSync(at('b.txt'), 'one')
   symlinkSync('a.txt', at('link.txt'))
-  await does({ path: 'link.txt', oldText: 'one', newText: '1' }, () => {
-    rmSync(at('link.txt'))
-    symlinkSync('b.txt', at('link.txt'))
-  })
+  const edit = call({ path: 'link.txt', oldText: 'one', newText: '1' })
+  await edit.begin()
+  edit.run()
+  rmSync(at('link.txt'))
+  symlinkSync('b.txt', at('link.txt'))
+  await edit.end()
+  expect(readFileSync(at('a.txt'), 'utf8')).toBe('1')
   await settled([['a.txt', 'unexplained']])
 })
 

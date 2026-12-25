@@ -8,6 +8,7 @@ import { TraceObservationService, type TraceSessionCaller } from './trace-observ
 import { ALPHA, ALPHA_WORKSPACE, toolEvent, TRACE_CATALOG } from './trace-observation-test-fixture'
 import {
   TraceStoreError,
+  TraceStoreLostError,
   type TraceDelivery,
   type TraceRetention,
   type TraceStoreAdapter
@@ -154,9 +155,12 @@ it('gives up on a batch that a store always fails on, counts it and sends the re
   expect((await status()).copy).toMatchObject({ waiting: 0, delivered: 6, unsent: 64 })
 })
 
-it('never gives up on a store that is only away', async () => {
+it.each([
+  ['away', new TraceStoreError('offline')],
+  ['busy', new TraceStoreError('busy', HOUR_MS)]
+])('never gives up on a store that is only %s', async (_state, failure) => {
   answer = () => {
-    throw new TraceStoreError('offline')
+    throw failure
   }
   await send(['call-1'])
   for (let attempt = 0; attempt < 12; attempt += 1) {
@@ -177,6 +181,30 @@ it('ends the wait for a store that was away as soon as it is back', async () => 
   await service.settled()
 
   expect((await status()).copy).toMatchObject({ waiting: 0, delivered: 1, lastFailure: null })
+})
+
+it('asks a store that broke off a call as soon as it is back, but not each time it does', async () => {
+  answer = () => {
+    throw new TraceStoreLostError()
+  }
+  await send(['call-1'])
+  for (let times = 0; times < 10; times += 1) {
+    reconnect()
+    await service.settled()
+  }
+  expect(deliveries).toHaveLength(2)
+  expect((await status()).copy).toMatchObject({ waiting: 1, unsent: 0, lastFailure: 'failed' })
+
+  answer = () => {}
+  await later(HOUR_MS)
+  answer = () => {
+    throw new TraceStoreLostError()
+  }
+  await send(['call-2'])
+  answer = () => {}
+  reconnect()
+  await service.settled()
+  expect((await status()).copy).toMatchObject({ waiting: 0, delivered: 2, lastFailure: null })
 })
 
 it('neither asks again nor gives up when a store that fails or is busy only reconnects', async () => {
@@ -252,6 +280,7 @@ it('shows holes in what the agent sent, and none for a revision or a resend', as
   await send(['call-3'], at(3))
   await send(['call-3'], at(3))
   await send(['call-3'], at(4, 2))
+  await send(['call-6'], at(6))
   expect((await status()).lost).toMatchObject({ missing: 1 })
 })
 

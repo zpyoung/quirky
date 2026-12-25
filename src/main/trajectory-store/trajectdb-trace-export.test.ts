@@ -1,9 +1,17 @@
 import { afterEach, expect, it, vi } from 'vitest'
 import type { TrajectoryEvent } from '../../packages/plugin-sdk/trajectory'
 import { TRAJECTORY_SCENARIOS } from '../../packages/plugin-sdk/trajectory-fixtures'
-import type { TraceDelivery, TracePurgeNotice } from '../trace-observation/trace-store-adapter'
+import {
+  TraceStoreLostError,
+  type TraceDelivery,
+  type TracePurgeNotice
+} from '../trace-observation/trace-store-adapter'
 import { observedSpans, type ObservedSpan } from './observed-span-rows'
-import { TrajectoryStoreError, type TrajectdbClient } from './trajectdb-client'
+import {
+  TrajectdbConnectionLostError,
+  TrajectoryStoreError,
+  type TrajectdbClient
+} from './trajectdb-client'
 import { trajectdbTraceExport } from './trajectdb-trace-export'
 
 const TOOL = TRAJECTORY_SCENARIOS.flatMap(({ deliveries }) => deliveries).find(
@@ -98,6 +106,16 @@ it('passes on how long an overloaded store wants to be left alone', async () => 
   await expect(
     trajectdbTraceExport(store.owner).deliver(delivery(1), SIGNAL)
   ).rejects.toMatchObject({ failure: 'busy', retryAfterMs: 7000 })
+})
+
+it('says when the store broke off a write', async () => {
+  const store = fakeStore(() => {
+    throw new TrajectdbConnectionLostError()
+  })
+
+  await expect(
+    trajectdbTraceExport(store.owner).deliver(delivery(1), SIGNAL)
+  ).rejects.toBeInstanceOf(TraceStoreLostError)
 })
 
 it('counts what a partial success left out, and sends none of it again', async () => {

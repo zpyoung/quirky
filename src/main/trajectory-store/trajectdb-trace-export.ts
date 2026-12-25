@@ -1,12 +1,18 @@
 import {
   TraceStoreError,
+  TraceStoreLostError,
   TraceStoreOfflineError,
   type TraceDelivery,
   type TraceStoreAdapter
 } from '../trace-observation/trace-store-adapter'
 import { observedSpans, type ObservedSpan } from './observed-span-rows'
 import { literal, numberIn, resourceSpans } from './otlp-span-values'
-import { isOverloaded, TrajectoryStoreError, type TrajectdbClient } from './trajectdb-client'
+import {
+  isOverloaded,
+  TrajectdbConnectionLostError,
+  TrajectoryStoreError,
+  type TrajectdbClient
+} from './trajectdb-client'
 import { TRAJECTDB_MAX_EVENTS } from './trajectdb-trajectory-store'
 import type { TrajectoryStoreOwner } from './trajectory-store-owner'
 
@@ -39,6 +45,9 @@ function storeFailure(error: unknown): unknown {
   }
   if (error.reason === 'request_timeout') {
     return new TraceStoreError('timeout')
+  }
+  if (error instanceof TrajectdbConnectionLostError) {
+    return new TraceStoreLostError()
   }
   return error.reason === 'not_running'
     ? new TraceStoreOfflineError()

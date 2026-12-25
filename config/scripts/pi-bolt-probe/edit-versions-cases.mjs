@@ -45,7 +45,7 @@ const holds = (chat, name) => readFileSync(file(chat, name), 'utf8')
 const text = (contents) => contents?.toString('utf8') ?? null
 
 /** What the host kept of a turn's edits, the last unless told, once the last of them is judged. */
-async function kept(chat, turn = -1) {
+export async function kept(chat, turn = -1) {
   const { turnId } = (await chat.turns()).at(turn)
   const read = () =>
     Object.fromEntries(
@@ -60,8 +60,9 @@ async function kept(chat, turn = -1) {
   return found
 }
 const isOpen = ({ state, reason }) => state === 'review-only' && reason === 'no-version'
-const versionsOf = ({ edits }) => edits.map(({ before, after }) => [text(before), text(after)])
-const standing = (files) =>
+export const versionsOf = ({ edits }) =>
+  edits.map(({ before, after }) => [text(before), text(after)])
+export const standing = (files) =>
   Object.fromEntries(
     Object.entries(files).map(([name, { state, reason }]) => [name, reason ?? state])
   )

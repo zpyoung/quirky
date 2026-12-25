@@ -62,7 +62,8 @@ are then off and show as `needs-consent`.
 - `refused`: events the host didn't keep, for example malformed ones.
 - `past the limits`: events that the age or size limit removed.
 - `never arrived`: holes in the sequence numbers of a source. They count from 1 to the newest one that
-  came, so a lost tail doesn't show.
+  came, so a lost tail doesn't show. Nothing up to an event that an older build stored counts, because
+  that build didn't note what arrived.
 
 A chat never waits for any of this. When it produces events faster than Observe takes them, the extension
 drops some, and they show as `never arrived`.
@@ -116,7 +117,7 @@ WHERE attributes->'service.name' = 'quirky-observe' AND tool_name = 'bash' AND s
 | TrajectDB is off, or Quirky restarts | Events wait in the history and go out later                                                        |
 | The history is full                  | The oldest events go first and count as `never sent` if TrajectDB lacked them                      |
 | 429 or 503                           | Quirky waits as long as `Retry-After` says, from 1 second to 1 hour                                |
-| TrajectDB was away and is back       | Quirky sends at once. A reconnect ends no other wait                                               |
+| TrajectDB was away and is back       | Quirky sends at once, also the first time a call was cut off. A reconnect ends no other wait       |
 | Another failure                      | It tries again after 30 seconds, then twice as long each time, up to an hour                       |
 | The same batch fails 8 times         | It counts as `never sent` and the rest goes on. This doesn't apply while TrajectDB is away or busy |
 | You erase during a wait              | The deletion goes out at once. New events still wait                                               |
@@ -177,6 +178,11 @@ An erase first records what to delete and closes access, then asks each store th
 The host's own database is one of them (`quirky.host`). A store shows as pending until it confirms,
 including one that is offline or no longer connected, and is asked again after a restart.
 The host's copy is confirmed once its file is rebuilt, because SQLite can keep copies of deleted rows.
+The events go in steps, and the host goes on with its chats in between. At the default limit that takes
+a second or two. A history of hundreds of megabytes can take half a minute, and the erase then shows as
+pending meanwhile. Two parts can't be split, and each can hold up the whole host for a second or two with
+a file that large: burying the erased events at the start, and rebuilding the file at the end, which
+also copies what other grants keep in it.
 Tombstones refuse an erased event that is sent again. They hold a keyed hash and no content.
 
 A store implements `TraceStoreAdapter` and is connected with `connectStore`. It gets sanitized events

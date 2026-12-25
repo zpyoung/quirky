@@ -472,6 +472,28 @@ const cases = [
     }
   },
   {
+    title: 'goes on as soon as a store is back that stopped in the middle of an export',
+    replies: twoCalls(),
+    async run(opened, { note }) {
+      const { chat, database, delivered, exported, owner } = opened
+      const isOut = Promise.withResolvers()
+      database.faults.push(isOut.resolve)
+      await chat.send('work')
+      await isOut.promise
+      await database.down()
+      await eventually('the failure', async () => (await exported()).lastFailure === 'failed')
+      const { retryAt } = await exported()
+      await database.up()
+      await owner().check()
+      await delivered()
+      const early = Date.parse(retryAt) - Date.now()
+      assert.ok(early > 0, 'it didn’t wait as after another failure')
+      assert.equal((await exported()).unsent, 0)
+      await assertOneResultPerCall(opened)
+      note(`everything was sent ${early} ms before the next retry was due`)
+    }
+  },
+  {
     title: 'drops the oldest past the queue’s limit, counts them, and never slows the chat',
     replies: Array.from({ length: FULL_TURNS }, () => [
       { toolCalls: Array.from({ length: CALLS_IN_TURN }, (_, index) => bash(`true ${index}`)) },

@@ -18,6 +18,7 @@ import type { HeldTraceEvent } from './trace-store-adapter'
 // Row, index and page overhead, so the byte limit follows the file and not just the JSON.
 const ROW_OVERHEAD_BYTES = 1024
 const PRUNE_STEP = 256
+const ERASE_STEP = 256
 
 const SCHEMA = `
 CREATE TABLE event (
@@ -163,7 +164,8 @@ export class TraceEventStore {
     }
     const oldest = this.db
       .prepare(
-        `SELECT position, tag, bytes, received_at FROM event
+        // Any other index reads every event of the history here, on each delivery.
+        `SELECT position, tag, bytes, received_at FROM event INDEXED BY event_age
          WHERE collection IN (${collections.map(() => '?').join(', ')})
            AND (received_at < ? OR NOT ${PLACES_OTHERS})
          ORDER BY received_at, position LIMIT ${PRUNE_STEP}`
@@ -209,10 +211,27 @@ export class TraceEventStore {
     })
   }
 
-  tags(collections: readonly string[]): Buffer[] {
-    return collections.flatMap((id) =>
-      this.db.prepare('SELECT tag FROM event WHERE collection = ?').all(id).map(tagOf)
-    )
+  /** Deletes some of these collections' events, once `bury` has their tags. False when none are left. */
+  eraseSome(collections: readonly string[], bury: (tags: Buffer[]) => void): boolean {
+    for (const id of collections) {
+      const rows = this.db
+        .prepare(
+          `SELECT position, tag FROM event INDEXED BY event_order
+           WHERE collection = ? ORDER BY position LIMIT ${ERASE_STEP}`
+        )
+        .all(id)
+      const last = rows.at(-1)
+      if (last) {
+        bury(rows.map(tagOf))
+        this.db
+          .prepare(
+            'DELETE FROM event INDEXED BY event_order WHERE collection = ? AND position <= ?'
+          )
+          .run(id, integer(last, 'position'))
+        return true
+      }
+    }
+    return false
   }
 
   /** Returns only when the bytes are gone from the file and its log. */
