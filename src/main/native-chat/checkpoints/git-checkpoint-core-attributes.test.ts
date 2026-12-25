@@ -124,7 +124,7 @@ describe('git-checkpoint core.attributesFile and info/attributes safety (STA-234
     await mkdir(path.join(repo, 'macro-sub'), { recursive: true })
     await writeFile(path.join(repo, 'macro-sub', '.gitattributes'), '*.mbin core-lfs\n', 'utf8')
     await writeFile(path.join(repo, 'macro-sub', 'asset.mbin'), 'macro-nested-lfs\n', 'utf8')
-    await writeFile(path.join(repo, 'macro-sub', 'drop.txt'), 'remove-macro\n', 'utf8')
+    await writeFile(path.join(repo, 'macro-sub', 'ignored.txt'), 'keep-ignored\n', 'utf8')
 
     const backup = await RawWorkspaceBackup.create(path.join(repo, '.git'), 'sta23419-tracked')
     expect(await restoreGitCheckpoint({ cwd: repo }, ref, { backup })).toBe(true)
@@ -140,7 +140,9 @@ describe('git-checkpoint core.attributesFile and info/attributes safety (STA-234
     expect(await readFile(path.join(repo, 'macro-sub', 'asset.mbin'), 'utf8')).toBe(
       'macro-nested-lfs\n'
     )
-    expect(await pathExists(path.join(repo, 'macro-sub', 'drop.txt'))).toBe(false)
+    expect(await readFile(path.join(repo, 'macro-sub', 'ignored.txt'), 'utf8')).toBe(
+      'keep-ignored\n'
+    )
     expect(await readFile(filterLogPath, 'utf8')).toBe('')
     expect(await listTempRestoreFiles(path.join(repo, '.git'))).toEqual([])
   })

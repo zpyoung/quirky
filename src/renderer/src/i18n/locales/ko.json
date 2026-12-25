@@ -15855,6 +15855,9 @@
             "stale": {
               "notice": "This file changed on disk since your edits. Use the banner to compare, reload, or overwrite."
             },
+            "editedDuringSave": {
+              "notice": "저장하는 동안 이 파일을 편집했습니다. 최신 편집 내용을 유지하려면 다시 저장하세요."
+            },
             "sectionStale": {
               "notice": "이 섹션을 불러온 이후 디스크의 파일이 변경되었습니다."
             },

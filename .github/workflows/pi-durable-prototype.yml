@@ -1,0 +1,89 @@
+name: Pi Durable prototype
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review, converted_to_draft]
+    paths:
+      - '.github/workflows/pi-durable-prototype.yml'
+      - 'config/scripts/pi-durable-prototype/**'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pi-durable-prototype-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  qualify:
+    if: github.event_name != 'pull_request' || github.event.pull_request.draft != true
+    name: qualify (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-15]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    env:
+      PROTOTYPE: config/scripts/pi-durable-prototype
+      RESULTS: ${{ github.workspace }}/pi-durable-results
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      # The bridge comparison runs Quirky's own ACP code, which needs the app's packages.
+      - uses: ./.github/actions/install-node-dependencies
+        with:
+          cache-electron-package: 'true'
+      - name: Install the pinned prototype packages without their install scripts
+        run: npm ci --ignore-scripts --no-audit --no-fund --prefix "$PROTOTYPE"
+      - name: Kill and reopen at every point
+        run: node "$PROTOTYPE/run-recovery-cases.mjs" --out "$RESULTS/recovery.json"
+      - name: Compare ACP with a narrow adapter
+        if: ${{ !cancelled() }}
+        run: >-
+          pnpm exec tsx --conditions=quirky-source "$PROTOTYPE/run-bridge-comparison.mjs"
+          --out "$RESULTS/bridge.json"
+      - name: Measure size, start, recovery, CPU and memory
+        if: ${{ !cancelled() }}
+        run: node "$PROTOTYPE/measure-runtime.mjs" --out "$RESULTS/measurements.json"
+      - name: Install the app's Electron runtime
+        run: node config/scripts/install-electron-package-binary.mjs
+      - name: Repeat on the app's Electron runtime, with no window
+        env:
+          ELECTRON_RUN_AS_NODE: '1'
+        run: |
+          electron="$(node -p "require('electron')")"
+          "$electron" "$PROTOTYPE/run-recovery-cases.mjs" --out "$RESULTS/recovery-electron.json"
+          "$electron" "$PROTOTYPE/measure-runtime.mjs" --out "$RESULTS/measurements-electron.json"
+      - name: Read the reviewed source revision
+        if: ${{ !cancelled() && runner.os == 'Linux' }}
+        id: reviewed
+        run: |
+          node -p "const { repository, revision } = require('./$PROTOTYPE/reviewed-source.json');
+            'repository=' + repository + '\nrevision=' + revision" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@v6
+        if: ${{ !cancelled() && steps.reviewed.outcome == 'success' }}
+        with:
+          repository: ${{ steps.reviewed.outputs.repository }}
+          ref: ${{ steps.reviewed.outputs.revision }}
+          path: reviewed-pi
+          sparse-checkout: packages/durable
+          persist-credentials: false
+      - name: Compare the published package with the reviewed source
+        if: ${{ !cancelled() && steps.reviewed.outcome == 'success' }}
+        run: >-
+          node "$PROTOTYPE/compare-published-source.mjs" --checkout reviewed-pi
+          --out "$RESULTS/published-source.json"
+      - name: Summarize what each path did
+        if: ${{ !cancelled() }}
+        run: |
+          node "$PROTOTYPE/summarize-results.mjs" "$RESULTS" > "$RESULTS/summary.md"
+          cat "$RESULTS/summary.md" >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v7
+        if: ${{ !cancelled() }}
+        with:
+          name: pi-durable-results-${{ matrix.os }}
+          path: pi-durable-results
+          retention-days: 30

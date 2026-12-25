@@ -70,6 +70,8 @@ export const ROOT_HELP_TEXT_PRIMARY = [
   '  heimdall list             List watcher fleet',
   '  heimdall show             Inspect a watcher and open escalations',
   '  heimdall objective        Inspect an objective plan and tasks',
+  '  heimdall requirements     Show approved objective requirements',
+  '  heimdall propose-requirements Propose a requirement change',
   '  heimdall create           Enroll an objective or hosted-review watcher',
   '  heimdall pause            Pause a watcher',
   '  heimdall resume           Resume a watcher',

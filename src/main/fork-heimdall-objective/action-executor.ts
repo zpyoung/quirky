@@ -146,6 +146,10 @@ function localActionOutcome(
       }
       return check.ownerSkip ? 'landed' : 'not-landed'
     }
+    case 'approve-requirements':
+      return objectiveStore.requirements.hasApproved(watcherId, action.digest)
+        ? 'landed'
+        : 'not-landed'
     case 'apply-plan-patch': {
       const patch = objectiveStore.getPlanPatch(action.patchId)
       if (!patch || patch.status === 'pending') {

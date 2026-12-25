@@ -1,35 +1,15 @@
 // @vitest-environment happy-dom
 import * as monaco from 'monaco-editor/esm/vs/editor/editor.api.js'
 import { cleanup, render } from '@testing-library/react'
+import type React from 'react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { getShortcutPlatform } from '@/lib/shortcut-platform'
 import DiffViewer from './DiffViewer'
+import { stubMonacoBrowserApis } from './monaco-browser-api-stubs.test-fixture'
 
 const HEAD = 'export const hello = 1\n'
 
-beforeEach(() => {
-  // happy-dom has no canvas or module workers; the diff computation never needs to finish here.
-  const members = new Map<PropertyKey, unknown>([
-    ['webkitBackingStorePixelRatio', 1],
-    ['measureText', (value: string) => ({ width: value.length * 8 })]
-  ])
-  const context = new Proxy(
-    {},
-    { get: (_target, key) => (members.has(key) ? members.get(key) : () => {}) }
-  )
-  vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Monaco only measures text and paints rulers here; painting is a no-op.
-    context as unknown as CanvasRenderingContext2D
-  )
-  vi.stubGlobal(
-    'Worker',
-    class {
-      postMessage(): void {}
-      terminate(): void {}
-      addEventListener(): void {}
-      removeEventListener(): void {}
-    }
-  )
-})
+beforeEach(stubMonacoBrowserApis)
 
 afterEach(() => {
   cleanup()
@@ -42,30 +22,43 @@ afterEach(() => {
 
 async function mountChanges(
   modifiedContent: string,
-  onContentChange: (content: string) => void
-): Promise<{ unmount: () => void; model: monaco.editor.ITextModel }> {
-  const view = render(
+  onContentChange: (content: string) => void,
+  onSave?: (content: string) => void
+): Promise<{
+  unmount: () => void
+  model: monaco.editor.ITextModel
+  modifiedEditor: monaco.editor.ICodeEditor
+  showContent: (modifiedContent: string) => void
+}> {
+  const changesView = (content: string): React.JSX.Element => (
     <DiffViewer
       modelKey="tab-1"
       modelOwnerKey="tab-1"
       originalModelKey="tab-1:original:head"
       originalContent={HEAD}
-      modifiedContent={modifiedContent}
+      modifiedContent={content}
       language="plaintext"
       filePath="/repo/src/index.ts"
       relativePath="src/index.ts"
       sideBySide
       editable
       onContentChange={onContentChange}
+      onSave={onSave}
     />
   )
+  const view = render(changesView(modifiedContent))
   // An editable DiffViewer focuses its modified pane last in onMount, after the kept-model sync.
   const modifiedEditor = await vi.waitFor(() => {
     const mounted = monaco.editor.getDiffEditors()[0]?.getModifiedEditor()
     expect(mounted?.hasTextFocus()).toBe(true)
     return mounted!
   })
-  return { unmount: view.unmount, model: modifiedEditor.getModel()! }
+  return {
+    unmount: view.unmount,
+    model: modifiedEditor.getModel()!,
+    modifiedEditor,
+    showContent: (content) => view.rerender(changesView(content))
+  }
 }
 
 it('shows text changed elsewhere while unmounted, and Undo cannot bring the old text back', async () => {
@@ -119,6 +112,33 @@ it('keeps undo history across a remount of a file that starts with a BOM', async
   await model.undo()
 
   expect(model.getValue()).toBe(HEAD)
+})
+
+it('emits and saves edits with the BOM of the file, without editing the model again', async () => {
+  const onContentChange = vi.fn()
+  const onSave = vi.fn()
+  const edited = `\uFEFF${HEAD}// typed\n`
+  const { model, modifiedEditor, showContent } = await mountChanges(
+    `\uFEFF${HEAD}`,
+    onContentChange,
+    onSave
+  )
+  model.pushEditOperations(
+    [],
+    [{ range: model.getFullModelRange(), text: `${HEAD}// typed\n` }],
+    () => null
+  )
+  expect(onContentChange.mock.calls).toEqual([[edited]])
+
+  // The emitted text comes back as the draft prop.
+  showContent(edited)
+  expect(onContentChange).toHaveBeenCalledTimes(1)
+
+  const modifier = getShortcutPlatform() === 'darwin' ? 'metaKey' : 'ctrlKey'
+  modifiedEditor
+    .getContainerDomNode()
+    .dispatchEvent(new KeyboardEvent('keydown', { key: 's', code: 'KeyS', [modifier]: true }))
+  expect(onSave.mock.calls).toEqual([[edited]])
 })
 
 it('keeps Changes typing that never became a draft when the text did not change elsewhere', async () => {

@@ -5,6 +5,7 @@ import {
   projection,
   snapshot
 } from '../../shared/fork-heimdall-objective/decision-test-harness'
+import type { ObjectiveRequirementState } from '../../shared/fork-heimdall-objective/requirement-contract'
 import { describeObjectiveOwnerState } from './owner-adapter-state'
 
 describe('describeObjectiveOwnerState', () => {
@@ -55,5 +56,40 @@ describe('describeObjectiveOwnerState', () => {
       reference: 'snapshot.world.plan.nodes'
     })
     expect(state.omissions?.nodes?.count).toBeGreaterThan(0)
+  })
+
+  it('tells the owner how to map an amendment only when requirements are tracked', () => {
+    const plan = projection({ nodes: [node('csv')] })
+    const describe = (requirements?: ObjectiveRequirementState) =>
+      describeObjectiveOwnerState(
+        snapshot(plan, requirements ? { requirements } : {}),
+        ledger(),
+        8_192
+      ).text
+
+    expect(describe()).not.toContain('requirement')
+    expect(
+      JSON.parse(
+        describe({
+          mode: 'enforced',
+          status: 'approved',
+          approvedRevision: 3,
+          pending: null,
+          targets: [
+            {
+              kind: 'revision',
+              id: plan.revisions[0].id,
+              complete: false,
+              uncoveredIds: ['R4'],
+              outdatedIds: []
+            }
+          ]
+        })
+      ).requirements
+    ).toMatchObject({
+      approvedRevision: 3,
+      uncoveredIds: ['R4'],
+      amendPlan: expect.stringContaining('"approvedRevision":3')
+    })
   })
 })

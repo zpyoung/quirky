@@ -8,7 +8,8 @@ import type { HeimdallFleetTransport } from '../../../../fork-heimdall/fleet-tra
 import { requireHeimdallKernel, requireHeimdallTransport } from '../fork-heimdall/kernel-binding'
 import { requireHeimdallObjectiveStore } from './objective-binding'
 import { ObjectiveDetailReaderSchema } from './objective-detail-reader-schema'
-import { projectObjectiveDetailParallelForClient } from '../fork-heimdall/park-reason-wire'
+import { OBJECTIVE_REQUIREMENT_METHODS } from './objective-requirement-methods'
+import { projectObjectiveDetailForClient } from '../fork-heimdall/park-reason-wire'
 
 async function readLocalObjectiveDetail(runtime: QuirkyRuntimeService, watcherId: string) {
   const target = { watcherId, connectionId: null, pairingRevision: null } as const
@@ -44,6 +45,7 @@ async function readRemoteObjectiveDetail(
 }
 
 export const HEIMDALL_OBJECTIVE_METHODS = [
+  ...OBJECTIVE_REQUIREMENT_METHODS,
   defineMethod({
     name: HEIMDALL_CHANNELS.objectiveDetail,
     permission: 'workspace',
@@ -54,18 +56,18 @@ export const HEIMDALL_OBJECTIVE_METHODS = [
         if (target.connectionId !== null || target.pairingRevision !== null) {
           throw new Error('A remote runtime can only serve locally owned Heimdall objectives')
         }
-        return projectObjectiveDetailParallelForClient(
+        return projectObjectiveDetailForClient(
           ObjectiveDetailSchema.parse(await readLocalObjectiveDetail(runtime, target.watcherId)),
           context
         )
       }
       if (target.connectionId === null) {
-        return projectObjectiveDetailParallelForClient(
+        return projectObjectiveDetailForClient(
           ObjectiveDetailSchema.parse(await readLocalObjectiveDetail(runtime, target.watcherId)),
           context
         )
       }
-      return projectObjectiveDetailParallelForClient(
+      return projectObjectiveDetailForClient(
         await readRemoteObjectiveDetail(requireHeimdallTransport(runtime), {
           watcherId: target.watcherId,
           connectionId: target.connectionId,

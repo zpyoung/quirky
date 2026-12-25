@@ -1,0 +1,81 @@
+name: Harness benchmark
+
+# Runs the benchmark with scripted replies only. No job here has a subscription or a provider key.
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review, converted_to_draft]
+    paths:
+      - '.github/workflows/harness-benchmark.yml'
+      - 'config/scripts/benchmark-sample-summary.mjs'
+      - 'config/scripts/harness-benchmark/**'
+      - 'config/scripts/pi-bolt-probe/*.mjs'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: harness-benchmark-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  pipeline-exercise:
+    if: github.event_name != 'pull_request' || github.event.pull_request.draft != true
+    name: Pipeline exercise (${{ matrix.asset }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            asset: pi-bolt-linux-x64
+            sha256: 04d6f9b286ebef98944b4ea66c4d0de2336e6a14d47c43a6da5406fd49962421
+          - os: macos-15
+            asset: pi-bolt-darwin-arm64
+            sha256: 7c8eede27b9900aaac7c4ce394a5717286d550fa9e185dfa13c61196ef8e94b6
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    env:
+      ASSET: ${{ matrix.asset }}
+      BENCHMARK: config/scripts/harness-benchmark
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/install-node-dependencies
+      - name: Replay the stored run before any harness is installed
+        run: |
+          node "$BENCHMARK/replay-harness-benchmark.mjs" \
+            "$BENCHMARK/fixtures/pipeline-exercise/run-records.json" \
+            --expect "$BENCHMARK/fixtures/pipeline-exercise/report.json"
+      - name: Check that every pinned task can fail and can be solved
+        run: node "$BENCHMARK/verify-task-corpus.mjs" --cache "$RUNNER_TEMP/task-source.git"
+      - name: Check that a confined worker cannot reach the hidden checks
+        if: runner.os == 'macOS'
+        run: node "$BENCHMARK/verify-worker-confinement.mjs"
+      - name: Download Pi-Bolt 1.6.0
+        env:
+          EXPECTED_SHA256: ${{ matrix.sha256 }}
+        run: |
+          mkdir "$RUNNER_TEMP/pi-bolt"
+          cd "$RUNNER_TEMP/pi-bolt"
+          curl --fail --silent --show-error --location --retry 3 --output "$ASSET.tar.gz" \
+            "https://github.com/opensec-git/Pi-Bolt/releases/download/pi-bolt-v1.6.0/$ASSET.tar.gz"
+          echo "$EXPECTED_SHA256  $ASSET.tar.gz" | shasum -a 256 -c -
+          tar -xzf "$ASSET.tar.gz"
+      - name: Run every task through Pi-Bolt with scripted replies
+        run: |
+          node "$BENCHMARK/run-harness-benchmark.mjs" --standin --arm pi-durable=pi-durable \
+            --run-id pipeline-exercise --cache "$RUNNER_TEMP/task-source.git" \
+            --binary "pi-bolt-scripted=$RUNNER_TEMP/pi-bolt/$ASSET/pi" --out harness-benchmark-run
+      - name: Compare each outcome with the stored run
+        run: |
+          node "$BENCHMARK/replay-harness-benchmark.mjs" harness-benchmark-run/run-records.json \
+            --expect harness-benchmark-run/report.json \
+            --same-outcomes-as "$BENCHMARK/fixtures/pipeline-exercise/run-records.json" \
+            >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v7
+        if: ${{ !cancelled() }}
+        with:
+          name: harness-benchmark-${{ matrix.asset }}
+          path: harness-benchmark-run
+          retention-days: 30

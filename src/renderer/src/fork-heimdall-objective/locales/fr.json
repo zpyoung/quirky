@@ -1,1 +1,20 @@
-{}
+{
+  "fork": {
+    "heimdallObjective": {
+      "requirements": {
+        "title": "Exigences",
+        "unsupported": "Cet hôte ne peut pas suivre les exigences de cet objectif ; la couverture n’est donc pas vérifiée.",
+        "pendingChange": "Une modification proposée attend une approbation.",
+        "awaitingApproval": "En attente d’approbation des premières exigences.",
+        "sourceChanged": "Le brief ou le plan a changé après l’approbation. Les exigences approuvées s’appliquent toujours.",
+        "incomplete": "Aucune tâche actuelle n’est prévue pour {{ids}}.",
+        "approvedOnly": "Révision approuvée {{approved}} · pas encore de plan",
+        "approvedAgainstPlan": "Révision approuvée {{approved}} · révision du plan {{plan}}",
+        "optional": "Facultatif",
+        "planned": "Planifié",
+        "outdated": "À réassocier",
+        "uncovered": "Aucune tâche"
+      }
+    }
+  }
+}
