@@ -6,7 +6,11 @@
 import { readFile } from 'node:fs/promises'
 import type { FrameLocator, Page } from '@stablyai/playwright-test'
 import { z } from 'zod'
-import { UNDO_WORKSPACE } from '../../plugins/code-intelligence/src/fixtures/undo-turn-workspace'
+import {
+  NOTES_FILE,
+  UNDO_FILE,
+  UNDO_WORKSPACE
+} from '../../plugins/code-intelligence/src/fixtures/undo-turn-workspace'
 import type {} from '../../src/preload/api-types'
 import { BEHAVIOR_ANALYZER, turnOnAnalyzer } from './helpers/behavior-analyzer'
 import { gitIn, openRepo } from './helpers/branch-review'
@@ -37,7 +41,6 @@ import { createTurnChangesRepo } from './helpers/turn-changes-repo'
 import { worktreeRow } from './worktree-row-locators'
 
 const SPEC = 'plugins/code-intelligence/src/fixtures/undo-turn/scenarios.md'
-const UNDO_FILE = 'src/main/undo/undo-turn.ts'
 /** The panel looks again every 15 seconds, or once a minute in a hidden window. */
 const NEXT_LOOK = { timeout: 90_000 }
 
@@ -272,7 +275,7 @@ test('a person links approved scenarios to code with a keyboard and on a phone, 
       })
       expect(answer).toMatchObject({ status: 'ok', created: true })
     }
-    await suggest('SC-2', 'src/main/notes/note-drafts.ts', 'restoreDraft')
+    await suggest('SC-2', NOTES_FILE, 'restoreDraft')
     await suggest('SC-3', UNDO_FILE, 'undoFile')
 
     await returnToExplorer(page)

@@ -1,9 +1,12 @@
+export const UNDO_FILE = 'src/main/undo/undo-turn.ts'
+export const NOTES_FILE = 'src/main/notes/note-drafts.ts'
+
 /**
  * A model of undo for one file and for a later edit in it. Undo Turn itself has no code yet, only its
  * scenarios, so this shows how they could be carried out and nothing about how Quirky does it.
  */
 export const UNDO_WORKSPACE = {
-  'src/main/undo/undo-turn.ts': `import { readFile, writeFile } from 'node:fs/promises'
+  [UNDO_FILE]: `import { readFile, writeFile } from 'node:fs/promises'
 import { keepLaterEdit } from './later-edit'
 export type TurnFile = { path: string; before: string; after: string }
 export async function undoFile(file: TurnFile) {
@@ -50,7 +53,7 @@ describe('undo', () => {
 })
 `,
   // Two functions that do the same and share no channel, so only a person can tell which is meant.
-  'src/main/notes/note-drafts.ts': `export function restoreDraft(drafts: Map<string, string>, id: string) {
+  [NOTES_FILE]: `export function restoreDraft(drafts: Map<string, string>, id: string) {
   const draft = drafts.get(id)
   if (!draft) {
     return null
