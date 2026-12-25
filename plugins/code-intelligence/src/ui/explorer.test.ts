@@ -1,0 +1,348 @@
+// @vitest-environment happy-dom
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { beforeEach, expect, it, vi } from 'vitest'
+import { listProjects } from '../explorer/explorer-indexes'
+import { openContext } from '../explorer/review-context'
+import { explorerCaller } from '../fixtures/explorer-caller'
+import { cyclicWorkspace, TWIN_WORKSPACE } from '../fixtures/explorer-workspace'
+import { APP_WORKSPACE } from '../fixtures/flow-workspace'
+import { indexedWorkspace } from '../fixtures/indexed-workspace'
+
+type Input = Record<string, unknown>
+type Slot = { slotId: string; projectKey: string; resourceId?: string }
+
+const panel = vi.hoisted(() => ({
+  slot: (_target: Slot) => {},
+  capture: (): unknown => null,
+  restore: (_saved: unknown) => {},
+  invoke: vi.fn<(command: string, input: Input) => Promise<unknown>>()
+}))
+vi.mock('@quirky/plugin-sdk/panel', () => ({
+  invoke: panel.invoke,
+  onPanelShown: () => {},
+  onPanelSlot: (handler: typeof panel.slot) => {
+    panel.slot = handler
+  },
+  registerView: (_version: number, capture: () => unknown, restore: typeof panel.restore) => {
+    panel.capture = capture
+    panel.restore = restore
+  }
+}))
+
+const find = <T extends Element>(selector: string) => document.querySelector<T>(selector)!
+const items = () => [...document.querySelectorAll<HTMLElement>('[role="treeitem"]')]
+const nameOf = (node: Element | null) => node?.querySelector('.name')?.textContent
+const names = () => items().map(nameOf)
+const itemNamed = (name: string) => items().find((node) => nameOf(node) === name)!
+const focused = () => nameOf(document.activeElement)
+const feedback = () => find('#feedback').textContent
+const calls = (command: string) => panel.invoke.mock.calls.filter(([name]) => name === command)
+const button = (name: string) =>
+  [...document.querySelectorAll('button')].find(({ textContent }) => textContent === name)!
+
+function press(key: string, options: KeyboardEventInit = {}) {
+  const event = new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true, ...options })
+  document.activeElement!.dispatchEvent(event)
+}
+
+const settled = () =>
+  vi.waitFor(() => {
+    expect(document.querySelector('[aria-busy]')).toBeNull()
+  })
+
+async function search(question: string) {
+  find<HTMLInputElement>('#question').value = question
+  find<HTMLFormElement>('#search').dispatchEvent(new Event('submit', { cancelable: true }))
+  await settled()
+}
+
+async function loadPanel(saved?: unknown) {
+  const html = readFileSync(join(import.meta.dirname, 'explorer.html'), 'utf8')
+  document.body.innerHTML = html.replace(/<!--[^]*?-->/g, '')
+  vi.resetModules()
+  await import('./explorer.js')
+  if (saved !== undefined) {
+    panel.restore(saved)
+  }
+  await settled()
+}
+
+/** The panel over the real commands, which read an index of these files. */
+async function openPanel(files: Record<string, string>, { indexed = true } = {}) {
+  const workspace = indexedWorkspace(files)
+  const generationId = indexed ? await workspace.refresh() : null
+  const caller = explorerCaller(workspace)
+  panel.invoke.mockImplementation(async (command, input) =>
+    command === 'explorer.projects' ? listProjects(caller.context()) : caller.ask(command, input)
+  )
+  await loadPanel()
+  return { ...workspace, ...caller, generationId }
+}
+
+beforeEach(() => {
+  panel.invoke.mockReset()
+})
+
+it('goes from a search to the handler of a channel and back with the keyboard alone', async () => {
+  await openPanel(APP_WORKSPACE)
+  const question = find<HTMLInputElement>('#question')
+  question.focus()
+  await search('What relies on plugins:list?')
+  expect(find<HTMLSelectElement>('#direction').value).toBe('used_by')
+  expect(find('#resolved').textContent).toContain('plugins:list')
+  expect(names()).toEqual(['src/main/ipc', 'plugins:list'])
+
+  press('ArrowDown')
+  expect(focused()).toBe('src/main/ipc')
+  press('ArrowDown')
+  press('ArrowRight')
+  await settled()
+  press('ArrowDown')
+  expect(focused()).toBe('registerPlugins>@handle')
+  expect([...document.querySelectorAll('#crumbs button')].map((one) => one.textContent)).toEqual([
+    'src/main/ipc',
+    'plugins:list',
+    'registerPlugins>@handle'
+  ])
+  press('End')
+  expect(focused()).toBe('Used by')
+  press('Enter')
+  await settled()
+  press('ArrowRight')
+  expect(focused()).toBe('pluginsApi.list')
+  press('Escape')
+  expect(focused()).toBe('Used by')
+  press('Escape')
+  expect(document.activeElement).toBe(question)
+  expect(names()).toContain('registerPlugins>@handle')
+})
+
+it('makes the user choose between twins before it follows either', async () => {
+  await openPanel(TWIN_WORKSPACE)
+  await search('items:save')
+  itemNamed('items:save').dispatchEvent(new MouseEvent('click', { bubbles: true }))
+  await settled()
+  const choices = ['registerNotes>@handle', 'registerTasks>@handle']
+  expect(names().slice(2)).toEqual([
+    '2 places answer this name. Open the one to follow.',
+    ...choices
+  ])
+  expect(choices.map((name) => itemNamed(name).getAttribute('aria-expanded'))).toEqual([
+    'false',
+    'false'
+  ])
+  expect(calls('explorer.steps')).toEqual([])
+
+  itemNamed(choices[1]!).dispatchEvent(new MouseEvent('click', { bubbles: true }))
+  itemNamed('Leads to').dispatchEvent(new MouseEvent('click', { bubbles: true }))
+  await settled()
+  expect(names()).toContain('saveTask')
+  expect(names()).not.toContain('saveNote')
+  expect(itemNamed(choices[0]!).classList.contains('dim')).toBe(true)
+  expect(itemNamed(choices[1]!).classList.contains('dim')).toBe(false)
+})
+
+it('ends a path where it comes back to itself', async () => {
+  await openPanel(cyclicWorkspace(3))
+  await search('ring:step-1')
+  const open = async (name: string) => {
+    items()
+      .findLast((node) => nameOf(node) === name)!
+      .dispatchEvent(new MouseEvent('click', { bubbles: true }))
+    await settled()
+  }
+  for (const name of ['ring:step-1', 'Leads to', 'step1', 'step2', 'step0']) {
+    await open(name)
+  }
+  const again = items().findLast((node) => nameOf(node) === 'step1')!
+  expect(again.textContent).toContain('Already on this path')
+  const asked = calls('explorer.steps').length
+  await open('step1')
+  expect(calls('explorer.steps')).toHaveLength(asked)
+})
+
+it('loads one page at a time and nothing before it is asked for', async () => {
+  await openPanel(cyclicWorkspace(60))
+  expect(feedback()).toBe('50 capabilities, and there are more.')
+  expect(calls('explorer.capabilities')).toHaveLength(1)
+  expect(calls('explorer.refresh')).toEqual([])
+  expect(calls('explorer.handlers')).toEqual([])
+  button('Load more capabilities').click()
+  await settled()
+  expect(feedback()).toBe('60 capabilities.')
+  expect(find<HTMLButtonElement>('#more').hidden).toBe(true)
+  expect(new Set(names()).size).toBe(62)
+})
+
+it('drops the answer to a search that a later one replaced', async () => {
+  const { ask } = await openPanel(APP_WORKSPACE)
+  let release = () => {}
+  panel.invoke.mockImplementationOnce(async (command, input) => {
+    const answer = await ask(command, input)
+    await new Promise<void>((resolve) => {
+      release = resolve
+    })
+    return answer
+  })
+  find<HTMLInputElement>('#question').value = 'plugins:list'
+  find<HTMLFormElement>('#search').dispatchEvent(new Event('submit', { cancelable: true }))
+  await search('plugins.list')
+  const shown = names()
+  release()
+  await new Promise((resolve) => setTimeout(resolve, 10))
+  expect(names()).toEqual(shown)
+  expect(names()).not.toContain('plugins:list')
+})
+
+it('stops the question behind an item that is closed while it loads', async () => {
+  await openPanel(APP_WORKSPACE)
+  await search('plugins:list')
+  panel.invoke.mockImplementationOnce(() => new Promise(() => {}))
+  const capability = itemNamed('plugins:list')
+  capability.dispatchEvent(new MouseEvent('click', { bubbles: true }))
+  const target = calls('explorer.handlers')[0]![1].requestId
+  itemNamed('plugins:list').dispatchEvent(new MouseEvent('click', { bubbles: true }))
+  await settled()
+  expect(calls('explorer.cancel').map(([, input]) => input.target)).toEqual([target])
+  itemNamed('plugins:list').dispatchEvent(new MouseEvent('click', { bubbles: true }))
+  await settled()
+  expect(names()).toContain('registerPlugins>@handle')
+})
+
+it('tells an unsupported question, an empty answer, an old index and a missing one apart', async () => {
+  const { host } = await openPanel(APP_WORKSPACE)
+  const asked = calls('explorer.capabilities').length
+  await search('Why does plugins:list exist?')
+  expect(find('[role="alert"]').textContent).toContain("can't answer that")
+  expect(calls('explorer.capabilities')).toHaveLength(asked)
+  await search('nothing-like-this')
+  expect(feedback()).toContain('The index has nothing like that')
+
+  host.state.disk.set('src/shared/later.ts', 'export const later = 1\n')
+  await loadPanel()
+  await vi.waitFor(() => expect(find('#freshness').textContent).toContain('Files changed'))
+  expect(names()).toContain('plugins:list')
+
+  await openPanel(APP_WORKSPACE, { indexed: false })
+  expect(feedback()).toContain('not indexed yet')
+  expect(names()).toEqual([])
+  button('Build index').click()
+  await vi.waitFor(() => expect(names()).toContain('plugins:list'))
+  expect(button('Update index')).toBeDefined()
+})
+
+it('clears everything when the grant is gone', async () => {
+  const { host } = await openPanel(APP_WORKSPACE)
+  await search('plugins:list')
+  host.state.granted = false
+  itemNamed('plugins:list').dispatchEvent(new MouseEvent('click', { bubbles: true }))
+  await vi.waitFor(() => expect(names()).toEqual([]))
+  expect(find('[role="alert"]').textContent).toContain("Couldn't reach Code Intelligence")
+  expect(document.body.textContent).not.toContain('plugins:list')
+})
+
+it('shows the same items and keys in the diagram, and reads no name as markup', async () => {
+  const channel = '<a href="https://example.com">open:it</a>'
+  await openPanel({
+    'src/main/open.ts': `import { ipcMain } from 'electron'
+ipcMain.handle('${channel}', () => run())
+function run() {}
+`
+  })
+  itemNamed(channel).dispatchEvent(new MouseEvent('click', { bubbles: true }))
+  await settled()
+  const list = items().map((node) => [node.textContent, node.getAttribute('aria-level')])
+  button('Diagram').click()
+  expect(items().map((node) => [node.textContent, node.getAttribute('aria-level')])).toEqual(list)
+  expect(nameOf(find('[aria-selected="true"]'))).toBe(channel)
+  // One line for every item but the system itself.
+  expect(document.querySelectorAll('#lines path')).toHaveLength(items().length - 1)
+  expect(document.querySelectorAll('main a')).toHaveLength(0)
+  press('ArrowRight')
+  expect(focused()).toBe('@handle')
+})
+
+it('shows cited lines and opens them through the host', async () => {
+  const { citations, host } = await openPanel(APP_WORKSPACE)
+  await search('plugins:list')
+  itemNamed('plugins:list').dispatchEvent(new MouseEvent('click', { bubbles: true }))
+  await settled()
+  const source = names().find((name) => name?.startsWith('src/main/ipc/plugins.ts:'))!
+  itemNamed(source).dispatchEvent(new MouseEvent('click', { bubbles: true }))
+  await vi.waitFor(() => expect(find('.cited').textContent).toContain('ipcMain.handle'))
+  button('Open changes').click()
+  await vi.waitFor(() =>
+    expect(citations.opened).toMatchObject([
+      { path: 'src/main/ipc/plugins.ts', diff: { side: 'modified' } }
+    ])
+  )
+  press('Escape')
+  expect(find('#source').hasAttribute('hidden')).toBe(true)
+  expect(focused()).toBe(source)
+
+  host.state.disk.set('src/main/ipc/plugins.ts', 'export {}\n')
+  press('Enter')
+  await vi.waitFor(() => expect(find('#source .state').textContent).toContain('changed after'))
+  expect(document.querySelector('#source pre')).toBeNull()
+  expect(button('Open file')).toBeUndefined()
+})
+
+it('comes back to the same place after a reload, from what the host still allows', async () => {
+  await openPanel(APP_WORKSPACE)
+  await search('plugins:list')
+  itemNamed('plugins:list').dispatchEvent(new MouseEvent('click', { bubbles: true }))
+  await settled()
+  itemNamed('Leads to').dispatchEvent(new MouseEvent('click', { bubbles: true }))
+  await settled()
+  itemNamed('listPlugins').focus()
+  button('Diagram').click()
+  const shown = names()
+  const saved = JSON.parse(JSON.stringify(panel.capture()))
+  expect(JSON.stringify(saved).length).toBeLessThan(32 * 1024)
+
+  await loadPanel(saved)
+  await vi.waitFor(() => expect(names()).toEqual(shown))
+  expect(nameOf(find('[aria-selected="true"]'))).toBe('listPlugins')
+  expect(button('Diagram').getAttribute('aria-pressed')).toBe('true')
+  // The host names the workspace of the tab again, which is where the panel already is.
+  panel.slot({ slotId: 'explorer-workspace', projectKey: 'project:p1', resourceId: 'worktree:w1' })
+  await settled()
+  expect(names()).toEqual(shown)
+})
+
+it('opens a review by ID with only what it points at', async () => {
+  const { context, open } = await openPanel({ ...APP_WORKSPACE, ...TWIN_WORKSPACE })
+  const { resourceId } = await openContext(
+    context(),
+    {
+      kind: 'review',
+      subject: 'review-7',
+      label: 'Fix the list',
+      index: { workspaceId: 'worktree:w1' },
+      starts: [
+        { path: 'src/main/plugins/plugin-list.ts', symbol: 'listPlugins' },
+        { transport: 'electron-ipc', name: 'items:save' }
+      ]
+    },
+    open
+  )
+  panel.slot({ slotId: 'explorer-workspace', projectKey: 'project:p1', resourceId })
+  await vi.waitFor(() => expect(names()).toEqual(['listPlugins', 'items:save']))
+  await settled()
+  expect(find('#context').textContent).toContain('Opened from a review. Fix the list')
+  button('Show all capabilities').click()
+  await settled()
+  expect(names()).toContain('plugins:list')
+  expect(find('#context').hasAttribute('hidden')).toBe(true)
+
+  panel.slot({
+    slotId: 'explorer-workspace',
+    projectKey: 'project:p1',
+    resourceId: `context:${'0'.repeat(32)}`
+  })
+  await vi.waitFor(() =>
+    expect(document.querySelector('[role="alert"]')?.textContent).toContain('no longer available')
+  )
+  expect(names()).toContain('plugins:list')
+})

@@ -49,11 +49,9 @@ export type Capability = {
 
 /** Tells which plugin a file belongs to: the one with the nearest manifest above it. */
 function pluginFolders(
-  contracts: ContractTable,
-  partition: number
+  manifests: ReturnType<ContractTable['manifests']>
 ): (path: string) => string | null {
-  const folders = contracts
-    .manifests(partition)
+  const folders = manifests
     .map(({ path, key }) => ({ folder: posix.dirname(path), key }))
     .sort((a, b) => b.folder.length - a.folder.length)
   return (path) =>
@@ -118,7 +116,8 @@ export const listCapabilities = explorerCommand(
     const { contracts } = index.store
     const { text, transport, affected, entry } = input.query
     const words = [...new Set(text.split(/\s+/).filter(Boolean))].slice(0, 8)
-    const pluginOf = pluginFolders(contracts, partition)
+    const manifests = contracts.manifests(partition)
+    const pluginOf = pluginFolders(manifests)
     const items: Capability[] = []
     let after = input.cursor && { module: input.cursor[0], at: input.cursor[1] }
     let more = true
@@ -144,6 +143,8 @@ export const listCapabilities = explorerCommand(
     return {
       status: 'ok',
       items,
+      /** Every plugin of the index, whose surface a query can name. */
+      plugins: [...new Set(manifests.map(({ key }) => key))].sort(),
       cursor: more && after ? [after.module, after.at] : null,
       complete: record.coverage.complete
     }
