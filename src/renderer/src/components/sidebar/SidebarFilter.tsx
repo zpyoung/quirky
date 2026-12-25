@@ -27,65 +27,17 @@ import {
 import { Tooltip, TooltipTrigger, TooltipContent } from '@/components/ui/tooltip'
 import RepoBadgeLabel from '@/components/repo/RepoBadgeLabel'
 import { FilterToggleRow } from './FilterToggleRow'
-import {
-  WorkspaceActivityWindowControl,
-  type ActivityFiltersEditor
-} from './fork-workspace-activity-window/WorkspaceActivityWindowControl'
-import { useWorkspaceViewWindowStore } from './workspace-views/workspace-view-window-store'
+import { WorkspaceActivityWindowControl } from './fork-workspace-activity-window/WorkspaceActivityWindowControl'
 import { WorkspaceReviewFilterRows } from './fork-workspace-review-filters/WorkspaceReviewFilterRows'
 import { searchRepos } from '@/lib/repo-search'
-import { clearSidebarFilters, selectSidebarFilterState } from './sidebar-filter-actions'
-import { useWorkspaceOptionsFilterBadge } from './workspace-options-menu-items'
+import { useHostSupportsViewActivityFilters } from '@/store/slices/ui/ui-update-host-compat'
+import { LockedViewMenuButton } from './LockedViewMenuButton'
+import { ActivityFiltersLock } from './workspace-options-menu-items'
+import { TagsFilterMenuItem } from './worktree-tags/TagsFilterMenuItem'
+import { useViewFilterCount } from './workspace-views/use-view-filter-count'
+import { useWorkspaceViewEditor } from './workspace-views/use-workspace-view-editor'
+import { clearWindowViewFilters } from './workspace-views/workspace-view-actions'
 import { translate } from '@/i18n/i18n'
-
-/** The legacy menu edits the shared Workspace options directly, whichever view the window shows. */
-function useSharedActivityFiltersEditor(): ActivityFiltersEditor {
-  const activityWindow = useAppStore((s) => s.workspaceActivityWindow)
-  const activityCustomDays = useAppStore((s) => s.workspaceActivityCustomDays)
-  const hideCompletedReviewWorkspaces = useAppStore((s) => s.hideCompletedReviewWorkspaces)
-  const hidePassingCheckWorkspaces = useAppStore((s) => s.hidePassingCheckWorkspaces)
-  const showArchived = useWorkspaceViewWindowStore((s) => s.showArchived)
-  const setActivityWindow = useAppStore((s) => s.setWorkspaceActivityWindow)
-  const setActivityCustomDays = useAppStore((s) => s.setWorkspaceActivityCustomDays)
-  const setHideCompletedReview = useAppStore((s) => s.setHideCompletedReviewWorkspaces)
-  const setHidePassingCheck = useAppStore((s) => s.setHidePassingCheckWorkspaces)
-  return useMemo(
-    () => ({
-      activityFilters: {
-        activityWindow,
-        activityCustomDays,
-        hideCompletedReviewWorkspaces,
-        hidePassingCheckWorkspaces,
-        hideArchivedWorkspaces: !showArchived
-      },
-      patchActivityFilters: (patch) => {
-        if (patch.activityWindow !== undefined) {
-          setActivityWindow(patch.activityWindow)
-        }
-        if (patch.activityCustomDays !== undefined) {
-          setActivityCustomDays(patch.activityCustomDays)
-        }
-        if (patch.hideCompletedReviewWorkspaces !== undefined) {
-          setHideCompletedReview(patch.hideCompletedReviewWorkspaces)
-        }
-        if (patch.hidePassingCheckWorkspaces !== undefined) {
-          setHidePassingCheck(patch.hidePassingCheckWorkspaces)
-        }
-      }
-    }),
-    [
-      activityWindow,
-      activityCustomDays,
-      hideCompletedReviewWorkspaces,
-      hidePassingCheckWorkspaces,
-      showArchived,
-      setActivityWindow,
-      setActivityCustomDays,
-      setHideCompletedReview,
-      setHidePassingCheck
-    ]
-  )
-}
 
 type SidebarFilterProps = {
   preserveWorkspaceBoardOpen?: boolean
@@ -100,26 +52,13 @@ const SidebarFilter = React.memo(function SidebarFilter({
   contentSide = 'right',
   onMenuOpenChange
 }: SidebarFilterProps) {
-  const showSleepingWorkspaces = useAppStore((s) => s.showSleepingWorkspaces)
-  const hideDefaultBranchWorkspace = useAppStore((s) => s.hideDefaultBranchWorkspace)
-  const setHideDefaultBranchWorkspace = useAppStore((s) => s.setHideDefaultBranchWorkspace)
-  const hideAutomationGeneratedWorkspaces = useAppStore((s) => s.hideAutomationGeneratedWorkspaces)
-  const setHideAutomationGeneratedWorkspaces = useAppStore(
-    (s) => s.setHideAutomationGeneratedWorkspaces
-  )
-  const hideCliCreatedWorkspaces = useAppStore((s) => s.hideCliCreatedWorkspaces)
-  const setHideCliCreatedWorkspaces = useAppStore((s) => s.setHideCliCreatedWorkspaces)
-  const hideDetachedHeadWorkspaces = useAppStore((s) => s.hideDetachedHeadWorkspaces)
-  const setHideDetachedHeadWorkspaces = useAppStore((s) => s.setHideDetachedHeadWorkspaces)
-  const alwaysShowDefaultBranchWorkspace = useAppStore((s) => s.alwaysShowDefaultBranchWorkspace)
-  const setAlwaysShowDefaultBranchWorkspace = useAppStore(
-    (s) => s.setAlwaysShowDefaultBranchWorkspace
-  )
-  const filterRepoIds = useAppStore((s) => s.filterRepoIds)
-  const setFilterRepoIds = useAppStore((s) => s.setFilterRepoIds)
+  const editor = useWorkspaceViewEditor()
+  const { filters, patchFilters } = editor
+  const { filterRepoIds } = filters
+  const activityFiltersLocked =
+    !useHostSupportsViewActivityFilters() && editor.view.kind === 'saved'
   const repos = useAppStore((s) => s.repos)
   const addRepo = useAppStore((s) => s.addRepo)
-  const activityEditor = useSharedActivityFiltersEditor()
 
   const [open, setOpen] = useState(false)
   const [query, setQuery] = useState('')
@@ -138,13 +77,13 @@ const SidebarFilter = React.memo(function SidebarFilter({
 
   const handleToggleRepo = useCallback(
     (repoId: string) => {
-      setFilterRepoIds(
-        filterRepoIds.includes(repoId)
+      patchFilters({
+        filterRepoIds: filterRepoIds.includes(repoId)
           ? filterRepoIds.filter((id) => id !== repoId)
           : [...filterRepoIds, repoId]
-      )
+      })
     },
-    [filterRepoIds, setFilterRepoIds]
+    [filterRepoIds, patchFilters]
   )
 
   const canFilterRepos = repos.length > 1
@@ -161,8 +100,9 @@ const SidebarFilter = React.memo(function SidebarFilter({
   }, [repos, filterRepoIds])
   const selectedCount = selectedRepoIdSet.size
   const hasRepoFilter = selectedCount > 0
-  // The sidebar's own badge, so this menu counts every filter the Workspace options do.
-  const { hasAnyFilter, activeFilterCount } = useWorkspaceOptionsFilterBadge()
+  // The sidebar's own count, so both Filter buttons agree.
+  const activeFilterCount = useViewFilterCount(editor)
+  const hasAnyFilter = activeFilterCount > 0
 
   const filteredRepos = useMemo(() => searchRepos(repos, query), [repos, query])
   const commandValue =
@@ -171,18 +111,23 @@ const SidebarFilter = React.memo(function SidebarFilter({
       : (filteredRepos[0]?.id ?? '')
   const allSelected = canFilterRepos && selectedCount === repos.length
 
-  const clearAll = useCallback(() => {
-    const store = useAppStore.getState()
-    clearSidebarFilters(selectSidebarFilterState(store), store)
-  }, [])
-
   // Why: derive ids from the live repos list at click time so a repo added
   // while the popover is open is included immediately.
   const selectAllRepos = useCallback(() => {
-    setFilterRepoIds(repos.map((r) => r.id))
-  }, [repos, setFilterRepoIds])
+    patchFilters({ filterRepoIds: repos.map((r) => r.id) })
+  }, [repos, patchFilters])
 
-  const clearRepos = useCallback(() => setFilterRepoIds([]), [setFilterRepoIds])
+  const clearRepos = useCallback(() => patchFilters({ filterRepoIds: [] }), [patchFilters])
+
+  if (editor.disabled) {
+    return (
+      <LockedViewMenuButton
+        menu="filter"
+        label={translate('auto.components.sidebar.SidebarFilter.f506a1262a', 'Filter workspaces')}
+        tooltipSide={tooltipSide}
+      />
+    )
+  }
 
   return (
     <DropdownMenu modal={false} open={open} onOpenChange={handleOpenChange}>
@@ -235,10 +180,10 @@ const SidebarFilter = React.memo(function SidebarFilter({
         className="w-72"
         data-workspace-board-preserve-open={preserveWorkspaceBoardOpen ? '' : undefined}
       >
-        <WorkspaceActivityWindowControl editor={activityEditor} />
+        <WorkspaceActivityWindowControl editor={editor} disabled={activityFiltersLocked} />
         {/* Why gated: the exemption only has an effect while sleeping workspaces
             are being swept, so it stays hidden until its parent row is on. */}
-        {!showSleepingWorkspaces && (
+        {filters.hideSleepingWorkspaces && (
           <FilterToggleRow
             indented
             icon={<GitBranch className="size-3.5" />}
@@ -250,19 +195,21 @@ const SidebarFilter = React.memo(function SidebarFilter({
               'auto.components.sidebar.SidebarFilter.keepDefaultBranchAria',
               'Keep the default branch visible while hiding sleeping workspaces'
             )}
-            checked={alwaysShowDefaultBranchWorkspace}
-            onChange={setAlwaysShowDefaultBranchWorkspace}
+            checked={filters.alwaysShowDefaultBranchWorkspace !== false}
+            onChange={(keep) => patchFilters({ alwaysShowDefaultBranchWorkspace: keep })}
           />
         )}
-        <WorkspaceReviewFilterRows editor={activityEditor} />
+        <ActivityFiltersLock locked={activityFiltersLocked}>
+          <WorkspaceReviewFilterRows editor={editor} />
+        </ActivityFiltersLock>
         <FilterToggleRow
           icon={<GitBranch className="size-3.5" />}
           label={translate(
             'auto.components.sidebar.SidebarFilter.e5cb32a898',
             'Hide default branch'
           )}
-          checked={hideDefaultBranchWorkspace}
-          onChange={setHideDefaultBranchWorkspace}
+          checked={filters.hideDefaultBranchWorkspace}
+          onChange={(hide) => patchFilters({ hideDefaultBranchWorkspace: hide })}
         />
         <FilterToggleRow
           icon={<CalendarClock className="size-3.5" />}
@@ -270,14 +217,14 @@ const SidebarFilter = React.memo(function SidebarFilter({
             'auto.components.sidebar.SidebarFilter.automationCreated',
             'Hide automation-created'
           )}
-          checked={hideAutomationGeneratedWorkspaces}
-          onChange={setHideAutomationGeneratedWorkspaces}
+          checked={filters.hideAutomationGeneratedWorkspaces}
+          onChange={(hide) => patchFilters({ hideAutomationGeneratedWorkspaces: hide })}
         />
         <FilterToggleRow
           icon={<SquareTerminal className="size-3.5" />}
           label={translate('auto.components.sidebar.SidebarFilter.cliCreated', 'Hide CLI-created')}
-          checked={hideCliCreatedWorkspaces}
-          onChange={setHideCliCreatedWorkspaces}
+          checked={filters.hideCliCreatedWorkspaces}
+          onChange={(hide) => patchFilters({ hideCliCreatedWorkspaces: hide })}
         />
         <FilterToggleRow
           icon={<GitCommitHorizontal className="size-3.5" />}
@@ -285,8 +232,13 @@ const SidebarFilter = React.memo(function SidebarFilter({
             'auto.components.sidebar.SidebarFilter.detachedHead',
             'Hide detached HEAD'
           )}
-          checked={hideDetachedHeadWorkspaces}
-          onChange={setHideDetachedHeadWorkspaces}
+          checked={filters.hideDetachedHeadWorkspaces}
+          onChange={(hide) => patchFilters({ hideDetachedHeadWorkspaces: hide })}
+        />
+
+        <TagsFilterMenuItem
+          editor={editor}
+          preserveWorkspaceBoardOpen={preserveWorkspaceBoardOpen}
         />
 
         {canFilterRepos && (
@@ -393,7 +345,7 @@ const SidebarFilter = React.memo(function SidebarFilter({
           {hasAnyFilter ? (
             <button
               type="button"
-              onClick={clearAll}
+              onClick={() => clearWindowViewFilters(editor.view)}
               className="rounded-[5px] px-2 py-1 text-[11px] text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
             >
               {translate('auto.components.sidebar.SidebarFilter.92a23e6d07', 'Reset filters')}

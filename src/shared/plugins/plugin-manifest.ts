@@ -1,7 +1,11 @@
 import { chatContribution, chatScopes } from './chat-workflow'
 import { workflowKey } from './plugin-workflows'
 import { z } from 'zod'
-import { pluginCapabilitySchema, workflowCapabilities } from './plugin-capabilities'
+import {
+  hostCapabilities,
+  pluginCapabilitySchema,
+  workflowCapabilities
+} from './plugin-capabilities'
 import {
   PLUGIN_AGENT_PROFILE_LIMIT,
   PLUGIN_KEYBINDING_LIMIT,
@@ -142,7 +146,7 @@ const pluginManifestObject = z.object({
         .array(
           z.strictObject({
             id: pluginCommandIdSchema,
-            access: z.enum(['read', 'preferences', 'projects', 'project'])
+            access: z.enum(['read', 'preferences', 'projects', 'project', 'search'])
           })
         )
         .max(PLUGIN_COMMAND_LIMIT)
@@ -208,7 +212,7 @@ export const pluginManifestSchema = pluginManifestObject.superRefine((manifest, 
       routes.length ||
       chatGrants.length ||
       manifest.contributes.slots ||
-      has('sidebar:contribute') ||
+      ['sidebar:contribute', 'search:contribute'].some(has) ||
       scoped.length ||
       jobs ||
       calls ||
@@ -267,9 +271,6 @@ export const pluginManifestSchema = pluginManifestObject.superRefine((manifest, 
   }
   validateRequestDeclarations(manifest, has, reject, PLUGIN_COMMAND_LIMIT)
   const { tools, consultExports } = manifest.contributes
-  if (has('editorLocation:read') !== commands.some((c) => c.selection === 'editor')) {
-    reject('Editor locations require a dedicated panel command and explicit permission')
-  }
   for (const command of commands) {
     if (
       command.selection &&
@@ -436,9 +437,7 @@ export const pluginManifestSchema = pluginManifestObject.superRefine((manifest, 
         !Object.hasOwn(chatScopes, c.kind) &&
         !Object.hasOwn(workflowCapabilities, c.kind) &&
         !pluginAgents.isPluginAgentCapability(c.kind) &&
-        !['events:subscribe', 'panel:invoke', 'sidebar:contribute', 'storage', 'service'].includes(
-          c.kind
-        )
+        !hostCapabilities.has(c.kind)
     ) ||
     (has('service') && manifest.requires?.services !== 1) ||
     services?.some((s) => !s.port || !s.health || (s.prepareSafe && s.port !== 'auto')) ||

@@ -1,0 +1,274 @@
+{
+  "formatVersion": 2,
+  "piBoltVersion": "1.5.0",
+  "piVersion": "1.10.0",
+  "platform": "linux-x64",
+  "extensionBuild": "sha256:d15e7dc5fcac18f5c39fc7815de7f647644ff51ad8ec1117be0427cba9a52de6",
+  "checks": [
+    {
+      "id": "versions",
+      "title": "Versions",
+      "model": "none",
+      "status": "works"
+    },
+    {
+      "id": "plain-chat",
+      "title": "Plain chat",
+      "model": "stand-in",
+      "status": "works"
+    },
+    {
+      "id": "extension-loading",
+      "title": "Extension loading",
+      "model": "stand-in",
+      "status": "works"
+    },
+    {
+      "id": "missing-hook",
+      "title": "Missing hook",
+      "model": "stand-in",
+      "status": "works"
+    },
+    {
+      "id": "save-before-edit",
+      "title": "Save before edit",
+      "model": "stand-in",
+      "status": "works"
+    },
+    {
+      "id": "block-edit",
+      "title": "Block an edit",
+      "model": "stand-in",
+      "status": "works"
+    },
+    {
+      "id": "broken-extension",
+      "title": "Broken extension",
+      "model": "stand-in",
+      "status": "works"
+    },
+    {
+      "id": "trim-output",
+      "title": "Trim output",
+      "model": "stand-in",
+      "status": "works"
+    },
+    {
+      "id": "branch-back",
+      "title": "Branch back",
+      "model": "stand-in",
+      "status": "works"
+    },
+    {
+      "id": "close-and-reopen",
+      "title": "Close and reopen",
+      "model": "stand-in",
+      "status": "does-not-work",
+      "expected": "a chat closed right after branching back reopens at the chosen point",
+      "actual": "after reopening, the abandoned messages were still sent to the model"
+    },
+    {
+      "id": "process-restart",
+      "title": "Process restart",
+      "model": "stand-in",
+      "status": "works"
+    },
+    {
+      "id": "change-request",
+      "title": "Change a request",
+      "model": "stand-in",
+      "status": "works"
+    },
+    {
+      "id": "before-start-context",
+      "title": "Context before a run",
+      "model": "stand-in",
+      "status": "works"
+    },
+    {
+      "id": "tool-attribution",
+      "title": "Tool call attribution",
+      "model": "stand-in",
+      "status": "works"
+    },
+    {
+      "id": "parallel-edits",
+      "title": "Parallel edits",
+      "model": "stand-in",
+      "status": "works"
+    },
+    {
+      "id": "blocked-calls",
+      "title": "Blocked calls",
+      "model": "stand-in",
+      "status": "works"
+    },
+    {
+      "id": "one-continuation",
+      "title": "One continuation before settling",
+      "model": "stand-in",
+      "status": "works"
+    },
+    {
+      "id": "cancellation",
+      "title": "Cancellation",
+      "model": "stand-in",
+      "status": "works"
+    },
+    {
+      "id": "settled-order",
+      "title": "Final settled event",
+      "model": "stand-in",
+      "status": "works"
+    },
+    {
+      "id": "native-compaction",
+      "title": "Compaction by Pi's own summary",
+      "model": "stand-in",
+      "status": "works"
+    },
+    {
+      "id": "native-signed-compaction",
+      "title": "Signed compaction by the binary itself",
+      "model": "stand-in",
+      "status": "unsupported",
+      "reason": "the binary drops a signed compaction block, so only an extension can carry it"
+    },
+    {
+      "id": "extension-signed-compaction",
+      "title": "Signed compaction through the extension",
+      "model": "stand-in",
+      "status": "works"
+    },
+    {
+      "id": "claude-5-6-model",
+      "title": "Claude 5.6 model",
+      "model": "claude",
+      "status": "skipped",
+      "reason": "it uses a paid Claude plan and was not asked for with --claude"
+    },
+    {
+      "id": "context-clearing",
+      "title": "Context clearing",
+      "model": "claude",
+      "status": "skipped",
+      "reason": "it uses a paid Claude plan and was not asked for with --claude"
+    },
+    {
+      "id": "signed-compaction",
+      "title": "Signed compaction through the extension, with Claude",
+      "model": "claude",
+      "status": "skipped",
+      "reason": "it uses a paid Claude plan and was not asked for with --claude"
+    }
+  ],
+  "modules": [
+    {
+      "id": "chat",
+      "available": true
+    },
+    {
+      "id": "managed-extension",
+      "available": true
+    },
+    {
+      "id": "turn-context",
+      "available": true
+    },
+    {
+      "id": "tool-trace",
+      "available": true
+    },
+    {
+      "id": "edit-undo",
+      "available": true
+    },
+    {
+      "id": "tool-guard",
+      "available": true
+    },
+    {
+      "id": "output-trimming",
+      "available": true
+    },
+    {
+      "id": "turn-continuation",
+      "available": true
+    },
+    {
+      "id": "turn-settlement",
+      "available": true
+    },
+    {
+      "id": "session-resume",
+      "available": true
+    },
+    {
+      "id": "history-branching",
+      "available": true
+    },
+    {
+      "id": "branch-after-reopen",
+      "available": false,
+      "blockedBy": [
+        {
+          "check": "close-and-reopen",
+          "status": "does-not-work",
+          "reason": "expected: a chat closed right after branching back reopens at the chosen point; got: after reopening, the abandoned messages were still sent to the model"
+        }
+      ]
+    },
+    {
+      "id": "request-options",
+      "available": true
+    },
+    {
+      "id": "native-compaction",
+      "available": true
+    },
+    {
+      "id": "native-signed-compaction",
+      "available": false,
+      "blockedBy": [
+        {
+          "check": "native-signed-compaction",
+          "status": "unsupported",
+          "reason": "the binary drops a signed compaction block, so only an extension can carry it"
+        }
+      ]
+    },
+    {
+      "id": "extension-signed-compaction",
+      "available": false,
+      "blockedBy": [
+        {
+          "check": "signed-compaction",
+          "status": "skipped",
+          "reason": "it uses a paid Claude plan and was not asked for with --claude"
+        }
+      ]
+    },
+    {
+      "id": "claude-model",
+      "available": false,
+      "blockedBy": [
+        {
+          "check": "claude-5-6-model",
+          "status": "skipped",
+          "reason": "it uses a paid Claude plan and was not asked for with --claude"
+        }
+      ]
+    },
+    {
+      "id": "claude-context-clearing",
+      "available": false,
+      "blockedBy": [
+        {
+          "check": "context-clearing",
+          "status": "skipped",
+          "reason": "it uses a paid Claude plan and was not asked for with --claude"
+        }
+      ]
+    }
+  ]
+}

@@ -7,7 +7,16 @@ import { runsChangesResult, runsGetResult, runsListResult } from '../contracts/p
 import { reportRunChanges } from '../worker-live-runs'
 import { USAGE_LATE_MS } from './live-run-frames'
 import { liveStageKey } from './live-run-records'
-import { PROJECT, recordedRuns, RUN, STARTED_AT, type RecordedRuns } from './recorded-run-fixture'
+import {
+  PROJECT,
+  recordedRuns,
+  RUN,
+  SESSION,
+  STARTED_AT,
+  type RecordedRuns
+} from './recorded-run-fixture'
+import { exportRunDetailV1 } from './run-history'
+import { usageSessionKeys } from './usage-cost-rollup'
 
 const manifest = z
   .object({
@@ -146,6 +155,27 @@ describe('following a run', () => {
     expect(held.read().cursor.revision).toBe(revision)
   })
 
+  const usageAs = (projectKey: string) => () =>
+    recorded.usage('4500', 1, {
+      projectKey,
+      sampleId: 'usage_2',
+      sessionId: usageSessionKeys(SESSION, [projectKey])[1]!,
+      capturedAt: STARTED_AT + 120_000
+    })
+  it.each([
+    ['usage that the host names by digest', usageAs(PROJECT), '4500'],
+    ['usage reported after the repository moved project', usageAs('project:p2'), '4500'],
+    ['a later run that resumes the session', () => recorded.add('run_resumed'), null]
+  ])('moves the position for %s', (_change, change, micros) => {
+    recorded.usage('1000', 1)
+    const held = reader('run')
+    held.read()
+    change()
+    expect(changedIds(held.read())).toEqual(['run', 'stage.0'])
+    expect(held.view().records.get('run')).toMatchObject({ cost: { micros } })
+    expect(held.view().records.get('stage.0')).toMatchObject({ cost: { micros } })
+  })
+
   it('replaces a view whose cursor this database cannot continue', () => {
     const held = reader('run')
     held.read()
@@ -186,6 +216,9 @@ describe('following a run', () => {
     expect(sessionIds(1)).toHaveLength(11)
     expect(sessionIds(1).at(-1)).toBe('session_60')
     expect(new Set([...sessionIds(0), ...sessionIds(1)]).size).toBe(61)
+    const v1 = recorded.history.getRunDetail(PROJECT, RUN)?.stages[0]?.sessions
+    expect(v1).toHaveLength(50)
+    expect(v1?.at(-1)?.sessionId).toBe('session_60')
     for (const key of [liveStageKey(RUN, 0, 2), `${STAGE}.0`, `${STAGE}.01`, `${STAGE}.x`]) {
       expect(recorded.read('run-stage', key, null), key).toEqual({ kind: 'missing' })
     }
@@ -224,7 +257,8 @@ describe('following a run', () => {
     recorded.usage('1000', 1)
     const page = recorded.history.listRunChanges(PROJECT, { cursor: String(lastEventId) })
     expect(runsChangesResult.parse(page).events).toMatchObject([{ runId: RUN, revision: 2 }])
-    expect(runsGetResult.parse(recorded.history.getRunDetail(PROJECT, RUN)).run.revision).toBe(2)
+    const detail = exportRunDetailV1(recorded.history.getRunDetail(PROJECT, RUN)!)
+    expect(runsGetResult.parse(detail).run.revision).toBe(2)
     expect(runsListResult.parse(recorded.history.listRuns(PROJECT)).runs).toHaveLength(1)
   })
 })

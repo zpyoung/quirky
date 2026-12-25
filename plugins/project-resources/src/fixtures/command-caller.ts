@@ -1,0 +1,110 @@
+import type { FileReferencesContext, Invocation, ProjectCatalog } from '@quirky/plugin-sdk'
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { afterEach, beforeEach, vi, type Mock } from 'vitest'
+import { z } from 'zod'
+import type { ResourceContext } from '../approved-projects'
+import { resourceCommands } from '../resource-commands'
+import { resourceEntrySchema } from '../resource-entry'
+
+export const APP = 'project:app'
+export const TWIN = 'project:twin'
+export const NOTES = 'folder:notes'
+export const DESKTOP: Invocation = {
+  kind: 'desktop',
+  subject: 'owner',
+  projectKeys: [APP, TWIN, NOTES]
+}
+export const PAIRED: Invocation = { kind: 'paired-device', subject: 'device', projectKeys: [APP] }
+export const PAGE = 'https://example.com/guide'
+
+const savedSchema = z.object({
+  ok: z.literal(true),
+  value: z.object({ status: z.string(), entry: resourceEntrySchema })
+})
+const pageSchema = z.object({
+  ok: z.literal(true),
+  value: z.object({ items: z.array(resourceEntrySchema), nextCursor: z.string().nullable() })
+})
+export const entryOf = (reply: unknown) => savedSchema.parse(reply).value
+
+let operations = 0
+export const nextOperation = () => `operation-${++operations}`
+
+/** Real commands over a real store in a new profile directory for each test. */
+export function prepareResourceCommands() {
+  const host: {
+    directory: string
+    approved: string[]
+    worktrees: ProjectCatalog['worktrees']
+    files: {
+      pick: Mock<FileReferencesContext['pick']>
+      inspect: Mock<FileReferencesContext['inspect']>
+      open: Mock<FileReferencesContext['open']>
+    }
+  } = {
+    directory: '',
+    approved: [],
+    worktrees: [],
+    files: { pick: vi.fn(), inspect: vi.fn(), open: vi.fn() }
+  }
+  beforeEach(() => {
+    host.directory = mkdtempSync(join(tmpdir(), 'project-resources-'))
+    host.approved = [APP, TWIN, NOTES]
+    host.worktrees = [{ id: 'repo-app::/work/app', repoId: 'repo-app', projectId: 'app' }]
+    host.files.pick.mockReset().mockResolvedValue({ status: 'cancelled' })
+    host.files.inspect.mockReset().mockImplementation(async ({ references }) => ({
+      results: references.map(() => ({ state: 'available' }))
+    }))
+    host.files.open.mockReset()
+  })
+  afterEach(() => {
+    vi.useRealTimers()
+    rmSync(host.directory, { recursive: true, force: true })
+  })
+
+  function context(invocation: Invocation | undefined = DESKTOP): ResourceContext {
+    const { approved, worktrees, directory } = host
+    const catalog: ProjectCatalog = {
+      approved,
+      projects: [
+        { id: 'app', displayName: 'App', sourceRepoIds: ['repo-app'] },
+        { id: 'twin', displayName: 'App', sourceRepoIds: ['repo-twin'] }
+      ].filter(({ id }) => approved.includes(`project:${id}`)),
+      repos: [
+        { id: 'repo-app', projectGroupId: 'client' },
+        { id: 'repo-twin', projectGroupId: null }
+      ],
+      groups: [{ id: 'client', name: 'Client', parentGroupId: null }],
+      folders: [{ id: 'notes', name: 'Notes', projectGroupId: null }].filter(() =>
+        approved.includes(NOTES)
+      ),
+      worktrees,
+      detached: []
+    }
+    return {
+      invocation,
+      fileReferences: host.files,
+      projects: { catalog: async () => catalog },
+      profile: { directory: async () => ({ path: directory, generation: 'one' }) }
+    }
+  }
+
+  const call = (command: string, input: object, caller?: Invocation) =>
+    resourceCommands[command](context(caller), input, () => {})
+
+  return {
+    host,
+    context,
+    call,
+    async save(projectKey: string, url: string, label: string | null = null) {
+      const target = { kind: 'url', url }
+      const input = { projectKey, operationId: nextOperation(), target, label }
+      return entryOf(await call('resources.save', input))
+    },
+    async list(projectKey: string, input: object = {}, caller?: Invocation) {
+      return pageSchema.parse(await call('resources.list', { projectKey, ...input }, caller)).value
+    }
+  }
+}

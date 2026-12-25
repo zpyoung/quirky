@@ -70,6 +70,9 @@ afterEach(() => {
   rmSync(directory, { recursive: true, force: true })
 })
 
+const notAFile = async () => {
+  throw new Error('unexpected file reference')
+}
 const run = (command: string, input: object) =>
   resourceCommands[command](
     {
@@ -85,7 +88,8 @@ const run = (command: string, input: object) =>
           detached: []
         })
       },
-      profile: { directory: async () => ({ path: directory, generation: 'one' }) }
+      profile: { directory: async () => ({ path: directory, generation: 'one' }) },
+      fileReferences: { pick: notAFile, inspect: notAFile, open: notAFile }
     },
     { projectKey: PROJECT, ...input },
     () => {}

@@ -20,7 +20,7 @@ import type { PluginEventName } from '../../shared/plugins/plugin-manifest'
 import type { PluginPanelActionOutcome } from '../../shared/plugins/plugin-panel-bridge'
 import { buildPluginWorkerEnv } from './plugin-worker-env'
 import { pipePluginWorkerOutput } from './plugin-worker-output-buffer'
-import { isGenericHostContractMethod } from './plugin-host-contract-dispatch'
+import { DESKTOP_HOST_METHODS, isGenericHostContractMethod } from './plugin-host-contract-dispatch'
 import { READ_ONLY_HOST_CALLS } from './plugin-read-only-calls'
 import { permitsRelatedProjectRead } from './plugin-related-project-reads'
 
@@ -285,6 +285,9 @@ export async function startPluginWorker(
               return
             }
           }
+          const tiedToCommand =
+            /^(?:sourceSnapshots|fileReferences|languageNavigation)\./.test(message.method) ||
+            LIVE_RESOURCE_READS.includes(message.method)
           const readOnly = invocation && options.prepare?.readOnly?.includes(invocation.commandId)
           if (
             options.prepare &&
@@ -300,9 +303,10 @@ export async function startPluginWorker(
               message.method.startsWith('sessions.') ||
               message.method.startsWith('executionLeases.') ||
               message.method.startsWith('ownerApprovals.') ||
-              message.method.startsWith('sourceSnapshots.') ||
-              LIVE_RESOURCE_READS.includes(message.method)) &&
+              tiedToCommand) &&
               (!invocation?.caller ||
+                (invocation.caller.kind !== 'desktop' &&
+                  DESKTOP_HOST_METHODS.has(message.method)) ||
                 (invocation.caller.kind === 'plugin' &&
                   !isGenericHostContractMethod(message.method) &&
                   message.method !== 'executionSnapshots.readState' &&
@@ -358,8 +362,7 @@ export async function startPluginWorker(
               message.method === 'executionSnapshots.readState' ||
               message.method === 'executionSnapshots.run' ||
               message.method === 'sessions.launch' ||
-              LIVE_RESOURCE_READS.includes(message.method) ||
-              message.method.startsWith('sourceSnapshots.') ||
+              tiedToCommand ||
               message.method === 'repositoryReviews.inspect') &&
             invocation &&
             invocationId !== undefined
@@ -374,9 +377,7 @@ export async function startPluginWorker(
                       disposed ||
                       exited ||
                       !child.connected ||
-                      ((message.method === 'requests.send' ||
-                        LIVE_RESOURCE_READS.includes(message.method) ||
-                        message.method.startsWith('sourceSnapshots.')) &&
+                      ((message.method === 'requests.send' || tiedToCommand) &&
                         pendingCommands.get(invocationId) !== invocation)
                     ) {
                       throw new Error('stale_generation')

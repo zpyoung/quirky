@@ -39,6 +39,8 @@ const EVALUATOR_MAX_OUTPUT_BYTES = 256 * 1024
 const EVIDENCE_TAIL_CHARS = 4000
 const REASON_MAX_CHARS = 300
 const EVALUATOR_ABORTED = 'evaluator-aborted'
+const EVALUATOR_FAILED = 'evaluator-failed'
+const EVALUATOR_UNPARSEABLE = 'evaluator-unparseable'
 
 export function evaluatorCliForAgent(agent: TuiAgent): LoopEvaluatorBinary {
   return agent === 'codex' ? 'codex' : 'claude'
@@ -188,10 +190,15 @@ export async function evaluateIteration(
       return { verdict: 'not-met', reason: EVALUATOR_ABORTED }
     }
     if (!result.ok) {
-      return { verdict: 'not-met', reason: 'evaluator-failed' }
+      return { verdict: 'not-met', reason: EVALUATOR_FAILED }
     }
-    return parseVerdict(result.stdout) ?? { verdict: 'not-met', reason: 'evaluator-unparseable' }
+    return parseVerdict(result.stdout) ?? { verdict: 'not-met', reason: EVALUATOR_UNPARSEABLE }
   } catch {
-    return { verdict: 'not-met', reason: 'evaluator-failed' }
+    return { verdict: 'not-met', reason: EVALUATOR_FAILED }
   }
+}
+
+/** Whether the evaluator never answered, as opposed to judging the condition not met. */
+export function isEvaluatorFailure(verdict: EvaluatorVerdict): boolean {
+  return [EVALUATOR_ABORTED, EVALUATOR_FAILED, EVALUATOR_UNPARSEABLE].includes(verdict.reason)
 }

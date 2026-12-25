@@ -16,6 +16,8 @@ import { installPluginAgentHost } from '../plugins/plugin-agent-host'
 import { pluginWorkflowPorts } from '../plugins/plugin-workflow-ports'
 import { app, BrowserWindow, shell } from 'electron'
 import { performance } from 'node:perf_hooks'
+import type { FileReferencesPort } from '../plugins/plugin-file-references'
+import { showSingleFlightOpenDialog } from '../ipc/single-flight-open-dialog'
 import { PluginService } from '../plugins/plugin-service'
 import { PluginMarketplaceService } from '../plugins/plugin-marketplace-service'
 import { PluginMarketplaceInstaller } from '../plugins/plugin-marketplace-installer'
@@ -43,6 +45,46 @@ function sendToAllWindows(channel: string, payload: unknown): void {
   }
 }
 
+/** The window a plugin's request came from, or the only one there is. */
+function pluginWindow(): BrowserWindow | null {
+  const target = BrowserWindow.getFocusedWindow() ?? BrowserWindow.getAllWindows()[0]
+  return target && !target.isDestroyed() ? target : null
+}
+
+function fileReferenceDesktop(
+  runtime: QuirkyRuntimeService
+): NonNullable<FileReferencesPort['desktop']> {
+  const worktreeId = (workspaceId: string) => workspaceId.replace(/^worktree:/, '')
+  return {
+    choose: async (item) => {
+      const { canceled, filePaths } = await showSingleFlightOpenDialog(
+        { properties: [item === 'file' ? 'openFile' : 'openDirectory'] },
+        pluginWindow()
+      )
+      return canceled ? null : (filePaths[0] ?? null)
+    },
+    openFile: async (workspaceId, path, line) => {
+      await runtime.openMobileFile(
+        `id:${worktreeId(workspaceId)}`,
+        path,
+        'host',
+        line === undefined ? undefined : { line }
+      )
+    },
+    openFolder: (workspaceId, path) => {
+      const target = pluginWindow()
+      if (!target) {
+        throw new Error('window_unavailable')
+      }
+      target.webContents.send('plugins:revealFolder', {
+        worktreeId: worktreeId(workspaceId),
+        path
+      })
+    },
+    showExternal: (path) => shell.showItemInFolder(path)
+  }
+}
+
 export async function initializeMainProcessPlugins(runtime: QuirkyRuntimeService): Promise<void> {
   const store = state.store
   const keybindings = state.keybindings
@@ -61,8 +103,13 @@ export async function initializeMainProcessPlugins(runtime: QuirkyRuntimeService
   const profileDirectory = dirname(store.getDataFile())
   const ownerApprovals = new PluginOwnerApprovalBroker()
   bindNeedsYouPluginApprovals(runtime, ownerApprovals)
+  const ownerOptions = pluginOwnerOptions(store, runtime, app.getPath('userData'), app.getVersion())
   state.pluginService = new PluginService({
-    ...pluginOwnerOptions(store, runtime, app.getPath('userData'), app.getVersion()),
+    ...ownerOptions,
+    fileReferences: ownerOptions.fileReferences && {
+      ...ownerOptions.fileReferences,
+      desktop: fileReferenceDesktop(runtime)
+    },
     executionSnapshots: executionSnapshotsOwner(
       store,
       runtime,
@@ -105,8 +152,8 @@ export async function initializeMainProcessPlugins(runtime: QuirkyRuntimeService
       openPath: (p) => shell.openPath(p)
     },
     openPanelInRenderer: (pluginKey, panelId) => {
-      const target = BrowserWindow.getFocusedWindow() ?? BrowserWindow.getAllWindows()[0]
-      if (!target || target.isDestroyed()) {
+      const target = pluginWindow()
+      if (!target) {
         return false
       }
       target.webContents.send('plugins:openPanel', { pluginKey, panelId })

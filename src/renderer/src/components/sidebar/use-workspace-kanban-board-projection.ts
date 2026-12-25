@@ -14,19 +14,23 @@ import type { WorkspaceStatusDefinition, Worktree } from '../../../../shared/wor
 import type { ExecutionHostId } from '../../../../shared/execution-host'
 import type { WorktreeDragGroup } from './worktree-manual-order'
 import type { useRepoMap } from '@/store/selectors'
+import type { SidebarWorktreeFilters } from './worktree-list/listing/use-filters'
 
 export function useWorkspaceKanbanBoardProjection(args: {
   activeWorktreeId: string | null
   activeWorkspaceExecutionHostId: ExecutionHostId | null
   allWorktrees: readonly Worktree[]
+  filterState: SidebarWorktreeFilters['filterState']
   open: boolean
   repoMap: ReturnType<typeof useRepoMap>
   sortBy: ReturnType<typeof useAppStore.getState>['sortBy']
   workspaceStatuses: readonly WorkspaceStatusDefinition[]
 }) {
-  const visibleWorktreeIds = useVisibleWorkspaceKanbanWorktreeIds({
+  const { visibleWorktreeIds, activityHiddenCount } = useVisibleWorkspaceKanbanWorktreeIds({
     allWorktrees: args.allWorktrees,
-    repoMap: args.repoMap
+    repoMap: args.repoMap,
+    filterState: args.filterState,
+    sortBy: args.sortBy
   })
   const repos = useAppStore((state) => state.repos)
   const prCache = useAppStore((state) => state.prCache)
@@ -134,6 +138,7 @@ export function useWorkspaceKanbanBoardProjection(args: {
     : null
   return {
     activeWorktreeIdentity,
+    activityHiddenCount,
     boardDragGroups,
     boardWorktrees,
     laneFullWorktreeIds,

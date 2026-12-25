@@ -588,7 +588,21 @@
     "taskCreate": "워크스페이스 만들기",
     "taskSearchLoading": "작업 검색 중…",
     "taskSearchFailed": "일부 작업 소스를 검색할 수 없습니다",
-    "taskSearchRetry": "다시 시도"
+    "taskSearchRetry": "다시 시도",
+    "pluginSearchLoading": "플러그인 검색 중…",
+    "pluginSearchFailed": "일부 호스트를 검색할 수 없습니다",
+    "pluginSearchNeedsWorkspace": "먼저 {{value0}}에서 워크스페이스를 연 다음 다시 시도하세요.",
+    "pluginSearchUnavailable": "{{value0}}에서 더 이상 이 결과를 열 수 없습니다.",
+    "pluginMatch": {
+      "use": "“{{value0}}”에 있음: {{value1}}",
+      "address": "주소: {{value0}}",
+      "text": "텍스트: {{value0}}",
+      "note": "메모: {{value0}}"
+    },
+    "pluginUse": {
+      "curated": "{{value0}}에 있음",
+      "observed": "{{value0}}에서 사용"
+    }
   },
   "auto": {
     "App": {
@@ -15854,6 +15868,9 @@
             },
             "stale": {
               "notice": "This file changed on disk since your edits. Use the banner to compare, reload, or overwrite."
+            },
+            "editedDuringSave": {
+              "notice": "저장하는 동안 이 파일을 편집했습니다. 최신 편집 내용을 유지하려면 다시 저장하세요."
             },
             "sectionStale": {
               "notice": "이 섹션을 불러온 이후 디스크의 파일이 변경되었습니다."

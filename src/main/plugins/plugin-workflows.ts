@@ -4,7 +4,9 @@ import type { ExecutionSnapshotsPort } from './plugin-execution-snapshots'
 import {
   dispatchGenericHostContractMethod,
   isGenericHostContractMethod,
-  type GenericHostPorts
+  workspaceSourceOwners,
+  type GenericHostPorts,
+  type WorkspaceSourceOwners
 } from './plugin-host-contract-dispatch'
 import { PluginOwnerApprovalBroker } from './plugin-owner-approvals'
 import { PluginLiveResourceHost } from './plugin-live-resource-host'
@@ -20,7 +22,6 @@ import {
   type ProjectIdentities
 } from './plugin-project-scopes'
 import type { PluginServiceOptions } from './plugin-service-options'
-import { PluginSourceSnapshots } from './plugin-source-snapshots'
 import type { PluginWorkerController } from './plugin-worker-controller'
 import { z } from 'zod'
 import { type Completion, workflowKey } from '../../shared/plugins/plugin-workflows'
@@ -57,7 +58,7 @@ export class PluginWorkflows {
   private readonly leases: PluginExecutionLeaseRegistry
   private readonly approvals: PluginOwnerApprovalBroker
   private readonly workstreamReads: PluginWorkstreamReads
-  private readonly sources: PluginSourceSnapshots
+  private readonly sourceOwners: WorkspaceSourceOwners
   readonly liveResources: PluginLiveResourceHost
   constructor(
     private readonly directory: string,
@@ -79,7 +80,7 @@ export class PluginWorkflows {
     this.db = new PluginWorkflowClient(directory)
     this.leases = genericHostPorts?.executionLeases ?? new PluginExecutionLeaseRegistry()
     this.approvals = genericHostPorts?.ownerApprovals ?? new PluginOwnerApprovalBroker()
-    this.sources = new PluginSourceSnapshots(catalog, genericHostPorts)
+    this.sourceOwners = workspaceSourceOwners(catalog, genericHostPorts)
     this.liveResources = new PluginLiveResourceHost(
       {
         find: (key) => this.active.get(key)?.plugin,
@@ -137,7 +138,9 @@ export class PluginWorkflows {
       this.active.delete(key)
       this.leases.revokePlugin(key)
       this.workstreamReads.revokePlugin(key)
-      this.sources.revokePlugin(key)
+      for (const owner of Object.values(this.sourceOwners)) {
+        owner.revokePlugin(key)
+      }
     }
   }
   reconcile(plugins: ValidDiscoveredPlugin[]) {
@@ -174,9 +177,8 @@ export class PluginWorkflows {
         prior.plugin = plugin
         continue
       }
-      const identity = workflowIdentity(plugin, projectId, generation)
       this.active.set(pluginKey, {
-        identity,
+        identity: workflowIdentity(plugin, projectId, generation),
         plugin,
         seen: new Set(),
         running: false,
@@ -299,7 +301,7 @@ export class PluginWorkflows {
             catalog: this.catalog,
             leases: this.leases,
             approvals: this.approvals,
-            sources: this.sources,
+            ...this.sourceOwners,
             authorizeSessionLaunch: scope?.authorizeSessionLaunch
           },
           check
@@ -379,9 +381,8 @@ export class PluginWorkflows {
             (key) => this.active.get(key)?.plugin,
             this.approved
           )
-        case 'requests.send': {
+        case 'requests.send':
           return this.workstreamReads.send(active.plugin, args, scope)
-        }
         case 'plugins.call': {
           const target = z.string().parse(args.pluginKey)
           if (

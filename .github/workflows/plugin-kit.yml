@@ -69,7 +69,7 @@ jobs:
         run: |
           cli="$PWD/out/cli/index.js"
           kit="$RUNNER_TEMP/plugin-kit"
-          for pilot in hello run-history follow-ups check-in snapshot-probe source-probe workspace-scope-probe live-resource-probe
+          for pilot in hello run-history follow-ups check-in snapshot-probe source-probe language-probe workspace-scope-probe live-resource-probe
           do
             project="$RUNNER_TEMP/$pilot"
             if [ "$pilot" = hello ]; then
@@ -151,6 +151,16 @@ jobs:
               npm run benchmark:import --if-present -- "$RUNNER_TEMP/plugin-kit/$name-import.json"
             )
           done
+      - name: Measure code indexing on a slice of this repository
+        run: |
+          dir=$(mktemp -d)
+          cp -R plugins/code-intelligence/. "$dir"
+          mkdir "$dir/sdk"
+          tar -xzf "$RUNNER_TEMP/plugin-kit/"*.tgz -C "$dir/sdk" --strip-components=1
+          cd "$dir"
+          npm ci --ignore-scripts --no-audit --no-fund
+          npm run benchmark:index -- "$RUNNER_TEMP/plugin-kit/code-intelligence-index.json" "$GITHUB_WORKSPACE"
+          npm run trace:repository -- "$RUNNER_TEMP/plugin-kit/code-intelligence-trace.json" "$GITHUB_WORKSPACE"
       - name: Compare isolated author builds with distribution bytes
         run: |
           for name in $(node -p "require('./config/plugin-projects.json').join(' ')"); do

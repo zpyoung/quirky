@@ -22,16 +22,19 @@ export const REPO_COMMAND_SPECS: CommandSpec[] = [
   },
   {
     path: ['repo', 'set'],
-    summary: 'Set whether non-Quirky worktrees are shown for a repo',
+    summary: "Set a repo's tags and whether its non-Quirky worktrees are shown",
     usage:
-      'quirky repo set --repo <selector> --external-worktree-visibility show|hide|inherit [--json]',
-    allowedFlags: [...GLOBAL_FLAGS, 'repo', 'external-worktree-visibility'],
+      'quirky repo set --repo <selector> [--external-worktree-visibility show|hide|inherit] [--tag <name>]... [--untag <name>]... [--json]',
+    allowedFlags: [...GLOBAL_FLAGS, 'repo', 'external-worktree-visibility', 'tag', 'untag'],
+    repeatableFlags: ['tag', 'untag'],
     notes: [
       'show and hide override the global non-Quirky worktree visibility default for this repo; inherit clears the override.',
-      'Per-worktree visibility rules still apply.'
+      'Per-worktree visibility rules still apply.',
+      '--tag and --untag change the tags on the repo itself. Its worktrees inherit them for `worktree list --tag` and views; tags set on a worktree are never changed.'
     ],
     examples: [
-      'quirky repo set --repo path:/path/to/repo --external-worktree-visibility show --json'
+      'quirky repo set --repo path:/path/to/repo --external-worktree-visibility show --json',
+      'quirky repo set --repo id:<repoId> --tag backend --untag legacy --json'
     ]
   },
   {

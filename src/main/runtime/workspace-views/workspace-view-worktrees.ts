@@ -7,6 +7,10 @@ import type {
   RuntimeWorktreeListResult,
   RuntimeWorktreeRecord
 } from '../../../shared/runtime-worktree-contracts'
+import {
+  buildInheritedTagIndex,
+  inheritedTagFields
+} from '../../../shared/worktree-tags/inherited-tags'
 import { getWorkspaceAttachments } from '../../../shared/workspace-attachments'
 import type {
   WorkspaceViewSummary,
@@ -24,6 +28,7 @@ export type WorkspaceViewWorktreesRuntime = Pick<
   | 'listManagedWorktrees'
   | 'getWorktreePs'
   | 'listVisibleFolderWorkspaces'
+  | 'listProjectGroups'
   | 'listVisibleRepos'
   | 'getGitHubPRCache'
   | 'getWorkspaceSessionForHost'
@@ -80,18 +85,24 @@ export async function listWorkspaceViewWorktrees(
     sourceDefaultsSupported
   )
   const psRowIds = new Set(psRows.map((row) => row.worktreeId))
+  const repos = runtime.listVisibleRepos()
+  const inheritedTags = buildInheritedTagIndex(repos, runtime.listProjectGroups())
   const folders: RuntimeWorktreeRecord[] = repo
     ? []
     : withoutAvatarHomeFolders(runtime.listVisibleFolderWorkspaces())
         .map((folder) => withoutWorktreeLineage(folderWorkspaceToWorktree(folder)))
         // ps leaves out a folder workspace whose project folder is gone, as the sidebar does.
         .filter((folder) => psRowIds.has(folder.id))
-        .map((folder) => ({ ...folder, linkedItems: getWorkspaceAttachments(folder) }))
+        .map((folder) => ({
+          ...folder,
+          ...inheritedTagFields(inheritedTags.inheritedByWorktree(folder)),
+          linkedItems: getWorkspaceAttachments(folder)
+        }))
   const ledger = view.kind === 'needs-you' ? getNeedsYouLedger() : null
   const rows = selectWorkspaceViewRows(view, {
     worktrees: [...git.worktrees, ...folders],
     psRows,
-    repos: runtime.listVisibleRepos(),
+    repos,
     prCache: runtime.getGitHubPRCache(),
     waitingWorktreeIds: ledger && worktreeKeysWaiting(ledger.snapshot()),
     visitStampsOf: (hostId) =>

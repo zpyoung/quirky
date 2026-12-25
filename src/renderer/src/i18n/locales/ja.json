@@ -588,7 +588,21 @@
     "taskCreate": "ワークスペースを作成",
     "taskSearchLoading": "タスクを検索しています…",
     "taskSearchFailed": "一部のタスクソースを検索できませんでした",
-    "taskSearchRetry": "再試行"
+    "taskSearchRetry": "再試行",
+    "pluginSearchLoading": "プラグインを検索しています…",
+    "pluginSearchFailed": "一部のホストを検索できませんでした",
+    "pluginSearchNeedsWorkspace": "先に {{value0}} のワークスペースを開いてから、もう一度お試しください。",
+    "pluginSearchUnavailable": "{{value0}} ではこの結果を開けなくなりました。",
+    "pluginMatch": {
+      "use": "「{{value0}}」内: {{value1}}",
+      "address": "アドレス: {{value0}}",
+      "text": "テキスト: {{value0}}",
+      "note": "メモ: {{value0}}"
+    },
+    "pluginUse": {
+      "curated": "{{value0}} 内",
+      "observed": "{{value0}} が使用"
+    }
   },
   "auto": {
     "App": {
@@ -15854,6 +15868,9 @@
             },
             "stale": {
               "notice": "This file changed on disk since your edits. Use the banner to compare, reload, or overwrite."
+            },
+            "editedDuringSave": {
+              "notice": "保存中にこのファイルが編集されました。新しい編集内容を残すには、もう一度保存してください。"
             },
             "sectionStale": {
               "notice": "このセクションの読み込み後に、ディスク上のファイルが変更されました。"

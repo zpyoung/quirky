@@ -4,6 +4,7 @@ import type { WorkspaceStatusDefinition } from '../worktree/types'
 import { getWorkspaceStatus, getWorkspaceStatusGroupKey } from '../workspace-statuses'
 import { ALL_GROUP_KEY, getPRLaneKey } from './group-keys'
 import { compareCodePoints, compareSidebarText } from './text-order'
+import { DIRECT_TAGS_ONLY, type WorkspaceTagReader } from '../worktree-tags/inherited-tags'
 import { getTagBuckets } from './tag-group-keys'
 import type { WorktreeGroupBy } from './row-types'
 
@@ -49,7 +50,8 @@ export function getRenderableFolderWorkspaces(
 export function getFolderWorkspaceLaneKey(
   pair: RenderableFolderWorkspace,
   groupBy: Exclude<WorktreeGroupBy, 'repo'>,
-  workspaceStatuses: readonly WorkspaceStatusDefinition[]
+  workspaceStatuses: readonly WorkspaceStatusDefinition[],
+  workspaceTags: WorkspaceTagReader = DIRECT_TAGS_ONLY
 ): string {
   switch (groupBy) {
     case 'workspace-status':
@@ -60,7 +62,7 @@ export function getFolderWorkspaceLaneKey(
       // worktree without one, so the two stay consistent.
       return getPRLaneKey('in-progress')
     case 'tag':
-      return getTagBuckets(pair.folderWorkspace.tags)[0].key
+      return getTagBuckets(workspaceTags.tagsOfFolderWorkspace(pair.folderWorkspace))[0].key
     case 'none':
       return ALL_GROUP_KEY
   }

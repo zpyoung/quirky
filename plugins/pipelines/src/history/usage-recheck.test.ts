@@ -9,7 +9,12 @@ beforeEach(() => {
   recorded = recordedRuns()
   feed = [
     usageSample('1000', 1),
-    usageSample('2000', 1, { sampleId: 'usage_2', cursor: 'usage_2', capturedAt: Date.now() })
+    usageSample('2000', 1, {
+      sampleId: 'usage_2',
+      cursor: 'usage_2',
+      sessionId: 'session_elsewhere',
+      capturedAt: Date.now()
+    })
   ]
 })
 afterEach(() => {
@@ -35,7 +40,7 @@ const micros = () => recorded.history.getRunDetail(PROJECT, RUN)?.run.cost.micro
 it('finds a correction to a sample that every reader has already passed', async () => {
   await recheck()
   await recheck()
-  expect(micros()).toBe('2000')
+  expect(micros()).toBe('1000')
   feed[0] = usageSample('9000', 2)
   await recheck(1234)
   expect(micros()).toBe('9000')

@@ -13,6 +13,7 @@ import { withinSyncDeadline } from './domain/workstream-sync-deadline'
 import { recoverInterruptedOrchestratorRestarts } from './domain/workstream-orchestrator-restart'
 import { publishWorkstreamUpdates } from './domain/workstream-updates'
 import { WorkstreamsScopeProvider } from './providers/scope-provider'
+import { readScopeTestMetadata } from './providers/test-metadata-provider'
 import {
   WorkstreamsWorkStartProvider,
   type PendingWorkStarts
@@ -308,6 +309,13 @@ export default definePlugin({
           .filter((ws) => ws.status === 'active' && !ws.restricted)
           .map((ws) => ({ scopeId: ws.id, name: ws.name }))
       }))
+    })
+
+    registry.command('provide.scope.testMetadata', async (context, raw) => {
+      const req = await verifyConsumerRequest(context, 'scope.testMetadata', 1, raw)
+      return withServices(context, ({ db }) =>
+        readScopeTestMetadata(context, db, req.projectKey, req.input)
+      )
     })
 
     // 7 frozen scope.* v1 providers for quirky.pipelines (#1058) and generic consumers

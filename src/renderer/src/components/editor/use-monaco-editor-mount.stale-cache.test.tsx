@@ -116,6 +116,7 @@ function setupMount() {
     executeEdits,
     pushUndoStop: vi.fn(),
     onDidChangeCursorPosition: () => ({ dispose: vi.fn() }),
+    onDidChangeCursorSelection: () => ({ dispose: vi.fn() }),
     onDidScrollChange: () => ({ dispose: vi.fn() }),
     onMouseDown: () => ({ dispose: vi.fn() }),
     onDidDispose: vi.fn()

@@ -1,8 +1,19 @@
 import { resolveComposerAttachmentTarget } from './composer-attachment-target'
 import { getAttachmentLabel } from '@/lib/new-workspace'
 import { getQuickComposerCreateDisabled } from '@/lib/new-workspace-create-gates'
+import type { TagParent } from '@/components/sidebar/worktree-tags/use-tag-targets'
 import type { ComposerModel } from './composer-model'
 import type { ComposerCardActionProps, ComposerCardSourceProps } from './composer-card-contract'
+
+function resolveWorkspaceTagParent(
+  group: ComposerModel['selectedProjectGroup'],
+  repo: ComposerModel['selectedRepo']
+): TagParent | null {
+  if (group) {
+    return { kind: 'project-group', group }
+  }
+  return repo ? { kind: 'project', repo } : null
+}
 
 export function buildComposerCardProps(state: ComposerModel) {
   const attachmentTarget = resolveComposerAttachmentTarget(state)
@@ -79,6 +90,7 @@ export function buildComposerCardProps(state: ComposerModel) {
     reuseEligibleBranch,
     reuseSelectedBranch,
     selectedEphemeralVmRecipeId,
+    selectedProjectGroup,
     selectedProjectHostSetupId,
     selectedProjectId,
     selectedRepo,
@@ -158,6 +170,7 @@ export function buildComposerCardProps(state: ComposerModel) {
     onParentWorktreeIdChange: isProjectGroupTarget ? () => {} : setParentWorktreeId,
     workspaceTags,
     onWorkspaceTagsChange: setWorkspaceTags,
+    workspaceTagParent: resolveWorkspaceTagParent(selectedProjectGroup, selectedRepo),
     selectedRepoExecutionHostId: attachmentTarget.hostId,
     selectedRepoProjectId: isProjectGroupTarget ? null : selectedRepoProjectId,
     onSmartGitHubItemSelect: handleSmartGitHubItemSelect,

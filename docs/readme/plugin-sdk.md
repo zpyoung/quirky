@@ -77,6 +77,7 @@ Do not keep an invocation context in module state. Optional `dispose()` runs on 
 | `plugins`      | `call`                                        | `plugins:call`, an exact declared target, name and version, and an export allowing this consumer in the same project                                |
 | `ui.slots`     | Workspace, status and Settings actions        | Declare localized titles, built-in icons, a predicate and a command.                                                                                |
 | `sidebar`      | Desktop workspace links and resource lists    | `sidebar:contribute` and a workspace slot with a main panel. Up to 500 items per slot.                                                              |
+| `search`       | Results in the command palette                | `search:contribute` and a workspace slot with a main panel. Up to 50 items per reply. See [Search results](#search-results).                        |
 | `services`     | `window.quirky.service.fetch(id, path, init)` | `service` plus a declared port and health check. Use a loopback listener and verify the injected service token.                                     |
 | `agentHarness` | `contributes.agentHarnesses`, no worker calls | `agentHarness:run`, then the owner allows each agent. See [Agent harnesses](#agent-harnesses).                                                      |
 | `chatView`     | `contributes.chatViews`, no worker calls      | `chatView:appCode`, then the owner allows each view. See [Chat views](#chat-views).                                                                 |
@@ -88,6 +89,9 @@ These contracts also have major 1. The
   `contributes.avatarActions`. Creations and status edits cannot also be reads.
 - `editorLocation` pairs `editorLocation:read` with an `openPanel` command that declares
   `"selection": "editor"`.
+- `editorLocation.range` extends it. A command that declares `"selection": "editorRange"` also gets
+  the exact `workspaceId`, the whole `lines` the owner selected, and `unsaved` when the buffer
+  differs from the file on disk.
 - `panels.badges` needs an internal `project` panel command. `panels.dock` needs a main panel.
 - `projects.relatedReads` needs `projects@1`, `invocation@1` and `projects:read`.
 - `profile.setup` needs a `profileSetup` entry and `profile:own`.
@@ -105,9 +109,13 @@ input: { limit: 25 } })` and declare the same route in `contributes.requests`. P
 
 Only the consumers named in the
 [Pipelines manifest](../../plugins/pipelines/quirky-plugin.json) can call these routes:
-`quirky.issues`, `quirky.workstreams`, `lab.run-history` and `quirky.avatar` (`quirky.avatar`
-has no `runs.changes`). A plugin with any other key cannot read pipeline runs until the
-provider lists it. Both plugins need a grant for the project.
+`quirky.issues`, `quirky.workstreams`, `lab.run-history`, `quirky.evaluations` and
+`quirky.avatar` (`quirky.avatar` has no `runs.changes`). A plugin with any other key cannot read
+pipeline runs until the provider lists it. Both plugins need a grant for the project.
+
+`runs.changes` returns a `null` cursor at the end of the feed. Resume from the last event's cursor,
+not from that `null`. Late usage changes a run's cost without an event or a new revision, so list
+the runs again to see it. The [Evaluations plugin](../../plugins/evaluations/README.md) does both.
 
 To follow one run instead of polling, declare a `liveResourceReads` entry for
 `quirky.pipelines`. This is opt-in. The three routes above stay as they are, and starting or
@@ -125,8 +133,9 @@ stopping work still goes through `runs.start`, `operations.get` and the other re
   `.1` to the key for the second page, `.2` for the third and so on. A page past the end is `missing`.
 - `lastEventId` on the `run` record is a `runs.changes` cursor, so a reader can go back to polling
   without missing an event.
-- A late cost moves `run` and `run-stage` even when the run ended long ago. It doesn't move
-  `run-status`, and nothing in that type says that costs exist.
+- A late cost moves `run` and `run-stage` even when the run ended long ago, and so does a later run
+  that resumes one of its agent sessions. Neither moves `run-status`, and nothing in that type says
+  that costs exist.
 - While costs are incomplete, `coverage.missing` names `cost.micros`. When usage hasn't been read
   for five minutes, `health` is `degraded` with the reason `usage_late`.
 - Paired devices can read `run` and `run-status`. They can't read `run-stage`, because check
@@ -173,6 +182,57 @@ items can bind only their own folder. A workspace key takes precedence over a pa
 When multiple items claim one row, that row keeps its normal behavior and the
 resources remain separate. The sidebar refreshes on plugin changes and every
 30 seconds while visible. Older hosts need an update before accepting this contract.
+
+### Search results
+
+To answer searches in the command palette, add `search: 1` to `requires` and request
+`search:contribute`. Add `"search": {"command": "notes.search"}` to a workspace slot that opens a main
+panel. The named command must be an internal panel command with `access: "search"`, and the plugin's own
+panel can call it too.
+
+Quirky calls it with `query` (up to 200 characters), an optional `limit` (up to 50), and `projectKeys`
+when the user filtered the palette by project. The command can accept more fields, such as a `cursor`,
+for its panel. `context.invocation.projectKeys` already holds only the projects that this caller can use
+and asked for. Filter on it before you match, rank or count anything. It can be empty, and then the reply
+is empty too. Quirky rejects a reply that names any other project.
+
+```json
+{
+  "ok": true,
+  "value": {
+    "items": [
+      {
+        "route": "quirky://notes/4f0c",
+        "projectKey": "project:example",
+        "project": "Example",
+        "title": "Runner costs",
+        "matches": [{ "field": "note", "excerpt": "The July baseline", "use": null }],
+        "uses": [
+          {
+            "route": "quirky://notes/91ab",
+            "kind": "collection",
+            "name": "Costs",
+            "basis": "curated"
+          }
+        ],
+        "useCount": 1
+      }
+    ],
+    "total": 1,
+    "nextCursor": null
+  }
+}
+```
+
+- `route` comes back as `resourceId` in `onPanelSlot`. It must name nothing by itself, because a user can
+  copy it. Check access again when it is opened, and answer a missing item and a forbidden one the same way.
+- `field` says why it matched: `name`, `address`, `text`, `note` or `use`. For `use`, the match is in what
+  one use says about the item, and `use` names it.
+- `basis` is `curated` when a person put the item there and `observed` when an agent was only seen using it.
+- `{"ok": false, "code": "…"}` shows that this plugin couldn't be searched, next to the other results.
+
+Paired desktops search a host's plugins with the device's own grants. Older hosts refuse a plugin that
+requires this contract, and older clients don't ask.
 
 ### Pull request observations
 
@@ -747,6 +807,79 @@ project grant.
 [`source-probe`](../../examples/plugins/source-probe/src/worker.ts) surveys a workspace, saves a
 citation and resolves it later.
 
+### Language navigation
+
+`languageNavigation@1` lets an API 2 worker ask a language server about source in an approved
+project. Declare it with `projects@1`, `invocation@1`, `languageNavigation:read` and
+`projects:read`. Access works as it does for source snapshots: every call needs a running command
+whose caller has access to the project, and the host checks the approval, the grant and the
+workspace again on every call.
+
+- `open({ operationId, projectKey, workspaceId, hostId?, language, configuration?, overlays?, ttlSeconds? })`
+  returns a `lease`, its `revision` and `expiresAt`. It starts nothing yet.
+- `query({ operationId, projectKey, lease, kind, document, position, limit? })` answers a
+  `definition`, `references` or `implementations` question. `kind: 'diagnostics'` takes no
+  `position`.
+- `update({ projectKey, lease, overlays })` replaces every unsaved buffer. Queries still running
+  answer `stale`.
+- `cancel({ projectKey, lease, operationId })` gives up one query.
+- `close({ projectKey, lease })` ends the lease and returns `usage` counts. Close with
+  `{ projectKey, operationId }` to cancel an open or to give back a lease you never received.
+
+The host keeps one server for each workspace, language and project file, and every plugin with a
+lease shares it. Your buffers stay yours: plugins with different buffers get different answers from
+the same server. A server starts with its first question, stops after five quiet minutes and starts
+again when asked. Your lease outlives it.
+
+`typescript` and `javascript` are supported and share a server. It uses the TypeScript that ships
+with Quirky, not the project's own, and never loads language service plugins or runs code from the
+workspace. `configuration` names a project file such as `packages/app/tsconfig.json`. Without it, the
+host uses `tsconfig.json` or `jsconfig.json` at the workspace root. If the root file only lists
+`references`, name the project you want.
+
+`document` is `{ relativePath, contentDigest, overlayVersion? }`: the SHA-256 of the bytes you read
+and, for an unsaved buffer, its version. If the file or buffer no longer matches, the answer is
+`stale`. Lines and columns count from 1, and a column counts UTF-16 units.
+
+An answer carries a `generation` that changes whenever a file, buffer or setting behind it does.
+Each location is one of these:
+
+| `origin`           | What it has                                                                      |
+| ------------------ | -------------------------------------------------------------------------------- |
+| `source`           | Path, `contentDigest`, `overlayVersion`, `range`, and a name and kind when known |
+| `dependency`       | The package name. Dependencies are left out of source snapshots, so no file      |
+| `standard_library` | The symbol name                                                                  |
+
+`partial` says why an answer may miss something, and an empty list means that nothing is known to be
+missing:
+
+- `unresolved_imports`: an import leads nowhere, often because dependencies aren't installed or are
+  linked from outside the workspace.
+- `configuration_errors`: the project file has mistakes.
+- `outside_configuration`: the project file doesn't include the document.
+- `overlay_omitted`: a buffer belongs to a file that is left out by design.
+- `unreadable_source` or `file_limit`: some source couldn't be listed or read.
+- `result_limit`: `omitted` results didn't fit. An answer holds up to 200 results or 48 KiB.
+
+A lease lasts 30 to 900 seconds (300 by default), and each query and update extends it by that time.
+A plugin can hold 8, with 8 queries running in each. Closing, expiry, a withdrawn grant, and
+disabling, updating or reloading the plugin end it, and an answer that arrives later is dropped. A
+closed, expired, foreign or made-up lease gets the same `lease_unavailable`. A missing document and
+one that is left out both answer `document_unavailable`.
+
+#### When it can't answer
+
+Keep a text search for these cases. `open` answers `unavailable` with `unsupported_language`,
+`server_missing` when this install has no compiler, `peer_unsupported` when the workspace lives over
+SSH or a remote runtime, or `historical_unsupported` for a `tree` other than `working`: a server
+reads the files on disk, which can't stand in for a commit. `query` can answer `timed_out` after 25
+seconds, `busy` or `server_failed`. A host without the contract refuses the manifest with
+`unsupported_contract: languageNavigation@1`, so put the plugin that needs it in a release of its
+own.
+
+[`language-probe`](../../examples/plugins/language-probe/src/worker.ts) locates a symbol and says
+when to search the text instead.
+
 ### Live resources
 
 `liveResources@1` lets one API 2 plugin show data that another plugin owns, and keep the view
@@ -948,6 +1081,42 @@ A host without the contract refuses the manifest with `unsupported_contract: liv
 your worker starts. `@quirky/plugin-sdk/live-resources-fixtures` exports a saved address and data-only
 cases for addresses, provider answers and frame sequences. Run them in each provider and reader.
 [`live-resource-probe`](../../examples/plugins/live-resource-probe/src/worker.ts) has both sides.
+
+### File references
+
+`fileReferences@1` lets an API 2 worker keep a reference to a file, some lines or a folder, and open
+it later. Your plugin never gets a listing, any contents or the path of an item outside the project.
+To read source, use
+[source snapshots](#source-snapshots). Declare it with `projects@1`, `invocation@1`,
+`fileReferences:use` and `projects:read`. Every call needs a running command whose caller has access
+to the project, and the host checks the grant, the workspace's membership and the real path again
+each time.
+
+- `pick({ projectKey, operationId, item })` shows the owner a native chooser for a `file` or a
+  `folder`. While it is open, the answer is `choosing`: call again with the same `operationId`.
+  Something inside a workspace of the project comes back as `{ kind: "workspace", workspaceId,
+  path }`. Anything else comes back as an opaque `{ kind: "external", handle }`.
+- `inspect({ projectKey, references })` checks up to 50 references and returns a state for each.
+- `open({ projectKey, reference })` checks the reference again, then opens a file in the editor at
+  its first line, selects a folder in the explorer, or shows an external item in Finder. It never
+  runs anything.
+
+A reference is `{ place, item?, lines? }`. The place `{ kind: "project", path }` means the same path
+in whichever checkout of the project has it. Lines are `{ start, end, digest? }`. Leave the digest
+out to learn the one they have now, then store it to find out later whether they changed.
+
+| State         | Meaning                                                                                       |
+| ------------- | --------------------------------------------------------------------------------------------- |
+| `available`   | It is there, and any lines read as they did.                                                  |
+| `changed`     | `lines` differ or are gone, something else `replaced` it, or the path leads `outside`.        |
+| `missing`     | It isn't there. The reason `workspace` means the checkout itself is gone.                     |
+| `ambiguous`   | More than one checkout has it. Pick one of `workspaces` and use its `workspace` place.        |
+| `offline`     | Its disk isn't connected, or didn't answer.                                                   |
+| `unsupported` | It is on another computer, can't be opened here, or is over 1 MiB (`too_large`) with `lines`. |
+
+A handle only works for the plugin and project it was made for, on the host that made it. A folder
+is one reference and grants nothing inside it. `pick` and `open` need the desktop app: a host
+without a window answers `unsupported`, and a paired device can only `inspect`.
 
 ### Durable session usage
 

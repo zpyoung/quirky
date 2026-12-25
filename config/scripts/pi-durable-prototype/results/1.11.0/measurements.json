@@ -1,0 +1,157 @@
+{
+  "runtime": {
+    "node": "22.24.0",
+    "electron": null,
+    "platform": "linux-x64",
+    "cpuCount": 4
+  },
+  "package": {
+    "installedPackages": 92,
+    "withInstallScripts": ["protobufjs"],
+    "installed": {
+      "files": 13868,
+      "bytes": 105073328
+    },
+    "byPackage": {
+      "pi-durable": {
+        "files": 459,
+        "bytes": 5019878
+      },
+      "pi-ai": {
+        "files": 975,
+        "bytes": 5028489
+      },
+      "pi-schema": {
+        "files": 176,
+        "bytes": 658770
+      },
+      "chord": {
+        "files": 1619,
+        "bytes": 16616957
+      }
+    }
+  },
+  "bundle": {
+    "worker": {
+      "bytes": 409267,
+      "imports": [
+        "node:crypto",
+        "node:fs",
+        "node:fs/promises",
+        "node:path",
+        "node:readline",
+        "node:sqlite"
+      ]
+    },
+    "withEveryProvider": {
+      "bytes": 3105240,
+      "imports": [
+        "assert",
+        "buffer",
+        "bufferutil",
+        "child_process",
+        "crypto",
+        "events",
+        "fs",
+        "fs/promises",
+        "http",
+        "https",
+        "net",
+        "node:buffer",
+        "node:child_process",
+        "node:crypto",
+        "node:fs",
+        "node:fs/promises",
+        "node:http",
+        "node:https",
+        "node:net",
+        "node:os",
+        "node:path",
+        "node:process",
+        "node:readline",
+        "node:stream",
+        "node:stream/promises",
+        "node:stream/web",
+        "node:url",
+        "node:util",
+        "node:zlib",
+        "os",
+        "path",
+        "process",
+        "querystring",
+        "stream",
+        "tls",
+        "tty",
+        "url",
+        "utf-8-validate",
+        "util",
+        "worker_threads",
+        "zlib"
+      ]
+    }
+  },
+  "coldStartMs": {
+    "bareNode": {
+      "samples": 20,
+      "median": 27.1,
+      "p95": 30.9,
+      "min": 22.2,
+      "max": 33.4
+    },
+    "fromPackages": {
+      "samples": 20,
+      "median": 130.6,
+      "p95": 159.6,
+      "min": 119.4,
+      "max": 160.4
+    },
+    "fromBundle": {
+      "samples": 20,
+      "median": 83.2,
+      "p95": 95.1,
+      "min": 70.8,
+      "max": 95.7
+    }
+  },
+  "recoveryMs": {
+    "oneParkedTurn": {
+      "samples": 20,
+      "median": 137.5,
+      "p95": 151.3,
+      "min": 120.5,
+      "max": 152.9
+    },
+    "afterLongChat": {
+      "turns": 200,
+      "samples": 20,
+      "median": 134,
+      "p95": 148.2,
+      "min": 114.7,
+      "max": 151
+    }
+  },
+  "longChatDatabaseBytes": 4607696,
+  "parkedWorker": {
+    "startCpuMs": {
+      "samples": 5,
+      "median": 158.5,
+      "p95": 174.5,
+      "min": 149.1,
+      "max": 174.5
+    },
+    "cpuMsPerSecond": {
+      "samples": 5,
+      "median": 2.3,
+      "p95": 6.4,
+      "min": 0.2,
+      "max": 6.4
+    },
+    "rssMb": {
+      "samples": 5,
+      "median": 65.7,
+      "p95": 66.6,
+      "min": 61.9,
+      "max": 66.6
+    }
+  }
+}

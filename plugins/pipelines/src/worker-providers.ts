@@ -14,7 +14,7 @@ import { PipelineEngine } from './engine/pipeline-engine'
 import type { PipelineRunStore } from './engine/run-store'
 import { createRequestScopePort, ProviderUnavailableError } from './engine/scope-port'
 import type { GateExecutionPorts } from './gates/gate-evaluator'
-import type { RunHistoryStore } from './history/run-history'
+import { exportRunDetailV1, type RunHistoryStore } from './history/run-history'
 import type { DefinitionLibrary } from './library/definition-library'
 import { OneOffCoordinator } from './one-off/one-off-coordinator'
 import { checkPipelineScopeProject } from './pipeline-project-boundary'
@@ -229,7 +229,7 @@ export function registerProviderCommands(
       if (!detail) {
         throw new Error('not_found')
       }
-      return detail
+      return exportRunDetailV1(detail)
     } finally {
       opened.db.close()
     }

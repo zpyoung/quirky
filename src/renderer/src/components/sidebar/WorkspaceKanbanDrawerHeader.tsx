@@ -6,9 +6,12 @@ import type { WorkspaceStatusDefinition } from '../../../../shared/worktree/type
 import SidebarFilter from './SidebarFilter'
 import WorkspaceKanbanSearchField from './WorkspaceKanbanSearchField'
 import WorkspaceKanbanSettingsMenu from './WorkspaceKanbanSettingsMenu'
+import { WorkspaceBoardViewBadge } from './workspace-views/WorkspaceBoardViewBadge'
+import type { WindowWorkspaceView } from './workspace-views/workspace-view-state'
 import { translate } from '@/i18n/i18n'
 
 type WorkspaceKanbanDrawerHeaderProps = {
+  view: WindowWorkspaceView
   selectedCount: number
   query: string
   isFiltering: boolean
@@ -31,6 +34,7 @@ type WorkspaceKanbanDrawerHeaderProps = {
 }
 
 export default function WorkspaceKanbanDrawerHeader({
+  view,
   selectedCount,
   query,
   isFiltering,
@@ -74,6 +78,7 @@ export default function WorkspaceKanbanDrawerHeader({
               </span>
             ) : null}
           </SheetTitle>
+          <WorkspaceBoardViewBadge view={view} />
           <WorkspaceKanbanSearchField
             query={query}
             isFiltering={isFiltering}

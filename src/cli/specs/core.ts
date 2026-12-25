@@ -51,7 +51,7 @@ export const CORE_COMMAND_SPECS: CommandSpec[] = [
     allowedFlags: [...GLOBAL_FLAGS, 'view', 'repo', 'limit', 'tag'],
     notes: [
       ...WORKTREE_LISTING_SCOPE_NOTES,
-      '--tag filters the returned rows by tag name, case-insensitively. Hosts that predate tags return rows without tags, so they never match.',
+      '--tag filters the returned rows by tag name, case-insensitively, matching tags on the worktree, its project or any group around it. inheritedTags lists the ones that are not its own. Hosts that predate tags return rows without tags, so they never match.',
       '--view returns the workspaces a saved view matches on the answering host, folder workspaces included, in the view order. Parents the sidebar shows only around a match are left out. See view list.'
     ],
     examples: ['quirky worktree list --json', 'quirky worktree list --view needs-you --json']

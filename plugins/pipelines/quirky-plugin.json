@@ -211,19 +211,36 @@
         "name": "runs.list",
         "version": 1,
         "handler": "provide.runs.list",
-        "consumers": ["quirky.issues", "quirky.workstreams", "lab.run-history", "quirky.avatar"]
+        "consumers": [
+          "quirky.issues",
+          "quirky.workstreams",
+          "lab.run-history",
+          "quirky.avatar",
+          "quirky.evaluations"
+        ]
       },
       {
         "name": "runs.get",
         "version": 1,
         "handler": "provide.runs.get",
-        "consumers": ["quirky.issues", "quirky.workstreams", "lab.run-history", "quirky.avatar"]
+        "consumers": [
+          "quirky.issues",
+          "quirky.workstreams",
+          "lab.run-history",
+          "quirky.avatar",
+          "quirky.evaluations"
+        ]
       },
       {
         "name": "runs.changes",
         "version": 1,
         "handler": "provide.runs.changes",
-        "consumers": ["quirky.issues", "quirky.workstreams", "lab.run-history"]
+        "consumers": [
+          "quirky.issues",
+          "quirky.workstreams",
+          "lab.run-history",
+          "quirky.evaluations"
+        ]
       },
       {
         "name": "workflows.catalog",
@@ -403,6 +420,7 @@
     ],
     "requests": [
       { "pluginKey": "quirky.workstreams", "name": "scope.list", "version": 1 },
+      { "pluginKey": "quirky.workstreams", "name": "scope.testMetadata", "version": 1 },
       { "pluginKey": "quirky.workstreams", "name": "scope.get", "version": 1 },
       { "pluginKey": "quirky.workstreams", "name": "scope.changes", "version": 1 },
       { "pluginKey": "quirky.workstreams", "name": "scope.acquire", "version": 1 },

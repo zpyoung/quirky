@@ -12,6 +12,7 @@ import {
 import { useAppStore } from '@/store'
 import { CREATE_WORKSPACE_QUICK_ACTION_ITEM_ID } from './worktree-jump-palette-model'
 import type { WorktreeJumpPaletteTaskSearch } from './use-worktree-jump-palette-task-search'
+import type { WorktreeJumpPalettePluginSearch } from './use-worktree-jump-palette-plugin-search'
 import type { WorktreeJumpPaletteListEntries } from './use-worktree-jump-palette-list-entries'
 import type { WorktreeJumpPaletteLocalState } from './use-worktree-jump-palette-local-state'
 import type { WorktreeJumpPaletteOpenTabs } from './use-worktree-jump-palette-open-tabs'
@@ -24,6 +25,7 @@ import type { WorktreeJumpPaletteWorktrees } from './use-worktree-jump-palette-w
 type WorktreeJumpPaletteSelectionLifecycleInput = WorktreeJumpPaletteStoreState &
   WorktreeJumpPaletteLocalState &
   Pick<WorktreeJumpPaletteTaskSearch, 'taskItems'> &
+  Pick<WorktreeJumpPalettePluginSearch, 'pluginSearchItems'> &
   WorktreeJumpPaletteOpenTabs &
   WorktreeJumpPaletteProjectTargets &
   WorktreeJumpPaletteQuickActions &
@@ -40,6 +42,7 @@ export function useWorktreeJumpPaletteSelectionLifecycle({
   workspaceTabEntries,
   middleItems,
   taskItems,
+  pluginSearchItems,
   visible,
   wasVisibleRef,
   recordFeatureInteraction,
@@ -131,11 +134,10 @@ export function useWorktreeJumpPaletteSelectionLifecycle({
     recordFeatureInteraction,
     visible
   ])
+  const lateResult = taskItems[0] ?? (taskSourceUrl ? undefined : pluginSearchItems[0])
   const commandSelectedItemId =
-    selectedItemId === CREATE_WORKTREE_ITEM_ID &&
-    !selectionMovedByUserRef.current &&
-    taskItems.length
-      ? (taskItems[0]?.id ?? selectedItemId)
+    selectedItemId === CREATE_WORKTREE_ITEM_ID && !selectionMovedByUserRef.current && lateResult
+      ? lateResult.id
       : getNextWorktreePaletteSelection({
           currentSelectedItemId: selectedItemId,
           queryChanged: false,

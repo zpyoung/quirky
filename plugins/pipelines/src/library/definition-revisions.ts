@@ -1,6 +1,11 @@
 import { diffYamlRevisions, parsePipelineYaml } from '../domain/pipeline-yaml'
 import { sha256Hex, type PipelinesDb } from '../store/pipelines-db'
-import { writeDefinitionYamlAtomic } from './definition-yaml-files'
+import { validateLibraryDefaults } from '../domain/pipeline-schema'
+import {
+  isEditedOutside,
+  readDefinitionYamlFile,
+  writeDefinitionYamlAtomic
+} from './definition-yaml-files'
 
 export type DefinitionRevisionEntry = {
   id: string
@@ -108,14 +113,14 @@ export function restoreDefinitionRevision(
   | { ok: true }
   | {
       ok: false
-      code: 'not_found' | 'revision_conflict' | 'invalid_definition'
+      code: 'not_found' | 'revision_conflict' | 'external_edit_conflict' | 'invalid_definition'
       message: string
       details?: Record<string, unknown>
     } {
   return store.transaction(() => {
     const current = store.db
-      .prepare('SELECT revision FROM definitions WHERE project_key = ? AND id = ?')
-      .get(projectKey, input.id) as { revision: number } | undefined
+      .prepare('SELECT revision, file_sha256 FROM definitions WHERE project_key = ? AND id = ?')
+      .get(projectKey, input.id) as { revision: number; file_sha256: string } | undefined
     if (!current) {
       return { ok: false, code: 'not_found', message: `Pipeline "${input.id}" not found.` }
     }
@@ -124,6 +129,19 @@ export function restoreDefinitionRevision(
         ok: false,
         code: 'revision_conflict',
         message: `Expected revision ${input.expectedRevision}, found ${current.revision}.`
+      }
+    }
+    if (
+      input.persistFiles &&
+      isEditedOutside(
+        readDefinitionYamlFile(store.profileDir, projectKey, input.id),
+        current.file_sha256
+      )
+    ) {
+      return {
+        ok: false,
+        code: 'external_edit_conflict',
+        message: 'Pipeline file changed on disk since last load.'
       }
     }
     const target = store.db
@@ -145,6 +163,27 @@ export function restoreDefinitionRevision(
         code: 'invalid_definition',
         message: issues[0]?.message ?? 'Target revision fails current schema validation.',
         details: { issues }
+      }
+    }
+    const others = store.db
+      .prepare(
+        'SELECT id, raw_yaml FROM definitions WHERE project_key = ? AND id <> ? AND archived_at IS NULL'
+      )
+      .all(projectKey, input.id)
+      .map((row) => ({ id: String(row.id), rawYaml: String(row.raw_yaml) }))
+    const defaultIssues = validateLibraryDefaults([
+      { id: input.id, definition },
+      ...others.map((row) => ({
+        id: row.id,
+        definition: parsePipelineYaml(row.id, row.rawYaml).definition
+      }))
+    ]).get(input.id)
+    if (defaultIssues?.length) {
+      return {
+        ok: false,
+        code: 'invalid_definition',
+        message: defaultIssues[0]!.message,
+        details: { issues: defaultIssues }
       }
     }
     const nextRevision = current.revision + 1

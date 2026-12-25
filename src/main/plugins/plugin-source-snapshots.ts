@@ -21,13 +21,8 @@ import {
 } from '../../shared/plugins/source-snapshots'
 import { readContainedSource, sourceDirectoryCheck } from './contained-source-file'
 import type { ValidDiscoveredPlugin } from './plugin-discovery'
-import {
-  approvedCatalog,
-  holdsProjectGrant,
-  requireApprovedWorkspace,
-  type ProjectGrantsSource,
-  type ProjectIdentities
-} from './plugin-project-scopes'
+import type { ProjectGrantsSource, ProjectIdentities } from './plugin-project-scopes'
+import { ProjectSourceAccess } from './plugin-project-source-access'
 import {
   captureSource,
   sourceRootIdentity,
@@ -88,24 +83,26 @@ type FileBytes = { kind: 'bytes'; bytes: Buffer } | { kind: 'stale' } | { kind: 
 
 const HANDLE_UNAVAILABLE = { status: 'unavailable', reason: 'handle_unavailable' } as const
 
-function declaresSourceAccess({ manifest }: ValidDiscoveredPlugin): boolean {
-  return (
-    manifest.requires?.sourceSnapshots === 1 &&
-    manifest.requires.projects === 1 &&
-    manifest.requires.invocation === 1 &&
-    manifest.capabilities.some((c) => c.kind === 'projects:read') &&
-    manifest.capabilities.some((c) => c.kind === 'sourceSnapshots:read')
-  )
-}
-
 /** Owns every open source snapshot on this host and checks who may read it, on every call. */
 export class PluginSourceSnapshots {
   private readonly records = new Map<string, SnapshotRecord>()
+  private readonly access: ProjectSourceAccess
 
   constructor(
-    private readonly catalog: (() => Promise<ProjectIdentities>) | undefined,
+    catalog: (() => Promise<ProjectIdentities>) | undefined,
     private readonly deps: SourceSnapshotDeps = {}
-  ) {}
+  ) {
+    this.access = new ProjectSourceAccess(
+      'sourceSnapshots',
+      catalog,
+      deps.projectGrants,
+      (plugin, projectKey) => {
+        for (const record of this.owned(plugin).filter((open) => open.projectKey === projectKey)) {
+          this.release(record)
+        }
+      }
+    )
+  }
 
   async dispatch(
     plugin: ValidDiscoveredPlugin,
@@ -160,39 +157,6 @@ export class PluginSourceSnapshots {
     )
   }
 
-  private requireGrant(plugin: ValidDiscoveredPlugin, projectKey: string): string[] {
-    if (
-      !plugin.projectScopes ||
-      !declaresSourceAccess(plugin) ||
-      !holdsProjectGrant(plugin, projectKey, this.deps.projectGrants)
-    ) {
-      for (const record of this.owned(plugin).filter((open) => open.projectKey === projectKey)) {
-        this.release(record)
-      }
-      throw new Error('scope_denied')
-    }
-    return [...plugin.projectScopes]
-  }
-
-  private async authorize(
-    plugin: ValidDiscoveredPlugin,
-    projectKey: string,
-    workspaceId: string,
-    check: () => void
-  ): Promise<void> {
-    check()
-    const scopes = this.requireGrant(plugin, projectKey)
-    if (!this.catalog) {
-      throw new Error('unsupported_contract')
-    }
-    const identities = await this.catalog().catch(() => {
-      throw new Error('catalog_unavailable')
-    })
-    check()
-    this.requireGrant(plugin, projectKey)
-    requireApprovedWorkspace(approvedCatalog(identities, scopes), projectKey, workspaceId)
-  }
-
   private async open(
     plugin: ValidDiscoveredPlugin,
     request: SourceSnapshotOpenRequest,
@@ -203,7 +167,7 @@ export class PluginSourceSnapshots {
     if (!port) {
       throw new Error('unsupported_contract')
     }
-    await this.authorize(plugin, projectKey, workspaceId, check)
+    await this.access.authorize(plugin, projectKey, workspaceId, check)
     if (request.hostId !== undefined && request.hostId !== LOCAL_EXECUTION_HOST_ID) {
       return { status: 'unavailable', reason: 'wrong_host' }
     }
@@ -252,7 +216,7 @@ export class PluginSourceSnapshots {
     const admit = () => {
       try {
         check()
-        this.requireGrant(plugin, projectKey)
+        this.access.requireGrant(plugin, projectKey)
       } catch (error) {
         record.abort.abort()
         throw error
@@ -283,7 +247,7 @@ export class PluginSourceSnapshots {
         reason: error instanceof SourceUnavailable ? error.reason : 'unreadable'
       }
     }
-    await this.authorize(plugin, projectKey, workspaceId, check)
+    await this.access.authorize(plugin, projectKey, workspaceId, check)
     if (record.abort.signal.aborted) {
       return { status: 'cancelled' }
     }
@@ -348,13 +312,13 @@ export class PluginSourceSnapshots {
     check: () => void
   ): Promise<{ record: SnapshotRecord; opened: OpenSnapshot } | null> {
     check()
-    this.requireGrant(plugin, projectKey)
+    this.access.requireGrant(plugin, projectKey)
     const record = this.find(plugin, projectKey, handle)
     if (!record?.opened || !this.deps.sourceSnapshots) {
       return null
     }
     try {
-      await this.authorize(plugin, projectKey, record.workspaceId, check)
+      await this.access.authorize(plugin, projectKey, record.workspaceId, check)
     } catch (error) {
       if (error instanceof Error && error.message === 'scope_denied') {
         this.release(record)
@@ -440,7 +404,7 @@ export class PluginSourceSnapshots {
       record.pendingReads -= 1
     }
     check()
-    this.requireGrant(plugin, projectKey)
+    this.access.requireGrant(plugin, projectKey)
     // Closing or expiry during the read wins over whatever the read found.
     if (record.abort.signal.aborted || Date.now() >= opened.expiresAt) {
       usage.cancelledReads += 1

@@ -1,13 +1,16 @@
-import { createHash, randomUUID } from 'node:crypto'
+import { randomUUID } from 'node:crypto'
 import { mkdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
+import { settleRunCosts } from './run-cost-positions'
 import {
   RUN_LIVE_EPOCH,
   RUN_LIVE_SCHEMA_SQL,
   takeRunLiveChanges,
   type RunLiveChange
 } from './run-live-positions'
+
+export { sha256Hex } from './sha256-hex'
 
 export const PIPELINES_DB_VERSION = 1
 
@@ -111,6 +114,7 @@ CREATE TABLE IF NOT EXISTS run_history_stages (
   PRIMARY KEY (project_key, run_id, stage_id)
 ) STRICT;
 
+-- run_id and stage_id are unused; they stay so an older plugin version can still write here.
 CREATE TABLE IF NOT EXISTS usage_samples (
   project_key TEXT NOT NULL,
   sample_id TEXT NOT NULL,
@@ -154,10 +158,6 @@ CREATE TABLE IF NOT EXISTS outbox (
 ) STRICT;
 CREATE INDEX IF NOT EXISTS outbox_pending ON outbox(project_key, status, created_at);
 `
-
-export function sha256Hex(value: string): string {
-  return createHash('sha256').update(value, 'utf8').digest('hex')
-}
 
 export class PipelinesDb {
   readonly db: DatabaseSync
@@ -210,6 +210,7 @@ export class PipelinesDb {
     this.db.exec('BEGIN IMMEDIATE')
     try {
       result = work()
+      settleRunCosts(this.db)
       if (this.onRunChanges) {
         changes = takeRunLiveChanges(this.db)
       }

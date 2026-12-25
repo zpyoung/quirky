@@ -116,6 +116,23 @@ export function approvedCatalog(
   }
 }
 
+/** Every workspace that the approved catalog says belongs to this project or folder. */
+export function projectWorkspaceIds(approved: PluginProjectCatalog, projectKey: string): string[] {
+  if (projectKey.startsWith('folder:')) {
+    return approved.folders.some((folder) => `folder:${folder.id}` === projectKey)
+      ? [projectKey]
+      : []
+  }
+  const owner = approved.projects.find((project) => `project:${project.id}` === projectKey)
+  return owner
+    ? approved.worktrees
+        .filter((tree) =>
+          tree.projectId ? tree.projectId === owner.id : owner.sourceRepoIds.includes(tree.repoId)
+        )
+        .map((tree) => `worktree:${tree.id}`)
+    : []
+}
+
 /** The one project a worktree or folder workspace belongs to, or null when that isn't certain. */
 export function projectOfWorkspace(workspace: string, catalog: ProjectIdentities): string | null {
   const key = parseWorkspaceKey(workspace)
@@ -142,14 +159,7 @@ export function requireApprovedWorkspace(
   projectKey: string,
   workspaceId: string
 ): void {
-  const owner = approved.projects.find((p) => `project:${p.id}` === projectKey)
-  const tree = approved.worktrees.find((w) => `worktree:${w.id}` === workspaceId)
-  const belongs = workspaceId.startsWith('folder:')
-    ? projectKey === workspaceId && approved.folders.some((f) => `folder:${f.id}` === workspaceId)
-    : owner &&
-      tree &&
-      (tree.projectId ? tree.projectId === owner.id : owner.sourceRepoIds.includes(tree.repoId))
-  if (!belongs) {
+  if (!projectWorkspaceIds(approved, projectKey).includes(workspaceId)) {
     throw new Error('scope_denied')
   }
 }

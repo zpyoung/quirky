@@ -1,6 +1,7 @@
 import type { Context } from '@quirky/plugin-sdk'
 import type { PipelinesDb } from '../store/pipelines-db'
 import type { RunHistoryStore } from './run-history'
+import { isUsageCursorExpired } from './usage-sync'
 
 const PAGE_SIZE = 100
 
@@ -12,11 +13,6 @@ function checkedKey(projectKey: string): string {
 export function usageCheckedAt(store: PipelinesDb, projectKey: string): number | null {
   const checkedAt = store.getMeta(checkedKey(projectKey))
   return checkedAt === null ? null : Number(checkedAt)
-}
-
-/** The host no longer has the sample that the cursor names, so its feed has to be read again. */
-export function isUsageCursorExpired(error: unknown): boolean {
-  return error instanceof Error && error.message.includes('cursor_expired')
 }
 
 /**
@@ -46,7 +42,7 @@ export async function recheckProjectUsage(
     }
     return
   }
-  history.ingestUsageSamples(projectKey, page.items)
+  history.usage.save(projectKey, page.items)
   store.setMeta(cursorKey, page.cursor ?? '')
   store.setMeta(checkedKey(projectKey), String(now))
 }
