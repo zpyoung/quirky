@@ -9,7 +9,7 @@ import type { ViewFieldQuestion } from '../../../../../../shared/view-spec/view-
 import { inertControlProps } from '../view-reply/use-view-answering'
 import { answerSummaryWords, answerWords } from '../view-reply/view-answer-words'
 import { FieldControl } from './FieldControl'
-import { asString, type NodeProps } from './view-prop-readers'
+import { asString, type NodeProps } from '../../../../../../shared/view-spec/view-prop-readers'
 import { useAnswering } from './view-runtime'
 
 /** What the submit button below it will send, answer by answer. */

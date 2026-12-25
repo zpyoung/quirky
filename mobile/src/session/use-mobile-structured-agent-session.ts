@@ -64,6 +64,7 @@ import {
 } from './mobile-native-chat-harness-switch'
 import { useMobileUsageLimitContinuation } from './use-mobile-usage-limit-continuation'
 import { useMobileChatRewind } from './use-mobile-chat-rewind'
+import { useMobileDecisionHost } from './decisions/use-mobile-decision-host'
 import { useMobileInterruptedContinue } from './use-mobile-interrupted-continue'
 
 export function useMobileStructuredAgentSession(
@@ -458,6 +459,7 @@ export function useMobileStructuredAgentSession(
     [agent, agentHostId, client, relayedHostName, sessionId, stateRef]
   )
 
+  const decisions = useMobileDecisionHost(args, state, queuedMessages)
   const visualSource = useMemo<MobileNativeChatVisualSource | null>(
     () => (client && sessionId ? { client, sessionId } : null),
     [client, sessionId]
@@ -470,6 +472,7 @@ export function useMobileStructuredAgentSession(
   return {
     ...options,
     consultActions,
+    decisions,
     visualSource,
     ...(rewindUndoSource ? { rewindUndoSource } : {}),
     ...(rewind.action ? { rewind: rewind.action } : {}),

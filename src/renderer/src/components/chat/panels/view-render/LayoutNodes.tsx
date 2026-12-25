@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react'
-import { asString, type NodeProps } from './view-prop-readers'
+import { asString, type NodeProps } from '../../../../../../shared/view-spec/view-prop-readers'
 
 export function StackNode({ children }: { children: ReactNode }) {
   return (

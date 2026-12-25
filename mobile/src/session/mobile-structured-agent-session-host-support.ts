@@ -28,6 +28,7 @@ import {
 import { AGENT_SESSION_SHARED_SKILLS_HOST_CAPABILITY } from '../../../src/shared/native-chat-shared-skills'
 import { AGENT_SESSION_CONSULT_RUNTIME_CAPABILITY } from '../../../src/shared/consult/consult-capability'
 import { PLUGIN_AGENTS_RUNTIME_CAPABILITY } from '../../../src/shared/structured-agent-session-surface-capabilities'
+import { viewInteractionSupport } from '../../../src/shared/agent-session-view-reply-capabilities'
 import { NEEDS_YOU_CHAT_PROMPTS_CAPABILITY } from '../../../src/shared/avatar/avatar-capability'
 
 /** Structured-session features the connected host advertised; null until the status probe answers. */
@@ -75,6 +76,8 @@ export type StructuredAgentSessionHostSupport = {
   phoneConversationControl?: boolean
   /** The host runs plugin agents, so it says why one can't run and when its list changes. */
   pluginAgents?: true
+  /** The host takes the answer to a decision card; without it a decision is only shown. */
+  viewReplies?: true
 }
 
 export function structuredAgentSessionHostSupport(
@@ -113,6 +116,7 @@ export function structuredAgentSessionHostSupport(
       ? { phoneConversationControl: true }
       : {}),
     ...(capabilities.includes(PLUGIN_AGENTS_RUNTIME_CAPABILITY) ? { pluginAgents: true } : {}),
+    ...(viewInteractionSupport(capabilities) === 'reply' ? { viewReplies: true } : {}),
     sendSkills: capabilities.includes(AGENT_SESSION_SEND_SKILLS_RUNTIME_CAPABILITY),
     sharedSkills: capabilities.includes(AGENT_SESSION_SHARED_SKILLS_HOST_CAPABILITY),
     consult: capabilities.includes(AGENT_SESSION_CONSULT_RUNTIME_CAPABILITY)

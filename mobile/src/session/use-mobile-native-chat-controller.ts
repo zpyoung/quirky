@@ -443,6 +443,7 @@ export function useMobileNativeChatController(args: {
         }
       : {}),
     nativeChatConsult: activeChatStructured ? structuredConsult : null,
+    nativeChatDecisions: activeChatStructured ? structuredNativeChat.decisions : null,
     nativeChatAgentWorking,
     ...(usageLimitContinuation
       ? {
