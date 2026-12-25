@@ -1,9 +1,11 @@
 import { useCallback } from 'react'
 import { refreshHostedReviewCard } from '@/store/slices/hosted-review-card-refresh'
+import { clearSessionPullRequestDraft } from '@/lib/pull-request-draft-session'
 import { resolveCreatedHostedReviewLink } from '../source-control-created-review-link'
 import type { HostedReviewProvider } from '../../../../../shared/hosted-review'
 import type { ChecksPanelControllerState } from './use-checks-panel-controller-state'
 import type { ChecksPanelContextState } from './use-checks-panel-context-state'
+import type { ChecksPanelReviewState } from './use-checks-panel-review-state'
 import type { ChecksPanelPollingState } from './use-checks-panel-polling'
 import type { ChecksPanelCheckAndReviewActionsState } from './use-checks-panel-check-and-review-actions'
 import { createdReviewIsForeground } from '../created-review-foreground'
@@ -19,12 +21,14 @@ export type ChecksPanelCreatedReviewInput = Pick<
   | 'updateWorktreeMeta'
 > &
   Pick<ChecksPanelContextState, 'fallbackGitHubPRNumber' | 'linkedGitLabMR' | 'linkedPR'> &
+  Pick<ChecksPanelReviewState, 'activePullRequestGenerationKey'> &
   Pick<ChecksPanelPollingState, 'fetchGitLabDetails'> &
   Pick<ChecksPanelCheckAndReviewActionsState, 'refreshLinkedGitHubPullRequest'>
 
 /** Links a review created from the Checks panel to its worktree and refreshes what shows it. */
 export function useChecksPanelCreatedReview(model: ChecksPanelCreatedReviewInput) {
   const {
+    activePullRequestGenerationKey,
     activeWorktreeId,
     branch,
     fallbackGitHubPRNumber,
@@ -51,6 +55,7 @@ export function useChecksPanelCreatedReview(model: ChecksPanelCreatedReviewInput
       if (!repo || !branch) {
         return
       }
+      clearSessionPullRequestDraft(activePullRequestGenerationKey)
       if (createdReviewIsForeground(activeWorktreeId, panelShowsReview)) {
         setRightSidebarOpen(true)
         setRightSidebarTab('checks')
@@ -101,6 +106,7 @@ export function useChecksPanelCreatedReview(model: ChecksPanelCreatedReviewInput
       }
     },
     [
+      activePullRequestGenerationKey,
       activeWorktreeId,
       branch,
       fallbackGitHubPRNumber,

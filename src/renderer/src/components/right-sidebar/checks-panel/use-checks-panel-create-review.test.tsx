@@ -11,6 +11,10 @@ import { getDefaultSettings } from '../../../../../shared/constants'
 import type { CreateHostedReviewResult } from '../../../../../shared/hosted-review'
 import { getDefaultSourceControlAiSettings } from '../../../../../shared/source-control-ai-settings'
 import type * as HttpLinkRouting from '@/lib/http-link-routing'
+import {
+  loadSessionPullRequestDraft,
+  saveSessionPullRequestDraftFields
+} from '@/lib/pull-request-draft-session'
 import { useChecksPanelCreateReview } from './use-checks-panel-create-review'
 
 const { openHttpLink } = vi.hoisted(() => ({ openHttpLink: vi.fn() }))
@@ -395,6 +399,57 @@ describe('useChecksPanelCreateReview provider flow', () => {
       expect(openHttpLink).not.toHaveBeenCalled()
     }
   )
+
+  it.each([
+    { name: 'created', stacked: false, result: { ok: true, number: 42, url: 'https://pr/42' } },
+    {
+      name: 'already open',
+      stacked: false,
+      result: {
+        ok: false,
+        code: 'already_exists',
+        error: 'exists',
+        existingReview: { number: 42, url: 'https://pr/42' }
+      }
+    },
+    {
+      name: 'created but not stacked',
+      stacked: true,
+      result: {
+        ok: false,
+        code: 'unknown',
+        error: 'stack failed',
+        createdReview: { number: 42, url: 'https://pr/42' }
+      }
+    },
+    {
+      name: 'not created',
+      stacked: false,
+      result: { ok: false, code: 'unknown', error: 'offline' },
+      keepsDraft: true
+    }
+  ] as const)('drops the typed draft only once a review exists: $name', async (outcome) => {
+    const draftKey = `draft-${outcome.name}`
+    saveSessionPullRequestDraftFields(
+      draftKey,
+      'worktree-1',
+      { title: 'Typed title' },
+      { base: 0, title: 1, body: 0, draft: 0 }
+    )
+    const create = vi.fn().mockResolvedValue(outcome.result)
+    const input = makeInput({
+      activePullRequestGenerationKey: draftKey,
+      ...(outcome.stacked ? { createStackedHostedReview: create } : { createHostedReview: create })
+    })
+    const { result } = renderHook(() => useChecksPanelCreateReview(input))
+
+    await act(async () => result.current.handleCreatePullRequest(outcome.stacked))
+
+    expect(create).toHaveBeenCalledTimes(1)
+    expect(loadSessionPullRequestDraft(draftKey)?.fields.title).toBe(
+      'keepsDraft' in outcome ? 'Typed title' : undefined
+    )
+  })
 
   it('opens the created PR while the panel is still showing it, even when another worktree is selected', async () => {
     useAppStore.setState({ activeWorktreeId: 'worktree-2' })

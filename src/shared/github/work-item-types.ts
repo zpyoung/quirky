@@ -1,6 +1,7 @@
 import type { GitHubAttachmentImageUrls } from './attachment-images'
 import type { ClassifiedError } from '../classified-error'
 import type { ExecutionHostId } from '../execution-host'
+import type { ReviewMergeDependency } from '../review-merge-dependency'
 import type { PRCheckDetail } from './check-types'
 import type { GitHubIssueTimelineItem, PRComment } from './comment-types'
 import type {
@@ -37,7 +38,7 @@ export type GitHubWorkItem = {
   branchName?: string
   baseRefName?: string
   /** An open same-repository PR whose head is this PR's merge destination. */
-  mergeDependency?: { number: number; headRefName: string }
+  mergeDependency?: ReviewMergeDependency
   // Why: PR checks are keyed by head commit; carrying this lets task rows use
   // the cached check-runs endpoint instead of one `gh pr checks` call per row.
   headSha?: string

@@ -1,5 +1,7 @@
 import type { GithubCheckFileActionsModel } from './use-mobile-tasks-github-check-file-actions'
 import { useCallback } from './mobile-tasks-dependencies'
+import { waitingForParentDescription } from '../session/review-merge-dependency-copy'
+import { gitHubTaskToMergeFirst } from './github-task-merge-target'
 import { requireMobileReviewMergeHead } from './mobile-review-merge-head'
 import {
   githubIssueCommentWrite,
@@ -22,7 +24,9 @@ import {
 
 export function useMobileTasksGithubReplyMergeActions(model: GithubCheckFileActionsModel) {
   const {
+    actionItem,
     client,
+    detailPayload,
     itemReplyDrafts,
     loadTasks,
     mutatingStatus,
@@ -136,6 +140,14 @@ export function useMobileTasksGithubReplyMergeActions(model: GithubCheckFileActi
       if (item.provider === 'gitlab' && item.source.type !== 'mr') {
         return
       }
+      const mergeFirst =
+        item.provider === 'github'
+          ? gitHubTaskToMergeFirst(item.source, actionItem?.key === item.key ? detailPayload : null)
+          : null
+      if (mergeFirst) {
+        setError(waitingForParentDescription(mergeFirst))
+        return
+      }
       if (item.provider === 'github' && isGitHubPrMergeBlocked(item)) {
         setError('GitHub reports merge conflicts. Open in GitHub to continue.')
         return
@@ -187,7 +199,7 @@ export function useMobileTasksGithubReplyMergeActions(model: GithubCheckFileActi
         setMutatingStatus(false)
       }
     },
-    [client, loadTasks, mutatingStatus, tasksSupportState]
+    [actionItem?.key, client, detailPayload, loadTasks, mutatingStatus, tasksSupportState]
   )
 
   const setLinearStatus = useCallback(

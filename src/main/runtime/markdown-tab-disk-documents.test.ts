@@ -173,7 +173,8 @@ describe('Markdown tab documents on disk', () => {
       expect.objectContaining({ filePath: FILE_PATH }),
       '# New\n',
       {
-        expectedSignature: getDiskBaselineSignature('# Notes\n')
+        expectedSignature: getDiskBaselineSignature('# Notes\n'),
+        requireLosslessUtf8: true
       }
     )
   })

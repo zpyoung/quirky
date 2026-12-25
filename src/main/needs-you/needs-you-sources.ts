@@ -37,6 +37,9 @@ import {
   type AskedPullRequestLookup
 } from '../fork-ask-question-tool/ask-pull-request-settlement'
 import { readPullRequestByNumber } from '../github/merged-pr-observation'
+import { getLocalProjectGhExecOptions } from '../project-runtime-git-options'
+import { getForgeProviderForRepository } from '../source-control/forge-provider'
+import { getRepoHostedReviewExecutionHostId } from '../source-control/hosted-review-execution-host'
 import { isFolderRepo } from '../../shared/repo-kind'
 
 const PERMISSION_SWEEP_DELAY_MS = 15_000
@@ -49,9 +52,27 @@ function lookUpAskedPullRequest(store: Pick<Store, 'getRepos'>): AskedPullReques
       return null
     }
     const read = await readPullRequestByNumber(repo, number, null, 'background')
-    return read?.outcome.kind === 'found'
-      ? { state: read.outcome.pr.state, fetchedAt: read.outcome.fetchedAt }
-      : null
+    if (read) {
+      return read.outcome.kind === 'found'
+        ? { state: read.outcome.pr.state, fetchedAt: read.outcome.fetchedAt }
+        : null
+    }
+    const context = {
+      repoPath: repo.path,
+      executionHostId: getRepoHostedReviewExecutionHostId(repo),
+      localGitExecOptions: {
+        ...getLocalProjectGhExecOptions(repo),
+        admissionTier: 'background' as const
+      }
+    }
+    const forge = await getForgeProviderForRepository(context)
+    // the read above already covers GitHub, in origin's repo only
+    if (!forge || forge.id === 'github') {
+      return null
+    }
+    const fetchedAt = Date.now()
+    const review = await forge.getReviewByNumber({ ...context, number })
+    return review ? { state: review.state, fetchedAt } : null
   }
 }
 

@@ -7,6 +7,7 @@ import {
   resolveGitHubBodyDraft,
   shouldSyncGitHubBodyDraft
 } from '@/components/github-body-draft-state'
+import { reconcileGitHubComposerMarkdown } from '@/components/github/github-composer-source-reconcile'
 import { ReviewLoading } from '@/components/review-loading'
 import { formatRelativeTime } from '@/components/github/work-item-state-presentation'
 import { translate } from '@/i18n/i18n'
@@ -60,7 +61,9 @@ export function ConversationDescription({
       return
     }
     setSaving(true)
-    const saved = await onSave(resolvedDraft)
+    const saved = await onSave(
+      richEditor ? reconcileGitHubComposerMarkdown(body, resolvedDraft) : resolvedDraft
+    )
     setSaving(false)
     if (saved) {
       setEditing(false)

@@ -7,6 +7,72 @@ import {
   runtimeEnvironmentCall
 } from './github-slice-test-harness'
 import type { AppState } from '../types'
+import type { GitHubProjectRow } from '../../../../shared/github/project-types'
+
+const bugType = { id: 'type-bug', name: 'Bug', color: 'RED', description: null }
+
+function createRemoteProjectRowStore(itemType: GitHubProjectRow['itemType'] = 'ISSUE') {
+  const store = createTestStore()
+  const cacheKey = projectViewCacheKey(
+    'organization',
+    'acme',
+    1,
+    'view-1',
+    undefined,
+    'runtime:env-project'
+  )
+  store.setState({
+    settings: { activeRuntimeEnvironmentId: 'env-focused' },
+    repos: [],
+    projectViewCache: {
+      [cacheKey]: {
+        fetchedAt: 1,
+        data: {
+          project: {
+            id: 'project-1',
+            owner: 'acme',
+            ownerType: 'organization',
+            number: 1,
+            title: 'Roadmap',
+            url: 'https://github.com/orgs/acme/projects/1'
+          },
+          selectedView: {
+            id: 'view-1',
+            number: 1,
+            name: 'Table',
+            layout: 'TABLE_LAYOUT',
+            filter: '',
+            fields: [],
+            groupByFields: [],
+            sortByFields: []
+          },
+          rows: [
+            {
+              id: 'row-1',
+              itemType,
+              content: {
+                repository: 'acme/repo',
+                number: 12,
+                title: 'Issue',
+                body: '',
+                url: 'https://github.com/acme/repo/issues/12',
+                state: 'OPEN',
+                labels: [],
+                assignees: [],
+                issueType: null,
+                parentIssue: null
+              },
+              fieldValuesByFieldId: {}
+            }
+          ],
+          totalCount: 1,
+          parentFieldDropped: false
+        }
+      }
+    }
+  } as unknown as Partial<AppState>)
+  return { store, cacheKey }
+}
 
 describe('createGitHubSlice.fetchWorkItems source/error envelope', () => {
   beforeEach(() => {
@@ -330,65 +396,7 @@ describe('createGitHubSlice.fetchWorkItems source/error envelope', () => {
   })
 
   it('routes slug-only project row mutations through the source encoded in the cache key', async () => {
-    const store = createTestStore()
-    const cacheKey = projectViewCacheKey(
-      'organization',
-      'acme',
-      1,
-      'view-1',
-      undefined,
-      'runtime:env-project'
-    )
-    store.setState({
-      settings: { activeRuntimeEnvironmentId: 'env-focused' },
-      repos: [],
-      projectViewCache: {
-        [cacheKey]: {
-          fetchedAt: 1,
-          data: {
-            project: {
-              id: 'project-1',
-              owner: 'acme',
-              ownerType: 'organization',
-              number: 1,
-              title: 'Roadmap',
-              url: 'https://github.com/orgs/acme/projects/1'
-            },
-            selectedView: {
-              id: 'view-1',
-              number: 1,
-              name: 'Table',
-              layout: 'TABLE_LAYOUT',
-              filter: '',
-              fields: [],
-              groupByFields: [],
-              sortByFields: []
-            },
-            rows: [
-              {
-                id: 'row-1',
-                itemType: 'ISSUE',
-                content: {
-                  repository: 'acme/repo',
-                  number: 12,
-                  title: 'Issue',
-                  body: '',
-                  url: 'https://github.com/acme/repo/issues/12',
-                  state: 'OPEN',
-                  labels: [],
-                  assignees: [],
-                  issueType: null,
-                  parentIssue: null
-                },
-                fieldValuesByFieldId: {}
-              }
-            ],
-            totalCount: 1,
-            parentFieldDropped: false
-          }
-        }
-      }
-    } as unknown as Partial<AppState>)
+    const { store, cacheKey } = createRemoteProjectRowStore()
     runtimeEnvironmentCall.mockResolvedValueOnce({
       id: 'rpc-issue',
       ok: true,
@@ -412,6 +420,71 @@ describe('createGitHubSlice.fetchWorkItems source/error envelope', () => {
         updates: { addLabels: ['bug'] }
       },
       timeoutMs: 30_000
+    })
+  })
+
+  it.each<{
+    name: string
+    itemType: GitHubProjectRow['itemType']
+    edit: (state: AppState, cacheKey: string) => ReturnType<AppState['patchProjectIssueOrPr']>
+  }>([
+    {
+      name: 'an issue label',
+      itemType: 'ISSUE',
+      edit: (state, cacheKey) =>
+        state.patchProjectIssueOrPr(cacheKey, 'row-1', { addLabels: ['bug'] })
+    },
+    {
+      name: 'a pull request title',
+      itemType: 'PULL_REQUEST',
+      edit: (state, cacheKey) =>
+        state.patchProjectIssueOrPr(cacheKey, 'row-1', { title: 'Renamed' })
+    },
+    {
+      name: 'an issue type',
+      itemType: 'ISSUE',
+      edit: (state, cacheKey) => state.patchProjectRowIssueType(cacheKey, 'row-1', bugType)
+    }
+  ])('rolls back $name edit when the request itself rejects', async ({ itemType, edit }) => {
+    const { store, cacheKey } = createRemoteProjectRowStore(itemType)
+    const row = () => store.getState().projectViewCache[cacheKey]?.data?.rows[0]
+    const before = row()
+    runtimeEnvironmentCall.mockRejectedValueOnce(new Error('Connection closed'))
+
+    const mutation = edit(store.getState(), cacheKey)
+    expect(row()).not.toEqual(before)
+
+    await expect(mutation).resolves.toMatchObject({
+      ok: false,
+      error: { message: 'Connection closed' }
+    })
+    expect(row()).toEqual(before)
+  })
+
+  it('undoes only the rejected edits when row edits overlap', async () => {
+    const { store, cacheKey } = createRemoteProjectRowStore()
+    runtimeEnvironmentCall.mockImplementation(async ({ method }) => {
+      if (method !== 'github.project.updateIssueTypeBySlug') {
+        throw new Error('Connection closed')
+      }
+      return {
+        id: 'rpc-type',
+        ok: true,
+        result: { ok: true },
+        _meta: { runtimeId: 'remote-runtime' }
+      }
+    })
+
+    const state = store.getState()
+    await Promise.all([
+      state.patchProjectIssueOrPr(cacheKey, 'row-1', { addLabels: ['bug'] }),
+      state.patchProjectIssueOrPr(cacheKey, 'row-1', { addLabels: ['docs'] }),
+      state.patchProjectRowIssueType(cacheKey, 'row-1', bugType)
+    ])
+
+    expect(store.getState().projectViewCache[cacheKey]?.data?.rows[0]?.content).toMatchObject({
+      labels: [],
+      issueType: bugType
     })
   })
 
