@@ -5,6 +5,7 @@ import {
   LAUNCH_CLIENT_NEW_ID_PER_ATTEMPT,
   LAUNCH_CLIENT_ONE_ID,
   LAUNCH_SERVER,
+  LAUNCH_SERVER_ONE_RUN,
   launchContract,
   launchWorkers,
   reviewLaunches,
@@ -217,6 +218,17 @@ describe('independent verification of approved requirements', () => {
 
     host.approve(waiting.action)
     await host.run()
+    expect(host.detail().landing).toHaveLength(1)
+  })
+
+  it('checks a gap again when the fix lands outside the files the review named', async () => {
+    const host = await launchHost({ client: LAUNCH_CLIENT_NEW_ID_PER_ATTEMPT })
+    expect((await host.run()).held).toBe('requirements-unmet')
+    expect(entry(host, 'R2')?.verdict).toBe('missing')
+
+    await edit(host, 'src/server.mjs', LAUNCH_SERVER_ONE_RUN)
+    await host.run()
+    expect(entry(host, 'R2')).toMatchObject({ verdict: 'met', findingId: null })
     expect(host.detail().landing).toHaveLength(1)
   })
 

@@ -25,6 +25,9 @@ export const LAUNCH_SERVER = `export function createServer() {
 }
 `
 
+/** Ignores the request ID, so the server alone keeps a retry from starting a second run. */
+export const LAUNCH_SERVER_ONE_RUN = LAUNCH_SERVER.replace('runs.includes(id)', 'runs.length > 0')
+
 const launchClient = (requestId: string): string => `export function launch(server, link) {
   for (let attempt = 1; attempt <= 2; attempt += 1) {
     const run = server.launch(${requestId})

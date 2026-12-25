@@ -1040,7 +1040,8 @@ make a requirement `met`, and what an implementer says about its own work is nev
 - A result is bound to the requirement's wording, the watcher and host, the files it depended on, the
   mapped criteria, the objective's gates and the platform. It is compared with the workspace on every
   read through `@quirky/plugin-sdk/check-results`. The files are the reviewer's declared inputs plus the
-  territory of the mapped tasks, or the whole workspace when either is unknown. A commit of unchanged
+  territory of the mapped tasks, or the whole workspace when either is unknown. A result other than
+  `met` always covers the whole workspace, so any edit has the gap checked again. A commit of unchanged
   files keeps its proof; an edit, rebase or scope change expires only what it touched.
 - A result for a workspace that changed while the reviewer worked is kept as history and proves nothing.
 

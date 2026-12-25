@@ -56,13 +56,16 @@ export function requirementInputDigest(tree: RequirementTree, scope: readonly st
   ])
 }
 
-/** The whole workspace, unless the reviewer named its inputs and every mapped task named its own. */
+/**
+ * The whole workspace, unless the reviewer named its inputs and every mapped task named its own. Only
+ * a pass is narrowed: nobody knows which files would close a gap.
+ */
 export function requirementInputScope(
-  result: Pick<RequirementResult, 'inputs' | 'evidence'>,
+  result: Pick<RequirementResult, 'verdict' | 'inputs' | 'evidence'>,
   taskTerritory: readonly string[] | null,
   tree: RequirementTree
 ): readonly string[] {
-  if (!result.inputs || taskTerritory === null) {
+  if (result.verdict !== 'met' || !result.inputs || taskTerritory === null) {
     return WHOLE_WORKSPACE
   }
   const files = result.evidence
