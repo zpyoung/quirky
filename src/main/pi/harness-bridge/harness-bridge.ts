@@ -15,11 +15,9 @@ import {
   type HarnessHostFrame,
   type HarnessReply
 } from '../../../shared/harness-bridge/harness-bridge-frames'
-import type { ChatReports } from '../../native-chat/agent-session-wire/structured-agent-session-view-publishing'
-import type { ChatCheckPlan } from '../../native-chat/check-plan/host-check-plan'
 import { JsonlRpcPeer, type JsonlRpcRecord } from '../../jsonl-rpc/peer'
-import type { ChatCapabilities } from './chat-capabilities'
-import type { HarnessBridgeRecords, HarnessCommandRecord } from './harness-bridge-records'
+import type { HarnessBridgeOptions } from './harness-bridge-options'
+import type { HarnessCommandRecord } from './harness-bridge-records'
 import { callDigest, HarnessCallReceipts } from './harness-call-receipts'
 import { HarnessRunTurns } from './harness-run-turns'
 import { HarnessToolStarts } from './harness-tool-starts'
@@ -27,41 +25,13 @@ import {
   HarnessBridgeError,
   type HostHarnessModule,
   type HostModuleCall,
-  type PiToolReport,
-  type RunBoundary
+  type PiToolReport
 } from './host-module'
 
 const HELLO_TIMEOUT_MS = 10_000
 const CONNECT_DEADLINE_MS = 10_000
 const COMMAND_DEADLINE_MS = 5_000
 const EVENT_DEADLINE_MS = 10_000
-
-export type HarnessBridgeOptions = {
-  scope: HarnessBridgeScope
-  /** The modules that may act now; read for every message, so one turned off stops at once. */
-  enabled: () => ReadonlySet<string>
-  modules: readonly HostHarnessModule[]
-  records: HarnessBridgeRecords
-  checks?: () => ChatCheckPlan | null
-  runBoundary?: () => Promise<RunBoundary>
-  capabilities?: ChatCapabilities
-  /** Read for every call: the host can come later than its first chat. */
-  views?: () => ChatReports | null
-  /** Whether the file Pi just loaded, or loaded again, still holds the approved code. */
-  verifyExtension: () => boolean
-  /** `reason` is Pi's own: `startup`, `reload` and so on. */
-  onConnected?: (reason: string) => void
-  onRefused: (reason: HarnessBridgeRefusal) => void
-  /** The extension stayed away, or left and did not come back. */
-  onAbsent: () => void
-  /** How many of a module's commands nobody has confirmed, whenever that changes. */
-  onUnconfirmed: (module: string, waiting: number) => void
-  onCommandRefused: (module: string, code: string) => void
-  onNote?: (module: string, text: string | null) => void
-  log: (message: string, error?: unknown) => void
-  commandDeadlineMs?: number
-  connectDeadlineMs?: number
-}
 
 type Connection = {
   socket: Socket
