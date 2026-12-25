@@ -63,6 +63,17 @@ describe('needs-you CLI', () => {
     expect(logged()).not.toMatch(/s3cret|private/)
   })
 
+  it('prints a title without its terminal escape sequences', async () => {
+    const title = '\u001b]8;;https://x\u0007Ship\u001b]8;;\u0007 \u001b[31mnow\u001b[0m?'
+    reply({ hostLabel: 'Studio', items: [{ ...DECISION, title }] })
+
+    await run('needs-you list', '/tmp/api')
+
+    expect(logged()).toBe(
+      'itm_old  2h  workstream-decision [irreversible]  Ship now?  (Release · liaison)'
+    )
+  })
+
   it('names the version gap on a host without Needs you', async () => {
     rejectNext('method_not_found', 'method_not_found')
 

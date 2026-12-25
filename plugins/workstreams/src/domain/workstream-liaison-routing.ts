@@ -26,8 +26,12 @@ export function liaisonAnswersBy(
 }
 
 /** A close stamp outlives a reopen; only a partly failed close still holds its questions back. */
-function isWithdrawnByClose(ws: WorkstreamRecord, decision: WorkstreamDecision): boolean {
-  return decision.withdrawnByCloseAt !== undefined && ws.status !== 'active'
+export function isWithdrawnByClose(ws: WorkstreamRecord, decision: WorkstreamDecision): boolean {
+  return (
+    ws.status === 'closing' ||
+    ws.status === 'archived' ||
+    (decision.withdrawnByCloseAt !== undefined && ws.status !== 'active')
+  )
 }
 
 function liaisonPrompt(ws: WorkstreamRecord, decision: WorkstreamDecision): string {
@@ -59,8 +63,6 @@ async function signalLiaison(
   const decision = ws?.decisions.find((entry) => entry.id === decisionId)
   if (
     !ws ||
-    ws.status === 'closing' ||
-    ws.status === 'archived' ||
     decision?.state !== 'awaiting-liaison' ||
     // its domain owner answers it, and Ownership escalates it when nobody does
     decision.consultation ||

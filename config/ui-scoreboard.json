@@ -1249,6 +1249,13 @@
       "artifacts": ["appearance-screenshots"]
     },
     {
+      "id": "progress-cards-shared-rules",
+      "sourceSha": "8591e6f0fbdd14db059023dcac3de68ccbfe4ff6",
+      "runId": 51787687500,
+      "specs": ["tests/e2e/plugin-agent-report.spec.ts", "tests/e2e/native-chat-checklist.spec.ts"],
+      "artifacts": ["appearance-screenshots"]
+    },
+    {
       "id": "agent-reports-and-checklists-shared-rules",
       "sourceSha": "7358629d5d1119356b8fbb1c2286c3dfb193398e",
       "runId": 51783271891,

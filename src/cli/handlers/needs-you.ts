@@ -7,6 +7,7 @@ import {
   type NeedsYouItem
 } from '../../shared/needs-you/needs-you-types'
 import type { NeedsYouSnapshotResult } from '../../shared/rpc-contract/needs-you-params'
+import { terminalSafe } from '../../shared/terminal-safe-text'
 import type { CommandHandler, HandlerContext } from '../dispatch'
 import { printResult } from '../format'
 import { RuntimeClientError, type RuntimeRpcSuccess } from '../runtime-client'
@@ -40,7 +41,7 @@ async function readSnapshot(
 }
 
 function oneLine(text: string): string {
-  const flat = text.replace(/[\s\p{Cc}]+/gu, ' ').trim()
+  const flat = terminalSafe(text).replace(/\s+/g, ' ').trim()
   return flat.length > 120 ? `${flat.slice(0, 119)}…` : flat
 }
 

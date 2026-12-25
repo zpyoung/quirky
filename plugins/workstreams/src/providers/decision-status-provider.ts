@@ -3,7 +3,7 @@ import {
   type DecisionStatus,
   type ScopeDecisionStatusResult
 } from '../contracts/decision-status-v1'
-import { liaisonAnswersBy } from '../domain/workstream-liaison-routing'
+import { isWithdrawnByClose, liaisonAnswersBy } from '../domain/workstream-liaison-routing'
 import type { WorkstreamDecision, WorkstreamRecord } from '../domain/workstream-types'
 import type { WorkstreamsDb } from '../store/workstreams-db'
 
@@ -48,12 +48,10 @@ export function readScopeDecisionStatus(
       (entry) => entry.correlationId === correlationId && entry.requestedBy === consumer
     )
     // a closed or withdrawn question waits on nobody.
-    const unanswerable =
-      decision?.state !== 'settled' &&
-      (ws.status === 'closing' ||
-        ws.status === 'archived' ||
-        decision?.withdrawnByCloseAt !== undefined)
-    return decision && !unanswerable ? [statusOf(ws, decision, correlationId)] : []
+    if (!decision || (decision.state !== 'settled' && isWithdrawnByClose(ws, decision))) {
+      return []
+    }
+    return [statusOf(ws, decision, correlationId)]
   })
   return { status: 'read', decisions }
 }
