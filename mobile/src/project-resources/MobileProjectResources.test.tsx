@@ -148,6 +148,11 @@ const press = async (page: ReactTestRenderer, text: string, times = 1) => {
   })
   await settle()
 }
+const type = async (page: ReactTestRenderer, text: string) => {
+  const field = page.root.find((node) => String(node.type) === 'TextInput')
+  await act(async () => field.props.onChangeText(text))
+  await settle()
+}
 const setAppState = async (state: string) => {
   await act(async () => {
     phone.state = state
@@ -206,6 +211,20 @@ it.each([
   host.next = answer
   const page = await open(host)
   expect(page.toJSON()).toBeNull()
+  await update(page, host, 'disconnected')
+  expect(page.toJSON()).toBeNull()
+})
+
+it('keeps a search that the host refused, so it can be changed', async () => {
+  const host = projectHost(['One'])
+  const page = await open(host)
+  host.next = () => refusal('invalid_argument')
+  await type(page, '´')
+  expect(texts(page)).toContain("Couldn't read this from the host.")
+  expect(texts(page)).not.toContain('One')
+  await type(page, 'one')
+  expect(host.inputs().at(-1)).toEqual({ query: 'one' })
+  expect(texts(page)).toContain('One')
 })
 
 it('reads a link again before it opens it, and opens it once', async () => {
@@ -253,6 +272,16 @@ it('never shows one host what another answered', async () => {
   late.resolve(value({ project: 'App', note: null, items: [], total: 0, nextCursor: null }))
   await settle()
   expect(page.toJSON()).toBeNull()
+})
+
+it('starts over on another host, without what was opened or searched on the last one', async () => {
+  const page = await open(projectHost(['Private plan']))
+  await type(page, 'secret launch')
+  await press(page, 'Private plan')
+  const server = projectHost(['Runbook'])
+  await update(page, server)
+  expect(server.inputs()).toEqual([{ query: '' }])
+  expect(texts(page)).toEqual(expect.arrayContaining(['Runbook', '1 of 1 shown']))
 })
 
 it('drops a read when the app leaves the screen, and reads again when it is back', async () => {

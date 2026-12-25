@@ -11,17 +11,17 @@ import {
 const TYPING_MS = 250
 
 /**
- * `hidden` is also what an older host or a project without this plugin gets, so nothing changes for
- * them. `unknown` keeps nothing on screen, because a revoked project can't be told apart from an
+ * An older host or a project without this plugin is `absent`, also while offline, so nothing changes
+ * for them. `unknown` keeps nothing on screen, because a revoked project can't be told apart from an
  * unreachable one. `revoked` comes only after this phone could read them.
  */
 type View =
-  | { phase: 'hidden' | 'unknown' | 'rereading' | 'failed' | 'revoked' }
+  | { phase: 'hidden' | 'absent' | 'unknown' | 'rereading' | 'failed' | 'revoked' }
   | { phase: 'ready'; page: ResourceSummaries; reading: boolean; pageFailed: boolean }
 
-type Read = { client: RpcClient | null; workspace: string; view: View; wasRead: boolean }
+type Read = { view: View; wasRead: boolean }
 
-/** What the project holds, read again after each reconnect, return to the app or refresh. */
+/** What one project holds, read again after each reconnect, return to the app or refresh. */
 export function useProjectResources({
   client,
   connState,
@@ -35,32 +35,21 @@ export function useProjectResources({
   const connected = client !== null && connState === 'connected'
   const [query, setQuery] = useState('')
   const [reads, setReads] = useState(0)
-  const [last, setLast] = useState<Read>({
-    client,
-    workspace,
-    view: { phase: 'hidden' },
-    wasRead: false
-  })
+  const [last, setLast] = useState<Read>({ view: { phase: 'hidden' }, wasRead: false })
   const turn = useRef(0)
-  // Another host or workspace never shows, for even one frame, what the last one answered.
-  const isSame = last.client === client && last.workspace === workspace
-  const view: View = !connected ? { phase: 'unknown' } : isSame ? last.view : { phase: 'hidden' }
+  const view: View = connected || last.view.phase === 'absent' ? last.view : { phase: 'unknown' }
 
   const show = useCallback(
     (next: (before: Read) => View) =>
-      setLast((held) => {
-        const before: Read =
-          held.client === client && held.workspace === workspace
-            ? held
-            : { client, workspace, view: { phase: 'hidden' }, wasRead: false }
+      setLast((before) => {
         const after = next(before)
-        return { ...before, view: after, wasRead: before.wasRead || after.phase === 'ready' }
+        return { view: after, wasRead: before.wasRead || after.phase === 'ready' }
       }),
-    [client, workspace]
+    []
   )
 
   const revoke = useCallback(
-    () => show(({ wasRead }) => ({ phase: wasRead ? 'revoked' : 'hidden' })),
+    () => show(({ wasRead }) => ({ phase: wasRead ? 'revoked' : 'absent' })),
     [show]
   )
 
@@ -72,18 +61,19 @@ export function useProjectResources({
       turn.current++
     }
     if (!connected) {
-      show(() => ({ phase: 'unknown' }))
+      show(({ view: held }) => (held.phase === 'absent' ? held : { phase: 'unknown' }))
       return stop
     }
     if (!isActive) {
       return stop
     }
     const host: ResourcesHost = { client, workspace }
-    show(({ view: held, wasRead }) =>
-      held.phase === 'ready'
-        ? { ...held, reading: true }
-        : { phase: wasRead ? 'rereading' : 'hidden' }
-    )
+    show(({ view: held, wasRead }) => {
+      if (held.phase === 'ready') {
+        return { ...held, reading: true }
+      }
+      return held.phase === 'absent' ? held : { phase: wasRead ? 'rereading' : 'hidden' }
+    })
     const timer = setTimeout(
       () => {
         void readSummaries(host, query.trim(), null).then((answer) => {

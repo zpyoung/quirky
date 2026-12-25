@@ -23,13 +23,18 @@ export type ProjectResourcesProps = {
   pluginsHostId: string | null
 }
 
+/** Another host or workspace starts over, so nothing shown, opened or typed for the last one stays. */
+export function MobileProjectResources(props: ProjectResourcesProps) {
+  const { client, workspace } = props
+  const [owner, setOwner] = useState({ client, workspace, key: 0 })
+  if (owner.client !== client || owner.workspace !== workspace) {
+    setOwner({ client, workspace, key: owner.key + 1 })
+  }
+  return <Section key={owner.key} {...props} />
+}
+
 /** Read-only. Everything that changes a project stays on the computer that has it. */
-export function MobileProjectResources({
-  client,
-  connState,
-  workspace,
-  pluginsHostId
-}: ProjectResourcesProps) {
+function Section({ client, connState, workspace, pluginsHostId }: ProjectResourcesProps) {
   useMobileColorScheme()
   const t = useMobileTranslation()
   const { view, query, setQuery, refresh, more, revoke } = useProjectResources({
@@ -38,7 +43,9 @@ export function MobileProjectResources({
     workspace
   })
   const [chosen, setChosen] = useState<string | null>(null)
-  if (view.phase === 'hidden') {
+  // A search that the host can't answer stays there to be changed.
+  const isSearching = query !== '' && (view.phase === 'failed' || view.phase === 'rereading')
+  if (view.phase === 'hidden' || view.phase === 'absent') {
     return null
   }
   if (view.phase === 'ready' && chosen && client) {
@@ -60,15 +67,17 @@ export function MobileProjectResources({
       <Text accessibilityRole="header" style={styles.heading}>
         {t('projectResources.title', 'Project resources')}
       </Text>
+      {view.phase === 'ready' ? <Home page={view.page} /> : null}
+      {view.phase === 'ready' || isSearching ? (
+        <MobileSearchField
+          value={query}
+          onChangeText={setQuery}
+          placeholder={t('projectResources.search', 'Search project resources')}
+          clearAccessibilityLabel={t('projectResources.clearSearch', 'Clear search')}
+        />
+      ) : null}
       {view.phase === 'ready' ? (
         <>
-          <Home page={view.page} />
-          <MobileSearchField
-            value={query}
-            onChangeText={setQuery}
-            placeholder={t('projectResources.search', 'Search project resources')}
-            clearAccessibilityLabel={t('projectResources.clearSearch', 'Clear search')}
-          />
           <Rows page={view.page} searched={query.trim() !== ''} onChoose={setChosen} />
           {view.pageFailed ? (
             <Text accessibilityRole="alert" style={styles.error}>

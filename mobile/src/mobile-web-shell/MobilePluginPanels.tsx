@@ -93,6 +93,7 @@ function PanelDocument({
       return
     }
     active.current = true
+    allowedRootLoad.current = false
     setOpened(null)
     const unsubscribe = subscribeMobilePluginPanel(
       client,
