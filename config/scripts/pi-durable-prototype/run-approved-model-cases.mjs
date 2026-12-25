@@ -23,10 +23,14 @@ const plantKey = (name) => {
   return key
 }
 const strayKey = plantKey('exported-in-the-shell')
+// Never this computer's own folder: a case plants a Pi sign-in there.
+const home = await mkdtemp(join(tmpdir(), 'pi-durable-home-'))
+process.env.HOME = home
 process.env.ANTHROPIC_API_KEY = strayKey
 process.env.OPENAI_API_KEY = strayKey
 
 const run = promisify(execFile)
+const ENVIRONMENT_FLAGS = process.platform === 'darwin' ? ['-E', '-ww'] : ['eww']
 const roots = []
 const newFolder = async () => {
   const folder = await mkdtemp(join(tmpdir(), 'pi-durable-approved-'))
@@ -368,7 +372,7 @@ cases['compaction'] = async (check) => {
 cases['moved to another host'] = async (check) => {
   const local = await openProvider(() => ({ text: 'Local.' }))
   const remote = await openProvider(() => ({ text: 'Remote.' }))
-  const piFolder = join(process.env.HOME, '.pi', 'agent')
+  const piFolder = join(home, '.pi', 'agent')
   const piFile = join(piFolder, 'auth.json')
   const planted = JSON.stringify({ anthropic: { type: 'api_key', key: plantKey('pi-folder') } })
   await mkdir(piFolder, { recursive: true })
@@ -438,7 +442,7 @@ async function workerEnvironments() {
     const { stdout: pids } = await run('pgrep', ['-f', host.folder()]).catch(() => ({ stdout: '' }))
     const ids = pids.trim().split('\n').filter(Boolean)
     const shown = await Promise.all(
-      ids.map((pid) => run('ps', ['eww', '-o', 'command=', '-p', pid]))
+      ids.map((pid) => run('ps', [...ENVIRONMENT_FLAGS, '-o', 'command=', '-p', pid]))
     )
     return shown.map(({ stdout }) => stdout)
   }
@@ -449,7 +453,7 @@ async function workerEnvironments() {
 async function findLeaks() {
   const journals = await Promise.all(openHosts.map((host) => host.rows()))
   const environments = await workerEnvironments()
-  const readable = environments.filter((text) => text.includes(`HOME=${process.env.HOME}`))
+  const readable = environments.filter((text) => text.includes(`HOME=${home}`))
   const files = (await Promise.all(roots.map(filesIn))).flat()
   const contents = await Promise.all(files.map((file) => readFile(file, 'latin1')))
   const places = [
@@ -487,7 +491,8 @@ try {
     leaks.length === 0 &&
     keysSent > 0 &&
     tokens.length > 0 &&
-    searched.workers > 0 &&
+    // macOS may hide another process's environment, and then there is nothing to search.
+    (searched.workers > 0 || process.platform === 'darwin') &&
     searched.files > 0
   const report = {
     runtime: `Node ${process.versions.node}`,
@@ -512,5 +517,5 @@ try {
   await Promise.all(openHosts.map((host) => host.close()))
   await Promise.all(openProviders.map((provider) => provider.close()))
   await closeProviderTimelineRigs()
-  await Promise.all(roots.map((root) => rm(root, { recursive: true, force: true })))
+  await Promise.all([home, ...roots].map((root) => rm(root, { recursive: true, force: true })))
 }

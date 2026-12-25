@@ -20,9 +20,9 @@ import {
 } from './durable-model-outcome'
 import type { PiDurableModelRequest } from './durable-worker-protocol'
 
-export const MODEL_REQUESTS_FILE = 'model-requests.jsonl'
+const MODEL_REQUESTS_FILE = 'model-requests.jsonl'
 
-export type PiDurableModelAnswer =
+type PiDurableModelAnswer =
   | { allowed: { url: string; headers: Record<string, string> } }
   | { refused: string }
 

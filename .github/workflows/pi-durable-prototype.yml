@@ -7,6 +7,7 @@ on:
       - '.github/workflows/pi-durable-prototype.yml'
       - 'config/scripts/pi-durable-prototype/**'
       - 'plugins/pi-durable/**'
+      - 'src/main/pi-durable/**'
   workflow_dispatch:
 
 permissions:
@@ -44,6 +45,11 @@ jobs:
       - name: Kill and reopen the shipped worker at every point
         if: ${{ !cancelled() }}
         run: node "$PROTOTYPE/run-recovery-cases.mjs" --out "$RESULTS/recovery.json"
+      - name: Call approved models on stand-in providers
+        if: ${{ !cancelled() }}
+        run: >-
+          pnpm exec tsx --conditions=quirky-source "$PROTOTYPE/run-approved-model-cases.mjs"
+          --out "$RESULTS/approved-models.json"
       - name: Compare ACP with a narrow adapter
         if: ${{ !cancelled() }}
         run: >-

@@ -21,7 +21,7 @@ type OpenRun = { run: number; requests: string[]; turn: string; isOpen: boolean 
 /** Said once at the start of every chat, because nothing else in it looks unlike a real agent. */
 export const PRACTICE_MODEL_NOTICE =
   'Practice agent. It calls no AI model: its answers are fixed text, and its edits only touch a file in its own session folder.'
-export const approvedModelNotice = (model: string): string =>
+const approvedModelNotice = (model: string): string =>
   `Practice agent with an approved AI model, ${model}. Its answers come from that model and its edits still only touch a file in its own session folder.`
 /** What providers add to a model's name to say which snapshot of it answered. */
 const SNAPSHOT_DATE = /^(?:[-@:]\d{4}-?\d{2}-?\d{2})?$/
