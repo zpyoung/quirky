@@ -1,8 +1,4 @@
-import {
-  hostedReviewAttemptFingerprint,
-  hostedReviewContentIdentity,
-  makeHostedReviewEvidenceKey
-} from './action-identity'
+import { hostedReviewContentIdentity, makeHostedReviewEvidenceKey } from './action-identity'
 import {
   currentHeadChecks,
   workflowRunSiblingChecks,
@@ -175,7 +171,7 @@ export function buildPublishConflictAction(
   if (
     !preparedCommit ||
     preparedCommit.sourceHeadSha !== preparation.headSha ||
-    preparedCommit.preparationAttemptFingerprint !== hostedReviewAttemptFingerprint(preparation)
+    preparedCommit.preparationAttemptFingerprint !== completed.fingerprint
   ) {
     return null
   }

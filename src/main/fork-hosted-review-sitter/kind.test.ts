@@ -18,6 +18,14 @@ import { resolveHostedReviewSitterOutcome } from './service-action-executor'
 import type { HostedReviewWorkerDispatch } from './agent-preparation'
 import { createHostedReviewKind, registerHostedReviewKind, type HostedReviewKind } from './kind'
 import type { WatcherRunner } from '../fork-heimdall/runner-state'
+import { WatcherLedgerLifecycle } from '../fork-heimdall/ledger-lifecycle'
+import { WatcherRunnerActions } from '../fork-heimdall/runner-actions'
+import { harness } from '../fork-heimdall/kernel-service-test-harness'
+import { gateRunnerAction } from '../fork-heimdall/runner-gating'
+import {
+  buildRunner,
+  memoryLedgerStore
+} from '../fork-heimdall/owner/deviation-routing-test-harness'
 import { WatcherRunnerStopLifecycle } from '../fork-heimdall/runner-stop-lifecycle'
 import type { WatcherRunnerStatusLifecycle } from '../fork-heimdall/runner-status'
 
@@ -628,5 +636,165 @@ describe('hosted review kind', () => {
         )
       }
     }
+  })
+})
+
+const failedCheck = {
+  checkKey: 'test',
+  name: 'test',
+  required: true,
+  headSha: review.headSha,
+  state: 'failed',
+  failureSignature: 'failure:test',
+  shardKey: 'shard-1'
+} as const
+
+const failedPreparations = [
+  {
+    rung: 'prepare-fix',
+    publishKind: 'publish-fix',
+    failing: {
+      ...review,
+      checks: [
+        { ...failedCheck, checkId: 'node-20', observationId: 'node-20:1', runtimeKey: 'node-20' },
+        { ...failedCheck, checkId: 'node-22', observationId: 'node-22:1', runtimeKey: 'node-22' }
+      ]
+    }
+  },
+  {
+    rung: 'prepare-conflict-resolution',
+    publishKind: 'publish-conflict-resolution',
+    failing: { ...review, conflicts: 'present' }
+  }
+] as const
+
+/** Runs the kind's own preparation through the real runner, then settles its worker as failed. */
+async function failPreparation(scenario: (typeof failedPreparations)[number]) {
+  const kind = createHostedReviewKind(runtime, fakeStore())
+  const live: LiveSnapshot<HostedReviewWorld> = {
+    ...snapshot,
+    freshness: 'live',
+    world: { ...snapshot.world, review: scenario.failing }
+  }
+  const ledgerStore = {
+    ...memoryLedgerStore(),
+    appendTickTrace: () => undefined,
+    readTickTraces: () => [],
+    releaseTickTracePin: () => undefined,
+    readTerminalSummary: () => null
+  }
+  let events = 0
+  const createId = () => `event-${++events}`
+  const now = () => 100
+  const budgetClock = {
+    open: (watcherId: string) => ({ watcherId, intervalId: 'interval' }),
+    close: () => undefined,
+    current: () => null,
+    checkpoint: () => undefined,
+    recoverOnStart: () => false,
+    owned: () => null
+  }
+  let dispatches = 0
+  const dispatchWorker = vi.fn(async () => ({
+    status: 'dispatched' as const,
+    dispatchId: `dispatch-${++dispatches}`
+  }))
+  const { orchestration } = await harness()
+  orchestration.dispatchWorker = dispatchWorker
+  const lifecycle = new WatcherLedgerLifecycle({
+    ledgerStore,
+    budgetClock,
+    adapter: orchestration,
+    now,
+    createId
+  })
+  const actions = new WatcherRunnerActions({
+    ledgerStore,
+    budgetClock,
+    orchestration,
+    dispatchLifecycle: lifecycle,
+    now,
+    createId
+  })
+  const runner = buildRunner({
+    paused: false,
+    capabilities: { fixChecks: 'on', resolveConflicts: 'on', 'owner-intervention': 'on' }
+  })
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: erases the kind's world and action types exactly as the kernel registry does.
+  runner.kind = kind as WatcherRunner['kind']
+  runner.leaseGuard = {
+    epoch: 1,
+    holder: 'test-holder',
+    assertHeld: async () => undefined,
+    renewLoop: () => ({ dispose: () => undefined })
+  }
+  const readLedger = () => ledgerStore.read('watcher-1')
+  const settle = (dispatchId: string, outcome: 'succeeded' | 'failed') =>
+    lifecycle.settleWorker({
+      watcherId: 'watcher-1',
+      dispatchId,
+      effect: outcome === 'succeeded' ? 'landed' : 'indeterminate',
+      result: 'Worker report.',
+      reason: outcome
+    })
+
+  const preparation = kind.decide(live, readLedger()).action
+  if (preparation?.kind !== scenario.rung) {
+    throw new Error(`Expected ${scenario.rung}`)
+  }
+  await actions.execute(runner, live, preparation)
+  settle('dispatch-1', 'failed')
+
+  const retry = kind.owner!.actionForIntervention(
+    { kind: 'retry-rung', rung: scenario.rung, rationale: 'The worker hit a transient failure.' },
+    live
+  )
+  const executeRetry = () =>
+    actions.execute(runner, live, { ...retry, capability: 'owner-intervention' })
+  return { kind, live, actions, runner, dispatchWorker, readLedger, settle, retry, executeRetry }
+}
+
+describe('owner retry of a failed hosted review preparation', () => {
+  it.each(failedPreparations)(
+    'starts a second $rung worker and publishes its commit',
+    async (scenario) => {
+      const world = await failPreparation(scenario)
+      const { kind, runner, readLedger } = world
+
+      await expect(world.executeRetry()).resolves.toBe(true)
+      expect(world.dispatchWorker).toHaveBeenCalledTimes(2)
+      world.settle('dispatch-2', 'succeeded')
+
+      const preparedCommitSha = 'c'.repeat(40)
+      const prepared: LiveSnapshot<HostedReviewWorld> = {
+        ...world.live,
+        world: {
+          ...world.live.world,
+          preparedCommit: {
+            sourceHeadSha: review.headSha,
+            preparedCommitSha,
+            preparationAttemptFingerprint: hostedReviewAttemptFingerprint(world.retry)
+          }
+        }
+      }
+      await world.actions.recoverAttempts(runner, prepared, readLedger())
+
+      const publication = kind.decide(prepared, readLedger()).action
+      expect(publication).toMatchObject({ kind: scenario.publishKind, preparedCommitSha })
+      expect(gateRunnerAction(runner, publication!, prepared, readLedger())).toEqual({
+        verdict: 'allow'
+      })
+    }
+  )
+
+  it('refuses an identical retry, which would only replay the failed dispatch', async () => {
+    const world = await failPreparation(failedPreparations[0])
+    await world.executeRetry()
+    world.settle('dispatch-2', 'failed')
+
+    await expect(world.executeRetry()).resolves.toEqual({
+      refused: 'capability-invalid: unresolved-attempt'
+    })
+    expect(world.dispatchWorker).toHaveBeenCalledTimes(2)
   })
 })
