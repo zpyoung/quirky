@@ -3,6 +3,7 @@ import {
   AVATAR_DELIVERY_DEADLINE_MS,
   AVATAR_RESOLVED_ITEM_RETENTION_MS,
   INBOX_ITEM_TITLE_MAX,
+  REVIEWED_CHANGE_TEXT_MAX,
   type InboxItem,
   type InboxItemInput,
   type InboxItemState
@@ -56,7 +57,14 @@ function bounded(input: InboxItemInput): InboxItemInput {
     ...input,
     originalText: clippedForNeedsYou(input.originalText),
     ...(input.title === undefined ? {} : { title: input.title.slice(0, INBOX_ITEM_TITLE_MAX) }),
-    ...(input.context === undefined ? {} : { context: clippedForNeedsYou(input.context) }),
+    ...(input.context === undefined
+      ? {}
+      : {
+          context: clippedForNeedsYou(
+            input.context,
+            input.review === undefined ? undefined : REVIEWED_CHANGE_TEXT_MAX
+          )
+        }),
     ...(input.permissionWarning === undefined
       ? {}
       : { permissionWarning: clippedForNeedsYou(input.permissionWarning) })

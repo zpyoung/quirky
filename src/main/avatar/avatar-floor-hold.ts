@@ -1,5 +1,8 @@
 import { randomUUID } from 'node:crypto'
-import type { AskSpec } from '../../shared/fork-ask-question-tool/ask-question-schema'
+import type {
+  AskReviewedChange,
+  AskSpec
+} from '../../shared/fork-ask-question-tool/ask-question-schema'
 import { AVATAR_VERIFIED_HOLD_OLD_CLIENT_LINE } from '../../shared/avatar/avatar-agent-contract'
 import {
   AVATAR_FLOOR_HOLD_TIMEOUT_MS,
@@ -26,7 +29,8 @@ export const AVATAR_FLOOR_REASON_VALUES = [
   'user-talking',
   'settings',
   'unsolicited',
-  'outsider'
+  'outsider',
+  'reviewed-change'
 ] as const
 export type AvatarFloorReason = (typeof AVATAR_FLOOR_REASON_VALUES)[number]
 
@@ -46,7 +50,8 @@ const REASON_TEXT: Record<AvatarFloorReason, string> = {
   settings: 'It changes your settings.',
   unsolicited:
     "It acts on something outside what this turn is about, after reading an agent's output.",
-  outsider: 'This chat is under the outsider floor.'
+  outsider: 'This chat is under the outsider floor.',
+  'reviewed-change': 'It saves a change that always needs your review first.'
 }
 
 export type AvatarFloorCommand = { command: string; repo: string | null }
@@ -72,6 +77,8 @@ export type AvatarFloorHoldInput = {
    * from fresh state and never from the avatar's words.
    */
   verified?: { display: string[] }
+  /** The plugin record a verified hold would change, whose whole change is in `verified.display`. */
+  review?: AskReviewedChange
   /** The bot whose call this is; its hold also becomes a Needs you row, since no one may be watching its chat. */
   botName?: string
   /** Names the hold for good, so asking again after a restart re-opens the same card. */
@@ -171,7 +178,8 @@ export async function holdForYou(
         required: true,
         default: false
       }
-    ]
+    ],
+    ...(input.review === undefined ? {} : { review: input.review })
   }
   const { askId } = await registry.register(
     spec,

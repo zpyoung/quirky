@@ -2,6 +2,13 @@ import type { Context } from '@quirky/plugin-sdk'
 import { z } from 'zod'
 import { runsListParams } from './contracts/pipelines-exports-v1'
 import type { RunHistoryStore } from './history/run-history'
+import { LibraryError } from './library/library-error'
+import {
+  DEFINITION_CHANGE_TOOLS,
+  mayUseTool,
+  readDefinition,
+  runDefinitionChangeTool
+} from './worker-definition-tools'
 import { buildRuntimeCoordinators, type OpenedPluginContext } from './worker-providers'
 import { reportedFindingSchema } from './replay/reported-findings'
 import { syncScopeEventsBeforeAnswer } from './worker-scope-events'
@@ -9,12 +16,14 @@ import { syncScopeEventsBeforeAnswer } from './worker-scope-events'
 export const PIPELINE_TOOL_DEFINITIONS = [
   {
     name: 'definitions_list',
-    description: 'List pipeline definitions in the approved project.',
-    inputSchema: { type: 'object', properties: {} }
+    description:
+      'List pipeline definitions in the approved project, with the problems that stop an invalid one from starting.',
+    inputSchema: { type: 'object', properties: { includeArchived: { type: 'boolean' } } }
   },
   {
     name: 'definitions_get',
-    description: 'Get a pipeline definition and validation diagnostics.',
+    description:
+      'Get a pipeline definition: its YAML, revision and problems, and an explanation with the agents, skills, commands, inputs and defaults it resolves to.',
     inputSchema: { type: 'object', required: ['id'], properties: { id: { type: 'string' } } }
   },
   {
@@ -22,19 +31,7 @@ export const PIPELINE_TOOL_DEFINITIONS = [
     description: 'List immutable revisions of a pipeline definition.',
     inputSchema: { type: 'object', required: ['id'], properties: { id: { type: 'string' } } }
   },
-  {
-    name: 'definitions_create',
-    description: 'Create a pipeline definition from a starter template.',
-    inputSchema: {
-      type: 'object',
-      required: ['id'],
-      properties: {
-        id: { type: 'string' },
-        name: { type: 'string' },
-        starter: { type: 'string', enum: ['feature', 'bug-fix', 'blank'] }
-      }
-    }
-  },
+  ...DEFINITION_CHANGE_TOOLS,
   {
     name: 'runs_list',
     description: 'List pipeline runs and cost summaries.',
@@ -201,41 +198,35 @@ export async function dispatchPipelineTools(
       skill: {
         name: 'quirky-pipelines',
         instructions:
-          "Manage pipeline definitions, inspect revision history, run one-off pipelines, advance stages, and query run costs. When a stage's gate is a review, its reviewer records the verdict with stage_verdict before stage_advance. To apply a pipeline to a workstream, use quirky.workstreams workstreams_list or workstreams_show and pass the workstream's id as scopeId to runs_apply, not a workspace id."
+          "Manage pipeline definitions, inspect revision history, run one-off pipelines, advance stages, and query run costs. To change a definition, read it with definitions_get, then call definitions_save, definitions_archive or definitions_restore with that revision: the owner sees the exact change and approves it. If it is refused as stale, read it again and prepare the change from the new version. A saved change is in Pipelines, under Library, by the pipeline's name. To explain a run, read its stages, checks and reasons with runs_get, and never guess what it doesn't say. When a stage's gate is a review, its reviewer records the verdict with stage_verdict before stage_advance. To apply a pipeline to a workstream, use quirky.workstreams workstreams_list or workstreams_show and pass the workstream's id as scopeId to runs_apply, not a workspace id."
       },
-      tools: PIPELINE_TOOL_DEFINITIONS
+      tools: PIPELINE_TOOL_DEFINITIONS.filter((tool) => mayUseTool(context, tool.name))
     }
+  }
+  if (!mayUseTool(context, req.name)) {
+    return { ok: false, code: 'owner_only', message: 'Only the owner can approve this change.' }
   }
   const opened = await deps.openContextDb(context)
   const { db, library, history, approved } = opened
   try {
     const projectKey = deps.requireProject(approved, req.projectKey)
     const args = (req.input ?? {}) as Record<string, unknown>
+    const changed = runDefinitionChangeTool(context, library, projectKey, req.name, args)
+    if (changed) {
+      return changed
+    }
     switch (req.name) {
       case 'definitions_list':
-        return { ok: true, value: library.list(projectKey) }
-      case 'definitions_get':
-        return { ok: true, value: library.get(projectKey, z.string().parse(args.id)) }
-      case 'definitions_revisions':
-        return { ok: true, value: library.listRevisions(projectKey, z.string().parse(args.id)) }
-      case 'definitions_create': {
-        const input = z
-          .object({
-            id: z.string().min(1),
-            name: z.string().optional(),
-            starter: z.enum(['feature', 'bug-fix', 'blank']).optional()
-          })
-          .parse(args)
         return {
           ok: true,
-          value: library.create(projectKey, {
-            id: input.id,
-            name: input.name,
-            starter: input.starter ?? 'blank',
-            actor: context.invocation?.subject ?? 'tool'
+          value: library.list(projectKey, {
+            includeArchived: z.boolean().optional().parse(args.includeArchived)
           })
         }
-      }
+      case 'definitions_get':
+        return { ok: true, value: readDefinition(library, projectKey, z.string().parse(args.id)) }
+      case 'definitions_revisions':
+        return { ok: true, value: library.listRevisions(projectKey, z.string().parse(args.id)) }
       case 'runs_list':
         await deps.syncProjectUsage(context, history, projectKey)
         return { ok: true, value: history.listRuns(projectKey, runsListParams.parse(args)) }
@@ -327,6 +318,11 @@ export async function dispatchPipelineTools(
       default:
         return { ok: false, code: 'unknown_tool', message: `Unknown tool: ${String(req.name)}` }
     }
+  } catch (error) {
+    if (error instanceof LibraryError) {
+      return { ok: false, code: error.code, message: error.message }
+    }
+    throw error
   } finally {
     db.close()
   }

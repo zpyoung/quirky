@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { PluginRunActionParams } from '../rpc-contract/plugins-params'
+import { PluginActionRequest } from '../rpc-contract/plugins-params'
 import { AVATAR_VERBS } from '../avatar/avatar-verbs'
 import { inHostVerb, type AvatarVerb } from '../avatar/avatar-verb-definition'
 import { NonEmpty } from '../avatar/avatar-verb-arg-schemas'
@@ -74,7 +74,7 @@ const AssignmentExecutor = z.discriminatedUnion('kind', [
 /** Each verb's args, so the code that runs a verb parses with the same schema the gate checked. */
 export const BOT_VERB_ARGS = {
   bot_plugin_list: z.strictObject({}),
-  bot_plugin_run: PluginRunActionParams,
+  bot_plugin_run: PluginActionRequest,
   bot_item_open: z
     .object({ title: Title, status: z.enum(['planned', 'working']).optional() })
     .strict(),

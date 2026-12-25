@@ -222,6 +222,8 @@ export function createGateHarness(
     hostIds?: () => string[]
     /** Remembers the ask ids of this gate's own cards, as the avatar's gate does in the app. */
     ownHolds?: AvatarGateHoldIds
+    /** Replaces the scripted outcome, so a test can answer the real card as a client does. */
+    holdForYou?: (input: AvatarFloorHoldInput) => Promise<AvatarFloorOutcome>
   } = {}
 ): GateHarness {
   const stores = createAvatarStores(new AvatarDatabase(':memory:'))
@@ -268,6 +270,9 @@ export function createGateHarness(
     inHost: settlement,
     holdForYou: async (input) => {
       floor.holds.push(input)
+      if (options.holdForYou !== undefined) {
+        return options.holdForYou(input)
+      }
       const askId = floor.askId ?? `ask_fixture_${floor.holds.length}`
       input.onRegistered?.(askId)
       floor.whileHeld?.()

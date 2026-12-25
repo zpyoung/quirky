@@ -6,7 +6,8 @@ export class LibraryError extends Error {
       | 'already_exists'
       | 'revision_conflict'
       | 'external_edit_conflict'
-      | 'invalid_definition',
+      | 'invalid_definition'
+      | 'no_change',
     message: string,
     readonly details?: Record<string, unknown>
   ) {
