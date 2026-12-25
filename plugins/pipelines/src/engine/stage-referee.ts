@@ -10,7 +10,7 @@ import {
   type RefereeRecord
 } from '@quirky/plugin-sdk/referee'
 import type { PipelineStage } from '../domain/pipeline-schema'
-import { stageHandoff, type StageSide } from '../domain/stage-sides'
+import { authorSide, stageHandoff, type StageSide } from '../domain/stage-sides'
 import type { PipelineRunRecord, StageRunState } from './run-state'
 import type { PipelineRunStore } from './run-store'
 import { stageAttemptCap } from './stage-attempt-cap'
@@ -21,8 +21,8 @@ const RECORDS_KEPT = 64
 
 /** What this stage can really do. The rest is reported as unsupported, never approximated. */
 function supportedActions(run: PipelineRunRecord, stage: PipelineStage): RefereeAction[] {
-  const author = stage.rounds?.mode === 'check-then-fix' ? 'fix' : 'work'
-  const resets = run.oneOff !== null && stageHandoff(stage, author)?.policy === 'adaptive'
+  const resets =
+    run.oneOff !== null && stageHandoff(stage, authorSide(stage))?.policy === 'adaptive'
   return ['continue', 'escalate', ...(resets ? (['reset'] as const) : [])]
 }
 
