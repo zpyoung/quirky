@@ -91,7 +91,11 @@ export function createIndexChoice({ select, button, freshness }, { t, ask, say, 
     for (const index of [...answer.indexes, ...(pinned ? [pinned] : [])]) {
       const { workspaceId, tree, baseCommit, within } = index
       const view = { workspaceId, tree, baseCommit, within }
-      views.set(keyOf(view), { view, index })
+      const key = keyOf(view)
+      // Two bases can lead to one commit, and the newest index comes first.
+      if (!views.get(key)?.index) {
+        views.set(key, { view, index })
+      }
     }
     render()
     return true

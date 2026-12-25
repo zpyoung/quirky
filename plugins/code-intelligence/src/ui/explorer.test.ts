@@ -276,6 +276,21 @@ it('opens on the working files, not on a newer baseline that a comparison needed
   expect(find<HTMLSelectElement>('#index').value).toBe(options[0]!.getAttribute('value'))
 })
 
+it('shows the newest index of a commit that two bases lead to', async () => {
+  const { host, refresh } = await openPanel(APP_WORKSPACE)
+  await refresh({ tree: 'base', base: 'b'.repeat(40) })
+  host.state.headCommit = 'f'.repeat(40)
+  // Indexes are told apart by the millisecond they were published in.
+  await new Promise((resolve) => setTimeout(resolve, 5))
+  const generationId = await refresh({ tree: 'base', base: 'c'.repeat(40) })
+  await loadPanel()
+  const index = find<HTMLSelectElement>('#index')
+  const base = [...index.options].find(({ textContent }) => textContent === 'w1 · Base eeeeeee')!
+  index.value = base.value
+  index.dispatchEvent(new Event('change'))
+  await vi.waitFor(() => expect(calls('explorer.check').at(-1)![1]).toMatchObject({ generationId }))
+})
+
 it('opens a review of a workspace on its indexed folder, not on the baseline of the review', async () => {
   const { context, open, refresh } = await openPanel(APP_WORKSPACE, { indexed: false })
   await refresh({ within: 'src/main' })

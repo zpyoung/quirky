@@ -205,7 +205,7 @@ grant before it reads and before it answers.
 index, by `generationId` or by view, and both keep their own source, extractor version and digest in
 the answer. To get a baseline:
 
-- in Git, refresh with `tree: "base"` and a commit
+- in Git, refresh with `tree: "base"` and a commit. The index holds the merge base of that commit and `HEAD`
 - in a folder, which has no commits, refresh with the earlier texts of its files as `overlays`, up to
   16 of them, or index another folder of the project
 
@@ -449,10 +449,11 @@ own. Both use the same rule for identifiers, the same words for gaps and receipt
 Nothing of the answer is kept.
 
 **The index has to be of the build the run recorded.** For a commit, index `head` or `base` at that commit; for a
-manifest, a tree with that digest. An index of `base` holds the merge base of the commit you name and `HEAD`. An index of a working or pinned tree doesn't prove a commit and is refused with
-`build_not_proven`, another build with `build_mismatch` and another workspace with `another_workspace`. `workspace` is
-`current` only when you ask with `requireCurrent` and the tree is still the same. `not_checked` and `base_commit`
-are history.
+manifest, a tree with that digest. An index of `base` holds the merge base of the commit you name and `HEAD`, so
+only a commit that `HEAD` contains is indexed itself. An index of a working or pinned tree doesn't prove a commit
+and is refused with `build_not_proven`, another build with `build_mismatch` and another workspace with
+`another_workspace`. `workspace` is `current` only when you ask with `requireCurrent` and the tree is still the
+same. `not_checked` and `base_commit` are history.
 
 `files` holds step manifests and source maps, as text or as files of the workspace. One is used only when the
 run recorded its SHA-256, so nobody can pass another one later. A step manifest is JSON:
