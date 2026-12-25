@@ -41,6 +41,7 @@ const admissionSchema = z.strictObject({
   admissionId: IDENTIFIER.nullable(),
   state: z.enum(MERCURY_ADMISSION_STATES),
   outcome: z.string().max(64).nullable(),
+  /** Its receipt's owner generation, or the later owner that held nothing for a lost send. */
   authorityEpoch: z.number().int().min(0).nullable(),
   executionGeneration: z.number().int().min(0).nullable(),
   cursor: cursorSchema.nullable(),
@@ -226,13 +227,24 @@ export class MercurySessionStore {
   }
 }
 
-/** Admissions in the profile store at `root` that haven't settled; throws when it can't be read. */
+/** Admissions in the profile store at `root` that may still run or be resolved; throws when it
+ *  can't be read. */
 export async function countUnsettledAdmissions(root: string): Promise<number> {
   const sessions = await new MercurySessionStore(root).sessions()
   return sessions.reduce(
     (total, [, session]) =>
-      total + session.admissions.filter((admission) => admission.state !== 'terminal').length,
+      total +
+      session.admissions.filter(
+        (admission) => admission.state !== 'terminal' && !outlivedItsOwner(admission)
+      ).length,
     0
+  )
+}
+
+/** A send that was never answered, whose owner is gone and left its successor nothing to resolve. */
+function outlivedItsOwner(admission: MercuryStoredAdmission): boolean {
+  return (
+    admission.unconfirmed && admission.admissionId === null && admission.authorityEpoch !== null
   )
 }
 

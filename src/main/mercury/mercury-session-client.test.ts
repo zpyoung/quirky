@@ -16,7 +16,11 @@ import {
 import { MercurySessionClient } from './mercury-session-client'
 import { MercurySessionService } from './mercury-session-service'
 import { MercuryStalePromptError } from './mercury-session-chat'
-import { MercurySessionStore, MercurySessionStoreUnreadableError } from './mercury-session-store'
+import {
+  countUnsettledAdmissions,
+  MercurySessionStore,
+  MercurySessionStoreUnreadableError
+} from './mercury-session-store'
 
 const REF = { executionHostId: 'local', quirkyProfileId: 'p1', role: 'avatar' } as const
 const cleanups: (() => Promise<void>)[] = []
@@ -301,6 +305,8 @@ describe('sessions, submissions and receipts', () => {
     expect(r.fake.methods('prompt.submit')).toHaveLength(1)
     expect(effects).toHaveLength(1)
     await until(() => r.leases.at(-1)?.holds.size === 0, 'the owner let go')
+    // nothing can settle it any more, so it can't hold up a reset or a connection change
+    expect(await countUnsettledAdmissions(r.root)).toBe(0)
   })
 
   it('never resends on silence, and adopts an admission the owner makes long after the send', async () => {
@@ -318,6 +324,7 @@ describe('sessions, submissions and receipts', () => {
     expect(r.fake.methods('session.resume').length).toBeGreaterThan(1)
     expect(r.fake.methods('prompt.submit')).toHaveLength(1)
     expect(r.fake.sessionIds().flatMap((id) => r.fake.session(id).admissions)).toEqual([])
+    expect(await countUnsettledAdmissions(r.root)).toBe(1)
     r.fake.releaseDelayed()
     await until(() => (chat.admissions()[0]?.admissionId ?? null) !== null, 'the late admission')
     const session = r.fake.onlySession()
