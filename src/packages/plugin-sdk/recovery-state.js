@@ -18,7 +18,8 @@ const CAUSE_TEXT = {
     "Quirky can't read what it asked for when it started this stage's agent. One may be at work.",
   start_not_confirmed:
     "Quirky could not confirm that this stage's agent started. Answer in Needs You.",
-  question_sending: "This stage's question has not reached its workstream yet.",
+  question_sending: "Quirky has no confirmation that this stage's question reached its workstream.",
+  question_answered: "This stage's question was answered. The run hasn't taken the answer in yet.",
   question_with_liaison:
     "The liaison has this stage's question. It goes to you if there is no answer in time.",
   question_open: 'This stage is waiting for an answer. Answer in Needs You.',

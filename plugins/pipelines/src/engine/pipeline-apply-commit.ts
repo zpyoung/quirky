@@ -101,6 +101,7 @@ export async function commitAppliedPipelineRun(
       : {}),
     orchestratorUnresponsiveSince: null,
     rewakeSentAt: null,
+    duplicateSignals: 0,
     startedAt: nowIso,
     updatedAt: nowIso,
     finishedAt: null,

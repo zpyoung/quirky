@@ -4,6 +4,7 @@ import type { PipelineDefinition } from '../domain/pipeline-schema'
 import { RunHistoryStore } from '../history/run-history'
 import { RunEvidence } from '../replay/run-evidence'
 import { sha256Hex, type PipelinesDb } from '../store/pipelines-db'
+import { EFFECT_RECEIPT_COLUMNS, hydrateEffect, type StoredEffect } from './effect-receipt-row'
 import type { OneOffMetadata, PipelineRunRecord } from './run-state'
 import { isUnresolvedLaunch, STAGE_LAUNCH } from './stage-launch-intent'
 import { abandonUnconfirmedStart } from './unconfirmed-start'
@@ -21,32 +22,6 @@ export type EffectSettlement = {
 }
 
 export type EffectIntent = Pick<EffectSettlement, 'operationId' | 'kind'> & { payload: unknown }
-
-export type StoredEffect = {
-  operationId: string
-  status: string
-  payload: unknown
-  result: unknown
-}
-
-const rawEffectRow = z.object({
-  operation_id: z.string(),
-  status: z.string(),
-  payload_json: z.string(),
-  result_json: z.string().nullable()
-})
-
-function hydrateEffect(raw: unknown): StoredEffect | null {
-  const row = rawEffectRow.optional().parse(raw)
-  return row
-    ? {
-        operationId: row.operation_id,
-        status: row.status,
-        payload: JSON.parse(row.payload_json),
-        result: row.result_json ? JSON.parse(row.result_json) : null
-      }
-    : null
-}
 
 type RawRunRow = {
   project_key: string
@@ -80,6 +55,7 @@ type PersistedStateBlob = Pick<
   | 'handoffTask'
   | 'orchestratorUnresponsiveSince'
   | 'rewakeSentAt'
+  | 'duplicateSignals'
 >
 
 function hydrateRunRow(row: RawRunRow): PipelineRunRecord {
@@ -106,6 +82,7 @@ function hydrateRunRow(row: RawRunRow): PipelineRunRecord {
     ...(blob.handoffTask ? { handoffTask: blob.handoffTask } : {}),
     orchestratorUnresponsiveSince: blob.orchestratorUnresponsiveSince ?? null,
     rewakeSentAt: blob.rewakeSentAt ?? null,
+    ...(blob.duplicateSignals === undefined ? {} : { duplicateSignals: blob.duplicateSignals }),
     startedAt: row.started_at,
     updatedAt: row.updated_at,
     finishedAt: row.finished_at,
@@ -263,7 +240,8 @@ export class PipelineRunStore {
         authorFamiliesByMember: run.authorFamiliesByMember,
         handoffTask: run.handoffTask,
         orchestratorUnresponsiveSince: run.orchestratorUnresponsiveSince,
-        rewakeSentAt: run.rewakeSentAt
+        rewakeSentAt: run.rewakeSentAt,
+        duplicateSignals: run.duplicateSignals
       }
       this.store.db
         .prepare(
@@ -420,7 +398,7 @@ export class PipelineRunStore {
   readEffect(projectKey: string, operationId: string, kind: string): StoredEffect | null {
     const row = this.store.db
       .prepare(
-        'SELECT operation_id, status, payload_json, result_json FROM effect_receipts WHERE project_key = ? AND operation_id = ? AND kind = ?'
+        `SELECT ${EFFECT_RECEIPT_COLUMNS} FROM effect_receipts WHERE project_key = ? AND operation_id = ? AND kind = ?`
       )
       .get(projectKey, operationId, kind)
     return hydrateEffect(row)
@@ -435,13 +413,27 @@ export class PipelineRunStore {
   ): StoredEffect | null {
     const row = this.store.db
       .prepare(
-        `SELECT operation_id, status, payload_json, result_json FROM effect_receipts
+        `SELECT ${EFFECT_RECEIPT_COLUMNS} FROM effect_receipts
          WHERE project_key = ? AND kind = ? AND status IN (${statuses.map(() => '?').join(', ')})
            AND json_extract(payload_json, '$.runId') = ? AND json_extract(payload_json, '$.stageId') = ?
          ORDER BY updated_at DESC, rowid DESC LIMIT 1`
       )
       .get(projectKey, kind, ...statuses, stage.runId, stage.stageId)
     return hydrateEffect(row)
+  }
+
+  /** Effects of one run without a known outcome. A request still open in this worker isn't one yet. */
+  countUnknownEffects(projectKey: string, runId: string, workerStartedAt: number): number {
+    const { count } = z.object({ count: z.number() }).parse(
+      this.store.db
+        .prepare(
+          `SELECT COUNT(*) AS count FROM effect_receipts
+           WHERE project_key = ? AND json_extract(payload_json, '$.runId') = ?
+             AND (status = 'unknown' OR (status = 'executing' AND updated_at < ?))`
+        )
+        .get(projectKey, runId, workerStartedAt)
+    )
+    return count
   }
 
   /** Saves intent before the effect. Only a payload proven never to have started is replaced. */

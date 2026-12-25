@@ -333,6 +333,8 @@ export type PipelineRunRecord = {
   handoffTask?: { goal: string | null; acceptanceCriteria: string | null }
   orchestratorUnresponsiveSince: string | null
   rewakeSentAt: string | null
+  /** Answers delivered again after they were applied; absent on runs older than the count. */
+  duplicateSignals?: number
   startedAt: string
   updatedAt: string
   finishedAt: string | null

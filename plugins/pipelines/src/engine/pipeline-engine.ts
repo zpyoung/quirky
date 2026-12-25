@@ -11,6 +11,7 @@ import type { ReportedFinding } from '../replay/reported-findings'
 import type { SuppliedResource } from '../replay/run-evidence'
 import { sha256Hex } from '../store/pipelines-db'
 import type { EnabledAgentDescriptor, SkillAvailabilityLookup } from './cast-resolver'
+import { noteDuplicateAnswer } from './duplicate-answers'
 import type { PipelineRunRecord, StageSessionRole } from './run-state'
 import type { PipelineRunStore } from './run-store'
 import { commitAppliedPipelineRun, type PipelineApplyInput } from './pipeline-apply-commit'
@@ -471,6 +472,7 @@ export class PipelineEngine {
     const nowIso = this.nowIso()
     const applied = applySettledDecisionToRun(run, stage, event, nowIso, observed)
     if (applied === 'ignored') {
+      noteDuplicateAnswer(this.deps.runs, run, event.decisionId)
       return false
     }
     run.revision += 1

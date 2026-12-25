@@ -39,6 +39,10 @@ export type StageAdvanceResult = {
 // module-level because every command builds its own engine; empty again after a worker restart.
 const runningChecks = new Set<string>()
 
+export function isStageCheckRunning(projectKey: string, runId: string): boolean {
+  return runningChecks.has(JSON.stringify([projectKey, runId]))
+}
+
 /** Reopens a stage whose check will never record a result, keeping which commits it saw. */
 function releaseGate(
   runs: PipelineRunStore,

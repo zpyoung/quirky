@@ -2,6 +2,7 @@ import type { Context } from '@quirky/plugin-sdk'
 import { z } from 'zod'
 import { runsListParams } from './contracts/pipelines-exports-v1'
 import type { RunHistoryStore } from './history/run-history'
+import type { BackgroundTickClock } from './engine/background-tick-clock'
 import { withoutReportIds } from './engine/reviewer-report-id'
 import { withStageCompletions } from './history/stage-completion'
 import { LibraryError } from './library/library-error'
@@ -11,8 +12,6 @@ import {
   oneOffLaunchState,
   presentOneOffStart
 } from './one-off/one-off-launch-state'
-import { createRequestScopePort } from './engine/scope-port'
-import { readStageWait } from './engine/stage-wait-status'
 import {
   DEFINITION_CHANGE_TOOLS,
   mayUseTool,
@@ -21,6 +20,7 @@ import {
 } from './worker-definition-tools'
 import { advanceStageFromRequest } from './stage-advance-request'
 import { buildRuntimeCoordinators, type OpenedPluginContext } from './worker-providers'
+import { readRunRecovery } from './worker-run-recovery'
 import { reportedFindingSchema } from './replay/reported-findings'
 import { syncScopeEventsBeforeAnswer } from './worker-scope-events'
 
@@ -233,6 +233,7 @@ export async function dispatchPipelineTools(
       history: RunHistoryStore,
       projectKey: string
     ) => Promise<void>
+    clock: BackgroundTickClock
   }
 ) {
   const req = z
@@ -298,14 +299,21 @@ export async function dispatchPipelineTools(
         await syncScopeEventsBeforeAnswer(context, opened, projectKey)
         await deps.syncProjectUsage(context, history, projectKey)
         const runId = z.string().parse(args.runId)
-        const run = opened.runs.getRun(projectKey, runId)
+        const { run, wait, recovery } = await readRunRecovery(
+          context,
+          opened.runs,
+          projectKey,
+          runId,
+          deps.clock
+        )
         const detail = withStageCompletions(history.getRunDetail(projectKey, runId), run)
         return {
           ok: true,
           value: detail && {
             ...detail,
             launch: oneOffLaunchState(opened.runs, run),
-            wait: await readStageWait(createRequestScopePort(context), run)
+            wait,
+            recovery
           }
         }
       }

@@ -8,8 +8,9 @@ import { scopeStartWorkerParams } from '../contracts/workstreams-scope-v1'
 import { modelFamilySchema } from '../domain/pipeline-schema'
 import { stageUsesHandoffs } from '../domain/stage-sides'
 import { sha256Hex } from '../store/pipelines-db'
+import type { StoredEffect } from './effect-receipt-row'
 import type { PipelineRunRecord } from './run-state'
-import type { PipelineRunStore, StoredEffect } from './run-store'
+import type { PipelineRunStore } from './run-store'
 
 export const STAGE_LAUNCH = 'stage.launch'
 const UNRESOLVED = ['executing', 'unknown'] as const

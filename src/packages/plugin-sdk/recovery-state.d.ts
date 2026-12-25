@@ -20,6 +20,7 @@ export type RecoveryCause =
   | 'launch_unreadable'
   | 'start_not_confirmed'
   | 'question_sending'
+  | 'question_answered'
   | 'question_with_liaison'
   | 'question_open'
   | 'question_unreadable'
