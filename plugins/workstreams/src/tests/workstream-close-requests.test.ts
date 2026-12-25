@@ -1,0 +1,411 @@
+import type { Context } from '@quirky/plugin-sdk'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { z } from 'zod'
+import type { WorkstreamRecord } from '../domain/workstream-types'
+import { OwnerApprovalBrokerFake } from './owner-approval-broker-fake'
+import { fixture } from './workstream-job-fixture'
+
+const SHOP = 'project:shop'
+const HOUR = 60 * 60 * 1000
+const head = (digit: string) => digit.repeat(40)
+
+const askedSchema = z.object({
+  ok: z.literal(true),
+  value: z.object({ status: z.string(), closed: z.boolean(), decisionId: z.string() })
+})
+
+beforeEach(() => vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-26T09:00:00Z') }))
+afterEach(() => vi.useRealTimers())
+
+async function closeFixture() {
+  const f = await fixture(SHOP)
+  const broker = new OwnerApprovalBrokerFake()
+  const submit = vi.fn(broker.submit)
+  const checkout = (branch: string, unpushedCommits: number | null) => ({
+    exists: true,
+    reachable: true,
+    kind: 'git',
+    branch,
+    headOid: head('a'),
+    dirty: false,
+    dirtyPaths: [],
+    unpushedCommits,
+    merged: null,
+    activeSessions: 0
+  })
+  const checkouts = new Map([
+    ['worktree:shop-repo::/work/api', checkout('ws/api', 3)],
+    ['worktree:shop-repo::/work/web', checkout('ws/web', null)]
+  ])
+  const repos = [{ id: 'shop-repo', projectGroupId: null }]
+  const openAgents: Awaited<ReturnType<Context['sessions']['list']>>['sessions'] = []
+  const removeWorktree = vi.fn(async ({ workspaceId }: { workspaceId: string }) => {
+    checkouts.delete(workspaceId)
+    return { status: 'removed' }
+  })
+  const stop = vi.fn(async () => ({ status: 'stopped' }))
+  const contracts: Record<string, number> = {
+    'ownerApprovals.acknowledge': 1,
+    'ownerApprovals.updates': 1
+  }
+  Object.assign(f.context, {
+    contracts,
+    ownerApprovals: {
+      submit,
+      withdraw: broker.withdraw,
+      changes: broker.changes,
+      acknowledge: broker.acknowledge
+    },
+    projects: {
+      catalog: async () => ({
+        approved: [SHOP],
+        projects: [{ id: 'shop', displayName: 'Shop', sourceRepoIds: ['shop-repo'] }],
+        repos,
+        groups: [],
+        folders: [],
+        worktrees: [...checkouts.keys()].map((id) => ({
+          id: id.replace('worktree:', ''),
+          repoId: 'shop-repo',
+          projectId: 'shop'
+        })),
+        detached: []
+      })
+    },
+    sessions: {
+      send: f.send,
+      stop,
+      list: async () => ({ sessions: openAgents }),
+      inspect: async () => ({ found: false })
+    },
+    workspaces: {
+      inspect: async ({ workspaceId }: { workspaceId: string }) => {
+        const found = checkouts.get(workspaceId)
+        if (!found) {
+          throw new Error('scope_denied')
+        }
+        return found
+      },
+      removeWorktree
+    }
+  })
+  const record = () => f.db.getWorkstream(SHOP, f.ws.id)!
+  const edit = (change: (ws: WorkstreamRecord) => void) => {
+    const ws = record()
+    const revision = ws.revision
+    change(ws)
+    ws.revision += 1
+    f.db.updateWorkstreamCas(ws, revision)
+  }
+  edit((ws) => {
+    ws.members = [...checkouts].map(([workspaceId, { branch }], index) => ({
+      memberKey: `repo:shop-repo:${index}`,
+      kind: 'owned',
+      workspaceId,
+      hostId: 'local',
+      repoId: 'shop-repo',
+      branch,
+      label: branch.replace('ws/', ''),
+      isFolder: false,
+      attachedAt: 0,
+      createdByOpId: null
+    }))
+  })
+  const as = (kind: 'desktop' | 'local-cli' | 'paired-device') => {
+    // SAFETY: each caller kind has the same shape here.
+    f.context.invocation = { kind, subject: kind, projectKeys: [SHOP] } as Context['invocation']
+  }
+  const commitClose = async (removeMemberKeys: string[]) => {
+    const preview = await f.call('workstreams_close_preview', { id: f.ws.id })
+    const { previewId } = z
+      .object({ value: z.object({ previewId: z.string() }) })
+      .parse(preview).value
+    return f.call('workstreams_close_commit', { id: f.ws.id, previewId, removeMemberKeys })
+  }
+  as('paired-device')
+  const ask = async (...members: number[]) =>
+    askedSchema.parse(await commitClose(members.map((index) => `member:${index}`))).value
+  const outcome = async (decisionId: string) => {
+    const shown = await f.call('workstreams_show', { id: f.ws.id })
+    const { decisions } = z
+      .object({
+        value: z.object({
+          decisions: z.array(z.object({ id: z.string(), closeRequest: z.unknown() }))
+        })
+      })
+      .parse(shown).value
+    return decisions.find((decision) => decision.id === decisionId)?.closeRequest
+  }
+  return {
+    ...f,
+    broker,
+    submit,
+    checkouts,
+    repos,
+    openAgents,
+    removeWorktree,
+    stop,
+    contracts,
+    record,
+    edit,
+    as,
+    commitClose,
+    ask,
+    outcome,
+    questions: () => broker.shown.filter((id) => !id.startsWith('close-result:'))
+  }
+}
+
+it('asks the owner, changes nothing, and closes once after an approval hours later', async () => {
+  const f = await closeFixture()
+  const asked = await f.ask(0, 1)
+  expect(asked).toMatchObject({ status: 'waiting_for_owner', closed: false })
+  expect(f.submit).toHaveBeenCalledExactlyOnceWith(
+    expect.objectContaining({
+      floor: 'irreversible',
+      options: [
+        { id: 'close', label: 'Close and delete 2 checkouts' },
+        { id: 'keep', label: 'Keep it open' }
+      ],
+      question: [
+        'Close workstream "Compare weeks" and delete 2 checkouts?',
+        "An agent on a paired device asked for this. Closing stops the workstream's agents and archives it.",
+        '',
+        'These checkouts would be deleted, and any terminal or chat still open in them is closed:',
+        `- "api" (branch "ws/api", commit aaaaaaa): 3 commits aren't pushed.`,
+        `- "web" (branch "ws/web", commit aaaaaaa): Quirky can't tell whether its commits are pushed.`,
+        '',
+        'If the members or these checkouts change before this runs, nothing is closed.'
+      ].join('\n')
+    })
+  )
+  await f.tick()
+  expect(f.record().status).toBe('active')
+  expect(f.stop).not.toHaveBeenCalled()
+  expect(f.removeWorktree).not.toHaveBeenCalled()
+
+  vi.setSystemTime(Date.now() + 5 * HOUR)
+  f.broker.answer(SHOP, asked.decisionId, 'close', 'phone')
+  await f.tick()
+  await f.tick()
+  expect(f.record()).toMatchObject({ status: 'archived', members: [] })
+  expect(f.stop).toHaveBeenCalledOnce()
+  expect(f.removeWorktree.mock.calls.map(([input]) => input)).toEqual([
+    expect.objectContaining({
+      workspaceId: 'worktree:shop-repo::/work/api',
+      expectedHeadOid: head('a')
+    }),
+    expect.objectContaining({
+      workspaceId: 'worktree:shop-repo::/work/web',
+      expectedHeadOid: head('a')
+    })
+  ])
+  expect(await f.outcome(asked.decisionId)).toMatchObject({ status: 'closed' })
+  expect(await f.ask()).toMatchObject({ closed: true, decisionId: asked.decisionId })
+})
+
+type CloseFixture = Awaited<ReturnType<typeof closeFixture>>
+
+it.each<[string, (f: CloseFixture) => unknown, RegExp]>([
+  [
+    'a checkout has another commit',
+    (f) => (f.checkouts.get('worktree:shop-repo::/work/api')!.headOid = head('b')),
+    /"api" is at another commit/
+  ],
+  [
+    'a checkout is on another branch',
+    (f) => (f.checkouts.get('worktree:shop-repo::/work/api')!.branch = 'main'),
+    /"api" is on another branch/
+  ],
+  [
+    'a checkout has uncommitted changes',
+    (f) => (f.checkouts.get('worktree:shop-repo::/work/web')!.dirty = true),
+    /"web" has uncommitted changes/
+  ],
+  [
+    'more commits turn out not to be pushed',
+    (f) => (f.checkouts.get('worktree:shop-repo::/work/api')!.unpushedCommits = 4),
+    /more commits that aren't pushed/
+  ],
+  [
+    'another agent is open in a checkout',
+    (f) =>
+      f.openAgents.push({
+        sessionId: 'other',
+        workspaceId: 'worktree:shop-repo::/work/web',
+        workspaceName: 'web',
+        agent: 'codex',
+        title: 'Fix the header',
+        state: 'idle',
+        unavailable: null
+      }),
+    /"web" has an open agent/
+  ],
+  [
+    'a member was added',
+    (f) =>
+      f.edit((ws) => {
+        ws.members.push({ ...ws.members[0]!, memberKey: 'attached:0', kind: 'attached' })
+      }),
+    /members changed/
+  ],
+  [
+    'the approval is more than a day old',
+    () => vi.setSystemTime(Date.now() + 25 * HOUR),
+    /more than a day old/
+  ]
+])('closes nothing and says why when %s', async (_name, change, reason) => {
+  const f = await closeFixture()
+  const { decisionId } = await f.ask(0, 1)
+  f.broker.answer(SHOP, decisionId, 'close', 'desktop')
+  change(f)
+  await f.tick()
+  expect(f.record().status).toBe('active')
+  expect(f.stop).not.toHaveBeenCalled()
+  expect(f.removeWorktree).not.toHaveBeenCalled()
+  expect(await f.outcome(decisionId)).toMatchObject({
+    status: 'not_closed',
+    reason: expect.stringMatching(reason)
+  })
+  expect(f.submit).toHaveBeenLastCalledWith(
+    expect.objectContaining({ informational: true, question: expect.stringMatching(reason) })
+  )
+})
+
+it('keeps a declined workstream open and asks again only once something changed', async () => {
+  const f = await closeFixture()
+  const { decisionId } = await f.ask(0)
+  f.broker.answer(SHOP, decisionId, 'keep', 'desktop')
+  await f.tick()
+  expect(await f.outcome(decisionId)).toMatchObject({ status: 'declined' })
+  expect(await f.ask(0)).toMatchObject({ status: 'declined', decisionId })
+  expect(f.record().status).toBe('active')
+  expect(f.questions()).toEqual([decisionId])
+
+  f.checkouts.get('worktree:shop-repo::/work/api')!.headOid = head('b')
+  expect(await f.ask(0)).toMatchObject({ status: 'waiting_for_owner' })
+  expect(f.questions()).toHaveLength(2)
+})
+
+it('shows one question at a time, however often an agent asks', async () => {
+  const f = await closeFixture()
+  const first = await f.ask(0, 1)
+  expect(await f.ask(1, 0)).toEqual(first)
+  expect(f.questions()).toEqual([first.decisionId])
+
+  const second = await f.ask(0)
+  expect(second.decisionId).not.toBe(first.decisionId)
+  expect(() => f.broker.answer(SHOP, first.decisionId, 'close', 'desktop')).toThrow(
+    'No open question'
+  )
+  expect(await f.outcome(first.decisionId)).toMatchObject({ status: 'withdrawn' })
+
+  await f.ask(1)
+  expect(await f.commitClose([])).toMatchObject({ ok: false, code: 'asked_too_often' })
+})
+
+it('uses the answer the owner gave just before another request came in', async () => {
+  const f = await closeFixture()
+  const { decisionId } = await f.ask(0, 1)
+  f.broker.answer(SHOP, decisionId, 'close', 'desktop')
+  expect(await f.ask(0)).toMatchObject({ status: 'approved', closed: false, decisionId })
+  expect(f.questions()).toEqual([decisionId])
+})
+
+it('takes an approval only from the owner in Needs you', async () => {
+  const f = await closeFixture()
+  const { decisionId } = await f.ask(0)
+  const answer = { decisionId, optionId: 'close', text: 'Approved' }
+  for (const caller of ['paired-device', 'desktop'] as const) {
+    f.as(caller)
+    expect(await f.call('workstreams_decision_settle', { id: f.ws.id, ...answer })).toMatchObject({
+      ok: false,
+      code: 'owner_required'
+    })
+    expect(
+      await f.invoke('panel.action', f.context, {
+        projectKey: SHOP,
+        action: 'decision.answer',
+        payload: { workstreamId: f.ws.id, ...answer }
+      })
+    ).toMatchObject({ ok: false, code: 'owner_required' })
+  }
+  f.as('paired-device')
+  f.broker.answer(SHOP, decisionId, 'close', 'paired-desktop')
+  await f.tick()
+  expect(await f.outcome(decisionId)).toMatchObject({ status: 'not_closed' })
+  expect(f.record().status).toBe('active')
+  expect(f.removeWorktree).not.toHaveBeenCalled()
+})
+
+it('withdraws the question when the owner closes the workstream, without asking them', async () => {
+  const f = await closeFixture()
+  const { decisionId } = await f.ask(0)
+  f.as('desktop')
+  expect(await f.commitClose([])).toMatchObject({ ok: true, value: { status: 'archived' } })
+  expect(f.questions()).toEqual([decisionId])
+  expect(() => f.broker.answer(SHOP, decisionId, 'close', 'desktop')).toThrow('No open question')
+  f.as('paired-device')
+  expect(await f.outcome(decisionId)).toMatchObject({ status: 'withdrawn' })
+  expect(await f.commitClose([])).toMatchObject({ ok: false, code: 'not_active' })
+})
+
+it('withdraws the question when the workstream is reopened', async () => {
+  const f = await closeFixture()
+  f.edit((ws) => {
+    ws.status = 'stopped'
+  })
+  const { decisionId } = await f.ask(0)
+  expect(await f.call('workstreams_reopen', { id: f.ws.id })).toMatchObject({ ok: true })
+  await f.tick()
+  expect(await f.outcome(decisionId)).toMatchObject({ status: 'withdrawn' })
+  expect(() => f.broker.answer(SHOP, decisionId, 'close', 'desktop')).toThrow('No open question')
+})
+
+it('finishes a close that was cut short after a checkout was deleted', async () => {
+  const f = await closeFixture()
+  const { decisionId } = await f.ask(0, 1)
+  f.removeWorktree.mockImplementationOnce(async ({ workspaceId }) => {
+    f.checkouts.delete(workspaceId)
+    throw new Error('worker_lost')
+  })
+  f.broker.answer(SHOP, decisionId, 'close', 'desktop')
+  await f.tick()
+  expect(f.record().status).toBe('closing')
+  await f.tick()
+  expect(f.record().status).toBe('archived')
+  expect(f.removeWorktree.mock.calls.map(([{ workspaceId }]) => workspaceId)).toEqual([
+    'worktree:shop-repo::/work/api',
+    'worktree:shop-repo::/work/web'
+  ])
+})
+
+it('stops trying when it can never tell whether a checkout was deleted', async () => {
+  const f = await closeFixture()
+  const { decisionId } = await f.ask(0)
+  f.removeWorktree.mockRejectedValueOnce(new Error('worker_lost'))
+  f.broker.answer(SHOP, decisionId, 'close', 'desktop')
+  await f.tick()
+  f.repos.length = 0
+  for (let tries = 1; tries <= 10; tries += 1) {
+    await f.tick()
+  }
+  expect(f.removeWorktree).toHaveBeenCalledOnce()
+  expect(f.record()).toMatchObject({ status: 'stopped' })
+  expect(await f.outcome(decisionId)).toMatchObject({ status: 'partly_closed' })
+})
+
+it('closes nothing on a host that cannot ask the owner', async () => {
+  const f = await closeFixture()
+  delete f.contracts['ownerApprovals.acknowledge']
+  expect(await f.commitClose([])).toMatchObject({
+    ok: false,
+    code: 'owner_approval_unsupported',
+    message: expect.stringContaining('Nothing was closed.')
+  })
+  expect(f.submit).not.toHaveBeenCalled()
+
+  f.contracts['ownerApprovals.acknowledge'] = 1
+  f.broker.revoked = true
+  expect(await f.commitClose([])).toMatchObject({ ok: false, code: 'owner_unavailable' })
+  expect(f.record()).toMatchObject({ status: 'active', decisions: [] })
+})

@@ -151,6 +151,7 @@ export class WorkstreamClose {
       previewId: string
       removeMemberKeys: string[]
       allowActiveLeaseForce?: boolean
+      approved?: CloseInput['approved']
     }
   ): Promise<
     | { status: 'ready'; ws: WorkstreamRecord; members: ClosePreviewMemberAssessment[] }
@@ -174,6 +175,11 @@ export class WorkstreamClose {
         'preview_stale',
         'Workstream changed since close preview; generate a fresh preview.'
       )
+    }
+    const problem =
+      input.approved && this.approvalProblem(ws, preview.members, input.approved.request)
+    if (problem) {
+      return refused('approval_changed', problem)
     }
 
     const activeLease = this.db.getActiveLeaseForScope(ws.id, now)
