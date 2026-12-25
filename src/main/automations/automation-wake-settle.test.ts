@@ -232,8 +232,22 @@ describe('scheduled catch-up after a wake', () => {
     await awakeFor(TICK_MS)
     store.updateAutomation(automation.id, { enabled: true })
 
-    await awakeFor(TICK_MS)
-    await vi.waitFor(() => expect(statuses()).toEqual(['skipped_missed']))
+    await awakeFor(AUTOMATION_WAKE_SETTLE_MS + TICK_MS)
+    expect(statuses()).toEqual([])
+    expect(launch).not.toHaveBeenCalled()
+    service.stop()
+  })
+
+  it('waits for the next future run when resumed within grace of one missed while paused', async () => {
+    const { store, automation, launch, service, statuses } = await scheduledService()
+
+    store.updateAutomation(automation.id, { enabled: false })
+    await awakeFor(new Date('2026-11-09T15:00:00').getTime() - Date.now())
+    const resumed = store.updateAutomation(automation.id, { enabled: true })
+    expect(resumed.nextRunAt).toBe(new Date('2026-11-10T09:00:00').getTime())
+
+    await awakeFor(2 * TICK_MS)
+    expect(statuses()).toEqual([])
     expect(launch).not.toHaveBeenCalled()
     service.stop()
   })
@@ -338,6 +352,17 @@ describe('scheduled catch-up after a wake', () => {
 
     await holdZeroGraceOccurrence()
     store.updateAutomation(automation.id, { name: 'Renamed scan' })
+
+    await awakeFor(TICK_MS)
+    await vi.waitFor(() => expect(statuses()).toEqual(['dispatched']))
+    service.stop()
+  })
+
+  it('keeps a held occurrence when an automation that is already on is enabled again', async () => {
+    const { store, automation, service, statuses } = await scheduledService({ graceMinutes: 0 })
+
+    await holdZeroGraceOccurrence()
+    store.updateAutomation(automation.id, { enabled: true })
 
     await awakeFor(TICK_MS)
     await vi.waitFor(() => expect(statuses()).toEqual(['dispatched']))

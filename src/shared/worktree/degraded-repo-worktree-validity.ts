@@ -8,7 +8,10 @@ type WorktreeValidityCatalog = {
   repos: readonly Pick<Repo, 'id'>[]
   worktreesByRepo: Readonly<Record<string, readonly Pick<Worktree, 'id'>[]>>
   detectedWorktreesByRepo?: Readonly<
-    Record<string, Pick<DetectedWorktreeListResult, 'authoritative'> | undefined>
+    Record<
+      string,
+      Pick<DetectedWorktreeListResult, 'authoritative' | 'unmountedWorktreeIds'> | undefined
+    >
   >
 }
 
@@ -61,8 +64,18 @@ export function buildValidWorktreeIdsForSessionHydration(
       .map(([repoId]) => repoId)
   )
 
+  const unmountedWorktreeIds = new Set(
+    Object.values(detectedWorktreesByRepo).flatMap(
+      (detected) => detected?.unmountedWorktreeIds ?? []
+    )
+  )
+
   for (const worktreeId of persistedWorktreeIds) {
     if (validWorktreeIds.has(worktreeId) || parseWorkspaceKey(worktreeId)?.type === 'folder') {
+      continue
+    }
+    if (unmountedWorktreeIds.has(worktreeId)) {
+      validWorktreeIds.add(worktreeId)
       continue
     }
     const repoId = getRepoIdFromWorktreeId(worktreeId)

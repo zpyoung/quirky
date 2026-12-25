@@ -1,0 +1,47 @@
+name: Pi Durable bridge
+
+# Quirky's own chat code changes the grades in the decision document, so it reruns only the comparison.
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review, converted_to_draft]
+    paths:
+      - '.github/workflows/pi-durable-bridge.yml'
+      - 'docs/reference/pi-durable-decision.md'
+      - 'src/main/acp/**'
+      - 'src/main/native-chat/agent-session-journal/**'
+      - 'src/main/native-chat/agent-session-timeline/**'
+      - 'src/main/native-chat/agent-session-wire/**'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pi-durable-bridge-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  compare:
+    if: github.event_name != 'pull_request' || github.event.pull_request.draft != true
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      PROTOTYPE: config/scripts/pi-durable-prototype
+      RESULTS: ${{ github.workspace }}/pi-durable-results
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/install-node-dependencies
+      - name: Install the pinned prototype packages without their install scripts
+        run: npm ci --ignore-scripts --no-audit --no-fund --prefix "$PROTOTYPE"
+      - name: Compare ACP with a narrow adapter
+        run: >-
+          pnpm exec tsx --conditions=quirky-source "$PROTOTYPE/run-bridge-comparison.mjs"
+          --out "$RESULTS/bridge.json"
+      - uses: actions/upload-artifact@v7
+        if: ${{ !cancelled() }}
+        with:
+          name: pi-durable-bridge
+          path: pi-durable-results
+          retention-days: 30
