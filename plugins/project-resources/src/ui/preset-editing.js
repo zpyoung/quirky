@@ -1,11 +1,10 @@
 import { invoke } from '@quirky/plugin-sdk/panel'
+import { INVESTIGATOR } from '../investigation-agent'
 import { controlIn } from './panel-focus.js'
 import { MAX_ENTRIES, presetEditor } from './preset-editor.js'
 import { refusalMessage } from './refusal-messages.js'
 import { readRows } from './resource-pages.js'
 
-/** The only agent that has a mode for looking without changing anything. */
-const INVESTIGATOR = 'claude'
 const RESOURCE_GONE =
   'One of these resources was removed. Take it off the list, then save the preset again.'
 const REFUSALS = { limit_reached: 'A project or folder can have 50 presets.' }

@@ -1,7 +1,9 @@
 import { answer } from '../dataset/dataset-commands'
 import type { Actor } from '../evidence/evidence-records'
 import type { RecordedStore } from '../experiments/attempt-recording'
+import { storedVerdicts } from '../experiments/experiment-results'
 import type { EvaluationRecords } from '../records/evaluation-records'
+import { knownWithdrawal } from '../search/frontier-store'
 import { hasManualSearch } from '../search/manual-search'
 import { previewPlanned } from '../search/search-opening'
 import { describeSearch } from '../search/search-pages'
@@ -104,6 +106,17 @@ function searchSummary(store: RecordedStore, searchId: string | null) {
   return { searchId, state, drafts }
 }
 
+/** By verdict. A result can stop counting after it was brought back here, and the record keeps it. */
+function withdrawalsOf({ records, projectKey }: RecordedStore, { links }: Pick<Proposal, 'links'>) {
+  const verdicts = links.planDigests.flatMap((plan) => storedVerdicts(records, projectKey, plan))
+  return new Map(
+    verdicts.map(({ id, basis, candidate }) => [
+      id,
+      knownWithdrawal(records, projectKey, { basis, result: candidate })
+    ])
+  )
+}
+
 export async function readProposal(
   store: RecordedStore,
   proposalId: string,
@@ -119,6 +132,7 @@ export async function readProposal(
   }
   const { proposal, revision, digest, spend, work } = detail
   const { change, links, history, sources } = proposal
+  const withdrawals = withdrawalsOf(store, proposal)
   return {
     id: proposal.id,
     revision,
@@ -153,8 +167,9 @@ export async function readProposal(
     isEvidenceStale: !sources.some(({ state }) => state === 'current'),
     authorization: proposal.authorization,
     dismissal: proposal.dismissal,
-    verdicts: links.verdicts.map(({ outcome, offerBlockers }) => ({
+    verdicts: links.verdicts.map(({ id, outcome, offerBlockers }) => ({
       outcome,
+      withdrawal: withdrawals.get(id) ?? null,
       reasons: offerBlockers.map(({ code, subject }) => ({ code, subject }))
     })),
     spend,

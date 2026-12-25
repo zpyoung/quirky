@@ -26,12 +26,24 @@ export function wholeFileTarget(file: TurnChangesFile): TurnRevertTarget | null 
   return { kind: file.status === 'added' ? 'delete-created' : 'restore-path', path: file.path }
 }
 
+/** Undo records only the path of a file that has none of its changes left. */
+export function isHunkReverted(
+  path: string,
+  hunkId: string,
+  reverted: ReadonlySet<string>
+): boolean {
+  return reverted.has(path) || reverted.has(hunkId)
+}
+
 export function revertibleHunkIds(
+  path: string,
   patch: TurnFilePatch | undefined,
   reverted: ReadonlySet<string>
 ): string[] {
   return patch?.state === 'ready' && !patch.binary
-    ? patch.hunks.filter((hunk) => hunk.complete && !reverted.has(hunk.id)).map((hunk) => hunk.id)
+    ? patch.hunks
+        .filter((hunk) => hunk.complete && !isHunkReverted(path, hunk.id, reverted))
+        .map((hunk) => hunk.id)
     : []
 }
 
@@ -41,7 +53,7 @@ export function selectionTargets(
   reverted: ReadonlySet<string>
 ): TurnRevertTarget[] {
   return [...selection].flatMap(([path, ids]) => {
-    const hunkIds = ids.filter((id) => !reverted.has(id))
+    const hunkIds = ids.filter((id) => !isHunkReverted(path, id, reverted))
     return hunkIds.length > 0 ? [{ kind: 'hunks', path, hunkIds }] : []
   })
 }
@@ -70,7 +82,9 @@ export function selectAllState(
   reverted: ReadonlySet<string>
 ): SelectAllState {
   const modified = files.filter((file) => file.status === 'modified')
-  const ids = modified.flatMap((file) => revertibleHunkIds(patches.get(file.path), reverted))
+  const ids = modified.flatMap((file) =>
+    revertibleHunkIds(file.path, patches.get(file.path), reverted)
+  )
   const read = modified.every((file) => patches.get(file.path)?.state === 'ready')
   const selected = new Set([...selection.values()].flat())
   return {
@@ -102,7 +116,7 @@ export function revertedProgress(
     }
     uncountable ||= patch.binary || patch.truncated || patch.hunks.length === 0
     total += patch.hunks.length
-    done += patch.hunks.filter((hunk) => reverted.has(hunk.id)).length
+    done += patch.hunks.filter((hunk) => isHunkReverted(file.path, hunk.id, reverted)).length
   }
   return { reverted: done, total, everything: !uncountable && total > 0 && done === total }
 }

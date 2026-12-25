@@ -1,3 +1,4 @@
+import { INVESTIGATOR } from '../investigation-agent'
 import { button, element } from './panel-element.js'
 import { nameOf } from './resource-name.js'
 import { textOf } from './resource-row.js'
@@ -235,7 +236,7 @@ const placeChoice = ({ draft, options }, { t, change }) =>
 function agentChoice({ draft, options }, { t, change }) {
   const { target } = draft
   if (target === 'investigation') {
-    const claude = options.agents.find(({ id }) => id === 'claude') ?? { label: 'Claude' }
+    const claude = options.agents.find(({ id }) => id === INVESTIGATOR) ?? { label: 'Claude' }
     return picker(t('Agent'), 'agent', [{ id: '', text: claude.label }], '', () => {}, {
       disabled: ''
     })

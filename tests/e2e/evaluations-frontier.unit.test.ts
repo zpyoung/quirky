@@ -10,7 +10,17 @@ import {
   summarizeFrontier
 } from '../../plugins/evaluations/src/search/frontier-report'
 import {
+  fixtureArm,
+  fixtureCases,
+  freezeFixture,
+  runFixture,
+  scored
+} from '../../plugins/evaluations/src/experiments/experiment-fixtures'
+import { decideExperiment } from '../../plugins/evaluations/src/experiments/experiment-verdict'
+import { frontierRulesFrom } from '../../plugins/evaluations/src/search/frontier-publishing'
+import {
   frontierDigest,
+  frontierEntriesFrom,
   type FrontierEntry,
   type FrontierRecord,
   type FrontierRules
@@ -218,6 +228,61 @@ it('names the quality floor and every other reason why a candidate is out', asyn
   expect(cells('Fast').Result).toContain('Below your quality floor (recall at least 90%)')
   expect(cells('Early try').Result).toContain('Not enough evidence')
   expect(text()).toContain('Quality floors and limits' + 'recall at least 90%')
+})
+
+it('keeps the complete result of the current setup when a later experiment broke off early', async () => {
+  const minimumEvidence = { units: 20, unitsByKind: {}, maximumOmittedShare: 0.1 }
+  const settle = (experimentId: string, armId: string, measured: number, decidedAt: number) => {
+    const cases = fixtureCases(20)
+    const candidates = [fixtureArm(armId)]
+    const frozen = freezeFixture({ experimentId, cases, candidates, minimumEvidence })
+    const reached = new Set(cases.slice(0, measured).map(({ caseId }) => caseId))
+    const ledger = runFixture(frozen, (trial) => {
+      if (!reached.has(trial.caseId)) {
+        return {
+          status: 'infrastructure-failed',
+          failureReason: 'dependency_down',
+          measurements: {}
+        }
+      }
+      return trial.armId === 'leaky'
+        ? {
+            ...scored(1),
+            constraints: [{ id: 'permissions', status: 'failed', reason: null }]
+          }
+        : scored(trial.armId === 'baseline' ? 0 : 1)
+    })
+    const evaluator = { kind: 'plugin' as const, id: 'evaluator' }
+    const [verdict] = decideExperiment({ frozen, ledger, evaluator, decidedAt })
+    return { verdict, plan: frozen.plan }
+  }
+  const complete = settle('experiment-1', 'better', 20, 10)
+  const brokenOff = settle('experiment-2', 'leaky', 3, 20)
+  expect([complete, brokenOff].map(({ verdict }) => verdict.outcome)).toEqual([
+    'eligible',
+    'rejected'
+  ])
+
+  const current = complete.verdict.baseline.configurationDigest
+  const built = buildCohortFrontier({
+    rules: frontierRulesFrom(complete.plan, 1),
+    entries: [complete, brokenOff].flatMap(({ verdict }) => frontierEntriesFrom(verdict, null)),
+    baselineDigest: current,
+    events: [],
+    builtAt: 30
+  })
+  if (!built.ok) {
+    throw new Error('Expected a comparison')
+  }
+  await open(built.frontier)
+  await click('Bug fix · Risk: High')
+  await vi.waitFor(() => expect(text()).toContain('Conditions'))
+  expect(cells(current).Result).toContain('Beaten by')
+  expect(cells(complete.verdict.candidate.configurationDigest)).toMatchObject({
+    Result: expect.stringContaining('Best trade-off'),
+    'Independent issues': '20'
+  })
+  expect(cells(brokenOff.verdict.candidate.configurationDigest)['Independent issues']).toBe('3')
 })
 
 it('keeps a withdrawn candidate in its place, struck through with the reason', async () => {

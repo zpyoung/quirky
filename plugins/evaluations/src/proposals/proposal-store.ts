@@ -9,8 +9,10 @@ import {
 } from '../evidence/evidence-records'
 import type { EvaluationRecords, Send, StateKey } from '../records/evaluation-records'
 import { proposalSchema, proposalStatusSchema, type Proposal } from './proposal-record'
-import { catalogEntries, putCatalogEntry, type RecordCatalog } from './record-catalog'
+import type { EvaluationsDb } from '../store/evaluations-db'
+import { catalogEntries, catalogKey, putCatalogEntry, type RecordCatalog } from './record-catalog'
 
+const PROPOSAL = 'proposal'
 const EVENT_DOCUMENT = 'proposal-event'
 const RECEIPT_DOCUMENT = 'proposal-receipt'
 
@@ -34,7 +36,7 @@ export type StoredProposal = {
 }
 
 export function proposalKey(projectKey: string, proposalId: string): StateKey {
-  return { projectKey, kind: 'proposal', stateId: proposalId }
+  return { projectKey, kind: PROPOSAL, stateId: proposalId }
 }
 
 export function loadProposal(records: EvaluationRecords, key: StateKey): StoredProposal | null {
@@ -112,6 +114,31 @@ export function changeProposal<T>(
     }
     return result
   })
+}
+
+/** For when a list or some of what it names is gone. Call it in a transaction. */
+export function relistProposals({ db }: Pick<EvaluationsDb, 'db'>, records: EvaluationRecords) {
+  const { kind, stateId } = catalogKey('', proposalCatalog.name)
+  const projects = db
+    .prepare(
+      `SELECT DISTINCT project_key FROM evaluation_states
+       WHERE kind = ? OR (kind = ? AND state_id = ?)`
+    )
+    .all(PROPOSAL, kind, stateId)
+  for (const row of projects) {
+    const { project_key: projectKey } = z.object({ project_key: z.string() }).parse(row)
+    const proposals = [
+      ...records.openStates(projectKey, PROPOSAL),
+      ...records.closedStates(projectKey, PROPOSAL)
+    ].flatMap((key) => loadProposal(records, key) ?? [])
+    records.removeState(catalogKey(projectKey, proposalCatalog.name))
+    for (const { proposal, updatedAt } of proposals.toSorted(
+      (left, right) => left.proposal.createdAt - right.proposal.createdAt
+    )) {
+      const { id, identity, status } = proposal
+      putCatalogEntry(records, projectKey, proposalCatalog, { id, identity, status }, updatedAt)
+    }
+  }
 }
 
 type HistoryEntry = Proposal['history'][number]

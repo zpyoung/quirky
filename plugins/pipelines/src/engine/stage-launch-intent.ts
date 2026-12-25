@@ -133,6 +133,17 @@ export function unresolvedStageLaunch(
   return readableLaunch(row)
 }
 
+/** The stage's newest answered launch, if it was refused. One that started since outdates a refusal. */
+export function lastRefusedLaunch(
+  runs: PipelineRunStore,
+  run: PipelineRunRecord,
+  stageId: string
+): StoredEffect | null {
+  const key = { runId: run.runId, stageId }
+  const last = runs.findStageEffect(run.projectKey, STAGE_LAUNCH, key, ['failed', 'succeeded'])
+  return last?.status === 'failed' ? last : null
+}
+
 /** What a given-up start asked for, while that can still be asked again and has no answer. */
 export function givenUpIntent(
   runs: PipelineRunStore,

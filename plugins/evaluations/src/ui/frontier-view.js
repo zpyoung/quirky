@@ -1,23 +1,10 @@
 import { button } from './datasets-view.js'
 import { el, facts, table } from './element.js'
-import { conditionText } from './experiment-view.js'
+import { amountText, conditionText, heading } from './experiment-view.js'
 import { pageButtons } from './reviewer-results-view.js'
 
 const known = ({ t, has }, key, fallback) => (has(key) ? t(key) : fallback)
 const measureName = (context, id) => known(context, `experiments.metric.${id}`, id)
-const heading = (text) => el('h1', { tabindex: -1, 'data-focus': 'heading' }, text)
-
-function amount({ values, language }, { unit }, value) {
-  if (unit === 'usd-micros') {
-    return values.total({ totals: [{ currency: 'USD', micros: value }] })
-  }
-  if (unit === 'ms') {
-    return values.duration(value)
-  }
-  const number = (options) =>
-    new Intl.NumberFormat(language, { maximumFractionDigits: 1, ...options }).format(value)
-  return unit === 'share' ? number({ style: 'percent' }) : `${number({})} ${unit}`
-}
 
 /** Always with how sure it is. A value that nobody measured is unknown, never zero. */
 function measured(context, metric, measurement) {
@@ -26,7 +13,7 @@ function measured(context, metric, measurement) {
     return t('unknown')
   }
   const { value, low, high } = measurement
-  const show = (number) => amount(context, metric, number)
+  const show = (number) => amountText(context, metric.unit, number)
   if (low === null && high === null) {
     return t('tradeoffs.noRange', { value: show(value) })
   }
@@ -44,7 +31,7 @@ function limitText(context, metric) {
   const key = metric.direction === 'maximize' ? 'tradeoffs.atLeast' : 'tradeoffs.atMost'
   return context.t(key, {
     metric: measureName(context, metric.id),
-    value: amount(context, metric, metric.limit)
+    value: amountText(context, metric.unit, metric.limit)
   })
 }
 
@@ -296,7 +283,7 @@ function conditionsSection(context, data) {
         tolerances
           .map(
             (metric) =>
-              `${measureName(context, metric.id)}: ${amount(context, metric, metric.tolerance)}`
+              `${measureName(context, metric.id)}: ${amountText(context, metric.unit, metric.tolerance)}`
           )
           .join(' · ') || t('none')
       ],

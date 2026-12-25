@@ -115,7 +115,6 @@ export class PluginWorkflows {
     if (this.active.has(plugin.pluginKey)) {
       throw new Error('busy')
     }
-    await this.liveResources.views.forget(plugin.pluginKey)
     if (plugin.projectId) {
       const identity = workflowIdentity(plugin, plugin.projectId, 'purge')
       try {

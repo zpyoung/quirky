@@ -49,7 +49,7 @@ export function checkpointSources(
   return {
     pullRequest: async ({ key, repoId, branch }) => {
       const identity = /^(github|gitlab):(.+)#(\d+)$/.exec(key)
-      if (!repoId || !branch || !identity?.[2]) {
+      if (!repoId || !identity?.[2]) {
         return { state: 'not-collected' }
       }
       try {
@@ -57,7 +57,8 @@ export function checkpointSources(
           projectKey,
           repoId,
           kind: 'review',
-          branch,
+          // Pipelines names a pull request without its branch. The host finds a known one by number.
+          branch: branch ?? 'HEAD',
           headCommit: null,
           known: {
             provider: identity[1] === 'gitlab' ? 'gitlab' : 'github',

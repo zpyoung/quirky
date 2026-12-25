@@ -6,6 +6,7 @@ import type { MeanInterval, ValueBounds } from '../evidence/mean-interval'
 import {
   averageRange,
   exactRange,
+  familyUnits,
   subtractRanges,
   sumOrNull,
   UNKNOWN_RANGE,
@@ -238,13 +239,6 @@ function spreadWithinCases(deltas: readonly (readonly number[])[]): number | nul
   })
   const freedom = repeated.reduce((sum, values) => sum + values.length - 1, 0)
   return Math.sqrt(squares.reduce((sum, value) => sum + value, 0) / freedom)
-}
-
-/** One value per issue family, so repeats and sibling cases add precision but no independence. */
-function familyUnits(entries: readonly { familyId: string; range: UnitRange }[]): UnitRange[] {
-  return [...Map.groupBy(entries, ({ familyId }) => familyId).values()].map((family) =>
-    averageRange(family.map(({ range }) => range))
-  )
 }
 
 /** What the plan guarantees, unless a value already proved it wrong. */

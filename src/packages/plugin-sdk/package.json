@@ -21,6 +21,7 @@
       "quirky-source": "./harness-bridge.js",
       "default": "./harness-bridge.js"
     },
+    "./agent-usage": "./agent-usage.js",
     "./attempt-history": "./attempt-history.js",
     "./attempt-history-fixtures": "./attempt-history-fixtures.js",
     "./budget-reservations": "./budget-reservations.js",
