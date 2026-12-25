@@ -75,6 +75,10 @@ async function pass(
   const { datasets, records, projectKey } = store
   await datasets.workspaces.closeEndedAttempts()
   await removeUnfinished(store, experimentId)
+  // A crash could leave it half made, and only an experiment that is still open gets another pass.
+  if (openFolders(store, experimentId).some(({ phase }) => phase === 'opening')) {
+    return
+  }
   const approved = attemptPlan(store, experimentId)
   if (!approved) {
     return
@@ -98,7 +102,7 @@ async function pass(
   )
   if (ledger.phase === 'running') {
     const folders = openFolders(store, experimentId)
-    const isAtWork = folders.some(({ path, phase }) => path !== null || phase === 'opening')
+    const isAtWork = folders.some(({ path }) => path !== null)
     if (isAtWork || (missing.length > 0 && !value.scoresWhatIsThere)) {
       return
     }
