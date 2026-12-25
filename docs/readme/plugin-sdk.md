@@ -1492,8 +1492,8 @@ secrets in one. The host replaces those it recognizes with `[redacted-path]` or 
 and lines over 4,096 characters with `[redacted-long-line]`, but it can't recognize all of them.
 
 A command that a paired device runs reads only `paired` versions too, and `open` and `subscribe` answer
-`unsupported_version` without one. The worker gets those fields as the provider wrote them, so pass the
-answer through `forPairedDevice`.
+`unsupported_version` without one. The host makes the same replacements in the frames it gives the worker.
+Pass the rest of the answer through `forPairedDevice`.
 
 The device names the reader plugin whose `liveResourceReads` it uses. Before each frame the host
 checks both plugins' access, that the device is still paired with the same credential, and that the
