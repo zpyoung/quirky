@@ -58,7 +58,9 @@ it('stops what the lead waits for before it says that nothing works for it', asy
   expect(rig.cards()).toMatchObject([{ state: 'incomplete', failure: { reason: 'stopped' } }])
 })
 
-it('counts the consults the request used for the chat that goes on with it', async () => {
-  await createLeadReplacement(service).carryBudget(LEAD, { sessionId: 'next', messageId: 'first' })
+it('counts the consults the request used for the chat that goes on with it, however often it is tried', async () => {
+  const { carryBudget } = createLeadReplacement(service)
+  await carryBudget(LEAD, { sessionId: 'next', messageId: 'first' })
+  await carryBudget(LEAD, { sessionId: 'next', messageId: 'first' })
   expect(service.engine.budget.used('next', agentJournalSubmissionKey('first'))).toBe(1)
 })

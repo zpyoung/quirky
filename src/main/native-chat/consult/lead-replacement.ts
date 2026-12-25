@@ -50,6 +50,8 @@ export function createLeadReplacement({
     carryBudget: async (leadSessionId, { sessionId, messageId }) => {
       const { items } = (await engine.writer.journal(leadSessionId)).snapshot()
       const used = engine.budget.used(leadSessionId, newestOwnerMessageId(items))
+      // a chat that could not be made is made again under the same ids
+      engine.budget.forget(sessionId)
       engine.budget.forceCharge(sessionId, agentJournalSubmissionKey(messageId), used)
     }
   }

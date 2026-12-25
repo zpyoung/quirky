@@ -14,6 +14,7 @@ import {
   type AgentJournalPlainStatusItem
 } from '../../../shared/agent-session-journal-types'
 import type { AgentSessionRecord } from '../../../shared/agent-session-record'
+import { CHECK_CORRECTION_CONTRACT } from '../../../shared/harness-bridge/harness-module-contracts'
 import type { AgentSessionFreshStartParams } from '../../../shared/rpc-contract/structured-agent-session-fresh-start-params'
 import { createStructuredAgentSessionOperationId } from '../../../shared/structured-agent-session-mutation'
 import { isAvatarSession } from '../../avatar/avatar-launch-binding'
@@ -101,6 +102,18 @@ export function createHostFreshStarts({
       record.peerOf === undefined &&
       !isAvatarSession(record.sessionId) &&
       hasOpenDispatch?.(record) !== true
+    )
+  }
+
+  /** Whether the module that sends corrections would run in the new chat. */
+  const sendsCorrections = (sessionId: string): boolean => {
+    const { adapter } = deps()
+    const provider = recordOf(sessionId)?.provider
+    const standing = adapter.contextStanding?.(sessionId, provider, CHECK_CORRECTION_CONTRACT.id)
+    return (
+      standing?.state === 'on' ||
+      standing?.state === 'waiting' ||
+      (standing?.state === 'off' && standing.reason === 'not-running')
     )
   }
 
@@ -505,7 +518,7 @@ export function createHostFreshStarts({
             ...material.left,
             ...(suggested > 0 ? [{ kind: 'suggested-pins' as const, count: suggested }] : [])
           ],
-          ...(evidence.items.length > 0
+          ...(evidence.items.length > 0 && sendsCorrections(sessionId)
             ? {
                 corrections: {
                   remaining: checkPlan.correctionsLeft(approval.spent),

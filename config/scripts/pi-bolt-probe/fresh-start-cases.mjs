@@ -132,6 +132,8 @@ const poisoned = {
       (await chat.record(OLD)).pid
     ]
     const shown = await preview(chat)
+    // none are sent: that module is off
+    assert.equal(shown.corrections, undefined)
     const kinds = Object.groupBy(shown.kept, ({ kind }) => kind)
     assert.equal(kinds.goal[0].text, 'Imports survive a flaky network.')
     assert.equal(kinds.pin[0].text, 'Never retry a write.')
