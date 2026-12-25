@@ -15,6 +15,8 @@ import type {
   AgentJournalTurnLifecycle
 } from '../../../shared/agent-session-journal-types'
 import type { AgentSessionTurnCompletionEvent } from '../../../shared/agent-session-turn-completion-wire'
+import { DISPATCH_REJECTED_CANCELLED } from '../../../shared/structured-agent-session-dispatch-rejection'
+import type { QueuedMessageState } from '../agent-session-journal/queued-message-table'
 import { runPeerTurn, type PeerTurnHost } from './peer-turn-runner'
 import { peerUsage } from './peer-turn-usage'
 
@@ -37,6 +39,7 @@ function fakeHost(options: { refuse?: boolean; busy?: boolean } = {}) {
   const journalListeners = new Set<() => void>()
   const completionListeners = new Set<(event: AgentSessionTurnCompletionEvent) => void>()
   const cancelled: string[] = []
+  let cardState: QueuedMessageState | null = options.busy ? 'waiting' : null
   const publish = (): void => journalListeners.forEach((listener) => listener())
   const host: PeerTurnHost = {
     sendTurn: async () =>
@@ -67,6 +70,13 @@ function fakeHost(options: { refuse?: boolean; busy?: boolean } = {}) {
     }),
     cancelTurn: async (_sessionId, turnId) => {
       cancelled.push(turnId)
+    },
+    queuedCardState: async () => cardState,
+    withdrawQueuedCard: async () => {
+      if (cardState === 'waiting' || cardState === 'returned') {
+        cardState = 'withdrawn'
+        publish()
+      }
     },
     fence: () => 1
   }
@@ -121,6 +131,33 @@ function fakeHost(options: { refuse?: boolean; busy?: boolean } = {}) {
           resolvedAt: 0
         }
       ]
+      publish()
+    },
+    /** The queue's hand-off of the card: a submission under its own id, linked to the card. */
+    handOff: (
+      clientMessageId: string,
+      state: QueuedMessageState,
+      reason: string | null = null
+    ): void => {
+      cardState = state
+      submissions = [
+        ...submissions.filter((submission) => submission.clientMessageId !== clientMessageId),
+        {
+          clientMessageId,
+          queuedMessageId: MESSAGE_ID,
+          fence: 1,
+          payloadFingerprint: '',
+          dispatchState: state === 'dispatched' ? 'pending' : 'rejected',
+          providerItemId: null,
+          reason,
+          submittedAt: 0,
+          resolvedAt: state === 'dispatched' ? null : 0
+        }
+      ]
+      publish()
+    },
+    deleteCard: (): void => {
+      cardState = 'withdrawn'
       publish()
     },
     complete: (outcome: AgentSessionTurnCompletionEvent & { type: 'completion' }): void =>
@@ -489,13 +526,74 @@ describe('runPeerTurn', () => {
   describe('queued delivery, as a debate lead turn uses', () => {
     it('follows a send queued behind the active turn to its reply', async () => {
       const rig = fakeHost({ busy: true })
-      const result = run(rig.host, { delivery: 'queue' })
+      const result = run(rig.host, { delivery: 'queue', timeoutMs: undefined })
       await settle()
-      rig.turn({})
+      rig.handOff('hand-off-1', 'dispatched')
+      const userItemId = agentJournalSubmissionKey('hand-off-1')
+      rig.turn({ userItemId })
       rig.reply('my position')
-      rig.turn({ state: 'completed', outcome: 'success' })
+      rig.turn({ userItemId, state: 'completed', outcome: 'success' })
 
       await expect(result).resolves.toMatchObject({ state: 'replied', reply: 'my position' })
+    })
+
+    it('follows the card to its next send when a Stop took the first one back', async () => {
+      const rig = fakeHost({ busy: true })
+      const result = run(rig.host, { delivery: 'queue', timeoutMs: undefined })
+      await settle()
+      rig.handOff('hand-off-1', 'dispatched')
+      await settle()
+      rig.handOff('hand-off-1', 'waiting', DISPATCH_REJECTED_CANCELLED)
+      await settle()
+      rig.handOff('hand-off-2', 'dispatched')
+      const userItemId = agentJournalSubmissionKey('hand-off-2')
+      rig.turn({ userItemId })
+      rig.reply('sent again')
+      rig.turn({ userItemId, state: 'completed', outcome: 'success' })
+
+      await expect(result).resolves.toMatchObject({ state: 'replied', reply: 'sent again' })
+    })
+
+    it('ends with the refusal when the lead refuses the card', async () => {
+      const rig = fakeHost({ busy: true })
+      const result = run(rig.host, { delivery: 'queue', timeoutMs: undefined })
+      await settle()
+      rig.handOff('hand-off-1', 'returned', 'Claude Code is signed out.')
+
+      await expect(result).resolves.toMatchObject({
+        state: 'failed',
+        failure: { detail: 'Claude Code is signed out.' }
+      })
+    })
+
+    it('ends when the owner deletes the queued card', async () => {
+      const rig = fakeHost({ busy: true })
+      const result = run(rig.host, { delivery: 'queue', timeoutMs: undefined })
+      await settle()
+      rig.deleteCard()
+
+      await expect(result).resolves.toMatchObject({
+        state: 'failed',
+        failure: { reason: 'stopped' }
+      })
+    })
+
+    it('takes an unsent card off the queue when stopped', async () => {
+      const rig = fakeHost({ busy: true })
+      const stop = new AbortController()
+      const result = run(rig.host, {
+        delivery: 'queue',
+        timeoutMs: undefined,
+        stop: stop.signal
+      })
+      await settle()
+      stop.abort()
+
+      await expect(result).resolves.toMatchObject({
+        state: 'failed',
+        failure: { reason: 'stopped' }
+      })
+      await expect(rig.host.queuedCardState(SESSION, MESSAGE_ID)).resolves.toBe('withdrawn')
     })
 
     it('still refuses a busy session for a brief sent now', async () => {

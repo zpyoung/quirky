@@ -209,6 +209,41 @@ describe('mobile structured queued messages', () => {
     })
   })
 
+  it('keeps a next-message agent through a refused send, then uses it for one queued message', async () => {
+    let attempts = 0
+    host.reply({
+      [SEND]: (params) => {
+        if (++attempts === 1) {
+          return rpcOk({
+            ok: false,
+            refusal: { code: 'agent_session_operation_invalid', message: 'Not taken.' }
+          })
+        }
+        const id = String(fieldsOf(fieldsOf(params).envelope).clientOperationId)
+        return mutationOk({
+          clientMessageId: id,
+          queued: { messageId: id, position: 1, state: 'waiting' }
+        })
+      }
+    })
+    const hook = await mountSession(
+      { ...CAPABLE, queuedAgent: true },
+      snapshotEvent({ runningTurn: true })
+    )
+    act(() => hook.current.pickMessageAgent('codex'))
+    for (const outcome of ['rejected', 'queued', 'queued']) {
+      await act(async () => {
+        expect(await hook.current.sendWithOutcome('for the next agent')).toBe(outcome)
+      })
+    }
+    expect([0, 1, 2].map((index) => host.request(SEND, index).params.queuedAgent)).toEqual([
+      'codex',
+      'codex',
+      undefined
+    ])
+    expect(hook.current.messageAgent).toBeNull()
+  })
+
   it('an ack-lost queued send never absorbs the next identical message', async () => {
     loseFirstAck((id) =>
       mutationOk({ clientMessageId: id, queued: { messageId: id, position: 1, state: 'waiting' } })

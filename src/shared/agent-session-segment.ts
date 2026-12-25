@@ -50,7 +50,7 @@ export type AgentSessionDormantSegment = {
   launchArgs?: string[]
   /** The record's fence when this segment went dormant. */
   endedAtFence: number
-  /** The last journal item this segment made; null when it made none. */
+  /** The last journal item this segment's agent knows of; null when it knows of none. */
   endedAfterItemId: string | null
 }
 

@@ -438,8 +438,10 @@ export class ConsultEngine {
     owner.delivered = true
     consult.reported = true
     consult.handedAt = this.ports.now()
+    const operationId = mintAgentSessionOperationId(this.ports.now())
     queueOwnerConsultDelivery(consult.leadSessionId, {
       consultId: consult.consultId,
+      messageId: operationId,
       ownerText: owner.text,
       replies: repliesText(consult, this.ports.now)
     })
@@ -454,7 +456,7 @@ export class ConsultEngine {
             blocks: [{ type: 'text', text: owner.text }, ...owner.images]
           },
           delivery: 'queue',
-          operationId: mintAgentSessionOperationId(this.ports.now()),
+          operationId,
           expectedRuntimeFence: this.ports.fence(consult.leadSessionId)
         }
       })

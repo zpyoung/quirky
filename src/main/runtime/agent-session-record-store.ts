@@ -464,7 +464,7 @@ export class AgentSessionRecordStore {
 export type AgentSessionSegmentSwitchPlan = {
   /** Names the outgoing segment when the chat has never switched before. */
   outgoingSegmentId: string
-  /** The last journal item the outgoing segment made. */
+  /** The last journal item the outgoing segment's agent knows of; null when it knows of none. */
   endedAfterItemId: string | null
   /** Drops the outgoing segment instead of keeping it, to undo a switch whose target never ran. */
   discardOutgoing?: true

@@ -13,7 +13,7 @@ import type { BotStore } from './bot-store'
  * Pauses an item at its turn or wake cap and raises it to the avatar; nothing resumes it on its
  * own.
  */
-export async function capBotItem(
+async function capBotItem(
   deps: Pick<BotRuntimeDeps, 'store' | 'avatar'>,
   bot: BotDefinition,
   item: BotItem,
@@ -41,6 +41,41 @@ export async function capBotItem(
     options: ['Resume', 'Cancel'],
     reason: 'cap'
   })
+}
+
+/** Your answers to a capped item's other questions, which no chat has seen since it paused. */
+export function answersHeldByCap(store: BotStore, item: BotItem | null): string[] {
+  if (item === null || item.cappedAt === null) {
+    return []
+  }
+  const activity = store.listActivity(item.id)
+  return activity
+    .slice(activity.findLastIndex(({ kind }) => kind === 'capped') + 1)
+    .flatMap(({ kind, text }) => (kind === 'answered' ? [text] : []))
+}
+
+/**
+ * Whether an item's cap stops a trigger, pausing the item when a rewake finds it at the wake cap.
+ * A closed item no longer limits its chat, even if it closed while capped.
+ */
+export async function botItemCapStops(
+  deps: Pick<BotRuntimeDeps, 'store' | 'avatar'>,
+  bot: BotDefinition,
+  item: BotItem,
+  rewake: boolean,
+  now: () => number
+): Promise<boolean> {
+  if (!BOT_OPEN_ITEM_STATUSES.includes(item.status)) {
+    return false
+  }
+  if (item.cappedAt !== null) {
+    return true
+  }
+  if (!rewake || item.rewakes < BOT_ITEM_REWAKE_CAP) {
+    return false
+  }
+  await capBotItem(deps, bot, item, 'rewakes', now)
+  return true
 }
 
 /**
@@ -90,6 +125,18 @@ export function resumeBotItem(store: BotStore, itemId: string, now: () => number
   store.saveItem(resumed)
   store.addActivity(item.id, 'status', 'Resumed with fresh limits')
   return resumed
+}
+
+/** What a bot is told when its item resumes, with any answers its cap held back. */
+export function resumedItemText(item: BotItem, heldAnswers: readonly string[]): string {
+  const resumed = `[Quirky: your owner resumed item ${item.id} (#${item.number}) with fresh limits. Carry on.]`
+  return heldAnswers.length === 0
+    ? resumed
+    : [
+        resumed,
+        '[Quirky: while it was paused, your owner answered your questions on it.]',
+        ...heldAnswers
+      ].join('\n')
 }
 
 /**

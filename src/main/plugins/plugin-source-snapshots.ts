@@ -28,7 +28,6 @@ import {
   type ProjectGrantsSource,
   type ProjectIdentities
 } from './plugin-project-scopes'
-import type { ResolvedSnapshotWorkspace } from './plugin-snapshot-workspace'
 import {
   captureSource,
   sourceRootIdentity,
@@ -46,6 +45,13 @@ export type SourceSnapshotMethod =
   | 'sourceSnapshots.list'
   | 'sourceSnapshots.read'
   | 'sourceSnapshots.close'
+
+// Declared here, not beside its resolver, so the CLI typecheck graph never reaches the store.
+export type ResolvedSnapshotWorkspace = {
+  kind: 'git' | 'folder'
+  path: string
+  remote: boolean
+} | null
 
 export type SourceSnapshotsPort = {
   resolveWorkspace: (workspaceId: string) => Promise<ResolvedSnapshotWorkspace>

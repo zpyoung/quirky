@@ -9,7 +9,6 @@ const mocks = vi.hoisted(() => ({
   closeStructuredAgentSession: vi.fn(),
   closeTerminalTab: vi.fn(),
   closeUnifiedTab: vi.fn(),
-  clearNativeChatLaunchDraft: vi.fn(),
   setActiveWorktree: vi.fn(),
   toastError: vi.fn()
 }))
@@ -21,7 +20,6 @@ const store = vi.hoisted(() => ({
   closeBrowserTab: mocks.closeBrowserTab,
   closeFile: mocks.closeFile,
   closeUnifiedTab: mocks.closeUnifiedTab,
-  clearNativeChatLaunchDraft: mocks.clearNativeChatLaunchDraft,
   openFiles: [],
   reconcileWorktreeTabModel: vi.fn(() => ({ renderableTabCount: 1 })),
   setActiveWorktree: mocks.setActiveWorktree,

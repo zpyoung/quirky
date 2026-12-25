@@ -501,6 +501,52 @@ describe('Heimdall settled worker release', () => {
     await world.service.stopForShutdown()
   })
 
+  it.each(['exited without a report', 'reported failure'] as const)(
+    'settles and resolves both parallel workers that %s before one tick',
+    async (ending) => {
+      let watcherId = ''
+      const world = await releaseWorld({
+        mailbox: () =>
+          ending === 'reported failure'
+            ? ['dispatch-1', 'dispatch-2'].map((dispatchId) => ({
+                ...workerDone(watcherId, { includeSource: false }),
+                eventId: `orchestration-mail:${dispatchId}-failed`,
+                payload: { type: 'worker_done', payload: { dispatchId, outcome: 'failed' } }
+              }))
+            : [],
+        dispatchObservation: () => ({ status: 'exited' })
+      })
+      watcherId = world.watcherId
+      appendRunningDispatch(
+        (entry) => world.ledgerStore.append(entry),
+        watcherId,
+        'attempt-2',
+        'dispatch-2'
+      )
+
+      await world.service.reconcileForTesting(watcherId)
+
+      const ledger = world.service.ledger(watcherId)
+      expect(getLatestAttempts(ledger)).toEqual([
+        expect.objectContaining({
+          dispatchId: 'dispatch-1',
+          state: 'settled',
+          effect: 'indeterminate'
+        }),
+        expect.objectContaining({
+          dispatchId: 'dispatch-2',
+          state: 'settled',
+          effect: 'indeterminate'
+        })
+      ])
+      expect(ledger.entries.filter((entry) => entry.kind === 'attempt-resolved')).toEqual([
+        expect.objectContaining({ attemptId: 'attempt-1', effect: 'not-landed' }),
+        expect.objectContaining({ attemptId: 'attempt-2', effect: 'not-landed' })
+      ])
+      await world.service.stopForShutdown()
+    }
+  )
+
   it('releases an already-settled exited dispatch during recovery', async () => {
     const world = await releaseWorld({ mailbox: () => [] })
     const running = world.service

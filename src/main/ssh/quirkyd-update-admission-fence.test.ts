@@ -131,6 +131,7 @@ describe("an update's terminal admission fence", () => {
   it.each([
     [LIVE, false, 'quirkyd_update_terminals_running'],
     [{ ...LIVE, inProcessSessions: 1 }, true, 'quirkyd_update_ends_in_process_terminals'],
+    [{ ...IDLE, workingChats: 1 }, true, 'quirkyd_update_chats_working'],
     [UNREAD, true, 'quirkyd_update_daemon_protocol_unverifiable'],
     [new Error('tunnel closed'), false, 'quirkyd_update_terminal_census_unavailable']
   ])(
