@@ -1571,7 +1571,9 @@ Keep one record per `id` and replace it when its `revision` differs. Late usage,
 checkpoint and a restored backup all show up that way, and reading twice counts nothing twice.
 
 - Run one sync at a time per project.
-- Delete a stored loop only when it is missing from a list you read from start to end.
+- Delete a stored loop only when it is missing from a list you read from start to end. It can come
+  back with the same `id`, for example once its repository is in one project again, so keep what a
+  person added to it.
 - Never treat a failed call as an empty list. `cursor_expired` means start the list again.
 - Keep the old record on `loop_unreadable`: the loop is there, but this host can't read it.
 - `project_unavailable`, `loop_history_unavailable` and `unsupported_contract` say nothing about
@@ -1582,9 +1584,13 @@ delivered, and `stopped` is neither a success nor a failure. A loop isn't listed
 or its repository is in several projects, or while its worktree is assigned to another project. After
 a worktree is removed, its loops count for its repository's project.
 
-A person can pick the result an Improve loop builds on when its results trade one number for
-another. The record doesn't say that they did, so don't read a restore or a change of course as the
-loop's own choice.
+When an Improve loop's results trade one number for another, someone can choose between them.
+`interventions.resultChosen` names the choice that stands now. It is null for one that was taken back.
+
+With a handoff policy, `policy.sessionPolicy` decides nothing. Each attempt's `sessionPolicy` says
+whether it got a new session, and is null when the host no longer knows. `policy.advice` says whether
+progress advice was followed, not what it said. `limits` names every limit that was set and never its
+size, and all spending counts in the one `total`, whatever limit it counts against.
 
 ### Generic workspaces, sessions, execution leases and owner approvals
 

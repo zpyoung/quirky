@@ -76,6 +76,9 @@ const GRANT_FACTS = `SELECT by_kind AS by, COUNT(*) AS count FROM loop_budget_ev
     AND json_extract(grant_json, '$.kind') IS NOT 'accept-unmeasured'
   GROUP BY by_kind ORDER BY by_kind`
 
+const CHOICE_FACTS = `SELECT checkpoint_seq AS checkpoint, by_kind AS by
+  FROM loop_checkpoint_choices WHERE loop_id = ?1`
+
 const HANDOFF_FACTS = `SELECT n, attempt,
   json_extract(manifest_json, '$.policy.effective') AS effective FROM handoffs
   WHERE loop_id = ?1 ORDER BY n DESC, attempt DESC LIMIT ${LOOP_ATTEMPTS_SENT}`
@@ -117,6 +120,7 @@ const FactsSchema = z.object({
     })
   ),
   grants: z.array(z.object({ by: z.string(), count })),
+  choice: z.object({ checkpoint: count, by: z.string() }).optional(),
   handoffs: z.array(z.object({ n: count, attempt: count, effective: z.string() })),
   totals: z.object({
     decisions: count,
@@ -141,6 +145,7 @@ function readFacts(db: Database.Database, loopId: string) {
     restores: all(RESTORE_FACTS),
     questions: all(QUESTION_FACTS),
     grants: all(GRANT_FACTS),
+    choice: one(CHOICE_FACTS),
     handoffs: all(HANDOFF_FACTS),
     totals: one(TOTAL_FACTS)
   }

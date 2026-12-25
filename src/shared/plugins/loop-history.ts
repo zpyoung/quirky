@@ -205,7 +205,9 @@ export const record = z.strictObject({
   }),
   interventions: z.strictObject({
     steerNotes: count,
-    limitsLoosened: z.strictObject({ personClient: count, other: count }).nullable()
+    limitsLoosened: z.strictObject({ personClient: count, other: count }).nullable(),
+    /** Only the choice that stands now. Nobody keeps one that was replaced or taken back. */
+    resultChosen: z.strictObject({ checkpoint: count, personClient: z.boolean() }).nullable()
   }),
   attempts: z.array(attempt).max(LOOP_ATTEMPTS_SENT),
   decisions: z.array(decision).max(LOOP_DECISIONS_SENT),

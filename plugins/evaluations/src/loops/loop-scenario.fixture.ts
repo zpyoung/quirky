@@ -61,7 +61,7 @@ export function hostLoop(id: string, changes: Record<string, unknown> = {}) {
       activeMs: HOUR,
       waitingMs: null
     },
-    interventions: { steerNotes: 0, limitsLoosened: null },
+    interventions: { steerNotes: 0, limitsLoosened: null, resultChosen: null },
     attempts: ['advanced', 'advanced', 'crashed'].map(attempt),
     decisions: [],
     checkpoints: [],
@@ -144,6 +144,7 @@ export function judgedLoop(
     revision: REVISION,
     readAt: LOOP_START + HOUR,
     isUnreadable: false,
+    isGone: false,
     links: [],
     link: null,
     issueId: 'SHOP-1',

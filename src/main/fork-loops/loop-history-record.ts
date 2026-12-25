@@ -42,6 +42,7 @@ export type LoopFacts = {
     restoreState: string | null
   }[]
   grants: { by: string; count: number }[]
+  choice?: { checkpoint: number; by: string }
   /** How each worker of a loop with a handoff policy started, newest first. */
   handoffs: { n: number; attempt: number; effective: string }[]
   totals: {
@@ -308,6 +309,12 @@ function limitsLoosened({ grants }: LoopFacts): { personClient: number; other: n
   return { personClient: sum(byPerson), other: sum(grants) - sum(byPerson) }
 }
 
+function resultChosen({ choice }: LoopFacts): LoopRecord['interventions']['resultChosen'] {
+  return choice
+    ? { checkpoint: choice.checkpoint, personClient: PERSON_CLIENTS.includes(choice.by) }
+    : null
+}
+
 /** Builds the published record. It copies numbers, known codes and digests, and no other text. */
 export function loopRecordOf(source: LoopHistorySource): LoopRecord {
   const { id, revision, loop, facts, attempts, decisions } = source
@@ -335,7 +342,8 @@ export function loopRecordOf(source: LoopHistorySource): LoopRecord {
     total: totalOf(source),
     interventions: {
       steerNotes: totals.steerNotes,
-      limitsLoosened: loop.config.adaptive ? limitsLoosened(facts) : null
+      limitsLoosened: loop.config.adaptive ? limitsLoosened(facts) : null,
+      resultChosen: resultChosen(facts)
     },
     attempts: attempts.map((attempt) => attemptOf(source, attempt)),
     decisions: decisions.map(decisionOf),

@@ -209,6 +209,18 @@ it('shows an unknown amount as unknown, never as zero', async () => {
   )
 })
 
+it('says which result someone chose for the loop', async () => {
+  loops = [
+    unlinked('a', (before) => ({
+      ...before,
+      interventions: { ...before.interventions, resultChosen: { checkpoint: 4 } }
+    }))
+  ]
+  await open()
+  document.querySelector<HTMLButtonElement>('[data-focus="loop:a"]')?.click()
+  await shows('Chosen resultCheckpoint 4')
+})
+
 it('names a setup only when enough loops held up, and says that this proves no reason', async () => {
   const failed = { state: 'failed' as const, from: 'issue' as const, reason: 'reverted' }
   const group = (name: string, sessionPolicy: string, changes: Partial<JudgedLoop>, count = 20) =>

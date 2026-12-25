@@ -56,6 +56,11 @@ export type LoopRecord = {
   interventions: {
     steerNotes: number
     limitsLoosened: { personClient: number; other: number } | null
+    /**
+     * The result someone chose between ones that trade off. Null when no choice stands now, even if
+     * an earlier one was taken back.
+     */
+    resultChosen: { checkpoint: number; personClient: boolean } | null
   }
   attempts: (LoopAttemptKey & {
     objectiveRevision: number | null

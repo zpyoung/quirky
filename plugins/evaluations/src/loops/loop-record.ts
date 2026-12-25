@@ -44,7 +44,8 @@ const headSchema = z.object({
   }),
   interventions: z.object({
     steerNotes: count,
-    limitsLoosened: z.object({ personClient: count, other: count }).nullable()
+    limitsLoosened: z.object({ personClient: count, other: count }).nullable(),
+    resultChosen: z.object({ checkpoint: count }).nullable()
   }),
   omitted: z.object({
     attempts: count,

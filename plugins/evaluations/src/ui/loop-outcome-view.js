@@ -258,7 +258,7 @@ const countOf = (value, { t }) => (value === null ? t('unknown') : String(value)
 function detailFacts({ details, answers }, context) {
   const { t, values } = context
   const { total, roles, policy, interventions, omitted, attempts } = details
-  const { limitsLoosened } = interventions
+  const { limitsLoosened, resultChosen } = interventions
   const withoutDetails = omitted.attempts + omitted.iterations
   return [
     [
@@ -292,6 +292,10 @@ function detailFacts({ details, answers }, context) {
     [t('loops.active'), values.duration(total.activeMs)],
     [t('loops.waiting'), values.duration(total.waitingMs)],
     [t('loops.restores'), String(details.restores)],
+    resultChosen && [
+      t('loops.resultChosen'),
+      t('loops.checkpoint', { checkpoint: resultChosen.checkpoint })
+    ],
     [
       t('loops.questions'),
       answers.median === null

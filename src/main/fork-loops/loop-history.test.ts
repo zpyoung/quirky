@@ -6,6 +6,7 @@ import { adaptiveLoop, budgetOf, scriptTurns, TESTS_PASS } from './loop-budget.t
 import { LoopBudgetStore } from './loop-budget-store'
 import {
   createCheckpointHarness,
+  createTradeoffLoop,
   createWorkspace,
   removeCheckpointDirectories
 } from './loop-checkpoint.test-support'
@@ -535,6 +536,7 @@ describe('the text of a loop', () => {
       tree: null,
       outputs: null,
       metrics: null,
+      measures: null,
       standing: 'unknown',
       leads: false,
       eligible: false,
@@ -617,6 +619,31 @@ describe('limits that were loosened', () => {
     await service.edit(LOOP, { caps: { maxIterations: 1, maxCostUsd: 9 } }, {}, PERSON)
     await service.edit(LOOP, { caps: {} }, {}, { ...PERSON, kind: 'local-cli' })
     expect(recordOf(h).interventions.limitsLoosened).toEqual({ personClient: 1, other: 2 })
+  })
+})
+
+describe('the result someone chose', () => {
+  it('is told while the choice stands, with its own revision', async () => {
+    const h = createTradeoffLoop([
+      [90, 30],
+      [80, 15],
+      [70, 5]
+    ])
+    await h.run()
+    const open = recordOf(h)
+    expect(open.interventions.resultChosen).toBeNull()
+
+    await h.checkpoints.choose(LOOP, 2, PERSON)
+    const chosen = recordOf(h)
+    expect(chosen.interventions.resultChosen).toEqual({ checkpoint: 2, personClient: true })
+    expect(chosen.revision).not.toBe(open.revision)
+
+    // an agent can use the command line too
+    await h.checkpoints.choose(LOOP, 3, { ...PERSON, kind: 'local-cli' })
+    expect(recordOf(h).interventions.resultChosen).toEqual({ checkpoint: 3, personClient: false })
+
+    await h.checkpoints.choose(LOOP, null, PERSON)
+    expect(recordOf(h)).toEqual(open)
   })
 })
 
