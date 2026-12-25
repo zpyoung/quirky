@@ -3,6 +3,7 @@ import '../unused-default-rpc-methods.test-fixture'
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { setStructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/structured-agent-session-registry'
+import type { DelegatedTaskGrant } from '../../../../shared/delegation/delegated-task'
 import type { AgentSessionRecord } from '../../../../shared/agent-session-record'
 import type {
   AgentSessionModelCatalogResult,
@@ -284,6 +285,19 @@ describe("agentSession.options' peer", () => {
     lastContextItemId: null,
     retiredAt
   })
+  const task: DelegatedTaskGrant = {
+    taskId: 'task-1',
+    delegationId: 'delegation-1',
+    kind: 'investigate',
+    title: 'The retry limit',
+    tools: ['read'],
+    paths: [],
+    directory: null,
+    deadlineAt: 1,
+    budgetMicros: 1,
+    background: false,
+    reviews: null
+  }
 
   it.each([
     [
@@ -296,6 +310,11 @@ describe("agentSession.options' peer", () => {
       'a retired peer',
       () => peerOf(5),
       { leadSessionId: 'session-lead', name: 'fable', peerKey: 'saved:peer-1', retired: true }
+    ],
+    [
+      'a specialist with one task',
+      () => ({ ...peerOf(null), task }),
+      { leadSessionId: 'session-lead', name: 'fable', retired: false, delegated: true }
     ],
     ['an ordinary chat', () => undefined, null]
   ] as const)('describes the peer for %s', async (_label, makePeerOf, expected) => {
