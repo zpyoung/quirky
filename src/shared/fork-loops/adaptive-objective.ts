@@ -177,13 +177,45 @@ export const LoopObjectiveSchema = z.discriminatedUnion('kind', [
 ])
 export type LoopObjective = z.infer<typeof LoopObjectiveSchema>
 
+function ownMetric({ metric, direction, minimumChange }: ImproveObjective): TradeoffMetric {
+  return { ...metric, id: OBJECTIVE_METRIC_ID, direction, minimumChange }
+}
+
 /** Every number the results of a goal are compared on, its own first; none without trade-offs. */
 export function comparedMetrics(objective: LoopObjective | undefined): TradeoffMetric[] {
-  if (objective?.kind !== 'improve' || !objective.tradeoffs) {
-    return []
+  return objective?.kind === 'improve' && objective.tradeoffs
+    ? [ownMetric(objective), ...objective.tradeoffs.metrics]
+    : []
+}
+
+/**
+ * What the results of a race are compared on. A Complete goal gives one number per required signal,
+ * 1 for a pass, so a result that fixes two signals and breaks a third is a trade-off. Empty for a
+ * goal whose results can't be compared from their files alone.
+ */
+export function raceMetrics(objective: LoopObjective): TradeoffMetric[] {
+  if (objective.kind === 'improve') {
+    return [ownMetric(objective), ...tradeoffMetrics(objective)]
   }
-  const { metric, direction, minimumChange, tradeoffs } = objective
-  return [{ ...metric, id: OBJECTIVE_METRIC_ID, direction, minimumChange }, ...tradeoffs.metrics]
+  const required =
+    objective.kind === 'complete' ? objective.signals.filter((signal) => signal.required) : []
+  const metrics = required.flatMap(({ id, label, probe }): TradeoffMetric[] =>
+    probe.kind === 'command'
+      ? [
+          {
+            id,
+            ...(label === undefined ? {} : { label }),
+            command: probe.command,
+            timeoutSeconds: probe.timeoutSeconds,
+            unit: 'pass',
+            direction: 'increase',
+            minimumChange: 1,
+            confirmReadings: 1
+          }
+        ]
+      : []
+  )
+  return metrics.length === required.length ? metrics : []
 }
 
 export function tradeoffMetrics(objective: LoopObjective | undefined): TradeoffMetric[] {

@@ -1,5 +1,5 @@
-import { comparedMetrics, type AdaptiveLoopConfig } from './adaptive-objective'
-import type { LoopObservation } from './adaptive-observation'
+import { comparedMetrics, type AdaptiveLoopConfig, type TradeoffMetric } from './adaptive-objective'
+import type { LoopObservation, ObservationValue } from './adaptive-observation'
 import { redactLoopAttemptText } from './loop-attempt'
 import type { CheckpointMeasures } from './loop-checkpoint'
 
@@ -20,19 +20,33 @@ function sharedEnvironment(observations: readonly LoopObservation[]): string | n
   return environments.size === 1 && only ? only.slice(ENVIRONMENT_EVIDENCE.length) : null
 }
 
-/** The part of a checkpoint's measures its evidence proves; null for a goal without trade-offs. */
+/** A pass reads as 1 and a fail as 0, so a signal compares like any other number. */
+function readingOf(value: ObservationValue): number[] {
+  switch (value.kind) {
+    case 'reading':
+      return [value.value]
+    case 'pass':
+      return [1]
+    case 'fail':
+      return [0]
+    default:
+      return []
+  }
+}
+
+/** The part of a checkpoint's measures its evidence proves; null when nothing is compared. */
 export function checkpointMeasures(
   adaptive: AdaptiveLoopConfig,
   observations: readonly LoopObservation[],
-  state: { input: string | null; protectedPathHits: readonly string[]; uncheckedAttempt: boolean }
+  state: { input: string | null; protectedPathHits: readonly string[]; uncheckedAttempt: boolean },
+  compared: readonly TradeoffMetric[] = comparedMetrics(adaptive.objective)
 ): Omit<CheckpointMeasures, 'sameFilesAs' | 'spendingIsKnown'> | null {
-  const compared = comparedMetrics(adaptive.objective)
   if (compared.length === 0) {
     return null
   }
   const tried = observations.filter(({ signalId }) => compared.some(({ id }) => id === signalId))
   const read = tried.filter(
-    ({ input, value }) => state.input !== null && input !== null && value.kind === 'reading'
+    ({ input, value }) => state.input !== null && input !== null && readingOf(value).length > 0
   )
   const metrics: CheckpointMeasures['metrics'] = {}
   for (const { id, unit } of compared) {
@@ -41,7 +55,7 @@ export function checkpointMeasures(
       continue
     }
     const readings = read.flatMap(({ signalId, value }) =>
-      signalId === id && value.kind === 'reading' ? [value.value] : []
+      signalId === id ? readingOf(value) : []
     )
     const last = taken.at(-1)?.value
     metrics[id] = {
