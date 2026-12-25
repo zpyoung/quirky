@@ -1,19 +1,16 @@
-import { readdir, rm } from 'node:fs/promises'
-import { dirname } from 'node:path'
 import type { LoopAttempt } from '../../shared/fork-loops/loop-checkpoint'
 import type { UnsavedTextGateway } from '../../shared/turn-changes-review'
 import {
-  applyDiskChange,
+  backedUpChange,
+  putBackChanges,
+  writeBackedUpChanges
+} from '../native-chat/turn-review/revert/backed-up-changes'
+import {
   readRevertFile,
   type DiskChange,
   type DiskFile
 } from '../native-chat/turn-review/revert/revert-disk-file'
-import {
-  locateRevertFile,
-  type RevertLocation
-} from '../native-chat/turn-review/revert/revert-path-guard'
 import { signFileVersion } from '../native-chat/turn-review/unsaved-text/file-version-signature'
-import { errorMessage } from './loop-agent-session'
 import { sha256Of, type LoopArtifactStore } from './loop-artifact-store'
 import type {
   LoopCheckpointStore,
@@ -21,9 +18,6 @@ import type {
   StoredRestore,
   WorkspaceState
 } from './loop-checkpoint-store'
-
-const REVERT_LEFTOVER = /^\.quirky-revert-[0-9a-f-]{36}(-held|-link|-ours)?$/
-const DEFAULT_FILE_MODE = 0o644
 
 export type RestoreTransactionDeps = {
   store: Pick<LoopCheckpointStore, 'addRestore' | 'finishRestore' | 'rollBackRestore'>
@@ -41,90 +35,6 @@ const heldBy = (file: DiskFile): string | null =>
   file.kind === 'file' ? sha256Of(file.bytes) : null
 
 const pathOf = (change: DiskChange): string => change.file.path
-
-async function recordedChange(
-  loopId: string,
-  change: DiskChange,
-  artifacts: RestoreTransactionDeps['artifacts']
-): Promise<RestoreChange> {
-  const disk = await readRevertFile(change.file)
-  const mode = disk.kind === 'file' ? disk.mode : 'mode' in change ? change.mode : DEFAULT_FILE_MODE
-  return {
-    path: pathOf(change),
-    before:
-      change.kind === 'create'
-        ? null
-        : { sha256: await artifacts.save(loopId, change.before), mode },
-    after: change.kind === 'remove' ? null : { sha256: sha256Of(change.after), mode }
-  }
-}
-
-/** Removes copies an interrupted write left beside a file, only where a saved copy matches them. */
-async function clearLeftovers(folder: string, known: ReadonlySet<string>): Promise<void> {
-  for (const name of await readdir(folder).catch(() => [])) {
-    if (!REVERT_LEFTOVER.test(name)) {
-      continue
-    }
-    const location = await locateRevertFile(folder, name)
-    const held = location && heldBy(await readRevertFile(location))
-    if (location && held && known.has(held)) {
-      await rm(location.absolute, { force: true })
-    }
-  }
-}
-
-/** What takes `file` back to before the restore; `done` when it is there, `differs` when not ours. */
-function undoOf(
-  file: RevertLocation,
-  disk: DiskFile,
-  { before, after }: RestoreChange,
-  saved: Buffer | null
-): DiskChange | 'done' | 'differs' {
-  const held = heldBy(disk)
-  if (before === null ? disk.kind === 'missing' : held === before.sha256) {
-    return 'done'
-  }
-  if (before && saved && disk.kind === 'missing') {
-    return { kind: 'create', file, after: saved, mode: before.mode, exactMode: true }
-  }
-  if (disk.kind !== 'file' || after === null || held !== after.sha256) {
-    return 'differs'
-  }
-  if (before === null) {
-    return { kind: 'remove', file, before: disk.bytes, mode: disk.mode }
-  }
-  return saved ? { kind: 'replace', file, before: disk.bytes, after: saved } : 'differs'
-}
-
-/**
- * Puts back every file of a restore that did not finish, but only one that still holds exactly what
- * the restore wrote, or that it had moved away. Returns the files someone has changed since; those
- * are left alone, and what they held before stays in the artifact store.
- */
-export async function putBackRestore(
-  root: string,
-  loopId: string,
-  changes: readonly RestoreChange[],
-  artifacts: Pick<LoopArtifactStore, 'read'>
-): Promise<string[]> {
-  const differs: string[] = []
-  for (const change of changes.toReversed()) {
-    const file = await locateRevertFile(root, change.path)
-    if (!file) {
-      differs.push(change.path)
-      continue
-    }
-    const saved = change.before && (await artifacts.read(loopId, change.before.sha256))
-    const undo = undoOf(file, await readRevertFile(file), change, saved)
-    const result = typeof undo === 'string' ? undo : await applyDiskChange(undo).catch(() => null)
-    if (result !== 'done') {
-      differs.push(change.path)
-    }
-    const known = [change.before, change.after].flatMap((side) => side?.sha256 ?? [])
-    await clearLeftovers(dirname(file.absolute), new Set(known))
-  }
-  return differs.sort()
-}
 
 /**
  * Writes the chosen changes. Call it inside the workspace restore fence, with a plan made there. The
@@ -164,8 +74,9 @@ export async function applyRestore(
     }
     const recorded: RestoreChange[] = []
     for (const change of changes) {
-      recorded.push(await recordedChange(loopId, change, deps.artifacts))
+      recorded.push(await backedUpChange(change, (bytes) => deps.artifacts.save(loopId, bytes)))
     }
+    const readBackup = (sha256: string) => deps.artifacts.read(loopId, sha256)
     const restore = deps.store.addRestore(loopId, {
       checkpoint: args.checkpoint,
       trigger: args.trigger,
@@ -175,37 +86,24 @@ export async function applyRestore(
       reason: null,
       diff: null
     })
-    const rollBack = async (reason: string, touched: number): Promise<RestoreOutcome> => {
-      const written = recorded.slice(0, touched)
-      const differs = await putBackRestore(root, loopId, written, deps.artifacts)
+    const rolledBack = (reason: string, differs: string[]): RestoreOutcome => {
       applied.length = 0
       deps.store.rollBackRestore(loopId, restore.seq, reason, differs)
       return { state: 'rolled-back', restore, reason, differs }
     }
-    for (const change of changes) {
-      try {
-        const result = await applyDiskChange(change)
-        if (result !== 'done') {
-          const why =
-            typeof result === 'string'
-              ? 'it changed before it could be written'
-              : `it changed while it was written; what it held is kept as ${result.displaced.join(', ')}`
-          return await rollBack(`${pathOf(change)}: ${why}`, applied.length)
-        }
-      } catch (error) {
-        // a write that failed half-way may already have moved the file, so it is put back too
-        return await rollBack(`${pathOf(change)}: ${errorMessage(error)}`, applied.length + 1)
-      }
-      applied.push(change)
+    const written = await writeBackedUpChanges(root, changes, recorded, readBackup)
+    if (written.state === 'put-back') {
+      return rolledBack(`${written.path}: ${written.why}`, written.differs)
     }
+    applied.push(...changes)
     const after = await args.readState()
     for (const change of changes) {
       const expected = change.kind === 'remove' ? null : sha256Of(change.after)
       const disk = await readRevertFile(change.file)
       if (expected === null ? disk.kind !== 'missing' : heldBy(disk) !== expected) {
-        return await rollBack(
+        return rolledBack(
           `${pathOf(change)}: it changed right after it was restored`,
-          applied.length
+          await putBackChanges(root, recorded, readBackup)
         )
       }
     }
