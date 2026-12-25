@@ -33,6 +33,25 @@ export const declaredTestFields = {
   memberKey: z.string().min(1).optional()
 }
 
+/** The last test declared or locked by this stage or one before it. */
+export function latestTest(
+  run: PipelineRunRecord,
+  stage: PipelineStage,
+  kind: 'declaredTest' | 'lockedTest'
+): DeclaredTest | null {
+  const { stages } = run.definition
+  return (
+    stages
+      .slice(0, stages.findIndex(({ id }) => id === stage.id) + 1)
+      .map(({ id }) => run.stages[id]?.[kind])
+      .findLast((test) => test) ?? null
+  )
+}
+
+export function lockedTestNote({ command, testFilePath }: DeclaredTest): string {
+  return `The reproduction test is ${testFilePath}, run with:\n${command}\nQuirky checks the fix with its own copy of that file, so leave the file as it is.`
+}
+
 type DeclaredTestInput = z.infer<z.ZodObject<typeof declaredTestFields>>
 
 /** True when the agent must name the test: to reproduce, or to fix with no test locked before it. */

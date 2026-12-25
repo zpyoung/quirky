@@ -49,6 +49,7 @@ type StageContext = {
   requirements: RequirementsRef | null
   /** Records already written are not built again. */
   isNew: (key: string) => boolean
+  attemptRound: (attemptKey: string) => number | { unknown: string } | undefined
 }
 
 /**
@@ -66,7 +67,7 @@ export function stageRecords(context: StageContext): WrittenRecord[] {
   ]
 }
 
-function launchRecords({ run, stage, state, isNew }: StageContext): WrittenRecord[] {
+function launchRecords({ run, stage, state, isNew, attemptRound }: StageContext): WrittenRecord[] {
   return state.sessions.flatMap((session): WrittenRecord[] => {
     const key = recordKey('lch', run.runId, stage.id, session.sessionId)
     if (!isNew(key) || session.memberKey === null) {
@@ -80,7 +81,8 @@ function launchRecords({ run, stage, state, isNew }: StageContext): WrittenRecor
         stageId: stage.id,
         member: { key: session.memberKey, host: session.hostId },
         attempt: session.attempt,
-        round: session.round ?? 0,
+        // the session keeps none on a stage without rounds.
+        round: session.round ?? (session.attemptKey ? attemptRound(session.attemptKey) : null) ?? 0,
         attemptKey: session.attemptKey ?? null,
         outcome: 'started',
         reason: null,

@@ -9,6 +9,7 @@ import type {
   PipelineDefinition,
   PipelineStage
 } from '../domain/pipeline-schema'
+import type { ResolvedCast } from './cast-resolver'
 
 export type StageStatus =
   | 'waiting'
@@ -48,8 +49,8 @@ export type StageSessionBinding = {
   outcome: string
   /** Its attempt record; absent on sessions started before Pipelines kept one. */
   attemptKey?: string
-  /** Set when the stage chooses what a new session inherits. Later results must name this ID. */
-  handoff?: Pick<HandoffManifest, 'id' | 'policy'> & { steering: string[] }
+  /** Set on a stage that uses handoffs: its start, and the answers it was started with. */
+  handoff?: { id: string; steering: string[] }
   /** Digest of the ID this reviewer was told to report with. */
   reportKey?: string
   /** Its work was handed over and only lacks a review, which uses up no attempt. */
@@ -199,6 +200,15 @@ export type CastOverride = {
   decisionId: string
 }
 
+/** All that one start asks for. The host refuses the same start with anything else in it. */
+export type StageStartRequest = {
+  manifest?: HandoffManifest
+  text: string
+  cast: ResolvedCast
+  skill: string | null
+  checkpoint: ExecutionSnapshotStateResult | null
+}
+
 export type StageRunState = {
   stageId: string
   status: StageStatus
@@ -235,12 +245,17 @@ export type StageRunState = {
   /** The newest start asked for, saved first, so a session it replaces can't report a late result. */
   startingHandoff?: {
     id: string
+    role: StageSessionRole
+    relaunchOf: string | null
     attempt: number
+    round: number
     steering: string[]
     /** Set for a reviewer, which reports with this ID in place of `id`. */
     reportKey?: string
-    /** What was asked for while the answer is unknown: the host refuses the same start with other text. */
-    unanswered?: { manifest: HandoffManifest; text: string }
+    /** Its author handed the work over before the start was confirmed. */
+    awaitsReview?: true
+    /** Kept while the reply is unknown, to repeat it as it was. */
+    unanswered?: StageStartRequest
   }
   /** The failed attempt after which the running session was left to go on. */
   keptSession?: { attempts: number; requested: HandoffPolicy; reason: string }

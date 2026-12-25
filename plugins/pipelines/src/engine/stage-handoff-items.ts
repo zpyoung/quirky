@@ -8,9 +8,17 @@ import {
 import type { ScopeMember } from '../contracts/workstreams-scope-v1'
 import type { PipelineStage, StageHandoff } from '../domain/pipeline-schema'
 import type { StageSide } from '../domain/stage-sides'
+import { latestTest, lockedTestNote, needsDeclaredTest } from '../gates/declared-test'
 import { evidenceGateCommand, isAuthorVerdict } from '../gates/gate-member-results'
 import { sha256Hex } from '../store/pipelines-db'
-import type { PipelineRunRecord, StageDecisionRecord, StageRunState } from './run-state'
+import type {
+  PipelineRunRecord,
+  StageDecisionRecord,
+  StageRunState,
+  StageSessionBinding
+} from './run-state'
+import { earlierSessions, wasLost } from './stage-handoff-rule'
+import { sendsBack } from './stage-owner-answers'
 
 /** The commit a check read, which is what a failure it found is about. */
 export function commitInput(oid: string | null): string | null {
@@ -48,26 +56,28 @@ function ownerReply({ reply, settledBy }: StageDecisionRecord): string | undefin
 
 const ENDS_THE_STAGE: Record<string, true> = { approve: true, accept: true, skip: true, stop: true }
 
-/** What the owner answered that no session on this side has been given yet. */
-export function undeliveredSteering(
+/** Once its rejection is recorded, a reviewer has used what it was told, even if it then ended. */
+function hadRejected({ verdicts }: StageRunState, { handoff }: StageSessionBinding): boolean {
+  const own = verdicts.findLast(({ handoffId }) => handoffId && handoffId === handoff?.id)
+  return own?.status === 'fail'
+}
+
+/** What was answered that no session on this side has been given yet, apart from one that was lost. */
+export function undeliveredAnswers(
   state: StageRunState,
   memberKey: string | null,
   side: StageSide
 ): StageDecisionRecord[] {
   const delivered = new Set(
-    state.sessions
-      .filter(
-        (session) =>
-          session.memberKey === memberKey && (session.role === 'check') === (side === 'check')
-      )
+    earlierSessions(state, memberKey, side)
+      .filter((session) => !wasLost(state, session) || hadRejected(state, session))
       .flatMap((session) => session.handoff?.steering ?? [])
   )
   return state.decisions.filter(
     (decision) =>
       decision.state === 'settled' &&
       !delivered.has(decision.decisionId) &&
-      !Object.hasOwn(ENDS_THE_STAGE, decision.optionId ?? '') &&
-      (ownerReply(decision) !== undefined || decision.optionId === 'send-back')
+      !Object.hasOwn(ENDS_THE_STAGE, decision.optionId ?? '')
   )
 }
 
@@ -127,20 +137,24 @@ function notesBefore(run: PipelineRunRecord, stage: PipelineStage): string | nul
 }
 
 function testReferences(
+  run: PipelineRunRecord,
   stage: PipelineStage,
   state: StageRunState,
   memberKey: string,
   side: StageSide
 ) {
-  if (side !== 'check' && state.declaredTest) {
-    // an earlier agent of this stage chose this test, and a new one declares its own.
-    return []
-  }
+  // an earlier agent of this stage chose this test, and a new one declares its own.
+  const isOwnTest = state.declaredTest !== null
+  const isOwnLock = isOwnTest && state.lockedTest !== null
+  const isReviewer = side === 'check'
   const { gate } = stage
   const command = gate.kind === 'evidence' ? evidenceGateCommand(gate, state, memberKey) : null
-  const locked = state.lockedTest?.memberKey === memberKey ? state.lockedTest : null
+  // an agent that declares a test isn't held to an earlier one.
+  const declaresTest = needsDeclaredTest(stage, state)
+  const locked =
+    !declaresTest || (isReviewer && isOwnLock) ? latestTest(run, stage, 'lockedTest') : null
   return [
-    ...(command?.command
+    ...((isReviewer || !isOwnTest) && command?.command && command.command !== locked?.command
       ? [
           textItem(
             'gate-command',
@@ -154,9 +168,9 @@ function testReferences(
       ? [
           textItem(
             'locked-test',
-            'test-reference',
+            declaresTest ? 'test-reference' : 'constraint',
             'Locked test',
-            `Do not change the locked test ${locked.testFilePath}`
+            lockedTestNote(locked)
           )
         ]
       : [])
@@ -222,15 +236,12 @@ export async function gatherStageHandoffItems(args: {
           )
         ]
       : []),
-    ...args.steering.map((decision) =>
-      textItem(
-        decision.decisionId,
-        'steering',
-        'Owner',
-        ownerReply(decision) ?? 'The owner sent this stage back.'
-      )
-    ),
-    ...testReferences(stage, state, member.memberKey, args.side),
+    ...args.steering.flatMap((decision) => {
+      const text =
+        ownerReply(decision) ?? (sendsBack(decision) ? 'The owner sent this stage back.' : null)
+      return text === null ? [] : [textItem(decision.decisionId, 'steering', 'Owner', text)]
+    }),
+    ...testReferences(run, stage, state, member.memberKey, args.side),
     ...failedChecks(state, member.memberKey),
     ...review.verified,
     ...stageInputs(run, stage, input),

@@ -1,9 +1,16 @@
 import type { RefereeProvider } from '@quirky/plugin-sdk/referee'
 import type { ScopeEvent, ScopeMember } from '../contracts/workstreams-scope-v1'
 import type { PipelineStage } from '../domain/pipeline-schema'
+import { stageUsesHandoffs } from '../domain/stage-sides'
 import type { GateEvaluationSummary } from '../gates/gate-evaluator'
 import { sha256Hex } from '../store/pipelines-db'
-import type { DeclaredTest, LockedTest, PipelineRunRecord, StageOutputSnapshot } from './run-state'
+import type {
+  DeclaredTest,
+  LockedTest,
+  PipelineRunRecord,
+  StageDecisionKind,
+  StageOutputSnapshot
+} from './run-state'
 import type { PipelineRunStore } from './run-store'
 import type { WorkstreamsScopePort } from './scope-port'
 import { evaluateSkipCondition, type SkipFacts } from './skip-evaluator'
@@ -122,6 +129,12 @@ export async function finalizeTerminalRun(
   }
 }
 
+/** On a stage with a handoff, a written answer to a limit allows one more, or no agent could act on it. */
+const WRITTEN_ANSWER_ALLOWS: Partial<Record<StageDecisionKind, string>> = {
+  'attempts-exhausted': 'keep-trying',
+  'relaunches-exhausted': 'allow-more'
+}
+
 export function applySettledDecisionToRun(
   run: PipelineRunRecord,
   stage: PipelineStage,
@@ -160,7 +173,8 @@ export function applySettledDecisionToRun(
     }
   }
 
-  const opt = event.optionId
+  const opt =
+    event.optionId ?? (stageUsesHandoffs(stage) ? WRITTEN_ANSWER_ALLOWS[dec.kind] : undefined)
   if (opt === 'approve' || opt === 'accept') {
     stageState.status = 'passed'
     stageState.passedBy = opt === 'approve' ? 'approved' : 'accepted'
@@ -352,15 +366,15 @@ export async function commitGateEvaluation(deps: {
   }
 
   // a one-off's reviewer starts only after this hand-over, so asking for one is no failed attempt.
+  const atWork = st.startingHandoff?.unanswered ? st.startingHandoff : st.sessions.at(-1)
   const asksForReviewer =
     run.oneOff !== null &&
-    st.sessions.at(-1)?.role !== 'check' &&
+    atWork?.role !== 'check' &&
     evaluation.results.length > 0 &&
     evaluation.results.every((result) => result.reason === 'missing_verdict')
   if (asksForReviewer) {
-    const author = st.sessions.at(-1)
-    if (author) {
-      author.awaitsReview = true
+    if (atWork) {
+      atWork.awaitsReview = true
     }
   } else {
     st.attempts += 1

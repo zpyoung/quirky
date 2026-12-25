@@ -51,20 +51,22 @@ stages:
 
 A stage with rounds can set it for each side (`rounds.check.handoff`, `rounds.fix.handoff` or `rounds.agent.handoff`). The policy, but not the resources, can also be chosen in the visual editor.
 
-| Policy          | A new session gets                                                                                                        |
-| --------------- | ------------------------------------------------------------------------------------------------------------------------- |
-| `continue`      | Nothing new: the agent that is running is kept. If it is lost, or the owner answers with a note, the start is a `handoff` |
-| `handoff`       | Verified failures, the stage's check, its `inputs`, the approved resources, and short notes marked as not verified        |
-| `evidence-only` | Verified failures and the stage's check. Of the resources, only required ones                                             |
-| `clean`         | The stage's `inputs` and the approved resources, but no failures                                                          |
-| `adaptive`      | One of these, by how the last attempt went: kept while commits change, less context when it stops helping                 |
+| Policy          | A new session gets                                                                                                   |
+| --------------- | -------------------------------------------------------------------------------------------------------------------- |
+| `continue`      | Nothing new: the agent that is running is kept. If it is lost, or the owner answers a card, the start is a `handoff` |
+| `handoff`       | Verified failures, the stage's check, its `inputs`, the approved resources, and short notes marked as not verified   |
+| `evidence-only` | Verified failures and the stage's check. Of the resources, only required ones                                        |
+| `clean`         | The stage's `inputs` and the approved resources, but no failures                                                     |
+| `adaptive`      | One of these, by how the last attempt went: kept while commits change, less context when it stops helping            |
 
-- **Always passed on:** the goal, the acceptance criteria, the stage's instructions and the text the owner sent the stage back with. Each owner note reaches a side once.
+- **Always passed on:** the goal, the acceptance criteria, the stage's instructions, a test that an earlier stage locked unless the agent declares its own, and what the owner answered. Each answer reaches a side once, and again only if the agent that got it was lost before it handed over or rejected the work.
+- **Answers start a new agent:** a running one is told nothing, so it isn't kept after an answer. What the owner writes without choosing an option sends the stage back. On a card about attempts or relaunches it also allows one more. After a failed check the new agent is the one that changes the work, and a reviewer only if the review is what's missing.
 - **Never passed on:** transcripts, findings written for evaluators, or what a resource's provider marks as private.
 - **Verified** means a check this plugin ran on the current commit, or a review from the reviewer it started. A folder has no commit to compare, so its failures are left out as `input_unknown`.
 - **Not isolated:** agents share the workspace, and the host can't report an agent's own memory. Every manifest says so with `workspace_shared` and `memory_not_verified`. Uncommitted changes stay, and the new agent is told to keep them.
-- **Limits stay:** a new session doesn't reset attempts, relaunches, spending or approvals. A lost session uses one of `limits.relaunches`, unless the owner allowed another round, or it was a reviewer whose last verdict rejected the work: then the fixer starts.
-- **When it pauses:** a required resource that is withdrawn, changed or can't be read asks the owner instead of starting. Nothing reads resources yet, so a required one always pauses.
+- **Limits stay:** a new session doesn't reset attempts, relaunches, spending or approvals. A lost session uses one of `limits.relaunches`, unless the owner allowed another round, or it was a reviewer whose last verdict rejected the work: then the fixer starts. The limit covers every side of a stage where one side has a handoff.
+- **Lost agents:** replacing one needs Workstreams to report that its session ended. Workstreams doesn't yet, so a crashed agent stays in place.
+- **When it pauses:** a required resource that is withdrawn, changed or can't be read asks the owner instead of starting. Nothing reads resources yet, so a required one always pauses. A start whose reply was lost is repeated as it was, because its agent may be at work.
 - **Late results:** the start is saved before the agent is launched, and from then on a hand-over or review with an older `handoffId` is refused. A reviewer's `handoffId` is described under [Which reviewer reported](#which-reviewer-reported).
 - **Workstreams:** a workstream's coordinator starts its own agents, so this applies to one-off runs.
 

@@ -13,6 +13,7 @@ import type { GateExecutionPorts } from '../../../plugins/pipelines/src/gates/ga
 import { DefinitionLibrary } from '../../../plugins/pipelines/src/library/definition-library'
 import { OneOffCoordinator } from '../../../plugins/pipelines/src/one-off/one-off-coordinator'
 import { startWaitingOneOffStageAgents } from '../../../plugins/pipelines/src/one-off/one-off-stage-launch'
+import type { ReportedFinding } from '../../../plugins/pipelines/src/replay/reported-findings'
 import { PipelinesDb } from '../../../plugins/pipelines/src/store/pipelines-db'
 import { syncScopeEvents } from '../../../plugins/pipelines/src/worker-scope-events'
 
@@ -41,13 +42,14 @@ export class OneOffPipelineRun {
   readonly starts: ScopeStartWorkerRequest[] = []
   readonly sources: StageHandoffSources = {}
   readonly engine: PipelineEngine
-  private readonly library = new DefinitionLibrary(this.db, { persistFiles: false })
+  readonly library = new DefinitionLibrary(this.db, { persistFiles: false })
   readonly scope = createFakeScopePort(this.workstreams)
   private readonly oneOff: OneOffCoordinator
   nowMs = 1_700_000_000_000
   commit = 1
   uncommitted: string[] = []
   output = ''
+  checkTimesOut = false
   beforeCheck: () => void | Promise<void> = () => undefined
   runId = ''
 
@@ -87,7 +89,7 @@ export class OneOffPipelineRun {
       return {
         status: 'completed',
         exitCode: this.output ? 1 : 0,
-        timedOut: false,
+        timedOut: this.checkTimesOut,
         stdout: this.output,
         stderr: '',
         headBefore: this.head,
@@ -98,13 +100,20 @@ export class OneOffPipelineRun {
     }
   }
 
-  async start(stage: Partial<Stage>, goal = HANDOFF_SCENARIO.goal): Promise<void> {
+  async start(
+    stage: Partial<Stage>,
+    goal = HANDOFF_SCENARIO.goal,
+    earlier: Stage[] = []
+  ): Promise<void> {
     this.library.create(projectKey, { id: 'fix', name: 'Fix', starter: 'blank', actor: 'owner' })
     this.library.saveDefinition(projectKey, {
       definition: pipelineDefinitionSchema.parse({
         id: 'fix',
         name: 'Fix',
-        stages: [{ id: 'build', name: 'Build', prompt: 'Fix it.', gate: shellGate, ...stage }]
+        stages: [
+          ...earlier,
+          { id: 'build', name: 'Build', prompt: 'Fix it.', gate: shellGate, ...stage }
+        ]
       }),
       expectedRevision: 1,
       actor: 'owner'
@@ -133,7 +142,8 @@ export class OneOffPipelineRun {
   }
 
   get stage() {
-    const stage = this.run.stages.build
+    const { stages, currentStageId } = this.run
+    const stage = stages[currentStageId ?? 'build']
     if (!stage) {
       throw new Error('The stage is gone')
     }
@@ -159,27 +169,39 @@ export class OneOffPipelineRun {
     await startWaitingOneOffStageAgents(projectKey, deps, deadline)
   }
 
+  /** An agent starts, but the plugin never hears of it. */
+  async tickWithLostReply(): Promise<void> {
+    this.workstreams.faults.failNextStartWorkerWithTimeout = true
+    await this.tick()
+  }
+
   /** What an agent sends back, with the ID its own instructions gave it. */
   handOver(startIndex: number, handoffNote?: string) {
     return this.engine.advanceStage(projectKey, {
       runId: this.runId,
-      stageId: 'build',
+      stageId: this.stage.stageId,
       handoffNote,
       handoffId: this.handoffId(startIndex)
     })
   }
 
-  reject(startIndex: number | null, summary: string) {
-    return this.review(startIndex, 'fail', summary)
+  reject(startIndex: number | null, summary: string, findingKeys?: readonly ReportedFinding[]) {
+    return this.review(startIndex, 'fail', summary, findingKeys)
   }
 
-  review(startIndex: number | null, status: 'pass' | 'fail', summary = '') {
+  review(
+    startIndex: number | null,
+    status: 'pass' | 'fail',
+    summary = '',
+    findingKeys?: readonly ReportedFinding[]
+  ) {
     return this.engine.recordReviewerVerdict(projectKey, {
       runId: this.runId,
-      stageId: 'build',
+      stageId: this.stage.stageId,
       bySessionId: 'tool:cli',
       status,
       summary,
+      findingKeys,
       handoffId: startIndex === null ? undefined : this.handoffId(startIndex)
     })
   }
@@ -188,7 +210,7 @@ export class OneOffPipelineRun {
     return /"handoffId":"([^"]+)"/.exec(this.starts[startIndex]?.prompt ?? '')?.[1]
   }
 
-  async answer(optionId: string, text: string | null = null): Promise<void> {
+  async answer(optionId: string | null, text: string | null = null): Promise<void> {
     const decisionId = this.pendingDecision?.decisionId
     if (!decisionId) {
       throw new Error('Nothing is waiting for the owner')

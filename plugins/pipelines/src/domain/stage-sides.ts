@@ -15,6 +15,11 @@ export function stageHandoff(stage: PipelineStage, side: StageSide): StageHandof
   return stageSide(stage, side).handoff ?? stage.handoff
 }
 
+/** The side that changes the work, as opposed to judging it. */
+export function authorSide(stage: PipelineStage): 'work' | 'fix' {
+  return stage.rounds?.mode === 'check-then-fix' ? 'fix' : 'work'
+}
+
 export function stageUsesHandoffs(stage: PipelineStage): boolean {
   return stageHandoff(stage, 'check') !== undefined || stageHandoff(stage, 'fix') !== undefined
 }
