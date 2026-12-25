@@ -708,6 +708,11 @@ settled any other way, including one confirmed exited without a report, keeps th
 an operator reads what went wrong before it runs again. An escalation nothing resolves — one carrying
 no dispatch id, or whose dispatch is still running — also keeps the park.
 
+An owner's `continue` resolves the worker escalation it answers and lifts the park that escalation
+caused, unless another worker escalation is unresolved or the dispatch has since failed. Any other
+park stays. `continue` cannot settle an open worker question: it is rejected like a malformed reply,
+drawing on the same single retry.
+
 A dispatch confirmed exited without a `worker_done` report remains `indeterminate`; process exit does
 not prove what its asynchronous work changed. A late `worker_done` still takes precedence and follows
 normal report validation, and a report on disk alone is never trusted. Contact loss is likewise

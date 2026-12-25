@@ -203,6 +203,44 @@ describe('fetchWorktrees', () => {
     expect(hasDismissedHugeRepoWarning(beginHugeRepoWarningProbe(hidden))).toBe(false)
   })
 
+  it('keeps an unplugged worktree until Git no longer registers it, but leaves its view', async () => {
+    const store = createTestStore()
+    const visible = makeWorktree({
+      id: 'repo1::/path/visible',
+      repoId: 'repo1',
+      path: '/path/visible'
+    })
+    const unplugged = makeWorktree({
+      id: 'repo1::/Volumes/X/app',
+      repoId: 'repo1',
+      path: '/Volumes/X/app'
+    })
+    mockApi.worktrees.listDetected
+      .mockResolvedValueOnce(
+        makeDetectedResult('repo1', [visible], { unmountedWorktreeIds: [unplugged.id] })
+      )
+      .mockResolvedValueOnce(makeDetectedResult('repo1', [visible]))
+    store.setState({
+      worktreesByRepo: { repo1: [visible, unplugged] },
+      detectedWorktreesByRepo: { repo1: makeDetectedResult('repo1', [visible, unplugged]) },
+      activeWorktreeId: unplugged.id,
+      tabsByWorktree: {
+        [unplugged.id]: [{ id: 'tab-unplugged', worktreeId: unplugged.id }]
+      }
+    } as unknown as Partial<AppState>)
+
+    await store.getState().fetchWorktrees('repo1')
+
+    expect(store.getState().worktreesByRepo.repo1).toEqual([visible])
+    expect(store.getState().tabsByWorktree[unplugged.id]).toHaveLength(1)
+    expect(store.getState().activeWorktreeId).toBeNull()
+    expect(mockApi.runtime.call).not.toHaveBeenCalled()
+
+    await store.getState().fetchWorktrees('repo1')
+
+    expect(store.getState().tabsByWorktree[unplugged.id]).toBeUndefined()
+  })
+
   it('awaits missing-worktree terminal teardown before purging renderer state', async () => {
     const store = createTestStore()
     const deleted = makeWorktree({

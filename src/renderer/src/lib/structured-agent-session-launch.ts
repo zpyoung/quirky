@@ -179,7 +179,6 @@ function promptOwner(options: StructuredAgentLaunchOptions): { callerKeepsText?:
 
 function joinStructuredLaunchState(
   existing: StructuredLaunchState,
-  agent: StructuredAgentId,
   options: StructuredAgentLaunchOptions
 ): StructuredLaunchStateResult | undefined {
   // A re-delivery of the same action shares the text it staged, so it is sent once.
@@ -197,7 +196,11 @@ function joinStructuredLaunchState(
     releaseStructuredLaunchSource(existing)
   }
   if (!retrying && !repeat) {
-    launchDraft.seedStructuredAgentLaunchDraft(existing.intent.sessionId, agent, joined)
+    existing.seededDraft = launchDraft.seedStructuredAgentLaunchDraft(
+      existing.intent,
+      joined,
+      existing.seededDraft
+    )
   }
   // A re-delivery waits on the text its action staged, if any, and never stages its own.
   const { prompt: _retryPrompt, ...joinedWithoutPrompt } = joined
@@ -220,7 +223,7 @@ function structuredAgentLaunchState(
 ): StructuredLaunchStateResult {
   const identity = structuredLaunchIdentity(worktreeId, agent, options.resumeFrom)
   const existing = getJoinableStructuredLaunchState(identity, options.requestId)
-  const joined = existing && joinStructuredLaunchState(existing, agent, options)
+  const joined = existing && joinStructuredLaunchState(existing, options)
   if (joined) {
     return joined
   }
@@ -242,7 +245,7 @@ function structuredAgentLaunchState(
   const stagedPrompt = text
     ? stageStructuredLaunchPrompt(intent.sessionId, text, promptOwner(options))
     : null
-  launchDraft.seedStructuredAgentLaunchDraft(intent.sessionId, agent, options)
+  const seededDraft = launchDraft.seedStructuredAgentLaunchDraft(intent, options)
   const callers = createStructuredLaunchCallerGroup({
     kind: 'first',
     requestId: options.requestId,
@@ -252,6 +255,7 @@ function structuredAgentLaunchState(
     identity,
     intent,
     promptDelivery: options.promptDelivery,
+    seededDraft,
     promise: Promise.resolve({ sessionId: '', fence: 0 }),
     visibilityUnknown: false,
     cancelled: false,
@@ -300,7 +304,9 @@ export function cancelStructuredAgentLaunch(worktreeId: string, sessionId: strin
     useAppStore.getState()
   )
   discardStructuredAgentSessionChatSends(state.intent.sessionId)
-  launchDraft.clearStructuredAgentLaunchDraft(state.intent.sessionId)
+  if (state.seededDraft) {
+    launchDraft.clearStructuredAgentLaunchDraft(state.intent.sessionId, state.seededDraft)
+  }
   abandonStructuredAgentSessionLaunchIntent(state.intent)
   notifyStructuredLaunchListeners()
   return true

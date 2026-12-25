@@ -1,6 +1,7 @@
 import type { ProjectHostSetup } from '../../../../../../shared/project-types'
 import type { DetectedWorktreeListResult } from '../../../../../../shared/worktree/types'
 import type { ExecutionHostId } from '../../../../../../shared/execution-host'
+import { structuralValuesEqualIgnoringUndefined } from '../../../../../../shared/structural-value-equality'
 import { sanitizeHostedReviewLinksForBranchClears } from '../metadata/hosted-review-link-mutation'
 import { mergeWorktreesForHost, withRepoHostOwnership } from './worktree-host-ownership'
 import type { WorktreeHostMatchOptions } from './worktree-slice-types'
@@ -24,6 +25,10 @@ export function mergeDetectedWorktreesForHost(
     current.source === refreshed.source &&
     current.unavailableReason === refreshed.unavailableReason &&
     current.failureKind === refreshed.failureKind &&
+    structuralValuesEqualIgnoringUndefined(
+      current.unmountedWorktreeIds,
+      refreshed.unmountedWorktreeIds
+    ) &&
     current.worktrees === worktrees
   ) {
     return current

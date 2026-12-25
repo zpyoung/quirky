@@ -7,6 +7,10 @@ import {
   publishFederatedLifecycleSettlement,
   type FederatedLifecycleSettlement
 } from '../../../../orchestration/federation-lifecycle-settlement'
+import {
+  ANSWERABLE_FEDERATED_WORKER_STATES,
+  isWorkerStateIn
+} from '../../../../orchestration/worker-report-admission'
 import { defineMethod, type RpcMethod } from '../../../core'
 import {
   FederationAckParams,
@@ -131,7 +135,11 @@ export const ORCHESTRATION_FEDERATION_RELAY_METHODS = [
           params.dispatchId,
           authenticatedCallerFingerprint
         )
-        if (currentAttachment.state !== 'ready') {
+        const active =
+          item.kind === 'reply'
+            ? isWorkerStateIn(ANSWERABLE_FEDERATED_WORKER_STATES, currentAttachment.state)
+            : currentAttachment.state === 'ready'
+        if (!active) {
           throw new OrchestrationError(
             'dispatch_inactive',
             `Remote Dispatch ${params.dispatchId} is not active.`
