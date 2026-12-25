@@ -12,11 +12,12 @@ import {
   type MemberObservations
 } from '../gates/accepted-proof'
 import type { GateExecutionPorts } from '../gates/gate-evaluator'
+import { observeMembers } from '../gates/observed-stage-gate'
 import type { PipelineRunRecord, StageDecisionRecord } from './run-state'
 import type { WorkstreamsScopePort } from './scope-port'
 import { stageApprovalBody } from './stage-approval-text'
 import { prepareStageFiling } from './stage-decision-filing'
-import { readMembers, storeProofs } from './stage-proof'
+import { storeProofs } from './stage-proof'
 
 /** What the workstream held when an answer was consumed; both empty when nothing was read. */
 export type AnsweredInputs = { members: readonly ScopeMember[]; reads: MemberObservations }
@@ -50,7 +51,7 @@ export async function observeAnsweredInputs(
   }
   const { members } = fetched.snapshot
   try {
-    return { members, reads: await readMembers(run, deps.gates, members) }
+    return { members, reads: await observeMembers(run, members, deps.gates) }
   } catch (error) {
     console.error('Could not read the workspaces an answer applies to', run.runId, error)
     return UNREAD
