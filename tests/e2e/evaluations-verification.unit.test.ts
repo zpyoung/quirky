@@ -444,3 +444,48 @@ it('leaves the cost of a catch undefined without a confirmed defect, and agrees 
     })
   ).rejects.toThrow('scope_denied')
 })
+
+it('hides where files are on the host from a paired device, in an objection and in its run', async () => {
+  const at = '2026-08-01T10:50:00.000Z'
+  const printed = 'FAIL /Users/zoe/shop/src/pay.test.ts > refunds twice'
+  provider.commit(
+    PROJECT,
+    fixtureRun('run-1', { status: 'completed', finishedAt: '2026-08-01T11:10:00.000Z' }),
+    [
+      fixtureStage({
+        stageId: 'ci',
+        name: 'CI',
+        checks: [
+          {
+            memberKey: 'worktree:app',
+            outcome: 'failed',
+            attempt: 1,
+            round: 0,
+            at,
+            diagnostic: printed
+          }
+        ]
+      })
+    ]
+  )
+  provider.evidence.set('run-1', {
+    tracker: { namespace: 'linear', id: 'SHOP-1', uid: null },
+    checks: [{ outcome: 'failed', commit: FIXED, at }]
+  })
+  await open()
+  await click('Start following outcomes')
+  await openReport()
+
+  const reads = [
+    ['outcomes.read', { view: 'objection', recordKey: 'chk_run-1_0' }],
+    ['panel.read', { view: 'run', runId: 'run-1' }]
+  ] as const
+  for (const [command, input] of reads) {
+    const shownTo = async (kind: string) =>
+      JSON.stringify(
+        await worker(command, contextFor(kind), { projectKey: PROJECT, ...input })
+      ).match(/FAIL \S+ > refunds twice/)?.[0]
+    expect(await shownTo('desktop')).toBe(printed)
+    expect(await shownTo('paired-device')).toBe('FAIL [redacted-path] > refunds twice')
+  }
+})

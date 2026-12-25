@@ -19,6 +19,7 @@ import { LOOP_SCHEMA_V1_SQL } from './loop-base-schema'
 import { LoopCheckpointChoiceStore } from './loop-checkpoint-choice-store'
 import { LOOP_SCHEMA_V3_SQL } from './loop-checkpoint-schema'
 import { LoopDatabase, LoopStoreError, type LoopInsert } from './loop-database'
+import { LOOP_FLOW_SCHEMA_SQL } from './loop-flow-schema'
 import { LoopHandoffRecords } from './loop-handoff-records'
 import { OBSERVATION_ROUNDS_KEPT } from './loop-objective-records'
 import { LoopRefereeRecords } from './loop-referee-records'
@@ -716,7 +717,8 @@ describe('adaptive objectives', () => {
         LOOP_SCHEMA_V2_SQL,
         LOOP_SCHEMA_V3_SQL,
         LOOP_ADAPTIVE_SCHEMA_SQL,
-        LOOP_RESULT_COMPARISON_SCHEMA_SQL
+        LOOP_RESULT_COMPARISON_SCHEMA_SQL,
+        LOOP_FLOW_SCHEMA_SQL
       ]
       steps.slice(0, version).forEach((sql) => old.exec(sql))
       old.pragma(`user_version = ${version}`)
@@ -739,7 +741,7 @@ describe('adaptive objectives', () => {
     }
   }
 
-  it.each([1, 2, 3, 4, 5])(
+  it.each([1, 2, 3, 4, 5, 6])(
     'upgrades a version %i database in place and keeps its loops',
     (version) => {
       upgradeFrom(
