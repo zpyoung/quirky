@@ -18536,6 +18536,13 @@
         }
       }
     },
+    "editor": {
+      "unsavedCombinedDiff": {
+        "closeTitle": "¿Cerrar sin guardar?",
+        "closeDescription": "Estos archivos tienen ediciones sin guardar en Ver todos los cambios. Al cerrar la ventana se descartarán.",
+        "discardEdits": "Descartar ediciones"
+      }
+    },
     "workspace": {
       "cleanup": {
         "confirm": {
