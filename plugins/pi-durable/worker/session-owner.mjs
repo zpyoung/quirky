@@ -87,6 +87,21 @@ function checkTasks(database, taskVersion) {
 }
 
 /**
+ * A crash while SQLite made the file leaves a transaction beside it that never finished, and only a
+ * connection that may write can undo it. A finished file uses a WAL and never has one.
+ */
+function undoUnfinishedCreation(path) {
+  if (existsSync(`${path}-journal`)) {
+    const database = new DatabaseSync(path)
+    try {
+      database.prepare('SELECT 1 FROM sqlite_master').get()
+    } finally {
+      database.close()
+    }
+  }
+}
+
+/**
  * Everything that can rule this process out, read without writing. Call it under the owner lease,
  * before the library opens the file: opening it already marks interrupted work as restarted.
  */
@@ -95,6 +110,7 @@ export function checkSavedSession(directory, { claim, isDrill = false, taskVersi
   if (!existsSync(path)) {
     return
   }
+  undoUnfinishedCreation(path)
   const database = new DatabaseSync(path, { readOnly: true })
   try {
     const has = (table) =>

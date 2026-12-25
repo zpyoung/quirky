@@ -49,18 +49,22 @@ Three problems need no crash at all. **Observed**:
   only fails at its next write.
 - **Stop during an edit** reports `aborted`, even when the edit already happened.
 
-| Violations              | Library alone, 30 runs | With guards, 68 runs | Same random kills, no guards, 24 runs |
+| Violations              | Library alone, 30 runs | With guards, 69 runs | Same random kills, no guards, 24 runs |
 | ----------------------- | ---------------------- | -------------------- | ------------------------------------- |
 | Silent input loss       | 1                      | 0                    | 0                                     |
-| Duplicate edits         | 3                      | 0                    | 3                                     |
-| Unauthorized edits      | 2                      | 0                    | 9                                     |
+| Duplicate edits         | 3                      | 0                    | 6                                     |
+| Unauthorized edits      | 2                      | 0                    | 12                                    |
 | Simultaneous writers    | 2                      | 0                    | 0                                     |
-| Uncertain, not reported | 1                      | 0                    | 0                                     |
+| Uncertain, not reported | 1                      | 0                    | 1                                     |
 
-The guarded runs include 24 rounds killed one to four times at arbitrary moments. In this run, 8 of the 47
+The guarded runs include 24 rounds killed one to four times at arbitrary moments. In this run, 11 of the 47
 kills hit a worker that was still reopening after an earlier one. In 8 rounds a person also pressed Stop at an
 arbitrary moment. The last column repeats those rounds without the guards, to show that they can catch a
 fault. Its counts change from run to run. The Electron run gave the same first two columns.
+
+One such round in CI found a chat that would not open again. A kill in the moment SQLite makes the session file
+leaves a transaction that a read-only connection can't undo, and the check before each start only read. The worker now
+undoes it first, and a case of its own repeats that moment.
 
 The suite fails on any guarded violation, on any library result that differs from the first column, and on any
 named case whose outcome differs from the
