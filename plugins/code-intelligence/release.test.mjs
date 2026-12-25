@@ -8,13 +8,8 @@ import { pathToFileURL } from 'node:url'
 import { inflateRawSync } from 'node:zlib'
 import { preparePlugin } from '@quirky/plugin-sdk/test'
 import { TWIN_WORKSPACE } from './src/fixtures/explorer-workspace.ts'
-import {
-  LOOP_RUNS,
-  LOOP_START,
-  LOOP_STEPS,
-  LOOP_WORKSPACE,
-  loopBinding
-} from './src/fixtures/interrupted-loop.ts'
+import { LOOP_RUNS, LOOP_STEPS, loopBinding } from './src/fixtures/interrupted-loop.ts'
+import { LOOP_START, LOOP_WORKSPACE } from './src/fixtures/interrupted-loop-workspace.ts'
 import { ownerInbox } from './src/fixtures/owner-inbox.ts'
 import { exportOf, RECORDED_RUN, recordedBy, recordedSpan } from './src/fixtures/recorded-spans.ts'
 import { SAMPLE_WORKSPACE } from './src/fixtures/sample-workspace.ts'

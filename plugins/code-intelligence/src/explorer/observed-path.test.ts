@@ -1,13 +1,8 @@
 import { expect, it } from 'vitest'
 import { z } from 'zod'
 import { explorerCaller } from '../fixtures/explorer-caller'
-import {
-  LOOP_RUNS,
-  LOOP_START,
-  LOOP_STEPS,
-  LOOP_WORKSPACE,
-  loopBinding
-} from '../fixtures/interrupted-loop'
+import { LOOP_RUNS, LOOP_STEPS, loopBinding } from '../fixtures/interrupted-loop'
+import { LOOP_START, LOOP_WORKSPACE } from '../fixtures/interrupted-loop-workspace'
 import { matchedWorkspace } from '../fixtures/matched-run'
 
 const observedAnswer = z.object({ spans: z.array(z.object({ id: z.string() })) })

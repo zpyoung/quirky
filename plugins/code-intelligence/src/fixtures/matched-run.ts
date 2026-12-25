@@ -1,7 +1,8 @@
 import { z } from 'zod'
 import { sha256 } from '../content-digest'
 import { matchedSpan, observedStep, type MatchedSpan } from '../observed-flow/match-contract'
-import { LOOP_START, LOOP_STEPS, LOOP_WORKSPACE } from './interrupted-loop'
+import { LOOP_STEPS } from './interrupted-loop'
+import { LOOP_START, LOOP_WORKSPACE } from './interrupted-loop-workspace'
 import { observedWorkspace } from './observed-workspace'
 import { exportOf, recordedBy } from './recorded-spans'
 

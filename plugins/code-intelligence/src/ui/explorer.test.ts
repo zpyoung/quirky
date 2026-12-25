@@ -8,13 +8,8 @@ import { explorerCaller } from '../fixtures/explorer-caller'
 import { cyclicWorkspace, TWIN_WORKSPACE } from '../fixtures/explorer-workspace'
 import { APP_WORKSPACE } from '../fixtures/flow-workspace'
 import { indexedWorkspace } from '../fixtures/indexed-workspace'
-import {
-  LOOP_RETRY,
-  LOOP_RUNS,
-  LOOP_STEPS,
-  LOOP_WORKSPACE,
-  loopBinding
-} from '../fixtures/interrupted-loop'
+import { LOOP_RUNS, LOOP_STEPS, loopBinding } from '../fixtures/interrupted-loop'
+import { LOOP_RETRY, LOOP_WORKSPACE } from '../fixtures/interrupted-loop-workspace'
 import { matchedWorkspace } from '../fixtures/matched-run'
 
 type Input = Record<string, unknown>
