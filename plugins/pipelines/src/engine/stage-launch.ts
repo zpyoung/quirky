@@ -48,7 +48,19 @@ export async function launchStageWorkerForRun(
   if (!fetched.found || fetched.snapshot.lifecycleEpoch !== run.scopeEpoch) {
     throw new Error('stale_scope_epoch')
   }
-  // starting an agent ends the run's earlier one, so never start one for a run that has moved.
+  const member = fetched.snapshot.members.find((m) => m.memberKey === input.memberKey)
+  if (!member) {
+    throw new Error('member_not_in_scope')
+  }
+  const { replay } = deps.runs
+  const checkpoint = replay.keepsContent(projectKey)
+    ? await scopeGateExecution(run, deps.gates).readWorkspaceState({
+        projectKey,
+        workspaceId: member.workspaceId,
+        hostId: member.hostId
+      })
+    : null
+  // starting an agent ends the run's earlier one, so this check must follow every read above.
   const latest = deps.runs.getRun(projectKey, run.runId)
   if (
     latest?.status !== 'running' ||
@@ -56,10 +68,6 @@ export async function launchStageWorkerForRun(
     latest.revision !== run.revision
   ) {
     throw new Error('stale_run_revision')
-  }
-  const member = fetched.snapshot.members.find((m) => m.memberKey === input.memberKey)
-  if (!member) {
-    throw new Error('member_not_in_scope')
   }
 
   const {
@@ -106,7 +114,6 @@ export async function launchStageWorkerForRun(
   const prompt = input.promptOverride ?? stage.prompt ?? `Execute stage ${stage.name}`
   const skill = stageState.allowPromptOnly ? null : stageSkill
   const expectedRevision = run.revision
-  const { replay } = deps.runs
   // what judged the work this agent is about to change must not decide its hand-over.
   const revisesJudgedWork =
     run.oneOff !== null &&
@@ -125,13 +132,7 @@ export async function launchStageWorkerForRun(
     prompt,
     continueRequested: continueSession ?? stage.continueSession,
     relaunchOf: input.relaunchOf ?? null,
-    checkpoint: replay.keepsContent(projectKey)
-      ? await scopeGateExecution(run, deps.gates).readWorkspaceState({
-          projectKey,
-          workspaceId: member.workspaceId,
-          hostId: member.hostId
-        })
-      : null,
+    checkpoint,
     resources: input.resources ?? []
   }
   const attemptKey = replay.recordAttempt(run, stage, worker, deps.nowIso())
