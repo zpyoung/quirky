@@ -1,6 +1,7 @@
 import {
   OBJECTIVE_COMPARISON_ID,
   OBJECTIVE_METRIC_ID,
+  tradeoffMetrics,
   type AcceptanceSignal,
   type AdaptiveLoopConfig,
   type HardConstraint
@@ -44,6 +45,11 @@ function definitionsOf({ objective, constraints = [] }: AdaptiveLoopConfig): Sig
               }
             ]
           : []),
+        ...tradeoffMetrics(objective).map((metric) => ({
+          id: metric.id,
+          label: metric.label,
+          probe: { ...metric, kind: 'command' as const }
+        })),
         ...constraints
       ]
 }

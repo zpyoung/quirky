@@ -2065,6 +2065,7 @@ export const RPC_METHODS_WITHOUT_SHARED_PARAMS: readonly string[] = [
   'loops:applyRestore',
   'loops:bindTab',
   'loops:checkpoints',
+  'loops:chooseCheckpoint',
   'loops:detach',
   'loops:edit',
   'loops:exportCheckpoint',

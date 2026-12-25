@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import type { AcceptanceSignal, AdaptiveLoopConfig } from './adaptive-objective'
+import type { AcceptanceSignal, AdaptiveLoopConfig, ImproveObjective } from './adaptive-objective'
 import { loopBudgetSetupProblem, type LoopBudgetSetup } from './loop-budget-setup'
 
 const command: AcceptanceSignal['probe'] = {
@@ -51,6 +51,27 @@ describe('loopBudgetSetupProblem', () => {
   it('accepts a small cap by keeping less than the checks could take', () => {
     expect(problem({ caps: { maxActiveMinutes: 1, maxCostUsd: 0.05 } })).toBeNull()
     expect(problem({ caps: { maxActiveMinutes: 30 }, budget: { required: ['time'] } })).toBeNull()
+  })
+
+  it('counts every reading of a trade-off toward the time that checks need', () => {
+    const metric = { command: 'bench', timeoutSeconds: 60, unit: 'ms' }
+    const improve = (tradeoffs?: ImproveObjective['tradeoffs']): AdaptiveLoopConfig => ({
+      version: 1,
+      evidenceScope: 'loop',
+      objective: {
+        kind: 'improve',
+        metric,
+        direction: 'decrease',
+        minimumChange: 1,
+        ...(tradeoffs ? { tradeoffs } : {})
+      }
+    })
+    const size = { ...metric, id: 'size', direction: 'decrease' as const, minimumChange: 1 }
+    const limits = { caps: { maxActiveMinutes: 4 }, budget: { required: ['time' as const] } }
+    expect(problem({ adaptive: improve(), ...limits })).toBeNull()
+    expect(problem({ adaptive: improve({ metrics: [size] }), ...limits })).toBe(
+      'time-reserve-too-large'
+    )
   })
 
   it('refuses a Codex evaluator only while a cost cap needs its cost bounded', () => {

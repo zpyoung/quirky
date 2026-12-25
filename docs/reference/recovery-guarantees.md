@@ -246,7 +246,7 @@ neither.
 - **Unknown time**: a required time limit holds everything a lost turn was allowed. When that leaves no
   room for another turn, the loop asks for the turn's time before it goes on.
 - **Own agent**: a loop refuses its own agent when it tries to loosen a limit, accept usage, answer a
-  decision, restore a checkpoint, keep a worse result over one, or, while the loop waits for a person, such as
+  decision, restore a checkpoint, choose between results, keep a worse result over one, or, while the loop waits for a person, such as
   after a pause the owner made, resume it or record an effect. It may resume after a crash, a restart,
   a usage limit or a failed measurement, because that only tries the same step again under the same limits.
   A pause or stop someone asked for is stored first, so it still counts when a restart or a lost send ends the turn.
@@ -301,11 +301,14 @@ constraint. A commit by itself never makes a result the best. The policy is off 
   transaction, and neither can start while the other runs. The loop stays paused either way. Needs you
   offers only to stop such a loop, and the avatar never resumes past a question or a worse result by itself.
 - **Retention.** A loop keeps the files of the baseline and best of its current objective and of its last 20
-  checkpoints. Thirty days after a loop ends, its files go and the records stay. A loop left paused keeps its
-  files. The record of who changed what covers the last 500 iterations; going back further asks first.
+  checkpoints. A goal with trade-offs also keeps the preferred result and the newest 50 a person could still
+  prefer. Thirty days after a loop ends, its files go and the records stay. The result a person chose is the
+  exception: its files stay, also when it no longer qualifies, until they choose another or clear the choice.
+  A loop left paused keeps its files. The record of who changed what covers the last 500 iterations; going back further asks first.
   `quirky loop restore --export` writes to `fork-loops/restored/`, which Quirky never cleans up.
 
 **Test**: [loop-checkpoints.test.ts](../../src/main/fork-loops/loop-checkpoints.test.ts),
+[loop-result-comparison.test.ts](../../src/main/fork-loops/loop-result-comparison.test.ts),
 [loop-restore-decision.test.ts](../../src/main/fork-loops/loop-restore-decision.test.ts) and
 [loop-restore-limits.test.ts](../../src/main/fork-loops/loop-restore-limits.test.ts).
 
@@ -388,14 +391,19 @@ off. It is off unless someone sets it. With `advise`, nothing here changes what 
 - **Approaches.** With `advise`, a loop compares its attempts by what their agents said and which files they changed.
   Saying it differently never makes a repeat look new. With `act` it leaves them out, because the rules would then
   name courses a loop can't take (`pivot`, `rotate`, `explore`) instead of a reset or a question.
+- **Trade-offs.** The referee and the adaptive handoff read a result as the loop's comparison ranks it: better or
+  worse only when nothing about it is uncertain. A trade, an overlap or a missing reading is unknown, which is
+  neither a gain nor a stall. Repeated readings of one result are one attempt, and advice waits until they are in.
 - **Going back.** Only through the checkpoint restore and its fence, to the best verified checkpoint, and only in a
-  loop whose policy may restore by itself.
+  loop whose policy may restore by itself. Never over a result a person chose, or to one that only traded one
+  number for another.
 - **Stops and edits.** The run or loop is read again after the answer. A stop, pause or edit in between is a veto.
 - **Limits.** Advice comes after the objective, caps, protected paths and a loop's own no-progress rule. That rule
   pauses after three iterations without a change, so turn it off to leave a stall to the referee.
 - **Not covered.** A provider's cost is on the record but isn't added to a loop's or run's own cost.
 
 **Test**: [loop-referee.test.ts](../../src/main/fork-loops/loop-referee.test.ts),
+[loop-result-progress.test.ts](../../src/main/fork-loops/loop-result-progress.test.ts),
 [loop-paid-handoff.test.ts](../../src/main/fork-loops/loop-paid-handoff.test.ts) and
 [progress-referee.unit.test.ts](../../tests/e2e/progress-referee.unit.test.ts).
 

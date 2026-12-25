@@ -2,6 +2,7 @@ import {
   ADAPTIVE_LOOP_VERSION,
   AdaptiveLoopConfigSchema,
   OBJECTIVE_METRIC_ID,
+  tradeoffMetrics,
   type AcceptanceSignal,
   type AdaptiveLoopConfig,
   type HardConstraint,
@@ -12,6 +13,7 @@ import {
   LoopBudgetConfigSchema,
   type LoopBudgetConfig
 } from '../../../../shared/fork-loops/loop-budget-config'
+import type { LoopCheckpointPolicy } from '../../../../shared/fork-loops/loop-checkpoint-policy'
 import { LoopRubricSchema, type LoopRubric } from '../../../../shared/fork-loops/loop-rubric'
 import {
   canProveQueueItems,
@@ -23,14 +25,24 @@ import {
   type RubricCriterionDraft,
   type RubricDraft
 } from './adaptive-draft-state'
+import { checkpointsFrom, tradeoffsFrom } from './tradeoffs-from-draft'
 
 const DEFAULT_TIMEOUT_SECONDS = 300
 const RUBRIC_ID = 'loop-rubric'
 
-type StoredGoal = { adaptive?: AdaptiveLoopConfig; budget?: LoopBudgetConfig }
+type StoredGoal = {
+  adaptive?: AdaptiveLoopConfig
+  budget?: LoopBudgetConfig
+  checkpoints?: LoopCheckpointPolicy
+}
 
 export type AdaptiveBuild =
-  | { adaptive: AdaptiveLoopConfig; budget?: LoopBudgetConfig }
+  | {
+      adaptive: AdaptiveLoopConfig
+      budget?: LoopBudgetConfig
+      /** Only for a goal with trade-offs; any other leaves the loop's own policy as it is. */
+      checkpoints?: LoopCheckpointPolicy
+    }
   | { errors: ReadonlySet<AdaptiveFieldError> }
 
 /** Empty text means "unset"; other text that is not a number is left for the schema to reject. */
@@ -293,12 +305,17 @@ function objectiveFrom(
         true,
         errors
       )
+      const tradeoffs = tradeoffsFrom(draft, before, () => nextId('tradeoff', taken))
+      if (tradeoffs === null) {
+        errors.add('tradeoffs')
+      }
       return {
         kind: 'improve',
         metric: metricFrom(draft, stored, errors),
         direction: draft.better === 'higher' ? 'increase' : 'decrease',
         minimumChange,
         ...(target === undefined ? {} : { target }),
+        ...(tradeoffs ? { tradeoffs } : {}),
         ...(comparison ? { comparison } : {})
       }
     }
@@ -404,6 +421,7 @@ export function adaptiveConfigFromDraft(
   const taken = new Set([
     OBJECTIVE_METRIC_ID,
     ...storedSignals(stored).map(({ id }) => id),
+    ...tradeoffMetrics(stored.adaptive?.objective).map(({ id }) => id),
     ...(stored.adaptive?.constraints ?? []).map(({ id }) => id)
   ])
   const objective = objectiveFrom(draft, stored, taken, errors)
@@ -419,11 +437,18 @@ export function adaptiveConfigFromDraft(
     ...(constraints.length > 0 ? { constraints } : {})
   }
   const budget = budgetFrom(draft, stored.budget, errors)
+  const checkpoints =
+    tradeoffMetrics(objective).length > 0 ? checkpointsFrom(draft, stored.checkpoints) : undefined
+  if (checkpoints === null) {
+    errors.add('keepOutputs')
+  }
   const issues =
     errors.size === 0 ? AdaptiveLoopConfigSchema.safeParse(adaptive).error?.issues : undefined
   if (issues) {
     // only a test report with no command to print it is reported on a rubric's artifacts
     errors.add(issues.every(({ path }) => path.at(-1) === 'artifacts') ? 'rubricChecks' : 'goal')
   }
-  return errors.size > 0 ? { errors } : { adaptive, ...(budget ? { budget } : {}) }
+  return errors.size > 0
+    ? { errors }
+    : { adaptive, ...(budget ? { budget } : {}), ...(checkpoints ? { checkpoints } : {}) }
 }

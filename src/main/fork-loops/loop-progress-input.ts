@@ -25,6 +25,7 @@ import type { IterationRecord } from '../../shared/fork-loops/loop-types'
 import { loopAllowance } from './loop-allowance'
 import { approachHistory } from './loop-approach-history'
 import { sha256Of } from './loop-artifact-store'
+import type { ComparedProgress } from './loop-compared-results'
 import type { StoredCheckpoint } from './loop-checkpoint-store'
 import type { StoredLoop } from './loop-database'
 import type { LoopDriverDeps } from './loop-driver-types'
@@ -74,7 +75,8 @@ function progressAttempts(
   { input }: Decided,
   adaptive: AdaptiveLoopConfig,
   scope: string,
-  checkpoints: readonly StoredCheckpoint[]
+  checkpoints: readonly StoredCheckpoint[],
+  compared: ComparedProgress | null
 ): RefereeAttempt[] {
   const evidence = collectScopeEvidence(input.adaptive, input.history, scope)
   const outcomes = groupOutcomes(adaptive, evidence)
@@ -85,18 +87,19 @@ function progressAttempts(
   return evidence.settled.slice(-REFEREE_ATTEMPT_LIMIT).map((record, index) => {
     const group = groups[index] ?? null
     const outcome = group && outcomes.get(group)
-    const measured = group !== null && outcome?.measured === true
+    const ranked = compared?.after(record)
+    const measured = group !== null && (ranked ? ranked !== 'unknown' : outcome?.measured === true)
     const progress = ((): RefereeProgress => {
       if (!measured) {
         return 'unknown'
       }
-      if (outcome.verdict === 'progress' && outcome.advanced) {
+      if (ranked ? ranked === 'progress' : outcome?.verdict === 'progress' && outcome.advanced) {
         return 'gain'
       }
-      if (outcome.verdict === 'regression') {
+      if ((ranked ?? outcome?.verdict) === 'regression') {
         return 'worse'
       }
-      return outcome.nudged ? 'small-gain' : 'none'
+      return outcome?.nudged ? 'small-gain' : 'none'
     })()
     const kept = checkpoints.findLast(
       ({ iteration }) => iteration?.n === record.n && iteration.attempt === record.attempt
@@ -120,14 +123,22 @@ function progressAttempts(
   })
 }
 
-/** The best verified checkpoint, when going back to it is possible at all. */
+/** The best verified checkpoint, when going back to it is possible and undoes nothing a person chose. */
 async function restorableCheckpoint(
   loop: StoredLoop,
   peers: readonly StoredCheckpoint[],
-  recording: LoopDriverDeps['checkpoints']
+  recording: LoopDriverDeps['checkpoints'],
+  compared: ComparedProgress | null
 ): Promise<string | null> {
   const { best, latest } = checkpointRoles(peers)
-  if (!recording || !loop.config.checkpoints || !best || best.seq === latest?.seq) {
+  if (
+    !recording ||
+    !loop.config.checkpoints ||
+    !best ||
+    best.seq === latest?.seq ||
+    recording.checkpoints.hasChoice(loop.id) ||
+    (compared && latest && !compared.isBeaten(latest.seq, best.seq))
+  ) {
     return null
   }
   const { state } = await recording.checkpoints.recoveryOf(loop, best)
@@ -150,7 +161,8 @@ export async function loopProgressInput(
     return null
   }
   const peers = recording ? recording.checkpoints.peers(loop, scope) : []
-  const attempts = progressAttempts(decided, adaptive, scope, peers)
+  const compared = recording?.checkpoints.comparedProgress(loop) ?? null
+  const attempts = progressAttempts(decided, adaptive, scope, peers, compared)
   if (attempts.length === 0) {
     return null
   }
@@ -166,7 +178,7 @@ export async function loopProgressInput(
         ? approachHistory(attempts, recorder.recent(loop.id))
         : null,
     interventions: refereeInterventions(earlier.map(({ record }) => record)),
-    restorable: await restorableCheckpoint(loop, peers, recording),
+    restorable: await restorableCheckpoint(loop, peers, recording, compared),
     waiting:
       action.kind === 'wait' && action.reason === 'limit-reset'
         ? { on: 'usage-limit', until: typeof action.until === 'number' ? action.until : null }

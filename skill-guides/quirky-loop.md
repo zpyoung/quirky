@@ -85,6 +85,10 @@ what happens next. Without it, nothing about a loop changes.
   must pass it. With `improve` it is optional: when the metric doesn't change enough, the model
   compares the result with the best earlier version in a Git workspace. It never replaces the metric,
   the target or a constraint.
+- `--tradeoffs-file <path>` is JSON that names other numbers an `improve` goal measures. See
+  [Compare results on several numbers](#compare-results-on-several-numbers).
+- `--keep-output <path>` is repeatable. It names a file or folder to save with each kept result when
+  git does not hold it.
 - `--objective-file <path|->` takes the whole goal as JSON. It is the same JSON that
   `show --json` prints at `.result.config.adaptive`, so a goal can be copied between loops.
 - `--require-limit cost|time`, `--max-resets`, `--max-concurrency`, `--reserve-cost` and
@@ -122,6 +126,44 @@ A rubric names its criteria and the evidence they are judged on. `role` is `mand
   "pairwise": false
 }
 ```
+
+#### Compare results on several numbers
+
+Use trade-offs when a better number can cost something else, such as speed for quality. The goal's
+own metric still decides progress and `--target`.
+
+```json
+{
+  "metrics": [
+    {
+      "id": "time",
+      "label": "Duration",
+      "command": "node bench.mjs --time",
+      "timeoutSeconds": 300,
+      "unit": "s",
+      "direction": "decrease",
+      "minimumChange": 2,
+      "limit": 60
+    }
+  ],
+  "order": ["metric", "time"]
+}
+```
+
+- `direction` is `increase` or `decrease`. A difference below `minimumChange` is a tie.
+- `limit` is optional: the worst value a result may have. A result that misses it can't be chosen and
+  never reaches the target.
+- `order` is optional: metric ids, most important first, where `metric` is the goal's own. With it the
+  loop picks a preferred result. Without it the loop asks a person. It never picks between results
+  whose values overlap or weren't measured.
+- `field` and `confirmReadings` work as they do for the goal's metric. Each command runs twice after
+  every iteration unless `confirmReadings` is 1.
+- The loop keeps every result that does best on some mix of the numbers. In a folder workspace name
+  the files to save with `--keep-output`, and don't use `--protected-path`.
+- Trade-offs compare whole results, so on a queue the goal is about the whole loop, not each item.
+- Results are compared only when they were measured the same way on the same kind of machine. A
+  changed compiler or dependency, or a busy machine, is not detected.
+- `edit --no-tradeoffs` removes them. A new `limit` or `order` applies to the results so far.
 
 `QUIRKY loop draft --agent <agent> --prompt <text>` suggests a goal with one short model call. It
 starts nothing and runs no suggested command. Read the commands before you use them.
@@ -164,6 +206,8 @@ or another handoff policy starts don't count. Once they are used up, a stall pau
 `no-progress` instead. `edit --no-referee` turns it off, and so does `--standard`.
 `advise` can also suggest another approach, from what the agent said it tried and which files it
 changed. A loop can't switch approaches by itself, so `act` never does.
+With `--tradeoffs-file`, a result that trades one number for another counts as neither a gain nor a
+stall, and advice never goes back over a result a person chose.
 
 ### Set limits
 
@@ -238,9 +282,10 @@ QUIRKY loop accept-usage <loopId> --operation <operationId> [--assume-cost <usd>
   `--no-check` with `--check`) is a usage error.
 - On an Adaptive loop, goal flags change only what they name. `--constraint` replaces the
   command constraints. Constraints with bounds stay: change those with `--objective-file`, or remove
-  every constraint with `--no-constraints`. `--no-target`, `--no-rubric` and `--no-budget` remove one
-  setting. `--standard` removes the goal, its allowance, its checkpoint policy and its
-  `--referee` setting, but keeps `--handoff`, the `--max-*` limits and the checkpoints already taken.
+  every constraint with `--no-constraints`. `--no-target`, `--no-rubric`, `--no-tradeoffs` and
+  `--no-budget` remove one setting. `--standard` removes the goal, its allowance, its checkpoint
+  policy and its `--referee` setting, but keeps `--handoff`, the `--max-*` limits and the
+  checkpoints already taken.
 - `decide` answers a change the loop is asking about. `show` prints the command only when the host
   accepts it. Declining changes nothing and leaves the loop paused. Approving is for a person: it
   asks for confirmation at a terminal, and the loop's own terminal cannot do it.
@@ -251,9 +296,11 @@ QUIRKY loop accept-usage <loopId> --operation <operationId> [--assume-cost <usd>
 ## Go back to an earlier result
 
 A loop with a checkpoint policy keeps the baseline, the best verified result and the latest state.
+`--tradeoffs-file` turns it on.
 
 ```text
 QUIRKY loop checkpoints <loopId> [--json]
+QUIRKY loop choose <loopId> (<checkpoint> | --clear) [--json]
 QUIRKY loop restore <loopId> <checkpoint> [--export] [--json]
 QUIRKY loop restore <loopId> <checkpoint> --apply <token> (--path <file>... | --owned) [--include-not-owned] [--json]
 QUIRKY loop keep <loopId> [--json]
@@ -261,6 +308,11 @@ QUIRKY loop effect <loopId> <description> [--json]
 ```
 
 - `checkpoints` lists each result with what it measured and whether its files can be restored.
+  With trade-offs it also says which results do best on some mix of the numbers, why the others are
+  out, and which one is preferred.
+- `choose` records the result a person prefers and keeps its files until they choose another or
+  `--clear` it. It changes no file; use `restore` for that. Don't choose for them: report the options.
+- After a loop ends, files of results nobody chose are kept for 30 days.
 - `restore` alone is a preview: it changes nothing and prints a token. `--export` copies the result
   into a new folder instead. `--apply` writes the named files; `--owned` names every file only the
   loop changed. The loop must be paused or ended.
@@ -273,14 +325,14 @@ QUIRKY loop effect <loopId> <description> [--json]
   withdraws it. Without a listed restore, `keep` accepts the current files, and `resume` does the
   same and continues.
 - `effect` records something a restore cannot undo, such as a deployment.
-- The own terminal of a loop with a goal cannot use `restore --apply` or `keep`. It cannot use
-  `resume` or `effect` while the loop waits for a person.
+- The own terminal of a loop with a goal cannot use `restore --apply`, `choose` or `keep`. It cannot
+  use `resume` or `effect` while the loop waits for a person.
 
 ## Things to avoid
 
 - Do not poll `show` in a tight loop; iterations take minutes. Check at the pacing of the loop.
 - Do not use a loop for work that has no machine-checkable or evaluator-checkable end; use an
   interval loop with a time or cost cap instead.
-- Do not approve a decision, accept unmeasured usage, keep a worse result, or raise a limit for a
-  loop you are running in, or ask another agent to.
+- Do not approve a decision, choose a preferred result, accept unmeasured usage, keep a worse result,
+  or raise a limit for a loop you are running in, or ask another agent to.
 - Several loops in one worktree can edit the same tree; start a second one only deliberately.

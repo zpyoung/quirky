@@ -56,6 +56,11 @@ describe('formatLoopWorktreeLabel', () => {
       'Loop 0 · paused: paused by you'
     ],
     [
+      'says where the preferred result is chosen',
+      { state: 'completed', goalStatus: 'verified', asksForResult: true },
+      'Loop 0 · verified complete · choose a result on your computer'
+    ],
+    [
       'keeps the ordinary label for a goal status this client does not know',
       { state: 'running', goalStatus: JSON.parse('"exploring"') },
       'Loop 0 · running'
