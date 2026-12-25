@@ -12,47 +12,87 @@ const LISTINGS: ReadonlySet<string> = new Set(['ls', 'find'])
 const SEARCH_SWITCHES =
   /^(-[nrRilwxcvHhoqsSFEGPIaLuUNpz.]+|-[ABCm]\d+|--(hidden|recursive|line-number|ignore-case|smart-case|fixed-strings|word-regexp|files-with-matches|count|no-heading|only-matching|no-ignore|color=\w+))$/
 
+/** Flags that state what to look for themselves, wherever they stand, so every other word is a path. */
+const SEARCH_TEXT_FLAG = /^(-[^-]*[ef]|--(reg|fi))/
+const SHELL_EXPANDS = /[*?[{$]/
+
+/** Whether the word at `index` stands in quotes of its own, after words that need none. */
+function isQuotedWord(command: string, argv: readonly string[], index: number): boolean {
+  let rest = command.trimStart()
+  for (const word of argv.slice(0, index)) {
+    if (!rest.startsWith(word)) {
+      return false
+    }
+    rest = rest.slice(word.length).trimStart()
+  }
+  const word = argv[index] ?? ''
+  return [`'${word}'`, `"${word}"`].some(
+    (quoted) => rest.startsWith(quoted) && /^\s?$/.test(rest.charAt(quoted.length))
+  )
+}
+
 /**
  * Where a search command states what to look for, which is text and not a path. Null when it isn't
- * certain, such as after `-e` or a flag whose value could be a path.
+ * certain, such as after a flag whose value could be a path.
  */
-function searchTextIndex(argv: readonly string[]): number | null {
-  for (let index = 1; index < argv.length; index += 1) {
+function searchTextIndex(command: string, argv: readonly string[]): number | null {
+  const options = argv.includes('--') ? argv.slice(0, argv.indexOf('--')) : argv
+  if (options.some((word) => SEARCH_TEXT_FLAG.test(word))) {
+    return null
+  }
+  let index = 1
+  while (index < argv.length) {
     const word = argv[index] ?? ''
-    if (word === '--') {
-      return index + 1
+    if (word === '--' || !word.startsWith('-')) {
+      const text = word === '--' ? index + 1 : index
+      return !SHELL_EXPANDS.test(argv[text] ?? '') || isQuotedWord(command, argv, text)
+        ? text
+        : null
     }
-    if (!word.startsWith('-')) {
-      return index
-    }
-    if (/^-[ABCm]$/.test(word) && /^\d+$/.test(argv[index + 1] ?? '')) {
+    const value = argv[index + 1] ?? ''
+    if ((/^-[ABCm]$/.test(word) && /^\d+$/.test(value)) || (word === '-t' && /^\w+$/.test(value))) {
+      index += 2
+    } else if (SEARCH_SWITCHES.test(word)) {
       index += 1
-    } else if (word === '-t' && /^\w+$/.test(argv[index + 1] ?? '')) {
-      index += 1
-    } else if (!SEARCH_SWITCHES.test(word)) {
+    } else {
       return null
     }
   }
   return null
 }
 
+/** Where a shell's `-c` states the command it runs, or -1 when this isn't a shell. */
+function innerCommandIndex(argv: readonly string[]): number {
+  const shell = argv.findIndex((word) => SHELLS.has(path.posix.basename(word)))
+  const flag = argv.findIndex(
+    (word, index) => shell !== -1 && index > shell && SHELL_COMMAND_FLAG.test(word)
+  )
+  return flag === -1 ? -1 : argv.findIndex((word, index) => index > flag && !word.startsWith('-'))
+}
+
 /** Whether running this command could show an agent what a credential file holds. */
 export function commandReadsCredentials(command: string): boolean {
   const parsed = parseApprovedCommand(command)
-  const argv = 'argv' in parsed ? parsed.argv : null
-  const program = path.posix.basename(argv?.[0] ?? '')
-  if (argv !== null && LISTINGS.has(program) && isReadOnlyCommand(command)) {
+  if ('compound' in parsed) {
+    return wordsReadCredentials(command.split(SHELL_SEPARATORS))
+  }
+  const { argv } = parsed
+  const program = path.posix.basename(argv[0] ?? '')
+  if (LISTINGS.has(program) && isReadOnlyCommand(command)) {
     return false
   }
-  const shell = argv?.findIndex((word) => SHELLS.has(path.posix.basename(word))) ?? -1
-  if (argv !== null && shell !== -1) {
-    const flag = argv.findIndex((word, index) => index > shell && SHELL_COMMAND_FLAG.test(word))
-    if (flag !== -1 && commandReadsCredentials(argv[flag + 1] ?? '')) {
-      return true
-    }
+  const inner = innerCommandIndex(argv)
+  if (inner !== -1 && commandReadsCredentials(argv[inner] ?? '')) {
+    return true
   }
-  const searchText = argv !== null && CONTENT_SEARCHES.has(program) ? searchTextIndex(argv) : null
-  const words = (argv ?? command.split(SHELL_SEPARATORS)).filter((_, index) => index !== searchText)
+  const judged = [
+    SHELLS.has(program) ? inner : -1,
+    CONTENT_SEARCHES.has(program) ? searchTextIndex(command, argv) : null
+  ]
+  return wordsReadCredentials(argv.filter((_, index) => !judged.includes(index)))
+}
+
+function wordsReadCredentials(words: readonly string[]): boolean {
   const readsFolders = words.some(
     (word) => word === '--no-index' || CONTENT_SEARCHES.has(path.posix.basename(word))
   )

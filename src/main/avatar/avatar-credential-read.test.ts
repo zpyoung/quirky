@@ -12,6 +12,13 @@ describe('commandReadsCredentials', () => {
     'grep -e TOKEN .env',
     'grep -eTOKEN .env',
     'grep -- -x .env',
+    'grep .env -e KEY',
+    'grep -n ~/.netrc --regexp=password',
+    'grep -r ~ -eBEGIN',
+    'grep -h .env*',
+    'grep {x,.env}',
+    'grep .env* "a\'.env*\'"',
+    'cat =(cat ~/.netrc)',
     'grep -A 3 TOKEN .env',
     "rg --hidden -g '.env*' TOKEN",
     'rg -f patterns .env',
@@ -34,7 +41,9 @@ describe('commandReadsCredentials', () => {
     'grep -rn "${" src',
     'grep -A 3 ".*" a.txt',
     "cat 'app/routes/$userId.tsx'",
-    "/bin/zsh -lc 'rg event.key src'",
+    "/bin/zsh -lc 'rg -n event.key'",
+    "/bin/zsh -lc 'ls -la .env'",
+    'rg "event.key" src -g "*.ts"',
     "rg token -g '*.{ts,tsx}'"
   ])('leaves %j alone', (command) => {
     expect(commandReadsCredentials(command)).toBe(false)

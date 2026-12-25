@@ -93,7 +93,8 @@ export function parseApprovedCommand(input: string): { argv: string[] } | { comp
         current = ''
         started = false
       }
-    } else if (char === '\\') {
+    } else if (char === '\\' || char === '(' || char === ')') {
+      // zsh runs what unquoted `=(…)` and `*(e:…:)` hold
       return { compound: true }
     } else {
       current += char
