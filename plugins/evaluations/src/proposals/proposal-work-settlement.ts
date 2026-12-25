@@ -4,8 +4,9 @@ import {
   type Actor,
   type DecisionReason
 } from '../evidence/evidence-records'
-import { CALL_WINDOW_MS, isDue, LONGEST_WAIT_MS } from '../experiments/experiment-run'
+import { CALL_WINDOW_MS, isDue } from '../experiments/experiment-run'
 import type { LaunchReply } from '../experiments/trial-ports'
+import { amountOrNull, answerOr, POLL_MS, retryAfter } from '../experiments/trial-settlement'
 import type { EvaluationRecords, Send, SendChange, StateKey } from '../records/evaluation-records'
 import { foldProposal, type ProposalEvent } from './proposal-lifecycle'
 import type { Proposal } from './proposal-record'
@@ -21,28 +22,22 @@ import {
 /** Acts for nobody: it only records what the host found. */
 export const EVALUATIONS: Actor = { kind: 'plugin', id: 'quirky.evaluations' }
 
-const POLL_MS = 15_000
-const FIRST_RETRY_MS = 10_000
 const UNKNOWN = { status: 'unknown' } as const
 
 type Clock = { now(): number }
 type Refusal = Extract<LaunchReply, { status: 'not-started' }>
 type Settled<T> = { proposal: Proposal; row: SendChange | null; result?: T }
 
-async function answerOr<T>(call: () => Promise<T>, otherwise: T): Promise<T> {
-  try {
-    return await call()
-  } catch {
-    return otherwise
-  }
-}
-
 const isWanted = ({ status }: Proposal): boolean => status !== 'dismissed'
 
 /** The row keeps its status, and the next look waits longer each time. */
-function lookLater({ status, failures }: Send, now: number, earliest = now): SendChange {
-  const wait = Math.min(LONGEST_WAIT_MS, FIRST_RETRY_MS * 2 ** failures)
-  return { status, failures: failures + 1, dueAt: Math.max(earliest, now + wait) }
+function lookLater(send: Send, now: number, earliest = now): SendChange {
+  const failures = send.failures + 1
+  return {
+    status: send.status,
+    failures,
+    dueAt: Math.max(earliest, now + retryAfter(failures))
+  }
 }
 
 /** Folds what an answer means and updates its row together. Null when the row has moved on. */
@@ -179,9 +174,6 @@ async function lookUp(
       : { proposal, row: lookLater(send, now, request === null ? now : now + CALL_WINDOW_MS) }
   })
 }
-
-const amountOrNull = (value: number | null): number | null =>
-  value !== null && Number.isSafeInteger(value) && value >= 0 ? value : null
 
 async function observe(
   records: EvaluationRecords,
