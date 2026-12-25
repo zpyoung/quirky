@@ -1763,6 +1763,13 @@
         "tests/e2e/turn-behavior-review.spec.ts"
       ],
       "artifacts": ["appearance-screenshots"]
+    },
+    {
+      "id": "plugin-chat-limits",
+      "sourceSha": "bfdb17c6752995cc96be7ea72fc5b61a838ddd72",
+      "runId": 51851883814,
+      "specs": ["tests/e2e/native-chat-plugin-limits.spec.ts"],
+      "artifacts": ["appearance-screenshots"]
     }
   ]
 }
