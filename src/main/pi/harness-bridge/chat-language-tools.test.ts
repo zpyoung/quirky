@@ -329,6 +329,27 @@ it('drops what is under way when it is stopped, and leaves another chat’s ques
   expect(language.running).toHaveLength(1)
 })
 
+it('goes by Git’s rules in a repository inside a folder, not by names such as build', async () => {
+  const project = '{"compilerOptions":{"strict":true,"types":[]}}'
+  await write({
+    'shop/tsconfig.json': project,
+    'shop/build/app.ts': APP,
+    'shop/build/lib.ts': LIB,
+    'tsconfig.json': project,
+    'build/app.ts': APP,
+    'build/lib.ts': LIB
+  })
+  await run('git', ['init'], { cwd: join(directory, 'shop') })
+  const chat = chatIn()
+  await expect(chat.ask('shop/build/app.ts')).resolves.toMatchObject({ status: 'ok' })
+  await expect(chat.ask('build/app.ts')).resolves.toMatchObject({ reason: 'file_unavailable' })
+  await expect(chat.edit('build/app.ts', '')).resolves.toBe(false)
+  await expect(chat.edit('shop/build/app.ts', `${APP}const mine: string = 1\n`)).resolves.toBe(true)
+  await expect(chat.check(['shop/build/app.ts'])).resolves.toMatchObject({
+    files: [{ compared: 'fully', introduced: [3], existing: [2] }]
+  })
+})
+
 it('gives sibling worktrees their own code', async () => {
   const [main, sibling] = [join(directory, 'main'), join(directory, 'sibling')]
   await write(FILES, main)

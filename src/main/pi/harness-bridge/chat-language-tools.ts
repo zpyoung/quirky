@@ -35,7 +35,7 @@ import {
 } from '../../language-navigation/language-question'
 import { readableCode } from '../../language-navigation/workspace-language-servers'
 import { readContainedSource, sourceDirectoryCheck } from '../../plugins/contained-source-file'
-import { exclusionByName } from '../../plugins/source-path-exclusion'
+import { workingSourceExclusion } from '../../plugins/source-workspace-listing'
 import { sourceLines, splitByBaseline } from './introduced-diagnostics'
 import { fittedFiles, fittedLocations } from './language-answer-budget'
 
@@ -175,7 +175,10 @@ export class ChatLanguageTools {
     }
     const { root, kind } = workspace
     const relativePath = await pathInWorkspace(root, given)
-    if (relativePath === null || exclusionByName(kind, relativePath) !== null) {
+    if (
+      relativePath === null ||
+      (await workingSourceExclusion(kind, root, relativePath)) !== null
+    ) {
       return false
     }
     const known = this.before.has(relativePath)
@@ -378,7 +381,7 @@ export class ChatLanguageTools {
       if (missing) {
         return refused(missing)
       }
-      if (exclusionByName(kind, relativePath) !== null) {
+      if ((await workingSourceExclusion(kind, root, relativePath)) !== null) {
         return refused('file_unavailable')
       }
       const read = await readContainedSource(root, relativePath, sourceDirectoryCheck(root), stop)
