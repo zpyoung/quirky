@@ -373,6 +373,14 @@ export class BotAssignmentStore extends BotAssignmentWorkerRows {
       )
   }
 
+  /** Its judge's newer verdict counts instead; the older one stays on the record as stale. */
+  replaceEvidence(id: string): void {
+    this.database
+      .connection()
+      .prepare(`UPDATE bot_assignment_evidence SET state = 'stale' WHERE id = ?`)
+      .run(id)
+  }
+
   /** Evidence judged at any commit but `headSha` stops counting. */
   staleEvidence(assignmentId: string, headSha: string): number {
     const changed = this.database
