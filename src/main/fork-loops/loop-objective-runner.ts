@@ -28,7 +28,7 @@ const TREE_INPUT = 'tree:'
 const WORKSPACE_UNREADABLE = 'the workspace state could not be read'
 const CHANGED_FILES_SHOWN = 3
 
-type Attempt = Pick<StoredIteration, 'n' | 'attempt'>
+export type Attempt = Pick<StoredIteration, 'n' | 'attempt'>
 type InputIdentity = { id: string | null; changedFiles: string[] }
 
 /**
@@ -42,7 +42,7 @@ export class LoopObjectiveRunner {
   private input: string | null | undefined = undefined
   /** Stands in for a tree id in a folder, where nothing can prove a later state is the same. */
   private folderInput = ''
-  /** The attempt that left `folderInput` behind; null when a start or resume renewed it. */
+  /** The attempt that left `folderInput` behind; null when nobody vouches for it, as after a pause. */
   private folderLeftBy: Attempt | null = null
   private lastAssistantMessage: string | undefined = undefined
   /** Read once per round: a waiting loop decides every second, and only this runner adds any. */
@@ -56,11 +56,12 @@ export class LoopObjectiveRunner {
   ) {}
 
   /** Call on start and resume: earlier failed measurements stop counting against the loop. */
-  begin(): void {
+  /** `reviewed` is the attempt whose workspace a person just approved by resuming. */
+  begin(reviewed: Attempt | null): void {
     this.attemptsSince = this.now()
     this.lastAssistantMessage = undefined
     this.usageLimit = null
-    this.workspaceMayHaveChanged(null)
+    this.workspaceMayHaveChanged(reviewed)
   }
 
   iterationEnded(attempt: Attempt, lastAssistantMessage: string | undefined): void {

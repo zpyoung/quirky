@@ -28,7 +28,7 @@ import {
   skippedWallClockTicks
 } from './loop-iteration-evidence'
 import { deliverIterationPrompt } from './loop-iteration-prompt'
-import { LoopObjectiveRunner } from './loop-objective-runner'
+import { LoopObjectiveRunner, type Attempt } from './loop-objective-runner'
 import { claimQueueItem } from './loop-queue-claim'
 
 export type {
@@ -80,13 +80,13 @@ export class LoopDriver {
   }
 
   /** Starts the decide-act loop if it is not already running. */
-  start(): void {
+  start(reviewed: Attempt | null = null): void {
     if (this.running || this.disposed) {
       return
     }
     this.running = true
     this.runningSince = this.now()
-    this.objective.begin()
+    this.objective.begin(reviewed)
     this.finished = this.run()
       .catch((error: unknown) => this.crashLoop(error))
       .finally(() => {
@@ -95,12 +95,12 @@ export class LoopDriver {
   }
 
   /** Clears holds and forgets the last evidence so a resumed loop is judged afresh. */
-  resume(): void {
+  resume(reviewed: Attempt | null = null): void {
     this.userPaused = false
     this.stopRequested = null
     this.latest = null
     this.latestDone = null
-    this.start()
+    this.start(reviewed)
   }
 
   requestPause(): void {
