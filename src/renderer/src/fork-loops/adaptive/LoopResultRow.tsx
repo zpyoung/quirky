@@ -107,7 +107,7 @@ export function LoopResultRow({
       )
     ),
     ...reasons
-      .filter((reason) => !reason.startsWith('dominated_by:'))
+      .filter((reason) => reason.code !== 'dominated_by')
       .map((reason) => reasonText(reason, adaptive)),
     ...(uncertainAgainst.length === 0
       ? []

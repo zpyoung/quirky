@@ -1,5 +1,6 @@
 import type { BudgetPause } from '../../shared/fork-loops/loop-budget-allocation'
 import type { LoopBudgetGate } from '../../shared/fork-loops/loop-budget-gate'
+import { LOOP_INTERRUPT_GRACE_MS } from '../../shared/fork-loops/loop-budget-terms'
 import type {
   IterationEvidence,
   PauseReason,
@@ -181,6 +182,10 @@ export class LoopAttemptSpending {
       attempt.activeLimitMs = again.activeLimitMs
       attempt.state = 'held'
     }
+    if (this.timeBeforeInterruptMs() === 0) {
+      this.notSent()
+      return { reason: 'cap-time' }
+    }
     const refused = this.ledger.dispatch(this.loopId, attempt.opId)
     attempt.state = refused ? 'released' : 'sent'
     return refused
@@ -196,6 +201,14 @@ export class LoopAttemptSpending {
   /** The running turn's required time limit, or null when none has to hold while it runs. */
   activeLimitMs(): number | null {
     return this.current?.activeLimitMs ?? null
+  }
+
+  /** How long the attempt can go on before its required limit interrupts it. */
+  timeBeforeInterruptMs(): number | null {
+    const limitMs = this.activeLimitMs()
+    return limitMs === null
+      ? null
+      : Math.max(0, limitMs - LOOP_INTERRUPT_GRACE_MS - this.activeMs())
   }
 
   activeMs(): number {

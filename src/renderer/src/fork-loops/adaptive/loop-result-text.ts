@@ -1,4 +1,5 @@
 import { translate } from '@/i18n/i18n'
+import type { ComparisonReason } from '../../../../packages/plugin-sdk/objective-comparison'
 import type { AdaptiveLoopConfig } from '../../../../shared/fork-loops/adaptive-objective'
 import { observedSignalName } from '../../../../shared/fork-loops/adaptive-signal-name'
 import type {
@@ -7,6 +8,7 @@ import type {
   LoopResultComparison
 } from '../../../../shared/fork-loops/loop-checkpoint'
 import { formatDollars } from '../../../../shared/fork-loops/loop-dollars'
+import { comparisonReasonKey, reasonSignalId } from '../../../../shared/fork-loops/loop-result-text'
 
 type Selection = LoopResultComparison['selection']
 
@@ -130,8 +132,8 @@ export function questionText(selection: Selection): string | null {
   }
 }
 
-function fixedReasonText(reason: string): string | null {
-  switch (reason) {
+function fixedReasonText(reason: ComparisonReason): string | null {
+  switch (comparisonReasonKey(reason)) {
     case 'constraint_failed:host:protected-paths':
       return translate(
         'fork.loops.adaptive.results.reason.protected',
@@ -206,21 +208,20 @@ export function dominatedText(checkpoint: number, metrics: string): string {
 }
 
 /** Says the same as `resultReasonText`, which the CLI prints; a new code reads as unknown. */
-export function reasonText(reason: string, adaptive: AdaptiveLoopConfig): string {
+export function reasonText(reason: ComparisonReason, adaptive: AdaptiveLoopConfig): string {
   const fixed = fixedReasonText(reason)
   if (fixed !== null) {
     return fixed
   }
-  if (reason.startsWith('constraint_unknown:host:')) {
+  const name = measuredName(adaptive, reasonSignalId(reason))
+  if (reason.subject?.startsWith('host:')) {
     return translate(
       'fork.loops.adaptive.results.reason.measured',
       "{{name}} wasn't measured often enough.",
-      { name: measuredName(adaptive, 'metric') }
+      { name }
     )
   }
-  const [code, ...rest] = reason.split(':')
-  const name = measuredName(adaptive, rest.join(':').replace(/^check:/, ''))
-  switch (code) {
+  switch (reason.code) {
     case 'limit_failed':
       return translate(
         'fork.loops.adaptive.results.reason.limit_failed',

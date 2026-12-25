@@ -114,7 +114,7 @@ describe('comparing the results of a loop on its host', () => {
     const { results, selection } = await h.comparison()
     expect(results[1]).toMatchObject({
       standing: 'infeasible',
-      reasons: ['constraint_failed:check:valid']
+      reasons: [{ code: 'constraint_failed', subject: 'check:valid' }]
     })
     expect(selection).toEqual({ kind: 'selected', checkpoint: 1, reason: 'only_candidate' })
     const { checkpoints } = await h.checkpoints.list(LOOP)
@@ -133,7 +133,9 @@ describe('comparing the results of a loop on its host', () => {
     expect(question(h)?.options).toBe(3)
     const edited = await h.service.edit(LOOP, { adaptive: tradingOff({}, { limit: 20 }) })
     expect(edited.resultQuestion).toEqual({ reason: 'choice_not_authorized', options: 2 })
-    expect((await h.comparison()).results[0]?.reasons).toEqual(['limit_failed:time'])
+    expect((await h.comparison()).results[0]?.reasons).toEqual([
+      { code: 'limit_failed', subject: 'time' }
+    ])
   })
 
   it('asks again after a result is withdrawn, and only while the loop is stopped', async () => {
@@ -260,7 +262,7 @@ describe('the files of results a person may still want', () => {
     const { results, selection } = await h.comparison()
     expect(selection).toMatchObject({ kind: 'ask', options: [1, 2, 3] })
     expect(results.find(({ checkpoint }) => checkpoint === 4)?.reasons).toEqual([
-      'withdrawn:files_released'
+      { code: 'withdrawn', subject: 'files_released' }
     ])
     await restore(h, 3)
     expect(h.files()).toEqual(['70', '5'])

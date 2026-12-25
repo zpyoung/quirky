@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { pairedMetricInterval } from '../evidence/metric-interval'
 import {
+  applyOrThrow,
   correctRepair,
   fixtureCases,
   fixtureDigest,
@@ -12,15 +13,17 @@ import {
 import type { ExperimentPlan, FrozenPlan } from './experiment-plan'
 import { pairedEffects } from './paired-effects'
 import { runtimeDrift } from './runtime-drift'
-import { trialEvidence } from './trial-ledger'
+import { openTrialLedger, trialEvidence, type TrialLedger } from './trial-ledger'
 import type { TrialResult } from './trial-result'
-import type { PlannedTrial } from './trial-schedule'
+import { buildTrialSchedule, type PlannedTrial } from './trial-schedule'
 
+const reportOf = (frozen: FrozenPlan, ledger: TrialLedger) =>
+  pairedEffects(frozen, ledger, trialEvidence(frozen, ledger), 'candidate')
 const report = (
   frozen: FrozenPlan,
   score: (trial: PlannedTrial) => Partial<TrialResult>,
   cost?: (trial: PlannedTrial) => number
-) => pairedEffects(frozen, trialEvidence(frozen, runFixture(frozen, score, cost)), 'candidate')
+) => reportOf(frozen, runFixture(frozen, score, cost))
 const isCandidate = ({ armId }: PlannedTrial) => armId === 'candidate'
 const effectOf = ({ metrics }: ReturnType<typeof pairedEffects>, id: string) => {
   const found = metrics.find(({ metricId }) => metricId === id)
@@ -90,13 +93,11 @@ describe('paired deltas', () => {
 
   it('still counts a pair nobody delivered', () => {
     const frozen = freezeFixture({ cases: fixtureCases(2) })
-    const evidence = trialEvidence(
-      frozen,
-      runFixture(frozen, () => scored(1))
-    )
+    const ledger = runFixture(frozen, () => scored(1))
     const partial = pairedEffects(
       frozen,
-      evidence.filter(({ trial }) => trial.caseId !== 'defect-2'),
+      ledger,
+      trialEvidence(frozen, ledger).filter(({ trial }) => trial.caseId !== 'defect-2'),
       'candidate'
     )
     expect(partial.plannedPairs).toBe(2)
@@ -107,10 +108,11 @@ describe('paired deltas', () => {
       low: -1,
       high: 1
     })
+    // the ledger still knows what the arm cost
     expect(partial.totals.candidate).toEqual({
-      costMicros: null,
-      costQuality: 'partial',
-      knownCostMicros: 100,
+      costMicros: 200,
+      costQuality: 'reported',
+      knownCostMicros: 200,
       elapsedMs: null,
       interventionMs: null,
       repairs: null
@@ -178,15 +180,28 @@ describe('paired deltas', () => {
 
   it('never reads a missing cost as zero, but still shows what was spent', () => {
     const frozen = freezeFixture({ cases: fixtureCases(1) })
-    const evidence = trialEvidence(
+    const unmeasured = runFixture(
       frozen,
-      runFixture(frozen, () => scored(1))
-    ).map((entry) =>
-      isCandidate(entry.trial)
-        ? { ...entry, usage: { ...entry.usage, costMicros: 70, costQuality: 'partial' as const } }
-        : entry
+      () => scored(1),
+      (trial) => (isCandidate(trial) ? null : 100)
     )
-    const { totals, cases } = pairedEffects(frozen, evidence, 'candidate')
+    expect(reportOf(frozen, unmeasured).totals.candidate).toMatchObject({
+      costMicros: null,
+      costQuality: 'unavailable',
+      knownCostMicros: 0
+    })
+    const { totals, cases } = reportOf(
+      frozen,
+      applyOrThrow(frozen, unmeasured, {
+        type: 'usage',
+        operationId: buildTrialSchedule(frozen).find(isCandidate)?.operationId ?? '',
+        cumulativeMicros: 70,
+        quality: 'partial',
+        final: true,
+        activeMs: 50,
+        now: 3
+      })
+    )
     expect(totals.candidate).toMatchObject({
       costMicros: null,
       costQuality: 'partial',
@@ -195,6 +210,15 @@ describe('paired deltas', () => {
     expect(cases.find(({ metricId }) => metricId === 'cost')?.delta).toEqual({
       low: -30,
       high: null
+    })
+  })
+
+  it('charges nothing to an arm whose trials were never sent', () => {
+    const frozen = freezeFixture({ cases: fixtureCases(1) })
+    expect(reportOf(frozen, openTrialLedger(frozen)).totals.candidate).toMatchObject({
+      costMicros: 0,
+      costQuality: 'reported',
+      knownCostMicros: 0
     })
   })
 })
@@ -265,22 +289,21 @@ describe('runtime drift', () => {
       minimumEvidence: { units: 1, unitsByKind: {}, maximumOmittedShare: 0.1 }
     })
     const { environment } = frozen.plan.basis
-    const drift = (cases: string[], providers: string | null) => {
-      const ledger = runFixture(frozen, (trial) => ({
+    const drift = (cases: string[], providers: string | null) =>
+      runFixture(frozen, (trial) => ({
         ...scored(1),
         ...(isCandidate(trial) && cases.includes(trial.caseId)
           ? { runtime: { environment, providers } }
           : {})
       }))
-      return trialEvidence(frozen, ledger)
-    }
     const one = drift(['defect-1'], null)
-    expect(runtimeDrift(frozen, one)).toMatchObject({
+    expect(runtimeDrift(frozen, trialEvidence(frozen, one))).toMatchObject({
       reasons: [{ code: 'providers_unrecorded' }],
       isMaterial: false
     })
-    expect(pairedEffects(frozen, one, 'candidate').omitted).toHaveLength(1)
-    const two = runtimeDrift(frozen, drift(['defect-1', 'defect-2'], fixtureDigest('update')))
+    expect(reportOf(frozen, one).omitted).toHaveLength(1)
+    const both = drift(['defect-1', 'defect-2'], fixtureDigest('update'))
+    const two = runtimeDrift(frozen, trialEvidence(frozen, both))
     expect(two).toMatchObject({ reasons: [{ code: 'providers_drifted' }, {}], isMaterial: true })
     expect(two.trials).toHaveLength(2)
   })

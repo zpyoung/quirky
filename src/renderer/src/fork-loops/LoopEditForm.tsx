@@ -11,7 +11,6 @@ import {
 } from '../../../shared/fork-loops/loop-types'
 import { loopBudgetSetupProblem } from '../../../shared/fork-loops/loop-budget-setup'
 import { hasRubric } from '../../../shared/fork-loops/loop-config-capabilities'
-import type { LoopRevisions } from '../../../shared/fork-loops/loop-owner-decision'
 import { rubricSetupProblem } from '../../../shared/fork-loops/loop-rubric-setup'
 import { tradeoffSetupProblem } from '../../../shared/fork-loops/loop-tradeoff-setup'
 import type { RuntimeClientTarget } from '../../../shared/runtime-client-target'
@@ -233,26 +232,22 @@ const MERGED_KEYS: readonly (keyof LoopConfig)[] = ['caps', 'done', 'protectedPa
 /** Whether saving would undo what another client changed, in a setting that is only sent whole. */
 function replacesNewerSetting(
   patch: LoopEditPatch,
-  opened: LoopSnapshot,
+  seen: LoopSnapshot,
   live: LoopSnapshot
 ): boolean {
   return (
-    (patch.name !== undefined && live.name !== opened.name) ||
+    (patch.name !== undefined && live.name !== seen.name) ||
     [...CONFIG_KEYS, 'checkpoints' as const].some(
       (key) =>
         Object.hasOwn(patch, key) &&
         !MERGED_KEYS.includes(key) &&
-        canonicalJson(live.config[key]) !== canonicalJson(opened.config[key])
+        canonicalJson(live.config[key]) !== canonicalJson(seen.config[key])
     )
   )
 }
 
-type EditOutcome =
-  | { patch: LoopEditPatch }
-  | { errors: ReadonlySet<FieldError>; goalErrors: ReadonlySet<AdaptiveFieldError> }
-
-/** Builds a `LoopEditPatch` holding only what the user changed, or reports the invalid fields. */
-function buildEditPatch(draft: EditDraft, baseline: LoopSnapshot, live: LoopConfig): EditOutcome {
+/** Only what the user changed, laid over the settings in `live`. */
+function editPatch(draft: EditDraft, baseline: LoopSnapshot, live: LoopConfig): LoopEditPatch {
   const next = configFromDraft(draft, baseline.config)
   // read back through the draft, so settings the form cannot show never count as changed
   const before = configFromDraft(draftFromLoop(baseline), baseline.config)
@@ -281,11 +276,19 @@ function buildEditPatch(draft: EditDraft, baseline: LoopSnapshot, live: LoopConf
   ) {
     patch.checkpoints = next.checkpoints
   }
+  return patch
+}
+
+function invalidFields(
+  draft: EditDraft,
+  baseline: LoopSnapshot,
+  patch: LoopEditPatch
+): ReadonlySet<FieldError> {
   const errors = new Set<FieldError>()
-  if (name === '') {
+  if (draft.name.trim() === '') {
     errors.add('name')
   }
-  if (next.promptSource.kind === 'repeat' && next.promptSource.body === '') {
+  if (baseline.config.promptSource.kind === 'repeat' && draft.prompt.trim() === '') {
     errors.add('prompt')
   }
   for (const issue of LoopEditPatchSchema.safeParse(patch).error?.issues ?? []) {
@@ -294,9 +297,7 @@ function buildEditPatch(draft: EditDraft, baseline: LoopSnapshot, live: LoopConf
       errors.add(field)
     }
   }
-  const goal = goalFromDraft(draft, baseline.config)
-  const goalErrors = goal && 'errors' in goal ? goal.errors : NO_GOAL_ERRORS
-  return errors.size > 0 || goalErrors.size > 0 ? { errors, goalErrors } : { patch }
+  return errors
 }
 
 /** Edits every setting of a running or paused loop; the queue items and agent stay as created. */
@@ -311,8 +312,8 @@ export function LoopEditForm({
   /** The host that runs the loop; null when no single one can be named. */
   target?: RuntimeClientTarget | null
   busy: boolean
-  /** `seen` is the revision the patch was laid over, so the host can refuse a stale save. */
-  onSave: (patch: LoopEditPatch, seen?: LoopRevisions) => void
+  /** `patchOver` lays the user's changes over the loop as its host has it now, or throws. */
+  onSave: (patchOver: (live: LoopSnapshot) => LoopEditPatch) => void
   onCancel: () => void
 }): React.JSX.Element {
   const idPrefix = useId()
@@ -320,11 +321,13 @@ export function LoopEditForm({
   const [baseline] = useState(loop)
   const [draft, setDraft] = useState<EditDraft>(() => draftFromLoop(baseline))
   const isFolderWorkspace = useIsFolderWorkspace(loop.worktreeId)
-  const update = (patch: Partial<EditDraft>): void => setDraft((d) => ({ ...d, ...patch }))
-  const outcome = buildEditPatch(draft, baseline, loop.config)
-  const errors = 'errors' in outcome ? outcome.errors : new Set<FieldError>()
-  const goalErrors = 'goalErrors' in outcome ? outcome.goalErrors : NO_GOAL_ERRORS
-  const unchanged = 'patch' in outcome && Object.keys(outcome.patch).length === 0
+  const update = (change: Partial<EditDraft>): void => setDraft((d) => ({ ...d, ...change }))
+  const patch = editPatch(draft, baseline, loop.config)
+  const errors = invalidFields(draft, baseline, patch)
+  const goalResult = goalFromDraft(draft, baseline.config)
+  const goalErrors = goalResult && 'errors' in goalResult ? goalResult.errors : NO_GOAL_ERRORS
+  const isValid = errors.size === 0 && goalErrors.size === 0
+  const unchanged = Object.keys(patch).length === 0
   const showCost = loop.costUsd !== undefined || loop.config.caps.maxCostUsd !== undefined
   const isQueue = baseline.config.promptSource.kind === 'queue'
   const section = { draft, errors, update }
@@ -352,16 +355,16 @@ export function LoopEditForm({
     config: next,
     workspaceKind: isFolderWorkspace ? 'folder' : 'git'
   })
-  const replacesNewer = 'patch' in outcome && replacesNewerSetting(outcome.patch, baseline, loop)
-  const goalChanged = wasAdaptive && 'patch' in outcome && Boolean(outcome.patch.adaptive)
+  const replacesNewer = isValid && replacesNewerSetting(patch, baseline, loop)
+  const goalChanged = wasAdaptive && isValid && Boolean(patch.adaptive)
   const canSave =
     !busy &&
-    'patch' in outcome &&
+    isValid &&
     !unchanged &&
     rubricProblem === null &&
     budgetProblem === null &&
     tradeoffProblem === null &&
-    !(outcome.patch.adaptive && support.blockedReason !== null)
+    !(patch.adaptive && support.blockedReason !== null)
 
   return (
     <form
@@ -369,7 +372,18 @@ export function LoopEditForm({
       onSubmit={(event) => {
         event.preventDefault()
         if (canSave) {
-          onSave(outcome.patch, ...(loop.revisions ? [loop.revisions] : []))
+          onSave((live) => {
+            const current = editPatch(draft, baseline, live.config)
+            if (replacesNewerSetting(current, loop, live)) {
+              throw new Error(
+                translate(
+                  'fork.loops.adaptive.edit.changedSince',
+                  'A setting you changed here was just changed elsewhere. Check the loop, then save again.'
+                )
+              )
+            }
+            return current
+          })
         }
       }}
     >

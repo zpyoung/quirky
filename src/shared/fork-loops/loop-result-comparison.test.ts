@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import type { ComparisonReason } from '../../packages/plugin-sdk/objective-comparison'
 import { OBJECTIVE_COMPARISON_FIXTURES } from '../../packages/plugin-sdk/objective-comparison-fixtures'
 import {
   reviseObjective,
@@ -161,7 +162,10 @@ describe('comparing the results of a loop', () => {
     const compared = compare(FOUR)
     expect(standings(compared)).toEqual(Object.values(fixture?.standings ?? {}))
     expect(compared.of(4)).toMatchObject({
-      reasons: ['dominated_by:checkpoint:1', 'dominated_by:checkpoint:2'],
+      reasons: [
+        { code: 'dominated_by', subject: 'checkpoint:1' },
+        { code: 'dominated_by', subject: 'checkpoint:2' }
+      ],
       dominatedBy: [
         { checkpoint: 1, better: ['metric', 'time'] },
         { checkpoint: 2, better: ['metric', 'time'] }
@@ -219,7 +223,7 @@ describe('what was not measured', () => {
     expect(compared.of(2)).toMatchObject({
       standing: 'inconclusive',
       selectable: true,
-      reasons: ['metric_unknown:cost'],
+      reasons: [{ code: 'metric_unknown', subject: 'cost' }],
       measures: { cost: { value: null, low: null, high: null, readings: 0, reason: 'no price' } }
     })
     expect(compared.of(4).dominatedBy).toEqual([
@@ -247,7 +251,10 @@ describe('what was not measured', () => {
     const compared = compare([...FOUR, unread, lucky], { adaptive })
     for (const seq of [5, 6]) {
       expect(compared.of(seq)).toMatchObject({ standing: 'inconclusive', selectable: false })
-      expect(compared.of(seq).reasons).toContain('constraint_unknown:host:measured')
+      expect(compared.of(seq).reasons).toContainEqual({
+        code: 'constraint_unknown',
+        subject: 'host:measured'
+      })
     }
     expect(compared.selection).toMatchObject({ kind: 'selected', checkpoint: 1 })
   })
@@ -274,11 +281,14 @@ describe('mandatory checks', () => {
       row(index + 5, { metric: twice(75), time: taken })
     )
     const compared = compare([...FOUR, ...(missed && met ? [missed, met] : [])], { adaptive })
-    expect(compared.of(5)).toMatchObject({ standing: 'infeasible', reasons: ['limit_failed:time'] })
+    expect(compared.of(5)).toMatchObject({
+      standing: 'infeasible',
+      reasons: [{ code: 'limit_failed', subject: 'time' }]
+    })
     expect(compared.of(6)).toMatchObject({
       standing: 'inconclusive',
       selectable: false,
-      reasons: ['limit_unknown:time']
+      reasons: [{ code: 'limit_unknown', subject: 'time' }]
     })
   })
 
@@ -291,12 +301,16 @@ describe('mandatory checks', () => {
     expect(compared.of(5)).toMatchObject({
       standing: 'infeasible',
       selectable: false,
-      reasons: ['constraint_failed:check:lint']
+      reasons: [{ code: 'constraint_failed', subject: 'check:lint' }]
     })
-    expect(compared.of(1).reasons).toEqual(['limit_failed:time'])
+    expect(compared.of(1).reasons).toEqual([{ code: 'limit_failed', subject: 'time' }])
     expect(compared.selection).toMatchObject({ kind: 'ask', options: [2, 3] })
-    expect(resultReasonText('constraint_failed:check:lint', adaptive)).toBe('Lint failed')
-    expect(resultReasonText('limit_failed:time', adaptive)).toBe('Duration misses its limit')
+    expect(resultReasonText({ code: 'constraint_failed', subject: 'check:lint' }, adaptive)).toBe(
+      'Lint failed'
+    )
+    expect(resultReasonText({ code: 'limit_failed', subject: 'time' }, adaptive)).toBe(
+      'Duration misses its limit'
+    )
   })
 
   it('drops files whose newest check failed, even when nothing else was measured then', () => {
@@ -315,14 +329,18 @@ describe('mandatory checks', () => {
     const recalled = (seq: number, quality: number, recall: number) =>
       row(seq, { metric: twice(quality), time: twice(5), recall: twice(recall) })
     const compared = compare([recalled(1, 80, 70), recalled(2, 99, 69)], { adaptive })
-    expect(compared.of(2).reasons).toEqual(['limit_failed:recall'])
+    expect(compared.of(2).reasons).toEqual([{ code: 'limit_failed', subject: 'recall' }])
     expect(compared.selection).toMatchObject({ kind: 'selected', checkpoint: 1 })
   })
 
   it.each([
-    ['protected-paths', 'infeasible', 'constraint_failed:host:protected-paths'],
-    ['attempt-unfinished', 'inconclusive', 'constraint_unknown:host:attempt'],
-    ['workspace-unknown', 'inconclusive', 'constraint_unknown:host:workspace']
+    [
+      'protected-paths',
+      'infeasible',
+      { code: 'constraint_failed', subject: 'host:protected-paths' }
+    ],
+    ['attempt-unfinished', 'inconclusive', { code: 'constraint_unknown', subject: 'host:attempt' }],
+    ['workspace-unknown', 'inconclusive', { code: 'constraint_unknown', subject: 'host:workspace' }]
   ] as const)('never picks files in doubt because of %s', (doubt, standing, reason) => {
     const compared = compare([...FOUR, point(5, 99, 1, { measures: { doubts: [doubt] } })])
     expect(compared.of(5)).toMatchObject({ standing, selectable: false, reasons: [reason] })
@@ -332,7 +350,7 @@ describe('mandatory checks', () => {
 
 describe('results from before a change', () => {
   const only = goal()
-  it.each<[string, AdaptiveLoopConfig, string[]]>([
+  it.each<[string, AdaptiveLoopConfig, ComparisonReason[]]>([
     [
       "a trade-off's direction, smallest change or limit",
       goal({ tradeoffs: { metrics: [{ ...time, minimumChange: 5, limit: 60 }], order: ['time'] } }),
@@ -341,15 +359,19 @@ describe('results from before a change', () => {
     [
       "a trade-off's command",
       goal({ tradeoffs: { metrics: [{ ...time, command: 'time --all' }] } }),
-      ['basis_mismatch:objective']
+      [{ code: 'basis_mismatch', subject: 'objective' }]
     ],
     [
       'a trade-off nobody measured yet',
       goal({ tradeoffs: { metrics: [time, cost] } }),
-      ['basis_mismatch:objective']
+      [{ code: 'basis_mismatch', subject: 'objective' }]
     ],
-    ["the goal's own smallest change", goal({ minimumChange: 3 }), ['basis_mismatch:objective']],
-    ['a new constraint', goal({}, [lint]), ['constraint_unknown:check:lint']]
+    [
+      "the goal's own smallest change",
+      goal({ minimumChange: 3 }),
+      [{ code: 'basis_mismatch', subject: 'objective' }]
+    ],
+    ['a new constraint', goal({}, [lint]), [{ code: 'constraint_unknown', subject: 'check:lint' }]]
   ])('are judged again after a change of %s', (_, adaptive, reasons) => {
     expect(compare([point(1, 90, 30)], { adaptive, before: only }).of(1).reasons).toEqual(reasons)
   })
@@ -361,8 +383,8 @@ describe('results from before a change', () => {
       row(3, {}, { measures: null }),
       point(4, 80, 15)
     ])
-    expect(compared.of(1).reasons).toEqual(['basis_mismatch:environment'])
-    expect(compared.of(2).reasons).toEqual(['basis_unknown:environment'])
+    expect(compared.of(1).reasons).toEqual([{ code: 'basis_mismatch', subject: 'environment' }])
+    expect(compared.of(2).reasons).toEqual([{ code: 'basis_unknown', subject: 'environment' }])
     expect(compared.of(3)).toMatchObject({ standing: 'not-comparable', spendingIsKnown: false })
     expect(compared).toMatchObject({
       baseline: 4,
@@ -393,9 +415,9 @@ describe('results that went away', () => {
   })
 
   it.each([
-    ['released', 'withdrawn:files_released'],
-    ['missing', 'withdrawn:files_missing'],
-    ['incomplete', 'withdrawn:files_incomplete']
+    ['released', { code: 'withdrawn', subject: 'files_released' }],
+    ['missing', { code: 'withdrawn', subject: 'files_missing' }],
+    ['incomplete', { code: 'withdrawn', subject: 'files_incomplete' }]
   ] as const)('never picks a result whose files are %s', (files, reason) => {
     const compared = compare([point(1, 99, 1, { files }), ...FOUR.slice(1)])
     expect(compared.of(1)).toMatchObject({ selectable: false, reasons: [reason] })

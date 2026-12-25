@@ -32,7 +32,8 @@ async function captureThemes(page: Page, testInfo: TestInfo, name: string): Prom
   for (const theme of ['dark', 'light'] as const) {
     await setTheme(page, theme)
     await page.screenshot({
-      path: testInfo.outputPath('appearance-screenshots', `${name}-${theme}.png`)
+      path: testInfo.outputPath('appearance-screenshots', `${name}-${theme}.png`),
+      animations: 'disabled'
     })
   }
 }

@@ -285,6 +285,7 @@
           "applies": "Se aplica a partir de la siguiente iteración.",
           "goalChanged": "Los resultados anteriores se conservan en el historial. Quirky necesita nuevas pruebas para el nuevo objetivo.",
           "replacesDecision": "Al guardar se reemplaza la decisión pendiente.",
+          "changedSince": "Un ajuste que cambiaste aquí acaba de cambiarse en otro lugar. Revisa el bucle y vuelve a guardar.",
           "replacesNewer": "Un ajuste que cambiaste aquí también se cambió en otro lugar. Al guardar se reemplaza ese cambio."
         },
         "goal": {

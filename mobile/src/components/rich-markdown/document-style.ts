@@ -184,6 +184,15 @@ export function richMarkdownEditorStyle(): string {
       font-size: 11px;
       text-transform: uppercase;
     }
+    pre.front-matter {
+      flex-shrink: 0;
+      max-height: 8rem;
+      margin: 18px 16px 0;
+      overflow: auto;
+      color: var(--muted-foreground);
+      font-size: 12px;
+      overflow-wrap: anywhere;
+    }
     pre code {
       padding: 0;
       border-radius: 0;

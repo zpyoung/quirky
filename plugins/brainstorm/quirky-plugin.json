@@ -3,7 +3,7 @@
   "pluginApi": 2,
   "id": "quirky-brainstorm",
   "publisher": "zpyoung",
-  "version": "1.1.0",
+  "version": "1.1.1",
   "name": "Brainstorm",
   "main": "worker.mjs",
   "workflowPanels": [{ "workflowId": "brainstorm", "entry": "workflow.html" }],

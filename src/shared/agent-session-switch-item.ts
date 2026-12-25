@@ -88,6 +88,17 @@ export function switchItemIdentity(ordinal: number): AgentJournalItemIdentity {
   return { provider: 'quirky', clientMessageId: `switch:${ordinal}` }
 }
 
+const REWIND_UNDO_PREFIX = 'rewind-undo:'
+
+/** The switch row an undo writes, named by the rewind it takes back. */
+export function rewindUndoItemIdentity(operationId: string): AgentJournalItemIdentity {
+  return { provider: 'quirky', clientMessageId: `${REWIND_UNDO_PREFIX}${operationId}` }
+}
+
+export function isRewindUndoItemIdentity(identity: AgentJournalItemIdentity): boolean {
+  return identity.provider === 'quirky' && identity.clientMessageId.startsWith(REWIND_UNDO_PREFIX)
+}
+
 /** The name a switch row shows for an agent when the caller has no catalog of its own. */
 export function switchItemAgentLabel(agent: StructuredAgentId): string {
   const label: unknown = Object.getOwnPropertyDescriptor(AI_VAULT_AGENT_LABELS, agent)?.value

@@ -9,9 +9,95 @@ import { snapshot, post, type State } from './model.ts'
 import { present, processes } from './view.ts'
 import { skill } from './skill.ts'
 
-function turn(state: State, kind: string, payload: unknown): ChatEffect {
+// Hosts refuse a longer turn, counted after escaping.
+const TURN_TEXT_MAX = 65536
+const SHORTENED = [
+  'This snapshot was too long to send whole. Text ending in … was cut, and previews, diagrams,',
+  'comments or the step itself may be missing. The owner still sees the full step. Read the step or',
+  'spec file in $QUIRKY_CHAT_SCRATCH_DIR, if it is there, before you revise or quote it.'
+].join(' ')
+
+function turn(state: State, kind: string, payload: unknown): Extract<ChatEffect, { kind: 'turn' }> {
   const data = JSON.stringify({ kind, stepId: state.open?.key, payload }).replaceAll('<', '\\u003c')
   return { kind: 'turn', text: `<brainstorm-event kind="${kind}">\n${data}\n</brainstorm-event>` }
+}
+
+function resumeSnapshot({ idea, guidance, stage, decisions, open, threads }: State) {
+  return {
+    idea,
+    instructions: guidance,
+    stage,
+    decisions,
+    openStepId: open?.key,
+    step: open?.step,
+    threads
+  }
+}
+type ResumeSnapshot = ReturnType<typeof resumeSnapshot>
+
+function copy<T>(value: T, replace: (key: string, item: unknown) => unknown): T {
+  return JSON.parse(JSON.stringify(value, replace))
+}
+
+function clip<T>(value: T, limit: number, keep: string[] = []): T {
+  return copy(value, (key, item) =>
+    typeof item === 'string' && item.length > limit && !keep.includes(key)
+      ? `${item.slice(0, limit)}…`
+      : item
+  )
+}
+
+const markup = ['preview_html', 'content_html', 'body_html', 'diagram']
+const names = ['title', 'label', 'header', 'prompt']
+/** Least needed first. Decision values go last because `decide` must repeat them exactly. */
+const reductions: ((s: ResumeSnapshot) => ResumeSnapshot)[] = [
+  (s) => ({
+    ...s,
+    ...copy({ step: s.step }, (key, item) => (markup.includes(key) ? undefined : item))
+  }),
+  ...[16384, 8192, 4096, 2048, 1024].map((limit) => (s: ResumeSnapshot) => ({
+    ...s,
+    ...clip({ step: s.step }, limit, names)
+  })),
+  (s) => ({ ...s, threads: s.threads.filter((t) => !t.resolved) }),
+  ...[16, 4, 1].map((count) => (s: ResumeSnapshot) => ({
+    ...s,
+    threads: s.threads.map((t) => ({ ...t, messages: t.messages.slice(-count) }))
+  })),
+  ...[1024, 256].map((limit) => (s: ResumeSnapshot) => ({
+    ...s,
+    threads: clip(s.threads, limit)
+  })),
+  ...[4096, 1024].map((limit) => (s: ResumeSnapshot) => ({
+    ...s,
+    ...clip({ idea: s.idea, instructions: s.instructions }, limit)
+  })),
+  ...[1024, 256].map((limit) => (s: ResumeSnapshot) => ({
+    ...s,
+    ...clip({ step: s.step }, limit)
+  })),
+  ...[1024, 256, 64].map((limit) => (s: ResumeSnapshot) => ({
+    ...s,
+    decisions: clip(s.decisions, limit, ['value'])
+  })),
+  (s) => ({ ...s, step: undefined, threads: [] }),
+  ...[1024, 256, 64].map((limit) => (s: ResumeSnapshot) => ({
+    ...s,
+    decisions: clip(s.decisions, limit)
+  }))
+]
+
+function resume(state: State): ChatEffect {
+  let snapshot = resumeSnapshot(state)
+  let effect = turn(state, 'brainstorm-resume', { snapshot })
+  for (const reduce of reductions) {
+    if (effect.text.length <= TURN_TEXT_MAX) {
+      break
+    }
+    snapshot = reduce(snapshot)
+    effect = turn(state, 'brainstorm-resume', { shortened: SHORTENED, snapshot })
+  }
+  return effect
 }
 
 function answer(
@@ -122,10 +208,13 @@ function answer(
           }
           continue
         }
+        if (value.length > 4096) {
+          throw new Error('Enter an answer up to 4096 characters')
+        }
         const choice = {
           id: q.id,
           area: s.title,
-          label: q.header || q.prompt,
+          label: (q.header || q.prompt).slice(0, 4096),
           value: value || 'Unanswered',
           status: value ? ('confirmed' as const) : ('open' as const),
           stage: s.stage
@@ -248,25 +337,12 @@ export function transition(input: ChatInput): ChatTransition {
       break
     case 'resume':
       state.paused = false
-      effects.push(
-        { kind: 'restart' },
-        turn(state, 'brainstorm-resume', {
-          snapshot: {
-            idea: state.idea,
-            instructions: state.guidance,
-            stage: state.stage,
-            decisions: state.decisions,
-            openStepId: state.open?.key,
-            step: state.open?.step,
-            threads: state.threads
-          }
-        })
-      )
+      effects.push({ kind: 'restart' }, resume(state))
       break
   }
   return {
     version: 1,
-    state: JSON.parse(JSON.stringify(state)),
+    state: JSON.parse(JSON.stringify(snapshot.parse(state))),
     effects,
     result,
     policy: state.finished ? 'finished' : state.paused ? 'paused' : 'restricted',

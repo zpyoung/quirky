@@ -51,7 +51,7 @@ export function comparedResult(
     replaces: [],
     standing,
     selectable: standing === 'frontier' || standing === 'inconclusive' || standing === 'dominated',
-    reasons: time === null ? ['metric_unknown:time'] : [],
+    reasons: time === null ? [{ code: 'metric_unknown', subject: 'time' }] : [],
     dominatedBy: [],
     tiedWith: [],
     uncertainAgainst: [],

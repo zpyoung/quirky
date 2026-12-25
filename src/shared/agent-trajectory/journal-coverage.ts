@@ -40,7 +40,7 @@ const SUPPORTED: Answer = ['supported', null]
 
 const SHARED = {
   'tool-retry': ['unknown', 'calls_are_never_linked'],
-  edit: ['partial', 'author_or_kind_of_change_unknown'],
+  edit: ['partial', 'author_or_kind_of_change_unknown_and_folder_command_edits_missing'],
   'child-outcome': SUPPORTED,
   cost: ['unknown', 'not_in_journal'],
   'agent-switch': SUPPORTED,

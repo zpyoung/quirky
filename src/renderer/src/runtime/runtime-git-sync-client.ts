@@ -1,7 +1,6 @@
 import type { GitForkSyncExpectedUpstream, GitForkSyncResult } from '../../../shared/git-fork-sync'
 import type { GitUpstreamStatus } from '../../../shared/git-status-types'
 import { GIT_WRITE_RPC_TIMEOUT_MS } from '../../../shared/git-write-rpc-timeout'
-import { REBASE_FROM_BASE_RPC_TIMEOUT_MS } from '../../../shared/git-rebase-source'
 import type { GitPushTarget } from '../../../shared/worktree/types'
 import { callRuntimeGit, type RuntimeGitContext } from './runtime-git-client-context'
 
@@ -57,12 +56,7 @@ export async function rebaseRuntimeGitFromBase(
   context: RuntimeGitContext,
   baseRef: string
 ): Promise<void> {
-  await callRuntimeGit(
-    context,
-    'git.rebaseFromBase',
-    { baseRef },
-    { timeoutMs: REBASE_FROM_BASE_RPC_TIMEOUT_MS }
-  )
+  await callRuntimeGit(context, 'git.rebaseFromBase', { baseRef }, WRITE_TIMEOUT)
 }
 
 export async function pushRuntimeGit(

@@ -187,7 +187,7 @@ describe('quirky loop checkpoints and choose', () => {
       comparedResult(3, [75, 40], {
         standing: 'dominated',
         dominatedBy: [{ checkpoint: 1, better: ['metric', 'time'] }],
-        reasons: ['dominated_by:checkpoint:1']
+        reasons: [{ code: 'dominated_by', subject: 'checkpoint:1' }]
       })
     ]
     answer(

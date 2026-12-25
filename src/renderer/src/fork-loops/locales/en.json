@@ -285,6 +285,7 @@
           "applies": "Applies from the next iteration.",
           "goalChanged": "Earlier results stay in the history. Quirky needs new evidence for the new goal.",
           "replacesDecision": "Saving replaces the pending decision.",
+          "changedSince": "A setting you changed here was just changed elsewhere. Check the loop, then save again.",
           "replacesNewer": "A setting you changed here was also changed elsewhere. Saving replaces that change."
         },
         "goal": {

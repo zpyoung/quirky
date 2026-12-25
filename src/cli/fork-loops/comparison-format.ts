@@ -1,3 +1,4 @@
+import type { ComparisonReason } from '../../packages/plugin-sdk/objective-comparison'
 import type { AdaptiveLoopConfig } from '../../shared/fork-loops/adaptive-objective'
 import { observedSignalName } from '../../shared/fork-loops/adaptive-signal-name'
 import type {
@@ -53,10 +54,9 @@ function formatReasons(
   adaptive: AdaptiveLoopConfig,
   nameOf: NameOf
 ): string[] {
-  const isShown = (reason: string): boolean => {
-    const [code, id = ''] = reason.split(':')
-    return code === 'dominated_by' || (code === 'metric_unknown' && measures[id]?.value === null)
-  }
+  const isShown = ({ code, subject }: ComparisonReason): boolean =>
+    code === 'dominated_by' ||
+    (code === 'metric_unknown' && subject !== null && measures[subject]?.value === null)
   return [
     ...dominatedBy.map(
       ({ checkpoint, better }) =>

@@ -1,5 +1,7 @@
 import { queueClaimKey } from '../../shared/fork-loops/adaptive-evidence-groups'
 import { decideNext, type LoopAction } from '../../shared/fork-loops/loop-decision'
+import { ADAPTIVE_PAUSE_DETAIL_TEXT } from '../../shared/fork-loops/adaptive-loop-text'
+import type { BudgetPause } from '../../shared/fork-loops/loop-budget-allocation'
 import type {
   IterationEvidence,
   IterationPhase,
@@ -235,8 +237,7 @@ export class LoopDriver {
       }
       const refused = this.payment.takeRefusal()
       if (refused) {
-        this.pause(refused.reason, refused.detail)
-        return
+        return this.endRefused(refused)
       }
     }
   }
@@ -270,7 +271,7 @@ export class LoopDriver {
 
   private renewAbort(): AbortSignal {
     this.abort = new AbortController()
-    if (this.stopRequested === 'now') {
+    if (this.stopRequested === 'now' || this.disposed) {
       this.abort.abort()
     }
     return this.abort.signal
@@ -358,6 +359,17 @@ export class LoopDriver {
     }
   }
 
+  /** A stop the person already asked for wins over the budget's own pause. */
+  private endRefused(refused: BudgetPause): void {
+    if (this.stopRequested === null) {
+      return this.pause(refused.reason, refused.detail)
+    }
+    this.conclude('stopped')
+    if (refused.detail === 'turn-did-not-stop') {
+      this.deps.notify(this.row(), 'cap-reached', ADAPTIVE_PAUSE_DETAIL_TEXT['turn-did-not-stop'])
+    }
+  }
+
   private conclude(state: 'completed' | 'stopped'): void {
     this.accrue()
     this.runningSince = null
@@ -412,6 +424,9 @@ export class LoopDriver {
       return
     }
     await this.reopening
+    if (this.disposed) {
+      return
+    }
     loop = this.row()
     const startedAt = this.now()
     store.insertIteration(this.loopId, {
@@ -445,6 +460,7 @@ export class LoopDriver {
       isStarting: this.session === 'starting',
       watch: {
         ...this.paneWatch(),
+        timeoutMs: this.payment.startupTimeMs(),
         now: this.now,
         onBlocked: (reason) => this.enterNeedsYou(reason),
         onUnblocked: () => this.leaveNeedsYou('sending')

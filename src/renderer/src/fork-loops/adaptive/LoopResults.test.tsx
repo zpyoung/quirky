@@ -32,12 +32,15 @@ const results = [
   comparedResult(3, [75, 40], {
     standing: 'dominated',
     dominatedBy: [{ checkpoint: 1, better: ['metric', 'time'] }],
-    reasons: ['dominated_by:checkpoint:1']
+    reasons: [{ code: 'dominated_by', subject: 'checkpoint:1' }]
   }),
   comparedResult(4, [95, 10], {
     standing: 'infeasible',
     selectable: false,
-    reasons: ['constraint_failed:check:lint', 'constraint_failed:host:protected-paths']
+    reasons: [
+      { code: 'constraint_failed', subject: 'check:lint' },
+      { code: 'constraint_failed', subject: 'host:protected-paths' }
+    ]
   })
 ]
 

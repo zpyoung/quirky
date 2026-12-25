@@ -1,5 +1,8 @@
 import { z } from 'zod'
-import type { CandidateStanding } from '../../packages/plugin-sdk/objective-comparison'
+import type {
+  CandidateStanding,
+  ComparisonReason
+} from '../../packages/plugin-sdk/objective-comparison'
 import { UnmetItemSchema } from './adaptive-observation'
 
 const TimestampMsSchema = z.number().int().nonnegative()
@@ -202,7 +205,7 @@ export type LoopComparedResult = {
   standing: CandidateStanding
   selectable: boolean
   /** The SDK's codes, as `code:subject`. */
-  reasons: string[]
+  reasons: ComparisonReason[]
   dominatedBy: { checkpoint: number; better: string[] }[]
   tiedWith: number[]
   uncertainAgainst: number[]

@@ -11,7 +11,11 @@ import {
 } from '../../../../shared/fork-loops/adaptive-loop.test-fixture'
 import { tradeoffObjective } from '../../../../shared/fork-loops/loop-result-comparison.test-fixture'
 import { TRADEOFF_CHECKPOINT_POLICY } from '../../../../shared/fork-loops/loop-tradeoff-setup'
-import type { LoopConfig, LoopSnapshot } from '../../../../shared/fork-loops/loop-types'
+import type {
+  LoopConfig,
+  LoopEditPatch,
+  LoopSnapshot
+} from '../../../../shared/fork-loops/loop-types'
 import { LoopEditForm } from '../LoopEditForm'
 
 vi.mock('@/store', () => ({
@@ -58,10 +62,19 @@ const goalWithMore: Partial<LoopConfig> = {
   budget: { maxResets: 2 }
 }
 
-function editForm(loop: LoopSnapshot, onSave: () => void): React.JSX.Element {
+function editForm(
+  loop: LoopSnapshot,
+  onSave: (patch: LoopEditPatch) => void,
+  live = loop
+): React.JSX.Element {
   return (
     <TooltipProvider>
-      <LoopEditForm loop={loop} busy={false} onSave={onSave} onCancel={vi.fn()} />
+      <LoopEditForm
+        loop={loop}
+        busy={false}
+        onSave={(patchOver) => onSave(patchOver(live))}
+        onCancel={vi.fn()}
+      />
     </TooltipProvider>
   )
 }
@@ -285,7 +298,6 @@ describe('editing the goal of a loop', () => {
     expect(screen.queryByText(/changed elsewhere/)).not.toBeInTheDocument()
     save()
     expect(onSave.mock.calls[0][0]).not.toHaveProperty('askBeforeNext')
-    expect(onSave.mock.calls[0][1]).toEqual({ action: 1, config: 2 })
   })
 
   it('says so before a save replaces a goal another client changed', () => {

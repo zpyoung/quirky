@@ -1,3 +1,4 @@
+import type { ComparisonReason } from '../../packages/plugin-sdk/objective-comparison'
 import type { AdaptiveLoopConfig } from './adaptive-objective'
 import { observedSignalName } from './adaptive-signal-name'
 import type { LoopResultQuestion } from './loop-checkpoint'
@@ -18,34 +19,42 @@ const FIXED_REASON_TEXT = new Map([
   ['tolerance_cycle', 'it and others each beat one another, so all are kept']
 ])
 
-const NAMED_REASON = /^([a-z_]+):(?:(check|checkpoint|host):)?(.+)$/
+const CHECKPOINT_PREFIX = 'checkpoint:'
+
+/** One key for a reason and what it is about, to look up its own wording. */
+export function comparisonReasonKey({ code, subject }: ComparisonReason): string {
+  return subject === null ? code : `${code}:${subject}`
+}
+
+/** The goal's own ID for what a reason is about; the metric for a rule the host adds. */
+export function reasonSignalId({ subject }: ComparisonReason): string {
+  return subject === null || subject.startsWith('host:') ? 'metric' : subject.replace(/^check:/, '')
+}
 
 /** Why a result stands where it does, for the CLI and the host's errors; the UI translates the code. */
-export function resultReasonText(reason: string, adaptive: AdaptiveLoopConfig): string {
-  const fixed = FIXED_REASON_TEXT.get(reason)
+export function resultReasonText(reason: ComparisonReason, adaptive: AdaptiveLoopConfig): string {
+  const fixed = FIXED_REASON_TEXT.get(comparisonReasonKey(reason))
   if (fixed) {
     return fixed
   }
-  const [, code, subject, id = ''] = NAMED_REASON.exec(reason) ?? []
-  if (code === 'dominated_by') {
-    return `checkpoint ${id} is better`
+  const signalId = reasonSignalId(reason)
+  const name = observedSignalName(adaptive, { signalId }) ?? signalId
+  if (reason.subject?.startsWith('host:')) {
+    return `${name} wasn't measured often enough`
   }
-  const nameOf = (signalId: string): string =>
-    observedSignalName(adaptive, { signalId }) ?? signalId
-  if (subject === 'host') {
-    return `${nameOf('metric')} wasn't measured often enough`
-  }
-  switch (code) {
+  switch (reason.code) {
+    case 'dominated_by':
+      return `checkpoint ${reason.subject?.replace(CHECKPOINT_PREFIX, '')} is better`
     case 'constraint_failed':
-      return `${nameOf(id)} failed`
+      return `${name} failed`
     case 'constraint_unknown':
-      return `${nameOf(id)} wasn't checked for this result`
+      return `${name} wasn't checked for this result`
     case 'limit_failed':
-      return `${nameOf(id)} misses its limit`
+      return `${name} misses its limit`
     case 'limit_unknown':
-      return `${nameOf(id)} may miss its limit`
+      return `${name} may miss its limit`
     case 'metric_unknown':
-      return `${nameOf(id)} wasn't measured`
+      return `${name} wasn't measured`
     default:
       return "Quirky couldn't compare it"
   }
