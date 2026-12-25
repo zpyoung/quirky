@@ -1,3 +1,5 @@
+import { agentJournalSubmissionKey } from '../../../shared/agent-session-journal-item-key'
+import type { AgentJournalSubmission } from '../../../shared/agent-session-journal-types'
 import type Database from '../../sqlite/sync-database'
 import {
   isRewindUndoItemId,
@@ -25,6 +27,7 @@ CREATE TABLE IF NOT EXISTS journal_rewind_checkpoints (
   git_common_dir TEXT,
   status TEXT NOT NULL,
   captured_at INTEGER NOT NULL,
+  provider_item_id TEXT,
   PRIMARY KEY(session_id, item_id)
 ) WITHOUT ROWID;
 CREATE INDEX IF NOT EXISTS journal_rewind_checkpoints_session_captured
@@ -43,10 +46,13 @@ export function ensureRewindCheckpointsTable(db: Database.Database): void {
   if (!columns.some((column) => column.name === 'git_common_dir')) {
     db.exec('ALTER TABLE journal_rewind_checkpoints ADD COLUMN git_common_dir TEXT')
   }
+  if (!columns.some((column) => column.name === 'provider_item_id')) {
+    db.exec('ALTER TABLE journal_rewind_checkpoints ADD COLUMN provider_item_id TEXT')
+  }
 }
 
 const SELECT_COLUMNS =
-  'session_id, item_id, checkpoint_ref, cwd, git_common_dir, status, captured_at'
+  'session_id, item_id, checkpoint_ref, cwd, git_common_dir, status, captured_at, provider_item_id'
 
 function decodeRow(raw: Record<string, unknown>): RewindCheckpointRow {
   const status = String(raw.status)
@@ -71,7 +77,8 @@ function decodeRow(raw: Record<string, unknown>): RewindCheckpointRow {
         ? null
         : String(raw.git_common_dir),
     status: validStatus,
-    capturedAt: Number(raw.captured_at)
+    capturedAt: Number(raw.captured_at),
+    ...(typeof raw.provider_item_id === 'string' ? { providerItemId: raw.provider_item_id } : {})
   }
 }
 
@@ -111,7 +118,7 @@ function lookupCheckpoint(
     return null
   }
   for (const row of listSessionRows(db, sessionId)) {
-    if (providerItemIdOf(sessionId, row.itemId) === itemId) {
+    if ((row.providerItemId ?? providerItemIdOf(sessionId, row.itemId)) === itemId) {
       return row
     }
   }
@@ -135,7 +142,7 @@ function selectForPrune(
       matched.push(row)
       continue
     }
-    const providerItemId = providerItemIdOf(sessionId, row.itemId)
+    const providerItemId = row.providerItemId ?? providerItemIdOf(sessionId, row.itemId)
     if (providerItemId && wanted.has(providerItemId)) {
       matched.push(row)
     }
@@ -226,6 +233,23 @@ export function readRewindCheckpointStorage(
       return selectForPrune(db, operation.sessionId, operation.itemIds, providerItemIdOf)
     case 'list-excess':
       return listExcessRows(db, operation.sessionId, operation.maxReady, operation.maxTotal)
+  }
+}
+
+/** A rewind drops the submissions that tie checkpoints to provider items, so each checkpoint keeps
+ *  its own link. Removed messages are linked too: undoing the rewind brings them back. */
+export function linkRewindCheckpointProviderItems(
+  db: Database.Database,
+  sessionId: string,
+  submissions: Iterable<AgentJournalSubmission>
+): void {
+  const link = db.prepare(
+    'UPDATE journal_rewind_checkpoints SET provider_item_id=? WHERE session_id=? AND item_id=?'
+  )
+  for (const { clientMessageId, dispatchState, providerItemId } of submissions) {
+    if (dispatchState === 'accepted' && providerItemId) {
+      link.run(providerItemId, sessionId, agentJournalSubmissionKey(clientMessageId))
+    }
   }
 }
 

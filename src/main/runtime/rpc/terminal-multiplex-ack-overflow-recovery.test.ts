@@ -10,6 +10,7 @@ import {
   framesOf,
   openDesktopPane,
   outputText,
+  snapshotStart,
   snapshotText,
   type MultiplexHarness
 } from './terminal-multiplex-test-harness'
@@ -143,6 +144,69 @@ describe('terminal multiplex RPC', () => {
     const fresh = 'fresh-after-recovery\r\n'
     harness.emit(fresh, { seq: floodedChars + fresh.length, rawLength: fresh.length })
     await vi.waitFor(() => expect(outputText(harness.binaryFrames)).toBe(fresh))
+
+    await harness.close()
+  })
+})
+
+// The snapshot's seq is an arbitrary PTY-event boundary, so it routinely falls inside a merged frame.
+describe('ACK-overflow recovery seam', () => {
+  const windowOverflowChars = 3 * 1024 * 1024
+
+  async function recoverAt(seq: number, output: string, pendingEscapeTailAnsi?: string) {
+    const answerYieldedTerminalQueries = vi.fn()
+    const harness = await openDesktopPane(
+      {
+        isSoleRemoteTerminalQueryOwner: () => true,
+        answerYieldedTerminalQueries,
+        serializeTerminalBuffer: vi
+          .fn()
+          .mockResolvedValueOnce({ data: 'initial snapshot', cols: 120, rows: 40 })
+          .mockResolvedValue({ data: 'recovered', cols: 120, rows: 40, seq, pendingEscapeTailAnsi })
+      },
+      { ackOutput: 1 }
+    )
+    harness.emit(output, { seq: output.length, rawLength: output.length })
+    const sentBytes = sentOutputBytes(harness)
+    harness.binaryFrames.splice(0)
+    harness.send(7, TerminalStreamOpcode.Ack, { bytes: sentBytes }, 2)
+    await vi.waitFor(() =>
+      expect(framesOf(harness.binaryFrames, TerminalStreamOpcode.SnapshotEnd)).toHaveLength(1)
+    )
+    return { harness, answerYieldedTerminalQueries }
+  }
+
+  it('resumes a queued frame at the snapshot seq, mid-escape, without losing its covered query', async () => {
+    const tail = '\x1b[3'
+    const live = '1mLIVE'
+    const output = `${'x'.repeat(windowOverflowChars)}\x1b[c${tail}${live}`
+    const seq = output.length - live.length
+    const { harness } = await recoverAt(seq, output, tail)
+
+    expect(snapshotStart(harness.binaryFrames)).toMatchObject({
+      reason: 'ack-pending-overflow',
+      seq,
+      pendingEscapeTailAnsi: tail
+    })
+    await vi.waitFor(() =>
+      expect(outputText(harness.binaryFrames)).toBe(`\x18\x1b[c${tail}${live}`)
+    )
+
+    await harness.close()
+  })
+
+  it('cuts output that was still in transit when the snapshot was sent', async () => {
+    const covered = 'late\x1b[c'
+    const { harness, answerYieldedTerminalQueries } = await recoverAt(
+      windowOverflowChars + covered.length,
+      'x'.repeat(windowOverflowChars)
+    )
+
+    const late = `${covered}LIVE`
+    harness.emit(late, { seq: windowOverflowChars + late.length, rawLength: late.length })
+    await vi.waitFor(() => expect(outputText(harness.binaryFrames)).toBe('LIVE'))
+    // The viewer never receives the covered query, so main owes its reply.
+    expect(answerYieldedTerminalQueries).toHaveBeenCalledExactlyOnceWith('pty-1', '\x1b[c')
 
     await harness.close()
   })

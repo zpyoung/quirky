@@ -181,6 +181,93 @@ describe('buildMobileAiVaultResumeLaunch', () => {
     expect(launch.envToDelete).toBeUndefined()
   })
 
+  it.each([
+    ['work', '/Users/ada/.hermes/profiles/work/state.db#hermes-1'],
+    ['default', '/Users/ada/.hermes/state.db#hermes-1']
+  ])('resumes a Hermes chat in the %s profile that stores it', (profile, filePath) => {
+    const launch = buildMobileAiVaultResumeLaunch({
+      session: session({ agent: 'hermes', sessionId: 'hermes-1', filePath }),
+      hostPlatform: 'darwin'
+    })
+
+    expect(launch.command).toBe(
+      `cd '/Users/ada/repo' 2>/dev/null; hermes --tui '--yolo' '-p' '${profile}' '--resume' 'hermes-1'`
+    )
+    expect(launch.resumeProviderSession).toEqual({
+      key: 'session_id',
+      id: 'hermes-1',
+      transcriptPath: filePath
+    })
+  })
+
+  it.each([
+    {
+      agent: 'cursor' as const,
+      filePath: '/Users/ada/.cursor/chats/chat-1.jsonl',
+      resume: "cursor-agent '--model' 'custom' '--resume' 'chat-1'",
+      resumeProviderSession: { key: 'conversation_id', id: 'chat-1' }
+    },
+    {
+      agent: 'antigravity' as const,
+      filePath: '/Users/ada/.gemini/antigravity-cli/brain/chat-1/transcript_full.jsonl',
+      resume: "agy '--model' 'custom' '--conversation' 'chat-1'",
+      resumeProviderSession: { key: 'conversation_id', id: 'chat-1' }
+    },
+    {
+      agent: 'pi' as const,
+      filePath: '/Users/ada/.pi/chat-1.jsonl',
+      resume: "pi '--model' 'custom' '--session' '/Users/ada/.pi/chat-1.jsonl'",
+      resumeProviderSession: {
+        key: 'session_id',
+        id: 'chat-1',
+        transcriptPath: '/Users/ada/.pi/chat-1.jsonl'
+      }
+    },
+    {
+      agent: 'prime-agent' as const,
+      filePath: '/Users/ada/.prime/chat-1.jsonl',
+      resume: "prime-agent '--model' 'custom' '--resume' '/Users/ada/.prime/chat-1.jsonl'",
+      resumeProviderSession: {
+        key: 'session_id',
+        id: 'chat-1',
+        transcriptPath: '/Users/ada/.prime/chat-1.jsonl'
+      }
+    }
+  ])(
+    'resumes $agent with its configured args, env and session link',
+    ({ agent, filePath, resume, resumeProviderSession }) => {
+      const launch = buildMobileAiVaultResumeLaunch({
+        session: session({ agent, sessionId: 'chat-1', filePath }),
+        hostPlatform: 'darwin',
+        settings: {
+          agentDefaultArgs: { [agent]: '--model custom' },
+          agentDefaultEnv: { [agent]: { AGENT_PROFILE: 'custom' } }
+        }
+      })
+
+      expect(launch).toMatchObject({
+        command: `cd '/Users/ada/repo' 2>/dev/null; ${resume}`,
+        env: { AGENT_PROFILE: 'custom' },
+        launchConfig: { agentArgs: '--model custom', agentEnv: { AGENT_PROFILE: 'custom' } },
+        launchAgent: agent,
+        resumeProviderSession
+      })
+    }
+  )
+
+  it('starts an Antigravity IDE chat as a reference without claiming its conversation', () => {
+    const launch = buildMobileAiVaultResumeLaunch({
+      session: session({
+        agent: 'antigravity',
+        sessionId: 'ide-1',
+        filePath: '/Users/ada/.gemini/antigravity-ide/brain/ide-1/transcript_full.jsonl'
+      }),
+      hostPlatform: 'darwin'
+    })
+
+    expect(launch).toEqual({ command: expect.stringContaining('agy --prompt-interactive ') })
+  })
+
   it('deletes inherited Codex homes when resuming a real-home session like desktop', () => {
     // A configured or daemon-inherited CODEX_HOME must not reroute a real-home resume.
     const launch = buildMobileAiVaultResumeLaunch({

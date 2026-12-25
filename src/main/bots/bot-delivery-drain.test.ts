@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { decideEffect } from '../../packages/plugin-sdk/effect-receipts'
 import { EFFECT_DECISION_FIXTURES } from '../../packages/plugin-sdk/effect-receipts-fixtures'
 import { BOT_DELIVERY_MAX_ATTEMPTS } from '../../shared/bots/bot-delivery-types'
+import { BOT_CHAT_IDLE_MS } from '../../shared/bots/bot-limits'
 import type { BotDefinition } from '../../shared/bots/bot-types'
 import type { MercuryProfileBlock } from '../../shared/mercury-profiles'
 import type { MercuryDispatchOrigin } from '../mercury/mercury-dispatch-origins'
@@ -53,6 +54,10 @@ class FakeHost {
   receiptAnswer: ((sessionId: string) => BotReceiptLookup | null) | null = null
   /** Sessions whose receipt lookup never answers, as a stuck owner's would not. */
   readonly stalled = new Set<string>()
+  /** Sessions with a turn Mercury lost track of, which refuse every send but yours. */
+  readonly lostTurns = new Set<string>()
+  /** The lost turns are found out only once a send was refused, as when the owner dies under it. */
+  lostTurnsSeenAfterSend = false
   private minted = 0
 
   launcher(home: string) {
@@ -87,7 +92,8 @@ class FakeHost {
       },
       send: async (sessionId: string, _text: string, _before?: () => void, op?: string) => {
         const bot = this.launched.get(sessionId)
-        if (bot === undefined) {
+        if (bot === undefined || this.lostTurns.has(sessionId)) {
+          this.lostTurnsSeenAfterSend = false
           return false
         }
         if (op !== undefined) {
@@ -111,6 +117,8 @@ class FakeHost {
           ? ({ state: 'accepted', receipt: { kind: 'host', clientMessageId } } as const)
           : ({ state: 'absent' } as const)
       },
+      holdsLostTurn: async (sessionId: string) =>
+        !this.lostTurnsSeenAfterSend && this.lostTurns.has(sessionId),
       close: async () => {},
       retireIdle: async (_id: string, retire: () => boolean) => {
         retire()
@@ -712,6 +720,124 @@ describe('Mercury admission', () => {
     expect(committed).toEqual(['mercury'])
     expect(store.usage('bot-m').wakes).toBe(1)
     expect(refusals).toEqual([])
+  })
+
+  describe('a chat whose last turn Mercury lost', () => {
+    const channel = {
+      kind: 'slack',
+      bindingId: 'eng-binding',
+      threadId: 'thread1',
+      outsider: null
+    } as const
+    const home = { botId: 'bot-m', kind: 'home', askedBy: 'owner', title: 'Event' } as const
+    const slack = { ...home, kind: 'slack', channel } as const
+
+    function meteredRuntime() {
+      return new BotRuntime({
+        ...deps({
+          mercury: {
+            engine: () => 'mercury',
+            blocked: () => null,
+            unattendedReady: () => true,
+            refused: (_botId, reason) => refusals.push(reason)
+          }
+        }),
+        deliveryBudget: { reserve: () => ({ ok: true }), commit: () => {}, release: () => {} }
+      })
+    }
+
+    async function lostChat(runtime: BotRuntime, trigger: typeof home | typeof slack) {
+      addBot(botDefinition('bot-m'))
+      host.receiptAnswer = () => ({
+        state: 'accepted',
+        receipt: { kind: 'host', clientMessageId: null }
+      })
+      const chat = await deliverBotOccurrence(runtime, {
+        occurrenceKey: 'first',
+        source: 'deferred',
+        trigger: { ...trigger, text: 'Start' }
+      })
+      if (!chat?.sessionId) {
+        throw new Error('expected a live chat')
+      }
+      host.lostTurns.add(chat.sessionId)
+      return { chatId: chat.id, sessionId: chat.sessionId }
+    }
+
+    it.each([
+      ['Home', home],
+      ['Slack thread', slack]
+    ] as const)(
+      'keeps the %s chat and holds its wakes until your message there settles the turn',
+      async (_name, trigger) => {
+        const runtime = meteredRuntime()
+        const { chatId, sessionId } = await lostChat(runtime, trigger)
+        const occurrence = {
+          occurrenceKey: 'second',
+          source: 'deferred',
+          trigger: { ...trigger, text: 'Carry on' }
+        } as const
+        expect(await deliverBotOccurrence(runtime, occurrence)).toBeNull()
+        expect(store.chatBySession(sessionId)?.id).toBe(chatId)
+        expect(host.launched.size).toBe(1)
+        expect(runtime.deliveries.list('bot-m')).toMatchObject([
+          { state: 'retry', attempts: 0, reason: 'refused:unresolved-turn' }
+        ])
+        expect(store.usage('bot-m').wakes).toBe(1)
+
+        host.lostTurns.delete(sessionId)
+        now += 16 * TICK_MS
+        expect(await runtime.flushSome('bot-m', 1)).toBe(1)
+        expect(runtime.deliveries.byOccurrence('bot-m', 'second')).toMatchObject({
+          state: 'accepted',
+          sessionId
+        })
+        expect(host.launched.size).toBe(1)
+      }
+    )
+
+    it('keeps the chat when the turn is lost while a wake goes out', async () => {
+      const runtime = meteredRuntime()
+      const { chatId, sessionId } = await lostChat(runtime, home)
+      host.lostTurnsSeenAfterSend = true
+      await deliverBotOccurrence(runtime, {
+        occurrenceKey: 'second',
+        source: 'deferred',
+        trigger: { ...home, text: 'Carry on' }
+      })
+      expect(runtime.homeChat('bot-m')).toMatchObject({ id: chatId, sessionId })
+      expect(runtime.deliveries.list('bot-m')).toMatchObject([
+        { state: 'retry', attempts: 0, sessionId: null, reason: 'refused:unresolved-turn' }
+      ])
+    })
+
+    it('keeps a wake sent outside the drain, instead of losing it', async () => {
+      const runtime = meteredRuntime()
+      const { sessionId } = await lostChat(runtime, home)
+      expect(await runtime.deliver({ ...home, text: 'Resume' })).toBeNull()
+      expect(runtime.homeChat('bot-m')?.sessionId).toBe(sessionId)
+      expect(states(runtime, 'bot-m')).toEqual(['ready'])
+    })
+
+    it('is retired neither for idleness nor by an outsider joining the thread', async () => {
+      const runtime = meteredRuntime()
+      const { sessionId } = await lostChat(runtime, slack)
+      now += BOT_CHAT_IDLE_MS + TICK_MS
+      await runtime.expireIdleChats()
+      expect(store.chatBySession(sessionId)).not.toBeNull()
+      await deliverBotOccurrence(runtime, {
+        occurrenceKey: 'outsider',
+        source: 'channel',
+        trigger: {
+          ...slack,
+          askedBy: 'outsider',
+          channel: { ...channel, outsider: { sender: 'U_DEV', text: 'Hi' } },
+          text: 'Hi'
+        }
+      })
+      expect(store.chatBySession(sessionId)).not.toBeNull()
+      expect(host.launched.size).toBe(1)
+    })
   })
 
   it('fails closed on unattended metered work when no budget can hold it', async () => {

@@ -20,11 +20,10 @@ export async function insertMobileDictationAway(
   text: string
 ): Promise<boolean> {
   if (target?.field === 'chat') {
-    editMobileNativeChatDraft(
+    return editMobileNativeChatDraft(
       target.scope,
       (current) => insertDictationText(current, text, null).text
     )
-    return true
   }
   if (target?.field !== 'live' || !client) {
     return false

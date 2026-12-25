@@ -4,10 +4,12 @@ import type {
   AiVaultFirstUserPromptResult,
   AiVaultSession
 } from '../../shared/ai-vault-types'
+import { splitHermesStateDbPath } from '../../shared/hermes-state-db-path'
 import { LOCAL_EXECUTION_HOST_ID, type ExecutionHostId } from '../../shared/execution-host'
 import { parseAgentSessionFile } from './session-scanner-agent-parser'
 import { withFullFirstUserPromptCapture } from './session-scanner-first-user-prompt-capture'
 import {
+  parseHermesSqliteSessionViaWorker,
   parseOpenCodeSqliteSessionViaWorker,
   parseOpenCode2SqliteSessionViaWorker,
   parseZcodeSqliteSessionViaWorker
@@ -95,6 +97,17 @@ async function parseSessionForFullFirstUserPrompt(args: {
         platform: process.platform
       })
     }
+  }
+
+  // Older Hermes chats are real session_*.json files and take the file path below.
+  const hermes = args.agent === 'hermes' ? splitHermesStateDbPath(args.filePath) : null
+  if (hermes) {
+    return parseHermesSqliteSessionViaWorker({
+      fullFirstUserPrompt: true,
+      dbPath: hermes.dbPath,
+      sessionId: hermes.sessionId,
+      platform: process.platform
+    })
   }
 
   const file = await fileWithMtimeForPath(args.filePath, args.agent)

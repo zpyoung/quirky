@@ -218,7 +218,9 @@ export function createStructuredAgentSessionConversationDelivery(input: {
     harnessHandoff: {
       stateDirectory: getProfileUserDataPath,
       handoffSentReceipt: (sessionId, switchItemId) =>
-        deps.store.handoffSentReceipt(sessionId, switchItemId)
+        deps.store.handoffSentReceipt(sessionId, switchItemId),
+      handoffOwedAgainReceipt: (sessionId, liveSegmentId, handoff) =>
+        deps.store.handoffOwedAgainReceipt(sessionId, liveSegmentId, handoff)
     },
     recordRanOptions: (sessionId, fence) =>
       createStructuredAgentSessionRanRecorder(

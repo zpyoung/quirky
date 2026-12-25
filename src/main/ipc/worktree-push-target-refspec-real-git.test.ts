@@ -9,12 +9,14 @@ import { mkdir, mkdtemp, realpath, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { promisify } from 'node:util'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { WorktreeMeta } from '../../shared/worktree/meta-types'
 import type { GitPushTarget } from '../../shared/worktree/types'
 import type { GitRemoteExec, WorktreePushTargetStore } from './worktree-push-target-cleanup'
 import { prepareWorktreePushTargetWithExec } from './worktree-push-target-setup'
 import { migrateForkRemoteRefspecsWithExec } from './worktree-push-target-refspec-migration'
+import { configureCreatedWorktreePushTarget } from './worktree-remote'
+import { fetchPrHeadTrackingRef } from '../github/pr-head-tracking-ref'
 
 const execFileAsync = promisify(execFile)
 
@@ -86,6 +88,7 @@ beforeEach(async () => {
 })
 
 afterEach(async () => {
+  vi.restoreAllMocks()
   await rm(scratchDir, { recursive: true, force: true })
 })
 
@@ -245,5 +248,40 @@ describe('migrateForkRemoteRefspecsWithExec against the real Git binary', () => 
     ).resolves.toContain(forkPath)
     await git(['fetch', FORK_REMOTE], repoPath)
     await expect(trackedRefsUnder(FORK_REMOTE)).resolves.toEqual([])
+  })
+})
+
+describe('configureCreatedWorktreePushTarget against the real Git binary', () => {
+  it('keeps the push target when a single-branch clone cannot track the PR branch', async () => {
+    const clonePath = join(scratchDir, 'single-branch-clone')
+    const worktreePath = join(scratchDir, 'pr-worktree')
+    await git(
+      ['clone', '-q', '--single-branch', '--branch', OTHER_FORK_BRANCHES[0]!, forkPath, clonePath],
+      scratchDir
+    )
+    await fetchPrHeadTrackingRef({ path: clonePath }, 'origin', TRACKED_BRANCH)
+    await git(
+      [
+        'worktree',
+        'add',
+        '-q',
+        '--no-track',
+        '-b',
+        'fix',
+        worktreePath,
+        `origin/${TRACKED_BRANCH}`
+      ],
+      clonePath
+    )
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const target: GitPushTarget = { remoteName: 'origin', branchName: TRACKED_BRANCH }
+
+    await expect(configureCreatedWorktreePushTarget(worktreePath, 'fix', target)).resolves.toEqual(
+      target
+    )
+
+    // Proves Git really refused the link, so the resolved target came from the fallback.
+    await expect(git(['rev-parse', '--abbrev-ref', 'fix@{u}'], worktreePath)).rejects.toThrow()
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining('upstream of fix'), expect.any(Error))
   })
 })
