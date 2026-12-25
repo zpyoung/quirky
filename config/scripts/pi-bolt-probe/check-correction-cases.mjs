@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { currentRow, FILES } from './check-plan-cases.mjs'
-import { buildExtension, eventually } from './harness-bridge-host.mjs'
+import { buildExtension, eventually, LASTS_AS_A_CHECK } from './harness-bridge-host.mjs'
 
 const ON = { modules: ['check-correction'] }
 const ASKS = 'Quirky read the checks this change needs'
@@ -15,13 +15,13 @@ const REPAIR = [[write('fixed')], [CHECK]]
 /** The workspace of the checklist's cases, with a check that says what it found and where. */
 const CORRECTED = {
   ...FILES,
-  'check.sh': `sleep 0.5\ngrep -q fixed "$1" && exit 0\necho "$1:7: expected fixed, got $(cat "$1")"\nexit 1\n`
+  'check.sh': `${LASTS_AS_A_CHECK}grep -q fixed "$1" && exit 0\necho "$1:7: expected fixed, got $(cat "$1")"\nexit 1\n`
 }
 
 /** The same check through a real test runner, which prints a summary and a dump below the failure. */
 const RUNNER = {
   ...FILES,
-  'check.sh': `sleep 0.5\nexec '${process.execPath}' --test --test-reporter=spec retry.test.mjs\n`,
+  'check.sh': `${LASTS_AS_A_CHECK}exec '${process.execPath}' --test --test-reporter=spec retry.test.mjs\n`,
   'retry.test.mjs': `import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
