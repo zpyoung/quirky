@@ -8,6 +8,7 @@ import { grokTranscriptPathForMetadata } from '../../shared/ai-vault-session-log
 import type { FileWithMtime, SessionAccumulator } from './session-scanner-types'
 import type { TranscriptMessageSink } from './session-transcript-consumers'
 import {
+  addPreviewContent,
   addPreviewMessage,
   createAccumulator,
   finalizeSession,
@@ -18,22 +19,15 @@ import {
   normalizeFullFirstUserPromptText,
   shouldCaptureFullFirstUserPrompt
 } from './session-scanner-first-user-prompt'
-import {
-  extractGrokFirstUserPromptText,
-  stripGrokUserQueryEnvelope
-} from './session-scanner-grok-user-text'
+import { extractGrokFirstUserPromptText } from './session-scanner-grok-user-text'
 import {
   asRecord,
-  extractPreviewContentText,
   extractString,
   normalizePreviewText,
   normalizeTitleText,
   numberValue,
-  parseJsonObject,
-  sliceAtCodeUnitLimit
+  parseJsonObject
 } from './session-scanner-values'
-
-const GROK_USER_QUERY_PREVIEW_SCAN_LIMIT = 4096
 
 export async function parseGrokSessionFile(
   file: FileWithMtime,
@@ -88,9 +82,6 @@ async function consumeGrokChatHistory(
         // Why: first-prompt copy must be the typed ask inside <user_query>, never
         // the injected <user_info> bootstrap row.
         const firstPromptBody = extractGrokFirstUserPromptText(record.content)
-        const text = firstPromptBody
-          ? normalizePreviewText(capGrokPreviewSource(firstPromptBody))
-          : null
 
         if (firstPromptBody) {
           accumulator.title ??= normalizeTitleText(firstPromptBody)
@@ -99,10 +90,10 @@ async function consumeGrokChatHistory(
           }
         }
 
-        if (text) {
+        if (firstPromptBody && normalizePreviewText(firstPromptBody)) {
           addPreviewMessage(accumulator, {
             role: 'user',
-            text,
+            text: firstPromptBody,
             timestamp: extractString(record.timestamp),
             seedFirstUserPrompt: false
           })
@@ -110,12 +101,7 @@ async function consumeGrokChatHistory(
         continue
       }
 
-      addPreviewMessage(accumulator, {
-        role: 'assistant',
-        text: extractGrokContentText(record.content),
-        timestamp: extractString(record.timestamp),
-        seedFirstUserPrompt: false
-      })
+      addPreviewContent(accumulator, 'assistant', record.content, extractString(record.timestamp))
     }
   } catch (error) {
     // Only a missing transcript lists summary-only; other failures propagate so the cache retries.
@@ -128,20 +114,4 @@ async function consumeGrokChatHistory(
     lines.close()
     input.destroy()
   }
-}
-
-export function extractGrokContentText(value: unknown): string | null {
-  if (typeof value === 'string') {
-    return extractGrokStringContentText(value)
-  }
-  return extractPreviewContentText(value)
-}
-
-function capGrokPreviewSource(text: string): string {
-  return sliceAtCodeUnitLimit(text, GROK_USER_QUERY_PREVIEW_SCAN_LIMIT)
-}
-
-function extractGrokStringContentText(text: string): string | null {
-  const unwrapped = stripGrokUserQueryEnvelope(text)
-  return normalizePreviewText(capGrokPreviewSource(unwrapped))
 }
