@@ -46,7 +46,7 @@ export class MercuryChatGrantFence {
     return this.serially(() => this.bindCurrent(live, sessionId))
   }
 
-  /** Binds again a chat still bound on its connection whose tool-bridge binding has ended. */
+  /** Binds again a chat still bound on its connection whose last bind no longer stands. */
   rebindEnded(): Promise<void> {
     return this.serially(async () => {
       const bound = this.chat.bound()

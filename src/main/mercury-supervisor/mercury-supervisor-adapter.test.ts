@@ -415,10 +415,19 @@ describe('Mercury supervisor chat tools', () => {
     const toolTurns = new MercuryToolTurns()
     toolTurns.onSessionEnded((chatKey) => bindings.revokeChat(chatKey))
     let revision = 1
+    const bound: Record<string, MercurySupervisorSession> = {
+      'bot-chat': { slot: BOT, title: 'Helper · Home', tools: 'propose' }
+    }
+    const leases: ReturnType<FakeMercuryNativeGateway['lease']>[] = []
     const sessionClient = new MercurySessionClient({
       ref: { executionHostId: 'host-scope', ...BOT },
       store,
-      acquire: async () => Object.assign(fake.lease(), { ownerPid: OWNER_PID }),
+      acquire: async () => {
+        const lease = Object.assign(fake.lease(), { ownerPid: OWNER_PID })
+        leases.push(lease)
+        return lease
+      },
+      reconnectDelaysMs: [5, 5, 5],
       connect: (lease) =>
         MercuryNativeConnection.open(lease, { requestTimeoutMs: 400, heartbeatIntervalMs: 60_000 }),
       binder: (request) =>
@@ -435,7 +444,10 @@ describe('Mercury supervisor chat tools', () => {
                 run: async () => null
               }
             ],
-            session: () => ({ slot: BOT, scope: 'propose' }),
+            session: (chatKey) => {
+              const session = bound[chatKey]
+              return session ? { slot: session.slot, scope: session.tools } : null
+            },
             slotKey: (slot) => mercuryProfileKey({ executionHostId: 'host-scope', ...slot }),
             writeEndpoint: async () => {},
             nextRevision: () => (revision += 1)
@@ -450,7 +462,7 @@ describe('Mercury supervisor chat tools', () => {
       await rm(root, { recursive: true, force: true })
     })
     const { adapter } = harness({
-      bound: { 'bot-chat': { slot: BOT, title: 'Helper · Home', tools: 'propose' } },
+      bound,
       toolTurns,
       sessions: { client: async () => sessionClient }
     })
@@ -462,7 +474,11 @@ describe('Mercury supervisor chat tools', () => {
         ? bindings.find(String(carried.capability), id, binding?.digest ?? '')
         : null
     }
-    return { adapter, fake, served }
+    const crashOwner = () => {
+      fake.restart()
+      leases.at(-1)?.retire({ reason: 'crashed' })
+    }
+    return { adapter, bound, crashOwner, fake, served, sessionClient }
   }
 
   it('serves a chat its tools again when it is reopened on the connection it was closed on', async () => {
@@ -491,6 +507,24 @@ describe('Mercury supervisor chat tools', () => {
     expect(isAgentSessionPreSpawnError(refusal)).toBe(true)
     expect(served()).toBeNull()
 
+    await adapter.acquire(input('bot-chat'))
+    expect(served()).toMatchObject({ chatKey: 'bot-chat', state: 'active' })
+  })
+
+  it('serves a reopened chat its tools after its lost turn was reattached while no runtime named it', async () => {
+    const { adapter, bound, crashOwner, served, sessionClient } = await toolRig()
+    await adapter.acquire(input('bot-chat'))
+    const chat = await sessionClient.chat('bot-chat', { title: 'Helper · Home', cwd: null })
+    await chat.submit('Work')
+    await adapter.closeSession('bot-chat')
+    const session = bound['bot-chat']
+    delete bound['bot-chat']
+
+    crashOwner()
+    await vi.waitFor(() => expect(chat.admissions()).toMatchObject([{ state: 'unknown' }]))
+    expect(served()).toBeNull()
+
+    bound['bot-chat'] = session
     await adapter.acquire(input('bot-chat'))
     expect(served()).toMatchObject({ chatKey: 'bot-chat', state: 'active' })
   })

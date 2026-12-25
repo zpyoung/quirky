@@ -60,16 +60,24 @@ export async function planMercuryToolBind(
   }
   const role = ref.role
   const profileKey = mercuryProfileKey(ref)
-  const session = deps.session(chatKey)
-  const scope = session && deps.slotKey(session.slot) === profileKey ? session.scope : 'none'
-  const tools = session ? mercuryScopedTools(deps.tools(role), scope) : []
+  const granted = () => {
+    const session = deps.session(chatKey)
+    const scope = session && deps.slotKey(session.slot) === profileKey ? session.scope : 'none'
+    return { session, scope, tools: session ? mercuryScopedTools(deps.tools(role), scope) : [] }
+  }
+  const { session, scope, tools } = granted()
   const revision = deps.nextRevision()
   const extra = (deps.extraGrants?.(ref, chatKey) ?? []).filter(
     (tool) => !tool.source.startsWith('mcp:')
   )
   if (!session || tools.length === 0) {
     const empty = emptyMercuryPolicyGrant(role)
-    return { grant: { ...empty, revision, tools: extra }, settle: () => {} }
+    return {
+      grant: { ...empty, revision, tools: extra },
+      settle: () => {},
+      // a chat reattached while no runtime named it is given its tools when it opens
+      stands: () => granted().tools.length === 0
+    }
   }
   const endpoint = deps.bridge.endpoint(profileKey, role, live.lease.instanceId)
   await deps.writeEndpoint(profileKey, endpoint)
