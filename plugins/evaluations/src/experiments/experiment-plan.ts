@@ -25,8 +25,8 @@ import {
 } from '../evidence/mean-interval'
 
 export const BUDGET_AMOUNTS = ['costMicros', 'activeMs'] as const
-/** Every ledger event rereads the schedule, so a larger plan would slow each one down. */
-const TRIAL_LIMIT = 5_000
+/** Each step rereads and saves the whole experiment, which takes up to about 100 ms at this size. */
+const TRIAL_LIMIT = 800
 
 const wholeAmount = z.number().int().positive()
 const amountOrZero = z.number().int().nonnegative()

@@ -138,7 +138,8 @@ describe('freezing', () => {
   })
 
   it('refuses a plan with more trials than the ledger can follow', () => {
-    expect(refusals({ cases: fixtureCases(500), repetitions: 6 })).toEqual(['too_many_trials:6000'])
+    expect(refusals({ cases: fixtureCases(400) })).toEqual([])
+    expect(refusals({ cases: fixtureCases(401) })).toEqual(['too_many_trials:802'])
   })
 
   it('keeps context the only variable between repair strategies', () => {

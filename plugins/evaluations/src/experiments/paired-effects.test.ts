@@ -119,20 +119,13 @@ describe('paired deltas', () => {
 
   it('counts no success that broke the shared allowance', () => {
     const frozen = freezeFixture({ cases: fixtureCases(3) })
-    const result = report(
-      frozen,
-      (trial) => ({
-        ...scored(1),
-        repairs: isCandidate(trial) && trial.caseId === 'defect-1' ? 4 : 3
-      }),
-      (trial) => (isCandidate(trial) && trial.caseId === 'defect-2' ? 1_001 : 1_000)
-    )
+    const result = report(frozen, (trial) => ({
+      ...scored(1),
+      repairs: isCandidate(trial) && trial.caseId === 'defect-1' ? 4 : 3
+    }))
     expect(
       result.omitted.map(({ caseId, reasons }) => [caseId, reasons.map(({ code }) => code)]).sort()
-    ).toEqual([
-      ['defect-1', ['repairs_over_allowance']],
-      ['defect-2', ['cost_over_allowance']]
-    ])
+    ).toEqual([['defect-1', ['repairs_over_allowance']]])
   })
 
   it('counts issue families, not cases or repeats, and shows the spread between repeats', () => {

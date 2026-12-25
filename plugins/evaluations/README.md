@@ -107,5 +107,12 @@ tests do, with a scripted launcher.
   is sent, and a lost answer is looked up under the same operation ID.
 - A real launcher or scorer implements the types in `src/experiments/trial-ports.ts`. The runner
   relies on three promises: one operation ID starts at most one run, a refusal is saved under its
-  ID, and an expired request never starts. Return null for a cost or score you don't know, never 0.
+  ID, and an expired request never starts. Return null for a cost, time or score you don't know,
+  never 0.
 - The runner stops a trial that passes its limits when it next looks, so running work can go over.
+  A trial that had already ended by then still counts as stopped if it went over its time or cost.
+- A trial is scored as soon as it ends. If its cost or time is still unknown, the runner keeps
+  asking for up to a day, and a verdict that depends on it waits. After that it stays unknown, and
+  its limit stays held. A launcher that knows no better reading will come says so with `isFinal`, and
+  then nothing waits.
+- A plan has at most 800 trials, because each step saves the whole experiment.

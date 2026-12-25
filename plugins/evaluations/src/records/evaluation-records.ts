@@ -105,9 +105,26 @@ const sendRow = z
     failures: row.failures
   }))
 
+/** Accepts what `canonicalJson` accepts, whose sorted text took a third of each large save. */
+function isExactJson(value: unknown): boolean {
+  if (typeof value !== 'object' || value === null) {
+    return ['string', 'boolean'].includes(typeof value) || value === null || Number.isFinite(value)
+  }
+  if (Array.isArray(value)) {
+    return Array.from(value).every(isExactJson)
+  }
+  const prototype: unknown = Object.getPrototypeOf(value)
+  return (
+    (prototype === Object.prototype || prototype === null) &&
+    Object.values(value).every(isExactJson)
+  )
+}
+
 /** Throws on a value that JSON would drop or turn into null, such as an infinite limit. */
 function exactJson(value: unknown): string {
-  canonicalJson(value)
+  if (!isExactJson(value)) {
+    throw new TypeError('canonical_json_unsupported_value')
+  }
   return JSON.stringify(value)
 }
 

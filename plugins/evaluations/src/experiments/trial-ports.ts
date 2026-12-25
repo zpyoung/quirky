@@ -41,7 +41,16 @@ type TrialCost = { currency: string; micros: number } | null
 export type TrialProgress =
   | { status: 'unknown' }
   | { status: 'running'; startedAt: number; cost: TrialCost }
-  | { status: 'ended'; cost: TrialCost; quality: BudgetQuality; activeMs: number | null }
+  | {
+      status: 'ended'
+      /** May come later than the end. */
+      cost: TrialCost
+      quality: BudgetQuality
+      /** From `startedAt` to the end, because the time limit counts it. Null is unknown. */
+      activeMs: number | null
+      /** No later answer will know more, such as when the agent never reports its cost. */
+      isFinal: boolean
+    }
 
 /** A thrown error or a lost answer says nothing about what happened. */
 export type TrialLauncher = {
