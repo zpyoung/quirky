@@ -71,6 +71,9 @@ export { chatReviewLink, chatReviewNoticeBody } from './src/shared/native-chat-r
 export { observedChatCollection } from './src/main/trace-observation/observed-chat-collection'
 export { TraceObservationService } from './src/main/trace-observation/trace-observation-service'
 export { traceCostReport } from './src/main/trace-observation/trace-cost-report'
+export { workEvidenceOwner } from './src/main/plugins/plugin-work-evidence-owner'
+export { PluginWorkEvidence } from './src/main/plugins/plugin-work-evidence'
+export { authorizeSource } from './src/main/plugins/plugin-source-identity'
 export { trajectdbTraceExport } from './src/main/trajectory-store/trajectdb-trace-export'
 export { createTrajectoryStoreOwner } from './src/main/trajectory-store/trajectory-store-owner'
 export { apiKeyFile, ensureApiKey } from './src/main/trajectory-store/trajectory-store-settings'
@@ -720,9 +723,12 @@ export async function openHost(
               .split('\n')
               .filter((line) => line.includes('--mode rpc') && !line.includes('--no-session'))
           : [],
+      /** What the modules reported, without what the host notes of each start itself. */
       storedEvents: () =>
         journalDatabase.db
-          .prepare('SELECT turn_id, payload FROM journal_harness_events ORDER BY rowid')
+          .prepare(
+            "SELECT turn_id, payload FROM journal_harness_events WHERE module <> 'quirky.harness' ORDER BY rowid"
+          )
           .all(),
       commandsIssued: () => journalDatabase.db.prepare('SELECT params FROM proof_commands').all(),
       /** What the host saved of the chat's edits. */

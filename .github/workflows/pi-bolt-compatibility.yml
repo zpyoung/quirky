@@ -7,6 +7,7 @@ on:
       - '.github/workflows/pi-bolt-compatibility.yml'
       - 'config/scripts/pi-bolt-probe/**'
       - 'config/scripts/trajectdb-release.mjs'
+      - 'plugins/evaluations/src/work-evidence/**'
       - 'plugins/issues/quirky-plugin.json'
       - 'plugins/pi-bolt/quirky-plugin.json'
       - 'plugins/pi-bolt/src/extension/**'
@@ -36,6 +37,7 @@ on:
       - 'src/main/plugins/plugin-harness-capabilities.ts'
       - 'src/main/plugins/plugin-language-navigation.ts'
       - 'src/main/plugins/plugin-project-scopes.ts'
+      - 'src/main/plugins/plugin-work-evidence*.ts'
       - 'src/main/runtime/structured-agent-declared-*.ts'
       - 'src/main/trace-observation/**'
       - 'src/main/trajectory-capture/**'
@@ -128,6 +130,12 @@ jobs:
         run: |
           set -o pipefail
           node config/scripts/pi-bolt-probe/run-completion-claim-checks.mjs \
+            "$RUNNER_TEMP/pi-bolt/pi-bolt-$PLATFORM/pi" | tee -a "$RUNNER_TEMP/summary.txt"
+      - name: Join real chats to verified work and delivery in Evaluations, and take their traces back
+        if: ${{ !cancelled() }}
+        run: |
+          set -o pipefail
+          node config/scripts/pi-bolt-probe/run-work-evidence-checks.mjs \
             "$RUNNER_TEMP/pi-bolt/pi-bolt-$PLATFORM/pi" | tee -a "$RUNNER_TEMP/summary.txt"
       - name: Trace chats without a grant, with Observe on, then with an in-memory consumer
         if: ${{ !cancelled() }}
