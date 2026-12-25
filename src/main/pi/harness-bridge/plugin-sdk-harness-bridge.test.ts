@@ -88,14 +88,14 @@ class Pi {
     this.active = names
   }
 
-  readonly messages: Record<string, unknown>[] = []
+  readonly branch: Record<string, unknown>[] = []
   private readonly context = {
     cwd: '/work',
     model: { contextWindow: 1000 },
     getContextUsage: () => ({ tokens: 12.4 }),
     sessionManager: {
       getSessionFile: () => SESSION_FILE,
-      getBranch: () => this.messages.map((message) => ({ type: 'message', message }))
+      getBranch: () => this.branch
     },
     ui: { setStatus: (key: string, text?: string) => this.statuses.set(key, text) }
   }
@@ -196,7 +196,9 @@ function loadTool(pi = new Pi(), isUseful?: () => boolean) {
       onNameTaken: nameTaken,
       ...(isUseful ? { isUseful, isOptional: true } : {}),
       execute: async (report, { toolCallId, earlierCalls }) => ({
-        text: `after ${earlierCalls().length} earlier`,
+        text: earlierCalls()
+          .map(({ toolCallId: id, isInContext }) => (isInContext ? id : `${id} compacted`))
+          .join(', '),
         details: await bridge.request('publish', { callId: toolCallId, report })
       })
     })
@@ -469,20 +471,35 @@ it('gives the model a tool before its first run, whose report shows once per cal
   expect(host.shown()).toEqual(['message', 'visual'])
 })
 
-it('tells a tool which of its calls came before', async () => {
+it('tells a tool which of its calls came before, and which of those a compaction dropped', async () => {
   const host = await openHost(['present'])
   const { pi } = await loadTool()
   await pi.emit('before_agent_start')
-  const toolCall = (id: string, name = 'present') => ({ type: 'toolCall', id, name, arguments: {} })
-  pi.messages.push(
-    { role: 'user', content: 'Show it' },
-    { role: 'assistant', content: [toolCall('call-1'), toolCall('call-2', 'bash')] },
-    { role: 'toolResult', toolCallId: 'call-1', details: {} },
-    { role: 'assistant', content: [toolCall('call-3')] }
+  const message = (role: string, content: unknown) => ({
+    type: 'message',
+    id: `entry-${pi.branch.length + 1}`,
+    message: { role, content }
+  })
+  const calls = (...ids: string[]) =>
+    message(
+      'assistant',
+      ids.map((id) => ({ type: 'toolCall', id, name: id.split('-')[0], arguments: {} }))
+    )
+  const earlierThan = async (id: string) => {
+    pi.branch.push(calls(id))
+    host.bridge.toolStarted(id)
+    const { content } = await pi.call('present', id, SAMPLE)
+    return content[0]?.text
+  }
+  pi.branch.push(message('user', 'Show it'))
+  pi.branch.push(calls('present-1', 'bash-1'))
+  expect(await earlierThan('present-2')).toBe('present-1')
+  pi.branch.push({ type: 'compaction', id: 'entry-4', firstKeptEntryId: 'entry-3' })
+  expect(await earlierThan('present-3')).toBe('present-1 compacted, present-2')
+  pi.branch.push({ type: 'compaction', id: 'entry-6', firstKeptEntryId: 'gone' })
+  expect(await earlierThan('present-4')).toBe(
+    'present-1 compacted, present-2 compacted, present-3 compacted'
   )
-  host.bridge.toolStarted('call-3')
-  const { content } = await pi.call('present', 'call-3', SAMPLE)
-  expect(content).toMatchObject([{ text: 'after 1 earlier' }])
 })
 
 it('leaves the name to a tool that is there when the first run starts', async () => {
@@ -530,6 +547,35 @@ it('gives the model a tool only from a run that starts while it is useful', asyn
   useful = false
   await pi.emit('before_agent_start')
   expect(pi.getActiveTools()).toEqual([])
+})
+
+it('names the tool that asks a plugin’s tool, while the model has it', async () => {
+  await openHost(['present'])
+  let useful = false
+  const covering: (string | null)[] = []
+  const start = (bridge: HarnessModuleBridge<'present'>): void => {
+    bridge.offerTool({
+      name: 'present',
+      label: 'Present',
+      description: 'Shows a report.',
+      parameters: { type: 'object' },
+      covers: ['quirky__reports__show'],
+      isUseful: () => useful,
+      onNameTaken: () => {},
+      execute: async () => ({ text: '', details: null })
+    })
+    bridge.on('agent_settled', () => {
+      covering.push(...['quirky__reports__show', 'present'].map(bridge.coveringTool))
+    })
+  }
+  const pi = new Pi()
+  await open(pi, harnessExtension([defineHarnessModule({ id: 'present', start })]))
+  for (useful of [false, true]) {
+    await pi.emit('before_agent_start')
+    await pi.emit('agent_settled')
+  }
+  expect(covering).toEqual([null, null, 'present', null])
+  expect(Object.keys(pi.getAllTools()[0] ?? {})).not.toContain('covers')
 })
 
 it('keeps the tool as its module is when Pi goes back to where it wasn’t', async () => {

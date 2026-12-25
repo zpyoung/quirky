@@ -4,10 +4,12 @@ import {
   CHECK_PLAN_CONTRACT,
   RUN_SUMMARY_CONTRACT
 } from '../../../shared/harness-bridge/harness-module-contracts'
-import type { LanguageHost } from '../../language-navigation/language-lease'
 import type { ChatContext } from '../../native-chat/chat-context/chat-context'
 import type { TraceRecorder } from '../../trajectory-capture/trace-recorder'
-import type { HarnessChat } from './chat-capabilities'
+import { worktreeWorkspaceKey } from '../../../shared/workspace-scope'
+import { changeImpactModule } from './change-impact-module'
+import type { HarnessCapabilitySources, HarnessChat } from './chat-capabilities'
+import { ChatLanguageTools } from './chat-language-tools'
 import {
   defineHostModule,
   hostEvent,
@@ -93,21 +95,28 @@ const checkCorrection = defineHostModule(correction, {
 })
 
 /** Every module of one chat, in the order of `HARNESS_MODULE_CONTRACTS`. */
-export const hostHarnessModules = (
+export function hostHarnessModules(
   trace: TraceRecorder,
   chatContext: ChatContext,
   records: HarnessBridgeRecords,
   qualifies: HarnessExtensionPlan['qualifies'],
-  languages: LanguageHost | null,
-  chat: Pick<HarnessChat, 'workspace' | 'workspaceKind'>
-): readonly HostHarnessModule[] => [
-  runSummary,
-  checkPlan,
-  checkCorrection,
-  trajectoryModule(trace),
-  shorterOutputModule(records.keptOutputs, qualifies),
-  pinnedContextModule(chatContext),
-  toolSelection,
-  present,
-  languageToolsModule(languages, chat)
-]
+  { languages, impact }: Pick<HarnessCapabilitySources, 'languages' | 'impact'>,
+  chat: HarnessChat
+): readonly HostHarnessModule[] {
+  const { workspace, workspaceKind } = chat
+  const workspaceId = workspaceKind === 'folder' ? workspace : worktreeWorkspaceKey(workspace)
+  // Shared, so what a file held before an edit is kept once, whichever module saw the edit.
+  const tools = languages ? new ChatLanguageTools(languages, workspaceId) : null
+  return [
+    runSummary,
+    checkPlan,
+    checkCorrection,
+    trajectoryModule(trace),
+    shorterOutputModule(records.keptOutputs, qualifies),
+    pinnedContextModule(chatContext),
+    toolSelection,
+    present,
+    languageToolsModule(tools),
+    changeImpactModule(impact ?? null, chat, workspaceId, tools)
+  ]
+}

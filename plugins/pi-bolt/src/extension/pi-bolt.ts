@@ -1,4 +1,5 @@
 import { harnessExtension } from '@quirky/plugin-sdk/harness-bridge'
+import { changeImpact } from './change-impact'
 import { checkCorrection } from './check-correction'
 import { checkPlan } from './check-plan'
 import { languageTools } from './language-tools'
@@ -19,5 +20,6 @@ export default harnessExtension([
   pinnedContext,
   toolSelection,
   present,
-  languageTools
+  languageTools,
+  changeImpact
 ])

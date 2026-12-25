@@ -12517,6 +12517,7 @@
           "waiting": "대기 중",
           "viewKitNeeded": "이 보기에는 chat-view@{{value0}}이(가) 필요합니다. 현재 Quirky에는 chat-view@{{value1}}이(가) 있습니다. Quirky를 업데이트할 때까지 {{value2}}은(는) 기본 제공 보기를 사용합니다.",
           "modulePresent": "에이전트가 표와 숫자가 담긴 짧은 보고서를 채팅에 표시할 수 있게 합니다.",
+          "moduleChangeImpact": "에이전트가 변경의 영향을 받는 코드, 테스트, 검사를 찾을 수 있게 합니다. 채팅의 프로젝트에 Code Intelligence 플러그인이 필요합니다.",
           "moduleLanguageTools": "에이전트가 TypeScript와 JavaScript의 타입, 정의, 사용처, 컴파일러 오류를 찾아볼 수 있게 하고, 에이전트가 편집한 뒤 새 오류를 보여 줍니다.",
           "moduleShorterOutput": "긴 빌드 로그와 오래된 파일 읽기 결과를 줄여서 보냅니다. Quirky가 원본을 일주일 동안 보관하며, 모델은 이를 다시 읽을 수 있습니다.",
           "moduleRunSummary": "실행마다 도구 호출을 세고 채팅의 합계를 표시합니다.",

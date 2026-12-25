@@ -743,6 +743,26 @@ An answer is about the text that is in the file when it arrives; an older one is
 with a `reason` and never means that there is nothing to find. Turning the module off, a cancel or the end
 of the process drops the questions under way and gives the servers back.
 
+#### What a change affects
+
+`change-impact` asks a plugin that provides `change_impact` and `trace_flow` in version 1, and that lists them with
+`index_status` and `read_module` in `avatarReadActions` and `refresh_index` in `avatarActions`. Quirky takes the
+chat, workspace and grant from the connection and checks the grant on every call. It asks the plugin for an
+index of the source as it is then, and reads the answer defensively. The index stays with the plugin.
+
+- **`available`** says whether such a plugin is on and granted, without starting it, or the `reason` why not.
+- **`ask`** starts from a path and symbol, from a contract, or from the chat's edits when `start` is null. `building`
+  means that the same question goes on where the index stopped. An `ok` answer has at most 16 `steps` with the plugin's own
+  ids, the changed `contracts`, `tests`, `checks`, `owners`, and in `gaps` what it doesn't cover. Only a step with the status
+  `resolved` is what the source says; the rest are inferred.
+- **`more`** and **`expand`** read on in one of the chat's last four answers. They answer `cursor-expired` once the source, the
+  index, the plugin or its grant is another.
+- **`problems`** and **`navigate`** are the `check` and `ask` of `language-tools`, for the files and calls of an answer.
+
+A plugin's other `provides` that chats may read, such as a later `compare_behavior`, are named in `offers`. A tool
+that already asks a plugin's tool lists its name in `covers` of `offerTool`, so `tool-selection` doesn't add that one
+too; `coveringTool(name)` says which tool that is.
+
 #### Output a request leaves out
 
 `shorter-output` shortens tool output in `before_provider_request`, after it asked Quirky to `keep` the

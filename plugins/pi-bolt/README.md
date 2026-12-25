@@ -54,6 +54,7 @@ until you turn them on, and the agent works the same without them:
 | `tool-selection`   | [Shows the model only the tools a task needs](#choose-tools-for-a-task).                                                                                                                          | Makes changes |
 | `present`          | Gives the agent a `present` tool that shows a short report with tables and numbers, or a decision, review, plan, benchmark or live progress card.                                                 | Makes changes |
 | `language-tools`   | Gives the agent [definitions, uses, types and new compiler errors](#ask-about-code) in TypeScript and JavaScript.                                                                                 | Makes changes |
+| `change-impact`    | Lets the agent find [the code, tests and checks that depend on a change](#see-what-a-change-affects). Needs the Code Intelligence plugin.                                                         | Makes changes |
 
 The checklist itself is a row Quirky writes in every chat whose repository lists
 [checks](../../docs/site/content/docs/model/quirky-yaml.mdx#checks), so it stays when `check-plan` is
@@ -148,6 +149,38 @@ every module that does, this one runs only on tested versions:
   another language, for a server that stopped, and for a workspace on another computer.
 - The tools are there from the next message on once the workspace has such a file.
 
+### See what a change affects
+
+With `change-impact` on, the agent gets two more tools for TypeScript and JavaScript. The
+[Code Intelligence plugin](../code-intelligence/README.md) answers them, so it has to be on, at least
+version 1.1.0 and granted to the chat's project or folder. The plugin owns the index; Pi-Bolt keeps none.
+
+| Tool                   | What it answers                                                                  |
+| ---------------------- | -------------------------------------------------------------------------------- |
+| `quirky_change_impact` | What depends on the agent's edits, or on a function, type or message             |
+| `quirky_trace_flow`    | Which code handles a function's calls and messages, across processes and plugins |
+
+- For its own edits the agent gets the names whose signature changed apart from those where only the code
+  inside did, the code that uses them by surface (such as desktop, mobile and runtime), new compiler errors in
+  up to eight of those files, likely tests, the [checks](../../docs/site/content/docs/model/quirky-yaml.mdx#checks) that cover
+  them and the rules of `config/ownership-map.json` if the project has one.
+- A class counts as changed when other code has to follow, such as for a new abstract member. A change in a
+  type is followed through every type of the same file made of it. A comment or another layout changes nothing.
+- **These are suggestions.** Nothing in an answer was run, passed or approved.
+- Each step names the line that says so. One that the code doesn't settle is marked as inferred, with the reason and
+  the other targets it could have. The language server says what it finds for up to three such calls.
+- An answer lists what it doesn't cover, such as calls that are only known when the code runs, or users of a
+  function whose type the compiler infers from changed code. A long one goes on
+  with a cursor, and a step can be opened on its own. If the source, the index or the grant changes, both end.
+- The first question indexes the workspace, which takes minutes in one with many thousand files. If the plugin
+  has no room for all of it, the folder around the edits or the path is indexed instead, and the answer says so.
+- The same answer isn't sent twice in a row: the agent is told that nothing changed. After a compaction that took the
+  answer away it is sent in full again.
+- Without the plugin or its grant the agent doesn't have these tools, and Pi-Bolt's strip says why. A grant given or taken
+  back counts for the tools after the agent's next answer, and for each question at once: it then says what is
+  missing and lists the direct uses the language server knows.
+- With [`tool-selection`](#choose-tools-for-a-task) on, the plugin's own tools of the same name aren't added a second time.
+
 ### Choose tools for a task
 
 With `tool-selection` on, type one of these in a Pi-Bolt chat. The answer shows in the status strip of
@@ -163,7 +196,8 @@ Pi-Bolt's chat view; Quirky's built-in view and the phone don't show it:
 | `/quirky-tools pin <tool>` | Keeps that tool in every task; `unpin` undoes it                            |
 | `/quirky-tools`            | Changes nothing and says what is held back, added and pinned                |
 
-The code tools are those of [`language-tools`](#ask-about-code), when that module is on.
+The code tools are those of [`language-tools`](#ask-about-code), when that module is on. The two of
+[`change-impact`](#see-what-a-change-affects) stay in every task but `verify`, which keeps only `quirky_change_impact`.
 
 The model also gets `quirky_find_tools`. It brings back a tool that is held back, and it adds reads
 that plugins declare and that you granted to the chat's own project or folder. When its words match

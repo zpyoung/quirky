@@ -3,6 +3,7 @@ import type { IndexStatus } from '../refresh/refresh-sessions'
 import { THIS_HOST, partitionKey, requestOf, type IndexRequest } from '../refresh/index-request'
 import type { GenerationRecord } from '../store/index-generation'
 import type { IndexStore, PublishedIndex } from '../store/index-store'
+import { dependentTests } from './dependent-tests'
 import { DownstreamEdges } from './downstream-edges'
 import { FlowBudget, FlowCancelled, type FlowBudgetOptions } from './flow-budget'
 import type { FlowInput, FlowResult, FlowStep } from './flow-contract'
@@ -134,7 +135,7 @@ function surfacesOf(steps: readonly FlowStep[]): FlowResult['surfaces'] {
 
 async function answer(
   operation: FlowOperation,
-  { start, depth, nodes }: FlowInput,
+  { start, depth, nodes, relatedTests }: FlowInput,
   { partition, record }: PublishedIndex,
   { store, budget: options }: FlowIndex
 ): Promise<Answer> {
@@ -192,6 +193,8 @@ async function answer(
       }
     )
   }
+  const tests =
+    !traces && relatedTests ? await dependentTests(walk.steps, { modules, upstream, budget }) : null
   if (!record.coverage.complete) {
     budget.limits.add('index_coverage')
   }
@@ -218,6 +221,7 @@ async function answer(
     },
     evidence: evidenceOf(steps),
     surfaces: surfaces.slice(0, MAX_SURFACES),
+    ...(tests ? { relatedTests: tests } : {}),
     ownership: 'unavailable'
   }
 }

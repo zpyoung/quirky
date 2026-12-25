@@ -57,7 +57,7 @@ const digestOf = (content: string | Buffer) => createHash('sha256').update(conte
 
 /** Where a file named by the agent is in the workspace, whether or not it exists yet. Links on the
  *  way are followed first, so none can lead out. */
-async function pathInWorkspace(root: string, given: string): Promise<string | null> {
+export async function pathInWorkspace(root: string, given: string): Promise<string | null> {
   const path = given.startsWith('~/') ? join(homedir(), given.slice(2)) : given
   if (!isAbsolute(path)) {
     return null
@@ -94,7 +94,7 @@ async function nearestConfiguration(root: string, relativePath: string): Promise
 }
 
 /** The column where a name stands on a line, never inside a longer name. */
-function columnOf(text: string, line: number, symbol: string): number | null {
+export function columnOf(text: string, line: number, symbol: string): number | null {
   const content = sourceLines(text)[line - 1] ?? ''
   for (let at = content.indexOf(symbol); at !== -1; at = content.indexOf(symbol, at + 1)) {
     const isWhole =
@@ -121,6 +121,9 @@ const shown = ({
       : message,
   range
 })
+
+/** The files the agent edited, newest first, and what each held before; null where nobody knows. */
+export type AgentEdits = { path: string; before: LanguageOverlay | null }[]
 
 export class ChatLanguageTools {
   private readonly held = new Map<string, Held>()
@@ -200,6 +203,18 @@ export class ChatLanguageTools {
     this.before.set(relativePath, { relativePath, version, content })
     this.beforeRevision += 1
     return true
+  }
+
+  edits(): AgentEdits {
+    return [...this.edited.keys()]
+      .toReversed()
+      .map((path) => ({ path, before: this.before.get(path) ?? null }))
+  }
+
+  /** Where the chat's files are, or why this host can't read them. */
+  async root(): Promise<string | { refused: 'not_found' | 'peer_unsupported' }> {
+    const workspace = await this.workspace()
+    return typeof workspace === 'string' ? { refused: workspace } : workspace.root
   }
 
   async ask(question: LanguageToolsQuestion, signal: AbortSignal): Promise<LanguageToolsAnswer> {

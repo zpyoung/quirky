@@ -12512,6 +12512,7 @@
           "waiting": "Pendiente",
           "viewKitNeeded": "Esta vista necesita chat-view@{{value0}}. Este Quirky tiene chat-view@{{value1}}. {{value2}} usará la vista integrada hasta que actualices Quirky.",
           "modulePresent": "Permite que el agente muestre en el chat un informe breve con tablas y cifras.",
+          "moduleChangeImpact": "Permite que el agente encuentre el código, las pruebas y las comprobaciones que dependen de un cambio. Necesita el plugin Code Intelligence en el proyecto del chat.",
           "moduleLanguageTools": "Permite que el agente consulte tipos, definiciones, usos y errores del compilador en TypeScript y JavaScript, y te muestra los errores nuevos tras sus cambios.",
           "moduleShorterOutput": "Envía más cortos los registros de compilación largos y las lecturas de archivos anticuadas. Quirky guarda los originales durante una semana y el modelo puede volver a leerlos.",
           "moduleRunSummary": "Cuenta las llamadas a herramientas de cada ejecución y muestra los totales del chat.",

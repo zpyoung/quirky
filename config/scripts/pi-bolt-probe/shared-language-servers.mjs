@@ -68,6 +68,8 @@ export async function withLanguageServers(host, run) {
   })
   try {
     await run({
+      /** The pool itself, for a plugin service that reads through it too. */
+      servers,
       started,
       asked,
       /** Keeps questions from the server, or its finished answers from the host, until `release`;

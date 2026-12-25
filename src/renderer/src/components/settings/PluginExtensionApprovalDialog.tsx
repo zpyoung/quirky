@@ -65,6 +65,11 @@ function modulePurpose(id: string): string | null {
         'auto.components.settings.PluginApproval.moduleLanguageTools',
         'Lets the agent look up types, definitions, uses and compiler errors in TypeScript and JavaScript, and shows you new errors after its edits.'
       )
+    case 'change-impact':
+      return translate(
+        'auto.components.settings.PluginApproval.moduleChangeImpact',
+        'Lets the agent find the code, tests and checks that depend on a change. It needs the Code Intelligence plugin in the chat’s project.'
+      )
     default:
       return null
   }

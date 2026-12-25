@@ -1,4 +1,4 @@
-import { flowInput, type FlowInput, type FlowResult } from './flow/flow-contract'
+import { flowInput, impactInput, type FlowInput, type FlowResult } from './flow/flow-contract'
 import type { FlowBudgetOptions } from './flow/flow-budget'
 import { readFlow, type FlowOperation } from './flow/flow-queries'
 import { approvalOf } from './project-approval'
@@ -13,7 +13,13 @@ export type OpenIndex = {
   budget?: FlowBudgetOptions
 }
 
-const CONSUMERS: ReadonlySet<string> = new Set(['plugin', 'desktop', 'local-cli', 'paired-device'])
+const CONSUMERS: ReadonlySet<string> = new Set([
+  'plugin',
+  'desktop',
+  'local-cli',
+  'paired-device',
+  'avatar'
+])
 
 function projectOf({ invocation }: IndexContext): string {
   const [projectKey, ...others] = invocation?.projectKeys ?? []
@@ -53,7 +59,7 @@ export async function provideFlow(
   open: () => Promise<OpenIndex>
 ): Promise<FlowResult> {
   const projectKey = projectOf(context)
-  const input = flowInput.safeParse(raw)
+  const input = (operation === 'change_impact' ? impactInput : flowInput).safeParse(raw)
   if (!input.success) {
     throw new Error('invalid_argument')
   }

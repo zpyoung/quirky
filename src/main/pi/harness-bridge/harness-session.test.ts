@@ -300,7 +300,8 @@ it('takes back what an earlier process said once every module is off', async () 
       'pinned-context',
       'tool-selection',
       'present',
-      'language-tools'
+      'language-tools',
+      'change-impact'
     ]
   })
   session.close()

@@ -114,7 +114,7 @@ export class HarnessSession {
         input.chatContext,
         input.records,
         plan.qualifies,
-        input.capabilities.languages ?? null,
+        input.capabilities,
         chat
       ),
       records: input.records,
