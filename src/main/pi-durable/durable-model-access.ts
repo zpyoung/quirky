@@ -111,10 +111,11 @@ export class PiDurableModelAccess {
   }
 
   summary(agent: string, title: string): PluginAgentModels {
+    const approvals = this.approvals.list(agent)
     const readSpending = (
       ledger: MercurySpendLedger
     ): Pick<PluginAgentModels, 'unattended' | 'spending'> => ({
-      unattended: ledger.controls(piDurableSpendKey(agent)).unattended,
+      unattended: approvals.length > 0 && ledger.controls(piDurableSpendKey(agent)).unattended,
       spending: ledger
         .totals(piDurableSpendKey(agent))
         .map(({ period, limitMicros, projectedMicros }) => ({
@@ -125,7 +126,7 @@ export class PiDurableModelAccess {
     })
     return {
       title,
-      models: this.approvals.list(agent).map((approved) => {
+      models: approvals.map((approved) => {
         const { price, billingKind, ratesJson } = piDurableModelPrice(approved)
         return {
           id: piDurableModelId(approved.connection),
@@ -156,8 +157,13 @@ export class PiDurableModelAccess {
     title: string,
     request: PluginAgentModelApproval
   ): PluginAgentModelOutcome {
+    // Consent to unattended work ends with the last model, so it is never found again later.
+    const isFirst = this.approvals.list(agent).length === 0
+    const unattended = request.unattended ?? (isFirst ? false : undefined)
     // The limit first, so a model is never usable without the one it was approved under.
-    const saved = this.approvals.approve(agent, request, () => this.saveSpending(agent, request))
+    const saved = this.approvals.approve(agent, request, () =>
+      this.saveSpending(agent, { ...request, unattended })
+    )
     if ('kind' in saved) {
       return saved
     }
@@ -204,6 +210,16 @@ export class PiDurableModelAccess {
     }
     this.changed(agent, removed)
     return { kind: 'saved', models: this.summary(agent, title) }
+  }
+
+  /** Withdraws the models of a removed plugin's agents, so a reinstall starts unapproved. */
+  forgetPlugin(pluginKey: string): void {
+    for (const agent of this.approvals.agentsOf(pluginKey)) {
+      for (const approved of this.approvals.list(agent)) {
+        this.approvals.remove(agent, piDurableModelId(approved.connection))
+        this.changed(agent, approved)
+      }
+    }
   }
 
   /** Listeners hear first, so a session can say why the request that is now cut has ended. */
