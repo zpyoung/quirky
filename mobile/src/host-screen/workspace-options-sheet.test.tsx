@@ -29,7 +29,8 @@ vi.mock('../components/MobileSearchField', () => ({ MobileSearchField: 'MobileSe
 import { NO_WORKSPACE_ROW_FILTERS } from '../../../src/shared/workspace-view/workspace-row-filters'
 import type { SavedWorkspaceView } from '../../../src/shared/workspace-view/workspace-view-ui'
 import { mountTree } from '../test-support/mounted-react'
-import { INITIAL_MOBILE_VIEW } from '../worktree/workspace-view-settings'
+import { INITIAL_MOBILE_VIEW, type MobileViewState } from '../worktree/workspace-view-settings'
+import type { ViewSaveRequest } from '../worktree/workspace-view-saving'
 import { WorkspaceOptionsSheet } from './workspace-options-sheet'
 
 let renderer: ReactTestRenderer
@@ -41,6 +42,8 @@ type SheetOptions = {
   savedViews?: SavedWorkspaceView[]
   hiddenBuiltinViews?: string[]
   activeViewId?: string
+  view?: Partial<MobileViewState>
+  saveView?: (request: ViewSaveRequest) => Promise<string | null>
 }
 
 function buildController(options: SheetOptions) {
@@ -55,6 +58,8 @@ function buildController(options: SheetOptions) {
     switchView: vi.fn(),
     toggleCardProperty: vi.fn(),
     toggleRepoFilter: vi.fn(),
+    canSaveViews: options.saveView !== undefined,
+    saveView: options.saveView,
     pendingViewChanges: { pending: [], stale: false }
   }
   const controller = {
@@ -79,7 +84,8 @@ function buildController(options: SheetOptions) {
         savedViews: options.savedViews ?? [],
         hiddenBuiltinViews: options.hiddenBuiltinViews ?? [],
         activeViewId: options.activeViewId ?? 'all',
-        newCardStyle: options.newCardStyle
+        newCardStyle: options.newCardStyle,
+        ...options.view
       },
       hostLabelById: new Map([['ssh:box', 'Box']]),
       hostPlatform: null,
@@ -188,6 +194,77 @@ describe('the phone Workspace options sheet', () => {
   it('leaves out Needs you when the desktop hides it, and the section when no view is left', () => {
     render({ newCardStyle: false, hideSleeping: false, hiddenBuiltinViews: ['needs-you'] })
     expect(texts()).not.toContain('Views')
+  })
+
+  describe('saving a view', () => {
+    const release: SavedWorkspaceView = {
+      id: 'v1',
+      name: 'Release 2.4',
+      starred: true,
+      filters: { ...NO_WORKSPACE_ROW_FILTERS, tags: ['release'] },
+      groupBy: 'repo',
+      sortBy: 'smart',
+      createdAt: 1
+    }
+    const base = { newCardStyle: false, hideSleeping: false }
+    const pressAsync = async (label: string) => {
+      await act(async () => press(label))
+    }
+    const type = (value: string) =>
+      act(() => {
+        renderer.root
+          .find(
+            (node) =>
+              String(node.type) === 'TextInput' && node.props.accessibilityLabel === 'View name'
+          )
+          .props.onChangeText(value)
+      })
+
+    it('names a new view, keeps the name through a failure and repeats the same view', async () => {
+      const replies = ['Reconnect to save this view.', null]
+      const saveView = vi.fn(async (_request: ViewSaveRequest) => replies.shift() ?? null)
+      render({ ...base, saveView })
+      press('Save as new view')
+      await pressAsync('Save view')
+      expect(saveView).not.toHaveBeenCalled()
+
+      type('Mine')
+      flip('Show as a tab', false)
+      await pressAsync('Save view')
+      expect(texts()).toContain('Reconnect to save this view.')
+      await pressAsync('Save view')
+
+      const [first, second] = saveView.mock.calls.map(([request]) => request)
+      expect(first).toMatchObject({ kind: 'new', name: 'Mine', starred: false })
+      expect(second).toEqual(first)
+      expect(texts()).not.toContain('Show as a tab')
+    })
+
+    it('offers to save or revert only the changes made to the open view', async () => {
+      const saveView = vi.fn(async (_request: ViewSaveRequest) => null)
+      const open = { savedViews: [release], activeViewId: 'v1', saveView }
+      render({ ...base, ...open, view: { filters: release.filters } })
+      expect(texts()).not.toContain('Save changes to Release 2.4')
+
+      const settings = render({
+        ...base,
+        ...open,
+        view: { filters: release.filters, sortBy: 'name' }
+      })
+      press('Release 2.4')
+      expect(settings.switchView).not.toHaveBeenCalled()
+      await pressAsync('Save changes to Release 2.4')
+      expect(saveView).toHaveBeenCalledWith({ kind: 'changes' })
+      press('Revert changes')
+      expect(settings.switchView).toHaveBeenCalledWith('v1')
+    })
+
+    it('saves nothing from Attention, or to a desktop without saved views', () => {
+      render({ ...base, activeViewId: 'needs-you', saveView: async () => null })
+      expect(texts()).not.toContain('Save as new view')
+      render(base)
+      expect(texts()).not.toContain('Save as new view')
+    })
   })
 
   it('swaps in Card display for the new card style and drops the exemption when nothing sleeps', () => {

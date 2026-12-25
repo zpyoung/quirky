@@ -265,6 +265,7 @@ export function HostWorkspaceList({ controller }: { controller: HostScreenContro
                   !item.showProjectName
                 }
                 cardDetails={cardDetails}
+                tagColors={controller.tags.colors}
                 agentActivityDisplayMode={state.view.agentActivityDisplayMode}
                 onPress={actions.openWorktreeSession}
                 onAgentPress={actions.openWorktreeSession}

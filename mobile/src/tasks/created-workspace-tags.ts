@@ -1,6 +1,6 @@
 import { missingCreateTags } from '../../../src/shared/worktree-tags/worktree-create-tags'
 import type { RpcClient } from '../transport/rpc-client'
-import { folderWorkspaceTagsAdd, worktreeTagsAdd } from '../worktree/workspace-tag-operations'
+import { folderWorkspaceTagsWrite, worktreeTagsWrite } from '../worktree/workspace-tag-operations'
 
 export type CreatedWorkspaceTags = {
   client: RpcClient
@@ -26,7 +26,7 @@ export async function settleCreatedWorkspaceTags(
   const refused = missingCreateTags(stored, addTags)
   return refused.length === 0
     ? undefined
-    : `The workspace was created, but its tags were not assigned: ${refused.join(', ')}. Add them on desktop.`
+    : `The workspace was created, but its tags were not assigned: ${refused.join(', ')}. Touch and hold the workspace in the list to add them.`
 }
 
 async function addWorkspaceTags(
@@ -35,15 +35,15 @@ async function addWorkspaceTags(
   addTags: string[]
 ): Promise<readonly string[] | undefined> {
   if ('worktreeId' in target) {
-    const reply = await worktreeTagsAdd.request(client, {
+    const reply = await worktreeTagsWrite.request(client, {
       worktree: `id:${target.worktreeId}`,
       addTags
     })
-    return worktreeTagsAdd.interpret(reply).worktree.tags
+    return worktreeTagsWrite.interpret(reply).worktree.tags
   }
-  const reply = await folderWorkspaceTagsAdd.request(client, {
+  const reply = await folderWorkspaceTagsWrite.request(client, {
     folderWorkspaceId: target.folderWorkspaceId,
     updates: { addTags }
   })
-  return folderWorkspaceTagsAdd.interpret(reply).folderWorkspace.tags
+  return folderWorkspaceTagsWrite.interpret(reply).folderWorkspace.tags
 }

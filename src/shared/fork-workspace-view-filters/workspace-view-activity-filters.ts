@@ -88,6 +88,22 @@ export function syncHideSleepingToActivityWindow<F extends { hideSleepingWorkspa
     : { ...filters, hideSleepingWorkspaces }
 }
 
+/** The reverse, for a client that edits only the hide-sleeping filter: the window follows it. */
+export function syncActivityWindowToHideSleeping(
+  activity: WorkspaceViewActivityFilters,
+  hideSleeping: boolean
+): WorkspaceViewActivityFilters {
+  if ((activity.activityWindow === 'live-only') === hideSleeping) {
+    return activity
+  }
+  return {
+    ...activity,
+    activityWindow: hideSleeping
+      ? 'live-only'
+      : DEFAULT_WORKSPACE_VIEW_ACTIVITY_FILTERS.activityWindow
+  }
+}
+
 /** Custom days only matter while both sides are on the custom window. */
 export function workspaceViewActivityFiltersDiffer(
   a: WorkspaceViewActivityFilters,

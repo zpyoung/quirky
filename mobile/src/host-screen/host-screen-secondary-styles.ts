@@ -117,6 +117,12 @@ export const hostScreenSecondaryStyles = themedStyleSheet(() => ({
   optionRowDisabled: {
     opacity: 0.5
   },
+  optionError: {
+    fontSize: 13,
+    color: colors.statusRed,
+    paddingHorizontal: spacing.xs,
+    marginBottom: spacing.md
+  },
   optionSearch: {
     padding: spacing.sm
   },

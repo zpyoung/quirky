@@ -18,6 +18,7 @@ vi.mock('../components/NewWorktreeModalController', () => ({
   NewWorktreeModalController: 'NewWorktreeModalController'
 }))
 vi.mock('./workspace-options-sheet', () => ({ WorkspaceOptionsSheet: 'WorkspaceOptionsSheet' }))
+vi.mock('./workspace-tags-sheet', () => ({ WorkspaceTagsSheet: 'WorkspaceTagsSheet' }))
 vi.mock('./workspace-details-sheet', () => ({ WorkspaceDetailsSheet: 'WorkspaceDetailsSheet' }))
 vi.mock('./MobileWorkspaceItemsPage', () => ({
   MobileWorkspaceItemsPage: 'MobileWorkspaceItemsPage'
@@ -56,6 +57,7 @@ async function renderSheet(
       actionTarget: { worktreeId: 'wt', repo: 'quirky', branch: 'main', ...row },
       confirmDelete: null,
       setActionTarget: vi.fn(),
+      setConfirmDelete: vi.fn(),
       view: INITIAL_MOBILE_VIEW,
       hostLabelById: new Map(),
       pinnedIds: new Set()
@@ -69,7 +71,8 @@ async function renderSheet(
   )
   return {
     sheet: renderer.root.find((node) => String(node.type) === 'ActionSheetContent'),
-    details: renderer.root.find((node) => String(node.type) === 'WorkspaceDetailsSheet')
+    details: renderer.root.find((node) => String(node.type) === 'WorkspaceDetailsSheet'),
+    root: renderer.root
   }
 }
 
@@ -115,6 +118,27 @@ describe('the workspace long-press sheet', () => {
     const toggleArchive = vi.fn()
     ;(await sheetAction({}, 'Archive', { toggleArchive })).onPress()
     expect(toggleArchive).toHaveBeenCalledWith(expect.objectContaining({ worktreeId: 'wt' }))
+  })
+
+  it('opens Tags once the sheet has closed', async () => {
+    const { root, sheet } = await renderSheet({ tags: [] })
+    const tagSheets = () => root.findAll((node) => String(node.type) === 'WorkspaceTagsSheet')
+    act(() => sheet.props.actions.find((action: SheetAction) => action.label === 'Tags').onPress())
+    expect(tagSheets()).toHaveLength(0)
+    act(() => root.findAll((node) => String(node.type) === 'BottomDrawer')[0]?.props.onAfterClose())
+    expect(tagSheets()[0]?.props.row).toMatchObject({ worktreeId: 'wt' })
+  })
+
+  it('leaves Tags out for a host that predates them, and disables it for an unreachable one', async () => {
+    expect(await sheetAction({}, 'Tags')).toBeUndefined()
+    const ownerForRow = () => ({
+      hostId: 'runtime:env' as const,
+      executionHost: null,
+      client: null
+    })
+    expect(await sheetAction({ tags: [] }, 'Tags', { ownerForRow })).toMatchObject({
+      disabled: true
+    })
   })
 
   it("shows the workspace's details above its actions", async () => {

@@ -4,9 +4,9 @@ import { Check, Plus } from 'lucide-react-native'
 import type { InheritedTag } from '../../../src/shared/worktree-tags/inherited-tags'
 import {
   TAG_NAME_MAX,
-  isValidTagName,
   normalizeTagName
 } from '../../../src/shared/worktree-tags/worktree-tag-types'
+import { searchTags } from '../worktree/workspace-tag-catalog'
 import { colors, radii, spacing, typography } from '../theme/mobile-theme'
 import { themedStyleSheet } from '../theme/themed-styles'
 import { useMobileColorScheme } from '../theme/use-mobile-color-scheme'
@@ -33,14 +33,12 @@ export function NewWorkspaceTagsField({
   useMobileColorScheme()
   const [search, setSearch] = useState('')
   const chosenKeys = new Set(value.map(normalizeTagName))
-  const needle = normalizeTagName(search)
-  const matches = hostTagNames.filter((name) => {
-    const key = normalizeTagName(name)
-    return !chosenKeys.has(key) && key.includes(needle)
-  })
+  const hostTags = hostTagNames.map((name) => ({ key: normalizeTagName(name), name }))
+  const found = searchTags(hostTags, search)
+  const matches = found.matches.filter((tag) => !chosenKeys.has(tag.key))
   const listed = matches.slice(0, LISTED_TAGS_MAX)
-  const existing = hostTagNames.find((name) => normalizeTagName(name) === needle)
-  const canCreate = isValidTagName(search) && existing === undefined && !chosenKeys.has(needle)
+  const creatable =
+    found.creatable !== null && !chosenKeys.has(normalizeTagName(search)) ? found.creatable : null
 
   const inheritedNames = inherited
     .map((tag) => tag.name)
@@ -52,10 +50,10 @@ export function NewWorkspaceTagsField({
   }
 
   function submitSearch(): void {
-    if (canCreate) {
-      add(search.trim())
-    } else if (existing !== undefined && !chosenKeys.has(needle)) {
-      add(existing)
+    if (creatable !== null) {
+      add(creatable)
+    } else if (found.exact && !chosenKeys.has(found.exact.key)) {
+      add(found.exact.name)
     }
   }
 
@@ -96,9 +94,9 @@ export function NewWorkspaceTagsField({
             </Text>
           </Pressable>
         ))}
-        {listed.map((name) => (
+        {listed.map(({ key, name }) => (
           <Pressable
-            key={normalizeTagName(name)}
+            key={key}
             hitSlop={TAG_HIT_SLOP}
             accessibilityRole="checkbox"
             accessibilityLabel={name}
@@ -112,18 +110,18 @@ export function NewWorkspaceTagsField({
             </Text>
           </Pressable>
         ))}
-        {canCreate ? (
+        {creatable !== null ? (
           <Pressable
             hitSlop={TAG_HIT_SLOP}
             accessibilityRole="button"
-            accessibilityLabel={`Create tag ${search.trim()}`}
+            accessibilityLabel={`Create tag ${creatable}`}
             disabled={disabled}
             style={styles.tag}
-            onPress={() => add(search.trim())}
+            onPress={() => add(creatable)}
           >
             <Plus size={12} color={colors.textPrimary} />
             <Text style={styles.tagText} numberOfLines={1}>
-              {`Create “${search.trim()}”`}
+              {`Create “${creatable}”`}
             </Text>
           </Pressable>
         ) : null}

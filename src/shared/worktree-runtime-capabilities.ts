@@ -49,6 +49,8 @@ export const WORKTREE_TAGS_RUNTIME_CAPABILITY = 'worktree-tags.v1' as const
 // Why: older hosts strip `addTags`/`removeTags` from repo.update and projectGroup.update and still
 // report success, so clients offer project and group tags only on hosts that advertise this.
 export const PROJECT_TAGS_RUNTIME_CAPABILITY = 'project-tags.v1' as const
+// Why: older hosts refuse worktreeTag.create and worktreeTag.update from a phone, so it hides tag colors.
+export const MOBILE_TAG_COLORS_RUNTIME_CAPABILITY = 'worktree-tags.mobile-colors.v1' as const
 export const WORKTREE_STATUS_REVIEW_OVERRIDE_RUNTIME_CAPABILITY =
   'worktree.status-review-override.v1' as const
 // Why: older hosts reject a saved view's `activityFilters` key, so clients drop it for them.
@@ -93,6 +95,7 @@ export const WORKTREE_RUNTIME_CAPABILITIES = [
   WORKTREE_VISIBILITY_SOURCE_DEFAULTS_RUNTIME_CAPABILITY,
   WORKTREE_TAGS_RUNTIME_CAPABILITY,
   PROJECT_TAGS_RUNTIME_CAPABILITY,
+  MOBILE_TAG_COLORS_RUNTIME_CAPABILITY,
   WORKTREE_STATUS_REVIEW_OVERRIDE_RUNTIME_CAPABILITY,
   WORKSPACE_VIEW_ACTIVITY_FILTERS_RUNTIME_CAPABILITY,
   WORKTREE_ARCHIVE_SLEEPS_RUNTIME_CAPABILITY,

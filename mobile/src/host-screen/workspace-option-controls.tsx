@@ -1,5 +1,6 @@
 import { useState, type ComponentType } from 'react'
 import { Text, View } from 'react-native'
+import { TagDot } from '../components/TagDot'
 import { MobileSearchField } from '../components/MobileSearchField'
 import { MobileSegmentedControl } from '../components/MobileSegmentedControl'
 import {
@@ -31,7 +32,7 @@ import {
 import type { HostScreenController } from './use-host-screen-controller'
 import { CheckRow, ChoiceRows, OptionRowList, SwitchRow } from './workspace-option-rows'
 import { choiceLabel, summarizeChecklist } from './workspace-option-values'
-import { WORKSPACE_TAGS_DESKTOP_NOTE } from '../worktree/workspace-options-copy'
+import { WORKSPACE_TAGS_EDIT_NOTE } from '../worktree/workspace-options-copy'
 import { normalizeTagName } from '../../../src/shared/worktree-tags/worktree-tag-types'
 
 export type WorkspaceOptionHost = { id: ExecutionHostId; label: string }
@@ -232,13 +233,14 @@ function TagsPage({ controller }: WorkspaceOptionProps) {
             <CheckRow
               key={tag.key}
               label={tag.name}
+              leading={<TagDot color={controller.tags.colors[tag.key] ?? null} />}
               checked={selected.includes(tag.key)}
               onPress={() => toggle(tag.key)}
             />
           ))
         ]}
       </OptionRowList>
-      <Text style={styles.filterSectionLabel}>{WORKSPACE_TAGS_DESKTOP_NOTE}</Text>
+      <Text style={styles.filterSectionLabel}>{WORKSPACE_TAGS_EDIT_NOTE}</Text>
     </View>
   )
 }

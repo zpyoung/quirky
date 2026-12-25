@@ -8,6 +8,7 @@ import {
   buildWorkspaceViewSettingsUpdate,
   INITIAL_MOBILE_VIEW,
   rowFiltersForView,
+  hasUnsavedViewEdits,
   switchMobileView,
   type MobileViewState,
   type WorkspaceViewSettings
@@ -266,6 +267,27 @@ describe('the phone view choice', () => {
     const synced = applyDesktopViewSettings(onView, { groupBy: 'none' })
     expect(synced.groupBy).toBe('tag')
     expect(switchMobileView(synced, 'all').groupBy).toBe('none')
+  })
+
+  it('follows a desktop edit to the open view, keeping only what the phone changed', () => {
+    const onView = switchMobileView(withViews, 'v1')
+    const resaved = {
+      ...release,
+      sortBy: 'manual',
+      filters: { ...release.filters, tags: ['hotfix'] }
+    }
+    const unedited = applyDesktopViewSettings(onView, { savedWorkspaceViews: [resaved] })
+    expect(unedited).toMatchObject({ groupBy: 'tag', sortBy: 'manual' })
+    expect(unedited.filters.tags).toEqual(['hotfix'])
+    expect(hasUnsavedViewEdits(unedited)).toBe(false)
+
+    const edited = applyDesktopViewSettings(
+      { ...onView, groupBy: 'none' },
+      { savedWorkspaceViews: [resaved] }
+    )
+    expect(edited).toMatchObject({ groupBy: 'none', sortBy: 'manual' })
+    expect(edited.filters.tags).toEqual(['hotfix'])
+    expect(hasUnsavedViewEdits(edited)).toBe(true)
   })
 
   it('falls back to All when the desktop removes the active view or hides Needs you', () => {

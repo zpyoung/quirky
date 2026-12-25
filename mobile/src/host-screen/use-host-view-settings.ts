@@ -31,6 +31,7 @@ import type {
 } from '../../../src/shared/ui-chrome-types'
 import { getWorktreeCardModeUpdates } from '../../../src/shared/worktree/card-properties'
 import type { HostScreenState } from './use-host-screen-state'
+import { useHostViewSaving } from './use-host-view-saving'
 import { applyCollapse, withPendingViewChanges } from './host-view-pending-changes'
 import {
   useSwitchedHostPendingViewChanges,
@@ -202,6 +203,22 @@ export function useHostViewSettings(args: {
     [applyViewState]
   )
 
+  const applySavedView = useCallback(
+    (next: MobileViewState) => {
+      localEditsRef.current += 1
+      applyViewState(next)
+    },
+    [applyViewState]
+  )
+  const { canSaveViews, saveView } = useHostViewSaving({
+    client,
+    connState,
+    hostCapabilities,
+    viewRef,
+    clientRef,
+    applySavedView
+  })
+
   const handleSortChange = useCallback(
     (value: MobileViewState['sortBy']) => {
       persistViewSettings({ sortBy: value })
@@ -324,6 +341,8 @@ export function useHostViewSettings(args: {
   )
 
   return {
+    canSaveViews,
+    saveView,
     clearFilters,
     pendingViewChanges: pendingViewChanges?.status ?? NOTHING_PENDING,
     setAgentActivityDisplayMode,

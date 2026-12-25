@@ -27,6 +27,7 @@ function listWith(fields: { actionError: string; setActionError: (value: string)
     activeWorktreeScroll: { sectionListRef: { current: null }, onScrollToIndexFailed: () => {} },
     catalog: { refreshing: false, onRefresh: () => {} },
     client: null,
+    tags: { colors: {} },
     connState: 'connected',
     contentMaxWidth: 600,
     displayWorktrees: [],
