@@ -26,10 +26,12 @@ import {
 } from './helpers/preset-panel'
 import { FOLDER_NAME, openFolder, withPresetApp } from './helpers/preset-workspaces'
 import {
+  exactCopy,
   launchResourcesHost,
   savedLink,
   savedPlan,
   savedPreset,
+  seedExactCopy,
   seedSavedPreset,
   seedStartedTask,
   startedTask
@@ -104,6 +106,32 @@ async function expectStartedWork(page: Page, frame: FrameLocator, name: string) 
   await capturePanel(page, frame, name)
   await press(frame, 'Started work')
   await expect(shownRows(frame).first()).toBeVisible()
+}
+
+const { id: copyId, label: copyLabel, ...hiddenOfCopy } = exactCopy
+
+/** A paired device learns that an exact copy exists, and has nothing to read or delete it with. */
+async function expectExactCopies(page: Page, frame: FrameLocator, name: string) {
+  const open = async (button: string) => {
+    await press(frame, button)
+    const copies = frame.getByRole('list', { name: 'Exact copies', exact: true })
+    const copy = copies.getByRole('listitem')
+    await expect(copy).toHaveCount(1)
+    await expect(copy).toContainText(copyLabel)
+    await expect(copy).toContainText('Kept until')
+    await expect(copy).toContainText('Opened for 1 loop')
+    await expect(copy).not.toHaveAttribute('data-copy')
+    await expect(copy.getByRole('button')).toHaveCount(0)
+  }
+  await expect(frame.getByRole('button', { name: /^Save an exact copy/ })).toHaveCount(0)
+  await open('Exact copies of The plan')
+  for (const hidden of [copyId, ...Object.values(hiddenOfCopy)]) {
+    await expect(frame.locator('main')).not.toContainText(hidden)
+  }
+  await capturePanel(page, frame, name)
+  await open('All exact copies')
+  await press(frame, 'All exact copies')
+  await expect(frame.getByRole('list', { name: 'Exact copies', exact: true })).toHaveCount(0)
 }
 
 const NO_WINDOW = 'Skipped. Quirky has no window on this host.'
@@ -205,6 +233,7 @@ async function readOnPhone(base: string, repository: string) {
     await host.client.call('terminal.create', { worktree: folder, title: 'Desk workspace' })
     seedStartedTask(host.userDataDir)
     seedSavedPreset(host.userDataDir)
+    seedExactCopy(host.userDataDir, planId)
     const invoke = async (id: string, args: object) =>
       JSON.stringify(
         await request('plugins.mobile.panelAction', {
@@ -214,6 +243,14 @@ async function readOnPhone(base: string, repository: string) {
           params: { id, args: { projectKey: folder, ...args } }
         })
       )
+    const listed = await invoke('inputs.list', {})
+    expect(listed).toContain(copyLabel)
+    for (const hidden of [copyId, planId, ...Object.values(hiddenOfCopy)]) {
+      expect(listed).not.toContain(hidden)
+    }
+    const text = await invoke('inputs.read', { id: copyId })
+    expect(text).toContain('"ok":false')
+    expect(text).not.toContain(exactCopy.text)
     const presetId = savedPreset.id
     const [place = ''] = (await invoke('presets.list', {})).match(/place_[a-f0-9]{64}/) ?? []
     const previewed = await invoke('presets.preview', { presetId, place })
@@ -231,6 +268,8 @@ async function readOnPhone(base: string, repository: string) {
     for (const [id, args] of [
       ['resources.unlink', { operationId: 'forged-on-phone', id: planId, expectedRevision: 3 }],
       ['starts.confirm', { id: startId, digest }],
+      ['inputs.freeze', { operationId: 'forged-on-phone', id: planId, expectedBindingRevision: 1 }],
+      ['inputs.delete', { operationId: 'forged-on-phone', id: copyId }],
       ['presets.save', { operationId: 'forged-on-phone', name: 'Forged', definition }],
       ['presets.open', { ...run, presetId, revision: 1, place, digest }],
       ['presets.resume', run],
@@ -255,6 +294,7 @@ async function readOnPhone(base: string, repository: string) {
       await capturePanel(page, frame, 'project-resources-phone')
       await expectStartedWork(page, frame, 'project-resources-phone-started-work')
       await expectPresetPreview(page, frame, FOLDER_NAME, 'preset-paired-preview')
+      await expectExactCopies(page, frame, 'exact-copies-phone')
 
       await frame.locator('#query').fill('runner')
       await expect(frame.locator('#feedback')).toHaveText('1 of 1 results')
@@ -348,8 +388,10 @@ async function readOnClient(kind: 'desktop' | 'browser', base: string, repositor
       await capturePanel(page, frame, `project-resources-paired-${kind}`)
       seedStartedTask(host.userDataDir)
       seedSavedPreset(host.userDataDir)
+      seedExactCopy(host.userDataDir, planId)
       await expectStartedWork(page, frame, `project-resources-paired-${kind}-started-work`)
       await expectPresetPreview(page, frame, basename(worktrees[0]?.path ?? ''))
+      await expectExactCopies(page, frame, `exact-copies-paired-${kind}`)
 
       if (desktop) {
         await host.restartServeProcess()

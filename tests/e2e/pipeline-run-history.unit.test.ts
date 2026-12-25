@@ -158,6 +158,8 @@ async function setup() {
           return provider.requestDecision(key, input)
         case 'scope.startWorker':
           return provider.startWorker(key, input)
+        case 'inputs.open':
+          return { ok: true, value: { status: 'expired' } }
         case 'scope.list':
           return { items: [] }
         default:
@@ -411,6 +413,12 @@ it('replaces the agent after a failed check and says in the run what the new one
   await savePipeline(f, 'ship', 'Ship', [
     '    handoff:',
     '      policy: evidence-only',
+    '      resources:',
+    '        - provider: quirky.project-resources',
+    '          id: inp_1',
+    '          revision: r1',
+    `          digest: ${'1'.repeat(64)}`,
+    '          required: false',
     '    referee:',
     '      mode: advise'
   ])
@@ -440,6 +448,7 @@ it('replaces the agent after a failed check and says in the run what the new one
   const page = () => document.getElementById('view-root')!.textContent
   await vi.waitFor(() => expect(page()).toContain('Session sess-2'))
   expect(page()).toContain('Started with: Evidence only')
+  expect(page()).toContain('Exact copy 1 was left out because it had expired.')
   expect(page()).toContain('It shared the workspace with earlier agents')
   expect(page()).toContain(
     'Attempt 1 · Advice: keep going (still exploring) · Not followed: low confidence'

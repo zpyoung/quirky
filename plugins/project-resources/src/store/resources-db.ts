@@ -1,6 +1,7 @@
 import { mkdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
+import { INPUTS_V11 } from './frozen-input-schema'
 import { PRESETS_V10 } from './preset-schema'
 
 const SCHEMA_V1 = `
@@ -349,7 +350,8 @@ const UPGRADES = [
   BINDINGS_V7,
   HOMES_V8,
   STARTS_V9,
-  PRESETS_V10
+  PRESETS_V10,
+  INPUTS_V11
 ]
 
 export type StoreScope = { db: DatabaseSync; projectKey: string; now: () => number }
@@ -367,6 +369,16 @@ function supportedVersion(db: DatabaseSync): number {
     throw new UnsupportedStoreVersion(version)
   }
   return version
+}
+
+const EXPIRED = `state = 'kept' AND expires_at <= ?`
+
+/** Looks first, so opening the store normally takes no write lock. */
+function eraseExpiredInputs(db: DatabaseSync): void {
+  const now = Date.now()
+  if (db.prepare(`SELECT 1 FROM frozen_inputs WHERE ${EXPIRED} LIMIT 1`).get(now)) {
+    db.prepare(`UPDATE frozen_inputs SET body = NULL, state = 'expired' WHERE ${EXPIRED}`).run(now)
+  }
 }
 
 /**
@@ -388,6 +400,9 @@ export function openResourcesDb(profileDirectory: string): DatabaseSync {
         db.exec(`PRAGMA user_version = ${UPGRADES.length}`)
       })
     }
+    // Overwrites freed pages, because clearing a copy's text would otherwise leave it in the file.
+    db.exec('PRAGMA secure_delete = ON')
+    eraseExpiredInputs(db)
     return db
   } catch (error) {
     db.close()

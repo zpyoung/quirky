@@ -1,7 +1,8 @@
 import type { ScopeStartWorkerResult } from '../contracts/workstreams-scope-v1'
 import type { PipelineStage } from '../domain/pipeline-schema'
 import { stageUsesHandoffs } from '../domain/stage-sides'
-import { HIDDEN_REPORT_ID, sentReportId } from './reviewer-report-id'
+import { askAboutRefusedCopies, checkLaunchCopies } from './launch-copies'
+import { sentReportId, withReportId } from './reviewer-report-id'
 import type { PipelineRunRecord, StageRunState } from './run-state'
 import { bindStageSession, recordAuthor, startedLaunch } from './stage-launch-binding'
 import {
@@ -12,14 +13,19 @@ import {
   unresolvedStageLaunch,
   type StageLaunchIntent
 } from './stage-launch-intent'
-import type { StageLaunchDeps } from './stage-launch-preparation'
+import {
+  unmovedRun,
+  type FiledLaunchDecision,
+  type StageLaunchDeps
+} from './stage-launch-preparation'
+import { startOf } from './unconfirmed-start'
 
-type AskDeps = Pick<StageLaunchDeps, 'runs' | 'scope' | 'nowIso'>
+type AskDeps = Pick<StageLaunchDeps, 'runs' | 'scope' | 'handoffs' | 'nowIso'>
 type StartedWorker = Extract<ScopeStartWorkerResult, { status: 'started' }>
 
 /** Sends a saved launch. Workstreams answers a repeat with the session it already has. */
 export function sendLaunch(
-  { runs, scope, nowIso }: AskDeps,
+  { runs, scope, nowIso }: Omit<AskDeps, 'handoffs'>,
   run: PipelineRunRecord,
   { request }: StageLaunchIntent
 ): Promise<ScopeStartWorkerResult> {
@@ -29,7 +35,7 @@ export function sendLaunch(
   const reportId = sentReportId(runs, run, request, nowIso())
   return scope.startWorker(run.projectKey, {
     ...request,
-    prompt: reportId ? request.prompt.replaceAll(HIDDEN_REPORT_ID, reportId) : request.prompt,
+    prompt: reportId ? withReportId(request.prompt, reportId) : request.prompt,
     expectedMembershipRevision: run.membershipRevision,
     leaseId: run.lease.leaseId,
     token: run.lease.token
@@ -90,7 +96,15 @@ export async function confirmReportedStart(
   if (asksOwner(state)) {
     return
   }
-  const started = await repeatLaunch(deps, run, intent)
+  if ((await checkLaunchCopies(deps, run, intent)) !== 'allowed') {
+    return
+  }
+  // reading the copies gave others time to answer this start or give it up.
+  const latest = deps.runs.getRun(run.projectKey, run.runId)
+  if (!latest || !startOf(latest, intent) || asksOwner(latest.stages[stage.id])) {
+    return
+  }
+  const started = await repeatLaunch(deps, latest, intent)
   if (started && !asksOwner(deps.runs.getRun(run.projectKey, run.runId)?.stages[stage.id])) {
     bindStageSession(deps, run.projectKey, stage, intent, started)
   }
@@ -99,9 +113,14 @@ export async function confirmReportedStart(
 /**
  * Asks once more for every start this run gave up, before another agent is started: Workstreams
  * stops the earlier agent then, but only one it has on record. Without an answer the next start waits,
- * unless the owner was told that an agent may have to be closed by hand.
+ * unless the owner was told that an agent may have to be closed by hand. They are told now when its
+ * exact copies keep it from being asked for.
  */
-export async function settleGivenUpStarts(deps: AskDeps, run: PipelineRunRecord): Promise<void> {
+export async function settleGivenUpStarts(
+  deps: AskDeps,
+  run: PipelineRunRecord,
+  current: PipelineStage
+): Promise<FiledLaunchDecision | null> {
   const { projectKey, runId } = run
   for (const [stageId, { givenUpStart }] of Object.entries(run.stages)) {
     if (!givenUpStart) {
@@ -110,7 +129,12 @@ export async function settleGivenUpStarts(deps: AskDeps, run: PipelineRunRecord)
     const { launch, ownerTold } = givenUpStart
     const saved = deps.runs.readEffect(projectKey, launch, STAGE_LAUNCH)
     const { intent } = isUnresolvedLaunch(saved) ? readableLaunch(saved) : { intent: null }
-    const started = intent ? await repeatLaunch(deps, run, intent) : null
+    const copies = intent ? await checkLaunchCopies(deps, run, intent) : 'allowed'
+    if (intent && copies === 'refused' && !ownerTold) {
+      return askAboutRefusedCopies(deps, run, current, intent)
+    }
+    unmovedRun(deps.runs, run, current)
+    const started = intent && copies === 'allowed' ? await repeatLaunch(deps, run, intent) : null
     if (intent && !started && !ownerTold) {
       throw new Error('stage_launch_held:unknown')
     }
@@ -128,4 +152,5 @@ export async function settleGivenUpStarts(deps: AskDeps, run: PipelineRunRecord)
       started && intent ? startedLaunch(intent, started.sessionId, 'superseded') : undefined
     deps.runs.commitRun(latest, latest.revision, { settle })
   }
+  return null
 }

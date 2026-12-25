@@ -299,6 +299,7 @@ describe('LoopSetupDialog', () => {
         .getAllByRole('combobox')
         .find((element) => element.querySelector('option[value="evidence-only"]'))
       fireEvent.change(select ?? document.body, { target: { value: 'evidence-only' } })
+      expect(screen.getByText(/^Choose exact copies in Quirky on the computer/)).toBeInTheDocument()
       fireEvent.click(screen.getByRole('button', { name: 'Start loop' }))
       await waitFor(() =>
         expect(toast.error).toHaveBeenLastCalledWith('Could not start the loop.', {
@@ -430,6 +431,45 @@ describe('LoopSetupDialog', () => {
       version: 1,
       policy: 'evidence-only',
       artifacts: [{ path: 'docs/plan.md' }]
+    })
+  })
+
+  it('gives new sessions the exact copies chosen from the workspace of the loop', async () => {
+    const copy = { id: 'copy-1', revision: 'rev-1', digest: 'd'.repeat(64) }
+    mocks.rpc.mockResolvedValueOnce({
+      available: true,
+      result: {
+        ok: true,
+        value: {
+          items: [
+            {
+              ...copy,
+              label: 'limits.ts',
+              origin: { kind: 'project-path', workspace: 'app', lines: null, uncommitted: false },
+              characters: 10,
+              capturedAt: 1
+            }
+          ],
+          total: 1,
+          nextCursor: null
+        }
+      }
+    })
+    renderDialog()
+    fireEvent.change(screen.getByLabelText('Prompt'), { target: { value: 'fix the tests' } })
+    openAdvanced()
+    fireEvent.change(selectWithOption('clean'), { target: { value: 'clean' } })
+    fireEvent.click(await screen.findByRole('checkbox', { name: 'limits.ts' }))
+    expect(mocks.rpc).toHaveBeenLastCalledWith(
+      { kind: 'local' },
+      'plugins.readProvider',
+      expect.objectContaining({ workspace: 'wt-1', name: 'inputs.list' })
+    )
+
+    expect((await submittedInput()).config.handoff).toEqual({
+      version: 1,
+      policy: 'clean',
+      resources: [{ provider: 'quirky.project-resources', ...copy, required: true }]
     })
   })
 

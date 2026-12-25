@@ -134,6 +134,9 @@ export function abandonUnconfirmedStart(state: StageRunState, owner?: 'owner-tol
   }
 }
 
+const ONLY_YOU_CAN_CLOSE_IT =
+  'One may be at work there, and only you can close it, in Agent sessions. Try again starts another agent in its place, with the current settings.'
+
 const EARLIER_AGENT =
   'One may be at work there. Quirky asks once more before it starts another agent, and stops this one if it is found. Otherwise only you can close it, in Agent sessions.'
 
@@ -143,7 +146,7 @@ export function unconfirmedStartBody(
   hasReported: boolean
 ): string {
   return [
-    `Quirky asked ${START_ASK_LIMIT} times and could not confirm that an agent started on ${stage.name}. The last answer: ${reason.slice(0, 300)}`,
+    `Quirky tried ${START_ASK_LIMIT} times and could not confirm that an agent started on ${stage.name}. The last result: ${reason.slice(0, 300)}`,
     ...(hasReported ? ['An agent there has reported, but Quirky could not find its session.'] : []),
     EARLIER_AGENT,
     'Try again starts another agent in its place, with the current settings.'
@@ -153,6 +156,13 @@ export function unconfirmedStartBody(
 export function unreadableStartBody(stage: PipelineStage): string {
   return [
     `Quirky could not read what it asked for when it started an agent on ${stage.name}, so it can't ask again.`,
-    'One may be at work there, and only you can close it, in Agent sessions. Try again starts another agent in its place, with the current settings.'
+    ONLY_YOU_CAN_CLOSE_IT
+  ].join('\n')
+}
+
+export function refusedCopyBody(stage: PipelineStage): string {
+  return [
+    `Quirky could not confirm that an agent started on ${stage.name}. An exact copy this agent would get can't be used any more, so Quirky didn't ask again whether it started.`,
+    ONLY_YOU_CAN_CLOSE_IT
   ].join('\n')
 }

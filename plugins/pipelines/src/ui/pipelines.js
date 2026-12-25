@@ -15,7 +15,8 @@ import {
 import { pickLocale } from './locales.js'
 import { renderReplayContent } from './replay-content-view.js'
 import { formatCost, renderRunStage } from './run-detail-view.js'
-import { renderStageHandoffs } from './stage-handoff-view.js'
+import { createStageCopies } from './stage-exact-copies.js'
+import { renderStageHandoffs, usesHandoffs } from './stage-handoff-view.js'
 import { renderTestCommands } from './test-commands-view.js'
 
 const t = pickLocale(navigator.language)
@@ -84,6 +85,13 @@ function el(tag, attrs = {}, children = []) {
   return node
 }
 
+const stageCopies = createStageCopies({
+  el,
+  t,
+  language: navigator.language,
+  read: (projectKey) => invoke('panel.read', { projectKey, view: 'exact-copies' })
+})
+
 let overviewVersion = 0
 let runDetailVersion = 0
 let testCommandsVersion = 0
@@ -151,6 +159,9 @@ async function loadOverview() {
   statusLine.textContent = `${state.definitions.length} definitions · ${state.runs.length} runs`
   render()
   void loadTestCommands()
+  if (state.definitions.some(usesHandoffs)) {
+    void stageCopies.load(projectKey)
+  }
 }
 
 function testCommandsView() {
@@ -657,6 +668,22 @@ function renderLibrary() {
                 id: selected.id,
                 expectedRevision: selected.revision,
                 ...choice
+              }),
+            renderCopies: ({ stageId, side, label, saved }) =>
+              stageCopies.render({
+                project: state.projectKey,
+                place: [selected.id, stageId, side],
+                label,
+                saved,
+                busy: state.busy || Boolean(selected.archivedAt),
+                onSave: (resources) =>
+                  void changeDefinition('definition.setHandoffCopies', {
+                    id: selected.id,
+                    expectedRevision: selected.revision,
+                    stageId,
+                    side,
+                    resources
+                  })
               })
           },
           selected.definition.stages

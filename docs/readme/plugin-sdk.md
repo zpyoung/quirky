@@ -2438,6 +2438,13 @@ give the new session, so every engine passes the same material the same way.
 - Use `handoffResourceItem(id, ref, found)` for a frozen input. Ask its provider again for each new
   worker, and pass `null` when it doesn't answer. A collection is never expanded, and a revision other
   than the approved one is `content_changed`.
+- `frozenInputFound(ref, answer, digestOf)` reads the answer of a provider of frozen inputs. It takes the
+  text only when the revision and the digest, computed again, are the approved ones. An answer it can't
+  read is no grant, and never means that the input was withdrawn.
+- The text of a resource is named as an unverified copy, and `asSavedData(text)` puts `| ` before each of
+  its lines, so a copied heading never reads as one of the host's. Text without those marks is unchanged.
+  The line that names it also says when `completeness` is `partial` or `unknown`, and when the text has
+  CRLF or CR line endings, which a terminal can change.
 - The manifest holds digests, IDs and reasons, never the material. `inputs` is everything the worker
   was given. `audit` names what was left out, for people, and is not in `text`.
 
@@ -2462,8 +2469,9 @@ own stores to check what reaches a worker.
 
 Loops ([recovery](../reference/recovery-guarantees.md#loop-handoffs)) and Pipelines
 ([README](../../plugins/pipelines/README.md#what-a-new-session-inherits)). Both share the workspace
-between sessions. Neither has a provider for resources or unresolved effects yet. Advice comes from the
-[progress referee](#progress-referee).
+between sessions, and ask Project Resources for their
+[exact copies](../../plugins/project-resources/README.md#exact-copies). Neither has a provider for
+unresolved effects. Advice comes from the [progress referee](#progress-referee).
 
 ## Progress referee
 

@@ -40,6 +40,7 @@ import { diffSnapshots, snapshotWorkingTree } from './loop-diff'
 import type { LoopEvidenceTools, LoopTargets } from './loop-driver'
 import { evaluateIteration } from './loop-evaluator'
 import { createLoopFlowQueries } from './loop-flow-queries'
+import { createLoopFrozenInputs } from './loop-frozen-inputs'
 import { forwardLoopChangesToRenderer } from './loop-ipc-forward'
 import { createLocalLoopFilesystem } from './loop-notes-file'
 import { resolveAvatarItem } from '../avatar/avatar-offer'
@@ -230,7 +231,11 @@ export function startLoops(
       targets,
       handoffs: {
         records: new LoopHandoffRecords(database),
-        advice: refereeHandoffAdvice(loopStore, refereeRecords)
+        advice: refereeHandoffAdvice(loopStore, refereeRecords),
+        readResource: createLoopFrozenInputs(
+          currentPluginService,
+          (loopId) => loopStore.getLoop(loopId)?.name
+        )
       },
       referee: { records: refereeRecords },
       flowQueries: createLoopFlowQueries(currentPluginService),

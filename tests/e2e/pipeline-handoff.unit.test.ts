@@ -1,4 +1,4 @@
-import { assessHandoffOperation, type HandoffPolicy } from '@quirky/plugin-sdk/handoff'
+import { asSavedData, assessHandoffOperation, type HandoffPolicy } from '@quirky/plugin-sdk/handoff'
 import { HANDOFF_INTERRUPTED_WRITE, HANDOFF_SCENARIO } from '@quirky/plugin-sdk/handoff-fixtures'
 import { afterEach, describe, expect, it } from 'vitest'
 import { syncScopeEvents } from '../../plugins/pipelines/src/worker-scope-events'
@@ -66,6 +66,8 @@ describe('pipeline handoffs', () => {
 
       expect(f.starts).toHaveLength(2)
       expect(markers(f.starts[1]?.prompt)).toEqual([...HANDOFF_SCENARIO.reaches[policy]].sort())
+      expect(f.starts[1]?.prompt).toContain(asSavedData(HANDOFF_SCENARIO.copiedClaims))
+      expect(f.starts[1]?.prompt).not.toContain(HANDOFF_SCENARIO.copiedClaims)
       expect(f.starts[1]?.prompt).toContain('uncommitted changes no check has read')
       const [first, second] = f.attempts
       expect(second).toMatchObject({

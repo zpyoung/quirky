@@ -178,7 +178,7 @@ isn't confirmed yet. **Read**
 | Write order         | One-off receipt lookup → validation → start intent → Workstreams scope → run applied ([coordinator](../../plugins/pipelines/src/one-off/one-off-coordinator.ts)). For a stage agent: launch intent → Workstreams → session and intent settled together ([stage launch](../../plugins/pipelines/src/engine/stage-launch.ts)). For an answer: run saved → scope report and release if it finished → cursor saved. For a decision: request saved on the run → Workstreams → card saved on the run |
 | Lease or generation | Run revision, and the Workstreams scope lease                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
 | Recovery entry      | `job.tick` in the [worker](../../plugins/pipelines/src/worker.ts). It starts the agent a running one-off still lacks, under the same launch id, sends any running run's saved decision request again, retries the release of any ended run Workstreams hasn't confirmed, and reads new answers                                                                                                                                                                                                 |
-| Observations        | [Scope events](../../plugins/pipelines/src/worker-scope-events.ts) from Workstreams, read from a saved cursor. Nothing looks up a launch whose answer was lost except by sending the saved request again                                                                                                                                                                                                                                                                                       |
+| Observations        | [Scope events](../../plugins/pipelines/src/worker-scope-events.ts) from Workstreams, read from a saved cursor. Nothing looks up a launch whose answer was lost except by sending the saved request again, and one with [exact copies](../../plugins/pipelines/README.md#what-a-new-session-inherits) only while Project Resources still allows them                                                                                                                                            |
 | Terminal states     | Completed, stopped                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
 
 ### Workstreams
@@ -467,6 +467,13 @@ someone sets it, and with it off nothing here applies.
   sent to the new one until the old one is gone.
 - **When it pauses.** A withdrawn or changed checkpoint, a missing or changed required input, or a limit whose
   spend is unknown pauses the loop with the reason. The queue item stays taken for the next attempt.
+- **Exact copies.** The approved text is read from Project Resources again before every session and every prompt,
+  and only the copy named by its ID, revision and digest is passed on. Changing or removing the source doesn't
+  matter. Once a required copy is deleted, expired or withdrawn, no new session gets the task; what an earlier one
+  was given stays on record. A required copy that Project Resources can't confirm within 5 seconds pauses the
+  loop too.
+  **Fixture**, for loops and pipelines:
+  [frozen-input-handoff.unit.test.ts](../../tests/e2e/recovery/frozen-input-handoff.unit.test.ts).
 - **What carries over.** Iterations, active time, cost, approvals and the agent's launch options stay on the loop
   row; no handoff resets them.
 - **With a budget.** The attempt's budget is reserved before the handoff is prepared, and all sessions spend one

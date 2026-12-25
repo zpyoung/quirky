@@ -396,7 +396,8 @@ export class PipelineRunStore {
     }
   }
 
-  private dropLaunchText(projectKey: string, launch: string): void {
+  /** Without its text a launch can't be sent again. */
+  dropLaunchText(projectKey: string, launch: string): void {
     this.store.db
       .prepare(
         `UPDATE effect_receipts SET payload_json = json_remove(payload_json, '$.request.prompt')
