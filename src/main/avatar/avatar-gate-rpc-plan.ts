@@ -21,7 +21,7 @@ import type { AvatarRpcVerb, PreparedAvatarCall } from '../../shared/avatar/avat
 import { chatWorktree } from './avatar-agent-location'
 import { requireAgentCapability } from './avatar-agent-message'
 import { requireAskBeforeCommandsHost } from './avatar-launch-permission-host'
-import { approvalFacts, approvalHolds, requestInputDigest } from './avatar-approval-judgment'
+import { approvalFacts, approvalHoldReasons, requestInputDigest } from './avatar-approval-judgment'
 import {
   readHeimdallApproval,
   readPendingRequests,
@@ -392,8 +392,8 @@ export async function planRpcCall(
     reasons.push('reviewed-change')
     call = { ...call, params: creation.reviewed.params }
   }
-  if (approval !== null && approvalHolds(call, approval)) {
-    reasons.push('approved-action')
+  if (approval !== null) {
+    reasons.push(...approvalHoldReasons(call, approval))
   }
 
   const lift = await liftReasons({
