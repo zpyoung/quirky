@@ -337,7 +337,7 @@ export type StageRunState = {
   /** Earlier proof that failed this stage's attempts. */
   brokenProof?: BrokenProof[]
   /** The newest check, when a person asked for it. The sessions there were then haven't heard its result. */
-  unreportedCheck?: { at: string; sessions: number }
+  unreportedCheck?: { at: string; sessions: number; attempts: number }
   /** Progress advice after each failed attempt, oldest first; absent unless the stage asks for it. */
   referee?: RefereeRecord[]
 }

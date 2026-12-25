@@ -136,17 +136,18 @@ function newRecheck(
   }
 }
 
-/** A repeat that a restart cut short still counts, or a check that kills the plugin would run forever. */
-function closeInterrupted(deps: RecheckDeps, run: PipelineRunRecord): void {
-  const open = Object.values(run.stages)
+/** Repeats saved without a result: one is running, or a restart cut it short. */
+export function openRechecks({ stages }: PipelineRunRecord): StageRecheck[] {
+  return Object.values(stages)
     .flatMap(({ rechecks }) => rechecks ?? [])
     .filter(({ outcome }) => outcome === 'running')
-  for (const recheck of open) {
+}
+
+/** A repeat that a restart cut short still counts, or a check that kills the plugin would run forever. */
+export function closeInterruptedRechecks(run: PipelineRunRecord, nowIso: string): void {
+  for (const recheck of openRechecks(run)) {
     recheck.outcome = 'interrupted'
-    recheck.finishedAt = deps.nowIso()
-  }
-  if (open.length > 0) {
-    deps.runs.commitRun(run, run.revision)
+    recheck.finishedAt = nowIso
   }
 }
 
@@ -331,7 +332,6 @@ export async function recheckAcceptedProof(
   if (policies.size === 0) {
     return null
   }
-  closeInterrupted(deps, initial)
   const found: RecheckedProof = {
     after: observed,
     moved: false,

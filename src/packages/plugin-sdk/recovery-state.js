@@ -29,6 +29,17 @@ const CAUSE_TEXT = {
   check_interrupted: "This stage's check stopped before it saved a result.",
   check_unreported:
     "A person ran this stage's check again and it did not pass. The stage's agent has not been told.",
+  recheck_running: "Quirky is running an earlier stage's check again on this work.",
+  rechecks_exhausted:
+    "This work needs an earlier stage's check again, and that check has been repeated as often as this pipeline allows. Answer in Needs You.",
+  earlier_check_failed:
+    "An earlier stage's check no longer passes on this work. Answer in Needs You.",
+  earlier_check_unconfirmed:
+    "Quirky can't confirm that an earlier stage's check still counts for this work. Answer in Needs You.",
+  earlier_check_unreported:
+    "A person ran this stage's check again, and an earlier stage's check doesn't hold for this work. The stage's agent has not been told.",
+  earlier_launch_unconfirmed:
+    "Quirky never heard whether an earlier stage's agent started, and asks again before it starts this stage's agent. One may be at work.",
   workspace_release_pending: 'This run ended, but its workspace is still held.',
   child_not_started: 'A required child task has not started.',
   child_running: 'A required child task is still running.',

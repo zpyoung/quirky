@@ -12,10 +12,22 @@ import { stageUsesHandoffs } from '../domain/stage-sides'
 import { oneOffStageAgentRole } from '../one-off/one-off-stage-launch'
 import { sha256Hex } from '../store/pipelines-db'
 import type { BackgroundTickClock } from './background-tick-clock'
+import { currentBrokenProof } from './broken-proof'
+import {
+  brokenInUnreportedCheck,
+  earlierCheckCause,
+  earlierCheckEvidence,
+  recheckEvidence
+} from './earlier-check-wait'
 import type { PipelineRunRecord, StageRunState } from './run-state'
 import type { PipelineRunStore } from './run-store'
 import { isStageAgentUnproven, isStageCheckRunning } from './stage-advance'
-import { STAGE_LAUNCH, unresolvedStageLaunch } from './stage-launch-intent'
+import {
+  mayHaveUnheardAgent,
+  STAGE_LAUNCH,
+  startHoldingNextAgent,
+  unresolvedStageLaunch
+} from './stage-launch-intent'
 import type { StageWaitRead } from './stage-wait-status'
 import { START_ASK_LIMIT } from './unconfirmed-start'
 
@@ -112,7 +124,8 @@ function questionItem({ run, stage, state, sources }: CurrentStage): RecoveryIte
     retryPolicy: 'never' as const
   }
   const evidence = (state: 'available' | 'inaccessible' | 'missing') => [
-    { kind: 'question', id: correlationId, state }
+    { kind: 'question', id: correlationId, state },
+    ...earlierCheckEvidence(run, question.covers ?? [])
   ]
   const answer: Blocks = { retry: 'answer-in-needs-you' }
   const tick = clock.nextWake(nowMs)
@@ -165,7 +178,9 @@ function questionItem({ run, stage, state, sources }: CurrentStage): RecoveryIte
   const isWithLiaison = responder === 'liaison' && respondBy !== null
   return item(run, caller, {
     ...facts,
-    cause: isWithLiaison ? 'question_with_liaison' : 'question_open',
+    cause: isWithLiaison
+      ? 'question_with_liaison'
+      : (earlierCheckCause(state, question) ?? 'question_open'),
     nextWake: isWithLiaison
       ? { kind: 'scheduled', at: new Date(respondBy).toISOString() }
       : { kind: 'none' },
@@ -194,14 +209,23 @@ function checkItem({ runs, run, stage, state, sources }: CurrentStage): Recovery
     state.status === 'checking-gate' && isStageCheckRunning(run.projectKey, run.runId)
   // the engine refuses the same retry, since a second agent could be at work.
   const isAgentUnproven = isStageAgentUnproven(runs, run, stage.id)
-  const cause = isRunning
+  const rechecks = recheckEvidence(run)
+  const broken = brokenInUnreportedCheck(state)
+  const step = isRunning
     ? 'check_running'
     : unreportedAt === null
       ? 'check_interrupted'
       : 'check_unreported'
+  const cause =
+    isRunning && rechecks.length > 0
+      ? 'recheck_running'
+      : step === 'check_unreported' && broken.length > 0
+        ? 'earlier_check_unreported'
+        : step
   return item(run, sources.caller, {
     id: `check:${stage.id}:${state.attempts}`,
-    basis: ['check', cause],
+    // a repeat that begins or ends inside the check must not take away what its reader may do.
+    basis: ['check', step],
     cause,
     subject: { kind: 'stage-check', id: stage.id },
     attempt: state.attempts + 1,
@@ -209,7 +233,13 @@ function checkItem({ runs, run, stage, state, sources }: CurrentStage): Recovery
     uncertainty: cause === 'check_interrupted' ? 'outcome-unknown' : 'none',
     nextWake: { kind: 'none' },
     retryPolicy: 'person',
-    evidence: unreportedAt === null ? [{ kind: 'check-result', id: null, state: 'missing' }] : [],
+    evidence:
+      unreportedAt === null
+        ? [{ kind: 'check-result', id: null, state: 'missing' }, ...rechecks]
+        : earlierCheckEvidence(
+            run,
+            broken.map(({ stageId }) => stageId)
+          ),
     blocked: isRunning
       ? { reconcile: 'in-progress', retry: 'in-progress' }
       : {
@@ -269,6 +299,22 @@ function launchItem({ runs, run, stage, state, sources }: CurrentStage): Recover
   if (!isDue) {
     return null
   }
+  const holding = startHoldingNextAgent(runs, run)
+  if (holding) {
+    const { operationId } = holding.request
+    const saved = runs.readEffect(run.projectKey, operationId, STAGE_LAUNCH)
+    return item(run, caller, {
+      ...facts,
+      cause: 'earlier_launch_unconfirmed',
+      subject: { kind: 'stage-launch', id: holding.stageId },
+      attempt: holding.attempts + 1,
+      basis: ['launch', operationId, saved?.updatedAt ?? null],
+      since: saved ? new Date(saved.createdAt).toISOString() : null,
+      uncertainty: 'outcome-unknown',
+      nextWake: tick,
+      evidence: [{ kind: 'launch-receipt', id: operationId, state: 'available' }]
+    })
+  }
   const last = runs.findStageEffect(
     run.projectKey,
     STAGE_LAUNCH,
@@ -282,9 +328,15 @@ function launchItem({ runs, run, stage, state, sources }: CurrentStage): Recover
     basis: ['launch', refused?.operationId ?? null, refused?.updatedAt ?? null],
     since: refused ? new Date(refused.createdAt).toISOString() : run.updatedAt,
     nextWake: tick,
-    evidence: refused
-      ? [{ kind: 'launch-receipt', id: refused.operationId, state: 'available' }]
-      : []
+    evidence: [
+      ...(refused
+        ? [{ kind: 'launch-receipt', id: refused.operationId, state: 'available' as const }]
+        : []),
+      ...earlierCheckEvidence(
+        run,
+        currentBrokenProof(state).map(({ stageId }) => stageId)
+      )
+    ]
   })
 }
 
@@ -338,9 +390,8 @@ function conversationOf(
   if (!run.oneOff) {
     return { state: 'not-tracked', sessionId: null }
   }
-  const stageId = run.currentStageId
   // ending a run doesn't answer its launch, so an agent may still have the conversation.
-  if (stageId && unresolvedStageLaunch(runs, run, stageId)) {
+  if (mayHaveUnheardAgent(runs, run)) {
     return { state: 'unconfirmed', sessionId: null }
   }
   const last = run.definition.stages.flatMap(({ id }) => run.stages[id]?.sessions ?? []).at(-1)

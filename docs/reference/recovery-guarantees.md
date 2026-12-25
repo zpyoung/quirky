@@ -514,6 +514,13 @@ when Quirky looks again, and what can be done:
   stage's agent, so the run says that until an agent hands the stage over again. One that never began again still
   reads as cut off. **Test**:
   [pipeline-check-retry.unit.test.ts](../../tests/e2e/pipeline-check-retry.unit.test.ts).
+- **An earlier stage's check says so.** A run says when that check is running again, when it no longer passes or
+  can't be confirmed, and when it has run as often as the pipeline allows. Running a cut-off check again counts the
+  repeat that was cut off, and only the owner's answer allows one more. **Test**:
+  [pipeline-recheck-recovery.unit.test.ts](../../tests/e2e/pipeline-recheck-recovery.unit.test.ts).
+- **A start nobody heard of stays in sight.** A stage held by an earlier stage's start says so, and checking again
+  repeats that same start first. A stopped run keeps saying that its agent may be open. **Test**:
+  [pipeline-run-recovery-state.unit.test.ts](../../tests/e2e/pipeline-run-recovery-state.unit.test.ts).
 - **Two devices acting at once act once.** The others are told it is in progress or has changed. **Fixture**: the
   same file.
 - **A waiting run adds no alert.** A question keeps its one Needs You item, and checking it again files no second

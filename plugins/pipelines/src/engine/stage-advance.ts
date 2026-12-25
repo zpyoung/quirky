@@ -18,7 +18,11 @@ import {
   observeStageProof,
   type StageObservations
 } from './stage-proof'
-import { evaluationAfterRechecks, recheckAcceptedProof } from './stage-recheck'
+import {
+  closeInterruptedRechecks,
+  evaluationAfterRechecks,
+  recheckAcceptedProof
+} from './stage-recheck'
 import { commitGateEvaluation } from './stage-transitions'
 
 export type StageAdvanceInput = {
@@ -189,10 +193,12 @@ export async function advanceCurrentStage(
   if (testCommands) {
     state.testCommands = testCommands
   }
+  closeInterruptedRechecks(run, deps.nowIso())
   state.handoffNote = input.handoffNote ?? null
   state.status = 'checking-gate'
   if (input.askedByPerson) {
-    state.unreportedCheck = { at: deps.nowIso(), sessions: state.sessions.length }
+    const { sessions, attempts } = state
+    state.unreportedCheck = { at: deps.nowIso(), sessions: sessions.length, attempts }
   } else {
     delete state.unreportedCheck
   }

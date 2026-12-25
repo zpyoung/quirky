@@ -2,7 +2,12 @@ import type { RecoveryState } from '@quirky/plugin-sdk/recovery-state'
 import { afterEach, expect, it } from 'vitest'
 import { BackgroundTickClock } from '../../plugins/pipelines/src/engine/background-tick-clock'
 import { describeRunRecovery } from '../../plugins/pipelines/src/engine/run-recovery-state'
+import { recoverRun } from '../../plugins/pipelines/src/engine/run-recovery-actions'
 import { readStageWaitStatus } from '../../plugins/pipelines/src/engine/stage-wait-status'
+import {
+  oneOffLaunchState,
+  STOPPED_UNCONFIRMED
+} from '../../plugins/pipelines/src/one-off/one-off-launch-state'
 import { syncScopeEvents } from '../../plugins/pipelines/src/worker-scope-events'
 import {
   closeOneOffPipelineRuns,
@@ -103,9 +108,16 @@ it('keeps a lost launch uncertain until the same launch is answered', async () =
   expect((await recoveryOf(f)).items).toEqual([])
 })
 
-it('keeps saying an agent may be at work after the run is stopped', async () => {
-  const f = await lostStart()
+it.each([
+  ['a plain stage', {}],
+  ['a stage with a handoff', { handoff: { policy: 'clean' } }]
+] as const)('keeps saying an agent of %s may be at work after a stop', async (_name, stage) => {
+  const f = await lostStart(stage)
   await f.engine.stopRun(projectKey, f.runId)
+  expect(oneOffLaunchState(f.runs, f.run)).toEqual({
+    state: 'saved',
+    reason: STOPPED_UNCONFIRMED
+  })
 
   expect(await recoveryOf(f)).toMatchObject({
     status: 'stopped',
@@ -113,6 +125,69 @@ it('keeps saying an agent may be at work after the run is stopped', async () => 
     conversation: { state: 'unconfirmed', sessionId: null },
     counters: { unknownEffects: { state: 'counted', value: 1 } }
   })
+})
+
+it('explains a stage held by an earlier start nobody heard of, and asks for that same start', async () => {
+  const f = new OneOffPipelineRun()
+  const { startWorker } = f.scope
+  f.scope.startWorker = async (project, request) => {
+    await startWorker(project, request)
+    throw new Error('outcome unknown')
+  }
+  await f.start({}, undefined, [
+    {
+      id: 'plan',
+      name: 'Plan',
+      gate: { kind: 'reviewer' },
+      rounds: {
+        mode: 'check-then-fix',
+        max: 1,
+        check: { prompt: 'Review it.', handoff: { policy: 'clean' } },
+        fix: {}
+      }
+    }
+  ])
+  await f.reject(null, 'Not good enough.')
+  await f.answer('accept')
+  expect(f.run.currentStageId).toBe('build')
+
+  const held = await recoveryOf(f)
+  expect(held).toMatchObject({
+    conversation: { state: 'unconfirmed', sessionId: null },
+    items: [
+      {
+        cause: 'earlier_launch_unconfirmed',
+        subject: { kind: 'stage-launch', id: 'plan' },
+        uncertainty: 'outcome-unknown',
+        evidence: [{ kind: 'launch-receipt', id: f.starts[0]?.operationId, state: 'available' }]
+      }
+    ]
+  })
+  expect(available(held)).toEqual(['inspect', 'reconcile', 'cancel'])
+  expect(oneOffLaunchState(f.runs, f.run)?.state).toBe('unknown')
+
+  f.scope.startWorker = startWorker
+  const asked = f.starts.length
+  await recoverRun(
+    {
+      runs: f.runs,
+      engine: f.engine,
+      scope: f.scope,
+      clock: new BackgroundTickClock(0),
+      guard: f.guard,
+      caller: 'desktop'
+    },
+    projectKey,
+    {
+      runId: f.runId,
+      itemId: held.items[0]!.id,
+      version: held.items[0]!.version,
+      action: 'reconcile'
+    }
+  )
+  expect(f.starts[asked]).toEqual(f.starts[0])
+  expect(f.starts).toHaveLength(asked + 2)
+  expect((await recoveryOf(f)).items).toEqual([])
 })
 
 it('reports a check that a restart cut off, and one still running, differently', async () => {

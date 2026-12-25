@@ -39,6 +39,8 @@ const RECOVERY_LOCALES = {
       'launch-receipt': 'Start receipt',
       question: 'Question',
       'check-result': 'Check result',
+      'earlier-check': "Earlier stage's check",
+      recheck: 'Repeated check',
       'release-receipt': 'Release receipt',
       session: 'Session'
     },
@@ -78,6 +80,18 @@ const RECOVERY_LOCALES = {
       check_interrupted: 'La comprobación de esta etapa se detuvo antes de guardar un resultado.',
       check_unreported:
         'Una persona repitió la comprobación de esta etapa y no se superó. Su agente no lo sabe.',
+      recheck_running:
+        'Quirky está repitiendo sobre este trabajo la comprobación de una etapa anterior.',
+      rechecks_exhausted:
+        'Este trabajo necesita repetir la comprobación de una etapa anterior, que ya se ha repetido tanto como permite esta pipeline. Responde en Needs You.',
+      earlier_check_failed:
+        'La comprobación de una etapa anterior ya no se supera con este trabajo. Responde en Needs You.',
+      earlier_check_unconfirmed:
+        'Quirky no puede confirmar que la comprobación de una etapa anterior siga valiendo para este trabajo. Responde en Needs You.',
+      earlier_check_unreported:
+        'Una persona repitió la comprobación de esta etapa, y la de una etapa anterior no vale para este trabajo. El agente de la etapa no lo sabe.',
+      earlier_launch_unconfirmed:
+        'Quirky nunca supo si se inició el agente de una etapa anterior, y vuelve a preguntarlo antes de iniciar el de esta etapa. Puede haber uno trabajando.',
       workspace_release_pending:
         'Esta ejecución terminó, pero su espacio de trabajo sigue reservado.'
     },
@@ -137,6 +151,8 @@ const RECOVERY_LOCALES = {
       'launch-receipt': 'Recibo de inicio',
       question: 'Pregunta',
       'check-result': 'Resultado de la comprobación',
+      'earlier-check': 'Comprobación de la etapa anterior',
+      recheck: 'Comprobación repetida',
       'release-receipt': 'Recibo de liberación',
       session: 'Sesión'
     },
@@ -177,6 +193,17 @@ const RECOVERY_LOCALES = {
         "La vérification de cette étape s'est arrêtée avant d'enregistrer un résultat.",
       check_unreported:
         "Une personne a relancé la vérification de cette étape, sans succès. L'agent de l'étape n'en a pas été informé.",
+      recheck_running: "Quirky relance la vérification d'une étape précédente sur ce travail.",
+      rechecks_exhausted:
+        "Ce travail a de nouveau besoin de la vérification d'une étape précédente, déjà relancée autant de fois que ce pipeline le permet. Répondez dans « Vous concerne ».",
+      earlier_check_failed:
+        "La vérification d'une étape précédente ne réussit plus sur ce travail. Répondez dans « Vous concerne ».",
+      earlier_check_unconfirmed:
+        "Quirky ne peut pas confirmer que la vérification d'une étape précédente vaut encore pour ce travail. Répondez dans « Vous concerne ».",
+      earlier_check_unreported:
+        "Une personne a relancé la vérification de cette étape, et celle d'une étape précédente ne vaut pas pour ce travail. L'agent de l'étape n'en a pas été informé.",
+      earlier_launch_unconfirmed:
+        "Quirky n'a jamais su si l'agent d'une étape précédente a démarré, et le redemande avant de démarrer celui de cette étape. Il y en a peut-être un au travail.",
       workspace_release_pending:
         'Cette exécution est terminée, mais son espace de travail est toujours réservé.'
     },
@@ -236,6 +263,8 @@ const RECOVERY_LOCALES = {
       'launch-receipt': 'Reçu de démarrage',
       question: 'Question',
       'check-result': 'Résultat de la vérification',
+      'earlier-check': "Vérification de l'étape précédente",
+      recheck: 'Vérification relancée',
       'release-receipt': 'Reçu de libération',
       session: 'Session'
     },
@@ -273,6 +302,17 @@ const RECOVERY_LOCALES = {
       check_interrupted: 'このステージのチェックは結果を保存する前に止まりました。',
       check_unreported:
         'このステージのチェックは人が再実行しましたが、合格しませんでした。担当エージェントには伝わっていません。',
+      recheck_running: 'この作業に対して、前のステージのチェックを再実行しています。',
+      rechecks_exhausted:
+        'この作業には前のステージのチェックがもう一度必要ですが、このパイプラインで許可された回数まで再実行済みです。「対応が必要」で回答してください。',
+      earlier_check_failed:
+        '前のステージのチェックが、この作業では合格しなくなりました。「対応が必要」で回答してください。',
+      earlier_check_unconfirmed:
+        '前のステージのチェックがこの作業にも有効か確認できません。「対応が必要」で回答してください。',
+      earlier_check_unreported:
+        'このステージのチェックは人が再実行しましたが、前のステージのチェックがこの作業には有効ではありません。担当エージェントには伝わっていません。',
+      earlier_launch_unconfirmed:
+        '前のステージのエージェントが開始したか確認できていないため、このステージのエージェントを開始する前にもう一度確認します。作業中のエージェントがいる可能性があります。',
       workspace_release_pending: 'この実行は終了しましたが、ワークスペースはまだ確保されています。'
     },
     reasons: {
@@ -330,6 +370,8 @@ const RECOVERY_LOCALES = {
       'launch-receipt': '開始の受領記録',
       question: '質問',
       'check-result': 'チェック結果',
+      'earlier-check': '前のステージのチェック',
+      recheck: '再実行したチェック',
       'release-receipt': '解放の受領記録',
       session: 'セッション'
     },
@@ -368,6 +410,17 @@ const RECOVERY_LOCALES = {
       check_interrupted: '이 단계의 검사가 결과를 저장하기 전에 중단되었습니다.',
       check_unreported:
         '사람이 이 단계의 검사를 다시 실행했지만 통과하지 못했습니다. 이 단계의 에이전트는 아직 이를 모릅니다.',
+      recheck_running: '이 작업에 대해 이전 단계의 검사를 다시 실행하고 있습니다.',
+      rechecks_exhausted:
+        '이 작업에는 이전 단계의 검사가 다시 필요하지만, 이 파이프라인이 허용하는 횟수만큼 이미 다시 실행했습니다. "확인 필요"에서 답변하세요.',
+      earlier_check_failed:
+        '이전 단계의 검사가 이 작업에서 더 이상 통과하지 않습니다. "확인 필요"에서 답변하세요.',
+      earlier_check_unconfirmed:
+        '이전 단계의 검사가 이 작업에도 유효한지 확인할 수 없습니다. "확인 필요"에서 답변하세요.',
+      earlier_check_unreported:
+        '사람이 이 단계의 검사를 다시 실행했지만, 이전 단계의 검사가 이 작업에는 유효하지 않습니다. 이 단계의 에이전트는 아직 이를 모릅니다.',
+      earlier_launch_unconfirmed:
+        '이전 단계의 에이전트가 시작되었는지 듣지 못해, 이 단계의 에이전트를 시작하기 전에 다시 묻습니다. 작업 중인 에이전트가 있을 수 있습니다.',
       workspace_release_pending: '이 실행은 끝났지만 작업 공간이 아직 점유되어 있습니다.'
     },
     reasons: {
@@ -425,6 +478,8 @@ const RECOVERY_LOCALES = {
       'launch-receipt': '시작 접수 기록',
       question: '질문',
       'check-result': '검사 결과',
+      'earlier-check': '이전 단계의 검사',
+      recheck: '다시 실행한 검사',
       'release-receipt': '해제 접수 기록',
       session: '세션'
     },
@@ -456,6 +511,16 @@ const RECOVERY_LOCALES = {
       check_running: '此阶段的检查正在运行。',
       check_interrupted: '此阶段的检查在保存结果之前停止了。',
       check_unreported: '有人重新运行了此阶段的检查，但未通过。此阶段的代理尚未得知。',
+      recheck_running: 'Quirky 正在针对这项工作重新运行先前阶段的检查。',
+      rechecks_exhausted:
+        '这项工作需要再次运行先前阶段的检查，但重新运行次数已达到此流水线允许的上限。请在“需要你”中回答。',
+      earlier_check_failed: '先前阶段的检查在这项工作上不再通过。请在“需要你”中回答。',
+      earlier_check_unconfirmed:
+        'Quirky 无法确认先前阶段的检查对这项工作是否仍然有效。请在“需要你”中回答。',
+      earlier_check_unreported:
+        '有人重新运行了此阶段的检查，但先前阶段的检查对这项工作无效。此阶段的代理尚未得知。',
+      earlier_launch_unconfirmed:
+        'Quirky 一直不知道先前阶段的代理是否已启动，会在启动此阶段的代理之前再次询问。可能有代理正在工作。',
       workspace_release_pending: '此次运行已结束，但其工作区仍被占用。'
     },
     reasons: {
@@ -511,6 +576,8 @@ const RECOVERY_LOCALES = {
       'launch-receipt': '启动回执',
       question: '问题',
       'check-result': '检查结果',
+      'earlier-check': '先前阶段的检查',
+      recheck: '重新运行的检查',
       'release-receipt': '释放回执',
       session: '会话'
     },
