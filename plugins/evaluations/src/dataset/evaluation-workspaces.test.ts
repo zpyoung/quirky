@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process'
-import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, expect, it } from 'vitest'
@@ -20,6 +20,19 @@ async function open() {
 }
 
 const git = (cwd: string, ...args: string[]) => execFileSync('git', args, { cwd, encoding: 'utf8' })
+
+it('deletes a workspace in which a tool left a folder that nobody may change', async () => {
+  const { workspaces } = await open()
+  const { id, path } = await workspaces.openForParticipant(smallCase('sum', 'defect').participant)
+  const cache = join(path, 'cache', 'module')
+  mkdirSync(cache, { recursive: true })
+  writeFileSync(join(cache, 'code.js'), '')
+  chmodSync(cache, 0o555)
+  chmodSync(join(path, 'cache'), 0o555)
+  await workspaces.close(id)
+  expect(existsSync(path)).toBe(false)
+  await workspaces.withEvaluatorDirectory(async () => {})
+})
 
 it('gives a participant the work and its history, and none of the evaluator’s material', async () => {
   const { workspaces } = await open()

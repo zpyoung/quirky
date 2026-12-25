@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import { existsSync } from 'node:fs'
-import { lstat, mkdir, mkdtemp, readFile, realpath, rm } from 'node:fs/promises'
+import { chmod, lstat, mkdir, mkdtemp, readdir, readFile, realpath, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { z } from 'zod'
@@ -29,6 +29,23 @@ type Audience = z.infer<typeof workspaceRow>['audience']
 export type HostFolders = {
   create(name: string): Promise<{ path: string; hostWorkspaceId: string }>
 }
+
+async function makeWritable(directory: string): Promise<void> {
+  await chmod(directory, 0o700)
+  for (const entry of await readdir(directory, { withFileTypes: true })) {
+    if (entry.isDirectory()) {
+      await makeWritable(join(directory, entry.name))
+    }
+  }
+}
+
+/** Some tools write folders that nobody may change, and one that stays would stop every hidden test. */
+async function removeFolder(path: string): Promise<void> {
+  // It may be gone already, or another call may be deleting it.
+  await makeWritable(path).catch(() => {})
+  await rm(path, { recursive: true, force: true })
+}
+
 export const newWorkspaceId = () => `workspace-${randomUUID()}`
 
 /**
@@ -141,7 +158,7 @@ export class EvaluationWorkspaces {
   async close(id: string): Promise<void> {
     const row = this.open().find((item) => item.workspace_id === id)
     if (row) {
-      await rm(row.path, { recursive: true, force: true })
+      await removeFolder(row.path)
       this.store.db
         .prepare(
           'UPDATE dataset_workspaces SET removed_at = ? WHERE project_key = ? AND workspace_id = ?'
