@@ -10,6 +10,7 @@ import { STRUCTURED_AGENT_SESSION_START_WAIT_MS } from '../../../native-chat/age
 import type { RpcContext } from '../core'
 import { hasUserTransportProvenance } from '../user-transport-provenance'
 import { markMercuryOwnerSend } from './mercury-owner-send-origin'
+import { notePiDurableMessageWriter } from './pi-durable-person-message'
 import { requireStructuredSessionHost, structuredCallerFor } from './structured-agent-session-gate'
 import { readsQueuedImageCards } from './structured-agent-session-queued-image-capability'
 
@@ -34,6 +35,7 @@ export async function sendStructuredAgentSessionForClient(
     messageId: params.envelope.clientOperationId,
     body: params.body
   })
+  notePiDurableMessageWriter(context, params.envelope.sessionId, params.envelope.clientOperationId)
   // Person provenance lets undelivered text recover as an ordinary queued card.
   const result = await host.send(structuredCallerFor(context), {
     ...params,
