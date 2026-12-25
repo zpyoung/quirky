@@ -12,7 +12,11 @@ import type {
   AgentSessionTurnBehaviorResult,
   TurnTrees
 } from '../../shared/rpc-contract/structured-agent-session-turn-behavior'
-import { readTurnChangesReview, type TurnChangesReview } from '../../shared/turn-changes-review'
+import {
+  hasRevertedChanges,
+  readTurnChangesReview,
+  type TurnChangesReview
+} from '../../shared/turn-changes-review'
 import type { PinnedSourceTree } from '../plugins/pinned-source-trees'
 import type { ProviderReader } from '../plugins/plugin-provider-read'
 import { nestedRepository } from '../plugins/source-workspace-listing'
@@ -54,7 +58,7 @@ function turnNotes(review: TurnChangesReview | undefined, hasTrees: boolean): st
     ...(review?.viewOnly === 'snapshot-late' || review?.viewOnly === 'agent-started'
       ? ['The first snapshot was taken after the turn began, so earlier changes may be missing.']
       : []),
-    ...(review && review.reverted.length > 0
+    ...(review && hasRevertedChanges(review)
       ? ['Some of these changes were reverted after the turn.']
       : [])
   ]
